@@ -28,6 +28,9 @@ import (
 // its name and title, A–Z by title (then name): those whose file is there
 // and read, for user alone, while they have their Private (givenPrivate:
 // none to a connection not given it, a visitor, Zonewiki itself).
+// Open to the doors: only the asker's own private spaces.
+//
+//zone:door
 func (ac *Access) PrivateSpaces(user Asker) []people.Space {
 	if !ac.givenPrivate(user) {
 		return nil
@@ -45,6 +48,9 @@ func (ac *Access) PrivateSpaces(user Asker) []people.Space {
 
 // PrivateSpaceTitle: the title of user's private space name, for user
 // alone (PrivateSpaces); "" where they have none of that name.
+// Open to the doors: the title of a private space, only to its user.
+//
+//zone:door
 func (ac *Access) PrivateSpaceTitle(user Asker, name string) string {
 	for _, sp := range ac.PrivateSpaces(user) {
 		if sp.Name == name {
@@ -71,6 +77,10 @@ func (ac *Access) MainSpace() (people.Space, bool) {
 // space whose file can't be read is there, with Broken saying why; one
 // deleted for good (Erased) isn't, to no door, though its file keeps its
 // name taken (SpaceFileThere).
+// Open to the doors: a space's name and list as its file has them; who is
+// told of it, a door asks first (Sees).
+//
+//zone:door
 func (ac *Access) Space(name string) (people.Space, bool) { return spaceIn(ac.Settings(), name) }
 
 // spaceIn: Space under the settings s.
@@ -86,6 +96,10 @@ func spaceIn(s *people.Settings, name string) (people.Space, bool) {
 
 // SpaceNames: the names of the spaces there is a file of, in the settings
 // in effect, A–Z; those whose file can't be read too.
+// Open to the doors: every space's name, for a command on the host, whose
+// user reads the files anyway.
+//
+//zone:door
 func (ac *Access) SpaceNames() []string { return ac.Settings().Spaces().Names() }
 
 // SetSpaceMembers: the space name's member list is entries (main: the
@@ -95,6 +109,10 @@ func (ac *Access) SpaceNames() []string { return ac.Settings().Spaces().Names() 
 // space's, an entry that is none or names one twice, and a file that is
 // there and can't be read, which is left as it is. Who may change a space is the caller's to
 // ask; this writes what it is given.
+// Open to the doors: wikis are set up by it, which has no asker; a request's
+// change goes through the operations of spaces.
+//
+//zone:door
 func (ac *Access) SetSpaceMembers(by, name string, entries []people.SpaceEntry) error {
 	if !place.SpaceName(name) && name != place.MainSpaceFile {
 		return refusal.Refuse(MsgSpaceName, name, people.MsgGroupNameRule.With())
@@ -136,6 +154,10 @@ func MemberWords(entries []people.SpaceEntry) ([]string, error) {
 // has already, and a file that is there and can't be read. may (nil:
 // nothing) is asked under the file's lock with the space as its file has it, who may retitle it being
 // the caller's to say: its error is why nothing is written.
+// Open to the doors: wikis are set up by it, which has no asker; a request's
+// change goes through the operations of spaces.
+//
+//zone:door
 func (ac *Access) SetSpaceTitle(by, name, title string, may func(was people.Space) error) error {
 	title = strings.TrimSpace(title)
 	switch {
@@ -505,6 +527,9 @@ func (ac *Access) SpaceFileCutOff(name string) bool {
 // by Zonewiki. A group whose name is no space's (main, admins) gets none.
 // For the tests' wikis, whose groups' folders are their people's as they
 // were when a group was its folder's one member.
+// Open to the doors: test wikis are set up by it, before anyone asks them.
+//
+//zone:door
 func (ac *Access) WriteGroupSpaces(s *people.Settings) error {
 	for _, g := range KnownGroups(s) {
 		if !place.SpaceName(g) {
@@ -528,6 +553,10 @@ func (ac *Access) WriteGroupSpaces(s *people.Settings) error {
 // wiki's first user, and the tests' wikis; the naming itself writes it
 // with WriteMainSpaceUntaken. Without it the main space of a wiki with
 // users is no one's.
+// Open to the doors: a wiki is set up by it, by the host's command or a
+// test, before anyone asks it.
+//
+//zone:door
 func (ac *Access) WriteMainSpace(by string) error { return ac.WriteMainSpaceAtStart(by, false) }
 
 // WriteMainSpaceAtStart: WriteMainSpace, an empty file a cut-off write

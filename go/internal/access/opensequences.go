@@ -27,6 +27,10 @@ import (
 // space's folder left without its record (LostErasures). An error
 // where user isn't an admin (AdminWrites) or the list can't be read:
 // never "none".
+// Open to the doors: it asks for an admin itself, and gives them only what
+// they see.
+//
+//zone:door
 func (ac *Access) OpenSequencesSeen(user Asker) ([]store.OpenSequence, error) {
 	if !ac.AdminWrites(user) {
 		return nil, errors.New("the open sequences are an admin's to see")

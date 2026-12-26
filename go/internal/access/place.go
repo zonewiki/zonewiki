@@ -330,6 +330,9 @@ func (ac *Access) listFolders(under string, each func(string) error) error {
 // The users' folders are in ~/, a name no space has, so alice/ is the
 // space alice's, never the user's. No rel is cleaned and no case folded:
 // "Main/x" and "main//x" are no one's.
+// Open to the doors: a page's place is what a door asks Sees and Writes of.
+//
+//zone:door
 func (ac *Access) PlaceOf(rel string) place.Place { return ac.placeOf(rel, true) }
 
 // placeApart: the place of the page slug as PlaceOf says it but for the
@@ -342,6 +345,10 @@ func (ac *Access) placeApart(slug string) place.Place { return ac.placeOf(slug, 
 // of the wiki (EveryPart) or a folder in one: what is asked of a folder,
 // never PlaceOf of a page made up in it, as the wiki's guide may pull in
 // the page of that very name, which every user reads, the folder not.
+// Open to the doors: a folder's place is what a door asks Sees and Writes
+// of.
+//
+//zone:door
 func (ac *Access) PlaceIn(folder string) place.Place {
 	if folder == "" {
 		return ac.placeApart("page")
@@ -527,6 +534,10 @@ func (ac *Access) OnePast(a, b string) bool {
 // "~/Alice/home"; of no user; everyone's; no one's), and the place then
 // no one's: what it gives is PlaceOf's answer, never a place PlaceOf
 // wouldn't give.
+// Open to the doors: a link's or a route's folder becomes the place a door
+// asks Sees of.
+//
+//zone:door
 func (ac *Access) PlaceAt(folder string) (place.Place, bool) {
 	if p := ac.PlaceOf(folder + "/x"); p.LinkedFolder() != "" && p.LinkedFolder() == folder {
 		return p, true
@@ -564,6 +575,10 @@ func (ac *Access) storePlace(s *people.Settings, key storage.StoreKey) (place.Pl
 // place then no one's, never the main space's. Who may read it is the
 // caller's question (Sees, Theirs); whether the file's name is one an
 // upload can have, UploadPath's.
+// Open to the doors: an upload's address becomes the place a door asks Sees
+// of before it serves the file.
+//
+//zone:door
 func (ac *Access) UploadAt(urlPath string) (p place.Place, file string, ok bool) {
 	at, ok := place.ParseUploadPath(urlPath)
 	switch {
@@ -602,6 +617,9 @@ func (ac *Access) addressedFolder(name string) (string, bool) {
 // group's place. ok false for any other name, and the place no one's: a
 // name no group can have, and above all a personal space's ("~alice",
 // which has no SpaceFolder), which is never a group's.
+// Open to the doors: a route's group becomes the place a door asks Sees of.
+//
+//zone:door
 func (ac *Access) GroupPlace(group string) (place.Place, bool) {
 	if p, ok := ac.PlaceAt(place.SpaceFolder(group)); ok && p.Kind == place.OfSpace {
 		return p, true
@@ -650,6 +668,10 @@ func (ac *Access) AddressedPlace(folder string) (place.Place, bool) {
 // user's is labelled by the name alone, a user's or not; so
 // one of a name no user has is seen only by an asker of that very name
 // (Sees), as a removed user's folder isn't (PlaceOf).
+// Open to the doors: a list's or a task's owner becomes the place a door
+// asks Sees and MayWriteTasksAt of.
+//
+//zone:door
 func (ac *Access) OwnerPlace(owner Owner) place.Place {
 	if owner.Shared() {
 		return place.Everyone()
@@ -677,6 +699,10 @@ func (ac *Access) OwnerPlace(owner Owner) place.Place {
 // user's private space names, and no read of the space book is asked (none
 // can fail into "nothing there"). A listing's error is the error, never
 // "none stray". What else lies there that no one sees is StraySpaces'.
+// Open to the doors: folders no one sees, for an admin to be warned of; it
+// names no user's private space.
+//
+//zone:door
 func (ac *Access) StrayPrivate() ([]string, error) {
 	entries, err := ac.strayEntries(place.UserMark)
 	if err != nil {
@@ -815,6 +841,9 @@ const strayMarksShown = 20
 // what Zonewiki lists, opens, searches and re-points links on none of, for
 // a warning at start (StrayMarksLine). IterPages' walk,
 // what it skips handed back (StartWalk's).
+// Open to the doors: names no page may have, for a warning at start.
+//
+//zone:door
 func (ac *Access) StrayMarks() []string {
 	marks, _ := ac.StartWalk()
 	return marks
@@ -823,6 +852,9 @@ func (ac *Access) StrayMarks() []string {
 // StrayMarksLine: what a start says of StrayMarks (paths,
 // each as given, the first strayMarksShown of them), and what to do; ""
 // for none.
+// Open to the doors: the words of a warning at start.
+//
+//zone:door
 func (ac *Access) StrayMarksLine(paths []string) string {
 	if len(paths) == 0 {
 		return ""

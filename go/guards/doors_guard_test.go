@@ -17,8 +17,8 @@ import (
 )
 
 // The doors guards: the wiki's layers below it (content, pages, shared,
-// tasks, news, search, spaces, store) are imported by the doors (web, mcp, main,
-// wikitest), which reach the wiki's one of each through its fields
+// tasks, news, search, spaces, store, access) are imported by the doors (web,
+// mcp, main, wikitest), which reach the wiki's one of each through its fields
 // (wk.Pages) and may name of the package's top only what a mark gives
 // them, //zone:door where each name is declared (zonemarks_guard_test.go):
 // a door that named pages.New, or &store.Store{}, would have a second Pages
@@ -34,14 +34,16 @@ import (
 type doorsRule struct {
 	name     string       // the wiki's field, and the subtest's name: Pages, Store
 	dir      string       // the package's folder: internal/pages
-	forDoors []string     // read from the marks (fromMarks), as the grants' names
+	forDoors []string     // read from the marks (fromMarks), as the grants' names; a member as "Grant.User"
 	grants   []doorsGrant // the words a mark may have
-	// members: the type whose fields and methods the doors select through
-	// the wiki's field (wk.Store.GitBlob, wk.Store.ReloadMu), so that one
-	// may go past the wiki's operations, which check who may: only the
-	// folders on skip and those memberGrants give one to select it
-	// (TestTheStoreIsReachedThroughTheWiki). "": no member is held.
-	members      string
+	// members: the types whose fields and methods the doors select through
+	// the wiki's field (wk.Store.GitBlob, wk.Store.ReloadMu) or of what they
+	// are handed (Grant.User), so that one may go past the wiki's operations,
+	// which check who may: only the folders on skip and those memberGrants
+	// give one to select it, or, where it is empty, every door one that is
+	// marked (TestTheStoreIsReachedThroughTheWiki,
+	// TestOnlyTheWikiAsksTheAccessLayer). None: no member is held.
+	members      []string
 	memberGrants []doorsGrant
 	// skip: the folders beside dir that may name all of the package (the
 	// wiki, content, the layers that hold the one store). The wiki not on
@@ -83,7 +85,7 @@ func doorsLayerGrants(words ...string) []doorsGrant {
 	return grants
 }
 
-// doorsRules: the eight layers. Their variations:
+// doorsRules: the nine layers. Their variations:
 //   - content: search, news and spaces name its type, their tests NewIn too;
 //     no door names any of it (a door reaches wk.Content without its type).
 //   - pages and shared: the wiki may name what the word wiki gives
@@ -98,6 +100,9 @@ func doorsLayerGrants(words ...string) []doorsGrant {
 //   - store: storeGrants says its words; the layers that hold the one store
 //     name all of it, and its Store's members are held too; it exports no
 //     variable.
+//   - access: no words, every mark opens to every door; the members of the
+//     types the doors are handed are held too, by accessexports_guard_test.go,
+//     with what else is access's own.
 var doorsRules = []doorsRule{
 	{name: "Content", dir: "internal/content",
 		grants: doorsLayerGrants("search", "news", "spaces", "search_test", "news_test", "spaces_test"),
@@ -137,10 +142,16 @@ var doorsRules = []doorsRule{
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest"},
 		holder:    "only the wiki makes and holds the Spaces", risk: "it can't pass a limit or a lock"},
 	{name: "Store", dir: "internal/store", grants: storeGrants,
-		members: "Store", memberGrants: storeMemberGrants,
+		members: []string{"Store"}, memberGrants: storeMemberGrants,
 		skip:      storeLayerFolders,
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest"},
 		holder:    "only the wiki makes and holds the Store", risk: "it can't make, open or write a store", noVars: true},
+	{name: "Access", dir: "internal/access",
+		members: []string{"Access", "AuthCode", "Choice", "CloneAnswer", "Crumb", "FolderTarget", "Grant", "GrantTokens",
+			"GuideReading", "Less", "Mark"},
+		skip:      accessLayerFolders,
+		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest", "internal/store"},
+		holder:    "only shared makes the Access and the wiki holds it", risk: "it is no inner question that an operation of the wiki asks with more"},
 }
 
 // doorsFolder: a folder as the doors guards read it, once for all rules:
@@ -437,7 +448,7 @@ func checkDoorsNames(t *testing.T, rule doorsRule, pkg *types.Package) {
 	base := path.Base(rule.dir)
 	for _, g := range append([]doorsGrant{{list: "//zone:door", names: rule.forDoors}}, rule.grants...) {
 		for _, name := range g.names {
-			if obj := pkg.Scope().Lookup(name); obj == nil || !obj.Exported() {
+			if !doorsDeclares(pkg, name) {
 				t.Errorf("%s marks %s, which package %s doesn't declare in the build read here: delete the mark.", g.list, name, base)
 			}
 		}
@@ -456,21 +467,23 @@ func checkDoorsNames(t *testing.T, rule doorsRule, pkg *types.Package) {
 	}
 }
 
-// doorsLayersWithoutARule: the packages of go/internal/ whose types
-// Wiki's fields hold that doorsRules has no row for, each with the guard
-// that holds who makes their value.
-var doorsLayersWithoutARule = map[string]string{
-	"internal/access": "only the wiki's layer shared names access.NewAccess, and the doors only what accessForDoors lists " +
-		"(TestOnlyTheWikiAsksTheAccessLayer)",
+// doorsDeclares: whether pkg declares name, exported, a member as
+// "Grant.User".
+func doorsDeclares(pkg *types.Package, name string) bool {
+	typ, member, isMember := strings.Cut(name, ".")
+	obj := pkg.Scope().Lookup(typ)
+	if obj != nil && isMember {
+		obj, _, _ = types.LookupFieldOrMethod(obj.Type(), true, pkg, member)
+	}
+	return obj != nil && obj.Exported()
 }
 
 // checkDoorsRulesCoverTheWiki: each package of go/internal/ whose named
 // type a field of Wiki holds, by value or through pointers, slices, arrays,
 // maps, channels, unnamed structs or type arguments (wk.Pages …), has a
-// row of doorsRules or is on doorsLayersWithoutARule, not both, and each
-// entry there is such a package; without it a row dropped, or a layer
-// added without one, would leave its names open to the doors unseen, and a
-// stale entry would say a guard holds what nothing holds.
+// row of doorsRules, and each row is such a package's; without it a row
+// dropped, or a layer added without one, would leave its names open to the
+// doors unseen.
 func checkDoorsRulesCoverTheWiki(t *testing.T) {
 	t.Helper()
 	wk := typedSource.im.pkgs["zonewiki/internal/wiki"]
@@ -489,21 +502,10 @@ func checkDoorsRulesCoverTheWiki(t *testing.T) {
 			}
 		}
 	}
-	rowed := func(dir string) bool {
-		return slices.ContainsFunc(doorsRules, func(r doorsRule) bool { return r.dir == dir })
-	}
 	for _, dir := range slices.Sorted(maps.Keys(held)) {
-		if _, ok := doorsLayersWithoutARule[dir]; !ok && !rowed(dir) {
+		if !slices.ContainsFunc(doorsRules, func(r doorsRule) bool { return r.dir == dir }) {
 			t.Errorf("Wiki's field %s holds a type of %s, which has no row in doorsRules (doors_guard_test.go): add one, so the "+
 				"doors name of it only what its marks give them.", held[dir], dir)
-		}
-	}
-	for _, dir := range slices.Sorted(maps.Keys(doorsLayersWithoutARule)) {
-		switch {
-		case held[dir] == "":
-			t.Errorf("doorsLayersWithoutARule names %s, which no field of Wiki holds a type of: take it out.", dir)
-		case rowed(dir):
-			t.Errorf("doorsLayersWithoutARule names %s, which has a row in doorsRules: take it out.", dir)
 		}
 	}
 	for _, r := range doorsRules {

@@ -95,8 +95,9 @@ func unreadMarks(fset *token.FileSet, name string, f *ast.File) []string {
 
 // fromMarks: the rule with the names its package's marks open: on
 // forDoors those of a mark without a word, on each grant those whose mark
-// has its word (its list), on the member grants as "Store.Cfg"; and what is
-// wrong with the marks, which opens nothing.
+// has its word (its list), on the member grants as "Store.Cfg", a member's
+// without a word on forDoors as "Grant.User"; and what is wrong with the
+// marks, which opens nothing.
 func (rule doorsRule) fromMarks(t *testing.T) (doorsRule, []string) {
 	t.Helper()
 	names, err := globGo(filepath.Join(rule.dir, "*.go"))
@@ -150,8 +151,8 @@ func (rule doorsRule) markedIn(fset *token.FileSet, files []*ast.File) (doorsRul
 			words[d.name] = said
 		}
 		where := "one exported function, type, constant or variable"
-		if rule.members != "" {
-			where += ", or one field or method of " + rule.members
+		if len(rule.members) > 0 {
+			where += ", or one field or method of " + strings.Join(rule.members, ", ")
 		}
 		for _, m := range astray {
 			fault(m.Pos(), "%s stands in the doc comment of no name a door could use: put it right above %s, or delete it.", m.Text, where)
@@ -182,13 +183,14 @@ func (rule doorsRule) opened(words map[string][]string) doorsRule {
 		}
 		return grants
 	}
-	rule.forDoors = named(everyDoor, false)
+	rule.forDoors = slices.Concat(named(everyDoor, false), named(everyDoor, true))
 	rule.grants, rule.memberGrants = fill(rule.grants, false), fill(rule.memberGrants, true)
 	return rule
 }
 
 // markWords: the words of a door mark, everyDoor for none, or what is wrong
-// with it.
+// with it. A member's has to have one where the rule has words for members
+// (Store's), and has none where it has not (access's).
 func (rule doorsRule) markWords(mark string, member bool) (words []string, wrong string) {
 	grants := rule.grants
 	if member {
@@ -212,7 +214,7 @@ func (rule doorsRule) markWords(mark string, member bool) (words []string, wrong
 		return nil, "it isn't of the form //zone:door or //zone:door main wikitest."
 	case len(words) > 0:
 		return words, ""
-	case member:
+	case member && len(grants) > 0:
 		return nil, "a field or method isn't opened to every door: name who uses it (" + strings.Join(known, ", ") + ")."
 	}
 	return []string{everyDoor}, ""
@@ -250,9 +252,11 @@ func (d doorsName) unsaid() bool {
 }
 
 // doorsDeclared: the exported names f declares at its top, and the exported
-// fields and methods of its type members (Store), each with its doc
-// comment; not several names of one line, which would share one.
-func doorsDeclared(f *ast.File, members string) []doorsName {
+// fields and methods of its types on members (Store), each with its doc
+// comment; not several names of one line, which would share one. A member
+// is its type's that declares it: one promoted from an embedded type is
+// marked there, and so opened on both (membersOf).
+func doorsDeclared(f *ast.File, members []string) []doorsName {
 	var names []doorsName
 	add := func(of string, doc *ast.CommentGroup, ids ...*ast.Ident) {
 		if len(ids) == 1 && ids[0].IsExported() {
@@ -264,8 +268,8 @@ func doorsDeclared(f *ast.File, members string) []doorsName {
 		case *ast.FuncDecl:
 			if d.Recv == nil {
 				add("", d.Doc, d.Name)
-			} else if members != "" && receiver(d.Recv.List[0].Type) == members {
-				add(members+".", d.Doc, d.Name)
+			} else if of := receiver(d.Recv.List[0].Type); slices.Contains(members, of) {
+				add(of+".", d.Doc, d.Name)
 			}
 		case *ast.GenDecl:
 			for _, spec := range d.Specs {
@@ -274,9 +278,9 @@ func doorsDeclared(f *ast.File, members string) []doorsName {
 					add("", doorsSpecDoc(d, spec.Doc), spec.Names...)
 				case *ast.TypeSpec:
 					add("", doorsSpecDoc(d, spec.Doc), spec.Name)
-					if st, ok := spec.Type.(*ast.StructType); ok && spec.Name.Name == members {
+					if st, ok := spec.Type.(*ast.StructType); ok && slices.Contains(members, spec.Name.Name) {
 						for _, field := range st.Fields.List {
-							add(members+".", field.Doc, field.Names...)
+							add(spec.Name.Name+".", field.Doc, doorsFieldNames(field)...)
 						}
 					}
 				}
@@ -284,6 +288,22 @@ func doorsDeclared(f *ast.File, members string) []doorsName {
 		}
 	}
 	return names
+}
+
+// doorsFieldNames: the names of the fields a line of a struct declares, an
+// embedded one's its type's.
+func doorsFieldNames(field *ast.Field) []*ast.Ident {
+	typ := field.Type
+	if star, ok := typ.(*ast.StarExpr); ok {
+		typ = star.X
+	}
+	if sel, ok := typ.(*ast.SelectorExpr); ok {
+		typ = sel.Sel
+	}
+	if id, ok := typ.(*ast.Ident); ok && len(field.Names) == 0 {
+		return []*ast.Ident{id}
+	}
+	return field.Names
 }
 
 // doorsSpecDoc: the doc comment of a declaration in d: its own in a group
@@ -296,11 +316,11 @@ func doorsSpecDoc(d *ast.GenDecl, own *ast.CommentGroup) *ast.CommentGroup {
 }
 
 // TestTheMarksSayWhatTheyOpen: what a mark opens, and each fault of one,
-// which opens nothing.
+// which opens nothing: under a rule with words, as the store's, and one
+// with none and members of several types, as access's.
 func TestTheMarksSayWhatTheyOpen(t *testing.T) {
 	const astray = "stands in the doc comment of no name a door could use"
-	rule := doorsRule{dir: "internal/store", members: "Store", grants: storeGrants, memberGrants: storeMemberGrants}
-	for _, c := range []struct{ name, src, opens, want string }{
+	checkMarks(t, doorsRule{dir: "internal/store", members: []string{"Store"}, grants: storeGrants, memberGrants: storeMemberGrants}, []marksCase{
 		{"none", "func F() {}\n", "", ""},
 		{"every door", "// F: x.\n//\n//zone:door\nfunc F() {}\n", "F *", ""},
 		{"some", "// F: x.\n//\n//zone:door main wikitest\nfunc F() {}\n", "F main, F wikitest", ""},
@@ -326,26 +346,15 @@ func TestTheMarksSayWhatTheyOpen(t *testing.T) {
 		{"a misspelled mark", "//zone:doors\nfunc F() {}\n", "", `"//zone:doors" is a mark no guard reads`},
 		{"another system's without it", "// F: x.\n//\n//zone:door\nfunc F() {}\n---func F() {}\n", "", "F is declared for another system too"},
 		{"another system's the same", "// F: x.\n//\n//zone:door\nfunc F() {}\n---// F: x.\n//\n//zone:door\nfunc F() {}\n", "F *", ""},
-	} {
-		fset := token.NewFileSet()
-		var files []*ast.File
-		var unread []string
-		for _, src := range strings.Split(c.src, "---") {
-			f, err := parser.ParseFile(fset, "internal/store/x.go", "package x\n\n"+src, parser.ParseComments)
-			if err != nil {
-				t.Fatal(err)
-			}
-			files, unread = append(files, f), append(unread, unreadMarks(fset, "internal/store/x.go", f)...)
-		}
-		read, faults := rule.markedIn(fset, files)
-		if got := strings.Join(read.pairs(), ", "); got != c.opens {
-			t.Errorf("%s: opens %q, want %q", c.name, got, c.opens)
-		}
-		faults = append(faults, unread...)
-		if c.want == "" && len(faults) > 0 || c.want != "" && (len(faults) != 1 || !strings.Contains(faults[0], c.want)) {
-			t.Errorf("%s: refused %q, want %q", c.name, faults, c.want)
-		}
-	}
+	})
+	checkMarks(t, doorsRule{dir: "internal/access", members: []string{"Grant", "Less"}}, []marksCase{
+		{"members of two types", "type Grant struct {\n\t// Less: x.\n\t//\n\t//zone:door\n\tLess\n\tID int\n}\n\n// Same: x.\n//\n//zone:door\nfunc (l *Less) Same() {}\n",
+			"Grant.Less *, Less.Same *", ""},
+		{"an embedded type of another package", "type Grant struct {\n\t// Store: x.\n\t//\n\t//zone:door\n\t*store.Store\n}\n", "Grant.Store *", ""},
+		{"a word where there is none", "// M: x.\n//\n//zone:door web\nfunc (g Grant) M() {}\n", "", `"web" is no word it may have here (none, so only //zone:door alone)`},
+		{"fields of one line", "type Less struct {\n\t// A, B: x.\n\t//\n\t//zone:door\n\tA, B int\n}\n", "", astray + ": put it right above one exported function, type, constant or variable, or one field or method of Grant, Less"},
+		{"a member of a type not on members", "// M: x.\n//\n//zone:door\nfunc (g grant) M() {}\n", "", astray},
+	})
 	f, err := parser.ParseFile(token.NewFileSet(), "x.go", "package x\n\n//zone:door\nfunc F() {}\n", parser.ParseComments)
 	if err != nil {
 		t.Fatal(err)
@@ -355,6 +364,35 @@ func TestTheMarksSayWhatTheyOpen(t *testing.T) {
 	}
 	if got := unreadMarks(token.NewFileSet(), "internal/store/x_test.go", f); len(got) != 1 {
 		t.Errorf("a door mark in a test file: refused %q, want one fault", got)
+	}
+}
+
+// marksCase: a source (files apart by "---"), the pairs it opens, and the
+// one fault it is refused with ("" for none).
+type marksCase struct{ name, src, opens, want string }
+
+// checkMarks: each case read by rule.
+func checkMarks(t *testing.T, rule doorsRule, cases []marksCase) {
+	t.Helper()
+	for _, c := range cases {
+		fset := token.NewFileSet()
+		var files []*ast.File
+		var unread []string
+		for _, src := range strings.Split(c.src, "---") {
+			f, err := parser.ParseFile(fset, rule.dir+"/x.go", "package x\n\n"+src, parser.ParseComments)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files, unread = append(files, f), append(unread, unreadMarks(fset, rule.dir+"/x.go", f)...)
+		}
+		read, faults := rule.markedIn(fset, files)
+		if got := strings.Join(read.pairs(), ", "); got != c.opens {
+			t.Errorf("%s: opens %q, want %q", c.name, got, c.opens)
+		}
+		faults = append(faults, unread...)
+		if c.want == "" && len(faults) > 0 || c.want != "" && (len(faults) != 1 || !strings.Contains(faults[0], c.want)) {
+			t.Errorf("%s: refused %q, want %q", c.name, faults, c.want)
+		}
 	}
 }
 

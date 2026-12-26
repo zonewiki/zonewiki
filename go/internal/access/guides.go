@@ -29,6 +29,10 @@ import (
 
 // GuideSlug: the user's guide for keeping this wiki, a page like any other.
 // Its text is part of the instructions a client gets when it connects.
+// Open to the doors: a constant: the page an assistant's instructions are
+// read from.
+//
+//zone:door
 const GuideSlug = "wiki-guide"
 
 // GuideFiles: the names of a folder's guide, lowercase (AGENTS.md and
@@ -38,6 +42,10 @@ var GuideFiles = map[string]bool{"agents.md": true, "claude.md": true}
 
 // A line "@other.md" in a guide stands for that file's text (Claude Code's
 // import), relative to the guide's folder, nested this deep at most.
+// Open to the doors: an assistant's guide is put together by the lines this
+// matches; it is matched with, never changed.
+//
+//zone:door
 var ImportRE = regexp.MustCompile(`^@(` + mdtext.NonSpaceClass + `+\.md)$`)
 
 // ImportDepth: how deep the files a guide imports (ImportRE) may import
@@ -114,6 +122,10 @@ func (ac *Access) ForgetGuideReadings(paths []string) {
 // check counts as the guides' (WikiGuideReading, SpaceGuidesReading) and what
 // an assistant is given of them (mcpguides.go's guideText), so the two
 // are the same pages.
+// Open to the doors: the type of a reading of guides, as a door is handed
+// it.
+//
+//zone:door
 type GuideReading struct {
 	starts map[string]bool
 	steps  map[string]int
@@ -155,6 +167,10 @@ func (r GuideReading) unreadAny() bool {
 
 // Reads: the lines of file (absolute, resolved) are read for what they
 // pull in: a start's, and a file's pulled in before the last step.
+// Open to the doors: it says which files' lines a guide's text follows, as
+// the write check does.
+//
+//zone:door
 func (r GuideReading) Reads(file string) bool {
 	step, ok := r.steps[file]
 	return r.starts[file] || ok && step < ImportDepth
@@ -163,6 +179,10 @@ func (r GuideReading) Reads(file string) bool {
 // Counts: target (absolute, resolved) is pulled in, one of the guides'
 // pages as the check counts them: what an assistant is given in a guide's
 // place (guideText) is only that.
+// Open to the doors: it keeps a guide's text to the pages the write check
+// counts.
+//
+//zone:door
 func (r GuideReading) Counts(target string) bool {
 	_, ok := r.steps[target]
 	return ok
@@ -170,11 +190,19 @@ func (r GuideReading) Counts(target string) bool {
 
 // Pulls: a line of from (one Reads reads) that names target
 // (PullTarget) pulls it in, as the check counts it.
+// Open to the doors: it keeps a guide's text to the lines the write check
+// follows.
+//
+//zone:door
 func (r GuideReading) Pulls(from, target string) bool { return r.pulls(from, target) }
 
 // WikiGuideReading: how the wiki's guide is read (GuideReading): from its
 // files at the top all at once, pulling in pages of the main space's
 // folder; what the check counts as its, kept a second (wikiPulls).
+// Open to the doors: an assistant is given of the wiki's guide what this
+// counts, no more.
+//
+//zone:door
 func (ac *Access) WikiGuideReading() GuideReading {
 	return ac.wikiPulls.get(func(GuideReading) GuideReading { return ac.wikiGuideReading(nil) })
 }

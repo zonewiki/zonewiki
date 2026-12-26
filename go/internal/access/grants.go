@@ -32,52 +32,195 @@ import (
 // token until it is used (a new one follows), at most refreshLifetime
 // unused.
 const (
+	// AccessLifetime: how long an access token holds.
+	// Open to the doors: a client is told how long its access token holds.
+	//
+	//zone:door
 	AccessLifetime  = time.Hour
 	refreshLifetime = 90 * 24 * time.Hour
 )
 
 // Grant: a connection as .zone/grants keeps it.
+// Open to the doors: the type of a connection, as the pages that list and
+// end them are handed it.
+//
+//zone:door
 type Grant struct {
-	ID             string    `json:"id"`
-	User           string    `json:"user"`        // whose it is; "" (made by an earlier Zonewiki before a naming): ended
-	Client         string    `json:"client"`      // the client's name, as it gave it
-	ClientHash     string    `json:"client_hash"` // HashToken of its client id: only it refreshes
-	Redirect       string    `json:"redirect"`    // the host its answer went to
-	Less                     // what its user gave it less than they have
-	Made           time.Time `json:"made"`            // when it was allowed
-	Used           string    `json:"used"`            // the day it last called /mcp or refreshed
-	Access         string    `json:"access"`          // HashToken of the access token
-	AccessExpires  time.Time `json:"access_expires"`  //
-	Refresh        string    `json:"refresh"`         // HashToken of the refresh token
-	PrevRefresh    string    `json:"refresh_before"`  // the last one without a family (an earlier Zonewiki's), "" if none: seen again, it was copied
-	RefreshExpires time.Time `json:"refresh_expires"` //
-	Family         string    `json:"family"`          // HashToken of the half all its refresh tokens share (renew): one that isn't Refresh was copied; "": they have none yet
+	// ID: what names the connection on its user's page. Open to the doors: a
+	// form's buttons send it back.
+	//
+	//zone:door
+	ID string `json:"id"`
+	// User: whose it is; "" (made by an earlier Zonewiki before a naming):
+	// ended. Open to the doors: a request with its token is this user's.
+	//
+	//zone:door
+	User string `json:"user"`
+	// Client: the client's name, as it gave it. Open to the doors: its user
+	// is shown it.
+	//
+	//zone:door
+	Client string `json:"client"`
+	// ClientHash: HashToken of its client id: only it refreshes. Open to the
+	// doors: connections of one client are told by it; a hash, never the id.
+	//
+	//zone:door
+	ClientHash string `json:"client_hash"`
+	// Redirect: the host its answer went to. Open to the doors: its user is
+	// shown it.
+	//
+	//zone:door
+	Redirect string `json:"redirect"`
+	// Less: what its user gave it less than they have. Open to the doors: a
+	// request with its token is asked under it.
+	//
+	//zone:door
+	Less
+	// Made: when it was allowed. Open to the doors: its user is shown it.
+	//
+	//zone:door
+	Made time.Time `json:"made"`
+	// Used: the day it last called /mcp or refreshed. Open to the doors: its
+	// user is shown it.
+	//
+	//zone:door
+	Used string `json:"used"`
+	// Access: HashToken of the access token. Open to the doors: a hash, which
+	// lets no one in.
+	//
+	//zone:door
+	Access string `json:"access"`
+	// AccessExpires: when the access token stops being one. Open to the
+	// doors: a time, which gives nothing.
+	//
+	//zone:door
+	AccessExpires time.Time `json:"access_expires"`
+	// Refresh: HashToken of the refresh token. Open to the doors: a hash,
+	// which lets no one in.
+	//
+	//zone:door
+	Refresh string `json:"refresh"`
+	// PrevRefresh: the last one without a family (an earlier Zonewiki's), ""
+	// if none: seen again, it was copied. Open to the doors: a hash, which
+	// lets no one in.
+	//
+	//zone:door
+	PrevRefresh string `json:"refresh_before"`
+	// RefreshExpires: when the refresh token stops being one, and the
+	// connection with it. Open to the doors: a time, which gives nothing.
+	//
+	//zone:door
+	RefreshExpires time.Time `json:"refresh_expires"`
+	// Family: HashToken of the half all its refresh tokens share (renew): one
+	// that isn't Refresh was copied; "": they have none yet. Open to the
+	// doors: a hash, which lets no one in.
+	//
+	//zone:door
+	Family string `json:"family"`
 }
 
 // Less: what a connection was given less than its user has, as its user
 // chose when they let it in (oauth.go): all zero, it acts as they do.
+// Open to the doors: the type a user's choice for a connection is said in.
+//
+//zone:door
 type Less struct {
-	ReadOnly  bool      `json:"read_only"`  // it reads and changes nothing
-	NoPrivate bool      `json:"no_private"` // their private pages, notes and tasks aren't there for it
-	Spaces    *[]string `json:"spaces"`     // of their spaces only these, by name, the main space's MainSpaceName (nil: all of them, also one they join later)
+	// ReadOnly: it reads and changes nothing. Open to the doors: a user's
+	// choice is read from the form into it.
+	//
+	//zone:door
+	ReadOnly bool `json:"read_only"`
+	// NoPrivate: their private pages, notes and tasks aren't there for it.
+	// Open to the doors: a user's choice is read from the form into it.
+	//
+	//zone:door
+	NoPrivate bool `json:"no_private"`
+	// Spaces: of their spaces only these, by name, the main space's
+	// MainSpaceName (nil: all of them, also one they join later). Open to the
+	// doors: a user's choice is read from the form into it.
+	//
+	//zone:door
+	Spaces *[]string `json:"spaces"`
 }
 
 // AuthCode: an authorization code, for a minute and one use, in memory (a
 // restart drops the few that are open). Used, it is remembered a while
 // longer (spentFor), with the connection made with it: one used again was
 // copied, and the connection is ended (RFC 6749, 4.1.2).
+// Open to the doors: the type of the codes the sign-in of an assistant makes
+// and spends.
+//
+//zone:door
 type AuthCode struct {
-	User, Client, ClientHash, RedirectURI, RedirectHost, Challenge string
-	Less                                                           Less // what was allowed less than the user has
-	Expires                                                        time.Time
-	Taken                                                          bool   // used once: no code any more
-	Grant                                                          string // the connection made with it ("" while it is made, or none was)
-	Again                                                          bool   // used again while its connection was made
-	Stamp                                                          string // the user's password stamp it was allowed with: a new password since makes no connection of it
+	// User: who allowed the connection. Open to the doors: the connection is
+	// made for them.
+	//
+	//zone:door
+	User string
+	// Client: the client's name, as it gave it. Open to the doors: the
+	// connection is made with it.
+	//
+	//zone:door
+	Client string
+	// ClientHash: HashToken of the client's id. Open to the doors: only the
+	// client the code was made for spends it.
+	//
+	//zone:door
+	ClientHash string
+	// RedirectURI: where the code was sent. Open to the doors: who spends the
+	// code has to name the same.
+	//
+	//zone:door
+	RedirectURI string
+	// RedirectHost: RedirectURI's host. Open to the doors: the connection is
+	// made with it.
+	//
+	//zone:door
+	RedirectHost string
+	// Challenge: the client's PKCE challenge. Open to the doors: who spends
+	// the code has to know what it was made from.
+	//
+	//zone:door
+	Challenge string
+	// Less: what was allowed less than the user has. Open to the doors: the
+	// connection is made with it.
+	//
+	//zone:door
+	Less Less
+	// Expires: when it stops being one. Open to the doors: a code is spent
+	// before it alone.
+	//
+	//zone:door
+	Expires time.Time
+	// Taken: used once: no code any more. Open to the doors: spending a code
+	// sets it.
+	//
+	//zone:door
+	Taken bool
+	// Grant: the connection made with it ("" while it is made, or none was).
+	// Open to the doors: a code used again ends this connection.
+	//
+	//zone:door
+	Grant string
+	// Again: used again while its connection was made. Open to the doors: the
+	// connection is then ended as it is made.
+	//
+	//zone:door
+	Again bool
+	// Stamp: the user's password stamp it was allowed with: a new password
+	// since makes no connection of it. Open to the doors: spending a code
+	// compares it.
+	//
+	//zone:door
+	Stamp string
 }
 
 // Asker: user through a connection that was given l less: who asks with
 // its token.
+// Open to the doors: a request with a connection's token is asked as this
+// asker, who has no more than it was given.
+//
+//zone:door
 func (l Less) Asker(user string) Asker {
 	a := Asker{Name: user, ReadOnly: l.ReadOnly, NoPrivate: l.NoPrivate}
 	if l.Spaces != nil {
@@ -99,6 +242,9 @@ func (l Less) Asker(user string) Asker {
 // connection is let in: ReadGrants, GrantOf), nor is a name no space can
 // have (SpaceName, or main) in "spaces", nor one no group can have
 // (GroupNameRE) in "groups", such as one holding a blank.
+// Open to the doors: encoding/json calls it, whoever reads a connection.
+//
+//zone:door
 func (g *Grant) UnmarshalJSON(b []byte) error {
 	type kept Grant // without this method
 	var k struct {
@@ -140,6 +286,10 @@ func (g *Grant) UnmarshalJSON(b []byte) error {
 // now (one they left, one an old group's name reaches) is counted, not
 // named: its title is for its members (SpaceTitleTo; "the space Wiki and 1 space you're
 // not in").
+// Open to the doors: the words that tell a user what their own connection
+// sees.
+//
+//zone:door
 func (ac *Access) ReachSaid(user Asker, l Less) string {
 	if !l.NoPrivate && l.Spaces == nil {
 		return ""
@@ -191,6 +341,10 @@ func (ac *Access) ReachSaid(user Asker, l Less) string {
 // as any other (every space, also one joined later, where had named some).
 // What its user may take away without the password, and give only with
 // it.
+// Open to the doors: what gives more is asked the password for, which is the
+// door's to ask.
+//
+//zone:door
 func (l Less) Beyond(had Less) bool {
 	switch {
 	case had.ReadOnly && !l.ReadOnly, had.NoPrivate && !l.NoPrivate:
@@ -209,6 +363,9 @@ func (l Less) Beyond(had Less) bool {
 }
 
 // Same: l and o give the same.
+// Open to the doors: a choice that changes nothing is written by no one.
+//
+//zone:door
 func (l Less) Same(o Less) bool { return !l.Beyond(o) && !o.Beyond(l) }
 
 // respace: l with the spaces names called to in its Spaces; to "": they
@@ -270,6 +427,10 @@ func (ac *Access) GrantsPath() string { return ac.StatePath("grants") }
 // ReadGrants: the connections whose refresh token hasn't expired, oldest
 // first; none without the file, but a link that leads nowhere is one that
 // can't be read. The slice is the cache's: not to be changed.
+// Open to the doors: a user is shown their connections, picked out of these
+// by the door.
+//
+//zone:door
 func (ac *Access) ReadGrants() ([]Grant, error) {
 	path := ac.GrantsPath()
 	st, err := os.Stat(path)
@@ -337,11 +498,18 @@ func (ac *Access) ChangeGrants(change func(grants []Grant) ([]Grant, error)) err
 
 // ErrNoGrant: the token belongs to no connection (wrong, expired, revoked:
 // the same).
+// Open to the doors: the refusal a door tells from a failure, by errors.Is.
+//
+//zone:door
 var ErrNoGrant = errors.New("no such connection")
 
 // SameHash: a and b are the same hash, compared in constant time, so how long
 // it takes says nothing of where they differ; an empty one is the same as
 // none.
+// Open to the doors: a comparison that reads nothing: a door compares a
+// secret by it, never by ==.
+//
+//zone:door
 func SameHash(a, b string) bool {
 	return a != "" && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
@@ -349,7 +517,21 @@ func SameHash(a, b string) bool {
 func (ac *Access) grantDay() string { return ac.Now().Format("2006-01-02") }
 
 // GrantTokens: a connection's new pair of tokens, to hand out once.
-type GrantTokens struct{ Access, Refresh string }
+// Open to the doors: the type the new tokens are handed to the client in.
+//
+//zone:door
+type GrantTokens struct {
+	// Access: the token /mcp is called with. Open to the doors: the client is
+	// handed it, and nothing keeps it.
+	//
+	//zone:door
+	Access string
+	// Refresh: the token the next pair is asked for with. Open to the doors:
+	// the client is handed it, and nothing keeps it.
+	//
+	//zone:door
+	Refresh string
+}
 
 // familyOf: the family half of a refresh token ("<family>.<own>", each a
 // store.NewToken), "" for a token of any other shape.
@@ -396,6 +578,10 @@ func (g *Grant) renew(ac *Access, given string) GrantTokens {
 // asked under the connections' lock (else ErrNoGrant), so a removal that
 // ends the user's connections after it (RevokeGrantsOf) ends this one too.
 // A connection always names a user: one of "" is refused (ErrNoGrant).
+// Open to the doors: it asks under its lock whether the user may still have
+// a connection.
+//
+//zone:door
 func (ac *Access) NewGrant(user, client, clientHash, redirect string, l Less, may func(user string) bool) (GrantTokens, string, error) {
 	g := Grant{ID: store.NewToken()[:16], User: user, Client: client, ClientHash: clientHash, Redirect: redirect, Less: l,
 		Made: ac.Now().UTC().Truncate(time.Second)}
@@ -414,6 +600,10 @@ func (ac *Access) NewGrant(user, client, clientHash, redirect string, l Less, ma
 // thief, has a newer one): the connection ends, and the log says so once
 // that is written. A failed write is an error, without tokens. may: the
 // user may still have one (else nothing changes).
+// Open to the doors: the client's refresh token is what it goes by, and it
+// ends a connection whose token was copied.
+//
+//zone:door
 func (ac *Access) RefreshGrant(refresh, clientHash string, may func(user string) bool) (t GrantTokens, user string, err error) {
 	hash := people.HashToken(refresh)
 	var ended *Grant
@@ -455,6 +645,10 @@ func userLabel(user string) string {
 
 // GrantOf: the connection the access token belongs to, nil if none (wrong
 // or expired). The day it is used is kept, once a day.
+// Open to the doors: a request's token is its proof: it gives the connection
+// of that token alone.
+//
+//zone:door
 func (ac *Access) GrantOf(access string) *Grant {
 	if access == "" {
 		return nil
@@ -489,6 +683,9 @@ func (ac *Access) GrantOf(access string) *Grant {
 }
 
 // RevokeGrants ends the connections gone says to; how many there were.
+// Open to the doors: it only takes access away.
+//
+//zone:door
 func (ac *Access) RevokeGrants(gone func(g Grant) bool) (n int, err error) {
 	if _, statErr := os.Lstat(ac.GrantsPath()); errors.Is(statErr, os.ErrNotExist) {
 		return 0, nil // none were ever made: no file for it
@@ -507,6 +704,9 @@ func (ac *Access) RevokeGrants(gone func(g Grant) bool) (n int, err error) {
 // refresh has no newer), also an access token past its hour. clientHash,
 // when the client named itself, must be the connection's. No such
 // connection is no error, and writes nothing.
+// Open to the doors: it only takes access away, from who shows the token.
+//
+//zone:door
 func (ac *Access) EndGrantOf(token, clientHash string) error {
 	hash := people.HashToken(token)
 	grants, err := ac.ReadGrants()
@@ -531,6 +731,9 @@ func (ac *Access) EndGrantOf(token, clientHash string) error {
 
 // RevokeGrantsOf ends every connection of user's (they were removed, or
 // set a new password by a reset link). A failure is logged, and returned.
+// Open to the doors: it only takes access away.
+//
+//zone:door
 func (ac *Access) RevokeGrantsOf(user string) (int, error) {
 	n, err := ac.RevokeGrants(func(g Grant) bool { return g.User == user })
 	if err != nil {
@@ -574,6 +777,10 @@ func (ac *Access) EndGoneUsersGrants(old, s *people.Settings) error {
 }
 
 // UserGrant: the connection id of user's, if there is one.
+// Open to the doors: it finds a connection of the user named, never
+// another's.
+//
+//zone:door
 func (ac *Access) UserGrant(user, id string) (Grant, bool) {
 	grants, err := ac.ReadGrants()
 	if err != nil {
@@ -589,6 +796,9 @@ func (ac *Access) UserGrant(user, id string) (Grant, bool) {
 
 // ErrGrantChanged: a connection isn't as it was when its user chose what
 // to change (another tab changed it meanwhile).
+// Open to the doors: the refusal a door tells from a failure, by errors.Is.
+//
+//zone:door
 var ErrGrantChanged = errors.New("that connection was changed meanwhile: look at what it has now, and choose again")
 
 // ReachGrant gives the connection id of user's what to says it is given
@@ -599,6 +809,10 @@ var ErrGrantChanged = errors.New("that connection was changed meanwhile: look at
 // caller has asked the password for; may, asked then under the connections'
 // lock as NewGrant's is, says why it is no longer to be given (its error is
 // handed on, nothing changed). What only takes away isn't asked.
+// Open to the doors: it changes a connection of the user named alone, and
+// asks may under its lock.
+//
+//zone:door
 func (ac *Access) ReachGrant(user, id string, had, to Less, may func() error) (found bool, err error) {
 	err = ac.ChangeGrants(func(grants []Grant) ([]Grant, error) {
 		for i := range grants {

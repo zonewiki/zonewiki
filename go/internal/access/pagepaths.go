@@ -47,6 +47,10 @@ import (
 // name started a commit message's next line, where git reads trailers
 // ("Assistant: Claude"), and git quotes such a name where it lists files
 // (cleanPath hides it).
+// Open to the doors: it judges a name and gives its file; a door asks who
+// sees the page beside it.
+//
+//zone:door
 func (ac *Access) SafePath(slug string) string {
 	clean, ok := ac.SafeSlug(slug)
 	if !ok {
@@ -69,6 +73,10 @@ func (ac *Access) SafePath(slug string) string {
 // other refusal of the store (a link on the way, a path it can't judge,
 // a store not opened) is no page's name: the gate stays closed, never
 // opened by a file that isn't there.
+// Open to the doors: the gate of a route by a page's name, which reads no
+// page.
+//
+//zone:door
 func (ac *Access) PageNamed(slug string) bool {
 	clean, ok := ac.SafeSlug(slug)
 	if !ok {
@@ -95,24 +103,42 @@ func (ac *Access) storeNaming(clean string) Naming {
 }
 
 // Naming: what a door is told of a page's name, for one asker (NameFor).
+// Open to the doors: the type of the answer to a typed name.
+//
+//zone:door
 type Naming int
 
 const (
 	// NameRefused: the name rules alone refuse it (SafeSlug): the same
 	// whoever asks, whatever is there.
+	// Open to the doors: the answer a door says a name is wrong on.
+	//
+	//zone:door
 	NameRefused Naming = iota
 	// NameUnseen: the asker doesn't see its place (CanSee): made, listed
 	// but not made, or no place at all, one answer, the store not asked.
+	// Open to the doors: the answer a door says there is no such page on.
+	//
+	//zone:door
 	NameUnseen
 	// NameUnkept: they see its place, and the store refuses the name (a
 	// link or a file on the way, a listed space with no store).
+	// Open to the doors: the answer a door says the name can't be kept on.
+	//
+	//zone:door
 	NameUnkept
 	// NameUnjudged: they see its place, and the store couldn't be asked (a
 	// folder it can't look into, a store not opened): neither a wrong name
 	// nor "not there". A door stays closed, and one that answers a person
 	// says that it couldn't be read (Pages.NameUnread).
+	// Open to the doors: the answer a door says the page couldn't be read on.
+	//
+	//zone:door
 	NameUnjudged
 	// NameKept: they see its place and the store gives it (PageNamed's yes).
+	// Open to the doors: the one answer a door goes on to the page on.
+	//
+	//zone:door
 	NameKept
 )
 
@@ -124,6 +150,10 @@ const (
 // answer, error, log line or cost tells a made place from one listed but
 // not made or from none (design 6e-probe). A folder's name is
 // FolderNameFor's.
+// Open to the doors: the gate of every typed name: it asks who sees the
+// place before the store.
+//
+//zone:door
 func (ac *Access) NameFor(user Asker, slug string) Naming {
 	return ac.nameFor(user, slug, ac.PlaceOf)
 }
@@ -131,6 +161,10 @@ func (ac *Access) NameFor(user Asker, slug string) Naming {
 // FolderNameFor: NameFor for the folder's name, asked as a page in it
 // (folder + "/page") and judged by the folder's place (PlaceIn), whatever
 // page in it the wiki's guide pulls in.
+// Open to the doors: the gate of a typed folder's name: it asks who sees the
+// place before the store.
+//
+//zone:door
 func (ac *Access) FolderNameFor(user Asker, folder string) Naming {
 	return ac.nameFor(user, folder+"/page", ac.placeApart)
 }
@@ -160,6 +194,10 @@ func (ac *Access) unjudged(slug string) bool {
 // root (WikiRoot, as the guide checks name theirs), a key each step turns
 // into the page's rel and asks the store by, never a file opened. "" for
 // a name PageNamed refuses (a write to it is refused).
+// Open to the doors: a key that the history and the writes are asked by, of
+// a page the door has judged.
+//
+//zone:door
 func (ac *Access) PagePathKey(slug string) string {
 	if p := ac.SafePath(slug); p != "" || !ac.PageNamed(slug) {
 		return p
@@ -169,6 +207,9 @@ func (ac *Access) PagePathKey(slug string) string {
 }
 
 // SafeSlug: SafePath's name rules (safeSlug's).
+// Open to the doors: the rules of a name alone: it reads no file.
+//
+//zone:door
 func (ac *Access) SafeSlug(slug string) (string, bool) { return safeSlug(slug) }
 
 // safeSlug: SafePath's name rules, which ask nothing of
@@ -225,6 +266,9 @@ func (ac *Access) pageRules() storage.NameRules { return nameRules() }
 // never show by them (design-8 4.6), never by a list of its own. It reads
 // nothing of the wiki or its state (the receiver is unused): a method only
 // as the door main, which imports no access, asks through (wk.Access).
+// Open to the doors: rules made from a space's name: it reads nothing.
+//
+//zone:door
 func (ac *Access) SpaceStoreRules(key string) storage.NameRules {
 	return nameRules().Below(place.StoreFolder(key))
 }
@@ -279,6 +323,10 @@ func taskFolderOwner() func(folder string) (Owner, bool) {
 // PageStore: the wiki's pages as its store keeps them (store.OpenPages),
 // held to the name rules SafePath holds a slug to (pageRules) on every
 // method: what content reads a page's text and lists the pages by.
+// Open to the doors: a page a door has judged is read here; what lists by it
+// asks who sees each.
+//
+//zone:door
 func (ac *Access) PageStore() storage.Pages { return ac.wikiPages() }
 
 // PagesUnopened: why the store of PageStore can't be opened, tried now where
@@ -317,6 +365,10 @@ func (ac *Access) WikiRoot() string {
 // kept, every store's pages but those of one that can't be listed
 // (walkStore): what decides on the whole of a folder lists it itself
 // (folderPages), and what is shown to a user asks PagesAround.
+// Open to the doors: a count or a check over every page; what is shown to
+// someone is asked first (CanSee).
+//
+//zone:door
 func (ac *Access) IterPages() []pagefiles.PageFile {
 	var out []pagefiles.PageFile
 	ac.WalkPages("", func(p pagefiles.PageFile) bool { out = append(out, p); return true }, nil)
@@ -338,6 +390,10 @@ func (ac *Access) PagesAround(user Asker) []pagefiles.PageFile {
 // each listed by itself (seenParts), so that one that can't be read takes
 // no other's pages away, in a store that keeps the wiki whole too; one
 // they don't see is in the log alone.
+// Open to the doors: a tool judges links by it, and says of the unlisted
+// only the asker's own places.
+//
+//zone:door
 func (ac *Access) ListedAround(user Asker) (pages []pagefiles.PageFile, unlisted []string) {
 	unlisted = ac.around(user, func(in storage.Scope, see func(storage.PageInfo) bool) error {
 		err := ac.wikiPages().Names(context.Background(), in, func(slug string) bool { return see(storage.PageInfo{Slug: slug}) })
@@ -471,6 +527,9 @@ func (ac *Access) IterPagesStrict() ([]pagefiles.PageFile, error) {
 // where they see it (strictScope): in that space a folder skipped anywhere
 // is still the error, as who writes there goes by its guides, one of which
 // it may hide (writesUnread).
+// Open to the doors: only the pages the asker sees, or an error.
+//
+//zone:door
 func (ac *Access) SeenPagesStrict(user Asker, under string) ([]pagefiles.PageFile, error) {
 	in, err := ac.strictScope(user, under)
 	if err != nil {
@@ -541,6 +600,10 @@ func (u PartUnlisted) Unwrap() error { return u.Err }
 // place's: one that can't be listed refuses them nothing. The error too
 // where a guide that couldn't be read keeps user from one of them now, so
 // that no change of them all passes over it unsaid.
+// Open to the doors: only the pages the asker sees or may write, or an
+// error.
+//
+//zone:door
 func (ac *Access) WritablePagesStrict(user Asker, under string) ([]pagefiles.PageFile, error) {
 	in, err := ac.strictScope(user, under)
 	if err != nil {
@@ -666,6 +729,10 @@ func (ac *Access) walkPages(under string, skip func(rel string) bool, page func(
 // goes into (atomicfile.IsTemp: regular files, no link, nothing in a
 // hidden or Zonewiki's own folder), for the start to take away those of
 // writes a kill cut off (SweepAtStart).
+// Open to the doors: the start warns of the marks and sweeps the temp files:
+// it answers no request.
+//
+//zone:door
 func (ac *Access) StartWalk() (marks, temps []string) {
 	ac.PageWalks.Add(1)
 	ac.walkPages("", func(string) bool { return false }, func(pagefiles.PageFile) bool { return true },
@@ -676,4 +743,8 @@ func (ac *Access) StartWalk() (marks, temps []string) {
 
 // SortedPages: every page of the wiki (IterPages), by slug, whoever may see
 // it: what shows them to someone asks first (CanSee).
+// Open to the doors: a count or a check over every page; what is shown to
+// someone is asked first (CanSee).
+//
+//zone:door
 func (ac *Access) SortedPages() []pagefiles.PageFile { return pagefiles.SortPages(ac.IterPages()) }

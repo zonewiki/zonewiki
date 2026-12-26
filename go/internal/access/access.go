@@ -37,9 +37,17 @@ import (
 // PublicMode: how the wiki is public now: PublicView, PublicEdit, or "" (it
 // isn't: ZONE_PUBLIC unset, or the wiki not named yet, with no users to
 // tell visitors from: nothing is public then).
+// Open to the doors: how the login page and a visitor's pages know whether
+// the wiki is public.
+//
+//zone:door
 func (ac *Access) PublicMode() string { return ac.PublicModeIn(ac.Settings()) }
 
 // PublicModeIn: PublicMode under the settings s.
+// Open to the doors: who is let in is asked of one set of settings, the
+// request's.
+//
+//zone:door
 func (ac *Access) PublicModeIn(s *people.Settings) string {
 	if ac.Cfg.Public == "" || s.Users == nil {
 		return ""
@@ -74,6 +82,10 @@ func (ac *Access) KeepsUnsaved(user Asker) bool {
 // writes where the asker is in no place yet (a space being made, an admin
 // managing one they aren't in, leaving one) asks the account's cap and the
 // place apart instead.
+// Open to the doors: the question itself of who may write at a place, which
+// a door asks before it writes or offers to.
+//
+//zone:door
 func (ac *Access) Writes(p place.Place, user Asker) bool {
 	return ac.UnderBoth(user, func(u Asker) bool { return ac.writesUnder(p, u) })
 }
@@ -183,6 +195,10 @@ func (ac *Access) UnderOneSet(user Asker, answer func(s *people.Settings)) {
 // AdminWrites: user changes what only an admin changes (the web's admin
 // routes, an import keeping the file's names), an admin under the settings
 // its request was let in under and those in effect (UnderBoth).
+// Open to the doors: the question itself of who may do what only an admin
+// does.
+//
+//zone:door
 func (ac *Access) AdminWrites(user Asker) bool {
 	return ac.UnderBoth(user, func(u Asker) bool { return ac.SettingsUnder(u).IsAdmin(u.Name) })
 }
@@ -197,16 +213,28 @@ func UploadedBy(user Asker, by string) bool {
 // CanSee: user may read the page slug: one of a space they are in (the
 // main space, their own, a made one), or of the wiki's guide, which every
 // user reads.
+// Open to the doors: the question itself of who may read a page, for a door
+// that is handed its name.
+//
+//zone:door
 func (ac *Access) CanSee(user Asker, slug string) bool { return ac.Sees(ac.PlaceOf(slug), user) }
 
 // CanFind: user finds the page slug in a list, a search or the history
 // (Finds): a page they may read (CanSee), the wiki's guide only
 // where they are in the main space.
+// Open to the doors: the question itself of what a list or a search may
+// show.
+//
+//zone:door
 func (ac *Access) CanFind(user Asker, slug string) bool { return ac.Finds(ac.PlaceOf(slug), user) }
 
 // CanWrite: user may change (create, edit, rename, delete) the page slug:
 // the pages they may see, since everything shared is editable, but for a
 // viewer (users.go: RoleViewer), who changes nothing.
+// Open to the doors: the question itself of who may change a page, for what
+// offers a change or makes one.
+//
+//zone:door
 func (ac *Access) CanWrite(user Asker, slug string) bool {
 	p := ac.PlaceOf(slug)
 	return ac.Sees(p, user) && ac.Writes(p, user) && !ac.GuideRefused(user, slug)
@@ -218,6 +246,10 @@ func (ac *Access) CanWrite(user Asker, slug string) bool {
 // by the folder alone (PlaceIn): a guide a page there might be, which
 // the wiki's guide pulls in or a folder's guide names, is asked of that
 // page's own name at its write.
+// Open to the doors: it decides whether New page here is offered, and gives
+// nothing.
+//
+//zone:door
 func (ac *Access) MayMakePageIn(user Asker, folder string) bool {
 	p := ac.PlaceIn(folder)
 	return ac.Sees(p, user) && ac.Writes(p, user)
@@ -227,6 +259,10 @@ func (ac *Access) MayMakePageIn(user Asker, folder string) bool {
 // (the user's role), or an asker that was let only read (an assistant's
 // read-only connection). The one place that says so: Writes and
 // MayWriteTasks ask it, so every write does.
+// Open to the doors: it only refuses: what changes nothing is offered no
+// change.
+//
+//zone:door
 func (ac *Access) ChangesNothing(user Asker) bool {
 	return !ac.UnderBoth(user, func(u Asker) bool { return !u.ReadOnly && !ac.IsViewer(ac.SettingsUnder(u), u.Name) })
 }
@@ -259,6 +295,9 @@ func (ac *Access) MayRestore(user Asker, p place.Place) bool {
 // connection's words only to one that was let only read. It always says
 // something, also where Writes says yes by now: a door that was refused
 // asks it for the words alone.
+// Open to the doors: the words of a refusal, said only to who is refused.
+//
+//zone:door
 func (ac *Access) WriteRefused(user Asker, p place.Place) said.Said {
 	told, _ := ac.writeAsked(user, p)
 	return ac.whyNotAt(p, told)
@@ -348,6 +387,9 @@ func (ac *Access) goneFrom(user Asker) *people.Settings {
 // guide but its admins); anyone else no guide of a space but its owners,
 // nor a page that is none while a guide it may be part of can't be read,
 // which keeps its owners from a guide too (writesUnread).
+// Open to the doors: the words of a refusal, said to who sees the page.
+//
+//zone:door
 func (ac *Access) ReadOnlyWhy(user Asker, slug string) said.Said {
 	p := ac.PlaceOf(slug)
 	if !ac.Writes(p, user) {
@@ -367,6 +409,10 @@ func (ac *Access) ReadOnlyWhy(user Asker, slug string) said.Said {
 // which).
 // Refusals then say so (403, MsgReadOnly), as the page is there for them;
 // one they can't see stays a 404.
+// Open to the doors: it decides between a page to read and one to edit, for
+// who sees it.
+//
+//zone:door
 func (ac *Access) ReadOnly(user Asker, slug string) bool {
 	return ac.CanSee(user, slug) && !ac.CanWrite(user, slug)
 }
@@ -375,6 +421,9 @@ func (ac *Access) ReadOnly(user Asker, slug string) bool {
 // as New list…'s For shows them: those they are in (SpacesFor) where they
 // may put a list (MayPutAt: they see its tasks and write there), never by
 // the account's role.
+// Open to the doors: the choices of a form, only the asker's own spaces.
+//
+//zone:door
 func (ac *Access) NewListSpaces(user Asker) []string {
 	var out []string
 	for _, g := range ac.SpacesFor(user) {
@@ -391,6 +440,10 @@ func (ac *Access) NewListSpaces(user Asker) []string {
 // (WriteOpenLocked, WriteBothLocked), which writes the files of several
 // owners at once, so no route or tool changes a task for a viewer, whatever
 // it does; and by a door before it knows which tasks or list it writes.
+// Open to the doors: the question itself of who may write tasks at all,
+// before a door knows which.
+//
+//zone:door
 func (ac *Access) MayWriteTasks(user Asker) error {
 	return ac.CapRefused(user, place.Place{})
 }
@@ -444,6 +497,10 @@ func (ac *Access) OwnPrivate(user Asker, slug string) bool { return ac.Own(ac.Pl
 // InQuicknote: slug is a note in user's Notes: one in their own folder.
 // Zonewiki itself and a visitor have no notes (a dated page at the top
 // level, from before users, is a page like any other).
+// Open to the doors: a door shows a note otherwise than a page; it is asked
+// of the asker's own folder.
+//
+//zone:door
 func (ac *Access) InQuicknote(user Asker, slug string) bool {
 	return ac.IsQuicknote(slug) && ac.OwnPrivate(user, slug)
 }
@@ -452,6 +509,9 @@ func (ac *Access) InQuicknote(user Asker, slug string) bool {
 // folder… doesn't move: by its names alone (SpaceTopByName), but for
 // user's own private space's folder (OwnPrivateTop), whose pages are
 // theirs alone to move.
+// Open to the doors: it decides whether a folder's view offers its move.
+//
+//zone:door
 func (ac *Access) SpaceTop(user Asker, folder string) bool {
 	return ac.SpaceTopByName(folder) && !ac.OwnPrivateTop(user, folder)
 }
@@ -468,6 +528,10 @@ func (ac *Access) OwnPrivateTop(user Asker, folder string) bool {
 
 // IsQuicknote: slug is a note (place.QuicknoteRE) at the top of a
 // user's private folder, their personal space's (~/alice/home/…).
+// Open to the doors: it reads no page: a door shows a note otherwise than a
+// page.
+//
+//zone:door
 func (ac *Access) IsQuicknote(slug string) bool {
 	return place.QuicknoteRE().MatchString(slug) && place.InUserFolder(slug) && ac.PlaceOf(slug).Personal()
 }

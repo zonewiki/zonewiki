@@ -47,6 +47,9 @@ func (ac *Access) IsPrivateHome(slug string) bool {
 // ("~/alice/journal/index", in its own store's folder as spelled: PlaceOf
 // folds no case there), their personal space's for "" (PrivateHomeSlug);
 // "" where they have no such space, or its name gives it no folder.
+// Open to the doors: the asker's own space's home, by its name.
+//
+//zone:door
 func (ac *Access) PrivateSpaceHome(user Asker, name string) string {
 	switch {
 	case name == "":
@@ -69,6 +72,10 @@ func GroupHomeText(group string) string {
 }
 
 // GroupHomeSlug: the home of a group's folder ("dev/index").
+// Open to the doors: read off the name alone: the page a group's route
+// opens.
+//
+//zone:door
 func (ac *Access) GroupHomeSlug(group string) string {
 	return place.IndexOf(place.SpaceFolder(group))
 }
@@ -77,6 +84,9 @@ func (ac *Access) GroupHomeSlug(group string) string {
 // (groupRoute; the templates link it as the route too): a route's, spelled
 // as it is registered, not the group's folder, which the route only
 // happens to look like.
+// Open to the doors: a link's address, by the group's name alone.
+//
+//zone:door
 func GroupHomeURL(group string) string { return "/groups/" + url.PathEscape(group) }
 
 // IsGroupHome: slug is a group's home (never renamed or deleted, like the
@@ -114,12 +124,20 @@ func (ac *Access) privateOffered(user Asker, from string) string {
 }
 
 // NewFromRE: a ?from= a link to a new page carries.
+// Open to the doors: a ?from= is matched with it before anything is offered
+// for it; it is never changed.
+//
+//zone:door
 var NewFromRE = regexp.MustCompile(`^(?:private(?::[a-z0-9][a-z0-9-]{0,39})?|group:[a-z0-9][a-z0-9-]{0,39})$`)
 
 // GroupOffered: the group a for= or a ?from= names ("group:<name>",
 // NewFromRE), when its place is one user sees (a group they are in): its
 // name and its folder. ok false for anything else: what a form or a link
 // names is offered only as far as the place answers for it.
+// Open to the doors: what a link names is offered only to who sees that
+// space.
+//
+//zone:door
 func (ac *Access) GroupOffered(user Asker, who string) (group, folder string, ok bool) {
 	g, named := strings.CutPrefix(who, "group:")
 	if !named || !NewFromRE.MatchString(who) {
@@ -140,6 +158,10 @@ func (ac *Access) GroupOffered(user Asker, who string) (group, folder string, ok
 // there is nothing to offer (not from such a page, the page isn't a shared
 // one, that page exists or can't be told not to, or the user doesn't write
 // there: a space they read alone).
+// Open to the doors: the editor's note offers what this gives, only spaces
+// the asker writes in.
+//
+//zone:door
 func (ac *Access) SharedNewOffer(user Asker, slug, from string) (target, group string) {
 	folder := ""
 	if g, at, ok := ac.GroupOffered(user, from); ok {

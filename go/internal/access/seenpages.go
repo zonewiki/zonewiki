@@ -37,6 +37,9 @@ func (ac *Access) SeesIn(user Asker, folder string) bool {
 
 // VisiblePages: the pages user finds in a list (CanFind), as IterPages
 // lists them, or PagesAround where a store can't be listed.
+// Open to the doors: only the pages the asker finds.
+//
+//zone:door
 func (ac *Access) VisiblePages(user Asker) []pagefiles.PageFile {
 	var out []pagefiles.PageFile
 	for _, p := range ac.PagesAround(user) {
@@ -48,6 +51,9 @@ func (ac *Access) VisiblePages(user Asker) []pagefiles.PageFile {
 }
 
 // VisibleSlugs: the slugs of VisiblePages, as a set.
+// Open to the doors: only the pages the asker finds, by name.
+//
+//zone:door
 func (ac *Access) VisibleSlugs(user Asker) map[string]bool {
 	out := map[string]bool{}
 	for _, p := range ac.VisiblePages(user) {

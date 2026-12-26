@@ -178,6 +178,9 @@ func roleSaid(entries []string, reads bool) string {
 // WhoSees: who sees what is kept at p, by its member list (PlaceSeers), as
 // a sentence's start: "anna, bo and carol see", "anna sees", "14 people
 // see" for more than eight, "nobody sees".
+// Open to the doors: words on who sees a place, said to those who see it.
+//
+//zone:door
 func (ac *Access) WhoSees(p place.Place) string {
 	return whoSee(ac.PlaceSeers(p), 8)
 }
@@ -259,6 +262,10 @@ func (ac *Access) OfferedTitle(p place.Place) (title, sign string) {
 // list's or a page's For, search's Where) calls it, for user: its title
 // where one is set and user is in it, as Move to space… says it (OfferedTitle),
 // else "The main space".
+// Open to the doors: the main space's name for a menu, its title only to who
+// is in it.
+//
+//zone:door
 func (ac *Access) MainLabel(user Asker) string {
 	if t := ac.SpaceTitleTo(place.Everyone(), user); t != "" && t != people.MainSpaceTitle {
 		return t
@@ -276,6 +283,10 @@ func goneSaid(p place.Place) said.Said { return MsgListNoPrivateSpace.With(said.
 // title (Wiki by default), a made space's (its name by default), a
 // private space's (privateTitle: the personal space "Private"); "" for
 // any other place.
+// Open to the doors: a space's title, for who is known to see it; anyone
+// else is told SpaceTitleTo's.
+//
+//zone:door
 func (ac *Access) SpaceTitle(p place.Place) string { return spaceTitleIn(ac.Settings(), p) }
 
 // spaceTitleIn: SpaceTitle under the settings s.
@@ -322,6 +333,10 @@ func privateTitleIn(s *people.Settings, p place.Place) string {
 // another's title and name (namedLabel), so no two show one label. A space
 // they aren't in counts for nothing, the main one too: the name added
 // would tell them its title.
+// Open to the doors: the label of a space on a page or in a menu of the
+// asker's.
+//
+//zone:door
 func (ac *Access) MarkLabel(p place.Place, user Asker) string {
 	label := ac.SpaceTitle(p)
 	if p.Kind != place.OfSpace && (p.Kind != place.OfUser || p.Space == "") {
@@ -350,6 +365,9 @@ func (ac *Access) namedLabel(p place.Place) string {
 // HomeURL: where the home of the space p is opened: the main space's /,
 // the personal space's /private, a made space's /groups/<name>, another
 // private space's home page (its home).
+// Open to the doors: a link's address, made of the place alone.
+//
+//zone:door
 func (ac *Access) HomeURL(p place.Place) string {
 	switch {
 	case p.Kind == place.OfSpace:
@@ -365,6 +383,10 @@ func (ac *Access) HomeURL(p place.Place) string {
 // SpaceOrder: the names of the made spaces user is in (SpacePlaces), in
 // the order a view of tasks over several spaces shows them (OpenOrder): by
 // title, A–Z whatever the case, then by name.
+// Open to the doors: only the spaces the asker is in, in the order a view
+// shows them.
+//
+//zone:door
 func (ac *Access) SpaceOrder(user Asker) []string {
 	places := ac.SpacePlaces(user)
 	title := make(map[string]string, len(places))
@@ -381,6 +403,10 @@ func (ac *Access) SpaceOrder(user Asker) []string {
 // Recipes, written by its owners" for a space's, "your own guide" in a
 // personal space. Of a space user doesn't see (any more: SpaceTitleTo) it
 // names none: "the guide of a space, written by its owners".
+// Open to the doors: the words that head a guide for an assistant, with no
+// name of a space it doesn't see.
+//
+//zone:door
 func (ac *Access) GuideWhose(slug string, user Asker) string {
 	switch p := ac.PlaceOf(slug); p.Kind {
 	case place.OfEveryone, place.OfSpace:
@@ -428,11 +454,17 @@ func (ac *Access) toldOf(p place.Place, user Asker, say func() string) string {
 
 // SpaceTitleTo: the title of the space p (SpaceTitle) as user is told it:
 // "" where they don't see it (any more: toldOf).
+// Open to the doors: it gives the title only to who sees the space.
+//
+//zone:door
 func (ac *Access) SpaceTitleTo(p place.Place, user Asker) string {
 	return ac.toldOf(p, user, func() string { return ac.SpaceTitle(p) })
 }
 
 // SpaceLabelTo: SpaceLabel as user is told it, as SpaceTitleTo.
+// Open to the doors: it gives the label only to who sees the space.
+//
+//zone:door
 func (ac *Access) SpaceLabelTo(p place.Place, user Asker) string {
 	return ac.toldOf(p, user, func() string { return ac.SpaceLabel(p) })
 }
@@ -440,12 +472,18 @@ func (ac *Access) SpaceLabelTo(p place.Place, user Asker) string {
 // SpaceTip: the space p by its label and who sees its pages ("dev: anna and
 // bo see its pages"), for the tip of a link to it; "" where user doesn't see
 // it (any more: toldOf).
+// Open to the doors: it gives the words only to who sees the space.
+//
+//zone:door
 func (ac *Access) SpaceTip(p place.Place, user Asker) string {
 	return ac.toldOf(p, user, func() string { return ac.SpaceLabel(p) + ": " + ac.WhoSees(p) + " its pages" })
 }
 
 // ListMembersTo: the members of the list l (ListMembers) as user is told
 // them: none where they don't see the list (any more: toldOfOneSet).
+// Open to the doors: it gives the names only to who sees the list.
+//
+//zone:door
 func (ac *Access) ListMembersTo(l tasksyntax.ListInfo, user Asker) []string {
 	return toldOfOneSet(ac, user, func() bool { return ac.CanSeeList(user, l) }, func() []string { return ac.ListMembers(l) })
 }
@@ -457,6 +495,10 @@ func (ac *Access) ListMembersTo(l tasksyntax.ListInfo, user Asker) []string {
 // know before it quotes the page elsewhere, or links to it from a page more
 // people read. For a page user doesn't see (any more) it says that alone,
 // naming nothing, as "" would read as everyone's.
+// Open to the doors: an assistant is told who reads a page before it quotes
+// it; only who sees it is.
+//
+//zone:door
 func (ac *Access) PageSeenBy(slug string, user Asker) (said string) {
 	ac.UnderOneSet(user, func(*people.Settings) {
 		said = "\nseen by: " + notYoursSaid + ". Not for any other page or task"
@@ -504,6 +546,10 @@ func (ac *Access) folderSaid(p place.Place, lead string) string {
 // space Recipes (@family, bob: anna, bob and carol)"; "only alice (a
 // private list, in ~/alice/home/)";
 // notYoursSaid where user doesn't see its tasks (any more).
+// Open to the doors: an assistant is told who sees a list; only who sees it
+// is.
+//
+//zone:door
 func (ac *Access) ListSeenBy(owner Owner, user Asker) (said string) {
 	ac.UnderOneSet(user, func(*people.Settings) {
 		said = notYoursSaid
@@ -536,6 +582,10 @@ func (ac *Access) listSeenBy(owner Owner) string {
 // of lists: "the space Wiki, the main space", "the space Recipes"
 // (SpaceLabel), "private: only the user sees it"; "" where user doesn't see
 // its tasks (any more: toldOfOneSet).
+// Open to the doors: a tool's line of a list says its space; only to who
+// sees it.
+//
+//zone:door
 func (ac *Access) ListSpaceSaid(owner Owner, user Asker) string {
 	return toldOfOneSet(ac, user, func() bool { return ac.SeesTasksAt(user, ac.OwnerPlace(owner)) }, func() string { return ac.listSpaceSaid(owner) })
 }
@@ -577,6 +627,10 @@ func (ac *Access) entriesSaid(p place.Place) string {
 // in it, no one for a place that keeps none (no
 // one's: UploadPath refuses it before anything is said). The main space by
 // its title only where user sees it (any more: SpaceTitleTo).
+// Open to the doors: a tool's answer says who can open the upload it was
+// asked about.
+//
+//zone:door
 func (ac *Access) WhoOpens(owner place.Place, user Asker) string {
 	switch owner.Kind {
 	case place.OfEveryone:
@@ -602,6 +656,9 @@ func (ac *Access) WhoOpens(owner place.Place, user Asker) string {
 // spaces (private/<name>, as the store has them: Owners), then the made
 // spaces they are in as SpacePlaces gives them. What a write aimed at
 // another space is told are its own, which names no space but these.
+// Open to the doors: only the spaces the asker sees, for a refusal to name.
+//
+//zone:door
 func (ac *Access) ListSpacesReached(user Asker) []string {
 	var out []string
 	if ac.SeesTasksAt(user, place.Everyone()) {
@@ -644,6 +701,10 @@ func PlaceName(p place.Place) string {
 
 // SpaceKey: the name of the made space p, by which a browser remembers
 // it opened it last (the order of the Spaces menu); "" for any other place.
+// Open to the doors: read off the place alone: the browser remembers a space
+// by it.
+//
+//zone:door
 func SpaceKey(p place.Place) string {
 	if p.Kind == place.OfSpace {
 		return p.Name
@@ -668,6 +729,9 @@ func PlaceSign(p place.Place) string {
 
 // SignedText: label with the sign of p (PlaceSign) before it as a
 // character, for where only text can stand: an <option>, a window's title.
+// Open to the doors: words made of its arguments.
+//
+//zone:door
 func SignedText(p place.Place, label string) string {
 	switch PlaceSign(p) {
 	case "private":
@@ -682,6 +746,9 @@ func SignedText(p place.Place, label string) string {
 // there in words, as a title may begin with a lock itself: "Team: its
 // members see it", private "Journal: only you" (the List field's twin:
 // js/tasklistfield.js).
+// Open to the doors: words made of its arguments.
+//
+//zone:door
 func WhoSeesText(label string, private bool) string {
 	if private {
 		return label + ": only you"
@@ -733,7 +800,30 @@ func (ac *Access) placeWho(p place.Place) (icon, name, who, tip string) {
 // which start with the label, and Tip, the people's names where the words
 // say only their number (markTip); Label "" for no mark. The page view
 // draws 🔒 for a page of the user's own (MarkedAs), 👥 for any other.
-type Mark struct{ Label, Href, Title, Tip string }
+// Open to the doors: the type of the mark above a page.
+//
+//zone:door
+type Mark struct {
+	// Label: the space's label, "" for no mark. Open to the doors: the page
+	// draws it.
+	//
+	//zone:door
+	Label string
+	// Href: the space's home. Open to the doors: the mark links to it.
+	//
+	//zone:door
+	Href string
+	// Title: who sees the page, in words that start with the label. Open to
+	// the doors: the page draws it.
+	//
+	//zone:door
+	Title string
+	// Tip: the people's names where the words say only their number. Open to
+	// the doors: the mark's tip says it.
+	//
+	//zone:door
+	Tip string
+}
 
 // PageMark: the mark of the page slug, of a made space, of the main space
 // while its everyone isn't in it, or of a private space besides the
@@ -745,6 +835,9 @@ type Mark struct{ Label, Href, Title, Tip string }
 // more: toldOfOneSet). A made space whose list so far takes
 // in user alone says so ("Recipes: only you so far"), from who it takes in
 // (PlaceSeers), however the list is written.
+// Open to the doors: the mark above a page, only for who sees it.
+//
+//zone:door
 func (ac *Access) PageMark(slug string, user Asker) Mark {
 	return toldOfOneSet(ac, user, func() bool { return ac.CanSee(user, slug) }, func() Mark { return ac.pageMark(slug, user) })
 }
@@ -769,6 +862,10 @@ func (ac *Access) pageMark(slug string, user Asker) Mark {
 // group's name for a group's (👥, and its home's link); neither for
 // everyone's, a task's or no one's. And in, what search's in: names it
 // (PlaceName), by which the page list's Where filters.
+// Open to the doors: read off the place alone, for a page or a link to be
+// drawn with its mark.
+//
+//zone:door
 func MarkedAs(p place.Place) (private bool, group, in string) {
 	switch p.Kind {
 	case place.OfUser:
@@ -781,11 +878,29 @@ func MarkedAs(p place.Place) (private bool, group, in string) {
 
 // Choice: an entry of a menu: what it opens or sends (a link's href, an
 // option's value) and what it says.
-type Choice struct{ Value, Label string }
+// Open to the doors: the type of a menu's entry.
+//
+//zone:door
+type Choice struct {
+	// Value: what the entry opens or sends. Open to the doors: the menu is
+	// drawn with it.
+	//
+	//zone:door
+	Value string
+	// Label: what the entry says. Open to the doors: the menu is drawn with
+	// it.
+	//
+	//zone:door
+	Label string
+}
 
 // PrivateWhere: search's Where rows of the private spaces of user besides
 // the personal one (whose row is Private): each its in: (private/<name>,
 // PlaceName) and its label (MarkLabel). None where they have no Private.
+// Open to the doors: only the asker's own private spaces, for search's
+// Where.
+//
+//zone:door
 func (ac *Access) PrivateWhere(user Asker) []Choice {
 	var out []Choice
 	for _, p := range ac.PrivatePlaces(user) {
@@ -800,6 +915,10 @@ func (ac *Access) PrivateWhere(user Asker) []Choice {
 // by NewFromRE in private.go): "private" on one of the user's private
 // pages, "private:<name>" on a page of their private space name,
 // "group:<name>" on a group's.
+// Open to the doors: read off the place alone: a link to a new page says by
+// it where it was.
+//
+//zone:door
 func NewFrom(source place.Place) string {
 	if g := source.Group(); g != "" {
 		return "group:" + g
@@ -814,6 +933,10 @@ func NewFrom(source place.Place) string {
 // personal space or a private space), the words a form names that space
 // by (NewFrom: group:<name>, private, private:<space>) and its place;
 // "" for any other page, the wiki's own home among them.
+// Open to the doors: it reads no page: a home's import form names its space
+// by it.
+//
+//zone:door
 func (ac *Access) HomeFor(slug string) (string, place.Place) {
 	p := ac.PlaceOf(slug)
 	if slug != p.Home() || p.LinkedFolder() == "" {
@@ -825,6 +948,10 @@ func (ac *Access) HomeFor(slug string) (string, place.Place) {
 // LinkMark: the class and title of a link to a page kept at p that not
 // every reader of the page it is on sees (render.go wikilinker): a group's
 // names the group; any other is private to whoever sees it.
+// Open to the doors: words and a class read off the place alone, for a link
+// to be drawn with its mark.
+//
+//zone:door
 func LinkMark(p place.Place) (class, title string) {
 	if p.Kind == place.OfSpace {
 		return "wikilink wikilink-group", ` title="Links to a page of @` + p.Name + `: others see plain text"`
@@ -851,10 +978,30 @@ func (ac *Access) FolderLabel(p place.Place, dir string) string {
 // link; Folder for one of the folders a view is in, which a narrow row
 // may leave out (js/chrome.js); Sign the place's (PlaceSign) on its own
 // crumb (PlaceCrumb), "" on any other.
+// Open to the doors: the type of a breadcrumb's step.
+//
+//zone:door
 type Crumb struct {
-	Label, Href string
-	Folder      bool
-	Sign        string
+	// Label: what the step says. Open to the doors: a view makes its own
+	// steps, and draws them.
+	//
+	//zone:door
+	Label string
+	// Href: where the step leads, "" where you are. Open to the doors: a view
+	// makes its own steps, and draws them.
+	//
+	//zone:door
+	Href string
+	// Folder: the step is one of the folders a view is in. Open to the doors:
+	// a narrow row leaves such a step out.
+	//
+	//zone:door
+	Folder bool
+	// Sign: the place's sign on its own crumb, "" on any other. Open to the
+	// doors: the row draws it.
+	//
+	//zone:door
+	Sign string
 }
 
 // PlaceCrumb: the first crumb of a page kept at p, in its folder, for user
@@ -863,6 +1010,10 @@ type Crumb struct {
 // space, "Journal" in another private one, people and "Dev team" in a
 // space they are in, its Href the web's to set (the place's folder view). ok false
 // anywhere else: the page's folders are crumbs as in the wiki.
+// Open to the doors: the first breadcrumb of a page, only for who sees its
+// place.
+//
+//zone:door
 func (ac *Access) PlaceCrumb(p place.Place, user Asker) (Crumb, bool) {
 	sign := PlaceSign(p)
 	c := toldOfOneSet(ac, user, func() bool { return sign != "" && ac.Sees(p, user) }, func() Crumb {

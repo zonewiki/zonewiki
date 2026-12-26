@@ -30,6 +30,10 @@ import (
 // It is the rule for every door to what is on disk now; the doors that
 // read the past alone (a page's versions, a version, a diff, Changes,
 // Deleted Pages, a commit's message) ask CanSeeInHistory.
+// Open to the doors: the question itself of who may see a file, for a door
+// that has its path.
+//
+//zone:door
 func (ac *Access) CanSeePath(user Asker, rel string) bool {
 	// A folder with its "/" is in the place it is in without (PlaceOf
 	// takes a clean rel alone).

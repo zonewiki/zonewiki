@@ -14,18 +14,34 @@ import (
 
 // CloneVerdict: what the judge says of a clone (clonesStore). The zero
 // value is CloneNotThere, so an answer not filled in clones nothing.
+// Open to the doors: the type of the answer a clone's door acts on.
+//
+//zone:door
 type CloneVerdict int
 
 const (
 	// CloneNotThere: there is no such store for the asker; the door answers
 	// as for a path that is no route, so it tells nothing.
+	// Open to the doors: the verdict a clone's door answers with not found.
+	//
+	//zone:door
 	CloneNotThere CloneVerdict = iota
 	// Clones: the asker reads the store's whole history.
+	// Open to the doors: the verdict a clone's door hands the history out on.
+	//
+	//zone:door
 	Clones
 )
 
 // CloneAnswer: the judge's answer.
+// Open to the doors: the type a clone's door is handed.
+//
+//zone:door
 type CloneAnswer struct {
+	// Verdict: what the judge says of the clone. Open to the doors: a clone's
+	// door acts on it.
+	//
+	//zone:door
 	Verdict CloneVerdict
 }
 
@@ -84,6 +100,10 @@ func (ac *Access) clonesStore(user Asker, key storage.StoreKey) CloneAnswer {
 // who again says asks then (ok false: no one any more, their token gone;
 // asked for a pack alone): a space closed, a member taken off or a token
 // replaced meanwhile is not there.
+// Open to the doors: it judges and reads in one call, so no door can clone
+// unjudged.
+//
+//zone:door
 func (ac *Access) Clone(ctx context.Context, user Asker, key storage.StoreKey, pack io.Reader, again func() (user Asker, ok bool), out io.Writer) (CloneAnswer, int64, error) {
 	ans := ac.clonesStore(user, key)
 	if ans.Verdict != Clones {

@@ -2438,7 +2438,7 @@ func stagingObjects(t *testing.T, atomicfile *types.Package) []types.Object {
 // or faultpoints builds, as the plain build is the one read.
 func TestTheStoreIsReachedThroughTheWiki(t *testing.T) {
 	im := testedImporter(t)
-	rule, _ := doorsRules[slices.IndexFunc(doorsRules, func(r doorsRule) bool { return r.name == "Store" })].fromMarks(t) // its faults: TestTheDoorsListsHold
+	rule := doorsRuleOf(t, "internal/store")
 	members := membersOf(t, im, rule)
 	type use struct{ dir, file, at string }
 	found, selections := map[string][]use{}, 0 // by "Store.member"
@@ -2489,29 +2489,48 @@ func TestTheStoreIsReachedThroughTheWiki(t *testing.T) {
 	}
 }
 
-// membersOf: the fields and methods declared on the type a rule holds the
-// members of, each as "Store.Cfg".
+// doorsRuleOf: the rule of the layer in dir, read from its marks, whose
+// faults TestTheDoorsListsHold says.
+func doorsRuleOf(t *testing.T, dir string) doorsRule {
+	t.Helper()
+	i := slices.IndexFunc(doorsRules, func(r doorsRule) bool { return r.dir == dir })
+	if i < 0 {
+		t.Fatalf("doorsRules has no row for %s: the guard can't tell what its marks open", dir)
+	}
+	rule, _ := doorsRules[i].fromMarks(t)
+	return rule
+}
+
+// membersOf: the fields and methods declared on the types a rule holds the
+// members of, each as "Store.Cfg", by the type that declares it, whichever
+// embeds that.
 func membersOf(t *testing.T, im *internalImporter, rule doorsRule) map[types.Object]string {
 	t.Helper()
-	var named *types.Named
-	if p := im.pkgs["zonewiki/"+rule.dir]; p != nil {
-		if tn, ok := p.Scope().Lookup(rule.members).(*types.TypeName); ok {
-			named, _ = tn.Type().(*types.Named)
+	members, fields, methods := map[types.Object]string{}, 0, 0
+	for _, typ := range rule.members {
+		var named *types.Named
+		if p := im.pkgs["zonewiki/"+rule.dir]; p != nil {
+			if tn, ok := p.Scope().Lookup(typ).(*types.TypeName); ok {
+				named, _ = tn.Type().(*types.Named)
+			}
 		}
+		var st *types.Struct
+		if named != nil {
+			st, _ = named.Underlying().(*types.Struct)
+		}
+		if st == nil {
+			t.Fatalf("%s has no struct type %q: the guard would pass whatever the source says of it", rule.dir, typ)
+		}
+		for field := range st.Fields() {
+			members[field] = typ + "." + field.Name()
+		}
+		for method := range named.Methods() {
+			members[method] = typ + "." + method.Name()
+		}
+		fields, methods = fields+st.NumFields(), methods+named.NumMethods()
 	}
-	var st *types.Struct
-	if named != nil {
-		st, _ = named.Underlying().(*types.Struct)
-	}
-	if st == nil || st.NumFields() == 0 || named.NumMethods() == 0 {
-		t.Fatalf("%s has no struct type %q with fields and methods: the guard would pass whatever the source says", rule.dir, rule.members)
-	}
-	members := map[types.Object]string{}
-	for field := range st.Fields() {
-		members[field] = rule.members + "." + field.Name()
-	}
-	for method := range named.Methods() {
-		members[method] = rule.members + "." + method.Name()
+	if fields == 0 || methods == 0 {
+		t.Fatalf("%s: its types %q have no fields or no methods: the guard would pass whatever the source says", rule.dir, rule.members)
 	}
 	return members
 }

@@ -42,11 +42,18 @@ import (
 // only needs to know who someone is (a commit's author, whose Inbox) takes
 // the name, Asker.Name. The packages above the wiki name the type as
 // asker.Asker; the wiki's exported functions take it under this name.
+// Open to the doors: the type every question of access takes its asker in.
+//
+//zone:door
 type Asker = askerpkg.Asker
 
 // AsUser: the user name themselves, with all they may: what Zonewiki asks
 // about a user it knows by name (whom a task is given to, who gets a mail),
 // never about a request, whose asker is userOf(r).
+// Open to the doors: an asker for a user a door has signed in, or knows by
+// name; it proves nothing itself.
+//
+//zone:door
 func AsUser(name string) Asker { return askerpkg.User(name) }
 
 // SeesTaskFiles: user sees the files of the task id: who sees the task.
@@ -238,6 +245,9 @@ func (ac *Access) writesGuide(p place.Place, user Asker) bool {
 // OwnedBy: user is in the place p as an owner (member), who says who is
 // in it: what managing a space asks of who isn't an admin. No one owns an
 // ended space while it is ended.
+// Open to the doors: the question itself of who owns a space.
+//
+//zone:door
 func (ac *Access) OwnedBy(p place.Place, user Asker) bool { return ac.Member(p, user).Owns() }
 
 // Closed: p is an ended space, which no one is in (MembershipIn) and no
@@ -357,6 +367,10 @@ func (ac *Access) Own(p place.Place, user Asker) bool {
 // space's list takes in what is the space's (an admin it doesn't take in
 // doesn't, as an admin sees no private page; nor a visitor, who is in no
 // made space).
+// Open to the doors: the question itself of who sees a place, for a door
+// that has the place and no page.
+//
+//zone:door
 func (ac *Access) Sees(p place.Place, user Asker) bool { return ac.Member(p, user).In() }
 
 // inSpace: the made space of that name is user's: its list takes them in,
@@ -372,6 +386,9 @@ func (ac *Access) inSpace(user Asker, group string) bool {
 // groups, everyone or admins), and member says which of them are this
 // asker's: no space is walked. A closed space is none of them: it is
 // listed under Closed on Spaces alone (EndedPlaces).
+// Open to the doors: only the spaces the asker is in.
+//
+//zone:door
 func (ac *Access) SpacePlaces(user Asker) []place.Place { return ac.spacePlaces(user, false) }
 
 // EndedPlaces: the ended spaces' places user is told of (ClosedTo) of those
@@ -402,6 +419,10 @@ func (ac *Access) spacePlacesIn(s *people.Settings, user Asker, closed bool) []p
 // their names, A–Z: for what offers or shows them by name (a form's
 // choices, a menu, a connection's spaces), as outside the access code a
 // place isn't asked whose it is.
+// Open to the doors: only the spaces the asker is in, by name, for a form or
+// a menu.
+//
+//zone:door
 func (ac *Access) SpacesFor(user Asker) []string {
 	var out []string
 	for _, p := range ac.SpacePlaces(user) {
@@ -425,6 +446,9 @@ func MemberChoicesOf(user Asker, s *people.Settings) (users, groups []string, al
 // MenuSpaces: SpacesFor but the archived spaces, which are under Archived
 // on Spaces alone: what the Spaces menu offers. Their pages are still
 // searched, listed and linked to for their members.
+// Open to the doors: only the spaces the asker is in, for the Spaces menu.
+//
+//zone:door
 func (ac *Access) MenuSpaces(user Asker) []string {
 	var out []string
 	for _, p := range ac.SpacePlaces(user) {
@@ -446,6 +470,10 @@ func (ac *Access) MenuSpaces(user Asker) []string {
 // ~/alice/journal), so a book that can't be read leaves the personal space
 // alone; the personal space not while its deletion for good is certain,
 // which the others outlive.
+// Open to the doors: only the asker's own private spaces, for a menu or a
+// tool's answer.
+//
+//zone:door
 func (ac *Access) PrivatePlaces(user Asker) []place.Place {
 	if !ac.givenPrivate(user) {
 		return nil
@@ -467,6 +495,10 @@ func (ac *Access) PrivatePlaces(user Asker) []place.Place {
 // something in (a form's For, a list's Who sees it…): whether the main
 // space, and the made spaces of SpacesFor they write in (Writes),
 // by their names; never one they read alone, whose writes are refused.
+// Open to the doors: only the spaces the asker writes in, for a form's
+// choices.
+//
+//zone:door
 func (ac *Access) SpacesWritten(user Asker) (main bool, made []string) {
 	for _, p := range ac.SpacePlaces(user) {
 		if ac.Writes(p, user) {
@@ -480,7 +512,21 @@ func (ac *Access) SpacesWritten(user Asker) (main bool, made []string) {
 // FolderTarget: a space the folder view's Move folder… offers: its folder
 // ("" the main space's) and its title, as Move to space… says it, a
 // private one's lock as text and who sees it in words (an <option>).
-type FolderTarget struct{ Folder, Title string }
+// Open to the doors: the type of a choice in Move folder….
+//
+//zone:door
+type FolderTarget struct {
+	// Folder: the space's folder, "" the main space's. Open to the doors: the
+	// option sends it.
+	//
+	//zone:door
+	Folder string
+	// Title: the space's title, and who sees it. Open to the doors: the
+	// option says it.
+	//
+	//zone:door
+	Title string
+}
 
 // FolderTargets: the spaces Move folder… offers user (docs/spec/navigation.md,
 // The folder view): those they write in, as Move to space… offers them (the main
@@ -488,6 +534,9 @@ type FolderTarget struct{ Folder, Title string }
 // own among them. Offering asks nothing more: the move (MoveFolderOp)
 // judges each page where it is and where it lands. The spaces and their
 // titles are of one set of settings (UnderOneSet).
+// Open to the doors: only the spaces the asker writes in, for Move folder….
+//
+//zone:door
 func (ac *Access) FolderTargets(user Asker) (targets []FolderTarget) {
 	ac.UnderOneSet(user, func(*people.Settings) { targets = ac.folderTargets(user) })
 	return targets
@@ -557,6 +606,10 @@ func (ac *Access) EveryPrivateSpace(name string) []string {
 // folder, or one of a group they are in (not the shared wiki, which is
 // everyone's, nor a place that is no one's). Where an upload of theirs is
 // kept with its page, and which uploads they are served.
+// Open to the doors: the question itself of whose an upload is, before it is
+// served.
+//
+//zone:door
 func (ac *Access) Theirs(p place.Place, user Asker) bool {
 	return (p.Kind == place.OfUser || p.Kind == place.OfSpace) && ac.Member(p, user).In()
 }
@@ -566,6 +619,9 @@ func (ac *Access) Theirs(p place.Place, user Asker) bool {
 // place's people asks here: Losers, ListMembers, who sees a place in words
 // (PlaceWho), who can be told of a page (MentionableOn), who a share
 // reaches (ShareTargets). A copy of PlacePeople's, the caller's to change.
+// Open to the doors: who sees a place, which is said to those who see it.
+//
+//zone:door
 func (ac *Access) PlaceSeers(p place.Place) []string {
 	return slices.Clone(ac.PlacePeople(ac.Settings(), p).In())
 }
@@ -667,6 +723,10 @@ func (ac *Access) ReadersAmong(s *people.Settings, p place.Place, names []string
 // out of no one's is to more people only when it is to a list with
 // everyone. But the main space and a made space are each within
 // themselves, whatever their lists.
+// Open to the doors: it decides whether a link is marked as one not every
+// reader can follow.
+//
+//zone:door
 func (ac *Access) Within(p, q place.Place) bool { return ac.Settings().WithinIn(p, q) }
 
 // ListMembers: the users who see a group's list l, A–Z: the people of the
@@ -700,6 +760,10 @@ type WritersOf struct {
 // tasks is outside it, its writers are said, never its readers: the page
 // couldn't tell who is outside. The spaces and their people are of one set
 // of settings, that user is asked under (SettingsUnder).
+// Open to the doors: the browser's menus offer a task to these alone; it
+// names only people of the asker's spaces.
+//
+//zone:door
 func (ac *Access) WritersSaid(user Asker) map[string]WritersOf {
 	s := ac.SettingsUnder(user)
 	user.Under = s
@@ -737,6 +801,9 @@ func (ac *Access) WritersSaid(user Asker) map[string]WritersOf {
 // "" for Zonewiki itself, which has no user, and for a visitor. A private
 // space's folder is never this one's joined with its name:
 // place.PrivateSpaceFolder is.
+// Open to the doors: the asker's own folder, by its name alone.
+//
+//zone:door
 func (ac *Access) PrivateFolder(user Asker) string {
 	if user.Name == "" || user.Name == store.Visitor {
 		return ""
@@ -747,6 +814,10 @@ func (ac *Access) PrivateFolder(user Asker) string {
 // LacksPrivate: user is a user of this wiki whose private place isn't there
 // for it (an assistant's connection that wasn't given it). Not the same as
 // Zonewiki itself or a visitor, who have no PrivateFolder: here the Inbox, the notes and the private lists are, and aren't its.
+// Open to the doors: a connection without the private space is told so,
+// rather than shown an empty one.
+//
+//zone:door
 func (ac *Access) LacksPrivate(user Asker) bool {
 	return ac.PrivateFolder(user) != "" && !ac.Own(place.Place{Kind: place.OfUser, Name: user.Name}, user)
 }
@@ -762,6 +833,9 @@ func (ac *Access) givenPrivate(user Asker) bool {
 // HomeGoing: the deletion for good of user's own home, begun while they
 // were no user of the wiki, is certain and not finished: why it isn't there
 // for them (LacksPrivate), though their connection was given it.
+// Open to the doors: it says why the asker's own private space isn't there.
+//
+//zone:door
 func (ac *Access) HomeGoing(user Asker) bool {
 	return ac.givenPrivate(user) && ac.SettingsUnder(user).SpaceGoneIn(place.Place{Kind: place.OfUser, Name: user.Name})
 }
@@ -784,6 +858,9 @@ func (ac *Access) HasPrivate(user Asker) bool {
 // of it, one that can't be read, a group nobody is in), listed or not
 // (strayEntries; main and ~ are no made space's, and a user's folder of no
 // user is StrayPrivate's). A top that can't be listed is the error.
+// Open to the doors: folders no one sees, for an admin to be warned of.
+//
+//zone:door
 func (ac *Access) StraySpaces() ([]string, error) {
 	entries, err := ac.strayEntries("")
 	var stray []string

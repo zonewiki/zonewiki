@@ -16,12 +16,18 @@ const (
 	MsgVisitor said.Message = "Sign in to do this: without an account you can only read this wiki."
 	// MsgReadOnly: what a viewer is told when they try to change something
 	// shared.
+	// Open to the doors: the words of a refusal.
+	//
+	//zone:door
 	MsgReadOnly said.Message = "You can read this wiki but not change it: you are a viewer. Ask an admin of this wiki."
 	// msgAccountGone: what who was disabled or removed is told, in the
 	// request that was running.
 	msgAccountGone said.Message = "Your account was disabled or removed, so you can't change anything. Ask an admin of this wiki."
 	// MsgReadOnlyConnection: what an assistant is told when it tries to change
 	// something through a connection that only reads.
+	// Open to the doors: the words of a refusal.
+	//
+	//zone:door
 	MsgReadOnlyConnection said.Message = "This connection only reads: whoever connected you chose that. Nothing was changed. " +
 		"Tell them what you would have written; to let you write, they end this connection on Connect an assistant and connect you again."
 	// MsgNoPrivate: what an asker that wasn't given the private pages

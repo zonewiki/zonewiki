@@ -22,6 +22,9 @@ import (
 // The store reads only the places a user sees (Store.Owners); this is for
 // what holds every user's tasks, the search index and a task found by its
 // id. A visitor sees no task.
+// Open to the doors: the question itself of who may see a task.
+//
+//zone:door
 func (ac *Access) CanSeeTask(user Asker, t *Task) bool {
 	return ac.SeesTasksAt(user, ac.OwnerPlace(t.Owner))
 }
@@ -43,6 +46,9 @@ func (ac *Access) SeesTasksAt(user Asker, p place.Place) bool {
 // CanSeeList: user may see the list l and the tasks in it: who sees its
 // place, as for its tasks. To anyone else it is no list. A visitor sees no
 // list. What lists, counts or names a list asks (TaskLists gives only these).
+// Open to the doors: the question itself of who may see a list.
+//
+//zone:door
 func (ac *Access) CanSeeList(user Asker, l tasksyntax.ListInfo) bool {
 	return ac.SeesTasksAt(user, ac.OwnerPlace(l.Owner))
 }
@@ -53,6 +59,9 @@ func (ac *Access) CanSeeList(user Asker, l tasksyntax.ListInfo) bool {
 // (rename, delete, its settings) is CanManageList's. One place to ask, so
 // that members or roles per list change this and CanSeeList, and nothing
 // else.
+// Open to the doors: the question itself of who may change a list's tasks.
+//
+//zone:door
 func (ac *Access) CanWriteList(user Asker, l tasksyntax.ListInfo) bool {
 	return ac.CanSeeList(user, l) && ac.MayWriteTasksAt(user, ac.OwnerPlace(l.Owner)) == nil
 }
@@ -95,6 +104,9 @@ func (ac *Access) PinOwners(l tasksyntax.ListInfo) []Owner {
 // manage. A list called general has no owners of its own (tasksyntax.ListInfoOf reads
 // none, whoever made it or renamed it so, and what an older Zonewiki wrote
 // into its entry too): it is its space's owners' alone.
+// Open to the doors: the question itself of who may change a list itself.
+//
+//zone:door
 func (ac *Access) CanManageList(user Asker, l tasksyntax.ListInfo) bool {
 	if !ac.CanWriteList(user, l) {
 		return false
@@ -111,6 +123,9 @@ func (ac *Access) CanManageList(user Asker, l tasksyntax.ListInfo) bool {
 // beside who sees the place, as Writes is, and under both sets of a
 // request running across a change (UnderBoth): an owner lowered manages
 // nothing from then on.
+// Open to the doors: the question itself of who owns a place's tasks.
+//
+//zone:door
 func (ac *Access) OwnsTasksAt(user Asker, p place.Place) bool {
 	return ac.UnderBoth(user, func(u Asker) bool {
 		return ac.MayWriteTasksAt(u, p) == nil && ac.OwnedBy(p, u)
@@ -128,6 +143,10 @@ func (ac *Access) OwnsTasksAt(user Asker, p place.Place) bool {
 // the instant before, after its file went (TakeSpacesNow not yet run),
 // still goes in, closes with the space and comes back with Only me, as at
 // End. Its refusal then is goneSaid's.
+// Open to the doors: the question itself of who may write tasks at a place,
+// answered with why not.
+//
+//zone:door
 func (ac *Access) MayWriteTasksAt(user Asker, p place.Place) error {
 	if user.Name == store.Visitor || !ac.Writes(p, user) {
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, ac.WriteRefused(user, p))
@@ -142,8 +161,14 @@ func (ac *Access) MayWriteTasksAt(user Asker, p place.Place) error {
 // wiki's names (the others are in taskalias.go).
 type (
 	// Task: a task as its file keeps it.
+	// Open to the doors: the type of a task as a door is handed it.
+	//
+	//zone:door
 	Task = taskmodel.Task
 	// Owner: whose a task or list is: everyone's, a user's or a group's; who
 	// sees what it owns is OwnerPlace.
+	// Open to the doors: the type a door names a list's or a task's owner in.
+	//
+	//zone:door
 	Owner = taskmodel.Owner
 )

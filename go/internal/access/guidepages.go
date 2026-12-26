@@ -90,6 +90,10 @@ func othersFollow(p place.Place) bool {
 // place, as the check counts them; kept a second (spacePulls). What the
 // listing of the guides left out, and why, is said in the log when it
 // changes or ends, not at each reading.
+// Open to the doors: an assistant is given of the spaces' guides what this
+// counts, no more.
+//
+//zone:door
 func (ac *Access) SpaceGuidesReading() GuideReading {
 	return ac.spacePulls.get(func(last GuideReading) GuideReading {
 		r := ac.spaceGuidesReading()

@@ -36,10 +36,18 @@ type Access struct {
 	// reading them, and writing them under their lock. What the store needs
 	// of Zonewiki it is handed by newTaskStore: the wiki's folder, its users,
 	// who may write, the clock, and how a write is committed.
+	// Open to the doors: a door reads the asker's tasks through it (Open,
+	// All), which give only those they see.
+	//
+	//zone:door
 	TaskFiles *taskfiles.Store
 
 	// AuthCodes: the open authorization codes (AuthCode), by the hash of
 	// each; its own lock.
+	// Open to the doors: the sign-in of an assistant keeps and spends its
+	// codes here, under the lock.
+	//
+	//zone:door
 	AuthCodes struct {
 		sync.Mutex
 		ByHash map[string]AuthCode
@@ -83,6 +91,10 @@ type Access struct {
 
 	// PageWalks counts the walks of the whole wiki, every space's folder
 	// included (WalkPages; a test's measure).
+	// Open to the doors: a count and no page: tests hold a view to one walk
+	// by it.
+	//
+	//zone:door
 	PageWalks atomic.Int64
 
 	// UnsavedFiles: the task folders that got their first file before any

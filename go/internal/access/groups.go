@@ -29,6 +29,10 @@ import (
 // (what it includes, its owners, even with nobody in it), or a group is
 // said to include it. What a field takes as a group's name is one of these
 // (GroupsNamed).
+// Open to the doors: the names a group's field completes from, which are no
+// secret among users.
+//
+//zone:door
 func KnownGroups(s *people.Settings) []string {
 	out := s.Groups()
 	more := tasksyntax.SortedKeys(s.Owners)
@@ -46,6 +50,10 @@ func KnownGroups(s *people.Settings) []string {
 
 // GroupsNamed: the groups text names, each one of those given (a field
 // takes only a group there is), or why not.
+// Open to the doors: it reads what was typed into a field, and gives
+// nothing.
+//
+//zone:door
 func GroupsNamed(text string, known []string) ([]string, error) {
 	named, bad := people.ParseGroups(text)
 	if bad != "" {
@@ -61,6 +69,9 @@ func GroupsNamed(text string, known []string) ([]string, error) {
 
 // MayMakeGroup: user may make a group: a user who may write (no viewer,
 // not disabled).
+// Open to the doors: the question itself of who may make a group.
+//
+//zone:door
 func (ac *Access) MayMakeGroup(s *people.Settings, user Asker) bool {
 	u := s.Users[user.Name]
 	return u != nil && !u.Disabled && !user.ReadOnly && !ac.IsViewer(s, user.Name)
@@ -76,17 +87,28 @@ func (ac *Access) MayMakeGroup(s *people.Settings, user Asker) bool {
 // group is made (saveConfig), so the new group is in no space by its name
 // alone. The names of the groups are no secret among a wiki's users (a
 // field completes from them), so saying "taken" tells nothing new.
+// Open to the doors: the names of groups are no secret, so a form may say
+// one is taken.
+//
+//zone:door
 func GroupNameTaken(s *people.Settings, name string) bool {
 	return slices.Contains(KnownGroups(s), name)
 }
 
 // GroupTakenMsg: what who asks for a name that is taken is told.
+// Open to the doors: the words of a form's refusal.
+//
+//zone:door
 func GroupTakenMsg(name string) said.Said {
 	return msgGroupNameTaken.With(name)
 }
 
 // OneGroupName: the one group's name text names, or why it is none: also
 // a name no group may have (GroupNameKept).
+// Open to the doors: it reads what was typed into a field, and gives
+// nothing.
+//
+//zone:door
 func OneGroupName(text string) (string, error) {
 	named, bad := people.ParseGroups(text)
 	if people.NoGroupsName(bad) {
@@ -123,6 +145,9 @@ func UsersNamed(s *people.Settings, text string) ([]string, error) {
 // owners (a group without is an admin's, and who is in it is the admin's
 // to say), and they don't manage it (who does has Manage…, where a group
 // keeps an owner). A viewer changes nothing.
+// Open to the doors: the question itself of who may leave a group.
+//
+//zone:door
 func (ac *Access) MayLeave(s *people.Settings, user Asker, group string) bool {
 	u := s.Users[user.Name]
 	return u != nil && !u.Disabled && !user.ReadOnly && !ac.IsViewer(s, user.Name) && slices.Contains(u.Groups, group) &&
@@ -132,6 +157,10 @@ func (ac *Access) MayLeave(s *people.Settings, user Asker, group string) bool {
 // GroupKept: why the group can't be removed by user yet (nil: it can):
 // another group includes it and user is no admin (what a group is made of
 // is an admin's), under s and the sets a write is asked under (AdminWrites).
+// Open to the doors: the question itself of whether a group may be removed,
+// answered with why not.
+//
+//zone:door
 func (ac *Access) GroupKept(s *people.Settings, user Asker, group string) error {
 	if s.IsAdmin(user.Name) && ac.AdminWrites(user) {
 		return nil

@@ -34,6 +34,10 @@ func (ac *Access) OwnerHolds(owner Owner) (OwnerHeld, error) {
 // space, whose lists nobody sees, is told it is closed, and who names a private space
 // of theirs that isn't there (removed or never made, told alike) that it
 // isn't (MayWriteTasksAt refuses both).
+// Open to the doors: the question itself of who may put a list or a task
+// somewhere, answered with why not.
+//
+//zone:door
 func (ac *Access) MayPutAt(user Asker, owner Owner) error {
 	p := ac.OwnerPlace(owner)
 	if ac.SeesTasksAt(user, p) || ac.ClosedTo(p, user) || ac.Own(p, user) && ac.SettingsUnder(user).SpaceGoneIn(p) {
