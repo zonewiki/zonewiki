@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"zonewiki/internal/people"
 )
@@ -18,37 +19,36 @@ import (
 // nor does it keep the file of a space it copied in a round before; and it
 // has the page in exactly one of the two spaces.
 func TestExportsMemberListsAreOfThePagesMoment(t *testing.T) {
-	const with, without = "title = Dev\nmembers = alice:owns, bob:writes\n", "title = Dev\nmembers = alice:owns\n"
-	for _, way := range []struct{ name, from, to, before, after string }{
-		{"put in after the page moved out", "dev", "main", without, with},
-		{"taken off before the page moved in", "main", "dev", with, without},
+	const bobIn, bobOut = "title = Dev\nmembers = alice:owns, bob:writes\n", "title = Dev\nmembers = alice:owns\n"
+	for _, way := range []struct {
+		name, from, to, before, after string
+		putIn                         bool
+	}{
+		{"put in after the page moved out", "dev", "main", bobOut, bobIn, true},
+		{"taken off before the page moved in", "main", "dev", bobIn, bobOut, false},
 	} {
 		t.Run(way.name, func(t *testing.T) {
-			var lists []string
-			moved := 0
-			for n := 1; ; n++ {
-				data := cutWiki(t, way.from)
-				transferSpacesWrite(t, data, map[string]string{
-					".zone/config":              "[user alice]\npassword = " + people.HashPassword("a") + "\n\n[user bob]\npassword = " + people.HashPassword("b") + "\n",
-					people.SpaceFileName("dev"): way.before})
-				running := cutRunning(t, data)
-				file, err, reached := cutExportAt(t, data, n, func() {
-					list := func() { transferSpacesWrite(t, data, map[string]string{people.SpaceFileName("dev"): way.after}) }
-					if way.after == without {
+			data := cutWiki(t, way.from)
+			transferSpacesWrite(t, data, map[string]string{
+				".zone/config":              "[user alice]\npassword = " + people.HashPassword("a") + "\n\n[user bob]\npassword = " + people.HashPassword("b") + "\n",
+				people.SpaceFileName("dev"): way.before})
+			var moved, with, without atomic.Int32 // the archives with the page at its new place; with bob in dev's list, and without
+			cutAtEachCall(t, data, func(t *testing.T, c cutTrial) {
+				running := cutRunning(t, c.data)
+				file, err := c.export(t, func() {
+					list := func() { transferSpacesWrite(t, c.data, map[string]string{people.SpaceFileName("dev"): way.after}) }
+					if !way.putIn {
 						list()
 					}
 					if err := cutMove(running, way.from+"/precious", way.to+"/precious"); err != nil {
 						t.Errorf("the move: %v", err)
 					}
-					if way.after == with {
+					if way.putIn {
 						list()
 					}
 				})
 				if err != nil {
-					t.Fatalf("call %d: %v", n, err)
-				}
-				if !reached {
-					break
+					t.Fatal(err)
 				}
 				to := filepath.Join(t.TempDir(), "w")
 				if err := transferSpacesImport(t, file, to); err != nil {
@@ -60,24 +60,25 @@ func TestExportsMemberListsAreOfThePagesMoment(t *testing.T) {
 				}
 				in := cutPlaces(to)
 				if len(in) != 1 {
-					t.Errorf("moved before git call %d: the archive has the page in %q", n, in)
+					t.Errorf("the archive has the page in %q", in)
 				}
 				if slices.Contains(in, way.to) {
-					moved++
+					moved.Add(1)
 				}
-				bob := strings.Contains(string(b), "bob")
-				if bob && slices.Contains(in, "dev") {
-					t.Errorf("changed before git call %d: the archive has the page in dev and bob in it", n)
+				if !strings.Contains(string(b), "bob") {
+					without.Add(1)
+					return
 				}
-				if what := map[bool]string{true: "with bob", false: "without"}[bob]; !slices.Contains(lists, what) {
-					lists = append(lists, what)
+				with.Add(1)
+				if slices.Contains(in, "dev") {
+					t.Error("the archive has the page in dev and bob in it")
 				}
+			})
+			if with.Load() == 0 || without.Load() == 0 { // from before the change, and from after it
+				t.Errorf("dev's list had bob in %d archives, and not in %d", with.Load(), without.Load())
 			}
-			if len(lists) != 2 { // from before the change, and from after it
-				t.Errorf("the archives had dev's list only %q", lists)
-			}
-			if moved < 4 { // before each clone, and in a round
-				t.Errorf("the archive had the moved page at its new place %d times only", moved)
+			if n := moved.Load(); n < 4 { // before each clone, and in a round
+				t.Errorf("the archive had the moved page at its new place %d times only", n)
 			}
 		})
 	}

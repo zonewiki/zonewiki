@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
@@ -31,7 +32,9 @@ func cutGit(t *testing.T, script string) (dir string) {
 	if err != nil {
 		t.Skip("no git")
 	}
-	dir = t.TempDir()
+	if dir, err = filepath.EvalSymlinks(t.TempDir()); err != nil { // as a git run in it is told its folder
+		t.Fatal(err)
+	}
 	text := "#!/bin/sh\ndir='" + dir + "'\ngit() { env -u GIT_DIR -u GIT_WORK_TREE '" + git + "' -c user.name=T -c user.email=t@example.org \"$@\"; }\n" +
 		script + "\nexec '" + git + "' \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(text), 0o755); err != nil {
@@ -95,41 +98,107 @@ func cutPlaces(to string) (in []string) {
 	return in
 }
 
-// cutExportAt: an export of the wiki in data, with do run before its nth
-// git call; its file, its error and whether it made as many calls.
-func cutExportAt(t *testing.T, data string, n int, do func()) (file string, err error, reached bool) {
+// cutBeside: how many trials of cutAtEachCall run side by side.
+const cutBeside = 8
+
+// cutTrial: one export of cutAtEachCall, in a folder of its own.
+type cutTrial struct {
+	at   string // the folder: the wiki, the archive and the marks of the export's git calls
+	data string // its copy of the wiki
+	call string // the export's git call before which the wiki changes: "in 3", the third run in at, or "out 1", the first run elsewhere; "": none
+}
+
+// cutAtEachCall: trial run once for each git call an export of the wiki in
+// data makes, each on a copy of it; how many calls that is. The git on the
+// PATH is put there once: it tells the trials apart by the folder it runs
+// in, so they run side by side; but for a call run in none of them (git
+// version), whose trial (named in the file alone) runs by itself.
+func cutAtEachCall(t *testing.T, data string, trial func(t *testing.T, c cutTrial)) (calls int) {
 	t.Helper()
-	path := os.Getenv("PATH")
-	defer os.Setenv("PATH", path)
-	marks := cutGit(t, fmt.Sprintf(`if [ ! -e "$dir/busy" ]; then
- printf x >> "$dir/calls"
- if [ "$(wc -c < "$dir/calls")" -eq %d ]; then
-  touch "$dir/busy" "$dir/asked"
-  while [ ! -e "$dir/done" ]; do sleep 0.01; done
-  rm "$dir/busy"
+	root := cutGit(t, `rel=${PWD#"$dir/"}
+if [ "$rel" != "$PWD" ]; then kind=in at=$dir/${rel%%/*}; else kind=out at=$(cat "$dir/alone" 2>/dev/null); fi
+if [ -n "$at" ] && [ -e "$at/call" ] && [ ! -e "$at/busy" ]; then
+ echo $kind >> "$at/made"
+ if [ "$kind $(grep -c "^$kind\$" "$at/made")" = "$(cat "$at/call")" ]; then
+  touch "$at/busy" "$at/asked"
+  while [ ! -e "$at/done" ]; do sleep 0.01; done
+  rm "$at/busy"
  fi
-fi`, n))
-	file = filepath.Join(t.TempDir(), "w.tar.gz")
+fi`)
+	alone := filepath.Join(root, "alone")
+	run := func(t *testing.T, name, call string, trial func(t *testing.T, c cutTrial)) {
+		c := cutTrial{at: filepath.Join(root, name), data: filepath.Join(root, name, "wiki"), call: call}
+		if err := os.CopyFS(c.data, os.DirFS(data)); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(call, "in ") {
+			if err := os.WriteFile(alone, []byte(c.at), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			defer os.Remove(alone)
+		}
+		trial(t, c)
+	}
+	var made []string
+	run(t, "unchanged", "", func(t *testing.T, c cutTrial) {
+		if _, err := c.export(t, nil); err != nil {
+			t.Fatalf("nothing changed: %v", err)
+		}
+		b, err := os.ReadFile(filepath.Join(c.at, "made"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		made = strings.Fields(string(b))
+	})
+	t.Run("before git call", func(t *testing.T) {
+		free, nth := make(chan struct{}, cutBeside), map[string]int{}
+		for i, kind := range made {
+			nth[kind]++
+			call := fmt.Sprintf("%s %d", kind, nth[kind])
+			t.Run(fmt.Sprintf("%d, %s", i+1, call), func(t *testing.T) {
+				if kind == "in" {
+					t.Parallel() // begins once the trials alone are done
+					free <- struct{}{}
+					defer func() { <-free }()
+				}
+				run(t, fmt.Sprint(i+1), call, trial)
+			})
+		}
+	})
+	return len(made)
+}
+
+// export: an export of the trial's wiki, with do run before its git call
+// c.call; its file and its error.
+func (c cutTrial) export(t *testing.T, do func()) (file string, err error) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(c.at, "call"), []byte(c.call), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	file = filepath.Join(c.at, "w.tar.gz")
 	ended := make(chan error, 1)
 	go func() {
 		r, _ := exportOptions([]string{"--output", file}, io.Discard, io.Discard)
-		ended <- exportWiki(wiki.NewWiki(), r, transferSpacesEnv(data))
+		ended <- exportWiki(wiki.NewWiki(), r, transferSpacesEnv(c.data))
 	}()
+	if c.call == "" {
+		return file, <-ended
+	}
 	for {
 		select {
 		case err := <-ended:
-			return file, err, false
+			t.Fatalf("the export ended before its git call %s: %v", c.call, err)
 		case <-time.After(5 * time.Millisecond):
 		}
-		if _, err := os.Stat(filepath.Join(marks, "asked")); err == nil {
+		if _, err := os.Stat(filepath.Join(c.at, "asked")); err == nil {
 			break
 		}
 	}
 	do()
-	if err := os.WriteFile(filepath.Join(marks, "done"), nil, 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(c.at, "done"), nil, 0o666); err != nil {
 		t.Error(err)
 	}
-	return file, <-ended, true
+	return file, <-ended
 }
 
 // A page moved between two spaces by hand with git while an export is
@@ -140,35 +209,32 @@ fi`, n))
 func TestExportHoldsAPageMovedMeanwhileOnce(t *testing.T) {
 	for _, way := range []struct{ from, to string }{{"main", "dev"}, {"dev", "main"}} {
 		t.Run("git from "+way.from, func(t *testing.T) {
-			moved := 0
-			for n := 1; ; n++ {
-				data := cutWiki(t, way.from)
-				cutRunning(t, data)
-				file, err, reached := cutExportAt(t, data, n, func() {
-					if err := os.Rename(filepath.Join(data, way.from, "precious.md"), filepath.Join(data, way.to, "precious.md")); err != nil {
+			data := cutWiki(t, way.from)
+			cutRunning(t, data)
+			var moved atomic.Int32
+			cutAtEachCall(t, data, func(t *testing.T, c cutTrial) {
+				file, err := c.export(t, func() {
+					if err := os.Rename(filepath.Join(c.data, way.from, "precious.md"), filepath.Join(c.data, way.to, "precious.md")); err != nil {
 						t.Error(err)
 					}
 					for _, space := range []string{way.to, way.from} {
-						transferSpacesGit(t, filepath.Join(data, space), "add", "-A")
-						transferSpacesGit(t, filepath.Join(data, space), "commit", "-q", "-m", "moved")
+						transferSpacesGit(t, filepath.Join(c.data, space), "add", "-A")
+						transferSpacesGit(t, filepath.Join(c.data, space), "commit", "-q", "-m", "moved")
 					}
 				})
 				if err != nil {
-					t.Fatalf("call %d: %v", n, err)
-				}
-				if !reached {
-					break
+					t.Fatal(err)
 				}
 				in := cutHolds(t, file)
 				if len(in) != 1 {
-					t.Errorf("moved before git call %d: the archive has the page in %q", n, in)
+					t.Errorf("the archive has the page in %q", in)
 				}
 				if slices.Contains(in, way.to) {
-					moved++
+					moved.Add(1)
 				}
-			}
-			if moved < 4 { // before each clone, and in a round
-				t.Errorf("the archive had the moved page at its new place %d times only", moved)
+			})
+			if n := moved.Load(); n < 4 { // before each clone, and in a round
+				t.Errorf("the archive had the moved page at its new place %d times only", n)
 			}
 		})
 	}
@@ -184,48 +250,52 @@ func cutHalve(t *testing.T, running *wiki.Wiki) {
 	}
 }
 
-// A move stopped between its two commits, before the export or before any
-// of its git calls up to the last comparing, makes it refuse, saying what
-// finishes the move; once a start did, the export goes on.
-func TestExportRefusesAMoveHalfMade(t *testing.T) {
-	refused := func(when string, err error) {
-		t.Helper()
-		if err == nil || !strings.HasPrefix(err.Error(), "A move of pages or tasks between spaces isn't finished (.zone/sequences/") ||
-			!strings.Contains(err.Error(), "Start Zonewiki once") {
-			t.Errorf("%s: %v", when, err)
-		}
+// cutRefused: err is the export's refusal over a move stopped halfway,
+// saying what finishes it.
+func cutRefused(t *testing.T, err error) {
+	t.Helper()
+	if err == nil || !strings.HasPrefix(err.Error(), "A move of pages or tasks between spaces isn't finished (.zone/sequences/") ||
+		!strings.Contains(err.Error(), "Start Zonewiki once") {
+		t.Errorf("the export: %v", err)
 	}
+}
+
+// A move stopped between its two commits before the export makes it
+// refuse, saying what finishes the move; once a start did, the export goes on.
+func TestExportRefusesAMoveHalfMade(t *testing.T) {
+	t.Parallel() // the refusal takes the seconds a move is waited for
 	data := cutWiki(t, "main")
 	running := cutRunning(t, data)
 	cutHalve(t, running)
 	_, err := transferClosedExport(t, data)
-	refused("before the export", err)
+	cutRefused(t, err)
 	if err := running.Store.FinishSequences(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if in := cutHolds(t, transferSpacesExport(t, data)); !slices.Equal(in, []string{"dev"}) {
 		t.Errorf("finished: the page in %q", in)
 	}
-	n, passed := 1, 0
-	for ; ; n++ {
-		data := cutWiki(t, "main")
-		running := cutRunning(t, data)
-		file, err, reached := cutExportAt(t, data, n, func() { cutHalve(t, running) })
-		if !reached {
-			break
-		}
+}
+
+// The same of a move stopped before any of the export's git calls up to
+// the last comparing.
+func TestExportRefusesAMoveHalvedMeanwhile(t *testing.T) {
+	var passed atomic.Int32
+	calls := cutAtEachCall(t, cutWiki(t, "main"), func(t *testing.T, c cutTrial) {
+		running := cutRunning(t, c.data)
+		file, err := c.export(t, func() { cutHalve(t, running) })
 		if err != nil {
-			refused(fmt.Sprintf("before git call %d", n), err)
-			continue
+			cutRefused(t, err)
+			return
 		}
-		passed++ // begun once dev was compared: the archive is from before it
+		passed.Add(1) // begun once dev was compared: the archive is from before it
 		if in := cutHolds(t, file); !slices.Equal(in, []string{"main"}) {
-			t.Errorf("before git call %d: exported with the page in %q", n, in)
+			t.Errorf("exported with the page in %q", in)
 		}
-	}
+	})
 	// The calls after the last comparing (what isn't in the copies) export.
-	if refusals := n - 1 - passed; refusals < 11 || passed == 0 {
-		t.Errorf("%d git calls, refused at %d, exported at %d", n-1, refusals, passed)
+	if exported := int(passed.Load()); calls-exported < 11 || exported == 0 {
+		t.Errorf("%d git calls, refused at %d, exported at %d", calls, calls-exported, exported)
 	}
 }
 
@@ -233,24 +303,30 @@ func TestExportRefusesAMoveHalfMade(t *testing.T) {
 // finishes, make the export refuse too, saying so; a folder without a
 // record (nothing landed yet) doesn't.
 func TestExportRefusesAChangeAcrossSpacesUntold(t *testing.T) {
-	data := cutWiki(t, "main")
-	dir := filepath.Join(data, ".zone", "sequences")
-	const part, intent = "00000000000000aa/part-1.json", "00000000000000aa/intent.json"
-	for _, tc := range []struct{ rel, text, want string }{
-		{part, `{"store": "dev", "user": "alice", "email": "", "message": "m", "quiet": false, "writes": [{"rel": "dev/x.md", "text": null, "durable": false, "mayFail": false}], "expect": [], "also": []}`, ""},
-		{intent, `{"format": 1, "id": "00000000000000aa", "kind": "move", "user": "alice", "at": "", "pairs": [], "parts": [{"store": "dev", "before": "", "state": "left", "version": ""}]}`, "won't finish it by itself"},
-		{intent, `{"format": 1, "kind": "move"}`, "can't be read, so whether a move of pages is finished can't be told"},
+	t.Parallel() // as TestExportRefusesAMoveHalfMade
+	const part = `{"store": "dev", "user": "alice", "email": "", "message": "m", "quiet": false, "writes": [{"rel": "dev/x.md", "text": null, "durable": false, "mayFail": false}], "expect": [], "also": []}`
+	for name, tc := range map[string]struct{ intent, want string }{
+		"no record": {"", ""},
+		"no start finishes it": {`{"format": 1, "id": "00000000000000aa", "kind": "move", "user": "alice", "at": "", "pairs": [], "parts": [{"store": "dev", "before": "", "state": "left", "version": ""}]}`,
+			"won't finish it by itself"},
+		"not read": {`{"format": 1, "kind": "move"}`, "can't be read, so whether a move of pages is finished can't be told"},
 	} {
-		transferSpacesWrite(t, dir, map[string]string{tc.rel: tc.text})
-		if _, err := transferClosedExport(t, data); tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
-			t.Errorf("%s: %v, want %q", tc.text, err, tc.want)
-		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			data := cutWiki(t, "main")
+			files := map[string]string{"part-1.json": part}
+			if tc.intent != "" {
+				files["intent.json"] = tc.intent
+			}
+			transferSpacesWrite(t, filepath.Join(data, ".zone", "sequences", "00000000000000aa"), files)
+			if _, err := transferClosedExport(t, data); tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
+				t.Errorf("the export: %v, want %q", err, tc.want)
+			}
+		})
 	}
-	if err := os.RemoveAll(dir); err != nil {
-		t.Fatal(err)
-	}
+	data := cutWiki(t, "main")
 	running := cutRunning(t, data)
-	if err := os.WriteFile(dir, nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(data, ".zone", "sequences"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := noMoveOpen(running); err == nil || !strings.Contains(err.Error(), "can't be told") {
