@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -94,19 +95,24 @@ func (tk *Tasks) CommitLeftTaskFiles() {
 		oplog.Logf("The task files not committed before stay so: which changes across spaces are still open can't be read: %v", err)
 		return
 	}
-	for _, key := range slices.Sorted(maps.Keys(byStore)) {
-		tk.commitLeftIn(byStore[key], open)
+	keys := slices.Sorted(maps.Keys(byStore))
+	left := make([][]storage.Unversioned, len(keys))
+	errs := store.SideBySide(len(keys), func(i int) (err error) { // asked side by side, landed one after another
+		left[i], err = tk.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under(byStore[keys[i]]...)})
+		return err
+	})
+	for i, err := range errs {
+		if err != nil {
+			oplog.Logf("The task files not committed before couldn't be listed, so none is committed now: %v", err)
+			continue
+		}
+		tk.commitLeft(left[i], open)
 	}
 }
 
-// commitLeftIn: CommitLeftTaskFiles in the task folders dirs, all of one
-// store, in one landing there, but the rels in open; under TaskFiles' lock.
-func (tk *Tasks) commitLeftIn(dirs []string, open map[string]bool) {
-	files, err := tk.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under(dirs...)})
-	if err != nil {
-		oplog.Logf("The task files not committed before couldn't be listed, so none is committed now: %v", err)
-		return
-	}
+// commitLeft: the task files and lists among files, one store's that aren't
+// committed, in one landing there, but the rels in open; under TaskFiles' lock.
+func (tk *Tasks) commitLeft(files []storage.Unversioned, open map[string]bool) {
 	var paths []string
 	for _, f := range files {
 		_, tasks := tk.TaskFiles.FileOwner(f.Rel)

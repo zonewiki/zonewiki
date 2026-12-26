@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -119,7 +120,8 @@ func r6TasksLeftIn(t *testing.T, tk *Tasks, key storage.StoreKey) []storage.Unve
 
 // On two roots task files an earlier run left uncommitted in both main
 // and dev are committed at the start, each in its own store's landing:
-// none is refused as a landing across stores.
+// none is refused as a landing across stores. What is uncommitted is asked
+// of the stores side by side.
 func TestR6LeftTaskFilesOfBothStoresCommitted(t *testing.T) {
 	tk := r6DevSpaceSplit(t)
 	for _, o := range []access.Owner{taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")} {
@@ -127,11 +129,47 @@ func TestR6LeftTaskFilesOfBothStoresCommitted(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	met := plaintest.GitsMeet(t, "status")
 	tk.CommitLeftTaskFiles()
+	if !met() {
+		t.Error("one store is asked after the other")
+	}
 	for _, key := range []storage.StoreKey{"main", "dev"} {
 		if left := r6TasksLeftIn(t, tk, key); len(left) != 0 {
 			t.Errorf("%s after the start: %v left uncommitted", key, left)
 		}
+	}
+}
+
+// One store that can't say what is uncommitted, the first asked, is said in
+// the log, and its files stay; the other's are committed all the same.
+func TestR6LeftTaskFilesOfAStoreThatCantBeListed(t *testing.T) {
+	tk := r6DevSpaceSplit(t)
+	for _, o := range []access.Owner{taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")} {
+		if err := taskfiles.Write(tk.TaskFiles.OpenPath(o), nil, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	bin, path := t.TempDir(), os.Getenv("PATH")
+	script := "#!/bin/sh\ncase \"${PWD##*/} $*\" in 'dev '*status*) echo 'fatal: failing on purpose' >&2; exit 1;; esac\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+path)
+	log := plaintest.StderrOf(t, tk.CommitLeftTaskFiles)
+	t.Setenv("PATH", path)
+	if strings.Count(log, "couldn't be listed, so none is committed now") != 1 {
+		t.Errorf("the log says %q; want one line of the store that can't be listed", log)
+	}
+	if left := r6TasksLeftIn(t, tk, "dev"); len(left) == 0 {
+		t.Error("dev's are committed though git couldn't list them")
+	}
+	if left := r6TasksLeftIn(t, tk, "main"); len(left) != 0 {
+		t.Errorf("main: %v left uncommitted", left)
 	}
 }
 

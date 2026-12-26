@@ -124,7 +124,8 @@ func (st *Store) WikiRel(path string) (string, bool) {
 // is made by MakeSpaceRepo, and a store without its repository is refused
 // (unopenableInPlace). The error, the first repository's: its .git is
 // there but can't be read (history.HasGitDir), or it has none and its
-// store can't be marked so; Zonewiki doesn't start then.
+// store can't be marked so; Zonewiki doesn't start then. All are looked
+// at first, in their order, then tended side by side.
 func (st *Store) GitSetup() error {
 	if !st.Cfg.Caps.History {
 		oplog.Logf("git isn't installed (not on PATH): the wiki keeps no history, so no versions or undo")
@@ -134,33 +135,43 @@ func (st *Store) GitSetup() error {
 	if err != nil {
 		return err
 	}
+	var there []*repo
 	for _, r := range rs {
-		if there, err := history.HasGitDir(r.dir()); err != nil {
+		if has, err := history.HasGitDir(r.dir()); err != nil {
 			return err
-		} else if there && r.isSetUp(r.dir()) {
-			r.tendSetUp() // made by this start, which said so
-		} else if there {
-			r.foundSetUp()
+		} else if has {
+			if !r.isSetUp(r.dir()) { // else made by this start, which said so
+				r.sayFound()
+			}
+			there = append(there, r)
 		} else if err := st.unopenableInPlace(r.key, r.dir()); err != nil {
 			return err
 		}
 	}
+	SideBySide(len(there), func(i int) error { there[i].tendSetUp(); return nil })
 	st.sayRemoteIgnored()
 	return nil
 }
 
 // foundSetUp: the repository found in its folder set up to keep the
-// wiki's history on (GitSetup at the start, a later scan where a store
-// became openable: scanStores): said in the log, then tended (tendSetUp).
+// wiki's history on by a later scan, where a store became openable
+// (scanStores): said in the log, then tended (tendSetUp), as GitSetup does.
 func (r *repo) foundSetUp() {
-	oplog.Logf("found a git repository in %s: the wiki's history goes on from it", r.dir())
+	r.sayFound()
 	r.tendSetUp()
+}
+
+// sayFound: said in the log that the repository was found in its folder.
+func (r *repo) sayFound() {
+	oplog.Logf("found a git repository in %s: the wiki's history goes on from it", r.dir())
 }
 
 // tendSetUp: the repository noted (noteSetUp), its stale locks
 // removed, a damaged index built anew (MendIndex), and Zonewiki's
 // committer's name and address each given where it has none
-// (giveCommitter; each commit names its author itself, commitAuthor). No hooks: git runs with none (RunGit).
+// (giveCommitter; each commit names its author itself, commitAuthor). No
+// hooks: git runs with none (RunGit). GitSetup tends several at once, so it
+// touches this repository alone, and what it logs names it.
 func (r *repo) tendSetUp() {
 	r.noteSetUp()
 	// A rescan removes a lock by the start's rule (older than a minute): no
@@ -338,22 +349,20 @@ func (st *Store) WikiFolderError() error {
 // command that runs git in them (zonewiki export).
 func (st *Store) ReposOwnerError() error { return st.firstRepoError((*repo).ownerError) }
 
-// firstRepoError: ask's first error of the wiki's repositories (allRepos),
-// past the stores that can't be opened (unopenableErr).
+// firstRepoError: ask's first error of the wiki's repositories, in their
+// order (allRepos), past the stores that can't be opened (unopenableErr).
+// They are asked side by side.
 func (st *Store) firstRepoError(ask func(*repo) error) error {
 	rs, err := st.allRepos()
 	if err != nil {
 		return err
 	}
-	for _, r := range rs {
-		if st.unopenableErr(r.key) != nil {
-			continue // P7 a: that store fails, the start goes on; GitSetup leaves it so
+	return cmp.Or(SideBySide(len(rs), func(i int) error {
+		if st.unopenableErr(rs[i].key) != nil {
+			return nil // P7 a: that store fails, the start goes on; GitSetup leaves it so
 		}
-		if err := ask(r); err != nil {
-			return err
-		}
-	}
-	return nil
+		return ask(rs[i])
+	})...)
 }
 
 // newFolderError: why a new wiki (no format file) isn't begun in the
@@ -546,15 +555,23 @@ var ownCommitter = [][2]string{{"user.email", history.OwnEmail}, {"user.name", A
 // giveCommitter: ownCommitter's name and address, each only where git has
 // none, in the repository's config or the host's: exit 1 and no word, or
 // an empty value (git refuses to commit with an empty name). On any other
-// failure (one that couldn't start says why) nothing is set, so a person's
-// own is never written over.
+// failure (one that couldn't start says why; found, and none named) nothing
+// is set, so a person's own is never written over.
 func (r *repo) giveCommitter() {
+	res := r.RunGit("config", "-z", "--get-regexp", `^user\.(email|name)$`)
+	none := res.Code == 1 && res.Stderr == ""
+	if !none && (res.Code != 0 || res.Stdout == "") {
+		oplog.Logf("git config user.email and user.name can't be read in %s, and are left as they are: %s", r.dir(), strings.TrimSpace(res.Stderr))
+		return
+	}
+	has := map[string]string{}
+	for entry := range strings.SplitSeq(res.Stdout, "\x00") {
+		key, value, _ := strings.Cut(entry, "\n") // no line end: a key without a value
+		has[key] = value                          // the last one wins, as for git
+	}
 	for _, kv := range ownCommitter {
-		switch res := r.RunGit("config", kv[0]); {
-		case res.Code == 1 && res.Stderr == "", res.Code == 0 && strings.TrimSpace(res.Stdout) == "":
+		if strings.TrimSpace(has[kv[0]]) == "" {
 			r.configure(kv[0], kv[1])
-		case res.Code != 0:
-			oplog.Logf("git config %s can't be read, and is left as it is: %s", kv[0], strings.TrimSpace(res.Stderr))
 		}
 	}
 }
@@ -563,7 +580,7 @@ func (r *repo) giveCommitter() {
 // said in the log.
 func (r *repo) configure(key, value string) {
 	if res := r.RunGit("config", key, value); res.Code != 0 {
-		oplog.Logf("git config %s failed: %s", key, strings.TrimSpace(res.Stderr))
+		oplog.Logf("git config %s failed in %s: %s", key, r.dir(), strings.TrimSpace(res.Stderr))
 	}
 }
 

@@ -37,7 +37,8 @@ type startMend struct {
 // check, in which nothing is committed, and each an open sequence still
 // holds (heldByOpen). For a start, once the changes an
 // earlier run left open are finished, before anything else of it commits;
-// its caller holds the page writes' and the task files' lock.
+// its caller holds the page writes' and the task files' lock. The stores are
+// read side by side (readSaved), and committed one after another.
 func (st *Store) CommitSaved() {
 	m := st.mend
 	if m == nil {
@@ -48,15 +49,23 @@ func (st *Store) CommitSaved() {
 	if len(m.due) > 0 {
 		held, unread = st.heldByOpen()
 	}
-	var failed []storage.StoreKey
-	for _, r := range m.due {
-		err := unread
-		switch {
-		case err != nil:
+	reads := make([]savedRead, len(m.due))
+	errs := SideBySide(len(m.due), func(i int) (err error) {
+		switch r := m.due[i]; {
+		case unread != nil:
+			return unread
 		case held[r.key]:
-			err = errors.New("a change across spaces that reaches into it is still open")
+			return errors.New("a change across spaces that reaches into it is still open")
 		default:
-			err = r.commitSaved()
+			reads[i], err = r.readSaved()
+			return err
+		}
+	})
+	var failed []storage.StoreKey
+	for i, r := range m.due {
+		err := errs[i]
+		if err == nil {
+			err = r.commitSaved(reads[i])
 		}
 		if err != nil {
 			oplog.Logf("git: what was saved in %s before a power cut may not all be committed (%v): the next start looks again", r.dir(), err)
@@ -120,20 +129,39 @@ func (st *Store) markChecked(m *startMend, failed []storage.StoreKey) {
 	}
 }
 
+// savedRead: a store's saved note and what of it isn't committed.
+type savedRead struct {
+	lines []gitstore.SavedLine
+	left  lostFiles // savedLeft's
+}
+
+// readSaved: the store's note and savedLeft's files; nothing is written, so
+// stores are read side by side.
+func (r *repo) readSaved() (read savedRead, err error) {
+	if read.lines, err = gitstore.SavedLines(r.dir()); err != nil || len(read.lines) == 0 {
+		return read, err
+	}
+	read.left, err = r.savedLeft(read.lines)
+	return read, err
+}
+
 // commitSaved: the store's files savedLeft gives committed in one commit of
 // Zonewiki's own, told to nobody; then all of its .git on disk, and only
 // then its saved note removed. The .git is synced where nothing was
 // committed too: a run stopped here may have made the commit. The note
 // stays, with an error, while a file is held back, or is still not as
-// committed after that.
-func (r *repo) commitSaved() error {
-	lines, err := gitstore.SavedLines(r.dir())
-	if err != nil || len(lines) == 0 {
-		return err
+// committed after that. Where read has files to commit they are asked for
+// again: other stores' commits went before, and a person may have changed
+// one by hand meanwhile.
+func (r *repo) commitSaved(read savedRead) (err error) {
+	lines, left := read.lines, read.left
+	if len(lines) == 0 {
+		return nil
 	}
-	left, err := r.savedLeft(lines)
-	if err != nil {
-		return err
+	if len(left.paths) > 0 {
+		if left, err = r.savedLeft(lines); err != nil {
+			return err
+		}
 	}
 	if len(left.paths) > 0 {
 		if _, err := r.st.Land(Landing{Message: commitwords.SavedRepaired.Say(), Quiet: true, Also: left.paths}); err != nil {

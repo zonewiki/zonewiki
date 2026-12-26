@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -481,5 +482,31 @@ func TestCommitSavedOnlyInTheStoresChecked(t *testing.T) {
 	m.CommitSaved()
 	if whole := m.whole(); whole != fmt.Sprintf("[plans %s]", late) {
 		t.Errorf("dev gone: the mark names %s", whole)
+	}
+}
+
+// A file a person changes while another store is committed, after all were
+// read, is no longer as saved: it stays uncommitted.
+func TestCommitSavedAsksAgainAfterAnotherStoresCommit(t *testing.T) {
+	m := newMendStart(t)
+	for _, key := range []string{"dev", "plans"} {
+		m.commitSavedLose(key, m.made[key][0])
+	}
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	script := "#!/bin/sh\ncase \"${PWD##*/} $*\" in 'dev '*commit*Repaired*) echo by hand >'" + filepath.Join(m.Cfg.Data, "plans", "p.md") + "';; esac\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	log := m.commitSavedStart()
+	if entries, _ := m.commitSavedEntries("dev", m.made["dev"][0]); entries != commitSavedSays+" M p.md" {
+		t.Errorf("dev: %q; log %s", entries, log)
+	}
+	if entries, status := m.commitSavedEntries("plans", m.made["plans"][0]); entries != "" || status != "M p.md" {
+		t.Errorf("plans, changed by hand: %q, left %q; log %s", entries, status, log)
 	}
 }

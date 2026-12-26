@@ -51,7 +51,7 @@ func newMendStart(t *testing.T) *mendStart {
 	// hang-dev beside it: a git fsck in dev hangs.
 	script := "#!/bin/sh\necho \"${PWD##*/} $*\" >>" + m.bin + "/asked\n" +
 		"case \"$*\" in *fsck*) [ -e " + m.bin + "/hang-${PWD##*/} ] && exec sleep 100;;\n" +
-		"*read-tree*) [ -e " + m.bin + "/noindex ] && exit 1;;\n*user.name*) cp '" + m.StatePath(bootedName) + "' " + m.bin + "/at-setup;; esac 2>/dev/null\nexec " + real + " \"$@\"\n"
+		"*read-tree*) [ -e " + m.bin + "/noindex ] && exit 1;;\n*--get-regexp*) cp '" + m.StatePath(bootedName) + "' " + m.bin + "/at-setup;; esac 2>/dev/null\nexec " + real + " \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(m.bin, "git"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

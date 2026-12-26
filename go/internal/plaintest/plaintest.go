@@ -52,6 +52,41 @@ func FailingGit(t *testing.T, sub string) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
+// GitsMeet: from now on each git whose arguments hold word waits until a
+// second such runs beside it; met tells, once they have run, whether one
+// did. Without one the first gives up after a while, and all go on.
+func GitsMeet(t *testing.T, word string) (met func() bool) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	bin := t.TempDir()
+	script := `#!/bin/sh
+dir='` + bin + `'
+two() { set -- "$dir"/at-*; [ $# -ge 2 ]; }
+case "$*" in *'` + word + `'*)
+	: >"$dir/at-$$"
+	n=0
+	until two || [ -e "$dir/alone" ]; do
+		n=$((n+1))
+		[ $n -gt 1500 ] && : >"$dir/alone"
+		sleep 0.01
+	done;;
+esac
+exec '` + real + `' "$@"
+`
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return func() bool {
+		at, _ := filepath.Glob(filepath.Join(bin, "at-*"))
+		alone, _ := filepath.Glob(filepath.Join(bin, "alone"))
+		return len(at) > 1 && len(alone) == 0
+	}
+}
+
 // FileText: the text of the file at path; "" where it can't be read.
 func FileText(t *testing.T, path string) string {
 	t.Helper()

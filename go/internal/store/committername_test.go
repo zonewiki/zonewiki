@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/history"
+	"zonewiki/internal/plaintest"
 )
 
 // committerNameEmpty: a name or mail set by hand to nothing (user.name =).
@@ -14,7 +15,7 @@ const committerNameEmpty = "(empty)"
 
 // committerNameStart: a wiki whose main has name and mail ("": none) in its
 // config, started again; what it has then, a name and a mail.
-func committerNameStart(t *testing.T, name, mail string, before func()) (st *Store, gotName, gotMail string) {
+func committerNameStart(t *testing.T, name, mail string, before func(*Store)) (st *Store, gotName, gotMail string) {
 	t.Helper()
 	st = gitStoreRepo(t)
 	for _, kv := range [][2]string{{"user.name", name}, {"user.email", mail}} {
@@ -29,7 +30,7 @@ func committerNameStart(t *testing.T, name, mail string, before func()) (st *Sto
 			t.Fatalf("git %q: %s", args, r.Stderr)
 		}
 	}
-	before()
+	before(st)
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -51,16 +52,28 @@ func committerNameStart(t *testing.T, name, mail string, before func()) (st *Sto
 // A start gives a repository the half of its committer that is missing, and
 // keeps the half a person set (an empty one is none): a commit goes through then.
 func TestAStartGivesTheCommittersMissingHalf(t *testing.T) {
-	for _, c := range []struct{ name, mail, wantName, wantMail string }{
-		{"Ann", "", "Ann", history.OwnEmail},
-		{"", "ann@example.org", AppName, "ann@example.org"},
-		{"Ann", "ann@example.org", "Ann", "ann@example.org"},
-		{"", "", AppName, history.OwnEmail},
-		{committerNameEmpty, "ann@example.org", AppName, "ann@example.org"},
-		{"Ann", committerNameEmpty, "Ann", history.OwnEmail},
-		{`Ann "O'Neil" #1; é`, "ann@example.org", `"Ann \"O'Neil\" #1; é"`, "ann@example.org"},
+	for _, c := range []struct{ name, mail, wantName, wantMail, more string }{
+		{"Ann", "", "Ann", history.OwnEmail, ""},
+		{"", "ann@example.org", AppName, "ann@example.org", ""},
+		{"Ann", "ann@example.org", "Ann", "ann@example.org", ""},
+		{"", "", AppName, history.OwnEmail, ""},
+		{committerNameEmpty, "ann@example.org", AppName, "ann@example.org", ""},
+		{"Ann", committerNameEmpty, "Ann", history.OwnEmail, ""},
+		{`Ann "O'Neil" #1; é`, "ann@example.org", `"Ann \"O'Neil\" #1; é"`, "ann@example.org", ""},
+		{"Ann", "ann@example.org", "Bea", "ann@example.org", "name = Bea"}, // the last one wins
+		{committerNameEmpty, "ann@example.org", "Bea", "ann@example.org", "name = Bea"},
+		{"", "ann@example.org", AppName, "ann@example.org", "name"}, // no value at all
+		{"", "ann@example.org", AppName, "ann@example.org", `name = " "`},
 	} {
-		st, name, mail := committerNameStart(t, c.name, c.mail, func() {})
+		st, name, mail := committerNameStart(t, c.name, c.mail, func(st *Store) {
+			if c.more == "" {
+				return
+			}
+			config := filepath.Join(st.Cfg.Data, "main", ".git", "config")
+			if err := os.WriteFile(config, []byte(plaintest.FileText(t, config)+"[user]\n\t"+c.more+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		})
 		if name != c.wantName || mail != c.wantMail {
 			t.Errorf("%q <%s> is %q <%s> after a start, want %q <%s>", c.name, c.mail, name, mail, c.wantName, c.wantMail)
 		}
@@ -90,7 +103,7 @@ func TestAStartKeepsTheHostsCommitter(t *testing.T) {
 		}
 		return
 	}
-	if _, name, mail := committerNameStart(t, "", "", func() {}); name != "" || mail != "" {
+	if _, name, mail := committerNameStart(t, "", "", func(*Store) {}); name != "" || mail != "" {
 		t.Errorf("the repository has %q <%s> of its own, want the host's kept", name, mail)
 	}
 }
@@ -102,10 +115,10 @@ func TestAStartKeepsACommitterGitCantRead(t *testing.T) {
 		t.Skip("no git")
 	}
 	path := os.Getenv("PATH")
-	for _, code := range []string{"128", "1"} { // 1 with an error: as a git that can't start
-		_, name, mail := committerNameStart(t, "Ann", "ann@example.org", func() {
+	for _, code := range []string{"128", "1", "0"} { // 1 with an error: as a git that can't start; 0: found, and nothing said
+		_, name, mail := committerNameStart(t, "Ann", "ann@example.org", func(*Store) {
 			bin := t.TempDir()
-			script := "#!/bin/sh\nfor last; do :; done\ncase \"$last\" in user.*) echo 'fatal: failing on purpose' >&2; exit " + code + ";; esac\nexec '" + real + "' \"$@\"\n"
+			script := "#!/bin/sh\nfor last; do :; done\ncase \"$last\" in *user*) echo 'fatal: failing on purpose' >&2; exit " + code + ";; esac\nexec '" + real + "' \"$@\"\n"
 			if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
 				t.Fatal(err)
 			}
