@@ -33,6 +33,7 @@ func commentNoIDAsk(nw taskNewsWiki, who, method, body string) (int, string) {
 // of any comment: one by no one is anyone's who writes the task, bob's is
 // bob's alone. Refused, the file stays as it was.
 func TestACommentWithoutAnIDIsChanged(t *testing.T) {
+	t.Parallel()
 	const (
 		noOnes = `{"at": "2026-01-02T10:00", "text": "By hand"}`
 		bobs   = `{"at": "2026-01-02T10:00", "text": "By hand", "by": "bob"}`
@@ -94,6 +95,7 @@ func TestACommentWithoutAnIDIsChanged(t *testing.T) {
 // under the id that gave it, as no one's or its author's, not as who deleted
 // it.
 func TestAnUndoneDeleteOfACommentWithoutAnIDKeepsItsAuthor(t *testing.T) {
+	t.Parallel()
 	nw := newTaskNewsWiki(t)
 	commentNoIDFile(t, nw, `{"at": "", "text": "By hand"}`)
 	code, answer := commentNoIDAsk(nw, "alice", http.MethodDelete, `{"was": {"at": "", "text": "By hand"}}`)
@@ -110,6 +112,7 @@ func TestAnUndoneDeleteOfACommentWithoutAnIDKeepsItsAuthor(t *testing.T) {
 // Who can't see the task learns nothing by a comment's text: right, wrong or
 // one there twice, the answer is that of a task that isn't there.
 func TestACommentWithoutAnIDIsNotToldToWhoCantSeeTheTask(t *testing.T) {
+	t.Parallel()
 	nw := newTaskNewsWiki(t)
 	const one = `{"at": "", "text": "By hand"}`
 	path := nw.sv.wk.Access.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))
@@ -129,6 +132,7 @@ func TestACommentWithoutAnIDIsNotToldToWhoCantSeeTheTask(t *testing.T) {
 // The id a request chooses reaches no other comment past its author's rule:
 // bob's own id is bob's comment, whatever was says.
 func TestTheIDGivenTakesNoOnesComment(t *testing.T) {
+	t.Parallel()
 	nw := newTaskNewsWiki(t)
 	const mine, bobs = `{"at": "", "text": "By hand"}`, `{"id": "c1", "at": "", "text": "Bob's", "by": "bob"}`
 	commentNoIDFile(t, nw, mine+","+bobs)

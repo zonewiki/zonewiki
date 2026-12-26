@@ -13,6 +13,7 @@ import (
 // where a bare index is no page; it answers its reader.
 // A page deleted with nowhere to go next leads there too.
 func TestHomeLayoutRootOpensTheMainHome(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -38,6 +39,7 @@ func TestHomeLayoutRootOpensTheMainHome(t *testing.T) {
 // it, main/index in format 4 (a bare index is no page there), to a user
 // who may write it, while it holds nothing below its title.
 func TestHomeLayoutGettingStartedOnTheMainHome(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

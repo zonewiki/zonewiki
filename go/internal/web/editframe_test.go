@@ -28,6 +28,7 @@ func editFrameChip(body string) string {
 // has no Commit in its file row, and its own ⋯ menu. A viewer, who reads x,
 // gets no editor and no frame.
 func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{
 		"main/x":                          "# X\n\nShared.\n",
 		"main/y":                          "# Y\n\nSee [[x]].\n",
@@ -99,6 +100,7 @@ func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
 // along above the title, read-only, who sees the page first in it; no
 // meta row with the frontmatter's tags and tldr, which the text shows.
 func TestEditFrameLeavesTheTitleToTheText(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{
 		layouttest.Own("alice", "titled"): "# Titled page\n\nText.\n\n## Part\n\nMore.\n",
 		layouttest.Own("alice", "front"):  "---\ntags: [shed]\n---\n\n# Front page\n\nText.\n",
@@ -154,6 +156,7 @@ func TestEditFrameLeavesTheTitleToTheText(t *testing.T) {
 // from the breadcrumb to them; a page from the uncommitted list has its own
 // buttons in the header, after the title.
 func TestAPagesButtonsComeBeforeItsFileRow(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{layouttest.Own("alice", "shed"): "# Shed\n\nText.\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	wk.Store.Cfg.Caps.History = true

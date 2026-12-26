@@ -22,6 +22,7 @@ import (
 // Groups and Spaces name (adminsFolders; the pages:
 // TestTheFoldersNoOneSeesAreAnAdminsOnThePages). An admin still is shown both.
 func TestAnAdminsRowsAreOfOneSet(t *testing.T) {
+	t.Parallel()
 	password := people.HashPassword("a-password-1")
 	for name, c := range map[string]struct {
 		edit    func(f *settingsfile.File)
@@ -128,6 +129,7 @@ func oneSetShown(t *testing.T, wk *wiki.Wiki, path string, at int, show func(w h
 
 // The Wiki tab is an admin's as it is made, not only as it begins.
 func TestTheWikiTabIsAnAdminsAsItIsMade(t *testing.T) {
+	t.Parallel()
 	for at, code := range map[int]int{0: http.StatusOK, 2: http.StatusNotFound} {
 		wk := oneSetWiki(t)
 		w := oneSetShown(t, wk, "/admin/wiki", at, func(w http.ResponseWriter, r *http.Request) {
@@ -142,6 +144,7 @@ func TestTheWikiTabIsAnAdminsAsItIsMade(t *testing.T) {
 // Groups and Spaces, made for who was an admin as they began and is none as
 // the folders no one sees are listed, name none of them.
 func TestTheFoldersNoOneSeesAreAnAdminsOnThePages(t *testing.T) {
+	t.Parallel()
 	for page, c := range map[string]struct {
 		at   int
 		show func(sv *Server) func(w http.ResponseWriter, r *http.Request)
@@ -178,6 +181,7 @@ func TestTheFoldersNoOneSeesAreAnAdminsOnThePages(t *testing.T) {
 // The page after a link is made is the Users tab, an admin's as it is made:
 // who was demoted once the link was is shown neither it nor the tab.
 func TestAMadeLinksPageIsAnAdmins(t *testing.T) {
+	t.Parallel()
 	for demoted, code := range map[bool]int{false: http.StatusOK, true: http.StatusNotFound} {
 		wk, changed, at := oneSetWiki(t), !demoted, time.Now()
 		wikitest.Set(t, &wk.Store.Clock, func() time.Time { // asked as the open links are read
@@ -201,6 +205,7 @@ func TestAMadeLinksPageIsAnAdmins(t *testing.T) {
 // Groups names a group's spaces of the set its people are of, not the title
 // one has only since.
 func TestAGroupsRowIsOfOneSet(t *testing.T) {
+	t.Parallel()
 	password := people.HashPassword("a-password-1")
 	wk, path := wikitest.ConfigWiki(t, "[user alice]\npassword = "+password+"\nrole = admin\n[user bob]\npassword = "+password+"\ngroups = cooks\n")
 	file := func(title string) {

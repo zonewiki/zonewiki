@@ -13,6 +13,7 @@ import (
 // A save refused across stores is answered at the door as a conflict
 // with the one message (pagefiles.AcrossStores), not a server error.
 func TestAcrossStoresIsAConflictAtTheDoor(t *testing.T) {
+	t.Parallel()
 	err := pagefiles.AcrossStores(fmt.Errorf("main and dev: %w", storage.ErrAcrossStores))
 	w := httptest.NewRecorder()
 	pageFailed(w, httptest.NewRequest(http.MethodPost, "/save/x", nil), err)

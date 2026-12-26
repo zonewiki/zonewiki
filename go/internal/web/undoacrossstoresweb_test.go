@@ -25,6 +25,7 @@ func undoAcrossWebSaid(d *twoRootsDoors, shas ...string) (string, string) {
 // parts not made (undo_rest, as the undo's route sets it) in fixed
 // words: never an address's own.
 func TestUndoAcrossStoresWebSaysEveryPartAndTheRest(t *testing.T) {
+	t.Parallel()
 	d := twoRootsDoorsWiki(t)
 	d.edit("alice", "dev/b", "# B\n\nalice in dev\n")
 	d.edit("alice", "main/a", "# A\n\nalice in main\n")

@@ -74,6 +74,7 @@ func draftNoteRow(sv *Server, rq *shared.Req, slug string, commits bool) fileRow
 // row says "uncommitted" as before. Who is told is Pages.DraftWriters'
 // (TestDraftWriterIsToldWhoSeesThePage, on both stores).
 func TestDraftNoteSaysWhoseEdits(t *testing.T) {
+	t.Parallel()
 	wk, sv := draftNoteWiki(t, map[string]string{"main/p": "# P\n", "main/t": "# T\n\n- [ ] one\n", "main/h": "# H\n"})
 	draftNoteAutoSave(t, sv, "bob", "main/p", "# P\n\nbob typed\n")
 	draftNoteAutoSave(t, sv, "bob", "main/t", "# T\n\n- [x] one <!--d:2026-12-17T09:00:00-->\n")
@@ -164,6 +165,7 @@ func TestDraftNoteNamesEveryWriter(t *testing.T) {
 // Two users' auto-saves in turn on a page are one draft whose row names
 // both, to each of them as their own and to a third as others'.
 func TestDraftNoteOfTwoWritersSavingInTurn(t *testing.T) {
+	t.Parallel()
 	wk, sv := draftNoteWiki(t, map[string]string{"main/p": "# P\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
 	draftNoteAutoSave(t, sv, "alice", "main/p", "# P\n\nalice typed\n")

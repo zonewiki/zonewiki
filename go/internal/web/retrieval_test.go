@@ -31,6 +31,7 @@ import (
 // no one, a public wiki's visitor least of all, until its vectors are those
 // of what it says now.
 func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
+	t.Parallel()
 	pages := maps.Clone(wikitest.SemanticPages)
 	pages["main/plan"] = "# Plan\n\nBremsen, see [[task:a1b2c3d4]].\n"
 	wk := wikitest.New(t, pages)
@@ -103,6 +104,7 @@ func scored(wk *wiki.Wiki, x *search.DocIndex, q string) string {
 // searched without what they hold of a task. Who is signed in finds what
 // they found.
 func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{
 		"main/z":                        "# Zed\n\nzebrina quokkas\n",
 		"main/a":                        "# Ay\n\nalpha beta\n",
@@ -443,6 +445,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 // search makes it anew, with the tasks' docs; someone signed in misses the
 // page in that one search.
 func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{
 		"main/z": "# Zed\n\nzebrina quokkas\n",
 		"main/a": "# Ay\n\nalpha beta\n",
@@ -566,6 +569,7 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 // task changed while Zonewiki ran or while it was down. The page is read
 // once for its doc and its sections, not once for each.
 func TestAPagesSectionsFollowItsTasks(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/a": "# Ay\n\nalpha beta\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	wikitest.RestartSearch(wk)
@@ -672,6 +676,7 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 // sharing, and for a nameless asker no private task nor any page of alice's
 // own folder.
 func TestASearchHidesOnceTheUsersAreGone(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/plain": "# Plain\n\nquokkaplain\n", "main/secret/plan": "# Plan\n\nquokkashared\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	wikitest.RestartSearch(wk)

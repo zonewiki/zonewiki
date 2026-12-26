@@ -11,6 +11,7 @@ import (
 // A draft typed back to its version stays noted on git; a later hand
 // edit is no one's draft, so the page names no writer for it.
 func TestDraftNoteNamesNoOneForAHandEditAfterATypedBackDraft(t *testing.T) {
+	t.Parallel()
 	wk, sv := draftNoteWiki(t, map[string]string{"main/p": "# P\n"})
 	draftNoteAutoSave(t, sv, "bob", "main/p", "# P\n\nbob typed\n")
 	draftNoteAutoSave(t, sv, "bob", "main/p", "# P\n")
@@ -23,6 +24,7 @@ func TestDraftNoteNamesNoOneForAHandEditAfterATypedBackDraft(t *testing.T) {
 // A draft committed outside Zonewiki (git commit in a terminal) leaves
 // its note; the next hand edit is still no one's draft.
 func TestDraftNoteNamesNoOneForAHandEditAfterATerminalCommit(t *testing.T) {
+	t.Parallel()
 	wk, sv := draftNoteWiki(t, map[string]string{"main/p": "# P\n"})
 	draftNoteAutoSave(t, sv, "bob", "main/p", "# P\n\nbob typed\n")
 	if r := storetest.GitIn(t, wk.Store, "main", "-c", "user.name=owner", "-c", "user.email=o@x", "commit", "-qam", "by hand"); r.Code != 0 {

@@ -48,6 +48,7 @@ func resetGrantsExchange(t *testing.T, wk *wiki.Wiki, c access.AuthCode, after f
 // one is set (a reset link: whoever allowed it may have taken the account,
 // and the reset's ending of the connections ran before the exchange).
 func TestACodeOfAnOldPasswordMakesNoConnection(t *testing.T) {
+	t.Parallel()
 	wk := raceWiki(t)
 	newPassword := change(t, wk, func(f *settingsfile.File) { f.Set("alice", "password", people.HashPassword("new-pw")) })
 	stamp := web(wk).passwordStamp(wk.Store.Settings(), "alice")

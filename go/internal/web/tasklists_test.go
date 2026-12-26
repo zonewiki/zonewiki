@@ -22,6 +22,7 @@ import (
 // (home=off) is out of it; pins change nothing. Its counts are the Tasks
 // links'.
 func TestMyTasks(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob", "vera")
 	wk.Store.Settings().Users["vera"].Role = people.RoleViewer
@@ -122,6 +123,7 @@ func TestMyTasks(t *testing.T) {
 // My tasks has settings of its own, the user's: not a list's, and not what
 // a new task gets.
 func TestMyTasksSettings(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -164,6 +166,7 @@ func TestMyTasksSettings(t *testing.T) {
 // in no list; "none" named them before and still does. In a wiki that has a
 // list called so, from before the name was kept, it is that list.
 func TestInboxScope(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		wikitest.MustList(ph, t, wk, "", "shop", false)
@@ -198,6 +201,7 @@ func TestInboxScope(t *testing.T) {
 // keeps the rest of what it asks (the tab, the grouping, the filter), as
 // the manual's planning link /tasks?list=mine&view=open&group=none&search=by:tomorrow.
 func TestMyTasksWithoutListsKeepsTheQuery(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	w := team15aGet(t, wk, "alice", "/tasks?list=mine&view=open&group=none&search=by%3Atomorrow")
@@ -230,6 +234,7 @@ func TestParamsScopeOfTheSource(t *testing.T) {
 // to /tasks?list=mine with the rest of its query; a list= it names stays,
 // an empty one is none.
 func TestTasksMineAddressOfBeforeRedirects(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	for _, c := range []struct{ in, want string }{
@@ -247,6 +252,7 @@ func TestTasksMineAddressOfBeforeRedirects(t *testing.T) {
 
 // /tasks?list=mine is My tasks, /tasks?list=all All tasks, as /tasks is.
 func TestTasksPageOfTheSources(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -265,6 +271,7 @@ func TestTasksPageOfTheSources(t *testing.T) {
 // list has is missing, current in no place of the switcher, the page
 // titled by the name it gave.
 func TestTasksPageCaseOfAList(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/plan": "# Plan\n\n[[tasks: list=team]]\n"})
 	var ref string
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -297,6 +304,7 @@ func TestTasksPageCaseOfAList(t *testing.T) {
 // back to the dialog; "private:" alone names none. The button under an
 // embed of a private space's list that isn't there posts that For.
 func TestANewListsForNamesAPrivateSpace(t *testing.T) {
+	t.Parallel()
 	for v, want := range map[string]struct {
 		private bool
 		group   string
@@ -328,6 +336,7 @@ func TestANewListsForNamesAPrivateSpace(t *testing.T) {
 // from a refusal there with the refusal of that space's lists: the name
 // taken in the journal, never a check against the personal space's.
 func TestAPrivateSpacesListOnTheTasksPage(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	alice := access.AsUser("alice")

@@ -16,6 +16,7 @@ import (
 // as {space}): 404 for each, as for a name nobody has, to its user, to an
 // admin and in sharing mode, open or closed, the file as it was.
 func TestAMadeSpacesRoutesReachNoPrivateSpace(t *testing.T) {
+	t.Parallel()
 	const secret = "Quillwort"
 	pw := "password = " + people.HashPassword("a") + "\n"
 	for _, text := range []string{"title = " + secret + "\n", "title = " + secret + "\nended = yes\n"} {

@@ -59,6 +59,7 @@ func closedSpace(t *testing.T, wk *wiki.Wiki, put func(dir string) error) {
 // it, dana and a visitor get byte for byte what they got while it was
 // whole, which is what a space that isn't there gives.
 func TestAClosedSpaceIsSaidToWhoSeesIt(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a store's folder")
 	for name, put := range map[string]func(dir string) error{
 		"another's repository": nil,

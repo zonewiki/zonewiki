@@ -30,6 +30,7 @@ func storeAwayUpload(h http.HandlerFunc, who, folder string) *httptest.ResponseR
 // by each door that comes as far as the landing; an assistant by its tool.
 // A page's own doors refuse before (TestUnmadeDoorsEditorIsRefused).
 func TestDoorsSayAStoreNotMade(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a store's folder")
 	d := newHeldBackWiki(t)
 	closedSpace(t, d.wk, func(string) error { return nil }) // dev's folder and line gone
@@ -54,6 +55,7 @@ func TestDoorsSayAStoreNotMade(t *testing.T) {
 // So is a user whose own home isn't made yet, of a note and of a task and a
 // list of theirs.
 func TestDoorsSayAHomeNotMade(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ProbeWiki(t)
 	d := &heldBackWiki{t: t, wk: wk, h: web(wk).NewHandler(), cookie: gateSession(t, wk, "carol").String()}
 	for door, w := range map[string]*httptest.ResponseRecorder{
@@ -72,6 +74,7 @@ func TestDoorsSayAHomeNotMade(t *testing.T) {
 // An upload into a closed space is refused as into one not made yet; New
 // list… there, whose lists can't be read, as the task API refuses a task.
 func TestDoorsSayAClosedStore(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a store's folder")
 	d := newHeldBackWiki(t)
 	closedSpace(t, d.wk, nil)
@@ -87,6 +90,7 @@ func TestDoorsSayAClosedStore(t *testing.T) {
 // whether its store isn't made yet or there is no such space: never that it
 // can't be written to now, which its member reads.
 func TestAnOutsiderReadsNothingOfAStoreNotMade(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ProbeWiki(t)
 	sv := web(wk)
 	h := sv.NewHandler()
@@ -125,6 +129,7 @@ func TestAnOutsiderReadsNothingOfAStoreNotMade(t *testing.T) {
 // A dialog that goes back with the refusal carries its code, said in the
 // store's words.
 func TestADialogSaysAStoreAway(t *testing.T) {
+	t.Parallel()
 	err := pagefiles.StoreAway(errors.Join(errors.New("dev"), storage.ErrStoreAway))
 	if arg := landingRefusedArg(err); arg != "&refused=away" || landingRefusedSaid("away") != storeAwaySaid {
 		t.Errorf("the argument %q says %q", arg, landingRefusedSaid("away"))

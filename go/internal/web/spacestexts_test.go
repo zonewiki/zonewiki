@@ -36,6 +36,7 @@ func spaceTextsPage(t *testing.T, d *linksDoors, user string) string {
 // which offers With others alone, that one's words alone, none naming the
 // choice that isn't there.
 func TestMakeASpaceSaysWhatEachChoiceIs(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	page := spaceTextsPage(t, d, "alice")
 	for _, text := range []string{spaceTextOnlyMe, spaceTextOthers, "Name, its address for good"} {
@@ -54,6 +55,7 @@ func TestMakeASpaceSaysWhatEachChoiceIs(t *testing.T) {
 // its folder, whose view offers Move folder…, and has no form that shares
 // it; that of a made space none that makes it private.
 func TestManageOffersNoSpaceTheOtherKind(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	gitDoorSpaceFile(t, d.wk, "dev", "members = alice:owns\n")
 	page := spaceTextsPage(t, d, "alice")
@@ -78,6 +80,7 @@ func TestManageOffersNoSpaceTheOtherKind(t *testing.T) {
 // With no page in the private space its folder's view is a 404, so the
 // sentence leads nowhere.
 func TestManageLeadsToNoFolderWithoutAPage(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, nil)
 	if w := d.do("alice", "GET", "/folder/~/alice/journal", nil); w.Code != 404 {
 		t.Fatalf("the empty journal's folder: %d, want 404", w.Code)
@@ -91,6 +94,7 @@ func TestManageLeadsToNoFolderWithoutAPage(t *testing.T) {
 // Just made with its file not taken up yet, a private space is said on
 // Spaces (privateRoute), to its owner alone.
 func TestSpacesSaysAPrivateSpaceWasMade(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	for user, want := range map[string]bool{"alice": true, "bob": false} {
 		body := d.do(user, "GET", "/spaces?done=private-made&private=journal", nil).Body.String()
@@ -104,6 +108,7 @@ func TestSpacesSaysAPrivateSpaceWasMade(t *testing.T) {
 // too; one with another in it, by a group as well, names them, and the main
 // space and a space of someone else's never say it.
 func TestASpaceOfOneSaysOnlyYouSoFar(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	wikitest.WithGroups(t, d.wk, nil, "alice:solo,pair", "bob", "carol:pair")
 	for name, members := range map[string]string{"dev": "alice:owns", "ops": "alice:owns, @pair", "shed": "@solo:owns", "hers": "carol:owns"} {
@@ -125,6 +130,7 @@ func TestASpaceOfOneSaysOnlyYouSoFar(t *testing.T) {
 // A space whose file says ended = private is closed for good: its row says
 // so, with Delete for good…, no Reopen… and no way into its past; its name stays taken.
 func TestASpaceClosedForGoodSaysSoAndLeadsNowhere(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	gitDoorSpaceFile(t, d.wk, "dev", "title = Dev\nmembers = alice:owns\nended = private\n")
 	_, closed, _ := strings.Cut(spaceTextsPage(t, d, "alice"), `<h2 id="closed-spaces">`)
@@ -145,6 +151,7 @@ func TestASpaceClosedForGoodSaysSoAndLeadsNowhere(t *testing.T) {
 // Delete for good is no space; by its own route it is asked about. So is a
 // removed user's home.
 func TestDeleteForGoodTakesAPrivateSpaceByItsOwnRouteAlone(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	gitDoorSpaceFile(t, d.wk, "~alice/journal", "title = Journal\nended = yes\n")
 	mine := "# Mine\n"
@@ -200,6 +207,7 @@ func spaceRowTexts(t *testing.T, page, name string) (row, unfolds string) {
 // a plain member, whose row has no Manage…, the count of pages for an admin
 // alone. Someone outside the space reads none of it.
 func TestASpacesRowIsShortAndUnfoldsWhoIsInIt(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	wikitest.WithGroups(t, d.wk, nil, "alice", "bob", "carol", "dana")
 	d.wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
@@ -226,6 +234,7 @@ func TestASpacesRowIsShortAndUnfoldsWhoIsInIt(t *testing.T) {
 // That a space is listed is in its row, for its owner, a member and an
 // admin outside it alike; where listing is off no row says it.
 func TestAListedSpacesRowSaysSo(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	wikitest.WithGroups(t, d.wk, nil, "alice", "bob", "dana")
 	d.wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
@@ -248,6 +257,7 @@ func TestAListedSpacesRowSaysSo(t *testing.T) {
 // A new space refused is said on the page also where the asker may make
 // none any more, so that there is no form to say it in.
 func TestARefusedSpaceIsSaidWithoutItsForm(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("p")+"\nrole = viewer\n")
 	w := httptest.NewRecorder()
 	web(wk).showSpaces(w, withUser(httptest.NewRequest("POST", "/spaces", nil), "alice"), http.StatusForbidden, "", "not made", nil)
@@ -259,6 +269,7 @@ func TestARefusedSpaceIsSaidWithoutItsForm(t *testing.T) {
 
 // More people than are named stay a number where they unfold too.
 func TestMoreThanEightPeopleAreNotNamed(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	names := strings.Fields("alice bob u1 u2 u3 u4 u5 u6 u7")
 	wikitest.WithGroups(t, d.wk, nil, names...)
@@ -274,6 +285,7 @@ func TestMoreThanEightPeopleAreNotNamed(t *testing.T) {
 // What is wrong with a space is in the row itself, nothing to open first,
 // for a plain member as for who manages it.
 func TestASpacesWarningsStayInItsRow(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	wikitest.WithGroups(t, d.wk, nil, "alice", "bob", "dana")
 	d.wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
@@ -291,6 +303,7 @@ func TestASpacesWarningsStayInItsRow(t *testing.T) {
 // Two spaces of one title, in any case, have their names beside it, a
 // private one as well; one alone of its title has it where it unfolds.
 func TestSpacesOfOneTitleShowTheirNames(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	gitDoorSpaceFile(t, d.wk, "dev", "title = JOURNAL\nmembers = alice:owns\n")
 	gitDoorSpaceFile(t, d.wk, "ops", "title = Ops room\nmembers = alice:owns\n")
@@ -309,6 +322,7 @@ func TestSpacesOfOneTitleShowTheirNames(t *testing.T) {
 // Manage… left open, with the reason above; the space keeps the one it had.
 // Another space's field has its own.
 func TestARefusedTitleStaysInItsField(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	gitDoorSpaceFile(t, d.wk, "dev", "title = Developers\nmembers = alice:owns\n")
 	gitDoorSpaceFile(t, d.wk, "ops", "title = Operations\nmembers = alice:owns\n")

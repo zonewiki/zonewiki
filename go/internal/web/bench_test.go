@@ -101,6 +101,7 @@ func benchGet(b *testing.B, h http.Handler, name string) {
 // Each benchmark's address answers 200 in the wiki benchWiki builds, and
 // with what that wiki holds: a list may answer 200 with nothing in it.
 func TestBenchmarkAddresses(t *testing.T) {
+	t.Parallel()
 	_, h := benchWiki(t, 20, 20, 40)
 	holds := map[string]string{
 		"PageView":      "text about page 7",

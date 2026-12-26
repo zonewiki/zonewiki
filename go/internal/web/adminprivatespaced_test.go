@@ -20,6 +20,7 @@ import (
 // Remove dialog names the folder all their private stores lie in (~/bob/,
 // where bob's pages are in ~/bob/journal, not his empty home).
 func TestAdminPrivateSpacedMarksUsersByTheirStores(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{
 		"main/index": "# Home\n", "~/alice/home/diary": "# Diary\n", "~/bob/journal/secretplan": "# Plan\n",
 	})
@@ -81,6 +82,7 @@ func failingListing(r *http.Request) *http.Request {
 // nothing; and where the listing failed that it couldn't be read, never as
 // if nothing stayed. The user is removed all the same.
 func TestAdminRemovalSaysWhatStays(t *testing.T) {
+	t.Parallel()
 	const stay = " Their private pages and tasks stay in the wiki, in "
 	const unread = " Whether they have private pages or tasks couldn&#39;t be read: any there are stay in the wiki, in "
 	for _, c := range []struct {
@@ -120,6 +122,7 @@ func TestAdminRemovalSaysWhatStays(t *testing.T) {
 // folder in the file's place): the tab says which file, not where it lies,
 // and nothing is changed.
 func TestAdminRemovalRefusedWhileTheGrantsCantBeRead(t *testing.T) {
+	t.Parallel()
 	sv := removalWiki(t)
 	if err := os.Mkdir(sv.wk.Store.StatePath("grants"), 0o700); err != nil {
 		t.Fatal(err)
@@ -142,6 +145,7 @@ func TestAdminRemovalRefusedWhileTheGrantsCantBeRead(t *testing.T) {
 // A user isn't removed while their open invite can't be ended (.zone/links
 // unreadable, or not to be written): it would make a new user of the name.
 func TestAdminRemovalRefusedWhileTheInviteCantBeEnded(t *testing.T) {
+	t.Parallel()
 	for what, blocked := range map[string]string{"unwritable": "links.lock", "unreadable": "links"} {
 		t.Run(what, func(t *testing.T) {
 			sv := removalWiki(t)
@@ -164,6 +168,7 @@ func TestAdminRemovalRefusedWhileTheInviteCantBeEnded(t *testing.T) {
 // A removal that fails after the user's open link has ended says that it
 // has: here the settings file can't be locked for the save.
 func TestAdminRemovalFailedSaysWhatHasEnded(t *testing.T) {
+	t.Parallel()
 	sv := removalWiki(t)
 	inviteCarol(t, sv)
 	lock := sv.wk.Store.StatePath("config.lock")
@@ -203,6 +208,7 @@ func removeCarol(sv *Server) *httptest.ResponseRecorder {
 // Where the listing fails, each Remove dialog says that what stays
 // couldn't be read, and none that it stays.
 func TestAdminRemoveDialogSaysTheListingFailed(t *testing.T) {
+	t.Parallel()
 	sv := removalWiki(t)
 	w := httptest.NewRecorder()
 	sv.usersPage(w, failingListing(withUser(httptest.NewRequest("GET", "/admin/users", nil), "dana")))
@@ -220,6 +226,7 @@ func TestAdminRemoveDialogSaysTheListingFailed(t *testing.T) {
 // carol's home closed, a file at its place: Settings, Users says of her
 // alone that what she has couldn't be read, and of the others what they have.
 func TestAClosedHomeIsUnreadInItsUsersRowAlone(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a file at a store's place")
 	sv := removalWiki(t)
 	storetest.Unmade(t, sv.wk.Store, "~/carol/home")

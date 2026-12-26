@@ -21,6 +21,7 @@ import (
 // returned it: no second read after the op asked, which another owner's
 // change could make fit words the page doesn't show.
 func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wikitest.FileSettings(t, wk)

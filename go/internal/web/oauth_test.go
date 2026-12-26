@@ -22,6 +22,7 @@ import (
 )
 
 func TestOAuthClientID(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	old := wk.SessionKey
 	wk.SessionKey = []byte("a key for the test")
@@ -46,6 +47,7 @@ func TestOAuthClientID(t *testing.T) {
 }
 
 func TestOAuthRedirects(t *testing.T) {
+	t.Parallel()
 	for uri, want := range map[string]bool{
 		"https://claude.ai/api/mcp/auth_callback":        true,
 		"http://localhost:3118/callback":                 true,
@@ -93,6 +95,7 @@ func TestOAuthRedirects(t *testing.T) {
 // The answer's address: the redirect URI's own query kept, the answer
 // set over it, state only when the request had one, iss always.
 func TestOAuthAnswerAt(t *testing.T) {
+	t.Parallel()
 	to, _ := url.Parse("http://127.0.0.1:3000/cb?app=x&code=old")
 	got, _ := url.Parse(answerAt(to, "s-1", "https://wiki.example.org", "code", "c-1"))
 	if want := (url.Values{"app": {"x"}, "code": {"c-1"}, "state": {"s-1"}, "iss": {"https://wiki.example.org"}}); got.Host != "127.0.0.1:3000" ||
@@ -109,6 +112,7 @@ func TestOAuthAnswerAt(t *testing.T) {
 }
 
 func TestPKCE(t *testing.T) {
+	t.Parallel()
 	verifier := strings.Repeat("a", 43)
 	sum := sha256.Sum256([]byte(verifier))
 	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
@@ -123,6 +127,7 @@ func TestPKCE(t *testing.T) {
 }
 
 func TestAuthCodes(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	at := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 	wikitest.Set(t, &wk.Store.Clock, func() time.Time { return at })
@@ -164,6 +169,7 @@ func TestAuthCodes(t *testing.T) {
 // space is a space of hers there like any other, by its name main; a space
 // she isn't in, or one that isn't, is refused alike, and gives nothing.
 func TestAConnectionsReach(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "carol")
 	wk.Store.Settings().Users["carol"].Role = people.RoleViewer
@@ -295,6 +301,7 @@ func TestAConnectionsReach(t *testing.T) {
 // A code exchanged as its user is removed: the connection made under the
 // old set doesn't work under the new; nor once the name is a new user's.
 func TestACodeExchangedAsItsUserGoesMakesNoConnection(t *testing.T) {
+	t.Parallel()
 	wk := raceWiki(t)
 	sv := web(wk)
 	cb := "https://client.example/cb"
@@ -338,6 +345,7 @@ func TestACodeExchangedAsItsUserGoesMakesNoConnection(t *testing.T) {
 // under the set the request began with came alive again once they were
 // enabled.
 func TestACodeExchangedAsItsUserIsDisabledMakesNoConnection(t *testing.T) {
+	t.Parallel()
 	wk := raceWiki(t)
 	sv := web(wk)
 	cb := "https://client.example/cb"

@@ -20,6 +20,7 @@ import (
 // wrong one is, and no session comes with it. Left alone, each form makes
 // its change.
 func TestAHeldFormOfAnOldPasswordChangesNothing(t *testing.T) {
+	t.Parallel()
 	const old, set = "alice-pw-1", "set-meanwhile-1"
 	oldHash, setHash := people.HashPassword(old), people.HashPassword(set)
 	forms := map[string]struct {
@@ -95,6 +96,7 @@ func TestAHeldFormOfAnOldPasswordChangesNothing(t *testing.T) {
 // with is still its user's and they aren't disabled, though the form's body
 // was held open across the change; less is taken from it all the same.
 func TestAHeldFormOfAnOldPasswordWidensNoConnection(t *testing.T) {
+	t.Parallel()
 	const old = "alice-pw-1"
 	oldHash, setHash := people.HashPassword(old), people.HashPassword("set-meanwhile-1")
 	wider := url.Values{"may": {"write"}, "see-spaces": {"all"}, "see": {"private"}, "password": {old}}
@@ -143,6 +145,7 @@ func TestAHeldFormOfAnOldPasswordWidensNoConnection(t *testing.T) {
 // password still that their request was let in with; an account several
 // people sign in to confirms its own as ever.
 func TestAnAddressIsConfirmedUnderThePasswordLetInWith(t *testing.T) {
+	t.Parallel()
 	const email = "alice@example.org"
 	oldHash, setHash := people.HashPassword("alice-pw-1"), people.HashPassword("set-meanwhile-1")
 	for name, c := range map[string]struct {

@@ -34,6 +34,7 @@ func listUnreadWeb(t *testing.T) (*wiki.Wiki, func(user, target string) *httptes
 // place of its Backlinks for who sees that space; a name no list has is a
 // 404 for everyone.
 func TestAListOpensBesideASpaceThatCantBeListedOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, get := listUnreadWeb(t)
 	if w := get("bob", "/tasks?list=team"); w.Code != 200 || !strings.Contains(w.Body.String(), `class="bl-count"`) || strings.Contains(w.Body.String(), linksUnreadLine) {
 		t.Fatalf("all whole: %d %.300s", w.Code, w.Body)
@@ -57,6 +58,7 @@ func TestAListOpensBesideASpaceThatCantBeListedOnSQLiteToo(t *testing.T) {
 // is told that a part couldn't be read, not that there is none, and alice,
 // who doesn't see dev, that there is none.
 func TestAListThatCantBeReadIsNotSaidToBeNoneOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, get := listUnreadWeb(t)
 	if w := get("bob", "/tasks?list=dev/general"); w.Code != 200 {
 		t.Fatalf("dev whole: %d", w.Code)
@@ -78,6 +80,7 @@ func TestAListThatCantBeReadIsNotSaidToBeNoneOnSQLiteToo(t *testing.T) {
 // a name in dev answers as one in a space that isn't there, zeta's lists
 // unread too.
 func TestANameInAnotherSpaceIsNoneBesideUnreadListsOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, get := listUnreadWeb(t)
 	none := func(user, name string) string {
 		t.Helper()
@@ -110,6 +113,7 @@ func TestANameInAnotherSpaceIsNoneBesideUnreadListsOnSQLiteToo(t *testing.T) {
 // alice, who doesn't see dev, a name in it answers as before, as one in a
 // space that isn't there, her own spaces' lists unread too.
 func TestAWriteToAListThatCantBeReadIsNotRefusedAsNoneOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, _ := listUnreadWeb(t)
 	h := web(wk).NewHandler()
 	bodies := map[string]string{
@@ -163,6 +167,7 @@ func TestAWriteToAListThatCantBeReadIsNotRefusedAsNoneOnSQLiteToo(t *testing.T) 
 // settings are, by who sees the space, nothing written; to alice, who
 // doesn't, each answers word for word as before.
 func TestEachWriteNamingAListThatCantBeReadOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, _ := listUnreadWeb(t)
 	h := web(wk).NewHandler()
 	ids := map[string][2]string{}
@@ -242,6 +247,7 @@ func TestEachWriteNamingAListThatCantBeReadOnSQLiteToo(t *testing.T) {
 // A task of the user's own imported by its own list, whose lists can't be
 // read, is refused, never put in the Inbox as one whose list is gone.
 func TestAnImportNamingAListThatCantBeReadIsRefusedOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, _ := listUnreadWeb(t)
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("bob"), "seeds", true, false, "", ""); err != nil {

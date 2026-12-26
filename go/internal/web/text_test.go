@@ -16,6 +16,7 @@ import (
 // checkboxes. golden_test.go also checks them against Python's answers.
 
 func TestRenderFrontmatterHTML(t *testing.T) {
+	t.Parallel()
 	if got := renderFrontmatterHTML(mdtext.Frontmatter{}, true, true); got != "" {
 		t.Errorf("empty: %q", got)
 	}
@@ -41,6 +42,7 @@ func TestRenderFrontmatterHTML(t *testing.T) {
 	plaintest.ExpectNot(t, html, "<script>")
 }
 func TestRenderTagsPills(t *testing.T) {
+	t.Parallel()
 	if renderTagsPillsHTML(nil) != "" {
 		t.Error("no tags should render nothing")
 	}
@@ -52,6 +54,7 @@ func TestRenderTagsPills(t *testing.T) {
 
 // The Nth rendered checkbox is the Nth line the toggle counts.
 func TestToggleMatchesRenderedCheckboxes(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	content := "Intro with [x] and [ ] in prose.\n\n- [ ] first\n- plain [ ] item\n  - [x] second (nested)\n" +
 		"\n```\n- [ ] in code\n```\n\n1. [ ] third\n> - [ ] fourth\n- [ ] fifth [x] trailing\n"

@@ -180,6 +180,7 @@ func TestIdleLongEnough(t *testing.T) {
 // The line at start says where to open Zonewiki: base-url, else localhost at
 // its port; nothing on a socket or behind compose's port mapping.
 func TestOpenURL(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

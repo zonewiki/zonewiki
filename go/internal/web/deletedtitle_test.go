@@ -23,6 +23,7 @@ func deletedTitleGet(t *testing.T, wk *wiki.Wiki, h http.Handler, who, path stri
 // answers her exactly as a name that never had a page there; alice, in
 // ops, has it listed (docs/spec/navigation.md, Deleted Pages).
 func TestADeletedPageOfASpaceCarolIsntInShowsHerNoTitle(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "carol:dev")
 	storetest.GitOn(t, wk.Store, "dev", "ops")

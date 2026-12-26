@@ -134,6 +134,7 @@ func (d *linksDoors) text(key, inner string) string {
 // is its space's, so dev's [[c]] is dev/c, live; a missing main page
 // from dev is marked as shared.
 func TestLinksDoorsMarksPerReaderOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	texts := map[string]string{
 		"main/a": "# A\n\n[[x]] [[gone]] [[{dev/c}|devc]] [[{dev/none}|devnone]] [[{~alice/d}|mine]]\n",
 		"main/x": "# X\n", "dev/c": "# C\n", "~alice/d": "# D\n", "ops/o": "# O\n",
@@ -177,6 +178,7 @@ func TestLinksDoorsMarksPerReaderOnSQLiteToo(t *testing.T) {
 // open since before a deploy posts them, naming its user in editor_user, are
 // refused under another user's session, the link left as it is.
 func TestLinksDoorsAnotherUsersBannersPointNoLink(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWiki(t, map[string]string{"dev/b": "# B\n\n[[nope]]\n", "ops/nope": "# Nope\n"})
 	on, was := d.rel("dev", "b"), d.text("dev", "b")
 	for action, form := range map[string]url.Values{
@@ -201,6 +203,7 @@ func TestLinksDoorsAnotherUsersBannersPointNoLink(t *testing.T) {
 // ?on= (mdtext.TopLink), so its editor offers no relink: pointLinksOp
 // leaves such a link be and RelinkOp would refuse.
 func TestLinksDoorsRelinkOnlyWhereRelinkOpActs(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWiki(t, map[string]string{
 		"dev/b": "# B\n\n[[nope]] [[{ops/plan}|plan]]\n", "ops/nope": "# Nope\n", "dev/plan": "# Plan\n",
 	})
@@ -246,6 +249,7 @@ func TestLinksDoorsRelinkOnlyWhereRelinkOpActs(t *testing.T) {
 // doesn't) the links keep the old address. Where a link follows,
 // everyone who reads it sees the page, so no words are added (keepWords).
 func TestLinksDoorsRenameFollowsWhereAllSee(t *testing.T) {
+	t.Parallel()
 	link := "[[{dev/c}]] [[c]]\n"
 	d := linksDoorsWiki(t, map[string]string{
 		"dev/c": "# C\n", "main/a": link, "ops/o": link, "~alice/n": link, "dev/b": link,
@@ -287,6 +291,7 @@ func (d *linksDoors) notes(user string, notes, ids []string) []string {
 // her own d. Bob, who doesn't see her task,
 // gets that note from no space: its bare link is its label alone.
 func TestLinksDoorsNotesResolveFromTheirTaskOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWikiToo(t, map[string]string{"main/x": "# X\n", "~alice/d": "# D\n"})
 	var team, mine *access.Task
 	d.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -317,6 +322,7 @@ func TestLinksDoorsNotesResolveFromTheirTaskOnSQLiteToo(t *testing.T) {
 // store's commit its own paths: the page in ops, gone from dev, the
 // link in ops followed, those in main and dev left as written.
 func TestLinksDoorsMoveToAnotherSpace(t *testing.T) {
+	t.Parallel()
 	link := "[[{dev/c}]]\n"
 	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "main/a": link, "ops/o": link, "dev/b": link})
 	storetest.GitOn(t, d.wk.Store)
@@ -332,6 +338,7 @@ func TestLinksDoorsMoveToAnotherSpace(t *testing.T) {
 // before its question, nothing written: the rename door sends the name
 // back to its dialog, which says the refusal (never a server error).
 func TestLinksDoorsMoveAcrossStoresWithoutHistoryRefused(t *testing.T) {
+	t.Parallel()
 	link := "[[{dev/c}]]\n"
 	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "ops/o": link})
 	w := d.do("alice", "POST", "/rename/"+d.rel("dev", "c"), url.Values{"new_name": {d.rel("ops", "c")}})
@@ -377,6 +384,7 @@ func linksDoorsTexts(d *linksDoors, want map[string]string) {
 // offered no relink for ops/b's [[nope]] where only dev and alice's
 // personal space have a nope; alice, who sees dev, is offered dev's.
 func TestLinksDoorsDidYouMeanOnlyWhatTheAskerSeesOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWikiToo(t, map[string]string{"ops/b": "# B\n\n[[nope]]\n", "dev/nope": "# Nope\n", "~alice/nope": "# Mine\n"})
 	for _, c := range []struct {
 		user   string
@@ -415,6 +423,7 @@ func TestLinksDoorsDidYouMeanOnlyWhatTheAskerSeesOnSQLiteToo(t *testing.T) {
 // who doesn't see the old place (carol, not in dev) is told without
 // its name. The folder view says a kept copy in the same fixed words.
 func TestLinksDoorsMoveAcrossStoresSaysOldCopy(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "dev/notes/n": "# N\n"})
 	storetest.GitOn(t, d.wk.Store)
 	aside := d.wk.Store.StatePath("aside")
@@ -460,6 +469,7 @@ func TestLinksDoorsMoveAcrossStoresSaysOldCopy(t *testing.T) {
 // a shared page's: neither page is anyone's own, so none is marked as
 // going to a shared page, nor says it comes from a private one.
 func TestLinksDoorsGuidesMissingLinksOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	const links = "[[idea]] [[notes/idea]] [[{main/top}|top]] [[{dev/none}|devnone]] [[x]]\n"
 	d := linksDoorsOnStores(t, map[string]string{
 		"main/wiki-guide": "# Guide\n\n@style.md\n\n" + links, "main/style": "# Style\n\n" + links, "main/x": "# X\n", "dev/c": "# C\n",
@@ -487,6 +497,7 @@ func TestLinksDoorsGuidesMissingLinksOnSQLiteToo(t *testing.T) {
 // and may not hold the new link, is answered so, never as pointed: the editor
 // of the new page, or the page linked to, isn't opened.
 func TestLinksDoorsPointedLinkPutBackIsntSaidPointed(t *testing.T) {
+	t.Parallel()
 	for _, action := range []string{"/link-new", "/relink"} {
 		d := linksDoorsWiki(t, map[string]string{"dev/b": "# B\n\n[[nope]]\n", "ops/nope": "# Nope\n"})
 		storetest.GitOn(t, d.wk.Store)

@@ -16,6 +16,7 @@ import (
 // Only what comes before the first @@ is a header: a removed line "-- x"
 // reads "--- x" in the diff and stays.
 func TestDiffLines(t *testing.T) {
+	t.Parallel()
 	if diffLines("") != nil {
 		t.Error("an empty diff has lines")
 	}
@@ -30,6 +31,7 @@ func TestDiffLines(t *testing.T) {
 // file or the repository changed: Zonewiki's own commit, a change on disk, a
 // commit made in a terminal.
 func TestLastChangedAsksGitOnce(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a page left uncommitted on disk, git's commits by hand and its reflog")
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -92,6 +94,7 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 // the file's time on disk no longer matches it: written back, the index is
 // locked meanwhile, and a commit beside it failed ("index.lock: File exists").
 func TestDiffUncommittedTakesNoLock(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "git's index and a file's mtime")
 	wk := wikitest.New(t, nil)
 	storetest.GitOn(t, wk.Store)

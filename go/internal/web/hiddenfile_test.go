@@ -49,6 +49,7 @@ const (
 // a page's part hides it. Out of sharing mode, and for a file of another
 // folder, nothing changes.
 func TestAFileNotForSharingIsHiddenWhenOpened(t *testing.T) {
+	t.Parallel()
 	wk, h := hiddenFileWiki(t)
 	dest := func(d string) http.Header { return http.Header{"Sec-Fetch-Dest": {d}} }
 	accept := func(a string) http.Header { return http.Header{"Accept": {a}} }
@@ -114,6 +115,7 @@ func hiddenFileSaid(t *testing.T, asked, method string, code int, body string, h
 
 // The view of an HTML file is a window of its own, whatever it is asked as.
 func TestTheViewOfAFileNotForSharingIsHidden(t *testing.T) {
+	t.Parallel()
 	wk, h := hiddenFileWiki(t)
 	for _, d := range []string{"document", "empty", ""} {
 		header := http.Header{}
@@ -137,6 +139,7 @@ func TestTheViewOfAFileNotForSharingIsHidden(t *testing.T) {
 // name no upload has and a file of an ended space are 404 as without it;
 // and to who sees the space a file that isn't there answers as one that is.
 func TestAHiddenFileTellsNothingOfWhatIsThere(t *testing.T) {
+	t.Parallel()
 	wk, h := hiddenFileWiki(t)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:dev", "carol:")
 	wk.Store.Settings().NoshareFolder = []string{"dev/", "fir/"}
@@ -169,6 +172,7 @@ func TestAHiddenFileTellsNothingOfWhatIsThere(t *testing.T) {
 // by itself, wherever it is; one without is not, nor another file beside it
 // (quince.pdf of quince.pdf.md), and one that isn't there is 404 as ever.
 func TestAnUploadWithANoshareTagIsHiddenWhenOpened(t *testing.T) {
+	t.Parallel()
 	wk, h := hiddenFileWiki(t)
 	for name, text := range map[string]string{"quince.md": "---\ntags: noshare\n---\nbytes of main", "pear.md": "# Pear\n",
 		"quince2.MD": "---\ntags: noshare\n---\nbytes of main", "pear.txt": "Pear\n", "pear.txt.md": "---\ntags: noshare\n---\nbytes of main"} {

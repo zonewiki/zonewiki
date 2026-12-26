@@ -63,6 +63,7 @@ func adminSequencesBody(t *testing.T, sv *Server, path string) string {
 // id, a state not known as such. .zone/sequences unlistable: a notice that
 // it can't be read, never none.
 func TestAdminNoticeOfLeftSequenceNamesOnlyReadStores(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n", "~/bob/journal/secretplan": "# Plan\n"})
 	wikitest.OnStores(t, wk, "main", "~/bob/journal")
 	wikitest.WithUsers(t, wk, "bob", "dana")
@@ -147,6 +148,7 @@ var adminSequencesUpload = map[string]map[string]string{
 // without history, not finished by Zonewiki at all. The root store ""
 // is named in words.
 func TestAdminNoticeOfFailedUploadKeepsTheOnlyCopy(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n", "dev/index": "# Dev\n"})
 	wikitest.OnStores(t, wk, "main", "dev")
 	wikitest.WithUsers(t, wk, "bob", "dana")
@@ -180,6 +182,7 @@ func TestAdminNoticeOfFailedUploadKeepsTheOnlyCopy(t *testing.T) {
 // known, is never said to be tried again: the start stops before it, so
 // it is kept for an admin, and its sequence counted with those left.
 func TestAdminNoticeOfPartBehindAStopKeptForAnAdmin(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n", "dev/index": "# Dev\n"})
 	wikitest.OnStores(t, wk, "main", "dev")
 	wikitest.WithUsers(t, wk, "dana")
@@ -211,6 +214,7 @@ func TestAdminNoticeOfPartBehindAStopKeptForAnAdmin(t *testing.T) {
 // list's or archive's name; one held up by a folder at its place again
 // says what to do.
 func TestAdminNoticeOfASpaceDeletedForGood(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n", "dev/p": "# P\n"})
 	wikitest.OnStores(t, wk, "main", "dev")
 	wikitest.WithUsers(t, wk, "dana")

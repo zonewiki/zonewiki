@@ -168,6 +168,7 @@ func TestAnOddSignOutsFileIsUnread(t *testing.T) {
 // folders lie: no .zone yet, a .zone that is a link to a folder, a wiki
 // folder that is a link itself. The list is found through the links too.
 func TestAWikiWhereNoOneSignedOutLetsSessionsIn(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	for _, folder := range []string{"new", "linked", "elsewhere"} {
 		if err := os.Mkdir(filepath.Join(dir, folder), 0o700); err != nil {

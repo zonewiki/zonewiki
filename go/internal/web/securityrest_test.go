@@ -15,6 +15,7 @@ import (
 // no response is framed by another site. One that says frame-ancestors
 // already keeps its own word.
 func TestAResponsesOwnPolicyGetsFrameAncestors(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "")
 	sv := web(wk)
 	for _, c := range []struct {
@@ -40,6 +41,7 @@ func TestAResponsesOwnPolicyGetsFrameAncestors(t *testing.T) {
 // The hosts external-content names may give a page's pictures, media and
 // frames, nothing else: no script, no style, no connection.
 func TestAPagesPolicyNamesTheExternalHosts(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "")
 	s := wk.Store.Settings()
 	s.External = []string{"https://img.example.org", "https://video.example.org"}
@@ -63,6 +65,7 @@ func TestAPagesPolicyNamesTheExternalHosts(t *testing.T) {
 // An empty entry in X-Forwarded-For (a trailing comma, two in a row) is
 // skipped: the client is the last address a proxy added, not the proxy.
 func TestClientKeySkipsAnEmptyForwardedEntry(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "")
 	for _, forwarded := range []string{"203.0.113.9, ", "203.0.113.9,,", "6.6.6.6, 203.0.113.9 , ,"} {
 		r := httptest.NewRequest("GET", "/", nil)
@@ -78,6 +81,7 @@ func TestClientKeySkipsAnEmptyForwardedEntry(t *testing.T) {
 // five wrong by the address, and the right password by the name waits.
 // An address no user has confirmed is "?", as a made-up name.
 func TestALoginByAddressSharesTheNamesCount(t *testing.T) {
+	t.Parallel()
 	hash := people.HashPassword("alice-pw-1")
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+hash+"\nemail = alice@example.org\n\n"+
 		"[user bob]\npassword = "+hash+"\nemail-pending = bob@example.org\n")
@@ -102,6 +106,7 @@ func TestALoginByAddressSharesTheNamesCount(t *testing.T) {
 
 // Each thing wrong with the setup form's name and password is said.
 func TestSetupFormErrorSaysWhatIsWrong(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ name, password, again, want string }{
 		{"Alice", "alice-pw-1", "alice-pw-1", "A user name has lowercase letters, digits and hyphens"},
 		{"me", "alice-pw-1", "alice-pw-1", people.ReservedNameMsg("me").String()},

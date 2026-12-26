@@ -13,6 +13,7 @@ import (
 // other space, whatever the name (a space's, a folder's), and nobody is
 // asked.
 func TestARenameToANameAloneStaysInThePagesFolder(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ slug, typed, want string }{
 		{"main/garden-shed", "Garden Shed 2027", "main/garden-shed-2027"},
 		{"main/projects/x", " Barn ", "main/projects/barn"},
@@ -38,6 +39,7 @@ func TestARenameToANameAloneStaysInThePagesFolder(t *testing.T) {
 // unless the name typed begins with a stamp; a full address is taken as
 // typed, and a page that is no note gets no stamp.
 func TestANoteRenamedToANameAloneKeepsItsStamp(t *testing.T) {
+	t.Parallel()
 	const home, stamp = "~/alice/home/", "2026-12-24_10-15-00_"
 	for _, c := range []struct{ slug, typed, want string }{
 		{home + stamp + "shed", "Garden shed", home + stamp + "garden-shed"},
@@ -75,6 +77,7 @@ func TestANoteRenamedToANameAloneKeepsItsStamp(t *testing.T) {
 // dialog that opens again holds the full name and says why; a name with a
 // slash is a full address as before, never read from the page's folder.
 func TestARenameToANameAloneIsRefusedAsItsFullName(t *testing.T) {
+	t.Parallel()
 	texts := map[string]string{"main/projects/x": "# X\n", "main/projects/taken": "# T\n", "dev/c": "# C\n"}
 	d := linksDoorsWiki(t, texts)
 	const taken = `A page named "main/projects/taken" already exists`

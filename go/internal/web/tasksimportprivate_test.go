@@ -18,6 +18,7 @@ import (
 // went to her Inbox instead of where they asked (inbox): never their
 // titles.
 func TestTheImportAnswerCountsThePrivateTasksLeftOut(t *testing.T) {
+	t.Parallel()
 	const body = `{"file": [{"title": "Milk", "list": "shop"}, {"title": "Diary", "private": true}, {"title": "Gift", "list": "gone", "private": true}]}`
 	for _, c := range []struct {
 		user                  string

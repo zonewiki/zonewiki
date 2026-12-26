@@ -15,6 +15,7 @@ import (
 // read it under the one and what is for sharing under the other. The same
 // at the doors of its history (refuseFound).
 func TestAPageOpenedAcrossASwapIsJudgedByOneSet(t *testing.T) {
+	t.Parallel()
 	wk, sv := draftNoteWiki(t, map[string]string{"main/p": "# P\n"})
 	in, out := *wk.Store.Settings(), *wk.Store.Settings()
 	in.NoshareFolder, out.NoshareFolder, out.NoshareTags = []string{"main/"}, nil, nil

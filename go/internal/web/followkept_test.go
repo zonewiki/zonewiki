@@ -66,6 +66,7 @@ func followKeptBreak(t *testing.T, wk *wiki.Wiki) {
 // A batch whose second task is refused, or asks first (a move to another
 // space), writes nothing: the first's follow and look are as they were.
 func TestABatchNotMadeKeepsNoFollowAndNoLook(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		rest string
 		code int
@@ -108,6 +109,7 @@ func TestABatchNotMadeKeepsNoFollowAndNoLook(t *testing.T) {
 // as the task's change failed, by each door: one task's write, a batch,
 // an assistant's tool. The task's own change is saved.
 func TestAnUnfollowNotKeptIsSaidByEachDoor(t *testing.T) {
+	t.Parallel()
 	wk, one, two := followKeptWeb(t)
 	followKeptBreak(t, wk)
 	said := func(door, body string) {
@@ -145,6 +147,7 @@ func TestAnUnfollowNotKeptIsSaidByEachDoor(t *testing.T) {
 // A list's follow and a page's watch that couldn't be kept are a 500, and
 // an assistant's tool error, that nothing was changed.
 func TestAWatchNotKeptIsSaid(t *testing.T) {
+	t.Parallel()
 	wk, _, _ := followKeptWeb(t)
 	followKeptBreak(t, wk)
 	for target, form := range map[string]url.Values{
@@ -168,6 +171,7 @@ func TestAWatchNotKeptIsSaid(t *testing.T) {
 // Mark read and Mark unread on Updates whose watch file can't be read, or
 // can't be written, aren't answered as done, and leave the news as it was.
 func TestAMarkOnUpdatesNotKeptIsSaid(t *testing.T) {
+	t.Parallel()
 	for how, stop := range map[string]func(t *testing.T, wk *wiki.Wiki){
 		"unread": followKeptBreak,
 		"unwritten": func(t *testing.T, wk *wiki.Wiki) { // a folder in the file's place

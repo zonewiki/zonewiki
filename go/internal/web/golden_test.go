@@ -34,6 +34,7 @@ var goldenPageLinkRE = regexp.MustCompile(`\]\(/page/([^)])`)
 // ZONE_GOLDEN_UPDATE=1 go test -run TestGolden writes what they give now
 // (check the mismatches it logs first).
 func TestGolden(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil) // with settings: links are rewritten in the main space, which a wiki without settings has none of
 	f, err := os.Open("../../testdata/golden.json.gz")
 	if err != nil {

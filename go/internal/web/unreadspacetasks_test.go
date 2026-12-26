@@ -104,6 +104,7 @@ func unreadSpaceEach(t *testing.T, check func(t *testing.T, wk *wiki.Wiki, ids u
 // row's list out of his write), and nothing is written over dev's list. No
 // answer names dev.
 func TestNewTasksAreMadePastASpaceWhoseTasksCantBeRead(t *testing.T) {
+	t.Parallel()
 	unreadSpaceEach(t, func(t *testing.T, wk *wiki.Wiki, ids unreadSpaceIDs) {
 		for _, who := range []string{"carol", "alice"} { // carol asks for alice's draft first
 			for _, id := range []string{ids.free, ids.dev} {
@@ -139,6 +140,7 @@ func TestNewTasksAreMadePastASpaceWhoseTasksCantBeRead(t *testing.T) {
 // opened and added to by who sees the task. Refused stay a file for a new
 // task, dev's own files and an import, in words that name no space.
 func TestTaskFilesOpenPastASpaceWhoseTasksCantBeRead(t *testing.T) {
+	t.Parallel()
 	unreadSpaceEach(t, func(t *testing.T, wk *wiki.Wiki, ids unreadSpaceIDs) {
 		for _, who := range []string{"alice", "bob", "carol"} {
 			for id, want := range map[string]int{ids.mine: http.StatusOK, ids.dev: http.StatusNotFound} {
@@ -171,6 +173,7 @@ func TestTaskFilesOpenPastASpaceWhoseTasksCantBeRead(t *testing.T) {
 // tasks can't be read then, alice, who had claimed the id and isn't in dev,
 // gets another id for her new task, never that of dev's.
 func TestAClaimEndsWithATaskOfItsIdWrittenAnyWay(t *testing.T) {
+	t.Parallel()
 	const id = "0a1b2c3d-0000-4000-8000-0000000000e1"
 	do := func(t *testing.T, wk *wiki.Wiki, who, method, target, body string) string {
 		t.Helper()
@@ -240,6 +243,7 @@ func TestAClaimEndsWithATaskOfItsIdWrittenAnyWay(t *testing.T) {
 // An upload refused for its name, or as no file at all, claims no id of a
 // new task.
 func TestARefusedUploadClaimsNoId(t *testing.T) {
+	t.Parallel()
 	wk, _ := unreadSpaceTasks(t)
 	const id = "0a1b2c3d-0000-4000-8000-0000000000e2"
 	if code, _ := uploadHrefsPost(t, wk, "alice", "a.txt", "task", id, "new", "1", "filename", ".git"); code != http.StatusBadRequest {

@@ -21,6 +21,7 @@ import (
 // landing knew: that the lists changed meanwhile, or that the tasks are
 // moved and the list alone is still there.
 func TestDeleteListDialogSaysWhatItsLandingAnswered(t *testing.T) {
+	t.Parallel()
 	storetest.OnDiskOnly(t, "a change across spaces landed part by part")
 	for code, c := range map[string]struct {
 		said string
@@ -60,6 +61,7 @@ func TestDeleteListDialogSaysWhatItsLandingAnswered(t *testing.T) {
 // Each refusal a list's landing alone knows has its code, and the dialog
 // says it in fixed words, and nothing for a code that is none.
 func TestListDialogSaysALandingsRefusal(t *testing.T) {
+	t.Parallel()
 	d := newHeldBackWiki(t)
 	at := "/tasks?list=" + url.QueryEscape(d.list) + "&delete_to=&refused="
 	for code, refused := range map[string]error{"liststays": taskfiles.ErrListStays, "listpartly": taskfiles.ErrListPartly, "listschanged": tasks.ErrListsChanged} {
@@ -80,6 +82,7 @@ func TestListDialogSaysALandingsRefusal(t *testing.T) {
 // other code's words. Not once a start ended the change: the address stays in
 // a bookmark; nor for a space alice doesn't see.
 func TestAListGoneInPartIsSaidWhereItWas(t *testing.T) {
+	t.Parallel()
 	d := newHeldBackWiki(t)
 	r := httptest.NewRequest("POST", "/tasks/delete-list", nil)
 	w := httptest.NewRecorder()

@@ -20,6 +20,7 @@ import (
 )
 
 func TestWrongPasswordsSlowTheGuesserDown(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
 	th := store.NewThrottle()
@@ -47,6 +48,7 @@ func TestWrongPasswordsSlowTheGuesserDown(t *testing.T) {
 }
 
 func TestNetwork(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"203.0.113.9": "203.0.113.9", "2001:db8:1:2:3:4:5:6": "2001:db8:1:2::/64", "2001:db8:1:2::1": "2001:db8:1:2::/64",
 		"::ffff:203.0.113.9": "::ffff:203.0.113.9", "fe80::1%eth0": "fe80::/64", "not an address": "not an address",
@@ -61,6 +63,7 @@ func TestNetwork(t *testing.T) {
 // Delete's): not to one a browser reads as another site's, after it drops
 // tabs and line breaks from the address and reads a backslash as a slash.
 func TestIsLocalPath(t *testing.T) {
+	t.Parallel()
 	for _, u := range []string{"/", "/page/foo", "/page/a-b?x=1#h", "/oauth/authorize?client_id=x&state=%20"} {
 		if !isLocalPath(u) {
 			t.Errorf("%q isn't local", u)
@@ -76,6 +79,7 @@ func TestIsLocalPath(t *testing.T) {
 }
 
 func TestClientKey(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "")
 	for _, c := range []struct{ remote, forwarded, want string }{
 		{"8.8.8.8:1234", "10.0.0.1", "8.8.8.8"},           // a client on the internet can't pick its own key
@@ -178,6 +182,7 @@ func serverStateStderr(t *testing.T, f func()) string {
 }
 
 func TestSigningOut(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	sv := web(wk) // its sign-outs are kept by the server: one for the whole test
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
@@ -231,6 +236,7 @@ func TestSigningOut(t *testing.T) {
 }
 
 func TestSession(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
@@ -269,6 +275,7 @@ func withCookie(value string) *http.Request {
 // host or a sibling subdomain can't plant one. A signed value under the
 // other scheme's name is no session, either way round.
 func TestTheSessionCookieIsNamedForTheScheme(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	request := func(https bool) *http.Request {
@@ -318,6 +325,7 @@ func TestTheSessionCookieIsNamedForTheScheme(t *testing.T) {
 // the settings, and a user's session is no good without users (nor the other
 // way round).
 func TestUserSession(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	session := func(user string) string {
@@ -369,6 +377,7 @@ func TestUserSession(t *testing.T) {
 // A sign-out after the file couldn't be read doesn't write the emptied
 // list over the file: the earlier sign-outs stay in it.
 func TestASignOutAfterAnUnreadableLoadKeepsTheEarlierOnes(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	sv := web(wk) // its sign-outs are kept by the server: one for the whole test
 	wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
@@ -475,6 +484,7 @@ func TestAnUnwrittenSignOutEndsTheSessionOnThisServer(t *testing.T) {
 // could) refuses whatever is typed: no session, and no answer that reads
 // as "signed in, go home".
 func TestALoginWithoutUsersOrPasswordRefuses(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	s := wk.Store.Settings()
 	s.Users, s.PasswordHash = nil, ""
@@ -494,6 +504,7 @@ func TestALoginWithoutUsersOrPasswordRefuses(t *testing.T) {
 // so a wiki that isn't public doesn't tell whoever reaches it what its
 // main space is called (the search's Where, made for who is in it).
 func TestASignedOutPageNamesNoSpace(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	if err := wk.Spaces.SpaceTitleOnHost("main", "Secret Board"); err != nil {

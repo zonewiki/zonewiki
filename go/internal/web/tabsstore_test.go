@@ -20,6 +20,7 @@ import (
 // or whose tabs are no list of tabs, is refused and reaches no write; one
 // that is reaches SetTabs, or SetListTabs and SetOwnListTabs for a list.
 func TestTabsBodyGoesAlone(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	sv := web(wk)
@@ -111,6 +112,7 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 // {list, own, set} is refused (400) and never reaches the list's settings,
 // which its manager could otherwise change by it.
 func TestTabsBodyOwnNeverSetsTheList(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -141,6 +143,7 @@ func tabsStoreInboxPost(sv *Server, user, body string) int {
 // registry alone: bob's save never reaches alice's, a viewer's is refused,
 // and its dialog writes there (embedSettingsFor's Inbox).
 func TestTabsStoreInboxThroughTheRoute(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob", "vera")
 	wk.Store.Settings().Users["vera"].Role = people.RoleViewer
@@ -193,6 +196,7 @@ func TestTabsStoreInboxThroughTheRoute(t *testing.T) {
 // are refused (400) and write nothing, neither the asker's registry nor
 // the shared one, as a body of tabs naming two sets is (namesOneTabSet).
 func TestSettingsBodyNamesOnePlace(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
@@ -225,6 +229,7 @@ func TestSettingsBodyNamesOnePlace(t *testing.T) {
 
 // A tabs save from another set says tabs_changed; another 409 of the route doesn't.
 func TestTabsChangedIsSaid(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	sv := web(wk)

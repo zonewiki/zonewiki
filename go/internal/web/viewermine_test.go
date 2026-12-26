@@ -17,6 +17,7 @@ import (
 // embed, the Tasks links go to All tasks and the switcher has no My tasks.
 // An editor keeps hers.
 func TestAViewerHasNoMyTasks(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
 	wk.Store.Settings().Users["bob"].Role = people.RoleAdmin

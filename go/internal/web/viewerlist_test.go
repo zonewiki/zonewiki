@@ -12,6 +12,7 @@ import (
 // the routes of viewerWrites, no fewer and no more: whoever checks the gate
 // against it neither takes a route for a leak nor misses one.
 func TestTheSpecListsWhatAViewerMaySend(t *testing.T) {
+	t.Parallel()
 	const heading = "#### How viewers are kept from writing\n"
 	spec, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "spec", "users.md"))
 	if err != nil {

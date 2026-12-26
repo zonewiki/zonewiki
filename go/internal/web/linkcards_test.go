@@ -40,6 +40,7 @@ func cardPages(t *testing.T, wk *wiki.Wiki, pages map[string]string) {
 }
 
 func TestAPagesCard(t *testing.T) {
+	t.Parallel()
 	wk, do := brokenPastWeb(t)
 	cardPages(t, wk, map[string]string{
 		"f/plain": "# The plan\n\n- a list\n\nFirst\nwords.\n\n## Beds\n\nSoil.\n\n## Empty\n\n## The plan\n\nIts own.\n",
@@ -122,6 +123,7 @@ func TestACardsSignIsItsPlaces(t *testing.T) {
 }
 
 func TestCutText(t *testing.T) {
+	t.Parallel()
 	word := strings.Repeat("ä", 9) + " "
 	whole := strings.Repeat(word, 29) + strings.Repeat("ä", 10) // 300 characters
 	for name, c := range map[string]struct{ text, want string }{
@@ -192,6 +194,7 @@ func TestAPagesCardKnowsAHeadingByThePagesID(t *testing.T) {
 // the same answer, byte for byte, to who doesn't see its space and to a
 // visitor (sent to sign in).
 func TestACardOfAPageNotSeenIsAsOfNone(t *testing.T) {
+	t.Parallel()
 	_, do := brokenPastWeb(t)
 	for _, user := range []string{"alice", "dana", ""} {
 		for _, ask := range []string{"?card=1", "?card=1&section=x"} {
@@ -214,6 +217,7 @@ func TestACardOfAPageNotSeenIsAsOfNone(t *testing.T) {
 // can't be read: each is answered as a page that isn't there. The search's
 // preview of it stays.
 func TestNoPageHasACardInSharingMode(t *testing.T) {
+	t.Parallel()
 	wk, do := brokenPastWeb(t)
 	const sharing = "bob, sharing"
 	none := nameUnreadAnswer(do(sharing, "GET", "/api/page-preview/dev/nosuch?card=1", nil))

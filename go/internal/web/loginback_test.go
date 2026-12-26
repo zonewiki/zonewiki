@@ -24,6 +24,7 @@ var (
 // through the form's own address. What isn't a GET comes back to its path
 // alone, and whatever the address holds the way back stays in this wiki.
 func TestSigningInComesBackWithTheQuery(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	h := web(wk).NewHandler()

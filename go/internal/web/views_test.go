@@ -18,6 +18,7 @@ import (
 )
 
 func TestInitialFunc(t *testing.T) {
+	t.Parallel()
 	initial := funcs["initial"].(func(string) string)
 	for in, want := range map[string]string{"alice": "A", "émile": "É", "": ""} {
 		if got := initial(in); got != want {
@@ -29,6 +30,7 @@ func TestInitialFunc(t *testing.T) {
 // A page view walks the wiki's folders once, however many of its parts
 // list the pages (backlinks, task lists, the Tasks home, wikilinks …).
 func TestPageViewWalksOnce(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{
 		"main/index": "# Home\n", "main/a": "# A\n\n[[b]] [[missing]]\n\n[[tasks: list=work]]\n",
 		"main/b": "# B\n\n[[a]]\n", "main/todo": "# Todo\n\n[[tasks: pin=1]]\n",
@@ -58,6 +60,7 @@ func TestPageViewWalksOnce(t *testing.T) {
 // counted: the walk of the page's own folders, and of the main space's
 // pages for the top (FoundFolder), which ends at the first one found.
 func TestNewPageEditorWalksNone(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/index": "---\ntags: [noshare]\n---\n# Home\n",
 		"main/secret/soup": "# Soup\n", layouttest.Space("dev", "a"): "# A\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:dev")
@@ -92,6 +95,7 @@ func TestNewPageEditorWalksNone(t *testing.T) {
 // once, however many spaces it lists: to an admin who sees every one as to
 // a member of them all.
 func TestSpacesPageReadsOnce(t *testing.T) {
+	t.Parallel()
 	user := func(n, role string) string {
 		return "[user " + n + "]\npassword = " + people.HashPassword("p") + "\n" + role
 	}
@@ -132,6 +136,7 @@ func TestSpacesPageReadsOnce(t *testing.T) {
 // sections) and its results' task lists list the pages: the browser's and
 // search_wiki's alike.
 func TestSearchWalksOnce(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{
 		"main/index": "# Home\n", "main/a": "# A\n\nApples here.\n\n## More\n\nApples there.\n\n[[tasks: list=work]]\n",
 		"main/b": "# B\n\nPears and apples.\n",
@@ -165,6 +170,7 @@ func TestSearchWalksOnce(t *testing.T) {
 // when it is made, and asks whether its session holds, and a cookie, when
 // a view asks, each time anew; a Req made without a request asks nothing.
 func TestAReqAsksItsRequestWhenAViewAsks(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	w := httptest.NewRecorder()
@@ -206,6 +212,7 @@ func TestAReqAsksItsRequestWhenAViewAsks(t *testing.T) {
 // The page names the cookie for the browser's script (data-sharing-cookie,
 // and data-nav-cookie, the collapsed sidebar's).
 func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
+	t.Parallel()
 	ask := func(https bool, cookies string) *http.Request {
 		r := httptest.NewRequest("GET", "/tasks", nil)
 		if https {
@@ -338,6 +345,7 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 // TestPasteLinkIsWrittenFromNowhere: the paste hint's link names the
 // page's space, so it leads there wherever it is pasted; none for a rel no space's.
 func TestPasteLinkIsWrittenFromNowhere(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		slug string
 		want string
@@ -356,6 +364,7 @@ func TestPasteLinkIsWrittenFromNowhere(t *testing.T) {
 // The settings pages are in no module, but Spaces in its own: every tab an
 // admin has, so a new one too.
 func TestNoSettingsTabButSpacesIsInAModule(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin

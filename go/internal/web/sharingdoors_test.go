@@ -80,6 +80,7 @@ var sharingDoorsShowPages = []string{
 // /groups/{group} makes the home). Out of sharing mode the doors of
 // sharingDoorsShowPages show her pages, and no other door that reads.
 func TestNoDoorTellsAPageInSharingMode(t *testing.T) {
+	t.Parallel()
 	table, aims := wikitest.ReadDoorsTable(t, spacedDoorsTableJSON), wikitest.DoorsAims()
 	for _, key := range slices.Sorted(maps.Keys(spacedDoorsRows)) {
 		side := spacedDoorsSideOf(t, wikitest.DoorsWikiHushed(t))

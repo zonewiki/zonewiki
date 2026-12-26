@@ -406,6 +406,7 @@ func TestASaveFromAnotherUsersEditorIsRefused(t *testing.T) {
 // A visitor's editor names no one (editor_user empty): saved under the
 // visitor's session, refused under a user's.
 func TestAVisitorsEditorNamesNoOne(t *testing.T) {
+	t.Parallel()
 	post := func(user, named string) bool {
 		r := httptest.NewRequest("POST", "/api/save/main/notes", strings.NewReader(url.Values{"editor_user": {named}}.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -423,6 +424,7 @@ func TestAVisitorsEditorNamesNoOne(t *testing.T) {
 // ended and bob signed in, or (a wiki visitors edit) no one, her session
 // a visitor's now; a visitor's editor under a session.
 func TestARefusedEditorSaveSaysWhoIsNoLongerSignedIn(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ user, named, want string }{
 		{"bob", "alice", "you’re no longer signed in as alice in this browser"},
 		{store.Visitor, "alice", "you’re no longer signed in as alice in this browser"},

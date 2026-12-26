@@ -26,6 +26,7 @@ func themeSheets(body string) string {
 // whatever it chose. Only light and dark count, in the cookie named for the
 // scheme; anything else is as the device. A page before a login follows too.
 func TestThePageFollowsTheChosenTheme(t *testing.T) {
+	t.Parallel()
 	wk, _ := brokenPastWeb(t)
 	bob := gateSession(t, wk, "bob")
 	h := web(wk).NewHandler()
@@ -85,6 +86,7 @@ func TestThePageFollowsTheChosenTheme(t *testing.T) {
 // A public wiki's visitor, who can't open Appearance, sees its pages in what
 // was chosen in this browser while signed in.
 func TestAVisitorsPageFollowsTheChosenTheme(t *testing.T) {
+	t.Parallel()
 	wk, do := brokenPastWeb(t)
 	wk.Store.Cfg.Public = store.PublicView
 	h := web(wk).NewHandler()
@@ -102,6 +104,7 @@ func TestAVisitorsPageFollowsTheChosenTheme(t *testing.T) {
 // too, it writes nothing of the wiki; another site may not, nor who isn't
 // signed in. Signing out leaves the choice.
 func TestAppearanceKeepsTheChoiceInACookie(t *testing.T) {
+	t.Parallel()
 	wk, _ := brokenPastWeb(t)
 	wk.Store.Settings().Users["alice"].Role = people.RoleViewer
 	h := web(wk).NewHandler()
@@ -161,6 +164,7 @@ func TestAppearanceKeepsTheChoiceInACookie(t *testing.T) {
 
 // The page marks the choice in effect, one of three.
 func TestAppearanceMarksTheChoice(t *testing.T) {
+	t.Parallel()
 	wk, _ := brokenPastWeb(t)
 	bob := gateSession(t, wk, "bob")
 	h := web(wk).NewHandler()

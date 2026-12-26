@@ -26,6 +26,7 @@ func editingWebOthers(a map[string]any) []any {
 // leaving drop the asker. Who is noted and told is Pages.SeenEditing's and EditingAt's
 // (TestEditingNowIsToldWhoSeesThePage).
 func TestAnEditorsPollSaysWhoElseIsEditing(t *testing.T) {
+	t.Parallel()
 	p := "# P\n\none\n\n## Setup\n\ntwo\n"
 	wk, sv := draftNoteWiki(t, map[string]string{"main/p": p})
 	at := wikitest.Clock(t, wk, time.Unix(2_000_000, 0))
@@ -73,6 +74,7 @@ func TestAnEditorsPollSaysWhoElseIsEditing(t *testing.T) {
 // now" in place of "bob's edits, not saved yet", until 30 s after his
 // editor's last poll; never to the writer himself.
 func TestDraftNoteSaysWhoIsEditingNow(t *testing.T) {
+	t.Parallel()
 	wk, sv := draftNoteWiki(t, map[string]string{"main/p": "# P\n"})
 	at := wikitest.Clock(t, wk, time.Unix(2_000_000, 0))
 	draftNoteAutoSave(t, sv, "bob", "main/p", "# P\n\nbob typed\n")
@@ -101,6 +103,7 @@ func TestDraftNoteSaysWhoIsEditingNow(t *testing.T) {
 // without marks, a setext one too; a heading line the page hasn't (made
 // up, or gone) tells the page alone.
 func TestAnEditorsSectionIsAHeadingOfThePage(t *testing.T) {
+	t.Parallel()
 	p := "# P\n\nSetup\n-----\n\nBeds.\n\n## **Plan** it\n\nx\n"
 	wk, _ := draftNoteWiki(t, map[string]string{"main/p": p})
 	wikitest.Clock(t, wk, time.Unix(2_000_000, 0))
@@ -125,6 +128,7 @@ func pageHashAskAnswer(t *testing.T, wk *wiki.Wiki, user, slug string) map[strin
 // the session's cookie) and a post from another site note no one, and
 // no line.
 func TestAnEditorsPollFromAnotherSiteNotesNoOne(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	text := "# P\n"
 	wikitest.ByHand(t, wk, "main/p.md", &text)
@@ -175,6 +179,7 @@ func TestAnEditorsPollFromAnotherSiteNotesNoOne(t *testing.T) {
 // Which lines are noted and told is Pages.SeenEditing's and EditingAt's
 // (TestAnEditorsPlaceIsALineOfThePage).
 func TestAnEditorsPlaceComesToTheOthers(t *testing.T) {
+	t.Parallel()
 	p := "# P\n\none\n\n## Setup\n\ntwo\n"
 	wk, _ := draftNoteWiki(t, map[string]string{"main/p": p})
 	wikitest.Clock(t, wk, time.Unix(2_000_000, 0))

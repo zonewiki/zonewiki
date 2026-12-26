@@ -21,6 +21,7 @@ import (
 // brings what is new. Its versions made before Close stay in the clone, as
 // what was read stays read.
 func TestAPullOfAPrivateSpaceClosedMeanwhileGetsNothing(t *testing.T) {
+	t.Parallel()
 	d := gitDoorWiki(t)
 	gitDoorSpaceFile(t, d.wk, "~alice/journal", "title = Quillwort\n")
 	wikitest.OnStores(t, d.wk, "main", "dev", "garden", "~/alice/journal")

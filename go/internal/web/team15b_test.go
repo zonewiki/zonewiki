@@ -16,6 +16,7 @@ import (
 // Discuss… is a team's door: not for alice alone, for alice beside bob or
 // beside a viewer (who reads and is told).
 func TestTeam15bDiscussIsATeams(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/p": "# P\n"})
 	sv := web(wk)
 	wikitest.WithUsers(t, wk, "alice")
@@ -33,6 +34,7 @@ func TestTeam15bDiscussIsATeams(t *testing.T) {
 // what no one has are a team's; alice alone has none of them, beside bob
 // all three.
 func TestTeam15bListPageDoors(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -57,6 +59,7 @@ func TestTeam15bListPageDoors(t *testing.T) {
 // A page's tasks bring who can be assigned for a signed-in name only: a
 // visitor, or a Req of no name, is told no one's name.
 func TestTeam15bVisitorGetsNoPeople(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	sv := web(wk)

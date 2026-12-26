@@ -23,6 +23,7 @@ import (
 // then the ones opened last, in the order of their names; a name that isn't
 // among theirs is in none, whatever the cookie or the view says.
 func TestTheLinesInSightAreTheSpacesOpenedLast(t *testing.T) {
+	t.Parallel()
 	names := strings.Fields("a b c d e f g h")
 	for _, c := range []struct{ recent, current, want string }{
 		{"", "", "a b c d e"},
@@ -72,7 +73,6 @@ func spaceLines(t *testing.T) (wk *wiki.Wiki, get func(user, path, cookies strin
 		pages["~/alice/"+name+"/index"] = "# J\n"
 	}
 	wk = wikitest.New(t, pages)
-	wikitest.Set(t, &people.ReloadEvery, 0)
 	wikitest.WithGroups(t, wk, nil, "alice", "bob", "carol", "dana")
 	for name, text := range files {
 		gitDoorSpaceFile(t, wk, name, text)
@@ -110,6 +110,7 @@ const spaceLinesPrivate = "Private · Journal p1 · Journal p2 · Journal p3 · 
 // archived space in none, its view the section's with several and no
 // line's else.
 func TestASpaceHasALineInTheSidebar(t *testing.T) {
+	t.Parallel()
 	_, get := spaceLines(t)
 	for _, c := range []struct{ who, path, cookie, want string }{
 		{"alice", "/page/main/index", "", spaceLinesPrivate + "Apple tree · beech · cedar · douglas · elm · All your spaces"},
@@ -148,6 +149,7 @@ func TestASpaceHasALineInTheSidebar(t *testing.T) {
 // A line has the space's name beside its title only where another space
 // the user is in has that title; one they aren't in tells nothing by it.
 func TestALineHasTheNameWhereTitlesMeet(t *testing.T) {
+	t.Parallel()
 	wk, get := spaceLines(t)
 	gitDoorSpaceFile(t, wk, "beech", "title = Apple tree\nmembers = alice:reads\n")
 	gitDoorSpaceFile(t, wk, "cedar", "title = Moonlit quince\nmembers = alice:owns\n") // as bob's hidden gum
@@ -167,6 +169,7 @@ func TestALineHasTheNameWhereTitlesMeet(t *testing.T) {
 // hidden one, an archived one, one that doesn't exist or another user's
 // private one; a cookie broken or too long is as none.
 func TestAPlantedCookieNamesNoSpace(t *testing.T) {
+	t.Parallel()
 	_, get := spaceLines(t)
 	_, plain := get("alice", "/page/main/index", "")
 	for _, value := range []string{"gum", "old", "gum.old.nope", "gum.gum", "nope", "fir.", "fir..elm", "fir.Gum", "fir.~alice", strings.Repeat("fir.", 9) + "fir", "fir." + strings.Repeat("x", 400)} {
@@ -192,6 +195,7 @@ func TestAPlantedCookieNamesNoSpace(t *testing.T) {
 // The view of a place its asker doesn't see gives the sidebar no place to
 // mark, a folder's as a page's.
 func TestAnUnseenFolderIsNoPlaceOfTheSidebars(t *testing.T) {
+	t.Parallel()
 	wk, _ := spaceLines(t)
 	sv := web(wk)
 	for _, c := range []struct{ who, path, module, space string }{
@@ -218,6 +222,7 @@ func TestAnUnseenFolderIsNoPlaceOfTheSidebars(t *testing.T) {
 // A space whose file can't be read or says nothing is no one's: it isn't
 // named, and the others aren't more.
 func TestASpaceThatCantBeReadHasNoLine(t *testing.T) {
+	t.Parallel()
 	wk, get := spaceLines(t)
 	gitDoorSpaceFile(t, wk, "apple", "title = Apple tree\nmembers = alice:owns\nmembers = every one of them\nwhat\n")
 	gitDoorSpaceFile(t, wk, "beech", "")
@@ -245,6 +250,7 @@ func TestASpaceThatCantBeReadHasNoLine(t *testing.T) {
 // the spaces they are in, an admin none of those they aren't in, and who is
 // outside the main space isn't told its title, by a line of theirs either.
 func TestALineIsThereForWhoIsInTheSpaceNow(t *testing.T) {
+	t.Parallel()
 	const apple, cedar = "title = Apple tree\nmembers = ", "title = Merger plans\nmembers = alice:owns\n"
 	const rest = spaceLinesPrivate + "beech · cedar · douglas · elm · fir · All your spaces"
 	for _, c := range []struct {
@@ -300,6 +306,7 @@ func spaceLinesAndRoles(t *testing.T) (*wiki.Wiki, func(user, path, cookies stri
 // should an answer there come with one (as sharing mode's Hidden page does):
 // the wiki's, as for a page of the main space.
 func TestAHiddenSpacesAddressIsAsNoSpaces(t *testing.T) {
+	t.Parallel()
 	wk, _ := spaceLinesAndRoles(t)
 	gitDoorSpaceFile(t, wk, "fir", "title = Shut quince\nmembers = alice:owns, vera:reads\nended = yes\n")
 	sv := web(wk)
@@ -343,6 +350,7 @@ func TestAHiddenSpacesAddressIsAsNoSpaces(t *testing.T) {
 // Sharing mode names no space around the page, made or private, one or
 // several, on a page of one either: Private and All your spaces alone.
 func TestSharingModeHasNoSpacesLine(t *testing.T) {
+	t.Parallel()
 	wk, get := spaceLines(t)
 	for _, c := range []struct{ who, path, want string }{
 		{"alice", "/page/main/index", "Private · All your spaces"},
@@ -379,6 +387,7 @@ func TestSharingModeHasNoSpacesLine(t *testing.T) {
 // other spaces anew for each line, and for each private space in its menu.
 // The test reads the source, function by function.
 func TestTheSpaceLinesAskNothingOfTheStore(t *testing.T) {
+	t.Parallel()
 	text, err := os.ReadFile("sidebar.go")
 	if err != nil {
 		t.Fatal(err)

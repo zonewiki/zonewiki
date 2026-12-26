@@ -32,6 +32,7 @@ func unmadeDoorsDo(h http.HandlerFunc, method, user, slug string, form url.Value
 // space or her home, none of their stores made, and one who saves there, is
 // told that a part of the wiki couldn't be read; nothing is made.
 func TestUnmadeDoorsEditorIsRefused(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ProbeWiki(t)
 	sv := web(wk)
 	for _, c := range []struct{ user, folder string }{
@@ -58,6 +59,7 @@ func TestUnmadeDoorsEditorIsRefused(t *testing.T) {
 // for an absent place (the editor gates on PageNamed before CanSee, 400
 // there, and asks the store: the web doors aren't on NameFor yet).
 func TestUnmadeDoorsEditorUnseenAlike(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ProbeWiki(t)
 	sv := web(wk)
 	for _, tr := range probetest.Triples {

@@ -95,6 +95,7 @@ func gitLimitsPacked(t *testing.T, what string, w *httptest.ResponseRecorder) {
 // byte the same for a space that isn't there). A pack
 // that ended gives its slot back.
 func TestGitDoorSlots(t *testing.T) {
+	t.Parallel()
 	d := gitDoorWiki(t)
 	body, _ := gitLimitsWant(t, d, "dev")
 	waits := func(what string, w *httptest.ResponseRecorder) {
@@ -140,6 +141,7 @@ func gitLimitsGzip(t *testing.T, b []byte) string {
 // encoding is 415, and a body that isn't gzip at all 400, the same bytes
 // for a space alice clones and one that isn't there.
 func TestGitDoorGzipBody(t *testing.T) {
+	t.Parallel()
 	d := gitDoorWiki(t)
 	body, _ := gitLimitsWant(t, d, "dev")
 	gz := http.Header{"Content-Type": {gitPackRequest}, "Content-Encoding": {"gzip"}}
@@ -189,6 +191,7 @@ func TestGitDoorGzipBroken(t *testing.T) {
 // first line: a request asking what isn't served (deepen-not, git's
 // --shallow-exclude) is told so.
 func TestGitDoorPackRefusedErr(t *testing.T) {
+	t.Parallel()
 	d := gitDoorWiki(t)
 	_, tip := gitLimitsWant(t, d, "dev")
 	refused := func(why string) string {
@@ -336,6 +339,7 @@ func gitLimitsStalled(t *testing.T, addr, body string) {
 // its request's body was awaited isn't sent: the answer is the not-there
 // twin, as for a space closed meanwhile.
 func TestGitDoorPackOfATokenNoMoreIsNotThere(t *testing.T) {
+	t.Parallel()
 	d := gitDoorWiki(t)
 	body, _ := gitLimitsWant(t, d, "dev")
 	twin := d.do("POST", "/git/nope/git-upload-pack", "alice-read", gitDoorPackType, body)

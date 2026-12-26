@@ -13,6 +13,7 @@ import (
 // links of the others and where there is none, and name no page; to alice,
 // who isn't in dev, they are as before. Once it can be read the line is gone.
 func TestBacklinksSayAPageThatCantBeRead(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a page's file with a mode")
 	wk, do := linksUnreadWeb(t)
 	embed := "# Q\n\n[[tasks: list=main/team]]\n"

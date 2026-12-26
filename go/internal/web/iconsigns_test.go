@@ -24,6 +24,7 @@ func signsDrawn(t *testing.T, name string, data any) string {
 // stays its text (the browser's twin, placeLabel in js/icons.js:
 // tests/test_js_icons.py).
 func TestAPlacesLabelIsTextBesideItsSign(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ sign, label, name, want string }{
 		{"private", "<b>My</b> & co", "Private", "&lt;b&gt;My&lt;/b&gt; &amp; co"},
 		{"people", "<img src=x>", "Shared", "&lt;img src=x&gt;"},
@@ -57,6 +58,7 @@ func TestAPlacesLabelIsTextBesideItsSign(t *testing.T) {
 // A crumb has the sign it is given, a place's its own: a page, a folder or
 // a space whose title begins with a lock keeps it as its text.
 func TestACrumbsSignIsItsPlaces(t *testing.T) {
+	t.Parallel()
 	got := signsDrawn(t, "breadcrumb", breadcrumbView{HasKey: true, Crumbs: []access.Crumb{
 		{Label: "🔒 <b>Dev</b>", Sign: "people", Href: "/folder/dev"}, {Label: "🔒 Trips", Href: "/folder/dev/trips", Folder: true}, {Label: "🔒 <i>Keys</i>"}}})
 	for _, want := range []string{`<a href="/folder/dev">` + iconSign("people", "Shared") + ` 🔒 &lt;b&gt;Dev&lt;/b&gt;</a>`,
@@ -72,6 +74,7 @@ func TestACrumbsSignIsItsPlaces(t *testing.T) {
 
 // The signs that stand with a number alone say what they count.
 func TestACountsSignSaysWhatItCounts(t *testing.T) {
+	t.Parallel()
 	links := M{"copy": false, "id": "x", "heading": "Linked tasks", "links": []M{{"Href": "/t", "Title": "T", "Task": "", "Section": "", "Anchor": "", "Comments": 2}}}
 	for _, got := range []string{commentsNote(2), signsDrawn(t, "link_section", links)} {
 		if want := iconSign("comments", "Comments") + " 2"; !strings.Contains(got, want) {
@@ -83,6 +86,7 @@ func TestACountsSignSaysWhatItCounts(t *testing.T) {
 // The globe of a wiki open to other machines says so to a screen reader on
 // every page (the login page's: tests/test_routes.py).
 func TestTheRemoteBadgeIsNamed(t *testing.T) {
+	t.Parallel()
 	wk, do := brokenPastWeb(t)
 	wikitest.Set(t, &wk.Store.Cfg.AllowRemote, true)
 	want := `<div class="remote-badge" title="Remote access enabled">` + iconSign("everyone", "Remote access enabled") + `</div>`

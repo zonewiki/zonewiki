@@ -92,6 +92,7 @@ func TestAnEditorsQuestionIsNoUse(t *testing.T) {
 // idle editor asking after each of bob's saves of a long page pushes out
 // no other editor's base, so carol's save from her /edit still merges.
 func TestAnEditorsQuestionKeepsNoBaseTwice(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
 	p := "# P\n\nbob\n\ncarol\n\n" + strings.Repeat("long ", 1<<18) + "\n" // 1.25 MB: 20 MB of bases in 16 versions

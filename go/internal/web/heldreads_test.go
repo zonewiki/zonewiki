@@ -72,6 +72,7 @@ const heldReadsCall = `{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "para
 // while their body was awaited; a connection given less meanwhile reads by
 // what it has now.
 func TestAHeldCallOfATokenNoMoreIsRefused(t *testing.T) {
+	t.Parallel()
 	for name, c := range map[string]struct {
 		grant  bool // through a connection, not bob's token
 		change func(d *atOnceWiki, grant string)
@@ -115,6 +116,7 @@ func TestAHeldCallOfATokenNoMoreIsRefused(t *testing.T) {
 // An upload whose token was replaced, or whose ticket's token or connection
 // went, while the file was on its way is refused, and nothing is kept of it.
 func TestAHeldUploadOfATokenNoMoreIsRefused(t *testing.T) {
+	t.Parallel()
 	replaced := func(d *atOnceWiki, _ string) { heldReadsSet(d, "mcp-token", people.HashToken("another")) }
 	revoked := func(d *atOnceWiki, id string) {
 		d.change("bob", "/assistant/connections/"+id+"/revoke", url.Values{})
@@ -196,6 +198,7 @@ func heldReadsSet(d *atOnceWiki, key, value string) {
 // removal, isn't told of a page of the main space written after it: the
 // preview's link to it isn't one to a page that is there.
 func TestAHeldPreviewOfARemovedUserReadsNothing(t *testing.T) {
+	t.Parallel()
 	for name, gone := range map[string]bool{"left alone": false, "removed": true} {
 		t.Run(name, func(t *testing.T) {
 			d := newAtOnceWiki(t)

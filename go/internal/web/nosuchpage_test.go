@@ -75,6 +75,7 @@ func noSuchPageAs(t *testing.T, who, address string, w *httptest.ResponseRecorde
 // the answer goes by the address but where a visitor's Sign in comes back
 // to (noSuchPageAs).
 func TestNoSuchPageIsOneAnswer(t *testing.T) {
+	t.Parallel()
 	_, ask := noSuchPageAsk(t)
 	const quince, never = "orchard/beds/quince", "orcharx/beds/quincx"
 	pageDoors := func(slug string) []string {
@@ -123,6 +124,7 @@ func TestNoSuchPageIsOneAnswer(t *testing.T) {
 // Whoever reads the answer's text gets the bare one: a script's fetch, the
 // API and a change.
 func TestNoSuchPageIsBareToAScript(t *testing.T) {
+	t.Parallel()
 	_, ask := noSuchPageAsk(t)
 	for _, slug := range []string{"orchard/beds/quince", "orcharx/beds/quince"} {
 		for _, door := range []string{"GET /page/", "GET /edit/", "GET /history/", "GET /folder/", "GET /api/page-preview/", "POST /api/page-hash/", "POST /edit/", "POST /rename/", "POST /delete/"} {
@@ -144,6 +146,7 @@ func TestNoSuchPageIsBareToAScript(t *testing.T) {
 // On a wiki without a history the addresses of a page's past answer so too,
 // for a page that is there as for none.
 func TestNoSuchPageWithoutAHistory(t *testing.T) {
+	t.Parallel()
 	wk, ask := noSuchPageAsk(t)
 	wk.Store.Cfg.Caps.History = false
 	want := ask("alice", "GET", "/page/nowhere/x").Body.String()

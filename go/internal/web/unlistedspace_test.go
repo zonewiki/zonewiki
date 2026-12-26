@@ -16,6 +16,7 @@ import (
 // Which lists there are rests on dev's lists, not its pages: a name no
 // list has is an error for bob while those can't be read.
 func TestPagesOpenPastAnUnlistedSpaceOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	unlisted := func(shut func(wk *wiki.Wiki)) *wiki.Wiki {
 		wk := wikitest.New(t, map[string]string{"main/m": "# M\n\n[[n]]\n", "main/n": "# Linking\n\n[[m]] [[tasks: list=mine]]\n"})
 		wikitest.WithGroups(t, wk, nil, "alice", "bob:dev")

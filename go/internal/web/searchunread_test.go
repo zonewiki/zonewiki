@@ -18,6 +18,7 @@ import (
 // /search and /api/search beside a space that can't be read: who doesn't
 // see it gets the healthy wiki's answer, who does the sentence.
 func TestSearchPastAnUnreadSpaceOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/a": "# A\n\nThe ferry leaves.\n"})
 	wikitest.WithGroups(t, wk, nil, "alice", "bob:dev")
 	storetest.GitOn(t, wk.Store, "dev")
@@ -46,6 +47,7 @@ func TestSearchPastAnUnreadSpaceOnSQLiteToo(t *testing.T) {
 // the healthy wiki's page, byte for byte but the nonce and the changes' ages, though a commit
 // names a task deleted for good ("other tasks").
 func TestChangesPastUnreadTasksOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/a": "# A\n\nThe ferry leaves.\n"})
 	wikitest.WithGroups(t, wk, nil, "alice", "bob:dev", "carol")
 	wk.Store.Settings().Users["carol"].Role = "admin"
@@ -81,6 +83,7 @@ func TestChangesPastUnreadTasksOnSQLiteToo(t *testing.T) {
 // dev's tasks fail once a search has asked whether all could be read: it is
 // refused after it for bob, who sees dev, not for alice.
 func TestASearchIsRefusedForWhatFailsMeanwhileOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	for _, who := range []string{"alice", "bob"} {
 		t.Run(who, func(t *testing.T) {
 			wk := wikitest.New(t, map[string]string{"main/a": "# A\n\nThe ferry leaves.\n"})

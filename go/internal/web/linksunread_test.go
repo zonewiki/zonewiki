@@ -60,6 +60,7 @@ var linksUnreadPages = []string{"/page/zeta/p", "/edit/zeta/p", "/page/main/p", 
 // is nowhere still so. Who doesn't see it gets the whole page as before,
 // byte for byte.
 func TestAPageOpensBesideASpaceThatCantBeReadOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, do := linksUnreadWeb(t)
 	ask := func(user, target string) string {
 		w := do(user, "GET", target, nil)
@@ -111,6 +112,7 @@ func TestAPageOpensBesideASpaceThatCantBeReadOnSQLiteToo(t *testing.T) {
 // pages it could be taken from aren't all listed, as the five nearest of
 // a part of them would pass for the five nearest.
 func TestRelatedIsLeftOutWhereThePagesCantAllBeListedOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, do := brokenPastWeb(t)
 	golf, car := "# Golf\n\nTermin beim Mechaniker, Bremsen quietschen, Werkstatt.\n", "# Car\n\nThe car needs a repair, the Bremsen, Werkstatt.\n"
 	wikitest.LandTexts(t, wk, "bob", "Cars", map[string]*string{"zeta/golf.md": &golf, "zeta/car.md": &car})
@@ -137,6 +139,7 @@ func TestRelatedIsLeftOutWhereThePagesCantAllBeListedOnSQLiteToo(t *testing.T) {
 // list, shows them the pages of theirs that link to it, no other, and no
 // Related.
 func TestTheGuideSeenOutsideMainNamesNoPageOfIt(t *testing.T) {
+	t.Parallel()
 	const car = "Termin beim Mechaniker, Bremsen quietschen, Werkstatt.\n"
 	wk := wikitest.New(t, map[string]string{"main/wiki-guide": "# Guide\n\n" + car, "main/a": "# Main close\n\n" + car,
 		"main/b": "# Main links\n\n[[wiki-guide]]\n", "~/alice/home/c": "# Own close\n\n" + car, "~/alice/home/d": "# Own links\n\n[[/main/wiki-guide]]\n"})
@@ -230,6 +233,7 @@ func linksUnreadSame(t *testing.T, before, now map[string]string) {
 // Who doesn't see the broken space can't tell from any link or name, however
 // odd, that a space is broken: every answer is byte for byte the same.
 func TestNoOddLinkTellsAnOutsiderOfABrokenSpaceOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, do := linksUnreadWeb(t)
 	before := linksUnreadOutside(t, wk, do, "alice", "dana")
 	wikitest.Unlisted(t, wk, "dev", "dev/p")
@@ -239,6 +243,7 @@ func TestNoOddLinkTellsAnOutsiderOfABrokenSpaceOnSQLiteToo(t *testing.T) {
 // A closed space's store, and a removed user's, that can't be read tell
 // nobody, those who were in it neither.
 func TestAClosedSpacesAndARemovedUsersStoreUnreadTellNobodyOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	t.Run("closed", func(t *testing.T) {
 		wk, do := linksUnreadWeb(t)
 		gitDoorSpaceFile(t, wk, "dev", "members = bob:owns\nended = yes\n")
@@ -265,6 +270,7 @@ func TestAClosedSpacesAndARemovedUsersStoreUnreadTellNobodyOnSQLiteToo(t *testin
 // A request that ended is no broken space: its frame is an error, not a page
 // that says so.
 func TestAFrameOfAnEndedRequestIsAnError(t *testing.T) {
+	t.Parallel()
 	wk, _ := brokenPastWeb(t)
 	ctx, end := context.WithCancel(context.Background())
 	end()
@@ -278,6 +284,7 @@ func TestAFrameOfAnEndedRequestIsAnError(t *testing.T) {
 // With dev's git objects gone alone its pages are still listed: bob's other
 // pages are whole, as before.
 func TestAPageBesideASpaceWithoutItsObjectsIsWhole(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "git's objects gone")
 	wk, do := linksUnreadWeb(t)
 	brokenPastBreak(t, wk)
@@ -292,6 +299,7 @@ func TestAPageBesideASpaceWithoutItsObjectsIsWhole(t *testing.T) {
 // on git the folder shut, its name unjudged) is said so in words at every
 // door that reads its text.
 func TestAPagesTextUnreadIsSaidInWordsOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, do := brokenPastWeb(t)
 	wikitest.Unlisted(t, wk, "dev", "dev/p")
 	for _, target := range []string{"/page/dev/p", "/api/page-preview/dev/p", "/api/page-preview/dev/p?card=1", "/history/dev/p", "/diff-uncommitted/dev/p"} {
@@ -307,6 +315,7 @@ func TestAPagesTextUnreadIsSaidInWordsOnSQLiteToo(t *testing.T) {
 // In sharing mode a page not for sharing stays hidden with its space shut,
 // at every door as with it whole.
 func TestAPageNotForSharingStaysHiddenWhereItCantBeRead(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a folder no one can read")
 	wk, do := brokenPastWeb(t)
 	wk.Store.Settings().NoshareFolder = []string{"dev/"}
@@ -332,6 +341,7 @@ func TestAPageNotForSharingStaysHiddenWhereItCantBeRead(t *testing.T) {
 // A visit of a home that can't be looked at says so in words, to who sees
 // the space alone, and makes nothing.
 func TestAVisitOfAHomeThatCantBeReadSaysSo(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a folder no one can read")
 	wk, do := brokenPastWeb(t)
 	if w := do("bob", "GET", "/private", nil); w.Code != http.StatusFound {
@@ -355,6 +365,7 @@ func TestAVisitOfAHomeThatCantBeReadSaysSo(t *testing.T) {
 // of it a bare 500; so does a save, but one whose new page was linked first
 // (writeLinked), which never says that nothing was changed.
 func TestNothingChangedIsSaidOnlyWhereItIsTrue(t *testing.T) {
+	t.Parallel()
 	stopped, half := pagefiles.NothingWritten("a part couldn't be read", os.ErrPermission), pagefiles.WriteFailed("the home page is made", pagefiles.NothingWritten("x", os.ErrPermission))
 	nothing, bare := wiki.MsgNothingChanged.With().String(), "Internal Server Error"
 	said := func(answer func(w http.ResponseWriter, r *http.Request)) string {

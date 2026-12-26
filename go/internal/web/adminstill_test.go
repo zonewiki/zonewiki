@@ -122,6 +122,7 @@ func adminStillPost(t *testing.T, wk *wiki.Wiki, rt adminStillRoute, meanwhile f
 // adminOnly's 404, whether that change is Zonewiki's own or only in the
 // file yet. Left an admin, each route makes its change.
 func TestAnAdminNoMoreChangesNothing(t *testing.T) {
+	t.Parallel()
 	password := people.HashPassword("a-password-1")
 	for _, rt := range adminStillRoutes {
 		t.Run(strings.TrimPrefix(rt.path, "/")+" "+rt.form, func(t *testing.T) {
@@ -165,6 +166,7 @@ func TestAnAdminNoMoreChangesNothing(t *testing.T) {
 // nothing (whether an address is a user's, whether a group is there): the
 // 404 too, by the settings Zonewiki has taken.
 func TestAnAdminNoMoreIsToldNothing(t *testing.T) {
+	t.Parallel()
 	password := people.HashPassword("a-password-1")
 	for _, form := range adminStillUnchanged {
 		t.Run(strings.TrimPrefix(form.path, "/")+" "+form.form, func(t *testing.T) {
@@ -187,6 +189,7 @@ func TestAnAdminNoMoreIsToldNothing(t *testing.T) {
 // A loss between the look at the file and its write: the write is refused
 // as onto another file, and the answer is the 404 too, not the users' list.
 func TestAnAdminLostAsTheChangeIsWrittenGetsThe404(t *testing.T) {
+	t.Parallel()
 	wk := adminStillWiki(t, people.HashPassword("a-password-1"), adminStillRoute{})
 	sv, w := web(wk), httptest.NewRecorder()
 	refuse := func(_ http.ResponseWriter, _ *http.Request, err error) {
@@ -205,6 +208,7 @@ func TestAnAdminLostAsTheChangeIsWrittenGetsThe404(t *testing.T) {
 // An admin who lowers themselves is one as the change is made: it is made,
 // and they are sent home, the users' list being no longer theirs.
 func TestAnAdminLowersThemselves(t *testing.T) {
+	t.Parallel()
 	wk := adminStillWiki(t, people.HashPassword("a-password-1"), adminStillRoute{})
 	w := adminStillPost(t, wk, adminStillRoute{path: "/admin/users/bob/role", form: url.Values{"role": {"viewer"}}.Encode()}, func() {})
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" || wk.Store.Settings().IsAdmin("bob") {
@@ -215,6 +219,7 @@ func TestAnAdminLowersThemselves(t *testing.T) {
 // A settings file with an error counts for nothing (the settings in effect
 // stand), so an admin still mends it here.
 func TestAnAdminMendsABrokenSettingsFile(t *testing.T) {
+	t.Parallel()
 	wk := adminStillWiki(t, people.HashPassword("a-password-1"), adminStillRoute{})
 	path := wk.Store.StatePath("config")
 	b, err := os.ReadFile(path)

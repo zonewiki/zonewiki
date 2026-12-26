@@ -36,6 +36,7 @@ func passwordRoutePost(t *testing.T, h http.Handler, cookie *http.Cookie, curren
 // (none, another user's), a new one too short, two that differ. Who sent
 // it, from this machine or another, stays signed in.
 func TestPasswordRouteRefusals(t *testing.T) {
+	t.Parallel()
 	wk, h, path := passwordRouteWiki(t)
 	if w := passwordRoutePost(t, h, gateSession(t, wk, "desk"), "alice-pw-1", "new-pw-123", "new-pw-123"); w.Code != http.StatusForbidden ||
 		!strings.Contains(w.Body.String(), "desk is an account several people sign in to") {
@@ -73,6 +74,7 @@ func TestPasswordRouteRefusals(t *testing.T) {
 // A wrong current password counts like a wrong login: past five, even
 // the right one waits (429) and nothing changes.
 func TestPasswordRouteWrongCurrentIsThrottled(t *testing.T) {
+	t.Parallel()
 	for _, peer := range passwordRoutePeers {
 		wk, h, path := passwordRouteWiki(t)
 		h = gatesFrom(h, peer)
@@ -93,6 +95,7 @@ func TestPasswordRouteWrongCurrentIsThrottled(t *testing.T) {
 // the request was checked against: a user gone from the file, or made
 // shared there meanwhile, gets no password (409).
 func TestPasswordRouteWriteChecksTheFile(t *testing.T) {
+	t.Parallel()
 	wk, h, path := passwordRouteWiki(t)
 	hash := people.HashPassword("ghost-pw-1")
 	wk.Store.Settings().Users["ghost"] = &wiki.User{Name: "ghost", PasswordHash: hash}
@@ -118,6 +121,7 @@ func TestPasswordRouteWriteChecksTheFile(t *testing.T) {
 // goes on, as the same one, with the new password's stamp, and every other
 // session of the old password is signed out.
 func TestPasswordRouteChangeRestampsTheSession(t *testing.T) {
+	t.Parallel()
 	wk, h, _ := passwordRouteWiki(t)
 	sv := web(wk)
 	alice, other := gateSession(t, wk, "alice"), gateSession(t, wk, "alice")

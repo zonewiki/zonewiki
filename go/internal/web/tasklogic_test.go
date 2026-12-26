@@ -8,6 +8,7 @@ import (
 // Dates as <time> elements the browser shows in the wiki's locale (js/util.js
 // localizeDates); another year's with its year, date-format = iso as ISO.
 func TestShortDate(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	for _, c := range [][3]string{
 		{"2026-10-05", "2026-10-18", `<time class="local-date" datetime="2026-10-05">Oct 5</time>`},

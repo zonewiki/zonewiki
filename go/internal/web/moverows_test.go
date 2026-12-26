@@ -35,6 +35,7 @@ func moveRowSays(git, one []string) []string {
 // SQLite, the rows' words are others (moveRowSays) and link no other side;
 // what they must not say to carol, bob and a visitor is the same.
 func TestMoveRowAtDoorsNoNameForUnseenSideOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWikiToo(t, map[string]string{"dev/c": "# C\n", "ops/d": "# D\n", "main/e": "# E\n"})
 	storetest.GitOn(t, d.wk.Store)
 	for _, m := range [][3]string{{"dev", "c", "ops"}, {"ops", "d", "dev"}, {"main", "e", "ops"}} {
@@ -99,6 +100,7 @@ func TestMoveRowAtDoorsNoNameForUnseenSideOnSQLiteToo(t *testing.T) {
 // where it wasn't shared, that it was edited, and at dev/r no name of
 // dev/q; Changes has none of the three.
 func TestMoveRowSharingNoNameOfNoshareSideOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWikiToo(t, map[string]string{"dev/s": "---\ntags: [noshare]\n---\n# S\n", "ops/t": "# T\n", "dev/r": "---\ntags: [noshare]\n---\n# R\n"})
 	storetest.GitOn(t, d.wk.Store)
 	for _, m := range [][3]string{{"dev", "s", "ops"}, {"ops", "t", "dev"}} {

@@ -40,6 +40,7 @@ func pageListOf(t *testing.T, wk *wiki.Wiki, user string, sharing bool) map[stri
 // 200 pages in two spaces cost as many asks as 5. The slack is for what goes
 // by the clock (the guides, read again after a second).
 func TestPageListAsksNoStorePerPageOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	asks := func(n int) int64 {
 		pages := map[string]string{}
 		for i := range n {
@@ -66,6 +67,7 @@ func TestPageListAsksNoStorePerPageOnSQLiteToo(t *testing.T) {
 // Who may find a page is asked after the listing: a user taken out of a
 // space while the list is made is shown none of its pages.
 func TestPageListLeavesOutASpaceLeftSinceItsListingOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, next := wikitest.AfterList(t, map[string]string{"main/a": "# Alpha\n", "dev/b": "# Beta\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:dev")
 	if got := pageListOf(t, wk, "alice", false); got["dev/b"] != "Beta" {
@@ -82,6 +84,7 @@ func TestPageListLeavesOutASpaceLeftSinceItsListingOnSQLiteToo(t *testing.T) {
 // save that takes the tag and the title away while the list is made shows
 // the page by its new title, never by the one that was not for sharing.
 func TestPageListInSharingModeTellsNoTitleOfBeforeOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, next := wikitest.AfterList(t, map[string]string{"main/a": "# Alpha\n", "main/s": "---\ntags: [noshare]\n---\n# Telling\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	if got := pageListOf(t, wk, "alice", false); got["main/s"] != "Telling" {
@@ -100,6 +103,7 @@ func TestPageListInSharingModeTellsNoTitleOfBeforeOnSQLiteToo(t *testing.T) {
 // A space whose repository goes while the list is made, after its pages were
 // listed, keeps them in this one answer, by their titles.
 func TestPageListKeepsTitlesOfASpaceGoneSinceItsListing(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a repository per space")
 	wk, next := wikitest.AfterList(t, map[string]string{"main/a": "# Alpha\n", "dev/b": "# Beta\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:dev")

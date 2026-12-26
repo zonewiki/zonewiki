@@ -16,6 +16,7 @@ import (
 // reader's as Zonewiki wrote it, alice <alice@zone>: not a commit made by
 // hand as "alice <other@x>", nor a version another co-wrote.
 func TestUndoneOnTopIsOnlyZonewikisCommitForTheReader(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

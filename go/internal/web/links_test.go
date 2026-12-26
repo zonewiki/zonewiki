@@ -21,6 +21,7 @@ import (
 // there is one; else the admin's link on the address their request came in
 // on (https when a proxy says so), and a sign-up mail's the path alone.
 func TestLinkAddresses(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n") // who makes links
 	shown := regexp.MustCompile(`<code class="users-link">([^<]*)</code>`)
 	for i, c := range []struct {
@@ -74,6 +75,7 @@ func TestLinkAddresses(t *testing.T) {
 // link is ended (EndFormerAdminsLinks), and the invite makes no user:
 // it is judged at its write (UseLink).
 func TestAnInviteOfALoweredAdminMakesNoUser(t *testing.T) {
+	t.Parallel()
 	wk := raceWiki(t)
 	sv := web(wk)
 	token, err := wk.Spaces.MakeLink(wk.Store.Settings(), "invite", "eve", people.RoleAdmin, "bob")
@@ -104,6 +106,7 @@ func TestAnInviteOfALoweredAdminMakesNoUser(t *testing.T) {
 // An invite revoked while its form is on the way (a body held open as
 // long as one likes) makes no user: it is judged at its write (UseLink).
 func TestARevokedInviteMakesNoUser(t *testing.T) {
+	t.Parallel()
 	wk := raceWiki(t)
 	sv := web(wk)
 	token, err := wk.Spaces.MakeLink(wk.Store.Settings(), "invite", "eve", people.RoleAdmin, "bob")
@@ -178,6 +181,7 @@ func TestASignupSavedOverShowsItsFormAgain(t *testing.T) {
 // A sign-up whose form comes after sign-up was turned off makes no user:
 // it is judged at its write (UseSignup).
 func TestASignupAfterSignupWentOffMakesNoUser(t *testing.T) {
+	t.Parallel()
 	wk := raceWiki(t)
 	change(t, wk, func(f *settingsfile.File) { f.Set("", "base-url", "https://wiki.example.org") })()
 	wk.Store.Cfg.Signup, wk.Store.Cfg.Mail = true, store.MailConfig{Spool: true}
@@ -199,6 +203,7 @@ func TestASignupAfterSignupWentOffMakesNoUser(t *testing.T) {
 // none is never sent back as admin, a browser's first choice. Another
 // change's refusal leaves the form closed.
 func TestARefusedInviteComesBackInItsForm(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 	sv := web(wk)
 	post := func(path string, h http.HandlerFunc, form url.Values) string {
@@ -235,6 +240,7 @@ func TestARefusedInviteComesBackInItsForm(t *testing.T) {
 // says what the user still is. Where no mail is sent, and so no address
 // field shown, why stands at the top.
 func TestARefusedSaveComesBackInItsRow(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 	sv := web(wk)
 	post := func(user, field, value string, h http.HandlerFunc) (page, row string) {

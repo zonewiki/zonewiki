@@ -48,6 +48,7 @@ func landingSaidWiki(t *testing.T, fail error) (*wiki.Wiki, string) {
 // committed "not committed to the history", and neither names the folder on
 // the server the store's own error names.
 func TestATaskWriteThatFailedAfterPlacingSaysWhatItSaved(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		fail error
 		said string
@@ -84,6 +85,7 @@ func TestATaskWriteThatFailedAfterPlacingSaysWhatItSaved(t *testing.T) {
 // finished, say so as every task write does, not that nothing was saved: a
 // second try would then meet the list already there, or changed settings.
 func TestATaskSettingOrNewListPlacedSaysWhatItSaved(t *testing.T) {
+	t.Parallel()
 	for route, body := range map[string]string{
 		"/api/tasks/settings": `{"mine": true, "was": "", "set": {"view": "open"}}`,
 		"/api/tasks/lists":    `{"name": "seeds"}`,
@@ -105,6 +107,7 @@ func TestATaskSettingOrNewListPlacedSaysWhatItSaved(t *testing.T) {
 // A new list whose name is taken is refused in {"error": …}, as every 400
 // of the task API is.
 func TestANewListOfATakenNameIsRefusedInJSON(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	mux := http.NewServeMux()
@@ -124,6 +127,7 @@ func TestANewListOfATakenNameIsRefusedInJSON(t *testing.T) {
 // saved in part, in the task API's words and an assistant's: never the
 // refusal of the pin alone, that nothing was written.
 func TestANewListWhosePinIsRefusedIsSavedInPart(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ProbeWiki(t)
 	d := &heldBackWiki{t: t, wk: wk, h: web(wk).NewHandler(), cookie: gateSession(t, wk, "carol").String()}
 	w := d.json("/api/tasks/lists", `{"name": "porch"}`)
@@ -149,6 +153,7 @@ func TestANewListWhosePinIsRefusedIsSavedInPart(t *testing.T) {
 // What was saved is said before why the rest wasn't, a refusal or a file
 // that can't be read: either alone says that nothing was.
 func TestTasksRouteSaysWhatWasSavedBeforeWhyTheRestWasNot(t *testing.T) {
+	t.Parallel()
 	for _, why := range []error{taskfiles.ErrCorrupt, tasksyntax.ErrEmbedChanged} {
 		err := pagefiles.MadeInPart("made", pagefiles.WriteFailed("not saved", why))
 		w := httptest.NewRecorder()
@@ -162,6 +167,7 @@ func TestTasksRouteSaysWhatWasSavedBeforeWhyTheRestWasNot(t *testing.T) {
 // All tasks' settings, the shared lists' file unreadable: 503 whatever the
 // dialog showed, never "changed meanwhile", and the file stays as it is.
 func TestAllTasksSettingsOfAnUnreadRegistry(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
@@ -255,6 +261,7 @@ func TestAPageWriteRefusedPartWaySaysNoPath(t *testing.T) {
 // change not made beside one placed and not committed still says what
 // was saved; what a change not made wraps stays its own.
 func TestLandingSaidReadsEveryBranchOfAJoinedError(t *testing.T) {
+	t.Parallel()
 	notMade := pagefiles.WriteFailed("nothing was changed", storage.ErrNotCommitted)
 	for _, c := range []struct {
 		err  error
@@ -277,6 +284,7 @@ func TestLandingSaidReadsEveryBranchOfAJoinedError(t *testing.T) {
 // told which task it made, so a retry finds it rather than making it
 // twice.
 func TestASavedCreateTaskNamesTheTaskItMade(t *testing.T) {
+	t.Parallel()
 	wk, _ := landingSaidWiki(t, storage.ErrNotCommitted)
 	_, err := web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "create_task",
 		jsonobj.Obj{"title": json.RawMessage(`"Plant the peas"`)})

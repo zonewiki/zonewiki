@@ -15,6 +15,7 @@ import (
 // a rename into it and a note moved into a folder of it land under
 // ~/alice/home, not in alice/home.
 func TestSpacedSlugDoorsKeepAPrivateSpacesKey(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

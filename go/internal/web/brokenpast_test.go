@@ -73,6 +73,7 @@ var brokenPastAgo = regexp.MustCompile(`\d+ (seconds?|minutes?) ago|just now`)
 // byte; bob, who does, reads why his can't be shown, in words that name no
 // place, not a bare 500 and never an empty list.
 func TestThePastsPagesPastABrokenSpaceOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, do := brokenPastWeb(t)
 	paths := []string{"/changes", "/changes?under=zeta", "/changes?under=dev", "/changes?under=nosuch", "/changes?user=bob", "/page/_deleted", "/uncommitted", "/api/uncommitted"}
 	ask := func(user, path string) string {
@@ -110,6 +111,7 @@ func brokenPastRefused(t *testing.T, w *httptest.ResponseRecorder) {
 // With dev's history gone bob reads the same sentence on each page of the
 // past, and still gets his other space's changes.
 func TestThePastOfABrokenSpaceIsRefusedInWords(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "git's objects gone")
 	wk, do := brokenPastWeb(t)
 	brokenPastBreak(t, wk)
@@ -127,6 +129,7 @@ func TestThePastOfABrokenSpaceIsRefusedInWords(t *testing.T) {
 // Commit all, and Commit of one file, with dev broken, commit what alice
 // sees left uncommitted, and bob is refused, nothing committed.
 func TestCommitAllPastABrokenSpace(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a file edited on disk, and git's objects gone")
 	wk, do := brokenPastWeb(t)
 	brokenPastBreak(t, wk)
@@ -166,6 +169,7 @@ func brokenPastVersion(t *testing.T, wk *wiki.Wiki, folder string) string {
 // and neither of alice's undo, nor of his own in sharing mode, nor of a
 // change that is no undo or could be undone. Alice's Changes are as ever.
 func TestAnUndoPastABrokenSpaceIsSaid(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "git's objects gone")
 	wk, do := brokenPastWeb(t)
 	brokenPastBreak(t, wk)
@@ -209,6 +213,7 @@ func TestAnUndoPastABrokenSpaceIsSaid(t *testing.T) {
 // A rename, a folder's move and a list's rename that a broken space of
 // bob's refuses say that nothing was changed, in words that name no place.
 func TestAMoveABrokenSpaceRefusesSaysSo(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "git's objects gone")
 	wk, do := brokenPastWeb(t)
 	if w := do("bob", "POST", "/tasks/new-list", url.Values{"name": {"hall"}}); w.Code != http.StatusFound || w.Header().Get("Location") != "/tasks?list=hall" {
@@ -237,6 +242,7 @@ func TestAMoveABrokenSpaceRefusesSaysSo(t *testing.T) {
 // TestThePastPastABrokenSpaceOnSQLiteToo, in the words of
 // TestThePastOfABrokenSpaceIsRefusedInWords.
 func TestChangesWithASpacesFolderShut(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a folder no one can read")
 	wk, do := brokenPastWeb(t)
 	dir := filepath.Join(wk.Store.Cfg.Data, "dev", "_tasks")
@@ -264,6 +270,7 @@ func TestChangesWithASpacesFolderShut(t *testing.T) {
 // one, are named to nobody as uncommitted, by path or by title; one beside
 // them is.
 func TestUncommittedNamesNothingInAHiddenFolder(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "files put by hand on the disk")
 	wk, do := brokenPastWeb(t)
 	for rel, text := range map[string]string{"main/seen.md": "# Seen\n", "main/.x/secret.md": "# Hush\n", "main/.x/secret.txt": "hush\n", "zeta/.y/hidden.md": "# Hush\n"} {
@@ -292,6 +299,7 @@ func TestUncommittedNamesNothingInAHiddenFolder(t *testing.T) {
 // may be told of: nothing of one that isn't there, is no version, or lies
 // in a space they don't see, nor to a viewer, who undoes nothing.
 func TestARefusedUndoOfWhatIsNotTheReadersSaysNothing(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "each space's newest change by its own git HEAD")
 	wk, do := brokenPastWeb(t)
 	says := func(user, version string) bool {
@@ -330,6 +338,7 @@ var pastVersionLink = regexp.MustCompile(`/(?:revision|diff)/[^"?#]+`)
 // version, a diff and a clone, on SQLite too, whose one store keeps it at
 // its name; with its file back she reads it again.
 func TestThePastOfAPrivateSpaceWithoutItsFileIsNobodysOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, do := brokenPastWeb(t)
 	taken := func() {
 		t.Helper()

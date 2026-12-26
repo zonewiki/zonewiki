@@ -13,6 +13,7 @@ import (
 // dev, gets it as before to the byte; carol, an admin outside dev, gets
 // every space's count but dev's, which has none, never 0.
 func TestSpacesPagePastAnUnlistedSpaceOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, _ := unreadSpaceTasks(t)
 	spaces := func(who string) string {
 		w := team15aGet(t, wk, who, "/spaces")
@@ -38,6 +39,7 @@ func TestSpacesPagePastAnUnlistedSpaceOnSQLiteToo(t *testing.T) {
 // gone) counts as unread: no one takes the id of a task in it, in the
 // answer of a new one.
 func TestNewTasksTakeNoIDOfASpaceWhoseFolderWent(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a space's folder")
 	wk, ids := unreadSpaceTasks(t)
 	dev := filepath.Join(wk.Store.Cfg.Data, "dev")

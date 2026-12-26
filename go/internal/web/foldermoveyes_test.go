@@ -40,6 +40,7 @@ func folderMoveForm(d *linksDoors, where string) url.Values {
 // question about that space, and the form as the dialog then holds it,
 // answered with Yes, moves the pages there and nowhere else.
 func TestFolderMoveYesMovesToTheSpaceAskedAbout(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWiki(t, map[string]string{"dev/f/c": "# C\n"})
 	storetest.GitOn(t, d.wk.Store)
 	post := "/move-folder/" + d.rel("dev", "f")
@@ -60,6 +61,7 @@ func TestFolderMoveYesMovesToTheSpaceAskedAbout(t *testing.T) {
 // A yes to a move to one space moves nothing to another, nor to another
 // path in the same one: the door asks again, about the new target.
 func TestFolderMoveYesCountsForNoOtherTarget(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWiki(t, map[string]string{"dev/f/c": "# C\n"})
 	storetest.GitOn(t, d.wk.Store)
 	from := d.rel("dev", "f")
@@ -100,6 +102,7 @@ func folderMoveJournal(t *testing.T, journal map[string]string) *linksDoors {
 // to the spaces she writes in but itself, her personal space chosen, whom
 // no one new sees, under the space's name.
 func TestFolderMoveOffersOnesOwnPrivateSpaceWhole(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	const at = "/folder/~/alice/journal"
 	if form := folderMoveForm(d, at); form.Get("space") != "~/alice/home" || form.Get("path") != "journal" {
@@ -131,6 +134,7 @@ const folderMoveStill, folderMoveHomeToo = "The private space the pages came fro
 // of that, and opened by carol, who is in ops too, for another folder, in
 // sharing mode or with a code of one's own it tells nothing.
 func TestFolderMoveTellsItsMoverAloneOfTheEmptiedSpace(t *testing.T) {
+	t.Parallel()
 	for name, home := range map[string]bool{"with its home": true, "without a home": false} {
 		t.Run(name, func(t *testing.T) {
 			d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
@@ -207,6 +211,7 @@ func TestOnSQLiteFolderMoveTakesAPrivateSpaceWhole(t *testing.T) {
 // given, comes back saying why, the dialog holding what it opens with: a
 // space is chosen, so the browser doesn't send the first, and no yes.
 func TestFolderMoveRefusedKeepsASpaceChosen(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n", "trips/b": "# B\n"})
 	writes := func(ops string) { gitDoorSpaceFile(t, d.wk, "ops", "members = "+ops+"\n") }
 	for folder, opens := range map[string]url.Values{
@@ -232,6 +237,7 @@ func TestFolderMoveRefusedKeepsASpaceChosen(t *testing.T) {
 
 // A folder that is no space's own goes on with no code.
 func TestFolderMoveOfAFolderSaysNoEmptiedSpace(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"trips/a": "# A\n"})
 	w := d.do("alice", "POST", "/move-folder/~/alice/journal/trips", url.Values{"space": {"~/alice/journal"}, "path": {"tours"}})
 	if got := w.Header().Get("Location"); got != "/folder/~/alice/journal/tours" {
@@ -241,6 +247,7 @@ func TestFolderMoveOfAFolderSaysNoEmptiedSpace(t *testing.T) {
 
 // The code follows the old copy's where the move has both to say.
 func TestMoveSaidQueryFollowsTheOldCopys(t *testing.T) {
+	t.Parallel()
 	const old = "?old_copy=left&old_at=a"
 	for want, c := range map[string][2]string{"": {"", ""}, "?said=x": {"", "x"}, old: {old, ""}, old + "&said=x": {old, "x"}} {
 		if got := withSaid(c[0], c[1]); got != want {
@@ -254,6 +261,7 @@ func TestMoveSaidQueryFollowsTheOldCopys(t *testing.T) {
 // opens with, her personal space, and no yes, which would be to another
 // target than the form's.
 func TestFolderMoveAskedOfASpelledTargetHoldsNoYes(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	form := folderMoveForm(d, "/folder/~/alice/journal?move_to="+url.QueryEscape("./ops"))
 	if want := (url.Values{"space": {"~/alice/home"}, "path": {"journal"}}); form.Encode() != want.Encode() {

@@ -88,6 +88,7 @@ func TestListAskSaysTheLandingsRefusalFirst(t *testing.T) {
 // itself, puts the question with its yes and holds what the question is of:
 // closed, the person would learn neither that nothing moved nor why.
 func TestADialogBackWithAQuestionAloneOpensOnWhatItAsks(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWikiToo(t, map[string]string{"dev/f/c": "# C\n", "ops/x": "# X\n", "~alice/2026-01-02_10-00-00_idea": "# Idea\n"})
 	storetest.GitOn(t, d.wk.Store)
 	note := "/page/" + d.rel("~alice", "2026-01-02_10-00-00_idea")
@@ -163,6 +164,7 @@ func TestADialogBackWhoseCheckFailsSaysSo(t *testing.T) {
 // with no yes to it; one in a space alice isn't in is answered as one in no
 // space at all.
 func TestMoveFolderBackWithASpaceNotOfferedSaysSo(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsOnStores(t, map[string]string{"dev/f/c": "# C\n", "hidden/g/c": "# C\n"})
 	wikitest.WithGroups(t, d.wk, nil, "alice:dev,ops", "bob:hidden", "carol:ops")
 	storetest.GitOn(t, d.wk.Store)
@@ -206,6 +208,7 @@ func TestATagsRenameBackWhoseCheckFailsSaysSo(t *testing.T) {
 // A place that can't be looked at in a space alice isn't in is answered as
 // one in no space: its failure would tell her that the space is there.
 func TestADialogBackTellsNoFailureOfAHiddenSpace(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a folder in a page file's place")
 	d := linksDoorsOnStores(t, map[string]string{"dev/f/c": "# C\n", "secluded/x": "# X\n", "~alice/2026-01-02_10-00-00_idea": "# Idea\n"})
 	wikitest.WithGroups(t, d.wk, nil, "alice:dev,ops", "bob:secluded", "carol:ops")

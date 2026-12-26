@@ -20,6 +20,7 @@ import (
 // user doesn't see, or none, from no space, never the task's; null leaves
 // the task's. A note_lists not one per note is refused.
 func TestNoteLists6b4(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	var board, secret string
@@ -92,6 +93,7 @@ func TestNoteLists6b4(t *testing.T) {
 // relative link refused (fail closed; whether a link naming its space is
 // shown is an access answer, 6b5's).
 func TestABarePreviewResolvesFromNoSpace6b4(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	sv := web(wk)
 	preview := func() string {

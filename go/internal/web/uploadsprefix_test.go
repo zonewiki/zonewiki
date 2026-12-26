@@ -46,6 +46,7 @@ func uploadsPrefixGet(t *testing.T, wk *wiki.Wiki, h http.Handler, user, path st
 // form of an upload's address takes the bearer token, old and new, and
 // nothing that only looks like one.
 func TestUploadsPrefixBearerTakesEveryFormOfAnUpload(t *testing.T) {
+	t.Parallel()
 	for path, want := range map[string]bool{
 		"/uploads/main/a.png": true, "/uploads/dev/a.png": true, "/uploads/~alice/a.png": true,
 		"/uploads/~alice/journal/a.png": true, "/uploads/_tasks/0123abcd/a.png": true,
@@ -70,6 +71,7 @@ func TestUploadsPrefixBearerTakesEveryFormOfAnUpload(t *testing.T) {
 // they see is served, and another's space, one that isn't there and a
 // file that isn't there are the same 404.
 func TestUploadsPrefixServesATokenAsItsUser(t *testing.T) {
+	t.Parallel()
 	wk, h := uploadsPrefixWiki(t)
 	token := func(who string) http.Header { return http.Header{"Authorization": {"Bearer " + who + "-token"}} }
 	for _, c := range []struct{ who, path, want string }{
@@ -95,6 +97,7 @@ func TestUploadsPrefixServesATokenAsItsUser(t *testing.T) {
 // narrowed self: alice's, given dev alone, reads dev's uploads, and the
 // main space's and her own as files that aren't there.
 func TestUploadsPrefixServesANarrowedConnectionItsPlacesAlone(t *testing.T) {
+	t.Parallel()
 	wk, h := uploadsPrefixWiki(t)
 	only := []string{"dev"}
 	tokens, _, err := wk.Access.NewGrant("alice", "Claude", "", "claude.ai", access.Less{NoPrivate: true, Spaces: &only}, func(string) bool { return true })
@@ -120,6 +123,7 @@ func TestUploadsPrefixServesANarrowedConnectionItsPlacesAlone(t *testing.T) {
 // other space's route: those send to the login page, as without the
 // setting every upload does.
 func TestUploadsPrefixAnswersAnOutsiderAsForNone(t *testing.T) {
+	t.Parallel()
 	wk, h := uploadsPrefixWiki(t)
 	none := uploadsPrefixGet(t, wk, h, "bob", "/uploads/main/nothere.png", nil)
 	if none.Code != http.StatusNotFound {

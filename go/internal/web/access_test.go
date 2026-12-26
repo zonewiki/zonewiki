@@ -52,6 +52,7 @@ func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
 // reached through a symlink is opened by no door (OpenUpload, StatUpload:
 // an error, and not "not there"); validName refuses a '\' too.
 func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "links on the way to an upload")
 	wk := wikitest.New(t, nil)
 	root := wk.Store.Cfg.Data
@@ -124,6 +125,7 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 // links Zonewiki writes (UploadURL) are what the route serves, and what
 // lies in private/ or groups/ at the wiki's top is served to no one.
 func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	for rel, text := range map[string]string{
 		layouttest.Uploads(layouttest.Own("alice"), "a b.png"): "hers", layouttest.Uploads(layouttest.Space("dev"), "d.png"): "the group's",
@@ -185,6 +187,7 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 // folder named there ("~alice", as spaces/~/alice is hers) is no group's,
 // so it is a 404 and nothing is written, to its user too.
 func TestAGroupsHomeRouteTakesNoUsersFolder(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev")
 	h := web(wk).NewHandler()

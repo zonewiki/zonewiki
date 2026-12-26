@@ -29,6 +29,7 @@ var (
 // (sidebarOf): no space, count or place someone doesn't see is in it, none
 // but the wiki for a public wiki's visitor, no space's name while sharing.
 func TestTheSidebarHasItsReadersLines(t *testing.T) {
+	t.Parallel()
 	wk, do := brokenPastWeb(t)
 	gitDoorSpaceFile(t, wk, "dev", "title = Moonlit quince\nmembers = bob:owns\n")
 	wk.Store.Settings().Users["alice"].Role = people.RoleViewer
@@ -101,6 +102,7 @@ func TestTheSidebarHasItsReadersLines(t *testing.T) {
 // A module's line has the name the strip hides as its tooltip, and says it
 // is where the reader is; the wiki's leads home by the logo too.
 func TestASidebarsLineSaysWhatItIs(t *testing.T) {
+	t.Parallel()
 	const app = "Zonewiki"
 	for _, c := range []struct {
 		line string
@@ -137,6 +139,7 @@ func TestASidebarsLineSaysWhatItIs(t *testing.T) {
 // space's members and the tasks' counts. The test reads the source, where
 // one call is written; it would not see a view that runs page twice.
 func TestAViewAsksForItsSidebarOnce(t *testing.T) {
+	t.Parallel()
 	files, err := filepath.Glob("*.go")
 	if err != nil {
 		t.Fatal(err)
@@ -160,6 +163,7 @@ func TestAViewAsksForItsSidebarOnce(t *testing.T) {
 // 🌐 is by the logo where remote access is on, and not in the top bar too; a
 // page before a login has it there.
 func TestTheSidebarSaysThatRemoteAccessIsOn(t *testing.T) {
+	t.Parallel()
 	wk, do := brokenPastWeb(t)
 	for _, on := range []bool{false, true} {
 		wikitest.Set(t, &wk.Store.Cfg.AllowRemote, on)
@@ -180,6 +184,7 @@ func TestTheSidebarSaysThatRemoteAccessIsOn(t *testing.T) {
 // beside sharing mode's; nothing else in the cookie does, and none of it is
 // on the page. A page before a login has no sidebar to collapse.
 func TestACollapsedSidebarIsDrawnFromItsCookie(t *testing.T) {
+	t.Parallel()
 	wk, _ := brokenPastWeb(t)
 	bob := gateSession(t, wk, "bob")
 	h := web(wk).NewHandler()
@@ -230,6 +235,7 @@ func TestACollapsedSidebarIsDrawnFromItsCookie(t *testing.T) {
 // once there are several, whoever isn't in the main space has none of its
 // line, and a section without a line is none. A visitor has lines alone.
 func TestTheSidebarsSections(t *testing.T) {
+	t.Parallel()
 	one, several := &privateLine{}, &privateLine{Lines: []placeLine{{}}}
 	first := &tasksLine{First: TaskPlace{Href: "/tasks"}}
 	drawn := regexp.MustCompile(`class="module-link" data-module="(\w+)"|<div class="nav-section( folded)?" data-section="(\w+)"`)
@@ -263,6 +269,7 @@ func TestTheSidebarsSections(t *testing.T) {
 // drawn folded, its heading saying so; nothing else of the cookie counts or
 // is on the page.
 func TestAFoldedSectionIsDrawnFromItsCookie(t *testing.T) {
+	t.Parallel()
 	wk, _ := brokenPastWeb(t)
 	bob := gateSession(t, wk, "bob")
 	h := web(wk).NewHandler()
@@ -297,6 +304,7 @@ func aroundThePage(body string) string {
 // row here, drawn with its names first, then while sharing, where it is the
 // plain line and no row's name is around the page.
 func TestSharingModeNamesNothingInAnyLine(t *testing.T) {
+	t.Parallel()
 	wk, get := spaceLines(t)
 	gitDoorSpaceFile(t, wk, "main", "title = Shed\nmembers = everyone:writes, alice:owns\n")
 	gitDoorSpaceFile(t, wk, "fir", "title = Walnut\nmembers = alice:owns, carol:owns\n")

@@ -15,6 +15,7 @@ import (
 // where the main space's task file can't be read, that they couldn't be
 // counted: of who can't be given tasks alone.
 func TestTheUsersTabSaysWhatTasksToHandOnItCounts(t *testing.T) {
+	t.Parallel()
 	const counted, unread = "open task in the main space to hand on</a>", "open tasks in the main space couldn't be counted"
 	for name, c := range map[string]struct {
 		main string
@@ -48,6 +49,7 @@ func TestTheUsersTabSaysWhatTasksToHandOnItCounts(t *testing.T) {
 // space, or whom its lost file takes in no more, reads the same of every
 // user, whatever tasks there are: that they aren't counted for them.
 func TestTheRemoveDialogNamesTheTasksLeftBehind(t *testing.T) {
+	t.Parallel()
 	const two = `[{"id": "a", "title": "One", "assignee": "alice"}, {"id": "b", "title": "Two", "assignee": "alice"}, {"id": "c", "title": "Three", "assignee": "bob"}]`
 	const unseen = "Open tasks in the main space aren't counted, as you aren't in it: some may be assigned to them."
 	for name, c := range map[string]struct {

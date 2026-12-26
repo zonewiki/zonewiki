@@ -59,6 +59,7 @@ func TestCommitSaidFailingNamesNoServerPath(t *testing.T) {
 // in sharing mode neither a page of a noshare folder nor one with a
 // noshare tag, whose names its answer would tell; out of it every one.
 func TestCommitAllCommitsWhatTheListShows(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "files left uncommitted on disk")
 	wk := wikitest.New(t, nil)
 	storetest.GitOn(t, wk.Store)

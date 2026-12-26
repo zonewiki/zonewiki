@@ -136,6 +136,7 @@ func (d *heldBackWiki) dialog(door, target string, form url.Values, code, want s
 // store held the write back: a space being deleted for good, or a record
 // that can't be read.
 func TestDialogsSayAWriteHeldBack(t *testing.T) {
+	t.Parallel()
 	for code, c := range heldBackIntents {
 		t.Run(code, func(t *testing.T) {
 			d := newHeldBackWiki(t)
@@ -158,6 +159,7 @@ func TestDialogsSayAWriteHeldBack(t *testing.T) {
 // Every other write held back is a conflict in the same words, never a
 // 500; an assistant's is its tool's answer, not a failed request.
 func TestDoorsSayAWriteHeldBack(t *testing.T) {
+	t.Parallel()
 	for code, c := range heldBackIntents {
 		t.Run(code, func(t *testing.T) {
 			d := newHeldBackWiki(t)
@@ -210,6 +212,7 @@ func (d *heldBackWiki) doorsSay(want string) {
 // Where the records of unfinished changes can't even be listed, each door
 // says the same, a task's too, never to try again.
 func TestDoorsSayRecordsThatCantBeListed(t *testing.T) {
+	t.Parallel()
 	d := newHeldBackWiki(t)
 	top := d.wk.Store.StatePath("sequences")
 	if err := os.RemoveAll(top); err != nil {
@@ -226,6 +229,7 @@ func TestDoorsSayRecordsThatCantBeListed(t *testing.T) {
 // no more; so is any list operation made and refused elsewhere, or made
 // and not committed.
 func TestAListOpMadeInPartIsNotSentBackToItsDialog(t *testing.T) {
+	t.Parallel()
 	d := newHeldBackWiki(t)
 	if w := d.json("/api/tasks/lists", `{"name": "porch"}`); w.Code != http.StatusCreated {
 		t.Fatalf("%d %s", w.Code, w.Body)
@@ -257,6 +261,7 @@ func TestAListOpMadeInPartIsNotSentBackToItsDialog(t *testing.T) {
 // code, and the dialog says so beside what the names refuse: the list is in
 // both places, and there taken.
 func TestAListMoveLeftInPartIsSaidInItsDialog(t *testing.T) {
+	t.Parallel()
 	d := newHeldBackWiki(t)
 	for _, body := range []string{`{"name": "porch"}`, `{"name": "porch", "for": "group:dev"}`} {
 		if w := d.json("/api/tasks/lists", body); w.Code != http.StatusCreated {

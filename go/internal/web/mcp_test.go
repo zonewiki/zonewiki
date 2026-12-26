@@ -28,6 +28,7 @@ import (
 // within its five minutes, and no user's assistants hold more than
 // TicketsPerUser at once.
 func TestUploadTickets(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wk.Store.Settings().Users = map[string]*wiki.User{"alice": {Name: "alice", MCPToken: people.HashToken("hers")}}
 	alice, by := access.AsUser("alice"), shared.Handed{Token: people.HashToken("hers")} // what hands the tickets out
@@ -88,6 +89,7 @@ func TestUploadTickets(t *testing.T) {
 // is now: none recorded is none; a connection is its own user's only; a
 // user's token is theirs alone, and no ticket spends as no user ("").
 func TestUploadTicketsWayIn(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	s := wk.Store.Settings()
 	s.Users = map[string]*wiki.User{"alice": {Name: "alice", MCPToken: people.HashToken("hers")}, "bob": {Name: "bob"}}
@@ -202,6 +204,7 @@ func TestAToolWhoseWriteAndWritesDisagreeIsRefused(t *testing.T) {
 // A request that has ended ends the search of a tool that matches a
 // pattern: an error, nothing found and nothing written.
 func TestAnEndedRequestEndsAToolsSearch(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/plan": "# Plan\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	ended, cancel := context.WithCancel(t.Context())
@@ -228,6 +231,7 @@ func TestAnEndedRequestEndsAToolsSearch(t *testing.T) {
 // A connection that only reads is refused every tool that writes for its
 // being so: at the door, before a tool looks at anything.
 func TestAReadOnlyConnectionIsRefusedAtTheDoor(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/plan": "# Plan\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	r := withAsker(httptest.NewRequest("POST", "/mcp", nil), access.Less{ReadOnly: true}.Asker("alice"), "")

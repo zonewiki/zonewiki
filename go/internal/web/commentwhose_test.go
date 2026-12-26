@@ -40,6 +40,7 @@ func commentWhoseKept(t *testing.T, nw taskNewsWiki, path, who string, asks [][3
 // comment is not no one's, so nobody but its space's owners changes it, by
 // its id, by its time and text, or by an undo made up.
 func TestACommentByNoReadableNameIsNotAnyones(t *testing.T) {
+	t.Parallel()
 	const was = `"was": {"at": "2026-01-02T10:00", "text": "Theirs"}`
 	for _, by := range []string{`5`, `true`, `["bob"]`, `[]`, `{"name": "bob"}`, `null`} {
 		t.Run(by, func(t *testing.T) {
@@ -59,6 +60,7 @@ func TestACommentByNoReadableNameIsNotAnyones(t *testing.T) {
 // No id a request makes up reaches bob's comment, whatever it says the
 // comment was: not one there twice, first or second, none, or no id at all.
 func TestNoIDMadeUpReachesAnothersComment(t *testing.T) {
+	t.Parallel()
 	const (
 		bobs  = `{"id": "c1", "at": "", "by": "bob", "text": "Bob's"}`
 		bare  = `{"at": "", "by": "bob", "text": "Bob's"}`
@@ -81,6 +83,7 @@ func TestNoIDMadeUpReachesAnothersComment(t *testing.T) {
 // Another comment added meanwhile gives each an id: a change told by time
 // and text is refused then, and no comment is lost or changed.
 func TestAChangeOfACommentWithoutAnIDAfterAnotherWasAdded(t *testing.T) {
+	t.Parallel()
 	const was = `"was": {"at": "", "text": "By hand"}`
 	nw := newTaskNewsWiki(t)
 	path := commentNoIDFile(t, nw, `{"at": "", "text": "By hand"}`)
@@ -93,6 +96,7 @@ func TestAChangeOfACommentWithoutAnIDAfterAnotherWasAdded(t *testing.T) {
 
 // Who only reads a space changes no comment there, no one's either.
 func TestAReaderChangesNoCommentWithoutAnID(t *testing.T) {
+	t.Parallel()
 	pw := people.HashPassword("p")
 	wk, _ := wikitest.ConfigWikiSpaces(t, "[user alice]\npassword = "+pw+"\n[user bob]\npassword = "+pw+"\n", map[string]string{"dev": "title = Dev\nmembers = alice:owns, bob:reads\n"})
 	nw := taskNewsWiki{t: t, sv: web(wk), mux: http.NewServeMux()}

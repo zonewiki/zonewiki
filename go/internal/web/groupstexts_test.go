@@ -16,6 +16,7 @@ import (
 // owners and the spaces unfold: under Manage… for who manages it, for a
 // member under the number, with no field. Who is in none sees no group.
 func TestAGroupsRowUnfoldsWhoIsInIt(t *testing.T) {
+	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
 	wikitest.WithGroups(t, d.wk, nil, "alice:pair", "bob:pair", "carol")
 	d.wk.Store.Settings().Owners = map[string][]string{"pair": {"alice"}}
@@ -47,6 +48,7 @@ func TestAGroupsRowUnfoldsWhoIsInIt(t *testing.T) {
 // in it once and the fields as sent, for a group and a group of groups; the
 // refusal of another change stands on the page, and leaves it folded.
 func TestARefusedNewGroupComesBackOpen(t *testing.T) {
+	t.Parallel()
 	_, do := groupFormsWiki(t)
 	if page := do("alice", "/groups", nil).Body.String(); !strings.Contains(page, `<details class="settings-new">`) {
 		t.Error("New group isn't folded")
@@ -74,6 +76,7 @@ func TestARefusedNewGroupComesBackOpen(t *testing.T) {
 // A new group refused is said on the page also where the asker may make
 // none any more, so that there is no form to say it in.
 func TestARefusedGroupIsSaidWithoutItsForm(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("p")+"\nrole = viewer\n")
 	w := httptest.NewRecorder()
 	web(wk).showGroups(w, withUser(httptest.NewRequest("POST", "/groups", nil), "alice"), http.StatusForbidden, "", "not made", "", "")

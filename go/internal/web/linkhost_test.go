@@ -14,6 +14,7 @@ import (
 // the wiki to other devices, an invite's and a reset's alike; one with
 // another host says nothing, also where base-url names it.
 func TestALinkToThisComputerSaysSo(t *testing.T) {
+	t.Parallel()
 	const says = `<a href="/help/self-hosting#reaching-it-from-other-devices">`
 	for _, c := range []struct {
 		host, base string

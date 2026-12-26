@@ -18,6 +18,7 @@ import (
 // connection given dev alone read no rel of either (the connection may name
 // dev's page, which it reads, in another row).
 func TestSourceTrailerHiddenPerReader(t *testing.T) {
+	t.Parallel()
 	spacedWk, _ := wikitest.DoorsWikis(t)
 	spaced := spacedDoorsSideOf(t, spacedWk)
 	slug, named := wikitest.SourceTrailerCommit(t, spacedWk)
@@ -50,6 +51,7 @@ func TestSourceTrailerHiddenPerReader(t *testing.T) {
 // as by her, naming her journal page and dev's, is partly hidden from bob, in main alone, at Changes and at
 // the page's History: neither page, but what stands before them; alice reads it whole.
 func TestSourceOfACommitZonewikiWroteIsPartlyHidden(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.DoorsWikis(t)
 	h := spacedDoorsSideOf(t, wk).h
 	aims := wikitest.DoorsAims()

@@ -17,6 +17,7 @@ import (
 // main space (bob, an admin: admins:owns), a list's own settings of who may manage the list; with
 // none of them, there is no dialog.
 func TestWhereAnEmbedsSettingsGo(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {

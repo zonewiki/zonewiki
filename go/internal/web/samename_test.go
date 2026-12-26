@@ -12,6 +12,7 @@ import (
 // link, from its own folder (Pages.LinksFrom), to the missing page; a
 // page with no link to it gets none.
 func TestSameNameOfResolvesFromTheLinkingPage(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{
 		"main/journal/idea": "# Idea\n",
 		"main/notes/x":      "# X\n\n[[Idea]]\n",

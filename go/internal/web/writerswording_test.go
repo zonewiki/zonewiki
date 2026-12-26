@@ -17,6 +17,7 @@ import (
 // the co-writers; Changes' title says the assistant acted for alice
 // alone, and an author named among the co-writers too is named once.
 func TestWritersWordingPutsTheAssistantAfterTheAuthor(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -41,6 +42,7 @@ func TestWritersWordingPutsTheAssistantAfterTheAuthor(t *testing.T) {
 // A commit no user authored (Zonewiki's own) through an assistant with a
 // co-writer: the co-writers follow the chip with "and", not glued to it.
 func TestChangesRowOfNoAuthorPutsAndBeforeTheCoWriters(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

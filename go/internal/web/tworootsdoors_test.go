@@ -75,6 +75,7 @@ func (d *twoRootsDoors) edit(user, rel, text string) {
 // by their bare hash; a restore of the first version lands in the same
 // store; the other store's history is as it was.
 func TestTwoRootsDoorsEditHistoryDiffRestore(t *testing.T) {
+	t.Parallel()
 	d := twoRootsDoorsWiki(t)
 	first, mainHead := d.git("dev", "rev-parse", "HEAD"), d.git("main", "rev-parse", "HEAD")
 	d.edit("alice", "dev/b", "# B\n\nsecond line\n")
@@ -106,6 +107,7 @@ func TestTwoRootsDoorsEditHistoryDiffRestore(t *testing.T) {
 // dev's, and Restore of that commit brings it back in dev; a rename
 // inside main moves the page in main's repository, in one commit.
 func TestTwoRootsDoorsDeleteRestoreDeletedRename(t *testing.T) {
+	t.Parallel()
 	d := twoRootsDoorsWiki(t)
 	mainHead := d.git("main", "rev-parse", "HEAD")
 	if w := d.do("alice", "POST", "/delete/dev/b", url.Values{}); w.Code != http.StatusFound || d.text("dev/b") != "" {
@@ -136,6 +138,7 @@ func TestTwoRootsDoorsDeleteRestoreDeletedRename(t *testing.T) {
 // each undoes in its own store, and bob, who doesn't see dev, sees no
 // row of dev's and can't undo it.
 func TestTwoRootsDoorsChangesUndoInEachStore(t *testing.T) {
+	t.Parallel()
 	d := twoRootsDoorsWiki(t)
 	d.edit("alice", "dev/b", "# B\n\nalice in dev\n")
 	d.edit("alice", "main/a", "# A\n\nalice in main\n")
@@ -172,6 +175,7 @@ func TestTwoRootsDoorsChangesUndoInEachStore(t *testing.T) {
 // other than the page's, is re-pointed in a landing of its own in dev
 // (pages' landTheirs, a landing per place), each store's commit its own.
 func TestTwoRootsRenameRepointsALinkInTheOtherStore(t *testing.T) {
+	t.Parallel()
 	d := twoRootsDoorsWiki(t)
 	text := "# B\n\nSee [[/main/a|A]].\n"
 	wikitest.LandTexts(t, d.wk, "alice", "Set up", map[string]*string{"dev/b.md": &text})

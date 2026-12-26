@@ -50,6 +50,7 @@ type sinceDoor struct {
 // given a set read again. The swap is made at each look at the clock in
 // turn, which every door takes on its way.
 func TestEveryDoorCarriesTheSettingsThatLetItIn(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+
 		"\nmcp-token = "+people.HashToken("alice-token")+"\nmcp-read-token = "+people.HashToken("alice-read")+"\n")
 	wikitest.Set(t, &wk.Store.Cfg.Public, store.PublicView)

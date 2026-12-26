@@ -475,6 +475,7 @@ func spacedDoorsRoutes(t *testing.T) []string {
 // (a no one's place aside, which is held to the wiki without its files),
 // and the table has no other.
 func TestSpacedDoorsCoverEveryRoute(t *testing.T) {
+	t.Parallel()
 	routes := spacedDoorsRoutes(t)
 	rowed := map[string]bool{}
 	for key := range spacedDoorsRows {
@@ -689,6 +690,7 @@ func spacedDoorsAsk(key, who, at string) wikitest.DoorsAsk {
 // a place she doesn't see. Each door writes in the same wiki, so the
 // table holds in this order.
 func TestSpacedDoorsAnswerAsTheTable(t *testing.T) {
+	t.Parallel()
 	spacedWk, bareWk := wikitest.DoorsWikis(t)
 	spaced, bare := spacedDoorsSideOf(t, spacedWk), spacedDoorsSideOf(t, bareWk)
 	aims := wikitest.DoorsAims()
@@ -740,6 +742,7 @@ func TestSpacedDoorsAnswerAsTheTable(t *testing.T) {
 // commit: it is answered as an undo of a commit no store has, by the
 // bare hash and by <hash>@<store> alike.
 func TestSpacedUndoTellsNoVersion(t *testing.T) {
+	t.Parallel()
 	spacedWk, _ := wikitest.DoorsWikis(t)
 	spaced := spacedDoorsSideOf(t, spacedWk)
 	aims := wikitest.DoorsAims()
@@ -777,6 +780,7 @@ func TestSpacedUndoTellsNoVersion(t *testing.T) {
 // (its href holds no on). Her /relink of main's link to its missing page
 // lost/quillon points it at dev's quillon.
 func TestSpacedDoorsAskSomething(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.DoorsWikis(t)
 	side, aims := spacedDoorsSideOf(t, wk), wikitest.DoorsAims()
 	for _, c := range []struct{ route, who, at string }{
@@ -812,6 +816,7 @@ func TestSpacedDoorsAskSomething(t *testing.T) {
 // "a private page" (hideStoreWords: design-R7 section 5,
 // design-4 section 4.3).
 func TestSpacedChangesHideAPrivatePathInAMessage(t *testing.T) {
+	t.Parallel()
 	spacedWk, _ := wikitest.DoorsWikis(t)
 	spaced := spacedDoorsSideOf(t, spacedWk)
 	journal := wikitest.DoorsAims()["journal"].Rel
@@ -850,6 +855,7 @@ func spacedDoorsListKey(a spacedDoorsAim) string {
 // exist (no user nobody, no space nope of hers), by GET and POST
 // /api/tasks alike, its words but the names the same, none of her tasks'.
 func TestSpacedListKeysTellNoList(t *testing.T) {
+	t.Parallel()
 	spacedWk, _ := wikitest.DoorsWikis(t)
 	spaced := spacedDoorsSideOf(t, spacedWk)
 	header := http.Header{"Cookie": {gateSession(t, spacedWk, "bob").String()}, "Content-Type": {"application/json"}}
@@ -893,6 +899,7 @@ var spacedDoorsExportHead = regexp.MustCompile(`"exported_at":"[^"]*",`)
 // named by its store's key (#key) alice reads at dev alone: her own
 // spaces' keys name no list to her either.
 func TestSpacedListReadsTellTheirReaderAlone(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.DoorsWikis(t)
 	side, aims := spacedDoorsSideOf(t, wk), wikitest.DoorsAims()
 	gone := wikitest.DoorsAim{Rel: "main/nosuch", Folder: "nosuch", Addr: "nosuch", Word: "nosuchword"}

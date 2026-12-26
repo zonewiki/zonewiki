@@ -20,6 +20,7 @@ import (
 // the list and the chip, but of another member's private task no title:
 // alice gets hers, bob not. The side column's headings say the same titles.
 func TestAVisitorsPageShowsNoList(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	var task, private *access.Task
@@ -64,6 +65,7 @@ func TestAVisitorsPageShowsNoList(t *testing.T) {
 // Who is taken off a space reads its task's title no more, neither in a
 // page's article nor in its side column, though the page showed them before.
 func TestAPageShowsNoTaskOfASpaceItsReaderLost(t *testing.T) {
+	t.Parallel()
 	d := newAtOnceWiki(t)
 	ref := "[[task:" + d.task[:8] + "]]"
 	shows := func(user string) (article, column bool) {
@@ -99,6 +101,7 @@ func labelsOf(toc []render.TOCEntry) (labels []string) {
 // come last in the side column. A new task typed under a [[tasks:]] of the
 // main space starts in its general list, offered before it is made.
 func TestAPagesTasksInItsArticleAndSideColumn(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
 	wikitest.Clock(t, wk, time.Date(2026, 3, 4, 10, 0, 0, 0, time.Local))
 	wikitest.WithUsers(t, wk, "alice")
@@ -142,6 +145,7 @@ func (embedViewsKind) Inline() bool                              { return false 
 // [[task:…]]'s read in notes too; a kind it has no view of stops it
 // (viewsOf panics), so no kind is half there.
 func TestEveryKindOfEmbedHasAView(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	sv := web(wk)
 	var got []string
@@ -162,6 +166,7 @@ func TestEveryKindOfEmbedHasAView(t *testing.T) {
 // A text's tokens are the page's own, to a reader and to a visitor, and
 // none is left in the words made of it.
 func TestEmbedTokensAreThePagesOwn(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	sv := web(wk)

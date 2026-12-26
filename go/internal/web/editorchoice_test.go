@@ -91,6 +91,7 @@ func editorChoiceUnwritable(t *testing.T, wk *wiki.Wiki, user string) {
 // The switch pressed in alice's editor under bob's session sets no choice
 // of his: refused, his file as it was.
 func TestEditorChoiceOfAnotherUsersEditorIsRefused(t *testing.T) {
+	t.Parallel()
 	wk, h, _ := editorChoiceWiki(t, "")
 	bob := editorChoiceFile(t, wk, "bob", editorChoiceWatches)
 	w := editorChoiceDo(t, wk, h, "bob", "POST", "/api/editor-choice", url.Values{"editor": {"visual"}}, http.Header{pageUserHeader: {"alice"}})
@@ -105,6 +106,7 @@ const editorChoiceWatches = `{"watch": {"notes": 1}, "mail": ["digest"], "later"
 // A choice goes into the file of who is signed in, whatever user the form
 // names: bob's file isn't touched, and alice's keeps everything else in it.
 func TestEditorChoiceIsTheSessionUsersOwn(t *testing.T) {
+	t.Parallel()
 	wk, h, _ := editorChoiceWiki(t, "")
 	alice := editorChoiceFile(t, wk, "alice", editorChoiceWatches)
 	bob := editorChoiceFile(t, wk, "bob", editorChoiceWatches)
@@ -147,6 +149,7 @@ func editorChoiceAttrs(page string) string {
 // viewer (the viewer gate), who isn't signed in, an MCP token (no
 // session), and a public wiki's visitor, who gets no file of their own.
 func TestEditorChoiceIsRefusedToWhoKeepsNone(t *testing.T) {
+	t.Parallel()
 	wk, h, _ := editorChoiceWiki(t, "")
 	alice := editorChoiceFile(t, wk, "alice", editorChoiceWatches)
 	form := url.Values{"editor": {"visual"}, "user": {"alice"}}
@@ -193,6 +196,7 @@ func TestEditorChoiceIsRefusedToWhoKeepsNone(t *testing.T) {
 // The admin's default: visual sets the line, markdown takes it out, and
 // another value is refused with the file as it was.
 func TestEditorDefaultIsTheSettingsLine(t *testing.T) {
+	t.Parallel()
 	wk, _, path := editorChoiceWiki(t, "")
 	change(t, wk, func(f *settingsfile.File) { f.Set("alice", "role", people.RoleAdmin) })() // in the file: the change asks it too
 	sv := web(wk)
@@ -227,6 +231,7 @@ func TestEditorDefaultIsTheSettingsLine(t *testing.T) {
 // beats it; a file that can't be read refuses the choice (500, left as it
 // is) and opens the default.
 func TestEditorChoiceOverTheWikisDefault(t *testing.T) {
+	t.Parallel()
 	wk, h, _ := editorChoiceWiki(t, "editor = visual\n")
 	editorChoiceFile(t, wk, "bob", `{"editor": "markdown"}`)
 	alice := editorChoiceFile(t, wk, "alice", "{not json")
@@ -246,6 +251,7 @@ func TestEditorChoiceOverTheWikisDefault(t *testing.T) {
 // The page tells the switch to keep a choice only for who may post one: a
 // user, not a viewer (the viewer gate refuses their POST) nor a visitor.
 func TestEditorChoiceRememberedOnlyForWhoMayPost(t *testing.T) {
+	t.Parallel()
 	wk, _, _ := editorChoiceWiki(t, "")
 	sv := web(wk)
 	for who, want := range map[string]bool{"alice": true, "vera": false, store.Visitor: false} {
@@ -258,6 +264,7 @@ func TestEditorChoiceRememberedOnlyForWhoMayPost(t *testing.T) {
 // Where the wiki requires a confirmed address, a user without one keeps no
 // choice: the email gate refuses the POST, and nothing is written.
 func TestEditorChoiceWaitsForAConfirmedAddress(t *testing.T) {
+	t.Parallel()
 	wk, h, _ := editorChoiceWiki(t, "require-email = yes\n")
 	wikitest.Set(t, &wk.Store.Cfg.Mail.Spool, true)
 	w := editorChoiceDo(t, wk, h, "bob", "POST", "/api/editor-choice", url.Values{"editor": {"visual"}}, nil)
@@ -271,6 +278,7 @@ func TestEditorChoiceWaitsForAConfirmedAddress(t *testing.T) {
 
 // A choice whose file can't be written (a folder in its place) is refused as not saved, not as a file that can't be read.
 func TestEditorChoiceNotWrittenSaysNotSaved(t *testing.T) {
+	t.Parallel()
 	wk, h, _ := editorChoiceWiki(t, "")
 	editorChoiceUnwritable(t, wk, "alice")
 	w := editorChoiceDo(t, wk, h, "alice", "POST", "/api/editor-choice", url.Values{"editor": {"markdown"}}, nil)

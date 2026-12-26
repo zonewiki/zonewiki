@@ -53,6 +53,7 @@ func versionDoorsGet(h http.Handler, path string) (int, string) {
 // a version the page hasn't (status and body), even where its hash is one
 // of the page's.
 func TestVersionDoorsOfAPageTakeItsStoresTokens(t *testing.T) {
+	t.Parallel()
 	wk, _, devHead := versionDoorsWiki(t)
 	h := gateSignedIn(t, wk)
 	for _, door := range []string{"/revision/main/p/", "/diff/main/p/"} {
@@ -89,6 +90,7 @@ func TestVersionDoorsOfAPageTakeItsStoresTokens(t *testing.T) {
 // token of a store that isn't the page's exactly as a version the page
 // hasn't.
 func TestVersionDoorsRestoreTakesItsStoresTokens(t *testing.T) {
+	t.Parallel()
 	wk, first, devHead := versionDoorsWiki(t)
 	gateSignedIn(t, wk) // alice an admin, who may restore
 	sv := web(wk)
@@ -115,6 +117,7 @@ func TestVersionDoorsRestoreTakesItsStoresTokens(t *testing.T) {
 // token of a store that isn't the wiki's, or a bare id (the store "" of a
 // wiki kept whole, which this one isn't), exactly as an unknown change.
 func TestVersionDoorsUndoReadsTheTokensStore(t *testing.T) {
+	t.Parallel()
 	wk, _, head := versionDoorsWiki(t)
 	sv := web(wk)
 	undo := func(v string) *httptest.ResponseRecorder {

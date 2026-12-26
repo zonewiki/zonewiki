@@ -42,6 +42,7 @@ func renderLinksWiki(t *testing.T, pages map[string]string) (*Server, *shared.Re
 // space it names; one that names no space, or a bare one from no space
 // or from no one's page, is its label alone.
 func TestRenderLinksWikilinksResolveFromTheHandedFrom(t *testing.T) {
+	t.Parallel()
 	sv, rq := renderLinksWiki(t, nil)
 	slugs := map[string]bool{"dev/x": true, "main/y": true, "dev/Odd Name": true}
 	dev := renderLinksFrom(t, "dev/notes/p.md")
@@ -73,6 +74,7 @@ func TestRenderLinksWikilinksResolveFromTheHandedFrom(t *testing.T) {
 // them is marked or carries the page as ?on=; a refused href in them has
 // no target, as in the article.
 func TestRenderLinksSourcesResolveFromTheirPage(t *testing.T) {
+	t.Parallel()
 	sv, rq := renderLinksWiki(t, map[string]string{"main/x": "# X\n"})
 	f := renderLinksFrom(t, "dev/notes/p.md")
 	env := &render.Env{Refuses: func(h string) bool { return place.RefusesHref(f, h) }}
@@ -112,6 +114,7 @@ func TestRenderLinksRenderFrom(t *testing.T) {
 // a raw HTML one's) have no target; from a page no one's (the zero From)
 // every page's href is refused.
 func TestRenderLinksFromTheirSpace(t *testing.T) {
+	t.Parallel()
 	sv, rq := renderLinksWiki(t, nil)
 	text := "[[x]] [out](../../main/x.md) <a href=\"../../main/y\">raw</a> [in](../z.md)\n"
 	got := sv.renderMdFrom(rq, text, RenderOpts{Page: "main/q"}, renderLinksFrom(t, "dev/notes/p.md"))
@@ -135,6 +138,7 @@ func TestRenderLinksFromTheirSpace(t *testing.T) {
 // at the doors by a page's name, a folder's or a revision's path. The
 // query's slugs (?on=, ?from=) are not checked here.
 func TestRenderLinksDecodedClimbIsRefusedAtTheDoors(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{layouttest.Space("dev", "notes/p"): "# P\n", "main/x": "# X\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:dev")
 	h := web(wk).NewHandler()

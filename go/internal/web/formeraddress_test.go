@@ -81,6 +81,7 @@ func formerAddressAs(s, slug string) string {
 // it is whatever .zone/redirects holds, a table that can't be read too:
 // the wiki starts, and the file stays as it is.
 func TestAFormerAddressAnswersAsOneThatNeverWas(t *testing.T) {
+	t.Parallel()
 	write := func(text string) func(string) error {
 		return func(path string) error { return os.WriteFile(path, []byte(text), 0o600) }
 	}
@@ -152,6 +153,7 @@ func formerAddressSame(t *testing.T, who string, do func(who, method, target str
 // A red link opens the editor of the page it names, told the page it was on
 // or where it leads from, also where a former address was spelled so.
 func TestARedLinkOpensItsEditor(t *testing.T) {
+	t.Parallel()
 	do := formerAddressAsk(t, formerAddressWiki(t, func(path string) error { return os.WriteFile(path, []byte(formerAddressTable), 0o600) }))
 	for query, want := range map[string]string{"": "", "?on=orchard/quince": "?on=orchard%2Fquince", "?from=group:orchard": "?from=group:orchard"} {
 		if w := do("alice", "GET", "/page/orchard/mulberry"+query); w.Code != http.StatusFound || w.Header().Get("Location") != "/edit/orchard/mulberry"+want {

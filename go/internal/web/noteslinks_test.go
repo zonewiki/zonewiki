@@ -87,6 +87,7 @@ func TestNotes6b2cFromTheirTask(t *testing.T) {
 // The API's ids name the tasks the user sees by their whole id, never
 // another's private one, an id of none, an id's start or ""; a list of ids not one per text is refused.
 func TestNotes6b2cNoteTasks(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	var shared1, private *access.Task

@@ -29,6 +29,7 @@ func team15aGet(t *testing.T, wk *wiki.Wiki, user, target string) *httptest.Resp
 // team: someone besides me uses the wiki; one who is disabled or waits for
 // approval is no one, a viewer is someone. Never for a visitor or no name.
 func TestTeamIsSomeoneElseInUse(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	sv := web(wk)
 	wikitest.WithUsers(t, wk, "alice")
@@ -64,6 +65,7 @@ func TestTeamIsSomeoneElseInUse(t *testing.T) {
 // team's doors are in the ? dialog only for a team, a: Assign only where
 // there is someone to assign to (not beside only a viewer).
 func TestTeamShowsOnThePage(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	alone := team15aGet(t, wk, "alice", "/help").Body.String()
@@ -89,6 +91,7 @@ func TestTeamShowsOnThePage(t *testing.T) {
 
 // The Changes' By filter is a team's: hidden for a user alone.
 func TestTeamChangesByFilter(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	storetest.GitOn(t, wk.Store)
@@ -104,6 +107,7 @@ func TestTeamChangesByFilter(t *testing.T) {
 // Before the naming the login asks for the wiki's password alone (no user
 // name), and the setup page, signed in with it, has its Sign out.
 func TestTeamWikiPasswordPagesKeepTheirForms(t *testing.T) {
+	t.Parallel()
 	_, _, h, cookie := gateWikiPassword(t)
 	login := gatesDo(t, h, "GET", "localhost", "/login", nil, nil)
 	if login.Code != http.StatusOK || strings.Contains(login.Body.String(), `name="username"`) {
@@ -122,6 +126,7 @@ func TestTeamWikiPasswordPagesKeepTheirForms(t *testing.T) {
 // Nothing writes a password for no name, the wiki's: not even a request
 // that got past the gate on a wiki not named yet.
 func TestTeamNoNamesPasswordIsNeverWritten(t *testing.T) {
+	t.Parallel()
 	wk, sv, _, _ := gateWikiPassword(t)
 	form := url.Values{"current": {"wiki-pw-1"}, "password": {"new-pw-123"}, "again": {"new-pw-123"}}
 	req := httptest.NewRequest("POST", "/password", strings.NewReader(form.Encode()))
@@ -136,6 +141,7 @@ func TestTeamNoNamesPasswordIsNeverWritten(t *testing.T) {
 // Usage is an admin's: no one else sees it, on a wiki without users and
 // without a login neither.
 func TestTeamUsageIsAnAdmins(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	sv := web(wk)
 	rq := sv.newReq(httptest.NewRequest("GET", "/usage", nil))
@@ -154,6 +160,7 @@ func TestTeamUsageIsAnAdmins(t *testing.T) {
 
 // A link found on a wiki not named yet meets the first-run gate.
 func TestTeamWelcomeLinkBeforeNaming(t *testing.T) {
+	t.Parallel()
 	_, _, h, _ := gateWikiPassword(t)
 	if w := gatesDo(t, h, "GET", "localhost", "/welcome/sometoken", nil, nil); !gateHeld(w) {
 		t.Errorf("/welcome before the naming: %d to %q", w.Code, w.Header().Get("Location"))
@@ -163,6 +170,7 @@ func TestTeamWelcomeLinkBeforeNaming(t *testing.T) {
 // The password's write itself refuses no name, whatever passwordOwner let
 // through: here settings that, wrongly, have a user called "".
 func TestTeamPasswordWriteRefusesNoName(t *testing.T) {
+	t.Parallel()
 	wk, sv, _, _ := gateWikiPassword(t)
 	wk.Store.Settings().Users = map[string]*wiki.User{"": {PasswordHash: people.HashPassword("wiki-pw-1")}}
 	form := url.Values{"current": {"wiki-pw-1"}, "password": {"new-pw-123"}, "again": {"new-pw-123"}}
@@ -180,6 +188,7 @@ func TestTeamPasswordWriteRefusesNoName(t *testing.T) {
 // the old wiki password before the naming has no user's password, so the
 // setup page's shortcuts dialog offers no link that answers 404.
 func TestT18bNoPasswordLinkWithoutAUsersPassword(t *testing.T) {
+	t.Parallel()
 	_, _, h, cookie := gateWikiPassword(t)
 	req := httptest.NewRequest("GET", "/setup", nil)
 	req.Host = "localhost"
@@ -196,6 +205,7 @@ func TestT18bNoPasswordLinkWithoutAUsersPassword(t *testing.T) {
 // offered (team): beside only a viewer too, who can be told but is no one
 // to assign to.
 func TestT18bFilterTooltipFollowsItsDoors(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	tip := func() string {

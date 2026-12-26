@@ -17,6 +17,7 @@ import (
 // line that some pages couldn't be read, which names no space, in the
 // place of "You're all caught up.".
 func TestUpdatesPastAnUnreadSpaceOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/m": "# M\n"})
 	wikitest.WithGroups(t, wk, nil, "alice", "bob:dev", "ann")
 	wk.Store.Settings().Users["ann"].Role = people.RoleAdmin

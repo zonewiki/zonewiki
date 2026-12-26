@@ -16,6 +16,7 @@ import (
 // on git a repository per space, on the SQLite store none (that store
 // keeps its own history, and a start of it sets up no git).
 func TestWikitestHelpersKeepTheWikiInItsStore(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	pages := map[string]string{"main/a": "# A\n", "~/alice/home/n": "# N\n"}
 	wk := wikitest.New(t, pages)

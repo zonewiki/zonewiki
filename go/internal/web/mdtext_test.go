@@ -36,6 +36,7 @@ func withUser(r *http.Request, name string) *http.Request {
 }
 
 func TestWikilinks(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	slugs := map[string]bool{"main/index": true, "main/notes/my-page": true, "main/secret": true, "main/Odd Name": true}
 	cases := map[string]string{
@@ -69,6 +70,7 @@ func TestWikilinks(t *testing.T) {
 
 // A table splits its rows at |, not a wikilink's.
 func TestWikilinkInTable(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	src := "| a | b |\n|---|---|\n| [[index|Home]] | [[x#S|y]] `p\\|q` |\n"
 	got := web(wk).markdown(nil, render.EscapeWikilinkPipes(src), &render.Env{Wikilink: web(wk).wikilinker(nil, map[string]bool{"main/index": true}, place.FromSpace("main"), "")}, false)
@@ -88,6 +90,7 @@ func TestWikilinkInTable(t *testing.T) {
 // Outside a table a wikilink's | stays as written: in raw HTML, an HTML
 // block, code, across a line break.
 func TestWikilinkPipesOnlyInTables(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	env := &render.Env{Wikilink: web(wk).wikilinker(nil, map[string]bool{"main/page": true}, place.FromSpace("main"), "")}
 	for src, want := range map[string]string{
@@ -106,6 +109,7 @@ func TestWikilinkPipesOnlyInTables(t *testing.T) {
 
 // A heading's id has a wikilink's label, as [[Page#Section]] makes it.
 func TestWikilinkInHeading(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	got := web(wk).markdown(nil, "## See [[index|the **home**]]\n", &render.Env{Wikilink: web(wk).wikilinker(nil, map[string]bool{"main/index": true}, place.FromSpace("main"), "")}, false)
 	if want := mdtext.SectionAnchor("See [[index|the **home**]]"); !strings.Contains(got, `id="`+want+`"`) || want != "see-the-home" {
@@ -115,6 +119,7 @@ func TestWikilinkInHeading(t *testing.T) {
 
 // Code is masked: [[…]] in it stays as written.
 func TestPrepareMasksCode(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	src := "`[[index]]` ``a`[[tasks:]]`b`` [[index]]\n```\n[[tasks:]] [[task:abcd1234]]\n```\n````x\n```\n[[index]]\n````\n"
 	text, embeds, refs := prepare(wk, src)
@@ -124,6 +129,7 @@ func TestPrepareMasksCode(t *testing.T) {
 	}
 }
 func TestPreparePlaceholders(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		wikitest.MustList(ph, t, wk, "", "work", false)
@@ -140,6 +146,7 @@ func TestPreparePlaceholders(t *testing.T) {
 
 // A page's own text like our tokens comes back as written.
 func TestTextLikeTokens(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	for _, in := range []string{"x \ue0005\ue001 y", "`code` \ue0000\ue001 \ue000١\ue001"} {
 		if text, _, _ := prepare(wk, in); text != in {

@@ -18,6 +18,7 @@ import (
 // by its title nor by its people. The names are handed on here as they were
 // listed before.
 func TestAViewNamesNoSpaceItsReaderWasTakenOff(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:zeta", "bob:dev,zeta", "carol:dev")
 	sv, alice := web(wk), access.AsUser("alice")
@@ -62,6 +63,7 @@ func TestAViewNamesNoSpaceItsReaderWasTakenOff(t *testing.T) {
 // Who can't sign in (any more) gets no names a task can be given to, nor
 // who writes in a main space that everyone reads.
 func TestAGoneUserIsGivenNoNamesToAssign(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	gitDoorSpaceFile(t, wk, place.MainSpaceFile, "members = everyone:reads, alice:owns\n")
 	wikitest.WithGroups(t, wk, nil, "alice", "bob") // the file taken up

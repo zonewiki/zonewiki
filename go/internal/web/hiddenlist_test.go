@@ -35,6 +35,7 @@ func hiddenListTask(t *testing.T) (*Server, *access.Task) {
 // Each view of a page or a search that names a task's list, for alice with
 // sharing off and on, by turns: what one is given never comes from the other.
 func TestAHiddenListIsNotNamedBesideItsTask(t *testing.T) {
+	t.Parallel()
 	sv, task := hiddenListTask(t)
 	views := map[string]func(rq *shared.Req) string{
 		"a task's chip in notes": func(rq *shared.Req) string {
@@ -75,6 +76,7 @@ func TestAHiddenListIsNotNamedBesideItsTask(t *testing.T) {
 // A refusal of the tasks' API says no list's name in sharing mode: the one
 // chosen was called "(hidden)", or isn't there to say whether it hides.
 func TestARefusalNamesNoListInSharingMode(t *testing.T) {
+	t.Parallel()
 	sv, _ := hiddenListTask(t)
 	_, err := sv.wk.Tasks.CreateTask(access.AsUser("alice"), jsonobj.Obj{"title": json.RawMessage(`"x"`), "list": json.RawMessage(`"layoffs"`)}, "")
 	for _, sharing := range []bool{true, false} { // one refusal said to both
@@ -94,6 +96,7 @@ func TestARefusalNamesNoListInSharingMode(t *testing.T) {
 
 // The settings route's refusal names no list in sharing mode either.
 func TestTheSettingsRouteNamesNoListInSharingMode(t *testing.T) {
+	t.Parallel()
 	sv, _ := hiddenListTask(t)
 	mux := http.NewServeMux()
 	sv.tasksRoutes(mux)
@@ -141,6 +144,7 @@ func unnamedLists(t *testing.T) (*wiki.Wiki, func(user, target string) string) {
 // where the user isn't in it or doesn't own it. bob owns Fruit club, which alice reads alone and which is
 // archived halfway; dev isn't his to own.
 func TestARefusalNamesNoSpaceInSharingMode(t *testing.T) {
+	t.Parallel()
 	wk, _ := unnamedLists(t)
 	wikitest.FileSettings(t, wk)
 	bob := access.AsUser("bob")
@@ -200,6 +204,7 @@ func TestARefusalNamesNoSpaceInSharingMode(t *testing.T) {
 // the page's space was archived, is refused without the space's name in
 // sharing mode.
 func TestARefusedUndoOrRestoreNamesNoSpaceInSharingMode(t *testing.T) {
+	t.Parallel()
 	wk, do := brokenPastWeb(t)
 	wikitest.FileSettings(t, wk)
 	bob := access.AsUser("bob")
@@ -236,6 +241,7 @@ func TestARefusedUndoOrRestoreNamesNoSpaceInSharingMode(t *testing.T) {
 // space, and of one set to Hide when sharing, that it isn't named unasked:
 // the rule the list switcher goes by. Asked without a request all are named.
 func TestTheBrowserIsToldWhichListsAreNotNamedUnasked(t *testing.T) {
+	t.Parallel()
 	wk, _ := unnamedLists(t)
 	sv, bob := web(wk), access.AsUser("bob")
 	lists := wk.Tasks.TaskLists(bob)
@@ -260,6 +266,7 @@ func TestTheBrowserIsToldWhichListsAreNotNamedUnasked(t *testing.T) {
 // My tasks links to the lists left out of it, but in sharing mode, where the
 // line reads as with none left out.
 func TestMyTasksNamesNoListLeftOutWhileSharing(t *testing.T) {
+	t.Parallel()
 	_, get := unnamedLists(t)
 	line := func(who string) string {
 		t.Helper()
@@ -282,6 +289,7 @@ func TestMyTasksNamesNoListLeftOutWhileSharing(t *testing.T) {
 // of a private or made space is named in sharing mode neither in words nor in
 // a link; the main space's is.
 func TestAPageNamesNoSpacesListBesideItsTaskWhileSharing(t *testing.T) {
+	t.Parallel()
 	wk, _ := unnamedLists(t)
 	sv, bob := web(wk), access.AsUser("bob")
 	for ref, named := range map[string]bool{"herbs": true, "layoffs": false, "private/diary": false, "dev/plum": false} {

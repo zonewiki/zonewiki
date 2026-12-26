@@ -9,6 +9,7 @@ import (
 // wiki's guide pulls in is the main space's: its crumb leads to main's
 // folder, and its Move folder… dialog opens on main and the folder's path.
 func TestAFoldersViewIsItsPlacesNotAPulledPages(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWiki(t, map[string]string{
 		"main/wiki-guide": "# Guide\n\n@notes/page.md\n", "main/notes/page": "# Page\n", "main/notes/x": "# X\n",
 	})

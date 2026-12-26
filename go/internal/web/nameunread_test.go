@@ -47,6 +47,7 @@ func nameUnreadAnswer(w *httptest.ResponseRecorder) string {
 // dev and a visitor get what they got with dev whole, byte for byte, which
 // is what a space that isn't there gives.
 func TestAPageThatCantBeReadIsSaidToWhoSeesItsSpace(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a folder no one can read")
 	wk, do := brokenPastWeb(t)
 	ask := func(user string, i int, slug string) *httptest.ResponseRecorder {
@@ -92,6 +93,7 @@ func TestAPageThatCantBeReadIsSaidToWhoSeesItsSpace(t *testing.T) {
 // a failure in either store, never a wrong name or a page not there, and
 // his save of it is refused.
 func TestAPageUnreadIsNeverMissingOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, do := brokenPastWeb(t)
 	wikitest.Unlisted(t, wk, "dev", "dev/p")
 	for _, target := range []string{"/page/dev/p", "/api/page-preview/dev/p"} {
@@ -110,6 +112,7 @@ func TestAPageUnreadIsNeverMissingOnSQLiteToo(t *testing.T) {
 // With dev's git objects gone its pages are still files: bob's view and
 // preview say nothing of a wrong name or a page not there.
 func TestAPageOfASpaceWithoutItsObjectsIsNotMissing(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "git's objects gone")
 	wk, do := brokenPastWeb(t)
 	brokenPastBreak(t, wk)
@@ -124,6 +127,7 @@ func TestAPageOfASpaceWithoutItsObjectsIsNotMissing(t *testing.T) {
 // Where a link is on the way in a space that can be read, the name is a bad
 // one, as before, to the view and to a save.
 func TestALinkOnAPagesWayIsStillABadName(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a link")
 	wk, do := brokenPastWeb(t)
 	if err := os.Symlink(t.TempDir(), filepath.Join(wk.Store.Cfg.Data, "dev", "link")); err != nil {

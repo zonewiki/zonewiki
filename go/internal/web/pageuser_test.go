@@ -205,6 +205,7 @@ func TestAnotherUsersPageNotesNothingOfTheSessionsUser(t *testing.T) {
 // sender holds it back: a session signed out meanwhile isn't renewed, and who
 // was a viewer isn't let through as someone the settings don't know.
 func TestASessionEndedWhileTheFirstFieldComesWritesNothing(t *testing.T) {
+	t.Parallel()
 	password := people.HashPassword("a-password-1")
 	bob := "[user bob]\npassword = " + password + "\nrole = admin\n"
 	for what, end := range map[string]func(sv *Server, file string, cookie *http.Cookie){
@@ -326,6 +327,7 @@ func TestWhosePageMayWrite(t *testing.T) {
 // text without copying it first: an editor's copies go as the next user's page
 // loads.
 func TestTheRefusalsWordsAreTrueWhoeverIsSignedIn(t *testing.T) {
+	t.Parallel()
 	for named, want := range map[string]string{
 		"alice": "Not saved: you’re no longer signed in as alice in this browser. Sign in as alice in another tab, then try again here.",
 		"<b>":   "Not saved: you’re no longer signed in in this browser. Sign in in another tab, then try again here.",
@@ -346,6 +348,7 @@ func TestTheRefusalsWordsAreTrueWhoeverIsSignedIn(t *testing.T) {
 // An assistant's upload comes with its token, not from a page: no user of
 // a page is asked.
 func TestATokensUploadNamesNoPagesUser(t *testing.T) {
+	t.Parallel()
 	_, h, _ := editorChoiceWiki(t, "")
 	w := gatesDo(t, h, "POST", "localhost", "/api/upload", http.Header{"Authorization": {"Bearer alices-token"}}, url.Values{})
 	if strings.Contains(w.Body.String(), "in this browser") || w.Code == http.StatusUnauthorized || w.Code == http.StatusFound {
@@ -356,6 +359,7 @@ func TestATokensUploadNamesNoPagesUser(t *testing.T) {
 // The header is the request's to make up: what is no user's name isn't
 // said back.
 func TestTheRefusalRepeatsOnlyAUsersName(t *testing.T) {
+	t.Parallel()
 	r := httptest.NewRequest("POST", "/api/tasks", nil)
 	for named, repeated := range map[string]bool{"alice": true, "<b>alice</b>": false, "Alice Smith": false, "a\"b": false} {
 		r.Header[pageUserHeader] = []string{named}
@@ -370,6 +374,7 @@ func TestTheRefusalRepeatsOnlyAUsersName(t *testing.T) {
 // The header is asked before the form, whose body it leaves alone; in a form
 // only the first field names the page's user, and the first of two.
 func TestWhereAWriteNamesItsPagesUser(t *testing.T) {
+	t.Parallel()
 	const pairs = "application/x-www-form-urlencoded"
 	unread := httptest.NewRequest("POST", "/api/tasks", pageUserUnread{t})
 	unread.Header.Set("Content-Type", pairs)
@@ -425,6 +430,7 @@ func TestWhereAWriteNamesItsPagesUser(t *testing.T) {
 // A route reads what was sent, byte for byte, whatever its start was asked
 // for, and no more than peekMax was read before it.
 func TestARouteReadsTheWholeFormAfterTheName(t *testing.T) {
+	t.Parallel()
 	const pairs = "application/x-www-form-urlencoded"
 	long := strings.Repeat("Long text. ", peekMax)
 	form := func(parts bool, fields ...string) [2]string {
@@ -476,6 +482,7 @@ func TestARouteReadsTheWholeFormAfterTheName(t *testing.T) {
 // send the form again; a script gets the words of a script's write. Neither
 // says who is signed in, nor whether anyone is.
 func TestARefusedFormSaysHowToSendItAgain(t *testing.T) {
+	t.Parallel()
 	const page = "text/html,application/xhtml+xml,*/*;q=0.8"
 	for _, c := range []struct {
 		what, accept, dest string

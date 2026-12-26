@@ -25,6 +25,7 @@ import (
 // handler, called as tasksRoute calls it, refuses as invalid (a 400 with
 // {"error": …}) in the words tasks.js shows, and the task stays as it was.
 func TestTaskRouteRefusesItsRequest(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	task, err := wk.Tasks.CreateTask(access.AsUser("alice"), jsonobj.Obj{
@@ -71,6 +72,7 @@ func TestTaskRouteRefusesItsRequest(t *testing.T) {
 // by it, as one task's update does: what was made from the one read (its
 // tags, say, put back by an undo) never goes to the other's.
 func TestABatchUpdateChangesTheTaskReadByItsID(t *testing.T) {
+	t.Parallel()
 	const id = "0a1b2c3d-0000-4000-8000-0000000000e1"
 	alice := access.AsUser("alice")
 	for name, more := range map[string]string{"open": "", "closed": `,"closed_at":"2099-01-01T00:00:00Z"`} {
@@ -102,6 +104,7 @@ func TestABatchUpdateChangesTheTaskReadByItsID(t *testing.T) {
 // first that can be, and the other stays, in its file: also where the one
 // is a keep task, which stays open, and the other isn't.
 func TestABatchCompleteKeepsTheOtherOwnersTask(t *testing.T) {
+	t.Parallel()
 	const id, kept, shut = "0a1b2c3d-0000-4000-8000-0000000000e1", `,"keep":true`, `,"closed_at":"2099-01-01T00:00:00Z"`
 	shared, own := taskmodel.SharedOwner(), taskmodel.UserOwner("alice")
 	for name, c := range map[string]struct{ body, main, mine, wantMain, wantMine string }{
@@ -144,6 +147,7 @@ func TestABatchCompleteKeepsTheOtherOwnersTask(t *testing.T) {
 // A batch update that moves an archived task to a space with another of its
 // id in the same month's archive is refused, both kept.
 func TestABatchMoveOntoAnArchivedTaskOfTheSameIDIsRefused(t *testing.T) {
+	t.Parallel()
 	wk := gardenWiki(t)
 	storetest.GitOn(t, wk.Store, "garden")
 	batchMoveSameID(t, wk)
@@ -197,6 +201,7 @@ func batchMoveSameID(t *testing.T, wk *wiki.Wiki) {
 // A batch's add_tags and remove_tags change each task's tags as the write
 // finds them, as one task's update does: the undo of a bulk tag.
 func TestBatchUpdateChangesTheTagsEachTaskHas(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	alice := access.AsUser("alice")

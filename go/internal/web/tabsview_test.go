@@ -71,6 +71,7 @@ func tabsViewSave(t *testing.T, wk *wiki.Wiki, who asker.Asker, s tasksyntax.Tab
 // with the set's text and whose it is for the settings' save; an embed of
 // a list shows its own, here the default.
 func TestMyTasksShowsItsSavedTabs(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	alice := access.AsUser("alice")
@@ -104,6 +105,7 @@ func TestMyTasksShowsItsSavedTabs(t *testing.T) {
 // space (a connection not given it, a visitor) gets none of everyone's,
 // not even a name, and the default in their place.
 func TestAllTasksMergesEveryonesTabsWithOnesOwn(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wk.Store.Settings().Users["bob"].Role = people.RoleAdmin
@@ -166,6 +168,7 @@ func TestAllTasksMergesEveryonesTabsWithOnesOwn(t *testing.T) {
 // (TabsRefused): not to a read-only connection, nor My tasks' to one with
 // no own registry, who is shown the default and no set to save.
 func TestTabsWhoseIsWhatASavePasses(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wk.Store.Settings().Users["bob"].Role = people.RoleAdmin
@@ -203,6 +206,7 @@ func TestTabsWhoseIsWhatASavePasses(t *testing.T) {
 // no saved set the default (from My tasks' old labels where he has them), and one with no own registry the default with
 // nothing to save. view= naming a tab of the drawn set opens on it.
 func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol", "dave")
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
@@ -249,6 +253,7 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 // data-tabs-whose "inbox" says; an embed of All tasks on a page draws All
 // tasks' stored sets (everyone's, then one's own), not the default.
 func TestTabsViewInboxAndAllTasksEmbed(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wk.Store.Settings().Users["bob"].Role = people.RoleAdmin
@@ -365,6 +370,7 @@ func listTabsViewOf(sv *Server, rq *shared.Req, ref string, embed bool) string {
 // data-tabs-whose says what the saves allow (own: who may write their own
 // registry; shared: who manages it). One user's own tabs reach no one else.
 func TestAListDrawsItsTabsThenOnesOwn(t *testing.T) {
+	t.Parallel()
 	_, sv := listTabsViewSetup(t)
 	for _, c := range []struct {
 		who          asker.Asker
@@ -411,6 +417,7 @@ func TestAListDrawsItsTabsThenOnesOwn(t *testing.T) {
 // /tasks or in an embed. That ListTabs leaves them out and SetOwnListTabs
 // refuses is internal/tasks' (TestOwnListTabsOfAPrivateList).
 func TestAPrivateListsTabsAreTheListsAlone(t *testing.T) {
+	t.Parallel()
 	wk, sv := listTabsViewSetup(t)
 	listTabsViewOwn(t, wk, "alice", "private/journal", "Stale=#stale")
 	alice := access.AsUser("alice")
@@ -429,6 +436,7 @@ func TestAPrivateListsTabsAreTheListsAlone(t *testing.T) {
 // data-tabs-list; a registry of one's own that can't be read draws none of
 // one's own tabs, and never another's.
 func TestAListsTabsReachOnlyItsSeers(t *testing.T) {
+	t.Parallel()
 	wk, sv := listTabsViewSetup(t)
 	for _, c := range []struct {
 		name string
@@ -473,6 +481,7 @@ func TestAListsTabsReachOnlyItsSeers(t *testing.T) {
 // tasks: without the marker the browser would save its settings as All
 // tasks', everyone's.
 func TestTabsViewInboxMarkers(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
@@ -500,6 +509,7 @@ func TestTabsViewInboxMarkers(t *testing.T) {
 // list=none names the Inbox too: its embed draws the reader's Inbox tabs,
 // and a view of it off a page takes the Inbox's settings.
 func TestTabsViewInboxNone(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	alice := access.AsUser("alice")
@@ -524,6 +534,7 @@ func TestTabsViewInboxNone(t *testing.T) {
 // and nothing else is: the browser saves to All tasks on that marker alone,
 // never for want of another.
 func TestSettingsAllMarksAllTasksAlone(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
@@ -550,6 +561,7 @@ func TestSettingsAllMarksAllTasksAlone(t *testing.T) {
 // asker is an admin with My tasks, so a view taken for All tasks' would
 // draw a dialog: nil is the own views' check, not All tasks'.
 func TestSettingsOwnViewsNeedAPrivateFolder(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
@@ -577,6 +589,7 @@ func TestSettingsOwnViewsNeedAPrivateFolder(t *testing.T) {
 // default (Open alone) as everyone's set, so a first tab for Everyone is
 // added after Open and saved against it (never "Open once").
 func TestAllTasksFirstSharedTabStartsFromTheDefault(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
@@ -603,6 +616,7 @@ func TestAllTasksFirstSharedTabStartsFromTheDefault(t *testing.T) {
 // that it may not be named, and only there; a name no list has (or whose
 // registry couldn't be read, which looks the same) isn't said either.
 func TestAHiddenListIsNotNamedInSharingMode(t *testing.T) {
+	t.Parallel()
 	wk, sv := listTabsViewSetup(t)
 	alice := access.AsUser("alice")
 	on := func(sharing bool) bool {
@@ -641,6 +655,7 @@ func TestAHiddenListIsNotNamedInSharingMode(t *testing.T) {
 // nothing; in sharing mode none does, as the words may name a list that
 // hides when sharing.
 func TestAFilterTabSaysItsFilterOnHover(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	alice := access.AsUser("alice")

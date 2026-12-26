@@ -58,6 +58,7 @@ func partHeader(dest string) http.Header { return http.Header{"Sec-Fetch-Dest": 
 // there to give one (partGivers). A page's own request (document), a
 // script's (empty) and one that doesn't say reach each route as ever.
 func TestAPartOfAPageComesFromItsRoutesAlone(t *testing.T) {
+	t.Parallel()
 	_, ask := partWiki(t)
 	refusal := partRefused + "\n"
 	hole := regexp.MustCompile(`\{[^}]*\}`)
@@ -97,6 +98,7 @@ func TestAPartOfAPageComesFromItsRoutesAlone(t *testing.T) {
 // own files come to an <img>, a frame, a style and a script as they do to
 // a request that doesn't say; not to who doesn't see their place.
 func TestThePartsOfAPageStillCome(t *testing.T) {
+	t.Parallel()
 	wk, ask := partWiki(t)
 	for folder, text := range map[string]string{layouttest.Space("dev"): "dev's", layouttest.Main: "main's", layouttest.Own("alice"): "hers"} {
 		wikitest.ByHand(t, wk, layouttest.Uploads(folder, "pic.png"), &text)
@@ -126,6 +128,7 @@ func TestThePartsOfAPageStillCome(t *testing.T) {
 // The refusal is the same for a space and a page that are there and that
 // aren't, and to someone not signed in.
 func TestAPartRefusedSaysNothingOfThePlace(t *testing.T) {
+	t.Parallel()
 	wk, ask := partWiki(t)
 	h := web(wk).NewHandler()
 	for _, path := range []string{"/groups/dev", "/groups/none", "/page/main/index", "/page/main/none", "/private/none", "/nowhere"} {
@@ -142,6 +145,7 @@ func TestAPartRefusedSaysNothingOfThePlace(t *testing.T) {
 // view, and the home, told as made by the reader, said so to its writer.
 // Opened, the address makes the home.
 func TestAnImageOfASpaceMakesNoHome(t *testing.T) {
+	t.Parallel()
 	_, ask := partWiki(t)
 	told := func() bool { // what bob, the page's writer, reads in Changes
 		t.Helper()
@@ -168,6 +172,7 @@ func TestAnImageOfASpaceMakesNoHome(t *testing.T) {
 // An image request for a watched page isn't a look at it: its news stays
 // on the reader's Updates until the page is opened.
 func TestAnImageOfAPageLeavesItsNewsUnread(t *testing.T) {
+	t.Parallel()
 	wk, ask := partWiki(t)
 	plans := "# Plans\n"
 	wikitest.LandTexts(t, wk, "bob", "Add the plans", map[string]*string{"main/plans.md": &plans})

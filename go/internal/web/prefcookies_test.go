@@ -13,6 +13,7 @@ import (
 // whole, as the browser takes it: over https under its __Host- name with
 // Secure, Path=/ and no Domain, over http under its own; "" clears it.
 func TestEveryPrefCookieIsSetForItsScheme(t *testing.T) {
+	t.Parallel()
 	for _, pref := range prefCookies {
 		age, httpOnly := "", "; HttpOnly"
 		if pref.maxAge > 0 {
@@ -44,6 +45,7 @@ func TestEveryPrefCookieIsSetForItsScheme(t *testing.T) {
 // preference the browser sent that isn't said to stay, over https under its
 // plain name as well, and leaves the others.
 func TestPrefCookiesGoWithTheSession(t *testing.T) {
+	t.Parallel()
 	for _, https := range []bool{true, false} {
 		r := httptest.NewRequest("GET", "/", nil)
 		if https {

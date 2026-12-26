@@ -70,6 +70,7 @@ func hiddenUncommittedWiki(t *testing.T) (wk *wiki.Wiki, ask func(method, path, 
 // same, but no page not for sharing, and neither its answer nor Changes
 // after it names one.
 func TestUncommittedFilesNotForSharingAreANumber(t *testing.T) {
+	t.Parallel()
 	_, ask := hiddenUncommittedWiki(t)
 	for _, name := range append([]string{"quincepage"}, hiddenUncommittedFiles...) {
 		if _, body := ask("GET", "/uncommitted", "0"); !strings.Contains(body, name) || strings.Contains(body, "not for sharing") || strings.Contains(body, "data-not-shared") {
@@ -113,6 +114,7 @@ func TestUncommittedFilesNotForSharingAreANumber(t *testing.T) {
 // Where nothing but files not for sharing is uncommitted, the list says so
 // and has its button; to who may commit none of them it has none.
 func TestOnlyFilesNotForSharingUncommitted(t *testing.T) {
+	t.Parallel()
 	wk, ask := hiddenUncommittedWiki(t)
 	if code, body := ask("POST", "/api/commit-all", "0"); code != http.StatusOK {
 		t.Fatal(code, body)
@@ -135,6 +137,7 @@ func TestOnlyFilesNotForSharingUncommitted(t *testing.T) {
 // All's answer, and holds up none of those the list names. Those committed
 // before it are counted, one not for sharing too.
 func TestCommitAllFailingNamesNoFileNotForSharing(t *testing.T) {
+	t.Parallel()
 	wk, ask := hiddenUncommittedWiki(t)
 	wk.Store.Settings().NoshareFolder = []string{"dev/", "main/quince:2026/", "~/alice/"}
 	text := "text"

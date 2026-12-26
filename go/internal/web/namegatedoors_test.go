@@ -171,6 +171,7 @@ func probeDoorsThere(data string) map[string]bool {
 // private places as narrowed alice asks them, and bob's own, none made,
 // as bob does.
 func TestNoDoorTellsAMadeSpaceFromNone(t *testing.T) {
+	t.Parallel()
 	wk, pr := wikitest.ProbeWiki(t)
 	// An answer that says the time (/api/tasks/export's exported_at) says
 	// the same one at the three states: the clock moves between the rows only.
@@ -312,6 +313,7 @@ func probeDoorsAsk(t *testing.T, s *spacedDoorsSide, narrowed http.Handler, row 
 // probe's triples, and of a note in each home, is the wiki's; alice's
 // connection given the main space alone's too.
 func TestAnUnseenPlacesViewIsTheWikis(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ProbeWiki(t)
 	sv := web(wk)
 	for _, tr := range probetest.Triples {

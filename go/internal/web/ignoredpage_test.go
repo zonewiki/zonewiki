@@ -76,6 +76,7 @@ func TestAPageGitIgnoresSaysThatNoVersionsAreKept(t *testing.T) {
 // Commit of a page git ignores is refused with that, of any other page
 // that is as committed as before; git failing claims neither.
 func TestCommitOfAFileGitIgnoresSaysSo(t *testing.T) {
+	t.Parallel()
 	_, sv := ignoredPageWiki(t)
 	commit := func(rel string) (int, string) {
 		r := withUser(httptest.NewRequest("POST", "/api/commit-file", strings.NewReader(`{"filepath": "`+rel+`"}`)), "alice")
@@ -102,6 +103,7 @@ func TestCommitOfAFileGitIgnoresSaysSo(t *testing.T) {
 // Who may only read a page isn't told that git ignores it by a commit
 // they couldn't make: the answer is that of any file, there or not.
 func TestCommitOfAFileGitIgnoresTellsAReaderNothing(t *testing.T) {
+	t.Parallel()
 	wk, sv := ignoredPageWiki(t)
 	wk.Store.Settings().Users["vera"] = &people.User{Name: "vera", Role: "viewer"}
 	for _, rel := range []string{"main/hidden.md", "main/no-such-page.md"} {
@@ -146,6 +148,7 @@ func TestDeleteOfAPageGitIgnoresPromisesNoRestore(t *testing.T) {
 // Restore this version says that the text there now is lost, not that it
 // stays in the history, of a page git ignores since it was committed.
 func TestRestoreOverATextGitIgnoresPromisesNoVersionOfIt(t *testing.T) {
+	t.Parallel()
 	wk, sv := ignoredPageWiki(t)
 	sha := wikitest.HeadSHA(t, wk, "main")
 	question := func() string {
@@ -170,6 +173,7 @@ func TestRestoreOverATextGitIgnoresPromisesNoVersionOfIt(t *testing.T) {
 // Delete… of the wiki's guide promises its history to who sees it, not to
 // an admin outside the main space.
 func TestDeleteOfTheGuideOutsideMainPromisesNoRestoreOfOnesOwn(t *testing.T) {
+	t.Parallel()
 	wk, sv := draftNoteWiki(t, map[string]string{"main/wiki-guide": "# Guide\n"})
 	main := filepath.Join(store.StateDirIn(wk.Store.Cfg.Data), people.SpaceFilesDir, place.MainSpaceFile)
 	if err := os.WriteFile(main, []byte("members = alice:owns\n"), 0o600); err != nil {

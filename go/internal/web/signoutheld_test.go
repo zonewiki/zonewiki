@@ -112,6 +112,7 @@ func TestASignOutHeldMeanwhileThatCantBeWrittenYet(t *testing.T) {
 // fails the write: the file stays, rather than an empty one in its place,
 // and the sign-out isn't taken as written.
 func TestASignOutBesideATimeThatCantBeWrittenLeavesTheFile(t *testing.T) {
+	t.Parallel()
 	d := newUnreadSignOuts(t)
 	odd := `{"an-id": "2999-01-02T03:04:05+24:00"}`
 	d.damage(odd)

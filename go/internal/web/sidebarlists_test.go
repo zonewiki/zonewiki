@@ -46,6 +46,7 @@ func sidebarLists(body string) (lists string, ok bool) {
 // archived space's too; the pins to drag for who may pin. Every other view has My tasks, or All tasks, and
 // the view last shown.
 func TestTheSidebarHasTheTaskListsOnTheTasksPageAlone(t *testing.T) {
+	t.Parallel()
 	wk, do := brokenPastWeb(t)
 	bob := access.AsUser("bob")
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -77,7 +78,6 @@ func TestTheSidebarHasTheTaskListsOnTheTasksPageAlone(t *testing.T) {
 	check("bob, sharing", "/tasks", "My tasks · [All tasks]", false)
 	check("alice", "/tasks", "[All tasks] · zeta / seeds+ · hush · team", false)
 	check("dana", "/tasks?list=mine", "[My tasks] · Inbox* · All tasks · hush · team", true)
-	wikitest.Set(t, &people.ReloadEvery, 0)
 	gitDoorSpaceFile(t, wk, "dev", "title = Moonlit quince\narchived = yes\nmembers = bob:owns\n")
 	check("bob", "/tasks", "My tasks · Inbox* · [All tasks] · team · zeta / seeds+ · Moonlit quince / plum+ · Private / diary* · hush", true)
 	for _, who := range []string{"bob", "alice", "dana", ""} {
@@ -99,6 +99,7 @@ func TestTheSidebarHasTheTaskListsOnTheTasksPageAlone(t *testing.T) {
 // reads the same with any of them, with none and on the page of one, so not
 // even that there is one shows. The main space's are named as ever.
 func TestTheListSwitcherFoldsTheSpacesListsWhileSharing(t *testing.T) {
+	t.Parallel()
 	wk, do := brokenPastWeb(t)
 	makeLists := func(private bool, group string, names ...string) {
 		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -172,6 +173,7 @@ func TestTheListSwitcherFoldsTheSpacesListsWhileSharing(t *testing.T) {
 // find field: open when the page shows one of them, shut for a pin, a view
 // or all tasks; fewer are open too where nothing is pinned.
 func TestManyTaskListsAreFoldedInTheSidebar(t *testing.T) {
+	t.Parallel()
 	places := make([]TaskPlace, moreFilterFrom)
 	for _, c := range []struct {
 		more       TasksMore
@@ -200,6 +202,7 @@ func TestManyTaskListsAreFoldedInTheSidebar(t *testing.T) {
 // one its reader sees now, called as on the Tasks page; while sharing none
 // hidden, and no list but the main space's. On /tasks without a list the first line is the view's.
 func TestTheSidebarHasTheLastTaskViewEverywhere(t *testing.T) {
+	t.Parallel()
 	wk, _ := brokenPastWeb(t)
 	h := web(wk).NewHandler()
 	at := func(who, path, cookies string) (string, string) {

@@ -368,6 +368,7 @@ func TestASettingOfTheWikiSavedOverIsNotSaidDone(t *testing.T) {
 
 // What the Wiki tab sets back to its default is looked for as well.
 func TestASettingOfTheWikiTakenBackIsSaidDone(t *testing.T) {
+	t.Parallel()
 	for name, form := range map[string]url.Values{"timezone": {"timezone": {""}}, "listed-spaces": {"listed": {"yes"}}, "editor": {"editor": {people.EditorMarkdown}}} {
 		_, post := savedOverWiki(t, savedOverChange{by: "bob", path: "/admin/wiki/" + name, form: form, before: func(f *settingsfile.File) {
 			f.Set("", "timezone", "Europe/Vienna")

@@ -7,6 +7,7 @@ import "testing"
 // folder/ say it; nothing where the reader may not watch, without a menu,
 // or in the editor.
 func TestWatchMarkOfFollowsTheMenu(t *testing.T) {
+	t.Parallel()
 	menu := func(watches, watching bool, by string) *pageMenuView {
 		return &pageMenuView{Watches: watches, Watching: watching, WatchedBy: by}
 	}

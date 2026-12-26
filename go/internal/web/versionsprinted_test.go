@@ -16,6 +16,7 @@ import (
 // comes back to with the whole id (undone) or the first 12 of what was
 // asked (undo_refused), each with the store.
 func TestVersionsPrintedOnASpacesStore(t *testing.T) {
+	t.Parallel()
 	wk, first, head := versionDoorsWiki(t)
 	h := gateSignedIn(t, wk)
 	_, hist := versionDoorsGet(h, "/history/main/p")
@@ -57,6 +58,7 @@ func TestVersionsPrintedOnASpacesStore(t *testing.T) {
 // token: <hash>@<space> where the change is kept in a space's store, the
 // bare hash on the one store "".
 func TestVersionsPrintedChangesUndoFieldsCarryTheStore(t *testing.T) {
+	t.Parallel()
 	id := storage.Version(strings.Repeat("3f2a9c1", 5) + "abcde")
 	for _, c := range []struct {
 		key  storage.StoreKey
@@ -80,6 +82,7 @@ func TestVersionsPrintedChangesUndoFieldsCarryTheStore(t *testing.T) {
 // version by its bare hash, a page door's form, also where the page is
 // kept in a space's store: the space is in the page's address beside it.
 func TestVersionsPrintedPageLinksAreBareInASpacesStore(t *testing.T) {
+	t.Parallel()
 	ids := []storage.Version{storage.Version(strings.Repeat("a1", 20)), storage.Version(strings.Repeat("b2", 20)), storage.Version(strings.Repeat("c3", 20))}
 	entries := make([]wiki.GitEntry, len(ids))
 	rows := make([]historyRow, len(ids))

@@ -15,6 +15,7 @@ import (
 // work. No try is counted, whatever the number, and once the file is mended
 // the link opens. The Users tab says that the open links can't be read.
 func TestLinksThatCantBeReadAreNotNoLinks(t *testing.T) {
+	t.Parallel()
 	wk := raceWiki(t)
 	sv := web(wk)
 	h := sv.NewHandler()

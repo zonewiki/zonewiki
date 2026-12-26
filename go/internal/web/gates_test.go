@@ -58,6 +58,7 @@ func gatesFrom(h http.Handler, peer string) http.Handler {
 // Refused is 400, a page asked from this machine too, as a rebound name's
 // request is; let in, /api/health answers 200.
 func TestHostAllowedDecides(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name, config string
 		remote       bool
@@ -113,6 +114,7 @@ func TestHostAllowedDecides(t *testing.T) {
 // write's Origin must be https too: a page on http:// of the same host,
 // which a network attacker may serve, can't write.
 func TestCrossSiteHTTPSOrigin(t *testing.T) {
+	t.Parallel()
 	const host = "wiki.example.org"
 	for _, c := range []struct {
 		proto, origin string
@@ -148,6 +150,7 @@ func TestCrossSiteHTTPSOrigin(t *testing.T) {
 // "null", is refused (403) on every writing method; no Origin (curl), a
 // read, or Zonewiki's own origin passes.
 func TestCrossSiteDecides(t *testing.T) {
+	t.Parallel()
 	const host = "localhost:5080"
 	for _, c := range []struct {
 		method, origin string
@@ -210,6 +213,7 @@ func TestCrossSiteDecides(t *testing.T) {
 // A link's ping (hyperlink auditing) is known by its headers or its type,
 // in any case and with parameters; a type that only starts like it isn't one.
 func TestIsPingDecides(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		header http.Header
 		ping   bool
@@ -257,6 +261,7 @@ func TestIsPingDecides(t *testing.T) {
 // and /mcp, OAuth, sign-up and the welcome page, is sent to /setup (a
 // page) or refused (anything else).
 func TestSetupExemptDecides(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "")
 	sv := web(wk)
 	if !needsSetup(wk.Store.Settings()) {
@@ -325,6 +330,7 @@ func TestSetupExemptDecides(t *testing.T) {
 // /setup once the wiki has users, an old no-login line beside them or
 // not, sends the browser home: the form never answers there.
 func TestSetupRouteClosedSendsHome(t *testing.T) {
+	t.Parallel()
 	for name, config := range map[string]string{
 		"user":          "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n",
 		"user no-login": "no-login = yes\n[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n",
@@ -364,6 +370,7 @@ func gatesLogin(t *testing.T, h http.Handler, user, password string) *httptest.R
 // password to sign in with), anything else is refused, and /setup shows
 // its form.
 func TestNoLoginLineOpensNothing(t *testing.T) {
+	t.Parallel()
 	for _, config := range []string{"no-login = yes\n", "no-login = no\n", ""} {
 		wk, _ := wikitest.ConfigWiki(t, config)
 		if !needsSetup(wk.Store.Settings()) {
@@ -386,6 +393,7 @@ func TestNoLoginLineOpensNothing(t *testing.T) {
 // The wiki's password (no users) is checked whatever name the form sends;
 // a wrong one gets no session, and past five the right one waits (429).
 func TestLoginWithTheWikisPassword(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	h := web(wk).NewHandler()
@@ -408,6 +416,7 @@ func TestLoginWithTheWikisPassword(t *testing.T) {
 // user's (case and spaces dropped); whatever is no user name counts as
 // one key, "?", so made-up names can't each get five tries of their own.
 func TestLoginAccountKeys(t *testing.T) {
+	t.Parallel()
 	keyOf := func(s *wiki.Settings, name string) string {
 		req := httptest.NewRequest("POST", "/login", strings.NewReader(url.Values{"username": {name}}.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -513,6 +522,7 @@ func gateWikiPassword(t *testing.T) (*wiki.Wiki, *Server, http.Handler, *http.Co
 // too: not for an assistant's upload or download, nor at /mcp
 // (TestALeftoverWikiTokenLoadsAndOpensNothing).
 func TestGateRefusesTheWikisTokenBeforeNaming(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "mcp-token = "+people.HashToken("wiki-token-1")+"\n")
 	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Main)), 0o755); err != nil {
 		t.Fatal(err)
@@ -533,6 +543,7 @@ func TestGateRefusesTheWikisTokenBeforeNaming(t *testing.T) {
 // both the same): the wiki loads its settings and starts, and the token
 // opens nothing, neither at /mcp nor as an asker.
 func TestALeftoverWikiTokenLoadsAndOpensNothing(t *testing.T) {
+	t.Parallel()
 	for _, text := range []string{"mcp-token = wiki-token-1\n", "mcp-token = " + people.HashToken("wiki-token-1") + "\n",
 		"mcp-token = " + people.HashToken("wiki-token-1") + "\nmcp-read-token = " + people.HashToken("wiki-token-1") + "\n"} {
 		wk, _ := wikitest.ConfigWiki(t, text)
@@ -556,6 +567,7 @@ func TestALeftoverWikiTokenLoadsAndOpensNothing(t *testing.T) {
 // wiki's old token (a wiki not yet named) is no way in, neither at /mcp
 // nor for an upload or download (tokenRequest), which commits.
 func TestATokenNeverActsAsNoUser(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "mcp-token = "+people.HashToken("wiki-token-1")+"\n")
 	sv := web(wk)
 	req := httptest.NewRequest("POST", "/api/upload", nil)
@@ -580,6 +592,7 @@ func TestATokenNeverActsAsNoUser(t *testing.T) {
 // A wiki with only its own password has no OAuth, and no connection of
 // "" counts as one that may be, behind the gate too.
 func TestNoConnectionWithoutAUser(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
 	if s := wk.Store.Settings(); oauthOn(s) || validGrantUser(s, "") {
 		t.Errorf("without users: OAuth on %v, a connection of \"\" valid %v", oauthOn(s), validGrantUser(s, ""))
@@ -590,6 +603,7 @@ func TestNoConnectionWithoutAUser(t *testing.T) {
 // tokens, and the one signed in with the password reaches no OAuth
 // screen, before the naming.
 func TestGateRefusesOAuthBeforeNaming(t *testing.T) {
+	t.Parallel()
 	wk, sv, h, cookie := gateWikiPassword(t)
 	clientID := oauthClient{Name: "C", Redirects: []string{"https://client.example/cb"}}.id(sv)
 	// On disk from before (NewGrant makes none of "").
@@ -633,6 +647,7 @@ func TestGateRefusesOAuthBeforeNaming(t *testing.T) {
 // (whoever names it signs in with it first), and /logout answers always:
 // a session of "" on a shared machine can end.
 func TestGateLetsLoginAndLogoutThrough(t *testing.T) {
+	t.Parallel()
 	_, sv, h, cookie := gateWikiPassword(t)
 	if w := gatesDo(t, h, "GET", "localhost:5080", "/login?next=/setup", nil, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="password"`) {
 		t.Errorf("GET /login: %d", w.Code)
@@ -656,6 +671,7 @@ func TestGateLetsLoginAndLogoutThrough(t *testing.T) {
 // the one signed in with the wiki's password either: the error may name
 // users.
 func TestGateHealthSaysNoSettingsErrorBeforeNaming(t *testing.T) {
+	t.Parallel()
 	wk, path := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	h := web(wk).NewHandler()
@@ -709,6 +725,7 @@ var setupAlice = url.Values{"username": {"alice"}, "password": {"alice-pw-1"}, "
 // The form names the wiki: its first user, an admin, signed in, and the
 // wiki's own tokens gone; a name is needed.
 func TestSetupNamesTheFirstUser(t *testing.T) {
+	t.Parallel()
 	wk, path := wikitest.ConfigWiki(t, "mcp-token = sha256:"+strings.Repeat("a", 64)+"\nmcp-read-token = sha256:"+strings.Repeat("b", 64)+"\n")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	sv := web(wk)
@@ -741,6 +758,7 @@ func TestSetupNamesTheFirstUser(t *testing.T) {
 // (a next elsewhere goes home); signed in, the form names the first user
 // and the password goes.
 func TestSetupWithTheWikisPasswordSignsInFirst(t *testing.T) {
+	t.Parallel()
 	wk, path := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	sv := web(wk)
@@ -776,6 +794,7 @@ func TestSetupWithTheWikisPasswordSignsInFirst(t *testing.T) {
 // (a reload refuses that, so it stays in effect): an anonymous form is
 // refused, nothing written.
 func TestSetupWithThePasswordInEffectOnlyIsRefused(t *testing.T) {
+	t.Parallel()
 	wk, path := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
 	sv := web(wk)
 	if err := settingsfile.Write(path, "# by hand\n"); err != nil {
@@ -798,6 +817,7 @@ func TestSetupWithThePasswordInEffectOnlyIsRefused(t *testing.T) {
 // an anonymous form is refused, nothing written; one signed in with that
 // password names the wiki.
 func TestSetupWithThePasswordInTheFileOnlyIsRefused(t *testing.T) {
+	t.Parallel()
 	wk, path := wikitest.ConfigWiki(t, "")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	sv := web(wk)
@@ -971,6 +991,7 @@ func TestSetupWhoseUserIsGoneBeforeTheReload(t *testing.T) {
 // The second read finds this form's own change in the file (the first
 // failed after its write): it isn't made again, the first error is said.
 func TestSetupOwnChangeIsNotMadeTwice(t *testing.T) {
+	t.Parallel()
 	first := errors.New("the first try's error")
 	hash := people.HashPassword("alice-pw-1")
 	f := wikitest.MustParse(t, "[user alice]\npassword = "+hash+"\nrole = admin\n")
@@ -1004,6 +1025,7 @@ func TestSetupAnErrorTwiceIsSaid(t *testing.T) {
 // An error of the naming that isn't a settings refusal (a disk's, naming
 // the server's paths) isn't shown to the visitor: a fixed sentence is.
 func TestSetupADiskErrorIsntShown(t *testing.T) {
+	t.Parallel()
 	err := &fs.PathError{Op: "open", Path: "/srv/wiki/.zone/config", Err: fs.ErrPermission}
 	for _, err := range []error{err, fmt.Errorf(".zone/config: %w", err), fmt.Errorf("not changed: %w", err)} {
 		if said := setupErrorSaid(err); strings.Contains(said, "/srv/wiki") || said == "" {
@@ -1038,6 +1060,7 @@ func TestSetupSecondFormAtOnce(t *testing.T) {
 // A session of the wiki's password, made before the naming, is no one's
 // after it.
 func TestSetupEndsTheWikisPasswordSessions(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	sv := web(wk)

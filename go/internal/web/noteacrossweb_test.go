@@ -38,6 +38,7 @@ func noteAcrossWebPromote(d *linksDoors, inner, name, linkFrom string) *httptest
 // the old copy is, as a rename does; filing another note out of her home
 // then is refused, the dialog saying why in the fixed words.
 func TestNoteAcrossWebSaysOldCopyAndWaits(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/2026-01-03_10-00-00_plan": "# Plan\n"})
 	storetest.GitOn(t, d.wk.Store)
 	aside := d.wk.Store.StatePath("aside")
@@ -66,6 +67,7 @@ func TestNoteAcrossWebSaysOldCopyAndWaits(t *testing.T) {
 // between the two parts, opens that page's editor saying its old copy is
 // still in alice's home, as the new page would.
 func TestNoteAcrossWebLinkFromSaysOldCopy(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/hub": "# Hub\n"})
 	storetest.GitOn(t, d.wk.Store)
 	note := d.rel("~alice", "2026-01-02_10-00-00_idea")
@@ -116,6 +118,7 @@ func noteAcrossWebGit(t *testing.T, d *linksDoors) {
 // then, refused only at its landing, brings the dialog back saying why
 // in the fixed words.
 func TestNoteAcrossWebAppendSaysOldCopyAndWaits(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/2026-01-03_10-00-00_plan": "# Plan\n", "ops/x": "# X\n"})
 	noteAcrossWebGit(t, d)
 	target := d.rel("ops", "x")
@@ -146,6 +149,7 @@ func TestNoteAcrossWebAppendSaysOldCopyAndWaits(t *testing.T) {
 // yes to that append: the dialog comes back asking of ops/y, nothing
 // written.
 func TestNoteAcrossWebAppendYesForAnotherPageAsksAgainOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWikiToo(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "ops/x": "# X\n", "ops/y": "# Y\n"})
 	storetest.GitOn(t, d.wk.Store)
 	other := d.rel("ops", "y")
@@ -172,6 +176,7 @@ func TestNoteAcrossWebAppendYesForAnotherPageAsksAgainOnSQLiteToo(t *testing.T) 
 // append it", the note still there; the yes writes them as their words
 // and takes the note.
 func TestNoteAcrossWebAppendListsPlainLinksOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWikiToo(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n\n[[plan|<i>p</i>]]\n", "ops/x": "# X\n"})
 	storetest.GitOn(t, d.wk.Store)
 	note, target := d.rel("~alice", "2026-01-02_10-00-00_idea"), d.rel("ops", "x")

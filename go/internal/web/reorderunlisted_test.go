@@ -24,6 +24,7 @@ func (u reorderFiles) Entries(ctx context.Context, in storage.Scope, see func(st
 // listed is to be tried again, not answered as made. One of others is made,
 // and one of who doesn't see that space, though the id is the same.
 func TestAReorderBesideAFailedFolderIsntDone(t *testing.T) {
+	t.Parallel()
 	wk, ids := unreadSpaceTasks(t)
 	files := wk.Access.TaskFiles.Storage
 	move := func(who, id, after string) int {

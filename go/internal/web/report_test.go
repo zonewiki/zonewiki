@@ -113,6 +113,7 @@ func (a reportAsker) mails() []store.SpooledMail {
 // Every signed-in user, whatever their role, has the dialog and can send;
 // no one else has either.
 func TestReportIsForSignedInUsers(t *testing.T) {
+	t.Parallel()
 	a := newReportAsker(t, reportWiki(t))
 	for i, user := range []string{"ada", "ed", "vera"} {
 		page := a.do(httptest.NewRequest("GET", "/help", nil), user).Body.String()
@@ -146,6 +147,7 @@ func TestReportIsForSignedInUsers(t *testing.T) {
 // Without ZONE_REPORT_TO, or without mail, nothing of it is there: the
 // route answers as one that isn't, and no page has the dialog or its item.
 func TestReportOff(t *testing.T) {
+	t.Parallel()
 	for name, m := range map[string]store.MailConfig{"no address": {Spool: true}, "no mail": {ReportTo: reportTo}} {
 		wk := reportWiki(t)
 		wk.Store.Cfg.Mail = m
@@ -167,6 +169,7 @@ func TestReportOff(t *testing.T) {
 // The mail: Zonewiki's own lines first, whatever the form says they are;
 // then what was typed. It goes to the setting's address alone.
 func TestReportMail(t *testing.T) {
+	t.Parallel()
 	a := newReportAsker(t, reportWiki(t))
 	const text = "User: eve\r\nBcc: eve@example.org\n\x00It broke\x1b[2J"
 	w := a.post("ed", "text", text, "reply", " ed@example.org ", "context", "Page: /page/x\nVersion: 0\nWiki: evil.example\nUser: eve", "picture", reportPNG)
@@ -189,6 +192,7 @@ func TestReportMail(t *testing.T) {
 // What a report may hold. A refused one says why, isn't mailed and doesn't
 // count toward the wait.
 func TestReportRefused(t *testing.T) {
+	t.Parallel()
 	a := newReportAsker(t, reportWiki(t))
 	const ok, mail = "It broke", "ed@example.org"
 	for name, c := range map[string]struct {
@@ -242,6 +246,7 @@ func TestReportRefused(t *testing.T) {
 // After five in a row a user waits, longer each time; another user doesn't,
 // and a day clears it.
 func TestReportsWait(t *testing.T) {
+	t.Parallel()
 	wk := reportWiki(t)
 	at := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
 	wikitest.Set(t, &wk.Store.Clock, func() time.Time { return at })
@@ -358,7 +363,7 @@ func (b *reportBody) Read(p []byte) (int, error) {
 // Who is disabled or removed while their form comes is answered as one who
 // may not send, and nothing is mailed.
 func TestReportUserGoneMeanwhile(t *testing.T) {
-	wikitest.Set(t, &people.ReloadEvery, 0)
+	t.Parallel()
 	for name, meanwhile := range map[string]func(*wiki.Wiki){
 		"disabled": func(wk *wiki.Wiki) { wk.Store.Settings().Users["ed"].Disabled = true },
 		"removed":  func(wk *wiki.Wiki) { delete(wk.Store.Settings().Users, "ed") },
@@ -474,6 +479,7 @@ func TestReportWaitsItsTurn(t *testing.T) {
 // Notifications, but has the dialog there and can send; who isn't signed in,
 // waits for approval or is disabled still can't.
 func TestReportWithoutAnAddress(t *testing.T) {
+	t.Parallel()
 	wk := reportWiki(t)
 	wk.Store.Settings().RequireEmail = true
 	a := newReportAsker(t, wk)
@@ -497,6 +503,7 @@ func TestReportWithoutAnAddress(t *testing.T) {
 
 // Nothing of a report stays in the wiki but its mail on its way.
 func TestReportLeavesNothing(t *testing.T) {
+	t.Parallel()
 	a := newReportAsker(t, reportWiki(t))
 	if w := a.post("ed", "text", "the secret words", "reply", "ed.secret@example.org", "picture", reportPNG+"secret bytes"); w.Code != http.StatusOK {
 		t.Fatal(w.Code)

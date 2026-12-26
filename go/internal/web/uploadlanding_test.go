@@ -19,6 +19,7 @@ import (
 // refusal is ("can't be written now"), nothing written, never "not taken"
 // (no question asked, the file written over).
 func TestUploadLandingQuestionCantLookIs400(t *testing.T) {
+	t.Parallel()
 	wk := gardenWiki(t)
 	page := "# Beds\n"
 	// garden's store is made by its first write: before, the store answers
@@ -59,6 +60,7 @@ func TestUploadLandingQuestionCantLookIs400(t *testing.T) {
 // answered with the question again (409, the dialog's conflict), the file
 // there kept.
 func TestUploadLandingMeanwhileAsksAgain(t *testing.T) {
+	t.Parallel()
 	wk := gardenWiki(t)
 	page := "# Beds\n"
 	// garden's store is made by its first write, which a hand's file there before refuses.

@@ -14,6 +14,7 @@ import (
 // nothing in particular, without scripts; as anything else it is a
 // download. Its address has several answers, so none is kept.
 func TestAnHTMLUploadIsShownInAFrameAlone(t *testing.T) {
+	t.Parallel()
 	wk, _ := partWiki(t)
 	text := "<h1>Sales</h1><script>draw()</script>"
 	for _, name := range []string{"report.html", "OLD.HTM"} {
@@ -53,6 +54,7 @@ func TestAnHTMLUploadIsShownInAFrameAlone(t *testing.T) {
 // lets it frame Zonewiki's own files alone, the external-content setting's
 // hosts not among them, and nothing frame it.
 func TestTheViewOfAnHTMLUploadIsForWhoGetsTheUpload(t *testing.T) {
+	t.Parallel()
 	wk, ask := partWiki(t)
 	text := "<h1>Sales</h1>"
 	for _, folder := range []string{layouttest.Main, layouttest.Space("dev"), layouttest.Own("alice")} {
@@ -86,6 +88,7 @@ func TestTheViewOfAnHTMLUploadIsForWhoGetsTheUpload(t *testing.T) {
 // Its scripts run in the frame of its own view alone: a frame that comes
 // from anywhere else, or doesn't say, gets the file without them.
 func TestAnHTMLUploadsScriptsRunInItsViewAlone(t *testing.T) {
+	t.Parallel()
 	wk, _ := partWiki(t)
 	text := "<h1>Sales</h1>"
 	wikitest.ByHand(t, wk, layouttest.Uploads(layouttest.Main, "a report.html"), &text)
@@ -120,6 +123,7 @@ func TestAnHTMLUploadsScriptsRunInItsViewAlone(t *testing.T) {
 // preview and the editor's have a link to it. Its view is opened at the
 // address a visitor reaches, whichever form the page wrote.
 func TestAPagesViewAloneFramesItsHTMLUpload(t *testing.T) {
+	t.Parallel()
 	wk, ask := partWiki(t)
 	text, page := "<h1>Sales</h1>", "# Report\n\n![Sales by month|1920](_assets/report.html)\n\n![old](/_assets/report.html)\n"
 	wikitest.ByHand(t, wk, layouttest.Uploads(layouttest.Main, "report.html"), &text)

@@ -132,6 +132,7 @@ func gitDoorRefusedAs(t *testing.T, kind, why string) string {
 // No token, the same 401 on every path under /git/, before anything is
 // looked up: a real space, a made-up one, a path that is neither route.
 func TestGitDoorNoAuth401(t *testing.T) {
+	t.Parallel()
 	d := gitDoorWiki(t)
 	want := d.do("GET", gitDoorRefs("dev"), "", nil, "")
 	if want.Code != http.StatusUnauthorized || want.Header().Get("WWW-Authenticate") != `Basic realm="Zonewiki"` ||
@@ -148,6 +149,7 @@ func TestGitDoorNoAuth401(t *testing.T) {
 // at /mcp: once it has guessed too often, 429 with Retry-After, the right
 // token too, while it waits. A header that is no token at all counts.
 func TestGitDoorWrongToken401Then429(t *testing.T) {
+	t.Parallel()
 	d := gitDoorWiki(t)
 	none := d.do("GET", gitDoorRefs("dev"), "", nil, "")
 	gitDoorSame(t, "a wrong token", d.do("GET", gitDoorRefs("dev"), "wrong", nil, ""), none)
@@ -172,6 +174,7 @@ func TestGitDoorWrongToken401Then429(t *testing.T) {
 // info/refs, receive-pack, another content type, HEAD, a key escaped or
 // spelled otherwise, and a browser in sharing mode.
 func TestGitDoorNotThereTwins(t *testing.T) {
+	t.Parallel()
 	d := gitDoorWiki(t)
 	if w := d.do("GET", gitDoorRefs("dev"), "alice-token", nil, ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "refs/heads/") {
 		t.Fatalf("alice's clone of dev: %d %q", w.Code, w.Body)
@@ -219,6 +222,7 @@ func TestGitDoorNotThereTwins(t *testing.T) {
 // A closed space's clone is answered as one of a space that isn't there, to
 // its owner too, on either request.
 func TestGitDoorClosedIsNotThere(t *testing.T) {
+	t.Parallel()
 	d := gitDoorWiki(t)
 	want := d.do("GET", gitDoorRefs("nothere"), "alice-token", nil, "")
 	for _, token := range []string{"alice-token", "bob-token"} {
@@ -234,6 +238,7 @@ func TestGitDoorClosedIsNotThere(t *testing.T) {
 // refusal "can't be cloned now", on either request; the cause stays in
 // the log.
 func TestGitDoorStoreRefusalErr(t *testing.T) {
+	t.Parallel()
 	d := gitDoorWiki(t)
 	dir := filepath.Join(d.wk.Store.Cfg.Data, "dev")
 	out, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD").Output()
@@ -256,6 +261,7 @@ func TestGitDoorStoreRefusalErr(t *testing.T) {
 // refusal is written after it, whatever the error; before it, the store's
 // refusal is told, and a repository that isn't there is the 404 twin.
 func TestGitDoorFailedMidwayEndsThere(t *testing.T) {
+	t.Parallel()
 	for _, err := range []error{errors.New("git upload-pack failed"), store.ErrCloneRefused, store.ErrCloneNotServed, store.ErrCloneNotThere} {
 		w := httptest.NewRecorder()
 		out := newGitFlusher(w, true)
@@ -280,12 +286,14 @@ func TestGitDoorFailedMidwayEndsThere(t *testing.T) {
 // A disabled user's token is no way in, though carol is in dev: the 401
 // of a wrong token, byte for byte.
 func TestGitDoorDisabledUser401(t *testing.T) {
+	t.Parallel()
 	d := gitDoorWiki(t)
 	gitDoorSame(t, "a disabled user's token", d.do("GET", gitDoorRefs("dev"), "carol-token", nil, ""), d.do("GET", gitDoorRefs("dev"), "", nil, ""))
 }
 
 // A session is no way in: alice's session cookie alone gets the 401.
 func TestGitDoorNoSessionWay(t *testing.T) {
+	t.Parallel()
 	d := gitDoorWiki(t)
 	cookie := http.Header{"Cookie": {gateSession(t, d.wk, "alice").String()}}
 	if w := d.do("GET", gitDoorRefs("dev"), "", cookie, ""); w.Code != http.StatusUnauthorized {
@@ -301,6 +309,7 @@ func TestGitDoorNoSessionWay(t *testing.T) {
 // a connection's access token; a disabled user's token and an upload
 // ticket give none.
 func TestTokenAskerSameAsMCP(t *testing.T) {
+	t.Parallel()
 	d := gitDoorWiki(t)
 	only := []string{"dev"}
 	grant, _, err := d.wk.Access.NewGrant("alice", "Claude", "", "claude.ai", access.Less{Spaces: &only}, func(string) bool { return true })
@@ -392,6 +401,7 @@ func TestGitDoorFlushes(t *testing.T) {
 // pack's refusal tells (git prints an ERR pkt there); a closed space's
 // clone, and bob's of dev, fail as a space that isn't there.
 func TestGitDoorRealClone(t *testing.T) {
+	t.Parallel()
 	d := gitDoorWiki(t)
 	srv := httptest.NewServer(d.h)
 	defer srv.Close()

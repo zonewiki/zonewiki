@@ -17,6 +17,7 @@ import (
 // token's request and a request without a user go through. Without mail
 // in the deployment no one could confirm an address, so no one is held.
 func TestRequireEmailGate(t *testing.T) {
+	t.Parallel()
 	hash := people.HashPassword("p")
 	wk, _ := wikitest.ConfigWiki(t, "require-email = yes\n[user alice]\npassword = "+hash+
 		"\n[user bob]\npassword = "+hash+"\nemail = bob@example.org\n")

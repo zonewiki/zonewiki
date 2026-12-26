@@ -50,6 +50,7 @@ func moveChangedSaid(d *linksDoors, where string) {
 // from a fixed list (refused=changed), and the dialog says it in fixed
 // words, with the question again; a code not on the list says nothing.
 func TestRenameDialogSaysAMoveChangedMeanwhile(t *testing.T) {
+	t.Parallel()
 	d := moveChangedWiki(t, map[string]string{"dev/c": "# C\n", "ops/o": "[[{dev/c}]]\n"})
 	w := linksDoorsMoveConfirmed(d, "dev", "c", "ops")
 	where := "/page/" + d.rel("dev", "c") + "?rename_name=" + d.rel("ops", "c") + "&refused=changed"
@@ -65,6 +66,7 @@ func TestRenameDialogSaysAMoveChangedMeanwhile(t *testing.T) {
 // too (FolderTargets asks the layout's folder of each
 // space) and says the refusal in the same fixed words.
 func TestFolderMoveDoorSendsAMoveChangedMeanwhile(t *testing.T) {
+	t.Parallel()
 	d := moveChangedWiki(t, map[string]string{"dev/f/c": "# C\n", "ops/o": "[[{dev/f/c}]]\n"})
 	from, to := d.rel("dev", "f"), d.rel("ops", "f")
 	var ask *shared.AskError
@@ -85,6 +87,7 @@ func TestFolderMoveDoorSendsAMoveChangedMeanwhile(t *testing.T) {
 // words, as the door's code sends them back (with history, and ops/o
 // linking both, each move asks).
 func TestMoveDialogsSayAMoveHeldBack(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "dev/f/c": "# C\n", "ops/o": "[[{dev/c}]] [[{dev/f/c}]]\n"})
 	storetest.GitOn(t, d.wk.Store)
 	for code, refused := range map[string]error{"pending": pages.ErrMoveWaitsForStart, "left": pages.ErrMoveCopiesLeft, "takenback": pages.ErrMoveCopiesTakenBack, "notwhole": pages.ErrMoveCopiesNotWhole} {

@@ -68,6 +68,7 @@ func appViewDrawn(sv *Server, rq *shared.Req, params wiki.TasksParams) string {
 // what it offers. A list the reader may not open and one that isn't there
 // read alike, and are never every task.
 func TestEachViewOfAnEmbed(t *testing.T) {
+	t.Parallel()
 	wk, sv := listTabsViewSetup(t)
 	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "team", "", map[string]string{"noshare": "1"})
 	const page = "main/notes"
@@ -120,6 +121,7 @@ func TestEachViewOfAnEmbed(t *testing.T) {
 
 // Each kind of view on its own page: /tasks, /updates and the hidden app.
 func TestEachViewOfTheTasksPage(t *testing.T) {
+	t.Parallel()
 	wk, sv := listTabsViewSetup(t)
 	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "team", "", map[string]string{"noshare": "1"})
 	for _, c := range []struct{ who, path, want, sharing string }{
@@ -177,6 +179,7 @@ func TestEachViewOfTheTasksPage(t *testing.T) {
 // A list the reader doesn't see is never drawn as every task, whoever asks
 // for the app: it is the line that there is none.
 func TestAViewOfNoListIsNeverEveryTask(t *testing.T) {
+	t.Parallel()
 	_, sv := listTabsViewSetup(t)
 	for _, c := range []struct{ who, params, want string }{
 		{"bob", "list=private/journal", "There is no list <code>#private/journal</code>. [create]"},

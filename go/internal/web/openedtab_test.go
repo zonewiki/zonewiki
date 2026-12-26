@@ -31,6 +31,7 @@ func openedTabView(t *testing.T, h string) string {
 // embed's own view= comes apart from it, so that the browser puts the tab
 // it remembers between the two.
 func TestAListOpensOnItsOpensOn(t *testing.T) {
+	t.Parallel()
 	wk, sv := listTabsViewSetup(t)
 	for _, c := range []struct{ view, embed, want string }{
 		{"", "", "|"},
@@ -72,6 +73,7 @@ func TestAListOpensOnItsOpensOn(t *testing.T) {
 // My tasks opens where its Opens on says, else as none, whatever kind of
 // view it is.
 func TestMyTasksOpensOnItsOpensOnAlone(t *testing.T) {
+	t.Parallel()
 	wk, sv := listTabsViewSetup(t)
 	alice := access.AsUser("alice")
 	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Open", "Now=by:today", "Later=by:+7")
@@ -100,6 +102,7 @@ func TestMyTasksOpensOnItsOpensOnAlone(t *testing.T) {
 // reader's own tabs on a page, a list they don't see, All tasks to who
 // isn't shown everyone's).
 func TestOpenedTabLogsOnlyWhereTheSetIsShown(t *testing.T) {
+	t.Parallel()
 	_, sv := listTabsViewSetup(t)
 	alice := &shared.Req{User: access.AsUser("alice")}
 	for _, c := range []struct {

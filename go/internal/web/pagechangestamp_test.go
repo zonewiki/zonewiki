@@ -29,6 +29,7 @@ func pageChangeStampWiki(t *testing.T) (*wiki.Wiki, *Server, string) {
 // asked of git again, and shows its Commit button: what is kept goes by
 // the page's stamp from the store (change time, size, inode).
 func TestLastChangedAsksAgainAfterARewriteWithItsMtimeSetBack(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a file's mtime set back")
 	_, sv, path := pageChangeStampWiki(t)
 	if _, commit, _ := sv.lastChanged("main/p", path, "P"); commit != nil {
@@ -54,6 +55,7 @@ func TestLastChangedAsksAgainAfterARewriteWithItsMtimeSetBack(t *testing.T) {
 // the store reads through none) shows no change and no Commit, and
 // nothing is kept for it.
 func TestLastChangedShowsNothingForAPageTheStoreCantLookAt(t *testing.T) {
+	t.Parallel()
 	wk, sv, path := pageChangeStampWiki(t)
 	other := filepath.Join(wk.Store.Cfg.Data, "main/other.md")
 	if err := os.Rename(path, other); err != nil {

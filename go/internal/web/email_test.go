@@ -17,6 +17,7 @@ import (
 
 // A confirmation link is for one user and one address, for a day.
 func TestConfirmToken(t *testing.T) {
+	t.Parallel()
 	wk := wiki.NewWiki()
 	oldKey := wk.SessionKey
 	defer func() { wk.SessionKey = oldKey }()
@@ -60,6 +61,7 @@ func TestConfirmToken(t *testing.T) {
 
 // Three links a user a day, ten a wiki an hour, kept in a file.
 func TestCountMail(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
 	wikitest.Set(t, &wk.Store.Clock, func() time.Time { return at })
@@ -127,6 +129,7 @@ func TestCountMail(t *testing.T) {
 // A refused change of the address shows the page with the address typed
 // still in its field, escaped, and nothing of the password.
 func TestARefusedAddressStaysTyped(t *testing.T) {
+	t.Parallel()
 	const right, wrong = "the-right-password", "a-wrong-password"
 	for _, c := range []struct {
 		why, email, password string
@@ -182,6 +185,7 @@ func TestARefusedAddressStaysTyped(t *testing.T) {
 // are refused with why, the boxes as they were sent, and the file is left
 // as it is.
 func TestMailChoicesNotKeptAreRefused(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("p")+"\nemail = alice@example.org\n")
 	wikitest.Set(t, &wk.Store.Cfg.Mail.Spool, true)
 	path := wk.Shared.WatchPath("alice")
@@ -224,6 +228,7 @@ func TestMailChoicesNotKeptAreRefused(t *testing.T) {
 // Mail choices whose file can't be written (a folder in its place) are
 // refused as not saved, not as a file that can't be read.
 func TestMailChoicesNotWrittenSayNotSaved(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("p")+"\nemail = alice@example.org\n")
 	wikitest.Set(t, &wk.Store.Cfg.Mail.Spool, true)
 	editorChoiceUnwritable(t, wk, "alice")
@@ -239,6 +244,7 @@ func TestMailChoicesNotWrittenSayNotSaved(t *testing.T) {
 // Where an address's link wasn't sent, the admin reads where its user sends
 // it again, by the name that tab has on the screen.
 func TestUnsentLinkNamesTheNotificationsTab(t *testing.T) {
+	t.Parallel()
 	for _, done := range []string{"email-unsent", "email-failed"} {
 		if said := usersEmailDone(done, "bob"); !strings.HasSuffix(said, " They can send it again on the Notifications tab of their Settings.") {
 			t.Errorf("%s: %q", done, said)

@@ -50,6 +50,7 @@ func change(t *testing.T, wk *wiki.Wiki, edit func(f *settingsfile.File)) func()
 // A login whose set changes between its check and its session: the
 // session either isn't made or doesn't pass the next request.
 func TestLoginUnderAChangeMakesNoSessionOfTheOldSet(t *testing.T) {
+	t.Parallel()
 	for name, edit := range map[string]func(f *settingsfile.File){
 		"removed":  func(f *settingsfile.File) { f.RemoveUser("alice") },
 		"password": func(f *settingsfile.File) { f.Set("alice", "password", people.HashPassword("new-pw-1")) },
@@ -86,6 +87,7 @@ func TestLoginUnderAChangeMakesNoSessionOfTheOldSet(t *testing.T) {
 // Two setups: the second takes its set while the wiki had no login, and
 // the first sets one before the second writes. The second sets nothing.
 func TestASecondSetupSetsNothing(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	first := people.HashPassword("first-pw")

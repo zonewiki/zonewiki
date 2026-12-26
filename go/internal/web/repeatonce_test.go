@@ -13,6 +13,7 @@ import (
 // Completed again by the batch, a repeating task whose next occurrence is
 // done makes no other: one done before, or in the same batch before it.
 func TestBatchCompleteMakesNoSecondNextOccurrence(t *testing.T) {
+	t.Parallel()
 	alice := access.AsUser("alice")
 	for _, together := range []bool{true, false} {
 		wk := wikitest.New(t, nil)
@@ -57,6 +58,7 @@ func TestBatchCompleteMakesNoSecondNextOccurrence(t *testing.T) {
 // goes on. Where that one doesn't repeat it has stopped, and the task makes
 // a next one.
 func TestABatchCountsTheNextOccurrenceItMadeItself(t *testing.T) {
+	t.Parallel()
 	const first, second = "0a1b2c3d-0000-4000-8000-0000000000e5", "0a1b2c3d-0000-4000-8000-0000000000f1"
 	const daily = `, "recurrence": {"type": "daily", "interval": 1}`
 	for _, c := range []struct{ repeats, follows string }{{daily, second}, {"", first}} {

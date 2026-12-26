@@ -122,6 +122,7 @@ func oauthFlowCodes(wk *wiki.Wiki) int {
 // to an address the client didn't register; a request the client got
 // wrong is answered on the page with the way back, carrying the error.
 func TestOAuthFlowAuthorizeRefusesBadRequests(t *testing.T) {
+	t.Parallel()
 	wk, sv, h, alice, clientID := oauthFlowSetup(t)
 	other := oauthClient{Name: "D", Redirects: []string{"https://other.example/cb"}}.id(sv)
 	for _, c := range []struct {
@@ -180,6 +181,7 @@ func TestOAuthFlowAuthorizeRefusesBadRequests(t *testing.T) {
 // code bound to her, the client, its redirect and challenge, sent on as
 // a page with Refresh.
 func TestOAuthFlowAuthorizeAnswers(t *testing.T) {
+	t.Parallel()
 	wk, _, h, alice, clientID := oauthFlowSetup(t)
 	ask := func(edit func(q url.Values)) *httptest.ResponseRecorder {
 		q := oauthFlowAnswer(clientID, "allow", "alice-pw")
@@ -255,6 +257,7 @@ func TestOAuthFlowAuthorizeAnswers(t *testing.T) {
 // again, refused, and the connection made with it ended. Refresh gives
 // the next tokens to its own client only.
 func TestOAuthFlowTokenAndCodeUsedTwice(t *testing.T) {
+	t.Parallel()
 	wk, sv, h, _, clientID := oauthFlowSetup(t)
 	code := oauthFlowCode(sv, clientID)
 	w := oauthFlowDo(h, "POST", "/oauth/token", "192.0.2.4", nil, oauthFlowExchange(clientID, code))
@@ -303,6 +306,7 @@ func TestOAuthFlowTokenAndCodeUsedTwice(t *testing.T) {
 // What /oauth/token refuses, each with its OAuth error and no tokens; a
 // client that keeps failing must wait.
 func TestOAuthFlowTokenRefusals(t *testing.T) {
+	t.Parallel()
 	wk, sv, h, _, clientID := oauthFlowSetup(t)
 	at := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	wikitest.Set(t, &wk.Store.Clock, func() time.Time { return at })
@@ -386,6 +390,7 @@ func TestOAuthFlowTokenRefusals(t *testing.T) {
 // /oauth/register: a client id for one to ten valid redirect URIs, which
 // the wiki then knows; anything else refused.
 func TestOAuthFlowRegister(t *testing.T) {
+	t.Parallel()
 	_, sv, h, _, _ := oauthFlowSetup(t)
 	send := func(body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("POST", "/oauth/register", strings.NewReader(body))
@@ -428,6 +433,7 @@ func TestOAuthFlowRegister(t *testing.T) {
 // a token sent with another client's id ends nothing; alone or with its
 // own client's, it ends its connection.
 func TestOAuthFlowRevoke(t *testing.T) {
+	t.Parallel()
 	wk, sv, h, _, clientID := oauthFlowSetup(t)
 	other := oauthClient{Name: "D", Redirects: []string{oauthFlowCallback}}.id(sv)
 	connect := func(user string) string {
@@ -470,6 +476,7 @@ func TestOAuthFlowRevoke(t *testing.T) {
 
 // The metadata a client finds the routes by, at both resource addresses.
 func TestOAuthFlowMetadata(t *testing.T) {
+	t.Parallel()
 	_, _, h, _, _ := oauthFlowSetup(t)
 	for _, path := range []string{"/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"} {
 		w := oauthFlowDo(h, "GET", path, "192.0.2.6", nil, nil)
@@ -493,6 +500,7 @@ func TestOAuthFlowMetadata(t *testing.T) {
 // With OAuth off, every route is a 404, a code and a connection that were
 // made no exception.
 func TestOAuthFlowOff(t *testing.T) {
+	t.Parallel()
 	wk, sv, h, alice, clientID := oauthFlowSetup(t)
 	connected := oauthFlowJSON(t, oauthFlowDo(h, "POST", "/oauth/token", "192.0.2.7", nil, oauthFlowExchange(clientID, oauthFlowCode(sv, clientID))))
 	tok, _ := connected["access_token"].(string)
@@ -524,6 +532,7 @@ func TestOAuthFlowOff(t *testing.T) {
 // A code used again while its first exchange still makes the connection:
 // the first gets no tokens either, and the connection is ended.
 func TestOAuthFlowCodeUsedAgainMeanwhile(t *testing.T) {
+	t.Parallel()
 	wk, sv, _, _, clientID := oauthFlowSetup(t)
 	code := oauthFlowCode(sv, clientID)
 	req := httptest.NewRequest("POST", "/oauth/token", strings.NewReader(oauthFlowExchange(clientID, code).Encode()))
@@ -547,6 +556,7 @@ func TestOAuthFlowCodeUsedAgainMeanwhile(t *testing.T) {
 // code gets no tokens, and a disconnect, which ended nothing, isn't
 // answered as done.
 func TestOAuthFlowConnectionsUnread(t *testing.T) {
+	t.Parallel()
 	wk, sv, h, _, clientID := oauthFlowSetup(t)
 	if err := os.MkdirAll(wk.Store.StatePath("grants"), 0o700); err != nil { // a folder where the file belongs
 		t.Fatal(err)
@@ -566,6 +576,7 @@ func TestOAuthFlowConnectionsUnread(t *testing.T) {
 // checks let the request in) is offered no connection to allow and no
 // password to change.
 func TestPagesOfAUserGoneAreNotFound(t *testing.T) {
+	t.Parallel()
 	_, sv, _, _, clientID := oauthFlowSetup(t)
 	for target, page := range map[string]http.HandlerFunc{
 		"/oauth/authorize?" + oauthFlowAsk(clientID).Encode(): sv.oauthAuthorize,

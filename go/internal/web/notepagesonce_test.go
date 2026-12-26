@@ -43,6 +43,7 @@ func notePagesSaid(t *testing.T, wk *wiki.Wiki, sharing bool) string {
 // up as a guide's page may be one), taken off here. The slack is for what
 // goes by the clock (the guides, read again after a second).
 func TestNotePagesAskNoStorePerPageOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	asks := func(n int) int64 {
 		pages := map[string]string{notePagesNote: "# Idea\n"}
 		for i := range n {
@@ -73,6 +74,7 @@ func TestNotePagesAskNoStorePerPageOnSQLiteToo(t *testing.T) {
 // while her note is drawn, is offered none of its pages; nor is she one of
 // a space she was never in, ops.
 func TestNotePagesLeaveOutASpaceLeftSinceTheirListingOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, next := wikitest.AfterList(t, map[string]string{notePagesNote: "# Idea\n", "main/a": "# Alpha\n", "dev/b": "# Beta\n", "ops/c": "# Gamma\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:dev,ops")
 	if got := notePagesSaid(t, wk, false); !strings.Contains(got, `value="dev/b">Beta<`) || strings.Contains(got, "ops/c") {
@@ -88,6 +90,7 @@ func TestNotePagesLeaveOutASpaceLeftSinceTheirListingOnSQLiteToo(t *testing.T) {
 // is: a save that takes the tag and the title away while the note is drawn
 // offers the page by its new title.
 func TestNotePagesInSharingModeTellNoTitleOfBeforeOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk, next := wikitest.AfterList(t, map[string]string{notePagesNote: "# Idea\n", "main/a": "# Alpha\n", "main/s": "---\ntags: [noshare]\n---\n# Telling\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	if got := notePagesSaid(t, wk, false); !strings.Contains(got, `value="main/s">Telling<`) {
@@ -135,6 +138,7 @@ func TestNotePagesUnlistedAreLogged(t *testing.T) {
 // A space whose listing fails, on SQLite halfway, after dev/a, gives none
 // of its pages among the choices; the other spaces' are all there.
 func TestNotePagesPastASpaceUnlistedHalfwayOnSQLiteToo(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{notePagesNote: "# Idea\n", "main/a": "# Alpha\n", "dev/a": "# Beta\n", "dev/b": "# Gamma\n", "zeta/z": "# Zed\n"})
 	wikitest.WithGroups(t, wk, nil, "alice:dev,zeta")
 	if got := notePagesSaid(t, wk, false); strings.Count(got, `value="dev/`) != 2 {

@@ -18,6 +18,7 @@ import (
 // whether the id is free can't be told, and a task of it may be there.
 // The refusal is a 503 that names neither bob nor his file.
 func TestATaskImportIsRefusedWhileAnyTaskFileCantBeRead(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a task file whose mode refuses its reading")
 	const id = "0a1b2c3d-0000-4000-8000-00000000eeee"
 	const path, body = "/api/tasks/import", `{"file": {"tasks": [{"id": "` + id + `", "title": "Sow the beans"}]}}`

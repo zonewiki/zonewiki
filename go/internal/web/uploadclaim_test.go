@@ -28,6 +28,7 @@ func uploadClaimAsk(wk *wiki.Wiki, who, id string, kv ...string) (int, string) {
 // space they aren't in; so an import still brings a deleted task back,
 // whoever uploaded to it.
 func TestAnUploadToADeletedTaskClaimsNoId(t *testing.T) {
+	t.Parallel()
 	const never = "0a1b2c3d-0000-4000-8000-0000000000e3"
 	for _, who := range []string{"alice", "bob"} { // bob deletes the task
 		t.Run(who, func(t *testing.T) {

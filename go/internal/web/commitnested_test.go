@@ -27,6 +27,7 @@ func commitNestedGit(t *testing.T, dir string, args ...string) {
 // once a commit is made in it: committed as git takes it, and it doesn't keep
 // the files after it from being committed.
 func TestCommitAllWithARepositoryNestedInASpace(t *testing.T) {
+	t.Parallel()
 	wikitest.OnDiskOnly(t, "a repository within a space's folder")
 	wk := wikitest.New(t, nil)
 	storetest.GitOn(t, wk.Store)

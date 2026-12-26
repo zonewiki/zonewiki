@@ -13,6 +13,7 @@ import (
 // one name in the main space and dev are two choices, each with its name,
 // its space and the space's title; a task of dev's says dev/todo.
 func TestListChoicesCarryTheirAddress(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.ImportOpWiki(t)
 	alice := access.AsUser("alice")
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -67,6 +68,7 @@ func TestListChoicesCarryTheirAddress(t *testing.T) {
 // personal space, a private space's its own
 // (listStore).
 func TestListChoicesSayTheirStore(t *testing.T) {
+	t.Parallel()
 	d := linksDoorsWiki(t, nil)
 	alice := access.AsUser("alice")
 	d.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {

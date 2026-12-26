@@ -18,6 +18,7 @@ import (
 // An image on another site isn't loaded (the page policy): it is a link to
 // it, unless the external-content setting names its host.
 func TestExternalImages(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "external-content = img.example.org, *.wikimedia.org\n")
 	html := web(wk).markdown(nil, "![cat|100](https://elsewhere.example/cat.png) ![](HTTP://user@Elsewhere.example:8080/x.png)\n\n"+
 		"![ok](https://img.example.org/a.png) ![ok](//upload.wikimedia.org/b.png) ![own](https://wiki.test/c.png) ![rel](d.png)\n",
@@ -43,6 +44,7 @@ func TestExternalImages(t *testing.T) {
 // between two renders is seen by the second (Server.markdown asks the wiki,
 // not the settings it had).
 func TestExternalImagesFollowAReload(t *testing.T) {
+	t.Parallel()
 	wk, path := wikitest.ConfigWiki(t, "external-content = img.example.org\n")
 	src := "![a](https://img.example.org/a.png) ![b](https://other.example/b.png)\n"
 	wikitest.ExpectIn(t, web(wk).markdown(nil, src, &render.Env{}, false), `<img src="https://img.example.org/a.png"`, `<a href="https://other.example/b.png" title=`)
@@ -56,6 +58,7 @@ func TestExternalImagesFollowAReload(t *testing.T) {
 // render shows no box for (each case's "hidden" one). A count by lines
 // took those for boxes, so a tick went to the line before the one ticked.
 func TestCheckboxesAreThoseRendered(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, nil)
 	hidden := map[string]string{
 		"comment":        "<!--\n- [ ] hidden\n-->\n",

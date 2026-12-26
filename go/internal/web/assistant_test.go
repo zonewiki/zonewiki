@@ -17,6 +17,7 @@ import (
 // the setup gate, but asked directly) shows none of it and makes no
 // token, and no token is written for who is no user.
 func TestTheAssistantPageIsOnlyAUsers(t *testing.T) {
+	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
 	sv := web(wk)
 	w := httptest.NewRecorder()
@@ -44,6 +45,7 @@ func TestTheAssistantPageIsOnlyAUsers(t *testing.T) {
 // A list of connections that can't be read is said as such on the page,
 // not as "No assistant is connected": they may still work.
 func TestTheAssistantPageSaysUnreadableConnections(t *testing.T) {
+	t.Parallel()
 	wk := raceWiki(t)
 	if err := os.MkdirAll(wk.Store.StatePath("grants"), 0o700); err != nil {
 		t.Fatal(err)
@@ -61,6 +63,7 @@ func TestTheAssistantPageSaysUnreadableConnections(t *testing.T) {
 // isn't in the page, no cache keeps it, and the token there works on. An
 // account several sign in to has no such row: why stands at the top.
 func TestARefusedTokenFormComesBackInItsRow(t *testing.T) {
+	t.Parallel()
 	alice := "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n" +
 		people.TokenKey(false) + " = " + people.HashToken("t") + "\n" + people.TokenKey(true) + " = " + people.HashToken("tr") + "\n"
 	refused := func(wk *wiki.Wiki, route func(*Server) http.HandlerFunc, kind string) string {

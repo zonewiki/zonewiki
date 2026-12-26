@@ -19,6 +19,7 @@ import (
 // users.html (usersData) read as the folders they name: each argument in its place (a private space's user before its
 // name), the user mark escaped like the rest.
 func TestTemplateFolderHintsNameTheFolders(t *testing.T) {
+	t.Parallel()
 	sh := &pageShell{User: "alice", SpaceLabels: map[string]string{"dev": "Dev"}, MainLabel: "Everyone"}
 	folders := wikiFolders{"alice"}
 	for _, c := range []struct {
@@ -55,6 +56,7 @@ func TestTemplateFolderHintsNameTheFolders(t *testing.T) {
 // private space's, and the user's personal space's, to someone
 // in a space and to someone in none.
 func TestTheNewAndImportPagesNameTheFoldersOfTheWikisLayout(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wikitest.FileSettings(t, wk)
@@ -88,6 +90,7 @@ func TestTheNewAndImportPagesNameTheFoldersOfTheWikisLayout(t *testing.T) {
 // Each choice of /new and /import names the folder its page lands in, a
 // private one too: read off the form, then a page made by each.
 func TestTheNewAndImportPagesNameWhereThePagesLand(t *testing.T) {
+	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	wikitest.FileSettings(t, wk)
@@ -136,6 +139,7 @@ func TestTheNewAndImportPagesNameWhereThePagesLand(t *testing.T) {
 // isn't, and never made in the main space instead, nor where a name typed
 // with its place says; with in=, the folder view's, for= says nothing.
 func TestANewPageForASpaceNotTheUsersIsMadeNowhere(t *testing.T) {
+	t.Parallel()
 	d := newPageDoors(t)
 	_, want := d.wk.ImportSpace(access.AsUser("bob"), "group:dev", "")
 	if want == nil {
@@ -159,6 +163,7 @@ func TestANewPageForASpaceNotTheUsersIsMadeNowhere(t *testing.T) {
 // and in a folder of a space the user doesn't see, or of none, it is
 // made nowhere.
 func TestANewPageInTheMainSpaceLandsInItsFolder(t *testing.T) {
+	t.Parallel()
 	d := newPageDoors(t)
 	for _, c := range []struct{ user, typed, private, want string }{
 		{"alice", "My Plan", "", "main/my-plan"},
