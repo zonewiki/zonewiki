@@ -717,6 +717,10 @@ A password's new hash has 1000 rounds in every binary `go test` builds, in-proce
 `ReloadEvery` is set once for all of them (the package's `TestMain`), so `configWiki` and `wikitest.ConfigWiki` change it only in the other packages' tests.
 A test that limits the size of a file (`go/internal/pages/moveuploads_linux_test.go`) runs again, alone, in a child process of the test binary (`aloneInAChild`), since the limit is the process's.
 
+Go keeps a log of the files and variables each package's tests asked for, and reruns them when one in `go/` changed.
+A package whose tests make many files has a `TestMain` that ends with `os.Exit(testlogtrim.Run(m))` (`go/internal/testlogtrim`), which leaves the temporary ones out: Go ignores them, but only after resolving millions of paths.
+That is a habit no guard holds: a package without it costs only time.
+
 ### A test that fails now and then
 
 A browser test that fails once in fifty runs fails on a busy machine: a CI runner with a second run beside it gives a browser a third of the CPU it has alone, and what was drawn in one frame takes several.

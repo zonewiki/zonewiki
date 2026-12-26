@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/people"
+	"zonewiki/internal/testlogtrim"
 )
 
 // TestMain: a change of the settings file, or of a space's, is taken up at
@@ -12,5 +13,5 @@ import (
 // every test, set once before any runs, as pages' tests do.
 func TestMain(m *testing.M) {
 	people.ReloadEvery = 0
-	os.Exit(m.Run())
+	os.Exit(testlogtrim.Run(m))
 }

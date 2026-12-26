@@ -56,6 +56,7 @@ var heldFoldersNot = map[string]string{
 	"internal/modetest":          "the tests' probe of a file's mode, not the server's code; it imports nothing of Zonewiki",
 	"internal/branchlocktest":    "the tests' lock of a repository's branch, so git refuses a commit, not the server's code; it imports nothing of Zonewiki",
 	"internal/plaintest":         "the tests' plain helpers, not the server's code; it imports nothing of Zonewiki",
+	"internal/testlogtrim":       "trims go test's log of the files the tests asked for, not the server's code; it imports nothing of Zonewiki",
 	"internal/store/storetest":   "the tests' store (its opener, git turned on, the doubles that fail) and settings helpers, not the server's code",
 	"internal/access/accesstest": "the layers' tests' helpers (pages, users, spaces' files and settings put in a test's wiki), not the server's code",
 	"internal/shared/sharedtest": "the tests' hold of the page writes' lock, not the server's code; it imports of Zonewiki only shared",

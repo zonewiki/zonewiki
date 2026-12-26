@@ -55,6 +55,7 @@ var layers = []layerRow{
 	{dir: "internal/branchlocktest", level: 0, testsOnly: true},
 	{dir: "internal/modetest", level: 0, testsOnly: true},
 	{dir: "internal/plaintest", level: 0, testsOnly: true},
+	{dir: "internal/testlogtrim", level: 0, testsOnly: true},
 
 	{dir: "internal/clientregex", level: 0, noFiles: true},
 

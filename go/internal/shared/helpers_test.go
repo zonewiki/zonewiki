@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/testlogtrim"
 )
 
 // TestMain: a change of the settings file is read at once (no wait of
@@ -28,7 +29,7 @@ import (
 // before any runs, as content's tests do.
 func TestMain(m *testing.M) {
 	people.ReloadEvery = 0
-	os.Exit(m.Run())
+	os.Exit(testlogtrim.Run(m))
 }
 
 // testShared gives the test a Shared of its own: a store of a fresh folder

@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/spaces"
+	"zonewiki/internal/testlogtrim"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -22,7 +23,7 @@ import (
 // wiki with one of the two.
 func TestMain(m *testing.M) {
 	people.ReloadEvery = 0
-	os.Exit(m.Run())
+	os.Exit(testlogtrim.Run(m))
 }
 
 func TestReloadSettings(t *testing.T) {

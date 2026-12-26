@@ -123,7 +123,7 @@ web. Each imports of Zonewiki only what is below it
   test of main, the tools, the web and the wiki's external tests (New,
   NewWikiIn, Settle); access/accesstest (the layers' tests' setup);
   internal/modetest (files unreadable), plaintest (plain helpers),
-  store/storetest (the tests' store: opener, git, doubles that fail).
+  testlogtrim (trims go test's log), store/storetest (opener, git, doubles).
   A package's tests name nothing above it; package x_test (x_test.go, or
   x_ext_test.go beside an internal x_test.go) where they name only what it
   exports, package x where they need its inside. Shared case files:

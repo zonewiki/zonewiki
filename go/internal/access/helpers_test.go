@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/testlogtrim"
 )
 
 // TestMain: a change of the settings file is read at once (no wait of
@@ -27,7 +28,7 @@ import (
 // would race the tests running beside it.
 func TestMain(m *testing.M) {
 	people.ReloadEvery = 0
-	os.Exit(m.Run())
+	os.Exit(testlogtrim.Run(m))
 }
 
 // testAccess gives the test an access layer of its own: a store of a

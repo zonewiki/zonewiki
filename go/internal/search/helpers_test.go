@@ -30,6 +30,7 @@ import (
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
+	"zonewiki/internal/testlogtrim"
 )
 
 // TestMain: a change of the settings file is read at once (no wait of
@@ -38,7 +39,7 @@ import (
 // would race the tests running beside it.
 func TestMain(m *testing.M) {
 	people.ReloadEvery = 0
-	os.Exit(m.Run())
+	os.Exit(testlogtrim.Run(m))
 }
 
 // searchWiki: a content and the search over it, side by side, embedded,
