@@ -10,7 +10,7 @@ import pytest
 from playwright.sync_api import expect
 
 from tests import layout
-from tests.e2e.conftest import _sign_in_tester, box_of, wait_ready
+from tests.e2e.conftest import _sign_in_tester, box_of, wait_ready, wait_until
 
 
 def put(wiki, name, html):
@@ -177,7 +177,20 @@ def sealed_page(browser, base_url):
     request back here is the browser."""
     ctx = browser.new_context(base_url=base_url)
     _sign_in_tester(ctx)
-    return ctx, ctx.new_page()
+    page = ctx.new_page()
+    page.add_init_script("""if (window === top) {
+        window.framesLoaded = new Set();
+        document.addEventListener('load', e => { if (e.target.localName === 'iframe') framesLoaded.add(e.target); }, true);
+    }""")
+    return ctx, page
+
+
+def wait_frames(page, count):
+    """Wait until each of the page's frames has loaded, and there are count."""
+    page.wait_for_function("""count => {
+        const frames = [...document.querySelectorAll('iframe')];
+        return frames.length === count && frames.every(f => framesLoaded.has(f));
+    }""", arg=count)
 
 
 @pytest.fixture(params=["chromium", "firefox", "webkit"])
@@ -207,19 +220,25 @@ def test_a_files_scripts_run_in_its_view_alone(engine, wiki, base_url, elsewhere
     put(wiki, "width.html", f"<!DOCTYPE html><link rel=preconnect href='{evil}' media='(min-width: 250px)'>"
         f"<link rel=preload as=image media='(min-width: 250px)' href='{evil}/wide'>"
         f"<style>@media (min-width: 250px) {{ body {{ background: url({evil}/wide2) }} }}</style><picture><source media='(min-width: 250px)' srcset='{evil}/wide3'><img></picture>")
+    raw = ["read-runs", "width", *(f"try-{n}" for n in TRIES)]
     wiki.write("main/sealed", "# Sealed\n\n![said](_assets/read-runs.html)\n\n" + "\n\n".join(
         f'<iframe id="{name}" src="/uploads/main/{name}.html" sandbox="allow-scripts allow-same-origin" allow="microphone *" '
-        f'referrerpolicy="unsafe-url" width="300" height="30"></iframe>' for name in ["read-runs", "width", *(f"try-{n}" for n in TRIES)]))
+        f'referrerpolicy="unsafe-url" width="300" height="30"></iframe>' for name in raw))
     ctx, page = sealed_page(engine, base_url)
     answers = {}
-    page.on("response", lambda r: answers.update({r.url: r.headers.get("content-security-policy", "")}))
+    page.on("response", lambda r: answers.update({r.url: (r.status, r.headers.get("content-security-policy", ""))}))
     page.goto("/page/main/sealed")
-    page.wait_for_load_state("networkidle")
+    # Not networkidle: Playwright never says it once a frame quiet for half a
+    # second asks again, as width.html does when it learns its width.
+    wait_frames(page, 1 + len(raw))
+    width = page.frame(url="**/width.html")
+    wait_until(page, lambda: width.evaluate("matchMedia('(min-width: 250px)').matches"), settled=False)
     page.wait_for_timeout(1500)   # what gets out would have by now
     for frame in (page.get_by_title("said", exact=True), page.locator("#user-content-read-runs")):
         expect(frame.content_frame.locator("#said")).to_have_text("")
-    asked = [csp for url, csp in answers.items() if "/uploads/main/" in url]
-    assert len(asked) > len(TRIES) and all(csp.startswith("sandbox; ") for csp in asked)
+    asked = {url: answer for url, answer in answers.items() if "/uploads/main/" in url}
+    assert set(asked) == {f"{base_url}/uploads/main/{name}.html" for name in raw}
+    assert all(status == 200 and csp.startswith("sandbox; ") for status, csp in asked.values()), asked
     assert elsewhere.heard == []
     assert page.url.endswith("/page/main/sealed") and len(ctx.pages) == 1
     # The same file in its view.
