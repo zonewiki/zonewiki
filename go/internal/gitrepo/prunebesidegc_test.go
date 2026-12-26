@@ -85,6 +85,16 @@ func TestAPruneSeesAGCBegunDuringItsRepack(t *testing.T) {
 		wrapped, _ := pruneWrapped(t, r, `[ "$1" = pack-objects ] && echo "1 elsewhere" > "$p/../../gc.pid"`)
 		pruneBesideRefused(t, wrapped, old, "gc.pid")
 	}
+	// Where .git is a file git's repack removes by itself: one that came while
+	// what is reached was packed is seen before that repack begins.
+	r, old, _, _ := pruneBesideRepo(t)
+	elsewhere := Repo{Dir: pruneGitFile(t, r), Env: r.Env}
+	joinAgainAfter(t, "pack-objects", `echo "1 elsewhere" > "`+filepath.Join(r.Dir, ".git", "gc.pid")+`"`)
+	_, res := elsewhere.PruneUnreachable(context.Background(), time.Minute, time.Now())
+	if res.Code == 0 || !strings.Contains(res.Stderr, "gc.pid") || !slices.Contains(packsOf(t, r), old) {
+		t.Errorf(".git a file: prune %+v, want one refused over the gc.pid; packs %q, before %q", res, packsOf(t, r), old)
+	}
+	besideGCWhole(t, r)
 }
 
 // What another git does while the new packs are synced (the second sync, the

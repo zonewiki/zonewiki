@@ -914,13 +914,17 @@ func (r Repo) writeCruft(ctx context.Context, call Call, args []string, before m
 // repack -d or prune-packed of theirs removed the loose copies of what it
 // holds, repack's next pack-objects died for want of them, repack took its
 // first pack away, and the history was gone. None where nothing is reached
-// but in the packs that more leaves out.
+// but in the packs that more leaves out. A failure where a gc began meanwhile:
+// the repack isn't begun beside it, which where .git is a file removes packs.
 func (r Repo) packFirst(ctx context.Context, call Call, dir string, more ...string) (made []string, res Result) {
 	if res = r.repackOnce(ctx, call, packReached(dir, more...)); res.Code != 0 {
 		return nil, res
 	}
 	made, err := packsSaid(dir, res.Stdout)
 	if err != nil {
+		return nil, Result{1, "", err.Error()}
+	}
+	if err := r.gcRuns(); err != nil { // begun while this read
 		return nil, Result{1, "", err.Error()}
 	}
 	return made, r.SyncPacks()

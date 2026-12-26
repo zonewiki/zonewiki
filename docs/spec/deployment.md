@@ -2072,7 +2072,7 @@ A `.tmp-` pack whose index is there is never removed as a temp file (`removeTemp
 **What is reached has a pack of its own before `git repack --cruft` begins**, because that one keeps its first pack under a temporary name (`.tmp-<pid>-pack-<hash>`) until its end.
 Another git's `repack -d` or `prune-packed` beside it removed the loose copies of what that pack held, repack's second `pack-objects` failed for want of them, repack took its first pack away, and the history since the last pack was gone.
 Now that prune fails, loses none of it, and the next start's goes through; the history is read once more for it.
-What a person's git commits or adds between that pack and the prune's end is still only loose or in repack's temporary pack, so the same rare meeting can cost those objects.
+What a person's git commits or adds between that pack and the prune's end is still only loose or in repack's temporary pack, so the same rare meeting can cost those objects; so can a repack stopped by a signal just then, and that one also the younger objects nothing reaches.
 A packed object's first age is its pack's time (when it was joined), so it is kept at least two weeks, maybe longer.
 
 Stopped at any step, nothing reached is lost: git writes a new pack whole before it removes an old one, and with `ZONE_SYNC` on its name is on disk by then, so a power cut loses nothing either; packs left twice are made one by the next prune or join.
@@ -2088,7 +2088,7 @@ Stopped at any step, nothing reached is lost: git writes a new pack whole before
 
 Not covered: a person's own git writing in the folder during a prune that removes something (git's own documented race, as beside `git gc`: `prune` removes an emptied object folder that git may have just made, and that `git add` fails; a start where nothing unreachable is old enough removes nothing), a backup copying `.git` file by file during it (stop Zonewiki, or use `zonewiki export`, Backups), and a repository that another uses as its alternate (`objects/info/alternates` elsewhere naming this one): that one loses what it borrowed and only this repository reached.
 A partial clone isn't pruned (git warns of its promisor remote as it lists the objects, and each repack writes its promisor packs anew): the prune stops before its repack.
-A `.git` that is a file naming the repository elsewhere is pruned like any other; but there git removes the old packs itself (`git repack -d`), and Zonewiki looks for a gc only before it packs what is reached.
+A `.git` that is a file naming the repository elsewhere is pruned like any other; but there git removes the old packs itself (`git repack -d`), and Zonewiki looks for a gc only before and after it packs what is reached, not once that repack runs.
 
 ### Uploads
 
