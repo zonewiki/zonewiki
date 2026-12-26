@@ -285,6 +285,9 @@ func (sr *Search) BestSections(rq *shared.Req, q *textsearch.Query, slugs map[st
 // BySimilarity: one semantic ranking from several (doc, similarity) lists,
 // page sections and tasks: all come from the same model, so their cosine
 // similarities compare directly.
+// Open to the doors as a pure function of results.
+//
+//zone:door
 func BySimilarity(hitLists ...[]docScore) []docScore {
 	var all []docScore
 	for _, hits := range hitLists {

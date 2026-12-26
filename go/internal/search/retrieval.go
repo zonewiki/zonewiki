@@ -124,9 +124,15 @@ func (sr *Search) visitorSkips(rq *shared.Req, slug string) bool {
 
 // SeesNoTask: rq is a public wiki's visitor's, who sees no task (nil:
 // Zonewiki itself, which sees all).
+// Open to the doors as a pure function of who asks.
+//
+//zone:door
 func SeesNoTask(rq *shared.Req) bool { return rq != nil && rq.User.Name == store.Visitor }
 
 // TaskStatus: "open", "done" or "won't do".
+// Open to the doors as a pure function of a result.
+//
+//zone:door
 func TaskStatus(t *access.Task) string {
 	switch {
 	case t.IsOpen():
@@ -185,10 +191,26 @@ func (sr *Search) LastEdit(d *SearchDoc, by func(slug string, mtime time.Time) s
 }
 
 const (
-	SearchLimit      = 15   // results in the search modal (/api/search default)
-	SearchPageLimit  = 50   // results on the /search page ("All results")
-	SearchMaxLimit   = 100  //
-	NotesFilterLimit = 1000 // Notes page's filter lists every match
+	// SearchLimit: how many results the search modal shows (/api/search's
+	// default). Open to the doors as a limit they keep to.
+	//
+	//zone:door
+	SearchLimit = 15
+	// SearchPageLimit: how many results the /search page shows ("All results").
+	// Open to the doors as a limit they keep to.
+	//
+	//zone:door
+	SearchPageLimit = 50
+	// SearchMaxLimit: how many results /api/search gives at most. Open to the
+	// doors as a limit they keep to.
+	//
+	//zone:door
+	SearchMaxLimit = 100
+	// NotesFilterLimit: how many results the Notes page's filter lists: every
+	// match, of most. Open to the doors as a limit they keep to.
+	//
+	//zone:door
+	NotesFilterLimit = 1000
 )
 
 // Retrieve: the sections and tasks most relevant to the query, best first.

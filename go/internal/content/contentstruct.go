@@ -17,6 +17,9 @@ import (
 // here as well, so that a name of shared, the store or access is found at
 // its shallowest and is never ambiguous. Made by New, held by Wiki as its
 // field Content, and handed on as a pointer, never copied: its locks are its own.
+// Open to search, news and spaces, which hold the wiki's one beside it.
+//
+//zone:door search news spaces
 type Content struct {
 	*shared.Shared
 	*pages.Pages
@@ -47,6 +50,9 @@ func New(st *store.Store, hooks tasks.Hooks) *Content {
 // committed, settingsTaken and homesMade), made as New makes it; content's own tests
 // make theirs with it (testContent), as the wiki's make theirs with
 // NewWikiIn.
+// Open to the tests of search, news and spaces, whose test wikis rest on it.
+//
+//zone:door search_test news_test spaces_test
 func NewIn(dir string, pages map[string]string, settings string, committed func(store.Commit), settingsTaken func(old, s *store.Settings), homesMade func(), hooks tasks.Hooks) (*Content, error) {
 	st, err := store.NewIn(dir, pages, settings, committed, settingsTaken, homesMade)
 	if err != nil {

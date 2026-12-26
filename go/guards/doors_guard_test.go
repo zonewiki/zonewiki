@@ -25,7 +25,7 @@ import (
 // its own. Go doesn't stop it (every package is under go/internal/, which
 // all of go/ may import), so this table does. Each package's lists stay in
 // its own file (pagesdoors_guard_test.go …), with why each name is there;
-// the store's names have marks instead, //zone:door where each is declared
+// a marked layer's names have marks instead, //zone:door where each is declared
 // (zonemarks_guard_test.go). doorsRules says what else each package's rule
 // holds.
 
@@ -82,9 +82,24 @@ func doorsGrantsOf(list string, byDir map[string][]string, only string) []doorsG
 	return grants
 }
 
+// doorsLayerGrants: a marked rule's grants for layers beside it: each word is
+// a folder of internal/ (search), or with _test its tests alone (search_test).
+func doorsLayerGrants(words ...string) []doorsGrant {
+	var grants []doorsGrant
+	for _, word := range words {
+		dir, tests := strings.CutSuffix(word, "_test")
+		g := doorsGrant{list: word, dir: "internal/" + dir}
+		if tests {
+			g.only = "_test.go"
+		}
+		grants = append(grants, g)
+	}
+	return grants
+}
+
 // doorsRules: the eight layers. Their variations:
-//   - content: search, news and spaces name its type (contentForLayers),
-//     their tests NewIn too; no door names any of it.
+//   - content: search, news and spaces name its type, their tests NewIn too;
+//     no door names any of it (a door reaches wk.Content without its type).
 //   - pages and shared: the wiki may name what their ForLayers lists give
 //     it, read by syntax in its tests (doorsNamedInTheWiki); content makes
 //     their one value, so it names only its ForLayers names too.
@@ -93,15 +108,14 @@ func doorsGrantsOf(list string, byDir map[string][]string, only string) []doorsG
 //   - tasks: the wiki and content name all of it; search, news and spaces
 //     their ForLayers names, their tests tasksForLayerTests' too.
 //   - news: spaces names newsForSpaces' names, and its tests news.New.
-//   - search: wikitest names searchForTestWikis' names.
+//   - search: wikitest names the caches it empties and the places' docs.
 //   - store: its names have marks (storeGrants says their words); the layers
 //     that hold the one store name all of it, and its Store's members are
 //     held too; it exports no variable.
 var doorsRules = []doorsRule{
-	{name: "Content", dir: "internal/content", forDoors: contentForDoors,
-		grants: slices.Concat(doorsGrantsOf("contentForLayers", contentForLayers, ""),
-			doorsGrantsOf("contentForLayerTests", contentForLayerTests, "_test.go")),
-		skip: []string{"internal/wiki"},
+	{name: "Content", dir: "internal/content", marked: true,
+		grants: doorsLayerGrants("search", "news", "spaces", "search_test", "news_test", "spaces_test"),
+		skip:   []string{"internal/wiki"},
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest", "internal/search", "internal/news",
 			"internal/spaces", "internal/pages", "internal/shared", "internal/tasks", "internal/access", "internal/store"},
 		holder: "only the wiki makes and holds the Content", risk: "it can't stand beside the wiki's pages, tasks and locks"},
@@ -130,8 +144,8 @@ var doorsRules = []doorsRule{
 		skip:      []string{"internal/wiki"},
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest", "internal/search", "internal/spaces"},
 		holder:    "only the wiki makes and holds the News", risk: "it can't mail or tell a second time"},
-	{name: "Search", dir: "internal/search", forDoors: searchForDoors,
-		grants: []doorsGrant{{list: "searchForTestWikis", dir: "internal/wiki/wikitest", names: searchForTestWikis}},
+	{name: "Search", dir: "internal/search", marked: true,
+		grants: []doorsGrant{{list: "wikitest", dir: "internal/wiki/wikitest"}},
 		skip:   []string{"internal/wiki"},
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest", "internal/spaces", "internal/news",
 			"internal/textsearch", "internal/content"},

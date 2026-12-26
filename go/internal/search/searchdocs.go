@@ -41,6 +41,9 @@ import (
 // of thousands of sections, and they were most of its memory. They are read
 // from its file again when asked for (Body, IndexTokens, section), which a search
 // does only for the docs it shows.
+// Open to the doors as a type they are handed or their tests read.
+//
+//zone:door
 type SearchDoc struct {
 	Slug, Title string          // the page's slug (the tasks folder's for a task), and the title a hit shows
 	Mtime       time.Time       // a page's or section's file, as shown
@@ -310,6 +313,9 @@ const docTextsMax = 16 << 20
 // hits it shows and the docs it checks for a phrase; up to docTextsMax bytes,
 // then it starts over. It has its lock: searches at once share it. The wiki
 // keeps one (DocTexts).
+// Open to wikitest, which empties a test's wiki's as a start finds it.
+//
+//zone:door wikitest
 type TextCache struct {
 	mu       sync.Mutex
 	files    map[*DocFile]fileTexts
@@ -429,6 +435,9 @@ func DocKey(kind string, parts ...string) textsearch.DocKey {
 // PageCache keeps a value per page until its file changes (by its stamp,
 // so edits made outside the app count, their times kept or not), or until
 // fresh says it is stale.
+// Open to wikitest, which empties a test's wiki's as a start finds it.
+//
+//zone:door wikitest
 type PageCache[T any] struct {
 	mu     sync.Mutex
 	m      map[string]*pageCached[T]
@@ -794,6 +803,9 @@ const MetaVersion = 2
 // DocMeta: what makes a page's or section's doc again without reading its
 // file (DocFromMeta), kept with it in the index file; nil for a task, whose
 // doc comes from the tasks' files anyway.
+// Open to the doors as a pure function of a doc.
+//
+//zone:door
 func DocMeta(d *SearchDoc) []byte {
 	if d.File == nil {
 		return nil

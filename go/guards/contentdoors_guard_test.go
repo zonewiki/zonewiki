@@ -347,22 +347,3 @@ func contentFields(typ types.Type, owner string, out map[types.Object]string) {
 // doors, and whose methods and fields are used outside their package or on
 // contentDoors (TestNoContentDoorIsNamedAboveIt).
 var contentStructOwners = map[string]bool{"Shared": true, "Pages": true, "Tasks": true, "Content": true, "Search": true}
-
-// contentForDoors: the names declared at package content's top that the
-// doors (web, mcp, main, wikitest, and every package not below content but
-// the wiki) may name as content.X: none. A door reaches the wiki's Content
-// as wk.Content, without naming its type (web and mcp don't import package
-// content at all: their rows in layers, TestImportsGoDown).
-var contentForDoors = []string{}
-
-// contentForLayers: what search, news and spaces, which hold the wiki's
-// Content beside it, may name of package content: the type they hold it as.
-var contentForLayers = map[string][]string{
-	"internal/search": {"Content"}, "internal/news": {"Content"}, "internal/spaces": {"Content"},
-}
-
-// contentForLayerTests: what their tests may name besides: NewIn, which
-// makes the Content of a test's own folder their test wikis rest on.
-var contentForLayerTests = map[string][]string{
-	"internal/search": {"NewIn"}, "internal/news": {"NewIn"}, "internal/spaces": {"NewIn"},
-}

@@ -30,6 +30,9 @@ import (
 // DocIndex is BM25 over docs: an index, and which doc each of its numbers
 // is. A viewer's (IndexCache.Get) is put together from parts others share:
 // the docs of each place the viewer sees.
+// Open to the doors as a type they are handed or their tests read.
+//
+//zone:door
 type DocIndex struct {
 	Ix    *textsearch.Index
 	Own   []*SearchDoc // the docs of ix itself (not a view's layers), by number
@@ -194,6 +197,9 @@ func (x *DocIndex) searchWhereID(text string, limit int, accept func(id int, d *
 //
 // The doc caches hand back the same docs until their file changes, so the
 // docs' pointers are the key.
+// Open to the doors as a type their tests read.
+//
+//zone:door
 type IndexCache struct {
 	File     string // the name of a place's file: in .zone/index/, a group's place's in its folder there (PlacePath)
 	Mu       sync.Mutex
@@ -248,6 +254,10 @@ type DocSet struct {
 // there, so a public wiki's visitor, who sees no task, searches an index
 // that has nothing of one: no word, count or length of a task or of such a
 // page takes part in what they find.
+// Open to wikitest, which names the shared place's docs in an index by it:
+// a key, no limit or lock.
+//
+//zone:door wikitest
 type DocPlace struct {
 	place.Place
 	Tasks bool // the place's tasks, and its pages that say tasks' titles
@@ -276,6 +286,9 @@ func (p DocPlace) SeenBy(sr *Search, user access.Asker) bool {
 // someone who sees them first searches, and kept: a doc that changes after
 // is a change to it (DocSet), not a reason to make it again. pos is each
 // doc's place among all the docs now.
+// Open to wikitest, whose SharedIn hands the shared place's.
+//
+//zone:door wikitest
 type PlaceDocs struct {
 	DocSet
 	pos     []int32
@@ -780,6 +793,9 @@ func (c *tokenCache) of(sr *Search, d *SearchDoc) []string {
 // ErrPartUnread: a part of the wiki the asker sees, pages or tasks, couldn't
 // be read (why is in the log): a search is refused, as what it would leave
 // out is not "no results". It names no place.
+// Open to the doors, which each say it in their own words.
+//
+//zone:door
 var ErrPartUnread = errors.New("a part of the wiki the asker sees couldn't be read")
 
 // searchedPages: what a search's docs are made of: the pages listed, those
