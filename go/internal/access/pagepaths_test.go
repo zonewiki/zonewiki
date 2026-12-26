@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"sort"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
@@ -150,6 +151,44 @@ func TestSafeSlugVerdicts(t *testing.T) {
 		got, ok := safeSlug(slug)
 		if got != want || ok != (want != "") {
 			t.Errorf("safeSlug(%q) = %q, %v; want %q", slug, got, ok, want)
+		}
+	}
+}
+
+// safeSlug tells a plain slug at once (pagefiles.PlainSlug) and answers
+// as its rules in full do (anySlug): every string of up to four of the
+// characters the rules know apart, and every path of up to three odd
+// names, alone, in a user's folder and in one that isn't one.
+func TestSafeSlugsShortWayIsTheRules(t *testing.T) {
+	t.Parallel()
+	plain := 0
+	same := func(slug string) {
+		for _, slug := range []string{slug, "~/" + slug, "~" + slug, "main/" + slug} {
+			got, ok := safeSlug(slug)
+			want, wantOK := anySlug(slug)
+			if got != want || ok != wantOK {
+				t.Errorf("safeSlug(%q) = %q, %v; the rules in full %q, %v", slug, got, ok, want, wantOK)
+			}
+			if pagefiles.PlainSlug(slug) {
+				plain++
+			}
+		}
+	}
+	joined(4, "", []string{"a", "Z", "0", "-", "_", ".", "/", "~", " ", ":", "\\", `"`, "\n", "\x00", "\x7f", "\x80", "é", "\u200c", "+", "$"}, same)
+	joined(3, "/", []string{"", ".", "..", "...", "a", "page-1", "A_b.c", "x.MD", "x.md", "_x", "x_", ".x", "x.", "-x", "x-", "x ", "~", "~x", "x~1",
+		"git", ".git", ".GIT", "git~1", ".zone", "zone", "con", "CON", "con.x", "Con-x", "contents", "com1", "COM9.tar.gz", "com10", "com", "lpt0", "com¹",
+		"nul", "nul.md", "aux", "prn", "conin$", "lost+found", "Lost+Found", "_assets", "_tasks", "Straße", "a\u200b"}, same)
+	if plain < 1000 {
+		t.Errorf("only %d of the slugs went the short way", plain)
+	}
+}
+
+// joined hands see every string of one to n of parts, sep between them.
+func joined(n int, sep string, parts []string, see func(string)) {
+	for _, p := range parts {
+		see(p)
+		if n > 1 {
+			joined(n-1, sep, parts, func(rest string) { see(p + sep + rest) })
 		}
 	}
 }

@@ -62,3 +62,17 @@ func TestStoresOwnNamesAreNoNames(t *testing.T) {
 		}
 	}
 }
+
+// A plain slug holds no device's name in any part, whatever its case or
+// what follows the first dot; a part that only starts like one is plain.
+func TestAPlainSlugNamesNoDevice(t *testing.T) {
+	t.Parallel()
+	for slug, want := range map[string]bool{
+		"notes/page-1": true, "contents/com10": true, "console": true, "a/nulls.md": true,
+		"nul": false, "a/CON": false, "aux.tar/x": false, "a/com1.md/b": false, "a/.x": false, "": false,
+	} {
+		if got := PlainSlug(slug); got != want {
+			t.Errorf("PlainSlug(%q) = %v", slug, got)
+		}
+	}
+}

@@ -180,7 +180,19 @@ func (ac *Access) SafeSlug(slug string) (string, bool) { return safeSlug(slug) }
 // wiki's own name (the router's, key first), never a store's; every
 // other reader of git's names lists them with -z. Without -z git quotes
 // a '"' wherever it stands, so no place of it is safer than another.
+//
+// It runs on every page a listing walks, so a plain slug
+// (pagefiles.PlainSlug), alone or in a user's folder, is told at once:
+// anySlug, the rules in full, accepts it as it is.
 func safeSlug(slug string) (string, bool) {
+	if pagefiles.PlainSlug(strings.TrimPrefix(slug, place.UserMark+"/")) {
+		return slug, true
+	}
+	return anySlug(slug)
+}
+
+// anySlug: safeSlug's rules in full, for any slug.
+func anySlug(slug string) (string, bool) {
 	if strings.HasPrefix(slug, "/") || strings.HasPrefix(slug, `"`) || strings.ContainsFunc(slug, mdtext.BadNameRune) {
 		return "", false
 	}

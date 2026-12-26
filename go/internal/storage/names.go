@@ -91,8 +91,35 @@ func CleanRel(rel string) bool { return NameRules{}.CleanRel(rel) }
 // (fsFolders: a mount puts it at the wiki's top; below, it is a folder
 // like any other, which the rules decide). Every store refuses any other
 // name, whatever its Page and File say: a folder of these is never walked
-// into, nor read.
-func (r NameRules) CleanRel(rel string) bool {
+// into, nor read. A plain rel (PlainRel) is one, told without the rest.
+func (r NameRules) CleanRel(rel string) bool { return PlainRel(rel) || r.cleanRel(rel) }
+
+// PlainRel: every part of rel is made of ASCII letters, digits, "-", "_"
+// and "." alone, starts with a letter or a digit and doesn't end in ".":
+// most names of a wiki, which a listing tells from the others in one look
+// at their bytes. Such a rel is clean at any top (cleanRel says the same);
+// one that isn't plain may be clean or not.
+func PlainRel(rel string) bool {
+	last := byte('/')
+	for i := range len(rel) {
+		c := rel[i]
+		switch {
+		case letterOrDigit(c):
+		case last == '/' || c == '/' && last == '.' || c != '/' && c != '-' && c != '_' && c != '.':
+			return false
+		}
+		last = c
+	}
+	return last != '/' && last != '.'
+}
+
+// letterOrDigit: c is an ASCII letter or digit.
+func letterOrDigit(c byte) bool {
+	return 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z' || '0' <= c && c <= '9'
+}
+
+// cleanRel: CleanRel's rule in full, for any rel.
+func (r NameRules) cleanRel(rel string) bool {
 	if rel == "" || strings.HasPrefix(rel, "/") || strings.ContainsRune(rel, '\\') || path.Clean(rel) != rel {
 		return false
 	}

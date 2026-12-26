@@ -117,6 +117,21 @@ func plainPart(name string) bool {
 		storage.NameRules{BelowTop: true}.CleanRel(name)
 }
 
+// PlainSlug: slug is plain (storage.PlainRel) and no part of it a device's
+// name (deviceName): PagePart takes each part.
+func PlainSlug(slug string) bool {
+	if !storage.PlainRel(slug) {
+		return false
+	}
+	for more := true; more; {
+		var part string
+		if part, slug, more = strings.Cut(slug, "/"); deviceName(part) {
+			return false
+		}
+	}
+	return true
+}
+
 // deviceName: Windows reads name as a device, not a file: con, prn, aux,
 // nul, com0-9, lpt0-9 (and their superscript digits), conin$, conout$, in
 // any case, alone or before a dot ("nul.md", "aux.tar.gz"), spaces before

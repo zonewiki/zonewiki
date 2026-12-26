@@ -185,6 +185,9 @@ func (rq *Req) ListedStats(sh *Shared) ([]pagefiles.PageStat, error) {
 		sh.PageWalks.Add(1)
 		out = []pagefiles.PageStat{}
 		if err := rq.listed(sh, sh.PageStore().List(ctx, storage.Whole(), func(pi storage.PageInfo) bool {
+			if len(out) == cap(out) {
+				out = slices.Grow(out, len(out)+64) // doubled: append's quarter copies a large wiki's listing many times
+			}
 			out = append(out, sh.pageStat(pi))
 			return true
 		})); err != nil {

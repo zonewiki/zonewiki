@@ -103,6 +103,9 @@ func rootFolder(root string, d fs.DirEntry) error {
 // skip: err, but for a skipEntry of the page slug, which is noted
 // (skipped, pages, unread) and the walk goes on.
 func (w *walker) skip(slug string, err error) error {
+	if err == nil {
+		return nil // before sk, which errors.As has allocated for each page
+	}
 	var sk skipEntry
 	if errors.As(err, &sk) {
 		w.skipped = append(w.skipped, sk.Error())
