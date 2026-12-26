@@ -416,7 +416,7 @@ A page may start with a leading `---`-fenced block declaring these keys:
 | `sources:` | where the page's facts come from, a list |
 
 Any other key is parsed and ignored.
-Dates aren't fields: the page's history has them ("Changed …" under the title, and its revisions).
+Dates aren't fields: the page's history has them ("Changed …" above the title, and its revisions).
 
 ### A tldr over several lines
 

@@ -43,7 +43,7 @@ An edit left open becomes a version in your name after 10 minutes without typing
 You can go on typing, and a **Done** later makes another version.
 
 Text that is saved but not yet a version is an [uncommitted change](history.md#uncommitted-changes).
-The page then says **Your edits, not saved yet** under its title: **Continue editing** goes back to the editor, **Save as a version** makes the version without opening it.
+The page then says **Your edits, not saved yet** above its title: **Continue editing** goes back to the editor, **Save as a version** makes the version without opening it.
 Others who see the page read your name there, as in **alice's edits, not saved yet**.
 When someone else typed into the same page meanwhile, the line and the version name you both.
 
@@ -166,7 +166,7 @@ You see where the others are, here Ben:
 - Above the text, a note says **Ben is also editing**, or **Ben is editing ‘Setup’** when they have only that section open.
   It goes away within half a minute after they leave the editor or stop using it.
 - A small pill with their name, on a phone a thin coloured bar at the left edge, marks the line their cursor is in.
-- On the page itself, the line under the title says **Ben is editing now** while they are in the editor and their edits aren't a version yet.
+- On the page itself, the line above the title says **Ben is editing now** while they are in the editor and their edits aren't a version yet.
 
 ### When changes clash
 

@@ -728,8 +728,8 @@ func (ac *Access) placeWho(p place.Place) (icon, name, who, tip string) {
 	return "👥", ac.SpaceTitle(p), whoSee(seers, markNames) + " this page", markTip(seers)
 }
 
-// Mark is what the row under a page's title says of who sees it
-// (PageMark, the meta row): the space's label, its home and the words,
+// Mark is what the row above a page's title says of who sees it
+// (PageMark, the file row): the space's label, its home and the words,
 // which start with the label, and Tip, the people's names where the words
 // say only their number (markTip); Label "" for no mark. The page view
 // draws 🔒 for a page of the user's own (MarkedAs), 👥 for any other.

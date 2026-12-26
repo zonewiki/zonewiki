@@ -25,7 +25,7 @@ func editFrameChip(body string) string {
 // does: Bob's private page that links to the shared page x is in neither
 // the view's nor the editor's rails or chip for Alice, who sees the shared
 // page y that links there in both; Bob sees his page in both. The editor
-// has no Commit in its meta row, and its own ⋯ menu. A viewer, who reads x,
+// has no Commit in its file row, and its own ⋯ menu. A viewer, who reads x,
 // gets no editor and no frame.
 func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{

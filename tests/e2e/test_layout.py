@@ -235,12 +235,15 @@ def test_a_page_watched_with_a_long_folder_stays_in_the_screen(new_page, wiki):
 def test_a_large_spaces_mark_is_one_line_on_a_phone(new_page, wiki, monkeypatch):
     """A space of more than three says how many see the page, their names
     in the mark's tip: one line above the title on a phone, however long
-    the names."""
+    the names. A space's title that is one long word breaks at the
+    screen's edge."""
     names = ["alexander", "bettina", "christoph", "dominik", "elisabeth", "florian", "gustav", "mary"]
     (wiki.root / ".zone/spaces").mkdir(parents=True, exist_ok=True)
-    (wiki.root / layout.member_list("garden")).write_text(
-        "title = The garden\nmembers = " + ", ".join(n + ":writes" for n in names) + "\n")
-    wiki.write(layout.space("garden", "shed"), STRESS)
+    word = "Orchardcommitteemeetingminutesandeverythingelsewekeepofthem"
+    for space, title in (("garden", "The garden"), ("orchard", word)):
+        (wiki.root / layout.member_list(space)).write_text(
+            f"title = {title}\nmembers = " + ", ".join(n + ":writes" for n in names) + "\n")
+        wiki.write(layout.space(space, "shed"), STRESS)
     monkeypatch.setattr(settings, "USERS", {n: ("pw", f"t{i}") for i, n in enumerate(names)})   # the server starts again, with them
     phone = new_page(**TOUCH_PHONE)
     phone.request.post("/login", form={"username": "mary", "password": "pw"})
@@ -251,6 +254,11 @@ def test_a_large_spaces_mark_is_one_line_on_a_phone(new_page, wiki, monkeypatch)
     still(phone)
     line = phone.evaluate("parseFloat(getComputedStyle(document.querySelector('.page-seen')).lineHeight)")
     assert box_of(seen)["height"] < 1.5 * line, "the mark wraps"
+
+    phone.goto(f"/page/{layout.space("orchard", "shed")}")
+    expect(seen).to_contain_text(word)
+    still(phone)
+    assert _right(box_of(seen)) <= _right(box_of(phone.locator(".page-header"))) + 1, "the title's word leaves the screen"
 
 
 def test_tldr_toggle_reveals_text_below_tags(page, wiki):

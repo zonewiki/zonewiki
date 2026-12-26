@@ -190,9 +190,8 @@ def test_the_visual_editors_text_is_where_a_phones_view_has_it_at_16px(new_page,
 
 
 # A page with its title (35 characters, two lines on a phone), above it the
-# file row (who sees it, a private page) and under it the meta row (its
-# tags, with frontmatter; when it changed, which the editor has in the file
-# row).
+# file row (who sees it, a private page, and when it changed) and under it
+# the meta row (its tags, with frontmatter).
 FRAME_PAGE = "# The garden shed and its winter plan\n\nThe first paragraph.\n\n## Later\n\nMore.\n"
 FRAME_FRONT = "---\ntags: [garden, plans]\n---\n"
 FRAME_SLUG = layout.own("tester", "shed")
