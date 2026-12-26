@@ -1029,12 +1029,12 @@ main {
    than the header's. */
 .page-reads ~ .page-meta-wrapper { margin-top: -.5rem; }
 
-/* The file row (file_row): above the title, who sees the page, small at the
-   sheet's top edge and out in its corner (past the sheet's padding, and the
-   text's width where the sheet is wider). A phone has no sheet: the row is
-   the page's first line. In the editor it comes under the bar, with
-   "Changed …" at its end, which goes below, still at the end, where a
-   phone has no room for both. */
+/* The file row (file_row): above the title, who sees the page and, at its
+   end, "Changed …", small at the sheet's top edge and out in its corners
+   (past the sheet's padding, and the text's width where the sheet is
+   wider). "Changed …" goes below, still at the end, where the row has no
+   room for both. A phone has no sheet: the row is the page's first line. In
+   the editor it comes under the bar. */
 .page-file-row {
   display: flex;
   align-items: center;
@@ -1050,17 +1050,18 @@ main {
   .page-file-row { margin: calc(.2rem - var(--sheet-pad-top)) calc(.45rem - var(--sheet-pad-x)) .8rem; }
   .page-grid.editing .page-file-row { margin-top: -.15rem; }
 }
-/* "Changed …" and what follows it (page_changed): one group, which goes to
-   a line of its own under the tags where theirs has no room for it, and
-   wraps there. */
+/* "Changed …" and what follows it (page_changed): one group at the file
+   row's end, which wraps there. */
 .page-changed {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: .15rem .5rem;
+  margin-inline-start: auto;
+  text-align: end;
 }
 .page-changed > span:first-child { white-space: nowrap; }
-.page-file-row > .page-changed { margin-inline-start: auto; }
 .page-ignored { flex-basis: 100%; } /* that git ignores the page: a line of its own */
 /* Commit, as one more word on the "— uncommitted" line rather than a
    button on a row of its own. */

@@ -10,7 +10,7 @@ import time
 import pytest
 from playwright.sync_api import expect
 
-from conftest import box_of, sign_in
+from conftest import sign_in
 from tests import layout
 from tests import settings
 
@@ -55,8 +55,6 @@ def offers_nothing_to_change(page, slug, sha):
     expect(page.get_by_role("link", name="Edit", exact=True)).to_have_count(0)
     expect(page.locator(".page-changed")).to_contain_text("Changed")
     expect(page.locator(".commit-file-form")).to_have_count(0)
-    why, changed = box_of(page.locator(".page-reads")), box_of(page.locator(".page-changed"))
-    assert 4 <= changed["y"] - why["y"] - why["height"] <= 12, ("under why they only read it", why, changed)
     page.locator(".page-header-actions .page-menu-btn").first.click()
     menu = page.locator("#page-menu")
     expect(menu.get_by_role("menuitem", name="Watch")).to_be_visible()

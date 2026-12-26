@@ -28,7 +28,7 @@ A phone has no card: a 3px line in the accent is fixed at the window's top (belo
   In markdown the title is the textarea's first line; with frontmatter, its first line after the frontmatter, which comes first.
   A section (`?section=`), a new page and a text that doesn't start with its title keep the frame's `h1`.
   `tests/e2e/test_visual_page_styles.py` holds the file row, the title's box and the first paragraph where the view has them (lower by the bar), at 1440px and on a phone.
-- **The file row** (who sees the page and when it changed; The file row in `docs/spec/rendering.md`) is the saved page's, read-only: who sees it as the view shows it, and at its end "Changed …", which the view has beside the tags, without Commit: the frame's, between the editor's bar and the title in markdown and in visual alike, out in the card's corners on a wide screen.
+- **The file row** (who sees the page and when it changed; The file row in `docs/spec/rendering.md`) is the saved page's, read-only: who sees it as the view shows it, and at its end "Changed …", as in the view but without Commit: the frame's, between the editor's bar and the title in markdown and in visual alike, out in the card's corners on a wide screen.
   It is outside the editable element, so it is never part of the text, never saved and no stop for the caret.
   A section's and a new page's editor show who sees the page alone. A new page's banners, a note and the hints come under it.
 - **The right column** has the saved page's backlinks, linked tasks, related pages, links and files as the view has them, a new page none; above them it lists the text's own `##` and `###` headings (The contents while editing, below), not the saved page's, which would lead nowhere in the editor.

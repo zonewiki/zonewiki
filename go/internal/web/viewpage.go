@@ -132,7 +132,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 		f.Menu = sv.pageMenu(rq, slug, title, u.Query())
 		f.Menu.Contents = len(toc) >= railTocMinHeadings
 		row := sv.fileRow(rq, f, path, content, true)
-		f.FileRowHTML, metaRow = macro("file_row", row), metaRowOf(content, row)
+		f.FileRowHTML, metaRow = macro("file_row", row), metaRowOf(content)
 		facts = row.Facts
 	}
 	if f.Menu != nil && f.Menu.Renamable {
@@ -186,9 +186,8 @@ func (sv *Server) frameLinked(rq *shared.Req, slug, path, content string, draw f
 	return f, macro("backlinks_chip", pageLinks(backlinks)), nil
 }
 
-// fileRow: what holds of a page's file: who sees it (file_row, above the
-// title) and when it last changed (page_changed: in the view beside the
-// tags, in the editor at the file row's end), with Commit where it is
+// fileRow: what holds of a page's file: who sees it and when it last
+// changed (file_row, above the title), with Commit where it is
 // uncommitted and commits is set (and the user may commit it), and there
 // whose edits it is (draftOf); where git ignores it, that instead, to the
 // same people.
@@ -295,10 +294,10 @@ func seenRow(f pageFrame) template.HTML {
 }
 
 // metaRowOf: the meta row under a page's title (meta_row): the tags and the
-// tldr of its frontmatter, then when its file changed (file).
-func metaRowOf(content string, file fileRowView) template.HTML {
+// tldr of its frontmatter; empty for a page without either.
+func metaRowOf(content string) template.HTML {
 	meta, _ := mdtext.ParseFrontmatter(content)
-	return macro("meta_row", metaRowView{TagsHTML: htmlOf(renderTagsPillsHTML(meta.Tags)), Tldr: meta.Tldr, File: file})
+	return macro("meta_row", metaRowView{TagsHTML: htmlOf(renderTagsPillsHTML(meta.Tags)), Tldr: meta.Tldr})
 }
 
 // pageLinkedTasks: the open tasks that link to the page slug (its text
@@ -339,7 +338,7 @@ type pageFrame struct {
 	Mark                                          access.Mark // in a space not everyone is in: the 👥, its space's title and what it says (PageMark)
 	ReadOnly                                      bool        // a page the user sees but may not change (ReadOnly): no Edit, ✎ or ticks
 	BreadcrumbHTML, DeleteDialogHTML, RailTocHTML template.HTML
-	FileRowHTML                                   template.HTML // the row above the title: who sees the page, in the editor when it changed too (fileRow, seenRow)
+	FileRowHTML                                   template.HTML // the row above the title: who sees the page and when it changed (fileRow, seenRow)
 	LinkSections                                  []linkSection // Backlinks, Linked tasks, Related (linkSections)
 	LinksUnread                                   bool          // a page the reader sees couldn't be read for its links, or the listing Backlinks and Related go by failed: said above or in place of them (links_unread)
 	Outlinks                                      []pageLink    // the right column's Links to

@@ -490,7 +490,7 @@ A row that could not shrink once made the page wider than a phone, which pushed 
 
 ### Edits not saved yet
 
-A page whose text was auto-saved and not yet made a version (a draft) says whose edits it is after "Changed …", in place of "— uncommitted" (Changed, beside the tags in `docs/spec/rendering.md`):
+A page whose text was auto-saved and not yet made a version (a draft) says whose edits it is after "Changed …", in place of "— uncommitted" (Changed, at the top right in `docs/spec/rendering.md`):
 
 A draft has writers, the last writer last (Another user's draft in `docs/spec/editor.md`); the row names them all:
 

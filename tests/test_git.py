@@ -384,7 +384,7 @@ class TestHistory:
         assert "— uncommitted" in html
         assert 'data-filepath="main/p.md"' in html
         # Commit is one more word on the "Changed …" line, not a button row of its own.
-        changed = html.split('class="page-changed"')[1].split("</div></div>")[0]
+        changed = html.split('class="page-changed"')[1].split("</div>")[0]
         assert 'class="commit-link"' in changed and "btn-primary" not in changed
 
 

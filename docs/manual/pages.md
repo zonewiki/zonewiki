@@ -39,7 +39,8 @@ At the top right of every page are an **Edit** button (or press `e`) and a **⋯
 | **Rename…** | gives the page a new name or folder (below) |
 | **Delete…** | deletes the page after asking (also `Ctrl+Delete`) |
 
-Under the title, a row shows the page's tags, a **tldr** switch for its summary and when the page last changed (**Changed 3 days ago**; point at it for the day and time).
+Under the title, a row shows the page's tags and a **tldr** switch for its summary.
+When the page last changed is above the title, at the right (**Changed 3 days ago**; point at it for the day and time).
 Above the title, a small line says who sees the page where that isn't everyone ([Teams](teams.md#where-a-page-lives-decides-who-sees-it)).
 
 ### Looking at a link before you open it

@@ -1066,10 +1066,9 @@ func (sv *Server) mayDiscuss(rq *shared.Req, slug string) bool {
 		!sv.wk.Access.IsQuicknote(slug) && !sv.wk.Access.PlaceOf(slug).Personal()
 }
 
-// fileRowView: what holds of a page's file (fileRow): who sees the page, in
-// the row above its title (file_row), and when it last changed, with Commit
-// while that change is uncommitted (page_changed), in the view last in the
-// tags' row (meta_row), in the editor at the end of the row above.
+// fileRowView: what holds of a page's file (fileRow): who sees the page
+// and when it last changed, with Commit while that change is uncommitted
+// (page_changed): the row above its title (file_row).
 type fileRowView struct {
 	Private bool        // the page is the user's own: 🔒, in words
 	Mark    access.Mark // or its space's: who sees it, leading to the space's home (PageMark)
@@ -1082,7 +1081,7 @@ type fileRowView struct {
 	Watch   *watchMark       // the view's, while the reader watches the page: 👁 after "Changed …" (watchMarkOf)
 }
 
-// watchMark: 👁 in the tags' row of a page its reader watches: the page
+// watchMark: 👁 in the file row of a page its reader watches: the page
 // (Slug, and the mark unwatches it) or the folder it is in (Folder, and
 // the mark leads to the list where the folder is unwatched), as the page
 // menu's Unwatch and Watched with folder/ say it.
@@ -1092,11 +1091,10 @@ type watchMark struct {
 }
 
 // metaRowView: the row below a page's title (meta_row): its tags and tldr,
-// what the page's author wrote of it, then when it changed (File).
+// what the page's author wrote of it.
 type metaRowView struct {
 	TagsHTML template.HTML
 	Tldr     string
-	File     fileRowView
 }
 
 // changedView: when a page last changed (Rel, "3 days ago", shown; At, its
