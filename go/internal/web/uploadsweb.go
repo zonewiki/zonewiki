@@ -215,6 +215,8 @@ func (sv *Server) uploadForm(w http.ResponseWriter, r *http.Request) (*http.Requ
 
 // apiUpload answers POST /api/upload: a file kept for a page or a task, its
 // address answered.
+//
+//zone:complex 21
 func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	r, ok := sv.uploadForm(w, r)
 	if !ok {

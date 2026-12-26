@@ -237,6 +237,8 @@ func vectorsFor(says map[string]bool) func(slug string, tasks bool) bool {
 // meaning, its most similar section. A page matched only by its title gets
 // none (every section would match equally), so its link opens the top of
 // the page.
+//
+//zone:complex 19
 func (sr *Search) BestSections(rq *shared.Req, q *textsearch.Query, slugs map[string]bool) map[string]*SearchDoc {
 	text := q.RankingText()
 	x := sr.ChunkIndex(rq)

@@ -196,6 +196,8 @@ func (sv *Server) canAssignIn(s *wiki.Settings, me string) bool {
 // where something can be written: the page's embed, the list it shows, the
 // settings of All tasks; not for a viewer nor in sharing mode. The ⋯ menu
 // itself is for whoever sees the tasks (Export tasks), not in sharing mode.
+//
+//zone:complex 21
 func (sv *Server) buildTasksEmbed(rq *shared.Req, shown appView, data string) string {
 	user, params := rq.Who(), shown.params
 	if shown.kind == viewUnseen { // else tasks.js takes it for All tasks
@@ -1213,6 +1215,8 @@ const moreFilterFrom = 8
 // taskMore: More for a page whose view is place (a TaskPlace's key, "all",
 // or "" for none); nil when the wiki has no list to switch between, and so
 // no switcher; in sharing mode there is always one (TasksMore.Folded).
+//
+//zone:complex 19
 func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
 	lists := sv.wk.Tasks.TaskListsFor(rq)
 	isPinned := map[string]bool{}

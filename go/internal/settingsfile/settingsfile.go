@@ -94,6 +94,8 @@ func isComment(line string) bool {
 // Parse reads text, the file called name (as its errors name it); an
 // unknown key, a section that is neither a user's nor a group's, a key given twice: an error
 // naming its line, as a typo shouldn't leave Zonewiki on a default.
+//
+//zone:complex 18
 func Parse(name, text string, keys Keys) (*File, error) {
 	read := text
 	text = strings.TrimPrefix(strings.ReplaceAll(text, "\r\n", "\n"), "\ufeff")

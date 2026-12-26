@@ -227,6 +227,8 @@ func (cn *Content) UserNames() []string {
 // about with all its files (wholeEntry), whatever of them the list shows: a
 // list of the watched pages or of a folder offers what the list of all
 // changes offers.
+//
+//zone:complex 18
 func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct history.ChangedTasks) map[storage.VersionAt]history.UndoOffer {
 	offers := map[storage.VersionAt]history.UndoOffer{}
 	if len(listed) == 0 || cn.ChangesNothing(user) || user.Name == store.Visitor {
@@ -358,6 +360,8 @@ func (cn *Content) putsTasksBack(user access.Asker, run []history.LogEntry, ct h
 // registry (undoFilesAsked). Asked of the run's store's commits alone (a
 // run is one store's, and its window too): a commit of another store at
 // the same rel is none of its file's.
+//
+//zone:complex 20
 func (cn *Content) UndoneTogether(run []history.LogEntry, latest history.RecentCommits) bool {
 	touched := map[string]map[storage.VersionAt]bool{} // file → the run's commits that changed it
 	names := map[string]bool{}                         // the tasks the run names

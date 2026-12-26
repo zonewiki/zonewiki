@@ -63,6 +63,7 @@ type Tokenizer struct {
 	cache map[string][]int
 }
 
+//zone:complex 21
 func Load(path string, maxLen int) (*Tokenizer, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -253,6 +254,8 @@ const (
 // so a piece costs n log n in its length: the loop that looked through
 // every pair for each merge took n² (a word of 20,000 letters 2 s, one of
 // a megabyte hours).
+//
+//zone:complex 18
 func (t *Tokenizer) bpe(piece string) []int {
 	t.mu.Lock()
 	ids, ok := t.cache[piece]

@@ -372,6 +372,7 @@ func (tl *Tools) guidedSlug(name string, user asker.Asker) (string, error) {
 	return tl.pageOrSeenSlug(name, user)
 }
 
+//zone:complex 18
 func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	raw, err := strArg(args, "slug", false)
 	if err != nil {

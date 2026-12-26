@@ -37,6 +37,8 @@ type tensorFile struct {
 // openTensors reads the header of the safetensors file in r, size bytes
 // long. Every float16 tensor's place is checked here: inside the file,
 // and as long as its shape says.
+//
+//zone:complex 19
 func openTensors(r io.ReaderAt, size int64) (*tensorFile, error) {
 	var head [8]byte
 	if size < 8 {

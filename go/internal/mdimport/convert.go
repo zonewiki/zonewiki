@@ -144,6 +144,8 @@ func key(p string) string { return strings.ToLower(norm.NFC.String(p)) }
 // the path's end; the base name. Several found by one rule: the one in
 // n's folder, else the shortest path, else the first by name, reported.
 // elsewhere: target is a path, and only its base name was found.
+//
+//zone:complex 20
 func (c *converter) resolve(n *note, target string, md bool, written string) (src string, elsewhere, ok bool) {
 	t := strings.TrimSpace(strings.ReplaceAll(norm.NFC.String(target), `\`, "/"))
 	if t == "" {
@@ -251,6 +253,8 @@ func (c *converter) links(n *note, text string) string {
 
 // wikilink: [[Note]], [[Note#Section|alias]] and ![[embed]]; outside a
 // vault an embed only of a file that is there (embedsFile).
+//
+//zone:complex 21
 func (c *converter) wikilink(n *note, m string, embed bool, inner string) string {
 	inTable := strings.Contains(inner, `\|`) // a wikilink in a table's row
 	target, alias, hasAlias := strings.Cut(strings.ReplaceAll(inner, `\|`, "|"), "|")

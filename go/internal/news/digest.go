@@ -430,6 +430,8 @@ func (d digest) subject() string {
 
 // mail: the mail's subject and text. Links only where Zonewiki knows its
 // own address (base-url), as its other mails.
+//
+//zone:complex 26
 func (d digest) mail(s *people.Settings) (subject, body string) {
 	subject = d.subject()
 	var b strings.Builder

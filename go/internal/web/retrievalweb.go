@@ -22,6 +22,8 @@ import (
 // doSearch: search results for the browser, at most limit. unlinked keeps
 // only pages no other page links to (the search modal's "Unlinked only"),
 // no tasks; quicknote only notes (Notes page's filter).
+//
+//zone:complex 27
 func (sv *Server) doSearch(rq *shared.Req, raw string, unlinked bool, limit int, quicknote bool) []M {
 	results := []M{}
 	if strings.TrimSpace(raw) == "" {

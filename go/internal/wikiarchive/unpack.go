@@ -79,6 +79,8 @@ func (e errRefused) Error() string { return string(e) }
 // files and folders only, no file twice, and no name both a file and a
 // folder. Whatever is wrong refuses the whole archive, in rules' words; what
 // was written by then is left for the caller to remove with dir.
+//
+//zone:complex 19
 func Unpack(src Source, dir string, rules Rules) (int64, error) {
 	var written int64
 	for entries := 1; ; entries++ {

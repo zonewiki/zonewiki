@@ -129,6 +129,8 @@ func (sv *Server) importForm(w http.ResponseWriter, r *http.Request) {
 // there or not the user's, a zip too big or not a zip of notes, a wiki
 // without room) answers the form again with why, its folder removed
 // first; the zip is deleted as soon as it is unpacked, before the report.
+//
+//zone:complex 18
 func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 	sv.wk.SweepImports()
 	user := userOf(r)
@@ -270,6 +272,8 @@ func (sv *Server) importChosen(user access.Asker, v *importView, fields map[stri
 // file) into the file zip, at most upload-max of it, and the other
 // fields (folder, for, private), a few KB each; returns the zip's name
 // as the browser gave it and its size.
+//
+//zone:complex 16
 func (sv *Server) readImportForm(mr *multipart.Reader, zip string) (name string, size int64, fields map[string]string, err error) {
 	fields = map[string]string{}
 	max := sv.wk.Store.Settings().UploadLimit()

@@ -418,6 +418,8 @@ func givenReach(f reach, spaces []string) access.Less {
 // as them; POST is their answer. A client or redirect URI Zonewiki doesn't
 // know gets a page, never a redirect: the answer goes only where a
 // registration said.
+//
+//zone:complex 16
 func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 	s := sv.wk.Store.Settings()
 	if sv.oauthOff(s, w, r) {

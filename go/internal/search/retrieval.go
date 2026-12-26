@@ -195,6 +195,8 @@ const (
 // The query syntax applies. With under, only sections of pages in that
 // folder, with quicknote only of notes; either way no tasks. Only
 // pages rq may see (nil: Zonewiki itself, which sees all).
+//
+//zone:complex 29
 func (sr *Search) Retrieve(rq *shared.Req, raw string, limit int, under string, quicknote bool) []*SearchDoc {
 	q := textsearch.ParseQuery(raw)
 	if strings.TrimSpace(q.RankingText()) == "" {

@@ -115,6 +115,7 @@ func openConfig(wk *wiki.Wiki, getenv func(string) string) (*settingsfile.File, 
 	return f, err
 }
 
+//zone:complex 27
 func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	c := &userCommand{stdin: stdin, stdout: stdout, stderr: stderr}
 	if len(args) == 0 {
@@ -220,6 +221,8 @@ func (c *userCommand) fail(format string, a ...any) int {
 
 // parse reads the command and its arguments; false when they aren't one
 // of the usage's forms.
+//
+//zone:complex 36
 func (c *userCommand) parse(cmd string, args []string) bool {
 	c.cmd = cmd
 	// group NAME +dev -hiring: what follows the name are groups, no flags.
@@ -571,6 +574,8 @@ func groupWordWhy(bad, usual string) string {
 
 // groupMain: zonewiki group includes NAME +dev -design, zonewiki group list
 // (Groups in docs/spec/users.md: a group made of groups).
+//
+//zone:complex 40
 func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	fail := func(format string, a ...any) int {
 		fmt.Fprintf(stderr, "zonewiki group: "+format+"\n", a...)
@@ -822,6 +827,7 @@ func userLine(u *wiki.User) string {
 	return "  " + u.Name + " (" + strings.Join(facts, ", ") + ")"
 }
 
+//zone:complex 32
 func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if store.IsHelp(firstOf(args)) {
 		fmt.Fprintln(stdout, configUsage)

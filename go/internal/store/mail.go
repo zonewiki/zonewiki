@@ -75,6 +75,8 @@ func LoadMail(getenv func(string) string) (MailConfig, error) {
 
 // loadMailWay reads ZONE_MAIL_SPOOL, or ZONE_SMTP_HOST, _PORT, _USER,
 // _PASSWORD, _TLS and ZONE_MAIL_FROM, or says what is wrong with them.
+//
+//zone:complex 24
 func loadMailWay(getenv func(string) string) (MailConfig, error) {
 	if people.Truthy(getenv("ZONE_MAIL_SPOOL")) {
 		for _, key := range []string{"ZONE_SMTP_HOST", "ZONE_SMTP_PORT", "ZONE_SMTP_USER", "ZONE_SMTP_PASSWORD", "ZONE_SMTP_TLS", "ZONE_MAIL_FROM"} {
@@ -180,6 +182,8 @@ func MailFailure(err error) string {
 
 // SendLetter sends l: through the SMTP server, or as a file in the wiki's
 // mail folder (SpoolMail).
+//
+//zone:complex 16
 func (st *Store) SendLetter(m MailConfig, l Letter) error {
 	if m.Spool {
 		return st.SpoolMail(l)

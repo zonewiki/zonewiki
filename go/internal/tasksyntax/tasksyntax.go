@@ -224,6 +224,8 @@ var assigneeParamRE = regexp.MustCompile(`^-?[a-z0-9]+(-[a-z0-9]+)*([|,]-?[a-z0-
 
 // CheckEmbedSettings: set as params the dialog may write, each value
 // trimmed; "" takes a param out. keys: those allowed.
+//
+//zone:complex 22
 func CheckEmbedSettings(set map[string]string, keys []string) (map[string]string, error) {
 	out := map[string]string{}
 	for k, v := range set {

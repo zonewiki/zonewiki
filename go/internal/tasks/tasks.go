@@ -22,6 +22,8 @@ import (
 
 // CreateTask: a new open task from the fields in data (as the API takes
 // them); the MCP tools share it.
+//
+//zone:complex 20
 func (tk *Tasks) CreateTask(user access.Asker, data jsonobj.Obj, message commitwords.Subject) (*access.Task, error) {
 	title := ""
 	if data.Has("title") {
@@ -253,6 +255,8 @@ func (tk *Tasks) tellTaskWritten(writes ...TaskWrite) {
 // (tasklogic.StatusMessage), the look and the follow are kept in user's own
 // files (Own), and who it was given to and who it names are told. An error
 // with the task: it may be written (OwnNotKept: it is).
+//
+//zone:complex 19
 func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.TaskChange) (*access.Task, error) {
 	data := c.Data
 	st, err := tasklogic.StatusAsked(data)

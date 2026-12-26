@@ -110,7 +110,7 @@ Without the container: `(cd go && go build -o zonewiki .)` with Go 1.27 (`GOEXPE
 
 The tools image has gopls (Go's language server) and ast-grep (a search by syntax tree): `./run.sh ask CMD…` runs one in a long-running container, from a worktree too, and only for questions; the checks keep their own containers.
 Before looking for where a Go name is declared, called or used, or renaming one, read Asking about the code in `docs/spec/testing.md` (the recipes, the container).
-A rename changes the code, not text: the guards' lists (`"file.go function"` in `access_guard_test.go`, `structure_guard_test.go` of `go/guards/`) and the comments that name the function are changed in the same commit.
+A rename changes the code, not text: the guards' lists (`"file.go function"` in `go/guards/`) and the comments that name the function are changed in the same commit.
 
 ---
 
@@ -168,7 +168,7 @@ When a guard fails, do what its message asks (Guards in `docs/spec/testing.md`).
 - **One process.** The locks, caches, throttles and the semantic-search worker live in its memory, so two processes on one wiki lose writes.
 - **Paths**: check every path with `SafePath()` before reading or writing (inside the wiki, no `_…`/`.…` folders, no symlinks, no control character or backslash); a path handed to git names one file (`GIT_LITERAL_PATHSPECS`), don't turn that off.
   Slugs are paths relative to `ZONE_DATA` without `.md`, lowercase with hyphens and `/` (`mdtext.ToSlug()`), and a `~` only as the users' folder, `spaces/~/<user>/` (`UserMarkPlaced`); `IterPages()` skips `_*` and hidden folders.
-- **No new state of the process, no longer or more complex functions**: no variable at the top of a file that changes while Zonewiki runs (a cache, a lock, a count, a setting), no function over 100 lines or of cyclomatic complexity over 15; today's complex ones are listed and only get fewer (length: the reviewer's).
+- **No new state of the process, no longer or more complex functions**: no variable at the top of a file that changes while Zonewiki runs (a cache, a lock, a count, a setting), no function over 100 lines or of cyclomatic complexity over 15; today's have a mark, `//zone:complex N`, none new or raised (length: the reviewer's).
   What a wiki keeps is a field of `Wiki`, `Content`, `Search`, `News` or `Spaces`, reached by their methods or `*Server`/`*Tools`; no variable holds a wiki (What a wiki keeps in `docs/spec/testing.md`).
   The browser's code puts no HTML together as text in new places (`innerHTML = …`) and passes ESLint.
   Guards: `TestTheProcessKeepsNoNewState`, `TestNoFunctionGetsMoreComplex`, `tests/test_js_guards.py`.

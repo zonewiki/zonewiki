@@ -60,6 +60,7 @@ func writePageArgs(args jsonobj.Obj) (quicknote, overwrite bool, baseHash string
 	return quicknote, overwrite, baseHash, err
 }
 
+//zone:complex 19
 func (tl *Tools) writePage(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	content, err := strArg(args, "content", true)
 	if err != nil {
@@ -206,6 +207,8 @@ func (tl *Tools) writeQuicknote(ph shared.PagesHeld, args jsonobj.Obj, content s
 
 // fileNote: the note's Move to wiki (name, folder,
 // keep_date) or Append to page (page, heading), as in the browser.
+//
+//zone:complex 22
 func (tl *Tools) fileNote(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	slug, err := tl.existingPage(args, "slug", user)
 	if err != nil {

@@ -539,6 +539,8 @@ func (sps *Spaces) membersAsk(sp people.Space, entries []people.SpaceEntry) (*sa
 // sightSaid: whom a change of the space sp's list takes it from (lose) and
 // whom it shows it to (gain), as the question's first sentence; ok false
 // when neither.
+//
+//zone:complex 19
 func (sps *Spaces) sightSaid(sp people.Space, lose, gain []string) (sight said, ok bool) {
 	main := sp.Name == place.MainSpaceFile
 	pulled := 0 // the main space's pages the wiki's guide pulls in, which stay read

@@ -122,6 +122,7 @@ func (tl *Tools) listsPage(user asker.Asker, slug, under string, orphans, notes 
 		(!notes || tl.wk.Access.InQuicknote(user, slug))
 }
 
+//zone:complex 22
 func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	limit, err := mcpInt(args, "limit", 100, 1000)
 	if err != nil {
@@ -432,6 +433,7 @@ func historyErr(err error) error {
 	return ToolErr("The history can't be read right now (Zonewiki's log says why); try again later.")
 }
 
+//zone:complex 23
 func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	if !tl.wk.Store.Cfg.Caps.History {
 		return "", noHistory()
@@ -656,6 +658,8 @@ func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
 // recentChanges: the wiki's latest commits of, as user sees them
 // (WikiChanges, Changes' filters), after the files with changes not
 // committed yet.
+//
+//zone:complex 25
 func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (string, error) {
 	since, under := of.Since, of.Under
 	entries, err := tl.wk.Content.WikiChanges(user, of, limit)
@@ -831,6 +835,8 @@ func (tl *Tools) mcpListsText(user asker.Asker) (text, unread string) {
 
 // zoneHelp: Zonewiki's documentation (manual.go), passages for a query, a doc
 // or one of its sections, or the list of docs with their headings.
+//
+//zone:complex 20
 func (tl *Tools) zoneHelp(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	var query, topic, heading string
 	for _, a := range []struct {

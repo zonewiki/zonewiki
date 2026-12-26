@@ -87,6 +87,8 @@ func (t *Task) Clone() *Task {
 // Same: the two tasks are written alike: every field that is in a file the
 // same (a list that is empty and one that isn't there are one), whoever's
 // they are (Owner is not in the file).
+//
+//zone:complex 32
 func (t *Task) Same(o *Task) bool {
 	if t.ID != o.ID || t.Title != o.Title || t.Description != o.Description || t.List != o.List ||
 		t.Assignee != o.Assignee || t.CreatedBy != o.CreatedBy || t.StartDate != o.StartDate || t.DueDate != o.DueDate ||

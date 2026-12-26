@@ -262,6 +262,8 @@ func writtenRecurrence(data jsonobj.Obj, old *taskmodel.Recurrence) (*taskmodel.
 // writtenRecurrence; or the whole recurrence an undo sends), and what a changed date does to
 // the one the task has. oldDue, oldStart, oldRec: the task's before the
 // write.
+//
+//zone:complex 22
 func ApplyRecurrence(t *taskmodel.Task, data jsonobj.Obj, oldDue, oldStart string, oldRec *taskmodel.Recurrence) error {
 	if data.Has("rec_type") || data.Has("rec_interval") || data.Has("rec_from") {
 		rec, err := writtenRecurrence(data, oldRec)
@@ -634,6 +636,8 @@ func (o manualOrder) placeUnplaced(spaces []taskmodel.Owner) {
 // none, and two that are not in that order (the other way round, or one
 // number: a list in a browser that was stale) leave after to say where.
 // When the numbers between two are used up, room is made there (makeRoom).
+//
+//zone:complex 17
 func (o manualOrder) placeBetween(t, after, before *taskmodel.Task) {
 	val := func(n *taskmodel.Task) (float64, bool) {
 		if n == nil || n == t || n.SortOrder == nil || n.Owner != t.Owner {
@@ -679,6 +683,8 @@ const (
 // ends of the order moving out freely), each in the order it is in: so a
 // team's ranking in one spot writes the tasks crowded there, not every
 // task of the space, and no task of another.
+//
+//zone:complex 24
 func (o manualOrder) makeRoom(t *taskmodel.Task, lo float64) float64 {
 	var ranked []*taskmodel.Task
 	for _, x := range o.active {
@@ -834,6 +840,8 @@ func PositionField(data jsonobj.Obj) (pos OrderPos, has bool, err error) {
 // list's view does, this leaves it as it is. A task that is closed, or
 // that the user doesn't see, is none of active: refused in the same words
 // either way.
+//
+//zone:complex 21
 func movesTo(active []*taskmodel.Task, ids []string, pos OrderPos) ([]tasksyntax.TaskMove, error) {
 	byID := make(map[string]*taskmodel.Task, len(active))
 	for _, t := range active {
@@ -885,6 +893,8 @@ func movesTo(active []*taskmodel.Task, ids []string, pos OrderPos) ([]tasksyntax
 
 // movesIn: movesTo's moves in one space, whose open tasks active are, ids
 // and pos's task among them.
+//
+//zone:complex 17
 func movesIn(active []*taskmodel.Task, ids []string, pos OrderPos) ([]tasksyntax.TaskMove, error) {
 	byID := make(map[string]*taskmodel.Task, len(active))
 	for _, t := range active {

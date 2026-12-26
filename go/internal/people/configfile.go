@@ -674,6 +674,8 @@ func (s *Settings) LoadsFrom(host string) bool {
 }
 
 // fileUsers: the file's [user …] sections as users; nil without any.
+//
+//zone:complex 29
 func fileUsers(f *settingsfile.File) (map[string]*User, error) {
 	if len(f.Users) == 0 {
 		return nil, nil
@@ -814,6 +816,8 @@ func emailKey(addr string) string { return strings.ToLower(strings.TrimSpace(add
 // whatever way round, is an error naming the line: who is in it would have
 // no answer. An owner who is no user (removed since) is none, and no error:
 // removing a user doesn't have to know the groups.
+//
+//zone:complex 16
 func fileGroups(f *settingsfile.File) (includes, owners, was map[string][]string, err error) {
 	if len(f.Groups) == 0 {
 		return nil, nil, nil, nil
@@ -997,6 +1001,8 @@ func SettingsChange(old, s *Settings) string {
 // userChanges: SettingsChange's part on the users, those removed (A–Z),
 // then for each user now (A–Z) whether they were added or what of theirs
 // changed: password, MCP tokens, role, groups, shared, disabled.
+//
+//zone:complex 23
 func userChanges(old, s *Settings) []string {
 	var changes []string
 	for _, name := range slices.Sorted(maps.Keys(old.Users)) {

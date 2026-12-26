@@ -160,6 +160,8 @@ type replaceSpec struct {
 
 // replaceArgs reads replace_in_pages' arguments, or says what is wrong
 // with them.
+//
+//zone:complex 20
 func (tl *Tools) replaceArgs(args jsonobj.Obj, user asker.Asker) (*replaceSpec, error) {
 	spec := &replaceSpec{dryRun: true}
 	var err error

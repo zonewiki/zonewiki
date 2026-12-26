@@ -774,6 +774,8 @@ func refusedAsSent(mux *http.ServeMux, r *http.Request) string {
 // checks runs the request checks before every route (Host, Origin, the
 // login gate) and gives every response the page policy; mux has the routes,
 // for the check that asks which it is (refusedAsSent).
+//
+//zone:complex 19
 func (sv *Server) checks(mux *http.ServeMux, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w = &policyWriter{ResponseWriter: w, sv: sv}

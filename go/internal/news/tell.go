@@ -87,6 +87,8 @@ func (e *TellRefusedError) Error() string {
 // A–Z; untold: who couldn't be, their watch file unreadable (no mail
 // either). A name or group by can't tell about this page refuses all of it,
 // saying which.
+//
+//zone:complex 16
 func (nw *News) TellPage(by access.Asker, slug string, names, groups []string, note string) (told, untold []string, err error) {
 	canNames, canGroups := nw.Tellables(by, slug)
 	if len(canNames) == 0 {

@@ -148,6 +148,8 @@ type MergeDoc struct {
 // tokens. Only the new docs' postings are held meanwhile; old's are read
 // twice, to size the file and to write it. So a rebuild after a few changes
 // asks only for the changed docs' tokens.
+//
+//zone:complex 20
 func MergeIndex(path string, old *Index, n int, docOf func(i int) MergeDoc) error {
 	s, ok := old.base.(*fileStore)
 	if !ok {
@@ -540,6 +542,8 @@ func parseStore(data []byte) (*fileStore, error) {
 // search reads past them or gets a doc that isn't there; the checksum only
 // catches damage, not a file wrong from the start. One pass, as the
 // checksum's.
+//
+//zone:complex 23
 func (s *fileStore) check() error {
 	le := binary.LittleEndian
 	rec := func(i int) (str uint32, df uint32, post uint64) {

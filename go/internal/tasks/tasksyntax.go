@@ -163,6 +163,8 @@ type taskFilter struct {
 // is:updated, is:following, @name and from:name (and their -), the date
 // words by:, start: and due: (takeDateWord, read on the wiki's today),
 // the rest text.
+//
+//zone:complex 29
 func (tk *Tasks) ParseTaskFilter(q string, home access.Owner) taskFilter {
 	var f taskFilter
 	var text []string
@@ -237,6 +239,8 @@ func (tk *Tasks) ParseTaskFilter(q string, home access.Owner) taskFilter {
 // Matches: the task passes the filter, for user (TasksCore.matchesFilter).
 // is:updated goes by the news for reader: user, or nobody where none may be
 // told (sharing mode). t is only read.
+//
+//zone:complex 31
 func (f taskFilter) Matches(tk *Tasks, t *access.Task, user, reader access.Asker) bool {
 	if f.importance != "" && t.Importance != f.importance {
 		return false

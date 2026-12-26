@@ -152,6 +152,8 @@ func evalSampleFits(sample string) error {
 }
 
 // evalMain runs `zonewiki eval`; its exit code.
+//
+//zone:complex 18
 func evalMain(wk *wiki.Wiki, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("zonewiki eval", flag.ContinueOnError)
 	fs.SetOutput(stderr)

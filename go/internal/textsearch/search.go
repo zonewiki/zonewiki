@@ -102,6 +102,8 @@ func fold(text string) string {
 }
 
 // stem: the conservative suffix stripper of search.stem (run/runs/running).
+//
+//zone:complex 17
 func stem(word string) string {
 	w := []rune(word)
 	if len(w) <= 3 {
@@ -278,6 +280,8 @@ type Query struct {
 }
 
 // ParseQuery: the query raw says, of its first MaxQueryChars (cutQuery).
+//
+//zone:complex 16
 func ParseQuery(raw string) *Query {
 	raw = cutQuery(raw)
 	q := &Query{}
@@ -425,6 +429,8 @@ func (q *Query) Accepts(text string, docTags []string, date string) bool {
 
 // AcceptsWith: Accepts with has telling whether the text, squashed (Squash),
 // holds a phrase; asked only for the query's phrase filters.
+//
+//zone:complex 17
 func (q *Query) AcceptsWith(has func(phrase string) bool, docTags []string, date string) bool {
 	for _, d := range q.Dates {
 		if date == "" {
@@ -917,6 +923,8 @@ func (ix *Index) fuzzyTerms() iter.Seq[string] {
 // neither hits, close typos 0.5 (for the first fuzzy such tokens: each
 // looks through every term); the best weight per term, in the order terms
 // were first found.
+//
+//zone:complex 18
 func (ix *Index) expand(qTokens []string, fuzzy int) []weighted {
 	var out []weighted
 	at := map[string]int{}
@@ -1009,6 +1017,8 @@ func (ix *Index) topHits(hits []Hit, limit int) []Hit {
 // document is asked once, and one that is refused is not scored: the same
 // hits and scores as filtering Search's list, without ranking and sorting
 // what would be thrown away.
+//
+//zone:complex 19
 func (ix *Index) SearchWhere(query string, limit int, accept func(doc int) bool) []Hit {
 	var qTokens []string
 	for _, w := range queryWords(query) {
@@ -1076,6 +1086,8 @@ func (ix *Index) SearchWhere(query string, limit int, accept func(doc int) bool)
 // or as the start of a word, as Search finds it. A close typo, which Search
 // falls back on, doesn't count: "Ferien" isn't in a doc that says "serien".
 // Stopwords don't count, as in Search. Nil for a query without words.
+//
+//zone:complex 16
 func (ix *Index) HaveAll(query string, docs []int) map[int]bool {
 	var tokens []string
 	for _, w := range queryWords(query) {
@@ -1200,6 +1212,8 @@ func analyzeText(text string) *analyzed {
 // matchSpans: the words of text the query matched as the index matches
 // them (stem, prefix, else typo); a query of several words found as a
 // phrase is one span, the only one.
+//
+//zone:complex 23
 func matchSpans(text, query string) []span {
 	a := analyze(text)
 	qw, _ := words(query)

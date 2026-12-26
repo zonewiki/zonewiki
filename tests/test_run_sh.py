@@ -1301,6 +1301,8 @@ def test_quick_noguards_leaves_the_guards_out_and_says_so(sandbox, tmp_path, pac
         assert f"go vet {package}" in calls and f"go test -run Move {package}" in calls
         assert f"go test -tags sqlitestore -run Move {package}" in calls
         assert (GUARDS_RUN in calls) == guards, calls
+        # The limit on complexity, quick to check, is heard of while building.
+        assert ("go test -run ^TestNoFunctionGetsMoreComplex$ ./guards" in calls) == (not guards), calls
         first = next(l for l in r.stderr.splitlines() if l.startswith("==> A quick check"))
         assert ("without the guards" in first) == (not guards), first
         last = r.stderr.splitlines()[-1]

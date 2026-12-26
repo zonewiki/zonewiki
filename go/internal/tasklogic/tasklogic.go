@@ -294,6 +294,8 @@ func givenOn(to, by string) string {
 
 // ofHistory: the news in the history after the user's last entry, by
 // someone else and after the user's last comment, the oldest first.
+//
+//zone:complex 36
 func (r newsReader) ofHistory(history []taskmodel.HistoryEntry) []News {
 	t, user, has, made, since := r.t, r.user, r.has, r.made, r.since
 	var all []News

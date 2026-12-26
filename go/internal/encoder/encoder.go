@@ -87,6 +87,8 @@ func (m *Model) Close() {
 // embeddings, the layers' matrices) stay float16, as the file has them,
 // and go into m.mem, outside the garbage collector's heap; the small ones
 // (biases, norms) are widened to float32 here.
+//
+//zone:complex 21
 func (m *Model) load(src *tensorFile) error {
 	const wordName = "embeddings.word_embeddings.weight"
 	shape := src.shape(wordName)

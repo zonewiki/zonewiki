@@ -127,6 +127,8 @@ func (sv *Server) spacesRoute(w http.ResponseWriter, r *http.Request) {
 // spacesDone: what the change before did, from a fixed set, and of a space
 // only to who manages it or is in it (a link can't make the page say
 // anything else, nor name a space to anyone outside it).
+//
+//zone:complex 16
 func (sv *Server) spacesDone(r *http.Request) string {
 	q, user := r.URL.Query(), userOf(r)
 	if said, ok := spacesDoneSaid[q.Get("done")]; ok {

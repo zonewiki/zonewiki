@@ -275,6 +275,8 @@ func undoCurrent(plan []*tasklogic.TaskUndo, tasks []*access.Task) map[string]*a
 // before the change); one that already is as it was, left. Refused, before
 // anything is written, where a task was changed again since, or isn't the
 // user's to put back (MayUndoTask).
+//
+//zone:complex 19
 func (tk *Tasks) TaskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (*tasklogic.TaskUndoWrite, error) {
 	if err := tk.MayWriteTasks(user); err != nil {
 		return nil, err
@@ -356,6 +358,8 @@ func undoMeetsAnother(u *tasklogic.TaskUndo, cur *access.Task, active, closed []
 // move. Between one user's own lists (personal and private spaces') it
 // goes back: they see it alone either way, and its files go back with it
 // where they can (mayCarryTaskFiles).
+//
+//zone:complex 20
 func (tk *Tasks) MayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *access.Task, lists map[string]tasksyntax.ListInfo) error {
 	if u.To == nil {
 		if !tk.MayDeleteTask(user, cur) {

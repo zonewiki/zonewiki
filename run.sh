@@ -64,7 +64,7 @@ Only in a checkout:
                            of the packages and every package's guards,
                            pytest of the files; without any, what differs
                            from main; not queued. -noguards, with -run only,
-                           leaves the guards out
+                           leaves the guards out but the one on complexity
   e2e                      the browser and tasks-core tests
   flaky [N]                run chosen browser tests N times each (20) on a
                            busy machine, to find one that fails now and then
@@ -622,7 +622,8 @@ case "${1:-up}" in
     # change breaks shows while building. The root's other tests (export, format,
     # adopt) run at the join unless it is named or changed. -noguards, only
     # with -run and not with go/guards named, leaves the guards out,
-    # but what -run names of go/guards where a guard there changed.
+    # but the limit on complexity, which only parses (2 to 4 s after an edit), and
+    # what -run names of go/guards where a guard there changed.
     # The fault points' tests (-tags faultpoints) of the packages tested
     # run too, and with nothing named those of a package that covers one
     # with more than its tests changed (scripts/faultpointtests.sh finds
@@ -817,6 +818,10 @@ case "${1:-up}" in
            f=$(gofmt -l "$@") && if [ -n "$f" ]; then echo "Not gofmt-formatted (paths under go/; format them with ./run.sh ask gofmt -w go/FILE…):" $f >&2; exit 1; fi &&
            setpriv --bounding-set=-dac_override,-dac_read_search go test -count=1 -run "$names" $guarded) || note "go test (the guards)"
        fi
+       if [ -n "$QUICK_NOGUARDS" ]; then
+         echo "==> go test ./guards (the limit on complexity alone)" >&2
+         (cd go && setpriv --bounding-set=-dac_override,-dac_read_search go test -run "^TestNoFunctionGetsMoreComplex\$" ./guards) || note "go test ./guards (the limit on complexity)"
+       fi
        if [ -n "$QUICK_PYTEST" ]; then
          { '"$API_TESTS"'
          } || note "pytest"
@@ -826,7 +831,7 @@ case "${1:-up}" in
          exit 1
        fi
        if [ -n "$QUICK_NOGUARDS" ]; then
-         echo "==> without the guards: they still have to run before a commit (./run.sh quick with the packages, or go)" >&2
+         echo "==> without the guards but the limit on complexity: they still have to run before a commit (./run.sh quick with the packages, or go)" >&2
        fi' -- "${pyargs[@]}"
     ;;
   owncoverage)

@@ -420,6 +420,7 @@ func imageWidth(img *ast.Image, src []byte) {
 	}
 }
 
+//zone:complex 30
 func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc parser.Context) {
 	src := reader.Source()
 	slugs := map[string]bool{}
@@ -675,6 +676,8 @@ func nodeWords(n ast.Node, src []byte) string {
 // article (with its links taken out by a pattern), a heading's raw HTML
 // came out joined anew ("<<a>form" a <form>, "src<a>doc=" an srcdoc)
 // past defuseHTML.
+//
+//zone:complex 25
 func tocLabel(h ast.Node, src []byte) string {
 	var b strings.Builder
 	write := func(v []byte) { b.WriteString(gohtml.EscapeString(string(v))) }

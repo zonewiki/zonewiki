@@ -101,6 +101,8 @@ var docLinkRE = regexp.MustCompile(`(href|src)="([^"]*)"`)
 // to where the help has them: to(target), with target a help path ("",
 // "tasks", "spec", "spec/tasks", "screenshots/page.png") and its #fragment.
 // Other links stay as they are.
+//
+//zone:complex 16
 func docLinks(html, folder string, to func(target, fragment string) string) string {
 	return docLinkRE.ReplaceAllStringFunc(html, func(attr string) string {
 		m := docLinkRE.FindStringSubmatch(attr)
@@ -263,6 +265,8 @@ func manualFile(target string) string {
 }
 
 // ManualMain: zonewiki manual DIR.
+//
+//zone:complex 19
 func (sv *Server) ManualMain(args []string, stdout, stderr io.Writer) int {
 	var out string
 	for i := 0; i < len(args); i++ {

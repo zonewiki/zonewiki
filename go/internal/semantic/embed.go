@@ -563,6 +563,7 @@ func (x *Index) Failing() bool { return x.failed.Load() }
 // sync.
 func (x *Index) Ready() bool { return x.ready.Load() }
 
+//zone:complex 19
 func (x *Index) loadCache() {
 	b, err := os.ReadFile(x.CachePath)
 	if err != nil {

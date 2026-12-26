@@ -158,6 +158,8 @@ func (tk *Tasks) applyDate(user access.Asker, t *access.Task, data jsonobj.Obj, 
 // list too) is made only once it was asked and said yes to
 // (TaskMoveAsked), by whoever writes in both. Only a change is checked.
 // private is no field of a write: a task is private by its list.
+//
+//zone:complex 32
 func (tk *Tasks) applyList(user access.Asker, t *access.Task, data jsonobj.Obj, fresh bool) error {
 	if data.Has("private") {
 		return refusal.Refuse(msgTaskPrivateNotSet)

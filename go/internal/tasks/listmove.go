@@ -226,6 +226,8 @@ func (tk *Tasks) listRefOwners(user access.Asker, l tasksyntax.ListInfo) []acces
 // general, the list "general" of l's own place (GeneralFor) they go to
 // when none is named and they are shared (nil otherwise):
 // refused where that place's general can't be made. Nothing is changed.
+//
+//zone:complex 19
 func (tk *Tasks) listDeleteTarget(user access.Asker, l tasksyntax.ListInfo, target *tasksyntax.ListInfo, tasks []*access.Task, yes string) (general *tasksyntax.ListInfo, err error) {
 	has := slices.ContainsFunc(tasks, func(t *access.Task) bool { return t.List == l.Name && t.Owner == l.Owner })
 	switch {

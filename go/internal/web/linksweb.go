@@ -155,6 +155,7 @@ func (sv *Server) welcomeLink(key, token string) (link *spaces.WelcomeLink, wait
 	return link, wait, unread
 }
 
+//zone:complex 19
 func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 	// The address holds the token: no other site is told it (every page's
 	// Referrer-Policy: same-origin, contentPolicy). Not no-referrer: under

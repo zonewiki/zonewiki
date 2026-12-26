@@ -294,6 +294,8 @@ func (tk *Tasks) withoutNews(user string, looks map[string]Look) map[string]bool
 // (newsOver) and what the API answers, for a task's History ("Seen · anna").
 // A "seen" entry in the task's file (written there by hand or by an import)
 // is none.
+//
+//zone:complex 17
 func (tk *Tasks) historyWithSeen(t *access.Task) []HistoryEntry {
 	if t.Private() {
 		return t.History

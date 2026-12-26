@@ -146,6 +146,8 @@ func (pg *Pages) CheckFolderMove(user access.Asker, folder, newFolder, yes strin
 // CheckRename). The pages are listed whole or not moved: a listing that
 // skipped an entry it couldn't read refuses the move (the page would be
 // left behind), and so does a target the store couldn't say is free.
+//
+//zone:complex 21
 func (pg *Pages) checkFolderPages(user access.Asker, folder, newFolder, yes string) ([]string, error) {
 	folder, newFolder = entryName(folder), entryName(newFolder)
 	switch {

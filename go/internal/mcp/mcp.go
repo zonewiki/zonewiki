@@ -213,6 +213,8 @@ func calledKnown(reads bool, name string, args jsonobj.Obj, callTool func(name s
 // body. callTool runs a tool, its error a toolError for the model, or a
 // WriteError, whose Said the model is told (the whole error logged); any
 // other error (a failed write) is returned, for a 500.
+//
+//zone:complex 20
 func (tl *Tools) HandleMCP(message json.RawMessage, user asker.Asker, callTool func(name string, args jsonobj.Obj) ([]ToolContent, error)) (*RPCResponse, error) {
 	msg, ok := jsonobj.Parse(message)
 	if v, _ := jsonobj.As[string](msg["jsonrpc"]); !ok || v != "2.0" {

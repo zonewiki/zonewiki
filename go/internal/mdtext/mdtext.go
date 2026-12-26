@@ -779,6 +779,8 @@ var (
 // ParseFrontmatter: a leading --- block's tags, tldr, sources and chat, and the
 // content without the block (and one blank line after it). Without a block
 // (or one never closed) the content is as it was.
+//
+//zone:complex 19
 func ParseFrontmatter(content string) (Frontmatter, string) {
 	var meta Frontmatter
 	lines := strings.Split(content, "\n")
@@ -1027,6 +1029,8 @@ var headingLevelRE = regexp.MustCompile(`^(#{1,6})[ \t]`)
 // page, and its frontmatter tags. Its title goes (the heading replaces it),
 // a tldr becomes an italic first paragraph, its headings move down so the
 // highest is a ###, its sources become a list at the end.
+//
+//zone:complex 17
 func NoteAsSection(content, heading string) (string, []string) {
 	meta, body := ParseFrontmatter(content)
 	lines := strings.Split(strings.Trim(StripH1(body), "\n"), "\n")
@@ -1077,6 +1081,8 @@ func NoteAsSection(content, heading string) (string, []string) {
 // it and no digit after it ("$5 and $10", "$5–$10" are no math); $$…$$
 // needs only its closing $$. On one line; a backslash keeps the next
 // character from closing it (\$).
+//
+//zone:complex 17
 func InlineMath(s string) (n, open int) {
 	open = 1
 	if len(s) > 1 && s[1] == '$' {

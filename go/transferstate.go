@@ -175,6 +175,8 @@ var (
 // of what could be a page, by what could be a user, and the editor chosen
 // if it is one. "" for nothing to keep.
 // (Which kinds a user may have is asked when a mail goes out: mails.)
+//
+//zone:complex 26
 func importedWatch(raw []byte) string {
 	var in shared.Watched
 	if json.Unmarshal(raw, &in) != nil {

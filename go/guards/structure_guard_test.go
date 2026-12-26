@@ -9,7 +9,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"zonewiki/internal/tasksyntax"
@@ -30,15 +32,16 @@ import (
 // that serves several wikis (processState).
 //
 // Complex functions: a function whose cyclomatic complexity (complexity
-// says how it is counted) is over maxComplexity is listed with it, and may
-// get simpler, never more complex; no new one joins the list.
+// says how it is counted) is over maxComplexity has it in a mark, the last
+// line of its doc comment (//zone:complex 19), which moves with it. It may
+// get simpler, never more complex; no new function gets a mark.
 //
-// The lists are today's exceptions and only get shorter: an entry whose
-// variable is gone, or isn't state any more, or whose function fits now,
-// fails until it is taken out.
+// The lists and marks are today's exceptions and only get fewer: an entry
+// whose variable is gone, or isn't state any more, and a mark whose function
+// fits now, fails until it is taken out.
 
 // maxComplexity: the cyclomatic complexity a function may have without
-// being listed in TestNoFunctionGetsMoreComplex.
+// a mark (TestNoFunctionGetsMoreComplex).
 const maxComplexity = 15
 
 // TestTheProcessKeepsNoNewState: the variables at the top of a file, in the
@@ -77,58 +80,136 @@ func TestTheProcessKeepsNoNewState(t *testing.T) {
 	}
 }
 
-// TestNoFunctionGetsMoreComplex: the functions whose complexity is over
-// maxComplexity, in every Go file under go/ whatever its build constraints
-// (readEveryGoFile), are the ones complexFuncs lists, none more complex than
-// it says.
+// TestNoFunctionGetsMoreComplex: in every Go file under go/ whatever its
+// build constraints (readEveryGoFile), the functions whose complexity is
+// over maxComplexity are the ones with a mark, none more complex than its
+// mark says (complexityFaults). It only parses, so ./run.sh quick runs it
+// with -noguards too.
 func TestNoFunctionGetsMoreComplex(t *testing.T) {
-	_, files := readEveryGoFile(t)
-	found := map[string]int{}
-	for name, f := range files {
-		for _, d := range f.Decls {
-			fn, ok := d.(*ast.FuncDecl)
-			if !ok || fn.Body == nil {
-				continue
-			}
-			if n := complexity(fn.Body); n > maxComplexity {
-				keepFound(t, found, name+" "+declared(fn)[0].name, n)
-			}
-		}
-	}
-	if os.Getenv("ZONE_GUARD_LIST") != "" {
-		t.Log("\n" + listed(found, func(where string) string { return fmt.Sprintf("%q: %d,", where, found[where]) }))
-	}
-	for _, where := range tasksyntax.SortedKeys(found) {
-		n, limit := found[where], complexFuncs[where]
-		switch {
-		case limit == 0:
-			t.Errorf("%s: complexity %d, over the %d a function may have, and not among today's complex ones.\n"+
-				"Split it: decisions moved into functions with a name or into a table, early returns rather than nested branches, "+
-				"a function for each case of a big switch.", where, n, maxComplexity)
-		case n > limit:
-			t.Errorf("%s: complexity %d, where the list of today's complex functions has %d: it may get simpler, not more complex.\n"+
-				"Put the new decision in a function of its own, or take one of this one's out with it.", where, n, limit)
-		}
-	}
-	for _, where := range tasksyntax.SortedKeys(complexFuncs) {
-		if found[where] == 0 {
-			t.Errorf("%s: listed in complexFuncs, and it is gone or within complexity %d now. The list only gets shorter: take the entry out.",
-				where, maxComplexity)
+	fset, files := readEveryGoFile(t)
+	for _, name := range tasksyntax.SortedKeys(files) {
+		for _, fault := range complexityFaults(fset, files[name]) {
+			t.Error(fault)
 		}
 	}
 }
 
-// keepFound: a function over a limit, by its file and name, in found.
-// Two of a file with one name (init twice, a method of Wiki and a function,
-// both named as the function) would be one entry, which one of them could
-// grow behind: that fails.
-func keepFound(t *testing.T, found map[string]int, where string, n int) {
-	t.Helper()
-	if _, twice := found[where]; twice {
-		t.Errorf("%s: two functions of the file have this name and are both over the limit, which the list can't tell apart: "+
-			"rename one, or merge them.", where)
+// complexityFaults: what a file has against the limit on complexity: a
+// function over maxComplexity without a mark or over its mark's number, a
+// mark on a function that fits without it, one that can't be read, and one
+// that isn't in the doc comment of a function with a body.
+func complexityFaults(fset *token.FileSet, f *ast.File) []string {
+	var faults []string
+	fault := func(at token.Pos, format string, args ...any) {
+		faults = append(faults, fset.Position(at).String()+": "+fmt.Sprintf(format, args...))
 	}
-	found[where] = n
+	marks := complexMarks(f.Comments...)
+	for _, d := range f.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Body == nil {
+			continue
+		}
+		name, n, limit := declared(fn)[0].name, complexity(fn.Body), maxComplexity
+		for i, c := range complexMarks(fn.Doc) {
+			marks = slices.DeleteFunc(marks, func(m *ast.Comment) bool { return m == c })
+			m := complexMark.FindStringSubmatch(c.Text)
+			switch {
+			case m == nil || i > 0:
+				fault(c.Pos(), "%s: %q isn't one mark of the form //zone:complex 19.", name, c.Text)
+			case n <= maxComplexity:
+				fault(c.Pos(), "%s: complexity %d fits in %d now: delete this line, %s", name, n, maxComplexity, c.Text)
+			default:
+				mark, _ := strconv.Atoi(m[1])
+				limit = max(limit, mark)
+			}
+		}
+		if n > limit {
+			fault(fn.Pos(), "%s: complexity %d, may have %d: take out %d. Most decisions: %s.\n"+
+				"Move decisions into functions with a name or into a table, return early rather than nest, "+
+				"give each case of a big switch a function. A mark is never added or raised.",
+				name, n, limit, n-limit, mostDecisions(fset, fn.Body))
+		}
+	}
+	for _, c := range marks {
+		fault(c.Pos(), "%s stands in no function's doc comment: put it right above its function, or delete it.", c.Text)
+	}
+	return faults
+}
+
+// complexMarks: the comments of groups (nil for a function without a doc
+// comment) that are marks, or are meant as one.
+func complexMarks(groups ...*ast.CommentGroup) []*ast.Comment {
+	var marks []*ast.Comment
+	for _, group := range groups {
+		if group == nil {
+			continue
+		}
+		for _, c := range group.List {
+			if strings.HasPrefix(strings.TrimLeft(c.Text, "/ \t"), "zone:complex") {
+				marks = append(marks, c)
+			}
+		}
+	}
+	return marks
+}
+
+// complexMark: a mark, with the complexity its function may have at most.
+var complexMark = regexp.MustCompile(`^//zone:complex ([1-9][0-9]{0,2})$`)
+
+// mostDecisions: the up to three statements at the top of a function's body
+// that add most to its complexity, the greatest first: "lines 120-148 (7),
+// 160-171 (4)".
+func mostDecisions(fset *token.FileSet, body *ast.BlockStmt) string {
+	stmts := slices.DeleteFunc(slices.Clone(body.List), func(s ast.Stmt) bool { return decisions(s) == 0 })
+	slices.SortStableFunc(stmts, func(a, b ast.Stmt) int { return decisions(b) - decisions(a) })
+	var places []string
+	for _, s := range stmts[:min(3, len(stmts))] {
+		lines := strconv.Itoa(fset.Position(s.Pos()).Line)
+		if end := strconv.Itoa(fset.Position(s.End()).Line); end != lines {
+			lines += "-" + end
+		}
+		places = append(places, fmt.Sprintf("%s (%d)", lines, decisions(s)))
+	}
+	return "lines " + strings.Join(places, ", ")
+}
+
+// TestTheComplexityGuardSeesEachFault: what TestNoFunctionGetsMoreComplex
+// refuses, a plant each, and what passes. Each plant's function f starts on
+// line 3 or below its doc comment.
+func TestTheComplexityGuardSeesEachFault(t *testing.T) {
+	ifs := func(n int) string { return strings.Repeat("\tif a {\n\t}\n", n) }
+	f := func(decisions int) string { return "func f(a bool) {\n" + ifs(decisions) + "}\n" }
+	places := "func f(a bool) {\n\tif a {\n\t}\n\tfor a {\n" + ifs(6) + "\t}\n\ta = a && a || a\n\tswitch {\n\tcase a:\n" + ifs(8) + "\tdefault:\n\t}\n}\n"
+	for _, c := range []struct{ name, src, want string }{
+		{"at the limit", f(14), ""},
+		{"over it, unmarked", f(15), "x.go:3:1: f: complexity 16, may have 15: take out 1. "},
+		{"at its mark", "//zone:complex 19\n" + f(18), ""},
+		{"below its mark", "//zone:complex 19\n" + f(17), ""},
+		{"the mark below a doc comment", "// f: x.\n//\n//zone:complex 19\n" + f(18), ""},
+		{"over its mark", "//zone:complex 19\n" + f(20), "x.go:4:1: f: complexity 21, may have 19: take out 2. "},
+		{"a mark on one that fits", "//zone:complex 19\n" + f(14), "x.go:3:1: f: complexity 15 fits in 15 now: delete this line, //zone:complex 19"},
+		{"no number", "//zone:complex\n" + f(1), `x.go:3:1: f: "//zone:complex" isn't one mark`},
+		{"not a number", "//zone:complex 19x\n" + f(1), `x.go:3:1: f: "//zone:complex 19x" isn't one mark`},
+		{"a space before it", "// zone:complex 19\n" + f(1), `x.go:3:1: f: "// zone:complex 19" isn't one mark`},
+		{"two marks", "//zone:complex 19\n//zone:complex 30\n" + f(18), `x.go:4:1: f: "//zone:complex 30" isn't one mark`},
+		{"a mark apart from its function", "//zone:complex 19\n\n" + f(1), "x.go:3:1: //zone:complex 19 stands in no function's doc comment"},
+		{"a mark on a type", "//zone:complex 19\ntype x int\n", "x.go:3:1: //zone:complex 19 stands in no function's doc comment"},
+		{"a mark in a body", "func f() {\n\t//zone:complex 19\n}\n", "x.go:4:2: //zone:complex 19 stands in no function's doc comment"},
+		{"where the decisions are", places, "f: complexity 20, may have 15: take out 5. Most decisions: lines 21-40 (9), 6-19 (7), 20 (2).\n"},
+	} {
+		// The same in any package: a mark moves with its function.
+		for _, file := range []string{"internal/web/x.go", "internal/pages/x.go"} {
+			fset := token.NewFileSet()
+			parsed, err := parser.ParseFile(fset, file, "package x\n\n"+c.src, parser.ParseComments)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := complexityFaults(fset, parsed)
+			if c.want == "" && len(got) > 0 || c.want != "" && (len(got) != 1 || !strings.Contains(got[0], c.want)) {
+				t.Errorf("%s, in %s: refused %q, want %q", c.name, file, got, c.want)
+			}
+		}
+	}
 }
 
 // readEveryGoFile: every .go file under go/ but the tests and testdata/, by
@@ -178,12 +259,15 @@ func readGoFiles(t *testing.T, fset *token.FileSet, want func(p string) bool) ma
 	return files
 }
 
-// complexity: a function body's cyclomatic complexity, 1 and one for each
-// if, for, range, case clause and select clause but the default, && and ||.
-// A function literal inside counts toward the function it is in.
-func complexity(body *ast.BlockStmt) int {
-	n := 1
-	ast.Inspect(body, func(node ast.Node) bool {
+// complexity: a function body's cyclomatic complexity, 1 and its decisions.
+func complexity(body *ast.BlockStmt) int { return 1 + decisions(body) }
+
+// decisions: one for each if, for, range, case clause and select clause but
+// the default, && and || in a piece of code. A function literal inside
+// counts toward the function it is in.
+func decisions(code ast.Node) int {
+	n := 0
+	ast.Inspect(code, func(node ast.Node) bool {
 		switch x := node.(type) {
 		case *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt:
 			n++
@@ -388,8 +472,7 @@ func holdsState(t types.Type, seen map[types.Type]bool) bool {
 }
 
 // listed: a found list as the lines of its Go literal (ZONE_GUARD_LIST=1
-// go test -run 'TestTheProcessKeepsNoNewState|TestNoFunctionGetsMoreComplex' -v
-// prints them), to compare with what is listed here, not to paste over it
+// go test -run TestTheProcessKeepsNoNewState -v prints them), to compare with what is listed here, not to paste over it
 // after a change that added to it.
 func listed[V any](found map[string]V, line func(where string) string) string {
 	var b strings.Builder
@@ -437,101 +520,6 @@ var processState = []string{
 	"internal/web/server.go HandedSocket",
 	"internal/web/server.go idle",
 	"internal/web/server.go OnSocket",
-}
-
-// complexFuncs: today's functions over maxComplexity, each with the
-// complexity it may have at most.
-var complexFuncs = map[string]int{
-	"commands.go configMain":                                32,
-	"commands.go groupMain":                                 40,
-	"commands.go userCommand.parse":                         36,
-	"commands.go userMain":                                  27,
-	"eval.go evalMain":                                      18,
-	"internal/encoder/encoder.go Model.load":                21,
-	"internal/encoder/safetensors.go openTensors":           19,
-	"internal/mcp/mcp.go Tools.HandleMCP":                   20,
-	"internal/mcp/mcpguides.go Tools.readGuides":            18,
-	"internal/mcp/mcpreplace.go Tools.replaceArgs":          20,
-	"internal/mcp/mcptasks.go Tools.matchingTasks":          16,
-	"internal/mcp/mcptasks.go Tools.mcpTaskText":            30,
-	"internal/mcp/mcptasks.go Tools.taskFields":             25,
-	"internal/mcp/mcptasks.go Tools.taskSearchAsked":        18,
-	"internal/mcp/mcptools.go Tools.history":                23,
-	"internal/mcp/mcptools.go Tools.listPages":              22,
-	"internal/mcp/mcptools.go Tools.recentChanges":          25,
-	"internal/mcp/mcptools.go Tools.zoneHelp":               20,
-	"internal/mcp/mcpwrite.go Tools.fileNote":               22,
-	"internal/mcp/mcpwrite.go Tools.writePage":              19,
-	"internal/mdimport/convert.go converter.resolve":        20,
-	"internal/mdimport/convert.go converter.wikilink":       21,
-	"internal/mdtext/mdtext.go InlineMath":                  17,
-	"internal/mdtext/mdtext.go NoteAsSection":               17,
-	"internal/mdtext/mdtext.go ParseFrontmatter":            19,
-	"internal/render/markdown.go tocLabel":                  25,
-	"internal/render/markdown.go zoneTransformer.Transform": 30,
-	"internal/semantic/embed.go Index.loadCache":            19,
-	"internal/settingsfile/settingsfile.go Parse":           18,
-	"internal/taskfiles/lists.go ParseRegistry":             21,
-	"internal/taskfiles/closed.go Store.ClosedPage":         18,
-	"internal/taskmodel/task.go Task.Same":                  32,
-	"internal/textsearch/indexfile.go MergeIndex":           20,
-	"internal/textsearch/indexfile.go fileStore.check":      23,
-	"internal/textsearch/search.go Index.HaveAll":           16,
-	"internal/textsearch/search.go Index.SearchWhere":       19,
-	"internal/textsearch/search.go Index.expand":            18,
-	"internal/textsearch/search.go ParseQuery":              16,
-	"internal/textsearch/search.go Query.AcceptsWith":       17,
-	"internal/textsearch/search.go matchSpans":              23,
-	"internal/textsearch/search.go stem":                    17,
-	"internal/tokenizer/tokenizer.go Load":                  21,
-	"internal/tokenizer/tokenizer.go Tokenizer.bpe":         18,
-	"internal/web/help.go Server.ManualMain":                19,
-	"internal/web/help.go docLinks":                         16,
-	"internal/web/importsweb.go Server.importUpload":        18,
-	"internal/web/importsweb.go Server.readImportForm":      16,
-	"internal/web/linksweb.go Server.welcomeRoute":          19,
-	"internal/web/mcpweb.go Server.mcpEndpoint":             19,
-	"internal/web/oauth.go Server.oauthAuthorize":           16,
-	"internal/web/render.go Server.taskRefHTML":             17,
-	"internal/web/retrievalweb.go Server.doSearch":          27,
-	"internal/web/server.go Server.checks":                  19,
-	"internal/web/spacesweb.go Server.spacesDone":           16,
-	"internal/web/tasksembed.go Server.buildTasksEmbed":     21,
-	"internal/web/tasksembed.go Server.taskMore":            19,
-	"internal/web/uploadsweb.go Server.apiUpload":           21,
-	"internal/content/changes.go UndoOffers":                18,
-	"internal/content/changes.go UndoneTogether":            20,
-	"internal/people/configfile.go fileGroups":              16,
-	"internal/people/configfile.go fileUsers":               29,
-	"internal/people/configfile.go userChanges":             23,
-	"internal/news/digest.go digest.mail":                   26,
-	"internal/store/mail.go loadMailWay":                    24,
-	"internal/store/mail.go Store.SendLetter":               16,
-	"internal/pages/pageopsrename.go checkFolderPages":      21,
-	"internal/pages/pageopsimport.go ImportOp":              23,
-	"internal/search/retrieval.go Retrieve":                 29,
-	"internal/search/searchdocs.go seedChunkDocs":           17,
-	"internal/search/searchrank.go BestSections":            19,
-	"internal/spaces/spaceops.go sightSaid":                 19,
-	"internal/tasks/listmove.go listDeleteTarget":           19,
-	"internal/tasklogic/tasklogic.go newsReader.ofHistory":  36,
-	"internal/tasks/tasks.go CreateTask":                    20,
-	"internal/tasks/taskfields.go applyList":                32,
-	"internal/tasklogic/tasks.go ApplyRecurrence":           22,
-	"internal/tasklogic/tasks.go manualOrder.makeRoom":      24,
-	"internal/tasklogic/tasks.go manualOrder.placeBetween":  17,
-	"internal/tasks/taskundo.go MayUndoTask":                20,
-	"internal/tasklogic/tasks.go movesIn":                   17,
-	"internal/tasklogic/tasks.go movesTo":                   21,
-	"internal/tasks/taskundo.go TaskUndoLocked":             19,
-	"internal/tasks/tasks.go updateTaskLocked":              19,
-	"internal/tasks/taskseen.go historyWithSeen":            17,
-	"internal/tasksyntax/tasksyntax.go CheckEmbedSettings":  22,
-	"internal/tasks/tasksyntax.go ParseTaskFilter":          29,
-	"internal/tasks/tasksyntax.go taskFilter.Matches":       31,
-	"internal/news/tell.go TellPage":                        16,
-	"internal/wikiarchive/unpack.go Unpack":                 19,
-	"transferstate.go importedWatch":                        26,
 }
 
 // The read-first docs: AGENTS.md and docs/structure.md are read by everyone

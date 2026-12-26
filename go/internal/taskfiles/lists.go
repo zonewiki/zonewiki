@@ -126,6 +126,8 @@ func textMap(raw json.RawMessage) map[string]string {
 // ParseRegistry reads a lists.json, leniently: a value of the wrong kind
 // is its default, a list without a name is left out, of two lists with one
 // name the first counts; ok false when the text is no JSON object.
+//
+//zone:complex 21
 func ParseRegistry(raw []byte) (*Registry, bool) {
 	o, ok := jsonobj.Parse(raw)
 	if !ok {

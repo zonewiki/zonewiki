@@ -908,6 +908,8 @@ func (sr *Search) seededPages() map[string]seededPage {
 // don't have so are made from the page. Those of a page with [[task:…]] are
 // stale from the start, as nothing says the tasks are as they were
 // (freshChunks): the page is read once, for its doc and for them.
+//
+//zone:complex 17
 func (sr *Search) seedChunkDocs() {
 	sr.ChunkDocCache.mu.Lock()
 	defer sr.ChunkDocCache.mu.Unlock()

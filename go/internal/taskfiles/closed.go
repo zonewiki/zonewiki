@@ -222,6 +222,8 @@ func (s *Store) lookAt(path string, owner Owner, fn func(*Task)) {
 // without a copy (lookAt), so a year's closed tasks are looked through and
 // a page of them is copied: the view of a team's year is tens of megabytes
 // of tasks, and it shows fifty.
+//
+//zone:complex 18
 func (s *Store) ClosedPage(user asker.Asker, year string, keep func(*Task) bool, limit int, must string) (page []*Task, total int) {
 	current := s.CurrentYear()
 	type found struct {

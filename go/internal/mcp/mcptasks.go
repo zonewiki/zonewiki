@@ -43,6 +43,8 @@ func shortID(id string) string { return mdtext.RunePrefix(id, tasksyntax.ShortID
 // (status, private, tags, dates, repeat, list: of lists, the lists user
 // sees, TaskLists, read once for all the tasks of an answer), its link in
 // the tasks, its notes and comments.
+//
+//zone:complex 30
 func (tl *Tools) mcpTaskText(t *access.Task, base string, user asker.Asker, lists map[string]wiki.ListInfo) string {
 	status := search.TaskStatus(t)
 	fact := "status: " + status
@@ -261,6 +263,8 @@ func (tl *Tools) searchTasks(args jsonobj.Obj, base string, user asker.Asker) (s
 
 // taskSearchAsked: search_tasks' arguments, checked in the order an
 // assistant is told of them.
+//
+//zone:complex 18
 func (tl *Tools) taskSearchAsked(args jsonobj.Obj, user asker.Asker) (*taskSearch, error) {
 	query, err1 := strArg(args, "query", false)
 	tag, err2 := strArg(args, "tag", false)
@@ -342,6 +346,8 @@ func (s *taskSearch) holds(t *access.Task) bool {
 
 // matchingTasks: the tasks user sees that s matches, as the wiki's search
 // documents (all: Search.TaskDocsFor), in their order there.
+//
+//zone:complex 16
 func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker, all []*search.SearchDoc) []*search.SearchDoc {
 	q := s.q
 	// updated: the tasks the user's Tasks links count (UpdatesFor): of the
@@ -523,6 +529,8 @@ func splitComma(s string) []string { return strings.Split(s, ",") }
 // taskFields: the tasks API's fields from the tools' arguments (only those
 // given), none of them worked out from the task: it may have changed by
 // the time it is written.
+//
+//zone:complex 25
 func (tl *Tools) taskFields(args jsonobj.Obj) (jsonobj.Obj, error) {
 	data := jsonobj.Obj{}
 	for _, f := range []string{"title", "description"} {
