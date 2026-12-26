@@ -2445,7 +2445,7 @@ Owners an older Zonewiki wrote into a `general`'s entry (who deleted a list into
 
 ### My tasks
 
-**My tasks** (`/tasks?list=mine`; `MineFilter` in `go/internal/tasks/tasklists.go`, `InMine` in `go/internal/tasksyntax/tasklists.go`, `TasksCore.inMine` in the browser) is your home view, the one the Tasks links open (until you switch to another view: they come back to that one, The Tasks link in `docs/spec/navigation.md`) and their badge counts.
+**My tasks** (`/tasks?list=mine`; `MineFilter` in `go/internal/tasks/listviews.go`, `InMine` in `go/internal/tasksyntax/tasklists.go`, `TasksCore.inMine` in the browser) is your home view, the one the Tasks links open (until you switch to another view: they come back to that one, The Tasks link in `docs/spec/navigation.md`) and their badge counts.
 It shows **what is yours: the tasks in your own lists (your Inbox, your private lists), and the shared tasks assigned to you**, wherever they are.
 Under the heading a line says what it holds: "Your own tasks and what is assigned to you.", and the lists left out, as links (`leftOutLinks`); in sharing mode it leaves those out, as only private lists are ever there.
 
@@ -2507,7 +2507,7 @@ Who moves learns nothing of them: the order they get, and what they are refused,
 An assistant reads and writes it as you do: `search_tasks` with `order="manual"` and no list lists your tasks in it first, a new one on top as in the browser, and `update_task` with `mine: true` gives a task its position there (A position in the order; `PositionMine`).
 Without `mine` an assistant's position is in the shared order, not in this one.
 
-How it works: the order is kept as task ids in your registry (`"order"`; `MineOrder`, `ReorderMine` in `go/internal/tasks/tasklists.go`), written by `POST /api/tasks/reorder` with `mine: true` and `moves` in a commit "Reorder My tasks": no task is written.
+How it works: the order is kept as task ids in your registry (`"order"`; `MineOrder`, `ReorderMine` in `go/internal/tasks/listviews.go`), written by `POST /api/tasks/reorder` with `mine: true` and `moves` in a commit "Reorder My tasks": no task is written.
 The moves are a list's (`{id, after, before}`): each moved task goes right after the one named `after`, else right before `before`, else first, in the order the server has (`moveIDs`), so a view that is stale on one device doesn't put its old order back.
 A move writes the whole order (`MineOrderToSave` in `go/internal/tasksyntax/tasklists.go`): an id leaves it only when who moves sees that its task is closed, never because it wasn't read; that of a deleted task stays, and shows nothing (that no space has it, a closed private one too, only a read of every space's files would tell).
 A registry of yours that can't be read refuses the move, and nothing is written.
