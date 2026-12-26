@@ -46,7 +46,12 @@ type layerRow struct {
 	// testsToo: what its tests import besides, though not lower or though by
 	// leaves it out.
 	testsToo []string
-	noFiles  bool // it reads no file: imports neither os, io/fs nor io/ioutil, and of path/filepath names nothing of filepathReads
+	// noFiles: it reads no file: imports neither os, io/fs nor a package of
+	// osBesides, and of path/filepath names nothing of filepathReads.
+	noFiles bool
+	// os: the names of package os its files but the tests may use, and they
+	// import none of osBesides; nil: any.
+	os []string
 }
 
 // layers: every package under go/, from the bottom. A new one goes above
@@ -103,12 +108,13 @@ var layers = []layerRow{
 
 	{dir: "internal/history", level: 7, not: []string{"internal/taskfiles"}},
 	{dir: "internal/pagefiles", level: 7, noFiles: true,
-		not: []string{"internal/atomicfile", "internal/mdimport", "internal/settingsfile", "internal/taskfiles"}},
+		not: []string{"internal/atomicfile", "internal/mdimport", "internal/people", "internal/settingsfile", "internal/taskfiles"}},
 	{dir: "internal/tasklogic", level: 7, noFiles: true,
 		not: []string{"internal/atomicfile", "internal/mdimport", "internal/settingsfile", "internal/storage", "internal/taskfiles"}},
 
 	// The pages' files on the disk: it reads them and writes none.
-	{dir: "internal/pagedisk", level: 8, not: []string{"internal/atomicfile", "internal/taskfiles"}},
+	{dir: "internal/pagedisk", level: 8, os: []string{"ErrNotExist", "ReadFile", "Stat"},
+		not: []string{"internal/atomicfile", "internal/taskfiles"}},
 	{dir: "internal/storage/storagetest", level: 8, testsOnly: true},
 
 	// The stores answer what is there, asking no one; the wiki's store
@@ -216,11 +222,8 @@ func checkLayerFile(t *testing.T, row *layerRow, name string) {
 		if path == "net/http" || strings.HasPrefix(path, "net/http/") {
 			checkLayerHTTP(t, fset, row, f, im, path, test)
 		}
-		if row.noFiles && !test && slices.Contains([]string{"os", "io/fs", "io/ioutil"}, path) {
-			t.Errorf("%s imports %s: %s reads no file; what does is above it", name, path, row.dir)
-		}
-		if row.noFiles && !test && path == "path/filepath" {
-			checkLayerFilepath(t, fset, row, f, im)
+		if !test {
+			checkLayerDisk(t, fset, row, f, im, path)
 		}
 		if path != "zonewiki" && path != "zonefiles" && !strings.HasPrefix(path, "zonewiki/") {
 			continue
@@ -232,25 +235,54 @@ func checkLayerFile(t *testing.T, row *layerRow, name string) {
 	}
 }
 
+// osBesides: a file read or written past package os, by the start of the
+// import's path.
+var osBesides = []string{"io/ioutil", "syscall", "golang.org/x/sys/"}
+
+// checkLayerDisk: the file f of row's package, no test, which imports path
+// (im), keeps to row's noFiles and os.
+func checkLayerDisk(t *testing.T, fset *token.FileSet, row *layerRow, f *ast.File, im *ast.ImportSpec, path string) {
+	t.Helper()
+	besides := slices.ContainsFunc(osBesides, func(p string) bool { return strings.HasPrefix(path, p) })
+	if row.noFiles {
+		why := row.dir + " reads no file; what does is above it"
+		if besides || path == "os" || path == "io/fs" {
+			t.Errorf("%s imports %s: %s", fset.Position(im.Pos()), path, why)
+		}
+		if path == "path/filepath" {
+			checkLayerNames(t, fset, f, im, path, func(name string) bool { return !slices.Contains(filepathReads, name) }, why)
+		}
+	}
+	if row.os != nil {
+		why := row.dir + " reads files and writes none: of package os it uses only " + strings.Join(row.os, ", ")
+		if besides {
+			t.Errorf("%s imports %s: %s", fset.Position(im.Pos()), path, why)
+		}
+		if path == "os" {
+			checkLayerNames(t, fset, f, im, path, func(name string) bool { return slices.Contains(row.os, name) }, why)
+		}
+	}
+}
+
 // filepathReads: what of path/filepath asks the disk; the rest is
 // arithmetic on paths.
 var filepathReads = []string{"Abs", "EvalSymlinks", "Glob", "Walk", "WalkDir"}
 
-// checkLayerFilepath: the file f of row's package, which reads no file and
-// imports path/filepath (im), names nothing of filepathReads.
-func checkLayerFilepath(t *testing.T, fset *token.FileSet, row *layerRow, f *ast.File, im *ast.ImportSpec) {
+// checkLayerNames: the file f, which imports the package path (im), names
+// of it only what may says; why ends the message.
+func checkLayerNames(t *testing.T, fset *token.FileSet, f *ast.File, im *ast.ImportSpec, path string, may func(name string) bool, why string) {
 	t.Helper()
-	local := "filepath"
+	local := path[strings.LastIndex(path, "/")+1:]
 	if im.Name != nil {
 		local = im.Name.Name
 	}
 	if local == "." {
-		t.Errorf("%s imports path/filepath with a dot: %s reads no file, and the guard couldn't tell. Import it by its name.", fset.Position(im.Pos()), row.dir)
+		t.Errorf("%s imports %s with a dot, and the guard couldn't tell what it names: import it by its name; %s", fset.Position(im.Pos()), path, why)
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
 		if sel, ok := n.(*ast.SelectorExpr); ok {
-			if id, ok := sel.X.(*ast.Ident); ok && id.Name == local && slices.Contains(filepathReads, sel.Sel.Name) {
-				t.Errorf("%s names filepath.%s: %s reads no file; what does is above it", fset.Position(sel.Pos()), sel.Sel.Name, row.dir)
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == local && !may(sel.Sel.Name) {
+				t.Errorf("%s names %s of %s: %s", fset.Position(sel.Pos()), sel.Sel.Name, path, why)
 			}
 		}
 		return true
