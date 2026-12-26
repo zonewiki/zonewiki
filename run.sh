@@ -465,7 +465,7 @@ wait_up() {
 }
 
 # The unit/API tests in the tools image (test, api), one worker per CPU (-n 0:
-# one process). Extra args go to pytest; without a tests/… path the whole
+# one process), an idle one taking over tests queued for another. Extra args go to pytest; without a tests/… path the whole
 # suite runs but the browser and tasks-core tests (e2e). A passed test's
 # tmp_path is deleted when it ends (retention "failed"): kept to the end of
 # the session, the suite's ~16000 small wikis filled the 8 GB /tmp it shares
@@ -473,7 +473,7 @@ wait_up() {
 API_TESTS='for a in "$@"; do case "$a" in tests*) paths=1;; esac; done
        [ -n "$paths" ] || set -- tests --ignore=tests/e2e --ignore=tests/test_tasks_core.py "$@"
        echo "==> pytest $*" >&2
-       python3 -m pytest -q -p no:cacheprovider -o tmp_path_retention_policy=failed -n auto "$@"'
+       python3 -m pytest -q -p no:cacheprovider -o tmp_path_retention_policy=failed -n auto --dist worksteal "$@"'
 
 case "${1:-up}" in
   build)
@@ -894,13 +894,13 @@ case "${1:-up}" in
     # In parallel (pytest-xdist), one worker per two CPUs: each runs its own
     # Chromium, and a worker per CPU starves the browsers until
     # timing-sensitive tests fail. -n 0 (or any -n) in the extra args
-    # overrides it.
+    # overrides it. An idle worker takes over tests queued for another.
     image=$(build_image zonewiki-tools -f Containerfile.tools)
     say "Running the browser and tasks-core tests in the tools image…"
     in_image "$image" --ipc=host -- sh -c \
       'n=$(( $(nproc) / 2 )); [ "$n" -ge 1 ] || n=1
        python3 -m pytest tests/e2e tests/test_tasks_core.py -v -p no:cacheprovider \
-         -n "$n" "$@"' -- "${@:2}"
+         -n "$n" --dist worksteal "$@"' -- "${@:2}"
     ;;
   flaky)
     needs_checkout flaky

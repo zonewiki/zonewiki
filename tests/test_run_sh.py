@@ -607,17 +607,18 @@ def test_every_build_names_its_containerfile(sandbox):
 
 def test_tests_run_in_parallel(sandbox):
     # pytest-xdist: a worker per CPU for the unit tests, one per two CPUs
-    # for the browser tests (each worker runs a Chromium).
+    # for the browser tests (each worker runs a Chromium); in both an idle
+    # worker takes over tests queued for another.
     repo, env, log = sandbox
     r = subprocess.run(["./run.sh", "test"], cwd=repo, env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     run = log.read_text()   # the script spans lines
-    assert "-n auto" in run
+    assert "-n auto --dist worksteal" in run
     log.unlink()
     r = subprocess.run(["./run.sh", "e2e"], cwd=repo, env=env, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
     run = log.read_text()
-    assert "$(nproc) / 2" in run and '-n "$n"' in run
+    assert "$(nproc) / 2" in run and '-n "$n" --dist worksteal' in run
 
 
 def test_test_checks_the_server_then_runs_pytest_against_it(sandbox):
@@ -1181,7 +1182,7 @@ def test_quick_runs_every_planned_run_and_fails_at_the_end(sandbox, tmp_path):
     assert tests == ["go test ./internal/pages ./internal/wiki",
                      "go test -tags sqlitestore -run SQLite ./internal/pages ./internal/wiki",
                      "go test -tags sqlitestore -run OnEveryStore/^sqlite$ ./internal/pages",
-                     GUARDS_RUN, "pytest -m pytest -q -p no:cacheprovider -o tmp_path_retention_policy=failed -n auto tests/test_x.py"], tests
+                     GUARDS_RUN, "pytest -m pytest -q -p no:cacheprovider -o tmp_path_retention_policy=failed -n auto --dist worksteal tests/test_x.py"], tests
     assert "==> failed:\n  go test ./internal/pages ./internal/wiki\n" in r.stderr
     assert r.stderr.count("\n  go test") == 1
     # All green: quick passes.

@@ -709,6 +709,7 @@ The `*_cases.json` files are edited by hand: add the case, then change both side
 
 Both `./run.sh test` and `./run.sh e2e` run in parallel with pytest-xdist: `test` with `-n auto` (a worker per CPU), `e2e` with a worker per two CPUs (each runs its own Chromium; at one per CPU the browsers starve and timing-sensitive tests fail).
 An `-n` in the extra args overrides it (`-n 0`: one process, e.g. to debug one test).
+Both hand the tests out with `--dist worksteal`: each worker starts with a run of neighbouring tests, and one that is done takes over tests still queued for another, so a few slow tests side by side don't keep one worker busy after the rest.
 Workers are separate processes: each has its own temp wikis, servers (`base_url`) and browser, so the fixtures need no locking; a test must keep its files under `tmp_path`.
 
 The Go tests of the wiki (`go/internal/wiki/`) and of the web (`go/internal/web/`) run at once too: a test that uses only its own wiki starts with `t.Parallel()`.
