@@ -11,10 +11,10 @@ import (
 )
 
 // A wiki's hook is start's taskWritten, which hands the write to news's
-// handler (news.Hooks' TaskWritten), from NewWiki on: a hook that tells no
-// one would pass every other test, since they replace it. So a task given
-// to bob through the wiki must reach his mail, which news sends in the
-// background (waited for up to ten seconds).
+// handler (news.Hooks' TaskWritten), from NewWiki on: a task
+// given to bob through the wiki must reach his mail, which news sends in
+// the background (waited for up to ten seconds). The tests of tasks see
+// what the hook is handed, with a hook of their own.
 func TestAWikisTaskHookIsNewsHandler(t *testing.T) {
 	t.Parallel()
 	user := func(name string) string {

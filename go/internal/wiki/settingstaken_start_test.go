@@ -26,7 +26,7 @@ func TestSettingsTakenIsSetByNewWiki(t *testing.T) {
 // they were judged by, not until settingsTaken ends gone users'
 // connections, else a page asked meanwhile (here: as the sweep reads the connections, whose expiry asks
 // the wiki's clock) was answered from an entry the old tags judged, and
-// shown in sharing mode.
+// shown in sharing mode. The change kicks the morning's mail too.
 func TestANewNoshareTagHidesItsPageBeforeTheConnectionsSweep(t *testing.T) {
 	alice := "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
 	wk, _ := configWiki(t, "noshare = #other\n"+alice)
@@ -49,8 +49,12 @@ func TestANewNoshareTagHidesItsPageBeforeTheConnectionsSweep(t *testing.T) {
 		}
 		return time.Now()
 	})
+	wk.newsHooks.Kicked() // a kick from before, if any
 	if err := wk.Spaces.ChangeSettings("alice", func(f *settingsfile.File) error { f.Set("", "noshare", "#other, #hush"); return nil }); err != nil {
 		t.Fatal(err)
+	}
+	if !wk.newsHooks.Kicked() {
+		t.Error("the morning's mail wasn't told to look again")
 	}
 	if asked == 0 {
 		t.Fatal("the clock was never asked under the new settings: the test sees nothing")
