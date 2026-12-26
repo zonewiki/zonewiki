@@ -114,7 +114,7 @@ var layers = []layerRow{
 
 	// The pages' files on the disk: it reads them and writes none.
 	{dir: "internal/pagedisk", level: 8, os: []string{"ErrNotExist", "ReadFile", "Stat"},
-		not: []string{"internal/atomicfile", "internal/taskfiles"}},
+		not: []string{"internal/atomicfile", "internal/mdimport", "internal/people", "internal/settingsfile", "internal/taskfiles"}},
 	{dir: "internal/storage/storagetest", level: 8, testsOnly: true},
 
 	// The stores answer what is there, asking no one; the wiki's store
@@ -237,7 +237,7 @@ func checkLayerFile(t *testing.T, row *layerRow, name string) {
 
 // osBesides: a file read or written past package os, by the start of the
 // import's path.
-var osBesides = []string{"io/ioutil", "syscall", "golang.org/x/sys/"}
+var osBesides = []string{"io/ioutil", "os/exec", "syscall", "golang.org/x/sys/"}
 
 // checkLayerDisk: the file f of row's package, no test, which imports path
 // (im), keeps to row's noFiles and os.
