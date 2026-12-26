@@ -32,6 +32,9 @@ import (
 // error. The top that can't be listed or is no folder (ENOTDIR), and
 // ctx's end, end the walk with their error. With facts, d's Info is what
 // the file was when its folder was read (tree), a little before page.
+// Folders aren't always read in the order they are handed out in: a page
+// moved from one to another while the walk runs may be in neither, or in
+// both.
 func (s *Store) walk(ctx context.Context, in storage.Scope, facts bool, page func(p, slug string, d fs.DirEntry) (bool, error)) error {
 	if in.Empty() {
 		return nil
@@ -160,7 +163,7 @@ func (s *Store) pageAt(in storage.Scope, root, p string, d fs.DirEntry) (string,
 // relUnder: p's path below root, slashed: the walk joins p to root, so it
 // is cut off by prefix (no Rel per entry); filepath.Rel where it isn't
 // root and a separator (root "/", or anything unexpected). The cut doesn't
-// clean: it relies on root being clean (Open cleans it) and on WalkDir
+// clean: it relies on root being clean (Open cleans it) and on the walk
 // joining clean names to it; a rel with "." or ".." parts would still be
 // refused by PageOK.
 func relUnder(root, p string) (string, error) {

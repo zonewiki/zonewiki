@@ -1165,6 +1165,7 @@ The store reads a file through no link: one on the way to it (to a folder, a fil
 It reads only the file it looked at (`os.SameFile` of the open file and its look, the open not following a link), and looks again when the file changed between the two.
 On Linux it opens a page's file from the store's folder through no link on the way, so no folder there is swapped for one: in one call (`openat2` with `RESOLVE_NO_SYMLINKS`), or, where the kernel or a sandbox refuses that call or renames keep racing it, a folder at a time (`openat` with `O_NOFOLLOW`).
 Elsewhere only the file's own look holds.
+The listing of the pages opens each folder the same way (elsewhere it looks afterwards whether a link led to it): one swapped for a link after its own folder was read is skipped and named, never gone through (`TestTheReadAheadWalkMeetsChanges`).
 A name through a file is not there, with `ENOTDIR` beside it.
 
 A space's folder is its store's root, which judges only the way below it.
