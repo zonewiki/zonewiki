@@ -72,10 +72,12 @@ func HoldPages(t testing.TB, sh pagesLocker) shared.PagesHeld {
 // without this wiki's page lock"), not another check's or another error
 // with its name. It fails too for each that changed a file under folder,
 // the layer's wiki (its pages, its history, Zonewiki's own folder in it).
-// What this can't see, a check after a read or after a write that empty
-// arguments don't reach, the guard TestEveryPagesHeldTakerChecksFirst
-// holds: that the check comes first. Returns how many it called, for the
-// test to ask that it found its layer's.
+// What this can't see: a check after a read, or after a write that empty
+// arguments don't reach; a second PagesHeld left unchecked; a plain
+// function or a func value that takes one; an exported method of a type no
+// test hands to it, such as mcp's Tools (TestNamedOnlyWhereListed keeps
+// PagesHeld out of the packages beside the layers and the doors). Returns
+// how many it called, for the test to ask that it found its layer's.
 func EveryTakerRefuses(t testing.TB, layer any, folder string, theirs shared.PagesHeld) int {
 	t.Helper()
 	before := sharedtestFiles(t, folder)

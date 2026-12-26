@@ -57,6 +57,10 @@ var namedOnly = []namedRow{
 		"internal/wiki/startup.go (*Wiki).MakeReady", "internal/wiki/idlesaves.go (*Wiki).saveIdleDrafts"},
 		why:     "only a door takes the page writes' lock: a layer that took it below one that holds it would wait for ever",
 		instead: "Take a PagesHeld as the first parameter instead, from the door that calls it."},
+	{names: []string{"PagesHeld"}, of: "internal/shared", in: []string{"internal/shared/", "internal/pages/", "internal/tasks/",
+		"internal/content/", "internal/spaces/", "internal/wiki/", "internal/web/", "internal/mcp/"}, // the layers with a test of EveryTakerRefuses, and the doors
+		why:     "no test asks another package's methods that take one whether they refuse another wiki's",
+		instead: "Write pages through content's operations; a layer that must take one gets a test with sharedtest.EveryTakerRefuses, then its place here."},
 	{names: []string{"SetCookie"}, of: "net/http", in: []string{"internal/web/prefcookies.go", "internal/web/security.go (*Server).writeSession"},
 		why:     "a browser drops a __Host- cookie without Secure or Path=/ and says nothing, and one that isn't declared stays when its user signs out",
 		instead: "Declare it in prefCookies and set it with setPrefCookie."},
