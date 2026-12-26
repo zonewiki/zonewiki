@@ -1,0 +1,274 @@
+"""The writes the page scripts make, one row for each call of sendWrite,
+sendJson or putTask in public/: test_writes_under_faults.py runs every row
+refused, without an answer and answered late. A call without a row fails
+test_every_write_has_a_row_or_a_reason (tests/test_js_guards.py), which reads
+file and route here as they are written: both plain strings.
+
+Each row starts signed in as alice, with a shared list team."""
+
+import json
+from collections.abc import Callable
+from dataclasses import dataclass, field as with_default
+from typing import Any
+
+from playwright.sync_api import expect
+
+from conftest import card, make_list, more_menu, open_edit, settle, sign_in
+from editor_driver import task_comment
+from test_task_inbox import new
+
+TASKS = "/tasks?list=team&view=open&group=none"
+
+
+@dataclass(frozen=True)
+class Write:
+    """One write. file and route: where the call is and what it writes to,
+    as the guard reads them (* for what is put in). ready brings the page to
+    where the write is one press away, with what the user typed; press makes
+    it, and again after a fault. lost: the page's own words without an
+    answer. field: where typed is to be found after a fault. other opens
+    another dialog once this one was closed (None: the write has no dialog),
+    with something typed in it. undo: the write is an Undo's, so that Undo is
+    offered again. sends: how many requests one press makes. bugs: what is
+    known to go wrong, by fault ("refused", "no answer", "late")."""
+    name: str
+    file: str
+    route: str
+    ready: Callable[[Any], None]
+    press: Callable[[Any], None]
+    lost: str
+    typed: str | None = None
+    field: Callable[[Any], Any] | None = None
+    other: Callable[[Any], None] | None = None
+    undo: bool = False
+    sends: int = 1
+    bugs: dict[str, str] = with_default(default_factory=dict)
+
+
+def two_tasks(page, **fields):
+    for title in ("First", "Second"):
+        new(page, title, list="team", **fields)
+    page.goto(TASKS)
+
+
+def button(name, within="dialog[open]"):
+    return lambda page: page.locator(within).get_by_role("button", name=name, exact=True).click()
+
+
+def menu(page, title, item):
+    card(page, title).locator(".task-title").click(button="right")
+    page.get_by_role("menuitem", name=item).click()
+
+
+def undo(page):
+    page.locator(".task-undo-toast").get_by_role("button", name="Undo").click()
+
+
+def another_task(page):
+    page.keyboard.press("Escape")   # none selected: a selection's menu has no Edit…
+    open_edit(page, "Second").locator("#task-edit-title").fill("Another title")
+
+
+def edit_title(page):
+    return page.locator("#task-edit-title")
+
+
+# ── One task ──
+
+def new_task(page):
+    two_tasks(page)
+    page.locator("#task-add-btn").click()
+    edit_title(page).fill("Paint the door")
+
+
+def edited_task(page):
+    two_tasks(page)
+    open_edit(page, "First")
+    edit_title(page).fill("First, renamed")
+
+
+def comment_typed(page):
+    two_tasks(page)
+    open_edit(page, "First")
+    edit_title(page).press("Alt+c")
+    task_comment(page.locator("#task-edit-modal")).set_text("Called")
+
+
+def another_comment(page):
+    another_task(page)
+    edit_title(page).press("Alt+c")
+    task_comment(page.locator("#task-edit-modal")).set_text("A draft")
+
+
+def closed_task(page):
+    done = new(page, "First", list="team")
+    assert page.request.put(f"/api/tasks/{done['id']}", data={"completed": True}).ok
+    page.goto("/tasks?list=team&view=closed")
+
+
+def delete_first(page):
+    page.once("dialog", lambda d: d.accept())
+    menu(page, "First", "Delete for good…")
+
+
+def first_lower(page):
+    card(page, "Second").locator(".task-title").click()
+    page.keyboard.press("Control+Shift+ArrowDown")
+
+
+def notes_shown(page):
+    new(page, "Plan trip", list="team", description="- [ ] tickets")
+    page.goto(TASKS)
+    page.locator(".task-item .task-subtasks").click()
+
+
+def news(page):
+    sign_in(page, "bob")
+    new(page, "For alice", list="team", assignee="alice")
+    sign_in(page, "alice")
+    page.goto("/updates")
+
+
+# ── Several tasks ──
+
+def both(page):
+    """First and Second selected, whether they were or not."""
+    page.keyboard.press("Escape")
+    card(page, "First").locator(".task-title").click(modifiers=["Control"])
+    card(page, "Second").locator(".task-title").click(modifiers=["Control"])
+
+
+def selected(do):
+    """press on the bar of the two tasks, selected anew each time."""
+    def press(page):
+        both(page)
+        page.locator(f"#task-selbar [data-sel={do}]").click()
+    return press
+
+
+def tags_typed(page):
+    two_tasks(page)
+    selected("tag")(page)
+    page.locator("#bulk-tag-input").fill("garden")
+
+
+def move_to_shop(page):
+    selected("list")(page)
+    page.locator("dialog[open] .bulk-list-row", has_text="shop").click()
+
+
+def with_shop(page):
+    make_list(page, "shop")
+    two_tasks(page)
+
+
+def kept_done(page):
+    two_tasks(page, keep=True)
+    selected("done")(page)
+    expect(page.get_by_text("2 tasks completed")).to_be_visible()
+    settle(page)
+
+
+def new_list_form(page, title, name):
+    menu(page, title, "Move to list…")
+    page.locator(".bulk-list-new").click()
+    page.locator("#bulk-list-name").fill(name)
+
+
+def new_list(page):
+    two_tasks(page)
+    new_list_form(page, "First", "garden")
+
+
+# ── A list's settings, tabs and import ──
+
+def list_settings(page, new_tags="#garden"):
+    more_menu(page)
+    page.get_by_role("menuitem", name="List settings…").click()
+    page.locator("#task-settings-modal [data-more=new]").click()
+    page.locator("#task-settings-new").fill(new_tags)
+
+
+def rename_tab(page, name="Plants"):
+    page.locator("#tasks-tabs [role=tab]", has_text="Today").click(button="right")
+    page.locator(".task-menu").get_by_role("menuitem", name="Rename…").click()
+    page.locator("#task-tab-modal [name=name]").fill(name)
+
+
+def with_today_tab(page):
+    was = [{"name": "Open", "open": "1"}]
+    tabs = [*was, {"name": "Today", "filter": "by:today"}]
+    assert page.request.post("/api/tasks/settings", data={"list": "team", "tabs": tabs, "was_tabs": was}).ok
+    page.goto(TASKS)
+    rename_tab(page)
+
+
+def pick_import(page, title="Milk", tag="garden"):
+    more_menu(page)
+    with page.expect_file_chooser() as chooser:
+        page.get_by_role("menuitem", name="Import tasks…").click()
+    chooser.value.set_files({"name": f"{title}.json", "mimeType": "application/json",
+                             "buffer": json.dumps([{"title": title}]).encode()})
+    page.locator("#task-import-tag").fill(tag)
+
+
+def on_team(then):
+    def ready(page):
+        page.goto(TASKS)
+        then(page)
+    return ready
+
+
+def imported(page):
+    page.goto(TASKS)
+    pick_import(page)
+    button("Import")(page)
+    expect(page.get_by_text("Imported 1 task")).to_be_visible()
+    settle(page)
+
+
+NO_ANSWER = "Not saved: no answer from Zonewiki"
+
+WRITES = [
+    Write("a new task", "js/taskdata.js", "/api/tasks", new_task, button("Save"), NO_ANSWER,
+          typed="Paint the door", field=edit_title, other=another_task,
+          bugs=dict.fromkeys(["refused", "no answer"], "the reason is under the dialog that comes back")),
+    Write("a task's edit", "js/taskdata.js", "/api/tasks/*", edited_task, button("Save"), NO_ANSWER,
+          typed="First, renamed", field=edit_title, other=another_task,
+          bugs=dict.fromkeys(["refused", "no answer"], "the reason is under the dialog that comes back")),
+    Write("Mark all read", "js/taskdata.js", "/api/tasks/*", news,
+          lambda page: page.locator("#updates-read-btn").click(), NO_ANSWER),
+    Write("Done for several", "js/taskdata.js", "/api/tasks/batch-complete", two_tasks, selected("done"), NO_ANSWER),
+    Write("a comment", "js/taskcomments.js", "/api/tasks/*/comments*", comment_typed, button("Add"),
+          "Comment not saved: no answer from Zonewiki", typed="Called",
+          field=lambda page: task_comment(page.locator("#task-edit-modal")), other=another_comment),
+    Write("tags of several", "js/taskselect.js", "/api/tasks/batch-tag", tags_typed, button("Apply"),
+          "Could not change the tags", typed="garden", field=lambda page: page.locator("#bulk-tag-input"), other=another_task,
+          bugs=dict.fromkeys(["refused", "no answer"], "the dialog is gone, and the tags typed with it")),
+    Write("a move of several", "js/taskselect.js", "/api/tasks/batch-update", with_shop, move_to_shop, NO_ANSWER, other=another_task),
+    Write("Undo of kept tasks done", "js/taskselect.js", "/api/tasks/*", kept_done, undo,
+          "Undo failed: no answer from Zonewiki", undo=True, sends=2,
+          bugs={"refused": "any 409 is told as “closed again since”, and Undo isn’t offered again"}),
+    Write("a task's delete", "js/taskmenu.js", "/api/tasks/*", closed_task, delete_first, "Could not delete the task"),
+    Write("a task's place", "js/taskmenu.js", "/api/tasks/reorder", two_tasks, first_lower,
+          "Order not saved: no answer from Zonewiki"),
+    Write("a list's settings", "js/tasksettings.js", "/api/tasks/settings", on_team(list_settings), button("Save"),
+          "The settings couldn’t be saved.", typed="#garden", field=lambda page: page.locator("#task-settings-new"),
+          other=lambda page: list_settings(page, "#another"),
+          bugs={"late": "said in the next dialog, not as a notice"}),
+    Write("an import", "js/tasksettings.js", "/api/tasks/import", on_team(pick_import), button("Import"),
+          "The tasks couldn’t be imported.", typed="garden", field=lambda page: page.locator("#task-import-tag"),
+          other=lambda page: pick_import(page, "Bread", "another"),
+          bugs={"late": "said in the next dialog, not as a notice"}),
+    Write("Undo of an import", "js/tasksettings.js", "/api/tasks/batch-delete", imported, undo,
+          "The import couldn’t be undone: no answer from Zonewiki", undo=True),
+    Write("a tab's name", "js/taskeditabs.js", "/api/tasks/settings", with_today_tab, button("Save"),
+          "The tabs couldn’t be saved.", typed="Plants", field=lambda page: page.locator("#task-tab-modal [name=name]"),
+          other=lambda page: rename_tab(page, "Another")),
+    Write("a new list", "js/taskutil.js", "/api/tasks/lists", new_list, button("Create and move"),
+          "The list couldn’t be made: no answer from Zonewiki", typed="garden",
+          field=lambda page: page.locator("#bulk-list-name"), other=lambda page: new_list_form(page, "Second", "another"),
+          bugs={"late": "said in the closed dialog alone"}),
+    Write("a tick in a task's notes", "tasks.js", "/api/tasks/*/toggle-check", notes_shown,
+          lambda page: page.locator(".task-desc .task-list-item-checkbox").click(), "Could not save the checkbox"),
+]

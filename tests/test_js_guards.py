@@ -34,11 +34,13 @@ The modules' imports have no cycle: in one, a module runs before what it
 imports, and a call made while it is set up throws.
 """
 
+import ast
 import json
 import os
 import re
 import shutil
 import subprocess
+from collections import Counter
 
 import pytest
 
@@ -467,3 +469,105 @@ def test_the_modules_imports_have_no_cycle(tmp_path):
         assert _imports(tmp_path / "a.js") == [], line
     cycle = _import_cycle(SOURCES)
     assert not cycle, "an import cycle: " + " -> ".join(str(p.relative_to(PUBLIC)) for p in cycle)
+
+
+# Every write of a page script is tried refused, unanswered and answered late
+# (tests/e2e/writes.py): a call has a row there, or stands here with its
+# reason. By file and route: the path as written, * for what is put in, no
+# query; where the path isn't written at the call, its expression.
+WRITERS = r"\b(?:sendWrite|sendJson|putTask)\b"
+WRITES_WITHOUT_A_ROW = {
+    "what the others are made of": [("js/util.js", "path"), ("js/util.js", "/api/tasks/*")],
+    "the page editor's: editsim runs them under random faults": [
+        ("js/editor.js", "autoSaveUrl"), ("js/editor.js", "editorForm.action"), ("js/editor.js", "/api/editor-choice"),
+        ("js/editor.js", "/api/preview"), ("js/editorcalls.js", "url"), ("js/editorcalls.js", "*"),
+        ("js/editorcalls.js", "*"), ("js/editcopy.js", "/api/save/*")],
+    "a preview, which saves nothing": [
+        ("js/page.js", "/api/preview"), ("js/tasknotes.js", "/api/render-notes"), ("js/tasktexts.js", "/api/render-notes")],
+    "no row yet": [
+        ("js/actions.js", "/api/notes"), ("js/git.js", "/api/commit-file"), ("js/git.js", "/api/commit-all"),
+        ("js/listsrow.js", "/tasks/pin-order"), ("js/notifications.js", "form.action"),
+        ("js/page.js", "/api/toggle-checkbox/*"), ("js/page.js", "/api/tasks/*"), ("js/page.js", "/api/tasks/*"),
+        ("js/report.js", "/api/report"), ("js/updates.js", "path"), ("js/uploads.js", "/api/upload")],
+}
+
+
+def _first_argument(code: str, at: int) -> tuple[str, list[str]]:
+    """The argument that starts at `at`: its text, and the strings in it,
+    each ${…} of a template as *."""
+    strings, depth, i = [], 0, at
+    while depth or code[i] not in ",)":
+        c = code[i]
+        if c in "'\"`":
+            said, i = "", i + 1
+            while code[i] != c:
+                if c == "`" and code.startswith("${", i):
+                    i = _end_of_insert(code, i + 2) + 1
+                    said += "*"
+                else:
+                    said, i = said + code[i], i + 1
+            strings.append(said)
+        depth += (c in "([{") - (c in ")]}")
+        i += 1
+    return code[at:i], strings
+
+
+def _end_of_insert(code: str, i: int) -> int:
+    """Where the } is that closes the ${ whose inside starts at i."""
+    while code[i] != "}":
+        if code[i] == "`":
+            i += 1
+            while code[i] != "`":
+                i = _end_of_insert(code, i + 2) + 1 if code.startswith("${", i) else i + 1
+        i += 1
+    return i
+
+
+def _writes(text: str) -> list[str]:
+    """The route of every write in a script; a writer named without being
+    called (handed on, given another name) too, as its line: its calls
+    wouldn't be seen."""
+    code = re.sub(r"^import\b.*?;$", lambda m: m.group() if " as " in m.group() else "", _code(text), flags=re.M | re.S)
+    code = re.sub(rf"^export (?:async function|function|const) {WRITERS}", "", code, flags=re.M)
+    routes = []
+    for m in re.finditer(WRITERS, code):
+        if code[m.end():m.end() + 1] != "(":
+            routes.append(code[code.rfind("\n", 0, m.start()) + 1:].split("\n")[0].strip())
+        elif m.group() == "putTask":
+            routes.append("/api/tasks/*")
+        else:
+            said, strings = _first_argument(code, m.end() + 1)
+            paths = dict.fromkeys(re.sub(r"\?.*|(?<=\*)\*+", "", s) for s in strings if s[:1] in ("/", "*"))
+            routes.append(" or ".join(paths) or said.strip())
+    return routes
+
+
+def _rows() -> list[tuple[str, str]]:
+    """file and route of the rows of tests/e2e/writes.py, read, not
+    imported: it needs a browser's helpers."""
+    tree = ast.parse((REPO / "tests" / "e2e" / "writes.py").read_text(encoding="utf-8"))
+    return [tuple(ast.literal_eval(a) for a in call.args[1:3]) for call in ast.walk(tree)
+            if isinstance(call, ast.Call) and getattr(call.func, "id", "") == "Write"]
+
+
+def test_every_write_has_a_row_or_a_reason():
+    there = Counter((str(p.relative_to(PUBLIC)), route) for p in SOURCES for route in _writes(p.read_text(encoding="utf-8")))
+    known = Counter(_rows()) + Counter(w for writes in WRITES_WITHOUT_A_ROW.values() for w in writes)
+    assert not there - known, (
+        f"writes no row tries: {sorted((there - known).elements())}. Give each a row in tests/e2e/writes.py, "
+        "which runs it refused, unanswered and answered late")
+    assert not known - there, f"rows, or lines of WRITES_WITHOUT_A_ROW, of writes that are gone: {sorted((known - there).elements())}"
+
+
+@pytest.mark.parametrize("line, routes", [
+    ("const res = await sendWrite('/api/x', { body });", ["/api/x"]),
+    ("sendJson(`/api/x/${encodeURIComponent(id)}/notes${n ? `/${f({ n })}` : ''}?a=${b}`, body);", ["/api/x/*/notes*"]),
+    ("sendWrite(on ? `/api/x?page=${f(on)}` : '/api/y', {});", ["/api/x or /api/y"]),
+    ("putTask(id, { seen: true });", ["/api/tasks/*"]),
+    ("sendWrite(form.action, { body });", ["form.action"]),
+    ("ids.forEach(putTask);", ["ids.forEach(putTask);"]),
+    ("import { sendJson as post } from './util.js';", ["import { sendJson as post } from './util.js';"]),
+    ("import { sendJson } from './util.js';\n// sendJson('/api/x') writes.", []),
+])
+def test_the_write_guard_reads_the_route_of_a_write(line, routes):
+    assert _writes(line) == routes

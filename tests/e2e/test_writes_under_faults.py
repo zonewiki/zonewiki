@@ -1,0 +1,114 @@
+"""Every write of the page scripts (writes.py) under the same three faults:
+refused, no answer, and answered once its dialog is closed and another is
+open. The page says so, keeps what was typed and can do the write again."""
+
+import re
+
+import pytest
+from playwright.sync_api import expect
+
+from conftest import WAIT_MS, settle, wait_until
+from editor_driver import MarkdownField
+from test_task_inbox import alice  # noqa: F401 (the fixture)
+from writes import WRITES
+
+REFUSAL = "Not now"
+FAULTS = {
+    "refused": lambda route: route.fulfill(status=409, json={"error": REFUSAL}),
+    "no answer": lambda route: route.abort(),
+}
+
+
+def runs(faults, writes=WRITES):
+    """A test's runs, a row under a fault each; a known bug has to fail."""
+    return pytest.mark.parametrize("write, fault", [
+        pytest.param(w, fault, id=f"{w.name}, {fault}",
+                     marks=[pytest.mark.xfail(reason=w.bugs[fault], raises=AssertionError, strict=True)] if fault in w.bugs else [])
+        for w in writes for fault in faults])
+
+
+def patience(write, fault):
+    """How long the page's words are waited for: not long where they are
+    known not to come."""
+    return 2000 if fault in write.bugs else WAIT_MS
+
+
+# What the open dialog holds: its fields, the errors it shows, and where the
+# focus is. Not the notices, which are put into it.
+HOLDS_JS = """() => {
+  const dialog = [...document.querySelectorAll('dialog[open]')].at(-1);
+  if (!dialog) return null;
+  return {
+    fields: [...dialog.querySelectorAll('input, select, textarea, [contenteditable=true]')]
+      .map(f => [f.id, f.type === 'checkbox' || f.type === 'radio' ? f.checked : f.value ?? f.textContent]),
+    errors: [...dialog.querySelectorAll('[role=alert], .rename-error')].filter(e => !e.hidden).map(e => e.textContent),
+    focus: document.activeElement.id,
+  };
+}"""
+
+
+def held_write(page, write):
+    """The requests of this write, held back; reading the same address goes
+    on as ever."""
+    held = []
+    path = re.escape(write.route).replace(r"\*", "[^?]*")
+    page.route(re.compile(rf"^[^/]+//[^/]+{path}(\?|$)"),
+               lambda route: route.fallback() if route.request.method == "GET" else held.append(route))
+    return held
+
+
+def pressed(page, write, held):
+    """The write made: its requests, which wait for their answer."""
+    write.press(page)
+    wait_until(page, lambda: len(held) == write.sends, settled=False)
+    sent = held[:]
+    held.clear()
+    return sent
+
+
+@runs(FAULTS)
+@pytest.mark.task_dialog
+def test_a_write_that_fails_says_so_and_can_be_made_again(alice, write, fault):  # noqa: F811
+    write.ready(alice)
+    held = held_write(alice, write)
+    for route in pressed(alice, write, held):
+        FAULTS[fault](route)
+    said = alice.get_by_text(REFUSAL if fault == "refused" else write.lost).first
+    expect(said).to_be_visible(timeout=patience(write, fault))
+    settle(alice)
+    # With a dialog open, said in it: beside it, the words are under its backdrop.
+    assert said.evaluate("e => !document.querySelector('dialog[open]') || !!e.closest('dialog[open]')")
+    if write.typed is not None:
+        field = write.field(alice)
+        if isinstance(field, MarkdownField):
+            field.expect_text(write.typed)
+        else:
+            expect(field).to_be_visible()
+            expect(field).to_have_value(write.typed)
+    # Counted once: an expect() waits until an Undo offered wrongly has gone by itself.
+    assert alice.get_by_role("button", name="Undo", exact=True).count() == write.undo
+
+    again = pressed(alice, write, held)
+    for route in again:
+        route.continue_()
+    assert all(route.request.response().ok for route in again)
+
+
+@runs(["late"], [w for w in WRITES if w.other])
+@pytest.mark.task_dialog
+def test_a_write_refused_late_leaves_the_next_dialog_alone(alice, write, fault):  # noqa: F811
+    write.ready(alice)
+    held = held_write(alice, write)
+    sent = pressed(alice, write, held)
+    if alice.locator("dialog[open]").count():
+        cancel = alice.locator("dialog[open]").get_by_role("button", name="Cancel", exact=True)
+        cancel.last.click() if cancel.count() else alice.keyboard.press("Escape")
+    expect(alice.locator("dialog[open]")).to_have_count(0)
+    write.other(alice)
+    before = alice.evaluate(HOLDS_JS)
+    assert before and before["fields"]
+    for route in sent:
+        FAULTS["refused"](route)
+    expect(alice.locator(".raw-toast", has_text=REFUSAL)).to_be_visible(timeout=patience(write, fault))
+    settle(alice)
+    assert alice.evaluate(HOLDS_JS) == before
