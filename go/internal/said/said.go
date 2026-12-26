@@ -1,7 +1,7 @@
 // Package said is the types of the wiki's catalog of texts (the wiki's
 // messages*.go): a text (Message) and a text with its values (Said). The
 // wiki names them message and said (messages.go); the texts are the
-// wiki's. go/messages_guard_test.go holds every text said to the catalog.
+// wiki's. go/guards/messages_guard_test.go holds every text said to the catalog.
 package said
 
 import (

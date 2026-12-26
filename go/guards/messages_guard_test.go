@@ -498,20 +498,21 @@ func packageFiles(s *source) map[string]*ast.File {
 }
 
 // namedWikiXAbove: the names the files of the web, the tools (mcp) and
-// main, their tests too, write as wiki.X (the package, not a local of that
+// main, their tests and the guards too, write as wiki.X (the package, not a local of that
 // name). For the guards that hold what the wiki forwards to the layers
 // above (the catalog's forwards) to what they read.
 func namedWikiXAbove(t *testing.T) map[string]bool {
 	t.Helper()
 	fset := token.NewFileSet()
 	mains, _ := globGo("*.go")
+	guards, _ := globGo("guards/*.go")
 	web, _ := globGo("internal/web/*.go")
 	mcp, _ := globGo("internal/mcp/*.go")
-	if len(mains) == 0 || len(web) == 0 || len(mcp) == 0 {
-		t.Fatal("no files in go/, internal/web or internal/mcp: the guard would pass whatever the wiki forwards")
+	if len(mains) == 0 || len(guards) == 0 || len(web) == 0 || len(mcp) == 0 {
+		t.Fatal("no files in go/, guards, internal/web or internal/mcp: the guard would pass whatever the wiki forwards")
 	}
 	used := map[string]bool{}
-	for _, name := range slices.Concat(mains, web, mcp) {
+	for _, name := range slices.Concat(mains, guards, web, mcp) {
 		g, err := parseGo(fset, name, 0)
 		if err != nil {
 			t.Fatal(err)

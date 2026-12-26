@@ -42,7 +42,7 @@ Package main and the packages under it in go/internal/. From the bottom:
 pure code without Zonewiki's state (the leaf packages), the markdown
 renderer and the semantic index, the wiki, the assistants' tools and the
 web. Each imports of Zonewiki only what is below it
-(go/layers_guard_test.go), and only the web serves HTTP.
+(layers_guard_test.go), and only the web serves HTTP.
 
 - **package main** (go/*.go): the flags, the order of the start, the usage
   and the table of commands (main.go); each command in its file:
@@ -50,10 +50,11 @@ web. Each imports of Zonewiki only what is below it
   settingsedit.go does), export and import (transfer*.go),
   eval (eval.go, `./run.sh eval`); version, health and licenses in
   main.go; the rest where main.go's table points (zonewiki
-  manual: internal/web/help.go). Its tests are go/*_test.go, among them the guards
-  (*_guard_test.go) that read the whole source: layers, access, owners,
-  messages, structure, the wiki's layers (wikilayers_guard_test.go),
-  the doors below it (contentdoors_guard_test.go).
+  manual: internal/web/help.go). Its tests are go/*_test.go.
+- **guards**: tests alone, which read the whole source: layers, access,
+  owners, messages, structure, the wiki's layers
+  (wikilayers_guard_test.go), the doors below it
+  (contentdoors_guard_test.go).
 - **internal/web**: the routes and their handlers, the views and
   templates (templates/, embedded by views.go), login, sessions, OAuth,
   the browser's files (static.go), the HTTP door of /mcp (mcpweb.go), all
@@ -73,7 +74,7 @@ web. Each imports of Zonewiki only what is below it
   (wiki.go: NewWiki, by methods of *Wiki, wk), its start (startup.go,
   imports.go, gettingstarted.go; examples/tour/: the pages Add example
   pages writes, embedded); refusals: the texts in messages.go
-  and messages_<area>.go (constants alone; go/messages_guard_test.go;
+  and messages_<area>.go (constants alone; messages_guard_test.go;
   their types are internal/said's, a refusal is internal/refusal's,
   refusalalias.go names its type).
 - **internal/content**: what spans pages and tasks: Content
@@ -118,7 +119,7 @@ web. Each imports of Zonewiki only what is below it
   placewords.go (how a place is shown), pagepaths.go,
   guides.go, spacefile.go (a space's file written), groups.go,
   placefolders.go, private.go, users.go (viewers), grants.go (assistants'
-  connections); go/access_guard_test.go says what each alone may say.
+  connections); access_guard_test.go says what each alone may say.
 - **Test packages and helpers**: internal/wiki/wikitest: a wiki for each
   test of main, the tools, the web and the wiki's external tests (New,
   NewWikiIn, Settle); access/accesstest (the layers' tests' setup);
@@ -160,7 +161,7 @@ web. Each imports of Zonewiki only what is below it
     Zonewiki's commit subjects, said and read back by one table),
     internal/clientregex (limits a regex),
     internal/said (the types of the wiki's catalog of texts;
-    go/messages_guard_test.go), internal/oplog (Zonewiki's log, the
+    messages_guard_test.go), internal/oplog (Zonewiki's log, the
     operator's, and text as a terminal may be shown it), internal/place
     (what a place is, its kinds and folders, users', groups' and spaces'
     names; reads no file, knows no asker), internal/people (the settings,

@@ -110,7 +110,7 @@ Without the container: `(cd go && go build -o zonewiki .)` with Go 1.27 (`GOEXPE
 
 The tools image has gopls (Go's language server) and ast-grep (a search by syntax tree): `./run.sh ask CMD…` runs one in a long-running container, from a worktree too, and only for questions; the checks keep their own containers.
 Before looking for where a Go name is declared, called or used, or renaming one, read Asking about the code in `docs/spec/testing.md` (the recipes, the container).
-A rename changes the code, not text: the guards' lists (`"file.go function"` in `go/access_guard_test.go`, `go/structure_guard_test.go`) and the comments that name the function are changed in the same commit.
+A rename changes the code, not text: the guards' lists (`"file.go function"` in `access_guard_test.go`, `structure_guard_test.go` of `go/guards/`) and the comments that name the function are changed in the same commit.
 
 ---
 
@@ -174,7 +174,7 @@ When a guard fails, do what its message asks (Guards in `docs/spec/testing.md`).
   Guards: `TestTheProcessKeepsNoNewState`, `TestNoFunctionGetsMoreComplex`, `tests/test_js_guards.py`.
 - **The Go code is layers whose imports point down**: leaves < `store` < `access` < `shared` < `pages`, `tasks` < `content` < `search`, `news` < `spaces` < `wiki` < `mcp` < `web` < main; only the web serves HTTP, main keeps the flags, the start and the commands.
   Content is committed by `Store.Land`; doors reach store and access through the wiki's fields (`wk.Store`, `wk.Access`), naming of their packages only what `storeForDoors` and `accessForDoors` list; a name only its package uses isn't exported (the reviewer's), and only content and the wiki name the doors below that skip the access check (`contentDoors`).
-  Before adding an import, export or file, read The packages' layers in `docs/spec/testing.md`; guards: `go/layers_guard_test.go` and its neighbours.
+  Before adding an import, export or file, read The packages' layers in `docs/spec/testing.md`; guards: `go/guards/layers_guard_test.go` and its neighbours.
 - **Every exported name has a doc comment** in the colon form (`// Name: …`): what it is or gives and why or when, not the signature again; each package's `doc.go` says what it is, what it must not know and where to start reading.
   The reviewer's.
 - **Don't loosen the doors** (each in `docs/spec/security.md`): `/mcp` needs a token; OAuth's rules (registered redirect URIs, PKCE, Allow takes the password, hashed tokens, one-use refresh); tokens, passwords and a mail address change in the browser only for oneself, with the password again, and no mail goes to an unconfirmed address (only a confirmation, sign-up or the host writes `email`: Mail addresses in `docs/spec/users.md`); the Host check (`hostAllowed`) and the Origin check (`crossSite`); the page policy (`pageCSP`: no source added, no inline script or `on…=` handler or `eval`); body caps and `storage-max` (an edit, delete or rename always goes through); login throttling.
@@ -182,7 +182,7 @@ When a guard fails, do what its message asks (Guards in `docs/spec/testing.md`).
 
 ### By area
 
-- **One permission model**: every access decision goes through `go/internal/access` (`place.go`, `membership.go`, `access.go`, `placewords.go`), denies by default and holds for `Visitor` too (never `user != ""`); before changing who sees or changes what, or adding a door, read The access code, file by file in `docs/spec/testing.md` and The permission model in `docs/spec/security.md`. Guards: `go/access_guard_test.go`.
+- **One permission model**: every access decision goes through `go/internal/access` (`place.go`, `membership.go`, `access.go`, `placewords.go`), denies by default and holds for `Visitor` too (never `user != ""`); before changing who sees or changes what, or adding a door, read The access code, file by file in `docs/spec/testing.md` and The permission model in `docs/spec/security.md`. Guards: `go/guards/access_guard_test.go`.
 - **Who asks is an asker, not a name**: a permission takes `userOf(r)` / `rq.User`, never `AsUser(name)`; who owns or is in something is answered only in `membership.go` (Who asks is an asker in `docs/spec/security.md`).
 - **A write asks with what it writes**: `CanWrite`/`CanWriteList`, or `Writes`/`MayWriteTasksAt` of its place with `Sees`; never the user alone, `IsViewer` or a made-up place; viewers and read-only connections write nowhere (`ChangesNothing`), a writing MCP tool says so in `ToolTable`, and a token becomes an asker only in `mcpAuthorized` (A write, in Who asks is an asker).
 - **A task's owner is a type** (`taskmodel.Owner`, `go/internal/taskmodel/owner.go`), never handled as a string.

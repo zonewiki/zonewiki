@@ -1,6 +1,6 @@
 // Messages of the pages' files (pages.go): page names and titles a person
 // may type, folders a page can't go in, a moved page not written: a part
-// of the catalog (go/messages_guard_test.go).
+// of the catalog (go/guards/messages_guard_test.go).
 
 package pagefiles
 

@@ -615,14 +615,14 @@ case "${1:-up}" in
     # [-run RE] [-k EXPR] [-shuffle on|off|N] [-count N] (also -flag=value; the last two
     # go test's, for a flaky or order-bound test) [-noguards]: without packages or
     # files, what differs from main (committed or not) picks them, the root
-    # package where a file of its own does (a guard alone: the guards). Any file changed, whatever it is
-    # (the guards read more than Go), and any Go package tested, brings the guards, the root's and
+    # package where a file of its own does (one of go/guards: the guards). Any file changed, whatever it is
+    # (the guards read more than Go), and any Go package tested, brings the guards,
     # those of every package with a *_guard_test.go, by their names
     # (scripts/guardnames.sh finds both), not narrowed by -run: a guard a
     # change breaks shows while building. The root's other tests (export, format,
     # adopt) run at the join unless it is named or changed. -noguards, only
-    # with -run and not with the root package named, leaves the guards out,
-    # but what -run names of the root where a guard itself changed.
+    # with -run and not with go/guards named, leaves the guards out,
+    # but what -run names of go/guards where a guard there changed.
     # The fault points' tests (-tags faultpoints) of the packages tested
     # run too, and with nothing named those of a package that covers one
     # with more than its tests changed (scripts/faultpointtests.sh finds
@@ -666,7 +666,7 @@ case "${1:-up}" in
     if [[ -n $noguards ]]; then
       [[ -n $gorun ]] || { echo "./run.sh quick: -noguards needs -run: a whole package's run is a check, and has the guards." >&2; exit 1; }
       [[ -z $named || ${#pkgs[@]} -gt 0 ]] || { echo "./run.sh quick: -noguards needs a Go package: test files alone run no guards." >&2; exit 1; }
-      ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\.|\./\.\.\.' || { echo "./run.sh quick: -noguards can't go with the root package: it holds the guards." >&2; exit 1; }
+      ! printf '%s\n' "${pkgs[@]}" | grep -qxE '\./guards(/\.\.\.)?|\./\.\.\.' || { echo "./run.sh quick: -noguards can't go with go/guards named, nor with go/...: they hold the guards." >&2; exit 1; }
     fi
     guards= changed= untracked=
     if [[ -z $named ]]; then
@@ -676,12 +676,12 @@ case "${1:-up}" in
       changed=$(git -c core.quotePath=false diff --name-only --no-renames "$base") &&
         untracked=$(git -c core.quotePath=false ls-files --others --exclude-standard) || exit 1
       while IFS= read -r f; do
-        # A guard of the root's (changed, new, renamed or gone) holds the
-        # source, not the root's own code: the guards by name are its run
-        # (one of a package below brings its package whole, as any file);
-        # with -noguards, what -run names of the root (the guard being tried).
-        if [[ $f == go/*_guard_test.go && $f != go/*/* ]]; then
-          [[ -z $noguards ]] || pkgs+=(.)
+        # A file of go/guards (changed, new, renamed or gone): the guards by
+        # name are its run (a guard of another package brings that package
+        # whole, as any file); with -noguards, what -run names of go/guards
+        # (the guard being tried).
+        if [[ $f == go/guards/*_guard_test.go ]]; then
+          [[ -z $noguards ]] || pkgs+=(./guards)
           continue
         fi
         case "$f" in
@@ -747,7 +747,7 @@ case "${1:-up}" in
     while IFS= read -r a; do [[ -z $a ]] || pyargs+=("$a"); done <<<"$list"
     [[ ${#kargs[@]} -eq 0 ]] || pyargs+=("${kargs[@]}")
     # Every package's guards run apart whenever a Go package is tested or a
-    # file changed, also beside their package tested whole (., ./...): go
+    # file changed, also beside their package tested whole (./guards, ./...): go
     # test may answer for it from its cache, which sees no change outside go/.
     if [[ ${#pkgs[@]} -gt 0 || -n $tagged$changed$untracked ]]; then guards=1; fi
     [[ -z $noguards ]] || guards=

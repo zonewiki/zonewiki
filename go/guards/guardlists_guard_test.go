@@ -23,10 +23,11 @@ import (
 // list why it leaves one out, and a new folder fails until one of the two
 // does.
 
-// heldFoldersNot: the folders of go/internal/ the access guards don't read
+// heldFoldersNot: the folders of go/ the access guards don't read
 // (not in heldFolders), each with why: none decides who sees or changes
 // what, or holds what is told to whom.
 var heldFoldersNot = map[string]string{
+	"guards":                     "the guards themselves, tests alone, not the server's code; those that hold a door's tests to the wiki read them too",
 	"internal/asker":             "who asks: its HasSpace, HasPrivate and Narrowed only take away what a user sees, and it imports nothing of Zonewiki, so it names no place; its User (and Asker{Name: …}) makes an asker of any name, so who may be whom is the callers', held by TestAskersAreMadeInFewPlaces, and Everyone's name by TestOnlyTheseReadEveryonesTasks",
 	"internal/atomicfile":        "writes a file whole; knows no reader",
 	"internal/clientregex":       "a pattern as a regexp with its limits: matches the text it is handed, knows no page and no reader",

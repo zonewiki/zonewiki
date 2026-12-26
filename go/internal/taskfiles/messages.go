@@ -1,7 +1,7 @@
 // Messages of the task files: a task moved back while its earlier move
 // across stores isn't finished, or to where another has its id, a list's delete made in part: a part of the
 // catalog
-// (go/messages_guard_test.go).
+// (go/guards/messages_guard_test.go).
 
 package taskfiles
 

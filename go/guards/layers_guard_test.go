@@ -151,6 +151,9 @@ var layers = []layerRow{
 	{dir: "internal/web", level: 25, http: []string{"*"}, not: []string{"internal/content"}},
 	{dir: ".", level: 26, http: []string{"Client", "StatusOK", "Transport"}, // the health command's client
 		not: []string{"internal/access", "internal/content", "internal/taskfiles"}},
+
+	// The guards: they read the source of all of it.
+	{dir: "guards", level: 27, testsOnly: true, http: []string{"MethodPost", "NewServeMux", "Request", "ResponseWriter"}}, // the mux that says which pattern a path meets
 }
 
 // layerOf: the row of the package dir, nil if layers has none.
@@ -164,7 +167,7 @@ func layerOf(dir string) *layerRow {
 }
 
 // TestImportsGoDown: every Go file under go/, whatever its build tags,
-// package main's tests (the guards) aside, imports of Zonewiki only what
+// package main's tests aside, imports of Zonewiki only what
 // its package's row of layers lets it; every package has a row.
 func TestImportsGoDown(t *testing.T) {
 	dirs := goFolders(t)

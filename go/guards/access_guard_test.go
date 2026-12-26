@@ -1542,7 +1542,7 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 	}
 	peopleWikiOnlyInterfaces(t, s, only)
 	fset := token.NewFileSet()
-	for _, glob := range []string{"*_test.go", "internal/web/*_test.go", "internal/mcp/*_test.go", "internal/wiki/wikitest/*.go"} {
+	for _, glob := range []string{"*_test.go", "guards/*_test.go", "internal/web/*_test.go", "internal/mcp/*_test.go", "internal/wiki/wikitest/*.go"} {
 		dir := path.Dir(glob)
 		tests, _ := globGo(glob)
 		if len(tests) == 0 {
@@ -2668,7 +2668,7 @@ func goFolders(t *testing.T) []string {
 }
 
 // checkLayerFolderWithTests: the package in dir type-checked with its tests
-// (those go build takes), its external tests (package x_test) against it,
+// (those go build takes; tests alone are a package too), its external tests (package x_test) against it,
 // the packages it imports taken from im; what each name is used as, and
 // what each declared name is. Files built only with one of tags (such as
 // faultpoints) are type-checked too.
@@ -2721,6 +2721,9 @@ func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string, t
 		Types: map[ast.Expr]types.TypeAndValue{}, Instances: map[*ast.Ident]types.Instance{}}
 	if dir == sqliteStoreFolder && len(byName) == 0 {
 		return info // built only with the tag sqlitestore; it imports of Zonewiki only the storage interface and leaves (sqliteMayImport, above)
+	}
+	if own == "" && len(byName) == 1 { // a folder of tests alone (guards)
+		own = slices.Collect(maps.Keys(byName))[0]
 	}
 	if own == "" || len(byName) > 2 || len(byName) == 2 && byName[own+"_test"] == nil {
 		t.Fatalf("%s holds the packages %v: the guard reads one package and its external tests", dir, slices.Sorted(maps.Keys(byName)))

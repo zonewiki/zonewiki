@@ -12,7 +12,7 @@
 // package wiki's (place.go, membership.go, access.go), which asks here
 // under the lock it holds and uses the types under its own names
 // (peoplealias.go). Only the wiki may call what decides who is in what;
-// go/access_guard_test.go holds the web, the tools and package main to
+// go/guards/access_guard_test.go holds the web, the tools and package main to
 // that (peopleWikiOnly). Its texts are its part of the catalog
 // (messages.go). Start at Settings.
 package people

@@ -1,5 +1,5 @@
 // Messages of the access layer: the texts its refusals and answers say,
-// a part of the catalog (go/messages_guard_test.go). Those the wiki says
+// a part of the catalog (go/guards/messages_guard_test.go). Those the wiki says
 // too are exported, and the wiki's catalog names them (msgNoPage =
 // access.MsgNoPage).
 

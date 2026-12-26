@@ -1,7 +1,7 @@
 // Messages of people: the names of users and groups, the spaces' member
 // lists and files, and whom a task can be given to, which the settings
 // file's parser and the space book say and the wiki's refusals repeat. The
-// people's part of the catalog (go/messages_guard_test.go holds it as the
+// people's part of the catalog (go/guards/messages_guard_test.go holds it as the
 // wiki's messages*.go), in the order of their calls.
 
 package people

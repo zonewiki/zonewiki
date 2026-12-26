@@ -1,5 +1,5 @@
 // Messages of the store (storage.go): a wiki with no room left: a part of
-// the catalog (go/messages_guard_test.go).
+// the catalog (go/guards/messages_guard_test.go).
 
 package store
 

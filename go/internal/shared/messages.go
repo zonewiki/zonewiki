@@ -1,7 +1,7 @@
 // Messages of what content's pages and tasks both rest on: the texts its
 // refusals and answers say, a part of the catalog
 // (go/internal/wiki/messages.go says how one is added;
-// go/messages_guard_test.go holds them). The texts the wiki or content says
+// go/guards/messages_guard_test.go holds them). The texts the wiki or content says
 // too are exported, and they name them shared.MsgX. This file names the
 // types message and said (of internal/said) and has the texts more than
 // one of content's areas uses.

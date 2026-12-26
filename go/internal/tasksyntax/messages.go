@@ -1,5 +1,5 @@
 // Messages of the task syntax and the lists' names (tasksyntax.go,
-// tasklists.go): a part of the catalog (go/messages_guard_test.go), in the
+// tasklists.go): a part of the catalog (go/guards/messages_guard_test.go), in the
 // order of their calls. MsgSpaceMain is the wiki's too.
 
 package tasksyntax

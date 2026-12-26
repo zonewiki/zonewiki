@@ -6,7 +6,7 @@
 // it serves every layer above access; none makes a wiki, and one that can't
 // do what it says fails the test.
 //
-// Only tests import it, and only those layers' (layers, go/layers_guard_test.go):
+// Only tests import it, and only those layers' (layers, go/guards/layers_guard_test.go):
 // it writes past every check of who may.
 package accesstest
 

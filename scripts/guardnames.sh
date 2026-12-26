@@ -4,7 +4,7 @@
 # ./run.sh quick runs every package's guards by it (-run):
 #
 #   scripts/guardnames.sh [FOLDER]               (go/ without one)
-#   scripts/guardnames.sh --packages [FOLDER]    their packages instead (. ./internal/x), one a line
+#   scripts/guardnames.sh --packages [FOLDER]    their packages instead (./guards ./internal/x), one a line
 #
 # The names are read from the *_guard_test.go files, each matched whole:
 # ^(TestA|TestB)$. It fails without printing anything when it finds none
