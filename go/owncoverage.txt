@@ -17,7 +17,7 @@ internal/history 506/605 83.6%
 internal/jsonobj 37/57 64.9%
 internal/layouttest 33/33 100.0%
 internal/mcp 2589/3127 82.8%
-internal/mdimport 1022/1043 98.0%
+internal/mdimport 1391/1416 98.2%
 internal/mdtext 530/543 97.6%
 internal/modetest 14/20 70.0%
 internal/news 612/777 78.8%
