@@ -121,7 +121,7 @@ if [ -n "$at" ] && [ -e "$at/call" ] && [ ! -e "$at/busy" ]; then
  echo $kind >> "$at/made"
  if [ "$kind $(grep -c "^$kind\$" "$at/made")" = "$(cat "$at/call")" ]; then
   touch "$at/busy" "$at/asked"
-  while [ ! -e "$at/done" ]; do sleep 0.01; done
+  while [ -e "$at/call" ] && [ ! -e "$at/done" ]; do sleep 0.01; done
   rm "$at/busy"
  fi
 fi`)
@@ -281,7 +281,9 @@ func TestExportRefusesAMoveHalfMade(t *testing.T) {
 // the last comparing.
 func TestExportRefusesAMoveHalvedMeanwhile(t *testing.T) {
 	var passed atomic.Int32
-	calls := cutAtEachCall(t, cutWiki(t, "main"), func(t *testing.T, c cutTrial) {
+	data := cutWiki(t, "main")
+	cutRunning(t, data) // before the calls are counted, as each trial does
+	calls := cutAtEachCall(t, data, func(t *testing.T, c cutTrial) {
 		running := cutRunning(t, c.data)
 		file, err := c.export(t, func() { cutHalve(t, running) })
 		if err != nil {

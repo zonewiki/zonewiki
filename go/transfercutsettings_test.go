@@ -32,6 +32,7 @@ func TestExportsMemberListsAreOfThePagesMoment(t *testing.T) {
 			transferSpacesWrite(t, data, map[string]string{
 				".zone/config":              "[user alice]\npassword = " + people.HashPassword("a") + "\n\n[user bob]\npassword = " + people.HashPassword("b") + "\n",
 				people.SpaceFileName("dev"): way.before})
+			cutRunning(t, data)                   // before the calls are counted, as each trial does
 			var moved, with, without atomic.Int32 // the archives with the page at its new place; with bob in dev's list, and without
 			cutAtEachCall(t, data, func(t *testing.T, c cutTrial) {
 				running := cutRunning(t, c.data)
