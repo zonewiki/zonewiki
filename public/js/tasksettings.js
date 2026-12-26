@@ -313,7 +313,7 @@ export function initTaskSettings(app) {
 
   async function save() {
     const now = read();
-    const set = changedParams(was, now, params);
+    const set = changedParams(was, now, params), asked = was;
     if (!Object.keys(set).length) { dialog.close(); return; }
     let message = '';
     try {
@@ -337,6 +337,8 @@ export function initTaskSettings(app) {
         return;
       }
     } catch (_) { message = 'The settings couldn’t be saved.'; }
+    // Closed meanwhile, or opened again: said beside it.
+    if (!dialog.open || was !== asked) { showNotice(message); return; }
     errorEl.textContent = message;
     errorEl.hidden = false;
   }
