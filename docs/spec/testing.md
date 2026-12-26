@@ -711,10 +711,10 @@ Both `./run.sh test` and `./run.sh e2e` run in parallel with pytest-xdist: `test
 An `-n` in the extra args overrides it (`-n 0`: one process, e.g. to debug one test).
 Workers are separate processes: each has its own temp wikis, servers (`base_url`) and browser, so the fixtures need no locking; a test must keep its files under `tmp_path`.
 
-The wiki's Go tests (`go/internal/wiki/`) run at once too: a test that uses only its own wiki starts with `t.Parallel()`.
-One that touches what the test binary shares stays without it, and runs alone before them: a package variable it sets (`wikitest.Set` on one of the wiki's; in people's tests, `keySlots`), the environment (`t.Setenv`), `os.Stderr` (a test of the log), the process's memory or parse counts, or the wall clock (a sleep, a time it must stay under).
+The Go tests of the wiki (`go/internal/wiki/`) and of the web (`go/internal/web/`) run at once too: a test that uses only its own wiki starts with `t.Parallel()`.
+One that touches what the test binary shares stays without it, and runs alone before them: a package variable it sets (`wikitest.Set` on one of the wiki's; in people's tests, `keySlots`), the environment (`t.Setenv`), `os.Stderr` (a test of the log), the process's memory or counts (parses, keys derived), the store the wikis are kept in (`pageReadsOnSQLite`), or the wall clock (a sleep, a time it must stay under).
 A password's new hash has 1000 rounds in every binary `go test` builds, in-process `user add` and a test's child process included, with nothing to set (`iterationsOfANew`, which asks `testing.Testing`); `TestPasswordHash` (`go/internal/people/users_test.go`) keeps the real 600,000, and `tests/test_password.py` reads them in the file a running server writes.
-`ReloadEvery` is set once for all of them (the package's `TestMain`), so `configWiki` and `wikitest.ConfigWiki` change it only in the other packages' tests.
+`ReloadEvery` is set once for all of them (each package's `TestMain`), so `configWiki` and `wikitest.ConfigWiki` change it only in the other packages' tests.
 A test that limits the size of a file (`go/internal/pages/moveuploads_linux_test.go`) runs again, alone, in a child process of the test binary (`aloneInAChild`), since the limit is the process's.
 
 Go keeps a log of the files and variables each package's tests asked for, and reruns them when one in `go/` changed.
