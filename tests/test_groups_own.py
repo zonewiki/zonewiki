@@ -22,7 +22,7 @@ import pytest
 from tests import said as say
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, make_space_repo, post_group, sign_in, write_page
+from tests.conftest import HOST, make_space_repo, post_group, restart_on, sign_in, write_page
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana", "vera")}
 
@@ -90,7 +90,7 @@ def space(wiki, name, members=None):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f"members = {members}\n")
         path.chmod(0o600)
-        time.sleep(1.1)       # a look at the spaces' files is at most once a second
+        restart_on(wiki)
     return path.read_text().split("members = ", 1)[1].split("\n", 1)[0]
 
 

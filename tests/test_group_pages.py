@@ -19,7 +19,7 @@ import pytest
 from tests import goserver, layout
 from tests import said as say
 from tests import settings, test_privacy
-from tests.conftest import HOST, confirm_of, make_space_repo, move_yes, post_group, promote_yes, share_choice, sign_in, space_of, write_page
+from tests.conftest import HOST, confirm_of, make_space_repo, move_yes, post_group, promote_yes, restart_on, share_choice, sign_in, space_of, write_page
 from tests.goserver import write_group_spaces
 
 SECRET = "ocelotharp"          # in the group's pages only
@@ -376,7 +376,7 @@ def test_a_page_moves_between_spaces_she_writes_in(client, wiki, old, new, why):
     ops = wiki / layout.member_list("ops")       # a space she is not in
     ops.write_text("members = bob:writes\n")
     ops.chmod(0o600)
-    time.sleep(1.1)       # a look at the spaces' files is at most once a second
+    restart_on(wiki)
     write_page(wiki, layout.page(layout.space("ops"), "other"), "# Other\n")
     write_page(wiki, layout.own("alice", "mine"), "# Mine\n")
     git(wiki, "add", "-A", space=layout.own("alice"))
@@ -886,14 +886,13 @@ def _switcher(client):
 
 
 def _spaces(wiki, **files):
-    """Writes each space's file, and waits out the look at them (at most
-    once a second)."""
+    """Writes each space's file, and has the server read them."""
     for name, text in files.items():
         path = wiki / layout.member_list(name)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
         path.chmod(0o600)
-    time.sleep(1.1)
+    restart_on(wiki)
 
 
 def test_the_spaces_menu_lists_the_spaces_of_whoever_asks(client, wiki):

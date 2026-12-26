@@ -16,11 +16,11 @@ machine can be told from what it leaves behind.
 import pytest
 
 from tests import settings
-from tests.conftest import HOST
+from tests.conftest import HOST, restart_on
 from tests.goserver import config_text, token_hash
 
 
-def test_an_answer_that_never_comes_says_what_the_server_did(client):
+def test_an_answer_that_never_comes_says_what_the_server_did(client, wiki_dir):
     assert client.get("/", headers=HOST).status_code in (200, 302)
     server = client.live.server
     server.proc.kill()
@@ -29,6 +29,9 @@ def test_an_answer_that_never_comes_says_what_the_server_did(client):
         client.get("/", headers=HOST)
     note, = failed.value.__notes__
     assert note.startswith("GET / wasn't answered whole: the server") and "has ended with" in note and "Its log ends:" in note
+    with pytest.raises(AssertionError, match="ended by itself") as failed:
+        restart_on(wiki_dir)      # no new server hides that this one is gone
+    assert str(client.live.log) in str(failed.value)
 
 
 def test_the_client_is_tester_an_admin_signed_in(client):

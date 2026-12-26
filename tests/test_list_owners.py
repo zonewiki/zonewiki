@@ -9,13 +9,12 @@ of it."""
 import html
 import json
 import re
-import time
 
 import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, batch_yes, bring_in, form_yes, put_yes, sign_in, write_page
+from tests.conftest import HOST, batch_yes, bring_in, form_yes, put_yes, restart_on, sign_in, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "bob-token"), "dave": ("dave-pw", "dave-token")}
 
@@ -145,7 +144,7 @@ def write_space(wiki, name, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     path.chmod(0o600)
-    time.sleep(1.1)           # a look at the spaces' files is at most once a second
+    restart_on(wiki)
 
 
 def choices(html_text):

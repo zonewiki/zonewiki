@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from tests import layout, settings
-from tests.goserver import GoClient, GoServer, binary
+from tests.goserver import GoClient, GoServer, LiveServer, binary
 
 HOST = {"Host": "localhost:5000"}
 
@@ -174,8 +174,9 @@ def make_space_repo(wiki: Path, folder: str) -> str:
     .gitignore, git init, the exclude rules, one commit of its files by
     Zonewiki ("Start this space's history", its key in a trailer), then
     its line on .zone/repos ("write"), under the list's lock as Zonewiki
-    takes it, so a running server opens it (it reads the list again when
-    it changes, within a second: write_page waits for it). Its first commit's sha."""
+    takes it. A running server that has read the space's file opens it at
+    the next request; one that hasn't, once it has, within a second, or at
+    once when started again (restart_on). Its first commit's sha."""
     path = wiki / folder
     path.mkdir(parents=True, exist_ok=True)
     (path / ".gitignore").touch()
@@ -227,7 +228,8 @@ def write_page(wiki_dir: Path, rel: str, content: str) -> Path:
     written, not committed. A space other than main's has had the wiki's
     first start (else it would move into main/) and is a space by the
     settings; with git it gets its repository first where it has none
-    (make_space_repo), so the page is a change in it, as one in main is."""
+    (make_space_repo), so the page is a change in it, as one in main is,
+    and a running server opens it (restart_on, before the page is there)."""
     folder = space_of(rel)
     if folder != layout.MAIN:
         if not started(wiki_dir):
@@ -236,39 +238,28 @@ def write_page(wiki_dir: Path, rel: str, content: str) -> Path:
         if not space_known(wiki_dir, folder):
             raise AssertionError(f"{rel} is in {folder}/, which the settings make no space: write its file (or the "
                                  "user) first, or name the page's space")
-        made = settings.GIT_ENABLED and not (wiki_dir / folder / ".git").exists()
-        if made:
+        if settings.GIT_ENABLED and not (wiki_dir / folder / ".git").exists():
             make_space_repo(wiki_dir, folder)
+            restart_on(wiki_dir)
     path = wiki_dir / f"{rel}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
-    if folder != layout.MAIN and made:
-        wait_for_space_repo(wiki_dir, rel)
     return path
 
 
-def wait_for_space_repo(wiki: Path, rel: str, within: float = 5.0) -> None:
-    """A running server's (LiveServer's) taking up of the repository
-    make_space_repo just listed, waited for: it reads .zone/repos again
-    at most once a second (people.ReloadEvery), at a request, and until
-    then answers 500 for rel ("can't be read"; 400, "in no space", to who
-    doesn't see the space). Asked with requests for the page, signed in as
-    a client is; fails past within seconds."""
-    from tests.goserver import GoClient, LiveServer
+def restart_on(wiki: Path) -> None:
+    """The live server on the wiki, if one runs, started again, for a test
+    that wrote a file of .zone/ by hand (.zone/repos, a space's file, the
+    settings) and whose next request is to find it in effect: a running
+    server looks at them at most once a second (people.ReloadEvery), a
+    start reads them all. A test of a running server that takes up a change
+    waits for that instead.
+
+    What only the process held is gone with it (who is seen editing, the
+    counts it kept, a throttle's); sessions stay."""
     live = LiveServer.running_on(str(wiki))
-    if not live:
-        return   # the next start opens it
-    if settings.USERS and settings.TEST_USER not in settings.USERS:
-        time.sleep(1.2)   # no one to ask as: a look is due past ReloadEvery, at the test's next request
-        return
-    c, status, deadline = GoClient.on(live), 500, time.monotonic() + within
-    while status in (400, 500) and time.monotonic() < deadline:
-        status = c.get(f"/page/{rel}", headers=HOST).status_code
-        if status in (400, 500):
-            time.sleep(0.1)
-    if status in (400, 500):
-        raise AssertionError(f"the server didn't take up the repository of {space_of(rel)} within {within}s "
-                             f"(/page/{rel} still {status}): see its log")
+    if live:
+        live.restart()
 
 
 # The signed-in TEST_USER's inbox (their tasks in no list, kept in their

@@ -18,7 +18,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, confirm_of, move_yes, put_yes, sign_in, write_page
+from tests.conftest import HOST, confirm_of, move_yes, put_yes, restart_on, sign_in, write_page
 from tests.test_narrowed import connect, errors
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana", "erin", "vera")}
@@ -1373,10 +1373,10 @@ def test_a_restore_of_a_whole_move_from_before_reads_as_written(client, wiki):
 
 def with_readers(wiki):
     """dev with erin to read it and ops with carol to read it, besides the
-    groups that write there; taken up once alice's move asks of them."""
+    groups that write there."""
     (wiki / layout.member_list("dev")).write_text("members = @dev:writes, erin:reads\n")
     (wiki / layout.member_list("ops")).write_text("members = @ops:writes, carol:reads\n")
-    time.sleep(1.1)           # a look at the spaces' files is at most once a second
+    restart_on(wiki)
 
 
 def test_who_reads_a_space_is_counted_among_who_gains_and_loses_a_move(client, wiki):

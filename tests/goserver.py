@@ -227,15 +227,19 @@ class GoServer:
     """One Go server process, on addr (a free port: 127.0.0.1:0; unix:PATH: a socket)."""
 
     def __init__(self, env: dict[str, str], log: Path, addr: str = "127.0.0.1:0", flags: list[str] = (),
-                 config: str | None = None, pass_fds: tuple[int, ...] = (), own_group: bool = False):
+                 config: str | None = None, pass_fds: tuple[int, ...] = (), own_group: bool = False,
+                 write_settings: bool = True):
         """own_group: the server leads a process group of its own, its git
-        children in it, so a kill can take them together (tests/crash)."""
+        children in it, so a kill can take them together (tests/crash).
+        write_settings: the settings file and the spaces' files that go
+        with it are written first; else they stay as they lie."""
         self.env, self.flags = env, list(flags)
         LiveServer.stop_on(env.get("ZONE_DATA"))   # one Zonewiki per folder: else this start is refused
         self.config = config_text() if config is None else config
-        write_config(self.config)
-        write_group_spaces(self.config)
-        write_main_space(self.config)
+        if write_settings:
+            write_config(self.config)
+            write_group_spaces(self.config)
+            write_main_space(self.config)
         base = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
         self.binary = binary()   # built before PATH might lose go
         self.log = open(log, "ab")
@@ -309,6 +313,19 @@ class LiveServer:
         if not self.server:
             self.server = GoServer(env, self.log, f"127.0.0.1:{self.port}", flags, config)
         return self.server
+
+    def restart(self) -> None:
+        """The running server stopped and started again on the files as they
+        lie, the settings file too, which a test or the server itself may
+        have changed since the last start wrote it. Where the test has
+        changed the settings, that is ensure's start, which writes them.
+        One that has ended by itself fails the test: a new one would hide it."""
+        was = self.server
+        assert was.proc.poll() is None, (f"the server has ended by itself with {was.proc.returncode} before the test "
+                                         f"started it again: see its log, {self.log}")
+        if self.ensure() is was:
+            self.stop()
+            self.server = GoServer(was.env, self.log, f"127.0.0.1:{self.port}", was.flags, was.config, write_settings=False)
 
     def stop(self) -> None:
         if self.server:

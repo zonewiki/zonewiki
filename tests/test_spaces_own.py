@@ -22,7 +22,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, batch_yes, form_yes, make_space_repo, post_group, put_yes, sign_in, wait_for_space_repo, write_page
+from tests.conftest import HOST, batch_yes, form_yes, make_space_repo, post_group, put_yes, restart_on, sign_in, write_page
 from tests.test_oauth import asking, register
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "dana", "vera")}
@@ -47,7 +47,7 @@ def make_wiki(git_wiki_dir, monkeypatch):
     (w / layout.space("attic")).mkdir(parents=True)
     (w / layout.space("attic", "diary.md")).write_text("# Diary\n\nonlythem\n")
     make_space_repo(w, layout.space("attic"))
-    wait_for_space_repo(w, layout.page(layout.space("attic"), "diary"))
+    restart_on(w)
     return w
 
 
@@ -96,7 +96,7 @@ def write_space(wiki, name, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)
     path.chmod(0o600)
-    time.sleep(1.1)           # a look at the spaces' files is at most once a second
+    restart_on(wiki)
 
 
 def make(client, name, members="", title=""):

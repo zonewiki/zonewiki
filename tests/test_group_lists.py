@@ -21,7 +21,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, batch_yes, bring_in, form_yes, put_yes, sign_in, write_page
+from tests.conftest import HOST, batch_yes, bring_in, form_yes, put_yes, restart_on, sign_in, write_page
 from tests.test_config import until
 from tests.test_roles import DEFAULT_TABS, TABS
 
@@ -1511,7 +1511,7 @@ def test_a_deleted_lists_tasks_stay_in_its_space(client, wiki):
     space = wiki / layout.member_list("hiring")
     space.write_text(space.read_text().replace("members = @hiring:writes", "members = @hiring:writes, alice:owns"))
     assert "alice:owns" in space.read_text(), space.read_text()
-    time.sleep(1.1)           # a look at the spaces' files is at most once a second
+    restart_on(wiki)
     assert ("", "#hiring/general") not in delete_options(client, "hiring/general")
     resp = client.post("/tasks/delete-list", data={"list": "hiring/general", "to": ""}, headers=HOST)
     assert "delete_to=" in resp.headers["Location"]
