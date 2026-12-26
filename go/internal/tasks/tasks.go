@@ -241,7 +241,7 @@ type Hooks struct {
 
 // tellTaskWritten: the hook TaskWritten told of writes (Hooks).
 func (tk *Tasks) tellTaskWritten(writes ...TaskWrite) {
-	tk.Hooks.TaskWritten(writes...)
+	tk.hooks.TaskWritten(writes...)
 }
 
 // updateTaskLocked: ChangeTask under the task files' lock, which the caller

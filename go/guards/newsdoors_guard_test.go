@@ -21,11 +21,11 @@ var newsForDoors = []string{
 // newsForSpaces: what package spaces, which is above news and handed the
 // wiki's News in spaces.New, may name of news beside newsForDoors: the
 // type of that News, and the mail footer its ask's mail ends with. Its
-// tests may name news.New too: their wiki (spaceshelpers_test.go) is made
+// tests may name news.New and Hooks too: their wiki (spaceshelpers_test.go) is made
 // as NewWiki makes the wiki's.
 var newsForSpaces = []string{"News", "MailFooter"}
 
 // newsForSpacesTests: what spaces' tests may name of news beside
-// newsForSpaces: news.New, as their wiki is made as NewWiki makes the
-// wiki's.
-var newsForSpacesTests = []string{"New"}
+// newsForSpaces: news.New and the Hooks it returns, as their wiki is made
+// as NewWiki makes the wiki's.
+var newsForSpacesTests = []string{"New", "Hooks"}

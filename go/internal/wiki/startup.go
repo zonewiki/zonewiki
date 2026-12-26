@@ -196,7 +196,7 @@ func (wk *Wiki) settingsTaken(old, s *Settings) {
 	_ = wk.Spaces.EndResetConnections()      // logged; first, as its record is a link
 	_ = wk.Spaces.EndFormerAdminsLinks(old, s)
 	wk.Tasks.SeedMineTabs() // a user enabled, or made an editor, whose home is there already (homesMade: a new one's)
-	wk.News.KickDigests()
+	wk.newsHooks.KickDigests()
 }
 
 // homesMade: what follows a user's home made while the wiki is served
@@ -212,7 +212,7 @@ func (wk *Wiki) committed(c store.Commit) {
 	if c.Sha.ID != "" {
 		wk.Tasks.NoteTaskCommit(c.Changed, c.Sha)
 	}
-	wk.News.TellCommit(c)
+	wk.newsHooks.TellCommit(c)
 }
 
 // processStart: when this process started (as its package was set up):
@@ -224,7 +224,7 @@ var processStart = time.Now()
 // (TaskWritten). Start's own, as committed and settingsTaken are, so the
 // hook is bound to the wiki, whose News is made after its Content.
 func (wk *Wiki) taskWritten(writes ...tasks.TaskWrite) {
-	wk.News.TaskWritten(writes...)
+	wk.newsHooks.TaskWritten(writes...)
 }
 
 // MakeReady: the wiki made ready to serve: .zone kept out of a repository

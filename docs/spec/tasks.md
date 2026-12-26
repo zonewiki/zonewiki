@@ -2039,7 +2039,7 @@ One that reads but holds something else (empty or cut off by a crash of the host
 A round can last, as each mail waits for the mail server: each user's mail and the address it goes to are worked out of the one set of settings in effect as their turn comes (`digestMail`), so who was removed or disabled since the round began gets none, and one whose address changed gets it at the new one.
 `digestFor` asks everything as the user the mail goes to (`AsUser`): `UpdatesFor` and `NewsAll` for the tasks (the rule of Updates), `WatchNewsFor` for the pages (the rule of the count), `MineFilter` for what is due, `SeesUnreadTasks` for the line that some couldn't be read; nothing in it that they don't see, and nothing of a task or page they see no longer.
 While the mails go out Zonewiki doesn't exit for being idle (`DigestsRunning`, `idleLongEnough`).
-After each look the loop leaves `.zone/wake` as `nextWake` says (`WriteWake`); a change to the settings has it look at once (`KickDigests`), and a user's change of which mail they get writes the file itself (`SetMineParams`).
+After each look the loop leaves `.zone/wake` as `nextWake` says (`WriteWake`); a change to the settings has it look at once (`kickDigests`), and a user's change of which mail they get writes the file itself (`SetMineParams`).
 A mail that fails is in Zonewiki's log, and not sent again.
 
 ### What you have seen

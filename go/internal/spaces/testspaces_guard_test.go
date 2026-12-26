@@ -17,8 +17,8 @@ import (
 // hooks NewWiki hands store.New and the Hooks it hands content.New
 // (wiki.go) are start's functions (startup.go), and each one's body is
 // the body of testSpaces' closure for it, statement for statement, once
-// the wiki's names (wk, wk.Content, wk.News, wk.Spaces) and testSpaces'
-// (cn, nw, sps) are read as one (spacesHookBody). An action added to one
+// the wiki's names (wk, wk.Content, wk.newsHooks, wk.Spaces) and testSpaces'
+// (cn, newsHooks, sps) are read as one (spacesHookBody). An action added to one
 // of NewWiki's hooks, a condition or a goroutine around one, or a hook
 // added, fails here until testSpaces has it too; so does a hook set
 // anywhere else, in package wiki's code or in testSpaces. It reads the
@@ -163,7 +163,7 @@ func TestTestSpacesWiresNewWikisHooks(t *testing.T) {
 
 // spacesHookBody: a hook's parameter names and its statements, printed one
 // a line with their spaces collapsed, the wiki's names (wk., wk.Content.,
-// wk.News., wk.Spaces.) and testSpaces' (cn., nw., sps.) all read as x., so
+// wk.newsHooks., wk.Spaces.) and testSpaces' (cn., newsHooks., sps.) all read as x., so
 // that NewWiki's hook and testSpaces' closure for it read the same where
 // they do the same. Any other name or statement stays as it is, and
 // differs; a hook with no statements is no hook.
@@ -186,5 +186,5 @@ func spacesHookBody(t *testing.T, fset *token.FileSet, typ *ast.FuncType, body *
 		}
 		out = append(out, strings.Join(strings.Fields(b.String()), " "))
 	}
-	return regexp.MustCompile(`\b(wk\.(Content|News|Spaces)|wk|cn|nw|sps)\.`).ReplaceAllString(strings.Join(out, "\n"), "x.")
+	return regexp.MustCompile(`\b(wk\.(Content|newsHooks|Spaces)|wk|cn|newsHooks|sps)\.`).ReplaceAllString(strings.Join(out, "\n"), "x.")
 }

@@ -64,10 +64,10 @@ func mentionable(changed []string) map[string]string {
 	return out
 }
 
-// TellCommit: what a commit git made tells (start's committed, under
+// tellCommit: what a commit git made tells (start's committed, under
 // CommitMu): with Tells, who its pages name anew, and its parent didn't,
 // is told (mentionsBefore, tellMentions).
-func (nw *News) TellCommit(c store.Commit) {
+func (nw *News) tellCommit(c store.Commit) {
 	if !c.Tells {
 		return
 	}

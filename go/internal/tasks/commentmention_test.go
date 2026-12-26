@@ -83,7 +83,7 @@ func TestACommentsEditTellsWhoItNamesNow(t *testing.T) {
 func TestACommentsEditTellsNoOneItMayNot(t *testing.T) {
 	cn := undoCommentWiki(t)
 	var got []TaskWrite
-	cn.Hooks.TaskWritten = func(w ...TaskWrite) { got = append(got, w...) }
+	cn.hooks.TaskWritten = func(w ...TaskWrite) { got = append(got, w...) }
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	if _, err := cn.EditComment(bob, sameIDWritten, "c2", &Comment{Text: "Older"}, "@alice"); !storetest.RefusedWith(err, refusal.RefusedConflict) {
 		t.Error("a conflict:", err)
@@ -118,7 +118,7 @@ func TestACommentsEditTellsNoOneItMayNot(t *testing.T) {
 func TestACommentsEditNotWrittenTellsNoOne(t *testing.T) {
 	cn := undoCommentWiki(t)
 	told := 0
-	cn.Hooks.TaskWritten = func(...TaskWrite) { told++ }
+	cn.hooks.TaskWritten = func(...TaskWrite) { told++ }
 	refuseCommits(t, cn)
 	if _, err := cn.EditComment(access.AsUser("bob"), sameIDWritten, "c2", nil, "@alice"); err == nil {
 		t.Fatal("the commit went through")

@@ -109,20 +109,20 @@ func (nw *News) StartDigests() {
 	}()
 }
 
-// KickDigests: the morning mails' loop looks again now instead of within
+// kickDigests: the morning mails' loop looks again now instead of within
 // the minute (start's settingsTaken: who has an address, and the wiki's
 // timezone, say when they are due); a kick already waiting is enough.
-func (nw *News) KickDigests() {
+func (nw *News) kickDigests() {
 	select {
 	case nw.digestKick <- struct{}{}:
 	default: // one waits already
 	}
 }
 
-// Kicked: whether a kick (KickDigests) waits for the loop, taking it.
+// kicked: whether a kick (kickDigests) waits for the loop, taking it.
 // Tests' alone, which see a change of the settings kick the loop without
 // running it: the kick is news's, and the hook that kicks it start's.
-func (nw *News) Kicked() bool {
+func (nw *News) kicked() bool {
 	select {
 	case <-nw.digestKick:
 		return true

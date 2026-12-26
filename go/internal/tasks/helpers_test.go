@@ -901,7 +901,7 @@ func taskWrittenContent(t *testing.T) (*Tasks, *[]TaskWrite) {
 		}
 	})
 	var got []TaskWrite
-	cn.Hooks.TaskWritten = func(w ...TaskWrite) { got = append(got, w...) }
+	cn.hooks.TaskWritten = func(w ...TaskWrite) { got = append(got, w...) }
 	return cn, &got
 }
 

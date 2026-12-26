@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"zonewiki/internal/content"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/store"
+	"zonewiki/internal/tasks"
 )
 
 // News is a wiki's news: what the process keeps for it beside the files,
@@ -58,13 +60,30 @@ type News struct {
 	}
 }
 
+// Hooks: what the wiki's start and content tell news, each once: calling one
+// again would tell a commit's mentions or a task's mail again, or wake the
+// morning's mail. So New hands them to who makes the news alone (the wiki,
+// which keeps them to itself) and News has no such methods: a door can't
+// call them. A door tells through TellPage.
+type Hooks struct {
+	// TellCommit: what a commit made tells (tellCommit).
+	TellCommit func(store.Commit)
+	// KickDigests: the morning mails' loop looks again now (kickDigests).
+	KickDigests func()
+	// TaskWritten: what the writes of tasks tell (taskWritten).
+	TaskWritten func(...tasks.TaskWrite)
+	// Kicked: whether a kick waits, taking it; for tests (kicked).
+	Kicked func() bool
+}
+
 // New: the news of the wiki whose content is cn, keeping nothing yet but
-// the channel its mails' loop is kicked by.
+// the channel its mails' loop is kicked by, and its hooks.
 // Only the wiki makes its one: a second would have a morning mail's state
 // and a kick of its own, so it could send the morning mail again.
-func New(cn *content.Content) *News {
-	return &News{
+func New(cn *content.Content) (*News, Hooks) {
+	nw := &News{
 		Content:    cn,
 		digestKick: make(chan struct{}, 1),
 	}
+	return nw, Hooks{TellCommit: nw.tellCommit, KickDigests: nw.kickDigests, TaskWritten: nw.taskWritten, Kicked: nw.kicked}
 }

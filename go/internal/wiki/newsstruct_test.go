@@ -13,9 +13,9 @@ func TestAWikisNewsKicksWaitAsOne(t *testing.T) {
 		if wk.News == nil {
 			t.Fatalf("%s: the wiki has no news", when)
 		}
-		wk.News.KickDigests()
-		wk.News.KickDigests()
-		if !wk.News.Kicked() || wk.News.Kicked() {
+		wk.newsHooks.KickDigests()
+		wk.newsHooks.KickDigests()
+		if !wk.newsHooks.Kicked() || wk.newsHooks.Kicked() {
 			t.Errorf("%s: the wiki's news isn't kicked by a channel of one", when)
 		}
 	}

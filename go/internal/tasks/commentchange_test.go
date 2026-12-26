@@ -31,7 +31,7 @@ func TestACommentIsChangedByWhoMay(t *testing.T) {
 		&access.Task{ID: sameIDWritten, Title: "Water", List: "beds", Owner: garden, Comments: []Comment{
 			{ID: "c1", At: "2026-01-02T10:00", By: "alice", Text: "Hers"}, {ID: "c2", At: "2026-01-02T10:00", By: "bob", Text: "His"}}})
 	told := 0
-	cn.Hooks.TaskWritten = func(...TaskWrite) { told++ }
+	cn.hooks.TaskWritten = func(...TaskWrite) { told++ }
 	commits := changeTaskCommits(cn)
 	edit := func(who access.Asker, cid, text string) error {
 		_, err := cn.EditComment(who, sameIDWritten, cid, nil, text)

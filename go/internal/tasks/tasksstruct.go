@@ -24,7 +24,7 @@ type Tasks struct {
 
 	// hooks: what content tells the layers above (Hooks); handed to
 	// New.
-	Hooks Hooks
+	hooks Hooks
 	// TaskRecs: every task's record (TaskRecords), kept task file by task
 	// file, as of the task files' stamp key and the open moves (moves:
 	// Store.MovesWord, every file's made anew where they changed), with what
@@ -119,7 +119,7 @@ type broughtTask struct {
 // and caches, and its writes wouldn't tell the wiki (hooks left out aren't
 // refused here).
 func New(sh *shared.Shared, hooks Hooks) *Tasks {
-	tk := &Tasks{Shared: sh, Hooks: hooks, WriteIndexFiles: true}
+	tk := &Tasks{Shared: sh, hooks: hooks, WriteIndexFiles: true}
 	tk.Brought.By = map[broughtTask]string{}
 	tk.CountsKept.Of = map[string]*tasklogic.UserCounts{}
 	sh.TaskFiles.KeepText = tk.keepTaskText

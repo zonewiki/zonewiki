@@ -61,6 +61,12 @@ var namedOnly = []namedRow{
 		"internal/content/", "internal/spaces/", "internal/wiki/", "internal/web/", "internal/mcp/"}, // the layers with a test of EveryTakerRefuses, and the doors
 		why:     "no test asks another package's methods that take one whether they refuse another wiki's",
 		instead: "Write pages through content's operations; a layer that must take one gets a test with sharedtest.EveryTakerRefuses, then its place here."},
+	{names: []string{"StartDigests"}, of: "internal/news", on: []string{"News"}, in: []string{"main.go main"},
+		why:     "a second loop would look for the morning's mail beside the first",
+		instead: "Leave it to main, which starts the loop once."},
+	{names: []string{"Mails"}, of: "internal/news", on: []string{"News"}, in: []string{"internal/news/", "internal/spaces/spaceask.go (*Spaces).AskToJoin"},
+		why:     "who asks it goes on to mail someone, beside what news's hooks tell once",
+		instead: "Tell through news (TellPage), which asks it itself."},
 	{names: []string{"SetCookie"}, of: "net/http", in: []string{"internal/web/prefcookies.go", "internal/web/security.go (*Server).writeSession"},
 		why:     "a browser drops a __Host- cookie without Secure or Path=/ and says nothing, and one that isn't declared stays when its user signs out",
 		instead: "Declare it in prefCookies and set it with setPrefCookie."},

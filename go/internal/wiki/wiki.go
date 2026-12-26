@@ -181,6 +181,10 @@ type Wiki struct {
 	// functions as news.X; made by NewWiki.
 	News *news.News
 
+	// newsHooks: what start's hooks tell the News (committed, settingsTaken,
+	// taskWritten), unexported so that no door reaches them; from news.New.
+	newsHooks news.Hooks
+
 	// Spaces: the wiki's spaces (package spaces: the links' and removed
 	// users' locks, the hourly caps) on the same Content and News. A named
 	// field, not embedded: its fields and methods are reached through it
@@ -229,7 +233,7 @@ func (wk *Wiki) assemble(st *store.Store) {
 	wk.Pages = wk.Content.Pages
 	wk.Tasks = wk.Content.Tasks
 	wk.Search = search.New(wk.Content)
-	wk.News = news.New(wk.Content)
+	wk.News, wk.newsHooks = news.New(wk.Content)
 	wk.Spaces = spaces.New(wk.Content, wk.News)
 }
 

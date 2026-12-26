@@ -26,7 +26,7 @@ func TestChangeTasksIsOneWriteToldOnce(t *testing.T) {
 	alice := access.AsUser("alice")
 	cn, ids, _, commits := completeTasksWiki(t, map[string]string{"One": "", "Two": `, "assignee": "carol"`})
 	var told [][]TaskWrite
-	cn.Hooks.TaskWritten = func(w ...TaskWrite) { told = append(told, w) }
+	cn.hooks.TaskWritten = func(w ...TaskWrite) { told = append(told, w) }
 	got, refused, err := cn.ChangeTasks(alice, changeTasksOf(`{"id": "`+ids["One"]+`", "assignee": "bob", "description": "Ask @carol"}`,
 		`{"id": "gone", "title": "x"}`, `{"id": "`+ids["Two"]+`", "assignee": "bob"}`), nil)
 	if err != nil || refused != "" || len(got) != 2 {
@@ -54,7 +54,7 @@ func TestChangeTasksRefusesAllAndSaysWhich(t *testing.T) {
 	one := seriesTask(t, cn, `{"title": "One", "list": "board"}`).ID
 	two := seriesTask(t, cn, `{"title": "Two", "list": "board"}`).ID
 	commits, told := changeTaskCommits(cn), 0
-	cn.Hooks.TaskWritten = func(...TaskWrite) { told++ }
+	cn.hooks.TaskWritten = func(...TaskWrite) { told++ }
 	titled := `{"id": "` + one + `", "title": "Changed"}`
 	for _, c := range []struct{ change, refused string }{
 		{`{"id": "` + two + `", "list": "garden/beds"}`, two},

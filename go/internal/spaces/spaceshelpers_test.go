@@ -46,10 +46,11 @@ func TestMain(m *testing.M) {
 
 // spacesTestWiki: a content, the news on it and the spaces on both, side
 // by side, embedded, so that a test reaches all three as wk.X, as the
-// layers' own code does (a wiki spells each layer, wk.Spaces.X). No Search: spaces' tests call none of its methods.
+// layers' own code does (a wiki spells each layer, wk.Spaces.X), and the news's hooks (wk.Kicked). No Search: spaces' tests call none of its methods.
 type spacesTestWiki struct {
 	*content.Content
 	*news.News
+	news.Hooks
 	*Spaces
 }
 
@@ -67,7 +68,7 @@ type spacesTestWiki struct {
 func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 	t.Helper()
 	var sps *Spaces
-	var nw *news.News
+	var newsHooks news.Hooks
 	var cn *content.Content
 	for rel := range pages {
 		if _, _, ok := place.StoreOf(rel); !ok {
@@ -79,21 +80,21 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 			if c.Sha.ID != "" {
 				cn.Tasks.NoteTaskCommit(c.Changed, c.Sha)
 			}
-			nw.TellCommit(c)
+			newsHooks.TellCommit(c)
 		},
 		func(old, s *people.Settings) {
 			_ = cn.Access.EndGoneUsersGrants(old, s)
 			_ = sps.EndResetConnections()
 			_ = sps.EndFormerAdminsLinks(old, s)
 			cn.Tasks.SeedMineTabs()
-			nw.KickDigests()
+			newsHooks.KickDigests()
 		},
 		func() { cn.Tasks.SeedMineTabs() },
-		taskspkg.Hooks{TaskWritten: func(writes ...taskspkg.TaskWrite) { nw.TaskWritten(writes...) }})
+		taskspkg.Hooks{TaskWritten: func(writes ...taskspkg.TaskWrite) { newsHooks.TaskWritten(writes...) }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	nw = news.New(cn)
+	nw, newsHooks := news.New(cn)
 	sps = New(cn, nw)
 	t.Cleanup(func() { settleSpaces(cn) })
 	if err := cn.StartFolder(cn.Settings()); err != nil {
@@ -113,7 +114,7 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 		}
 	}
 	storetest.GitOn(t, cn.Store)
-	return &spacesTestWiki{Content: cn, News: nw, Spaces: sps}
+	return &spacesTestWiki{Content: cn, News: nw, Hooks: newsHooks, Spaces: sps}
 }
 
 // settleSpaces: what the content still has running ended, as Wiki.Settle

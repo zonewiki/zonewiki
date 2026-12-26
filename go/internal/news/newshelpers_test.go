@@ -39,10 +39,11 @@ func TestMain(m *testing.M) {
 
 // newsWiki: a content and the news on it, side by side, embedded, so that
 // a test reaches both as wk.X, as the layers' own code does (a wiki spells
-// each layer, wk.News.X).
+// each layer, wk.News.X); and the news's hooks, as wk.TaskWritten.
 type newsWiki struct {
 	*content.Content
 	*News
+	Hooks
 }
 
 // testNews gives the test news of its own, on a content as content's
@@ -81,24 +82,24 @@ func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) 
 			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
 		}
 	}
-	var nw *News
+	var newsHooks Hooks
 	var cn *content.Content
 	cn, err := content.NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
 		func(c store.Commit) {
 			if c.Sha.ID != "" {
 				cn.NoteTaskCommit(c.Changed, c.Sha)
 			}
-			nw.TellCommit(c)
+			newsHooks.TellCommit(c)
 		},
 		func(old, s *people.Settings) {
 			_ = cn.EndGoneUsersGrants(old, s)
-			nw.KickDigests()
+			newsHooks.KickDigests()
 		}, func() {},
-		tasks.Hooks{TaskWritten: func(w ...tasks.TaskWrite) { nw.TaskWritten(w...) }})
+		tasks.Hooks{TaskWritten: func(w ...tasks.TaskWrite) { newsHooks.TaskWritten(w...) }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	nw = New(cn)
+	nw, newsHooks := New(cn)
 	t.Cleanup(func() { settleNews(cn) })
 	if err := cn.StartFolder(cn.Settings()); err != nil { // without git: GitOn commits the pages
 		t.Fatal(err)
@@ -113,7 +114,7 @@ func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) 
 	if !storetest.KeptWhole() { // another store keeps its own history
 		storetest.GitOn(t, cn.Store, newsStoresOf(pages, keys)...)
 	}
-	return &newsWiki{Content: cn, News: nw}
+	return &newsWiki{Content: cn, News: nw, Hooks: newsHooks}
 }
 
 // newsStoresOf: the store keys of keys, main and each store pages name,

@@ -1,7 +1,6 @@
 package wiki
 
 import (
-	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -12,21 +11,16 @@ import (
 )
 
 // A wiki's hook is start's taskWritten, which hands the write to news's
-// handler (News.TaskWritten), from NewWiki on: a hook that tells no one
-// would pass every test above, since they replace it.
-// It compares the methods, not their receivers: Go shares one wrapper per
-// method, so a hook bound to another Wiki would pass too; and so a task
-// given to bob through the wiki must reach his mail, which news sends in
-// the background (waited for up to ten seconds).
+// handler (news.Hooks' TaskWritten), from NewWiki on: a hook that tells no
+// one would pass every other test, since they replace it. So a task given
+// to bob through the wiki must reach his mail, which news sends in the
+// background (waited for up to ten seconds).
 func TestAWikisTaskHookIsNewsHandler(t *testing.T) {
 	t.Parallel()
 	user := func(name string) string {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\nemail = " + name + "@example.org\n"
 	}
 	wk, _ := configWiki(t, user("alice")+user("bob"))
-	if wk.Tasks.Hooks.TaskWritten == nil || reflect.ValueOf(wk.Tasks.Hooks.TaskWritten).Pointer() != reflect.ValueOf(wk.taskWritten).Pointer() {
-		t.Fatal("NewWiki's TaskWritten is not start's taskWritten, which hands it to news: a task write would tell no one")
-	}
 	smtp := startSMTP(t, false)
 	plaintest.Set(t, &wk.Store.Cfg.Mail, smtp.config("none"))
 	wk.News.SetMails(wk.Store.Settings(), "bob", []string{"assigned"})
