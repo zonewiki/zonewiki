@@ -19,7 +19,7 @@ import { linkAutocomplete } from './js/completion.js';
 import { whyNot } from './js/pagewrite.js';
 import { pasteUrlAsLink, sendJson } from './js/util.js';
 import { sharingOn } from './js/sharing.js';
-import { HIDDEN_LIST, listHidden as hiddenAmong, listUnnamed as unnamedAmong, people } from './js/taskutil.js';
+import { listRules } from './js/tasklistrules.js';
 import { openDatePicker } from './js/datepicker.js';
 import { forgetInitialTasks, initTaskData } from './js/taskdata.js';
 import { initTaskView } from './js/taskview.js';
@@ -46,7 +46,7 @@ import { initTaskSettings } from './js/tasksettings.js';
 import { initTabEdit } from './js/taskeditabs.js';
 import { initTaskFit } from './js/taskfit.js';
 import { initTaskRows } from './js/taskrows.js';
-import { dateOffset, DATES, formatDate, showNotice, startsAfterDeadline, todayStr } from './js/taskutil.js';
+import { dateOffset, DATES, formatDate, people, showNotice, startsAfterDeadline, todayStr } from './js/taskutil.js';
 import { renderTexts, textsOf } from './js/tasktexts.js';
 
 // Pure task logic lives in tasks-core.js.
@@ -163,9 +163,9 @@ const app = {
 
   // its functions
   boardDivider, clearBoardDropOver, dropOnBucket, dropWrite, planOnDay,
-  taskList, openOrder,
+  openOrder,
   filterTasks, boardBuckets,
-  refreshOtherInstances, listTooltip, listMembers, listGroup, assignableIn, widens, narrows, ownsSpaceOf, writesTask, selectionWrites, inScope, listName, listHidden, listUnnamed, listLabel, unaskedLabel, byListLabel, spaceTitleOf, editPrivate, newTaskList, pendingList,
+  refreshOtherInstances, selectionWrites, inScope, editPrivate, newTaskList, pendingList,
 
   flashTask,
 
@@ -176,10 +176,7 @@ const app = {
   tabsEl, closedLink, saveActiveTab,
   // what is set further down, or changes
   get activeTasksInstance() { return activeTasksInstance; },
-  get listSet() { return listSet; },
   get initKeep() { return initKeep; },
-  get privateLists() { return privateLists; },
-  get listChoices() { return listChoices; },
   get titleInput() { return titleInput; },
   get descTextarea() { return descTextarea; },
   // WIP limit: Plan flags a day at >= LIMIT tasks, the shown tab's, on
@@ -196,7 +193,6 @@ const app = {
   get sourceKey() { return sourceKey; },
   get initUpdates() { return initUpdates; },
   newsOf,
-  isPrivateList,
   get ownsOrder() { return !!initMine; },
   own, setOwnOrder,
 };
@@ -531,14 +527,17 @@ function own(t) {
 }
 // A task in no list is in its user's Inbox: private.
 const inboxPrivate = appEl?.dataset.inboxPrivate === '1';
-let listChoices = [];
-try { listChoices = JSON.parse(appEl?.dataset.lists || '[]'); } catch (_) {}
-const listSet = new Set(listChoices.map(l => l.ref));
+let choices = [];
+try { choices = JSON.parse(appEl?.dataset.lists || '[]'); } catch (_) {}
+// The lists the user sees, who sees and writes their tasks and what each is
+// called (js/tasklistrules.js).
+const { add: addList, ...lists } = listRules({ choices, people, sharing: sharingOn, inboxPrivate });
+Object.assign(app, lists);
+const { listChoices, listSet, taskList, isPrivateList, writesTask, unaskedLabel, byListLabel } = lists;
 people.lists = listChoices;   // every task app's page has the same, for js/completion.js
 // The members of the groups' lists, where the rules ask who has a task
 // (TasksCore.assigneeGone): the page's lists are every task app's.
 people.members = { ...people.members, ...Object.fromEntries(listChoices.filter(l => l.members).map(l => [l.ref, l.members])) };
-const privateLists = new Set(listChoices.filter(l => l.private).map(l => l.ref));
 // The lists the user follows, since when (listChoices' following), and the
 // tasks of them they unfollowed (data-unfollowed): whether they follow a task
 // with its list (people.listSince: is:following, Unfollow in its menu and
@@ -553,103 +552,15 @@ people.listSince = t => {
 // tasks to a list, js/taskselect.js, which says so to every task app of the
 // page): one more list the user sees, in the List field and the dialogs.
 document.addEventListener('zone:list-made', e => {
-  const { ref, private: isPrivate, space = '', space_title: spaceTitle = '', group = '', members } = e.detail || {};
-  if (!ref || listSet.has(ref)) return;
-  listChoices.push({ ref, name: listName(ref), private: !!isPrivate, space, space_title: spaceTitle, unnamed: sharingOn(), ...(group ? { group, members } : {}) });
-  listChoices.sort((a, b) => listName(a.ref).localeCompare(listName(b.ref)) || a.ref.localeCompare(b.ref));
-  if (members) people.members = { ...people.members, [ref]: members };
-  listSet.add(ref);
-  if (isPrivate) privateLists.add(ref);
+  const { ref, members } = e.detail || {};
+  if (addList(e.detail || {}) && members) people.members = { ...people.members, [ref]: members };
 });
-// A group's list: its members, who see it (a Set of names); null for a
-// list that is everyone's.
-function listMembers(ref) {
-  const members = listChoices.find(l => l.ref === ref)?.members;
-  return members ? new Set(members) : null;
-}
-// The group whose list ref is ('' for any other).
-function listGroup(ref) { return listChoices.find(l => l.ref === ref)?.group || ''; }
-// What the screen calls the space of the list ref (its space's title:
-// "Recipes", one's own "Private", the main space's); '' for a list the
-// user doesn't see.
-function spaceTitleOf(ref) {
-  const l = listChoices.find(c => c.ref === ref);
-  return l ? l.space_title || l.space || '' : '';
-}
-// The task would leave a group's list for a list that is everyone's: more
-// people see it than now (the dialogs say so, a drop asks).
-function widens(task, ref) {
-  return !task.private && !!listMembers(taskList(task) || '') && !isPrivateList(ref) && !listMembers(ref);
-}
-// The task would go to a list that some who see it now are none of: fewer
-// people see it than now. Their names (null: none lose it); the dialogs say
-// so, and the server asks first (Moving a task or a list to another space).
-function narrows(task, ref) {
-  const to = listMembers(ref);
-  if (task.private || isPrivateList(ref) || !to || (taskList(task) || '') === ref) return null;
-  const now = listMembers(taskList(task) || '') || people.users || new Set();
-  const lost = [...now].filter(name => !to.has(name));
-  return lost.length ? lost : null;
-}
-// The user owns the space of the task's list (listChoices' owns: OwnsTasksAt
-// in go/internal/access/taskaccess.go): its tasks are theirs to delete for good and
-// its comments to remove, whoever made them.
-function ownsSpaceOf(task) { return !!listChoices.find(l => l.ref === taskList(task))?.owns; }
-// The user writes the task: its list is none they only read (listChoices'
-// reads: not CanWriteList in go/internal/access/taskaccess.go; a task in no list
-// is in their own Inbox). One they only read is there to read: no tick,
-// edit, comment, drag, assign or follow of its own on its card, in its
-// menu or dialog, by a key or a swipe, nor in a selection (the server
-// refuses those anyway). A view of one such list offers no New either
-// (data-reads, tasks.css).
-function writesTask(task) { return !!task && !listChoices.find(l => l.ref === taskList(task))?.reads; }
 // Every task selected (else the one the keys act on) is the user's to write.
 function selectionWrites() {
   const ids = st.selectedIds.size ? [...st.selectedIds] : [st.selectedId];
   return ids.every(id => !id || writesTask(st.tasks.find(t => t.id === id)));
 }
 if (initList && listChoices.find(l => l.ref === initList)?.reads) appEl.dataset.reads = '1';
-// Who a task in the list ref can be given to.
-function assignableIn(ref) {
-  const all = listMembers(ref) || people.users || new Set();
-  return new Set([...all].filter(name => TasksCore.writesIn(ref, name, people)));
-}
-// A list's name: its address without its space (TasksCore.listParts: a
-// private space's list private/<space>/<name> too).
-function listName(ref) { return TasksCore.listParts(ref).name; }
-function listHidden(ref) { return hiddenAmong(ref, listChoices); }
-function listUnnamed(ref) { return unnamedAmong(ref, listChoices); }
-// A list as a person reads it (its chip, the List field, the dialogs, the
-// notices): its name, and for every list but the main space's its space's
-// title before it ("Recipes / todo", one's own "Private / todo"), so two
-// lists of one name in different spaces read apart. Where a list is typed
-// or linked it is its address (the ref).
-// A list the page doesn't know (made or renamed since it got its lists) is
-// read the same way, with the title of a known list of its space.
-function listLabel(ref) {
-  if (listHidden(ref)) return HIDDEN_LIST;
-  const l = listChoices.find(c => c.ref === ref);
-  if (l) return l.space && l.space !== 'main' ? `${l.space_title || l.space} / ${listName(ref)}` : listName(ref);
-  const { space } = TasksCore.listParts(ref);
-  if (!space || space === 'main') return listName(ref);
-  return `${listChoices.find(c => c.space === space && c.space_title)?.space_title || space} / ${listName(ref)}`;
-}
-// The list where the user didn't ask for it: a card, a By list heading, what
-// a drop there says.
-function unaskedLabel(ref) { return listUnnamed(ref) ? HIDDEN_LIST : listLabel(ref); }
-// The order the pickers offer lists in: the main space's first, then the
-// others by space and name, as listLabel reads them.
-function byListLabel(a, b) {
-  const main = r => (listChoices.find(c => c.ref === r)?.space || 'main') === 'main' ? 0 : 1;
-  return main(a) - main(b) || listLabel(a).localeCompare(listLabel(b)) || a.localeCompare(b);
-}
-// The tooltip of a list's chip (cards, the filter).
-function listTooltip(ref) {
-  const r = String(ref).replace(/^-?list:/, '').toLowerCase();
-  if ((r === 'inbox' || r === 'none') && !listSet.has(r)) return inboxPrivate ? 'In your Inbox: only you see it' : 'In the Inbox: in no list';
-  if (listGroup(r)) return `The group ${spaceTitleOf(r)}'s list: only its members (${[...(listMembers(r) || [])].join(', ')}) see it and its tasks`;
-  return privateLists.has(r) ? 'List (private: only you see it)' : 'List';
-}
 // The tabs' names, by their words (tasktabs.js): a filter tab's, Open's
 // (Plan is Open drawn as a board), as the tab buttons have them
 // (templates/partials/tasks_embed.html).
@@ -661,11 +572,6 @@ Object.assign(app, initTaskView(app));
 const { toggleFold, unfoldFor, activeSort, applySort, sortKey, groupKey, applyGroup, expandSelected } = app;
 const { initCut } = app;
 
-// The list a task is in, as a ref (TaskListRef in go/internal/tasksyntax/tasklists.go): its `list`,
-// the list's address; null for none (and for a list this user doesn't see).
-function taskList(t) {
-  return t.list && listSet.has(t.list) ? t.list : null;
-}
 // list=inbox (no list is called so): the Inbox, the view of the user's own
 // tasks in no list, as the server scopes it (InScope in
 // go/internal/tasksyntax/tasklists.go): a page with another list beside it
@@ -699,7 +605,6 @@ function pendingList(ref) {
 }
 // The edit modal's List field names a private list, or the
 // Inbox: the task is (or will be) the user's alone.
-function isPrivateList(ref) { return ref ? privateLists.has(ref) : inboxPrivate; }
 function editPrivate() { return isPrivateList(listSelect?.value || ''); }
 // ?view= / [[tasks: view=…]] pick the tab, by the views' names: open,
 // closed, and with open group= how it shows its tasks (none, day, person,

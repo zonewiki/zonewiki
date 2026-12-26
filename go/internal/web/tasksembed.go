@@ -404,15 +404,15 @@ type listChoice struct {
 	Owns bool `json:"owns,omitempty"`
 	// Reads: the user sees the list but writes nothing in it (not
 	// CanWriteList: who reads its space alone, a viewer): the task app
-	// offers its tasks to read, nothing to change (tasks.js writesTask).
+	// offers its tasks to read, nothing to change (tasklistrules.js writesTask).
 	Reads bool `json:"reads,omitempty"`
 	// Hidden: sharing mode hides the list (Req.ListHidden): the task app
-	// shows its tasks and says its name nowhere (tasks.js listLabel).
+	// shows its tasks and says its name nowhere (tasklistrules.js listLabel).
 	Hidden bool `json:"hidden,omitempty"`
 	// Unnamed: sharing mode says the list's name nowhere unasked (not
 	// namesUnasked: Hidden, or a private or made space's): on no card, By
-	// list heading or page's box; what the user opens names it (tasks.js
-	// unaskedLabel).
+	// list heading or page's box; what the user opens names it
+	// (tasklistrules.js unaskedLabel).
 	Unnamed bool `json:"unnamed,omitempty"`
 }
 
@@ -1162,7 +1162,7 @@ func (sv *Server) listPlace(user asker.Asker, l wiki.ListInfo) TaskPlace {
 }
 
 // listLabel: the list l as a person reads it on the Tasks page (its
-// pills, More, a list's heading; listLabel in tasks.js the same in the
+// pills, More, a list's heading; listLabel in tasklistrules.js the same in the
 // browser): its name, and for every list but the main space's the title of
 // its space before it ("Recipes / todo", one's own "Private / todo"), so
 // two lists of one name in different spaces read apart. The name alone

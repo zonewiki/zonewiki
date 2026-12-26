@@ -10,6 +10,7 @@ import { splitWikilink, taskCheckboxOffsets, taskTitleLink } from './mdtext.js';
 import { SAFE_HREF_RE, attrs, html, trusted } from './html.js';
 import { ICONS } from './icons.js';
 import { sharingOn } from './sharing.js';
+import { listRules } from './tasklistrules.js';
 import { whyNot } from './pagewrite.js';
 import { sendJson, toast } from './util.js';
 
@@ -274,23 +275,13 @@ export function hashWordAtCaret(input, sigil = '#') {
 export const people = { me: '', users: null, unfollowed: new Set(), listSince: () => '' };
 /** @type {Promise<People>|null} */
 let peopleLoading = null;
-// Sharing mode hides the list ref (Hide when sharing: its hidden among the
-// lists the page has), or it is one the page doesn't know, which may be
-// hidden too: its tasks show, and nothing says its name (HIDDEN_LIST in its
-// place) or links to it by its address.
+// Whether sharing mode hides the list ref (listHidden in tasklistrules.js),
+// for the [[task: completion (js/completion.js), which is on pages without a
+// task app too: there people.lists is none, and every list is unknown.
+export { HIDDEN_LIST } from './tasklistrules.js';
 /** @param {string} ref */
-export function listHidden(ref, lists = people.lists || []) {
-  const l = lists.find(c => c.ref === ref);
-  return l ? !!l.hidden : sharingOn();
-}
-export const HIDDEN_LIST = '(hidden)';
-// Nor is a private or made space's list named unasked in sharing mode (its
-// unnamed: namesUnasked in go/internal/web/tasksembed.go): on a card, a By
-// list heading or a page's box. What the user opens names it (listHidden).
-/** @param {string} ref @param {{ref: string, unnamed?: boolean}[]} lists */
-export function listUnnamed(ref, lists) {
-  const l = lists.find(c => c.ref === ref);
-  return l ? !!l.unnamed : sharingOn();
+export function listHidden(ref) {
+  return listRules({ choices: people.lists || [], people, sharing: sharingOn }).listHidden(ref);
 }
 export function setPeople(d) {
   people.me = d.me || '';
