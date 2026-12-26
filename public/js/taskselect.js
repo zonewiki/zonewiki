@@ -109,15 +109,19 @@ function openBulkTagModal(ids, removing = false) {
     if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); submit(); }
   });
 
-  function submit() {
+  // It stays open until the answer: refused, what was typed is still there.
+  let sending = false;
+  async function submit() {
+    if (sending) return;
     const typed = app.cleanTag(input.value);
     if (typed && removing) removeTag(typed);
     const added = removing ? [] : [...chips.words(), typed].filter(Boolean);
     // Only the rows changed: a tag every task has already needn't be sent.
     const changedRows = Object.fromEntries(Object.entries(states).filter(([t, st]) => st !== initial[t]));
     const { add, remove } = bulkTagChange(changedRows, added);
-    close();
-    if (add.length || remove.length) bulkTag(ids, add, remove);
+    if (!add.length && !remove.length) { close(); return; }
+    sending = true;
+    try { await bulkTag(ids, add, remove, close); } finally { sending = false; }
   }
 
   function close() {
@@ -423,16 +427,17 @@ function openBulkAssignModal(ids) {
 }
 
 // Add and remove tags on the tasks `ids` (batch-tag), with one undo that
-// takes back on each what the change did there (undoMany). Tasks the
-// change takes out of this view (another list, the filter) say where they
-// went, unless `label` says what happened (a move to a list).
-async function bulkTag(ids, add, remove, label = '') {
+// takes back on each what the change did there (undoMany); taken() once
+// the server took it. Tasks the change takes out of this view (another
+// list, the filter) say where they went.
+async function bulkTag(ids, add, remove, taken) {
   app.dismissUndo();
   let res;
   try {
     res = await sendJson('/api/tasks/batch-tag', { ids, add, remove });
   } catch (_) { showNotice('Could not change the tags'); return; }
   if (!res.ok) { await noticeFromResponse(res, 'Could not change the tags'); return; }
+  taken();
   const updated = await res.json();
   const changed = updated.filter(u => u.undo);
   const gone = [];
@@ -458,7 +463,7 @@ async function bulkTag(ids, add, remove, label = '') {
     msg = gone.length === 1 ? gone[0].msg
       : one ? `${gone.length} tasks saved to list “${app.unaskedLabel(one)}”.` : `${gone.length} tasks no longer show here.`;
   }
-  app.showUndo(label || msg, () => undoMany(changed));
+  app.showUndo(msg, () => undoMany(changed));
 }
 
 // ── Selection ──────────────────────────────────────────────────────────────
