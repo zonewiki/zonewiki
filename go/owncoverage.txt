@@ -42,7 +42,7 @@ internal/shared/sharedtest 56/72 77.8%
 internal/spaces 2548/2727 93.4%
 internal/storage 384/389 98.7%
 internal/storage/storagetest 0/1596 0.0%
-internal/store 5474/5953 92.0%
+internal/store 5475/5953 92.0%
 internal/store/storetest 173/427 40.5%
 internal/taskfiles 2322/2454 94.6%
 internal/tasklogic 845/902 93.7%
@@ -56,5 +56,5 @@ internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
 internal/web 7330/8271 88.6%
 internal/wiki 356/454 78.4%
-internal/wiki/wikitest 226/559 40.4%
+internal/wiki/wikitest 228/562 40.6%
 internal/wikiarchive 322/336 95.8%
