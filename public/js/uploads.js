@@ -1,5 +1,6 @@
 import { escapeLabel } from './textescape.js';
 import { sendWrite } from './pagewrite.js';
+import { showNotice } from './taskutil.js';
 import { closeOnBackdropClick } from './util.js';
 
 // ── Uploads ──────────────────────────────────────────────────────────────────
@@ -10,7 +11,7 @@ import { closeOnBackdropClick } from './util.js';
 //
 // uploadFile(file, opts) → { url, name, image } once it is up, null when it
 // isn't (cancelled, refused: a 401, 403, 404, 413 or 507 says why in an alert,
-// failed).
+// failed: a notice says so).
 // opts: page (the page it goes in: a private page's uploads are private
 // too), task (the task it is for: its files are seen by who sees it),
 // newTask (that task isn't made yet, its id its dialog's: only then does the
@@ -36,6 +37,7 @@ export async function uploadFile(file, { page = '', task = '', newTask = false, 
       res = await sendWrite('/api/upload', { body: fd });
       said = await res.text();
     } catch (_) {
+      showNotice(`“${name}” wasn’t uploaded: no answer from Zonewiki.`);
       return null;
     }
     const plain = res.headers.get('Content-Type')?.startsWith('text/plain');
@@ -53,6 +55,7 @@ export async function uploadFile(file, { page = '', task = '', newTask = false, 
     // for now (409, not the question above), too large (413) or the wiki full
     // (507): the server says why, in plain text.
     if ([401, 403, 404, 409, 413, 507].includes(res.status) && plain) alert(said);
+    else if (!res.ok) showNotice(`“${name}” wasn’t uploaded.`);
     let url = '';
     try { if (res.ok) url = JSON.parse(said).url || ''; } catch (_) { /* no link */ }
     return url ? { url, name, image } : null;

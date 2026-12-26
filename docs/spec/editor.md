@@ -576,6 +576,7 @@ Only an assistant's upload with its token, which nobody can ask, gets a numeric 
 
 The editor sends the page's slug along (`page`): a file for a page in your private folder is kept in `~/<you>/home/_assets/` and only you can open it (see `docs/spec/users.md`).
 A file over `upload-max` (413), or one the wiki has no room for under `storage-max` (507), is refused: the placeholder goes, and an alert shows the server's message (Storage limit in `docs/spec/users.md`).
+An upload that fails otherwise, or gets no answer, is said in a notice with the file's name.
 
 ### The link's URL
 

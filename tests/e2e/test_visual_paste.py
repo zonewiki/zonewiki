@@ -474,13 +474,18 @@ def test_cells_merged_across_rows_are_filled_out(page, wiki):
     assert rows[0] == ["a", "b", "c"] and rows[2] == ["d", "e<br>- f<br>- g", ""] and rows[3] == ["", "h", ""], out
 
 
-def test_a_failed_upload_leaves_the_text_and_no_chip(page, wiki):
+@pytest.mark.parametrize("answer, words", [
+    (lambda r: r.fulfill(status=500, body="no"), "“pasted-1.png” wasn’t uploaded."),
+    (lambda r: r.abort(), "“pasted-1.png” wasn’t uploaded: no answer from Zonewiki."),
+], ids=["failed", "no answer"])
+def test_a_failed_upload_leaves_the_text_and_no_chip_and_is_said(page, wiki, answer, words):
     visual_paste_open(page, wiki, "")
     visual_rt(page, "ed.commands.focus('start')")
-    page.route("**/api/upload", lambda r: r.fulfill(status=500, body="no"))
+    page.route("**/api/upload", answer)
     r = visual_paste_clipboard(page, html=f'<p>before <img src="data:image/png;base64,{PNG}"> after</p>', text="before after")
     assert r["uploads"] == 1
     page.wait_for_function("() => !document.querySelector('.zv-host .zv-uploading')")
+    expect(page.locator(".raw-toast")).to_have_text([words])
     assert visual_paste_text(page) == "before  after\n"
 
 
