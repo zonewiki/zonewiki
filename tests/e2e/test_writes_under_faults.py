@@ -89,10 +89,10 @@ def pressed(page, write, held):
 def nothing_said_done(page, but=None, undo=False):
     """No notice (but those with these words) and no Undo: a write that has
     no answer yet, or failed, isn't said as done. undo: the one Undo that
-    was refused, there again, on a notice of its own or with these words. Looked at once: an expect() waits until a
-    wrong one has gone by itself."""
-    said = [t for t in page.locator(".raw-toast").all_inner_texts() if but is None or but not in t]
-    assert len(said) <= undo, said
+    was refused, there again, on a notice of its own or with these words.
+    Looked at once: an expect() waits until a wrong one has gone by itself."""
+    said = page.locator(".raw-toast").all_inner_texts()
+    assert not [t for t in said if not (but and but in t or undo and "Undo" in t)], said
     assert page.get_by_role("button", name="Undo", exact=True).count() == undo
 
 
