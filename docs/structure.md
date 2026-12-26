@@ -84,9 +84,9 @@ web. Each imports of Zonewiki only what is below it
   repointlinks.go, merge.go, folders.go, moveuploads.go, quicknotes.go,
   lastchange.go, deletedpages.go, versions.go; texts: messages*.go.
 - **internal/tasks**: tasks and lists: Tasks (tasksstruct.go, New, tk),
-  in Content: tasks.go (writes), taskundo.go, tasklogic.go, tasklists.go,
-  taskrecords.go, listrename.go, listfollow.go, taskkinds.go (embed
-  kinds), tasksyntax.go, taskaddress.go, taskalias.go
+  in Content: tasks.go (writes), taskbatch.go, taskundo.go, tasklogic.go,
+  tasklists.go, taskrecords.go, listrename.go, listfollow.go, taskkinds.go
+  (embed kinds), tasksyntax.go, taskaddress.go
   (on internal/tasksyntax, tasklogic).
 - **internal/shared**: what pages and tasks rest on: Shared
   (sharedstruct.go, sh), in Content: placelanding.go, movequestions.go,

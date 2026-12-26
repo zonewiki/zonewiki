@@ -1,5 +1,6 @@
-// Messages of the tasks (tasks.go, taskundo.go, tasksapi.go, taskimport.go,
-// taskby.go, tasksyntax.go, tasksembed.go), in the order of their calls.
+// Messages of the tasks (tasks.go, taskbatch.go, taskundo.go, tasksapi.go,
+// taskimport.go, taskby.go, tasksyntax.go, tasksembed.go), in the order of
+// their calls.
 
 package tasks
 

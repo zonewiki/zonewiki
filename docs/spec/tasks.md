@@ -2918,7 +2918,7 @@ What the task app is built on: its code, how a page brings its tasks and keeps t
 ### The code
 
 Server side is `go/internal/web/tasksapi.go` (the `/api/tasks/*` routes, `tasksRoutes`),
-`go/internal/tasks/tasks.go` and `taskundo.go` (the writes, which the MCP tools share) and `go/internal/web/tasksembed.go` (the embed's HTML, `taskCounts`) on top of `go/internal/taskfiles` (the files: where they are, read and written under one lock), `go/internal/taskmodel` (a task and its file's format) and `go/internal/tasks/tasklogic.go` (recurrence, completing, history, comments, task backlinks) and `go/internal/tasks/tasksyntax.go` (the syntax in page text).
+`go/internal/tasks/tasks.go`, `taskbatch.go` and `taskundo.go` (the writes, which the MCP tools share) and `go/internal/web/tasksembed.go` (the embed's HTML, `taskCounts`) on top of `go/internal/taskfiles` (the files: where they are, read and written under one lock), `go/internal/taskmodel` (a task and its file's format) and `go/internal/tasks/tasklogic.go` (recurrence, completing, history, comments, task backlinks) and `go/internal/tasks/tasksyntax.go` (the syntax in page text).
 Client side is `tasks.js` (DOM, one instance per embed, its parts in `js/task*.js`: The task app's modules in `docs/spec/rendering.md`) plus `tasks-core.js` (pure logic, tested under Node).
 
 Whose tasks and lists are is a type, `taskmodel.Owner` (`go/internal/taskmodel/owner.go`): everyone's (`SharedOwner()`), a user's (`UserOwner(name)`) or a made space's (`SpaceOwner(group)`).

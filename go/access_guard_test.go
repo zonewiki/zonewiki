@@ -116,7 +116,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 		"internal/web/taskspageweb.go Server.tasksPageViewOf": 2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
 		"internal/tasks/tasklists.go newListAsked":            1, // before the name is checked and the list's owner chosen
 		"internal/tasks/tasklists.go listForWrite":            1, // its message, also for a list that isn't there
-		"internal/tasks/tasks.go ReorderTasks":                1, // before the tasks are read
+		"internal/tasks/taskbatch.go ReorderTasks":            1, // before the tasks are read
 		"internal/tasks/taskundo.go TaskUndoLocked":           1, // before the tasks are read
 		"internal/tasks/taskimport.go ImportTasksOp":          1, // before the file's lists are known
 		"internal/web/tasksembed.go Server.buildTasksEmbed":   2, // Import… in a view of no one list; Updates' Mark all read, kept in no place
