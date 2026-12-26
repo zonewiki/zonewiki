@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -68,8 +69,11 @@ func (l *leftLocks) due(now time.Time) bool {
 // before now, under the commit lock, and removes it where it is still the
 // same file, unchanged: a stopped git's. Another one is a living git's, and
 // stays, as does one that can't be looked at. One in a store that can't be
-// opened, whose .git may not be its own, waits until it can. True where one
-// was removed: what waited for it can be committed.
+// opened, whose .git may not be its own, waits until it can. Once the
+// config's is gone, by this or by itself, the repository is given the
+// committer the start couldn't write beside it (giveCommitter). True where
+// one was removed, or the committer seen to: what waited for it can be
+// committed.
 func (st *Store) ClearLeftLocks(now time.Time) (cleared bool) {
 	if !st.leftLocks.due(now) {
 		return false // the commit lock isn't waited for
@@ -87,12 +91,18 @@ func (st *Store) ClearLeftLocks(now time.Time) (cleared bool) {
 			continue
 		}
 		delete(st.leftLocks.by, path)
+		gone := info == nil
 		switch {
-		case info == nil:
+		case gone:
 		case storage.FileStamp(info) != left.as:
 			oplog.Logf("left %s: it isn't the lock found before, so a git is at work in the wiki's folder", path)
 		default:
-			cleared = removeLock(path, "unchanged for a minute") || cleared
+			gone = removeLock(path, "unchanged for a minute")
+			cleared = cleared || gone
+		}
+		if r := st.repoOf(left.key); gone && path == filepath.Join(r.gitDir(), configLock) && st.unopenableErr(left.key) == nil {
+			r.giveCommitter()
+			cleared = true
 		}
 	}
 	return cleared

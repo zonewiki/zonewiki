@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/history"
 	"zonewiki/internal/plaintest"
 )
 
@@ -105,6 +106,67 @@ func TestALeftLockThatChangedStays(t *testing.T) {
 	unopenable(nil)
 	if !st.ClearLeftLocks(later) {
 		t.Error("the store opened again: its lock not removed")
+	}
+}
+
+// A killed git config's lock keeps the start from giving the repository its
+// committer, without which no commit goes through: an old one goes first,
+// and after a young one it is given in the same run, once the lock went,
+// removed or by itself. A living git's stays, and nothing is written beside
+// it, nor in a store that can't be opened.
+func TestACommitterKeptOutByALockIsGivenOnceItWent(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		age   time.Duration
+		then  func(st *Store, lock string) error
+		given bool
+	}{
+		"old":            {time.Hour, nil, true},
+		"young":          {5 * time.Second, nil, true},
+		"gone by itself": {5 * time.Second, func(_ *Store, lock string) error { return os.Remove(lock) }, true},
+		"a living git's": {5 * time.Second, func(_ *Store, lock string) error { return os.WriteFile(lock, []byte("[core]"), 0o666) }, false},
+		"gone from a store that can't be opened": {5 * time.Second, func(st *Store, lock string) error {
+			st.repos.Lock()
+			defer st.repos.Unlock()
+			st.setUnopenableLocked("main", errors.New("not its own"))
+			return os.Remove(lock)
+		}, false},
+	} {
+		st := gitStoreRepo(t)
+		for _, kv := range ownCommitter {
+			if r := gitStoreMain(st).RunGit("config", "--unset-all", kv[0]); r.Code != 0 {
+				t.Fatalf("%s: %+v", name, r)
+			}
+		}
+		lock := leftLockAt(t, st, "config.lock", c.age)
+		if err := st.GitSetup(); err != nil {
+			t.Fatal(err)
+		}
+		config := filepath.Join(filepath.Dir(lock), "config")
+		given := func() bool {
+			text := plaintest.FileText(t, config)
+			return strings.Contains(text, "name = "+AppName) && strings.Contains(text, "email = "+history.OwnEmail)
+		}
+		if young := c.age < time.Minute; given() == young {
+			t.Errorf("%s: after the start the committer is given: %v", name, young)
+		}
+		if c.then != nil {
+			if err := c.then(st, lock); err != nil {
+				t.Fatal(err)
+			}
+		}
+		st.ClearLeftLocks(time.Now().Add(2 * time.Minute))
+		if given() != c.given {
+			t.Errorf("%s: after the look the committer is given: %v", name, !c.given)
+		}
+		if _, err := os.Lstat(lock); (err == nil) != (name == "a living git's") {
+			t.Errorf("%s: the lock after the look: %v", name, err)
+		}
+		if c.given {
+			if err := leftLockCommit(t, st); err != nil {
+				t.Errorf("%s: a commit after the look: %v", name, err)
+			}
+		}
 	}
 }
 

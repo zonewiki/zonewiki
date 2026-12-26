@@ -936,13 +936,13 @@ def test_a_saved_notes_times_are_the_models():
 def test_an_image_is_the_state_as_the_next_boot_finds_it(tmp_path):
     mark = {"boot": "this-one", "folder": "1:2", "whole": {"main": "ü"}}
     t = Told(start={".zone/": b"", ".zone/booted": json.dumps(mark).encode(), "r/": b"", "r/.git/": b"", "r/.git/index.lock": b"",
-                    "r/.git/HEAD.lock": b"", "r/.git/packed-refs.lock": b"", "r/.git/logs/": b"", "r/.git/logs/HEAD.lock": b"",
+                    "r/.git/HEAD.lock": b"", "r/.git/config.lock": b"", "r/.git/packed-refs.lock": b"", "r/.git/logs/": b"", "r/.git/logs/HEAD.lock": b"",
                     "r/.git/logs/refs/": b"", "r/.git/logs/refs/heads/": b"", "r/.git/logs/refs/heads/main.lock": b"",
                     "r/.git/refs/": b"", "r/.git/refs/heads/": b"", "r/.git/refs/heads/main.lock": b"", "page.lock": b"p"})
     t.log.link(t.when(), t["page.lock"], 0, "second")
     t.log.chmod(t.when(), t["page.lock"], 0o600)
     now = 2_000_000_000 * 10**9     # ahead of any clock: young
-    locks = ("index.lock", "HEAD.lock", "packed-refs.lock", "refs/heads/main.lock", "logs/HEAD.lock", "logs/refs/heads/main.lock")
+    locks = ("index.lock", "config.lock", "HEAD.lock", "packed-refs.lock", "refs/heads/main.lock", "logs/HEAD.lock", "logs/refs/heads/main.lock")
     for path in ("page.lock", *(f"r/.git/{lock}" for lock in locks)):
         t.log.utime(t.when(), t[path], now)
     cut = whole(t.log)

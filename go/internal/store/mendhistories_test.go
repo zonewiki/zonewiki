@@ -374,7 +374,7 @@ func TestMendHistoriesRemovesOldLocks(t *testing.T) {
 		m := newMendStart(t)
 		m.cut("dev")
 		ref, _ := gitrepo.HeadID(m.path("dev", ""))
-		for _, lock := range []string{"index.lock", "HEAD.lock", ref + ".lock", "packed-refs.lock", "logs/HEAD.lock", "logs/" + ref + ".lock"} {
+		for _, lock := range []string{"index.lock", "HEAD.lock", ref + ".lock", "packed-refs.lock", "logs/HEAD.lock", "logs/" + ref + ".lock", "config.lock"} {
 			m.write(m.path("dev", lock), "")
 			at := time.Now().Add(-age)
 			if err := os.Chtimes(m.path("dev", lock), at, at); err != nil {
@@ -386,7 +386,7 @@ func TestMendHistoriesRemovesOldLocks(t *testing.T) {
 		if age != 2*time.Minute {
 			want, named, word = m.made["dev"][1], "[plans]", "left "
 		}
-		if m.head("dev") != want || m.whole() != named || strings.Count(log, word+m.path("dev", "")) != 6 {
+		if m.head("dev") != want || m.whole() != named || strings.Count(log, word+m.path("dev", "")) != 7 {
 			t.Errorf("locks %v old: dev at %s, want %s; the mark names %s, log %s", age, m.head("dev"), want, m.whole(), log)
 		}
 	}

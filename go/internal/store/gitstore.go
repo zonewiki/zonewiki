@@ -298,16 +298,20 @@ func (r *repo) noRepositoryOf(data string) func() (bool, error) {
 // gitDir: the repository's .git, in its folder.
 func (r *repo) gitDir() string { return filepath.Join(r.dir(), ".git") }
 
+// configLock: git's lock in .git as it writes the repository's config.
+const configLock = "config.lock"
+
 // removeStaleLocks removes the locks a git stopped while it wrote the
-// index, HEAD, the branch, packed-refs or, in git reflog expire, a log of
-// the two left (Zonewiki, its container or machine ended), which fail the
-// commits after it ("index.lock: File exists") or the mending of the logs,
-// where older than a minute; a younger one may be a person's git, and is
-// left for ClearLeftLocks. GitSetup asks it of each repository before the start's first git
-// write there, and the check of its history before that.
+// index, HEAD, the branch, packed-refs, the config or, in git reflog
+// expire, a log of the two left (Zonewiki, its container or machine ended),
+// which fail the commits after it ("index.lock: File exists"), the giving of
+// a committer (giveCommitter) or the mending of the logs, where older than a
+// minute; a younger one may be a person's git, and is left for
+// ClearLeftLocks. GitSetup asks it of each repository before the start's
+// first git write there, and the check of its history before that.
 func (r *repo) removeStaleLocks() {
 	dir := r.gitDir()
-	locks := []string{"index.lock", "HEAD.lock", "packed-refs.lock", "logs/HEAD.lock"}
+	locks := []string{"index.lock", "HEAD.lock", "packed-refs.lock", "logs/HEAD.lock", configLock}
 	if ref, _ := gitrepo.HeadID(dir); ref != "" && filepath.IsLocal(ref) {
 		locks = append(locks, ref+".lock", "logs/"+ref+".lock")
 	}
