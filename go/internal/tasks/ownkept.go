@@ -14,6 +14,9 @@ import (
 // Own: what a task's write keeps in its user's own files once the task is
 // in its file; each keeps one thing and answers why it couldn't
 // (errFollowNotKept, errUnreadNotKept).
+// Open to the doors as a type they are handed.
+//
+//zone:door
 type Own []func() error
 
 // Keep keeps each part, whichever fails; the first error.
@@ -56,6 +59,9 @@ func ownNotKept(what string) error {
 // OwnNotKept: what to say where err is only that the tasks are saved, but
 // not what their write says of its user alone; ok false for any other
 // error, one joined to it too (KeepAfter).
+// Open to the doors, which tell the error apart by it.
+//
+//zone:door
 func OwnNotKept(err error) (said string, ok bool) {
 	switch err {
 	case errFollowNotKept:

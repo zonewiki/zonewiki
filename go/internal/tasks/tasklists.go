@@ -643,11 +643,15 @@ func (tk *Tasks) changeListEntry(user access.Asker, ref string, words commitword
 // ErrListsChanged: a list operation refused as the lists changed since they
 // were read, nothing written: a door tells it apart with errors.Is, as its
 // dialog can't tell it from the names.
+//
+//zone:door
 var ErrListsChanged = refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 
 // ErrListMoveInPart: a list's move across stores made in part
 // (msgListMoveInPart), told apart by its dialog, which can't tell it from
 // the names.
+//
+//zone:door
 var ErrListMoveInPart = refusal.RefuseAs(refusal.RefusedConflict, msgListMoveInPart)
 
 // listsLanded: the error of the landing of a list op's registries,

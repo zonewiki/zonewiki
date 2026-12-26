@@ -209,6 +209,9 @@ func (tk *Tasks) sentBack(user access.Asker, t *access.Task, data jsonobj.Obj) {
 
 // AssignedBefore: who had each task (by id) before a write; a task the
 // write made is not in it.
+// Open to the doors as a type they are handed.
+//
+//zone:door
 type AssignedBefore map[string]string
 
 // TaskWrite: what a task write that went through tells the layer above it
@@ -217,6 +220,10 @@ type AssignedBefore map[string]string
 // (logMentions); and, when Commented, the comment's text as the file
 // holds it (tasklogic.CommentText), Edited where it was there before with
 // another: only who it names now is told, no one of a comment.
+// Open to news, whose tells follow it, and to the tests of search, news and
+// spaces, whose test wikis' hooks take it.
+//
+//zone:door news search_test news_test spaces_test
 type TaskWrite struct {
 	By        string
 	Task      *access.Task
@@ -229,6 +236,10 @@ type TaskWrite struct {
 
 // Hooks: what content tells the layers above, handed to New and
 // never nil.
+// Open to the tests of search, news and spaces, whose test wikis hand them
+// to content.New as NewWiki does.
+//
+//zone:door search_test news_test spaces_test
 type Hooks struct {
 	// TaskWritten: told of every task write that went through (CreateTask,
 	// updateTaskLocked, AddComment, EditComment), after its commit, under

@@ -546,6 +546,9 @@ func (tk *Tasks) mentionsOf(text string) []string {
 // MentionedNames: the users text names with @name, each once, in the text's
 // order: those ok says yes to, not in code, not the @ of a mail address
 // (tasklogic.MentionRE).
+// Open to news, which tells whom a task's text names.
+//
+//zone:door news
 func MentionedNames(text string, ok func(name string) bool) []string {
 	if !strings.Contains(text, "@") {
 		return nil

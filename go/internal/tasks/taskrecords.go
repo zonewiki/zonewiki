@@ -42,6 +42,10 @@ import (
 // when it is asked for (WholeTask). So a wiki's
 // closed tasks of years are a few hundred bytes each in memory. Only to
 // read: the records are kept and shared (TaskRecords).
+// Open to search, whose index reads it, and to the tests of search, news
+// and spaces, which check a task's.
+//
+//zone:door search search_test news_test spaces_test
 type TaskRecord struct {
 	Edited, Sum string
 	task        *access.Task
@@ -85,6 +89,9 @@ func (r *TaskRecord) WholeTask() *access.Task {
 // SharedText: text as the one string every task with that text shares (a list's
 // name, a user's, a tag, a day): a record's short words are few and said
 // again and again, in tens of thousands of records. Of any type of text.
+// Open to search, whose docs hold such words too.
+//
+//zone:door search
 func SharedText[T ~string](text T) T {
 	var none T
 	if text == none {
@@ -115,6 +122,9 @@ func taskRecord(t *access.Task, owner access.Owner) *access.Task {
 // finds the tasks with that tag too, and the excerpt can show the match),
 // and its list's name (no tag: tag: doesn't match it), so a search for
 // "shop" finds what is on the shop list.
+// Open to search, whose index holds it.
+//
+//zone:door search
 func TaskSearchText(t *access.Task) string {
 	var comments, tags []string
 	for _, c := range t.Comments {

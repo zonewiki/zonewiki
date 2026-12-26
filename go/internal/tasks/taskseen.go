@@ -42,6 +42,9 @@ const seenKept = 300
 // the last comment it had (its id; tasklogic.NoComment when it had none): a
 // comment's time is to the
 // minute too, and one written after a look within its minute is news.
+// Open to the doors as a type they are handed.
+//
+//zone:door
 type Look struct {
 	At      string `json:"at"`
 	After   string `json:"after,omitempty"`

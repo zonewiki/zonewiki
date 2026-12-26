@@ -19,10 +19,19 @@ import (
 // may see what.
 type (
 	// Recurrence: how a task repeats, and when it comes next.
+	// Open to the doors as a type they read.
+	//
+	//zone:door
 	Recurrence = taskmodel.Recurrence
 	// HistoryEntry: one change of a task, by whom and when, in its history.
+	// Open to the tests of search, news and spaces, which check a task's.
+	//
+	//zone:door search_test news_test spaces_test
 	HistoryEntry = taskmodel.HistoryEntry
 	// Comment: what someone said on a task.
+	// Open to the tests of search, news and spaces, which check a task's.
+	//
+	//zone:door search_test news_test spaces_test
 	Comment = taskmodel.Comment
 )
 
@@ -35,6 +44,9 @@ type (
 // what it has for the one who is answered (NewsAll), where there is any.
 // Made by APITasks and APITaskFor alone, which have to be told who that is.
 // Its JSON is MarshalJSON's (json.Marshaler).
+// Open to the doors as a type they are handed.
+//
+//zone:door
 type APITask struct {
 	task   *access.Task     // the task as its file has it
 	tk     *Tasks           // the wiki's it is of, whose settings and looks its JSON depends on

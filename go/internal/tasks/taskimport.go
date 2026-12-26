@@ -123,6 +123,9 @@ func (tk *Tasks) ImportTasksOp(ph shared.PagesHeld, user access.Asker, file json
 // went to the importer's Inbox, tagged importedTag, though they had asked
 // for another place (placeImported); Unassigned, how many others lost their
 // assignee.
+// Open to the doors as a type they are handed.
+//
+//zone:door
 type Imported struct {
 	IDs                                            []string
 	Skipped, Elsewhere, Private, Unassigned, Inbox int

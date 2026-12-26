@@ -105,8 +105,8 @@ func doorsLayerGrants(words ...string) []doorsGrant {
 //     their one value, so it names only its ForLayers names too.
 //   - shared: pages' and tasks' tests make a Shared of their own test store
 //     (sharedForLayerTests).
-//   - tasks: the wiki and content name all of it; search, news and spaces
-//     their ForLayers names, their tests tasksForLayerTests' too.
+//   - tasks: the wiki and content name all of it; search and news what
+//     they index and tell of, their tests and spaces' the hooks and records.
 //   - news: spaces names the type and the mail's footer, its tests New and Hooks.
 //   - search: wikitest names the caches it empties and the places' docs.
 //   - store: its names have marks (storeGrants says their words); the layers
@@ -130,11 +130,9 @@ var doorsRules = []doorsRule{
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki", "internal/wiki/wikitest", "internal/content",
 			"internal/pages", "internal/tasks", "internal/spaces", "internal/news", "internal/search", "internal/store", "internal/access"},
 		holder: "only content makes the Shared and the wiki holds it", risk: "it can't stand beside the wiki's locks and tickets"},
-	{name: "Tasks", dir: "internal/tasks", forDoors: tasksForDoors,
-		grants: slices.Concat(doorsGrantsOf("tasksForLayers", tasksForLayers, ""),
-			doorsGrantsOf("tasksForLayerTests", map[string][]string{"internal/search": tasksForLayerTests,
-				"internal/news": tasksForLayerTests, "internal/spaces": tasksForLayerTests}, "_test.go")),
-		skip: []string{"internal/wiki", "internal/content"},
+	{name: "Tasks", dir: "internal/tasks", marked: true,
+		grants: doorsLayerGrants("search", "news", "search_test", "news_test", "spaces_test"),
+		skip:   []string{"internal/wiki", "internal/content"},
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest", "internal/search", "internal/news",
 			"internal/spaces", "internal/pages", "internal/shared", "internal/access"},
 		holder: "only content makes the Tasks and the wiki holds them", risk: "it can't stand beside the wiki's tasks"},
