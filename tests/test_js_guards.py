@@ -1,4 +1,4 @@
-"""The browser's code (public/*.js, public/js/) is held to seven things no
+"""The browser's code (public/*.js, public/js/) is held to eight things no
 other test sees.
 
 ESLint: a name that isn't there, a class used above its definition, == and
@@ -29,6 +29,9 @@ read or change it as a textarea.
 
 What is kept in the browser's storage has a key that starts with "zone",
 and is read only after another user's was removed (js/editcopy.js).
+
+Every write has a row in tests/e2e/writes.py, which is run refused and
+unanswered, or a reason why not (WRITES_WITHOUT_A_ROW).
 
 The modules' imports have no cycle: in one, a module runs before what it
 imports, and a call made while it is set up throws.
@@ -471,10 +474,14 @@ def test_the_modules_imports_have_no_cycle(tmp_path):
     assert not cycle, "an import cycle: " + " -> ".join(str(p.relative_to(PUBLIC)) for p in cycle)
 
 
-# Every write of a page script is tried refused, unanswered and answered late
-# (tests/e2e/writes.py): a call has a row there, or stands here with its
-# reason. By file and route: the path as written, * for what is put in, no
-# query; where the path isn't written at the call, its expression.
+# Every write of a page script is tried refused, unanswered and refused once
+# another dialog is open (tests/e2e/writes.py): a call has a row there, or
+# stands here with its reason. A late answer that takes the write is not tried.
+# By file and route: the path as written, * for what is put in, no query;
+# where the path isn't written at the call, its expression.
+# Not seen: another call of a script's own function around a writer (post in
+# js/tasksettings.js), a form the browser posts itself (form.submit(),
+# requestSubmit()), and the import's XMLHttpRequest (js/importform.js).
 WRITERS = r"\b(?:sendWrite|sendJson|putTask)\b"
 WRITES_WITHOUT_A_ROW = {
     "what the others are made of": [("js/util.js", "path"), ("js/util.js", "/api/tasks/*")],
@@ -484,11 +491,15 @@ WRITES_WITHOUT_A_ROW = {
         ("js/editorcalls.js", "*"), ("js/editcopy.js", "/api/save/*")],
     "a preview, which saves nothing": [
         ("js/page.js", "/api/preview"), ("js/tasknotes.js", "/api/render-notes"), ("js/tasktexts.js", "/api/render-notes")],
-    "no row yet": [
+    "no row: a refusal is an alert(), which the runner doesn't read": [
         ("js/actions.js", "/api/notes"), ("js/git.js", "/api/commit-file"), ("js/git.js", "/api/commit-all"),
-        ("js/listsrow.js", "/tasks/pin-order"), ("js/notifications.js", "form.action"),
-        ("js/page.js", "/api/toggle-checkbox/*"), ("js/page.js", "/api/tasks/*"), ("js/page.js", "/api/tasks/*"),
-        ("js/report.js", "/api/report"), ("js/updates.js", "path"), ("js/uploads.js", "/api/upload")],
+        ("js/uploads.js", "/api/upload")],
+    "no row: its set-up is missing, pinned lists to drag": [("js/listsrow.js", "/tasks/pin-order")],
+    "no row: its set-up is missing, a user's mail settings": [("js/notifications.js", "form.action")],
+    "no row: its set-up is missing, a page with boxes and task links": [
+        ("js/page.js", "/api/toggle-checkbox/*"), ("js/page.js", "/api/tasks/*"), ("js/page.js", "/api/tasks/*")],
+    "no row: its set-up is missing, a server that takes reports": [("js/report.js", "/api/report")],
+    "no row: its set-up is missing, unread news of pages": [("js/updates.js", "path")],
 }
 
 
@@ -555,7 +566,7 @@ def test_every_write_has_a_row_or_a_reason():
     known = Counter(_rows()) + Counter(w for writes in WRITES_WITHOUT_A_ROW.values() for w in writes)
     assert not there - known, (
         f"writes no row tries: {sorted((there - known).elements())}. Give each a row in tests/e2e/writes.py, "
-        "which runs it refused, unanswered and answered late")
+        "which runs it refused, unanswered and refused late")
     assert not known - there, f"rows, or lines of WRITES_WITHOUT_A_ROW, of writes that are gone: {sorted((known - there).elements())}"
 
 

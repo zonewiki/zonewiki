@@ -1,6 +1,6 @@
 """The writes the page scripts make, one row for each call of sendWrite,
 sendJson or putTask in public/: test_writes_under_faults.py runs every row
-refused, without an answer and answered late. A call without a row fails
+refused, without an answer and refused late. A call without a row fails
 test_every_write_has_a_row_or_a_reason (tests/test_js_guards.py), which reads
 file and route here as they are written: both plain strings.
 
