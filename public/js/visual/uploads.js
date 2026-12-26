@@ -13,7 +13,7 @@
 import { Extension, Node, Plugin } from '../../vendor/tiptap/tiptap.js';
 import { uploadFile, uploadMarkdown } from '../uploads.js';
 import { pasteMark } from './nodes.js';
-import { htmlHasText } from './paste.js';
+import { htmlHasText } from './htmltext.js';
 
 const UploadChip = Node.create({
   name: 'zvUpload',

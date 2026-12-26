@@ -67,7 +67,7 @@ def page_user_run(tmp_path: Path, body: str, stubs: dict[str, str] | None = None
 
 # What the task app's modules take of parts that need a whole page.
 TASK_STUBS = {
-    "actions.js": "export const sharingOn = () => false;\n",
+    "sharing.js": "export const sharingOn = () => false;\n",
     "chrome.js": "export const pageScopes = () => '';\nexport const refreshDueBadge = () => {};\n",
     "tasktexts.js": "export const keepRendered = () => {};\nexport const renderTexts = async () => {};\nexport const textsOf = () => [];\n",
     "datepicker.js": "export const openDatePicker = () => {};\n",

@@ -1,4 +1,4 @@
-"""The browser's code (public/*.js, public/js/) is held to six things no
+"""The browser's code (public/*.js, public/js/) is held to seven things no
 other test sees.
 
 ESLint: a name that isn't there, a class used above its definition, == and
@@ -29,6 +29,9 @@ read or change it as a textarea.
 
 What is kept in the browser's storage has a key that starts with "zone",
 and is read only after another user's was removed (js/editcopy.js).
+
+The modules' imports have no cycle: in one, a module runs before what it
+imports, and a call made while it is set up throws.
 """
 
 import json
@@ -200,7 +203,8 @@ PARSED_TODAY = {
     "js/updates.js": 1,
     # Clipboard HTML comes as text: parsed inert to clean it (cleanPastedHTML)
     # and to see whether it holds text (htmlHasText). Nothing of it is put in the page.
-    "js/visual/paste.js": 2,
+    "js/visual/paste.js": 1,
+    "js/visual/htmltext.js": 1,
 }
 
 
@@ -381,6 +385,12 @@ def _keys_not_ours(source: str) -> list[str]:
                      if not re.match(r"['\"`]zone", arg) and arg not in ours]
 
 
+def _imports(path) -> list:
+    """The modules path imports, in their order (not import(), which runs later)."""
+    return [(path.parent / name).resolve() for name in
+            re.findall(r"^(?:import |(?:import|export) [\w\s{},*$]+ from )['\"](\.[^'\"]+)['\"]", path.read_text(), re.M)]
+
+
 def _storage_before_emptied(entry) -> list[str] | None:
     """The modules using the browser's storage that run before
     js/editcopy.js, in the order the browser runs entry's imports; None
@@ -392,8 +402,8 @@ def _storage_before_emptied(entry) -> list[str] | None:
         if path in order or path in walking:
             return
         walking.add(path)
-        for name in re.findall(r"^(?:import |(?:import|export) [\w\s{},*$]+ from )['\"](\.[^'\"]+)['\"]", path.read_text(), re.M):
-            run((path.parent / name).resolve())
+        for imported in _imports(path):
+            run(imported)
         order.append(path)
 
     run(entry.resolve())
@@ -414,3 +424,33 @@ def test_what_the_browser_keeps_goes_with_its_user():
     assert _keys_not_ours("// localStorage, one key\nlocalStorage.removeItem('zone-a'); sessionStorage.getItem(k);") == []
     assert {p.name: keys for p in SOURCES if p.name != "editcopy.js" and (keys := _keys_not_ours(p.read_text()))} == {}
     assert _storage_before_emptied(PUBLIC / "zonewiki.js") == []
+
+
+def _import_cycle(sources) -> list:
+    """The files along one cycle of the modules' imports, its first again
+    at the end; [] without one."""
+    done: set = set()
+
+    def walk(path, trail):
+        if path in trail:
+            return [*trail[trail.index(path):], path]
+        if path in done or path.is_relative_to(PUBLIC / "vendor"):
+            return []
+        cycle = next((c for q in _imports(path) if (c := walk(q, [*trail, path]))), [])
+        done.add(path)
+        return cycle
+
+    return next((c for p in sources if (c := walk(p.resolve(), []))), [])
+
+
+def test_the_modules_imports_have_no_cycle(tmp_path):
+    """In a cycle one module runs before another it imports: a page with
+    tasks once threw before it drew. What two modules need of each other
+    goes to a third that imports neither (js/sharing.js)."""
+    for name, text in {"a": "import './b.js';", "b": "import {\n  c,\n} from './c.js';", "c": "export { b } from './b.js';", "d": ""}.items():
+        (tmp_path / f"{name}.js").write_text(text)
+    assert [p.name for p in _import_cycle([tmp_path / "d.js", tmp_path / "a.js"])] == ["b.js", "c.js", "b.js"]
+    (tmp_path / "c.js").write_text("import './d.js';")
+    assert _import_cycle([tmp_path / "a.js"]) == []
+    cycle = _import_cycle(SOURCES)
+    assert not cycle, "an import cycle: " + " -> ".join(str(p.relative_to(PUBLIC)) for p in cycle)

@@ -9,7 +9,7 @@ import TasksCore from '../tasks-core.js';
 import { splitWikilink, taskCheckboxOffsets, taskTitleLink } from './mdtext.js';
 import { SAFE_HREF_RE, attrs, html, trusted } from './html.js';
 import { ICONS } from './icons.js';
-import { sharingOn } from './actions.js';
+import { sharingOn } from './sharing.js';
 import { whyNot } from './pagewrite.js';
 import { sendJson, toast } from './util.js';
 

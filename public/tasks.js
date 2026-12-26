@@ -18,7 +18,7 @@ import { cleanList } from './js/mdtext.js';
 import { linkAutocomplete } from './js/completion.js';
 import { whyNot } from './js/pagewrite.js';
 import { pasteUrlAsLink, sendJson } from './js/util.js';
-import { sharingOn } from './js/actions.js';
+import { sharingOn } from './js/sharing.js';
 import { HIDDEN_LIST, listHidden as hiddenAmong, listUnnamed as unnamedAmong, people } from './js/taskutil.js';
 import { openDatePicker } from './js/datepicker.js';
 import { forgetInitialTasks, initTaskData } from './js/taskdata.js';

@@ -1,5 +1,5 @@
 import TasksCore from '../tasks-core.js';
-import { sharingOn } from './actions.js';
+import { sharingOn } from './sharing.js';
 import { html, htmlNodes } from './html.js';
 import { placeLabel } from './icons.js';
 import { askJson, pageOfHref, pagePreviewPath } from './util.js';

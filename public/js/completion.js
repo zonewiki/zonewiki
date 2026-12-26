@@ -1,4 +1,4 @@
-import { sharingOn } from './actions.js';
+import { sharingOn } from './sharing.js';
 import { fromNowhere, fromPage, inUserFolder, linkFor, mainHolds, spaceFolderOf, storeOf, toSlug } from './mdtext.js';
 import { HIDDEN_LIST, listHidden } from './taskutil.js';
 import { MAIN_SPACE, USER_MARK } from './layout.js';

@@ -33,6 +33,7 @@
 // handlePaste or handleDrop, in the same event.
 import { DOMSerializer, Extension, Fragment, Plugin, PluginKey, Slice, TextSelection } from '../../vendor/tiptap/tiptap.js';
 import { readBlocks, splitFrontmatter, tidyBreaks } from './blocks.js';
+import { DROP_TAGS, htmlHasText } from './htmltext.js';
 import { linkHref } from './linkdialog.js';
 import { WIKILINK_PIPE, addPasteMark, clearPasteMarks, holdMarkedAtoms, safeLanguage } from './nodes.js';
 import { escapeText, labelText } from '../textescape.js';
@@ -47,8 +48,6 @@ const KEY = new PluginKey('zvPaste');
 // data-zv-copy on every top-level element it copies (clipboardSerializer).
 const isOurs = el => el.matches('.zv-chip, .zv-soft, .zv-block')
   || [...el.attributes].some(a => a.name.startsWith('data-zv-') || a.name === 'data-wikilink');
-
-const DROP_TAGS = 'script, style, meta, link, title, noscript, template, iframe, frame, frameset, object, embed, base, svg, math';
 
 // Attributes kept, by tag (any other goes; class only as language-x).
 const KEEP = { a: ['href'], img: ['src', 'alt'], td: ['colspan', 'rowspan', 'align'], th: ['colspan', 'rowspan', 'align'],
@@ -310,16 +309,6 @@ export function cleanPastedHTML(html, images = null) {
   if (images && !ours) pastedImages(doc, images);
   else doc.querySelectorAll('img').forEach(el => el.remove());
   return { html: doc.body.innerHTML, ours };
-}
-
-// Whether a clipboard's HTML has text (not only a picture: Chrome's Copy
-// image gives an img and the file; Excel gives the cells and a picture of
-// them).
-export function htmlHasText(html) {
-  if (!html) return false;
-  const doc = new window.DOMParser().parseFromString(html, 'text/html');
-  doc.querySelectorAll(`img, ${DROP_TAGS}`).forEach(el => el.remove());
-  return !!doc.body.textContent.trim();
 }
 
 // ── Markdown ─────────────────────────────────────────────────────────────────

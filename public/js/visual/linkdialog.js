@@ -6,7 +6,7 @@
 // A click on a chip, or Ctrl+K on one or in a link, opens it to change it
 // or take the link away (its words stay).
 import { Extension, NodeSelection, Plugin } from '../../vendor/tiptap/tiptap.js';
-import { sharingOn } from '../actions.js';
+import { sharingOn } from '../sharing.js';
 import { completionListbox, loadWikiPages, newPageOffers, onWikiPages, pageMatches } from '../completion.js';
 import { html, putHtml } from '../html.js';
 import { splitWikilink } from '../mdtext.js';

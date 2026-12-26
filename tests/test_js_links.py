@@ -147,7 +147,7 @@ def test_discuss_links_the_page_from_a_task_in_any_space():
     src = src.replace("./actions.js", "./actions.mjs").replace("./mdtext.js", "./mdtext.mjs").replace("./util.js", "./util.mjs")
     src = src.replace("./html.js", "./html.mjs").replace("./icons.js", "./icons.mjs")
     (work / "discuss.mjs").write_text(src, encoding="utf-8")
-    (work / "actions.mjs").write_text("export const sharingOn = () => false, openNewTask = null, openTaskHere = null;\n", encoding="utf-8")
+    (work / "actions.mjs").write_text("export const openNewTask = null, openTaskHere = null;\n", encoding="utf-8")
     (work / "html.mjs").write_text("export const putHtml = null;\n", encoding="utf-8")
     (work / "icons.mjs").write_text("export const ICONS = {};\n", encoding="utf-8")
 
@@ -165,14 +165,14 @@ TASKUTIL = "export const HIDDEN_LIST = '(hidden)'; export const listHidden = () 
 
 @functools.cache
 def _completion() -> Path:
-    # completion.js as .mjs beside the mdtext copy, actions.js and taskutil.js
-    # stubbed (they reach the page's DOM on import).
+    # completion.js as .mjs beside the mdtext copy, sharing.js and taskutil.js
+    # stubbed (they reach the page's DOM).
     work = _module().parent
     js = REPO / "public" / "js"
     src = (js / "completion.js").read_text(encoding="utf-8")
-    src = src.replace("./actions.js", "./actions.mjs").replace("./mdtext.js", "./mdtext.mjs").replace("./layout.js", "./layout.mjs").replace("./taskutil.js", "./taskutil.mjs").replace("./util.js", "./util.mjs")
+    src = src.replace("./sharing.js", "./sharing.mjs").replace("./mdtext.js", "./mdtext.mjs").replace("./layout.js", "./layout.mjs").replace("./taskutil.js", "./taskutil.mjs").replace("./util.js", "./util.mjs")
     (work / "completion.mjs").write_text(src, encoding="utf-8")
-    (work / "actions.mjs").write_text("export const sharingOn = () => false;\n", encoding="utf-8")
+    (work / "sharing.mjs").write_text("export const sharingOn = () => false;\n", encoding="utf-8")
     (work / "taskutil.mjs").write_text(TASKUTIL, encoding="utf-8")
     return work / "completion.mjs"
 

@@ -12,7 +12,7 @@
 // tasks to a list, js/taskselect.js) is in the row and the sidebar at once:
 // they are asked for again and wired again (initRow).
 
-import { sharingOn } from './actions.js';
+import { sharingOn } from './sharing.js';
 import { sendWrite, whyNot } from './pagewrite.js';
 import { showToast } from './util.js';
 

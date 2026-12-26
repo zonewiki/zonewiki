@@ -13,7 +13,7 @@
 // again (Android's keyboards compose every word: `[[ho` typed there is
 // completed when the word is done).
 import { Extension, Plugin, PluginKey, Suggestion } from '../../vendor/tiptap/tiptap.js';
-import { sharingOn } from '../actions.js';
+import { sharingOn } from '../sharing.js';
 import { completionListbox, emojiMatches, loadWikiPages, mentionMatches, newPageOffers, onWikiPages, pageMatches, taskAcMatches }
   from '../completion.js';
 

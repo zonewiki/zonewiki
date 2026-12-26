@@ -23,7 +23,7 @@ import TasksCore from '../tasks-core.js';
 import { whyNot } from './pagewrite.js';
 import { closeOnBackdropClick, sendJson } from './util.js';
 import { showNotice } from './taskutil.js';
-import { sharingOn } from './actions.js';
+import { sharingOn } from './sharing.js';
 
 const { tabsAfter } = TasksCore;
 const parse = text => { try { return JSON.parse(text || 'null'); } catch (_) { return null; } };

@@ -1,7 +1,7 @@
 import { askJson, closeOnBackdropClick, hashTarget, localizeDates, pageOfHref, pagePreviewPath } from './util.js';
 import { html, putHtml, trusted } from './html.js';
 import { ICONS, named, placeLabel } from './icons.js';
-import { sharingOn } from './actions.js';
+import { sharingOn } from './sharing.js';
 import { readTrail } from './chrome.js';
 import { revealElement } from './fold.js';
 import { renderFigures } from './figures.js';
