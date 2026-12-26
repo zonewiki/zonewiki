@@ -401,7 +401,7 @@ def test_a_list_not_made_says_why_and_keeps_its_name(tmp_path):
     assert page_user_run(tmp_path, """
         const { makeList } = await js('taskutil.js');
         reply = refuse;
-        const name = { value: 'Garden', focus() {} }, error = { hidden: true };
+        const name = { value: 'Garden', focus() {}, closest: () => ({ open: true }) }, error = { hidden: true };
         out = [await makeList(name, null, error), error, name.value];""", TASK_STUBS) == [
             None, {"hidden": False, "textContent": WHY}, "Garden"]
 
