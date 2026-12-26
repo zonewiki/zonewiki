@@ -18,6 +18,7 @@ import (
 // the maker's (markStoreTemp). Who makes one holds adopt's lock
 // (AdoptLockPath) until it is placed or removed: whoever else gets the
 // lock takes it for one a stop left (FinishAdopts).
+// Open to the doors for adopt, which stages its repository in one.
 //
 //zone:door
 type AdoptTemp struct {
@@ -26,6 +27,7 @@ type AdoptTemp struct {
 }
 
 // NewAdoptTemp: a new temp folder for an adopt, its user's alone (0700).
+// Open to main for adopt: a repository no one reads yet.
 //
 //zone:door main
 func (st *Store) NewAdoptTemp() (*AdoptTemp, error) {
@@ -64,6 +66,8 @@ func (t *AdoptTemp) Remove() error { return dropStoreTemp(t.dir) }
 // place any more, or where the files there aren't that commit's (asCommitted):
 // the space was written in since, by a commit or by hand, so more, or less,
 // than the source's can be read there.
+// Open to main for a second run of an adopt, which asks what the first
+// lies on.
 //
 //zone:door main
 func (st *Store) AdoptedHead(m RepoMade) (string, error) {

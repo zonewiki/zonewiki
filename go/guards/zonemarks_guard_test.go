@@ -135,6 +135,9 @@ func (rule doorsRule) markedIn(fset *token.FileSet, files []*ast.File) (doorsRul
 				var wrong string
 				if said, wrong = rule.markWords(own[0].Text, d.member); wrong != "" {
 					fault(own[0].Pos(), "%s: %s: %s", d.name, own[0].Text, wrong)
+				} else if strings.TrimSpace(d.doc.Text()) == "" { // Text leaves marks out
+					fault(own[0].Pos(), "%s has a mark and no doc comment: say what it is, and why it is open.", d.name)
+					said = nil
 				}
 			}
 			if before, ok := words[d.name]; ok && !slices.Equal(before, said) {
@@ -238,7 +241,7 @@ func doorsDeclared(f *ast.File, members string) []doorsName {
 		case *ast.FuncDecl:
 			if d.Recv == nil {
 				add("", d.Doc, d.Name)
-			} else if members != "" && doorsReceiver(d) == members {
+			} else if members != "" && receiver(d.Recv.List[0].Type) == members {
 				add(members+".", d.Doc, d.Name)
 			}
 		case *ast.GenDecl:
@@ -269,18 +272,6 @@ func doorsSpecDoc(d *ast.GenDecl, own *ast.CommentGroup) *ast.CommentGroup {
 	return d.Doc
 }
 
-// doorsReceiver: the name of the type a method is declared on.
-func doorsReceiver(d *ast.FuncDecl) string {
-	typ := d.Recv.List[0].Type
-	if star, ok := typ.(*ast.StarExpr); ok {
-		typ = star.X
-	}
-	if id, ok := typ.(*ast.Ident); ok {
-		return id.Name
-	}
-	return ""
-}
-
 // TestTheMarksSayWhatTheyOpen: what a mark opens, and each fault of one,
 // which opens nothing.
 func TestTheMarksSayWhatTheyOpen(t *testing.T) {
@@ -289,10 +280,11 @@ func TestTheMarksSayWhatTheyOpen(t *testing.T) {
 	for _, c := range []struct{ name, src, opens, want string }{
 		{"none", "func F() {}\n", "", ""},
 		{"every door", "// F: x.\n//\n//zone:door\nfunc F() {}\n", "F *", ""},
-		{"some", "//zone:door main wikitest\nfunc F() {}\n", "F main, F wikitest", ""},
-		{"a type, and in a group", "//zone:door\ntype T int\n\nconst (\n\t//zone:door adopt\n\tA = 1 // a\n\tB = 2\n)\n", "A adopt, T *", ""},
-		{"members", "type Store struct {\n\t//zone:door web\n\tCfg int\n}\n\n//zone:door mcp\nfunc (s *Store) M() {}\n", "Store.Cfg web, Store.M mcp", ""},
-		{"beside a mark on complexity", "//zone:complex 19\n//zone:door\nfunc F() {}\n", "F *", ""},
+		{"some", "// F: x.\n//\n//zone:door main wikitest\nfunc F() {}\n", "F main, F wikitest", ""},
+		{"a type, and in a group", "// T: x.\n//\n//zone:door\ntype T int\n\nconst (\n\t// A: x.\n\t//\n\t//zone:door adopt\n\tA = 1 // a\n\tB = 2\n)\n", "A adopt, T *", ""},
+		{"members", "type Store struct {\n\t// Cfg: x.\n\t//\n\t//zone:door web\n\tCfg int\n}\n\n// M: x.\n//\n//zone:door mcp\nfunc (s *Store) M() {}\n", "Store.Cfg web, Store.M mcp", ""},
+		{"beside a mark on complexity", "// F: x.\n//\n//zone:complex 19\n//zone:door\nfunc F() {}\n", "F *", ""},
+		{"without a doc comment", "//zone:complex 19\n//zone:door\nfunc F() {}\n", "", "x.go:4:1: F has a mark and no doc comment"},
 		{"an unknown word", "//zone:door main wikitests\nfunc F() {}\n", "", `x.go:3:1: F: //zone:door main wikitests: "wikitests" is no word`},
 		{"a member's word at the top", "//zone:door web\nfunc F() {}\n", "", `"web" is no word it may have here`},
 		{"a word twice", "//zone:door main main\nfunc F() {}\n", "", `it has "main" twice`},
@@ -307,8 +299,8 @@ func TestTheMarksSayWhatTheyOpen(t *testing.T) {
 		{"apart from its name", "//zone:door\n\nfunc F() {}\n", "", astray},
 		{"behind its name", "const A = 1 //zone:door\n", "", astray},
 		{"a misspelled mark", "//zone:doors\nfunc F() {}\n", "", `"//zone:doors" is a mark no guard reads`},
-		{"another system's without it", "//zone:door\nfunc F() {}\n---func F() {}\n", "", "F is declared for another system too"},
-		{"another system's the same", "//zone:door\nfunc F() {}\n---//zone:door\nfunc F() {}\n", "F *", ""},
+		{"another system's without it", "// F: x.\n//\n//zone:door\nfunc F() {}\n---func F() {}\n", "", "F is declared for another system too"},
+		{"another system's the same", "// F: x.\n//\n//zone:door\nfunc F() {}\n---// F: x.\n//\n//zone:door\nfunc F() {}\n", "F *", ""},
 	} {
 		fset := token.NewFileSet()
 		var files []*ast.File

@@ -31,6 +31,7 @@ import (
 )
 
 // GitResult: how a git call ended (gitrepo.Result; Code 124: timed out).
+// Open to the doors as a type they are handed or fill.
 //
 //zone:door
 type GitResult = gitrepo.Result
@@ -113,6 +114,7 @@ func (r *repo) RunGitShares(paths []string, args ...string) GitResult {
 }
 
 // WikiRel: a file's path relative to the wiki, with "/" (as git names it).
+// Open to web as a path's form, nothing read.
 //
 //zone:door web
 func (st *Store) WikiRel(path string) (string, bool) {
@@ -130,6 +132,8 @@ func (st *Store) WikiRel(path string) (string, bool) {
 // there but can't be read (history.HasGitDir), or it has none and its
 // store can't be marked so; Zonewiki doesn't start then. All are looked
 // at first, in their order, then tended side by side.
+// Open to main for the export's tests alone, to storetest for a test's
+// store with git.
 //
 //zone:door main storetest
 func (st *Store) GitSetup() error {
@@ -262,6 +266,7 @@ func (r *repo) isSetUp(data string) bool {
 // can't be opened (noRepositoryIn). The one
 // rule for a live repository: a store's history (its Log),
 // the tasks' mark and zonewiki export ask it (repo.noRepositoryIn).
+// Open to main, whose commands ask whether they may go on: no page.
 //
 //zone:door main
 func (st *Store) NoRepository(key storage.StoreKey) (bool, error) {
@@ -617,6 +622,7 @@ func (st *Store) CommitAuthor(name string) string {
 // Changed paths, the wiki's rels; and Tells: who its pages name anew is
 // told; with Tells, Parent: HEAD before it in the same store, its ID ""
 // when there was none (the first commit).
+// Open to the test helpers alone: a commit seen (Committed).
 //
 //zone:door storetest accesstest
 type Commit struct {
@@ -1143,6 +1149,7 @@ func (r *repo) packCut(git []string, pack string) (bool, error) {
 }
 
 // RelativeTime: "2 days ago".
+// Open as the clock, no page.
 //
 //zone:door web
 func (st *Store) RelativeTime(t time.Time) string {

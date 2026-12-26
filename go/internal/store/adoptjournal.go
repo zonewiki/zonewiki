@@ -49,6 +49,7 @@ func AdoptCutOffIn(dir string) error {
 // RepoListed: the store key's line on the list of the repositories Zonewiki
 // made in the wiki's folder (ListRepos), and whether it has one; an error
 // where the list can't be read, never "not listed" then.
+// Open to main for the list an adopt goes on.
 //
 //zone:door main
 func (st *Store) RepoListed(key string) (m RepoMade, listed bool, err error) {

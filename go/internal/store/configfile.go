@@ -21,6 +21,8 @@ import (
 
 // ConfigPath: the wiki's settings file, .zone/config in Zonewiki's folder
 // (StatePath), which is never in git.
+// Open to main as a path, no page, to the helpers for a test's settings
+// file.
 //
 //zone:door main wikitest accesstest
 func (st *Store) ConfigPath() string { return st.StatePath("config") }
@@ -40,6 +42,8 @@ type SettingsLock struct {
 // in this process or another, a writer of a space's file too
 // (ShareSettings). Taken once in a call chain: a second take waits on the
 // first.
+// Open to main for adopt and the import, which write a wiki's settings
+// under it.
 //
 //zone:door main
 func (st *Store) LockSettings() (*SettingsLock, error) {
@@ -70,6 +74,7 @@ func (st *Store) LockSettings() (*SettingsLock, error) {
 // (eraseLocked), so ReloadMu is never taken under LockSettings: the two
 // would wait on each other. Only adopt does, in a command's own process,
 // which runs neither.
+// Open to main for the user commands, to storetest for a test's start.
 //
 //zone:door main storetest
 func (st *Store) ShareSettings() (unlock func(), err error) { return st.takeSettingsLock(true) }
@@ -129,6 +134,7 @@ func (h *SettingsLock) Unlock() { h.unlock() }
 // given two: an answer that must be of one set reads it once, or asks
 // UnderOneSet. What it returns is shared by every request: read, never
 // changed.
+// Open to the doors as a setting, to the helpers for a test's wiki.
 //
 //zone:door main web mcp wikitest storetest accesstest
 func (st *Store) Settings() *Settings { return st.Current.Load() }
@@ -137,6 +143,7 @@ func (st *Store) Settings() *Settings { return st.Current.Load() }
 // with them (those changed since s read them: LoadSpaceBook), and the
 // file's state for reloads. What is put in effect is a copy of s
 // (WithSpaceBook), not s itself: ask st.Settings() for it after.
+// Open to main for a start, to wikitest for a test's.
 //
 //zone:door main wikitest
 func (st *Store) StartSettings(s *Settings) {
@@ -165,6 +172,7 @@ func (st *Store) WithSpacesOf(s, before *Settings) *Settings {
 }
 
 // SettingsError: why the file's last change wasn't taken ("": it was).
+// Open as a setting, no page.
 //
 //zone:door main web
 func (st *Store) SettingsError() string {

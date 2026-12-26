@@ -2434,7 +2434,8 @@ func stagingObjects(t *testing.T, atomicfile *types.Package) []types.Object {
 // member at all. Each package is type-checked with its tests, against
 // readTypedSource's packages, so a member is found by what it is. Not seen: a
 // member called through an interface that *Store satisfies (wk.Store handed
-// as a Throttle's clock).
+// as a Throttle's clock), and one selected in a file only the tag sqlitestore
+// or faultpoints builds, as the plain build is the one read.
 func TestTheStoreIsReachedThroughTheWiki(t *testing.T) {
 	im := testedImporter(t)
 	rule, _ := doorsRules[slices.IndexFunc(doorsRules, func(r doorsRule) bool { return r.name == "Store" })].fromMarks(t) // its faults: TestTheDoorsListsHold

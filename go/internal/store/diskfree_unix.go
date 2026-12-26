@@ -11,6 +11,7 @@ import (
 
 // FreeBytes: what an unprivileged writer may still write on the file
 // system of dir; an error where it can't be asked.
+// Open to adopt, which asks for the room of its stage.
 //
 //zone:door adopt
 func FreeBytes(dir string) (uint64, error) {

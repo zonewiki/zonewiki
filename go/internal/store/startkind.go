@@ -108,6 +108,7 @@ const (
 // StartFolderError) and StartFolder, which gives a new wiki ReposFormat;
 // any other format, or none, is refused here too (formatNotServed), never
 // answered as named or as new.
+// Open to main, which starts the wiki by it.
 //
 //zone:door main
 func (st *Store) StartKind() (StartKind, error) {

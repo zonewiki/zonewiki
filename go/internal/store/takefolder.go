@@ -39,6 +39,9 @@ import (
 // the folder and gen together (one of the folder before writes nothing),
 // and no reader sees the new folder with the old table while its files
 // are read.
+// Open to main for a start or a command on the host, to web and mcp for
+// their tests alone (the folder taken anew, so that no part of the wiki
+// can be told), to wikitest for a test's wiki.
 //
 //zone:door main web mcp wikitest
 func (st *Store) TakeFolder(cfg *Config) error {
@@ -219,6 +222,8 @@ func formatMissing(data, at string, err error) error {
 // or user in s has (noOnes, A–Z within each listing). A start leaves
 // those as they are (the scan logs them); an export refuses them, as its
 // archive would leave them out.
+// Open to main for the commands on a stopped wiki, to storetest for a
+// test's start.
 //
 //zone:door main storetest
 func (st *Store) StartStores(s *Settings) (noOnes []string, err error) {

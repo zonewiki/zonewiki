@@ -24,6 +24,8 @@ const stagedTimeout = time.Hour
 
 // StagedRepo: the staged repository at Dir, its git calls ended with
 // Ctx (a signal's), syncing what git writes where Sync (Config.Sync).
+// Open to the doors for adopt's stage: git asked of the staged repository
+// in .zone/tmp, never of the folder adopted.
 //
 //zone:door
 type StagedRepo struct {
@@ -34,6 +36,8 @@ type StagedRepo struct {
 
 // TreeEntry: one line of the staged head's listing (ls-tree -r): its
 // mode, type (blob, commit for a gitlink), object id and slash path.
+// Open to the doors for adopt's stage: git asked of the staged repository
+// in .zone/tmp, never of the folder adopted.
 //
 //zone:door
 type TreeEntry struct {
@@ -164,6 +168,8 @@ func (s StagedRepo) CommitAdopted(message commitwords.Subject, at int64, add ...
 // leaf (…@leaf>), searched as usersInHistory searches (historyGit's
 // switches: no mailmap, no replace refs, no conversion); an error where
 // git fails, never "none" (F3, F10).
+// Open to the doors for adopt's stage: git asked of the staged repository
+// in .zone/tmp, never of the folder adopted.
 //
 //zone:door
 func ZoneAuthorsIn(ctx context.Context, dir string) (bool, error) {
@@ -183,6 +189,8 @@ func ZoneAuthorsIn(ctx context.Context, dir string) (bool, error) {
 // its commits, the people named in them (each author's and committer's
 // name and address as written, as members read them) and every path a
 // commit of it ever held.
+// Open to the doors for adopt's stage: git asked of the staged repository
+// in .zone/tmp, never of the folder adopted.
 //
 //zone:door
 type StagedHistory struct {

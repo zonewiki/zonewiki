@@ -31,6 +31,7 @@ import (
 
 // MailConfig: how Zonewiki sends mail: through an SMTP server, or into the
 // wiki's mail folder (spool.go), which whoever runs Zonewiki sends from.
+// Open to the doors as a type they are handed or fill.
 //
 //zone:door
 type MailConfig struct {
@@ -143,6 +144,7 @@ var (
 
 // Letter: what a mail says and to whom. ReplyTo and Picture are a problem
 // report's (SendLetter); every other mail is a text alone.
+// Open to the doors as a type they are handed or fill.
 //
 //zone:door
 type Letter struct {
@@ -153,6 +155,7 @@ type Letter struct {
 }
 
 // SendMail sends a plain-text mail to the address to.
+// Open to web for its mail, no page.
 //
 //zone:door web
 func (st *Store) SendMail(m MailConfig, to, subject, body string) error {
@@ -173,6 +176,7 @@ func (e *mailError) Unwrap() error { return e.err }
 // step it failed at and, where the mail server refused, its reply code. For
 // the log of a mail whose text and addresses mustn't be in it: a server's
 // answer may quote them.
+// Open to the doors as a pure function.
 //
 //zone:door
 func MailFailure(err error) string {
@@ -190,6 +194,7 @@ func MailFailure(err error) string {
 
 // SendLetter sends l: through the SMTP server, or as a file in the wiki's
 // mail folder (SpoolMail).
+// Open to web for its mail, no page.
 //
 //zone:complex 16
 //zone:door web

@@ -29,6 +29,7 @@ import (
 // (wk.Store.Cfg, wk.Store.Settings()) and embedded by the layers above
 // (Access, through it Shared and the rest), the one pointer every layer
 // holds, and never copied: its locks are its own.
+// Open to storetest alone, which is handed a test's.
 //
 //zone:door storetest
 type Store struct {
@@ -41,6 +42,7 @@ type Store struct {
 	// the commits since its last pack, and whether a pack or a join runs
 	// now; its own lock. Read by tests waiting for a pack; whether any
 	// repository packs is PackingNow.
+	// Open to web as git's upkeep, no page.
 	//
 	//zone:door web
 	Packing packing
@@ -173,12 +175,14 @@ type Store struct {
 	// Committed: what a commit git made does in the layers above
 	// (committed), called by Land's hook (landed) under CommitMu, after the
 	// commit. Handed to New; never nil.
+	// Open to accesstest, whose tests see a commit by it.
 	//
 	//zone:door accesstest
 	Committed func(c Commit)
 	// Steps: a test's stop of a write (Land) at a step, a non-nil error
 	// stopping it there; set before the test writes. nil, as in Zonewiki
 	// itself: no stop.
+	// Open to main for adopt's tests alone.
 	//
 	//zone:door main wikitest accesstest
 	Steps func(step Step, l Landing) error
@@ -205,6 +209,7 @@ type Store struct {
 	// came since the last write. on: this process serves the wiki (a
 	// command's commits, a test's, count nothing). seen: each user's last
 	// active day ("": days from before the naming, which pruneUsage drops).
+	// Open as the usage: counts, no page.
 	//
 	//zone:door web
 	UsageStats struct {
@@ -228,6 +233,7 @@ type Store struct {
 
 	// Current: the settings in effect, which Settings() reads; a change
 	// replaces them whole (PutInEffect).
+	// Open as a setting, no page.
 	//
 	//zone:door main web
 	Current atomic.Pointer[Settings]
@@ -235,9 +241,13 @@ type Store struct {
 	// file at most every ReloadEvery) keeps of the file: LastLook, its last
 	// look, and LastStat. settingsErr: why the file's last change wasn't
 	// taken (SettingsError).
+	// Open to wikitest, which changes a test's wiki under it.
 	//
 	//zone:door wikitest
 	ReloadMu sync.Mutex
+	// LastLook: when the reload last looked at the settings file (ReloadMu).
+	// Open to web for its tests alone, which set it.
+	//
 	//zone:door web
 	LastLook    time.Time
 	LastStat    os.FileInfo // the file as last read; nil: there was none
@@ -285,6 +295,7 @@ type Store struct {
 	// among it Data, the wiki's folder. nil in a new wiki: it is set once,
 	// before the wiki answers anything (main, a command, a test's
 	// testWiki).
+	// Open to the doors as a setting, to the helpers for a test's wiki.
 	//
 	//zone:door main web mcp wikitest storetest accesstest
 	Cfg *Config

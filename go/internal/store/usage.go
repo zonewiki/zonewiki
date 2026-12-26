@@ -31,6 +31,7 @@ import (
 const (
 	// UsageDays: how many days of counts are kept, today included, and for
 	// how long a user's last day.
+	// Open to the doors as a constant, which says nothing of a wiki.
 	//
 	//zone:door
 	UsageDays = 56
@@ -39,12 +40,14 @@ const (
 	// that is killed loses the counts of under a minute's use.
 	usageFlushEvery = time.Minute
 	// UsageDateFormat: a day as the counts' file keys it.
+	// Open to the doors as a constant, which says nothing of a wiki.
 	//
 	//zone:door
 	UsageDateFormat = "2006-01-02"
 )
 
 // UsageDay: one day's counts.
+// Open to the doors as a type they are handed or fill.
 //
 //zone:door
 type UsageDay struct {
@@ -83,6 +86,8 @@ type usageCounts struct {
 func (st *Store) usageDir() string { return st.StatePath("usage") }
 
 // StartUsage: the server counts from here on.
+// Open to main for the server's start, to web for its tests alone, which
+// count as a serving process does.
 //
 //zone:door main web
 func (st *Store) StartUsage() {
@@ -94,6 +99,7 @@ func (st *Store) StartUsage() {
 // LoadUsage reads the files once per data folder; the caller holds the
 // lock. A file that can't be read starts empty: counts are no reason to
 // refuse anyone.
+// Open as the usage: counts, no page.
 //
 //zone:door web
 func (st *Store) LoadUsage() {
@@ -132,6 +138,7 @@ func readUsageFile(path string, into any) bool {
 }
 
 // CountUsage adds to today's counts, where this process serves the wiki.
+// Open as the usage: counts, no page.
 //
 //zone:door web mcp
 func (st *Store) CountUsage(count func(d *UsageDay)) {
@@ -159,6 +166,7 @@ func (st *Store) usageToday() *UsageDay {
 // UsageActive: user asked for something today (signed in, or through their
 // assistant): the day's people go up by one the first time, and the day is
 // the user's last. A visitor is nobody.
+// Open as the usage: counts, no page.
 //
 //zone:door web mcp
 func (st *Store) UsageActive(user string) {
@@ -200,6 +208,7 @@ func (st *Store) usageCommit(message commitwords.Subject, changed []string) {
 // FlushUsageSoon writes the counts when they changed and the last write is
 // usageFlushEvery ago: at the end of a request, so nothing runs for it
 // while nobody asks.
+// Open as the usage: counts, no page.
 //
 //zone:door web
 func (st *Store) FlushUsageSoon() {
@@ -214,6 +223,7 @@ func (st *Store) FlushUsageSoon() {
 // FlushUsage writes both files, without the days and the users past
 // UsageDays and the users the wiki no longer has. A failure is logged once,
 // and the counts stay in memory for the next try.
+// Open as the usage: counts, no page.
 //
 //zone:door web
 func (st *Store) FlushUsage() {
@@ -266,6 +276,7 @@ func (st *Store) pruneUsage() {
 }
 
 // UsageFirstDay: the oldest day kept.
+// Open as the usage: counts, no page.
 //
 //zone:door web
 func (st *Store) UsageFirstDay() string {

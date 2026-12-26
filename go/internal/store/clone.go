@@ -278,6 +278,7 @@ func cloneBranchCommits(ctx context.Context, r gitrepo.Repo, branch string, ids 
 // CloneRefused writes the advertisement that refuses a clone with why,
 // which git prints as "remote error: <why>": the service header, a
 // flush and one pkt "ERR <why>" (why on one line).
+// Open to the doors for the /git/ door, which writes it.
 //
 //zone:door
 func CloneRefused(out io.Writer, why string) error {
@@ -291,6 +292,7 @@ func CloneRefused(out io.Writer, why string) error {
 // (why on one line), where git reads its first line of the pack's
 // answer. (CloneRefused's service header would be a protocol error
 // there, and the words would be lost.)
+// Open to the doors for the /git/ door, which writes it.
 //
 //zone:door
 func ClonePackRefused(out io.Writer, why string) error {

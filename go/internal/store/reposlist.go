@@ -28,24 +28,35 @@ import (
 
 // ReposListName: the list's file in .zone; its lock is the name with
 // .lock.
+// Open to the doors for who reads the list or adds to it (ListRepos).
 //
 //zone:door
 const ReposListName = "repos"
 
 // How a repository on the list came (RepoMade.How).
 const (
+	// RepoByFormat: Zonewiki 0.9's change to format 4 put it in place; read,
+	// written no more. Open to the doors as a word of the list.
+	//
 	//zone:door
-	RepoByFormat = "format" // Zonewiki 0.9's change to format 4 put it in place; read, written no more
-	repoByStart  = "start"  // a new wiki's start made main's
-	repoByWrite  = "write"  // the server made it with its space (0.9.0: on its first write)
+	RepoByFormat = "format"
+	repoByStart  = "start" // a new wiki's start made main's
+	repoByWrite  = "write" // the server made it with its space (0.9.0: on its first write)
+	// RepoByAdopt: zonewiki space adopt took a folder's history in. Open to
+	// the doors as a word of the list.
+	//
 	//zone:door
-	RepoByAdopt = "adopt" // zonewiki space adopt took a folder's history in
+	RepoByAdopt = "adopt"
+	// RepoByImport: the import brought it from the archive. Open to the doors
+	// as a word of the list.
+	//
 	//zone:door
-	RepoByImport = "import" // the import brought it from the archive
+	RepoByImport = "import"
 )
 
 // RepoMade: one line of the list: the store's key, how its repository
 // came (RepoBy…) and its first commit ("" where git kept no history).
+// Open to the doors for who reads the list or adds to it (ListRepos).
 //
 //zone:door
 type RepoMade struct {
@@ -200,6 +211,8 @@ func repoKeyOK(key string) bool { return key == place.MainSpaceName || place.IsS
 // written whole (WriteDurable) under the list's lock
 // (.zone/repos.lock), which the caller takes inside the settings lock it
 // holds (LockSettings, ShareSettings), never the other way round.
+// Open to the doors as the list's one writer, for who holds the settings
+// lock.
 //
 //zone:door
 func ListRepos(data string, whole bool, made ...RepoMade) error {

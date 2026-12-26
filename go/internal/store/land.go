@@ -30,6 +30,8 @@ import (
 // both: files written above the store (the import's uploads, until
 // B6.2b) committed with the writes, never taken back (gitstore's
 // Options.Also); never with Draft.
+// Open to tests and their helpers alone, which land a test's pages or stop
+// a landing.
 //
 //zone:door main_test wikitest storetest accesstest
 type Landing struct {
@@ -66,6 +68,10 @@ type Step = storage.Step
 const (
 	StepWrite = storage.StepWrite
 	StepSync  = storage.StepSync
+	// StepCommit: the write placed and synced, its commit not yet made. Open
+	// to the test helpers alone, which stop a landing there or refuse its
+	// commit.
+	//
 	//zone:door wikitest accesstest
 	StepCommit = storage.StepCommit
 	StepTell   = storage.StepTell
@@ -106,6 +112,7 @@ const landBusyTries = 3
 // A test's stop (Steps) at sync or commit is such a failure; at tell git
 // has committed: the drafts are forgotten and the commit counted, only
 // the hook is skipped, the stop logged and nil returned.
+// Open to the test helpers alone, which put a test's files in its wiki.
 //
 //zone:door wikitest storetest accesstest
 func (st *Store) Land(l Landing) (sha string, err error) {
@@ -132,6 +139,7 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 // elsewhere is refused first (landWaits); a sequence's own parts and
 // the start land by landWrites, past it. Before that, one in a store an
 // open space's deletion holds back (spaceWaits).
+// Open to the test helpers alone, which put a test's files in its wiki.
 //
 //zone:door accesstest
 func (st *Store) LandWrites(ctx context.Context, l Landing) (storage.Landed, error) {

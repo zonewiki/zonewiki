@@ -4,11 +4,11 @@ import "slices"
 
 // storeGrants: the words a //zone:door mark in package store may have, each
 // with who may then name the marked name as store.X; a mark without a word
-// opens it to every folder. Why a name is open is said in its doc comment;
-// here is what each word is for. No name that makes, opens or writes a store
-// is open to every door, and the package exports no variable
-// (TestTheDoorsListsHold/Store), so a door can't write the store's state
-// through one.
+// opens it to every folder. Why a name is open its doc comment says, which
+// a marked name must have; here is what each word is for. No name that
+// makes, opens or writes a store is open to every door, and the package
+// exports no variable (TestTheDoorsListsHold/Store), so a door can't write
+// the store's state through one.
 var storeGrants = []doorsGrant{
 	// Package main, its tests included: what its commands ask with no Store of
 	// their own, and the opener it sets once at its start (UseStore), not the
@@ -40,11 +40,16 @@ var storeGrants = []doorsGrant{
 // storeMemberGrants: the same for the fields and methods of Store, which the
 // web and the tools use too (wk.Store.X). Each says who uses it: a member
 // has no mark without a word. One is opened only if it gives no access (a
-// setting, a stamp, a fact of git), or to tests' helpers.
-var storeMemberGrants = slices.Concat(storeGrants, []doorsGrant{
+// setting, a stamp, a fact of git), or to tests' helpers. Only the words a
+// member has are here: one for another folder is a decision of its own.
+var storeMemberGrants = []doorsGrant{
+	{list: "main", dir: "."},
 	{list: "web", dir: "internal/web"},
 	{list: "mcp", dir: "internal/mcp"},
-})
+	{list: "wikitest", dir: "internal/wiki/wikitest"},
+	{list: "storetest", dir: "internal/store/storetest"},
+	{list: "accesstest", dir: "internal/access/accesstest"},
+}
 
 // storeLayerFolders: the store and the layers above it, which hold the
 // one store and may name all of package store.

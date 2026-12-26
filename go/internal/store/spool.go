@@ -38,6 +38,7 @@ const reportSpoolMax = SpoolMax / 10
 // headers; the first four fields are all Zonewiki says, but in a problem
 // report (web's report.go), which has a reply address and may have a
 // picture. Any other mail's file has the four alone.
+// Open to the doors as a type they are handed or fill.
 //
 //zone:door
 type SpooledMail struct {

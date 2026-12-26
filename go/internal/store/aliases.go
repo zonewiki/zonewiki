@@ -10,6 +10,7 @@ import (
 
 type (
 	// Settings: the settings file as read, package people's.
+	// Open to storetest for the settings a test's store runs on.
 	//
 	//zone:door storetest
 	Settings = people.Settings

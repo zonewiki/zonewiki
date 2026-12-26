@@ -48,6 +48,7 @@ const mainStore = storage.StoreKey(place.MainSpaceName)
 // outerRepo, doesn't see it once the space has its .git). Said once, for
 // the root; for a new one in rootRepoNoWiki's words. An error too where the format file or the .git can't be
 // looked at.
+// Open to main, whose commands ask whether they may go on: no page.
 //
 //zone:door main
 func (st *Store) RootRepoError() error {
@@ -96,6 +97,8 @@ func rootRepoNoWiki(dir string, names []string) error {
 // SQLite) startWhole's; a lost guard put back (keepFormatGuard); s put in effect and the stores read
 // (StartStores), each root entry no store's said in the log (logNoOnes).
 // Its error stops the start.
+// Open to main for a start by who runs it on the host, to the helpers for
+// a test's.
 //
 //zone:door main wikitest storetest
 func (st *Store) StartFolder(s *Settings) error {

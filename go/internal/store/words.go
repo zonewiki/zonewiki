@@ -10,11 +10,13 @@ import (
 )
 
 // TrimNewlines: s without the newlines at its end.
+// Open to the doors as a pure function.
 //
 //zone:door
 func TrimNewlines(s string) string { return strings.TrimRight(s, "\n") }
 
 // Itoa: n in decimal, for text put together of strings.
+// Open to the doors as a pure function.
 //
 //zone:door
 func Itoa(n int) string { return strconv.Itoa(n) }

@@ -25,6 +25,8 @@ import (
 // DBName: the SQLite store's database in the wiki's folder, beside .zone
 // (the database is content, .zone is local); SQLite keeps its -wal and
 // -shm files beside it (DBFiles).
+// Open to tests and their helpers alone: adopt's plant it to be refused,
+// those on the SQLite store find the database by it.
 //
 //zone:door main_test wikitest storetest accesstest sqlite_test
 const DBName = "wiki.db"
@@ -38,6 +40,7 @@ func DBFiles() []string { return []string{DBName, DBName + "-wal", DBName + "-sh
 // LoadConfig) and how it is opened (Open): on its database db (DBName in
 // the wiki's folder), holding to rules, synced at every write where sync
 // (Config.Sync).
+// Open to main and storetest as what UseStore takes.
 //
 //zone:door main storetest sqlite_test
 type Opener struct {
@@ -193,6 +196,7 @@ func closeStore(s any) {
 // and forgotten (the next OpenPages opens it again), so that the wiki's
 // folder can go (Wiki.Settle, at the end of a test or the process). The
 // git store holds nothing open: nothing to do.
+// Open to storetest, which closes the pages so that they open wrapped.
 //
 //zone:door storetest
 func (st *Store) ClosePages() {
@@ -270,6 +274,7 @@ func (st *Store) Side() any {
 // .zone-format, DBFiles and an empty _assets: it would serve an empty
 // wiki beside the pages. A folder (or file) that can't be looked at is
 // refused too, never read as nothing there.
+// Open to main, whose commands ask whether they may go on: no page.
 //
 //zone:door main
 func (st *Store) OtherStoreError() error {

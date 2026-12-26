@@ -73,6 +73,8 @@ var errNotToMake = errors.New("no space or user that has a folder lists it any m
 // list (MakeStore, MakeStores), those missing now first. For the start of
 // a server alone, once what an earlier run left is finished; HomesMade
 // isn't called: the start does that itself, in its order (MakeReady).
+// Open to storetest, which turns a test's wiki to what a start makes of
+// it.
 //
 //zone:door storetest
 func (st *Store) KeepStoresMade() {
@@ -115,6 +117,8 @@ func isHome(key storage.StoreKey) bool {
 // makeFailures in a row end the round, the log saying how many it left. A
 // space that ended meanwhile is passed over. HomesMade is called at its end
 // where it made a home. Nothing before KeepStoresMade.
+// Open to storetest, which turns a test's wiki to what a start makes of
+// it.
 //
 //zone:door storetest
 func (st *Store) MakeStores() {

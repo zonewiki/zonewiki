@@ -21,6 +21,8 @@ import (
 // error), "init" (git init fails: Cause git's words) or "git" (a later git
 // step); Err its words, which
 // name no caller's step, so a caller may say them in its own.
+// Open to the doors for a space's repository made with no Store, as adopt
+// and storetest make theirs.
 //
 //zone:door
 type RepoMakeError struct {
@@ -38,6 +40,8 @@ func (e *RepoMakeError) Unwrap() error { return e.Err }
 // SpaceRepoRun: how MakeSpaceRepo runs what it does. Git runs git in the
 // folder with env added (nil Git: no git on this host, so the folder is
 // all that is made).
+// Open to the doors for a space's repository made with no Store, as adopt
+// and storetest make theirs.
 //
 //zone:door
 type SpaceRepoRun struct {
@@ -61,6 +65,8 @@ func zonewikiCommitter(at int64) []string {
 // SpaceHistoryStarted, the key in a trailer, so no two repositories
 // share a sha). Its first sha, "" without git. A *RepoMakeError for a
 // failure.
+// Open to the doors for a space's repository made with no Store, as adopt
+// and storetest make theirs.
 //
 //zone:door
 func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) {

@@ -259,6 +259,8 @@ type Repository struct {
 // Repositories: the wiki's repositories, in the order of their keys
 // (storeKeys): the one at the wiki's folder of a wiki kept whole. An
 // error where the table refuses (tableErr): never none.
+// Open to main for the export, which clones them, to storetest for a
+// test's.
 //
 //zone:door main storetest
 func (st *Store) Repositories() ([]Repository, error) {
@@ -308,6 +310,8 @@ func (st *Store) StoreOf(rel string) (storage.StoreKey, string, bool) {
 // the one key "" of a router that can't tell its stores (Router.Keys)
 // would have it. That the stores can be read it doesn't say: what then
 // asks the store gets its error.
+// Open to main, whose commands ask whether they may go on, to storetest
+// for which store the tests run on.
 //
 //zone:door main storetest
 func (st *Store) KeptWhole() bool { return openStore != nil }

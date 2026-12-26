@@ -20,6 +20,7 @@ import (
 )
 
 // NewToken: an MCP token, 32 random bytes as hex.
+// Open to the doors as it asks no Store.
 //
 //zone:door
 func NewToken() string {
@@ -30,6 +31,8 @@ func NewToken() string {
 
 // StateIgnoreName: the file in .zone/ that keeps it out of a repository
 // around the wiki (IgnoreState).
+// Open to main for the import, which passes over it in a folder it wants
+// empty.
 //
 //zone:door main
 const StateIgnoreName = ".gitignore"
