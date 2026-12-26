@@ -129,5 +129,7 @@ def test_a_late_answer_leaves_the_next_dialog_alone(alice, write, fault):  # noq
         for route in sent:
             route.continue_()
         assert all(route.request.response().ok for route in sent)
+        if write.taken:
+            expect(alice.get_by_text(write.taken)).to_be_visible(timeout=patience(write, fault))
     settle(alice)
     assert alice.evaluate(HOLDS_JS) == before

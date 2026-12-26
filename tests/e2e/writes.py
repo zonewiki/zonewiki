@@ -29,7 +29,8 @@ class Write:
     answer. field: where typed is to be found after a fault. other opens
     another dialog once this one was closed (None: the write has no dialog),
     with something typed in it. undo: the write is an Undo's, so that Undo is
-    offered again. sends: how many requests one press makes. bugs: what is
+    offered again. sends: how many requests one press makes. taken: what the
+    page says of the write taken late, where it can't show it. bugs: what is
     known to go wrong, by fault ("refused",
     "no answer", "refused late", "taken late")."""
     name: str
@@ -43,6 +44,7 @@ class Write:
     other: Callable[[Any], None] | None = None
     undo: bool = False
     sends: int = 1
+    taken: str = ""
     bugs: dict[str, str] = with_default(default_factory=dict)
 
 
@@ -253,7 +255,7 @@ WRITES = [
     Write("a list's settings", "js/tasksettings.js", "/api/tasks/settings", on_team(list_settings), button("Save"),
           "The settings couldn’t be saved.", typed="#garden", field=lambda page: page.locator("#task-settings-new"),
           other=lambda page: list_settings(page, "#another"),
-          bugs={"taken late": "the page loads again over the next dialog"}),
+          taken="The settings are saved: reload the page to see them."),
     Write("an import", "js/tasksettings.js", "/api/tasks/import", on_team(pick_import), button("Import"),
           "The tasks couldn’t be imported.", typed="garden", field=lambda page: page.locator("#task-import-tag"),
           other=lambda page: pick_import(page, "Bread", "another")),

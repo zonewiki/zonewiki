@@ -57,6 +57,15 @@ export function showNotice(msg) {
   setTimeout(() => el.remove(), 4000);
 }
 
+// The page again by go(), for what was just saved or changed: true. Not over
+// a dialog but `asker`, the one the save was sent from (null: it asks anew by
+// now), or what is typed there would go: then `words` say it, and false.
+export function loadAgain(asker, words, go) {
+  if ([...document.querySelectorAll('dialog[open]')].every(d => d === asker)) { go(); return true; }
+  showNotice(`${words}: reload the page to see them.`);
+  return false;
+}
+
 // A write that moves a task or a list to another space is asked first
 // (Moving a task or a list to another space in docs/spec/tasks.md): the
 // server answers 409 with its question, the yes and, from batch-update, the

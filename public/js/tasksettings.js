@@ -14,7 +14,7 @@
 import { whyNot } from './pagewrite.js';
 import { closeOnBackdropClick, sendJson } from './util.js';
 import { cleanList as listName } from './mdtext.js';
-import { showNotice } from './taskutil.js';
+import { loadAgain, showNotice } from './taskutil.js';
 import { refreshDueBadge } from './chrome.js';
 
 // The params of a [[tasks: …]] as written, a Map in their order, as
@@ -333,7 +333,7 @@ export function initTaskSettings(app) {
       if (!message) {
         // The new defaults count from now: what this tab remembered goes.
         app.forgetSession();
-        location.reload();
+        loadAgain(was === asked ? dialog : null, 'The settings are saved', () => location.reload());
         return;
       }
     } catch (_) { message = 'The settings couldn’t be saved.'; }
