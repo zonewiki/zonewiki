@@ -405,14 +405,14 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 // sayLostWiki: what user add says after the first user of a named wiki
 // that lost its users' file: that the links from before ended, where there
 // were any (links), and where the main space lets no user in, as its list
-// was lost too or named only who is gone (MainSpaceNoOnes, asked after the
-// save): it is no one's until the host writes who is in it, never opened
-// here.
+// was lost too, named only who is gone or can't be looked at
+// (MainSpaceNoOnes, asked after the save): it is no one's until the
+// host writes who is in it, never opened here.
 func (c *userCommand) sayLostWiki(wk *wiki.Wiki, links int) {
 	if links > 0 {
 		fmt.Fprintf(c.stdout, "The wiki had lost its users: this ended every invite and reset link from before (%d). Make new ones for who still needs one.\n", links)
 	}
-	noOnes, there := wk.Spaces.MainSpaceNoOnes(c.f.Text())
+	noOnes, there, err := wk.Spaces.MainSpaceNoOnes(c.f.Text())
 	if !noOnes {
 		return
 	}
@@ -420,12 +420,16 @@ func (c *userCommand) sayLostWiki(wk *wiki.Wiki, links int) {
 	for _, e := range people.MainFirstList() {
 		words = append(words, e.String())
 	}
-	why := "isn't there"
-	if there {
+	why, do := "isn't there", "Write"
+	switch {
+	case err != nil:
+		why = fmt.Sprintf("can't be looked at (%v)", err)
+		do = "Mend that (its folder, its owner, the disk) and look into it; only where it isn't there or lets no user in, write"
+	case there:
 		why = "lets no user in"
 	}
-	fmt.Fprintf(c.stdout, "%s %s: the main space is no one's, and no one sees it. Write who is in it into that file, "+
-		"as a new wiki has it (members = %s) or narrower.\n", people.SpaceFileName(place.MainSpaceFile), why, strings.Join(words, ", "))
+	fmt.Fprintf(c.stdout, "%s %s: the main space is no one's, and no one sees it. %s who is in it into that file, "+
+		"as a new wiki has it (members = %s) or narrower.\n", people.SpaceFileName(place.MainSpaceFile), why, do, strings.Join(words, ", "))
 }
 
 // setAddedRole: the role of a user added (add), the first one an admin

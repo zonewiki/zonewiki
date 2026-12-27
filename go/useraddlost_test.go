@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
@@ -269,6 +270,17 @@ func userAddLostNoOnes(t *testing.T) {
 func TestUserAddAfterLostSettingsSaysTheMainSpaceIsNoOnes(t *testing.T) {
 	userAddLostSkip(t)
 	userAddLostNoOnes(t)
+	dir := t.TempDir() // the look at the file fails: said so, not that it is there or isn't
+	wk := userAddLostStarted(t, dir, "")
+	spaces := filepath.Join(dir, people.StateDirName, people.SpaceFilesDir)
+	if err := errors.Join(os.RemoveAll(spaces), os.WriteFile(spaces, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	(&userCommand{f: settingsfile.Empty(), stdout: &out}).sayLostWiki(wk, 0)
+	if said := out.String(); !strings.Contains(said, people.SpaceFileName(place.MainSpaceFile)+" can't be looked at (") || strings.Contains(said, " lets no user in: ") {
+		t.Errorf("a file that can't be looked at: %q", said)
+	}
 }
 
 // A folder that holds a git repository at its root and nothing else,

@@ -7,6 +7,7 @@
 package access
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -501,19 +502,22 @@ func cutOffAtEnd(f *os.File) bool {
 // has no line of it: a write of it cut off by a kill (before writes were
 // whole), as its line follows a whole write (editSpaceFile). One the log
 // has was written whole once, so emptied since by someone, whose word it
-// is; as is one where the log, or a line of it, can't be read.
-func (ac *Access) SpaceFileCutOff(name string) bool {
-	if !people.SpaceFileEmpty(ac.StatePath(people.SpaceFilesDir, name)) {
-		return false
+// is; as is one where a line of the log says no space, and what is no
+// file (a link, a folder). An error where the file (one gone meanwhile
+// too) or the log can't be read: whether it was cut off isn't known.
+func (ac *Access) SpaceFileCutOff(name string) (bool, error) {
+	path := ac.StatePath(people.SpaceFilesDir, name)
+	if st, err := os.Lstat(path); err != nil || !st.Mode().IsRegular() {
+		return false, err
 	}
-	f, err := os.Open(ac.StatePath(people.SpacesLogName))
-	if errors.Is(err, os.ErrNotExist) {
-		return true
-	} else if err != nil {
-		return false
+	if empty, err := people.SpaceFileEmpty(path); err != nil || !empty {
+		return false, err
 	}
-	defer f.Close()
-	return !people.SpacesLogMayName(f, name)
+	log, err := os.ReadFile(ac.StatePath(people.SpacesLogName))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
+	return !people.SpacesLogMayName(bytes.NewReader(log), name), nil
 }
 
 // WriteMainSpace: the main space's first list (MainFirstList), written
@@ -528,17 +532,9 @@ func (ac *Access) SpaceFileCutOff(name string) bool {
 // test, before anyone asks it.
 //
 //zone:door
-func (ac *Access) WriteMainSpace(by string) error { return ac.WriteMainSpaceAtStart(by, false) }
-
-// WriteMainSpaceAtStart: WriteMainSpace, an empty file a cut-off write
-// left written over where mendEmpty (WriteMainSpaceUntaken).
-func (ac *Access) WriteMainSpaceAtStart(by string, mendEmpty bool) error {
-	if _, err := os.Lstat(ac.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); err == nil && !(mendEmpty && ac.SpaceFileCutOff(place.MainSpaceFile)) ||
-		err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
+func (ac *Access) WriteMainSpace(by string) error {
 	defer ac.TakeSpacesNow()
-	return ac.WriteMainSpaceUntaken(by, mendEmpty)
+	return ac.WriteMainSpaceUntaken(by, false)
 }
 
 // WriteMainSpaceUntaken: WriteMainSpace, not taken up: for the naming
@@ -551,22 +547,33 @@ func (ac *Access) WriteMainSpaceAtStart(by string, mendEmpty bool) error {
 // again, and said. Anywhere else, and
 // where the log has the file, an empty file is someone's doing, left as it
 // is, no one's, which the log says (logUnread). A file that can't be
-// looked at (its folder not one) is an error.
+// looked at (its folder not one), or not read to see whether it was cut
+// off, is an error, never taken for one there or for none. A file someone
+// wrote since the look, as the write finds it under its lock, is left as
+// it is too.
 func (ac *Access) WriteMainSpaceUntaken(by string, mendEmpty bool) error {
-	if _, err := os.Lstat(ac.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err // a file that can't be looked at is no file there
+	there, err := ac.SpaceFileThere(place.MainSpaceFile)
+	if err != nil {
+		return err
 	}
-	cutOff := mendEmpty && ac.SpaceFileCutOff(place.MainSpaceFile)
-	if ac.MainSpaceFileThere() && !cutOff {
-		return nil
+	if there {
+		if !mendEmpty {
+			return nil
+		}
+		if cutOff, err := ac.SpaceFileCutOff(place.MainSpaceFile); err != nil || !cutOff {
+			return err
+		}
 	}
-	if cutOff {
-		oplog.Logf("%s is empty, as a write of it cut off leaves it: written again with the main space's first list, %s",
-			people.SpaceFileName(place.MainSpaceFile), strings.Join(EntryWords(people.MainFirstList()), ", "))
-	}
-	words := EntryWords(people.MainFirstList())
+	words := strings.Join(EntryWords(people.MainFirstList()), ", ")
 	return ac.EditSpaceFile(by, place.MainSpaceFile, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) error {
-		f.Set("", "members", strings.Join(words, ", "))
+		if f.Text() != "" || was.Broken != "" && !there { // was.Broken: an empty one
+			return nil
+		}
+		if there {
+			oplog.Logf("%s is empty, as a write of it cut off leaves it: written again with the main space's first list, %s",
+				people.SpaceFileName(place.MainSpaceFile), words)
+		}
+		f.Set("", "members", words)
 		line.Diff(was, people.MainFirstList())
 		return nil
 	})
@@ -606,12 +613,4 @@ func EntryWords(entries []people.SpaceEntry) []string {
 		words[i] = e.String()
 	}
 	return words
-}
-
-// MainSpaceFileThere: the main space has a file (one that can't be read
-// too, and an empty one), which the naming leaves as it is but an empty
-// one its own cut-off write left (WriteMainSpaceUntaken).
-func (ac *Access) MainSpaceFileThere() bool {
-	_, err := os.Lstat(ac.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
-	return !errors.Is(err, os.ErrNotExist)
 }

@@ -262,8 +262,8 @@ func TestNamingAtReloadRefusesAFormatNotServed(t *testing.T) {
 		if got := spacesFileText(t, wk, wk.FormatPath()); got != format {
 			t.Errorf(".zone/format: %q, want %q", got, format)
 		}
-		if wk.MainSpaceFileThere() {
-			t.Errorf("format %q: the main space's file is written", format)
+		if there, err := wk.SpaceFileThere(place.MainSpaceFile); there || err != nil {
+			t.Errorf("format %q: the main space's file is written: %v, %v", format, there, err)
 		}
 	}
 }

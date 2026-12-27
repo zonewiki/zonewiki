@@ -273,7 +273,8 @@ func TestNamedAccessHostsLinkThatCantBeEnded(t *testing.T) {
 }
 
 // The main space is no one's where its file as it is now takes in none of
-// the settings' users: not there, unread, or naming others alone.
+// the settings' users: not there, unread, or naming others alone; a look
+// at it that fails is said, not taken for a file there.
 func TestNamedAccessMainSpaceNoOnes(t *testing.T) {
 	t.Parallel()
 	for file, want := range map[string][2]bool{
@@ -284,8 +285,15 @@ func TestNamedAccessMainSpaceNoOnes(t *testing.T) {
 		if file != "(none)" {
 			spacesWriteSpace(t, wk, "main", file)
 		}
-		if noOnes, there := wk.MainSpaceNoOnes(naming4Alice("")); noOnes != want[0] || there != want[1] {
-			t.Errorf("%q: no one's %v, there %v; want %v", file, noOnes, there, want)
+		if noOnes, there, err := wk.MainSpaceNoOnes(naming4Alice("")); noOnes != want[0] || there != want[1] || err != nil {
+			t.Errorf("%q: no one's %v, there %v, %v; want %v", file, noOnes, there, err, want)
 		}
+	}
+	wk := spacesNamingWiki(t, store.ReposFormat, true)
+	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir), nil, 0o600); err != nil { // a file in the folder's place
+		t.Fatal(err)
+	}
+	if noOnes, _, err := wk.MainSpaceNoOnes(naming4Alice("")); !noOnes || err == nil {
+		t.Errorf("a file that can't be looked at: no one's %v, %v; want an error", noOnes, err)
 	}
 }

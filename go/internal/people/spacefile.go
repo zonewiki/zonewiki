@@ -205,10 +205,11 @@ const MsgSpaceNoFile = "it is a link, a folder or a device, not a file: put the 
 // before them or not.
 func blank(text string) bool { return strings.TrimSpace(strings.TrimPrefix(text, "\ufeff")) == "" }
 
-// SpaceFileEmpty: the file at path is there and empty (spaces aside).
-func SpaceFileEmpty(path string) bool {
+// SpaceFileEmpty: the file at path is empty (spaces aside); an error where
+// it can't be read, one that isn't there too.
+func SpaceFileEmpty(path string) (bool, error) {
 	b, err := os.ReadFile(path)
-	return err == nil && strings.TrimSpace(string(b)) == ""
+	return err == nil && strings.TrimSpace(string(b)) == "", err
 }
 
 // ParseSpace: the space name as a file's text says it; what can't be read

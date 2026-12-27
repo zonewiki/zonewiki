@@ -103,8 +103,10 @@ func TestReadSpace(t *testing.T) {
 	if sp := ReadSpace(filepath.Join(dir, "dev"), "dev"); sp.Broken != "" || sp.Title != "Dev Team" || len(sp.Entries) != 1 {
 		t.Errorf("dev: %+v", sp)
 	}
-	if !SpaceFileEmpty(filepath.Join(dir, "empty")) || SpaceFileEmpty(filepath.Join(dir, "dev")) || SpaceFileEmpty(filepath.Join(dir, "nosuch")) {
-		t.Error("SpaceFileEmpty")
+	for name, want := range map[string][2]bool{"empty": {true, false}, "dev": {false, false}, "nosuch": {false, true}} {
+		if empty, err := SpaceFileEmpty(filepath.Join(dir, name)); empty != want[0] || (err != nil) != want[1] {
+			t.Errorf("SpaceFileEmpty of %s: %v, %v", name, empty, err)
+		}
 	}
 	if sp := ParseSpace("x", "members = bob\nended = private\n"); sp.Broken == "" || !sp.MayBeErased || sp.Ended || sp.Erased || len(sp.Entries) != 0 {
 		t.Errorf("ended = private: %+v", sp)

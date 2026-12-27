@@ -5,10 +5,13 @@ package access
 // own and a space's guide as its owners', and the 👥 mark.
 
 import (
+	"errors"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -155,9 +158,10 @@ func TestWithinTheMainSpaceGoesByItsList(t *testing.T) {
 
 // An empty file of the main space is a cut-off write, which the naming
 // writes again with everyone's list, only where the log surely has no line
-// of it: not where the log, or a line of it, can't be read.
+// of it: not where a line of it can't be read; where the log or the file
+// can't be read it is an error, and the naming writes nothing and stops.
 func TestMainsEmptyFileIsCutOffOnlyWhereTheLogTells(t *testing.T) {
-	for log, want := range map[string]bool{
+	for log, want := range map[string]bool{ // false for "a folder": an error
 		"":                                   true,
 		`{"space":"dev"}` + "\n":             true,
 		`{"space":"main"}` + "\n":            false,
@@ -179,8 +183,93 @@ func TestMainsEmptyFileIsCutOffOnlyWhereTheLogTells(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := ac.SpaceFileCutOff(place.MainSpaceFile); got != want {
-			t.Errorf("%q: cut off %v, want %v", log, got, want)
+		if got, err := ac.SpaceFileCutOff(place.MainSpaceFile); got != want || (err != nil) != (log == "a folder") {
+			t.Errorf("%q: cut off %v, %v, want %v", log, got, err, want)
+		}
+		if log != "a folder" {
+			continue
+		}
+		if err := ac.WriteMainSpaceUntaken("", true); err == nil {
+			t.Error("an empty file beside a log that can't be read: the naming goes on")
+		}
+		main := ac.StatePath(people.SpaceFilesDir, place.MainSpaceFile)
+		if b, err := os.ReadFile(main); err != nil || len(b) != 0 {
+			t.Errorf("written over: %q, %v", b, err)
+		}
+		if err := errors.Join(os.Remove(path), os.Chmod(main, 0)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.ReadFile(main); err == nil {
+			t.Skip("permissions aren't enforced here (root)")
+		}
+		if err := ac.WriteMainSpaceUntaken("", true); err == nil {
+			t.Error("a file that can't be read to see whether it was cut off: the naming goes on")
+		}
+	}
+}
+
+// The naming takes no failed look at the main space's file for a file
+// there: where it says all is well, the file is there. Its folder is closed
+// and opened all the while, so also between two looks of it.
+func TestMainsFirstListIsThereWhereTheNamingGoesOn(t *testing.T) {
+	ac := spacesWiki(t)
+	spaceFileReadDir(t, ac)
+	dir, main := ac.StatePath(people.SpaceFilesDir), ac.StatePath(people.SpaceFilesDir, place.MainSpaceFile)
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				_ = errors.Join(os.Chmod(dir, 0o700), os.Chmod(dir, 0))
+			}
+		}
+	}()
+	defer func() { close(stop); <-stopped }()
+	told := func(do func(string) error) (err error) { // do's answer with the folder open
+		for err = do(main); errors.Is(err, os.ErrPermission); err = do(main) {
+			runtime.Gosched()
+		}
+		return err
+	}
+	for range 5000 {
+		if err := told(os.Remove); err != nil && !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		if ac.WriteMainSpaceUntaken("", true) != nil {
+			continue
+		}
+		if err := told(func(path string) error { _, err := os.Lstat(path); return err }); err != nil {
+			t.Fatalf("the naming goes on without the file: %v", err)
+		}
+	}
+}
+
+// A list someone writes between the naming's look and its write is left as
+// it is, never the first list written over it, which would let everyone in.
+func TestMainsFirstListIsNotWrittenOverOneMadeMeanwhile(t *testing.T) {
+	for _, text := range []string{"members = frank:owns\n", ""} {
+		ac := spacesWiki(t)
+		main := ac.StatePath(people.SpaceFilesDir, place.MainSpaceFile)
+		_ = os.Remove(main)
+		_, unlock, err := ac.LockSpaceFile(place.MainSpaceFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- ac.WriteMainSpaceUntaken("", true) }()
+		time.Sleep(50 * time.Millisecond) // it looked, and waits for the lock; later it finds the file at its look
+		if err := os.WriteFile(main, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		unlock()
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(main); string(b) != text {
+			t.Errorf("%q is written over: %q", text, b)
 		}
 	}
 }

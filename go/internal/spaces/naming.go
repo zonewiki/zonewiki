@@ -105,18 +105,19 @@ func (sps *Spaces) ReadyForFirstUser(read string) (lost bool, links int, err err
 
 // MainSpaceNoOnes: whether the main space, by its file as it is now, lets
 // in none of the users the settings text names, a file that can't be read
-// too; there: it has a file. For what zonewiki user add says once it
+// too; there: it has a file, err: whether it has can't be told. For what zonewiki user add says once it
 // saved the first user of a wiki that lost its users' file: the save took
 // out the entry of an earlier user of that name.
-func (sps *Spaces) MainSpaceNoOnes(text string) (noOnes, there bool) {
+func (sps *Spaces) MainSpaceNoOnes(text string) (noOnes, there bool, err error) {
 	s := sps.WithSpaceFiles(SettingsOf(text))
 	list, _ := s.MembersIn(place.Everyone())
 	for name := range s.Users {
 		if list.UserIn(s, name) {
-			return false, true
+			return false, true, nil
 		}
 	}
-	return true, sps.MainSpaceFileThere()
+	there, err = sps.SpaceFileThere(place.MainSpaceFile)
+	return true, there, err
 }
 
 // endAccessFromBefore: every user's connection and every admin's link
