@@ -673,78 +673,67 @@ func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
 	return []string{"Not committed yet (edited in the browser or on disk): " + strings.Join(pending, ", ")}
 }
 
+// mentionsSaid: recentChanges' line of the pages that mention the user and
+// that they haven't opened since (news's mentions.go): what their Updates
+// says, for an assistant asked what is new. Its reading the page is no look
+// of theirs. None where there are none, or where one folder was asked for.
+func (tl *Tools) mentionsSaid(user asker.Asker, under string) []string {
+	mentions := tl.wk.News.MentionsFor(user)
+	if len(mentions) == 0 || under != "" {
+		return nil
+	}
+	var named []string
+	for _, m := range mentions {
+		named = append(named, m.Slug+" (by "+m.By+", "+m.At.In(tl.wk.Store.Zone()).Format("2006-01-02 15:04")+")")
+	}
+	return []string{"Pages that mention the user (@" + user.Name + "), not opened by them since: " + strings.Join(named, ", ")}
+}
+
+// changesNarrowed: what of narrows the wiki's changes to, as recentChanges
+// says it after the word changes; "" for all of them.
+func changesNarrowed(of wiki.ChangesOf) string {
+	said := underWhere(of.Under)
+	switch {
+	case of.Via != "":
+		said = " through " + of.Via + said
+	case of.Assistant:
+		said = " by an assistant" + said
+	}
+	if of.Outside {
+		said = " with text from outside" + said
+	}
+	if of.Watched {
+		said = " to what the user watches" + said
+	}
+	if of.Since != "" {
+		said += " since " + of.Since
+	}
+	return said
+}
+
 // recentChanges: the wiki's latest commits of, as user sees them
 // (WikiChanges, Changes' filters), after the files with changes not
 // committed yet.
-//
-//zone:complex 25
 func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (string, error) {
-	since, under := of.Since, of.Under
 	entries, err := tl.wk.Content.WikiChanges(user, of, limit)
 	if err != nil {
 		return "", historyErr(err)
 	}
-	out := tl.pendingSaid(user, under)
-	// The pages that mention the user and that they haven't opened since
-	// (news's mentions.go): what their Updates says, for an assistant asked what
-	// is new. Its reading the page is no look of theirs.
-	if mentions := tl.wk.News.MentionsFor(user); len(mentions) > 0 && under == "" {
-		var named []string
-		for _, m := range mentions {
-			named = append(named, m.Slug+" (by "+m.By+", "+m.At.In(tl.wk.Store.Zone()).Format("2006-01-02 15:04")+")")
-		}
-		out = append(out, "Pages that mention the user (@"+user.Name+"), not opened by them since: "+strings.Join(named, ", "))
-	}
-	where, when := underWhere(under), ""
-	switch {
-	case of.Via != "":
-		where = " through " + of.Via + where
-	case of.Assistant:
-		where = " by an assistant" + where
-	}
-	if of.Outside {
-		where = " with text from outside" + where
-	}
+	out := tl.pendingSaid(user, of.Under)
+	out = append(out, tl.mentionsSaid(user, of.Under)...)
 	// What the user watches: of those changes only; and in any list, a
 	// change that is news to them says so.
 	fresh := tl.wk.News.FreshFor(user, tl.wk.News.WatchNewsFor(user, nil))
-	if of.Watched {
-		where = " to what the user watches" + where
-		// Of what the asker sees (WatchedItems), as Changes lists it: a
-		// watch of a place it doesn't see is none to it, so the answer
-		// doesn't tell a connection given less that there is one.
-		if len(tl.wk.News.WatchedItems(user)) == 0 {
-			return strings.Join(append(out, "The user watches nothing: watch_page watches a page or a folder for them."), "\n\n"), nil
-		}
-	}
-	if since != "" {
-		when = " since " + since
+	// Of what the asker sees (WatchedItems), as Changes lists it: a
+	// watch of a place it doesn't see is none to it, so the answer
+	// doesn't tell a connection given less that there is one.
+	if of.Watched && len(tl.wk.News.WatchedItems(user)) == 0 {
+		return strings.Join(append(out, "The user watches nothing: watch_page watches a page or a folder for them."), "\n\n"), nil
 	}
 	if len(entries) == 0 {
-		return strings.Join(append(out, "No changes"+where+when+"."), "\n\n"), nil
+		return strings.Join(append(out, "No changes"+changesNarrowed(of)+"."), "\n\n"), nil
 	}
-	var rows []string
-	anyNews := false
-	ct := tl.wk.Content.TasksOfChanges(user, entries, false)
-	for _, e := range entries {
-		var labels []string
-		for _, item := range tl.wk.Content.ChangeItems(e, ct) {
-			switch {
-			case item.Task != "":
-				labels = append(labels, strconv.Quote(item.Label)+" (task "+shortID(item.Task)+")")
-			case item.Href == "/tasks":
-				labels = append(labels, strings.ToLower(item.Label))
-			default:
-				labels = append(labels, item.Label)
-			}
-		}
-		news := ""
-		if fresh != nil && fresh(e) {
-			news, anyNews = " | new", true
-		}
-		rows = append(rows, e.Time+" | "+e.Sha.Short()+" | "+history.CommitWhat(e.Msg, e.CommitMark)+byAuthor(e.Author, e.CommitMark)+" | "+
-			strings.Join(labels, ", ")+news)
-	}
+	rows, anyNews := tl.changeRows(entries, fresh, user)
 	newSays := ""
 	if anyNews {
 		newSays = " | new: a page the user watches, changed since they last looked at it"
@@ -753,9 +742,43 @@ func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (
 	if len(rows) == limit {
 		theLimit = ", the limit"
 	}
-	out = append(out, fmt.Sprintf("Changes%s%s, newest first (%d%s); when | version | what (\"through …\" after it: written by "+
-		"an assistant) | pages and tasks%s:\n", where, when, len(rows), theLimit, newSays)+strings.Join(rows, "\n"))
+	out = append(out, fmt.Sprintf("Changes%s, newest first (%d%s); when | version | what (\"through …\" after it: written by "+
+		"an assistant) | pages and tasks%s:\n", changesNarrowed(of), len(rows), theLimit, newSays)+strings.Join(rows, "\n"))
 	return strings.Join(out, "\n\n"), nil
+}
+
+// changeRows: recentChanges' rows of entries, one each, for user; one that
+// is news to them (fresh, FreshFor's; nil: none is) says so, and anyNews
+// that one does.
+func (tl *Tools) changeRows(entries []history.LogEntry, fresh func(history.LogEntry) bool, user asker.Asker) (rows []string, anyNews bool) {
+	ct := tl.wk.Content.TasksOfChanges(user, entries, false)
+	for _, e := range entries {
+		labels := changeLabels(tl.wk.Content.ChangeItems(e, ct))
+		news := ""
+		if fresh != nil && fresh(e) {
+			news, anyNews = " | new", true
+		}
+		rows = append(rows, e.Time+" | "+e.Sha.Short()+" | "+history.CommitWhat(e.Msg, e.CommitMark)+byAuthor(e.Author, e.CommitMark)+" | "+
+			labels+news)
+	}
+	return rows, anyNews
+}
+
+// changeLabels: what one change changed (items), as its row names it: a
+// page by its name, a task by its title and id.
+func changeLabels(items []history.ChangeItem) string {
+	var labels []string
+	for _, item := range items {
+		switch {
+		case item.Task != "":
+			labels = append(labels, strconv.Quote(item.Label)+" (task "+shortID(item.Task)+")")
+		case item.Href == "/tasks":
+			labels = append(labels, strings.ToLower(item.Label))
+		default:
+			labels = append(labels, item.Label)
+		}
+	}
+	return strings.Join(labels, ", ")
 }
 
 func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
