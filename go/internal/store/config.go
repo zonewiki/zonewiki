@@ -41,7 +41,7 @@ const AppName = history.OwnName
 // Open to the doors as a constant, which says nothing of a wiki.
 //
 //zone:door
-const Version = "0.10.0-dev"
+const Version = "0.10.0"
 
 // Where this version's source is, linked from the shortcuts dialog. The AGPL has
 // whoever runs a changed Zonewiki for others offer them its source: a fork changes this.
