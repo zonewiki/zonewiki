@@ -54,10 +54,9 @@ const (
 	msgPageSetAsideNotReloaded message = "Your text is set aside in the history of “%s”, but the page was changed meanwhile and was not reloaded. Open it again."
 )
 
-// Linking to a new page in a folder (LinkNewOp).
+// A page that isn't there, or not one the user sees.
 const (
-	msgNoPage                    = access.MsgNoPage
-	msgPageNothingToMake message = "There is nothing to make there: the page is there already, or it isn't a shared page's name"
+	msgNoPage = access.MsgNoPage
 )
 
 // Pointing a link at another page (RelinkOp).

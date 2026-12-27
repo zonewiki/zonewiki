@@ -85,7 +85,6 @@ WRITES = [
     ("POST", f"/edit/{R}/fresh", {"data": {"content": "# Carol\n"}}),
     ("POST", f"/api/save/{R}/rules", {"data": {"content": "# Carol\n"}}),
     ("POST", "/new", {"data": {"slug": "fresh", "in": R}}),
-    ("POST", "/link-new", {"data": {"slug": "main/gone", "on": f"{R}/rules"}}),
     ("POST", "/relink", {"data": {"slug": "main/gone", "on": f"{R}/rules", "target": "main/folder/gone"}}),
     ("POST", f"/rename/{R}/rules", {"data": {"new_name": "main/rules"}}),
     ("POST", "/rename/main/plans", {"data": {"new_name": f"{R}/plans"}}),

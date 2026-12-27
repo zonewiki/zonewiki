@@ -892,13 +892,11 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 
 	whose := map[string]int{
 		"internal/pages/merge.go commitUnknown":               1, // Author: whose a draft found uncommitted is, for its commit
-		"internal/pages/pageopsedit.go LinkNewTarget":         1, // NewFrom: the place a link's new page is offered from
-		"internal/web/render.go Server.missingLink":           1, // NewFrom: the same, in the link to a page that isn't there
+		"internal/web/render.go Server.missingLink":           1, // NewFrom: the place a link to a page that isn't there is on
 		"internal/search/retrieval.go AcceptsWhere":           1, // PlaceName: the place search's in: names
 		"internal/search/searchindex.go IndexCache.PlacePath": 1, // IndexName: where a group's index files are kept
 		"internal/web/pagemenuweb.go Server.apiPagesList":     1, // MarkedAs: the page list's marks
 		"internal/web/editweb.go Server.newPageOfferOf":       1, // MarkedAs: the group whose page the new one will be
-		"internal/web/editweb.go Server.sharedNewHref":        1, // NewFrom: the place the shared page is made instead of, in its editor's address
 		"internal/web/viewpage.go Server.frameOf":             1, // MarkedAs: the page frame's marks
 		"internal/web/views.go Server.pageMenu":               1, // MarkedAs: the page menu's group, for Discuss…
 	}
@@ -1207,8 +1205,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/news/watch.go newsIn":                           1, // a page newsKnown gave, after CanSee of it (hasNews)
 		"internal/pages/deletedpages.go DeletedVersion":           1, // its callers judged the name first (RestoreDeletedOp: CanWrite; the web's revision: versionArg's refusePast)
 		"internal/pages/pageops.go KeepPending":                   1, // a path a write's step took after its own gate, not a typed name
-		"internal/pages/pageopsedit.go linkingPlace":              1, // the page linked from, after CanSee of the same name
-		"internal/pages/pageopsedit.go LinkSharedTarget":          2, // after CanWrite of the same name
+		"internal/pages/pageopsedit.go LinksInSpace":              1, // the page linked from, after CanSee of the same name
 		"internal/pages/pageopsedit.go RelinkOp":                  1, // after NameFor of the same name
 		"internal/pages/pageopsedit.go pageTaken":                 1, // a write's target its callers judged first (CheckRename's nameRefusal, RestoreDeletedOp's CanWrite, the import's and move's checks)
 		"internal/pages/pageopsimport.go checkImportFolder":       1, // after nameRefusal and CanWrite of the same folder

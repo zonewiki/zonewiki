@@ -471,27 +471,25 @@ func TestLinksDoorsGuidesMissingLinksOnSQLiteToo(t *testing.T) {
 }
 
 // A link pointed elsewhere on a page whose file was changed before its commit,
-// and may not hold the new link, is answered so, never as pointed: the editor
-// of the new page, or the page linked to, isn't opened.
+// and may not hold the new link, is answered so, never as pointed: the page
+// linked to isn't opened.
 func TestLinksDoorsPointedLinkPutBackIsntSaidPointed(t *testing.T) {
 	t.Parallel()
-	for _, action := range []string{"/link-new", "/relink"} {
-		d := linksDoorsWiki(t, map[string]string{"dev/b": "# B\n\n[[nope]]\n", "ops/nope": "# Nope\n"})
-		storetest.GitOn(t, d.wk.Store)
-		on := d.rel("dev", "b")
-		file := filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(on)+".md")
-		wikitest.AtNextCommit(d.wk, func() { // another text of its size, its times kept
-			info, err := os.Lstat(file)
-			if err == nil {
-				err = errors.Join(os.WriteFile(file, []byte(strings.Repeat("x", int(info.Size()))), 0o644), os.Chtimes(file, info.ModTime(), info.ModTime()))
-			}
-			if err != nil {
-				t.Error(err)
-			}
-		})
-		w := d.do("alice", "POST", action, url.Values{"on": {on}, "slug": {d.rel("dev", "nope")}, "target": {d.rel("ops", "nope")}})
-		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), putBackInPart) {
-			t.Errorf("%s: %d to %q, %.300s", action, w.Code, w.Header().Get("Location"), w.Body)
+	d := linksDoorsWiki(t, map[string]string{"dev/b": "# B\n\n[[nope]]\n", "ops/nope": "# Nope\n"})
+	storetest.GitOn(t, d.wk.Store)
+	on := d.rel("dev", "b")
+	file := filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(on)+".md")
+	wikitest.AtNextCommit(d.wk, func() { // another text of its size, its times kept
+		info, err := os.Lstat(file)
+		if err == nil {
+			err = errors.Join(os.WriteFile(file, []byte(strings.Repeat("x", int(info.Size()))), 0o644), os.Chtimes(file, info.ModTime(), info.ModTime()))
 		}
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	w := d.do("alice", "POST", "/relink", url.Values{"on": {on}, "slug": {d.rel("dev", "nope")}, "target": {d.rel("ops", "nope")}})
+	if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), putBackInPart) {
+		t.Errorf("%d to %q, %.300s", w.Code, w.Header().Get("Location"), w.Body)
 	}
 }

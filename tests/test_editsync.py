@@ -68,7 +68,7 @@ function later() {
   return { promise, resolve };
 }
 function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, isNew = false,
-                         leftBase = null, linkFields = [], canSave = true, canPoll = true, copies = null } = {}) {
+                         leftBase = null, canSave = true, canPoll = true, copies = null } = {}) {
   const ui = { dot: null, notes: [], editing: null, fields: [], conflicts: [], failed: [], refuse: false, hash,
                said: [], removed: 0, went: [], markdown: true, tries: 0, gone: 0 };
   const makeSurface = text => ({
@@ -139,7 +139,7 @@ function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, 
       resubmit: () => ui.went.push('resubmit'),
       submitChecked: () => ui.went.push('submitChecked'),
     },
-    page: { hash, hasHashField: true, isNew, leftBase, linkFields, section, canSave, canPoll,
+    page: { hash, hasHashField: true, isNew, leftBase, section, canSave, canPoll,
             editPath: '/edit/main/p', viewPath: '/page/main/p' },
   });
   return { s, surf, swap, clock, sent, answers, ui };
@@ -295,7 +295,7 @@ def test_a_plain_answer_takes_the_new_hash_and_the_dot_follows_the_text():
     got = editsync_run("""
       const section = { start: '10', end: '20', idx: '2', heading: '## Old' };
       const e = editsyncEditor({ section, leftBase: ['left_base', 'b0'],
-                                 linkFields: [['link_on', 'x'], ['link_slug', 'y']], text: '## Old\\nalice\\n' });
+                                 text: '## Old\\nalice\\n' });
       e.surf.type('## New\\nalice\\n');
       const d = later();
       e.answers.push(d.promise);
@@ -311,13 +311,12 @@ def test_a_plain_answer_takes_the_new_hash_and_the_dot_follows_the_text():
       return { first: e.sent[0].save, second: e.sent[1].save, afterTyping, dot: e.ui.dot, marked: e.surf.marked };
     """)
     assert got["first"] == [["content", "## New\nalice\n"], ["left_base", "b0"], ["file_hash", "h1"],
-                            ["link_on", "x"], ["link_slug", "y"], ["start_char", "10"], ["end_char", "20"],
-                            ["merge", "1"]]
+                            ["start_char", "10"], ["end_char", "20"], ["merge", "1"]]
     assert got["afterTyping"] == {
         "dot": True, "timers": [2000],
         "fields": [{"leftBase": None}, {"heading": "## New"}, {"hash": "h2", "start": "10", "end": "21"}]}
-    assert got["second"] == [["content", "## New\nalice bob\n"], ["file_hash", "h2"], ["link_on", "x"],
-                             ["link_slug", "y"], ["start_char", "10"], ["end_char", "21"], ["merge", "1"]]
+    assert got["second"] == [["content", "## New\nalice bob\n"], ["file_hash", "h2"],
+                             ["start_char", "10"], ["end_char", "21"], ["merge", "1"]]
     assert got["dot"] is False
     assert got["marked"] == [1, 2]   # each save's revision, marked saved on the surface it was taken from
 

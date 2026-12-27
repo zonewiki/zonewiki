@@ -26,7 +26,7 @@ func TestLandingTheirLinksRefusesAnotherWikisLock(t *testing.T) {
 func TestEveryPagesTakerRefusesAnotherWikisLock(t *testing.T) {
 	t.Parallel()
 	pg, other := testPages(t, nil), testPages(t, nil)
-	if n := sharedtest.EveryTakerRefuses(t, pg, pg.Cfg.Data, sharedtest.HoldPages(t, other)); n < 42 {
-		t.Errorf("%d takers of a PagesHeld called, under the 42 of today: the reflection misses some", n)
+	if n := sharedtest.EveryTakerRefuses(t, pg, pg.Cfg.Data, sharedtest.HoldPages(t, other)); n < 41 {
+		t.Errorf("%d takers of a PagesHeld called, under the 41 of today: the reflection misses some", n)
 	}
 }

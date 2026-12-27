@@ -125,9 +125,6 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 		return spacedDoorsReq{path: "/new", form: url.Values{"slug": {a.Rel + "-new"}}}
 	},
 	"POST /new#in": spacedDoorsForm("/new", func(a spacedDoorsAim) url.Values { return url.Values{"slug": {"sneaked"}, "in": {a.Folder}} }),
-	"POST /link-new": spacedDoorsForm("/link-new", func(a spacedDoorsAim) url.Values {
-		return url.Values{"slug": {wikitest.DoorsGarden}, "on": {a.Rel}}
-	}),
 	"POST /relink": spacedDoorsForm("/relink", func(a spacedDoorsAim) url.Values {
 		return url.Values{"slug": {wikitest.DoorsGarden}, "on": {a.Rel}, "target": {wikitest.DoorsGarden}}
 	}),
@@ -773,12 +770,9 @@ func TestSpacedUndoTellsNoVersion(t *testing.T) {
 
 // The doors' probe asks something: alice reads every place's page, task
 // and draft, and has her private space journal, bob reads the main
-// space's, and alice's connection reads dev's upload; alice's /link-new
-// at dev is refused for its link to garden, which names the main space's
-// page from the top ([[/main/garden]]): a link that is to that page on
-// purpose and stays (pointLinksOp), and whose page offers no /link-new
-// (its href holds no on). Her /relink of main's link to its missing page
-// lost/quillon points it at dev's quillon.
+// space's, and alice's connection reads dev's upload; her /relink
+// of main's link to its missing page lost/quillon points it at dev's
+// quillon.
 func TestSpacedDoorsAskSomething(t *testing.T) {
 	t.Parallel()
 	wk, _ := wikitest.DoorsWikis(t)
@@ -788,7 +782,7 @@ func TestSpacedDoorsAskSomething(t *testing.T) {
 		{"GET /page/{slug...}", "alice", "journal"}, {"GET /private/{space}", "alice", "journal"}, {"GET /page/{slug...}", "bob", "main"},
 		{"GET /uploads/{path...}", "conn", "dev"}, {"GET /api/tasks#all", "alice", "dev"}, {"GET /api/tasks#all", "alice", "home"},
 		{"GET /api/tasks#all", "alice", "journal"}, {"GET /diff-uncommitted/{slug...}", "alice", "journal"},
-		{"GET /api/uncommitted", "alice", "dev"}, {"GET /search", "alice", "home"}, {"POST /link-new", "alice", "dev"},
+		{"GET /api/uncommitted", "alice", "dev"}, {"GET /search", "alice", "home"},
 		{"POST /relink#target", "alice", "dev"},
 	} {
 		w, _ := side.ask(t, c.route, c.who, aims[c.at])
@@ -799,10 +793,6 @@ func TestSpacedDoorsAskSomething(t *testing.T) {
 		} else if c.route == "POST /relink#target" {
 			if w.Code != http.StatusSeeOther {
 				t.Errorf("alice's /relink to dev's page: %d %.300s", w.Code, w.Body.String())
-			}
-		} else if c.route == "POST /link-new" {
-			if w.Code != http.StatusBadRequest {
-				t.Errorf("alice's /link-new at dev: %d %q %.300s", w.Code, w.Header().Get("Location"), w.Body.String())
 			}
 		} else if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), aims[c.at].Word) {
 			t.Errorf("%s by %s at %s: %d %.300s", c.route, c.who, c.at, w.Code, w.Body.String())

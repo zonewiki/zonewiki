@@ -40,42 +40,31 @@
 {{- /* In the card, under the frame's file row (who sees the page and when
     it changed, as its view shows them; tags and tldr are the text's
     frontmatter): a new
-    page's banners (a new page from a link on a private page, or a
-    group's, would be shared: say so, and how to make it there; js/editor.js
-    dismisses the note), the hints, and the text. */}}
+    page's banners (whose it will be: one from a link on a private page, or a
+    group's, that names a shared page says so, and which to link to instead;
+    js/editor.js dismisses the note), the hints, and the text. */}}
 {{define "frame_main"}}
   {{- /* A new page from a link, with pages of its name elsewhere: one click
       points the link at one of them (POST /relink) and opens it. */}}
   {{- if .SameName}}
   <div class="shared-new-banner" id="same-name-banner" role="note">
-    <span>Did you mean {{range $i, $s := .SameName}}{{if $i}}, {{end}}<code>{{$s}}</code>{{end}}? The link points at <code>{{or .SpaceNew .Slug}}</code>, which isn't there.</span>
-    <form method="post" action="/relink" class="conflict-actions"><input type="hidden" name="slug" value="{{or .SpaceNew .Slug}}"><input type="hidden" name="on" value="{{.LinkOn}}">
+    <span>Did you mean {{range $i, $s := .SameName}}{{if $i}}, {{end}}<code>{{$s}}</code>{{end}}? The link points at <code>{{.Slug}}</code>, which isn't there.</span>
+    <form method="post" action="/relink" class="conflict-actions"><input type="hidden" name="slug" value="{{.Slug}}"><input type="hidden" name="on" value="{{.LinkOn}}">
       {{- range .SameName}}<button type="submit" class="btn btn-small" name="target" value="{{.}}">Link to {{.}}</button>{{end -}}
       <button type="button" class="btn btn-small" id="same-name-new">Write a new page</button></form>
   </div>
   {{- end}}
-  {{- /* A new page from a missing link on a page of a space they write in
-      is made in that space (pageNotThere sent the link here): say so, and
-      offer the shared page instead. The link is pointed here at the first
-      save (link_on, link_slug below; pointMadeLink). */}}
-  {{- if .SpaceNew}}
+  {{- /* A new page from a missing link on a page of the same space, which
+      they write in: say whose it will be. */}}
+  {{- if .InSpace}}
   <div class="shared-new-banner" id="space-new-banner" role="note">
-    <span>{{if .OfferGroup}}{{template "sign_people"}} This new page will be a page of @{{.OfferGroup}}{{else}}{{template "sign_private"}} This new page will be in your private space{{end}}: the link on <code>{{.LinkOn}}</code> points here once it is saved.</span>
-    {{- if .SharedHref}}
-    <span class="conflict-actions"><a class="btn btn-small" id="space-new-shared" href="{{.SharedHref}}">Make it shared instead</a></span>
-    {{- end}}
+    <span>{{if .OfferGroup}}{{template "sign_people"}} This new page will be a page of @{{.OfferGroup}}.{{else}}{{template "sign_private"}} This new page will be in your private space.{{end}}</span>
   </div>
   {{- end}}
   {{- if .PrivateOffer}}
   <div class="shared-new-banner" id="shared-new-banner" role="note">
-    {{- if .OfferOn}}
-    {{- /* One click makes it there: the link that led here is pointed at it (POST /link-new). */}}
-    <span>{{template "sign_everyone"}} This new page is shared: everyone who uses the wiki will see it.</span>
-    <form method="post" action="/link-new" class="conflict-actions"><input type="hidden" name="slug" value="{{.Slug}}"><input type="hidden" name="on" value="{{.OfferOn}}"><button type="submit" class="btn btn-small" id="shared-new-there">{{if .OfferGroup}}Make it a page of @{{.OfferGroup}}{{else}}Make it private{{end}}</button><button type="button" class="btn btn-small" id="shared-new-keep">Keep shared</button></form>
-    {{- else}}
     <span>{{template "sign_everyone"}} This new page is shared: everyone who uses the wiki will see it. For a {{if .OfferGroup}}page of @{{.OfferGroup}}{{else}}private page{{end}}, link to <code>[[{{.PrivateOffer}}]]</code> instead.</span>
     <span class="conflict-actions"><button type="button" class="btn btn-small" id="shared-new-keep">Keep shared</button></span>
-    {{- end}}
   </div>
   {{- end}}
   {{- with .Paste}}{{template "paste_hint" .}}{{end}}
@@ -101,10 +90,6 @@
     {{- end}}{{end}}
     {{- if .IsNew}}
     <input type="hidden" name="new" id="editor-new" value="1">
-    {{- end}}
-    {{- if .LinkSlug}}
-    <input type="hidden" name="link_on" id="space-new-on" value="{{.LinkOn}}">
-    <input type="hidden" name="link_slug" id="space-new-slug" value="{{.LinkSlug}}">
     {{- end}}
     {{- if .HasSection}}
     <input type="hidden" name="start_char" id="section-start-char" value="{{.StartChar}}">

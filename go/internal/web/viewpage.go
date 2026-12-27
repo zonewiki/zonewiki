@@ -65,15 +65,7 @@ func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *share
 		return
 	}
 	// The page the link was on (wikilinker): its editor offers pages of the
-	// name elsewhere, and if it was private or a group's, to make it there.
-	// From a page of a space they make pages in: the page in that space,
-	// the link pointed there only when it is saved (pointMadeLink).
-	if on := r.URL.Query().Get("on"); on != "" {
-		if target, _ := sv.spaceNewOf(rq, slug, on); target != "" {
-			http.Redirect(w, r, mdtext.PathURL("edit", target)+"?on="+url.QueryEscape(on)+"&link="+url.QueryEscape(slug), http.StatusFound)
-			return
-		}
-	}
+	// name elsewhere, and says whose the new page will be.
 	var query []string
 	if from := r.URL.Query().Get("from"); access.NewFromRE.MatchString(from) {
 		query = append(query, "from="+from)

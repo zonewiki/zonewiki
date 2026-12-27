@@ -502,7 +502,7 @@ The dialog says which list the task goes to (Where a new task goes in `docs/spec
 
 A new page comes from a link to it (a missing wikilink opens its editor, `docs/spec/rendering.md`); from a note and its **Move to wiki**, which asks what links to it; or from a folder view's **New page here** (The folder view), which the folder view lists unlinked.
 There is no other New page button and no shortcut (browsers keep Ctrl+N for a new window), a place's home included:
-a private or a group's page starts from a link on a page of that place, whose editor offers to make it there (**Make it private**, **Make it a page of @group**; Private pages in `docs/spec/users.md`), or from `[[` completion's offer of a page there.
+a private or a group's page starts from a link on a page of that place, which makes it there (A new page from a link in `docs/spec/spaces.md`), or from `[[` completion's offer of a page there.
 `/new`, the form for a page's name, is left for a browser without JavaScript, and is what New page here opens.
 
 ### Action bar

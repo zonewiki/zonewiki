@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared/sharedtest"
 )
@@ -51,27 +50,6 @@ func TestLinksStayAsTypedOnEveryWrite(t *testing.T) {
 	// A shared page's links stay as written.
 	if _, text, _, err := cn.ChangePageOp(ph, alice, "main/x", "Update", "", func(string) (string, error) { return links, nil }); err != nil || text != links {
 		t.Errorf("a shared page: %q, %v", text, err)
-	}
-}
-
-// Pointing one link at the shared page (the new page's editor's offer,
-// LinkNewOp) changes that link alone: the page's other missing links stay
-// as they are. One that names main's page from the top names it on
-// purpose: pointing it into the space is refused, nothing written.
-func TestLinkNewOpLeavesTheOtherLinks(t *testing.T) {
-	t.Parallel()
-	cn := movesWiki(t)
-	ph := sharedtest.HoldPages(t, cn)
-	p := moveLinkPage(t, cn, layouttest.Space("dev", "standup"), "plan]], [[orchard]] and [[/main/pears")
-	if _, err := cn.LinkNewOp(ph, access.AsUser("alice"), layouttest.Space("dev", "standup"), layouttest.Space("dev", "plan")); err != nil {
-		t.Fatal(err)
-	}
-	want := "# Notes\n\nSee [[/main/plan|plan]], [[orchard]] and [[/main/pears]].\n"
-	if got := accesstest.File(t, cn.Access, p); got != want {
-		t.Errorf("%q, want %q", got, want)
-	}
-	if _, err := cn.LinkNewOp(ph, access.AsUser("alice"), layouttest.Space("dev", "standup"), "main/pears"); err == nil || accesstest.File(t, cn.Access, p) != want {
-		t.Errorf("a link from the top pointed into the space: %v, %q", err, accesstest.File(t, cn.Access, p))
 	}
 }
 

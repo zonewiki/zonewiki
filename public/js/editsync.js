@@ -28,7 +28,7 @@
 //   (res: the answer, or null; why 'signedOut': the session has ended),
 //   saveFailedGone() takes it away;
 // - page: what the editor opened with (hash, hasHashField, isNew, leftBase
-//   and linkFields as pairs, section: null or {start, end, idx, heading},
+//   as a pair, section: null or {start, end, idx, heading},
 //   canSave, canPoll, editPath and viewPath: the editor's and the page's
 //   paths, which Done's post is sent on to).
 //
@@ -140,9 +140,6 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     // A new page's editor: until a save gives it a hash, a page made by
     // someone else meanwhile is a conflict, not written over.
     else if (page.isNew) out.push(['new', '1']);
-    // A page from a missing link, made in its space: the save that makes it
-    // points that link here (the server's pointMadeLink).
-    out.push(...(page.linkFields || []));
     if (fields.section) out.push(['start_char', fields.section.start], ['end_char', fields.section.end]);
     // A save onto a page someone changed meanwhile may be merged: this
     // editor takes the merged text (takeMerged).

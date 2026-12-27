@@ -139,8 +139,7 @@ func doorsWiki(t *testing.T, noOnes bool) *wiki.Wiki {
 			file, text := a.Rel, "# X "+a.Word+" "+a.Leaf+"\n\n"+a.Word+" "+a.Leaf+"\n"
 			if path.Ext(file) == "" {
 				// links to the missing pages lost/quillon of its space and
-				// garden, which /link-new and /relink take from the page
-				// they are on
+				// garden, which /relink takes from the page they are on
 				file, text = file+".md", text+"\n[["+DoorsLost+"]]\n\n[[/"+DoorsGarden+"]]\n"
 			}
 			doorsPut(t, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(file)), text)

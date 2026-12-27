@@ -70,7 +70,7 @@ const (
 	MsgListNoPrivateSpace said.Message = "You have no private space called %s"
 )
 
-// Linking to a new page in a folder (LinkNewOp).
+// A page that isn't there, or not one the user sees.
 const (
 	MsgNoPage said.Message = "No page %q"
 )

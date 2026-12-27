@@ -11,7 +11,7 @@ import (
 func TestEverySpacesTakerRefusesAnotherWikisLock(t *testing.T) {
 	t.Parallel()
 	sps, other := testSpaces(t, nil).Spaces, testSpaces(t, nil).Spaces
-	if n := sharedtest.EveryTakerRefuses(t, sps, sps.Cfg.Data, sharedtest.HoldPages(t, other)); n < 63 {
-		t.Errorf("%d takers of a PagesHeld called, under the 63 of today: the reflection misses some", n)
+	if n := sharedtest.EveryTakerRefuses(t, sps, sps.Cfg.Data, sharedtest.HoldPages(t, other)); n < 62 {
+		t.Errorf("%d takers of a PagesHeld called, under the 62 of today: the reflection misses some", n)
 	}
 }

@@ -615,21 +615,12 @@ def diary(alice, wiki):
 
 
 def test_the_link_opens_the_private_pages_editor(diary):
-    """Her own space: the new page is made there, not marked as shared;
-    Make it shared instead leads to the shared page's editor, which warns."""
+    """Her own space: the new page is made there, not marked as shared, and
+    its editor says so."""
     expect(diary.locator("a.wikilink-shared-new")).to_have_count(0)
     diary.locator("a.wikilink-missing", has_text="Garden").click()
     diary.wait_for_url("**/edit/~/alice/home/garden?on=**")
-    assert "link=" not in diary.url   # the bare link names this page already
     expect(diary.locator("#space-new-banner")).to_contain_text("This new page will be in your private space")
-    diary.locator("#space-new-banner").get_by_role("link", name="Make it shared instead").click()
-    diary.wait_for_url("**/edit/main/garden?from=private&on=**")
-    banner = diary.locator("#shared-new-banner")
-    expect(banner).to_contain_text("This new page is shared")
-    expect(banner.get_by_role("button")).to_have_text(["Make it private", "Keep shared"])
-    # Keep shared: the banner goes, the page stays shared.
-    banner.get_by_role("button", name="Keep shared").click()
-    expect(banner).to_have_count(0)
     diary.keyboard.press("Control+End")
     diary.keyboard.type("beds")
     expect(diary.locator("#save-dot")).not_to_have_class("save-dot unsaved", timeout=5000)

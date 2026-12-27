@@ -42,12 +42,9 @@ var probeDoorsInto = map[string]spacedDoorsProbe{
 	"POST /promote/{slug...}#into": func(a spacedDoorsAim) spacedDoorsReq {
 		return spacedDoorsReq{path: "/promote/" + a.Main, form: url.Values{"folder": {a.Folder}, "name": {"promoted"}, "confirmed": {"1"}}}
 	},
-	"POST /link-new#into": spacedDoorsForm("/link-new", func(a spacedDoorsAim) url.Values {
-		return url.Values{"slug": {a.Rel + "-new"}, "on": {a.Main}}
-	}),
 	// The page view's and the editor's dialogs, opened with a typed name
 	// in the query (a note's append and promote are asked of bob's own
-	// note, the one page whose menu takes them; the editor's on and link
+	// note, the one page whose menu takes them; the editor's on
 	// of a page that isn't there, the one an editor offers from).
 	"GET /page/{slug...}#rename_name": spacedDoorsGet(func(a spacedDoorsAim) string {
 		return "/page/" + a.Main + "?rename_name=" + url.QueryEscape(a.Rel+"-renamed")
@@ -63,9 +60,6 @@ var probeDoorsInto = map[string]spacedDoorsProbe{
 	}),
 	"GET /edit/{slug...}#on": spacedDoorsGet(func(a spacedDoorsAim) string {
 		return "/edit/" + probeDoorsFresh + "?on=" + url.QueryEscape(a.Rel)
-	}),
-	"GET /edit/{slug...}#link": spacedDoorsGet(func(a spacedDoorsAim) string {
-		return "/edit/" + probeDoorsFresh + "?link=" + url.QueryEscape(a.Rel) + "&on=" + url.QueryEscape(a.Rel)
 	}),
 }
 

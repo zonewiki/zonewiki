@@ -75,12 +75,12 @@ def test_space_links_create_a_missing_link_makes_the_page_in_its_own_space(clien
 
 
 def test_space_links_create_a_save_elsewhere_points_no_link(client, wiki):
-    """A first save that posts a link (as an editor of an earlier Zonewiki
-    left open does) changes no other page, the one the link is on or
-    another."""
+    """A page's save writes that page alone: one that posts a link (as an
+    editor of an earlier Zonewiki left open does) changes no other page,
+    the one the link is on or another."""
     sign_in(client, "alice")
-    for new, on in ((layout.space("dev", "other"), STANDUP), (NEW, STANDUP), (NEW, "main/notes")):
-        resp = client.post(f"/api/save/{new}", data={"content": "# New\n", "link_on": on, "link_slug": "brand-new"}, headers=HOST)
+    for new, on, link in (("main/brand-new", STANDUP, NEW), (NEW, "main/notes", "main/brand-new")):
+        resp = client.post(f"/api/save/{new}", data={"content": "# New\n", "link_on": on, "link_slug": link}, headers=HOST)
         assert resp.status_code == 200 and (wiki / f"{new}.md").exists()
         assert (wiki / f"{STANDUP}.md").read_text() == TEXT
         assert (wiki / layout.MAIN / "notes.md").read_text() == "# Notes\n\nSee [[Brand New]].\n"

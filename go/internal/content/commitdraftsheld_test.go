@@ -30,7 +30,7 @@ func TestCommitDraftsRefusesAnotherWikisLock(t *testing.T) {
 func TestEveryContentTakerRefusesAnotherWikisLock(t *testing.T) {
 	t.Parallel()
 	cn, other := testContent(t, nil), testContent(t, nil)
-	if n := sharedtest.EveryTakerRefuses(t, cn, cn.Cfg.Data, sharedtest.HoldPages(t, other)); n < 56 {
-		t.Errorf("%d takers of a PagesHeld called, under the 56 of today: the reflection misses some", n)
+	if n := sharedtest.EveryTakerRefuses(t, cn, cn.Cfg.Data, sharedtest.HoldPages(t, other)); n < 55 {
+		t.Errorf("%d takers of a PagesHeld called, under the 55 of today: the reflection misses some", n)
 	}
 }

@@ -215,7 +215,10 @@ def test_completion_offers_a_new_shared_page_from_the_wikis_top(alice, wiki):
     alice.wait_for_url(f"**/page/{layout.space("dev", "standup")}")
     alice.locator("a.wikilink-missing", has_text="idea").click()
     alice.wait_for_url("**/edit/main/idea?from=group:dev")
-    expect(alice.locator("#shared-new-banner")).to_contain_text("This new page is shared")
+    banner = alice.locator("#shared-new-banner")
+    expect(banner).to_contain_text("This new page is shared")
+    banner.get_by_role("button", name="Keep shared").click()
+    expect(banner).to_have_count(0)
     alice.keyboard.press("Control+End")
     alice.keyboard.type("Thoughts.")
     alice.get_by_role("button", name="Done").click()
@@ -226,10 +229,8 @@ def test_completion_offers_a_new_shared_page_from_the_wikis_top(alice, wiki):
 def test_a_new_page_from_a_groups_page_is_made_there(alice, wiki):
     """A link on a group's page to a page there isn't opens the editor of
     the page in the group's folder, which says so; its first save makes it
-    and the link, which already names it from its own space, stays. Make it shared instead: the shared page's
-    editor, whose first save makes it and points the link at it; its Make it
-    a page of @dev leads back."""
-    wiki.write(layout.space("dev", "standup"), "# Standup\n\nSee [[Garden]] and [[Orchard]].\n")
+    and the link, which already names it from its own space, stays."""
+    wiki.write(layout.space("dev", "standup"), "# Standup\n\nSee [[Garden]].\n")
     alice.goto(f"/page/{layout.space("dev", "standup")}")
     expect(alice.locator("a.wikilink-shared-new")).to_have_count(0)
     alice.locator("a.wikilink-missing", has_text="Garden").click()
@@ -241,27 +242,7 @@ def test_a_new_page_from_a_groups_page_is_made_there(alice, wiki):
     alice.keyboard.type("Beds.")
     alice.get_by_role("button", name="Done").click()
     alice.wait_for_url(f"**/page/{layout.space("dev", "garden")}")
-    assert wiki.read(layout.space("dev", "standup")) == "# Standup\n\nSee [[Garden]] and [[Orchard]].\n"
-    # Make it shared instead: the shared page's editor, with its note.
-    alice.goto(f"/page/{layout.space("dev", "standup")}")
-    alice.locator("a.wikilink-missing", has_text="Orchard").click()
-    alice.wait_for_url(f"**/edit/{layout.space("dev", "orchard")}?**")
-    alice.locator("#space-new-banner").get_by_role("link", name="Make it shared instead").click()
-    alice.wait_for_url("**/edit/main/orchard?from=group:dev&on=dev%2Fstandup")
-    banner = alice.locator("#shared-new-banner")
-    expect(banner).to_contain_text("This new page is shared")
-    banner.get_by_role("button", name="Make it a page of @dev").click()
-    alice.wait_for_url(f"**/edit/{layout.space("dev", "orchard")}")
-    alice.go_back()
-    alice.wait_for_url("**/edit/main/orchard?**")
-    banner.get_by_role("button", name="Keep shared").click()
-    expect(banner).to_have_count(0)
-    assert wiki.read(layout.space("dev", "standup")) == "# Standup\n\nSee [[Garden]] and [[Orchard]].\n"      # nothing written yet
-    alice.keyboard.press("Control+End")
-    alice.keyboard.type("Trees.")
-    alice.get_by_role("button", name="Done").click()
-    alice.wait_for_url("**/page/main/orchard")
-    assert wiki.read(layout.space("dev", "standup")) == "# Standup\n\nSee [[Garden]] and [[/main/orchard|Orchard]].\n"
+    assert wiki.read(layout.space("dev", "standup")) == "# Standup\n\nSee [[Garden]].\n"
 
 
 # ── The way in ───────────────────────────────────────────────────────────────

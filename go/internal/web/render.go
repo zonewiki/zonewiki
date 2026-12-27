@@ -41,8 +41,8 @@ import (
 // ?on=, for the editor's Did you mean (RelinkOp); on one of the user's own private pages, or
 // a page of a group, a link to a missing page that would be shared is marked
 // (wikilink-shared-new) and carries ?from=private or ?from=group:<name>, so
-// the editor it opens warns that the new page is shared and offers it in
-// that folder; a link to a page not every reader of this one sees (from a
+// the editor it opens warns that the new page is shared and names the page
+// in that folder; a link to a page not every reader of this one sees (from a
 // shared page to the user's private page or a group's, from a group's page
 // to another group's) is marked (wikilink-private with a lock for a private
 // target, wikilink-group with the people sign for a group's), since the others see it as
@@ -93,8 +93,7 @@ func (sv *Server) wikilinker(rq *shared.Req, slugs map[string]bool, f place.From
 // missingLink: the class, query and title of a link (page as written) on
 // the page from ("" none) to slug, a page that isn't there (wikilinker).
 // It carries from as ?on=, so the new page's editor can offer pages of its
-// name elsewhere (RelinkOp), or to make it shared instead (LinkNewOp),
-// and point this link there; a link from the top ([[/idea]]) carries
+// name elsewhere (RelinkOp) and point this link there; a link from the top ([[/idea]]) carries
 // none, the page it names on purpose (mdtext.TopLink). One on a page of a
 // space of its own readers (not the main space's, nor the wiki's guide,
 // which every user reads) to a shared page is written from the top, as a

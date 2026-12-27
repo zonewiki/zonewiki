@@ -90,7 +90,7 @@ func HasLockSign(name string) bool {
 // TopLink: a link's page written from the wiki's top, "/idea" (the
 // editor's New shared page): the shared page of that name on purpose
 // (ToSlug drops the "/"), so a missing one is never made in the space of
-// the page the link is on, nor its link pointed there (LinkNewOp).
+// the page the link is on, nor its link pointed elsewhere (RelinkOp).
 func TopLink(page string) bool {
 	return strings.HasPrefix(strings.TrimSpace(page), "/")
 }
@@ -422,7 +422,7 @@ func maskToken(stash *[]string, s string) string {
 
 // MaskTopLinks: text (masked by MaskCode, with its stash) with each link
 // from the wiki's top (TopLink) masked too, so what points the links to a
-// page elsewhere leaves those be (LinkNewOp); UnmaskCode puts them back.
+// page elsewhere leaves those be (RelinkOp); UnmaskCode puts them back.
 // The words around one that its mask makes a link ("[[plan|" before
 // [[/x]]: [[plan|<token>]]) are no link, masked with it.
 func MaskTopLinks(text string, stash []string) (string, []string) {

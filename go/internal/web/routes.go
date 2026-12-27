@@ -48,7 +48,6 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 			In:      sv.newPageFolder(rq, r.URL.Query().Get("in"))})
 	})
 	mux.HandleFunc("POST /new", sv.writesPages(sv.createPage))
-	mux.HandleFunc("POST /link-new", sv.writesPages(sv.linkNew))
 	mux.HandleFunc("POST /relink", sv.writesPages(sv.relink))
 	mux.HandleFunc("POST /rename/{slug...}", sv.writesPages(sv.renamePage))
 	mux.HandleFunc("POST /promote/{slug...}", sv.writesPages(sv.promotePage))

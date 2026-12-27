@@ -1731,7 +1731,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
   padding: .25rem .6rem;
 }
 
-/* A new page from a link on a private page: shared unless made private. */
+/* A new page's banners: whose it will be, Did you mean. */
 .shared-new-banner {
   background: var(--code-bg);
   border: 1px solid var(--border);

@@ -361,9 +361,8 @@ func TestAVisitOfAHomeThatCantBeReadSaysSo(t *testing.T) {
 	brokenPastRefused(t, do("bob", "GET", "/private", nil))
 }
 
-// An import that stopped before its first change says so, any other failure
-// of it a bare 500; so does a save, but one whose new page was linked first
-// (writeLinked), which never says that nothing was changed.
+// An import or a save that stopped before its first change says so, any
+// other failure of it a bare 500.
 func TestNothingChangedIsSaidOnlyWhereItIsTrue(t *testing.T) {
 	t.Parallel()
 	stopped, half := pagefiles.NothingWritten("a part couldn't be read", os.ErrPermission), pagefiles.WriteFailed("the home page is made", pagefiles.NothingWritten("x", os.ErrPermission))
@@ -379,42 +378,11 @@ func TestNothingChangedIsSaidOnlyWhereItIsTrue(t *testing.T) {
 	}{
 		"import stopped":    {func(w http.ResponseWriter, r *http.Request) { (&Server{}).importFailed(w, r, nil, stopped) }, nothing},
 		"import, home made": {func(w http.ResponseWriter, r *http.Request) { (&Server{}).importFailed(w, r, nil, half) }, bare},
+		"save stopped":      {func(w http.ResponseWriter, r *http.Request) { pageFailed(w, r, stopped) }, nothing},
+		"save failed":       {func(w http.ResponseWriter, r *http.Request) { pageFailed(w, r, os.ErrPermission) }, bare},
 	} {
 		if got := said(c.answer); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)
 		}
 	}
-	wk := wikitest.New(t, map[string]string{"dev/notes": "# Notes\n\n[[idea]]\n", "main/x": "# X\n"})
-	wikitest.WithGroups(t, wk, nil, "alice:dev")
-	sv := web(wk)
-	form := url.Values{"link_on": {"dev/notes"}, "link_slug": {"dev/idea"}}
-	r := httptest.NewRequest("POST", "/edit/main/idea", strings.NewReader(form.Encode()))
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	r = withAsker(r, access.AsUser("alice"), "")
-	s, err := wk.Pages.EditorRead("main/idea")
-	if err != nil {
-		t.Fatal(err)
-	}
-	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		save := func(err error) string {
-			return said(func(w http.ResponseWriter, _ *http.Request) {
-				pageFailed(w, r, sv.writeLinked(ph, r, s, func() error { return err }))
-			})
-		}
-		if got := save(stopped); got != bare {
-			t.Errorf("a save that pointed the link: %q, want %q", got, bare)
-		}
-		if text, _ := wk.Pages.PageText(nil, "dev/notes"); !strings.Contains(text, "/main/idea") {
-			t.Errorf("dev/notes: %q", text)
-		}
-		if got := save(stopped); got != nothing {
-			t.Errorf("a save with no link left to point: %q, want %q", got, nothing)
-		}
-		if got := save(os.ErrPermission); got != bare {
-			t.Errorf("a save that failed otherwise: %q, want %q", got, bare)
-		}
-		if err := sv.writeLinked(ph, r, s, func() error { return nil }); err != nil {
-			t.Errorf("a save written: %v", err)
-		}
-	})
 }

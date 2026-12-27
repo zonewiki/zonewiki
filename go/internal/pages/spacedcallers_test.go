@@ -97,26 +97,6 @@ func TestSpacedCallersGuidesIn(t *testing.T) {
 	}
 }
 
-// A link to a missing shared page on a page of dev makes it in dev's
-// folder at its name in the main folder: main/idea as dev/idea.
-func TestSpacedCallersLinkNewTarget(t *testing.T) {
-	alice := access.AsUser("alice")
-	if storetest.KeptWhole() {
-		t.Skip("the wiki kept in another store")
-	}
-	pg := spacesWiki(t)
-	for _, rel := range []string{"main/x.md", "dev/notes.md", "~/alice/home/index.md"} {
-		accesstest.PutFile(t, pg.Access, rel, []byte("# Page\n"))
-	}
-	pg.SplitStores([]storage.StoreKey{"main", "dev", "~/alice/home"})
-	if target, group, err := pg.LinkNewTarget(alice, "dev/notes", "main/idea"); err != nil || target != "dev/idea" || group != "dev" {
-		t.Errorf("a store per space: %q for %q, %v", target, group, err)
-	}
-	if target, _, err := pg.LinkNewTarget(alice, "dev/notes", "idea"); err == nil {
-		t.Errorf("a store per space: the top's idea, no one's, offered %q", target)
-	}
-}
-
 // spacedCallersFoldersPages: recipes in main, a roadmap in dev, alice's
 // diary and bob's plan in their personal spaces, in a store per space
 // (stores main, dev, ~/alice/home, ~/bob/home); alice and bob users.

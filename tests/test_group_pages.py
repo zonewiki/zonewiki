@@ -704,15 +704,6 @@ def test_a_link_is_marked_where_not_every_reader_of_the_page_sees_its_target(cli
     assert client.get("/page/main/brand-new?from=group:dev", headers=HOST).headers["Location"] == "/edit/main/brand-new?from=group:dev"
     body = client.get("/edit/main/brand-new?from=group:dev", headers=HOST).get_data(as_text=True)
     assert "For a page of @dev, link to <code>[[/dev/brand-new]]</code> instead" in body
-    # The group's page links the main space's page from the wiki's top ([[/main/brand-new]]: from dev
-    # a bare link names dev's own page), and a link from the top is to that page on purpose: POST
-    # /link-new doesn't point it into the group's folder (mdtext.MaskTopLinks), the page stays as written.
-    standup = "# Standup\n\nSee [[/main/brand-new]] and [[/main/plans]].\n"
-    (wiki / layout.space("dev", "standup.md")).write_text(standup)
-    assert 'action="/link-new"' not in client.get("/edit/main/brand-new?from=group:dev&on=ops/x", headers=HOST).get_data(as_text=True)
-    resp = client.post("/link-new", data={"slug": "main/brand-new", "on": layout.space("dev", "standup")}, headers=HOST)
-    assert resp.status_code == 400, (resp.status_code, resp.headers.get("Location"))
-    assert (wiki / layout.space("dev", "standup.md")).read_text() == standup and not (wiki / layout.space("dev", "brand-new.md")).exists()
     for url in ("/edit/main/brand-new?from=group:design", "/edit/main/brand-new?from=group:", "/edit/main/plans?from=group:dev",
                 "/edit/dev/brand-new?from=group:dev"):                # not her group; no group; a page that is there; the group's already
         assert "shared-new-banner" not in client.get(url, headers=HOST).get_data(as_text=True), url
@@ -722,11 +713,6 @@ def test_a_link_is_marked_where_not_every_reader_of_the_page_sees_its_target(cli
     assert html.count('class="wikilink-hidden"') == 4, html
     for target in ("/page/dev", "/page/~/alice", "/page/product", "/page/ops"):
         assert f'href="{target}' not in html, target
-    # Rule 7, a production red (owner W2-E, wave2.txt): opened from dev/standup, whose link to it is
-    # from the top, the editor offers no "Make it a page of @dev" (/link-new leaves a top link be).
-    sign_in(client, "alice")
-    body = client.get("/edit/main/brand-new?from=group:dev&on=dev/standup", headers=HOST).get_data(as_text=True)
-    assert 'action="/link-new"' not in body and "Make it a page of @dev" not in body
 
 
 def test_new_page_asks_whom_it_is_for(client, wiki):

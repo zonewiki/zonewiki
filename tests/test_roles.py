@@ -137,7 +137,6 @@ WRITES = [
     ("POST /api/page-hash/{slug...}", "POST", "/api/page-hash/main/plans", {}),
     ("POST /api/page-hash/{slug...}", "POST", "/api/page-hash/main/plans?leaving=1", {}),
     ("POST /new", "POST", "/new", {"data": {"slug": "main/carols-shared"}}),
-    ("POST /link-new", "POST", "/link-new", {"data": {"slug": "main/garden", "on": "main/plans"}}),
     ("POST /relink", "POST", "/relink", {"data": {"slug": "main/garden", "on": "main/plans", "target": "main/x/garden"}}),
     ("POST /rename/{slug...}", "POST", "/rename/main/plans", {"data": {"new_name": "main/renamed"}}),
     ("POST /rename/{slug...}", "POST", "/rename/main/plans", {"data": {"new_name": layout.own("carol", "plans")}}),

@@ -158,8 +158,8 @@ With several users, a link only works for people who can see the page it leads t
 A link from a shared page to your private page shows a lock for you; everyone else sees plain text.
 
 A link names a page of the space its page is in, so a red link on a private page or a space's page makes the new page in that same place.
-The editor says so, and **Make it shared instead** makes a shared page and points the link there.
-To link a shared page from there, name the main space: `[[/main/Idea]]`.
+The editor says so.
+For a shared page, name the main space in the link: `[[/main/Idea]]`, or choose **New shared page** in the list that opens as you type `[[`.
 The full rules: [A new page from a link](../spec/spaces.md#a-new-page-from-a-link).
 
 ## Renaming a page

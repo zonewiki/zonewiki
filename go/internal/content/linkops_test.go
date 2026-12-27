@@ -1,7 +1,6 @@
 package content
 
-// Content's own tests of pointing a link at another page (LinkNewOp,
-// RelinkOp) and of what a tag's rename is asked first (CheckTagRename):
+// Content's own tests of pointing a link at another page (RelinkOp) and of what a tag's rename is asked first (CheckTagRename):
 // each says who may and who is refused, and that a refusal writes nothing.
 
 import (
