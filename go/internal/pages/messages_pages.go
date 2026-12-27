@@ -243,7 +243,6 @@ const (
 	msgUndoMovedList      message = "Change %s moved a list: move it back instead."
 	msgUndoMovedTask      message = "Change %s moved a task: move it back instead."
 	msgUndoMarkUnreadable message = "Change %s is one part of a change made in several places, and which one can't be read: Undo doesn't take it back alone."
-	msgUndoUpgrade        message = "Change %s re-pointed the links to the folders the upgrade moved into spaces/, which Undo doesn't put back: undone, they would lead where no page is."
 	msgUndoTaskGone       message = "Change %s changed the files of a task you don't find there now (deleted, moved to another space, or not yours to see), which Undo doesn't put back."
 	// MsgUndoTooOld: an undo refused, its change further back than Undo looks.
 	// Open to content's tests, which compare it.

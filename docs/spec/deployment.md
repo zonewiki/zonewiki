@@ -1399,13 +1399,13 @@ A user's watch file that is empty (0 bytes, a write a host's crash cut off) is t
 ### The move into spaces/
 
 Before format 2 a user's private pages were kept in `private/<user>/` and a group's in `groups/<group>/`; now they are in `spaces/~/<user>/` and `spaces/<group>/` (Private pages and Group pages in `docs/spec/users.md`), and `private/` and `groups/` are main-space folders like any other.
-Zonewiki 0.8 moved a wiki with users from that layout at its first start: a commit "Move the users' and the groups' folders into spaces/" that wrote format 2 (after "Save N files before moving the folders into spaces/" where a file it took was uncommitted), and right after it "Re-point links, list names and pins to the folders in spaces/" (`repointedAtUpgrade` knows it by that subject).
+Zonewiki 0.8 moved a wiki with users from that layout at its first start: a commit "Move the users' and the groups' folders into spaces/" that wrote format 2 (after "Save N files before moving the folders into spaces/" where a file it took was uncommitted), and right after it "Re-point links, list names and pins to the folders in spaces/".
 This release neither moves nor opens a wiki of 0.8 or older: a start refuses format 1 and 2 and a wiki from before the format file whatever its users (`FormatRefusalIn`; The start's refusals), and one where 0.8's journal of a move it began is there (`.zone/spaces-move.json`, `cutOffMove`, asked before the format), which only 0.8 finishes; nothing is written first, and the wiki runs on with 0.8.
 A user's commit is one whose author's address is `<name@zone>`, or `<name@leaf>` as Zonewiki wrote it from 2026-10-27 to 10-31 (`usersInHistory`).
 
 What this release still reads of that move, in the history of a wiki a build between 0.8 and this release took on, and other leavings of older builds:
 
-- No undo takes the commit of the links back (`repointedAtUpgrade`): undone, its links would lead where no page is; the move's first commit moved pages within the main space and into `spaces/`, and is refused as any page moved (rename it back); each reader reads them, as any commit, in Zonewiki's words where they don't see all their files.
+- Each reader reads the move's commits, as any commit, in Zonewiki's words where they don't see all their files.
 - What the history holds in `private/` and `groups/`, and what lies there on disk, is the main space's, as any path there (`HistoryPlaceOf`, `PlaceOf`).
 - What the history holds in `_tasks/files/` (where every task's files lay before the move, whatever its space) is the main space's past, every version of it (A task's files in `docs/spec/tasks.md`): in a wiki that went through the move, every member of the main space reads there the files the private and the group tasks had before it.
 - A wiki an earlier start moved into `spaces/` without its tasks' files (they lie in `_tasks/files/`, the main space's now, and answer no one) keeps them there: no start moves them. An admin moves `<id>/` by hand into `_tasks/files/` of the task's space's folder, and commits it in both repositories, the main space's and that space's: no start does.

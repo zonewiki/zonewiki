@@ -270,20 +270,6 @@ func (pg *Pages) undoFilesOf(key storage.StoreKey, sha string) ([]history.FileCh
 	return store.FilesOf(c), history.CommitMarkOfMessage(c.Message)
 }
 
-// SpacesLinksMessage: the second commit's message of the move into
-// spaces/ (spacesCommits), the links re-pointed.
-// Open to content's tests, which make such a commit.
-//
-//zone:door content_test
-var SpacesLinksMessage = commitwords.FoldersRepointed.Say()
-
-// repointedAtUpgrade: the commit whose subject is subject is the
-// upgrade's second (spacesCommits), the links re-pointed to the folders
-// moved into spaces/: no undo takes it back, which would point them where
-// no page is. By its subject alone: one of a user's own that says just
-// that can't be undone either, which loses nothing.
-func repointedAtUpgrade(subject string) bool { return subject == string(SpacesLinksMessage) }
-
 // windowOf: whose latest commits the undo window of the store key is,
 // as MsgUndoTooOld says it: the wiki's for the store "" (the wiki kept
 // whole), its space's for a space's own store.
@@ -312,8 +298,7 @@ func windowOf(key storage.StoreKey) string {
 // such file they see in its past (CanSeeInHistory: a task's files, of
 // one not theirs to see there now) is refused in words, as Changes shows them
 // all of it. Then it may be no part of a move across stores
-// (movedPartRefusal), no upgrade's re-pointing
-// of links, among the latest commits (an older one
+// (movedPartRefusal), among the latest commits (an older one
 // no list finds, and what changed since it isn't known cheaply: a page's
 // History restores any version), of
 // pages user may write, uploads they may put back (MayUndoUpload) and
@@ -340,8 +325,6 @@ func (pg *Pages) UndoRefusal(user access.Asker, v string, full storage.VersionAt
 		return pg.movedPartRefusal(short, subject, changes)
 	case gone:
 		return refusal.Refuse(msgUndoTaskGone, short)
-	case repointedAtUpgrade(subject):
-		return refusal.Refuse(msgUndoUpgrade, short)
 	case !recent():
 		return refusal.Refuse(MsgUndoTooOld, short, windowOf(full.Store), history.UndoWindow)
 	}
