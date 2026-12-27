@@ -15,7 +15,6 @@ import (
 	"html"
 	"maps"
 	"net/url"
-	"os"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -894,31 +893,6 @@ func (plan UploadPlan) takes(oldSlug string, from place.Place) uploadsThere {
 		}
 		return begun[folder]
 	})}
-}
-
-// stagingPrefix: what begins the name of a copy a move has written and not
-// yet put in place (stagedCopies): a dot file, which is no upload's name
-// (UploadNamed), so nothing serves it while the move may still stop, and
-// a start takes away what a move cut off left (DropStagedCopies).
-const StagingPrefix = ".moving-"
-
-// DropStagedCopies: at start, the copies a move wrote and didn't put in
-// place (stagingPrefix: cut off by a kill or a crash, a move that never
-// was made) are taken away from every uploads' folder, each said in the
-// log; they were never served nor committed (the temp files of uploads'
-// writes a kill cut off: SweepAtStart).
-func (pg *Pages) DropStagedCopies() {
-	for _, glob := range place.UploadFolderGlobs() {
-		dirs, _ := filepath.Glob(filepath.Join(pg.Cfg.Data, filepath.FromSlash(glob)))
-		for _, dir := range dirs {
-			staged, _ := filepath.Glob(filepath.Join(dir, StagingPrefix+"*"))
-			for _, f := range staged {
-				if err := os.Remove(f); err == nil {
-					oplog.Logf("took away %s, a moved page's copy its move left unplaced", f)
-				}
-			}
-		}
-	}
 }
 
 // untracked: those of paths (in the wiki's folder) its history never

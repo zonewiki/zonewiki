@@ -260,7 +260,6 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 	wk.Store.KeepStoresMade()
 	wk.keepUnsaved()
 	if up != nil {
-		wk.Pages.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
 		// The start's one walk of the wiki: the temp files of writes a kill
 		// cut off, and the pages with a "~" where none may be; before it the
 		// old files the landings a stop cut off set aside (cuttemps.go).

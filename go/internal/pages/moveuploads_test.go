@@ -19,7 +19,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/refusal"
@@ -245,24 +244,6 @@ func TestAMoveStoppedAfterItsCopiesLeavesNoFolder(t *testing.T) {
 	}
 	if pagedisk.Exists(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Space("dev")))) {
 		t.Error("the folder made for the copies is left")
-	}
-}
-
-// What a move of an older Zonewiki cut off left of its copies (a dot
-// file, StagingPrefix) is taken away at a start, nothing else.
-func TestAStartTakesAwayTheCopiesAnOlderMoveLeft(t *testing.T) {
-	t.Parallel()
-	cn := moveWiki(t)
-	accesstest.PutFile(t, cn.Access, layouttest.Uploads(layouttest.Main, "a.png"), []byte("a"))
-	accesstest.PutFile(t, cn.Access, layouttest.Uploads(layouttest.Space("dev"), "a.png"), []byte("a"))
-	accesstest.PutFile(t, cn.Access, layouttest.Uploads(layouttest.Space("dev"), StagingPrefix+"b.png"), []byte("b"))
-	accesstest.PutFile(t, cn.Access, layouttest.Uploads(layouttest.Main, StagingPrefix+"c.png"), []byte("c"))
-	cn.DropStagedCopies()
-	for rel, want := range map[string]bool{layouttest.Uploads(layouttest.Space("dev"), StagingPrefix+"b.png"): false,
-		layouttest.Uploads(layouttest.Main, StagingPrefix+"c.png"): false, layouttest.Uploads(layouttest.Space("dev"), "a.png"): true, layouttest.Uploads(layouttest.Main, "a.png"): true} {
-		if pagedisk.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))) != want {
-			t.Errorf("%s there: %v", rel, !want)
-		}
 	}
 }
 

@@ -36,7 +36,6 @@ var droppedReadsHarmless = map[string]struct {
 	"internal/web/changesweb.go Server.changesVias: (*web.Server).grantsOf":          {1, "logged by grantsOf; a filter's choices are fewer"},
 	"internal/atomicfile/atomicfile.go DropTemps: atomicfile.tempsIn":                {1, "leftovers stay until the next start"},
 	"internal/pages/cuttemps.go SweepAtStart: path/filepath.Glob":                    {1, "leftovers stay until the next start"},
-	"internal/pages/moveuploads.go DropStagedCopies: path/filepath.Glob":             {2, "leftovers stay until the next start"},
 	"internal/wiki/imports.go SweepImports: os.ReadDir":                              {1, "nothing is swept until the next import route"},
 	"internal/wiki/imports.go DropImportsOf: os.ReadDir":                             {1, "the import stays its user's until its hour is over"},
 	"internal/wiki/imports.go DropImportsOf: (*wiki.Wiki).readWaiting":               {1, "the import stays its user's until its hour is over"},
