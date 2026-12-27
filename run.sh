@@ -722,8 +722,10 @@ case "${1:-up}" in
     # taskfiles', search's, news's and wikitest's whole under the tag
     # (tagged); the SQLite tests of the others (tagsqlite, -run SQLite),
     # and the sqlite case of the OnEveryStore tests of four (tagevery);
-    # with -run, its pattern instead of either. ./... (a changed go.mod or
-    # go.sum) is each of them too, so it gets all of those runs.
+    # with -run, its pattern (tagsqlite), skipping the tests neither
+    # names, which are made for git and may fail under the tag.
+    # ./... (a changed go.mod or go.sum) is each of them too, so it gets
+    # all of those runs.
     # One list of each kind, read by both (a package on one list alone
     # would lose its SQLite run on a go.mod change).
     sqlite_whole=" ./internal/taskfiles ./internal/search ./internal/news ./internal/wiki/wikitest "
@@ -744,7 +746,7 @@ case "${1:-up}" in
       else pkgs+=("$a")
       fi
     done <<<"$list"
-    if [[ -n $gorun ]]; then tagged+=$tagsqlite tagsqlite= tagevery=; fi
+    [[ -z $gorun ]] || tagevery=
     tagged=${tagged# } tagsqlite=${tagsqlite# } tagevery=${tagevery# }
     list=$(printf '%s\n' "${pyargs[@]}" | sort -u) pyargs=()
     while IFS= read -r a; do [[ -z $a ]] || pyargs+=("$a"); done <<<"$list"
@@ -759,7 +761,7 @@ case "${1:-up}" in
       exit 0
     fi
     image=$(build_image zonewiki-tools -f Containerfile.tools)
-    say "A quick check in the tools image: ${pkgs[*]:-no Go packages}${tagged:+, -tags sqlitestore $tagged}${tagsqlite:+, -tags sqlitestore -run SQLite $tagsqlite}${guards:+, the guards}${noguards:+, without the guards but the limit on complexity}${pyargs[*]:+, pytest ${pyargs[*]}} (./run.sh test is the full check, before landing)…"
+    say "A quick check in the tools image: ${pkgs[*]:-no Go packages}${tagged:+, -tags sqlitestore $tagged}${tagsqlite:+, -tags sqlitestore -run ${gorun:-SQLite} $tagsqlite}${guards:+, the guards}${noguards:+, without the guards but the limit on complexity}${pyargs[*]:+, pytest ${pyargs[*]}} (./run.sh test is the full check, before landing)…"
     # The fuzz's knobs (tests/e2e/test_together_fuzz.py) and the editors'
     # simulation's (tests/test_editsim.py), and which probe ask_all asks
     # (tests/asked.py), where set.
@@ -800,10 +802,20 @@ case "${1:-up}" in
            go vet -tags sqlitestore $QUICK_TAGGED &&
            setpriv --bounding-set=-dac_override,-dac_read_search go test -tags sqlitestore ${QUICK_RUN:+-run "$QUICK_RUN"} ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_TAGGED) || note "go test -tags sqlitestore $QUICK_TAGGED"
        fi
+       sqlitetests() {
+         (cd go && if [ -n "$QUICK_RUN" ]; then
+             gits=$(sed -nE "s/^func (Test[A-Za-z0-9_]*)\(.*/\1/p" "$1"/*_test.go | grep -vE "SQLite|OnEveryStore" | sort -u | paste -sd "|" -)
+           fi
+           go vet -tags sqlitestore "$@" &&
+           setpriv --bounding-set=-dac_override,-dac_read_search go test -tags sqlitestore -run "$run" ${QUICK_RUN:+-skip "^($gits)\$|OnEveryStore/^git\$"} ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} "$@") || note "go test -tags sqlitestore -run $run $*"
+       }
        if [ -n "$QUICK_TAGSQLITE" ]; then
-         echo "==> go test -tags sqlitestore -run SQLite $QUICK_TAGSQLITE (without -race)" >&2
-         (cd go && go vet -tags sqlitestore $QUICK_TAGSQLITE &&
-           setpriv --bounding-set=-dac_override,-dac_read_search go test -tags sqlitestore -run SQLite ${QUICK_SHUFFLE:+-shuffle "$QUICK_SHUFFLE"} ${QUICK_COUNT:+-count "$QUICK_COUNT"} $QUICK_TAGSQLITE) || note "go test -tags sqlitestore -run SQLite $QUICK_TAGSQLITE"
+         run=${QUICK_RUN:-SQLite}
+         echo "==> go test -tags sqlitestore -run $run $QUICK_TAGSQLITE (without -race${QUICK_RUN:+, the SQLite and OnEveryStore tests alone})" >&2
+         # With a pattern each package by itself: the names of all of them
+         # are more than one argument may hold (128 KiB on Linux).
+         if [ -n "$QUICK_RUN" ]; then for p in $QUICK_TAGSQLITE; do sqlitetests "$p"; done
+         else sqlitetests $QUICK_TAGSQLITE; fi
        fi
        if [ -n "$QUICK_TAGEVERY" ]; then
          echo "==> go test -tags sqlitestore -run OnEveryStore/^sqlite\$ $QUICK_TAGEVERY (without -race)" >&2

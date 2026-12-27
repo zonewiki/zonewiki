@@ -934,10 +934,8 @@ def test_quick_checks_what_it_is_named_without_waiting_for_the_lock(sandbox):
     assert "Another test run" not in r.stderr and "./run.sh test is the full check" in r.stderr
     run = _quick_run(log)
     assert "-v zt-gocache:/root/.cache/go-build " in run
-    # With -run, a package also tested on SQLite (the root here)
-    # runs the pattern under the tag too, in place of its -run SQLite run.
-    assert "-e QUICK_PKGS=. ./internal/wiki -e QUICK_TAGGED=. ./internal/wiki -e QUICK_RUN=Move " in run and "-e QUICK_PYTEST=1 " in run
-    assert "-e QUICK_TAGSQLITE= -e QUICK_TAGEVERY= " in run
+    assert "-e QUICK_PKGS=. ./internal/wiki -e QUICK_TAGGED= -e QUICK_RUN=Move " in run and "-e QUICK_PYTEST=1 " in run
+    assert "-e QUICK_TAGSQLITE=. ./internal/wiki -e QUICK_TAGEVERY= " in run
     assert "go test -race" not in run and "go vet $QUICK_PKGS" in run
     assert run.rstrip().endswith("-- tests/test_routes.py -k Auth")
 
@@ -1192,6 +1190,33 @@ def test_quick_runs_every_planned_run_and_fails_at_the_end(sandbox, tmp_path):
     assert r.returncode == 0 and "==> failed" not in r.stderr, r.stderr
 
 
+def test_quick_runs_a_pattern_on_sqlite_without_the_tests_made_for_git(sandbox, tmp_path):
+    # Those may fail on the SQLite build, and the full run leaves them out of
+    # it. Each package runs with its own names: the two lists together are
+    # longer than one argument may be (128 KiB).
+    repo, env, _ = sandbox
+    env, stub_log = _noguards_stubs(repo, env, tmp_path)
+    long = [f"TestLong{'x' * 90}{i:03}" for i in range(800)]
+    for package, own in (("pages", "TestCopy"), ("wiki", "TestDraw")):
+        (repo / "go" / "internal" / package).mkdir(parents=True)
+        (repo / "go" / "internal" / package / "x_test.go").write_text(f"package {package}\n" + "".join(
+            f"\nfunc {n}(t *testing.T) {{\n}}\n" for n in ("TestMove", "TestMoveSQLite", "TestMoveOnEveryStore", own, *long)))
+    quick = lambda **more: subprocess.run(
+        ["./run.sh", "quick", "go/internal/pages", "go/internal/wiki", "-run", "Move", "-noguards"], cwd=repo,
+        env={**env, **more}, capture_output=True, text=True, timeout=30)
+    r = quick()
+    assert r.returncode == 0, r.stderr[-2000:]
+    calls = [f"go test -tags sqlitestore -run Move -skip ^({'|'.join([own, *long, 'TestMove'])})$|OnEveryStore/^git$ ./internal/{package}"
+             for package, own in (("pages", "TestCopy"), ("wiki", "TestDraw"))]
+    ran = lambda: [l for l in stub_log.read_text().splitlines() if l.startswith("go test") and "sqlitestore" in l]
+    assert ran() == calls
+    # A package that fails is named, and the next one still runs.
+    stub_log.unlink()
+    r = quick(GO_FAILS="git$ ./internal/pages ")
+    assert r.returncode == 1 and r.stderr.endswith("==> failed:\n  go test -tags sqlitestore -run Move ./internal/pages\n"), r.stderr[-2000:]
+    assert ran() == calls
+
+
 @pytest.mark.parametrize("args, run", [
     ([], "^(TestCut|TestKilled)$"), (["-run", "Cut"], "^(TestCut)$"), (["-run", "Cut", "-noguards"], "^(TestCut)$"),
     (["-run", "Cut/a b"], "Cut/a b"), (["-count", "2"], "^(TestCut|TestKilled)$ -count 2"),
@@ -1299,7 +1324,7 @@ def test_quick_noguards_leaves_the_guards_out_and_says_so(sandbox, tmp_path, pac
         assert r.returncode == 0, r.stderr
         calls = stub_log.read_text().splitlines()
         assert f"go vet {package}" in calls and f"go test -run Move {package}" in calls
-        assert f"go test -tags sqlitestore -run Move {package}" in calls
+        assert f"go test -tags sqlitestore -run Move -skip ^()$|OnEveryStore/^git$ {package}" in calls
         assert (GUARDS_RUN in calls) == guards, calls
         # The limit on complexity, quick to check, is heard of while building.
         assert ("go test -run ^TestNoFunctionGetsMoreComplex$ ./guards" in calls) == (not guards), calls
