@@ -233,21 +233,21 @@ func (st *Store) storeUsersInHistory() (string, error) {
 	return user, nil
 }
 
-// storeFirstFolder: firstFolder on the store openStore names: the first
-// folder in dir (by name, a rel: "private/carol") that holds a page or a
-// file at any depth (its Folders), "" where none does or there is no
-// database yet; an error where it can't be listed.
-func (st *Store) storeFirstFolder(dir string) (string, error) {
+// storeFirstFolder: the first folder (by name) at the top of the store
+// openStore names that holds a page or a file at any depth (its Folders),
+// "" where none does or there is no database yet; an error where they
+// can't be listed.
+func (st *Store) storeFirstFolder() (string, error) {
 	s, done, err := st.openedStore()
 	if err == nil && s != nil {
 		defer done()
 		var folders []string
-		if folders, err = s.Folders(context.Background(), dir); err == nil && len(folders) > 0 {
-			return slices.Min(folders), nil // rels: "private/carol"
+		if folders, err = s.Folders(context.Background(), ""); err == nil && len(folders) > 0 {
+			return slices.Min(folders), nil
 		}
 	}
 	if err != nil {
-		return "", fmt.Errorf("%s/ can't be listed, to see whether it holds a user's or a group's pages: %v", dir, err)
+		return "", fmt.Errorf("its folders can't be listed: %v", err)
 	}
 	return "", nil
 }

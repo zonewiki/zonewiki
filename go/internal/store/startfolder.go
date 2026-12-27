@@ -180,7 +180,7 @@ func (st *Store) storeNewWiki() error {
 func (st *Store) storeNewWikiError() error {
 	at, err := st.storeHeldBeyondMain()
 	if err == nil && at == "" {
-		at, err = st.storeFirstFolder("")
+		at, err = st.storeFirstFolder()
 	}
 	switch {
 	case err != nil:

@@ -3,14 +3,11 @@ package store
 import (
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
-	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 )
@@ -140,8 +137,8 @@ func TestStartKindRefusesEveryOtherFormat(t *testing.T) {
 
 // A wiki not named yet with users is named now where nothing says it had
 // users before (the CLI named it, or a naming was cut off): not when the
-// history has a user's commit, reachable or not, nor when private/ or
-// groups/ hold a folder.
+// history has a user's commit, reachable or not. Pages in private/ or
+// groups/ at the top say nothing.
 func TestStartKindOfAnUnnamedWikiWithUsers(t *testing.T) {
 	t.Parallel()
 	users := startKindUsers(t)
@@ -150,7 +147,6 @@ func TestStartKindOfAnUnnamedWikiWithUsers(t *testing.T) {
 		t.Errorf("no commit: %v %v", kind, err)
 	}
 	startKindCommit(t, st, "", "main/p.md")
-	startKindCommit(t, st, "", "main/groups/x.md") // a page, not a folder
 	if kind, err := st.StartKind(); err != nil || kind != NameNow {
 		t.Errorf("Zonewiki's commits: %v %v", kind, err)
 	}
@@ -160,20 +156,11 @@ func TestStartKindOfAnUnnamedWikiWithUsers(t *testing.T) {
 		t.Fatal(r.Stderr)
 	}
 	startKindRefusedHadUsers(t, st, "a user's commit no branch reaches")
-	for _, dir := range []string{"private/bob", "groups/dev"} {
-		st := startKindStore(t, "4 unnamed\n", users)
-		if err := os.MkdirAll(filepath.Join(st.Cfg.Data, dir), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if kind, err := st.StartKind(); err != nil || kind != NameNow {
-			t.Errorf("%s empty: %v %v", dir, kind, err)
-		}
-		writePage(t, st, dir+"/p.md")
-		startKindRefusedHadUsers(t, st, dir)
-		st.Cfg.Caps.History = false
-		_ = os.RemoveAll(filepath.Join(st.Cfg.Data, "main", ".git"))
-		st.repoOf("main").setUp.dir = "" // a wiki made without git, not one whose .git went
-		startKindRefusedHadUsers(t, st, dir+", no .git")
+	st = startKindStore(t, "4 unnamed\n", users)
+	writePage(t, st, "private/alice/x.md")
+	writePage(t, st, "groups/dev/p.md")
+	if kind, err := st.StartKind(); err != nil || kind != NameNow {
+		t.Errorf("pages in private/ and groups/: %v %v", kind, err)
 	}
 }
 
@@ -187,20 +174,11 @@ func startKindRefusedHadUsers(t *testing.T, st *Store, what string) {
 	}
 }
 
-// What can't be read is an error, never no users: a private/ that can't be
-// listed, a format file that says no number, a history git can't read
+// What can't be read is an error, never no users: a format file that says no number, a history git can't read
 // beside users in the file.
 func TestStartKindWhenItCantSay(t *testing.T) {
 	users := startKindUsers(t)
 	st := startKindStore(t, "4 unnamed\n", users)
-	loop := filepath.Join(st.Cfg.Data, "private")
-	if err := os.Symlink(loop, loop); err != nil {
-		t.Fatal(err)
-	}
-	if kind, err := st.StartKind(); err == nil {
-		t.Errorf("private/ can't be listed: %v", kind)
-	}
-	_ = os.Remove(loop)
 	if err := os.WriteFile(st.FormatPath(), []byte("two\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -217,84 +195,6 @@ func TestStartKindWhenItCantSay(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	if kind, err := st.StartKind(); err == nil {
 		t.Errorf("users, a git that can't start: %v", kind)
-	}
-}
-
-// An old folder counts only where it holds a file outside a dot-named file
-// or folder: an empty private/x/, a dot-folder (private/.cache/), a folder
-// holding only folders or a .DS_Store held no one's pages, and a wiki with
-// users in the settings is named. A folder in it that can't be listed
-// refuses, as do a link and a file at any depth.
-func TestStartKindCountsOnlyAFolderThatHoldsAFile(t *testing.T) {
-	t.Parallel()
-	users := startKindUsers(t)
-	st := startKindStore(t, "4 unnamed\n", users)
-	for _, dir := range []string{"private/x/y", "private/.cache/z", "groups/dev"} {
-		if err := os.MkdirAll(filepath.Join(st.Cfg.Data, filepath.FromSlash(dir)), 0o777); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, file := range []string{"private/.cache/z/p.md", "private/x/.DS_Store", "groups/dev/.git/HEAD"} {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(st.Cfg.Data, filepath.FromSlash(file))), 0o777); err != nil ||
-			os.WriteFile(filepath.Join(st.Cfg.Data, filepath.FromSlash(file)), nil, 0o666) != nil {
-			t.Fatal(file)
-		}
-	}
-	if kind, err := st.StartKind(); err != nil || kind != NameNow {
-		t.Errorf("empty and dot-named only: %v %v", kind, err)
-	}
-	locked := filepath.Join(st.Cfg.Data, "private", "x", "y")
-	if modetest.FolderModeHolds(t) {
-		if err := os.Chmod(locked, 0); err != nil {
-			t.Fatal(err)
-		}
-		if kind, err := st.StartKind(); err == nil || !strings.Contains(err.Error(), "private/x/ can't be listed") {
-			t.Errorf("a folder that can't be listed: %v %v", kind, err)
-		}
-		_ = os.Chmod(locked, 0o777)
-	}
-	if err := os.Symlink(t.TempDir(), filepath.Join(locked, "link")); err != nil {
-		t.Fatal(err)
-	}
-	startKindRefusedHadUsers(t, st, "a link deep in private/x/")
-	_ = os.Remove(filepath.Join(locked, "link"))
-	writePage(t, st, "private/x/y/deep.md")
-	startKindRefusedHadUsers(t, st, "a page deep in private/x/")
-}
-
-// startKindFailingFS: the wiki's folder, where listing the folder failing
-// fails (as one without permission does, which root reads anyway).
-type startKindFailingFS struct {
-	fs.FS
-	failing string
-}
-
-func (f startKindFailingFS) ReadDir(name string) ([]fs.DirEntry, error) {
-	if name == f.failing {
-		return nil, &fs.PathError{Op: "readdir", Path: name, Err: syscall.EACCES}
-	}
-	return fs.ReadDir(f.FS, name)
-}
-
-// A folder deep in private/ that can't be listed refuses, never reads as
-// one without a page: for root too (the fault is the listing's own).
-func TestStartKindFolderThatCantBeListedRefuses(t *testing.T) {
-	t.Parallel()
-	data := t.TempDir()
-	for _, dir := range []string{"private/x/y", "groups/dev"} {
-		if err := os.MkdirAll(filepath.Join(data, filepath.FromSlash(dir)), 0o777); err != nil {
-			t.Fatal(err)
-		}
-	}
-	wiki := startKindFailingFS{os.DirFS(data), "private/x/y"}
-	if held, err := heldFile(wiki, "private/x"); err == nil || held {
-		t.Errorf("heldFile: %v %v", held, err)
-	}
-	if folder, err := firstFolder(wiki, "private"); err == nil || !strings.Contains(err.Error(), "private/x/ can't be listed") {
-		t.Errorf("firstFolder: %q %v", folder, err)
-	}
-	if folder, err := firstFolder(os.DirFS(data), "private"); err != nil || folder != "" {
-		t.Errorf("without the fault: %q %v", folder, err)
 	}
 }
 

@@ -228,14 +228,12 @@ func openStoreMust(t *testing.T, err error) {
 
 // openStoreReads: a store other than git's for the store's own reads
 // (openedStore): its Log hands authors (or fails with logErr), its
-// Folders answers folders (or fails with foldersErr, and with topErr for
-// its top alone); closed counts its Close calls.
+// Folders answers none (or fails with foldersErr); closed counts its Close calls.
 type openStoreReads struct {
 	storage.Store
-	authors                    []string
-	folders                    []string
-	logErr, foldersErr, topErr error
-	closed                     int
+	authors            []string
+	logErr, foldersErr error
+	closed             int
 }
 
 // Log: each of authors, or logErr.
@@ -248,24 +246,19 @@ func (f *openStoreReads) Log(_ context.Context, _ storage.LogAsk, see func(stora
 	return f.logErr
 }
 
-// Folders: folders, or foldersErr; topErr for the top ("").
-func (f *openStoreReads) Folders(_ context.Context, dir string) ([]string, error) {
-	if dir == "" && f.topErr != nil {
-		return nil, f.topErr
-	}
-	return f.folders, f.foldersErr
-}
+// Folders: none, or foldersErr.
+func (f *openStoreReads) Folders(context.Context, string) ([]string, error) { return nil, f.foldersErr }
 
 // Close: counted.
 func (f *openStoreReads) Close() error { f.closed++; return nil }
 
 // Before the pages are opened (a start, a command), the store's own
-// reads of who made versions and which folders hold pages open the
+// reads of who made versions open the
 // other store for them alone and close it; what it can't open or read
 // refuses the start, never "no users": an open that fails, a log that
-// fails, a listing that fails. The history is the store OpenPages
+// fails. The history is the store OpenPages
 // opened, an error before. A user's version is named past
-// Zonewiki's own (no author); folders, the first by name.
+// Zonewiki's own (no author).
 func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 	var fake *openStoreReads
 	var openErr error
@@ -293,12 +286,10 @@ func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 	}{
 		{"an open that fails", openStoreReads{}, broken, "history can't be read"},
 		{"a log that fails", openStoreReads{logErr: broken}, nil, "history can't be read"},
-		{"a listing that fails", openStoreReads{foldersErr: broken}, nil, "can't be listed"},
 		{"a user's version", openStoreReads{authors: []string{"", "bob", "carol"}}, nil, "bob made changes"},
-		{"a folder", openStoreReads{folders: []string{"private/zed", "private/anna"}}, nil, "private/anna holds a folder"},
 	} {
 		fake, openErr = &c.fake, c.open
-		if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), c.says) || strings.Contains(err.Error(), "private/private") {
+		if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), c.says) {
 			t.Errorf("%s: %v, want refused: %s", c.what, err, c.says)
 		}
 		if c.open == nil && fake.closed == 0 {
@@ -324,7 +315,7 @@ func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 // can't be listed is refused by StartKind, saying why it was looked at
 // (reposLostUsers), never left never named.
 func TestALostTopFolderListingRefusesTheStart(t *testing.T) {
-	fake := &openStoreReads{topErr: io.ErrUnexpectedEOF}
+	fake := &openStoreReads{foldersErr: io.ErrUnexpectedEOF}
 	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(string, storage.NameRules, bool) (storage.Store, error) { return fake, nil }})
 	// Never started: the subject is the folder before its start.

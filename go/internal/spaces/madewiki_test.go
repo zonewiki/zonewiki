@@ -33,7 +33,7 @@ func TestMadeWikiNamedAtStartKeepsFormat4(t *testing.T) {
 }
 
 // A naming that can't go on is an error and leaves the wiki not named:
-// where an old folder holds a page, nothing is written before it is seen,
+// where the history has a user's commit, nothing is written before it is seen,
 // the main space's file neither; where that file can't be written (its
 // folder is a file), the format isn't noted, else the wiki would be named
 // with a main space that is no one's.
@@ -43,8 +43,7 @@ func TestMadeWikiNamingStoppedLeavesItUnnamed(t *testing.T) {
 		set  func(t *testing.T, wk *spacesTestWiki)
 		says string
 	}{
-		"an old folder": {func(t *testing.T, wk *spacesTestWiki) { spacesWriteTestPage(t, wk, "groups/dev/plan.md") },
-			"groups/dev holds a folder"},
+		"a user's commit": {namingReloadUsersCommit, "maria made changes"},
 		"the main space's file can't be written": {func(t *testing.T, wk *spacesTestWiki) {
 			if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir), nil, 0o600); err != nil {
 				t.Fatal(err)

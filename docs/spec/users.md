@@ -290,7 +290,7 @@ A copy made without its dot-files is refused before that, in the words of the ch
 with git, a space's repository or `~/` there says to write `4` into `.zone/format` rather than start the wiki as one store, and a folder holding files says the folder "holds files (…) but isn't a wiki yet", naming `--init`, or with a `.git` at its top `zonewiki space adopt`, and in both that an older wiki has no upgrade (`FormatRefusalIn`);
 on the SQLite store `wiki.db` alone passes the checks as a new wiki's file, and the start refuses it where the database holds any folder (main's too) or a user's version: it "holds `~` (in `wiki.db`) but has no `.zone/format`, so it isn't a new wiki", put the format file back and the settings with it (`storeNewWikiError`).
 `StartKind` refuses any format but 4 as those checks do, a second guard a start doesn't reach.
-Every naming (the first-run page, a reload that brings the first users, `zonewiki user add`, a start) is refused where a user's space is there or on `.zone/repos`, the history has a user's commit, can't be read, is lost or isn't the one Zonewiki made, or `private/` or `groups/` hold a folder (`HadUsersBefore`), naming a backup to restore.
+Every naming (the first-run page, a reload that brings the first users, `zonewiki user add`, a start) is refused where a user's space is there or on `.zone/repos`, the history has a user's commit, can't be read, is lost or isn't the one Zonewiki made (`HadUsersBefore`), naming a backup to restore.
 So nothing is adopted into a wiki not named yet: a repository with users' commits would refuse its naming for good, and `zonewiki space adopt` says to add the first user and start Zonewiki once before.
 A history git can't read (an object lost, a git that can't start) refuses that naming too, with git's error: it can't say that no user made a commit.
 So does a `.git` that can't be looked at, and a `.git` with no git on the PATH to read it, which says to install git.
@@ -429,7 +429,7 @@ A file that can't be read (its rights, the disk) counts the same, and is read ag
 So does a file that names no user where there were (by hand, an emptied or truncated file): a named wiki keeps one (`loginTakenAway`), and a start refuses such settings too (Settings that name no user, above).
 The reload asks no git for it: the running wiki had a login a moment ago, so it keeps it whatever the file says, and the log says so.
 A wiki not named yet takes a change that leaves it so: it waits for its first user already, and its next start answers for it.
-A change that brings a wiki its first users names it before they are in effect (`nameAtReload`, Naming a wiki in `docs/spec/deployment.md`), and is refused where a start would refuse the naming (a user's commit in the history, a folder holding a file in `private/` or `groups/`): the first-run page takes the change back and says why, and a hand edit or `zonewiki user add` is kept in the file, for the next start to answer alike.
+A change that brings a wiki its first users names it before they are in effect (`nameAtReload`, Naming a wiki in `docs/spec/deployment.md`), and is refused where a start would refuse the naming (a user's commit in the history): the first-run page takes the change back and says why, and a hand edit or `zonewiki user add` is kept in the file, for the next start to answer alike.
 
 #### How the file is written
 

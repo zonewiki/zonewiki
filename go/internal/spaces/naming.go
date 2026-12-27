@@ -16,7 +16,7 @@ import (
 )
 
 // nameWiki: the wiki's first users taken on: a wiki that had users before
-// (a user's commit, a folder in private/ or groups/: HadUsersBefore, as a
+// (a user's commit: HadUsersBefore, as a
 // start asks it) is refused, nothing written; then the main space's first
 // list (an empty file a cut-off write left written again), what the door
 // does last (beforeFormat: at a reload nameAtReload's), and last the format

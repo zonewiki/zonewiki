@@ -11,13 +11,10 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path"
 	"slices"
-	"strings"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -94,9 +91,8 @@ const (
 )
 
 // StartKind: what the wiki is to this start, by its format file, the
-// users in the settings taken, its history and the folders of an older
-// layout (oldFolder); every answer it can't give is an error, never "no
-// users". The word of UnnamedIn is a wiki not named yet, whichever start
+// users in the settings taken and its history; every answer it can't give
+// is an error, never "no users". The word of UnnamedIn is a wiki not named yet, whichever start
 // made it: with users they are named now (NameNow, asked HadUsersBefore),
 // without any it waits for them, but where it shows it had some
 // (reposLostUsers). Without the word it is named: without a user it is
@@ -272,10 +268,9 @@ func (st *Store) storeHeldBeyondMain() (string, error) {
 }
 
 // HadUsersBefore: why a wiki not named yet (NotNamedYet) whose settings
-// name users had users before they were named (a user's commit or space,
-// folders in private/ or groups/): its format file's word was put back from
-// before, or what .zone held is lost, and only a backup is the way on; nil
-// where it had none.
+// name users had users before they were named (a user's commit or space):
+// its format file's word was put back from before, or what .zone held is
+// lost, and only a backup is the way on; nil where it had none.
 // Asked wherever a wiki is named: at a start (StartKind), at /setup and
 // at a reload that brings the first users (nameWiki), so every door
 // answers a wiki alike. A history that can't be read, is lost, or isn't
@@ -287,11 +282,7 @@ func (st *Store) HadUsersBefore() error {
 		return err
 	}
 	if user == "" {
-		folder, err := st.oldFolder()
-		if err != nil || folder == "" {
-			return err
-		}
-		return oldFoldersError(folder)
+		return nil
 	}
 	return hadUsersError(user + " made changes in its history")
 }
@@ -303,93 +294,6 @@ func hadUsersError(shown string) error {
 		"what %s/ held is lost, or an older copy was put back. Restore %s/ whole from one backup",
 		shown, FormatFileName, people.StateDirName, people.StateDirName)
 }
-
-// oldFoldersError: why a wiki can't be named while private/ or groups/
-// hold a folder (folder: oldFolder), as a user's or a group's pages were
-// kept before spaces/ (place.FormerUsersFolder).
-func oldFoldersError(folder string) error {
-	return fmt.Errorf("%s holds a folder, as a wiki with users kept its users' and groups' pages before spaces/, but %s doesn't "+
-		"say that this wiki is named: if it had users, restore its whole folder from one backup; if not, rename %s/ and %s/, "+
-		"or move them out of the wiki's folder", folder, FormatFileName, place.FormerUsersFolder(), place.FormerGroupsFolder())
-}
-
-// oldFolder: the first folder in private/ or groups/ ("private/alice"),
-// "" where neither holds one; an error where either can't be listed.
-func (st *Store) oldFolder() (string, error) {
-	for _, dir := range []string{place.FormerUsersFolder(), place.FormerGroupsFolder()} {
-		if folder, err := st.firstFolderOf(dir); err != nil || folder != "" {
-			return folder, err
-		}
-	}
-	return "", nil
-}
-
-// firstFolderOf: the first folder in dir that holds something: on disk
-// (firstFolder: a file at any depth, a link) for the git store, through
-// the store openStore names (storeFirstFolder: a page or a file at any
-// depth, as its Folders says) for another; the disk isn't read there.
-func (st *Store) firstFolderOf(dir string) (string, error) {
-	if openStore != nil {
-		return st.storeFirstFolder(dir)
-	}
-	return firstFolder(os.DirFS(st.Cfg.Data), dir)
-}
-
-// firstFolder: the first folder in dir, a folder of the wiki whose folder
-// wiki is ("private/alice"), that holds a file (heldFile), "" where it holds none
-// or isn't there; an error where it, or anything in its folders, can't be
-// listed. A link counts, as it may name a folder.
-func firstFolder(wiki fs.FS, dir string) (string, error) {
-	entries, err := fs.ReadDir(wiki, dir)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("%s/ can't be listed, to see whether it holds a user's or a group's pages: %v", dir, err)
-	}
-	for _, e := range entries {
-		folder := path.Join(dir, e.Name())
-		switch {
-		case e.Type()&fs.ModeSymlink != 0:
-			return folder, nil
-		case !e.IsDir() || hiddenName(e.Name()):
-			continue
-		}
-		held, err := heldFile(wiki, folder)
-		if err != nil {
-			return "", fmt.Errorf("%s/ can't be listed, to see whether it holds a user's or a group's pages: %v", folder, err)
-		}
-		if held {
-			return folder, nil
-		}
-	}
-	return "", nil
-}
-
-// heldFile: whether the folder dir of wiki holds anything but folders, at any
-// depth, outside a dot-named file or folder (.git, .DS_Store): an empty
-// folder, or one of a tool's, held no one's pages. An error where a
-// folder in it can't be listed.
-func heldFile(wiki fs.FS, dir string) (bool, error) {
-	found := errors.New("found")
-	err := fs.WalkDir(wiki, dir, func(p string, d fs.DirEntry, err error) error {
-		switch {
-		case err != nil:
-			return err
-		case p == dir:
-			return nil
-		case hiddenName(d.Name()) && d.IsDir():
-			return fs.SkipDir
-		case hiddenName(d.Name()) || d.IsDir():
-			return nil
-		}
-		return found
-	})
-	if errors.Is(err, found) {
-		return true, nil
-	}
-	return false, err
-}
-
-// hiddenName: a dot-named file or folder.
-func hiddenName(name string) bool { return strings.HasPrefix(name, ".") }
 
 // anyRepository: whether any of the wiki's repositories has its .git
 // (history.HasGitDir); an error where one can't be looked at, never read

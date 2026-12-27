@@ -26,8 +26,7 @@ func startKindSQLiteLand(t *testing.T, st *Store, user, rel string) {
 // a wiki never named, doesn't start as one, nor can it be named
 // (HadUsersBefore: /setup, a reload), where its history holds a user's
 // version, a visitor's (only a named wiki has visitors) too; nor where
-// a user's folder (~/bob/), a space's at its top (garden/), or a folder in
-// groups/ (as old wikis kept a group's pages) holds a page, though only
+// a user's folder (~/bob/) or a space's at its top (garden/) holds a page, though only
 // Zonewiki wrote it (the store is asked, not the disk). Else the first
 // visitor to /setup would be admin over every page in it. Zonewiki's own
 // versions elsewhere leave it never named.
@@ -46,7 +45,6 @@ func TestASQLiteWikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
 		{Visitor, "main/visit.md", "a version by anonymous", "anonymous made changes"},
 		{"", "~/bob/home/plan.md", "~ is there", ""},
 		{"", "garden/plan.md", "garden is there", ""},
-		{"", "groups/team/plan.md", "groups is there", "groups/team holds"},
 	} {
 		t.Run(c.rel, func(t *testing.T) {
 			st := openStoreSQLite(t)

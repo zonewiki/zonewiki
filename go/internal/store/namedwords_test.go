@@ -61,7 +61,6 @@ func TestNamedWordsNeverHadAUser(t *testing.T) {
 		}, false},
 		"the users' folder": {[]string{"main/.git", "~/alice/home/.git"}, nil, false},
 		"a made space":      {[]string{"main/.git", "dev/.git"}, nil, false},
-		"a group's folder":  {[]string{"main/.git"}, func(t *testing.T, st *Store) { namedWordsWrite(t, st, "groups/dev/a.md", "x") }, false},
 		"the spaces' log": {[]string{"main/.git"}, func(t *testing.T, st *Store) {
 			namedWordsWrite(t, st, people.StateDirName+"/"+people.SpacesLogName, "{}\n")
 		}, false},
@@ -129,8 +128,7 @@ func TestNamedWordsNeverHadAUser(t *testing.T) {
 
 // A naming refused for users the wiki had before says what works in the
 // wiki's format, its .zone whole from a backup, never an older Zonewiki.
-// A user's commit and a folder of the older layout alike, and one start's
-// words with the other doors'; with no format file (user add before the
+// One start's words with the other doors'; with no format file (user add before the
 // first start) nothing is said of what it says.
 func TestNamedWordsHadUsersBefore(t *testing.T) {
 	t.Parallel()
@@ -139,12 +137,10 @@ func TestNamedWordsHadUsersBefore(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		format string
-		folder bool
 		says   string
 	}{
-		"4, a commit":    {"4 unnamed\n", false, "this wiki had users before (alice made changes in its history), but .zone/format doesn't say that it is named"},
-		"none, a commit": {"", false, "this wiki had users before (alice made changes in its history), but .zone/format doesn't say that it is named"},
-		"4, a folder":    {"4 unnamed\n", true, "groups/dev holds a folder"},
+		"4, a commit":    {"4 unnamed\n", "this wiki had users before (alice made changes in its history), but .zone/format doesn't say that it is named"},
+		"none, a commit": {"", "this wiki had users before (alice made changes in its history), but .zone/format doesn't say that it is named"},
 	} {
 		st, err := startFolderStore(t, "4 unnamed\n", "main/.git")
 		if err != nil {
@@ -153,11 +149,7 @@ func TestNamedWordsHadUsersBefore(t *testing.T) {
 		if err := st.StartFolder(st.Settings()); err != nil {
 			t.Fatal(err)
 		}
-		if c.folder {
-			namedWordsWrite(t, st, "groups/dev/a.md", "x")
-		} else {
-			namedWordsCommit(t, st, "alice@zone")
-		}
+		namedWordsCommit(t, st, "alice@zone")
 		namedWordsWrite(t, st, FormatFileName, c.format)
 		if c.format == "" {
 			if err := os.Remove(st.FormatPath()); err != nil {

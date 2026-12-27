@@ -989,7 +989,7 @@ Zonewiki 0.8 moved a wiki with users from the earlier layout at its first start:
 This release opens no wiki of 0.8 or older, in that layout or moved, nor one whose move 0.8 began and didn't finish: a start refuses it (What an older Zonewiki left cut off in `docs/spec/deployment.md`).
 `private/` and `groups/` at the wiki's top, where Zonewiki 0.7 kept a user's and a group's pages, are main-space folders, on disk and in the history alike.
 Addresses of the earlier layout answer as a page that isn't there.
-A change of the settings that brings a wiki not named yet its first users while `private/` or `groups/` hold folders, or whose history has a user's commit, is refused, nothing written, saying both ways out (Naming a wiki in `docs/spec/deployment.md`).
+A change of the settings that brings a wiki not named yet its first users while its history has a user's commit is refused, nothing written, saying the way out (Naming a wiki in `docs/spec/deployment.md`).
 
 ## The folder view of a space
 

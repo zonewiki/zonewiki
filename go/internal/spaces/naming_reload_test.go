@@ -153,8 +153,28 @@ func TestNamingAtReloadPutsNoUserInEffect(t *testing.T) {
 	}
 }
 
-// A naming at /setup is refused where a start would refuse it: a folder
-// in private/ or groups/ holding a page, a user's commit in the history
+// Pages in private/ or groups/ at the top of a wiki not named yet, put
+// there by hand, don't keep it from being named, and are no one's after,
+// alice's own name on the folder or not.
+func TestNamingAtReloadLeavesOldFoldersNoOnes(t *testing.T) {
+	t.Parallel()
+	wk := namingReloadWiki(t)
+	olds := []string{"private/alice/x.md", "groups/dev/plan.md"}
+	for _, rel := range olds {
+		spacesWriteTestPage(t, wk, rel)
+	}
+	if err := namingReloadSetup(wk); err != nil {
+		t.Fatal(err)
+	}
+	spacesNamingNamed(t, wk)
+	for _, rel := range olds {
+		if wk.CanSeePath(access.AsUser("alice"), rel) {
+			t.Errorf("alice, an admin, sees %s", rel)
+		}
+	}
+}
+
+// A naming at /setup is refused where a start would refuse it: a user's commit in the history
 // (in format 4 only a backup is the way out); and where ending the connections and
 // admin links from a time the wiki had users fails, before the format is
 // noted. The form says why and how out of it, the change is taken back, the
@@ -165,8 +185,6 @@ func TestNamingAtReloadRefused(t *testing.T) {
 		set  func(t *testing.T, wk *spacesTestWiki)
 		says []string
 	}{
-		"an old folder": {func(t *testing.T, wk *spacesTestWiki) { spacesWriteTestPage(t, wk, "groups/dev/plan.md") },
-			[]string{"groups/dev holds a folder", "from one backup", "rename"}},
 		"a user's commit": {namingReloadUsersCommit, []string{"maria made changes", "from one backup"}},
 		"the connections can't be read": {func(t *testing.T, wk *spacesTestWiki) { namingReloadFolderAt(t, wk.GrantsPath()) },
 			[]string{"ends every connection and admin link"}},
