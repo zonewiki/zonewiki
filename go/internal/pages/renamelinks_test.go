@@ -165,6 +165,22 @@ func TestRenameLinksPointLinksOpFromItsPage(t *testing.T) {
 	}
 }
 
+// A link to a section, pointed at a page that not every reader of its page
+// sees, reads as before to those who don't (keepWords): else it would name
+// the page to them.
+func TestPointLinksOpKeepsTheWordsOfALinkToASection(t *testing.T) {
+	t.Parallel()
+	cn := testPages(t, map[string]string{"main/notes": "See [[Plan#Goals]].\n", "dev/real": "# Real\n"})
+	renameLinksSplit(t, cn)
+	accesstest.Groups(t, cn.Access, nil, "dana:dev", "bob:")
+	if err := cn.pointLinksOp(sharedtest.HoldPages(t, cn), access.AsUser("dana"), "main/notes", "main/plan", "dev/real"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := accesstest.Text(cn.Access, "main/notes.md"), "See [[/dev/real#Goals|Plan › Goals]].\n"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
 // pointLinksOp's commit names its target where it lies in the store of
 // the page it links on, else says "a page of
 // another space", also where either's store can't be told.
