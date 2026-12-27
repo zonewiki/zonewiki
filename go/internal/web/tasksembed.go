@@ -195,8 +195,6 @@ func (sv *Server) canAssignIn(s *wiki.Settings, me string) bool {
 // where something can be written: the page's embed, the list it shows, the
 // settings of All tasks; not for a viewer nor in sharing mode. The ⋯ menu
 // itself is for whoever sees the tasks (Export tasks), not in sharing mode.
-//
-//zone:complex 21
 func (sv *Server) buildTasksEmbed(rq *shared.Req, shown appView, data string) string {
 	user, params := rq.Who(), shown.params
 	if shown.kind == viewUnseen { // else tasks.js takes it for All tasks
@@ -239,17 +237,11 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, shown appView, data string) st
 		// in a preview or an old version.
 		Menu: settingsAt != nil || menus && (shown.page != "" || !shown.embedded()),
 	}
-	// Import… is for who may write the tasks where they go, as apiImport
-	// asks: into the list shown (CanWriteList, below), else each where its
-	// own list says, which is no one place.
-	v.Writes = v.Menu && sv.wk.Access.MayWriteTasks(user) == nil
+	v.Writes = sv.embedWrites(rq, shown, v.Menu)
 	switch shown.kind {
 	case viewUpdates:
 		// Updates: news, in no tab; nothing to set, export or import.
-		// Writes: Mark all read, for who may write tasks (what they have read
-		// is kept with no list, in Zonewiki's own folder: no place's).
 		v.Updates, v.Menu, v.Settings = true, false, nil
-		v.Writes = rq != nil && sv.wk.Access.MayWriteTasks(user) == nil
 	case viewMine:
 		// My tasks: the browser needs the lists left out of it
 		// (TasksCore.inMine, as mineFilter). Who has My tasks (HasMine: no
@@ -257,24 +249,47 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, shown appView, data string) st
 		refs := slices.DeleteFunc(tasksyntax.SortedKeys(lists), func(ref string) bool { return !lists[ref].LeftOut() })
 		v.Out, v.Mine = strings.Join(refs, "|"), "1"
 	case viewList:
-		v.List, v.Writes = shown.list.Ref, v.Menu && sv.wk.Access.CanWriteList(user, shown.list)
+		v.List = shown.list.Ref
 	case viewInbox:
 		v.List = tasksyntax.InboxRef // the Inbox: the tasks in no list; a new one there is in none
 	}
-	// New list…'s For: where the user may make a list,
-	// starting with the space of the embed's page, else of the list shown.
-	if sv.wk.Access.PrivateFolder(user) != "" {
-		places, view := sv.newListPlaces(user), homeFor(shown.home)
-		if shown.home == "" && shown.kind == viewList {
-			view = listFor(shown.list)
-		}
-		v.ListPlaces, v.ListFor = jsonobj.Text(places), newListFor(places, view)
-	}
+	v.ListPlaces, v.ListFor = sv.embedListPlaces(user, shown)
 	var b bytes.Buffer
 	if err := partials.ExecuteTemplate(&b, "tasks_embed", v); err != nil {
 		oplog.Logf("task list embed: %v", err)
 	}
 	return b.String()
+}
+
+// embedWrites: what a task app that shows v offers rq's user to write
+// (tasksEmbedView.Writes): Import… in its ⋯ menu (menu: it has one), for who
+// may write the tasks where they go, as apiImport asks: into the list shown,
+// else each where its own list says, which is no one place. In Updates, which
+// has no menu, Mark all read, for who may write tasks (what they have read is
+// kept with no list, in Zonewiki's own folder: no place's).
+func (sv *Server) embedWrites(rq *shared.Req, v appView, menu bool) bool {
+	switch v.kind {
+	case viewUpdates:
+		return rq != nil && sv.wk.Access.MayWriteTasks(rq.Who()) == nil
+	case viewList:
+		return menu && sv.wk.Access.CanWriteList(rq.Who(), v.list)
+	}
+	return menu && sv.wk.Access.MayWriteTasks(rq.Who()) == nil
+}
+
+// embedListPlaces: New list…'s For in a task app that shows v: the spaces
+// user may make a list in (newListPlaces, as JSON), and the one it starts
+// with: that of the embed's page, else of the list shown. "" for who has no
+// folder of their own (a visitor).
+func (sv *Server) embedListPlaces(user asker.Asker, v appView) (places, start string) {
+	if sv.wk.Access.PrivateFolder(user) == "" {
+		return "", ""
+	}
+	offered, view := sv.newListPlaces(user), homeFor(v.home)
+	if v.home == "" && v.kind == viewList {
+		view = listFor(v.list)
+	}
+	return jsonobj.Text(offered), newListFor(offered, view)
 }
 
 // embedSfx: what the ids of a text's i-th embed end in: "-<i>" after the

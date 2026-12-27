@@ -119,7 +119,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 		"internal/tasks/taskbatch.go ReorderTasks":            1, // before the tasks are read
 		"internal/tasks/taskundo.go TaskUndoLocked":           1, // before the tasks are read
 		"internal/tasks/taskimport.go ImportTasksOp":          1, // before the file's lists are known
-		"internal/web/tasksembed.go Server.buildTasksEmbed":   2, // Import… in a view of no one list; Updates' Mark all read, kept in no place
+		"internal/web/tasksembed.go Server.embedWrites":       2, // Import… in a view of no one list; Updates' Mark all read, kept in no place
 		"internal/web/views.go Server.mayDiscuss":             1, // is Discuss… offered: the task's list is chosen in its dialog
 	}
 	s := readSource(t)
