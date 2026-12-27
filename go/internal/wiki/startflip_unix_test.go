@@ -89,10 +89,9 @@ func TestStartWritesNothingBeforeLock(t *testing.T) {
 }
 
 // The start refuses what it doesn't serve, saying what to do, and writes
-// nothing. Through the format's one check (FormatRefusalIn): format
-// 3 names zonewiki format; formats 1 and 2, a wiki served before the
-// format file and one imported from an archive of before it have no upgrade;
-// a folder with repositories Zonewiki made (.zone/repos) and no format
+// nothing. Through the format's one check (FormatRefusalIn): formats
+// 1 to 3, a wiki served before the format file and one imported from an
+// archive of before it are sent up release by release; a folder with repositories Zonewiki made (.zone/repos) and no format
 // file says the file is missing, one with someone else's how to take them
 // in, never to write the file; a root .git under format 4 is refused once, for the root,
 // and the cut-off store in .zone/tmp is kept: refused, nothing is swept.
@@ -105,11 +104,11 @@ func TestStartRefusesWhatItDoesNotServe(t *testing.T) {
 		files map[string]string
 		want  string
 	}{
-		{"format 3", map[string]string{store.OldFormatFileName: "3\n", ".git": ""}, "zonewiki format"},
-		{"format 1", map[string]string{store.OldFormatFileName: "1\n"}, "there is no upgrade"},
-		{"format 2", map[string]string{store.OldFormatFileName: "2\n", ".git": ""}, "there is no upgrade"},
-		{"served before the file", map[string]string{".zone/secret_key": "k"}, "there is no upgrade"},
-		{"imported before the file", map[string]string{".zone/" + store.ImportedName: ""}, "there is no upgrade"},
+		{"format 3", map[string]string{store.OldFormatFileName: "3\n", ".git": ""}, store.GoUp},
+		{"format 1", map[string]string{store.OldFormatFileName: "1\n"}, store.GoUp},
+		{"format 2", map[string]string{store.OldFormatFileName: "2\n", ".git": ""}, store.GoUp},
+		{"served before the file", map[string]string{".zone/secret_key": "k"}, store.GoUp},
+		{"imported before the file", map[string]string{".zone/" + store.ImportedName: ""}, store.GoUp},
 		{"repositories, no format file", map[string]string{"main/.git": "", "dev/.git": "",
 			".zone/" + store.ReposListName: "main\tstart\t\ndev\twrite\t\n"}, "has no " + store.FormatFileName},
 		{"another's repositories, no format file", map[string]string{"main/.git": "", "dev/.git": ""}, "zonewiki space adopt THAT-FOLDER dev"},

@@ -1448,32 +1448,17 @@ func (r *importRun) formatFileInState() error {
 }
 
 // olderWikiError: why the archive of a wiki kept whole, one repository at
-// its top, isn't imported, by the format its list says: format 3, which
-// Zonewiki 0.9 imports and changes; an older one, Zonewiki 0.8's; or none
-// said, as in an archive from before the list did, which may be either.
+// its top, isn't imported: its format is before ReposFormat, or its list
+// says ReposFormat, which no such wiki is in.
 func (r *importRun) olderWikiError() error {
-	const by09 = "import it with Zonewiki 0.9, run its zonewiki format on it there, and export it again"
 	switch n := r.found.WikiFormat; {
-	case !r.found.HasWikiFormat:
-		return fmt.Errorf("the wiki in the archive is kept in one git repository, as before format %d, which this Zonewiki doesn't import: "+
-			"if its %s says %d, %s; if it says less or isn't there, the wiki is of Zonewiki 0.8 or older, whose own zonewiki import takes the archive.",
-			store.ReposFormat, store.OldFormatFileName, store.TabsFormat, by09)
 	case n == store.ReposFormat:
 		return fmt.Errorf("the archive says the wiki's files are in format %d, and keeps them in one repository, "+
 			"which only older formats do: it can't be read as either. Export the wiki again.", n)
-	case n == store.TabsFormat:
-		return fmt.Errorf("the wiki in the archive is in format %d, and this Zonewiki imports format %d only: %s.", n, store.ReposFormat, by09)
-	case n == 0:
-		return importNoUpgrade(fmt.Sprintf("has no format file, as one of Zonewiki 0.8 or older from before %s", store.OldFormatFileName))
-	default:
-		return importNoUpgrade(fmt.Sprintf("is in format %d (%s), from Zonewiki 0.8 or older", n, store.OldFormatFileName))
+	case n > 0:
+		return fmt.Errorf("the wiki in the archive is in format %d, and this Zonewiki imports format %d only: %s.", n, store.ReposFormat, store.GoUp)
 	}
-}
-
-// importNoUpgrade: why the archive of a wiki of Zonewiki 0.8 or older, as
-// from says, isn't imported: neither this release nor 0.9 opens it.
-func importNoUpgrade(from string) error {
-	return fmt.Errorf("the wiki in the archive %s: %s, whose own zonewiki import takes the archive.", from, store.NoUpgradeFrom08())
+	return fmt.Errorf("the wiki in the archive is in a format before %d, and this Zonewiki imports format %d only: %s.", store.ReposFormat, store.ReposFormat, store.GoUp)
 }
 
 // newerFormatError: an archive's wiki in format n, which a newer Zonewiki

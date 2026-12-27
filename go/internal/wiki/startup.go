@@ -11,7 +11,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"strings"
 	"time"
@@ -30,7 +29,7 @@ import (
 // OpenFolder: the settings (the environment's and the wiki's settings
 // file), then the folder taken (TakeFolder, which only reads) and its
 // lock (lockFolder) before anything is said of it or written there, then
-// the folder checked (startRefusal); it returns the settings file.
+// the folder checked (folderError); it returns the settings file.
 func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 	c, s, err := wk.Store.LoadConfig(store.Environ)
 	if err != nil {
@@ -45,24 +44,13 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 		}
 		taken = wk.Store.TakeFolder(c)
 	}
-	if err := wk.startRefusal(taken); err != nil {
+	if taken != nil {
+		Fatal(taken)
+	}
+	if err := wk.folderError(); err != nil {
 		Fatal(err)
 	}
 	return s
-}
-
-// startRefusal: why the start doesn't open the folder: taken,
-// TakeFolder's refusal, then the start's own checks (folderError); a
-// taking refused for an older format (store.IsOlderFormat) after them, as
-// a move into spaces/ cut off there is told first.
-func (wk *Wiki) startRefusal(taken error) error {
-	if taken != nil && !store.IsOlderFormat(taken) {
-		return taken
-	}
-	if err := wk.folderError(); err != nil {
-		return err
-	}
-	return taken
 }
 
 // initAsk: InitFolder's question asked on out and answered on in, both
@@ -97,17 +85,14 @@ func (wk *Wiki) lockFolder() {
 
 // folderError: why Zonewiki doesn't use the wiki's folder, asked under
 // its lock before it writes anything there but the cut-off temp files of
-// .zone/format it drops (design-6e section 2, S3 and S4): a move into
-// spaces/ cut off (cutOffMove), then the format (store.FormatRefusalIn:
-// only format 4, or none for a new wiki, goes on), then the start's
+// .zone/format it drops (design-6e section 2, S3 and S4): the
+// format (store.FormatRefusalIn: only format 4, or none for a new wiki,
+// goes on), then the start's
 // (StartFolderError: a new wiki's folder git can't use, the other store's
 // wiki there, a .git at the root, an import cut off, a new wiki's files).
 // The store's own check (storesCheck) comes once its stores are read
 // (StartFromSettings).
 func (wk *Wiki) folderError() error {
-	if err := wk.cutOffMove(); err != nil {
-		return err
-	}
 	if err := store.FormatRefusalIn(wk.Store.Cfg.Data); err != nil {
 		return err // a folder refused by its format stays as it was, cut-off temp files too
 	}
@@ -407,23 +392,3 @@ func (wk *Wiki) startKind() (store.StartKind, error) {
 	}
 	return wk.Store.StartKind()
 }
-
-// cutOffMove: why a start won't go on where Zonewiki 0.8's move into
-// spaces/ was cut off (its journal is there, whatever the format says):
-// only 0.8 finishes it, and runs the wiki on. An error too where the journal can't be looked at.
-func (wk *Wiki) cutOffMove() error {
-	_, err := os.Lstat(wk.spacesJournal())
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return nil
-	case err != nil:
-		return fmt.Errorf("%s can't be looked at, to see whether a move into spaces/ was cut off: %v", wk.spacesJournal(), err)
-	}
-	return fmt.Errorf("a move of private/ and groups/ into spaces/ was cut off (%s is there): only Zonewiki 0.8 finishes it; "+
-		"%s", wk.spacesJournal(), store.NoUpgradeFrom08())
-}
-
-// spacesJournal: the file in .zone/ where Zonewiki 0.8 kept what a move
-// into spaces/ that had begun does, until its commit was there; a start
-// that finds it is refused (cutOffMove).
-func (wk *Wiki) spacesJournal() string { return wk.Store.StatePath("spaces-move.json") }

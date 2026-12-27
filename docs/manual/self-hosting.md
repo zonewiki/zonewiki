@@ -509,22 +509,17 @@ The version is shown in the shortcuts list (press `?`).
 ### Wikis of an earlier Zonewiki
 
 Zonewiki 0.9.0 and later keep each space in a git repository of its own (the wiki's folder is no repository), and don't open a wiki of 0.8 or older.
-There is no upgrade: the start refuses the folder, says so and changes nothing in it, and the wiki runs on with Zonewiki 0.8.
+There is no upgrade: the start refuses the folder and changes nothing in it, and the wiki runs on with Zonewiki 0.8.
 So before you update a Zonewiki that serves such a wiki, keep the 0.8 binary or image; if you updated already, go back to it.
 An archive of the wiki (`zonewiki export`) is no way in either: this release's `zonewiki import` refuses it and leaves the folder empty; 0.8's own takes it.
 
-A wiki in format 3, which only builds between 0.8 and 0.9.0 wrote, on hosted wikis, goes through Zonewiki 0.9 first.
-Its start refuses such a wiki too, changes nothing in it, and says so:
-
-1. Stop Zonewiki and take a snapshot of the whole wiki folder.
-2. Run Zonewiki 0.9's `zonewiki format` on it; cut off, run it again and it finishes.
-3. Start this Zonewiki.
+A wiki in format 3, which only builds between 0.8 and 0.9.0 wrote, on hosted wikis, goes through 0.9 first: stop Zonewiki, take a snapshot of the whole wiki folder, run 0.9's `zonewiki format` on it, then start each later release in turn.
+If the start says that an older Zonewiki was cut off as it changed the wiki, start 0.10.0 on it first: it says what to do.
 
 The old repository stays in the folder, under `.zone/archive/before-format-4/`.
 It may still hold what you later [delete for good](your-data.md#deleting-for-good), so delete that folder once all is well.
 To go back, restore the snapshot.
 What the folder holds and where: [Your data](your-data.md).
-More on such a wiki: [the deployment spec](../spec/deployment.md#a-wiki-from-before-format-4).
 
 ## The commands an admin uses
 

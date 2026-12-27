@@ -47,18 +47,17 @@ func TestFormatArchiveLeft(t *testing.T) {
 	}
 }
 
-// formatUnfinishedIn: every state a change of format leaves unfinished (its
-// journal, whatever it says, whether it can be read and whatever the
-// format files say, in a folder that holds nothing else too; the stage with
-// no journal; a format below 4 beside the archive; a format that can't be
-// read) refused in its words; a wiki changed whole, with the archive and
-// the lock file the change left, one in format 3 and an empty folder are
-// not.
+// formatUnfinishedIn: what an older Zonewiki leaves cut off (its journal,
+// whatever it says, whether it can be read and whatever the format files
+// say, in a folder that holds nothing else too), a format below 4 beside
+// the archive and a format that can't be read refused in their words; a
+// wiki changed whole, with the archive and the lock file the change left,
+// one in format 3 and an empty folder are not.
 func TestFormatUnfinishedIn(t *testing.T) {
 	t.Parallel()
-	const finish = "finish it with Zonewiki 0.9's zonewiki format"
-	journal := ".zone/" + formatJournalName
-	stage, archive := ".zone/"+formatStageName+"/new/main/a.md", ".zone/"+formatArchiveName+"/git/HEAD"
+	const finish = "start 0.10.0 on it first"
+	journal := ".zone/format-journal.json"
+	stage, archive := ".zone/format-stage/new/main/a.md", ".zone/"+formatArchiveName+"/git/HEAD"
 	for _, c := range []struct {
 		name  string
 		files map[string]string
@@ -79,7 +78,14 @@ func TestFormatUnfinishedIn(t *testing.T) {
 		{"the journal alone", map[string]string{journal: "{}"}, 0, finish},
 		{"the stage alone", map[string]string{stage: "x"}, 0, finish},
 		{"the stage in format 3, the journal lost", map[string]string{".zone-format": "3\n", stage: "x"}, 0, finish},
-		{"the stage in format 4, the journal lost", map[string]string{".zone/format": "4\n", stage: "x"}, 0, "without which it can't be finished: restore the snapshot"},
+		{"the stage in format 4, the journal lost", map[string]string{".zone/format": "4\n", stage: "x"}, 0, finish},
+		{"an earlier build's journal", map[string]string{".zone/format": "4\n", ".zone/format.json": "{}"}, 0, finish},
+		{"an earlier build's stage, where the format file is", map[string]string{".zone-format": "3\n", ".zone/format/new/a.md": "x"}, 0, "the wiki's format can't be read"},
+		{"an adopt's journal", map[string]string{".zone/format": "4\n", ".zone/adopt.json": "{}"}, 0, finish},
+		{"an adopt's journal alone", map[string]string{".zone/adopt.json": "{}"}, 0, finish},
+		{"a move into spaces/ in format 4", map[string]string{".zone/format": "4\n", ".zone/spaces-move.json": "{}"}, 0, finish},
+		{"a move into spaces/ alone", map[string]string{".zone/spaces-move.json": "{}"}, 0, finish},
+		{"a newer format beside a journal", map[string]string{".zone/format": "5\n", ".zone/adopt.json": "{}"}, 0, "which a newer Zonewiki wrote"},
 		{"the archive below format 4", map[string]string{".zone-format": "3\n", archive: "x"}, 0, "write 4 into " + FormatFileName},
 		{"the archive, no format file", map[string]string{archive: "x"}, 0, "write 4 into " + FormatFileName},
 		{"a format that can't be read", map[string]string{".zone/format": "four\n"}, 0, "the wiki's format can't be read"},
@@ -116,11 +122,10 @@ func TestFormatUnfinishedInUnsearchable(t *testing.T) {
 	}
 }
 
-// FormatRefusalIn: a change of format not finished first
+// FormatRefusalIn: what was left cut off first
 // (formatUnfinishedIn's words), then the number: only format
-// 4 and a folder with neither format file nor session key pass; format
-// 3 names Zonewiki 0.9's zonewiki format; 1, 2 and a wiki served before the file are said
-// to run on with Zonewiki 0.8, with no way into this release; a newer
+// 4 and a folder with neither format file nor session key pass; an
+// older one and a wiki served before the file are refused in one sentence; a newer
 // format and a file that can't be read refuse.
 func TestFormatRefusalIn(t *testing.T) {
 	t.Parallel()
@@ -131,16 +136,16 @@ func TestFormatRefusalIn(t *testing.T) {
 	}{
 		{"format 4", "4\n", "", false, ""},
 		{"new wiki", "", "", false, ""},
-		{"format 3", "3\n", "", false, "files are in format 3, and this Zonewiki serves format 4 only: stop the Zonewiki that serves it, if one does, take a snapshot of its folder and run Zonewiki 0.9's zonewiki format on it first"},
-		{"format 3 staging", "3\n", "stage", false, "finish it with Zonewiki 0.9's zonewiki format"},
-		{"format 2", "2\n", "", true, "files are in format 2 (" + OldFormatFileName + "), from Zonewiki 0.8 or older: " + runsOn08},
-		{"format 1", "1\n", "", false, "files are in format 1 (" + OldFormatFileName + "), from Zonewiki 0.8 or older: " + runsOn08},
-		{"served before the file", "", "", true, "has no format file, as one of Zonewiki 0.8 or older from before " + OldFormatFileName + ": " + runsOn08},
-		{"imported before the file", "", "imported", false, "has no format file, as one of Zonewiki 0.8 or older from before " + OldFormatFileName + ": " + runsOn08},
+		{"format 3", "3\n", "", false, "this wiki is in format 3, and this Zonewiki opens format 4 only: " + GoUp},
+		{"format 3 staging", "3\n", "stage", false, "start 0.10.0 on it first"},
+		{"format 2", "2\n", "", true, "this wiki is in format 2, and this Zonewiki opens format 4 only: " + GoUp},
+		{"format 1", "1\n", "", false, "this wiki is in format 1, and this Zonewiki opens format 4 only: " + GoUp},
+		{"served before the file", "", "", true, "this wiki has no format file, and this Zonewiki opens format 4 only: " + GoUp},
+		{"imported before the file", "", "imported", false, "this wiki has no format file, and this Zonewiki opens format 4 only: " + GoUp},
 		{"newer", "5\n", "", false, "format 5 (" + FormatFileName + "), which a newer Zonewiki wrote"},
 		{"newer cut off", "5\n", "switch", false, "format 5 (" + FormatFileName + "), which a newer Zonewiki wrote"},
 		{"format file unreadable", "four\n", "", false, "the wiki's format can't be read"},
-		{"cut off", "4\n", "switch", false, "began and didn't finish ("},
+		{"cut off", "4\n", "switch", false, "start 0.10.0 on it first"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := formatRefusalWiki(t, c.format, c.journal, c.key)
@@ -179,7 +184,7 @@ func formatRefusalWiki(t *testing.T, format, journal string, key bool) string {
 	case ImportedName: // not a journal: the file an import leaves
 		files[filepath.Join(zone, ImportedName)] = ""
 	default:
-		files[filepath.Join(zone, formatJournalName)] = `{"step":"` + journal + `"}`
+		files[filepath.Join(zone, "format-journal.json")] = `{"step":"` + journal + `"}`
 	}
 	if key {
 		files[filepath.Join(zone, "secret_key")] = strings.Repeat("k", 64)
@@ -323,40 +328,29 @@ func TestReadFormatInPlaces(t *testing.T) {
 		name, now, old string
 		want           int
 		refused        string
-		journal09      string // an earlier build's own journal, .zone/format.json
 	}{
-		{"none", "", "", 0, "", ""},
-		{"format 4", "4\n", "", 4, "", ""},
-		{"an old wiki's root file", "", "3\n", 3, "", ""},
-		{"a root file of format 4", "", "4\n", 0, "Restore .zone from a backup, or write 4 into .zone/format", ""},
-		{"a root file newer still", "", "5\n", 0, "format 5 (.zone-format), which a newer Zonewiki wrote", ""},
-		{"both, disagreeing", "4\n", "3\n", 0, "put a plain file saying 4 in the place of", ""},
-		{"both, the guard right", "3\n", "4\n", 0, "restore .zone from a backup, or write 4 into .zone/format", ""},
-		{"both, an old wiki's right", "2\n", "3\n", 0, "move .zone/format out of the wiki's folder", ""},
-		{"both, the root's newer", "4\n", "5\n", 0, "format 5 (.zone-format), which a newer Zonewiki wrote", ""},
-		{"both, the same", "4\n", "4\n", 4, "", ""},
-		{"the root file unreadable", "", "three\n", 0, "not a number. It says which format the wiki's files are in: take it back from a backup", ""},
-		{"the root file empty", "", "\n", 0, "not a number. It says which format the wiki's files are in: take it back from a backup", ""},
-		{"the format file unreadable", "three\n", "", 0, "not a number. It says which format the wiki's files are in: take it back from a backup", ""},
-		{"both, an old wiki's the same", "2\n", "2\n", 2, "", ""},
-		{"an earlier build's stage left there", "stage", "3\n", 0, "finish or abort it with that build", ""},
-		{"an earlier build's journal left there", "", "3\n", 0, "finish or abort it with that build", `{"step":"stage"}`},
-		{"an earlier build's journal beside format 4", "4\n", "", 0, "finish or abort it with that build", `{"step":"switch"}`},
+		{"none", "", "", 0, ""},
+		{"format 4", "4\n", "", 4, ""},
+		{"an old wiki's root file", "", "3\n", 3, ""},
+		{"a root file of format 4", "", "4\n", 0, "Restore .zone from a backup, or write 4 into .zone/format"},
+		{"a root file newer still", "", "5\n", 0, "format 5 (.zone-format), which a newer Zonewiki wrote"},
+		{"both, disagreeing", "4\n", "3\n", 0, "put a plain file saying 4 in the place of"},
+		{"both, the guard right", "3\n", "4\n", 0, "restore .zone from a backup, or write 4 into .zone/format"},
+		{"both, an old wiki's right", "2\n", "3\n", 0, "move .zone/format out of the wiki's folder"},
+		{"both, the root's newer", "4\n", "5\n", 0, "format 5 (.zone-format), which a newer Zonewiki wrote"},
+		{"both, the same", "4\n", "4\n", 4, ""},
+		{"the root file unreadable", "", "three\n", 0, "not a number. It says which format the wiki's files are in: take it back from a backup"},
+		{"the root file empty", "", "\n", 0, "not a number. It says which format the wiki's files are in: take it back from a backup"},
+		{"the format file unreadable", "three\n", "", 0, "not a number. It says which format the wiki's files are in: take it back from a backup"},
+		{"both, an old wiki's the same", "2\n", "2\n", 2, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := t.TempDir()
 			if err := os.Mkdir(StateDirIn(dir), 0o700); err != nil {
 				t.Fatal(err)
 			}
-			for path, body := range map[string]string{formatPathIn(dir): c.now, filepath.Join(dir, OldFormatFileName): c.old,
-				filepath.Join(dir, ".zone", "format.json"): c.journal09} {
+			for path, body := range map[string]string{formatPathIn(dir): c.now, filepath.Join(dir, OldFormatFileName): c.old} {
 				if body == "" {
-					continue
-				}
-				if body == "stage" { // an earlier build's stage folder, where the format file is now
-					if err := os.MkdirAll(filepath.Join(path, "new"), 0o700); err != nil {
-						t.Fatal(err)
-					}
 					continue
 				}
 				if err := os.WriteFile(path, []byte(body), 0o600); err != nil {

@@ -28,12 +28,12 @@ func TestFormatRefusalInLostFormatFileSQLite(t *testing.T) {
 	}
 }
 
-// A build on another store (SQLite) names for a wiki in format 3 Zonewiki
-// 0.9's command, and for an older one no build at all, from the folder's taking (a start) and FormatRefusalIn
-// (the commands) alike.
+// A build on another store (SQLite) refuses a wiki in an older format in the
+// same words, from the folder's taking (a start) and FormatRefusalIn (the
+// commands) alike.
 func TestFormatRefusalOnSQLiteSaysTheSame(t *testing.T) {
 	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true}})
-	for format, says := range map[string]string{"3\n": "run Zonewiki 0.9's zonewiki format", "2\n": runsOn08} {
+	for _, format := range []string{"3\n", "2\n"} {
 		dir := formatRefusalWiki(t, format, "", false)
 		// Never started: the subject is the folder before its start.
 		st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
@@ -44,8 +44,8 @@ func TestFormatRefusalOnSQLiteSaysTheSame(t *testing.T) {
 		cfg := *st.Cfg
 		cfg.Data = dir
 		for who, err := range map[string]error{"TakeFolder": st.TakeFolder(&cfg), "FormatRefusalIn": FormatRefusalIn(dir)} {
-			if err == nil || !strings.Contains(err.Error(), says) {
-				t.Errorf("format %q, %s: %v, want %q", format, who, err, says)
+			if err == nil || !strings.Contains(err.Error(), GoUp) {
+				t.Errorf("format %q, %s: %v, want %q", format, who, err, GoUp)
 			}
 		}
 	}

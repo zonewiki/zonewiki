@@ -160,24 +160,19 @@ func TestImportRefusesNewerFormatArchive(t *testing.T) {
 }
 
 // The archive of a wiki kept whole, one repository at its top, is refused
-// before anything is fetched, by the format its list says, with what to do
-// where something can be done: format 3 goes through Zonewiki 0.9; 1, 2 and
-// none are Zonewiki 0.8's; one whose list says no format is told of both;
-// one saying 4 can't be. The next import into the folder goes ahead.
+// before anything is fetched, by the format its list says, or as in one
+// before 4 where it says none; one saying 4 can't be. The next import into the folder goes ahead.
 func TestImportRefusesAWikiKeptWhole(t *testing.T) {
-	const runsOn = "there is no upgrade: it runs on with Zonewiki 0.8, whose own zonewiki import takes the archive"
+	const only = ", and this Zonewiki imports format 4 only: " + store.GoUp
 	whole := transferFormatWhole(t, 3)
 	transferSpacesWrite(t, whole, map[string]string{".git/HEAD": "ref: refs/heads/gone\n"})
 	saying := func(n int) string { return transferFormatArchive(t, whole, []string{""}, n, "") }
 	for name, c := range map[string]struct{ file, want string }{
-		"3":       {saying(3), "is in format 3, and this Zonewiki imports format 4 only: import it with Zonewiki 0.9, run its zonewiki format on it there, and export it again."},
-		"2":       {saying(2), "is in format 2 (.zone-format), from Zonewiki 0.8 or older: "},
-		"1":       {saying(1), "is in format 1 (.zone-format), from Zonewiki 0.8 or older: "},
-		"none":    {saying(0), "has no format file, as one of Zonewiki 0.8 or older"},
-		"0.8's":   {saying(2), runsOn},
-		"4":       {saying(4), "says the wiki's files are in format 4, and keeps them in one repository"},
-		"unsaid":  {transferFormatArchive(t, whole, []string{""}, 3, `{"format":2,"repos":[{"folder":""}]}`), "if its .zone-format says 3, import it with Zonewiki 0.9, run its zonewiki format"},
-		"unsaid2": {transferFormatArchive(t, whole, []string{""}, 3, `{"format":2,"repos":[{"folder":""}]}`), "of Zonewiki 0.8 or older, whose own zonewiki import takes the archive"},
+		"3":      {saying(3), "the wiki in the archive is in format 3" + only},
+		"1":      {saying(1), "the wiki in the archive is in format 1" + only},
+		"none":   {saying(0), "is in a format before 4" + only},
+		"4":      {saying(4), "says the wiki's files are in format 4, and keeps them in one repository"},
+		"unsaid": {transferFormatArchive(t, whole, []string{""}, 3, `{"format":2,"repos":[{"folder":""}]}`), "is in a format before 4" + only},
 	} {
 		transferFormatRefusedEarly(t, name, c.file, c.want)
 	}

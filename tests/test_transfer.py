@@ -364,16 +364,16 @@ class TestImport:
         assert (dest / ".zone/format").read_text() == "4\n"
 
     @pytest.mark.parametrize("listed, said", [
-        (None, "if its .zone-format says 3, import it with Zonewiki 0.9, run its zonewiki format on it there, and export it again"),
-        ({"format": 2, "repos": [{"folder": ""}]}, "of Zonewiki 0.8 or older, whose own zonewiki import takes the archive"),
-        ({"format": 3, "wiki_format": 3, "repos": [{"folder": ""}]}, "is in format 3, and this Zonewiki imports format 4 only: import it with Zonewiki 0.9"),
+        (None, "in a format before 4, and this Zonewiki imports format 4 only: go up release by release"),
+        ({"format": 2, "repos": [{"folder": ""}]}, "in a format before 4, and this Zonewiki imports format 4 only: go up release by release"),
+        ({"format": 3, "wiki_format": 3, "repos": [{"folder": ""}]}, "is in format 3, and this Zonewiki imports format 4 only: go up release by release"),
     ], ids=["no list", "a list of format 2", "a list of format 3"])
     def test_an_older_wikis_archive_is_refused(self, old_source, out, listed, said):
         """An archive of a wiki kept in one repository at wiki/, as every
         one before format 4: with no list of repositories (Zonewiki CP's
         shell script made such ones too: git clone, the settings file
         copied in, tar), or with one that names the top. The import says
-        where it goes on and leaves the folder empty, no stage in it."""
+        what to do and leaves the folder empty, no stage in it."""
         dest = out / "wiki"
         r = zonewiki("import", old_archive(old_source, out, listed), data=dest)
         assert r.returncode == 1 and said in r.stderr, r.stderr

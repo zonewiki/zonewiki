@@ -1003,8 +1003,8 @@ Zonewiki's own state, in no repository (the root is none, and no space's folder 
 - `tasks-checked` — the mark that a start has checked the task files, so later starts skip it while git says they haven't changed (Storage in `docs/spec/tasks.md`)
 - `booted` — the mark that a start has checked every space's history in this boot of the machine: the boot's id, the wiki folder's device and inode, and the spaces found whole, their saved texts committed (0600; A history a power cut broke, below); without it the next start checks them all
 - `imported` — a line `zonewiki import` leaves, with its date and version: the folder is a wiki that was moved here (Moving a wiki, below)
-- `spaces-move.json` — the journal Zonewiki 0.8 kept of a move into `spaces/` it began; a start that finds it is refused, sent to 0.8, which finishes the move (`cutOffMove`, The move into spaces/, below)
-- `format`, the format file (The data format, below); `format-stage/`, `format-journal.json` — the stage and the journal of a change to format 4 that Zonewiki 0.9 began and didn't finish: this one refuses the folder (A wiki from before format 4, below)
+- `format`, the format file (The data format, below)
+- `format-journal.json`, `format-stage/`, `format.json`, `adopt.json`, `spaces-move.json` — what an older Zonewiki leaves where it was cut off as it changed the wiki: a start that finds one is refused (What an older Zonewiki left cut off, below)
 - `archive/before-format-4/` — the wiki as it was before Zonewiki 0.9 changed it to format 4 (owner-only); never read nor removed by Zonewiki (What the change to format 4 left, below)
 
 ### The SQLite store
@@ -1026,11 +1026,11 @@ A wiki in format 3 or older says it in `.zone-format` at its root, in git; Zonew
 Whatever makes a wiki writes the guard right after `.zone/format` (a start on a new folder, `--init`, an import, the SQLite store). A start on a format 4 wiki without one writes it and says so in the log (`keepFormatGuard`); where it can't, the start stops and says to mend the folder: an older Zonewiki started there later would show what only some may read.
 It is a plain file or none (`readRootFormat`, the one judge of it, which a start and the commands ask): a link, wherever it leads, a folder, or a file that says no format is refused, saying to put a plain file saying `4` in its place and start again, never to remove it alone: a start stopped before it writes the guard again would leave a wiki an older Zonewiki serves. No write goes through a link.
 It is no file of the wiki's: `--init` doesn't move it, and the start doesn't name it among the entries that are no space's, nor the empty `_assets/` an older Zonewiki makes before the guard has it refuse.
-Where the two can't be told apart, Zonewiki refuses (`store.ReadFormatIn`): a root `.zone-format` saying 4 or more without `.zone/format`, which was lost, and with it whether the wiki has users (restore `.zone` from a backup, or write `4` into `.zone/format`); both files there saying different formats (`formatsDiffer` says which one to put right: beside a `.zone/format` saying 4 the guard, beside a guard saying 4 the format file; never to remove the guard, without which an older Zonewiki would serve the wiki); a `.zone/format` saying less than 4 without a root `.zone-format`, which no Zonewiki leaves (restore both from a backup, never on to 0.8, which would take a wiki in format 4 that lost its guard for its own; `formatFileAlone`); and what a change of format that a build from before 0.9.0 began and didn't finish left, its stage (a folder at `.zone/format`) or its journal (`.zone/format.json`): finish or abort it with that build, or restore the snapshot taken before it (`formatLeftByEarlier`). 0.9's journal is another, `.zone/format-journal.json` (A wiki from before format 4, below).
+Where the two can't be told apart, Zonewiki refuses (`store.ReadFormatIn`): a root `.zone-format` saying 4 or more without `.zone/format`, which was lost, and with it whether the wiki has users (restore `.zone` from a backup, or write `4` into `.zone/format`); both files there saying different formats (`formatsDiffer` says which one to put right: beside a `.zone/format` saying 4 the guard, beside a guard saying 4 the format file; never to remove the guard, without which an older Zonewiki would serve the wiki); a `.zone/format` saying less than 4 without a root `.zone-format`, which no Zonewiki leaves (restore both from a backup, never on to 0.8, which would take a wiki in format 4 that lost its guard for its own; `formatFileAlone`).
 A format file saying more than this release serves is a newer Zonewiki's whatever the root file says or is, and is refused as that; so is a root file saying more, alone or beside another number.
 This Zonewiki's format is 4 (`WikiFormat`, `ReposFormat`): each space its own repository.
 A start that makes a new wiki writes the file first, then makes `main/` (A new wiki, above); the file is in no repository, so nothing commits it.
-It serves format 4 and nothing else: a wiki in another format is refused with the way to go on (The start's refusals, below), and Zonewiki takes nothing over from an older Zonewiki's files (A wiki from before format 4, below).
+It serves format 4 and nothing else: a wiki in another format is refused with the way to go on (The start's refusals, below), and Zonewiki changes no older wiki.
 The commands give the same answers as the start (`store.FormatRefusalIn`).
 
 | The file says | Zonewiki |
@@ -1039,17 +1039,16 @@ The commands give the same answers as the start (`store.FormatRefusalIn`).
 | Nothing, and files, a session key (`.zone/secret_key`), an import's mark (`.zone/imported`) or a space's repository | Doesn't start: files are `--init`'s, a wiki from before the file has no upgrade, a wiki whose file was lost gets it back (The start's refusals, below) |
 | 4 | A named wiki: starts, unless its settings name no user (the users' file is lost) or `main/` is missing |
 | `4 unnamed` | A wiki not named yet: finishes making it where a stop cut that off, then waits for its first user, or names it where the settings have one (Naming a wiki, below) |
-| 3 | Doesn't start: says to stop its Zonewiki, take a snapshot of the folder and run Zonewiki 0.9's `zonewiki format` on it |
-| 2 or 1 | Doesn't start: says that there is no upgrade and that the wiki runs on with Zonewiki 0.8 |
+| 3, 2 or 1 | Doesn't start: "this wiki is in format 3, and this Zonewiki opens format 4 only: go up release by release" |
 | A newer format | Doesn't start: "the wiki's files are in format 5 (.zone/format), which a newer Zonewiki wrote" |
 | Anything else (`unnamed` after another number too) | Doesn't start, and says how to mend it |
-| Whatever it says, with a journal or a stage of a change to format 4 there | Doesn't start: the change is Zonewiki 0.9's to finish (A wiki from before format 4, below) |
+| 4 or less, or nothing, with something in `.zone` an older Zonewiki left cut off | Doesn't start (What an older Zonewiki left cut off, below) |
 
 | Format | Says |
 |--------|------|
 | 1 | The first: a wiki from before Zonewiki 0.8, with users or not, or one of 0.8 not named yet (this release makes a new wiki in format 4) |
 | 2 | Named: a user's pages are in `spaces/~/<user>/` and a group's in `spaces/<group>/`, not in `private/` and `groups/`; Zonewiki 0.8 moved them (The move into spaces/, below) |
-| 3 | Named, and every task view's tabs are its source's: a view's tab names, WIP limits and the tab it opens on are in its tabs and its `view`, not in `labels` and `limit`; embeds say `list=mine`, not `mine=1`; the whole wiki in one repository (A wiki from before format 4, below) |
+| 3 | Named, and every task view's tabs are its source's: a view's tab names, WIP limits and the tab it opens on are in its tabs and its `view`, not in `labels` and `limit`; embeds say `list=mine`, not `mine=1`; the whole wiki in one repository |
 | 4 | Each space its own repository, in a folder at the root named by its key (`main/`, `dev/`, `~/alice/home/`), and none at the root; its format file is `.zone/format`, in no repository; made by a start of a new wiki, or from format 3 by Zonewiki 0.9; the one format this release serves (`ReposFormat`, `WikiFormat`) |
 
 **Why it is refused**: a newer Zonewiki changed files in ways this one would misread and then write over (an image rolled back after an upgrade).
@@ -1064,7 +1063,7 @@ No route or tool reads or writes it (`SafePath` takes only a page's `.md`).
 
 **Upgrading**: a release takes over only what the release before it left, so a wiki is upgraded through each release in turn.
 
-**How it works** (`go/internal/store/wikiformat.go`, `formatrefusal.go`): `FormatRefusalIn` looks for what an unfinished change of format left and reads the format file, once, before anything at start writes: the start's and the commands' one check of the format (The start's refusals, below).
+**How it works** (`go/internal/store/wikiformat.go`, `formatrefusal.go`): `FormatRefusalIn` looks for what an older Zonewiki left cut off and reads the format file, once, before anything at start writes: the start's and the commands' one check of the format (The start's refusals, below).
 A new wiki gets the file from its start, saying `4 unnamed`, written durably before `main/` is made (`WriteUnnamedIn`; on the SQLite store after the database, since a `wiki.db` without the file is known to hold nothing); `NoteFormat` writes the number alone at the wiki's naming.
 Whether the wiki is named the file says by the word `unnamed` being there or not (`UnnamedIn`); nothing missing ever says it: a folder with a wiki in it and no format file is refused by the start and the commands, on the SQLite store too (`storeNewWikiError`), and only one without a wiki is a new wiki's, not named yet (`NotNamedYet`). A reload that takes the last user away is refused (`loginTakenAway`).
 A change to what Zonewiki keeps that an older Zonewiki would misread raises `WikiFormat`, and a command takes a wiki of the format before over; a start does not (it refuses, saying so).
@@ -1279,10 +1278,10 @@ Each says what to do; the commands (`user`, `group`, `space`, `config`, `export`
 | The start finds | It stops and says | The admin |
 |---|---|---|
 | The folder's lock held | "another Zonewiki is running on …" (a second Zonewiki, an import, or 0.9's `zonewiki format` holds it) | Stops that one first |
-| A change to format 4 that began and didn't finish (its journal or its stage is there, whatever the format files say) | "a change of the wiki to format 4 began and didn't finish (… is there): finish it with Zonewiki 0.9's zonewiki format, then start this Zonewiki"; format 4 with the stage and no journal: "restore the snapshot taken before it"; a format below 4 beside `.zone/archive/before-format-4/`: write 4 into `.zone/format`, or restore the whole wiki from one backup (`formatUnfinishedIn`; `TestFormatRefusalOneCheck`) | Finishes it with 0.9, or restores (A wiki from before format 4, below) |
-| Format 3 | "this wiki's files are in format 3, and this Zonewiki serves format 4 only: stop the Zonewiki that serves it, if one does, take a snapshot of its folder and run Zonewiki 0.9's zonewiki format on it first" (`formatNotServed`) | Does that (A wiki from before format 4, below) |
-| Format 1 or 2, or no format file with a `.zone/secret_key` or a `.zone/imported` | "from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8", and that an archive of it is no way in either; without the file, also to restore it where it was lost (`formatNotServed`) | Runs it on with 0.8, whose files the refusal leaves as they were |
-| 0.8's journal of its move into `spaces/` (`.zone/spaces-move.json`), whatever the format | "was cut off … only Zonewiki 0.8 finishes it", and that there is no upgrade (`cutOffMove`) | Starts 0.8, which finishes the move and runs the wiki on |
+| Something in `.zone` an older Zonewiki left cut off, whatever the format files say (but a newer format) | "an older Zonewiki was cut off as it changed this wiki (… is there): start 0.10.0 on it first" (`cutOffIn`; `TestFormatUnfinishedIn`, `TestFormatRefusalOneCheck`) | Starts 0.10.0, which says what to do |
+| A format below 4 beside `.zone/archive/before-format-4/` | Write 4 into `.zone/format`, or restore the whole wiki from one backup (`formatArchiveLeft`) | Does that (What an older Zonewiki left cut off, below) |
+| Format 1, 2 or 3 | "this wiki is in format 3, and this Zonewiki opens format 4 only: go up release by release (Wikis of an earlier Zonewiki, in the manual)" (`formatNotServed`) | Does that |
+| No format file, and a `.zone/secret_key` or a `.zone/imported` | "this wiki has no format file, and this Zonewiki opens format 4 only", and the same way, or to restore the file where it was lost (`formatNotServed`) | Decides which it is |
 | A newer format | "which a newer Zonewiki wrote … start the newer Zonewiki" | Starts that one, or restores |
 | No format file and files in the folder | "holds files (…) but isn't a wiki yet": `--init` makes it one (A new wiki, above), a wiki of an older Zonewiki has no upgrade | Decides which it is |
 | `.zone/format` and the root `.zone-format` saying two numbers | "are both there and both say a format", and which one to put right (The data format, above) | Does so |
@@ -1307,24 +1306,13 @@ Each says what to do; the commands (`user`, `group`, `space`, `config`, `export`
 
 Not a refusal: a listed space with no repository fails alone; a root entry that is no space's place, and a repository no space lists, are said in the log and left as they are (A repository per space, above).
 
-### A wiki from before format 4
+### What an older Zonewiki left cut off
 
-This release serves format 4 alone and changes no older wiki.
-**Zonewiki 0.9 is the version that changes one**: its `zonewiki format` takes a wiki in format 3 (the whole wiki in one repository, written only by builds between Zonewiki 0.8 and 0.9.0, on hosted wikis) to format 4, and finishes such a change that was cut off.
-So for a wiki in format 3:
-
-1. Stop the Zonewiki that serves it, and take a snapshot or a copy of the folder.
-2. Run Zonewiki 0.9's `zonewiki format` on it, as that version's documentation says.
-3. Start this release.
-
-An archive of one (`zonewiki export`) goes the same way: import it with Zonewiki 0.9, format it there, export it again (An import, below).
-A wiki of a published Zonewiki (0.8 or older: format 1, 2 or none) has no upgrade: 0.9 refuses it too, and it runs on with 0.8.
-
-**A change that began and didn't finish** is refused by what it leaves in `.zone` (`formatUnfinishedIn` in `go/internal/store/formatrefusal.go`), whatever the format files say and whatever else is in the folder:
-its journal, `.zone/format-journal.json`, there from its first step to its last, whether it can be read or not, or its stage, `.zone/format-stage/`.
-In the middle of it the folder can look like one no wiki was ever in, its old entries in the archive and the new ones not yet at their places: it is never taken for a new one.
-Where the journal, the stage or the archive can't be looked for, the folder is refused as well.
-Format 4 with the stage and no journal is one 0.9 can't finish either: restore the snapshot.
+A step over the whole wiki that a kill cut off is refused by what it leaves in `.zone` (`cutOffIn` in `go/internal/store/formatrefusal.go`), whatever the format files say (but a newer Zonewiki's) and whatever else is in the folder:
+a change of format's journals and stage (`format-journal.json`, `format.json`, `format-stage/`), an adopt's journal (`adopt.json`) and that of the move into `spaces/` (`spaces-move.json`), whether they can be read or not.
+In the middle of such a step the folder can look like one no wiki was ever in, or a space's place like a free one, its entries in the archive alone: it is never taken for a new one.
+The one answer is to start 0.10.0 on it first.
+Where one of them or the archive can't be looked for, the folder is refused as well.
 A format below 4 beside `.zone/archive/before-format-4/` is a changed wiki whose format file was lost: the refusal says to write `4` into `.zone/format` where the spaces' folders are repositories of their own, else to restore the whole wiki from one backup (`formatArchiveLeft`); a start there would make a repository at the root over the spaces' own.
 
 ### What the change to format 4 left
@@ -1399,7 +1387,7 @@ A user's watch file that is empty (0 bytes, a write a host's crash cut off) is t
 
 Before format 2 a user's private pages were kept in `private/<user>/` and a group's in `groups/<group>/`; now they are in `spaces/~/<user>/` and `spaces/<group>/` (Private pages and Group pages in `docs/spec/users.md`), and `private/` and `groups/` are main-space folders like any other.
 Zonewiki 0.8 moved a wiki with users from that layout at its first start: a commit "Move the users' and the groups' folders into spaces/" that wrote format 2 (after "Save N files before moving the folders into spaces/" where a file it took was uncommitted), and right after it "Re-point links, list names and pins to the folders in spaces/".
-This release neither moves nor opens a wiki of 0.8 or older: a start refuses format 1 and 2 and a wiki from before the format file whatever its users (`FormatRefusalIn`; The start's refusals), and one where 0.8's journal of a move it began is there (`.zone/spaces-move.json`, `cutOffMove`, asked before the format), which only 0.8 finishes; nothing is written first, and the wiki runs on with 0.8.
+This release neither moves nor opens a wiki of 0.8 or older: a start refuses format 1 and 2 and a wiki from before the format file whatever its users (`FormatRefusalIn`; The start's refusals), and one where 0.8's journal of a move it began is there (What an older Zonewiki left cut off, above); nothing is written first.
 A user's commit is one whose author's address is `<name@zone>`, or `<name@leaf>` as Zonewiki wrote it from 2026-10-27 to 10-31 (`usersInHistory`).
 
 What this release still reads of that move, in the history of a wiki a build between 0.8 and this release took on, and other leavings of older builds:
@@ -1445,7 +1433,7 @@ A named wiki whose settings name no user doesn't start (`StartKind`), and a relo
 #### An import
 
 `zonewiki import` takes the archive of a wiki in format 4, a repository per space.
-One of a wiki kept whole, one repository at its top, is an older wiki's: it is refused before anything is fetched, the folder left empty (`olderWikiError`, `TestImportRefusesAWikiKeptWhole`), by the format its list says: format 3 is told to import it with Zonewiki 0.9, run its `zonewiki format` there and export it again; format 1, 2 or none, that there is no upgrade and that Zonewiki 0.8's own `zonewiki import` takes the archive; one whose list says no format (or that has no list, as Zonewiki wrote it before the list) is told both, by what its `.zone-format` says.
+One of a wiki kept whole, one repository at its top, is an older wiki's: it is refused before anything is fetched, the folder left empty (`olderWikiError`, `TestImportRefusesAWikiKeptWhole`), with the start's way on: go up release by release.
 
 ### A git remote
 

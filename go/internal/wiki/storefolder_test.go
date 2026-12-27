@@ -121,7 +121,7 @@ func TestStartRefusesAnUnfinishedFormat(t *testing.T) {
 			files[".zone/format-journal.json"] = c.journal
 		}
 		dir := storeFolderWiki(t, wk, files)
-		if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "began and didn't finish") {
+		if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "start 0.10.0 on it first") {
 			t.Errorf("%s: %v", c.name, err)
 		}
 		if _, err := os.Lstat(filepath.Join(dir, ".zone", ".format.tmp-1")); err != nil {

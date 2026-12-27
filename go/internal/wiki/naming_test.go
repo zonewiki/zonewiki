@@ -287,41 +287,6 @@ func TestNamingThatFailsLeavesNoUsersSpace(t *testing.T) {
 	}
 }
 
-// A move into spaces/ that Zonewiki 0.8 began and a kill cut off (its
-// journal there) refuses the start, whatever else the folder holds: only
-// 0.8 finishes the move. So does a journal that can't be looked at.
-func TestNamingRefusesACutOffMove(t *testing.T) {
-	t.Parallel()
-	wk := namingWiki(t, true)
-	if err := os.WriteFile(wk.spacesJournal(), []byte("{}"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "only Zonewiki 0.8 finishes it") || !strings.Contains(err.Error(), "there is no upgrade") {
-		t.Errorf("a journal: %v", err)
-	}
-	if err := os.Remove(wk.spacesJournal()); err != nil {
-		t.Fatal(err)
-	}
-	if err := wk.folderError(); err != nil {
-		t.Fatalf("no journal: %v", err)
-	}
-	// .zone/ a file for the moment: the journal's path can't be looked at
-	// (not "isn't there"), and the settings are taken already.
-	state := wk.Store.StatePath()
-	if err := os.Rename(state, state+"-aside"); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(state, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "can't be looked at") {
-		t.Errorf("a journal that can't be looked at: %v", err)
-	}
-	if err := os.Remove(state); err != nil || os.Rename(state+"-aside", state) != nil {
-		t.Fatal("the state folder isn't back")
-	}
-}
-
 // namingOldAccess: a connection of alice's and an admin link in wk's
 // folder, left from a time the wiki had users.
 func namingOldAccess(t *testing.T, wk *Wiki) {

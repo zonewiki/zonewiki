@@ -378,7 +378,7 @@ func TestRescanRootInitRefusedOverSpacesRepositories(t *testing.T) {
 func TestRescanTakeFolderRefusesFormatCutOff(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ name, format, file, text string }{
-		{"journal says switch", "4\n", ".zone/" + formatJournalName, `{"step":"switch"}`},
+		{"journal says switch", "4\n", ".zone/format-journal.json", `{"step":"switch"}`},
 		{"format 3 beside the archive", "3\n", ".zone/" + formatArchiveName + "/x", "x"},
 	} {
 		st := takeFolderStore(t, c.format, true, "main/.git")

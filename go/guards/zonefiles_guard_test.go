@@ -231,7 +231,7 @@ var zoneFileOwners = map[string]string{
 	"digest.json": "internal/news/", "wake": "internal/news/",
 	"links": "internal/spaces/", "removed-users": "internal/spaces/",
 	"signed-out": "internal/web/", "confirms": "internal/web/",
-	"spaces-move.json": "internal/wiki/", "imports": "internal/wiki/",
+	"imports": "internal/wiki/",
 }
 
 // zoneFilePathFuncs: the exported functions that make a .zone file's

@@ -225,7 +225,7 @@ func TestTakeFolderScanErrorNotEmpty(t *testing.T) {
 }
 
 // A folder in a format before 4 is refused, in formatNotServed's words
-// and as IsOlderFormat, whatever repositories lie in it; so are a newer
+// and as isOlderFormat, whatever repositories lie in it; so are a newer
 // one's, one whose format file can't be read, and one without the file
 // that holds a store: the table refuses every read and write, for the
 // same why. A new folder is taken, its table refusing until its scan,
@@ -266,7 +266,7 @@ func TestTakeFolderRefusesAllButFormat4(t *testing.T) {
 				takeFolderLoop(t, filepath.Join(st.Cfg.Data, "dev", ".git"))
 			}
 			err := st.TakeFolder(st.Cfg)
-			if IsOlderFormat(err) != (c.older != 0) || c.older != 0 && err.Error() != formatNotServed(c.older).Error() {
+			if isOlderFormat(err) != (c.older != 0) || c.older != 0 && err.Error() != formatNotServed(c.older).Error() {
 				t.Errorf("refused with %v", err)
 			}
 			if c.refused {
@@ -572,7 +572,7 @@ func takeFolderKeys(st *Store) []storage.StoreKey {
 func TestStoreFoldersOnDiskRefusedFolder(t *testing.T) {
 	t.Parallel()
 	st := takeFolderStore(t, "3\n", true, "main/.git", "dev/.git")
-	if err := st.TakeFolder(st.Cfg); !IsOlderFormat(err) {
+	if err := st.TakeFolder(st.Cfg); !isOlderFormat(err) {
 		t.Fatalf("format 3 taken: %v", err)
 	}
 	if got, err := st.StoreFoldersOnDisk(); err == nil || got != nil {

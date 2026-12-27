@@ -29,7 +29,7 @@ import (
 // Where the folder is refused (folderRefusal), its error, and the
 // table refuses with it: nothing of a folder taken before stays with
 // the new Cfg. An import (Importing) is told nothing of an older format
-// (IsOlderFormat: one cut off left it there, or its own check of the
+// (isOlderFormat: one cut off left it there, or its own check of the
 // folder refuses it), but the table refuses it too. With SplitStores (a
 // test's) the one setter of the table's stores.
 // The pages opened before are closed first, so that ones still held keep
@@ -57,7 +57,7 @@ func (st *Store) TakeFolder(cfg *Config) error {
 	switch {
 	case err != nil:
 		st.setStores(nil, false, false, err)
-		if st.Importing && IsOlderFormat(err) && st.UnfinishedImport() != nil {
+		if st.Importing && isOlderFormat(err) && st.UnfinishedImport() != nil {
 			return nil
 		}
 	case openStore != nil:
@@ -87,23 +87,22 @@ var errNotScanned = errors.New("the wiki's stores aren't read yet: they are read
 var errTaking = errors.New("the wiki's folder is being taken: its stores aren't told yet")
 
 // olderFormat: folderRefusal's refusal of a git wiki in format 1, 2 or 3,
-// in its own words (IsOlderFormat).
+// in its own words (isOlderFormat).
 type olderFormat struct{ error }
 
-// IsOlderFormat: err is TakeFolder's refusal of a git wiki in format 1, 2
-// or 3, which the start tells after a move cut off there (startRefusal)
-// and an import passes over (Importing). Not that of a store that keeps a
+// isOlderFormat: err is TakeFolder's refusal of a git wiki in format 1, 2
+// or 3, which an import passes over (Importing). Not that of a store that keeps a
 // wiki whole: no wiki of its was ever kept so.
-func IsOlderFormat(err error) bool { return errors.As(err, new(olderFormat)) }
+func isOlderFormat(err error) bool { return errors.As(err, new(olderFormat)) }
 
 // folderRefusal: why the wiki's folder isn't taken, nil where it is: an import
 // that didn't finish there refused first (UnfinishedImport; not for the
 // import that starts over, Importing), as every other check would judge
 // the half wiki it left for something else; the other store's wiki next
-// (OtherStoreError), before anything is read; a change of format not
-// finished (formatUnfinishedIn) next, so no command takes such a folder and
-// its words come before any check that would speak of the .git the
-// change moved away; a command's FormatRefusal (a format not served:
+// (OtherStoreError), before anything is read; what an older
+// Zonewiki left cut off (formatUnfinishedIn) next, so no command takes
+// such a folder and its words come before any check that would speak of a
+// .git moved away; a command's FormatRefusal (a format not served:
 // format 3 and older), so it refuses before it reads anything; then its
 // format: ReposFormat is taken, and none (a new wiki) where the
 // folder shows no store per space (splitWikiErrorIn; not asked by a store

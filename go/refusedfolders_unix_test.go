@@ -158,6 +158,7 @@ func refusedCases(t *testing.T, kind string) []refusedCase {
 		{"format 3, the switch cut off", all(older("3"), journal)},
 		{"format 4, the switch cut off", all(wiki, journal)},
 		{"format 4, the stage left, the journal lost", all(wiki, files(".zone/format-stage/new/main/a.md", "# A\n"))},
+		{"format 4, an adopt cut off", all(wiki, files(".zone/adopt.json", "{}"))},
 		{"new, a move cut off", move},
 		{"format 1, a move cut off", all(older("1"), move)},
 		{"format 2, a move cut off", all(older("2"), move)},

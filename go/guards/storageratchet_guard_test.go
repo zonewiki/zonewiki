@@ -411,7 +411,6 @@ var storageReadsIn = map[string]string{
 	"internal/wiki/startup.go OpenFolder":          startOfStore,
 	"internal/wiki/startup.go StartFromSettings":   startOfStore,
 	"internal/wiki/startup.go commitSaved":         startOfStore,
-	"internal/wiki/startup.go cutOffMove":          "whether a stopped move of the spaces left its journal in .zone",
 	"internal/wiki/startup.go finishSequences":     zoneSequences,
 	"internal/wiki/startup.go folderError":         startOfStore,
 	"internal/wiki/startup.go lockFolder":          startOfStore,
