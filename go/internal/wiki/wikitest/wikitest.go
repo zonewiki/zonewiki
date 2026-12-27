@@ -426,7 +426,7 @@ func AfterSequenceGain(wk *wiki.Wiki, do func() error) {
 // across stores ends after its part that writes rel, its record lost.
 func SequenceNoteLost(t testing.TB, wk *wiki.Wiki, rel string) {
 	t.Helper()
-	accesstest.SequenceNoteLost(t, wk.Access, rel)
+	accesstest.SequenceNoteLost(t, wk.Access, rel, false)
 }
 
 // AtSequenceIntent: do, once, when the next sequence's intent is written,

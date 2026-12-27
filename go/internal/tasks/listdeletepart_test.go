@@ -309,36 +309,38 @@ func TestAnEmptyListsDeleteBesideAChangedRegistryIsTriedAgain(t *testing.T) {
 	}
 }
 
-// A list's delete whose first part isn't committed and whose record is lost,
-// so that what is left can't be told, isn't answered as made: the list stands,
+// A list's delete whose first part isn't committed and whose record is lost
+// (gone, or not to be read), so that the start won't finish it, isn't answered as made: the list stands,
 // and who follows it and the pins of it stay.
 func TestADeleteWhoseRecordIsLostKeepsFollowersAndPins(t *testing.T) {
-	cn, alice := listMove4g2Tasks(t), access.AsUser("alice")
-	ph := sharedtest.HoldPages(t, cn)
-	ref, err := cn.CreateListOp(ph, alice, "devplans", false, true, "dev", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	mustList(t, ph, cn, "alice", "board", false)
-	newTestTask(t, ph, cn, "alice", "Plan the year", false, "list", ref)
-	if _, err := cn.FollowListOp(alice, ref, true); err != nil {
-		t.Fatal(err)
-	}
-	_, asked := cn.DeleteListOp(ph, alice, ref, "board", false, "", "")
-	branchlocktest.Lock(t, filepath.Join(cn.Cfg.Data, "main"))
-	accesstest.SequenceNoteLost(t, cn.Access, "main/_tasks/lists/board/tasks.json")
-	_, err = cn.DeleteListOp(ph, alice, ref, "board", false, sharedtest.AskDigest(t, asked), "")
-	if err == nil || !strings.HasPrefix(err.Error(), "The list isn't deleted yet: ") {
-		t.Errorf("answered %v, want the list not deleted yet", err)
-	}
-	if _, ok := cn.TaskLists(alice)[ref]; !ok {
-		t.Error("the list is gone")
-	}
-	if key := shared.ListFollowKey(taskmodel.SpaceOwner("dev"), "devplans"); cn.WatchesOf("alice").Lists[key] == "" {
-		t.Errorf("alice follows %v, want %s too", cn.WatchesOf("alice").Lists, key)
-	}
-	if reg := cn.TaskFiles.ReadLists(taskmodel.UserOwner("alice")); !slices.Contains(reg.Pinned, ref) {
-		t.Errorf("alice's pins are %q, want %s among them", reg.Pinned, ref)
+	for gone, said := range map[bool]string{false: "The list isn't deleted yet: ", true: "The lists have changed since. "} {
+		cn, alice := listMove4g2Tasks(t), access.AsUser("alice")
+		ph := sharedtest.HoldPages(t, cn)
+		ref, err := cn.CreateListOp(ph, alice, "devplans", false, true, "dev", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustList(t, ph, cn, "alice", "board", false)
+		newTestTask(t, ph, cn, "alice", "Plan the year", false, "list", ref)
+		if _, err := cn.FollowListOp(alice, ref, true); err != nil {
+			t.Fatal(err)
+		}
+		_, asked := cn.DeleteListOp(ph, alice, ref, "board", false, "", "")
+		branchlocktest.Lock(t, filepath.Join(cn.Cfg.Data, "main"))
+		accesstest.SequenceNoteLost(t, cn.Access, "main/_tasks/lists/board/tasks.json", gone)
+		_, err = cn.DeleteListOp(ph, alice, ref, "board", false, sharedtest.AskDigest(t, asked), "")
+		if err == nil || !strings.HasPrefix(err.Error(), said) {
+			t.Errorf("record gone %v: answered %v, want %q", gone, err, said)
+		}
+		if _, ok := cn.TaskLists(alice)[ref]; !ok {
+			t.Errorf("record gone %v: the list is gone", gone)
+		}
+		if key := shared.ListFollowKey(taskmodel.SpaceOwner("dev"), "devplans"); cn.WatchesOf("alice").Lists[key] == "" {
+			t.Errorf("record gone %v: alice follows %v, want %s too", gone, cn.WatchesOf("alice").Lists, key)
+		}
+		if reg := cn.TaskFiles.ReadLists(taskmodel.UserOwner("alice")); !slices.Contains(reg.Pinned, ref) {
+			t.Errorf("record gone %v: alice's pins are %q, want %s among them", gone, reg.Pinned, ref)
+		}
 	}
 }
 
@@ -392,7 +394,7 @@ func TestATaskWriteUncommittedAcrossSpacesIsSavedOnlyWhole(t *testing.T) {
 				branchlocktest.Lock(t, filepath.Join(cn.Cfg.Data, key))
 			}
 			if c.lost != "" {
-				accesstest.SequenceNoteLost(t, cn.Access, c.lost)
+				accesstest.SequenceNoteLost(t, cn.Access, c.lost, false)
 				if err := c.write(cn, ids["Sow"], ids["Dig"]); !errors.Is(err, taskfiles.ErrChanged) || pagefiles.WrittenAnyway(err) {
 					t.Errorf("answered %v, want not saved", err)
 				}

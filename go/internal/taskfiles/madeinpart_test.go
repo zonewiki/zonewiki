@@ -104,11 +104,11 @@ func TestMadeInPartOpenLossesAreTheFilesNotInPlace(t *testing.T) {
 	}
 }
 
-// A landing not committed has left a sequence's file out of place only
-// where the open moves now name one of its files as not in place; never
-// where a write couldn't be taken back. Where the moves can't be told, it has
-// unless every file is in place with its last text, the registries too.
-func TestMadeInPartSequenceLeftOnlyWhereAnOpenMoveSaysSo(t *testing.T) {
+// A landing not committed has left a sequence's file out of place where the
+// open moves now name one of its files as not in place, or can't be told or
+// don't, unless every file is in place with its last text, the registries
+// too; never where a write couldn't be taken back.
+func TestMadeInPartSequenceLeftUnlessAllIsInPlace(t *testing.T) {
 	notCommitted, untold := madeInPartErr{storage.ErrNotCommitted}, errors.New("the sequences can't be listed")
 	both, both2 := []storage.Write{{Rel: madeInPartAlice}, {Rel: madeInPartShared}}, []string{madeInPartAlice, madeInPartShared}
 	now := `[{"id":"x","title":"X"}]` // alice's file, as it lies
@@ -127,6 +127,8 @@ func TestMadeInPartSequenceLeftOnlyWhereAnOpenMoveSaysSo(t *testing.T) {
 	}{
 		{"its loss open", madeInPartMove("x"), nil, notCommitted, both, both2, false, true},
 		{"no open move", nil, nil, notCommitted, both, both2, false, false},
+		{"no open move, its loss not in place", nil, nil, notCommitted, both, both2[:1], false, true},
+		{"no open move, a registry pending", nil, nil, notCommitted, both, both2, true, true},
 		{"another file open", []OpenMove{{ID: "s1", Open: []string{"main/_tasks/other.json"}}}, nil, notCommitted, both, both2, false, false},
 		{"its registry open", []OpenMove{{ID: "s1", Open: []string{"main/_tasks/lists.json"}}}, nil, notCommitted, both, both2, true, true},
 		{"not taken back", madeInPartMove("x"), nil, madeInPartErr{errors.Join(storage.ErrNotCommitted, storage.ErrTakeBack)}, both, both2, false, false},

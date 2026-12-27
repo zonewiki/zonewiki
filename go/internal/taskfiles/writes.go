@@ -970,8 +970,9 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message commitwords.Subject, 
 
 // sequenceLeft: a landing that answered d and err also left a task file of
 // tl's, or one of regs still pending, out of place: a part left or pending
-// beside one not committed, as the open moves now say (openLosses); where
-// they can't be told, unless all of them are in place (unplaced). Not where a
+// beside one not committed. Both are asked: the open moves (openLosses), as d
+// may name a file a later part put back, and d itself (unplaced), as the open
+// moves can't be told, or don't name a move whose record is gone. Not where a
 // write could not be taken back (storage.ErrTakeBack: one store's landing or
 // a sequence's first part, nothing after it landed).
 func (s *Store) sequenceLeft(tl *taskLanding, regs []string, d storage.Landed, err error) bool {
@@ -982,11 +983,8 @@ func (s *Store) sequenceLeft(tl *taskLanding, regs []string, d storage.Landed, e
 		_, _, pending := s.pendingText(rel)
 		return !pending
 	})
-	open, unread := s.leftOpen(tl, regs)
-	if unread != nil {
-		return len(regs) > 0 || s.unplaced(tl, d)
-	}
-	return open
+	open, _ := s.leftOpen(tl, regs) // not to be told: false, and unplaced says
+	return open || len(regs) > 0 || s.unplaced(tl, d)
 }
 
 // unplaced: a task file of tl's isn't in place as its last write has it: not
