@@ -389,8 +389,8 @@ func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 // the asker's, its name and title (MakePrivateSpaceOp), the members field
 // not read; then its home, which the first visit makes. Its name is
 // checked against the asker's own private spaces alone, so no try tells
-// anything of anyone else's and none is counted. Not in sharing mode.
-// Under the page lock (writesPages).
+// anything of anyone else's and none is counted. Under the page lock
+// (writesPages).
 func (sv *Server) newPrivateSpace(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	name, err := sv.wk.Spaces.MakePrivateSpaceOp(ph, userOf(r), r.PostFormValue("name"), r.PostFormValue("title"))
 	if err != nil {

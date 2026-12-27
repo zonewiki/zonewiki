@@ -1,6 +1,7 @@
 package spaces
 
 import (
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -171,6 +172,9 @@ func TestMemberChoicesCover(t *testing.T) {
 	admin := wk.MemberChoices(&shared.Req{User: access.AsUser("root")})
 	if !admin.All || !slices.Equal(admin.Users, entryUsers(s)) || !slices.Equal(admin.Groups, access.KnownGroups(s)) || !slices.Contains(admin.Groups, "seen") {
 		t.Errorf("admin: %+v", admin)
+	}
+	if sharing := wk.MemberChoices(&shared.Req{User: access.AsUser("root"), Sharing: true}); !reflect.DeepEqual(sharing, admin) {
+		t.Errorf("admin, sharing: %+v", sharing)
 	}
 	mine := wk.MemberChoices(&shared.Req{User: access.AsUser("member")})
 	if mine.All || !slices.Equal(mine.Users, s.AssignableUsers()) || slices.Contains(mine.Users, "gone") ||

@@ -50,6 +50,9 @@ func TestARemovedUsersRowsAreAnAdminsOnEveryStore(t *testing.T) {
 		if rows := deleteRows(t, wk, dana); !slices.Equal(rows, want) {
 			t.Errorf("dana is shown %v, want %v", rows, want)
 		}
+		if rows, err := wk.RemovedPrivate(&shared.Req{User: dana, Sharing: true}); err != nil || !slices.Equal(rows, want) {
+			t.Errorf("sharing, dana is shown %v (%v), want %v", rows, err, want)
+		}
 		for what, user := range map[string]access.Asker{"bob": access.AsUser("bob"), "read-only": readOnly, "without Private": noPrivate,
 			"narrowed": dana.WithSpaces([]string{"yard"}), "visitor": access.AsUser(store.Visitor), "alice": access.AsUser("alice")} {
 			if rows := deleteRows(t, wk, user); len(rows) > 0 {

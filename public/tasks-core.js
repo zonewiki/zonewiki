@@ -477,8 +477,8 @@ function filterActive(f) {
 // doesn't write in its space (people.writers: by the space, as the list's
 // address names it, who writes there, or who reads alone with readers).
 // The name stays on it, so when they write there again it is theirs as
-// before. Where the page is told no names (sharing mode: users empty) the
-// members alone say it: of the rest it can't know.
+// before. Where the page is told no names (users empty: who asks can't sign
+// in any more) the members alone say it: of the rest it can't know.
 /** @param {Task} t @param {People|null} [people] */
 function assigneeGone(t, people) {
   const a = (t.assignee || '').toLowerCase();

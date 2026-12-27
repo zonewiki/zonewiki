@@ -995,19 +995,21 @@ def test_the_spaces_menu_takes_from_the_cookie_only_the_askers_spaces(client, wi
 
 def test_sharing_mode_names_the_spaces_around_the_page(client, wiki):
     """A space's name is no content: the menu of them in its order, search's
-    Where and the tasks' order are as with sharing off."""
+    Where and the tasks' order are as with sharing off. The page menu's Move
+    to space… alone is gone: its question may name pages."""
     _spaces(wiki, orchard="title = Moonlit quince\nmembers = alice:writes\n")
     sign_in(client, "alice")
     client.set_cookie(RECENT, "orchard.dev")
 
     def named():
         body = html.unescape(client.get("/page/main/plans", headers=HOST).get_data(as_text=True))
-        return (_switcher(client), re.findall(r'<option value="(?:dev|orchard)">👥[^<]*', body),
-                re.findall(r'data-space-order="[^"]*"', body))
-    off = named()
+        return ("Move to space…" in body, 'name="share_to"' in body), (
+            _switcher(client), re.findall(r'<option value="(?:dev|orchard)">👥[^<]*', body), re.findall(r'data-space-order="[^"]*"', body))
+    moves, off = named()
+    assert moves == (True, True)
     assert "quince" in str(off[0]) and len(off[1]) == 2 and off[2]
     client.set_cookie("zone-sharing", "1")
-    assert named() == off
+    assert named() == ((False, False), off)
 
 
 def test_signing_out_or_in_clears_what_this_browser_remembers(client, wiki):
