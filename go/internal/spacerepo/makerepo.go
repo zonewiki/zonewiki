@@ -18,7 +18,7 @@ import (
 )
 
 // RepoMakeError: why MakeSpaceRepo stopped. Kind says at which step:
-// "folder" (the folder or its .gitignore can't be made: Cause that
+// "folder" (the folder or its .gitignore can't be made or looked at: Cause that
 // error), "init" (git init fails: Cause git's words) or "git" (a later git
 // step); Err its words, which
 // name no caller's step, so a caller may say them in its own.
@@ -91,14 +91,16 @@ func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) 
 	return sha, nil
 }
 
-// makeSpaceFolder: dir made with a .gitignore in it where it has none.
+// makeSpaceFolder: dir made with a .gitignore in it where it has none; an
+// error where whether it has one can't be told.
 func makeSpaceFolder(dir string) error {
 	if err := os.MkdirAll(dir, 0o777); err != nil {
 		return err
 	}
 	gitignore := filepath.Join(dir, place.StoreIgnoreFile)
-	if _, err := os.Lstat(gitignore); errors.Is(err, fs.ErrNotExist) {
+	_, err := os.Lstat(gitignore)
+	if errors.Is(err, fs.ErrNotExist) {
 		return os.WriteFile(gitignore, nil, 0o666)
 	}
-	return nil
+	return err
 }

@@ -165,6 +165,23 @@ func TestMakeSpaceRepoRefuses(t *testing.T) {
 	if e, ok := err.(*RepoMakeError); !ok || e.Kind != "init" || e.Cause == nil || e.Cause.Error() != "no room" {
 		t.Fatalf("git init failing: %v", err)
 	}
+	dir = t.TempDir() // a .gitignore that can't be looked at isn't one there
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	_, err = MakeSpaceRepo(dir, "a", 1, SpaceRepoRun{})
+	if _, closed := os.Lstat(filepath.Join(dir, ".gitignore")); !os.IsPermission(closed) {
+		t.Skip("permissions aren't enforced here (root)")
+	}
+	if e, ok := err.(*RepoMakeError); !ok || e.Kind != "folder" {
+		t.Errorf("a .gitignore that can't be looked at: %v", err)
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MakeSpaceRepo(dir, "a", 1700000000, makeRepoRun(dir)); err != nil || makeRepoGit(t, dir, "ls-files") != ".gitignore" {
+		t.Errorf("made again: %v, without its .gitignore", err)
+	}
 }
 
 // Git's template is left out: no sample hooks and no description beside
