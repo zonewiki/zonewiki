@@ -645,29 +645,13 @@ func (st *Store) JoinPacks(repo spacerepo.Repo) gitrepo.Result {
 	return repo.Prune(context.Background(), history.GitTimeout)
 }
 
-// usersInHistory: a user who made a commit in the wiki's history (Zonewiki
-// commits as "name <name@zone>" for a user: commitAuthor; from 2026-10-27 to
-// 10-31 it wrote name@leaf, which counts too), "" if none did.
-// A wiki with such commits had users, so it isn't named as a new one
-// (HadUsersBefore). A
-// history git can't read is an error, not one with no user's commit: else a lost
-// object opened the wiki. Every branch is read (--all): a repository with
-// no commit yet has none and git says so with success, so any failure,
-// one of a git that can't start too, is an error. Where the branches show
-// no user, commits no ref reaches are searched too (userInObjects). The
-// reads name the
-// repository (--git-dir), which git then reads whoever owns it: a data
-// folder another user owns (root in a container on the host user's
-// folder) started before, without a history, and is answered as any
-// other; safe.directory is kept for a git that asks the owner there too.
-// Only a .git that isn't there is
-// no history: a .git file (a worktree, --separate-git-dir) is read as git
-// reads it, and a .git that can't be looked at or names nothing
-// (history.HasGitDir), or a history with no git on the PATH to read it, is an
-// error too. On the store openStore names, its own history is read
-// (storeUsersInHistory), never .git. A wiki kept in several repositories
-// has each read in turn (repo.usersInHistory) until one names a user; one
-// that can't be read is an error, never "no users" (R5).
+// usersInHistory: a user who made a commit in the wiki's history, "" if
+// none did (spacerepo's UserInHistory). A wiki with such commits had
+// users, so it isn't named as a new one (HadUsersBefore). On the store
+// openStore names, its own history is read (storeUsersInHistory), never
+// .git. A wiki kept in several repositories has each read in turn until
+// one names a user; one that can't be read is an error, never "no users"
+// (R5).
 func (st *Store) usersInHistory() (string, error) {
 	if openStore != nil {
 		return st.storeUsersInHistory()
@@ -677,26 +661,64 @@ func (st *Store) usersInHistory() (string, error) {
 		return "", err
 	}
 	for _, r := range rs {
-		if user, err := r.usersInHistory(); err != nil || user != "" {
+		if user, err := (Repo{r.gitRepo()}).UserInHistory(st.Cfg.Caps.History); err != nil || user != "" {
 			return user, err
 		}
 	}
 	return "", nil
 }
 
-// usersInHistory: a user who made a commit in the repository's history,
-// as the store's usersInHistory reads each of the wiki's.
-func (r *repo) usersInHistory() (string, error) {
-	if there, err := history.HasGitDir(r.dir()); err != nil {
+// mendPackIndex: a pack of each of the wiki's repositories that lost its
+// index indexed again (spacerepo's MendPackIndex), asked by every start (StartKind)
+// before anything else writes there; nothing for one without git or a
+// .git (the start's other checks say why one can't be read).
+func (st *Store) mendPackIndex() error {
+	rs, err := st.allRepos()
+	if err != nil {
+		return err
+	}
+	for _, r := range rs {
+		if there, err := history.HasGitDir(r.dir()); !st.Cfg.Caps.History || !there || err != nil {
+			continue
+		}
+		if err := (Repo{r.gitRepo()}).MendPackIndex(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Repo: spacerepo's, for the functions that move there next.
+type Repo struct{ spacerepo.Repo }
+
+// UserInHistory: a user who made a commit in the repository's history
+// (Zonewiki commits as "name <name@zone>" for a user: commitAuthor; from
+// 2026-10-27 to 10-31 it wrote name@leaf, which counts too), "" if none
+// did. A history git can't read is an error, not one with no user's
+// commit: else a lost object opened the wiki. Every branch is read
+// (--all): a repository with no commit yet has none and git says so with
+// success, so any failure, one of a git that can't start too, is an error.
+// Where the branches show no user, commits no ref reaches are searched too
+// (userInObjects). The reads name the repository (--git-dir), which git
+// then reads whoever owns it: a data folder another user owns (root in a
+// container on the host user's folder) started before, without a history,
+// and is answered as any other; safe.directory is kept for a git that asks
+// the owner there too. Only a .git that isn't there is no history: a .git
+// file (a worktree, --separate-git-dir) is read as git reads it, and a .git
+// that can't be looked at or names nothing (history.HasGitDir), or a
+// history with no git on the PATH to read it (hasGit false), is an error
+// too.
+func (r Repo) UserInHistory(hasGit bool) (string, error) {
+	if there, err := history.HasGitDir(r.Dir); err != nil {
 		return "", fmt.Errorf("the wiki's history can't be read, to see whether it had users: %v", err)
 	} else if !there {
 		return "", nil
 	}
-	if !r.st.Cfg.Caps.History {
+	if !hasGit {
 		return "", errors.New("this wiki has a git history (.git), and git isn't installed (not on PATH) to read it, " +
 			"to see whether it had users: install git")
 	}
-	git, err := r.historyGit()
+	git, err := spacerepo.HistoryGit(r.Dir)
 	if err != nil {
 		return "", err
 	}
@@ -716,34 +738,6 @@ func (r *repo) usersInHistory() (string, error) {
 	return r.userInObjects(git)
 }
 
-// mendPackIndex: a pack of each of the wiki's repositories that lost its
-// index indexed again (lostPackIndex), asked by every start (StartKind)
-// before anything else writes there; nothing for one without git or a
-// .git (the start's other checks say why one can't be read).
-func (st *Store) mendPackIndex() error {
-	rs, err := st.allRepos()
-	if err != nil {
-		return err
-	}
-	for _, r := range rs {
-		if there, err := history.HasGitDir(r.dir()); !st.Cfg.Caps.History || !there || err != nil {
-			continue
-		}
-		git, err := r.historyGit()
-		if err != nil {
-			return err
-		}
-		if err := r.lostPackIndex(git, true); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// historyGit: git's arguments for a read of the repository's own history
-// (usersInHistory, mendPackIndex).
-func (r *repo) historyGit() ([]string, error) { return spacerepo.HistoryGit(r.dir()) }
-
 // userInObjects: a user who made a commit no branch or other ref reaches,
 // "" if none did: the commits among all the repository's objects (packed
 // ones too), searched as the history read searches. Refs lost (a botched
@@ -756,7 +750,7 @@ func (r *repo) historyGit() ([]string, error) { return spacerepo.HistoryGit(r.di
 // read (a pack whose index is empty or corrupt, a damaged object) with a
 // word there and success. Only a partial clone's warning of its promisor
 // remote, which every listing of one gives, is no error.
-func (r *repo) userInObjects(git []string) (string, error) {
+func (r Repo) userInObjects(git []string) (string, error) {
 	got := r.RunGitEnv(history.GitTimeout, "", []string{"LC_ALL=C"}, // git's own words, not a translation
 		append(git, "cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objecttype) %(objectname)")...)
 	if strings.TrimSpace(strings.ReplaceAll(got.Stderr, history.PromisorWarning, "")) != "" {
@@ -780,12 +774,23 @@ func (r *repo) userInObjects(git []string) (string, error) {
 	return history.Author(got.Stdout), nil
 }
 
+// MendPackIndex: a pack of the repository that lost its index indexed again
+// (lostPackIndex), for a start, before anything else writes there. Only
+// where git is installed and the repository is there.
+func (r Repo) MendPackIndex() error {
+	git, err := spacerepo.HistoryGit(r.Dir)
+	if err != nil {
+		return err
+	}
+	return r.lostPackIndex(git, true)
+}
+
 // lostPackIndex: a pack of the repository that has lost its index (a .pack
 // without its .idx, whose objects git passes over, so a user's commit there
 // would go unseen): a bulk add or a repack cut off between the pack's
 // rename and its index's leaves one, whole (git synced it before the
 // rename), and one is there for a moment while either runs. With mend (a
-// start, before anything else writes: mendPackIndex) it is indexed again
+// start, before anything else writes: MendPackIndex) it is indexed again
 // (indexPack), said in the log, and one that can't be (cut short or
 // damaged: objects lost; a full disk) is an error. Without mend (a naming,
 // which may run beside a running Zonewiki) it is an error, nothing written.
@@ -797,14 +802,14 @@ func (r *repo) userInObjects(git []string) (string, error) {
 // when the packs' folder can't be read. What else lies there (an
 // interrupted gc's tmp_pack_*, a stray file), which git calls garbage too,
 // is no error.
-func (r *repo) lostPackIndex(git []string, mend bool) error {
+func (r Repo) lostPackIndex(git []string, mend bool) error {
 	got := r.RunGit(append(git, "rev-parse", "--git-path", "objects/pack")...)
 	dir := strings.TrimSpace(got.Stdout)
 	if got.Code != 0 || dir == "" {
 		return fmt.Errorf("git can't find the wiki's objects, to see whether its history had users: %s", strings.TrimSpace(got.Stderr))
 	}
 	if !filepath.IsAbs(dir) {
-		dir = filepath.Join(r.dir(), dir)
+		dir = filepath.Join(r.Dir, dir)
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil && !os.IsNotExist(err) {
@@ -824,7 +829,7 @@ func (r *repo) lostPackIndex(git []string, mend bool) error {
 
 // lonePack: lostPackIndex of one pack without its index, base.pack in the
 // packs' folder dir.
-func (r *repo) lonePack(git []string, dir, base string, mend bool) error {
+func (r Repo) lonePack(git []string, dir, base string, mend bool) error {
 	pack := filepath.Join(dir, base+".pack")
 	cut, err := r.packCut(git, pack)
 	switch {
@@ -862,7 +867,7 @@ func (r *repo) lonePack(git []string, dir, base string, mend bool) error {
 // .idx, which neither git nor the repair of a history (MendHistory) reads
 // as an index, and which is written over by the next start or goes with
 // git's own temp files.
-func (r *repo) indexPack(git []string, dir, base string) error {
+func (r Repo) indexPack(git []string, dir, base string) error {
 	temp := filepath.Join(dir, "tmp_idx_zonewiki")
 	got := r.RunGitEnv(history.PackTimeout, "", []string{"GIT_OBJECT_DIRECTORY=" + dir},
 		append(git, "index-pack", "--no-rev-index", "-o", temp, filepath.Join(dir, base+".pack"))...)
@@ -876,7 +881,7 @@ func (r *repo) indexPack(git []string, dir, base string) error {
 // doesn't end in the checksum of what is before it, SHA-1's or SHA-256's as
 // the repository's object format says, or is too short to have one. An
 // error where that can't be told.
-func (r *repo) packCut(git []string, pack string) (bool, error) {
+func (r Repo) packCut(git []string, pack string) (bool, error) {
 	format := r.RunGit(append(git, "rev-parse", "--show-object-format")...)
 	sum, ok := map[string]hash.Hash{"sha1": sha1.New(), "sha256": sha256.New()}[strings.TrimSpace(format.Stdout)]
 	if format.Code != 0 || !ok {

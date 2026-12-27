@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
+	"zonewiki/internal/spacerepo"
 )
 
 // startKindStore: a store with git and a first commit by Zonewiki, whose
@@ -479,8 +480,8 @@ func TestPackCutGoesByThePacksChecksum(t *testing.T) {
 	for name, st := range map[string]*Store{"sha1": startKindStore(t, "4\n", startKindUsers(t)), "sha256": sha256} {
 		startKindCommit(t, st, "alice", "main/a.md")
 		pack := strings.TrimSuffix(startKindLonePack(t, st), ".idx") + ".pack"
-		r := gitStoreMain(st)
-		git, err := r.historyGit()
+		r := Repo{gitStoreMain(st).gitRepo()}
+		git, err := spacerepo.HistoryGit(r.Dir)
 		if err != nil {
 			t.Fatal(err)
 		}

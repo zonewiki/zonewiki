@@ -16,8 +16,8 @@ import (
 func userInHistoryOf(t *testing.T, dir string, hasGit bool) (string, error) {
 	t.Helper()
 	st := startedStore(t, nil)
-	st.Cfg.Data, st.Cfg.Caps.History = filepath.Dir(dir), hasGit
-	return gitStoreMain(st).usersInHistory()
+	st.Cfg.Data = filepath.Dir(dir)
+	return Repo{gitStoreMain(st).gitRepo()}.UserInHistory(hasGit)
 }
 
 // mendPackIndexOf: a start's mending of the repository at dir.
@@ -25,11 +25,7 @@ func mendPackIndexOf(t *testing.T, dir string) error {
 	t.Helper()
 	st := startedStore(t, nil)
 	st.Cfg.Data = filepath.Dir(dir)
-	git, err := gitStoreMain(st).historyGit()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return gitStoreMain(st).lostPackIndex(git, true)
+	return Repo{gitStoreMain(st).gitRepo()}.MendPackIndex()
 }
 
 // usersRepo: the folder of a space's repository whose second commit is
