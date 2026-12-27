@@ -134,10 +134,6 @@ var NewFromRE = regexp.MustCompile(`^(?:private(?::[a-z0-9][a-z0-9-]{0,39})?|gro
 // NewFromRE), when its place is one user sees (a group they are in): its
 // name and its folder. ok false for anything else: what a form or a link
 // names is offered only as far as the place answers for it.
-// Open to the doors: what a link names is offered only to who sees that
-// space.
-//
-//zone:door
 func (ac *Access) GroupOffered(user Asker, who string) (group, folder string, ok bool) {
 	g, named := strings.CutPrefix(who, "group:")
 	if !named || !NewFromRE.MatchString(who) {

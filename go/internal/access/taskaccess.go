@@ -46,9 +46,6 @@ func (ac *Access) SeesTasksAt(user Asker, p place.Place) bool {
 // CanSeeList: user may see the list l and the tasks in it: who sees its
 // place, as for its tasks. To anyone else it is no list. A visitor sees no
 // list. What lists, counts or names a list asks (TaskLists gives only these).
-// Open to the doors: the question itself of who may see a list.
-//
-//zone:door
 func (ac *Access) CanSeeList(user Asker, l tasksyntax.ListInfo) bool {
 	return ac.SeesTasksAt(user, ac.OwnerPlace(l.Owner))
 }

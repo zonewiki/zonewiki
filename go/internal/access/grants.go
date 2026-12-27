@@ -90,10 +90,7 @@ type Grant struct {
 	//
 	//zone:door
 	Access string `json:"access"`
-	// AccessExpires: when the access token stops being one. Open to the
-	// doors: a time, which gives nothing.
-	//
-	//zone:door
+	// AccessExpires: when the access token stops being one.
 	AccessExpires time.Time `json:"access_expires"`
 	// Refresh: HashToken of the refresh token. Open to the doors: a hash,
 	// which lets no one in.
@@ -101,21 +98,13 @@ type Grant struct {
 	//zone:door
 	Refresh string `json:"refresh"`
 	// PrevRefresh: the last one without a family (an earlier Zonewiki's), ""
-	// if none: seen again, it was copied. Open to the doors: a hash, which
-	// lets no one in.
-	//
-	//zone:door
+	// if none: seen again, it was copied.
 	PrevRefresh string `json:"refresh_before"`
 	// RefreshExpires: when the refresh token stops being one, and the
-	// connection with it. Open to the doors: a time, which gives nothing.
-	//
-	//zone:door
+	// connection with it.
 	RefreshExpires time.Time `json:"refresh_expires"`
 	// Family: HashToken of the half all its refresh tokens share (renew): one
-	// that isn't Refresh was copied; "": they have none yet. Open to the
-	// doors: a hash, which lets no one in.
-	//
-	//zone:door
+	// that isn't Refresh was copied; "": they have none yet.
 	Family string `json:"family"`
 }
 

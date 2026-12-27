@@ -841,9 +841,6 @@ const strayMarksShown = 20
 // what Zonewiki lists, opens, searches and re-points links on none of, for
 // a warning at start (StrayMarksLine). IterPages' walk,
 // what it skips handed back (StartWalk's).
-// Open to the doors: names no page may have, for a warning at start.
-//
-//zone:door
 func (ac *Access) StrayMarks() []string {
 	marks, _ := ac.StartWalk()
 	return marks
@@ -852,9 +849,6 @@ func (ac *Access) StrayMarks() []string {
 // StrayMarksLine: what a start says of StrayMarks (paths,
 // each as given, the first strayMarksShown of them), and what to do; ""
 // for none.
-// Open to the doors: the words of a warning at start.
-//
-//zone:door
 func (ac *Access) StrayMarksLine(paths []string) string {
 	if len(paths) == 0 {
 		return ""

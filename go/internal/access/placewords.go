@@ -178,9 +178,6 @@ func roleSaid(entries []string, reads bool) string {
 // WhoSees: who sees what is kept at p, by its member list (PlaceSeers), as
 // a sentence's start: "anna, bo and carol see", "anna sees", "14 people
 // see" for more than eight, "nobody sees".
-// Open to the doors: words on who sees a place, said to those who see it.
-//
-//zone:door
 func (ac *Access) WhoSees(p place.Place) string {
 	return whoSee(ac.PlaceSeers(p), 8)
 }
@@ -933,10 +930,6 @@ func NewFrom(source place.Place) string {
 // personal space or a private space), the words a form names that space
 // by (NewFrom: group:<name>, private, private:<space>) and its place;
 // "" for any other page, the wiki's own home among them.
-// Open to the doors: it reads no page: a home's import form names its space
-// by it.
-//
-//zone:door
 func (ac *Access) HomeFor(slug string) (string, place.Place) {
 	p := ac.PlaceOf(slug)
 	if slug != p.Home() || p.LinkedFolder() == "" {

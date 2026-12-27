@@ -36,9 +36,6 @@ func (ac *Access) IsViewer(s *people.Settings, name string) bool {
 // its settings and tabs): a user of s who is an admin or an editor, so
 // no viewer (IsViewer). Fails closed: the visitor, Zonewiki itself (""),
 // a name s doesn't know and a role it doesn't know have none.
-// Open to the doors: it decides whether My tasks is drawn, with its links.
-//
-//zone:door
 func (ac *Access) HasMyTasks(s *people.Settings, name string) bool {
 	u := s.Users[name]
 	if name == "" || name == store.Visitor || u == nil || ac.IsViewer(s, name) {

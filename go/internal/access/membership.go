@@ -606,10 +606,6 @@ func (ac *Access) EveryPrivateSpace(name string) []string {
 // folder, or one of a group they are in (not the shared wiki, which is
 // everyone's, nor a place that is no one's). Where an upload of theirs is
 // kept with its page, and which uploads they are served.
-// Open to the doors: the question itself of whose an upload is, before it is
-// served.
-//
-//zone:door
 func (ac *Access) Theirs(p place.Place, user Asker) bool {
 	return (p.Kind == place.OfUser || p.Kind == place.OfSpace) && ac.Member(p, user).In()
 }
@@ -619,9 +615,6 @@ func (ac *Access) Theirs(p place.Place, user Asker) bool {
 // place's people asks here: Losers, ListMembers, who sees a place in words
 // (PlaceWho), who can be told of a page (MentionableOn), who a share
 // reaches (ShareTargets). A copy of PlacePeople's, the caller's to change.
-// Open to the doors: who sees a place, which is said to those who see it.
-//
-//zone:door
 func (ac *Access) PlaceSeers(p place.Place) []string {
 	return slices.Clone(ac.PlacePeople(ac.Settings(), p).In())
 }

@@ -50,10 +50,6 @@ func KnownGroups(s *people.Settings) []string {
 
 // GroupsNamed: the groups text names, each one of those given (a field
 // takes only a group there is), or why not.
-// Open to the doors: it reads what was typed into a field, and gives
-// nothing.
-//
-//zone:door
 func GroupsNamed(text string, known []string) ([]string, error) {
 	named, bad := people.ParseGroups(text)
 	if bad != "" {
@@ -87,28 +83,17 @@ func (ac *Access) MayMakeGroup(s *people.Settings, user Asker) bool {
 // group is made (saveConfig), so the new group is in no space by its name
 // alone. The names of the groups are no secret among a wiki's users (a
 // field completes from them), so saying "taken" tells nothing new.
-// Open to the doors: the names of groups are no secret, so a form may say
-// one is taken.
-//
-//zone:door
 func GroupNameTaken(s *people.Settings, name string) bool {
 	return slices.Contains(KnownGroups(s), name)
 }
 
 // GroupTakenMsg: what who asks for a name that is taken is told.
-// Open to the doors: the words of a form's refusal.
-//
-//zone:door
 func GroupTakenMsg(name string) said.Said {
 	return msgGroupNameTaken.With(name)
 }
 
 // OneGroupName: the one group's name text names, or why it is none: also
 // a name no group may have (GroupNameKept).
-// Open to the doors: it reads what was typed into a field, and gives
-// nothing.
-//
-//zone:door
 func OneGroupName(text string) (string, error) {
 	named, bad := people.ParseGroups(text)
 	if people.NoGroupsName(bad) {

@@ -1,5 +1,5 @@
 // The page paths: SafePath, the file a slug names when it is a page the
-// wiki may open, and the walk of the wiki's pages (IterPages, SortedPages)
+// wiki may open, and the walk of the wiki's pages (IterPages)
 // that skips what SafePath refuses. Access's: who sees what is asked of
 // the files they say are pages.
 
@@ -365,10 +365,6 @@ func (ac *Access) WikiRoot() string {
 // kept, every store's pages but those of one that can't be listed
 // (walkStore): what decides on the whole of a folder lists it itself
 // (folderPages), and what is shown to a user asks PagesAround.
-// Open to the doors: a count or a check over every page; what is shown to
-// someone is asked first (CanSee).
-//
-//zone:door
 func (ac *Access) IterPages() []pagefiles.PageFile {
 	var out []pagefiles.PageFile
 	ac.WalkPages("", func(p pagefiles.PageFile) bool { out = append(out, p); return true }, nil)
@@ -729,10 +725,6 @@ func (ac *Access) walkPages(under string, skip func(rel string) bool, page func(
 // goes into (atomicfile.IsTemp: regular files, no link, nothing in a
 // hidden or Zonewiki's own folder), for the start to take away those of
 // writes a kill cut off (SweepAtStart).
-// Open to the doors: the start warns of the marks and sweeps the temp files:
-// it answers no request.
-//
-//zone:door
 func (ac *Access) StartWalk() (marks, temps []string) {
 	ac.PageWalks.Add(1)
 	ac.walkPages("", func(string) bool { return false }, func(pagefiles.PageFile) bool { return true },
@@ -740,11 +732,3 @@ func (ac *Access) StartWalk() (marks, temps []string) {
 	slices.Sort(marks)
 	return marks, temps
 }
-
-// SortedPages: every page of the wiki (IterPages), by slug, whoever may see
-// it: what shows them to someone asks first (CanSee).
-// Open to the doors: a count or a check over every page; what is shown to
-// someone is asked first (CanSee).
-//
-//zone:door
-func (ac *Access) SortedPages() []pagefiles.PageFile { return pagefiles.SortPages(ac.IterPages()) }
