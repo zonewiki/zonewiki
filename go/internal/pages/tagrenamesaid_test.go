@@ -10,7 +10,7 @@ import (
 // beside either, and alone.
 func TestTagRenamedInPartSaid(t *testing.T) {
 	for kind, want := range map[string]string{
-		"later": string(msgTagRenamedInPartLater), "left": string(msgTagRenamedInPartLeft), "": "", "other": "",
+		"later": string(msgTagRenamedInPartLater), "left": string(msgTagRenamedInPartLeft), "unsure": string(msgTagRenamedInPartUnsure), "": "", "other": "",
 	} {
 		if got := TagRenamedInPartSaid(kind, false, 0); got != want {
 			t.Errorf("TagRenamedInPartSaid(%q) = %q, not %q", kind, got, want)

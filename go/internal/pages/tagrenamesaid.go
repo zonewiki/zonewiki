@@ -5,8 +5,8 @@ package pages
 import "strings"
 
 // TagRenamedInPartSaid: what a tag's rename tells its user of what it left:
-// made in some stores only (inPart, content's tagRename.InPart: "later" or
-// "left"; any other says nothing), with tasks or pages they see but
+// made in some stores only (inPart, content's tagRename.InPart: "later", "left"
+// or "unsure"; any other says nothing), with tasks or pages they see but
 // can't change (kept, its Kept), and with how many tabs and tags of new
 // tasks they see (settings, its SettingsKept); "" for none of them.
 // Open to the doors as a pure function.
@@ -19,6 +19,8 @@ func TagRenamedInPartSaid(inPart string, kept bool, settings int) string {
 		said = append(said, msgTagRenamedInPartLater.With().String())
 	case "left":
 		said = append(said, msgTagRenamedInPartLeft.With().String())
+	case "unsure":
+		said = append(said, msgTagRenamedInPartUnsure.With().String())
 	}
 	if kept {
 		said = append(said, msgTagRenamedKept.With().String())

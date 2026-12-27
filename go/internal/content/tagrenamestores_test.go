@@ -3,6 +3,7 @@ package content
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -215,6 +216,7 @@ func TestTagRenameInPartBesideAPartNotCommitted(t *testing.T) {
 		{store.SequenceLanded{ID: "s"}, uncommitted, ""},
 		{store.SequenceLanded{ID: "s", Pending: []storage.StoreKey{"main"}}, uncommitted, "later"},
 		{store.SequenceLanded{ID: "s", Left: []storage.StoreKey{"main"}}, uncommitted, "left"},
+		{store.SequenceLanded{ID: "s"}, pagefiles.MadeInPart("a part made", fmt.Errorf("%w: %w", storage.ErrChanged, storage.ErrUnsure)), "unsure"},
 		{store.SequenceLanded{}, uncommitted, ""},
 	} {
 		if got := tagInPart(c.s, c.err); got != c.want {

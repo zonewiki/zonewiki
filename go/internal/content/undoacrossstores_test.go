@@ -299,9 +299,10 @@ func TestUndoAcrossStoresTaskChangedTwiceInAnotherStore(t *testing.T) {
 // An undo whose second part (main's) fails to land after dev's did is
 // answered as made, with dev's version, saying the rest is undone at
 // the next start: never as a failure, which would have it asked again. One
-// placed whose sync failed is left: the start doesn't finish it.
+// placed whose sync failed holds the undone text, uncommitted, which is said:
+// the start doesn't finish it, and main's page to go stays, named as not undone.
 func TestUndoAcrossStoresMadeInPartIsAnsweredDone(t *testing.T) {
-	for step, rest := range map[storage.Step]history.UndoRest{store.StepLand: history.UndoRestUnfinished, storage.StepSync: history.UndoRestLeft} {
+	for step, rest := range map[storage.Step]history.UndoRest{store.StepLand: history.UndoRestUnfinished, storage.StepSync: history.UndoRestUnsure} {
 		t.Run(string(step), func(t *testing.T) { undoAcrossInPart(t, step, rest) })
 	}
 }
@@ -312,19 +313,27 @@ func undoAcrossInPart(t *testing.T, at storage.Step, rest history.UndoRest) {
 	cn, devHead := versionsPrintedSplit(t)
 	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
+	mainMade := undoAcrossLand(t, cn, "main/c.md", "# C\n", "Make c")
 	cn.Steps = func(step store.Step, l store.Landing) error {
-		if step == at && strings.Contains(string(l.Message), "Edit a") {
+		if step == at && slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == "main/a.md" }) {
 			return errors.New("the disk is full")
 		}
 		return nil
 	}
-	done, err := cn.UndoChangesOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), []storage.VersionAt{{Store: "dev", ID: devHead}, mainEdit}, "", nil)
+	done, err := cn.UndoChangesOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), []storage.VersionAt{{Store: "dev", ID: devHead}, mainEdit, mainMade}, "", nil)
 	cn.Steps = nil
 	if err != nil || done == nil || done.Sha.Store != "dev" || done.Sha.ID != versionsPrintedHead(t, cn, "dev") || done.Rest == "" {
 		t.Fatalf("a part-done undo: %+v, %v; want done in dev, the rest said", done, err)
 	}
-	if done.Rest != rest || len(done.Left) > 0 {
-		t.Errorf("a part-done undo's rest: %q, left %q; want %q, none named", done.Rest, done.Left, rest)
+	text, left := "# A\n\nmore\n", []string(nil)
+	if rest == history.UndoRestUnsure {
+		text, left = "# A\n", []string{"main/c"}
+	}
+	if done.Rest != rest || !slices.Equal(done.Left, left) {
+		t.Errorf("a part-done undo's rest: %q, left %q; want %q, %q", done.Rest, done.Left, rest, left)
+	}
+	if a, c := undoAcrossFile(cn, "main/a.md"), undoAcrossFile(cn, "main/c.md"); a != text || c != "# C\n" {
+		t.Errorf("after the part-done undo main/a %q, main/c %q; want %q and c there", a, c, text)
 	}
 	if got := undoAcrossFile(cn, "dev/b.md"); got != "# B\n" {
 		t.Errorf("dev/b after the part-done undo: %q", got)
@@ -365,6 +374,8 @@ func TestUndoRestOfASequence(t *testing.T) {
 		want history.UndoRest
 	}{
 		{store.SequenceLanded{ID: "s"}, "v", pagefiles.MadeInPart("a part made", storage.ErrChanged), history.UndoRestLeft},
+		{store.SequenceLanded{ID: "s"}, "v", pagefiles.MadeInPart("a part made", fmt.Errorf("%w: %w", storage.ErrChanged, storage.ErrUnsure)), history.UndoRestUnsure},
+		{store.SequenceLanded{ID: "s", Left: []storage.StoreKey{"main"}}, "v", pagefiles.MadeInPart("a loss left, one unsure", errors.Join(storage.ErrChanged, storage.ErrUnsure)), history.UndoRestLeft},
 		{store.SequenceLanded{ID: "s", Left: []storage.StoreKey{"main"}}, "v", inPart, history.UndoRestLeft},
 		{store.SequenceLanded{ID: "s", Pending: []storage.StoreKey{"main"}}, "v", inPart, history.UndoRestUnfinished},
 		{store.SequenceLanded{ID: "s"}, "v", nil, ""},

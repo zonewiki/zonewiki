@@ -143,6 +143,10 @@ func TestUndoneSays(t *testing.T) {
 			`Undone: dev/b as before. Not undone, as a file in another space changed meanwhile: main/a, the task "t1".`},
 		{Undone{Back: []string{"dev/b"}, Rest: UndoRestLeft},
 			"Undone: dev/b as before. A change in another space was left as it was, as a file there changed meanwhile."},
+		{Undone{Back: []string{"dev/b", "main/a"}, Rest: UndoRestUnsure},
+			"Undone: dev/b, main/a as before. What it wrote in another space isn't committed and may not be safely on the disk: check it there."},
+		{Undone{Back: []string{"dev/b", "main/a"}, Rest: UndoRestUnsure, Left: []string{"main/c"}},
+			"Undone: dev/b, main/a as before. What it wrote in another space isn't committed and may not be safely on the disk: check it there. Not undone: main/c."},
 		{Undone{Back: []string{"dev/b"}, Rest: UndoRestUnfinished},
 			"Undone: dev/b as before. Its part in another space isn't finished yet: Zonewiki finishes it at its next start."},
 	} {
@@ -245,7 +249,7 @@ func TestWriteGraph(t *testing.T) {
 // An address's undo_rest is taken only as one of the known rests.
 func TestUndoRestNamed(t *testing.T) {
 	t.Parallel()
-	for in, want := range map[string]UndoRest{"left": UndoRestLeft, "unfinished": UndoRestUnfinished, "": "", "Left": "", "<b>": ""} {
+	for in, want := range map[string]UndoRest{"left": UndoRestLeft, "unsure": UndoRestUnsure, "unfinished": UndoRestUnfinished, "": "", "Left": "", "<b>": ""} {
 		if got := UndoRestNamed(in); got != want {
 			t.Errorf("UndoRestNamed(%q) = %q, want %q", in, got, want)
 		}

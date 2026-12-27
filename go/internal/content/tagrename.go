@@ -373,7 +373,9 @@ type tagRename struct {
 	// InPart: made in some stores only (a landing across stores whose
 	// later part didn't land, pagefiles.MadeInPart): "later", the rest
 	// landed at the next start; "left", a file there changed meanwhile
-	// and keeps the old tag (pages.TagRenamedInPartSaid says either);
+	// and keeps the old tag; "unsure", what was written there isn't
+	// committed nor known to be there for good (pages.TagRenamedInPartSaid
+	// says each);
 	// "" made whole.
 	InPart string
 	// Kept: tasks or pages user sees but can't change keep the old tag
@@ -547,12 +549,15 @@ func partsCommitted(s store.SequenceLanded) (n int) {
 // tagInPart: what a tag rename landed as s answered with err left
 // undone (tagRename's InPart): "" where it landed as one, or made whole
 // (err nil, or in place uncommitted: SequenceLanded.InPart), or made
-// nothing; "left" where a later part was refused as a file changed,
-// else "later".
+// nothing; "unsure" where a later part was written but isn't known to be
+// there for good (leftUnsure), "left" where one was refused as a file
+// changed, else "later".
 func tagInPart(s store.SequenceLanded, err error) string {
 	switch {
 	case !s.InPart(err):
 		return ""
+	case leftUnsure(s, err):
+		return "unsure"
 	case len(s.Left) > 0 || errors.Is(err, storage.ErrChanged):
 		return "left"
 	}

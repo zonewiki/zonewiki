@@ -279,7 +279,7 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 	}
 	if rest := undoRest(landed.Sequence, landed.Version, err); rest != "" { // a part made, its rest not (yet): done
 		oplog.Logf("an undo by %s made in part: %v", user.Name, err)
-		if rest == history.UndoRestLeft {
+		if rest != history.UndoRestUnfinished {
 			plan.Done.Left = cn.undoLeftOut(plan, tasks, partTasks, landed.D.Written, landed.Sequence.Pending)
 			cn.undoSettingsLeft(plan, tasks, tw, landed.D.Written, landed.Sequence.Pending)
 		}
@@ -346,6 +346,14 @@ func partUncommitted(s store.SequenceLanded, err error) error {
 	return nil
 }
 
+// leftUnsure: err ended the sequence s (an undo's, a tag's rename's) at a
+// later part that gains, written but not known to be there for good
+// (storage.ErrUnsure): its files hold the change, uncommitted, and none is
+// known to be changed. Not where a loss alone is so, which is in place.
+func leftUnsure(s store.SequenceLanded, err error) bool {
+	return len(s.Left) == 0 && errors.Is(err, storage.ErrChanged) && errors.Is(err, storage.ErrUnsure)
+}
+
 // undoRest: of an undo's sequence seq whose first part made the version
 // made ("": in place, not committed), and whose landing answered err, what
 // becomes of the parts not made, or made without a version beside one that
@@ -354,6 +362,8 @@ func undoRest(seq store.SequenceLanded, made string, err error) history.UndoRest
 	switch {
 	case !seq.InPart(err) && (seq.ID == "" || made == "" || !pagefiles.WrittenAnyway(err)):
 		return ""
+	case leftUnsure(seq, err):
+		return history.UndoRestUnsure
 	case len(seq.Left) > 0 || errors.Is(err, storage.ErrChanged): // a loss left, or a gain (and what came after it)
 		return history.UndoRestLeft
 	}
