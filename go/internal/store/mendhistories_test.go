@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 	"zonewiki/internal/gitrepo"
@@ -314,7 +315,9 @@ func TestMendHistoriesLimitsAStoresTime(t *testing.T) {
 }
 
 // A store whose note can't be read, or that can't be opened, isn't touched
-// and isn't named as whole; no git runs in either.
+// and isn't named as whole; no git runs in either. Nor in one whose .git
+// can't be looked at, which the log says once, but not of one that can't be
+// opened (the scan said that), nor of one whose .git is a file.
 func TestMendHistoriesDoesntNameWhatItDidntCheck(t *testing.T) {
 	m := newMendStart(t)
 	m.cutText("dev") // its commit's parent would be a way back without the note
@@ -332,6 +335,36 @@ func TestMendHistoriesDoesntNameWhatItDidntCheck(t *testing.T) {
 	for _, key := range []string{"dev", "plans"} {
 		if m.head(key) != m.made[key][1] {
 			t.Errorf("%s went to %s", key, m.head(key))
+		}
+	}
+	for _, key := range []string{"dev", "plans"} {
+		if err := os.Rename(m.path(key, ""), m.path(key, "")+"-aside"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	said := "the history in " + m.repoOf("dev").dir() + " isn't checked for what a power cut broke, and "
+	for _, c := range []struct {
+		name string
+		git  func(path string) error
+		why  error // in the log's one line; nil: no line
+	}{
+		{"a link to itself", func(git string) error { return os.Symlink(".git", git) }, syscall.ELOOP},
+		{"a dead link past a file", func(git string) error { return os.Symlink("p.md/x", git) }, syscall.ENOTDIR},
+		{"a file naming its repository", func(git string) error { return os.WriteFile(git, []byte("gitdir: .git-aside\n"), 0o600) }, nil},
+	} {
+		for _, key := range []string{"dev", "plans"} {
+			_ = os.Remove(m.path(key, ""))
+			if err := c.git(m.path(key, "")); err != nil {
+				t.Fatal(err)
+			}
+		}
+		log, asked := m.mend(time.Minute)
+		ok := log == ""
+		if c.why != nil {
+			ok = strings.Contains(log, said) && strings.Contains(log, c.why.Error()) && strings.Count(log, "\n") == 1
+		}
+		if !ok || asked != "" || m.whole() != "[]" {
+			t.Errorf("with .git %s: asked %q, the mark names %s, log %q, want a line with %v", c.name, asked, m.whole(), log, c.why)
 		}
 	}
 }

@@ -104,11 +104,20 @@ func (was booted) wholeIn(now booted) map[storage.StoreKey]string {
 
 // toCheck: those of rs that was doesn't name with the .git they have now;
 // now gets every one with its .git. Left out, and out of now too, is a
-// store that can't be opened: gone, or maybe not its own (the scan said it).
+// store that can't be opened: gone, or maybe not its own (the scan said it);
+// and one whose .git or HEAD can't be looked at, said in the log, but where
+// .git is a file (gitdir:): that layout is left out on purpose, as it has no
+// saved note and git syncs its commits.
 func (st *Store) toCheck(rs []*repo, was, now map[storage.StoreKey]string) (due []*repo) {
 	for _, r := range rs {
+		if st.unopenableErr(r.key) != nil {
+			continue
+		}
 		id, err := r.gitID()
-		if err != nil || st.unopenableErr(r.key) != nil {
+		if err != nil {
+			if git, statErr := os.Stat(r.gitRepo().GitDir()); statErr != nil || !git.Mode().IsRegular() {
+				oplog.Logf("the history in %s isn't checked for what a power cut broke, and what was saved there without its commit isn't committed at this start (%v): the next start looks again", r.dir(), err)
+			}
 			continue
 		}
 		if now[r.key] = id; was[r.key] != id {
