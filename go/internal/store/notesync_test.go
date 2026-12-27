@@ -43,10 +43,7 @@ func noteSyncIdle(t *testing.T, st *Store) {
 	t.Helper()
 	n := &st.repoOf("dev").noteSync
 	for end := time.Now().Add(time.Minute); ; time.Sleep(time.Millisecond) {
-		n.Lock()
-		running := n.running
-		n.Unlock()
-		if !running {
+		if !n.Runs() {
 			return
 		}
 		if time.Now().After(end) {

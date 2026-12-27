@@ -69,7 +69,7 @@ type repo struct {
 	// keptUnsynced: gitstore's Options.KeptUnsynced, under CommitMu.
 	keptUnsynced bool
 	// noteSync: the background's sync of its saved note (syncNoteSoon).
-	noteSync noteSync
+	noteSync NoteSync
 	// noteUnsure: gitstore's Options.NoteUnsure.
 	noteUnsure atomic.Bool
 	// setUp: the folder GitSetup found the repository in ("":
@@ -124,6 +124,7 @@ func (st *Store) repoOf(key storage.StoreKey) *repo {
 		return r
 	}
 	r := &repo{st: st, key: key, packing: &packing{}}
+	r.noteSync = NoteSync{Dir: r.dir, Space: string(key), Unsure: &r.noteUnsure}
 	if key == "" {
 		r.packing = &st.Packing
 	}

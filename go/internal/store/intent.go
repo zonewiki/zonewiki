@@ -243,7 +243,7 @@ func (st *Store) syncSavedOf(parts []intentPart) error {
 		}
 		done[p.Store] = true
 		r := st.repoOf(p.Store)
-		if r.noteSync.runs() { // it may be told of an error that nobody else is then
+		if r.noteSync.Runs() { // it may be told of an error that nobody else is then
 			r.noteUnsure.Store(true)
 		}
 		if err := gitstore.MendSaved(r.dir(), &r.noteUnsure); err != nil {

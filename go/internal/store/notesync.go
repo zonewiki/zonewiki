@@ -8,15 +8,20 @@ import (
 	"errors"
 	"io/fs"
 	"sync"
+	"sync/atomic"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/oplog"
 )
 
-// noteSync: the sync of a repository's saved note: whether one runs, and
+// NoteSync: the sync of a repository's saved note: whether one runs, and
 // whether a line was closed since it began; its own lock, never held over a
-// sync.
-type noteSync struct {
-	sync.Mutex
+// sync. Its fields are set before the first Soon.
+type NoteSync struct {
+	Dir    func() string // the repository's folder, asked before each sync
+	Space  string        // the space's name, for the log
+	Unsure *atomic.Bool  // Options.NoteUnsure
+
+	mu             sync.Mutex
 	running, again bool
 	failing        bool // the last one failed: said in the log; the running one's alone
 }
@@ -30,54 +35,58 @@ type noteSync struct {
 func (st *Store) KeepNotesSynced() { st.syncsNotes.Store(true) }
 
 // syncNoteSoon: r's saved note synced in the background (gitstore's
-// Options.NoteClosed, under CommitMu, so it only marks it due): at once, or
-// after the sync that runs, one for every line closed meanwhile.
+// Options.NoteClosed), where the server turned that on (KeepNotesSynced).
 func (r *repo) syncNoteSoon() {
-	if !r.st.syncsNotes.Load() {
-		return
+	if r.st.syncsNotes.Load() {
+		r.noteSync.Soon()
 	}
-	n := &r.noteSync
-	n.Lock()
-	defer n.Unlock()
+}
+
+// Soon: the note synced in the background (Options.NoteClosed, under the
+// commit lock, so it only marks it due): at once, or after the sync that
+// runs, one for every line closed meanwhile.
+func (n *NoteSync) Soon() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
 	n.again = true
 	if !n.running {
 		n.running = true
-		go r.syncNotes()
+		go n.syncTillNoneDue()
 	}
 }
 
-// syncNotes: r's note synced till no line was closed since the last sync
-// began. Without CommitMu: a line of the next save may go to the disk with
-// it, early, which does no harm. A failure is no save's: logged, the first
-// till one succeeds, and not tried again, as the next save writes the note
-// anew (gitstore's Options.NoteUnsure). A note that went away meanwhile is
+// syncTillNoneDue: the note synced till no line was closed since the last
+// sync began. Without the commit lock: a line of the next save may go to the
+// disk with it, early, which does no harm. A failure is no save's: logged,
+// the first till one succeeds, and not tried again, as the next save writes
+// the note anew (Options.NoteUnsure). A note that went away meanwhile is
 // none: it was synced before it was renamed, or it isn't needed any more.
-func (r *repo) syncNotes() {
-	for r.noteSync.due() {
-		err := gitstore.SyncSaved(r.dir(), &r.noteUnsure)
+func (n *NoteSync) syncTillNoneDue() {
+	for n.due() {
+		err := gitstore.SyncSaved(n.Dir(), n.Unsure)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
-		if err != nil && !r.noteSync.failing {
-			oplog.Logf("git: the end of the last save in the space %q may not be on disk yet (the save itself is): %v", r.key, err)
+		if err != nil && !n.failing {
+			oplog.Logf("git: the end of the last save in the space %q may not be on disk yet (the save itself is): %v", n.Space, err)
 		}
-		r.noteSync.failing = err != nil
+		n.failing = err != nil
 	}
 }
 
-// runs: whether a sync runs or is due, so that a failure may not be
+// Runs: whether a sync runs or is due, so that a failure may not be
 // remembered yet.
-func (n *noteSync) runs() bool {
-	n.Lock()
-	defer n.Unlock()
+func (n *NoteSync) Runs() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
 	return n.running
 }
 
 // due: whether a line was closed since the last sync began; if not, none
 // runs from now on.
-func (n *noteSync) due() bool {
-	n.Lock()
-	defer n.Unlock()
+func (n *NoteSync) due() bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
 	n.running, n.again = n.again, false
 	return n.running
 }
