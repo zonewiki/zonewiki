@@ -1,7 +1,9 @@
 package store
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -101,5 +103,48 @@ func TestACopiedGroupIDIsTakenAndLogged(t *testing.T) { // not beside others: it
 				t.Errorf("%s: %s is in the log %d times: %q", when, group, strings.Count(log, group), log)
 			}
 		}
+	}
+}
+
+// A settings file that can't be read is read again at every look until it
+// can, though nothing of it changed; till then the settings in effect stay,
+// and the log says it once. One with an error is not read again.
+func TestASettingsFileThatCantBeReadIsReadAgain(t *testing.T) { // not beside others: it reads what goes to stderr
+	hash := people.HashPassword("p")
+	st := configStore(t, "[user ann]\npassword = "+hash+"\n")
+	look := func() (*Settings, error) {
+		st.LastLook = time.Time{}
+		return st.TakeSettings()
+	}
+	if err := settingsfile.Write(st.ConfigPath(), "[user ann]\npassword = "+hash+"\n[user ben]\npassword = "+hash+"\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(st.ConfigPath(), 0); err != nil {
+		t.Fatal(err)
+	}
+	log := openStoreStderr(t, func() {
+		for range 3 {
+			if s, err := look(); s != nil || !errors.Is(err, os.ErrPermission) || st.Settings().Users["ann"] == nil || st.SettingsError() == "" {
+				t.Errorf("not readable: took %v, %v; ann in effect %v, %q", s != nil, err, st.Settings().Users["ann"] != nil, st.SettingsError())
+			}
+		}
+	})
+	if strings.Count(log, "permission denied") != 1 {
+		t.Errorf("not said once: %q", log)
+	}
+	if err := os.Chmod(st.ConfigPath(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := look(); err != nil || s == nil || s.Users["ben"] == nil || st.SettingsError() != "" {
+		t.Errorf("readable again: took %v, %v, %q", s != nil, err, st.SettingsError())
+	}
+	if err := settingsfile.Write(st.ConfigPath(), "nonsense\n"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := look(); err == nil {
+		t.Error("a file with an error is taken")
+	}
+	if s, err := look(); s != nil || err != nil {
+		t.Errorf("a file with an error is read again: %v, %v", s != nil, err)
 	}
 }

@@ -537,7 +537,10 @@ func (sps *Spaces) changeSettings(user string, renamed map[string]string, edit f
 		if len(st.before.Users) == 0 {
 			return sps.namingRefused(f, existed, err)
 		}
-		return sps.leftToNextLook(f, err)
+		// Any other isn't taken back, as the spaces' lists have followed it (a
+		// group renamed would be in no space by its old name). A later look
+		// takes it once the file can be read (TakeSettings).
+		return takeBackFailed{fmt.Errorf("%s couldn't be taken up (%v); it may hold the change: look at it", people.ConfigName(), err)}
 	}
 	if st.namedInBrowser() {
 		sps.logPeopleMoved(st)
@@ -555,28 +558,6 @@ func (sps *Spaces) namingRefused(f *settingsfile.File, existed bool, why error) 
 		return fmt.Errorf("refused (%v), %w", why, takeBackFailed{back}) // not SettingsRefused: the form isn't to say "not changed"
 	}
 	return &SettingsRefused{why}
-}
-
-// leftToNextLook: what any other change f is answered where the look after
-// it didn't take it (why: the file couldn't be read, or the host saved a
-// broken one over it): it isn't taken back, as the spaces' lists have
-// followed it, and a group renamed would be in no space by its old name. A
-// file that failed to be read isn't read again until it changes
-// (TakeSettings), so the same text is written once more, for the next look,
-// where the file is still that.
-func (sps *Spaces) leftToNextLook(f *settingsfile.File, why error) error {
-	h, err := sps.LockSettings()
-	if err == nil {
-		defer h.Unlock()
-		var now string
-		if now, _, err = h.Text(); err == nil && now == f.Text() {
-			err = h.Write(now)
-		}
-	}
-	if err != nil {
-		oplog.Logf("%s couldn't be written again for the next look at it: %v", people.ConfigName(), err)
-	}
-	return takeBackFailed{fmt.Errorf("%s couldn't be taken up (%v); it may hold the change: look at it", people.ConfigName(), why)}
 }
 
 // makeHomesOfNew: the homes' repositories of the users the settings have
@@ -661,7 +642,7 @@ func (sps *Spaces) reloadSettings() error {
 // (SettingsError). So it is where a third look read an error written over a
 // change in effect already: the file isn't written over then, and the
 // refusal says that it may hold the change (settingsChangeTakenBack,
-// leftToNextLook).
+// changeSettings).
 func (sps *Spaces) takeSettingsNow() error {
 	look := func() (func(), error) {
 		sps.ReloadMu.Lock()
@@ -699,7 +680,7 @@ func (sps *Spaces) lookAtSettings() (rest func(), err error) {
 
 // takeBackFailed: a change the look after it didn't take, and which may be in
 // the file: it couldn't be taken back (settingsChangeTakenBack's error), or
-// wasn't (leftToNextLook).
+// wasn't (changeSettings).
 type takeBackFailed struct{ err error }
 
 // Error: the error as before it was marked.

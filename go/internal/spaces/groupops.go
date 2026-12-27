@@ -103,25 +103,46 @@ func (sps *Spaces) changeGroupsAsAdmin(user access.Asker, edit func(f *settingsf
 }
 
 // changeGroups: changeSettings by an edit of the groups, and then the look
-// whether what it set is in effect (SettingsTook, groupsHold): every change
-// of a group made in the browser comes through here.
+// whether what it set is in effect (SettingsTook; a renaming renamesHold,
+// any other groupsHold): every change of a group made in the browser comes
+// through here.
 func (sps *Spaces) changeGroups(user string, renamed map[string]string, edit func(f *settingsfile.File) error) error {
-	var was, made *people.Settings
+	var was *people.Settings
+	var written *settingsfile.File
 	err := sps.changeSettings(user, renamed, func(f *settingsfile.File) error {
 		was, _ = sps.settingsBefore(f.Text())
 		if err := edit(f); err != nil {
 			return err
 		}
-		made = SettingsOf(f.Text())
+		written = f
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	return sps.SettingsTook(user, "change of a group", func(now *people.Settings) bool { return groupsHold(was, made, now) })
+	made := SettingsOf(written.Text()) // with the ids saveConfig gave
+	return sps.SettingsTook(user, "change of a group", func(now *people.Settings) bool {
+		if len(renamed) > 0 {
+			return renamesHold(renamed, made, now)
+		}
+		return groupsHold(was, made, now)
+	})
 }
 
-// groupsHold: what a change of the groups set, from was to made, is so in
+// renamesHold: each group renamed (old → new name) in the settings made has
+// its new name in the settings now, told by its id: who is in it may have
+// changed since, and a group of that name with another id, or none, is
+// another.
+func renamesHold(renamed map[string]string, made, now *people.Settings) bool {
+	for _, name := range renamed {
+		if id := made.GroupIDs[name]; id == "" || now.GroupIDs[name] != id {
+			return false
+		}
+	}
+	return true
+}
+
+// groupsHold: what a change of the groups but a renaming set, from was to made, is so in
 // the settings now: who came into a group and who left, and the same of
 // its owners and of the groups it includes. Nothing else is compared, as
 // another's change may have come since; nor who is no user any more, who is

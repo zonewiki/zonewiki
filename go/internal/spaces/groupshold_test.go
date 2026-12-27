@@ -5,7 +5,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
@@ -53,8 +52,7 @@ func TestAChangeOfTheGroupsHoldsWhereWhatItSetIsSo(t *testing.T) {
 		"what it includes": {func(f *settingsfile.File) { SetIncludes(f, "all", nil) }, nil, true},
 		"what it includes, put back since": {func(f *settingsfile.File) { SetIncludes(f, "all", nil) },
 			func(f *settingsfile.File) { SetIncludes(f, "all", []string{"dev"}) }, false},
-		"a new name": {func(f *settingsfile.File) { RenameGroupInFile(f, SettingsOf(f.Text()), "dev", "build") }, nil, true},
-		"ended":      {func(f *settingsfile.File) { removeGroupInFile(f, SettingsOf(f.Text()), "dev") }, nil, true},
+		"ended": {func(f *settingsfile.File) { removeGroupInFile(f, SettingsOf(f.Text()), "dev") }, nil, true},
 	} {
 		made := with(was, c.change)
 		now := made
@@ -128,8 +126,8 @@ func groupsHoldLook(t *testing.T, wk *spacesTestWiki, before func(old, now strin
 
 // A change of a group saved over is said "not changed", a renaming's too,
 // also where the text has another group of the new name, all its people in
-// it; and a renaming on top of which one of the old name was made by hand is
-// said made.
+// it. A renaming is told by the group's id: it is said made though one left
+// the group right after, or one of the old name was made by hand.
 func TestAGroupsChangeSavedOverIsSaidNotChanged(t *testing.T) {
 	t.Parallel()
 	const over = "not changed: the settings were changed at the same time. Try again."
@@ -146,9 +144,14 @@ func TestAGroupsChangeSavedOverIsSaidNotChanged(t *testing.T) {
 		host   func(old, now string) string
 		said   string // "": it is made
 	}{
-		"renamed":                                  {twinsRename, older, over},
-		"renamed, another group of the new name":   {twinsRename, func(old, _ string) string { return put(old, "build", "rob") }, over},
-		"renamed, another with all its people":     {twinsRename, func(old, _ string) string { return put(old, "dev, build", "ann", "ben") }, over},
+		"renamed":                                {twinsRename, older, over},
+		"renamed, another group of the new name": {twinsRename, func(old, _ string) string { return put(old, "build", "rob") }, over},
+		"renamed, another with all its people":   {twinsRename, func(old, _ string) string { return put(old, "dev, build", "ann", "ben") }, over},
+		"renamed, one left since": {twinsRename, func(_, now string) string {
+			f := spacesMustParse(t, now)
+			f.Unset("ann", "groups")
+			return f.Text()
+		}, ""},
 		"renamed, the old name made by hand since": {twinsRename, func(_, now string) string { return put(now, "dev", "rob") }, ""},
 		"ended": {func(wk *spacesTestWiki) error { return wk.RemoveGroupOp(access.AsUser("ann"), "dev", "") }, older, over},
 		"the last one out": {func(wk *spacesTestWiki) error {
@@ -170,34 +173,49 @@ func TestAGroupsChangeSavedOverIsSaidNotChanged(t *testing.T) {
 	}
 }
 
-// A renaming whose file can't be read at the look after it stays in the
-// file, as the lists have the new name alone: it is said that the file may
-// hold it, never "not changed", and the next look takes it, though the file
-// has the time and size of the one that wasn't read.
-func TestARenameTheLookCantReadIsTakenByTheNext(t *testing.T) {
+// A change whose file can't be read at the look after it stays in the file,
+// as the lists have followed it: it is said that the file may hold it, never
+// "not changed", the settings in effect go on, and the first look that can
+// read the file again takes it, though the file has the time and size of the
+// one that wasn't read, and however many looks failed.
+func TestAChangeTheLookCantReadIsTakenByALaterOne(t *testing.T) {
 	t.Parallel()
-	wk := twinsWiki(t)
-	var unread atomic.Bool
-	wk.FormatRefusal = func(string) error { // asked as a lock is had: readable again right after the look
-		if unread.Load() {
-			return os.Chmod(wk.ConfigPath(), 0o600)
+	byRoot := func(edit func(f *settingsfile.File)) func(wk *spacesTestWiki) error {
+		return func(wk *spacesTestWiki) error {
+			return wk.ChangeAsAdmin(access.AsUser("root"), func(f *settingsfile.File) error { edit(f); return nil })
 		}
-		return nil
 	}
-	err := groupsHoldLook(t, wk, func(_, _ string) error {
-		unread.Store(true)
-		return os.Chmod(wk.ConfigPath(), 0)
-	}, func() error { return twinsRename(wk) })
-	if !errors.As(err, new(takeBackFailed)) || !strings.Contains(err.Error(), "it may hold the change") || strings.Contains(err.Error(), "not changed") {
-		t.Errorf("said %v, want that the file may hold the change", err)
-	}
-	if !wk.Settings().MemberOf("ben", "dev") {
-		t.Fatal("the look read the file: nothing was staged")
-	}
-	twinsLists(t, wk, "not read", "root:owns, @build:writes", "@build:owns")
-	twinsPeople(t, wk, "the next look")
-	if !wk.Settings().MemberOf("ben", "build") || wk.SettingsError() != "" {
-		t.Errorf("the next look: ben in build %v, %q", wk.Settings().MemberOf("ben", "build"), wk.SettingsError())
+	for name, c := range map[string]struct {
+		change         func(wk *spacesTestWiki) error
+		barn, shed, in string // the lists after it, and whom both take in once it is taken
+	}{
+		"renamed":        {twinsRename, "root:owns, @build:writes", "@build:owns", "ann ben"},
+		"a user removed": {byRoot(func(f *settingsfile.File) { f.RemoveUser("ben") }), "root:owns, @dev:writes", "@dev:owns", "ann"},
+		"a user disabled": {byRoot(func(f *settingsfile.File) { SetUserDisabled(f, "ben", true) }),
+			"root:owns, @dev:writes", "@dev:owns", "ann"},
+	} {
+		for when, looks := range map[string]int{"once": 0, "not readable for longer": 2} {
+			t.Run(name+", "+when, func(t *testing.T) {
+				t.Parallel()
+				wk := twinsWiki(t)
+				err := groupsHoldLook(t, wk, func(_, _ string) error { return os.Chmod(wk.ConfigPath(), 0) }, func() error { return c.change(wk) })
+				if !errors.As(err, new(takeBackFailed)) || !strings.Contains(err.Error(), "it may hold the change") || strings.Contains(err.Error(), "not changed") {
+					t.Errorf("said %v, want that the file may hold the change", err)
+				}
+				for range looks {
+					followLook(wk)
+				}
+				if s := wk.Settings(); len(s.Users) != 4 || !s.MemberOf("ben", "dev") || wk.SettingsError() == "" {
+					t.Errorf("not read: the settings from before don't go on: %d users, %q", len(s.Users), wk.SettingsError())
+				}
+				mustDo(t, os.Chmod(wk.ConfigPath(), 0o600))
+				followIn(t, wk, "readable again", c.in, c.in)
+				twinsLists(t, wk, "readable again", c.barn, c.shed)
+				if wk.SettingsError() != "" {
+					t.Errorf("readable again: %q", wk.SettingsError())
+				}
+			})
+		}
 	}
 }
 

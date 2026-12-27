@@ -298,8 +298,8 @@ func (st *Store) tookRest(old, s *Settings, by string) {
 	oplog.Logf("%s%s", people.SettingsChange(old, s), by)
 }
 
-// TakeSettings: a changed file's settings, to put in effect; nil if the file is as it was or has an error (and
-// the error). The stores read again first where the list of the
+// TakeSettings: a changed file's settings, to put in effect; nil if the file is as it was, can't be read or has
+// an error (and the error); one that can't be read is read again at the next look, changed or not. The stores read again first where the list of the
 // repositories Zonewiki made changed (rescanIfReposChanged). Called with
 // ReloadMu held.
 func (st *Store) TakeSettings() (s *Settings, err error) {
@@ -327,6 +327,9 @@ func (st *Store) TakeSettings() (s *Settings, err error) {
 	}
 	st.LastStat = fi
 	f, err := people.ReadConfigFile(path)
+	if errors.As(err, new(*fs.PathError)) {
+		st.LastStat = nil // not read, so not as looked at: the next look tries again
+	}
 	if err == nil {
 		s, err = people.LoadSettings(f)
 	}
@@ -377,9 +380,12 @@ func logOddLines(s *Settings) {
 }
 
 // SettingsFailed: the settings file's change err refused, logged and kept
-// for SettingsError; the settings in effect stay.
+// for SettingsError; the settings in effect stay. Logged only where it says
+// something else than the last, as a file that can't be read is tried at
+// every look.
 func (st *Store) SettingsFailed(err error) {
 	msg := err.Error() + " (Zonewiki keeps its settings from before)"
-	st.settingsErr.Store(&msg)
-	oplog.Logf("%s", msg)
+	if last := st.settingsErr.Swap(&msg); last == nil || *last != msg {
+		oplog.Logf("%s", msg)
+	}
 }

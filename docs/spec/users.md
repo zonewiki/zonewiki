@@ -431,6 +431,7 @@ and `GET /api/health` answers 503 with it (without a session: only that there is
 so `zonewiki health` (the container's healthcheck) fails until the file is fixed.
 A broken edit never locks everyone out or opens the wiki.
 A file removed while Zonewiki runs counts the same (taking the users away would open the wiki): Zonewiki keeps its settings until the file is back, or a restart.
+A file that can't be read (its rights, the disk) counts the same, and is read again at every look until it can, whether or not it changed; the log says it once.
 So does a file that names no user where there were (by hand, an emptied or truncated file, an old `password` left or not): a named wiki keeps one (`loginTakenAway`), and a start refuses such settings too (Settings that name no user, above).
 Before the naming, a file that takes an old `password` away is kept out the same way: only a restart takes that, on purpose (whoever reaches the first-run page first then names the wiki), and not where the history has users' commits.
 The reload asks no git for it: the running wiki had a login a moment ago, so it keeps it whatever the file says, and the log says so.
@@ -1042,7 +1043,7 @@ So these look at the settings in effect once more after their write, and say don
 | A mail address removed by an admin or by oneself (`setAddress`) | the user has neither the address there was nor the one that waited |
 | One's own assistant token made (`setToken`) | it is the user's token of its kind; only then is it shown |
 | One's own assistant token taken away (`setToken`) | the token there was is the user's no more |
-| A user's groups set by an admin, and every change on the Groups page: a group made, renamed or removed, its people, its owners, what it includes, leaving it (`changeGroups` in `go/internal/spaces/groupops.go`) | whoever and whatever it put in is in, and what it took out is not |
+| A user's groups set by an admin, and every change on the Groups page: a group made, renamed or removed, its people, its owners, what it includes, leaving it (`changeGroups` in `go/internal/spaces/groupops.go`) | whoever and whatever it put in is in, and what it took out is not; renamed: the group of the new name has the renamed group's id (`renamesHold`) |
 | The Wiki tab: the timezone, the listed spaces, the editor (`setAdminWiki`) | the setting is as sent |
 | Naming the wiki (`/setup`) | the first user has the password of this form; only then are they signed in |
 | A sign-up, an invite, a reset (`linkTookEffect`) | the user has the password given |
@@ -1054,7 +1055,7 @@ The spaces' member lists changed with the settings, before they were saved over,
 after a rename saved over they have the new name alone and the file the old one, so the group's people are out of its spaces, and trying again doesn't bring its entries back; an owner puts them in again, and `.zone/spaces.log` says in which spaces they were.
 The same goes for the entries of a user removed or a group ended.
 Should the older text have another group of the new name, that group's people are let in.
-A change whose file can't be read just after the write stays in it, as the lists have it already, and the same text is written once more so that the next look reads it (`leftToNextLook`); only a naming is taken back (`settingsChangeTakenBack`).
+A change whose file can't be read just after the write stays in it, as the lists have it already, and is taken up as soon as the file can be read (Reloading, above); only a naming is taken back (`settingsChangeTakenBack`).
 It is neither done nor not made: the answer says that it may hold the change (`/setup`: that the wiki may not be named, the log saying why).
 The host's commands don't look again: they write the file and put nothing in effect themselves.
 
