@@ -551,13 +551,27 @@ func (st *Store) usersInHistory() (string, error) {
 	}
 	for _, r := range rs {
 		if err := st.servedWay(r.key); err != nil {
-			return "", err
+			return "", st.noHistoryToName(r.key, err)
 		}
 		if user, err := r.gitRepo().UserInHistory(st.Cfg.Caps.History); err != nil || user != "" {
 			return user, err
 		}
 	}
 	return "", nil
+}
+
+// noHistoryToName: why, for which the store key can't be asked for users'
+// commits, in the words a start has for a main/ without its history
+// (mainLostError): one made without git, git there since, has another way
+// on than a backup.
+func (st *Store) noHistoryToName(key storage.StoreKey, why error) error {
+	if key != mainStore {
+		return why
+	}
+	if state, err := st.mainStateNow(); err == nil && (state == mainLost || state == mainNoHistory) {
+		return st.mainLostError(state, true)
+	}
+	return why
 }
 
 // mendPackIndex: a pack of each of the wiki's repositories that lost its

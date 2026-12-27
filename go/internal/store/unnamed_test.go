@@ -387,7 +387,7 @@ func TestUnnamedMainLostWhileRunningIsNotNamed(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, asked := range []string{"first", "again"} {
-		if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), "has no repository in its folder") {
+		if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), "Take main/ back") {
 			t.Errorf("main/.git gone, asked %s: %v", asked, err)
 		}
 	}
@@ -416,9 +416,17 @@ func TestUnnamedMadeWithoutGitGoesOnWithGit(t *testing.T) {
 		}
 		st.Cfg.Caps.History = true
 		for _, init := range []bool{false, true} {
-			_, err := startUnnamedNext(t, st, init, users)
+			next, err := startUnnamedNext(t, st, init, users)
 			if err == nil {
 				t.Fatalf("--init %v: main/ without a history: the start goes on", init)
+			}
+			if !init { // zonewiki user add, asked before a start with git, says the same
+				if _, err := next.StartStores(next.Settings()); err != nil {
+					t.Fatal(err)
+				}
+				if named := next.HadUsersBefore(); named == nil || named.Error() != err.Error() {
+					t.Errorf("the naming says %v, the start %v", named, err)
+				}
 			}
 			for _, says := range []string{"never had one", "take the line of main out of .zone/repos", "--init", "from a backup"} {
 				if !strings.Contains(err.Error(), says) {

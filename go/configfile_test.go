@@ -179,6 +179,9 @@ func TestUserRemoveStopsWhereItCantNoteTheName(t *testing.T) {
 
 func TestNoLoginIsIgnored(t *testing.T) {
 	wk := wikitest.New(t, nil)
+	if _, err := exec.LookPath("git"); err == nil {
+		storetest.GitOn(t, wk.Store) // as a start with git makes it: user add finds git by itself
+	}
 	dir := wk.Store.Cfg.Data
 	env := map[string]string{"ZONE_DATA": dir}
 	getenv := func(k string) string { return env[k] }
