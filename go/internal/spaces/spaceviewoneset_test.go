@@ -99,7 +99,7 @@ func TestASpacesChangesAreOfOneSet(t *testing.T) {
 		}
 		done <- err
 	}()
-	got := wk.SpacesChanges(access.AsUser("bob"), "recipes")
+	got, _ := wk.SpacesChanges(access.AsUser("bob"), "recipes")
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}

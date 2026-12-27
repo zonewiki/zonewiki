@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -458,10 +459,17 @@ func (ac *Access) RecordSpaceChange(line people.SpaceLogLine) {
 // own also where the last one was cut off (a full disk, a kill). The log is
 // locked from the look at its end to the write, as the changes of two
 // spaces, or a command's, are logged side by side; no lock is taken
-// under it.
+// under it. An error where the log is one that can't be read (SpacesLog):
+// the lock and the write would make a new log where a link leads nowhere,
+// which would then be read as all there ever was.
 func (ac *Access) appendSpaceLog(line people.SpaceLogLine) error {
 	b, err := json.Marshal(line)
 	if err != nil {
+		return err
+	}
+	if there, err := ac.SpacesLog(); err == nil {
+		_ = there.Close()
+	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	path := ac.StatePath(people.SpacesLogName)

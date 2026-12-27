@@ -93,7 +93,8 @@ func TestSpaceFileReadText(t *testing.T) {
 
 // The spaces' log, opened: its lines where it is, fs.ErrNotExist where
 // it isn't; a link that leads nowhere is a log that can't be read, for a
-// deletion's line too.
+// deletion's line too, and no line is written through it, which would begin
+// a new log there; one that leads to a log takes the line.
 func TestSpaceFileReadLog(t *testing.T) {
 	ac := spacesWiki(t)
 	_ = os.Remove(ac.StatePath(people.SpacesLogName))
@@ -120,6 +121,22 @@ func TestSpaceFileReadLog(t *testing.T) {
 	}
 	if err := ac.LogSpaceDeleted(nil, "alice", "garden"); err == nil {
 		t.Error("a deletion is logged though whether the log has it can't be told")
+	}
+	line := people.SpaceLogLine{By: "alice", Space: "dev"}
+	if err := ac.appendSpaceLog(line); err == nil || !strings.Contains(err.Error(), "leads nowhere") {
+		t.Errorf("a line through a link to nowhere: %v, want refused", err)
+	}
+	if _, err := os.Lstat(path + ".away"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a new log is begun where the link leads: %v", err)
+	}
+	if err := os.WriteFile(path+".away", []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ac.appendSpaceLog(line); err != nil {
+		t.Errorf("a line through a link to a log: %v", err)
+	}
+	if b, _ := os.ReadFile(path + ".away"); !strings.HasPrefix(string(b), "{}\n{") || !strings.Contains(string(b), `"dev"`) {
+		t.Errorf("the log the link leads to: %q", b)
 	}
 }
 

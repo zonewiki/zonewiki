@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 )
 
 // naiveSpaceChanges: SpaceChanges as it was before SpacesChanges, the log
@@ -91,7 +92,7 @@ func TestSpacesChangesAnswersAsEachSpaceAlone(t *testing.T) {
 	}
 	names := []string{place.MainSpaceFile, "garden", "shed", "yard", "Garden", "~bob", "nowhere"}
 	for _, who := range []string{"alice", "bob", "carol", "dana", "erin", "frank"} {
-		got := wk.SpacesChanges(access.AsUser(who), names...)
+		got, _ := wk.SpacesChanges(access.AsUser(who), names...)
 		for _, name := range names {
 			if want := naiveSpaceChanges(wk, access.AsUser(who), name); !reflect.DeepEqual(got[name], want) {
 				t.Errorf("%s, %s: %+v, alone %+v", who, name, got[name], want)
@@ -112,12 +113,41 @@ func TestSpacesChangesPassOverALongLine(t *testing.T) {
 	if err := os.WriteFile(wk.StatePath(people.SpacesLogName), []byte(log), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, shown := wk.SpacesChanges(access.AsUser("alice"), "garden")["garden"]
-	if !shown || len(got) != 2 || !slices.Equal(got[0].Added, []string{"u3"}) || !slices.Equal(got[1].Added, []string{"u1"}) {
+	all, unread := wk.SpacesChanges(access.AsUser("alice"), "garden")
+	got, shown := all["garden"]
+	if unread || !shown || len(got) != 2 || !slices.Equal(got[0].Added, []string{"u3"}) || !slices.Equal(got[1].Added, []string{"u1"}) {
 		t.Errorf("shown %v, %+v; want shown, u3's then u1's", shown, got)
 	}
 	if alone := naiveSpaceChanges(wk, access.AsUser("alice"), "garden"); !reflect.DeepEqual(alone, got) {
 		t.Errorf("alone %+v, batch %+v", alone, got)
+	}
+}
+
+// A log that can't be opened, or not read, is told apart from none, and the
+// server's log says so; who sees no space's changes isn't told.
+func TestSpacesChangesSayTheLogCantBeRead(t *testing.T) { // no t.Parallel: StderrOf
+	for name, c := range map[string]struct {
+		log    func(path string) error
+		unread bool
+	}{
+		"no log":            {func(string) error { return nil }, false},
+		"a link to nowhere": {func(path string) error { return os.Symlink(path+".away", path) }, true},
+		"a folder":          {func(path string) error { return os.Mkdir(path, 0o700) }, true},
+	} {
+		wk := spacesOpsWiki(t)
+		path := wk.StatePath(people.SpacesLogName)
+		if err := errors.Join(os.RemoveAll(path), c.log(path)); err != nil {
+			t.Fatal(err)
+		}
+		for who, sees := range map[string]bool{"alice": true, "frank": false} {
+			var got map[string][]SpaceChange
+			var unread bool
+			said := plaintest.StderrOf(t, func() { got, unread = wk.SpacesChanges(access.AsUser(who), "garden") })
+			rows, shown := got["garden"]
+			if want := sees && c.unread; shown != sees || len(rows) != 0 || unread != want || strings.Contains(said, "the spaces log couldn't be read") != want {
+				t.Errorf("%s, %s: %+v, unread %v, the log says %q; want unread %v", name, who, got, unread, said, want)
+			}
+		}
 	}
 }
 

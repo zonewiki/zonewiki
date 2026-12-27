@@ -16,8 +16,10 @@ import (
 	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"path"
 	"slices"
 	"strings"
@@ -351,7 +353,8 @@ const spacesLogLineMax = 1 << 20
 // SpaceChanges: the latest changes to the space name's member list and
 // title, as SpacesChanges lists them.
 func (sps *Spaces) SpaceChanges(user access.Asker, name string) []SpaceChange {
-	return sps.SpacesChanges(user, name)[name]
+	out, _ := sps.SpacesChanges(user, name)
+	return out[name]
 }
 
 // SpacesChanges: by name, for each of the spaces names, the latest changes
@@ -363,12 +366,13 @@ func (sps *Spaces) SpaceChanges(user access.Asker, name string) []SpaceChange {
 // passed over, as is one that says a space ended, or restored and nothing
 // else (restoredAlone). A line of the log that can't be read (over
 // spacesLogLineMax, or no line of the log) is passed over, and logged; a
-// log that can't be read, or not to its end, lists none: the list itself
-// is what holds. Who sees them and the log are of one set (UnderOneSet), so
-// who is taken off a space meanwhile isn't told what came after.
-func (sps *Spaces) SpacesChanges(user access.Asker, names ...string) (out map[string][]SpaceChange) {
-	sps.UnderOneSet(user, func(*people.Settings) { out = sps.spacesChanges(user, names) })
-	return out
+// log that can't be read, or not to its end, lists none, which unread says
+// and the server's log: the list itself is what holds. Who sees them and
+// the log are of one set (UnderOneSet), so who is taken off a space
+// meanwhile isn't told what came after.
+func (sps *Spaces) SpacesChanges(user access.Asker, names ...string) (out map[string][]SpaceChange, unread bool) {
+	sps.UnderOneSet(user, func(*people.Settings) { out, unread = sps.spacesChanges(user, names) })
+	return out, unread
 }
 
 // changesShown: those of the spaces names whose changes user is shown
@@ -386,15 +390,19 @@ func (sps *Spaces) changesShown(user access.Asker, names []string) map[string][]
 }
 
 // spacesChanges: SpacesChanges, once.
-func (sps *Spaces) spacesChanges(user access.Asker, names []string) map[string][]SpaceChange {
-	out := sps.changesShown(user, names)
+func (sps *Spaces) spacesChanges(user access.Asker, names []string) (out map[string][]SpaceChange, unread bool) {
+	out = sps.changesShown(user, names)
 	if len(out) == 0 {
-		return out
+		return out, false
 	}
 	sps.SpacesLogReads.Add(1)
 	f, err := sps.SpacesLog()
+	if errors.Is(err, fs.ErrNotExist) {
+		return out, false
+	}
 	if err != nil {
-		return out
+		oplog.Logf("the spaces log couldn't be read, so no changes of spaces are listed: %v", err)
+		return out, true
 	}
 	defer f.Close()
 	skipped, err := eachSpacesLogLine(f, func(line []byte) bool {
@@ -424,7 +432,7 @@ func (sps *Spaces) spacesChanges(user access.Asker, names []string) map[string][
 	for _, got := range out {
 		slices.Reverse(got)
 	}
-	return out
+	return out, err != nil
 }
 
 // restoredAlone: l says its space restored and no change of its list or

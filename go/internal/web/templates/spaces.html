@@ -50,6 +50,8 @@
             {{- if and .CameIn .Left}};{{end}}{{with .Left}} {{range $i, $e := .}}{{if $i}}, {{end}}{{$e}}{{end}} left{{end}}{{end}}</li>
           {{- end}}
         </ul>
+        {{- else if $s.ChangesUnread}}
+        <p class="users-help" role="alert">The changes can't be read just now, so none are listed.</p>
         {{- else}}
         <p class="users-help">None is recorded.</p>
         {{- end}}

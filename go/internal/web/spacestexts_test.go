@@ -324,7 +324,8 @@ func TestARefusedTitleStaysInItsField(t *testing.T) {
 
 // Why a change of a space is refused is told without the server's path to
 // the file that can't be read, which the log has: the settings file's here,
-// asked whom an entry names, told to an admin.
+// asked whom an entry names, told to an admin. So is that the changes to a
+// space's list can't be read, which isn't that none is recorded.
 func TestSpacesSaysAnUnreadableFileWithoutThePath(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
@@ -346,5 +347,20 @@ func TestSpacesSaysAnUnreadableFileWithoutThePath(t *testing.T) {
 	}
 	if !strings.Contains(log, config) {
 		t.Errorf("the log says %q", log)
+	}
+	changes := wk.Store.StatePath(people.SpacesLogName)
+	if err := os.RemoveAll(changes); err != nil {
+		t.Fatal(err)
+	}
+	const none, unread = "None is recorded.", "The changes can't be read just now, so none are listed."
+	if page := spaceTextsPage(t, d, "alice"); !strings.Contains(page, none) || strings.Contains(page, unread) {
+		t.Error("without a log of the changes Spaces doesn't say that none is recorded")
+	}
+	if err := os.Symlink(changes+".away", changes); err != nil {
+		t.Fatal(err)
+	}
+	log = plaintest.StderrOf(t, func() { page = spaceTextsPage(t, d, "alice") })
+	if strings.Contains(page, none) || !strings.Contains(page, unread) || strings.Contains(page, wk.Store.Cfg.Data) || !strings.Contains(log, changes) {
+		t.Errorf("a log of the changes that can't be read: Spaces says so %v, none %v; the log says %q", strings.Contains(page, unread), strings.Contains(page, none), log)
 	}
 }

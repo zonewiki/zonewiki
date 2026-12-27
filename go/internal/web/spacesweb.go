@@ -89,13 +89,14 @@ type spacesView struct {
 // spaceRow: a space as /spaces lists it.
 type spaceRow struct {
 	spaces.SpaceShown
-	MembersText string               // its list as written, for the field and for the save to compare (was)
-	TitleText   string               // its title, for the field: the one typed where that was refused (keepTitle)
-	Retitled    bool                 // a new title was refused: Manage… is open
-	Counted     bool                 // more people than namedMost: said by their number
-	Changes     []spaces.SpaceChange // the changes to its list, newest first (Manage…)
-	SeesChanges bool                 // who it is shown to is in it or manages it: its Changes unfold
-	Alone       bool                 // a made space whose people are the user alone: "only you so far"
+	MembersText   string               // its list as written, for the field and for the save to compare (was)
+	TitleText     string               // its title, for the field: the one typed where that was refused (keepTitle)
+	Retitled      bool                 // a new title was refused: Manage… is open
+	Counted       bool                 // more people than namedMost: said by their number
+	Changes       []spaces.SpaceChange // the changes to its list, newest first (Manage…)
+	SeesChanges   bool                 // who it is shown to is in it or manages it: its Changes unfold
+	ChangesUnread bool                 // they can't be read: said, not shown as none
+	Alone         bool                 // a made space whose people are the user alone: "only you so far"
 }
 
 // privateRow: a private space of the user's as /spaces lists it, with the
@@ -218,8 +219,8 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	for _, sp := range slices.Concat(mine, others, ended) {
 		names = append(names, sp.Name)
 	}
-	changes := sv.wk.Spaces.SpacesChanges(user, names...)
-	v.Spaces, v.Others, v.Ended = spaceRows(mine, changes), spaceRows(others, changes), spaceRows(ended, changes)
+	changes, unread := sv.wk.Spaces.SpacesChanges(user, names...)
+	v.Spaces, v.Others, v.Ended = spaceRows(mine, changes, unread), spaceRows(others, changes, unread), spaceRows(ended, changes, unread)
 	if refused != "" {
 		keepTitle(r, v.Spaces, v.Others)
 	}
@@ -296,13 +297,14 @@ func (sv *Server) privateShown(rq *shared.Req, r *http.Request, mayMake bool) (m
 }
 
 // spaceRows: shown, the spaces as /spaces lists them, each with its changes from
-// changes (SpacesChanges, asked for the user they are shown to).
-func spaceRows(shown []spaces.SpaceShown, changes map[string][]spaces.SpaceChange) []spaceRow {
+// changes and whether they are unread (SpacesChanges, asked for the user they
+// are shown to).
+func spaceRows(shown []spaces.SpaceShown, changes map[string][]spaces.SpaceChange, unread bool) []spaceRow {
 	var out []spaceRow
 	for _, sp := range shown {
 		got := changes[sp.Name]
 		out = append(out, spaceRow{SpaceShown: sp, MembersText: spaces.SpaceEntriesText(sp.Entries), TitleText: sp.Title,
-			Counted: len(sp.People) > namedMost, Changes: got, SeesChanges: got != nil, Alone: sp.In && !sp.Main && len(sp.People) == 1})
+			Counted: len(sp.People) > namedMost, Changes: got, SeesChanges: got != nil, ChangesUnread: unread, Alone: sp.In && !sp.Main && len(sp.People) == 1})
 	}
 	return out
 }
