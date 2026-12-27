@@ -155,6 +155,7 @@ With `ZONE_ALLOW_REMOTE`, the login page shows the 🌐 remote-access badge in i
 Zonewiki makes it once and keeps it in `$ZONE_DATA/.zone/secret_key` (mode 0600, `SecretKey()`), so a restart signs no one out.
 It is listed in `.git/info/exclude`, so it never reaches git or a git remote.
 A wiki folder Zonewiki can't write to gets a new key per start.
+A key that is missing, short or has a zero byte (a crash of the host) is replaced by a new one; one that is there but can't be read stops the start and stays as it is (The start's refusals in `docs/spec/deployment.md`), since a new one over it would sign everyone out.
 
 ### The session cookie
 

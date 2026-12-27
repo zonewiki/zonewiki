@@ -18,7 +18,7 @@ func zoneIgnoreStarted(t *testing.T) (*Store, string) {
 		t.Fatal(err)
 	}
 	st.IgnoreState()
-	SecretKey(st.Cfg.Data)
+	secretKeyOf(t, st.Cfg.Data)
 	return st, st.StatePath(StateIgnoreName)
 }
 

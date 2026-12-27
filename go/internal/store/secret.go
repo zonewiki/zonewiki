@@ -9,10 +9,12 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagedisk"
@@ -62,14 +64,20 @@ func (st *Store) IgnoreState() {
 // restart doesn't sign everyone out. A wiki folder Zonewiki can't write to gets
 // a new key per start. A key file that is missing, short or has a zero byte
 // (a crash of the host can leave one of its full length with zeros) is never
-// taken: a new key is made and written over it, synced to disk.
+// taken: a new key is made and written over it, synced to disk. One that
+// can't be read is an error, for the start to stop with, and stays as it is:
+// it may be the key, and a new one over it would sign everyone out.
 // Who has it can sign in as anyone: no door asks it.
-func SecretKey(dataDir string) []byte {
+func SecretKey(dataDir string) ([]byte, error) {
 	path := secretKeyPath(dataDir)
-	if b, err := os.ReadFile(path); err == nil {
-		if k := strings.TrimSpace(string(b)); len(k) >= 32 && !strings.ContainsRune(k, 0) {
-			return []byte(k)
-		}
+	b, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) { // ENOTDIR: .zone is no folder, so no key is there
+		return nil, fmt.Errorf("the session key can't be read (%w), and a new one in its place would sign everyone out: "+
+			"mend that (the file, its owner, its folder, the disk) or restore it from a backup, and start again. "+
+			"Only where the key is lost, move away what is there: the start then makes a new one, and everyone signs in again", err)
+	}
+	if k := strings.TrimSpace(string(b)); err == nil && len(k) >= 32 && !strings.ContainsRune(k, 0) {
+		return []byte(k), nil
 	}
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw)
@@ -79,7 +87,7 @@ func SecretKey(dataDir string) []byte {
 			oplog.Logf("could not keep the session key in %s (%v): everyone signs in again after a restart", path, err)
 		}
 	}
-	return key
+	return key, nil
 }
 
 // secretKeyPath: SecretKey's file in the wiki in dataDir, which only a

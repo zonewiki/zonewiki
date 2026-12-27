@@ -3,6 +3,7 @@
 package wiki
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -132,7 +133,8 @@ func TestStartRefusesWhatItDoesNotServe(t *testing.T) {
 }
 
 // A start on an empty folder makes a new wiki: its format file says 4,
-// not named yet, and main/ is a repository.
+// not named yet, and main/ is a repository. Its next start is refused where
+// its session key can't be read.
 func TestStartNewWikiFileThenMainThroughStart(t *testing.T) {
 	startFlipSkipNoGit(t)
 	dir := t.TempDir()
@@ -144,6 +146,16 @@ func TestStartNewWikiFileThenMainThroughStart(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "main", ".git", "HEAD")); err != nil {
 		t.Errorf("main's repository: %v", err)
+	}
+	key := filepath.Join(dir, people.StateDirName, "secret_key")
+	if err := errors.Join(os.Remove(key), os.Mkdir(key, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := startKindChildRun(dir); err == nil || !strings.Contains(out, "the session key can't be read") {
+		t.Errorf("a session key that can't be read: %v, want refused\n%s", err, out)
+	}
+	if st, err := os.Lstat(key); err != nil || !st.IsDir() {
+		t.Errorf("what is at the key's name is changed: %v", err)
 	}
 }
 

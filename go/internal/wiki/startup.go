@@ -187,7 +187,8 @@ func (wk *Wiki) taskWritten(writes ...tasks.TaskWrite) {
 }
 
 // MakeReady: the wiki made ready to serve: .zone kept out of a repository
-// around the wiki (IgnoreState), the session key, the store's
+// around the wiki (IgnoreState), the session key (one that can't be read
+// stops the start), the store's
 // own start (Upkeep's AtStart: the git store's repositories; then the
 // sequences across stores an earlier run
 // left open: finishSequences), then, on any store, the spaces' deletions it
@@ -201,7 +202,11 @@ func (wk *Wiki) taskWritten(writes ...tasks.TaskWrite) {
 // the store's work for later (Upkeep's Soon: the git store's packing).
 func (wk *Wiki) MakeReady(kind store.StartKind) {
 	wk.Store.IgnoreState()
-	wk.SessionKey = store.SecretKey(wk.Store.Cfg.Data)
+	key, err := store.SecretKey(wk.Store.Cfg.Data)
+	if err != nil {
+		Fatal(err)
+	}
+	wk.SessionKey = key
 	up, err := wk.upkeep()
 	if err != nil {
 		Fatal(err)
