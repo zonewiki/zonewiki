@@ -357,8 +357,7 @@ def test_the_private_pill_opens_a_menu_of_the_private_spaces(page, wiki, monkeyp
     Private, which goes to its home, as Private does to the personal one's;
     on the strip, which hides them, Private opens a menu of them, Private
     first, then by title. A page of one is marked 🔒 and its title, its
-    crumb too, and is in its line. In sharing mode Private is the link to
-    /private alone, on the strip too."""
+    crumb too, and is in its line. In sharing mode the menu is there too."""
     with_private_spaces(wiki)
     alice = page
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})
@@ -410,10 +409,9 @@ def test_the_private_pill_opens_a_menu_of_the_private_spaces(page, wiki, monkeyp
     alice.keyboard.press("b")
     alice.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": alice.url}])
     alice.reload()
-    expect(alice.locator(".spaces-menu, .nav-space")).to_have_count(0)
-    expect(alice.locator("a.page-seen")).to_contain_text("Journal")     # the page still shows its own space
+    expect(alice.locator("html.sharing")).to_have_count(1)
     pill.click()
-    alice.wait_for_url("**/page/~/alice/home/index")
+    expect(menu.get_by_role("menuitem")).to_have_text(["Private", "Journal", "Papers"])
 
 
 def test_more_private_spaces_than_lines_open_from_the_last(page, wiki, monkeypatch):

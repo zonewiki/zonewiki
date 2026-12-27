@@ -159,7 +159,6 @@ REFUSED = {
     "an admin": ("dana", GARDEN),
     "listing off": ("carol", GARDEN),
     "visitor": (None, GARDEN),
-    "sharing mode": ("carol", GARDEN),
     "the main space": ("carol", GARDEN),
 }
 
@@ -175,8 +174,6 @@ def test_who_may_not_ask_is_answered_as_for_no_such_space(client, wiki, case):
         sign_in(client, who)
     else:
         client.post("/logout", headers=HOST)
-    if case == "sharing mode":
-        client.set_cookie("zone-sharing", "1")
     space = "main" if case == "the main space" else "garden"
     if case == "listing off":
         until(lambda: ask(client, "garden").status_code == 404)

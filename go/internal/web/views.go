@@ -321,7 +321,7 @@ type pageShell struct {
 	MainLabel string
 	// PrivateWhere: the user's private spaces besides the personal one,
 	// for search's Where, each its in: (private/<name>) and its label
-	// (MarkLabel); none in sharing mode.
+	// (MarkLabel).
 	PrivateWhere []access.Choice
 	// SpaceOrder: the names of Groups in the order a view of tasks over
 	// several spaces shows them (wiki.SpaceOrder), a space between two.
@@ -340,8 +340,7 @@ type viewData interface{ setShell(*pageShell) }
 
 // shellSpaces: what the page shell says of the spaces the user is in
 // (SpacesFor): what each is called, for a view's own forms too (a new page's For),
-// and, but in sharing mode, which names no space around the page, them
-// in search's Where and the order of the tasks' views. A signed-out page's
+// them in search's Where and the order of the tasks' views. A signed-out page's
 // frame (no name) is no one's and names no space, though Zonewiki itself,
 // nameless too, is in the main space.
 func (sv *Server) shellSpaces(rq *shared.Req, sh *pageShell, spaces []string) {
@@ -350,11 +349,9 @@ func (sv *Server) shellSpaces(rq *shared.Req, sh *pageShell, spaces []string) {
 	}
 	sh.SpaceLabels = sv.spaceLabels(rq.User, spaces)
 	sh.MainLabel = sv.wk.Access.MainLabel(rq.User)
-	if !rq.Sharing {
-		sh.Groups = labelled(spaces, sh.SpaceLabels)
-		sh.SpaceOrder = strings.Join(sv.wk.Access.SpaceOrder(rq.User), " ")
-		sh.PrivateWhere = sv.wk.Access.PrivateWhere(rq.Who())
-	}
+	sh.Groups = labelled(spaces, sh.SpaceLabels)
+	sh.SpaceOrder = strings.Join(sv.wk.Access.SpaceOrder(rq.User), " ")
+	sh.PrivateWhere = sv.wk.Access.PrivateWhere(rq.Who())
 }
 
 // page renders a view (its template) in the page shell. noActions drops
@@ -904,8 +901,8 @@ func toldOf(told string, tellable []string) string {
 // shareOffer: where the page menu offers to move the page at slug, in
 // the place at. A private page with nowhere to go but the main space
 // keeps the plain Make shared… (shared); with spaces to go to, or from
-// any other space, Move to space… (targets), but not in sharing mode, which
-// names no space around the page.
+// any other space, Move to space… (targets), but not in sharing mode, as its
+// question may name pages.
 func (sv *Server) shareOffer(rq *shared.Req, slug string, at wiki.Place) (shared *spaces.ShareTarget, targets []spaces.ShareTarget) {
 	targets = sv.wk.Spaces.ShareTargets(rq.Who(), slug)
 	switch {

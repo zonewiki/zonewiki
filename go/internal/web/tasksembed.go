@@ -867,21 +867,12 @@ func (sv *Server) sourceShown(who asker.Asker, name, page string, lists map[stri
 	return l.Params, ok
 }
 
-// assignablePeople: who a task can be assigned to, and who asks ("me"): for
+// peopleToAssign: who user can assign a task to, and who asks ("me"): for
 // the browser's completion, its cards and its @me; and by space, who writes
-// there where not everyone does (WritersSaid). No names in sharing mode.
-func (sv *Server) assignablePeople(r *http.Request) map[string]any {
-	return sv.peopleToAssign(sharingOn(r), userOf(r))
-}
-
-// peopleToAssign: assignablePeople of a request in sharing mode or not,
-// by user: those a text on no page can name (MentionableOn), nobody
-// for who can't sign in (any more).
-func (sv *Server) peopleToAssign(sharing bool, user asker.Asker) map[string]any {
+// there where not everyone does (WritersSaid). Those a text on no page can
+// name (MentionableOn), nobody for who can't sign in (any more).
+func (sv *Server) peopleToAssign(user asker.Asker) map[string]any {
 	out := map[string]any{"users": []string{}, "me": user.Name}
-	if sharing {
-		return out
-	}
 	names := sv.wk.News.MentionableOn(user, "", true)
 	if names == nil {
 		return out
@@ -917,13 +908,13 @@ func (sv *Server) tasksInitial(rq *shared.Req, scopes ...string) string {
 	// /api/tasks/assignable answers (js/taskutil.js setPeople): for a
 	// signed-in name only, never a visitor (Visitor would list every name).
 	if name := rq.Who().Name; name != "" && name != store.Visitor {
-		// The request's sharing mode and user as newReq read them: none
-		// for a Req made without a request.
-		sharing, user := false, asker.Asker{}
+		// The request's user as newReq read them: none for a Req made
+		// without a request.
+		user := asker.Asker{}
 		if rq.Asked != nil {
-			sharing, user = rq.Sharing, rq.User
+			user = rq.User
 		}
-		block["people"] = sv.peopleToAssign(sharing, user)
+		block["people"] = sv.peopleToAssign(user)
 	}
 	// Not a long list: its tasks are megabytes, and a page goes as it is
 	// while GET /api/tasks answers gzipped (gzipTasks), a tenth of it. The

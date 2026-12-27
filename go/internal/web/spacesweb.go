@@ -64,8 +64,8 @@ type spacesView struct {
 	Listing        bool                 // the wiki lists spaces: Manage… offers Listed (ListingOn)
 	Admin          bool
 	MayMake        bool         // the form that makes a space
-	MayMakePrivate bool         // the form's Only me (MayMakePrivateSpace), never in sharing mode
-	Private        []privateRow // the user's private spaces, Only you; none in sharing mode
+	MayMakePrivate bool         // the form's Only me (MayMakePrivateSpace)
+	Private        []privateRow // the user's private spaces, Only you
 	// The private spaces under Closed: the user's own, and to an admin the
 	// other users', by their name and owner alone (ClosedPrivate).
 	User         string
@@ -260,12 +260,9 @@ func sharedTitles(v *spacesView) map[string]bool {
 }
 
 // closedDeletes: which of the closed spaces v shows rq's user deletes for
-// good (DeletesSpace), by their files' names; none in sharing mode.
+// good (DeletesSpace), by their files' names.
 func (sv *Server) closedDeletes(rq *shared.Req, v *spacesView) map[string]bool {
 	out := map[string]bool{}
-	if rq.Sharing {
-		return out
-	}
 	for _, sp := range v.Ended {
 		out[sp.Name] = sv.wk.Spaces.DeletesSpace(rq.User, sp.Name)
 	}
@@ -282,13 +279,10 @@ func (sv *Server) closedDeletes(rq *shared.Req, v *spacesView) map[string]bool {
 
 // privateShown: what Spaces shows of the asker's private spaces: whether
 // the form offers Only me (MayMakePrivateSpace), their private spaces for
-// Only you, neither in sharing mode; and whether Only me is chosen: sent
+// Only you; and whether Only me is chosen: sent
 // with the form that was refused, or the only choice there is (mayMake:
 // no With others).
 func (sv *Server) privateShown(rq *shared.Req, r *http.Request, mayMake bool) (may bool, private []privateRow, onlyMe bool) {
-	if rq.Sharing {
-		return false, nil, false
-	}
 	may = sv.wk.Spaces.MayMakePrivateSpace(rq.User)
 	sent := r.URL.Path == "/spaces" && r.Method == http.MethodPost && r.PostFormValue("for") == "me"
 	for _, sp := range sv.wk.Access.PrivateSpaces(rq.User) {
@@ -398,10 +392,6 @@ func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 // anything of anyone else's and none is counted. Not in sharing mode.
 // Under the page lock (writesPages).
 func (sv *Server) newPrivateSpace(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
-	if sv.newReq(r).Sharing {
-		http.NotFound(w, r)
-		return
-	}
 	name, err := sv.wk.Spaces.MakePrivateSpaceOp(ph, userOf(r), r.PostFormValue("name"), r.PostFormValue("title"))
 	if err != nil {
 		sv.spaceAnswer(w, r, err, nil)
@@ -412,16 +402,13 @@ func (sv *Server) newPrivateSpace(ph shared.PagesHeld, w http.ResponseWriter, r 
 
 // privateTitleRoute: POST /spaces/private/{space}/title: the title of the
 // asker's private space of that name (PrivateSpaceTitleOp); 404 for a
-// name they have none of, another user's too, and in sharing mode.
+// name they have none of, another user's too.
 func (sv *Server) privateTitleRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) || !formRead(w, r, "title") {
 		return
 	}
-	name, err := r.PathValue("space"), refusal.ErrNotFound
-	if !sv.newReq(r).Sharing {
-		err = sv.wk.Spaces.PrivateSpaceTitleOp(userOf(r), name, r.PostFormValue("title"))
-	}
-	if err != nil {
+	name := r.PathValue("space")
+	if err := sv.wk.Spaces.PrivateSpaceTitleOp(userOf(r), name, r.PostFormValue("title")); err != nil {
 		sv.spaceAnswer(w, r, err, nil)
 		return
 	}
@@ -502,15 +489,14 @@ func (sv *Server) spaceArchiveRoute(w http.ResponseWriter, r *http.Request) {
 
 // spaceAskRoute: POST /spaces/{space}/ask: Ask to join a listed space
 // (AskToJoin), and back to Spaces, whose row says Asked whatever came of
-// it. Whoever may not ask of it, a visitor, sharing mode: not found, as for
-// a space that isn't there.
+// it. Whoever may not ask of it, a visitor: not found, as for a space that
+// isn't there.
 func (sv *Server) spaceAskRoute(w http.ResponseWriter, r *http.Request) {
-	rq := sv.newReq(r)
 	name := r.PathValue("space")
 	if sv.noGroupsHere(w, r) {
 		return
 	}
-	if rq.Sharing || sv.wk.Spaces.AskToJoin(rq.Who(), name) != nil {
+	if sv.wk.Spaces.AskToJoin(sv.newReq(r).Who(), name) != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -552,17 +538,12 @@ func closingFile(r *http.Request) string {
 	return r.PathValue("space")
 }
 
-// noPrivateHere answers 404 to a route of a private space ({user}) in
-// sharing mode, which shows nothing private, and in any mode to a made
-// space's route whose {space} is a private one's file or a home's
-// ("~alice%2Fjournal" comes decoded); true where it did.
+// noPrivateHere answers 404 to a made space's route (no {user}) whose
+// {space} is a private one's file or a home's ("~alice%2Fjournal" comes
+// decoded); true where it did.
 func (sv *Server) noPrivateHere(w http.ResponseWriter, r *http.Request) bool {
 	space := r.PathValue("space") // no made space's name has a slash or begins with ~
-	private := strings.Contains(space, "/") || strings.HasPrefix(space, spaces.HomeFile(""))
-	if r.PathValue("user") != "" {
-		private = sv.newReq(r).Sharing
-	}
-	if !private {
+	if r.PathValue("user") != "" || !strings.Contains(space, "/") && !strings.HasPrefix(space, spaces.HomeFile("")) {
 		return false
 	}
 	http.NotFound(w, r)
@@ -609,7 +590,7 @@ func (sv *Server) spaceRestoreRoute(ph shared.PagesHeld, w http.ResponseWriter, 
 // removed user's, erased (DeleteSpaceOp), asked first; confirmed is the yes
 // to that question (its Digest), typed the word it asks for. The question
 // comes again, as it is now, beside why nothing was deleted: another word
-// was typed, or the yes was to another question. 404 in sharing mode. The
+// was typed, or the yes was to another question. The
 // page after is this answer, as no link could name the space. Under the
 // page lock (writesPages).
 func (sv *Server) spaceDeleteRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
@@ -619,10 +600,6 @@ func (sv *Server) spaceDeleteRoute(ph shared.PagesHeld, w http.ResponseWriter, r
 	file := closingFile(r)
 	if r.PathValue("space") == "" {
 		file = spaces.HomeFile(r.PathValue("user"))
-	}
-	if sv.newReq(r).Sharing {
-		http.NotFound(w, r)
-		return
 	}
 	step := func(typed, confirmed string) (string, error) {
 		return sv.wk.Spaces.DeleteSpaceOp(ph, userOf(r), file, typed, confirmed, sv.wk.Search.DropSpace)

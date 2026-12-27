@@ -215,7 +215,7 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 		"internal/people/membership.go MemberList.MembershipIn": 2, // the roles lowered
 		"internal/people/membership.go MemberList.Archived":     1, // the flag, read by archivedTo and MenuSpaces
 		"internal/access/access.go whyNotAt":                    1, // archivedTo: the refusal says it is archived
-		"internal/web/sidebar.go Server.sidebarOf":              1, // MenuSpaces: the Spaces menu
+		"internal/web/sidebar.go Server.addOwnLines":            1, // MenuSpaces: the Spaces menu
 		"internal/spaces/spaceend.go restoreAsk":                1, // Reopen's question: it comes back archived
 		"internal/spaces/spaceend.go endAsk":                    1, // Close's question: offers no Archive of one archived already
 		"internal/spaces/spaceask.go listedTo":                  1, // a read: not listed (Listed spaces, Ask to join) while archived

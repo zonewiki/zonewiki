@@ -347,32 +347,10 @@ func TestAHiddenSpacesAddressIsAsNoSpaces(t *testing.T) {
 	}
 }
 
-// Sharing mode names no space around the page, made or private, one or
-// several, on a page of one either: Private and All your spaces alone.
-func TestSharingModeHasNoSpacesLine(t *testing.T) {
+// A visitor's page, of whom no cookie says more, names no space: the wiki alone.
+func TestAVisitorsPageNamesNoSpace(t *testing.T) {
 	t.Parallel()
-	wk, get := spaceLines(t)
-	for _, c := range []struct{ who, path, want string }{
-		{"alice", "/page/main/index", "Private · All your spaces"},
-		{"alice", "/notes", "Private · All your spaces"},
-		{"alice", "/page/fir/index", "Private · All your spaces*"},
-		{"alice", "/page/~/alice/p6/index", "Private* · All your spaces"},
-		{"bob", "/page/main/index", "Private · All your spaces"},
-		{"carol", "/page/main/index", "Private · All your spaces"},
-	} {
-		page, got := get(c.who, c.path, "zone-sharing=1; zone-recent-spaces=fir.elm")
-		if got != c.want {
-			t.Errorf("%s at %s: %s, want %s", c.who, c.path, got, c.want)
-		}
-		nav, _, _ := strings.Cut(page, "<main")
-		_, nav, _ = strings.Cut(nav, `id="the.sidebar"`)
-		for _, not := range []string{"nav-space", "/groups/", "Apple", "Journal", "quince", "spaces-menu"} {
-			if strings.Contains(nav, not) {
-				t.Errorf("%s at %s: %s is around the page", c.who, c.path, not)
-			}
-		}
-	}
-	// A visitor, of whom no cookie says more: the wiki alone.
+	wk, _ := spaceLines(t)
 	wikitest.Set(t, &wk.Store.Cfg.Public, store.PublicView)
 	header := http.Header{"Cookie": {"zone-recent-spaces=fir.gum"}}
 	if body := gatesDo(t, web(wk).NewHandler(), "GET", "localhost:5000", "/page/main/index", header, nil).Body.String(); !strings.Contains(body, `id="the.sidebar"`) ||

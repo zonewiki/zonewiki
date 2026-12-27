@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -120,8 +121,8 @@ func TestManyTaskListsAreFoldedInTheSidebar(t *testing.T) {
 
 // Away from /tasks the sidebar has My tasks with the Tasks link's counts, and
 // the view the link goes back to where that is another, without a number:
-// one its reader sees now, called as on the Tasks page; while sharing none
-// hidden, and no list but the main space's. On /tasks without a list the first line is the view's.
+// one its reader sees now, called as on the Tasks page, and the same while
+// sharing. On /tasks without a list the first line is the view's.
 func TestTheSidebarHasTheLastTaskViewEverywhere(t *testing.T) {
 	t.Parallel()
 	wk, _ := brokenPastWeb(t)
@@ -154,9 +155,9 @@ func TestTheSidebarHasTheLastTaskViewEverywhere(t *testing.T) {
 		{"bob", "zone-tasks-place=list%3Anope", "My tasks"},
 		{"bob", "zone-tasks-place=list%3Aherbs; zone-sharing=1", "My tasks · herbs"},
 		{"bob", "zone-tasks-place=list%3Aprivate%2Fdiary", "My tasks · Private / diary*"},
-		{"bob", "zone-tasks-place=list%3Aprivate%2Fdiary; zone-sharing=1", "My tasks"},
+		{"bob", "zone-tasks-place=list%3Aprivate%2Fdiary; zone-sharing=1", "My tasks · Private / diary*"},
 		{"bob", "zone-tasks-place=list%3Adev%2Fplum", "My tasks · dev / plum+"},
-		{"bob", "zone-tasks-place=list%3Adev%2Fplum; zone-sharing=1", "My tasks"},
+		{"bob", "zone-tasks-place=list%3Adev%2Fplum; zone-sharing=1", "My tasks · dev / plum+"},
 	} {
 		got, body := at(c.who, "/page/main/p", c.cookies)
 		if got != c.want {
@@ -167,18 +168,11 @@ func TestTheSidebarHasTheLastTaskViewEverywhere(t *testing.T) {
 		if strings.Count(under, `class="module-counts"`) != 1 || strings.Contains(under, "aria-current") {
 			t.Errorf("%q: not one line with counts, or a current one, in\n%s", c.cookies, under)
 		}
-		// The Tasks links go to the line's view, so while sharing no address
-		// on the page names a list the lines don't.
-		if strings.Contains(c.cookies, "zone-sharing=1") {
-			to := "/tasks?list=mine"
-			if strings.Contains(c.cookies, "herbs") {
-				to = "/tasks?list=herbs"
-			}
-			if m := link.FindStringSubmatch(body); m == nil || m[1]+m[2] != to {
-				t.Errorf("%q: the Tasks link is %q, want %s", c.cookies, m, to)
-			}
-			if named := regexp.MustCompile(`(diary|plum|list=team)[^"]*`).FindString(body); named != "" {
-				t.Errorf("%q: the page names %q while sharing", c.cookies, named)
+		// The Tasks links go to the line's view.
+		if place, sharing := strings.CutSuffix(c.cookies, "; zone-sharing=1"); sharing {
+			ref, _ := url.QueryUnescape(strings.TrimPrefix(place, "zone-tasks-place=list%3A"))
+			if m := link.FindStringSubmatch(body); m == nil || m[1]+m[2] != "/tasks?list="+ref {
+				t.Errorf("%q: the Tasks link is %q, want the list %s", c.cookies, m, ref)
 			}
 		}
 	}

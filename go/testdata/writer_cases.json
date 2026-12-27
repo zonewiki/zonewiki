@@ -120,23 +120,5 @@
    {"list": "private/journal/todo", "who": "ann", "can": true, "has": true},
    {"list": "private/journal/todo", "who": "ben", "can": false, "has": false, "page": {"can": true, "has": true}}
   ]
- },
- {
-  "name": "sharing mode: the page is told no names, the lists' members alone",
-  "main": "ann:owns, ben:writes, cat:reads",
-  "orchard": "ann:owns, ben:writes, cat:reads",
-  "asks": "ann",
-  "sharing": true,
-  "page_because": "told no names, the page can't know who reads alone or can be given no task: it leaves a task theirs, and offers a list's members, for a list that names none nobody",
-  "told": {"me":"ann","members":{"orchard/todo":["ann","ben","cat"]},"users":[]},
-  "answers": [
-   {"list": "todo", "who": "ben", "can": true, "has": true, "page": {"can": false}},
-   {"list": "todo", "who": "cat", "can": false, "has": false, "why": "either", "page": {"has": true}},
-   {"list": "todo", "who": "gus", "can": false, "has": false, "page": {"has": true}},
-   {"list": "orchard/todo", "who": "ben", "can": true, "has": true},
-   {"list": "orchard/todo", "who": "cat", "can": false, "has": false, "why": "reads", "page": {"can": true, "has": true}},
-   {"list": "orchard/todo", "who": "dan", "can": false, "has": false, "why": "not in it"},
-   {"list": "orchard/todo", "who": "gus", "can": false, "has": false}
-  ]
  }
 ]

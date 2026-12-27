@@ -344,7 +344,7 @@ func (sv *Server) apiHeadless(w http.ResponseWriter, r *http.Request) {
 // apiAssignable: who a task can be assigned to, and who asks ("me"): for
 // the browser's completion and its @me. No names in sharing mode.
 func (sv *Server) apiAssignable(w http.ResponseWriter, r *http.Request) error {
-	writeJSON(w, http.StatusOK, sv.assignablePeople(r))
+	writeJSON(w, http.StatusOK, sv.peopleToAssign(userOf(r)))
 	return nil
 }
 

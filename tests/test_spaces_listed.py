@@ -117,12 +117,13 @@ def test_an_ended_space_and_one_whose_file_cant_be_read_are_not_listed(client, w
     assert "garden" not in page(client).lower()
 
 
-def test_nothing_is_listed_in_sharing_mode(client, wiki):
+def test_a_space_is_listed_in_sharing_mode_too(client, wiki):
     write_space(wiki, "garden", GARDEN + "listed = yes\n")
     sign_in(client, "carol")
     assert until(lambda: "Garden beds" in listed_section(page(client)))
     client.set_cookie("zone-sharing", "1")
-    assert "garden" not in page(client).lower()
+    assert "Garden beds" in listed_section(page(client))
+    assert client.post("/spaces/garden/ask", headers=HOST).status_code == 303
 
 
 def test_owners_through_a_group_or_admins_are_not_named(client, wiki):

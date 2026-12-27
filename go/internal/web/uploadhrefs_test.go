@@ -90,11 +90,10 @@ func TestAPIUploadAnswersTheLinkRelativeFromItsPage(t *testing.T) {
 	}
 }
 
-// In sharing mode /api/upload refuses a file for a page that isn't the
-// uploader's without naming a space of theirs, in the same words whether
-// or not the page's space is there; without it the refusal names their
-// folders, and no one else's, as before.
-func TestAPIUploadRefusedInSharingModeNamesNoSpace(t *testing.T) {
+// /api/upload refuses a file for a page that isn't the uploader's in the
+// same words whether or not the page's space is there: it names their
+// folders and no one else's, while sharing too.
+func TestAPIUploadRefusedNamesTheUploadersFolders(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:ops", "root")
@@ -114,14 +113,15 @@ func TestAPIUploadRefusedInSharingModeNamesNoSpace(t *testing.T) {
 		}
 		return strings.TrimSuffix(w.Body.String(), "\n")
 	}
-	const none = "that folder is in no space of yours"
+	const own, top = `": of ~/, only your own folders ~/alice/home/, ~/alice/journal/ are yours to read or write`,
+		`": of the wiki's top, only the folders of the spaces you are in are yours to read or write (dev/)`
 	for _, c := range []struct{ who, page, cookie, want string }{
-		{"alice", "~/bob/home/x", "zone-sharing=1", none},
-		{"alice", "/~/bob/nosuch/x/", "zone-sharing=1", none},
-		{"alice", "ops/x", "zone-sharing=1", none},
-		{"alice", "nosuch/x", "zone-sharing=1", none},
-		{"alice", "~/bob/home/x", "", `"~/bob/home/x": of ~/, only your own folders ~/alice/home/, ~/alice/journal/ are yours to read or write`},
-		{"alice", "ops/x", "zone-sharing=0", `"ops/x": of the wiki's top, only the folders of the spaces you are in are yours to read or write (dev/)`},
+		{"alice", "~/bob/home/x", "zone-sharing=1", `"~/bob/home/x` + own},
+		{"alice", "/~/bob/nosuch/x/", "zone-sharing=1", `"~/bob/nosuch/x` + own},
+		{"alice", "ops/x", "zone-sharing=1", `"ops/x` + top},
+		{"alice", "nosuch/x", "zone-sharing=1", `"nosuch/x` + top},
+		{"alice", "~/bob/home/x", "", `"~/bob/home/x` + own},
+		{"alice", "ops/x", "zone-sharing=0", `"ops/x` + top},
 		{"bob", "~/alice/journal/x", "", `"~/alice/journal/x": of ~/, only your own folder ~/bob/home/ is yours to read or write`},
 		{"root", "~/alice/journal/x", "", `"~/alice/journal/x": of ~/, only your own folder ~/root/home/ is yours to read or write`},
 	} {
@@ -131,20 +131,20 @@ func TestAPIUploadRefusedInSharingModeNamesNoSpace(t *testing.T) {
 	}
 }
 
-// In sharing mode an upload to a space its user only reads is refused
-// without the space's title; without it the refusal names it.
-func TestAPIUploadToAReadSpaceInSharingModeSaysNoTitle(t *testing.T) {
+// An upload to a space its user only reads is refused with the space's
+// title, while sharing too.
+func TestAPIUploadToAReadSpaceSaysItsTitle(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"dev/x": "# X\n"})
 	gitDoorSpaceFile(t, wk, "dev", "title = Secret plans\nmembers = bob:owns, alice:reads\n")
 	wikitest.WithGroups(t, wk, nil, "alice", "bob") // the file taken up
-	for cookie, named := range map[string]bool{"zone-sharing=1": false, "zone-sharing=0": true} {
+	for _, cookie := range []string{"zone-sharing=1", "zone-sharing=0"} {
 		r := uploadHrefsRequest("alice", "a.png", "page", "dev/x")
 		r.Header.Set("Cookie", cookie)
 		w := httptest.NewRecorder()
 		web(wk).apiUpload(w, r)
-		if got := w.Body.String(); w.Code != http.StatusForbidden || strings.Contains(got, "Secret plans") != named || strings.TrimSpace(got) == "" {
-			t.Errorf("cookie %s: %d %q; the title named: want %v", cookie, w.Code, got, named)
+		if got := w.Body.String(); w.Code != http.StatusForbidden || !strings.Contains(got, "Secret plans") {
+			t.Errorf("cookie %s: %d %q, without the title", cookie, w.Code, got)
 		}
 	}
 }

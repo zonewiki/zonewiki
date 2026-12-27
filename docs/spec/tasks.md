@@ -356,7 +356,7 @@ not `p`, which starts presentation mode on a page with an embedded tasks.
 |--------|---------|----------|---------------------|---------|
 | **Flat** | `none` | none: one list, the manual order | ranks | always |
 | **Plan** | `day` | Unplanned, Today, Tomorrow, the weekdays, Later (the board, below) | sets the start date | but on a filter tab of one day (A filter tab's rules) |
-| **By person** | `person` | Unassigned, You, then everyone else who has tasks here, A–Z | assigns | with someone else in the wiki (The team's doors in `docs/spec/navigation.md`), where tasks have assignees: not in My tasks, a private list or your Inbox, nor in sharing mode |
+| **By person** | `person` | Unassigned, You, then everyone else who has tasks here, A–Z | assigns | with someone else in the wiki (The team's doors in `docs/spec/navigation.md`), where tasks have assignees: not in My tasks, a private list or your Inbox |
 | **By list** | `list` | Inbox, then each list with tasks here, your own before the shared ones | moves the task there | where the view holds several lists (My tasks, All tasks, a tag's view) and the wiki has a list |
 
 One person without lists sees Flat and Plan, and **d** flips between them.

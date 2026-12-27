@@ -643,7 +643,7 @@ class TestAssignee:
         # Without the lists' members known, and without people known, nobody is gone.
         assert run_core(f"TasksCore.assigneeGone({json.dumps(tasks[0])}, {self.PEOPLE})") is False
         assert run_core(f"TasksCore.assigneeGone({json.dumps(tasks[0])}, undefined)") is False
-        # Told no names (sharing mode), the members alone say it, whoever writes there.
+        # Told no names (as who can't sign in any more), the members alone say it, whoever writes there.
         told_none = "{me: 'alice', users: new Set(), members: {hiring: ['alice']}, writers: {main: {names: []}}}"
         assert run_core(f"{json.dumps(tasks)}.map(t => TasksCore.assigneeGone(t, {told_none}))") == [True, False, False]
 
@@ -1036,7 +1036,7 @@ class TestPrivateSpaceAddresses:
         assert run_core(f"['alice', 'bob'].map(n => TasksCore.writesIn('private/journal/todo', n, {people}))") == [True, False]
         assert run_core(f"['alice', 'bob'].map(n => TasksCore.writesIn('private/todo', n, {people}))") == [False, True]
         # Who can't be given tasks (a viewer, whatever a member list says) is
-        # offered none; told no names (sharing mode), the page can't know.
+        # offered none; told no names, the page can't know.
         assert run_core("[['alice'], []].map(u => TasksCore.writesIn('dev/x', 'vera', {users: new Set(u)}))") == [False, True]
 
 

@@ -685,32 +685,8 @@ def share_screen(page):
 
 
 @pytest.mark.task_dialog
-def test_sharing_mode_strikes_no_assignee_through(alice):
-    """The page is told no names then, so it can't know who no longer has
-    a task: the card and the dialog show the name as it is."""
-    new(alice, "Bob's", assignee="bob")
-    alice.goto("/tasks?list=team&view=open&group=none")
-    share_screen(alice)
-    assert alice.request.get("/api/tasks/assignable").json()["users"] == []
-    name = card(alice, "Bob's").locator(".task-assignee")
-    expect(name).to_have_text("@bob")
-    expect(name).not_to_have_class(re.compile(r"\btask-assignee-former\b"))
-    expect(name).to_have_attribute("title", "Assigned to bob")
-    # Nor is it nobody's: @none finds the task no one has.
-    new(alice, "Nobody's")
-    alice.reload()
-    expect(alice.locator(".task-item")).to_have_count(2)
-    filter_field(alice).fill("@none")
-    expect(alice.locator(".task-item .task-title")).to_have_text(["Nobody's"])
-    filter_field(alice).fill("")
-    chip = open_edit(alice, "Bob's").locator(".task-field-assignee .tag-chip")
-    expect(chip).to_have_text(re.compile("@bob"))
-    expect(chip).not_to_have_class(re.compile(r"\btag-chip-former\b"))
-
-
-@pytest.mark.task_dialog
 def test_a_task_changed_in_sharing_mode_stays_in_my_tasks(alice):
-    """A shared task of hers is hers with no names told, too."""
+    """A shared task of hers stays hers."""
     new(alice, "Mine", assignee="alice")
     alice.goto("/tasks?list=mine&view=open&group=none")
     share_screen(alice)
@@ -722,15 +698,17 @@ def test_a_task_changed_in_sharing_mode_stays_in_my_tasks(alice):
     expect(card(alice, "Still mine")).to_be_visible()
 
 
-def test_by_person_is_not_offered_in_sharing_mode(alice):
-    """Sharing mode keeps the doors it had: no By person, whose sections
-    would head the screen with the users' names."""
+def test_by_person_is_offered_in_sharing_mode(alice):
+    """As with sharing off: its sections head the screen with users' names,
+    which are no content."""
     new(alice, "Bob's", assignee="bob")
     alice.goto("/tasks?list=team&view=open&group=none")
     assert cut(alice) == ["Flat", "Plan", "By person"]
     share_screen(alice)
     expect(card(alice, "Bob's")).to_be_visible()
-    assert cut(alice) == ["Flat", "Plan"]
+    assert cut(alice) == ["Flat", "Plan", "By person"]
+    alice.locator(".tasks-cut [data-group=person]").click()
+    expect(alice.locator(".board-day-label", has_text="@bob")).to_have_count(1)
 
 
 def test_assign_is_not_offered_beside_only_a_viewer(alice, monkeypatch):

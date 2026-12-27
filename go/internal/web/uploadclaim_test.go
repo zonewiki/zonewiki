@@ -81,9 +81,8 @@ func TestAnUploadForANewTaskClaimsItsId(t *testing.T) {
 
 // An upload the store refuses as its sender only reads the task's space
 // (the task moved there while the upload waited) says why, which names the
-// space; on a shared screen without it, in the words of the route's own
-// look.
-func TestAWaitingUploadsRefusalNamesNoSpaceOnASharedScreen(t *testing.T) {
+// space, while sharing too.
+func TestAWaitingUploadsRefusalNamesTheSpace(t *testing.T) {
 	t.Parallel()
 	wk, _ := unreadSpaceTasks(t)
 	wikitest.FileSettings(t, wk)
@@ -98,7 +97,8 @@ func TestAWaitingUploadsRefusalNamesNoSpaceOnASharedScreen(t *testing.T) {
 		}
 		id = wikitest.NewTask(ph, t, wk, "bob", "Plan", false, "list", "secretlab/bench").ID
 	})
-	for sharing, want := range map[bool]string{false: "You can read secretlab but not change it", true: "You can't add a file there."} {
+	const want = "You can read secretlab but not change it"
+	for _, sharing := range []bool{false, true} {
 		r := uploadHrefsRequest("alice", "late.txt", "task", id)
 		if sharing {
 			r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
@@ -107,7 +107,7 @@ func TestAWaitingUploadsRefusalNamesNoSpaceOnASharedScreen(t *testing.T) {
 		stored := web(wk).saveUpload(w, r, "late.txt", func(ph shared.PagesHeld, via commitwords.Subject) error {
 			return wk.Pages.StoreUpload(ph, alice, place.PlaceOfTask(id), "late.txt", strings.NewReader("late"), via, shared.UploadSeen{})
 		})
-		if said := w.Body.String(); stored || w.Code != http.StatusForbidden || !strings.HasPrefix(said, want) || sharing && strings.Contains(said, "secretlab") {
+		if said := w.Body.String(); stored || w.Code != http.StatusForbidden || !strings.HasPrefix(said, want) {
 			t.Errorf("sharing %v: %v %d %q, want %q", sharing, stored, w.Code, said, want)
 		}
 	}

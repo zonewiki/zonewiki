@@ -148,11 +148,11 @@ type ListedSpace struct {
 
 // ListedSpaces: the spaces listed to rq's user (listedTo: not an archived
 // one, nothing in it to join while it is), A–Z by name,
-// while the wiki lists spaces (ListingOn); none in sharing mode. The space
+// while the wiki lists spaces (ListingOn). The space
 // justAsked says Asked whatever its owners hold: the answer to the ask.
 func (sps *Spaces) ListedSpaces(rq *shared.Req, justAsked string) []ListedSpace {
 	s, user := sps.Settings(), rq.User
-	if rq.Sharing || !sps.ListingOn() {
+	if !sps.ListingOn() {
 		return nil
 	}
 	var out []ListedSpace

@@ -811,6 +811,12 @@ def test_the_where_menu_writes_the_place(page, wiki, monkeypatch):
     expect(titles).to_have_count(1)
     where.select_option("")
     expect(query).to_have_value("egret")
+    # Sharing mode has it too: a space's name is no content.
+    page.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": page.url}])
+    page.reload()
+    page.keyboard.press("Control+p")
+    expect(where).to_be_visible()
+    expect(where.locator("option")).to_have_count(5)
 
 
 def test_a_long_file_name_leaves_the_title_its_room(page, wiki):

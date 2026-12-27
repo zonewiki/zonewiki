@@ -21,8 +21,8 @@ import (
 const writerCasesFile = "../../testdata/writer_cases.json"
 
 // writerCase: a wiki of writer_cases.json: the member lists of its main
-// space and of the made space orchard, who looks at the page (in sharing
-// mode or not), what the page is told then, and of some lists who can be
+// space and of the made space orchard, who looks at the page, what the page
+// is told then, and of some lists who can be
 // given a task there, who still has theirs, and why not ("reads", "not in
 // it", "either" where the page can't tell; none for who can be given no
 // task anywhere, or none in a private place). Page, where it is given, is
@@ -30,7 +30,6 @@ const writerCasesFile = "../../testdata/writer_cases.json"
 // its test reads them.
 type writerCase struct {
 	Name, Main, Orchard, Asks string
-	Sharing                   bool
 	PageBecause               string `json:"page_because"`
 	Told                      json.RawMessage
 	Answers                   []struct {
@@ -119,11 +118,11 @@ func writerCaseOwner(t *testing.T, sv *Server, asks, ref string) (taskmodel.Owne
 func writerCaseTold(t *testing.T, sv *Server, c writerCase) []byte {
 	t.Helper()
 	user := access.AsUser(c.Asks)
-	told, members := sv.peopleToAssign(c.Sharing, user), map[string][]string{}
+	told, members := sv.peopleToAssign(user), map[string][]string{}
 	for _, a := range c.Answers {
 		owner, name := writerCaseOwner(t, sv, c.Asks, a.List)
 		l := wiki.ListInfo{Name: name, Ref: a.List, Owner: owner}
-		if in := sv.listChoiceOf(&shared.Req{User: user, Sharing: c.Sharing}, l, "").Members; len(in) > 0 {
+		if in := sv.listChoiceOf(&shared.Req{User: user}, l, "").Members; len(in) > 0 {
 			members[a.List] = in
 		}
 	}

@@ -107,7 +107,7 @@ func TestNoSuchPageIsOneAnswer(t *testing.T) {
 		if signedIn := strings.Contains(body, `href="/notes"`); signedIn != (who != "" && who != "carol") {
 			t.Errorf("%q: the sidebar of who writes is %v", who, signedIn)
 		}
-		if spaces := strings.Contains(body, "orchard"); spaces != (who == "alice") {
+		if spaces := strings.Contains(body, "orchard"); spaces != strings.HasPrefix(who, "alice") {
 			t.Errorf("%q: orchard named is %v", who, spaces)
 		}
 		for _, address := range addresses {

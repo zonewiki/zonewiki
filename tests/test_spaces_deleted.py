@@ -72,10 +72,11 @@ def test_who_is_offered_and_does_it(client, closed):
             assert resp.status_code == {"vera": 403, None: 302}.get(who, 404) == none.status_code and resp.data == none.data, (who, route)
     sign_in(client, "dana")
     assert offers(client, GARDEN) and offers(client, JOURNAL) and not offers(client, HOME)
-    client.set_cookie("zone-sharing", "1")
-    assert "Delete for good…" not in page(client)
-    for route in (GARDEN, JOURNAL, HOME):
-        assert client.post(route, headers=HOST).status_code == 404, route
+    assert client.post(HOME, headers=HOST).status_code == 404
+    client.set_cookie("zone-sharing", "1")                                     # the same while sharing
+    assert offers(client, GARDEN) and offers(client, JOURNAL)
+    for route in (GARDEN, JOURNAL):
+        assert "for good?" in body(client.post(route, headers=HOST)), route
 
 
 def test_a_wrong_word_keeps_the_question_and_the_right_one_deletes(client, closed):

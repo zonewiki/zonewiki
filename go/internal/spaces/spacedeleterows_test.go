@@ -19,16 +19,16 @@ import (
 )
 
 // deleteRows: the removed users' rows user is shown.
-func deleteRows(t *testing.T, wk *spacesTestWiki, user access.Asker, sharing bool) []PrivateClosed {
+func deleteRows(t *testing.T, wk *spacesTestWiki, user access.Asker) []PrivateClosed {
 	t.Helper()
-	rows, err := wk.RemovedPrivate(&shared.Req{User: user, Sharing: sharing})
+	rows, err := wk.RemovedPrivate(&shared.Req{User: user})
 	mustDo(t, err)
 	return rows
 }
 
 // A removed user's home and private spaces, open or closed, are rows of an
 // admin's alone, by name and owner and nothing else; none while the user is
-// there, over a lesser connection, in sharing mode, or added again.
+// there, over a lesser connection, or added again.
 func TestARemovedUsersRowsAreAnAdminsOnEveryStore(t *testing.T) {
 	onDeleteStores(t, func(t *testing.T, sqlite bool) {
 		wk, _ := deleteWiki(t, sqlite, "~alice/journal")
@@ -40,24 +40,21 @@ func TestARemovedUsersRowsAreAnAdminsOnEveryStore(t *testing.T) {
 		dana := access.AsUser("dana")
 		readOnly, noPrivate := dana, dana
 		readOnly.ReadOnly, noPrivate.NoPrivate = true, true
-		if rows := deleteRows(t, wk, dana, false); len(rows) > 0 {
+		if rows := deleteRows(t, wk, dana); len(rows) > 0 {
 			t.Fatalf("while alice is there: %v", rows)
 		}
 		alice := wk.Settings().Users["alice"]
 		delete(wk.Settings().Users, "alice")
 		mustDo(t, os.WriteFile(wk.ConfigPath(), []byte(homeLeftFile("bob", "dana")), 0o600))
 		want := []PrivateClosed{{"alice", ""}, {"alice", "journal"}, {"alice", "open"}}
-		if rows := deleteRows(t, wk, dana, false); !slices.Equal(rows, want) {
+		if rows := deleteRows(t, wk, dana); !slices.Equal(rows, want) {
 			t.Errorf("dana is shown %v, want %v", rows, want)
 		}
 		for what, user := range map[string]access.Asker{"bob": access.AsUser("bob"), "read-only": readOnly, "without Private": noPrivate,
 			"narrowed": dana.WithSpaces([]string{"yard"}), "visitor": access.AsUser(store.Visitor), "alice": access.AsUser("alice")} {
-			if rows := deleteRows(t, wk, user, false); len(rows) > 0 {
+			if rows := deleteRows(t, wk, user); len(rows) > 0 {
 				t.Errorf("%s is shown %v", what, rows)
 			}
-		}
-		if rows := deleteRows(t, wk, dana, true); len(rows) > 0 {
-			t.Errorf("in sharing mode: %v", rows)
 		}
 		if _, err := deleteYes(t, wk, "dana", "~alice/journal", "journal"); err != nil {
 			t.Fatal(err)
@@ -65,11 +62,11 @@ func TestARemovedUsersRowsAreAnAdminsOnEveryStore(t *testing.T) {
 		if _, err := deleteYes(t, wk, "dana", "~alice", "alice"); err != nil {
 			t.Fatal(err)
 		}
-		if rows := deleteRows(t, wk, dana, false); !slices.Equal(rows, want[2:]) {
+		if rows := deleteRows(t, wk, dana); !slices.Equal(rows, want[2:]) {
 			t.Errorf("after two deletions: %v, want %v", rows, want[2:])
 		}
 		wk.Settings().Users["alice"] = alice
-		if rows := deleteRows(t, wk, dana, false); len(rows) > 0 || wk.DeletesSpace(dana, "~alice/open") {
+		if rows := deleteRows(t, wk, dana); len(rows) > 0 || wk.DeletesSpace(dana, "~alice/open") {
 			t.Errorf("alice added again: %v", rows)
 		}
 	})
@@ -257,7 +254,7 @@ func TestARemovedUsersHomeThatCantBeToldIsLoggedOnEveryStore(t *testing.T) {
 		const why = "whether the space ~alice is there to delete for good can't be told: "
 		asked := func(user string, want []PrivateClosed) (rows, deletion string) {
 			rows = plaintest.StderrOf(t, func() {
-				if got := deleteRows(t, wk, access.AsUser(user), false); !slices.Equal(got, want) {
+				if got := deleteRows(t, wk, access.AsUser(user)); !slices.Equal(got, want) {
 					t.Errorf("%s is shown %v, want %v", user, got, want)
 				}
 			})

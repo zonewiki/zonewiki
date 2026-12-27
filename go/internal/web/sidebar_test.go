@@ -5,7 +5,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -26,7 +25,7 @@ var (
 
 // The sidebar has a line for each module its reader has and for no other
 // (sidebarOf): no space, count or place someone doesn't see is in it, none
-// but the wiki for a public wiki's visitor, no space's name while sharing.
+// but the wiki for a public wiki's visitor; the same while sharing.
 func TestTheSidebarHasItsReadersLines(t *testing.T) {
 	t.Parallel()
 	wk, do := brokenPastWeb(t)
@@ -44,7 +43,8 @@ func TestTheSidebarHasItsReadersLines(t *testing.T) {
 			menu: "/groups/dev /groups/zeta /spaces", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "nav-spaces-all"},
 		{who: "alice", lines: "Wiki / · zeta /groups/zeta · Tasks /tasks", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "quince|/groups/dev|spaces-menu"},
 		{who: "dana", lines: "Notes /notes · Private /private · Wiki / · Tasks /tasks", not: "quince|/groups/|data-section=\"private\"|spaces-menu"},
-		{who: "bob, sharing", lines: "Notes /notes · Private /private · Wiki / · All your spaces /spaces · Tasks /tasks", not: "quince|/groups/|data-section=\"private\"|spaces-menu"},
+		{who: "bob, sharing", lines: "Notes /notes · Private /private · Wiki / · All your spaces /spaces · Tasks /tasks",
+			menu: "/groups/dev /groups/zeta /spaces", has: `>Moonlit quince<`, not: "nav-spaces-all"},
 		{who: "", lines: "Wiki /", not: `quince|/groups/|sidebar-heading|spaces-menu|nav-section|module-counts`},
 	} {
 		body := do(c.who, "GET", "/page/main/p", nil).Body.String()
@@ -109,7 +109,7 @@ func TestASidebarsLineSaysWhatItIs(t *testing.T) {
 		want []string
 		not  string // |: between two
 	}{
-		{"wiki_line", M{"line": wikiLine{}, "app": app}, []string{`title="Wiki"`, `aria-label="Wiki (Zonewiki home)"`}, "module-lock|aria-current"},
+		{"wiki_line", M{"line": wikiLine{Title: "Wiki"}, "app": app}, []string{`title="Wiki"`, `aria-label="Wiki (Zonewiki home)"`}, "module-lock|aria-current"},
 		{"wiki_line", M{"line": wikiLine{Title: "<Shed>", Current: true}, "app": app}, []string{`title="&lt;Shed&gt;"`, `aria-current="page"`, `<span class="module-label">&lt;Shed&gt;</span>`}, "module-lock"},
 		{"spaces_line", spacesLine{Name: "dev", Tip: "dev: who"}, []string{`title="dev: who"`, iconSign("people", "Shared"), `>dev</span>`}, "module-lock|aria-current"},
 		{"spaces_line", spacesLine{Current: true, Elsewhere: true, Name: "dev"}, []string{`title="Spaces"`, `>dev</span>`}, "module-lock|aria-current"},
@@ -298,79 +298,35 @@ func aroundThePage(body string) string {
 	return side + bar
 }
 
-// Sharing mode names no private space, no made one and no list of theirs, and
-// not the main space's title, in any line, tab or menu: each kind of line has a
-// row here, drawn with its names first, then while sharing, where it is the
-// plain line and no row's name is around the page.
-func TestSharingModeNamesNothingInAnyLine(t *testing.T) {
+// In sharing mode each line, tab and menu names the spaces and lists it names
+// with sharing off: a name is no content.
+func TestSharingModeNamesTheSameInEachLine(t *testing.T) {
 	t.Parallel()
 	wk, get := spaceLines(t)
 	gitDoorSpaceFile(t, wk, "main", "title = Shed\nmembers = everyone:writes, alice:owns\n")
 	gitDoorSpaceFile(t, wk, "fir", "title = Walnut\nmembers = alice:owns, carol:owns\n")
 	get("alice", "/page/main/index", "") // the files taken up
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		for _, l := range []struct {
-			name, space string
-			private     bool
-		}{{"herbs", "", false}, {"diary", "", true}, {"plum", "fir", false}} {
-			if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("alice"), l.name, l.private, false, l.space, ""); err != nil {
-				t.Fatal(l.name, err)
-			}
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("alice"), "plum", false, false, "fir", ""); err != nil {
+			t.Fatal(err)
 		}
 	})
-	const tasks, own = "/tasks?list=mine · Tasks · Tasks", "/page/main/index"
-	rows := []struct {
-		kind               string // the field of sidebar
-		who, path, cookies string
-		names              string // what it says out of sharing mode (|: between two)
-		plain              string // while sharing: where it goes, its tooltip and its label
-	}{
-		{"Wiki", "alice", own, "", ">Shed<", "/ · Wiki · Wiki"},
-		{"Spaces", "carol", own, "", ">Walnut<|/groups/fir", "/spaces · Your spaces · All your spaces"},
-		{"Spaces", "alice", "/page/fir/index", "zone-recent-spaces=fir.elm", ">Walnut<|/groups/fir|/groups/elm|Apple tree|All your spaces</a>", "/spaces · Your spaces · All your spaces"},
-		{"Private", "alice", "/page/~/alice/p6/index", "", "Journal p6|Journal p1|nav-space|spaces-menu|All private spaces", "/private · Private: only you see it · Private"},
-		{"Tasks", "alice", own, "zone-tasks-place=list%3Aprivate%2Fdiary", "diary", tasks},
-		{"Tasks", "alice", own, "zone-tasks-place=list%3Afir%2Fplum", "plum|list=fir|Walnut / ", tasks},
-		{"Tasks", "alice", own, "zone-tasks-place=list%3Aherbs", "", "/tasks?list=herbs · Tasks · Tasks"},
-		{"Notes", "alice", "/notes", "", "", "/notes · Notes: only you see it · Notes"},
-	}
-	kinds, names := map[string]bool{}, []string{}
-	for _, c := range rows {
-		kinds[c.kind] = true
-		if c.names != "" {
-			names = append(names, strings.Split(c.names, "|")...)
+	for _, c := range []struct{ who, path, cookies, names string }{ // names: |: between two
+		{"alice", "/page/main/index", "", ">Shed<"},
+		{"carol", "/page/main/index", "", ">Walnut<|/groups/fir"},
+		{"alice", "/page/fir/index", "zone-recent-spaces=fir.elm", ">Walnut<|/groups/fir|/groups/elm|Apple tree|All your spaces</a>"},
+		{"alice", "/page/~/alice/p6/index", "", "Journal p6|Journal p1|nav-space|spaces-menu|All private spaces"},
+		{"alice", "/page/main/index", "zone-tasks-place=list%3Afir%2Fplum", "plum|list=fir"},
+	} {
+		_, lines := get(c.who, c.path, c.cookies)
+		body, sharing := get(c.who, c.path, c.cookies+"; zone-sharing=1")
+		if sharing != lines {
+			t.Errorf("%s at %s, %q: %s while sharing, want %s", c.who, c.path, c.cookies, sharing, lines)
 		}
-	}
-	for _, f := range reflect.VisibleFields(reflect.TypeFor[sidebar]()) {
-		noLine := f.Type.Kind() == reflect.Bool || f.Type == reflect.TypeFor[foldedSections]()
-		if !noLine && !kinds[f.Name] {
-			t.Errorf("the line %s has no row: what does it say while sharing?", f.Name)
-		}
-	}
-	line := regexp.MustCompile(`(?s)<a href="([^"]*)" class="module-link" data-module="(\w+)" title="([^"]*)".*?<span class="module-label">([^<]*)</span>`)
-	for _, c := range rows {
-		body, _ := get(c.who, c.path, c.cookies)
-		if c.names != "" {
-			for _, name := range strings.Split(c.names, "|") {
-				if !strings.Contains(aroundThePage(body), name) {
-					t.Errorf("%s, %s at %s: %q isn't said out of sharing mode, so the row tells nothing", c.kind, c.who, c.path, name)
-				}
+		for _, name := range strings.Split(c.names, "|") {
+			if !strings.Contains(aroundThePage(body), name) {
+				t.Errorf("%s at %s, %q: %q isn't around the page while sharing", c.who, c.path, c.cookies, name)
 			}
-		}
-		body, _ = get(c.who, c.path, c.cookies+"; zone-sharing=1")
-		around, got := aroundThePage(body), ""
-		for _, name := range names {
-			if strings.Contains(around, name) {
-				t.Errorf("%s, %s at %s, %q: %q is around the page while sharing", c.kind, c.who, c.path, c.cookies, name)
-			}
-		}
-		for _, m := range line.FindAllStringSubmatch(around, -1) {
-			if m[2] == strings.ToLower(c.kind) {
-				got += m[1] + " · " + m[3] + " · " + m[4]
-			}
-		}
-		if got != c.plain {
-			t.Errorf("%s, %s at %s, %q: the line is %q while sharing, want %q", c.kind, c.who, c.path, c.cookies, got, c.plain)
 		}
 	}
 }

@@ -178,20 +178,25 @@ def test_a_folder_that_lies_at_its_place_takes_the_name(client, wiki, folder):
         assert found.status_code == 200 and "Journal" not in body(found) and "journal/day" not in body(found), who
 
 
-def test_a_viewer_and_sharing_mode_make_none(client, wiki):
+def test_a_viewer_makes_none(client, wiki):
     sign_in(client, "vera")
     assert "Only me" not in body(client.get("/spaces", headers=HOST))
     assert make(client, "journal").status_code == 403 and not (wiki / layout.member_list("~vera")).exists()
+
+
+def test_sharing_mode_shows_and_changes_them_as_ever(client, wiki):
+    """Its name is no content (Sharing mode in docs/spec/navigation.md):
+    Spaces lists it, its address opens it, and it is made, called and
+    closed as with sharing off."""
     sign_in(client, "alice")
-    make(client, "journal", TITLE)
-    until(lambda: TITLE in body(client.get("/spaces", headers=HOST)))
     client.set_cookie("zone-sharing", "1")
-    page = body(client.get("/spaces", headers=HOST))
-    assert "Only me" not in page and TITLE not in page
-    assert make(client, "papers").status_code == 404 and not (wiki / layout.member_list("~alice/papers")).exists()
-    assert client.post("/spaces/private/journal/title", data={"title": "x"}, headers=HOST).status_code == 404
-    for what in ("end", "restore"):
-        assert client.post(f"/spaces/private/alice/journal/{what}", headers=HOST).status_code == 404
+    make(client, "journal", TITLE)
+    assert until(lambda: TITLE in body(client.get("/spaces", headers=HOST)))
+    assert "Only me" in body(client.get("/spaces", headers=HOST))
+    assert client.get("/private/journal", headers=HOST).status_code == 302
+    renamed = client.post("/spaces/private/journal/title", data={"title": "Logbook"}, headers=HOST)
+    assert renamed.status_code == 303 and "Logbook" in body(client.get("/spaces", headers=HOST))
+    assert "Close your private space Logbook?" in body(client.post("/spaces/private/alice/journal/end", headers=HOST))
 
 
 def test_a_new_page_from_a_private_space_is_offered_in_it(client, wiki):

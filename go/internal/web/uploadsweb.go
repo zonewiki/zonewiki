@@ -262,16 +262,11 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else if !ours {
-		page = strings.Trim(page, "/")
-		said := sv.tools().NotYours(page, userOf(r))
-		if sharingOn(r) { // no space of the user's is named on a shared screen
-			said = sv.wk.Pages.NotYoursFolder(page).String()
-		}
-		http.Error(w, said, http.StatusNotFound)
+		http.Error(w, sv.tools().NotYours(strings.Trim(page, "/"), userOf(r)), http.StatusNotFound)
 		return
 	}
 	if !sv.wk.Access.Writes(owner, userOf(r)) {
-		http.Error(w, uploadReadOnlySaid(r, sv.wk.Access.WriteRefused(userOf(r), owner).String()), http.StatusForbidden)
+		http.Error(w, sv.wk.Access.WriteRefused(userOf(r), owner).String(), http.StatusForbidden)
 		return
 	}
 	// unique=1: a random file name (clipboard screenshots).
@@ -307,16 +302,6 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		answer["markdown"] = mcp.UploadMarkdown(owner, page, filename)
 	}
 	writeJSON(w, http.StatusOK, answer)
-}
-
-// uploadReadOnlySaid: said, why the asker writes nothing where an upload
-// goes (WriteRefused), without it on a shared screen, as it may say the
-// space's name or title.
-func uploadReadOnlySaid(r *http.Request, said string) string {
-	if sharingOn(r) {
-		return "You can't add a file there."
-	}
-	return said
 }
 
 // uploadSaver: how apiUpload stores the file f at *filename in owner's
@@ -365,8 +350,7 @@ func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipar
 // assistant's, as upload_file's is (mcpMark). Under the page lock, as
 // upload_file is and as the end of a space is (spaceEndRoute): an upload
 // into a space being ended lands before the end, or is refused after it
-// (StoreUpload asks Writes). Of the store's refusals that one alone names
-// a space (uploadReadOnlySaid).
+// (StoreUpload asks Writes).
 func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, filename string, store func(ph shared.PagesHeld, via commitwords.Subject) error) bool {
 	var via commitwords.Subject
 	if byToken(r) {
@@ -379,11 +363,7 @@ func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, filename st
 		return false
 	}
 	if pe, ok := refusal.RefusalOf(err); ok {
-		said := pe.Text()
-		if pe.Kind == refusal.RefusedReadOnly {
-			said = uploadReadOnlySaid(r, said)
-		}
-		http.Error(w, said, refusalStatus(pe.Kind))
+		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
 		return false
 	}
 	if err != nil {

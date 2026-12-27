@@ -273,15 +273,13 @@ class TestNames:
     """GET /api/tasks/assignable: who a task can be assigned to, and who asks."""
 
     def test_the_users_who_can_be_assigned(self, alice):
-        assert alice.get("/api/tasks/assignable", headers=HOST).get_json() == {"users": ["alice", "bob"], "me": "alice"}
+        for sharing in ("0", "1"):
+            alice.set_cookie("zone-sharing", sharing)
+            assert alice.get("/api/tasks/assignable", headers=HOST).get_json() == {"users": ["alice", "bob"], "me": "alice"}
 
     def test_a_viewer_reads_them(self, alice):
         sign_in(alice, "carol")
         assert alice.get("/api/tasks/assignable", headers=HOST).get_json() == {"users": ["alice", "bob"], "me": "carol"}
-
-    def test_none_in_sharing_mode(self, alice):
-        alice.set_cookie("zone-sharing", "1")
-        assert alice.get("/api/tasks/assignable", headers=HOST).get_json()["users"] == []
 
     def block(self, client, wiki_dir):
         """The data block a page with a task list brings along."""
@@ -292,7 +290,7 @@ class TestNames:
     def test_a_page_with_a_task_list_brings_them_along(self, alice, wiki_dir):
         assert self.block(alice, wiki_dir)["people"] == {"users": ["alice", "bob"], "me": "alice"}
         alice.set_cookie("zone-sharing", "1")
-        assert self.block(alice, wiki_dir)["people"] == {"users": [], "me": "alice"}
+        assert self.block(alice, wiki_dir)["people"] == {"users": ["alice", "bob"], "me": "alice"}
 
     def test_not_without_signing_in(self, alice):
         alice.post("/logout", headers=HOST)

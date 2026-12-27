@@ -70,7 +70,7 @@
     (.module-label). The lock says only you see it: Private's icon is it,
     Notes has one beside its own. */}}
 {{define "wiki_line" -}}
-<a href="/" class="module-link" data-module="wiki" title="{{.line.Called}}"{{if .line.Current}} aria-current="page"{{end}} aria-label="{{.line.Called}} ({{.app}} home)">{{template "icon_module" "wiki"}}<span class="module-label">{{.line.Called}}</span></a>
+<a href="/" class="module-link" data-module="wiki" title="{{.line.Title}}"{{if .line.Current}} aria-current="page"{{end}} aria-label="{{.line.Title}} ({{.app}} home)">{{template "icon_module" "wiki"}}<span class="module-label">{{.line.Title}}</span></a>
 {{- end}}
 {{define "spaces_line" -}}
 <a href="{{.Href}}" class="module-link" data-module="spaces" title="{{or .Tip "Spaces"}}"{{with .LineCurrent}} aria-current="{{.}}"{{end}}>

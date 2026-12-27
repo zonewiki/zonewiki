@@ -44,15 +44,11 @@ type sidebar struct {
 type foldedSections struct{ Private, Spaces, Tasks bool }
 
 // wikiLine: the main space's. Title: the space's (Wiki where its file sets
-// none), "" in sharing mode; the bar keeps the word Wiki.
+// none); the bar keeps the word Wiki.
 type wikiLine struct {
 	Current bool
 	Title   string
 }
-
-// Called: what the line is called, and its tooltip, for where it cuts a long
-// title.
-func (l wikiLine) Called() string { return tasklogic.FirstNonEmpty(l.Title, "Wiki") }
 
 // spacesLine: the made spaces'. With one space it leads to its home and is
 // called by its title (Name); with several it opens Menu, some of them with a
@@ -152,7 +148,7 @@ func (sv *Server) taskCountsOnce(rq *shared.Req) wiki.TaskCounts {
 	return *rq.Counts
 }
 
-// newTasksLine: the Tasks line, naming no space.
+// newTasksLine: the Tasks line, without the view it goes back to.
 func (sv *Server) newTasksLine(rq *shared.Req, current bool) *tasksLine {
 	first := allTasksPlace()
 	if len(sv.wk.Tasks.TaskListsFor(rq)) > 0 && sv.wk.Tasks.HasMine(rq.Who()) {
@@ -171,9 +167,8 @@ func allTasksPlace() TaskPlace {
 
 // lastTasksPlace: the view of the list switcher /tasks showed last in this
 // browser (tasksPlaceCookie), while the user still sees it there; nil without
-// one, in a wiki without lists, and where it is first, the line's own. named:
-// it says a space's name, its address too: every list's but the main space's.
-func (sv *Server) lastTasksPlace(rq *shared.Req, first string) (last *TaskPlace, named bool) {
+// one, in a wiki without lists, and where it is first, the line's own.
+func (sv *Server) lastTasksPlace(rq *shared.Req, first string) *TaskPlace {
 	lists := sv.wk.Tasks.TaskListsFor(rq)
 	key := rq.TasksPlace // on /tasks the view it shows, else the cookie's
 	if key == "" && rq.Asked != nil {
@@ -182,20 +177,20 @@ func (sv *Server) lastTasksPlace(rq *shared.Req, first string) (last *TaskPlace,
 		}
 	}
 	if len(lists) == 0 || key == first || sv.wk.Tasks.PlaceHrefFor(rq, key) == "" {
-		return nil, false
+		return nil
 	}
 	at := allTasksPlace()
 	if ref, isList := strings.CutPrefix(key, "list:"); isList {
 		l, ok := tasksyntax.ResolveList(ref, lists)
 		if !ok {
-			return nil, false
+			return nil
 		}
-		at, named = sv.listPlace(rq.Who(), l), !l.Owner.Shared()
+		at = sv.listPlace(rq.Who(), l)
 	} else if key == tasksyntax.InboxRef {
 		at = sv.inboxPlace(rq.Who())
 	}
 	at.Current = rq.TasksPlace == at.Key
-	return &at, named
+	return &at
 }
 
 // tasksPlaceCookie: the view /tasks showed last (a key of the list
@@ -356,77 +351,39 @@ func labelled(names []string, labels map[string]string) []string {
 }
 
 // sidebarOf: the sidebar of who asks, current the view's module and at its
-// place (currentPlace). Each line is made naming no space, as sharing mode
-// shows it around the page; the names are put in last (nameLines), in the one
-// place that asks for the mode, so a line that forgets it names none.
+// place, one the user sees, or none (currentPlace). The same in sharing mode:
+// its lines show names alone, of spaces and task lists.
 func (sv *Server) sidebarOf(rq *shared.Req, current string, at wiki.Place) *sidebar {
 	who := rq.Who()
 	sb := &sidebar{Account: who.Name != store.Visitor, Folded: navFolded(rq)}
-	names := sidebarNames{at: at, main: sv.wk.Access.SpaceTitleTo(place.Everyone(), who)}
-	if names.main != "" { // else they don't see the main space
-		sb.Wiki = &wikiLine{Current: current == "wiki"}
+	if title := sv.wk.Access.SpaceTitleTo(place.Everyone(), who); title != "" { // else they don't see the main space
+		sb.Wiki = &wikiLine{Current: current == "wiki", Title: title}
 	}
 	if sb.Account { // a visitor has the wiki's pages alone
-		names.made = sv.wk.Access.MenuSpaces(who) // the made spaces the user is in, but the archived ones
-		names.private = sv.wk.Access.PrivatePlaces(who)
-		names.last = sv.addOwnLines(rq, sb, current, names)
-	}
-	if !rq.Sharing {
-		sv.nameLines(rq, sb, names)
+		sv.addOwnLines(rq, sb, current, at)
 	}
 	return sb
 }
 
-// sidebarNames: what the lines may name, but in sharing mode: the main space's
-// title, the made spaces by name, the private ones, the personal one first,
-// and the view the Tasks line goes back to. at: the place of the view, one the
-// user sees (currentPlace), or none.
-type sidebarNames struct {
-	main    string
-	made    []string
-	private []wiki.Place
-	last    *TaskPlace
-	at      wiki.Place
-}
-
-// addOwnLines: the lines beside the wiki's of who isn't a visitor, in sb,
-// naming no space. last: the view the Tasks line goes back to, there already
-// where it names none.
-func (sv *Server) addOwnLines(rq *shared.Req, sb *sidebar, current string, names sidebarNames) (last *TaskPlace) {
+// addOwnLines: the lines beside the wiki's of who isn't a visitor, in sb.
+func (sv *Server) addOwnLines(rq *shared.Req, sb *sidebar, current string, at wiki.Place) {
+	made := sv.wk.Access.MenuSpaces(rq.Who()) // the made spaces the user is in, but the archived ones
+	private := sv.wk.Access.PrivatePlaces(rq.Who())
 	viewer := sv.wk.Access.IsViewer(sv.wk.Store.Settings(), rq.Who().Name)
-	sb.Apart = len(names.private) > 0
-	if len(names.made) > 0 {
+	sb.Apart = len(private) > 0
+	if len(made) > 0 {
 		sb.Spaces = &spacesLine{Current: current == "spaces", Href: "/spaces", Tip: "Your spaces"}
+		sv.nameSpaces(rq, sb.Spaces, made, at)
 	}
 	if !viewer { // who makes nothing: no private pages, no notes
 		if sb.Apart {
 			sb.Private = &privateLine{Current: current == "private"}
+			sv.namePrivate(rq, sb.Private, private, at)
 		}
 		sb.Notes = &notesLine{Current: current == "notes", Own: sb.Apart}
 	}
 	sb.Tasks = sv.newTasksLine(rq, current == "tasks")
-	last, named := sv.lastTasksPlace(rq, sb.Tasks.First.Key)
-	if !named {
-		sb.Tasks.Last = last
-	}
-	return last
-}
-
-// nameLines: names in the lines of sb, for who isn't in sharing mode
-// (sidebarOf).
-func (sv *Server) nameLines(rq *shared.Req, sb *sidebar, names sidebarNames) {
-	if sb.Wiki != nil {
-		sb.Wiki.Title = names.main
-	}
-	if sb.Spaces != nil {
-		sv.nameSpaces(rq, sb.Spaces, names.made, names.at)
-	}
-	if sb.Private != nil {
-		sv.namePrivate(rq, sb.Private, names.private, names.at)
-	}
-	if sb.Tasks != nil {
-		sb.Tasks.Last = names.last
-	}
+	sb.Tasks.Last = sv.lastTasksPlace(rq, sb.Tasks.First.Key)
 }
 
 // nameSpaces: the Spaces line names the made spaces the user is in

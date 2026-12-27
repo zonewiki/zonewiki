@@ -1,7 +1,7 @@
 """The names Spaces sends for a member list's completion (docs/spec/users.md,
 Making and managing a space): the users a task can be assigned to, as the
 task app's @ offers them, and the asker's own groups, an admin every group;
-nothing in sharing mode, to a viewer or to who isn't signed in.
+nothing to a viewer or to who isn't signed in.
 
 alice is in family, carol in dev, dana an admin, vera a viewer, dave
 disabled. An admin is offered every user an entry may name."""
@@ -45,11 +45,7 @@ def test_an_admin_is_offered_every_user_and_group(client, wiki):
     assert "data-member-all" in text
 
 
-def test_no_names_in_sharing_mode_to_a_viewer_or_signed_out(client, wiki):
-    assert names(page(sign_in(client, "alice")))
-    client.set_cookie("zone-sharing", "1")
-    assert names(page(client)) is None
-    client.delete_cookie("zone-sharing")
+def test_no_names_to_a_viewer_or_signed_out(client, wiki):
     assert names(page(sign_in(client, "vera"))) is None
     client.post("/logout", headers=HOST)
     assert names(page(client)) is None

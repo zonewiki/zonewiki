@@ -215,8 +215,6 @@ function showModalFilters(w) {
     const place = w.places.length === 1 ? w.places[0] : '';
     if (w.places.length > 1 || ![...modalWhere.options].some(o => o.value === place)) modalWhere.selectedIndex = -1;
     else modalWhere.value = place;
-    // Sharing mode shows no group's name.
-    modalWhere.hidden = sharingOn();
   }
 }
 

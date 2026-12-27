@@ -163,7 +163,7 @@ func TestAdminRemovesIncludedGroupCover(t *testing.T) {
 
 // MemberChoices: an admin is offered every user and group, another user
 // the users a task can be given and their own groups (none to who is in
-// no group), and nothing to who may not make a space or in sharing mode.
+// no group), and nothing to who may not make a space.
 func TestMemberChoicesCover(t *testing.T) {
 	t.Parallel()
 	wk := groupCoverWiki(t)
@@ -182,10 +182,10 @@ func TestMemberChoicesCover(t *testing.T) {
 	}
 	for _, rq := range []*shared.Req{
 		{User: access.AsUser("viewer")}, {User: access.AsUser("gone")}, {User: groupCoverReadOnly("member")},
-		{User: access.AsUser(store.Visitor)}, {User: access.AsUser("root"), Sharing: true},
+		{User: access.AsUser(store.Visitor)},
 	} {
 		if got := wk.MemberChoices(rq); got.All || got.Users != nil || got.Groups != nil {
-			t.Errorf("%s (read-only %v, sharing %v): %+v", rq.User.Name, rq.User.ReadOnly, rq.Sharing, got)
+			t.Errorf("%s (read-only %v): %+v", rq.User.Name, rq.User.ReadOnly, got)
 		}
 	}
 }

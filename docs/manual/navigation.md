@@ -266,10 +266,10 @@ The page you're on stays as it is, but what would show *other* pages is hidden:
 - Backlinks, Linked tasks, Related, Links to and Files;
 - the Tasks counts, what is new on a task ("bob commented"), and the uncommitted count;
 - the search dialog's lists (it shows nothing until you type);
-- the names of your spaces, in the sidebar, in search's **Where** and in the ⋯ menu, which has no **Move to space…** then.
-  **All your spaces** opens the list of your spaces, without a menu.
+- **Move to space…** in the ⋯ menu.
 
-Your tasks still show, also those of private lists, and so do the lists' names; only the **Inbox** leaves the row of lists.
+Names still show: of people, of your spaces, private ones too, and of task lists.
+So do your tasks, also those of private lists; only the **Inbox** leaves the row of lists.
 
 Press `S` (Shift+s) to turn it on.
 A thin amber bar then runs across the top, with an amber **Sharing** button at the top right.

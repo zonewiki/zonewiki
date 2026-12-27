@@ -32,9 +32,7 @@ func spaceTextsPage(t *testing.T, d *linksDoors, user string) string {
 	return html.UnescapeString(w.Body.String())
 }
 
-// New space says of each choice what it is for good; in sharing mode,
-// which offers With others alone, that one's words alone, none naming the
-// choice that isn't there.
+// New space says of each choice what it is for good.
 func TestMakeASpaceSaysWhatEachChoiceIs(t *testing.T) {
 	t.Parallel()
 	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
@@ -43,11 +41,6 @@ func TestMakeASpaceSaysWhatEachChoiceIs(t *testing.T) {
 		if !strings.Contains(page, text) {
 			t.Errorf("Spaces doesn't say %q", text)
 		}
-	}
-	sharing := http.Header{"Cookie": {gateSession(t, d.wk, "alice").String() + "; zone-sharing=1"}}
-	page = html.UnescapeString(gatesDo(t, d.h, "GET", "localhost", "/spaces", sharing, nil).Body.String())
-	if !strings.Contains(page, spaceTextOthers) || strings.Contains(page, spaceTextOnlyMe) || strings.Contains(page, "Only me") {
-		t.Error("in sharing mode New space should say With others' words alone")
 	}
 }
 

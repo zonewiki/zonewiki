@@ -160,12 +160,8 @@ type PrivateClosed struct{ User, Name string }
 
 // ClosedPrivate: the closed private spaces Closed on Spaces shows rq's
 // user, each one they reopen (reopensPrivate): their own, by title and
-// name, A–Z by name, and to an admin the other users', by user and name;
-// none in sharing mode.
+// name, A–Z by name, and to an admin the other users', by user and name.
 func (sps *Spaces) ClosedPrivate(rq *shared.Req) (own []people.Space, others []PrivateClosed) {
-	if rq.Sharing {
-		return nil, nil
-	}
 	s := sps.Settings()
 	var owners []string
 	for name := range s.Users {
@@ -192,11 +188,11 @@ func (sps *Spaces) ClosedPrivate(rq *shared.Req) (own []people.Space, others []P
 // RemovedPrivate: the private spaces, closed or not, and the homes (Name "")
 // of users the settings no longer have, as Closed on Spaces shows them to
 // rq's user, an admin who may delete them for good (deletes); by user, the
-// home first; none to anyone else and in sharing mode. A home is known by
-// its folder: none is told where the folders can't be listed (err), nor
-// where the list of the repositories made can't be read (deletes logs it).
+// home first; none to anyone else. A home is known by its folder: none is
+// told where the folders can't be listed (err), nor where the list of the
+// repositories made can't be read (deletes logs it).
 func (sps *Spaces) RemovedPrivate(rq *shared.Req) (rows []PrivateClosed, err error) {
-	if rq.Sharing || !sps.AdminWrites(rq.User) {
+	if !sps.AdminWrites(rq.User) {
 		return nil, nil
 	}
 	s := sps.Settings()

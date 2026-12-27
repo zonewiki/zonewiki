@@ -69,7 +69,7 @@ func TestAGoneUserIsGivenNoNamesToAssign(t *testing.T) {
 	wikitest.WithGroups(t, wk, nil, "alice", "bob") // the file taken up
 	sv := web(wk)
 	for who, want := range map[string][]string{"alice": {"alice", "bob"}, "gone": {}, store.Visitor: {}} {
-		told := sv.peopleToAssign(false, access.AsUser(who))
+		told := sv.peopleToAssign(access.AsUser(who))
 		if got := told["users"]; !slices.Equal(got.([]string), want) {
 			t.Errorf("%s is given %q, want %q", who, got, want)
 		}

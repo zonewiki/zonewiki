@@ -100,7 +100,7 @@ On **Spaces** (`/spaces`: a tab of the user menu's **Settings** beside **Groups*
 Each choice says what it is for good, the one chosen alone shown.
 Only me: "Private for good: nobody can be added, and admins don't see it."
 With others: "Admins see that it exists and can add people."
-Where only one of the two is offered (With others alone in sharing mode), its own words stand there alone.
+Where only one of the two is offered, its own words stand there alone.
 Without JavaScript the form is the same, the members typed as text: the stylesheet hides what the choice doesn't take (`.spaces-new` in `public/style.css`), and the server reads the members only with **With others**.
 They own it.
 **Make the space** goes to its home, `<name>/index`, which asks what the space is for.
@@ -188,7 +188,7 @@ Every signed-in user who isn't in it then finds it on **Spaces** under **Listed 
 So a space for a topic can be found before a second one is made.
 Its owners are named as written: the users its owning entries name who can sign in, each once, then "admins" and "a group" once each where such an entry owns; never whom a group or `admins` takes in.
 An admin sees no Listed spaces: every space is under Other spaces for them, a listed one with "· listed".
-Not listed to anyone: the main space, a closed space, one whose file can't be read, an archived one while it is archived, and any space in sharing mode.
+Not listed to anyone: the main space, a closed space, one whose file can't be read, and an archived one while it is archived.
 Listing it and stopping are lines under Changes ("listed it", "stopped listing it").
 An admin turns listing off for the whole wiki (`listed-spaces = no`, on the Admin page's Wiki tab; on by default): then no space is listed and Manage… offers no Listed.
 The rules, the refusals and the routes are in A listed space in `docs/spec/users.md`.
@@ -278,7 +278,7 @@ How it works: `PageMark`, `PlaceMark` and `PlaceCrumb` in `go/internal/access/pl
 The main space and your private spaces are lines of their own in the sidebar, **Wiki** and **Private**; the Wiki line is called by the main space's title (Wiki where its file sets none; a long one cut as a space's is), the phone's tab keeping the word Wiki, and is there only for who is in the main space; the made spaces you are in have theirs under the wiki's, in the section **Spaces**; Private stands above them (The order in `docs/spec/navigation.md`).
 **Private** goes to `/private`, and your other private spaces have lines under it (Where private spaces appear, below).
 With one space the line is named by its title and goes to its home; with several, up to five have a line each and **All your spaces** opens a menu of them by title, with a find field once there are more than ten; archived spaces are on **Spaces** only (The Spaces line in `docs/spec/navigation.md`).
-In sharing mode no space is named around the page: the line says All your spaces and goes to `/spaces` without a menu, **Private** goes to `/private` without one, search's Where offers no space and the ⋯ menu has no **Move to space…**; the page still names its own space, and what you open on purpose (`/spaces`, `/tasks` and its task lists, the For field of a new page, an import or a task list) still names yours (Sharing mode in `navigation.md`).
+In sharing mode the lines are the same; only the ⋯ menu has no **Move to space…** (Sharing mode in `navigation.md`).
 **The spaces this browser opened last come first** in that menu, the latest at the top, then the others by name.
 Opening a page, the home or a folder of a made space remembers it in the cookie `zone-recent-spaces` (`__Host-zone-recent-spaces` over HTTPS), the last eight spaces' names, kept a year; it only orders spaces you are in and chooses which of them have a line, and a name of any other changes nothing and is never said back.
 It and `zone-tasks-place` name spaces, which the next person on the browser may not be in, so both are cleared at sign-out, at sign-in, on a request whose session has ended elsewhere, and on a wiki without visitors on any request with no session.
@@ -371,7 +371,6 @@ A menu has them all, **Private** (the personal space's home) first, then the pri
 **An admin sees as little of a private space as of a personal space**: none that is open on an admin's Spaces, Users or anywhere else, and no setting forbids them; a closed one by its name and user alone, to reopen it (A private space closed, above).
 Search's **Where** offers **🔒 Private** (every private space of yours) and **🔒 title** for each one besides the personal space.
 Move folder…, Move to space… on a page, Import and the For of a new page offer each private space where they offer the personal one, by its title with 🔒.
-In sharing mode the Private line opens no menu and no private space's title is named around the page; the page still shows its own space's mark.
 An assistant's instructions name the personal space's folder and each other private space's beside it ("~/alice/home/, ~/alice/journal/ only this user"), as does its refusal of a page under `~/` that isn't yours: to you alone, and only over a connection given your Private (Who sees a page in `docs/spec/mcp.md`); its answers say of a page in any of them what they say of one in the personal space; no tool makes, closes or reopens a private space.
 
 ## Moving a page to another space
@@ -591,7 +590,6 @@ To anyone else, and of an open space, the main space or a user's home, it answer
 An admin is told another's private space, in the question, the answer, a refusal and the log, by its name and its user alone.
 A removed user's are rows under Closed to an admin alone, "home of alice (removed)" and "journal, private space of alice (removed)", from a type with these two fields (`RemovedPrivate`, `PrivateClosed`, `TestARemovedUsersRowsAreAnAdminsOnEveryStore`, `TestAnAdminsRowHoldsNameAndOwnerAlone`); a space whose file can't be read is not among them.
 A home is listed by its folder in `~` and by `.zone/repos`; where those folders can't be listed or that file can't be read, the log says so and no home shows; asked to delete one then, it answers as for none and the log says why (`TestARemovedUsersHomeThatCantBeToldIsLoggedOnEveryStore`). In the SQLite store a home that holds no page or file any more has no row, though its history is still there.
-In sharing mode no row has the button and its address answers 404.
 
 - **It asks first**, what goes and what stays, and for the space's name to be typed (a home's user's name); another word deletes nothing, and the question stays beside the refusal.
 - **Refused, nothing changed**: a change across spaces that touches it left unfinished, its file or the folder of the spaces' files that can't be read, a made space whose lists can't be read, a removed user who is in the settings file again or where that can't be told (a settings file that isn't there, can't be read or names no user, `TestAHomeStaysWhereTheSettingsNameNobody`), and whatever the store refuses (above). The answer says that nothing changed, the log why (`TestADeletionRefusedChangesNothing`).

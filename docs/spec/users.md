@@ -1979,7 +1979,7 @@ A name ended by a comma or a space, or Enter, is an entry at once too; on an adm
 | users | the users a task can be assigned to, as the task app's `@` offers them (`AssignableUsers`, `GET /api/tasks/assignable`): every user who can sign in and isn't a viewer; an admin every user an entry may name (`entryUsers`: viewers, disabled and waiting users too, as the admin page shows them) |
 | groups | the groups the asker is in (`GroupsOf`); an admin every group there is (`KnownGroups`); a group the asker isn't in is typed by hand as `@name`, never offered |
 | `everyone`, `admins` | always offered: the server always takes them |
-| none of these | in sharing mode, to who may not make a space (`MayMakeSpace`: a viewer, a visitor, a connection that only reads, or no name), and where the settings can't be had |
+| none of these | to who may not make a space (`MayMakeSpace`: a viewer, a visitor, a connection that only reads, or no name), and where the settings can't be had |
 
 Anyone else's page marks nothing: a viewer, a disabled or a waiting user or a group the asker isn't in, typed by hand, is a row like any other, and the server judges the list when it is sent. The entries the list came with are never marked.
 
@@ -2003,7 +2003,7 @@ To anyone who isn't in a space and isn't an admin it isn't there: every refusal 
 
 A space is hidden from whoever isn't in it, its name too, unless its owners mark it **Listed** under Manage… (`listed = yes` in its file; a line of `.zone/spaces.log`, which Changes shows as "listed it", "stopped listing it").
 Then every signed-in user who isn't in it, but an admin, who sees it under Other spaces as every space, finds it on Spaces under **Listed spaces**: its title, its name where the two differ, and its owners: the users its owning entries name who can sign in, each once, then "admins" and "a group" once each where such an entry owns, never whom a group or `admins` takes in, which no other user sees (`ListedSpaces`, `listedOwners`), and nothing else: no member, no count, no page, no date, no link into it.
-Everywhere else it stays as hidden as any space they aren't in: the Spaces menu, search and its Where, the page list, folders, the task app, Move to space… and moves, the mark, refusals, every MCP tool, Changes and History; and in sharing mode no space is listed.
+Everywhere else it stays as hidden as any space they aren't in: the Spaces menu, search and its Where, the page list, folders, the task app, Move to space… and moves, the mark, refusals, every MCP tool, Changes and History.
 Who owns it is asked as a write is (`OwnsSpace`, `UnderBoth`), so an owner lowered lists nothing from the change on; a member who doesn't own, one who reads and an admin outside it are refused (403), anyone else as for a space that isn't (404); the main space is never listed (400), whatever its file says.
 A closed space and one whose file can't be read are listed to no one; an archived one neither while it is, whatever its `listed` says, which stays in its file: there is nothing to join in it, and an outsider tells it from an unlisted space by no answer. Unarchived, it is listed again as before. Its owners still switch Listed under Archived, which holds once it is unarchived.
 
@@ -2013,7 +2013,7 @@ It is a message, not a request that waits: no list of asks, no accept or decline
 | | |
 |---|---|
 | Who may ask | a signed-in user the space is listed to (`listedTo`): not in it, no admin, the space listed, not ended, not archived, its file read, `listed-spaces` on; asked as a write is (`UnderBoth`). A viewer too: it changes nothing of the wiki (`viewerWrites`) |
-| Refused | anything else (a space that isn't listed, isn't there, has ended, is archived, the asker in it, an admin, listing off, a visitor, sharing mode, the main space): 404, in the same words as a space that isn't there |
+| Refused | anything else (a space that isn't listed, isn't there, has ended, is archived, the asker in it, an admin, listing off, a visitor, the main space): 404, in the same words as a space that isn't there |
 | Who is told | each owner under the settings in effect: every user its owning entries take in (`PlacePeople`), the people of a group that owns and the admins where `admins` owns too, whom Listed spaces doesn't name: a row on their Updates (**Asks to join**: "**carol** asks to join", the space's title, leading to Spaces) and, for who turned on **someone mentions me (@name)**, a mail that names who asks and the space and links to Spaces |
 | Once | one ask a person and space until the space's member list changes (its entries, each who and role, in their order: not a group's people, its title or Listed) or a day has passed (24 hours by the server's clock; a clock set back holds an ask that much longer); a second meanwhile tells nobody and is answered as the first. At most 10 spaces a person a day (`askDayMost`) |
 | What the asker learns | the answer to the ask is the same whether one owner was told, several, none (an owner whose watch file can't be read, the day's ten spent, no owner who can sign in) or a mail failed: back to Spaces, the row saying **Asked** (`?asked=`). On a later visit the row says **Asked** only while an owner whose file reads holds an ask of theirs within its day under the member list the space has now (`asked`); so a row that offers **Ask to join** again within the day tells the asker that no owner holds their ask: none was told, or the member list changed. Not how many owners there are, which were told, or whether a mail went |
@@ -2139,7 +2139,7 @@ The lock stays what is yours alone.
 
 **Move to space…** (the ⋯ menu, `ShareTargets` in `go/internal/spaces/spacemoves.go`, `#page-privacy-dialog`): on any page you may change it offers the spaces you write in but the page's own (the groups' folders you are in, A–Z, your private folder, the shared wiki where you write there), each by its title with where the page goes (the same path below the folder: `~/alice/home/notes/x` → `dev/notes/x` → `main/notes/x`) and the move's question (Who may move a page to another space, below).
 The choice submits the ordinary rename with `share_to=<that name>`, which is the yes to that name, since the dialog showed its question: links re-point, the files it shows go with it, one commit.
-A private page whose only other space is the shared wiki keeps the plain **Make shared…**, which shows the same question; a viewer, a private home, a note, a page whose every other name is taken and a guide that isn't yours to change are offered nothing, and sharing mode, which names no space around the page, offers no Move to space… (`shareOffer`).
+A private page whose only other space is the shared wiki keeps the plain **Make shared…**, which shows the same question; a viewer, a private home, a note, a page whose every other name is taken and a guide that isn't yours to change are offered nothing, and sharing mode offers no Move to space…, whose question may name pages (`shareOffer`).
 **A note** is filed into a group's folder with Move to wiki: its folder field offers the folders of your groups, also one with no page in it yet (`pageFolders`), and the shared wiki's, each where you write (`FolderChoices`), and not `~/` itself.
 
 A move between two places is by whoever writes in both, asked first (`checkReaders` in `go/internal/pages/moveuploads.go`; Who may move a page to another space, below), whichever way it goes.
@@ -2475,7 +2475,6 @@ So an export from another wiki doesn't bring its people along; the import's toas
 
 **The names** come with the page's tasks: a page view with a task list, and `/tasks`, carry them in the data block that brings the open tasks along (`"people"` in `tasksInitial`; `setPeople` in `js/taskutil.js`), so the list is drawn with no request.
 Any other page (New task from anywhere, the editor's Make task) asks once, `GET /api/tasks/assignable` (`loadPeople`; `people`): `{ "users": [...], "me": "<who asks>" }`, the users who can be assigned, A–Z, for anyone signed in (a viewer too: they see the names on the tasks anyway).
-In sharing mode `users` is empty, and only who is none of the members of a group's list, which the page still has, counts as a former assignee: of anyone else it can't know.
 
 A name that isn't a user who can be assigned is a 400 (`NotAssignable`), unless the task had them before (a former assignee may be given it again: its history says so); an asker with no name gives a task to no one (400). Only a change is checked, so a task keeps the name its file has through reads and writes, and the API shows it.
 

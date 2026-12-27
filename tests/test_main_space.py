@@ -302,10 +302,9 @@ def test_the_wiki_pill_is_its_peoples_under_its_title(client, git_wiki_dir, monk
     assert '<span class="module-label">Handbook</span>' in switch and 'aria-label="Handbook (' in switch
     assert 'title="Handbook"' in switch   # the whole title, where a long one is cut
     assert '<span class="action-label">Wiki</span>' in tab
-    # Sharing mode names no space around the page: the line says Wiki.
+    # In sharing mode too: a space's name is no content.
     client.set_cookie("zone-sharing", "1")
-    nav, switch, tab = wiki_links(client)
-    assert '<span class="module-label">Wiki</span>' in switch and "Handbook" not in nav + tab
+    assert '<span class="module-label">Handbook</span>' in wiki_links(client)[1]
     client.delete_cookie("zone-sharing")
     for who in OUTSIDERS:
         sign_in(client, who)

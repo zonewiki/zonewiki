@@ -143,9 +143,6 @@ func TestAClosedPrivateSpaceIsListedAndReopenedByItsOwnerAndAnAdminAlone(t *test
 		if !reflect.DeepEqual(own, c.own) || !reflect.DeepEqual(others, c.others) {
 			t.Errorf("%s is listed %+v and %+v", c.what, own, others)
 		}
-		if own, others := wk.ClosedPrivate(&shared.Req{User: c.who, Sharing: true}); own != nil || others != nil {
-			t.Errorf("%s in sharing mode: %+v, %+v", c.what, own, others)
-		}
 		var ask *shared.AskError
 		err := wk.RestoreSpaceOp(ph, c.who, "~alice/journal", "")
 		if may := c.own != nil && c.own[0].Title == "Quillwort" || c.others != nil; may != errors.As(err, &ask) || !may && err != refusal.ErrNotFound {

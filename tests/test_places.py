@@ -2419,7 +2419,7 @@ def test_a_private_space_is_its_users_and_its_top_moves_asked(client, git_wiki_d
 def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkeypatch):
     """A page of alice's private space is marked 🔒 and its title, escaped,
     which her crumb, her Private pill's menu and search's Where name too,
-    but in sharing mode; in:private/journal finds its pages alone. No view
+    in sharing mode as well; in:private/journal finds its pages alone. No view
     of bob's, an admin's, a viewer's or a visitor's carries its name or
     title, and in:private/journal finds for bob, and for a connection of
     hers not given Private, exactly what a name nobody has finds."""
@@ -2449,7 +2449,7 @@ def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkey
     assert SECRET not in found(f"in:private/nobody {QUERY}")
     client.set_cookie("zone-sharing", "1")
     sharing = say.signs(client.get(f"/page/{JOURNAL}/diary", headers=HOST).data.decode())
-    assert shown in sharing and 'role="menuitem">[private' not in sharing and "private/journal" not in sharing, "sharing mode"
+    assert f'role="menuitem">[private] {shown}</a>' in sharing and '<option value="private/journal">' in sharing, "sharing mode"
     client.set_cookie("zone-sharing", "0")
 
     def same_as_nobodys(answer):

@@ -92,12 +92,12 @@ type MemberNames struct {
 // app's @ offers them (AssignableUsers), and the groups they are in; an
 // admin every user and group an entry may name, as the admin page shows
 // them (MemberChoicesOf, access/membership.go). A user or group not offered is
-// typed by hand. Nothing in sharing mode, to who may not make a space
+// typed by hand. Nothing to who may not make a space
 // (MayMakeSpace: a viewer, a visitor, no name), or where the
 // settings can't be had.
 func (sps *Spaces) MemberChoices(rq *shared.Req) MemberNames {
 	s := sps.Settings()
-	if rq.Sharing || s == nil || !sps.MayMakeSpace(rq.User) {
+	if s == nil || !sps.MayMakeSpace(rq.User) {
 		return MemberNames{}
 	}
 	users, groups, all := access.MemberChoicesOf(rq.User, s)

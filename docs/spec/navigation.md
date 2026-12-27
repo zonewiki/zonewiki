@@ -72,7 +72,7 @@ A row under the input (`.search-filters`) narrows the results by kind and by pla
 | Control | Writes | Shown |
 |---------|--------|-------|
 | **All** · **Pages** · **Tasks** · **Notes** (chips) | `is:page`, `is:task`, `is:note`; **All** none | always; **Tasks** and **Notes** not for a public wiki's visitor |
-| **Where** menu: **Anywhere**, **The main space** (its title where one is set and you are in it, `pageShell.MainLabel`), **🔒 Private**, **👥 *title*** for each of your made spaces (`pageShell.Groups`, `SpacesFor`, shown by `pageShell.SpaceTitles`) | `in:main`, `in:private`, `in:<space>`; **Anywhere** none | hidden in sharing mode, which shows no group's name |
+| **Where** menu: **Anywhere**, **The main space** (its title where one is set and you are in it, `pageShell.MainLabel`), **🔒 Private**, **👥 *title*** for each of your made spaces (`pageShell.Groups`, `SpacesFor`, shown by `pageShell.SpaceTitles`) | `in:main`, `in:private`, `in:<space>`; **Anywhere** none | in sharing mode too |
 | **Unlinked only** | `&unlinked=1` (Unlinked only, above) | always |
 
 **The query is the filter** (`withFilter`, `queryWhere` in `js/mdtext.js`): a chip or a pick in the menu replaces the query's `is:` (or `in:`) with its own, at the end, and puts the cursor back in the input;
@@ -227,7 +227,6 @@ How it works: viewing a page of a made space, its home or one of its folders (`/
 Signing out, signing in, and the first request with a session that ended elsewhere (signed out on another browser, run out, its user removed), or with none left at all, a public wiki's too (the browser drops the session cookie after 30 days, these live longer) clear it and `zone-tasks-place` (`forgetRemembered`): both name spaces, which the next person on the browser may not be in.
 The cookie is the browser's word, not the server's: it only orders, and chooses for a line, spaces `MenuSpaces` gives you in that request, so a name in it of a space you left, one ended, one of another user signed in on the same browser, or one that doesn't exist changes nothing in the menu or the lines and is never said back (writing it keeps only names of spaces you see); a cookie with a name no space can have (`SpaceNameOf`), or more than eight, is ignored whole.
 The server orders the menu, so the order is the same without JavaScript.
-**In sharing mode no line names a space**: one says **All your spaces**, with one space too, and goes to `/spaces` without a menu (tooltip "Your spaces"; `sidebarOf` makes every line without a name and asks for the mode once, before the names are put in), so neither a title nor the order of the spaces opened last is on the screen or in the menu's markup.
 **With more than ten it opens on a find field** (`menuFindFrom`, as More on the Tasks page does with lists; "Find a space…"): typing keeps the spaces whose title or name has what is typed, in any case (**All your spaces** stays), ↓ goes to the first left and ↑ to the last (the field is in the arrows' round, to type again), **Enter** opens it, Esc closes; the field is empty at each opening, and a long menu scrolls under it.
 With several the link itself goes to `/spaces`, the list of your spaces with their member lists (`spacesRoute`, `spaces.html`): what Ctrl+click, **g g**, the phone's tab and a browser without JavaScript get; with one they all go to that space's home, as the line does.
 A page in a space's folder, and Spaces, make it the current module (Groups, which is people, is no module's); the phone's tab bar has the tab too, always under the word Spaces.
@@ -238,7 +237,6 @@ A page in a space's folder, and Spaces, make it the current module (Groups, whic
 With more than five a last line, **All private spaces**, opens the menu of all (`/spaces`, which lists them too, without JavaScript).
 On the strip, which has no such lines, Private itself opens it: the Spaces line's menu, markup, script and styles (`.spaces-menu` with `data-module="private"`), **Private** (the personal space's home) first, then the private spaces A–Z by title, each a lock and its label (`MarkLabel`: its title, with its name where it is also another space's title or Private), leading to its home (`HomeURL`), with the find field over ten; no list at the end and no order by last opened (no second cookie).
 The phone's Private tab opens the same menu; without JavaScript both go to `/private`.
-**In sharing mode there is neither a line for them nor a menu**, and Private stands under Notes as with one, so no private space's title is in the markup; a page of one still shows its own mark.
 
 ### The Tasks link
 
@@ -251,7 +249,6 @@ Its counts are of My tasks (Counts, below).
 Open a list from the list switcher, go to the wiki, click Tasks (the strip's icon, the phone's tab; where the sidebar shows its names, the list's line under My tasks): you are on that list again.
 The link goes to the view of the list switcher `/tasks` showed last in this browser — My tasks, the Inbox, a list or All tasks, without the tab or filter it had; never Updates, which is a page of its own — on every page, the phone's tab bar and **g t** too; the `/tasks` page's own link already names the view it shows.
 It goes to My tasks (a viewer's to All tasks) again in a new browser session, and whenever you no longer see that view there: a list deleted or no longer shared with you.
-In sharing mode it goes there too instead of to a made space's list or a private one, whose address names it (`lastTasksPlace`); a list of the main space it still goes back to, and out of sharing mode to the one you were on.
 A list's address that names no list (`/tasks?list=nosuch`) changes nothing.
 
 How it works: `tasksPage` sets the cookie `zone-tasks-place` (`__Host-zone-tasks-place` over HTTPS: The preference cookies in `docs/spec/security.md`; `rememberTasksPlace` in `go/internal/web/sidebar.go`; a session cookie, `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the switcher's key of the view (`mine`, `inbox`, `list:<ref>`, `all`).
@@ -266,7 +263,6 @@ Your other lists and all tasks are one click from there, in the task app's **lis
 
 **On every view but `/tasks` the section Tasks has My tasks with its due count, and under it the view the Tasks link goes back to** (The Tasks link), where that is another: the Inbox, a list or All tasks, without a number (`tasksLine` in `go/internal/web/sidebar.go`, `nav_tasks` in `templates/partials/sidebar.html`).
 A viewer, and everyone in a wiki without lists, has All tasks in My tasks' place, with the count.
-In sharing mode a made space's list or a private one has no line there, only the main space's, as the Tasks link doesn't go back to it either.
 On `/tasks` the section has the lists (The lists in the sidebar in `docs/spec/tasks.md`), in sharing mode too.
 The Tasks link itself (`.module-link[data-module="tasks"]`) is the strip's icon, and what **g t** follows; where the sidebar shows its names these lines stand for it.
 
@@ -380,7 +376,7 @@ Tests: `tests/test_settings_pages.py`, in a browser `tests/e2e/test_settings.py`
 
 What is for working with others shows only to someone who isn't alone in the wiki: `team` in `go/internal/web/views.go`, true when another user is in the settings, not disabled and not a pending sign-up (a viewer counts: they read and are told); false for a visitor and for no name.
 The page shell carries it (`pageShell.Team`, `<body data-team="1">`), and so do the routes that draw a door themselves.
-Behind it: the **@** chip of the task filter, **Follow** and **Tell…** on a task, **Follow list**, **Discuss…** (Page menu in `docs/spec/rendering.md`), the **By person** tab (never in sharing mode, team or not), the Unassigned line, and the **By** filter of Changes.
+Behind it: the **@** chip of the task filter, **Follow** and **Tell…** on a task, **Follow list**, **Discuss…** (Page menu in `docs/spec/rendering.md`), the **By person** tab, the Unassigned line, and the **By** filter of Changes.
 The assigning doors need someone assignable besides who asks too (`CanAssign`: not a viewer, disabled or pending): the Assignee field, **Assign…** in a task's menu, **a**, and the editor's task settings' Assign.
 What the data holds shows all the same: a task's assignee and followers, an `@name` or `from:` typed into a filter.
 Kept for one alone: **Invite people** for an admin (the way out of being alone), the Groups and Spaces tabs, the search's Where menu.
@@ -403,7 +399,7 @@ So one line of the sidebar is shaded, never two; none on a view of no module (Se
 The **sidebar** (`sidebar` in `templates/partials/sidebar.html`, `nav.sidebar.module-switch`, a landmark named Zonewiki; the phone's tab bar is Modules) stands at the window's left on every view but those before a login (`shell{noActions: true}`: no module links, so no sidebar, and no room kept for it).
 From the top: the logo with the word Zonewiki, leading to `/`, and 🌐 beside it (`.remote-badge`) with `ZONE_ALLOW_REMOTE`; the button that collapses it (`.sidebar-toggle`; Collapsing the sidebar, below); **Search** with its shortcut (`.top-search`, Ctrl+P; `.top-search-key`, `⌘P` on a Mac); **Updates**, a bell with how many things are new (`.top-updates`; Updates, below); then the modules (The order), a line each (`nav_item`), the current one shaded, in sections.
 At its foot: the **user button** (`.top-user`; The user menu), or a public wiki's visitor's **Sign in** (`.top-signin`).
-Wiki is called by the main space's title (its whole title the tooltip), Wiki in sharing mode; who isn't in the main space has no such line.
+Wiki is called by the main space's title (its whole title the tooltip); who isn't in the main space has no such line.
 Its modules and places are what `sidebarOf` gives and nothing else: once per view, in `page`.
 On `/tasks`, and nowhere else, all the task lists stand under Tasks (The lists in the sidebar in `docs/spec/tasks.md`).
 
@@ -431,7 +427,7 @@ The strip has no headings and shows every icon, whatever is folded.
 
 - **Remembered** in the cookie `zone-nav-folded` (`foldCookie`; The preference cookies in `docs/spec/security.md`), for a year: the folded sections' keys (`private`, `spaces`, `tasks`) joined by dots, cleared when none is.
   The server reads it (`navFolded`) and draws the sections folded, so the first paint is right.
-- A section the view doesn't have (Private spaces in sharing mode) keeps its place in the cookie.
+- A section the view doesn't have (Private spaces with none besides the personal one) keeps its place in the cookie.
 - More lists, shut by hand over the list on screen, opens as Tasks is folded, and its find field is emptied, so that list's line stays.
 - Without scripts a heading does nothing; the sections go by the cookie.
 
@@ -520,7 +516,7 @@ The **action bar** (`action_bar` in `templates/partials/modules.html`, `nav.acti
 Navigation and actions apart, so the "new" buttons say what they make instead of a bare +.
 Hidden on desktop (the sidebar).
 At ≤640px it is a bottom tab bar across the full width: Wiki · Tasks · Notes | Note · Task | Search (signed in Wiki · Private | Tasks · Notes | Note · Task | Search, Private with a lock icon, Notes with a small lock at its icon's top right: `.action-lock`),
-icon over label (the Wiki tab's is the logo's drawing as a line icon: the open frame with its small square; it says Wiki whatever the main space's title, which is its tooltip but in sharing mode, and who isn't in the main space has no Wiki tab),
+icon over label (the Wiki tab's is the logo's drawing as a line icon: the open frame with its small square; it says Wiki whatever the main space's title, which is its tooltip, and who isn't in the main space has no Wiki tab),
 the current module in the accent green,
 each at least 44px.
 The Tasks tab's counts stand right of its icon, due above Today, centred on the icon; they may reach a little past the tab's edge, clear of the next tab's icon (at ≤360px, seven tabs ~40px wide, the pills are narrower), and the tabs keep one width, the icons evenly spaced.
@@ -788,12 +784,10 @@ Hidden around the page (`html.sharing` in `style.css`):
 
 Task lists are named as ever, whosever space they are in: in the list switcher on `/tasks`, on cards, By list, in a page's box and in a `[[task:ID]]` chip (The list switcher in `docs/spec/tasks.md`).
 
-No space is named around the page either (`shellSpaces`, `shareOffer` in `go/internal/web/views.go`, `sidebarOf` in `sidebar.go`): the Spaces line says All your spaces and opens no menu (The Spaces line), the Wiki line says Wiki, not the main space's title, the Private line opens none either (The Private line), search's Where offers no space, the body has no `data-space-order` (a view of tasks over several spaces then orders the made spaces by name), and the ⋯ menu has no **Move to space…** (its dialog lists the spaces you write in; **Make shared…**, which names the main space alone, stays).
-The page on screen still names its own space: the row above its title, its breadcrumb.
-What you open on purpose still names your spaces, and its data is in the page before you open it: `/spaces`, `/tasks` (a list's own page, its list switcher, the tasks' cards and dialogs), the For field of a new page, an import and a new task list, a note's Append to page and Move to wiki, and what you search for.
+Users and spaces are named as ever too, a name being no content: in the sidebar and its menus, in search's Where, on `/spaces`, the private ones included, in the people to assign a task to and By person, and in what an upload is refused with.
+The ⋯ menu alone has no **Move to space…** then, whose question may name pages (`shareOffer` in `go/internal/web/views.go`; **Make shared…** stays).
 A page not for sharing isn't named in Changes or a page's history by the message or source of a commit that changed others (Changes in `docs/spec/rendering.md`).
-A refusal of the tasks' API, of Undo in Changes, of Restore in Deleted Pages and of a commit in Uncommitted Changes reads the same with sharing mode on and off: it names the user, the space, the task list or the tag it is about, since names are no content.
-An upload's refusal still names no space while sharing (`uploadReadOnlySaid` in `go/internal/web/uploadsweb.go`).
+A refusal of the tasks' API, of Undo in Changes, of Restore in Deleted Pages, of a commit in Uncommitted Changes and of an upload reads the same with sharing mode on and off: it names the user, the space, the task list or the tag it is about, since names are no content.
 Two things stay unsaid while sharing: why Changes couldn't undo (`undo_refused`), as its reason may name a page, and which file not for sharing Commit All couldn't commit (Pages not for sharing, below).
 
 The search modal lists nothing until something is typed (no recent pages, no Recently visited; nothing for ↑/↓ or the preview to reach), and the editor's `[[` page and task completion, and the visual editor's link dialog, wait for two letters.

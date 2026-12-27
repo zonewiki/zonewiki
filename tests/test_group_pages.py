@@ -993,27 +993,21 @@ def test_the_spaces_menu_takes_from_the_cookie_only_the_askers_spaces(client, wi
     assert with_hers == _menu(client)
 
 
-def test_sharing_mode_names_no_space_around_the_page(client, wiki):
-    """Sharing mode hides what shows other pages around the page: the pill
-    says Spaces and leads to the list of them, with no menu, no tooltip of
-    a space and no space in the search's Where or the tasks' order; the
-    page on screen still names its own space."""
+def test_sharing_mode_names_the_spaces_around_the_page(client, wiki):
+    """A space's name is no content: the menu of them in its order, search's
+    Where and the tasks' order are as with sharing off."""
     _spaces(wiki, orchard="title = Moonlit quince\nmembers = alice:writes\n")
     sign_in(client, "alice")
     client.set_cookie(RECENT, "orchard.dev")
+
+    def named():
+        body = html.unescape(client.get("/page/main/plans", headers=HOST).get_data(as_text=True))
+        return (_switcher(client), re.findall(r'<option value="(?:dev|orchard)">👥[^<]*', body),
+                re.findall(r'data-space-order="[^"]*"', body))
+    off = named()
+    assert "quince" in str(off[0]) and len(off[1]) == 2 and off[2]
     client.set_cookie("zone-sharing", "1")
-    for slug in ("main/plans", DIARY):
-        body = html.unescape(client.get(f"/page/{slug}", headers=HOST).get_data(as_text=True))
-        assert "orchard" not in body and "quince" not in body.lower(), slug
-        assert "spaces-menu" not in body and "data-space-order" not in body and '<option value="dev">' not in body
-        assert 'href="/spaces" class="module-link" data-module="spaces" title="Your spaces"' in body
-    assert crumbs(body).startswith(f"› [people Shared] dev › Diary {SECRET}")             # the page's own space
-    _spaces(wiki, orchard="title = Moonlit quince\nmembers = bob:owns\n")      # one space: not called by it
-    assert _switcher(client)[0] == ("All your spaces", [])
-    body = client.get("/page/main/plans", headers=HOST).get_data(as_text=True)
-    assert "/groups/dev" not in body and 'title="dev:' not in body
-    client.delete_cookie("zone-sharing")
-    assert _switcher(client)[0] == ("dev", [])
+    assert named() == off
 
 
 def test_signing_out_or_in_clears_what_this_browser_remembers(client, wiki):
