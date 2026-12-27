@@ -16,7 +16,9 @@ import (
 	"zonewiki/internal/storage"
 )
 
-const moveRewrittenSummary = ": as ticket #12 says"
+// moveRewrittenSummary: a summary sharing mode doesn't tell, where
+// main/secret/ is not for sharing.
+const moveRewrittenSummary = ": as main/secret/plan says"
 
 // moveRewrittenPage: a page whose text its move changes: it links to
 // itself, by its whole name.
@@ -54,6 +56,7 @@ func moveRewrittenRow(t *testing.T, cn *Pages, user string, sharing bool, slug s
 func TestAMoveThatRewritesItsPageIsToldAsAMoveOnEveryStore(t *testing.T) {
 	moveTopOnEveryStore(t, func(t *testing.T, wiki func(t *testing.T, pages map[string]string) *Pages) {
 		cn := wiki(t, map[string]string{moveTopFrom + "/j": "# J\n", "main/one": moveRewrittenPage("main/one"), "main/open": moveRewrittenPage("main/open")})
+		cn.Current.Store(noshareSwapTo(cn, []string{"main/secret/"}))
 		ph := sharedtest.HoldPages(t, cn)
 		for _, m := range [][2]string{{"main/one", "main/two"}, {"main/open", "dev/came"}} {
 			moveRewrittenMove(t, cn, ph, m[0], m[1])

@@ -3,10 +3,37 @@ package access
 // Which texts name a page sharing mode hides (Unsaid.Page).
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/history"
+	"zonewiki/internal/store/storetest"
 )
+
+// listsUnsaidAccess: a wiki with the spaces main and dev.
+func listsUnsaidAccess(t *testing.T) *Access {
+	t.Helper()
+	ac := testAccess(t, nil)
+	putTestFile(t, ac, "main/_tasks/lists.json", `{"lists": []}`+"\n")
+	putTestFile(t, ac, "dev/_tasks/lists.json", `{"lists": []}`+"\n")
+	configAccessTake(t, ac, storetest.EntriesUser("alice", "groups = dev\n")+storetest.EntriesUser("bob", ""))
+	return ac
+}
+
+// sourceAnchorShows: a door that shows every page but bob's and, not for
+// sharing, those of main/secret/ and main/r&d/ (as the setting's folders
+// are asked, themselves too) and, by a tag, four pages of main.
+func sourceAnchorShows(rel string) bool {
+	for _, folder := range []string{"main/secret", "main/r&d", "~/bob"} {
+		if strings.HasPrefix(rel, folder+"/") || rel == folder+".md" {
+			return false
+		}
+	}
+	return !slices.Contains([]string{"main/tagged.md", "main/Tagged.md", "main/a&b.md", "main/how to quit.md"}, rel)
+}
+
+// sourceAnchorSeen: the files of a commit in main.
+var sourceAnchorSeen = []history.FileChange{{Path: "main/plan.md", Kind: 'M'}}
 
 // namedPagesSaid: want of each text, asked of a commit of files, in sharing
 // mode; out of it none is unsaid, and nothing asked.
@@ -94,7 +121,54 @@ func TestATextNamesAHiddenPage(t *testing.T) {
 		"~/bob/home/x":                                                  true,
 		"~/bob":                                                         true,
 		"Update main/plan: from main/secret/plan and main/tagged":       true,
+		// With an anchor.
+		"main/secret/plan#part":                             true,
+		"main/plan#a, main/secret/plan":                     true,
+		"main/plan#%25252525256cayoffs":                     true, // can't be decoded whole
+		"https://example.org/%25252525256ca#part":           true,
+		"https://zone.example/main/secret/plan#x":           true,
+		"https://zone.example/main/secret/#x":               true,
+		"https://zone.example/~/bob/home/plan#x":            true,
+		"https://zone.example/page/main/r&d/plan#x":         true,
+		"https://zone.example/page/main/r%26d/plan#x":       true,
+		"https://zone.example/page/main//secret/plan#x":     true,
+		"https://zone.example/page/main/./secret/plan#x":    true,
+		"https://zone.example/page/main/x/../secret/plan#x": true,
+		"https://zone.example/page/main/tagged#x":           true,
+		"https://zone.example/page/secret/plan#x":           true,
 	})
+}
+
+// A source is one address: a name in it may hold spaces. One that names no
+// hidden page is said, a list's too.
+func TestASourceNamesAHiddenPage(t *testing.T) {
+	t.Parallel()
+	ac := listsUnsaidAccess(t)
+	on, off := ac.ListsUnsaid(AsUser("alice"), true), ac.ListsUnsaid(AsUser("alice"), false)
+	for source, want := range map[string]bool{
+		"main/how to quit#x":                       true,
+		"main/how to quit":                         true,
+		"main/tagged for a bug":                    true,
+		"main/secret/plan#part":                    true,
+		"main/my page#x":                           false,
+		"main/my%20page#heading-2":                 false,
+		"main/page":                                false,
+		"/main/page.md#heading":                    false,
+		"main/plan#a and more":                     false,
+		"https://zone.example/main/page#heading":   false,
+		"https://zone.example/page/main/page.md#x": false,
+		"https://example.org/a/b?c=d&e=f#L10":      false,
+		"main/page#layoffs":                        false,
+		"#layoffs":                                 false,
+		"/tasks?list=layoffs":                      false,
+	} {
+		if got := on.Source(source, sourceAnchorSeen, sourceAnchorShows); got != want {
+			t.Errorf("the source %q is unsaid: %v, want %v", source, got, want)
+		}
+		if off.Source(source, sourceAnchorSeen, sourceAnchorShows) {
+			t.Errorf("the source %q is unsaid out of sharing mode", source)
+		}
+	}
 }
 
 // A name with signs in it is read whole where it is the commit's own, and a

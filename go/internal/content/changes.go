@@ -135,7 +135,7 @@ func changesSplits(past *access.PastSeer, entries []history.LogEntry, of history
 				known[c.Path] = false
 			}
 		}
-		if splits[i] = splitOf(past, of.Sharing, e, known); splits[i].AsksRenames() || unsaid.Text(e.Msg) || unsaid.Page(e.Msg, splits[i].Seen, now) {
+		if splits[i] = splitOf(past, of.Sharing, e, known); splits[i].AsksRenames() || unsaid.Page(e.Msg, splits[i].Seen, now) {
 			asks = append(asks, e.Sha)
 		}
 	}

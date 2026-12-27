@@ -25,7 +25,6 @@ package commitwords
 
 import (
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 )
@@ -407,12 +406,6 @@ var saidWordings = []Word{
 // commit that may be of w's kind, also one written by hand.
 func (w Word) StartsLike(subject string) bool {
 	return strings.HasPrefix(subject, strings.Split(w.words, "%s")[0])
-}
-
-// SaysList: subject starts as one of the wordings that name a list
-// (StartsLike).
-func SaysList(subject string) bool {
-	return slices.ContainsFunc(saidWordings, func(w Word) bool { return slices.Contains(w.slots, aList) && w.StartsLike(subject) })
 }
 
 // says: a label that is these words whatever the slots.

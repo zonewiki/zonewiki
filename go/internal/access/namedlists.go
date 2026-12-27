@@ -5,20 +5,14 @@
 package access
 
 import (
-	"context"
 	"html"
 	"net/url"
-	"path"
 	"regexp"
-	"slices"
 	"strings"
-	"sync"
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/history"
 	"zonewiki/internal/place"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -150,183 +144,6 @@ func mayNameList(msg string) bool {
 		}
 	}
 	return false
-}
-
-// Unsaid: which texts of a commit sharing mode doesn't let its reader's
-// screen say, as they name a list hidden there (ListsUnsaid; Text) or a
-// page (Page): a message is asked both, a source Source. The zero value
-// says none that names a list, and is asked of no page.
-type Unsaid struct {
-	off    bool                  // out of sharing mode: every text is said
-	unread bool                  // a registry can't be read: no list is said
-	shown  map[string]bool       // the lists' names in small letters: whether each is shown
-	kept   func(key string) bool // a key is one of the wiki's places (storeOrSpace)
-	there  func(rel string) bool // the wiki has the page rel now
-}
-
-// ListsUnsaid: Unsaid of user's screen, by the registries as they are now,
-// read once: of the lists a text names (listNamings) any but one user sees.
-// A name no list has now (renamed or deleted since) is unsaid, and so is
-// every list while a registry can't be read. Out of sharing mode none is.
-func (ac *Access) ListsUnsaid(user Asker, sharing bool) Unsaid {
-	if !sharing {
-		return Unsaid{off: true}
-	}
-	u := Unsaid{shown: map[string]bool{}, kept: ac.historyKeeps(), there: thereIn(ac.PageStore())}
-	for _, owner := range ac.TaskFiles.Owners(user) {
-		reg, err := ac.TaskFiles.ReadListsStrict(owner)
-		if err != nil {
-			u.unread = true
-			return u
-		}
-		for _, l := range reg.Lists {
-			name := strings.ToLower(l.Name)
-			was, known := u.shown[name]
-			u.shown[name] = (was || !known) && ac.SeesTasksAt(user, ac.OwnerPlace(owner))
-		}
-	}
-	return u
-}
-
-// thereIn: whether pages has the page rel; not where it can't say.
-func thereIn(pages storage.Pages) func(rel string) bool {
-	return func(rel string) bool {
-		there, err := storage.Exists(context.Background(), pages, rel)
-		return there && err == nil
-	}
-}
-
-// historyKeeps: whether a key names one of the wiki's places
-// (storeOrSpace, of the stores as they are now).
-func (ac *Access) historyKeeps() func(key string) bool {
-	keeps := sync.OnceValue(func() func(string) bool {
-		stores := map[storage.StoreKey]bool{}
-		for _, k := range ac.HistoryKeys() {
-			stores[k] = true
-		}
-		return ac.storeOrSpace(stores)
-	})
-	return func(key string) bool { return keeps()(key) }
-}
-
-// Text: text names a list that isn't said.
-func (u Unsaid) Text(text string) bool {
-	switch {
-	case u.off:
-		return false
-	case u.unread:
-		return mayNameList(text)
-	}
-	return slices.ContainsFunc(listTexts(text), func(text string) bool {
-		return slices.ContainsFunc(listNamings(text), func(rest string) bool {
-			hidden, known := u.word(rest)
-			return hidden || !known
-		})
-	})
-}
-
-// word: whether the word rest starts with may mean a hidden list, and
-// whether it means one at all (an empty one means none, and is known).
-func (u Unsaid) word(rest string) (hidden, known bool) {
-	// The whole word: a name may hold what ends one elsewhere (listLetter),
-	// "hr.layoffs" beside a list "hr".
-	word := rest
-	if end := strings.IndexFunc(rest, unicode.IsSpace); end >= 0 {
-		word = rest[:end]
-	}
-	// A name may end as a sentence does ("q4?"): the word may mean a list
-	// called as it is or as any cut of its closing marks, and none of these
-	// may hide.
-	known = word == ""
-	for cut := word; cut != ""; cut = cut[:len(cut)-1] {
-		shown, is := u.shown[cut]
-		if is && !shown {
-			return true, true
-		}
-		known = known || is
-		if !strings.ContainsRune(".,:;!?)]\"'", rune(cut[len(cut)-1])) {
-			break
-		}
-	}
-	return false, known
-}
-
-// Source: source, where a commit's text is from, isn't said: it names a
-// page the door doesn't show (Page, whose seen and shows these are) or a
-// list, as Text has it. But the anchor of an address (anchorOf) is no
-// list's name where it is a single heading's (headingRE) and none of a
-// hidden list stands in it (namesHidden); any other "#", or that of a
-// source cut off at its end (history.SourceMax), is judged as in a text.
-func (u Unsaid) Source(source string, seen []history.FileChange, shows func(rel string) bool) bool {
-	if u.Page(source, seen, shows) {
-		return true
-	}
-	if !u.Text(source) {
-		return false
-	}
-	address, anchor, _ := strings.Cut(source, commitwords.ListMark)
-	read, _ := place.PercentDecoded(anchor) // Page refused one it can't decode
-	return u.unread || !headingRE.MatchString(read) || utf8.RuneCountInString(source) >= history.SourceMax ||
-		u.namesHidden(read) || u.Text(address) || !u.anchorOf(address, shows)
-}
-
-// headingRE: a heading's anchor, decoded.
-var headingRE = regexp.MustCompile(`^[\p{L}\p{N}_.-]+$`)
-
-// namesHidden: a hidden list's name stands in anchor, bounded by no letter
-// or digit, its other signs read as any an anchor may have for them
-// ("hr-layoffs" is the list "hr.layoffs", "q4" the list "q4?").
-func (u Unsaid) namesHidden(anchor string) bool {
-	words := func(s string) string {
-		return "-" + strings.Join(strings.FieldsFunc(place.FoldName(strings.ToLower(s)), notNameRune), "-") + "-"
-	}
-	in := words(anchor)
-	for name, shown := range u.shown {
-		if w := words(name); !shown && w != "--" && strings.Contains(in, w) {
-			return true
-		}
-	}
-	return false
-}
-
-// notNameRune: r is no letter and no digit.
-func notNameRune(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }
-
-// webAddressRE: a whole web address, what follows its scheme.
-var webAddressRE = regexp.MustCompile(`(?i)^https?://(\S+)$`)
-
-// tasksWordRE: "tasks" as a word: a web address with one may be of the
-// Tasks page or its API, whose lists a "#" may name.
-var tasksWordRE = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])tasks(?:$|[^\p{L}\p{N}])`)
-
-// pagePathRE: what follows "/page/" in a web address's path.
-var pagePathRE = regexp.MustCompile(`(?i)^[^?]*?/page/([^?]*)`)
-
-// anchorOf: a "#" after address starts an anchor: address, which names no
-// page the door doesn't show (Page), is a page the wiki has and the door
-// shows, or a web address without "tasks" as a word whose path, where it
-// goes on after "/page/", is such a page there (one of before the wiki's
-// format is not). One that ends in "&" (the "#" is an HTML character
-// reference's) is none.
-func (u Unsaid) anchorOf(address string, shows func(rel string) bool) bool {
-	read, _ := place.PercentDecoded(address)
-	if strings.HasSuffix(address, "&") || strings.HasSuffix(read, "&") {
-		return false
-	}
-	isPage := func(rel string) bool {
-		rel = strings.TrimSuffix(rel, ".md")
-		_, _, ok := place.CleanStoreOf(rel)
-		return ok && u.there(rel) && shows(rel+".md")
-	}
-	web := webAddressRE.FindStringSubmatch(read)
-	if web == nil {
-		return isPage(strings.TrimPrefix(read, "/"))
-	}
-	if tasksWordRE.MatchString(web[1]) {
-		return false
-	}
-	page := pagePathRE.FindStringSubmatch(strings.ReplaceAll(web[1], `\`, "/"))
-	return page == nil || isPage(path.Clean(page[1]))
 }
 
 // cutEscapeRE: what a cut leaves of an escape at a text's end ("caf%C3%A",

@@ -84,10 +84,11 @@ func TestMoveRowPerReader(t *testing.T) {
 }
 
 // The summary of a move whose both sides its reader sees goes with it
-// where it names a list sharing mode hides, and stays otherwise.
+// where it names a page sharing mode hides, and stays otherwise.
 func TestMoveRowSummaryInSharingMode(t *testing.T) {
 	pg := movedAcrossWiki(t, map[string]string{"main/a": "# A\n"})
 	moveRowsMoveA(t, pg)
+	pg.Settings().NoshareFolder = []string{"main/secret/"}
 	alice := access.AsUser("alice")
 	log, err := pg.PageLog(alice, true, filepath.Join(pg.Cfg.Data, "dev", "a.md"))
 	if err != nil || len(log) == 0 {
@@ -99,8 +100,8 @@ func TestMoveRowSummaryInSharingMode(t *testing.T) {
 		summary, want string
 		sharing       bool
 	}{
-		{": for #layoffs", moved + ": for #layoffs", false},
-		{": for #layoffs", moved, true},
+		{": from main/secret/plan", moved + ": from main/secret/plan", false},
+		{": from main/secret/plan", moved, true},
 		{": for the team", moved + ": for the team", true},
 	} {
 		m := history.CommitMarkOfMessage(movedAcrossHeadOf(t, pg, "dev", e.Sha))

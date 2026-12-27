@@ -1,7 +1,7 @@
 package content
 
-// Changes and a page's history in sharing mode name no list that isn't
-// there now (What a commit says to whom in docs/spec/rendering.md).
+// Changes and a page's history in sharing mode name no page not for
+// sharing (What a commit says to whom in docs/spec/rendering.md).
 
 import (
 	"path/filepath"
@@ -28,122 +28,38 @@ func sharingListsSaid(t *testing.T, cn *Content, sharing bool) (changes, log str
 	return changes, log
 }
 
-// A list renamed since, and one deleted since: no
-// row names them there, nor quotes their commits; a shown list's rows are
-// as ever, and all of them out of sharing mode.
-func TestSharingNamesNoHiddenListInTheHistory(t *testing.T) {
+// Lists' names are said in sharing mode: a list's own commit, a page's
+// message and its source read as written.
+func TestSharingNamesListsInTheHistory(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	ph := sharedtest.HoldPages(t, cn)
-	alice := access.AsUser("alice")
-	for _, name := range []string{"layoffs", "doomed", "board"} {
-		mustList(t, ph, cn, "alice", name, false)
-	}
-	for _, name := range []string{"layoffs", "board"} {
-		if err := cn.SetListSettingsOp(alice, name, map[string]string{"keep": "1"}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	page := "# Plan\n\n[[tasks: list=layoffs]]\n"
-	pastContentWriteWikiFiles(t, cn, "Update main/plan: for #board", "main/plan.md", page)
-	page += "\nMore.\n"
-	pastContentWriteWikiFiles(t, cn, "Update main/plan: for #layoffs\n\nAssistant: Claude\nSource: https://zone.example/tasks?list=layoffs", "main/plan.md", page)
-	pastContentWriteWikiFiles(t, cn, "Undo 1234567: Create list #doomed", "main/other.md", "# Other\n")
-	if _, err := cn.RenameListOp(ph, alice, "layoffs", "reorg", ""); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := cn.DeleteListOp(ph, alice, "doomed", "", false, "", ""); err != nil {
-		if _, err := cn.DeleteListOp(ph, alice, "doomed", "", false, sharedtest.AskDigest(t, err), ""); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for _, sharing := range []bool{false, true, false} {
-		changes, log := sharingListsSaid(t, cn, sharing)
-		for _, said := range []string{"Create list #layoffs", "Change the settings of list #layoffs", "Rename list #layoffs to #reorg",
-			"Delete list #doomed", "Undo 1234567: Create list #doomed", "Update main/plan: for #layoffs", "tasks?list=layoffs"} {
-			if strings.Contains(changes, said) == sharing {
-				t.Errorf("sharing %v, %q in Changes:\n%s", sharing, said, changes)
-			}
-		}
-		for _, said := range []string{"Create list #board", "Change the settings of list #board", "Update main/plan: for #board"} {
-			if !strings.Contains(changes, said) {
-				t.Errorf("sharing %v, no %q in Changes:\n%s", sharing, said, changes)
-			}
-		}
-		for _, said := range []string{"Rename list #layoffs to #reorg", "for #layoffs", "tasks?list=layoffs"} {
-			if strings.Contains(log, said) == sharing {
-				t.Errorf("sharing %v, %q in the page's history:\n%s", sharing, said, log)
-			}
-		}
-		if !strings.Contains(log, "Update main/plan: for #board") {
-			t.Errorf("sharing %v, the shown list isn't in the page's history:\n%s", sharing, log)
-		}
-		if !sharing {
-			continue
-		}
-		for _, hidden := range []string{"layoffs", "reorg", "doomed"} {
-			if strings.Contains(changes+log, hidden) {
-				t.Errorf("sharing names %s:\n%s\n%s", hidden, changes, log)
-			}
-		}
-		// A list's own commit says that a list changed; another's reads by
-		// the files it changed.
-		if want := access.MsgListChangedHidden.With().String() + " | \n"; !strings.HasPrefix(log, want) || !strings.Contains(changes, want) {
-			t.Errorf("no %q:\n%s\n%s", want, changes, log)
-		}
-		if !strings.Contains(log, "Update main/plan | a private page\n") || !strings.Contains(changes, "Create main/other | \n") {
-			t.Errorf("a page's commit that names a hidden list:\n%s\n%s", changes, log)
-		}
+	mustList(t, sharedtest.HoldPages(t, cn), cn, "alice", "layoffs", false)
+	pastContentWriteWikiFiles(t, cn, "Update main/plan: for #layoffs\n\nAssistant: Claude\nSource: https://zone.example/tasks?list=layoffs", "main/plan.md", "# Plan\n")
+	changes, log := sharingListsSaid(t, cn, true)
+	row := "Update main/plan: for #layoffs | https://zone.example/tasks?list=layoffs\n"
+	if !strings.HasPrefix(changes, row) || !strings.HasPrefix(log, row) || !strings.Contains(changes, "Create list #layoffs | \n") {
+		t.Errorf("sharing, want %q and the list's own commit in:\n%s\n%s", row, changes, log)
 	}
 }
 
-// A page's rename whose summary has a "#" word reads as a rename in sharing
-// mode too, without the summary: in Changes and at both names.
+// A page's rename whose summary names a hidden page reads as a rename in
+// sharing mode too, without the summary: in Changes and at both names.
 func TestSharingTellsARenameWithoutItsSummary(t *testing.T) {
 	t.Parallel()
-	cn := importOpContent(t)
+	cn := sharingPagesContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
 	pastContentWriteWikiFiles(t, cn, "Create main/one", "main/one.md", "# One\n\nSome text of the page.\n")
-	if _, _, err := cn.RenamePageOp(ph, alice, "main/one", "main/two", ": as ticket #12 says", ""); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, "main/one", "main/two", ": as main/secret/plan says", ""); err != nil {
 		t.Fatal(err)
 	}
-	for sharing, want := range map[bool]string{false: "Rename main/one to main/two: as ticket #12 says", true: "Rename main/one to main/two"} {
+	for sharing, want := range map[bool]string{false: "Rename main/one to main/two: as main/secret/plan says", true: "Rename main/one to main/two"} {
 		if got := plaintest.Must(cn.WikiChanges(alice, history.ChangesOf{Sharing: sharing}, 1)); len(got) != 1 || got[0].Msg != want {
 			t.Errorf("sharing %v, Changes: %+v, want %q", sharing, got, want)
 		}
 		for _, page := range []string{"one.md", "two.md"} {
 			if got := plaintest.Must(cn.PageLog(alice, sharing, filepath.Join(cn.Cfg.Data, "main", page))); len(got) == 0 || got[0].Msg != want {
 				t.Errorf("sharing %v, the history of %s: %+v, want %q", sharing, page, got, want)
-			}
-		}
-	}
-}
-
-// A source's anchor is no list's name: in sharing mode both doors show the
-// source of a shown page or an outside address with its anchor, and still
-// not a view of a list not there, nor an anchor on a page they hide.
-func TestSharingShowsASourceWithItsAnchor(t *testing.T) {
-	t.Parallel()
-	cn := importOpContent(t)
-	cn.Settings().NoshareFolder = []string{"main/secret/"}
-	pastContentWriteWikiFiles(t, cn, "Create main/source", "main/source.md", "# Source\n\n## Part\n")
-	pastContentWriteWikiFiles(t, cn, "Create main/secret/plan", "main/secret/plan.md", "# Plan\n\n## Part\n")
-	page := "# Plan\n"
-	for source, said := range map[string]string{
-		"main/source#part":                           "main/source#part",
-		"https://example.org/x#part":                 "https://example.org/x#part",
-		"main/source#layoffs":                        "main/source#layoffs",
-		"main/secret/plan#part":                      "a private page",
-		"https://zone.example/main/secret/plan#part": "a private page",
-		"/tasks?list=layoffs#part":                   "a private page",
-	} {
-		page += "\nMore.\n"
-		pastContentWriteWikiFiles(t, cn, "Say more\n\nAssistant: Claude\nSource: "+source, "main/plan.md", page)
-		for sharing, want := range map[bool]string{false: source, true: said} {
-			changes, log := sharingListsSaid(t, cn, sharing)
-			if row := "Say more | " + want + "\n"; !strings.HasPrefix(changes, row) || !strings.HasPrefix(log, row) {
-				t.Errorf("sharing %v, the source %s, want %q first in:\n%s\n%s", sharing, source, row, changes, log)
 			}
 		}
 	}
@@ -182,6 +98,10 @@ func TestSharingNamesNoHiddenPageInTheHistory(t *testing.T) {
 		{"Say more", "https://zone.example/page/main/how%20to%20quit", "Say more", "a private page"},
 		{"Update main/plan: from https://zone.example/page/main/how%20to%20quit", "", "Update main/plan", ""},
 		{"Say more", "https://example.org/x?u=https://example.org/y", "Say more", "https://example.org/x?u=https://example.org/y"},
+		{"Say more", "main/secret/plan#part", "Say more", "a private page"},
+		{"Say more", "https://zone.example/main/secret/plan#part", "Say more", "a private page"},
+		{"Say more", "main/how to quit#part", "Say more", "a private page"},
+		{"Say more", "main/plan#part", "Say more", "main/plan#part"},
 		{"Say more", "main/plan", "Say more", "main/plan"},
 		{"Say more", "https://example.org/a/b?c=d#part", "Say more", "https://example.org/a/b?c=d#part"},
 		{"Update main/plan: from main/secret/plan", "", "Update main/plan", ""},

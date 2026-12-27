@@ -164,10 +164,9 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 // other side; anyone else the part's own words, of their side alone (as
 // written, or partSaid's "Moved “a” out of this space", "Moved in from
 // another space").
-// In sharing mode a message or source that names a list hidden there, or
-// a page the door doesn't show now (unsaid: ListsUnsaid), isn't told: a
-// list's own commit reads "A list changed", any other Zonewiki's words,
-// the source "a private page".
+// In sharing mode a message or source that names a page the door doesn't
+// show now (unsaid) isn't told: the message reads Zonewiki's words, the
+// source "a private page".
 // What decides an undo of the commit (its mark's Move, Step and
 // SequenceUnreadable, read from its message) is kept whatever is
 // cleared for the reader.
@@ -191,20 +190,14 @@ func (pg *Pages) CommitSaid(user access.Asker, shown func(sha, path string) bool
 		} else {
 			m.Source = pg.HideSourceNames(user, m.Source, seen...)
 		}
-		if !ownWords || len(across) == 0 {
-			said := pg.HideCommitNames(user, v, msg, unlisted, seen...)
-			switch {
-			case !namesPage && !unsaid.Text(said):
-				return said
-			case commitwords.SaysList(msg):
-				return access.MsgListChangedHidden.With().String()
-			}
+		if !namesPage && (!ownWords || len(across) == 0) {
+			return pg.HideCommitNames(user, v, msg, unlisted, seen...)
 		}
 	}
 	said := pg.partSaid(v, split.Seen, rn, mv)
 	if split.Told() {
 		*m = untold(*m)
-	} else if !namesPage && !unsaid.Text(msg) { // sees all of it, and where it went or came from
+	} else if !namesPage { // sees all of it, and where it went or came from
 		said += pg.HideCommitNames(user, v, rest, unlisted, seen...)
 	}
 	m.Across = mv.link(across)

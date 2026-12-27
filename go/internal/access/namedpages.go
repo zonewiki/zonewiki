@@ -8,10 +8,12 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/history"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 )
 
 // pageAddress: what an address of a page has before its name.
@@ -20,6 +22,40 @@ const pageAddress = "page/"
 // namesAsked: how many names a text is asked of at most (two questions
 // each): one that may name more is unsaid.
 const namesAsked = 64
+
+// Unsaid: which texts of a commit sharing mode doesn't let its reader's
+// screen say, as they name a page or folder hidden there: a message is
+// asked Page, a source Source.
+type Unsaid struct {
+	off  bool                  // out of sharing mode: every text is said
+	kept func(key string) bool // a key is one of the wiki's places (storeOrSpace)
+}
+
+// ListsUnsaid: Unsaid of a screen in sharing mode or not, by the wiki's
+// places as they are now, read once.
+func (ac *Access) ListsUnsaid(_ Asker, sharing bool) Unsaid {
+	return Unsaid{off: !sharing, kept: ac.historyKeeps()}
+}
+
+// historyKeeps: whether a key names one of the wiki's places
+// (storeOrSpace, of the stores as they are now).
+func (ac *Access) historyKeeps() func(key string) bool {
+	keeps := sync.OnceValue(func() func(string) bool {
+		stores := map[storage.StoreKey]bool{}
+		for _, k := range ac.HistoryKeys() {
+			stores[k] = true
+		}
+		return ac.storeOrSpace(stores)
+	})
+	return func(key string) bool { return keeps()(key) }
+}
+
+// Source: source, where a commit's text is from, isn't said: Page, asked
+// of it as written and as one address, whose name may hold spaces
+// ("main/how to quit#part").
+func (u Unsaid) Source(source string, seen []history.FileChange, shows func(rel string) bool) bool {
+	return u.Page(source, seen, shows) || u.Page(strings.ReplaceAll(source, " ", "%20"), seen, shows)
+}
 
 // Page: text names a page or folder the door doesn't show (shows, of a file
 // as it is now), so that it isn't said in sharing mode: by its path, in an
