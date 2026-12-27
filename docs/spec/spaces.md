@@ -578,9 +578,11 @@ The question adds, where it is so (`deleteAsk`, `TestTheQuestionBeforeADeletionO
 |---|---|
 | a made space | "Its name stays taken. The name and the log of who was in it stay on the server, where only admins can look." |
 | the wiki is kept in the SQLite store | "A change made at once in it and in another space stays in the other's history, but says only "Change files" from then on." |
-| `.zone/archive/before-format-4` is there, or whether it is can't be told | "The copy of the wiki from before its change of format may still hold its older history; whoever runs the server can delete that copy." |
+| `.zone/archive/before-format-4` is there | "The copy of the wiki from before its change of format may still hold its older history; whoever runs the server can delete that copy." |
 | its user is removed | "Until you delete it, a user added again under the name alice gets it back." |
 | always, last | "Type garden to delete it.", for a home its user's name |
+
+Where whether that copy is there can't be told, nothing is asked or deleted: "The shed isn't deleted, and nothing changed. The server log says why: ask whoever runs this wiki to look at it.", as for a newest version that can't be told (`TestADeletionThatCantLookForTheOldCopyIsRefused`).
 
 The operation is `DeleteSpaceOp` in `go/internal/spaces/spaceerase.go`; its door is `spaceDeleteRoute` in `go/internal/web/spacesweb.go`.
 It is of a closed space, or of a removed user's:

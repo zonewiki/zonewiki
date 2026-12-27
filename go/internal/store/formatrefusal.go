@@ -123,10 +123,9 @@ func formatArchiveLeft(dir string, n int) error {
 }
 
 // FormatArchiveKept: the copy of the wiki from before its change of format
-// (formatArchiveName) is there, or whether it is can't be told.
-func (st *Store) FormatArchiveKept() bool {
-	there, err := formatTrace(filepath.Join(StateDirIn(st.Cfg.Data), filepath.FromSlash(formatArchiveName)))
-	return there || err != nil
+// (formatArchiveName) is there; an error where that can't be told.
+func (st *Store) FormatArchiveKept() (bool, error) {
+	return formatTrace(filepath.Join(StateDirIn(st.Cfg.Data), filepath.FromSlash(formatArchiveName)))
 }
 
 // newerFormat: why a wiki in format n, above ReposFormat, isn't opened:

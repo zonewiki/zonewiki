@@ -325,3 +325,35 @@ func TestASpaceWhoseNewestVersionCantBeToldIsntDeleted(t *testing.T) {
 		t.Errorf("mended: %v", err)
 	}
 }
+
+// Whether the copy from before the change of format is there can't be
+// told: the space isn't deleted, whether asked or answered with a yes, and
+// the reason is the log's, not that something changed since the question.
+func TestADeletionThatCantLookForTheOldCopyIsRefused(t *testing.T) {
+	wk, folder := deleteWiki(t, false, "shed")
+	archive := wk.StatePath("archive")
+	refused := func(when string, err error, said string) {
+		t.Helper()
+		deleteRefusedAs(t, wk, false, err, msgSpaceNotDeleted.With("The shed").String(), folder)
+		if !strings.Contains(said, "the space shed isn't deleted for good") || !strings.Contains(said, "before-format-4 can't be looked for") {
+			t.Errorf("%s, the log: %q", when, said)
+		}
+	}
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		alice := access.AsUser("alice")
+		_, err := wk.DeleteSpaceOp(ph, alice, "shed", "", "", deleteSearch)
+		var ask *shared.AskError
+		if !errors.As(err, &ask) {
+			t.Fatalf("not asked: %v", err)
+		}
+		mustDo(t, os.WriteFile(archive, nil, 0o600)) // a file in the folder's place
+		said := plaintest.StderrOf(t, func() { _, err = wk.DeleteSpaceOp(ph, alice, "shed", "shed", ask.Digest(), deleteSearch) })
+		refused("after the yes", err, said)
+		said = plaintest.StderrOf(t, func() { _, err = wk.DeleteSpaceOp(ph, alice, "shed", "", "", deleteSearch) })
+		refused("asked", err, said)
+	})
+	mustDo(t, os.Remove(archive))
+	if _, err := deleteYes(t, wk, "alice", "shed", "shed"); err != nil {
+		t.Errorf("mended: %v", err)
+	}
+}
