@@ -44,11 +44,11 @@ func TestJoinPacksBesideAGC(t *testing.T) {
 		}
 		return found
 	}
-	before, loose := packs(), (Repo{main.gitRepo()}).LooseObjects()
+	before, loose := packs(), main.gitRepo().LooseObjects()
 	pid := filepath.Join(d, ".git", "gc.pid")
 	refused := func(when string, want int) {
 		t.Helper()
-		if res := (Repo{main.gitRepo()}.JoinPacks(&st.CommitMu)); res.Code == 0 || !strings.Contains(res.Stderr, pid) {
+		if res := main.gitRepo().JoinPacks(&st.CommitMu); res.Code == 0 || !strings.Contains(res.Stderr, pid) {
 			t.Errorf("%s: %+v", when, res)
 		}
 		after := packs()
@@ -57,8 +57,8 @@ func TestJoinPacksBesideAGC(t *testing.T) {
 				t.Errorf("%s: %s removed", when, p)
 			}
 		}
-		if len(after) != want || (Repo{main.gitRepo()}).LooseObjects() != loose {
-			t.Errorf("%s: %d packs, want %d; %d loose objects, before %d", when, len(after), want, (Repo{main.gitRepo()}).LooseObjects(), loose)
+		if len(after) != want || main.gitRepo().LooseObjects() != loose {
+			t.Errorf("%s: %d packs, want %d; %d loose objects, before %d", when, len(after), want, main.gitRepo().LooseObjects(), loose)
 		}
 	}
 	if err := os.WriteFile(pid, []byte("1 elsewhere"), 0o600); err != nil {
@@ -98,9 +98,9 @@ func TestPackBesideAPackAKilledGitLeft(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	loose := (Repo{main.gitRepo()}).LooseObjects()
+	loose := main.gitRepo().LooseObjects()
 	main.packNow(0)
-	if after := (Repo{main.gitRepo()}).LooseObjects(); loose == 0 || after != loose {
+	if after := main.gitRepo().LooseObjects(); loose == 0 || after != loose {
 		t.Errorf("beside it: %d loose objects, before %d", after, loose)
 	}
 	for i := 0; !main.gitRepo().TimeToJoin(); i++ {
@@ -109,7 +109,7 @@ func TestPackBesideAPackAKilledGitLeft(t *testing.T) {
 	}
 	main.packNow(0)
 	packs, err := filepath.Glob(filepath.Join(d, ".git/objects/pack/*.pack"))
-	if left, unnamed := (Repo{main.gitRepo()}).LooseObjects(), slices.ContainsFunc(packs, func(p string) bool { return strings.HasPrefix(filepath.Base(p), ".tmp-") }); err != nil || left != 0 || len(packs) != 1 || unnamed {
+	if left, unnamed := main.gitRepo().LooseObjects(), slices.ContainsFunc(packs, func(p string) bool { return strings.HasPrefix(filepath.Base(p), ".tmp-") }); err != nil || left != 0 || len(packs) != 1 || unnamed {
 		t.Errorf("after the join: %d loose objects, packs %q, %v", left, packs, err)
 	}
 	cloneGit(t, d, "fsck", "--full")

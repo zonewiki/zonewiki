@@ -186,11 +186,11 @@ func TestCloneHidesUnreachable(t *testing.T) {
 	cloneGitIn(t, d, leftover+"\n^"+tip+"\n", "pack-objects", "-q", "--revs", ".git/objects/pack/pack")
 	for _, when := range []string{"loose", "packed"} {
 		if when == "packed" {
-			if msg := cloneBesideJoin(main, new(sync.Mutex)); msg != "" {
-				t.Fatal(msg)
+			if res := main.JoinPacks(new(sync.Mutex)); res.Code != 0 {
+				t.Fatal(res.Stderr)
 			}
-			if loose := cloneGit(t, d, "count-objects"); !strings.HasPrefix(loose, "0 objects") {
-				t.Fatalf("after the join, %s are still loose", loose)
+			if loose := main.LooseObjects(); loose != 0 {
+				t.Fatalf("after the join, %d objects are still loose", loose)
 			}
 		}
 		for _, id := range []string{undone, leftover} {

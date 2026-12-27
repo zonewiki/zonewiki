@@ -444,7 +444,7 @@ func (st *Store) PackAtStart() {
 // dropped, may still pack, and Settle waits for it.
 func (st *Store) PackingNow() bool {
 	st.repos.Lock()
-	ps := []*Packing{&st.Packing}
+	ps := []*spacerepo.Packing{&st.Packing}
 	for _, r := range st.repos.by {
 		ps = append(ps, r.packing)
 	}
@@ -466,7 +466,7 @@ func (r *repo) packNow(atLeast int) {
 	if r.st.unopenableErr(r.key) != nil {
 		return // nothing to pack: its why is in the log already
 	}
-	Repo{r.gitRepo()}.PackNow(atLeast, &r.st.CommitMu)
+	r.gitRepo().PackNow(atLeast, &r.st.CommitMu)
 }
 
 // prunedFileName: the start's prune's mark in .zone (pruneAtStart): when
@@ -505,7 +505,7 @@ func (st *Store) pruneAtStart(repos []*repo, whole bool) {
 		return
 	}
 	for _, r := range repos {
-		if !(Repo{r.gitRepo()}).PruneNow(now, &st.CommitMu) {
+		if !r.gitRepo().PruneNow(now, &st.CommitMu) {
 			whole = false
 		}
 	}

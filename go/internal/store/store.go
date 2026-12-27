@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/router"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/spacerepo"
 	"zonewiki/internal/storage"
 )
 
@@ -45,7 +46,7 @@ type Store struct {
 	// Open to web as git's upkeep, no page.
 	//
 	//zone:door web
-	Packing Packing
+	Packing spacerepo.Packing
 
 	// repos: the wiki's git repositories (repos.go), each made the first
 	// time it is asked for (repoOf), and what they are:

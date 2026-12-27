@@ -3,7 +3,7 @@
 // nothing reaches taken away (PruneNow). What removes objects does so under
 // the commit lock, handed in as commits: never by a caller that holds it.
 
-package store
+package spacerepo
 
 import (
 	"context"
@@ -15,11 +15,7 @@ import (
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/spacerepo"
 )
-
-// Repo: spacerepo's, until this file is there.
-type Repo struct{ spacerepo.Repo }
 
 // Packing: a repository's commits since its last pack, and whether a
 // pack or a join runs in it now; its own lock, which no method holds over
@@ -90,7 +86,7 @@ func (r Repo) LooseObjects() int {
 func (r Repo) PackNow(atLeast int, commits sync.Locker) {
 	if atLeast > 0 && r.LooseObjects() < atLeast && !r.TimeToJoin() {
 		if !r.HasGraph() { // a wiki from before Zonewiki wrote it
-			history.WriteGraph(r.Repo.Repo)
+			history.WriteGraph(r.Repo)
 		}
 		return
 	}
@@ -109,7 +105,7 @@ func (r Repo) PackNow(atLeast int, commits sync.Locker) {
 	if res.Code != 0 {
 		oplog.Logf("git: packing failed (the repository stays as it is, only larger): %s", strings.TrimSpace(res.Stderr+" "+res.Stdout))
 	}
-	history.WriteGraph(r.Repo.Repo)
+	history.WriteGraph(r.Repo)
 }
 
 // PruneNow takes away what nothing has reached for gitrepo.PruneAfter

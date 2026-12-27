@@ -206,10 +206,10 @@ func TestPruneAtStartLeavesARepositoryWithNothingUnreachable(t *testing.T) {
 	t.Cleanup(func() { st.folderLock.Close() })
 	writePage(t, st, "main/p.md")
 	commitFiles(t, st, "", "Page", filepath.Join(st.Cfg.Data, "main", "p.md"))
-	loose := (Repo{gitStoreMain(st).gitRepo()}).LooseObjects()
+	loose := gitStoreMain(st).gitRepo().LooseObjects()
 	st.pruneAtStart(takeFolderAllRepos(t, st), true)
-	if packs, _ := filepath.Glob(filepath.Join(st.Cfg.Data, "main", ".git", "objects", "pack", "*.pack")); len(packs) != 0 || (Repo{gitStoreMain(st).gitRepo()}).LooseObjects() != loose {
-		t.Errorf("packs %v, loose objects %d of %d", packs, (Repo{gitStoreMain(st).gitRepo()}).LooseObjects(), loose)
+	if packs, _ := filepath.Glob(filepath.Join(st.Cfg.Data, "main", ".git", "objects", "pack", "*.pack")); len(packs) != 0 || gitStoreMain(st).gitRepo().LooseObjects() != loose {
+		t.Errorf("packs %v, loose objects %d of %d", packs, gitStoreMain(st).gitRepo().LooseObjects(), loose)
 	}
 	if _, err := os.Stat(pruneAtStartMark(st)); err != nil {
 		t.Errorf("no mark: %v", err)

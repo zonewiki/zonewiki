@@ -213,8 +213,8 @@ func TestPackSoon(t *testing.T) {
 	if !packed(st, 30*time.Second) {
 		t.Fatal("the start's look didn't end")
 	}
-	if l, p := gitObjects(t, st); l < 4 || l >= history.PackLoose || p != 3 || (Repo{main.gitRepo()}).LooseObjects() != l {
-		t.Errorf("a start with few loose objects: %d (counted %d), %d packs", l, (Repo{main.gitRepo()}).LooseObjects(), p)
+	if l, p := gitObjects(t, st); l < 4 || l >= history.PackLoose || p != 3 || main.gitRepo().LooseObjects() != l {
+		t.Errorf("a start with few loose objects: %d (counted %d), %d packs", l, main.gitRepo().LooseObjects(), p)
 	}
 	// many are packed.
 	for i := range history.PackLoose {
@@ -225,7 +225,7 @@ func TestPackSoon(t *testing.T) {
 	if r := gitStoreMain(st).RunGit("add", "-A"); r.Code != 0 {
 		t.Fatalf("add: %s", r.Stderr)
 	}
-	if got := (Repo{main.gitRepo()}).LooseObjects(); got < history.PackLoose {
+	if got := main.gitRepo().LooseObjects(); got < history.PackLoose {
 		t.Fatalf("loose objects before a start: %d", got)
 	}
 	st.PackAtStart()
@@ -268,7 +268,7 @@ func TestPackSoon(t *testing.T) {
 	commit()
 	st.CommitMu.Lock()
 	joined := make(chan gitrepo.Result, 1)
-	go func() { joined <- Repo{main.gitRepo()}.JoinPacks(&st.CommitMu) }()
+	go func() { joined <- main.gitRepo().JoinPacks(&st.CommitMu) }()
 	time.Sleep(100 * time.Millisecond)
 	l, p = gitObjects(t, st)
 	ended := len(joined) != 0

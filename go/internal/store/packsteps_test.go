@@ -71,19 +71,19 @@ func packStepsWaits(t *testing.T, by string, done <-chan struct{}) bool {
 // under the commit lock.
 func TestPackNowWaitsForTheCommitLock(t *testing.T) {
 	st, dev := packStepsRepo(t)
-	packs, loose := len(packStepsPacks(t, dev)), (Repo{dev.gitRepo()}).LooseObjects()
+	packs, loose := len(packStepsPacks(t, dev)), dev.gitRepo().LooseObjects()
 	if !dev.packing.Claim() {
 		t.Fatal("a pack runs")
 	}
 	st.CommitMu.Lock()
 	done := packStepsRun(func() { dev.packNow(0) })
 	waits := packStepsWaits(t, "PackNow", done)
-	if p, l := len(packStepsPacks(t, dev)), (Repo{dev.gitRepo()}).LooseObjects(); !waits || p != packs+1 || l != loose {
+	if p, l := len(packStepsPacks(t, dev)), dev.gitRepo().LooseObjects(); !waits || p != packs+1 || l != loose {
 		t.Errorf("beside a commit: waits %v, %d packs of %d, %d loose objects of %d", waits, p, packs, l, loose)
 	}
 	st.CommitMu.Unlock()
 	<-done
-	if l := (Repo{dev.gitRepo()}).LooseObjects(); l != 0 || dev.packing.Runs() {
+	if l := dev.gitRepo().LooseObjects(); l != 0 || dev.packing.Runs() {
 		t.Errorf("after the commit: %d loose objects, still running %v", l, dev.packing.Runs())
 	}
 }
@@ -92,7 +92,7 @@ func TestPackNowWaitsForTheCommitLock(t *testing.T) {
 // syncs its own without it, and has it again before it drops the first.
 func TestJoinPacksWaitsForTheCommitLockTwice(t *testing.T) {
 	st, dev := packStepsRepo(t)
-	before, loose := packStepsPacks(t, dev), (Repo{dev.gitRepo()}).LooseObjects()
+	before, loose := packStepsPacks(t, dev), dev.gitRepo().LooseObjects()
 	free := false
 	syncNamesFailing(t, func(path string) bool {
 		if strings.HasSuffix(path, "/objects/pack") {
@@ -102,20 +102,20 @@ func TestJoinPacksWaitsForTheCommitLockTwice(t *testing.T) {
 	})
 	st.CommitMu.Lock()
 	var res gitrepo.Result
-	done := packStepsRun(func() { res = Repo{dev.gitRepo()}.JoinPacks(&st.CommitMu) })
+	done := packStepsRun(func() { res = dev.gitRepo().JoinPacks(&st.CommitMu) })
 	if waits := packStepsWaits(t, "Join", done); !waits || !slices.Equal(packStepsPacks(t, dev), before) {
 		t.Errorf("a join beside a commit: waits %v, packs %q, before %q", waits, packStepsPacks(t, dev), before)
 	}
 	st.CommitMu.Unlock()
 	waits := packStepsWaits(t, "JoinPacks", done)
-	if p, l := packStepsPacks(t, dev), (Repo{dev.gitRepo()}).LooseObjects(); !waits || !free || len(p) != len(before)+1 || l != loose {
+	if p, l := packStepsPacks(t, dev), dev.gitRepo().LooseObjects(); !waits || !free || len(p) != len(before)+1 || l != loose {
 		t.Errorf("a commit since the join was written: waits %v, lock free %v, packs %q, before %q, %d loose objects of %d", waits, free, p, before, l, loose)
 	}
 	if free {
 		st.CommitMu.Unlock()
 	}
 	<-done
-	if p, l := packStepsPacks(t, dev), (Repo{dev.gitRepo()}).LooseObjects(); res.Code != 0 || len(p) != 1 || l != 0 {
+	if p, l := packStepsPacks(t, dev), dev.gitRepo().LooseObjects(); res.Code != 0 || len(p) != 1 || l != 0 {
 		t.Errorf("after the commit: %+v, packs %q, %d loose objects", res, p, l)
 	}
 }
@@ -127,7 +127,7 @@ func TestPruneWaitsForTheCommitLock(t *testing.T) {
 	before := packStepsPacks(t, dev)
 	st.CommitMu.Lock()
 	pruned := false
-	done := packStepsRun(func() { pruned = Repo{dev.gitRepo()}.PruneNow(st.Now(), &st.CommitMu) })
+	done := packStepsRun(func() { pruned = dev.gitRepo().PruneNow(st.Now(), &st.CommitMu) })
 	waits := packStepsWaits(t, "PruneNow", done)
 	if p := packStepsPacks(t, dev); !waits || !slices.Equal(p, before) || !perRepoHas(dev, old) {
 		t.Errorf("beside a commit: waits %v, packs %q, before %q, old blob there %v", waits, p, before, perRepoHas(dev, old))
@@ -142,7 +142,7 @@ func TestPruneWaitsForTheCommitLock(t *testing.T) {
 // Where a step of a pack or a join fails, what comes after it removes
 // nothing: no pack, and no loose object, though each is in a pack.
 func TestAPackThatFailsRemovesNothing(t *testing.T) {
-	join := func(st *Store, r *repo) { Repo{r.gitRepo()}.JoinPacks(&st.CommitMu) }
+	join := func(st *Store, r *repo) { r.gitRepo().JoinPacks(&st.CommitMu) }
 	pack := func(_ *Store, r *repo) { r.packNow(0) }
 	for _, c := range []struct {
 		name, git string // git: the command that fails
@@ -155,7 +155,7 @@ func TestAPackThatFailsRemovesNothing(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			st, dev := packStepsRepo(t)
-			before, loose := packStepsPacks(t, dev), (Repo{dev.gitRepo()}).LooseObjects()
+			before, loose := packStepsPacks(t, dev), dev.gitRepo().LooseObjects()
 			syncNamesFailing(t, func(path string) bool {
 				for _, p := range packStepsPacks(t, dev) {
 					if c.cut && strings.HasSuffix(path, "/objects/pack") && !slices.Contains(before, p) {
@@ -176,7 +176,7 @@ func TestAPackThatFailsRemovesNothing(t *testing.T) {
 					t.Errorf("%s removed", p)
 				}
 			}
-			if l := (Repo{dev.gitRepo()}).LooseObjects(); l != loose || loose == 0 {
+			if l := dev.gitRepo().LooseObjects(); l != loose || loose == 0 {
 				t.Errorf("%d loose objects of %d", l, loose)
 			}
 		})
@@ -227,8 +227,8 @@ func TestTheCommitLockIsHeldToARemovalsEnd(t *testing.T) {
 		run       func(*Store, *repo)
 	}{
 		{"a pack", "prune-packed", func(_ *Store, r *repo) { r.packNow(0) }},
-		{"a join", "prune-packed", func(st *Store, r *repo) { Repo{r.gitRepo()}.JoinPacks(&st.CommitMu) }},
-		{"a prune", "commit-graph", func(st *Store, r *repo) { Repo{r.gitRepo()}.PruneNow(st.Now(), &st.CommitMu) }},
+		{"a join", "prune-packed", func(st *Store, r *repo) { r.gitRepo().JoinPacks(&st.CommitMu) }},
+		{"a prune", "commit-graph", func(st *Store, r *repo) { r.gitRepo().PruneNow(st.Now(), &st.CommitMu) }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			st, dev := packStepsRepo(t)

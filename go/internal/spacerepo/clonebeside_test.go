@@ -56,27 +56,6 @@ func cloneBesideCommit(dir string, commits *sync.Mutex, i int) error {
 	return err
 }
 
-// cloneBesideJoin: the packs of r made one, in the steps of the store's
-// JoinPacks but for its sync; "" or what failed.
-func cloneBesideJoin(r cloneSpace, commits *sync.Mutex) string {
-	joined, res := r.Join(context.Background(), history.JoinTimeout, commits)
-	if res.Code != 0 {
-		return "Join: " + res.Stderr
-	}
-	if len(joined.Old) == 0 {
-		return ""
-	}
-	commits.Lock()
-	defer commits.Unlock()
-	if res := r.Drop(joined); res.Code != 0 {
-		return "Drop: " + res.Stderr
-	}
-	if res := r.Prune(context.Background(), history.GitTimeout); res.Code != 0 {
-		return "Prune: " + res.Stderr
-	}
-	return ""
-}
-
 // cloneBesideUpkeep: one round of what the store runs in a repository:
 // Pack and Prune (packNow's, Prune under the commit lock), Join and Drop
 // (JoinPacks), and PruneUnreachable with every unreachable object due.
@@ -90,10 +69,10 @@ func cloneBesideUpkeep(repo cloneSpace, commits *sync.Mutex) string {
 	if res.Code != 0 {
 		return "Prune: " + res.Stderr
 	}
-	if msg := cloneBesideJoin(repo, commits); msg != "" {
-		return msg
+	if res := repo.JoinPacks(commits); res.Code != 0 {
+		return "JoinPacks: " + res.Stderr
 	}
-	commits.Lock() // as prune holds it
+	commits.Lock() // as PruneNow holds it
 	defer commits.Unlock()
 	if p, res := repo.PruneUnreachable(context.Background(), history.PruneTimeout, time.Now().Add(30*24*time.Hour)); res.Code != 0 || p.Graph.Code != 0 {
 		return "PruneUnreachable: " + res.Stderr + p.Graph.Stderr
