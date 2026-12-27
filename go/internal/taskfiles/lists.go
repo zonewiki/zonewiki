@@ -33,8 +33,9 @@ const ListsName = "lists.json"
 // ListSettings: a list's settings, in the order its line keeps them. Their
 // values are text, as an embed writes them (keep "1"). home "off": the
 // list's tasks are left out of My tasks. Any other key of an entry (a
-// labels or limit of before format 3) is kept as the file has it (Extra).
-var ListSettings = []string{"view", "group", "keep", "new", "noshare", "home"}
+// labels or limit of before format 3, the noshare of an old
+// Hide when sharing) is kept as the file has it (Extra).
+var ListSettings = []string{"view", "group", "keep", "new", "home"}
 
 // List: a list as its registry keeps it. Owner is not in the file: whose
 // registry it was read from (Store.ReadLists).

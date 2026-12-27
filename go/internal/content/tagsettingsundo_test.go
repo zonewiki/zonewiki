@@ -104,7 +104,7 @@ func tagSettingsUndoSince(filter string) string {
 	return `{
   "lists": [
     {"name": "since", "new": "new", "owners": ["bob"]},
-    {"name": "l", "noshare": "true", "home": "dev", "owners": ["bob", "alice"], "tabs": [{"name": "Since", "filter": "#new"}, {"name": "T", "filter": "` + filter + `"}]}
+    {"name": "l", "home": "dev", "noshare": "true", "owners": ["bob", "alice"], "tabs": [{"name": "Since", "filter": "#new"}, {"name": "T", "filter": "` + filter + `"}]}
   ],
   "pinned": ["l"],
   "all_tabs": [{"name": "T", "filter": "#new"}]

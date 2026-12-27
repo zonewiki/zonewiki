@@ -85,11 +85,8 @@ function renderEmpty() {
   }
 }
 
-// The list ref on a card: a link to it. One that sharing mode doesn't name
-// is a word alone: a link's address, the tooltip and the sign of a shared
-// list would tell of it.
+// The list ref on a card: a link to it.
 function listTag(ref) {
-  if (app.listUnnamed(ref)) return html`<span class="task-tag task-tag-list">${app.unaskedLabel(ref)}</span>`;
   const text = html`${app.listMembers(ref) ? html`${named('people', 'Shared')} ` : ''}${app.listLabel(ref)}`;
   return html`<a class="task-tag task-tag-list" href="/tasks?list=${encodeURIComponent(ref).replace(/%2F/g, '/')}" draggable="false" title="${app.listTooltip(ref)}">${text}</a>`;
 }

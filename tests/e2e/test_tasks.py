@@ -7826,13 +7826,13 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(team15b_mate, 
     expect(dialog.locator(".task-settings-where")).to_contain_text("The list’s settings hold wherever it shows")
     # What is rarely changed shows only when set, so the line under the
     # fields offers each.
-    for name in ("tag", "new", "noshare", "homeout"):
+    for name in ("tag", "new", "homeout"):
         expect(dialog.locator(f"[name={name}]")).to_be_hidden()
     more = dialog.locator(".task-add-field:visible")
-    expect(more).to_have_text(["Tags of a new task", "Filter by tag", "Filter by person", "Hide when sharing"])
+    expect(more).to_have_text(["Tags of a new task", "Filter by tag", "Filter by person"])
     more.filter(has_text="Tags of a new task").click()
     expect(dialog.locator("[name=new]")).to_be_focused()
-    expect(dialog.locator(".task-add-field:visible")).to_have_text(["Filter by tag", "Filter by person", "Hide when sharing"])
+    expect(dialog.locator(".task-add-field:visible")).to_have_text(["Filter by tag", "Filter by person"])
     # The app's shortcuts leave the dialog's typing alone.
     dialog.locator("[name=view]").select_option("Cart")      # not the list's leftmost tab: written
     dialog.locator("[name=group]").select_option("none")
@@ -7868,7 +7868,7 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(team15b_mate, 
     page.goto("/tasks?list=shop")
     open_list_settings(page)
     expect(dialog.locator(".task-settings-where")).to_contain_text("For this list, for everyone")
-    expect(dialog.locator(".task-add-field:visible")).to_have_text(["Hide when sharing"])    # no page here: no filter
+    expect(dialog.locator(".task-add-field:visible")).to_have_count(0)    # no page here: no filter
     expect(dialog.locator("[name=view]")).to_have_value("")     # the list's own: none, its leftmost tab
     dialog.locator("[name=view]").select_option("Cart")
     assert page.request.post("/tasks/pin-list", form={"list": "shop", "pin": "0"}).ok     # unpinned

@@ -457,18 +457,6 @@ func TestAListsTabsReachOnlyItsSeers(t *testing.T) {
 	if h := listTabsViewOf(sv, &shared.Req{User: access.AsUser("alice")}, "private/journal", false); !strings.Contains(h, "Diary") {
 		t.Error("alice doesn't see her own list's tabs")
 	}
-	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "team", "", map[string]string{"noshare": "1"})
-	for _, embed := range []bool{false, true} {
-		h := listTabsViewOf(sv, &shared.Req{User: access.AsUser("alice"), Sharing: true}, "team", embed)
-		if got := strings.Join(tabsViewButtons(h), ","); got != "Open|open" {
-			t.Errorf("sharing mode, a noshare list (embed %v): %q", embed, got)
-		}
-		for _, s := range []string{"Team secret", "#hush", "Mine first", "data-tabs-list", "data-tabs-whose", "data-tabs-shared", "data-tabs-own"} {
-			if strings.Contains(h, s) {
-				t.Errorf("sharing mode (embed %v): shown %q", embed, s)
-			}
-		}
-	}
 	suiteByHand(t, wk, wk.Access.TaskFiles.ListsPath(taskmodel.UserOwner("alice")), "{not json")
 	h := listTabsViewOf(sv, &shared.Req{User: access.AsUser("alice")}, "team", false)
 	if got := strings.Join(tabsViewButtons(h), ","); got != "Open|open,Due soon|due:<+3,Team secret|#hush" {
@@ -612,48 +600,8 @@ func TestAllTasksFirstSharedTabStartsFromTheDefault(t *testing.T) {
 	}
 }
 
-// In sharing mode the browser is told of a list set to Hide when sharing
-// that it may not be named, and only there; a name no list has (or whose
-// registry couldn't be read, which looks the same) isn't said either.
-func TestAHiddenListIsNotNamedInSharingMode(t *testing.T) {
-	t.Parallel()
-	wk, sv := listTabsViewSetup(t)
-	alice := access.AsUser("alice")
-	on := func(sharing bool) bool {
-		t.Helper()
-		h := listTabsViewOf(sv, &shared.Req{User: alice, Sharing: sharing}, "team", true)
-		if list, _ := tabsViewAttr(h, "data-init-list"); list != "team" {
-			t.Fatalf("sharing %v: shows the list %q", sharing, list)
-		}
-		var lists []map[string]any
-		raw, _ := tabsViewAttr(h, "data-lists")
-		if err := json.Unmarshal([]byte(raw), &lists); err != nil {
-			t.Fatal(err)
-		}
-		i := slices.IndexFunc(lists, func(l map[string]any) bool { return l["ref"] == "team" })
-		if i < 0 {
-			t.Fatalf("sharing %v: the list isn't among %s", sharing, raw)
-		}
-		return lists[i]["hidden"] == true
-	}
-	if on(false) || on(true) {
-		t.Error("a list for sharing is hidden")
-	}
-	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "team", "", map[string]string{"noshare": "1"})
-	if on(false) || !on(true) {
-		t.Errorf("hidden outside sharing mode: %v, in it: %v", on(false), on(true))
-	}
-	for _, sharing := range []bool{false, true} {
-		h := sv.noListHTML(&shared.Req{User: alice, Sharing: sharing}, "layoffs", "", 0)
-		if strings.Contains(h, "layoffs") == sharing || !strings.Contains(h, "There is no") {
-			t.Errorf("sharing %v: %s", sharing, h)
-		}
-	}
-}
-
 // A filter tab says its filter on hover, Open and a tab without words
-// nothing; in sharing mode none does, as the words may name a list that
-// hides when sharing.
+// nothing; in sharing mode as ever.
 func TestAFilterTabSaysItsFilterOnHover(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
@@ -669,9 +617,6 @@ func TestAFilterTabSaysItsFilterOnHover(t *testing.T) {
 			got = append(got, title)
 		}
 		want := []string{"", "Filter: due:<+3 list:layoffs", ""}
-		if sharing {
-			want[1] = ""
-		}
 		if !slices.Equal(got, want) {
 			t.Errorf("sharing %v: tooltips %q, want %q", sharing, got, want)
 		}

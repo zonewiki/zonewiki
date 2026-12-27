@@ -44,7 +44,6 @@ type tasksEmbedView struct {
 	Group         string           // none, day, person, list (tasksGroups) or "": the embed doesn't say
 	Limit         string           // the Open tab's WIP limit, "" none (data-init-limit; the browser reads each filter tab's, data-tab-limit)
 	Tabs          viewTabs         // the tabs it shows (tabsOf)
-	TabHints      bool             // each filter tab says its filter on hover: not in sharing mode, where it may name a hidden list
 	InstanceID    int              // which embed of the page
 	Sfx           string           // "-<InstanceID>" after the first: its elements' ids end in it
 	Headless      bool             // hidden: only its edit modal is used (the editor's Make task, a new task from any page)
@@ -224,8 +223,7 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, shown appView, data string) st
 		NewList: newList, NewListMade: made,
 		Tag: params.Get("tag"), Group: tasksyntax.EmbedGroup(params), Settings: settingsAt, ListHome: shown.home,
 		Limit: openLimit(tabs), Tabs: tabs, InstanceID: shown.instance(), Sfx: embedSfx(shown.instance()), Headless: shown.kind == viewHeadless,
-		TabHints: rq != nil && !rq.Sharing,
-		Keep:     keep, Home: shown.own(),
+		Keep: keep, Home: shown.own(),
 		NewTags:       strings.Join(tasksyntax.NewTaskTags(params), ","),
 		CanAssign:     sv.canAssign(user.Name),
 		Team:          sv.team(sv.wk.Store.Settings(), user.Name),
@@ -366,9 +364,6 @@ func withListSettings(at *embedSettingsAt, list wiki.ListInfo) *embedSettingsAt 
 			set[k] = v
 		}
 	}
-	if list.NoShare {
-		set["noshare"] = "1"
-	}
 	at.List, at.ListSettings = list.Ref, jsonobj.Text(set)
 	// Left out of My tasks counts for a list that is the user's own.
 	at.Home = list.Private()
@@ -406,14 +401,6 @@ type listChoice struct {
 	// CanWriteList: who reads its space alone, a viewer): the task app
 	// offers its tasks to read, nothing to change (tasklistrules.js writesTask).
 	Reads bool `json:"reads,omitempty"`
-	// Hidden: sharing mode hides the list (Req.ListHidden): the task app
-	// shows its tasks and says its name nowhere (tasklistrules.js listLabel).
-	Hidden bool `json:"hidden,omitempty"`
-	// Unnamed: sharing mode says the list's name nowhere unasked (not
-	// namesUnasked: Hidden, or a private or made space's): on no card, By
-	// list heading or page's box; what the user opens names it
-	// (tasklistrules.js unaskedLabel).
-	Unnamed bool `json:"unnamed,omitempty"`
 }
 
 // listChoicesJSON: the lists rq's user sees, by their refs in order, as JSON
@@ -431,7 +418,7 @@ func (sv *Server) listChoicesJSON(rq *shared.Req, lists map[string]wiki.ListInfo
 // rq's user, who follows it since following ("" not).
 func (sv *Server) listChoiceOf(rq *shared.Req, l wiki.ListInfo, following string) listChoice {
 	user := rq.Who()
-	return listChoice{Hidden: rq.ListHidden(l), Unnamed: !namesUnasked(rq, l), Ref: l.Ref, Name: l.Name, Private: l.Private(), Space: tasksyntax.ListSpace(l.Owner),
+	return listChoice{Ref: l.Ref, Name: l.Name, Private: l.Private(), Space: tasksyntax.ListSpace(l.Owner),
 		SpaceTitle: sv.wk.Access.SpaceTitleTo(sv.wk.Access.OwnerPlace(l.Owner), user), Group: l.Group(), Members: sv.wk.Access.ListMembersTo(l, user), Following: following,
 		Owns:  !l.Private() && sv.wk.Access.OwnsTasksAt(user, sv.wk.Access.OwnerPlace(l.Owner)),
 		Reads: !sv.wk.Access.CanWriteList(user, l), Store: listStore(l.Owner)}
@@ -447,14 +434,10 @@ func listStore(owner taskmodel.Owner) string {
 // list has, on page ("": the Tasks page), for whoever looks: a line that
 // says so, and a button that makes the list the address names there
 // (NewListAt) for who may make it; instance: which embed of the page (its
-// id, by which js/forms.js knows its form is Zonewiki's). In sharing mode it
-// doesn't say the name: a list whose registry can't be read is none here too,
-// and may be one that hides when sharing.
+// id, by which js/forms.js knows its form is Zonewiki's), but in sharing mode.
 func (sv *Server) noListHTML(rq *shared.Req, ref, page string, instance int) string {
 	data := map[string]any{"Ref": ref, "Name": tasksyntax.ParseListAddress(ref).Name, "Sfx": embedSfx(instance)}
-	if rq != nil && rq.Sharing {
-		data["Ref"] = ""
-	} else if rq != nil {
+	if rq != nil && !rq.Sharing {
 		if name, private, space, ok := sv.wk.Tasks.NewListAt(rq.Who(), ref, page); ok {
 			data["Create"], data["Name"], data["Private"], data["Group"] = true, name, private, space
 		}
@@ -507,8 +490,7 @@ type viewTabs struct {
 // main space (SeesShared), else the default, then their own (OwnAllTabs)
 // where they have a private place, MergeTabs. The list shown (one of rq's
 // TaskLists), on its page or in a list= embed:
-// listTabs, unless sharing mode hides it (ListHidden). Updates, the
-// headless app, a list hidden and My tasks or the Inbox of one
+// listTabs. Updates, the headless app and My tasks or the Inbox of one
 // with no own registry: the default (DefaultTabs).
 func (sv *Server) tabsOf(rq *shared.Req, v appView) viewTabs {
 	user := rq.Who()
@@ -524,9 +506,7 @@ func (sv *Server) tabsOf(rq *shared.Req, v appView) viewTabs {
 	case viewAll:
 		return sv.allTasksTabs(user)
 	case viewList:
-		if !rq.ListHidden(v.list) {
-			return sv.listTabs(user, v.list)
-		}
+		return sv.listTabs(user, v.list)
 	}
 	return viewTabs{Tabs: tabViews(tasksyntax.DefaultTabs(), nil)}
 }
@@ -577,10 +557,10 @@ func (sv *Server) embedViews(user asker.Asker, v appView) (own, source string) {
 // openedWhere: what a view= no tab has is logged with (the page, or the
 // list on /tasks), "" where the reader isn't shown the set it was written
 // for: a box on a page of each reader's own tabs (My tasks', the Inbox's),
-// a list hidden or not seen, All tasks to who isn't shown everyone's.
+// a list not seen, All tasks to who isn't shown everyone's.
 func (sv *Server) openedWhere(rq *shared.Req, v appView, page string) string {
 	switch {
-	case v.own() && page != "", v.kind == viewList && rq.ListHidden(v.list), v.kind == viewUnseen,
+	case v.own() && page != "", v.kind == viewUnseen,
 		v.kind == viewAll && !sv.wk.Tasks.SeesShared(rq.Who()):
 		return ""
 	}
@@ -1027,13 +1007,12 @@ var mineScopeParams = wiki.TasksParams{}.With("list", tasksyntax.MineRef)
 type listLink struct{ Href, Label string }
 
 // leftOutLinks: the lists left out of the user's My tasks (LeftOut), as far
-// as that counts for them: their own (private ones), A–Z; none in sharing
-// mode (namesUnasked).
+// as that counts for them: their own (private ones), A–Z.
 func (sv *Server) leftOutLinks(rq *shared.Req) []listLink {
 	var links []listLink
 	lists := sv.wk.Tasks.TaskListsFor(rq)
 	for _, ref := range tasksyntax.SortedKeys(lists) {
-		if l := lists[ref]; l.LeftOut() && l.Private() && namesUnasked(rq, l) {
+		if l := lists[ref]; l.LeftOut() && l.Private() {
 			links = append(links, listLink{tasksyntax.ListHref(l.Ref), sv.listLabel(rq.Who(), l)})
 		}
 	}
@@ -1092,32 +1071,13 @@ type TaskPlace struct {
 	Counts                   wiki.TaskCounts
 }
 
-// namesUnasked: the list l is named where the user didn't ask for it (the
-// list switcher, a card, a By list heading, a page's box or [[task:]] chip):
-// in sharing mode only a list of the main space, unless that one is not for
-// sharing. In the switcher one line stands for the lists of private and made
-// spaces (TasksMore.Folded).
-func namesUnasked(rq *shared.Req, l wiki.ListInfo) bool {
-	return rq == nil || !rq.Sharing || l.Owner.Shared() && !rq.ListHidden(l)
-}
-
-// listsNamedUnasked: the lists rq's user sees that a page may name beside
-// their tasks (namesUnasked); one not among them is linked to and named
-// nowhere there (tasksyntax.TaskListRef is "").
-func (sv *Server) listsNamedUnasked(rq *shared.Req) map[string]wiki.ListInfo {
-	lists := sv.wk.Tasks.NamedListsFor(rq) // a copy
-	maps.DeleteFunc(lists, func(_ string, l wiki.ListInfo) bool { return !namesUnasked(rq, l) })
-	return lists
-}
-
 // taskPlaces: the pills of the list switcher: My tasks for who has it
 // (HasMine; /tasks?list=mine, with the counts the Tasks links have, but
 // the news: that is the bell's, Updates being a page of its own, not a
 // place of Tasks), the Inbox (for who has one: not a
 // viewer among users), then the pinned lists in their order, each at
-// /tasks?list=, each with its counts; in sharing mode only those it names
-// (namesUnasked), and no user's Inbox. What isn't pinned is under More
-// (taskMore).
+// /tasks?list=, each with its counts; in sharing mode no user's Inbox. What
+// isn't pinned is under More (taskMore).
 func (sv *Server) taskPlaces(rq *shared.Req) []TaskPlace {
 	user := rq.Who()
 	pinned, lists := sv.wk.Tasks.PinnedListsFor(rq), sv.wk.Tasks.TaskListsFor(rq)
@@ -1136,9 +1096,6 @@ func (sv *Server) taskPlaces(rq *shared.Req) []TaskPlace {
 		out = append(out, p)
 	}
 	for _, l := range pinned {
-		if !namesUnasked(rq, l) {
-			continue
-		}
 		p := sv.listPlace(user, l)
 		p.Title, p.Pinned = "Pinned list "+p.Label, true
 		p.Counts = sv.wk.Tasks.KeptCountsFor(rq, "list:"+l.Ref, func() wiki.TaskCounts { return sv.countTasks(user, sv.wk.Tasks.OpenTasksFor(rq), lists, l.Params) })
@@ -1203,10 +1160,6 @@ type TasksMore struct {
 	// Among forty lists of a company the few that are one's own come first.
 	Others []TaskPlace
 	Filter bool
-	// Folded: sharing mode is on, and the line All your lists stands for the
-	// lists namesUnasked leaves out: always, as a missing line would say
-	// that there is none.
-	Folded bool
 }
 
 // moreFilterFrom: how many lists More holds before it has a filter field.
@@ -1214,31 +1167,26 @@ const moreFilterFrom = 8
 
 // taskMore: More for a page whose view is place (a TaskPlace's key, "all",
 // or "" for none); nil when the wiki has no list to switch between, and so
-// no switcher; in sharing mode there is always one (TasksMore.Folded).
+// no switcher.
 //
-//zone:complex 19
+//zone:complex 18
 func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
 	lists := sv.wk.Tasks.TaskListsFor(rq)
+	if len(lists) == 0 {
+		return nil
+	}
 	isPinned := map[string]bool{}
 	for _, l := range sv.wk.Tasks.PinnedListsFor(rq) {
 		isPinned[l.Ref] = true
 	}
-	more, user := &TasksMore{Label: "More", Folded: rq.Sharing}, rq.Who()
+	more, user := &TasksMore{Label: "More"}, rq.Who()
 	places := map[string]TaskPlace{} // by the list's ref, each worked out once
-	any := more.Folded
 	rest := make([]wiki.ListInfo, 0, len(lists))
 	for _, l := range lists {
-		if !namesUnasked(rq, l) {
-			continue
-		}
-		any = true
 		if !isPinned[l.Ref] {
 			rest = append(rest, l)
 			places[l.Ref] = sv.listPlace(user, l)
 		}
-	}
-	if !any {
-		return nil
 	}
 	// The main space's lists first, then the others by space and name, as
 	// their labels read (listLabel).

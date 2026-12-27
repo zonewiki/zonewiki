@@ -388,8 +388,7 @@ func TestEveryUsersFiles(t *testing.T) {
 }
 
 // A task's text names the list its file has the task in, not the one the
-// index's record had (a task moved since the index was made): only where
-// that list may be named.
+// index's record had (a task moved since the index was made).
 func TestATasksTextNamesTheListOfItsFile(t *testing.T) {
 	wk := testSearch(t, nil)
 	searchWithUsers(t, wk, "alice")
@@ -410,12 +409,7 @@ func TestATasksTextNamesTheListOfItsFile(t *testing.T) {
 	}
 	rel, _ := wk.WikiRel(d.Tk.Path())
 	searchByHand(t, wk, rel, &text)
-	names := wk.TaskLists(access.AsUser("alice"))
-	if text := d.TaskTextNaming(names); !strings.Contains(text, "layoffs") {
-		t.Errorf("with every list named: %q", text)
-	}
-	delete(names, "layoffs")
-	if text := d.TaskTextNaming(names); !strings.Contains(text, "Write letter") || strings.Contains(text, "layoffs") {
-		t.Errorf("with the file's list not to be named: %q", text)
+	if text, ok := d.TaskText(); !ok || !strings.Contains(text, "layoffs") || strings.Contains(text, "shop") {
+		t.Errorf("the task's text: %q", text)
 	}
 }

@@ -31,13 +31,12 @@ const GeneralListName = "general"
 
 // ListInfo: a list as one user sees it.
 type ListInfo struct {
-	Ref     string          // its address where there is no page (ListRef): todo, private/todo, dev/todo
-	Name    string          // as its registry has it
-	Owner   taskmodel.Owner // whose it is, its place (OwnerPlace): everyone's, a user's private list, a group's
-	Params  TasksParams     // its settings as an embed's params, with list=<Ref>
-	NoShare bool            // left out in sharing mode
-	Owners  []string        // a shared or group's list's owners (CanManageList); none: a list from before owners, and a general (ListInfoOf)
-	Tabs    json.RawMessage // its shared set of tabs as its entry has it ("tabs"; nil none), read when drawn (ListTabsOf)
+	Ref    string          // its address where there is no page (ListRef): todo, private/todo, dev/todo
+	Name   string          // as its registry has it
+	Owner  taskmodel.Owner // whose it is, its place (OwnerPlace): everyone's, a user's private list, a group's
+	Params TasksParams     // its settings as an embed's params, with list=<Ref>
+	Owners []string        // a shared or group's list's owners (CanManageList); none: a list from before owners, and a general (ListInfoOf)
+	Tabs   json.RawMessage // its shared set of tabs as its entry has it ("tabs"; nil none), read when drawn (ListTabsOf)
 }
 
 // Private: only its owner sees the list and the tasks in it.
@@ -56,7 +55,7 @@ func (l ListInfo) LeftOut() bool { return strings.EqualFold(l.Params.Get("home")
 
 // ListSettingKeys: what List settings… sets on a list (the registry's
 // keys), in the order they are kept.
-var ListSettingKeys = []string{"view", "group", "new", "keep", "noshare", "home"}
+var ListSettingKeys = []string{"view", "group", "new", "keep", "home"}
 
 // ListInfoOf: a registry's list as the user who names it ref sees it. A
 // general's owners are none (a name that looks the same too, IsGeneral), whatever its entry says (an older Zonewiki
@@ -71,12 +70,12 @@ func ListInfoOf(l *taskfiles.List, ref string) ListInfo {
 	}
 	args := []string{"list=" + ref}
 	for _, k := range taskfiles.ListSettings {
-		if v := l.Settings[k]; v != "" && k != "noshare" && len(strings.Fields(v)) == 1 {
+		if v := l.Settings[k]; v != "" && len(strings.Fields(v)) == 1 {
 			args = append(args, k+"="+v)
 		}
 	}
 	return ListInfo{Ref: ref, Name: l.Name, Owner: l.Owner, Params: ParseTasksParams(strings.Join(args, " ")),
-		NoShare: IsTrue(l.Settings["noshare"]), Owners: owners, Tabs: l.Extra["tabs"]}
+		Owners: owners, Tabs: l.Extra["tabs"]}
 }
 
 // SpaceListOwners: the owners in the task store of the main space and of

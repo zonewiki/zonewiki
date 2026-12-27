@@ -86,9 +86,6 @@
 .lists-more-item:hover, .lists-more-item:focus-visible { background: var(--btn-bg); text-decoration: none; }
 .lists-more-item[aria-current] { font-weight: 600; background: var(--picked); }
 .lists-more-item[hidden] { display: none; }
-/* All your lists, the line of sharing mode: words, no link. */
-:is(.lists-more-item, .lists-rail-item).lists-folded:hover { background: none; color: var(--muted); cursor: default; }
-.lists-more-item.lists-folded { color: var(--muted); }
 .lists-more-name { overflow: hidden; text-overflow: ellipsis; }
 .lists-more-rule { width: 100%; margin: .3rem 0; border: 0; border-top: 1px solid var(--border); }
 /* Your lists, Other lists. */

@@ -247,7 +247,7 @@ func CheckEmbedSettings(set map[string]string, keys []string) (map[string]string
 				if v = strings.ToLower(v); !slices.Contains(tasksGroups, v) {
 					return nil, bad()
 				}
-			case "keep", "noshare":
+			case "keep":
 				if !IsTrue(v) {
 					return nil, bad()
 				}

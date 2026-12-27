@@ -9,8 +9,6 @@ import TasksCore from '../tasks-core.js';
 import { splitWikilink, taskCheckboxOffsets, taskTitleLink } from './mdtext.js';
 import { SAFE_HREF_RE, attrs, html, trusted } from './html.js';
 import { ICONS } from './icons.js';
-import { sharingOn } from './sharing.js';
-import { listRules } from './tasklistrules.js';
 import { whyNot } from './pagewrite.js';
 import { sendJson, toast } from './util.js';
 
@@ -285,14 +283,6 @@ export function hashWordAtCaret(input, sigil = '#') {
 export const people = { me: '', users: null, unfollowed: new Set(), listSince: () => '' };
 /** @type {Promise<People>|null} */
 let peopleLoading = null;
-// Whether sharing mode hides the list ref (listHidden in tasklistrules.js),
-// for the [[task: completion (js/completion.js), which is on pages without a
-// task app too: there people.lists is none, and every list is unknown.
-export { HIDDEN_LIST } from './tasklistrules.js';
-/** @param {string} ref */
-export function listHidden(ref) {
-  return listRules({ choices: people.lists || [], people, sharing: sharingOn }).listHidden(ref);
-}
 export function setPeople(d) {
   people.me = d.me || '';
   people.users = new Set(d.users || []);

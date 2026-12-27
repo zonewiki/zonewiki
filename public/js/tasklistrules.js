@@ -1,7 +1,7 @@
 // @ts-check
 // ── The task lists' rules ────────────────────────────────────────────────────
 // What a page knows of the lists its user sees: whose they are, who sees and
-// writes their tasks, and what each is called where the screen may be shared.
+// writes their tasks, and what each is called.
 // Pure: no DOM, and only tasks-core.js imported, so Node runs it
 // (tests/test_task_list_rules.py). tasks.js puts these functions on `app`.
 //
@@ -10,9 +10,6 @@
 // refuses what isn't allowed.
 
 import TasksCore from '../tasks-core.js';
-
-// What stands for a list's name that isn't said.
-export const HIDDEN_LIST = '(hidden)';
 
 // A list as the page has it (data-lists: listChoice in
 // go/internal/web/tasksembed.go).
@@ -27,19 +24,16 @@ export const HIDDEN_LIST = '(hidden)';
  * @property {string[]} [members]
  * @property {boolean} [owns]
  * @property {boolean} [reads]
- * @property {boolean} [hidden]
- * @property {boolean} [unnamed]
  */
 
 // The rules over the lists `choices` (kept, and added to: add), with who is
 // signed in and who a task can be given to (people, read as it is when asked),
-// whether the page is in sharing mode (sharing, asked each time) and whether
-// a task in no list is its user's alone (inboxPrivate).
+// whether a task in no list is its user's alone (inboxPrivate).
 /**
  * @param {{choices: ListChoice[], people: import('../tasks-core.js').People,
- *   sharing: () => boolean, inboxPrivate?: boolean}} given
+ *   inboxPrivate?: boolean}} given
  */
-export function listRules({ choices: listChoices, people, sharing, inboxPrivate = false }) {
+export function listRules({ choices: listChoices, people, inboxPrivate = false }) {
 const listSet = new Set(listChoices.map(l => l.ref));
 const privateLists = new Set(listChoices.filter(l => l.private).map(l => l.ref));
 // One more list the user sees, made while the page is open. False for one
@@ -47,7 +41,7 @@ const privateLists = new Set(listChoices.filter(l => l.private).map(l => l.ref))
 /** @param {ListChoice} list */
 function add({ ref, private: isPrivate, space = '', space_title: spaceTitle = '', group = '', members }) {
   if (!ref || listSet.has(ref)) return false;
-  listChoices.push({ ref, name: listName(ref), private: !!isPrivate, space, space_title: spaceTitle, unnamed: sharing(), ...(group ? { group, members } : {}) });
+  listChoices.push({ ref, name: listName(ref), private: !!isPrivate, space, space_title: spaceTitle, ...(group ? { group, members } : {}) });
   listChoices.sort((a, b) => listName(a.ref).localeCompare(listName(b.ref)) || a.ref.localeCompare(b.ref));
   listSet.add(ref);
   if (isPrivate) privateLists.add(ref);
@@ -110,21 +104,6 @@ function assignableIn(ref) {
 // A list's name: its address without its space (TasksCore.listParts: a
 // private space's list private/<space>/<name> too).
 function listName(ref) { return TasksCore.listParts(ref).name; }
-// Sharing mode hides the list ref (Hide when sharing: its hidden among the
-// lists the page has), or it is one the page doesn't know, which may be
-// hidden too: its tasks show, and nothing says its name (HIDDEN_LIST in its
-// place) or links to it by its address.
-function listHidden(ref) {
-  const l = listChoices.find(c => c.ref === ref);
-  return l ? !!l.hidden : sharing();
-}
-// Nor is a private or made space's list named unasked in sharing mode (its
-// unnamed: namesUnasked in go/internal/web/tasksembed.go): on a card, a By
-// list heading or a page's box. What the user opens names it (listHidden).
-function listUnnamed(ref) {
-  const l = listChoices.find(c => c.ref === ref);
-  return l ? !!l.unnamed : sharing();
-}
 // A list as a person reads it (its chip, the List field, the dialogs, the
 // notices): its name, and for every list but the main space's its space's
 // title before it ("Recipes / todo", one's own "Private / todo"), so two
@@ -133,16 +112,12 @@ function listUnnamed(ref) {
 // A list the page doesn't know (made or renamed since it got its lists) is
 // read the same way, with the title of a known list of its space.
 function listLabel(ref) {
-  if (listHidden(ref)) return HIDDEN_LIST;
   const l = listChoices.find(c => c.ref === ref);
   if (l) return l.space && l.space !== 'main' ? `${l.space_title || l.space} / ${listName(ref)}` : listName(ref);
   const { space } = TasksCore.listParts(ref);
   if (!space || space === 'main') return listName(ref);
   return `${listChoices.find(c => c.space === space && c.space_title)?.space_title || space} / ${listName(ref)}`;
 }
-// The list where the user didn't ask for it: a card, a By list heading, what
-// a drop there says.
-function unaskedLabel(ref) { return listUnnamed(ref) ? HIDDEN_LIST : listLabel(ref); }
 // The order the pickers offer lists in: the main space's first, then the
 // others by space and name, as listLabel reads them.
 function byListLabel(a, b) {
@@ -161,6 +136,6 @@ return {
   listChoices, listSet, privateLists, add,
   taskList, isPrivateList, listMembers, listGroup, spaceTitleOf,
   widens, narrows, ownsSpaceOf, writesTask, assignableIn,
-  listHidden, listUnnamed, listLabel, unaskedLabel, byListLabel, listTooltip,
+  listLabel, byListLabel, listTooltip,
 };
 }

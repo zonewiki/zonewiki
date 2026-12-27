@@ -1,7 +1,7 @@
 package content
 
-// Changes and a page's history in sharing mode name no list set to Hide
-// when sharing (What a commit says to whom in docs/spec/rendering.md).
+// Changes and a page's history in sharing mode name no list that isn't
+// there now (What a commit says to whom in docs/spec/rendering.md).
 
 import (
 	"path/filepath"
@@ -28,7 +28,7 @@ func sharingListsSaid(t *testing.T, cn *Content, sharing bool) (changes, log str
 	return changes, log
 }
 
-// A list hidden in sharing mode, renamed since, and one deleted since: no
+// A list renamed since, and one deleted since: no
 // row names them there, nor quotes their commits; a shown list's rows are
 // as ever, and all of them out of sharing mode.
 func TestSharingNamesNoHiddenListInTheHistory(t *testing.T) {
@@ -39,13 +39,10 @@ func TestSharingNamesNoHiddenListInTheHistory(t *testing.T) {
 	for _, name := range []string{"layoffs", "doomed", "board"} {
 		mustList(t, ph, cn, "alice", name, false)
 	}
-	for _, name := range []string{"layoffs", "doomed"} {
-		if err := cn.SetListSettingsOp(alice, name, map[string]string{"noshare": "1"}); err != nil {
+	for _, name := range []string{"layoffs", "board"} {
+		if err := cn.SetListSettingsOp(alice, name, map[string]string{"keep": "1"}); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if err := cn.SetListSettingsOp(alice, "board", map[string]string{"view": "board"}); err != nil {
-		t.Fatal(err)
 	}
 	page := "# Plan\n\n[[tasks: list=layoffs]]\n"
 	pastContentWriteWikiFiles(t, cn, "Update main/plan: for #board", "main/plan.md", page)
@@ -125,15 +122,10 @@ func TestSharingTellsARenameWithoutItsSummary(t *testing.T) {
 
 // A source's anchor is no list's name: in sharing mode both doors show the
 // source of a shown page or an outside address with its anchor, and still
-// not one that names a hidden list, nor an anchor on a page they hide.
+// not a view of a list not there, nor an anchor on a page they hide.
 func TestSharingShowsASourceWithItsAnchor(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	ph := sharedtest.HoldPages(t, cn)
-	mustList(t, ph, cn, "alice", "layoffs", false)
-	if err := cn.SetListSettingsOp(access.AsUser("alice"), "layoffs", map[string]string{"noshare": "1"}); err != nil {
-		t.Fatal(err)
-	}
 	cn.Settings().NoshareFolder = []string{"main/secret/"}
 	pastContentWriteWikiFiles(t, cn, "Create main/source", "main/source.md", "# Source\n\n## Part\n")
 	pastContentWriteWikiFiles(t, cn, "Create main/secret/plan", "main/secret/plan.md", "# Plan\n\n## Part\n")
@@ -141,7 +133,7 @@ func TestSharingShowsASourceWithItsAnchor(t *testing.T) {
 	for source, said := range map[string]string{
 		"main/source#part":                           "main/source#part",
 		"https://example.org/x#part":                 "https://example.org/x#part",
-		"main/source#layoffs":                        "a private page",
+		"main/source#layoffs":                        "main/source#layoffs",
 		"main/secret/plan#part":                      "a private page",
 		"https://zone.example/main/secret/plan#part": "a private page",
 		"/tasks?list=layoffs#part":                   "a private page",

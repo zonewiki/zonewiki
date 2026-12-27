@@ -15,7 +15,7 @@ import { closingOf, notUndone, putTask, sendJson, toast, undoOfClosing } from '.
 /** @typedef {import('../tasks-core.js').News} News */
 // A list the user sees (the task app's data-lists: listChoice in
 // go/internal/web/tasksembed.go).
-/** @typedef {{ref: string, name: string, private: boolean, space: string, space_title: string, group?: string, members?: string[], following?: string, owns?: boolean, reads?: boolean, hidden?: boolean, unnamed?: boolean}} ListChoice */
+/** @typedef {{ref: string, name: string, private: boolean, space: string, space_title: string, group?: string, members?: string[], following?: string, owns?: boolean, reads?: boolean}} ListChoice */
 // What this file uses of the app's state and of the app, by name: one more
 // of either is added here, and a misspelled one is found by tsc.
 /**
@@ -67,7 +67,6 @@ import { closingOf, notUndone, putTask, sendJson, toast, undoOfClosing } from '.
  * @property {(t: Task) => News|null} newsOf
  * @property {(t: Task) => string|null} taskList
  * @property {(ref: string) => string} listLabel
- * @property {(ref: string) => string} unaskedLabel
  * @property {() => string} scopeQuery
  * @property {() => string} filterQuery
  * @property {() => string} closedTabWords
@@ -439,7 +438,7 @@ async function createTask(data) {
   }
   if (task) {
     await renderTexts(textsOf([task]));
-    const msg = leftViewMessage(null, task, true);
+    const msg = leftViewMessage(null, task);
     if (app.inScope(task)) st.tasks.push(app.own(task));
     if (msg && !app.headless) showNotice(msg);
     app.render();
@@ -525,7 +524,7 @@ async function writeTask(id, data, { quiet = false } = {}) {
     const idx = st.tasks.findIndex(t => t.id === id);
     if (idx !== -1) {
       const before = st.tasks[idx];
-      const msg = leftViewMessage(before, updated, 'list' in data);
+      const msg = leftViewMessage(before, updated);
       if (app.inScope(updated)) st.tasks[idx] = app.own(updated);
       else st.tasks.splice(idx, 1);
       // (An undo has no undo of its own, and a status its action's.)
@@ -583,20 +582,19 @@ async function writeFollow(id, follow) {
 }
 
 // A task saved out of a list view, into another list or none; say where it
-// went (asked: the save itself chose the list; else someone moved it there).
-/** @param {Task} task @param {boolean} asked */
-function listMovedNotice(task, asked) {
+// went.
+/** @param {Task} task */
+function listMovedNotice(task) {
   const ref = app.taskList(task);
-  return ref ? `Saved to list “${asked ? app.listLabel(ref) : app.unaskedLabel(ref)}”.` : 'Saved; it no longer shows here.';
+  return ref ? `Saved to list “${app.listLabel(ref)}”.` : 'Saved; it no longer shows here.';
 }
 
 // Why a saved task left this view, or null if it still shows: it went
 // into another list (or out of this one), or it no longer passes the
 // filter (e.g. #sam removed on Sam's page). `before` null: a new task.
-// asked: listMovedNotice's.
-/** @param {Task|null} before @param {Task} after @param {boolean} [asked] */
-function leftViewMessage(before, after, asked = false) {
-  if (!app.inScope(after)) return listMovedNotice(after, asked);
+/** @param {Task|null} before @param {Task} after */
+function leftViewMessage(before, after) {
+  if (!app.inScope(after)) return listMovedNotice(after);
   const f = parseFilter(app.filterQuery(), people, app.listHome, todayStr());
   if ((!before || matchesFilter(before, f)) && !matchesFilter(after, f)) {
     return 'Saved; it no longer shows here.';

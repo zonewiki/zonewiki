@@ -139,11 +139,9 @@ def test_a_commit_of_many_tasks_names_some_and_counts_the_rest(client, wiki_dir)
     assert len(items) == 21 and items[-1] == ("other tasks", "/tasks") and all(i[1].startswith("/tasks?task=") for i in items[:20])
 
 
-def test_sharing_mode_names_no_task_of_a_list_not_for_sharing(client, wiki_dir):
-    assert client.post("/tasks/new-list", data={"name": "secret"}, headers=HOST).status_code == 302
+def test_sharing_mode_names_no_task_of_the_inbox(client, wiki_dir):
     assert client.post("/tasks/new-list", data={"name": "open"}, headers=HOST).status_code == 302
-    assert client.post("/api/tasks/settings", json={"list": "secret", "set": {"noshare": "1"}}, headers=HOST).status_code == 200
-    create_task(client, title="Hidden thing", list="secret")
+    create_task(client, title="Hidden thing", list="inbox")
     create_task(client, title="Shown thing", list="open")
     assert "Hidden thing" in client.get("/changes", headers=HOST).get_data(as_text=True)
     client.set_cookie("zone-sharing", "1")

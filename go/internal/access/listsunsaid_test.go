@@ -8,19 +8,19 @@ import (
 )
 
 // listsUnsaidAccess: alice, in dev, with the lists of main and dev; board
-// is shown in both, plans hidden in dev alone.
+// is in both.
 func listsUnsaidAccess(t *testing.T) *Access {
 	t.Helper()
 	ac := testAccess(t, nil)
-	putTestFile(t, ac, "main/_tasks/lists.json", `{"lists": [{"name": "board"}, {"name": "hr"}, {"name": "plans"}, {"name": "layoffs", "noshare": "1"}, {"name": "hr.layoffs", "noshare": "1"}, {"name": "q4"}, {"name": "q4?", "noshare": "1"}, {"name": "crew.", "noshare": "1"}, {"name": "q5", "noshare": "1"}, {"name": "q5:"}, {"name": "q5)"}, {"name": "q6"}, {"name": "q6?"}]}`+"\n")
-	putTestFile(t, ac, "dev/_tasks/lists.json", `{"lists": [{"name": "board"}, {"name": "crew"}, {"name": "plans", "noshare": "1"}]}`+"\n")
+	putTestFile(t, ac, "main/_tasks/lists.json", `{"lists": [{"name": "board"}, {"name": "hr"}, {"name": "plans"}, {"name": "q4"}, {"name": "q5:"}, {"name": "q5)"}, {"name": "q6"}, {"name": "q6?"}]}`+"\n")
+	putTestFile(t, ac, "dev/_tasks/lists.json", `{"lists": [{"name": "board"}, {"name": "crew"}, {"name": "plans"}]}`+"\n")
 	configAccessTake(t, ac, storetest.EntriesUser("alice", "groups = dev\n")+storetest.EntriesUser("bob", ""))
 	return ac
 }
 
-// A text is told only where each list it names is one its reader sees and
-// none of that name is hidden: a name of no list now (renamed, deleted) or
-// of one they don't see can't be told.
+// A text is told only where each list it names is one its reader sees: a
+// name of no list now (renamed, deleted) or of one they don't see can't be
+// told.
 func TestListsUnsaidInSharingMode(t *testing.T) {
 	t.Parallel()
 	ac := listsUnsaidAccess(t)
@@ -38,22 +38,13 @@ func TestListsUnsaidInSharingMode(t *testing.T) {
 		"Create list #hr.layoffs":             true,  // not the shown hr
 		"Pin list #hr.":                       false, // a sentence's end
 		"Create list #q4":                     false,
-		"Create list #q4?":                    true, // a list of its own, not the shown q4
-		"Create list #crew.":                  true,
-		"Create list #crew.: why":             true,
-		"(see #q4?).":                         true,
 		"Create list #?":                      true,
-		"Create list #q5: why":                true, // the hidden q5, not the shown "q5:"
-		"Change tasks (#board, #q5)":          true,
-		"(#q5).":                              true,
 		"Create list #q6?":                    false,
 		"(see #q6?).":                         false,
 		"Rename list #board to #layoffs":      true,
 		"Rename list #gone to #board":         true,
-		"Create list #plans":                  true, // hidden in dev
 		"Undo 1234567: Delete list #layoffs":  true,
 		"see /tasks?list=layoffs":             true,
-		"see /tasks?a=1&list=dev%2Fplans":     true,
 		"[[tasks: view=board list=layoffs]]":  true,
 		"%23layoffs":                          true,
 		"Update main/plan: #board, #layoffs.": true,

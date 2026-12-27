@@ -401,10 +401,6 @@ func (rq *Req) Who() access.Asker {
 	return rq.User
 }
 
-// ListHidden: in sharing mode a list that is not for sharing shows nowhere
-// in the switcher.
-func (rq *Req) ListHidden(l tasksyntax.ListInfo) bool { return rq != nil && rq.Sharing && l.NoShare }
-
 // SignedIn: the request rq was made from comes with a session that holds,
 // asked now (isSignedIn); false for a Req made without a request.
 func (rq *Req) SignedIn() bool {

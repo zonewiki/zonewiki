@@ -562,14 +562,12 @@ class TestListSwitcher:
         assert [k for k, _, _ in places(html)] == ["mine", "inbox", "list:task"]
         assert client.get("/api/tasks/due-count?places=1").get_json()["places"]["inbox"] == {"count": 0, "overdue": 0, "today": 0, "focus": 0}
 
-    def test_sharing_mode_leaves_out_a_list_not_for_sharing(self, client, wiki_dir):
-        # A list says so itself (List settings…: Hide in sharing mode).
+    def test_sharing_mode_keeps_the_switcher(self, client, wiki_dir):
         self.wiki(client, wiki_dir)
-        assert client.post("/api/tasks/settings", json={"list": "gifts", "set": {"noshare": "1"}}, headers=HOST).status_code == 200
         names = lambda url: [n for _, n, _ in more(self.get(client, url))[2]]
         assert names("/tasks") == ["gifts", "shop", "All tasks"]
         client.set_cookie("zone-sharing", "1")
-        assert names("/tasks") == ["shop", "All tasks"]
+        assert names("/tasks") == ["gifts", "shop", "All tasks"]
         # More is there in sharing mode (the ⋯ menu isn't), and nobody reorders the pills.
         html = self.get(client, "/tasks")
         assert "page-menu-btn" not in html and "data-reorder" not in html

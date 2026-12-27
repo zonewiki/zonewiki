@@ -271,7 +271,7 @@ def test_leave_out_of_my_tasks_is_a_setting_of_your_own_lists(alice, wiki):
     # A shared list: not hers to leave out. My tasks and the Inbox have no such setting either.
     alice.goto("/tasks?list=team")
     dialog = open_list_settings(alice)
-    expect(dialog.locator(".task-add-field:visible")).to_have_text(["Tags of a new task", "Keep tasks", "Hide when sharing"])
+    expect(dialog.locator(".task-add-field:visible")).to_have_text(["Tags of a new task", "Keep tasks"])
     expect(box).to_be_hidden()
     alice.keyboard.press("Escape")
     alice.goto("/tasks?list=mine")

@@ -10,7 +10,6 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -42,7 +41,7 @@ func sidebarLists(body string) (lists string, ok bool) {
 
 // On /tasks the lists stand in the sidebar, under Tasks: those the reader
 // sees (alice reads and writes nothing, dana is in no space), no other's
-// private one, none hidden and none but the main space's while sharing, an
+// private one, the same while sharing but for the Inbox, an
 // archived space's too; the pins to drag for who may pin. Every other view has My tasks, or All tasks, and
 // the view last shown.
 func TestTheSidebarHasTheTaskListsOnTheTasksPageAlone(t *testing.T) {
@@ -59,9 +58,6 @@ func TestTheSidebarHasTheTaskListsOnTheTasksPageAlone(t *testing.T) {
 			}
 		}
 	})
-	for _, hidden := range []string{"team", "hush"} { // a pin, and one under More
-		listTabsViewSet(t, wk, taskmodel.SharedOwner(), hidden, "", map[string]string{"noshare": "1"})
-	}
 	wk.Store.Settings().Users["alice"].Role = people.RoleViewer
 	wikitest.Set(t, &wk.Store.Cfg.Public, store.PublicView)
 	check := func(who, target, want string, drag bool) {
@@ -75,7 +71,7 @@ func TestTheSidebarHasTheTaskListsOnTheTasksPageAlone(t *testing.T) {
 		}
 	}
 	check("bob", "/tasks?list=team", "My tasks · Inbox* · All tasks · [team] · zeta / seeds+ · dev / plum+ · Private / diary* · hush", true)
-	check("bob, sharing", "/tasks", "My tasks · [All tasks]", false)
+	check("bob, sharing", "/tasks", "My tasks · [All tasks] · team · zeta / seeds+ · dev / plum+ · Private / diary* · hush", false)
 	check("alice", "/tasks", "[All tasks] · zeta / seeds+ · hush · team", false)
 	check("dana", "/tasks?list=mine", "[My tasks] · Inbox* · All tasks · hush · team", true)
 	gitDoorSpaceFile(t, wk, "dev", "title = Moonlit quince\narchived = yes\nmembers = bob:owns\n")
@@ -91,81 +87,6 @@ func TestTheSidebarHasTheTaskListsOnTheTasksPageAlone(t *testing.T) {
 	}
 	if body := do("", "GET", "/tasks", nil).Body.String(); strings.Contains(body, "lists-rail") || strings.Contains(body, "team") {
 		t.Error("a visitor reads the lists")
-	}
-}
-
-// In sharing mode the list switcher, the row of pills and the sidebar's lines,
-// has one line, All your lists, for the lists of private and made spaces: it
-// reads the same with any of them, with none and on the page of one, so not
-// even that there is one shows. The main space's are named as ever.
-func TestTheListSwitcherFoldsTheSpacesListsWhileSharing(t *testing.T) {
-	t.Parallel()
-	wk, do := brokenPastWeb(t)
-	makeLists := func(private bool, group string, names ...string) {
-		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-			for i, name := range names { // the first pinned, the second under More
-				if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("bob"), name, private, i == 0, group, ""); err != nil {
-					t.Fatal(name, err)
-				}
-			}
-		})
-	}
-	switcher := func(who, target string) string { // both of its places
-		body := do(who, "GET", target, nil).Body.String()
-		var both []string
-		for _, start := range []string{`<nav class="lists-rail"`, `<nav class="tasks-places"`} {
-			_, after, ok := strings.Cut(body, start)
-			if nav, _, _ := strings.Cut(after, "</nav>"); ok {
-				both = append(both, nav)
-			}
-		}
-		if len(both) != 2 {
-			t.Fatalf("%q, %s: the switcher is in %d places", who, target, len(both))
-		}
-		return strings.Join(both, "\n")
-	}
-	const line = `>All your lists</span>`
-	if got := switcher("bob, sharing", "/tasks"); strings.Count(got, line) != 2 {
-		t.Errorf("without a list, sharing: no line in\n%s", got)
-	}
-	// Its pill My tasks opens My tasks there too, not All tasks, which would
-	// say that there is no list.
-	for who, want := range map[string]int{"bob": 302, "bob, sharing": 200} {
-		if got := do(who, "GET", "/tasks?list=mine", nil).Code; got != want {
-			t.Errorf("%q, My tasks without a list: %d, not %d", who, got, want)
-		}
-	}
-	makeLists(false, "", "herbs", "salt")
-	before := map[string]string{}
-	for _, target := range []string{"/tasks", "/tasks?list=mine", "/tasks?list=herbs", "/tasks?list=salt"} {
-		before[target] = switcher("bob, sharing", target)
-		if got := before[target]; strings.Count(got, line) != 2 || strings.Count(got, `data-place="list:herbs"`) != 2 || strings.Count(got, `data-place="list:salt"`) != 2 {
-			t.Errorf("%s, sharing: not the main space's lists and one line in\n%s", target, got)
-		}
-	}
-	makeLists(true, "", "diary", "letters")
-	makeLists(false, "dev", "plum", "quince")
-	makeLists(false, "zeta", "seeds", "bulbs")
-	for target, want := range before {
-		if got := switcher("bob, sharing", target); got != want {
-			t.Errorf("%s, sharing: the switcher tells of the spaces' lists:\n%s\nwithout them\n%s", target, got, want)
-		}
-	}
-	all := regexp.MustCompile(`data-place="list:(?:private/(?:diary|letters)|dev/(?:plum|quince)|zeta/(?:seeds|bulbs))"`)
-	if got := switcher("bob", "/tasks"); len(all.FindAllString(got, -1)) != 12 || strings.Contains(got, line) {
-		t.Errorf("out of sharing mode a list is missing, or folded, in\n%s", got)
-	}
-	named := regexp.MustCompile(`diary|letters|plum|quince|seeds|bulbs|dev|zeta|Private|aria-current`)
-	for _, target := range []string{"/tasks?list=private/diary", "/tasks?list=private/letters", "/tasks?list=dev/plum", "/tasks?list=zeta/bulbs"} {
-		if got := switcher("bob, sharing", target); named.MatchString(got) || strings.Count(got, line) != 2 {
-			t.Errorf("%s, sharing: the switcher has %q in\n%s", target, named.FindString(got), got)
-		}
-	}
-	for who, want := range map[string]bool{"bob": true, "bob, sharing": false} {
-		body := do(who, "GET", "/api/tasks/due-count?places=1", nil).Body.String()
-		if !strings.Contains(body, `"list:herbs"`) || strings.Contains(body, "diary") != want || strings.Contains(body, "plum") != want {
-			t.Errorf("%q: the pills' counts: %s", who, body)
-		}
 	}
 }
 
@@ -223,7 +144,6 @@ func TestTheSidebarHasTheLastTaskViewEverywhere(t *testing.T) {
 			}
 		}
 	})
-	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "team", "", map[string]string{"noshare": "1"})
 	link := regexp.MustCompile(`<a href="([^"]*)"[^>]*data-module="tasks"|data-module="tasks"[^>]* href="([^"]*)"`)
 	for _, c := range []struct{ who, cookies, want string }{
 		{"bob", "", "My tasks"},
@@ -231,7 +151,6 @@ func TestTheSidebarHasTheLastTaskViewEverywhere(t *testing.T) {
 		{"bob", "zone-tasks-place=all", "My tasks · All tasks"},
 		{"bob", "zone-tasks-place=inbox", "My tasks · Inbox*"},
 		{"bob", "zone-tasks-place=list%3Ateam", "My tasks · team"},
-		{"bob", "zone-tasks-place=list%3Ateam; zone-sharing=1", "My tasks"},
 		{"bob", "zone-tasks-place=list%3Anope", "My tasks"},
 		{"bob", "zone-tasks-place=list%3Aherbs; zone-sharing=1", "My tasks · herbs"},
 		{"bob", "zone-tasks-place=list%3Aprivate%2Fdiary", "My tasks · Private / diary*"},

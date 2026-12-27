@@ -165,10 +165,9 @@ type Unsaid struct {
 }
 
 // ListsUnsaid: Unsaid of user's screen, by the registries as they are now,
-// read once: of the lists a text names (listNamings) any but one user sees
-// and none of whose name they see is set to Hide when sharing. A name no
-// list has now (renamed or deleted since) is unsaid, and so is every list
-// while a registry can't be read. Out of sharing mode none is.
+// read once: of the lists a text names (listNamings) any but one user sees.
+// A name no list has now (renamed or deleted since) is unsaid, and so is
+// every list while a registry can't be read. Out of sharing mode none is.
 func (ac *Access) ListsUnsaid(user Asker, sharing bool) Unsaid {
 	if !sharing {
 		return Unsaid{off: true}
@@ -183,7 +182,7 @@ func (ac *Access) ListsUnsaid(user Asker, sharing bool) Unsaid {
 		for _, l := range reg.Lists {
 			name := strings.ToLower(l.Name)
 			was, known := u.shown[name]
-			u.shown[name] = (was || !known) && !tasksyntax.IsTrue(l.Settings["noshare"]) && ac.SeesTasksAt(user, ac.OwnerPlace(owner))
+			u.shown[name] = (was || !known) && ac.SeesTasksAt(user, ac.OwnerPlace(owner))
 		}
 	}
 	return u

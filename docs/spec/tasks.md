@@ -310,7 +310,7 @@ Which tabs a view shows is the server's (`tabsOf` in `web/tasksembed.go`), from 
 |------|----------|
 | My tasks (`/tasks?list=mine`), and a `list=mine` embed on any page | Your `mine_tabs`, else the default (`TabsOf`); the default to one with no private folder; to a viewer All tasks' (Lists → My tasks). In an embed each reader gets their own, never the page writer's: a page is rendered for each request, and no page's HTML is kept (`Cache-Control: no-store`) |
 | All tasks (`/tasks`, `list=all`), and an embed of no list on any page | Everyone's `all_tabs`, only to who sees the main space (anyone else the default), then your own `all_tabs`, merged as Saving and editing tabs says (`AllTabs`, `MergeTabs`) |
-| A list's page, and a `list=` embed of it | The list's own set (its entry's `tabs`, else the default), then your own tabs of it (your registry's `list_tabs`, under the list's address), merged as on All tasks (`ListTabs`); a list sharing mode hides draws the default |
+| A list's page, and a `list=` embed of it | The list's own set (its entry's `tabs`, else the default), then your own tabs of it (your registry's `list_tabs`, under the list's address), merged as on All tasks (`ListTabs`) |
 | The Inbox (`/tasks?list=inbox`), and a `list=inbox` embed | Your `inbox_tabs`, else the default |
 | Updates | The default |
 
@@ -318,7 +318,7 @@ Which tabs a view shows is the server's (`tabsOf` in `web/tasksembed.go`), from 
 No code makes a filter tab for a kind of source; My tasks' Today is a set written for a new user (Lists → My tasks).
 
 A filter tab is Open with a filter (`st.tab`, set in `tasks.js` and `js/tasktabs.js`: its index, name, words, limit, grouping and sort): it shows the Open tab's tasks that pass its words and the filter field's both (its words are no chips in the field).
-Its tooltip says them ("Filter: by:today #work"; `TabHints`), but not in sharing mode, where they could name a list that hides when sharing.
+Its tooltip says them ("Filter: by:today #work").
 It draws them as the Open tab draws its own (`st.activeView`: `open` one list, `plan` the board by what `st.cut` says, `closed`), so the grouping below works on every tab, each keeping its own choice.
 Closed, opened from a filter tab, takes its words but its date words (`undatedWords`): it shows those tags, lists and people, and its link has no number; this browser tab keeps which tab it was (`zone-tasks-back:`), so a reload of Closed still takes its words.
 A tab is asked for and remembered by a word (`tab:<i>` the filter tab of that index, from 0; `open` or `plan` the Open tab drawn that way, `closed`); `namedView` makes that word of a `view=` where a page opens.
@@ -716,7 +716,6 @@ Tabs are no field of it, their names and WIP limits neither: they are saved and 
 | The Open tab shows | `group` | the page's embed; the source's on `/tasks` | Flat (one list), Plan (the board by start date), By person or By list: those the view offers (and the one set) |
 | Tags of a new task (on request) | `new` | the list's; All tasks' | Comma-separated, in place of the filter's single tags; empty: the single tags the view shows |
 | Keep tasks (on request) | `keep` | the list's | New tasks there are keep tasks: the edit modal's box starts ticked (Keep tasks) |
-| Hide when sharing (on request) | `noshare` | the list's | The list is left out of the list switcher in sharing mode, and where its tasks show there, nothing says its name: it reads "(hidden)" |
 | Leave out of My tasks (on request) | `home` | the list's | `off`: its tasks are not in My tasks nor in the Tasks links' count (Leave out of My tasks). Offered on a list that is yours: a private one |
 | Shows only the tags (on request: Filter by tag) | `tag` | the page's embed | The filter: `a,b` both, `a\|b` either, `-a` without |
 | Shows only the tasks of (on request: Filter by person; with someone to assign to) | `assignee` | the page's embed | `me` whoever looks, a user's name, `a\|b` either, `none` no one's, `-a` not theirs |
@@ -742,7 +741,7 @@ While a space's tasks can't be read, the views and task chips leave them out for
 No view offers a WIP limit or tab names: they are each tab's (The WIP limit, Tab names; `has` in `settingsForm`).
 The dialog shows what is changed most: Opens on and The Open tab shows.
 The other fields show only when set as the dialog opens (`[data-field]`, `showField` in `settingsForm`);
-for the rest a line of quiet words under the fields offers each the view has, "+ Tags of a new task", "+ Filter by tag", "+ Filter by person", "+ Keep tasks", "+ Hide when sharing", "+ Leave out of My tasks" (`.task-add-fields`, as in the task dialog): a click shows the field and puts the cursor in it, and ticks a box (Keep tasks, Hide when sharing, Leave out of My tasks), since asking for it is asking for that.
+for the rest a line of quiet words under the fields offers each the view has, "+ Tags of a new task", "+ Filter by tag", "+ Filter by person", "+ Keep tasks", "+ Leave out of My tasks" (`.task-add-fields`, as in the task dialog): a click shows the field and puts the cursor in it, and ticks a box (Keep tasks, Leave out of My tasks), since asking for it is asking for that.
 A list is pinned and unpinned in the Tasks page's ⋯ menu, where this dialog is opened too, not here (The Tasks page's ⋯ menu).
 The line above Save says whose the settings are: the list's, for everyone (or "which only you see" for a private list), or the page's.
 
@@ -963,7 +962,6 @@ While the list is filtered the button is shaded and its sign in the accent colou
 Closed opened from a filter tab keeps the tab's tags, lists and people, and says so only by its "← Back to" that tab.
 Only the viewer's words mark the button (`viewerFilter`), and **Save as tab** saves the same.
 A page's own (`boxList`, `pageWords`: an embed's `list=`, `tag=` and `assignee=`) are said on the line alone, also where the page's heading says the list's name: it need not, and one rule is easier to read; a screen reader hears "Set by the page" before them, the tooltip says it too.
-In sharing mode a page's box whose list hides when sharing, or is a private or made space's, shows its tasks but names the list neither on the line nor as a chip (`listUnnamed`); the task dialog and the list pickers call one that hides when sharing "(hidden)" (`listLabel`) and name the others.
 A filter tab's words are said by the marked tab, and on `/tasks` the list's name by the heading: neither is on the line.
 The page's are locked chips in the field once it is open, and one typed again isn't said twice, as it narrows nothing.
 
@@ -2174,7 +2172,6 @@ The pickers offer the main space's lists first, then the others by space and nam
 ### A list that isn't there
 
 An embed of a list that isn't there (`noListHTML`, `tasks_no_list`; also `/tasks?list=<address>`) shows in the app's place a line, "There is no list #<address>.", and **Create the list #<address>** with a link to the tasks tagged with its name (`/tasks?tag=<name>`).
-In sharing mode the line is "There is no such list.", without the address: a list whose registry can't be read looks the same, and it may be one that hides when sharing.
 The button makes the list the address names there (`NewListAt`): a plain name in the page's space (on the Tasks page the main space's), `recipes/<name>` in recipes, `private/<name>` in your personal space, `main/<name>` in the main space, so the embed then shows it.
 It is there only for who may make that list (asked of the place: `CheckNewList`); to who may not, or whose address names a space they aren't in, the line is the one a space there is none of gets, with no button.
 Nothing else on the page changes.
@@ -2450,7 +2447,7 @@ Owners an older Zonewiki wrote into a `general`'s entry (who deleted a list into
 
 **My tasks** (`/tasks?list=mine`; `MineFilter` in `go/internal/tasks/listviews.go`, `InMine` in `go/internal/tasksyntax/tasklists.go`, `TasksCore.inMine` in the browser) is your home view, the one the Tasks links open (until you switch to another view: they come back to that one, The Tasks link in `docs/spec/navigation.md`) and their badge counts.
 It shows **what is yours: the tasks in your own lists (your Inbox, your private lists), and the shared tasks assigned to you**, wherever they are.
-Under the heading a line says what it holds: "Your own tasks and what is assigned to you.", and the lists left out, as links (`leftOutLinks`); in sharing mode it leaves those out, as only private lists are ever there.
+Under the heading a line says what it holds: "Your own tasks and what is assigned to you.", and the lists left out, as links (`leftOutLinks`).
 
 An unassigned shared task is its list's, not yours: it is in the list's view and in its pill's counts, and the list's heading says how many there are ("3 unassigned", a link to them; A list's backlog). Taking one (assigning it to yourself: `a`, Enter) puts it in My tasks.
 So My tasks is as short for one of a hundred as for one alone, and nothing is in everyone's.
@@ -2460,7 +2457,7 @@ Assigned to you is the task's `assignee`; an assignee who is no user anymore (or
 One rule says who has My tasks: an admin or an editor (`access.HasMyTasks`, asked as `Tasks.HasMine`); a viewer, a visitor and a name the settings don't know have none.
 Without it My tasks is drawn as All tasks, its tabs, heading and settings (`SourceScope` reads `list=mine` as every task): the Tasks links go to All tasks and count it, the list switcher has no My tasks, a list says nothing of being left out of it, `/tasks?list=mine` goes to `/tasks` with the rest of its query, a `list=mine` embed shows All tasks with its tabs, and an export or `GET /api/tasks` of `list=mine` answers All tasks.
 My tasks' settings and tabs stay refused to a viewer (403), as every write of theirs.
-With no list in the wiki it is every task, and there is no such view: `/tasks?list=mine` goes to `/tasks`, where the Tasks links go then; in sharing mode, whose list switcher is there without a list too, it stays My tasks.
+With no list in the wiki it is every task, and there is no such view: `/tasks?list=mine` goes to `/tasks`, where the Tasks links go then.
 On a page, `[[tasks: list=mine]]` shows it to whoever looks.
 `/tasks?mine=1`, the address of before (bookmarks, mails already sent), redirects to `/tasks?list=mine` with the rest of its query.
 
@@ -2541,24 +2538,14 @@ Every list's pill or link goes to `/tasks?list=<ref>`: the list with its setting
 and as its **Backlinks** every page that embeds it (`listPages`: any `[[tasks: list=<name>]]` outside code on a page you may see that shows this list, A–Z by title; at the end and as the breadcrumb's `← N` chip, as on a page view on a small screen).
 
 **Only `/tasks` has it**: a page that embeds a list shows the list, as any embed does, and no switcher, so the Tasks module and the wiki's pages stay apart; the pages are a list's Backlinks.
-With no list there is no switcher (but in sharing mode, below).
+With no list there is no switcher.
 Another user's private list is not in it.
 
-**In sharing mode it names the main space's lists alone**, and one line, **All your lists**, stands for every list of a private or made space (`namesUnasked`, `TasksMore.Folded`): the last of the lists under More, and the last line in the sidebar.
-It is always there then, also with no such list and in a wiki without lists, which has a switcher in sharing mode alone, so neither the line nor the switcher tells that you have some.
-It is words, no link (tooltip "While you share your screen, private lists and those of your spaces aren’t named here"), as no page of lists leaves their names out: to switch to one, turn sharing mode off.
-Such a list's own address works as ever and its heading names it; no pill is the current one then, and More reads "More".
-The pills' counts (`?places=1`, below) leave those lists out too.
+**In sharing mode it names every list**, as out of it, but not the Inbox (The Inbox), and so does all else that names a task's list: a card, a heading By list, a page's box, a `[[task:ID]]` chip and its completion, a message.
+A list's name is no content (Sharing mode in `docs/spec/navigation.md`).
+The setting **Hide when sharing**, which hid a list's name, is gone: an entry's `noshare` is a key Zonewiki doesn't know, read by nothing and kept as the file has it, and no save sets it.
 A page in sharing mode that asks for its switcher again (a list made there) keeps the one it has when sharing mode was turned off in another tab meanwhile, until it is loaded again.
-
-In sharing mode a list of the main space that hides when sharing (`noshare`) is left out of the pills and of More (on its own URL More then reads "More"), and the counts are hidden as on the module links.
-The tasks of a list that hides when sharing still show there, on `/tasks` and in a page's box, and can be changed as ever; their list reads "(hidden)" on a card (which then doesn't link to it), as a heading By list, in the task dialogs and in messages (`listChoice`'s `hidden`, `listLabel` in `js/tasklistrules.js`), and so does a list made or renamed since the page was loaded.
-**A list of a private or made space** reads "(hidden)" in sharing mode too where nobody asked for its name: on a card, with no link, tooltip or sign of a shared list, and as a heading By list (`listChoice`'s `unnamed`, by the switcher's rule `namesUnasked`; `unaskedLabel` in `js/tasklistrules.js`).
-By list keeps a section for each, so several may read "(hidden)"; they fold and take drops as ever, by the list's address in their `data-` attributes, which nothing on the screen shows.
-What you open names such a list as always: its own page, a task's dialog, the lists a task can go to, the message about a move to a list picked there, and the question before a task goes to another space, also after a drop.
-The message after a drop on such a heading says "(hidden)", and so does one about a task found in such a list after another change of it (`leftViewMessage`).
-A list made on the open page reads "(hidden)" on cards and headings until the page is loaded again, the main space's too.
-In sharing mode a `[[task:ID]]` chip and a page's linked tasks leave out a list that hides when sharing and one of a private or made space (`listsNamedUnasked`), and the `[[task:` completion reads "(hidden)" for one that hides when sharing.
+The counts are hidden then as on the module links.
 A refusal of the tasks' API reads the same with sharing mode on and off, the lists and spaces it names included.
 On `/tasks` the New list… dialog answers with the name just typed ("There is a list #recipes already").
 
@@ -2591,7 +2578,7 @@ With 8 lists or more under More (`moreFilterFrom`) a field at the panel's top fi
 #### A list new to you
 
 A list under More that this browser hasn't shown before, so one someone else made, or an assistant (a list you make in the browser is pinned), has "new" beside its name (`.lists-more-new`; `zone_lists_seen` in the browser's `localStorage`), and More a dot (`.has-new`) until it is opened.
-The first visit knows every list (one in sharing mode, which doesn't name them all, isn't counted as one); a list is known once it was a pill, was under More when More was opened, had its line in the sidebar on the screen, or was the page's view (`data-shown-list` on the sheet), in sharing mode too, where the switcher may not name it.
+The first visit knows every list; a list is known once it was a pill, was under More when More was opened, had its line in the sidebar on the screen, or was the page's view (`data-shown-list` on the sheet).
 It is the browser's memory, not the wiki's: another browser marks it again.
 
 #### Dragging the pills
@@ -2616,7 +2603,6 @@ From the top:
 **the pinned lists** in their order;
 **More lists**, a fold (`details.lists-rail-rest`) with every other list A–Z (under **Your lists** and **Other lists** where there are both, as in More).
 It is open when the page shows one of its lists, and when nothing is pinned and it has fewer than 8; from 8 on (`moreFilterFrom`) it has a find field (Esc empties it; the next Esc closes a sidebar open over the page).
-In sharing mode the line **All your lists** follows, outside the fold (The list switcher).
 The current view's line is shaded, and it alone.
 Lines are the sidebar's own;
 the names start in one line with the other lines', with no pin (their place says it), and a list's lock or people after its name (the Inbox, always yours, has none there).

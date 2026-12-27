@@ -135,13 +135,15 @@ class TestSave:
             assert 'data-tab-limit="5"' in html and 'data-init-keep="1"' in html and 'data-new-tags="weekly"' in html, url
         html = client.get("/page/main/lists", headers=HOST).get_data(as_text=True)
         assert 'data-init-view="open" data-init-group="none"' in html
-        # "" takes a setting out; hiding in sharing mode is one too.
-        assert save(client, list="shop", set={"new": "", "noshare": "1"}).status_code == 200
+        # "" takes a setting out. The old Hide when sharing (noshare) is none any
+        # more: a file that has it loads, and an entry saved keeps it as it is.
+        registry.write_text(registry.read_text().replace('"name": "shop", ', '"name": "shop", "noshare": "1", '), encoding="utf-8")
+        assert save(client, list="shop", set={"new": ""}).status_code == 200
         assert ('{"name": "shop", "group": "none", "keep": "1", "noshare": "1", '
                 f'"owners": ["{settings.TEST_USER}"], "tabs": [') in registry.read_text()
         # What is no setting of a list, and a list that isn't there.
         before = registry.read_text()
-        for bad in ({"tag": "x"}, {"assignee": "me"}, {"pin": "1"}, {"limit": "5"}, {"list": "other"}, {"keep": "maybe"}):
+        for bad in ({"tag": "x"}, {"assignee": "me"}, {"pin": "1"}, {"limit": "5"}, {"list": "other"}, {"keep": "maybe"}, {"noshare": "1"}):
             resp = save(client, list="shop", set=bad)
             assert resp.status_code == 400 and resp.get_json()["error"], bad
         assert save(client, list="nosuch", set={"keep": "1"}).status_code == 404

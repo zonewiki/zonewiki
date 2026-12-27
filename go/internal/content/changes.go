@@ -565,9 +565,8 @@ func (cn *Content) undoneTasksIn(user access.Asker, v storage.VersionAt, a *page
 }
 
 // TasksOfChanges: the tasks the commits name, as user sees them. In
-// sharing mode not one in a list that is not for sharing, nor one in no
-// list (a user's Inbox), as the list switcher leaves them out
-// (ListHidden).
+// sharing mode not one in no list (a user's Inbox), as the list switcher
+// leaves the Inbox out.
 func (cn *Content) TasksOfChanges(user access.Asker, entries []history.LogEntry, sharing bool) history.ChangedTasks {
 	ids := map[string]bool{}
 	for _, e := range entries {
@@ -583,8 +582,7 @@ func (cn *Content) TasksOfChanges(user access.Asker, entries []history.LogEntry,
 	ct.Lists = cn.TaskLists(user)
 	if sharing {
 		for id, t := range ct.Seen {
-			l, ok := ct.Lists[tasksyntax.TaskListRef(t, ct.Lists)]
-			if ok && l.NoShare || !ok {
+			if _, ok := ct.Lists[tasksyntax.TaskListRef(t, ct.Lists)]; !ok {
 				delete(ct.Seen, id)
 			}
 		}

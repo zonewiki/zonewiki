@@ -434,49 +434,18 @@ def test_a_finger_has_the_sidebars_line_height(new_page, wiki):
         assert box_of(page.locator(sel))["height"] == want, sel
 
 
-def test_a_first_visit_in_sharing_mode_marks_no_list_new_after_it(new_page, wiki, base_url):
-    # It names the main space's lists alone, so it can't know them all.
-    page = new_page(viewport=BIG)
-    make_list(page, "garden")
-    make_list(page, "diary", private=True)
-    sharing = {"name": "zone-sharing", "url": base_url}
-    page.context.add_cookies([{**sharing, "value": "1"}])
-    page.goto("/tasks")
-    expect(page.locator(".lists-rail .lists-folded")).to_have_text("All your lists")
-    expect(page.locator('.lists-rail [data-place="list:garden"]')).to_have_count(1)
-    page.context.add_cookies([{**sharing, "value": "0"}])
-    page.goto("/tasks")
-    expect(page.locator('.lists-rail [data-list$="diary"]')).to_have_count(1)
-    expect(page.locator(".lists-more-new")).to_have_count(0)
-    # One made since is new after a visit in sharing mode too, which didn't name it.
-    make_list(page, "herbs", private=True)
-    make_list(page, "letters", private=True)
-    page.context.add_cookies([{**sharing, "value": "1"}])
-    page.goto("/tasks")
-    expect(page.locator(".lists-more-new")).to_have_count(0)
-    # But one opened by its address there has been seen.
-    page.goto("/tasks?list=private/letters")
-    expect(page.locator("h1")).to_contain_text("letters")
-    expect(page.locator(".lists-rail .lists-folded")).to_have_count(1)
-    page.context.add_cookies([{**sharing, "value": "0"}])
-    page.goto("/tasks")
-    expect(page.locator(".lists-rail .lists-more-new")).to_have_count(1)
-    expect(page.locator('.lists-rail [data-list$="herbs"] .lists-more-new')).to_have_count(1)
-
-
-def test_a_page_still_sharing_brings_no_names_with_a_list_made(new_page, wiki, base_url):
+def test_a_page_still_sharing_brings_no_inbox_with_a_list_made(new_page, wiki, base_url):
     # Another tab turned sharing mode off; this one's is on until it is loaded
     # again, and a list made here asks for the switcher of now.
     page = new_page(viewport=BIG)
     make_list(page, "garden")
-    make_list(page, "diary", private=True)
     sharing = {"name": "zone-sharing", "url": base_url}
     page.context.add_cookies([{**sharing, "value": "1"}])
     page.goto("/tasks")
     page.context.add_cookies([{**sharing, "value": "0"}])
     with page.expect_response(lambda r: r.url.endswith("/tasks")) as got:
         page.evaluate("document.dispatchEvent(new CustomEvent('zone:list-made', { detail: { ref: 'garden' } }))")
-    assert "diary" in got.value.text()
+    assert 'data-place="inbox"' in got.value.text()
     settle(page)
-    expect(page.locator("html.sharing .lists-rail .lists-folded")).to_have_count(1)
-    expect(page.locator('[data-list$="diary"]')).to_have_count(0)
+    expect(page.locator("html.sharing .lists-rail")).to_have_count(1)
+    expect(page.locator('[data-place="inbox"]')).to_have_count(0)

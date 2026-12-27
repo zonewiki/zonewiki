@@ -1419,7 +1419,7 @@ Those whose old or cut copy would change who sees what, or break a recovery, are
 | `unsaved-files.json` | lost, a new task's uploads stay stranded; damaged, they are nobody's and no new task's dialog takes a file, until it is mended or removed |
 | `.zone/secret_key` | one a crash left of its full length with zeros would sign the session cookies with a key anyone knows (a key that is short or has a zero byte is never taken: a start makes a new one and writes it over it) |
 | `.zone/config`, `grants`, `links`, `signed-out`, `removed-users`, `confirms` (`settingsfile.Write`) | an old copy brings back a removed user, a taken-back grant or link, a signed-out session |
-| `_tasks/lists.json` | an old copy gives a list back an owner taken off, or its `noshare` |
+| `_tasks/lists.json` | an old copy gives a list back an owner taken off |
 | a task file Zonewiki makes new, with `ZONE_SYNC=off` | an empty one is refused by every write after, until it is mended by hand (with `ZONE_SYNC` on it is synced as a rewrite is, above: its bytes before the rename, its folder once by the write's `Land`) |
 | the task files of a write that changes more than one owner's (a task made private, moved to another space) | an old copy keeps the task where those who are no longer to see it read it; each file synced in turn, the new one first, and a file the write removes has its folder synced after (with `ZONE_SYNC` on each file's bytes are synced anyway, and the order is kept by one sync of the written files' folders before the first file loses a task; a write that moves no task, a tag on two owners' tasks, syncs its folders once, in `Land`) |
 

@@ -639,7 +639,7 @@ func (sv *Server) linkSections(rq *shared.Req, backlinks []wiki.PageRef, tasks [
 		sections = append(sections, linkSection{ID: "backlinks", Heading: "Backlinks", Links: pageLinks(backlinks)})
 	}
 	if len(tasks) > 0 {
-		lists := sv.listsNamedUnasked(rq)
+		lists := sv.wk.Tasks.TaskListsFor(rq)
 		var links []pageLink
 		for _, t := range tasks {
 			l := pageLink{Href: tasksyntax.TaskHref(t.ID, "open", tasksyntax.TaskListRef(tasksyntax.TaskLinkObj(t), lists), ""),

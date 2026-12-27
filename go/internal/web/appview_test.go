@@ -7,7 +7,6 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -69,8 +68,7 @@ func appViewDrawn(sv *Server, rq *shared.Req, params wiki.TasksParams) string {
 // read alike, and are never every task.
 func TestEachViewOfAnEmbed(t *testing.T) {
 	t.Parallel()
-	wk, sv := listTabsViewSetup(t)
-	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "team", "", map[string]string{"noshare": "1"})
+	_, sv := listTabsViewSetup(t)
 	const page = "main/notes"
 	for _, c := range []struct{ who, embed, onPage, preview, sharing string }{
 		{"alice", "", "every task set:embed writes new:general menu tabs:own", "every task tabs:own", "every task tabs:own"},
@@ -91,18 +89,18 @@ func TestEachViewOfAnEmbed(t *testing.T) {
 		{"alice", "list=none", "list=inbox home set:embed writes menu tabs:inbox", "list=inbox home tabs:inbox", "list=inbox home tabs:inbox"},
 		{"bob", "list=none", "list=inbox home set:embed writes menu tabs:inbox", "list=inbox home tabs:inbox", "list=inbox home tabs:inbox"},
 		{"carol", "list=none", "list=inbox home menu", "list=inbox home", "list=inbox home"},
-		{"alice", "list=team", "list=team set:embed writes menu tabs:own", "list=team tabs:own", "list=team"},
-		{"bob", "list=team", "list=team set:embed set:list writes menu tabs:own+shared", "list=team set:list writes menu tabs:own+shared", "list=team"},
+		{"alice", "list=team", "list=team set:embed writes menu tabs:own", "list=team tabs:own", "list=team tabs:own"},
+		{"bob", "list=team", "list=team set:embed set:list writes menu tabs:own+shared", "list=team set:list writes menu tabs:own+shared", "list=team tabs:own+shared"},
 		{"carol", "list=team", "list=team menu", "list=team", "list=team"},
-		{"alice", "list=team assignee=bob view=open", "list=team set:embed writes menu tabs:own", "list=team tabs:own", "list=team"},
-		{"bob", "list=team assignee=bob view=open", "list=team set:embed set:list writes menu tabs:own+shared", "list=team set:list writes menu tabs:own+shared", "list=team"},
+		{"alice", "list=team assignee=bob view=open", "list=team set:embed writes menu tabs:own", "list=team tabs:own", "list=team tabs:own"},
+		{"bob", "list=team assignee=bob view=open", "list=team set:embed set:list writes menu tabs:own+shared", "list=team set:list writes menu tabs:own+shared", "list=team tabs:own+shared"},
 		{"carol", "list=team assignee=bob view=open", "list=team menu", "list=team", "list=team"},
 		{"alice", "list=private/journal", "list=private/journal set:embed set:list writes menu tabs:shared", "list=private/journal set:list writes menu tabs:shared", "list=private/journal tabs:shared"},
-		{"bob", "list=private/journal", "There is no list <code>#private/journal</code>. [create]", "There is no list <code>#private/journal</code>. [create]", "There is no such list. A task list is made on the Tasks page (New list…)."},
-		{"carol", "list=private/journal", "There is no list <code>#private/journal</code>. A task list is made on the Tasks page (New list…).", "There is no list <code>#private/journal</code>. A task list is made on the Tasks page (New list…).", "There is no such list. A task list is made on the Tasks page (New list…)."},
-		{"alice", "list=nosuch", "There is no list <code>#nosuch</code>. [create]", "There is no list <code>#nosuch</code>. [create]", "There is no such list. A task list is made on the Tasks page (New list…)."},
-		{"bob", "list=nosuch", "There is no list <code>#nosuch</code>. [create]", "There is no list <code>#nosuch</code>. [create]", "There is no such list. A task list is made on the Tasks page (New list…)."},
-		{"carol", "list=nosuch", "There is no list <code>#nosuch</code>. A task list is made on the Tasks page (New list…).", "There is no list <code>#nosuch</code>. A task list is made on the Tasks page (New list…).", "There is no such list. A task list is made on the Tasks page (New list…)."},
+		{"bob", "list=private/journal", "There is no list <code>#private/journal</code>. [create]", "There is no list <code>#private/journal</code>. [create]", "There is no list <code>#private/journal</code>. A task list is made on the Tasks page (New list…)."},
+		{"carol", "list=private/journal", "There is no list <code>#private/journal</code>. A task list is made on the Tasks page (New list…).", "There is no list <code>#private/journal</code>. A task list is made on the Tasks page (New list…).", "There is no list <code>#private/journal</code>. A task list is made on the Tasks page (New list…)."},
+		{"alice", "list=nosuch", "There is no list <code>#nosuch</code>. [create]", "There is no list <code>#nosuch</code>. [create]", "There is no list <code>#nosuch</code>. A task list is made on the Tasks page (New list…)."},
+		{"bob", "list=nosuch", "There is no list <code>#nosuch</code>. [create]", "There is no list <code>#nosuch</code>. [create]", "There is no list <code>#nosuch</code>. A task list is made on the Tasks page (New list…)."},
+		{"carol", "list=nosuch", "There is no list <code>#nosuch</code>. A task list is made on the Tasks page (New list…).", "There is no list <code>#nosuch</code>. A task list is made on the Tasks page (New list…).", "There is no list <code>#nosuch</code>. A task list is made on the Tasks page (New list…)."},
 		{"alice", "updates=1", "every task set:embed writes new:general menu tabs:own", "every task tabs:own", "every task tabs:own"},
 		{"bob", "updates=1", "every task set:embed writes new:general menu tabs:own+shared", "every task tabs:own+shared", "every task tabs:own+shared"},
 		{"carol", "updates=1", "every task menu", "every task", "every task"},
@@ -122,8 +120,7 @@ func TestEachViewOfAnEmbed(t *testing.T) {
 // Each kind of view on its own page: /tasks, /updates and the hidden app.
 func TestEachViewOfTheTasksPage(t *testing.T) {
 	t.Parallel()
-	wk, sv := listTabsViewSetup(t)
-	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "team", "", map[string]string{"noshare": "1"})
+	_, sv := listTabsViewSetup(t)
 	for _, c := range []struct{ who, path, want, sharing string }{
 		{"alice", "/tasks", "every task writes menu tabs:own", "every task tabs:own"},
 		{"bob", "/tasks", "every task set:all writes menu tabs:own+shared", "every task tabs:own+shared"},
@@ -134,18 +131,18 @@ func TestEachViewOfTheTasksPage(t *testing.T) {
 		{"alice", "/tasks?list=mine", "mine home set:mine writes menu tabs:mine", "mine home tabs:mine"},
 		{"bob", "/tasks?list=mine", "mine home set:mine writes menu tabs:mine", "mine home tabs:mine"},
 		{"carol", "/tasks?list=mine", "Found /tasks: no app", "Found /tasks: no app"},
-		{"alice", "/tasks?list=inbox", "list=inbox home set:inbox writes menu tabs:inbox", "Not Found : There is no such list. A task list is made on the Tasks page (New list…)."},
-		{"bob", "/tasks?list=inbox", "list=inbox home set:inbox writes menu tabs:inbox", "Not Found : There is no such list. A task list is made on the Tasks page (New list…)."},
-		{"carol", "/tasks?list=inbox", "Not Found : There is no list <code>#inbox</code>. A task list is made on the Tasks page (New list…).", "Not Found : There is no such list. A task list is made on the Tasks page (New list…)."},
-		{"alice", "/tasks?list=team", "list=team writes menu tabs:own", "list=team"},
-		{"bob", "/tasks?list=team", "list=team set:list writes menu tabs:own+shared", "list=team"},
+		{"alice", "/tasks?list=inbox", "list=inbox home set:inbox writes menu tabs:inbox", "Not Found : There is no list <code>#inbox</code>. A task list is made on the Tasks page (New list…)."},
+		{"bob", "/tasks?list=inbox", "list=inbox home set:inbox writes menu tabs:inbox", "Not Found : There is no list <code>#inbox</code>. A task list is made on the Tasks page (New list…)."},
+		{"carol", "/tasks?list=inbox", "Not Found : There is no list <code>#inbox</code>. A task list is made on the Tasks page (New list…).", "Not Found : There is no list <code>#inbox</code>. A task list is made on the Tasks page (New list…)."},
+		{"alice", "/tasks?list=team", "list=team writes menu tabs:own", "list=team tabs:own"},
+		{"bob", "/tasks?list=team", "list=team set:list writes menu tabs:own+shared", "list=team tabs:own+shared"},
 		{"carol", "/tasks?list=team", "list=team menu", "list=team"},
 		{"alice", "/tasks?list=private/journal", "list=private/journal set:list writes menu tabs:shared", "list=private/journal tabs:shared"},
-		{"bob", "/tasks?list=private/journal", "Not Found : There is no list <code>#private/journal</code>. [create]", "Not Found : There is no such list. A task list is made on the Tasks page (New list…)."},
-		{"carol", "/tasks?list=private/journal", "Not Found : There is no list <code>#private/journal</code>. A task list is made on the Tasks page (New list…).", "Not Found : There is no such list. A task list is made on the Tasks page (New list…)."},
-		{"alice", "/tasks?list=nosuch", "Not Found : There is no list <code>#nosuch</code>. [create]", "Not Found : There is no such list. A task list is made on the Tasks page (New list…)."},
-		{"bob", "/tasks?list=nosuch", "Not Found : There is no list <code>#nosuch</code>. [create]", "Not Found : There is no such list. A task list is made on the Tasks page (New list…)."},
-		{"carol", "/tasks?list=nosuch", "Not Found : There is no list <code>#nosuch</code>. A task list is made on the Tasks page (New list…).", "Not Found : There is no such list. A task list is made on the Tasks page (New list…)."},
+		{"bob", "/tasks?list=private/journal", "Not Found : There is no list <code>#private/journal</code>. [create]", "Not Found : There is no list <code>#private/journal</code>. A task list is made on the Tasks page (New list…)."},
+		{"carol", "/tasks?list=private/journal", "Not Found : There is no list <code>#private/journal</code>. A task list is made on the Tasks page (New list…).", "Not Found : There is no list <code>#private/journal</code>. A task list is made on the Tasks page (New list…)."},
+		{"alice", "/tasks?list=nosuch", "Not Found : There is no list <code>#nosuch</code>. [create]", "Not Found : There is no list <code>#nosuch</code>. A task list is made on the Tasks page (New list…)."},
+		{"bob", "/tasks?list=nosuch", "Not Found : There is no list <code>#nosuch</code>. [create]", "Not Found : There is no list <code>#nosuch</code>. A task list is made on the Tasks page (New list…)."},
+		{"carol", "/tasks?list=nosuch", "Not Found : There is no list <code>#nosuch</code>. A task list is made on the Tasks page (New list…).", "Not Found : There is no list <code>#nosuch</code>. A task list is made on the Tasks page (New list…)."},
 		{"alice", "/updates", "updates writes", "Found /: no app"},
 		{"bob", "/updates", "updates writes", "Found /: no app"},
 		{"carol", "/updates", "updates", "Found /: no app"},

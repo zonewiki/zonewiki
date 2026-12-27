@@ -303,7 +303,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
 // The tasks `chosen` into the list `target` ('' for the Inbox), which is
 // private or not (the move dialog's rows, a drop on a list's section By
 // list), with one undo. True when they are there now.
-async function moveTasks(chosen, target, targetPrivate, made, label = app.listLabel(target)) {
+async function moveTasks(chosen, target, targetPrivate, made) {
   // (A task's own list, known to the page or not: Sections by list.)
   const moving = chosen.filter(t => (t.list || '') !== target);
   if (!moving.length) return true;   // there already
@@ -315,7 +315,7 @@ async function moveTasks(chosen, target, targetPrivate, made, label = app.listLa
   const written = await batchUpdate(moving.map(t => ({ id: t.id, list: target })));
   if (!written) return false;
   const what = `${moving.length} task${moving.length > 1 ? 's' : ''}`;
-  const msg = target ? `${what} moved to ${made ? 'the new list' : 'list'} “${label}”` : `${what} moved to the Inbox`;
+  const msg = target ? `${what} moved to ${made ? 'the new list' : 'list'} “${app.listLabel(target)}”` : `${what} moved to the Inbox`;
   // Back where they were, but those that were private and are shared now.
   // (A list just made stays: it is a list from now on, empty or not.)
   const shared = new Set(moving.filter(shares).map(t => t.id)), back = written.filter(t => !shared.has(t.id));
@@ -477,7 +477,7 @@ async function bulkTag(ids, add, remove, taken) {
     const lists = new Set(gone.map(g => g.list));
     const one = lists.size === 1 && [...lists][0];   // all went into one list
     msg = gone.length === 1 ? gone[0].msg
-      : one ? `${gone.length} tasks saved to list “${app.unaskedLabel(one)}”.` : `${gone.length} tasks no longer show here.`;
+      : one ? `${gone.length} tasks saved to list “${app.listLabel(one)}”.` : `${gone.length} tasks no longer show here.`;
   }
   app.showUndo(msg, () => undoMany(changed));
 }

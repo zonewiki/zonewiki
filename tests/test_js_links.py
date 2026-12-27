@@ -160,7 +160,7 @@ def test_discuss_links_the_page_from_a_task_in_any_space():
 
 
 # What the completion and the task's notes take of taskutil.js.
-TASKUTIL = "export const HIDDEN_LIST = '(hidden)'; export const listHidden = () => false; export const showNotice = () => {};\n"
+TASKUTIL = "export const showNotice = () => {};\n"
 
 
 @functools.cache

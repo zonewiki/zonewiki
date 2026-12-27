@@ -18,7 +18,6 @@ import { cleanList } from './js/mdtext.js';
 import { linkAutocomplete } from './js/completion.js';
 import { whyNot } from './js/pagewrite.js';
 import { pasteUrlAsLink, sendJson } from './js/util.js';
-import { sharingOn } from './js/sharing.js';
 import { listRules } from './js/tasklistrules.js';
 import { openDatePicker } from './js/datepicker.js';
 import { forgetInitialTasks, initTaskData } from './js/taskdata.js';
@@ -276,7 +275,7 @@ async function dropWrite(id, div) {
   }
   if (dropList(div) !== undefined) {
     const ref = dropList(div), toPrivate = isPrivateList(ref);
-    return app.moveTasks([task], ref, toPrivate, false, unaskedLabel(ref));   // to another space asked first
+    return app.moveTasks([task], ref, toPrivate);   // to another space asked first
   }
   return app.startOn([id], div.dataset.dropDay);
 }
@@ -531,10 +530,9 @@ let choices = [];
 try { choices = JSON.parse(appEl?.dataset.lists || '[]'); } catch (_) {}
 // The lists the user sees, who sees and writes their tasks and what each is
 // called (js/tasklistrules.js).
-const { add: addList, ...lists } = listRules({ choices, people, sharing: sharingOn, inboxPrivate });
+const { add: addList, ...lists } = listRules({ choices, people, inboxPrivate });
 Object.assign(app, lists);
-const { listChoices, listSet, taskList, isPrivateList, writesTask, unaskedLabel, byListLabel } = lists;
-people.lists = listChoices;   // every task app's page has the same, for js/completion.js
+const { listChoices, listSet, taskList, isPrivateList, writesTask, listLabel, byListLabel } = lists;
 // The members of the groups' lists, where the rules ask who has a task
 // (TasksCore.assigneeGone): the page's lists are every task app's.
 people.members = { ...people.members, ...Object.fromEntries(listChoices.filter(l => l.members).map(l => [l.ref, l.members])) };
@@ -720,10 +718,10 @@ function cutBuckets(list) {
     // The user's own lists before the shared ones, each A–Z.
     const lists = [...listChoices].sort((a, b) => b.private - a.private
       || byListLabel(a.ref, b.ref))
-      .map(l => ({ ref: l.ref, label: unaskedLabel(l.ref) }));
+      .map(l => ({ ref: l.ref, label: listLabel(l.ref) }));
     // A task's own list, known here or not (one made or renamed since the
     // page got its lists is a section of its name, not the Inbox).
-    return TasksCore.listBuckets(list, todayStr(), activeSort(), lists, t => t.list || '', openOrder, unaskedLabel)
+    return TasksCore.listBuckets(list, todayStr(), activeSort(), lists, t => t.list || '', openOrder, listLabel)
       .map(b => b.list ? b : { ...b, sign: inboxPrivate ? 'private' : '' });
   }
   return TasksCore.boardBuckets(list, todayStr(), activeSort(), DATES, openOrder);

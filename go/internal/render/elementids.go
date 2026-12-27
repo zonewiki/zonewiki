@@ -94,7 +94,7 @@ task-settings-error task-settings-form task-settings-group
 task-settings-home task-settings-keep task-settings-label-focus
 task-settings-label-open task-settings-limit task-settings-list
 task-settings-lists task-settings-modal task-settings-more
-task-settings-new task-settings-noshare task-settings-save
+task-settings-new task-settings-save
 task-settings-tag task-settings-title task-settings-view
 task-settings-where task-share-cancel task-share-confirm
 task-share-modal task-share-text task-sort task-sort-reset

@@ -1,7 +1,6 @@
 // A task app's settings dialog (tasks.js initTasksInstance): List settings…
 // in the list's ⋯ menu in the toolbar. It changes the settings where they
-// are kept: a list's own (Plan, new tasks' tags, keep, whether it hides in
-// sharing mode) in the lists' registry, wherever the
+// are kept: a list's own (Plan, new tasks' tags, keep) in the lists' registry, wherever the
 // list is shown; how a page looks at what it shows (the tab it opens on, the
 // grouping, a filter) in that page's [[tasks: …]], and nothing else there;
 // those of All tasks and My tasks in the registry too. The pin is the user's own. The
@@ -55,7 +54,6 @@ function fieldsOf(p) {
     // Which list it is: only where the dialog makes the embed (the editor).
     list: p.list || '',
     keep: isTrue(p.keep),
-    noshare: isTrue(p.noshare),
     // home=off: the list's tasks are left out of My tasks.
     home: String(p.home || '').toLowerCase() === 'off',
   };
@@ -82,7 +80,6 @@ export function changedParams(was, now, p) {
   for (const k of ['new', 'tag']) if (now[k] !== was[k]) set[k] = oneWord(now[k]);
   if ('assignee' in now && now.assignee !== was.assignee) set.assignee = oneWord(now.assignee).toLowerCase().replace(/@/g, '');
   if ('keep' in now && now.keep !== was.keep) set.keep = now.keep ? '1' : '';
-  if ('noshare' in now && now.noshare !== was.noshare) set.noshare = now.noshare ? '1' : '';
   if ('home' in now && now.home !== was.home) set.home = now.home ? 'off' : '';
   return set;
 }
@@ -97,7 +94,7 @@ export function changedParams(was, now, p) {
 // fill(params, mode): the fields as the params have them; mode says what
 // the dialog is for: all (All tasks: no filter, no pin), mine (My tasks:
 // as All tasks, less the tags of a new task, which are its list's), list
-// (a list: its pin, keep, hide when sharing), embed (an embed on a page:
+// (a list: its pin, keep), embed (an embed on a page:
 // its filter).
 // Returns what read() then gives.
 // The settings that are a list's own, wherever it shows (the fields' names).
@@ -113,7 +110,7 @@ export function settingsForm(form, tabsOffered = () => [['open', 'Open']]) {
   const mode = () => ({ all: form.dataset.all === '1', mine: form.dataset.mine === '1', list: form.dataset.list === '1', embed: form.dataset.embed === '1', home: form.dataset.home === '1' });
   // Which fields the dialog has here: a filter where there is an embed to
   // write it in (the editor's always is one), keep where a list is named
-  // or made, hiding in sharing mode on a list.
+  // or made.
   const has = name => {
     const m = mode();
     // The editor's dialog with a list named: the embed says how the page
@@ -127,7 +124,6 @@ export function settingsForm(form, tabsOffered = () => [['open', 'Open']]) {
     if (LIST_OWN.includes(name) && (f.list || (m.embed && !m.list))) return false;
     if (name === 'tag' || name === 'assignee') return !!f.list || m.embed;
     if (name === 'keep') return m.list;
-    if (name === 'noshare') return m.list;
     // Left out of My tasks: on a list that is the user's own (a private
     // one), whose tasks are in My tasks by the list.
     if (name === 'home') return m.list && m.home;
@@ -156,8 +152,8 @@ export function settingsForm(form, tabsOffered = () => [['open', 'Open']]) {
       const name = e.target.closest('[data-more]')?.dataset.more;
       if (!name) return;
       showField(name);
-      // Keep tasks and Hide when sharing are boxes: asked for, they are ticked.
-      if (name === 'keep' || name === 'noshare') { f[name].checked = true; changed(); }
+      // Keep tasks is a box: asked for, it is ticked.
+      if (name === 'keep') { f[name].checked = true; changed(); }
       if (name === 'home') { f.homeout.checked = true; changed(); }
       syncMore();
       fieldEl(name).querySelector('input')?.focus();
@@ -168,7 +164,6 @@ export function settingsForm(form, tabsOffered = () => [['open', 'Open']]) {
     new: f.new.value.trim(),
     tag: f.tag.value.trim(), keep: f.keep.checked,
     ...(f.list ? { list: cleanList(f.list.value) } : {}),
-    ...(f.noshare ? { noshare: f.noshare.checked } : {}),
     ...(f.homeout ? { home: f.homeout.checked } : {}),
     ...(f.assignee ? { assignee: f.assignee.value.trim() } : {}),
   });
@@ -204,7 +199,6 @@ export function settingsForm(form, tabsOffered = () => [['open', 'Open']]) {
     for (const o of f.group.options) o.hidden = o.disabled = !offered[o.value] && o.value !== fields.group;
     f.group.value = fields.group;
     f.keep.checked = fields.keep;
-    if (f.noshare) f.noshare.checked = fields.noshare;
     if (f.homeout) f.homeout.checked = fields.home;
     if (f.list) f.list.value = fields.list;
     if (f.assignee) f.assignee.value = fields.assignee;
@@ -213,7 +207,6 @@ export function settingsForm(form, tabsOffered = () => [['open', 'Open']]) {
     showField('tag', !!fields.tag);
     showField('assignee', !!fields.assignee);
     showField('keep', fields.keep);
-    showField('noshare', fields.noshare);
     showField('home', fields.home);
     syncMore();
     return read();

@@ -13,16 +13,14 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
-	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
 // hiddenListTask: a wiki with a task "Write letter" of alice's in the list
-// team, which is set to Hide when sharing.
+// team.
 func hiddenListTask(t *testing.T) (*Server, *access.Task) {
 	wk, sv := listTabsViewSetup(t)
-	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "team", "", map[string]string{"noshare": "1"})
 	var task *access.Task
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		task = wikitest.NewTask(ph, t, wk, "alice", "Write letter", false, "list", "team")
@@ -30,64 +28,21 @@ func hiddenListTask(t *testing.T) (*Server, *access.Task) {
 	return sv, task
 }
 
-// Each view of a page or a search that names a task's list, for alice with
-// sharing off and on, by turns: what one is given never comes from the other.
-func TestAHiddenListIsNotNamedBesideItsTask(t *testing.T) {
-	t.Parallel()
-	sv, task := hiddenListTask(t)
-	views := map[string]func(rq *shared.Req) string{
-		"a task's chip in notes": func(rq *shared.Req) string {
-			return sv.renderNotes(rq, []noteText{{"See [[task:" + task.ID + "]]", place.FromNowhere()}}, false)[0]
-		},
-		"a page's linked tasks": func(rq *shared.Req) string {
-			links := []wiki.TaskLink{{ID: task.ID, Title: task.Title, List: task.List, Owner: task.Owner, Anchor: "plan"}}
-			return sv.linkSections(rq, nil, links)[0].Links[0].Href + " " + sv.sectionTaskChips(rq, links)["plan"]
-		},
-		"a search's result": func(rq *shared.Req) string {
-			raw, err := json.Marshal(sv.doSearch(rq, "letter", false, 5, false))
-			if err != nil {
-				t.Fatal(err)
-			}
-			return string(raw)
-		},
-		"a search for its name": func(rq *shared.Req) string {
-			raw, err := json.Marshal(sv.doSearch(rq, "team", false, 5, false))
-			if err != nil {
-				t.Fatal(err)
-			}
-			return string(raw)
-		},
-	}
-	for name, view := range views {
-		for _, sharing := range []bool{false, true, false, true} {
-			got := view(&shared.Req{User: access.AsUser("alice"), Sharing: sharing})
-			if !strings.Contains(got, "task="+task.ID) {
-				t.Errorf("%s, sharing %v: no link to the task: %s", name, sharing, got)
-			}
-			if strings.Contains(got, "team") == sharing {
-				t.Errorf("%s, sharing %v: %s", name, sharing, got)
-			}
-		}
-	}
-}
-
-// unnamedLists: brokenPastWeb with four lists of bob's: herbs and layoffs
-// (set to Hide when sharing) in the main space, his own diary, dev's plum.
+// unnamedLists: brokenPastWeb with three lists of bob's: herbs in the main
+// space, his own diary, left out of his My tasks, and dev's plum.
 func unnamedLists(t *testing.T) (*wiki.Wiki, func(user, target string) string) {
 	t.Helper()
 	wk, do := brokenPastWeb(t)
 	bob := access.AsUser("bob")
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		for name, group := range map[string]string{"herbs": "", "layoffs": "", "diary": "", "plum": "dev"} {
+		for name, group := range map[string]string{"herbs": "", "diary": "", "plum": "dev"} {
 			if _, err := wk.Tasks.CreateListOp(ph, bob, name, name == "diary", false, group, ""); err != nil {
 				t.Fatal(name, err)
 			}
 		}
 	})
-	for ref, set := range map[string]map[string]string{"layoffs": {"noshare": "1"}, "private/diary": {"home": "off"}} {
-		if err := wk.Tasks.SetListSettingsOp(bob, ref, set); err != nil {
-			t.Fatal(ref, err)
-		}
+	if err := wk.Tasks.SetListSettingsOp(bob, "private/diary", map[string]string{"home": "off"}); err != nil {
+		t.Fatal(err)
 	}
 	return wk, func(user, target string) string {
 		w := do(user, "GET", target, nil)
@@ -99,8 +54,7 @@ func unnamedLists(t *testing.T) (*wiki.Wiki, func(user, target string) string) {
 }
 
 // A refusal of the tasks' API reads the same with sharing mode on and off:
-// it names the list and the space it is about (names are no content), also a
-// list set to Hide when sharing.
+// it names the list and the space it is about (names are no content).
 func TestATasksRefusalReadsTheSameInSharingMode(t *testing.T) {
 	t.Parallel()
 	wk, _ := unnamedLists(t)
@@ -113,7 +67,7 @@ func TestATasksRefusalReadsTheSameInSharingMode(t *testing.T) {
 	for _, c := range []struct{ path, body, want string }{
 		{"batch-update", `{"tasks": [{"id": "` + given.ID + `", "assignee": "alice"}]}`,
 			"alice isn't in the space dev: a task of its list #plum is given to one of its members"},
-		{"lists", `{"name": "layoffs"}`, "There is a list #layoffs already"},
+		{"lists", `{"name": "herbs"}`, "There is a list #herbs already"},
 		{"lists", `{"name": "x", "for": "group:nosuch"}`, "You aren't in a space called nosuch: a space's list is its members', and you wouldn't see it"},
 	} {
 		for _, sharing := range []string{"0", "1"} {
@@ -165,62 +119,15 @@ func TestARefusedUndoOrRestoreNamesItsSpaceInSharingMode(t *testing.T) {
 	}
 }
 
-// In sharing mode the browser is told of each list of a private or made
-// space, and of one set to Hide when sharing, that it isn't named unasked:
-// the rule the list switcher goes by. Asked without a request all are named.
-func TestTheBrowserIsToldWhichListsAreNotNamedUnasked(t *testing.T) {
+// A task's list is named and linked to while sharing as with sharing off,
+// whosever space it is in: beside a page's task (a [[task:]] chip, Linked
+// tasks, a section's), in a search's result, in the line of My tasks with
+// the lists left out of it, and in the place of a box of a list not there.
+func TestATasksListIsNamedWhileSharing(t *testing.T) {
 	t.Parallel()
-	wk, _ := unnamedLists(t)
+	wk, get := unnamedLists(t)
 	sv, bob := web(wk), access.AsUser("bob")
-	lists := wk.Tasks.TaskLists(bob)
-	for ref, unnamed := range map[string]bool{"herbs": false, "layoffs": true, "private/diary": true, "dev/plum": true} {
-		l, ok := lists[ref]
-		if !ok {
-			t.Fatalf("no list %s", ref)
-		}
-		for _, sharing := range []bool{false, true} {
-			rq := &shared.Req{User: bob, Sharing: sharing}
-			c := sv.listChoiceOf(rq, l, "")
-			if c.Unnamed != (sharing && unnamed) || c.Unnamed == namesUnasked(rq, l) || c.Hidden != (sharing && ref == "layoffs") {
-				t.Errorf("%s, sharing %v: unnamed %v, hidden %v", ref, sharing, c.Unnamed, c.Hidden)
-			}
-		}
-		if sv.listChoiceOf(nil, l, "").Unnamed {
-			t.Errorf("%s, without a request: unnamed", ref)
-		}
-	}
-}
-
-// My tasks links to the lists left out of it, but in sharing mode, where the
-// line reads as with none left out.
-func TestMyTasksNamesNoListLeftOutWhileSharing(t *testing.T) {
-	t.Parallel()
-	_, get := unnamedLists(t)
-	line := func(who string) string {
-		t.Helper()
-		_, after, ok := strings.Cut(get(who, "/tasks?list=mine"), `tasks-mine-line">Your own tasks and what is assigned to you`)
-		if !ok {
-			t.Fatalf("%q: no line", who)
-		}
-		said, _, _ := strings.Cut(after, "</p>")
-		return said
-	}
-	if got := line("bob"); !strings.Contains(got, `href="/tasks?list=private/diary"`) {
-		t.Errorf("the list left out isn't linked: %s", got)
-	}
-	if got := strings.TrimSpace(line("bob, sharing")); got != "." {
-		t.Errorf("sharing: the line goes on with %q", got)
-	}
-}
-
-// Beside a page's tasks (a [[task:]] chip, Linked tasks, a section's) a list
-// of a private or made space is named in sharing mode neither in words nor in
-// a link; the main space's is.
-func TestAPageNamesNoSpacesListBesideItsTaskWhileSharing(t *testing.T) {
-	t.Parallel()
-	wk, _ := unnamedLists(t)
-	sv, bob := web(wk), access.AsUser("bob")
-	for ref, named := range map[string]bool{"herbs": true, "layoffs": false, "private/diary": false, "dev/plum": false} {
+	for _, ref := range []string{"herbs", "private/diary", "dev/plum"} {
 		var task *access.Task
 		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 			task = wikitest.NewTask(ph, t, wk, "bob", "Write letter", false, "list", ref)
@@ -228,16 +135,28 @@ func TestAPageNamesNoSpacesListBesideItsTaskWhileSharing(t *testing.T) {
 		links := []wiki.TaskLink{{ID: task.ID, Title: task.Title, List: task.List, Owner: task.Owner, Anchor: "plan"}}
 		for _, sharing := range []bool{false, true} {
 			rq := &shared.Req{User: bob, Sharing: sharing}
+			found, err := json.Marshal(sv.doSearch(rq, "letter", false, 5, false))
+			if err != nil {
+				t.Fatal(err)
+			}
 			for view, got := range map[string]string{
 				"chip":         sv.renderNotes(rq, []noteText{{"See [[task:" + task.ID + "]]", place.FromNowhere()}}, false)[0],
 				"linked tasks": sv.linkSections(rq, nil, links)[0].Links[0].Href,
 				"section":      sv.sectionTaskChips(rq, links)["plan"],
+				"search":       string(found),
 			} {
-				name := ref[strings.LastIndex(ref, "/")+1:]
-				if !strings.Contains(got, "task="+task.ID) || strings.Contains(got, name) != (named || !sharing) {
+				if !strings.Contains(got, "task="+task.ID) || !strings.Contains(strings.ReplaceAll(got, "%2F", "/"), "list="+ref) {
 					t.Errorf("%s of a task in %s, sharing %v: %s", view, ref, sharing, got)
 				}
 			}
 		}
+	}
+	for _, who := range []string{"bob", "bob, sharing"} {
+		if got := get(who, "/tasks?list=mine"); !strings.Contains(got, `href="/tasks?list=private/diary"`) {
+			t.Errorf("%s: the list left out of My tasks isn't linked", who)
+		}
+	}
+	if got := sv.noListHTML(&shared.Req{User: bob, Sharing: true}, "nosuch", "", 0); !strings.Contains(got, "#nosuch") {
+		t.Errorf("sharing, no such list: %s", got)
 	}
 }

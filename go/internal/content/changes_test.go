@@ -603,7 +603,7 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 }
 
 // Once every user is gone, sharing mode still names no task of a commit
-// that is in no list (as with users a user's Inbox), nor one hidden.
+// that is in no list (as with users a user's Inbox).
 func TestSharingNamesNoListlessTaskOnceTheUsersAreGone(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)

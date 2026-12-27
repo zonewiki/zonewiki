@@ -250,12 +250,12 @@ Its counts are of My tasks (Counts, below).
 **Once you switched lists it comes back to the one you were on.**
 Open a list from the list switcher, go to the wiki, click Tasks (the strip's icon, the phone's tab; where the sidebar shows its names, the list's line under My tasks): you are on that list again.
 The link goes to the view of the list switcher `/tasks` showed last in this browser — My tasks, the Inbox, a list or All tasks, without the tab or filter it had; never Updates, which is a page of its own — on every page, the phone's tab bar and **g t** too; the `/tasks` page's own link already names the view it shows.
-It goes to My tasks (a viewer's to All tasks) again in a new browser session, and whenever you no longer see that view there: a list deleted or no longer shared with you, one left out in sharing mode.
+It goes to My tasks (a viewer's to All tasks) again in a new browser session, and whenever you no longer see that view there: a list deleted or no longer shared with you.
 In sharing mode it goes there too instead of to a made space's list or a private one, whose address names it (`lastTasksPlace`); a list of the main space it still goes back to, and out of sharing mode to the one you were on.
 A list's address that names no list (`/tasks?list=nosuch`) changes nothing.
 
 How it works: `tasksPage` sets the cookie `zone-tasks-place` (`__Host-zone-tasks-place` over HTTPS: The preference cookies in `docs/spec/security.md`; `rememberTasksPlace` in `go/internal/web/sidebar.go`; a session cookie, `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the switcher's key of the view (`mine`, `inbox`, `list:<ref>`, `all`).
-The cookie holds nothing but that key, and `PlaceHrefFor` asks each time whether the user sees the view now (`ResolveList` on the lists they see, `ListHidden`, `HasInboxFor`), so a cookie that names a list someone else's, or one gone, links nothing.
+The cookie holds nothing but that key, and `PlaceHrefFor` asks each time whether the user sees the view now (`ResolveList` on the lists they see, `HasInboxFor`), so a cookie that names a list someone else's, or one gone, links nothing.
 A cookie, not the browser's storage: the server draws the link, so it is right at first paint and in a browser without JavaScript.
 A new task goes to the **Inbox** (your own, private; The Inbox in `docs/spec/tasks.md`).
 The lists you pinned are pills of the list switcher, and nothing else (Pins in `docs/spec/tasks.md`; `PinnedLists`, from your pins in your lists' registry, in their order; `PinnedListsFor(rq)` looks them up once per request).
@@ -267,7 +267,7 @@ Your other lists and all tasks are one click from there, in the task app's **lis
 **On every view but `/tasks` the section Tasks has My tasks with its due count, and under it the view the Tasks link goes back to** (The Tasks link), where that is another: the Inbox, a list or All tasks, without a number (`tasksLine` in `go/internal/web/sidebar.go`, `nav_tasks` in `templates/partials/sidebar.html`).
 A viewer, and everyone in a wiki without lists, has All tasks in My tasks' place, with the count.
 In sharing mode a made space's list or a private one has no line there, only the main space's, as the Tasks link doesn't go back to it either.
-On `/tasks` the section has the lists (The lists in the sidebar in `docs/spec/tasks.md`), in sharing mode the main space's by name and one line, **All your lists**, for the others.
+On `/tasks` the section has the lists (The lists in the sidebar in `docs/spec/tasks.md`), in sharing mode too.
 The Tasks link itself (`.module-link[data-module="tasks"]`) is the strip's icon, and what **g t** follows; where the sidebar shows its names these lines stand for it.
 
 ### The user menu
@@ -786,14 +786,11 @@ Hidden around the page (`html.sharing` in `style.css`):
 - a section's linked-task chips,
 - the status counts (tasks counts on the Tasks links, uncommitted badge).
 
-The list switcher on `/tasks`, in the sidebar and above the heading, names no list of a private or made space: one line says All your lists, as All your spaces does for the spaces (The list switcher in `docs/spec/tasks.md`).
+Task lists are named as ever, whosever space they are in: in the list switcher on `/tasks`, on cards, By list, in a page's box and in a `[[task:ID]]` chip (The list switcher in `docs/spec/tasks.md`).
 
 No space is named around the page either (`shellSpaces`, `shareOffer` in `go/internal/web/views.go`, `sidebarOf` in `sidebar.go`): the Spaces line says All your spaces and opens no menu (The Spaces line), the Wiki line says Wiki, not the main space's title, the Private line opens none either (The Private line), search's Where offers no space, the body has no `data-space-order` (a view of tasks over several spaces then orders the made spaces by name), and the ⋯ menu has no **Move to space…** (its dialog lists the spaces you write in; **Make shared…**, which names the main space alone, stays).
 The page on screen still names its own space: the row above its title, its breadcrumb.
-What you open on purpose still names your spaces, and its data is in the page before you open it: `/spaces`, `/tasks` (a list's own page, a task's dialog and the lists a task can go to; not its list switcher, the tasks' cards, the headings By list and the line of My tasks), the For field of a new page, an import and a new task list, a note's Append to page and Move to wiki, and what you search for.
-On cards, headings By list and a page's box of tasks a list of a private or made space reads "(hidden)" or isn't said, and a `[[task:ID]]` chip leaves it out (The list switcher in `docs/spec/tasks.md`).
-Its tasks show all the same, and its name is in the page's source.
-A task list set to Hide when sharing isn't named in what you open either: `/tasks` and a page's box of tasks show its tasks and call it "(hidden)" (Settings in `docs/spec/tasks.md`), and Changes and a page's history say "A list changed" of its commits (Changes in `docs/spec/rendering.md`).
+What you open on purpose still names your spaces, and its data is in the page before you open it: `/spaces`, `/tasks` (a list's own page, its list switcher, the tasks' cards and dialogs), the For field of a new page, an import and a new task list, a note's Append to page and Move to wiki, and what you search for.
 Nor is a page not for sharing named in Changes or a page's history by the message or source of a commit that changed others (Changes in `docs/spec/rendering.md`).
 A refusal of the tasks' API, of Undo in Changes, of Restore in Deleted Pages and of a commit in Uncommitted Changes reads the same with sharing mode on and off: it names the user, the space, the task list or the tag it is about, since names are no content.
 An upload's refusal still names no space while sharing (`uploadReadOnlySaid` in `go/internal/web/uploadsweb.go`).

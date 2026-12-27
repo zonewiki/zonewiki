@@ -164,13 +164,7 @@ class TestViewPage:
         # A list that isn't there is no view to come back to: the last one stays.
         links("/tasks?list=nosuch")
         assert links() == ["/tasks?list=home"] * 2
-        # One left out in sharing mode, or deleted: My tasks again.
-        assert client.post("/api/tasks/settings", json={"list": "home", "set": {"noshare": "1"}},
-                           headers=HOST).status_code == 200
-        client.set_cookie("zone-sharing", "1")
-        assert links() == ["/tasks?list=mine"] * 2
-        client.delete_cookie("zone-sharing")
-        assert links() == ["/tasks?list=home"] * 2
+        # One deleted: My tasks again.
         assert client.post("/tasks/delete-list", data={"list": "home", "to": ""}, headers=HOST).status_code == 302
         assert links() == ["/tasks?list=mine"] * 2
         # Whatever the cookie says, only a view the user sees is linked.

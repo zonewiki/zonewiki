@@ -15,7 +15,6 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -313,13 +312,12 @@ func TestSharingModeNamesNothingInAnyLine(t *testing.T) {
 		for _, l := range []struct {
 			name, space string
 			private     bool
-		}{{"herbs", "", false}, {"hushed", "", false}, {"diary", "", true}, {"plum", "fir", false}} {
+		}{{"herbs", "", false}, {"diary", "", true}, {"plum", "fir", false}} {
 			if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("alice"), l.name, l.private, false, l.space, ""); err != nil {
 				t.Fatal(l.name, err)
 			}
 		}
 	})
-	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "hushed", "", map[string]string{"noshare": "1"})
 	const tasks, own = "/tasks?list=mine · Tasks · Tasks", "/page/main/index"
 	rows := []struct {
 		kind               string // the field of sidebar
@@ -333,7 +331,6 @@ func TestSharingModeNamesNothingInAnyLine(t *testing.T) {
 		{"Private", "alice", "/page/~/alice/p6/index", "", "Journal p6|Journal p1|nav-space|spaces-menu|All private spaces", "/private · Private: only you see it · Private"},
 		{"Tasks", "alice", own, "zone-tasks-place=list%3Aprivate%2Fdiary", "diary", tasks},
 		{"Tasks", "alice", own, "zone-tasks-place=list%3Afir%2Fplum", "plum|list=fir|Walnut / ", tasks},
-		{"Tasks", "alice", own, "zone-tasks-place=list%3Ahushed", "hushed", tasks},
 		{"Tasks", "alice", own, "zone-tasks-place=list%3Aherbs", "", "/tasks?list=herbs · Tasks · Tasks"},
 		{"Notes", "alice", "/notes", "", "", "/notes · Notes: only you see it · Notes"},
 	}

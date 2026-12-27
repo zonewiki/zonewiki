@@ -281,8 +281,6 @@ A task is in one list and can have any number of tags.
 The row of pills at the top of the Tasks page has **My tasks**, **Inbox**, your pinned lists, and **More ▾** with every other list and **All tasks**.
 Each pill counts what is due today or overdue there. What is new for you is behind the **bell** in the sidebar ([News about your tasks](#news-about-your-tasks)).
 On a wide screen the lists stand in the sidebar instead, under **Tasks**: your pinned lists as lines, the others under **More lists**, which has a field to find one when they are many.
-In [Sharing mode](navigation.md#sharing-mode) only the main space's lists are named there; **All your lists** stands for the others.
-On cards and in **By list**, the others read "(hidden)"; their tasks still show.
 Zonewiki remembers the list you picked: on every other page the sidebar has it under **My tasks**, and the **Tasks** icon or tab leads back to it.
 
 Where tasks of several lists show, a card names its list; click the name to open it (on a phone, tap the task first).
@@ -355,7 +353,6 @@ Pins are your own: a list you make is pinned for you, and a list someone else ma
 | The Open tab shows | Flat, Plan, By person or By list |
 | Tags of a new task | The tags a new task in this list gets |
 | Keep tasks | New tasks here are keep tasks |
-| Hide when sharing | While sharing your screen, leaves the list out of the row of lists; where its tasks show, its name reads "(hidden)" |
 | Leave out of My tasks | Your list's tasks stay out of My tasks and its count (a someday list) |
 
 Only the first two show at first; the others are offered as "+ Tags of a new task" and so on.

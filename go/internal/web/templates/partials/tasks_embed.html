@@ -9,14 +9,13 @@
   <div class="tasks-header">
     {{- /* One button per tab (tabsOf), in order: Open (data-view), each
         filter tab by its count among them (data-tab, from 0) with what it
-        shows (js/tasktabs.js readTabs), its filter on hover too (TabHints:
-        not in sharing mode). data-tabs-*: each set of tabs the
+        shows (js/tasktabs.js readTabs), its filter on hover too. data-tabs-*: each set of tabs the
         view has, as a save's was_tabs wants it, which the user may save
         (data-tabs-whose), and the list they are of (data-tabs-list). */}}
     <div class="view-tabs" id="tasks-tabs{{.Sfx}}" role="tablist" aria-label="View"{{with .Tabs.Mine}} data-tabs-mine="{{.}}"{{end}}{{with .Tabs.Inbox}} data-tabs-inbox="{{.}}"{{end}}{{with .Tabs.Shared}} data-tabs-shared="{{.}}"{{end}}{{with .Tabs.Own}} data-tabs-own="{{.}}"{{end}}{{with .Tabs.Whose}} data-tabs-whose="{{.}}"{{end}}{{with .Tabs.List}} data-tabs-list="{{.}}"{{end}}>
       {{- range .Tabs.Tabs}}
       {{if .Open}}<button type="button" role="tab" data-view="open"{{with .Limit}} data-tab-limit="{{.}}"{{end}} aria-selected="false">{{.Name}}</button>
-      {{- else}}<button type="button" role="tab" data-tab="{{.Index}}" data-tab-filter="{{.Filter}}" data-tab-group="{{.Group}}" data-tab-sort="{{.Sort}}" data-tab-limit="{{.Limit}}"{{if .Own}} data-tab-own="1"{{end}}{{if .Over}} data-tab-over="1"{{end}}{{if and .Filter $.TabHints}} title="Filter: {{.Filter}}"{{end}} aria-selected="false">{{.Name}}</button>{{end}}
+      {{- else}}<button type="button" role="tab" data-tab="{{.Index}}" data-tab-filter="{{.Filter}}" data-tab-group="{{.Group}}" data-tab-sort="{{.Sort}}" data-tab-limit="{{.Limit}}"{{if .Own}} data-tab-own="1"{{end}}{{if .Over}} data-tab-over="1"{{end}}{{if .Filter}} title="Filter: {{.Filter}}"{{end}} aria-selected="false">{{.Name}}</button>{{end}}
       {{- end}}
     </div>
     {{- /* What the Open tab shows (js/taskview.js): one list, the Plan board by
@@ -364,7 +363,6 @@
         (js/tasksettings.js showField), as the task dialog's rarer fields do. */}}
     <label class="task-settings-check" data-field="keep" hidden><input type="checkbox" id="task-settings-keep{{.Sfx}}" name="keep"> New tasks are keep tasks (back on the list when done)</label>
     {{- if not .Editor}}
-    <label class="task-settings-check task-settings-list" data-field="noshare" hidden><input type="checkbox" id="task-settings-noshare{{.Sfx}}" name="noshare"> Hide this list in sharing mode</label>
     {{- if .CanAssign}}
     {{- end}}
     <label class="task-settings-check task-settings-list" data-field="home" hidden><input type="checkbox" id="task-settings-home{{.Sfx}}" name="homeout"> Leave its tasks out of My tasks</label>
@@ -394,7 +392,6 @@
       {{- end}}
       <button type="button" class="task-add-field" data-more="keep" title="A task made here goes back on the list when it is done, e.g. the staples of a shopping list">Keep tasks</button>
       {{- if not .Editor}}
-      <button type="button" class="task-add-field task-settings-list" data-more="noshare" title="Leave this list out of the list switcher while sharing mode is on">Hide when sharing</button>
       <button type="button" class="task-add-field task-settings-list" data-more="home" title="Its tasks don't show in My tasks nor count on the Tasks link: a catalogue, a someday list">Leave out of My tasks</button>
       {{- end}}
     </div>
