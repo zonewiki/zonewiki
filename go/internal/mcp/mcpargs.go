@@ -925,7 +925,7 @@ func msgSuffix(args jsonobj.Obj) (commitwords.Subject, error) {
 	if err != nil {
 		return "", err
 	}
-	if s = tasksyntax.CutRunes(strings.Join(strings.Fields(s), " "), 200, ""); s != "" {
+	if s = tasksyntax.CutRunes(strings.Join(strings.Fields(s), " "), history.SourceMax, ""); s != "" {
 		return commitwords.Subject(": "+s) + mark, nil
 	}
 	return mark, nil

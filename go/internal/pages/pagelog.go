@@ -185,7 +185,7 @@ func (pg *Pages) CommitSaid(user access.Asker, shown func(sha, path string) bool
 	if !split.Told() {
 		now := func(rel string) bool { return shown("", rel) }
 		namesPage = unsaid.Page(msg, split.Seen, now)
-		if unsaid.Source(m.Source, split.Seen, now) {
+		if unsaid.Page(m.Source, split.Seen, now) {
 			m.Source = place.HiddenAs("")
 		} else {
 			m.Source = pg.HideSourceNames(user, m.Source, seen...)

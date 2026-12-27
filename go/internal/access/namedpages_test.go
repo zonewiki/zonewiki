@@ -22,14 +22,14 @@ func namedPagesAccess(t *testing.T) *Access {
 
 // namedPagesShows: a door that shows every page but bob's and, not for
 // sharing, those of main/secret/ and main/r&d/ (as the setting's folders
-// are asked, themselves too) and, by a tag, four pages of main.
+// are asked, themselves too) and, by a tag, some pages of main.
 func namedPagesShows(rel string) bool {
 	for _, folder := range []string{"main/secret", "main/r&d", "~/bob"} {
 		if strings.HasPrefix(rel, folder+"/") || rel == folder+".md" {
 			return false
 		}
 	}
-	return !slices.Contains([]string{"main/tagged.md", "main/Tagged.md", "main/a&b.md", "main/how to quit.md"}, rel)
+	return !slices.Contains([]string{"main/tagged.md", "main/Tagged.md", "main/a&b.md", "main/how to quit.md", "main/r (old) x.md"}, rel)
 }
 
 // namedPagesSeen: the files of a commit in main.
@@ -129,6 +129,8 @@ func TestATextNamesAHiddenPage(t *testing.T) {
 		"main/how to quit (MCP)":                             true,
 		"Replace \"#main/how to quit\"":                      true,
 		"https://zone.example/page/main/how to quit#x":       true,
+		"https://zone.example/page/how to quit":              true, // of before the format
+		"https://example.org/page/2 and more":                false,
 		"Update main/how to quote":                           false,
 		"Move the folder main/edited/ in from another space": false,
 		// A markdown link from the folder of a file of the commit.
@@ -138,8 +140,15 @@ func TestATextNamesAHiddenPage(t *testing.T) {
 		"[a](plan.md) and [x](./tagged.md)":   true,
 		"[x](tagged)":                         true,
 		"[x](tagged.md":                       true, // cut off
+		"[x](r (old) x.md), (more)":           true,
 		"[a](plan.md) and [b](x/page.md#c)":   false,
 		"[a](https://example.org/tagged?b=c)": false,
+		// Cut off, maybe within a name: a searched text, a summary.
+		"Replace \"main/how to q…\" (MCP)":                                  true,
+		"Replace \"main/how to…\" (MCP): the rest… (MCP)":                   true,
+		"Replace \"main/plan\": the rest… (MCP)":                            false,
+		"Update main/plan: " + strings.Repeat("some word, ", 14) + "(MCP)":  false,
+		"Update main/plan: " + strings.Repeat("ü", 191) + " main/how (MCP)": true,
 		// With an anchor.
 		"main/secret/plan#part":                             true,
 		"main/plan#a, main/secret/plan":                     true,
@@ -177,7 +186,8 @@ func TestASourceNamesAHiddenPage(t *testing.T) {
 		"main/secret/plan#part":                    true,
 		"from main/how to quit for a bug":          true,
 		sourceOfLength(history.SourceMax):          true,
-		sourceOfLength(history.SourceMax - 1):      false,
+		sourceOfLength(history.SourceMax - 1):      true, // cut off at a space
+		sourceOfLength(history.SourceMax - 2):      false,
 		"main/my page#x":                           false,
 		"main/my%20page#heading-2":                 false,
 		"main/page":                                false,
@@ -190,10 +200,10 @@ func TestASourceNamesAHiddenPage(t *testing.T) {
 		"#layoffs":                                 false,
 		"/tasks?list=layoffs":                      false,
 	} {
-		if got := on.Source(source, namedPagesSeen, namedPagesShows); got != want {
+		if got := on.Page(source, namedPagesSeen, namedPagesShows); got != want {
 			t.Errorf("the source %q is unsaid: %v, want %v", source, got, want)
 		}
-		if off.Source(source, namedPagesSeen, namedPagesShows) {
+		if off.Page(source, namedPagesSeen, namedPagesShows) {
 			t.Errorf("the source %q is unsaid out of sharing mode", source)
 		}
 	}
@@ -214,12 +224,29 @@ func TestATextNamesItsOwnPages(t *testing.T) {
 		"Update main/tagged, c":               true,
 		"Update main/tagged":                  true,
 	})
+	// But a longer name that starts with it is another page's.
+	namedPagesSaid(t, ac, []string{"main/how.md", "main/how to.md"}, map[string]bool{
+		"Link to main/how to quit on main/how":  true,
+		"Undo 1234567: Update main/how to quit": true,
+		"Update main/how: from main/how to":     false,
+		"Update main/how to something":          false,
+	})
 	namedPagesSaid(t, ac, []string{"dev/plan.md"}, map[string]bool{
 		"see main/dev/~/bob/x":                      false, // main's path, read from within
 		"see main/main/tagged":                      false,
 		"see main/x,main/tagged":                    true,
 		"see https://zone.example/main/main/tagged": true,  // in a URL, on the safe side
 		"see secret/plan and [[secret/plan]]":       false, // dev's
+	})
+}
+
+// A markdown link is read from the folder of the commit's file.
+func TestATextLinksFromItsFilesFolder(t *testing.T) {
+	t.Parallel()
+	namedPagesSaid(t, namedPagesAccess(t), []string{"main/sub/a.md"}, map[string]bool{
+		"[x](../how to quit.md)": true,
+		"[x](../tagged.md)":      true,
+		"[x](tagged.md)":         false,
 	})
 }
 
@@ -251,7 +278,9 @@ func TestATextsQuestionsAreBounded(t *testing.T) {
 		"https://ru.wikipedia.org/wiki/%D0%92%D0%B8%D0%BA%D0%B8%D0%BF%D0%B5%D0%B4%D0%B8%D1%8F":           {12, false},
 		"https://example.org/" + strings.Repeat("a/b.c?d=e&f,", 14):                                      {140, false},
 		"https://example.org/" + strings.Repeat("a/b.c,d&e/", 17):                                        {140, true},
-		"main/" + strings.Repeat("a,", 200):                                                              {140, true},
+		"main/" + strings.Repeat("a,", 90):                                                               {140, true},
+		"[a](https://example.org/a.b,c)":                                                                 {8, false},  // its address is no link's
+		"main/a (b) (c) (d)":                                                                             {14, false}, // the same name before and after a space
 	} {
 		asked := 0
 		got := on.Page(text, namedPagesSeen, func(rel string) bool { asked++; return namedPagesShows(rel) })

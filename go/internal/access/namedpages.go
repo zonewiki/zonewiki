@@ -24,8 +24,8 @@ const pageAddress = "page/"
 const namesAsked = 64
 
 // Unsaid: which texts of a commit sharing mode doesn't let its reader's
-// screen say, as they name a page or folder hidden there: a message is
-// asked Page, a source Source.
+// screen say, as they name a page or folder hidden there: a message and a
+// source are each asked Page.
 type Unsaid struct {
 	off  bool                  // out of sharing mode: every text is said
 	kept func(key string) bool // a key is one of the wiki's places (storeOrSpace)
@@ -50,18 +50,12 @@ func (ac *Access) historyKeeps() func(key string) bool {
 	return func(key string) bool { return keeps()(key) }
 }
 
-// Source: source, where a commit's text is from, isn't said: as Page has
-// it, or as it is so long that it may have been cut off within a name
-// (history.SourceMax; no more of it is kept).
-func (u Unsaid) Source(source string, seen []history.FileChange, shows func(rel string) bool) bool {
-	return u.Page(source, seen, shows) || !u.off && utf8.RuneCountInString(source) >= history.SourceMax
-}
-
 // Page: text names a page or folder the door doesn't show (shows, of a file
 // as it is now), so that it isn't said in sharing mode: by its path, in an
 // address, a wikilink or a markdown link, its escapes decoded or not. One
-// that can't be decoded is unsaid. A page that isn't there is one the door shows but for
-// its folder. seen: the commit's files its reader sees, whose names are
+// that can't be decoded, or may have been cut off within a name (mayBeCut),
+// is unsaid. A page that isn't there is one the door shows but for its
+// folder. seen: the commit's files its reader sees, whose names are
 // read whole ("Update main/a, b" names no main/a), and in whose spaces a
 // bare link or path is read. Out of sharing mode nothing is asked.
 func (u Unsaid) Page(text string, seen []history.FileChange, shows func(rel string) bool) bool {
@@ -77,7 +71,15 @@ func (u Unsaid) Page(text string, seen []history.FileChange, shows func(rel stri
 		}
 	}
 	named := func(text string) bool { return n.inPaths(text) || n.inLinks(text) || n.inHrefs(text) }
-	return !ok || named(text) || read != text && named(read)
+	return !ok || mayBeCut(text) || named(text) || read != text && named(read)
+}
+
+// mayBeCut: text may have been cut off within a name: it is as long as a
+// source or an assistant's summary is at most (history.SourceMax, or one
+// less where the cut left a space at its end; a message holds more than its
+// summary), or quotes a searched text cut off ("Replace \"main/how to…\"").
+func mayBeCut(text string) bool {
+	return utf8.RuneCountInString(text) >= history.SourceMax-1 || strings.Contains(text, `…"`)
 }
 
 // pageNames: one question of Unsaid.Page.
@@ -90,9 +92,10 @@ type pageNames struct {
 }
 
 // inPaths: a path in text (place.StoreWords) is one the door doesn't show.
-// One inside a file's name of the commit, or read from within a place's
-// path ("dev/plan" of "main/dev/plan"), is none; but in a URL, whose host
-// may be called as a place is, each counts.
+// One inside a file's name of the commit (but for a longer name,
+// hidesLonger), or read from within a place's path ("dev/plan" of
+// "main/dev/plan"), is none; but in a URL, whose host may be called as a
+// place is, each counts.
 func (n pageNames) inPaths(text string) bool {
 	own, urls := place.OwnWords(text, n.files), place.URLSpans(text)
 	end := 0 // of the last place's path
@@ -101,6 +104,9 @@ func (n pageNames) inPaths(text string) bool {
 		inOwn := slices.ContainsFunc(own, func(o place.JudgedWord) bool {
 			return o.Word.At <= w.At && w.At < o.Word.At+len(o.Word.Word)
 		})
+		if n.hidesLonger(text, w, own) {
+			return true
+		}
 		if inOwn || !inURL && w.At < end {
 			continue
 		}
@@ -115,14 +121,30 @@ func (n pageNames) inPaths(text string) bool {
 	return slices.ContainsFunc(place.UserFolderWords(text), func(w place.StoreWord) bool { return n.hides(w.Rel + "/home") })
 }
 
+// hidesLonger: where a file's name of the commit (own) starts at the path w
+// of text, the door doesn't show a page whose name goes on after it ("main/how
+// to quit" in a commit of main/how.md).
+func (n pageNames) hidesLonger(text string, w place.StoreWord, own []place.JudgedWord) bool {
+	longest := 0
+	for _, o := range own {
+		if o.Word.At == w.At {
+			longest = max(longest, len(o.Word.Word))
+		}
+	}
+	return longest > 0 && n.places(w) && slices.ContainsFunc(nameReadings(n.pathText(text[w.At:], w, false)), func(name string) bool {
+		return len(name) > longest && n.hides(name)
+	})
+}
+
 // pathText: of text, which starts with the path w, what may be its name: up
 // to its line's end, as a name may hold any words ("main/how to quit"), or
 // a "/" before a space, with which no name starts. In a URL (inURL) a path
 // of no place's ends at the space, or before it at the query, which is no
-// part of a page's address ("?" in a name is "%3F" there).
+// part of a page's address ("?" in a name is "%3F" there); but not one after
+// "/page/", an address of before the wiki's format (hidesPath).
 func (n pageNames) pathText(text string, w place.StoreWord, inURL bool) string {
 	text, _, _ = strings.Cut(text, "\n")
-	if !inURL || n.places(w) {
+	if !inURL || n.places(w) || strings.HasPrefix(w.Rel, pageAddress) {
 		if end := strings.Index(text, "/ "); end >= 0 {
 			return text[:end+1]
 		}
