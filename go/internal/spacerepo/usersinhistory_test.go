@@ -132,6 +132,14 @@ func TestUserInHistoryRefusesWhatItCantRead(t *testing.T) {
 		"a lone pack":                     lone,
 		"a repack's lone pack":            func(t *testing.T, dir string) { usersLonePack(t, dir, true) },
 		"a lone pack cut short":           func(t *testing.T, dir string) { usersCutPack(t, usersLonePack(t, dir, false)+".pack") },
+		"no branch, a repack's cut pack, then a lone one": func(t *testing.T, dir string) {
+			usersLonePack(t, dir, false) // read after .tmp-*, which is passed over
+			branch := strings.TrimSpace(makeRepoGit(t, dir, "symbolic-ref", "HEAD"))
+			makeRepoGit(t, dir, "update-ref", "-d", branch) // else git misses its commit, and says so
+			if err := os.WriteFile(filepath.Join(usersPacks(dir), ".tmp-1-pack-a.pack"), []byte("PACK"), 0o444); err != nil {
+				t.Fatal(err)
+			}
+		},
 		"a .git that names nothing": func(t *testing.T, dir string) {
 			if err := os.Rename(filepath.Join(dir, ".git"), filepath.Join(dir, "gone")); err != nil {
 				t.Fatal(err)
