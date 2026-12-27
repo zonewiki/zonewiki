@@ -1,4 +1,4 @@
-package store
+package spacerepo
 
 import (
 	"bytes"
@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"zonewiki/internal/gitrepo"
-	"zonewiki/internal/spacerepo"
 )
 
 // cloneSpace: a space's repository in a wiki's folder (base), to clone.
@@ -55,7 +54,7 @@ func cloneRepoOf(t *testing.T) (main, dev cloneSpace, branch string) {
 		if _, err := MakeSpaceRepo(dir, key, 1700000000, makeRepoRun(dir)); err != nil {
 			t.Fatal(err)
 		}
-		return cloneSpace{Repo{spacerepo.Repo{Repo: gitrepo.Repo{Dir: dir}}}, base}
+		return cloneSpace{Repo{Repo: gitrepo.Repo{Dir: dir}}, base}
 	}
 	main, dev = made("main"), made("dev")
 	cloneGit(t, main.Dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "second")

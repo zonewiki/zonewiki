@@ -1,4 +1,4 @@
-package store
+package spacerepo
 
 import (
 	"bytes"

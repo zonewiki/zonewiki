@@ -27,7 +27,6 @@ var gitDirToday = map[string]int{
 	"internal/pages/cuttemps.go":                1, // the start's sweep stops at a folder that is a person's repository (not a store's), and takes away the packs a stopped git left in each store's .git (cutPacks)
 	"internal/mdimport/convert.go":              1, // an import leaves a repository's folder out
 	"internal/wiki/imports.go":                  1, // an import leaves a repository's folder out
-	"internal/store/clone.go":                   1, // a clone: the git folder upload-pack is named, checked to hold its own objects (step 9)
 	"internal/store/config.go":                  1, // the start's kind: a folder with a history (until B6.8a, Upkeep)
 	"internal/store/initfolder.go":              7, // --init: a history at the top or at any depth of a folder is never moved into main/, nor main/'s taken on (P3 b)
 	"internal/wikiarchive/wikiarchive.go":       2, // an export's layout: the repository in it

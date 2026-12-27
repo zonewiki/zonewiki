@@ -10,20 +10,33 @@ import (
 	"testing"
 )
 
+// joinBesideCommit: a commit on main's branch of a new file i, as the
+// wiki commits (under CommitMu), and every tenth a blob no commit takes.
+func joinBesideCommit(t *testing.T, st *Store, main *repo, i int) {
+	t.Helper()
+	st.CommitMu.Lock()
+	defer st.CommitMu.Unlock()
+	name := fmt.Sprintf("beside%d.md", i)
+	if err := os.WriteFile(filepath.Join(main.dir(), name), []byte(strings.Repeat(name+"\n", 50)), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	cloneGit(t, main.dir(), "add", name)
+	cloneGit(t, main.dir(), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", name)
+	if i%10 == 9 {
+		cloneGit(t, main.dir(), "hash-object", "-w", ".git/HEAD")
+	}
+}
+
 // JoinPacks beside another git's gc: one there already has no join begun, no
 // pack written; one that came while the join wrote its pack has nothing
 // removed, neither the old packs nor the loose copies, and is said.
 func TestJoinPacksBesideAGC(t *testing.T) {
-	st, main, _, _ := cloneStore(t)
+	st, main := cloneStore(t)
 	d := main.dir()
 	cloneGit(t, d, "repack", "-q")
-	if err := cloneBesideCommit(d, &st.CommitMu, 0); err != nil {
-		t.Fatal(err)
-	}
+	joinBesideCommit(t, st, main, 0)
 	cloneGit(t, d, "repack", "-q")
-	if err := cloneBesideCommit(d, &st.CommitMu, 1); err != nil {
-		t.Fatal(err)
-	}
+	joinBesideCommit(t, st, main, 1)
 	packs := func() []string {
 		found, err := filepath.Glob(filepath.Join(d, ".git/objects/pack/pack-*.pack"))
 		if err != nil {
@@ -73,7 +86,7 @@ func TestJoinPacksBesideAGC(t *testing.T) {
 // loose ones go then.
 func TestPackBesideAPackAKilledGitLeft(t *testing.T) {
 	t.Parallel()
-	st, main, _, _ := cloneStore(t)
+	st, main := cloneStore(t)
 	d := main.dir()
 	cloneGit(t, d, "repack", "-q")
 	files, err := filepath.Glob(filepath.Join(d, ".git/objects/pack/pack-*"))
@@ -91,9 +104,7 @@ func TestPackBesideAPackAKilledGitLeft(t *testing.T) {
 		t.Errorf("beside it: %d loose objects, before %d", after, loose)
 	}
 	for i := 0; !main.gitRepo().TimeToJoin(); i++ {
-		if err := cloneBesideCommit(d, &st.CommitMu, i); err != nil {
-			t.Fatal(err)
-		}
+		joinBesideCommit(t, st, main, i)
 		cloneGit(t, d, "repack", "-q")
 	}
 	main.packNow(0)

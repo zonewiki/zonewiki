@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 
+	"zonewiki/internal/spacerepo"
 	"zonewiki/internal/storage"
 )
 
@@ -30,7 +31,7 @@ func (st *Store) CloneRefs(ctx context.Context, key storage.StoreKey, out io.Wri
 // up: a bad one is ErrCloneNotServed for a key that isn't there too. Bytes
 // written and errors as CloneRefs.
 func (st *Store) ClonePack(ctx context.Context, key storage.StoreKey, body string, out io.Writer) (int64, error) {
-	req, err := CloneRequest(key, body)
+	req, err := spacerepo.CloneRequest(key, body)
 	if err != nil {
 		return 0, err
 	}
@@ -46,18 +47,18 @@ func (st *Store) ClonePack(ctx context.Context, key storage.StoreKey, body strin
 // repositories (Repositories: an empty table too) or the wiki's folder
 // itself; ErrCloneRefused, with the cause, where the store table is
 // refused (Repositories' error) or the store is closed (closedErr).
-func (st *Store) cloneRepo(key storage.StoreKey) (Repo, error) {
+func (st *Store) cloneRepo(key storage.StoreKey) (spacerepo.Repo, error) {
 	repos, err := st.Repositories()
 	if err != nil {
-		return Repo{}, fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
+		return spacerepo.Repo{}, fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
 	}
 	if why := st.closedErr(key); why != nil {
-		return Repo{}, fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, why)
+		return spacerepo.Repo{}, fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, why)
 	}
 	for _, r := range repos {
 		if r.Key == key && key != "" {
-			return Repo{st.repoOf(key).gitRepo()}, nil
+			return st.repoOf(key).gitRepo(), nil
 		}
 	}
-	return Repo{}, ErrCloneNotThere
+	return spacerepo.Repo{}, ErrCloneNotThere
 }

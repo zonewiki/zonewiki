@@ -6,6 +6,7 @@ package store
 
 import (
 	"context"
+	"io"
 
 	"zonewiki/internal/spacerepo"
 )
@@ -63,3 +64,33 @@ type StagedHistory = spacerepo.StagedHistory
 func ZoneAuthorsIn(ctx context.Context, dir string) (bool, error) {
 	return spacerepo.ZoneAuthorsIn(ctx, dir)
 }
+
+const (
+	// ErrCloneNotThere: the key is no repository of the wiki's to clone
+	// (spacerepo.ErrCloneNotThere).
+	//
+	//zone:door
+	ErrCloneNotThere = spacerepo.ErrCloneNotThere
+	// ErrCloneRefused: the repository is there but can't be served now
+	// (spacerepo.ErrCloneRefused).
+	//
+	//zone:door
+	ErrCloneRefused = spacerepo.ErrCloneRefused
+	// ErrCloneNotServed: the request of a pack asks what a clone doesn't
+	// serve (spacerepo.ErrCloneNotServed).
+	//
+	//zone:door
+	ErrCloneNotServed = spacerepo.ErrCloneNotServed
+)
+
+// CloneRefused: spacerepo.CloneRefused.
+// Open to the doors for the /git/ door, which writes it.
+//
+//zone:door
+func CloneRefused(out io.Writer, why string) error { return spacerepo.CloneRefused(out, why) }
+
+// ClonePackRefused: spacerepo.ClonePackRefused.
+// Open to the doors for the /git/ door, which writes it.
+//
+//zone:door
+func ClonePackRefused(out io.Writer, why string) error { return spacerepo.ClonePackRefused(out, why) }
