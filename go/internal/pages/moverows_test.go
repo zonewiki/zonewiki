@@ -77,7 +77,7 @@ func TestMoveRowPerReader(t *testing.T) {
 		"bob":   commitwords.PageMovedOut.Words("main/a"),
 	} {
 		m := history.CommitMarkOfMessage(movedAcrossHeadOf(t, pg, "main", e.Sha))
-		if got := pg.CommitSaid(access.AsUser(user), pg.ShownAt(pg.PastSeer(access.AsUser(user)), false), e.Sha, e.Msg, &m, split, nil, &Renames{}, pg.ListsUnsaid(access.AsUser(user), false)); !strings.HasPrefix(got, want) || m.Move == "" {
+		if got := pg.CommitSaid(access.AsUser(user), pg.ShownAt(pg.PastSeer(access.AsUser(user)), false), e.Sha, e.Msg, &m, split, nil, &Renames{}, pg.PagesUnsaid(false)); !strings.HasPrefix(got, want) || m.Move == "" {
 			t.Errorf("%s told main's part %q, mark %+v; want %q, the move's id kept", user, got, m, want)
 		}
 	}
@@ -106,7 +106,7 @@ func TestMoveRowSummaryInSharingMode(t *testing.T) {
 	} {
 		m := history.CommitMarkOfMessage(movedAcrossHeadOf(t, pg, "dev", e.Sha))
 		msg := commitwords.PageMovedHere.Words("dev/a") + c.summary
-		if got := pg.CommitSaid(alice, pg.ShownAt(pg.PastSeer(alice), c.sharing), e.Sha, msg, &m, split, nil, &Renames{}, pg.ListsUnsaid(alice, c.sharing)); got != c.want {
+		if got := pg.CommitSaid(alice, pg.ShownAt(pg.PastSeer(alice), c.sharing), e.Sha, msg, &m, split, nil, &Renames{}, pg.PagesUnsaid(c.sharing)); got != c.want {
 			t.Errorf("sharing %v: %q reads %q, want %q", c.sharing, msg, got, c.want)
 		}
 	}

@@ -31,9 +31,9 @@ type Unsaid struct {
 	kept func(key string) bool // a key is one of the wiki's places (storeOrSpace)
 }
 
-// ListsUnsaid: Unsaid of a screen in sharing mode or not, by the wiki's
+// PagesUnsaid: Unsaid of a screen in sharing mode or not, by the wiki's
 // places as they are now, read once.
-func (ac *Access) ListsUnsaid(_ Asker, sharing bool) Unsaid {
+func (ac *Access) PagesUnsaid(sharing bool) Unsaid {
 	return Unsaid{off: !sharing, kept: ac.historyKeeps()}
 }
 

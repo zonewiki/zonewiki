@@ -590,7 +590,7 @@ func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, s
 		rn.got[v.Sha] = v.renames
 	}
 	out := make([]history.GitEntry, len(seen))
-	unsaid := pg.ListsUnsaid(user, sharing)
+	unsaid := pg.PagesUnsaid(sharing)
 	for i := range seen {
 		e := &seen[i].GitEntry
 		e.Created = e.Created && i < hidden && seen[i].from == ""

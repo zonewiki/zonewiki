@@ -87,7 +87,7 @@ func (cn *Content) changesOnce(past *access.PastSeer, of history.ChangesOf, limi
 		return nil, err
 	}
 	shown = pages.AskedOnce(shown)
-	unsaid := cn.ListsUnsaid(user, of.Sharing)
+	unsaid := cn.PagesUnsaid(of.Sharing)
 	splits, asks := changesSplits(past, entries, of, shown, unsaid)
 	rn := cn.renamesOf(asks)
 	for i := range entries {

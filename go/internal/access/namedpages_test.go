@@ -10,8 +10,8 @@ import (
 	"zonewiki/internal/store/storetest"
 )
 
-// listsUnsaidAccess: a wiki with the spaces main and dev.
-func listsUnsaidAccess(t *testing.T) *Access {
+// namedPagesAccess: a wiki with the spaces main and dev.
+func namedPagesAccess(t *testing.T) *Access {
 	t.Helper()
 	ac := testAccess(t, nil)
 	putTestFile(t, ac, "main/_tasks/lists.json", `{"lists": []}`+"\n")
@@ -20,10 +20,10 @@ func listsUnsaidAccess(t *testing.T) *Access {
 	return ac
 }
 
-// sourceAnchorShows: a door that shows every page but bob's and, not for
+// namedPagesShows: a door that shows every page but bob's and, not for
 // sharing, those of main/secret/ and main/r&d/ (as the setting's folders
 // are asked, themselves too) and, by a tag, four pages of main.
-func sourceAnchorShows(rel string) bool {
+func namedPagesShows(rel string) bool {
 	for _, folder := range []string{"main/secret", "main/r&d", "~/bob"} {
 		if strings.HasPrefix(rel, folder+"/") || rel == folder+".md" {
 			return false
@@ -32,8 +32,8 @@ func sourceAnchorShows(rel string) bool {
 	return !slices.Contains([]string{"main/tagged.md", "main/Tagged.md", "main/a&b.md", "main/how to quit.md"}, rel)
 }
 
-// sourceAnchorSeen: the files of a commit in main.
-var sourceAnchorSeen = []history.FileChange{{Path: "main/plan.md", Kind: 'M'}}
+// namedPagesSeen: the files of a commit in main.
+var namedPagesSeen = []history.FileChange{{Path: "main/plan.md", Kind: 'M'}}
 
 // namedPagesSaid: want of each text, asked of a commit of files, in sharing
 // mode; out of it none is unsaid, and nothing asked.
@@ -43,9 +43,9 @@ func namedPagesSaid(t *testing.T, ac *Access, files []string, texts map[string]b
 	for _, f := range files {
 		seen = append(seen, history.FileChange{Path: f, Kind: 'M'})
 	}
-	on, off := ac.ListsUnsaid(AsUser("alice"), true), ac.ListsUnsaid(AsUser("alice"), false)
+	on, off := ac.PagesUnsaid(true), ac.PagesUnsaid(false)
 	for text, want := range texts {
-		if got := on.Page(text, seen, sourceAnchorShows); got != want {
+		if got := on.Page(text, seen, namedPagesShows); got != want {
 			t.Errorf("%q is unsaid: %v, want %v", text, got, want)
 		}
 		if off.Page(text, seen, func(string) bool { t.Error("asked out of sharing mode"); return false }) {
@@ -56,7 +56,7 @@ func namedPagesSaid(t *testing.T, ac *Access, files []string, texts map[string]b
 
 func TestATextNamesAHiddenPage(t *testing.T) {
 	t.Parallel()
-	namedPagesSaid(t, listsUnsaidAccess(t), []string{"main/plan.md"}, map[string]bool{
+	namedPagesSaid(t, namedPagesAccess(t), []string{"main/plan.md"}, map[string]bool{
 		"":                                      false,
 		"Update main/plan":                      false,
 		"Update main/other: read/write, and/or": false,
@@ -143,8 +143,8 @@ func TestATextNamesAHiddenPage(t *testing.T) {
 // hidden page is said, a list's too.
 func TestASourceNamesAHiddenPage(t *testing.T) {
 	t.Parallel()
-	ac := listsUnsaidAccess(t)
-	on, off := ac.ListsUnsaid(AsUser("alice"), true), ac.ListsUnsaid(AsUser("alice"), false)
+	ac := namedPagesAccess(t)
+	on, off := ac.PagesUnsaid(true), ac.PagesUnsaid(false)
 	for source, want := range map[string]bool{
 		"main/how to quit#x":                       true,
 		"main/how to quit":                         true,
@@ -162,10 +162,10 @@ func TestASourceNamesAHiddenPage(t *testing.T) {
 		"#layoffs":                                 false,
 		"/tasks?list=layoffs":                      false,
 	} {
-		if got := on.Source(source, sourceAnchorSeen, sourceAnchorShows); got != want {
+		if got := on.Source(source, namedPagesSeen, namedPagesShows); got != want {
 			t.Errorf("the source %q is unsaid: %v, want %v", source, got, want)
 		}
-		if off.Source(source, sourceAnchorSeen, sourceAnchorShows) {
+		if off.Source(source, namedPagesSeen, namedPagesShows) {
 			t.Errorf("the source %q is unsaid out of sharing mode", source)
 		}
 	}
@@ -176,7 +176,7 @@ func TestASourceNamesAHiddenPage(t *testing.T) {
 // about pages the reader sees are told.
 func TestATextNamesItsOwnPages(t *testing.T) {
 	t.Parallel()
-	ac := listsUnsaidAccess(t)
+	ac := namedPagesAccess(t)
 	namedPagesSaid(t, ac, []string{"main/tagged, b.md", "main/main/tagged.md", "main/tagged & c/x.md"}, map[string]bool{
 		"Update main/tagged, b":               false,
 		"Rename main/tagged, b to main/x":     false,
@@ -199,11 +199,11 @@ func TestATextNamesItsOwnPages(t *testing.T) {
 // address too.
 func TestATextNamesAHiddenPageBesideASpaceCalledPage(t *testing.T) {
 	t.Parallel()
-	on := listsUnsaidAccess(t).ListsUnsaid(AsUser("alice"), true)
+	on := namedPagesAccess(t).PagesUnsaid(true)
 	kept := on.kept
 	on.kept = func(key string) bool { return key == "page" || kept(key) }
 	for text, want := range map[string]bool{"/page/main/r&d/plan": true, "/page/main/tagged": true, "/page/plan": false} {
-		if got := on.Page(text, nil, sourceAnchorShows); got != want {
+		if got := on.Page(text, nil, namedPagesShows); got != want {
 			t.Errorf("%q is unsaid: %v, want %v", text, got, want)
 		}
 	}
@@ -213,7 +213,7 @@ func TestATextNamesAHiddenPageBesideASpaceCalledPage(t *testing.T) {
 // unsaid. An ordinary one is said, its query no part of its names.
 func TestATextsQuestionsAreBounded(t *testing.T) {
 	t.Parallel()
-	on := listsUnsaidAccess(t).ListsUnsaid(AsUser("alice"), true)
+	on := namedPagesAccess(t).PagesUnsaid(true)
 	for text, c := range map[string]struct {
 		most int
 		want bool
@@ -226,7 +226,7 @@ func TestATextsQuestionsAreBounded(t *testing.T) {
 		"main/" + strings.Repeat("a,", 200):                                                              {140, true},
 	} {
 		asked := 0
-		got := on.Page(text, sourceAnchorSeen, func(rel string) bool { asked++; return sourceAnchorShows(rel) })
+		got := on.Page(text, namedPagesSeen, func(rel string) bool { asked++; return namedPagesShows(rel) })
 		if got != c.want || asked > c.most {
 			t.Errorf("%q is unsaid: %v, want %v; asked %d, at most %d", text, got, c.want, asked, c.most)
 		}
