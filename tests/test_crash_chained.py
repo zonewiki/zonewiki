@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests import test_crash_asked, test_crash_judged
+from tests import settings, test_crash_asked, test_crash_judged
 from tests import test_crash_spaces as made
 from tests.crash import again, epoch, hunt, limits, ops, oracles
 from tests.crash.fsmodel import AGE
@@ -104,7 +104,7 @@ def test_two_more_starts_are_made_and_each_is_asked(asked, monkeypatch, at, whic
 def test_a_space_the_first_start_didnt_check_may_get_its_entry_from_the_second(asked, monkeypatch):
     dev = asked.wiki / "dev"
     entry = lambda folder: subprocess.run(["git", "-C", str(dev), "-c", "user.name=u", "-c", "user.email=u@example.com", "commit", "-q", "--allow-empty",
-                                           "-m", REPAIRED], check=True)
+                                           "-m", REPAIRED], check=True, env=settings.GIT_ENV)
     run, _ = spoiling(monkeypatch, asked, 2, entry)
     assert test_crash_asked.keys(run()) == ["O8 the second start: a second entry"]
     (dev / ".git" / limits.NOTE).write_text("{}\n")
@@ -115,7 +115,7 @@ def test_a_space_the_first_start_didnt_check_may_get_its_entry_from_the_second(a
 
 def test_after_a_cut_the_next_boots_start_makes_no_entry(asked, monkeypatch):
     run, _ = spoiling(monkeypatch, asked, 3, lambda folder: subprocess.run(
-        ["git", "-C", str(folder / "dev"), "-c", "user.name=u", "-c", "user.email=u@example.com", "commit", "-q", "--allow-empty", "-m", REPAIRED], check=True))
+        ["git", "-C", str(folder / "dev"), "-c", "user.name=u", "-c", "user.email=u@example.com", "commit", "-q", "--allow-empty", "-m", REPAIRED], check=True, env=settings.GIT_ENV))
     assert test_crash_asked.keys(run()) == ["O8 a start in the next boot: a second entry"]
 
 
@@ -123,7 +123,7 @@ def test_after_a_cut_the_next_boots_start_makes_no_entry(asked, monkeypatch):
 def test_after_a_kill_the_next_boots_start_may_make_its_entry(asked, monkeypatch, at, found):
     """In the same boot a start commits no text a kill left (C8 of the design's check)."""
     entry = lambda folder: subprocess.run(["git", "-C", str(folder / "dev"), "-c", "user.name=u", "-c", "user.email=u@example.com", "commit", "-q",
-                                           "--allow-empty", "-m", REPAIRED], check=True)
+                                           "--allow-empty", "-m", REPAIRED], check=True, env=settings.GIT_ENV)
     judge = oracles.judge
     monkeypatch.setattr(oracles, "judge", lambda *args: judge(*args, killed=True))
     run, _ = spoiling(monkeypatch, asked, at, entry)

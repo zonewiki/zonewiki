@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests import settings
 from tests import test_crash_spaces as made
 from tests.crash import limits, oracles, spaces
 from tests.crash.ledger import PERSONS, SAFE, VERSION, look, space_of
@@ -102,7 +103,8 @@ class ByToken:
 
 def commit(repo):
     for args in (["add", "-A"], ["commit", "-q", "--allow-empty", "-m", "s"]):
-        subprocess.run(["git", "-C", str(repo), "-c", "user.name=u", "-c", "user.email=u@example.com", *args], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=u", "-c", "user.email=u@example.com", *args], check=True, capture_output=True,
+                       env=settings.GIT_ENV)
 
 
 NO_TOKEN = "O3: what an assistant is shown, as the wiki has no such token"     # this one's settings, as an older folder's
