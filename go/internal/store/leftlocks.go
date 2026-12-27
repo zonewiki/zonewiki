@@ -4,12 +4,9 @@
 package store
 
 import (
-	"errors"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"sync"
-	"syscall"
 	"time"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
@@ -28,19 +25,6 @@ type leftLock struct {
 	key  storage.StoreKey
 	as   storage.Stamp
 	seen time.Time
-}
-
-// lookAtLock: the lock's facts; nil where there is none, or where it can't
-// be looked at, which the log says: it is left then.
-func lookAtLock(lock string) fs.FileInfo {
-	info, err := os.Lstat(lock)
-	if err != nil {
-		if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
-			oplog.Logf("%s can't be looked at, and is left (%v): if a stopped git left it, git fails beside it until it is removed", lock, err)
-		}
-		return nil
-	}
-	return info
 }
 
 // leave: the young lock at path, as info says, looked at again later.
@@ -71,7 +55,7 @@ func (l *leftLocks) due(now time.Time) bool {
 // stays, as does one that can't be looked at. One in a store that can't be
 // opened, whose .git may not be its own, waits until it can. Once the
 // config's is gone, by this or by itself, the repository is given the
-// committer the start couldn't write beside it (giveCommitter). True where
+// committer the start couldn't write beside it (GiveCommitter). True where
 // one was removed, or the committer seen to: what waited for it can be
 // committed.
 func (st *Store) ClearLeftLocks(now time.Time) (cleared bool) {
@@ -86,7 +70,7 @@ func (st *Store) ClearLeftLocks(now time.Time) (cleared bool) {
 		if now.Sub(left.seen) <= time.Minute {
 			continue
 		}
-		info := lookAtLock(path)
+		info := LookAtLock(path)
 		if info != nil && st.unopenableErr(left.key) != nil {
 			continue
 		}
@@ -97,24 +81,13 @@ func (st *Store) ClearLeftLocks(now time.Time) (cleared bool) {
 		case storage.FileStamp(info) != left.as:
 			oplog.Logf("left %s: it isn't the lock found before, so a git is at work in the wiki's folder", path)
 		default:
-			gone = removeLock(path, "unchanged for a minute")
+			gone = RemoveLock(path, "unchanged for a minute")
 			cleared = cleared || gone
 		}
-		if r := st.repoOf(left.key); gone && path == filepath.Join(r.gitDir(), configLock) && st.unopenableErr(left.key) == nil {
-			r.giveCommitter()
+		if r := (Repo{st.repoOf(left.key).gitRepo()}); gone && path == filepath.Join(r.GitDir(), ConfigLock) && st.unopenableErr(left.key) == nil {
+			r.GiveCommitter()
 			cleared = true
 		}
 	}
 	return cleared
-}
-
-// removeLock: the lock a stopped git left, which is so old, removed; false,
-// said in the log, where it can't be.
-func removeLock(lock, old string) bool {
-	if err := os.Remove(lock); err != nil {
-		oplog.Logf("could not remove %s, %s, which a stopped git left (%v): git fails beside it until it is removed", lock, old, err)
-		return false
-	}
-	oplog.Logf("removed %s, %s, which a stopped git left", lock, old)
-	return true
 }

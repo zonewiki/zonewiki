@@ -82,7 +82,7 @@ func pinnedStoreCheck(t *testing.T, st *Store, outer string) {
 	if err == nil {
 		t.Errorf("the start went on")
 	}
-	gitStoreMain(st).configure("user.name", AppName) // as GitSetup may, past the start's check
+	gitStoreMain(st).RunGit("config", "user.name", AppName) // as GitSetup may, past the start's check
 	if got := outerGit("rev-parse", "HEAD"); got != head {
 		t.Errorf("the outer repository's HEAD moved: %s, was %s", got, head)
 	}

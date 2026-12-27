@@ -138,7 +138,7 @@ func (r *repo) sayFound() {
 // tendSetUp: the repository noted (noteSetUp), its stale locks
 // removed, a damaged index built anew (MendIndex), and Zonewiki's
 // committer's name and address each given where it has none
-// (giveCommitter; each commit names its author itself, commitAuthor). No
+// (GiveCommitter; each commit names its author itself, commitAuthor). No
 // hooks: git runs with none (RunGit). GitSetup tends several at once, so it
 // touches this repository alone, and what it logs names it.
 func (r *repo) tendSetUp() {
@@ -149,7 +149,7 @@ func (r *repo) tendSetUp() {
 	if said := r.gitRepo().MendIndex(context.Background(), history.GitTimeout); said != "" {
 		oplog.Logf("%s", said)
 	}
-	r.giveCommitter()
+	Repo{r.gitRepo()}.GiveCommitter()
 }
 
 // spacesReposError: why no repository is made at the wiki's root (the
@@ -267,47 +267,13 @@ func (r *repo) noRepositoryOf(data string) func() (bool, error) {
 	return func() (bool, error) { return r.noRepositoryIn(data) }
 }
 
-// gitDir: the repository's .git, in its folder.
-func (r *repo) gitDir() string { return filepath.Join(r.dir(), ".git") }
-
-// configLock: git's lock in .git as it writes the repository's config.
-const configLock = "config.lock"
-
-// removeStaleLocks removes the locks a git stopped while it wrote the
-// index, HEAD, the branch, packed-refs, the config or, in git reflog
-// expire, a log of the two left (Zonewiki, its container or machine ended),
-// which fail the commits after it ("index.lock: File exists"), the giving of
-// a committer (giveCommitter) or the mending of the logs, where older than a
-// minute; a younger one may be a person's git, and is left for
-// ClearLeftLocks. GitSetup asks it of each repository before the start's
-// first git write there, and the check of its history before that.
+// removeStaleLocks: Repo.RemoveStaleLocks, a lock left young noted for
+// ClearLeftLocks.
 func (r *repo) removeStaleLocks() {
-	dir := r.gitDir()
-	locks := []string{"index.lock", "HEAD.lock", "packed-refs.lock", "logs/HEAD.lock", configLock}
-	if ref, _ := gitrepo.HeadID(dir); ref != "" && filepath.IsLocal(ref) {
-		locks = append(locks, ref+".lock", "logs/"+ref+".lock")
-	}
-	for _, name := range locks {
-		r.removeStaleLock(filepath.Join(dir, name))
-	}
+	Repo{r.gitRepo()}.RemoveStaleLocks(func(lock string, info fs.FileInfo) { r.st.leftLocks.leave(r.key, lock, info) })
 }
 
-// removeStaleLock: removeStaleLocks of the one at lock.
-func (r *repo) removeStaleLock(lock string) {
-	info := lookAtLock(lock)
-	if info == nil {
-		return
-	}
-	age := time.Since(info.ModTime()).Round(time.Second)
-	if age > time.Minute {
-		removeLock(lock, age.String()+" old")
-		return
-	}
-	r.st.leftLocks.leave(r.key, lock, info)
-	oplog.Logf("left %s, %v old: a git may be running in the wiki's folder, and git fails beside it; Zonewiki, while it runs, removes it once it has lain unchanged for a minute", lock, age)
-}
-
-// WikiFolderError: why Zonewiki doesn't use the wiki's folder (outerRepo,
+// WikiFolderError: why Zonewiki doesn't use the wiki's folder (OuterRepo,
 // or a .git that is no repository), nil if it does: the first of its
 // repositories' folders (allRepos) it doesn't use, past the stores that
 // can't be opened (unopenableErr), in which nothing is made. The start asks it
@@ -372,33 +338,10 @@ func (r *repo) folderError() error {
 		if err := r.spacesReposError(); err != nil {
 			return err
 		}
-		return r.outerRepo()
+		return Repo{r.gitRepo()}.OuterRepo()
 	}
-	// The wiki's repository already, wherever it lies, if git takes it for
-	// one: an empty .git (an unmounted mount point) or a half-written one
-	// it doesn't, and GitSetup's git calls, which don't name the
-	// repository, would find one above the folder and write in it. Named
-	// (--git-dir), git reads it whoever owns it, as usersInHistory does.
-	data, err := filepath.Abs(r.dir())
-	if err != nil {
-		return err
-	}
-	git := filepath.Join(data, ".git")
-	// Asked alone (Find: no GIT_WORK_TREE beside it, which would make any
-	// repository one with a working tree), as --git-dir names it: git looks
-	// for no other.
-	res := gitrepo.Repo{Dir: data, Find: true}.Run(context.Background(), gitrepo.Call{Timeout: history.GitTimeout},
-		"-c", "safe.directory="+data, "--git-dir="+git, "rev-parse", "--git-dir", "--is-bare-repository")
-	if res.Code != 0 {
-		return fmt.Errorf("the wiki's %s is there but git takes it for no repository (%s): restore the repository", git, strings.TrimSpace(res.Stderr))
-	}
-	// A bare repository (git clone --mirror into .git) has no working tree
-	// for the wiki's files: every add and commit would fail.
-	if strings.HasSuffix(strings.TrimSpace(res.Stdout), "\ntrue") {
-		return fmt.Errorf("the wiki's %s is a bare repository (core.bare is true), which has no working tree for the wiki's files: "+
-			"clone it without --mirror or --bare, then start Zonewiki again", git)
-	}
-	return nil
+	// The wiki's repository already, wherever it lies, if git takes it for one.
+	return Repo{r.gitRepo()}.Usable()
 }
 
 // OwnerError: an error when the wiki's folder, its .git, or the
@@ -417,97 +360,7 @@ func (r *repo) folderError() error {
 func (st *Store) OwnerError() error { return st.repoOf("").ownerError() }
 
 // ownerError: OwnerError of the repository's folder.
-func (r *repo) ownerError() error { return folderOwnerError(r.dir()) }
-
-// folderOwnerError: OwnerError of the folder data: the folder, its .git,
-// and the repository a .git file names.
-func folderOwnerError(data string) error {
-	git := filepath.Join(data, ".git")
-	for _, path := range []string{data, git} {
-		if err := pathOwnerError(path); err != nil {
-			return err
-		}
-	}
-	if fi, err := os.Stat(git); err != nil || !fi.Mode().IsRegular() {
-		return nil // a folder, or none: one that can't be looked at was refused above
-	}
-	b, err := os.ReadFile(git)
-	if err != nil {
-		return ownerUntold(git, err)
-	}
-	dir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir:")
-	if !ok {
-		return nil
-	}
-	if dir = strings.TrimSpace(dir); !filepath.IsAbs(dir) {
-		dir = filepath.Join(data, dir)
-	}
-	return pathOwnerError(dir)
-}
-
-// pathOwnerError: folderOwnerError of path alone; nil where it isn't there.
-func pathOwnerError(path string) error {
-	switch uid, err := fileOwner(path); {
-	case errors.Is(err, fs.ErrNotExist):
-		return nil
-	case err != nil:
-		return ownerUntold(path, err)
-	case uid != os.Geteuid():
-		return fmt.Errorf("%s belongs to another user (uid %d) than the one Zonewiki runs as (uid %d), "+
-			"and git keeps no history in a folder of another user's: run Zonewiki as that user, "+
-			"or give the folder to this one (chown -R), then start Zonewiki again "+
-			"(under sudo it runs as root, uid 0, even on your own folder: run it without sudo)", path, uid, os.Geteuid())
-	}
-	return nil
-}
-
-// ownerUntold: the refusal where err keeps path, or what it names, from
-// being asked whose it is.
-func ownerUntold(path string, err error) error {
-	return fmt.Errorf("whose the repository at %s is can't be told (%w), and Zonewiki runs no git in another user's: "+
-		"make it readable for the user Zonewiki runs as, or restore the repository, then start Zonewiki again", path, err)
-}
-
-// outerRepo: an error when the wiki's folder, not a repository yet, lies
-// inside another one's working tree, which doesn't ignore it. A repository
-// of the wiki's own there would hide its pages from the outer one (git
-// takes a folder with a .git for another project: its add records a
-// pointer, not the files), and it is most often a mistake: a ZONE_DATA
-// that names a folder of a checkout. Where the outer repository ignores
-// the folder (a home folder kept in git for its dotfiles, ignoring the
-// rest), the wiki's own repository is what was meant. A folder that is a
-// repository already is the wiki's, wherever it lies (GitSetup). Asked
-// of each repository's folder before git init makes one there.
-func (r *repo) outerRepo() error {
-	data := r.dir()
-	// The two calls look for a repository (Find), the one around the folder:
-	// every other git of the store's names the wiki's own.
-	res := gitrepo.Repo{Dir: data, Find: true}.Run(context.Background(),
-		gitrepo.Call{Timeout: history.GitTimeout}, "rev-parse", "--show-toplevel")
-	top := strings.TrimSpace(res.Stdout)
-	if res.Code != 0 || top == "" {
-		return nil // in no repository, or in one git won't read (another owner's): as before
-	}
-	if real, err := filepath.EvalSymlinks(top); err == nil {
-		top = real
-	}
-	rel, err := filepath.Rel(top, data)
-	if err != nil || rel == "." {
-		return nil
-	}
-	// check-ignore takes no literal pathspecs (Zonewiki's default for git), so
-	// the folder's name is one with its glob characters escaped.
-	spec := strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`).Replace(filepath.ToSlash(rel)) + "/"
-	ignored := gitrepo.Repo{Dir: top, Find: true}.Run(context.Background(),
-		gitrepo.Call{Timeout: history.GitTimeout, Env: []string{"GIT_LITERAL_PATHSPECS=0"}}, "check-ignore", "-q", "--", spec)
-	if ignored.Code == 0 {
-		return nil
-	}
-	return fmt.Errorf("%s is inside the git repository %s, which doesn't ignore it. "+
-		"Zonewiki keeps the wiki's history in a repository of its own, which would hide the wiki's files from that one. "+
-		"Use a folder outside it, or add the folder to that repository's .gitignore (%s/), then start Zonewiki again.",
-		data, top, filepath.ToSlash(rel))
-}
+func (r *repo) ownerError() error { return FolderOwnerError(r.dir()) }
 
 // sayRemoteIgnored says in the log that git-remote (the settings file)
 // is ignored, where it is set: at the git store's start (GitSetup) and
@@ -528,41 +381,6 @@ func (st *Store) sayRemoteIgnored() {
 // of a store by type (Upkeep's): reached through Side, asked of it as of
 // any store, never by a type assertion.
 type gitSide struct{ st *Store }
-
-// ownCommitter: git's settings for a commit by Zonewiki.
-var ownCommitter = [][2]string{{"user.email", history.OwnEmail}, {"user.name", AppName}}
-
-// giveCommitter: ownCommitter's name and address, each only where git has
-// none, in the repository's config or the host's: exit 1 and no word, or
-// an empty value (git refuses to commit with an empty name). On any other
-// failure (one that couldn't start says why; found, and none named) nothing
-// is set, so a person's own is never written over.
-func (r *repo) giveCommitter() {
-	res := r.RunGit("config", "-z", "--get-regexp", `^user\.(email|name)$`)
-	none := res.Code == 1 && res.Stderr == ""
-	if !none && (res.Code != 0 || res.Stdout == "") {
-		oplog.Logf("git config user.email and user.name can't be read in %s, and are left as they are: %s", r.dir(), strings.TrimSpace(res.Stderr))
-		return
-	}
-	has := map[string]string{}
-	for entry := range strings.SplitSeq(res.Stdout, "\x00") {
-		key, value, _ := strings.Cut(entry, "\n") // no line end: a key without a value
-		has[key] = value                          // the last one wins, as for git
-	}
-	for _, kv := range ownCommitter {
-		if strings.TrimSpace(has[kv[0]]) == "" {
-			r.configure(kv[0], kv[1])
-		}
-	}
-}
-
-// configure: key set to value in the repository's own config, a failure
-// said in the log.
-func (r *repo) configure(key, value string) {
-	if res := r.RunGit("config", key, value); res.Code != 0 {
-		oplog.Logf("git config %s failed in %s: %s", key, r.dir(), strings.TrimSpace(res.Stderr))
-	}
-}
 
 // CommitAuthor: who a commit is by, as the history shows it: a user's
 // name, or whoever committed by hand; "" for Zonewiki's own (and for

@@ -29,8 +29,10 @@ var gitDirToday = map[string]int{
 	"internal/wiki/imports.go":                  1, // an import leaves a repository's folder out
 	"internal/store/clone.go":                   1, // a clone: the git folder upload-pack is named, checked to hold its own objects (step 9)
 	"internal/store/config.go":                  1, // the start's kind: a folder with a history (until B6.8a, Upkeep)
-	"internal/store/gitstore.go":                4, // git set up, the lock (until B6.8a, Upkeep), who owns it (OwnerError)
+	"internal/store/folder.go":                  2, // git asked whether it takes the repository (Usable), who owns it (FolderOwnerError)
+	"internal/store/gitstore.go":                1, // the refusal to name users without git to read the history (usersInHistory)
 	"internal/store/initfolder.go":              7, // --init: a history at the top or at any depth of a folder is never moved into main/, nor main/'s taken on (P3 b)
+	"internal/store/locks.go":                   1, // the git folder whose stale locks go (GitDir)
 	"internal/wikiarchive/wikiarchive.go":       2, // an export's layout: the repository in it
 	"internal/branchlocktest/branchlocktest.go": 1, // the tests' lock of a branch's ref, so git refuses a commit (Zonewiki's git runs no hook)
 }

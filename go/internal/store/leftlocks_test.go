@@ -135,8 +135,8 @@ func TestACommitterKeptOutByALockIsGivenOnceItWent(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			st := gitStoreRepo(t)
-			for _, kv := range ownCommitter {
-				if r := gitStoreMain(st).RunGit("config", "--unset-all", kv[0]); r.Code != 0 {
+			for _, key := range []string{"user.email", "user.name"} {
+				if r := gitStoreMain(st).RunGit("config", "--unset-all", key); r.Code != 0 {
 					t.Fatalf("%+v", r)
 				}
 			}

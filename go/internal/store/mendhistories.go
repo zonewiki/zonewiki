@@ -81,11 +81,12 @@ func (st *Store) mendHistories(limit time.Duration) {
 // time of its HEAD, as a copy put back may get the same inode. A save
 // writes no HEAD; a switch of the branch does, and costs one check.
 func (r *repo) gitID() (string, error) {
-	id, err := folderID(r.gitDir())
+	git := Repo{r.gitRepo()}.GitDir()
+	id, err := folderID(git)
 	if err != nil {
 		return "", err
 	}
-	head, err := os.Lstat(filepath.Join(r.gitDir(), "HEAD"))
+	head, err := os.Lstat(filepath.Join(git, "HEAD"))
 	if err != nil {
 		return "", err
 	}
@@ -156,7 +157,7 @@ func (r *repo) mendHistory(limit time.Duration) bool {
 	if said != "" {
 		oplog.Logf("%s", said)
 	}
-	return done && !r.noCommit(ctx, limit)
+	return done && !Repo{r.gitRepo()}.NoCommit(ctx, limit)
 }
 
 // savedLandings: the note's lines as MendHistory takes them.
@@ -166,26 +167,6 @@ func savedLandings(lines []gitstore.SavedLine) []gitrepo.SavedLanding {
 		landings[i] = gitrepo.SavedLanding{At: l.At, Head: l.Head, Closed: l.Closed, Made: l.Made, Files: l.Files}
 	}
 	return landings
-}
-
-// noCommit: whether HEAD names a branch without a commit, said in the log
-// where the repository has commits, as after a branch deleted by hand: the
-// history shows as empty, and the next save begins a new one.
-func (r *repo) noCommit(ctx context.Context, limit time.Duration) bool {
-	ref, id := gitrepo.HeadID(r.gitDir())
-	if id != "" {
-		return false
-	}
-	git, call := r.gitRepo(), gitrepo.Call{Timeout: limit}
-	if git.Run(ctx, call, "rev-parse", "-q", "--verify", "HEAD").Code == 0 { // refs kept in no files (reftable)
-		return false
-	}
-	all := git.Run(ctx, call, "cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objecttype)")
-	if strings.Contains(all.Stdout, "commit\n") {
-		oplog.Logf("HEAD in %s names a branch without a commit (%s), though commits are there: the history shows as empty, and the next save "+
-			"begins a new one; if that isn't meant, stop Zonewiki and switch to the branch that has them, or set this one to its commit (git update-ref)", r.dir(), ref)
-	}
-	return true
 }
 
 // bootedNow: the mark of this boot and the wiki's folder data, naming no

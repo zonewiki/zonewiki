@@ -543,7 +543,7 @@ func TestNamingRefusesWithABrokenGit(t *testing.T) {
 	if r := gitStoreMain(st).RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	gitStoreMain(st).giveCommitter()
+	Repo{gitStoreMain(st).gitRepo()}.GiveCommitter()
 	if r := gitStoreMain(st).RunGit("commit", "-q", "--allow-empty", "-m", "Outer"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -582,7 +582,7 @@ func TestNamingRefusesWithItsBranchesLost(t *testing.T) {
 	if err := namingStartError(t, st); err != nil {
 		t.Errorf("an added file, no commit: %v", err)
 	}
-	gitStoreMain(st).giveCommitter()
+	Repo{gitStoreMain(st).gitRepo()}.GiveCommitter()
 	commitFiles(t, st, "maria", "By maria", filepath.Join(st.Cfg.Data, "main", "q.md"))
 	if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
 		t.Fatalf("maria's commit: %v", err)
