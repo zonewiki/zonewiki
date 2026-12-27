@@ -226,11 +226,11 @@ func TestAdminNoticeOfASpaceDeletedForGood(t *testing.T) {
 	}
 	for stage, held := range map[string]bool{"": false, "gone": true} {
 		if err := os.WriteFile(filepath.Join(dir, "intent.json"), []byte(`{"format": 2, "id": "`+id+`", "kind": "space", "user": "dana", "at": "2026-12-20T10:00:00Z",
-			"key": "dev", "direction": "erase", "erase": {"owner": "", "lists": ["hushlist"], "archives": ["dev-1790000000"]}, "stage": "`+stage+`"}`), 0o600); err != nil {
+			"key": "dev", "direction": "erase", "erase": {"owner": "", "lists": ["hushlist"]}, "stage": "`+stage+`"}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		body := adminSequencesBody(t, web(wk), "/admin/wiki")
-		if !strings.Contains(body, "<code>dev</code> being deleted for good since 2026-12-20T10:00:00Z") || strings.Contains(body, "hushlist") || strings.Contains(body, "dev-1790000000") {
+		if !strings.Contains(body, "<code>dev</code> being deleted for good since 2026-12-20T10:00:00Z") || strings.Contains(body, "hushlist") {
 			t.Errorf("%q: the notice %s", stage, body)
 		}
 		if strings.Contains(body, "is at its place again") != held {

@@ -1,10 +1,9 @@
 // What Zonewiki's own folder keeps of a space beside the space's folder and
 // its file, dropped when the space is deleted for good (spaceerase.go; the
-// spaces' DropSpacePlaces calls all of them, and those of the packages
-// above): the pairings of its moves and the folders an adopt of its key
-// replaced. Each goes by the key alone, as the space is gone by then, and
-// may run again. An error names no page of the space: neither do its paths
-// (atomicfile.WithoutPath).
+// spaces' DropSpacePlaces calls it, and those of the packages above): the
+// pairings of its moves. They go by the key alone, as the space is gone by
+// then, and the drop may run again. An error names no page of the space:
+// neither do its paths (atomicfile.WithoutPath).
 
 package store
 
@@ -16,7 +15,6 @@ import (
 	"os"
 	"path/filepath"
 	"zonewiki/internal/atomicfile"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 )
 
@@ -67,51 +65,4 @@ func (st *Store) DropSpaceMoves(key storage.StoreKey) error {
 		errs = append(errs, fmt.Errorf("the folder of the moves' pairings can't be synced: %w", atomicfile.WithoutPath(err)))
 	}
 	return errors.Join(errs...)
-}
-
-// DropSpaceArchives: the folders 0.9.0's adopt of the space key replaced
-// (archiveOf) deleted, each a folder in the archives' own, no link
-// followed and nothing mounted emptied (mountBelow). left: the names that
-// fit key but another space's key too (place.DashedKeyAnothers), or are no
-// folder: whose they are can't be told, so they stay, for the caller to
-// say. An error where one can't be deleted, the others deleted all the
-// same. The folder is synced as DropSpaceMoves does.
-func (st *Store) DropSpaceArchives(key storage.StoreKey) (left []string, err error) {
-	dir := st.StatePath("archive", "adopted") // where 0.9.0 kept them
-	for _, at := range []string{filepath.Dir(dir), dir} {
-		switch fi, err := os.Lstat(at); {
-		case errors.Is(err, fs.ErrNotExist):
-			return nil, nil
-		case err != nil:
-			return nil, fmt.Errorf("the adopted spaces' archives can't be looked at: %w", err)
-		case !fi.IsDir():
-			return nil, fmt.Errorf("%s is no folder but a link or a file: nothing in it is deleted", at)
-		}
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, fmt.Errorf("the adopted spaces' archives can't be listed: %w", err)
-	}
-	var errs []error
-	for _, e := range entries {
-		if !archiveOf(key, e.Name()) {
-			continue
-		}
-		if !e.IsDir() || place.DashedKeyAnothers(string(key)) {
-			left = append(left, e.Name())
-			continue
-		}
-		path := filepath.Join(dir, e.Name())
-		if mountBelow(path) != nil {
-			errs = append(errs, fmt.Errorf("the archive %s isn't deleted: not all of it can be read, or another disk or folder is mounted in it", path))
-			continue
-		}
-		if err := os.RemoveAll(path); err != nil {
-			errs = append(errs, fmt.Errorf("the archive %s can't be deleted: %w", path, atomicfile.WithoutPath(err)))
-		}
-	}
-	if err := atomicfile.SyncDirs(st.Cfg.Data, dir); err != nil {
-		errs = append(errs, fmt.Errorf("the folder of the adopted spaces' archives can't be synced: %w", atomicfile.WithoutPath(err)))
-	}
-	return left, errors.Join(errs...)
 }

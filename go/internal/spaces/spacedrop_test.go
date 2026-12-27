@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
@@ -45,15 +44,9 @@ func TestDropSpacePlacesGoesOnPastAFailureOnEveryStore(t *testing.T) {
 		}
 		put("watch/gone.json", `{"watch":{"dev/plan":1,"dev2/plan":1}}`)
 		draft := put("drafts/_/dev/plan.json", "{}")
-		archive := filepath.Dir(put("archive/adopted/dev-17/plan.md", "x"))
-		put("archive/adopted/dev-18", "whose?")
 		searchFails := errors.New("the search's part failed")
 		for range 2 {
-			var asked storage.StoreKey
-			var err error
-			if said := plaintest.StderrOf(t, func() { asked, err = dropPlaces(wk, "dev", searchFails) }); !strings.Contains(said, "dev-18") {
-				t.Errorf("the archive that stays isn't named in the log: %q", said)
-			}
+			asked, err := dropPlaces(wk, "dev", searchFails)
 			if asked != "dev" || !errors.Is(err, searchFails) {
 				t.Fatalf("asked for %q: %v", asked, err)
 			}
@@ -68,10 +61,8 @@ func TestDropSpacePlacesGoesOnPastAFailureOnEveryStore(t *testing.T) {
 				}
 			}
 		}
-		for _, path := range []string{draft, archive} {
-			if _, err := os.Stat(path); err == nil {
-				t.Errorf("%s is still there", path)
-			}
+		if _, err := os.Stat(draft); err == nil {
+			t.Errorf("%s is still there", draft)
 		}
 		if w := wk.WatchesOf("gone"); len(w.Watch) != 1 || w.Watch["dev2/plan"] != 1 {
 			t.Errorf("a removed user's watches: %v", w.Watch)

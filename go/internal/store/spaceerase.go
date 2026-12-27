@@ -73,14 +73,14 @@ const ErrSpacePacking storeError = "a pack or a join of the space's repository s
 
 // SpaceErased: what a deletion for good notes beside the space's key: its
 // owner (a private space's user, "" for a made one) and its lists' names.
-// Archives, the folders an adopt of its key replaced, is always empty here
-// and in 0.9.0, but part of the file: an intent without the field, or with
-// one not known, isn't read. The deletion goes by the names on the disk
-// (DropSpaceArchives).
+// Archives is read and never written: 0.10.0 writes it as [], and an intent
+// with a field not known isn't read. One that isn't empty is refused
+// (checkErase), as nothing deletes what it names. It can go in the release
+// after this one.
 type SpaceErased struct {
 	Owner    string   `json:"owner"`
 	Lists    []string `json:"lists"`
-	Archives []string `json:"archives"`
+	Archives []string `json:"archives,omitempty"`
 	// Head: the newest version as the intent was written ("": none), set
 	// then, in a store that keeps the wiki whole (eraseHead): no later one's
 	// changes are the deletion's. Nil on git.
@@ -102,8 +102,8 @@ func (f spaceIntentFile) checkErase() error {
 		return fmt.Errorf("a space's intent deleting %q as the owner %q's", key, e.Owner)
 	case slices.ContainsFunc(e.Lists, badListName):
 		return fmt.Errorf("a space's intent deleting %q with a list's name that can't be kept (empty, or a comma or a control character in it)", key)
-	case slices.ContainsFunc(e.Archives, func(name string) bool { return !archiveOf(key, name) }):
-		return fmt.Errorf("a space's intent deleting %q with an archive that isn't one of its key: %q", key, e.Archives)
+	case len(e.Archives) > 0:
+		return fmt.Errorf("a space's intent deleting %q with archives, which nothing deletes: %q", key, e.Archives)
 	case !slices.Contains(eraseStages, f.Stage):
 		return fmt.Errorf("a space's intent deleting it at the stage %q, not known", f.Stage)
 	}
@@ -114,15 +114,6 @@ func (f spaceIntentFile) checkErase() error {
 // between: U+2028 and U+2029 too, which some editors break a line at.
 func badListName(name string) bool {
 	return name == "" || !utf8.ValidString(name) || strings.ContainsFunc(name, func(r rune) bool { return r == ',' || r == '\u2028' || r == '\u2029' || unicode.IsControl(r) })
-}
-
-// archiveOf: whether name is an archive's of an adopt of key, the folder in
-// .zone/archive/adopted in which 0.9.0 kept the one it replaced: the key's
-// slashes as dashes, a dash and digits. No adopt makes one any more, so this
-// is the only place that knows the name.
-func archiveOf(key storage.StoreKey, name string) bool {
-	at, ok := strings.CutPrefix(name, strings.ReplaceAll(string(key), "/", "-")+"-")
-	return ok && at != "" && strings.Trim(at, "0123456789") == ""
 }
 
 // spaceErasable: nil where the space at key can be deleted for good,

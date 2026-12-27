@@ -348,7 +348,7 @@ func (sps *Spaces) eraseIntent(user access.Asker, c closing, title string) (stor
 // told (userThere), or the store can't delete the space.
 func (sps *Spaces) eraseIntentWritten(user access.Asker, c closing) (store.SpaceIntent, error) {
 	key := c.key()
-	e := store.SpaceErased{Owner: c.user, Lists: []string{}, Archives: []string{}}
+	e := store.SpaceErased{Owner: c.user, Lists: []string{}}
 	switch {
 	case c.user == "":
 		names, err := sps.SpaceListNames(c.owner())

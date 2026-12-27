@@ -1,14 +1,11 @@
 package store
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/modetest"
-	"zonewiki/internal/storage"
 )
 
 // placesPut: text written at rel in st's .zone, with its folders.
@@ -74,94 +71,6 @@ func TestDropSpaceMovesTakesTheKeysPairings(t *testing.T) {
 	}
 	if err := st.DropSpaceMoves("~/alice/dev"); err != nil || placesThere(stay[3]) || !placesThere(stay[0]) {
 		t.Errorf("a private space's: %v", err)
-	}
-}
-
-// An adopt's archives of the key go whole; those of a neighbour, a name
-// that fits another key too, a link and a file stay, the last ones named.
-func TestDropSpaceArchivesTakesOnlyWhatIsSurelyTheKeys(t *testing.T) {
-	t.Parallel()
-	st := startedStore(t, nil)
-	if left, err := st.DropSpaceArchives("dev"); err != nil || left != nil {
-		t.Fatalf("no archives: %v %v", left, err)
-	}
-	put := func(name string) string {
-		return filepath.Dir(placesPut(t, st, "archive/adopted/"+name+"/markedpage.md", "text"))
-	}
-	mine, second := put("dev-17"), put("dev-18")
-	stay := []string{put("dev-x-17"), put("dev2-17"), put("Dev-17"), put("dev-17a"), put("dev-"), put("~-alicia-dev-17")}
-	private, dashed := put("~-alice-dev-17"), put("~-alice-dev-x-17")
-	outside := t.TempDir()
-	kept := filepath.Join(outside, "kept.md")
-	if err := os.WriteFile(kept, []byte("text"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(outside, st.StatePath("archive", "adopted", "dev-19")); err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		left, err := st.DropSpaceArchives("dev")
-		if err != nil || !slices.Equal(left, []string{"dev-19"}) {
-			t.Fatalf("left %v: %v", left, err)
-		}
-	}
-	if placesThere(mine) || placesThere(second) {
-		t.Error("an archive of the key is still there")
-	}
-	for _, path := range append(stay, private, dashed, kept) {
-		if !placesThere(path) {
-			t.Errorf("%s is gone", path)
-		}
-	}
-	if left, err := st.DropSpaceArchives("~/alice/dev"); err != nil || left != nil || placesThere(private) {
-		t.Errorf("a private space's: %v %v", left, err)
-	}
-	for _, key := range []storage.StoreKey{"~/alice/dev-x", "~/alice-dev/x"} {
-		if left, err := st.DropSpaceArchives(key); err != nil || !slices.Equal(left, []string{"~-alice-dev-x-17"}) || !placesThere(dashed) {
-			t.Errorf("%s, whose name fits another key: %v %v", key, left, err)
-		}
-	}
-}
-
-// Archives' folder that is a link, or whose own is one, is an error, and
-// nothing in it is deleted.
-func TestDropSpaceArchivesFollowsNoLink(t *testing.T) {
-	t.Parallel()
-	for _, link := range [][]string{{"archive", "adopted"}, {"archive"}} {
-		st := startedStore(t, nil)
-		outside := t.TempDir()
-		kept := filepath.Join(outside, "dev-17")
-		if len(link) == 1 {
-			kept = filepath.Join(outside, "adopted", "dev-17")
-		}
-		path := st.StatePath(link...)
-		if err := errors.Join(os.MkdirAll(kept, 0o700), os.MkdirAll(filepath.Dir(path), 0o700), os.Symlink(outside, path)); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := st.DropSpaceArchives("dev"); err == nil || !placesThere(kept) {
-			t.Errorf("a link at %v: %v", link, err)
-		}
-	}
-}
-
-// An archive a part of which can't be read stays whole, its readable pages
-// too, and is an error: what is mounted in it can't be told. SQLite is
-// in the name for both builds to run it.
-func TestDropSpaceArchivesKeepsAnUnreadableOneWholeOnSQLiteToo(t *testing.T) {
-	t.Parallel()
-	st := startedStore(t, nil)
-	page := placesPut(t, st, "archive/adopted/dev-17/a/markedpage.md", "text")
-	shut := filepath.Dir(placesPut(t, st, "archive/adopted/dev-17/z/p.md", "text"))
-	other := filepath.Dir(placesPut(t, st, "archive/adopted/dev-18/p.md", "text"))
-	modetest.Unreadable(t, shut)
-	if left, err := st.DropSpaceArchives("dev"); err == nil || left != nil || !strings.Contains(err.Error(), "dev-17 isn't deleted") {
-		t.Errorf("left %v: %v", left, err)
-	}
-	if !placesThere(page) || !placesThere(shut) {
-		t.Error("the archive isn't whole")
-	}
-	if placesThere(other) {
-		t.Error("the key's other archive is still there")
 	}
 }
 

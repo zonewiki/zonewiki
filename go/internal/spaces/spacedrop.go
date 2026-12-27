@@ -46,10 +46,6 @@ func (sps *Spaces) DropSpacePlaces(ph shared.PagesHeld, key storage.StoreKey, se
 		return fmt.Errorf("what other places keep of %q isn't dropped: that is no space that can be deleted", key)
 	}
 	sps.ForgetSpaceKept(key)
-	left, archives := sps.DropSpaceArchives(key)
-	if len(left) > 0 {
-		oplog.Logf("the space %s is deleted for good, but these folders in .zone/archive/adopted stay, as they may be another space's: %s. Delete them by hand if they were its own", key, strings.Join(left, ", "))
-	}
 	return errors.Join(
 		sps.dropRemovedUsersFiles(ph, key), // first: one of theirs that can't be read holds up nothing below
 		sps.DropSpaceWatches(key),
@@ -58,7 +54,6 @@ func (sps *Spaces) DropSpacePlaces(ph shared.PagesHeld, key storage.StoreKey, se
 		search(key),
 		sps.DropSpaceMoves(key),
 		sps.DropTasksMark(key),
-		archives,
 		sps.dropSpaceGrants(key),
 	)
 }

@@ -48,7 +48,7 @@ func spaceErasePrivate(key storage.StoreKey) bool { return strings.HasPrefix(str
 
 // spaceEraseOf: a deletion of key by dana, not written.
 func spaceEraseOf(key storage.StoreKey) SpaceIntent {
-	e := &SpaceErased{Lists: []string{"todo"}, Archives: []string{strings.ReplaceAll(string(key), "/", "-") + "-1790000000"}}
+	e := &SpaceErased{Lists: []string{"todo"}}
 	if spaceErasePrivate(key) {
 		e.Owner = "alice"
 	}
@@ -495,7 +495,8 @@ func TestSpaceEraseFolderWithoutIntentKept(t *testing.T) {
 	}
 }
 
-// A deletion reads back as written at each stage, forward only.
+// A deletion reads back as written at each stage, forward only, and its file
+// never holds the field archives, which is only read.
 func TestSpaceEraseRoundTripPerStage(t *testing.T) {
 	t.Parallel()
 	st, _ := spaceEraseWiki(t)
@@ -511,6 +512,9 @@ func TestSpaceEraseRoundTripPerStage(t *testing.T) {
 		want.Stage = stage
 		if got, err := st.SpaceIntentNow(si.ID); err != nil || !reflect.DeepEqual(got, want) {
 			t.Errorf("%q: read %+v, %v, want %+v", stage, got, err, want)
+		}
+		if b := must(os.ReadFile(st.StatePath(sequencesFolder, si.ID, "intent.json"))); strings.Contains(string(b), "archives") {
+			t.Errorf("%q: written with archives: %s", stage, b)
 		}
 		open, err := st.OpenSequences()
 		if err != nil || !reflect.DeepEqual(open, []OpenSequence{{ID: si.ID, Kind: SequenceSpace, At: si.At, Stage: stage, Erase: string(spaceEraseJournal)}}) {
@@ -549,8 +553,7 @@ func TestSpaceEraseNotWholeRefused(t *testing.T) {
 		"a list's U+2028":   edit("dev", func(si *SpaceIntent) { si.Erase.Lists = []string{"a\u2028b"} }),
 		"a list's U+2029":   edit("dev", func(si *SpaceIntent) { si.Erase.Lists = []string{"a\u2029b"} }),
 		"a list's line":     edit("dev", func(si *SpaceIntent) { si.Erase.Lists = []string{"a\nmembers = eve"} }),
-		"another's archive": edit("dev", func(si *SpaceIntent) { si.Erase.Archives = []string{"dev-two-1790000000"} }),
-		"an archive climbs": edit("dev", func(si *SpaceIntent) { si.Erase.Archives = []string{"dev-1/../../x"} }),
+		"an archive":        edit("dev", func(si *SpaceIntent) { si.Erase.Archives = []string{"dev-1790000000"} }),
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, _ := spaceEraseWiki(t)

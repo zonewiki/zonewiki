@@ -39,7 +39,6 @@ func spaceDropMarked(t *testing.T, wk *wiki.Wiki, key, mark string) {
 	}
 	spaceDropPut(t, wk, "watch/w"+mark[len(mark)-1:]+".json", `{"watch":{"`+page+`":1,"`+key+`/":1},"mentions":{"`+page+`":{"at":1,"by":"bob"}},"seen":{"`+page+`":{"at":1}}}`)
 	spaceDropPut(t, wk, "moves/"+mark+".json", `{"from":{"store":"main"},"to":{"store":"`+key+`"},"pairs":[["main/a.md","`+page+`.md"]]}`)
-	spaceDropPut(t, wk, "archive/adopted/"+strings.ReplaceAll(key, "/", "-")+"-17/"+mark+".md", mark)
 	if !strings.Contains(key, "/") {
 		spaceDropPut(t, wk, "index/spaces/"+key+"/pages.idx", mark)
 	}
@@ -152,7 +151,7 @@ func TestDropSpacePlacesIsOnDisk(t *testing.T) {
 	}
 	fails = errors.New("the disk refuses")
 	err := drop()
-	for _, part := range []string{"watch files", "drafts", "moves' pairings", "adopted spaces' archives", "task archives", "search index", "cache"} {
+	for _, part := range []string{"watch files", "drafts", "moves' pairings", "task archives", "search index", "cache"} {
 		if err == nil || !strings.Contains(err.Error(), part) {
 			t.Errorf("a sync of the %s that fails: %v", part, err)
 		}
@@ -162,7 +161,7 @@ func TestDropSpacePlacesIsOnDisk(t *testing.T) {
 		if synced = nil; drop() != nil {
 			t.Fatal("not dropped")
 		}
-		for _, rel := range []string{"watch/both.json", "watch", "drafts/_", "drafts/gone", "index/spaces", "index/tasks", "index/embeddings.json", "index", "moves", "archive/adopted"} {
+		for _, rel := range []string{"watch/both.json", "watch", "drafts/_", "drafts/gone", "index/spaces", "index/tasks", "index/embeddings.json", "index", "moves"} {
 			if !slices.Contains(synced, rel) {
 				t.Errorf("run %d: %s isn't synced, but %q", run, rel, synced)
 			}
