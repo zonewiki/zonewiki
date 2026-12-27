@@ -7,6 +7,8 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -118,9 +120,17 @@ func TestEachViewOfAnEmbed(t *testing.T) {
 }
 
 // Each kind of view on its own page: /tasks, /updates and the hidden app.
+// New list… has spaces to offer a user, and nothing a visitor.
 func TestEachViewOfTheTasksPage(t *testing.T) {
 	t.Parallel()
-	_, sv := listTabsViewSetup(t)
+	wk, sv := listTabsViewSetup(t)
+	gitDoorSpaceFile(t, wk, "dev", "title = Dev\nmembers = bob:owns, alice:reads\n")
+	storetest.StartStores(t, wk.Store, wk.Store.Settings()) // the file taken up
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("bob"), "work", false, false, "dev", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
 	for _, c := range []struct{ who, path, want, sharing string }{
 		{"alice", "/tasks", "every task writes menu tabs:own", "every task tabs:own"},
 		{"bob", "/tasks", "every task set:all writes menu tabs:own+shared", "every task tabs:own+shared"},
@@ -137,6 +147,8 @@ func TestEachViewOfTheTasksPage(t *testing.T) {
 		{"alice", "/tasks?list=team", "list=team writes menu tabs:own", "list=team tabs:own"},
 		{"bob", "/tasks?list=team", "list=team set:list writes menu tabs:own+shared", "list=team tabs:own+shared"},
 		{"carol", "/tasks?list=team", "list=team menu", "list=team"},
+		{"alice", "/tasks?list=dev/work", "list=dev/work menu tabs:own", "list=dev/work tabs:own"}, // she only reads dev: no Import…
+		{"bob", "/tasks?list=dev/work", "list=dev/work set:list writes menu tabs:own+shared", "list=dev/work tabs:own+shared"},
 		{"alice", "/tasks?list=private/journal", "list=private/journal set:list writes menu tabs:shared", "list=private/journal tabs:shared"},
 		{"bob", "/tasks?list=private/journal", "Not Found : There is no list <code>#private/journal</code>. [create]", "Not Found : There is no list <code>#private/journal</code>. A task list is made on the Tasks page (New list…)."},
 		{"carol", "/tasks?list=private/journal", "Not Found : There is no list <code>#private/journal</code>. A task list is made on the Tasks page (New list…).", "Not Found : There is no list <code>#private/journal</code>. A task list is made on the Tasks page (New list…)."},
@@ -169,6 +181,12 @@ func TestEachViewOfTheTasksPage(t *testing.T) {
 			if got != at.want {
 				t.Errorf("%s, %s (%s): %q, want %q", c.who, c.path, at.cookie, got, at.want)
 			}
+		}
+	}
+	for who, want := range map[string]bool{"alice": true, store.Visitor: false} {
+		h := appViewDrawn(sv, &shared.Req{User: access.AsUser(who)}, tasksyntax.ParseTasksParams(""))
+		if got := strings.Contains(h, "data-list-places"); got != want {
+			t.Errorf("%s: New list… has its spaces: %v, want %v", who, got, want)
 		}
 	}
 }

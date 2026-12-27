@@ -137,20 +137,35 @@ func TestAPIUploadRefusedNamesTheUploadersFolders(t *testing.T) {
 	}
 }
 
-// An upload to a space its user only reads is refused with the space's
-// title, while sharing too.
+// An upload to a space its user only reads, for a page or a task of it, is
+// refused with the space's title, while sharing too, and where a file has
+// the name already: never asked "replace?".
 func TestAPIUploadToAReadSpaceSaysItsTitle(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"dev/x": "# X\n"})
 	gitDoorSpaceFile(t, wk, "dev", "title = Secret plans\nmembers = bob:owns, alice:reads\n")
 	wikitest.WithGroups(t, wk, nil, "alice", "bob") // the file taken up
-	for _, cookie := range []string{"zone-sharing=1", "zone-sharing=0"} {
-		r := uploadHrefsRequest("alice", "a.png", "page", "dev/x")
-		r.Header.Set("Cookie", cookie)
-		w := httptest.NewRecorder()
-		web(wk).apiUpload(w, r)
-		if got := w.Body.String(); w.Code != http.StatusForbidden || !strings.Contains(got, "Secret plans") {
-			t.Errorf("cookie %s: %d %q, without the title", cookie, w.Code, got)
+	var task *access.Task
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("bob"), "work", false, false, "dev", ""); err != nil {
+			t.Fatal(err)
+		}
+		task = wikitest.NewTask(ph, t, wk, "bob", "Desk", false, "list", "dev/work")
+	})
+	for _, where := range [][]string{{"page", "dev/x"}, {"task", task.ID}} {
+		if code, _ := uploadHrefsPost(t, wk, "bob", "taken.png", where...); code != http.StatusOK {
+			t.Fatalf("bob's upload for %v: %d", where, code)
+		}
+		for _, file := range []string{"a.png", "taken.png"} {
+			for _, cookie := range []string{"zone-sharing=1", "zone-sharing=0"} {
+				r := uploadHrefsRequest("alice", file, where...)
+				r.Header.Set("Cookie", cookie)
+				w := httptest.NewRecorder()
+				web(wk).apiUpload(w, r)
+				if got := w.Body.String(); w.Code != http.StatusForbidden || !strings.Contains(got, "Secret plans") {
+					t.Errorf("%s for %v, cookie %s: %d %q, want 403 with the title", file, where, cookie, w.Code, got)
+				}
+			}
 		}
 	}
 }
