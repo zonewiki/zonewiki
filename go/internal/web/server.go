@@ -235,9 +235,9 @@ func (sv *Server) PrintStarted(ln net.Listener, baseURL string) {
 	fmt.Print(started) // one write: whoever reads the first line has the second
 }
 
-// IdleExit: with ZONE_IDLE_EXIT, Zonewiki exits after that long without a
+// idleExit: with ZONE_IDLE_EXIT, Zonewiki exits after that long without a
 // request, on a socket systemd handed it (--addr fd:3) alone.
-func (sv *Server) IdleExit(srv *http.Server, addr string) {
+func (sv *Server) idleExit(srv *http.Server, ln *limited, addr string) {
 	switch {
 	case sv.wk.Store.Cfg.IdleExit == 0:
 	case !HandedSocket:
@@ -245,17 +245,19 @@ func (sv *Server) IdleExit(srv *http.Server, addr string) {
 			"It is for a Zonewiki that systemd starts on a socket it holds (--addr fd:3).", addr)
 	default:
 		idle.last.Store(sv.wk.Store.Now().UnixNano())
-		go sv.exitWhenIdle(srv, sv.wk.Store.Cfg.IdleExit)
+		go sv.exitWhenIdle(srv, ln, sv.wk.Store.Cfg.IdleExit)
 	}
 }
 
-// serve: srv answers on ln until Zonewiki ends.
-func Serve(srv *http.Server, ln net.Listener) {
+// Serve: srv answers on ln (--addr addr) until Zonewiki ends.
+func (sv *Server) Serve(srv *http.Server, ln net.Listener, addr string) {
 	// One process: the task app's lock, the caches, the login throttle and the
 	// semantic-search worker live in its memory. At most 100 connections,
 	// those beyond the limit wait.
-	err := srv.Serve(limitListener(ln, 100))
-	if errors.Is(err, http.ErrServerClosed) {
+	l := limitListener(ln, 100)
+	sv.idleExit(srv, l, addr)
+	err := srv.Serve(l)
+	if errors.Is(err, http.ErrServerClosed) || errors.Is(err, net.ErrClosed) {
 		select {} // exitWhenIdle is ending Zonewiki, once what still runs is answered
 	}
 	wiki.Fatal(err)
@@ -463,7 +465,7 @@ func (sv *Server) idleLongEnough(after time.Duration) bool {
 // (a conflict to settle by hand, if the page changed meanwhile). Who wrote
 // the drafts not yet committed is the one thing only memory has: they are
 // committed in their authors' names first (CommitDrafts).
-func (sv *Server) exitWhenIdle(srv *http.Server, after time.Duration) {
+func (sv *Server) exitWhenIdle(srv *http.Server, ln *limited, after time.Duration) {
 	for {
 		time.Sleep(min(after/4, 15*time.Second))
 		wait := idleAfter(after)
@@ -476,9 +478,7 @@ func (sv *Server) exitWhenIdle(srv *http.Server, after time.Duration) {
 			oplog.Logf("no request since the start, %s ago or more: exiting; the next one starts Zonewiki again", wait)
 		}
 		sv.wk.News.WriteWake(sv.wk.Store.Now())
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		srv.Shutdown(ctx)
-		cancel()
+		ln.shutDown(srv)
 		sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { sv.wk.Content.CommitDrafts(ph) })
 		sv.wk.Store.FlushUsage()
 		sv.wk.Settle() // a pack waited for, a store's database closed
@@ -1099,7 +1099,7 @@ func takesGzip(w http.ResponseWriter) bool {
 }
 
 // limitListener accepts at most n connections at once; more wait.
-func limitListener(l net.Listener, n int) net.Listener {
+func limitListener(l net.Listener, n int) *limited {
 	return &limited{Listener: l, sem: make(chan struct{}, n)}
 }
 
@@ -1118,6 +1118,20 @@ func (l *limited) Accept() (net.Conn, error) {
 		return nil, err
 	}
 	return &limitedConn{Conn: c, release: func() { <-l.sem }}, nil
+}
+
+// shutDown: srv ends, for a minute at most. No connection is accepted any
+// more, and those that were have 5 seconds to ask before srv.Shutdown, which
+// closes one whose first request it hasn't read yet unanswered.
+func (l *limited) shutDown(srv *http.Server) {
+	l.Close()
+	srv.SetKeepAlivesEnabled(false)
+	for end := time.Now().Add(5 * time.Second); len(l.sem) > 0 && time.Now().Before(end); {
+		time.Sleep(5 * time.Millisecond)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	srv.Shutdown(ctx)
 }
 
 // limitedConn: a connection limited accepted, whose Close frees its

@@ -668,6 +668,7 @@ ListenStream=/run/zone/zone.sock       Environment=ZONE_DATA=/srv/wiki ZONE_IDLE
 With `ZONE_IDLE_EXIT` (a duration: `15m`, `1h`; unset or `off`: never) Zonewiki exits, with exit code 0, once no request came for that long (`exitWhenIdle` in `go/internal/web/server.go`),
 and uses no memory until the next one starts it again:
 that one waits in the socket for the start, a fraction of a second, since the search index is in its files.
+One that comes on a new connection just as Zonewiki goes is answered first, if it asks within 5 seconds (`shutDown`).
 
 What counts as a request is everything but `/api/health`, so whatever watches Zonewiki doesn't keep it up, and `/api/page-hash/…`, an open editor's own question whether its page changed (Live changes in `docs/spec/editor.md`);
 a browser tab nobody is at asks nothing either (`whileUsed`, Modules in `docs/spec/navigation.md`).

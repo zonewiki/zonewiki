@@ -1,6 +1,8 @@
 package web
 
 import (
+	"bufio"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -238,4 +240,38 @@ func TestPortTaken(t *testing.T) {
 	if other := os.ErrNotExist; portTaken(other) != other {
 		t.Error("another error changed")
 	}
+}
+
+// Who connected before the idle exit and asks only once it has begun is still
+// answered, and the exit doesn't wait on.
+func TestTheExitAnswersWhoHasConnected(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan bool)
+	l := limitListener(ln, 2)
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "here") })}
+	go srv.Serve(l)
+	c, err := net.Dial("tcp", ln.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	for len(l.sem) < 2 { // until it is accepted, and the next Accept waits
+		time.Sleep(time.Millisecond)
+	}
+	go func() { l.shutDown(srv); close(ended) }()
+	for len(l.sem) > 1 { // until the listener is closed, its Accept over
+		time.Sleep(time.Millisecond)
+	}
+	io.WriteString(c, "GET / HTTP/1.1\r\nHost: zone\r\n\r\n")
+	r, err := http.ReadResponse(bufio.NewReader(c), nil)
+	if err != nil {
+		t.Fatalf("not answered: %v", err)
+	}
+	if body, _ := io.ReadAll(r.Body); string(body) != "here" {
+		t.Errorf("answered %q", body)
+	}
+	<-ended
 }

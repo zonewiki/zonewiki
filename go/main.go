@@ -137,8 +137,7 @@ func main() {
 	wk.StartIdleSaves() // drafts left idle saved as versions in their writers' names
 	srv := sv.HTTPServer()
 	sv.PrintStarted(ln, s.BaseURL)
-	sv.IdleExit(srv, *addr)
-	web.Serve(srv, ln)
+	sv.Serve(srv, ln, *addr)
 }
 
 // pickStore: the store the build keeps the wiki in, as the environment
