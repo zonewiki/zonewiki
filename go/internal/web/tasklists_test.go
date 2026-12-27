@@ -200,16 +200,23 @@ func TestInboxScope(t *testing.T) {
 // My tasks in a wiki without lists is every task, at /tasks: the link
 // keeps the rest of what it asks (the tab, the grouping, the filter), as
 // the manual's planning link /tasks?list=mine&view=open&group=none&search=by:tomorrow.
+// The same while sharing.
 func TestMyTasksWithoutListsKeepsTheQuery(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	w := team15aGet(t, wk, "alice", "/tasks?list=mine&view=open&group=none&search=by%3Atomorrow")
-	if loc := w.Header().Get("Location"); w.Code != 302 || loc != "/tasks?group=none&search=by%3Atomorrow&view=open" {
-		t.Errorf("%d %q", w.Code, loc)
-	}
-	if loc := team15aGet(t, wk, "alice", "/tasks?list=mine").Header().Get("Location"); loc != "/tasks" {
-		t.Errorf("mine alone: %q", loc)
+	for _, cookie := range []string{"", sharingCookie + "=1"} {
+		for target, want := range map[string]string{
+			"/tasks?list=mine&view=open&group=none&search=by%3Atomorrow": "/tasks?group=none&search=by%3Atomorrow&view=open",
+			"/tasks?list=mine": "/tasks",
+		} {
+			r, w := withUser(httptest.NewRequest("GET", target, nil), "alice"), httptest.NewRecorder()
+			r.Header.Set("Cookie", cookie)
+			web(wk).tasksPage(w, r)
+			if loc := w.Header().Get("Location"); w.Code != 302 || loc != want {
+				t.Errorf("%s (%s): %d %q, want %q", target, cookie, w.Code, loc, want)
+			}
+		}
 	}
 }
 

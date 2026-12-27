@@ -82,7 +82,7 @@ func TestASourcesAnchorIsNoListsName(t *testing.T) {
 		"https://example.org/x#layoffs2":            false,
 		"https://zone.example/page/main/page#x":     false,
 		"https://zone.example/page/main/page.md#x":  false,
-		// A hidden list's name anywhere in the anchor (finding 1).
+		// The name of a list not said, with signs no heading has (finding 1).
 		"main/plan#(layoffs)":                     true,
 		"main/plan#\"layoffs\"":                   true,
 		"main/plan#layoffs/":                      true,
@@ -146,8 +146,8 @@ func TestASourcesAnchorIsNoListsName(t *testing.T) {
 	}
 }
 
-// While a registry can't be read no anchor is told from a hidden list's
-// name.
+// While a registry can't be read no anchor is told from the name of a list
+// not said.
 func TestASourcesAnchorWithARegistryUnread(t *testing.T) {
 	t.Parallel()
 	ac := listsUnsaidAccess(t)

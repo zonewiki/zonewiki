@@ -1,6 +1,6 @@
 package access
 
-// Which texts name a list that sharing mode hides (ListsUnsaid).
+// Which texts name a list that isn't said while sharing (ListsUnsaid).
 
 import (
 	"testing"
@@ -62,19 +62,26 @@ func TestListsUnsaidInSharingMode(t *testing.T) {
 }
 
 // A list of a space whose tasks its reader doesn't see is none they are
-// told, also where the task store gives them that space's registry.
+// told, also where the task store gives them that space's registry: not
+// in a text, nor in the anchor of a source.
 func TestListsUnsaidOfASpaceUnseen(t *testing.T) {
 	t.Parallel()
 	ac := listsUnsaidAccess(t)
 	groups := ac.TaskFiles.Groups
 	ac.TaskFiles.Groups = func(user Asker) []string { return append(groups(user), "dev") }
-	if unsaid := ac.ListsUnsaid(AsUser("bob"), true).Text; !unsaid("Create list #crew") || unsaid("Create list #hr") {
+	unsaid := ac.ListsUnsaid(AsUser("bob"), true)
+	if !unsaid.Text("Create list #crew") || unsaid.Text("Create list #hr") {
 		t.Error("bob is told of dev's list, or not of main's")
+	}
+	for source, want := range map[string]bool{"https://example.org/x#the-crew-plan": true, "https://example.org/x#the-hr-plan": false} {
+		if got := unsaid.Source(source, sourceAnchorSeen, sourceAnchorShows); got != want {
+			t.Errorf("the source %q is unsaid: %v, want %v", source, got, want)
+		}
 	}
 }
 
-// Where a registry of its reader's can't be read, which of its lists are
-// hidden can't be told: every list is.
+// Where a registry of its reader's can't be read, which names are of its
+// lists can't be told: no list is said.
 func TestListsUnsaidWithARegistryUnread(t *testing.T) {
 	t.Parallel()
 	ac := listsUnsaidAccess(t)

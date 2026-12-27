@@ -42,11 +42,10 @@ func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 		return
 	case tasksyntax.IsMine(ref, lists):
 		// ?list=mine: My tasks, one task app; with no list in the wiki that
-		// is every task (but in sharing mode, whose switcher has My tasks
-		// all the same: TasksMore.Folded), and to who has no My tasks (a viewer: HasMine) All
+		// is every task, and to who has no My tasks (a viewer: HasMine) All
 		// tasks: at /tasks, with the rest of what the link asks (the tab,
 		// the grouping, the filter).
-		if len(lists) == 0 && !rq.Sharing || !sv.wk.Tasks.HasMine(rq.Who()) {
+		if len(lists) == 0 || !sv.wk.Tasks.HasMine(rq.Who()) {
 			q.Del("list")
 			to := url.URL{Path: "/tasks", RawQuery: q.Encode()}
 			http.Redirect(w, r, to.String(), http.StatusFound)

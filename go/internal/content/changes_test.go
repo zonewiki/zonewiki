@@ -602,18 +602,34 @@ func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
 	}
 }
 
-// Once every user is gone, sharing mode still names no task of a commit
-// that is in no list (as with users a user's Inbox).
+// Sharing mode names no task of a commit that is in no list: a user's
+// Inbox, and one of the main space whose list has gone, also once every
+// user is gone.
 func TestSharingNamesNoListlessTaskOnceTheUsersAreGone(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
 	accesstest.Users(t, cn.Access, "alice")
 	ph := sharedtest.HoldPages(t, cn)
-	loose := newTestTask(t, ph, cn, "alice", "Loose one", false, "list", "") // alice's Inbox: in no list
-	cn.Settings().Users = nil
-	entries := []history.LogEntry{{Tasks: []string{loose.ID}}}
-	for _, a := range []access.Asker{{}, access.AsUser("alice")} {
+	// told: loose is a task a sees, and is told of but in sharing mode.
+	told := func(a access.Asker, loose *access.Task) {
+		t.Helper()
+		entries := []history.LogEntry{{Tasks: []string{loose.ID}}}
+		if ct := cn.TasksOfChanges(a, entries, false); ct.Seen[loose.ID] == nil {
+			t.Errorf("%q isn't told of %s out of sharing mode: the test asks nothing", a.Name, loose.Title)
+		}
 		if ct := cn.TasksOfChanges(a, entries, true); len(ct.Seen) != 0 {
+			t.Errorf("%q in sharing mode is told %v", a.Name, ct.Seen)
+		}
+	}
+	hers := newTestTask(t, ph, cn, "alice", "Loose one", false, "list", "") // alice's Inbox: in no list
+	told(access.AsUser("alice"), hers)
+	mains := newTestTask(t, ph, cn, "alice", "Loose too", false) // in team, till its list goes
+	accesstest.PutFile(t, cn.Access, "main/_tasks/lists.json", []byte(`{"lists": []}`+"\n"))
+	told(access.AsUser("alice"), mains)
+	cn.Settings().Users = nil
+	for _, a := range []access.Asker{{}, access.AsUser("alice")} {
+		told(a, mains)
+		if ct := cn.TasksOfChanges(a, []history.LogEntry{{Tasks: []string{hers.ID}}}, true); len(ct.Seen) != 0 {
 			t.Errorf("%q in sharing mode is told %v", a.Name, ct.Seen)
 		}
 	}

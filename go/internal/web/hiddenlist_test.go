@@ -152,8 +152,9 @@ func TestATasksListIsNamedWhileSharing(t *testing.T) {
 		}
 	}
 	for _, who := range []string{"bob", "bob, sharing"} {
-		if got := get(who, "/tasks?list=mine"); !strings.Contains(got, `href="/tasks?list=private/diary"`) {
-			t.Errorf("%s: the list left out of My tasks isn't linked", who)
+		_, line, _ := strings.Cut(get(who, "/tasks?list=mine"), `tasks-mine-line">`) // the switcher links the list too
+		if line, _, _ = strings.Cut(line, "</p>"); !strings.Contains(line, `href="/tasks?list=private/diary"`) {
+			t.Errorf("%s: the list left out of My tasks isn't linked in its line: %s", who, line)
 		}
 	}
 	if got := sv.noListHTML(&shared.Req{User: bob, Sharing: true}, "nosuch", "", 0); !strings.Contains(got, "#nosuch") {
