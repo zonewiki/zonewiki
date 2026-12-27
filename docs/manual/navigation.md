@@ -274,6 +274,7 @@ So do your tasks, also those of private lists; only the **Inbox** leaves the row
 Press `S` (Shift+s) to turn it on.
 A thin amber bar then runs across the top, with an amber **Sharing** button at the top right.
 Click it, or press `S` again, to turn it off; until then it stays on, also after a reload.
+Other browser tabs that are already open don't change until you reload them: reload or close them before you share your screen, or a page not for sharing can still be read there.
 Phones have no switch for it.
 
 ### Pages not for sharing
