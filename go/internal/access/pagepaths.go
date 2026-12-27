@@ -501,23 +501,14 @@ func (ac *Access) WalkMainPages(page func(pagefiles.PageFile) bool) {
 	ac.walkStore(ac.mainPagesScope(), page)
 }
 
-// IterPagesStrict: IterPages, or the error of a listing that failed as
-// a whole or skipped a folder it couldn't go into (storage.Skipped's
-// Folders: its pages never handed out), never read as no more pages: for
-// what rewrites every page there is (the step to format 3), which would
-// otherwise go on past those it never saw. A Skipped naming only pages (a page's name on something that is no
-// file: no text, nothing in it to rewrite) is left out and logged, as
-// IterPages leaves it out; one with an entry it doesn't name is the error.
-func (ac *Access) IterPagesStrict() ([]pagefiles.PageFile, error) {
-	return ac.pagesStrictIn(storage.Whole(), "")
-}
-
-// SeenPagesStrict: IterPagesStrict over what user sees alone (SeenScope,
-// which holds only pages they may read), so that a store of a place they
-// don't see is never listed, and a listing of it that fails refuses
-// nothing. A listing of SeenScope's folders, or of a seen place's pages,
-// that fails is the error, never fewer pages; an entry that is no page is
-// passed over (pagesStrictIn), as the grep does. No place seen, no page
+// SeenPagesStrict: the pages user sees (SeenScope, which holds only pages
+// they may read), or an error, so that a store of a place they don't see is
+// never listed, and a listing of it that fails refuses nothing. A listing of
+// SeenScope's folders, or of a seen place's pages, that failed as a whole or
+// skipped a folder it couldn't go into (storage.Skipped's Folders: its pages
+// never handed out) is the error, never fewer pages; an entry that is no page
+// (a page's name on something that is no file: no text) is passed over and
+// logged (pagesStrictIn), as the grep does. No place seen, no page
 // (the zero Scope lists none). With a folder under ("" none), those in it
 // or below alone, in any case, and only the space it lies in is listed
 // where they see it (strictScope): in that space a folder skipped anywhere
@@ -645,8 +636,11 @@ func foldedIn(rel, folder string) bool {
 	return folder == "" || strings.HasPrefix(strings.ToLower(rel)+"/", strings.ToLower(folder)+"/")
 }
 
-// pagesStrictIn: IterPagesStrict's listing of the pages in the scope in
-// that lie under the folder under ("" all of them).
+// pagesStrictIn: the pages in the scope in that lie under the folder under
+// ("" all of them), or the error of a listing that failed as a whole or
+// skipped a folder. A Skipped naming only pages is logged and they are left
+// out, as IterPages leaves them out; one with an entry it doesn't name is the
+// error.
 func (ac *Access) pagesStrictIn(in storage.Scope, under string) ([]pagefiles.PageFile, error) {
 	ac.PageWalks.Add(1)
 	var out []pagefiles.PageFile

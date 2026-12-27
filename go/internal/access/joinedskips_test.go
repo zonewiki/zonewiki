@@ -41,10 +41,10 @@ func joinedSkipsIn(t *testing.T, ac *Access, key string, pages []string, fifo, d
 	}
 }
 
-// IterPagesStrict reads a Skipped the router wrapped: a page skipped
+// SeenPagesStrict reads a Skipped the router wrapped: a page skipped
 // alone is left out, the rest handed out (another store's too); a folder
 // skipped is the error.
-func TestIterPagesStrictReadsAWrappedSkip(t *testing.T) {
+func TestSeenPagesStrictReadsAWrappedSkip(t *testing.T) {
 	accessOnDiskOnly(t, "a FIFO and a folder that can't be listed only a disk has")
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
@@ -60,15 +60,15 @@ func TestIterPagesStrictReadsAWrappedSkip(t *testing.T) {
 			ac := testAccess(t, map[string]string{"main/notes": "# Notes\n"})
 			withUsers(t, ac, "bob")
 			joinedSkipsIn(t, ac, "~/bob/home", []string{"p", "d/x"}, c.fifo, c.denied)
-			got, err := ac.IterPagesStrict()
+			got, err := ac.SeenPagesStrict(AsUser("bob"), "")
 			if c.fails != (err != nil) {
-				t.Fatalf("IterPagesStrict: %v, %v; want an error %v", got, err, c.fails)
+				t.Fatalf("SeenPagesStrict: %v, %v; want an error %v", got, err, c.fails)
 			}
 			has := func(slug string) bool {
 				return slices.ContainsFunc(got, func(p pagefiles.PageFile) bool { return p.Slug == slug })
 			}
 			if !c.fails && (!has("main/notes") || !has("~/bob/home/p") || has("~/bob/home/s")) {
-				t.Errorf("IterPagesStrict: %v; want main/notes and ~/bob/home/p, not the skipped page", got)
+				t.Errorf("SeenPagesStrict: %v; want main/notes and ~/bob/home/p, not the skipped page", got)
 			}
 		})
 	}

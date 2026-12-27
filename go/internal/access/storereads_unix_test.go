@@ -96,23 +96,3 @@ func TestAPipeByAGuidesNameIsAGuideUnread(t *testing.T) {
 		t.Error("a pipe by the wiki's guide's name: a writer of the main space writes its pages")
 	}
 }
-
-// IterPagesStrict lists past a page the store skips for being no file (a
-// pipe in its place: no text a rename would rewrite), as IterPages does.
-func TestIterPagesStrictListsPastAPipe(t *testing.T) {
-	accessOnDiskOnly(t, "a page that is a pipe only a disk has")
-	t.Parallel()
-	ac := testAccess(t, map[string]string{"main/index": "# Home\n", "main/a/b": "# B\n"})
-	if err := syscall.Mkfifo(filepath.Join(ac.Cfg.Data, "main", "a", "pipe.md"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	pages, err := ac.IterPagesStrict()
-	var slugs []string
-	for _, p := range pages {
-		slugs = append(slugs, p.Slug)
-	}
-	slices.Sort(slugs)
-	if err != nil || !slices.Equal(slugs, []string{"main/a/b", "main/index"}) {
-		t.Errorf("listed %v, %v", slugs, err)
-	}
-}

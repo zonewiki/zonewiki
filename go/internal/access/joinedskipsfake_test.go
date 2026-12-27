@@ -58,9 +58,9 @@ func joinedSkipsFakeOn(t *testing.T, ac *Access, skipped *storage.Skipped) {
 	ac.Store.ClosePages()
 }
 
-// IterPagesStrict reads a Skipped the router wrapped: a page skipped
+// SeenPagesStrict reads a Skipped the router wrapped: a page skipped
 // alone is left out, the rest handed out; a folder skipped is the error.
-func TestIterPagesStrictReadsAWrappedSkipOfAnyStore(t *testing.T) {
+func TestSeenPagesStrictReadsAWrappedSkipOfAnyStore(t *testing.T) {
 	for _, c := range []struct {
 		skipped *storage.Skipped
 		fails   bool
@@ -70,10 +70,11 @@ func TestIterPagesStrictReadsAWrappedSkipOfAnyStore(t *testing.T) {
 	} {
 		t.Run(c.skipped.Entries[0], func(t *testing.T) {
 			ac := testAccess(t, map[string]string{"main/notes": "# Notes\n"})
+			withUsers(t, ac, "bob")
 			joinedSkipsFakeOn(t, ac, c.skipped)
-			got, err := ac.IterPagesStrict()
+			got, err := ac.SeenPagesStrict(AsUser("bob"), "")
 			if c.fails != (err != nil) || !c.fails && !slices.ContainsFunc(got, func(p pagefiles.PageFile) bool { return p.Slug == "main/notes" }) {
-				t.Errorf("IterPagesStrict: %v, %v; want an error %v, else main/notes", got, err, c.fails)
+				t.Errorf("SeenPagesStrict: %v, %v; want an error %v, else main/notes", got, err, c.fails)
 			}
 		})
 	}

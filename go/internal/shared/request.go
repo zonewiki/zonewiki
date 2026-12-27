@@ -270,7 +270,7 @@ type apartList struct {
 // nothing, the pages it gave before it failed neither. The error where the
 // parts can't be told or the request ended: nothing is known then. Never
 // for what writes or judges names, which goes on refusing by the whole's
-// error (pageListing, Access.IterPagesStrict). Once per request, unlisted
+// error (pageListing, Access.SeenPagesStrict). Once per request, unlisted
 // too: it speaks of the moment of the listing, not of a part that failed or
 // answers since. A space whose store the table lacks (never written in, or
 // just ended) is in no part: Has can't tell its pages, Failed says no.

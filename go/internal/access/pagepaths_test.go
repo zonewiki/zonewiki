@@ -105,19 +105,20 @@ func TestTheFileRuleTakesTaskFiles(t *testing.T) {
 	}
 }
 
-// IterPagesStrict refuses a listing that skipped a folder it can't go
+// SeenPagesStrict refuses a listing that skipped a folder it can't go
 // into (its pages never seen, as IterPages leaves them out) and one that
 // fails as a whole: its error, never fewer pages or none. The folder is
 // unlisted not by its mode, which root reads past, but by a path too long
 // for the system (accessUnlistable). A wiki whose folder became a file
 // (ENOTDIR, as root too) fails as a whole, no store of it to be read:
 // never an empty wiki.
-func TestIterPagesStrictRefusesAFailedListing(t *testing.T) {
+func TestSeenPagesStrictRefusesAFailedListing(t *testing.T) {
 	accessOnDiskOnly(t, "a folder that can't be listed only a disk has")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"main/index": "# Home\n", "main/a/b": "# B\n", "main/c/d": "# D\n"})
+	withUsers(t, ac, "alice")
 	accessUnlistable(t, ac.Cfg.Data, "main/c")
-	if pages, err := ac.IterPagesStrict(); err == nil || len(pages) != 0 {
+	if pages, err := ac.SeenPagesStrict(AsUser("alice"), ""); err == nil || len(pages) != 0 {
 		t.Errorf("a folder unlisted: %d pages, %v", len(pages), err)
 	}
 	if got := len(ac.IterPages()); got != 3 {
@@ -129,8 +130,11 @@ func TestIterPagesStrictRefusesAFailedListing(t *testing.T) {
 	if err := os.WriteFile(ac.Cfg.Data, []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if pages, err := ac.IterPagesStrict(); err == nil || err.Error() != "a part of the wiki can't be read now" || len(pages) != 0 {
+	if pages, err := ac.SeenPagesStrict(AsUser("alice"), ""); err == nil || !strings.Contains(err.Error(), "couldn't be opened") || len(pages) != 0 {
 		t.Errorf("the wiki's folder a file: %d pages, %v; want the router's refusal", len(pages), err)
+	}
+	if pages, err := ac.pagesStrictIn(storage.Whole(), ""); err == nil || len(pages) != 0 {
+		t.Errorf("the wiki's folder a file, listed past the scope: %d pages, %v", len(pages), err)
 	}
 }
 

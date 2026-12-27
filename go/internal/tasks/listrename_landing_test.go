@@ -331,7 +331,7 @@ func TestARenameRefusesAnUnreadablePage(t *testing.T) {
 }
 
 // A folder of the wiki the listing can't go into refuses the rename
-// (IterPagesStrict), nothing written: never the tasks renamed and the
+// (PartPages), nothing written: never the tasks renamed and the
 // pages there left naming the old address.
 func TestARenameRefusesAFolderItCantList(t *testing.T) {
 	t.Parallel()
