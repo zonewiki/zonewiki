@@ -1451,7 +1451,7 @@ So is the naming of a wiki that ran without users, was stopped, and had its firs
 | `.zone/format` | Users in the settings | The start |
 |---|---|---|
 | `4 unnamed` | none | Waits for the first user; refused where `~/` or a made space's folder says it had some |
-| `4 unnamed` | some | Names it, unless its history or `private/` or `groups/` says it had users before (`HadUsersBefore`) |
+| `4 unnamed` | some | Names it, unless its history or `private/` or `groups/` says it had users before, or a space's history is lost or can't be read (`HadUsersBefore`) |
 | `4` | some | Starts; ends the connections and links of who is no user or admin any more |
 | `4` | none | Refused, whatever the folder holds: the users' file is lost |
 
@@ -1459,7 +1459,7 @@ Restore `.zone/` whole, from one backup: an old `.zone/format` saying `4 unnamed
 
 When the first users come with a change of the settings file while Zonewiki runs (`zonewiki user add`, the first-run page, a hand edit; sign-up needs a user first), the reload names the wiki before the change is in effect (`nameAtReload`, ReloadMu held, never the page lock), as a start names one (`nameWiki`):
 
-- It asks what a start asks (`HadUsersBefore`): a user's commit in the history, or a folder in `private/` or `groups/` that holds a file outside a dot-named part (as a wiki with users kept its pages before spaces), is refused, nothing written, saying the ways out: if the wiki had users, restore `.zone/` whole (for the folders the whole wiki) from one backup; if it had none, rename `private/` and `groups/`. A history that can't be read is refused too. So /setup and `zonewiki user add` followed by a start answer a wiki alike.
+- It asks what a start asks (`HadUsersBefore`): a user's commit in the history, or a folder in `private/` or `groups/` that holds a file outside a dot-named part (as a wiki with users kept its pages before spaces), is refused, nothing written, saying the ways out: if the wiki had users, restore `.zone/` whole (for the folders the whole wiki) from one backup; if it had none, rename `private/` and `groups/`. A history that can't be read is refused too, and so is a space whose repository Zonewiki made and that is lost (its `.git` or its folder gone, before the start or while Zonewiki runs), naming the space and the way on; once it is back, the wiki can be named. A wiki made without git has no history to lose and is named. So /setup and `zonewiki user add` followed by a start answer a wiki alike.
 - Then the main space's first list (`.zone/spaces/main`, which `zonewiki user add` and the first-run page write before the settings name the first user), the Inbox's shared tasks in `general` (`FileInGeneral`), every connection and admin link from a time the wiki had users ended (`EndGoneUsersGrants`, `EndFormerAdminsLinks`: a sweep that fails stops the naming, as at a start, else a later user of the same name inherited them), and last the format file without the word (`NoteFormat`).
 - Only then are the users in effect (`PutInEffect`): no request runs as a user, and no user's commit is made, while the disk says that the wiki is not named.
 

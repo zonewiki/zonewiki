@@ -180,6 +180,9 @@ func unnamedStopFinished(t *testing.T, at string, git, init, users bool) {
 		if kind, err := next.StartKind(); kind != want || err != nil {
 			t.Errorf("%s: %s: %v, %v; want %v", what, start, kind, err, want)
 		}
+		if err := next.HadUsersBefore(); err != nil { // as /setup asks it
+			t.Errorf("%s: %s: can't be named: %v", what, start, err)
+		}
 		if m := reposListOf(t, next)["main"]; m.How != repoByStart || (m.Sha != "") != git || !slices.Contains(takeFolderKeys(next), "main") {
 			t.Errorf("%s: %s: main listed %+v, keys %v", what, start, m, takeFolderKeys(next))
 		}
@@ -310,6 +313,62 @@ func TestUnnamedMainThatHadAHistoryNamesTheBackupAlone(t *testing.T) {
 		}
 	}
 	startUnnamedKept(t, st, "refused", "4 unnamed\n")
+}
+
+// A space Zonewiki made a repository for that lost it, the folder too or
+// not, may have held users' commits: a wiki not named yet with users in
+// its settings isn't named by a start then, and the error names the space
+// and the way on.
+func TestUnnamedLostSpaceIsNotNamed(t *testing.T) {
+	t.Parallel()
+	for lost, says := range map[string]string{"dev/.git": "Restore it from a backup", "dev": "mount it again"} {
+		st, err := startFolderStore(t, "4 unnamed\n", "main/.git", "dev/.git", "dev/a.md")
+		if err != nil {
+			t.Fatal(err)
+		}
+		next, err := startUnnamedNext(t, st, false, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kind, err := next.StartKind(); kind != NameNow || err != nil {
+			t.Fatalf("nothing lost: %v, %v", kind, err)
+		}
+		if err := os.RemoveAll(filepath.Join(st.Cfg.Data, lost)); err != nil {
+			t.Fatal(err)
+		}
+		if next, err = startUnnamedNext(t, st, false, true); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := next.StartKind(); err == nil || !strings.Contains(err.Error(), "dev") || !strings.Contains(err.Error(), says) {
+			t.Errorf("%s lost: %v, want it to say %q", lost, err, says)
+		}
+	}
+}
+
+// The main space's .git gone while Zonewiki runs, no call having met that
+// yet, refuses the naming (/setup); once it is back, the wiki can be named.
+func TestUnnamedMainLostWhileRunningIsNotNamed(t *testing.T) {
+	t.Parallel()
+	st := initFolderStore(t)
+	st.Cfg.Init = false
+	if err := errors.Join(st.StartFolder(st.Settings()), st.GitSetup(), st.HadUsersBefore()); err != nil {
+		t.Fatal(err)
+	}
+	git, away := filepath.Join(st.Cfg.Data, "main", ".git"), filepath.Join(t.TempDir(), "away")
+	if err := os.Rename(git, away); err != nil {
+		t.Fatal(err)
+	}
+	for _, asked := range []string{"first", "again"} {
+		if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), "has no repository in its folder") {
+			t.Errorf("main/.git gone, asked %s: %v", asked, err)
+		}
+	}
+	if err := os.Rename(away, git); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.HadUsersBefore(); err != nil {
+		t.Errorf("main/.git back: %v", err)
+	}
 }
 
 // A wiki made without git, not named yet, is refused once git is there,

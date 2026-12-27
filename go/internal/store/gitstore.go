@@ -536,7 +536,9 @@ func pruneDue(path string, now time.Time) bool {
 // openStore names, its own history is read (storeUsersInHistory), never
 // .git. A wiki kept in several repositories has each read in turn until
 // one names a user; one that can't be read is an error, never "no users"
-// (R5).
+// (R5), and so is a store that can't answer (servedWay: its repository
+// lost before the scan or since), whose folder without .git would read as
+// no history. One that never had a repository (no git) has none to lose.
 func (st *Store) usersInHistory() (string, error) {
 	if openStore != nil {
 		return st.storeUsersInHistory()
@@ -546,6 +548,9 @@ func (st *Store) usersInHistory() (string, error) {
 		return "", err
 	}
 	for _, r := range rs {
+		if err := st.servedWay(r.key); err != nil {
+			return "", err
+		}
 		if user, err := r.gitRepo().UserInHistory(st.Cfg.Caps.History); err != nil || user != "" {
 			return user, err
 		}

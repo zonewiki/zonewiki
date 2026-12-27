@@ -272,7 +272,8 @@ func (st *Store) storeHeldBeyondMain() (string, error) {
 // nil where it had none.
 // Asked wherever a wiki is named: at a start (StartKind), at /setup and
 // at a reload that brings the first users (nameWiki), so every door
-// answers a wiki alike. A history that can't be read is an error.
+// answers a wiki alike. A history that can't be read, or is lost, is an
+// error (usersInHistory).
 func (st *Store) HadUsersBefore() error {
 	user, err := st.usersInHistory()
 	if err != nil {

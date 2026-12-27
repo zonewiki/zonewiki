@@ -921,29 +921,39 @@ func TestSetupSaysNoErrorsDetail(t *testing.T) {
 
 // Before the naming, /setup says nothing of git's error (a server path)
 // where the history can't be read, which the naming asks
-// (HadUsersBefore): the detail is in the log.
+// (HadUsersBefore), or is gone since the start: the detail is in the log,
+// and the wiki isn't named.
 func TestSetupSaysNoGitErrorsDetail(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a .git git can't read")
-	var w *httptest.ResponseRecorder
-	wk, _ := wikitest.ConfigWiki(t, "")
-	storetest.GitOn(t, wk.Store)
-	sv := web(wk)
-	git := filepath.Join(wk.Store.Cfg.Data, "main", ".git")
-	if err := os.RemoveAll(git); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(git, 0o700); err != nil { // a history git can't read
-		t.Fatal(err)
-	}
-	if w = setupSend(t, sv, nil, nil); strings.Contains(w.Body.String(), wk.Store.Cfg.Data) { // asks no git (NamingRefused)
-		t.Errorf("GET /setup with a history git can't read: %d %s", w.Code, w.Body)
-	}
-	logged := serverStateStderr(t, func() { w = setupSend(t, sv, setupAlice, nil) })
-	if strings.Contains(w.Body.String(), wk.Store.Cfg.Data) || w.Code != http.StatusBadRequest || !strings.Contains(logged, "in the browser (/setup)") || !strings.Contains(logged, git) {
-		t.Errorf("POST /setup with git's error: %d %s, the log: %s", w.Code, w.Body, logged)
-	}
-	if wk.Store.Settings().Users != nil {
-		t.Error("the wiki was named")
+	for name, c := range map[string]struct {
+		lost string // removed of the wiki's folder
+		left bool   // an empty .git in its place: a history git can't read
+	}{"unreadable": {"main/.git", true}, ".git gone": {"main/.git", false}, "main/ gone": {"main", false}} {
+		t.Run(name, func(t *testing.T) {
+			wk, _ := wikitest.ConfigWiki(t, "")
+			storetest.GitOn(t, wk.Store)
+			sv := web(wk)
+			main := filepath.Join(wk.Store.Cfg.Data, "main")
+			if err := os.RemoveAll(filepath.Join(wk.Store.Cfg.Data, c.lost)); err != nil {
+				t.Fatal(err)
+			}
+			if c.left {
+				if err := os.MkdirAll(filepath.Join(main, ".git"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, form := range []url.Values{nil, setupAlice} {
+				var w *httptest.ResponseRecorder
+				logged := serverStateStderr(t, func() { w = setupSend(t, sv, form, nil) })
+				if strings.Contains(w.Body.String(), wk.Store.Cfg.Data) || w.Code != http.StatusBadRequest ||
+					!strings.Contains(logged, "in the browser (/setup)") || !strings.Contains(logged, main) {
+					t.Errorf("/setup (form %v): %d %s, the log: %s", form != nil, w.Code, w.Body, logged)
+				}
+			}
+			if wk.Store.Settings().Users != nil {
+				t.Error("the wiki was named")
+			}
+		})
 	}
 }
 

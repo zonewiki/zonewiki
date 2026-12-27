@@ -172,6 +172,7 @@ func TestStartKindOfAnUnnamedWikiWithUsers(t *testing.T) {
 		startKindRefusedHadUsers(t, st, dir)
 		st.Cfg.Caps.History = false
 		_ = os.RemoveAll(filepath.Join(st.Cfg.Data, "main", ".git"))
+		st.repoOf("main").setUp.dir = "" // a wiki made without git, not one whose .git went
 		startKindRefusedHadUsers(t, st, dir+", no .git")
 	}
 }
