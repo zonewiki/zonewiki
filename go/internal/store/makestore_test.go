@@ -115,7 +115,7 @@ func TestASpaceGoneOrUnreadIsNotMade(t *testing.T) {
 		do   func(t *testing.T, st *Store)
 	}{
 		"deleted for good":        {text: "ended = erased\n"},
-		"moved to a private one":  {text: "ended = private\n"},
+		"an ended not known":      {text: "ended = private\n"},
 		"a file that can't be it": {text: "ended = erased\nwhat is this\n"},
 		"an empty file":           {text: "\n"},
 		"an open deletion": {text: "title = Plans\nended = yes\n", do: func(t *testing.T, st *Store) {

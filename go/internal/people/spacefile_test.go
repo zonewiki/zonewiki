@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 	"zonewiki/internal/place"
@@ -66,17 +65,6 @@ func TestASpacesTitleWithALineBreakIsRefused(t *testing.T) {
 	}
 	if SpaceTitleBad("Team @other.md") {
 		t.Error("a title of one line is refused")
-	}
-}
-
-// A file with a repo line, which an older version wrote beside ended =
-// private, is read as without it.
-func TestASpaceFileWithARepoLineIsRead(t *testing.T) {
-	for _, text := range []string{"members = alice:owns\nended = private\n", "members = alice:owns\nended = yes\n", "members = alice:owns\n"} {
-		with, without := ParseSpace("shed", text+"repo = abc\n"), ParseSpace("shed", text)
-		if with.Broken != "" || !reflect.DeepEqual(with, without) {
-			t.Errorf("%q: %+v, without the line %+v", text, with, without)
-		}
 	}
 }
 

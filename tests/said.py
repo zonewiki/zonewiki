@@ -211,12 +211,6 @@ def space_ended(title):
     return f"{title} is closed: nobody opens it, and nothing in it changes. Reopen it first, under Closed on Spaces."
 
 
-def space_made_private(title):
-    """What a change in a space closed for good (ended = private) is
-    refused with (msgSpaceEndedPrivate): no reopening offered."""
-    return f"{title} is closed for good: it can't be reopened, and nothing in it changes."
-
-
 def close_asks(title, who):
     """What Close… asks first (msgSpaceEndAsk, peopleSaid)."""
     return (f"Close {title}? Everything in it is kept, but nobody can open it, its members included, until an owner or an admin "

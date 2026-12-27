@@ -10,7 +10,7 @@
     user isn't in, by name, title and owners alone, each with Ask to join
     (Asked once they did); Archived; for an admin every other space there
     is, and the folders in spaces/ that are no space; and Closed: the closed
-    spaces the user may reopen (an admin's every one), or closed for good,
+    spaces the user may reopen (an admin's every one),
     and the closed private ones, the user's own by title, to an admin
     another user's, and a removed user's with their home, by its name and
     owner alone, each with Delete for good… (spacesweb.go; a member list's
@@ -127,9 +127,6 @@
   {{- $s := .S}}
   <li data-space="{{$s.Name}}">
     <span class="group-name">{{template "sign_people"}} {{$s.Title}}{{if and (or .Twin (not .Deletes)) (ne $s.Title $s.Name)}} <span class="user-you">({{$s.Name}})</span>{{end}}</span>
-    {{- if $s.EndedPrivate}}
-    <span class="group-who"><span class="user-you space-for-good">closed for good</span></span>
-    {{- end}}
     {{- if $s.Restores}}
     <form method="post" action="/spaces/{{$s.Name}}/restore" class="space-restore">
       <button type="submit" class="btn">Reopen…</button>

@@ -166,16 +166,18 @@ func finishRestSpace(t *testing.T, st *Store, text string) {
 // whole or committed: the source stays whole, both parts left. Closed once
 // that part is noted landed, the old place stays whole too, its parts left.
 // An archived space takes the move; a file that may say it is closed and
-// can't be read keeps the intent.
+// can't be read keeps the intent, its parts as they were, nothing put and
+// nothing taken away in either space.
 func TestFinishFirstStaysOutOfAClosedSpace(t *testing.T) {
 	t.Parallel()
 	const members = "members = alice:owns\n"
-	for _, ended := range []string{"yes", "private", "erased"} {
-		for name, stop := range map[string]func(*testing.T, *Store, *repo){
-			"half":      func(t *testing.T, st *Store, dev *repo) { finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf) },
-			"whole":     func(t *testing.T, st *Store, dev *repo) { finishFirstKilled(t, st, dev, SequenceMove, finishRestAll) },
-			"committed": finishRestCommitted,
-		} {
+	stops := map[string]func(*testing.T, *Store, *repo){
+		"half":      func(t *testing.T, st *Store, dev *repo) { finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf) },
+		"whole":     func(t *testing.T, st *Store, dev *repo) { finishFirstKilled(t, st, dev, SequenceMove, finishRestAll) },
+		"committed": finishRestCommitted,
+	}
+	for _, ended := range []string{"yes", "erased"} {
+		for name, stop := range stops {
 			t.Run(ended+" "+name, func(t *testing.T) {
 				st, main, dev, _ := routedStore(t)
 				stop(t, st, dev)
@@ -211,15 +213,25 @@ func TestFinishFirstStaysOutOfAClosedSpace(t *testing.T) {
 		finishStart(t, st)
 		finishFirstWhole(t, st, main, dev)
 	})
-	t.Run("can't be read", func(t *testing.T) {
-		st, _, dev, _ := routedStore(t)
-		finishFirstKilled(t, st, dev, SequenceMove, finishFirstHalf)
-		finishRestSpace(t, st, members+"ended = maybe\n")
-		finishStart(t, st)
-		if len(sequenceIntentDirs(t, st)) != 1 || sequenceFile(dev, "dev/b.md") != "" {
-			t.Errorf("intents %v, dev/b.md %q; want the intent kept, nothing put", sequenceIntentDirs(t, st), sequenceFile(dev, "dev/b.md"))
-		}
-	})
+	stops["noted landed, a page"] = func(t *testing.T, st *Store, _ *repo) { finishKilledAt(t, st, StepPart) }
+	stops["noted landed, a page and links"] = func(t *testing.T, st *Store, _ *repo) { finishRestBeside(t, st, SequenceMove) }
+	for name, stop := range stops {
+		t.Run("can't be read "+name, func(t *testing.T) {
+			st, main, dev, _ := routedStore(t)
+			stop(t, st, dev)
+			finishRestSpace(t, st, members+"ended = private\n")
+			_, f := sequenceIntentOf(t, st)
+			states, before := sequenceIntentStates(f), routedRepoState(t, main)+routedRepoState(t, dev)
+			finishStart(t, st)
+			finishStart(t, st)
+			if after := routedRepoState(t, main) + routedRepoState(t, dev); after != before {
+				t.Errorf("the start changed\n%s\nto\n%s", before, after)
+			}
+			if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), states) {
+				t.Errorf("states %v, want %v", sequenceIntentStates(f), states)
+			}
+		})
+	}
 }
 
 // An upload's bytes at a name another write of their part writes or moves

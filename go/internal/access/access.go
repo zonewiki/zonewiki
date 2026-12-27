@@ -277,7 +277,7 @@ func (ac *Access) MayRestore(user Asker, p place.Place) bool {
 // WriteRefused: why user may not write at p (Writes), the one answer
 // every refusal of a write gives, of one of three: the place's (a closed
 // space is reopened first, said to who may, its owners or an admin, on
-// Spaces, but one closed for good never is, closedForGood;
+// Spaces;
 // an archived one is unarchived first, which its owners do on Spaces;
 // the wiki's guide is its admins' to write; elsewhere they read there
 // alone), the account's (a visitor signs in first, a viewer changes
@@ -310,8 +310,6 @@ func (ac *Access) whyNotAt(p place.Place, user Asker) said.Said {
 	s := ac.SettingsUnder(user) // the title too: a new one of a space they were taken off isn't theirs to read
 	user.Under = s              // what is asked below is of the same settings as the title
 	switch {
-	case ac.ClosedTo(p, user) && ac.closedForGood(p):
-		return MsgSpaceEndedPrivate.With(spaceTitleIn(s, p))
 	case ac.ClosedTo(p, user):
 		return MsgSpaceEndedClosed.With(spaceTitleIn(s, p))
 	case ac.archivedTo(p, user):

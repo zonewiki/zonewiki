@@ -103,7 +103,7 @@ func TestAPrivateSpacesClosingChangesTheStamp(t *testing.T) {
 func TestAnErasedSpaceIsATombstone(t *testing.T) {
 	t.Parallel()
 	sp := ParseSpace("gone", "ended = Erased\ntitle = Secret\nmembers = bob:owns, admins:owns, b ad\nlisted = yes\narchived = yes\n")
-	if !sp.Ended || !sp.Erased || sp.EndedPrivate || sp.Broken != "" || sp.Title != "gone" || sp.Entries != nil || sp.Unread != nil || sp.Listed || sp.Archived {
+	if !sp.Ended || !sp.Erased || sp.Broken != "" || sp.Title != "gone" || sp.Entries != nil || sp.Unread != nil || sp.Listed || sp.Archived {
 		t.Errorf("the tombstone: %+v", sp)
 	}
 	s, _ := peopleRolesSettings(t)

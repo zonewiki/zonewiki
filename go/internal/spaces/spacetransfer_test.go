@@ -20,10 +20,9 @@ func TestImportedSpaceFile(t *testing.T) {
 			"title = Dev team\nmembers = @dev:writes, alice:owns, bob:reads\nlisted = yes\n", "carol:owns @ops:writes", ""},
 		{"main", "members = everyone:writes, admins:owns\n", "members = everyone:writes, admins:owns\n", "", ""},
 		{"old", "members = @old\nended = yes\n", "members = \nended = yes\n", "@old:writes", ""},
-		{"half", "members = alice:owns\nended = private\n", "members = alice:owns\nended = private\n", "", ""},
+		{"half", "members = alice:owns\nended = private\n", "", "", ".zone/spaces/half line 2 can't be read"},
 		{"dev", "members = @dev\nended = erased\ntitle = Secret\n", "ended = erased\n", "", ""}, // a tombstone, never a space to restore
 		{"dev", "lists = old, attic\nended = erased\ntitle = Secret\n", "ended = erased\n", "", ""},
-		{"half", "members = alice:owns\nended = private\nlists = attic\n", "members = alice:owns\nended = private\n", "", ""},
 		{"dev", "ended = erased\nlists = a,,b\n", "ended = erased\n", "", ""},
 		{"dev", "ended = erased\nlists = a,\nsecret, b = 1\n", "", "", ".zone/spaces/dev line 3 can't be read"},
 		{"dev", "members = @dev\nshared = yes\n", "", "", "isn't a setting"},
@@ -144,7 +143,7 @@ func TestImportedPrivateSpaceFile(t *testing.T) {
 func TestImportedFileSaysClosed(t *testing.T) {
 	t.Parallel()
 	s := &people.Settings{Users: map[string]*people.User{"alice": {Name: "alice"}}}
-	for text, want := range map[string]string{"ended = yes\n": "closed", "ended = private\n": "closed", "ended = erased\n": "erased",
+	for text, want := range map[string]string{"ended = yes\n": "closed", "ended = private\n": "untold", "ended = erased\n": "erased",
 		"": "untold", "\ufeff\n": "untold", "end": "untold", strings.Repeat("\x00", 40): "untold", "\xff\xfee\x00n\x00d\x00": "untold",
 		"ended = ": "untold", "members = alice:owns\nended =\n": "untold",
 		"ended = maybe\n": "untold", "open = yes\nended = erased\n": "untold",

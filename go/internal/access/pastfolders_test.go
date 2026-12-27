@@ -25,7 +25,7 @@ func TestPastFoldersAreThoseSeenInHistoryOnSQLiteToo(t *testing.T) {
 	}
 	ac := testAccess(t, pages)
 	withGroups(t, ac, nil, "alice:dev", "bob:zeta", "dana")
-	for name, text := range map[string]string{"gone": "members = alice:owns\nended = yes\n", "kept": "members = alice:owns\nended = private\n",
+	for name, text := range map[string]string{"gone": "members = alice:owns\nended = yes\n", "kept": "members = alice:owns\nended = maybe\n",
 		"old": "members = alice:owns\narchived = yes\n", "~alice/plans": "title = Plans\n", "~alice/shut": "title = Shut\nended = yes\n", "~alice/trips": "title = Trips\n"} {
 		writeSpace(t, ac, name, text)
 	}

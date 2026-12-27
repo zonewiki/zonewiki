@@ -225,7 +225,11 @@ Its files are served to no one: a file in its uploads is answered, in the browse
 Its name leaves every connection's limit and stays taken (A space's name, below).
 Reopened, it is there as it was, to its members as its list stands then.
 One nobody wants again is erased with **Delete for good…** beside **Reopen…** (A space deleted for good, below).
-A space whose file says `ended = private` is closed for good: it is never reopened, nobody reads it, its owner neither (`TestASpaceClosedForGoodIsReadByNobody`), and its name stays taken (`TestASpaceClosedForGoodSaysSoAndLeadsNowhere`); its owner or an admin may delete it for good.
+A space whose `ended` is a word Zonewiki doesn't know, or has no word, is as any whose file can't be read: no one's, its owner told of no such space, its name taken, the file left as it is (`TestAnEndedZonewikiDoesntKnowShutsTheSpace`).
+An admin has it under Other spaces by its name, not its title, with how many pages it holds and that its file can't be read, naming the line; neither they nor its owner read, change, reopen or delete it.
+The log names the file and says what `ended` may be.
+Until the file is corrected an export of the whole wiki is refused, naming it (`TestExportRefusesWhereClosedCantBeTold`), and so is an import of an archive that holds such a file.
+All else goes on while the space's folder is there, the ids of its tasks taken; with the folder gone and the space on `.zone/repos` no task gets an id anywhere in the wiki, until the folder is back or the file says `ended = erased` (`TestASpaceWhoseEndedIsUnknownAndTaskIDs`).
 Files left in its folder stay on disk.
 
 ### What an admin does
@@ -580,7 +584,7 @@ It is of a closed space, or of a removed user's:
 
 | Space | Who deletes it |
 |---|---|
-| a closed made space, one closed for good too | its owner as its list stands, an admin |
+| a closed made space | its owner as its list stands, an admin |
 | a closed private space | its user, an admin |
 | a private space of a user the settings no longer have, closed or not, and their home (`~/<user>/home`) | an admin |
 
@@ -879,7 +883,7 @@ members = @family:writes, bob:reads, anna:owns
 | `title` | What it is called on the screen | a line, with no control or direction character | its name; the main space's: Wiki |
 | `archived` | Its members read it alone, its owners still manage it; it is out of the **Spaces** line (A space archived); never the main space's | `yes`/`no` | no |
 | `listed` | Its name, title and owners are shown on Spaces to every user who isn't in it, while `listed-spaces` isn't `no` (A listed space); never the main space's | `yes`/`no` | no |
-| `ended` | `yes`: it is closed, opened by nobody until it is reopened (A space closed); `private`: it is closed for good, never reopened (A space closed); `erased`: it was deleted for good and the file is all that is left, keeping its name taken: nothing else in it is read, and it is told to nobody, an admin neither (`Space.Erased`) | `yes`/`no`/`private`/`erased` | no |
+| `ended` | `yes`: it is closed, opened by nobody until it is reopened (A space closed); `erased`: it was deleted for good and the file is all that is left, keeping its name taken: nothing else in it is read, and it is told to nobody, an admin neither (`Space.Erased`) | `yes`/`no`/`erased` | no |
 | `lists` | A line 0.10.0 writes beside `ended = erased`; nothing reads it, whatever it says, and Zonewiki writes none | anything | none |
 
 A personal space has no file: it is there with its user.

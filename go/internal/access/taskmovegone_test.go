@@ -54,7 +54,7 @@ func TestTaskMoveGoneShowsTheOldCopyAgain(t *testing.T) {
 			taskMoveGoneCommit(t, ac, "add", "-A")
 		}, false},
 		"space closed": {func(t *testing.T, ac *Access, _ string) {
-			writeSpaceFile(t, ac, "dev", "members = @dev:writes\nended = private\n")
+			writeSpaceFile(t, ac, "dev", "members = @dev:writes\nended = yes\n")
 		}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -121,7 +121,7 @@ func TestTaskMoveGoneShowsOnlyWhatIsLost(t *testing.T) {
 				mustDo(t, os.Remove(filepath.Join(ac.Cfg.Data, "dev", "_tasks", "tasks.json")))
 			case "dev closed", "ops closed":
 				space := strings.TrimSuffix(lost, " closed")
-				writeSpaceFile(t, ac, space, "members = @"+space+":writes\nended = private\n")
+				writeSpaceFile(t, ac, space, "members = @"+space+":writes\nended = yes\n")
 			}
 			taskMove4g3Start(t, ac)
 			check := func(when, s1 string) {
@@ -270,7 +270,7 @@ func TestTaskMoveGoneAfterItsPartWasLeft(t *testing.T) {
 			if strings.HasPrefix(name, "gone") {
 				mustDo(t, os.Remove(filepath.Join(ac.Cfg.Data, "dev", "_tasks", "tasks.json")))
 			} else {
-				writeSpaceFile(t, ac, "dev", "members = @dev:writes\nended = private\n")
+				writeSpaceFile(t, ac, "dev", "members = @dev:writes\nended = yes\n")
 			}
 			want, records := taskmodel.SharedOwner().String()+" Moves", 1
 			if strings.HasPrefix(name, "gone") {

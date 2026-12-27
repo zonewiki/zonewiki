@@ -193,14 +193,13 @@ func TestADeletionThatWaitsIsToldAgainOnEveryStore(t *testing.T) {
 	onDeleteStores(t, func(t *testing.T, sqlite bool) {
 		for _, c := range []struct {
 			name, file, typed string
-			gone, forGood     bool
+			gone              bool
 			told              map[string]string // what the space is called to whom
 		}{
-			{"made", "shed", "shed", false, false, map[string]string{"alice": "The shed", "dana": "The shed"}},
-			{"closed for good", "shed", "shed", false, true, map[string]string{"alice": "The shed", "dana": "The shed"}},
-			{"private", "~alice/journal", "journal", false, false, map[string]string{"alice": "Quillwort", "dana": "The private space journal of alice"}},
-			{"a removed user's", "~alice/journal", "journal", true, false, map[string]string{"dana": "The private space journal of alice"}},
-			{"a removed user's home", "~alice", "alice", true, false, map[string]string{"dana": "The home of alice"}},
+			{"made", "shed", "shed", false, map[string]string{"alice": "The shed", "dana": "The shed"}},
+			{"private", "~alice/journal", "journal", false, map[string]string{"alice": "Quillwort", "dana": "The private space journal of alice"}},
+			{"a removed user's", "~alice/journal", "journal", true, map[string]string{"dana": "The private space journal of alice"}},
+			{"a removed user's home", "~alice", "alice", true, map[string]string{"dana": "The home of alice"}},
 		} {
 			of := c.file
 			if of == "~alice" {
@@ -209,9 +208,6 @@ func TestADeletionThatWaitsIsToldAgainOnEveryStore(t *testing.T) {
 			wk, _ := deleteWiki(t, sqlite, of)
 			page := "# Mine\n"
 			spacesSQLiteLand(t, wk, "alice", "~/alice/home/mine.md", &page)
-			if c.forGood {
-				spacesWriteSpace(t, wk, c.file, "title = The shed\nmembers = alice:owns\nended = private\n")
-			}
 			if c.gone {
 				delete(wk.Settings().Users, "alice")
 				mustDo(t, os.WriteFile(wk.ConfigPath(), []byte(homeLeftFile("bob", "dana")), 0o600))

@@ -10,14 +10,11 @@ import (
 	"zonewiki/internal/shared"
 )
 
-// Restore of an ended space, one closed for good (ended = private) too,
-// answers a user who was never in it as for a space that was never
-// there: not found, the same words, never its title nor "closed for
-// good" (RestoreSpaceOp). Its owner, and an admin outside it, are told
-// why it isn't restored.
+// Restore of an ended space answers a user who was never in it as for a
+// space that was never there: not found, the same words, never its title
+// (RestoreSpaceOp).
 func TestRestoreOfAnEndedSpaceIsNoSpaceToAnOutsider(t *testing.T) {
 	wk := spacesSpacesWiki(t)
-	spacesWriteSpace(t, wk, "attic", "title = The attic\nmembers = alice:owns\nended = private\n")
 	spacesWriteSpace(t, wk, "loft", "title = The loft\nmembers = alice:owns\nended = yes\n")
 	if wk.Settings().IsAdmin("frank") || !wk.Settings().IsAdmin("dana") {
 		t.Fatal("frank is an admin, or dana isn't")
@@ -27,15 +24,8 @@ func TestRestoreOfAnEndedSpaceIsNoSpaceToAnOutsider(t *testing.T) {
 	if !errors.Is(never, refusal.ErrNotFound) {
 		t.Fatalf("a space never there: %v", never)
 	}
-	for _, name := range []string{"attic", "loft"} {
-		if err := restoreLocked(wk, frank, name, ""); !errors.Is(err, refusal.ErrNotFound) || err.Error() != never.Error() {
-			t.Errorf("%s: frank is told %v", name, err)
-		}
-	}
-	for _, who := range []string{"alice", "dana"} {
-		if err := restoreLocked(wk, access.AsUser(who), "attic", ""); errors.Is(err, refusal.ErrNotFound) || !strings.Contains(fmt.Sprint(err), "The attic") {
-			t.Errorf("%s is told %v", who, err)
-		}
+	if err := restoreLocked(wk, frank, "loft", ""); !errors.Is(err, refusal.ErrNotFound) || err.Error() != never.Error() {
+		t.Errorf("frank is told %v", err)
 	}
 }
 

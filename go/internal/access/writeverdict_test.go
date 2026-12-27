@@ -114,9 +114,6 @@ func verdictRows() map[string]struct {
 			{alice, garden, MsgSpaceEndedClosed.With(title)}, {dana, garden, MsgSpaceEndedClosed.With(title)}, {bob, garden, MsgReadOnly.With()}, {reads(alice), garden, MsgReadOnlyConnection.With()},
 			{only(alice, "main"), garden, MsgReadOnly.With()}, {only(dana, "main"), garden, MsgReadOnly.With()},
 		}},
-		"closed for good": {verdictWorld{state: "ended = private\n"}, verdictWorld{state: "ended = private\n"}, []verdictRow{
-			{alice, garden, MsgSpaceEndedPrivate.With(title)}, {dana, garden, MsgSpaceEndedPrivate.With(title)}, {frank, garden, MsgReadOnly.With()},
-		}},
 		"retitled, bob off it, gus added": {now: verdictWorld{title: retitled, in: map[string]string{"bob": "", "gus": "writes"}}, rows: []verdictRow{
 			{only(bob, "main"), garden, MsgReadOnly.With()}, {only(gus, "main"), garden, MsgReadOnly.With()},
 			{bob, garden, MsgSpaceReadsOnly.With(title)}, {gus, garden, MsgSpaceReadsOnly.With(retitled)}, {dana, garden, MsgReadOnly.With()},

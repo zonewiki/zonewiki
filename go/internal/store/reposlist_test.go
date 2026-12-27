@@ -428,7 +428,7 @@ func TestRepoFirstCommit(t *testing.T) {
 // ListedRepos names the spaces the settings on disk list, each with its
 // line: main, a user's, a closed private one whose file has a line that
 // can't be read; one never written in by its key alone. A space deleted
-// for good or moved, a user gone and a space without its file are none;
+// for good, a user gone and a space without its file are none;
 // a list that can't be read is an error.
 func TestListedRepos(t *testing.T) {
 	t.Parallel()
@@ -448,7 +448,7 @@ func TestListedRepos(t *testing.T) {
 	write("repos", "main\tstart\ta\ndev\twrite\tb\ngone\twrite\tc\nwas\twrite\td\nnofile\twrite\te\n"+
 		"~/alice/home\twrite\tf\n~/alice/shed\twrite\tg\n~/carol/home\twrite\th\n")
 	want := []RepoMade{{"dev", "write", "b"}, {Key: "empty"}, {"main", "start", "a"}, {Key: "plans"},
-		{"~/alice/home", "write", "f"}, {Key: "~/alice/journal"}, {Key: "~/alice/new"}, {"~/alice/shed", "write", "g"}}
+		{"was", "write", "d"}, {"~/alice/home", "write", "f"}, {Key: "~/alice/journal"}, {Key: "~/alice/new"}, {"~/alice/shed", "write", "g"}}
 	if got, err := st.ListedRepos(); err != nil || !slices.Equal(got, want) {
 		t.Errorf("listed %+v, %v; want %+v", got, err, want)
 	}
@@ -459,7 +459,7 @@ func TestListedRepos(t *testing.T) {
 }
 
 // ReposAway names the listed spaces with a line whose folder isn't there:
-// none without a line, deleted for good, moved or of a user gone; an error
+// none without a line, deleted for good or of a user gone; an error
 // where the list, or a folder's place, can't be told.
 func TestReposAway(t *testing.T) {
 	t.Parallel()
@@ -491,7 +491,7 @@ func TestReposAway(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(st.Cfg.Data, "~", "alice", "shed")); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := away(); err != nil || !slices.Equal(got, []string{"~/alice/shed"}) {
+	if got, err := away(); err != nil || !slices.Equal(got, []string{"was", "~/alice/shed"}) {
 		t.Errorf("shed away: %q, %v", got, err)
 	}
 	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "~", "alice", "shed"), nil, 0o600); err != nil {

@@ -169,7 +169,7 @@ func TestAClosedPrivateSpaceIsListedAndReopenedByItsOwnerAndAnAdminAlone(t *test
 
 // The private space of a user taken out of the wiki is reopened by no one
 // and not listed; added again, they have it back. One whose file can't be
-// read, or says ended = private, stays shut to its user and to an admin.
+// read stays shut to its user and to an admin.
 func TestAPrivateSpaceNobodyReopens(t *testing.T) {
 	wk := spacesSpacesWiki(t)
 	ph := sharedtest.HoldPages(t, wk)
@@ -194,7 +194,7 @@ func TestAPrivateSpaceNobodyReopens(t *testing.T) {
 	delete(users, "alice")
 	shut("alice removed", false)
 	users["alice"] = was
-	for _, ended := range []string{"private", "erased", "yess"} {
+	for _, ended := range []string{"erased", "yess"} {
 		spacesWriteSpace(t, wk, "~alice/journal", "title = Quillwort\nended = "+ended+"\n")
 		shut("ended = "+ended, true)
 	}

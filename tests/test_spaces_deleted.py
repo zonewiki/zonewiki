@@ -154,11 +154,3 @@ def test_a_user_added_again_has_no_row_and_keeps_everything(client, closed, monk
     assert client.post(HOME, data={"confirmed": yes, "typed": "alice"}, headers=HOST).status_code == 404
     sign_in(client, "alice")
     assert offers(client, JOURNAL)
-
-
-def test_a_space_closed_for_good_can_be_deleted(client, wiki):
-    garden(client, wiki)
-    write_space(wiki, "garden", space_file(wiki, "garden") + "ended = private\n")
-    assert until(lambda: offers(client, GARDEN)) and not offers(client, "/spaces/garden/restore")
-    text = body(client.post(GARDEN, headers=HOST))
-    assert "is deleted for good." in body(client.post(GARDEN, data={"confirmed": confirmed_of(text), "typed": "garden"}, headers=HOST))

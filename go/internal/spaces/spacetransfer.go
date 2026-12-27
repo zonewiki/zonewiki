@@ -79,12 +79,12 @@ func MayBeTombstone(name, text string) bool {
 // ImportedSpaceFile: what an import writes for the space name's file found
 // in an archive (text), with the imported settings s: its title (one that
 // is no space's title left out), whether it is archived, listed or ended
-// (yes, or private, closed for good; of one deleted for good that
-// alone, so its name stays taken), and its entries that name a user or a
-// group of s, or everyone or admins; an entry that can't be read, or that
-// names no one, is left out (Left). A file that can't be read at all, or
-// of a name no space's file has, is written not at all (Why): its space is
-// no one's, as with no file, until an admin says who is in it.
+// (of one deleted for good that alone, so its name stays taken), and its
+// entries that name a user or a group of s, or everyone or admins; an entry
+// that can't be read, or that names no one, is left out (Left). A file that
+// can't be read at all, or of a name no space's file has, is written not at
+// all (Why): its space is no one's, as with no file, until an admin says who
+// is in it.
 // Open to the doors for a transfer: a pure function of the file's text.
 //
 //zone:door
@@ -123,9 +123,6 @@ func ImportedSpaceFile(name, text string, s *people.Settings) ImportedFile {
 		if k.on {
 			f.Set("", k.key, "yes")
 		}
-	}
-	if sp.EndedPrivate {
-		f.Set("", "ended", people.EndedPrivate) // never restored here either
 	}
 	return ImportedFile{Text: f.Text(), Left: left, Closed: sp.Ended, NoOnes: len(keep) == 0}
 }

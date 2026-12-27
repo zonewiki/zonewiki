@@ -99,7 +99,8 @@ func TestExportRefusesWhereClosedCantBeTold(t *testing.T) {
 	for name, tc := range map[string]struct{ file, text, want string }{
 		"a private file's word":        {"~alice/shed", "title = Shed\nended = maybe\n", ".zone/spaces/~alice/shed of the archive can't be read"},
 		"a private file's key":         {"~alice/shed", "title = Shed\nopen = yes\n", "~/alice/shed is of a private space whose file"},
-		"a made file's word":           {"dev", "ended = maybe\n", ".zone/spaces/dev of the archive can't be read"},
+		"a made file's word":           {"dev", "members = alice:owns\nended = private\n", ".zone/spaces/dev of the archive can't be read (.zone/spaces/dev line 2 "},
+		"one's without a folder":       {"was", "ended = private\n", ".zone/spaces/was of the archive can't be read"},
 		"a deleted one's, broken":      {"gone", "ended = erased\nopen = yes\n[x]\n", ".zone/spaces/gone of the archive can't be read"},
 		"a repository and a tombstone": {"dev", "ended = erased\n", "dev is of the space dev, whose file says it was deleted for good"},
 	} {
@@ -371,8 +372,7 @@ func TestExportRefusesSpacesChangedMeanwhile(t *testing.T) {
 
 // A space Zonewiki made a repository for (.zone/repos) whose folder is
 // away is never exported as its file alone, closed or open: refused and
-// named. One never written in, and one whose pages Make private moved
-// or that was deleted for good, miss nothing.
+// named. One never written in and one deleted for good miss nothing.
 func TestExportRefusesASpaceWhoseFolderIsAway(t *testing.T) {
 	for _, folder := range []string{"dev", "~/alice/shed", "~/alice/home"} {
 		data := transferClosedWiki(t)
@@ -406,12 +406,10 @@ func TestExportRefusesASpaceWhoseFolderIsAway(t *testing.T) {
 		}
 	}
 	data := transferClosedWiki(t)
-	transferSpacesWrite(t, data, map[string]string{people.SpaceFileName("empty"): "title = E\n",
-		people.SpaceFileName("was"): "title = W\nended = private\n"})
+	transferSpacesWrite(t, data, map[string]string{people.SpaceFileName("empty"): "title = E\n"})
 	transferReposListed(t, data, "gone")
-	transferReposListed(t, data, "was")
 	if _, err := transferClosedExport(t, data); err != nil {
-		t.Errorf("a space never written in, one moved, one deleted: %v", err)
+		t.Errorf("a space never written in, one deleted: %v", err)
 	}
 }
 

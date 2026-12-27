@@ -2,19 +2,16 @@ package spaces
 
 import (
 	"errors"
-	"os"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 )
-
-// closedForGood: the file of shed closed for good, as a wiki from before
-// may have one: its first commit beside, which nothing reads.
-const closedForGood = "title = The shed\nmembers = alice:owns\nended = private\nrepo = 0123456789abcdef0123456789abcdef01234567\n"
 
 // shedWiki: spacesWiki with the space shed, alice its one entry,
 // owning, holding the page beds, which plan in it and alice's notes in
@@ -30,144 +27,75 @@ func shedWiki(t *testing.T) *spacesTestWiki {
 	return wk
 }
 
-// A space closed for good (ended = private) is never reopened nor changed,
-// by its owner, an admin or the host, a yes to the question of an old
-// reading of it too, refused with why.
-func TestASpaceClosedForGoodIsNeverReopenedNorChanged(t *testing.T) {
+// A space whose file's ended is a word Zonewiki doesn't know is no one's:
+// its owner is told of no such space, an admin is shown of it what they are
+// of any whose file can't be read, and that it can't be; neither reopens or
+// changes it, its name stays taken, however a space is made, and its file
+// as it was. With a word it knows it is reopened again.
+func TestAnEndedZonewikiDoesntKnowShutsTheSpace(t *testing.T) {
 	wk := shedWiki(t)
-	spacesWriteSpace(t, wk, "shed", closedForGood)
 	path := wk.StatePath(people.SpaceFilesDir, "shed")
-	before, _ := spacesReadFile(t, wk, path)
-	for _, who := range []string{"alice", "dana"} {
-		u := access.AsUser(who)
-		if wk.RestoresSpace(u, "shed") {
-			t.Errorf("%s restores it", who)
-		}
-		for _, yes := range []string{"", spacesRestoreSpaceYes(wk, access.AsUser("dana"), "shed")} {
-			if err := restoreLocked(wk, u, "shed", yes); err == nil || !strings.Contains(err.Error(), "is closed for good: it can't be reopened, and nothing in it changes") {
-				t.Errorf("%s restores it: %v", who, err)
+	alice, dana := access.AsUser("alice"), access.AsUser("dana")
+	const members = "title = The shed\nmembers = alice:owns\n"
+	shown := func(user access.Asker) (out []SpaceShown) {
+		rq := &shared.Req{User: user}
+		for _, v := range append(wk.adminsSpaces(rq, false), wk.EndedSpaces(rq)...) {
+			if v.Name == "shed" {
+				v.MayBeErased = false
+				out = append(out, v)
 			}
 		}
-		changes := map[string]error{
-			"members": wk.formSaved(u, "shed", []people.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "bob", Role: people.SpaceWrites}}, ""),
-			"title":   wk.SpaceTitleOp(u, "shed", "Yard"),
-			"listed":  wk.SpaceListedOp(u, "shed", true),
-			"archive": wk.SpaceArchiveOp(u, "shed", true),
+		return out
+	}
+	why := func(vs []SpaceShown) (broken []string) {
+		for i := range vs {
+			broken, vs[i].Broken = append(broken, vs[i].Broken), ""
 		}
-		for what, err := range changes {
-			if err == nil || !strings.Contains(err.Error(), "is closed for good: it can't be reopened, and nothing in it changes") {
-				t.Errorf("%s changes its %s: %v", who, what, err)
+		return broken
+	}
+	spacesWriteSpace(t, wk, "shed", members+"nokey = 1\n")
+	anyBroken := shown(dana)
+	if got := why(anyBroken); len(got) != 1 {
+		t.Fatalf("a file that can't be read: dana is shown %q", got)
+	}
+	for _, word := range []string{"privat", "private", "Private"} {
+		spacesWriteSpace(t, wk, "shed", members+"ended = "+word+"\n")
+		before, _ := spacesReadFile(t, wk, path)
+		got := shown(dana)
+		if said := why(got); !slices.Equal(said, []string{people.SpaceFileName("shed") + " line 3 can't be read"}) || !reflect.DeepEqual(got, anyBroken) {
+			t.Errorf("%s: dana is shown %q, %+v; want %+v", word, said, got, anyBroken)
+		}
+		if got := wk.EndedSpaces(&shared.Req{User: alice}); len(got) != 0 {
+			t.Errorf("%s: alice is shown %+v", word, got)
+		}
+		if err := wk.SpaceTitleOp(alice, "shed", "Yard"); !errors.Is(err, refusal.ErrNotFound) {
+			t.Errorf("%s: alice changes its title: %v", word, err)
+		}
+		for who, err := range map[string]error{"dana": wk.SpaceTitleOp(dana, "shed", "Yard"), "the host": wk.SpaceTitleOnHost("shed", "Yard")} {
+			if err == nil || !strings.Contains(err.Error(), people.SpaceFileName("shed")) {
+				t.Errorf("%s: %s changes its title: %v", word, who, err)
 			}
 		}
-	}
-	if err := errors.Join(wk.SpaceMembersOnHost("shed", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, nil), wk.SpaceTitleOnHost("shed", "Yard")); err == nil {
-		t.Error("the host changes it")
-	}
-	if after, _ := spacesReadFile(t, wk, path); string(after) != string(before) {
-		t.Errorf("its file changed: %q", after)
-	}
-}
-
-// A write to a space closed for good is refused with words that don't
-// offer to reopen it (WriteRefused).
-func TestAWriteToASpaceClosedForGoodOffersNoReopening(t *testing.T) {
-	wk := shedWiki(t)
-	spacesWriteSpace(t, wk, "shed", closedForGood)
-	sp, _ := wk.spaceOf("shed")
-	got := wk.WriteRefused(access.AsUser("alice"), access.SpacePlace("shed")).String()
-	if want := msgSpaceEndedPrivate.With(sp.Title).String(); got != want {
-		t.Errorf("alice is told %q, want %q", got, want)
-	}
-}
-
-// Restore checks ended = private under the file's lock too: a file that
-// says so once the space was read as restorable refuses it.
-func TestReopenRefusesASpaceClosedForGoodMeanwhile(t *testing.T) {
-	wk := shedWiki(t)
-	spacesWriteSpace(t, wk, "shed", "members = alice:owns\nended = yes\n")
-	yes := spacesRestoreSpaceYes(wk, access.AsUser("dana"), "shed")
-	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, "shed"), []byte("members = alice:owns\nended = private\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := restoreLocked(wk, access.AsUser("dana"), "shed", yes); err == nil || !strings.Contains(err.Error(), "is closed for good: it can't be reopened, and nothing in it changes") {
-		t.Errorf("restored: %v", err)
-	}
-}
-
-// An old ended file (ended = yes) is restored as before; one whose ended
-// names no state can't be read, and is restored by no one; private is read
-// in any case; the main space never ends; an import keeps ended = private.
-func TestEndedPrivateIsReadStrictly(t *testing.T) {
-	wk := shedWiki(t)
-	spacesWriteSpace(t, wk, "shed", "members = alice:owns\nended = privat\n")
-	if sp, _ := wk.spaceOf("shed"); sp.Broken == "" || wk.RestoresSpace(access.AsUser("dana"), "shed") || restoreLocked(wk, access.AsUser("dana"), "shed", spacesRestoreSpaceYes(wk, access.AsUser("dana"), "shed")) == nil {
-		t.Errorf("a word that is no state is read loosely: %+v", sp)
+		for _, u := range []access.Asker{alice, dana} {
+			if err := restoreLocked(wk, u, "shed", ""); wk.RestoresSpace(u, "shed") || !errors.Is(err, refusal.ErrNotFound) {
+				t.Errorf("%s: %s reopens it: %v", word, u.Name, err)
+			}
+			if wk.CanSee(u, layouttest.Space("shed", "beds")) {
+				t.Errorf("%s: %s reads its page", word, u.Name)
+			}
+			if _, err := wk.MakeSpaceOp(u, "shed", "", nil); !spacesRefusedWith(err, refusal.RefusedExists) {
+				t.Errorf("%s: %s makes it anew: %v", word, u.Name, err)
+			}
+		}
+		if _, err := wk.MakeSpaceOnHost("shed", entries(t, wk, "alice:owns")); err == nil || !wk.SpaceNameTaken("shed") {
+			t.Errorf("%s: its name is free, made anew by the host: %v", word, err)
+		}
+		if after, _ := spacesReadFile(t, wk, path); string(after) != string(before) {
+			t.Errorf("%s: its file changed: %q", word, after)
+		}
 	}
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\nended = yes\n")
 	if err := restoreLocked(wk, access.AsUser("dana"), "shed", spacesRestoreSpaceYes(wk, access.AsUser("dana"), "shed")); err != nil {
-		t.Errorf("an old ended file isn't restored: %v", err)
-	}
-	for _, word := range []string{"Private", "PRIVATE"} {
-		if sp := people.ParseSpace("shed", "members = alice:owns\nended = "+word+"\n"); sp.Broken != "" || !sp.Ended || !sp.EndedPrivate {
-			t.Errorf("ended = %s: %+v", word, sp)
-		}
-	}
-	if sp := people.ParseSpace(place.MainSpaceFile, "members = alice:owns\nended = private\n"); sp.Ended || sp.EndedPrivate {
-		t.Errorf("the main space ended: %+v", sp)
-	}
-	in := ImportedSpaceFile("shed", "members = alice:owns\nended = private\n", wk.Settings())
-	out, why := in.Text, in.Why
-	if why != "" || !strings.Contains(out, "ended = private") || strings.Contains(out, "ended = yes") {
-		t.Errorf("imported: %q %s", out, why)
-	}
-}
-
-// The name of a space closed for good stays taken, in any way a space is
-// made; to a member and a stranger there is no such space.
-func TestASpaceClosedForGoodKeepsItsNameAndIsToldToFew(t *testing.T) {
-	wk := shedWiki(t)
-	spacesWriteSpace(t, wk, "shed", strings.Replace(closedForGood, "alice:owns", "alice:owns, bob:writes", 1))
-	if !wk.SpaceNameTaken("shed") {
-		t.Error("its name is free")
-	}
-	if _, err := wk.MakeSpaceOp(access.AsUser("alice"), "shed", "", nil); !spacesRefusedWith(err, refusal.RefusedExists) {
-		t.Errorf("made anew: %v", err)
-	}
-	if _, err := wk.MakeSpaceOnHost("shed", entries(t, wk, "alice:owns")); err == nil {
-		t.Error("made anew by the host")
-	}
-	for who, told := range map[string]bool{"alice": true, "dana": true, "bob": false, "frank": false} {
-		u := access.AsUser(who)
-		_, _, manage := wk.spaceToManage(u, "shed")
-		for what, err := range map[string]error{"manage": manage, "reopen": restoreLocked(wk, u, "shed", "")} {
-			if told && !spacesRefusedWith(err, refusal.RefusedReadOnly) || !told && !errors.Is(err, refusal.ErrNotFound) {
-				t.Errorf("%s, %s: %v, told %v", who, what, err, told)
-			}
-		}
-	}
-}
-
-// In a request running across a change, who owns a space closed for good
-// under one of the two settings only (through a group) isn't told of it
-// (toldForGood): to them there is no such space.
-func TestClosedForGoodIsToldUnderBothSettings(t *testing.T) {
-	in, out := userSection("bob", "groups = dev\n"), userSection("bob", "")
-	for what, c := range map[string]struct{ now, after string }{"left in the change": {in, out}, "joined in the change": {out, in}} {
-		wk, path := heldWiki(t)
-		alice := userSection("alice", "")
-		spacesWriteSpace(t, wk, "recipes", "members = alice:owns, @dev:owns\nended = private\n")
-		bob := access.AsUser("bob")
-		writeSettings(t, wk, path, alice+in)
-		if err := restoreLocked(wk, bob, "recipes", ""); !spacesRefusedWith(err, refusal.RefusedReadOnly) {
-			t.Fatalf("bob, an owner, is told %v", err)
-		}
-		writeSettings(t, wk, path, alice+c.now)
-		bob = acrossChange(t, wk, func() { writeSettings(t, wk, path, alice+c.after+"\n") })(bob)
-		_, _, manage := wk.spaceToManage(bob, "recipes")
-		for op, err := range map[string]error{"manage": manage, "reopen": restoreLocked(wk, bob, "recipes", "")} {
-			if !errors.Is(err, refusal.ErrNotFound) {
-				t.Errorf("%s, %s: %v", what, op, err)
-			}
-		}
+		t.Errorf("one that says yes isn't reopened: %v", err)
 	}
 }

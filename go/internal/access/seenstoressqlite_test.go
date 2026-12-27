@@ -20,7 +20,7 @@ import (
 )
 
 // seenStoresWiki: a SQLite wiki of alice, in dev, with a private space
-// journal and her spaces gone (ended), kept (closed for good) and
+// journal and her spaces gone (ended), kept (its file can't be read) and
 // old (archived), and bob, in no space but main: a page in each of their
 // places, in attic and ~/alice/trips (no space's file), in ghost's folder
 // (no user's), and, by hand, in folders spelled as no space's is. Skipped
@@ -36,7 +36,7 @@ func seenStoresWiki(t *testing.T) *Access {
 	withGroups(t, ac, nil, "alice:dev", "bob")
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
 	writeSpace(t, ac, "gone", "members = alice:owns\nended = yes\n")
-	writeSpace(t, ac, "kept", "members = alice:owns\nended = private\n")
+	writeSpace(t, ac, "kept", "members = alice:owns\nended = maybe\n")
 	writeSpace(t, ac, "old", "members = alice:owns\narchived = yes\n")
 	for _, rel := range []string{"Dev/x.md", "~/Alice/home/x.md", "loose.md"} {
 		writeTestPage(t, ac, rel)
@@ -108,15 +108,15 @@ func TestSQLiteSeenFoldersUnlistedIsAnError(t *testing.T) {
 	}
 }
 
-// The strays are the database's: a made space's folder with no space's
-// file, a folder in ~ of no user, one spelled as no user's is (~/Alice)
+// The strays are the database's: a made space's folder with no space's file that
+// can be read, a folder in ~ of no user, one spelled as no user's is (~/Alice)
 // too, which on disk the scan of the folders logs; never a user's private space, with its
 // file or without (~/alice/trips). A database that can't be listed is the
 // error, never none stray.
 func TestSQLiteStraysAreTheDatabases(t *testing.T) {
 	ac := seenStoresWiki(t)
-	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"attic"}) {
-		t.Errorf("StraySpaces = %q, %v; want attic", got, err)
+	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"attic", "kept"}) {
+		t.Errorf("StraySpaces = %q, %v; want attic and kept", got, err)
 	}
 	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"~/Alice", "~/ghost"}) {
 		t.Errorf("StrayPrivate = %q, %v; want ~/Alice and ~/ghost", got, err)

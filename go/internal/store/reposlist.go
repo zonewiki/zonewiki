@@ -120,8 +120,7 @@ func (st *Store) RepoFirstCommit(key storage.StoreKey) (sha string, listed bool,
 // read anew) that have pages of their own, A–Z by key, each as its line
 // on the list of the repositories made has it; a made or a private space
 // never written in, on no line, by its key alone (How ""). Those whose
-// file alone is left, deleted for good or moved to a private space, are
-// none. What a copy of the whole wiki (an export) is held against. An
+// file alone is left, deleted for good, are none. What a copy of the whole wiki (an export) is held against. An
 // error where the settings or the list can't be told, never fewer.
 //
 //zone:door main
@@ -142,7 +141,7 @@ func (st *Store) ListedRepos() ([]RepoMade, error) {
 	}
 	book := s.Spaces()
 	for _, sp := range book.ByName() {
-		if _, made := list[sp.Name]; !made && !sp.Erased && !sp.EndedPrivate {
+		if _, made := list[sp.Name]; !made && !sp.Erased {
 			list[sp.Name] = RepoMade{Key: sp.Name}
 		}
 	}

@@ -364,7 +364,6 @@ var storageReadsIn = map[string]string{
 	"internal/spaces/spaceask.go":                     mailSent,
 	"internal/spaces/spaceclosing.go":                 zoneOwnFile,
 	"internal/spaces/spacedrop.go":                    zoneOwnFile,
-	"internal/spaces/spaceend.go RestoreSpaceOp":      zoneSequences,
 	"internal/spaces/spaceend.go unfinishedRefused":   zoneSequences,
 	"internal/spaces/spaceentries.go":                 zoneOwnFile,
 	"internal/spaces/spaceerase.go":                   "a space's deletion for good: its intent in .zone/sequences, the settings lock, the store's own steps of it",

@@ -11,15 +11,13 @@ import (
 )
 
 // adminReachWiki: spacesSpacesWiki with dana, an admin, in none of its
-// made spaces: garden and shed live, loft ended, attic ended by Make
-// private, each alice's alone.
+// made spaces: garden and shed live, loft ended, each alice's alone.
 func adminReachWiki(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk := spacesSpacesWiki(t)
 	spacesWriteSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns\n")
 	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
 	spacesWriteSpace(t, wk, "loft", "title = The loft\nmembers = alice:owns\nended = yes\n")
-	spacesWriteSpace(t, wk, "attic", "title = The attic\nmembers = alice:owns\nended = private\n")
 	if !wk.Settings().IsAdmin("dana") {
 		t.Fatal("dana isn't an admin")
 	}
@@ -34,13 +32,11 @@ func TestANarrowedAdminConnectionIsToldNoEndedSpace(t *testing.T) {
 	t.Parallel()
 	wk := adminReachWiki(t)
 	n := access.AsUser("dana").WithSpaces([]string{"garden"})
-	for _, name := range []string{"loft", "attic"} {
-		if err := restoreLocked(wk, n, name, ""); !errors.Is(err, refusal.ErrNotFound) {
-			t.Errorf("restore %s: the narrowed connection is told %v", name, err)
-		}
-		if err := wk.SpaceTitleOp(n, name, "Mine"); !errors.Is(err, refusal.ErrNotFound) {
-			t.Errorf("title of %s: the narrowed connection is told %v", name, err)
-		}
+	if err := restoreLocked(wk, n, "loft", ""); !errors.Is(err, refusal.ErrNotFound) {
+		t.Errorf("restore loft: the narrowed connection is told %v", err)
+	}
+	if err := wk.SpaceTitleOp(n, "loft", "Mine"); !errors.Is(err, refusal.ErrNotFound) {
+		t.Errorf("title of loft: the narrowed connection is told %v", err)
 	}
 	if wk.RestoresSpace(n, "loft") {
 		t.Error("the narrowed connection restores loft")
@@ -52,10 +48,7 @@ func TestANarrowedAdminConnectionIsToldNoEndedSpace(t *testing.T) {
 	if err := restoreLocked(wk, dana, "loft", ""); !strings.Contains(fmt.Sprint(err), "The loft") {
 		t.Errorf("dana is told %v, not loft's question", err)
 	}
-	if err := restoreLocked(wk, dana, "attic", ""); errors.Is(err, refusal.ErrNotFound) || !strings.Contains(fmt.Sprint(err), "The attic") {
-		t.Errorf("dana is told %v, not that attic has ended", err)
-	}
-	if got := wk.EndedSpaces(&shared.Req{User: dana}); len(got) != 2 {
+	if got := wk.EndedSpaces(&shared.Req{User: dana}); len(got) != 1 {
 		t.Errorf("dana is shown ended spaces %v", got)
 	}
 }

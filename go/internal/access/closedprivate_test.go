@@ -224,7 +224,7 @@ func TestAPrivateSpaceWithoutItsFileIsNobodysOnSQLiteToo(t *testing.T) {
 // a closed made space of its name too.
 func TestAClosedPrivateSpacesListsPastIsNobodysOnSQLiteToo(t *testing.T) {
 	ac := closedPrivateAccess(t, "ended = yes\n")
-	writeSpace(t, ac, "journal", "members = alice:owns\nended = private\n")
+	writeSpace(t, ac, "journal", "members = alice:owns\nended = yes\n")
 	putTestFile(t, ac, "journal/_tasks/lists.json", `{"lists": [{"name": "left"}]}`+"\n")
 	everMadeTake(t, ac)
 	for _, user := range []Asker{AsUser("alice"), AsUser("bob"), AsUser("dana")} {

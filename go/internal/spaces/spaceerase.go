@@ -103,7 +103,7 @@ func (sps *Spaces) DeletesSpace(user access.Asker, file string) bool {
 
 // deletes: user deletes the space c for good, asked as a write is
 // (UnderBoth): a closed made space its owner
-// or an admin, one closed for good too (ClosedTo), never the main space (a second lock:
+// or an admin (ClosedTo), never the main space (a second lock:
 // it is never closed, so ClosedTo says no already); a
 // closed private one who reopens it (reopensPrivate); and one of a user
 // the settings no longer have, closed or not, their home too, an admin
@@ -212,7 +212,7 @@ func (sps *Spaces) deleteRefused(user access.Asker, c closing, typed, confirmed 
 		return "", refusal.RefuseAs(refusal.RefusedConflict, msgSpaceNotDeleted, title)
 	}
 	removed := c.user != "" && sps.Settings().Users[c.user] == nil
-	if sp.Erased || !removed && !sp.Ended && !sp.EndedPrivate {
+	if sp.Erased || !removed && !sp.Ended {
 		return "", refusal.ErrNotFound // deleted, or reopened, meanwhile
 	}
 	if !sps.endedTheirs(user, c, sp) {

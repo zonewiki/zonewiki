@@ -73,15 +73,14 @@ func allMade(t testing.TB, st *store.Store) {
 }
 
 // toBeMade: the folders of the spaces and homes s lists that the maker makes:
-// none of a file that can't be read, of a space deleted for good or being so,
-// or moved to a private one.
+// none of a file that can't be read, of a space deleted for good or being so.
 func toBeMade(s *store.Settings) []string {
 	if s == nil || s.Spaces() == nil {
 		return nil
 	}
 	var keys []string
 	for _, name := range s.Spaces().Names() {
-		if sp := s.Spaces().Space(name); sp.Broken == "" && !sp.Erased && !sp.EndedPrivate {
+		if sp := s.Spaces().Space(name); sp.Broken == "" && !sp.Erased {
 			keys = append(keys, name)
 		}
 	}

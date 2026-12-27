@@ -269,7 +269,7 @@ func TestListMoveStoppedKeepsTheListWhereDevCantHaveIt(t *testing.T) {
 			}
 		},
 		"closed": func(t *testing.T, tk *Tasks) {
-			accesstest.WriteSpace(t, tk.Access, "dev", "members = @dev:writes\nended = private\n")
+			accesstest.WriteSpace(t, tk.Access, "dev", "members = @dev:writes\nended = yes\n")
 		},
 		"deleted": func(t *testing.T, tk *Tasks) { accesstest.WriteSpace(t, tk.Access, "dev", "ended = erased\n") },
 	} {

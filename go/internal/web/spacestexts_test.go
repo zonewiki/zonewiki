@@ -120,26 +120,6 @@ func TestASpaceOfOneSaysOnlyYouSoFar(t *testing.T) {
 	}
 }
 
-// A space whose file says ended = private is closed for good: its row says
-// so, with Delete for good…, no Reopen… and no way into its past; its name stays taken.
-func TestASpaceClosedForGoodSaysSoAndLeadsNowhere(t *testing.T) {
-	t.Parallel()
-	d := folderMoveJournal(t, map[string]string{"a": "# A\n"})
-	gitDoorSpaceFile(t, d.wk, "dev", "title = Dev\nmembers = alice:owns\nended = private\n")
-	_, closed, _ := strings.Cut(spaceTextsPage(t, d, "alice"), `<h2 id="closed-spaces">`)
-	_, row, found := strings.Cut(closed, `<li data-space="dev">`)
-	row, _, _ = strings.Cut(row, "</li>")
-	if !found || !strings.Contains(row, "closed for good") || strings.Contains(row, "<a ") || strings.Contains(row, "Reopen…") || !strings.Contains(row, "Delete for good…") {
-		t.Errorf("the closed space's row (there: %v): %s", found, row)
-	}
-	if w := d.do("alice", "POST", "/spaces/dev/restore", url.Values{}); w.Code != 409 && w.Code != 403 {
-		t.Errorf("reopening it: %d, want refused", w.Code)
-	}
-	if w := d.do("alice", "POST", "/spaces", url.Values{"for": {"others"}, "name": {"dev"}}); w.Code != 409 {
-		t.Errorf("a new space of its name: %d, want 409", w.Code)
-	}
-}
-
 // A private space's file as the {space} or the {user} of another route of
 // Delete for good is no space; by its own route it is asked about. So is a
 // removed user's home.

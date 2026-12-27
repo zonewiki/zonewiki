@@ -89,7 +89,7 @@ func TestTheSpaceBookIsReadAgain(t *testing.T) {
 }
 
 // A space's file read: one missing or empty is broken, under its default
-// title; its title, ended = private, and the main space never ended.
+// title; its title, an ended Zonewiki doesn't know, and the main space never ended.
 func TestReadSpace(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -106,7 +106,7 @@ func TestReadSpace(t *testing.T) {
 	if !SpaceFileEmpty(filepath.Join(dir, "empty")) || SpaceFileEmpty(filepath.Join(dir, "dev")) || SpaceFileEmpty(filepath.Join(dir, "nosuch")) {
 		t.Error("SpaceFileEmpty")
 	}
-	if sp := ParseSpace("x", "ended = private\n"); !sp.Ended || !sp.EndedPrivate {
+	if sp := ParseSpace("x", "members = bob\nended = private\n"); sp.Broken == "" || !sp.MayBeErased || sp.Ended || sp.Erased || len(sp.Entries) != 0 {
 		t.Errorf("ended = private: %+v", sp)
 	}
 	if sp := ParseSpace("main", "ended = yes\n"); sp.Ended || sp.Broken != "" {

@@ -149,11 +149,6 @@ type Space struct {
 	// and its file alone is left, a tombstone that keeps its name taken.
 	// Nothing else in it is read, and no door is told of it (access's Space).
 	Erased bool
-	// EndedPrivate: the file's ended says private: the space is closed for
-	// good, never reopened nor changed, read by no one, its name taken for
-	// everyone. No version writes it any more but an import, which keeps
-	// what the file said.
-	EndedPrivate bool
 	// MayBeErased: Broken, and it can't be told that the file is no
 	// tombstone, which keeps its name taken: no text could be read, or the
 	// text may be one's (mayBeErased). The one answer to it: an export and
@@ -167,7 +162,7 @@ type Space struct {
 
 // SpaceKeys: what a space's file may set; any other key makes it a file
 // that can't be read, so one from a later Zonewiki is never misread.
-var SpaceKeys = settingsfile.Keys{Top: []string{"title", "members", "archived", "listed", "ended", SpaceRepoKey, spaceListsKey},
+var SpaceKeys = settingsfile.Keys{Top: []string{"title", "members", "archived", "listed", "ended", spaceListsKey},
 	UserName: noNameRE, GroupName: noNameRE}
 
 // noNameRE: a name nothing matches, so a section in a space's file is an
@@ -232,8 +227,7 @@ func ParseSpace(name, text string) Space {
 	if t := strings.TrimSpace(f.Top["title"].Value); t != "" {
 		sp.Title = t
 	}
-	ended := f.Top["ended"].Value
-	if strings.EqualFold(ended, EndedErased) && name != place.MainSpaceFile {
+	if strings.EqualFold(f.Top["ended"].Value, EndedErased) && name != place.MainSpaceFile {
 		bare.Ended, bare.Erased = true, true
 		return bare
 	}
@@ -241,10 +235,6 @@ func ParseSpace(name, text string) Space {
 		key string
 		at  *bool
 	}{{"archived", &sp.Archived}, {"listed", &sp.Listed}, {"ended", &sp.Ended}} {
-		if k.key == "ended" && strings.EqualFold(ended, EndedPrivate) {
-			sp.Ended, sp.EndedPrivate = true, true
-			continue
-		}
 		if *k.at, err = yesOrNo(f, SpaceFileName(name), k.key); err != nil {
 			return bare.unread(text, err)
 		}
@@ -252,7 +242,6 @@ func ParseSpace(name, text string) Space {
 	sp.Entries, sp.Unread = parseMembers(f.Top["members"].Value)
 	// The main space never ends and is never listed, whatever its file says.
 	sp.Ended, sp.Listed = sp.Ended && name != place.MainSpaceFile, sp.Listed && name != place.MainSpaceFile
-	sp.EndedPrivate = sp.EndedPrivate && sp.Ended
 	return sp
 }
 
@@ -318,20 +307,9 @@ func yesOrNo(f *settingsfile.File, file, key string) (bool, error) {
 	return false, nil
 }
 
-// EndedPrivate: what a made space's file's ended says of a space closed
-// for good (Space.EndedPrivate). Any other word but yes, no and
-// EndedErased makes the file one that can't be read, which is restored by
-// no one either; so does this one in a private space's file.
-const EndedPrivate = "private"
-
 // EndedErased: what a made space's file's ended says of a space deleted
 // for good (Space.Erased); a private space's file saying it can't be read.
 const EndedErased = "erased"
-
-// SpaceRepoKey: a key an older version wrote into a space's file beside
-// ended = private. Nothing reads it; it is known so that such a file can
-// still be read.
-const SpaceRepoKey = "repo"
 
 // DefaultTitle: what the space name is called where its file sets no
 // title: its name, the main space Wiki.
@@ -744,7 +722,11 @@ func (b *spaceBook) privateCount() int {
 // (err, readSpace's) whole.
 func logUnread(sp Space, err error) {
 	if sp.Broken != "" {
-		oplog.Logf("%s can't be read (%v): the space %s is no one's until it can", SpaceFileName(sp.Name), cmp.Or(err, errors.New(sp.Broken)), sp.Name)
+		ended := ""
+		if sp.MayBeErased && sp.Name != place.MainSpaceFile {
+			ended = ". A space's file says ended = yes of a closed space, ended = " + EndedErased + " of one deleted for good, whose folder is gone"
+		}
+		oplog.Logf("%s can't be read (%v): the space %s is no one's until it can%s", SpaceFileName(sp.Name), cmp.Or(err, errors.New(sp.Broken)), sp.Name, ended)
 	}
 	if len(sp.Unread) > 0 {
 		oplog.Logf("%s: %s can't be read (no user's or group's name, a role Zonewiki doesn't know, everyone:owns, "+

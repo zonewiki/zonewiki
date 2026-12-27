@@ -1845,9 +1845,8 @@ members = @family:writes, bob:writes, anna:owns
 |-----|------|--------|
 | `members` | who is in it and as what | entries, commas between them; none: no one |
 | `title` | what it is called | a line; its name when unset |
-| `ended` | the space is closed: kept with everything in it, opened by nobody until it is reopened, its name taken (A space closed, below); `private`: closed for good, never reopened, its name taken; `erased`: deleted for good, nothing else in the file read, there to nobody, its name taken | `yes`/`no`/`private`/`erased` |
+| `ended` | the space is closed: kept with everything in it, opened by nobody until it is reopened, its name taken (A space closed, below); `erased`: deleted for good, nothing else in the file read, there to nobody, its name taken; any other word: a file that can't be read | `yes`/`no`/`erased` |
 | `lists` | nothing: a line 0.10.0 writes for a space deleted for good, read nowhere | anything |
-| `repo` | the first commit of the space's repository, beside `ended = private` alone; read nowhere else | a commit's id |
 | `listed` | its name, title and owners are shown to every user (A listed space, below); never the main space's | `yes`/`no`; none: no |
 | `archived` | the space is archived: read by its members, every entry as if it read alone, managed by its owners (A space archived, below); never the main space's | `yes`/`no` |
 
@@ -2044,11 +2043,6 @@ They find it under **Closed** on Spaces by its title and its name, nothing else 
 A change they ask of it is refused with "The garden is closed: nobody opens it, and nothing in it changes. Reopen it first, under Closed on Spaces." (`WriteRefused`): its title, its members, listing it, a list put there. A page of it is to them as to everyone else one that isn't there.
 To everyone else, its members too, it is a name no space has, but that the name is taken.
 Nothing else lists it: not the Spaces menu, search's Where, a new page's, an import's or a list's For, Move to space…, a connection's spaces or an assistant's instructions (`SpacePlaces` leaves it out).
-
-**A space whose file says `ended = private` is closed for good**: nobody reopens it, an admin neither.
-Nobody reads it, its history or its Deleted Pages, its owner neither.
-Under Closed it is marked "closed for good", to its owner and an admin, with **Delete for good…**, no **Reopen…** and no link; a change is refused with "The shed is closed for good: it can't be reopened, and nothing in it changes."
-To anyone else, its other members too, it is a space that isn't there.
 
 **Reopen…** asks first, as it shows the space to people again: "Reopen The garden? alice, bob will see it again, with everything in it. Assistants limited to it before don't get it back: change their connections." (`RestoreSpaceOp`, `restoreAsk`), and where it has task lists "Its task lists #chores (1 open task) come back as they were.", counted to an admin who isn't one of its owners.
 It waits for a page write that runs, as Close does (the page lock).

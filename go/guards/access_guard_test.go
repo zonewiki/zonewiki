@@ -138,15 +138,14 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 // refusal on their own today, each saying why.
 func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 	today := map[string]int{
-		"internal/spaces/spaceend.go closedForGoodRefused":  1, // a restore or a change of a space closed for good, which is no write to a place
 		"internal/spaces/spaceprivate.go ownPrivateRefused": 1, // a closed private space, to its user, whom WriteRefused doesn't tell of it
 		"internal/spaces/spaceops.go spaceToManage":         1, // an ended space, also to an admin who isn't in it, whom WriteRefused doesn't count among its members
 		"internal/web/server.go Server.viewerGate":          1, // a viewer's write, before the route runs and knows where it writes
 	}
 	s := readSource(t)
 	found := s.outside([]string{"internal/wiki/messages.go", "internal/spaces/messages_spaces.go", "internal/access/messages.go"}, func(n ast.Node) bool {
-		return s.named(n, "MsgVisitor", "MsgReadOnly", "msgAccountGone", "MsgReadOnlyConnection", "MsgSpaceEndedClosed", "MsgSpaceEndedPrivate", "MsgSpaceReadsOnly", "MsgGuide",
-			"msgSpaceEndedClosed", "msgSpaceEndedPrivate") // the wiki's names for access's two (messages_spaces.go)
+		return s.named(n, "MsgVisitor", "MsgReadOnly", "msgAccountGone", "MsgReadOnlyConnection", "MsgSpaceEndedClosed", "MsgSpaceReadsOnly", "MsgGuide",
+			"msgSpaceEndedClosed") // the wiki's name for access's (messages_spaces.go)
 	})
 	delete(found, "internal/access/access.go whyNotAt") // WriteRefused's words
 	holdTo(t, []string{"Access.WriteRefused"}, found, today, "a write's refusal worded on the spot",
@@ -1309,7 +1308,7 @@ var peopleForAnyone = []string{
 	// spaces' files changed between two books, for the log, not who is in them.
 	"SpaceEntry.String", "SpaceRole.String", "SpaceLogLine.Diff", "SpaceReads", "SpaceWrites", "SpaceOwns", "ParseSpaceEntry", "MainFirstList",
 	"SpaceKeys", "SpaceFileName", "SpaceFilesDir", "SpacesLogName", "SpacesLogMayName", "ListSpaceFiles", "SpaceFileEmpty", "SpaceTitleBad", "DefaultTitle",
-	"MainSpaceTitle", "EndedPrivate", "EndedErased", "SpaceRepoKey", "SpacesChange", "MsgSpaceEntryBad", "MsgSpaceEntryTwice", "MsgSpaceFileBroken",
+	"MainSpaceTitle", "EndedErased", "SpacesChange", "MsgSpaceEntryBad", "MsgSpaceEntryTwice", "MsgSpaceFileBroken",
 	"MsgSpaceFileEmpty", "MsgSpaceNoFile", "MsgGroupNameInvalid", "MsgGroupNameRule",
 	// Groups: who is in a group (not a place) is held by
 	// TestMembershipIsAskedInOnePlace where it says so. KeepsAdmin, IsAdmin and

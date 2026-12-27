@@ -263,8 +263,7 @@ func (ac *Access) archivedTo(p place.Place, user Asker) bool {
 }
 
 // ClosedTo: p is an ended space user is told of as closed: its owner and an
-// admin (mayReopen), of one closed for good too, which nobody reopens
-// (MayRestore); never one deleted for good (Space, which knows none). What
+// admin (mayReopen); never one deleted for good (Space, which knows none). What
 // a write there is refused with says so (WriteRefused); to anyone else, a
 // member of it too, it isn't there.
 func (ac *Access) ClosedTo(p place.Place, user Asker) bool {
@@ -274,10 +273,10 @@ func (ac *Access) ClosedTo(p place.Place, user Asker) bool {
 }
 
 // reopenable: p is a made space that can be reopened once closed: not one
-// closed for good (EndedPrivate), nor one deleted for good (Space, which knows none).
+// deleted for good (Space, which knows none).
 func (ac *Access) reopenable(p place.Place) bool {
-	sp, there := ac.Space(p.Name)
-	return p.Kind == place.OfSpace && there && !sp.EndedPrivate
+	_, there := ac.Space(p.Name)
+	return p.Kind == place.OfSpace && there
 }
 
 // mayReopen: user is one who reopens the closed space p (MayRestore): who
@@ -286,14 +285,6 @@ func (ac *Access) reopenable(p place.Place) bool {
 // admin, who manages every space without being in it (AdminAt).
 func (ac *Access) mayReopen(p place.Place, user Asker) bool {
 	return !ac.ChangesNothing(user) && (ac.AdminAt(user, p) || ac.RestoredBy(p, user))
-}
-
-// closedForGood: p is a made space closed for good (Space.EndedPrivate),
-// which is never reopened: a refused write there offers no reopening
-// (WriteRefused).
-func (ac *Access) closedForGood(p place.Place) bool {
-	sp, there := ac.Space(p.Name)
-	return p.Kind == place.OfSpace && there && sp.EndedPrivate
 }
 
 // RestoredBy: user may reopen p, a closed space, as its owners may:

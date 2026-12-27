@@ -33,7 +33,7 @@ func TestTaskMoveToldClosedBeforeAnyStart(t *testing.T) {
 			} else {
 				mustDo(t, os.Remove(path))
 			}
-			writeSpaceFile(t, ac, "dev", "members = @dev:writes\nended = private\n")
+			writeSpaceFile(t, ac, "dev", "members = @dev:writes\nended = yes\n")
 			taskMoveToldStart(t, ac, "closed", want)
 			taskMoveToldStart(t, ac, "the next start", want)
 		})
@@ -45,7 +45,7 @@ func TestTaskMoveToldClosedBeforeAnyStart(t *testing.T) {
 func TestTaskMoveToldShownStaysShown(t *testing.T) {
 	ac := taskMove4g1Access(t)
 	taskMoveGone(t, ac, 1, func() error { return taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moves") })
-	writeSpaceFile(t, ac, "dev", "members = @dev:writes\nended = private\n")
+	writeSpaceFile(t, ac, "dev", "members = @dev:writes\nended = yes\n")
 	want := taskmodel.SharedOwner().String() + " Moves"
 	taskMoveToldStart(t, ac, "closed", want)
 	mustDo(t, os.WriteFile(taskMoveSettledFile(ac, "dev", "tasks.json"), []byte(`[{"id":"d1","title":"Dev's"}]`+"\n"), 0o644))

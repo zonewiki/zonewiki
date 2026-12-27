@@ -26,15 +26,15 @@ func askWiki(t *testing.T) (*spacesTestWiki, *time.Time) {
 
 func asksOf(wk *spacesTestWiki, user string) int { return len(wk.WatchesOf(user).Asks) }
 
-// A space closed for good is listed to no one, its file's listed = yes or
+// A closed space is listed to no one, its file's listed = yes or
 // not, and an ask for it is one for a space that isn't there.
-func TestASpaceClosedForGoodIsNotListed(t *testing.T) {
+func TestAClosedSpaceIsNotListed(t *testing.T) {
 	wk, _ := askWiki(t)
 	frank := access.AsUser("frank")
 	if got := wk.ListedSpaces(&shared.Req{User: frank}, ""); len(got) != 1 {
 		t.Fatalf("open, it isn't listed: %+v", got)
 	}
-	spacesWriteSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nlisted = yes\nended = private\n")
+	spacesWriteSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nlisted = yes\nended = yes\n")
 	wk.Settings().ListedSpaces = true
 	for _, who := range []string{"frank", "bob", "alice"} {
 		if got := wk.ListedSpaces(&shared.Req{User: access.AsUser(who)}, ""); len(got) != 0 {

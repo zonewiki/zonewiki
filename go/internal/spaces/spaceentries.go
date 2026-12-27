@@ -406,8 +406,8 @@ func (sps *Spaces) entriesAfter(h *store.SettingsLock, by string, names []string
 // these under Manage…, as they see an admin adding themselves to its list.
 // The lists are read as they are after the change (listBefore), under the
 // lock that wrote it, so no other change of a list comes between. A closed
-// space gets its line too, read once it is reopened (SpaceChanges); one
-// closed for good, never reopened, and a file that can't be read get none.
+// space gets its line too, read once it is reopened (SpaceChanges); a file
+// that can't be read gets none.
 // Who of whom is in which group, and who is an admin, is compared once for
 // all the lists (peopleChange), and where no one moves no file is read.
 func (sps *Spaces) logPeopleMoved(st *settingsStep) {
@@ -422,7 +422,7 @@ func (sps *Spaces) logPeopleMoved(st *settingsStep) {
 	}
 	for _, name := range names {
 		sp := sps.ReadSpace(name)
-		if sp.Broken != "" || sp.EndedPrivate {
+		if sp.Broken != "" {
 			continue
 		}
 		if cameIn, left := people.PeopleMoved(change, st.listBefore(sp), sp); len(cameIn)+len(left) > 0 {

@@ -83,7 +83,7 @@ func TestTaskMoveStoppedKeepsAHandEdit(t *testing.T) {
 // it in main.
 func TestTaskMoveStoppedStaysOutOfAClosedSpace(t *testing.T) {
 	ac := taskMoveStopped(t)
-	writeSpaceFile(t, ac, "dev", "members = @dev:writes\nended = private\n")
+	writeSpaceFile(t, ac, "dev", "members = @dev:writes\nended = yes\n")
 	taskMove4g3Start(t, ac)
 	want := "m1 " + taskmodel.SharedOwner().String() + " Moves"
 	for _, who := range []string{"alice", "bob"} {

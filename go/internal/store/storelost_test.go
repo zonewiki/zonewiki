@@ -267,13 +267,13 @@ func TestAStoreLostOfNoSpaceIsNone(t *testing.T) {
 	}
 }
 
-// A space deleted for good, or moved to a private space, is no lost store,
-// though its line is still on the list of the repositories: its folder is
-// rightly gone. One closed is, and its why begins with the space and names
+// A space deleted for good is no lost store, though its line is still on
+// the list of the repositories: its folder is rightly gone. One closed is,
+// and one whose ended Zonewiki doesn't know, and its why begins with the space and names
 // the way out for who removed the folder on purpose; main's has none.
 func TestASpaceEndedForGoodIsNoLostStore(t *testing.T) {
 	t.Parallel()
-	for text, lost := range map[string]bool{"ended = erased\n": false, "ended = private\n": false, "ended = yes\n": true} {
+	for text, lost := range map[string]bool{"ended = erased\n": false, "ended = private\n": true, "ended = yes\n": true} {
 		st := takeFolderStore(t, "4\n", true, "main")
 		p := st.StatePath(filepath.FromSlash("spaces/dev"))
 		if err := os.WriteFile(p, []byte(text), 0o600); err != nil {

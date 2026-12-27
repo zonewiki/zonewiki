@@ -101,14 +101,15 @@ func TestAClosedSharedSpaceIsOpenToNoOne(t *testing.T) {
 	}
 }
 
-// A closed space whose file was cut off in its ended line stays closed:
+// A closed space whose file was cut off in its ended line, or has a word
+// there that Zonewiki doesn't know, stays closed:
 // every door is shut, and its owner and an admin are told what they are
 // told of any file that can't be read.
 func TestAClosedSpacesFileCutAtEndedStaysClosed(t *testing.T) {
 	t.Parallel()
 	garden := SpacePlace("garden")
 	broken := closedSharedAccess(t, "nokey = 1\n")
-	for _, cut := range []string{"ended =", "ended = ", "ended = \n", "ended = y"} {
+	for _, cut := range []string{"ended =", "ended = ", "ended = \n", "ended = y", "ended = private\n"} {
 		ac := closedSharedAccess(t, cut)
 		for _, who := range []string{"alice", "bob", "frank", "vera", "dana", "-"} {
 			user := AsUser(who)
@@ -128,44 +129,12 @@ func TestAClosedSpacesFileCutAtEndedStaysClosed(t *testing.T) {
 	}
 }
 
-// A space closed for good (ended = private) is read by nobody, its owner
-// neither, and nobody reopens it: every door is shut as in any closed space.
-// Its owner and an admin are told it is closed for good, its owner has it
-// among the closed; nobody else is told of it. One deleted for good (a
-// tombstone) is said to be closed to nobody, an admin neither.
-func TestASpaceClosedForGoodIsReadByNobody(t *testing.T) {
+// A space deleted for good (a tombstone) is said to be closed to nobody, an
+// admin neither, and the main space never is.
+func TestASpaceDeletedForGoodIsClosedToNobody(t *testing.T) {
 	t.Parallel()
 	garden := SpacePlace("garden")
-	ac := closedSharedAccess(t, "ended = private\n")
-	reads := AsUser("alice")
-	reads.ReadOnly = true
-	for _, c := range []struct {
-		who          string
-		user         Asker
-		told, listed bool
-	}{
-		{"its owner", AsUser("alice"), true, true}, {"an admin outside", AsUser("dana"), true, false},
-		{"a member", AsUser("bob"), false, false}, {"a reader", AsUser("frank"), false, false},
-		{"a viewer who owns it", AsUser("vera"), false, false}, {"a visitor", AsUser("-"), false, false},
-		{"her connection that only reads", reads, false, false}, {"her connection given main", AsUser("alice").WithSpaces([]string{"main"}), false, false},
-	} {
-		if open := closedSharedOpen(ac, c.user); len(open) > 0 {
-			t.Errorf("%s: open are %v", c.who, open)
-		}
-		if ac.MayRestore(c.user, garden) {
-			t.Errorf("%s reopens it", c.who)
-		}
-		if got := slices.Contains(ac.EndedPlaces(c.user), garden); got != c.listed {
-			t.Errorf("%s has it among the closed: %v", c.who, got)
-		}
-		got := ac.WriteRefused(c.user, garden).String()
-		if (got == MsgSpaceEndedPrivate.With("The garden").String()) != c.told || strings.Contains(got, "Reopen it") {
-			t.Errorf("%s is told %q", c.who, got)
-		}
-		if ac.ClosedTo(garden, c.user) != c.told {
-			t.Errorf("%s is told of it: %v", c.who, !c.told)
-		}
-	}
+	ac := closedSharedAccess(t, "")
 	writeSpace(t, ac, "garden", "ended = "+people.EndedErased+"\n")
 	for _, who := range []string{"alice", "dana"} {
 		if ac.MayRestore(AsUser(who), garden) || ac.ClosedTo(garden, AsUser(who)) || ac.Sees(garden, AsUser(who)) {

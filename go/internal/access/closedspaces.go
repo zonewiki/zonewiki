@@ -144,7 +144,7 @@ func (ac *Access) madeTaskSpacesLeft(s *people.Settings, every []Owner) ([]Owner
 	}
 	var out []Owner
 	for _, sp := range s.Spaces().ByName() {
-		if o := taskmodel.SpaceOwner(sp.Name); !sp.Erased && !sp.EndedPrivate && !slices.Contains(every, o) {
+		if o := taskmodel.SpaceOwner(sp.Name); !sp.Erased && !slices.Contains(every, o) {
 			out = append(out, o)
 		}
 	}

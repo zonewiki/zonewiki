@@ -4,7 +4,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
@@ -66,6 +69,63 @@ func TestAClosedSpaceOffTheListOfRepositoriesKeepsItsTaskIDs(t *testing.T) {
 			}
 			if ids, err := ac.TaskFiles.TakenLocked([]string{"t1"}); c.told && err != nil || !c.told && !errors.Is(err, taskfiles.ErrCorrupt) {
 				t.Errorf("of t1 taken %v, %v; told: %v", ids, err, c.told)
+			}
+		})
+	}
+}
+
+// A space whose ended is a word Zonewiki doesn't know: its folder there,
+// its tasks' ids are taken and others are given; its folder gone and Zonewiki
+// having made its repository, which ids are free can't be told, wiki-wide,
+// until the file says what the log says it may. The log names the file.
+func TestASpaceWhoseEndedIsUnknownAndTaskIDs(t *testing.T) {
+	accessOnDiskOnly(t, "a repository per space, and the list of them")
+	for _, c := range []struct {
+		what                string
+		folder, repos, told bool
+	}{
+		{"its folder there", true, true, true},
+		{"never written in", false, false, true},
+		{"its folder gone", false, true, false},
+	} {
+		t.Run(c.what, func(t *testing.T) {
+			ac := closedSharedAccess(t, "")
+			storetest.GitOn(t, ac.Store)
+			dir := filepath.Join(ac.Cfg.Data, "garden")
+			mustDo(t, os.WriteFile(filepath.Join(dir, "_tasks", "tasks.json"), []byte(oneTaskJSON), 0o666))
+			var listed []store.RepoMade
+			for _, key := range []string{"main", "~/alice/home", "~/bob/home", "~/dana/home", "~/frank/home", "~/vera/home", "garden"} {
+				if key != "garden" || c.repos {
+					listed = append(listed, store.RepoMade{Key: key, How: store.RepoByFormat})
+				}
+			}
+			mustDo(t, store.ListRepos(ac.Cfg.Data, true, listed...))
+			if !c.folder {
+				mustDo(t, os.Rename(dir, filepath.Join(t.TempDir(), "garden")))
+			}
+			ids := func() (map[string]bool, error) {
+				storetest.ReadAgain(ac.Store)
+				ac.TaskFiles.ForgetParsed()
+				ac.TaskFiles.Lock()
+				defer ac.TaskFiles.Unlock()
+				return ac.TaskFiles.IDsLocked()
+			}
+			log := plaintest.StderrOf(t, func() {
+				writeSpaceFile(t, ac, "garden", "title = The garden\nmembers = alice:owns\nended = private\n")
+				ac.TakeSpacesNow()
+			})
+			if !strings.Contains(log, people.SpaceFileName("garden")+" line 3 can't be read") || !strings.Contains(log, "ended = yes") || !strings.Contains(log, "ended = erased") {
+				t.Errorf("the log: %s", log)
+			}
+			if got, err := ids(); c.told && (err != nil || got["t1"] != c.folder) || !c.told && !errors.Is(err, taskfiles.ErrCorrupt) {
+				t.Errorf("ids %v, %v; told: %v", got, err, c.told)
+			}
+			if !c.told {
+				writeSpaceFile(t, ac, "garden", "ended = erased\n")
+				ac.TakeSpacesNow()
+				if got, err := ids(); err != nil {
+					t.Errorf("deleted for good by its file: %v, %v", got, err)
+				}
 			}
 		})
 	}

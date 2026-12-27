@@ -154,12 +154,10 @@ const (
 )
 
 // What a change in an ended space is refused with (WriteRefused), and
-// bringing one back (RestoreSpaceOp), of one closed for good in words
-// that offer no reopening; what one who reads a space alone is told when they try to
-// change it (WriteRefused).
+// bringing one back (RestoreSpaceOp); what one who reads a space alone is
+// told when they try to change it (WriteRefused).
 const (
 	msgSpaceEndedClosed                = access.MsgSpaceEndedClosed
-	msgSpaceEndedPrivate               = access.MsgSpaceEndedPrivate
 	msgSpaceRestoreAsk         message = "Reopen %s? %s will see it again, with everything in it. Assistants limited to it before don't get it back: change their connections."
 	msgSpaceRestoreArchivedAsk message = "Reopen %s? %s will see it again, with everything in it, archived as before: nothing in it changes until its owners unarchive it. Assistants limited to it before don't get it back: change their connections."
 	// Its lists and tasks, one task alone apart; one without pages, which

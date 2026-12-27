@@ -446,9 +446,8 @@ func (sps *Spaces) ManagesSpace(user access.Asker, name string) bool {
 // who manages it (ManagesSpace) and may write; to anyone else who isn't in
 // it there is no such space, and to one who is but doesn't manage it, or
 // changes nothing, the refusal says so. A closed space is said to be closed
-// to who may reopen it (RestoresSpace), one closed for good to its owner
-// and an admin whose connection reaches it (toldForGood); to its other members
-// it isn't there. The space, its title and what user is to it are of one
+// to who may reopen it (RestoresSpace); to its other members it isn't
+// there. The space, its title and what user is to it are of one
 // set of settings (UnderOneSet).
 func (sps *Spaces) spaceToManage(user access.Asker, name string) (sp people.Space, p place.Place, err error) {
 	p, _ = managedPlace(name)
@@ -461,8 +460,6 @@ func (sps *Spaces) spaceToManage(user access.Asker, name string) (sp people.Spac
 		}
 		switch err = refusal.ErrNotFound; {
 		case !there || s.Users[user.Name] == nil:
-		case sps.toldForGood(user, sp):
-			err = closedForGoodRefused(sp)
 		case sps.RestoresSpace(user, name):
 			err = refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceEndedClosed, sp.Title)
 		case sps.Sees(p, user):

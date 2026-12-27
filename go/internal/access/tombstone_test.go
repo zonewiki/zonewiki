@@ -30,11 +30,11 @@ func tombstoneFile(t *testing.T, ac *Access) string {
 }
 
 // everMadePrivate: a wiki of owner, outsider and the admin boss whose made
-// space shed is closed for good (its file with more).
+// space shed is closed (its file with more).
 func everMadePrivate(t *testing.T, more string) *Access {
 	t.Helper()
 	ac, _ := configAccess(t, storetest.EntriesUser("owner", "")+storetest.EntriesUser("outsider", "")+storetest.EntriesUser("boss", "role = admin\n"))
-	writeSpace(t, ac, "shed", "ended = private\n"+more)
+	writeSpace(t, ac, "shed", "ended = yes\n"+more)
 	return ac
 }
 
@@ -43,7 +43,7 @@ func everMadePrivate(t *testing.T, more string) *Access {
 // same. A file that can't be read is refused, as it was.
 func TestWriteTombstone(t *testing.T) {
 	t.Parallel()
-	ac := everMadePrivate(t, "# by hand\ntitle = Secret\nmembers = owner:owns\nrepo = abc\nlisted = yes\n")
+	ac := everMadePrivate(t, "# by hand\ntitle = Secret\nmembers = owner:owns\nlisted = yes\n")
 	for _, before := range []string{"", "ended = erased\n", "ended = erased\nlists = attic, left\n", "ended = erased\nlists = ,\n"} {
 		if before != "" {
 			writeSpaceFile(t, ac, "shed", before)

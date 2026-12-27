@@ -83,7 +83,7 @@ func TestTaskMoveSettledStaysHidden(t *testing.T) {
 			}
 			check("changed", 1)
 			if strings.HasSuffix(name, "closed") {
-				writeSpaceFile(t, ac, "ops", "members = @ops:writes\nended = private\n")
+				writeSpaceFile(t, ac, "ops", "members = @ops:writes\nended = yes\n")
 			}
 			taskMove4g3Start(t, ac)
 			check("the next start", 1)

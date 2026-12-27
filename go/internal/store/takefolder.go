@@ -453,8 +453,8 @@ func storesOnDisk(at scanStart, s *Settings) scanRead {
 // its folder and its line reads so until it is finished, which takes the
 // line along. A key of which s can't say whether it lists it is kept as at
 // had it, its error among those returned; one in a folder that couldn't be
-// listed (unlisted) isn't judged. A space deleted for good or moved
-// to a private space is no key (storeAwaited).
+// listed (unlisted) isn't judged. A space deleted for good is no key
+// (storeAwaited).
 func goneOnDisk(at scanStart, s *Settings, made map[string]RepoMade, found []storeFolder, unlisted unread, read *scanRead) (failed []error) {
 	there := map[string]bool{}
 	for _, f := range found {
@@ -773,12 +773,12 @@ func storeListed(s *Settings, f storeFolder) (bool, error) {
 // storeAwaited: the store key, on the list of the repositories Zonewiki
 // made, has a folder by the settings s, so one not there is lost: listed
 // (storeListed), and no made space whose file alone is left, deleted for
-// good or moved to a private space. The one rule of a scan (goneOnDisk), of
+// good. The one rule of a scan (goneOnDisk), of
 // ReposAway and of ListedRepos; storeListed's error where s can't say.
 func storeAwaited(s *Settings, key storage.StoreKey) (bool, error) {
 	f := keyFolder(key)
 	if f.user == "" {
-		if sp := s.Spaces().Space(f.key); sp != nil && (sp.Erased || sp.EndedPrivate) {
+		if sp := s.Spaces().Space(f.key); sp != nil && sp.Erased {
 			return false, nil
 		}
 	}

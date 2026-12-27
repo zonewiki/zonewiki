@@ -241,27 +241,11 @@ func listsSaid(held access.OwnerHeld, names bool) said {
 // RestoresSpace: user reopens the closed space name: an owner of it as
 // its list stands (RestoredBy: a group's people as they are now), or an
 // admin, who manages every space without being in it; never who changes
-// nothing (a viewer who owns it, a connection that only reads), and no one
-// a space closed for good (EndedPrivate).
+// nothing (a viewer who owns it, a connection that only reads).
 func (sps *Spaces) RestoresSpace(user access.Asker, name string) bool {
 	p, ok := managedPlace(name)
 	sp, there := sps.spaceOf(name)
-	return ok && there && sp.Ended && !sp.EndedPrivate && sps.MayRestore(user, p)
-}
-
-// toldForGood: the space sp is closed for good (EndedPrivate) and user is
-// told so (ClosedTo: its owner, an admin whose connection reaches it).
-func (sps *Spaces) toldForGood(user access.Asker, sp people.Space) bool {
-	return sp.EndedPrivate && sps.UnderBoth(user, func(u access.Asker) bool { return sps.ClosedTo(access.SpacePlace(sp.Name), u) })
-}
-
-// closedForGoodRefused: the refusal of reopening or changing the space sp
-// where it is closed for good (EndedPrivate), nil where it isn't.
-func closedForGoodRefused(sp people.Space) error {
-	if !sp.EndedPrivate {
-		return nil
-	}
-	return refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceEndedPrivate, sp.Title)
+	return ok && there && sp.Ended && sps.MayRestore(user, p)
 }
 
 // RestoreSpaceOp reopens the closed space file names (closingOf) for user,
@@ -271,9 +255,7 @@ func closedForGoodRefused(sp people.Space) error {
 // shows the space to people again, so it is asked first (AskError);
 // confirmed is the yes to that question (its Digest), checked under the
 // file's lock. One whose file is gone or emptied meanwhile isn't there to
-// reopen. To anyone else there is no such space, a member of it too;
-// only one closed for good says so, or that its deletion waits, to its
-// owner and to an admin whose connection reaches it (toldForGood). What an admin reopens for another
+// reopen. To anyone else there is no such space, a member of it too. What an admin reopens for another
 // user is in the server's log, by its name and owner alone. Under the page
 // lock, as it takes the task lock (spaceTasks) under the settings lock
 // (spaceerase.go says why).
@@ -286,12 +268,6 @@ func (sps *Spaces) RestoreSpaceOp(ph shared.PagesHeld, user access.Asker, file, 
 		return refusal.ErrNotFound
 	}
 	if !sps.reopens(user, c) {
-		if sp, there := sps.spaceOf(c.name); c.user == "" && there && sps.Settings().Users[user.Name] != nil && sps.toldForGood(user, sp) {
-			if open, err := sps.OpenSequences(); err == nil && erasing(open, c.key()) {
-				return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceDeleteWaits, sp.Title)
-			}
-			return closedForGoodRefused(sp)
-		}
 		return refusal.ErrNotFound
 	}
 	reopened := false
@@ -310,7 +286,7 @@ func (sps *Spaces) RestoreSpaceOp(ph shared.PagesHeld, user access.Asker, file, 
 }
 
 // restoreRefused: why reopening the space c as its file f has it (was), said
-// yes to with confirmed, is refused (one deleted or closed for good
+// yes to with confirmed, is refused (one deleted for good
 // meanwhile, or whose file is gone or empty by now, user no longer one who reopens it, a change of it left
 // unfinished) or asked first (restoreAsk);
 // nil where it goes ahead, or where it isn't closed (reopened meanwhile:
@@ -319,8 +295,6 @@ func (sps *Spaces) restoreRefused(user access.Asker, c closing, f *settingsfile.
 	switch {
 	case was.Erased, strings.TrimSpace(f.Text()) == "":
 		return refusal.ErrNotFound
-	case was.EndedPrivate:
-		return closedForGoodRefused(was)
 	case !was.Ended:
 		return nil
 	case !sps.reopens(user, c), !sps.endedTheirs(user, c, was): // a right lost while the locks were waited for

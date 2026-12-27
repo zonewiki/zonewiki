@@ -152,8 +152,7 @@ func fixedList(entries ...MemberEntry) MemberList {
 // entries that were read, each as the kind it names, with the lookups;
 // none for a file that can't be read, so the space is no one's. A made
 // space that is ended keeps its list as it stood, closed: no one is in it, and its
-// owners alone may reopen it (one closed for good is reopened by nobody:
-// access's MayRestore). A made space that is archived keeps its list too, every
+// owners alone may reopen it (access's MayRestore). A made space that is archived keeps its list too, every
 // entry read alone, its owners still managing it (MembershipIn); a file
 // that can't be read is no one's, archived or not.
 // The main space's everyone takes in every asker (anyone: a public wiki's

@@ -91,7 +91,7 @@ func (sps *Spaces) EverySpace(rq *shared.Req) []SpaceShown {
 }
 
 // EndedSpaces: the closed spaces, as Closed on the Spaces page shows them
-// to rq's user: those they own, one closed for good too (EndedPlaces), to an admin every one their
+// to rq's user: those they own (EndedPlaces), to an admin every one their
 // connection reaches (adminsSpaces), A–Z by name.
 func (sps *Spaces) EndedSpaces(rq *shared.Req) []SpaceShown { return sps.ofOneSet(rq, sps.endedSpaces) }
 
