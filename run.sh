@@ -334,21 +334,48 @@ needs_checkout() {
   fi
 }
 
+# Beside test_lock's wait: lock_watch FLOCK_PID. Says each minute whose run
+# it waits for, until a line on stdin says the wait is over. When stdin ends
+# without one, the waiting shell was ended (Ctrl+C, a kill): it ends the flock
+# too, which would else stay in the queue. So it outlives a Ctrl+C itself, and
+# a closed stderr; and it doesn't hold the lock (fd 9).
+lock_watch() {
+  local rc start
+  exec 9>&-
+  trap '' INT QUIT PIPE
+  while :; do
+    rc=0 start=$SECONDS
+    read -r -t 60 || rc=$?
+    [[ $rc -ne 0 ]] || return 0
+    # Over 128 is the minute gone by. Bash 3.2 says 1 for that too, but a
+    # closed stdin's read returns at once, the next one at the latest.
+    if [[ $rc -gt 128 ]] || { [[ ${BASH_VERSINFO[0]} -lt 4 ]] && [[ $((SECONDS - start)) -ge 2 ]]; }; then
+      say "Still waiting for $(cat "$TEST_LOCK" 2>/dev/null)…" || true
+    else
+      kill "$1" 2>/dev/null || true
+      return 0
+    fi
+  done
+}
+
 # One test run at a time on the machine: test_lock COMMAND. A full test or
 # e2e run takes most of the machine's threads and gigabytes of memory, and
 # two at once (sessions in worktrees or sandboxes that don't see each other's
 # containers) ran a 64 GB host out of memory (2026-12-14). So the test
 # commands take a lock in the repository's git folder, which every worktree
 # of a clone shares, and a second run waits for the first and says whose it
-# is. The lock is the kernel's (flock): it goes when the run and its
+# is. It waits in one flock from start to end: a wait given up and begun
+# again goes to the back of the kernel's queue, behind runs that came later.
+# The lock is the kernel's: it goes when the run and its
 # container end, also when they are killed. Not in CI (runs there are
 # queued, One run at a time in docs/spec/deployment.md, and a copy has no
 # shared folder), nor with ZONE_NO_TEST_LOCK=1. Where it can't be taken (no
 # flock, as on macOS; git can't name the folder; the file can't be opened;
-# flock fails) the run goes on unqueued and says why.
+# flock fails) the run goes on unqueued and says why; a flock killed while
+# it waits ends the run, as another has the machine.
 test_lock() {
   [[ -z "${CI:-}" && -z "$ZONE_COPY_REPO" && -z "${ZONE_NO_TEST_LOCK:-}" ]] || return 0
-  local dir rc
+  local dir rc waiter
   if ! command -v flock >/dev/null 2>&1; then
     say "Not queued behind other test runs: there is no flock here."
     return 0
@@ -367,14 +394,22 @@ test_lock() {
   fi
   if ! flock -n 9; then
     say "Another test run has the machine ($(cat "$TEST_LOCK" 2>/dev/null)): waiting for it to end (ZONE_NO_TEST_LOCK=1 doesn't wait)…"
-    while :; do
-      if flock -w 60 9; then break; else rc=$?; fi
-      if [[ $rc -ne 1 ]]; then
-        say "Not queued behind other test runs: flock failed on $TEST_LOCK (exit $rc)."
-        return 0
-      fi
-      say "Still waiting for $(cat "$TEST_LOCK" 2>/dev/null)…"
-    done
+    # lock_watch reads fd 8: a line says the wait is over, its end without
+    # one that this shell is gone, however it ended.
+    rc=0
+    flock 9 &
+    waiter=$!
+    exec 8> >(lock_watch "$waiter")
+    wait "$waiter" || rc=$?
+    ( echo >&8 ) 2>/dev/null || true
+    exec 8>&-
+    if [[ $rc -gt 128 ]]; then
+      say "Not run: the wait for the other test run was killed (flock's exit $rc)."
+      exit "$rc"
+    elif [[ $rc -ne 0 ]]; then
+      say "Not queued behind other test runs: flock failed on $TEST_LOCK (exit $rc)."
+      return 0
+    fi
   fi
   echo "./run.sh $1 in $(pwd -P), since $(date '+%Y-%m-%d %H:%M:%S')" 2>/dev/null >"$TEST_LOCK" || true
 }

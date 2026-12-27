@@ -11,6 +11,7 @@ import fcntl
 import os
 import re
 import shutil
+import signal
 import subprocess
 import time
 from pathlib import Path
@@ -38,6 +39,7 @@ case "$1" in
   image) exit 1 ;;
   run|start)
     case "$*" in *--cpus=*) [ -z "$FAKE_NO_LIMITS" ] || exit 126 ;; esac
+    sleep "${FAKE_RUN_SECONDS:-0}"
     exit "${FAKE_EXIT:-0}" ;;
 esac
 exit 0
@@ -1434,28 +1436,94 @@ def _held_test_lock(repo, who):
         yield
 
 
+def _until(true, err, *runs):
+    """Wait until true() holds, while the runs go on."""
+    deadline = time.monotonic() + 20
+    while not true():
+        assert time.monotonic() < deadline and all(p.poll() is None for p in runs), err.read_text()
+        time.sleep(0.02)
+
+
+def _lock_waiter(repo, cwd, env, name):
+    """A run (api -k NAME) that waits for the held test lock, in a session of
+    its own and saying so each half second, not each minute; and its stderr."""
+    script = (REPO / "run.sh").read_text()
+    assert script.count("read -r -t 60 ") == 1
+    (cwd / "run.sh").write_text(script.replace("read -r -t 60 ", "read -r -t 0.5 "))
+    err = repo.parent / f"{name}.txt"
+    with open(err, "w") as out:
+        # Ctrl+C works in it also where this test's own run ignores it.
+        p = subprocess.Popen(["./run.sh", "api", "-k", name], cwd=cwd, env=env, stdout=subprocess.DEVNULL,
+                             stderr=out, start_new_session=True,
+                             preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+    _until(lambda: "waiting for it to end" in err.read_text(), err, p)
+    return p, err
+
+
+def _session(sid):
+    """The live processes of a session: {pid: the files it has open}."""
+    found = {}
+    for proc in Path("/proc").glob("[0-9]*"):
+        with contextlib.suppress(OSError):
+            state, _, _, session = (proc / "stat").read_text().rsplit(")", 1)[1].split()[:4]
+            if int(session) == sid and state != "Z":
+                found[int(proc.name)] = {os.readlink(fd) for fd in (proc / "fd").iterdir()}
+    return found
+
+
 def test_a_test_run_in_a_worktree_waits_for_the_clones_other_run(worktree):
     # Two sessions that don't see each other's containers: the second run
     # waits, says whose run it waits for, and starts once that one ends.
     repo, tree, env, log = worktree
-    err = repo.parent / "stderr.txt"
+    lock = repo / ".git" / "zone-tests.lock"
     with _held_test_lock(repo, "./run.sh e2e in /elsewhere, since 2026-12-15 10:00:00"):
-        with open(err, "w") as out:
-            p = subprocess.Popen(["./run.sh", "api", "-k", "x"], cwd=tree, env=env,
-                                 stdout=subprocess.DEVNULL, stderr=out)
-        deadline = time.monotonic() + 20
-        while "waiting for it to end" not in err.read_text():
-            assert time.monotonic() < deadline and p.poll() is None, err.read_text()
-            time.sleep(0.1)
-        # Nothing built or run while it waits.
+        first, err = _lock_waiter(repo, tree, {**env, "FAKE_RUN_SECONDS": "1.5"}, "first")
+
+        def notes():
+            return err.read_text().count("Still waiting for ")
+
+        _until(lambda: notes() >= 2, err, first)
+        assert "Still waiting for ./run.sh e2e in /elsewhere, since 2026-12-15 10:00:00…" in err.read_text()
+        # A run that asks later stays behind it, however often the first has
+        # said that it waits; what it says names the lock's holder of now.
+        second, err2 = _lock_waiter(repo, repo, env, "second")
+        lock.write_text("./run.sh bench in /elsewhere\n")
+        said = notes()
+        _until(lambda: notes() >= said + 2, err, first, second)
+        assert "Still waiting for ./run.sh bench in /elsewhere…" in err.read_text()
+        # Nothing built or run while they wait.
         assert not log.exists()
-    assert p.wait(timeout=30) == 0, err.read_text()
+    assert first.wait(timeout=30) == 0, err.read_text()
+    assert second.wait(timeout=30) == 0, err2.read_text()
     assert "Another test run has the machine (./run.sh e2e in /elsewhere, since 2026-12-15 10:00:00)" in err.read_text()
-    assert len(_engine_calls(log, "run")) == 1
-    assert (repo / ".git" / "zone-tests.lock").read_text().startswith(f"./run.sh api in {tree.resolve()}, since ")
-    # Ended, the run holds the lock no longer.
-    with open(repo / ".git" / "zone-tests.lock") as f:
+    # Not said once it has the lock itself, while its tests run.
+    assert "Still waiting for ./run.sh api" not in err.read_text()
+    runs = _engine_calls(log, "run")
+    assert len(runs) == 2 and f"-v {tree}:/repo" in runs[0] and f"-v {repo}:/repo" in runs[1], runs
+    assert lock.read_text().startswith(f"./run.sh api in {repo.resolve()}, since ")
+    # Ended, the runs hold the lock no longer.
+    with open(lock) as f:
         fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+@pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="finds the processes in /proc")
+@pytest.mark.parametrize("sig, to", [("SIGINT", os.killpg), ("SIGTERM", os.kill), ("SIGKILL", os.kill)])
+def test_a_test_run_killed_while_it_waits_leaves_nothing_behind(worktree, sig, to):
+    # Ctrl+C goes to all of the terminal's processes, a kill to the shell alone.
+    repo, tree, env, log = worktree
+    lock = str((repo / ".git" / "zone-tests.lock").resolve())
+    with _held_test_lock(repo, "./run.sh test in /elsewhere"):
+        killed, err = _lock_waiter(repo, tree, env, "killed")
+        _until(lambda: "Still waiting" in err.read_text(), err, killed)
+        # The shell and its flock have the lock's file open, not what prints.
+        _until(lambda: sum(lock in files for files in _session(killed.pid).values()) == 2, err, killed)
+        after, err2 = _lock_waiter(repo, repo, env, "after")
+        to(killed.pid, getattr(signal, sig))
+        assert killed.wait(timeout=30) == -getattr(signal, sig)
+        _until(lambda: not _session(killed.pid), err)
+    assert after.wait(timeout=30) == 0, err2.read_text()
+    runs = _engine_calls(log, "run")
+    assert len(runs) == 1 and f"-v {repo}:/repo" in runs[0], runs
 
 
 @pytest.mark.parametrize("var", ["CI", "ZONE_NO_TEST_LOCK"])
@@ -1475,29 +1543,32 @@ def _stub(bin_dir, name, script):
     path.chmod(0o755)
 
 
-@pytest.mark.parametrize("stub, said", [
+@pytest.mark.parametrize("stub, said, code", [
     # git can't name the clone's folder (a clone another user owns, its
     # .git not mounted): the other commands' git still works.
-    ("git", "git can't name this clone's folder"),
-    # flock fails other than by its timeout (a filesystem without locks):
+    ("git", "Not queued behind other test runs: git can't name this clone's folder", 0),
+    # flock fails (a filesystem without locks):
     # said once, not a loop of "Still waiting".
-    ("flock", "flock failed on"),
+    ("exit 71", "Not queued behind other test runs: flock failed on", 0),
+    # Its flock killed while another run has the lock: this one ends, rather
+    # than run beside it.
+    ("kill -9 $$", "Not run: the wait for the other test run was killed", 137),
 ])
-def test_a_lock_that_cant_be_taken_is_said_and_the_run_goes_on(sandbox, tmp_path, stub, said):
+def test_a_lock_that_cant_be_taken_is_said_and_only_a_killed_wait_ends_the_run(sandbox, tmp_path, stub, said, code):
     repo, env, log = sandbox
     stubs = tmp_path / "stubs"
     stubs.mkdir()
     if stub == "git":
         _stub(stubs, "git", f'[ "$1 $2" = "rev-parse --git-common-dir" ] && exit 128\nexec {shutil.which("git")} "$@"\n')
     else:
-        _stub(stubs, "flock", '[ "$1" = -n ] && exit 1\nexit 71\n')
+        _stub(stubs, "flock", '[ "$1" = -n ] && exit 1\n' + stub + "\n")
     env = {**env, "PATH": f"{stubs}{os.pathsep}{env['PATH']}"}
     with _held_test_lock(repo, "./run.sh test in /elsewhere"):
         r = subprocess.run(["./run.sh", "api"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
-    assert r.returncode == 0, r.stderr
-    assert r.stderr.count("Not queued behind other test runs: " + said) == 1, r.stderr
+    assert r.returncode == code, r.stderr
+    assert r.stderr.count(said) == 1, r.stderr
     assert "Still waiting" not in r.stderr
-    assert len(_engine_calls(log, "run")) == 1
+    assert (len(_engine_calls(log, "run")) if log.exists() else 0) == (0 if code else 1)
 
 
 @pytest.mark.skipif(os.geteuid() == 0 and not shutil.which("setpriv"), reason="root reads past a file's mode")
