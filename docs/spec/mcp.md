@@ -934,9 +934,7 @@ The user's instructions for writing the pages in a folder and its subfolders liv
 The guides for a page (`guidesFor`) are the wiki's first, then each folder's on the way down to the page's: a space's guide only for a page or folder of that space, and of those the asker reads.
 With a repository per space (format 4) the root is the main space's folder, `main/`, on no other space's page's way: the wiki's guide comes first for a page of any space, then the folders from the page's space's own (`dev/`, `~/alice/home/`) down, never one above it (`guideFolders`).
 They are found and read in the page store (`GuidesIn`, `GuidedFolders`), so a folder's guide applies on every store, SQLite's too, where no page has a file; a link is no guide, as it is no page.
-A line that is only `@other.md` is replaced by that page's text, relative to the guide's folder (`guideText`, Claude Code's import), where the write checks count that page as the guide's and the asker reads it; any other stays as written. The pages given are those the checks count, read as they read them (`PullsNearestFirst`, `GuideReading`): the wiki's guide from all its files at the top at once, a space's from all the spaces' guides at once, each page's lines read for what they pull in where it is fewer than 3 steps from the nearest of them, so a guide never shows a bare `@other.md` for a page that is the guide's. A page is put in at the first line that pulls it in where it isn't given yet; a line pulling in a page given already is left out.
-An import that isn't a page of the wiki stays as written, and so does one that pulls in nothing (a path with `?`, `#`, `[`, `(` or `%`, or one that leaves the wiki's folder on the way: Guides in `docs/spec/users.md`).
-A file already part of another guide is left out, so a root `CLAUDE.md` holding just `@wiki-guide.md` adds nothing.
+An assistant is given a guide's text as it is written: a line `@other.md` (Claude Code's import) stays a line, and the page it names isn't given with it.
 Empty guides don't count.
 
 ### The guide gate
@@ -948,7 +946,7 @@ The refusal is a tool error starting "Nothing was written.", with the ids to pas
 An id is `<guide slug>:<8 hex>`, a SHA-256 of the guide's text with its imports.
 When the user changes a guide, its old id stops counting and the next write shows the new text.
 A write to a guide itself ends with its new id (`guideNote`).
-`read_page` of a whole guide adds `guide id: <id>` to its header, since reading it is reading the guide (not for a guide that imports other pages, whose text the page doesn't show: it says to use read_guides).
+`read_page` of a whole guide adds `guide id: <id>` to its header, since reading it is reading the guide.
 Without guides nothing changes.
 Where the store couldn't list or read a guide for a page, its write is refused ("the guides for … couldn't all be read"), and so is read_guides, never answered as having no guide; an entry the store skipped counts only where it could be a guide (a guide's name, a folder it couldn't go into), so a socket or pipe by another page's name doesn't stop the write (`TestGuidesInPastASkippedEntry`); what only shows guides (an id line, a note, read_guides' list of folders) leaves out what it couldn't read, and logs it; where a whole space the asker sees couldn't be listed, that list keeps the other spaces' folders and says that a part couldn't be read, naming none (`TestGuidesPastAnUnlistedSpaceOnSQLiteToo`).
 Task writes are not gated.

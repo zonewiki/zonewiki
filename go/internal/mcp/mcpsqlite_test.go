@@ -143,7 +143,7 @@ func TestOnSQLiteFileNoteReadsTheNoteFromTheStore(t *testing.T) {
 }
 
 // On a SQLite wiki the guides are found and read in the store: the
-// wiki's guide (with the page it pulls in) and a folder's AGENTS.md are
+// wiki's guide and a folder's AGENTS.md are
 // given by read_guides, asked by the write check, named in read_guides'
 // description and the instructions; a guide no one but an admin changes
 // is refused at once, as on git, not after its guides were read.
@@ -171,11 +171,10 @@ func TestOnSQLiteASpacesGuideIsGivenToWhoSeesItAlone(t *testing.T) {
 	}
 }
 
-// mcpGuidesPages: a wiki's guide pulling in a page, and a folder's guide.
+// mcpGuidesPages: a wiki's guide and a folder's.
 var mcpGuidesPages = map[string]string{
 	"main/index":          "# Home\n",
-	"main/wiki-guide":     "# Keeping\n\nFile under topics.\n@style.md\n",
-	"main/style":          "# Style\n\nShort lines.\n",
+	"main/wiki-guide":     "# Keeping\n\nFile under topics.\n",
 	"main/garden/AGENTS":  "# Garden rules\n\nName the bed.\n",
 	"main/garden/tomatos": "# Tomatos\n",
 }
@@ -186,7 +185,7 @@ func mcpGuidesGiven(t *testing.T, tl *Tools) {
 	t.Helper()
 	alice := access.AsUser("alice")
 	out, err := tl.readGuides(storeReadsArgs("slug", "main/garden"), "", alice)
-	for _, want := range []string{"File under topics.", "Short lines.", "Name the bed.", "main/garden/AGENTS"} {
+	for _, want := range []string{"File under topics.", "Name the bed.", "main/garden/AGENTS"} {
 		mcpSQLiteSays(t, "read_guides", out, err, want)
 	}
 	err = tl.checkGuides(storeReadsArgs(), []string{"main/garden/beds"}, alice)

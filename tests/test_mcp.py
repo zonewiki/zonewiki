@@ -795,25 +795,16 @@ class TestFolderGuides:
         assert not err and new != ids[0]
         assert not call(client, "append_to_page", slug="main/tickets/bug-1", content="x", guides=[new])[1]
 
-    def test_imports_are_resolved_once(self, client, guided):
+    def test_a_line_naming_another_page_stays_as_written(self, client, guided):
         write_page(guided, "main/wiki-guide", "# Wiki guide\n\nTags in lowercase.\n")
-        write_page(guided, "main/CLAUDE", "@wiki-guide.md\n")       # only the import: no second guide
+        write_page(guided, "main/CLAUDE", "@wiki-guide.md\n")
         write_page(guided, "main/messages/shared", "# Shared\n\nSign as G.\n")
         write_page(guided, "main/messages/CLAUDE", "# Messages\n\n@shared.md\n@../outside.md\n@missing.md\n")
         text = call(client, "write_page", slug="main/messages/m1", content="# M1\n")[0]
-        assert [i.split(":")[0] for i in guide_ids(text)] == ["main/wiki-guide", "main/messages/CLAUDE"]
-        assert "# Messages\n\n# Shared\n\nSign as G.\n@../outside.md\n@missing.md" in text
-
-    def test_a_pulled_page_is_read_where_it_is_nearest(self, client, guided):
-        # p is one step from the guide, and three by x and y, which come
-        # first: its lines are read as the one step away, so q is in place.
-        write_page(guided, "main/messages/CLAUDE", "# Messages\n\n@x.md\n@p.md\n")
-        write_page(guided, "main/messages/x", "# X\n\n@y.md\n")
-        write_page(guided, "main/messages/y", "# Y\n\n@p.md\n")
-        write_page(guided, "main/messages/p", "# P\n\n@q.md\n")
-        write_page(guided, "main/messages/q", "# Q\n\nRule Q.\n")
-        text = call(client, "write_page", slug="main/messages/m1", content="# M1\n")[0]
-        assert "Rule Q." in text and "@" not in text.split("messages/CLAUDE")[-1]
+        ids = guide_ids(text)
+        assert [i.split(":")[0] for i in ids] == ["main/wiki-guide", "main/CLAUDE", "main/messages/CLAUDE"]
+        assert "# Messages\n\n@shared.md\n@../outside.md\n@missing.md" in text and "Sign as G." not in text
+        assert not call(client, "write_page", slug="main/messages/m1", content="# M1\n", guides=ids)[1]
 
     def test_replace_in_pages_is_gated_on_writing_only(self, client, guided):
         assert not call(client, "replace_in_pages", find="Old", replace="New")[1]     # a dry run
@@ -886,24 +877,11 @@ class TestReadGuides:
         root = re.search(r"guide id: (\S+)", call(client, "read_page", slug="main/wiki-guide")[0]).group(1)
         assert not call(client, "write_page", slug="main/messages/x", content="# X\n", guides=[root, gid])[1]
         assert "\nguide" not in call(client, "read_page", slug="main/messages/old")[0].split("\n\n")[0]
-        # Through Zonewiki, which has the guides read anew at once (by hand,
-        # what they pull in counts, and is shown, within a second).
+        # A line "@other.md" is the guide's text like any other: its id is given too.
         assert not call(client, "edit_page", slug="main/messages/CLAUDE", old_string="Sign as G.", new_string="@old.md",
                         guides=[root, gid])[1]
-        assert "guide: yes; it imports other pages" in call(client, "read_page", slug="main/messages/CLAUDE")[0]
-
-    def test_a_page_another_top_guide_pulls_in_nearer_is_given_with_what_it_pulls_in(self, client, guided):
-        # p is three steps from wiki-guide and one from the root CLAUDE.md:
-        # the write checks read p's lines, so q is the guide's, and the
-        # assistant is given q's text, not a bare "@q.md".
-        write_page(guided, "main/wiki-guide", "# Wiki guide\n\n@a.md\n")
-        write_page(guided, "main/a", "# A\n\n@b.md\n")
-        write_page(guided, "main/b", "# B\n\n@p.md\n")
-        write_page(guided, "main/CLAUDE", "# Root\n\n@p.md\n")
-        write_page(guided, "main/p", "# P\n\n@q.md\n")
-        write_page(guided, "main/q", "# Q\n\nRule Q.\n")
-        text = call(client, "read_guides")[0]
-        assert "Rule Q." in text and "@q.md" not in text, text
+        new = re.search(r"guide id: (\S+)", call(client, "read_page", slug="main/messages/CLAUDE")[0]).group(1)
+        assert new != gid and not call(client, "write_page", slug="main/messages/y", content="# Y\n", guides=[root, new])[1]
 
 
 class TestReadSection:

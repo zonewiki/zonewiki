@@ -396,12 +396,12 @@ def test_the_wikis_guide_pulls_in_only_the_main_spaces_pages(client, wiki):
     sign_in(client, "bob")
     assert until(lambda: client.get("/page/main/style", headers=HOST).status_code == 200)
     text = mcp(client, "bob", "read_guides")
-    assert "Oxford commas" in text and SECRET not in text and "@../team/rules.md" in text
+    assert "@style.md\n@../team/rules.md" in text and "Oxford commas" not in text and SECRET not in text
     assert client.get(f"/page/{layout.space("team", "rules")}", headers=HOST).status_code == 404
     assert client.get("/page/main/plans", headers=HOST).status_code == 404
     sign_in(client, "carol")
     text = mcp(client, "carol", "read_guides")
-    assert "Oxford commas" in text and SECRET not in text and "@../team/rules.md" in text
+    assert "@style.md\n@../team/rules.md" in text and "Oxford commas" not in text and SECRET not in text
     assert client.post("/api/save/main/style", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
 
 

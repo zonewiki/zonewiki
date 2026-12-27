@@ -1,8 +1,7 @@
 // Where the guides are, as the store lists them: the guides in a folder
-// (GuidesIn), the folders holding one (GuidedFolders), and the names the
-// guide readings give their files (GuideFile, GuidePull), for what the
-// MCP tools give of them (mcpguides.go); what a guide is, access's
-// guides.go.
+// (GuidesIn), the folders holding one (GuidedFolders), and a guide's text
+// (GuideText), for what the MCP tools give of them (mcpguides.go); what a
+// guide is, access's guides.go.
 
 package pages
 
@@ -11,11 +10,9 @@ import (
 	"errors"
 	"maps"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -106,31 +103,10 @@ func (pg *Pages) GuidedFolders(user access.Asker) (folders []string, unread bool
 	}))), unlisted.SeenBy(user), nil
 }
 
-// GuideFile: the name the guide readings (access.GuideReading) give the
-// page slug's file: in the wiki's folder, whether or not a file is there.
-func (pg *Pages) GuideFile(slug string) string {
-	return filepath.Join(pg.WikiRoot(), filepath.FromSlash(slug)+".md")
-}
-
-// GuidePull: the file a line "@spec" in the guide file pulls in
-// (access.PullTarget), and the page it is (its slug); not ok where the
-// line pulls nothing or nothing that could be a page's file.
-func (pg *Pages) GuidePull(file, spec string) (target, slug string, ok bool) {
-	root := pg.WikiRoot()
-	target, ok = access.PullTarget(root, file, spec)
-	if !ok {
-		return "", "", false
-	}
-	rel, inside := pagefiles.RelInside(root, target)
-	slug, md := strings.CutSuffix(filepath.ToSlash(rel), ".md")
-	return target, slug, inside && md
-}
-
-// GuideText: the text of the guide or page slug a guide pulls in, read
-// through the store; there false where it isn't there or the path can be
-// no page's file (storage.NoPageFile: a folder in its place, a file on
-// the way), never an error, so a line naming one stays as written. An
-// error where the store couldn't read it.
+// GuideText: the text of the guide slug, read through the store; there
+// false where it isn't there or the path can be no page's file
+// (storage.NoPageFile: a folder in its place, a file on the way), never
+// an error. An error where the store couldn't read it.
 func (pg *Pages) GuideText(slug string) (text string, there bool, err error) {
 	text, _, err = pg.PageStore().Read(context.Background(), slug)
 	switch {

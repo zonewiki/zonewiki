@@ -30,9 +30,8 @@ These are the names coding assistants look for too, so the same file guides an a
 The guides for a page are the wiki's, then each folder's on the way down to the page.
 So `wiki-guide` says what holds everywhere, and `meetings/AGENTS.md` adds what holds for meeting notes: their layout, their tags, who they are for.
 
-A line that holds only `@other-page.md` pulls in that page's text, relative to the guide's folder.
-Use it to share one piece between guides.
-Name the page by a plain path: one with `?`, `#`, `[`, `(` or `%`, or one that steps outside the wiki's folder, pulls in nothing.
+An assistant is given a guide as you wrote it: a line that holds only `@other-page.md` stays a line, and that page's text doesn't come with it.
+So write in the guide itself what assistants are to follow.
 
 ## How assistants use guides
 

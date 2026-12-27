@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -8,25 +9,29 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// Where each space is a store, the AGENTS.md at the top of the main space's folder
-// (main/AGENTS) is the wiki's guide's: an assistant is given it with what
-// it pulls in, as the write check reads it (the wiki's guide's reading),
-// never the bare line; dev's own guide stays a space's, read as the
-// spaces' guides are.
-func TestGuidesSpacedMainAgentsPullsAsTheWikisGuide(t *testing.T) {
+// A guide is given word for word: a line "@other.md" names no guide, so
+// it stays as written, wherever it leads (a page beside, a guide by its
+// name, another space, no page's file, no page), and the page it names
+// isn't given. The AGENTS.md at the top of the main space's folder is the
+// wiki's guide's, for a page of any space; a guide such a line names is
+// given for its own name, once.
+func TestGuidesAreGivenWordForWord(t *testing.T) {
+	const top = "# Top\n\n@style.md\n  @CLAUDE.md\n@../dev/x.md\n@sub.md\n@later.md\n\nRule T."
+	const dev = "# Dev\n\n@rules.md\n@AGENTS.md\n\nRule D."
 	wk := wikitest.New(t, map[string]string{
-		"main/AGENTS": "# Top\n\n@style.md\n", "main/style": "# Style\n\nRule S.\n", "main/zz": "# Z\n",
-		"dev/AGENTS": "# Dev\n\n@rules.md\n", "dev/rules": "# Rules\n\nRule D.\n", "dev/zz": "# DZ\n",
+		"main/AGENTS": top + "\n", "main/CLAUDE": "@AGENTS.md\n", "main/style": "# Style\n\nRule S.\n", "main/sub.md/p": "# P\n", "main/zz": "# Z\n",
+		"dev/AGENTS": dev + "\n", "dev/rules": "# Rules\n\nRule R.\n", "dev/x": "# X\n\nRule X.\n", "dev/zz": "# DZ\n",
 	})
 	wikitest.WithGroups(t, wk, nil, "alice:dev")
-	alice := access.AsUser("alice")
-	for page, want := range map[string]string{"main/zz": "Rule S.", "dev/zz": "Rule D."} {
-		var text strings.Builder
-		for _, g := range toolsFor(wk).folderGuides(page, alice) {
-			text.WriteString(g.slug + ": " + g.text + "\n")
+	wikis := []string{"main/AGENTS: " + top, "main/CLAUDE: @AGENTS.md"}
+	for page, want := range map[string][]string{"main/zz": wikis, "dev/zz": append(slices.Clip(wikis), "dev/AGENTS: "+dev)} {
+		found, err := toolsFor(wk).guidesFor(page, access.AsUser("alice"))
+		var given []string
+		for _, g := range found {
+			given = append(given, g.slug+": "+g.text)
 		}
-		if !strings.Contains(text.String(), want) || strings.Contains(text.String(), "@style.md") || strings.Contains(text.String(), "@rules.md") {
-			t.Errorf("%s: given:\n%s", page, text.String())
+		if err != nil || !slices.Equal(given, want) {
+			t.Errorf("%s: %v, given:\n%q\nwant:\n%q", page, err, given, want)
 		}
 	}
 }

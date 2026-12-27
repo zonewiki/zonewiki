@@ -45,57 +45,6 @@ var (
 	backlinksShown   = 50 // how many linking pages read_page names
 )
 
-// guideText: a guide file's text with what it pulls in in place, as the
-// write check reads it (r, an access.GuideReading: the wiki's guide read from
-// all its files at the top at once, the spaces' from all their guides):
-// a file pulled in is put in at the first line that pulls it in where it
-// isn't given yet (given: those given already, in this guide or one
-// before), and its lines are read for what they pull in exactly where the
-// check reads them (r.Reads), so what an assistant is given of the guides
-// is what the check counts as theirs. A line that pulls in a file given
-// already is left out; one the check doesn't read, one that pulls nothing
-// (GuidePull) or nothing the check counts (a guide pulls in only
-// pages of its own place, and r.Counts: a line written since r was read
-// counts once it is read anew), or one whose file isn't a page of the
-// wiki or is one user may not see, stays as written. Every file read
-// through the store (guidePage): an error where one couldn't be.
-func (tl *Tools) guideText(r access.GuideReading, slug string, user asker.Asker, given map[string]bool) (string, error) {
-	var inline func(file, slug string) (string, bool, error)
-	inline = func(file, slug string) (string, bool, error) {
-		given[file] = true
-		text, there, err := tl.guidePage(slug, user)
-		if err != nil || !there {
-			return "", false, err
-		}
-		reads := r.Reads(file)
-		var out []string
-		for _, line := range mdtext.SplitLines(text) {
-			line = mdtext.LineBody(line)
-			if m := access.ImportRE.FindStringSubmatch(strings.TrimSpace(line)); m != nil && reads {
-				if target, pulled, ok := tl.wk.Pages.GuidePull(file, m[1]); ok && r.Pulls(file, target) && r.Counts(target) {
-					if given[target] {
-						if _, there, err := tl.guidePage(pulled, user); err != nil || there {
-							if err != nil {
-								return "", false, err
-							}
-							continue
-						}
-					} else if in, there, err := inline(target, pulled); err != nil {
-						return "", false, err
-					} else if there {
-						out = append(out, in)
-						continue
-					}
-				}
-			}
-			out = append(out, line)
-		}
-		return strings.TrimSpace(strings.Join(out, "\n")), true, nil
-	}
-	text, _, err := inline(tl.wk.Pages.GuideFile(slug), slug)
-	return text, err
-}
-
 // guidePage: the text of the page slug, read through the store,
 // undecodable bytes as U+FFFD; there false where it is no page of the
 // wiki (no name a page may have, not there or no page's file there:
@@ -118,7 +67,7 @@ func (tl *Tools) guidePage(slug string, user asker.Asker) (text string, there bo
 }
 
 // guide: a guide as an assistant is given it: its id, its page, its text
-// with what it pulls in, and whose it is where it isn't the wiki's
+// as it is written, and whose it is where it isn't the wiki's
 // (GuideWhose: "the guide of the space Recipes, written by its owners").
 type guide struct{ id, slug, text, whose string }
 
@@ -149,38 +98,21 @@ func (tl *Tools) folderGuides(slug string, user asker.Asker) []guide {
 // the store (GuidesIn of each folder on the way): an error where
 // it couldn't list or read one, never "no guide".
 func (tl *Tools) guidesFor(slug string, user asker.Asker) ([]guide, error) {
-	// Each guide is read as the check reads it: the wiki's from all its
-	// files at the top of the main space's folder at once (the wiki's top,
-	// main), a space's from all the spaces' guides.
-	given, main := map[string]bool{}, place.MainFolder()
-	wikiReading := tl.wk.Access.WikiGuideReading()
-	var spacesReading *access.GuideReading
 	var found []guide
 	for _, folder := range tl.guideFolders(slug) {
 		// A folder's guide; at the top also the page wiki-guide, first, in
-		// any case as the write check reads it (GuidesIn). A folder
+		// any case (GuidesIn). A folder
 		// the write creates holds none; a link is no page, so no guide.
 		guides, err := tl.wk.Pages.GuidesIn(folder)
 		if err != nil {
 			return nil, fmt.Errorf("the guides in %q couldn't be listed: %w", folder, err)
 		}
 		for _, g := range guides {
-			if given[tl.wk.Pages.GuideFile(g)] {
-				continue
-			}
-			r := wikiReading
-			if folder != main {
-				if spacesReading == nil {
-					sr := tl.wk.Access.SpaceGuidesReading()
-					spacesReading = &sr
-				}
-				r = *spacesReading
-			}
-			text, err := tl.guideText(r, g, user, given)
+			text, _, err := tl.guidePage(g, user)
 			if err != nil {
 				return nil, err
 			}
-			if text != "" {
+			if text = strings.TrimSpace(text); text != "" {
 				sum := sha256.Sum256([]byte(text))
 				found = append(found, guide{g + ":" + hex.EncodeToString(sum[:])[:8], g, text, tl.wk.Access.GuideWhose(g, user)})
 			}
@@ -460,14 +392,11 @@ func guidesWhere(folder, slug string) string {
 }
 
 // guideIDLine: for read_page of a whole guide, its id, as reading it counts
-// as reading the guide. Not when it imports other pages, which the model
-// hasn't seen then.
+// as reading the guide. None where the guide's text is no longer content,
+// the text the model is shown: the id would be of one it hasn't seen.
 func (tl *Tools) guideIDLine(slug, content string, user asker.Asker) string {
 	for _, g := range tl.folderGuides(slug, user) {
-		if g.slug == slug {
-			if g.text != strings.TrimSpace(content) {
-				return "guide: yes; it imports other pages, read_guides shows it whole\n"
-			}
+		if g.slug == slug && g.text == strings.TrimSpace(content) {
 			under := guideFolder(slug)
 			if under == "" {
 				under = "the wiki"

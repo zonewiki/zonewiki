@@ -16,8 +16,7 @@ import (
 
 // The guides of a folder are its AGENTS.md and CLAUDE.md in any case, at
 // the top wiki-guide first; the folders holding one come the top first,
-// as a walk meets them; a line "@x.md" pulls in the page x of the guide's
-// folder, and one that leaves the wiki pulls nothing.
+// as a walk meets them.
 func TestGuidesAreFoundInTheStoreOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Pages) {
 		for _, rel := range []string{"main/wiki-guide.md", "main/CLAUDE.md", "main/a/b/AGENTS.md", "main/a-c/claude.md", "main/a/b/notes.md", "main/a/guide.md"} {
@@ -34,16 +33,6 @@ func TestGuidesAreFoundInTheStoreOnEveryStore(t *testing.T) {
 		}
 		if got, _, err := cn.GuidedFolders(access.AsUser("alice")); err != nil || !slices.Equal(got, []string{"main", "main/a/b", "main/a-c"}) {
 			t.Errorf("the guided folders: %v, %v", got, err)
-		}
-		file := cn.GuideFile("main/a/b/AGENTS")
-		if file != filepath.Join(cn.WikiRoot(), "main", "a", "b", "AGENTS.md") {
-			t.Errorf("the guide's file: %s", file)
-		}
-		if target, slug, ok := cn.GuidePull(file, "notes.md"); !ok || slug != "main/a/b/notes" || target != cn.GuideFile("main/a/b/notes") {
-			t.Errorf("a pull of notes.md: %s %s %v", target, slug, ok)
-		}
-		if _, _, ok := cn.GuidePull(file, "../../../../out.md"); ok {
-			t.Error("a pull out of the wiki pulls something")
 		}
 	})
 }
