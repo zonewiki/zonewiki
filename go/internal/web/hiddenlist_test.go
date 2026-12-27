@@ -17,17 +17,6 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// hiddenListTask: a wiki with a task "Write letter" of alice's in the list
-// team.
-func hiddenListTask(t *testing.T) (*Server, *access.Task) {
-	wk, sv := listTabsViewSetup(t)
-	var task *access.Task
-	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		task = wikitest.NewTask(ph, t, wk, "alice", "Write letter", false, "list", "team")
-	})
-	return sv, task
-}
-
 // unnamedLists: brokenPastWeb with three lists of bob's: herbs in the main
 // space, his own diary, left out of his My tasks, and dev's plum.
 func unnamedLists(t *testing.T) (*wiki.Wiki, func(user, target string) string) {

@@ -811,7 +811,7 @@ The dialog sends only what was changed (`changedParams`) to `POST /api/tasks/set
 `set` maps a setting to its new value, `""` taking it out; `was` is an embed's params as the dialog saw them.
 A body names one place: one naming several (`{inbox: true, all: true, …}`, `{list, mine: true, …}`) is refused (400) before anything is read (`namesOnePlace`), as a set of tabs naming several is (`namesOneTabSet`).
 So saving without a change writes nothing, and a param the dialog doesn't know stays as written.
-The server checks each value (`CheckEmbedSettings`: one word without `[`, `]` or a backtick; `view` a view, `group` one of `none`, `day`, `person`, `list`, `new` cleaned like tags, `keep` and `noshare` a yes, `home` `off`, `assignee` words of the filter; a list takes only its own settings, `ListSettingKeys`, an embed only an embed's, `EmbedSettingKeys`: `list` and `pin` are refused; no view takes `labels` nor `limit`, `MineSettingKeys`, `AllSettingKeys`).
+The server checks each value (`CheckEmbedSettings`: one word without `[`, `]` or a backtick; `view` a view, `group` one of `none`, `day`, `person`, `list`, `new` cleaned like tags, `keep` a yes, `home` `off`, `assignee` words of the filter; a list takes only its own settings, `ListSettingKeys`, an embed only an embed's, `EmbedSettingKeys`: `list` and `pin` are refused; no view takes `labels` nor `limit`, `MineSettingKeys`, `AllSettingKeys`).
 
 A set of tabs is sent whole: `tabs`, a list of `{name, open, filter, group, sort, limit}` as the registry keeps them (values text, `open` `"1"` or `true`), with `was_tabs`, the set as the page showed it (`data-tabs-*`; the default, Open alone, until one is saved).
 A body without `was_tabs`, or with something other than such a list in either, is refused (400).
@@ -3019,7 +3019,7 @@ A group's lists are in its folder's own registry, `<group>/_tasks/lists.json` (H
 
 That is a user's registry; the shared one has `all` (All tasks' settings) and `all_tabs` (everyone's, with Open) in place of `mine`, `inbox`, `order`, `mine_tabs` and `inbox_tabs`.
 
-Each list is one line: its name and its settings (`view`, `group`, `keep`, `new`, `noshare`, `home`), with `owners` where it has them, their values text as an embed writes them, a setting that isn't set no key.
+Each list is one line: its name and its settings (`view`, `group`, `keep`, `new`, `home`), with `owners` where it has them, their values text as an embed writes them, a setting that isn't set no key.
 Each tab is one line too: `name`, `open` (`"1"`, the Open entry) or `filter`, `group`, `sort`, `limit` (`EncodeTabs`), in the order the control shows them; the tabs keys come after the others, A–Z, as unknown keys do.
 So a list or a tab can be added or changed by hand in one line, and a commit shows the one that changed.
 A list's shared set of tabs, `tabs`, is the one part of its entry on lines of its own, a tab a line, so a commit shows the tab that changed.
