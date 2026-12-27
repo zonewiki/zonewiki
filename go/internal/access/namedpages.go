@@ -70,16 +70,25 @@ func (u Unsaid) Page(text string, seen []history.FileChange, shows func(rel stri
 			n.spaces = append(n.spaces, key)
 		}
 	}
-	named := func(text string) bool { return n.inPaths(text) || n.inLinks(text) || n.inHrefs(text) }
-	return !ok || mayBeCut(text) || named(text) || read != text && named(read)
+	return !ok || mayBeCut(text) || slices.ContainsFunc(slices.Compact([]string{text, read, unquoted(read)}), func(text string) bool {
+		return n.inPaths(text) || n.inLinks(text) || n.inHrefs(text)
+	})
+}
+
+// unquoted: text with a searched text in it as it was before a message
+// quoted it (`Replace "see\nmain/x"`, strconv.Quote), so that the letter of
+// an escape is no part of a name.
+func unquoted(text string) string {
+	return strings.NewReplacer(`\\`, `\`, `\n`, "\n", `\r`, "\n", `\t`, " ", `\"`, `"`, `\'`, "'", `\u00a0`, " ", `\xa0`, " ").Replace(text)
 }
 
 // mayBeCut: text may have been cut off within a name: it is as long as a
 // source or an assistant's summary is at most (history.SourceMax, or one
 // less where the cut left a space at its end; a message holds more than its
-// summary), or quotes a searched text cut off ("Replace \"main/how to…\"").
+// summary), or quotes a searched text cut off ("Replace \"main/how to…\"",
+// in single quotes in the messages of before 2026-10-26).
 func mayBeCut(text string) bool {
-	return utf8.RuneCountInString(text) >= history.SourceMax-1 || strings.Contains(text, `…"`)
+	return utf8.RuneCountInString(text) >= history.SourceMax-1 || strings.Contains(text, `…"`) || strings.Contains(text, "…'")
 }
 
 // pageNames: one question of Unsaid.Page.

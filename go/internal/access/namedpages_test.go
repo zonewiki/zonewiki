@@ -146,9 +146,15 @@ func TestATextNamesAHiddenPage(t *testing.T) {
 		// Cut off, maybe within a name: a searched text, a summary.
 		"Replace \"main/how to q…\" (MCP)":                                  true,
 		"Replace \"main/how to…\" (MCP): the rest… (MCP)":                   true,
+		"Replace 'main/how to q…' on 2 pages (MCP)":                         true, // as before 2026-10-26
 		"Replace \"main/plan\": the rest… (MCP)":                            false,
 		"Update main/plan: " + strings.Repeat("some word, ", 14) + "(MCP)":  false,
 		"Update main/plan: " + strings.Repeat("ü", 191) + " main/how (MCP)": true,
+		// A searched text of several lines, quoted.
+		`Replace "see\nmain/tagged" (MCP)`:                true,
+		`Replace "- a\r\n\tmain/how to quit\nmore" (MCP)`: true,
+		`Replace "see\u00a0main/tagged" (MCP)`:            true,
+		`Replace "see\nmain/plan\nand \"more\"" (MCP)`:    false,
 		// With an anchor.
 		"main/secret/plan#part":                             true,
 		"main/plan#a, main/secret/plan":                     true,
