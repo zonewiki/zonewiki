@@ -15,7 +15,7 @@ import (
 
 // Throttle slows a guesser of passwords (and MCP tokens) down. It counts
 // a client's wrong tries for each account they were for (a user's name;
-// "" for what names none: the wiki's one password, a token, a link): after
+// "" for what names none: a token, a link): after
 // free failures in a row for one account, each further try for it waits,
 // 1 minute, then doubling up to an hour, and a right try clears that
 // account's count, no other: signing in as oneself between guesses at
