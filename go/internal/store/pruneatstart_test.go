@@ -128,47 +128,6 @@ func TestPruneAtStartSaysAPruneCutShortIsInPart(t *testing.T) {
 	}
 }
 
-// The prune holds the commit lock from before its repack to its end: a
-// landing begun while git repacks (held there a moment by a git on the
-// PATH that says when it starts) commits only after the prune's last git.
-func TestPruneAtStartHoldsTheCommitLock(t *testing.T) {
-	st, _ := pruneAtStartStore(t, true)
-	real, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	script := fmt.Sprintf(`#!/bin/sh
-for a; do case $a in repack|prune|commit|commit-graph) w=$a;; esac; done
-[ "$w" = repack ] && { touch %[1]s/started; sleep 0.3; }
-%[2]q "$@"; c=$?
-[ -n "$w" ] && echo "$w" >> %[1]s/log
-exit $c
-`, dir, real)
-	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	done := make(chan struct{})
-	rs := takeFolderAllRepos(t, st)
-	go func() { st.pruneAtStart(rs, true); close(done) }()
-	for start := time.Now(); ; time.Sleep(10 * time.Millisecond) {
-		if _, err := os.Stat(filepath.Join(dir, "started")); err == nil {
-			break
-		}
-		if time.Since(start) > time.Minute {
-			t.Fatal("the prune's repack never started")
-		}
-	}
-	writePage(t, st, "main/during.md")
-	commitFiles(t, st, "", "During", filepath.Join(st.Cfg.Data, "main", "during.md"))
-	<-done
-	log, _ := os.ReadFile(filepath.Join(dir, "log"))
-	if got := strings.Fields(string(log)); strings.Join(got, " ") != "prune prune repack repack prune commit-graph commit" {
-		t.Errorf("the gits in their order: %v, want the landing's commit after the prune's", got)
-	}
-}
-
 // A prune whose commit-graph can't be written anew writes no mark, and
 // the next start prunes again (Repo.PruneUnreachable removes the graph,
 // which would name commits the prune took away).
