@@ -1190,7 +1190,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/mcp/mcpargs.go Tools.becameSlugged":             3, // after NameFor of the same name, in the space of deletedSlug's
 		"internal/mcp/mcpargs.go Tools.mcpPageSlug":               1, // part C: PageNamed before CanSee
 		"internal/mcp/mcpguides.go Tools.checkGuides":             1, // after ReadOnly (CanSee) of the same name
-		"internal/mcp/mcptools.go Tools.history":                  1, // after pageLog of the same name
+		"internal/mcp/mcptools.go Tools.pageHistory":              1, // after pageLog of the same name
 		"internal/mcp/mcpwrite.go Tools.restorePage":              2, // part C: the MCP doors
 		"internal/web/editweb.go Server.apiPageHash":              1, // its editor read (OtherAuthor), after refuseNamed and refusePage of the same name
 		"internal/web/editweb.go Server.frameEditor":              1, // the editor readEditAsked opened, after its refuseNamed

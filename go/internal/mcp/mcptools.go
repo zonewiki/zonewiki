@@ -433,7 +433,8 @@ func historyErr(err error) error {
 	return ToolErr("The history can't be read right now (Zonewiki's log says why); try again later.")
 }
 
-//zone:complex 23
+// history: the MCP tool history: one page's versions or what one of them
+// changed (pageHistory), without a slug the wiki's changes (wikiHistory).
 func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	if !tl.wk.Store.Cfg.Caps.History {
 		return "", noHistory()
@@ -457,6 +458,12 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 	if raw == "" {
 		return tl.wikiHistory(args, limit, user)
 	}
+	return tl.pageHistory(raw, version, limit, user)
+}
+
+// pageHistory: history of the page raw names: its versions, limit of them
+// at most, or what version changed ("": none asked for).
+func (tl *Tools) pageHistory(raw, version string, limit int, user asker.Asker) (string, error) {
 	slug, path, entries, err := tl.pageLog(raw, user)
 	if err != nil {
 		return "", err
@@ -471,6 +478,9 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 	if version != "" {
 		return tl.pageChange(slug, path, entries, version)
 	}
+	if unread != nil {
+		return "", unread
+	}
 	var rows []string
 	for _, e := range entries[:min(limit, len(entries))] {
 		rows = append(rows, fmt.Sprintf("%s | %s | +%d -%d | %s", e.Sha.ID.Short(), e.Time, e.Added, e.Deleted,
@@ -480,22 +490,30 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 	if len(rows) < len(entries) {
 		shown = fmt.Sprintf("%d of %d", len(rows), len(entries))
 	}
-	state := ""
-	if unread != nil {
-		return "", unread
-	} else if !there {
-		state = " (deleted: restore_page brings back a version)"
-	} else if held, ignored, _, ok := tl.wk.Shared.PageChange(slug+".md", path); !ok {
-		oplog.Logf("history of %s: git couldn't say whether its text is in a version", slug) // a note on the list alone: the list stays
-		state = " (whether its text now is in a version isn't known: git couldn't say)"
-	} else if ignored {
-		state = " (git ignores it (.gitignore), so its text now is in none of them, and no new ones are kept)"
-	} else if held {
-		state = " (it has changes not committed yet, newer than the first version listed)"
-	}
-	return "Versions of " + slug + state + ", newest first (" + shown + "); version | when | lines added and " +
+	return "Versions of " + slug + tl.textNowSaid(slug, path, there) + ", newest first (" + shown + "); version | when | lines added and " +
 		"removed | what (\"through …\" after it: written by an assistant). history with a version shows " +
 		"what it changed:\n" + strings.Join(rows, "\n"), nil
+}
+
+// textNowSaid: what pageHistory says of the text the page slug (its path)
+// has now beside its versions, "" where the newest has it: that the page
+// is deleted (not there), or that its text is in no version, or that git
+// couldn't say, a note on the list alone: the list stays.
+func (tl *Tools) textNowSaid(slug, path string, there bool) string {
+	if !there {
+		return " (deleted: restore_page brings back a version)"
+	}
+	held, ignored, _, ok := tl.wk.Shared.PageChange(slug+".md", path)
+	switch {
+	case !ok:
+		oplog.Logf("history of %s: git couldn't say whether its text is in a version", slug)
+		return " (whether its text now is in a version isn't known: git couldn't say)"
+	case ignored:
+		return " (git ignores it (.gitignore), so its text now is in none of them, and no new ones are kept)"
+	case held:
+		return " (it has changes not committed yet, newer than the first version listed)"
+	}
+	return ""
 }
 
 // noVersionsOf: history's refusal for raw where there is no page of that

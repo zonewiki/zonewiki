@@ -269,7 +269,8 @@ func TestAWriteGitIgnoresInEachSpaceSaysSo(t *testing.T) {
 
 // history of a page that is there and in no version says so and why, not
 // that there is none of that name; one with versions from before git
-// ignored it says that its text now is in none.
+// ignored it says that its text now is in none, one with a text not
+// committed yet that it is newer.
 func TestHistoryOfAPageInNoVersionSaysWhy(t *testing.T) {
 	wk := unversionedWiki(t, "drafts/\n")
 	wikitest.WritePageNow(t, wk, "main/loose", "# Loose\n")
@@ -283,6 +284,10 @@ func TestHistoryOfAPageInNoVersionSaysWhy(t *testing.T) {
 	ask("main/nosuch", "No history for")
 	ask("main/loose", "not committed yet")
 	ask("main/drafts/a", "git ignores it (.gitignore)")
+	unversionedCall(t, wk, "write_page", map[string]any{"slug": "main/open", "content": "# Open\n"})
+	ask("main/open", "Versions of main/open, newest first (all 1)")
+	wikitest.WritePageNow(t, wk, "main/open", "# Open\n\nmore\n")
+	ask("main/open", "Versions of main/open (it has changes not committed yet, newer than the first version listed), newest first (all 1)")
 	storetest.GitIn(t, wk.Store, "main", "rm", "-q", "--cached", "drafts/kept.md")
 	storetest.GitIn(t, wk.Store, "main", "commit", "-q", "-m", "Untrack")
 	ask("main/drafts/kept", "git ignores it (.gitignore)")

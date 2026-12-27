@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +14,8 @@ import (
 // The tools print a version by the first 7 of its hash, and with its store
 // where no page says it: the wiki-wide rows, not a page's own history or
 // restore_page's answer. (A store that is the whole wiki has no name to
-// print: TestOnSQLiteTheToolsPrintVersionsWithoutAStore.)
+// print: TestOnSQLiteTheToolsPrintVersionsWithoutAStore.) Of more versions
+// than the limit they say so.
 func TestVersionsPrintedByTheToolsNameTheirStore(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git commit ids")
 	wk := wikitest.ImportOpWiki(t) // with git, skipped without
@@ -36,6 +38,13 @@ func TestVersionsPrintedByTheToolsNameTheirStore(t *testing.T) {
 	wide, err := tl.history(storeReadsArgs(), "", alice)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for slug, want := range map[string]string{"main/p": "(1 of 2)", "": "newest first (1, the limit); "} {
+		args := storeReadsArgs("slug", slug)
+		args["limit"] = json.RawMessage("1")
+		if got, err := tl.history(args, "", alice); err != nil || !strings.Contains(got, want) || strings.Contains(got, first[:7]) {
+			t.Errorf("the history of %q, one row: %q, %v; want %q", slug, got, err, want)
+		}
 	}
 	restored, err := writeHeld(tl, (*Tools).restorePage, storeReadsArgs("slug", "main/p", "version", first+"@main"), "", alice)
 	if err != nil {
