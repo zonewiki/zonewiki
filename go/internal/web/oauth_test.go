@@ -74,6 +74,7 @@ func TestOAuthRedirects(t *testing.T) {
 	for uri, want := range map[string]bool{
 		"https://claude.ai/cb":                  true,
 		"https://claude.ai/cb/":                 false,
+		"https://claude.ai/CB":                  false,
 		"https://claude.ai:444/cb":              false, // only this computer's port is free
 		"https://claude.ai/cb?x=1":              false,
 		"http://localhost:3118/callback?x=1":    true,
@@ -81,6 +82,7 @@ func TestOAuthRedirects(t *testing.T) {
 		"http://localhost/callback?x=1":         true,
 		"http://localhost:60000/callback":       false,
 		"http://localhost:60000/other?x=1":      false,
+		"http://localhost:60000/callback/o?x=1": false,
 		"http://127.0.0.1:3118/callback?x=1":    false,
 		"https://localhost:3118/callback?x=1":   false,
 		"http://localhost:3118/callback?x=1#f":  false,
