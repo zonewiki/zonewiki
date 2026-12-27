@@ -121,6 +121,25 @@ func TestATextNamesAHiddenPage(t *testing.T) {
 		"~/bob/home/x":                                                  true,
 		"~/bob":                                                         true,
 		"Update main/plan: from main/secret/plan and main/tagged":       true,
+		// A name with spaces, whatever words it holds, and a text that goes on.
+		"Link to main/how to quit on main/plan":              true,
+		"Re-point links to main/how to quit":                 true,
+		"main/plan and main/how to quit #12":                 true,
+		"Undo 1234567: Update main/how to quit: #12":         true,
+		"main/how to quit (MCP)":                             true,
+		"Replace \"#main/how to quit\"":                      true,
+		"https://zone.example/page/main/how to quit#x":       true,
+		"Update main/how to quote":                           false,
+		"Move the folder main/edited/ in from another space": false,
+		// A markdown link from the folder of a file of the commit.
+		"see [x](how%20to%20quit.md), more":   true,
+		"[x](../main/how to quit.md#part)":    true,
+		"[x]( <how to quit.md>)":              true,
+		"[a](plan.md) and [x](./tagged.md)":   true,
+		"[x](tagged)":                         true,
+		"[x](tagged.md":                       true, // cut off
+		"[a](plan.md) and [b](x/page.md#c)":   false,
+		"[a](https://example.org/tagged?b=c)": false,
 		// With an anchor.
 		"main/secret/plan#part":                             true,
 		"main/plan#a, main/secret/plan":                     true,
@@ -139,8 +158,14 @@ func TestATextNamesAHiddenPage(t *testing.T) {
 	})
 }
 
-// A source is one address: a name in it may hold spaces. One that names no
-// hidden page is said, a list's too.
+// sourceOfLength: a source of n characters that names no page.
+func sourceOfLength(n int) string {
+	return "https://example.org/" + strings.Repeat("ü", n-len("https://example.org/"))
+}
+
+// A source is asked as a text is, but for one as long as a source may be:
+// it may have been cut off within a name. One that names no hidden page is
+// said, a list's too.
 func TestASourceNamesAHiddenPage(t *testing.T) {
 	t.Parallel()
 	ac := namedPagesAccess(t)
@@ -150,6 +175,9 @@ func TestASourceNamesAHiddenPage(t *testing.T) {
 		"main/how to quit":                         true,
 		"main/tagged for a bug":                    true,
 		"main/secret/plan#part":                    true,
+		"from main/how to quit for a bug":          true,
+		sourceOfLength(history.SourceMax):          true,
+		sourceOfLength(history.SourceMax - 1):      false,
 		"main/my page#x":                           false,
 		"main/my%20page#heading-2":                 false,
 		"main/page":                                false,

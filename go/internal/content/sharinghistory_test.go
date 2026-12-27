@@ -14,9 +14,9 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 )
 
-// sharingListsSaid: what the rows of Changes and of main/plan's history
+// sharingHistorySaid: what the rows of Changes and of main/plan's history
 // say to alice, and where the text of each is from.
-func sharingListsSaid(t *testing.T, cn *Content, sharing bool) (changes, log string) {
+func sharingHistorySaid(t *testing.T, cn *Content, sharing bool) (changes, log string) {
 	t.Helper()
 	alice := access.AsUser("alice")
 	for _, e := range plaintest.Must(cn.WikiChanges(alice, history.ChangesOf{Sharing: sharing}, 100)) {
@@ -35,7 +35,7 @@ func TestSharingNamesListsInTheHistory(t *testing.T) {
 	cn := importOpContent(t)
 	mustList(t, sharedtest.HoldPages(t, cn), cn, "alice", "layoffs", false)
 	pastContentWriteWikiFiles(t, cn, "Update main/plan: for #layoffs\n\nAssistant: Claude\nSource: https://zone.example/tasks?list=layoffs", "main/plan.md", "# Plan\n")
-	changes, log := sharingListsSaid(t, cn, true)
+	changes, log := sharingHistorySaid(t, cn, true)
 	row := "Update main/plan: for #layoffs | https://zone.example/tasks?list=layoffs\n"
 	if !strings.HasPrefix(changes, row) || !strings.HasPrefix(log, row) || !strings.Contains(changes, "Create list #layoffs | \n") {
 		t.Errorf("sharing, want %q and the list's own commit in:\n%s\n%s", row, changes, log)
@@ -107,6 +107,8 @@ func TestSharingNamesNoHiddenPageInTheHistory(t *testing.T) {
 		{"Update main/plan: from main/secret/plan", "", "Update main/plan", ""},
 		{"Update main/plan: from main/tagged", "", "Update main/plan", ""},
 		{"Update main/plan: from [[/main/secret/plan|a plan]]", "main/plan", "Update main/plan", "main/plan"},
+		{"Link to main/how to quit on main/plan", "", "Update main/plan", ""},
+		{"Update main/plan: see [x](how%20to%20quit.md)", "", "Update main/plan", ""},
 		{"Update main/plan: from main/other", "", "Update main/plan: from main/other", ""},
 	} {
 		page += "\nMore.\n"
@@ -119,7 +121,7 @@ func TestSharingNamesNoHiddenPageInTheHistory(t *testing.T) {
 			if sharing == false && strings.Contains(c.source, "r&d") {
 				continue // read as a name of the space d out of sharing mode
 			}
-			changes, log := sharingListsSaid(t, cn, sharing)
+			changes, log := sharingHistorySaid(t, cn, sharing)
 			if !strings.HasPrefix(changes, want+"\n") || !strings.HasPrefix(log, want+"\n") {
 				t.Errorf("sharing %v, %q from %q, want %q first in:\n%s\n%s", sharing, c.msg, c.source, want, changes, log)
 			}

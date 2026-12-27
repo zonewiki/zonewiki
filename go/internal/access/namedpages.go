@@ -50,17 +50,17 @@ func (ac *Access) historyKeeps() func(key string) bool {
 	return func(key string) bool { return keeps()(key) }
 }
 
-// Source: source, where a commit's text is from, isn't said: Page, asked
-// of it as written and as one address, whose name may hold spaces
-// ("main/how to quit#part").
+// Source: source, where a commit's text is from, isn't said: as Page has
+// it, or as it is so long that it may have been cut off within a name
+// (history.SourceMax; no more of it is kept).
 func (u Unsaid) Source(source string, seen []history.FileChange, shows func(rel string) bool) bool {
-	return u.Page(source, seen, shows) || u.Page(strings.ReplaceAll(source, " ", "%20"), seen, shows)
+	return u.Page(source, seen, shows) || !u.off && utf8.RuneCountInString(source) >= history.SourceMax
 }
 
 // Page: text names a page or folder the door doesn't show (shows, of a file
 // as it is now), so that it isn't said in sharing mode: by its path, in an
-// address or a wikilink, its escapes decoded or not. One that can't be
-// decoded is unsaid. A page that isn't there is one the door shows but for
+// address, a wikilink or a markdown link, its escapes decoded or not. One
+// that can't be decoded is unsaid. A page that isn't there is one the door shows but for
 // its folder. seen: the commit's files its reader sees, whose names are
 // read whole ("Update main/a, b" names no main/a), and in whose spaces a
 // bare link or path is read. Out of sharing mode nothing is asked.
@@ -76,7 +76,8 @@ func (u Unsaid) Page(text string, seen []history.FileChange, shows func(rel stri
 			n.spaces = append(n.spaces, key)
 		}
 	}
-	return !ok || n.inPaths(text) || n.inLinks(text) || read != text && (n.inPaths(read) || n.inLinks(read))
+	named := func(text string) bool { return n.inPaths(text) || n.inLinks(text) || n.inHrefs(text) }
+	return !ok || named(text) || read != text && named(read)
 }
 
 // pageNames: one question of Unsaid.Page.
@@ -115,21 +116,22 @@ func (n pageNames) inPaths(text string) bool {
 }
 
 // pathText: of text, which starts with the path w, what may be its name: up
-// to the next space, or w's end where that is further. In a URL (inURL) a
-// path of no place's ends at the space, or before it at the query, which
-// is no part of a page's address ("?" in a name is "%3F" there).
+// to its line's end, as a name may hold any words ("main/how to quit"), or
+// a "/" before a space, with which no name starts. In a URL (inURL) a path
+// of no place's ends at the space, or before it at the query, which is no
+// part of a page's address ("?" in a name is "%3F" there).
 func (n pageNames) pathText(text string, w place.StoreWord, inURL bool) string {
-	end := strings.IndexFunc(text, unicode.IsSpace)
-	if end < 0 {
-		end = len(text)
-	}
+	text, _, _ = strings.Cut(text, "\n")
 	if !inURL || n.places(w) {
-		return text[:max(end, len(w.Word))]
+		if end := strings.Index(text, "/ "); end >= 0 {
+			return text[:end+1]
+		}
+		return text
 	}
-	if query := strings.IndexAny(text[:end], "?#"); query >= 0 {
-		end = query
+	if end := strings.IndexFunc(text, func(r rune) bool { return unicode.IsSpace(r) || r == '?' || r == '#' }); end >= 0 {
+		return text[:end]
 	}
-	return text[:end]
+	return text
 }
 
 // places: w is a path of a place of the wiki's, or of a user's folder.
@@ -179,6 +181,28 @@ func (n pageNames) inLinks(text string) bool {
 	return false
 }
 
+// inHrefs: a markdown link in text leads to a page the door doesn't show,
+// read from the folder of each of the commit's files (one from the top is
+// inPaths'). One with no end counts too.
+func (n pageNames) inHrefs(text string) bool {
+	for _, href := range strings.Split(text, "](")[1:] {
+		if end := strings.LastIndex(href, ")"); end >= 0 {
+			href = href[:end] // a name may hold one: nameReadings cuts at each
+		}
+		href = strings.TrimLeft(href, " <")
+		if strings.HasPrefix(href, "/") || strings.HasPrefix(href, "http://") || strings.HasPrefix(href, "https://") {
+			continue
+		}
+		names := nameReadings(href)
+		for _, file := range n.files {
+			if slices.ContainsFunc(names, func(name string) bool { return n.hides(path.Join(path.Dir(file), name)) }) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // hides: the door doesn't show the page or folder name, decoded ("how%20to")
 // and cleaned ("main//secret", "main/x/../secret"), or too many were asked
 // of already (namesAsked); false for no place's.
@@ -207,6 +231,7 @@ func (n pageNames) hides(name string) bool {
 func nameReadings(text string) []string {
 	var out []string
 	add := func(name string) {
+		name = strings.TrimRight(name, " ")
 		cut := strings.TrimRightFunc(name, func(r rune) bool { return !place.PathNameRune(r) })
 		bare := strings.TrimRightFunc(name, func(r rune) bool { return r == '_' || !place.PathNameRune(r) })
 		out = append(out, slices.Compact([]string{name, cut, bare})...)
