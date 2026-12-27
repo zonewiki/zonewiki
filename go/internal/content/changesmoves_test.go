@@ -31,19 +31,22 @@ func changesMovesSaid(cn *Content, of history.ChangesOf, folders ...string) stri
 }
 
 // changesMovesWiki: alice moved a page of dev/secret/ into main, one of
-// main into dev/secret/ and one of dev's others into main; main/notes/l
-// links to those that came in.
+// main into dev/secret/, one of dev's others and the folder dev/f into
+// main; main/notes/l links to the pages that came in.
 func changesMovesWiki(t *testing.T) *Content {
 	t.Helper()
 	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("pw")+"\ngroups = dev\n")
 	storetest.GitOn(t, cn.Store)
-	accesstest.Land(t, cn.Access, "alice", "Fill dev", map[string]string{"dev/secret/in.md": "# Inwards\n", "dev/open.md": "# Openly\n"})
+	accesstest.Land(t, cn.Access, "alice", "Fill dev", map[string]string{"dev/secret/in.md": "# Inwards\n", "dev/open.md": "# Openly\n", "dev/f/a.md": "# A\n"})
 	accesstest.Land(t, cn.Access, "alice", "Fill main", map[string]string{"main/out.md": "# Outwards\n", "main/notes/l.md": "# Links\n\n[[/dev/secret/in]] [[/dev/open]]\n"})
 	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
 	for _, m := range [][2]string{{"dev/secret/in", "main/in"}, {"main/out", "dev/secret/out"}, {"dev/open", "main/open"}} {
 		if _, _, err := cn.RenamePageOp(ph, alice, m[0], m[1], "", yesTo(cn, alice, m[0], m[1])); err != nil {
 			t.Fatalf("move %s: %v", m[0], err)
 		}
+	}
+	if _, _, _, err := cn.MoveFolderOp(ph, alice, "dev/f", "main/f", "", folderYes(cn, alice, "dev/f", "main/f")); err != nil {
+		t.Fatalf("move dev/f: %v", err)
 	}
 	return cn
 }
@@ -79,31 +82,57 @@ func TestChangesLeaveOutAMoveWithAHiddenSideOnSQLiteToo(t *testing.T) {
 	}
 }
 
-// Where the pairings of the moves are gone (git), Changes in sharing mode
-// leaves out each part that made a page: where it came from isn't known.
-// A commit by hand in such words that made no page stays.
+// Where the pairings of the moves are gone (git), can't be read or name
+// another page, Changes in sharing mode leaves out each part that made a
+// page, a folder's too: where it came from isn't known. A commit by hand in
+// such words that made no page stays.
 func TestChangesLeaveOutAMoveInWithoutItsPairing(t *testing.T) {
 	if storetest.KeptWhole() {
 		t.Skip("a wiki kept in one store pairs no move")
 	}
-	cn := changesMovesWiki(t)
-	if err := os.RemoveAll(cn.StatePath("moves")); err != nil {
-		t.Fatal(err)
+	for name, spoil := range map[string]func(path string) error{
+		"missing":        os.Remove,
+		"corrupt":        func(path string) error { return os.WriteFile(path, []byte(`{"id":`), 0o600) },
+		"another page's": changesMovesOtherPairs,
+	} {
+		t.Run(name, func(t *testing.T) {
+			cn := changesMovesWiki(t)
+			for _, path := range plaintest.Must(filepath.Glob(cn.StatePath("moves", "*.json"))) {
+				if err := spoil(path); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if said := changesMovesSaid(cn, history.ChangesOf{}); strings.Count(said, "in from another space") != 4 {
+				t.Errorf("without sharing mode:\n%s", said)
+			}
+			if said := changesMovesSaid(cn, history.ChangesOf{Sharing: true}); strings.Contains(said, "in from another space") || !strings.Contains(said, "Fill dev") {
+				t.Errorf("in sharing mode:\n%s", said)
+			}
+			accesstest.Land(t, cn.Access, "alice", commitwords.FolderMovedHere.Words("main/edited"), map[string]string{"main/notes/l.md": "# Links\n"})
+			accesstest.Land(t, cn.Access, "alice", commitwords.FolderMovedHere.Words("main/uploads"), map[string]string{"main/_assets/p.png": "png"})
+			said := changesMovesSaid(cn, history.ChangesOf{Sharing: true})
+			for _, folder := range []string{"main/edited", "main/uploads"} {
+				if !strings.Contains(said, folder) {
+					t.Errorf("in sharing mode the commit by hand of %s isn't told:\n%s", folder, said)
+				}
+			}
+		})
 	}
-	if said := changesMovesSaid(cn, history.ChangesOf{}); strings.Count(said, "in from another space") != 3 {
-		t.Errorf("without sharing mode:\n%s", said)
+}
+
+// changesMovesOtherPairs: the pairing file at path made to name another
+// page's move, the rest kept.
+func changesMovesOtherPairs(path string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
 	}
-	if said := changesMovesSaid(cn, history.ChangesOf{Sharing: true}); strings.Contains(said, "in from another space") || !strings.Contains(said, "Fill dev") {
-		t.Errorf("in sharing mode:\n%s", said)
+	var p store.MovePairing
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
 	}
-	accesstest.Land(t, cn.Access, "alice", commitwords.FolderMovedHere.Words("main/edited"), map[string]string{"main/notes/l.md": "# Links\n"})
-	accesstest.Land(t, cn.Access, "alice", commitwords.FolderMovedHere.Words("main/uploads"), map[string]string{"main/_assets/p.png": "png"})
-	said := changesMovesSaid(cn, history.ChangesOf{Sharing: true})
-	for _, folder := range []string{"main/edited", "main/uploads"} {
-		if !strings.Contains(said, folder) {
-			t.Errorf("in sharing mode the commit by hand of %s isn't told:\n%s", folder, said)
-		}
-	}
+	p.Pairs = [][2]string{{"dev/other.md", "main/other.md"}}
+	return os.WriteFile(path, plaintest.Must(json.Marshal(p)), 0o600)
 }
 
 // A later commit that carries the id of a move from a folder not for

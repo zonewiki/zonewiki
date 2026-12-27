@@ -180,10 +180,11 @@ func oneSetSwapsAfter(cn *Pages, to *people.Settings, shown func(sha, path strin
 	}, swapped
 }
 
-// A page's log in sharing mode tells no commit's message when the settings
-// are swapped between two of its files, each set hiding the other one, nor
-// when the page itself is hidden by the set put in effect after the door
-// asked for it.
+// A page's log tells no commit's message when the settings are swapped
+// between two of its files, each set hiding the other one (asked here by
+// what is for sharing, which a set changes most plainly), nor in sharing
+// mode when the page itself is hidden by the set put in effect after the
+// door asked for it.
 func TestAPagesLogIsWorkedOutOfOneSet(t *testing.T) {
 	t.Parallel()
 	const message = "Secret merger plan"

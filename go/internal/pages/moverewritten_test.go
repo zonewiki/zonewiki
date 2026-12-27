@@ -1,8 +1,7 @@
 package pages
 
 // A move whose page's own text changes with it (its links re-pointed) is
-// a move to the history of every store, so its row says so where its
-// summary may not be told.
+// a move to the history of every store, so its row says so.
 
 import (
 	"path/filepath"
@@ -16,8 +15,8 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// moveRewrittenSummary: a summary sharing mode doesn't tell, where
-// main/secret/ is not for sharing.
+// moveRewrittenSummary: a summary that names a page of main/secret/, which
+// is not for sharing.
 const moveRewrittenSummary = ": as main/secret/plan says"
 
 // moveRewrittenPage: a page whose text its move changes: it links to
@@ -50,7 +49,7 @@ func moveRewrittenRow(t *testing.T, cn *Pages, user string, sharing bool, slug s
 }
 
 // A move within a space and one to another, sharing off and on: the
-// rename is told, in sharing mode without its summary, in the words of
+// rename is told, with its summary, in the words of
 // one commit (a store that keeps both ends) or of a part of it; and the
 // store itself says what moved, as Changes asks it.
 func TestAMoveThatRewritesItsPageIsToldAsAMoveOnEveryStore(t *testing.T) {
@@ -72,11 +71,10 @@ func TestAMoveThatRewritesItsPageIsToldAsAMoveOnEveryStore(t *testing.T) {
 				}
 			}
 			for slug, said := range want {
-				if e, _ := moveRewrittenRow(t, cn, "alice", false, slug); e.Msg != said+summary {
-					t.Errorf("%s's history: %q, want %q", slug, e.Msg, said+summary)
-				}
-				if e, _ := moveRewrittenRow(t, cn, "alice", true, slug); e.Msg != said {
-					t.Errorf("%s's history in sharing mode: %q, want %q", slug, e.Msg, said)
+				for _, sharing := range []bool{false, true} {
+					if e, _ := moveRewrittenRow(t, cn, "alice", sharing, slug); e.Msg != said+summary {
+						t.Errorf("%s's history, sharing %v: %q, want %q", slug, sharing, e.Msg, said+summary)
+					}
 				}
 			}
 		}
@@ -88,27 +86,24 @@ func TestAMoveThatRewritesItsPageIsToldAsAMoveOnEveryStore(t *testing.T) {
 }
 
 // The other end of such a move is named to no one who doesn't see it: one
-// in a folder hidden when sharing, in a private space, or in a space its
-// reader isn't in, at the end they see.
+// in a private space, or in a space its reader isn't in, at the end they
+// see.
 func TestAMoveThatRewritesItsPageNamesNoEndUnseenOnEveryStore(t *testing.T) {
 	moveTopOnEveryStore(t, func(t *testing.T, wiki func(t *testing.T, pages map[string]string) *Pages) {
-		froms := []string{"main/tohid", "main/secret/fromhid", "main/topriv", "~/alice/home/frompriv", "main/todev", "dev/fromdev"}
+		froms := []string{"main/topriv", "~/alice/home/frompriv", "main/todev", "dev/fromdev"}
 		pages := map[string]string{moveTopFrom + "/j": "# J\n"}
 		for _, from := range froms {
 			pages[from] = moveRewrittenPage(from)
 		}
 		cn := wiki(t, pages)
 		ph := sharedtest.HoldPages(t, cn)
-		for i, to := range []string{"main/secret/unseen1", "main/shown1", "~/alice/home/unseen2", "main/shown2", "dev/unseen3", "main/shown3"} {
+		for i, to := range []string{"~/alice/home/unseen2", "main/shown2", "dev/unseen3", "main/shown3"} {
 			moveRewrittenMove(t, cn, ph, froms[i], to)
 		}
-		cn.Current.Store(noshareSwapTo(cn, []string{"main/secret/"}))
 		for _, c := range []struct {
 			user, slug, never string
 			sharing           bool
 		}{
-			{"alice", "main/tohid", "secret", true},
-			{"alice", "main/shown1", "secret", true},
 			{"bob", "main/topriv", "alice/home", false},
 			{"bob", "main/topriv", "alice/home", true},
 			{"bob", "main/shown2", "alice/home", false},

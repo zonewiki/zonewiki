@@ -786,7 +786,6 @@ Task lists are named as ever, whosever space they are in: in the list switcher o
 
 Users and spaces are named as ever too, a name being no content: in the sidebar and its menus, in search's Where, on `/spaces`, the private ones included, in the people to assign a task to and By person, in the editors' `@` completion, in whose edits a page has not saved yet and who is editing it, and in what an upload is refused with.
 The ⋯ menu alone has no **Move to space…** then, whose question may name pages (`shareOffer` in `go/internal/web/views.go`; **Make shared…** stays).
-A page not for sharing isn't named in Changes or a page's history by the message or source of a commit that changed others (Changes in `docs/spec/rendering.md`).
 A refusal of the tasks' API, of Undo in Changes, of Restore in Deleted Pages, of a commit in Uncommitted Changes and of an upload reads the same with sharing mode on and off: it names the user, the space, the task list or the tag it is about, since names are no content.
 Two things stay unsaid while sharing: why Changes couldn't undo (`undo_refused`), as its reason may name a page, and which file not for sharing Commit All couldn't commit (Pages not for sharing, below).
 
@@ -810,7 +809,7 @@ A page with no file (a deleted one in Changes) has no tags to read: only a nosha
 A page at a name every store refuses whatever the name rules say (`storage.CleanRel`: `lost+found` at the wiki's top, a `.git` folder) is one the store won't read: it counts as noshare.
 
 - Such a page's view, editor, history, revisions and diffs (`/diff`, `/diff-uncommitted`) show "Hidden page" (`hiddenPageView()`: neither title nor text, no trail stop);
-- the history of a page shown now, once kept where it wasn't for sharing (moved out of a noshare folder), keeps each version from there with its time and author, but calls it Edited, the move out too and every older version, wherever the page was then: neither an old name nor that there was one is told (`hiddenFrom` in `go/internal/pages/pagelog.go`; a page moved in from a space you don't see reads Edited too, as does one whose move's other side can't be found); its diff says the same; a page once hidden by its tag alone is shared with its history when the tag is taken off;
+- the history of a page shown now reads as out of sharing mode, from wherever the page came: a version from a noshare folder keeps its message, and a move out of there names the old name;
 - `/api/page-preview` 404s (a link's preview card, `?card=1` and `/api/tasks/<id>/card`, for every page and task in sharing mode: `docs/spec/routes.md`);
 - search (`doSearch`: `/api/search`, `/search`, Notes filter), `/api/pages`, `/api/pages-list`, Notes list, Deleted Pages, the uncommitted list, Backlinks, Links to and Related leave them out, and Changes every commit that changed one, or that is one repository's part of a move from or to one;
 - a wikilink to one renders as its words without the link (`<span class="wikilink-hidden">`).

@@ -109,7 +109,7 @@ func WithTrailers(message commitwords.Subject, lines []string) commitwords.Subje
 
 // SourceMax: how long a write's source may be, in characters, and an
 // assistant's summary: a longer one is cut off there, so one of that length
-// may end within a word (access's HideSourceNames and Unsaid.Page).
+// may end within a word (access's HideSourceNames).
 const SourceMax = 200
 
 // OnOneLine: s on one line, without control characters, at most max characters.

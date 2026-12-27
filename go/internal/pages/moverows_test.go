@@ -77,38 +77,27 @@ func TestMoveRowPerReader(t *testing.T) {
 		"bob":   commitwords.PageMovedOut.Words("main/a"),
 	} {
 		m := history.CommitMarkOfMessage(movedAcrossHeadOf(t, pg, "main", e.Sha))
-		if got := pg.CommitSaid(access.AsUser(user), pg.ShownAt(pg.PastSeer(access.AsUser(user)), false), e.Sha, e.Msg, &m, split, nil, &Renames{}, pg.PagesUnsaid(false)); !strings.HasPrefix(got, want) || m.Move == "" {
+		if got := pg.CommitSaid(access.AsUser(user), pg.ShownAt(pg.PastSeer(access.AsUser(user)), false), e.Sha, e.Msg, &m, split, nil, &Renames{}); !strings.HasPrefix(got, want) || m.Move == "" {
 			t.Errorf("%s told main's part %q, mark %+v; want %q, the move's id kept", user, got, m, want)
 		}
 	}
 }
 
-// The summary of a move whose both sides its reader sees goes with it
-// where it names a page sharing mode hides, and stays otherwise.
-func TestMoveRowSummaryInSharingMode(t *testing.T) {
+// A summary after the words of a move's part stays, for a reader who sees
+// both sides.
+func TestMoveRowKeepsItsSummary(t *testing.T) {
 	pg := movedAcrossWiki(t, map[string]string{"main/a": "# A\n"})
 	moveRowsMoveA(t, pg)
-	pg.Settings().NoshareFolder = []string{"main/secret/"}
 	alice := access.AsUser("alice")
-	log, err := pg.PageLog(alice, true, filepath.Join(pg.Cfg.Data, "dev", "a.md"))
-	if err != nil || len(log) == 0 {
-		t.Fatalf("dev/a's history: %v, %v", log, err)
+	log := must(pg.PageLog(alice, false, filepath.Join(pg.Cfg.Data, "dev", "a.md")))
+	if len(log) == 0 {
+		t.Fatal("dev/a has no history")
 	}
-	e, moved := log[0], commitwords.PageMovedFrom.Words("main/a")
+	m := history.CommitMarkOfMessage(movedAcrossHeadOf(t, pg, "dev", log[0].Sha))
 	split := history.CommitSplit{Seen: []history.FileChange{{Path: "dev/a.md", Kind: 'A'}}}
-	for _, c := range []struct {
-		summary, want string
-		sharing       bool
-	}{
-		{": from main/secret/plan", moved + ": from main/secret/plan", false},
-		{": from main/secret/plan", moved, true},
-		{": for the team", moved + ": for the team", true},
-	} {
-		m := history.CommitMarkOfMessage(movedAcrossHeadOf(t, pg, "dev", e.Sha))
-		msg := commitwords.PageMovedHere.Words("dev/a") + c.summary
-		if got := pg.CommitSaid(alice, pg.ShownAt(pg.PastSeer(alice), c.sharing), e.Sha, msg, &m, split, nil, &Renames{}, pg.PagesUnsaid(c.sharing)); got != c.want {
-			t.Errorf("sharing %v: %q reads %q, want %q", c.sharing, msg, got, c.want)
-		}
+	msg, want := commitwords.PageMovedHere.Words("dev/a")+": for the team", commitwords.PageMovedFrom.Words("main/a")+": for the team"
+	if got := pg.CommitSaid(alice, pg.ShownAt(pg.PastSeer(alice), false), log[0].Sha, msg, &m, split, nil, &Renames{}); got != want {
+		t.Errorf("%q reads %q, want %q", msg, got, want)
 	}
 }
 
@@ -260,27 +249,6 @@ func TestMoveRowFolderSaysHowManyNoLink(t *testing.T) {
 		}
 		if label := history.VersionLabel(log[0], log); label != "Move 2 pages" || log[0].Across != (history.MovedAcross{}) {
 			t.Errorf("alice reads %s's newest row %q (%q), link %+v; want \"Move 2 pages\", no link", path, label, log[0].Msg, log[0].Across)
-		}
-	}
-}
-
-// In sharing mode a page's History names no page that isn't shared: alice
-// renamed main/a, tagged noshare, to main/b in one store; sharing her
-// screen she reads at main/a the words of one who doesn't see main/b,
-// no name of it; without sharing, the rename.
-func TestMoveRowSharingRenameToNosharePage(t *testing.T) {
-	pg := movedAcrossWiki(t, map[string]string{"main/a": "---\ntags: [noshare]\n---\n# A\n"})
-	alice := access.AsUser("alice")
-	if _, _, err := pg.RenamePageOp(sharedtest.HoldPages(t, pg), alice, "main/a", "main/b", "", yesTo(pg, alice, "main/a", "main/b")); err != nil {
-		t.Fatal(err)
-	}
-	for _, sharing := range []bool{false, true} {
-		log, err := pg.PageLog(alice, sharing, filepath.Join(pg.Cfg.Data, "main", "a.md"))
-		if err != nil || len(log) == 0 {
-			t.Fatalf("PageLog(alice, %v, main/a.md): %v", sharing, err)
-		}
-		if names := strings.Contains(log[0].Msg, "main/b"); names == sharing {
-			t.Errorf("alice, sharing %v, reads main/a's newest row %q (%q)", sharing, history.VersionLabel(log[0], log), log[0].Msg)
 		}
 	}
 }

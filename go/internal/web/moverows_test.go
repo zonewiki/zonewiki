@@ -92,14 +92,12 @@ func TestMoveRowAtDoorsNoNameForUnseenSideOnSQLiteToo(t *testing.T) {
 	}
 }
 
-// In sharing mode a row names the other side of a move only where that
-// side shows too: alice moved dev/s, tagged noshare, to ops/s, and ops/t
-// to dev/t, ops a noshare folder, and renamed dev/r, tagged noshare, to
-// dev/q in one store. Sharing her screen she reads at dev/s the one-sided
-// words, no name of ops's and no link to it, at dev/t, which came from
-// where it wasn't shared, that it was edited, and at dev/r no name of
-// dev/q; Changes has none of the three.
-func TestMoveRowSharingNoNameOfNoshareSideOnSQLiteToo(t *testing.T) {
+// In sharing mode a page's history says of a move what it says out of it,
+// also where the other side isn't for sharing: alice moved dev/s, tagged
+// noshare, to ops/s, and ops/t to dev/t, ops a noshare folder, and renamed
+// dev/r, tagged noshare, to dev/q in one store. Changes has none of the
+// three.
+func TestMoveRowSharingInHistoryNotInChangesOnSQLiteToo(t *testing.T) {
 	t.Parallel()
 	d := linksDoorsWikiToo(t, map[string]string{"dev/s": "---\ntags: [noshare]\n---\n# S\n", "ops/t": "# T\n", "dev/r": "---\ntags: [noshare]\n---\n# R\n"})
 	storetest.GitOn(t, d.wk.Store)
@@ -114,9 +112,9 @@ func TestMoveRowSharingNoNameOfNoshareSideOnSQLiteToo(t *testing.T) {
 	d.wk.Store.Settings().NoshareFolder = []string{"ops/"}
 	cookie := gateSession(t, d.wk, "alice").String() + "; " + sharingCookie + "=1"
 	for target, has := range map[string][]string{
-		"/history/dev/s": moveRowSays([]string{"Moved to another space"}, []string{"Moved “dev/s” out of this space"}),
-		"/history/dev/t": {"Edited"},
-		"/history/dev/r": nil,
+		"/history/dev/s": moveRowSays([]string{"Moved to “ops/s”"}, []string{"Renamed to “ops/s”"}),
+		"/history/dev/t": moveRowSays([]string{"Moved from “ops/t”"}, []string{"Renamed from “ops/t”"}),
+		"/history/dev/r": {"Renamed to “dev/q”"},
 		"/changes":       nil,
 	} {
 		w := gatesDo(t, d.h, "GET", "localhost", target, http.Header{"Cookie": {cookie}}, nil)
@@ -130,11 +128,10 @@ func TestMoveRowSharingNoNameOfNoshareSideOnSQLiteToo(t *testing.T) {
 				t.Errorf("alice's %s, sharing, doesn't say %q", target, s)
 			}
 		}
-		hidden := []string{"ops/s", "ops/t", "dev/q", "Moved in from", "Move the page dev/"}
-		if target == "/changes" {
-			hidden = append(hidden, "Moved “dev/")
+		if target != "/changes" {
+			continue
 		}
-		for _, s := range hidden {
+		for _, s := range []string{"ops/s", "ops/t", "dev/q", "Moved in from", "Move the page dev/", "Moved “dev/"} {
 			if i := strings.Index(body, s); i >= 0 {
 				t.Errorf("alice's %s, sharing, says %s: %s", target, s, body[max(0, i-200):min(len(body), i+50)])
 			}

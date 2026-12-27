@@ -56,8 +56,8 @@ func asWrittenRow(t *testing.T, cn *Pages, user string, sharing bool, page strin
 }
 
 // By hand, bob, in main alone, reads the page and the list of dev's it
-// names, its source too, also beside a file no one is shown. A visitor,
-// and bob in sharing mode, read Zonewiki's words for them.
+// names, its source too, also beside a file no one is shown, in sharing
+// mode as out of it. A visitor reads Zonewiki's words for them.
 func TestAHandMadeCommitIsAsWrittenInAPagesHistory(t *testing.T) {
 	cn := asWrittenWiki(t)
 	accesstest.GitCommitInMain(t, cn.Access, asWrittenHand, asWrittenMarked, "a.md")
@@ -73,8 +73,8 @@ func TestAHandMadeCommitIsAsWrittenInAPagesHistory(t *testing.T) {
 		{"alice", false, "a.md", asWrittenSubject, asWrittenSource},
 		{"bob", false, "a.md", asWrittenSubject, asWrittenSource},
 		{"bob", false, "b.md", asWrittenSubject, asWrittenSource},
-		{"bob", true, "a.md", "Create main/a", "a private page"},
-		{"bob", true, "b.md", "Create main/b", ""},
+		{"bob", true, "a.md", asWrittenSubject, asWrittenSource},
+		{"bob", true, "b.md", asWrittenSubject, asWrittenSource},
 		{store.Visitor, false, "a.md", hidden, asWrittenTold},
 		{store.Visitor, false, "b.md", "Create main/b", ""},
 	} {
@@ -178,7 +178,7 @@ func TestAHandMadeCommitOfUnknownFilesIsNotAsWritten(t *testing.T) {
 	for unknown, source := range map[bool]string{false: asWrittenSource, true: ""} {
 		m := history.CommitMark{Source: asWrittenSource}
 		split := history.CommitSplit{Seen: []history.FileChange{{Path: "main/a.md", Kind: 'A'}}, Unknown: unknown, AsWritten: true}
-		got := cn.CommitSaid(bob, cn.ShownAt(cn.PastSeer(bob), false), row.Sha, asWrittenSubject, &m, split, nil, &Renames{}, cn.PagesUnsaid(false))
+		got := cn.CommitSaid(bob, cn.ShownAt(cn.PastSeer(bob), false), row.Sha, asWrittenSubject, &m, split, nil, &Renames{})
 		if (got == asWrittenSubject) == unknown || m.Source != source {
 			t.Errorf("files unknown %v: bob reads %q from %q", unknown, got, m.Source)
 		}

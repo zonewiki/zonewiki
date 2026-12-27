@@ -86,14 +86,13 @@ func (cn *Content) changesOnce(past *access.PastSeer, of history.ChangesOf, limi
 	if err != nil {
 		return nil, err
 	}
-	shown = pages.AskedOnce(shown)
-	unsaid := cn.PagesUnsaid(of.Sharing)
-	splits, asks := changesSplits(past, entries, of, shown, unsaid)
+	told := pages.AskedOnce(cn.ShownAt(past, false)) // sharing mode changes no word
+	splits, asks := changesSplits(past, entries, of)
 	rn := cn.renamesOf(asks)
 	for i := range entries {
 		e := &entries[i]
 		hidden := changeHiddenPaths(past, e)
-		e.Msg = cn.CommitSaid(user, shown, e.Sha, e.Msg, &e.CommitMark, splits[i], hidden, rn, unsaid)
+		e.Msg = cn.CommitSaid(user, told, e.Sha, e.Msg, &e.CommitMark, splits[i], hidden, rn)
 	}
 	return entries, nil
 }
@@ -116,12 +115,10 @@ func watchedSee(w shared.Watched, shown func(sha, path string) bool) func(sha, p
 }
 
 // changesSplits: each listed commit's files split by what the reader of
-// past sees, and the commits whose renames are asked (history.AsksRenames,
-// and those whose message isn't told, as CommitSaid asks: unsaid, shown).
-func changesSplits(past *access.PastSeer, entries []history.LogEntry, of history.ChangesOf, shown func(sha, path string) bool, unsaid access.Unsaid) ([]history.CommitSplit, []storage.VersionAt) {
+// past sees, and the commits whose renames are asked (history.AsksRenames).
+func changesSplits(past *access.PastSeer, entries []history.LogEntry, of history.ChangesOf) ([]history.CommitSplit, []storage.VersionAt) {
 	splits := make([]history.CommitSplit, len(entries))
 	var asks []storage.VersionAt
-	now := func(rel string) bool { return shown("", rel) }
 	for i, e := range entries {
 		// What the log asked already isn't asked again: a listed file is
 		// one user sees, and one the log's see didn't take is one they
@@ -135,7 +132,7 @@ func changesSplits(past *access.PastSeer, entries []history.LogEntry, of history
 				known[c.Path] = false
 			}
 		}
-		if splits[i] = splitOf(past, of.Sharing, e, known); splits[i].AsksRenames() || unsaid.Page(e.Msg, splits[i].Seen, now) {
+		if splits[i] = splitOf(past, e, known); splits[i].AsksRenames() {
 			asks = append(asks, e.Sha)
 		}
 	}
@@ -144,9 +141,9 @@ func changesSplits(past *access.PastSeer, entries []history.LogEntry, of history
 
 // splitOf: the files of the listed commit e split by what the reader of
 // past sees (known: what is known already), and whether they read it as
-// written (sharing: in sharing mode).
-func splitOf(past *access.PastSeer, sharing bool, e history.LogEntry, known map[string]bool) history.CommitSplit {
-	return pages.SplitSeen(seenAt(past), string(e.Sha.ID), allChanges(e), known, pages.AsWritten(past, sharing, e.Sha.Store, e.Author, e.Email))
+// written.
+func splitOf(past *access.PastSeer, e history.LogEntry, known map[string]bool) history.CommitSplit {
+	return pages.SplitSeen(seenAt(past), string(e.Sha.ID), allChanges(e), known, pages.AsWritten(past, e.Sha.Store, e.Author, e.Email))
 }
 
 // allChanges: every file of e's commit, with what it did to each: those
@@ -196,7 +193,7 @@ func (cn *Content) changesKept(past *access.PastSeer, of history.ChangesOf, show
 		}
 		// Who made it through what, with whom and its source, as
 		// CommitSaid tells them: none of a commit told in Zonewiki's words.
-		if (of.Assistant || of.Via != "" || of.Outside || of.By != "") && splitOf(past, of.Sharing, e, nil).Told() {
+		if (of.Assistant || of.Via != "" || of.Outside || of.By != "") && splitOf(past, e, nil).Told() {
 			e.CommitMark = history.CommitMark{}
 		}
 		return of.Takes(e.Author, e.CommitMark)

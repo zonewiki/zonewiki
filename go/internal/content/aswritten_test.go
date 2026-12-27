@@ -66,9 +66,9 @@ func asWrittenWant(t *testing.T, cn *Content, user string, of history.ChangesOf,
 }
 
 // Changes tells a hand-made commit as a page's history does: as written to
-// bob, in main alone, in Zonewiki's words to a visitor and in sharing mode.
+// bob, in main alone, in sharing mode too, in Zonewiki's words to a visitor.
 // Beside a file no one is shown it is written out to bob too, and that file
-// listed to no one. What Zonewiki wrote keeps dev's list from bob.
+// listed to no one; in sharing mode that commit is left out. What Zonewiki wrote keeps dev's list from bob.
 func TestAHandMadeCommitIsAsWrittenInChanges(t *testing.T) {
 	cn := asWrittenWiki(t)
 	accesstest.GitCommitInMain(t, cn.Access, asWrittenHand, asWrittenMarked, "a.md")
@@ -83,7 +83,7 @@ func TestAHandMadeCommitIsAsWrittenInChanges(t *testing.T) {
 	asWrittenWant(t, cn, "alice", history.ChangesOf{}, map[string][2]string{
 		"main/a.md": written, "main/c.md": {"Update main/c for #hiring"}})
 	asWrittenWant(t, cn, "bob", history.ChangesOf{Sharing: true}, map[string][2]string{
-		"main/a.md": {"Create main/a", "a private page"}, "main/b.md": {}})
+		"main/a.md": written, "main/b.md": {}})
 	asWrittenWant(t, cn, store.Visitor, history.ChangesOf{}, map[string][2]string{
 		"main/a.md": {hidden, asWrittenTold}, "main/b.md": {"Create main/b"}})
 	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser("bob"), history.ChangesOf{}, 100)) {

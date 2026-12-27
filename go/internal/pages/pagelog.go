@@ -20,7 +20,6 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
@@ -157,20 +156,17 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 // as much as pages. Every door that shows a commit's words asks it
 // (WikiChanges, PageLog).
 // A part of a move across stores (its pairing: movePartOf) names the
-// other side's name only to a reader the door shows it to there (shown:
-// ShownAt, of the door's reader and mode): they read
+// other side's name only to a reader who sees it there (shown: ShownAt,
+// out of sharing mode: that mode changes no word): they read
 // "Moved to “dev/a”" in the row of the store the page left, "Moved from
 // “main/a”" in the one it came to, the mark's Across the link to the
 // other side; anyone else the part's own words, of their side alone (as
 // written, or partSaid's "Moved “a” out of this space", "Moved in from
 // another space").
-// In sharing mode a message or source that names a page the door doesn't
-// show now (unsaid) isn't told: the message reads Zonewiki's words, the
-// source "a private page".
 // What decides an undo of the commit (its mark's Move, Step and
 // SequenceUnreadable, read from its message) is kept whatever is
 // cleared for the reader.
-func (pg *Pages) CommitSaid(user access.Asker, shown func(sha, path string) bool, v storage.VersionAt, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *Renames, unsaid access.Unsaid) string {
+func (pg *Pages) CommitSaid(user access.Asker, shown func(sha, path string) bool, v storage.VersionAt, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *Renames) string {
 	if split.AsWritten && !split.Told() {
 		return msg
 	}
@@ -181,23 +177,16 @@ func (pg *Pages) CommitSaid(user access.Asker, shown func(sha, path string) bool
 	mv := pg.movePartOf(shown, v, *m)
 	across := mv.acrossSeen(split.Seen)
 	rest, ownWords := commitwords.MovedAcrossRest(msg)
-	namesPage := false
 	if !split.Told() {
-		now := func(rel string) bool { return shown("", rel) }
-		namesPage = unsaid.Page(msg, split.Seen, now)
-		if unsaid.Page(m.Source, split.Seen, now) {
-			m.Source = place.HiddenAs("")
-		} else {
-			m.Source = pg.HideSourceNames(user, m.Source, seen...)
-		}
-		if !namesPage && (!ownWords || len(across) == 0) {
+		m.Source = pg.HideSourceNames(user, m.Source, seen...)
+		if !ownWords || len(across) == 0 {
 			return pg.HideCommitNames(user, v, msg, unlisted, seen...)
 		}
 	}
 	said := pg.partSaid(v, split.Seen, rn, mv)
 	if split.Told() {
 		*m = untold(*m)
-	} else if !namesPage { // sees all of it, and where it went or came from
+	} else { // sees all of it, and where it went or came from
 		said += pg.HideCommitNames(user, v, rest, unlisted, seen...)
 	}
 	m.Across = mv.link(across)
@@ -253,8 +242,7 @@ func (pg *Pages) movePartOf(shown func(sha, path string) bool, v storage.Version
 // (PageMovedHere, FolderMovedHere) whose pairing isn't found, can't be
 // read or doesn't name it: where it came from isn't known to be shown. A
 // later commit carrying the move's id that edits a page is no part of it.
-// For sharing mode alone: a page's history and Changes (content's
-// changesKept).
+// For Changes in sharing mode alone (content's changesKept).
 func (pg *Pages) PartUnshown(shown func(sha, path string) bool, v storage.VersionAt, msg string, m history.CommitMark, files []history.FileChange) bool {
 	mv := pg.movePartOf(shown, v, m)
 	paired := map[string]bool{} // the new names
@@ -385,7 +373,7 @@ func (pg *Pages) ShownAt(past *access.PastSeer, sharing bool) func(sha, path str
 
 // AsWritten: the reader of past reads the commit of the store key, by
 // author at email (as an entry of its log has them), as written: made by
-// hand, in a store they read whole (ReadsStore), not in sharing mode. Not
+// hand, in a store they read whole (ReadsStore). Not
 // by hand is what Zonewiki made for a user or a visitor (WrittenFor), and
 // what has no author: Zonewiki's own, or one not read; nor what is at
 // Zonewiki's own address, whatever the name (its commits took git's
@@ -394,12 +382,12 @@ func (pg *Pages) ShownAt(past *access.PastSeer, sharing bool) func(sha, path str
 // Open to content, which builds its changes on it.
 //
 //zone:door content
-func AsWritten(past *access.PastSeer, sharing bool, key storage.StoreKey, author, email string) bool {
-	return !sharing && author != "" && email != history.OwnEmail && !history.WrittenFor(author, author, email) && past.ReadsStore(key)
+func AsWritten(past *access.PastSeer, key storage.StoreKey, author, email string) bool {
+	return author != "" && email != history.OwnEmail && !history.WrittenFor(author, author, email) && past.ReadsStore(key)
 }
 
 // SplitSeen: the commit sha's files (changes) as the door shows them to
-// its reader (shows: CanSeeInHistory, or ShownAt in sharing mode), but
+// its reader (shows: CanSeeInHistory, in sharing mode too), but
 // where known says already. No files at all: unknown, as no commit a
 // door lists changed none. asWritten: AsWritten of it.
 // Open to content, which builds its changes on it.
@@ -537,17 +525,15 @@ func renamesOfChange(got map[storage.VersionAt]map[string]string, v storage.Vers
 // where they don't see all of its commit: a move's entry "Moved in from
 // another space", or out of this space at the old name). An error where
 // git couldn't give the log (GitLog).
-// In sharing mode (the browser's) a row names no page that isn't shared
-// (ShownAt), and a version from where the page wasn't shared, or that
-// moved it out of there, is an edit like any other, and so is every
-// older one (hiddenFrom).
+// In sharing mode (the browser's) a page hidden now has none; that of any
+// other reads as out of it.
 func (pg *Pages) PageLog(user access.Asker, sharing bool, path string) ([]history.GitEntry, error) {
 	return pg.PageLogSeen(pg.PastSeer(user), sharing, path)
 }
 
 // PageLogSeen: PageLog, of the reader of past.
 func (pg *Pages) PageLogSeen(past *access.PastSeer, sharing bool, path string) ([]history.GitEntry, error) {
-	return pg.pageLogShown(past, sharing, path, pg.ShownAt(past, sharing))
+	return pg.pageLogShown(past, sharing, path, pg.ShownAt(past, false))
 }
 
 // pageLogShown: PageLogSeen, shown its ShownAt (a test's swaps the
@@ -564,11 +550,10 @@ func (pg *Pages) pageLogShown(past *access.PastSeer, sharing bool, path string, 
 // since replaced, and the page's own file is known as seen below.
 func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, shown func(sha, path string) bool) ([]history.GitEntry, error) {
 	user := past.Seer
-	shown = AskedOnce(shown)
-	rel, ok := pg.WikiRel(path)
-	if ok && sharing && !shown("", rel) {
+	if rel, ok := pg.WikiRel(path); ok && sharing && !pg.ShownAt(past, true)("", rel) {
 		return nil, nil
 	}
+	shown = AskedOnce(shown)
 	log, err := pg.pageLog(path, 0)
 	if err != nil {
 		return nil, err
@@ -579,27 +564,20 @@ func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, s
 			seen = append(seen, v)
 		}
 	}
-	hidden := pg.hiddenFrom(sharing, rel, shown, seen) // the versions from it on read Edited
-	// Every other version's files and moves, from the log that listed it,
+	// Every version's files and moves, from the log that listed it,
 	// for what each says to user.
 	splits := make([]history.CommitSplit, len(seen))
 	rn := &Renames{got: map[storage.VersionAt]map[string]string{}}
-	for i, v := range seen[:hidden] {
-		written := AsWritten(past, sharing, v.Sha.Store, v.Author, v.Email)
+	for i, v := range seen {
+		written := AsWritten(past, v.Sha.Store, v.Author, v.Email)
 		splits[i] = SplitSeen(shown, string(v.Sha.ID), v.files, map[string]bool{v.Path: true}, written)
 		rn.got[v.Sha] = v.renames
 	}
 	out := make([]history.GitEntry, len(seen))
-	unsaid := pg.PagesUnsaid(sharing)
 	for i := range seen {
 		e := &seen[i].GitEntry
-		e.Created = e.Created && i < hidden && seen[i].from == ""
-		if i >= hidden {
-			e.Msg, e.Gone = commitwords.PageUpdated.Words(history.OnOneLine(strings.TrimSuffix(rel, ".md"), len(rel))), false
-			e.CommitMark = untold(e.CommitMark)
-		} else {
-			e.Msg = pg.CommitSaid(user, shown, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn, unsaid)
-		}
+		e.Created = e.Created && seen[i].from == ""
+		e.Msg = pg.CommitSaid(user, shown, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
 		if user.Name == store.Visitor && !history.WrittenFor(people.VisitorAuthor, e.Author, e.Email) {
 			e.Author = "" // a public wiki's visitor learns no user's name
 		}
@@ -611,38 +589,8 @@ func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, s
 	return out, nil
 }
 
-// hiddenFrom: in seen, the log (newest first) of the page rel a door
-// shows in sharing mode, the first version that is of a name the door
-// doesn't show (shown: ShownAt), or moved the page here from one, within
-// its store or from another (PartUnshown); len(seen) for none, and out of
-// that mode. The words
-// of it, or that it is a move, would tell of that name, and those of any
-// older one of where the page was before, so nothing is asked of them. A
-// name shown is not asked again while the versions stay at it: past has
-// said that each is seen, and what is not for sharing goes by the name.
-// The part that took the page away is none of them: it reads the
-// one-sided words, and the versions before it were here.
-func (pg *Pages) hiddenFrom(sharing bool, rel string, shown func(sha, path string) bool, seen []pageVersion) int {
-	if !sharing {
-		return len(seen)
-	}
-	for i, v := range seen {
-		sha := string(v.Sha.ID)
-		if v.Path != rel && !shown(sha, v.Path) || v.from != "" && !shown(sha, v.from) {
-			return i
-		}
-		rel = v.Path
-		for _, c := range v.files {
-			if c.Path == rel && c.Kind == 'A' && pg.PartUnshown(shown, v.Sha, v.Msg, v.CommitMark, []history.FileChange{c}) {
-				return i
-			}
-		}
-	}
-	return len(seen)
-}
-
 // AskedOnce: shown, asked once of each file at a commit: a log's own, or
-// a list of Changes' (its messages name the same pages).
+// a list of Changes'.
 // Open to content, whose changes ask by it.
 //
 //zone:door content

@@ -206,6 +206,13 @@ def test_sharing_mode_leaves_out_what_touched_a_page_not_for_sharing(client, wik
     client.set_cookie("zone-sharing", "1")
     body = client.get("/changes", headers=HOST).get_data(as_text=True)
     assert "Update main/garden" in body and "pay" not in body.split('<div class="sheet">')[1]
+    # Another commit's message names it all the same; the page, its history and its diff stay closed.
+    pay = git(wiki_dir, "log", "-n1", "--format=%H", "--", "pay.md").strip()
+    one_commit(wiki_dir, "Update main/garden: from main/pay", email="alice@zone", **{"garden.md": "# Garden\n\nMore.\n"})
+    assert changes(client)[0][0] == "Update main/garden: from main/pay"
+    for url in ("/history/main/pay", f"/diff/main/pay/{pay}", f"/revision/main/pay/{pay}"):
+        body = client.get(url, headers=HOST).get_data(as_text=True)
+        assert "Hidden page" in body and "# Pay" not in body and "<h1>Pay" not in body, url
 
 
 def one_commit(wiki_dir, message, author="alice", email="", space=layout.MAIN, **files):
