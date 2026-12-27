@@ -94,3 +94,24 @@ func TestRemoveStaleLocksSaysWhatItCant(t *testing.T) {
 		t.Errorf("the log says %q, want one line", said)
 	}
 }
+
+// A HEAD that names a branch outside .git has no lock removed there, and a
+// lock that is a link is looked at itself, not what it points to.
+func TestRemoveStaleLocksStaysInGitDir(t *testing.T) {
+	t.Parallel()
+	r := repoOfFiles(t)
+	outside, link := filepath.Join(r.Dir, "x.lock"), filepath.Join(r.GitDir(), "index.lock")
+	old := time.Now().Add(-time.Hour)
+	if err := errors.Join(os.WriteFile(filepath.Join(r.GitDir(), "HEAD"), []byte("ref: refs/../../x\n"), 0o666),
+		os.WriteFile(outside, nil, 0o666), os.Chtimes(outside, old, old), os.Symlink("nowhere", link)); err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	r.RemoveStaleLocks(func(lock string, _ fs.FileInfo) { left = append(left, lock) })
+	if _, err := os.Lstat(outside); err != nil {
+		t.Errorf("a lock outside .git is gone: %v", err)
+	}
+	if len(left) != 1 || left[0] != link {
+		t.Errorf("handed to leave: %v, want the young link %s", left, link)
+	}
+}
