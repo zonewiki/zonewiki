@@ -239,8 +239,6 @@ func (tk *Tasks) ParseTaskFilter(q string, home access.Owner) taskFilter {
 // Matches: the task passes the filter, for user (TasksCore.matchesFilter).
 // is:updated goes by the news for reader: user, or nobody where none may be
 // told (sharing mode). t is only read.
-//
-//zone:complex 31
 func (f taskFilter) Matches(tk *Tasks, t *access.Task, user, reader access.Asker) bool {
 	if f.importance != "" && t.Importance != f.importance {
 		return false
@@ -255,60 +253,48 @@ func (f taskFilter) Matches(tk *Tasks, t *access.Task, user, reader access.Asker
 		return false
 	}
 	tags := tasksyntax.TaskTagsLower(t)
-	for _, tag := range f.excludeTags {
-		if tags[tag] {
-			return false
-		}
-	}
-	any := func(group []string, is func(string) bool) bool { return slices.ContainsFunc(group, is) }
-	assignee := func(w string) bool { return tk.assigneeIs(t, w, user) }
-	if any(f.excludeAssignees, assignee) {
+	return wordsHold(f.excludeTags, f.tagGroups, func(w string) bool { return tags[w] }) &&
+		wordsHold(f.excludeAssignees, f.assigneeGroups, func(w string) bool { return tk.assigneeIs(t, w, user) }) &&
+		wordsHold(f.excludeBy, f.fromGroups, func(w string) bool { return madeBy(t, w, user) }) &&
+		wordsHold(f.excludeLists, f.listGroups, func(w string) bool { return inFilterList(t, w) }) &&
+		f.datesHold(t)
+}
+
+// wordsHold: a task passes a filter's words of one kind, where is says
+// whether a word names it: none of exclude does, and of each group (`a|b`)
+// one does. A group of no words passes nothing.
+func wordsHold(exclude []string, groups [][]string, is func(string) bool) bool {
+	if slices.ContainsFunc(exclude, is) {
 		return false
 	}
-	for _, g := range f.assigneeGroups {
-		if !any(g, assignee) {
+	for _, g := range groups {
+		if !slices.ContainsFunc(g, is) {
 			return false
 		}
 	}
-	// Who made it: a private task is its user's own making.
+	return true
+}
+
+// madeBy: word of a from: names who made t, "me" the user; a private task
+// that doesn't say is its user's own making.
+func madeBy(t *access.Task, word string, user access.Asker) bool {
 	maker := t.CreatedBy
 	if maker == "" && t.Private() {
 		maker = user.Name
 	}
-	by := func(w string) bool {
-		if w == "me" {
-			w = user.Name
-		}
-		return maker != "" && w == maker
+	if word == "me" {
+		word = user.Name
 	}
-	if any(f.excludeBy, by) {
-		return false
+	return maker != "" && word == maker
+}
+
+// inFilterList: t is in the list a list: word names, by its address
+// (filterLists); inbox and none: in no list.
+func inFilterList(t *access.Task, word string) bool {
+	if word == tasksyntax.InboxRef || word == "none" {
+		return t.List == ""
 	}
-	for _, g := range f.fromGroups {
-		if !any(g, by) {
-			return false
-		}
-	}
-	inList := func(n string) bool {
-		if n == "inbox" || n == "none" {
-			return t.List == ""
-		}
-		return t.List != "" && strings.ToLower(tasksyntax.ListRef(t.Owner, t.List)) == n
-	}
-	if any(f.excludeLists, inList) {
-		return false
-	}
-	for _, g := range f.listGroups {
-		if !any(g, inList) {
-			return false
-		}
-	}
-	for _, g := range f.tagGroups {
-		if !any(g, func(tag string) bool { return tags[tag] }) {
-			return false
-		}
-	}
-	return f.datesHold(t)
+	return t.List != "" && strings.ToLower(tasksyntax.ListRef(t.Owner, t.List)) == word
 }
 
 // dateWord: a date word of the filter (TasksCore's dateWord): field by,
