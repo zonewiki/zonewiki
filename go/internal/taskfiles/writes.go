@@ -51,7 +51,7 @@ func (s *Store) byOwner(user asker.Asker, owners []Owner, tasks []*Task) (map[Ow
 // tasks.json of no list, when the shared tasks are some: a write of
 // another place's tasks alone holds no file of the shared ones, which
 // their readers would be told of); closed: one in another format that
-// holds the same tasks is left as it is, unless the write reformats;
+// holds the same tasks is left as it is;
 // replaced: the ids of the tasks it holds, in an archive the write didn't
 // read, whose place one of tasks takes (joined, oneOfEachID); lies: it is
 // left as it lies, not written, for an old copy in it (keepOldCopies).
@@ -281,7 +281,7 @@ func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed
 			return nil, err
 		}
 	}
-	return s.writePlanned(files, slices.Concat(active, closed), false, len(owners) > 1)
+	return s.writePlanned(files, slices.Concat(active, closed), len(owners) > 1)
 }
 
 // taskLanding: a write's files as the store is to land them: the
@@ -352,7 +352,7 @@ func (tl *taskLanding) rels() []string {
 }
 
 // writePlanned plans files as the write's landing, those whose tasks
-// change (reformat: also those in another format); tasks: every task the
+// change; tasks: every task the
 // write files. First each file with what it gains and still with what it
 // holds that goes to another file, then those to their plan alone: so a
 // task is in its new file before it leaves its old one, between two
@@ -380,12 +380,12 @@ func (tl *taskLanding) rels() []string {
 // Where a task goes into a file where an open move superseded it, it
 // is given back as the landing lands, or refused (givenBack). The old copies
 // its files hold are the caller's to settle first (keepOldCopies, mayDrop).
-func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable bool) (*taskLanding, error) {
+func (s *Store) writePlanned(files []planned, tasks []*Task, durable bool) (*taskLanding, error) {
 	back, err := s.givenBack(slices.DeleteFunc(slices.Clone(files), func(f planned) bool { return f.lies }))
 	if err != nil {
 		return nil, err
 	}
-	tl, err := s.landingOf(files, tasks, reformat, durable)
+	tl, err := s.landingOf(files, tasks, durable)
 	if err != nil {
 		return nil, err
 	}
@@ -395,14 +395,14 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, reformat, durable b
 
 // landingOf: writePlanned's landing of files, refused where a task it drops
 // can't be kept in the history first (keepDropped).
-func (s *Store) landingOf(files []planned, tasks []*Task, reformat, durable bool) (*taskLanding, error) {
+func (s *Store) landingOf(files []planned, tasks []*Task, durable bool) (*taskLanding, error) {
 	tl := &taskLanding{paths: map[string]string{}, last: map[string][]*Task{}, at: map[string]int{}}
 	goes := plannedIDs(tasks)
 	var later []planned
 	olds := map[string][]*Task{}
 	twice := false // a file that gains and loses tasks: written in both rounds
 	for _, f := range files {
-		if s.staysAsIs(f, reformat) {
+		if s.staysAsIs(f) {
 			continue
 		}
 		old, err := s.basisPeek(f.path)
@@ -420,7 +420,7 @@ func (s *Store) landingOf(files []planned, tasks []*Task, reformat, durable bool
 			}
 			write, twice = append(slices.Clip(f.tasks), kept...), true
 		}
-		if err := s.planFile(tl, f, old, write, reformat, false); err != nil {
+		if err := s.planFile(tl, f, old, write, false); err != nil {
 			return nil, err
 		}
 	}
@@ -431,7 +431,7 @@ func (s *Store) landingOf(files []planned, tasks []*Task, reformat, durable bool
 		tl.writes[gains-1].Durable = true
 	}
 	for _, f := range later {
-		if err := s.planFile(tl, f, olds[f.path], f.tasks, reformat, barrier); err != nil {
+		if err := s.planFile(tl, f, olds[f.path], f.tasks, barrier); err != nil {
 			return nil, err
 		}
 	}
@@ -442,9 +442,9 @@ func (s *Store) landingOf(files []planned, tasks []*Task, reformat, durable bool
 }
 
 // staysAsIs: the write leaves f's file: it is left as it lies, or holds its
-// tasks already (reformat: that isn't enough).
-func (s *Store) staysAsIs(f planned, reformat bool) bool {
-	return f.lies || !reformat && s.holds(f.path, f.tasks)
+// tasks already.
+func (s *Store) staysAsIs(f planned) bool {
+	return f.lies || s.holds(f.path, f.tasks)
 }
 
 // leaving: the ids of kept, the tasks the file at path holds that go
@@ -492,7 +492,7 @@ func leaving(old, tasks []*Task, goes map[string]bool) (kept, rest []*Task) {
 // is named again where again (after the barrier: its text then judged
 // against what the first write puts there), else its first write takes
 // the new text.
-func (s *Store) planFile(tl *taskLanding, f planned, old, tasks []*Task, reformat, again bool) error {
+func (s *Store) planFile(tl *taskLanding, f planned, old, tasks []*Task, again bool) error {
 	rel, err := s.fileRel(f.path)
 	if err != nil {
 		return err
@@ -502,7 +502,7 @@ func (s *Store) planFile(tl *taskLanding, f planned, old, tasks []*Task, reforma
 	if err != nil {
 		return err
 	}
-	text, write, err := due(f, raw, rerr, tasks, reformat)
+	text, write, err := due(f, raw, rerr, tasks)
 	switch {
 	case err != nil:
 		return err
@@ -635,7 +635,7 @@ func plannedIDs(tasks []*Task) map[string]bool {
 // any of them is written: a write that would change one of a space user
 // doesn't write in is refused whole, and one that leaves it as it is (a
 // change of their own tasks, where they also read another's) is not. The
-// files of such a space that the write would only refile, reformat or put
+// files of such a space that the write would only refile or put
 // in the order its tasks were made, or in which it would keep one of two tasks
 // of an id (refiledOnly: a closed task of a month that ended, a file edited by
 // hand, a task moved into it) are left as they are, out of the files returned
@@ -658,7 +658,7 @@ func (s *Store) mayWritePlanned(user asker.Asker, r *writeRead, files []planned,
 		if err != nil {
 			return nil, nil, nil, err
 		}
-		if _, write, err := due(f, raw, rerr, f.tasks, false); err != nil {
+		if _, write, err := due(f, raw, rerr, f.tasks); err != nil {
 			return nil, nil, nil, err
 		} else if write || back {
 			written = append(written, f)
@@ -748,7 +748,7 @@ func checkOwners(owners []Owner) error {
 // due: what writing the file f with tasks does, where it holds raw (rerr:
 // why it couldn't be read): write is false where it does nothing, and
 // text "" where it removes the file (planned: it is to hold none).
-func due(f planned, raw []byte, rerr error, tasks []*Task, reformat bool) (text string, write bool, err error) {
+func due(f planned, raw []byte, rerr error, tasks []*Task) (text string, write bool, err error) {
 	switch {
 	case len(tasks) == 0 && !f.stays:
 		return "", rerr == nil, nil
@@ -758,7 +758,7 @@ func due(f planned, raw []byte, rerr error, tasks []*Task, reformat bool) (text 
 	if text, err = taskmodel.Encode(tasks); err != nil {
 		return "", false, err
 	}
-	same := rerr == nil && (string(raw) == text || f.closed && !reformat && sameTasks(raw, text))
+	same := rerr == nil && (string(raw) == text || f.closed && sameTasks(raw, text))
 	return text, !same, nil
 }
 

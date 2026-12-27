@@ -82,7 +82,7 @@ func TestADroppedTwinIsKeptFirstAndLogged(t *testing.T) {
 			"an edit":           func(f *fixture) error { return twinEdit(f, false) },
 			"an edit, the view": func(f *fixture) error { return twinEdit(f, true) },
 			"a start": func(f *fixture) error {
-				return f.ArchiveOldClosed([]Owner{taskmodel.SharedOwner()}, "Rewritten", "Archived")
+				return f.ArchiveOldClosed([]Owner{taskmodel.SharedOwner()}, "Archived")
 			},
 		} {
 			f, asked := twinStore(t, c.kept, nil, c.other)
@@ -114,7 +114,7 @@ func TestADroppedTwinNotKeptRefusesTheWrite(t *testing.T) {
 		if err := twinEdit(f, false); !errors.Is(err, refuse) {
 			t.Errorf("the write: %v", err)
 		}
-		if err := f.ArchiveOldClosed([]Owner{taskmodel.SharedOwner()}, "Rewritten", "Archived"); !errors.Is(err, refuse) {
+		if err := f.ArchiveOldClosed([]Owner{taskmodel.SharedOwner()}, "Archived"); !errors.Is(err, refuse) {
 			t.Errorf("the filing: %v", err)
 		}
 	})
@@ -184,7 +184,7 @@ func TestATwinBesideAFileLeftAsItLiesIsKeptFirst(t *testing.T) {
 		return true, nil
 	}
 	said := plaintest.StderrOf(t, func() {
-		if err := f.ArchiveOldClosed([]Owner{taskmodel.SharedOwner()}, "Rewritten", "Archived"); err != nil {
+		if err := f.ArchiveOldClosed([]Owner{taskmodel.SharedOwner()}, "Archived"); err != nil {
 			t.Error(err)
 		}
 	})

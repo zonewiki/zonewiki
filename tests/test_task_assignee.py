@@ -726,26 +726,6 @@ class TestASharedTaskIsInAList:
             sign_in(alice, who)
             assert found() == [], who
 
-    def test_a_task_left_without_a_list_is_filed_when_zone_starts(self, alice, wiki_dir, monkeypatch):
-        """A shared task in no list (a wiki from before its first user, a
-        file edited by hand) goes to #general at the next start, pinned for
-        no one; a user's own without a list is their Inbox."""
-        mine = new(alice, title="Hers", list="")
-        path = wiki_dir / layout.tasks() / "tasks.json"
-        stray = {**json.loads((wiki_dir / layout.tasks_file(layout.own("alice"))).read_text())[0], "id": "stray-1", "title": "Stray"}
-        path.write_text(json.dumps([stray]))  # no shared task yet, so no file of them
-        assert "list" not in self.tasks(alice)["Stray"] and self.tasks(alice)["Stray"]["private"] is False
-        # Until then it is no one's: in nobody's My tasks.
-        assert [t["id"] for t in alice.get("/api/tasks/export?list=mine", headers=HOST).get_json()["tasks"]] == [mine["id"]]
-        monkeypatch.setattr(settings, "USER_SETTINGS", {**USER_SETTINGS, "bob": {"role": "admin"}})   # a restart
-        tasks = self.tasks(alice)
-        assert tasks["Stray"]["list"] == "general" and tasks["Stray"]["private"] is False
-        assert tasks["Hers"]["private"] is True and "list" not in tasks["Hers"]
-        registry = json.loads((wiki_dir / layout.lists_file()).read_text())
-        assert "version" not in registry and "general" in [l["name"] for l in registry["lists"]] and "general" not in registry.get("pinned", [])
-        assert [t["id"] for t in alice.get("/api/tasks/export?list=inbox", headers=HOST).get_json()["tasks"]] == [mine["id"]]
-        assert [t["id"] for t in alice.get("/api/tasks/export?list=general", headers=HOST).get_json()["tasks"]] == ["stray-1"]
-
     def test_a_shared_lists_backlog_is_counted_on_its_page(self, alice, wiki_dir):
         """The tasks of a shared list that no one has: "N unassigned" under
         its heading, a link to them on the Open tab."""

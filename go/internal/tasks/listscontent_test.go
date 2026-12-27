@@ -2,7 +2,6 @@ package tasks
 
 import (
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,7 +9,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
@@ -18,7 +16,6 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
-	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -499,117 +496,6 @@ func TestPinOrder(t *testing.T) {
 	}
 }
 
-// A shared task is always in a list: a start that reads the task files
-// puts the shared tasks without one, open and closed, in #general, made
-// for them (pinned for no one: pins are each user's own), and files them in
-// its folder (a wiki from before its first user, a file edited by hand). A
-// user's own tasks without a list are their Inbox and stay.
-func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
-	t.Parallel()
-	cn := testTasks(t, nil)
-	writeRegistry(t, cn, taskmodel.SharedOwner(), `{"lists": [{"name": "work"}], "pinned": ["work"]}`)
-	listsContentWriteTasks(t, cn, taskmodel.SharedOwner(), listsContentOldTask("1", "Loose"), listsContentInList("work", listsContentOldTask("2", "Report"))[0])
-	if err := taskfiles.Write(cn.TaskFiles.ClosedPath(taskmodel.SharedOwner()), []*access.Task{{ID: "3", Title: "Done", ClosedAt: "2026-02-01T10:00:00", CreatedAt: "2026-01-01T10:00:00"}}, false); err != nil {
-		t.Fatal(err)
-	}
-	accesstest.Users(t, cn.Access, "alice", "bob")
-	listsContentWriteTasks(t, cn, taskmodel.UserOwner("alice"), listsContentOldTask("a1", "Hers"))
-	storetest.StartStores(t, cn.Store, cn.Settings()) // alice's folder made by hand: her store, as a start reads it
-	accesstest.Mirror(t, cn.Access, accesstest.Rel(cn.Access, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())), accesstest.Rel(cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())),
-		accesstest.Rel(cn.Access, cn.TaskFiles.ClosedPath(taskmodel.SharedOwner())), accesstest.Rel(cn.Access, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))))
-	if err := cn.FileInGeneral(); err != nil {
-		t.Fatal(err)
-	}
-	a := openByID(cn, "alice")
-	if a["1"] == nil || a["2"] == nil || a["a1"] == nil {
-		t.Fatalf("the tasks: %+v %+v %+v", a["1"], a["2"], a["a1"])
-	}
-	if a["1"].List != tasksyntax.GeneralListName || a["1"].Owner != taskmodel.SharedOwner() || a["2"].List != "work" || a["a1"].List != "" || a["a1"].Owner != taskmodel.UserOwner("alice") {
-		t.Errorf("the tasks: %+v %+v %+v", a["1"], a["2"], a["a1"])
-	}
-	general := ""
-	for _, f := range listsContentTaskFilesOf(t, cn, []access.Owner{taskmodel.SharedOwner()}) {
-		if filepath.Dir(f.Path) == filepath.Dir(cn.TaskFiles.PathIn(taskmodel.SharedOwner(), tasksyntax.GeneralListName, "tasks.json")) {
-			general += accesstest.File(t, cn.Access, f.Path)
-		}
-	}
-	if !strings.Contains(general, `"title": "Done"`) || !strings.Contains(general, `"title": "Loose"`) {
-		t.Errorf("the tasks aren't filed in #general's folder:\n%s", general)
-	}
-	if text := accesstest.File(t, cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())); strings.Contains(text, "Loose") {
-		t.Errorf("the open task is still in no list's file:\n%s", text)
-	}
-	if l, ok := cn.TaskLists(access.AsUser("bob"))[tasksyntax.GeneralListName]; !ok || l.Private() || l.LeftOut() {
-		t.Errorf("#general: %+v", l)
-	}
-	if got := cn.TaskFiles.ReadLists(taskmodel.SharedOwner()).Pinned; !slices.Equal(got, []string{"work"}) {
-		t.Errorf("the shared registry's pins %v", got)
-	}
-	listsContentStartAgain(t, cn)
-	// A stray that turns up later (a file edited by hand) goes there too;
-	// the list is there.
-	listsContentWriteTasks(t, cn, taskmodel.SharedOwner(), listsContentOldTask("9", "Stray"))
-	accesstest.Mirror(t, cn.Access, accesstest.Rel(cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())))
-	if err := cn.FileInGeneral(); err != nil {
-		t.Fatal(err)
-	}
-	if got := openByID(cn, "bob")["9"]; got == nil || got.List != tasksyntax.GeneralListName {
-		t.Errorf("the stray: %+v", got)
-	}
-	if got := cn.TaskFiles.ReadLists(taskmodel.SharedOwner()).Pinned; !slices.Equal(got, []string{"work"}) {
-		t.Errorf("#general was pinned again: %v", got)
-	}
-	listsContentStartAgain(t, cn)
-}
-
-// A shared task file that can't be read stops the start's #general before
-// anything is written, and the start leaves no mark, so the next one reads
-// the task files again.
-func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
-	t.Parallel()
-	cn := testTasks(t, nil)
-	accesstest.Users(t, cn.Access, "alice")
-	listsContentWriteTasks(t, cn, taskmodel.SharedOwner(), listsContentOldTask("1", "Loose"))
-	broken := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "tasks.json")
-	if err := os.MkdirAll(filepath.Dir(broken), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	accesstest.ByHandAt(t, cn.Access, broken, "[ half")
-	before := accesstest.File(t, cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner()))
-	if err := cn.FileInGeneral(); err == nil || !strings.Contains(err.Error(), broken) {
-		t.Errorf("the error: %v", err)
-	}
-	if accesstest.File(t, cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())) != before || accesstest.Has(cn.Access, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())) {
-		t.Error("something was written")
-	}
-	cn.SetUpTasks()
-	if pagedisk.Exists(cn.TasksCheckedPath()) {
-		t.Error("the start left its mark")
-	}
-}
-
-// A wiki with users that never had a list or a registry: its shared tasks
-// without a list go to #general at start all the same.
-func TestGeneralInAWikiWithoutARegistry(t *testing.T) {
-	t.Parallel()
-	cn := testTasks(t, nil)
-	accesstest.Users(t, cn.Access, "alice")
-	if err := os.MkdirAll(cn.TaskFiles.Dir(taskmodel.SharedOwner()), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	listsContentWriteTasks(t, cn, taskmodel.SharedOwner(), listsContentOldTask("1", "Loose"))
-	if err := cn.FileInGeneral(); err != nil {
-		t.Fatal(err)
-	}
-	if got := openByID(cn, "alice")["1"]; got == nil || got.List != tasksyntax.GeneralListName || got.Owner != taskmodel.SharedOwner() {
-		t.Errorf("the task: %+v", got)
-	}
-	if text := accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())); strings.Contains(text, "version") || strings.Contains(text, "pinned") || !strings.Contains(text, `"name": "general"`) {
-		t.Errorf("the registry:\n%s", text)
-	}
-	listsContentStartAgain(t, cn)
-}
-
 // The main space's lists are named in a commit message only to who sees
 // its tasks, as a made space's are: to someone outside a narrowed main
 // space a commit about one reads as Zonewiki's words, a list made after
@@ -631,20 +517,5 @@ func TestTheMainSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 		if got := cn.HideCommitNames(owner, storage.VersionAt{}, msg, nil); got != msg {
 			t.Errorf("list %d: hidden from the main space's owner: %q", i, got)
 		}
-	}
-}
-
-// The start's log counts the shared tasks it put in #general in words
-// that fit the count.
-func TestGeneralLogSaysOneTask(t *testing.T) {
-	cn := testTasks(t, nil)
-	listsContentWriteTasks(t, cn, taskmodel.SharedOwner(), listsContentOldTask("1", "Loose"))
-	out := plaintest.StderrOf(t, func() {
-		if err := cn.FileInGeneral(); err != nil {
-			t.Error(err)
-		}
-	})
-	if !strings.Contains(out, "lists: 1 shared task without a list is in #general") {
-		t.Errorf("the log: %q", out)
 	}
 }

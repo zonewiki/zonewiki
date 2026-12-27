@@ -48,7 +48,7 @@ func TestACutArchiveCacheIsMadeAgain(t *testing.T) {
 	if err := taskfiles.Write(closed, tasks, false); err != nil {
 		t.Fatal(err)
 	}
-	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Write the task files in Zonewiki's format", "Archive closed tasks")
+	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Archive closed tasks")
 	archive := wk.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed-2001-05.json")
 	want := map[string]string{}
 	start := func() (same, parsed bool) {
@@ -127,7 +127,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Write the task files in Zonewiki's format", "Archive closed tasks")
+	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Archive closed tasks")
 	archive, herArchive := wk.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed-2001-05.json"), wk.TaskFiles.PathIn(taskmodel.UserOwner("alice"), "diary", "closed-2001-05.json")
 	if !pagedisk.Exists(archive) || !pagedisk.Exists(herArchive) {
 		t.Fatal("no archives to test with")
@@ -368,7 +368,7 @@ func TestEveryUsersFiles(t *testing.T) {
 	if err := taskfiles.Write(own("closed.json"), done, false); err != nil {
 		t.Fatal(err)
 	}
-	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Write the task files in Zonewiki's format", "Archive closed tasks")
+	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Archive closed tasks")
 	if !strings.Contains(searchFileText(t, own("closed-2001-05.json")), mine.ID) || pagedisk.Exists(own("closed.json")) {
 		t.Error("not archived in alice's files")
 	}

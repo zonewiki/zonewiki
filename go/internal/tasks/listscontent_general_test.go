@@ -370,24 +370,3 @@ func TestAListRenamedToGeneralAndAwayStaysItsSpacesOwners(t *testing.T) {
 		}
 	}
 }
-
-// A shared task in no list at start goes to the main space's list whose
-// name looks like general, when it has one.
-func TestAStrayTaskGoesToTheMainSpacesLookalikeGeneral(t *testing.T) {
-	t.Parallel()
-	cn := listsContentOpsWiki(t)
-	ph := sharedtest.HoldPages(t, cn)
-	if _, err := cn.CreateListOp(ph, access.AsUser("dana"), listsContentGeneralLookalike, false, false, "", ""); err != nil {
-		t.Fatal(err)
-	}
-	listsContentWriteTasks(t, cn, taskmodel.SharedOwner(), &access.Task{ID: "x1", Title: "Stray", Owner: taskmodel.SharedOwner()})
-	if err := cn.FileInGeneral(); err != nil {
-		t.Fatal(err)
-	}
-	if got := openByID(cn, "alice")["x1"]; got == nil || got.List != listsContentGeneralLookalike {
-		t.Errorf("the stray task: %+v", got)
-	}
-	if got := cn.TaskFiles.ReadLists(taskmodel.SharedOwner()).Lists; len(got) != 1 {
-		t.Errorf("the main space's lists: %+v", got)
-	}
-}

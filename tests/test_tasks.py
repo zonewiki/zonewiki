@@ -934,21 +934,17 @@ class TestFileFormat:
                               capture_output=True, text=True,
                               env=settings.GIT_ENV).stdout.splitlines()
 
-    def test_rewritten_once_at_start(self, git_wiki_dir, tmp_path_factory):
+    def test_left_as_it_is_by_a_start(self, git_wiki_dir, tmp_path_factory):
         own = layout.own(settings.TEST_USER)
         make_space_repo(git_wiki_dir, own)
         tasks = own_tasks_file(git_wiki_dir)
-        tasks.write_text(json.dumps(self.OLD, indent=2), encoding="utf-8")
+        old = json.dumps(self.OLD, indent=2)
+        tasks.write_text(old, encoding="utf-8")
         subprocess.run(["git", "add", "-A"], cwd=git_wiki_dir / own, env=settings.GIT_ENV, check=True)
         subprocess.run(["git", "commit", "-qm", "old"], cwd=git_wiki_dir / own, env=settings.GIT_ENV, check=True)
-        git_setup(tmp_path_factory)   # a start
-        assert self.log(git_wiki_dir)[0] == "Write the task files in Zonewiki's format"
-        task = json.loads(tasks.read_text(encoding="utf-8"))[0]
-        assert list(task)[:5] == ["id", "title", "description", "tags", "start_date"]
-        assert list(task)[-1] == "blocked_by" and task["blocked_by"] == ["x"]
-        assert task["sort_order"] == 1 and task["comments"] == [] and task["keep"] is False
         before = self.log(git_wiki_dir)
-        git_setup(tmp_path_factory)   # nothing left to rewrite
+        git_setup(tmp_path_factory)   # a start
+        assert tasks.read_text(encoding="utf-8") == old
         assert self.log(git_wiki_dir) == before
 
     def test_unknown_keys_survive_an_edit(self, client, wiki_dir):

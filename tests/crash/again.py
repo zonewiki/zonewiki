@@ -18,7 +18,7 @@ from tests.crash.ledger import places
 from tests.crash.ops import git
 
 # In .zone: marks of the start's own, caches, counts and locks.
-NOT_COMPARED = {"booted", "usage", "index", "tmp", "tasks-checked", "pruned", "wake", "digest.json", "queries.jsonl", "embeddings.json"}
+NOT_COMPARED = {"booted", "usage", "index", "tmp", "pruned", "wake", "digest.json", "queries.jsonl", "embeddings.json"}
 SEQUENCES = ".zone/sequences/"
 
 

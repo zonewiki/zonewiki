@@ -18,8 +18,7 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// A list's rename, a tag's rename and the filing of shared tasks in no
-// list read every task file of the folders they change: where a lists
+// A list's rename and a tag's rename read every task file of the folders they change: where a lists
 // folder can't be listed they are refused with the retry, as a write that
 // reads its owner's tasks is, and nothing is written; they don't go on
 // over the tasks they can find.
@@ -35,9 +34,6 @@ func TestRenamesStopWhereAListsFolderCantBeListed(t *testing.T) {
 		}
 		if _, err := cn.RenameTagOp(ph, alice, "urgent", "soon", false, ""); !errors.Is(err, taskfiles.ErrCorrupt) {
 			t.Errorf("%o: a tag's rename: %v", mode, err)
-		}
-		if err := cn.FileInGeneral(); !errors.Is(err, taskfiles.ErrCorrupt) {
-			t.Errorf("%o: the filing in #general: %v", mode, err)
 		}
 		relist()
 		if got := plaintest.FileText(t, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "tasks.json")); !strings.Contains(got, `"list": "work"`) || !strings.Contains(got, "urgent") {
@@ -195,7 +191,7 @@ func TestFilingKeepsTheArchiveOfAnUnlistedList(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(work, 0o755) })
-	err := cn.TaskFiles.ArchiveOldClosed(cn.TaskFiles.EveryOwner(), "rewritten", "archived")
+	err := cn.TaskFiles.ArchiveOldClosed(cn.TaskFiles.EveryOwner(), "archived")
 	_ = os.Chmod(work, 0o755)
 	if got := plaintest.FileText(t, archive); err == nil || !strings.Contains(got, "Archived one") {
 		t.Errorf("filing: %v; the archive: %s", err, got)

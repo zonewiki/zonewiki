@@ -72,8 +72,6 @@ func testSearch(t testing.TB, pages map[string]string) *searchWiki {
 	}
 	var cn *content.Content
 	cn, err := content.NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
-		// Nothing to note: NewIn keeps no git, so no commit has the sha
-		// the wiki's hook (NoteTaskCommit) needs.
 		func(store.Commit) {},
 		func(old, s *people.Settings) {
 			_ = cn.EndGoneUsersGrants(old, s)
@@ -136,15 +134,13 @@ func searchRecordMaker(t testing.TB) func(id string, owner access.Owner, list st
 }
 
 // settleSearch: what the content still has running ended, as Wiki.Settle
-// waits for it: a pack in any store (PackingNow; waited for up to ten seconds), and
-// the mark that follows a commit of task files not written (EndTasksMark).
+// waits for it: a pack in any store (PackingNow; waited for up to ten seconds).
 func settleSearch(cn *content.Content) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		if !cn.PackingNow() || time.Now().After(end) {
 			break
 		}
 	}
-	cn.EndTasksMark()
 }
 
 // searchWithUsers: the wiki's users are these names alone, without groups

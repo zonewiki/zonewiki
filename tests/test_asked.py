@@ -131,14 +131,6 @@ def test_a_probe_after_which_a_file_goes_while_read_is_named(ask, monkeypatch):
     assert wikis == ["wiki1", "wiki2"] and said == "1 failed:\nprobe 0: FileNotFoundError: gone while read"
 
 
-@pytest.mark.parametrize("name", ["tasks-checked", ".tasks-checked.tmp-17"])
-def test_what_the_servers_timer_writes_is_no_change(ask, name):
-    def timer(main):
-        (main.parent / ".zone").mkdir()
-        (main.parent / ".zone" / name).write_text("2 users=true head=abc\n")
-    assert ask(timer, reads) == (["wiki1"] * 2, "")
-
-
 def test_a_probe_is_asked_alone_by_its_name(ask, monkeypatch):
     monkeypatch.setenv("ZONE_PROBE", "probe 1")
     assert ask(fails, reads, fails) == (["wiki1"], "")

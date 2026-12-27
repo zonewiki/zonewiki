@@ -332,7 +332,7 @@ func (c partCase) run(t *testing.T, all bool, k int, stop partStop) partRun {
 	}
 	r.before = f.look(t)
 	if c.start {
-		r.err = f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
+		r.err = f.ArchiveOldClosed(f.EveryOwner(), archivedWords)
 	} else {
 		r.err = c.write(f, all)
 	}

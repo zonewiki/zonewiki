@@ -125,10 +125,8 @@ func TestOldCopyKeptEditIsCommittedBeforeItIsDropped(t *testing.T) {
 		"after a start": func(tk *Tasks) error { oldCopyKeptStart(t, tk); return oldCopyKeptEdit(tk, "Retitled", false) },
 		"no start":      func(tk *Tasks) error { return oldCopyKeptEdit(tk, "Retitled", false) },
 		"view held":     func(tk *Tasks) error { return oldCopyKeptEdit(tk, "Retitled", true) },
-		"mended": func(tk *Tasks) error {
-			tk.TaskFiles.Lock()
-			defer tk.TaskFiles.Unlock()
-			return tk.TaskFiles.FileMendedLocked(access.Asker{}, "Mend", []access.Owner{taskmodel.SharedOwner()}, nil)
+		"filed": func(tk *Tasks) error {
+			return tk.TaskFiles.ArchiveOldClosed([]access.Owner{taskmodel.SharedOwner()}, "Archive closed tasks")
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

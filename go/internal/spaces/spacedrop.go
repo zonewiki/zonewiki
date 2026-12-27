@@ -6,7 +6,11 @@ package spaces
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -36,7 +40,7 @@ import (
 // here, one after the other and none within another but the last changes'
 // two (ForgetSpaceKept) and those of a removed user's files, within the
 // settings file's: the watches', the looks', the pages' caches', the moves',
-// the task mark's, the search's (its indexes', the semantic sync's, the
+// the search's (its indexes', the semantic sync's, the
 // query log's) and the grants' with its file lock.
 func (sps *Spaces) DropSpacePlaces(ph shared.PagesHeld, key storage.StoreKey, search func(key storage.StoreKey) error) error {
 	if err := sps.CheckHeld(ph, "DropSpacePlaces"); err != nil {
@@ -53,9 +57,20 @@ func (sps *Spaces) DropSpacePlaces(ph shared.PagesHeld, key storage.StoreKey, se
 		sps.DropArchiveDocs(key),
 		search(key),
 		sps.DropSpaceMoves(key),
-		sps.DropTasksMark(key),
+		sps.dropTasksMark(),
 		sps.dropSpaceGrants(key),
 	)
+}
+
+// dropTasksMark: .zone/tasks-checked, which Zonewiki 0.10.0 wrote with a
+// line for each space and nothing reads, deleted whole. The folder is synced
+// even where it wasn't there: a run before may have failed at that.
+func (sps *Spaces) dropTasksMark() error {
+	path := sps.StatePath("tasks-checked")
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("the mark of the task files can't be deleted: %w", err)
+	}
+	return atomicfile.SyncDirs(sps.Cfg.Data, filepath.Dir(path))
 }
 
 // dropSpaceGrants: a made space's name taken out of what the assistants'

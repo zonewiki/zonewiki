@@ -12,7 +12,6 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/tasks"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -80,7 +79,7 @@ func TestDropSpacePlacesLeavesNothingOfTheSpace(t *testing.T) {
 	for _, key := range []string{"dev", "~/alice/dev"} {
 		wk := wikitest.New(t, nil)
 		var redirects, queries, pages strings.Builder
-		heads := map[storage.StoreKey]storage.Version{}
+		var checked strings.Builder
 		for k, mark := range marks {
 			spaceDropMarked(t, wk, k, mark)
 			redirects.WriteString("spaces/" + mark[len(mark)-1:] + "\t" + k + "\n")
@@ -89,18 +88,17 @@ func TestDropSpacePlacesLeavesNothingOfTheSpace(t *testing.T) {
 			if k == "Dev" {
 				continue // no store's key: no line of the mark names it
 			}
-			heads[storage.StoreKey(k)] = storage.Version(strings.Repeat("a", 40))
+			checked.WriteString("2 users=true head=" + strings.Repeat("a", 40) + "@" + k + "\n")
 		}
 		spaceDropPut(t, wk, "redirects", redirects.String())
 		spaceDropPut(t, wk, "queries.jsonl", queries.String())
 		spaceDropPut(t, wk, "queries.1.jsonl", queries.String())
-		spaceDropPut(t, wk, "tasks-checked", tasks.TasksCheckedMark(heads))
+		spaceDropPut(t, wk, "tasks-checked", checked.String())
 		spaceDropPut(t, wk, "index/embeddings.json", `{"pages":{`+pages.String()[1:]+`},"tasks":{},"vectors":{}}`)
 		before := map[string]int{}
 		for _, mark := range marks {
 			before[mark] = len(spaceDropHolds(t, wk, mark))
 		}
-		delete(heads, storage.StoreKey(key))
 		for range 2 {
 			wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
 				if err := wk.Spaces.DropSpacePlaces(ph, storage.StoreKey(key), wk.Search.DropSpace); err != nil {
@@ -118,8 +116,8 @@ func TestDropSpacePlacesLeavesNothingOfTheSpace(t *testing.T) {
 			if b, _ := os.ReadFile(wk.Content.StatePath("redirects")); string(b) != redirects.String() {
 				t.Errorf("%s: the redirects, which nothing writes\n%s", key, b)
 			}
-			if b, _ := os.ReadFile(wk.Content.StatePath("tasks-checked")); string(b) != tasks.TasksCheckedMark(heads) {
-				t.Errorf("%s: the task files' mark\n%s", key, b)
+			if _, err := os.Lstat(wk.Content.StatePath("tasks-checked")); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("%s: the task files' mark of 0.10.0 is there: %v", key, err)
 			}
 		}
 	}

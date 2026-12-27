@@ -7,11 +7,9 @@ package tasks
 
 import (
 	"sync"
-	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/tasklogic"
 )
 
@@ -85,15 +83,6 @@ type Tasks struct {
 	CountsKept struct {
 		sync.Mutex
 		Of map[string]*tasklogic.UserCounts
-	}
-	// tasksSetUp: the wiki whose task files this run set up (SetUpTasks), so
-	// its mark may follow Zonewiki's commits; the commit it moves to next,
-	// and the timer that moves it.
-	tasksSetUp struct {
-		sync.Mutex
-		wiki    string
-		commits map[storage.StoreKey]storage.Version // each store's commit the mark names
-		timer   *time.Timer
 	}
 }
 

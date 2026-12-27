@@ -235,63 +235,6 @@ func landingFaultSeed(t *testing.T) *fixture {
 	return f
 }
 
-// FileMendedLocked files a task found in another list's folder where its
-// list says, the folder it left removed with its file, as one landing
-// with what the caller wrote before (also: a registry): one commit, its
-// view given back before the landing and taken again while it places.
-func TestFileMendedLockedFilesInOneLanding(t *testing.T) {
-	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{in("shop", task("s1", taskmodel.SharedOwner(), ""))}, nil, "Make")
-	moved := in("garden", task("s1", taskmodel.SharedOwner(), ""))
-	text, err := taskmodel.Encode([]*Task{moved})
-	if err != nil {
-		t.Fatal(err)
-	}
-	land := f.Land
-	var landed [][]string
-	var messages []string
-	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
-		landed, messages = append(landed, landedRels(l)), append(messages, string(message))
-		return land(user, message, in, tasks, l)
-	}
-	f.Lock()
-	f.Hold()
-	f.put(t, "main/_tasks/lists/shop/tasks.json", text)
-	f.put(t, "main/_tasks/lists.json", "[]\n")
-	err = f.FileMendedLocked(asker.User("alice"), "Rename list #shop to #garden", []Owner{taskmodel.SharedOwner()}, nil, filepath.Join(f.root, "main/_tasks", "lists.json"))
-	held := f.held
-	f.Unlock()
-	want := [][]string{{"main/_tasks/lists/garden/tasks.json", "main/_tasks/lists/shop/tasks.json", "main/_tasks/lists.json"}}
-	if err != nil || held || !reflect.DeepEqual(landed, want) || !reflect.DeepEqual(messages, []string{"Rename list #shop to #garden"}) {
-		t.Errorf("%v (held %v): landed %q %q", err, held, landed, messages)
-	}
-	if got := f.ids(t, "main/_tasks/lists/garden/tasks.json"); !reflect.DeepEqual(got, []string{"s1"}) || f.text(t, "main/_tasks/lists/shop/tasks.json") != "" {
-		t.Errorf("garden holds %v, shop %q", got, f.text(t, "main/_tasks/lists/shop/tasks.json"))
-	}
-}
-
-// An owner FileMendedLocked can't read refuses its landing; what the
-// caller wrote before is committed alone (landOrAlso), never left
-// uncommitted while the write says it failed.
-func TestFileMendedLockedOfAnUnreadableOwnerRefuses(t *testing.T) {
-	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{in("shop", task("s1", taskmodel.SharedOwner(), ""))}, nil, "Make")
-	f.put(t, "main/_tasks/lists/shop/tasks.json", "not json")
-	f.put(t, "main/_tasks/lists.json", "[]\n")
-	land := f.Land
-	var landed [][]string
-	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
-		landed = append(landed, landedRels(l))
-		return land(user, message, in, tasks, l)
-	}
-	f.Lock()
-	err := f.FileMendedLocked(asker.User("alice"), "Rename", []Owner{taskmodel.SharedOwner()}, nil, filepath.Join(f.root, "main/_tasks", "lists.json"))
-	f.Unlock()
-	if !errors.Is(err, ErrCorrupt) || !reflect.DeepEqual(landed, [][]string{{"main/_tasks/lists.json"}}) {
-		t.Errorf("%v: landed %q", err, landed)
-	}
-}
-
 // A hand edit made after a write's read for it (ReadForWriteLocked, and
 // ReadTaskForWriteLocked of an open and of a closed task: the open file,
 // a closed one it read) and before its write refuses the write in

@@ -18,14 +18,12 @@ import (
 // nameWiki: the wiki's first users taken on: a wiki that had users before
 // (a user's commit, a folder in private/ or groups/: HadUsersBefore, as a
 // start asks it) is refused, nothing written; then the main space's first
-// list (an empty file a cut-off write left written again), the Inbox's
-// shared tasks in general (FileInGeneral), what the door does last
+// list (an empty file a cut-off write left written again), what the door does last
 // (beforeFormat: at a reload nameAtReload's), and last the format noted
 // (NoteFormat, which takes away the word that the wiki is not named yet:
 // store.UnnamedIn). HadUsersBefore reads every repository's history. A
 // step that fails is the error, and the next naming begins again; each is
-// done once (the main space's file and the filed tasks are left as they
-// are). The caller puts the users and the spaces' files in effect after,
+// done once (the main space's file is left as it is). The caller puts the users and the spaces' files in effect after,
 // so none is in effect, and no user's commit made, before the format file
 // says that the wiki is named.
 func (sps *Spaces) nameWiki(beforeFormat func() error) error {
@@ -35,10 +33,6 @@ func (sps *Spaces) nameWiki(beforeFormat func() error) error {
 	if err := sps.WriteMainSpaceUntaken("", true); err != nil {
 		return fmt.Errorf("%s can't be written (%v), and the wiki's naming writes it: mend it (the folder, its owner, the disk) "+
 			"and start again", people.SpaceFileName(place.MainSpaceFile), err)
-	}
-	if err := sps.FileInGeneral(); err != nil {
-		return fmt.Errorf("the shared tasks without a list can't be given the list general, as the wiki's naming does (%v): "+
-			"mend that and start again", err)
 	}
 	if err := beforeFormat(); err != nil {
 		return err

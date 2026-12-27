@@ -10,37 +10,10 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/modetest"
-	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
-
-// A lists folder that can't be listed hides its lists' tasks from a
-// start: the start says so and leaves no mark, so the next one reads the
-// task files again, rather than taking them for filed.
-func TestAStartLeavesNoMarkWhereAListsFolderCantBeListed(t *testing.T) {
-	storeOnDiskOnly(t, "a folder its mode makes unreadable")
-	t.Parallel()
-	if !modetest.FolderModeHolds(t) {
-		t.Skip("root lists any folder")
-	}
-	cn := testContent(t, nil)
-	accesstest.Users(t, cn.Access, "alice")
-	ph := sharedtest.HoldPages(t, cn)
-	mustList(t, ph, cn, "alice", "work", false)
-	newTestTask(t, ph, cn, "alice", "Report", false, "list", "work")
-	relist := listsContentUnlisted(t, cn, taskmodel.SharedOwner(), 0o000)
-	cn.SetUpTasks()
-	if pagedisk.Exists(cn.TasksCheckedPath()) {
-		t.Error("the start left its mark")
-	}
-	relist()
-	cn.SetUpTasks()
-	if !pagedisk.Exists(cn.TasksCheckedPath()) {
-		t.Error("no mark once the folder can be listed")
-	}
-}
 
 // A lists folder that can't be listed, whether it can be entered or not:
 // a write that reads all of its owner's tasks (a list's deletion, here) is

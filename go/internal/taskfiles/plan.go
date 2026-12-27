@@ -167,7 +167,7 @@ func (s *Store) PlanFilesLocked(files []File, change func(Owner, *Task) bool) (t
 	if len(plan) == 0 {
 		return TaskLanding{}, unread, nil
 	}
-	w, err := s.writePlanned(plan, all, false, false)
+	w, err := s.writePlanned(plan, all, false)
 	if err != nil {
 		s.Touched()
 		return TaskLanding{}, unread, err
@@ -181,8 +181,7 @@ func (s *Store) PlanFilesLocked(files []File, change func(Owner, *Task) bool) (t
 	}, unread, nil
 }
 
-// PlanFiledLocked plans, not landing it, what FileMendedLocked lands:
-// every task of owners filed in the folder of its list (fileOwners), each
+// PlanFiledLocked plans, not landing it, every task of owners filed in the folder of its list (fileOwners), each
 // first handed to mend (a copy, which it may change), from owners' files
 // as read now (readOwnerStrict, as Everyone: content's list rename, held
 // by the guard TestOnlyTheseReadEveryonesTasks); a file whose tasks
@@ -190,7 +189,7 @@ func (s *Store) PlanFilesLocked(files []File, change func(Owner, *Task) bool) (t
 // listed refuses the plan whole (err), never planned without it. The
 // caller lands, Placing and Settle as for PlanLocked, under Lock.
 func (s *Store) PlanFiledLocked(owners []Owner, mend func(*Task)) (TaskLanding, error) {
-	tl, err := s.fileOwners(owners, false, mend, nil)
+	tl, err := s.fileOwners(owners, mend)
 	return s.plannedLanding(tl, err)
 }
 

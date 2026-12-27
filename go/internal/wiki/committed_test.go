@@ -15,7 +15,7 @@ import (
 
 // A wiki NewWiki makes has its hook Committed: the call isn't nil-guarded
 // (the store's landed), so a wiki without it would panic at its first commit
-// rather than tell nobody of a mention or leave the task files' mark behind.
+// rather than tell nobody of a mention.
 func TestCommittedIsSetByNewWiki(t *testing.T) {
 	if NewWiki().Store.Committed == nil {
 		t.Fatal("NewWiki left Committed nil")

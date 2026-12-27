@@ -225,11 +225,11 @@ var zoneFileOwners = map[string]string{
 	"outbox-": "internal/store/", // outbox-<name>.tmp, a spooled mail being written
 	"booted":  "internal/store/",
 	"grants":  "internal/access/", "unsaved-files.json": "internal/access/", "spaces": "internal/access/", "spaces.log": "internal/access/",
-	"watch": "internal/shared/", "seen": "internal/tasks/", "drafts": "internal/pages/", "last-change": "internal/pages/", "tasks-checked": "internal/tasks/",
+	"watch": "internal/shared/", "seen": "internal/tasks/", "drafts": "internal/pages/", "last-change": "internal/pages/",
 	"index/tasks": "internal/tasks/",
 	"index":       "internal/search/", "queries.jsonl": "internal/search/",
 	"digest.json": "internal/news/", "wake": "internal/news/",
-	"links": "internal/spaces/", "removed-users": "internal/spaces/",
+	"links": "internal/spaces/", "removed-users": "internal/spaces/", "tasks-checked": "internal/spaces/",
 	"signed-out": "internal/web/", "confirms": "internal/web/",
 	"imports": "internal/wiki/",
 }
@@ -238,13 +238,12 @@ var zoneFileOwners = map[string]string{
 // path, by "Type.Method", with their owner's folder; an unexported one is
 // its package's alone.
 var zoneFilePathFuncs = map[string]string{
-	"Store.ConfigPath":       "internal/store/",
-	"Access.GrantsPath":      "internal/access/",
-	"Tasks.TasksCheckedPath": "internal/tasks/",
-	"Shared.WatchPath":       "internal/shared/",
-	"Tasks.SeenPath":         "internal/tasks/",
-	"Pages.LeftDraftsDir":    "internal/pages/",
-	"Search.QueryLogPath":    "internal/search/",
+	"Store.ConfigPath":    "internal/store/",
+	"Access.GrantsPath":   "internal/access/",
+	"Shared.WatchPath":    "internal/shared/",
+	"Tasks.SeenPath":      "internal/tasks/",
+	"Pages.LeftDraftsDir": "internal/pages/",
+	"Search.QueryLogPath": "internal/search/",
 }
 
 // zoneFileElsewhere: today's paths of a .zone file made outside its owner,

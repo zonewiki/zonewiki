@@ -1,8 +1,6 @@
 package tasks
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
@@ -12,7 +10,6 @@ import (
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
@@ -159,25 +156,6 @@ func TestATaskFolderInAnotherSpaceIsSeenOnEveryStore(t *testing.T) {
 		}
 		if cn.TaskFolderElsewhere(foldersTaskID, taskmodel.SpaceOwner("garden")) {
 			t.Error("garden's own folder counts as elsewhere")
-		}
-	})
-}
-
-// A start takes the task files as checked only with git's repository
-// there: on a store without one taskDirs is never asked (tasksUnchecked
-// answers every store before it).
-func TestTasksAreNeverCheckedWithoutARepositoryOnEveryStore(t *testing.T) {
-	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
-		cn.Cfg.Caps.History = true
-		p := cn.TasksCheckedPath()
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(TasksCheckedMark(map[storage.StoreKey]storage.Version{"": "0123456789abcdef0123456789abcdef01234567"})), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		if tasksAllChecked(cn) {
-			t.Error("checked without a repository")
 		}
 	})
 }

@@ -1,19 +1,20 @@
 package wiki
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
-	"zonewiki/internal/tasksyntax"
 )
 
 // namingWiki: a new wiki's folder with its settings file alone, naming
@@ -146,10 +147,10 @@ func TestNamingIsFoundDoneByTheNextStart(t *testing.T) {
 	}
 }
 
-// A shared task in no list, put in by hand, that a start of a wiki
-// without users files in general is there still, and shared, once a start
-// with the first user names the wiki; neither leaves anything uncommitted.
-func TestNamingKeepsAStrayFiledBeforeInGeneral(t *testing.T) {
+// A shared task in no list, put in by hand, stays as it is, and shared, over
+// a start of a wiki without users and the one that names the wiki; neither
+// leaves anything uncommitted.
+func TestNamingKeepsAStrayTask(t *testing.T) {
 	t.Parallel()
 	wk := namingWiki(t, false)
 	namingStart(wk)
@@ -171,8 +172,8 @@ func TestNamingKeepsAStrayFiledBeforeInGeneral(t *testing.T) {
 			t.Fatalf("the shared open tasks are in %s, the test's in %s", path, open)
 		}
 		tasks, _, err := wk.Tasks.TaskFiles.OwnerTasksStrict(taskmodel.SharedOwner())
-		if err != nil || len(tasks) != 1 || tasks[0].ID != "loose1" || tasks[0].List != tasksyntax.GeneralListName || tasks[0].Owner != taskmodel.SharedOwner() {
-			t.Errorf("%s: %+v, %v; want loose1 in %s, shared", when, tasks, err, tasksyntax.GeneralListName)
+		if err != nil || len(tasks) != 1 || tasks[0].ID != "loose1" || tasks[0].List != "" || tasks[0].Owner != taskmodel.SharedOwner() {
+			t.Errorf("%s: %+v, %v; want loose1 in no list, shared", when, tasks, err)
 		}
 		if left := namingUncommitted(t, wk, "main"); left != "" {
 			t.Errorf("%s: uncommitted in main: %q", when, left)
@@ -189,8 +190,8 @@ func TestNamingKeepsAStrayFiledBeforeInGeneral(t *testing.T) {
 	}
 	namingNamed(t, wk)
 	filed("the naming")
-	if l, ok := wk.Tasks.TaskLists(access.AsUser("bob"))[tasksyntax.GeneralListName]; !ok || l.Private() {
-		t.Errorf("general, as bob sees it: %+v, there %v; want it shared", l, ok)
+	if got := wk.Tasks.TaskFiles.Open(access.AsUser("bob")); len(got) != 1 || got[0].ID != "loose1" {
+		t.Errorf("bob's tasks: %+v; want loose1", got)
 	}
 }
 
@@ -250,7 +251,7 @@ func TestNamingCutOffIsFinishedByTheNextStart(t *testing.T) {
 	namingNamed(t, wk)
 }
 
-// A start whose naming fails (a shared task file that can't be read) has
+// A start whose naming fails (the main space's file can't be written) has
 // made nothing of the user's: once the user is taken out again, the wiki
 // is one not named yet, not one that lost its users' file.
 func TestNamingThatFailsLeavesNoUsersSpace(t *testing.T) {
@@ -258,24 +259,28 @@ func TestNamingThatFailsLeavesNoUsersSpace(t *testing.T) {
 	if storetest.KeptWhole() {
 		t.Skip("a wiki kept whole makes no repositories")
 	}
+	if !modetest.FolderModeHolds(t) {
+		t.Skip("root writes in any folder")
+	}
 	wk := namingWiki(t, false)
 	namingStart(wk)
 	wk.Settle()
 	dir := wk.Store.Cfg.Data
 	wk = namingOpen(t, dir, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
-	open := wk.Tasks.TaskFiles.OpenPath(taskmodel.SharedOwner())
-	if err := os.MkdirAll(filepath.Dir(open), 0o777); err != nil {
+	lists := filepath.Dir(namingMain(wk))
+	if err := errors.Join(os.MkdirAll(lists, 0o700), os.Chmod(lists, 0o500)); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(open, []byte("{"), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	t.Cleanup(func() { _ = os.Chmod(lists, 0o700) })
 	wk.Settle()
-	if out, err := startKindChildRun(dir); err == nil || !strings.Contains(out, "as the wiki's naming does") {
+	if out, err := startKindChildRun(dir); err == nil || !strings.Contains(out, "the wiki's naming writes it") {
 		t.Fatalf("the start isn't stopped at its naming: %v\n%s", err, out)
 	}
 	if namingThere(filepath.Join(dir, "~")) {
 		t.Error("the stopped start made the users' folder")
+	}
+	if err := os.Chmod(lists, 0o700); err != nil {
+		t.Fatal(err)
 	}
 	wk = namingOpen(t, dir, "")
 	wk.Settle()

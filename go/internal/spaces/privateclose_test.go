@@ -263,8 +263,8 @@ func TestNoListIsMadeInAClosedPrivateSpace(t *testing.T) {
 }
 
 // The start's filing writes nothing into a closed private space's task
-// files (never one of EveryOwner's), while it writes alice's own in
-// Zonewiki's format.
+// files (never one of EveryOwner's), while it files alice's own task closed
+// in a month that ended.
 func TestTheStartWritesNothingIntoAClosedPrivateSpace(t *testing.T) {
 	t.Parallel()
 	wk := spacesSpacesWiki(t)
@@ -274,22 +274,21 @@ func TestTheStartWritesNothingIntoAClosedPrivateSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	storetest.GitOn(t, wk.Store, "~/alice/home") // alice's personal space, its store made
-	hand := `[{"id":"j1","title":"milk","list":"errands"}]`
-	own := filepath.Join(wk.TaskFiles.Dir(taskmodel.UserOwner("alice")), "tasks.json")
-	for _, f := range []string{filepath.Join(dir, "tasks.json"), own} {
+	hand := `[{"id":"j1","title":"milk","list":"errands","closed_at":"2001-05-01T10:00:00"}]`
+	own := wk.TaskFiles.ClosedPath(taskmodel.UserOwner("alice"))
+	for _, f := range []string{filepath.Join(dir, "closed.json"), own} {
 		if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
 			t.Fatal(err)
 		}
 		spacesPathByHand(t, wk, f, hand, 0o600)
 	}
 	before := filesUnder(t, wk, dir)
-	_ = os.Remove(wk.TasksCheckedPath())
 	wk.SetUpTasks()
 	if !maps.Equal(before, filesUnder(t, wk, dir)) {
 		t.Error("the start wrote into the closed journal's task files")
 	}
 	if raw, _ := spacesReadFile(t, wk, own); string(raw) == hand {
-		t.Error("the start left alice's own hand-edited file: the test proves nothing")
+		t.Error("the start left alice's own closed task: the test proves nothing")
 	}
 }
 

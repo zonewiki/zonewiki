@@ -57,7 +57,7 @@ func archiveStoresOf(f *fixture) []Owner {
 // write keeps from Lock to Unlock, so nothing of the first's is carried).
 func TestArchiveStoresOneLandingPerStore(t *testing.T) {
 	f, events := archiveStoresFixture(t)
-	if err := f.ArchiveOldClosed(archiveStoresOf(f), rewrittenWords, archivedWords); err != nil {
+	if err := f.ArchiveOldClosed(archiveStoresOf(f), archivedWords); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
@@ -86,7 +86,7 @@ func TestArchiveStoresOneLandingPerStore(t *testing.T) {
 func TestArchiveStoresSecondUnreadable(t *testing.T) {
 	f, _ := archiveStoresFixture(t)
 	f.put(t, "~/alice/home/_tasks/closed.json", "[{not json")
-	err := f.ArchiveOldClosed(archiveStoresOf(f), rewrittenWords, archivedWords)
+	err := f.ArchiveOldClosed(archiveStoresOf(f), archivedWords)
 	if err == nil {
 		t.Error("no error for the unreadable store")
 	}
@@ -109,7 +109,7 @@ func TestArchiveStoresOwnerOfNoStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
+	err = f.ArchiveOldClosed(f.EveryOwner(), archivedWords)
 	if err == nil || !strings.Contains(err.Error(), "no store") {
 		t.Errorf("the error: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestArchiveStoresOwnerOfNoStore(t *testing.T) {
 func TestArchiveStoresFirstUnreadable(t *testing.T) {
 	f, _ := archiveStoresFixture(t)
 	f.put(t, "main/_tasks/closed.json", "[{not json")
-	err := f.ArchiveOldClosed(archiveStoresOf(f), rewrittenWords, archivedWords)
+	err := f.ArchiveOldClosed(archiveStoresOf(f), archivedWords)
 	if err == nil {
 		t.Error("no error for the unreadable store")
 	}

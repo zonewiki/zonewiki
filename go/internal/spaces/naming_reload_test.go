@@ -14,13 +14,11 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskmodel"
 )
 
 // spacesNamingWiki: a wiki with git and its first commit, at format (0: none
 // noted), with the user alice where users, without the main
-// space's file, and a shared task in no list (as a wiki without users
-// keeps its Inbox's). The format says a wiki named already
+// space's file. The format says a wiki named already
 // (namingReloadWiki: one not named yet).
 func spacesNamingWiki(t *testing.T, format int, users bool) *spacesTestWiki {
 	t.Helper()
@@ -45,7 +43,6 @@ func spacesNamingWiki(t *testing.T, format int, users bool) *spacesTestWiki {
 			t.Fatal(err)
 		}
 	}
-	spacesWriteTasks(t, wk, taskmodel.SharedOwner(), &access.Task{ID: "x1", Title: "Stray", Owner: taskmodel.SharedOwner()})
 	return wk
 }
 
@@ -61,8 +58,7 @@ func namingReloadWiki(t *testing.T) *spacesTestWiki {
 }
 
 // spacesNamingNamed: wk is named as a naming at a reload leaves it:
-// WikiFormat noted (in no commit: TestNameWikiFormat4CommitsNothingAtRoot), the main space's first list in effect, the Inbox's task in
-// general.
+// WikiFormat noted (in no commit: TestNameWikiFormat4CommitsNothingAtRoot), the main space's first list in effect.
 func spacesNamingNamed(t *testing.T, wk *spacesTestWiki) {
 	t.Helper()
 	if got := spacesFileText(t, wk, wk.FormatPath()); got != strconv.Itoa(store.WikiFormat)+"\n" {
@@ -73,17 +69,6 @@ func spacesNamingNamed(t *testing.T, wk *spacesTestWiki) {
 	}
 	if !wk.ManagesSpace(access.AsUser("alice"), place.MainSpaceFile) {
 		t.Error("the main space's file isn't in effect: alice, an admin, doesn't manage it")
-	}
-	for _, f := range spacesTaskFilesOf(t, wk, []access.Owner{taskmodel.SharedOwner()}) {
-		tasks, err := wk.TaskFiles.ReadStrict(f.Path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, task := range tasks {
-			if task.List == "" {
-				t.Errorf("task %s in no list", task.ID)
-			}
-		}
 	}
 }
 
@@ -123,8 +108,7 @@ func namingReloadUnnamed(t *testing.T, wk *spacesTestWiki, what string) {
 
 // The first user set at /setup while Zonewiki runs names the wiki as a
 // start does: its format noted, the main space's first list
-// in effect, the Inbox's shared task in general; and no commit is made in
-// the user's name on the way.
+// in effect; and no commit is made in the user's name on the way.
 func TestNamingAtReload(t *testing.T) {
 	t.Parallel()
 	spacesOnDiskOnly(t, "git's authors")

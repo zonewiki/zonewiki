@@ -193,8 +193,7 @@ def test_a_link_in_the_wiki_is_no_page(bob, client, wiki):
 
 def test_her_archives_by_month_are_hers(client, wiki, tmp_path_factory):
     """A month's file of hers outside its list's folder (put there by hand),
-    and a shared one: a start files both by list in one commit of Zonewiki's.
-    Bob sees the shared year and nothing of hers: not her tasks, not her
+    and a shared one: a start leaves both as they lie, and reads them. Bob sees the shared year and nothing of hers: not her tasks, not her
     year, not her files' names in the history; she sees both."""
     write = lambda rel, tasks: (wiki / rel).write_text(json.dumps(tasks, indent=2) + "\n")  # noqa: E731
     hers = "a11ce000-0000-4000-8000-000000001999"
@@ -206,14 +205,8 @@ def test_her_archives_by_month_are_hers(client, wiki, tmp_path_factory):
         git(wiki / space, "commit", "-q", "-m", "Archives outside their lists' folders")
     client.live.stop()     # the fixture's server, which started before these files were there
     git_setup(tmp_path_factory)
-    assert not (wiki / layout.closed_file(layout.own("alice"), "1999-03")).exists() and not (wiki / layout.closed_file(layout.MAIN, "1998-07")).exists()
-    assert hers in (wiki / layout.closed_file(layout.own("alice"), "1999-03", "secretlist")).read_text()
-    assert "Shared long ago" in (wiki / layout.closed_file(layout.MAIN, "1998-07", "team")).read_text()
-    assert hers not in "".join(p.read_text() for p in (wiki / layout.tasks()).rglob("*.json")), "her task in the shared files"
-    for space, month, list in ((layout.MAIN, "1998-07", "team"), (HERS, "1999-03", "secretlist")):   # a commit in each space
-        assert git(wiki / space, "log", "-n1", "--format=%s") == "Archive closed tasks", space   # into the list's archive
-        files = git(wiki / space, "show", "--no-renames", "--name-only", "--format=", "HEAD").split()
-        assert sorted(files) == [layout.closed_file("", month), layout.closed_file("", month, list)], space
+    for space, file in ((layout.MAIN, layout.closed_file(month="1998-07")), (HERS, layout.closed_file(layout.own("alice"), "1999-03"))):
+        assert (wiki / file).exists() and git(wiki / space, "log", "-n1", "--format=%s") == "Archives outside their lists' folders", space
     sign_in(client, "bob")
     assert client.get("/api/tasks/closed-years", headers=HOST).get_json()["years"][1:] == ["1998"]
     assert client.get("/api/tasks/closed?year=1999", headers=HOST).get_json() == []
@@ -246,9 +239,13 @@ def test_her_archives_by_month_are_hers(client, wiki, tmp_path_factory):
     hers_dir = wiki / layout.list_dir(layout.own("alice"), "secretlist")
     assert (hers_dir / "closed-1997-03.json").exists() and "1997" not in (wiki / layout.closed_file(layout.own("alice"))).read_text()
     assert "Long ago, edited" in (hers_dir / "closed-1999-03.json").read_text()
-    files = git(wiki / HERS, "show", "--no-renames", "--name-only", "--format=%an", "HEAD").split()
-    assert files[0] == "alice" and sorted(files[1:]) == [
-        layout.closed_file(""), layout.closed_file("", "1997-03", "secretlist"), layout.closed_file("", "1999-03", "secretlist")]
+    # The shared task goes to its list's archive in the same write, so it lands in steps, a space at a time.
+    assert "Shared long ago" in (wiki / layout.closed_file(layout.MAIN, "1998-07", "team")).read_text()
+    assert not (wiki / layout.closed_file(month="1998-07")).exists()
+    landed = git(wiki / HERS, "log", "--no-renames", "--name-only", "--format=", f"{hers_head}..HEAD").split()
+    assert set(git(wiki / HERS, "log", "--format=%an", f"{hers_head}..HEAD").split()) == {"alice"} and set(landed) == {
+        layout.closed_file(""), layout.closed_file("", "1999-03"),
+        layout.closed_file("", "1997-03", "secretlist"), layout.closed_file("", "1999-03", "secretlist")}
     sign_in(client, "bob")
     told = mcp(client, "history")
     assert layout.own("alice") not in told and older not in told and not names_year(told, "1997")

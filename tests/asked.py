@@ -14,10 +14,8 @@ from tests.goserver import GoClient
 
 
 # What no probe is held to: what Zonewiki counts and works out from the
-# pages, which any request may write, and the mark that the task files are
-# checked (with its temp file), which the server's timer writes seconds
-# after a task commit, whatever is asked.
-NOT_A_PROBES = (".zone/usage/", ".zone/index/", ".zone/tasks-checked", ".zone/.tasks-checked.tmp-")
+# pages, which any request may write.
+NOT_A_PROBES = (".zone/usage/", ".zone/index/")
 
 # How a probe fails: pytest.skip and pytest.fail raise no Exception, and
 # would end the test with what failed before them unsaid.

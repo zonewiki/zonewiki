@@ -3,6 +3,7 @@ package tasks
 import (
 	"context"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,15 +14,15 @@ import (
 )
 
 // A start files no task of an ended space, nor of one whose file can't be
-// read (whether it is ended isn't known): a hand-written task file there,
-// which a start writes again in Zonewiki's format in an open space, is
-// left as it is until Restore.
+// read (whether it is ended isn't known): a task closed in
+// a month that ended, which a start files in an open space, is left where
+// it is until Restore.
 func TestAStartFilesNothingOfAClosedSpaceOnEveryStore(t *testing.T) {
 	onEachStore(t, startFilesNothingOfAClosedSpace)
 }
 
 func startFilesNothingOfAClosedSpace(t *testing.T) {
-	rel := layouttest.TasksFile(layouttest.Space("garden"), "x")
+	rel := path.Join(path.Dir(layouttest.TasksFile(layouttest.Space("garden"), "x")), "closed.json")
 	for _, c := range []struct {
 		name, file string
 		filed      bool
@@ -35,7 +36,6 @@ func startFilesNothingOfAClosedSpace(t *testing.T) {
 		movesPutFile(t, cn, rel, []byte(ownerHoldsOneTask))
 		accesstest.WriteSpace(t, cn.Access, "garden", c.file)
 		cn.TakeSpacesNow()
-		_ = os.Remove(cn.TasksCheckedPath())
 		cn.SetUpTasks()
 		got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, rel))
 		if filed := got != ownerHoldsOneTask; filed != c.filed {
@@ -54,8 +54,7 @@ func TestAStartBeforeNamingLosesNoSpaceTask(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	accesstest.PutFile(t, cn.Access, layouttest.ListsFile(layouttest.Space("garden")), []byte(`{"lists":[{"name":"x"}]}`))
-	accesstest.PutFile(t, cn.Access, layouttest.TasksFile(layouttest.Space("garden"), "x"), []byte(ownerHoldsOneTask))
-	_ = os.Remove(cn.TasksCheckedPath())
+	accesstest.PutFile(t, cn.Access, path.Join(path.Dir(layouttest.TasksFile(layouttest.Space("garden"), "x")), "closed.json"), []byte(ownerHoldsOneTask))
 	cn.SetUpTasks()
 	if held := tasksHolding(t, cn, layouttest.Tasks(layouttest.Space("garden")), `"Water"`); len(held) != 1 {
 		t.Errorf("the space's task is in %q", held)

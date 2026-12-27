@@ -22,8 +22,7 @@ import (
 )
 
 // GeneralListName: the shared list that takes a shared task that loses its
-// list (a shared task is always in one): one in no list at start
-// (FileInGeneral), a deleted list's when no other is named, an imported task
+// list (a shared task is always in one): a deleted list's when no other is named, an imported task
 // whose list is gone. Made when first needed; otherwise a list as any
 // other, made, renamed, moved and deleted as any, but while it is called
 // so managed by its space's owners alone (ListInfoOf).

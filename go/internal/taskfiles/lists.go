@@ -409,7 +409,7 @@ func (s *Store) WritesLists(user asker.Asker, owners ...Owner) error {
 }
 
 // WriteListsOf writes owner's registry, whoever asks: for what Zonewiki does
-// over every owner's files (a start's #general). Returns the paths of the
+// over every owner's files. Returns the paths of the
 // files that changed. Pending (pend): the file is written when the write
 // lands, with its task files (landTasks) or as it commits the paths
 // (CommitFilesLocked); until then the registry's readers read the text

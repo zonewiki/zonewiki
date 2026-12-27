@@ -129,7 +129,6 @@ func TestADroppedTwinIsInTheHistory(t *testing.T) {
 		{"its delete", false, func(t *testing.T, w *twinWiki) error {
 			return w.DeleteTask(access.AsUser("alice"), w.kept.ID, "Delete")
 		}},
-		{"a start", false, func(t *testing.T, w *twinWiki) error { w.SetUpTasks(); return nil }},
 		{"an edit of it, the other closed", true, func(t *testing.T, w *twinWiki) error { return w.set(w.kept.ID, "description", "x") }},
 		{"an edit of another, the other closed", true, func(t *testing.T, w *twinWiki) error { return w.set(w.beside.ID, "description", "x") }},
 		{"a start, the other closed", true, func(t *testing.T, w *twinWiki) error { w.SetUpTasks(); return nil }},
@@ -161,8 +160,11 @@ func TestADroppedTwinIsInTheHistory(t *testing.T) {
 // start leaves the file, both logged, nothing changed; once it does again the
 // write is made.
 func TestADroppedTwinThatCantBeCommittedRefusesTheWrite(t *testing.T) {
-	w := newTwinWiki(t, false)
-	was := accesstest.File(t, w.Tasks.Access, w.open)
+	w := newTwinWiki(t, true) // closed in a month that ended, which a start files
+	text := func() string {
+		return accesstest.File(t, w.Tasks.Access, w.open) + accesstest.File(t, w.Tasks.Access, w.closed)
+	}
+	was := text()
 	refuseCommits(t, w.Tasks)
 	for name, write := range map[string]func() error{
 		"an edit": func() error { return w.set(w.beside.ID, "description", "x") },
@@ -173,7 +175,7 @@ func TestADroppedTwinThatCantBeCommittedRefusesTheWrite(t *testing.T) {
 		if (err == nil) != (name == "a start") || !strings.Contains(said, "a write that would drop one is refused") {
 			t.Errorf("%s: %v, the log %q", name, err, said)
 		}
-		if now := accesstest.File(t, w.Tasks.Access, w.open); now != was {
+		if now := text(); now != was {
 			t.Errorf("%s changed the file: %s", name, now)
 		}
 	}

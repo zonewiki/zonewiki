@@ -36,7 +36,6 @@ func TestTheStoreRefusesTheZeroOwner(t *testing.T) {
 	_, err = f.Files([]Owner{zero})
 	refused("Files", err)
 	refused("mayWrite", f.mayWrite(asker.User("alice"), zero))
-	refused("FileMendedLocked", f.FileMendedLocked(asker.User("alice"), "Mend", []Owner{zero}, func(*Task) {}))
 	if got := f.ReadLists(zero); len(got.Lists) != 0 {
 		t.Errorf("ReadLists of the zero owner: %v", got.Lists)
 	}

@@ -858,12 +858,10 @@ func (l *closedLook) restsOn(f closedFile, at storage.Stamp) error {
 	return l.s.based(rel, at)
 }
 
-// Unfiled: the closed tasks of any of owners (of EveryOwner) wait to be
-// filed (unfiledIn): what a start has to do something about
-// (ArchiveOldClosed), found without reading the archives.
-func (s *Store) Unfiled(owners []Owner) bool {
-	return slices.ContainsFunc(owners, func(o Owner) bool { return s.unfiledIn(o, s.dirs(Everyone, o)) })
-}
+// Unfiled: closed tasks of owner's (one of EveryOwner) wait to be filed
+// (unfiledIn): what a start has to do something about (ArchiveOldClosed),
+// found without reading the archives.
+func (s *Store) Unfiled(owner Owner) bool { return s.unfiledIn(owner, s.dirs(Everyone, owner)) }
 
 // unfiledIn: a closed task of owner's folders dirs is not in its month's
 // file: a closed.json holds a task of an earlier month. Found by a look at

@@ -45,12 +45,9 @@ type fixture struct {
 	now     time.Time                  // the clock
 }
 
-// rewrittenWords and archivedWords: the commit subjects the wiki gives
-// ArchiveOldClosed (its table of commit wordings), as it says them.
-const (
-	rewrittenWords = "Write the task files in Zonewiki's format"
-	archivedWords  = "Archive closed tasks"
-)
+// archivedWords: the commit subject the wiki gives ArchiveOldClosed (its
+// table of commit wordings), as it says it.
+const archivedWords = "Archive closed tasks"
 
 func newStore(t testing.TB, users ...string) *fixture {
 	t.Helper()
@@ -552,10 +549,9 @@ func TestAFileChangedByHand(t *testing.T) {
 	}
 }
 
-// At the start a file in another format (edited by hand) is written as Zonewiki
-// writes it, also one Zonewiki has read already; a plain write leaves a closed
-// file whose tasks didn't change as it is.
-func TestTheStartWritesZonesFormat(t *testing.T) {
+// A closed file in another format (edited by hand) whose tasks a write
+// didn't change stays as it is, at the start's filing too.
+func TestAClosedFileInAnotherFormatStaysTillItsTasksChange(t *testing.T) {
 	f := newStore(t)
 	f.put(t, "main/_tasks/tasks.json", `[{"id": "o1", "title": "Open"}]`)
 	raw := `[{"id": "c1", "title": "Closed", "closed_at": "2026-03-01T10:00:00"}]`
@@ -563,20 +559,11 @@ func TestTheStartWritesZonesFormat(t *testing.T) {
 	f.rewrite(t, "", "Add", func(active, closed []*Task) ([]*Task, []*Task) {
 		return append(active, task("o2", taskmodel.SharedOwner(), "")), closed
 	})
+	if err := f.ArchiveOldClosed(f.EveryOwner(), archivedWords); err != nil {
+		t.Fatal(err)
+	}
 	if f.text(t, "main/_tasks/closed-2026-03.json") != raw || !reflect.DeepEqual(f.commits, []string{"|Add|main/_tasks/tasks.json"}) {
-		t.Errorf("a plain write: %q", f.commits)
-	}
-	f.commits = nil
-	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
-	if got := f.text(t, "main/_tasks/closed-2026-03.json"); got == raw || !strings.Contains(got, "\n    \"id\": \"c1\",\n") {
-		t.Errorf("after the start:\n%s", got)
-	}
-	if !reflect.DeepEqual(f.commits, []string{"|Write the task files in Zonewiki's format|main/_tasks/closed-2026-03.json"}) {
-		t.Errorf("commits: %q", f.commits)
-	}
-	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
-	if len(f.commits) != 1 {
-		t.Errorf("a second start: %q", f.commits)
+		t.Errorf("a plain write and a start: %q", f.commits)
 	}
 }
 
@@ -685,19 +672,22 @@ func TestAListsTasksAreInItsFolder(t *testing.T) {
 }
 
 // Tasks in another folder than their list's (files moved or written by
-// hand, every task in _tasks/): the start files each where its list is, in
-// one commit, and a second start changes nothing. A task that is in two files (a write that stopped between them)
-// is one task to every reader.
-func TestAStartFilesTheTasksByList(t *testing.T) {
+// hand, every task in _tasks/) are read as they lie, and the next write that
+// reads them files each where its list is, in its one commit; the one after
+// it changes nothing more.
+func TestTheNextWriteFilesTheTasksByList(t *testing.T) {
 	f := newStore(t, "alice")
 	f.put(t, "main/_tasks/tasks.json", `[{"id":"i1","title":"Inbox"},{"id":"s1","title":"Milk","list":"shop"}]`)
 	f.put(t, "main/_tasks/closed.json", `[{"id":"s2","title":"Eggs","list":"shop","closed_at":"2026-06-01T09:00:00"}]`)
 	f.put(t, "~/alice/home/_tasks/tasks.json", `[{"id":"d1","title":"Dear diary","list":"diary"}]`)
-	if got := ids(f.Open(asker.User("alice"))); !reflect.DeepEqual(got, []string{"i1", "s1", "d1"}) {
-		t.Fatalf("read before the start: %v", got)
+	write := func() {
+		f.rewrite(t, "alice", "Edit", func(active, closed []*Task) ([]*Task, []*Task) { return active, closed })
 	}
-	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
-	if len(f.commits) != 1 || !strings.HasPrefix(f.commits[0], "|Write the task files in Zonewiki's format|") {
+	if got := ids(f.Open(asker.User("alice"))); !reflect.DeepEqual(got, []string{"i1", "s1", "d1"}) {
+		t.Fatalf("read as they lie: %v", got)
+	}
+	write()
+	if len(f.commits) != 1 || !strings.HasPrefix(f.commits[0], "alice|Edit|") {
 		t.Fatalf("commits %q", f.commits)
 	}
 	for rel, want := range map[string][]string{"main/_tasks/tasks.json": {"i1"}, "main/_tasks/lists/shop/tasks.json": {"s1"},
@@ -709,9 +699,9 @@ func TestAStartFilesTheTasksByList(t *testing.T) {
 	}
 	f.commits = nil
 	f.ForgetParsed()
-	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
+	write()
 	if len(f.commits) != 0 {
-		t.Errorf("a second start: %q", f.commits)
+		t.Errorf("a second write: %q", f.commits)
 	}
 	// One task in two files: read once, and the next write of these tasks
 	// leaves it where its list is.

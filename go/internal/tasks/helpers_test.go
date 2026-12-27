@@ -57,8 +57,7 @@ func TestMain(m *testing.M) {
 // written, then these pages put in it by hand (wiki rel without .md →
 // text: main/x, dev/x, ~/alice/home/x); a rel in no store's folder fails
 // the test, as wikitest.New's. The tasks' catch-up is bound as
-// content.New binds it; of the store's hooks, a commit marks the task
-// files (NoteTaskCommit) and a change of the settings ends the grants of
+// content.New binds it; of the store's hooks, a change of the settings ends the grants of
 // users gone; a task written tells no one. No git: storetest.GitOn turns
 // it on. When the test ends, what it still had running has ended, as
 // Wiki.Settle waits for it.
@@ -71,11 +70,7 @@ func testTasks(t testing.TB, pages map[string]string) *Tasks {
 	}
 	var tk *Tasks
 	st, err := store.NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
-		func(c store.Commit) {
-			if c.Sha.ID != "" {
-				tk.NoteTaskCommit(c.Changed, c.Sha)
-			}
-		},
+		func(store.Commit) {},
 		func(old, s *people.Settings) { tk.EndGoneUsersGrants(old, s) })
 	if err != nil {
 		t.Fatal(err)
@@ -103,15 +98,13 @@ func testTasks(t testing.TB, pages map[string]string) *Tasks {
 }
 
 // settleTasks: what the tasks still have running ended, as Wiki.Settle
-// waits for it: a pack in any store (PackingNow; waited for up to ten seconds), and
-// the mark that follows a commit of task files not written (EndTasksMark).
+// waits for it: a pack in any store (PackingNow; waited for up to ten seconds).
 func settleTasks(tk *Tasks) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		if !tk.PackingNow() || time.Now().After(end) {
 			break
 		}
 	}
-	tk.EndTasksMark()
 }
 
 // b3cTaskFilesWiki: tasks' files, each in its task's space's folder, landed through the wiki's store:
@@ -447,9 +440,7 @@ func listsContentRefusedWith(err error, kind refusal.Refusal) bool {
 func listsContentStartAgain(t *testing.T, cn *Tasks) {
 	t.Helper()
 	before := listsContentTaskFilesText(t, cn)
-	if err := cn.FileInGeneral(); err != nil {
-		t.Fatal(err)
-	}
+	cn.SetUpTasks()
 	if after := listsContentTaskFilesText(t, cn); after != before {
 		t.Errorf("a second start changed the files:\n%s", after)
 	}
@@ -620,7 +611,7 @@ func ownList(t *testing.T, ph shared.PagesHeld, cn *Tasks, user string) string {
 
 // ownerHoldsOneTask: a hand-written file of one task (the wiki's
 // oneTaskJSON, ownerholds_test.go).
-const ownerHoldsOneTask = `[{"id":"t1","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`
+const ownerHoldsOneTask = `[{"id":"t1","title":"Water","list":"x","created_at":"2026-01-01T00:00:00Z","closed_at":"2026-01-02T00:00:00Z"}]`
 
 func pastContentGitIn(t *testing.T, cn *Tasks, args ...string) string {
 	t.Helper()
@@ -1307,10 +1298,6 @@ func x5Unversioned(t testing.TB, cn *Tasks) string {
 	}
 	return strings.Join(out, "\n")
 }
-
-// tasksAllChecked: every store's task files are as a start left them, so
-// that a start reads none again (tasksUnchecked).
-func tasksAllChecked(tk *Tasks) bool { return len(tk.tasksUnchecked()) == 0 }
 
 // lockRead: tf's lock taken and every task user sees read for the write that
 // follows, as each write does first. A read that fails is not told here: it

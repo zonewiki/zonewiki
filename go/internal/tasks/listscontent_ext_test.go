@@ -3,9 +3,7 @@ package tasks
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -14,14 +12,12 @@ import (
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
-	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -475,7 +471,7 @@ func TestInbox(t *testing.T) {
 	if _, err := make("vera", "title", "Hers"); !listsContentRefusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("a viewer's task: %v", err)
 	}
-	// The stray is shared and in no list until the next start.
+	// The stray is shared and in no list.
 	if got := openByID(cn, "bob")[loose.ID]; got == nil || got.Owner != taskmodel.SharedOwner() || got.List != "" {
 		t.Errorf("the task from before: %+v", got)
 	}
@@ -494,139 +490,6 @@ func TestInbox(t *testing.T) {
 		if kept := (&access.Task{ID: "kept", Owner: taskmodel.PrivateSpaceOwner("alice", "journal")}); inbox(kept) != (who == "alice") {
 			t.Errorf("alice's private space's task in %s's Inbox: %v", who, inbox(kept))
 		}
-	}
-	if err := cn.FileInGeneral(); err != nil {
-		t.Fatal(err)
-	}
-	if got := openByID(cn, "bob")[loose.ID]; got == nil || got.Owner != taskmodel.SharedOwner() || got.List != tasksyntax.GeneralListName {
-		t.Errorf("the task from before, after a start: %+v", got)
-	}
-}
-
-// A start reads every task file to file tasks and set up the lists once;
-// from then on, while git says the task files are as Zonewiki left them, a
-// start reads the open tasks' files and this month's closed ones, not the
-// archives. A file changed by hand, a mark from before the wiki had users,
-// or no mark, and it reads them again.
-func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
-	storetest.OnDiskOnly(t, "commits by git commit, read with git log and status")
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	cn := testTasks(t, nil)
-	TaskMarkDelay = 10 * time.Millisecond
-	t.Cleanup(func() { TaskMarkDelay = 3 * time.Second })
-	accesstest.Users(t, cn.Access, "alice", "bob")
-	storetest.GitOn(t, cn.Store)
-	ph := sharedtest.HoldPages(t, cn)
-	mustList(t, ph, cn, "alice", "shop", false)
-	done := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
-	newTestTask(t, ph, cn, "alice", "Eggs", false, "list", "shop")
-	closeIt := jsonobj.Obj{}
-	closeIt.Set("completed", true)
-	if _, err := cn.UpdateTask(access.AsUser("alice"), done.ID, closeIt, ""); err != nil {
-		t.Fatal(err)
-	}
-	// Closed years ago: an archive.
-	closedFile := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed.json")
-	tasks := cn.TaskFiles.ReadLenient(closedFile)
-	tasks[0].ClosedAt = "2001-05-01T10:00:00"
-	if err := taskfiles.Write(closedFile, tasks, false); err != nil {
-		t.Fatal(err)
-	}
-	archive := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed-2001-05.json")
-	start := func() (parsed int64, readArchive bool) {
-		cn.TaskFiles.ForgetParsed()
-		before := taskfiles.Parsed()
-		cn.SetUpTasks()
-		return taskfiles.Parsed() - before, cn.TaskFiles.KeepsParsed(archive)
-	}
-	if tasksAllChecked(cn) {
-		t.Fatal("checked before any start")
-	}
-	start() // files the old task under its month, and leaves the mark
-	if !pagedisk.Exists(archive) || !tasksAllChecked(cn) {
-		t.Fatalf("after the first start: archive %v, checked %v", pagedisk.Exists(archive), tasksAllChecked(cn))
-	}
-	if n, read := start(); read {
-		t.Errorf("a start with nothing to do read the archive (%d files parsed)", n)
-	}
-	// A task file changed by hand: read again, and written in Zonewiki's format.
-	raw, _ := os.ReadFile(archive)
-	if err := os.WriteFile(archive, append([]byte(" "), raw...), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	if tasksAllChecked(cn) {
-		t.Error("checked with a task file changed by hand")
-	}
-	if _, read := start(); !read || !tasksAllChecked(cn) {
-		t.Errorf("after a hand edit: read %v, checked %v", read, tasksAllChecked(cn))
-	}
-	// A task file committed by hand (or pulled): no commit of Zonewiki's.
-	raw, _ = os.ReadFile(archive)
-	if err := os.WriteFile(archive, append([]byte("\n"), raw...), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	if r := storeGitMain(t, cn, "commit", "-qam", "By hand"); r.Code != 0 || tasksAllChecked(cn) {
-		t.Errorf("checked with a task file committed by hand (%d %s)", r.Code, r.Stderr)
-	}
-	start()
-	// Zonewiki's own commit of a task file: the mark follows it.
-	title := jsonobj.Obj{}
-	title.Set("title", "Eggs, a dozen")
-	for _, x := range cn.TaskFiles.Open(access.AsUser("alice")) {
-		if x.Title == "Eggs" {
-			if _, err := cn.UpdateTask(access.AsUser("alice"), x.ID, title, ""); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	for i := 0; i < 200 && !tasksAllChecked(cn); i++ {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if !tasksAllChecked(cn) {
-		mark, _ := os.ReadFile(cn.TasksCheckedPath())
-		t.Errorf("not checked after Zonewiki's own commit of a task file: mark %q, head %q, status %q, log %q", mark,
-			accesstest.Head(t, cn.Access), storeGitMain(t, cn, "status", "--porcelain", "--untracked-files=all").Stdout,
-			storeGitMain(t, cn, "log", "--format=%h %s", "-4").Stdout)
-	}
-	// The mark's commit gone (a history rewritten): git can't say what came
-	// after it, so the files are read, not taken for Zonewiki's own.
-	if mark, err := os.ReadFile(cn.TasksCheckedPath()); err == nil {
-		sha := strings.TrimPrefix(regexp.MustCompile(`head=[0-9a-f]{7,64}`).FindString(string(mark)), "head=")
-		if sha == "" {
-			t.Fatalf("no commit in the mark %q", mark)
-		}
-		gone := strings.Repeat("e", len(sha))
-		if err := os.WriteFile(cn.TasksCheckedPath(), []byte(strings.Replace(string(mark), sha, gone, 1)), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		if tasksAllChecked(cn) {
-			t.Error("checked though the mark's commit is no longer there")
-		}
-		if err := os.WriteFile(cn.TasksCheckedPath(), mark, 0o666); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// A mark left before the wiki had users (it says users=false): its
-	// shared tasks may be in no list, so the files are read again.
-	if mark, err := os.ReadFile(cn.TasksCheckedPath()); err != nil || !strings.HasPrefix(string(mark), "2 users=true head=") {
-		t.Errorf("the mark %q (%v)", mark, err)
-	} else {
-		if err := os.WriteFile(cn.TasksCheckedPath(), []byte(strings.Replace(string(mark), "users=true", "users=false", 1)), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		if tasksAllChecked(cn) {
-			t.Error("checked with a mark from before the wiki had users")
-		}
-		if _, read := start(); !read || !tasksAllChecked(cn) {
-			t.Errorf("after a mark from before users: read %v, checked %v", read, tasksAllChecked(cn))
-		}
-	}
-	// Without git nothing says that the files didn't change.
-	cn.Cfg.Caps.History = false
-	if tasksAllChecked(cn) {
-		t.Error("checked without git")
 	}
 }
 

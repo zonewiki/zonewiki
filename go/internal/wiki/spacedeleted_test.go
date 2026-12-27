@@ -1,6 +1,8 @@
 package wiki_test
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,10 +14,8 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/search"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
-	"zonewiki/internal/tasks"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -120,8 +120,8 @@ func spaceDeletedHolds(t *testing.T, wk *wiki.Wiki, mark string) []string {
 }
 
 // spaceDeletedLeavesNothing: a space deleted for good leaves a word of its
-// own nowhere below the data folder, in SQLite's file neither, and its key
-// in no line of the task files' mark (.zone/redirects, which 0.9 left and
+// own nowhere below the data folder, in SQLite's file neither, and no
+// mark of the task files (.zone/redirects, which 0.9 left and
 // nothing reads, stays as it is); every one of its
 // neighbours' stays where it was.
 func spaceDeletedLeavesNothing(t *testing.T, on string) {
@@ -129,15 +129,15 @@ func spaceDeletedLeavesNothing(t *testing.T, on string) {
 		t.Run(key, func(t *testing.T) {
 			wk := spaceDeletedWiki(t, on)
 			var redirects, queries, embedded strings.Builder
-			heads := map[storage.StoreKey]storage.Version{}
+			var checked strings.Builder
 			for k, mark := range spaceDeletedMarks {
 				spaceDropMarked(t, wk, k, mark)
 				redirects.WriteString("spaces/" + mark[len(mark)-1:] + "\t" + k + "\n")
 				queries.WriteString(`{"q":"` + mark + `","results":["` + k + "/" + mark + `"]}` + "\n")
 				embedded.WriteString(`,"` + k + "/" + mark + `":{"stamp":"1","chunks":[["h` + mark + `","` + mark + `"]]}`)
-				heads[storage.StoreKey(k)] = storage.Version(strings.Repeat("a", 40))
+				checked.WriteString("2 users=true head=" + strings.Repeat("a", 40) + "@" + k + "\n")
 			}
-			for rel, text := range map[string]string{"redirects": redirects.String(), "queries.jsonl": queries.String(), "tasks-checked": tasks.TasksCheckedMark(heads),
+			for rel, text := range map[string]string{"redirects": redirects.String(), "queries.jsonl": queries.String(), "tasks-checked": checked.String(),
 				"index/embeddings.json": `{"pages":{` + embedded.String()[1:] + `},"tasks":{},"vectors":{}}`} {
 				spaceDropPut(t, wk, rel, text)
 			}
@@ -160,12 +160,8 @@ func spaceDeletedLeavesNothing(t *testing.T, on string) {
 			if b, _ := os.ReadFile(wk.Content.StatePath("redirects")); string(b) != redirects.String() {
 				t.Errorf("the redirects, which nothing writes\n%s", b)
 			}
-			b, _ := os.ReadFile(wk.Content.StatePath("tasks-checked"))
-			left := tasks.TasksMarkHeads(string(b))
-			for k := range spaceDeletedMarks {
-				if _, there := left[storage.StoreKey(k)]; there == (k == key) {
-					t.Errorf("the task files' mark: %s there %v", k, there)
-				}
+			if _, err := os.Lstat(wk.Content.StatePath("tasks-checked")); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("the task files' mark of 0.10.0 is there: %v", err)
 			}
 		})
 	}

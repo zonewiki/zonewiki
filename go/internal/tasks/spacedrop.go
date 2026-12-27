@@ -1,6 +1,6 @@
 // What the tasks keep of a space beside its folder, dropped when the space
-// is deleted for good (the spaces' DropSpacePlaces): its line of the mark
-// of the task files, and its task archives' saved docs.
+// is deleted for good (the spaces' DropSpacePlaces): its task archives'
+// saved docs.
 
 package tasks
 
@@ -16,35 +16,6 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/storage"
 )
-
-// DropTasksMark: the line of the store key taken out of the mark of the
-// task files (tasksUnchecked), and the commit the mark is to follow next
-// (NoteTaskCommit) forgotten; every other store's stays. A line that names
-// no commit goes too: a start writes one for a store it filed no task files
-// of (markTasksChecked), and the next start reads those of a store without
-// a line. A mark that can't be read is an error and stays. Takes the mark's
-// own lock.
-func (tk *Tasks) DropTasksMark(key storage.StoreKey) error {
-	tk.tasksSetUp.Lock()
-	defer tk.tasksSetUp.Unlock()
-	delete(tk.tasksSetUp.commits, key)
-	b, err := os.ReadFile(tk.TasksCheckedPath())
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil
-	} else if err != nil {
-		return fmt.Errorf("the mark of the task files can't be read: %w", err)
-	}
-	heads := TasksMarkHeads(string(b))
-	delete(heads, key)
-	mark := TasksCheckedMark(heads)
-	if mark == string(b) {
-		return nil
-	}
-	if err := atomicfile.WriteDurable(tk.TasksCheckedPath(), mark, 0); err != nil {
-		return fmt.Errorf("the mark of the task files can't be written: %w", err)
-	}
-	return nil
-}
 
 // DropArchiveDocs: the docs saved of the task archives below the space
 // key's folder (SaveArchiveDocs) deleted. A file's name says nothing of

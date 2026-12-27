@@ -37,7 +37,7 @@ func TestAnArchivedTasksRecordFollowsItsFile(t *testing.T) {
 	if taskRecordsByID(cn)[milk.ID] == nil {
 		t.Fatal("no record before the archive")
 	}
-	cn.TaskFiles.ArchiveOldClosed(cn.TaskFiles.EveryOwner(), "Write", "Archive")
+	cn.TaskFiles.ArchiveOldClosed(cn.TaskFiles.EveryOwner(), "Archive")
 	r := taskRecordsByID(cn)[milk.ID]
 	archive := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed-2001-05.json")
 	if r.Path() != archive || r.WholeTask().Description == "" {

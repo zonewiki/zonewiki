@@ -124,7 +124,7 @@ func TestAMonthAndAYearEnd(t *testing.T) {
 	// February: January's task is in closed.json until Zonewiki starts.
 	f.now = time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)
 	f.commits = nil
-	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), archivedWords)
 	if want := []string{"|Archive closed tasks|main/_tasks/closed-2027-01.json main/_tasks/closed.json"}; !reflect.DeepEqual(f.commits, want) {
 		t.Errorf("a start in february: %q, want %q", f.commits, want)
 	}
@@ -207,17 +207,6 @@ func TestAnEmptiedArchiveIsRemoved(t *testing.T) {
 	if got := ids(f.ClosedInYear(asker.User("alice"), "2026")); !reflect.DeepEqual(got, []string{"s2"}) {
 		t.Errorf("2026: %v", got)
 	}
-	// An empty archive from before (Zonewiki left one when its last task went) goes at the start.
-	f.put(t, "main/_tasks/closed-2020-01.json", "[]\n")
-	f.put(t, "~/alice/home/_tasks/closed-2019-04.json", "[]")
-	f.commits = nil
-	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
-	if got := f.names(t); slices.Contains(got, "main/_tasks/closed-2020-01.json") || slices.Contains(got, "~/alice/home/_tasks/closed-2019-04.json") {
-		t.Errorf("empty archives after a start: %v", got)
-	}
-	if len(f.commits) != 1 || !strings.HasSuffix(f.commits[0], "|main/_tasks/closed-2020-01.json ~/alice/home/_tasks/closed-2019-04.json") {
-		t.Errorf("commits: %q", f.commits)
-	}
 }
 
 // At start, closed tasks of earlier months go into their archives, every
@@ -228,7 +217,7 @@ func TestArchiveOldClosed(t *testing.T) {
 		f.putTasks(t, f.ClosedPath(owner), []*Task{task(id+"-old", owner, "2025-02-03T10:00:00"), task(id+"-spring", owner, "2026-02-03T10:00:00"),
 			task(id+"-new", owner, "2026-06-01T08:00:00"), task(id+"-undated", owner, "sometime")})
 	}
-	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), archivedWords)
 	for rel, want := range map[string][]string{"main/_tasks/closed.json": {"s-new", "s-undated"}, "main/_tasks/closed-2025-02.json": {"s-old"}, "main/_tasks/closed-2026-02.json": {"s-spring"},
 		"~/alice/home/_tasks/closed.json": {"a-new", "a-undated"}, "~/alice/home/_tasks/closed-2025-02.json": {"a-old"},
 		"~/alice/home/_tasks/closed-2026-02.json": {"a-spring"}} {
@@ -241,7 +230,7 @@ func TestArchiveOldClosed(t *testing.T) {
 	if len(f.commits) != 1 || f.commits[0] != want {
 		t.Errorf("commits: %q,\nwant one: %q", f.commits, want)
 	}
-	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), archivedWords)
 	if len(f.commits) != 1 {
 		t.Errorf("a second run committed: %q", f.commits)
 	}
@@ -259,7 +248,7 @@ func TestArchiveOldClosed(t *testing.T) {
 	for _, name := range []string{"closed-2025.json", "completed.json", "closed-backup.json", "closed-2025-2.json", "closed-2025-02-01.json", "closed-25.json", "xclosed-2025.json", "closed-2025.json.bak"} {
 		f.put(t, "main/_tasks/"+name, `[{"id": "stray", "title": "T", "closed_at": "2001-01-01T10:00:00"}]`)
 	}
-	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), archivedWords)
 	if len(f.commits) != 1 || len(f.Archives(taskmodel.SharedOwner())) != 2 || slices.Contains(ids(f.All(asker.User(""))), "stray") {
 		t.Errorf("other files taken for archives: %q %v", f.commits, f.Archives(taskmodel.SharedOwner()))
 	}
@@ -273,7 +262,7 @@ func TestArchiveOldClosedAsksNobody(t *testing.T) {
 	f := newStore(t, "alice")
 	f.MayWrite = func(asker.Asker, ...Owner) error { return errors.New("reads alone") }
 	f.putTasks(t, f.ClosedPath(taskmodel.SharedOwner()), []*Task{task("s-old", taskmodel.SharedOwner(), "2025-02-03T10:00:00")})
-	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), archivedWords)
 	if got := f.ids(t, "main/_tasks/closed-2025-02.json"); !reflect.DeepEqual(got, []string{"s-old"}) {
 		t.Errorf("the archive holds %v", got)
 	}
@@ -331,9 +320,9 @@ func TestUnfiledFindsAnEarlierMonthInClosedJSON(t *testing.T) {
 	f := newStore(t, "alice")
 	f.put(t, "main/_tasks/closed.json", `[{"id":"s","title":"S","closed_at":"2026-06-01T10:00:00Z"}]`)
 	f.put(t, "~/alice/home/_tasks/closed.json", `[{"id":"a","title":"A","closed_at":"2026-05-31T10:00:00Z"}]`)
-	shared, alice := []Owner{taskmodel.SharedOwner()}, []Owner{taskmodel.UserOwner("alice")}
-	if f.Unfiled(shared) || !f.Unfiled(alice) || !f.Unfiled(f.EveryOwner()) {
-		t.Errorf("unfiled: shared %v, alice %v, everyone %v; want alice's alone", f.Unfiled(shared), f.Unfiled(alice), f.Unfiled(f.EveryOwner()))
+	shared, alice := taskmodel.SharedOwner(), taskmodel.UserOwner("alice")
+	if f.Unfiled(shared) || !f.Unfiled(alice) {
+		t.Errorf("unfiled: shared %v, alice %v; want alice's alone", f.Unfiled(shared), f.Unfiled(alice))
 	}
 }
 

@@ -55,8 +55,8 @@ type newsWiki struct {
 // for sharing) and the settings testWiki writes, the main space's first
 // list written, and git on, each store's pages its first commit. Its
 // hooks are NewWiki's, bound to the news once it is made (news needs the
-// content, the content its hooks): a commit marks the task files
-// (NoteTaskCommit) and tells who its pages name anew (TellCommit); a
+// content, the content its hooks): a commit tells who its pages name
+// anew (TellCommit); a
 // change of the settings does access's and content's parts of the wiki's
 // settingsTaken and kicks the morning's mail (KickDigests), but ends no
 // former admin's links (spaces'); a task written is news's (TaskWritten).
@@ -87,9 +87,6 @@ func testNewsOn(t testing.TB, pages map[string]string, keys []storage.StoreKey) 
 	var cn *content.Content
 	cn, err := content.NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
 		func(c store.Commit) {
-			if c.Sha.ID != "" {
-				cn.NoteTaskCommit(c.Changed, c.Sha)
-			}
 			newsHooks.TellCommit(c)
 		},
 		func(old, s *people.Settings) {
@@ -131,34 +128,10 @@ func newsStoresOf(pages map[string]string, keys []storage.StoreKey) []storage.St
 }
 
 // testNews's hooks are NewWiki's, each doing its part: one left out of
-// testNews fails its part here. A commit of task files moves the task
-// files' mark to it (NoteTaskCommit); a change of the settings ends a gone
+// testNews fails its part here. A change of the settings ends a gone
 // user's connections (EndGoneUsersGrants)
-// and kicks the morning's mail (KickDigests). Not
-// in parallel: it shortens tasks.TaskMarkDelay, which every commit reads.
+// and kicks the morning's mail (KickDigests).
 func TestTestNewsHasNewWikisHooks(t *testing.T) {
-	newsSet(t, &tasks.TaskMarkDelay, 10*time.Millisecond)
-	t.Run("commit", func(t *testing.T) {
-		newsOnDiskOnly(t, "the task files' mark, which a start sets at git's HEAD (SetUpTasks)")
-		wk := testNews(t, nil)
-		newsWithUsers(t, wk, "alice")
-		digestTaskBy(t, wk, "alice", map[string]string{"title": "Milk"})
-		marked := func() bool { // the mark names main's newest commit, where the tasks are
-			mark, err := os.ReadFile(wk.TasksCheckedPath())
-			return err == nil && strings.Contains(string(mark), "head="+storetest.HeadSHA(t, wk.Store, "main"))
-		}
-		wk.SetUpTasks() // the mark, at the commit the repository is at
-		if !marked() {
-			t.Fatal("the task files aren't checked after a start")
-		}
-		digestTaskBy(t, wk, "alice", map[string]string{"title": "Eggs"})
-		for end := time.Now().Add(5 * time.Second); !marked() && time.Now().Before(end); {
-			time.Sleep(10 * time.Millisecond)
-		}
-		if !marked() {
-			t.Error("the mark didn't follow Zonewiki's own commit of a task file")
-		}
-	})
 	t.Run("settings", func(t *testing.T) {
 		newsOnDiskOnly(t, "sharing mode judges a page by its file's path (IsNoshare asks SafePath), which a store with no files never gives")
 		wk := testNews(t, map[string]string{"main/p": "---\ntags: [noshare]\n---\n# P\n"})
@@ -188,15 +161,13 @@ func TestTestNewsHasNewWikisHooks(t *testing.T) {
 }
 
 // settleNews: what the content still has running ended, as Wiki.Settle
-// waits for it: a pack in any store (PackingNow; waited for up to ten seconds), and
-// the mark that follows a commit of task files not written (EndTasksMark).
+// waits for it: a pack in any store (PackingNow; waited for up to ten seconds).
 func settleNews(cn *content.Content) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		if !cn.PackingNow() || time.Now().After(end) {
 			break
 		}
 	}
-	cn.EndTasksMark()
 }
 
 // newsConfig: test news with this settings file, Zonewiki started on it,

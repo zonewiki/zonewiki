@@ -61,8 +61,7 @@ type spacesTestWiki struct {
 // first list written, and each store a listed repository with history on
 // (storetest.GitOn). Its hooks are NewWiki's, bound to the news and the spaces once
 // they are made (both need the content, the content its hooks): a commit
-// marks the task files (NoteTaskCommit) and tells who its pages name anew
-// (TellCommit); a change of the settings
+// tells who its pages name anew (TellCommit); a change of the settings
 // is the wiki's settingsTaken (EndGoneUsersGrants, EndResetConnections,
 // EndFormerAdminsLinks, KickDigests); a task written is news's (TaskWritten). When the test
 // ends, what it still had running has ended, as Wiki.Settle waits for it.
@@ -78,9 +77,6 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 	}
 	cn, err := content.NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
 		func(c store.Commit) {
-			if c.Sha.ID != "" {
-				cn.Tasks.NoteTaskCommit(c.Changed, c.Sha)
-			}
 			newsHooks.TellCommit(c)
 		},
 		func(old, s *people.Settings) {
@@ -117,15 +113,13 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 }
 
 // settleSpaces: what the content still has running ended, as Wiki.Settle
-// waits for it: a pack in any store (PackingNow; waited for up to ten seconds), and
-// the mark that follows a commit of task files not written (EndTasksMark).
+// waits for it: a pack in any store (PackingNow; waited for up to ten seconds).
 func settleSpaces(cn *content.Content) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		if !cn.PackingNow() || time.Now().After(end) {
 			break
 		}
 	}
-	cn.EndTasksMark()
 }
 
 func spacesWithUsers(t *testing.T, wk *spacesTestWiki, names ...string) {
@@ -261,15 +255,12 @@ func spacesMust[T any](v T, err error) T {
 }
 
 // testSpaces's hooks are NewWiki's, each doing its part: one left out of
-// testSpaces fails its part here. A commit of task files moves the task
-// files' mark to it (NoteTaskCommit), and a commit of a page that names
+// testSpaces fails its part here. A commit of a page that names
 // someone anew tells them (TellCommit); a change of the settings ends a
 // gone user's connections (EndGoneUsersGrants), ends the links of an admin no
 // longer one (EndFormerAdminsLinks) and kicks the morning's mail
-// (KickDigests); a task given to someone tells them (TaskWritten). Not in
-// parallel: it shortens tasks.TaskMarkDelay, which every commit reads.
+// (KickDigests); a task given to someone tells them (TaskWritten).
 func TestTestSpacesHasNewWikisHooks(t *testing.T) {
-	spacesSet(t, &taskspkg.TaskMarkDelay, 10*time.Millisecond)
 	user := func(name, more string) string {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\nemail = " + name + "@example.org\n" + more
 	}
@@ -279,22 +270,6 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 		}
 		wk, _ := spacesConfig(t, user("alice", "")+user("bob", ""))
 		storetest.GitOn(t, wk.Store)
-		wk.WithPagesLocked(func(ph shared.PagesHeld) { spacesNewTestTask(ph, t, wk, "alice", "Milk", false) })
-		marked := func() bool { // the mark names main's newest commit, where the tasks are
-			mark, err := os.ReadFile(wk.TasksCheckedPath())
-			return err == nil && strings.Contains(string(mark), "head="+storetest.HeadSHA(t, wk.Store, "main"))
-		}
-		wk.SetUpTasks() // the mark, at the commit the repository is at
-		if !marked() {
-			t.Fatal("the task files aren't checked after a start")
-		}
-		wk.WithPagesLocked(func(ph shared.PagesHeld) { spacesNewTestTask(ph, t, wk, "alice", "Eggs", false) })
-		for end := time.Now().Add(5 * time.Second); !marked() && time.Now().Before(end); {
-			time.Sleep(10 * time.Millisecond)
-		}
-		if !marked() {
-			t.Error("the mark didn't follow Zonewiki's own commit of a task file")
-		}
 		page := filepath.Join(wk.Cfg.Data, "main/plan.md")
 		if err := os.MkdirAll(filepath.Dir(page), 0o777); err != nil { // none on disk where the SQLite store keeps main's pages
 			t.Fatal(err)
@@ -307,17 +282,6 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 		}
 		if m := wk.WatchesOf("alice").Mentions; m["main/plan"].By != "bob" {
 			t.Errorf("alice, named on plan by bob, wasn't told: %+v", m)
-		}
-		// A commit of task files git named no commit of (no Sha) leaves the
-		// mark where it is: moved to no commit, it would match none.
-		wk.SetUpTasks()
-		if !marked() {
-			t.Fatal("the task files aren't checked after a start")
-		}
-		wk.Committed(store.Commit{Changed: []string{taskfiles.DirName + "/tasks.json"}})
-		time.Sleep(20 * taskspkg.TaskMarkDelay)
-		if !marked() {
-			t.Error("a commit with no sha moved the task files' mark")
 		}
 	})
 	t.Run("settings", func(t *testing.T) {

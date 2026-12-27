@@ -2,7 +2,6 @@ package tasks
 
 import (
 	"context"
-	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -73,49 +72,6 @@ func r5MarkSplit(t *testing.T) *Tasks {
 	return tk
 }
 
-// r5MarkHead: the newest version of the store key.
-func r5MarkHead(t *testing.T, tk *Tasks, key storage.StoreKey) storage.Version {
-	t.Helper()
-	h, err := tk.HistoryIn(key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	v, err := h.Head(context.Background())
-	if err != nil || v == "" {
-		t.Fatalf("the head of %q: %q, %v", key, v, err)
-	}
-	return v
-}
-
-// The tasks' checked mark of a wiki kept in one store (SQLite's) is one
-// line with the bare version id. A start takes it, so it reads no task
-// files again, until a task file changes past Zonewiki.
-func TestOnSQLiteTheMarkOfOneStoreIsOneLine(t *testing.T) {
-	storetest.OnSQLite(t, writersSQLiteOpen, "TestR5MarkHasALinePerStore")
-	tk := testTasks(t, map[string]string{"main/a": "# A\n"})
-	tk.Cfg.Caps.History = true
-	accesstest.ByHand(t, tk.Access, "main/b.md", plaintest.TextPtr("# B\n")) // a version, for the head
-	tk.markTasksChecked(true, tk.filedOwners())
-	head := r5MarkHead(t, tk, "")
-	if got, err := os.ReadFile(tk.TasksCheckedPath()); err != nil || string(got) != "2 users=true head="+string(head)+"\n" {
-		t.Errorf("the mark: %q, %v", got, err)
-	}
-	if got := TasksCheckedMark(map[storage.StoreKey]storage.Version{"": ""}); got != "2 users=true head=\n" {
-		t.Errorf("the mark of no commit: %q", got)
-	}
-	if !tasksAllChecked(tk) {
-		t.Error("the mark just written isn't taken")
-	}
-	accesstest.ByHand(t, tk.Access, "main/c.md", plaintest.TextPtr("# C\n"))
-	if !tasksAllChecked(tk) {
-		t.Error("a page written since: the mark isn't taken")
-	}
-	accesstest.ByHand(t, tk.Access, "main/_tasks/tasks.json", plaintest.TextPtr("[]\n"))
-	if tasksAllChecked(tk) {
-		t.Error("a task file changed since: the mark is taken")
-	}
-}
-
 // On SQLite CommitLeftTaskFiles gives a task file left without a version
 // one, in Zonewiki's name with its writer beside it, as on git
 // (TestAStartCommitsATaskFileLeftUncommitted): it alone, a page's draft
@@ -144,35 +100,5 @@ func TestOnSQLiteATaskFileLeftWithoutAVersionGetsOne(t *testing.T) {
 	if last.Author != "" || !strings.HasPrefix(last.Message, commitwords.TasksUncommittedSaved.Words()) ||
 		!strings.Contains(last.Message, "Task: 2026-12-22_aaaa") || !strings.Contains(last.Message, "Co-authored-by: alice") {
 		t.Errorf("the version: by %q, %q", last.Author, last.Message)
-	}
-}
-
-// On two roots the mark has a line for each store, sorted by key, each
-// naming its store's commit with the store; a mark missing one store's
-// line, or naming it in another store, isn't taken; a commit by hand in
-// one store's task files is seen against that store's line.
-func TestR5MarkHasALinePerStore(t *testing.T) {
-	tk := r5MarkSplit(t)
-	tk.markTasksChecked(true, tk.filedOwners())
-	dev, main := r5MarkHead(t, tk, "dev"), r5MarkHead(t, tk, "main")
-	want := "2 users=true head=" + string(dev) + "@dev\n2 users=true head=" + string(main) + "@main\n"
-	got, err := os.ReadFile(tk.TasksCheckedPath())
-	if err != nil || string(got) != want {
-		t.Fatalf("the mark: %q, %v; want %q", got, err, want)
-	}
-	if !tasksAllChecked(tk) {
-		t.Error("the mark just written isn't taken")
-	}
-	for name, mark := range map[string]string{
-		"no line of dev's": "2 users=true head=" + string(main) + "@main\n",
-		"dev's in main":    "2 users=true head=" + string(dev) + "@main\n",
-		"bare ids":         "2 users=true head=" + string(dev) + "\n2 users=true head=" + string(main) + "\n",
-	} {
-		if err := os.WriteFile(tk.TasksCheckedPath(), []byte(mark), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		if tasksAllChecked(tk) {
-			t.Errorf("a mark with %s is taken", name)
-		}
 	}
 }

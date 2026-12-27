@@ -120,7 +120,7 @@ func TestAWaitWhereOneOnlyReadsOutlastsTheirWrites(t *testing.T) {
 		if wrote.Title != read.Title {
 			t.Errorf("tag %s: read the task %q, changed the one %q", tag, read.Title, wrote.Title)
 		}
-		if !cn.TaskFiles.Unfiled([]access.Owner{attic}) {
+		if !cn.TaskFiles.Unfiled(attic) {
 			t.Fatalf("tag %s: alice's write filed the task of a space she only reads", tag)
 		}
 	}

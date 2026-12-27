@@ -184,13 +184,9 @@ func (wk *Wiki) settingsTaken(old, s *Settings) {
 }
 
 // committed: what a commit git made does beyond git (Committed, from
-// the store's Land, under CommitMu): the mark of the task files follows it
-// (NoteTaskCommit), and with Tells who its pages name anew, and its parent
-// didn't, is told (news's TellCommit).
+// the store's Land, under CommitMu): with Tells who its pages name anew, and
+// its parent didn't, is told (news's TellCommit).
 func (wk *Wiki) committed(c store.Commit) {
-	if c.Sha.ID != "" {
-		wk.Tasks.NoteTaskCommit(c.Changed, c.Sha)
-	}
 	wk.newsHooks.TellCommit(c)
 }
 
@@ -272,7 +268,7 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { wk.ensureHomePage(ph) })
 	wk.Pages.CleanLeftDrafts()
 	wk.clearImports()     // what waited when Zonewiki stopped (imports.go)
-	wk.Tasks.SetUpTasks() // the task files as this Zonewiki keeps them (tasksetup.go)
+	wk.Tasks.SetUpTasks() // the closed tasks of a month that ended filed (tasksetup.go)
 	if up != nil {
 		up.Soon() // the git store's loose objects, packed in the background (gitstore.go)
 	}

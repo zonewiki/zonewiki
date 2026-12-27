@@ -51,7 +51,7 @@ func TestArchiveOldClosedGivesTheViewBackBeforeItsCommit(t *testing.T) {
 		b, _ := io.ReadAll(r)
 		logged <- string(b)
 	}()
-	err = f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
+	err = f.ArchiveOldClosed(f.EveryOwner(), archivedWords)
 	os.Stderr = was
 	w.Close()
 	if err != nil || !free || !placing {

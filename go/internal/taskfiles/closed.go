@@ -17,20 +17,16 @@ import (
 )
 
 // ArchiveOldClosed rolls earlier months' closed tasks into their
-// archives (at start; every write files by month too), files a task found
-// in another folder than its list's there, and writes files in another
-// format (a hand-edited file) as Zonewiki writes them, so later commits show
-// only what changed; the files of owners (of EveryOwner: the caller leaves
-// out those nobody may write), one landing per store (StoreOf), in the
-// keys' order, each a whole write of its own (archiveStore). An owner whose
-// store can't be told is the error, nothing of theirs written; an
-// unreadable file or lists folder is left alone (its owner's files are);
-// a landing refused or taken back (nothing filed, or a task in two files
-// at worst) is too, and the stores after it still land: the errors
-// joined, so that a start doesn't take the files for filed. The commit
-// says archived when closed tasks went into an archive, rewritten when
-// files were only written again (the caller's words).
-func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived commitwords.Subject) error {
+// archives (at start; every write files by month too) of the files of
+// owners (of EveryOwner: the caller leaves out those nobody may write),
+// each whole, so what else a write mends in them is mended with it, one
+// landing per store (StoreOf), in the keys' order, each a whole write of its
+// own (archiveStore), whose commit says archived. An owner whose store can't
+// be told is the error, nothing of theirs written; an unreadable file or
+// lists folder is left alone (its owner's files are); a landing refused or
+// taken back (nothing filed, or a task in two files at worst) is too, and
+// the stores after it still land: the errors joined.
+func (s *Store) ArchiveOldClosed(owners []Owner, archived commitwords.Subject) error {
 	byStore := map[storage.StoreKey][]Owner{}
 	var failed error
 	for _, o := range owners {
@@ -42,7 +38,7 @@ func (s *Store) ArchiveOldClosed(owners []Owner, rewritten, archived commitwords
 		byStore[key] = append(byStore[key], o)
 	}
 	for _, key := range slices.Sorted(maps.Keys(byStore)) {
-		failed = errors.Join(failed, s.archiveStore(byStore[key], rewritten, archived))
+		failed = errors.Join(failed, s.archiveStore(byStore[key], archived))
 	}
 	return failed
 }
@@ -60,61 +56,33 @@ func (s *Store) OwnerStore(owner Owner) (storage.StoreKey, error) {
 // landing (fileOwners), under a write lock of its own: Unlock is what
 // forgets the write's touched tasks and moves, which the landing takes
 // whole. A landing placed and not committed is logged.
-func (s *Store) archiveStore(owners []Owner, rewritten, archived commitwords.Subject) error {
+func (s *Store) archiveStore(owners []Owner, archived commitwords.Subject) error {
 	s.Lock()
 	defer s.Unlock()
-	moved := false
-	tl, unread := s.fileOwners(owners, true, nil, func(o Owner, closed []*Task) {
-		for _, t := range closed {
-			if m := pastMonthOf(t, s.currentMonth()); m != "" {
-				there, _ := s.Exists(archiveIn(s.dirOf(o, t.List), m)) // the message's word alone
-				moved = moved || !there
-			}
-		}
-	})
-	msg := rewritten
-	if moved {
-		msg = archived
-	}
+	tl, unread := s.fileOwners(owners, nil)
 	if len(tl.writes) == 0 {
 		return unread
 	}
-	_, err := s.landTasks(asker.User(""), msg, tl, nil)
+	_, err := s.landTasks(asker.User(""), archived, tl, nil)
 	if errors.Is(err, storage.ErrNotCommitted) && !errors.Is(err, storage.ErrTakeBack) {
-		oplog.Logf("%s: not committed, the files stay as written: %v", msg, err)
+		oplog.Logf("%s: not committed, the files stay as written: %v", archived, err)
 		err = nil
 	}
 	return errors.Join(unread, err)
 }
 
-// FileMendedLocked files every task of owners' that is in another folder
-// than its list's where it belongs, each first handed to mend (nil:
-// none), which may change it, its file written with the change: what a
-// start mends in the shared tasks (SetUpTasks: those of no list put in
-// #general), in the landing that files them, by user with message, also
-// (files that write wrote, a registry) with it: all or none. A view the
-// write in progress holds is given back before the landing and taken
-// again while it places (landTasks). An owner whose files can't be read
-// refuses it, also committed alone (landOrAlso).
-func (s *Store) FileMendedLocked(user asker.Asker, message commitwords.Subject, owners []Owner, mend func(t *Task), also ...string) error {
-	tl, err := s.fileOwners(owners, false, mend, nil)
-	_, err = s.landOrAlso(user, message, nil, tl, err, also)
-	return err
-}
-
 // fileOwners: the files of owners, as read (readOwnerStrict), planned
-// where each task belongs (with reformat in Zonewiki's format:
-// writePlanned) as one landing; an owner whose files can't be read or
-// planned is left out, and its error joined in err. look, where not
-// nil, is shown each owner's closed tasks as read; mend (FileMendedLocked)
-// is handed each task first.
-func (s *Store) fileOwners(owners []Owner, reformat bool, mend func(*Task), look func(Owner, []*Task)) (*taskLanding, error) {
+// where each task belongs as one landing; an owner whose files can't be
+// read or planned is left out, and its error joined in err. mend, where not
+// nil, is handed each task first, a copy, which it may change
+// (PlanFiledLocked).
+func (s *Store) fileOwners(owners []Owner, mend func(*Task)) (*taskLanding, error) {
 	all := &taskLanding{paths: map[string]string{}, last: map[string][]*Task{}, at: map[string]int{}}
 	var failed error
 	s.basis = nil
 	s.spendRead() // it rested on that
 	for _, o := range owners {
-		tl, err := s.fileOwner(o, reformat, mend, look)
+		tl, err := s.fileOwner(o, mend)
 		if err != nil {
 			failed = errors.Join(failed, err)
 			continue
@@ -125,7 +93,7 @@ func (s *Store) fileOwners(owners []Owner, reformat bool, mend func(*Task), look
 }
 
 // fileOwner: owner's files, as fileOwners plans them.
-func (s *Store) fileOwner(owner Owner, reformat bool, mend func(*Task), look func(Owner, []*Task)) (*taskLanding, error) {
+func (s *Store) fileOwner(owner Owner, mend func(*Task)) (*taskLanding, error) {
 	folders, _ := s.taskFoldersOf(owner)
 	active, closed, err := s.readFoldersStrict(owner, folders)
 	if err != nil {
@@ -136,9 +104,6 @@ func (s *Store) fileOwner(owner Owner, reformat bool, mend func(*Task), look fun
 			mend(t) // a copy: what the store keeps parsed is not changed
 		}
 	}
-	if look != nil {
-		look(owner, closed)
-	}
 	r := &writeRead{owners: []Owner{owner}, folders: map[Owner]taskFolders{owner: folders}, every: true}
 	files, err := s.planOwner(r, owner, active, closed, true, false)
 	if err != nil {
@@ -148,7 +113,7 @@ func (s *Store) fileOwner(owner Owner, reformat bool, mend func(*Task), look fun
 	if err != nil {
 		return nil, err
 	}
-	return s.writePlanned(files, slices.Concat(active, closed), reformat, false)
+	return s.writePlanned(files, slices.Concat(active, closed), false)
 }
 
 // join: o's writes after tl's, in one landing; their rels are another

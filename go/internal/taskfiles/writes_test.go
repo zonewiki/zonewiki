@@ -462,7 +462,7 @@ func TestACommitNamesTheTasksItChanged(t *testing.T) {
 	// A month's end files d into its archive, changing nothing of it.
 	n := len(f.touched)
 	f.now = time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC)
-	f.ArchiveOldClosed(f.EveryOwner(), rewrittenWords, archivedWords)
+	f.ArchiveOldClosed(f.EveryOwner(), archivedWords)
 	if len(f.touched) != n+1 || len(last()) != 0 || !strings.Contains(f.text(t, "main/_tasks/closed-2026-06.json"), `"d"`) {
 		t.Errorf("archived: %v, commits %q", f.touched[n:], f.commits)
 	}

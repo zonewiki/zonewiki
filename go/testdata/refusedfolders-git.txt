@@ -166,7 +166,7 @@ zonewiki space adopt /nowhere/notes dev +alice:owns: exit 3, writes .zone/adopt.
     refused: format: the wiki has no user yet, or wasn't started since its first one was added (.zone/format says so): add the first user first (zonewiki user add NAME), start Zonewiki once, then adopt
     refused: members: alice names no user or group of this wiki.
 zonewiki import FILE: exit 1, writes nothing
-    DIR isn't empty (it holds .zone/booted, .zone/format, .zone/repos and 5 more). An import makes a whole wiki and never adds to one: empty the folder, or set ZONE_DATA to a new one.
+    DIR isn't empty (it holds .zone/booted, .zone/format, .zone/repos and 4 more). An import makes a whole wiki and never adds to one: empty the folder, or set ZONE_DATA to a new one.
 
 # format 4, not named, its main/ not made yet
 zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki eval FILE: goes on

@@ -47,8 +47,8 @@ func TestMain(m *testing.M) {
 // makes a wiki. A rel in no store's folder (a bare slug, spaces/…) fails
 // the test at once, and a page whose store the settings never make fails
 // it when it ends (storetest.PagesInStores). No git: storetest.GitOn turns
-// it on. Of the store's hooks, a commit marks the task files as the
-// wiki's does (NoteTaskCommit; news's mentions are the wiki's), and a
+// it on. Of the store's hooks, a commit does nothing (news's
+// mentions are the wiki's), and a
 // change of the settings does access's and content's parts of the wiki's
 // settingsTaken; a task written tells no one (Hooks.TaskWritten does
 // nothing). When the test ends, what it still had running has ended, as
@@ -62,11 +62,7 @@ func testContent(t testing.TB, pages map[string]string) *Content {
 	}
 	var cn *Content
 	cn, err := NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
-		func(c store.Commit) {
-			if c.Sha.ID != "" {
-				cn.NoteTaskCommit(c.Changed, c.Sha)
-			}
-		},
+		func(store.Commit) {},
 		func(old, s *people.Settings) {
 			cn.EndGoneUsersGrants(old, s)
 		},
@@ -89,15 +85,13 @@ func testContent(t testing.TB, pages map[string]string) *Content {
 }
 
 // settleContent: what the content still has running ended, as Wiki.Settle
-// waits for it: a pack in any store (PackingNow; waited for up to ten seconds), and
-// the mark that follows a commit of task files not written (EndTasksMark).
+// waits for it: a pack in any store (PackingNow; waited for up to ten seconds).
 func settleContent(cn *Content) {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		if !cn.PackingNow() || time.Now().After(end) {
 			break
 		}
 	}
-	cn.EndTasksMark()
 }
 
 // configContent: a test content with this settings file, Zonewiki started
