@@ -302,18 +302,6 @@ func lastCommitsWiki(t *testing.T) *Tasks {
 // General is general.
 const listsContentGeneralLookalike = "ｇｅｎｅｒａｌ"
 
-// listsContentGeneralMoveRefusal: err is generalNameRefused's refusal of a list
-// called name brought into owner's place (Who sees…, Make shared…).
-func listsContentGeneralMoveRefusal(err error, name string, owner access.Owner) bool {
-	return listsContentRefusedWith(err, refusal.RefusedInvalid) && err.Error() == MsgListGeneralMoveNotOwner.With(name, tasksyntax.PlaceWords(owner)).String()
-}
-
-// listsContentGeneralNameRefusal: err is generalNameRefused's refusal of the name
-// given to a list of owner's place.
-func listsContentGeneralNameRefusal(err error, name string, owner access.Owner) bool {
-	return listsContentRefusedWith(err, refusal.RefusedInvalid) && err.Error() == MsgListGeneralNotOwner.With(name, tasksyntax.PlaceWords(owner)).String()
-}
-
 func listsContentInList(list string, tasks ...*access.Task) []*access.Task {
 	for _, t := range tasks {
 		t.List = list

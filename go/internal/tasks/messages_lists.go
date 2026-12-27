@@ -27,14 +27,6 @@ const (
 	msgListExists          message = "There is a list #%s already"
 )
 
-// Giving a list the name general where the asker doesn't own the place
-// (generalNameRefused): making or renaming one; bringing one there by
-// Who sees… or Make shared…, where no name is chosen.
-const (
-	MsgListGeneralNotOwner     message = "#%s takes the tasks of %s that lose their list, so only the space's owners give a list that name: choose another name, or ask one of them"
-	MsgListGeneralMoveNotOwner message = "#%s would take the tasks of %s that lose their list, so only the space's owners bring a list of that name there: rename the list first, choose another space, or ask one of them"
-)
-
 // Bringing a list to others by Who sees… or Make shared… while its name has
 // a lock (broughtNameRefused).
 const msgListLockMove message = "#%s has a lock sign in its name, which marks what only you see: rename the list first, then share or move it"

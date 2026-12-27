@@ -111,7 +111,7 @@ var contentDoors = map[string]string{
 	"Tasks.ApplyAssignee": usedByTestsAlone, "Tasks.ApplyListDelete": usedByTestsAlone, "Tasks.ApplyListRename": usedByTestsAlone,
 	"Tasks.ArchiveDocsPath": usedByTestsAlone,
 	"Tasks.CountsKept":      usedByTestsAlone, "Tasks.CountsKept.Of": usedByTestsAlone, "Tasks.EnsureGeneralLocked": usedByTestsAlone,
-	"Tasks.GeneralNameRefused": usedByTestsAlone, "Tasks.ListDeleteAsked": usedByTestsAlone,
+	"Tasks.ListDeleteAsked": usedByTestsAlone,
 	"Tasks.ListRenameAsked": usedByTestsAlone, "Tasks.MarkSeen": usedByTestsAlone, "Tasks.MayDeleteTask": usedByTestsAlone,
 	"Tasks.MayChangeComment": usedByTestsAlone,
 	"Tasks.MoveListTo":       usedByTestsAlone,

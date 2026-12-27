@@ -376,7 +376,7 @@ func (tk *Tasks) listMoveAsked(user access.Asker, l tasksyntax.ListInfo, to acce
 		}
 		return refusal.RefuseAs(refusal.RefusedExists, MsgListPlaceTaken, l.Name, tasksyntax.PlaceWords(to))
 	}
-	if err := tk.broughtNameRefused(user, l.Name, to); err != nil {
+	if err := broughtNameRefused(l.Name); err != nil {
 		return err
 	}
 	active, closed, err := tk.TaskFiles.ReadForWriteLocked(user)

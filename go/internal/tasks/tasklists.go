@@ -347,41 +347,18 @@ func (tk *Tasks) newListAsked(user access.Asker, name string, private bool, grou
 	if err := tk.MayPutAt(user, owner); err != nil {
 		return "", owner, err
 	}
-	if err := tk.GeneralNameRefused(user, list, owner, false); err != nil {
-		return "", owner, err
-	}
 	return list, owner, nil
 }
 
-// generalNameRefused: refused where user would give a list of owner's
-// place the name general, or one that looks like it (tasksyntax.IsGeneral), and
-// doesn't own that place (OwnsTasksAt, which is false where who owns it
-// can't be read): that list takes the place's tasks that lose theirs, and
-// is its owners' alone (CanManageList). A user's own place and private
-// spaces are theirs. Another name or place, or the place's owners, mend
-// it, so it is invalid (Refuse), which the dialogs say again in place;
-// brought: the list comes there by its name (Who sees…, Make shared…),
-// so no other name is chosen.
-func (tk *Tasks) GeneralNameRefused(user access.Asker, name string, owner access.Owner, brought bool) error {
-	switch {
-	case !tasksyntax.IsGeneral(name) || owner.Personal() || tk.OwnsTasksAt(user, tk.OwnerPlace(owner)):
-		return nil
-	case brought:
-		return refusal.Refuse(MsgListGeneralMoveNotOwner, name, tasksyntax.PlaceWords(owner))
-	}
-	return refusal.Refuse(MsgListGeneralNotOwner, name, tasksyntax.PlaceWords(owner))
-}
-
-// broughtNameRefused: why user can't bring a list called name to the shared
-// place to by Who sees… or Make shared…: its name has a lock
+// broughtNameRefused: why a list called name can't be brought to a shared
+// place by Who sees… or Make shared…: its name has a lock
 // (mdtext.HasLockSign), from before that was refused, and would read as
-// private to those who see it there; or it is general
-// (GeneralNameRefused).
-func (tk *Tasks) broughtNameRefused(user access.Asker, name string, to access.Owner) error {
+// private to those who see it there.
+func broughtNameRefused(name string) error {
 	if mdtext.HasLockSign(name) {
 		return refusal.Refuse(msgListLockMove, name)
 	}
-	return tk.GeneralNameRefused(user, name, to, true)
+	return nil
 }
 
 // newListOwner: whose a new list is, or one moved (listPlaceFor), by CreateListOp's private and group:

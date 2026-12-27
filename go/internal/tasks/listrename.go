@@ -140,9 +140,6 @@ func (tk *Tasks) ListRenameAsked(user access.Asker, ref, newName string) (tasksy
 	if name == l.Name {
 		return tasksyntax.ListInfo{}, "", refusal.RefuseAs(refusal.RefusedUnchanged, msgListRenameUnchanged, name)
 	}
-	if err := tk.GeneralNameRefused(user, name, l.Owner, false); err != nil {
-		return tasksyntax.ListInfo{}, "", err
-	}
 	if tasksyntax.NameTaken(name, l.Owner, lists, l.Ref) {
 		return tasksyntax.ListInfo{}, "", refusal.RefuseAs(refusal.RefusedExists, msgListRenameExists, name, l.Name)
 	}
