@@ -129,7 +129,8 @@ func TestAWriteNotCommittedKeepsTheFollowAndTheLook(t *testing.T) {
 }
 
 // The look is noted after the task's own change is written: it names the
-// last entry and comment the file has then.
+// last entry and comment the file has then. The entry's name is as 0.10.0
+// wrote it, whose looks are in the users' files.
 func TestALookIsOfTheTaskAsWritten(t *testing.T) {
 	tk, alice, id := followKeptWiki(t)
 	comment := "The broad ones"
@@ -139,6 +140,10 @@ func TestALookIsOfTheTaskAsWritten(t *testing.T) {
 	now, look := followKeptTask(t, tk, id), tk.seenOf(id)["alice"]
 	if want := lookAfter(id, now.History[len(now.History)-1]); look.After != want || look.Comment != now.Comments[1].ID {
 		t.Errorf("the look is after %q and the comment %q, want %q and %q", look.After, look.Comment, want, now.Comments[1].ID)
+	}
+	given := HistoryEntry{At: "2026-11-15T09:30", Event: "assigned", From: "carol", To: "alice", By: "bob"}
+	if got, kept := lookAfter("t1", given), "53ec7520fbcf"; got != kept {
+		t.Errorf("a look names the entry %q, 0.10.0 wrote %q", got, kept)
 	}
 }
 

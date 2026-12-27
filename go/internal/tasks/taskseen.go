@@ -25,8 +25,12 @@ import (
 )
 
 // lookAfter: how a look names the history entry it came after: a few
-// characters that another entry of the task doesn't have.
-func lookAfter(taskID string, e HistoryEntry) string { return sha1Hex(historyKey(taskID, e))[:12] }
+// characters that another entry of the task doesn't have. They are kept on
+// disk (Look.After), so what is hashed stays in this form, or no look kept
+// before finds its entry.
+func lookAfter(taskID string, e HistoryEntry) string {
+	return sha1Hex(strings.Join([]string{"h", taskID, e.At, e.Event, e.From, e.To, e.By}, "\x00"))[:12]
+}
 
 // sha1Hex: the SHA-1 of s, in hex.
 func sha1Hex(s string) string {
