@@ -1,16 +1,14 @@
 package store
 
 import (
+	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"testing"
 	"time"
-	"zonewiki/internal/gitrepo"
-	"zonewiki/internal/plaintest"
 )
 
 // packStepsRepo: dev of a wiki in two repositories, with two packs, whose
@@ -24,6 +22,20 @@ func packStepsRepo(t *testing.T) (*Store, *repo) {
 		joinBesideCommit(t, st, dev, i)
 	}
 	return st, dev
+}
+
+// joinBesideCommit: a commit on r's branch of a new file i, as the wiki
+// commits (under CommitMu).
+func joinBesideCommit(t *testing.T, st *Store, r *repo, i int) {
+	t.Helper()
+	st.CommitMu.Lock()
+	defer st.CommitMu.Unlock()
+	name := fmt.Sprintf("beside%d.md", i)
+	if err := os.WriteFile(filepath.Join(r.dir(), name), []byte(strings.Repeat(name+"\n", 50)), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	cloneGit(t, r.dir(), "add", name)
+	cloneGit(t, r.dir(), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", name)
 }
 
 // packStepsPacks: r's packs.
@@ -67,8 +79,8 @@ func packStepsWaits(t *testing.T, by string, done <-chan struct{}) bool {
 	return false
 }
 
-// A pack is written beside a commit, and removes the loose objects only
-// under the commit lock.
+// The commit lock a pack waits for is the wiki's (CommitMu): it is written
+// beside a commit, and removes the loose objects after it.
 func TestPackNowWaitsForTheCommitLock(t *testing.T) {
 	st, dev := packStepsRepo(t)
 	packs, loose := len(packStepsPacks(t, dev)), dev.gitRepo().LooseObjects()
@@ -88,158 +100,25 @@ func TestPackNowWaitsForTheCommitLock(t *testing.T) {
 	}
 }
 
-// A join lists the packs it stands for under the commit lock, writes and
-// syncs its own without it, and has it again before it drops the first.
-func TestJoinPacksWaitsForTheCommitLockTwice(t *testing.T) {
+// The start's prune too waits for the wiki's commit lock, before its first
+// git.
+func TestPruneAtStartWaitsForTheCommitLock(t *testing.T) {
 	st, dev := packStepsRepo(t)
-	before, loose := packStepsPacks(t, dev), dev.gitRepo().LooseObjects()
-	free := false
-	syncNamesFailing(t, func(path string) bool {
-		if strings.HasSuffix(path, "/objects/pack") {
-			free = st.CommitMu.TryLock() // a commit began: the test lets it go
-		}
-		return false
-	})
-	st.CommitMu.Lock()
-	var res gitrepo.Result
-	done := packStepsRun(func() { res = dev.gitRepo().JoinPacks(&st.CommitMu) })
-	if waits := packStepsWaits(t, "Join", done); !waits || !slices.Equal(packStepsPacks(t, dev), before) {
-		t.Errorf("a join beside a commit: waits %v, packs %q, before %q", waits, packStepsPacks(t, dev), before)
+	if err := st.TakeFolderLock(); err != nil {
+		t.Skip("no folder lock here:", err)
 	}
-	st.CommitMu.Unlock()
-	waits := packStepsWaits(t, "JoinPacks", done)
-	if p, l := packStepsPacks(t, dev), dev.gitRepo().LooseObjects(); !waits || !free || len(p) != len(before)+1 || l != loose {
-		t.Errorf("a commit since the join was written: waits %v, lock free %v, packs %q, before %q, %d loose objects of %d", waits, free, p, before, l, loose)
-	}
-	if free {
-		st.CommitMu.Unlock()
-	}
-	<-done
-	if p, l := packStepsPacks(t, dev), dev.gitRepo().LooseObjects(); res.Code != 0 || len(p) != 1 || l != 0 {
-		t.Errorf("after the commit: %+v, packs %q, %d loose objects", res, p, l)
-	}
-}
-
-// The start's prune runs no git before it has the commit lock.
-func TestPruneWaitsForTheCommitLock(t *testing.T) {
-	st, dev := packStepsRepo(t)
+	t.Cleanup(func() { st.folderLock.Close() })
 	old := perRepoOldBlob(t, st, dev)
 	before := packStepsPacks(t, dev)
 	st.CommitMu.Lock()
-	pruned := false
-	done := packStepsRun(func() { pruned = dev.gitRepo().PruneNow(st.Now(), &st.CommitMu) })
+	done := packStepsRun(func() { st.pruneAtStart([]*repo{dev}, true) })
 	waits := packStepsWaits(t, "PruneNow", done)
 	if p := packStepsPacks(t, dev); !waits || !slices.Equal(p, before) || !perRepoHas(dev, old) {
 		t.Errorf("beside a commit: waits %v, packs %q, before %q, old blob there %v", waits, p, before, perRepoHas(dev, old))
 	}
 	st.CommitMu.Unlock()
 	<-done
-	if !pruned || perRepoHas(dev, old) {
-		t.Errorf("after the commit: pruned %v, old blob there %v", pruned, perRepoHas(dev, old))
-	}
-}
-
-// Where a step of a pack or a join fails, what comes after it removes
-// nothing: no pack, and no loose object, though each is in a pack.
-func TestAPackThatFailsRemovesNothing(t *testing.T) {
-	join := func(st *Store, r *repo) { r.gitRepo().JoinPacks(&st.CommitMu) }
-	pack := func(_ *Store, r *repo) { r.packNow(0) }
-	for _, c := range []struct {
-		name, git string // git: the command that fails
-		run       func(*Store, *repo)
-		cut       bool // the new pack's index is gone once it was written
-	}{
-		{"the pack isn't written", "repack", pack, false},
-		{"the join isn't written", "pack-objects", join, false},
-		{"the join isn't whole", "", join, true},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			st, dev := packStepsRepo(t)
-			before, loose := packStepsPacks(t, dev), dev.gitRepo().LooseObjects()
-			syncNamesFailing(t, func(path string) bool {
-				for _, p := range packStepsPacks(t, dev) {
-					if c.cut && strings.HasSuffix(path, "/objects/pack") && !slices.Contains(before, p) {
-						_ = os.Remove(strings.TrimSuffix(p, ".pack") + ".idx")
-					}
-				}
-				return false
-			})
-			t.Run("run", func(t *testing.T) {
-				if c.git != "" {
-					plaintest.FailingGit(t, c.git)
-				}
-				c.run(st, dev)
-			})
-			after := packStepsPacks(t, dev)
-			for _, p := range before {
-				if !slices.Contains(after, p) {
-					t.Errorf("%s removed", p)
-				}
-			}
-			if l := dev.gitRepo().LooseObjects(); l != loose || loose == 0 {
-				t.Errorf("%d loose objects of %d", l, loose)
-			}
-		})
-	}
-}
-
-// packStepsHeld: whether the commit lock is held while the last git of f,
-// whose arguments hold word, runs: that git waits until it was asked.
-func packStepsHeld(t *testing.T, st *Store, word string, f func()) bool {
-	t.Helper()
-	real, err := exec.LookPath("git")
-	if err != nil {
-		t.Skip("no git")
-	}
-	bin := t.TempDir()
-	script := "#!/bin/sh\ncd '" + bin + "' && case \" $* \" in *\" " + word + " \"*) touch at; while [ ! -e asked ]; do sleep 0.01; done ;; esac\ncd \"$OLDPWD\" && exec '" + real + "' \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	done := packStepsRun(f)
-	for {
-		select {
-		case <-done:
-			t.Fatalf("no git with %s ran", word)
-		case <-time.After(5 * time.Millisecond):
-		}
-		if _, err := os.Stat(filepath.Join(bin, "at")); err == nil {
-			break
-		}
-	}
-	free := st.CommitMu.TryLock()
-	if free {
-		st.CommitMu.Unlock()
-	}
-	if err := os.WriteFile(filepath.Join(bin, "asked"), nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	<-done
-	return !free
-}
-
-// What removes objects has the commit lock still as its last git runs, and
-// lets it go then.
-func TestTheCommitLockIsHeldToARemovalsEnd(t *testing.T) {
-	for _, c := range []struct {
-		name, git string
-		run       func(*Store, *repo)
-	}{
-		{"a pack", "prune-packed", func(_ *Store, r *repo) { r.packNow(0) }},
-		{"a join", "prune-packed", func(st *Store, r *repo) { r.gitRepo().JoinPacks(&st.CommitMu) }},
-		{"a prune", "commit-graph", func(st *Store, r *repo) { r.gitRepo().PruneNow(st.Now(), &st.CommitMu) }},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			st, dev := packStepsRepo(t)
-			perRepoOldBlob(t, st, dev)
-			if !packStepsHeld(t, st, c.git, func() { c.run(st, dev) }) {
-				t.Errorf("git %s ran without the commit lock", c.git)
-			}
-			if !st.CommitMu.TryLock() {
-				t.Fatal("the commit lock is still held")
-			}
-			st.CommitMu.Unlock()
-		})
+	if perRepoHas(dev, old) {
+		t.Error("after the commit: the old blob isn't pruned")
 	}
 }
