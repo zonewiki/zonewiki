@@ -68,7 +68,6 @@ type HistoryState int
 const (
 	HistoryWhole    HistoryState = iota // nothing to do
 	HistoryMended                       // the branch is as it was; torn objects it doesn't need set aside, or an index naming a lost one built anew
-	HistoryForward                      // the branch, whole but its file an older one, put at the newer commit its log ends at
 	HistoryBack                         // the branch taken back to its newest whole commit
 	HistoryCantTell                     // not whole, or that can't be told: the branch, the packs and the index are as they were
 )
@@ -113,7 +112,6 @@ type historyMend struct {
 	written time.Time // the branch's file; zero where only packed-refs has it
 	loss    bool      // something is shown to be lost
 	undone  bool      // something of the repair is left, as its words say
-	forward bool      // the branch goes forward (goForward), not back
 }
 
 // commit: a commit's parents and its committer's time, 0 where it has none
@@ -125,9 +123,9 @@ type commit struct {
 
 // MendHistory takes the branch HEAD names back to its newest whole commit
 // where a power cut broke its history, by the saved note's landings (the
-// oldest first; none: only by the commits' own parents), a whole one forward
-// where its file is an older one (goForward), and says what it
-// did, or why it left it ("" where all is whole). done: nothing is left to
+// oldest first; none: only by the commits' own parents), and says what it
+// did, or why it left it ("" where all is whole). Of a whole one it names what
+// the branch's log leads to and the branch hasn't got (offBranchsLog). done: nothing is left to
 // look at again, as it is where the state can't be told, or where the index
 // couldn't be built anew, the commit-graph removed, the branch synced or
 // its log mended.
@@ -147,11 +145,7 @@ func (r Repo) mendHistory(ctx context.Context, timeout time.Duration, landings [
 		}
 	}
 	if state == HistoryWhole || state == HistoryMended {
-		moved, ahead := m.goForward()
-		if moved {
-			state = HistoryForward
-		}
-		said = joined(said, ahead)
+		said = joined(said, m.offBranchsLog())
 	}
 	said = joined(said, m.offHeadsLog(said)) // before mendLogs takes lines out
 	said = joined(said, m.mendLogs())
@@ -964,17 +958,17 @@ func (m *historyMend) goBack(to string, given []string) (said string, err error)
 	if len(m.onNone) > 0 {
 		more += "; on no branch, as they lie, though this one may have had them before the cut: " + newest(m.onNone)
 	}
-	return m.moveBranch(to, went, more, "of the commits given up")
+	return m.moveBranch(to, went, more)
 }
 
 // moveBranch puts the branch at to, on disk before it returns: torn by a second
 // cut its file would have this run's time, which lastLanding refuses. The
 // commit-graph, which may name a lost commit, goes first, so that a stop
-// between them leaves none; then the index, which was was and which any start
-// builds anew where it is missing, but which none would know for an old one.
+// between them leaves none; then the index, which any start builds anew where it
+// is missing, but which none would know for that of the commits given up.
 // Put back where the branch can't be written. said: went, what was done with
 // the graph, more, and with the index.
-func (m *historyMend) moveBranch(to, went, more, was string) (said string, err error) {
+func (m *historyMend) moveBranch(to, went, more string) (said string, err error) {
 	graph := ""
 	if m.HasGraph() {
 		graph = m.removeGraph()
@@ -1002,7 +996,7 @@ func (m *historyMend) moveBranch(to, went, more, was string) (said string, err e
 	if err := m.stop("ref"); err != nil || kept == "" { // a missing one is MendIndex's
 		return said, err
 	}
-	return said + "; " + m.indexAnew(was, kept), nil
+	return said + "; " + m.indexAnew("of the commits given up", kept), nil
 }
 
 // writeBranch: setBranch; no error where that failed only once the branch was
@@ -1016,23 +1010,14 @@ func (m *historyMend) writeBranch(to string) error {
 	return err
 }
 
-// setBranch: the branch's file set to to, on disk; going forward under git's
-// own lock on it, but without a line in its log, which has the commit's own.
+// setBranch: the branch's file set to to, on disk.
 func (m *historyMend) setBranch(to string) error {
-	if !m.torn && !m.forward {
+	if !m.torn {
 		m.syncRefs = true
 		if res := m.ask("update-ref", "-m", wentBack, m.ref, to, m.id); res.Code != 0 {
 			return fmt.Errorf("git update-ref: %s", strings.TrimSpace(res.Stderr))
 		}
 		return nil
-	}
-	if m.forward { // a git may write this one meanwhile
-		lock := m.path(m.ref) + ".lock"
-		held, err := os.OpenFile(lock, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = errors.Join(held.Close(), os.Remove(lock)) }() // one left is said and taken away as any git's
 	}
 	was := m.id
 	if err := m.readBranch(); err != nil { // git can't write over a torn one

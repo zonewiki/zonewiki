@@ -452,34 +452,30 @@ func TestSavedLandingsCarryTheLine(t *testing.T) {
 	}
 }
 
-// A start puts a space's branch, of whose file a cut left an older one, forward
-// to the person's commit its log ends at, marks the space as whole, and a save
-// goes on it; one that a reset may have left is named and stays.
-func TestMendHistoriesGoesForwardToAPersonsCommit(t *testing.T) {
+// A start leaves a space's branch, of whose file a cut left an older one, names
+// the person's commit its log ends at, marks the space as whole, and a save goes
+// on the older one.
+func TestMendHistoriesNamesAPersonsCommitTheBranchHasnt(t *testing.T) {
 	m := newMendStart(t)
-	own := map[string]string{}
-	for _, key := range []string{"dev", "plans"} {
-		ref, was := gitrepo.HeadID(m.path(key, ""))
-		later := fmt.Sprintf("%d +0000", time.Now().Unix()+60)
-		by := exec.Command("git", "-C", filepath.Join(m.Cfg.Data, key), "-c", "user.name=a", "-c", "user.email=a@example.org", "commit", "-q", "--allow-empty", "-m", "by hand")
-		by.Env = append(os.Environ(), "GIT_COMMITTER_DATE="+later)
-		if out, err := by.CombinedOutput(); err != nil {
-			t.Fatalf("%v: %s", err, out)
-		}
-		own[key] = m.head(key)
-		m.write(m.path(key, ref), was+"\n")
-		at := time.Now().Add(-time.Minute)
-		if err := os.Chtimes(m.path(key, ref), at, at); err != nil {
-			t.Fatal(err)
-		}
+	ref, was := gitrepo.HeadID(m.path("dev", ""))
+	later := fmt.Sprintf("%d +0000", time.Now().Unix()+60)
+	by := exec.Command("git", "-C", filepath.Join(m.Cfg.Data, "dev"), "-c", "user.name=a", "-c", "user.email=a@example.org", "commit", "-q", "--allow-empty", "-m", "by hand")
+	by.Env = append(os.Environ(), "GIT_COMMITTER_DATE="+later)
+	if out, err := by.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
 	}
-	m.write(m.path("plans", "ORIG_HEAD"), own["plans"]+"\n")
+	own := m.head("dev")
+	m.write(m.path("dev", ref), was+"\n")
+	at := time.Now().Add(-time.Minute)
+	if err := os.Chtimes(m.path("dev", ref), at, at); err != nil {
+		t.Fatal(err)
+	}
 	log, _ := m.mend(time.Minute)
-	if m.head("dev") != own["dev"] || m.head("plans") != m.made["plans"][1] || m.whole() != "[dev plans]" {
-		t.Errorf("dev at %s, want %s; plans at %s, want %s; the mark names %s", m.head("dev"), own["dev"], m.head("plans"), m.made["plans"][1], m.whole())
+	if m.head("dev") != was || m.whole() != "[dev plans]" {
+		t.Errorf("dev at %s, want %s; the mark names %s", m.head("dev"), was, m.whole())
 	}
-	finishSays(t, "the start", log, "went forward from "+m.made["dev"][1]+" to "+own["dev"], "hasn't got: "+own["plans"])
-	if d, err := landText(t, m.Store, "dev/p.md", "# after\n"); err != nil || storeGit(t, m.Store, "dev", "rev-parse", string(d.Version)+"^") != own["dev"] {
-		t.Errorf("a save after it: %v, HEAD %s, want it on %s", err, m.head("dev"), own["dev"])
+	finishSays(t, "the start", log, "hasn't got: "+own, "merge "+own)
+	if d, err := landText(t, m.Store, "dev/p.md", "# after\n"); err != nil || storeGit(t, m.Store, "dev", "rev-parse", string(d.Version)+"^") != was {
+		t.Errorf("a save after it: %v, HEAD %s, want it on %s", err, m.head("dev"), was)
 	}
 }
