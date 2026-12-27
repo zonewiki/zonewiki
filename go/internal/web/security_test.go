@@ -188,13 +188,14 @@ func TestSigningOut(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	sv := web(wk) // its sign-outs are kept by the server: one for the whole test
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
+	wikitest.WithUsers(t, wk, "alice")
 	at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
 	cookieOf := func(w *httptest.ResponseRecorder) string { return w.Result().Cookies()[0].Value }
 	w := httptest.NewRecorder()
-	sv.setSession(w, httptest.NewRequest("GET", "/", nil), "")
+	sv.setSession(w, httptest.NewRequest("GET", "/", nil), "alice")
 	first := cookieOf(w)
 	w = httptest.NewRecorder()
-	sv.setSession(w, httptest.NewRequest("GET", "/", nil), "")
+	sv.setSession(w, httptest.NewRequest("GET", "/", nil), "alice")
 	other := cookieOf(w)
 
 	// Renewed, it is still the same session: signing out the renewed
@@ -230,7 +231,7 @@ func TestSigningOut(t *testing.T) {
 	}
 
 	// A session without an id is none: it couldn't be signed out.
-	raw, _ := json.Marshal(session{Auth: true, Issued: wk.Store.Now().Unix(), Pw: sv.passwordStamp(wk.Store.Settings(), "")})
+	raw, _ := json.Marshal(session{Auth: true, Issued: wk.Store.Now().Unix(), User: "alice", Pw: sv.passwordStamp(wk.Store.Settings(), "alice")})
 	payload := base64.RawURLEncoding.EncodeToString(raw)
 	if _, ok, _, _ := sv.signedIn(wk.Store.Settings(), withCookie(payload+"."+sv.sign(payload))); ok {
 		t.Fatal("a session without an id passes")
@@ -241,11 +242,12 @@ func TestSession(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
+	wikitest.WithUsers(t, wk, "alice")
 	at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
 	w := httptest.NewRecorder()
-	web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), "")
+	web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), "alice")
 	cookie := w.Result().Cookies()[0]
-	if user, ok, renew, _ := web(wk).signedIn(wk.Store.Settings(), withCookie(cookie.Value)); !ok || renew || user != "" {
+	if user, ok, renew, _ := web(wk).signedIn(wk.Store.Settings(), withCookie(cookie.Value)); !ok || renew || user != "alice" {
 		t.Fatal("a fresh session isn't valid")
 	}
 	if _, ok, _, _ := web(wk).signedIn(wk.Store.Settings(), withCookie(cookie.Value+"x")); ok {
@@ -324,8 +326,7 @@ func TestTheSessionCookieIsNamedForTheScheme(t *testing.T) {
 }
 
 // A session names its user; it is valid only while that user is in
-// the settings, and a user's session is no good without users (nor the other
-// way round).
+// the settings, and one of no name never is.
 func TestUserSession(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
@@ -336,15 +337,17 @@ func TestUserSession(t *testing.T) {
 		return w.Result().Cookies()[0].Value
 	}
 	alice, anyone := session("alice"), session("")
-	if _, ok, _, _ := web(wk).signedIn(wk.Store.Settings(), withCookie(alice)); ok {
-		t.Error("a user's session passes without users")
+	for name, value := range map[string]string{"a user's session": alice, "a session of no name": anyone} {
+		if _, ok, _, _ := web(wk).signedIn(wk.Store.Settings(), withCookie(value)); ok {
+			t.Errorf("%s passes without users", name)
+		}
 	}
 	wk.Store.Settings().Users = map[string]*wiki.User{"alice": {Name: "alice"}, "bob": {Name: "bob"}}
 	if user, ok, _, _ := web(wk).signedIn(wk.Store.Settings(), withCookie(alice)); !ok || user != "alice" {
 		t.Errorf("alice's session: %q %v", user, ok)
 	}
 	if _, ok, _, _ := web(wk).signedIn(wk.Store.Settings(), withCookie(anyone)); ok {
-		t.Error("a password session passes with users")
+		t.Error("a session of no name passes with users")
 	}
 	// A new password ends the sessions of the old one, the same password
 	// set again too (a new salt); the other users' stay.
@@ -366,13 +369,6 @@ func TestUserSession(t *testing.T) {
 	wk.Store.Settings().Users["alice"] = &wiki.User{Name: "alice"}
 	if _, ok, _, _ := web(wk).signedIn(wk.Store.Settings(), withCookie(alice)); ok {
 		t.Error("a user removed and added again has their old sessions")
-	}
-	// The wiki's password likewise.
-	wk.Store.Settings().Users, wk.Store.Settings().PasswordHash = nil, people.HashPassword("pw")
-	anyone = session("")
-	wk.Store.Settings().PasswordHash = people.HashPassword("new")
-	if _, ok, _, _ := web(wk).signedIn(wk.Store.Settings(), withCookie(anyone)); ok {
-		t.Error("a session of the wiki's old password passes")
 	}
 }
 
@@ -464,9 +460,10 @@ func TestAnUnwrittenSignOutEndsTheSessionOnThisServer(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	sv := web(wk)
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
+	wikitest.WithUsers(t, wk, "alice")
 	wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
 	w := httptest.NewRecorder()
-	sv.setSession(w, httptest.NewRequest("GET", "/", nil), "")
+	sv.setSession(w, httptest.NewRequest("GET", "/", nil), "alice")
 	cookie := w.Result().Cookies()[0].Value
 	path := wk.Store.StatePath("signed-out")
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
@@ -481,22 +478,21 @@ func TestAnUnwrittenSignOutEndsTheSessionOnThisServer(t *testing.T) {
 	}
 }
 
-// A login reached on a wiki with no users and no password of its own (the
+// A login reached on a wiki with no users (the
 // setup gate lets none through; only settings changed under a request
 // could) refuses whatever is typed: no session, and no answer that reads
 // as "signed in, go home".
-func TestALoginWithoutUsersOrPasswordRefuses(t *testing.T) {
+func TestALoginWithoutUsersRefuses(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
-	s := wk.Store.Settings()
-	s.Users, s.PasswordHash = nil, ""
+	wk.Store.Settings().Users = nil
 	for _, pw := range []string{"", "anything"} {
 		r := httptest.NewRequest("POST", "/login", strings.NewReader(url.Values{"password": {pw}}.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.RemoteAddr = "203.0.113.9:1"
 		w := httptest.NewRecorder()
 		web(wk).login(w, r)
-		if c := setupCookie(w); c != nil || w.Code == http.StatusFound || !strings.Contains(w.Body.String(), "Incorrect password.") {
+		if c := setupCookie(w); c != nil || w.Code == http.StatusFound || !strings.Contains(w.Body.String(), "Incorrect user name or password.") {
 			t.Errorf("password %q: %d to %q, cookie %v", pw, w.Code, w.Header().Get("Location"), c)
 		}
 	}

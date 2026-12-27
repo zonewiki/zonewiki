@@ -1327,7 +1327,7 @@ var peopleForAnyone = []string{
 	// place. AssignableUsers gives the names of all users a task may go to, and no
 	// place of theirs. Settings.Names says that a key is a place the settings
 	// have, not who is in it.
-	"Settings.AuthOn", "Settings.Names", "Settings.Authenticate", "Settings.UserByEmail", "Settings.SharedAccount", "Settings.Assignable",
+	"Settings.Names", "Settings.Authenticate", "Settings.UserByEmail", "Settings.SharedAccount", "Settings.Assignable",
 	"Settings.NotAssignable", "Settings.AssignableUsers", "Settings.CanBeTold", "Settings.MailChoices", "Settings.MayViewerDigest",
 	"Settings.UploadLimit", "Settings.LoadsFrom", "RoleAdmin", "RoleEditor", "RoleViewer", "Roles", "WithArticle", "ReservedNameMsg",
 	"NewUserNameRefused", "UserNameKept", "VisitorAuthor", "ValidEmail", "SameEmail", "FileEmailOwner", "NonASCIIEmailLines", "MailKinds",

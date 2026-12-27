@@ -143,15 +143,16 @@ def test_settings_reload_too(client, config):
     assert until(lambda: 'data-locale="de-AT"' in client.get("/page/main/index", headers=HOST).data.decode())
 
 
-def test_a_password_without_users(no_users, client, wiki_dir, monkeypatch):
-    """The file's password is a hash, as an earlier Zonewiki's config passwd
-    made it: it signs in, to name the wiki (/setup)."""
-    monkeypatch.setattr(settings, "CONFIG_FILE", f"password = {password_hash('pw')}\n")
-    assert client.get("/page/main/index", headers=HOST).headers["Location"] == "/setup"
-    assert client.get("/setup", headers=HOST).headers["Location"] == "/login?next=/setup"
-    assert client.post("/login", data={"password": "nope"}, headers=HOST).status_code == 200
-    assert client.post("/login", data={"password": "pw"}, headers=HOST).status_code == 302
-    assert 'name="username"' in client.get("/setup", headers=HOST).get_data(as_text=True)
+@pytest.mark.parametrize("key", ["password", "mcp-token", "mcp-read-token"])
+def test_a_password_or_token_line_of_the_wikis_refuses_the_start(no_users, client, monkeypatch, key):
+    """Outside a user's section, an earlier Zonewiki's line: nothing is served
+    until the host takes it out."""
+    monkeypatch.setattr(settings, "CONFIG_FILE", f"{key} = by-hand-1\n")
+    with pytest.raises(RuntimeError, match="didn't start"):
+        client.get("/setup", headers=HOST)
+    log = client.live.log.read_text()
+    assert f".zone/config line 1: {key} is no setting of the wiki any more" in log and "Remove this line." in log
+    assert "by-hand-1" not in log
 
 
 def git(wiki, *args):

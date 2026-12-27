@@ -31,8 +31,7 @@ import (
 
 const userUsage = `Usage: zonewiki user COMMAND
   add NAME [--mcp-token]  add a user (asks for the password; --mcp-token makes them a token);
-    [--role ROLE]         admin, editor (the default) or viewer; the first user is an admin.
-                          The first replaces the wiki's password and MCP token
+    [--role ROLE]         admin, editor (the default) or viewer; the first user is an admin
   passwd NAME             set a user's password (asks for it)
   token NAME [--read]     give a user a new MCP token (the old one stops working); --read: their
                           token that only reads, beside it
@@ -378,7 +377,6 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	}
 	c.f.Set(c.name, "password", people.HashPassword(password))
 	firstAdmin := c.setAddedRole(add)
-	replaced := c.ownKeysGiveWay(add)
 	lost, links := false, 0
 	if firstUser {
 		var err error
@@ -401,7 +399,6 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	if token != "" {
 		fmt.Fprintf(c.stdout, "%s's MCP token (shown only now): %s\n", c.name, token)
 	}
-	c.sayGivenWay(replaced)
 	return 0
 }
 
@@ -445,20 +442,6 @@ func (c *userCommand) setAddedRole(add bool) (firstAdmin bool) {
 	return firstAdmin
 }
 
-// ownKeysGiveWay: the first user added (add): the wiki's own password
-// gives way and its old token lines (which open nothing) go (each user
-// has their own); those taken out.
-func (c *userCommand) ownKeysGiveWay(add bool) []string {
-	var replaced []string
-	for _, key := range people.WikisOwnKeys {
-		if _, ok := c.f.Top[key]; ok && add {
-			c.f.Unset("", key)
-			replaced = append(replaced, key)
-		}
-	}
-	return replaced
-}
-
 // sayPasswordSet: what add or passwd says it did.
 func (c *userCommand) sayPasswordSet(add, firstAdmin bool) {
 	if firstAdmin {
@@ -467,21 +450,6 @@ func (c *userCommand) sayPasswordSet(add, firstAdmin bool) {
 		fmt.Fprintf(c.stdout, "Added %s to %s.\n", c.name, people.ConfigName())
 	} else {
 		fmt.Fprintf(c.stdout, "Changed %s's password.\n", c.name)
-	}
-}
-
-// sayGivenWay: what the first user ended of the wiki's own (replaced): its
-// password, which worked until then, and its old token lines, which opened
-// nothing.
-func (c *userCommand) sayGivenWay(replaced []string) {
-	if slices.Contains(replaced, "mcp-token") || slices.Contains(replaced, "mcp-read-token") {
-		fmt.Fprintf(c.stdout, "Took out the wiki's old MCP token lines, which opened nothing: each user has their own "+
-			"(zonewiki user token %s).\n", c.name)
-	}
-	if slices.Contains(replaced, "password") {
-		fmt.Fprintf(c.stdout, "The wiki's password no longer works: everyone signs in as a user.\n")
-		fmt.Fprintf(c.stdout, "Where Zonewiki runs, zonewiki health says whether it took the user "+
-			"(until it does, the wiki's password still works).\n")
 	}
 }
 
@@ -951,10 +919,6 @@ func configSet(f *settingsfile.File, key, value string) error {
 
 // configUnset: zonewiki config unset key, in f; or why it can't be unset.
 func configUnset(f *settingsfile.File, key string) error {
-	if key == "password" && len(f.Users) == 0 {
-		// Unset, it would leave the next start's naming to whoever comes first.
-		return fmt.Errorf("the wiki's password stays until the wiki is named: zonewiki user add NAME (that ends the password)")
-	}
 	if !people.KnownKey(key) {
 		return unknownKey(key)
 	}
@@ -966,7 +930,7 @@ func configUnset(f *settingsfile.File, key string) error {
 // user's (and the way to set it there), read no more, or no setting.
 func setRefused(f *settingsfile.File, key string) error {
 	// A password and the MCP tokens are a user's; before the naming, the
-	// way to one is naming the wiki, which also ends its password.
+	// way to one is naming the wiki.
 	way := map[string]string{"password": "zonewiki user passwd NAME", "mcp-token": "zonewiki user token NAME",
 		"mcp-read-token": "zonewiki user token NAME --read"}[key]
 	if len(f.Users) == 0 {
@@ -1010,16 +974,16 @@ func showSettings(w io.Writer, f *settingsfile.File, s *wiki.Settings) {
 			value, from = "", "default"
 		}
 		switch {
-		case (k == "no-login" || slices.Contains(people.WikisOwnKeys, k)) && !set:
-			continue // of 0.8 or before the naming: shown only where the file still has it
-		case k == "no-login" || k == people.TokenKey(false) || k == people.TokenKey(true):
-			value = "(ignored)" // read by nothing (the old token lines open nothing)
+		case slices.Contains(people.WikisOwnKeys, k):
+			continue // in no file that loads
+		case k == "no-login" && !set:
+			continue // of 0.8: shown only where the file still has it
+		case k == "no-login":
+			value = "(ignored)" // read by nothing
 		case k == "noshare" && !set:
 			value = "#noshare"
 		case value == "":
 			value = "(none)"
-		case slices.Contains(people.WikisOwnKeys, k):
-			value = "(set)"
 		}
 		fmt.Fprintf(w, "  %-18s %s  [%s]\n", k, value, from)
 	}

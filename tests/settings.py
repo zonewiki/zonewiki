@@ -1,7 +1,7 @@
 """The settings the tests give Zonewiki (tests/goserver.py): the deployment's
 as the server's environment and flags, the wiki's in its settings file
 (.zone/config). A test patches them here (monkeypatch.setattr(settings,
-"PASSWORD", "pw")); the server restarts with them before its next
+"LOCALE", "de")); the server restarts with them before its next
 request. A few values are typed as Zonewiki parses them (HOSTS a set of names,
 noshare as NOSHARE_TAGS and NOSHARE_FOLDERS); passwords and tokens plain,
 goserver.py writes their hashes."""
@@ -14,7 +14,6 @@ REPO = Path(__file__).resolve().parent.parent
 
 ZONE_DATA: Path = Path("/nonexistent")   # each test's wiki (conftest's wiki_dir)
 ZONE_BUILD = "test"
-PASSWORD = ""
 # The MCP token: TEST_USER's while USERS has them, else nobody's.
 MCP_TOKEN = ""
 # Users: name → (password, MCP token or ""); the settings file gets their

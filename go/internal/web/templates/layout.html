@@ -166,16 +166,12 @@
     </a>
     {{- end}}
     {{- /* A view without the top actions (the pages before a
-        login): Sign in for a public wiki's visitor, and Sign out for a
-        session with the wiki's password before naming (the setup page).
+        login): Sign in for a public wiki's visitor.
         Every other view has both in the sidebar, a phone at the right end
         of this row: Sign in, or Sign out in the menu the user button opens
         (sidebar, module_menu). */}}
     {{- if not .Shell.ShowActions}}
     {{- with .Shell.SignIn}}<a class="btn signin-link" href="{{.}}">Sign in</a>{{end}}
-    {{- if and .Shell.SignOut (not .Shell.User)}}
-    <form method="post" action="/logout" class="signout-form"><button class="btn" type="submit">Sign out</button></form>
-    {{- end}}
     {{- end}}
   </div>
   {{- if .Shell.ShowActions}}{{template "top_actions" .Shell}}{{end}}

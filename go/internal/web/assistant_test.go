@@ -18,7 +18,7 @@ import (
 // token, and no token is written for who is no user.
 func TestTheAssistantPageIsOnlyAUsers(t *testing.T) {
 	t.Parallel()
-	wk, _ := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
+	wk, _ := wikitest.ConfigWiki(t, "")
 	sv := web(wk)
 	w := httptest.NewRecorder()
 	sv.assistantPage(w, httptest.NewRequest("GET", "/assistant", nil))

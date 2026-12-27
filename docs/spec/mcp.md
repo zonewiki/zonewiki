@@ -78,7 +78,7 @@ Whoever asks with it is its user as a read-only connection is (`mcpAuthorized` m
 - **The two are apart**: a new one of either kind replaces only its own kind, and revoking one leaves the other.
   The settings file is refused when a read-only token's hash is any other token's, its own user's included, since which of the two a call came with must be certain.
 - **Either turns `/mcp` on** (`mcpOn`).
-- A shared account makes and revokes neither in the browser; a viewer's tokens both only read; an old top-level one, of a wiki not yet named, is read into nothing, as its `mcp-token` is, and naming drops both.
+- A shared account makes and revokes neither in the browser; a viewer's tokens both only read.
 
 It writes nothing, so no commit names it (Which assistant).
 Less to see than its user (Connections given less to see) is a connection's alone: a token has no places to choose.
@@ -1029,7 +1029,7 @@ Tasks share that BM25 index (`TaskSearchDocs()`, each doc carrying its task's re
 since an MCP client can't log in,
 and checks its own: it needs a user's MCP token (`mcp-token` in their section of the settings file, kept as its hash: `TokenMatches`; `docs/spec/users.md`), or a connection's access token,
 sent as `Authorization: Bearer <token>` (compared in constant time, `mcpAuthorized`).
-A token always names a user: `mcpAuthorized` refuses an asker of no user (""), for `/mcp` and for an assistant's upload or download (`tokenRequest`) alike, and a top-level `mcp-token` (of a wiki not yet named) is read into nothing.
+A token always names a user: `mcpAuthorized` refuses an asker of no user (""), for `/mcp` and for an assistant's upload or download (`tokenRequest`) alike.
 The tools act as the token's user: their writes are committed in that user's name,
 `history` names authors,
 and another user's private pages don't exist for them (MCP in `docs/spec/users.md`).

@@ -8,7 +8,6 @@ import (
 	"os"
 	"strings"
 	"unicode"
-	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 )
@@ -43,21 +42,17 @@ func (sv *Server) login(w http.ResponseWriter, r *http.Request) {
 		var named *wiki.User // the user the form names, whose password it has
 		ok, wait := sv.loginThrottle.Try(sv.wk.Store, sv.clientKey(r), loginAccount(s, r), func() bool {
 			var right bool
-			named, right = checkLogin(s, r)
+			named, right = s.Authenticate(r.PostFormValue("username"), r.PostFormValue("password"))
 			if !right {
 				named = nil
 			}
-			return right && (named == nil || !named.Disabled)
+			return right && !named.Disabled
 		})
 		switch {
 		case wait > 0:
 			errorText, status = waitMessage(wait), http.StatusTooManyRequests
 		case ok:
-			user, hash := "", s.PasswordHash
-			if named != nil {
-				user, hash = named.Name, named.PasswordHash
-			}
-			sv.setSessionHash(w, r, user, hash)
+			sv.setSessionHash(w, r, named.Name, named.PasswordHash)
 			next := r.URL.Query().Get("next")
 			if !r.URL.Query().Has("next") || !isLocalPath(next) {
 				next = "/"
@@ -65,10 +60,7 @@ func (sv *Server) login(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, next, http.StatusFound)
 			return
 		default:
-			errorText = "Incorrect password."
-			if s.Users != nil {
-				errorText = "Incorrect user name or password."
-			}
+			errorText = "Incorrect user name or password."
 			if named != nil && named.Disabled {
 				// Said only to whoever knows the password (the one check
 				// of the try said so: a second would tell by its time
@@ -86,8 +78,7 @@ func (sv *Server) login(w http.ResponseWriter, r *http.Request) {
 		Signup: sv.wk.Spaces.SignupOn(s), Forgot: sv.wk.Spaces.ResetByMailOn(s)})
 }
 
-// loginView: the login form (login.html); the shell says whether it asks
-// for a user name.
+// loginView: the login form (login.html).
 type loginView struct {
 	view
 	Error, NextURL, Username string
@@ -95,25 +86,12 @@ type loginView struct {
 	Forgot                   bool // a reset link by mail: a link to /password/forgot
 }
 
-// checkLogin: the user the login form names (nil before the naming, or for
-// a name that is none) and whether its password is right, theirs or the
-// wiki's old one (before the naming): one check whoever is named, disabled or not.
-func checkLogin(s *wiki.Settings, r *http.Request) (named *wiki.User, right bool) {
-	if s.Users == nil {
-		return nil, people.CheckPassword(r.PostFormValue("password"), s.PasswordHash)
-	}
-	return s.Authenticate(r.PostFormValue("username"), r.PostFormValue("password"))
-}
-
 // loginAccount: whose password the login form tries, for the throttle: the
 // user it names, as a name is compared, or by their confirmed
 // address (Authenticate), so name and address share one count; "?" for
 // what is no user's name and an address that is no user's, so made-up
-// ones count together; "" for the wiki's old password.
+// ones count together.
 func loginAccount(s *wiki.Settings, r *http.Request) string {
-	if s.Users == nil {
-		return ""
-	}
 	typed := r.PostFormValue("username")
 	if strings.Contains(typed, "@") {
 		if u := s.UserByEmail(typed); u != nil {

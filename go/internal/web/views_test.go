@@ -172,9 +172,10 @@ func TestSearchWalksOnce(t *testing.T) {
 func TestAReqAsksItsRequestWhenAViewAsks(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	w := httptest.NewRecorder()
-	web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), "")
+	web(wk).setSession(w, httptest.NewRequest("GET", "/", nil), "alice")
 	r := httptest.NewRequest("GET", "http://wiki.example/updates", nil)
 	r.AddCookie(w.Result().Cookies()[0])
 	r.AddCookie(&http.Cookie{Name: tasksPlaceCookie, Value: "inbox"})

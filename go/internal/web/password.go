@@ -44,8 +44,7 @@ func (sv *Server) passwordOwner(r *http.Request) (name, hash string, shared, ok 
 }
 
 // passwordUser: the user of the settings whose password a session of name
-// changes at /password, nil for none (no name, a session of the old wiki
-// password before the naming, a user removed): the route's 404 and the
+// changes at /password, nil for none (no name, a user removed): the route's 404 and the
 // Change password link (mayChangePassword) both ask it.
 func passwordUser(s *people.Settings, name string) *people.User {
 	return s.Users[name]

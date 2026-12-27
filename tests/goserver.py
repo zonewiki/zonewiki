@@ -81,7 +81,6 @@ def config_text() -> str:
     there is nothing to say (the wiki then has no file)."""
     noshare = [f"#{t}" for t in sorted(settings.NOSHARE_TAGS)] + list(settings.NOSHARE_FOLDERS)
     values = {
-        "password": password_hash(settings.PASSWORD) if settings.PASSWORD else "",
         "base-url": settings.BASE_URL,
         "query-log": "yes" if settings.QUERY_LOG else "",
         "git-remote": settings.GIT_REMOTE,

@@ -1,12 +1,10 @@
-{{- /* The login gate (a password, or with users a user name or confirmed mail address too). */ -}}
+{{- /* The login gate (a user name or confirmed mail address, and its password). */ -}}
 {{define "body"}}
 <div class="login-wrap">
   <form class="login-form" method="post" action="/login{{with .NextURL}}?next={{.}}{{end}}">
     <h2>Sign in to {{.Shell.AppName}}{{if .Shell.AllowRemote}}<span class="remote-badge" title="Remote access enabled">{{template "sign_everyone" "Remote access enabled"}}</span>{{end}}</h2>
-    {{- if .Shell.Users}}
     <input type="text" name="username" placeholder="Name or mail address" aria-label="Name or mail address" value="{{.Username}}" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username"{{if not .Username}} autofocus{{end}}>
-    {{- end}}
-    <input type="password" name="password" placeholder="Password"{{if or (not .Shell.Users) .Username}} autofocus{{end}} autocomplete="current-password">
+    <input type="password" name="password" placeholder="Password"{{if .Username}} autofocus{{end}} autocomplete="current-password">
     {{- with .Error}}
     <p class="login-error">{{.}}</p>
     {{- end}}

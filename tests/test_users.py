@@ -13,7 +13,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, append_yes, bring_in, content_hash, fresh_wiki, git_in_each, make_list, move_yes, share_choice, tick_fields, write_page
+from tests.conftest import HOST, append_yes, bring_in, content_hash, git_in_each, make_list, move_yes, share_choice, tick_fields, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "")}
 
@@ -41,13 +41,9 @@ def authors(wiki, space=layout.MAIN):
 
 class TestLogin:
 
-    def test_login_form_asks_for_the_user_only_with_users(self, client, users, monkeypatch, tmp_path_factory):
+    def test_login_form_asks_for_the_user(self, client, users):
         body = client.get("/login", headers=HOST).data.decode()
         assert 'name="username"' in body and 'autocomplete="username"' in body
-        fresh_wiki(monkeypatch, tmp_path_factory.mktemp("unnamed"))   # a wiki without users: one never named
-        monkeypatch.setattr(settings, "USERS", {})
-        monkeypatch.setattr(settings, "PASSWORD", "pw")
-        assert 'name="username"' not in client.get("/login", headers=HOST).data.decode()
 
     def test_each_user_signs_in_with_their_own_password(self, client, users):
         assert client.get("/page/main/index", headers=HOST).status_code == 302
@@ -56,7 +52,7 @@ class TestLogin:
         assert resp.status_code == 302
         body = client.get("/page/main/index", headers=HOST).data.decode()
         assert 'class="top-user module-menu-btn"' in body and 'aria-label="alice: account menu" title="alice"' in body
-        assert "signout-form" not in body and body.count('action="/logout"') == 1   # Sign out: in the menu alone
+        assert body.count('action="/logout"') == 1   # Sign out: in the menu alone
         client.post("/logout", headers=HOST)
         assert login(client, "bob", "bob-pw").status_code == 302
         assert "Signed in as <strong>bob</strong>" in client.get("/page/main/index", headers=HOST).data.decode()
@@ -135,15 +131,6 @@ class TestLogin:
         login(client, "alice", "alice-pw")
         assert client.get("/page/main/index", headers=HOST).status_code == 200
         monkeypatch.setattr(settings, "USERS", {"bob": USERS["bob"]})
-        assert client.get("/page/main/index", headers=HOST).status_code == 302
-
-    def test_switching_from_a_password_to_users_signs_out(self, no_users, client, monkeypatch):
-        # Signed in with the wiki's password, before the naming: the form's.
-        monkeypatch.setattr(settings, "PASSWORD", "pw")
-        client.post("/login", data={"password": "pw"}, headers=HOST)
-        assert 'name="username"' in client.get("/setup", headers=HOST).get_data(as_text=True)
-        monkeypatch.setattr(settings, "PASSWORD", "")
-        monkeypatch.setattr(settings, "USERS", dict(USERS))
         assert client.get("/page/main/index", headers=HOST).status_code == 302
 
 class TestDisabled:
@@ -225,14 +212,6 @@ class TestSigningOut:
         client.post("/logout", headers=HOST)
         login(client, "alice", "alice-pw")
         assert client.get("/page/main/index", headers=HOST).status_code == 200
-
-    def test_the_wikis_one_password_too(self, no_users, client, monkeypatch):
-        monkeypatch.setattr(settings, "PASSWORD", "one password")
-        assert client.post("/login", data={"password": "one password"}, headers=HOST).status_code == 302
-        copy = client.cookies["session"]
-        client.post("/logout", headers=HOST)
-        client.set_cookie("session", copy)
-        assert client.get("/setup", headers=HOST).headers["Location"] == "/login?next=/setup"   # not signed in
 
     def test_a_cookie_zone_didnt_sign_signs_no_one_out(self, client, git_wiki_dir, users):
         client.set_cookie("session", "eyJhdXRoIjp0cnVlfQ.forged")

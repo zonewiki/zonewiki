@@ -366,7 +366,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 		AppName: store.AppName, Version: store.Version, Build: sv.wk.Store.Cfg.Build, SourceURL: store.SourceURL, AllowRemote: sv.wk.Store.Cfg.AllowRemote,
 		Locale: s.Locale, DateFormat: s.DateFormat,
 		// Only signed in: the login page has no one to sign out.
-		SignOut: s.AuthOn() && rq.SignedIn(), ChangePassword: sv.mayChangePassword(rq), User: rq.User.Name, Users: s.Users != nil, Admin: s.IsAdmin(rq.User.Name),
+		SignOut: rq.SignedIn(), ChangePassword: sv.mayChangePassword(rq), User: rq.User.Name, Users: s.Users != nil, Admin: s.IsAdmin(rq.User.Name),
 		Viewer: sv.wk.Access.IsViewer(s, rq.User.Name), Notice: s.Notice,
 	}
 	if !o.editing && !rq.SignedIn() {

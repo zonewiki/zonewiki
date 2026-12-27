@@ -86,7 +86,7 @@ The proxy reaches Zonewiki on localhost, and port 5080 stays closed to the netwo
 A proxy on another machine needs `ZONE_ALLOW_REMOTE=1` too; `hosts` keeps the `Host` check on.
 Zonewiki can also listen on a Unix socket instead of a port (A Unix socket in `docs/spec/deployment.md`).
 
-There is one password per user (or one for the wiki) and no second factor.
+There is one password per user and no second factor.
 If only you need to reach Zonewiki from outside, a VPN (WireGuard, Tailscale) is safer still than a public address.
 
 Behind the proxy the session cookie is `Secure` and named `__Host-session` (The session cookie, below), and the throttle counts the client the proxy names (Throttling, below).
@@ -130,7 +130,7 @@ Behind the proxy the session cookie is `Secure` and named `__Host-session` (The 
 ### The login gate
 
 The login gate asks for a user's password (`./run.sh user add NAME` writes its hash in the user's section of the settings file, `.zone/config`).
-Before the naming only the first-run page answers (First run, below), behind the one `password` an earlier Zonewiki's `config passwd` wrote there where it is, which naming the wiki ends (`config unset password` refuses it on a wiki not named yet).
+Before the naming only the first-run page answers (First run, below).
 
 The routes:
 
@@ -141,16 +141,13 @@ The routes:
 | `/welcome/<token>` | An invite or reset link's page; no login, its token is the key (Invite and reset links in `docs/spec/users.md`) |
 | `/signup` | Sign-up, when it is on; no login (Sign-up in `docs/spec/users.md`; its mail link only on `base-url`, never on the request's Host) |
 
-**Users** (`[user …]` sections in `.zone/config`, `docs/spec/users.md`) replace the one password.
-Each signs in with a name and a password, kept only as a PBKDF2 hash.
+**Users** (`[user …]` sections in `.zone/config`, `docs/spec/users.md`): each signs in with a name and a password, kept only as a PBKDF2 hash.
 The session cookie names the user.
-It is valid only while they are a user and their password is the one it was signed in with (`passwordStamp`; the wiki's password likewise).
+It is valid only while they are a user and their password is the one it was signed in with (`passwordStamp`).
 A wrong name costs the same time as a wrong password.
-An old wiki `password` or MCP token line together with users refuses to start.
+A password or MCP token outside a user's section refuses to start (Errors in the file in `docs/spec/users.md`).
 
 **Sign out** is the last entry of the user menu while someone is signed in (The user menu in `docs/spec/navigation.md`), on a phone too.
-A view without that menu (the setup page, for a session of an old wiki password before the wiki is named) has it as a button: in the bottom-right corner, on phones in a row at the top, out of sight while typing (Status badges in `docs/spec/navigation.md`).
-It is hidden with `visibility`, keeping its place: taken out, the page would jump when a field loses the focus, and a tap on a form's button right after typing would miss.
 
 With `ZONE_ALLOW_REMOTE`, the login page shows the 🌐 remote-access badge in its form's heading row (it has no breadcrumb for the badge to sit beside).
 
@@ -320,7 +317,7 @@ Disabling or removing a user stops both: a removed user's connections are ended,
 A wiki not named yet (no user in effect) shows and changes nothing until its first user is set (`go/internal/web/setup.go`, `needsSetup`), wherever the request comes from: localhost, a reverse proxy and the network alike.
 Every page leads to `/setup` (302).
 Everything else answers 403 "This wiki has no users yet: open it in a browser and choose a user name and password on its setup page, or on the host: zonewiki user add NAME."
-Only these answer (`setupExempt`): the form itself, `/public/` (GET and HEAD), `/api/health` (a settings error only as a pointer to the log: no one is signed in to read it), `/logout`, and `/login` where the wiki has its own password, which whoever names it signs in with first.
+Only these answer (`setupExempt`): the form itself, `/public/` (GET and HEAD), `/api/health` (a settings error only as a pointer to the log: no one is signed in to read it) and `/logout`.
 `/mcp`, OAuth (`/oauth/…`, `/.well-known/…`), an assistant's upload or download with a bearer token, sign-up and welcome links don't: no token, grant or invite works before the naming.
 The gate runs in `checks` after the settings' reload and before the token and session checks.
 A wiki whose users' file was lost is no one's to set up: the start and the form refuse it where its history or its folders say it had users (Settings that name no user in `docs/spec/users.md`), on the SQLite store by its versions and the folders it lists, never the disk (`go/internal/store/startkind_sqlite_test.go`).
@@ -329,10 +326,10 @@ The reason: on a NAS the container is up and on the LAN from Container Manager b
 The Host check is no login (a client on the LAN sends `Host: localhost`), and a proxy on the same machine hands on anyone's request as localhost's, with or without a header that says so; a NAT or a socket says nothing either.
 So the gate asks the wiki's state, not the network.
 
-**The form** (`GET`/`POST /setup`, `setup.html`) takes a user name and a password twice (at least 8 characters, `PasswordMin`): the wiki's first user, an admin (as `zonewiki user add`). The wiki's old password and MCP token lines (`people.WikisOwnKeys`) go in the same write; the naming writes the main space's first list, `everyone:writes, admins:owns`, before the user is in effect (`nameWiki`; The main space's member list in `docs/spec/users.md`).
+**The form** (`GET`/`POST /setup`, `setup.html`) takes a user name and a password twice (at least 8 characters, `PasswordMin`): the wiki's first user, an admin (as `zonewiki user add`). The naming writes the main space's first list, `everyone:writes, admins:owns`, before the user is in effect (`nameWiki`; The main space's member list in `docs/spec/users.md`).
 
-- `setupRoute` decides by the users and the session, never by whether the wiki has a login: once a user is in effect it sends home (302).
-- A wiki with its own password (Zonewiki 0.8's) is named only by whoever signed in with it: without a session of that password, `/setup` sends to `/login?next=/setup`, which comes back. The form is checked against both: the password in effect needs the session (`signedIn`), and a password in the settings file, read as it is written, needs the session's stamp to be that password's (`firstLogin`); each refuses on its own, nothing written. A session of the wiki's password is no one's once the wiki is named.
+- `setupRoute` decides by the users: once a user is in effect it sends home (302).
+- With a `password`, `mcp-token` or `mcp-read-token` outside a user's section in the file, nobody names the wiki in the browser: a start refuses the line, and where it is written into the file of a running wiki the reload refuses it, the page says so in place of the form, and the form writes nothing (`firstLogin` takes no line out).
 - Where the wiki can't be named (`NamingRefused`: a user's commit in the history, a folder holding a file in `private/` or `groups/`, a format that can't be read), the page says so in place of the form, and the form asks again before it writes. A naming refused as it is taken is taken back and the form says so (400).
 - Whoever reaches the page before the naming may be anyone, so it says no error's detail (a user's name, a folder, a server path in git's): a refusal is a fixed sentence pointing to the log, which says why, both ways out included (`setupRefusalSaid`); a settings error is `/api/health`'s sentence (`settingsErrorSaid`), the error in the log.
 - The settings file is checked again as it is written: sent twice, or to a wiki whose file names a user, the form changes nothing and sends to `/login`; a file changed between its read and its write is read once more, and an error the second time is said on the form (400), never a server error, and as the bullet above says: a refusal of the settings as `settingsErrorSaid`, any other (a disk's, which names the server's paths) as a fixed sentence, the log saying why. Only what the form itself checks (the name, the password) is said as it is.
@@ -354,7 +351,7 @@ Tests: `tests/test_setup.py`, the `TestSetup…` and `TestGate…` tests in `go/
 The settings file `.zone/config` holds password hashes and MCP tokens, the tokens only as SHA-256 hashes (`TokenMatches`).
 
 - **Out of git**, with the rest of `.zone/` and the session key above all, also before a new wiki's first commit (Kept out of git in `docs/spec/users.md`).
-  Zonewiki won't start where the wiki is named or its history has users but the settings name none (the file missing, as in a clone, or emptied; an old `password` or `no-login` changes nothing) (Settings that name no user in `docs/spec/users.md`).
+  Zonewiki won't start where the wiki is named or its history has users but the settings name none (the file missing, as in a clone, or emptied; an old `no-login` changes nothing) (Settings that name no user in `docs/spec/users.md`).
 - **Never shown**: `CanSeePath` is false for `.zone/`, and `SafePath` refuses it to every page route.
   `.zone/` also holds the editor's texts left in conflict (`.zone/drafts/<user>/`), shown only to their user in their editor: no history view, uncommitted list or MCP tool shows them.
 - **Owner-only**: `zonewiki user`, `zonewiki config` and the Users tab write it 0600, and Zonewiki logs a warning when others may read it.
@@ -806,7 +803,7 @@ It never gives more than its user has then: a viewer's only reads, and only the 
 What it has when the change is posted is what it is judged by (Change what a connection may do and see in `docs/spec/mcp.md`).
 
 The page policy stays as it is: `form-action 'self'` stays, and the answer after Allow is a page with a `Refresh` header instead of a redirect.
-None of OAuth answers during first run, a wiki with its own password included.
+None of OAuth answers during first run.
 
 **The OAuth log names no secret.**
 `oauth-log = yes` (off by default) writes a line to Zonewiki's log for each request of a connect, to see why a client doesn't connect (The OAuth log in `docs/spec/mcp.md`).

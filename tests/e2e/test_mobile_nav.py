@@ -783,7 +783,7 @@ def test_sign_out_is_in_the_menu_on_a_phone(new_page, wiki, monkeypatch):
     phone = new_page(**TOUCH_PHONE)
     phone.request.post("/login", form={"username": "alice", "password": "pw"})
     phone.goto("/page/main/index")
-    expect(phone.locator(".signout-form")).to_have_count(0)
+    expect(phone.locator('form[action="/logout"]')).to_have_count(1)
     expect(phone.get_by_role("button", name="Sign out")).to_be_hidden()
     phone.locator(".top-user").tap()
     menu = phone.locator(".module-menu")

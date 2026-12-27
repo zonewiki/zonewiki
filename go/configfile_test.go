@@ -129,16 +129,23 @@ func TestUserCommands(t *testing.T) {
 	if code, _, errs := run("", "remove", "alice"); code == 0 || !strings.Contains(errs, "last user") || read().User("alice") == nil {
 		t.Errorf("remove alice: %d %q", code, errs)
 	}
-	// The first user ends the wiki's password and takes out its old token line.
+	// A password or token line outside a section refuses the first user too,
+	// the file left as it was: the host takes the line out.
 	// The home made by hand above goes first: a wiki not named yet isn't named beside it.
 	if err := os.RemoveAll(filepath.Join(dir, "~")); err != nil {
 		t.Fatal(err)
 	}
-	_ = settingsfile.Write(path, "password = "+people.HashPassword("wiki-password")+"\nmcp-token = "+people.HashToken("t")+"\n")
-	if code, out, _ := run("password\npassword\n", "add", "carol"); code != 0 || read().Top["password"].Line != 0 ||
-		read().Top["mcp-token"].Line != 0 || read().User("carol") == nil ||
-		!strings.Contains(out, "password no longer works") || !strings.Contains(out, "old MCP token lines, which opened nothing") {
-		t.Errorf("first user over the wiki's password: %d %q", code, out)
+	for _, key := range people.WikisOwnKeys {
+		line := key + " = by-hand-1\n"
+		_ = settingsfile.Write(path, line)
+		if code, out, errs := run("password\npassword\n", "add", "carol"); code == 0 || out != "" || readFile(t, path) != line ||
+			!strings.Contains(errs, "not changed: .zone/config line 1: "+key+" is no setting") || strings.Contains(errs, "by-hand-1") {
+			t.Errorf("first user beside %s: %d %q %q", key, code, out, errs)
+		}
+	}
+	_ = settingsfile.Write(path, "locale = de\n")
+	if code, _, errs := run("password\npassword\n", "add", "carol"); code != 0 || read().User("carol") == nil {
+		t.Errorf("first user: %d %q", code, errs)
 	}
 	for _, args := range [][]string{{"remove", "x", "--password"}, {"remove", "x", "-open"}, {"add", "x", "--open"}} {
 		if code, _, _ := run("", args...); code != 2 {
@@ -813,33 +820,25 @@ func TestConfigCommands(t *testing.T) {
 		!strings.Contains(out, "users              alice (MCP token), mary-ann") ||
 		!strings.Contains(out, "noshare            #noshare  [default]") || strings.Contains(out, "sha256") ||
 		strings.Contains(out, "password") || strings.Contains(out, "mcp-token") || strings.Contains(out, "mcp-read-token") {
-		t.Errorf("check (no wiki password nor old token lines: not shown):\n%s", out)
+		t.Errorf("check (no password nor token line: not shown):\n%s", out)
 	}
-	// Without users: the wiki's old token lines, known settings nothing reads.
+	// Without users: a password or token line refuses every command, unset too.
 	var f *settingsfile.File
 	wiki2 := t.TempDir()
 	env = map[string]string{"ZONE_DATA": wiki2}
 	_ = os.Mkdir(filepath.Join(wiki2, ".zone"), 0o777)
-	_ = settingsfile.Write(filepath.Join(wiki2, ".zone", "config"), "mcp-token = "+people.HashToken("t")+
-		"\nmcp-read-token = "+people.HashToken("r")+"\n")
-	if code, out, _ := run("", "check"); code != 0 || !strings.Contains(out, "mcp-read-token     (ignored)") ||
-		!strings.Contains(out, "mcp-token          (ignored)") || strings.Contains(out, "password") || strings.Contains(out, "sha256") {
-		t.Errorf("check with a read-only token:\n%s", out)
+	for _, key := range people.WikisOwnKeys {
+		line := key + " = " + hash + "\n"
+		_ = settingsfile.Write(filepath.Join(wiki2, ".zone", "config"), line)
+		for _, args := range [][]string{{"check"}, {"unset", key}, {"set", "locale", "fr"}} {
+			if code, out, errs := run("", args...); code != 1 || out != "" || strings.Contains(errs, hash) ||
+				!strings.Contains(errs, ".zone/config line 1: "+key+" is no setting of the wiki any more") ||
+				readFile(t, filepath.Join(wiki2, ".zone", "config")) != line {
+				t.Errorf("%v beside %s: %d %q %q", args, key, code, out, errs)
+			}
+		}
 	}
-	// A wiki not named yet, with its own password: shown as set, never its hash.
-	_ = settingsfile.Write(filepath.Join(wiki2, ".zone", "config"), "password = "+hash+"\n")
-	if code, out, _ := run("", "check"); code != 0 || !strings.Contains(out, "password           (set)") ||
-		strings.Contains(out, hash) || strings.Contains(out, "sha256") {
-		t.Errorf("check with the wiki's own password:\n%s", out)
-	}
-	_ = settingsfile.Write(filepath.Join(wiki2, ".zone", "config"), "mcp-token = "+people.HashToken("t")+
-		"\nmcp-read-token = "+people.HashToken("r")+"\n")
-	if code, _, errs := run("", "unset", "mcp-read-token"); code != 0 {
-		t.Fatal(errs)
-	}
-	if f, _ = people.ReadConfigFile(filepath.Join(wiki2, ".zone", "config")); f.Top["mcp-read-token"].Line != 0 || f.Top["mcp-token"].Line == 0 {
-		t.Errorf("unset mcp-read-token: %s", f.Text())
-	}
+	_ = settingsfile.Write(filepath.Join(wiki2, ".zone", "config"), "")
 	if code, _, errs := run("", "set", "hosts", "nas.local,", "wiki.example.org"); code != 0 {
 		t.Fatal(errs)
 	}
@@ -876,22 +875,6 @@ func TestConfigCommands(t *testing.T) {
 			readFile(t, filepath.Join(wiki2, ".zone", "config")) != unchanged {
 			t.Errorf("%v: %d %q %q", c.args, code, out, errs)
 		}
-	}
-	// Without users, the wiki's password isn't unset: that would leave the
-	// next start's naming to whoever comes first; the way out is a user,
-	// which ends the password too. Its token is unset like the others.
-	f.Set("", "password", people.HashPassword("pw"))
-	f.Set("", "mcp-token", people.HashToken("t"))
-	_ = settingsfile.Write(filepath.Join(wiki2, ".zone", "config"), f.Text())
-	if code, _, errs := run("", "unset", "password"); code != 1 || !strings.Contains(errs, "zonewiki user add NAME") {
-		t.Errorf("unset password without users: %d %q", code, errs)
-	}
-	if code, _, errs := run("", "unset", "mcp-token"); code != 0 {
-		t.Errorf("unset mcp-token: %d %q", code, errs)
-	}
-	if f, _ = people.ReadConfigFile(filepath.Join(wiki2, ".zone", "config")); f.Top["password"].Line == 0 ||
-		f.Top["mcp-token"].Line != 0 {
-		t.Errorf("unset password, token: %s", f.Text())
 	}
 	// The refusals of set name the user's commands, or naming the wiki.
 	for _, c := range []struct{ key, want string }{{"password", "name the wiki: zonewiki user add NAME"},

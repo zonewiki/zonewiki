@@ -11,12 +11,9 @@ import pytest
 
 from tests import goserver, layout, settings
 from tests.conftest import HOST, write_page
-from tests.goserver import GoServer, _flags, _settings, token_hash
+from tests.goserver import GoServer, _flags, _settings
 
 FORM = {"username": "alice", "password": "correct horse", "again": "correct horse"}
-# The wiki's own MCP token line of an earlier Zonewiki: a known setting
-# that nothing reads, which the naming takes out.
-LEFTOVER_TOKEN = f"mcp-token = {token_hash('wiki-token-wiki-token-wiki-token')}\n"
 
 
 # Without users from the first start (not the tests' TEST_USER): a test
@@ -93,13 +90,11 @@ class TestBeforeALoginIsSet:
         resp = client.post("/logout", headers=HOST)
         assert resp.status_code == 302 and resp.headers["Location"] == "/login"
 
-    def test_no_token_works(self, client, fresh, monkeypatch):
-        """The wiki's own MCP token (an earlier Zonewiki's) works nowhere
-        before the naming: not at /mcp, not for an assistant's files."""
-        monkeypatch.setattr(settings, "CONFIG_FILE", LEFTOVER_TOKEN)
+    def test_no_token_works(self, client, fresh):
+        """Before the naming no MCP token works: not at /mcp, not for an
+        assistant's files."""
         bearer = {**HOST, "Authorization": "Bearer wiki-token-wiki-token-wiki-token"}
         resp = client.post("/mcp", headers=bearer, json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
-        assert LEFTOVER_TOKEN in config(fresh)
         assert resp.status_code == 403 and "has no users yet" in resp.get_data(as_text=True)
         assert client.post("/api/upload", headers=bearer, data={"file": "x"}).status_code == 403
         assert client.get(layout.upload_url(layout.MAIN, "x.png"), headers=bearer).headers["Location"] == "/setup"
@@ -136,20 +131,20 @@ class TestSettingTheLogin:
         assert client.post("/login", data={"username": "alice", "password": "correct horse"},
                            headers=HOST).status_code == 302
 
-    def test_an_old_no_login_line_and_token_change_nothing_and_go(self, client, fresh, monkeypatch):
+    def test_an_old_no_login_line_changes_nothing_and_goes(self, client, fresh, monkeypatch):
         """Of an earlier Zonewiki's settings, on localhost: ignored, the wiki
         waits for its first user all the same, and the naming's write drops
-        both lines."""
+        the line."""
         monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", False)
-        monkeypatch.setattr(settings, "CONFIG_FILE", LEFTOVER_TOKEN + "no-login = yes\n")
+        monkeypatch.setattr(settings, "CONFIG_FILE", "no-login = yes\n")
         resp = client.get("/page/main/plans", headers=HOST)
         assert (resp.status_code, resp.headers.get("Location")) == (302, "/setup")
         resp = client.get("/setup", headers=HOST)
         assert resp.status_code == 200 and 'action="/setup"' in resp.get_data(as_text=True)
-        assert LEFTOVER_TOKEN + "no-login = yes\n" in config(fresh)
+        assert "no-login = yes\n" in config(fresh)
         assert client.post("/setup", data=FORM, headers=HOST).status_code == 303
         assert "[user alice]" in config(fresh) and "role = admin" in config(fresh)
-        assert not re.search(r"^mcp-token", config(fresh), re.M) and "no-login" not in config(fresh)
+        assert "no-login" not in config(fresh)
         assert client.get("/admin/users", headers=HOST).status_code == 200
 
     def test_with_a_name_where_someone_had_changed_the_wiki_the_naming_is_refused(self, client, fresh):
@@ -228,35 +223,6 @@ class TestSettingTheLogin:
         assert client.get("/setup", headers=HOST).status_code == 302
         assert client.post("/login", data={"username": "mallory", "password": "another one"},
                            headers=HOST).status_code == 200
-
-    def test_with_the_wikis_password_sign_in_first(self, client, everywhere, monkeypatch):
-        """A wiki with its own password (Zonewiki 0.8's) is named only by
-        whoever signs in with it; then the password goes, and the first
-        user's signs in. Until the naming, signed in or not, no page is
-        shown and none is written."""
-        def held():
-            page = client.get("/page/main/plans", headers=HOST)
-            save = client.post("/api/save/main/plans", data={"content": "# Mine\n"}, headers=HOST)
-            return page.status_code, page.headers.get("Location"), save.status_code
-
-        monkeypatch.setattr(settings, "PASSWORD", "wiki-pw-1")
-        assert held() == (302, "/setup", 403), "signed out"
-        for resp in (client.get("/setup", headers=HOST), client.post("/setup", data=FORM, headers=HOST)):
-            assert resp.status_code == 302 and resp.headers["Location"] == "/login?next=/setup"
-        assert "[user" not in config(everywhere)
-        assert client.post("/login", data={"password": FORM["password"]}, headers=HOST).status_code == 200   # the form's opens nothing
-        resp = client.post("/login?next=/setup", data={"password": "wiki-pw-1"}, headers=HOST)
-        assert resp.status_code == 302 and resp.headers["Location"] == "/setup"
-        assert held() == (302, "/setup", 403), "signed in with the wiki's password"
-        assert 'name="username"' in client.get("/setup", headers=HOST).get_data(as_text=True)
-        resp = client.post("/setup", data=FORM, headers=HOST)
-        assert resp.status_code == 303 and resp.headers["Location"] == "/"
-        assert "[user alice]" in config(everywhere) and "password" not in config(everywhere).split("[user", 1)[0]
-        assert client.get("/admin/users", headers=HOST).status_code == 200
-        client.post("/logout", headers=HOST)
-        assert client.post("/login", data={"password": "wiki-pw-1"}, headers=HOST).status_code == 200
-        assert client.post("/login", data={"username": "alice", "password": "correct horse"},
-                           headers=HOST).status_code == 302
 
 
 class TestWhenThereIsNoPage:

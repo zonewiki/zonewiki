@@ -549,8 +549,9 @@ class TestImport:
         assert "\nemail = alice@example.org" in (plain / ".zone" / "config").read_text()
 
     def test_users_only_takes_no_login_without_users(self, source, out):
-        """A wiki with one password and no users: with --users-only its
-        login is the host's to give (a first user)."""
+        """An archive with an earlier Zonewiki's password and token lines and no
+        users: --users-only leaves them out, as every setting of the host's;
+        without it the import refuses the line, as a start does."""
         def one_password(wiki):
             without_repos(wiki, "~")
             (wiki / ".zone" / "config").write_text(
@@ -562,11 +563,9 @@ class TestImport:
         assert (dest / ".zone" / "config").read_text().strip().splitlines()[-1] == "locale = fr"
         assert "password" not in (dest / ".zone" / "config").read_text()
         assert "no users" in r.stdout.decode()
-        # Without it, the wiki keeps its password and old token line.
-        kept = out / "kept"
-        assert zonewiki("import", archive, data=kept).returncode == 0
-        assert "password = pbkdf2" in (kept / ".zone" / "config").read_text()
-        assert "mcp-token = sha256:" in (kept / ".zone" / "config").read_text()
+        r = zonewiki("import", archive, data=out / "whole")
+        assert r.returncode == 1 and "line 1: password is no setting of the wiki any more" in r.stderr
+        assert not (out / "whole" / ".zone" / "config").exists()
 
     def test_no_more_than_max_size(self, source, out):
         archive = export(source, out)

@@ -256,9 +256,8 @@ func TestIsPingDecides(t *testing.T) {
 }
 
 // While the wiki has no users, on localhost too, only the setup page, the
-// healthcheck, sign-out and reading the browser code answer; /login only
-// with the wiki's own password. A path that only looks like one of them,
-// and /mcp, OAuth, sign-up and the welcome page, is sent to /setup (a
+// healthcheck, sign-out and reading the browser code answer. A path that
+// only looks like one of them, and /login, /mcp, OAuth, sign-up and the welcome page, is sent to /setup (a
 // page) or refused (anything else).
 func TestSetupExemptDecides(t *testing.T) {
 	t.Parallel()
@@ -336,9 +335,9 @@ func TestSetupRouteClosedSendsHome(t *testing.T) {
 		"user no-login": "no-login = yes\n[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n",
 	} {
 		t.Run(name, func(t *testing.T) {
-			wk, _ := wikitest.ConfigWiki(t, config)
+			wk, path := wikitest.ConfigWiki(t, config)
 			sv := web(wk)
-			before := wk.Store.Settings().PasswordHash
+			before := wikitest.FileText(t, path)
 			for _, m := range []string{"GET", "POST"} {
 				req := httptest.NewRequest(m, "/setup", strings.NewReader(url.Values{"password": {"taken-over-1"}}.Encode()))
 				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -348,8 +347,8 @@ func TestSetupRouteClosedSendsHome(t *testing.T) {
 					t.Errorf("%s /setup: %d to %q", m, w.Code, w.Header().Get("Location"))
 				}
 			}
-			if wk.Store.Settings().PasswordHash != before {
-				t.Error("the form set the password")
+			if wikitest.FileText(t, path) != before {
+				t.Error("the form wrote the settings file")
 			}
 		})
 	}
@@ -358,16 +357,11 @@ func TestSetupRouteClosedSendsHome(t *testing.T) {
 // gatesLogin posts the login form from one client and returns the answer.
 func gatesLogin(t *testing.T, h http.Handler, user, password string) *httptest.ResponseRecorder {
 	t.Helper()
-	form := url.Values{"password": {password}}
-	if user != "" {
-		form.Set("username", user)
-	}
-	return gatesDo(t, h, "POST", "localhost:5080", "/login", nil, form)
+	return gatesDo(t, h, "POST", "localhost:5080", "/login", nil, url.Values{"username": {user}, "password": {password}})
 }
 
 // An old no-login = yes opens nothing: a wiki without users waits for its
-// first one, the line or not. A page goes to /setup, /login too (no wiki
-// password to sign in with), anything else is refused, and /setup shows
+// first one, the line or not. A page goes to /setup, /login too, anything else is refused, and /setup shows
 // its form.
 func TestNoLoginLineOpensNothing(t *testing.T) {
 	t.Parallel()
@@ -390,28 +384,6 @@ func TestNoLoginLineOpensNothing(t *testing.T) {
 	}
 }
 
-// The wiki's password (no users) is checked whatever name the form sends;
-// a wrong one gets no session, and past five the right one waits (429).
-func TestLoginWithTheWikisPassword(t *testing.T) {
-	t.Parallel()
-	wk, _ := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
-	wk.SessionKey = []byte(strings.Repeat("k", 64))
-	h := web(wk).NewHandler()
-	if w := gatesLogin(t, h, "anyone", "wiki-pw-1"); w.Code != http.StatusFound || w.Header().Get("Set-Cookie") == "" {
-		t.Fatalf("the right password: %d, cookie %q", w.Code, w.Header().Get("Set-Cookie"))
-	}
-	for _, pw := range []string{"", "wiki-pw-2", "WIKI-PW-1", "wiki-pw-1 ", "wiki-pw-"} {
-		w := gatesLogin(t, h, "", pw)
-		if w.Code != http.StatusOK || w.Header().Get("Set-Cookie") != "" || !strings.Contains(w.Body.String(), "Incorrect password.") {
-			t.Errorf("password %q: %d, cookie %q", pw, w.Code, w.Header().Get("Set-Cookie"))
-		}
-	}
-	w := gatesLogin(t, h, "", "wiki-pw-1")
-	if w.Code != http.StatusTooManyRequests || w.Header().Get("Set-Cookie") != "" || !strings.Contains(w.Body.String(), "Try again in") {
-		t.Errorf("the right password after five wrong: %d, cookie %q", w.Code, w.Header().Get("Set-Cookie"))
-	}
-}
-
 // loginAccount: the throttle's key for a try. A name is compared as the
 // user's (case and spaces dropped); whatever is no user name counts as
 // one key, "?", so made-up names can't each get five tries of their own.
@@ -421,12 +393,6 @@ func TestLoginAccountKeys(t *testing.T) {
 		req := httptest.NewRequest("POST", "/login", strings.NewReader(url.Values{"username": {name}}.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		return loginAccount(s, req)
-	}
-	noUsers, _ := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
-	for _, name := range []string{"", "alice", "?", "a b"} {
-		if k := keyOf(noUsers.Store.Settings(), name); k != "" {
-			t.Errorf("without users %q is keyed %q", name, k)
-		}
 	}
 	users, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
 	for name, want := range map[string]string{
@@ -502,28 +468,21 @@ func gateHeld(w *httptest.ResponseRecorder) bool {
 		w.Code == http.StatusForbidden && strings.Contains(w.Body.String(), setupFirstMsg)
 }
 
-// gateWikiPassword: a wiki with its own password and no users, its
-// handler, and a session of "" signed in with that password.
-func gateWikiPassword(t *testing.T) (*wiki.Wiki, *Server, http.Handler, *http.Cookie) {
+// gateUnnamed: a wiki without users, its handler, and a session of "", as
+// an earlier Zonewiki gave to who signed in with the wiki's own password.
+func gateUnnamed(t *testing.T) (*wiki.Wiki, *Server, http.Handler, *http.Cookie) {
 	t.Helper()
-	wk, _ := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
-	wk.SessionKey = []byte(strings.Repeat("k", 64))
+	wk, _ := wikitest.ConfigWiki(t, "")
+	cookie := gateSession(t, wk, "")
 	sv := web(wk)
-	h := sv.NewHandler()
-	w := gatesLogin(t, h, "", "wiki-pw-1")
-	cookie := setupCookie(w)
-	if w.Code != http.StatusFound || cookie == nil {
-		t.Fatalf("/login with the wiki's password before the naming: %d to %q", w.Code, w.Header().Get("Location"))
-	}
-	return wk, sv, h, cookie
+	return wk, sv, sv.NewHandler(), cookie
 }
 
-// Before the naming the wiki's own MCP token works nowhere, on localhost
-// too: not for an assistant's upload or download, nor at /mcp
-// (TestALeftoverWikiTokenLoadsAndOpensNothing).
-func TestGateRefusesTheWikisTokenBeforeNaming(t *testing.T) {
+// Before the naming no MCP token works, on localhost too: not at /mcp, nor
+// for an assistant's upload or download.
+func TestGateRefusesAnyTokenBeforeNaming(t *testing.T) {
 	t.Parallel()
-	wk, _ := wikitest.ConfigWiki(t, "mcp-token = "+people.HashToken("wiki-token-1")+"\n")
+	wk, _ := wikitest.ConfigWiki(t, "")
 	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, layouttest.Uploads(layouttest.Main)), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -531,53 +490,27 @@ func TestGateRefusesTheWikisTokenBeforeNaming(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := web(wk).NewHandler()
-	for _, c := range []struct{ method, path string }{{"POST", "/api/upload"}, {"GET", "/uploads/main/x.png"}, {"HEAD", "/uploads/main/x.png"}} {
+	for _, c := range []struct{ method, path string }{{"POST", "/mcp"}, {"POST", "/api/upload"}, {"GET", "/uploads/main/x.png"}, {"HEAD", "/uploads/main/x.png"}} {
 		if w := gatesDo(t, h, c.method, "localhost:5080", c.path, http.Header{"Authorization": {"Bearer wiki-token-1"}}, nil); !gateHeld(w) {
-			t.Errorf("%s %s with the wiki's token: %d %.200s", c.method, c.path, w.Code, w.Body)
+			t.Errorf("%s %s with a token: %d %.200s", c.method, c.path, w.Code, w.Body)
 		}
 	}
 }
 
-// A leftover mcp-token or mcp-read-token line of a wiki not yet named is
-// a known setting nothing reads, whatever its value (even not a hash, or
-// both the same): the wiki loads its settings and starts, and the token
-// opens nothing, neither at /mcp nor as an asker.
-func TestALeftoverWikiTokenLoadsAndOpensNothing(t *testing.T) {
-	t.Parallel()
-	for _, text := range []string{"mcp-token = wiki-token-1\n", "mcp-token = " + people.HashToken("wiki-token-1") + "\n",
-		"mcp-token = " + people.HashToken("wiki-token-1") + "\nmcp-read-token = " + people.HashToken("wiki-token-1") + "\n"} {
-		wk, _ := wikitest.ConfigWiki(t, text)
-		sv := web(wk)
-		req := httptest.NewRequest("POST", "/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
-		req.Host = "localhost:5080"
-		req.Header = http.Header{"Authorization": {"Bearer wiki-token-1"}, "Content-Type": {"application/json"},
-			"Accept": {"application/json, text/event-stream"}}
-		if user, _, _, ok := sv.mcpAuthorized(req); ok {
-			t.Errorf("%q: mcpAuthorized: %+v", text, user)
-		}
-		w := httptest.NewRecorder()
-		sv.NewHandler().ServeHTTP(w, req)
-		if !gateHeld(w) {
-			t.Errorf("%q: /mcp: %d %.200s", text, w.Code, w.Body)
-		}
-	}
-}
-
-// Behind the gate too, a token never becomes an asker of no user: the
-// wiki's old token (a wiki not yet named) is no way in, neither at /mcp
-// nor for an upload or download (tokenRequest), which commits.
+// Behind the gate too, a token never becomes an asker of no user: none is
+// a way in on a wiki not yet named, neither at /mcp nor for an upload or download (tokenRequest), which commits.
 func TestATokenNeverActsAsNoUser(t *testing.T) {
 	t.Parallel()
-	wk, _ := wikitest.ConfigWiki(t, "mcp-token = "+people.HashToken("wiki-token-1")+"\n")
+	wk, _ := wikitest.ConfigWiki(t, "")
 	sv := web(wk)
 	req := httptest.NewRequest("POST", "/api/upload", nil)
 	req.Header.Set("Authorization", "Bearer wiki-token-1")
 	if user, _, _, ok := sv.mcpAuthorized(req); ok {
-		t.Errorf("mcpAuthorized with the wiki's token: %+v", user)
+		t.Errorf("mcpAuthorized without users: %+v", user)
 	}
 	w := httptest.NewRecorder()
 	if _, ok := sv.tokenRequest(w, req); ok || w.Code != http.StatusUnauthorized {
-		t.Errorf("tokenRequest with the wiki's token: %v %d", ok, w.Code)
+		t.Errorf("tokenRequest without users: %v %d", ok, w.Code)
 	}
 	// Whatever a token resolves to, an asker of no name is refused at the
 	// end of mcpAuthorized: here a user entry without a name (none that a
@@ -589,22 +522,21 @@ func TestATokenNeverActsAsNoUser(t *testing.T) {
 	}
 }
 
-// A wiki with only its own password has no OAuth, and no connection of
+// A wiki without users has no OAuth, and no connection of
 // "" counts as one that may be, behind the gate too.
 func TestNoConnectionWithoutAUser(t *testing.T) {
 	t.Parallel()
-	wk, _ := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
+	wk, _ := wikitest.ConfigWiki(t, "")
 	if s := wk.Store.Settings(); oauthOn(s) || validGrantUser(s, "") {
 		t.Errorf("without users: OAuth on %v, a connection of \"\" valid %v", oauthOn(s), validGrantUser(s, ""))
 	}
 }
 
-// A wiki with only its own password: a connection of "" gets no new
-// tokens, and the one signed in with the password reaches no OAuth
-// screen, before the naming.
+// Before the naming a connection of "" gets no new tokens, and a session of
+// "" reaches no OAuth screen.
 func TestGateRefusesOAuthBeforeNaming(t *testing.T) {
 	t.Parallel()
-	wk, sv, h, cookie := gateWikiPassword(t)
+	wk, sv, h, cookie := gateUnnamed(t)
 	clientID := oauthClient{Name: "C", Redirects: []string{"https://client.example/cb"}}.id(sv)
 	// On disk from before (NewGrant makes none of "").
 	later := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
@@ -643,15 +575,10 @@ func TestGateRefusesOAuthBeforeNaming(t *testing.T) {
 	}
 }
 
-// Before the naming, /login answers where the wiki has its own password
-// (whoever names it signs in with it first), and /logout answers always:
-// a session of "" on a shared machine can end.
-func TestGateLetsLoginAndLogoutThrough(t *testing.T) {
+// Before the naming /logout answers, and ends the session it is sent with.
+func TestGateLetsLogoutThrough(t *testing.T) {
 	t.Parallel()
-	_, sv, h, cookie := gateWikiPassword(t)
-	if w := gatesDo(t, h, "GET", "localhost:5080", "/login?next=/setup", nil, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="password"`) {
-		t.Errorf("GET /login: %d", w.Code)
-	}
+	_, sv, h, cookie := gateUnnamed(t)
 	req := httptest.NewRequest("POST", "/logout", nil)
 	req.Host = "localhost:5080"
 	req.AddCookie(cookie)
@@ -660,22 +587,19 @@ func TestGateLetsLoginAndLogoutThrough(t *testing.T) {
 	if gateHeld(w) || w.Code != http.StatusFound {
 		t.Fatalf("/logout: %d to %q", w.Code, w.Header().Get("Location"))
 	}
-	req = httptest.NewRequest("GET", "/setup", nil)
-	req.AddCookie(cookie)
-	if _, ok, _, _ := sv.signedIn(sv.wk.Store.Settings(), req); ok {
-		t.Error("the session of \"\" lives on after /logout")
+	s, ok := sv.readSession(req)
+	if out, err := sv.isSignedOut(s.ID); !ok || !out || err != nil {
+		t.Errorf("the session after /logout: read %v, signed out %v, %v", ok, out, err)
 	}
 }
 
-// Before the naming, /api/health says a settings error to no one, not to
-// the one signed in with the wiki's password either: the error may name
-// users.
+// Before the naming, /api/health says a settings error to no one, not to a
+// session of "" either: the error may name users.
 func TestGateHealthSaysNoSettingsErrorBeforeNaming(t *testing.T) {
 	t.Parallel()
-	wk, path := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
-	wk.SessionKey = []byte(strings.Repeat("k", 64))
+	wk, path := wikitest.ConfigWiki(t, "")
+	cookie := gateSession(t, wk, "")
 	h := web(wk).NewHandler()
-	cookie := setupCookie(gatesLogin(t, h, "", "wiki-pw-1"))
 	setupAppend(t, path, "[user secret-name]\nrole = nonsense\n")
 	for _, c := range []*http.Cookie{nil, cookie} {
 		req := httptest.NewRequest("GET", "/api/health", nil)
@@ -692,8 +616,8 @@ func TestGateHealthSaysNoSettingsErrorBeforeNaming(t *testing.T) {
 }
 
 // setupSend sends /setup straight to its route (no checks, so no reload
-// before it) with the form, if any, and the cookie, if any.
-func setupSend(t *testing.T, sv *Server, form url.Values, cookie *http.Cookie) *httptest.ResponseRecorder {
+// before it) with the form, if any.
+func setupSend(t *testing.T, sv *Server, form url.Values) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest("GET", "/setup", nil)
 	if form != nil {
@@ -701,9 +625,6 @@ func setupSend(t *testing.T, sv *Server, form url.Values, cookie *http.Cookie) *
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	req.Host = "localhost:5080"
-	if cookie != nil {
-		req.AddCookie(cookie)
-	}
 	w := httptest.NewRecorder()
 	sv.setupRoute(w, req)
 	return w
@@ -722,125 +643,65 @@ func setupCookie(w *httptest.ResponseRecorder) *http.Cookie {
 // setupAlice: the setup form for alice.
 var setupAlice = url.Values{"username": {"alice"}, "password": {"alice-pw-1"}, "again": {"alice-pw-1"}}
 
-// The form names the wiki: its first user, an admin, signed in, and the
-// wiki's own tokens gone; a name is needed.
+// The form names the wiki: its first user, an admin, signed in; a name is
+// needed.
 func TestSetupNamesTheFirstUser(t *testing.T) {
 	t.Parallel()
-	wk, path := wikitest.ConfigWiki(t, "mcp-token = sha256:"+strings.Repeat("a", 64)+"\nmcp-read-token = sha256:"+strings.Repeat("b", 64)+"\n")
+	wk, path := wikitest.ConfigWiki(t, "locale = de\n")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	sv := web(wk)
-	w := setupSend(t, sv, nil, nil)
+	w := setupSend(t, sv, nil)
 	_, form, _ := strings.Cut(w.Body.String(), `<form class="login-form"`)
 	form, _, _ = strings.Cut(form, "</form>")
 	if w.Code != http.StatusOK || !strings.Contains(form, `name="username"`) || !strings.Contains(form, "required>") ||
 		strings.Contains(form, "optional") || strings.Contains(form, "no-login") {
 		t.Fatalf("GET /setup: %d %s", w.Code, form)
 	}
-	w = setupSend(t, sv, url.Values{"username": {""}, "password": {"wiki-pw-1"}, "again": {"wiki-pw-1"}}, nil)
+	w = setupSend(t, sv, url.Values{"username": {""}, "password": {"wiki-pw-1"}, "again": {"wiki-pw-1"}})
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "Choose a user name") || wikitest.FileText(t, path) == "" ||
 		strings.Contains(wikitest.FileText(t, path), "password") {
 		t.Errorf("a form without a name: %d, file %q", w.Code, wikitest.FileText(t, path))
 	}
-	w = setupSend(t, sv, setupAlice, nil)
+	w = setupSend(t, sv, setupAlice)
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" || setupCookie(w) == nil {
 		t.Fatalf("POST /setup: %d to %q %s", w.Code, w.Header().Get("Location"), w.Body)
 	}
 	if u := wk.Store.Settings().Users["alice"]; u == nil || !wk.Store.Settings().IsAdmin("alice") {
 		t.Errorf("alice isn't an admin in effect: %+v", u)
 	}
-	if text := wikitest.FileText(t, path); strings.Contains(text, "mcp-token") || strings.Contains(text, "mcp-read-token") {
-		t.Errorf("the wiki's tokens are left: %q", text)
-	}
 }
 
-// A wiki with its own password is named only by whoever signed in with
-// it: the form sends others to the login, which comes back to /setup
-// (a next elsewhere goes home); signed in, the form names the first user
-// and the password goes.
-func TestSetupWithTheWikisPasswordSignsInFirst(t *testing.T) {
-	t.Parallel()
-	wk, path := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
-	wk.SessionKey = []byte(strings.Repeat("k", 64))
-	sv := web(wk)
-	h := sv.NewHandler()
-	before := wikitest.FileText(t, path)
-	for _, form := range []url.Values{nil, setupAlice} {
-		w := setupSend(t, sv, form, nil)
-		if w.Code/100 != 3 || w.Header().Get("Location") != "/login?next=/setup" || wikitest.FileText(t, path) != before {
-			t.Errorf("anonymous %v: %d to %q", form != nil, w.Code, w.Header().Get("Location"))
+// A password or token line outside a section, written into the file of a
+// running wiki without users: nobody names the wiki in the browser, before
+// the reload that refuses the line or after it. GET shows no form, POST
+// writes nothing and gives no session, and neither says the line.
+func TestSetupWithAPasswordOrTokenLineIsRefused(t *testing.T) {
+	for _, key := range people.WikisOwnKeys {
+		wk, path := wikitest.ConfigWiki(t, "")
+		wk.SessionKey = []byte(strings.Repeat("k", 64))
+		sv := web(wk)
+		text := "# by hand\n" + key + " = by-hand-1\n"
+		if err := settingsfile.Write(path, text); err != nil {
+			t.Fatal(err)
 		}
-	}
-	for next, want := range map[string]string{"/setup": "/setup", "//evil.example/setup": "/", "https://evil.example": "/"} {
-		w := gatesDo(t, h, "POST", "localhost:5080", "/login?next="+url.QueryEscape(next), nil, url.Values{"password": {"wiki-pw-1"}})
-		if w.Code != http.StatusFound || w.Header().Get("Location") != want {
-			t.Errorf("login with next %q: %d to %q, want %q", next, w.Code, w.Header().Get("Location"), want)
+		refused := func(what string, form url.Values) {
+			t.Helper()
+			var w *httptest.ResponseRecorder
+			logged := serverStateStderr(t, func() { w = setupSend(t, sv, form) })
+			body := w.Body.String()
+			if w.Code != http.StatusBadRequest || setupCookie(w) != nil || !strings.Contains(body, "see Zonewiki&#39;s log") ||
+				strings.Contains(body, "is no setting") || strings.Contains(body+logged, "by-hand-1") ||
+				!strings.Contains(logged, "line 2: "+key+" is no setting of the wiki any more") {
+				t.Errorf("%s, %s: %d %s, the log: %s", key, what, w.Code, body, logged)
+			}
+			if got := wikitest.FileText(t, path); got != text || wk.Store.Settings().Users != nil {
+				t.Errorf("%s, %s: the file %q, users %v", key, what, got, wk.Store.Settings().Users)
+			}
 		}
-	}
-	w := gatesDo(t, h, "POST", "localhost:5080", "/login?next=/setup", nil, url.Values{"password": {"wiki-pw-1"}})
-	cookie := setupCookie(w)
-	if w := setupSend(t, sv, nil, cookie); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `name="username"`) {
-		t.Fatalf("GET /setup signed in: %d", w.Code)
-	}
-	if w := setupSend(t, sv, setupAlice, cookie); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" {
-		t.Fatalf("POST /setup signed in: %d to %q %s", w.Code, w.Header().Get("Location"), w.Body)
-	}
-	f, err := people.ReadConfigFile(path)
-	if err != nil || f.User("alice") == nil || f.Top["password"] != (settingsfile.Value{}) || wk.Store.Settings().Users["alice"] == nil {
-		t.Errorf("signed in, the form didn't name alice or left the wiki's password: %v %q", err, wikitest.FileText(t, path))
-	}
-}
-
-// The wiki's password in effect, its line taken out of the file by hand
-// (a reload refuses that, so it stays in effect): an anonymous form is
-// refused, nothing written.
-func TestSetupWithThePasswordInEffectOnlyIsRefused(t *testing.T) {
-	t.Parallel()
-	wk, path := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
-	sv := web(wk)
-	if err := settingsfile.Write(path, "# by hand\n"); err != nil {
-		t.Fatal(err)
-	}
-	wk.Spaces.ReloadSettings()
-	if wk.Store.Settings().PasswordHash == "" {
-		t.Fatal("the reload took the password away")
-	}
-	w := setupSend(t, sv, setupAlice, nil)
-	if w.Code/100 != 3 || w.Header().Get("Location") != "/login?next=/setup" || setupCookie(w) != nil {
-		t.Errorf("anonymous POST: %d to %q", w.Code, w.Header().Get("Location"))
-	}
-	if text := wikitest.FileText(t, path); text != "# by hand\n" {
-		t.Errorf("the form wrote %q", text)
-	}
-}
-
-// The wiki's password in the file, written by hand and not yet in effect:
-// an anonymous form is refused, nothing written; one signed in with that
-// password names the wiki.
-func TestSetupWithThePasswordInTheFileOnlyIsRefused(t *testing.T) {
-	t.Parallel()
-	wk, path := wikitest.ConfigWiki(t, "")
-	wk.SessionKey = []byte(strings.Repeat("k", 64))
-	sv := web(wk)
-	hash := people.HashPassword("wiki-pw-1")
-	text := "password = " + hash + "\n"
-	if err := settingsfile.Write(path, text); err != nil {
-		t.Fatal(err)
-	}
-	w := setupSend(t, sv, setupAlice, nil)
-	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "sign in with it first") || wikitest.FileText(t, path) != text {
-		t.Errorf("anonymous POST: %d %s, file %q", w.Code, w.Body, wikitest.FileText(t, path))
-	}
-	clock := wikitest.Clock(t, wk, time.Now().Add(-sessionLifetime-time.Hour))
-	expired := httptest.NewRecorder()
-	sv.setSessionHash(expired, httptest.NewRequest("POST", "/login", nil), "", hash)
-	*clock = time.Now()
-	if w := setupSend(t, sv, setupAlice, setupCookie(expired)); w.Code != http.StatusBadRequest || wikitest.FileText(t, path) != text {
-		t.Errorf("a session of the file's password past its lifetime: %d %s", w.Code, w.Body)
-	}
-	signed := httptest.NewRecorder()
-	sv.setSessionHash(signed, httptest.NewRequest("POST", "/login", nil), "", hash)
-	if w := setupSend(t, sv, setupAlice, setupCookie(signed)); w.Code != http.StatusSeeOther || !strings.Contains(wikitest.FileText(t, path), "[user alice]") {
-		t.Errorf("signed in with the file's password: %d %s", w.Code, w.Body)
+		refused("POST before the reload", setupAlice)
+		wk.Spaces.ReloadSettings()
+		refused("GET", nil)
+		refused("POST", setupAlice)
 	}
 }
 
@@ -864,12 +725,12 @@ func TestSetupWhenTheUserIsntInEffect(t *testing.T) {
 	}
 	stale := wk.Store.SettingsError()
 	var got *httptest.ResponseRecorder
-	logged := serverStateStderr(t, func() { got = setupSend(t, sv, nil, nil) })
+	logged := serverStateStderr(t, func() { got = setupSend(t, sv, nil) })
 	if body := got.Body.String(); strings.Contains(body, "maria") || !strings.Contains(body, "log") ||
 		strings.Contains(body, `name="password"`) || !strings.Contains(logged, "maria") {
 		t.Errorf("GET /setup with a settings error: %d %s, the log: %s", got.Code, body, logged)
 	}
-	w := setupSend(t, sv, setupAlice, nil)
+	w := setupSend(t, sv, setupAlice)
 	if w.Code != http.StatusBadRequest || setupCookie(w) != nil || strings.Contains(w.Body.String(), "maria") {
 		t.Errorf("POST /setup: %d, cookie %v, %s", w.Code, setupCookie(w), w.Body)
 	}
@@ -901,7 +762,7 @@ func TestSetupSaysNoErrorsDetail(t *testing.T) {
 	setupAppend(t, path, "[user secret-name]\nrole = nonsense\n")
 	wk.Spaces.ReloadSettings()
 	var w *httptest.ResponseRecorder
-	logged := serverStateStderr(t, func() { w = setupSend(t, sv, nil, nil) })
+	logged := serverStateStderr(t, func() { w = setupSend(t, sv, nil) })
 	if strings.Contains(w.Body.String(), "secret-name") || w.Code != http.StatusBadRequest || !strings.Contains(logged, "secret-name") {
 		t.Errorf("GET /setup with a settings error: %d %s, the log: %s", w.Code, w.Body, logged)
 	}
@@ -911,7 +772,7 @@ func TestSetupSaysNoErrorsDetail(t *testing.T) {
 		setupAppend(t, path, text) // no user named: the form gets as far as the write
 		wk.Spaces.ReloadSettings()
 		for _, form := range []url.Values{nil, setupAlice} {
-			logged := serverStateStderr(t, func() { w = setupSend(t, sv, form, nil) })
+			logged := serverStateStderr(t, func() { w = setupSend(t, sv, form) })
 			if strings.Contains(strings.ToLower(w.Body.String()), "secret") || w.Code != http.StatusBadRequest || !strings.Contains(logged, "secret") {
 				t.Errorf("/setup (form %v) with the settings error of %q: %d %s, the log: %s", form != nil, text, w.Code, w.Body, logged)
 			}
@@ -944,7 +805,7 @@ func TestSetupSaysNoGitErrorsDetail(t *testing.T) {
 			}
 			for _, form := range []url.Values{nil, setupAlice} {
 				var w *httptest.ResponseRecorder
-				logged := serverStateStderr(t, func() { w = setupSend(t, sv, form, nil) })
+				logged := serverStateStderr(t, func() { w = setupSend(t, sv, form) })
 				if strings.Contains(w.Body.String(), wk.Store.Cfg.Data) || w.Code != http.StatusBadRequest ||
 					!strings.Contains(logged, "in the browser (/setup)") || !strings.Contains(logged, main) {
 					t.Errorf("/setup (form %v): %d %s, the log: %s", form != nil, w.Code, w.Body, logged)
@@ -972,7 +833,7 @@ func TestSetupAfterAHostsEdit(t *testing.T) {
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	sv := web(wk)
 	var w *httptest.ResponseRecorder
-	wikitest.SetupFileRace(t, wk, func() { w = setupSend(t, sv, setupAlice, nil) },
+	wikitest.SetupFileRace(t, wk, func() { w = setupSend(t, sv, setupAlice) },
 		func() { setupAppend(t, path, "# a host's note\n") })
 	if w.Code != http.StatusSeeOther || setupCookie(w) == nil || wk.Store.Settings().Users["alice"] == nil ||
 		!strings.Contains(wikitest.FileText(t, path), "# a host's note") {
@@ -988,7 +849,7 @@ func TestSetupWhoseUserIsGoneBeforeTheReload(t *testing.T) {
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	sv := web(wk)
 	var w *httptest.ResponseRecorder
-	wikitest.SetupReloadRace(t, wk, "[user alice]", func() { w = setupSend(t, sv, setupAlice, nil) },
+	wikitest.SetupReloadRace(t, wk, "[user alice]", func() { w = setupSend(t, sv, setupAlice) },
 		func() error { return settingsfile.Write(path, "# moved\n") })
 	if w.Code != http.StatusBadRequest || setupCookie(w) != nil || !strings.Contains(w.Body.String(), "send the form again") {
 		t.Errorf("POST /setup: %d, cookie %v, %s", w.Code, setupCookie(w), w.Body)
@@ -1005,7 +866,7 @@ func TestSetupOwnChangeIsNotMadeTwice(t *testing.T) {
 	first := errors.New("the first try's error")
 	hash := people.HashPassword("alice-pw-1")
 	f := wikitest.MustParse(t, "[user alice]\npassword = "+hash+"\nrole = admin\n")
-	edit := firstLogin("alice", hash, func(string) bool { return false })
+	edit := firstLogin("alice", hash)
 	if err := firstLoginAgain(first, "alice", hash, edit)(f); err != first {
 		t.Errorf("own change in the file: %v, want the first error", err)
 	}
@@ -1025,7 +886,7 @@ func TestSetupAnErrorTwiceIsSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	var w *httptest.ResponseRecorder
-	logged := serverStateStderr(t, func() { w = setupSend(t, sv, setupAlice, nil) })
+	logged := serverStateStderr(t, func() { w = setupSend(t, sv, setupAlice) })
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "see Zonewiki&#39;s log") ||
 		strings.Contains(w.Body.String(), "maybe") || !strings.Contains(logged, "maybe") || setupCookie(w) != nil {
 		t.Errorf("POST /setup: %d %s, the log: %s", w.Code, w.Body, logged)
@@ -1056,7 +917,7 @@ func TestSetupSecondFormAtOnce(t *testing.T) {
 	sv := web(wk)
 	var w *httptest.ResponseRecorder
 	wikitest.SetupFileRace(t, wk, func() {
-		w = setupSend(t, sv, url.Values{"username": {"mallory"}, "password": {"mallory-pw"}, "again": {"mallory-pw"}}, nil)
+		w = setupSend(t, sv, url.Values{"username": {"mallory"}, "password": {"mallory-pw"}, "again": {"mallory-pw"}})
 	}, func() {
 		if err := settingsfile.Write(path, "[user alice]\npassword = "+people.HashPassword("alice-pw-1")+"\nrole = admin\n"); err != nil {
 			t.Error(err)
@@ -1064,24 +925,5 @@ func TestSetupSecondFormAtOnce(t *testing.T) {
 	})
 	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/login" || strings.Contains(wikitest.FileText(t, path), "mallory") {
 		t.Errorf("the second form: %d to %q %s, file %q", w.Code, w.Header().Get("Location"), w.Body, wikitest.FileText(t, path))
-	}
-}
-
-// A session of the wiki's password, made before the naming, is no one's
-// after it.
-func TestSetupEndsTheWikisPasswordSessions(t *testing.T) {
-	t.Parallel()
-	wk, _ := wikitest.ConfigWiki(t, "password = "+people.HashPassword("wiki-pw-1")+"\n")
-	wk.SessionKey = []byte(strings.Repeat("k", 64))
-	sv := web(wk)
-	h := sv.NewHandler()
-	old := setupCookie(gatesDo(t, h, "POST", "localhost:5080", "/login", nil, url.Values{"password": {"wiki-pw-1"}}))
-	if w := setupSend(t, sv, setupAlice, old); w.Code != http.StatusSeeOther {
-		t.Fatalf("POST /setup: %d %s", w.Code, w.Body)
-	}
-	req := httptest.NewRequest("GET", "/", nil)
-	req.AddCookie(old)
-	if user, ok, _, _ := sv.signedIn(wk.Store.Settings(), req); ok {
-		t.Errorf("the session from before the naming is %q's", user)
 	}
 }

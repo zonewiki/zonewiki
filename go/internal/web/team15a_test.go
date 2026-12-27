@@ -104,37 +104,18 @@ func TestTeamChangesByFilter(t *testing.T) {
 	}
 }
 
-// Before the naming the login asks for the wiki's password alone (no user
-// name), and the setup page, signed in with it, has its Sign out.
-func TestTeamWikiPasswordPagesKeepTheirForms(t *testing.T) {
-	t.Parallel()
-	_, _, h, cookie := gateWikiPassword(t)
-	login := gatesDo(t, h, "GET", "localhost", "/login", nil, nil)
-	if login.Code != http.StatusOK || strings.Contains(login.Body.String(), `name="username"`) {
-		t.Errorf("/login before the naming: %d, asks for a name %v", login.Code, strings.Contains(login.Body.String(), `name="username"`))
-	}
-	req := httptest.NewRequest("GET", "/setup", nil)
-	req.Host = "localhost"
-	req.AddCookie(cookie)
-	w := httptest.NewRecorder()
-	h.ServeHTTP(w, req)
-	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `class="signout-form"`) {
-		t.Errorf("/setup signed in with the wiki's password: %d, no Sign out", w.Code)
-	}
-}
-
-// Nothing writes a password for no name, the wiki's: not even a request
-// that got past the gate on a wiki not named yet.
+// Nothing writes a password for no name: not even a request that got past
+// the gate on a wiki not named yet.
 func TestTeamNoNamesPasswordIsNeverWritten(t *testing.T) {
 	t.Parallel()
-	wk, sv, _, _ := gateWikiPassword(t)
-	form := url.Values{"current": {"wiki-pw-1"}, "password": {"new-pw-123"}, "again": {"new-pw-123"}}
+	wk, path := wikitest.ConfigWiki(t, "")
+	form := url.Values{"current": {""}, "password": {"new-pw-123"}, "again": {"new-pw-123"}}
 	req := httptest.NewRequest("POST", "/password", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
-	sv.passwordRoute(w, req)
-	if w.Code == http.StatusSeeOther || !people.CheckPassword("wiki-pw-1", wk.Store.Settings().PasswordHash) {
-		t.Errorf("the wiki's password changed: %d", w.Code)
+	web(wk).passwordRoute(w, req)
+	if w.Code == http.StatusSeeOther || strings.Contains(wikitest.FileText(t, path), "password") {
+		t.Errorf("a password written for no name: %d", w.Code)
 	}
 }
 
@@ -161,7 +142,7 @@ func TestTeamUsageIsAnAdmins(t *testing.T) {
 // A link found on a wiki not named yet meets the first-run gate.
 func TestTeamWelcomeLinkBeforeNaming(t *testing.T) {
 	t.Parallel()
-	_, _, h, _ := gateWikiPassword(t)
+	_, _, h, _ := gateUnnamed(t)
 	if w := gatesDo(t, h, "GET", "localhost", "/welcome/sometoken", nil, nil); !gateHeld(w) {
 		t.Errorf("/welcome before the naming: %d to %q", w.Code, w.Header().Get("Location"))
 	}
@@ -171,7 +152,8 @@ func TestTeamWelcomeLinkBeforeNaming(t *testing.T) {
 // through: here settings that, wrongly, have a user called "".
 func TestTeamPasswordWriteRefusesNoName(t *testing.T) {
 	t.Parallel()
-	wk, sv, _, _ := gateWikiPassword(t)
+	wk, path := wikitest.ConfigWiki(t, "")
+	sv := web(wk)
 	wk.Store.Settings().Users = map[string]*wiki.User{"": {PasswordHash: people.HashPassword("wiki-pw-1")}}
 	form := url.Values{"current": {"wiki-pw-1"}, "password": {"new-pw-123"}, "again": {"new-pw-123"}}
 	req := httptest.NewRequest("POST", "/password", strings.NewReader(form.Encode()))
@@ -179,24 +161,24 @@ func TestTeamPasswordWriteRefusesNoName(t *testing.T) {
 	w := httptest.NewRecorder()
 	sv.passwordRoute(w, req)
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "no user is signed in") ||
-		!people.CheckPassword("wiki-pw-1", wk.Store.Settings().PasswordHash) {
+		strings.Contains(wikitest.FileText(t, path), "password") {
 		t.Errorf("a write for no name: %d", w.Code)
 	}
 }
 
 // The Change password link follows /password's own check: a session of
-// the old wiki password before the naming has no user's password, so the
+// no name before the naming has no user's password, so the
 // setup page's shortcuts dialog offers no link that answers 404.
 func TestT18bNoPasswordLinkWithoutAUsersPassword(t *testing.T) {
 	t.Parallel()
-	_, _, h, cookie := gateWikiPassword(t)
+	_, _, h, cookie := gateUnnamed(t)
 	req := httptest.NewRequest("GET", "/setup", nil)
 	req.Host = "localhost"
 	req.AddCookie(cookie)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, req)
 	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), `href="/password"`) {
-		t.Errorf("/setup signed in with the wiki's password: %d, links to /password %v", w.Code, strings.Contains(w.Body.String(), `href="/password"`))
+		t.Errorf("/setup with a session of no name: %d, links to /password %v", w.Code, strings.Contains(w.Body.String(), `href="/password"`))
 	}
 }
 

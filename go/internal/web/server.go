@@ -735,8 +735,7 @@ func (sv *Server) viewerGate(mux *http.ServeMux) http.Handler {
 // before the wiki has users) is pointed to the log.
 func (sv *Server) apiHealth(w http.ResponseWriter, r *http.Request) {
 	if msg := sv.wk.Store.SettingsError(); msg != "" {
-		s := sv.wk.Store.Settings()
-		if _, ok, _, _ := sv.signedIn(s, r); s.Users == nil || !ok { // can't say: not signed in
+		if _, ok, _, _ := sv.signedIn(sv.wk.Store.Settings(), r); !ok { // can't say: not signed in
 			msg = settingsErrorSaid()
 		}
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": msg})
@@ -816,7 +815,7 @@ func (sv *Server) checks(mux *http.ServeMux, next http.Handler) http.Handler {
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}
 		s := sv.wk.Store.Settings()
-		if needsSetup(s) && !setupExempt(r, s) {
+		if needsSetup(s) && !setupExempt(r) {
 			// No users yet: nothing is shown or changed, and no token
 			// works, before the first is set (setup.go). Before
 			// tokenForFiles and the session check.

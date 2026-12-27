@@ -252,8 +252,7 @@ func isHTTPS(r *http.Request) bool {
 }
 
 // The login session: a cookie signed with the secret key, valid for 30 days
-// and renewed as it is used. It says who signed in: their name;
-// before the naming, with the wiki's old password, no one in particular (""). It carries a
+// and renewed as it is used. It says who signed in, their name, and carries a
 // stamp of the password it was signed in with (passwordStamp), so a new
 // password ends every session of the old one, and an id that stays the same
 // as it is renewed, so signing out ends it wherever a copy of the cookie is
@@ -293,11 +292,11 @@ type session struct {
 	ID     string `json:"id,omitempty"`
 }
 
-// passwordStamp: what a session of user ("": the wiki's password) holds of
-// the password: a MAC of its hash, which has a salt of its own, so even
-// the same password set again makes a new one.
+// passwordStamp: what a session of user holds of their password: a MAC of
+// its hash, which has a salt of its own, so even the same password set again
+// makes a new one; for a name that is no user's, one no password has.
 func (sv *Server) passwordStamp(s *wiki.Settings, user string) string {
-	hash := s.PasswordHash
+	hash := ""
 	if u := s.Users[user]; u != nil {
 		hash = u.PasswordHash
 	}
@@ -332,10 +331,9 @@ func (sv *Server) readSession(r *http.Request) (s session, ok bool) {
 
 // signedIn: the request carries a valid session cookie, user is who it
 // belongs to; renew says it is old enough (a day) to be given a fresh one.
-// Once named, the session must name one of its users, not disabled, so a
-// user taken out of the settings or disabled is signed out at once; before,
-// it must name no one, so the naming signs out an old password's session; a changed
-// password signs out the sessions of the old one; and a session signed
+// The session must name one of the wiki's users, not disabled, so a user
+// taken out of the settings or disabled is signed out at once, and on a wiki
+// without users no session holds; a changed password signs out the sessions of the old one; and a session signed
 // out is over, whoever holds a copy of its cookie. All of it is judged
 // under set, the one set of settings its caller goes on with. err: all of
 // it holds, but whether it was signed out can't be told: not signed in, and
@@ -345,8 +343,7 @@ func (sv *Server) signedIn(set *wiki.Settings, r *http.Request) (user string, ok
 	if !ok {
 		return "", false, false, nil
 	}
-	users := set.Users
-	if users != nil && (users[s.User] == nil || users[s.User].Disabled) || users == nil && s.User != "" {
+	if u := set.Users[s.User]; u == nil || u.Disabled {
 		return "", false, false, nil
 	}
 	ok, renew, err = sv.sessionHolds(s, sv.passwordStamp(set, s.User))
@@ -414,7 +411,7 @@ func (sv *Server) writeSession(w http.ResponseWriter, r *http.Request, s session
 // and the file routes their token's, into the request's context. A session
 // is its user with all they may; a token's asker is what tokenAsker
 // made of it, with whatever its connection was given less. The zero asker:
-// none signed in, or an old wiki password's session before the naming.
+// none signed in.
 type askerKey struct{}
 
 // letIn: user, let in under the settings s (Asker.Since): the set they were

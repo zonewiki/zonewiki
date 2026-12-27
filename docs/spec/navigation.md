@@ -280,7 +280,7 @@ An item with a shortcut shows its key at its right where there is a keyboard (`d
 It opens over its line, inside the window (scrolling in a low one); Esc closes it and gives the button the focus back.
 On a phone the button is at the right end of the breadcrumb's row and opens the same menu, as a sheet from the bottom edge: Changes, Settings, Admin, Help and Sign out are there, and nothing of them in a row of the page's own (Top actions, below).
 
-Past the first-run page everyone has a name, so the menu always has its user button; the pages a wiki not named yet shows (setup, the old wiki password's login) have no menu.
+Past the first-run page everyone has a name, so the menu always has its user button; the setup page of a wiki not named yet has no menu.
 A public wiki's visitor has no menu, only **Sign in**.
 The menu is one template (`module_menu` in `templates/partials/modules.html`) and there for everyone but a visitor (`Account` in `sidebar`).
 
@@ -485,7 +485,7 @@ They are in the markup once, as the sidebar's own children: there its `nav` has 
 `.top-actions` keeps their room, by what is there (`--top-end`, by `:has()`), so the path ends before them.
 While the editor is open neither shows: the editor's Preview, Done and ⋯ have their place (The editor's bar in `docs/spec/editor.md`).
 So a phone's page starts with the top bar, with no row above it: the row is as high as the button (2.25rem, a finger's size).
-They replaced the round New and Search buttons in the bottom-right corner, so desktop toasts and Sign out have the bottom corners to themselves again.
+They replaced the round New and Search buttons in the bottom-right corner, so desktop toasts have the bottom corner to themselves again.
 
 ### New task from anywhere
 
@@ -563,7 +563,7 @@ An error's answer leaves the numbers and the tooltip as they are.
 
 ### Status badges
 
-The **status badges** (`.top-badges`) are the uncommitted count and, in a view without the top actions, Sign out or Sign in (below).
+The **status badges** (`.top-badges`) are the uncommitted count and, in a view without the top actions, Sign in (below).
 The uncommitted count is asked from `/api/uncommitted` when a page loads, when its tab comes back and every 30 seconds while someone uses the page (`whileUsed`, as the Tasks counts above).
 The tasks' due count is on the Tasks module links (Counts, above).
 
@@ -574,10 +574,9 @@ The row aligns to `main`'s side padding (`--main-pad`): the path starts on the c
 At ≤640px they are in the breadcrumb's row too, left of the bell and the user button, and 🌐 is hidden, since on a phone remote access is a given.
 The path gives the count its room once it shows, and the row keeps its height, so nothing moves down or up when the count comes after the page is drawn.
 
-**A view without the top actions** (the pages before a login: Top actions are not there) has no menu, so there the badges hold what the menu would:
-**Sign in** for a public wiki's visitor, and **Sign out** (`.signout-form`) for a session of an old wiki password before the wiki is named (the setup page), fixed to the bottom-right corner on desktop.
-On a phone such a view keeps a row of its own for them above its content (the bottom edge is the keyboard's or the tab bar's), Sign out on its right, out of sight while typing; the row keeps its height whether the count shows or not.
-Anyone signed in by name has no Sign out there: it is in the menu of the page one comes back to.
+**A view without the top actions** (the pages before a login: Top actions are not there) has no menu, so there the badges hold **Sign in** for a public wiki's visitor.
+On a phone such a view keeps a row of its own for them above its content (the bottom edge is the keyboard's or the tab bar's); the row keeps its height whether the count shows or not.
+Who is signed in has no Sign out there: it is in the menu of the page one comes back to.
 
 ---
 

@@ -2368,19 +2368,6 @@ kbd {
 .deleted-page-info { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
 .deleted-page-title { font-weight: 500; }
 
-/* ── Auth ────────────────────────────────────────────────────────────────────── */
-
-.signout-form {
-  position: fixed;
-  bottom: 1rem;
-  right: 1rem;
-  z-index: 200;
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-}
-
-
 /* ── The admin page (admins; users.html, its Users tab) ──────────────────────── */
 
 /* More tabs than a phone is wide, here and in a task list's header, scroll
@@ -3904,16 +3891,11 @@ main > .sheet > h2.changes-day {
   /* While typing, the on-screen keyboard owns the bottom of the screen; the
      bar would otherwise ride on top of it. */
   body:has(:is(input, textarea, select, [contenteditable]):focus) .action-buttons { display: none; }
-  /* Sign out, in the page's flow at the top, only goes out of sight: taken
-     out, the page would jump as a field loses the focus, and a tap on a
-     form's button right after typing would miss it. */
-  body:has(:is(input, textarea, select, [contenteditable]):focus) .signout-form { visibility: hidden; }
 
   /* The status badges join the page flow instead of floating over the
-     breadcrumb. 🌐 (remote access) goes: on a phone that is a given. Sign
-     out sits in the same row, on the right: the bottom edge belongs to the
-     bar. The row keeps its height whether the uncommitted badge shows or
-     not: the badge comes with an answer after the page is drawn, and a row
+     breadcrumb. 🌐 (remote access) goes: on a phone that is a given. The
+     row keeps its height whether the uncommitted badge shows or not: the
+     badge comes with an answer after the page is drawn, and a row
      that appeared then moved the whole page down under the reader's
      finger. Only a page with nothing that could show there (a visitor
      without Sign in) has no row. */
@@ -3921,7 +3903,6 @@ main > .sheet > h2.changes-day {
   .top-badges > * { margin-top: .1rem; }
   .top-badges:has(> *) { min-height: 1.6rem; }
   .remote-badge { display: none; }
-  .signout-form { position: static; margin-left: auto; }
   /* The badges' row already spaces the page from the top edge, so main's
      own top padding shrinks: always, not when the badge shows (that moved
      the page up as it came). */

@@ -99,8 +99,8 @@ func startKindUsers(t *testing.T) string {
 }
 
 // The number alone means named: with users it starts without git asked;
-// without any (a file lost, emptied, the last user removed, a wiki
-// password or an old no-login line left in their place) it is refused,
+// without any (a file lost, emptied, the last user removed, an old
+// no-login line left in their place) it is refused,
 // with both ways out.
 func TestStartKindOfANamedWiki(t *testing.T) {
 	users := startKindUsers(t)
@@ -110,8 +110,7 @@ func TestStartKindOfANamedWiki(t *testing.T) {
 	if kind, err := st.StartKind(); err != nil || kind != Named {
 		t.Errorf("with users: %v %v", kind, err)
 	}
-	for name, text := range map[string]string{"missing": "", "comments only": "# notes\n", "other keys": "locale = de\n", "no-login": "no-login = yes\n",
-		"a password": "password = " + people.HashPassword("pw") + "\n"} {
+	for name, text := range map[string]string{"missing": "", "comments only": "# notes\n", "other keys": "locale = de\n", "no-login": "no-login = yes\n"} {
 		startKindSettings(t, st, text)
 		_, err := st.StartKind()
 		if err == nil || !strings.Contains(err.Error(), "names no user") || !strings.Contains(err.Error(), "zonewiki user add") {
@@ -300,9 +299,8 @@ func TestStartKindFolderThatCantBeListedRefuses(t *testing.T) {
 	}
 }
 
-// A reload that takes the users or the wiki's password away is refused,
-// each saying what the operator can do (loginTakenAway): a named wiki
-// keeps a user; one not named yet keeps its password until it is named.
+// A reload that takes the users away is refused, saying what the operator
+// can do (loginTakenAway): a named wiki keeps a user.
 func TestLoginTakenAwaySaysWhatToDo(t *testing.T) {
 	t.Parallel()
 	users := &Settings{Users: map[string]*people.User{"alice": {}}}
@@ -310,13 +308,7 @@ func TestLoginTakenAwaySaysWhatToDo(t *testing.T) {
 		!strings.Contains(err.Error(), "zonewiki user add NAME") {
 		t.Errorf("users taken away: %v", err)
 	}
-	password := &Settings{PasswordHash: "x"}
-	if err := loginTakenAway(password, &Settings{}); err == nil || !strings.Contains(err.Error(), "takes the wiki's password away") ||
-		!strings.Contains(err.Error(), "setup page") || !strings.Contains(err.Error(), "zonewiki user add NAME") ||
-		strings.Contains(err.Error(), "without a login") {
-		t.Errorf("password taken away: %v", err)
-	}
-	if err := loginTakenAway(password, &Settings{Users: users.Users}); err != nil {
+	if err := loginTakenAway(&Settings{}, users); err != nil {
 		t.Errorf("named: %v", err)
 	}
 }

@@ -28,11 +28,11 @@ func TestLoadSettingsFromFile(t *testing.T) {
 	if s.Locale != "de-AT" || s.DateFormat != "iso" || !s.Hosts["wiki.example.org"] || !s.Hosts["nas.local"] ||
 		s.BaseURL != "http://x" || !s.NoshareTags["people"] || s.NoshareFolder[0] != "personal/" || !s.QueryLog ||
 		s.GitRemote != "r" || *s.SemanticMinScore != 0.3 || len(s.Users) != 2 || s.Users["alice"].MCPToken != tok ||
-		!s.AuthOn() {
+		s.Users["bob"] == nil {
 		t.Errorf("%+v", s)
 	}
 	// Not set: the defaults.
-	if s, err := load(""); err != nil || !s.NoshareTags["noshare"] || s.AuthOn() || s.SemanticMinScore != nil ||
+	if s, err := load(""); err != nil || !s.NoshareTags["noshare"] || s.SemanticMinScore != nil ||
 		s.Users != nil {
 		t.Errorf("defaults: %v %+v", err, s)
 	}
@@ -40,16 +40,18 @@ func TestLoadSettingsFromFile(t *testing.T) {
 	if s, err := load("noshare =\n"); err != nil || len(s.NoshareTags)+len(s.NoshareFolder) != 0 {
 		t.Errorf("empty noshare: %v %+v", err, s)
 	}
-	// The password is a hash, checked at sign-in (checkLogin).
-	if s, err := load("password = " + hash + "\n"); err != nil || s.PasswordHash != hash || !s.AuthOn() {
-		t.Errorf("password: %v %+v", err, s)
-	}
 	for text, want := range map[string]string{
-		"password = " + hash + "\n[user a]\npassword = " + hash:                            "line 1: password is the wiki's, but there are users",
-		"mcp-token = " + tok + "\n[user a]\npassword = " + hash:                            "line 1: mcp-token is the wiki's, but there are users",
+		"password = " + hash + "\n[user a]\npassword = " + hash:                            "line 1: password is no setting",
+		"mcp-token = " + tok + "\n[user a]\npassword = " + hash:                            "line 1: mcp-token is no setting",
 		"[user a]\npassword = " + hash + "\nmcp-token = tok":                               "line 3: a's mcp-token isn't a token's hash",
 		"[user a]\npassword = " + hash + "\nmcp-token = sha256:" + strings.Repeat("A", 64): "line 3: a's mcp-token isn't a token's hash",
-		"password = pw":                 ".zone/config line 1: password = … isn't a password hash",
+		// Without users the same, whatever the value, and empty.
+		"password = " + hash:            ".zone/config line 1: password is no setting of the wiki any more: each user has their own. Remove this line.",
+		"password =":                    "line 1: password is no setting of the wiki any more: each user has their own. Remove this line.",
+		"mcp-token = tok":               "line 1: mcp-token is no setting of the wiki any more: each user has their own. Remove this line.",
+		"mcp-token =":                   "line 1: mcp-token is no setting of the wiki any more: each user has their own. Remove this line.",
+		"\nmcp-read-token = " + tok:     "line 2: mcp-read-token is no setting of the wiki any more: each user has their own. Remove this line.",
+		"mcp-read-token =":              "line 1: mcp-read-token is no setting of the wiki any more: each user has their own. Remove this line.",
 		"locale = de_AT":                ".zone/config line 1: locale = de_AT isn't a locale",
 		"\ndate-format = us":            ".zone/config line 2: date-format = us isn't known",
 		"query-log = sometimes":         ".zone/config line 1: query-log = sometimes isn't yes or no",
@@ -58,12 +60,12 @@ func TestLoadSettingsFromFile(t *testing.T) {
 		"timezone = Mars/Olympus":       ".zone/config line 1: timezone = Mars/Olympus isn't a timezone. Use a name like Europe/Vienna",
 		"external-content = X.org/Path": ".zone/config line 1: external-content = x.org/path isn't a host pages may load from",
 		// Of several wrong keys, the one read first is told, wherever it is in the file.
-		"locale = de_AT\npassword = pw": ".zone/config line 2: password = … isn't a password hash",
+		"locale = de_AT\npassword = pw": ".zone/config line 2: password is no setting",
 		"[user a]\nmcp-token = " + tok:  "line 1: [user a] has no password",
 		"[user a]\npassword = x":        "line 2: a's password isn't a password hash",
 		"[user a]\npassword = " + hash + "\nmcp-token = " + tok + "\n[user b]\npassword = " + hash + "\nmcp-token = " + tok: "line 6: b's mcp-token is a's too",
 		// The token that only reads: a hash, never beside users at the top, and no other token's value.
-		"mcp-read-token = " + tok + "\n[user a]\npassword = " + hash:                                                             "line 1: mcp-read-token is the wiki's, but there are users",
+		"mcp-read-token = " + tok + "\n[user a]\npassword = " + hash:                                                             "line 1: mcp-read-token is no setting",
 		"[user a]\npassword = " + hash + "\nmcp-read-token = tok":                                                                "line 3: a's mcp-read-token isn't a token's hash",
 		"[user a]\npassword = " + hash + "\nmcp-token = " + tok + "\nmcp-read-token = " + tok:                                    "line 4: a's mcp-read-token is a token of a's too",
 		"[user a]\npassword = " + hash + "\nmcp-read-token = " + tok + "\n[user b]\npassword = " + hash + "\nmcp-token = " + tok: "line 6: b's mcp-token is a's too",
@@ -72,24 +74,8 @@ func TestLoadSettingsFromFile(t *testing.T) {
 			t.Errorf("%q: %v, want %q", text, err, want)
 		}
 	}
-	// The wiki's old token lines, without users: known settings nothing
-	// reads, whatever their value; naming takes them out.
-	for _, text := range []string{"mcp-token = tok", "mcp-read-token = tok", "mcp-token = " + tok + "\nmcp-read-token = " + tok} {
-		if s, err := load(text); err != nil || s.Users != nil || s.AuthOn() {
-			t.Errorf("%q: %v %+v", text, err, s)
-		}
-	}
-	if _, err := load("password = pw"); err == nil || strings.Contains(err.Error(), "= pw") {
+	if _, err := load("password = pw"); err == nil || strings.Contains(err.Error(), "pw") {
 		t.Error("the error shows the password")
-	}
-	// A broken wiki password: user add refuses the file as it is, so the
-	// line goes only with the wiki stopped, and it is named before it
-	// starts again (a start in between leaves the naming to the first
-	// visitor).
-	if _, err := load("password = pw"); err == nil ||
-		!strings.Contains(err.Error(), "stop the wiki, remove the line and name it before it starts again: zonewiki user add NAME") ||
-		strings.Contains(err.Error(), "Remove the line, then") {
-		t.Errorf("a broken wiki password: %v", err)
 	}
 }
 
@@ -337,7 +323,7 @@ func TestNoLoginIsIgnored(t *testing.T) {
 			t.Fatal(err)
 		}
 		s, err := LoadSettings(f)
-		if err != nil || !s.NoLoginLine || s.AuthOn() {
+		if err != nil || !s.NoLoginLine || s.Users != nil {
 			t.Errorf("no-login = %s: %v %+v", value, err, s)
 		}
 	}

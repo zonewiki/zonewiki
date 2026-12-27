@@ -1864,10 +1864,10 @@ class TestAuth:
         assert 'class="action-buttons"' not in auth_client.get("/login", headers=HOST).data.decode()
 
     def test_sign_out_only_when_signed_in(self, auth_client):
-        assert "signout-form" not in auth_client.get("/login", headers=HOST).data.decode()
+        assert 'action="/logout"' not in auth_client.get("/login", headers=HOST).data.decode()
         auth_client.post("/login", data={"username": "ann", "password": "testpassword"}, headers=HOST)
         body = auth_client.get("/page/main/index", headers=HOST).data.decode()
-        assert 'action="/logout" class="menu-signout"' in body and "signout-form" not in body   # in the menu
+        assert 'action="/logout" class="menu-signout"' in body and body.count('action="/logout"') == 1   # in the menu
 
     def test_login_page_shows_remote_badge_in_its_form(self, auth_client, monkeypatch):
         monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", True)

@@ -283,21 +283,10 @@ func TestTheFormsRefuseASessionWhileTheSignOutsCantBeRead(t *testing.T) {
 			}
 		}
 	})
-
-	_, sv, h, cookie := gateWikiPassword(t)
-	d = &unreadSignOuts{t: t, sv: sv, h: h, path: sv.signedOutPath()}
-	if err := sv.signOut("another"); err != nil {
-		t.Fatal(err)
-	}
-	d.damage("not json")
-	serverStateStderr(t, func() {
-		d.refused("/setup", d.do("GET", "/setup", cookie, nil))
-		d.refused("naming the wiki", d.do("POST", "/setup", cookie, setupAlice))
-	})
 }
 
 // A session that can't be judged any more once a slow form has come: the
-// report isn't mailed, and the wiki isn't named.
+// report isn't mailed.
 func TestAFormUnderWayIsRefusedOnceTheSignOutsCantBeRead(t *testing.T) {
 	a := newReportAsker(t, reportWiki(t))
 	d := &unreadSignOuts{t: t, sv: web(a.wk), path: a.wk.Store.StatePath("signed-out")}
@@ -312,24 +301,5 @@ func TestAFormUnderWayIsRefusedOnceTheSignOutsCantBeRead(t *testing.T) {
 	serverStateStderr(t, func() { d.refused("a report", a.do(r, "ed")) })
 	if n := len(a.mails()); n != 0 {
 		t.Errorf("%d reports mailed", n)
-	}
-
-	wk, sv, _, cookie := gateWikiPassword(t)
-	d = &unreadSignOuts{t: t, sv: sv, path: sv.signedOutPath()}
-	if err := sv.signOut("another"); err != nil {
-		t.Fatal(err)
-	}
-	d.damage("not json")
-	r = httptest.NewRequest("POST", "/setup", nil)
-	r.AddCookie(cookie)
-	w := httptest.NewRecorder()
-	serverStateStderr(t, func() {
-		if !sv.setLogin(w, r, &setupView{}, "alice", "alice-pw-1") {
-			t.Error("naming the wiki isn't answered")
-		}
-	})
-	d.refused("naming the wiki", w)
-	if wk.Store.Settings().Users != nil {
-		t.Error("the wiki was named")
 	}
 }

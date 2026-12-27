@@ -41,8 +41,7 @@ func TestTheFirstUserAddedWritesTheMainSpacesList(t *testing.T) {
 
 // zonewiki user add of the first user in a folder that holds files (a page in
 // private/) and is no wiki yet is refused, before anything is written (no main space's file, the
-// token kept, no line of it ending); else it writes the user, speaks of no
-// restart, and the wiki's old MCP token line goes with it.
+// settings as they were); else it writes the user and speaks of no restart.
 func TestTheFirstUserIsAddedToNoFolderOfFiles(t *testing.T) {
 	for _, folder := range []bool{true, false} {
 		wk := wiki.NewWiki()
@@ -53,10 +52,10 @@ func TestTheFirstUserIsAddedToNoFolderOfFiles(t *testing.T) {
 				t.Fatal("the folder")
 			}
 		}
-		token := "mcp-token = " + people.HashToken("tok") + "\n"
+		settings := "locale = de\n"
 		if err := os.MkdirAll(filepath.Join(dir, people.StateDirName), 0o700); err != nil ||
-			os.WriteFile(filepath.Join(dir, people.ConfigName()), []byte(token), 0o600) != nil {
-			t.Fatal("the token")
+			os.WriteFile(filepath.Join(dir, people.ConfigName()), []byte(settings), 0o600) != nil {
+			t.Fatal("the settings")
 		}
 		getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
 		var out, errs bytes.Buffer
@@ -65,13 +64,12 @@ func TestTheFirstUserIsAddedToNoFolderOfFiles(t *testing.T) {
 		_, mainErr := os.Stat(filepath.Join(dir, people.StateDirName, people.SpaceFilesDir, place.MainSpaceFile))
 		if folder {
 			if code == 0 || !strings.Contains(errs.String(), "isn't a wiki yet") || !strings.Contains(errs.String(), "private/") ||
-				string(b) != token || mainErr == nil || out.String() != "" {
+				string(b) != settings || mainErr == nil || out.String() != "" {
 				t.Errorf("with private/alice/: %d, said %q %q, the file %q, the main space's file there %v", code, out.String(), errs.String(), b, mainErr == nil)
 			}
 			continue
 		}
-		if said := out.String(); code != 0 || !strings.Contains(string(b), "[user alice]") || strings.Contains(said, "restart") ||
-			!strings.Contains(said, "Took out the wiki's old MCP token lines") {
+		if said := out.String(); code != 0 || !strings.Contains(string(b), "[user alice]") || strings.Contains(said, "restart") {
 			t.Errorf("the file %q, said %q %q", b, said, errs.String())
 		}
 	}

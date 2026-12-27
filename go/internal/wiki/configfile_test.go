@@ -62,12 +62,12 @@ func TestReloadSettings(t *testing.T) {
 	if wk.Store.Settings() != before || !strings.Contains(wk.Store.SettingsError(), "names no user now") {
 		t.Fatalf("login off: %q", wk.Store.SettingsError())
 	}
-	// A wiki password, with an old no-login = yes or not, in the users' place:
-	// a named wiki keeps a user (format 2), so that is refused too.
+	// A password outside a section, with an old no-login = yes or not, in the
+	// users' place: refused as the line it is.
 	for _, text := range []string{"password = " + hash + "\n", "password = " + hash + "\nno-login = yes\n"} {
 		wikitest.Rewrite(t, path, text)
 		wk.Spaces.ReloadSettings()
-		if wk.Store.Settings() != before || !strings.Contains(wk.Store.SettingsError(), "names no user now") {
+		if wk.Store.Settings() != before || !strings.Contains(wk.Store.SettingsError(), "line 1: password is no setting") {
 			t.Fatalf("users to %q: %q", text, wk.Store.SettingsError())
 		}
 	}

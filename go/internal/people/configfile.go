@@ -102,8 +102,9 @@ var UsersOnlyKeys = []string{"noshare", "locale", "date-format", "timezone", "ed
 // userKeys: the keys of a [user …] section.
 var userKeys = []string{"password", "mcp-token", "mcp-read-token", "role", "disabled", "email", "email-pending", "pending", "groups", "shared"}
 
-// WikisOwnKeys: the wiki's own login and old tokens (open nothing), only without
-// users: with them each user has their own, and the first user ends these.
+// WikisOwnKeys: a password and tokens outside a [user …] section: each user
+// has their own, so a file with one of these is refused (parseUsersOwn). They
+// are known (ConfigKeys) so the error can say what to do.
 var WikisOwnKeys = []string{"password", "mcp-token", "mcp-read-token"}
 
 // TokenKey: the settings key of an MCP token: the one that reads and
@@ -189,7 +190,6 @@ func NonASCIIEmailLines(s *Settings) []string {
 // Settings: what the file sets, reloaded when it changes; Settings() is
 // the current one.
 type Settings struct {
-	PasswordHash     string              // an old wiki password: the first-run page's gate before the naming
 	Users            map[string]*User    // users.go; nil: no users
 	Includes         map[string][]string // the groups made of groups ([group product] includes = dev, design): what each includes, A–Z
 	partOf           map[string][]string // a group, and every group it is in by way of those (JoinGroups; groupIn)
@@ -235,9 +235,6 @@ type Settings struct {
 	// log line doesn't say the settings changed (tookRest).
 	from *settingsfile.File
 }
-
-// AuthOn: the wiki has a login gate, a password or users.
-func (s *Settings) AuthOn() bool { return s.PasswordHash != "" || s.Users != nil }
 
 // UploadLimit: the biggest upload, upload-max or 100 MB.
 func (s *Settings) UploadLimit() int64 {
@@ -339,16 +336,6 @@ func LoadSettings(f *settingsfile.File) (*Settings, error) {
 	}
 	s.Includes, s.Owners, s.Was, s.GroupIDs = includes, owners, was, ids
 	s.JoinGroups()
-	if s.Users != nil {
-		// With users each has their own password and token: a shared one
-		// would make the user unknown.
-		for _, key := range WikisOwnKeys {
-			if v, ok := f.Top[key]; ok {
-				return nil, lineError(v.Line, "%s is the wiki's, but there are users: each has their own. "+
-					"Remove this line.", key)
-			}
-		}
-	}
 	return s, nil
 }
 
@@ -377,9 +364,9 @@ type settingParser struct {
 // them (another order than ConfigKeys', which is the one shown): with
 // several wrong keys in a file, the first here is the one a message names.
 var settingParsers = []settingParser{
-	{"password", parsePassword},
-	{"mcp-token", readNothing},      // the wiki's old token: known, opens nothing; naming drops it
-	{"mcp-read-token", readNothing}, // the same
+	{"password", parseUsersOwn},
+	{"mcp-token", parseUsersOwn},
+	{"mcp-read-token", parseUsersOwn},
 	{"base-url", func(s *Settings, v setting) error { s.BaseURL = strings.TrimRight(v.text, "/"); return nil }},
 	{"query-log", yesNo(func(s *Settings) *bool { return &s.QueryLog })},
 	{"no-login", func(s *Settings, v setting) error { s.NoLoginLine = v.set; return nil }}, // whatever its value: ignored
@@ -408,22 +395,16 @@ var settingParsers = []settingParser{
 	{"external-content", parseExternalContent},
 }
 
-// parsePassword: the wiki's password hash. Its message, like a user token's,
-// shows "…" for the value: a password or token pasted there by mistake
-// stays out of the log.
-func parsePassword(s *Settings, v setting) error {
-	if s.PasswordHash = v.text; v.set {
-		if _, _, _, err := parseHash(s.PasswordHash); err != nil {
-			return fmt.Errorf("%s… isn't a password hash (%v). Put the line back from a backup or git, "+
-				"or stop the wiki, remove the line and name it before it starts again: zonewiki user add NAME",
-				v.where, err)
-		}
+// parseUsersOwn: the parser of WikisOwnKeys, which refuses the line, its
+// value empty or not. The value isn't in the message: a password or token
+// pasted there stays out of the log.
+func parseUsersOwn(_ *Settings, v setting) error {
+	if v.set {
+		return fmt.Errorf("%s is no setting of the wiki any more: each user has their own. Remove this line.",
+			strings.TrimSuffix(v.where, " = "))
 	}
 	return nil
 }
-
-// readNothing: the parser of a key that stays known but goes into nothing.
-func readNothing(*Settings, setting) error { return nil }
 
 // yesNo: the parser of a key that is yes or no (unset or empty: no), kept in
 // the field of s that field gives.
@@ -967,7 +948,6 @@ func SettingsChange(old, s *Settings) string {
 		key     string
 		changed bool
 	}{
-		{"password", old.PasswordHash != s.PasswordHash},
 		{"hosts", !maps.Equal(old.Hosts, s.Hosts)}, {"base-url", old.BaseURL != s.BaseURL},
 		{"git-remote", old.GitRemote != s.GitRemote},
 		{"noshare", !maps.Equal(old.NoshareTags, s.NoshareTags) || !slices.Equal(old.NoshareFolder, s.NoshareFolder)},

@@ -216,7 +216,7 @@ def test_quicknote_pill_and_g_p_goes_home(alice):
 
 def test_sign_out_is_in_the_menu_on_desktop(alice):
     alice.goto("/page/main/index")
-    expect(alice.locator(".signout-form")).to_have_count(0)
+    expect(alice.locator('form[action="/logout"]')).to_have_count(1)
     alice.locator(".top-user").click()
     alice.get_by_role("menuitem", name="Sign out").click()
     alice.wait_for_url("**/login**")
@@ -255,7 +255,7 @@ def _sign_out_seeing_what_is_left(page):
     """Sign out, the sign-in page's script held back: it empties the storage
     too, and would hide what the page signed out from left there."""
     page.route("**/zonewiki.js*", lambda route: route.abort())
-    page.evaluate("document.querySelector('form.signout-form, form.menu-signout').requestSubmit()")
+    page.evaluate("document.querySelector('form.menu-signout').requestSubmit()")
     page.wait_for_url("**/login**", ready=False)
 
 
