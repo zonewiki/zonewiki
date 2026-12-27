@@ -3,6 +3,7 @@
 package spacerepo
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,5 +42,41 @@ func TestFolderOwnerErrorWithoutStore(t *testing.T) {
 	}
 	if err := FolderOwnerError(dir); err == nil || !strings.Contains(err.Error(), other) {
 		t.Errorf("another user's repository %s: %v", other, err)
+	}
+}
+
+// A folder whose owner can't be asked is refused, never taken for the
+// runner's; a repository named by a relative path is the one beside the
+// .git file, and a .git file that names none is left to the check after it.
+func TestFolderOwnerErrorAsksWhatGitWouldRead(t *testing.T) {
+	t.Parallel()
+	loop := filepath.Join(t.TempDir(), "loop")
+	if err := os.Symlink(loop, loop); err != nil {
+		t.Fatal(err)
+	}
+	mem := "/proc/self/mem" // the runner's own, and even root can't read its first byte
+	cases := map[string]struct {
+		put  func(git string) error
+		want string // the refusal's words, "": none
+	}{
+		"a .git that can't be looked at": {func(git string) error { return os.Symlink(loop, git) }, "can't be told"},
+		"one naming what can't be":       {func(git string) error { return os.WriteFile(git, []byte("gitdir: "+loop), 0o666) }, "can't be told"},
+		"one naming it by a relative path": {func(git string) error {
+			return errors.Join(os.Symlink(loop, filepath.Join(filepath.Dir(git), "beside")), os.WriteFile(git, []byte("gitdir: beside\n"), 0o666))
+		}, "can't be told"},
+		"a .git file that can't be read": {func(git string) error { return os.Symlink(mem, git) }, "can't be told"},
+		"a .git file naming none":        {func(git string) error { return os.WriteFile(git, []byte("nothing\n"), 0o666) }, ""},
+	}
+	if _, err := os.Stat(mem); err != nil {
+		delete(cases, "a .git file that can't be read") // no /proc
+	}
+	for name, c := range cases {
+		dir := t.TempDir()
+		if err := c.put(filepath.Join(dir, ".git")); err != nil {
+			t.Fatal(err)
+		}
+		if err := FolderOwnerError(dir); (err == nil) != (c.want == "") || err != nil && !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
+		}
 	}
 }
