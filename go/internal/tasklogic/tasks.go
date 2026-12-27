@@ -770,14 +770,10 @@ type OrderPos struct{ At, Task string }
 
 // TaskChange: what one write of a task changes (package tasks' ChangeTask), in one commit.
 type TaskChange struct {
-	Data    jsonobj.Obj // its fields and status, as the API takes them; none for a comment alone
-	Comment *string     // a comment added with them; nil for none
-	// Mine: the place in the user's own order of My tasks the caller puts
-	// the task at next (PositionMine, a commit of its own): refused here,
-	// with nothing written, where the task as changed can't have it.
-	Mine   *OrderPos
-	Suffix commitwords.Subject // follows the commit message (the MCP tools' summary)
-	Undos  Undos               // told what the write changed; nil: nobody asks
+	Data    jsonobj.Obj         // its fields and status, as the API takes them; none for a comment alone
+	Comment *string             // a comment added with them; nil for none
+	Suffix  commitwords.Subject // follows the commit message (the MCP tools' summary)
+	Undos   Undos               // told what the write changed; nil: nobody asks
 }
 
 // IDs: ids, moved to pos, with the task pos names: those a write of the

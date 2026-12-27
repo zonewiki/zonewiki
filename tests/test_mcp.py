@@ -2233,7 +2233,7 @@ class TestTagTasks:
         text, err = call(client, "update_task", id=a, ids=[a], add_tags=["x"])
         assert err and "Give id or ids, not both" in text
         text, err = call(client, "update_task", ids=[a], add_tags=["x"], status="done", due="today")
-        assert err and "only add_tags, remove_tags and a position (position, after, before) work, not due, status" in text
+        assert err and "only add_tags and remove_tags or a position (position, after, before) work, not due, status" in text
         assert self._tasks(client)["A"]["tags"] == [] and not self._tasks(client)["A"]["due_date"]
 
 
@@ -2326,12 +2326,6 @@ class TestTaskPosition:
         assert self._order(client) == ["Step 1", "Step 6", "Step 5", "Step 2", "Step 3", "Step 4"]
         call(client, "update_task", ids=[made[1], made[2]], before=made[5])
         assert self._order(client) == ["Step 1", "Step 2", "Step 3", "Step 6", "Step 5", "Step 4"]
-        # With tags: the move, then the tags, each in its commit.
-        text, err = call(client, "update_task", ids=[made[3], made[4]], position="bottom", add_tags=["late"])
-        assert not err and text.startswith("Moved 2 tasks in the manual order, now in this order:\n- Step 4")
-        assert "\n\nTags changed on 2 of 2 tasks." in text
-        assert self._order(client)[-2:] == ["Step 4", "Step 5"] and self._tasks(client)["Step 4"]["tags"] == ["late"]
-        assert self_log(git_wiki_dir, INBOX)[:2] == ["Tag tasks (MCP)", "Reorder tasks (MCP)"]
 
     def test_my_tasks_own_order_stays_and_a_list_reads_back(self, client, wiki_dir):
         """A position is in the shared manual order, as a drop in a list's
@@ -2361,20 +2355,16 @@ class TestTaskPosition:
         assert not err and "it comes last, after “C”." in text and mine() == ["D", "B", "C", "A"]
         text, err = call(client, "update_task", id=ids["A"], before=ids["B"], mine=True)
         assert not err and "it comes after “D” and before “B”." in text and mine() == ["D", "A", "B", "C"]
-        # Several, in the order given; with fields, the fields in their own commit.
+        # Several, in the order given.
         text, err = call(client, "update_task", ids=[ids["C"], ids["B"]], position="top", mine=True)
         assert not err and text == f"Moved 2 tasks in the user's own order of My tasks, now in this order:\n- C ({ids['C'][:8]})\n- B ({ids['B'][:8]})"
         assert mine() == ["C", "B", "D", "A"]
-        text, err = call(client, "update_task", id=ids["A"], title="Ay", position="top", mine=True)
-        assert not err and text.startswith("Updated. In the user's own order of My tasks it comes first, before “C”.")
-        assert mine() == ["A", "C", "B", "D"]
-        assert self_log(git_wiki_dir, INBOX)[:2] == ["Reorder My tasks (MCP)", "Update task (MCP)"]
         # The lists' order is as it was.
-        assert {t: v["sort_order"] for t, v in self._tasks(client).items()} == {"Ay" if t == "A" else t: n for t, n in places.items()}
-        assert self._order(client, "inbox") == ["Ay", "B", "C", "D"]
+        assert {t: v["sort_order"] for t, v in self._tasks(client).items()} == places
+        assert self._order(client, "inbox") == ["A", "B", "C", "D"]
         # A task new to My tasks is on top there, for the assistant as in the browser.
         task(client, title="New", position="bottom")
-        assert self._order(client) == ["New", "Ay", "C", "B", "D"]
+        assert self._order(client) == ["New", "C", "B", "D", "A"]
         # Refused: mine without a position, and a task that is not in My tasks' order.
         done = task(client, title="Done")["id"]
         close(client, done, completed=True)
@@ -2386,7 +2376,7 @@ class TestTaskPosition:
                           ({"id": done, "position": "top", "mine": True}, "Only an open task that is in My tasks")):
             text, err = call(client, "update_task", **args)
             assert err and why in text, (args, text)
-        assert len(self_log(git_wiki_dir, INBOX)) == n and mine() == ["A", "C", "B", "D"]
+        assert len(self_log(git_wiki_dir, INBOX)) == n and mine() == ["C", "B", "D", "A"]
 
     def test_what_is_refused_changes_nothing(self, client, git_wiki_dir):
         ids = self._ranked(client, "A", "B")
@@ -2403,8 +2393,8 @@ class TestTaskPosition:
             ({"id": ids["A"], "after": ids["A"]}, "A task can't be put after or before itself"),
             ({"id": done, "position": "top"}, "Only an open task has a position in the manual order"),
             ({"id": done, "title": "Done!", "position": "top"}, "Only an open task has a position in the manual order"),
-            ({"ids": [ids["A"], done], "position": "top", "add_tags": ["x"]}, "“Done” is closed"),
-            ({"ids": [ids["A"], ids["B"]], "after": ids["B"], "add_tags": ["x"]}, "A task can't be put after or before itself"),
+            ({"ids": [ids["A"], done], "position": "top"}, "“Done” is closed"),
+            ({"ids": [ids["A"], ids["B"]], "after": ids["B"]}, "A task can't be put after or before itself"),
         ):
             text, err = call(client, "create_task" if "title" in args and "id" not in args else "update_task", **args)
             assert err and says in text, (args, text)

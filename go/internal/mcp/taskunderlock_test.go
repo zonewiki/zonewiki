@@ -269,22 +269,14 @@ func TestTagBatchSpellsATagAnew(t *testing.T) {
 	}
 }
 
-// What can be told before the first write is refused with nothing written
-// (a refusal after it: TestUpdateTaskSaysWhatLandedWhereStorageFails).
-func TestUpdateTaskRefusesBeforeItWrites(t *testing.T) {
+// A place in My tasks for a task that isn't there is refused; with ids, a
+// tag of no letters is none.
+func TestUpdateTaskRefusesWhatItCantDo(t *testing.T) {
 	alice := access.AsUser("alice")
-	wk, tl, task := underLockTask(t, `{"title": "Report", "list": "general", "tags": ["old"]}`)
-	_, err := tl.updateTaskTool(underLockObj(t, `{"id": "`+task.ID+`", "title": "Plan", "position": "top", "mine": true, "comment": "Called."}`), "", alice)
-	now := underLockNow(t, wk, task.ID)
-	if now.Title != "Report" || len(now.Comments) != 0 {
-		t.Fatalf("written: %q, %d comments", now.Title, len(now.Comments))
-	}
+	_, tl, task := underLockTask(t, `{"title": "Report", "list": "general", "tags": ["old"]}`)
+	_, err := tl.updateTaskTool(underLockObj(t, `{"id": "`+task.ID+`", "position": "top", "mine": true}`), "", alice)
 	if err == nil || !strings.HasPrefix(err.Error(), "Only an open task that is in My tasks") {
-		t.Errorf("a position refused beside fields: %v", err)
-	}
-	_, err = tl.updateTaskTool(underLockObj(t, `{"id": "`+task.ID+`", "position": "top", "mine": true}`), "", alice)
-	if err == nil || strings.Contains(err.Error(), "not the rest") {
-		t.Errorf("a position refused alone: %v", err)
+		t.Errorf("a position of a task not in My tasks: %v", err)
 	}
 	_, err = tl.updateTaskTool(underLockObj(t, `{"ids": ["`+task.ID+`"], "add_tags": ["-"]}`), "", alice)
 	if err == nil || !strings.HasPrefix(err.Error(), "Give add_tags, remove_tags or a position") {

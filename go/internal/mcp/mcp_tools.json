@@ -1076,7 +1076,7 @@
      "items": {
       "type": "string"
      },
-     "description": "Several tasks instead of id (ids or 8-character prefixes), for add_tags/remove_tags and a position only."
+     "description": "Several tasks instead of id (ids or 8-character prefixes), for add_tags/remove_tags or a position only."
     },
     "title": {
      "type": "string"
@@ -1166,7 +1166,7 @@
     },
     "mine": {
      "type": "boolean",
-     "description": "true: the position is in the user's own order of My tasks (\"first for me\"), not in the lists' order."
+     "description": "true: the position is in the user's own order of My tasks (\"first for me\"), not in the lists' order. Without fields or a comment."
     },
     "follow": {
      "type": "boolean",

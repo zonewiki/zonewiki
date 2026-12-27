@@ -506,7 +506,7 @@ The token `/mcp` requires (Auth) guards writes as it guards reads, and git keeps
 | `create_task_list(name, space, summary)` | A new task list in a space: the main space's, a made space's, the user's own, or one of their private spaces'. |
 | `rename_task_list(list, new_name, confirm, summary)` | A task list's name, on its tasks, in pins and on pages; with a space in `new_name`, its move there, asked first. |
 | `create_task(title, description, tags, list, assignee, importance, due, start, repeat, repeat_every, repeat_from, keep, position, after, before, summary, source)` | A task, as `POST /api/tasks` makes it, where it goes in the manual order. |
-| `update_task(id, …same fields…, share, follow, add_tags, remove_tags, comment, status, ids, summary, source)` | Every change to existing tasks: fields, tags, a comment, status, its place in the manual order, several tasks' tags and order at once. |
+| `update_task(id, …same fields…, share, follow, add_tags, remove_tags, comment, status, ids, summary, source)` | Every change to existing tasks: fields, tags, a comment, status, its place in the manual order, several tasks' tags or order at once. |
 | `watch_page(slug, watch=true)` | The user watches a page, or a folder with a `/` after it, or follows a task list (`#team`); `watch=false` stops. |
 | `tell(slug, to, groups, note)` | Tells users, or the members of the user's groups, who read a page that the user wants them to see it. |
 
@@ -708,7 +708,7 @@ The place is the `position` field of the write (`PositionField`, `MoveTo` in `go
 - Each space has its own manual order, so `top` and `bottom` are of the task's space, and `after`/`before` a task of another space is refused; a place between two tasks is between them in every view that shows both: their list's, All tasks, `search_tasks` with `order="manual"`.
   My tasks' own order, the user's alone (My tasks' own order in `docs/spec/tasks.md`), is another one: a position leaves it as it is, as a drop in a list's view does.
 - `update_task` with `mine: true` puts the task at the position in that own order instead, for "put this first for me" (`mineArg`, `PositionMine`): no task is written and no list's order moves, in a commit "Reorder My tasks".
-  It goes with a position (alone it is a tool error), works with `ids` as a position does, and with fields or a comment those are written first, in their own commit, but only where the task will be in My tasks once they are (`minePlaceRefused`): else the call is refused with nothing written.
+  It goes with a position (alone it is a tool error), works with `ids` as a position does, and takes no field, status or comment in the same call (A call makes one commit, below).
   The task, and the one to put it by, must be open and in My tasks; the result says where it is there: "In the user's own order of My tasks it comes first, before “A”." (`minePositionText`).
   A connection that wasn't given the user's private tasks is refused: the order is kept with them.
 - The task to put it by is one the user sees (`findTask`: a task they don't see is "No task with id …", word for word as one that isn't there), and open; a closed one and the task itself are tool errors, with nothing written.
@@ -744,7 +744,7 @@ It takes `create_task`'s fields, and:
 | `follow` | `true`, `false`: the user follows the shared task, or no longer (Following a task in `docs/spec/tasks.md`); only the user themselves, the tool names no one. |
 | `status` | `done`, `wont_do`, `skip`, `open` (below). |
 | `comment` | A comment (below). |
-| `ids` | Several tasks' tags and place at once, instead of `id` (below). |
+| `ids` | Several tasks' tags or place at once, instead of `id` (below). |
 
 **`status`**:
 
@@ -760,17 +760,15 @@ There is no `deleted`: a task made by mistake is closed with `wont_do`, as in th
 **`comment`**: a dated status line, in the commit of the fields or the position given with it (`ChangeTask`), alone in one "Comment on task"; checked before anything is written, so an empty one changes nothing.
 One undo of that commit (Changes, `undo_changes`) takes back the comment with the fields.
 
-**A call of two commits** (a position with `mine` after fields or a comment, tags after a position with `ids`) is refused before the first where that can be told.
-What fails after the first says what was written, then what is known of the rest (`notTheRest`): "The fields were changed, but not the rest: …", that it is written but not committed to the history, or that it isn't known whether any of it was written.
-A first commit that fails with its change in place stops the call, which says that the rest wasn't tried (`restNotTried`).
+**A call makes one commit**: a position with `mine` beside a field, a status or a comment, and tags beside a position with `ids`, are a tool error that says to make two calls, before anything is written.
 
 **A place alone** (`position`, `after` or `before`, no field and no comment) is a move in the manual order, as a drop in a list's view: `ReorderTasks`, a commit "Reorder tasks", the result starting "Moved."; with fields or a comment it goes into their commit ("Update task"), and a reopened task (`status: "open"`) takes it at once.
 
 **`ids`** instead of `id`: `TagTasks`, the function the `batch-tag` route uses, adds and removes tags on several tasks (open, closed, archived) in one commit, "Tag tasks".
-With a position the tasks are moved too, **in the order given**: the first at the position, each next one right after the one before (`ReorderTasks`, as a drop of several selected tasks), in a commit "Reorder tasks" before the tags'.
+With a position instead of tags the tasks are moved, **in the order given**: the first at the position, each next one right after the one before (`ReorderTasks`, as a drop of several selected tasks), in a commit "Reorder tasks".
 So one call puts a whole list in order (`ids` in that order, `position: "top"`); every task must be open, and an id given twice counts once.
 
-- Only `add_tags`, `remove_tags`, `position`, `after`, `before` and `summary` go with it, anything else is refused.
+- Only `add_tags`, `remove_tags`, `position`, `after`, `before`, `mine` and `summary` go with it, anything else is refused.
 - Case is ignored; a tag a task has keeps its spelling, unless `add_tags` and `remove_tags` name it in two (above); a leading `#` is dropped.
 - An unknown or ambiguous id fails the whole call, before anything is written; at most 200 per call.
 - The result says on how many tasks this call changed the tags (and that the others had them so already, or are no longer there) and lists each task's tags; a move lists the tasks in their new order.

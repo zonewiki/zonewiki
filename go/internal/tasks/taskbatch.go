@@ -14,16 +14,6 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// TagsRefused: what TagTasks would refuse user the tags add and remove on
-// the task t with, for a caller that writes something before it; nil where
-// it wouldn't, as where t's tags stay as they are.
-func (tk *Tasks) TagsRefused(user access.Asker, t *access.Task, add, remove []string) error {
-	if slices.Equal(tasksyntax.Retag(t.Tags, add, remove), t.Tags) {
-		return nil
-	}
-	return tk.MayWriteTasksAt(user, tk.OwnerPlace(t.Owner))
-}
-
 // TagTasks adds the tags add to the tasks ids and takes remove off them
 // (case ignored; a tag a task has keeps its spelling, unless add and remove
 // name it in two: tasksyntax.Retag), open and closed, in one commit; the

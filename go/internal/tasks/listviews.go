@@ -436,22 +436,6 @@ func (tk *Tasks) mineOrderRefused(user access.Asker) error {
 	return tk.OwnRegistryRefused(user)
 }
 
-// minePlaceRefused: what PositionMine would refuse to put the task id at
-// pos with, were the open tasks open: asked before they are written, under
-// the task files' lock the caller holds, so that the task isn't changed by
-// a call that is then refused. Its registry unread is an error too.
-func (tk *Tasks) minePlaceRefused(user access.Asker, open []*access.Task, id string, pos tasklogic.OrderPos) error {
-	if err := tk.mineOrderRefused(user); err != nil {
-		return err
-	}
-	reg, err := tk.TaskFiles.ReadListsStrict(tk.InboxOwner(user))
-	if err != nil {
-		return err
-	}
-	_, err = movesToPlace(tasksyntax.MineOrderOf(reg, open, tk.MineFilter(user, tk.TaskLists(user)), tk.SpaceOrder(user)), []string{id}, pos)
-	return err
-}
-
 // PositionMine puts the tasks ids, in that order, at pos in the manual
 // order of user's My tasks (an assistant's update_task with mine): the
 // first at the top, at the bottom, or right after or before pos's task,

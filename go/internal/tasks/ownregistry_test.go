@@ -157,34 +157,27 @@ func TestOwnRegistryChangesWaitForEachOther(t *testing.T) {
 	}
 }
 
-// A task's change that also places it in My tasks is refused whole, the
-// task as it was, where the order can't be written: by a connection not
-// given the private place, in the order's own words, and over a registry
-// that can't be read, which stays as it is.
-func TestATaskIsNotChangedWhereItsPlaceInMyTasksIsRefused(t *testing.T) {
+// A place in My tasks is refused where the order can't be written: to a
+// connection not given the private place, in the order's own words, and
+// over a registry that can't be read, which stays as it is.
+func TestAPlaceInMyTasksIsRefusedWhereTheOrderCantBeWritten(t *testing.T) {
 	t.Parallel()
 	cn := membersWiki(t)
 	task := newTestTask(t, sharedtest.HoldPages(t, cn), cn, "alice", "Shared", false)
 	path := cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))
-	change := func(who access.Asker) error {
-		_, err := cn.ChangeTask(who, task.ID, tasklogic.TaskChange{Data: changeTaskData(`{"title": "Changed", "assignee": "alice"}`), Mine: &tasklogic.OrderPos{At: "top"}})
-		return err
+	place := func(who access.Asker) error {
+		return cn.PositionMine(who, []string{task.ID}, tasklogic.OrderPos{At: "top"}, "Reorder My tasks")
 	}
-	if err := change(access.Asker{Name: "alice", NoPrivate: true}); !listsContentRefusedWith(err, refusal.RefusedInvalid) || err.Error() != string(msgListMineNoPrivate) {
+	if err := place(access.Asker{Name: "alice", NoPrivate: true}); !listsContentRefusedWith(err, refusal.RefusedInvalid) || err.Error() != string(msgListMineNoPrivate) {
 		t.Errorf("without private: %v", err)
 	}
 	const broken = "{nonsense"
 	accesstest.ByHandAt(t, cn.Access, path, broken)
-	if err := change(access.AsUser("alice")); !errors.Is(err, taskfiles.ErrCorrupt) {
+	if err := place(access.AsUser("alice")); !errors.Is(err, taskfiles.ErrCorrupt) {
 		t.Errorf("a registry that can't be read: %v", err)
 	}
 	if got := accesstest.File(t, cn.Access, path); got != broken {
 		t.Errorf("written over:\n%s", got)
-	}
-	for _, x := range cn.TaskFiles.Open(access.AsUser("alice")) {
-		if x.ID == task.ID && x.Title != "Shared" {
-			t.Errorf("the task was changed: %q", x.Title)
-		}
 	}
 }
 

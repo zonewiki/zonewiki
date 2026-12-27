@@ -260,8 +260,7 @@ func (tk *Tasks) tellTaskWritten(writes ...TaskWrite) {
 // (closedOtherwise), whether a look at it is noted or taken back (applySeen), its
 // fields changed, its status moved (moveStatus) and its place in the order,
 // the comment added (after the next copy of a repeating task is made: it
-// isn't that one's), its place in My tasks asked
-// (minePlaceRefused); then it is written in a commit that says what changed
+// isn't that one's); then it is written in a commit that says what changed
 // (tasklogic.StatusMessage), the look and the follow are kept in user's own
 // files (Own), and who it was given to and who it names are told. An error
 // with the task: it may be written (OwnNotKept: it is).
@@ -311,11 +310,6 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 	commented := TaskWrite{By: user.Name, Task: t}
 	if c.Comment != nil {
 		commented = tk.addComment(user, t, *c.Comment)
-	}
-	if c.Mine != nil {
-		if err := tk.minePlaceRefused(user, active, t.ID, *c.Mine); err != nil {
-			return nil, err
-		}
 	}
 	msg := tasklogic.StatusMessage(data, st, didSkip)
 	if len(data) == 0 && c.Comment != nil {

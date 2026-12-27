@@ -6,7 +6,6 @@ package mcp
 import (
 	"cmp"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"regexp"
@@ -21,10 +20,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
-	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
-	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/search"
 	"zonewiki/internal/shared"
@@ -994,7 +990,7 @@ func (tl *Tools) updateTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 			return "", ToolErr("Give id or ids, not both")
 		}
 		if other := otherArgs(args, "ids", "add_tags", "remove_tags", "position", "after", "before", "mine", "summary"); len(other) > 0 {
-			return "", ToolErr("With ids only add_tags, remove_tags and a position (position, after, before) work, not " + strings.Join(other, ", ") +
+			return "", ToolErr("With ids only add_tags and remove_tags or a position (position, after, before) work, not " + strings.Join(other, ", ") +
 				"; change the rest one task (id) at a time")
 		}
 		return tl.tasksBatchTool(args, user)
@@ -1056,13 +1052,27 @@ func (tl *Tools) taskUpdateAsked(args jsonobj.Obj, user asker.Asker) (*taskUpdat
 	if u.mine, err = mineArg(args, u.pos); err != nil {
 		return nil, err
 	}
-	if len(u.data) == 0 && u.comment == nil && u.pos == nil {
-		return nil, ToolErr("Nothing to change: give the fields to set, a status, a comment or a position")
+	if err := u.oneCommit(); err != nil {
+		return nil, err
 	}
 	if u.suffix, err = msgSuffix(args); err != nil {
 		return nil, err
 	}
 	return u, nil
+}
+
+// oneCommit: why u isn't one commit's work: a position in the user's own
+// order of My tasks (a commit of their own file) beside anything else, or
+// nothing at all.
+func (u *taskUpdate) oneCommit() error {
+	fields := len(u.data) > 0 || u.comment != nil
+	switch {
+	case u.mine && fields:
+		return ToolErr("A position with mine goes alone, without fields, a status or a comment: make two calls, first one with those, then one with id, the position and mine; nothing was done")
+	case !fields && u.pos == nil:
+		return ToolErr("Nothing to change: give the fields to set, a status, a comment or a position")
+	}
+	return nil
 }
 
 // commentArg: the comment as it would be stored, nil for none; one that
@@ -1079,97 +1089,30 @@ func commentArg(args jsonobj.Obj) (*string, error) {
 	return &c, err
 }
 
-// applyTaskUpdate: u written; the task as it is after. The fields, the
-// comment and a position in the manual order are one commit (a position
-// alone is a move, as a drop in a list's view is); a position in My tasks'
-// order is the user's own, kept apart from the tasks: a commit after it.
+// applyTaskUpdate: u written, in one commit; the task as it is after. A
+// position alone is a move, as a drop in a list's view is, and goes with
+// fields or a comment into their commit; one in My tasks' order is the
+// user's own, kept apart from the tasks (taskUpdateAsked: it comes alone).
 func (tl *Tools) applyTaskUpdate(u *taskUpdate, user asker.Asker) (*access.Task, error) {
-	if len(u.data) == 0 && u.comment == nil && !u.mine {
+	if u.mine {
+		return u.task, tl.wk.Tasks.PositionMine(user, []string{u.task.ID}, *u.pos, commitwords.MyTasksReordered.Say()+u.suffix)
+	}
+	if len(u.data) == 0 && u.comment == nil {
 		moved, err := tl.wk.Tasks.ReorderTasks(user, []string{u.task.ID}, *u.pos, commitwords.TasksReordered.Say()+u.suffix)
 		if err != nil {
 			return nil, err
 		}
 		return moved[0], nil
 	}
-	task, written := u.task, ""
-	if len(u.data) > 0 || u.comment != nil {
-		c := tasklogic.TaskChange{Data: maps.Clone(u.data), Comment: u.comment, Suffix: u.suffix}
-		if u.mine {
-			c.Mine = u.pos
-		} else if u.pos != nil {
-			c.Data.Set("position", u.pos.Field())
-		}
-		switch {
-		case u.comment == nil:
-			written = "The fields were changed"
-		case len(u.data) == 0:
-			written = "The comment was added"
-		default:
-			written = "The fields were changed and the comment added"
-		}
-		var err error
-		if task, err = tl.wk.Tasks.ChangeTask(user, task.ID, c); err != nil {
-			if u.mine {
-				err = restNotTried(written, err)
-			}
-			return nil, moveHint(err)
-		}
+	c := tasklogic.TaskChange{Data: maps.Clone(u.data), Comment: u.comment, Suffix: u.suffix}
+	if u.pos != nil {
+		c.Data.Set("position", u.pos.Field())
 	}
-	if u.mine {
-		if err := tl.wk.Tasks.PositionMine(user, []string{task.ID}, *u.pos, commitwords.MyTasksReordered.Say()+u.suffix); err != nil {
-			return nil, notTheRest(written, err)
-		}
+	task, err := tl.wk.Tasks.ChangeTask(user, u.task.ID, c)
+	if err != nil {
+		return nil, moveHint(err)
 	}
 	return task, nil
-}
-
-// notTheRest: err, of a later write of a call, as a tool says it when
-// something of the call was written before (written; "" for nothing): that
-// first, else the assistant takes all of it for undone; then of the rest
-// what is known: placed but not committed (asked before a refusal, which
-// alone would say that nothing was), refused or not saved, or that it can't
-// be told.
-func notTheRest(written string, err error) error {
-	if written == "" || err == nil {
-		return err
-	}
-	left := pagefiles.LandingLeftBy(err)
-	rf, refused := refusal.RefusalOf(err)
-	if refused && !left.InPart && !left.NotCommitted {
-		return ToolErr(written + ", but not the rest: " + rf.Text())
-	}
-	oplog.Logf("MCP: %s, and then: %v", written, err)
-	var we *wiki.WriteError
-	switch {
-	case left.InPart, left.NotCommitted && (left.NotMade || refused):
-		written += ", but the rest only in part, not committed: check it"
-	case left.NotCommitted:
-		written += ", and so was the rest, but that isn't committed to the history"
-	case left.NotMade && errors.As(err, &we):
-		written += ", but not the rest: " + we.Said()
-	default:
-		written += ", but the rest failed, and it isn't known whether any of it was written: check before you try again"
-	}
-	return ToolErr(written + " (Zonewiki's log says why).")
-}
-
-// restNotTried: err, of the first of a call's writes, where it was placed
-// all the same (written: what it wrote): the call stopped there, so that
-// what came after isn't taken for saved too. Any other err is itself.
-func restNotTried(written string, err error) error {
-	switch left := pagefiles.LandingLeftBy(err); {
-	case left.InPart, left.NotCommitted && left.NotMade:
-		written = "Saved in part, not committed: check it"
-	case left.NotCommitted:
-		written += ", but not committed to the history, and"
-	default:
-		return err
-	}
-	oplog.Logf("MCP: %s: %v", written, err)
-	if !strings.HasSuffix(written, " and") {
-		written += ";"
-	}
-	return ToolErr(written + " the rest of the call wasn't tried (Zonewiki's log says why).")
 }
 
 // taskUpdateText: update_task's answer for one task: what was done, where
@@ -1234,12 +1177,10 @@ func notSpelledAnew(add, remove []string, written ...*access.Task) string {
 // More ids than this in one call is likely a mistake (a whole tasks retagged).
 const tagTasksMax = 200
 
-// tasksBatchTool: update_task with ids: tags added and taken off, and a
+// tasksBatchTool: update_task with ids: tags added and taken off, or a
 // position in the manual order for them all, in their order (ReorderTasks:
-// the first at the position, each next one after it), each in its commit,
-// the move first; every id, the position and the right to change the tags
-// are checked before, and what fails after the move says it was made
-// (notTheRest).
+// the first at the position, each next one after it), in one commit; every
+// id and the position are checked before.
 func (tl *Tools) tasksBatchTool(args jsonobj.Obj, user asker.Asker) (string, error) {
 	b, err := tl.tasksBatchAsked(args, user)
 	if err != nil {
@@ -1249,28 +1190,10 @@ func (tl *Tools) tasksBatchTool(args jsonobj.Obj, user asker.Asker) (string, err
 	if err != nil {
 		return "", err
 	}
-	const written = "The tasks were moved"
-	var out []string
-	landed := "" // what of the call is written
 	if b.pos != nil {
-		moved, err := tl.moveBatch(args, b, found, user)
-		if err != nil {
-			if len(b.add)+len(b.remove) > 0 {
-				err = restNotTried(written, err)
-			}
-			return "", err
-		}
-		landed = written
-		out = append(out, moved)
+		return tl.moveBatch(args, b, found, user)
 	}
-	if len(b.add) == 0 && len(b.remove) == 0 {
-		return out[0], nil
-	}
-	tagged, err := tl.tagBatch(args, b, found, user)
-	if err != nil {
-		return "", notTheRest(landed, err)
-	}
-	return strings.Join(append(out, tagged), "\n\n"), nil
+	return tl.tagBatch(args, b, found, user)
 }
 
 // tasksBatch: what update_task with ids was asked for, read and checked
@@ -1307,8 +1230,7 @@ func (tl *Tools) tasksBatchAsked(args jsonobj.Obj, user asker.Asker) (*tasksBatc
 	if b.remove, err = tagListArg(args, "remove_tags"); err != nil {
 		return nil, err
 	}
-	// As TagTasks takes them: one with nothing left ("-") is none here, not
-	// a refusal after the move.
+	// As TagTasks takes them: one with nothing left ("-") is none.
 	b.add, b.remove = taskmodel.CleanTags(b.add), taskmodel.CleanTags(b.remove)
 	if b.pos, err = tl.positionArg(args, user); err != nil {
 		return nil, err
@@ -1316,7 +1238,11 @@ func (tl *Tools) tasksBatchAsked(args jsonobj.Obj, user asker.Asker) (*tasksBatc
 	if b.mine, err = mineArg(args, b.pos); err != nil {
 		return nil, err
 	}
-	if len(b.add) == 0 && len(b.remove) == 0 && b.pos == nil {
+	tags := len(b.add)+len(b.remove) > 0
+	if tags && b.pos != nil {
+		return nil, ToolErr("With ids give tags or a position, not both: make two calls, one with add_tags and remove_tags, one with the position; nothing was done")
+	}
+	if !tags && b.pos == nil {
 		return nil, ToolErr("Give add_tags, remove_tags or a position (position, after or before)")
 	}
 	return b, nil
@@ -1324,8 +1250,7 @@ func (tl *Tools) tasksBatchAsked(args jsonobj.Obj, user asker.Asker) (*tasksBatc
 
 // batchTasks: the tasks b's ids name, each once, in the order first named;
 // an unknown id fails the whole call, and where b moves them so does a
-// closed task, or one whose tags the user may not change (told before the
-// move).
+// closed task.
 func (tl *Tools) batchTasks(b *tasksBatch, user asker.Asker) ([]string, error) {
 	var found []string
 	for _, raw := range b.ids {
@@ -1335,11 +1260,6 @@ func (tl *Tools) batchTasks(b *tasksBatch, user asker.Asker) ([]string, error) {
 		}
 		if b.pos != nil && !t.IsOpen() {
 			return nil, ToolErr("“" + t.Title + "” is closed: only open tasks have a position in the manual order")
-		}
-		if b.pos != nil {
-			if err := tl.wk.Tasks.TagsRefused(user, t, b.add, b.remove); err != nil {
-				return nil, err
-			}
 		}
 		if !slices.Contains(found, t.ID) {
 			found = append(found, t.ID)
