@@ -2,6 +2,8 @@ package taskfiles
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -137,10 +139,22 @@ func TestMadeInPartSequenceLeftUnlessAllIsInPlace(t *testing.T) {
 		{"can't be told, its loss not in place", nil, untold, notCommitted, both, both2[:1], false, true},
 		{"can't be told, a registry pending", nil, untold, notCommitted, both, both2, true, true},
 		{"can't be told, a file's second write in place", nil, untold, notCommitted, twice(now), both2, false, false},
+		{"unseen, a file written twice not to be read", nil, nil, madeInPartErr{errors.Join(storage.ErrNotCommitted, storage.ErrUnseen)}, twice(now), both2, false, false},
+		{"not committed, a file written twice not to be read", nil, nil, notCommitted, twice(now), both2, false, true},
+		{"unseen, a file's second write not in place", nil, nil, madeInPartErr{errors.Join(storage.ErrNotCommitted, storage.ErrUnseen)}, twice("[]"), both2, false, true},
 		{"can't be told, a file's second write not", nil, untold, notCommitted, twice("[]"), both2, false, true},
 	} {
 		f, moves, fail := madeInPartStore(t)
 		*moves, *fail = c.moves, c.fail
+		if strings.Contains(c.name, "not to be read") {
+			path := filepath.Join(f.Root(), filepath.FromSlash(madeInPartAlice))
+			if _, err := os.Lstat(path); err != nil { // no file: the wiki kept in SQLite
+				continue
+			}
+			if err := errors.Join(os.Remove(path), os.Symlink(filepath.Base(path), path)); err != nil { // a link to itself
+				t.Fatal(err)
+			}
+		}
 		var regs []string
 		f.Lock()
 		if c.reg {
@@ -201,6 +215,32 @@ func TestMadeInPartAnswerSavedOnlyForAWholeMove(t *testing.T) {
 			t.Errorf("%s: the registry landed alone %v (pending %v), want landed %v", c.name, landed, f.Pending(paths...), c.landsRegs)
 		}
 		f.Unlock()
+	}
+}
+
+// A later part that couldn't be looked at before its commit is never answered as
+// plainly saved: where it gains a task the change isn't saved, though its
+// files are named as written; where it only drops what the parts before gained, the
+// change is saved, not committed.
+func TestMadeInPartAnswerOfAPartUnseen(t *testing.T) {
+	both := []string{madeInPartAlice, madeInPartShared}
+	for name, c := range map[string]struct {
+		open OpenMove
+		want error
+	}{
+		"a gain": {OpenMove{ID: "s1", Placed: []string{madeInPartShared}, Open: []string{madeInPartAlice}, Moved: []string{"x"}}, ErrChanged},
+		"a loss": {madeInPartMove("x")[0], storage.ErrNotCommitted},
+	} {
+		f, moves, _ := madeInPartStore(t)
+		*moves = []OpenMove{c.open}
+		f.Lock()
+		tl := &taskLanding{writes: []storage.Write{{Rel: madeInPartAlice}, {Rel: madeInPartShared}}, gains: 1}
+		_, err := f.madeInPartAnswer(asker.User("alice"), "Move x", tl, nil, storage.Landed{Written: both, Version: "v1"},
+			madeInPartErr{errors.Join(storage.ErrChanged, storage.ErrUnseen)})
+		f.Unlock()
+		if !errors.Is(err, c.want) || errors.Is(err, storage.ErrNotCommitted) != (c.want == storage.ErrNotCommitted) || errors.Is(err, storage.ErrChanged) != (c.want == ErrChanged) {
+			t.Errorf("%s: answered %v, want %v", name, err, c.want)
+		}
 	}
 }
 

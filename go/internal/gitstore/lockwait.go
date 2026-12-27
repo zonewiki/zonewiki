@@ -45,15 +45,10 @@ func metLock(r gitrepo.Result) bool {
 // other error fail at once. A commit that failed is still's error too where
 // the files no longer lie as l left them (storage.ErrPutBack): what was put
 // back between the look and git commit leaves it nothing to commit, and a
-// git that holds the lock may have put files back already.
+// git that holds the lock may have put files back already. So is one where a
+// file can't be looked at then (storage.ErrUnseen).
 func commitWaiting(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, still func() error) (d storage.Landed, err error) {
-	defer func() {
-		if err != nil && !errors.Is(err, storage.ErrPutBack) {
-			if back := still(); back != nil {
-				err = fmt.Errorf("%w; %w", back, err)
-			}
-		}
-	}()
+	defer func() { err = failedStill(err, still) }()
 	d, err = commitRels(o, rules, root, l, rels, still)
 	if _, met := err.(lockMetError); !met {
 		return d, err
@@ -91,6 +86,20 @@ func commitWaiting(o *Options, rules storage.NameRules, root string, l storage.L
 	return d, err
 }
 
+// failedStill: err, a commit's failure (nil: none), with still's error first
+// where the files don't lie, or can't be looked at; one err says already isn't
+// said twice.
+func failedStill(err error, still func() error) error {
+	if err == nil || errors.Is(err, storage.ErrPutBack) {
+		return err
+	}
+	back := still()
+	if back == nil || errors.Is(err, storage.ErrUnseen) && !errors.Is(back, storage.ErrPutBack) {
+		return err
+	}
+	return fmt.Errorf("%w; %w", back, err)
+}
+
 // commitAgain: commitRels after another git's lock: with nothing left to
 // commit, that git's commit took rels in, and is synced next (syncNext).
 func commitAgain(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, still func() error) (storage.Landed, error) {
@@ -108,42 +117,60 @@ func commitAgain(o *Options, rules storage.NameRules, root string, l storage.Lan
 // neither is l's change. A storage.ErrPutBack where one differs or can't be told, as a
 // folder can't, but for one that is a repository of its own (.git), of which
 // git commits the name of its commit alone; a file made anew with the same text differs too.
+// A storage.ErrUnseen where none does, but one can't be looked at, now or, of
+// l.Also, before.
 // It looks once git add has read the files, so a change between the two, or
 // after the look, isn't seen. A stat a file each time, none read. The error names
 // those that differ or can't be told.
-func stillLies(root string, l storage.Landing, disturbed func() []string) func() error {
-	look := func(rel string) (at storage.Stamp, told bool) {
-		path := filepath.Join(root, filepath.FromSlash(rel))
-		st, err := os.Lstat(path)
-		if err != nil {
-			return at, notThere(err)
-		}
-		if st.IsDir() {
-			_, err = os.Lstat(filepath.Join(path, ".git"))
-		}
-		return storage.FileStamp(st), err == nil
-	}
-	lay := make(map[string]storage.Stamp, len(l.Also))
-	untold := map[string]bool{}
+func stillLies(root string, l storage.Landing, disturbed func() (changed, unseen []string)) func() error {
+	lay := make(map[string]alsoLies, len(l.Also))
 	for _, rel := range l.Also {
-		at, told := look(rel)
-		lay[rel], untold[rel] = at, !told
+		lay[rel] = lookAlso(root, rel)
 	}
 	return func() error {
-		var differ []string
+		var changed, unseen []string
 		if disturbed != nil {
-			differ = disturbed()
+			changed, unseen = disturbed()
 		}
 		for rel, was := range lay {
-			at, told := look(rel)
-			if untold[rel] || !told || at != was {
-				differ = append(differ, rel)
+			switch now := lookAlso(root, rel); {
+			case was.unseen || now.unseen:
+				unseen = append(unseen, rel)
+			case was.folder || now != was:
+				changed = append(changed, rel)
 			}
 		}
-		if len(differ) > 0 {
-			slices.Sort(differ)
-			return fmt.Errorf("commit %q: %w, or that can't be told: %s", l.Message, storage.ErrPutBack, strings.Join(slices.Compact(differ), ", "))
+		names := slices.Compact(slices.Sorted(slices.Values(slices.Concat(changed, unseen))))
+		switch {
+		case len(changed) > 0:
+			return fmt.Errorf("commit %q: %w, or that can't be told: %s", l.Message, storage.ErrPutBack, strings.Join(names, ", "))
+		case len(unseen) > 0:
+			return fmt.Errorf("commit %q: %w: %s", l.Message, storage.ErrUnseen, strings.Join(names, ", "))
 		}
 		return nil
 	}
+}
+
+// alsoLies: how a file of a Landing's Also lies (stillLies): its stamp, none
+// where nothing is there; folder: one that is no repository of its own, of
+// which it can't be told; unseen: it can't be looked at.
+type alsoLies struct {
+	at             storage.Stamp
+	folder, unseen bool
+}
+
+// lookAlso: how rel under root lies now.
+func lookAlso(root, rel string) alsoLies {
+	path := filepath.Join(root, filepath.FromSlash(rel))
+	st, err := os.Lstat(path)
+	if err != nil {
+		return alsoLies{unseen: !notThere(err)}
+	}
+	lies := alsoLies{at: storage.FileStamp(st)}
+	if st.IsDir() {
+		_, err = os.Lstat(filepath.Join(path, ".git"))
+		lies.folder = err != nil && notThere(err)
+		lies.unseen = err != nil && !lies.folder
+	}
+	return lies
 }

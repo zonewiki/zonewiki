@@ -165,3 +165,23 @@ func TestGitstoreFilesPutBackBeforeOurCommitAreNoSave(t *testing.T) {
 		t.Errorf("main/a.md is %q, want it as the person left it", got)
 	}
 }
+
+// A commit made without a file edited by hand as git read it is no save, also
+// where that file can't be looked at after it: the commit tells the change.
+func TestGitstoreACommitWithoutAnUnseenFileIsNoSave(t *testing.T) {
+	t.Parallel()
+	w, blind := newLockWaitWiki(t), false
+	w.st.failAt = func(what, _ string) error {
+		if what == "look" && blind {
+			return errors.New("the disk refused")
+		}
+		return nil
+	}
+	d, err := commitTakenLand(w, false, func() {
+		w.write(filepath.Join(w.st.root, "main", "n.md"), "by hand", 0o644)
+		blind = true
+	})
+	if !errors.Is(err, storage.ErrPutBack) || !errors.Is(err, errMadeWithout) || w.commits() != "2" {
+		t.Errorf("%+v, %v, %s commits; want ErrPutBack beside the commit made", d, err, w.commits())
+	}
+}

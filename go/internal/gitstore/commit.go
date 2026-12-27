@@ -40,7 +40,8 @@ const checkIgnoreTimeout = 60 * time.Second
 // under the commit lock, as landPlaced lands a Land's. An error (a step's
 // stop, a sync, git): the files stay as written, uncommitted, l.User's
 // drafts (since a draft's own time where one is noted); one of files that
-// changed before the commit is a storage.ErrPutBack, and an ErrChanged.
+// changed before the commit is a storage.ErrPutBack, and an ErrChanged, one
+// of files that can't be looked at then a storage.ErrUnseen.
 func LandPaths(o *Options, root string, l storage.Landing, rels []string) (storage.Landed, error) {
 	if err := o.landable(context.Background()); err != nil {
 		return storage.Landed{}, err
@@ -65,7 +66,7 @@ func LandPaths(o *Options, root string, l storage.Landing, rels []string) (stora
 // storage.ErrPutBack l.Also alone) and
 // no line; a line that can't be taken out is an error too. disturbed (nil:
 // l placed nothing) is syncDue's and stillLies'.
-func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore, disturbed func() []string) (d storage.Landed, err error) {
+func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore, disturbed func() (changed, unseen []string)) (d storage.Landed, err error) {
 	var note *savedNote
 	good := false
 	defer func() {
@@ -155,12 +156,17 @@ func regularFiles(root string, rels []string) []string {
 // syncDue notes (KeptUnsynced) that l's commit is to be on disk before a
 // write is placed, where it may hold a text that isn't l's own: l takes in
 // what lay there (Also), or Keeps one, or what it placed was disturbed (an
-// edit by hand that came before git read the file). Such a text may be old,
+// edit by hand that came before git read the file) or can't be looked at. Such a text may be old,
 // and the write after l finds it committed. Asked once git is done, so no
 // edit it took in is missed; one after it costs a sync nobody needed. Not
 // for a landing of its own writes alone that lie as it placed them.
-func (o *Options) syncDue(l storage.Landing, disturbed func() []string) {
-	if o.Sync && o.KeptUnsynced != nil && (l.Keep || len(l.Also) > 0 || disturbed != nil && len(disturbed()) > 0) {
+func (o *Options) syncDue(l storage.Landing, disturbed func() (changed, unseen []string)) {
+	due := l.Keep || len(l.Also) > 0
+	if !due && disturbed != nil {
+		changed, unseen := disturbed()
+		due = len(changed)+len(unseen) > 0
+	}
+	if due {
 		o.syncNext()
 	}
 }
@@ -244,6 +250,9 @@ func commitRels(o *Options, rules storage.NameRules, root string, l storage.Land
 	d, err := commitChanged(o, l, slices.Sorted(maps.Keys(staged)))
 	if err == nil {
 		if back := still(); back != nil && !holds(o.Git, d.Version, staged) {
+			if !errors.Is(back, storage.ErrPutBack) { // one that can't be looked at: the commit says it was changed
+				back = fmt.Errorf("%w: %v", storage.ErrPutBack, back)
+			}
 			return storage.Landed{}, fmt.Errorf("%w; the commit %q was %w", back, d.Version, errMadeWithout)
 		}
 	}

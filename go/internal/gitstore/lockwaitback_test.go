@@ -241,8 +241,8 @@ func TestGitstoreALockGivenUpOnLooksAtTheFiles(t *testing.T) {
 }
 
 // A file that can't be looked at after the wait may still hold the text: it
-// is among those left, never "nothing written".
-func TestGitstoreAWaitWhoseWriteCantBeLookedAtIsLeft(t *testing.T) {
+// is written and not committed, never "nothing written" nor "changed".
+func TestGitstoreAWaitWhoseWriteCantBeLookedAtIsUncommitted(t *testing.T) {
 	t.Parallel()
 	w := newLockWaitWiki(t)
 	dir := filepath.Join(w.st.root, "main")
@@ -261,10 +261,9 @@ func TestGitstoreAWaitWhoseWriteCantBeLookedAtIsLeft(t *testing.T) {
 	if chmod := os.Chmod(dir, 0o755); chmod != nil {
 		t.Fatal(chmod)
 	}
-	if !errors.Is(err, storage.ErrPutBack) {
-		t.Skipf("git ended first: %v", err)
+	if !errors.Is(err, storage.ErrNotCommitted) || !errors.Is(err, storage.ErrUnseen) || errors.Is(err, storage.ErrPutBack) || !slices.Equal(d.Written, []string{"main/n.md"}) {
+		t.Errorf("%+v, %v; want n.md written, not to be looked at", d, err)
 	}
-	w.notSaved(d, err, "main/n.md")
 }
 
 // Files that don't lie as the landing left them when its first try looks, no

@@ -26,8 +26,9 @@ type Store struct {
 	root  string // the wiki's folder, absolute, its links followed (resolveStrictly)
 	rules storage.NameRules
 	opts  Options
-	// failAt: a test's failure of a Land's placing ("write") or take-back
-	// ("back") at a path; nil but in a test.
+	// failAt: a test's failure of a Land's placing ("write"), its look
+	// before the commit ("look") or take-back ("back") at a path; nil but
+	// in a test.
 	failAt func(what, path string) error
 }
 

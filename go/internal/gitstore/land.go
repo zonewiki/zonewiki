@@ -273,7 +273,7 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 		return d, s.opts.draftPlaced(s.root, l, d.Written, before)
 	}
 	c, err := landPlaced(&s.opts, s.rules, s.root, l, append(p.touched(), l.Also...), before,
-		func() []string { return p.disturbed(d.At) })
+		func() (changed, unseen []string) { return p.disturbed(d.At) })
 	if errors.Is(err, storage.ErrPutBack) {
 		left := p.stillPut()
 		s.opts.keepDrafts(s.root, l, left, before)
@@ -859,7 +859,7 @@ func (p *landPlan) takenBack(err error) (storage.Landed, error) {
 // write (in a later segment) sets aside what its first put there.
 func (p *landPlan) placeOne(i int) error {
 	w, to, from := p.l.Writes[i], p.to[i], p.from[i]
-	if err := p.s.fault(to); err != nil {
+	if err := p.s.fault("write", to); err != nil {
 		return err
 	}
 	if from != "" {
@@ -922,34 +922,60 @@ func (p *landPlan) asPut(path string) (now fs.FileInfo, same bool, err error) {
 	return now, put != nil && os.SameFile(put, now) && put.ModTime().Equal(now.ModTime()) && put.Size() == now.Size(), nil
 }
 
-// disturbed: the rels, sorted, of the paths the writes placed or took away
-// that aren't as they left them (asPut, and its stamp at, taken once all
-// were placed), or can't be looked at: someone else's hand was there since. asPut tells an edit made before
+// disturbed: the rels, each sorted, of the paths the writes placed or took
+// away that aren't as they left them (changed: someone else's hand was there
+// since) and of those that can't be looked at (unseen), by asPut and the
+// stamp at, taken once all were placed. asPut tells an edit made before
 // the stamp was taken, the stamp one that kept the file's times; a text
-// whose stamp alone differs (a chmod, a backup's hard link) is read, and is
-// undisturbed where it is the one put there.
-func (p *landPlan) disturbed(at map[string]storage.Stamp) []string {
-	var rels []string
+// whose stamp alone differs (a chmod, a backup's hard link) or couldn't be
+// taken is read, and is undisturbed where it is the one put there.
+func (p *landPlan) disturbed(at map[string]storage.Stamp) (changed, unseen []string) {
 	for path := range p.put {
+		rel := p.rel(path)
 		now, same, err := p.asPut(path)
-		if err != nil || !same || now != nil && storage.FileStamp(now) != at[p.rel(path)] && !p.holdsText(path) {
-			rels = append(rels, p.rel(path))
+		if err == nil {
+			err = p.s.fault("look", path)
+		}
+		if err == nil && same && now != nil && storage.FileStamp(now) != at[rel] {
+			_, stamped := at[rel]
+			same, err = p.holdsText(path)
+			if stamped && errors.Is(err, errNoText) {
+				err = nil // the stamp tells
+			}
+		}
+		switch {
+		case err != nil:
+			unseen = append(unseen, rel)
+		case !same:
+			changed = append(changed, rel)
 		}
 	}
-	slices.Sort(rels)
-	return rels
+	slices.Sort(changed)
+	slices.Sort(unseen)
+	return changed, unseen
 }
 
+// errNoText: holdsText's where the write put no text of its own to compare.
+var errNoText = errors.New("no text of the landing's")
+
 // holdsText: the file at path reads as the text the last write there puts;
-// false where that puts none (a move, a Body) or it can't be read.
-func (p *landPlan) holdsText(path string) bool {
+// an error where that can't be told: errNoText where it puts none (a move, a
+// Body), or the file can't be read (one gone holds it no more).
+func (p *landPlan) holdsText(path string) (bool, error) {
 	for i, w := range slices.Backward(p.l.Writes) {
-		if p.to[i] == path {
-			b, err := os.ReadFile(path)
-			return err == nil && w.Text != nil && string(b) == *w.Text
+		if p.to[i] != path {
+			continue
 		}
+		if w.Text == nil {
+			break
+		}
+		b, err := os.ReadFile(path)
+		if err != nil && !notThere(err) {
+			return false, err
+		}
+		return err == nil && string(b) == *w.Text, nil
 	}
-	return false
+	return false, errNoText
 }
 
 // takeBack: each write placed taken back, the last first, then the
@@ -1047,12 +1073,13 @@ func (p *landPlan) touched() []string {
 	return rels
 }
 
-// fault: the test's failure of the write at path (failAt), nil without.
-func (s *Store) fault(path string) error {
+// fault: the test's failure of what ("write", "look") at path (failAt), nil
+// without.
+func (s *Store) fault(what, path string) error {
 	if s.failAt == nil {
 		return nil
 	}
-	return s.failAt("write", path)
+	return s.failAt(what, path)
 }
 
 // backFault: the take-back undo of path, unless the test's failure

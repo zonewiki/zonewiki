@@ -243,7 +243,10 @@ func sayParts(seq Sequence, key, id string, message commitwords.Subject, parts [
 // in part (storage.ErrTakeBack) didn't land: part 1 ends it as any failure
 // of it, a later one is as one refused as changed (takenBackLater), but
 // why noted (whyTakenBack); so is one
-// whose files another git put back (storage.ErrPutBack). A part that
+// whose files another git put back (storage.ErrPutBack), or one that gains
+// and can't be looked at before its commit (storage.ErrUnseen): no old copy
+// is taken away while its new one is unseen. One that loses and can't be
+// looked at is in place, not committed. A part that
 // writes a file one before it put rests on that text (landRested). In place
 // without a version (storage.ErrNotCommitted) a part counts as made.
 // A gain that won't land (refused as changed) or whose MayFail write
@@ -275,7 +278,7 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 		if err == nil {
 			d, err = st.landRested(ctx, p)
 		}
-		err = in.takenBackLater(i, err)
+		err = in.takenBackLater(i, unseenGain(i, p, err))
 		s.Parts = append(s.Parts, d)
 		state, end := s.partState(i, p, err)
 		switch {
@@ -382,19 +385,51 @@ func (s *SequenceLanded) unnoted(in *sequenceIntent, parts []seqPart, i int, sto
 // all of it is in place: partLanded, or partWritten without a version
 // (storage.ErrNotCommitted); "" where it isn't: refused, failed, or taken
 // back in part (storage.ErrTakeBack, which is an ErrNotCommitted too) or put
-// back by another's git before its commit (storage.ErrPutBack), when
+// back by another's git before its commit (storage.ErrPutBack), or it can't be
+// looked at then (storage.ErrUnseen), when
 // no part that loses may land after it. The one answer to that, for the
-// running sequence (partState) and the start (replayPart).
+// running sequence (partState, but for a loss unseen) and the start (replayPart).
 func partInPlace(err error) string {
 	switch {
 	case err == nil:
 		return partLanded
-	case errors.Is(err, storage.ErrTakeBack), errors.Is(err, storage.ErrPutBack):
+	case errors.Is(err, storage.ErrTakeBack), errors.Is(err, storage.ErrPutBack), errors.Is(err, storage.ErrUnseen):
 		return ""
 	case errors.Is(err, storage.ErrNotCommitted):
 		return partWritten
 	}
 	return ""
+}
+
+// unseen: err is a landing's whose files are placed, one of which couldn't be
+// looked at before its commit (storage.ErrUnseen), none known to be changed or
+// taken back.
+func unseen(err error) bool {
+	return errors.Is(err, storage.ErrUnseen) && !errors.Is(err, storage.ErrPutBack) && !errors.Is(err, storage.ErrTakeBack)
+}
+
+// unseenGain: err, that of p, parts[i], where p gains and can't be looked at
+// (unseen), as one that isn't in place for sure: the first as put back in part
+// (notSeenWhole), a later one as refused as changed (storage.ErrChanged: left),
+// the rest as text, but for the mark storage.ErrUnseen, by which the task
+// files' answer tells it. Any other err, a loss's too, as it is.
+func unseenGain(i int, p seqPart, err error) error {
+	switch {
+	case p.Loses() || !unseen(err):
+		return err
+	case i == 0:
+		return pagefiles.NotCommitted(notSeenWhole{err})
+	}
+	return fmt.Errorf("%w: %w: %v", storage.ErrChanged, storage.ErrUnseen, err)
+}
+
+// notSeenWhole: a first part placed that couldn't be looked at, answered as one
+// put back in part: a storage.ErrTakeBack and an ErrPutBack that doesn't say
+// their words, as no write failed and nothing is known to be changed.
+type notSeenWhole struct{ error }
+
+func (e notSeenWhole) Unwrap() []error {
+	return []error{storage.ErrTakeBack, storage.ErrPutBack, storage.ErrNotCommitted, e.error}
 }
 
 // takenBackLater: err, parts[i]'s, where that is a later part taken back in part
@@ -419,9 +454,13 @@ func (in *sequenceIntent) takenBackLater(i int, err error) error {
 // answered err (Left and Pending noted in s), or the error that ends
 // the sequence: part 1's as LandWrites says it, a later gain's made in part, left
 // where refused as changed or taken back in part (it won't land: nor will
-// the losses after it), else pending, to be tried again.
+// the losses after it), else pending, to be tried again. A loss that can't be
+// looked at (unseen) is in place without a version: nothing rests on it.
 func (s *SequenceLanded) partState(i int, p seqPart, err error) (string, error) {
 	state := partInPlace(err)
+	if p.Loses() && unseen(err) {
+		state = partWritten
+	}
 	switch {
 	case state != "":
 		return state, nil
@@ -434,7 +473,7 @@ func (s *SequenceLanded) partState(i int, p seqPart, err error) (string, error) 
 		s.Pending = append(s.Pending, p.Key)
 		return partPending, nil
 	case errors.Is(err, storage.ErrChanged):
-		return partLeft, pagefiles.MadeInPart("a change across stores made in part, a file it was to write changed meanwhile or couldn't be taken back", err)
+		return partLeft, pagefiles.MadeInPart("a change across stores made in part, a file it was to write changed meanwhile, or couldn't be taken back or looked at", err)
 	}
 	return partPending, pagefiles.MadeInPart("a change across stores made in part, the rest landed at the next start", err)
 }

@@ -20,6 +20,9 @@ func gitBarrierStore(t *testing.T, fail ...string) (*Store, *[]string) {
 	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "t\n", "main/b.md": "\n"})
 	var asked []string
 	st.failAt = func(what, path string) error {
+		if what == "look" {
+			return nil
+		}
 		step := what + " " + filepath.Base(path)
 		if what == "sync" || what == "backsync" {
 			step = what

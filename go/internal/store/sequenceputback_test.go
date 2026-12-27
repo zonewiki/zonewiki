@@ -289,6 +289,74 @@ func TestSequenceLaterPartPutBackIsLeft(t *testing.T) {
 	}
 }
 
+// unseenAt: the landing that writes rel can't look at its files before its
+// commit, as the git store says it (storage.ErrUnseen).
+func unseenAt(rel string) func(Step, Landing) error {
+	return func(step Step, l Landing) error {
+		if step != StepCommit || !slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == rel }) {
+			return nil
+		}
+		return fmt.Errorf("%w: %s", storage.ErrUnseen, rel)
+	}
+}
+
+// A part whose files can't be looked at before its commit: one that gains ends
+// the change, every old copy kept, then and at a start after it, the first with
+// its record removed, a later one left; one that loses is in place and not committed, and
+// the change goes on to its end, no record left. None is said to be saved.
+func TestSequenceAPartUnseenKeepsTheOldCopiesOfWhatItGains(t *testing.T) {
+	t.Parallel()
+	gone := []storage.Write{{Rel: "main/one.md"}, {Rel: "dev/two.md"}}
+	for name, c := range map[string]struct {
+		rel    string
+		later  bool            // the gain is a later part
+		writes []storage.Write // nil: the move's
+		says   []error
+		never  []error
+		part   bool     // answered as made in part
+		states []string // nil: no record
+		moved  bool     // the old copies taken away
+	}{
+		"the first gain": {rel: "dev/two.md", says: []error{storage.ErrTakeBack, storage.ErrPutBack}, never: []error{storage.ErrChanged}},
+		"a later gain": {rel: "dev/two.md", later: true, part: true, says: []error{storage.ErrChanged, storage.ErrUnseen},
+			never: []error{storage.ErrPutBack, storage.ErrTakeBack, storage.ErrNotCommitted}, states: []string{partLanded, partLeft, partLeft}},
+		"a loss": {rel: "main/two.md", moved: true, says: []error{storage.ErrNotCommitted, storage.ErrUnseen},
+			never: []error{storage.ErrPutBack, storage.ErrTakeBack, storage.ErrChanged}},
+		"the first of losses alone": {rel: "main/one.md", writes: gone, moved: true, says: []error{storage.ErrNotCommitted, storage.ErrUnseen},
+			never: []error{storage.ErrPutBack, storage.ErrTakeBack, storage.ErrChanged}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st, main, dev, l := takenBackMove(t, "dev's own\n", c.later)
+			if c.writes != nil {
+				l.Writes = c.writes
+			}
+			st.Steps = unseenAt(c.rel)
+			s, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove))
+			st.Steps = nil
+			if !pagefiles.WrittenAnyway(err) || s.InPart(err) != c.part || len(s.Left)+len(s.Pending) > 0 ||
+				slices.ContainsFunc(c.says, func(e error) bool { return !errors.Is(err, e) }) ||
+				slices.ContainsFunc(c.never, func(e error) bool { return errors.Is(err, e) }) {
+				t.Errorf("%+v, %v; want %v, never %v, in part %v", s, err, c.says, c.never, c.part)
+			}
+			for _, when := range []string{"after the move", "after the start"} {
+				if got := takenBackStates(t, st); !slices.Equal(got, c.states) {
+					t.Errorf("%s: states %q, want %q", when, got, c.states)
+				}
+				switch {
+				case !c.moved:
+					takenBackOld(t, when, main)
+				case c.writes == nil:
+					takenBackMoved(t, st, main, dev)
+				case sequenceFile(main, "main/one.md")+sequenceFile(dev, "dev/two.md") != "":
+					t.Errorf("%s: a file to go is there", when)
+				}
+				finishStart(t, st)
+			}
+		})
+	}
+}
+
 // A save alone whose text a person's git took away while its commit waited
 // isn't said to be written: it is refused as changed meanwhile.
 func TestLandWritesPutBackIsChangedNotWritten(t *testing.T) {

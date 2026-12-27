@@ -3,6 +3,7 @@ package gitstore
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -51,9 +52,16 @@ func (h disturbedHand) loops(path string) {
 	h.must(os.Symlink(filepath.Base(dir), dir))
 }
 
+// upload: a write of a page's file.
+func (h disturbedHand) upload(rel string) storage.Write {
+	return storage.Write{Rel: rel, Size: 3, Body: func(w io.Writer) error { _, err := io.WriteString(w, "png"); return err }}
+}
+
 // An edit by hand of a file a landing placed or took away, made before its
 // commit, refuses it (storage.ErrPutBack), and may still be in git's index or
-// in a commit git calls failed: a sync is due, also where the file can't be looked at. A
+// in a commit git calls failed: a sync is due, also where the file can't be looked at,
+// which alone says nothing of a change: written, not committed (storage.ErrUnseen),
+// also where a second look would have told. A
 // landing nobody disturbed owes nothing, or every save would cost a sync.
 func TestGitstoreALandingDisturbedByHandIsDue(t *testing.T) {
 	text := storagetest.Text("# Saved\n")
@@ -63,6 +71,7 @@ func TestGitstoreALandingDisturbedByHandIsDue(t *testing.T) {
 	moveText := []storage.Write{{Rel: "main/c.md", From: "main/a.md", Text: text}}
 	rounds := []storage.Write{{Rel: "main/a.md", Text: text, Durable: true}, {Rel: "main/c.md", From: "main/a.md"}}
 	two := []storage.Write{{Rel: "main/a.md", Text: text}, {Rel: "main/b.md", Text: text}}
+	const every = "every file"
 	const placing = "main/b.md" // the edit comes as this write is placed, not before the commit
 	for name, c := range map[string]struct {
 		writes []storage.Write
@@ -70,6 +79,9 @@ func TestGitstoreALandingDisturbedByHandIsDue(t *testing.T) {
 		rel    string                             // whose file
 		during string                             // placing, or "": before the commit
 		fails  bool                               // git calls the commit failed
+		blind  string                             // the file that can't be looked at, every: none can
+		once   bool                               // but for its first look alone
+		unseen bool                               // none was seen changed
 	}{
 		"a save":                           {writes: save},
 		"a new page":                       {writes: []storage.Write{{Rel: "main/new/d.md", Text: text}}},
@@ -84,7 +96,14 @@ func TestGitstoreALandingDisturbedByHandIsDue(t *testing.T) {
 		"a save, replaced while placing":   {writes: two, hand: disturbedHand.replaces, rel: "main/a.md", during: placing},
 		"a delete, the file back":          {writes: remove, hand: disturbedHand.replaces, rel: "main/a.md"},
 		"a delete called failed, the same": {writes: remove, hand: disturbedHand.replaces, rel: "main/a.md", fails: true},
-		"a delete that can't be looked at": {writes: remove, hand: disturbedHand.loops, rel: "main/a.md"},
+		"a delete that can't be looked at": {writes: remove, hand: disturbedHand.loops, rel: "main/a.md", unseen: true},
+		"a save, unseen once":              {writes: save, blind: "main/a.md", once: true, unseen: true},
+		"a save, unseen":                   {writes: save, blind: every, unseen: true},
+		"a delete, unseen":                 {writes: remove, blind: every, unseen: true},
+		"a move, unseen":                   {writes: move, blind: every, unseen: true},
+		"an upload, unseen":                {writes: []storage.Write{disturbedHand{t}.upload("main/_assets/p.png")}, blind: every, unseen: true},
+		"a save called failed, unseen":     {writes: save, blind: every, unseen: true, fails: true},
+		"unseen beside one replaced":       {writes: two, hand: disturbedHand.replaces, rel: "main/a.md", blind: "main/b.md"},
 		"a move, the old name back":        {writes: move, hand: disturbedHand.replaces, rel: "main/a.md"},
 		"a move, the new name replaced":    {writes: move, hand: disturbedHand.replaces, rel: "main/c.md"},
 		"a move with a text, replaced":     {writes: moveText, hand: disturbedHand.replaces, rel: "main/c.md"},
@@ -104,7 +123,15 @@ func TestGitstoreALandingDisturbedByHandIsDue(t *testing.T) {
 				return nil
 			}}
 			st, _ = gitLandStore(t, storagetest.Rules(), hooks, map[string]string{"main/a.md": "# A\n", "main/b.md": "# B\n"})
-			st.failAt = func(_, path string) error {
+			blinded := false
+			st.failAt = func(what, path string) error {
+				if what == "look" {
+					if c.blind != "" && !(c.once && blinded) && (c.blind == every || path == filepath.Join(st.root, filepath.FromSlash(c.blind))) {
+						blinded = true
+						return syscall.EIO
+					}
+					return nil
+				}
 				if c.during != "" && path == filepath.Join(st.root, filepath.FromSlash(c.during)) {
 					edit()
 				}
@@ -112,12 +139,73 @@ func TestGitstoreALandingDisturbedByHandIsDue(t *testing.T) {
 			}
 			due := false
 			st.opts.Git, st.opts.Sync, st.opts.KeptUnsynced = &keptGit{Git: st.opts.Git, fails: c.fails}, true, &due
-			_, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Land", Writes: c.writes})
-			if refused := c.fails || c.hand != nil; (err != nil) != refused {
+			d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Land", Writes: c.writes})
+			if refused := c.fails || c.hand != nil || c.unseen; (err != nil) != refused {
 				t.Fatal(err)
 			}
-			if due != (c.hand != nil) {
-				t.Errorf("due: %v", due)
+			if back := c.hand != nil && !c.unseen; errors.Is(err, storage.ErrPutBack) != back || back && len(d.Changed) > 0 {
+				t.Errorf("%+v, %v; want ErrPutBack %v", d, err, back)
+			}
+			if c.unseen && (!errors.Is(err, storage.ErrUnseen) || !errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrChanged) ||
+				errors.Is(err, storage.ErrTakeBack) || len(d.Written) != len(c.writes) || d.Version != "") {
+				t.Errorf("%+v, %v; want all written, not committed, as one can't be looked at", d, err)
+			}
+			if want := c.hand != nil || c.blind == every; due != want {
+				t.Errorf("due: %v, want %v", due, want)
+			}
+		})
+	}
+}
+
+// What the look before a commit can't tell is no change: a file without a stamp
+// that holds none of the landing's texts, one that can't be read, one of Also's
+// that couldn't be looked at. A stamp that differs tells a move changed, a text that
+// reads otherwise a save.
+func TestGitstoreWhatCantBeToldIsNoChange(t *testing.T) {
+	t.Parallel()
+	save := storage.Landing{Writes: []storage.Write{{Rel: "main/a.md", Text: storagetest.Text("# Saved\n")}}}
+	move := storage.Landing{Writes: []storage.Write{{Rel: "main/c.md", From: "main/a.md"}}}
+	also := storage.Landing{Also: []string{"main/a.md"}}
+	other := map[string]storage.Stamp{"main/a.md": {}, "main/c.md": {}} // as before a chmod
+	unreadable := func(h disturbedHand, path string) { gitLandUnreadable(h.t, path, 0) }
+	for name, c := range map[string]struct {
+		l    storage.Landing
+		at   map[string]storage.Stamp
+		hand func(h disturbedHand, path string) // of main/a.md
+		want error
+	}{
+		"a save, no stamp":            {save, nil, nil, nil},
+		"a save, no stamp, unread":    {save, nil, unreadable, storage.ErrUnseen},
+		"a save, another stamp":       {save, other, nil, nil},
+		"a save, no stamp, edited":    {save, nil, disturbedHand.keepsTimes, storage.ErrPutBack},
+		"a move, no stamp":            {move, nil, nil, storage.ErrUnseen},
+		"a move, another stamp":       {move, other, nil, storage.ErrPutBack},
+		"there already":               {also, nil, nil, nil},
+		"there already, not to see":   {also, nil, disturbedHand.loops, storage.ErrUnseen},
+		"there already, now a folder": {also, nil, func(h disturbedHand, path string) { h.must(os.Remove(path)); h.must(os.Mkdir(path, 0o755)) }, storage.ErrPutBack},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "# A\n"})
+			p, err := st.plan(c.l)
+			if err == nil {
+				err = p.stage(false)
+			}
+			if err == nil {
+				err = p.lookBefore()
+			}
+			if err == nil {
+				_, err = p.place()
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			still := stillLies(st.root, c.l, func() (changed, unseen []string) { return p.disturbed(c.at) })
+			if c.hand != nil {
+				c.hand(disturbedHand{t}, filepath.Join(st.root, "main", "a.md"))
+			}
+			if err := still(); !errors.Is(err, c.want) || (err == nil) != (c.want == nil) {
+				t.Errorf("%v, want %v", err, c.want)
 			}
 		})
 	}

@@ -93,7 +93,7 @@ func tasksRouteHeld(h func(ph shared.PagesHeld, w http.ResponseWriter, r *http.R
 // but not all of them for good, or not in the history (landingSaid).
 const (
 	savedInPart       = "Saved in part, not committed: check it (Zonewiki's log says what failed)."
-	putBackInPart     = "Not saved whole: its files were changed meanwhile. Check it, then do it again (Zonewiki's log says more)."
+	putBackInPart     = "Not saved whole: its files were changed meanwhile or can't be looked at. Check it, then do it again (Zonewiki's log says more)."
 	savedNotCommitted = "Saved, but not committed to the history (Zonewiki's log says why)."
 )
 

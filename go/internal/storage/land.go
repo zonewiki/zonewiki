@@ -56,7 +56,8 @@ var (
 	ErrTakeBack = errors.New("a failed write could not be taken back")
 	// ErrPutBack: the writes were placed, but as their commit came to them
 	// the files no longer lay as placed (another git's reset, an edit by
-	// hand), or that can't be told: nothing is committed, or a commit
+	// hand; one beside them that can't be looked at counts with them, alone
+	// it is an ErrUnseen): nothing is committed, or a commit
 	// without all of them, and the text may be in no file. It is also an
 	// ErrChanged where none of the writes lies there still and no commit was
 	// made (nothing of it is written: read again, decide again), else an
@@ -64,6 +65,12 @@ var (
 	// at, or all where a commit was made and none does: an edit by hand may
 	// hold their text. The caller never says "written".
 	ErrPutBack = errors.New("its files don't lie as it put them")
+	// ErrUnseen: beside ErrNotCommitted, why no version was made: the writes
+	// were placed, but as their commit came to them one couldn't be looked at
+	// (a disk's error), and none was seen changed (ErrPutBack, which wins).
+	// The caller says "written but not committed", and takes away no old
+	// copy whose new one is among them.
+	ErrUnseen = errors.New("a file of it can't be looked at")
 	// ErrSequencePending: a change across stores refused, nothing
 	// written, as a store it takes files from still has a part of an
 	// earlier one to land at the next start (a loss whose old copies
