@@ -46,7 +46,6 @@ var droppedReadsHarmless = map[string]struct {
 	"internal/search/searchindex.go groupIndexDirs: os.ReadDir":                      {1, "an index is built anew instead of read; one no longer used stays until the next start"},
 	"internal/store/configfile.go Store.StartSettings: os.Stat":                      {1, "no state kept: the next look reads the file again"},
 	"internal/store/mendhistories.go Store.mendHistories: (*store.Store).readBooted": {1, "a mark not read names no store: each is checked"},
-	"internal/store/startfolder.go Store.unlistedTemp: os.ReadFile":                  {1, "words for the log alone, the general ones then"},
 	"internal/gitrepo/gitrepo.go Repo.removeTemps: os.ReadDir":                       {1, "leftovers stay until the next time"},
 	"internal/gitrepo/headid.go packedID: os.ReadFile":                               {1, "HeadID's \"\": its callers ask git, or packed-refs itself, before they do anything by it"},
 	"internal/gitrepo/mendlogs.go historyMend.logs: os.ReadFile":                     {1, "not harmless, open: logs unread are taken for logs with nothing to mend, and no commit is lost by it"},

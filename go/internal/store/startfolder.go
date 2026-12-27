@@ -33,10 +33,9 @@ const storeTempPrefix = "store-"
 // runs beside a server, so a start may find one in use.
 const adoptTempPrefix = "adopt-"
 
-// tempName: the names Zonewiki gave a temp folder: the prefix and the digits
-// os.MkdirTemp adds; before them, in 0.9.0's, how the store
-// came and its key's digest.
-var tempName = regexp.MustCompile(`^(?:` + storeTempPrefix + `(?:(?:` + repoByStart + `|` + repoByWrite + `)-[0-9a-f]{32}-)?|` + adoptTempPrefix + `)[0-9]+$`)
+// tempName: the names Zonewiki gives a temp folder: the prefix and the digits
+// os.MkdirTemp adds.
+var tempName = regexp.MustCompile(`^(?:` + storeTempPrefix + `|` + adoptTempPrefix + `)[0-9]+$`)
 
 // mainStore: the main space's store key in a store per space.
 const mainStore = storage.StoreKey(place.MainSpaceName)
@@ -426,7 +425,7 @@ func (st *Store) finishTemp(list map[string]RepoMade, tmp string) error {
 	switch {
 	case err != nil:
 	case m.Key == "" || list[m.Key] != m:
-		did = st.unlistedTemp(list, tmp, whole)
+		did = fmt.Sprintf("it holds no line of %s/%s, so nothing was put in place", people.StateDirName, ReposListName)
 	case whole:
 		did, err = st.finishListed(m, tmp)
 	default:
@@ -494,9 +493,9 @@ func (st *Store) mayBeMains(tmp string) bool {
 }
 
 // readStoreTemp: the line the temp folder tmp holds (markStoreTemp), the
-// zero one where it holds none, or anything but one line of the list (an
-// older Zonewiki's): it was never listed; and whether the repository is
-// there, not yet renamed out (whole).
+// zero one where it holds none, or anything but one line of the list: it
+// was never listed; and whether the repository is there, not yet renamed
+// out (whole).
 func readStoreTemp(tmp string) (m RepoMade, whole bool, err error) {
 	b, err := os.ReadFile(filepath.Join(tmp, storeTempLine))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -511,25 +510,6 @@ func readStoreTemp(tmp string) (m RepoMade, whole bool, err error) {
 		return m, false, err
 	}
 	return m, err == nil, nil
-}
-
-// unlistedTemp: for the log, what the temp folder tmp, its line not on the
-// list, was. Zonewiki 0.9.0 renamed a store's folder into place before it
-// listed it, and wrote the bare key beside it: where the repository is out
-// (not whole) and one lies at that key's place, off the list, the admin is
-// told what to do with it, as the scan calls it a foreign one; one on the
-// list may hold pages, and nothing is said of it.
-func (st *Store) unlistedTemp(list map[string]RepoMade, tmp string, whole bool) string {
-	b, _ := os.ReadFile(filepath.Join(tmp, storeTempLine))
-	if key := string(b); !whole && repoKeyOK(key) && list[key] == (RepoMade{}) {
-		dir := keyDir(st.Cfg.Data, storage.StoreKey(key))
-		if there, err := history.HasGitDir(dir); there && err == nil {
-			return fmt.Sprintf("an older Zonewiki put %s in place, but was stopped before it put %q on %s/%s. "+
-				"If nothing was added to that folder it holds no pages: move it away, and Zonewiki makes it anew",
-				dir, key, people.StateDirName, ReposListName)
-		}
-	}
-	return fmt.Sprintf("it holds no line of %s/%s, so nothing was put in place", people.StateDirName, ReposListName)
 }
 
 // finishListed: the store m, on the list and its repository still in the

@@ -41,7 +41,7 @@ const (
 	//zone:door
 	RepoByFormat = "format"
 	repoByStart  = "start" // a new wiki's start made main's
-	repoByWrite  = "write" // the server made it with its space (0.9.0: on its first write)
+	repoByWrite  = "write" // the server made it with its space
 	// RepoByAdopt: zonewiki space adopt took a folder's history in. Open to
 	// the doors as a word of the list.
 	//
