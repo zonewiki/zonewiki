@@ -103,8 +103,7 @@ func IsOlderFormat(err error) bool { return errors.As(err, new(olderFormat)) }
 // (OtherStoreError), before anything is read; a change of format not
 // finished (formatUnfinishedIn) next, so no command takes such a folder and
 // its words come before any check that would speak of the .git the
-// change moved away; an adopt 0.9.0 was cut off in (AdoptCutOffIn), for
-// the start and every command; a command's FormatRefusal (a format not served:
+// change moved away; a command's FormatRefusal (a format not served:
 // format 3 and older), so it refuses before it reads anything; then its
 // format: ReposFormat is taken, and none (a new wiki) where the
 // folder shows no store per space (splitWikiErrorIn; not asked by a store
@@ -120,9 +119,6 @@ func (st *Store) folderRefusal() error {
 	}
 	n, err := formatUnfinishedIn(st.Cfg.Data)
 	if err != nil {
-		return err
-	}
-	if err := AdoptCutOffIn(st.Cfg.Data); err != nil {
 		return err
 	}
 	if st.FormatRefusal != nil {

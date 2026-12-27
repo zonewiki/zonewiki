@@ -219,23 +219,6 @@ func TestAdoptRefusesWhileAnotherHoldsLock(t *testing.T) {
 	}
 }
 
-// TestAdoptRefusesBeside090sJournal: while 0.9.0's journal of an adopt it
-// was cut off in is there, whole or damaged, no adopt runs, dry or real
-// (format, exit 3), and nothing is changed.
-func TestAdoptRefusesBeside090sJournal(t *testing.T) {
-	for _, journal := range []string{"{", `{"key":"garden","step":"switch"}`} {
-		dir, getenv := adoptFrameWiki(t)
-		adoptFrameWrite(t, dir, ".zone/adopt.json", journal)
-		before := adoptStageSnapshot(t, dir)
-		for _, args := range [][]string{{"SRC", "dev", "+alice:owns", "--dry-run"}, {"SRC", "dev", "+alice:owns"}} {
-			if code, _, errs := adoptFrameRun(getenv, args...); code != 3 || strings.Join(adoptFrameRefused(errs), " ") != "format" || !strings.Contains(errs, "with Zonewiki 0.9.0") {
-				t.Errorf("adopt %q beside %q: %d %q", args, journal, code, errs)
-			}
-		}
-		adoptFrameSame(t, before, adoptStageSnapshot(t, dir))
-	}
-}
-
 // TestAdoptWikiRefusedBeforeLock: on a wiki adopt can't run in (no
 // format file, format 3) a dry run and a real one are refused
 // with the word format alone (exit 3), --json writing the refused summary, before adopt's lock: no .zone/adopt.lock is made.

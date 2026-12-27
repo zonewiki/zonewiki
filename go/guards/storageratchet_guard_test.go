@@ -365,7 +365,7 @@ var storageReadsIn = map[string]string{
 	"internal/spaces/signup.go MailSignup":            mailSent,
 	"internal/spaces/signup.go NoteRemoved":           "the removed users' names in .zone, under their lock",
 	"internal/spaces/signup.go removedUsers":          "the removed users' names in .zone",
-	"internal/spaces/spaceadopt.go":                   "0.9.0's journal of an adopt, .zone's lists, and a .git in a folder --existing-folder is to take, no store's yet",
+	"internal/spaces/spaceadopt.go":                   ".zone's lists, and a .git in a folder --existing-folder is to take, no store's yet",
 	"internal/spaces/spaceask.go":                     mailSent,
 	"internal/spaces/spaceclosing.go":                 zoneOwnFile,
 	"internal/spaces/spacedrop.go":                    zoneOwnFile,

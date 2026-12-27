@@ -116,7 +116,7 @@ func (st *Store) initFormatLost(top []string) error {
 // An error where the file can't be read, and where TakeFolder
 // refuses the folder before its format (UnfinishedImport, first:
 // .zone-import/ is no file to move into main/; OtherStoreError,
-// formatUnfinishedIn, AdoptCutOffIn): never a wiki of files.
+// formatUnfinishedIn): never a wiki of files.
 func (st *Store) initSkipped() (bool, error) {
 	if !st.Cfg.Init || openStore != nil {
 		return true, nil
@@ -128,9 +128,6 @@ func (st *Store) initSkipped() (bool, error) {
 		return true, err
 	}
 	if _, err := formatUnfinishedIn(st.Cfg.Data); err != nil {
-		return true, err
-	}
-	if err := AdoptCutOffIn(st.Cfg.Data); err != nil {
 		return true, err
 	}
 	switch said, err := readFormatIn(st.Cfg.Data); {

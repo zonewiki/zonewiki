@@ -54,17 +54,12 @@ func adoptStageSnapshot(t *testing.T, dir string) map[string]string {
 	return snap
 }
 
-// adoptStageLeftNothing fails where a temp folder, or anything of 0.9.0's
-// adopt, is left in the wiki at dir.
+// adoptStageLeftNothing fails where a temp folder is left in the wiki at
+// dir.
 func adoptStageLeftNothing(t *testing.T, dir string) {
 	t.Helper()
 	if es, err := os.ReadDir(filepath.Join(dir, ".zone", "tmp")); len(es) > 0 || err != nil && !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf(".zone/tmp holds %v (%v), want nothing", es, err)
-	}
-	for _, name := range []string{"adopt.json", "adopt", "archive"} {
-		if _, err := os.Lstat(filepath.Join(dir, ".zone", name)); !errors.Is(err, fs.ErrNotExist) {
-			t.Errorf(".zone/%s is there: %v", name, err)
-		}
 	}
 }
 

@@ -996,7 +996,6 @@ Zonewiki's own state, in no repository (the root is none, and no space's folder 
 - `sequences/<id>/` — a change across a wiki's stores (a move between spaces kept in different repositories) while it lands: `intent.json` (its parts in order, each's state, and of moved tasks which the new space was found to have) and `part-<n>.json` (each part's writes and the files it read), removed once every part is in place; one a stop or a refusal left is finished by the next start, or kept where a part is left (its old copy changed meanwhile or its removal taken back only in part, its new one gone, or a write beside it failed), said in the log at every start and on the admin page (`FinishSequences`, `OpenSequences`). A left loss is cleared by the start once its old copies are removed by hand (not behind another part left before it); an admin may remove such an entry by hand after looking at both stores (the log line names its files), as the old copy may be the only one of a file: Zonewiki then no longer holds back moves of those old copies. A space's deletion for good has its intent here too, and its `space/` is the deleted space's folder until its bytes are gone (A space's folder deleted for good in `docs/spec/spaces.md`)
 - `repos` — the list of the repositories Zonewiki made, one line a space (its key, how it came, its first commit: by the start, made with its space (`write`), an adopt or an import, or by Zonewiki 0.9's change to format 4); the start opens a space's repository only where the settings list the space and this list its `.git` (A repository per space, below); `repos.lock`, the empty file its writers lock (a leaf below the settings lock)
 - `tmp/` — a three-way merge's scratch files, removed after each merge; `tmp/store-<random>/`, a space's repository while it is made (`store/`) and its line for `.zone/repos` (`key`), before it is renamed into place: one a stop left is taken away by the next start, which first puts the one whose line is on `.zone/repos` in place; `tmp/adopt-<random>/`, the same for `zonewiki space adopt`, whose next run does that too, and `adopt.lock`, the empty file an adopt holds locked while it runs (Adopting a repository, below)
-- `adopt.json`, `adopt/` — Zonewiki 0.9.0's journal and stage of an adopt it was cut off in: a start refuses beside `adopt.json` (An adopt 0.9.0 left, below)
 - `archive/adopted/<key>-<date>/` — a folder 0.9.0's adopt replaced, as it was; no adopt makes one any more. Deleting the space for good takes it along (A space deleted for good in `docs/spec/spaces.md`), and it may be moved away before, once nobody needs it
 - `imports/<id>/` — a zip of notes uploaded to import, unpacked, waiting for its uploader's Import or Cancel, an hour at most, and all removed at a start (The waiting import in `docs/spec/editor.md`)
 - `index/` — search's files: `pages.idx` and `sections.idx` (the BM25 indexes of the shared pages), `tasks-pages.idx` and `tasks-sections.idx` (those of the shared tasks and the pages that refer to one, which no visitor's search reads), `spaces/<group>/` (the same for each group's pages and its lists' tasks, read by its members' searches alone), `tasks/<hash>.gob` (each closed tasks' archive's search docs) and `embeddings.json` (the semantic search cache) (`docs/spec/search.md`)
@@ -1270,7 +1269,6 @@ For a made or private space every refusal but the first ends with the other case
 To begin anew: stop Zonewiki, move the space's folder out of the wiki's folder, take its line out of `.zone/repos`, adopt again. Move it away, never delete it: someone may have written there.
 
 Tests: `TestAdoptPutsInPlace`, `TestAdoptOrder`, `TestAdoptKilledAtEachPoint`, `TestAdoptSecondRunOnlyOfItsSource`, `TestAdoptDryRunTouchesNothing` and `TestAdoptStageRefusals` in `go`, `TestAdoptFolderRefusals` in `go/internal/adopt`, `tests/test_adopt.py`.
-What an adopt by Zonewiki 0.9.0 left is another matter (An adopt 0.9.0 left, below).
 
 ### The start's refusals
 
@@ -1284,7 +1282,6 @@ Each says what to do; the commands (`user`, `group`, `space`, `config`, `export`
 | A change to format 4 that began and didn't finish (its journal or its stage is there, whatever the format files say) | "a change of the wiki to format 4 began and didn't finish (… is there): finish it with Zonewiki 0.9's zonewiki format, then start this Zonewiki"; format 4 with the stage and no journal: "restore the snapshot taken before it"; a format below 4 beside `.zone/archive/before-format-4/`: write 4 into `.zone/format`, or restore the whole wiki from one backup (`formatUnfinishedIn`; `TestFormatRefusalOneCheck`) | Finishes it with 0.9, or restores (A wiki from before format 4, below) |
 | Format 3 | "this wiki's files are in format 3, and this Zonewiki serves format 4 only: stop the Zonewiki that serves it, if one does, take a snapshot of its folder and run Zonewiki 0.9's zonewiki format on it first" (`formatNotServed`) | Does that (A wiki from before format 4, below) |
 | Format 1 or 2, or no format file with a `.zone/secret_key` or a `.zone/imported` | "from Zonewiki 0.8 or older: this release doesn't open such a wiki, and there is no upgrade: it runs on with Zonewiki 0.8", and that an archive of it is no way in either; without the file, also to restore it where it was lost (`formatNotServed`) | Runs it on with 0.8, whose files the refusal leaves as they were |
-| `.zone/adopt.json` is there (or can't be looked for): Zonewiki 0.9.0 was cut off in an adopt | "an adopt by Zonewiki 0.9.0 was cut off … with Zonewiki 0.9.0, run `zonewiki space adopt` again with that key, the entries (each with a +) and the title that file says, then start this one" (`AdoptCutOffIn`; every command that opens the wiki, `TestStartRefusesCutAdopt`) | Does that, or finishes it by hand (An adopt 0.9.0 left, below) |
 | 0.8's journal of its move into `spaces/` (`.zone/spaces-move.json`), whatever the format | "was cut off … only Zonewiki 0.8 finishes it", and that there is no upgrade (`cutOffMove`) | Starts 0.8, which finishes the move and runs the wiki on |
 | A newer format | "which a newer Zonewiki wrote … start the newer Zonewiki" | Starts that one, or restores |
 | No format file and files in the folder | "holds files (…) but isn't a wiki yet": `--init` makes it one (A new wiki, above), a wiki of an older Zonewiki has no upgrade | Decides which it is |
@@ -1309,34 +1306,6 @@ Each says what to do; the commands (`user`, `group`, `space`, `config`, `export`
 | `.zone/repos` unreadable or malformed | Refuses the scan (A repository per space, above) | Mends it |
 
 Not a refusal: a listed space with no repository fails alone; a root entry that is no space's place, and a repository no space lists, are said in the log and left as they are (A repository per space, above).
-
-#### An adopt 0.9.0 left
-
-Zonewiki 0.9.0 kept a journal of a running adopt, `.zone/adopt.json`, and moved the adopted folder into `.zone/archive/adopted/`.
-Cut off in between, that folder may lie in the archive alone, so nothing may be made, written or deleted at its key: a start refuses, and changes nothing, while `adopt.json` is there.
-The best way is 0.9.0's own: run its `zonewiki space adopt` again with the key, the entries (each with a `+`: `+alice:owns`) and the title (`--title`) that `adopt.json` says, which finishes the adopt, then start this release.
-By hand, with Zonewiki stopped and a copy of the whole folder taken first, `key` in `adopt.json` says which space it is:
-
-1. The adopt is finished where a made or private space has its file (`.zone/spaces/dev`, `.zone/spaces/~alice/journal`).
-   A personal space (`~/alice/home`) never has one: it is finished where its line in `.zone/repos` says `adopt` and its folder is there.
-   Then only move `.zone/adopt.json` and `.zone/adopt/` out of the wiki's folder, and start.
-   In doubt it isn't finished: where nothing lies at the space's place, never move only these two, as the archive may hold the only copy, and a new space of that name deleted for good would take it along.
-2. Else the folder as it was is the one `archive` in `adopt.json` names, or, where nothing is there, the one at the space's place.
-   Move it out of the wiki's folder.
-3. Move away whatever is still at the space's place, take the space's line, if it has one, out of `.zone/repos`, and move `.zone/adopt.json` and `.zone/adopt/` out too.
-4. Before Zonewiki is started again (a start would make a personal space anew), adopt the folder of step 2 from where it is now (Adopting a repository, above), with the entries, each with a `+`, and the title that `adopt.json` says.
-
-What 0.9.0 left, by how far it had come, and which step finishes it (`TestAdopt090CutOffFinishedByHand`):
-
-| Cut off | `step` in `adopt.json` | The folder as it was | At the space's place | By hand |
-|---------|------------------------|----------------------|----------------------|---------|
-| in its stage | `stage` | at the space's place | the folder itself | 2 to 4 |
-| in its switch, before the first rename | `switch` | at the space's place | the folder itself | 2 to 4 |
-| in its switch, later | `switch` | in the archive | nothing, or 0.9.0's copy | 2 to 4 |
-| a personal space, its line written | `switch` | in the archive | the space, whole | 1 |
-| after the space's file | `switch` | in the archive | the space, whole | 1 |
-
-Move away, never delete, a folder at a space's place: someone may have written there since.
 
 ### A wiki from before format 4
 

@@ -222,9 +222,8 @@ func (r *adoptRun) refuse(word, text string, args ...any) {
 
 // checkWiki: the store and format rows, each found added to r.refused,
 // failing closed: the git store's build, no import that didn't finish, no
-// other store's wiki, a format served (store.FormatRefusalIn, and a wiki
-// there at all) and no adopt 0.9.0 was cut off in (store.AdoptCutOffIn).
-// They read the wiki and write nothing, so they run
+// other store's wiki, and a format served (store.FormatRefusalIn, and a
+// wiki there at all). They read the wiki and write nothing, so they run
 // before adopt's lock.
 func (r *adoptRun) checkWiki(wk *wiki.Wiki) {
 	if wk.Store.KeptWhole() {
@@ -237,11 +236,9 @@ func (r *adoptRun) checkWiki(wk *wiki.Wiki) {
 			return
 		}
 	}
-	for _, check := range []func(string) error{store.FormatRefusalIn, store.AdoptCutOffIn} {
-		if err := check(r.data); err != nil {
-			r.refuse("format", "%v", err)
-			return
-		}
+	if err := store.FormatRefusalIn(r.data); err != nil {
+		r.refuse("format", "%v", err)
+		return
 	}
 	switch n, err := store.ReadFormatIn(r.data); {
 	case err != nil:

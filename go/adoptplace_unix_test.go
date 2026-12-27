@@ -456,7 +456,7 @@ func TestAdoptRecheckUnderTheLock(t *testing.T) {
 		"a folder there":  {"Dev/x.md", "x\n", "taken"},
 		"listed":          {".zone/repos", "dev\twrite\t" + adoptFrameCommit + "\n", "taken"},
 		"list unreadable": {".zone/repos", "dev\n", "taken"},
-		"0.9.0's adopt":   {".zone/adopt.json", "{}", "format"},
+		"an import begun": {store.ImportDirName + "/x", "x\n", "store"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir, getenv, _ := adoptPlaceWiki(t)
@@ -472,7 +472,6 @@ func TestAdoptRecheckUnderTheLock(t *testing.T) {
 			if _, err := os.Lstat(filepath.Join(dir, "dev")); !errors.Is(err, fs.ErrNotExist) || strings.Contains(adoptKindsRead(t, dir, ".zone/repos"), "\tadopt\t") {
 				t.Errorf("dev is in place (%v) or listed by adopt", err)
 			}
-			_ = os.Remove(filepath.Join(dir, ".zone", "adopt.json")) // the test's own
 			adoptStageLeftNothing(t, dir)
 		})
 	}
