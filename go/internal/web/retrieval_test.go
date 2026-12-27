@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/search"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -563,6 +564,44 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 	}
 }
 
+// A task's result in the browser: what it is, and the tab, the list and the
+// year of closed tasks its link opens. A page's has none of these.
+func TestASearchsTaskResultOpensItsTask(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, map[string]string{"main/a": "# Ay\n\nquokkalawn\n"})
+	wikitest.WithUsers(t, wk, "alice")
+	wikitest.RestartSearch(wk)
+	t.Cleanup(func() { wikitest.RestartSearch(wk) })
+	alice := access.AsUser("alice")
+	var task *access.Task
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		task = wikitest.NewTask(ph, t, wk, "alice", "Mow the quokkalawn", true)
+	})
+	for _, done := range []bool{false, true} {
+		tab, status := "open", "open"
+		if done {
+			tab, status = "closed", "done"
+			data := jsonobj.Obj{}
+			data.Set("completed", true)
+			if _, err := wk.Tasks.UpdateTask(alice, task.ID, data, ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ref := tasksyntax.ListRef(task.Owner, task.List)
+		results := map[any]M{}
+		for _, r := range web(wk).doSearch(&shared.Req{User: alice}, "quokkalawn", false, 10, false) {
+			results[r["type"]] = r
+		}
+		r := results["task"]
+		if want := tasksyntax.TaskHref(task.ID, tab, ref, ""); r["href"] != want || r["task_id"] != task.ID || r["status"] != status || r["list"] != ref || r["year"] != nil {
+			t.Errorf("done %v: %v, want the link %s", done, r, want)
+		}
+		if p := results[nil]; p["href"] != "/page/main/a?hl=quokkalawn" || p["task_id"] != nil || p["list"] != nil {
+			t.Errorf("the page's result: %v", p)
+		}
+	}
+}
+
 // A page's sections say its tasks' titles in place of its [[task:…]], as its
 // own doc does, so they are made anew with it when a task changes: a section
 // is found by the title its task has now, and by none it had, whether the
@@ -602,6 +641,8 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 		}
 		if got := opens(now); !strings.HasSuffix(got, "#garden") {
 			t.Errorf("%s: the result for %q opens %s, want the section that says it", when, now, got)
+		} else if want := "/page/main/plan?hl=" + now + "#garden"; got != want {
+			t.Errorf("%s: the result for %q opens %s, want %s, which marks the word", when, now, got, want)
 		}
 		for _, q := range before {
 			if got := sections(q); slices.Contains(got, "main/plan#garden") || slices.Contains(got, "main/plan") {

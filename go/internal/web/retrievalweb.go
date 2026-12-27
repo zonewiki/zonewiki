@@ -22,8 +22,6 @@ import (
 // doSearch: search results for the browser, at most limit. unlinked keeps
 // only pages no other page links to (the search modal's "Unlinked only"),
 // no tasks; quicknote only notes (Notes page's filter).
-//
-//zone:complex 27
 func (sv *Server) doSearch(rq *shared.Req, raw string, unlinked bool, limit int, quicknote bool) []M {
 	results := []M{}
 	if strings.TrimSpace(raw) == "" {
@@ -32,32 +30,7 @@ func (sv *Server) doSearch(rq *shared.Req, raw string, unlinked bool, limit int,
 	q := textsearch.ParseQuery(raw)
 	text := q.RankingText()         // what excerpts mark: the words, without operators
 	sv.wk.Pages.LastCommitsSoon(rq) // who changed the pages last, while the search ranks (WhoChanged)
-	var tests []func(*search.SearchDoc) bool
-	if unlinked {
-		linked := map[string]bool{}
-		for slug, n := range sv.wk.Pages.AllBacklinkCounts(rq) {
-			if n > 0 {
-				linked[slug] = true
-			}
-		}
-		tests = append(tests, func(d *search.SearchDoc) bool { return !d.IsTask() && !linked[d.Slug] })
-	}
-	if quicknote {
-		tests = append(tests, func(d *search.SearchDoc) bool { return !d.IsTask() && sv.wk.Access.InQuicknote(rq.User, d.Slug) })
-	}
-	hidden := sv.wk.Search.DocHider(rq)
-	tests = append(tests, func(d *search.SearchDoc) bool { return !hidden(d) })
-	var keep func(*search.SearchDoc) bool
-	if tests != nil {
-		keep = func(d *search.SearchDoc) bool {
-			for _, t := range tests {
-				if !t(d) {
-					return false
-				}
-			}
-			return true
-		}
-	}
+	keep := sv.docsToFind(rq, unlinked, quicknote)
 	docs := sv.wk.Search.RankedDocs(q, sv.wk.Search.SearchIndex(rq), keep, limit)
 	slugs := map[string]bool{}
 	for _, d := range docs {
@@ -72,54 +45,85 @@ func (sv *Server) doSearch(rq *shared.Req, raw string, unlinked bool, limit int,
 		by = sv.wk.Pages.WhoChanged(rq)
 	}
 	for _, d := range docs {
-		var section *search.SearchDoc
 		body, ok := d.Body(sv.wk.Search)
 		if !ok {
 			continue // the page is gone
 		}
-		excerptOf := body
-		if !d.IsTask() {
-			if section = sections[d.Slug]; section != nil {
-				sectionBody, _ := section.Body(sv.wk.Search)
-				excerptOf = strings.TrimSpace(section.Heading(sv.wk.Search) + "\n" + sectionBody)
-			}
-		}
-		meta, sign := sv.wk.Search.ResultMeta(d, names, by)
-		r := M{"slug": d.Slug, "title": d.Title, "excerpt": htmlOf(textsearch.Excerpt(excerptOf, text)),
-			"meta": meta, "sign": sign}
+		var r M
 		if d.IsTask() {
-			r["type"], r["task_id"], r["status"] = "task", d.TaskID(), d.TaskStatus()
-			if d.TaskYear(sv.wk.Search) != "" {
-				r["year"] = d.TaskYear(sv.wk.Search)
-			}
-			tab := "open"
-			if d.TaskStatus() == "done" {
-				tab = "closed"
-			}
-			t := d.Task()
-			list := tasksyntax.TaskListRef(&t, names)
-			if list != "" {
-				r["list"] = list
-			}
-			r["href"] = tasksyntax.TaskHref(d.TaskID(), tab, list, d.TaskYear(sv.wk.Search))
+			r = sv.taskResult(d, body, text, names)
 		} else {
-			href := mdtext.PathURL("page", d.Slug)
-			// The page highlights what matched (js/search.js); before the #anchor.
-			if words := textsearch.MatchedWords(body, text, 10); len(words) > 0 {
-				hl := make([]string, len(words))
-				for i, w := range words {
-					hl[i] = "hl=" + url.QueryEscape(w)
-				}
-				href += "?" + strings.Join(hl, "&")
-			}
-			if section != nil {
-				href += section.Anchor(sv.wk.Search)
-			}
-			r["href"] = href
+			r = sv.pageResult(d, sections[d.Slug], body, text)
 		}
+		r["slug"], r["title"] = d.Slug, d.Title
+		r["meta"], r["sign"] = sv.wk.Search.ResultMeta(d, names, by)
 		results = append(results, r)
 	}
 	return results
+}
+
+// docsToFind: which docs a search of rq's user finds: none hidden from
+// them (DocHider), and of the rest what doSearch's unlinked and quicknote
+// say.
+func (sv *Server) docsToFind(rq *shared.Req, unlinked, quicknote bool) func(*search.SearchDoc) bool {
+	linked := map[string]bool{}
+	if unlinked {
+		for slug, n := range sv.wk.Pages.AllBacklinkCounts(rq) {
+			linked[slug] = n > 0
+		}
+	}
+	hidden := sv.wk.Search.DocHider(rq)
+	return func(d *search.SearchDoc) bool {
+		if unlinked && (d.IsTask() || linked[d.Slug]) {
+			return false
+		}
+		if quicknote && (d.IsTask() || !sv.wk.Access.InQuicknote(rq.User, d.Slug)) {
+			return false
+		}
+		return !hidden(d)
+	}
+}
+
+// taskResult: what doSearch's result for the task d says that a page's
+// doesn't, its text body's excerpt around the words of text, and the link
+// that opens it in its tab, its list (of names, the lists the asker sees)
+// and, one of an earlier year, its year.
+func (sv *Server) taskResult(d *search.SearchDoc, body, text string, names map[string]wiki.ListInfo) M {
+	t := d.Task()
+	tab, list, year := "open", tasksyntax.TaskListRef(&t, names), d.TaskYear(sv.wk.Search)
+	if d.TaskStatus() == "done" {
+		tab = "closed"
+	}
+	r := M{"excerpt": htmlOf(textsearch.Excerpt(body, text)), "type": "task", "task_id": d.TaskID(), "status": d.TaskStatus(),
+		"href": tasksyntax.TaskHref(d.TaskID(), tab, list, year)}
+	if list != "" {
+		r["list"] = list
+	}
+	if year != "" {
+		r["year"] = year
+	}
+	return r
+}
+
+// pageResult: the excerpt and the link of doSearch's result for the page d,
+// whose text is body: of its section that matches text best, nil for none
+// (BestSections). The page highlights what matched (hl=, js/search.js).
+func (sv *Server) pageResult(d, section *search.SearchDoc, body, text string) M {
+	excerptOf, anchor := body, ""
+	if section != nil {
+		sectionBody, _ := section.Body(sv.wk.Search)
+		excerptOf = strings.TrimSpace(section.Heading(sv.wk.Search) + "\n" + sectionBody)
+		anchor = section.Anchor(sv.wk.Search)
+	}
+	href := mdtext.PathURL("page", d.Slug)
+	if words := textsearch.MatchedWords(body, text, 10); len(words) > 0 {
+		hl := make([]string, len(words))
+		for i, w := range words {
+			hl[i] = "hl=" + url.QueryEscape(w)
+		}
+		href += "?" + strings.Join(hl, "&") // before the #anchor
+	}
+	return M{"excerpt": htmlOf(textsearch.Excerpt(excerptOf, text)), "href": href + anchor}
 }
 
 // relatedSection: the "Related" section, the pages most similar in
