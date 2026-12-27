@@ -895,7 +895,7 @@ func userLine(u *wiki.User) string {
 	return "  " + u.Name + " (" + strings.Join(facts, ", ") + ")"
 }
 
-//zone:complex 32
+// configMain: zonewiki config check, set and unset (docs/spec/users.md).
 func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if store.IsHelp(firstOf(args)) {
 		fmt.Fprintln(stdout, configUsage)
@@ -915,52 +915,81 @@ func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin 
 	if err != nil {
 		return fail("%v", err)
 	}
-	switch args[0] {
-	case "check":
+	if args[0] == "check" {
 		s, err := people.LoadSettings(f)
 		if err != nil {
 			return fail("%v", err)
 		}
 		showSettings(stdout, f, s)
-	case "set", "unset":
-		key := args[1]
-		// A password and the MCP tokens are a user's; before the naming, the
-		// way to one is naming the wiki, which also ends its password.
-		way := map[string]string{"password": "zonewiki user passwd NAME", "mcp-token": "zonewiki user token NAME",
-			"mcp-read-token": "zonewiki user token NAME --read"}[key]
-		if len(f.Users) == 0 {
-			way = "name the wiki: zonewiki user add NAME"
-		}
-		switch {
-		case key == "password" && args[0] == "set":
-			return fail("the password is a user's: %s", way)
-		case (key == "mcp-token" || key == "mcp-read-token") && args[0] == "set":
-			return fail("an MCP token is a user's: %s", way)
-		case key == "no-login" && args[0] == "set":
-			// Of 0.8, read no more: set, it would change nothing (SaveConfig drops it).
-			return fail("no-login is ignored: a named wiki asks for a sign-in, but where ZONE_PUBLIC=view (or edit) lets " +
-				"visitors read (or edit) its main space without one; one not named yet shows only its setup page: name it there " +
-				"in the browser, or by zonewiki user add NAME (its first user, an admin).")
-		case key == "password" && len(f.Users) == 0:
-			// Unset, it would leave the next start's naming to whoever comes first.
-			return fail("the wiki's password stays until the wiki is named: zonewiki user add NAME (that ends the password)")
-		case !people.KnownKey(key):
-			return fail("%q isn't a setting Zonewiki knows.", key)
-		}
-		if args[0] == "set" {
-			value := strings.Join(args[2:], " ")
-			if strings.ContainsAny(value, "\r\n") {
-				return fail("a value is one line.")
-			}
-			f.Set("", key, value)
-		} else {
-			f.Unset("", key)
-		}
-		if err := wk.Spaces.SaveConfig(f); err != nil {
-			return fail("%v", err)
-		}
+		return 0
+	}
+	if args[0] == "set" {
+		err = configSet(f, args[1], strings.Join(args[2:], " "))
+	} else {
+		err = configUnset(f, args[1])
+	}
+	if err == nil {
+		err = wk.Spaces.SaveConfig(f)
+	}
+	if err != nil {
+		return fail("%v", err)
 	}
 	return 0
+}
+
+// configSet: zonewiki config set key value, in f; or why it can't be set.
+func configSet(f *settingsfile.File, key, value string) error {
+	if err := setRefused(f, key); err != nil {
+		return err
+	}
+	if strings.ContainsAny(value, "\r\n") {
+		return fmt.Errorf("a value is one line.")
+	}
+	f.Set("", key, value)
+	return nil
+}
+
+// configUnset: zonewiki config unset key, in f; or why it can't be unset.
+func configUnset(f *settingsfile.File, key string) error {
+	if key == "password" && len(f.Users) == 0 {
+		// Unset, it would leave the next start's naming to whoever comes first.
+		return fmt.Errorf("the wiki's password stays until the wiki is named: zonewiki user add NAME (that ends the password)")
+	}
+	if !people.KnownKey(key) {
+		return unknownKey(key)
+	}
+	f.Unset("", key)
+	return nil
+}
+
+// setRefused: why config set doesn't set key, whatever the value: it is a
+// user's (and the way to set it there), read no more, or no setting.
+func setRefused(f *settingsfile.File, key string) error {
+	// A password and the MCP tokens are a user's; before the naming, the
+	// way to one is naming the wiki, which also ends its password.
+	way := map[string]string{"password": "zonewiki user passwd NAME", "mcp-token": "zonewiki user token NAME",
+		"mcp-read-token": "zonewiki user token NAME --read"}[key]
+	if len(f.Users) == 0 {
+		way = "name the wiki: zonewiki user add NAME"
+	}
+	switch {
+	case key == "password":
+		return fmt.Errorf("the password is a user's: %s", way)
+	case key == "mcp-token" || key == "mcp-read-token":
+		return fmt.Errorf("an MCP token is a user's: %s", way)
+	case key == "no-login":
+		// Of 0.8, read no more: set, it would change nothing (SaveConfig drops it).
+		return fmt.Errorf("no-login is ignored: a named wiki asks for a sign-in, but where ZONE_PUBLIC=view (or edit) lets " +
+			"visitors read (or edit) its main space without one; one not named yet shows only its setup page: name it there " +
+			"in the browser, or by zonewiki user add NAME (its first user, an admin).")
+	case !people.KnownKey(key):
+		return unknownKey(key)
+	}
+	return nil
+}
+
+func unknownKey(key string) error {
+	return fmt.Errorf("%q isn't a setting Zonewiki knows.", key)
 }
 
 func firstOf(args []string) string {
