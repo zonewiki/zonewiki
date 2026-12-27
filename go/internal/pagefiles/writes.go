@@ -88,11 +88,10 @@ func NotCommitted(err error) error {
 // LandingLeft: what the landings that failed with an error left, each
 // branch of a joined one read by itself (LandingLeftBy).
 type LandingLeft struct {
-	InPart       bool // taken back in part (storage.ErrTakeBack)
+	InPart       bool // taken back in part (storage.ErrTakeBack), or made in some of its places only (MadeInPart)
 	NotCommitted bool // placed, its commit failed
 	NotMade      bool // a change not made (a WriteError not written)
 	PutBack      bool // some of its files changed before its commit (storage.ErrPutBack), beside InPart
-	MadeInPart   bool // made in some of its places only (MadeInPart), beside NotCommitted
 }
 
 // LandingLeftBy: the LandingLeft of err. What a change not made wraps is
@@ -102,7 +101,7 @@ func LandingLeftBy(err error) LandingLeft {
 	var walk func(err error)
 	walk = func(err error) {
 		we, isWrite := err.(*WriteError)
-		left.MadeInPart = left.MadeInPart || isWrite && we.inPart
+		left.InPart = left.InPart || isWrite && we.inPart
 		switch {
 		case err == nil:
 			return

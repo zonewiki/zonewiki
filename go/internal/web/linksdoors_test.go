@@ -483,7 +483,7 @@ func TestLinksDoorsUncommittedMoveSaysOldCopyToo(t *testing.T) {
 			aside := d.wk.Store.StatePath("aside")
 			wikitest.AfterSequenceGain(d.wk, func() error { return errors.Join(os.RemoveAll(aside), os.WriteFile(aside, nil, 0o600)) })
 			w = d.do("alice", "POST", c.post+d.rel(key, inner), form)
-			want := savedNotCommitted + " Moved: its old copy at “" + d.rel(key, inner) + "” is taken away at Zonewiki's next start."
+			want := savedInPart + " Moved: its old copy at “" + d.rel(key, inner) + "” is taken away at Zonewiki's next start."
 			if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusInternalServerError || got != want {
 				t.Errorf("answers %d %q %q, want 500 %q", w.Code, w.Header().Get("Location"), got, want)
 			}
@@ -510,7 +510,7 @@ func TestLinksDoorsMoveWhoseRecordIsLostSaysTheOldCopyIsUntold(t *testing.T) {
 		}
 		named := said("“" + d.rel("dev", "c") + "”")
 		if locked {
-			if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusInternalServerError || got != savedNotCommitted+" "+named {
+			if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusInternalServerError || got != savedInPart+" "+named {
 				t.Errorf("uncommitted: answers %d %q %q, want 500 and both", w.Code, w.Header().Get("Location"), got)
 			}
 			continue
@@ -615,6 +615,19 @@ func TestLinksDoorsMoveNotCommittedIsSaidSo(t *testing.T) {
 				t.Errorf("%s: the new page: %q", action, d.text(c.key, c.to))
 			}
 		}
+	}
+	// A new note's script reads the words from JSON.
+	d := linksDoorsWiki(t, nil)
+	storetest.GitOn(t, d.wk.Store)
+	wikitest.AtNextCommit(d.wk, func() {
+		if err := linksDoorsLockGit(d, d.rel("~alice", "")); err != nil {
+			t.Error(err)
+		}
+	})
+	w := d.do("alice", "POST", "/api/notes", url.Values{"title": {"Fern"}})
+	var got map[string]string
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != http.StatusInternalServerError || got["error"] != savedNotCommitted {
+		t.Errorf("a new note: %d %s", w.Code, w.Body)
 	}
 }
 

@@ -303,7 +303,7 @@ func TestImportAsksTheLinkBeforeTheHome(t *testing.T) {
 	}
 	p.Index.Slug = "dev/v/index"
 	_, err = ss.ImportOp(ph, alice, "dev/v", p, moveVaultFiles, "", "")
-	if _, _, gone := ss.PageStore().Read(context.Background(), p.Index.Slug); !homeThere() || gone == nil || !pagefiles.LandingLeftBy(err).MadeInPart {
+	if _, _, gone := ss.PageStore().Read(context.Background(), p.Index.Slug); !homeThere() || gone == nil || !pagefiles.LandingLeftBy(err).InPart {
 		t.Errorf("the home not committed (there %t), the import: %v, %v; want it made in part", homeThere(), gone, err)
 	}
 }

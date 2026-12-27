@@ -268,7 +268,7 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 		if failed && p.Loses() { // noted left with the failed gain: the intent kept, for an admin
 			s.Stopped, s.ended = true, true
 			oplog.Logf("a sequence %s: a write failed, so its part in the store %q, which takes files away, was left: its intent kept for an admin", in.f.ID, p.Key)
-			return beside(fmt.Errorf("a sequence's write failed, so its part in the store %q, which takes files away, was not landed", p.Key), held)
+			return stoppedAt(p.Key, held)
 		}
 		var d storage.Landed
 		err := error(nil)
@@ -320,6 +320,17 @@ func beside(err error, held []error) error {
 		return err
 	}
 	return errors.Join(append([]error{err}, held...)...)
+}
+
+// stoppedAt: landParts' answer where a write failed before its part in the
+// store key, which takes files away and isn't landed: made in part where a
+// part before it isn't committed either (held).
+func stoppedAt(key storage.StoreKey, held []error) error {
+	said := fmt.Sprintf("a sequence's write failed, so its part in the store %q, which takes files away, was not landed", key)
+	if len(held) == 0 {
+		return errors.New(said)
+	}
+	return pagefiles.MadeInPart(said, errors.Join(held...))
 }
 
 // landRested: p landed, refused as changed (storage.ErrChanged) where a

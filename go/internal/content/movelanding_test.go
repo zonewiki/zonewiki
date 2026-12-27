@@ -3,6 +3,7 @@ package content
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -268,5 +270,61 @@ func TestAMoveRepointsAnotherPlacesTaskFileAfterItsLeftover(t *testing.T) {
 	}
 	if !strings.Contains(moveLandingDevList(t, cn), "[[/main/x9]]") {
 		t.Error("dev's task link isn't re-pointed")
+	}
+}
+
+// A note moved to another store, or appended to a page there, whose commit
+// there failed and whose old copy changed meanwhile, so that it stays, is
+// made in part and not committed, never made: with a task there, whose link
+// to the note the landing re-points, as without.
+func TestAMoveAcrossStoresNotCommittedWithItsOldCopyLeftIsSaidSo(t *testing.T) {
+	if storetest.KeptWhole() {
+		t.Skip("the wiki kept in another store")
+	}
+	const note = "~/alice/home/2026-01-02_10-00-00_idea"
+	alice := access.AsUser("alice")
+	for name, do := range map[string]func(ph shared.PagesHeld, cn *Content) error{
+		"moved": func(ph shared.PagesHeld, cn *Content) error {
+			_, _, err := cn.RenamePageOp(ph, alice, note, "dev/idea", "", yesTo(cn, alice, note, "dev/idea"))
+			return err
+		},
+		"appended": func(ph shared.PagesHeld, cn *Content) error {
+			_, _, _, err := cn.AppendQuicknote(ph, alice, note, "dev/x", "Idea", "", appendYesTo(cn, alice, note, "dev/x", "Idea"))
+			return err
+		},
+	} {
+		for _, task := range []bool{false, true} {
+			cn := testContent(t, map[string]string{note: "# Idea\n", "dev/x": "# X\n", "main/x": "# X\n"})
+			cn.SplitStores([]storage.StoreKey{"main", "dev", "~/alice/home"})
+			storetest.GitOn(t, cn.Store)
+			accesstest.Groups(t, cn.Access, nil, "alice:dev")
+			const tasks = "dev/_tasks/tasks.json"
+			if task {
+				tagRenameKeptTask(t, cn, tasks, "See [[/"+note+"]]")
+			}
+			across := false
+			cn.Steps = func(step store.Step, _ store.Landing) error {
+				switch {
+				case step == store.StepIntent:
+					across = true
+				case step == store.StepCommit && across:
+					return errors.New("no commit")
+				case step == store.StepPart:
+					cn.Steps = nil
+					return os.WriteFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(note)+".md"), []byte("# By hand\n"), 0o600)
+				}
+				return nil
+			}
+			err := do(sharedtest.HoldPages(t, cn), cn)
+			if left := pagefiles.LandingLeftBy(err); !left.InPart || !left.NotCommitted {
+				t.Errorf("%s, a task %t: %v; want it made in part, not committed", name, task, err)
+			}
+			if got := moveLandingFile(cn, note+".md"); got != "# By hand\n" {
+				t.Errorf("%s: the note holds %q, want it left", name, got)
+			}
+			if got := moveLandingFile(cn, tasks); task && (got == "" || strings.Contains(got, note)) {
+				t.Errorf("%s: the task's link isn't re-pointed: %s", name, got)
+			}
+		}
 	}
 }

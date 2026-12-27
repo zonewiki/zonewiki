@@ -132,7 +132,8 @@ func (pg *Pages) replaceChecks(ph shared.PagesHeld, user access.Asker, w PagesWr
 // words; any other failure is MadeInPart's, saying the same (and, where
 // left[0]'s pages are written all the same, what err says of them: not
 // committed, they are the asker's drafts, which the asker's next save of
-// them commits; a call again finds nothing to replace in them).
+// them commits; a call again finds nothing to replace in them). Where
+// those are the last, all is in place: err's own, not MadeInPart's.
 func replacedInPart(done, left []storage.StoreKey, err error) error {
 	if len(done) == 0 {
 		return err
@@ -148,6 +149,9 @@ func replacedInPart(done, left []storage.StoreKey, err error) error {
 			msg += ": those pages are kept as your drafts, committed under your name by the next save of them"
 		}
 		left = left[1:]
+		if at := pagefiles.LandingLeftBy(err); len(left) == 0 && !at.InPart && !at.PutBack {
+			return fmt.Errorf("%s: %w", msg, err)
+		}
 	}
 	if len(left) > 0 {
 		msg += fmt.Sprintf("; in %s nothing was written, and the same call again replaces there", storeNames(left))

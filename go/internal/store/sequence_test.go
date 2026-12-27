@@ -19,6 +19,7 @@ import (
 	"testing"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 )
 
@@ -545,6 +546,21 @@ func TestSequenceFailedGainStopsBeforeLosses(t *testing.T) {
 	st.Steps = nil
 	if log := finishStderr(t, func() { finishStart(t, st) }); !strings.Contains(log, `"main" left (`+whyGainFailed) || strings.Contains(log, "changed meanwhile") {
 		t.Errorf("log %q, want main's loss left as the only copy, not as changed", log)
+	}
+	// dev's commit failed too: said so beside what was left.
+	st, _, _, _ = routedStore(t)
+	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add p", Writes: []storage.Write{routedText(from, "png")}}); err != nil {
+		t.Fatal(err)
+	}
+	st.Steps = func(step Step, _ Landing) error {
+		if step == StepCommit {
+			return errors.New("no commit")
+		}
+		return nil
+	}
+	s, err = st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{{Rel: from}, put, routedText("dev/n.md", "# n\n")}}, sequenceSays(SequenceMove))
+	if !s.Stopped || !errors.Is(err, storage.ErrNotCommitted) || !pagefiles.LandingLeftBy(err).InPart {
+		t.Errorf("%+v, %v, want stopped, dev's gain not committed, made in part", s, err)
 	}
 }
 

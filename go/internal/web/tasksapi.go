@@ -124,7 +124,7 @@ func worstSaid(left pagefiles.LandingLeft) (said string, ok bool) {
 	switch {
 	case left.PutBack && left.InPart:
 		return putBackInPart, true
-	case left.InPart, left.MadeInPart, left.NotCommitted && left.NotMade: // a change not made beside one placed: saved in part
+	case left.InPart, left.NotCommitted && left.NotMade: // a change not made beside one placed: saved in part
 		return savedInPart, true
 	case left.NotCommitted:
 		return savedNotCommitted, true

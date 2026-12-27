@@ -79,7 +79,7 @@ func TestLandingLeftByReadsEachBranch(t *testing.T) {
 		{NothingWritten("it stopped", errors.Join(failed, back)), LandingLeft{NotMade: true}},
 		{fmt.Errorf("a move: %w", errors.Join(back, failed)), LandingLeft{InPart: true, NotCommitted: true}},
 		{errors.Join(failed, NothingWritten("it stopped", back)), LandingLeft{NotCommitted: true, NotMade: true}},
-		{MadeInPart("a sequence's rest waits", storage.ErrChanged), LandingLeft{NotCommitted: true, MadeInPart: true}},
+		{MadeInPart("a sequence's rest waits", storage.ErrChanged), LandingLeft{InPart: true, NotCommitted: true}},
 		{NotCommitted(errors.Join(failed, back, storage.ErrPutBack)), LandingLeft{InPart: true, NotCommitted: true, PutBack: true}},
 	} {
 		if left := LandingLeftBy(c.err); left != c.left {

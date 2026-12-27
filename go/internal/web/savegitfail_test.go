@@ -18,7 +18,9 @@ import (
 // stays its writer's: the next save, by another user and naming no hash,
 // commits it in its writer's name first, not in the other's. (Alice's
 // names the hash it rests on: one naming none would ask git first what
-// the page holds not in a version, and write nothing.)
+// the page holds not in a version, and write nothing.) The answer never
+// says it is saved, nor Reload theirs' whose commit fails: the editor keeps
+// its text (saveFailed). An auto-save makes no commit.
 func TestASaveGitFailsStaysItsWriters(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git's commands failing, and git's log")
 	wk := wikitest.New(t, nil)
@@ -27,7 +29,7 @@ func TestASaveGitFailsStaysItsWriters(t *testing.T) {
 	path := filepath.Join(wk.Store.Cfg.Data, "main/p.md")
 	wikitest.WritePage(t, wk, "main/p.md")
 	storetest.Commit(t, wk.Store, "", "Add p", path)
-	save := func(user, text, hash string) int {
+	save := func(user, text, hash string) *httptest.ResponseRecorder {
 		form := url.Values{"content": {text}, "file_hash": {hash}}
 		r := httptest.NewRequest("POST", "/edit/main/p", strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -35,7 +37,7 @@ func TestASaveGitFailsStaysItsWriters(t *testing.T) {
 		w := httptest.NewRecorder()
 		sv := web(wk)
 		underPagesLock(sv, sv.savePage)(w, withAsker(r, access.AsUser(user), ""))
-		return w.Code
+		return w
 	}
 	added, err := os.ReadFile(path)
 	if err != nil {
@@ -43,15 +45,25 @@ func TestASaveGitFailsStaysItsWriters(t *testing.T) {
 	}
 	realPath := os.Getenv("PATH")
 	wikitest.FailingGit(t, "")
-	if code := save("alice", "# P\n\nalice's line\n", mdtext.ContentHash(string(added))); code < 500 {
-		t.Fatalf("a save git fails answers %d", code)
+	if w := save("alice", "# P\n\nalice's line\n", mdtext.ContentHash(string(added))); w.Code < 500 || strings.TrimSpace(w.Body.String()) != "Internal Server Error" {
+		t.Fatalf("a save git fails answers %d %s", w.Code, w.Body)
 	}
 	t.Setenv("PATH", realPath)
-	if code := save("bob", "# P\n\nalice's line\n\nbob's line\n", ""); code != 302 {
-		t.Fatalf("bob's save answers %d", code)
+	if w := save("bob", "# P\n\nalice's line\n\nbob's line\n", ""); w.Code != 302 {
+		t.Fatalf("bob's save answers %d", w.Code)
 	}
 	if got := pageLog(t, wk); got != "bob:Update main/p|alice:Save main/p|Zonewiki:Add p" {
 		t.Errorf("p's log: %s", got)
+	}
+	wikitest.AtNextCommit(wk, func() {
+		if err := linksDoorsLockGit(&linksDoors{wk: wk}, "main"); err != nil {
+			t.Error(err)
+		}
+	})
+	sv := web(wk)
+	w := postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/p", "main/p", url.Values{"content": {"# P\n\nmine\n"}, "set_aside": {"1"}})
+	if text, err := os.ReadFile(path); err != nil || w.Code != 500 || strings.TrimSpace(w.Body.String()) != "Internal Server Error" || string(text) != "# P\n\nmine\n" {
+		t.Errorf("a text set aside whose commit fails: %d %s, p holds %q, %v", w.Code, w.Body, text, err)
 	}
 }
 

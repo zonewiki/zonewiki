@@ -191,12 +191,18 @@ func TestReplaceAcrossStoresRefusesAPageNamedTwice(t *testing.T) {
 }
 
 // A second store whose commit failed has its pages kept as the asker's
-// drafts, and says so.
+// drafts, and says so; made in part only where a store after it isn't
+// written.
 func TestReplaceAcrossStoresSecondUncommittedKeepsDrafts(t *testing.T) {
-	err := replacedInPart([]storage.StoreKey{"dev"}, []storage.StoreKey{"main"},
-		pagefiles.NotCommitted(fmt.Errorf("%w: a hook", storage.ErrNotCommitted)))
-	if msg := err.Error(); !strings.Contains(msg, "your drafts") {
-		t.Errorf("told %q", msg)
+	for _, left := range [][]storage.StoreKey{{"main"}, {"main", "ops"}} {
+		err := replacedInPart([]storage.StoreKey{"dev"}, left,
+			pagefiles.NotCommitted(fmt.Errorf("%w: a hook", storage.ErrNotCommitted)))
+		if msg := err.Error(); !strings.Contains(msg, "your drafts") {
+			t.Errorf("told %q", msg)
+		}
+		if at := pagefiles.LandingLeftBy(err); !at.NotCommitted || at.InPart != (len(left) > 1) {
+			t.Errorf("%q left: %+v", left, at)
+		}
 	}
 }
 

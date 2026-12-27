@@ -78,7 +78,7 @@ func TestChangesUndoUncommittedAndInPartSaysBoth(t *testing.T) {
 	wikitest.FailSequencePart(d.wk, "ops/o.md")
 	w := d.do("alice", "POST", "/changes/undo", form)
 	got := w.Body.String()
-	if w.Code != http.StatusInternalServerError || !strings.HasPrefix(got, savedNotCommitted+" Undone: ") || !strings.Contains(got, "isn't finished yet") {
+	if w.Code != http.StatusInternalServerError || !strings.HasPrefix(got, savedInPart+" Undone: ") || !strings.Contains(got, "isn't finished yet") {
 		t.Errorf("answers %d %q %q, want 500, not committed and unfinished", w.Code, w.Header().Get("Location"), got)
 	}
 	r, shown := httptest.NewRequest("POST", "/changes/undo", nil), httptest.NewRecorder()
@@ -107,7 +107,7 @@ func TestTagRenameUncommittedAndInPartSaysBoth(t *testing.T) {
 	}
 	wikitest.FailSequencePart(d.wk, "ops/o.md")
 	w := d.do("alice", "POST", "/tasks/rename", url.Values{"tag": {"old"}, "new_name": {"new"}})
-	want := savedNotCommitted + " " + pages.TagRenamedInPartSaid("later", false, 0) + "."
+	want := savedInPart + " " + pages.TagRenamedInPartSaid("later", false, 0) + "."
 	if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusInternalServerError || got != want {
 		t.Errorf("answers %d %q %q, want 500 %q", w.Code, w.Header().Get("Location"), got, want)
 	}

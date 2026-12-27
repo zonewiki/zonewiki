@@ -349,7 +349,7 @@ func TestMadeInPartWriteUncommittedBesideAPageLeftIsSaved(t *testing.T) {
 		return storage.Landed{Written: d.Written}, errors.Join(err, madeInPartErr{storage.ErrChanged}, madeInPartErr{storage.ErrNotCommitted})
 	}
 	err := durableMovesWrite(f, []*Task{task("x", taskmodel.UserOwner("alice"), "")}, nil)
-	if !errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, ErrChanged) {
-		t.Errorf("answered %v, want not committed", err)
+	if !errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, ErrChanged) || errors.As(err, new(madeInPartErr)) {
+		t.Errorf("answered %v, want not committed, nor made in part", err)
 	}
 }

@@ -326,16 +326,30 @@ func TestSequenceWaitsUnnotedReadsTheIntentBack(t *testing.T) {
 
 // A note that fails (intent.json made a folder) after a gain whose
 // MayFail write failed: the intent doesn't read back, so the loss after
-// it is told Unknown (can't be told), never as nothing kept.
+// it is told Unknown (can't be told), never as nothing kept; a gain not
+// committed either is said so too.
 func TestSequenceWaitsUnnotedAfterAFailedMayFail(t *testing.T) {
 	t.Parallel()
+	for _, failed := range []error{nil, errors.New("no commit")} {
+		sequenceWaitsUnnotedAfterAFailedMayFail(t, failed)
+	}
+}
+
+// sequenceWaitsUnnotedAfterAFailedMayFail: the same, dev's commit failing
+// with failed (nil: made).
+func sequenceWaitsUnnotedAfterAFailedMayFail(t *testing.T, failed error) {
+	t.Helper()
 	st, main, _, _ := routedStore(t)
 	const from, to = "main/_uploads/p.png", "dev/_uploads/p.png"
 	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add p", Writes: []storage.Write{routedText(from, "png")}}); err != nil {
 		t.Fatal(err)
 	}
+	at := StepTell
+	if failed != nil {
+		at = StepCommit
+	}
 	st.Steps = func(step Step, _ Landing) error {
-		if step != StepTell {
+		if step != at {
 			return nil
 		}
 		st.Steps = nil
@@ -343,12 +357,15 @@ func TestSequenceWaitsUnnotedAfterAFailedMayFail(t *testing.T) {
 		if err := os.Remove(filepath.Join(dir, "intent.json")); err != nil {
 			return err
 		}
-		return os.MkdirAll(filepath.Join(dir, "intent.json", "x"), 0o700)
+		return errors.Join(os.MkdirAll(filepath.Join(dir, "intent.json", "x"), 0o700), failed)
 	}
 	put := storage.Write{Rel: to, Size: 3, MayFail: true, Body: func(w io.Writer) error { _, err := w.Write([]byte("png!")); return err }}
 	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{{Rel: from}, put, routedText("dev/n.md", "# n\n")}}, sequenceSays(SequenceMove))
 	if !pagefiles.WrittenAnyway(err) || s.Stopped || !slices.Equal(s.Unknown, []storage.StoreKey{"main"}) {
 		t.Errorf("%+v, %v, want main's loss unknown, made in part", s, err)
+	}
+	if errors.Is(err, storage.ErrNotCommitted) != (failed != nil) {
+		t.Errorf("dev's commit failed (%v), told %v", failed, err)
 	}
 	if sequenceFile(main, from) != "png" {
 		t.Error("the upload must stay in main")

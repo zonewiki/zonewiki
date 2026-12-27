@@ -125,7 +125,7 @@ def test_no_note_in_a_full_wiki(page, wiki, monkeypatch):
 
 
 def test_a_note_git_fails_says_so(page, wiki):
-    """A commit git refuses (its branch locked): an alert says the note wasn't saved."""
+    """A commit git refuses (its branch locked): an alert says the note is saved, not committed, and it is there."""
     lock = wiki.branch_lock(layout.own(settings.TEST_USER))   # a new note goes into her own space
     page.goto("/page/main/index")
     page.keyboard.press("c")
@@ -135,7 +135,8 @@ def test_a_note_git_fails_says_so(page, wiki):
     page.once("dialog", lambda d: (said.append(d.message), d.accept()))
     with page.expect_event("dialog"):
         page.locator("#new-note-title").press("Enter")
-    assert said[0] == "Not saved: Zonewiki couldn\u2019t write the note (its log says why)."
+    assert said[0] == "Saved, but not committed to the history (Zonewiki's log says why)."
+    assert len(list((wiki.root / layout.own(settings.TEST_USER)).glob("*_idea.md"))) == 1
     expect(page).to_have_url(re.compile(r"/page/main/index$"))
     lock.unlink()
 

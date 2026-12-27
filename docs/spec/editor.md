@@ -120,7 +120,7 @@ renaming, an uploaded file and tasks made from lines are commits of their own.
 Ctrl+S does the same as Done.
 When the save is refused or its commit fails (a git that fails keeps the text as its writer's draft), the editor stays open with the text as it is, and a banner above it says "⚠ Not saved:" with the refusal's words, or "Zonewiki couldn't write the page (its log says why).", then "Your text is still here."; Done tries again. A section's Done says the same.
 Done with no answer (the network gone, or none within 30 seconds) is the same: the editor stays, the banner says "Zonewiki couldn’t be reached.", never a form posted on its own that leaves the page unconfirmed; so does Enter on a wikilink.
-A new note whose write or commit fails says "Not saved: Zonewiki couldn't write the note (its log says why)." in an alert, as a full wiki says "The wiki is full".
+A new note whose write fails says "Not saved: Zonewiki couldn't write the note (its log says why)." in an alert, as a full wiki says "The wiki is full"; one written whose commit fails says "Saved, but not committed to the history (Zonewiki's log says why)." there, and is among the notes.
 
 ### Auto-save on navigate away
 

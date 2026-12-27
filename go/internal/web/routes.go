@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
@@ -95,9 +96,16 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 	})
 }
 
-// apiNewNote: a new note titled by the form's title; answers its slug.
+// apiNewNote: a new note titled by the form's title; answers its slug. One
+// saved and not committed says so as {"error": …}, which its script shows (a
+// 500's plain text it doesn't: whyNot in js/pagewrite.js).
 func (sv *Server) apiNewNote(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	slug, err := sv.wk.Pages.CreateQuicknote(ph, userOf(r), r.PostFormValue("title"), nil, "")
+	if said, ok := landingSaid(err); ok {
+		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+		writeJSON(w, http.StatusInternalServerError, M{"error": said})
+		return
+	}
 	if pe, ok := refusal.RefusalOf(err); ok {
 		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
 		return

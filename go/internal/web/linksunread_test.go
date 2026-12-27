@@ -394,9 +394,9 @@ func TestNothingChangedIsSaidOnlyWhereItIsTrue(t *testing.T) {
 		"another's draft not committed first": {failed(pagefiles.NotCommittedFirst("a draft", uncommitted)), nothing},
 		"a list unread beside":                {failed(errors.Join(uncommitted, taskfiles.ErrCorrupt)), savedNotCommitted},
 		"a list unread":                       {failed(taskfiles.ErrCorrupt), taskfiles.ErrCorrupt.Error()},
-		"save stopped":       {func(w http.ResponseWriter, r *http.Request) { saveFailed(w, r, stopped) }, nothing},
-		"save failed":        {func(w http.ResponseWriter, r *http.Request) { saveFailed(w, r, os.ErrPermission) }, bare},
-		"save not committed": {func(w http.ResponseWriter, r *http.Request) { saveFailed(w, r, uncommitted) }, bare},
+		"save stopped":                        {func(w http.ResponseWriter, r *http.Request) { saveFailed(w, r, stopped) }, nothing},
+		"save failed":                         {func(w http.ResponseWriter, r *http.Request) { saveFailed(w, r, os.ErrPermission) }, bare},
+		"save not committed":                  {func(w http.ResponseWriter, r *http.Request) { saveFailed(w, r, uncommitted) }, bare},
 	} {
 		if got := said(c.answer); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)

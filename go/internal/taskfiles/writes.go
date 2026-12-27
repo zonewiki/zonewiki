@@ -971,13 +971,10 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message commitwords.Subject, 
 }
 
 // uncommittedPart: what a whole move made in part (err) says of a part without a
-// version: err where one is in place so, a storage.ErrNotCommitted where one
+// version: a storage.ErrNotCommitted, not "in part", where one is in place so or
 // couldn't be looked at (storage.ErrUnseen); else nil, saved.
 func uncommittedPart(err error) error {
-	switch {
-	case errors.Is(err, storage.ErrNotCommitted):
-		return err
-	case errors.Is(err, storage.ErrUnseen):
+	if errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrUnseen) {
 		return fmt.Errorf("%w: %v", storage.ErrNotCommitted, err)
 	}
 	return nil
