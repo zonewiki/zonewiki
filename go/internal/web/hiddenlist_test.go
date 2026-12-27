@@ -114,6 +114,7 @@ func TestATasksRefusalReadsTheSameInSharingMode(t *testing.T) {
 		{"batch-update", `{"tasks": [{"id": "` + given.ID + `", "assignee": "alice"}]}`,
 			"alice isn't in the space dev: a task of its list #plum is given to one of its members"},
 		{"lists", `{"name": "layoffs"}`, "There is a list #layoffs already"},
+		{"lists", `{"name": "x", "for": "group:nosuch"}`, "You aren't in a space called nosuch: a space's list is its members', and you wouldn't see it"},
 	} {
 		for _, sharing := range []string{"0", "1"} {
 			r, w := httptest.NewRequest("POST", "/api/tasks/"+c.path, strings.NewReader(c.body)), httptest.NewRecorder()

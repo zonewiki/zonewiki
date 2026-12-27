@@ -39,7 +39,7 @@ const msgTaskCheckGone message = "The task's notes changed, so nothing was ticke
 const (
 	MsgTaskNoInbox       message = "Only a signed-in user has an Inbox: name a list"
 	msgTaskPrivateNotSet message = "private is not set on a task: a task is private when its list is. Give list"
-	msgTaskFilesStay     message = "The task's files can't go with it to #%s: %s is in the way there. Nothing is moved"
+	msgTaskFilesStay     message = "The task's files can't go with it to #%s: something is in the way in %s. Nothing is moved"
 	msgTaskFilesUnread   message = "The task's files can't all be read, so they can't go with it to #%s. Nothing is moved"
 )
 

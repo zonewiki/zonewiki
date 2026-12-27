@@ -22,7 +22,8 @@ import (
 // the folder of owner from to the list name of owner to ("": the Inbox;
 // carryTaskFiles), nil when they can or there are none to move: in the
 // folder they go to, something that is no folder where a folder is needed,
-// or no file where a file goes. Both folders as the store lists them
+// or no file where a file goes. The refusal names the task's folder there,
+// never a file, whose name is content (sharing mode). Both folders as the store lists them
 // (Entries), and an empty folder at a file's place as the store's Taken
 // finds it: files it can't list all of, there or here, refuse it too,
 // never "none". Asked before a write moves the task, so that a refusal
@@ -65,13 +66,13 @@ func (tk *Tasks) mayCarryTaskFiles(id string, from, to access.Owner, name string
 		// listing shows, lies there where a disk keeps it (FolderLies).
 		kind, listed := there[at]
 		if kind == storage.KindLink || folderListed(there, at) || !listed && tk.FolderLies(at) {
-			return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, name, at)
+			return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, name, dest)
 		}
 		// Each folder on its way: a file or a link there is no folder.
 		f := dest
 		for _, part := range strings.Split(rest, "/") {
 			if _, ok := there[f]; ok {
-				return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, name, f)
+				return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, name, dest)
 			}
 			f += "/" + part
 		}

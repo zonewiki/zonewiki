@@ -297,7 +297,8 @@ func TestUncommittedNamesNothingInAHiddenFolder(t *testing.T) {
 
 // Back from a refused undo Changes says why only of a change the reader
 // may be told of: nothing of one that isn't there, is no version, or lies
-// in a space they don't see, nor to a viewer, who undoes nothing.
+// in a space they don't see, nor to a viewer, who undoes nothing, nor in
+// sharing mode, as the reason may name a page.
 func TestARefusedUndoOfWhatIsNotTheReadersSaysNothing(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "each space's newest change by its own git HEAD")
@@ -317,6 +318,9 @@ func TestARefusedUndoOfWhatIsNotTheReadersSaysNothing(t *testing.T) {
 		}
 		if !says("bob", version) {
 			t.Errorf("bob isn't told why %s, undone already, was not undone", version)
+		}
+		if says("bob, sharing", version) {
+			t.Errorf("sharing his screen, bob is told why %s was not undone", version)
 		}
 	}
 	for _, version := range []string{dev, "nosuch", strings.Repeat("0", 40) + "@zeta"} {

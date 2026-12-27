@@ -60,7 +60,7 @@ func TestAListWhoseTasksFilesCantGoStaysOnEveryStore(t *testing.T) {
 				if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
 					err = c.do(cn, ph, ask.Digest())
 				}
-				want := refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, c.into, inTheWay)
+				want := refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, c.into, layouttest.TaskFiles(place.OwnerFolder(garden), task.ID))
 				for how, err := range map[string]error{"done": err, "asked by its dialog": c.check(cn)} {
 					if !foldersRefused(err, refusal.RefusedConflict) || err.Error() != want.Error() {
 						t.Errorf("%s with a file in the way: %v, want %v", how, err, want)
@@ -109,7 +109,7 @@ func TestAnUndoWhoseFilesCantGoIsRefusedOnEveryStore(t *testing.T) {
 		}
 		inTheWay := layouttest.Uploads(layouttest.TaskFiles(place.OwnerFolder(to.Owner), left.ID))
 		accesstest.ByHand(t, cn.Access, inTheWay, plaintest.TextPtr("in the way"))
-		if err, want := undo(), refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, "inbox", inTheWay); !foldersRefused(err, refusal.RefusedConflict) || err.Error() != want.Error() {
+		if err, want := undo(), refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, "inbox", layouttest.TaskFiles(place.OwnerFolder(to.Owner), left.ID)); !foldersRefused(err, refusal.RefusedConflict) || err.Error() != want.Error() {
 			t.Errorf("with a file in the way: %v, want %v", err, want)
 		}
 	})

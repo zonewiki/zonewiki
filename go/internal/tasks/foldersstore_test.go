@@ -17,6 +17,16 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
+// foldersNamesNoFile: err, a carry refused for what is in the way, names
+// the task's folder there, never an uploaded file, whose name is content
+// (sharing mode).
+func foldersNamesNoFile(t *testing.T, err error, folder string) {
+	t.Helper()
+	if want := msgTaskFilesStay.With("beds", folder).String(); err == nil || err.Error() != want {
+		t.Errorf("%v, want %q", err, want)
+	}
+}
+
 // A task's files don't go where a file lies in the place of a folder they
 // need; with nothing in the way they may.
 func TestACarryOntoAFileWhereAFolderGoesIsRefusedOnEveryStore(t *testing.T) {
@@ -32,6 +42,7 @@ func TestACarryOntoAFileWhereAFolderGoesIsRefusedOnEveryStore(t *testing.T) {
 		if !foldersRefused(err, refusal.RefusedConflict) {
 			t.Errorf("a file where their folder goes: %v, want refused", err)
 		}
+		foldersNamesNoFile(t, err, layouttest.TaskFiles(place.OwnerFolder(garden), task.ID))
 	})
 }
 
@@ -47,6 +58,7 @@ func TestACarryOntoAFolderWhereAFileGoesIsRefusedOnEveryStore(t *testing.T) {
 		if !foldersRefused(err, refusal.RefusedConflict) {
 			t.Errorf("a folder where their file goes: %v, want refused", err)
 		}
+		foldersNamesNoFile(t, err, layouttest.TaskFiles(place.OwnerFolder(garden), task.ID))
 	})
 }
 
@@ -79,7 +91,7 @@ func TestASharedTaskWhoseFilesCantGoStaysPrivateOnEveryStore(t *testing.T) {
 		before := stored()
 		yes := beds + "#" + sharedtest.AskDigest(t, moveTask(cn, "alice", task.ID, beds, ""))
 		err = moveTask(cn, "alice", task.ID, beds, yes)
-		if want := refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, "beds", inTheWay); !foldersRefused(err, refusal.RefusedConflict) || err.Error() != want.Error() {
+		if want := refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, "beds", layouttest.TaskFiles(place.OwnerFolder(garden), task.ID)); !foldersRefused(err, refusal.RefusedConflict) || err.Error() != want.Error() {
 			t.Errorf("shared with a file in the way: %v, want %v", err, want)
 		}
 		if after := stored(); after != before {
@@ -115,7 +127,7 @@ func TestANewTaskWhoseFilesCantGoIsRefusedOnEveryStore(t *testing.T) {
 			_, err := cn.CreateTask(alice, data, "Create")
 			return err
 		}
-		want := refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, "beds", inTheWay)
+		want := refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, "beds", layouttest.TaskFiles(place.OwnerFolder(garden), foldersTaskID))
 		if err := create(); !foldersRefused(err, refusal.RefusedConflict) || err.Error() != want.Error() {
 			t.Errorf("made with a file in the way: %v, want %v", err, want)
 		}
