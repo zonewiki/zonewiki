@@ -305,13 +305,13 @@ if (editorTextarea && previewPane) {
   }
 
   // A new page from a link on a private page opens as a shared one: the
-  // banner says so, and Keep shared dismisses it.
+  // banner says so, and Keep shared dismisses it; the text has the keys again.
   const sharedBanner = document.getElementById('shared-new-banner');
-  sharedBanner?.querySelector('#shared-new-keep').addEventListener('click', () => sharedBanner.remove());
+  sharedBanner?.querySelector('#shared-new-keep').addEventListener('click', () => { sharedBanner.remove(); surface.focus(); });
   // A new page from a link, with pages of its name elsewhere: Write a new
   // page dismisses the Did you mean.
   const sameNameBanner = document.getElementById('same-name-banner');
-  sameNameBanner?.querySelector('#same-name-new').addEventListener('click', () => sameNameBanner.remove());
+  sameNameBanner?.querySelector('#same-name-new').addEventListener('click', () => { sameNameBanner.remove(); surface.focus(); });
 
   // A change that clashes with yours: Reload theirs (yours goes into the
   // page's history first), Keep mine (theirs is in git already), or, for a

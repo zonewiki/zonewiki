@@ -1669,7 +1669,7 @@ Links never have to be unlinked: they follow on every page and in every task who
 A bare link on a private page names a page of that private space (A new page from a link in `docs/spec/spaces.md`), so of its links only one that names the main space (`[[/main/idea]]`) leads to a new shared page.
 Such a link to a page that isn't there is marked (`missingLink` in `go/internal/web/render.go`; `.wikilink-shared-new`: a globe after it, tooltip "Creates a shared page";
 the live preview marks them too, the editor sending `?page=` to `/api/preview`) and carries `?from=private`, `?from=private:<name>` on a page of another private space (`/page/main/<slug>?from=private`, kept by the redirect to `/edit/main/<slug>?from=private`).
-It doesn't say which page it is on, so that editor (a new page only) shows a note above the text, **🌐 This new page is shared: everyone who uses the wiki will see it.**, says "For a private page, link to `[[/~/<you>/home/<name>]]` instead." (in a private space, its folder; the link leads there from any page) and offers **Keep shared** (just dismisses it, not remembered).
+It doesn't say which page it is on, so that editor (a new page only) shows a note above the text, **🌐 This new page is shared: everyone who uses the wiki will see it.**, says "For a private page, link to `[[/~/<you>/home/<name>]]` instead." (in a private space, its folder; the link leads there from any page) and offers **Keep shared** (just dismisses it, not remembered, and gives the text the keys back).
 No note when the page is private already or a private page of that name exists.
 
 ### Notes are private
