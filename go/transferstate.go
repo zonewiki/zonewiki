@@ -265,7 +265,7 @@ func importedSeen(raw []byte) string {
 // So does a space's file, main's too, that can't be read or is a link or a
 // folder: the archive would be without its member list. So does one too big
 // for the archive that says its space was deleted for good, or may: left
-// out, the space's name would be free and its lists' names shown.
+// out, the space's name would be free.
 func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err error) {
 	dir := wk.Store.StatePath(spaces.SpaceFilesFolder)
 	entries, err := people.ListSpaceFiles(dir)

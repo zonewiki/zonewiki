@@ -120,7 +120,7 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 	}
 }
 
-// The names of the lists a tombstone keeps are no entries: a user's or a
+// The names in a tombstone's lists, which 0.10.0 wrote, are no entries: a user's or a
 // group's end or rename of the same name leaves them as they are.
 func TestTheEntriesChangeLeavesATombstonesListNames(t *testing.T) {
 	t.Parallel()

@@ -39,7 +39,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
@@ -148,25 +147,17 @@ type Space struct {
 	Archived, Listed, Ended bool
 	// Erased: the file's ended says erased: the space was deleted for good
 	// and its file alone is left, a tombstone that keeps its name taken.
-	// Nothing else in it but Lists is read, and no door is told of it (access's Space).
+	// Nothing else in it is read, and no door is told of it (access's Space).
 	Erased bool
 	// EndedPrivate: the file's ended says private: the space is closed for
 	// good, never reopened nor changed, read by no one, its name taken for
 	// everyone. No version writes it any more but an import, which keeps
 	// what the file said.
 	EndedPrivate bool
-	// Lists: the names of task lists the file keeps (lists), a tombstone's
-	// alone as Zonewiki writes it: those the space had when it was deleted
-	// for good, so that what names one stays hidden (access's
-	// spaceListNames). Shown to nobody, in no refusal and no log either.
-	Lists []string
-	// ListsUntold: why the names the file keeps can't be told, "" when
-	// they can, or there are none; never a word of what the file says.
-	ListsUntold string
 	// MayBeErased: Broken, and it can't be told that the file is no
-	// tombstone, whose names would be missed: no text could be read, or the
-	// text may be one's (mayBeErased). The one answer to it: what goes
-	// through the names, an export and an import ask this.
+	// tombstone, which keeps its name taken: no text could be read, or the
+	// text may be one's (mayBeErased). The one answer to it: an export and
+	// an import ask this.
 	MayBeErased bool
 	// Broken: why the file can't be read, "" when it can: a space whose
 	// file can't be read is no one's, whatever the file says. A user may be
@@ -235,13 +226,9 @@ func ParseSpace(name, text string) Space {
 	}
 	f, err := settingsfile.Parse(SpaceFileName(name), text, SpaceKeys)
 	if err != nil {
-		if listsLineRE.MatchString(text) {
-			sp.ListsUntold = msgListsUntold
-		}
 		return sp.unread(text, err)
 	}
-	sp.Lists, sp.ListsUntold = parseLists(f)
-	bare := sp // its name and the names it keeps, whatever else it says
+	bare := sp // its name, whatever else it says
 	if t := strings.TrimSpace(f.Top["title"].Value); t != "" {
 		sp.Title = t
 	}
@@ -273,26 +260,19 @@ func ParseSpace(name, text string) Space {
 // and whether it may be a tombstone.
 func (sp Space) unread(text string, err error) Space {
 	sp.Broken, sp.MayBeErased = err.Error(), mayBeErased(sp.Name, text)
-	if sp.MayBeErased || sp.ListsUntold != "" {
+	if sp.MayBeErased {
 		// The file and the line alone (settingsfile.LineError): its words
-		// may be a list's name.
+		// may be a deleted space's.
 		line, _, _ := strings.Cut(sp.Broken, ": ")
 		sp.Broken = line + " can't be read"
 	}
 	return sp
 }
 
-// spaceListsKey: the key of a tombstone's line that keeps the names of the
-// lists the space had, commas between (Space.Lists).
+// spaceListsKey: the key of a line 0.10.0 writes into a tombstone, a
+// setting a space's file may have that nothing reads, whatever its value:
+// an unknown one would make the file one that can't be read.
 const spaceListsKey = "lists"
-
-// msgListsUntold: why the names a space's file keeps can't be told,
-// without any of them, as it is logged.
-const msgListsUntold = "its lists = isn't names with commas between"
-
-// listsLineRE: a line that sets lists, a misspelled one too, in a file
-// that can't be read; never listed.
-var listsLineRE = regexp.MustCompile(`(?im)^[^\n=:#]*\blists?\b`)
 
 // EndedSaid: the text of a space's file has a line of the key ended,
 // however else it reads: one that can't be read may say that its space is
@@ -320,50 +300,6 @@ func notText(text string) bool {
 
 // settingLineRE: a line that is key = value, whatever the key.
 var settingLineRE = regexp.MustCompile(`(?m)^[^\n=#]*[^\s=#][^\n=#]*=`)
-
-// parseLists: the names of lists the space's file f keeps (Space.Lists),
-// or why they can't be told (Space.ListsUntold): an empty name, or one
-// with a control character or no UTF-8 in it, which Zonewiki never writes.
-// More than what a new list may be called (tasksyntax.CheckListName): a
-// name from before a rule of today, or written by hand, is hidden while
-// its space lives, and stays so.
-func parseLists(f *settingsfile.File) (names []string, untold string) {
-	v, there := f.Top[spaceListsKey]
-	if !there {
-		return nil, ""
-	}
-	for _, name := range strings.Split(v.Value, ",") {
-		name = strings.TrimSpace(name)
-		if name == "" || !utf8.ValidString(name) || strings.ContainsFunc(name, unicode.IsControl) {
-			return nil, msgListsUntold
-		}
-		names = append(names, name)
-	}
-	return names, ""
-}
-
-// KeepLists: names, of lists, written into the file f of a space, beside
-// those was, the file as read, keeps already (Space.Lists), sorted; no
-// line where there are none. An error, f as it was, where one can't be
-// kept so that it is read again as it is, or was's can't be told.
-func KeepLists(f *settingsfile.File, was Space, names []string) error {
-	all := slices.Concat(was.Lists, names)
-	slices.Sort(all)
-	all = slices.Compact(all)
-	if was.ListsUntold != "" {
-		return errors.New(was.ListsUntold)
-	}
-	if len(all) == 0 {
-		return nil
-	}
-	line := settingsfile.Empty()
-	line.Top[spaceListsKey] = settingsfile.Value{Value: strings.Join(all, ",")}
-	if read, _ := parseLists(line); !slices.Equal(read, all) {
-		return errors.New("a list's name can't be kept in a space's file (empty, or a comma or a control character in it)")
-	}
-	f.Set("", spaceListsKey, strings.Join(all, ", "))
-	return nil
-}
 
 // yesOrNo: what the key of the space's file f, named file, says, false
 // where it isn't there; an error for any other word, and for an ended

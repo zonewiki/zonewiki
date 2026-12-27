@@ -56,7 +56,7 @@ func closedPrivateDoors(ac *Access, user Asker) (open []string) {
 	say("task spaces", len(ac.taskPrivateSpaces(user)) > 0 || slices.Contains(ac.TaskFiles.Owners(user), owner) || slices.Contains(ac.OwnersWritten(user), owner))
 	say("spaces", len(ac.PrivateSpaces(user)) > 0 || ac.PrivateSpaceTitle(user, "journal") != "" || len(ac.PrivatePlaces(user)) > 1)
 	say("new page", strings.Contains(ac.privateOffered(user, "private:journal"), "journal"))
-	say("message", strings.Contains(ac.HideCommitNames(user, hidePrivateNamesCommit, "Write ~/alice/journal/day, https://h/uploads/~alice/journal/a", nil), "journal"))
+	say("message", strings.Contains(ac.HideCommitNames(user, "Write ~/alice/journal/day, https://h/uploads/~alice/journal/a", nil), "journal"))
 	return open
 }
 
@@ -220,15 +220,13 @@ func TestAPrivateSpaceWithoutItsFileIsNobodysOnSQLiteToo(t *testing.T) {
 	}
 }
 
-// A closed private space's list hides no message by its name, that of a
-// made space's name neither: its commits' files are nobody's to read.
-func TestAClosedPrivateSpacesListNamesHideNoMessageOnSQLiteToo(t *testing.T) {
+// A closed private space's registry is nobody's to read in the past, beside
+// a closed made space of its name too.
+func TestAClosedPrivateSpacesListsPastIsNobodysOnSQLiteToo(t *testing.T) {
 	ac := closedPrivateAccess(t, "ended = yes\n")
 	writeSpace(t, ac, "journal", "members = alice:owns\nended = private\n")
-	everMadeRegistry(t, ac, "journal", "left")
+	putTestFile(t, ac, "journal/_tasks/lists.json", `{"lists": [{"name": "left"}]}`+"\n")
 	everMadeTake(t, ac)
-	everMadeShown(t, ac, "the closed made space's", "left", false, AsUser("alice"), AsUser("bob"), AsUser("dana"))
-	everMadeShown(t, ac, "the closed private space's", "attic", true, AsUser("alice"), AsUser("bob"), AsUser("dana"))
 	for _, user := range []Asker{AsUser("alice"), AsUser("bob"), AsUser("dana")} {
 		if ac.CanSeeInHistory(user, "~/alice/journal/_tasks/lists.json") {
 			t.Errorf("%s reads its lists' past", user.Name)
@@ -279,13 +277,13 @@ func closedURLHidden(t *testing.T, away func(t *testing.T, file string)) {
 	}
 	for _, msg := range []string{"See https://h.example/garden", "See https://h.example/garden/wombat", "See garden/wombat"} {
 		for _, user := range []string{"alice", "bob"} {
-			if got := ac.HideCommitNames(AsUser(user), hidePrivateNamesCommit, msg, nil); strings.Contains(got, "garden") {
+			if got := ac.HideCommitNames(AsUser(user), msg, nil); strings.Contains(got, "garden") {
 				t.Errorf("shown to %s: %q", user, got)
 			}
 		}
 	}
-	if msg := "See https://h.example/meadow"; ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil) != msg {
-		t.Errorf("no space's: %q", ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil))
+	if msg := "See https://h.example/meadow"; ac.HideCommitNames(AsUser("alice"), msg, nil) != msg {
+		t.Errorf("no space's: %q", ac.HideCommitNames(AsUser("alice"), msg, nil))
 	}
 }
 
@@ -437,7 +435,7 @@ func TestAURLIsHiddenWhereTheSpacesFoldersCantBeTold(t *testing.T) {
 	if _, err := ac.UnlistedSpaces(); err == nil {
 		t.Fatal("the top is listed")
 	}
-	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, "See https://h.example/meadow", nil); strings.Contains(got, "meadow") {
+	if got := ac.HideCommitNames(AsUser("alice"), "See https://h.example/meadow", nil); strings.Contains(got, "meadow") {
 		t.Errorf("shown: %q", got)
 	}
 }
@@ -572,4 +570,11 @@ func TestAHomeGoingIsOpenToNoOneItsSpacesStay(t *testing.T) {
 	if !ac.SeesIn(alice, "~/alice") || !slices.Contains(ac.ListSpacesReached(alice), "private/journal") {
 		t.Error("her journal isn't reached")
 	}
+}
+
+// everMadeTake: the settings and the stores as the files on disk are now.
+func everMadeTake(t *testing.T, ac *Access) {
+	t.Helper()
+	ac.TakeSpacesNow()
+	storetest.StartStores(t, ac.Store, ac.Settings())
 }

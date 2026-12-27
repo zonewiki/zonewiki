@@ -617,8 +617,7 @@ func (ac *Access) taskPrivateSpaces(user Asker) []string {
 
 // everyTaskSpace: every space there is a file of and every group the
 // settings name, A–Z, for Zonewiki itself (the task store's EveryGroup):
-// a group's folder may hold a list that no one sees (its words are still
-// hidden from everyone: HideCommitNames).
+// a group's folder may hold a list that no one sees.
 func (ac *Access) everyTaskSpace() []string {
 	s := ac.Settings()
 	all := append(s.Spaces().Names(), KnownGroups(s)...)

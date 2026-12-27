@@ -1,7 +1,6 @@
 // Task lists' names: a list's name checked and cleaned, the general list,
 // the Inbox and the scopes (mine, updates), a list's entry in its place
-// (ListInfo) and who manages it, a list's references in text renamed, and
-// the space list book that names each space's lists.
+// (ListInfo) and who manages it, and a list's references in text renamed.
 
 package tasksyntax
 
@@ -76,26 +75,6 @@ func ListInfoOf(l *taskfiles.List, ref string) ListInfo {
 	}
 	return ListInfo{Ref: ref, Name: l.Name, Owner: l.Owner, Params: ParseTasksParams(strings.Join(args, " ")),
 		Owners: owners, Tabs: l.Extra["tabs"]}
-}
-
-// SpaceListOwners: the owners in the task store of the main space and of
-// the made spaces spaces, whose registries spaceListNames reads.
-func SpaceListOwners(spaces []string) []taskmodel.Owner {
-	owners := []taskmodel.Owner{taskmodel.SharedOwner()}
-	for _, name := range spaces {
-		owners = append(owners, taskmodel.SpaceOwner(name))
-	}
-	return owners
-}
-
-// SpaceListBook: the spaces' lists by name (spaceListNames), the
-// owners they were read from, and the look at their files taken before
-// they were read, so that a change while they were read makes the next
-// call read them again.
-type SpaceListBook struct {
-	Owners []taskmodel.Owner
-	Look   string
-	Names  map[string][]taskmodel.Owner
 }
 
 // ResolveList: the list the address ref names among lists where there is

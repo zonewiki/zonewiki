@@ -82,7 +82,7 @@ func TestSpaceIntentLeftByTheSequences(t *testing.T) {
 // it; so does a folder of the sequences that can't be listed.
 func TestSpaceIntentUnreadRefuses(t *testing.T) {
 	t.Parallel()
-	const erase = `{"format": 2, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "key": "dev", "direction": "erase", "erase": {"owner": "", "lists": null}, "stage": ""}`
+	const erase = `{"format": 2, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "key": "dev", "direction": "erase", "erase": {"owner": ""}, "stage": ""}`
 	const older = `{"format": 1, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "rename": ["dev", "~/alice/plans"], "direction": "private", "file": {"title": "Dev"}, "stage": ""}`
 	const olderErase = `{"format": 1, "id": "00000000000000bb", "kind": "space", "user": "alice", "at": "", "rename": ["dev", ""], "direction": "erase", "erase": {"owner": "", "half": "", "lists": null, "archives": null}, "stage": ""}`
 	with := func(old, new string) string {
@@ -92,7 +92,8 @@ func TestSpaceIntentUnreadRefuses(t *testing.T) {
 		return strings.Replace(erase, old, new, 1)
 	}
 	st, _, _, _ := routedStore(t)
-	for _, text := range []string{with(`"lists": null`, `"lists": null, "archives": []`), erase} { // as 0.10.0 writes it, and as this one does
+	for _, text := range []string{erase, with(`"owner": ""`, `"owner": "", "lists": ["todo", "a,b"], "archives": []`), // as this one writes it, and as 0.10.0 does
+		with(`"owner": ""`, `"owner": "", "lists": []`), with(`"owner": ""`, `"owner": "", "lists": null`)} {
 		spaceIntentFileAt(t, st, "00000000000000bb", text)
 		if open, err := st.OpenSpaceIntents(); err != nil || len(open) != 1 {
 			t.Fatalf("the whole intent %s reads as %+v, %v", text, open, err)
@@ -112,10 +113,10 @@ func TestSpaceIntentUnreadRefuses(t *testing.T) {
 		"other kind":      with(`"space"`, `"spaces"`),
 		"direction":       with(`"direction": "erase"`, `"direction": "burn"`),
 		"no direction":    with(`"direction": "erase", `, ""),
-		"nothing erased":  with(`"erase": {"owner": "", "lists": null}, `, ""),
+		"nothing erased":  with(`"erase": {"owner": ""}, `, ""),
 		"new format":      with(`"format": 2`, `"format": 3`),
 		"no format":       with(`"format": 2, `, ""),
-		"a half":          with(`"lists"`, `"half": "", "lists"`),
+		"a half":          with(`"owner"`, `"half": "", "owner"`),
 		"older, private":  older,
 		"older, share":    strings.Replace(older, `"private"`, `"share"`, 1),
 		"older, rename":   strings.Replace(older, `"private"`, `"rename"`, 1),

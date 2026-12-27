@@ -9,13 +9,6 @@ import (
 	"zonewiki/internal/store"
 )
 
-// hidePrivateNamesCommit: a commit made by hand in main's store
-// where each space is a store, whose message the tests read per reader. No
-// store has it: a message about a list is hidden by it with every file whose
-// tasks its reader doesn't see (listChangeHidden), so a test of such a file
-// names the commit it made.
-var hidePrivateNamesCommit = storage.VersionAt{Store: "main", ID: "0123456789abcdef0123456789abcdef01234567"}
-
 // A hand commit in main's store whose message names dev/plan, alice's
 // ~/alice/journal/plan, a task's file and a main page: each reader is shown
 // a name, and what follows it, only where its store is the wiki's and they read that place now
@@ -37,7 +30,7 @@ func TestHidePrivateNamesPerStoreReader(t *testing.T) {
 		{AsUser(store.Visitor), "Move a group's page"},
 		{devOnly, "Move dev/plan, a private page"},
 	} {
-		if got := ac.HideCommitNames(c.who, hidePrivateNamesCommit, msg, nil); got != c.want {
+		if got := ac.HideCommitNames(c.who, msg, nil); got != c.want {
 			t.Errorf("%s: %q, want %q", c.who.Name, got, c.want)
 		}
 	}
@@ -59,7 +52,7 @@ func TestHidePrivateNamesFailsClosed(t *testing.T) {
 		"Move dev/ away":                   "Move dev/ away",
 		"Edit dev%2Fplan":                  "Edit dev%2Fplan",
 	} {
-		if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil); got != want {
+		if got := ac.HideCommitNames(AsUser("alice"), msg, nil); got != want {
 			t.Errorf("alice: %q: %q, want %q", msg, got, want)
 		}
 	}
@@ -76,7 +69,7 @@ func TestHidePrivateNamesFailsClosed(t *testing.T) {
 		"Move dev/a b/plan to main/x": "Move a group's page",
 		"Edit ~/alice/home/x\n\nWhy: dev/plan\nSource: ~/alice/journal/y": "Edit a private page\n\nWhy: a group's page\nSource: a private page",
 	} {
-		if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, msg, nil); got != want {
+		if got := ac.HideCommitNames(AsUser("bob"), msg, nil); got != want {
 			t.Errorf("bob: %q: %q, want %q", msg, got, want)
 		}
 	}
@@ -96,7 +89,7 @@ func TestHiddenAsGroupPage(t *testing.T) {
 			t.Errorf("hiddenAs(%q) = %q, want %q", rel, got, want)
 		}
 	}
-	if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, "Move dev/a b/plan to main/x", []string{"dev/a b/plan.md"}); got != "Move a group's page to main/x" {
+	if got := ac.HideCommitNames(AsUser("bob"), "Move dev/a b/plan to main/x", []string{"dev/a b/plan.md"}); got != "Move a group's page to main/x" {
 		t.Errorf("bob: %q", got)
 	}
 	if got := place.FoldersWithin("~/alice/journal/a/b.md"); len(got) != 1 || got[0] != "~/alice/journal/a/" {
@@ -114,14 +107,14 @@ func TestHidePrivateNamesNestedPathsShownToTheirReader(t *testing.T) {
 		"Edit main/a/b", "Edit main/notes/sub/page", "Edit ~/alice/home/notes/x", "Move dev/a b/plan to main/x",
 		"Upload main/_tasks/files/t1/scan.png", "Edit ~/alice and ~/bob/",
 	} {
-		if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil); got != msg && msg != "Edit ~/alice and ~/bob/" {
+		if got := ac.HideCommitNames(AsUser("alice"), msg, nil); got != msg && msg != "Edit ~/alice and ~/bob/" {
 			t.Errorf("alice: %q: %q", msg, got)
 		}
 	}
-	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, "Edit ~/alice and ~/bob/", nil); got != "Edit ~/alice and a private page" {
+	if got := ac.HideCommitNames(AsUser("alice"), "Edit ~/alice and ~/bob/", nil); got != "Edit ~/alice and a private page" {
 		t.Errorf("alice: her folder and bob's: %q", got)
 	}
-	if got := ac.HideCommitNames(AsUser(store.Visitor), hidePrivateNamesCommit, "Edit ~/alice", nil); got != "Edit a private page" {
+	if got := ac.HideCommitNames(AsUser(store.Visitor), "Edit ~/alice", nil); got != "Edit a private page" {
 		t.Errorf("a visitor: %q", got)
 	}
 }
@@ -136,7 +129,7 @@ func TestHidePrivateNamesStoresUnlistedHidesAll(t *testing.T) {
 	if keys := ac.HistoryKeys(); slices.Contains(keys, "dev") {
 		t.Fatalf("the stores are listed: %q", keys)
 	}
-	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, "Move dev/plan to main/x", nil); got != "Move a group's page" {
+	if got := ac.HideCommitNames(AsUser("alice"), "Move dev/plan to main/x", nil); got != "Move a group's page" {
 		t.Errorf("%q", got)
 	}
 }
@@ -207,7 +200,7 @@ func TestHidePrivateNamesUserFoldersJudgedWhereverTheyLie(t *testing.T) {
 		{"alice", "Edit Spaces/~/bob/", "Edit a private page"},
 		{"bob", "Edit main/x/%7E/alice/journal/s", "Edit main/x/a private page"},
 	} {
-		if got := ac.HideCommitNames(AsUser(c.who), hidePrivateNamesCommit, c.msg, nil); got != c.want {
+		if got := ac.HideCommitNames(AsUser(c.who), c.msg, nil); got != c.want {
 			t.Errorf("%s: %q: %q, want %q", c.who, c.msg, got, c.want)
 		}
 	}
@@ -238,7 +231,7 @@ func TestHideSourceNamesWikiAddressesInURLs(t *testing.T) {
 			if got, want := ac.HideSourceNames(who, src), scheme+"://"+as; got != want {
 				t.Errorf("%s: Source %q: %q, want %q", who.Name, src, got, want)
 			}
-			if got, want := ac.HideCommitNames(who, hidePrivateNamesCommit, "Edit "+src, nil), "Edit "+scheme+"://"+as; got != want {
+			if got, want := ac.HideCommitNames(who, "Edit "+src, nil), "Edit "+scheme+"://"+as; got != want {
 				t.Errorf("%s: message %q: %q, want %q", who.Name, src, got, want)
 			}
 		}
@@ -313,7 +306,7 @@ func TestHideSourceNamesURLSegmentsEndAtNoNameRune(t *testing.T) {
 			if got := ac.HideSourceNames(who, c.src); got != c.want {
 				t.Errorf("%s: Source %q: %q, want %q", who.Name, c.src, got, c.want)
 			}
-			if got := ac.HideCommitNames(who, hidePrivateNamesCommit, "Edit "+c.src, nil); got != "Edit "+c.want {
+			if got := ac.HideCommitNames(who, "Edit "+c.src, nil); got != "Edit "+c.want {
 				t.Errorf("%s: message %q: %q, want %q", who.Name, c.src, got, "Edit "+c.want)
 			}
 		}
@@ -424,11 +417,11 @@ func TestHiddenAsOneRule(t *testing.T) {
 			reader = mainOnly
 		}
 		written, _ := place.HideOtherStores(c.msg, c.key, nil, names)
-		read := ac.HideCommitNames(reader, hidePrivateNamesCommit, c.msg, nil)
+		read := ac.HideCommitNames(reader, c.msg, nil)
 		if c.written == "=" && written != c.msg || c.written == "" && (written != read || written == c.msg) {
 			t.Errorf("%q: written %q, read %q", c.msg, written, read)
 		}
-		if again := ac.HideCommitNames(reader, hidePrivateNamesCommit, written, nil); again != read {
+		if again := ac.HideCommitNames(reader, written, nil); again != read {
 			t.Errorf("%q: written %q read as %q, the summary as %q", c.msg, written, again, read)
 		}
 	}
@@ -441,11 +434,39 @@ func TestHideURLIntoMainWithoutStore(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	ac.SplitStores([]storage.StoreKey{"dev", "~/alice/home", "~/alice/journal"})
 	msg := "Edit dev/plan\n\nSource: https://h/main/x"
-	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil); got != msg {
+	if got := ac.HideCommitNames(AsUser("alice"), msg, nil); got != msg {
 		t.Errorf("main's reader: %q", got)
 	}
 	devOnly := Less{NoPrivate: true, Spaces: &[]string{"dev"}}.Asker("alice")
-	if got := ac.HideCommitNames(devOnly, hidePrivateNamesCommit, msg, nil); strings.Contains(got, "main") {
+	if got := ac.HideCommitNames(devOnly, msg, nil); strings.Contains(got, "main") {
 		t.Errorf("dev's reader: %q", got)
+	}
+}
+
+// What the message or the Source of a commit names of a space its reader
+// isn't in is hidden where it is a page's path (hideStoreWords), and reads
+// as written where it is a list's name, in either store; the space's owner
+// reads all of it as written.
+func TestAMessageAndASourceNameNoUnseenSpaceOnSQLiteToo(t *testing.T) {
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	message := func(who Asker, text string) string { return ac.HideCommitNames(who, text, nil) }
+	source := func(who Asker, text string) string { return ac.HideSourceNames(who, text) }
+	for _, c := range []struct {
+		what       string
+		read       func(Asker, string) string
+		text, want string
+	}{
+		{"message", message, "Edit frsh/plan", "Edit a group's page"},
+		{"message", message, "Rename #newplan to x", "Rename #newplan to x"},
+		{"source", source, "see frsh/plan", "see a group's page"},
+		{"source", source, "the tasks of #newplan", "the tasks of #newplan"},
+	} {
+		if got := c.read(AsUser("outsider"), c.text); got != c.want {
+			t.Errorf("%s %q to an outsider: %q, want %q", c.what, c.text, got, c.want)
+		}
+		if got := c.read(AsUser("owner"), c.text); got != c.text {
+			t.Errorf("%s %q to the owner: %q", c.what, c.text, got)
+		}
 	}
 }

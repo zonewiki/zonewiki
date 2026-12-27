@@ -13,7 +13,6 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -267,7 +266,7 @@ func TestHideNames(t *testing.T) {
 	// of their pages has them: a word of no store is hidden from all.
 	ac := testAccess(t, map[string]string{"~/alice/home/index": "# A\n", "~/bob/home/index": "# B\n"})
 	msg := "Promote ~/alice/home/2026-10-27_12-00-00_idea to main/idea (MCP)"
-	if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, msg, nil); got != "Promote a private page" {
+	if got := ac.HideCommitNames(AsUser("bob"), msg, nil); got != "Promote a private page" {
 		t.Errorf("not named yet, a user's folder's name is told: %q", got)
 	}
 	withUsers(t, ac, "alice", "bob")
@@ -275,7 +274,7 @@ func TestHideNames(t *testing.T) {
 		"alice": msg,
 		"bob":   "Promote a private page",
 	} {
-		if got := ac.HideCommitNames(AsUser(user), hidePrivateNamesCommit, msg, nil); got != want {
+		if got := ac.HideCommitNames(AsUser(user), msg, nil); got != want {
 			t.Errorf("%s: %q", user, got)
 		}
 	}
@@ -288,10 +287,10 @@ func TestHideNames(t *testing.T) {
 		"İ moved ~/alice/home/how to quit into main/notes Ⱥ": "İ moved a private page into main/notes Ⱥ",
 		"Ⱥ moved ~/alice/home/how to quit into main/notes ẞ": "Ⱥ moved a private page into main/notes ẞ",
 	} {
-		if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, msg, files); got != want {
+		if got := ac.HideCommitNames(AsUser("bob"), msg, files); got != want {
 			t.Errorf("%q: %q, want %q", msg, got, want)
 		}
-		if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, files); got != msg {
+		if got := ac.HideCommitNames(AsUser("alice"), msg, files); got != msg {
 			t.Errorf("alice reads her own: %q", got)
 		}
 	}
@@ -302,7 +301,7 @@ func TestHideNames(t *testing.T) {
 		"moved ~/ALICE/home/how to quit/deep and down to main/notes": "moved a private page to main/notes",
 		"Ⱥ moved ~/ALICE/home/how to quit into main/notes ẞ":         "Ⱥ moved a private page into main/notes ẞ",
 	} {
-		if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, msg, files); got != want {
+		if got := ac.HideCommitNames(AsUser("bob"), msg, files); got != want {
 			t.Errorf("%q: %q, want %q", msg, got, want)
 		}
 	}
@@ -311,7 +310,7 @@ func TestHideNames(t *testing.T) {
 	}
 	// A folder of the reader's own stays named, whatever else of it is hidden (a file no one is shown).
 	own := "Move ~/bob/home/x y/ to ~/bob/home/z/"
-	if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, own, []string{"~/bob/home/x y/.DS_Store", "~/bob/home/x y/a.md"}); got != own {
+	if got := ac.HideCommitNames(AsUser("bob"), own, []string{"~/bob/home/x y/.DS_Store", "~/bob/home/x y/a.md"}); got != own {
 		t.Errorf("bob's own folder: %q", got)
 	}
 	for msg, want := range map[string]string{
@@ -337,7 +336,7 @@ func TestHideNames(t *testing.T) {
 		"Upload ~/alice/home/_tasks/files/0a1b2c3d-0000-4000-8000-00000000abcd/_assets/scan.png": "Upload a task's file",
 		"Upload main/x_tasks/files/0a1b/_assets/scan.png":                                        "Upload main/x_tasks/files/0a1b/_assets/scan.png",
 	} {
-		if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, msg, nil); got != want {
+		if got := ac.HideCommitNames(AsUser("bob"), msg, nil); got != want {
 			t.Errorf("%q: %q", msg, got)
 		}
 	}
@@ -373,14 +372,14 @@ func TestHideNames(t *testing.T) {
 			"The group dev is called ops: a group's page"},
 		{"Save 2 files in ~/alice/home", []string{"~/alice/home/a b.md", "~/alice/home/c.md"}, "Save 2 files in a private page"},
 	} {
-		if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, c.msg, c.hidden); got != c.want {
+		if got := ac.HideCommitNames(AsUser("bob"), c.msg, c.hidden); got != c.want {
 			t.Errorf("%q, %q: %q", c.msg, c.hidden, got)
 		}
 	}
 	// Whose folder it is reads its name, a file of it that a list leaves
 	// out (the watched changes' list) among those hidden too.
 	msg, photo := "Move ~/alice/home/how to quit/ to main/notes/x/", "~/alice/home/how to quit/photo.png"
-	if got := ac.HideCommitNames(AsUser("alice"), storage.VersionAt{}, msg, []string{photo}, photo); got != msg {
+	if got := ac.HideCommitNames(AsUser("alice"), msg, []string{photo}, photo); got != msg {
 		t.Errorf("alice's own folder: %q", got)
 	}
 	if got := place.FoldersWithin("~/alice/home/a b/c/d.md"); !slices.Equal(got, []string{"~/alice/home/a b/", "~/alice/home/a b/c/"}) || place.FoldersWithin("~/alice/home/d.md") != nil {
@@ -391,7 +390,7 @@ func TestHideNames(t *testing.T) {
 	for _, msg := range []string{"Create main/private/alice/plan", "Move main/PRIVATE/alice/plans/ to main/notes/", "Rename main/groups/dev/roadmap to main/roadmap",
 		"Edit main/notes/private/alice/x"} {
 		for _, user := range []string{"alice", "bob"} {
-			if got := ac.HideCommitNames(AsUser(user), hidePrivateNamesCommit, msg, nil); got != msg {
+			if got := ac.HideCommitNames(AsUser(user), msg, nil); got != msg {
 				t.Errorf("%s: %q: %q", user, msg, got)
 			}
 		}
@@ -404,7 +403,7 @@ func TestHideNames(t *testing.T) {
 		}
 	}
 	// alice sees her own names.
-	if msg := "Upload ~/alice/home/_assets/Arztbrief März.pdf"; ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil) != msg {
+	if msg := "Upload ~/alice/home/_assets/Arztbrief März.pdf"; ac.HideCommitNames(AsUser("alice"), msg, nil) != msg {
 		t.Error("alice's own upload")
 	}
 }
@@ -547,10 +546,10 @@ func TestGroupFolders(t *testing.T) {
 	}
 	// A commit message names no page of a group to who isn't in it.
 	msg := "Rename dev/roadmap to main/roadmap, and main/notes/x"
-	if got := ac.HideCommitNames(AsUser("carol"), hidePrivateNamesCommit, msg, nil); got != "Rename a group's page" {
+	if got := ac.HideCommitNames(AsUser("carol"), msg, nil); got != "Rename a group's page" {
 		t.Errorf("HideCommitNames for carol: %q", got)
 	}
-	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil); got != msg {
+	if got := ac.HideCommitNames(AsUser("alice"), msg, nil); got != msg {
 		t.Errorf("HideCommitNames for alice: %q", got)
 	}
 	// A space's guide is its owners'; the others in it read it, an admin
@@ -1005,9 +1004,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 // message, whoever the folder names; who isn't (a connection given dev
 // alone) reads neither. But a space's own word in such a path ("dev/plan"
 // in "main/groups/dev/plan") is hidden from who doesn't see that space, as
-// anywhere in a message (docs/spec/security.md). A task registry there is
-// the main space's, whose list names are hidden from who doesn't see the
-// main space's tasks.
+// anywhere in a message (docs/spec/security.md).
 func TestTheOldFoldersPastIsTheMainSpaces(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
@@ -1028,24 +1025,15 @@ func TestTheOldFoldersPastIsTheMainSpaces(t *testing.T) {
 			if who.Name == "bob" && strings.Contains(rel, "/dev/") {
 				want = "Rename a private page" // with the rest of its line
 			}
-			if got := ac.HideCommitNames(who, hidePrivateNamesCommit, msg, hidden); got != want {
+			if got := ac.HideCommitNames(who, msg, hidden); got != want {
 				t.Errorf("%s: %q, want %q", who.Name, got, want)
 			}
 		}
 		if ac.CanSeeInHistory(devOnly, rel) {
 			t.Errorf("a connection given dev alone reads %s", rel)
 		}
-		if got := ac.HideCommitNames(devOnly, hidePrivateNamesCommit, msg, hidden); strings.Contains(strings.ToLower(got), "plan") {
+		if got := ac.HideCommitNames(devOnly, msg, hidden); strings.Contains(strings.ToLower(got), "plan") {
 			t.Errorf("a connection given dev alone: %q", got)
-		}
-	}
-	mainOwner, _ := place.Everyone().TasksOwner()
-	for _, rel := range []string{"main/groups/dev/_tasks/tasks.json", "main/private/alice/_tasks/tasks.json"} {
-		if got := ac.unseenTaskOwners(devOnly, []string{rel}); !slices.Equal(got, []Owner{mainOwner}) {
-			t.Errorf("%s: the owners unseen by a connection given dev alone: %v", rel, got)
-		}
-		if got := ac.unseenTaskOwners(AsUser("bob"), []string{rel}); got != nil {
-			t.Errorf("%s: the owners unseen by bob: %v", rel, got)
 		}
 	}
 }
@@ -1082,7 +1070,7 @@ func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 		{"Upload ~/alice/home/_tas" + kelvin + "s/files/" + id + "/_assets/secret.png to main/x", nil, "Upload a task's file"},
 		{"Upload ~/alice/home/_tasks/fileſ/" + id + "/_assets/secret.png to main/x", nil, "Upload a task's file"},
 	} {
-		if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, c.msg, c.hidden); got != c.want {
+		if got := ac.HideCommitNames(AsUser("bob"), c.msg, c.hidden); got != c.want {
 			t.Errorf("%q, %q: %q, want %q", c.msg, c.hidden, got, c.want)
 		}
 	}
@@ -1092,7 +1080,7 @@ func TestAPathsFolderIsReadInAnyCaseAsPlaceOfFolds(t *testing.T) {
 		{"alice", "Rename main/groupſ/dev/plan to main/plan", "Rename main/groupſ/dev/plan to main/plan"},
 		{"bob", "Rename main/groupſ/dev/plan to main/plan", "Rename a private page"},
 	} {
-		if got := ac.HideCommitNames(AsUser(c.who), hidePrivateNamesCommit, c.msg, nil); got != c.want {
+		if got := ac.HideCommitNames(AsUser(c.who), c.msg, nil); got != c.want {
 			t.Errorf("%s, %q: %q, want %q", c.who, c.msg, got, c.want)
 		}
 	}

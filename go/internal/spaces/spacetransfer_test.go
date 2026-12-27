@@ -22,9 +22,9 @@ func TestImportedSpaceFile(t *testing.T) {
 		{"old", "members = @old\nended = yes\n", "members = \nended = yes\n", "@old:writes", ""},
 		{"half", "members = alice:owns\nended = private\n", "members = alice:owns\nended = private\n", "", ""},
 		{"dev", "members = @dev\nended = erased\ntitle = Secret\n", "ended = erased\n", "", ""}, // a tombstone, never a space to restore
-		{"dev", "lists = old, attic\nended = erased\ntitle = Secret\n", "ended = erased\nlists = attic, old\n", "", ""},
-		{"half", "members = alice:owns\nended = private\nlists = attic\n", "members = alice:owns\nended = private\nlists = attic\n", "", ""},
-		{"dev", "ended = erased\nlists = a,,b\n", "", "", "its lists ="},
+		{"dev", "lists = old, attic\nended = erased\ntitle = Secret\n", "ended = erased\n", "", ""},
+		{"half", "members = alice:owns\nended = private\nlists = attic\n", "members = alice:owns\nended = private\n", "", ""},
+		{"dev", "ended = erased\nlists = a,,b\n", "ended = erased\n", "", ""},
 		{"dev", "ended = erased\nlists = a,\nsecret, b = 1\n", "", "", ".zone/spaces/dev line 3 can't be read"},
 		{"dev", "members = @dev\nshared = yes\n", "", "", "isn't a setting"},
 		{"Dev", "members = @dev\n", "", "", "no space's name"},
@@ -148,7 +148,7 @@ func TestImportedFileSaysClosed(t *testing.T) {
 		"": "untold", "\ufeff\n": "untold", "end": "untold", strings.Repeat("\x00", 40): "untold", "\xff\xfee\x00n\x00d\x00": "untold",
 		"ended = ": "untold", "members = alice:owns\nended =\n": "untold",
 		"ended = maybe\n": "untold", "open = yes\nended = erased\n": "untold",
-		"ended = erased\nlists = ,\n": "untold", "open = yes\nlists = a\n": "untold", "lists = ,\n": "untold", "open = yes\n": "", "listed = yes\n": ""} {
+		"ended = erased\nlists = ,\n": "erased", "open = yes\nlists = a\n": "", "lists = ,\n": "", "open = yes\n": "", "listed = yes\n": ""} {
 		in := ImportedSpaceFile("dev", text, s)
 		if got := map[bool]string{true: "closed"}[in.Closed] + map[bool]string{true: "erased"}[in.Erased] + map[bool]string{true: "untold"}[in.Untold]; got != want {
 			t.Errorf("a made space's %q: %q, want %q", text, got, want)

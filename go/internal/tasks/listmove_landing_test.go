@@ -202,8 +202,7 @@ func aDeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 }
 
 // A move pends the registry of the place the list goes to before the one
-// it leaves: whoever reads both in between finds the list in one at least
-// (the names of the spaces' lists: access's spaceListNames).
+// it leaves: whoever reads both in between finds the list in one at least.
 func TestAMovingListIsInOneRegistryAllAlong(t *testing.T) {
 	t.Parallel()
 	cn := listMoveLandingWiki(t)

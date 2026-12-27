@@ -81,7 +81,7 @@ func (ac *Access) leftOutTasks(every, closed []Owner) ([]Owner, error) {
 			closed = append(closed, o)
 			continue
 		}
-		files, holds, err := ac.unlistedFiles(o, nil) // holds: main's, never looked into so
+		files, holds, err := ac.unlistedFiles(o) // holds: main's, never looked into so
 		if err == nil && !holds {
 			err = files.Entries(context.Background(), storage.Under(taskfiles.DirName), func(storage.Entry) bool {
 				holds = true
@@ -93,6 +93,19 @@ func (ac *Access) leftOutTasks(every, closed []Owner) ([]Owner, error) {
 		}
 	}
 	return closed, nil
+}
+
+// unlistedFiles: the files of owner's space, whose folder no store of the
+// wiki is, by the disk (store.UnlistedFiles); main true for the main
+// space, whose store is always listed. The task store asked of an unlisted
+// one says "not there", which is no answer.
+func (ac *Access) unlistedFiles(owner Owner) (files storage.Files, main bool, err error) {
+	if owner.Shared() {
+		return nil, true, nil
+	}
+	key := storage.StoreKey(place.OwnerFolder(owner))
+	files, err = ac.UnlistedFiles(key, ac.SpaceStoreRules(string(key)))
+	return files, false, err
 }
 
 // madeTaskSpacesLeft: closedTaskSpaces' part of the made spaces the

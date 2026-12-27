@@ -10,11 +10,9 @@ import (
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -493,29 +491,5 @@ func TestPinOrder(t *testing.T) {
 	}
 	if err := cn.PinOrderOp(access.AsUser("alice"), []string{"c", "a"}); err != nil {
 		t.Errorf("the same order: %v", err)
-	}
-}
-
-// The main space's lists are named in a commit message only to who sees
-// its tasks, as a made space's are: to someone outside a narrowed main
-// space a commit about one reads as Zonewiki's words, a list made after
-// the names were first read too.
-func TestTheMainSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
-	t.Parallel()
-	cn, _ := configContent(t, storetest.EntriesUser("owner", "")+storetest.EntriesUser("outsider", ""))
-	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = owner:owns\n")
-	owner, outsider := access.AsUser("owner"), access.AsUser("outsider")
-	ph := sharedtest.HoldPages(t, cn)
-	for i, name := range []string{"secretplan", "laterplan"} {
-		if _, err := cn.CreateListOp(ph, owner, name, false, false, "", ""); err != nil {
-			t.Fatal(err)
-		}
-		msg := "Rename #" + name + " to x"
-		if got := cn.HideCommitNames(outsider, storage.VersionAt{}, msg, nil); got == msg || strings.Contains(got, name) {
-			t.Errorf("list %d: the main space's list is named to an outsider: %q", i, got)
-		}
-		if got := cn.HideCommitNames(owner, storage.VersionAt{}, msg, nil); got != msg {
-			t.Errorf("list %d: hidden from the main space's owner: %q", i, got)
-		}
 	}
 }

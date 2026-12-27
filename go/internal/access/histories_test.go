@@ -75,16 +75,6 @@ func TestHistoriesHasAPastWhereAStoreCantSayOrTheFirstHasIt(t *testing.T) {
 	}
 }
 
-// A list change named by no version, with a file bob doesn't see among
-// those it touched (alice's, ~/alice/home on two roots), is hidden: no
-// history to read it in.
-func TestHistoriesListChangeOfNoVersionHidden(t *testing.T) {
-	ac, _ := historyByRelAccess(t)
-	if !ac.listChangeHidden(AsUser("bob"), storage.VersionAt{}, "Edit #hiring", []string{"~/alice/home/x.md"}) {
-		t.Error("listChangeHidden of no version: shown")
-	}
-}
-
 // A token naming dev answers dev's history and the version as dev names
 // it; a bare id with two stores, a store none of the wiki's and one
 // not in the form are alike no version.

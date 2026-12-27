@@ -62,7 +62,6 @@ func TestAHandMadeCommitIsAsWrittenInAPagesHistory(t *testing.T) {
 	cn := asWrittenWiki(t)
 	accesstest.GitCommitInMain(t, cn.Access, asWrittenHand, asWrittenMarked, "a.md")
 	accesstest.GitCommitInMain(t, cn.Access, asWrittenHand, asWrittenMarked, "b.md", ".gitignore")
-	hidden := access.MsgListChangedHidden.With().String()
 	for _, c := range []struct {
 		user    string
 		sharing bool
@@ -75,7 +74,7 @@ func TestAHandMadeCommitIsAsWrittenInAPagesHistory(t *testing.T) {
 		{"bob", false, "b.md", asWrittenSubject, asWrittenSource},
 		{"bob", true, "a.md", asWrittenSubject, asWrittenSource},
 		{"bob", true, "b.md", asWrittenSubject, asWrittenSource},
-		{store.Visitor, false, "a.md", hidden, asWrittenTold},
+		{store.Visitor, false, "a.md", "Point a group's page", asWrittenTold},
 		{store.Visitor, false, "b.md", "Create main/b", ""},
 	} {
 		if e := asWrittenRow(t, cn, c.user, c.sharing, c.page); e.Msg != c.msg || e.Source != c.source {
@@ -84,31 +83,30 @@ func TestAHandMadeCommitIsAsWrittenInAPagesHistory(t *testing.T) {
 	}
 }
 
-// What Zonewiki wrote keeps a list's name from who isn't in its space: for
-// alice, her undo quoting it, for itself, and a plain git commit, which the
-// repository's config signs as Zonewiki. alice, in dev, reads it.
-func TestAListsNameStaysHiddenInWhatZonewikiWroteForAPage(t *testing.T) {
+// A list's name reads as written in what Zonewiki wrote too, to who isn't
+// in its space: for alice, in her undo quoting it, for itself, and in a
+// plain git commit, which the repository's config signs as Zonewiki.
+func TestAListsNameIsAsWrittenInWhatZonewikiWroteForAPage(t *testing.T) {
 	cn := asWrittenWiki(t)
 	accesstest.CommitInMain(t, cn.Access, "alice", "Update main/a for #hiring", "a.md")
 	accesstest.CommitInMain(t, cn.Access, "alice", "Undo “Update main/a for #hiring”", "b.md")
 	accesstest.CommitInMain(t, cn.Access, "", "Save pages before renaming list #hiring", "c.md")
 	accesstest.GitCommitInMain(t, cn.Access, "", "By hand for #hiring", "d.md")
-	for _, page := range []string{"a.md", "b.md", "c.md", "d.md"} {
-		if e := asWrittenRow(t, cn, "bob", false, page); e.Msg != access.MsgListChangedHidden.With().String() {
+	for page, want := range map[string]string{"a.md": "Update main/a for #hiring", "b.md": "Undo “Update main/a for #hiring”",
+		"c.md": "Save pages before renaming list #hiring", "d.md": "By hand for #hiring"} {
+		if e := asWrittenRow(t, cn, "bob", false, page); e.Msg != want {
 			t.Errorf("bob reads %s's %q by %q", page, e.Msg, e.Author)
-		}
-		if e := asWrittenRow(t, cn, "alice", false, page); e.Msg == access.MsgListChangedHidden.With().String() {
-			t.Errorf("alice, in dev, reads %s's %q", page, e.Msg)
 		}
 	}
 }
 
-// asWrittenOwnHidden: main's page, committed by Zonewiki for itself, keeps
-// the list's name from bob and shows no author.
-func asWrittenOwnHidden(t *testing.T, cn *Pages) {
+// asWrittenOwnUnsigned: main's page, committed by Zonewiki for itself, shows
+// no author, as one made by hand would.
+func asWrittenOwnUnsigned(t *testing.T, cn *Pages) {
 	t.Helper()
-	accesstest.CommitInMain(t, cn.Access, "", "Save pages before renaming list #hiring", "own.md")
-	if e := asWrittenRow(t, cn, "bob", false, "own.md"); e.Msg != access.MsgListChangedHidden.With().String() || e.Author != "" {
+	const msg = "Save pages before renaming list #hiring"
+	accesstest.CommitInMain(t, cn.Access, "", msg, "own.md")
+	if e := asWrittenRow(t, cn, "bob", false, "own.md"); e.Msg != msg || e.Author != "" {
 		t.Errorf("bob reads Zonewiki's own %q by %q", e.Msg, e.Author)
 	}
 }
@@ -125,7 +123,7 @@ func TestZonewikisOwnCommitIsNotByHandUnderAnotherConfig(t *testing.T) {
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	asWrittenOwnHidden(t, cn)
+	asWrittenOwnUnsigned(t, cn)
 }
 
 // So it is where the server was started with an author of git's in its
@@ -133,7 +131,7 @@ func TestZonewikisOwnCommitIsNotByHandUnderAnotherConfig(t *testing.T) {
 func TestZonewikisOwnCommitIsNotByHandUnderAnotherEnvironment(t *testing.T) {
 	storeOnDiskOnly(t, "git's environment")
 	if os.Getenv("ZONE_AS_WRITTEN_ENV") != "" {
-		asWrittenOwnHidden(t, asWrittenWiki(t))
+		asWrittenOwnUnsigned(t, asWrittenWiki(t))
 		return
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.count=1", "-test.v")
@@ -144,12 +142,12 @@ func TestZonewikisOwnCommitIsNotByHandUnderAnotherEnvironment(t *testing.T) {
 }
 
 // A commit Zonewiki made before it named its author, under git's user.name
-// then, is told by its address: bob isn't told the list, alice is.
+// then, is told by its address: bob isn't told dev's page, alice is.
 func TestAnOlderCommitAtZonewikisAddressIsNotByHand(t *testing.T) {
 	cn := asWrittenWiki(t)
-	msg := "Save pages before renaming list #hiring"
+	msg := "Save pages before renaming dev/plan"
 	accesstest.GitCommitInMain(t, cn.Access, "Host Person <"+history.OwnEmail+">", msg, "a.md")
-	if e := asWrittenRow(t, cn, "bob", false, "a.md"); e.Msg != access.MsgListChangedHidden.With().String() {
+	if e := asWrittenRow(t, cn, "bob", false, "a.md"); e.Msg != "Save pages before renaming a group's page" {
 		t.Errorf("bob reads %q by %q", e.Msg, e.Author)
 	}
 	if e := asWrittenRow(t, cn, "alice", false, "a.md"); e.Msg != msg {

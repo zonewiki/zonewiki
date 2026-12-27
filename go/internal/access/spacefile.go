@@ -332,15 +332,14 @@ func (ac *Access) WriteHeldSpaceFile(h *store.SettingsLock, file string, read fu
 }
 
 // WriteTombstone: the file of the made space name made what is left of
-// one deleted for good: ended = erased and the names of the lists it had
-// (lists; Space.Lists), those the file keeps already too, nothing else,
-// written durably in one write. Again with the same names it writes
-// nothing. An error, the file as it was, where it can't be read, is no
-// regular file (a link, which the book doesn't read) or a name can't be kept. The caller holds the settings lock h; the server takes
+// one deleted for good: ended = erased, nothing else, written durably in
+// one write. Again it writes nothing. An error, the file as it was, where
+// it can't be read or is no regular file (a link, which the book doesn't
+// read). The caller holds the settings lock h; the server takes
 // the file up next, and only then does the caller say that the space is
-// gone (store.SpaceStageGone): from that stage on the names are hidden by this
-// file alone. No line in spaces.log: the caller's.
-func (ac *Access) WriteTombstone(h *store.SettingsLock, name string, lists []string) error {
+// gone (store.SpaceStageGone): from that stage on its name is kept taken by
+// this file alone. No line in spaces.log: the caller's.
+func (ac *Access) WriteTombstone(h *store.SettingsLock, name string) error {
 	if !place.SpaceName(name) {
 		return refusal.Refuse(MsgSpaceName, name, people.MsgGroupNameRule.With())
 	}
@@ -354,12 +353,9 @@ func (ac *Access) WriteTombstone(h *store.SettingsLock, name string, lists []str
 		return err
 	}
 	return writeHeldSpaceFile(path, name, func(path string) people.Space { return people.ReadSpace(path, name) },
-		func(f *settingsfile.File, was people.Space) error {
+		func(f *settingsfile.File, _ people.Space) error {
 			left := settingsfile.Empty()
 			left.Set("", "ended", people.EndedErased)
-			if err := people.KeepLists(left, was, lists); err != nil {
-				return fmt.Errorf("%s: %w", people.SpaceFileName(name), err)
-			}
 			*f = *left
 			return nil
 		}, nil)

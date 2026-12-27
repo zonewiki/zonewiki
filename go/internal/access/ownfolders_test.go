@@ -3,7 +3,6 @@ package access
 import (
 	"testing"
 	"zonewiki/internal/place"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -27,7 +26,7 @@ func TestAFolderOfASeenFileIsReadWhole(t *testing.T) {
 		{"bob", "Move dev/how to quit/ to ~/alice/home/secret/", []string{"dev/how to quit/a.md"}, "Move dev/how to quit/ to a private page"},
 		{"alice", "Move ~/alice/home/how to quit/ to main/x/", []string{"~/alice/home/index.md"}, "Move ~/alice/home/how to a group's page"},
 	} {
-		if got := ac.HideCommitNames(AsUser(c.who), storage.VersionAt{}, c.msg, nil, c.seen...); got != c.want {
+		if got := ac.HideCommitNames(AsUser(c.who), c.msg, nil, c.seen...); got != c.want {
 			t.Errorf("%s, %q: %q, want %q", c.who, c.msg, got, c.want)
 		}
 	}

@@ -2,7 +2,6 @@ package access
 
 import (
 	"testing"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
@@ -16,7 +15,6 @@ func TestOnSQLiteStoreWordsShownToWhoSeesThem(t *testing.T) {
 		t.Skip("a wiki kept whole on a space's paths is SQLite's (-tags sqlitestore)")
 	}
 	ac := spacesWiki(t)
-	v := storage.VersionAt{}
 	msg := "Move dev/plan and ~/alice/home/plan to main/notes"
 	for _, c := range []struct {
 		who  Asker
@@ -25,7 +23,7 @@ func TestOnSQLiteStoreWordsShownToWhoSeesThem(t *testing.T) {
 		{AsUser("alice"), msg},
 		{AsUser("bob"), "Move a group's page"},
 	} {
-		if got := ac.HideCommitNames(c.who, v, msg, nil); got != c.want {
+		if got := ac.HideCommitNames(c.who, msg, nil); got != c.want {
 			t.Errorf("%s: %q, want %q", c.who.Name, got, c.want)
 		}
 	}
@@ -62,7 +60,7 @@ func TestOddNameOnSQLiteReadPerReader(t *testing.T) {
 	ac := spacesWiki(t)
 	msg := "Append to main/plans: Taken from dev/Plan (wombat) (MCP)"
 	for who, want := range map[string]string{"alice": msg, "bob": "Append to main/plans: Taken from a group's page"} {
-		if got := ac.HideCommitNames(AsUser(who), storage.VersionAt{}, msg, nil, "main/plans.md"); got != want {
+		if got := ac.HideCommitNames(AsUser(who), msg, nil, "main/plans.md"); got != want {
 			t.Errorf("%s: %q, want %q", who, got, want)
 		}
 	}

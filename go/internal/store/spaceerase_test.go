@@ -48,7 +48,7 @@ func spaceErasePrivate(key storage.StoreKey) bool { return strings.HasPrefix(str
 
 // spaceEraseOf: a deletion of key by dana, not written.
 func spaceEraseOf(key storage.StoreKey) SpaceIntent {
-	e := &SpaceErased{Lists: []string{"todo"}}
+	e := &SpaceErased{}
 	if spaceErasePrivate(key) {
 		e.Owner = "alice"
 	}
@@ -549,10 +549,6 @@ func TestSpaceEraseNotWholeRefused(t *testing.T) {
 		"nothing erased":    edit("dev", func(si *SpaceIntent) { si.Erase = nil }),
 		"owned, made":       edit("dev", func(si *SpaceIntent) { si.Erase.Owner = "alice" }),
 		"another's":         edit("~/bob/journal", nil),
-		"a list's comma":    edit("dev", func(si *SpaceIntent) { si.Erase.Lists = []string{"a,b"} }),
-		"a list's U+2028":   edit("dev", func(si *SpaceIntent) { si.Erase.Lists = []string{"a\u2028b"} }),
-		"a list's U+2029":   edit("dev", func(si *SpaceIntent) { si.Erase.Lists = []string{"a\u2029b"} }),
-		"a list's line":     edit("dev", func(si *SpaceIntent) { si.Erase.Lists = []string{"a\nmembers = eve"} }),
 		"an archive":        edit("dev", func(si *SpaceIntent) { si.Erase.Archives = []string{"dev-1790000000"} }),
 	} {
 		t.Run(name, func(t *testing.T) {

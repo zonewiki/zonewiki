@@ -67,24 +67,20 @@ type ImportedFile struct {
 
 // MayBeTombstone: the text of the space name's file says that the space was
 // deleted for good, or can't be read and may: an archive without the file
-// would leave the space's name free and its lists' names shown.
+// would leave the space's name free.
 // Open to the doors for a transfer: a pure function of the file's text.
 //
 //zone:door
 func MayBeTombstone(name, text string) bool {
 	sp := people.ParseSpace(name, text)
-	return sp.Erased || mayKeepNames(sp)
+	return sp.Erased || sp.MayBeErased
 }
-
-// mayKeepNames: sp's file can't be read, or not the names in it, and may be
-// a tombstone or keep names of lists all the same.
-func mayKeepNames(sp people.Space) bool { return sp.MayBeErased || sp.ListsUntold != "" }
 
 // ImportedSpaceFile: what an import writes for the space name's file found
 // in an archive (text), with the imported settings s: its title (one that
 // is no space's title left out), whether it is archived, listed or ended
 // (yes, or private, closed for good; of one deleted for good that
-// and its lists' names alone, so its name stays taken and they stay hidden), and its entries that name a user or a
+// alone, so its name stays taken), and its entries that name a user or a
 // group of s, or everyone or admins; an entry that can't be read, or that
 // names no one, is left out (Left). A file that can't be read at all, or
 // of a name no space's file has, is written not at all (Why): its space is
@@ -98,19 +94,12 @@ func ImportedSpaceFile(name, text string, s *people.Settings) ImportedFile {
 	}
 	sp := people.ParseSpace(name, text)
 	if sp.Broken != "" {
-		return ImportedFile{Why: sp.Broken, Untold: mayKeepNames(sp)}
+		return ImportedFile{Why: sp.Broken, Untold: sp.MayBeErased}
 	}
 	f := settingsfile.Empty()
-	written := func(in ImportedFile) ImportedFile { // in with f's text, the names of lists sp keeps last
-		if err := people.KeepLists(f, sp, nil); err != nil {
-			return ImportedFile{Why: err.Error(), Untold: true}
-		}
-		in.Text = f.Text()
-		return in
-	}
 	if sp.Erased { // its name stays taken here too, never a space to restore
 		f.Set("", "ended", people.EndedErased)
-		return written(ImportedFile{Erased: true})
+		return ImportedFile{Text: f.Text(), Erased: true}
 	}
 	var left []string
 	named := entryNames(s)
@@ -138,7 +127,7 @@ func ImportedSpaceFile(name, text string, s *people.Settings) ImportedFile {
 	if sp.EndedPrivate {
 		f.Set("", "ended", people.EndedPrivate) // never restored here either
 	}
-	return written(ImportedFile{Left: left, Closed: sp.Ended, NoOnes: len(keep) == 0})
+	return ImportedFile{Text: f.Text(), Left: left, Closed: sp.Ended, NoOnes: len(keep) == 0}
 }
 
 // ImportedSpacesLog: the lines of a spaces.log from an archive that

@@ -1324,10 +1324,10 @@ def test_a_task_that_comes_back_brings_no_one_in(client, wiki):
     assert [e.get("to") for e in undone["history"] if e["event"] == "assigned"] == [None]
 
 
-def test_a_commit_about_it_names_it_to_its_members_only(client, wiki):
+def test_a_commit_about_it_names_it_as_written(client, wiki):
     """Moving a list for everyone into a group writes the registry everyone
     reads: the commit is in everyone's history, and says the list's name
-    only to the group's members."""
+    to everyone, the space to its members only."""
     sign_in(client, "alice")
     assert client.post("/tasks/new-list", data={"name": "offers"}, headers=HOST).status_code == 302
     assert place_list(client, "offers", "group:hiring").status_code == 302
@@ -1337,8 +1337,7 @@ def test_a_commit_about_it_names_it_to_its_members_only(client, wiki):
     assert say.move_list("offers") in mcp(client, "carol", "history")
     for who in ("bob", "dana"):
         said = mcp(client, who, "history")
-        assert "offers" not in said and "carol" not in said, said
-        assert "A list changed" in said
+        assert "offers" in said and "hiring" not in said and "carol" not in said, said
     # A list for everyone is named to everyone, one whose name only starts like it too.
     assert client.post("/tasks/new-list", data={"name": LIST + "-2"}, headers=HOST).status_code == 302
     said = mcp(client, "bob", "history")

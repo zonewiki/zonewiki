@@ -105,17 +105,6 @@ func deleteStartWith(t *testing.T, wk *spacesTestWiki, search func(storage.Store
 	return plaintest.StderrOf(t, func() { wk.WithPagesLocked(func(ph shared.PagesHeld) { wk.FinishSpaceMove(ph, search) }) })
 }
 
-// deleteHides: whether a message naming the list attic is hidden from every
-// user of the wiki.
-func deleteHides(wk *spacesTestWiki) bool {
-	for _, user := range []string{"alice", "bob", "dana"} {
-		if strings.Contains(wk.HideCommitNames(access.AsUser(user), storage.VersionAt{}, "Rename #attic to x", nil), "attic") {
-			return false
-		}
-	}
-	return true
-}
-
 // deletePageThere: a page or a version of the space in folder is there.
 func deletePageThere(t *testing.T, wk *spacesTestWiki, sqlite bool, folder string) bool {
 	t.Helper()
@@ -158,11 +147,11 @@ func deleteGone(t *testing.T, wk *spacesTestWiki, sqlite bool, file, folder stri
 	b, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, file))
 	log, _ := os.ReadFile(wk.StatePath(people.SpacesLogName))
 	if file == "shed" {
-		if string(b) != "ended = erased\nlists = attic\n" || strings.Count(string(log), `"deleted":true`) != 1 {
+		if string(b) != "ended = erased\n" || strings.Count(string(log), `"deleted":true`) != 1 {
 			t.Errorf("its file: %q, %v; the log: %s", b, err, log)
 		}
-		if !deleteHides(wk) || !wk.SpaceNameTaken("shed") {
-			t.Error("its list's name is shown, or its name is free")
+		if !wk.SpaceNameTaken("shed") {
+			t.Error("its name is free")
 		}
 	} else if !errors.Is(err, os.ErrNotExist) || strings.Contains(string(log), "journal") {
 		t.Errorf("its file: %q, %v; the log: %s", b, err, log)
@@ -190,8 +179,8 @@ func TestADeletionStoppedAnywhereIsFinishedAtTheStartOnEveryStore(t *testing.T) 
 						if !strings.HasPrefix(string(at), "erase-") {
 							return nil
 						}
-						if file == "shed" && !deleteHides(wk) {
-							t.Errorf("at %s its list's name is shown", at)
+						if file == "shed" && !wk.SpaceNameTaken("shed") {
+							t.Errorf("at %s its name is free", at)
 						}
 						if stop && at == step.at {
 							stopped = true
@@ -217,8 +206,8 @@ func TestADeletionStoppedAnywhereIsFinishedAtTheStartOnEveryStore(t *testing.T) 
 					if step.at != stepEraseIntent && slices.Contains(wk.HistoryKeys(), storage.StoreKey(folder)) {
 						t.Error("its store is still in the table")
 					}
-					if file == "shed" && !deleteHides(wk) {
-						t.Error("stopped, its list's name is shown")
+					if file == "shed" && !wk.SpaceNameTaken("shed") {
+						t.Error("stopped, its name is free")
 					}
 					if err := restoreLocked(wk, access.AsUser("alice"), file, ""); err == nil || errors.As(err, new(*shared.AskError)) {
 						t.Errorf("reopened: %v", err)
@@ -366,7 +355,7 @@ func TestDeleteSpaceForGoodOnEveryStore(t *testing.T) {
 
 // A deleted space whose file is emptied afterwards gets no readers again: a
 // list set by an admin or the host is refused, the file stays as it is and
-// its list's name hidden. A living space's emptied file is mended.
+// its name taken. A living space's emptied file is mended.
 func TestADeletedSpacesEmptiedFileTakesNoListOnEveryStore(t *testing.T) {
 	onDeleteStores(t, func(t *testing.T, sqlite bool) {
 		for _, what := range []string{"members", "members, on host"} {
@@ -383,8 +372,8 @@ func TestADeletedSpacesEmptiedFileTakesNoListOnEveryStore(t *testing.T) {
 			if err := spaceGoneDo(spaceGoneOps(wk, "shed")[what]); err == nil || err.Error() != want.Error() {
 				t.Errorf("%s: answered %v", what, err)
 			}
-			if b, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "shed")); err != nil || len(b) > 0 || !deleteHides(wk) {
-				t.Errorf("%s: the file is %q, %v, or its list's name is shown", what, b, err)
+			if b, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "shed")); err != nil || len(b) > 0 || !wk.SpaceNameTaken("shed") {
+				t.Errorf("%s: the file is %q, %v, or its name is free", what, b, err)
 			}
 			if err := spaceGoneDo(spaceGoneOps(wk, "yard")[what]); err != nil {
 				t.Errorf("%s, a living space: %v", what, err)
@@ -494,14 +483,14 @@ func TestAStartThatCantFinishADeletionKeepsItOnEveryStore(t *testing.T) {
 		mustDo(t, os.WriteFile(path, []byte("ended = perhaps\n"), 0o600))
 		for range 2 {
 			said := deleteStart(t, wk)
-			if !strings.Contains(said, "the space shed") || !strings.Contains(said, "waits, at the stage \"\"") || !strings.Contains(said, "hidden from everyone") {
+			if !strings.Contains(said, "the space shed") || !strings.Contains(said, "waits, at the stage \"\"") || !strings.Contains(said, "nothing can be written at its name") {
 				t.Errorf("the log: %q", said)
 			}
 			if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 1 || open[0].Stage != store.SpaceStageStart {
 				t.Fatalf("not kept: %+v, %v", open, err)
 			}
-			if !deleteHides(wk) || !wk.SpaceNameTaken("shed") {
-				t.Error("its list's name is shown, or its name is free")
+			if !wk.SpaceNameTaken("shed") {
+				t.Error("its name is free")
 			}
 		}
 		mustDo(t, os.WriteFile(path, []byte("ended = yes\n"), 0o600))
@@ -510,23 +499,21 @@ func TestAStartThatCantFinishADeletionKeepsItOnEveryStore(t *testing.T) {
 	})
 }
 
-// An intent of a made space that doesn't say its lists finishes nothing
-// of its file: their names would be shown.
-func TestADeletionThatDoesntSayItsListsWaits(t *testing.T) {
-	wk, _ := deleteWiki(t, false, "shed")
-	_, err := wk.WriteSpaceIntent(store.SpaceIntent{User: "alice", Key: "shed", Direction: store.SpaceErase, Erase: &store.SpaceErased{}})
-	mustDo(t, err)
-	if said := deleteStart(t, wk); !strings.Contains(said, "doesn't say the names of its lists") || !deleteHides(wk) {
-		t.Errorf("the log: %q, hidden %v", said, deleteHides(wk))
+// A registry of lists that can't be read holds up no deletion.
+func TestADeletionPastAnUnreadableRegistry(t *testing.T) {
+	wk, folder := deleteWiki(t, false, "shed")
+	spacesByHand(t, wk, "shed/_tasks/lists.json", "[[[")
+	if _, err := deleteYes(t, wk, "alice", "shed", "shed"); err != nil {
+		t.Fatal(err)
 	}
+	deleteGone(t, wk, false, "shed", folder)
 }
 
 // Nothing is written where what must be known before the intent isn't: the
-// lists' registry, the folder of the spaces' files, or an open change.
+// folder of the spaces' files, or an open change.
 func TestADeletionRefusedChangesNothing(t *testing.T) {
 	spacesOnDiskOnly(t, "the list of the repositories and a folder's files only a disk has")
 	for what, harm := range map[string]func(t *testing.T, wk *spacesTestWiki){
-		"registry":  func(t *testing.T, wk *spacesTestWiki) { spacesByHand(t, wk, "shed/_tasks/lists.json", "[[[") },
 		"sequences": func(t *testing.T, wk *spacesTestWiki) { closeOpenWrite(t, wk, "{") },
 		"files": func(t *testing.T, wk *spacesTestWiki) {
 			mustDo(t, os.Rename(wk.StatePath(people.SpaceFilesDir), wk.StatePath("away")))
@@ -639,7 +626,7 @@ func TestADeletionWhoseStoresCantBeReadStaysAtItsStart(t *testing.T) {
 		t.Errorf("answers %v", err)
 	}
 	wk.Steps = nil
-	if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 1 || open[0].Stage != store.SpaceStageStart || !deleteHides(wk) {
+	if open, err := wk.OpenSpaceIntents(); err != nil || len(open) != 1 || open[0].Stage != store.SpaceStageStart {
 		t.Errorf("open: %+v, %v", open, err)
 	}
 	mustDo(t, os.WriteFile(list, whole, 0o600))

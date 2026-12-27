@@ -1,33 +1,26 @@
-// What a commit's message says to its reader: the paths and the lists they
-// don't see taken out of it (HideCommitNames), and of where its text is
-// from (HideSourceNames). Nothing here decides who sees what: it asks as
+// What a commit's message says to its reader: the paths they don't see
+// taken out of it (HideCommitNames), and of where its text is from
+// (HideSourceNames). A list's name reads as written.
+// Nothing here decides who sees what: it asks as
 // any door does (Sees, SeesTasksAt, CanSeeInHistory) and changes the text.
-// Which list a text names is namedlists.go's, whose lists there are
-// spacelists.go's, which words of it are a store's package place's.
+// Which words of it are a store's is package place's.
 
 package access
 
 import (
 	"cmp"
-	"context"
-	"errors"
 	"maps"
 	"slices"
 	"strings"
 	"sync"
 	"unicode"
 	"unicode/utf8"
-	"zonewiki/internal/commitwords"
-	"zonewiki/internal/history"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
-	"zonewiki/internal/taskfiles"
-	"zonewiki/internal/tasksyntax"
 )
 
-// HideCommitNames: the message of the commit v (its store's, as the caller
-// has it) for user, the paths in it user may not see as "a private page"
+// HideCommitNames: a commit's message msg for user, the paths in it user
+// may not see as "a private page"
 // ("a group's page", "a task's file"): a commit that
 // moved a page out of a private folder, or rewrote links in one, is in the
 // shared page's history too. hidden: the names of the commit's files user
@@ -45,30 +38,11 @@ import (
 // To who isn't in the main space, the main space's paths among hidden
 // are taken out as well, with the folders they are in.
 //
-// Nor does it name a list, or a space, to who doesn't see where the
-// commit wrote (listChangeHidden): a commit about a list of a space, or a
-// private one, that writes something others see too (a list moved to the
-// space, renamed in the pages that show it, deleted into a shared list)
-// is in their history; to them it says only that a list changed. That is
-// told by the commit's files and the registries as the commit has them
-// (without a commit any such file hides it), as the names the lists have
-// today may have changed since (a list
-// renamed, deleted, its name given to another); and by those names too
-// (spaceListNames: the main space's and those of every made space with a
-// folder; one with no file is no one's), for a message read without the
-// commit's files. A private space's list is hidden by the files alone.
-//
 // seen: the commit's files user sees, whose names and folders are read
 // whole (ownFiles); without them more is hidden, never less. Not asked
 // for a commit made by hand that its reader reads as written
 // (pages.AsWritten).
-func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, hidden []string, seen ...string) string {
-	if ac.listChangeHidden(user, v, msg, hidden) {
-		return MsgListChangedHidden.With().String()
-	}
-	if ac.NamesListUnseen(user, msg) {
-		return MsgListChangedHidden.With().String()
-	}
+func (ac *Access) HideCommitNames(user Asker, msg string, hidden []string, seen ...string) string {
 	main := place.Everyone()
 	inMain := ac.Sees(main, user)
 	if !place.NamesKeptDir(msg) && inMain {
@@ -76,192 +50,6 @@ func (ac *Access) HideCommitNames(user Asker, v storage.VersionAt, msg string, h
 	}
 	msg = replaceNames(msg, ac.hiddenNames(user, hidden, inMain))
 	return ac.hideStoreWords(user, msg, place.OwnWords(msg, ac.ownFiles(user, seen))...)
-}
-
-// listChangeHidden: the commit sha of msg, which wrote the files hidden
-// that user doesn't see, is about a list (mayNameList) kept where
-// user doesn't see the tasks (HideCommitNames): the place of one of those
-// files, a space they
-// aren't in, someone else's private place or the main space they aren't
-// in, had a list msg names in its registry when the commit was made or
-// just before (a list moved there or renamed there; one deleted from
-// there). Told by the registries as the commit has them, as the names the
-// lists have today may have changed since (a list renamed, deleted, its
-// name given to another). Not when msg is the one Zonewiki writes for that
-// list moved or made shared into a place user sees, whose registry the
-// commit wrote with it (SaysListCameTo): a list moved out of a space into
-// the main space is theirs to read about. Without a commit ("") any such
-// file hides it. The commit v is read in its store, as the caller has it,
-// never guessed from its files; a store that can't say hides it. A message about a list names it with "#"; one that names
-// a space without (a group renamed) has the space's paths taken out
-// instead (HideCommitNames).
-func (ac *Access) listChangeHidden(user Asker, v storage.VersionAt, msg string, hidden []string) bool {
-	if !mayNameList(msg) {
-		return false
-	}
-	unseen := ac.unseenTaskOwners(user, hidden)
-	if len(unseen) == 0 {
-		return false
-	}
-	if v.ID == "" {
-		return true
-	}
-	ctx := context.Background()
-	h, err := ac.HistoryIn(v.Store)
-	var c storage.Change
-	if err == nil {
-		c, err = h.Change(ctx, v.ID)
-	}
-	if err != nil {
-		return true // the history couldn't say which: hidden, as without a commit
-	}
-	named, ok := ac.listsNamedAt(ctx, h, c, msg, unseen) // the lists msg names that were kept where user doesn't see
-	if !ok {
-		return true
-	}
-	if len(named) == 0 {
-		return false
-	}
-	return !ac.listCameToSeen(ctx, h, user, c, msg, named)
-}
-
-// unseenTaskOwners: the owners of the places of the files hidden whose
-// tasks user doesn't see.
-func (ac *Access) unseenTaskOwners(user Asker, hidden []string) []Owner {
-	var unseen []Owner
-	for _, f := range hidden {
-		p := ac.HistoryPlaceOf(f)
-		if owner, ok := p.TasksOwner(); ok && !slices.Contains(unseen, owner) && !ac.SeesTasksAt(user, p) {
-			unseen = append(unseen, owner)
-		}
-	}
-	return unseen
-}
-
-// listsNamedAt: the lists msg names that were in the registry of one of
-// the owners unseen when the version c was made or just before, in its
-// first parent (ok false when one of those registries couldn't be read).
-func (ac *Access) listsNamedAt(ctx context.Context, h storage.History, c storage.Change, msg string, unseen []Owner) ([]string, bool) {
-	// A first version has no before.
-	ats := []storage.Version{c.ID}
-	if len(c.Parents) > 0 {
-		ats = append(ats, c.Parents[0])
-	}
-	var named []string
-	for _, owner := range unseen {
-		for _, at := range ats {
-			names, ok := ac.registryAt(ctx, h, at, owner)
-			if !ok {
-				return nil, false
-			}
-			for _, l := range names {
-				if NamesList(msg, l) && !slices.Contains(named, l) {
-					named = append(named, l)
-				}
-			}
-		}
-	}
-	return named, true
-}
-
-// listCameToSeen: msg is how Zonewiki says one of the lists named came to
-// a place user sees, by its registry the version c wrote: any other
-// message (a revert quoting a move into a space, an assistant's summary)
-// may say more than the list's name. A merge wrote none (as git's log
-// without -m listed none of its files): its message, a remote's, says
-// nothing came. In a store per space the reading below finds nothing for a
-// merge either, as no store holds a registry user sees beside one they
-// don't; a store that keeps every space's registry (KeptWhole:
-// SQLite) can, so the check stays. It only hides more, never less.
-func (ac *Access) listCameToSeen(ctx context.Context, h storage.History, user Asker, c storage.Change, msg string, named []string) bool {
-	if len(c.Parents) > 1 {
-		return false
-	}
-	for _, f := range store.FilesOf(c) {
-		p := ac.HistoryPlaceOf(f.Path)
-		if owner, ok := p.TasksOwner(); ok && ac.SeesTasksAt(user, p) {
-			if rel, _ := ac.WikiRel(ac.TaskFiles.ListsPath(owner)); rel == f.Path {
-				for _, l := range named {
-					if !SaysListCameTo(msg, l, owner) {
-						continue
-					}
-					// A registry that couldn't be read says nothing came to user.
-					if names, _ := ac.registryAt(ctx, h, c.ID, owner); slices.Contains(names, l) {
-						return true
-					}
-				}
-			}
-		}
-	}
-	return false
-}
-
-// SaysListCameTo: msg is, whole, the message Zonewiki writes for the list
-// name moved to owner's place (SetListPlaceOp) or made shared there
-// (ShareListOp), a message that names nothing but the list and that place.
-func SaysListCameTo(msg, name string, owner Owner) bool {
-	if msg == commitwords.ListMovedTo.Words(name, tasksyntax.PlaceWords(owner).String()) {
-		return true
-	}
-	if g, ok := owner.Group(); ok {
-		return msg == commitwords.ListSharedWith.Words(name, g)
-	}
-	return owner.Shared() && msg == commitwords.ListShared.Words(name)
-}
-
-// registryAt: the names of the lists in owner's registry as the version
-// at has it (none where it has none: TextAt's ErrNotExist). ok false: the
-// history couldn't say (any other error: a failed read, a damaged blob),
-// or the registry doesn't parse; never read as "no lists there".
-func (ac *Access) registryAt(ctx context.Context, h storage.History, at storage.Version, owner Owner) ([]string, bool) {
-	rel, inWiki := ac.WikiRel(ac.TaskFiles.ListsPath(owner))
-	if !inWiki {
-		return nil, false
-	}
-	raw, err := h.TextAt(ctx, at, rel)
-	if errors.Is(err, storage.ErrNotExist) {
-		return nil, true
-	}
-	if err != nil {
-		return nil, false
-	}
-	reg, ok := taskfiles.ParseRegistry([]byte(raw))
-	if !ok || reg == nil {
-		return nil, false
-	}
-	var names []string
-	for _, l := range reg.Lists {
-		names = append(names, l.Name)
-	}
-	return names, true
-}
-
-// NamesListUnseen: msg names a list of a space user sees none of, or
-// may, when the spaces' lists can't be told (spaceListNames).
-func (ac *Access) NamesListUnseen(user Asker, msg string) bool {
-	return ac.namesListUnseen(user, msg, false)
-}
-
-// namesListUnseen: NamesListUnseen of msg; cut: it may have been cut off
-// at its end, in a list's name (namedIn).
-func (ac *Access) namesListUnseen(user Asker, msg string, cut bool) bool {
-	if !mayNameList(msg) {
-		return false
-	}
-	lists, ok := ac.spaceListNames()
-	if !ok {
-		return true // spaces/ or a registry couldn't be read: hidden, as when git can't say
-	}
-	// A name of lists in several places (each place's general) is
-	// hidden only from who sees none of them: the commit may be about
-	// the reader's.
-	texts := listTexts(msg)
-	for name, owners := range lists {
-		if namedIn(texts, name, cut) && !slices.ContainsFunc(owners, func(o Owner) bool { return ac.SeesTasksAt(user, ac.OwnerPlace(o)) }) {
-			return true
-		}
-	}
-	return false
 }
 
 // hiddenNames: the names of the files hidden from user, and the folders
@@ -376,15 +164,9 @@ func sameLength(s string) string {
 // assistant said its text is from, history.CommitMark) as user may read
 // it, at every door that shows it (CommitSaid): each store's word in it
 // hidden as in a message (hideStoreWords: a URL's own words of no store
-// hide nothing, "https://host/dev/plan" still names dev), and all of it
-// where it names a list of a space user doesn't see, as a message is
-// hidden (NamesListUnseen), or ends in the start of such a name where a
-// source's length cut it off (history.SourceMax). seen: the commit's files
+// hide nothing, "https://host/dev/plan" still names dev). seen: the commit's files
 // user sees, read whole as in its message (HideCommitNames, ownFiles).
 func (ac *Access) HideSourceNames(user Asker, source string, seen ...string) string {
-	if ac.namesListUnseen(user, source, utf8.RuneCountInString(source) >= history.SourceMax) {
-		return place.HiddenAs(source)
-	}
 	return ac.hideStoreWords(user, source, place.OwnWords(source, ac.ownFiles(user, seen))...)
 }
 

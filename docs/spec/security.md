@@ -1246,7 +1246,7 @@ What git holds stays as it landed; where each space has its repository, a messag
 | A space of a user the wiki doesn't have (`~/ghost/journal`, a removed user's) | likewise, whoever they are | the same |
 | That user's folder alone (`~/ghost`) | likewise, whoever they are | written |
 | Any other word with a `/` that names no space ("and/or", "open 24/7", a page of a removed space) | likewise, whoever they are; what stays: below | written |
-| A list of the main space or a made one whose tasks they don't see | "A list changed", for the whole message; a Source naming one is replaced whole | written |
+| A task list (`#hiring`), whoever sees its tasks | written | written |
 
 - **A word is read in any case** (`StoreWords`: `Dev/plan` is a word of dev), so it is hidden however it is written.
 - **The commit's own files are hidden by their names**, whole whatever those hold (a space, a comma, a parenthesis, a quote), and the text after the name stays.
@@ -1266,7 +1266,6 @@ What is shown all the same, and accepted:
   in a URL that names no place of the wiki ("https://h/gone/Plan").
 - **The same of a space whose repository is missing or can't be opened**, where each space has its own, but for the URL, which is hidden: who isn't in dev reads "main/dev/Plan (x)" and "main/x dev/Plan (x)" whole.
   On reading alone: a message lands judged by the settings, which still name the space.
-- **A list of a private space**, in a commit that holds no file of that space: its name reads as written (`listNameOwners`), as hiding it would tell whoever writes a name whether it is a hidden list's.
   That is so on reading alone: a message lands judged by the settings, which still name the space.
 
 ### What a message may name as it lands
@@ -1290,7 +1289,6 @@ Where the wiki is kept in one store nothing is replaced.
 
 What isn't covered, and accepted:
 
-- **A list's name of another space lands as written**; it is hidden on reading alone.
 - **A path on someone's computer** that reads as a private space (`~/bin/setup`, `~/src/tool`) lands as "a private page" where the wiki has no user `bin` or `src`.
 - **An error the server logs before the message is judged** may quote it as it was typed.
 

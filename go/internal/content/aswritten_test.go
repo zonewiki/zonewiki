@@ -68,24 +68,26 @@ func asWrittenWant(t *testing.T, cn *Content, user string, of history.ChangesOf,
 // Changes tells a hand-made commit as a page's history does: as written to
 // bob, in main alone, in sharing mode too, in Zonewiki's words to a visitor.
 // Beside a file no one is shown it is written out to bob too, and that file
-// listed to no one; in sharing mode that commit is left out. What Zonewiki wrote keeps dev's list from bob.
+// listed to no one; in sharing mode that commit is left out. What Zonewiki
+// wrote names dev's list to bob, and a plain git commit it signs keeps the
+// name of dev's page from him.
 func TestAHandMadeCommitIsAsWrittenInChanges(t *testing.T) {
 	cn := asWrittenWiki(t)
 	accesstest.GitCommitInMain(t, cn.Access, asWrittenHand, asWrittenMarked, "a.md")
 	accesstest.GitCommitInMain(t, cn.Access, asWrittenHand, asWrittenMarked, "b.md", ".gitignore")
 	accesstest.CommitInMain(t, cn.Access, "alice", "Update main/c for #hiring", "c.md")
 	accesstest.CommitInMain(t, cn.Access, "", "Save pages before renaming list #hiring", "d.md")
-	accesstest.GitCommitInMain(t, cn.Access, "", "By hand for #hiring", "e.md")
+	accesstest.GitCommitInMain(t, cn.Access, "", "By hand for dev/plan", "e.md")
 	written := [2]string{asWrittenSubject, asWrittenSource}
-	hidden := access.MsgListChangedHidden.With().String()
 	asWrittenWant(t, cn, "bob", history.ChangesOf{}, map[string][2]string{
-		"main/a.md": written, "main/b.md": written, "main/c.md": {hidden}, "main/d.md": {hidden}, "main/e.md": {hidden}})
+		"main/a.md": written, "main/b.md": written, "main/c.md": {"Update main/c for #hiring"},
+		"main/d.md": {"Save pages before renaming list #hiring"}, "main/e.md": {"By hand for a group's page"}})
 	asWrittenWant(t, cn, "alice", history.ChangesOf{}, map[string][2]string{
-		"main/a.md": written, "main/c.md": {"Update main/c for #hiring"}})
+		"main/a.md": written, "main/c.md": {"Update main/c for #hiring"}, "main/e.md": {"By hand for dev/plan"}})
 	asWrittenWant(t, cn, "bob", history.ChangesOf{Sharing: true}, map[string][2]string{
 		"main/a.md": written, "main/b.md": {}})
 	asWrittenWant(t, cn, store.Visitor, history.ChangesOf{}, map[string][2]string{
-		"main/a.md": {hidden, asWrittenTold}, "main/b.md": {"Create main/b"}})
+		"main/a.md": {"Point a group's page", asWrittenTold}, "main/b.md": {"Create main/b"}})
 	for _, e := range plaintest.Must(cn.WikiChanges(access.AsUser("bob"), history.ChangesOf{}, 100)) {
 		for _, f := range e.Files {
 			if f == "main/.gitignore" {

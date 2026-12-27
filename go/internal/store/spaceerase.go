@@ -37,8 +37,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unicode"
-	"unicode/utf8"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
@@ -72,14 +70,14 @@ const ErrEraseBackUnsynced storeError = "nothing of the space changed, but its d
 const ErrSpacePacking storeError = "a pack or a join of the space's repository still runs: its space isn't deleted, nothing written"
 
 // SpaceErased: what a deletion for good notes beside the space's key: its
-// owner (a private space's user, "" for a made one) and its lists' names.
-// Archives is read and never written: 0.10.0 writes it as [], and an intent
-// with a field not known isn't read. One that isn't empty is refused
-// (checkErase), as nothing deletes what it names. It can go in the release
-// after this one.
+// owner (a private space's user, "" for a made one).
+// Lists and Archives are read and never written: 0.10.0 writes them, and an
+// intent with a field not known isn't read. What Lists holds is asked by
+// nothing; an Archives that isn't empty is refused (checkErase), as nothing
+// deletes what it names. Both can go in the release after this one.
 type SpaceErased struct {
 	Owner    string   `json:"owner"`
-	Lists    []string `json:"lists"`
+	Lists    []string `json:"lists,omitempty"`
 	Archives []string `json:"archives,omitempty"`
 	// Head: the newest version as the intent was written ("": none), set
 	// then, in a store that keeps the wiki whole (eraseHead): no later one's
@@ -100,20 +98,12 @@ func (f spaceIntentFile) checkErase() error {
 		return errors.New("a space's intent deleting it without what it erases")
 	case e.Owner != user:
 		return fmt.Errorf("a space's intent deleting %q as the owner %q's", key, e.Owner)
-	case slices.ContainsFunc(e.Lists, badListName):
-		return fmt.Errorf("a space's intent deleting %q with a list's name that can't be kept (empty, or a comma or a control character in it)", key)
 	case len(e.Archives) > 0:
 		return fmt.Errorf("a space's intent deleting %q with archives, which nothing deletes: %q", key, e.Archives)
 	case !slices.Contains(eraseStages, f.Stage):
 		return fmt.Errorf("a space's intent deleting it at the stage %q, not known", f.Stage)
 	}
 	return nil
-}
-
-// badListName: name can't be one of the names kept in a line, commas
-// between: U+2028 and U+2029 too, which some editors break a line at.
-func badListName(name string) bool {
-	return name == "" || !utf8.ValidString(name) || strings.ContainsFunc(name, func(r rune) bool { return r == ',' || r == '\u2028' || r == '\u2029' || unicode.IsControl(r) })
 }
 
 // spaceErasable: nil where the space at key can be deleted for good,

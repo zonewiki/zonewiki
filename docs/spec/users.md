@@ -1590,7 +1590,7 @@ create_task's tag hints.
 `history` of a page lists it as `PageLog` gives it (versions from before a page was yours are left out; those from before `spaces/` as History from before spaces/ says, a page whose past alone is yours with its versions, which `restore_page` doesn't bring back);
 recent changes (`history` without a slug) show of each commit only the files you may see and leave out a commit with none of them, asking git for more until `limit` are found (`GitLogAll(…, see)`);
 the uncommitted files likewise.
-A commit message naming another user's private page (`Promote ~/alice/home/…_idea to main/idea`) names it "a private page" (`HideCommitNames`), here and in the browser's history, whole whatever its name holds (What a commit message names in `docs/spec/security.md`); one naming a list for some its user isn't one of is "A list changed"; a commit made by hand reads as written to who reads its whole repository (What a commit says to whom in `docs/spec/rendering.md`).
+A commit message naming another user's private page (`Promote ~/alice/home/…_idea to main/idea`) names it "a private page" (`HideCommitNames`), here and in the browser's history, whole whatever its name holds (What a commit message names in `docs/spec/security.md`); a commit made by hand reads as written to who reads its whole repository (What a commit says to whom in `docs/spec/rendering.md`).
 `restore_page` takes only versions `PageLog` lists.
 
 ### An assistant's notes and guides
@@ -1845,8 +1845,8 @@ members = @family:writes, bob:writes, anna:owns
 |-----|------|--------|
 | `members` | who is in it and as what | entries, commas between them; none: no one |
 | `title` | what it is called | a line; its name when unset |
-| `ended` | the space is closed: kept with everything in it, opened by nobody until it is reopened, its name taken (A space closed, below); `private`: closed for good, never reopened, its name taken; `erased`: deleted for good, nothing else in the file but `lists` read, there to nobody, its name taken | `yes`/`no`/`private`/`erased` |
-| `lists` | the names of the lists a space deleted for good had, kept so that they stay hidden; Zonewiki writes it, and shows it nowhere | names, commas between |
+| `ended` | the space is closed: kept with everything in it, opened by nobody until it is reopened, its name taken (A space closed, below); `private`: closed for good, never reopened, its name taken; `erased`: deleted for good, nothing else in the file read, there to nobody, its name taken | `yes`/`no`/`private`/`erased` |
+| `lists` | nothing: a line 0.10.0 writes for a space deleted for good, read nowhere | anything |
 | `repo` | the first commit of the space's repository, beside `ended = private` alone; read nowhere else | a commit's id |
 | `listed` | its name, title and owners are shown to every user (A listed space, below); never the main space's | `yes`/`no`; none: no |
 | `archived` | the space is archived: read by its members, every entry as if it read alone, managed by its owners (A space archived, below); never the main space's | `yes`/`no` |
@@ -1953,7 +1953,7 @@ Anyone else's page marks nothing: a viewer, a disabled or a waiting user or a gr
 Every one of these is a write, asked with the space's place: a viewer who owns, or a connection that only reads, changes nothing.
 **Who manages a space is asked again as its file is written**, of the list the file has then and not only of the settings in effect (`spaceToEdit`): an owner whom another owner's change just lowered or took off changes nothing more, though that change isn't taken up yet; an admin manages it whatever its list says (`TestWhoManagesASpaceIsAskedOfItsFile`).
 A space whose file is gone by then, or says it is closed, isn't there to be changed, by an admin or the host neither, the main space too (`thereAndOpen`): no file is made for it, which would hold the change alone.
-An empty file is there, but every change of it is refused as of a file that can't be read, since it may have been a deleted space's, whose lists' names stay hidden only while the file isn't read as whole.
+An empty file is there, but every change of it is refused as of a file that can't be read, since it may have been a deleted space's, which would be open again.
 One change mends it: a list that takes someone in, set by an admin or the host where the space has its folder, one without a page too (`SpaceFolderThere`), or is the main one, so that it wasn't deleted (`mendedByList`); where the folder can't be looked at, the refusal says so.
 A living space without its folder (in SQLite, one with no page yet) is mended on the host: write its list into the file by hand (`members = alice:owns`); where the spaces are folders on the disk, the next start then makes its folder.
 A folder put back lets the list be set again. An empty one made by hand does too, but no store opens in it, and until it is taken away again (the next start then makes the space's own) no page listing that reaches it can be read.

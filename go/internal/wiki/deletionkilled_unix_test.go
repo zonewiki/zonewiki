@@ -80,11 +80,6 @@ func TestDeletionKilledChild(t *testing.T) {
 		folder := strings.Replace(file, "~", "~/", 1)
 		_, listed, err := wk.Store.RepoFirstCommit(storage.StoreKey(folder))
 		fmt.Printf("LEFT pages %v, history %v, listed %v %v; yard %v\n", there(folder), wk.Access.FolderHasHistory(folder), listed, err, there("yard"))
-		for _, user := range []string{"alice", "dana"} {
-			if strings.Contains(wk.Access.HideCommitNames(access.AsUser(user), storage.VersionAt{}, "Rename #attic to x", nil), "attic") {
-				fmt.Println("SHOWN to", user)
-			}
-		}
 	}
 	wk.Settle()
 }
@@ -106,7 +101,7 @@ func deletionKilledChild(t *testing.T, dir, on, do, file, at string) (out string
 // of it, its finish at the next start at the step after and at the same one
 // again, and finished by the start after that: nothing of the space is
 // left, in a watch and the semantic search's file neither, another is whole,
-// its list's name shown to no one.
+// its name taken.
 func deletionKilled(t *testing.T, on string) {
 	spacesAwayOn(t, on)
 	steps := []string{"erase-intent", "erase-folder", "erase-list", "erase-file", "erase-taken", "erase-gone", "erase-places", "erase-clean", "erase-bytes"}
@@ -144,7 +139,7 @@ func deletionKilled(t *testing.T, on string) {
 				}
 				deletionKilledChild(t, dir, on, "start", file, at)
 				out, _ := deletionKilledChild(t, dir, on, "look", file, "")
-				if !strings.Contains(out, "LEFT pages false, history false, listed false <nil>; yard true") || file == "shed" && strings.Contains(out, "SHOWN") {
+				if !strings.Contains(out, "LEFT pages false, history false, listed false <nil>; yard true") {
 					t.Errorf("after: %s", out)
 				}
 				deletionKilledFiles(t, dir, file)
@@ -164,7 +159,7 @@ func deletionKilledFiles(t *testing.T, dir, file string) {
 	}
 	text, err := os.ReadFile(filepath.Join(state, people.SpaceFilesDir, filepath.FromSlash(file)))
 	log, _ := os.ReadFile(filepath.Join(state, people.SpacesLogName))
-	if lines := strings.Count(string(log), `"deleted":true`); file == "shed" && (string(text) != "ended = erased\nlists = attic\n" || lines != 1) ||
+	if lines := strings.Count(string(log), `"deleted":true`); file == "shed" && (string(text) != "ended = erased\n" || lines != 1) ||
 		file != "shed" && (!errors.Is(err, fs.ErrNotExist) || lines != 0) {
 		t.Errorf("its file: %q, %v; the log: %s", text, err, log)
 	}

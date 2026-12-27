@@ -1,6 +1,6 @@
 // The access layer's type, Access: what the wiki keeps to answer who may
 // see and write what (the task store, the connections, the guides'
-// readings, the unsaved task files' records, the spaces' lists), made by
+// readings, the unsaved task files' records), made by
 // NewAccess on the wiki's Store. Its methods are in the access files.
 
 package access
@@ -106,19 +106,6 @@ type Access struct {
 		// got its id as Zonewiki stopped (OwnUnsaved).
 		free map[string]bool
 		said oplog.Said // what the log has of a file that can't be read
-	}
-
-	// SpaceLists: the lists by name of the main space and of every made
-	// space with a folder, whose they are, and the look at the files they were read with
-	// (spaceListNames, spacelists.go): what a
-	// commit message names only to who sees a space's tasks (HideCommitNames),
-	// asked for every commit shown. Replaced whole.
-	SpaceLists atomic.Pointer[tasksyntax.SpaceListBook]
-	// listNamesLog: why the names of the spaces' lists can't be told, as
-	// last said in the log, "" once they can (listNamesSaid); its own lock.
-	listNamesLog struct {
-		sync.Mutex
-		last string
 	}
 }
 

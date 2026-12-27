@@ -342,21 +342,12 @@ func (sps *Spaces) eraseIntent(user access.Asker, c closing, title string) (stor
 }
 
 // eraseIntentWritten: the intent of the deletion of the space c. An error,
-// nothing written, where a made space's
-// lists can't be read (their names are kept in the intent, for its
-// tombstone), a removed user is in the settings file again or that can't be
-// told (userThere), or the store can't delete the space.
+// nothing written, where a removed user is in the settings file again or
+// that can't be told (userThere), or the store can't delete the space.
 func (sps *Spaces) eraseIntentWritten(user access.Asker, c closing) (store.SpaceIntent, error) {
 	key := c.key()
-	e := store.SpaceErased{Owner: c.user, Lists: []string{}}
-	switch {
-	case c.user == "":
-		names, err := sps.SpaceListNames(c.owner())
-		if err != nil {
-			return store.SpaceIntent{}, fmt.Errorf("the names of its lists can't be read: %w", err)
-		}
-		e.Lists = append(e.Lists, names...)
-	case sps.Settings().Users[c.user] == nil:
+	e := store.SpaceErased{Owner: c.user}
+	if c.user != "" && sps.Settings().Users[c.user] == nil {
 		there, err := sps.userThere(c.user)
 		if err != nil {
 			return store.SpaceIntent{}, fmt.Errorf("whether %s is a user again can't be told: %w", c.user, err)
@@ -373,9 +364,8 @@ func (sps *Spaces) eraseIntentWritten(user access.Asker, c closing) (store.Space
 // (SQLite may lose its transaction in a power cut and keep the stage).
 // Before them all the space is put in effect as going, so that no one sees
 // it any more (SwapGoingNow). The space's file goes after its folder,
-// and the stage gone is noted only once the file is in effect: up to then
-// every message that may name a list is hidden (access's spaceMoving), from
-// then on the tombstone hides a made space's.
+// and the stage gone is noted only once the file is in effect: from then on
+// a made space's tombstone keeps its name taken.
 func (sps *Spaces) eraseHeld(h *store.SettingsLock, si store.SpaceIntent) error {
 	sps.SwapGoingNow() // before anything else, a stop too: who asked is answered only after it
 	if err := sps.eraseStep(stepEraseIntent); err != nil {
@@ -407,10 +397,8 @@ func (sps *Spaces) eraseHeld(h *store.SettingsLock, si store.SpaceIntent) error 
 }
 
 // eraseFile: the file of the deletion si's space: a private one's removed
-// (a home has none), a made one's a tombstone with its lists' names, and
-// its line in .zone/spaces.log. An intent of a made space that doesn't say
-// its lists (null, by hand) is refused at its start: their names would be
-// shown.
+// (a home has none), a made one's a tombstone, and its line in
+// .zone/spaces.log.
 func (sps *Spaces) eraseFile(h *store.SettingsLock, si store.SpaceIntent) error {
 	key := string(si.Key)
 	if owner := si.Erase.Owner; owner != "" {
@@ -419,10 +407,7 @@ func (sps *Spaces) eraseFile(h *store.SettingsLock, si store.SpaceIntent) error 
 		}
 		return sps.RemoveHeldSpaceFile(h, PrivateSpaceFile(owner, key[strings.LastIndex(key, "/")+1:]))
 	}
-	if si.Erase.Lists == nil && si.Stage == store.SpaceStageStart {
-		return errors.New(`its intent doesn't say the names of its lists, which would be shown: an admin writes them there ("lists": [] where it had none)`)
-	}
-	if err := sps.WriteTombstone(h, key, si.Erase.Lists); err != nil {
+	if err := sps.WriteTombstone(h, key); err != nil {
 		return fmt.Errorf("what is left of the space can't be written into its file: %w", err)
 	}
 	return sps.LogSpaceDeleted(h, si.User, key)
@@ -476,13 +461,12 @@ func (sps *Spaces) goingAgain() {
 // eraseWaits: the log's word that the deletion si, certain to go, waits
 // where it is for the cause why to be mended, and what that holds back.
 func (sps *Spaces) eraseWaits(si store.SpaceIntent, why error) {
-	held := "Until then nothing can be written at its name"
-	now, err := sps.SpaceIntentNow(si.ID)
-	if err != nil || now.Stage == store.SpaceStageStart {
-		held += ", and every commit message that may name a task list is hidden from everyone"
+	stage := si.Stage // as it was read, where it can't be read now
+	if now, err := sps.SpaceIntentNow(si.ID); err == nil {
+		stage = now.Stage
 	}
-	oplog.Logf("the deletion for good of the space %s (%s/%s) waits, at the stage %q: %v. It can't be undone and goes on at the next start once that is mended. %s",
-		si.Key, moveIntentsFolder, si.ID, now.Stage, why, held)
+	oplog.Logf("the deletion for good of the space %s (%s/%s) waits, at the stage %q: %v. It can't be undone and goes on at the next start once that is mended. Until then nothing can be written at its name",
+		si.Key, moveIntentsFolder, si.ID, stage, why)
 }
 
 // eraseUnsyncedSaid: the log's word that the deletion si is taken back but

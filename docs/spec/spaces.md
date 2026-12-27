@@ -491,7 +491,7 @@ An intent counts as one that can't be read when its `intent.json` is damaged, na
 ### A space's folder deleted for good
 
 The store's part of deleting a space for good (`go/internal/store/spaceerase.go`), which the operation (A space deleted for good, below) calls; in the SQLite store there is no folder, and its rows go instead (below).
-Its intent is a space's (`.zone/sequences/<id>/intent.json`, kind `space`) of the direction `erase`: the space's key, its owner and its lists' names. The field `archives`, which 0.10.0 writes as an empty list, is still read, as an intent with a field that isn't known isn't, but no longer written; an intent that names an archive there isn't read, as nothing deletes archives (`TestSpaceIntentUnreadRefuses`, `TestSpaceEraseNotWholeRefused`).
+Its intent is a space's (`.zone/sequences/<id>/intent.json`, kind `space`) of the direction `erase`: the space's key and its owner. The fields `lists` and `archives`, which 0.10.0 writes, are read and never written, as an intent with a field that isn't known isn't read; `lists` says nothing, and an intent that names an archive there isn't read, as nothing deletes archives (`TestSpaceIntentUnreadRefuses`, `TestSpaceEraseNotWholeRefused`).
 It is written only where the space's folder is there, on the list `.zone/repos`, or, for a space never written in, where there is neither folder nor line, and the list has the main space's (one lost says nothing: `TestALostListOfRepositoriesDeletesNoSpaceWithoutAFolder`; nor does it once the deletion is open, which then waits: `TestALostListOfRepositoriesFinishesNoDeletion`).
 A space on the list whose folder isn't there is taken to borrow nothing from the one deleted, and single files of another repository's objects that are links into it aren't looked for; an empty `objects/info/alternates` borrows nothing.
 Refused, nothing written, is also a link at the space's place or above it, a `.git` that is a link or a file (the history it leads to would stay; the refusal names where it is), a `.git` that borrows from another repository, as a clone of it is refused, a space in whose folder another one on the list has its history or borrows objects (its `.git` a link or a file leading there, or its alternates or theirs; that one would lose its history), another disk or folder mounted at the space's folder or anywhere below it (its files would be deleted too: unmount it first; asked again before the rename and before the bytes go), and anything that can't be told, such as a folder that can't be read.
@@ -569,7 +569,7 @@ The question adds, where it is so (`deleteAsk`, `TestTheQuestionBeforeADeletionO
 
 | Case | The question also says |
 |---|---|
-| a made space | "Its name stays taken. The name, the names of its lists and the log of who was in it stay on the server, where only admins can look." |
+| a made space | "Its name stays taken. The name and the log of who was in it stay on the server, where only admins can look." |
 | the wiki is kept in the SQLite store | "A change made at once in it and in another space stays in the other's history, but says only "Change files" from then on." |
 | `.zone/archive/before-format-4` is there, or whether it is can't be told | "The copy of the wiki from before its change of format may still hold its older history; whoever runs the server can delete that copy." |
 | its user is removed | "Until you delete it, a user added again under the name alice gets it back." |
@@ -601,15 +601,15 @@ A home is listed by its folder in `~` and by `.zone/repos`; where those folders 
 
 | Step | Locks |
 |---|---|
-| the intent written, with a made space's lists' names; from then on nobody sees the space (`SwapGoingNow`) | the page lock, the task files', the settings file's, the commits' and the repository's pack |
+| the intent written; from then on nobody sees the space (`SwapGoingNow`) | the page lock, the task files', the settings file's, the commits' and the repository's pack |
 | the folder with its repository taken, or its rows deleted (`EraseSpaceStore`, `DropSpaceRepo`) | the same |
-| a made space's file made its tombstone, with its lists' names (`WriteTombstone`), and one line in `.zone/spaces.log` (`deleted`); a private one's removed, with its lock file | the same |
+| a made space's file made its tombstone (`WriteTombstone`), and one line in `.zone/spaces.log` (`deleted`); a private one's removed, with its lock file | the same |
 | the spaces' files put in effect at once, and the stores read again (`SwapSpacesNow`); the stage `gone` | the same |
 | what other places keep of the space dropped (`DropSpacePlaces`, above): it takes locks of its own, and as the space's file is in effect as it is left, no editor or search leaves anything new of it there | the page lock; for a removed user's own files the settings file's too |
 | the stage `clean`, the bytes, the intent removed | the page lock |
 
 - **A stop anywhere** leaves the space whole and closed, or gone, never half, and **Reopen…** and **Delete for good…** refused from the intent on with what the first answer said, "The shed is being deleted for good, which can't be undone, but a step failed: the server log says which. Zonewiki goes on with it at its next start.", to who is told of the space (`TestADeletionThatWaitsIsToldAgainOnEveryStore`); the next start runs every step again from the first, whatever the stage, as SQLite may lose its transaction in a power cut and keep the stage (`TestADeletionStoppedAnywhereIsFinishedAtTheStartOnEveryStore`; Zonewiki killed at every step, on each store: `TestADeletionKilledIsFinishedAtTheStartGit`, `…SQLite`).
-- **At no step does a made space's list's name read as written**: until the stage `gone` every message that may name a list is hidden, from then on the tombstone hides them. A tombstone that can't be written, or an intent that doesn't say the lists, stops before that stage.
+- **At no step is a made space's name free**: until the stage `gone` the intent keeps it taken, from then on the tombstone. A tombstone that can't be written stops before that stage.
 - **A failure after the space is gone** is told as that: the space is deleted, and the next start goes on with the rest. A place that still keeps something of it leaves the deletion at the stage `gone`, and stops no other deletion (`TestADeletionWhoseOtherPlacesFailGoesOnOnEveryStore`).
 - **Afterwards nothing of its texts is left** below the wiki's folder but what is named as staying (`TestADeletedSpaceLeavesNothingGit`, `…SQLite`), and a new private space of its name shows its reader nothing of it in Deleted Pages, the pages' last changes, Changes and search, on the running server and after a start (`TestTheNextSpaceOfAKeyShowsNothingOfTheOldGit`, `…SQLite`).
 - **Close…, Reopen… and a deletion at once** run one after the other, each under the page lock, and one of them wins (`TestReopenAgainstDelete`): Close and Reopen take the task files' lock under the settings file's, a deletion the other way round.
@@ -879,10 +879,9 @@ members = @family:writes, bob:reads, anna:owns
 | `title` | What it is called on the screen | a line, with no control or direction character | its name; the main space's: Wiki |
 | `archived` | Its members read it alone, its owners still manage it; it is out of the **Spaces** line (A space archived); never the main space's | `yes`/`no` | no |
 | `listed` | Its name, title and owners are shown on Spaces to every user who isn't in it, while `listed-spaces` isn't `no` (A listed space); never the main space's | `yes`/`no` | no |
-| `ended` | `yes`: it is closed, opened by nobody until it is reopened (A space closed); `private`: it is closed for good, never reopened (A space closed); `erased`: it was deleted for good and the file is all that is left, keeping its name taken: nothing else in it but `lists` is read, and it is told to nobody, an admin neither (`Space.Erased`) | `yes`/`no`/`private`/`erased` | no |
-| `lists` | Beside `ended = erased`, written by Zonewiki alone: the names of the task lists the space had, so that they stay hidden (`docs/spec/tasks.md`); shown to nobody, on no page, in no refusal, log or command | names, commas between | none |
+| `ended` | `yes`: it is closed, opened by nobody until it is reopened (A space closed); `private`: it is closed for good, never reopened (A space closed); `erased`: it was deleted for good and the file is all that is left, keeping its name taken: nothing else in it is read, and it is told to nobody, an admin neither (`Space.Erased`) | `yes`/`no`/`private`/`erased` | no |
+| `lists` | A line 0.10.0 writes beside `ended = erased`; nothing reads it, whatever it says, and Zonewiki writes none | anything | none |
 
-The names in `lists` go on hiding every message that names a list of the same name, a common word (`#todo`) too, until the host takes the name out of the file.
 A personal space has no file: it is there with its user.
 A private space's file is `.zone/spaces/~<user>/<name>`, beside the made spaces' (A private space's file, below).
 The main space's file is written when the wiki is made, and when it is named; **a main space whose file is missing or can't be read is no one's**, like any other, and never falls back to everyone.

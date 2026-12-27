@@ -483,8 +483,7 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 // run time, or of named constants, is out of the guard's reach.
 func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 	today := map[string]int{
-		"internal/access/spacelists.go spaceListsLook": 1, // a cache key of every list's mtime
-		"internal/tasks/taskrecords.go walkTasks":      1, // a cache key of every list's mtime
+		"internal/tasks/taskrecords.go walkTasks": 1, // a cache key of every list's mtime
 	}
 	reads := map[string]int{
 		"internal/access/membership.go SeesTaskFiles": 1, // the task found is asked of user (CanSeeTask)

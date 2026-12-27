@@ -69,7 +69,7 @@ func TestClosedSpacesMoveClosed(t *testing.T) {
 		t.Fatalf("import: %v", err)
 	}
 	for name, want := range map[string]string{"dev": "title = Dev\nmembers = alice:owns\nended = yes\n",
-		"gone": "ended = erased\nlists = attic, cellar\n", "~alice/shed": "title = Shed\nended = yes\n"} {
+		"gone": "ended = erased\n", "~alice/shed": "title = Shed\nended = yes\n"} {
 		if b, err := os.ReadFile(filepath.Join(to, filepath.FromSlash(people.SpaceFileName(name)))); err != nil || string(b) != want {
 			t.Errorf("%s: %q, %v; want %q", name, b, err, want)
 		}
@@ -438,13 +438,13 @@ func TestExportRefusesASpaceMadeAsItBegins(t *testing.T) {
 
 // A tombstone too big for an archive refuses the export, as one that can't
 // be read does, one that can't be told from a tombstone too: left out, its
-// space's name would be free and its lists' names shown. Another space's
+// space's name would be free. Another space's
 // file that big is left out with a word.
 func TestExportRefusesATombstoneTooBig(t *testing.T) {
 	data := transferClosedWiki(t)
 	big := strings.Repeat("# "+strings.Repeat("x", 1022)+"\n", 1025)
-	for text, refused := range map[string]bool{"ended = erased\nlists = attic\n": true, "ended = erased\nli\n": true, "ended = erased\nlists = a,,b\n": true,
-		"lists = a,,b\n": true, strings.Repeat(" ", len(big)): true, "title = Gone\n": false} {
+	for text, refused := range map[string]bool{"ended = erased\nlists = attic\n": true, "ended = erased\nli\n": true, "ended = erased\nlists = a,,b\n": true, // a tombstone all the same
+		"lists = a,,b\n": false, strings.Repeat(" ", len(big)): true, "title = Gone\n": false} {
 		if strings.TrimSpace(text) != "" {
 			text += big
 		}

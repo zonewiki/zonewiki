@@ -295,6 +295,7 @@ var storageReadsIn = map[string]string{
 	"internal/access/accessstruct.go commitTasks":        landsThroughStore,
 	"internal/access/clone.go":                           "a clone's advertisement and pack: git reads the space's repository, once the judge said Clones",
 	"internal/access/closedspaces.go madeTaskSpacesLeft": spacesNoStoreLists,
+	"internal/access/closedspaces.go unlistedFiles":      spacesNoStoreLists,
 	"internal/access/grants.go":                          zoneOwnFile,
 	"internal/access/opensequences.go":                   zoneSequences,
 	"internal/access/pagepaths.go WikiRoot":              "the wiki's folder, its links followed: a path, no file's text",
@@ -304,9 +305,6 @@ var storageReadsIn = map[string]string{
 	"internal/access/placefolders.go":                    spacesNoStoreLists,
 	"internal/access/spacefile.go":                       zoneOwnFile,
 	"internal/access/spacefileread.go":                   zoneOwnFile,
-	"internal/access/spacelists.go listNameOwners":       spacesNoStoreLists,
-	"internal/access/spacelists.go spaceMoving":          zoneSequences,
-	"internal/access/spacelists.go unlistedFiles":        spacesNoStoreLists,
 	"internal/access/unsaved.go LoadUnsaved":             zoneOwnFile,
 	"internal/access/unsaved.go WriteUnsaved":            zoneOwnFile,
 

@@ -6,18 +6,12 @@ package access
 
 import (
 	"context"
-	"os"
 	"os/exec"
-	"path/filepath"
-	"slices"
-	"strings"
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
-	"zonewiki/internal/taskmodel"
 )
 
 // movedGitAccess, a copy of the wiki tests' importOpWiki: users alice (in
@@ -51,17 +45,6 @@ func movedHeadSHA(t *testing.T, ac *Access, key string) string {
 	return storetest.HeadSHA(t, ac.Store, key)
 }
 
-// movedHeadAt: that commit with the store that has it, as a log names it:
-// key's, or the one store "" of a wiki kept whole.
-func movedHeadAt(t *testing.T, ac *Access, key string) storage.VersionAt {
-	t.Helper()
-	at := storage.VersionAt{Store: storage.StoreKey(key), ID: storage.Version(movedHeadSHA(t, ac, key))}
-	if storetest.KeptWhole() {
-		at.Store = ""
-	}
-	return at
-}
-
 // What a PastSeer asked once is asked anew once other settings are in
 // effect: a request running across a change sees it come in, and a reader
 // taken out of a space mustn't go on being told its files from what was
@@ -82,89 +65,6 @@ func TestAPastSeerAsksAnewOnceTheSettingsChange(t *testing.T) {
 	}
 	if past.At("dev/plan.md") {
 		t.Error("the PastSeer still tells alice dev/plan.md, from the settings before")
-	}
-}
-
-// A registry committed that doesn't parse hides a list's name from who
-// doesn't see its space.
-func TestAListNameStaysHiddenWhenItsRegistryDoesntParse(t *testing.T) {
-	ac := movedGitAccess(t)
-	rel, _ := ac.WikiRel(ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
-	msg := "Change list #secretboard"
-	accessLandTexts(t, ac, "alice", msg, map[string]*string{rel: ptr("not json")})
-	if got, hidden := ac.HideCommitNames(AsUser("bob"), movedHeadAt(t, ac, "dev"), msg, []string{rel}), MsgListChangedHidden.With().String(); got != hidden {
-		t.Errorf("bob, registry not JSON: %q, want %q", got, hidden)
-	}
-	// In a wiki of its own (a registry before that didn't parse hides too),
-	// a registry that parses and doesn't name the list: the name is shown,
-	// so the one above was hidden for the registry, not for the version.
-	ac = movedGitAccess(t)
-	accessLandTexts(t, ac, "alice", msg, map[string]*string{rel: ptr(`{"lists":[{"name":"board"}]}`)})
-	if got := ac.HideCommitNames(AsUser("bob"), movedHeadAt(t, ac, "dev"), msg, []string{rel}); got != msg {
-		t.Errorf("bob, a registry without the name: %q, want %q", got, msg)
-	}
-}
-
-// A first commit has no before to read: a registry it holds still tells
-// which lists it names, and a list not in it isn't hidden.
-func TestAFirstCommitsRegistryIsReadWithoutABefore(t *testing.T) {
-	accessOnDiskOnly(t, "a registry on disk taken into git's first commit by GitSetup only git has")
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	ac, _ := configAccess(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
-	path := ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(`{"lists":[{"name":"secretboard"}]}`), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	storetest.GitOn(t, ac.Store, "dev") // dev's folder, made by hand after the stores were read
-	sha := storetest.HeadSHA(t, ac.Store, "dev")
-	if p := strings.TrimSpace(storetest.GitIn(t, ac.Store, "dev", "log", "-1", "--format=%P", sha).Stdout); p != "" {
-		t.Fatalf("HEAD has parents %q, want a first commit", p)
-	}
-	rel, _ := ac.WikiRel(path)
-	for _, c := range []struct{ msg, want string }{
-		{"Add list #board", "Add list #board"},
-		{"Add list #secretboard", MsgListChangedHidden.With().String()},
-	} {
-		for _, user := range []string{"alice", "bob"} {
-			want := c.want
-			if user == "alice" {
-				want = c.msg
-			}
-			if got := ac.HideCommitNames(AsUser(user), storage.VersionAt{Store: "dev", ID: storage.Version(sha)}, c.msg, []string{rel}); got != want {
-				t.Errorf("%s, %q: %q, want %q", user, c.msg, got, want)
-			}
-		}
-	}
-}
-
-// A registry landed in a version is read for that version's names, in
-// whichever store keeps the wiki (TestAFirstCommitsRegistryIsReadWithoutABefore
-// on git's first commit): a list it names is hidden from who isn't in the
-// space, one it doesn't name is shown.
-func TestAListRegistrysVersionIsReadForItsNames(t *testing.T) {
-	t.Parallel()
-	ac := movedGitAccess(t)
-	rel, _ := ac.WikiRel(ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
-	accessLandTexts(t, ac, "alice", "Add list #secretboard", map[string]*string{rel: ptr(`{"lists":[{"name":"secretboard"}]}`)})
-	at := movedHeadAt(t, ac, "dev")
-	for _, c := range []struct{ msg, want string }{
-		{"Add list #board", "Add list #board"},
-		{"Add list #secretboard", MsgListChangedHidden.With().String()},
-	} {
-		for _, user := range []string{"alice", "bob"} {
-			want := c.want
-			if user == "alice" {
-				want = c.msg
-			}
-			if got := ac.HideCommitNames(AsUser(user), at, c.msg, []string{rel}); got != want {
-				t.Errorf("%s, %q: %q, want %q", user, c.msg, got, want)
-			}
-		}
 	}
 }
 
@@ -241,37 +141,5 @@ func TestTheHistoryInSpacesFoldsAsTheNameCheck(t *testing.T) {
 		if !ac.CanSeeInHistory(AsUser(who), rel) || ac.CanSeeInHistory(AsUser("alice"), rel) {
 			t.Errorf("the history at %s isn't %s's alone", rel, who)
 		}
-	}
-}
-
-// The made spaces' list names, kept as read, take in a space that comes
-// after they were read: the made spaces are the store table's (the
-// router's stores at the top), so a space whose store is listed after the
-// names were kept has its lists hidden from an outsider, on every store,
-// and already before the table is read again (its folder and registry
-// made, the stores not started yet): else its lists' names would be shown
-// to everyone in that while.
-func TestAMadeSpacesListNamesTakeInANewSpace(t *testing.T) {
-	t.Parallel()
-	ac, _ := configAccess(t, storetest.EntriesUser("owner", "")+storetest.EntriesUser("outsider", ""))
-	msg := "Rename #newplan to x"
-	if got := ac.HideCommitNames(AsUser("outsider"), hidePrivateNamesCommit, msg, nil); got != msg { // the names read now, no frsh
-		t.Fatalf("a list no space has is hidden: %q", got)
-	}
-	writeSpace(t, ac, "frsh", "members = owner:owns\n")
-	reg := ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("frsh"))
-	putTestFile(t, ac, strictFindRel(t, ac, reg), `{"lists": [{"name": "newplan"}]}`+"\n")
-	if got := ac.HideCommitNames(AsUser("outsider"), hidePrivateNamesCommit, msg, nil); got == msg {
-		t.Errorf("before the stores are read again, the new space's list is named to an outsider: %q", got)
-	}
-	storetest.StartStores(t, ac.Store, ac.Settings()) // frsh's store in the table
-	if spaces, err := ac.madeSpaces(); err != nil || !slices.Contains(spaces, "frsh") {
-		t.Fatalf("the made spaces: %v, %v; want frsh among them", spaces, err)
-	}
-	if got := ac.HideCommitNames(AsUser("outsider"), hidePrivateNamesCommit, msg, nil); got == msg {
-		t.Errorf("the new space's list is named to an outsider: %q", got)
-	}
-	if got := ac.HideCommitNames(AsUser("owner"), hidePrivateNamesCommit, msg, nil); got != msg {
-		t.Errorf("hidden from frsh's owner: %q", got)
 	}
 }

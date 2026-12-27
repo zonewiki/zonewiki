@@ -6,8 +6,6 @@
 package people
 
 import (
-	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -43,39 +41,6 @@ func (b *spaceBook) PrivateUnread(user, below string) (string, bool) {
 // deletion for good is certain (goes). The book only denies here, never grants.
 func (s *Settings) SpaceGoneIn(p place.Place) bool {
 	return p.Kind == place.OfUser && (s.spaces.goes(p) || p.Space != "" && !s.spaces.PrivateSpace(p.Name, p.Space))
-}
-
-// KeptLists: the names of the lists the made spaces' files keep
-// (Space.Lists: those of the spaces deleted for good), sorted. An error
-// where a name may be missed, for the log, so naming the file alone: no
-// space's file can be told; one's names can't be (ListsUntold); or one
-// may be a tombstone (MayBeErased, a link, a folder) and its space is none
-// of folders, those that have a folder, whose registry has its names.
-//
-// Accepted: a tombstone that can't be read and whose space has a folder
-// again, put back by hand, counts as a living space's broken file, as the
-// file alone doesn't tell them apart, so the names it kept aren't hidden.
-func (b *spaceBook) KeptLists(folders []string) ([]string, error) {
-	if b == nil || b.unread.all {
-		return nil, errors.New("the spaces' files can't be told")
-	}
-	for _, name := range slices.Sorted(maps.Keys(b.unread.spaces)) {
-		if name != place.MainSpaceFile && !slices.Contains(folders, name) {
-			return nil, fmt.Errorf("%s: %s", SpaceFileName(name), b.unread.spaces[name])
-		}
-	}
-	var out []string
-	for _, k := range b.ByName() {
-		switch {
-		case k.ListsUntold != "":
-			return nil, fmt.Errorf("%s: %s", SpaceFileName(k.Name), k.ListsUntold)
-		case k.MayBeErased && !slices.Contains(folders, k.Name):
-			return nil, fmt.Errorf("%s: %s", SpaceFileName(k.Name), k.Broken)
-		}
-		out = append(out, k.Lists...)
-	}
-	slices.Sort(out)
-	return slices.Compact(out), nil
 }
 
 // MadeUnread: the made spaces whose file is there and can't be read

@@ -13,7 +13,6 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -201,15 +200,14 @@ func TestAnEmptiedSpaceIsListedByNoAdmin(t *testing.T) {
 }
 
 // A space's file emptied, by a write cut off, may have said that the space
-// was deleted for good, and kept its lists' names hidden: a title, archive,
+// was deleted for good: a title, archive,
 // close, an entry taken out or, as the space has no folder, a list set writes
 // no file that holds the change alone, which would read as whole and show
 // them. The answer says the file can't be read. The main space is never
 // deleted: a list set mends its file, its folder there or not.
 func TestAChangeOfAnEmptiedSpaceKeepsWhatItMayHaveSaid(t *testing.T) {
 	t.Parallel()
-	const said = "Rename #attic to x"
-	bob, dana := access.AsUser("bob"), access.AsUser("dana")
+	dana := access.AsUser("dana")
 	ops := func(wk *spacesTestWiki, name string) map[string]func(yes string) error {
 		all := spaceGoneOps(wk, name)
 		if name == "main" {
@@ -228,23 +226,17 @@ func TestAChangeOfAnEmptiedSpaceKeepsWhatItMayHaveSaid(t *testing.T) {
 				wk, _ := spaceGoneWiki(t, "main")
 				path := wk.StatePath(people.SpaceFilesDir, name)
 				if name != "main" {
-					mustDo(t, os.WriteFile(path, []byte("ended = erased\nlists = attic\n"), 0o600))
+					mustDo(t, os.WriteFile(path, []byte("ended = erased\n"), 0o600))
 					wk.TakeSpacesNow()
 				}
 				mustDo(t, os.WriteFile(path, nil, 0o600))
 				wk.TakeSpacesNow()
-				if name != "main" && wk.HideCommitNames(bob, storage.VersionAt{}, said, nil) == said {
-					t.Fatal("the name is shown before")
-				}
 				want := refusal.Refuse(people.MsgSpaceFileBroken, people.SpaceFileName(name), people.MsgSpaceFileEmpty)
 				if err := spaceGoneDo(ops(wk, name)[what]); err == nil || err.Error() != want.Error() {
 					t.Errorf("answered %v", err)
 				}
 				if b, err := os.ReadFile(path); err != nil || len(b) > 0 {
 					t.Errorf("the file is %q, %v", b, err)
-				}
-				if name != "main" && wk.HideCommitNames(bob, storage.VersionAt{}, said, nil) == said {
-					t.Error("the name of a deleted space's list is shown")
 				}
 				if name != "main" {
 					return

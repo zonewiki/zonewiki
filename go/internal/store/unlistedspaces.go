@@ -1,8 +1,9 @@
 // The spaces' folders on disk that the table of the wiki's stores lacks
 // (storeListed: no file lists the space, or its user is gone), read for
-// one question: which lists' names no reader may be told (access's
-// spaceListNames); and whether a space has its folder (SpaceFolderThere). Asked of the disk, as the router answers "not there"
-// for a store it lacks, which would read as "no lists". Nothing here is
+// two questions: which names are a space's all the same (access's
+// storeOrSpace), and whether such a folder holds tasks (leftOutTasks); and
+// whether a space has its folder (SpaceFolderThere). Asked of the disk, as
+// the router answers "not there" for a store it lacks. Nothing here is
 // served to a reader, and nothing is written.
 
 package store
@@ -49,7 +50,7 @@ func (st *Store) UnlistedSpaces() ([]string, error) {
 // answeringKeys: the table's keys the router asks with the others
 // (listedStores): no closed one, nor one whose folder somebody else made
 // (noRepositoryFound), a key of the table that the wiki's top is listed
-// without: its lists' names are to be hidden all the same.
+// without: its name is a space's all the same.
 func (st *Store) answeringKeys() ([]storage.StoreKey, error) {
 	ls, err := st.listedStores()
 	if err != nil {

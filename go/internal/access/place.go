@@ -737,27 +737,6 @@ func (ac *Access) strayFolders(dir string) ([]strayEntry, error) {
 	return slices.CompactFunc(out, func(a, b strayEntry) bool { return a.name == b.name }), nil
 }
 
-// madeSpaces: the names of the made spaces' stores at the top that the
-// router lists (InSpaceFolder: not main, not ~), as spelled, A–Z, whatever
-// the spaces' files say and whatever keeps the wiki: a folder with no file
-// is a space, no one's; a closed store's isn't among them (UnlistedSpaces
-// finds its folder). A top that can't be listed, or a store that can't
-// be opened, is the error, never none.
-func (ac *Access) madeSpaces() ([]string, error) {
-	folders, err := ac.wikiPages().Folders(context.Background(), "")
-	if err != nil {
-		return nil, err
-	}
-	var names []string
-	for _, f := range folders {
-		if place.SpaceName(f) && place.InSpaceFolder(f) {
-			names = append(names, f)
-		}
-	}
-	slices.Sort(names)
-	return names, nil
-}
-
 // taskFileIn: the id of the task whose file rel is:
 // <key>/_tasks/files/<id>/… in any store, as spelled (TaskFileStoreOf).
 // ok false for any other path.

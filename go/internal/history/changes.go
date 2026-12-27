@@ -454,14 +454,6 @@ func (of ChangesOf) Takes(author string, m CommitMark) bool {
 		(of.Via == "" || m.Assistant == of.Via) && (!of.Outside || m.Source != "")
 }
 
-// MayNameHidden: msg may name what a file user doesn't see holds, which
-// HideCommitNames takes out: a user's or a group's folder, or a task's file
-// (place.NamesKeptDir), or a list
-// (listChangeHidden).
-func MayNameHidden(msg string) bool {
-	return place.NamesKeptDir(msg) || strings.Contains(msg, "#")
-}
-
 // CommitSplit: a commit's files, those its reader sees and those they
 // don't (PastSeer.split); unknown: git gave none (a merge it wasn't asked of
 // right, a failed call), so it is seen whole by no one. AsWritten: made by

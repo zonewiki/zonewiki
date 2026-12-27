@@ -681,35 +681,6 @@ func storeRepoDirs(t *testing.T, cn *Tasks) []string {
 	return dirs
 }
 
-// registryFailopenContent: alice's list secretboard, made in dev with a task,
-// deleted into main's board; the delete's commit of dev's registry (dev
-// is the list's own store, the one part of the delete that names it:
-// main's part says no list's name), its files (wiki rels) and message.
-func registryFailopenContent(t *testing.T) (*Tasks, string, []string, string) {
-	t.Helper()
-	cn := importOpContent(t)
-	cn.WithPagesLocked(func(ph shared.PagesHeld) {
-		ref, err := cn.CreateListOp(ph, access.AsUser("alice"), "secretboard", false, false, "dev", "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		mustList(t, ph, cn, "alice", "board", false)
-		newTestTask(t, ph, cn, "alice", "Secret one", false, "list", ref)
-		if _, asked := cn.DeleteListOp(ph, access.AsUser("alice"), ref, "board", false, "", ""); asked != nil {
-			if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), ref, "board", false, sharedtest.AskDigest(t, asked), ""); err != nil {
-				t.Fatal(err)
-			}
-		}
-	})
-	sha := strings.TrimSpace(storetest.GitIn(t, cn.Store, "dev", "log", "-1", "--format=%H", "--", "_tasks/lists.json").Stdout)
-	files := strings.Fields(storeKeyRels("dev", storetest.GitIn(t, cn.Store, "dev", "diff-tree", "--no-commit-id", "--name-only", "-r", sha).Stdout))
-	msg := "Delete list #secretboard"
-	if got := strings.TrimSpace(storetest.GitIn(t, cn.Store, "dev", "log", "-1", "--format=%s", sha).Stdout); got != msg {
-		t.Fatalf("dev's commit of its registry says %q, want %q", got, msg)
-	}
-	return cn, sha, files, msg
-}
-
 // spacesWiki: membersWiki (alice in dev and ops, so in product; bob in
 // design, so in product; carol in dev, disabled; dana an admin in no
 // group; vera a viewer in ops), with erin, who waits for approval and is in

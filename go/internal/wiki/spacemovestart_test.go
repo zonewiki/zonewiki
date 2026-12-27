@@ -28,7 +28,7 @@ func TestAStartFinishesAnOpenDeletion(t *testing.T) {
 	if open, err := wk.Store.OpenSpaceIntents(); err != nil || len(open) != 0 {
 		t.Errorf("open after the start: %+v, %v", open, err)
 	}
-	if b, err := os.ReadFile(filepath.Join(wk.Store.StatePath(people.SpaceFilesDir), "dev")); err != nil || string(b) != "ended = erased\nlists = todo\n" {
+	if b, err := os.ReadFile(filepath.Join(wk.Store.StatePath(people.SpaceFilesDir), "dev")); err != nil || string(b) != "ended = erased\n" {
 		t.Errorf("its file: %q, %v", b, err)
 	}
 	if !wk.Spaces.SpaceNameTaken("dev") {

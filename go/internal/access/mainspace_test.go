@@ -233,10 +233,10 @@ func TestTheMainSpaceIsSaidByItsList(t *testing.T) {
 		t.Errorf("PageSeenBy: %q", got)
 	}
 	msg := "Rename main/notes/idea-b to main/notes/idea-c"
-	if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, msg, []string{"main/notes/idea-b.md", "main/notes/idea-c.md"}); strings.Contains(got, "main/notes/") {
+	if got := ac.HideCommitNames(AsUser("bob"), msg, []string{"main/notes/idea-b.md", "main/notes/idea-c.md"}); strings.Contains(got, "main/notes/") {
 		t.Errorf("bob reads %q", got)
 	}
-	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil); got != msg {
+	if got := ac.HideCommitNames(AsUser("alice"), msg, nil); got != msg {
 		t.Errorf("alice reads %q", got)
 	}
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
@@ -420,10 +420,10 @@ func TestAMainSpacesFileIsHiddenWhole(t *testing.T) {
 		{"Rename main/how to b to x", "main/how to b.md", "Rename a private page to x"},
 		{"Edit idea", "idea.md", "Edit a private page"},
 	} {
-		if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, c.msg, []string{c.hidden}); got != c.want {
+		if got := ac.HideCommitNames(AsUser("bob"), c.msg, []string{c.hidden}); got != c.want {
 			t.Errorf("%q to bob, not in it: %q, want %q", c.msg, got, c.want)
 		}
-		if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, c.msg, []string{c.hidden}); got != c.msg {
+		if got := ac.HideCommitNames(AsUser("alice"), c.msg, []string{c.hidden}); got != c.msg {
 			t.Errorf("%q to alice, in it: %q", c.msg, got)
 		}
 	}

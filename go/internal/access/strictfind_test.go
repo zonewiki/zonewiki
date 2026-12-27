@@ -13,7 +13,6 @@ import (
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
-	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -127,56 +126,6 @@ func strictFindRel(t *testing.T, ac *Access, path string) string {
 		t.Fatal(err)
 	}
 	return rel
-}
-
-// A space's registry that can't be looked at (its folder can't be
-// searched) makes no word the names read before stand for: they were read
-// while it wasn't there, and a list may be in it now, so the names aren't
-// known (ok false), not the old ones.
-func TestTheSpacesListNamesArentKeptPastARegistryThatCantBeLookedAt(t *testing.T) {
-	accessOnDiskOnly(t, "a registry's folder that can't be looked at (chmod) only a disk has")
-	t.Parallel()
-	ac := opsAccess(t)
-	if _, ok := ac.spaceListNames(); !ok {
-		t.Fatal("the names aren't read")
-	}
-	reg := ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("garden"))
-	putTestFile(t, ac, strictFindRel(t, ac, reg), `{"lists":[{"name":"beds"}]}`)
-	modetest.Unreadable(t, filepath.Dir(reg))
-	if names, ok := ac.spaceListNames(); ok {
-		t.Errorf("the names kept from before: %v", names)
-	}
-}
-
-// The spaces' list names are kept by the registries' stamps (the store's
-// look at a file, which tells one put in its place apart): a registry
-// replaced by hand with one of the same size and time is read again, its
-// names not the old ones.
-func TestTheSpacesListNamesAreReadAgainWhenARegistryIsReplaced(t *testing.T) {
-	accessOnDiskOnly(t, "a registry replaced by hand at the same size and time (os.Rename, os.Chtimes) only a disk has")
-	t.Parallel()
-	ac := opsAccess(t)
-	reg := ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("garden"))
-	putTestFile(t, ac, strictFindRel(t, ac, reg), `{"lists":[{"name":"beds"}]}`)
-	if names, ok := ac.spaceListNames(); !ok || names["beds"] == nil {
-		t.Fatalf("the names read: %v, %v", names, ok)
-	}
-	st, err := os.Stat(reg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(reg+".new", []byte(`{"lists":[{"name":"weed"}]}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chtimes(reg+".new", st.ModTime(), st.ModTime()); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(reg+".new", reg); err != nil {
-		t.Fatal(err)
-	}
-	if names, ok := ac.spaceListNames(); !ok || names["weed"] == nil || names["beds"] != nil {
-		t.Errorf("the names after the registry was replaced: %v, %v", names, ok)
-	}
 }
 
 // Whether some space's folder holds files of a task id is read through
@@ -305,30 +254,6 @@ func TestATaskFolderIsAnywhereWhereItsStoreLeaves(t *testing.T) {
 		if held, err := ac.taskFolderHolds(files, id); !held && err == nil || !files.walked {
 			t.Errorf("the store gone while asked, back again %v: the id's folder is nowhere (walked %v)", back, files.walked)
 		}
-	}
-}
-
-// A registry a write has pending (WriteListsOf, not landed) is read by
-// the spaces' list names while it is pending, never kept: dropped at
-// Unlock, the names read after are the file's again (M5).
-func TestTheSpacesListNamesNeverKeepAPendingRegistry(t *testing.T) {
-	t.Parallel()
-	ac := opsAccess(t)
-	garden := taskmodel.SpaceOwner("garden")
-	putTestFile(t, ac, strictFindRel(t, ac, ac.TaskFiles.ListsPath(garden)), `{"lists":[{"name":"beds"}]}`)
-	ac.TaskFiles.Lock()
-	if _, err := ac.TaskFiles.WriteListsOf(garden, &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "weed"}}}); err != nil {
-		t.Fatal(err)
-	}
-	if names, ok := ac.spaceListNames(); !ok || names["weed"] == nil {
-		t.Errorf("the names while it is pending: %v, %v", names, ok)
-	}
-	if b := ac.SpaceLists.Load(); b != nil && b.Names["weed"] != nil {
-		t.Errorf("the pending registry's names kept: %v", b.Names)
-	}
-	ac.TaskFiles.Unlock()
-	if names, ok := ac.spaceListNames(); !ok || names["beds"] == nil || names["weed"] != nil {
-		t.Errorf("the names once it was dropped: %v, %v", names, ok)
 	}
 }
 

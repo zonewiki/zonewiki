@@ -15,7 +15,6 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
-	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -240,30 +239,6 @@ func TestChangesInNarrowsThePaths(t *testing.T) {
 	}
 	if in := changesScope([]string{"/"}); fmt.Sprint(in) != fmt.Sprint(storage.Whole()) {
 		t.Errorf("/: %v, want the whole wiki", in)
-	}
-}
-
-// The exception: a message that may name a list is hidden from everyone
-// while the lists of one space can't be read, from alice, who doesn't see
-// that space, too; her Changes are listed all the same.
-func TestAListsNameIsHiddenFromAllPastABrokenSpace(t *testing.T) {
-	cn := brokenPastWiki(t)
-	text, alice := "# L\n", access.AsUser("alice")
-	accesstest.Land(t, cn.Access, "bob", "Rename list #hall to #plank", map[string]*string{"zeta/l.md": &text})
-	named := func() (rows int, hall bool) {
-		log := plaintest.Must(cn.WikiChanges(alice, history.ChangesOf{}, 100))
-		for _, e := range log {
-			hall = hall || strings.Contains(e.Msg, "hall")
-		}
-		return len(log), hall
-	}
-	before, hall := named()
-	if !hall {
-		t.Fatal("alice reads no list's name before")
-	}
-	brokenPastDamages["folder"].do(t, cn)
-	if rows, hall := named(); hall || rows != before {
-		t.Errorf("alice's Changes: %d rows, want %d; the list named: %v, want hidden", rows, before, hall)
 	}
 }
 

@@ -58,9 +58,6 @@ func TestListingsSpacedFoldersOwnersAndStrays(t *testing.T) {
 	if got, err := ac.TaskFilesFolders(); err != nil || !slices.Equal(got[:min(len(got), 3)], Prefixed(top, place.TaskFilesDir)) {
 		t.Errorf("TaskFilesFolders = %q, %v: not the stores' alone", got, err)
 	}
-	if got, err := ac.madeSpaces(); err != nil || !slices.Equal(got, []string{"attic", "dev"}) {
-		t.Errorf("madeSpaces = %q, %v", got, err)
-	}
 	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"attic", "old"}) {
 		t.Errorf("StraySpaces = %q, %v", got, err)
 	}
@@ -218,26 +215,10 @@ func TestListingsSpacedTaskOfNoStoresOwnerKeptNowhere(t *testing.T) {
 	}
 }
 
-// Where each space is a store, a list of dev's is named to no one outside dev in a
-// commit message: its registry, dev/_tasks/lists.json, is read (round 1,
-// M1), never taken for "no lists".
-func TestListingsSpacedDevListNameHidden(t *testing.T) {
-	ac := listingsSpacedAccess(t)
-	putTestFile(t, ac, "dev/_tasks/lists.json", `{"lists":[{"name":"newplan"}]}`)
-	msg := "Rename #newplan to x"
-	if got := ac.HideCommitNames(AsUser("bob"), hidePrivateNamesCommit, msg, nil); got == msg {
-		t.Errorf("dev's list is named to bob: %q", got)
-	}
-	if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil); got != msg {
-		t.Errorf("dev's list is hidden from alice, in dev: %q", got)
-	}
-}
-
 // Where a store can't be opened (dev's folder a file), no listing reads
-// as "nothing there": the folders, the made spaces, the strays and the
-// owners are the error, a task's files are held anywhere (no id is free
-// to claim), and the spaces' list names are unknown (hidden). ghost's
-// only store is broken too: ~ is listed from each user's first store that
+// as "nothing there": the folders, the strays and the
+// owners are the error, and a task's files are held anywhere (no id is
+// free to claim). ghost's only store is broken too: ~ is listed from each user's first store that
 // holds something (alice's from her home), so a broken private space
 // beside it changes no answer of StrayPrivate's and isn't asked; a user
 // folder no store of which can say is the error.
@@ -254,9 +235,6 @@ func TestListingsSpacedFailedListingIsNeverNone(t *testing.T) {
 	if got, err := ac.TaskFilesFolders(); err == nil {
 		t.Errorf("TaskFilesFolders = %q, no error", got)
 	}
-	if got, err := ac.madeSpaces(); err == nil {
-		t.Errorf("madeSpaces = %q, no error", got)
-	}
 	// The strays are read from the folders on disk, which can be listed:
 	// a file where a store's folder would be lies there, stray.
 	if got, err := ac.StraySpaces(); err != nil || !slices.Equal(got, []string{"attic", "dev", "old"}) {
@@ -267,8 +245,5 @@ func TestListingsSpacedFailedListingIsNeverNone(t *testing.T) {
 	}
 	if !ac.TaskFolderAnywhere("0a1b2c3d-0000-4000-8000-00000000dddd") {
 		t.Error("TaskFolderAnywhere: a free id while the stores can't be listed")
-	}
-	if names, ok := ac.spaceListNames(); ok {
-		t.Errorf("spaceListNames = %v: read while dev can't be listed", names)
 	}
 }

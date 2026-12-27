@@ -14,11 +14,11 @@ func TestOddNameOfAnotherSpaceReadPerReader(t *testing.T) {
 	for _, name := range []string{"Plan (wombat)", "Layoffs to wombat", "Plan and wombat", "Plan, wombat", "Plan. wombat", "(wombat) plan", "A&B wombat"} {
 		src := "dev/" + name
 		msg := "Append to main/plans: Taken from " + src + " (MCP)"
-		if got := ac.HideCommitNames(AsUser("alice"), hidePrivateNamesCommit, msg, nil, "main/plans.md"); got != msg {
+		if got := ac.HideCommitNames(AsUser("alice"), msg, nil, "main/plans.md"); got != msg {
 			t.Errorf("alice: %q: %q", msg, got)
 		}
 		for _, who := range []Asker{AsUser("bob"), AsUser(store.Visitor)} {
-			if got := ac.HideCommitNames(who, hidePrivateNamesCommit, msg, nil, "main/plans.md"); got != "Append to main/plans: Taken from a group's page" {
+			if got := ac.HideCommitNames(who, msg, nil, "main/plans.md"); got != "Append to main/plans: Taken from a group's page" {
 				t.Errorf("%s: %q: %q", who.Name, msg, got)
 			}
 			if got := ac.HideSourceNames(who, src); got != "a group's page" {
@@ -51,7 +51,7 @@ func TestOddNameOwnFilesReadWhole(t *testing.T) {
 		{"alice", "Update main/x: fix and/or list (see main/y)", []string{"main/x.md"}, "Update main/x: fix a group's page"},
 		{"alice", "Update main/x: from gone/Plan (wombat)", []string{"main/x.md"}, "Update main/x: from a group's page"},
 	} {
-		if got := ac.HideCommitNames(AsUser(c.who), hidePrivateNamesCommit, c.msg, nil, c.seen...); got != c.want {
+		if got := ac.HideCommitNames(AsUser(c.who), c.msg, nil, c.seen...); got != c.want {
 			t.Errorf("%s: %q, seeing %q: %q, want %q", c.who, c.msg, c.seen, got, c.want)
 		}
 	}
