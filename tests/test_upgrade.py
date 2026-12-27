@@ -89,9 +89,9 @@ def upgrade_start():
 @pytest.mark.parametrize("users", [True, False], ids=["users", "no users"])
 def test_the_start_refuses_an_older_wiki(monkeypatch, tmp_path_factory, files, fmt, users):
     """The start is refused, with the wiki's users in the settings and
-    without (their file lost), ZONE_INIT set or not (the tests' starts set
-    it); no file is written and nothing committed, so the Zonewiki that
-    served it finds it as it was."""
+    without (their file lost), with --init as the tests' starts have it; no
+    file is written and nothing committed, so the Zonewiki that served it
+    finds it as it was."""
     w = upgrade_wiki(monkeypatch, tmp_path_factory, files, fmt)
     if not users:
         (w / ".zone/config").unlink()
@@ -115,7 +115,7 @@ def test_the_start_refuses_a_change_of_format_cut_off(monkeypatch, tmp_path_fact
     it put the new layout together, right after its format file said 4, and
     with the whole old wiki moved into the archive and nothing moved in yet.
     The last looks like a folder no wiki was ever in, and is no new one:
-    each is refused, nothing written, ZONE_INIT set."""
+    each is refused, nothing written, with --init."""
     w = upgrade_wiki(monkeypatch, tmp_path_factory, BEFORE_TABS, "3")
     stage, archive = w / ".zone/format-stage", w / ".zone/archive/before-format-4"
     (stage / "main").mkdir(parents=True)

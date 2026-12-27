@@ -176,7 +176,6 @@ Zonewiki itself reads no `.env` file, only its environment: `run.sh` and compose
 | Setting | What it sets |
 |---------|--------------|
 | `ZONE_DATA` | The wiki's folder (default `~/zonewiki`; Data directory, below) |
-| `ZONE_INIT` | `1`: make a folder that holds files a wiki, as `--init` does (A new wiki, below) |
 | `ZONE_ALLOW_REMOTE` | Network access (Network access, below) |
 | `TZ` | The timezone |
 | `ZONE_SEMANTIC_SEARCH` | Semantic search at build time |
@@ -205,7 +204,7 @@ edited by hand or with `./run.sh user …`/`./run.sh group …`/`./run.sh config
 | Command | What it does |
 |---------|--------------|
 | `./run.sh` | Start Zonewiki (default: "up") |
-| `./run.sh up [--init]` | Start in detached mode: in a checkout built first (`compose up -d --build`), beside `compose.yaml` the prebuilt image (`compose up -d`); `--init` sets `ZONE_INIT=1` for this start (the compose files pass it on, else `.env`'s), so a folder that holds files becomes a wiki (A new wiki, below) |
+| `./run.sh up [--init]` | Start in detached mode: in a checkout built first (`compose up -d --build`), beside `compose.yaml` the prebuilt image (`compose up -d`); `--init` first makes a folder that holds files a wiki, with `zonewiki init` in a container of its own (A new wiki, below) |
 | `./run.sh down` | Stop and remove the container (`compose down`) |
 | `./run.sh logs` | Follow the container's logs |
 | `./run.sh update [--init]` | Pull the newest code (`git pull`) or prebuilt image (`compose pull`), then `up` |
@@ -918,24 +917,26 @@ The word `unnamed` goes with the wiki's first user (Naming a wiki, below).
 The root is no repository, and no start makes one there: each space is a repository of its own.
 `main/` is made in `.zone/tmp`, put on `.zone/repos` and renamed into place; a start cut off at any step is finished by the next one, with `--init` or without (`startNotNamed`).
 No stop leaves `main/` without a format file, so a folder found so has lost the file and is refused (The start's refusals, below).
-Until `main/` is made, files put at the top are judged as in a folder without a format file: refused without `--init`, asked for and moved with it; once it is made they are no space's, said in the log and left.
+Until `main/` is made, files put at the top are judged as in a folder without a format file: refused without `--init`, moved with it; once it is made they are no space's, said in the log and left.
 A `main/` that is on `.zone/repos` but gone, or without its `.git`, is lost (a volume not mounted, a restore cut short) or was made where git wasn't installed: the start refuses it, with `--init` too, and makes nothing in its place (`mainLostError`). Where its line names a first commit it had a history, so a missing `.git` is refused without git installed too.
 The home page is just `# Home`, and while it stays so its view shows the Getting started panel (`docs/spec/routes.md`).
 An empty folder (or one with only `.zone/`, which the commands write before a first start, and `_assets/`) is made a wiki without asking.
 A folder that holds files is made one only with `--init` (`NewWikiError`, `InitFolder`):
 otherwise Zonewiki doesn't start, leaves the folder as it was, and names the first files it found and what `--init` does with them.
 That is what a folder of Markdown notes wants once, and what a mistyped `ZONE_DATA` (the home folder, `~/Documents`) must never get: all its files made pages.
-`--init` (or `ZONE_INIT=1`) lists the files at the top and says it will move them into `main/`.
-On a terminal it asks, y or yes to go on, anything else (Enter too) is no, and nothing moves.
-Without a terminal (a container, a service) no one is asked: it refuses, naming the files, so nothing moves unasked; move the files into `main/` yourself and start again.
+`zonewiki --init` makes it one and serves it; `zonewiki init` makes it one and ends.
+In a container it is the command, not the flag: the flag would be part of the service's command, which each restart repeats, on whatever the folder shows then (another one, where a disk isn't mounted).
+`./run.sh up --init` stops the service, runs `zonewiki init` in a one-off container, and starts the service without any flag; where `init` refuses, it ends with its exit code and the service stays stopped.
+Without `run.sh`: `docker compose run --rm zonewiki /app/zonewiki init`, then `docker compose up -d`.
+The option is the yes, so no question is asked: `--init` names in the log what is at the top and where it goes, before the first of it moves.
 Then it moves each entry at the top but `.zone/`, the guard `.zone-format` and `main/` into `main/` (a rename, never over anything: where `main/` holds the name already it refuses before it moves any), writes the format file, makes `main/` a repository (one commit holding the files as they were) and puts it on `.zone/repos` as a new wiki's start does, all three under the settings lock.
 A folder at the top that holds a `_tasks/` is a space's, of a wiki whose `.zone/` was lost: `--init` refuses it and moves nothing, as `main/`'s members would read it (`initSpaceIn`), and a start without `--init` answers with the same refusal, not with how to move the files.
-A space that never kept a task looks like a folder of pages and is only listed in the question; one with an `_assets/`, which a folder of notes may hold too, is named there as possibly a space's, with who reads it after a yes: the main space's members (`initMayBeSpaces`), and a start without `--init` says the same.
+A space that never kept a task looks like a folder of pages and is only listed in the log; one with an `_assets/`, which a folder of notes may hold too, is named there as possibly a space's, with who reads it once moved: the main space's members (`initMayBeSpaces`), and a start without `--init` says the same.
 Where the top holds `spaces/`, `private/` or `groups/`, a start without `--init` says that an older wiki has no upgrade and runs on with Zonewiki 0.8, and names no move into `main/`.
-A start cut off in the move is finished by the next one with `--init`, which asks again for the rest; one cut off before `main/` has its repository needs `--init` again, and asks nothing; one cut off after the listing goes on with it or without.
+A start cut off in the move is finished by the next one with `--init`, which moves the rest; one cut off before `main/` has its repository needs `--init` again; one cut off after the listing goes on with it or without.
+On a wiki already made `--init` moves nothing, whatever lies at its top.
 It refuses, with its reason, a folder with a `.git` at its top or inside an entry it would move (a history is not moved), one that keeps users' pages as an older wiki does (`private/`, `groups/`, `spaces/`, `~/`: a wiki of 0.8 or older runs on with 0.8, one of this release gets its `.zone/` back from a backup), a `main/` that is a file, or a `main/.git` that isn't on `.zone/repos`.
-`--init` lists only the `main/.git` it made itself, never one it finds, whatever its first commit says (anyone can write a commit that names Zonewiki): it says to move `main/.git` out of the wiki's folder, never to remove it, since it may be the user's own history (the files stay, and `--init` makes them the first commit), or to move `main/` out of the wiki's folder and adopt it from there as a made space after (`zonewiki space adopt THAT-FOLDER SPACE`); a start cut off between making `main/.git` and listing it is refused so too, and so is a `main/.git` that appears while `--init` waits for its answer (looked for again under the settings lock, right before `git init`).
-After the first start the folder is a wiki, so `ZONE_INIT` may stay set.
+`--init` lists only the `main/.git` it made itself, never one it finds, whatever its first commit says (anyone can write a commit that names Zonewiki): it says to move `main/.git` out of the wiki's folder, never to remove it, since it may be the user's own history (the files stay, and `--init` makes them the first commit), or to move `main/` out of the wiki's folder and adopt it from there as a made space after (`zonewiki space adopt THAT-FOLDER SPACE`); a start cut off between making `main/.git` and listing it is refused so too, and so is a `main/.git` that appears while `--init` moves the files (looked for again under the settings lock, right before `git init`).
 A `.git` at the root doesn't make a folder a wiki, and `--init` doesn't take it in (a history is not moved): a project's checkout and a home folder kept in git have one, and a wiki commits into no repository but its spaces' own.
 Without `--init` the start refuses such a folder, before anything is written: it names what works for it, in the same words from every check, the commands' too (`rootRepoNoWiki`), and never `--init`:
 to make that repository a space of a wiki, its history kept, a wiki made in another folder and named, and `zonewiki space adopt THIS-FOLDER dev +NAME:owns` there, which reads this folder where it lies;

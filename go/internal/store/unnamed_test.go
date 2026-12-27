@@ -26,7 +26,7 @@ func startUnnamedText(t *testing.T, st *Store) string {
 
 // startUnnamedNext: the next start of st's folder by another process, with
 // alice in its settings where users: the folder taken, --init's part where
-// init (no question expected), its stores' start; the store and the error
+// init, its stores' start; the store and the error
 // of the first that refused.
 func startUnnamedNext(t *testing.T, st *Store, init, users bool) (*Store, error) {
 	t.Helper()
@@ -43,7 +43,7 @@ func startUnnamedNext(t *testing.T, st *Store, init, users bool) (*Store, error)
 		withUsers(t, next, "alice")
 	}
 	if init {
-		if err := next.InitFolder(func(q string) (bool, bool) { t.Errorf("asked: %s", q); return false, true }); err != nil {
+		if err := next.InitFolder(); err != nil {
 			return next, err
 		}
 	}
@@ -193,7 +193,7 @@ func unnamedStopFinished(t *testing.T, at string, git, init, users bool) {
 
 // On a wiki not named yet whose main/ isn't made, files put at the top
 // are judged as in a folder without a format file: refused without
-// --init, nothing made; with it asked for and moved into main/. Once
+// --init, nothing made; with it moved into main/. Once
 // main/ is made, one is only logged.
 func TestUnnamedTopFilesBeforeMain(t *testing.T) {
 	st := initFolderStore(t, "x.md")
@@ -204,13 +204,8 @@ func TestUnnamedTopFilesBeforeMain(t *testing.T) {
 		t.Errorf("without --init: %v, want refused naming x.md and --init", err)
 	}
 	startUnnamedKept(t, st, "without --init", "4 unnamed\n")
-	if err := st.InitFolder(func(string) (bool, bool) { return false, true }); err == nil {
-		t.Error("--init, a no: not refused")
-	}
-	startUnnamedKept(t, st, "--init, a no", "4 unnamed\n")
-	var q string
-	if err := st.InitFolder(initFolderAsk(&q)); err != nil || !strings.Contains(q, "x.md") {
-		t.Fatalf("--init: %v, asked %q", err, q)
+	if err := st.InitFolder(); err != nil {
+		t.Fatalf("--init: %v", err)
 	}
 	initFolderMade(t, st, "1", "x.md")
 	if err := os.WriteFile(filepath.Join(st.Cfg.Data, "late.md"), []byte("x\n"), 0o666); err != nil {
@@ -230,7 +225,7 @@ func TestUnnamedTopFilesBeforeMain(t *testing.T) {
 
 // --init stopped between the format file and main's repository leaves the
 // files in main/ without a history: the next --init makes them its first
-// commit without asking again; without --init the start is refused,
+// commit; without --init the start is refused,
 // naming it, and begins no history. A history there not on the list is
 // refused both ways.
 func TestUnnamedMainWithFilesNeedsInit(t *testing.T) {
@@ -662,7 +657,7 @@ func TestUnnamedMainLostWhileRunningIsNotNamed(t *testing.T) {
 
 // A wiki made without git, not named yet, is refused once git is there,
 // and the way out its words name works: main's line out of .zone/repos,
-// then --init, which asks nothing and makes main's files its first
+// then --init, which makes main's files its first
 // commit; the starts after open main without it.
 func TestUnnamedMadeWithoutGitGoesOnWithGit(t *testing.T) {
 	t.Parallel()
@@ -870,7 +865,7 @@ func TestUnnamedInitTempsUnreadableIsAnError(t *testing.T) {
 	if err := os.WriteFile(st.StatePath("tmp"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.InitFolder(initFolderAsk(new(string))); err == nil || !strings.Contains(err.Error(), "isn't a folder") {
+	if err := st.InitFolder(); err == nil || !strings.Contains(err.Error(), "isn't a folder") {
 		t.Errorf("--init: %v, want refused: .zone/tmp isn't a folder", err)
 	}
 	startUnnamedKept(t, st, "refused", "4 unnamed\n")

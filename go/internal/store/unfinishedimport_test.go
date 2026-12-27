@@ -81,7 +81,7 @@ func TestAnUnfinishedImportIsToldFirst(t *testing.T) {
 			}
 			told("TakeFolder", st.TakeFolder(&c))
 			if openStore == nil { // a store that keeps a wiki whole has no --init of its own
-				told("--init", st.InitFolder(func(string) (bool, bool) { t.Error("asked to move files"); return true, true }))
+				told("--init", st.InitFolder())
 			}
 			if after := unfinishedImportTree(t, dir); !maps.Equal(before, after) {
 				t.Errorf("the folder changed: %v, was %v", after, before)
@@ -113,7 +113,7 @@ func TestAnUnfinishedImportThatCantBeLookedForRefuses(t *testing.T) {
 	}
 	ways := map[string]error{"UnfinishedImport": st.UnfinishedImport(), "TakeFolder": st.TakeFolder(&c)}
 	if openStore == nil {
-		ways["--init"] = st.InitFolder(func(string) (bool, bool) { t.Error("asked to move files"); return true, true })
+		ways["--init"] = st.InitFolder()
 	}
 	for way, err := range ways {
 		if err == nil || !strings.Contains(err.Error(), ImportDirName+" can't be looked for in "+c.Data) || !strings.Contains(err.Error(), "not a directory") {

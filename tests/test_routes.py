@@ -1,7 +1,6 @@
 """Tests for Zonewiki HTTP routes — page view/edit/save, search, upload, auth,
 rename with reference updates, conflict detection, and API endpoints."""
 
-import errno
 import gzip
 import html
 import http.client
@@ -2763,37 +2762,6 @@ class TestVersion:
         assert "· &lt;b&gt;</p>" in body
 
     @staticmethod
-    def _start_on_a_terminal(wiki: Path, home: Path, answer: str, *args: str, **more_env: str) -> subprocess.CompletedProcess:
-        """_start on a terminal (its stdin and stderr), on which answer was
-        typed; what it wrote there is its stderr."""
-        env = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
-        ours, its = os.openpty()
-        said = b""
-        try:
-            try:
-                os.write(ours, answer.encode())
-                proc = subprocess.Popen([str(binary()), "--addr", "127.0.0.1:0", *args], text=True, stdin=its, stderr=its,
-                                        stdout=subprocess.PIPE, env={**env, "ZONE_DATA": str(wiki), "HOME": str(home), **more_env})
-                with proc.stdout:
-                    out = proc.stdout.readline()
-                    if " listening on " in out:
-                        proc.terminate()
-                    proc.wait(timeout=60)
-            finally:
-                os.close(its)
-            # The kernel hands a terminal's output over in pieces: all of it
-            # was read at EIO, which comes once no one holds its other side.
-            while piece := os.read(ours, 65536):
-                said += piece
-        except OSError as e:
-            if e.errno != errno.EIO:
-                raise
-        finally:
-            os.close(ours)
-        return subprocess.CompletedProcess(proc.args, 0 if " listening on " in out else proc.returncode, out,
-                                           said.decode().replace("\r\n", "\n"))
-
-    @staticmethod
     def _start(wiki: Path | str | None, home: Path | None = None, *args: str,
                **more_env: str) -> subprocess.CompletedProcess:
         """Start Zonewiki with ZONE_DATA=wiki (None: unset), HOME=home if given,
@@ -2942,27 +2910,30 @@ class TestVersion:
         r = self._start(wiki, home=tmp_path)
         assert r.returncode != 0
         assert f"{wiki} holds files (a.md, b.md, c.md and 1 more) but isn't a wiki yet" in r.stderr
-        assert "--init" in r.stderr and "ZONE_INIT=1" in r.stderr
+        assert "--init" in r.stderr and "./run.sh up --init" in r.stderr
+        assert sorted(p.name for p in wiki.iterdir()) == ["a.md", "b.md", "c.md", "projects"]
+        # A ZONE_INIT an older .env still has asks for nothing.
+        again = self._start(wiki, tmp_path, ZONE_INIT="1")
+        assert again.returncode != 0 and again.stderr == r.stderr
         assert sorted(p.name for p in wiki.iterdir()) == ["a.md", "b.md", "c.md", "projects"]
 
-        # --init, or ZONE_INIT=1, where no one can be asked (no terminal):
-        # refused, the files named, nothing moved; on a terminal a no the same.
-        before = sorted(p.relative_to(wiki).as_posix() for p in wiki.rglob("*") if ".zone" not in p.parts)
-        for r in (self._start(wiki, tmp_path, "--init"), self._start(wiki, tmp_path, ZONE_INIT="1"),
-                  self._start_on_a_terminal(wiki, tmp_path, "n\n", "--init")):
-            assert r.returncode != 0 and "a.md, b.md, c.md, projects/" in r.stderr and "nothing moved" in r.stderr, r.stderr
-            assert sorted(p.relative_to(wiki).as_posix() for p in wiki.rglob("*") if ".zone" not in p.parts) == before
-
-    @pytest.mark.parametrize("args, env", [(("--init",), {}), ((), {"ZONE_INIT": "1"})], ids=["--init", "ZONE_INIT"])
-    def test_init_makes_a_folder_with_files_a_wiki_on_a_yes(self, tmp_path, args, env):
-        # Its files are the main space's, in its first commit; the next
-        # start needs nothing.
+    @pytest.mark.parametrize("way", ["init", "--init"])
+    def test_init_makes_a_folder_with_files_a_wiki(self, tmp_path, way):
+        # Its files are the main space's, in its first commit, and named in
+        # the log; init ends there, --init serves. The next start needs nothing.
         wiki = Path(os.path.realpath(tmp_path)) / "notes"
         (wiki / "projects").mkdir(parents=True)
         for name in ("a.md", "projects/b.md"):
             (wiki / name).write_text("# Note\n", encoding="utf-8")
-        r = self._start_on_a_terminal(wiki, tmp_path, "y\n", *args, **env)
+        if way == "init":
+            env = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
+            r = subprocess.run([str(binary()), "init"], env={**env, "ZONE_DATA": str(wiki), "HOME": str(tmp_path)},
+                               capture_output=True, text=True, timeout=60)
+            assert " listening on " not in r.stdout
+        else:
+            r = self._start(wiki, tmp_path, "--init")
         assert r.returncode == 0, r.stderr
+        assert f"into {wiki / layout.MAIN}, the main space's folder: a.md, projects/" in r.stderr
         listed = subprocess.run(["git", "ls-files"], cwd=wiki / layout.MAIN, capture_output=True, text=True, check=True).stdout
         assert {"a.md", "projects/b.md"} <= set(listed.split()) and (wiki / ".zone/format").read_text() == "4 unnamed\n"
         assert (wiki / layout.MAIN / "a.md").read_text() == "# Note\n" and not (wiki / "a.md").exists() and not (wiki / ".git").exists()
@@ -3058,8 +3029,12 @@ class TestUsage:
                            capture_output=True, text=True, timeout=10)
         assert r.returncode != 0 and '"user" goes first' in r.stderr and "no command" not in r.stderr, r.stderr
         assert not list(tmp_path.iterdir())
+        # init takes no argument: a folder named there isn't the one it would make a wiki.
+        r = subprocess.run([str(binary()), "init", str(tmp_path)], env=env, capture_output=True, text=True, timeout=10)
+        assert r.returncode == 2 and "Usage: zonewiki init" in r.stderr, r.stderr
+        assert not list(tmp_path.iterdir())
 
-    @pytest.mark.parametrize("command", ["user", "config", "eval", "health", "licenses", "export", "import"])
+    @pytest.mark.parametrize("command", ["user", "config", "eval", "health", "licenses", "export", "import", "init"])
     @pytest.mark.parametrize("arg", ["--help", "-h"])
     def test_command(self, command, arg):
         r = self._run(command, arg)

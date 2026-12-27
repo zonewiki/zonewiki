@@ -19,7 +19,7 @@ it; beside compose.yaml alone, the prebuilt image.
 Running Zonewiki:
   up [--init]              start it (the default); in a checkout, build its
                            image first. --init: make a folder that holds files
-                           already a wiki (as ZONE_INIT=1 in .env)
+                           already a wiki first; they move into main/
   down                     stop it
   logs                     follow its log
   update [--init]          pull the newest code (checkout) or image, and start
@@ -394,14 +394,15 @@ needs_wiki() {
   fi
 }
 
-# up's and update's options: --init makes a folder that holds files a wiki
-# at this start, as ZONE_INIT=1 in .env does (the compose files pass it on).
+# up's and update's options: --init (INIT) makes a folder that holds files a
+# wiki before this start (init_wiki).
 start_options() {
   local cmd=$1 a
+  INIT=
   shift
   for a in "$@"; do
     case "$a" in
-      --init) export ZONE_INIT=1 ;;
+      --init) INIT=1 ;;
       *)
         echo "Unknown option for ./run.sh $cmd: $a (./run.sh --help lists the commands)" >&2
         exit 1
@@ -410,10 +411,26 @@ start_options() {
   done
 }
 
+# Make the wiki's folder a wiki (up --init, update --init): zonewiki init in a
+# one-off container, not a flag of the service's, which each restart would
+# repeat, on whatever ZONE_DATA shows then. The service is stopped first; one
+# that runs on holds the folder's lock, and init refuses.
+init_wiki() {
+  say "Making $ZONE_DATA a wiki (zonewiki init)…"
+  if [[ -n "$CHECKOUT" ]]; then
+    compose build
+  fi
+  compose stop zonewiki || true
+  compose run --rm --no-deps -T zonewiki /app/zonewiki init
+}
+
 # Start Zonewiki (up, update): a checkout builds the image first, compose.yaml
 # pulls the prebuilt one if it isn't here yet.
 start() {
   needs_wiki
+  if [[ -n "$INIT" ]]; then
+    init_wiki
+  fi
   local since started
   since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   started=$(container_started)

@@ -7,12 +7,10 @@
 package wiki
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 	"time"
 	"zonewiki/internal/tasks"
 
@@ -29,17 +27,19 @@ import (
 // OpenFolder: the settings (the environment's and the wiki's settings
 // file), then the folder taken (TakeFolder, which only reads) and its
 // lock (lockFolder) before anything is said of it or written there, then
-// the folder checked (folderError); it returns the settings file.
+// the folder checked (folderError); it returns the settings file. With
+// initWiki (--init, zonewiki init) a folder of files is made a wiki first
+// (InitFolder).
 func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 	c, s, err := wk.Store.LoadConfig(store.Environ)
 	if err != nil {
 		Fatal(err)
 	}
-	c.Init = c.Init || initWiki
+	c.Init = initWiki
 	taken := wk.Store.TakeFolder(c) // sets Cfg, which names the folder the lock is of
 	wk.lockFolder()
 	if c.Init { // before the format's check, which refuses a folder of files (P3 b)
-		if err := wk.Store.InitFolder(initAsk(os.Stdin, os.Stderr)); err != nil {
+		if err := wk.Store.InitFolder(); err != nil {
 			Fatal(err)
 		}
 		taken = wk.Store.TakeFolder(c)
@@ -51,22 +51,6 @@ func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
 		Fatal(err)
 	}
 	return s
-}
-
-// initAsk: InitFolder's question asked on out and answered on in, both
-// terminals (isTerminal): y or yes is yes, anything else (Enter too) no;
-// where either is none (a pipe, a file, the null device of a service,
-// another device, a log), no one is asked.
-func initAsk(in, out *os.File) store.InitAsk {
-	return func(question string) (bool, bool) {
-		if !isTerminal(in) || !isTerminal(out) {
-			return false, false
-		}
-		fmt.Fprint(out, question)
-		line, _ := bufio.NewReader(in).ReadString('\n')
-		answer := strings.ToLower(strings.TrimSpace(line))
-		return answer == "y" || answer == "yes", true
-	}
 }
 
 // lockFolder: the folder's lock (TakeFolderLock), first of all: a second

@@ -55,8 +55,8 @@ def adopt_serve(wiki):
     log in wiki's parent folder: the process, its port as .port."""
     base = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
     log = open(wiki.parent / "server.log", "ab")
-    proc = subprocess.Popen([str(binary()), "--addr", "127.0.0.1:0", "--public", str(REPO / "public")],
-                            env={**base, "ZONE_DATA": str(wiki), "ZONE_INIT": "1"}, stdout=subprocess.PIPE, stderr=log)
+    proc = subprocess.Popen([str(binary()), "--addr", "127.0.0.1:0", "--public", str(REPO / "public"), "--init"],
+                            env={**base, "ZONE_DATA": str(wiki)}, stdout=subprocess.PIPE, stderr=log)
     log.close()
     line = proc.stdout.readline().decode()
     if " listening on " not in line:

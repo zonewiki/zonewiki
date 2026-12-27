@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -88,22 +89,16 @@ func initFolderMade(t *testing.T, st *Store, commits string, files ...string) {
 	}
 }
 
-// initFolderAsk: an InitAsk answering yes (asked), its question kept.
-func initFolderAsk(question *string) InitAsk {
-	return func(q string) (bool, bool) { *question = q; return true, true }
-}
-
 // A copy of a wiki that lost its .zone/ and its histories: garden/, a
 // space's folder by the _tasks/ in it, is never moved into main/, whose
-// members would read it: refused, not asked, nothing moved. Taken out
-// of the folder, the pages beside it are asked for as ever.
+// members would read it: refused, nothing moved. Taken out of the
+// folder, the pages beside it are moved as ever.
 func TestInitRefusesALostWikisSpace(t *testing.T) {
 	t.Parallel()
 	st := initFolderStore(t, "main/index.md", "garden/plan.md", "garden/_tasks/lists.json", "notes/a.md")
-	asked := false
-	err := st.InitFolder(func(string) (bool, bool) { asked = true; return true, true })
-	if err == nil || asked || !strings.Contains(err.Error(), "holds garden/_tasks") {
-		t.Errorf("asked %v: %v, want refused naming garden/_tasks", asked, err)
+	err := st.InitFolder()
+	if err == nil || !strings.Contains(err.Error(), "holds garden/_tasks") {
+		t.Errorf("%v, want refused naming garden/_tasks", err)
 	}
 	if got := startFolderRoot(t, st); !slices.Contains(got, "garden") || !slices.Contains(got, "notes") {
 		t.Errorf("the top after the refusal: %v", got)
@@ -111,10 +106,10 @@ func TestInitRefusesALostWikisSpace(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(st.Cfg.Data, "garden")); err != nil {
 		t.Fatal(err)
 	}
-	var question string
-	if err := st.InitFolder(initFolderAsk(&question)); err != nil || !strings.Contains(question, "notes/") {
-		t.Errorf("without it: %v, asked %q", err, question)
+	if err := st.InitFolder(); err != nil {
+		t.Errorf("without it: %v", err)
 	}
+	initFolderMade(t, st, "1", "index.md", "notes/a.md")
 }
 
 // A plain start on such a copy answers with --init's refusal, never with
@@ -123,7 +118,7 @@ func TestInitRefusesALostWikisSpace(t *testing.T) {
 func TestAPlainStartRefusesALostWikisSpaceAsInitDoes(t *testing.T) {
 	t.Parallel()
 	st := initFolderStore(t, "main/_tasks/lists.json", "garden/plan.md", "garden/_tasks/lists.json", "a.md")
-	want := st.InitFolder(func(string) (bool, bool) { return true, true })
+	want := st.InitFolder()
 	st.Cfg.Init = false
 	if got := st.NewWikiError(); got == nil || want == nil || got.Error() != want.Error() {
 		t.Errorf("the plain start says %v, want --init's %v", got, want)
@@ -151,92 +146,116 @@ func TestAPlainStartSendsNoOnesPagesIntoMain(t *testing.T) {
 		st := initFolderStore(t, "home.md", old)
 		st.Cfg.Init = false
 		err := st.NewWikiError()
-		if err == nil || strings.Contains(err.Error(), "into main/ yourself") || !strings.Contains(err.Error(), runsOn08) || strings.Contains(err.Error(), "Zonewiki 0.9") {
+		if err == nil || strings.Contains(err.Error(), "--init") || !strings.Contains(err.Error(), runsOn08) || strings.Contains(err.Error(), "Zonewiki 0.9") {
 			t.Errorf("%s: %v, want Zonewiki 0.8 said to run it on and no move into main/", old, err)
 		}
 	}
 }
 
 // A folder with an _assets/ may be a space's that never kept a task, or
-// a folder of notes: --init asks, naming it apart from the others and
-// saying that main's members read it after a yes; where no one can be
-// asked, the refusal says so too. A folder without one gets no such words.
+// a folder of notes: --init moves it, its log naming it apart from the
+// others and saying that main's members read it there. A folder without
+// one gets no such words.
 func TestInitNamesAFolderThatMayBeASpaces(t *testing.T) {
-	t.Parallel()
-	st := initFolderStore(t, "garden/plan.md", "garden/_assets/a.png", "notes/a.md")
-	const said = "garden/ may be a space's"
-	var question string
-	if err := st.InitFolder(func(q string) (bool, bool) { question = q; return false, true }); err == nil {
-		t.Error("moved on a no")
-	}
-	if !strings.Contains(question, said) || !strings.Contains(question, "every member of the main space reads") || strings.Contains(question, "notes/ may be") {
-		t.Errorf("asked %q, want garden/ alone named as possibly a space's", question)
-	}
-	if err := st.InitFolder(func(string) (bool, bool) { return false, false }); err == nil || !strings.Contains(err.Error(), said) {
-		t.Errorf("no one to ask: %v, want garden/ named", err)
-	}
-	if err := os.RemoveAll(filepath.Join(st.Cfg.Data, "garden", "_assets")); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.InitFolder(initFolderAsk(&question)); err != nil || strings.Contains(question, "may be") {
-		t.Errorf("without _assets/: %v, asked %q", err, question)
+	for _, assets := range []bool{true, false} {
+		st := initFolderStore(t, "garden/plan.md", "notes/a.md")
+		if assets {
+			if err := os.MkdirAll(filepath.Join(st.Cfg.Data, "garden", "_assets"), 0o777); err != nil {
+				t.Fatal(err)
+			}
+		}
+		log := finishStderr(t, func() {
+			if err := st.InitFolder(); err != nil {
+				t.Error(err)
+			}
+		})
+		if got := strings.Contains(log, " garden/ may be a space's") && strings.Contains(log, "every member of the main space reads"); got != assets ||
+			!strings.Contains(log, "garden/, notes/") || strings.Contains(log, "notes/ may be") {
+			t.Errorf("with an _assets/ %v, the log says %q", assets, log)
+		}
+		initFolderMade(t, st, "1", "garden/plan.md", "notes/a.md")
 	}
 }
 
-// --init on a folder whose files are all in main/: no question, main/
+// --init on a folder whose files are all in main/: nothing moved, main/
 // made the main space's repository in place, its files Zonewiki's first
 // commit, then the format file: a wiki of one store per space.
 func TestInitMainWithFilesFirstCommit(t *testing.T) {
 	t.Parallel()
 	st := initFolderStore(t, "main/a.md", "main/notes/b.md")
-	if err := st.InitFolder(func(string) (bool, bool) { t.Error("asked, with nothing at the top"); return false, true }); err != nil {
+	if err := st.InitFolder(); err != nil {
 		t.Fatal(err)
 	}
 	initFolderMade(t, st, "1", "a.md", "notes/b.md")
 }
 
-// Files at the top are listed in the question and moved into main/ on a
-// yes, beside what main/ held, then committed there.
-// Synced (Config.Sync) too.
-func TestInitRootFilesMovedOnYes(t *testing.T) {
-	t.Parallel()
+// Files at the top are moved into main/, beside what it held, then
+// committed there, and named in the log with where they go before the
+// first of them moves. Synced (Config.Sync) too.
+func TestInitRootFilesMoved(t *testing.T) {
 	for _, sync := range []bool{false, true} {
 		st := initFolderStore(t, "x.md", "notes/y.md", "main/a.md")
 		st.Cfg.Sync = sync
-		var q string
-		if err := st.InitFolder(initFolderAsk(&q)); err != nil {
-			t.Fatal(err)
+		stop := errors.New("killed")
+		st.Steps = func(Step, Landing) error { return stop }
+		log := finishStderr(t, func() {
+			if err := st.InitFolder(); !errors.Is(err, stop) {
+				t.Error(err)
+			}
+		})
+		if !strings.Contains(log, "into "+filepath.Join(st.Cfg.Data, "main")+", the main space's folder: notes/, x.md") {
+			t.Errorf("stopped after the first move, the log says %q", log)
 		}
-		if !strings.Contains(q, "notes/, x.md") || !strings.Contains(q, "[y/N]") {
-			t.Errorf("the question: %q", q)
+		st.Steps = nil
+		if err := st.InitFolder(); err != nil {
+			t.Fatal(err)
 		}
 		initFolderMade(t, st, "1", "a.md", "x.md", "notes/y.md")
 	}
 }
 
-// A no, or no one to ask (no terminal), refuses and leaves the folder as
-// it was: the files named, nothing moved, no main/, no format file.
-// Without --init nothing is looked at.
-func TestInitRootFilesRefused(t *testing.T) {
+// Without --init nothing is looked at and nothing moved.
+func TestInitNotAskedMovesNothing(t *testing.T) {
 	t.Parallel()
-	for name, ask := range map[string]InitAsk{
-		"no":          func(string) (bool, bool) { return false, true },
-		"no terminal": func(string) (bool, bool) { return true, false },
-	} {
-		st := initFolderStore(t, "x.md", "notes/y.md")
-		err := st.InitFolder(ask)
-		if err == nil || !strings.Contains(err.Error(), "nothing moved") ||
-			name == "no terminal" && !strings.Contains(err.Error(), "notes/, x.md") {
-			t.Errorf("%s: %v", name, err)
-		}
-		if got := startFolderRoot(t, st); !slices.Equal(got, []string{".zone", "notes", "x.md"}) {
-			t.Errorf("%s: the top %v", name, got)
-		}
-	}
 	st := initFolderStore(t, "x.md")
 	st.Cfg.Init = false
-	if err := st.InitFolder(func(string) (bool, bool) { t.Error("asked without --init"); return true, true }); err != nil {
+	if err := st.InitFolder(); err != nil {
 		t.Error(err)
+	}
+	if got := startFolderRoot(t, st); !slices.Equal(got, []string{".zone", "x.md"}) {
+		t.Errorf("the top: %v", got)
+	}
+}
+
+// A made wiki, not named yet or named, whatever lies at its top later (a
+// file, a folder, as another folder mounted there would show): --init,
+// at every start or by zonewiki init again, moves none of it and writes
+// nothing.
+func TestInitMovesNothingOnAMadeWiki(t *testing.T) {
+	t.Parallel()
+	for _, named := range []bool{false, true} {
+		st := initFolderStore(t, "x.md")
+		if err := st.InitFolder(); err != nil {
+			t.Fatal(err)
+		}
+		if named {
+			if err := WriteFormatIn(st.Cfg.Data); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(st.Cfg.Data, "late.md"), []byte("x\n"), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(filepath.Join(st.Cfg.Data, "letters"), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		before := unfinishedImportTree(t, st.Cfg.Data)
+		if err := st.InitFolder(); err != nil {
+			t.Errorf("named %v: %v", named, err)
+		}
+		if after := unfinishedImportTree(t, st.Cfg.Data); !maps.Equal(before, after) {
+			t.Errorf("named %v: the folder changed: %v, was %v", named, after, before)
+		}
 	}
 }
 
@@ -267,7 +286,7 @@ func TestInitRefusesWhatItWouldMoveOver(t *testing.T) {
 			initFolderGit(t, st, "main", "-c", "user.name=someone", "-c", "user.email=s@x", "commit", "-q", "-m", "mine")
 		}
 		before := startFolderRoot(t, st)
-		err := st.InitFolder(func(string) (bool, bool) { return true, true })
+		err := st.InitFolder()
 		switch {
 		case err == nil:
 			t.Errorf("%s: not refused", name)
@@ -281,37 +300,42 @@ func TestInitRefusesWhatItWouldMoveOver(t *testing.T) {
 	}
 }
 
+// initFolderStopped: st's --init stopped as a kill there would: after
+// some of its entries moved, after all of them, or once main/ is listed.
+func initFolderStopped(t *testing.T, st *Store, after string) {
+	t.Helper()
+	stop, moved := errors.New("killed"), 0
+	st.Steps = func(step Step, _ Landing) error {
+		if step == stepInitMoved {
+			moved++
+		}
+		if after == "some moved" && moved == 1 || after == "all moved" && moved == 2 || step == stepInitMade {
+			return stop
+		}
+		return nil
+	}
+	if err := st.InitFolder(); !errors.Is(err, stop) {
+		t.Fatalf("%s: %v", after, err)
+	}
+	st.Steps = nil
+}
+
 // A stop after any step leaves what the next start with --init finishes:
-// after one entry moved (the rest asked for again and moved), after
-// main's first commit, listed (made: the start goes on without --init
-// too, and with it nothing is asked and nothing committed again).
+// after one entry moved (the rest moved), after all moved (main/ made of
+// them), after main's first commit, listed (made: nothing to do, nothing
+// committed again).
 func TestInitCutOffFinishedByNextStart(t *testing.T) {
 	t.Parallel()
-	stop := errors.New("killed")
-	for _, at := range []Step{stepInitMoved, stepInitMade} {
+	for _, after := range []string{"some moved", "all moved", "main listed"} {
 		st := initFolderStore(t, "x.md", "z.md", "main/a.md")
-		st.Steps = func(step Step, _ Landing) error {
-			if step == at {
-				return stop
-			}
-			return nil
-		}
-		var q string
-		if err := st.InitFolder(initFolderAsk(&q)); !errors.Is(err, stop) {
-			t.Fatalf("%s: %v", at, err)
-		}
-		st.Steps = nil
-		if at == stepInitMade {
+		initFolderStopped(t, st, after)
+		if after == "main listed" {
 			if unnamed, err := UnnamedIn(st.Cfg.Data); !unnamed || err != nil {
 				t.Errorf("main made, the format file says not named yet: %v, %v", unnamed, err)
 			}
 		}
-		q = ""
-		if err := st.InitFolder(initFolderAsk(&q)); err != nil {
-			t.Fatalf("%s: the next start: %v", at, err)
-		}
-		if at == stepInitMoved && (!strings.Contains(q, "z.md") || strings.Contains(q, "x.md")) {
-			t.Errorf("asked again: %q", q)
+		if err := st.InitFolder(); err != nil {
+			t.Fatalf("%s: the next start: %v", after, err)
 		}
 		initFolderMade(t, st, "1", "a.md", "x.md", "z.md")
 	}
@@ -347,7 +371,7 @@ func TestInitRefusesAMainHistoryItDidntList(t *testing.T) {
 			initFolderGit(t, st, "main", "init", "-q")
 		}
 		before := initFolderRepos(t, st)
-		err := st.InitFolder(initFolderAsk(new(string)))
+		err := st.InitFolder()
 		if err == nil || !strings.Contains(err.Error(), "isn't on .zone/repos") || !strings.Contains(err.Error(), "main/.git") ||
 			!strings.Contains(err.Error(), "zonewiki space adopt") {
 			t.Errorf("forged %v: %v", forged, err)
@@ -367,19 +391,17 @@ func TestInitRefusesAMainHistoryItDidntList(t *testing.T) {
 	}
 }
 
-// A main/.git made while --init waits for its answer (by something else
-// beside it) is never taken over: refused before git runs in it, and
-// neither committed into nor listed.
-func TestInitTakesNoMainHistoryMadeAfterTheQuestion(t *testing.T) {
+// A main/.git made while --init moves the files (by something else beside
+// it) is never taken over: refused before git runs in it, and neither
+// committed into nor listed.
+func TestInitTakesNoMainHistoryMadeMeanwhile(t *testing.T) {
 	t.Parallel()
 	st := initFolderStore(t, "x.md")
-	err := st.InitFolder(func(string) (bool, bool) {
-		if err := os.MkdirAll(filepath.Join(st.Cfg.Data, "main"), 0o777); err != nil {
-			t.Fatal(err)
-		}
+	st.Steps = func(Step, Landing) error {
 		initFolderGit(t, st, "main", "init", "-q")
-		return true, true
-	})
+		return nil
+	}
+	err := st.InitFolder()
 	if err == nil || !strings.Contains(err.Error(), "isn't on .zone/repos") {
 		t.Errorf("not refused: %v", err)
 	}
@@ -392,7 +414,7 @@ func TestInitTakesNoMainHistoryMadeAfterTheQuestion(t *testing.T) {
 }
 
 // Where main/ can't be put on .zone/repos (a list no line of which can be
-// read, damaged while --init waits for its answer; before, it stops
+// read, damaged while --init moves the files; before, it stops
 // --init at once), --init refuses, naming the list, with main/.git made
 // and the format file saying the wiki isn't named yet; the next --init refuses so too, never taking the history
 // on, while the list stays as it is, then main/.git unlisted; once the
@@ -402,12 +424,9 @@ func TestInitListingMainFailsRefusedOnRerun(t *testing.T) {
 	t.Parallel()
 	st := initFolderStore(t, "x.md")
 	list := reposListPath(st.Cfg.Data)
-	err := st.InitFolder(func(string) (bool, bool) {
-		if err := os.WriteFile(list, []byte("no line\n"), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		return true, true
-	})
+	st.Steps = func(Step, Landing) error { return os.WriteFile(list, []byte("no line\n"), 0o666) }
+	err := st.InitFolder()
+	st.Steps = nil
 	if err == nil || !strings.Contains(err.Error(), "can't be put on .zone/repos") {
 		t.Fatalf("not refused: %v", err)
 	}
@@ -418,40 +437,35 @@ func TestInitListingMainFailsRefusedOnRerun(t *testing.T) {
 	if unnamed, err := UnnamedIn(st.Cfg.Data); !unnamed || err != nil {
 		t.Errorf("the format file says not named yet: %v, %v", unnamed, err)
 	}
-	if err := st.InitFolder(initFolderAsk(new(string))); err == nil || !strings.Contains(err.Error(), "mend it") {
+	if err := st.InitFolder(); err == nil || !strings.Contains(err.Error(), "mend it") {
 		t.Errorf("the list still damaged: %v", err)
 	}
 	if err := os.Remove(list); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.InitFolder(initFolderAsk(new(string))); err == nil || !strings.Contains(err.Error(), "isn't on .zone/repos") {
+	if err := st.InitFolder(); err == nil || !strings.Contains(err.Error(), "isn't on .zone/repos") {
 		t.Errorf("main/.git unlisted: %v", err)
 	}
 	if err := os.RemoveAll(filepath.Join(main, ".git")); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.InitFolder(initFolderAsk(new(string))); err != nil {
+	if err := st.InitFolder(); err != nil {
 		t.Fatal(err)
 	}
 	initFolderMade(t, st, "1", "x.md")
 }
 
-// A name main/ gets after the question (made by something else while the
-// person answered) is never moved over: refused, both kept as they were.
-func TestInitMovesOverNothingMadeAfterTheQuestion(t *testing.T) {
+// A name main/ gets while --init moves the files (made by something else)
+// is never moved over: refused, both kept as they were.
+func TestInitMovesOverNothingMadeMeanwhile(t *testing.T) {
 	t.Parallel()
 	for _, theirs := range []string{"x.md", "notes/keep.md"} {
-		st := initFolderStore(t, "x.md", "notes/y.md")
+		st := initFolderStore(t, "a.md", "x.md", "notes/y.md")
 		in := filepath.Join(st.Cfg.Data, "main", filepath.FromSlash(theirs))
-		err := st.InitFolder(func(string) (bool, bool) {
-			if err := os.MkdirAll(filepath.Dir(in), 0o777); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(in, []byte("theirs\n"), 0o666); err != nil {
-				t.Fatal(err)
-			}
-			return true, true
-		})
+		st.Steps = func(Step, Landing) error { // a.md is moved first
+			return errors.Join(os.MkdirAll(filepath.Dir(in), 0o777), os.WriteFile(in, []byte("theirs\n"), 0o666))
+		}
+		err := st.InitFolder()
 		if err == nil {
 			t.Errorf("%s: not refused", theirs)
 		}
@@ -475,7 +489,7 @@ func TestInitCutOffInAMoveFinished(t *testing.T) {
 	if err := os.Link(filepath.Join(st.Cfg.Data, "x.md"), filepath.Join(st.Cfg.Data, "main", "x.md")); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.InitFolder(initFolderAsk(new(string))); err != nil {
+	if err := st.InitFolder(); err != nil {
 		t.Fatal(err)
 	}
 	initFolderMade(t, st, "1", "x.md", "notes/y.md")
@@ -483,62 +497,45 @@ func TestInitCutOffInAMoveFinished(t *testing.T) {
 
 // A kill while the format file is written (its temp in .zone, the files
 // in main/, no history there yet) is finished by the next --init: the
-// temp dropped, never moved. Once main/ is made, a file put at the top is
-// neither refused nor moved nor asked for: it is no one's (logNoOnes).
+// temp dropped, never moved.
 func TestInitFormatTempCutOffFinished(t *testing.T) {
 	t.Parallel()
 	st := initFolderStore(t, "main/x.md")
 	temp := filepath.Join(StateDirIn(st.Cfg.Data), "."+filepath.Base(FormatFileName)+".tmp-12")
-	late := filepath.Join(st.Cfg.Data, "late.md")
 	if err := os.WriteFile(temp, []byte("4 unn"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.InitFolder(initFolderAsk(new(string))); err != nil {
+	if err := st.InitFolder(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(temp); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the temp file: %v, want dropped", err)
 	}
 	initFolderMade(t, st, "1", "x.md")
-	if err := os.WriteFile(late, []byte("x\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	var q string
-	if err := st.InitFolder(initFolderAsk(&q)); err != nil || q != "" {
-		t.Errorf("a file at the top of a made wiki: %v, asked %q", err, q)
-	}
-	if _, err := os.Lstat(late); err != nil {
-		t.Errorf("the file at the top: %v, want left", err)
-	}
 }
 
-// Entries part moved and a start without --init: refused plainly, the
-// files and --init named, nothing written.
+// What a stop leaves before main/ is made, and a start without --init:
+// refused plainly, what lies there and --init named, nothing written.
+// Once main/ is listed the start goes on.
 func TestInitPartMovedWithoutInitRefused(t *testing.T) {
 	t.Parallel()
-	st := initFolderStore(t, "x.md", "z.md")
-	stop := errors.New("killed")
-	st.Steps = func(step Step, _ Landing) error {
-		if step == stepInitMoved {
-			return stop
+	for after, names := range map[string]string{"some moved": "main/, z.md", "all moved": "main/", "main listed": ""} {
+		st := initFolderStore(t, "x.md", "z.md")
+		initFolderStopped(t, st, after)
+		before := unfinishedImportTree(t, st.Cfg.Data)
+		_, err := startUnnamedNext(t, st, false, false)
+		if names == "" {
+			if err != nil {
+				t.Errorf("%s, without --init: %v", after, err)
+			}
+			continue
 		}
-		return nil
-	}
-	if err := st.InitFolder(initFolderAsk(new(string))); !errors.Is(err, stop) {
-		t.Fatal(err)
-	}
-	st.Steps = nil
-	st.Cfg.Init = false
-	before := startFolderRoot(t, st)
-	err := st.TakeFolder(st.Cfg)
-	if err == nil {
-		err = st.StartFolderError()
-	}
-	if err == nil || !strings.Contains(err.Error(), "--init") || !strings.Contains(err.Error(), "z.md") {
-		t.Errorf("without --init: %v", err)
-	}
-	if got := startFolderRoot(t, st); !slices.Equal(got, before) {
-		t.Errorf("the top %v, was %v", got, before)
+		if err == nil || !strings.Contains(err.Error(), "--init") || !strings.Contains(err.Error(), "holds files ("+names+")") {
+			t.Errorf("%s, without --init: %v, want refused naming %s", after, err, names)
+		}
+		if got := unfinishedImportTree(t, st.Cfg.Data); !maps.Equal(got, before) {
+			t.Errorf("%s: the folder %v, was %v", after, got, before)
+		}
 	}
 }
 

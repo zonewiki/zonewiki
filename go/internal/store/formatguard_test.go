@@ -156,7 +156,7 @@ func TestFormatGuardLostPutBackByAStart(t *testing.T) {
 		"a new folder": func(t *testing.T) *Store { return initFolderStore(t) },
 		"--init": func(t *testing.T) *Store {
 			st := initFolderStore(t, "a.md")
-			if err := st.InitFolder(initFolderAsk(new(string))); err != nil {
+			if err := st.InitFolder(); err != nil {
 				t.Fatal(err)
 			}
 			formatGuardIs(t, st.Cfg.Data, "4\n")
@@ -238,9 +238,8 @@ func TestFormatGuardIsNoFileOfTheFolders(t *testing.T) {
 			if err := WriteUnnamedIn(st.Cfg.Data); err != nil {
 				t.Fatal(err)
 			}
-			var q string
-			if err := st.InitFolder(initFolderAsk(&q)); err != nil || strings.Contains(q, ".zone-format") {
-				t.Fatalf("--init: %v, asked %q", err, q)
+			if err := st.InitFolder(); err != nil {
+				t.Fatalf("--init: %v", err)
 			}
 			if err := st.TakeFolder(st.Cfg); err != nil {
 				t.Fatal(err)

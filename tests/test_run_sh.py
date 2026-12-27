@@ -29,7 +29,7 @@ case "$1" in
     [ -z "$FAKE_BUILD_FAILS" ] || exit 1
     while [ "$1" != --iidfile ]; do shift; done
     echo fake-image > "$2" ;;
-  compose) echo "env ZONE_BIND=$ZONE_BIND ZONE_UID=$ZONE_UID ZONE_GID=$ZONE_GID ZONE_BUILD=$ZONE_BUILD ZONE_INIT=$ZONE_INIT" >> "$FAKE_LOG"
+  compose) echo "env ZONE_BIND=$ZONE_BIND ZONE_UID=$ZONE_UID ZONE_GID=$ZONE_GID ZONE_BUILD=$ZONE_BUILD" >> "$FAKE_LOG"
     case " $* " in *" run "*) exit "${FAKE_EXIT:-0}" ;; esac ;;
   create) echo fake-container ;;
   ps) [ -z "$FAKE_PS" ] || echo "$FAKE_PS" ;;
@@ -1808,16 +1808,33 @@ def test_beside_compose_yaml_up_runs_the_prebuilt_image(beside_compose):
     assert "compose.build.yaml" not in log.read_text() and not _engine_calls(log, "build")
 
 
-def test_up_and_update_init_pass_zone_init_to_compose(beside_compose):
-    folder, env, log = beside_compose
-    for args, init in ((["up"], ""), (["up", "--init"], "1"), (["update", "--init"], "1")):
+@pytest.mark.parametrize("where", ["sandbox", "beside_compose"])
+def test_init_makes_the_wiki_once_before_the_start(request, tmp_path, where):
+    # zonewiki init in a container of its own, the service stopped; the
+    # service itself gets no flag, which each restart would repeat.
+    folder, env, log = request.getfixturevalue(where)
+    (tmp_path / "wiki").mkdir(exist_ok=True)
+    (folder / ".env").write_text(f"ZONE_DATA={tmp_path / 'wiki'}\n")
+    up = " up -d --build" if where == "sandbox" else " up -d"
+    init = [" stop zonewiki", " run --rm --no-deps -T zonewiki /app/zonewiki init"]
+    if where == "sandbox":
+        init.insert(0, " build")
+    # An INIT or ZONE_INIT in the shell is no --init.
+    for args, more, code, want in (
+            (["up"], {"INIT": "1", "ZONE_INIT": "1"}, 0, [up]),
+            (["up", "--init"], {}, 0, [*init, up]),
+            (["up", "--init"], {"FAKE_EXIT": "2"}, 2, init)):
         log.write_text("")
-        r = subprocess.run(["./run.sh", *args], cwd=folder, env=env, capture_output=True, text=True)
+        r = subprocess.run(["./run.sh", *args], cwd=folder, env={**env, **more}, capture_output=True, text=True)
+        assert r.returncode == code, r.stderr
+        calls = _compose_calls(log, "")
+        assert len(calls) == len(want) and all(c.endswith(w) for c, w in zip(calls, want)), (args, calls)
+    if where == "beside_compose":
+        log.write_text("")
+        r = subprocess.run(["./run.sh", "update", "--init"], cwd=folder, env=env, capture_output=True, text=True)
         assert r.returncode == 0, r.stderr
-        envs = [l for l in log.read_text().splitlines() if l.startswith("env ")]
-        assert envs and all(l.endswith(f" ZONE_INIT={init}") for l in envs), (args, envs)
-    for name in ("compose.yaml", "compose.build.yaml"):
-        assert "ZONE_INIT: ${ZONE_INIT:-}" in (REPO / name).read_text(), name
+        calls = _compose_calls(log, "")
+        assert [c.split("compose.yaml ")[1].split()[0] for c in calls] == ["pull", "stop", "run", "up"], calls
 
 
 def test_up_refuses_an_option_it_doesnt_know_and_starts_nothing(beside_compose):

@@ -64,8 +64,6 @@ def _settings() -> dict[str, str]:
         "ZONE_BUILD": settings.ZONE_BUILD,
         "ZONE_HOST_DATA": settings.ZONE_HOST_DATA,
         "ZONE_ALLOW_REMOTE": "1" if settings.ZONE_ALLOW_REMOTE else "",
-        # The tests' wikis are made with their files before the first start.
-        "ZONE_INIT": "1",
         **settings.ENV,
     }
     if not settings.GIT_ENABLED:
@@ -215,8 +213,9 @@ def password_hash(password: str, iterations: int = 1000) -> str:
 def _flags() -> list[str]:
     """The flags for what a test sets that isn't a setting: Zonewiki's docs
     folder (for zone_help), and the semantic index with the tests' fake
-    embedder (tests/semantic.py)."""
-    flags = ["--docs", str(settings.DOCS or "/nonexistent")]
+    embedder (tests/semantic.py); and --init, as the tests' wikis are made
+    with their files before the first start."""
+    flags = ["--init", "--docs", str(settings.DOCS or "/nonexistent")]
     if settings.SEMANTIC is not None:
         flags += ["--semantic-test", json.dumps(settings.SEMANTIC.flag())]
     return flags

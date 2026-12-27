@@ -108,7 +108,7 @@ func TestStartSaysARepositoryFoundOnlyWhereItWasThere(t *testing.T) {
 		st, err := startFolderStore(t, "", entries...)
 		if name == "init" {
 			st.Cfg.Init = true
-			if err = st.InitFolder(initFolderAsk(new(string))); err == nil {
+			if err = st.InitFolder(); err == nil {
 				err = st.TakeFolder(st.Cfg)
 			}
 		}

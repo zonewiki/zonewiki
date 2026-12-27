@@ -1,5 +1,5 @@
 // --init on a folder of files (InitFolder): the files at the top moved
-// into main/ once asked, and main/ made the main space's repository in
+// into main/, named in the log, and main/ made the main space's repository in
 // place, the one exception to "never init in a store's place"
 // (design-6e section 11), the format file written right before; so a
 // stop at any step leaves what the next start with --init finishes, or
@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
@@ -31,40 +32,37 @@ const (
 	stepInitMade  Step = "init-made"  // main's repository made and listed
 )
 
-// InitAsk: how InitFolder asks whether the files at the top may move
-// into main/: question its words, yes the answer (anything but yes is
-// no), asked false where no one can be asked (no terminal).
-// Asked by the start before the server: a door asking it would move files
-// under a running wiki.
-type InitAsk func(question string) (yes, asked bool)
+// initInContainer: what the refusals that name --init say of a container,
+// whose command takes no flag.
+const initInContainer = "in a container ./run.sh up --init, or without run.sh docker compose run --rm zonewiki /app/zonewiki init"
 
 // InitFolder: under --init (Config.Init), a folder that is no wiki yet
 // (no format file, none from before it; or one not named yet whose main/
 // isn't made: UnnamedIn) made one in format ReposFormat:
-// the entries at its top but .zone and main/ moved into main/ once ask
-// says yes (none moves on a no, or where no one can be asked: refused,
-// naming them), the format file written, durable, saying the wiki is not
+// the entries at its top but .zone and main/ moved into main/, named in
+// the log before the first (initMove), the format file written, durable, saying the wiki is not
 // named yet, then main/ made the main space's repository in place
 // (MakeSpaceRepo) and listed. Nothing to do where the top holds nothing
 // but .zone (the start makes main/: startNotNamed).
 // What a stop leaves, each finished by the next start with --init:
-// entries part moved (asked again for the rest; a file linked into
+// entries part moved (the rest moved; a file linked into
 // main/ and not yet taken from the top moved on), main/ without .git,
-// the format file there or not (made in place, not asked again), main/
+// the format file there or not (made in place), main/
 // made and listed (nothing to do; with the format file lost, the file
 // written: initFormatLost). A refusal,
 // never a guess: an import that didn't finish, the other store's wiki or
 // a change of format cut off (TakeFolder's first checks), a .git at the top or at any depth of
 // an entry to move, an older wiki's folders, an entry main/ holds
-// already (asked again right at each move: nothing is moved over),
+// already (looked for again right at each move: nothing is moved over),
 // main/ not a folder, or a main/.git not on .zone/repos (--init lists
 // only the one it made: a stop between making and listing it is refused
 // too, initForeignMain), one on it that is lost (mainLostError). The caller takes the folder again (TakeFolder)
-// after it.
+// after it. Called before the server alone, under the folder's lock: a
+// door calling it would move files under a running wiki.
 // Open to main, for who runs the command on the host.
 //
 //zone:door main
-func (st *Store) InitFolder(ask InitAsk) error {
+func (st *Store) InitFolder() error {
 	if skip, err := st.initSkipped(); skip || err != nil {
 		return err
 	}
@@ -85,7 +83,7 @@ func (st *Store) InitFolder(ask InitAsk) error {
 	}
 	main := filepath.Join(st.Cfg.Data, string(mainStore))
 	if len(top) > 0 {
-		if err := st.initMove(main, top, ask); err != nil {
+		if err := st.initMove(main, top); err != nil {
 			return err
 		}
 	}
@@ -206,7 +204,7 @@ func olderWikisFolders() []string {
 // where it holds none, an error where that can't be told. Asked by
 // --init (initTop) and by a plain start (filesWithoutFormatError), whose
 // words would else have it moved into main/ by hand. A space that never
-// kept a task isn't refused: with an _assets/ the question says it may be
+// kept a task isn't refused: with an _assets/ the log says it may be
 // a space's (initMayBeSpaces), without one it looks like any folder of
 // pages, and is only listed.
 func initSpaceIn(data, name string) error {
@@ -229,10 +227,10 @@ func initHolds(data, name, entry string) (bool, error) {
 	return err == nil, nil
 }
 
-// initMayBeSpaces: what the question says of the folders among top that
-// hold an _assets/, as a space's does once a file was uploaded, and as a
-// folder of notes may: they may be a space's, and who reads them after a
-// yes. "" where there is none; else it ends in a space.
+// initMayBeSpaces: what --init's log and a plain start's refusal say of
+// the folders among top that hold an _assets/, as a space's does once a
+// file was uploaded, and as a folder of notes may: they may be a space's,
+// and who reads them once moved. "" where there is none.
 func initMayBeSpaces(data string, top []string) (string, error) {
 	var may []string
 	for _, name := range top {
@@ -251,7 +249,7 @@ func initMayBeSpaces(data string, top []string) (string, error) {
 		return "", nil
 	}
 	return fmt.Sprintf("%s may be a space's, of a wiki that lost its .zone/ (there is an _assets/ in it, as where a space "+
-		"keeps its uploads): once it is in main/, every member of the main space reads it. ", strings.Join(may, ", ")), nil
+		"keeps its uploads): once it is in main/, every member of the main space reads it.", strings.Join(may, ", ")), nil
 }
 
 // initGitIn: the first .git (a folder or a file) at any depth of the
@@ -313,11 +311,11 @@ func initForeignMain(main string) error {
 }
 
 // initMove: the entries top moved into main (made where it isn't
-// there) once ask, told which may be a space's (initMayBeSpaces), says
-// yes, each by initMoveOne and synced
-// (Config.Sync); refused, nothing moved, on a no, where no one can be
-// asked, or where main holds an entry of the name already (initClash).
-func (st *Store) initMove(main string, top []string, ask InitAsk) error {
+// there), each by initMoveOne and synced (Config.Sync), all of them named
+// in the log before the first, so that a stop leaves the list there, with
+// which may be a space's (initMayBeSpaces); refused, nothing moved, where
+// main holds an entry of the name already (initClash).
+func (st *Store) initMove(main string, top []string) error {
 	for _, name := range top {
 		if err := st.initClash(name, filepath.Join(main, strings.TrimSuffix(name, "/"))); err != nil {
 			return err
@@ -327,20 +325,12 @@ func (st *Store) initMove(main string, top []string, ask InitAsk) error {
 	if err != nil {
 		return err
 	}
-	names := strings.Join(top, ", ")
-	yes, asked := ask(fmt.Sprintf("%s holds files at its top (%s). A wiki keeps the main space's pages in main/, so --init "+
-		"moves them into %s and makes them its first commit. %sMove them? [y/N] ", st.Cfg.Data, names, main, may))
-	switch {
-	case !asked:
-		return fmt.Errorf("%s holds files at its top (%s), which --init would move into main/, the main space's folder, "+
-			"and no one can be asked (no terminal): nothing moved. %sStart Zonewiki with --init once on a terminal to answer, "+
-			"or move them into main/ yourself and start again", st.Cfg.Data, names, may)
-	case !yes:
-		return fmt.Errorf("nothing moved: %s is as it was. Move the files into main/ yourself and start again with --init, "+
-			"or set ZONE_DATA to an empty folder or to your wiki", st.Cfg.Data)
-	}
 	if err := os.MkdirAll(main, 0o777); err != nil {
 		return fmt.Errorf("%s can't be made (%v), so nothing moved: mend that and start again with --init", main, err)
+	}
+	oplog.Logf("--init moves what is at the top of %s into %s, the main space's folder: %s", st.Cfg.Data, main, strings.Join(top, ", "))
+	if may != "" {
+		oplog.Logf("%s", may)
 	}
 	for _, name := range top {
 		name = strings.TrimSuffix(name, "/")
@@ -405,7 +395,7 @@ func initLinked(from, to string) bool {
 // (ListRepos: the one way a history becomes ours, so only one this run
 // made is listed), then the test's stop asked (stepInitMade). Under the
 // lock, right before git runs, main/ is looked at again: a .git there now
-// (made while the question waited) is refused (initForeignMain), never
+// (made during the moves) is refused (initForeignMain), never
 // taken over by git init and listed; then the format file is written
 // (WriteUnnamedIn), so that no main/ is made without it. A stop between making and listing
 // leaves a history not listed: refused by the next --init too.

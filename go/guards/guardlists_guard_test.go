@@ -303,7 +303,7 @@ func importsReach(t *testing.T, path, target string) bool {
 var unbuiltStandIns = map[string][]string{
 	"internal/access": {},
 	"internal/store":  {"bootid_darwin.go", "bootid_other.go", "ctime_other.go", "diskfree_darwin.go", "diskfree_other.go", "filelock_other.go", "mount_other.go", "mount_unixother.go", "ownfolder_other.go", "renamenew_other.go"},
-	"internal/wiki":   {"terminal_bsd.go", "terminal_other.go"},
+	"internal/wiki":   {},
 }
 
 // TestUnbuiltFilesAreStandIns: on Linux, the files of a folder of

@@ -4,7 +4,8 @@
 // config edit and check the settings file (commands.go); zonewiki export
 // and import move a whole wiki (transfer.go); zonewiki manual writes the
 // docs as HTML (help.go). Here are the commands of their own: version,
-// health (whether a running Zonewiki answers, the container's healthcheck),
+// init (a folder of files made a wiki, for a container), health (whether a
+// running Zonewiki answers, the container's healthcheck),
 // and licenses.
 package main
 
@@ -34,6 +35,8 @@ const usage = `Usage: zonewiki [--addr ADDRESS] [--init] [--public FOLDER] [--do
   --addr unix:PATH: on a Unix socket, for a reverse proxy on this machine)
 
 Commands:
+  init                       make the wiki's folder a wiki though it holds files already, as --init does,
+                             and end without serving it
   user COMMAND               the wiki's users (add, passwd, token, role, email, group, disable,
                              enable, shared, invite, reset, remove, list)
   group COMMAND              the wiki's groups: what one includes, its owners (includes, owners, list)
@@ -53,7 +56,6 @@ Commands:
 Environment:
   ZONE_DATA                  the wiki's folder (default ~/zonewiki, made at the first start; a folder
                              that is set must exist)
-  ZONE_INIT                  1: make the wiki's folder a wiki though it holds files already (--init)
   ZONE_ALLOW_REMOTE          1: open Zonewiki to the network: --addr :PORT on every interface, not only
                              localhost, and every IP address let in (unless hosts is set)
   ZONE_BIND                  the address the container's port is published on (compose sets it)
@@ -103,7 +105,7 @@ func main() {
 	addr := flag.String("addr", ":5080", "the `address` to listen on (:PORT: on localhost, on every interface with ZONE_ALLOW_REMOTE; 0.0.0.0:PORT: every interface; 127.0.0.1:0: a free port; unix:PATH: a Unix socket; fd:3: the socket systemd hands over)")
 	public := flag.String("public", "", "the `folder` of the browser code (default: public/ next to the binary or in its checkout, else the copy built into it)")
 	flag.StringVar(&shared.DocsDir, "docs", "", "the `folder` of README.md and docs/ (the manual, the spec), for /help and zone_help (default: beside the browser code's folder, else the copy built into the binary)")
-	initWiki := flag.Bool("init", false, "make the wiki's folder a wiki though it holds files already (ZONE_INIT=1 does the same): its files become the wiki's pages and its first commit")
+	initWiki := flag.Bool("init", false, "make the wiki's folder a wiki though it holds files already: its files move into main/, named in the log, and become the wiki's pages and its first commit")
 	semanticTest := flag.String("semantic-test", "", "the tests' embedder and index state, as `JSON` (internal/semantic/embedtest.go)")
 	flag.Usage = printUsage
 	if err := useStore(store.Environ); err != nil {
@@ -205,6 +207,7 @@ var commands = map[string]func(wk *wiki.Wiki, args []string) int{
 		}
 		return health(healthClient(args), healthURL(args))
 	},
+	"init": initMain,
 	"user": func(wk *wiki.Wiki, args []string) int {
 		restore := people.EchoOff()
 		code := userMain(wk, args, store.Environ, os.Stdin, os.Stdout, os.Stderr)
@@ -235,6 +238,26 @@ var commands = map[string]func(wk *wiki.Wiki, args []string) int{
 // and build.
 func versionMain(wk *wiki.Wiki, args []string) int {
 	fmt.Printf("Zonewiki %s (%s)\n", store.Version, wk.Store.BuildOf(store.Environ))
+	return 0
+}
+
+const initUsage = `Usage: zonewiki init
+  make the wiki's folder (ZONE_DATA) a wiki though it holds files already, as the start's
+  --init does, and end: its files move into main/, named in the log; a wiki stays as it is`
+
+// initMain: zonewiki init: what a start with --init does to the wiki's
+// folder (OpenFolder), and no server: for a container, whose command would
+// repeat the flag at each restart.
+func initMain(wk *wiki.Wiki, args []string) int {
+	if len(args) > 0 {
+		if store.IsHelp(args[0]) {
+			fmt.Println(initUsage)
+			return 0
+		}
+		fmt.Fprintln(os.Stderr, initUsage)
+		return 2
+	}
+	wk.OpenFolder(true)
 	return 0
 }
 

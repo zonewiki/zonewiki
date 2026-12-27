@@ -18,7 +18,7 @@ func TestMadeWikiWithUsersIsNamedNow(t *testing.T) {
 	for _, files := range [][]string{{"notes.md"}, {"main/plans.md"}, nil} {
 		st := initFolderStore(t, files...)
 		withUsers(t, st, "alice")
-		if err := st.InitFolder(func(string) (bool, bool) { return true, true }); err != nil {
+		if err := st.InitFolder(); err != nil {
 			t.Fatal(err)
 		}
 		if err := st.TakeFolder(st.Cfg); err != nil {
@@ -57,7 +57,7 @@ func TestMadeWikiWithUsersIsNamedNow(t *testing.T) {
 }
 
 // A wiki --init made earlier that lost its format file and its guard,
-// started again with --init (ZONE_INIT=1 left in .env), is not made by
+// started again with --init, is not made by
 // this start (with the guard alone there, --init refuses it):
 // --init writes the file back and the start reads the wiki as named
 // (Named). Neither refused for a user's commit in
@@ -67,7 +67,7 @@ func TestMadeWikiNotForAFormatFileLost(t *testing.T) {
 	t.Parallel()
 	for _, userCommit := range []bool{true, false} {
 		st := initFolderStore(t, "notes.md")
-		if err := st.InitFolder(func(string) (bool, bool) { return true, true }); err != nil {
+		if err := st.InitFolder(); err != nil {
 			t.Fatal(err)
 		}
 		if err := st.TakeFolder(st.Cfg); err != nil {
@@ -90,7 +90,7 @@ func TestMadeWikiNotForAFormatFileLost(t *testing.T) {
 		if err := os.Remove(st.FormatPath()); err != nil {
 			t.Fatal(err)
 		}
-		if err := st.InitFolder(func(string) (bool, bool) { return true, true }); err == nil || !strings.Contains(err.Error(), "write 4 into") {
+		if err := st.InitFolder(); err == nil || !strings.Contains(err.Error(), "write 4 into") {
 			t.Errorf("--init beside the guard: %v, want refused", err) // whether it was named went with the file
 		}
 		if err := os.Remove(filepath.Join(st.Cfg.Data, OldFormatFileName)); err != nil {
@@ -104,7 +104,7 @@ func TestMadeWikiNotForAFormatFileLost(t *testing.T) {
 		t.Cleanup(func() { settleStore(again) })
 		again.Cfg = st.Cfg
 		withUsers(t, again, "alice")
-		if err := again.InitFolder(func(string) (bool, bool) { return true, true }); err != nil {
+		if err := again.InitFolder(); err != nil {
 			t.Fatal(err)
 		}
 		if err := again.TakeFolder(again.Cfg); err != nil {

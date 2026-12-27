@@ -743,7 +743,7 @@ class TestUnfinishedImport:
         (out / "main").mkdir()
         (out / "main" / "index.md").write_text("# Home\n")
         env = {k: v for k, v in os.environ.items() if not k.startswith("ZONE_")}
-        r = subprocess.run([str(binary()), "--addr", "127.0.0.1:0"], env={**env, "ZONE_DATA": str(out), "ZONE_INIT": "1"},
+        r = subprocess.run([str(binary()), "--addr", "127.0.0.1:0", "--init"], env={**env, "ZONE_DATA": str(out)},
                            capture_output=True, text=True, timeout=60)
         assert r.returncode == 1 and "an import didn't finish" in r.stderr
         assert sorted(p.name for p in out.iterdir()) == [".zone-import", "main"]

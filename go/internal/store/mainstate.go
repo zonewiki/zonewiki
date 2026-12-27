@@ -160,7 +160,7 @@ func (st *Store) startMainRefused(state mainState, said formatSaid) error {
 
 // topBeforeMain: why the start doesn't make main/ on a wiki not named
 // yet: its top holds files, put there before main/ was made, which only
-// --init moves in, once asked, as in a folder without a format file
+// --init moves in, as in a folder without a format file
 // (NewWikiError). The users' folder (~/) there is no such file: the wiki
 // had users, and --init would refuse it (initTop), so what was lost is
 // said, the users' file or, with users in the settings (users), main/.
@@ -182,7 +182,7 @@ func (st *Store) topBeforeMain(users bool) error {
 			"lost, so take main/ back and the list with it, from one backup, then start again", st.Cfg.Data, home, people.StateDirName, ReposListName)
 	}
 	return fmt.Errorf("%s holds files (%s), and the wiki begun there has no main/ yet, the main space's folder: start Zonewiki "+
-		"again with --init on a terminal, which asks before it moves them into main/, or move them out of the folder",
+		"again with --init, which moves them into main/ ("+initInContainer+"), or move them out of the folder",
 		st.Cfg.Data, namesShown(names))
 }
 

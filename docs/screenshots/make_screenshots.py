@@ -206,9 +206,9 @@ def main():
 
     build_wiki()                     # before Zonewiki starts: its first commit takes them in
     write_config()
-    # ZONE_INIT: the sample wiki holds its pages before Zonewiki first starts.
-    env = {**{k: v for k, v in os.environ.items() if k.startswith("ZONE_")}, "ZONE_INIT": "1"}
-    srv = GoServer(env, WIKI.parent / "zonewiki.log", config="")       # the wiki has its own (above)
+    env = {k: v for k, v in os.environ.items() if k.startswith("ZONE_")}
+    # --init: the sample wiki holds its pages before Zonewiki first starts. The wiki has its own config (above).
+    srv = GoServer(env, WIKI.parent / "zonewiki.log", flags=["--init"], config="")
     base = f"http://127.0.0.1:{srv.port}"
     sign_in(base)
 

@@ -121,8 +121,7 @@ func TestInitSyncsMainsRepositoryBeforeItsListed(t *testing.T) {
 			}
 			return broken != "" && path == filepath.Join(main, ".git", broken)
 		})
-		var q string
-		err := st.InitFolder(initFolderAsk(&q))
+		err := st.InitFolder()
 		if broken != "" {
 			if err == nil || initFolderRepos(t, st) != "" {
 				t.Errorf("%s unsynced: %v, listed %q", broken, err, initFolderRepos(t, st))

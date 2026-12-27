@@ -57,7 +57,8 @@ To use a folder of Markdown notes you already have, add `--init` the first time:
 ZONE_DATA=~/Documents/notes ./zonewiki --init
 ```
 
-Zonewiki lists the files at the top of the folder and says it will move them into `main/`, the main space's folder, and asks you to confirm (`y`).
+Zonewiki moves what is at the top of the folder into `main/`, the main space's folder, without asking, and names it in the terminal.
+Everyone who uses the wiki reads the pages there.
 Nothing is moved over anything, and a folder with a `.git` of its own at the top or inside what would move is refused: move that repository away first.
 If it stops half way, run `--init` again and it finishes.
 
@@ -118,9 +119,10 @@ Beside `compose.yaml` it runs the prebuilt image; in a checkout of the repositor
 To run compose without it, see [Without run.sh](../spec/deployment.md#without-runsh).
 
 The wiki folder must exist before Zonewiki starts, so a typo can't create a new one.
-To use a folder of Markdown notes you already have, set `ZONE_DATA` to it, and start it the first time with `./run.sh up --init` (or `ZONE_INIT=1` in `.env`).
-The container has no terminal to ask on, so `--init` refuses and names the files at the top: move them into a folder `main/` yourself, then start with `ZONE_INIT=1`.
-Zonewiki makes `main/` a git repository, the main space's.
+To use a folder of Markdown notes you already have, set `ZONE_DATA` to it, and start it the first time with `./run.sh up --init`.
+Zonewiki moves what is at the top of the folder into `main/`, the main space's folder, names it on the screen, makes `main/` a git repository, and starts.
+If it says that `init` is no command, the image is an older one: run `./run.sh update --init`.
+Without `run.sh`, run `docker compose run --rm zonewiki /app/zonewiki init` once, then `docker compose up -d`.
 A folder that is a wiki of Zonewiki 0.8 or older isn't taken over: [Wikis of an earlier Zonewiki](#wikis-of-an-earlier-zonewiki).
 What ends up in the folder: [Your data](your-data.md).
 
@@ -309,7 +311,6 @@ Remove users with `./run.sh user remove NAME` or on the Admin page, not in the f
 | Setting | Where | What it does |
 |---------|-------|--------------|
 | `ZONE_DATA` | Environment | The wiki folder (default `~/zonewiki`) |
-| `ZONE_INIT` | Environment | `1`: make a folder that holds files a wiki (or `--init`) |
 | `TZ` | Environment | The server's timezone, such as `Europe/Berlin` (default: the host's); a wiki with a `timezone` of its own uses that |
 | `ZONE_ALLOW_REMOTE` | Environment | `1`: other devices on the network reach Zonewiki |
 | `ZONE_PUBLIC` | Environment | `view` or `edit`: people read, or edit, without signing in |

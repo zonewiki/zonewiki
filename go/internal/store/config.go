@@ -107,7 +107,7 @@ type Config struct {
 	// remote and transfer where git is on the PATH; without them no
 	// commit, history or undo.
 	Caps   storage.Caps
-	Init   bool       // ZONE_INIT, --init: the folder becomes a wiki though it holds files already (NewWikiError)
+	Init   bool       // --init, zonewiki init: the folder becomes a wiki though it holds files already (NewWikiError)
 	Signup bool       // ZONE_SIGNUP: people may make an account themselves (signup.go)
 	Public string     // ZONE_PUBLIC: who isn't signed in reads the wiki (PublicView) or edits its pages too (PublicEdit); "": signs in first
 	Mail   MailConfig // ZONE_SMTP_HOST …, ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL: how Zonewiki sends mail (mail.go); neither: it sends none
@@ -318,7 +318,6 @@ func (st *Store) LoadWiki(getenv func(string) string) (*Config, error) {
 	if c.Sync, err = syncOf(getenv); err != nil {
 		return nil, err
 	}
-	c.Init = people.Truthy(getenv("ZONE_INIT"))
 	if c.Signup = people.Truthy(getenv("ZONE_SIGNUP")); c.Signup && !c.Mail.On() {
 		return nil, fmt.Errorf("ZONE_SIGNUP needs mail, for the link that confirms an address: " +
 			"set ZONE_SMTP_HOST and ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL (see .env.example)")
@@ -480,7 +479,7 @@ func (st *Store) StartFolderError() error {
 }
 
 // NewWikiError: why Zonewiki doesn't make the wiki's folder a wiki without
-// being asked (--init, ZONE_INIT): it isn't one yet (no format file) and
+// being asked (--init, zonewiki init): it isn't one yet (no format file) and
 // holds files, which a start would make the wiki's pages and, with git,
 // commit, all of them. That is what a folder of notes wants once, and
 // what a mistyped ZONE_DATA (the home folder, a Documents folder, a
@@ -560,7 +559,7 @@ func wikiBeforeFormatFile(dir string) (bool, error) {
 // lost wiki's space among them --init's refusal (initSpaceIn), as --init
 // refuses such a folder. An older wiki's folders among them are told no
 // move into main/, whose members would read them; one that may be a
-// space's is told as --init's question does (initMayBeSpaces). The users'
+// space's is told as --init's log does (initMayBeSpaces). The users'
 // folder (~/) is refused before (splitWikiErrorIn).
 func filesWithoutFormatError(dir string, names []string) error {
 	if len(names) == 0 {
@@ -597,12 +596,11 @@ func filesWithoutFormatError(dir string, names []string) error {
 		return err
 	}
 	if may != "" {
-		may = " " + strings.TrimSuffix(may, " ")
+		may = " " + may
 	}
 	return fmt.Errorf("%s holds files (%s) but isn't a wiki yet (no %s). Zonewiki would make it one: its files move into main/, "+
 		"the main space's folder, and become its pages and the first commit of its history. If that is what you want, "+
-		"start Zonewiki once with --init on a terminal, which asks before it moves them (or move them into main/ yourself "+
-		"and start with ZONE_INIT=1, in .env for the container); if it is a wiki of an older Zonewiki, from before %s: "+
+		"start Zonewiki once with --init, which moves them ("+initInContainer+"); if it is a wiki of an older Zonewiki, from before %s: "+
 		"%s; else set ZONE_DATA to an empty folder or to your wiki.%s",
 		dir, namesShown(names), FormatFileName, OldFormatFileName, runsOn08, may)
 }

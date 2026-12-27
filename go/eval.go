@@ -114,7 +114,7 @@ func evalSample(wk *wiki.Wiki, sample, dir string) error {
 	}
 	c.Init = true
 	_ = wk.Store.TakeFolder(c) // refused, as no wiki yet: it names the folder InitFolder makes one, and evalConfig takes it again
-	if err := wk.Store.InitFolder(func(string) (yes, asked bool) { return false, false }); err != nil {
+	if err := wk.Store.InitFolder(); err != nil {
 		return err
 	}
 	return evalConfig(wk, getenv)
@@ -124,7 +124,7 @@ func evalSample(wk *wiki.Wiki, sample, dir string) error {
 // main/ alone, with no history. Refused in words that name sample, where
 // InitFolder's would name the copy and --init: one that holds a .zone (a
 // link there would lead InitFolder out of the copy), anything else at its
-// top (which --init would ask to move), a main/ that is no folder or a
+// top (which --init would move), a main/ that is no folder or a
 // repository in it; an error where it can't be told.
 func evalSampleFits(sample string) error {
 	if has, err := store.HasStateDir(sample); err != nil {
