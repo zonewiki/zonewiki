@@ -203,11 +203,7 @@ func createTemp(path string, perm os.FileMode) (*os.File, error) {
 func DropTemps(path string) []string {
 	dir, name := filepath.Split(path)
 	temps, _ := tempsIn(filepath.Clean(dir), func(target string) bool {
-		// An earlier version named a dot file's temp without the added dot (target
-		// "zone-format" for ".zone-format"): a kill before an upgrade
-		// left it, and nothing else takes it away.
-		// A short-named temp ("") is no one path's.
-		return target != "" && (target == name || "."+target == name)
+		return target != "" && target == name // a short-named temp ("") is no one path's
 	})
 	var dropped []string
 	for _, f := range temps {
