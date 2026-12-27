@@ -2,6 +2,7 @@ package spacerepo
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"os/exec"
 	"slices"
@@ -443,6 +444,25 @@ func TestCloneHidesHaves(t *testing.T) {
 	}
 	if got := cloneHostileObjects(t, out, tip); !slices.Equal(got, cloneObjects(t, d, branch)) {
 		t.Errorf("the pack isn't the branch whole: %s", cloneHostileExtra(t, d, got, cloneObjects(t, d, branch)))
+	}
+}
+
+// Where git can't tell whether the branch reaches a commit (here one whose
+// parent is missing), the request is refused: none of its haves counts
+// as the branch's, a hidden commit's beside it neither.
+func TestCloneRefusesUntoldHistory(t *testing.T) {
+	t.Parallel()
+	main, _, branch := cloneRepoOf(t)
+	d := main.Dir
+	tip := cloneGit(t, d, "rev-parse", branch)
+	hidden := cloneHostileCommit(t, d, "hidden", tip)
+	whole := cloneGit(t, d, "cat-file", "commit", hidden)
+	cut := cloneGitIn(t, d, strings.Replace(whole, "parent "+tip, "parent "+strings.Repeat("1234567890", 4), 1)+"\n",
+		"hash-object", "-t", "commit", "-w", "--stdin")
+	body := pktLine("want "+tip+" ofs-delta multi_ack_detailed\n") + "0000" +
+		pktLine("have "+hidden+"\n") + pktLine("have "+cut+"\n") + pktLine("done\n")
+	if out, err := cloneHostilePack(t, main, body); !errors.Is(err, ErrCloneRefused) || out != "" {
+		t.Errorf("answered %q, %v; want nothing and ErrCloneRefused", out[:min(len(out), 200)], err)
 	}
 }
 
