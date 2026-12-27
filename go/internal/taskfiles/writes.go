@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -817,7 +818,7 @@ func (s *Store) landTasks(user asker.Asker, message commitwords.Subject, tl *tas
 	s.settle(tl, d, err)
 	s.landedRegistries(regs, d, err)
 	switch {
-	case madeInPart(err) && (!errors.Is(err, storage.ErrNotCommitted) || s.sequenceLeft(tl, err)): // only not committed: in place, answered so
+	case madeInPart(err) && (!errors.Is(err, storage.ErrNotCommitted) || changedLater(err) || s.sequenceLeft(tl, err)): // only not committed: in place, answered so
 		return s.madeInPartAnswer(user, message, tl, regs, d, err)
 	case err != nil && !errors.Is(err, storage.ErrNotCommitted) && len(tl.writes) > 0:
 		s.landAlso(user, message, tl.in, s.written(also)) // refused, or taken back whole: also alone, as landOrAlso
@@ -967,6 +968,13 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message commitwords.Subject, 
 	return "", ErrChanged
 }
 
+// changedLater: err, of a landing not committed, is a sequence's whose later
+// part was refused as changed, be it of no task file (a page beside them);
+// not one of a write that couldn't be taken back.
+func changedLater(err error) bool {
+	return errors.Is(err, storage.ErrChanged) && !errors.Is(err, storage.ErrTakeBack)
+}
+
 // sequenceLeft: a landing that failed to commit (err) also left a task
 // file of tl's out of place: a loss left or pending beside a part not
 // committed, as the open moves now say (openLosses); not where a write
@@ -1013,8 +1021,9 @@ func (s *Store) openLosses() (map[string]bool, error) {
 
 // movedWhole: tl's move is made for every reader and writer though a
 // loss isn't in place: every task file of tl that gains (its writes
-// before its first loss) is in place (d.Written) and isn't written again
-// after (a file that gains and loses), and in each file whose loss isn't
+// before its first loss) is in place (d.Written), holds the tasks it was
+// given (tl.last: one put back since doesn't; one that can't be read is
+// taken to) and isn't written again after (a file that gains and loses), and in each file whose loss isn't
 // in place (openLosses) every task a gaining file holds too is
 // superseded, as the sequence's intent now says. Every task file in
 // place, what is left (an old upload's removal) is the start's: whole.
@@ -1023,7 +1032,7 @@ func (s *Store) movedWhole(tl *taskLanding, d storage.Landed, from func(rel stri
 	gains := min(tl.gains, len(tl.writes))
 	gained := map[string]bool{}
 	for _, w := range tl.writes[:gains] {
-		if !slices.Contains(d.Written, w.Rel) {
+		if !slices.Contains(d.Written, w.Rel) || s.lacks(w.Rel, tl.last[w.Rel]) {
 			return false
 		}
 		gained[w.Rel] = true
@@ -1054,6 +1063,18 @@ func (s *Store) movedWhole(tl *taskLanding, d storage.Landed, from func(rel stri
 		}
 	}
 	return true
+}
+
+// lacks: the file at rel can be read, or is gone, and doesn't hold all of
+// tasks (by their ids).
+func (s *Store) lacks(rel string, tasks []*Task) bool {
+	have, exists, ok := s.peekFile(filepath.Join(s.Root(), filepath.FromSlash(rel)))
+	if exists && !ok {
+		return false
+	}
+	return slices.ContainsFunc(tasks, func(t *Task) bool {
+		return !slices.ContainsFunc(have, func(h *Task) bool { return h.ID == t.ID })
+	})
 }
 
 // carry: what goes along with the tasks moved (Carry) in tl's landing,
@@ -1122,17 +1143,17 @@ func (s *Store) settle(tl *taskLanding, d storage.Landed, err error) {
 }
 
 // filed: Filed told the tasks of tl's files that the landing that
-// answered d and err saved: all where it is whole in place, committed or
-// not (storage.ErrNotCommitted); of one taken back or put back in part
-// (storage.ErrTakeBack) or made in part, those the files in place
-// (Landed.Written) hold now. A new task in another isn't there, nor may it
+// answered d and err saved: all where it was made without an error; of one
+// not committed (storage.ErrNotCommitted, which one made in part may be
+// too), taken back or put back in part (storage.ErrTakeBack) or made in
+// part, those the files in place (Landed.Written) hold now. A new task in another isn't there, nor may it
 // ever be (a gain left for good), so its claim stays, and with it its
 // uploader's files; one landed at the start ends it there (KeepUnsaved).
 func (s *Store) filed(tl *taskLanding, d storage.Landed, err error) {
 	if s.Filed == nil || !placedSome(err) {
 		return
 	}
-	whole := err == nil || errors.Is(err, storage.ErrNotCommitted) && !errors.Is(err, storage.ErrTakeBack)
+	whole := err == nil
 	ids := map[string]bool{}
 	for rel, tasks := range tl.last {
 		var there map[string]bool

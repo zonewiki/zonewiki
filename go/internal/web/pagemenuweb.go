@@ -158,22 +158,30 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	}
 	oldCopy := oldCopyQuery(err)
 	if _, err = pages.Partly(err); err != nil {
-		switch pe, ok := refusal.RefusalOf(err); {
-		case !ok:
-			writeFailed(w, r, err)
-		case pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedProtected || pe.Kind == refusal.RefusedReadOnly:
-			pageFailed(w, r, err)
-		case pe.Kind == refusal.RefusedUnchanged:
-			http.Redirect(w, r, back, http.StatusFound)
-		default:
-			// The name alone here too: the dialog says the refusal again
-			// from it (renameAsk), so no words of a request are shown, or
-			// one the landing alone knows by its code (landingRefusedArg).
-			http.Redirect(w, r, back+"?rename_name="+quote(refusedName(newSlug, raw))+landingRefusedArg(err), http.StatusFound)
+		if !sv.savedOldCopy(w, r, err, oldCopy) {
+			renameFailed(w, r, err, back, refusedName(newSlug, raw))
 		}
 		return
 	}
 	http.Redirect(w, r, mdtext.PathURL(at, newSlug)+oldCopy, http.StatusFound)
+}
+
+// renameFailed answers a page's rename that failed with err: what its dialog
+// says again goes back to it (back, the page's view) with the name asked for.
+func renameFailed(w http.ResponseWriter, r *http.Request, err error, back, name string) {
+	switch pe, ok := refusal.RefusalOf(err); {
+	case !ok:
+		writeFailed(w, r, err)
+	case pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedProtected || pe.Kind == refusal.RefusedReadOnly:
+		pageFailed(w, r, err)
+	case pe.Kind == refusal.RefusedUnchanged:
+		http.Redirect(w, r, back, http.StatusFound)
+	default:
+		// The name alone here too: the dialog says the refusal again
+		// from it (renameAsk), so no words of a request are shown, or
+		// one the landing alone knows by its code (landingRefusedArg).
+		http.Redirect(w, r, back+"?rename_name="+quote(name)+landingRefusedArg(err), http.StatusFound)
+	}
 }
 
 // landingRefusals: the refusals of a dialog's write (a page's rename or
@@ -291,6 +299,9 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 	// so, as after a rename (oldCopyQuery).
 	oldCopy := oldCopyQuery(err)
 	if _, err = pages.Partly(err); err != nil {
+		if sv.savedOldCopy(w, r, err, oldCopy) {
+			return
+		}
 		if _, refused := refusal.RefusalOf(err); refused || errors.As(err, new(*shared.AskError)) {
 			// A refusal its landing alone knows goes back by its code
 			// (landingRefusedArg), as a rename's does.
@@ -366,6 +377,9 @@ func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	// as after Move to wiki (oldCopyQuery).
 	oldCopy := oldCopyQuery(err)
 	if _, err = pages.Partly(err); err != nil {
+		if sv.savedOldCopy(w, r, err, oldCopy) {
+			return
+		}
 		if _, refused := refusal.RefusalOf(err); refused || errors.As(err, new(*shared.AskError)) {
 			// A refusal its landing alone knows goes back by its code
 			// (landingRefusedArg), as Move to wiki's does.

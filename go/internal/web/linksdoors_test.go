@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
@@ -441,6 +442,52 @@ func TestLinksDoorsMoveAcrossStoresSaysOldCopy(t *testing.T) {
 	}
 	if body := d.do("alice", "GET", "/page/"+d.rel("ops", "c")+"?old_copy=other&old_at=x", nil).Body.String(); strings.Contains(body, "old copy") {
 		t.Errorf("an unknown old_copy is said: %.300s", body)
+	}
+}
+
+// The doors that move a page, a folder or a note between spaces, the new
+// copy not committed and the old one waiting for the next start, answer no
+// success: a 500 that says both, in the fixed words; also as here with a
+// task's link re-pointed, its file among the move's writes.
+func TestLinksDoorsUncommittedMoveSaysOldCopyToo(t *testing.T) {
+	t.Parallel()
+	const idea = "2026-01-02_10-00-00_idea"
+	confirmed := regexp.MustCompile(`name="confirmed" value="([^"]*)"`)
+	for name, c := range map[string]struct {
+		post, at string
+		form     func(d *linksDoors) url.Values
+	}{
+		"a page":        {"/rename/", "dev/c", func(d *linksDoors) url.Values { return url.Values{"new_name": {d.rel("ops", "c")}} }},
+		"a folder":      {"/move-folder/", "dev/notes", func(d *linksDoors) url.Values { return url.Values{"space": {d.rel("ops", "")}, "path": {"notes"}} }},
+		"a note filed":  {"/promote/", "~alice/" + idea, func(d *linksDoors) url.Values { return url.Values{"folder": {d.rel("ops", "")}, "name": {"idea"}} }},
+		"a note append": {"/append/", "~alice/" + idea, func(d *linksDoors) url.Values { return url.Values{"page": {d.rel("ops", "x")}, "heading": {"Idea"}} }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "dev/notes/n": "# N\n", "ops/x": "# X\n", "~alice/" + idea: "# Idea\n"})
+			tasks := filepath.Join(d.wk.Store.Cfg.Data, "ops", "_tasks")
+			if err := errors.Join(os.MkdirAll(tasks, 0o777), os.WriteFile(filepath.Join(tasks, "tasks.json"), []byte(`[{"id": "t", "title": "T", "description": "[[/dev/c]] [[/dev/notes/n]] [[/`+
+				d.rel("~alice", idea)+`]]", "created_at": "2026-01-02T10:00:00"}]`), 0o666)); err != nil {
+				t.Fatal(err)
+			}
+			storetest.GitOn(t, d.wk.Store)
+			key, inner, _ := strings.Cut(c.at, "/")
+			form := c.form(d)
+			w := d.do("alice", "POST", c.post+d.rel(key, inner), form)
+			m := confirmed.FindStringSubmatch(d.do("alice", "GET", w.Header().Get("Location"), nil).Body.String())
+			if w.Code != http.StatusFound || m == nil {
+				t.Fatalf("the move asks nothing: %d %q", w.Code, w.Header().Get("Location"))
+			}
+			form.Set("confirmed", html.UnescapeString(m[1]))
+			branchlocktest.Lock(t, filepath.Join(d.wk.Store.Cfg.Data, filepath.Dir(filepath.FromSlash(d.rel("ops", "x")))))
+			aside := d.wk.Store.StatePath("aside")
+			wikitest.AfterSequenceGain(d.wk, func() error { return errors.Join(os.RemoveAll(aside), os.WriteFile(aside, nil, 0o600)) })
+			w = d.do("alice", "POST", c.post+d.rel(key, inner), form)
+			want := savedNotCommitted + " Moved: its old copy at “" + d.rel(key, inner) + "” is taken away at Zonewiki's next start."
+			if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusInternalServerError || got != want {
+				t.Errorf("answers %d %q %q, want 500 %q", w.Code, w.Header().Get("Location"), got, want)
+			}
+		})
 	}
 }
 

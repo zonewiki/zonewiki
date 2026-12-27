@@ -11,6 +11,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
+	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
@@ -321,11 +322,31 @@ func TestUndoAcrossStoresMadeInPartIsAnsweredDone(t *testing.T) {
 	}
 }
 
+// An undo whose first part isn't committed and whose second waits for the
+// next start answers both: the failed commit, and the rest unfinished.
+func TestUndoAcrossStoresUncommittedAndInPartSaysBoth(t *testing.T) {
+	cn, devHead := versionsPrintedSplit(t)
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
+	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
+	branchlocktest.Lock(t, filepath.Join(cn.Cfg.Data, "dev"))
+	cn.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepLand && strings.Contains(string(l.Message), "Edit a") {
+			return errors.New("the disk is full")
+		}
+		return nil
+	}
+	done, err := cn.UndoChangesOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), []storage.VersionAt{{Store: "dev", ID: devHead}, mainEdit}, "", nil)
+	if !errors.Is(err, storage.ErrNotCommitted) || done == nil || done.Rest != history.UndoRestUnfinished {
+		t.Errorf("answered %+v, %v; want not committed, the rest unfinished", done, err)
+	}
+}
+
 // undoRest says of a sequence's parts not made what becomes of them: left
 // where a file there changed, else unfinished; nothing of a landing made
-// whole, of one not a sequence, or of one that made no version.
+// whole (committed or not), or of one not a sequence.
 func TestUndoRestOfASequence(t *testing.T) {
 	inPart := pagefiles.MadeInPart("a change across stores made in part", errors.New("killed"))
+	uncommitted := pagefiles.NotCommitted(storage.ErrNotCommitted)
 	for _, c := range []struct {
 		seq  store.SequenceLanded
 		made string
@@ -337,7 +358,10 @@ func TestUndoRestOfASequence(t *testing.T) {
 		{store.SequenceLanded{ID: "s", Pending: []storage.StoreKey{"main"}}, "v", inPart, history.UndoRestUnfinished},
 		{store.SequenceLanded{ID: "s"}, "v", nil, ""},
 		{store.SequenceLanded{ID: "s"}, "v", errors.New("refused"), ""},
-		{store.SequenceLanded{ID: "s"}, "", inPart, ""},
+		{store.SequenceLanded{ID: "s"}, "", inPart, history.UndoRestUnfinished},
+		{store.SequenceLanded{ID: "s", Pending: []storage.StoreKey{"main"}}, "", uncommitted, history.UndoRestUnfinished},
+		{store.SequenceLanded{ID: "s", Left: []storage.StoreKey{"main"}}, "", uncommitted, history.UndoRestLeft},
+		{store.SequenceLanded{ID: "s"}, "", uncommitted, ""},
 		{store.SequenceLanded{}, "v", inPart, ""},
 	} {
 		if got := undoRest(c.seq, c.made, c.err); got != c.want {

@@ -43,7 +43,8 @@ func madeInPartMove(moved ...string) []OpenMove {
 }
 
 // A landing across stores made in part is a whole move only where every
-// file that gains is in place, none of them is written again as a loss,
+// file that gains is in place, still with the tasks it was given (as far
+// as it can be read), none of them is written again as a loss,
 // and each loss not in place has the tasks the gains hold superseded
 // (its intent names them); a move whose open moves can't be told isn't.
 func TestMadeInPartMovedWholeOnlyWithEveryGainPlacedAndTheOldCopyHidden(t *testing.T) {
@@ -56,18 +57,24 @@ func TestMadeInPartMovedWholeOnlyWithEveryGainPlacedAndTheOldCopyHidden(t *testi
 		moves   []OpenMove
 		fail    error
 		want    bool
+		back    string // what alice's file holds since; "": as placed
 	}{
-		{"the loss left, x superseded", gainLoss, 1, []string{madeInPartAlice}, madeInPartMove("x"), nil, true},
-		{"the loss in place", gainLoss, 1, []string{madeInPartAlice}, nil, nil, true},
-		{"gains counted past the writes", gainLoss[:1], 5, []string{madeInPartAlice}, nil, nil, true},
-		{"a gain not in place", gainLoss, 1, nil, madeInPartMove("x"), nil, false},
-		{"the intent doesn't name x", gainLoss, 1, []string{madeInPartAlice}, madeInPartMove("a"), nil, false},
-		{"a file that gains and loses", append(slices.Clone(gainLoss), storage.Write{Rel: madeInPartAlice}), 1, []string{madeInPartAlice}, madeInPartMove("x"), nil, false},
-		{"the moves can't be told", gainLoss, 1, []string{madeInPartAlice}, madeInPartMove("x"), errors.New("the sequences can't be listed"), false},
+		{"the loss left, x superseded", gainLoss, 1, []string{madeInPartAlice}, madeInPartMove("x"), nil, true, ""},
+		{"the loss in place", gainLoss, 1, []string{madeInPartAlice}, nil, nil, true, ""},
+		{"gains counted past the writes", gainLoss[:1], 5, []string{madeInPartAlice}, nil, nil, true, ""},
+		{"a gain not in place", gainLoss, 1, nil, madeInPartMove("x"), nil, false, ""},
+		{"the intent doesn't name x", gainLoss, 1, []string{madeInPartAlice}, madeInPartMove("a"), nil, false, ""},
+		{"a file that gains and loses", append(slices.Clone(gainLoss), storage.Write{Rel: madeInPartAlice}), 1, []string{madeInPartAlice}, madeInPartMove("x"), nil, false, ""},
+		{"the moves can't be told", gainLoss, 1, []string{madeInPartAlice}, madeInPartMove("x"), errors.New("the sequences can't be listed"), false, ""},
+		{"x put back out of the new file", gainLoss, 1, []string{madeInPartAlice}, madeInPartMove("x"), nil, false, `[{"id":"b","title":"B"}]`},
+		{"the new file can't be read", gainLoss, 1, []string{madeInPartAlice}, madeInPartMove("x"), nil, true, "[{"},
 	} {
 		f, moves, fail := madeInPartStore(t)
 		*moves, *fail = c.moves, c.fail
-		tl := &taskLanding{writes: c.writes, gains: c.gains}
+		tl := &taskLanding{writes: c.writes, gains: c.gains, last: map[string][]*Task{madeInPartAlice: {{ID: "x"}}}}
+		if c.back != "" {
+			f.put(t, madeInPartAlice, c.back)
+		}
 		if got := f.movedWhole(tl, storage.Landed{Written: c.written}, nil); got != c.want {
 			t.Errorf("%s: moved whole %v, want %v", c.name, got, c.want)
 		}
@@ -252,5 +259,21 @@ func TestMadeInPartWriteAcrossStoresSavedWhereTheOldCopyIsHidden(t *testing.T) {
 		if want := taskmodel.UserOwner("alice").String(); !slices.Equal(owners, []string{want}) {
 			t.Errorf("x read as %v, want once, %s's", owners, want)
 		}
+	}
+}
+
+// A write whose task files are all in place, a part of them not committed,
+// and whose page beside them was left as changed, is saved and not
+// committed, never refused as changed.
+func TestMadeInPartWriteUncommittedBesideAPageLeftIsSaved(t *testing.T) {
+	f := newStore(t, "alice")
+	land := f.Land
+	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+		d, err := land(user, message, in, tasks, l)
+		return storage.Landed{Written: d.Written}, errors.Join(err, madeInPartErr{storage.ErrChanged}, madeInPartErr{storage.ErrNotCommitted})
+	}
+	err := durableMovesWrite(f, []*Task{task("x", taskmodel.UserOwner("alice"), "")}, nil)
+	if !errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, ErrChanged) {
+		t.Errorf("answered %v, want not committed", err)
 	}
 }

@@ -13,7 +13,9 @@ import (
 	"strings"
 	"testing"
 
+	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // changesNoUndoHead: the last commit of the store key's repository, as
@@ -50,5 +52,29 @@ func TestChangesNoUndoOnMoveRow(t *testing.T) {
 		if strings.Contains(body, `name="sha" value="`+v+`"`) {
 			t.Errorf("Changes offers an Undo of %s, a part of the move", v)
 		}
+	}
+}
+
+// An undo whose first part isn't committed and whose second waits for the
+// next start is answered as neither whole nor in the history, in the fixed
+// words of both.
+func TestChangesUndoUncommittedAndInPartSaysBoth(t *testing.T) {
+	t.Parallel()
+	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "ops/o": "# O\n"})
+	storetest.GitOn(t, d.wk.Store)
+	form := url.Values{}
+	for _, at := range []string{"dev/c", "ops/o"} {
+		key, inner, _ := strings.Cut(at, "/")
+		if w := d.do("alice", "POST", "/edit/"+d.rel(key, inner), url.Values{"content": {"# By alice\n"}}); w.Code != http.StatusFound {
+			t.Fatalf("alice's edit of %s: %d %.300s", at, w.Code, w.Body.String())
+		}
+		form.Add("sha", changesNoUndoHead(t, d, key))
+	}
+	branchlocktest.Lock(t, filepath.Join(d.wk.Store.Cfg.Data, "dev"))
+	wikitest.FailSequencePart(d.wk, "ops/o.md")
+	w := d.do("alice", "POST", "/changes/undo", form)
+	got := w.Body.String()
+	if w.Code != http.StatusInternalServerError || !strings.HasPrefix(got, savedNotCommitted+" Undone: ") || !strings.Contains(got, "isn't finished yet") {
+		t.Errorf("answers %d %q %q, want 500, not committed and unfinished", w.Code, w.Header().Get("Location"), got)
 	}
 }

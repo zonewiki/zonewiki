@@ -18,7 +18,9 @@ import (
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
+	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -194,6 +196,59 @@ func TestMoveAcrossStoresOldCopyKeptSaysWhere(t *testing.T) {
 	}
 	if err := oldCopiesKept(store.SequenceLanded{ID: "m"}, "main/a"); err != nil {
 		t.Errorf("every old copy taken away: %v, want nil", err)
+	}
+}
+
+// A page moved, a folder, a note filed or appended, whose new copy isn't
+// committed and whose old one waits for the next start: the answer is the
+// failed commit and, beside it, where the old copy still is.
+func TestMoveAcrossStoresUncommittedSaysTheOldCopyToo(t *testing.T) {
+	const old = "~/alice/home/notes/n"
+	alice := access.AsUser("alice")
+	for name, c := range map[string]struct {
+		at   string
+		move func(pg *Pages) error
+	}{
+		"a page": {old, func(pg *Pages) error {
+			yes := yesTo(pg, alice, old, "dev/n")
+			return movedAcrossWaitsLocked(pg, func(ph shared.PagesHeld) error {
+				_, _, err := pg.RenamePageOp(ph, alice, old, "dev/n", "", yes)
+				return err
+			})
+		}},
+		"a folder": {"~/alice/home/notes", func(pg *Pages) error {
+			yes := folderYes(pg, alice, "~/alice/home/notes", "dev/notes")
+			return movedAcrossWaitsLocked(pg, func(ph shared.PagesHeld) error {
+				_, _, _, err := pg.MoveFolderOp(ph, alice, "~/alice/home/notes", "dev/notes", "", yes)
+				return err
+			})
+		}},
+		"a note filed": {noteAcrossNote, func(pg *Pages) error {
+			_, err := noteAcrossFile(pg, noteAcrossNote, "dev", "idea")
+			return err
+		}},
+		"a note appended": {noteAcrossNote, func(pg *Pages) error {
+			return noteAcrossAppend(pg, noteAcrossNote, "dev/x", noteAcrossAppendYes(pg, alice, noteAcrossNote, "dev/x", "Idea"))
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			pg := movedAcrossWiki(t, map[string]string{old: "# N\n", noteAcrossNote: "# Idea\n"})
+			branchlocktest.Lock(t, filepath.Join(pg.Cfg.Data, "dev"))
+			pg.Steps = func(step store.Step, _ store.Landing) error {
+				if step != store.StepPart {
+					return nil
+				}
+				pg.Steps = nil
+				return errors.Join(os.RemoveAll(pg.StatePath("aside")), os.WriteFile(pg.StatePath("aside"), nil, 0o600))
+			}
+			note, err := Partly(c.move(pg))
+			if !errors.Is(err, storage.ErrNotCommitted) || !pagefiles.WrittenAnyway(err) || errors.As(err, new(*LinksLeft)) {
+				t.Errorf("answers %v, want not committed", err)
+			}
+			if !strings.Contains(note, "its old copy at “"+c.at+"” is taken away at Zonewiki's next start") {
+				t.Errorf("the note is %q, want it to say the old copy", note)
+			}
+		})
 	}
 }
 

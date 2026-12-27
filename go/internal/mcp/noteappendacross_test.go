@@ -1,17 +1,24 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
@@ -89,5 +96,53 @@ func TestFileNoteAppendIntoAnotherSpaceAsksFirst(t *testing.T) {
 	}
 	if _, serr := wk.Access.PageStore().Stat(context.Background(), note); serr == nil {
 		t.Error("the note is still there")
+	}
+}
+
+// The tools that move a page, a folder or a note between spaces, the new
+// copy not committed and the old one waiting for the next start, hand on
+// the failed commit and say where the old copy is.
+func TestMoveToolsUncommittedSayTheOldCopyToo(t *testing.T) {
+	quoted := func(kv ...string) jsonobj.Obj {
+		o := jsonobj.Obj{}
+		for i := 0; i < len(kv); i += 2 {
+			o[kv[i]] = json.RawMessage(strconv.Quote(kv[i+1]))
+		}
+		return o
+	}
+	alice := access.AsUser("alice")
+	old, folder := layouttest.Space("dev", "x"), layouttest.Space("dev", "f")
+	for name, c := range map[string]struct {
+		run  func(*Tools, shared.PagesHeld, jsonobj.Obj, string, asker.Asker) (string, error)
+		args func(note string) jsonobj.Obj
+		at   string // "": the note
+		to   string // the space whose commits fail
+	}{
+		"a page":          {(*Tools).renamePageTool, func(string) jsonobj.Obj { return quoted("slug", old, "new_slug", "main/x") }, old, "main"},
+		"a folder":        {(*Tools).renamePageTool, func(string) jsonobj.Obj { return quoted("slug", folder+"/", "new_slug", "main/f/") }, folder, "main"},
+		"a note filed":    {(*Tools).fileNote, func(note string) jsonobj.Obj { return quoted("slug", note, "folder", "dev", "name", "idea") }, "", "dev"},
+		"a note appended": {(*Tools).fileNote, func(note string) jsonobj.Obj { return quoted("slug", note, "page", old) }, "", "dev"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk, note, _ := fileNoteAcrossWiki(t)
+			n := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(folder), "n.md")
+			if err := errors.Join(os.MkdirAll(filepath.Dir(n), 0o777), os.WriteFile(n, []byte("# N\n"), 0o666)); err != nil {
+				t.Fatal(err)
+			}
+			tl, args := toolsFor(wk), c.args(note)
+			if _, err := writeHeld(tl, c.run, args, "", alice); fileNoteAcrossConfirm(err) != "" {
+				args["confirm"] = json.RawMessage(strconv.Quote(fileNoteAcrossConfirm(err)))
+			}
+			branchlocktest.Lock(t, filepath.Join(wk.Store.Cfg.Data, c.to))
+			at := cmp.Or(c.at, note)
+			wikitest.FailSequencePart(wk, map[bool]string{false: at + ".md", true: at + "/n.md"}[at == folder])
+			got, err := writeHeld(tl, c.run, args, "", alice)
+			if !pagefiles.LandingLeftBy(err).NotCommitted {
+				t.Errorf("answers %v, want not committed", err)
+			}
+			if !strings.Contains(got, "its old copy at “"+at+"” is taken away at Zonewiki's next start") {
+				t.Errorf("says %q, want where the old copy is", got)
+			}
+		})
 	}
 }

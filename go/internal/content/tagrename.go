@@ -531,14 +531,14 @@ func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan
 
 // tagInPart: what a tag rename landed as s answered with err left
 // undone (tagRename's InPart): "" where it landed as one, or made whole
-// (err nil, or in place uncommitted: storage.ErrNotCommitted), or made
+// (err nil, or in place uncommitted: SequenceLanded.InPart), or made
 // nothing; "left" where a later part was refused as a file changed,
 // else "later".
 func tagInPart(s store.SequenceLanded, err error) string {
 	switch {
-	case s.ID == "" || !pagefiles.WrittenAnyway(err) || errors.Is(err, storage.ErrNotCommitted):
+	case !s.InPart(err):
 		return ""
-	case errors.Is(err, storage.ErrChanged):
+	case len(s.Left) > 0 || errors.Is(err, storage.ErrChanged):
 		return "left"
 	}
 	return "later"

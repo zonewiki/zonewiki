@@ -494,18 +494,35 @@ func OldCopy(err error) (at string, pending bool) {
 // Unwrap: what kept a link from being re-pointed, for errors.As and the log.
 func (e *LinksLeft) Unwrap() error { return e.err }
 
-// Partly: err without the links a move left (said in note; each failure
-// is logged where it is found: linkErrors, landTheirs); the error it
-// is otherwise.
+// besideLinksLeft: err, a move's made and not committed, with left beside
+// it, for Partly to tell apart, where that says an old copy still there
+// (LinksLeft's oldAt); links left alone stay in the log, as err may be of a
+// move taken back in part.
+func besideLinksLeft(err, left error) error {
+	if l := (*LinksLeft)(nil); !errors.As(left, &l) || l.oldAt == "" {
+		return err
+	}
+	return errors.Join(err, left)
+}
+
+// Partly: err without the links and the old copy a move left (said in
+// note; each failure is logged where it is found: linkErrors, landTheirs);
+// the error it is otherwise, also beside them (besideLinksLeft: the move
+// not committed), which the door says with the note.
 // Open to the doors as a pure function of an error.
 //
 //zone:door
 func Partly(err error) (note string, _ error) {
 	var l *LinksLeft
-	if errors.As(err, &l) {
-		return "\nNote: " + l.Error() + ".", nil
+	if !errors.As(err, &l) {
+		return "", err
 	}
-	return "", err
+	note = "\nNote: " + l.Error() + "."
+	if both, ok := err.(interface{ Unwrap() []error }); ok {
+		rest := slices.DeleteFunc(slices.Clone(both.Unwrap()), func(e error) bool { _, left := e.(*LinksLeft); return left })
+		return note, errors.Join(rest...)
+	}
+	return note, nil
 }
 
 // RebaseLinks re-points the links in text, written by page source, for

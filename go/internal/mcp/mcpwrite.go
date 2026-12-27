@@ -265,11 +265,21 @@ func (tl *Tools) fileNote(ph shared.PagesHeld, args jsonobj.Obj, base string, us
 	}
 	left, err := pages.Partly(err)
 	if err != nil {
-		return "", err
+		return movedBeside("Moved note "+slug+" into the wiki as "+to+".", left), err
 	}
 	pending := pages.PendingNote(slug, kept) + tl.unversionedPages(moved).note() + left
 	return "Moved note " + slug + " into the wiki as " + moved + "; links to it were updated. " +
 		"No page links to it yet: add a link where it belongs (edit_page).\n" + tl.pageInfo(moved, base, user) + pending, nil
+}
+
+// movedBeside: what a tool answers beside the error of a move made and not
+// committed: what it made (said) and the note of what it left (pages.Partly);
+// "" where it left nothing, the error alone then.
+func movedBeside(said, left string) string {
+	if left == "" {
+		return ""
+	}
+	return said + left
 }
 
 // appendNote: file_note's page, the note slug appended to it as a
@@ -306,7 +316,7 @@ func (tl *Tools) appendNote(ph shared.PagesHeld, args jsonobj.Obj, slug, page st
 	}
 	left, err := pages.Partly(err)
 	if err != nil {
-		return "", err
+		return movedBeside("Appended note "+slug+" to "+target+".", left), err
 	}
 	pending := pages.PendingNote(slug, kept) + pages.PendingNote(target, keptTarget) + tl.unversionedPages(target).note()
 	return "Appended note " + slug + " to " + target + " as the section “" + heading + "”, and deleted " +
@@ -571,7 +581,7 @@ func (tl *Tools) renameFolder(ph shared.PagesHeld, folder string, args jsonobj.O
 	moves, changed, kept, err := tl.wk.Pages.MoveFolderOp(ph, user, folder, newFolder, suffix, yes)
 	left, err := pages.Partly(err)
 	if err != nil {
-		return "", err
+		return movedBeside("Moved folder "+folder+"/ to "+newFolder+"/.", left), err
 	}
 	head := fmt.Sprintf("Moved folder %s/ to %s/: %s.", folder, newFolder, history.Counted(len(moves), "page", "pages"))
 	if len(changed) > 0 {
@@ -736,7 +746,7 @@ func (tl *Tools) renamePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	changed, kept, err := tl.wk.Pages.RenamePageOp(ph, user, slug, newS, suffix, yes)
 	left, err := pages.Partly(err)
 	if err != nil {
-		return "", err
+		return movedBeside("Renamed page "+slug+" to "+newS+".", left), err
 	}
 	refs := ""
 	if len(changed) > 0 {
@@ -858,6 +868,9 @@ func (tl *Tools) undoChangesTool(ph shared.PagesHeld, args jsonobj.Obj, base str
 	}
 	done, err := tl.wk.Content.UndoChangesOp(ph, user, asked, suffix, func(slugs []string) error { return tl.checkGuides(args, slugs, user) })
 	if err != nil {
+		if done != nil && done.Rest != "" { // its first part not committed, another not made: both said
+			return history.UndoneSays(done), err
+		}
 		return "", err
 	}
 	var lines []string

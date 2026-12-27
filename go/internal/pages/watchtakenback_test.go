@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -83,5 +84,18 @@ func TestAFolderMoveTakenBackInPartKeepsTheWatchesOfWhatStands(t *testing.T) {
 	})
 	if want := []string{"main/f/", "main/f/a", "main/h/g/", "main/h/g/b"}; !slices.Equal(got, want) {
 		t.Errorf("bob watches %q, want %q", got, want)
+	}
+}
+
+// Of a move whose first part isn't committed and that ended before all its
+// pages were placed, a page not yet at its new name keeps its name; one
+// there has moved, its old copy still there or not.
+func TestNamesMovedBesideAnUncommittedPartAsksEachPage(t *testing.T) {
+	pg := movedLinksSaidWiki(t, map[string]string{"main/waits": "# W\n", "main/kept": "# K\n", "dev/kept": "# K\n", "dev/gone": "# G\n"})
+	moves := map[string]string{"main/waits": "dev/waits", "main/kept": "dev/kept", "main/gone": "dev/gone"}
+	inPart := errors.Join(pagefiles.MadeInPart("made in part", errors.New("disk full")), pagefiles.NotCommitted(storage.ErrNotCommitted))
+	want := map[string]string{"main/waits": "main/waits", "main/kept": "dev/kept", "main/gone": "dev/gone"}
+	if got := pg.namesMoved(moves, inPart); !maps.Equal(got, want) {
+		t.Errorf("moved %v, want %v", got, want)
 	}
 }

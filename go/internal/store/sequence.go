@@ -92,15 +92,16 @@ type SequenceLanded struct {
 	Left    []storage.StoreKey
 	Pending []storage.StoreKey
 	Unknown []storage.StoreKey
+	ended   bool // a part after the first, or its note, ended it: made in part, whatever else its error says (InPart)
 }
 
 // InPart: err, LandSequence's answer with s, says the change is made
 // only in part: a loss left or pending, or a later part that ended the
-// sequence (pagefiles.MadeInPart); not where every part is in place,
+// sequence (pagefiles.MadeInPart), a part before it committed or not; not where every part is in place,
 // some without a version (storage.ErrNotCommitted, as one store answers
 // it), nor where nothing landed.
 func (s SequenceLanded) InPart(err error) bool {
-	return s.ID != "" && pagefiles.WrittenAnyway(err) && (len(s.Left)+len(s.Pending)+len(s.Unknown) > 0 || !errors.Is(err, storage.ErrNotCommitted))
+	return s.ID != "" && pagefiles.WrittenAnyway(err) && (s.ended || len(s.Left)+len(s.Pending)+len(s.Unknown) > 0 || !errors.Is(err, storage.ErrNotCommitted))
 }
 
 // Merged: the parts' Landed as one: the first part's Version and
@@ -254,15 +255,17 @@ func sayParts(seq Sequence, key, id string, message commitwords.Subject, parts [
 // (removed only where every part is in place, as closeSequence says; a
 // gain after them still pending, for the start; the start logs it,
 // OpenSequences lists it). A note that
-// fails stops before the next part (unnoted).
+// fails stops before the next part (unnoted). Where it ends early, its
+// error says beside why what the parts before it said (beside): one in
+// place without a commit is never hidden by a later one's failure.
 func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceIntent, parts []seqPart) error {
 	failed := false
 	var held []error // what the parts made with an error said: not committed, a loss left or pending
 	for i, p := range parts {
 		if failed && p.Loses() { // noted left with the failed gain: the intent kept, for an admin
-			s.Stopped = true
+			s.Stopped, s.ended = true, true
 			oplog.Logf("a sequence %s: a write failed, so its part in the store %q, which takes files away, was left: its intent kept for an admin", in.f.ID, p.Key)
-			return fmt.Errorf("a sequence's write failed, so its part in the store %q, which takes files away, was not landed", p.Key)
+			return beside(fmt.Errorf("a sequence's write failed, so its part in the store %q, which takes files away, was not landed", p.Key), held)
 		}
 		var d storage.Landed
 		err := error(nil)
@@ -277,7 +280,8 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 		state, end := s.partState(i, p, err)
 		switch {
 		case end != nil:
-			return in.ended(parts, i, state, end)
+			s.ended = i > 0
+			return beside(in.ended(parts, i, state, end), held)
 		case err != nil:
 			held = append(held, err)
 		}
@@ -286,7 +290,8 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 			left, in.f.Parts[i].Why = lossesAfter(parts, i), whyWriteFailed
 		}
 		if err := in.note(i, state, d.Version, left, whyGainFailed); err != nil {
-			return s.unnoted(in, parts, i, len(left) > 0, err)
+			s.ended = true
+			return beside(s.unnoted(in, parts, i, len(left) > 0, err), held)
 		}
 		if err := st.landStep(StepPart, p.l); err != nil {
 			return err
@@ -303,6 +308,15 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceI
 		return pagefiles.MadeInPart("a change across stores made, its old copies taken away at the next start", errors.Join(held...))
 	}
 	return errors.Join(held...)
+}
+
+// beside: err, what ended a sequence, first, and what its parts made
+// before said (held: landParts); err as it is where they said nothing.
+func beside(err error, held []error) error {
+	if len(held) == 0 {
+		return err
+	}
+	return errors.Join(append([]error{err}, held...)...)
 }
 
 // landRested: p landed, refused as changed (storage.ErrChanged) where a

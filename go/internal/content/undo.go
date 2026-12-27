@@ -240,7 +240,8 @@ func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages
 // left as changed, or written and not committed) after the first was, the
 // undo is made: no error, and what becomes of the rest (Undone's Rest;
 // what the parts left would have undone in Undone's Left, out of its
-// lists), the error logged.
+// lists), the error logged; where the first isn't committed either, that
+// error too.
 func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, tw *undoTasks, suffix commitwords.Subject) (storage.StoreKey, string, history.UndoRest, error) {
 	files := make([]shared.FileLand, len(plan.Steps))
 	for i, s := range plan.Steps {
@@ -282,7 +283,7 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 			plan.Done.Left = cn.undoLeftOut(plan, tasks, partTasks, landed.D.Written, landed.Sequence.Pending)
 			cn.undoSettingsLeft(plan, tasks, tw, landed.D.Written, landed.Sequence.Pending)
 		}
-		return key, landed.Version, rest, nil
+		return key, landed.Version, rest, undoUncommitted(landed.Version, err)
 	}
 	return key, landed.Version, "", err
 }
@@ -334,12 +335,23 @@ func (cn *Content) seenWritten(user access.Asker, d storage.Landed) []string {
 	return slices.DeleteFunc(slices.Clone(d.Written), func(rel string) bool { return !cn.CanSeePath(user, rel) })
 }
 
+// undoUncommitted: err, an undo's made in part, where its first part made no
+// version: in place and not committed, which is said beside the rest; nil
+// where it made one.
+func undoUncommitted(made string, err error) error {
+	if made == "" {
+		return err
+	}
+	return nil
+}
+
 // undoRest: of an undo's sequence seq whose first part made the version
-// made, and whose landing answered err, what becomes of the parts not
-// made (Undone's Rest); "" where all were, or none.
+// made ("": in place, not committed), and whose landing answered err, what
+// becomes of the parts not made, or made without a version beside one that
+// has (Undone's Rest); "" where all were, or none.
 func undoRest(seq store.SequenceLanded, made string, err error) history.UndoRest {
 	switch {
-	case seq.ID == "" || made == "" || !pagefiles.WrittenAnyway(err):
+	case !seq.InPart(err) && (seq.ID == "" || made == "" || !pagefiles.WrittenAnyway(err)):
 		return ""
 	case len(seq.Left) > 0 || errors.Is(err, storage.ErrChanged): // a loss left, or a gain (and what came after it)
 		return history.UndoRestLeft

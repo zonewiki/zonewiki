@@ -6,7 +6,9 @@ package web
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
+	"strings"
 	"zonewiki/internal/access"
 
 	"zonewiki/internal/pages"
@@ -50,4 +52,12 @@ func (sv *Server) oldCopyNote(rq *shared.Req, q url.Values) string {
 		return "Moved: its old copy at its old place is taken away at Zonewiki's next start."
 	}
 	return ""
+}
+
+// savedOldCopy: err is of a move that was saved, but not committed or in
+// part, and that kept its old copy (query: oldCopyQuery's; "": none): both
+// are said (saidBeside, oldCopyNote). False, nothing answered, for any other.
+func (sv *Server) savedOldCopy(w http.ResponseWriter, r *http.Request, err error, query string) bool {
+	q, bad := url.ParseQuery(strings.TrimPrefix(query, "?"))
+	return query != "" && bad == nil && saidBeside(w, r, err, sv.oldCopyNote(sv.newReq(r), q))
 }

@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -198,6 +199,26 @@ func TestTagRenameLaterPartChangedMadeInPart(t *testing.T) {
 	}
 	if edited == "" || !strings.HasPrefix(plaintest.FileText(t, edited), "# By hand") {
 		t.Errorf("the hand edit of %q isn't kept", edited)
+	}
+}
+
+// tagInPart says what a sequence left, a part before it committed or not;
+// nothing of one whose parts are all in place.
+func TestTagRenameInPartBesideAPartNotCommitted(t *testing.T) {
+	uncommitted := pagefiles.NotCommitted(storage.ErrNotCommitted)
+	for _, c := range []struct {
+		s    store.SequenceLanded
+		err  error
+		want string
+	}{
+		{store.SequenceLanded{ID: "s"}, uncommitted, ""},
+		{store.SequenceLanded{ID: "s", Pending: []storage.StoreKey{"main"}}, uncommitted, "later"},
+		{store.SequenceLanded{ID: "s", Left: []storage.StoreKey{"main"}}, uncommitted, "left"},
+		{store.SequenceLanded{}, uncommitted, ""},
+	} {
+		if got := tagInPart(c.s, c.err); got != c.want {
+			t.Errorf("tagInPart(%+v, %v) = %q, want %q", c.s, c.err, got, c.want)
+		}
 	}
 }
 

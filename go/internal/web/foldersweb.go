@@ -262,6 +262,9 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 	}
 	oldCopy := oldCopyQuery(err)
 	if _, err = pages.Partly(err); err != nil {
+		if sv.savedOldCopy(w, r, err, oldCopy) {
+			return
+		}
 		switch pe, ok := refusal.RefusalOf(err); {
 		case !ok:
 			writeFailed(w, r, err)

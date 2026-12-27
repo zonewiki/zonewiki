@@ -331,7 +331,7 @@ func (sv *Server) undoChangesRoute(ph shared.PagesHeld, w http.ResponseWriter, r
 			back.Set("refused", code)
 		}
 	} else if err != nil {
-		writeFailed(w, r, err)
+		undoFailed(w, r, done, err)
 		return
 	} else {
 		back.Set("undone", done.Sha.String())
@@ -340,6 +340,16 @@ func (sv *Server) undoChangesRoute(ph shared.PagesHeld, w http.ResponseWriter, r
 		}
 	}
 	http.Redirect(w, r, "/changes?"+back.Encode(), http.StatusSeeOther)
+}
+
+// undoFailed answers an undo that failed with err, no refusal: one whose
+// first part isn't committed and another not made (done's Rest) says both in
+// fixed words, any other as writeFailed.
+func undoFailed(w http.ResponseWriter, r *http.Request, done *history.Undone, err error) {
+	if done != nil && done.Rest != "" && saidBeside(w, r, err, history.UndoneSays(done)) {
+		return
+	}
+	writeFailed(w, r, err)
 }
 
 // changesBack: the filters of the list a form on Changes came from (its

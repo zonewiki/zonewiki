@@ -45,24 +45,30 @@ func (pg *Pages) MovePage(ph shared.PagesHeld, user access.Asker, oldPath, newPa
 	}
 	pg.WatchesMoved(user, pg.namesMoved(moves, err), "", "", false)
 	if err != nil {
-		return changed, err
+		return changed, besideLinksLeft(err, linkErr)
 	}
 	return changed, linkErr
 }
 
 // namesMoved: moves as WatchesMoved is told them, their landing having
-// answered err: as they are where it is whole in place, committed or not
-// (storage.ErrNotCommitted); where only in part (a failed write not taken
-// back, storage.ErrTakeBack, files another git put back, a later part of a
-// sequence not landed), each page still at its old name, or of which that
-// can't be told, stays there (slug to itself).
+// answered err: as they are where it is made without an error; else each
+// page is looked at, and one still at its old name, or of which that can't
+// be told, stays there (slug to itself). Where a part of it isn't
+// committed (storage.ErrNotCommitted), whether the rest is in place or
+// not, one at its new name too has moved: its old copy waits for the next
+// start or its mover (not of one taken back in part, storage.ErrTakeBack).
 func (pg *Pages) namesMoved(moves map[string]string, err error) map[string]string {
-	if err == nil || errors.Is(err, storage.ErrNotCommitted) && !errors.Is(err, storage.ErrTakeBack) {
+	if err == nil {
 		return moves
 	}
+	uncommitted := errors.Is(err, storage.ErrNotCommitted) && !errors.Is(err, storage.ErrTakeBack)
+	look := func(slug string) (bool, error) { return storage.Exists(context.Background(), pg.PageStore(), slug) }
 	names := maps.Clone(moves)
-	for slug := range moves {
-		if there, err := storage.Exists(context.Background(), pg.PageStore(), slug); there || err != nil {
+	for slug, to := range moves {
+		if there, err := look(to); uncommitted && there && err == nil {
+			continue
+		}
+		if there, err := look(slug); there || err != nil {
 			names[slug] = slug
 		}
 	}
@@ -143,7 +149,7 @@ func (pg *Pages) moveFolder(ph shared.PagesHeld, user access.Asker, folder, newF
 	}
 	pg.WatchesMoved(user, pg.namesMoved(moved, err), folder, newFolder, false)
 	if err != nil {
-		return moves, changed, err
+		return moves, changed, besideLinksLeft(err, linkErr)
 	}
 	return moves, changed, linkErr
 }

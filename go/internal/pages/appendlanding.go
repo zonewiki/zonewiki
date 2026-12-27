@@ -90,7 +90,7 @@ func (pg *Pages) AppendQuicknote(ph shared.PagesHeld, user access.Asker, slug, t
 	failed, old, err := pg.landAppend(ph, user, append(files, copies...), to, rewrite, l, keep, pg.moveSequence(nil, across), slug)
 	switch {
 	case pagefiles.WrittenAnyway(err):
-		return anchor, kept, keptPage, err
+		return anchor, kept, keptPage, besideLinksLeft(err, moreLinksLeft(pg.linkErrors(user, append(errs, failed)), old))
 	case pg.ChangedMeanwhile(err):
 		oplog.Logf("an append by %s: %v", user.Name, err)
 		return "", kept, keptPage, refusal.RefuseAs(refusal.RefusedConflict, MsgPageChangedMeanwhile, target)
@@ -119,6 +119,9 @@ func (pg *Pages) landAppend(ph shared.PagesHeld, user access.Asker, files []shar
 	_, landed, err := pg.LandFiles(ph, files, shared.FileWrites{First: first, Tasks: tasks, Sequence: seq}, l)
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
+	}
+	if landed.Err != nil {
+		err = landed.Err // not ErrTasksMadeInPart, which hides a part not committed
 	}
 	if old = oldCopiesKept(landed.Sequence, note); old != nil && !errors.Is(err, storage.ErrNotCommitted) {
 		oplog.Logf("an append by %s, made: %v", user.Name, err)

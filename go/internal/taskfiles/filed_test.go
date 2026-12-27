@@ -27,9 +27,10 @@ func TestFiledIsToldTheTasksOfTheFilesPlaced(t *testing.T) {
 		want    []string
 	}{
 		{"made", nil, []string{a}, []string{"x", "y"}},
-		{"not committed", storage.ErrNotCommitted, []string{a}, []string{"x", "y"}},
+		{"not committed", storage.ErrNotCommitted, []string{a, b}, []string{"x", "y"}},
 		{"made in part", madeInPartErr{storage.ErrChanged}, []string{a}, []string{"x"}},
 		{"made in part, all its files in place", madeInPartErr{storage.ErrChanged}, []string{a, b}, []string{"x"}}, // b's by hand since
+		{"made in part, a part before not committed", madeInPartErr{errors.Join(storage.ErrNotCommitted, storage.ErrChanged)}, []string{a}, []string{"x"}},
 		{"not taken back", takeBack, []string{a}, []string{"x"}},
 		{"not taken back, a file by hand since", takeBack, []string{b}, nil},
 		{"not taken back, which files not said", takeBack, nil, nil},
@@ -40,7 +41,11 @@ func TestFiledIsToldTheTasksOfTheFilesPlaced(t *testing.T) {
 	} {
 		f := newStore(t, "alice")
 		f.put(t, a, `[{"id":"X","title":"X"}]`)
-		f.put(t, b, `[{"id":"z","title":"By hand"}]`)
+		if slices.Contains(c.want, "y") {
+			f.put(t, b, `[{"id":"y","title":"Y"}]`)
+		} else {
+			f.put(t, b, `[{"id":"z","title":"By hand"}]`)
+		}
 		var got []string
 		f.Filed = func(ids map[string]bool) { got = slices.Sorted(maps.Keys(ids)) }
 		tl := &taskLanding{last: map[string][]*Task{a: {{ID: "X"}}, b: {{ID: "y"}}}}

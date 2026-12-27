@@ -62,7 +62,7 @@ import (
 // where user sees it), and an old name a move across stores left
 // (oldCopiesKept), the move made. err: a refusal or a failure with
 // nothing moved, or (pagefiles.WrittenAnyway) moved and not committed,
-// the other places then left as they were.
+// the other places then left as they were, linkErr as above beside it.
 func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][2]string, moves, paths map[string]string, message commitwords.Subject, repointTo, yes string, first func() error, across *movedAcross) (changed []string, linkErr, err error) {
 	if err := pg.CheckHeld(ph, "MoveWithLinks"); err != nil {
 		return nil, nil, err
@@ -96,7 +96,7 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 	errs = append(errs, failed)
 	if err != nil {
 		if pagefiles.WrittenAnyway(err) {
-			return mine, pg.linkErrors(user, errs), err
+			return mine, moreLinksLeft(pg.linkErrors(user, errs), old), err
 		}
 		if pg.ChangedMeanwhile(err) {
 			oplog.Logf("a move by %s: %v", user.Name, err)
@@ -436,6 +436,9 @@ func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, p
 	written, landed, err := pg.LandFiles(ph, files, shared.FileWrites{First: first, Tasks: tasks, Sequence: seq}, l)
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
+	}
+	if landed.Err != nil {
+		err = landed.Err // not ErrTasksMadeInPart, which hides a part not committed
 	}
 	if old = oldCopiesKept(landed.Sequence, oldAt); old != nil && !errors.Is(err, storage.ErrNotCommitted) {
 		oplog.Logf("a move by %s, made: %v", user.Name, err)
