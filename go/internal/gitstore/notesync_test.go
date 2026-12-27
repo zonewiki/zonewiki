@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -72,11 +73,11 @@ func TestNoteSyncSoonWaitsForNone(t *testing.T) {
 			t.Error("no sync began")
 			return
 		}
-		for range 10 {
-			n.Soon()
-		}
 		if !n.Runs() {
 			t.Error("no sync runs while one does")
+		}
+		for range 10 {
+			n.Soon()
 		}
 	}()
 	select {
@@ -117,16 +118,25 @@ func TestNoteSyncFailureIsSaidOnce(t *testing.T) {
 	}
 }
 
-// The folder is asked before each sync: the wiki's may be another by then.
+// The folder is asked before each sync, also one due while another runs: the
+// wiki's may be another by then.
 func TestNoteSyncAsksForTheFolderEachTime(t *testing.T) {
-	var synced string
-	n, root := noteSyncOf(t, func(path string) error { synced = path; return nil })
-	for range 2 {
-		*root = noteSyncFolder(t)
-		n.Soon()
-		noteSyncEnds(t, n)
-		if want := filepath.Join(*root, ".git", savedNoteName); synced != want {
-			t.Errorf("synced %s, want %s", synced, want)
+	then := noteSyncFolder(t)
+	var synced []string
+	var n *NoteSync
+	var root *string
+	n, root = noteSyncOf(t, func(path string) error {
+		if synced = append(synced, path); len(synced) == 1 {
+			*root = then
+			n.Soon()
 		}
+		return nil
+	})
+	first := *root
+	n.Soon()
+	noteSyncEnds(t, n)
+	want := []string{filepath.Join(first, ".git", savedNoteName), filepath.Join(then, ".git", savedNoteName)}
+	if !slices.Equal(synced, want) {
+		t.Errorf("synced %q, want %q", synced, want)
 	}
 }
