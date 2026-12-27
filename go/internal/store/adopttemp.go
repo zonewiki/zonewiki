@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"zonewiki/internal/history"
+	"zonewiki/internal/spacerepo"
 	"zonewiki/internal/storage"
 )
 
@@ -75,7 +76,7 @@ func (st *Store) AdoptedHead(m RepoMade) (string, error) {
 	if why := r.notOwn(m.Sha); m.Sha == "" || why != "" {
 		return "", fmt.Errorf("its folder %s %s", r.dir(), why)
 	}
-	git, err := HistoryGit(r.dir())
+	git, err := spacerepo.HistoryGit(r.dir())
 	if err != nil {
 		return "", err
 	}

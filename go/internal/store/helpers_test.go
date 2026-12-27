@@ -5,6 +5,7 @@ package store
 // hooks that do nothing; and one started (startedStore, startedGitStore).
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -113,6 +115,22 @@ func mainByHand(t testing.TB) *Store {
 	}
 	st.SplitStores([]storage.StoreKey{mainStore})
 	return st
+}
+
+// makeRepoRun: SpaceRepoRun running real git in dir.
+func makeRepoRun(dir string) SpaceRepoRun {
+	return SpaceRepoRun{Git: func(env []string, args ...string) GitResult {
+		return gitrepo.Repo{Dir: dir, Env: env}.Run(context.Background(), gitrepo.Call{Timeout: time.Minute}, args...)
+	}}
+}
+
+func makeRepoGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	res := makeRepoRun(dir).Git(nil, args...)
+	if res.Code != 0 {
+		t.Fatalf("git %v: %s", args, res.Stderr)
+	}
+	return strings.TrimSpace(res.Stdout)
 }
 
 // oneWayRepos: each of rs whose folder has no .git made a repository there

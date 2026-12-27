@@ -12,11 +12,11 @@ import (
 // gitDirFolders: the packages that speak of git's own folder, .git, by
 // name: the git store, which reads the history's stamp from it
 // (gitstore/history.go), gitrepo, which runs git in it, history, git's
-// formats, the storage interface's name rules and contract, which refuse
+// formats, spacerepo, a space's repository, the storage interface's name rules and contract, which refuse
 // it as a name (storage plan, DESIGN.md section 2: "the web's .git stats"),
 // and adopt's checks, which read a repository Zonewiki didn't make by its
 // files because no git may run on it (design-8 4.1): no store holds it.
-var gitDirFolders = []string{"internal/gitstore/", "internal/gitrepo/", "internal/history/", "internal/storage/", "internal/adopt/"}
+var gitDirFolders = []string{"internal/gitstore/", "internal/gitrepo/", "internal/history/", "internal/spacerepo/", "internal/storage/", "internal/adopt/"}
 
 // gitDirToday: the other files that write the name .git in a string
 // today, each with how many and why; the list only gets shorter, as each
@@ -31,7 +31,6 @@ var gitDirToday = map[string]int{
 	"internal/store/config.go":                  1, // the start's kind: a folder with a history (until B6.8a, Upkeep)
 	"internal/store/gitstore.go":                4, // git set up, the lock (until B6.8a, Upkeep), who owns it (OwnerError)
 	"internal/store/initfolder.go":              7, // --init: a history at the top or at any depth of a folder is never moved into main/, nor main/'s taken on (P3 b)
-	"internal/store/spacerepo.go":               1, // the git folder a read of the history names (HistoryGit)
 	"internal/wikiarchive/wikiarchive.go":       2, // an export's layout: the repository in it
 	"internal/branchlocktest/branchlocktest.go": 1, // the tests' lock of a branch's ref, so git refuses a commit (Zonewiki's git runs no hook)
 }

@@ -11,7 +11,8 @@ import (
 )
 
 // Git is asked through the store's operations: an argument list for git is
-// written in the store (go/internal/store), the git store
+// written in the store (go/internal/store), in spacerepo, which does its
+// work on one repository (go/internal/spacerepo), the git store
 // (go/internal/gitstore, which takes the store's git over: storage plan
 // B6) or in gitrepo, which runs git (go/internal/gitrepo), and above them a layer asks an operation that says
 // what it reads (the git store's History). So the
@@ -37,7 +38,7 @@ func TestGitIsAskedThroughTheStore(t *testing.T) {
 		id, ok := n.(*ast.Ident)
 		return ok && git[s.info.Uses[id]]
 	}) {
-		if !strings.HasPrefix(where, "internal/store/") && !strings.HasPrefix(where, "internal/gitstore/") && !strings.HasPrefix(where, "internal/gitrepo/") {
+		if !strings.HasPrefix(where, "internal/store/") && !strings.HasPrefix(where, "internal/spacerepo/") && !strings.HasPrefix(where, "internal/gitstore/") && !strings.HasPrefix(where, "internal/gitrepo/") {
 			found[where] = append(found[where], at...)
 		}
 	}
@@ -53,11 +54,11 @@ func TestGitIsAskedThroughTheStore(t *testing.T) {
 	if os.Getenv("ZONE_GUARD_LIST") != "" {
 		t.Log("\n" + listed(found, func(where string) string { return fmt.Sprintf("%q: %d,", where, len(found[where])) }))
 	}
-	holdTo(t, []string{"internal/store", "internal/gitstore", "internal/gitrepo"}, found, gitArgsToday, "git called with an argument list (or a program started)",
+	holdTo(t, []string{"internal/store", "internal/spacerepo", "internal/gitstore", "internal/gitrepo"}, found, gitArgsToday, "git called with an argument list (or a program started)",
 		"Ask the store's operation for it (the git store's History, internal/gitstore), or add one there that says what it reads.")
 }
 
-// gitArgsCallers: what runs git with an argument list: the store's and
+// gitArgsCallers: what runs git with an argument list: the store's, spacerepo's and
 // gitrepo's functions, and each function declared above them that takes
 // ...string or []string (of string itself: a list of ids, as the git
 // store's Changes takes []storage.Version, is no git arguments) and hands it on to one of them in its arguments
@@ -90,7 +91,7 @@ func gitArgsCallers(t *testing.T, s *source) map[types.Object]bool {
 	for grew := true; grew; {
 		grew = false
 		for name, f := range s.files {
-			if strings.HasPrefix(name, "internal/store/") || strings.HasPrefix(name, "internal/gitrepo/") {
+			if strings.HasPrefix(name, "internal/store/") || strings.HasPrefix(name, "internal/spacerepo/") || strings.HasPrefix(name, "internal/gitrepo/") {
 				continue
 			}
 			for _, d := range f.Decls {

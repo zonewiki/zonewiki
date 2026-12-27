@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
+	"zonewiki/internal/spacerepo"
 	"zonewiki/internal/storage"
 )
 
@@ -38,8 +39,8 @@ type GitResult = gitrepo.Result
 
 // gitRepo: the repository as git runs in it, at its folder.
 // Git syncs its packs where ZONE_SYNC is on (gitrepo.Repo.Sync).
-func (r *repo) gitRepo() Repo {
-	return Repo{Repo: gitrepo.Repo{Dir: r.dir(), Env: r.st.ZoneEnv(), Sync: r.st.Cfg.Sync}}
+func (r *repo) gitRepo() spacerepo.Repo {
+	return spacerepo.Repo{Repo: gitrepo.Repo{Dir: r.dir(), Env: r.st.ZoneEnv(), Sync: r.st.Cfg.Sync}}
 }
 
 // ZoneEnv: with the wiki's timezone set, git writes a commit's time and
@@ -51,7 +52,7 @@ func (st *Store) ZoneEnv() []string {
 	return nil
 }
 
-// RunGit, RunGitEnv, RunGitPaths and RunGitShares: Repo's, in the
+// RunGit, RunGitEnv, RunGitPaths and RunGitShares: spacerepo.Repo's, in the
 // repository as it is at the call (gitRepo): what the git store's Land asks
 // of the repository it lands in (gitstore.Options.Git).
 func (r *repo) RunGit(args ...string) GitResult { return r.gitRepo().RunGit(args...) }
@@ -810,7 +811,7 @@ func pruneDue(path string, now time.Time) bool {
 // of it, every save of the wiki would wait for the join, as long as the
 // history makes it. The joined pack's name is synced first (Repo.SyncPacks).
 // Beside another git's gc nothing is joined, or nothing removed (Repo.Drop).
-func (st *Store) JoinPacks(repo Repo) gitrepo.Result {
+func (st *Store) JoinPacks(repo spacerepo.Repo) gitrepo.Result {
 	joined, r := repo.Join(context.Background(), history.JoinTimeout, &st.CommitMu)
 	if r.Code != 0 || len(joined.Old) == 0 {
 		return r
@@ -923,7 +924,7 @@ func (st *Store) mendPackIndex() error {
 
 // historyGit: git's arguments for a read of the repository's own history
 // (usersInHistory, mendPackIndex).
-func (r *repo) historyGit() ([]string, error) { return HistoryGit(r.dir()) }
+func (r *repo) historyGit() ([]string, error) { return spacerepo.HistoryGit(r.dir()) }
 
 // userInObjects: a user who made a commit no branch or other ref reaches,
 // "" if none did: the commits among all the repository's objects (packed

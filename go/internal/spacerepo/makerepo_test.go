@@ -1,4 +1,4 @@
-package store
+package spacerepo
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 
 // makeRepoRun: SpaceRepoRun running real git in dir.
 func makeRepoRun(dir string) SpaceRepoRun {
-	return SpaceRepoRun{Git: func(env []string, args ...string) GitResult {
+	return SpaceRepoRun{Git: func(env []string, args ...string) gitrepo.Result {
 		return gitrepo.Repo{Dir: dir, Env: env}.Run(context.Background(), gitrepo.Call{Timeout: time.Minute}, args...)
 	}}
 }
@@ -41,11 +41,11 @@ func TestMakeSpaceRepoFirstCommitTrailer(t *testing.T) {
 		t.Fatalf("sha %q, HEAD %q", sha, got)
 	}
 	body := makeRepoGit(t, dir, "log", "-1", "--format=%an|%ct|%B")
-	if !strings.HasPrefix(body, AppName+"|1700000000|") || !strings.Contains(body, history.SpaceTrailerKey+": a") {
+	if !strings.HasPrefix(body, history.OwnName+"|1700000000|") || !strings.Contains(body, history.SpaceTrailerKey+": a") {
 		t.Fatalf("first commit: %q", body)
 	}
 	if got, want := makeRepoGit(t, dir, "log", "-1", "--format=%cn|%ce|%cd|%s", "--date=raw"),
-		AppName+"|zonewiki@localhost|1700000000 +0000|"+commitwords.SpaceHistoryStarted.Words(); got != want {
+		history.OwnName+"|zonewiki@localhost|1700000000 +0000|"+commitwords.SpaceHistoryStarted.Words(); got != want {
 		t.Errorf("committer and subject %q, want %q", got, want)
 	}
 }
@@ -155,12 +155,12 @@ func TestMakeSpaceRepoRefuses(t *testing.T) {
 		t.Fatalf("a folder under a file: %v", err)
 	}
 	dir := filepath.Join(t.TempDir(), "a")
-	empty := SpaceRepoRun{Git: func([]string, ...string) GitResult { return GitResult{} }}
+	empty := SpaceRepoRun{Git: func([]string, ...string) gitrepo.Result { return gitrepo.Result{} }}
 	_, err = MakeSpaceRepo(dir, "a", 1, empty)
 	if e, ok := err.(*RepoMakeError); !ok || e.Kind != "git" {
 		t.Fatalf("an empty answer to rev-parse: %v", err)
 	}
-	noInit := SpaceRepoRun{Git: func([]string, ...string) GitResult { return GitResult{Code: 128, Stderr: "no room\n"} }}
+	noInit := SpaceRepoRun{Git: func([]string, ...string) gitrepo.Result { return gitrepo.Result{Code: 128, Stderr: "no room\n"} }}
 	_, err = MakeSpaceRepo(filepath.Join(t.TempDir(), "a"), "a", 1, noInit)
 	if e, ok := err.(*RepoMakeError); !ok || e.Kind != "init" || e.Cause == nil || e.Cause.Error() != "no room" {
 		t.Fatalf("git init failing: %v", err)
@@ -195,7 +195,7 @@ func TestMakeSpaceRepoConfigAndNoHooks(t *testing.T) {
 	dir, ran := t.TempDir(), filepath.Join(t.TempDir(), "ran")
 	run := makeRepoRun(dir)
 	git := run.Git
-	run.Git = func(env []string, args ...string) GitResult {
+	run.Git = func(env []string, args ...string) gitrepo.Result {
 		res := git(env, args...)
 		if args[0] == "init" {
 			for _, hook := range []string{"pre-commit", "commit-msg", "post-commit"} {
@@ -216,7 +216,7 @@ func TestMakeSpaceRepoConfigAndNoHooks(t *testing.T) {
 	if b, err := os.ReadFile(ran); !os.IsNotExist(err) {
 		t.Errorf("hooks ran: %s (%v)", b, err)
 	}
-	if got := makeRepoGit(t, dir, "config", "--local", "--get-regexp", "^user"); got != "user.email "+history.OwnEmail+"\nuser.name "+AppName {
+	if got := makeRepoGit(t, dir, "config", "--local", "--get-regexp", "^user"); got != "user.email "+history.OwnEmail+"\nuser.name "+history.OwnName {
 		t.Errorf("the repository's config names %q", got)
 	}
 }
@@ -232,9 +232,9 @@ func TestMakeSpaceRepoStoppedAtEachStep(t *testing.T) {
 		}
 		run := makeRepoRun(dir)
 		git := run.Git
-		run.Git = func(env []string, args ...string) GitResult {
+		run.Git = func(env []string, args ...string) gitrepo.Result {
 			if steps++; steps == stop {
-				return GitResult{Code: 1, Stderr: "stopped"}
+				return gitrepo.Result{Code: 1, Stderr: "stopped"}
 			}
 			return git(env, args...)
 		}

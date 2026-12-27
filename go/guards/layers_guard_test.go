@@ -81,7 +81,7 @@ var layers = []layerRow{
 
 	{dir: "internal/embeds", level: 2},
 	// Git run in a repository, past the store that says what a reader sees.
-	{dir: "internal/gitrepo", level: 2, by: []string{".", "internal/gitstore", "internal/history", "internal/store", "internal/store/storetest"}},
+	{dir: "internal/gitrepo", level: 2, by: []string{".", "internal/gitstore", "internal/history", "internal/spacerepo", "internal/store", "internal/store/storetest"}},
 	{dir: "internal/probetest", level: 2, testsOnly: true},
 	{dir: "internal/refusal", level: 2},
 	{dir: "internal/render", level: 2},
@@ -121,6 +121,10 @@ var layers = []layerRow{
 	// alone opens them, so nothing above it reads or writes past it.
 	{dir: "internal/gitstore", level: 9, by: []string{"internal/sqlitestore", "internal/store"},
 		not: []string{"internal/asker", "internal/people", "internal/place", "internal/taskfiles"}},
+	// Git work on one space's repository, its folder handed in: the store
+	// finds it, and nothing above reaches it past the store.
+	{dir: "internal/spacerepo", level: 9, by: []string{"internal/store"},
+		not: []string{"internal/asker", "internal/people", "internal/taskfiles"}},
 	// Built with the tag sqlitestore alone, which most typed guards don't
 	// read: so all it imports is listed (sqliteMayImport asks the same row).
 	{dir: sqliteStoreFolder, level: 10, by: []string{"."},

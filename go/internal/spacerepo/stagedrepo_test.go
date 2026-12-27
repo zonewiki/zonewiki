@@ -1,4 +1,4 @@
-package store
+package spacerepo
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/history"
 )
 
 // stagedRepoGit runs git in dir with a test's committer, failing the
@@ -58,7 +59,7 @@ func TestStagedRepoFetchListCommit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if who := stagedRepoGit(t, s.Dir, "log", "-1", "--format=%an %cn %at"); who != AppName+" "+AppName+" 1700000000" {
+		if who := stagedRepoGit(t, s.Dir, "log", "-1", "--format=%an %cn %at"); who != history.OwnName+" "+history.OwnName+" 1700000000" {
 			t.Errorf("commit by %q", who)
 		}
 		shas = append(shas, sha)

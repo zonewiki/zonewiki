@@ -17,7 +17,7 @@ import (
 // through a layer that embeds the store): the git store's commitChanged,
 // the commit step of Land (go/internal/gitstore); and a git subcommand
 // that makes a commit (landOnlySubcommands), as a string: in the store,
-// the git store and gitrepo, where an
+// spacerepo, the git store and gitrepo, where an
 // argument list for git is written, every such string wherever it goes (a
 // constant, a wrapper's argument, an append); elsewhere, where
 // TestGitIsAskedThroughTheStore holds every call of git, one in a list (an
@@ -39,13 +39,13 @@ func TestContentIsCommittedByLandOnly(t *testing.T) {
 		t.Fatal("the git store has no function commitChanged: the guard would pass whatever the source says. Name what commits now.")
 	}
 	commits[fn] = true
-	// A subcommand's literal: in the store and gitrepo any; elsewhere one
+	// A subcommand's literal: in the store, spacerepo and gitrepo any; elsewhere one
 	// in an argument of a call of what runs git, and "commit" as an element
 	// of a literal too (the other words are a form's or a tool's there:
 	// "notes", "merge").
 	toGit := map[*ast.BasicLit]bool{}
 	for name, f := range s.files {
-		gitLists := strings.HasPrefix(name, "internal/store/") || strings.HasPrefix(name, "internal/gitrepo/") || strings.HasPrefix(name, "internal/gitstore/")
+		gitLists := strings.HasPrefix(name, "internal/store/") || strings.HasPrefix(name, "internal/spacerepo/") || strings.HasPrefix(name, "internal/gitrepo/") || strings.HasPrefix(name, "internal/gitstore/")
 		ast.Inspect(f, func(n ast.Node) bool {
 			switch x := n.(type) {
 			case *ast.BasicLit:
@@ -106,11 +106,11 @@ func landOnlyCommitWord(e ast.Expr, marked map[*ast.BasicLit]bool) {
 // commitRels, its one caller), the repository's first commit
 // (no write of content), and adopt's commit in its stage.
 var landOnlyToday = map[string]int{
-	"internal/gitstore/commit.go commitChanged":             2,
-	"internal/gitstore/commit.go commitRels":                1,
-	"internal/gitstore/historylog.go Store.resolve":         1, // "commit" is the object type cat-file answers for a version, not a subcommand: it commits nothing
-	"internal/store/makerepo.go MakeSpaceRepo":              1, // the first commit of a space's new repository (a start's, the server's maker's)
-	"internal/store/stagedrepo.go StagedRepo.CommitAdopted": 1, // adopt's A6: Zonewiki's commit in the staged repository (no Store), as MakeSpaceRepo's
+	"internal/gitstore/commit.go commitChanged":                 2,
+	"internal/gitstore/commit.go commitRels":                    1,
+	"internal/gitstore/historylog.go Store.resolve":             1, // "commit" is the object type cat-file answers for a version, not a subcommand: it commits nothing
+	"internal/spacerepo/makerepo.go MakeSpaceRepo":              1, // the first commit of a space's new repository (a start's, the server's maker's)
+	"internal/spacerepo/stagedrepo.go StagedRepo.CommitAdopted": 1, // adopt's A6: Zonewiki's commit in the staged repository (no Store), as MakeSpaceRepo's
 }
 
 // A content write hands the store its writes (store.Landing's Writes,

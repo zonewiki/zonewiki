@@ -1,7 +1,7 @@
 // One space's repository as git runs in it (Repo): the RunGit family, and
 // git's arguments for a read of its own history (HistoryGit).
 
-package store
+package spacerepo
 
 import (
 	"context"

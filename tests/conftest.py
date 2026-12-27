@@ -169,7 +169,7 @@ REPOS_HEADER = "# The repositories Zonewiki made: key, how, first commit. Zonewi
 
 def make_space_repo(wiki: Path, folder: str) -> str:
     """The space's folder with the files a test put there made a repository,
-    as Zonewiki makes a space's (go/internal/store/makerepo.go
+    as Zonewiki makes a space's (go/internal/spacerepo/makerepo.go
     MakeSpaceRepo); one with no files yet the server makes itself. A
     .gitignore, git init, the exclude rules, one commit of its files by
     Zonewiki ("Start this space's history", its key in a trailer), then
