@@ -193,9 +193,7 @@ func settleStore(st *Store) {
 // endPack ends the pack a test marked running in r, which settleStore
 // would wait for.
 func endPack(r *repo) {
-	r.packing.Lock()
-	defer r.packing.Unlock()
-	r.packing.Running = false
+	r.packing.Done()
 }
 
 // set changes a variable for one test.

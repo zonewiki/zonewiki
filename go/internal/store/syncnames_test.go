@@ -44,21 +44,21 @@ func TestPacksUnsyncedRemoveNothing(t *testing.T) {
 	broken := true
 	write("one\n")
 	syncNamesFailing(t, func(path string) bool { return broken && strings.HasSuffix(path, "/objects/pack") })
-	loose := r.looseObjects()
+	loose := (Repo{r.gitRepo()}).LooseObjects()
 	r.packNow(0)
-	if got := r.looseObjects(); loose == 0 || got != loose || len(packs()) != 1 {
+	if got := (Repo{r.gitRepo()}).LooseObjects(); loose == 0 || got != loose || len(packs()) != 1 {
 		t.Errorf("the packs' folder unsynced: %d loose objects of %d, packs %q", got, loose, packs())
 	}
 	broken = false
 	r.packNow(0)
-	if got := r.looseObjects(); got != 0 {
+	if got := (Repo{r.gitRepo()}).LooseObjects(); got != 0 {
 		t.Errorf("synced: %d loose objects left", got)
 	}
 	write("two\n")
 	r.packNow(0)
 	before := packs()
 	broken = true
-	if res := st.JoinPacks(r.gitRepo()); len(before) != 2 || res.Code == 0 || !strings.Contains(res.Stderr, "can't be synced") {
+	if res := (Repo{r.gitRepo()}.JoinPacks(&st.CommitMu)); len(before) != 2 || res.Code == 0 || !strings.Contains(res.Stderr, "can't be synced") {
 		t.Errorf("a join of %q, unsynced: %+v", before, res)
 	}
 	for _, p := range before {
@@ -68,7 +68,7 @@ func TestPacksUnsyncedRemoveNothing(t *testing.T) {
 	}
 	st.Cfg.Sync = false // broken still: not asked
 	write("three\n")    // else the join makes the pack it made before, and drops none
-	if res := st.JoinPacks(r.gitRepo()); res.Code != 0 || len(packs()) != 1 {
+	if res := (Repo{r.gitRepo()}.JoinPacks(&st.CommitMu)); res.Code != 0 || len(packs()) != 1 {
 		t.Errorf("a join with ZONE_SYNC off: %+v, packs %q", res, packs())
 	}
 }

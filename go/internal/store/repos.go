@@ -13,7 +13,8 @@
 // no hook is called while it is held. A pack, a prune or a join
 // takes the one CommitMu, freed after each repository, never
 // held across a loop over them: a landing in one repository waits for
-// another's prune, as it waits for a commit. A store being made
+// another's prune, as it waits for a commit. Repo (pack.go) takes it as
+// commits, from callers that don't hold it. A store being made
 // (makeStore) holds its repository's making lock, below CommitMu and above
 // the tables, over its git and the rename.
 //
@@ -43,14 +44,6 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// packing: a repository's commits since its last pack, and whether a
-// pack or a join runs in it now (packSoon, PackAtStart); its own lock.
-type packing struct {
-	sync.Mutex
-	Commits int
-	Running bool
-}
-
 // repo: one git repository of the wiki, the store key's (its folder:
 // dir), and what the process keeps of it. Made by repoOf, kept as long
 // as the store, never copied.
@@ -59,7 +52,7 @@ type repo struct {
 	key storage.StoreKey
 	// packing: its pack counters; the repository "" has the Store's own
 	// (Store.Packing), which tests above wait on.
-	packing *packing
+	packing *Packing
 	// drafts: a file's rel inside the repository → the user whose save
 	// last wrote it without a commit (the git store's gitstore.DraftMap,
 	// noted by its Land): one per repository, as the map is keyed by the
@@ -123,7 +116,7 @@ func (st *Store) repoOf(key storage.StoreKey) *repo {
 	if r := st.repos.by[key]; r != nil {
 		return r
 	}
-	r := &repo{st: st, key: key, packing: &packing{}}
+	r := &repo{st: st, key: key, packing: &Packing{}}
 	r.noteSync = gitstore.NoteSync{Dir: r.dir, Space: string(key), Unsure: &r.noteUnsure}
 	if key == "" {
 		r.packing = &st.Packing

@@ -592,7 +592,7 @@ func (st *Store) ClaimSpacePack(key storage.StoreKey, limit time.Duration, take 
 	r := st.repoOf(key)
 	until := time.Now().Add(limit)
 	for {
-		for r.packRunning() {
+		for r.packing.Runs() {
 			if time.Now().After(until) {
 				return nil, fmt.Errorf("%w (%s, after %s)", ErrSpacePacking, key, limit)
 			}
@@ -602,21 +602,12 @@ func (st *Store) ClaimSpacePack(key storage.StoreKey, limit time.Duration, take 
 		if err != nil {
 			return nil, err
 		}
-		if r.claimPack() {
+		if r.packing.Claim() {
 			return func() {
-				r.packing.Lock()
-				r.packing.Running = false
-				r.packing.Unlock()
+				r.packing.Done()
 				let()
 			}, nil
 		}
 		let()
 	}
-}
-
-// packRunning: a pack or a join runs in the repository now.
-func (r *repo) packRunning() bool {
-	r.packing.Lock()
-	defer r.packing.Unlock()
-	return r.packing.Running
 }

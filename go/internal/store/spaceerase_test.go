@@ -794,11 +794,11 @@ func TestSpacePackClaim(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the claim didn't come back after the pack that began ended")
 	}
-	if err != nil || takes.Load() != 2 || lets.Load() != 1 || !dev.packRunning() {
-		t.Fatalf("claim: %v, %d takes, %d lets, running %v", err, takes.Load(), lets.Load(), dev.packRunning())
+	if err != nil || takes.Load() != 2 || lets.Load() != 1 || !dev.packing.Runs() {
+		t.Fatalf("claim: %v, %d takes, %d lets, running %v", err, takes.Load(), lets.Load(), dev.packing.Runs())
 	}
 	release()
-	if dev.packRunning() || lets.Load() != 2 || !st.CommitMu.TryLock() {
-		t.Errorf("after the release: running %v, %d lets", dev.packRunning(), lets.Load())
+	if dev.packing.Runs() || lets.Load() != 2 || !st.CommitMu.TryLock() {
+		t.Errorf("after the release: running %v, %d lets", dev.packing.Runs(), lets.Load())
 	}
 }

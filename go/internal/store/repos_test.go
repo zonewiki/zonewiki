@@ -186,10 +186,10 @@ func TestPerRepoPackCountersAndBusy(t *testing.T) {
 	dev.packing.Lock()
 	dev.packing.Running = true
 	dev.packing.Unlock()
-	if !st.PackingNow() || !(gitSide{st}).Busy() || main.claimPack() == false {
+	if !st.PackingNow() || !(gitSide{st}).Busy() || main.packing.Claim() == false {
 		t.Error("dev's pack running: PackingNow or Busy false, or main's pack not to be had")
 	}
-	if dev.claimPack() {
+	if dev.packing.Claim() {
 		t.Error("dev's pack claimed twice")
 	}
 	endPack(main)
@@ -344,7 +344,7 @@ func TestPerRepoLandingWaitsForTheOthersPack(t *testing.T) {
 	if o := st.gitOptions(nil, main.key); o.CommitLock != &st.CommitMu {
 		t.Fatal("main lands under a lock of its own")
 	}
-	if !dev.claimPack() {
+	if !dev.packing.Claim() {
 		t.Fatal("dev's pack not to be had")
 	}
 	st.CommitMu.Lock()
@@ -381,7 +381,7 @@ func TestPerRepoPackAtStartLeavesAPackRunning(t *testing.T) {
 	}
 	t.Cleanup(func() { st.folderLock.Close() })
 	oldMain, oldDev := perRepoOldBlob(t, st, main), perRepoOldBlob(t, st, dev)
-	if !dev.claimPack() {
+	if !dev.packing.Claim() {
 		t.Fatal("dev's pack not to be had")
 	}
 	t.Cleanup(func() { endPack(dev) })

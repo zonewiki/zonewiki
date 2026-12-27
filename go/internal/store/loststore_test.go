@@ -231,11 +231,11 @@ func TestAStartSaysALostStoreOnce(t *testing.T) {
 		st = storeLostRestart(t, st)
 		lostStoreMust(t, st.GitSetup())
 		r := st.repoOf("dev")
-		if !r.claimPack() {
+		if !r.packing.Claim() {
 			t.Error("a pack runs")
 		}
 		r.packNow(0)
-		if r.packRunning() {
+		if r.packing.Runs() {
 			t.Error("the pack isn't marked done")
 		}
 	})

@@ -405,25 +405,9 @@ type Commit struct {
 // packSoon counts a commit in the repository and starts its pack when it
 // is time.
 func (r *repo) packSoon() {
-	r.packing.Lock()
-	defer r.packing.Unlock()
-	if r.packing.Commits++; r.packing.Commits < history.PackEvery || r.packing.Running {
-		return
+	if r.packing.Due() {
+		go r.packNow(0)
 	}
-	r.packing.Commits, r.packing.Running = 0, true
-	go r.packNow(0)
-}
-
-// claimPack: the repository's pack marked running, false where one
-// already runs (claimed by another).
-func (r *repo) claimPack() bool {
-	r.packing.Lock()
-	defer r.packing.Unlock()
-	if r.packing.Running {
-		return false
-	}
-	r.packing.Running = true
-	return true
 }
 
 // PackAtStart, in the background: first the start's prune of every
@@ -439,7 +423,7 @@ func (st *Store) PackAtStart() {
 	var claimed []*repo
 	all, _ := st.allRepos() // none where the table refuses: nothing packed then
 	for _, r := range all {
-		if r.claimPack() {
+		if r.packing.Claim() {
 			claimed = append(claimed, r)
 		}
 	}
@@ -454,29 +438,19 @@ func (st *Store) PackAtStart() {
 	}()
 }
 
-// looseObjects: how many loose objects the repository has (git
-// count-objects: "12 objects, 48 kilobytes"); 0 when git doesn't say.
-func (r *repo) looseObjects() int {
-	n, _ := strconv.Atoi(strings.Fields(r.RunGit("count-objects").Stdout + " 0")[0])
-	return n
-}
-
 // PackingNow: a pack or a join runs in the wiki's repository ""
 // (Packing, made or not) or any other the store made (repos.by), whether
 // or not the table lists it now: one the table refuses, or a scan
 // dropped, may still pack, and Settle waits for it.
 func (st *Store) PackingNow() bool {
 	st.repos.Lock()
-	ps := []*packing{&st.Packing}
+	ps := []*Packing{&st.Packing}
 	for _, r := range st.repos.by {
 		ps = append(ps, r.packing)
 	}
 	st.repos.Unlock()
 	for _, p := range ps {
-		p.Lock()
-		running := p.Running
-		p.Unlock()
-		if running {
+		if p.Runs() {
 			return true
 		}
 	}
@@ -484,48 +458,15 @@ func (st *Store) PackingNow() bool {
 }
 
 // packNow packs the repository (packSoon; PackAtStart: only with atLeast
-// loose objects or packs to join, which a prune that fails at each start
-// leaves, after the start's prune), and marks its pack done. The
-// pack is made beside whatever commits; the loose objects it made
-// superfluous are removed while no commit runs (CommitMu, the wiki's
-// one: a commit in any repository waits): removing them takes their
-// folders along, and a git add that is writing into one just then fails.
-// The pack's name is synced before (Repo.SyncPacks), else nothing is removed,
-// nor beside another git's packing (Repo.Prune): a later pack removes them.
-// When the packs have become many or heavy (Repo.TimeToJoin) they are
-// made one, JoinPacks. A store that can't be opened is passed over.
+// loose objects or packs to join, after the start's prune), and marks its
+// pack done: Repo.PackNow, which takes CommitMu. A store that can't be
+// opened is passed over.
 func (r *repo) packNow(atLeast int) {
-	defer func() {
-		r.packing.Lock()
-		r.packing.Running = false
-		r.packing.Unlock()
-	}()
+	defer r.packing.Done()
 	if r.st.unopenableErr(r.key) != nil {
 		return // nothing to pack: its why is in the log already
 	}
-	repo := r.gitRepo()
-	if atLeast > 0 && r.looseObjects() < atLeast && !repo.TimeToJoin() {
-		if !repo.HasGraph() { // a wiki from before Zonewiki wrote it
-			history.WriteGraph(repo.Repo)
-		}
-		return
-	}
-	res := repo.Pack(context.Background(), history.PackTimeout)
-	if res.Code == 0 {
-		res = repo.SyncPacks()
-	}
-	if res.Code == 0 {
-		r.st.CommitMu.Lock()
-		res = repo.Prune(context.Background(), history.GitTimeout)
-		r.st.CommitMu.Unlock()
-		if repo.TimeToJoin() { // a prune refused too: only a join takes in a pack a killed git left
-			res = r.st.JoinPacks(repo)
-		}
-	}
-	if res.Code != 0 {
-		oplog.Logf("git: packing failed (the repository stays as it is, only larger): %s", strings.TrimSpace(res.Stderr+" "+res.Stdout))
-	}
-	history.WriteGraph(repo.Repo)
+	Repo{r.gitRepo()}.PackNow(atLeast, &r.st.CommitMu)
 }
 
 // prunedFileName: the start's prune's mark in .zone (pruneAtStart): when
@@ -564,7 +505,7 @@ func (st *Store) pruneAtStart(repos []*repo, whole bool) {
 		return
 	}
 	for _, r := range repos {
-		if !r.prune(now) {
+		if !(Repo{r.gitRepo()}).PruneNow(now, &st.CommitMu) {
 			whole = false
 		}
 	}
@@ -574,31 +515,6 @@ func (st *Store) pruneAtStart(repos []*repo, whole bool) {
 	if err := atomicfile.Write(mark, strconv.FormatInt(now.Unix(), 10)+"\n"); err != nil {
 		oplog.Logf("git: the prune's mark can't be written (%v): the next start prunes again", err)
 	}
-}
-
-// prune: pruneAtStart's prune of the one repository, under CommitMu;
-// true where it was pruned and its commit-graph written anew, or has no
-// .git (nothing to prune: a store that can't be opened); false where its
-// .git can't be looked at, or a step failed (logged).
-func (r *repo) prune(now time.Time) bool {
-	if has, err := history.HasGitDir(r.dir()); err != nil || !has {
-		return err == nil
-	}
-	r.st.CommitMu.Lock()
-	defer r.st.CommitMu.Unlock()
-	p, res := r.gitRepo().PruneUnreachable(context.Background(), history.PruneTimeout, now)
-	if res.Code != 0 {
-		oplog.Logf("git: what no commit reaches isn't pruned, or only in part (the next start tries again): %s",
-			strings.TrimSpace(res.Stderr+" "+res.Stdout))
-		return false
-	}
-	oplog.Logf("git: pruned %d objects that nothing reached for two weeks; %d left", p.Objects-p.Left, p.Left)
-	if p.Graph.Code != 0 { // removed (Repo.PruneUnreachable): one left may name a pruned commit
-		oplog.Logf("git: rewriting the commit-graph after the prune failed (the next start prunes again, and a pack writes it): %s",
-			strings.TrimSpace(p.Graph.Stderr))
-		return false
-	}
-	return true
 }
 
 // pruneDue: the start's prune is due by its mark at path (pruneAtStart):
@@ -612,30 +528,6 @@ func pruneDue(path string, now time.Time) bool {
 	sec, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
 	last := time.Unix(sec, 0)
 	return err != nil || last.After(now) || now.Sub(last) >= gitrepo.PruneAfter
-}
-
-// JoinPacks makes the repository's packs one. The pack is written beside
-// whatever commits (Repo.Join: it reads the whole history, minutes in a
-// repository of some hundred thousand commits), and no commit waits for
-// it; only the packs it stands for, and what is loose and packed now, are
-// removed while no commit runs, which reads no object: under CommitMu all
-// of it, every save of the wiki would wait for the join, as long as the
-// history makes it. The joined pack's name is synced first (Repo.SyncPacks).
-// Beside another git's gc nothing is joined, or nothing removed (Repo.Drop).
-func (st *Store) JoinPacks(repo spacerepo.Repo) gitrepo.Result {
-	joined, r := repo.Join(context.Background(), history.JoinTimeout, &st.CommitMu)
-	if r.Code != 0 || len(joined.Old) == 0 {
-		return r
-	}
-	if r := repo.SyncPacks(); r.Code != 0 {
-		return r
-	}
-	st.CommitMu.Lock()
-	defer st.CommitMu.Unlock()
-	if r := repo.Drop(joined); r.Code != 0 {
-		return r
-	}
-	return repo.Prune(context.Background(), history.GitTimeout)
 }
 
 // usersInHistory: a user who made a commit in the wiki's history, "" if
