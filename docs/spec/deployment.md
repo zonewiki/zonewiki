@@ -1062,6 +1062,8 @@ In format 4 the root is no repository and each space has its own, so no one hist
 A backup or a copy of the folder has the file either way.
 No route or tool reads or writes it (`SafePath` takes only a page's `.md`).
 
+**Upgrading**: a release takes over only what the release before it left, so a wiki is upgraded through each release in turn.
+
 **How it works** (`go/internal/store/wikiformat.go`, `formatrefusal.go`): `FormatRefusalIn` looks for what an unfinished change of format left and reads the format file, once, before anything at start writes: the start's and the commands' one check of the format (The start's refusals, below).
 A new wiki gets the file from its start, saying `4 unnamed`, written durably before `main/` is made (`WriteUnnamedIn`; on the SQLite store after the database, since a `wiki.db` without the file is known to hold nothing); `NoteFormat` writes the number alone at the wiki's naming.
 Whether the wiki is named the file says by the word `unnamed` being there or not (`UnnamedIn`); nothing missing ever says it: a folder with a wiki in it and no format file is refused by the start and the commands, on the SQLite store too (`storeNewWikiError`), and only one without a wiki is a new wiki's, not named yet (`NotNamedYet`). A reload that takes the last user away is refused (`loginTakenAway`).

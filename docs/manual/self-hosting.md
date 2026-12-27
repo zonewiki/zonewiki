@@ -500,6 +500,9 @@ Your wiki is never touched by an update: it lives in its own folder, or its own 
 | The downloaded binary | Download the new one, put it in place of the old file (`mv` and `chmod +x` as before), and start it again |
 | A binary you built | `git pull`, build again and restart |
 
+These take the newest release, and a release takes over only what the release before it left.
+If you are more than one release behind, go through each in turn and start each once: for the prebuilt image, put its number in place of `latest` in `compose.yaml` (`ghcr.io/zonewiki/zonewiki:0.10.0`); in the repository, check out its tag (`v0.10.0`); the binaries are on the [releases page](https://github.com/zonewiki/zonewiki/releases).
+
 Stop the old Zonewiki before you start the new one; `./run.sh update` does that for you.
 The version is shown in the shortcuts list (press `?`).
 
