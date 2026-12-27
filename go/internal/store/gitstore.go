@@ -332,7 +332,7 @@ func (r *repo) folderError() error {
 		if err := r.spacesReposError(); err != nil {
 			return err
 		}
-		return r.gitRepo().OuterRepo()
+		return r.gitRepo().OuterRepo(history.GitTimeout)
 	}
 	// The wiki's repository already, wherever it lies, if git takes it for one.
 	return r.gitRepo().Usable()

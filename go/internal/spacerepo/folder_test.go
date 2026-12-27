@@ -69,18 +69,23 @@ func TestRepoUsable(t *testing.T) {
 }
 
 // OuterRepo refuses a folder in another repository's working tree unless
-// that one ignores it; a check-ignore that fails is no word that it does.
+// that one ignores it, whatever characters its name has; a check-ignore
+// that fails is no word that it does, and a git out of time none that no
+// repository is there, nor one that can't read the repository there.
 func TestRepoOuterRepo(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		ignore, folder string
-		breaks         bool // the outer index, which check-ignore reads
-		refused        bool
+		breaks         bool   // the outer index, which check-ignore reads
+		want           string // the refusal's words after the outer folder, "": none
 	}{
-		"not ignored":             {"", "docs/wiki", false, true},
-		"ignored":                 {"docs/wiki/\n", "docs/wiki", false, false},
-		"the one above ignored":   {"docs/\n", "docs/wiki", false, false},
-		"check-ignore that fails": {"docs/\n", "docs/wiki", true, true},
+		"not ignored":                  {"", "docs/wiki", false, ", which doesn't ignore it"},
+		"ignored":                      {"docs/wiki/\n", "docs/wiki", false, ""},
+		"the one above ignored":        {"docs/\n", "docs/wiki", false, ""},
+		"check-ignore that fails":      {"docs/\n", "docs/wiki", true, ", and whether that one ignores it can't be told"},
+		"glob characters, ignored":     {`docs/a\*b\?\[c]\\d/`, `docs/a*b?[c]\d`, false, ""},
+		"glob characters, not ignored": {"docs/axb/\n", "docs/a*b", false, ", which doesn't ignore it"},
+		"a : in front, ignored":        {"/:wiki/\n", ":wiki", false, ""},
 	} {
 		outer := folderRepo(t, map[string]string{".gitignore": c.ignore, c.folder + "/p.md": "# P\n"})
 		folderGit(t, outer.Dir, "init", "-q")
@@ -89,16 +94,33 @@ func TestRepoOuterRepo(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		err := Repo{Repo: gitrepo.Repo{Dir: filepath.Join(outer.Dir, c.folder)}}.OuterRepo()
-		if (err != nil) != c.refused || err != nil && !strings.Contains(err.Error(), "is inside the git repository "+outer.Dir+", which doesn't ignore it") {
-			t.Errorf("%s: %v, want refused: %v", name, err, c.refused)
+		err := Repo{Repo: gitrepo.Repo{Dir: filepath.Join(outer.Dir, c.folder)}}.OuterRepo(history.GitTimeout)
+		if (err != nil) != (c.want != "") || err != nil && !strings.Contains(err.Error(), "is inside the git repository "+outer.Dir+c.want) {
+			t.Errorf("%s: %v, want %q", name, err, c.want)
 		}
-		if err := outer.OuterRepo(); err != nil {
+		if err := outer.OuterRepo(history.GitTimeout); err != nil {
 			t.Errorf("%s: the repository's own folder: %v", name, err)
 		}
 	}
-	if err := folderRepo(t, nil).OuterRepo(); err != nil {
+	alone := folderRepo(t, nil)
+	if err := alone.OuterRepo(history.GitTimeout); err != nil {
 		t.Errorf("a folder in no repository: %v", err)
+	}
+	broken := folderRepo(t, map[string]string{"wiki/p.md": "# P\n"})
+	folderGit(t, broken.Dir, "init", "-q")
+	inner := Repo{Repo: gitrepo.Repo{Dir: filepath.Join(broken.Dir, "wiki")}}
+	inGit := Repo{Repo: gitrepo.Repo{Dir: filepath.Join(broken.GitDir(), "objects")}}
+	if err := inGit.OuterRepo(history.GitTimeout); err != nil {
+		t.Errorf("a folder in a .git, no working tree: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(broken.GitDir(), "config"), []byte("[core\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := inner.OuterRepo(history.GitTimeout); err == nil || !strings.Contains(err.Error(), "can't be told (git ended with 128: ") {
+		t.Errorf("in a repository whose config is broken: %v", err)
+	}
+	if err := alone.OuterRepo(time.Nanosecond); err == nil || !strings.Contains(err.Error(), "can't be told (git ended with 124: git timed out") {
+		t.Errorf("a git out of time: %v", err)
 	}
 }
 

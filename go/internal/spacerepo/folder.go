@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -107,16 +108,22 @@ func ownerUntold(path string, err error) error {
 // the folder (a home folder kept in git for its dotfiles, ignoring the
 // rest), the wiki's own repository is what was meant. A folder that is a
 // repository already is the wiki's, wherever it lies (GitSetup). Asked
-// of each repository's folder before git init makes one there.
-func (r Repo) OuterRepo() error {
+// of each repository's folder before git init makes one there. An error
+// too where git gives no answer within limit, or fails at one.
+func (r Repo) OuterRepo(limit time.Duration) error {
 	data := r.Dir
 	// The two calls look for a repository (Find), the one around the folder:
 	// every other git of the store's names the wiki's own.
 	res := gitrepo.Repo{Dir: data, Find: true}.Run(context.Background(),
-		gitrepo.Call{Timeout: history.GitTimeout}, "rev-parse", "--show-toplevel")
+		gitrepo.Call{Timeout: limit, Env: []string{"LC_ALL=C"}}, "rev-parse", "--show-toplevel")
 	top := strings.TrimSpace(res.Stdout)
-	if res.Code != 0 || top == "" {
-		return nil // in no repository, or in one git won't read (another owner's): as before
+	switch {
+	case res.Code == 0 && top == "" || res.Code == 128 && noneAround.MatchString(res.Stderr):
+		return nil
+	case res.Code != 0:
+		return fmt.Errorf("whether %s is inside another git repository can't be told (git ended with %d: %s): "+
+			"put that right, then start Zonewiki again",
+			data, res.Code, strings.TrimSpace(res.Stderr))
 	}
 	if real, err := filepath.EvalSymlinks(top); err == nil {
 		top = real
@@ -125,19 +132,30 @@ func (r Repo) OuterRepo() error {
 	if err != nil || rel == "." {
 		return nil
 	}
-	// check-ignore takes no literal pathspecs (Zonewiki's default for git), so
-	// the folder's name is one with its glob characters escaped.
-	spec := strings.NewReplacer(`\`, `\\`, "*", `\*`, "?", `\?`, "[", `\[`).Replace(filepath.ToSlash(rel)) + "/"
+	// check-ignore refuses literal pathspecs (Zonewiki's default for git) but
+	// reads its paths as they are, glob characters too; only a ":" in front
+	// would be magic, which "./" keeps it from being.
 	ignored := gitrepo.Repo{Dir: top, Find: true}.Run(context.Background(),
-		gitrepo.Call{Timeout: history.GitTimeout, Env: []string{"GIT_LITERAL_PATHSPECS=0"}}, "check-ignore", "-q", "--", spec)
-	if ignored.Code == 0 {
+		gitrepo.Call{Timeout: limit, Env: []string{"GIT_LITERAL_PATHSPECS=0"}}, "check-ignore", "-q", "--", "./"+filepath.ToSlash(rel)+"/")
+	switch ignored.Code {
+	case 0:
 		return nil
+	case 1: // not ignored
+	default:
+		return fmt.Errorf("%s is inside the git repository %s, and whether that one ignores it can't be told (git ended with %d: %s): "+
+			"use a folder outside it, or put that right, then start Zonewiki again", data, top, ignored.Code, strings.TrimSpace(ignored.Stderr))
 	}
 	return fmt.Errorf("%s is inside the git repository %s, which doesn't ignore it. "+
 		"Zonewiki keeps the wiki's history in a repository of its own, which would hide the wiki's files from that one. "+
 		"Use a folder outside it, or add the folder to that repository's .gitignore (%s/), then start Zonewiki again.",
 		data, top, filepath.ToSlash(rel))
 }
+
+// noneAround: git's words, of all it ends with 128 for, that let OuterRepo
+// go on: the folder is in no repository, in no working tree (inside a
+// .git), or in another owner's repository, which git won't read. A
+// repository there that git can't read (a broken config) isn't among them.
+var noneAround = regexp.MustCompile(`(?m)^fatal: (not a git repository|this operation must be run in a work tree|detected dubious ownership)`)
 
 // NoCommit: whether HEAD names a branch without a commit, said in the log
 // where the repository has commits, as after a branch deleted by hand: the

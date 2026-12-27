@@ -1368,7 +1368,7 @@ So no config reaches git but that of the wiki's own repositories and the host's 
 - **An import** never unpacks the archive's (An imported archive, below).
 - **An adopt** runs no git in the source or on it and takes neither its config nor its hooks, `info/` or index (Adopting a repository in `docs/spec/deployment.md`).
 - **A `.git` Zonewiki didn't make** opens no store: only a folder whose repository is on `.zone/repos`, the list of those it made or took in, is opened as a space's.
-  Before it makes a repository Zonewiki asks git whether another one lies around the folder and ignores it (`OuterRepo`: `rev-parse` and `check-ignore`, which run no filter).
+  Before it makes a repository Zonewiki asks git whether another one lies around the folder and ignores it (`OuterRepo`: `rev-parse` and `check-ignore`, which run no filter); a folder inside one that doesn't ignore it is refused, and so is one where git gives no answer (out of time, killed) or can't read the repository there (a broken config); another owner's repository, which git won't read, doesn't count.
   A space the settings list elsewhere is closed, every write refused, and the log names `zonewiki space adopt` (A repository per space in `docs/spec/deployment.md`; what the list trusts: Each space is its own repository, above).
 
 A `.gitattributes` in the files can still name a driver the host's config defines.
