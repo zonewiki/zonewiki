@@ -553,7 +553,6 @@ func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, s
 	if rel, ok := pg.WikiRel(path); ok && sharing && !pg.ShownAt(past, true)("", rel) {
 		return nil, nil
 	}
-	shown = AskedOnce(shown)
 	log, err := pg.pageLog(path, 0)
 	if err != nil {
 		return nil, err
@@ -587,24 +586,6 @@ func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, s
 		out[i] = *e
 	}
 	return out, nil
-}
-
-// AskedOnce: shown, asked once of each file at a commit: a log's own, or
-// a list of Changes'.
-// Open to content, whose changes ask by it.
-//
-//zone:door content
-func AskedOnce(shown func(sha, path string) bool) func(sha, path string) bool {
-	known := map[[2]string]bool{}
-	return func(sha, path string) bool {
-		at := [2]string{sha, path}
-		is, ok := known[at]
-		if !ok {
-			is = shown(sha, path)
-			known[at] = is
-		}
-		return is
-	}
 }
 
 // GitLog: the commits of a file, newest first, across renames; max 0: all.

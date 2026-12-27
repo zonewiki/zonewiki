@@ -86,7 +86,7 @@ func (cn *Content) changesOnce(past *access.PastSeer, of history.ChangesOf, limi
 	if err != nil {
 		return nil, err
 	}
-	told := pages.AskedOnce(cn.ShownAt(past, false)) // sharing mode changes no word
+	told := cn.ShownAt(past, false) // sharing mode changes no word
 	splits, asks := changesSplits(past, entries, of)
 	rn := cn.renamesOf(asks)
 	for i := range entries {
