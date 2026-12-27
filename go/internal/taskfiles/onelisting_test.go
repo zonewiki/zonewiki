@@ -180,7 +180,7 @@ func TestASpaceJoinedAfterTheReadIsKept(t *testing.T) {
 				f.putTasks(t, f.ClosedPath(orchard), []*Task{task("felled", orchard, "2026-06-01T10:00:00")})
 			}
 			c.change = func(f *fixture, a, cl []*Task) ([]*Task, []*Task) {
-				f.Groups = func(asker.Asker) []string { return []string{"garden", "yard", "orchard"} }
+				f.inGroups([]string{"garden", "yard", "orchard"})
 				if moves {
 					moveTo(a, cl, "o1", orchard, "")
 				}

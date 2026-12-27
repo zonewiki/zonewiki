@@ -46,7 +46,7 @@ var heldFoldersNot = map[string]string{
 	"internal/semantic":          "indexes everything, knowing no wiki and no asker; the wiki's search cuts each answer to the asker's set",
 	"internal/settingsfile":      "the settings file's format; who is who is people's",
 	"internal/sqlitestore":       "built only with the tag sqlitestore, which the typed guards don't read; it imports of Zonewiki the storage interface, pagefiles (which reads no file) and textdiff, answers what is there under the name rules the wiki hands it, and nothing but its tests opens it",
-	"internal/taskfiles":         "the task files and their lock; a read given an Asker is filtered by it (the Owners hook); its Everyone and the reads that ask no one (Every, Find, OpenOf, OwnerTasksStrict, Archives, Unfiled; EveryOwner, Files, IDsLocked) read every owner's tasks, or names, files and ids, and so do PlanFiledLocked (a list rename's filing of its owner's tasks) and its Look, TaskIn, ReadStrict, ReadLenient and PlanFilesLocked, which read a file by its path; each use held by TestOnlyTheseReadEveryonesTasks; a read of an owner the caller names (ReadLists) is the caller's to ask",
+	"internal/taskfiles":         "the task files and their lock; a read given an Asker is filtered by it (the Places hook); its Everyone and the reads that ask no one (Every, Find, OpenOf, OwnerTasksStrict, Archives, Unfiled; EveryOwner, Files, IDsLocked) read every owner's tasks, or names, files and ids, and so do PlanFiledLocked (a list rename's filing of its owner's tasks) and its Look, TaskIn, ReadStrict, ReadLenient and PlanFilesLocked, which read a file by its path; each use held by TestOnlyTheseReadEveryonesTasks; a read of an owner the caller names (ReadLists) is the caller's to ask",
 	"internal/taskmodel":         "a task's fields and file format; knows no users",
 	"internal/textdiff":          "a pure diff of two texts it is handed; it says nothing to a person and reads no file",
 	"internal/textmerge":         "a pure three-way merge of three texts it is handed; it says nothing to a person and reads no file",
@@ -180,7 +180,7 @@ var heldFoldersNotReach = map[string]string{
 	"internal/storage/storagetest internal/people": "the stores' contract tests, not the server's code",
 	"internal/storage/storagetest internal/place":  "the stores' contract tests, not the server's code",
 
-	"internal/taskfiles internal/asker":          "its reads take an Asker and keep to what the Owners hook gives it; its reads that ask no one are held by TestOnlyTheseReadEveryonesTasks",
+	"internal/taskfiles internal/asker":          "its reads take an Asker and keep to what the Places hook gives it; its reads that ask no one are held by TestOnlyTheseReadEveryonesTasks",
 	"internal/wiki/wikitest internal/asker":      "the tests' wiki, not the server's code",
 	"internal/probetest internal/asker":          "the tests' probe's askers (bob, alice narrowed), not the server's code",
 	"internal/layouttest internal/asker":         "the tests' spelling of the layout's paths, through place, not the server's code",

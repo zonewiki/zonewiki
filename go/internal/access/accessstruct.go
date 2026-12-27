@@ -21,7 +21,6 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
-	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -159,13 +158,10 @@ func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(mo
 		Folder:       func(owner Owner) string { return place.OwnerFolder(owner) },
 		FolderOwner:  func(folder string) (Owner, bool) { return taskFolderOwner()(folder) },
 		Users:        func() []string { return tasksyntax.SortedKeys(ac.Settings().Users) },
-		Private:      ac.HasPrivate,
-		NoTasks:      func(user Asker) bool { return user.Name == store.Visitor }, // Asker "" is Zonewiki itself and passes on purpose; doors hand only accounts or the visitor
-		Shared:       func(user Asker) bool { return ac.SeesTasksAt(user, ac.OwnerPlace(taskmodel.SharedOwner())) },
+		Places:       ac.taskPlaces,
 		MayWrite:     ac.MayWriteTaskFiles,
-		Groups:       ac.TaskSpaces,
-		Spaces:       ac.TaskPrivateSpaces,
 		EverySpace:   ac.EveryPrivateSpace,
+		EveryGroup:   ac.everyTaskSpace,
 		ClosedSpaces: ac.closedTaskSpaces,
 		Land:         ac.commitTasks,
 		CatchUp:      catchUp,

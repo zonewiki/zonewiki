@@ -11,7 +11,7 @@
 // else. Everything that asks who sees a place, whose it is, which places
 // are an asker's and who a place's people are is built on it: Sees, Own,
 // Theirs, HasPrivate, LacksPrivate, SpacePlaces, SpacesFor, SpacesWritten,
-// TaskSpaces, TaskPrivateSpaces, PlaceSeers, Losers, ListMembers. Within
+// taskPlaces, PlaceSeers, Losers, ListMembers. Within
 // is the other question, about every reader a place has or comes to have.
 //
 // Who is in a group is the settings' fact about people (MemberOf, GroupsOf,
@@ -31,7 +31,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -137,8 +137,8 @@ func (ac *Access) Members(p place.Place) (list people.MemberList, ok bool) {
 // (listedAs), so nobody sees a closed space's. Everything
 // that asks who sees a place, whose it is, which places are an asker's and
 // who a place's people are is built on this (sees, own, theirs, inSpace,
-// SpacePlaces, SpacesFor, HasPrivate, LacksPrivate, TaskSpaces,
-// TaskPrivateSpaces; PlaceSeers, Losers, ListMembers), so the rule is said
+// SpacePlaces, SpacesFor, HasPrivate, LacksPrivate, taskPlaces;
+// PlaceSeers, Losers, ListMembers), so the rule is said
 // once.
 //
 // Who had an account as their request was let in and can't sign in any more
@@ -403,7 +403,7 @@ func (ac *Access) spacePlaces(user Asker, closed bool) []place.Place {
 }
 
 // spacePlacesIn: spacePlaces under the settings s, which the task store
-// asks under the request's own (TaskSpaces).
+// asks under the request's own (taskPlaces).
 func (ac *Access) spacePlacesIn(s *people.Settings, user Asker, closed bool) []place.Place {
 	var out []place.Place
 	for _, name := range s.Spaces().SpacesNaming(user.Name, s.GroupsOf(user.Name), s.Users[user.Name] != nil, s.IsAdmin(user.Name)) {
@@ -563,37 +563,67 @@ func (ac *Access) folderTargets(user Asker) []FolderTarget {
 	return out
 }
 
-// TaskSpaces: the made spaces whose lists and tasks user reads and writes
-// (the task store's Groups): those whose places are theirs (SpacesFor),
-// under the settings user is asked under (SettingsUnder: a space made earlier
-// in the request is among them); for Zonewiki itself (taskfiles.Everyone)
-// every space there is a file of and every group the settings name, whose
-// folder may hold a list that no one sees (its words are still hidden from
-// everyone: HideCommitNames).
-func (ac *Access) TaskSpaces(user Asker) []string {
+// taskPlaces: whose lists and tasks user reads and writes (the task store's
+// Places): the shared ones where they see the main space's (SeesTasksAt),
+// their own (HasPrivate), their private spaces' A–Z and their made spaces'
+// A–Z, all under one set of settings (SettingsUnder), so a change of them
+// between two of the questions mixes none. None for a visitor, who sees no
+// task; an Asker "" is Zonewiki itself and passes on purpose: doors hand
+// only accounts or the visitor.
+// untold: a place of theirs may be missing, as a file that would say so
+// can't be read (LeavesOut), of the places their connection was given; of
+// the made spaces' only for who has an account, as those take in no one
+// else. Never for who lost theirs (accountLost), who has none.
+func (ac *Access) taskPlaces(user Asker) (owners []Owner, untold bool) {
+	if user.Name == store.Visitor {
+		return nil, false
+	}
 	s := ac.SettingsUnder(user)
-	if user.Name == taskfiles.Everyone.Name {
-		all := append(s.Spaces().Names(), KnownGroups(s)...)
-		slices.Sort(all)
-		return slices.Compact(all)
+	user.Under = s
+	if ac.SeesTasksAt(user, ac.OwnerPlace(taskmodel.SharedOwner())) {
+		owners = append(owners, taskmodel.SharedOwner())
 	}
-	var out []string
+	if ac.HasPrivate(user) {
+		owners = append(owners, taskmodel.UserOwner(user.Name))
+	}
+	for _, name := range ac.taskPrivateSpaces(user) {
+		owners = append(owners, taskmodel.PrivateSpaceOwner(user.Name, name))
+	}
 	for _, p := range ac.spacePlacesIn(s, user, false) {
-		out = append(out, p.Name)
+		owners = append(owners, taskmodel.SpaceOwner(p.Name))
 	}
-	return out
+	return owners, !accountLost(s, user) && s.Spaces().LeavesOut(user.Name, func(p place.Place) bool {
+		switch p.Kind {
+		case place.OfUser:
+			return ac.givenPrivate(user)
+		case place.OfSpace:
+			return limitReaches(p, user) && ac.hasAccount(user)
+		}
+		return limitReaches(p, user)
+	})
 }
 
-// TaskPrivateSpaces: the private spaces whose lists and tasks user reads
-// and writes (the task store's Spaces): those whose file is there
+// taskPrivateSpaces: the private spaces whose lists and tasks user reads
+// and writes (taskPlaces): those whose file is there
 // and read under the settings user is asked under (SettingsUnder), while they
 // have their Private (givenPrivate: none to a connection not given it, a
 // visitor, Zonewiki itself).
-func (ac *Access) TaskPrivateSpaces(user Asker) []string {
+func (ac *Access) taskPrivateSpaces(user Asker) []string {
 	if !ac.givenPrivate(user) {
 		return nil
 	}
 	return ac.SettingsUnder(user).Spaces().PrivateNames(user.Name)
+}
+
+// everyTaskSpace: every space there is a file of and every group the
+// settings name, A–Z, for Zonewiki itself (the task store's EveryGroup):
+// a group's folder may hold a list that no one sees (its words are still
+// hidden from everyone: HideCommitNames).
+func (ac *Access) everyTaskSpace() []string {
+	s := ac.Settings()
+	all := append(s.Spaces().Names(), KnownGroups(s)...)
+	slices.Sort(all)
+	return slices.Compact(all)
 }
 
 // EveryPrivateSpace: the private spaces of the user name whose file is
@@ -841,7 +871,7 @@ func (ac *Access) ownSpaceGone(p place.Place, user Asker) bool {
 
 // HasPrivate: user has a private place (PrivateFolder) and it is there for
 // them (Own): whose private pages, notes, lists and tasks are read
-// and made (the task store's Private, a user's own registry of lists).
+// and made (taskPlaces, a user's own registry of lists).
 func (ac *Access) HasPrivate(user Asker) bool {
 	return ac.PrivateFolder(user) != "" && ac.Own(place.Place{Kind: place.OfUser, Name: user.Name}, user)
 }

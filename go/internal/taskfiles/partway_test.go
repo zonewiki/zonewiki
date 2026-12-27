@@ -267,7 +267,7 @@ var errStopped = errors.New("stopped")
 func (c partCase) run(t *testing.T, all bool, k int, stop partStop) partRun {
 	t.Helper()
 	f := newStore(t, "alice")
-	f.Groups = func(asker.Asker) []string { return []string{"garden", "yard"} }
+	f.inGroups([]string{"garden", "yard"})
 	open, closed := partSeed()
 	for id, at := range c.made {
 		pick(open, closed, id).CreatedAt = at

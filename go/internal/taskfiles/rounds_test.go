@@ -76,7 +76,7 @@ func benchWiki(b *testing.B) (*fixture, string) {
 	for g := range 30 {
 		groups = append(groups, fmt.Sprintf("g%02d", g))
 	}
-	f.Groups = func(asker.Asker) []string { return groups }
+	f.inGroups(groups)
 	f.Folder = keptIn
 	var first string
 	for _, o := range append([]Owner{taskmodel.SharedOwner()}, func() (out []Owner) {

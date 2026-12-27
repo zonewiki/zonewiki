@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/place"
 )
 
 func TestSpaceBookUnreadableNamesEachFile(t *testing.T) {
@@ -31,8 +32,26 @@ func TestSpaceBookUnreadableNamesEachFile(t *testing.T) {
 		t.Cleanup(func() { os.Chmod(filepath.Join(dir, "~bob"), 0o700) })
 		want = append(want, ".zone/spaces/~bob")
 	}
-	if got := LoadSpaceBook(dir, nil).Unreadable(); !slices.Equal(got, want) {
+	book := LoadSpaceBook(dir, nil)
+	if got := book.Unreadable(); !slices.Equal(got, want) {
 		t.Errorf("Unreadable %q, want %q", got, want)
+	}
+	// Whose places it may leave out for them (LeavesOut), each reached alone.
+	journal := place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
+	for _, c := range []struct {
+		user string
+		p    place.Place
+		want bool
+	}{{"alice", spaceOf("dev"), true}, {"alice", spaceOf("ops"), false}, {"alice", place.Everyone(), true}, {"alice", journal, true},
+		{"alice", userOf("alice"), false}, {"bob", journal, false}, {"bob", userOf("bob"), os.Geteuid() != 0}} {
+		reaches := func(p place.Place) bool { return p == c.p }
+		if got := book.LeavesOut(c.user, reaches); got != c.want {
+			t.Errorf("LeavesOut(%s) reaching %+v: %v, want %v", c.user, c.p, got, c.want)
+		}
+		going := book.WithGoing(map[place.Place]string{c.p: "1"})
+		if got := going.LeavesOut(c.user, reaches); got != (c.want && c.p == userOf("bob")) {
+			t.Errorf("LeavesOut(%s) reaching %+v, which goes: %v", c.user, c.p, got)
+		}
 	}
 	if got := LoadSpaceBook(filepath.Join(dir, "ops"), nil).Unreadable(); !slices.Equal(got, []string{".zone/spaces"}) {
 		t.Errorf("a spaces' folder that is a file: Unreadable %q, want .zone/spaces", got)
@@ -48,6 +67,9 @@ func TestSpaceBookUnreadableNamesEachFile(t *testing.T) {
 		t.Errorf("a spaces' folder that is a link leading nowhere: Unreadable %q, all %v, want .zone/spaces", away.Unreadable(), all)
 	}
 	var none *spaceBook
+	if nowhere := func(place.Place) bool { return false }; !away.LeavesOut("alice", nowhere) || !none.LeavesOut("alice", nowhere) {
+		t.Error("a spaces' folder that can't be listed, or no book: LeavesOut says every place is told")
+	}
 	if got := none.Unreadable(); got != nil {
 		t.Errorf("no book: Unreadable %q, want none", got)
 	}

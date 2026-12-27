@@ -3,6 +3,7 @@ package access
 import (
 	"cmp"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
@@ -71,7 +72,9 @@ func TestWhoseTasksAnAskerHas(t *testing.T) {
 }
 
 // Whose tasks an asker has while a space's file can't be read, or a space
-// has ended: the places that are left, in the same order.
+// has ended: the places that are left, in the same order, and untold where
+// one of theirs may be missing for a file that can't be read, never for a
+// place that couldn't be theirs or is known to be no one's.
 func TestWhoseTasksAnAskerHasBesideABrokenPlace(t *testing.T) {
 	t.Parallel()
 	alice, dev := AsUser("alice"), SpacePlace("dev")
@@ -101,44 +104,55 @@ func TestWhoseTasksAnAskerHasBesideABrokenPlace(t *testing.T) {
 		change func(*testing.T, *Access)
 		user   Asker
 		want   string
+		untold bool
 	}{
-		{"healthy", func(*testing.T, *Access) {}, alice, all},
-		{"the spaces' folder a dead link", link(""), alice, "alice"},
-		{"the spaces' folder a dead link, a visitor", link(""), AsUser(store.Visitor), ""},
-		{"her made space's file broken", text("dev", bad), alice, "shared alice alice/attic alice/journal @handbook @ops @product"},
-		{"her made space's file a link", link("dev"), alice, "shared alice alice/attic alice/journal @handbook @ops @product"},
-		{"a made space's file broken she wasn't in", text("design", bad), alice, all},
-		{"a made space's file broken, Zonewiki itself", text("dev", bad), Asker{}, "shared"},
-		{"a made space's file broken, no user of the wiki", text("dev", bad), AsUser("stranger"), "shared stranger"},
-		{"a made space's file broken, a lost account", text("dev", bad), lost, ""},
-		{"a made space's file broken, a visitor", text("dev", bad), AsUser(store.Visitor), ""},
-		{"a made space's file broken, a connection not given it", text("dev", bad), alice.WithSpaces([]string{"main", "ops"}), "shared alice alice/attic alice/journal @ops"},
-		{"the main space's file broken", text("main", bad), alice, "alice alice/attic alice/journal @dev @handbook @ops @product"},
-		{"the main space's file a link", link("main"), alice, "alice alice/attic alice/journal @dev @handbook @ops @product"},
-		{"the main space's file broken, Zonewiki itself", text("main", bad), Asker{}, ""},
-		{"the main space's file broken, a connection not given it", text("main", bad), alice.WithSpaces([]string{"dev"}), "alice alice/attic alice/journal @dev"},
-		{"her folder of private spaces a link", link("~alice"), alice, "shared alice @dev @handbook @ops @product"},
-		{"her folder of private spaces a link, her home going", goes(place.Place{Kind: place.OfUser, Name: "alice"}, link("~alice")), alice, "shared @dev @handbook @ops @product"},
-		{"her folder of private spaces a link, without Private", link("~alice"), noPrivate, "shared @dev @handbook @ops @product"},
-		{"her private space's file broken", text("~alice/journal", bad), alice, "shared alice alice/attic @dev @handbook @ops @product"},
-		{"her private space's file a link", link("~alice/journal"), alice, "shared alice alice/attic @dev @handbook @ops @product"},
-		{"her private space's file broken, without Private", text("~alice/journal", bad), noPrivate, "shared @dev @handbook @ops @product"},
-		{"another user's private space's file broken", text("~bob/plans", bad), alice, all},
-		{"another user's folder of private spaces a link", link("~bob"), alice, all},
-		{"an ended space", text("dev", "members = @dev:writes\nended = yes\n"), alice, "shared alice alice/attic alice/journal @handbook @ops @product"},
-		{"an erased space", text("dev", "ended = erased\n"), alice, "shared alice alice/attic alice/journal @handbook @ops @product"},
-		{"an archived space", text("dev", "members = @dev:writes\narchived = yes\n"), alice, all},
-		{"an ended private space", text("~alice/journal", "title = Journal\nended = yes\n"), alice, "shared alice alice/attic @dev @handbook @ops @product"},
-		{"a going space's file broken", goes(dev, text("dev", bad)), alice, "shared alice alice/attic alice/journal @handbook @ops @product"},
-		{"a going space's file a link", goes(dev, link("dev")), alice, "shared alice alice/attic alice/journal @handbook @ops @product"},
-		{"a going private space's file broken", goes(journal, text("~alice/journal", bad)), alice, "shared alice alice/attic @dev @handbook @ops @product"},
+		{"healthy", func(*testing.T, *Access) {}, alice, all, false},
+		{"the spaces' folder a dead link", link(""), alice, "alice", true},
+		{"the spaces' folder a dead link, a visitor", link(""), AsUser(store.Visitor), "", false},
+		{"her made space's file broken", text("dev", bad), alice, "shared alice alice/attic alice/journal @handbook @ops @product", true},
+		{"her made space's file a link", link("dev"), alice, "shared alice alice/attic alice/journal @handbook @ops @product", true},
+		{"a made space's file broken she wasn't in", text("design", bad), alice, all, true},
+		{"a made space's file broken, Zonewiki itself", text("dev", bad), Asker{}, "shared", false},
+		{"a made space's file broken, no user of the wiki", text("dev", bad), AsUser("stranger"), "shared stranger", false},
+		{"a made space's file broken, a lost account", text("dev", bad), lost, "", false},
+		{"a made space's file broken, a visitor", text("dev", bad), AsUser(store.Visitor), "", false},
+		{"a made space's file broken, a connection not given it", text("dev", bad), alice.WithSpaces([]string{"main", "ops"}), "shared alice alice/attic alice/journal @ops", false},
+		{"the main space's file broken", text("main", bad), alice, "alice alice/attic alice/journal @dev @handbook @ops @product", true},
+		{"the main space's file a link", link("main"), alice, "alice alice/attic alice/journal @dev @handbook @ops @product", true},
+		{"the main space's file broken, Zonewiki itself", text("main", bad), Asker{}, "", true},
+		{"the main space's file broken, a lost account", text("main", bad), lost, "", false},
+		{"the main space's file broken, a connection not given it", text("main", bad), alice.WithSpaces([]string{"dev"}), "alice alice/attic alice/journal @dev", false},
+		{"her folder of private spaces a link", link("~alice"), alice, "shared alice @dev @handbook @ops @product", true},
+		{"her folder of private spaces a link, her home going", goes(place.Place{Kind: place.OfUser, Name: "alice"}, link("~alice")), alice, "shared @dev @handbook @ops @product", true},
+		{"her folder of private spaces a link, without Private", link("~alice"), noPrivate, "shared @dev @handbook @ops @product", false},
+		{"her private space's file broken", text("~alice/journal", bad), alice, "shared alice alice/attic @dev @handbook @ops @product", true},
+		{"her private space's file a link", link("~alice/journal"), alice, "shared alice alice/attic @dev @handbook @ops @product", true},
+		{"her private space's file broken, without Private", text("~alice/journal", bad), noPrivate, "shared @dev @handbook @ops @product", false},
+		{"another user's private space's file broken", text("~bob/plans", bad), alice, all, false},
+		{"another user's folder of private spaces a link", link("~bob"), alice, all, false},
+		{"an ended space", text("dev", "members = @dev:writes\nended = yes\n"), alice, "shared alice alice/attic alice/journal @handbook @ops @product", false},
+		{"an erased space", text("dev", "ended = erased\n"), alice, "shared alice alice/attic alice/journal @handbook @ops @product", false},
+		{"an archived space", text("dev", "members = @dev:writes\narchived = yes\n"), alice, all, false},
+		{"an ended private space", text("~alice/journal", "title = Journal\nended = yes\n"), alice, "shared alice alice/attic @dev @handbook @ops @product", false},
+		{"a going space's file broken", goes(dev, text("dev", bad)), alice, "shared alice alice/attic alice/journal @handbook @ops @product", false},
+		{"a going space's file a link", goes(dev, link("dev")), alice, "shared alice alice/attic alice/journal @handbook @ops @product", false},
+		{"a going private space's file broken", goes(journal, text("~alice/journal", bad)), alice, "shared alice alice/attic @dev @handbook @ops @product", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			ac, _ := taskPlacesWiki(t)
+			before, healthy := c.user, ac.Settings()
+			owners, _ := ac.taskPlaces(c.user)
 			c.change(t, ac)
 			if got := taskPlacesText(ac.TaskFiles.Owners(c.user)); got != c.want {
 				t.Errorf("%q, want %q", got, c.want)
+			}
+			if _, untold := ac.taskPlaces(c.user); untold != c.untold {
+				t.Errorf("untold %v, want %v", untold, c.untold)
+			}
+			before.Under = healthy
+			if got, untold := ac.taskPlaces(before); untold || !slices.Equal(got, owners) {
+				t.Errorf("under the settings before: %q, untold %v; want %q", got, untold, owners)
 			}
 		})
 	}

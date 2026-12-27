@@ -465,7 +465,7 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 }
 
 // taskfiles.Everyone is Zonewiki itself as an asker: it reads every
-// owner's tasks, whatever the Owners hook would let a user read. It is used
+// owner's tasks, whatever the Places hook would let a user read. It is used
 // where an answer is about all tasks and never shown to a reader as theirs
 // (a cache key, Zonewiki's own spaces), in the functions of today, and
 // nowhere else. taskfiles isn't a package held (held()), so it is matched
@@ -483,7 +483,6 @@ func TestAWriteIsAskedWithItsOwnPlace(t *testing.T) {
 // run time, or of named constants, is out of the guard's reach.
 func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 	today := map[string]int{
-		"internal/access/membership.go TaskSpaces":     1, // Zonewiki's own: every space
 		"internal/access/spacelists.go spaceListsLook": 1, // a cache key of every list's mtime
 		"internal/tasks/taskrecords.go walkTasks":      1, // a cache key of every list's mtime
 	}

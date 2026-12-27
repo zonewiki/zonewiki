@@ -118,7 +118,7 @@ func TestWhoIsInAPlace(t *testing.T) {
 			"alice's, that only reads":            "everyone alice dev product ops", // reading is not narrowed by what it may write
 			"vera's, with no group":               "everyone",
 			"carol's, without her private place":  "",
-			"the task store's every reader":       "everyone", // a member of nothing: it reads every owner's files by TaskSpaces, not by a place
+			"the task store's every reader":       "everyone", // a member of nothing: it reads every owner's files by EveryOwner, not by a place
 			"alice's, read-only with ops, no own": "everyone ops",
 			"alice's, with dev, not the main one": "alice dev", // the main space is a space a limit names, main
 			"alice's, with no space at all":       "",
@@ -297,9 +297,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 				t.Errorf("users %v, %s: HasPrivate %v, LacksPrivate %v, in their own %v", users, name, ac.HasPrivate(user), ac.LacksPrivate(user), own)
 			}
 			// The owners whose task files the store reads for them: the shared
-			// ones where they are in the main space, their own, their groups'
-			// (Zonewiki itself, as the store's every reader, is told every
-			// group there is).
+			// ones where they are in the main space, their own, their groups'.
 			want := []Owner{taskmodel.SharedOwner()}
 			if user.Name == store.Visitor || !ac.Member(place.Everyone(), user).In() {
 				want = nil
@@ -309,9 +307,6 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 			}
 			for _, g := range groups {
 				want = append(want, taskmodel.SpaceOwner(g))
-			}
-			if user.Name == taskfiles.Everyone.Name && users {
-				want = []Owner{taskmodel.SharedOwner(), taskmodel.UserOwner(user.Name), taskmodel.SpaceOwner("design"), taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("old"), taskmodel.SpaceOwner("ops"), taskmodel.SpaceOwner("product")}
 			}
 			if got := ac.TaskFiles.Owners(user); !slices.Equal(got, want) {
 				t.Errorf("users %v, %s: the store reads %q, want %q", users, name, got, want)

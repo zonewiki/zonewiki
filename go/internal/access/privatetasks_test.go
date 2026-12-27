@@ -162,22 +162,6 @@ func TestAPrivateSpaceWithoutItsFileHasNoTasks(t *testing.T) {
 	}
 }
 
-// A made space whose file is written is an owner at once, not under the
-// settings from before (Groups under the settings asked under).
-func TestASpaceMadeIsAnOwnerAtOnce(t *testing.T) {
-	t.Parallel()
-	ac := spacesWiki(t)
-	under := AsUser("alice")
-	under.Under = ac.Settings()
-	writeSpaceFile(t, ac, "garden", "members = alice:owns\n")
-	if !slices.Contains(ac.TaskFiles.Owners(AsUser("alice")), taskmodel.SpaceOwner("garden")) {
-		t.Error("garden, just made, hasn't its tasks")
-	}
-	if slices.Contains(ac.TaskFiles.Owners(under), taskmodel.SpaceOwner("garden")) {
-		t.Error("garden is there under the settings from before")
-	}
-}
-
 func ptr[T any](v T) *T { return &v }
 
 // The task files of every owner the task store reads for anyone (the main

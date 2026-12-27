@@ -100,6 +100,36 @@ func (b *spaceBook) MadeUnread() (names []string, all bool) {
 	return names, false
 }
 
+// LeavesOut: a place of user's may be missing from what the book says is
+// theirs, as a file that would say so can't be read: the spaces' folder
+// can't be listed, or there is no book; or, of the places reaches lets
+// through, user's folder of private spaces' files can't be listed, or the
+// file of one of those, of a made space or of the main space is Broken,
+// can't be looked at or is a link. Not a place whose deletion for good is
+// certain (goes), which is no one's whatever its file says.
+func (b *spaceBook) LeavesOut(user string, reaches func(place.Place) bool) bool {
+	made, all := b.MadeUnread()
+	if all {
+		return true
+	}
+	out := func(p place.Place) bool { return !b.goes(p) && reaches(p) }
+	for _, name := range made {
+		if out(place.Place{Kind: place.OfSpace, Name: name}) {
+			return true
+		}
+	}
+	if (b.unread.spaces[place.MainSpaceFile] != "" || b.main != nil && b.main.Broken != "") && out(place.Everyone()) {
+		return true
+	}
+	for name, k := range b.private[user] {
+		if k.Broken != "" && out(place.Place{Kind: place.OfUser, Name: user, Space: name}) {
+			return true
+		}
+	}
+	// Whether their home goes says nothing of the spaces beside it.
+	return b.unread.users[user] && reaches(place.Place{Kind: place.OfUser, Name: user})
+}
+
 // PrivateFiles: the names of user's private spaces with a file, the closed
 // ones and those whose file can't be read too, A–Z; unread where the
 // user's files, or the spaces' folder, can't be listed, or there is no

@@ -185,7 +185,7 @@ func TestARequestRunningAcrossItsUsersEndReadsNothing(t *testing.T) {
 			ac, main := sinceWiki(t, "", "bob:writes"), place.Everyone()
 			writeSpaceFile(t, ac, "~bob/journal", "title = Journal\n")
 			private := func(user Asker) []int { // what lists his private spaces, counted
-				return []int{len(ac.PrivateSpaces(user)), len(ac.TaskPrivateSpaces(user)), len(ac.PrivatePlaces(user))}
+				return []int{len(ac.PrivateSpaces(user)), len(ac.taskPrivateSpaces(user)), len(ac.PrivatePlaces(user))}
 			}
 			if n := private(AsUser("bob")); slices.Contains(n, 0) {
 				t.Fatalf("bob has no private space before the change: %v", n)

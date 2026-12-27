@@ -21,7 +21,7 @@ import (
 func unlistedStore(t *testing.T, hand func(t *testing.T, f *fixture)) (*fixture, map[string]string) {
 	t.Helper()
 	f := newStore(t, "alice")
-	f.Groups = func(asker.Asker) []string { return []string{"garden", "yard"} }
+	f.inGroups([]string{"garden", "yard"})
 	open, closed := partSeed()
 	f.write(t, "alice", open, closed, "Make")
 	files := f.look(t).bytes

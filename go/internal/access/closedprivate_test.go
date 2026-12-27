@@ -53,7 +53,7 @@ func closedPrivateDoors(ac *Access, user Asker) (open []string) {
 	say("task", ac.CanSeeTask(user, &Task{ID: "j1", Owner: owner}))
 	say("list", ac.CanSeeList(user, tasksyntax.ListInfo{Owner: owner, Name: "attic"}))
 	say("put", ac.MayPutAt(user, owner) == nil)
-	say("task spaces", len(ac.TaskPrivateSpaces(user)) > 0 || slices.Contains(ac.TaskFiles.Owners(user), owner) || slices.Contains(ac.OwnersWritten(user), owner))
+	say("task spaces", len(ac.taskPrivateSpaces(user)) > 0 || slices.Contains(ac.TaskFiles.Owners(user), owner) || slices.Contains(ac.OwnersWritten(user), owner))
 	say("spaces", len(ac.PrivateSpaces(user)) > 0 || ac.PrivateSpaceTitle(user, "journal") != "" || len(ac.PrivatePlaces(user)) > 1)
 	say("new page", strings.Contains(ac.privateOffered(user, "private:journal"), "journal"))
 	say("message", strings.Contains(ac.HideCommitNames(user, hidePrivateNamesCommit, "Write ~/alice/journal/day, https://h/uploads/~alice/journal/a", nil), "journal"))

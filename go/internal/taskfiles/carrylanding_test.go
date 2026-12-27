@@ -14,7 +14,7 @@ import (
 func TestACarryThatCantSayWhatGoesRefusesTheWrite(t *testing.T) {
 	t.Parallel()
 	f := newStore(t, "alice")
-	f.Groups = func(asker.Asker) []string { return []string{"garden", "yard"} }
+	f.inGroups([]string{"garden", "yard"})
 	open, closed := partSeed()
 	f.write(t, "alice", open, closed, "Make")
 	unlisted := errors.New("the folder can't all be listed")

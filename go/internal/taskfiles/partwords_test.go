@@ -91,7 +91,7 @@ func TestAMadeInPartAnswerCommitsTheRegistryWithItsPartWords(t *testing.T) {
 // registry alone (landTasks) with the write's PartWords.
 func TestACarryRefusedBeforeAnythingMovedCommitsTheRegistryWithItsPartWords(t *testing.T) {
 	f := newStore(t, "alice")
-	f.Groups = func(asker.Asker) []string { return []string{"garden", "yard"} }
+	f.inGroups([]string{"garden", "yard"})
 	open, closed := partSeed()
 	f.write(t, "alice", open, closed, "Make")
 	f.put(t, "main/_tasks/lists.json", "[]\n")

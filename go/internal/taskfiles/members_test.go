@@ -15,12 +15,7 @@ import (
 func groupsStore(t *testing.T) *fixture {
 	t.Helper()
 	f := newStore(t, "alice", "bob", "carol")
-	f.Groups = func(asks asker.Asker) []string {
-		if asks.Name == Everyone.Name || asks.Name == "alice" || asks.Name == "carol" {
-			return []string{"ops"}
-		}
-		return nil
-	}
+	f.inGroups([]string{"ops"}, "alice", "carol")
 	ops := taskmodel.SpaceOwner("ops")
 	f.Lock()
 	if _, err := pendingListsLanded(f.Store, taskmodel.SharedOwner(), &Registry{Lists: []*List{{Name: "team"}}}); err != nil {

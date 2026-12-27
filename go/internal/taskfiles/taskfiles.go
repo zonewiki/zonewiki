@@ -102,32 +102,28 @@ type Store struct {
 	FolderOwner func(folder string) (owner Owner, ok bool)
 	// Users: the users who may have task files of their own, sorted.
 	Users func() []string
-	// Private: user has task files of their own (a user).
-	Private func(user asker.Asker) bool
-	// NoTasks: user sees no task at all (a public wiki's visitor); nil: no
-	// such user. Every read asks (Owners), so nothing above it can forget to.
-	NoTasks func(user asker.Asker) bool
+	// Places: whose task files user reads and writes, in the order they are
+	// read: the shared ones, their own, their private spaces' and their made
+	// spaces' (none: a public wiki's visitor). Every read and write of a
+	// user's asks, through Owners, so nothing above it can forget to.
+	// untold: a place of theirs may be missing from owners, as a file that
+	// would say so can't be read. Not told by it, and accepted: an entry of a
+	// space's members that can't be read, which takes in no one and is in the
+	// log, and what is gone: a space's file while its folder is there, or the
+	// folder of all of them, which a new wiki hasn't either. Has to be set: a
+	// nil one panics, never read as no places.
+	Places func(user asker.Asker) (owners []Owner, untold bool)
 	// MayWrite: nil when user may write the task files of each of owners
 	// (none: any task file at all), else why not (a viewer; one who only
 	// reads in an owner's space). Every write asks, so nothing above it can
 	// forget to: of the owners whose files it changes once it has planned
 	// them, before it writes any (mayWritePlanned). nil: nobody writes.
 	MayWrite func(user asker.Asker, owners ...Owner) error
-	// Shared: user reads and writes the shared lists and tasks (they are
-	// in the main space); nil: everyone does. Never asked for
-	// Everyone, which reads every owner's.
-	Shared func(user asker.Asker) bool
-	// Groups: the groups whose lists and tasks user reads and writes (they
-	// are in them: the group's place is theirs); for Everyone every group.
-	// nil: no groups. Every read and write of a user's asks, through Owners.
-	Groups func(user asker.Asker) []string
-	// Spaces: the private spaces of user's whose lists and tasks they read
-	// and write (taskmodel.PrivateSpaceOwner); nil: none. Never asked for
-	// Everyone, whose are EverySpace's.
-	Spaces func(user asker.Asker) []string
 	// EverySpace: every private space of the user name's, for EveryOwner;
 	// nil: none.
 	EverySpace func(name string) []string
+	// EveryGroup: every made space and group, for EveryOwner; nil: none.
+	EveryGroup func() []string
 	// ClosedSpaces: the owners every (EveryOwner's answer) leaves out whose task files are
 	// kept all the same (closed private spaces, and those whose file
 	// can't be read), for which ids are taken alone (IDsLocked,
@@ -444,45 +440,10 @@ func (s *Store) Release() {
 
 // ---- whose files ----
 
-// Owners: whose task files user reads and writes: the shared ones where
-// they read them (Shared) and their own and those of the groups they are
-// in.
+// Owners: whose task files user reads and writes (Places).
 func (s *Store) Owners(user asker.Asker) []Owner {
-	if s.NoTasks != nil && s.NoTasks(user) {
-		return nil
-	}
-	var out []Owner
-	if s.Shared == nil || user.Name == Everyone.Name || s.Shared(user) {
-		out = append(out, taskmodel.SharedOwner())
-	}
-	if s.Private(user) {
-		out = append(out, taskmodel.UserOwner(user.Name))
-	}
-	if s.Spaces != nil && user.Name != Everyone.Name {
-		out = append(out, spaceOwners(user.Name, s.Spaces(user))...)
-	}
-	return append(out, s.groupOwners(user)...)
-}
-
-// spaceOwners: the owners of the user name's private spaces spaces.
-func spaceOwners(name string, spaces []string) []Owner {
-	var out []Owner
-	for _, sp := range spaces {
-		out = append(out, taskmodel.PrivateSpaceOwner(name, sp))
-	}
-	return out
-}
-
-// groupOwners: the owners of the groups user reads and writes.
-func (s *Store) groupOwners(user asker.Asker) []Owner {
-	if s.Groups == nil {
-		return nil
-	}
-	var out []Owner
-	for _, g := range s.Groups(user) {
-		out = append(out, taskmodel.SpaceOwner(g))
-	}
-	return out
+	owners, _ := s.Places(user)
+	return owners
 }
 
 // EveryOwner: the owners of every task list, for what is done over all of
@@ -492,10 +453,17 @@ func (s *Store) EveryOwner() []Owner {
 	for _, u := range s.Users() {
 		out = append(out, taskmodel.UserOwner(u))
 		if s.EverySpace != nil {
-			out = append(out, spaceOwners(u, s.EverySpace(u))...)
+			for _, sp := range s.EverySpace(u) {
+				out = append(out, taskmodel.PrivateSpaceOwner(u, sp))
+			}
 		}
 	}
-	return append(out, s.groupOwners(Everyone)...)
+	if s.EveryGroup != nil {
+		for _, g := range s.EveryGroup() {
+			out = append(out, taskmodel.SpaceOwner(g))
+		}
+	}
+	return out
 }
 
 // eachOwner: the tasks list gives for each of owners, marked as theirs

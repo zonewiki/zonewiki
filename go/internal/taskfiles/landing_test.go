@@ -211,7 +211,7 @@ func TestAReaderInTheHeldViewsGapFindsEveryTask(t *testing.T) {
 // main space's March archive into garden's (the archive removed).
 func landingFaultWrite(t *testing.T, root string) error {
 	f := newStoreAt(t, root, "alice")
-	f.Groups = func(asker.Asker) []string { return []string{"garden"} }
+	f.inGroups([]string{"garden"})
 	f.Lock()
 	defer f.Unlock()
 	active, closed, err := f.ReadForWriteLocked(asker.User("alice"))
@@ -229,7 +229,7 @@ func landingFaultWrite(t *testing.T, root string) error {
 // garden's beds with g1 and g2.
 func landingFaultSeed(t *testing.T) *fixture {
 	f := newStore(t, "alice")
-	f.Groups = func(asker.Asker) []string { return []string{"garden"} }
+	f.inGroups([]string{"garden"})
 	f.write(t, "alice", []*Task{in("board", task("o1", taskmodel.SharedOwner(), "")), in("board", task("o2", taskmodel.SharedOwner(), "")), in("beds", task("g1", garden, "")), in("beds", task("g2", garden, ""))},
 		[]*Task{in("board", task("a1", taskmodel.SharedOwner(), "2026-03-04T09:00:00"))}, "Make")
 	return f

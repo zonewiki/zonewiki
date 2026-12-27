@@ -105,11 +105,11 @@ func searchRecordMaker(t testing.TB) func(id string, owner access.Owner, list st
 	return func(id string, owner access.Owner, list string) *tasks.TaskRecord {
 		t.Helper()
 		files := wk.TaskFiles
-		files.Users, files.Groups = func() []string { return nil }, func(access.Asker) []string { return nil }
+		files.Users, files.EveryGroup = func() []string { return nil }, func() []string { return nil }
 		if user, ok := owner.User(); ok {
 			files.Users = func() []string { return []string{user} }
 		} else if group, ok := owner.Group(); ok {
-			files.Groups = func(access.Asker) []string { return []string{group} }
+			files.EveryGroup = func() []string { return []string{group} }
 		}
 		files.Folder = func(o access.Owner) string {
 			if o == owner {

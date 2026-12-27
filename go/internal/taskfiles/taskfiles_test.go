@@ -37,11 +37,12 @@ func landedRels(l storage.Landing) []string {
 type fixture struct {
 	*Store
 	root    string
-	commits []string      // "user|message|file file": each landing's rels
-	lander  storage.Store // the store its landings go to (Land), read through
-	touched [][]string    // the tasks each commit named, by id
-	viewer  string        // who may not write
-	now     time.Time     // the clock
+	commits []string                   // "user|message|file file": each landing's rels
+	lander  storage.Store              // the store its landings go to (Land), read through
+	touched [][]string                 // the tasks each commit named, by id
+	viewer  string                     // who may not write
+	groups  func(user string) []string // the groups a user is in (inGroups)
+	now     time.Time                  // the clock
 }
 
 // rewrittenWords and archivedWords: the commit subjects the wiki gives
@@ -59,7 +60,7 @@ func newStore(t testing.TB, users ...string) *fixture {
 // newStoreAt: newStore on the folder root.
 func newStoreAt(t testing.TB, root string, users ...string) *fixture {
 	t.Helper()
-	f := &fixture{root: root, now: time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)}
+	f := &fixture{root: root, groups: func(string) []string { return nil }, now: time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)}
 	st := tasksFilesStore(t, f.root)
 	f.lander = st
 	f.Store = &Store{
@@ -68,7 +69,16 @@ func newStoreAt(t testing.TB, root string, users ...string) *fixture {
 		Folder:      keptIn,
 		FolderOwner: keeperOf,
 		Users:       func() []string { return users },
-		Private:     func(user asker.Asker) bool { return slices.Contains(users, user.Name) },
+		Places: func(user asker.Asker) ([]Owner, bool) {
+			owners := []Owner{taskmodel.SharedOwner()}
+			if slices.Contains(users, user.Name) {
+				owners = append(owners, taskmodel.UserOwner(user.Name))
+			}
+			for _, g := range f.groups(user.Name) {
+				owners = append(owners, taskmodel.SpaceOwner(g))
+			}
+			return owners, false
+		},
 		MayWrite: func(asks asker.Asker, _ ...Owner) error {
 			user := asks.Name
 			if user != "" && user == f.viewer {
@@ -84,6 +94,18 @@ func newStoreAt(t testing.TB, root string, users ...string) *fixture {
 		Now: func() time.Time { return f.now },
 	}
 	return f
+}
+
+// inGroups: the groups there are (EveryGroup), names, and who is in them:
+// users, or everyone where none is named.
+func (f *fixture) inGroups(names []string, users ...string) {
+	f.EveryGroup = func() []string { return names }
+	f.groups = func(user string) []string {
+		if len(users) > 0 && !slices.Contains(users, user) {
+			return nil
+		}
+		return names
+	}
 }
 
 // keptIn, keeperOf: where the fixture keeps an owner's files and whose a
@@ -875,21 +897,16 @@ func TestTouchesInNamesTheTasksOfThoseFiles(t *testing.T) {
 	}
 }
 
-// A user's private spaces are their owners too (Owners), not Everyone's;
-// every owner (EveryOwner) has each user's private spaces.
+// Every owner (EveryOwner): the shared one, each user, their private
+// spaces after them, and every group.
 func TestPrivateSpacesAreOwners(t *testing.T) {
 	f := newStore(t, "alice", "bob")
-	f.Spaces = func(user asker.Asker) []string { return map[string][]string{"alice": {"notes", "plans"}}[user.Name] }
-	f.EverySpace = func(user string) []string { return map[string][]string{"bob": {"home"}}[user] }
-	notes, plans := taskmodel.PrivateSpaceOwner("alice", "notes"), taskmodel.PrivateSpaceOwner("alice", "plans")
-	if got := f.Owners(asker.User("alice")); !slices.Equal(got, []Owner{taskmodel.SharedOwner(), taskmodel.UserOwner("alice"), notes, plans}) {
-		t.Errorf("alice's owners: %v", got)
-	}
-	if got := f.Owners(Everyone); slices.Contains(got, notes) {
-		t.Errorf("Everyone's owners: %v, want no private space", got)
-	}
-	if got := f.EveryOwner(); !slices.Contains(got, taskmodel.PrivateSpaceOwner("bob", "home")) {
-		t.Errorf("every owner: %v, want bob's space home", got)
+	f.EverySpace = func(user string) []string { return map[string][]string{"alice": {"notes", "plans"}}[user] }
+	f.EveryGroup = func() []string { return []string{"garden"} }
+	want := []Owner{taskmodel.SharedOwner(), taskmodel.UserOwner("alice"), taskmodel.PrivateSpaceOwner("alice", "notes"),
+		taskmodel.PrivateSpaceOwner("alice", "plans"), taskmodel.UserOwner("bob"), taskmodel.SpaceOwner("garden")}
+	if got := f.EveryOwner(); !slices.Equal(got, want) {
+		t.Errorf("every owner: %v, want %v", got, want)
 	}
 }
 

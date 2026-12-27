@@ -324,7 +324,7 @@ func TestTheSpacesOfAnAskerComeFromTheLists(t *testing.T) {
 		t.Errorf("in words: %q", got)
 	}
 	// Zonewiki itself reads the task files of every space and every group.
-	if got := ac.TaskSpaces(AsUser("\x00everyone")); !slices.Equal(got, []string{"board", "design", "dev", "handbook", "old", "ops", "product", "recipes"}) {
+	if got := ac.everyTaskSpace(); !slices.Equal(got, []string{"board", "design", "dev", "handbook", "old", "ops", "product", "recipes"}) {
 		t.Errorf("Zonewiki reads %v", got)
 	}
 }
