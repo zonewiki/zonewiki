@@ -6,7 +6,6 @@
 package store
 
 import (
-	"errors"
 	"os"
 	"syscall"
 )
@@ -24,18 +23,4 @@ func OwnFolder(path string) bool {
 		return false
 	}
 	return (sys.Uid == 0 || int(sys.Uid) == os.Geteuid()) && st.Mode().Perm()&0o002 == 0
-}
-
-// fileOwner: the uid that owns path (what it links to counts), or why it
-// can't be told.
-func fileOwner(path string) (uid int, err error) {
-	st, err := os.Stat(path)
-	if err != nil {
-		return 0, err
-	}
-	sys, ok := st.Sys().(*syscall.Stat_t)
-	if !ok {
-		return 0, errors.New("the system names no owner")
-	}
-	return int(sys.Uid), nil
 }

@@ -1,6 +1,6 @@
 // The committer Zonewiki gives a repository that has none (GiveCommitter).
 
-package store
+package spacerepo
 
 import (
 	"strings"

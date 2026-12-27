@@ -1199,7 +1199,7 @@ type Repo struct {
 	// (GIT_CEILING_DIRECTORIES) didn't stop that for a relative Dir, which
 	// git ignores in it, or one with a ':' in its path, where git splits
 	// it. For a call about another repository than Dir's own (the one a
-	// folder lies in: the start's outerRepo), one that makes it (a clone),
+	// folder lies in: the start's OuterRepo), one that makes it (a clone),
 	// or one that names it itself (--git-dir) and asks what git makes of
 	// it alone.
 	Find bool

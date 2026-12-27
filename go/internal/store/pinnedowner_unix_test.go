@@ -167,8 +167,10 @@ func TestAnUnreadableGitFileAnotherUserOwnsIsSaidTheirs(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 	mem := fmt.Sprintf("/proc/%d/mem", cmd.Process.Pid)
-	if uid, err := fileOwner(mem); err != nil || uid != pinnedOwnerOther {
-		t.Skipf("no /proc that says whose a process is: %d, %v", uid, err)
+	if fi, err := os.Stat(mem); err != nil {
+		t.Skipf("no /proc that says whose a process is: %v", err)
+	} else if sys, ok := fi.Sys().(*syscall.Stat_t); !ok || sys.Uid != pinnedOwnerOther {
+		t.Skip("no /proc that says whose a process is")
 	}
 	git := filepath.Join(gitStoreMain(st).dir(), ".git")
 	if err := os.RemoveAll(git); err != nil {

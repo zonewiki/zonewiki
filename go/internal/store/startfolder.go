@@ -45,7 +45,7 @@ const mainStore = storage.StoreKey(place.MainSpaceName)
 // one (no format file), which the start makes one, whose folder has a
 // .git at its root: no repository holds another, and git would take the
 // spaces' files for the root repository's (F13: each space's own check,
-// outerRepo, doesn't see it once the space has its .git). Said once, for
+// OuterRepo, doesn't see it once the space has its .git). Said once, for
 // the root; for a new one in rootRepoNoWiki's words. An error too where the format file or the .git can't be
 // looked at.
 // Open to main, whose commands ask whether they may go on: no page.

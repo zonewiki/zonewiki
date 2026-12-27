@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/spacerepo"
 	"zonewiki/internal/storage"
 )
 
@@ -70,7 +71,7 @@ func (st *Store) ClearLeftLocks(now time.Time) (cleared bool) {
 		if now.Sub(left.seen) <= time.Minute {
 			continue
 		}
-		info := LookAtLock(path)
+		info := spacerepo.LookAtLock(path)
 		if info != nil && st.unopenableErr(left.key) != nil {
 			continue
 		}
@@ -81,10 +82,10 @@ func (st *Store) ClearLeftLocks(now time.Time) (cleared bool) {
 		case storage.FileStamp(info) != left.as:
 			oplog.Logf("left %s: it isn't the lock found before, so a git is at work in the wiki's folder", path)
 		default:
-			gone = RemoveLock(path, "unchanged for a minute")
+			gone = spacerepo.RemoveLock(path, "unchanged for a minute")
 			cleared = cleared || gone
 		}
-		if r := (Repo{st.repoOf(left.key).gitRepo()}); gone && path == filepath.Join(r.GitDir(), ConfigLock) && st.unopenableErr(left.key) == nil {
+		if r := st.repoOf(left.key).gitRepo(); gone && path == filepath.Join(r.GitDir(), spacerepo.ConfigLock) && st.unopenableErr(left.key) == nil {
 			r.GiveCommitter()
 			cleared = true
 		}

@@ -149,7 +149,7 @@ func (r *repo) tendSetUp() {
 	if said := r.gitRepo().MendIndex(context.Background(), history.GitTimeout); said != "" {
 		oplog.Logf("%s", said)
 	}
-	Repo{r.gitRepo()}.GiveCommitter()
+	r.gitRepo().GiveCommitter()
 }
 
 // spacesReposError: why no repository is made at the wiki's root (the
@@ -270,7 +270,7 @@ func (r *repo) noRepositoryOf(data string) func() (bool, error) {
 // removeStaleLocks: Repo.RemoveStaleLocks, a lock left young noted for
 // ClearLeftLocks.
 func (r *repo) removeStaleLocks() {
-	Repo{r.gitRepo()}.RemoveStaleLocks(func(lock string, info fs.FileInfo) { r.st.leftLocks.leave(r.key, lock, info) })
+	r.gitRepo().RemoveStaleLocks(func(lock string, info fs.FileInfo) { r.st.leftLocks.leave(r.key, lock, info) })
 }
 
 // WikiFolderError: why Zonewiki doesn't use the wiki's folder (OuterRepo,
@@ -338,10 +338,10 @@ func (r *repo) folderError() error {
 		if err := r.spacesReposError(); err != nil {
 			return err
 		}
-		return Repo{r.gitRepo()}.OuterRepo()
+		return r.gitRepo().OuterRepo()
 	}
 	// The wiki's repository already, wherever it lies, if git takes it for one.
-	return Repo{r.gitRepo()}.Usable()
+	return r.gitRepo().Usable()
 }
 
 // OwnerError: an error when the wiki's folder, its .git, or the
@@ -360,7 +360,7 @@ func (r *repo) folderError() error {
 func (st *Store) OwnerError() error { return st.repoOf("").ownerError() }
 
 // ownerError: OwnerError of the repository's folder.
-func (r *repo) ownerError() error { return FolderOwnerError(r.dir()) }
+func (r *repo) ownerError() error { return spacerepo.FolderOwnerError(r.dir()) }
 
 // sayRemoteIgnored says in the log that git-remote (the settings file)
 // is ignored, where it is set: at the git store's start (GitSetup) and

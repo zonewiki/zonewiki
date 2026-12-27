@@ -3,7 +3,7 @@
 // whether git takes the one there (Usable), and whether its HEAD has a
 // commit (NoCommit).
 
-package store
+package spacerepo
 
 import (
 	"context"
@@ -18,11 +18,7 @@ import (
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/spacerepo"
 )
-
-// Repo: spacerepo.Repo, until this file is there too.
-type Repo struct{ spacerepo.Repo }
 
 // Usable: why git can't keep the history in the .git that is there, nil if
 // it can. An empty .git (an unmounted mount point) or a half-written one git

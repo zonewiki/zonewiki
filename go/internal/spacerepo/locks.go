@@ -1,7 +1,7 @@
 // The locks a stopped git left in a repository, removed once they are old
 // (RemoveStaleLocks).
 
-package store
+package spacerepo
 
 import (
 	"errors"

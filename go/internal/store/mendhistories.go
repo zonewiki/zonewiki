@@ -81,7 +81,7 @@ func (st *Store) mendHistories(limit time.Duration) {
 // time of its HEAD, as a copy put back may get the same inode. A save
 // writes no HEAD; a switch of the branch does, and costs one check.
 func (r *repo) gitID() (string, error) {
-	git := Repo{r.gitRepo()}.GitDir()
+	git := r.gitRepo().GitDir()
 	id, err := folderID(git)
 	if err != nil {
 		return "", err
@@ -157,7 +157,7 @@ func (r *repo) mendHistory(limit time.Duration) bool {
 	if said != "" {
 		oplog.Logf("%s", said)
 	}
-	return done && !Repo{r.gitRepo()}.NoCommit(ctx, limit)
+	return done && !r.gitRepo().NoCommit(ctx, limit)
 }
 
 // savedLandings: the note's lines as MendHistory takes them.
