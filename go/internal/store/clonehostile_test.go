@@ -6,9 +6,8 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
-
-	"zonewiki/internal/storage"
 )
 
 // The hostile clone tests (design-9 sections 4 and 9): what a client
@@ -27,10 +26,10 @@ func cloneHostileWant(id, caps string, lines ...string) string {
 
 // cloneHostilePack: ClonePack's answer to body and its error, the byte
 // count it gave checked against what it wrote.
-func cloneHostilePack(t *testing.T, st *Store, key storage.StoreKey, body string) (string, error) {
+func cloneHostilePack(t *testing.T, main cloneSpace, body string) (string, error) {
 	t.Helper()
 	var out bytes.Buffer
-	n, err := st.ClonePack(t.Context(), key, body, &out)
+	n, err := main.pack(t, body, &out)
 	if n != int64(out.Len()) {
 		t.Errorf("ClonePack gave %d bytes, wrote %d", n, out.Len())
 	}
@@ -100,8 +99,8 @@ func cloneHostileCommit(t *testing.T, dir, name string, parents ...string) strin
 // the branch's objects, the original tip's, nothing more.
 func TestCloneHidesOtherRefs(t *testing.T) {
 	t.Parallel()
-	st, main, _, branch := cloneStore(t)
-	d := main.dir()
+	main, _, branch := cloneRepoOf(t)
+	d := main.Dir
 	tip := cloneGit(t, d, "rev-parse", branch)
 	want := cloneObjects(t, d, branch)
 	git := func(args ...string) {
@@ -111,26 +110,32 @@ func TestCloneHidesOtherRefs(t *testing.T) {
 	git("update-ref", "refs/tags/light", cloneHostileCommit(t, d, "light"))
 	git("update-ref", "refs/stash", cloneHostileCommit(t, d, "stash", tip))
 	git("notes", "add", "-m", "a note", tip)
-	git("replace", tip, cloneHostileCommit(t, d, "replacement", tip+"~1"))
+	behind := cloneHostileCommit(t, d, "behind")
+	git("replace", tip, cloneHostileCommit(t, d, "replacement", behind))
 	git("update-ref", "refs/remotes/origin/main", cloneHostileCommit(t, d, "remote"))
 	var adv bytes.Buffer
-	if _, err := st.CloneRefs(t.Context(), "main", &adv); err != nil {
+	if _, err := main.refs(t, &adv); err != nil {
 		t.Fatal(err)
 	}
 	if got := cloneRefNames(t, adv.String()); !slices.Equal(got, []string{"HEAD", branch}) {
 		t.Errorf("advertised %q, want HEAD and %s", got, branch)
 	}
-	out, err := cloneHostilePack(t, st, "main", cloneHostileWant(tip, "ofs-delta include-tag"))
+	out, err := cloneHostilePack(t, main, cloneHostileWant(tip, "ofs-delta include-tag"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := cloneHostileObjects(t, out, tip); !slices.Equal(got, want) {
 		t.Errorf("the pack holds more than the branch: %s", cloneHostileExtra(t, d, got, want))
 	}
+	// What the replacement alone reaches is no history of the branch's.
+	have := pktLine("want "+tip+" ofs-delta multi_ack_detailed\n") + "0000" + pktLine("have "+behind+"\n") + pktLine("done\n")
+	if out, err := cloneHostilePack(t, main, have); err != nil || strings.Contains(out, "ACK "+behind) {
+		t.Errorf("have of the replacement's parent %s: %q, %v; want no ACK", behind, out[:min(len(out), 200)], err)
+	}
 	for _, ref := range []string{"refs/heads/other", "refs/tags/light", "refs/stash", "refs/notes/commits", "refs/replace/" + tip, "refs/remotes/origin/main"} {
 		t.Run(ref, func(t *testing.T) {
 			id := cloneGit(t, d, "rev-parse", ref)
-			out, err := cloneHostilePack(t, st, "main", cloneHostileWant(id, "ofs-delta"))
+			out, err := cloneHostilePack(t, main, cloneHostileWant(id, "ofs-delta"))
 			cloneHostileRefused(t, out, err, id)
 		})
 	}
@@ -141,15 +146,15 @@ func TestCloneHidesOtherRefs(t *testing.T) {
 // and tagger are no part of the branch.
 func TestCloneHidesAnnotatedTag(t *testing.T) {
 	t.Parallel()
-	st, main, _, branch := cloneStore(t)
-	d := main.dir()
+	main, _, branch := cloneRepoOf(t)
+	d := main.Dir
 	tip := cloneGit(t, d, "rev-parse", branch)
 	want := cloneObjects(t, d, branch)
 	cloneGit(t, d, "-c", "user.name=t", "-c", "user.email=t@t", "tag", "-a", "-m", "a secret word", "annotated", tip)
 	// git takes include-tag with a value too (include-tag=x), and
 	// wherever it stands among the capabilities.
 	for _, caps := range []string{"ofs-delta include-tag", "ofs-delta include-tag=1", "include-tag= ofs-delta"} {
-		out, err := cloneHostilePack(t, st, "main", cloneHostileWant(tip, caps))
+		out, err := cloneHostilePack(t, main, cloneHostileWant(tip, caps))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -158,7 +163,7 @@ func TestCloneHidesAnnotatedTag(t *testing.T) {
 		}
 	}
 	id := cloneGit(t, d, "rev-parse", "refs/tags/annotated")
-	out, err := cloneHostilePack(t, st, "main", cloneHostileWant(id, "ofs-delta"))
+	out, err := cloneHostilePack(t, main, cloneHostileWant(id, "ofs-delta"))
 	cloneHostileRefused(t, out, err, id)
 }
 
@@ -168,8 +173,8 @@ func TestCloneHidesAnnotatedTag(t *testing.T) {
 // pack with the branch (--keep-unreachable).
 func TestCloneHidesUnreachable(t *testing.T) {
 	t.Parallel()
-	st, main, _, branch := cloneStore(t)
-	d := main.dir()
+	main, _, branch := cloneRepoOf(t)
+	d := main.Dir
 	tip := cloneGit(t, d, "rev-parse", branch)
 	want := cloneObjects(t, d, branch)
 	undone := cloneHostileCommit(t, d, "undone", tip)
@@ -180,19 +185,19 @@ func TestCloneHidesUnreachable(t *testing.T) {
 	cloneGitIn(t, d, leftover+"\n^"+tip+"\n", "pack-objects", "-q", "--revs", ".git/objects/pack/pack")
 	for _, when := range []string{"loose", "packed"} {
 		if when == "packed" {
-			if res := st.JoinPacks(main.gitRepo()); res.Code != 0 {
-				t.Fatal(res.Stderr)
+			if msg := cloneBesideJoin(main, new(sync.Mutex)); msg != "" {
+				t.Fatal(msg)
 			}
-			if loose := main.looseObjects(); loose != 0 {
-				t.Fatalf("after the join, %d objects are still loose", loose)
+			if loose := cloneGit(t, d, "count-objects"); !strings.HasPrefix(loose, "0 objects") {
+				t.Fatalf("after the join, %s are still loose", loose)
 			}
 		}
 		for _, id := range []string{undone, leftover} {
 			cloneGit(t, d, "cat-file", "-e", id)
-			out, err := cloneHostilePack(t, st, "main", cloneHostileWant(id, "ofs-delta"))
+			out, err := cloneHostilePack(t, main, cloneHostileWant(id, "ofs-delta"))
 			cloneHostileRefused(t, out, err, id)
 		}
-		out, err := cloneHostilePack(t, st, "main", cloneHostileWant(tip, "ofs-delta"))
+		out, err := cloneHostilePack(t, main, cloneHostileWant(tip, "ofs-delta"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -210,8 +215,8 @@ func TestCloneHidesUnreachable(t *testing.T) {
 // advertisement maybe older than the branch. That is the branch's.)
 func TestCloneRefusedWantsAlike(t *testing.T) {
 	t.Parallel()
-	st, main, _, branch := cloneStore(t)
-	d := main.dir()
+	main, _, branch := cloneRepoOf(t)
+	d := main.Dir
 	cloneGit(t, d, "update-ref", "refs/heads/other", cloneHostileCommit(t, d, "other"))
 	ids := map[string]string{
 		"a hidden tip": cloneGit(t, d, "rev-parse", "refs/heads/other"),
@@ -219,14 +224,14 @@ func TestCloneRefusedWantsAlike(t *testing.T) {
 		"made up":      strings.Repeat("1234567890", 4),
 	}
 	for name, id := range ids {
-		out, err := cloneHostilePack(t, st, "main", cloneHostileWant(id, "ofs-delta"))
+		out, err := cloneHostilePack(t, main, cloneHostileWant(id, "ofs-delta"))
 		cloneHostileRefused(t, out, err, id)
 		if strings.Contains(err.Error(), "fatal") != (name == "made up") {
 			t.Logf("%s: %v", name, err) // git's stderr differs (error, fatal); the answer doesn't
 		}
 	}
 	old := cloneGit(t, d, "rev-parse", branch+"~1")
-	out, err := cloneHostilePack(t, st, "main", cloneHostileWant(old, "ofs-delta"))
+	out, err := cloneHostilePack(t, main, cloneHostileWant(old, "ofs-delta"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,17 +260,17 @@ func TestClonePinsV0(t *testing.T) {
 		}
 		return
 	}
-	st, main, _, branch := cloneStore(t)
-	d := main.dir()
+	main, _, branch := cloneRepoOf(t)
+	d := main.Dir
 	hidden := cloneHostileCommit(t, d, "hidden")
 	cloneGit(t, d, "update-ref", "refs/heads/other", hidden)
 	cloneGit(t, d, "update-ref", "refs/namespaces/x/"+branch, hidden)
 	cloneGit(t, d, "symbolic-ref", "refs/namespaces/x/HEAD", "refs/namespaces/x/"+branch)
 	var adv bytes.Buffer
-	if _, err := st.CloneRefs(t.Context(), "main", &adv); err != nil || strings.Contains(adv.String(), hidden) {
+	if _, err := main.refs(t, &adv); err != nil || strings.Contains(adv.String(), hidden) {
 		t.Errorf("with GIT_NAMESPACE=x advertised %q, %v; want main's own branch, not %s", adv.String(), err, hidden)
 	}
-	out, err := cloneHostilePack(t, st, "main", cloneHostileWant(hidden, "ofs-delta"))
+	out, err := cloneHostilePack(t, main, cloneHostileWant(hidden, "ofs-delta"))
 	cloneHostileRefused(t, out, err, hidden)
 	v2 := pktLine("command=fetch\n") + pktLine("object-format=sha1\n") + "0001" +
 		pktLine("want "+hidden+"\n") + pktLine("done\n") + "0000"
@@ -275,7 +280,7 @@ func TestClonePinsV0(t *testing.T) {
 		t.Fatalf("git without the clone's settings answered %q, %v; want the hidden tip's pack", got, err)
 	}
 	for _, body := range []string{v2, pktLine("command=ls-refs\n") + "0001" + pktLine("ref-prefix refs/\n") + "0000"} {
-		if out, err := cloneHostilePack(t, st, "main", body); err == nil || out != "" {
+		if out, err := cloneHostilePack(t, main, body); err == nil || out != "" {
 			t.Errorf("v2 request %q answered %q, %v; want nothing and an error", body, out, err)
 		}
 	}
@@ -283,11 +288,12 @@ func TestClonePinsV0(t *testing.T) {
 
 // cloneHostileUnfiltered: a want of tip asking each filter gets no
 // partial pack: a refusal with nothing written, or the whole branch.
-func cloneHostileUnfiltered(t *testing.T, st *Store, d, branch string) {
+func cloneHostileUnfiltered(t *testing.T, main cloneSpace, branch string) {
 	t.Helper()
+	d := main.Dir
 	tip := cloneGit(t, d, "rev-parse", branch)
 	for _, filter := range []string{"blob:none", "blob:limit=1", "tree:0", "object:type=commit", "sparse:oid=" + tip + ":index.md"} {
-		out, err := cloneHostilePack(t, st, "main", cloneHostileWant(tip, "ofs-delta filter", "filter "+filter))
+		out, err := cloneHostilePack(t, main, cloneHostileWant(tip, "ofs-delta filter", "filter "+filter))
 		switch {
 		case err != nil && out != "":
 			t.Errorf("filter %s refused after %q", filter, out[:min(len(out), 200)])
@@ -301,10 +307,10 @@ func cloneHostileUnfiltered(t *testing.T, st *Store, d, branch string) {
 // allows any.
 func TestCloneIgnoresFilter(t *testing.T) {
 	t.Parallel()
-	st, main, _, branch := cloneStore(t)
-	cloneGit(t, main.dir(), "config", "uploadpack.allowFilter", "true")
-	cloneGit(t, main.dir(), "config", "uploadpackfilter.allow", "true")
-	cloneHostileUnfiltered(t, st, main.dir(), branch)
+	main, _, branch := cloneRepoOf(t)
+	cloneGit(t, main.Dir, "config", "uploadpack.allowFilter", "true")
+	cloneGit(t, main.Dir, "config", "uploadpackfilter.allow", "true")
+	cloneHostileUnfiltered(t, main, branch)
 }
 
 // The repository's own config loses to the clone's, each setting
@@ -321,20 +327,20 @@ func TestCloneRepoConfigLoses(t *testing.T) {
 		{"transfer.hideRefs", "!refs/"},
 	} {
 		t.Run(kv[0]+"="+kv[1], func(t *testing.T) {
-			st, main, _, branch := cloneStore(t)
-			d := main.dir()
+			main, _, branch := cloneRepoOf(t)
+			d := main.Dir
 			other := cloneHostileCommit(t, d, "other")
 			cloneGit(t, d, "update-ref", "refs/heads/other", other)
 			cloneGit(t, d, "update-ref", "refs/heads/reaching", cloneHostileCommit(t, d, "reaching", cloneHostileCommit(t, d, "reached")))
 			unreachable := cloneHostileCommit(t, d, "unreachable", branch)
 			cloneGit(t, d, "config", kv[0], kv[1])
 			for _, id := range []string{other, unreachable, cloneGit(t, d, "rev-parse", "refs/heads/reaching~1")} {
-				out, err := cloneHostilePack(t, st, "main", cloneHostileWant(id, "ofs-delta"))
+				out, err := cloneHostilePack(t, main, cloneHostileWant(id, "ofs-delta"))
 				cloneHostileRefused(t, out, err, id)
 			}
-			cloneHostileUnfiltered(t, st, d, branch)
+			cloneHostileUnfiltered(t, main, branch)
 			var adv bytes.Buffer
-			if _, err := st.CloneRefs(t.Context(), "main", &adv); err != nil {
+			if _, err := main.refs(t, &adv); err != nil {
 				t.Fatal(err)
 			}
 			if got := cloneRefNames(t, adv.String()); !slices.Equal(got, []string{"HEAD", branch}) {
@@ -348,11 +354,11 @@ func TestCloneRepoConfigLoses(t *testing.T) {
 // its unshallow later: the rest of the branch, the two the whole.
 func TestCloneShallowAndUnshallow(t *testing.T) {
 	t.Parallel()
-	st, main, _, branch := cloneStore(t)
-	d := main.dir()
+	main, _, branch := cloneRepoOf(t)
+	d := main.Dir
 	cloneGit(t, d, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "third")
 	tip := cloneGit(t, d, "rev-parse", branch)
-	out, err := cloneHostilePack(t, st, "main", cloneHostileWant(tip, "ofs-delta shallow", "deepen 1"))
+	out, err := cloneHostilePack(t, main, cloneHostileWant(tip, "ofs-delta shallow", "deepen 1"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -365,7 +371,7 @@ func TestCloneShallowAndUnshallow(t *testing.T) {
 	}
 	body := pktLine("want "+tip+" ofs-delta shallow\n") + pktLine("shallow "+tip+"\n") + pktLine("deepen 2147483647\n") + "0000" +
 		pktLine("have "+tip+"\n") + pktLine("done\n")
-	out, err = cloneHostilePack(t, st, "main", body)
+	out, err = cloneHostilePack(t, main, body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,14 +405,14 @@ func cloneHostileSame(t *testing.T, what, outA string, errA error, outB string, 
 // (the want is of commits only); no pack carries a hidden page.
 func TestCloneRefusesObjectWants(t *testing.T) {
 	t.Parallel()
-	st, main, _, branch := cloneStore(t)
-	d := main.dir()
+	main, _, branch := cloneRepoOf(t)
+	d := main.Dir
 	other := cloneHostileCommit(t, d, "other")
 	cloneGit(t, d, "update-ref", "refs/heads/other", other)
 	unreachable := cloneHostileCommit(t, d, "unreachable", branch)
 	for _, rev := range []string{other + "^{tree}", other + ":other.md", unreachable + "^{tree}", unreachable + ":unreachable.md", branch + "^{tree}", branch + ":index.md"} {
 		id := cloneGit(t, d, "rev-parse", rev)
-		out, err := cloneHostilePack(t, st, "main", cloneHostileWant(id, "ofs-delta"))
+		out, err := cloneHostilePack(t, main, cloneHostileWant(id, "ofs-delta"))
 		cloneHostileRefused(t, out, err, id)
 	}
 }
@@ -416,8 +422,8 @@ func TestCloneRefusesObjectWants(t *testing.T) {
 // is nowhere; the branch is sent whole, as to a client with nothing.
 func TestCloneHidesHaves(t *testing.T) {
 	t.Parallel()
-	st, main, _, branch := cloneStore(t)
-	d := main.dir()
+	main, _, branch := cloneRepoOf(t)
+	d := main.Dir
 	tip := cloneGit(t, d, "rev-parse", branch)
 	other := cloneHostileCommit(t, d, "other")
 	cloneGit(t, d, "update-ref", "refs/heads/other", other)
@@ -426,7 +432,7 @@ func TestCloneHidesHaves(t *testing.T) {
 	for _, id := range haves {
 		body += pktLine("have " + id + "\n")
 	}
-	out, err := cloneHostilePack(t, st, "main", body+pktLine("done\n"))
+	out, err := cloneHostilePack(t, main, body+pktLine("done\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -445,19 +451,19 @@ func TestCloneHidesHaves(t *testing.T) {
 // branch that doesn't exist: neither says what the repository holds.
 func TestCloneShallowNamesNothing(t *testing.T) {
 	t.Parallel()
-	st, main, _, branch := cloneStore(t)
-	d := main.dir()
+	main, _, branch := cloneRepoOf(t)
+	d := main.Dir
 	tip := cloneGit(t, d, "rev-parse", branch)
 	cloneGit(t, d, "update-ref", "refs/heads/other", cloneHostileCommit(t, d, "other", tip+"~1"))
 	blob := cloneGit(t, d, "rev-parse", "refs/heads/other:other.md")
 	ask := func(line string) (string, error) {
-		return cloneHostilePack(t, st, "main", cloneHostileWant(tip, "ofs-delta shallow deepen-not", line, "deepen 1"))
+		return cloneHostilePack(t, main, cloneHostileWant(tip, "ofs-delta shallow deepen-not", line, "deepen 1"))
 	}
 	outA, errA := ask("shallow " + blob)
 	outB, errB := ask("shallow " + strings.Repeat("1234567890", 4))
 	cloneHostileSame(t, "shallow of a hidden blob and of a made-up id", outA, errA, outB, errB)
 	deepenNot := func(ref string) (string, error) {
-		return cloneHostilePack(t, st, "main", cloneHostileWant(tip, "ofs-delta shallow deepen-not", "deepen-not "+ref))
+		return cloneHostilePack(t, main, cloneHostileWant(tip, "ofs-delta shallow deepen-not", "deepen-not "+ref))
 	}
 	outA, errA = deepenNot("refs/heads/other")
 	outB, errB = deepenNot("refs/heads/nope")

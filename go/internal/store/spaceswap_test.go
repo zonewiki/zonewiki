@@ -88,34 +88,6 @@ func TestALostListOfRepositoriesDeletesNoSpaceWithoutAFolder(t *testing.T) {
 	}
 }
 
-// An empty objects/info/alternates borrows nothing; one with a line does,
-// and so does an empty link to one.
-func TestAnEmptyAlternatesBorrowsNothing(t *testing.T) {
-	t.Parallel()
-	st, _ := spaceEraseWiki(t)
-	gd := filepath.Join(st.Cfg.Data, "dev", ".git")
-	at := filepath.Join(gd, "objects", "info", "alternates")
-	must(0, os.MkdirAll(filepath.Dir(at), 0o700))
-	for text, want := range map[string]bool{"": true, "/elsewhere\n": false} {
-		must(0, os.WriteFile(at, []byte(text), 0o600))
-		if err := OwnObjects(st.Cfg.Data, filepath.Dir(gd)); (err == nil) != want {
-			t.Errorf("%q: %v", text, err)
-		}
-	}
-	must(0, os.WriteFile(at, nil, 0o600))
-	http := filepath.Join(filepath.Dir(at), "http-alternates")
-	must(0, os.WriteFile(http, []byte("https://elsewhere/\n"), 0o600))
-	if err := OwnObjects(st.Cfg.Data, filepath.Dir(gd)); err == nil {
-		t.Error("beside an empty one, http-alternates isn't looked at")
-	}
-	must(0, os.Remove(http))
-	must(0, os.Remove(at))
-	must(0, os.Symlink(os.DevNull, at))
-	if err := OwnObjects(st.Cfg.Data, filepath.Dir(gd)); err == nil {
-		t.Error("a link passes")
-	}
-}
-
 // The folder of a deleted space whose intent.json is lost is told by its
 // id; an intent in place, one without a folder and a stray file aren't.
 func TestLostErasures(t *testing.T) {

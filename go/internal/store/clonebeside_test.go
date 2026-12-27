@@ -34,47 +34,67 @@ func cloneBesideGit(dir, in string, args ...string) (string, error) {
 	return strings.TrimSpace(string(out)), nil
 }
 
-// cloneBesideCommit: a commit on main's branch of a new file i, as the
-// wiki commits (under CommitMu), and every tenth a blob no commit takes,
-// to give the prune something to take.
-func cloneBesideCommit(st *Store, main *repo, i int) error {
-	st.CommitMu.Lock()
-	defer st.CommitMu.Unlock()
+// cloneBesideCommit: a commit on the branch of the repository in dir of a
+// new file i, as the wiki commits (under its lock, commits), and every
+// tenth a blob no commit takes, to give the prune something to take.
+func cloneBesideCommit(dir string, commits *sync.Mutex, i int) error {
+	commits.Lock()
+	defer commits.Unlock()
 	name := "beside" + strconv.Itoa(i) + ".md"
-	if err := os.WriteFile(filepath.Join(main.dir(), name), []byte(strings.Repeat(name+"\n", 50)), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, name), []byte(strings.Repeat(name+"\n", 50)), 0o666); err != nil {
 		return err
 	}
 	for _, args := range [][]string{{"add", name}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", name}} {
-		if _, err := cloneBesideGit(main.dir(), "", args...); err != nil {
+		if _, err := cloneBesideGit(dir, "", args...); err != nil {
 			return err
 		}
 	}
 	if i%10 != 9 { // more than a tenth unreachable, and PruneUnreachable refuses
 		return nil
 	}
-	_, err := cloneBesideGit(main.dir(), "lost "+name, "hash-object", "-w", "--stdin")
+	_, err := cloneBesideGit(dir, "lost "+name, "hash-object", "-w", "--stdin")
 	return err
 }
 
+// cloneBesideJoin: the packs of r made one, in the steps of the store's
+// JoinPacks but for its sync; "" or what failed.
+func cloneBesideJoin(r cloneSpace, commits *sync.Mutex) string {
+	joined, res := r.Join(context.Background(), history.JoinTimeout, commits)
+	if res.Code != 0 {
+		return "Join: " + res.Stderr
+	}
+	if len(joined.Old) == 0 {
+		return ""
+	}
+	commits.Lock()
+	defer commits.Unlock()
+	if res := r.Drop(joined); res.Code != 0 {
+		return "Drop: " + res.Stderr
+	}
+	if res := r.Prune(context.Background(), history.GitTimeout); res.Code != 0 {
+		return "Prune: " + res.Stderr
+	}
+	return ""
+}
+
 // cloneBesideUpkeep: one round of what the store runs in a repository:
-// Pack and Prune (packNow's, Prune under CommitMu), Join and Drop
+// Pack and Prune (packNow's, Prune under the commit lock), Join and Drop
 // (JoinPacks), and PruneUnreachable with every unreachable object due.
-func cloneBesideUpkeep(st *Store, main *repo) string {
-	repo := main.gitRepo()
+func cloneBesideUpkeep(repo cloneSpace, commits *sync.Mutex) string {
 	if res := repo.Pack(context.Background(), history.PackTimeout); res.Code != 0 {
 		return "Pack: " + res.Stderr
 	}
-	st.CommitMu.Lock()
+	commits.Lock()
 	res := repo.Prune(context.Background(), history.GitTimeout)
-	st.CommitMu.Unlock()
+	commits.Unlock()
 	if res.Code != 0 {
 		return "Prune: " + res.Stderr
 	}
-	if res := st.JoinPacks(repo); res.Code != 0 {
-		return "JoinPacks: " + res.Stderr
+	if msg := cloneBesideJoin(repo, commits); msg != "" {
+		return msg
 	}
-	st.CommitMu.Lock() // as prune holds it
-	defer st.CommitMu.Unlock()
+	commits.Lock() // as prune holds it
+	defer commits.Unlock()
 	if p, res := repo.PruneUnreachable(context.Background(), history.PruneTimeout, time.Now().Add(30*24*time.Hour)); res.Code != 0 || p.Graph.Code != 0 {
 		return "PruneUnreachable: " + res.Stderr + p.Graph.Stderr
 	}
@@ -86,15 +106,15 @@ func cloneBesideUpkeep(st *Store, main *repo) string {
 // tip's history, git finds every object of it); what went wrong
 // otherwise, a refusal too: a tip advertised and then not served is
 // one upkeep lost.
-func cloneBesideOnce(t *testing.T, st *Store, tmp string) string {
+func cloneBesideOnce(t *testing.T, main cloneSpace, tmp string) string {
 	var adv bytes.Buffer
-	if _, err := st.CloneRefs(t.Context(), "main", &adv); err != nil {
+	if _, err := main.refs(t, &adv); err != nil {
 		return "CloneRefs: " + err.Error()
 	}
 	_, rest, _ := strings.Cut(adv.String(), "0000")
 	tip := rest[4 : 4+40]
 	var out bytes.Buffer
-	if _, err := st.ClonePack(t.Context(), "main", cloneHostileWant(tip, "ofs-delta"), &out); err != nil {
+	if _, err := main.pack(t, cloneHostileWant(tip, "ofs-delta"), &out); err != nil {
 		return "ClonePack: " + err.Error() // the branch only moves on: its old tip is served (TestCloneRefusedWantsAlike)
 	}
 	pack, ok := strings.CutPrefix(out.String(), "0008NAK\n")
@@ -118,12 +138,13 @@ func cloneBesideOnce(t *testing.T, st *Store, tmp string) string {
 // whole, never refused (the branch only moves on) nor a broken pack.
 func TestCloneBesideUpkeep(t *testing.T) {
 	t.Parallel()
-	st, main, _, _ := cloneStore(t)
+	main, _, _ := cloneRepoOf(t)
+	var commits sync.Mutex
 	var wg sync.WaitGroup
 	done := make(chan struct{})
 	wg.Go(func() {
 		for i := range 30 {
-			if err := cloneBesideCommit(st, main, i); err != nil {
+			if err := cloneBesideCommit(main.Dir, &commits, i); err != nil {
 				t.Error(err)
 				break
 			}
@@ -131,7 +152,7 @@ func TestCloneBesideUpkeep(t *testing.T) {
 	})
 	wg.Go(func() {
 		for range 4 {
-			if msg := cloneBesideUpkeep(st, main); msg != "" {
+			if msg := cloneBesideUpkeep(main, &commits); msg != "" {
 				t.Error(msg)
 				break
 			}
@@ -147,7 +168,7 @@ func TestCloneBesideUpkeep(t *testing.T) {
 			running = false
 		default:
 		}
-		if msg := cloneBesideOnce(t, st, tmp); msg != "" {
+		if msg := cloneBesideOnce(t, main, tmp); msg != "" {
 			t.Fatalf("clone %d: %s", clones, msg)
 		}
 	}
@@ -182,11 +203,11 @@ func cloneBesideFiles(t *testing.T, gd string) map[string]string {
 // repository as it was.
 func TestCloneCommitRaceFailsClean(t *testing.T) {
 	t.Parallel()
-	st, main, _, branch := cloneStore(t)
-	d := main.dir()
+	main, _, branch := cloneRepoOf(t)
+	d := main.Dir
 	old := cloneGit(t, d, "rev-parse", branch)
 	cloneGit(t, d, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "landed")
-	out, err := cloneHostilePack(t, st, "main", cloneHostileWant(old, "ofs-delta"))
+	out, err := cloneHostilePack(t, main, cloneHostileWant(old, "ofs-delta"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +218,7 @@ func TestCloneCommitRaceFailsClean(t *testing.T) {
 	cloneGit(t, d, "update-ref", branch, cloneHostileCommit(t, d, "rewritten", old))
 	gd := filepath.Join(d, ".git")
 	before := cloneBesideFiles(t, gd)
-	out, err = cloneHostilePack(t, st, "main", cloneHostileWant(advertised, "ofs-delta"))
+	out, err = cloneHostilePack(t, main, cloneHostileWant(advertised, "ofs-delta"))
 	cloneHostileRefused(t, out, err, advertised)
 	after := cloneBesideFiles(t, gd)
 	if len(after) != len(before) {

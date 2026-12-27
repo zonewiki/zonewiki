@@ -17,11 +17,11 @@ func TestJoinPacksBesideAGC(t *testing.T) {
 	st, main, _, _ := cloneStore(t)
 	d := main.dir()
 	cloneGit(t, d, "repack", "-q")
-	if err := cloneBesideCommit(st, main, 0); err != nil {
+	if err := cloneBesideCommit(d, &st.CommitMu, 0); err != nil {
 		t.Fatal(err)
 	}
 	cloneGit(t, d, "repack", "-q")
-	if err := cloneBesideCommit(st, main, 1); err != nil {
+	if err := cloneBesideCommit(d, &st.CommitMu, 1); err != nil {
 		t.Fatal(err)
 	}
 	packs := func() []string {
@@ -91,7 +91,7 @@ func TestPackBesideAPackAKilledGitLeft(t *testing.T) {
 		t.Errorf("beside it: %d loose objects, before %d", after, loose)
 	}
 	for i := 0; !main.gitRepo().TimeToJoin(); i++ {
-		if err := cloneBesideCommit(st, main, i); err != nil {
+		if err := cloneBesideCommit(d, &st.CommitMu, i); err != nil {
 			t.Fatal(err)
 		}
 		cloneGit(t, d, "repack", "-q")
