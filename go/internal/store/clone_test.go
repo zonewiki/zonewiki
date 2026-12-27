@@ -456,12 +456,17 @@ func cloneLinkTo(t *testing.T, gd, other, rel string) {
 
 // A key not in the wiki's table is not there, in any spelling of one
 // that is, the wiki's own folder too; and so is a listed folder that
-// has no .git yet.
+// has no .git yet. A pack's request is read before its key is looked up:
+// a bad one is ErrCloneNotServed for any key, and tells nothing of it.
 func TestCloneRefusesUnlistedKey(t *testing.T) {
 	t.Parallel()
 	st, _, _, _ := cloneStore(t)
 	for _, key := range []storage.StoreKey{"", "nope", "Main", "main.git", "main/", "/main", "main/.git", "~/alice/home"} {
 		cloneRefusedBoth(t, st, key, ErrCloneNotThere)
+		var out bytes.Buffer
+		if n, err := st.ClonePack(t.Context(), key, "no request", &out); !errors.Is(err, ErrCloneNotServed) || errors.Is(err, ErrCloneNotThere) || n != 0 || out.Len() != 0 {
+			t.Errorf("a bad request of %q: %d, %v, wrote %q; want ErrCloneNotServed and nothing", key, n, err, out.String())
+		}
 	}
 	bare, _, _ := perRepoStore(t, false)
 	cloneRefusedBoth(t, bare, "main", ErrCloneNotThere)
