@@ -1,5 +1,6 @@
 // Package accesstest is the one copy of the helpers the tests of the wiki's
-// layers (shared, pages, tasks, content) set their wiki up with: pages
+// layers (shared, pages, tasks, content; of the layers above them
+// WriteGroupSpaces alone) set their wiki up with: pages
 // landed or put there by hand, users and groups, spaces' files, settings;
 // and read it back with (readback.go).
 // Each takes the *access.Access the layer's own type embeds (cn.Access), so
@@ -24,6 +25,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
@@ -412,10 +414,36 @@ func Groups(t testing.TB, ac *access.Access, includes map[string][]string, users
 		}
 	}
 	s.JoinGroups()
-	if err := ac.WriteGroupSpaces(s); err != nil {
-		t.Fatal(err)
-	}
+	WriteGroupSpaces(t, ac, s)
 	storetest.StartStores(t, ac.Store, ac.Settings()) // a user's own space, which no space's file makes
+}
+
+// WriteGroupSpaces: a space's file for each group the settings s name that has
+// none: @<group>:writes and the group's owners as its owners, so each group's
+// folder is its people's, as when a group was its folder's one member; each
+// with its line in .zone/spaces.log, by Zonewiki. A group whose name is no
+// space's (main, admins) gets none; an owner called everyone or admins, which
+// a member list reads as the word, or who is no user of s, is left out.
+func WriteGroupSpaces(t testing.TB, ac *access.Access, s *people.Settings) {
+	t.Helper()
+	for _, g := range access.KnownGroups(s) {
+		if !place.SpaceName(g) {
+			continue
+		}
+		if _, err := os.Stat(ac.StatePath(people.SpaceFilesDir, g)); !errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		entries := []people.SpaceEntry{{Who: "@" + g, Role: people.SpaceWrites}}
+		for _, o := range s.Owners[g] {
+			e, ok := people.ParseSpaceEntry(o + ":owns")
+			if ok && !people.UserNameKept(o) && s.Users[o] != nil && !slices.Contains(entries, e) {
+				entries = append(entries, e)
+			}
+		}
+		if err := ac.SetSpaceMembers("", g, entries); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 // Users: the wiki's users are names, in no group, each an editor, as a
@@ -463,9 +491,7 @@ func TakeConfig(t testing.TB, ac *access.Access, text string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ac.WriteGroupSpaces(s); err != nil {
-		t.Fatal(err)
-	}
+	WriteGroupSpaces(t, ac, s)
 	storetest.StartStores(t, ac.Store, s) // puts s in effect, and its stores read by it
 	return path
 }

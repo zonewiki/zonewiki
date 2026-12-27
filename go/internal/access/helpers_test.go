@@ -5,8 +5,10 @@ package access
 // and the wiki's test helpers its moved tests use, copied.
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -126,7 +128,7 @@ func withUsers(t *testing.T, ac *Access, names ...string) {
 }
 
 // configAccess: a test wiki with this settings file, Zonewiki started on it,
-// and a space's file for each group it names (WriteGroupSpaces).
+// and a space's file for each group it names (writeGroupSpaces).
 func configAccess(t *testing.T, text string) (*Access, string) {
 	t.Helper()
 	ac := testAccess(t, nil)
@@ -151,9 +153,7 @@ func configAccessTake(t *testing.T, ac *Access, text string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := ac.WriteGroupSpaces(s); err != nil {
-		t.Fatal(err)
-	}
+	writeGroupSpaces(t, ac, s)
 	ac.StartSettings(s)
 	storetest.StartStores(t, ac.Store, s)
 	return path
@@ -162,7 +162,7 @@ func configAccessTake(t *testing.T, ac *Access, text string) string {
 // withGroups: users as "name" or "name:group,group", and the groups made of
 // groups (group → what it includes), as a settings file would give them;
 // each group's folder its people's, as a space's file of @<group>:writes
-// makes it (WriteGroupSpaces).
+// makes it (writeGroupSpaces).
 func withGroups(t *testing.T, ac *Access, includes map[string][]string, users ...string) {
 	t.Helper()
 	s := ac.Settings()
@@ -175,10 +175,37 @@ func withGroups(t *testing.T, ac *Access, includes map[string][]string, users ..
 		}
 	}
 	s.JoinGroups()
-	if err := ac.WriteGroupSpaces(s); err != nil {
-		t.Fatal(err)
-	}
+	writeGroupSpaces(t, ac, s)
 	storetest.StartStores(t, ac.Store, s) // each user's and group's store
+}
+
+// writeGroupSpaces: a space's file for each group the settings s name that has
+// none: @<group>:writes and the group's owners as its owners, so each group's
+// folder is its people's, as when a group was its folder's one member; each
+// with its line in .zone/spaces.log, by Zonewiki. A group whose name is no
+// space's (main, admins) gets none; an owner called everyone or admins, which
+// a member list reads as the word, or who is no user of s, is left out.
+// accesstest's WriteGroupSpaces, which imports access: a change is made in both.
+func writeGroupSpaces(t *testing.T, ac *Access, s *people.Settings) {
+	t.Helper()
+	for _, g := range KnownGroups(s) {
+		if !place.SpaceName(g) {
+			continue
+		}
+		if _, err := os.Stat(ac.StatePath(people.SpaceFilesDir, g)); !errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		entries := []people.SpaceEntry{{Who: "@" + g, Role: people.SpaceWrites}}
+		for _, o := range s.Owners[g] {
+			e, ok := people.ParseSpaceEntry(o + ":owns")
+			if ok && !people.UserNameKept(o) && s.Users[o] != nil && !slices.Contains(entries, e) {
+				entries = append(entries, e)
+			}
+		}
+		if err := ac.SetSpaceMembers("", g, entries); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func writeTestPage(t *testing.T, ac *Access, rel string) {

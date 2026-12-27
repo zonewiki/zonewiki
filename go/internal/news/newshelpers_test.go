@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -362,9 +363,7 @@ func newsConfigOn(t *testing.T, wk *newsWiki, text string) (*newsWiki, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.Access.WriteGroupSpaces(s); err != nil {
-		t.Fatal(err)
-	}
+	accesstest.WriteGroupSpaces(t, wk.Access, s)
 	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
 		newsSet(t, &people.ReloadEvery, 0)
 	}

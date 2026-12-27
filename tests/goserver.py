@@ -135,7 +135,7 @@ def group_spaces(text: str) -> dict[str, str]:
     """The space's file each group a settings file names would have, by the
     group: `@<group>:writes`, and its owners (owners = … in its [group …]
     section) as owners, as an upgraded wiki has it
-    (go/internal/access/spacefile.go WriteGroupSpaces), so a group's folder,
+    (accesstest.WriteGroupSpaces, for the Go tests), so a group's folder,
     <group>/, is its people's as it was when a group was its
     folder's one member. A group is named by a user's groups, a section of
     its own, or another's includes."""

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
@@ -49,9 +50,7 @@ func newsWithGroups(t *testing.T, wk *newsWiki, includes map[string][]string, us
 		}
 	}
 	s.JoinGroups()
-	if err := wk.Access.WriteGroupSpaces(s); err != nil {
-		t.Fatal(err)
-	}
+	accesstest.WriteGroupSpaces(t, wk.Access, s)
 	storetest.StartStores(t, wk.Store, wk.Store.Settings()) // a user's own space, which no space's file makes
 }
 

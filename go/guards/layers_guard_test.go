@@ -135,10 +135,11 @@ var layers = []layerRow{
 	{dir: "internal/store/storetest", level: 11, testsOnly: true},
 	{dir: "internal/access", level: 12},
 	// The layers' tests' helpers, which write past every check of who may:
-	// for the tests of the layers alone, no door's. Its own tests' wiki is
-	// wikitest's.
+	// for the tests of the layers alone, no door's; the layers above content
+	// and wikitest for WriteGroupSpaces. Its own tests' wiki is wikitest's.
 	{dir: "internal/access/accesstest", level: 13, testsOnly: true,
-		by:       []string{"internal/content", "internal/pages", "internal/shared", "internal/tasks"},
+		by: []string{"internal/content", "internal/news", "internal/pages", "internal/search", "internal/shared", "internal/spaces", "internal/tasks",
+			"internal/wiki", "internal/wiki/wikitest"},
 		testsToo: []string{"internal/wiki/wikitest"}},
 	{dir: "zonefiles", level: 13},
 	{dir: "internal/shared", level: 14},

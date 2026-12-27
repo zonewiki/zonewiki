@@ -520,31 +520,6 @@ func (ac *Access) SpaceFileCutOff(name string) bool {
 	return !people.SpacesLogMayName(f, name)
 }
 
-// WriteGroupSpaces: a space's file for each group the settings s name
-// (KnownGroups) that has none, as Zonewiki 0.8's move into spaces/ wrote it
-// for a group's folder it moved (GroupSpaceEntries: @<group>:writes and the
-// group's owners as its owners); each with its line in .zone/spaces.log,
-// by Zonewiki. A group whose name is no space's (main, admins) gets none.
-// For the tests' wikis, whose groups' folders are their people's as they
-// were when a group was its folder's one member.
-// Open to the doors: test wikis are set up by it, before anyone asks them.
-//
-//zone:door
-func (ac *Access) WriteGroupSpaces(s *people.Settings) error {
-	for _, g := range KnownGroups(s) {
-		if !place.SpaceName(g) {
-			continue
-		}
-		if _, err := os.Stat(ac.StatePath(people.SpaceFilesDir, g)); !errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err := ac.SetSpaceMembers("", g, GroupSpaceEntries(s, g)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // WriteMainSpace: the main space's first list (MainFirstList), written
 // into its file (.zone/spaces/main) with its line in .zone/spaces.log by
 // by ("" for Zonewiki or the host), unless there is a file: one there,
@@ -626,36 +601,6 @@ func (ac *Access) TakeSpaces() (rest func()) {
 		return func() {}
 	}
 	return ac.PutInEffect(s)
-}
-
-// GroupSpaceEntries: the member list the space of the group g's folder
-// gets at the move, with the settings s: @g:writes and g's owners as its
-// owners, in the settings' order. An owner called everyone or admins
-// (UserNameKept) is left out, said in the log: a member list reads the
-// word, never that user; and so is one who is no user of s (taken out
-// since, the settings keeping the name): an entry naming no one would
-// take in a user of that name added later.
-func GroupSpaceEntries(s *people.Settings, g string) []people.SpaceEntry {
-	return groupEntries(s, g, oplog.Logf)
-}
-
-// groupEntries: GroupSpaceEntries, what is left out said by logf.
-func groupEntries(s *people.Settings, g string, logf func(string, ...any)) []people.SpaceEntry {
-	entries := []people.SpaceEntry{{Who: "@" + g, Role: people.SpaceWrites}}
-	for _, o := range s.Owners[g] {
-		switch {
-		case people.UserNameKept(o):
-			logf("the group %s's owner %s is left out of %s: a member list reads %s as a word, not as that user", g, o, people.SpaceFileName(g), o)
-			continue
-		case s.Users[o] == nil:
-			logf("the group %s's owner %s is left out of %s: no user is called so", g, o, people.SpaceFileName(g))
-			continue
-		}
-		if e, ok := people.ParseSpaceEntry(o + ":owns"); ok && !slices.Contains(entries, e) {
-			entries = append(entries, e)
-		}
-	}
-	return entries
 }
 
 // EntryWords: the entries as a file writes them, each with its role.

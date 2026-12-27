@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
@@ -47,9 +48,7 @@ func withGroups(t *testing.T, wk *Wiki, includes map[string][]string, users ...s
 		}
 	}
 	s.JoinGroups()
-	if err := wk.Access.WriteGroupSpaces(s); err != nil {
-		t.Fatal(err)
-	}
+	accesstest.WriteGroupSpaces(t, wk.Access, s)
 	storetest.StartStores(t, wk.Store, wk.Store.Settings()) // a user's own space, which no space's file makes
 }
 
@@ -158,9 +157,7 @@ func configWikiOn(t *testing.T, wk *Wiki, text string) (*Wiki, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.Access.WriteGroupSpaces(s); err != nil {
-		t.Fatal(err)
-	}
+	accesstest.WriteGroupSpaces(t, wk.Access, s)
 	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
 		plaintest.Set(t, &people.ReloadEvery, 0)
 	}

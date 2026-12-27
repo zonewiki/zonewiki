@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/content"
 	"zonewiki/internal/jsonobj"
@@ -174,9 +175,7 @@ func searchWithGroups(t *testing.T, wk *searchWiki, includes map[string][]string
 		}
 	}
 	s.JoinGroups()
-	if err := wk.WriteGroupSpaces(s); err != nil {
-		t.Fatal(err)
-	}
+	accesstest.WriteGroupSpaces(t, wk.Access, s)
 	storetest.StartStores(t, wk.Store, s) // a user's own space, which no space's file makes
 }
 
