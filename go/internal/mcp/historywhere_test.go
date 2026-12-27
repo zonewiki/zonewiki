@@ -4,6 +4,9 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/history"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -43,5 +46,36 @@ func TestTheWikisHistorySaysWhatItWasNarrowedTo(t *testing.T) {
 		if strings.HasPrefix(mentions, "Pages that mention the user (@bob), not opened by them since: main/standup (by alice, ") != (c.of.Under == "") {
 			t.Errorf("%+v: the mention: %q", c.of, mentions)
 		}
+	}
+}
+
+// A page that can't be looked at once its versions were read is refused, not
+// said to be deleted.
+func TestHistoryOfAPageUnreadAfterItsVersions(t *testing.T) {
+	fail, wrap := storetest.Failing(t)
+	fault := new(storetest.Fault)
+	storetest.WrapStores(t, sqliteInUse(), "a stat that fails is a double's", func(s storage.Store) storage.Store {
+		return storetest.FaultStore{Store: wrap(s), Fault: fault}
+	})
+	wk := wikitest.New(t, nil)
+	text := "# P\n"
+	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"main/p.md": &text})
+	*fault = func(op, _ string) error {
+		if op == "Log" {
+			*fail = "Stat main/p"
+		}
+		return nil
+	}
+	if got, err := toolsFor(wk).history(storeReadsArgs("slug", "main/p"), "", access.AsUser("")); err == nil || *fail == "" {
+		t.Errorf("history: %q, %v, its versions read: %v", got, err, *fail != "")
+	}
+}
+
+// A change's row names a page as it is, a task by its id, the tasks of a
+// list in small letters.
+func TestAChangesRowNamesWhatItChanged(t *testing.T) {
+	items := []history.ChangeItem{{Label: "Stand Up", Href: "/page/main/standup"}, {Label: "Call", Task: "0123456789abcdef"}, {Label: "Tasks", Href: "/tasks"}}
+	if got, want := changeLabels(items), `Stand Up, "Call" (task `+shortID("0123456789abcdef")+"), tasks"; got != want {
+		t.Errorf("%q, want %q", got, want)
 	}
 }
