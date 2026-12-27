@@ -45,12 +45,11 @@ type pageVersion struct {
 // FileLog counted them where it isn't the rename GitLog follows
 // (renameCut). An error where the history couldn't give them, a missing
 // .git too; a wiki with no version yet has none.
-func pageVersions(ctx context.Context, h storage.History, before, rel string, max int, zone *time.Location, author func(string) string) ([]pageVersion, error) {
+func pageVersions(ctx context.Context, h storage.History, before, rel string, max int, zone *time.Location, ago func(time.Time) string, author func(string) string) ([]pageVersion, error) {
 	ask := storage.LogAsk{Rel: rel, Before: storage.Version(before), Max: max, Files: true, Moves: true, Lines: true}
 	var out []pageVersion
-	now := time.Now()
 	err := h.Log(ctx, ask, func(c storage.Change) bool {
-		out = append(out, pageVersionOf(c, rel, now, zone, author))
+		out = append(out, pageVersionOf(c, rel, zone, ago, author))
 		return true
 	})
 	if err != nil {
@@ -61,16 +60,16 @@ func pageVersions(ctx context.Context, h storage.History, before, rel string, ma
 
 // pageVersionOf: the version c of the file rel as a page's log reads it:
 // when its author wrote it, on the author's own day (git's %as), how long
-// before now (%ar) and in the wiki's zone (%ad format-local, git run
+// ago (ago) and in the wiki's zone (%ad format-local, git run
 // with the wiki's TZ: Store.ZoneEnv), its
 // subject, who (author: CommitAuthor), its trailers' mark; whether it
 // made the file (added it, or moved it there) or took it away, and the lines it added and
 // deleted in it. A merge made nothing and counted nothing, as git's log
 // without -m showed it, and moved nothing (CommitsRenames); its files are
 // those against each parent, each once.
-func pageVersionOf(c storage.Change, rel string, now time.Time, zone *time.Location, author func(string) string) pageVersion {
+func pageVersionOf(c storage.Change, rel string, zone *time.Location, ago func(time.Time) string, author func(string) string) pageVersion {
 	v := pageVersion{GitEntry: history.GitEntry{Sha: storage.VersionAt{ID: c.ID}, Date: c.AuthorAt.Format("2006-01-02"),
-		Rel: history.RelativeAge(c.AuthorAt, now), Time: c.AuthorAt.In(zone).Format("2006-01-02 15:04"),
+		Rel: ago(c.AuthorAt), Time: c.AuthorAt.In(zone).Format("2006-01-02 15:04"),
 		Msg: history.Subject(c.Message), Author: author(c.Author), Email: c.Email,
 		CommitMark: history.CommitMarkOfMessage(c.Message), Path: rel}, files: pageFiles(c)}
 	if len(c.Parents) > 1 {
@@ -636,7 +635,7 @@ func (pg *Pages) pageLog(path string, max int) ([]pageVersion, error) {
 		if max > 0 {
 			n = max - len(log)
 		}
-		got, err := pageVersions(ctx, h, before, name, n, pg.Zone(), pg.CommitAuthor)
+		got, err := pageVersions(ctx, h, before, name, n, pg.Zone(), pg.RelativeTime, pg.CommitAuthor)
 		if err != nil {
 			return nil, err
 		}

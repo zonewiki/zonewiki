@@ -52,10 +52,10 @@ func (cn *Content) changesLog(since string, paths, folders []string, limit int, 
 		}
 		ask.Since = day
 	}
-	asked, now := history.PathsOf(paths), time.Now()
+	asked := history.PathsOf(paths)
 	var entries []history.LogEntry
 	err := cn.LogOfStores(context.Background(), ask, func(v storage.VersionAt, c storage.Change) bool {
-		if e, listed := cn.changesRow(v, c, now, asked, see); listed && (keep == nil || keep(e)) {
+		if e, listed := cn.changesRow(v, c, asked, see); listed && (keep == nil || keep(e)) {
 			entries = append(entries, e)
 		}
 		return len(entries) < limit
@@ -70,12 +70,12 @@ func (cn *Content) changesLog(since string, paths, folders []string, limit int, 
 // see: the files its reader sees), and whether it is listed: one with a
 // file see took, or any where see is nil. A merge has no files here, as
 // git's log without -m listed none.
-func (cn *Content) changesRow(v storage.VersionAt, c storage.Change, now time.Time, asked interface{ Takes(string) bool }, see func(sha, path string) bool) (history.LogEntry, bool) {
+func (cn *Content) changesRow(v storage.VersionAt, c storage.Change, asked interface{ Takes(string) bool }, see func(sha, path string) bool) (history.LogEntry, bool) {
 	files := c.Files
 	if len(c.Parents) > 1 {
 		files = nil // a merge: none, as git's log without -m listed
 	}
-	e := cn.changesEntry(v, c, now)
+	e := cn.changesEntry(v, c)
 	for _, f := range files {
 		n, kind := f.Rel, string(rune(f.How))
 		switch {
@@ -93,13 +93,13 @@ func (cn *Content) changesRow(v storage.VersionAt, c storage.Change, now time.Ti
 }
 
 // changesEntry: the version c (v, with its store) as a row of Changes has it, its files not
-// yet sorted: when its author wrote it in the wiki's zone and how long
-// before now (git's %ad and %ar), who (Zonewiki itself: no one), its
+// yet sorted: when its author wrote it in the wiki's zone (git's %ad) and
+// how long ago, who (Zonewiki itself: no one), its
 // subject, when it was committed, and its trailers' marks.
-func (cn *Content) changesEntry(v storage.VersionAt, c storage.Change, now time.Time) history.LogEntry {
+func (cn *Content) changesEntry(v storage.VersionAt, c storage.Change) history.LogEntry {
 	return history.LogEntry{Sha: v,
 		Time: c.AuthorAt.In(cn.Zone()).Format("2006-01-02 15:04"),
-		Rel:  history.RelativeAge(c.AuthorAt, now), Author: cn.CommitAuthor(c.Author), Email: c.Email,
+		Rel:  cn.RelativeTime(c.AuthorAt), Author: cn.CommitAuthor(c.Author), Email: c.Email,
 		Msg: history.Subject(c.Message), At: c.At.Unix(),
 		CommitMark: history.CommitMarkOfMessage(c.Message), TaskMark: history.TaskMarkOfMessage(c.Message)}
 }

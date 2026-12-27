@@ -140,6 +140,11 @@ func TestChangesLogListsWhatGitLogAllListed(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			for _, e := range got {
+				if at, err := time.ParseInLocation("2006-01-02 15:04", e.Time, cn.Zone()); err != nil || e.Rel != cn.RelativeTime(at) && e.Rel != cn.RelativeTime(at.Add(time.Minute)) {
+					t.Errorf("a change of %s reads %q", e.Time, e.Rel)
+				}
+			}
 			changesLogUnclocked(got)
 			changesLogUnclocked(want)
 			if len(got) == 0 && len(want) == 0 {
@@ -240,15 +245,11 @@ func changesLogRows(entries []history.LogEntry) string {
 	return b.String()
 }
 
-// changesLogUnclocked: entries without how long ago those of the last
-// minutes were made, which the clock moves on between two reads (the
-// wiki's first commit, made by the test): "0 seconds ago" and "1 second
-// ago" alike.
+// changesLogUnclocked: entries without how long ago each was made, which git
+// says in words of its own and the clock moves on between two reads.
 func changesLogUnclocked(entries []history.LogEntry) {
 	for i := range entries {
-		if r := entries[i].Rel; strings.HasSuffix(r, " ago") && (strings.Contains(r, " second") || strings.Contains(r, " minute")) {
-			entries[i].Rel = ""
-		}
+		entries[i].Rel = ""
 	}
 }
 

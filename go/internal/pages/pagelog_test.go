@@ -223,13 +223,11 @@ func pageLogOld(t *testing.T, cn *Pages, rel string, max int) []history.GitEntry
 	}
 }
 
-// pageLogUnclocked: entries without how long ago those of the last
-// minutes were made, which the clock moves on between two reads.
+// pageLogUnclocked: entries without how long ago each was made, which git
+// says in words of its own and the clock moves on between two reads.
 func pageLogUnclocked(entries []history.GitEntry) {
 	for i := range entries {
-		if strings.HasSuffix(entries[i].Rel, "seconds ago") || strings.HasSuffix(entries[i].Rel, "minutes ago") {
-			entries[i].Rel = ""
-		}
+		entries[i].Rel = ""
 	}
 }
 
@@ -251,6 +249,11 @@ func TestPageLogListsWhatFileLogListed(t *testing.T) {
 				path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 				want := pageLogOld(t, cn, rel, max)
 				got := must(cn.GitLog(path, max))
+				for _, e := range got {
+					if at, err := time.ParseInLocation("2006-01-02 15:04", e.Time, cn.Zone()); err != nil || e.Rel != cn.RelativeTime(at) && e.Rel != cn.RelativeTime(at.Add(time.Minute)) {
+						t.Errorf("a change of %s reads %q", e.Time, e.Rel)
+					}
+				}
 				pageLogUnclocked(got)
 				pageLogUnclocked(want)
 				if len(got) == 0 && len(want) == 0 {
@@ -305,8 +308,10 @@ func TestPageLogLeavesOutAMergeGitsLogLeftOut(t *testing.T) {
 	if len(want) != 1 || want[0].Msg != "Side edit" {
 		t.Fatalf("FileLog's: %s", pageLogRows(want))
 	}
+	pageLogUnclocked(want)
 	for _, max := range []int{0, 1} {
-		if got := must(cn.GitLog(path, max)); !reflect.DeepEqual(got, want) {
+		got := must(cn.GitLog(path, max))
+		if pageLogUnclocked(got); !reflect.DeepEqual(got, want) {
 			t.Errorf("GitLog max %d:\n%s", max, pageLogRows(got))
 		}
 	}
