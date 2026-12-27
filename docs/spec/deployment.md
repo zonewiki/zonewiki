@@ -1039,7 +1039,7 @@ The commands give the same answers as the start (`store.FormatRefusalIn`).
 | Nothing, and files, a session key (`.zone/secret_key`), an import's mark (`.zone/imported`) or a space's repository | Doesn't start: files are `--init`'s, a wiki from before the file has no upgrade, a wiki whose file was lost gets it back (The start's refusals, below) |
 | 4 | A named wiki: starts, unless its settings name no user (the users' file is lost) or `main/` is missing |
 | `4 unnamed` | A wiki not named yet: finishes making it where a stop cut that off, then waits for its first user, or names it where the settings have one (Naming a wiki, below) |
-| 3, 2 or 1 | Doesn't start: "this wiki is in format 3, and this Zonewiki opens format 4 only: go up release by release" |
+| 3, 2 or 1 | Doesn't start: "this wiki is in format 3, and this Zonewiki opens format 4 only: go up release by release, which works from format 3 on" |
 | A newer format | Doesn't start: "the wiki's files are in format 5 (.zone/format), which a newer Zonewiki wrote" |
 | Anything else (`unnamed` after another number too) | Doesn't start, and says how to mend it |
 | 4 or less, or nothing, with something in `.zone` an older Zonewiki left cut off | Doesn't start (What an older Zonewiki left cut off, below) |
@@ -1280,7 +1280,7 @@ Each says what to do; the commands (`user`, `group`, `space`, `config`, `export`
 | The folder's lock held | "another Zonewiki is running on …" (a second Zonewiki, an import, or 0.9's `zonewiki format` holds it) | Stops that one first |
 | Something in `.zone` an older Zonewiki left cut off, whatever the format files say (but a newer format) | "an older Zonewiki was cut off as it changed this wiki (… is there): start 0.10.0 on it first" (`cutOffIn`; `TestFormatUnfinishedIn`, `TestFormatRefusalOneCheck`) | Starts 0.10.0, which says what to do |
 | A format below 4 beside `.zone/archive/before-format-4/` | Write 4 into `.zone/format`, or restore the whole wiki from one backup (`formatArchiveLeft`) | Does that (What an older Zonewiki left cut off, below) |
-| Format 1, 2 or 3 | "this wiki is in format 3, and this Zonewiki opens format 4 only: go up release by release (Wikis of an earlier Zonewiki, in the manual)" (`formatNotServed`) | Does that |
+| Format 1, 2 or 3 | "this wiki is in format 3, and this Zonewiki opens format 4 only: go up release by release, which works from format 3 on (Wikis of an earlier Zonewiki, in the manual)" (`formatNotServed`) | Does that |
 | No format file, and a `.zone/secret_key` or a `.zone/imported` | "this wiki has no format file, and this Zonewiki opens format 4 only", and the same way, or to restore the file where it was lost (`formatNotServed`) | Decides which it is |
 | A newer format | "which a newer Zonewiki wrote … start the newer Zonewiki" | Starts that one, or restores |
 | No format file and files in the folder | "holds files (…) but isn't a wiki yet": `--init` makes it one (A new wiki, above), a wiki of an older Zonewiki has no upgrade | Decides which it is |

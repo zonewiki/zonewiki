@@ -114,21 +114,21 @@ zonewiki space adopt /nowhere/notes dev +alice:owns: exit 3, writes nothing
 
 # format 1
 zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
-    this wiki is in format 1, and this Zonewiki opens format 4 only: go up release by release (Wikis of an earlier Zonewiki, in the manual)
+    this wiki is in format 1, and this Zonewiki opens format 4 only: go up release by release, which works from format 3 on (Wikis of an earlier Zonewiki, in the manual)
 zonewiki space adopt /nowhere/notes dev +alice:owns: exit 3, writes nothing
     adopt: refused, for the 1 reasons above; nothing was adopted
     refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
 
 # format 2
 zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
-    this wiki is in format 2, and this Zonewiki opens format 4 only: go up release by release (Wikis of an earlier Zonewiki, in the manual)
+    this wiki is in format 2, and this Zonewiki opens format 4 only: go up release by release, which works from format 3 on (Wikis of an earlier Zonewiki, in the manual)
 zonewiki space adopt /nowhere/notes dev +alice:owns: exit 3, writes nothing
     adopt: refused, for the 1 reasons above; nothing was adopted
     refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's
 
 # format 3
 zonewiki, zonewiki --init, zonewiki config check, zonewiki config set notice X, zonewiki user list, zonewiki user add alice, zonewiki group list, zonewiki space list, zonewiki space add dev +alice:owns, zonewiki export, zonewiki import FILE, zonewiki eval FILE: exit 1, writes nothing
-    this wiki is in format 3, and this Zonewiki opens format 4 only: go up release by release (Wikis of an earlier Zonewiki, in the manual)
+    this wiki is in format 3, and this Zonewiki opens format 4 only: go up release by release, which works from format 3 on (Wikis of an earlier Zonewiki, in the manual)
 zonewiki space adopt /nowhere/notes dev +alice:owns: exit 3, writes nothing
     adopt: refused, for the 1 reasons above; nothing was adopted
     refused: store: this build keeps the wiki in a database, which stays one store: adopt is the git store's

@@ -14,15 +14,15 @@ import (
 )
 
 // formatArchiveName: where in .zone a change to ReposFormat by an older
-// Zonewiki kept the wiki as it was before: its .git, its other root entries and its old .zone. It stays on
-// the disk of every wiki it changed.
+// Zonewiki kept the wiki as it was before: its .git, its other root entries
+// and its old .zone. It stays on the disk of every wiki it changed.
 const formatArchiveName = "archive/before-format-4"
 
 // FormatRefusalIn: why neither a start nor a command (but an import into
 // an empty folder) opens the wiki in dir, the one check of its format
 // that they ask (the commands by Store.FormatRefusal): something an older
-// Zonewiki left cut off, or a format that can't be read (formatUnfinishedIn); then
-// the format: a newer Zonewiki's or an older one's refused
+// Zonewiki left cut off, or a format that can't be read
+// (formatUnfinishedIn); then the format: a newer Zonewiki's or an older one's refused
 // (formatNotServed); a folder without the file that keeps a store per
 // space (splitWikiErrorIn: a wiki in ReposFormat that lost it; one in
 // SQLite: formatNone) told to put it back; one that is a wiki from before
@@ -140,7 +140,7 @@ func newerFormat(n int) error {
 // Open to main for the import.
 //
 //zone:door main
-const GoUp = "go up release by release (Wikis of an earlier Zonewiki, in the manual)"
+const GoUp = "go up release by release, which works from format 3 on (Wikis of an earlier Zonewiki, in the manual)"
 
 // runsOn08: what the refusal of a folder that may be a wiki from Zonewiki
 // 0.8 or older says of it.

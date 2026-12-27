@@ -100,10 +100,8 @@ func scored(wk *wiki.Wiki, x *search.DocIndex, q string) string {
 // visitor's typo from matching and moved their ranking, so a visitor could
 // ask, word by word, what the tasks hold. A page moves between the two when
 // it gets or loses its reference, at once; and index files that have the
-// tasks with the pages (an earlier Zonewiki's) are written anew before a
-// visitor's search reads them, or, where nothing tells that they are such,
-// searched without what they hold of a task. Who is signed in finds what
-// they found.
+// tasks with the pages (an earlier Zonewiki's) are searched without what
+// they hold of a task. Who is signed in finds what they found.
 func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, map[string]string{
