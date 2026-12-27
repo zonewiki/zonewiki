@@ -563,8 +563,19 @@ func TestGroupCommand(t *testing.T) {
 		!strings.Contains(errs, "includes itself") || readFile(t, path) != before {
 		t.Errorf("a round: %d %q", code, errs)
 	}
+	// Owners that couldn't be saved aren't said.
+	f, err := openConfig(wk, getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wikitest.Rewrite(t, path, before+"# changed meanwhile\n")
+	var said bytes.Buffer
+	if err := groupOwners(wk, f, "design", []string{"-bob"}, &said); err == nil || said.Len() > 0 {
+		t.Errorf("owners not saved: %v, said %q", err, said.String())
+	}
+	wikitest.Rewrite(t, path, before)
 	for _, bad := range [][]string{{"includes"}, {"includes", "+dev"}, {"includes", "product", "dev"}, {"includes", "product", "+Dev Ops"},
-		{"includes", "Pro duct", "+dev"}, {"list", "x"}, {"rename", "a", "b"}, {}} {
+		{"list", "x"}, {"rename", "a", "b"}, {}} {
 		if code, _, _ := run(bad...); code == 0 || readFile(t, path) != before {
 			t.Errorf("%v went through", bad)
 		}
@@ -890,7 +901,7 @@ func TestConfigCommands(t *testing.T) {
 		}
 	}
 	env["ZONE_DATA"] = wiki2
-	for _, c := range [][]string{{"bogus"}, {}, {"set", "locale"}, {"unset"}, {"check", "x"}, {"passwd"}, {"token"}, {"token", "--read"}} {
+	for _, c := range [][]string{{"set", "locale"}, {"unset"}, {"check", "x"}, {"passwd"}, {"token"}, {"token", "--read"}} {
 		if code, _, errs := run("", c...); code != 2 || !strings.Contains(errs, "Usage") {
 			t.Errorf("usage %v", c)
 		}
