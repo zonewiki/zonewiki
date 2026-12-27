@@ -1,9 +1,11 @@
 package spaces
 
 import (
+	"errors"
 	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
@@ -93,6 +95,13 @@ func TestAUserRemovedFromAFileOwnsNothing(t *testing.T) {
 // it before Zonewiki takes it up.
 func groupsHoldOver(t *testing.T, wk *spacesTestWiki, host func(old, now string) string, change func() error) error {
 	t.Helper()
+	return groupsHoldLook(t, wk, func(old, now string) error { return settingsfile.Write(wk.ConfigPath(), host(old, now)) }, change)
+}
+
+// groupsHoldLook makes change, and before does what it does between the
+// write of the settings file, old before it and now with it, and the look.
+func groupsHoldLook(t *testing.T, wk *spacesTestWiki, before func(old, now string) error, change func() error) error {
+	t.Helper()
 	read := func() string {
 		b, err := os.ReadFile(wk.ConfigPath())
 		if err != nil {
@@ -100,7 +109,7 @@ func groupsHoldOver(t *testing.T, wk *spacesTestWiki, host func(old, now string)
 		}
 		return string(b)
 	}
-	old, written := read(), make(chan error, 1)
+	old, done := read(), make(chan error, 1)
 	wk.ReloadMu.Lock() // the change's look waits for it
 	go func() {
 		defer wk.ReloadMu.Unlock()
@@ -108,69 +117,48 @@ func groupsHoldOver(t *testing.T, wk *spacesTestWiki, host func(old, now string)
 		for read() == old && time.Now().Before(end) {
 			time.Sleep(time.Millisecond)
 		}
-		written <- settingsfile.Write(wk.ConfigPath(), host(old, read()))
+		done <- before(old, read())
 	}()
 	err := change()
-	if werr := <-written; werr != nil {
-		t.Fatal(werr)
+	if derr := <-done; derr != nil {
+		t.Fatal(derr)
 	}
 	return err
 }
 
-// A renaming or an end saved over leaves the spaces' lists as they were, and
-// is made by trying again, as its words say; so is a renaming saved over by a
-// text with another group of the new name told apart from one made, whoever
-// of its people left it right after.
-func TestAGroupsChangeSavedOverLeavesTheLists(t *testing.T) {
+// A change of a group saved over is said "not changed", a renaming's too,
+// also where the text has another group of the new name, all its people in
+// it; and a renaming on top of which one of the old name was made by hand is
+// said made.
+func TestAGroupsChangeSavedOverIsSaidNotChanged(t *testing.T) {
 	t.Parallel()
 	const over = "not changed: the settings were changed at the same time. Try again."
-	const both = "There is a group build in the settings now, and a group dev too. See on Groups who is in them; the spaces' member lists that named @dev name it still."
-	older := func(old, _ string) string { return old + "# a note\n" }
-	put := func(name, groups string) func(string) string {
-		return func(text string) string {
-			f := spacesMustParse(t, text)
+	put := func(text, groups string, names ...string) string {
+		f := spacesMustParse(t, text)
+		for _, name := range names {
 			f.Set(name, "groups", groups)
-			return f.Text()
 		}
+		return f.Text()
 	}
-	onOld := func(edit func(string) string) func(old, now string) string {
-		return func(old, _ string) string { return edit(old) }
-	}
-	since := func(edit func(string) string) func(old, now string) string {
-		return func(_, now string) string { return edit(now) }
-	}
-	rename := twinsRename
-	end := func(wk *spacesTestWiki) error { return wk.RemoveGroupOp(access.AsUser("ann"), "dev", "") }
-	lastOut := func(wk *spacesTestWiki) error {
-		return wk.changeGroupsAsAdmin(access.AsUser("root"), func(f *settingsfile.File) error {
-			SetGroups(f, "ann", nil)
-			SetGroups(f, "ben", nil)
-			SetOwners(f, "dev", nil)
-			return nil
-		})
-	}
-	const wasBarn, wasShed = "root:owns, @dev:writes", "@dev:owns"
-	const newBarn, newShed = "root:owns, @build:writes", "@build:owns"
+	older := func(old, _ string) string { return old + "# a note\n" }
 	for name, c := range map[string]struct {
-		change           func(wk *spacesTestWiki) error
-		host             func(old, now string) string
-		said             string // "": it is made
-		barn, shed       string
-		again, againShed string // after the same change once more; "": it is refused, the name taken
+		change func(wk *spacesTestWiki) error
+		host   func(old, now string) string
+		said   string // "": it is made
 	}{
-		"renamed, saved over": {rename, older, over, wasBarn, wasShed, newBarn, newShed},
-		"renamed, saved over by another group of the new name": {rename, onOld(put("rob", "build")), both, wasBarn, wasShed, "", ""},
-		"renamed, saved over by another with all its people": {rename, onOld(func(text string) string {
-			return put("ann", "dev, build")(put("ben", "dev, build")(text))
-		}), both, wasBarn, wasShed, "", ""},
-		"renamed, one left since": {rename, since(func(text string) string {
-			f := spacesMustParse(t, text)
-			f.Unset("ann", "groups")
-			return f.Text()
-		}), "", newBarn, newShed, "", ""},
-		"renamed, the old name made by hand since": {rename, since(put("rob", "dev")), both, wasBarn, wasShed, "", ""},
-		"ended, saved over":                        {end, older, over, wasBarn, wasShed, "root:owns", ""},
-		"the last one out, saved over":             {lastOut, older, over, wasBarn, wasShed, "root:owns", ""},
+		"renamed":                                  {twinsRename, older, over},
+		"renamed, another group of the new name":   {twinsRename, func(old, _ string) string { return put(old, "build", "rob") }, over},
+		"renamed, another with all its people":     {twinsRename, func(old, _ string) string { return put(old, "dev, build", "ann", "ben") }, over},
+		"renamed, the old name made by hand since": {twinsRename, func(_, now string) string { return put(now, "dev", "rob") }, ""},
+		"ended": {func(wk *spacesTestWiki) error { return wk.RemoveGroupOp(access.AsUser("ann"), "dev", "") }, older, over},
+		"the last one out": {func(wk *spacesTestWiki) error {
+			return wk.changeGroupsAsAdmin(access.AsUser("root"), func(f *settingsfile.File) error {
+				SetGroups(f, "ann", nil)
+				SetGroups(f, "ben", nil)
+				SetOwners(f, "dev", nil)
+				return nil
+			})
+		}, older, over},
 	} {
 		t.Run(name, func(t *testing.T) {
 			wk := twinsWiki(t)
@@ -178,13 +166,38 @@ func TestAGroupsChangeSavedOverLeavesTheLists(t *testing.T) {
 			if c.said == "" && err != nil || c.said != "" && (err == nil || err.Error() != c.said) {
 				t.Errorf("said %v, want %q", err, c.said)
 			}
-			twinsLists(t, wk, "saved over", c.barn, c.shed)
-			if c.again == "" {
-				return
-			}
-			mustDo(t, c.change(wk))
-			twinsLists(t, wk, "tried again", c.again, c.againShed)
 		})
+	}
+}
+
+// A renaming whose file can't be read at the look after it stays in the
+// file, as the lists have the new name alone: it is said that the file may
+// hold it, never "not changed", and the next look takes it, though the file
+// has the time and size of the one that wasn't read.
+func TestARenameTheLookCantReadIsTakenByTheNext(t *testing.T) {
+	t.Parallel()
+	wk := twinsWiki(t)
+	var unread atomic.Bool
+	wk.FormatRefusal = func(string) error { // asked as a lock is had: readable again right after the look
+		if unread.Load() {
+			return os.Chmod(wk.ConfigPath(), 0o600)
+		}
+		return nil
+	}
+	err := groupsHoldLook(t, wk, func(_, _ string) error {
+		unread.Store(true)
+		return os.Chmod(wk.ConfigPath(), 0)
+	}, func() error { return twinsRename(wk) })
+	if !errors.As(err, new(takeBackFailed)) || !strings.Contains(err.Error(), "it may hold the change") || strings.Contains(err.Error(), "not changed") {
+		t.Errorf("said %v, want that the file may hold the change", err)
+	}
+	if !wk.Settings().MemberOf("ben", "dev") {
+		t.Fatal("the look read the file: nothing was staged")
+	}
+	twinsLists(t, wk, "not read", "root:owns, @build:writes", "@build:owns")
+	twinsPeople(t, wk, "the next look")
+	if !wk.Settings().MemberOf("ben", "build") || wk.SettingsError() != "" {
+		t.Errorf("the next look: ben in build %v, %q", wk.Settings().MemberOf("ben", "build"), wk.SettingsError())
 	}
 }
 

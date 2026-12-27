@@ -49,7 +49,7 @@ func TestTheFilesOfWhoSeesWhatAreWrittenDurably(t *testing.T) {
 				return err
 			}
 			defer h.Unlock()
-			_, err = wk.rewriteSpaceMembers(h, "", "dev", map[string]string{"bob": ""})
+			err = wk.rewriteSpaceMembers(h, "", "dev", map[string]string{"bob": ""})
 			return err
 		}},
 		{wk.TaskFiles.ListsPath(taskmodel.SharedOwner()), func() error { spacesMustList(ph, t, wk, "alice", "shop", false); return nil }},

@@ -97,7 +97,7 @@ func TestARenameStoppedAfterTheWriteKeepsItsPeople(t *testing.T) {
 	}
 	h, err := wk.LockSettings()
 	mustDo(t, err)
-	step(func() error { _, _, err := wk.rewriteEntries(h, "ann", st.twins, true); return err })
+	step(func() error { _, err := wk.rewriteEntries(h, "ann", st.twins, true); return err })
 	h.Unlock()
 	const barn, shed = "root:owns, @dev:writes, @build:writes", "@dev:owns, @build:owns"
 	twinsLists(t, wk, "stopped before the write", barn, shed)

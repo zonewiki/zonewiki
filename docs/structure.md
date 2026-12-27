@@ -101,7 +101,7 @@ web. Each imports of Zonewiki only what is below it
 - **internal/spaces**: Spaces (spacesstruct.go, New, sps), in Wiki, on
   content and news: spaces and groups (spaceops.go, spaceend.go,
   spaceprivate.go, spaceview.go, spacemove.go,
-  spaceentries.go, listsfollow.go, spacemoves.go,
+  spaceentries.go, spacemoves.go,
   spacetransfer.go, spaceask.go, groupops.go), the settings' edits (settingsedit.go; keys
   and users are internal/people), links.go, signup.go, forgot.go,
   naming.go; texts: messages_spaces.go.

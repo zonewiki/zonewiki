@@ -880,20 +880,29 @@ Done, the page says who is in the group now, and who no longer is (`?done=includ
 The new name must be free, as a new group's (A name that is taken, above), and no name no group has.
 There is no command for it.
 
-The settings name it anew, on the users, in the groups that include it and its own section, and every space's member list that names `@old` names `@new`, with the role the entry had, in the same operation (`saveConfig` in `go/internal/spaces/settingsedit.go`, `followLists` in `listsfollow.go` there): its people are where they were.
+The settings name it anew, on the users, in the groups that include it and its own section, and every space's member list that names `@old` names `@new`, with the role the entry had, in the same operation (`saveConfig` in `go/internal/spaces/settingsedit.go`): its people are where they were.
 Each list it changes has two lines in `.zone/spaces.log` by whoever renamed it, each written with the list it describes: `@new` added, then `@old` removed.
 Nothing moves and nothing is committed: a group has no folder, so its spaces' folders, pages, uploads, lists and watches stay as they are.
 A connection's limit names spaces, not groups, so it stays as it is too (A connection's limit names spaces, in `docs/spec/mcp.md`).
 
 #### How a rename is ordered
 
-Under the settings file's lock: first every entry already naming the new name is taken out (left there by hand: the renamed group gets what was the old name's, never that entry's), then `@new` is written beside every `@old` with the same role, then the settings file is written (`writeWithEntries`) and the lock let go.
-Once the settings are in effect, the lock is taken again and the lists follow what the file says by then (`followLists`, How the lists follow, below): `@old` is taken out of them.
+All of it is done under one hold of the settings file's lock (`saveConfig`), by the browser as by the host's commands, and any other change of the settings goes the same way:
+
+| Step | Removing a user or group | Renaming `old` to `new` | Disabling a user |
+|------|--------------------------|-------------------------|------------------|
+| 1 | the settings file read again, the change refused if it isn't the one it was made on | the same; refused too where the settings in effect have a group of the new name | the same |
+| 2 | entries naming a name the change makes taken out | the same: an `@new` left there by hand goes, so the group gets what was the old name's, never that entry's | nothing |
+| 3 | nothing | `@new` written beside every `@old`, with the same role | nothing |
+| 4 | the file compared once more, then written (`writeWithEntries`) | the same | the same |
+| 5 | the entries of the ended name taken out (`entriesAfter`) | `@old` taken out | nothing: a disabled user keeps their entries |
+| 6 | who came into a space and who left it logged (`logPeopleMoved`) | the same | the same |
+
+Then the lock is let go, and the settings and lists are put in effect before the answer goes out (the host's commands put nothing in effect).
 An entry that names no group counts for no one, so with both names in the lists the group's people are in their spaces whichever name the settings have, and no step leaves an entry naming the wrong people:
 
 - should a list not be writable before the settings are, or the settings file itself, the `@new` already written is taken out again and the rename is refused, naming the list's file to an admin;
 - should Zonewiki stop before the settings are written, `@new` is left beside `@old` and names no group: renaming again, or making a group of that name, takes it out first;
-- should the rename have been saved over by then (A change saved over, below), `@new` is taken out instead: the lists are as they were, and trying again makes it;
 - should Zonewiki stop after the write, or a list not be writable then, `@old` is left beside `@new` and names no group: the group's people have the space all the same, Zonewiki's log names the file where it couldn't be written, and a group made later by the old name has that entry taken out before it is made.
 
 The rename is refused as "not changed", to be tried again, and leaves no `@new`, in two more cases:
@@ -903,54 +912,20 @@ The rename is refused as "not changed", to be tried again, and leaves no `@new`,
 
 An admin is told which file stops a rename, and to mend it by hand, not to remove it; anyone else only that it can't be done now.
 
-#### How the lists follow
+#### Who came and who left
 
-Under the lock taken again, the settings file is read, and it alone decides (`listsByFile`), not the settings in effect nor who is in the groups:
+Step 6 writes a line of `.zone/spaces.log` for each space whose people the change moved, by whoever made it:
 
-| The change | The file has | Done in the lists |
-|------------|--------------|-------------------|
-| a user removed, a group ended | the name no more | its entries taken out |
-| | the name (saved over, or made again since) | nothing |
-| `old` renamed to `new` | `new` alone | `@old` taken out: renamed |
-| | `old` alone | `@new` taken out: not changed |
-| | neither | `@old` taken out; `@new` is left to whoever ended that group: not changed |
-| | both | each list with an `@new` of the rename judged by itself, below |
+- a group ended or renamed has its entries' lines alone ("removed", "added"), not its people as left;
+- the first user, made at `/setup`, comes into the main space as an admin: that line is written once the wiki is named, which writes that space's list, and a naming that is refused logs nobody.
 
-With both names there, the text may be one from before the rename with another group `new`, whose people `@new` would let in; or a group `old` was made since, or another renamed to it.
-So where a list has both names, `@new` is taken out of it, unless `.zone/spaces.log` has `@old` or `@new` taken out of that list since the rename wrote its names there (`twinsJudged`):
-Zonewiki takes a name's entries out of every list before it makes the name, so the entry there now is a later one, and both stay; an edit of the settings file by hand writes no such line.
-Two renames close together so shut nobody out.
-A log that can't be read says nothing: `@new` is taken out, so nobody is let in for want of it.
-The rename is made where one of its `@new` stays, and where other lists had theirs taken out the page after it says so (`?done=renamed-lost`, `ErrRenamedLost`: made, not refused), naming no space (the asker may not see it); where none stays, the answer says that there are both groups, and that the lists name `@old` still.
-
-A file that is gone, can't be read as settings, or names no user where there were some, decides nothing, and neither does a lock that can't be had: no entry is touched, and the log names the entries that may be left.
-
-Who came into a space and who left it by the change is logged at the end of this step, by whoever made it, a line for each space (`logPeopleMoved`), and only what the file has by then:
-
-- a change saved over, or refused and taken back, logs nobody as come in or left;
-- with another's change on top, each is logged with the people it moved itself;
-- a group ended has its entry's line alone ("removed"), not its people as left; nor are they said to have left a space whose list names a group made anew by that name;
-- where others were put under its name by hand in that moment its entries stay, as the file has the name, and its people are logged as left;
-- an entry put on a list since the change was written, by that list's owner, was not there before it: nobody is said to have come into the space by way of it, which its own line ("added") says, nor to have left it, whose members aren't to read who was in a group their list never had;
-- the first user, made at `/setup`, comes into the main space as an admin;
-- where the file can't be read, or the lock not be had, the lines are written as if the change were made: a line too many is better than someone let in unseen;
-
-What was put on a list since is what `.zone/spaces.log` has as added after the length it had right before the settings file was written (`listsSince`, kept in memory with the change; the same lines `twinsJudged` asks).
-Where that log can't be read (a line since that is garbled too), was cut since, or the settings' lock not be had, nobody is said to have left by way of a group or of `admins`, and the server's own log says so; who came in is logged all the same.
-A list edited by hand in that moment writes no line, and its entries count as there before.
-
-Then the settings and lists are taken up once more, so they count as the answer goes out.
-The host's commands put nothing in effect: they do all this under the one hold of the lock that wrote the file.
-What is left to do is kept in memory alone, and a start repairs nothing: what a stop leaves names no one, until the next user or group of that name has it taken out.
-
-Two things can't be told apart: a text from before the rename in which somebody took `old` out by hand and made another `new` reads like the rename, and that group gets the entries;
-and somebody who keeps the rename and makes a new `old` by hand in that moment reads like the older text, and `@new` is taken out, which the answer says.
+A change the host saves over after that (A change saved over, below) has its lines still.
 
 ### A group ended
 
 **Remove** at the foot of Manage… on `/groups` ends a group (`RemoveGroupOp` in `go/internal/spaces/groupops.go`), for its owners and an admin (`POST /groups/<group>/remove`), after a plain question: a group has no pages, so nothing else is asked.
 A group that was made by mistake, or has done its work, goes: its name comes off its people, out of the groups made of it, and its section goes;
-and its entries leave every space's member list in the same operation, once the settings are in effect and the file still hasn't got it (How the lists follow, above), each change a line of `.zone/spaces.log`.
+and its entries leave every space's member list in the same operation, right after the settings are written (How a rename is ordered, above), each change a line of `.zone/spaces.log`.
 That takes out the last entry that owns a space too, which leaves the space without an owner: it stays as it is for its other members, and an admin (Manage… on Spaces) or the host (`zonewiki space members`) names a new one (Making and managing a space, below).
 The group's people who were in a space only by it are no longer in it; nobody else is let in.
 A connection's limit names spaces, so it stays as it is.
@@ -1067,7 +1042,7 @@ So these look at the settings in effect once more after their write, and say don
 | A mail address removed by an admin or by oneself (`setAddress`) | the user has neither the address there was nor the one that waited |
 | One's own assistant token made (`setToken`) | it is the user's token of its kind; only then is it shown |
 | One's own assistant token taken away (`setToken`) | the token there was is the user's no more |
-| A user's groups set by an admin, and every change on the Groups page: a group made, renamed or removed, its people, its owners, what it includes, leaving it (`changeGroups` in `go/internal/spaces/groupops.go`) | whoever and whatever it put in is in, and what it took out is not; renamed: as the lists' step finds it (How the lists follow, above) |
+| A user's groups set by an admin, and every change on the Groups page: a group made, renamed or removed, its people, its owners, what it includes, leaving it (`changeGroups` in `go/internal/spaces/groupops.go`) | whoever and whatever it put in is in, and what it took out is not |
 | The Wiki tab: the timezone, the listed spaces, the editor (`setAdminWiki`) | the setting is as sent |
 | Naming the wiki (`/setup`) | the first user has the password of this form; only then are they signed in |
 | A sign-up, an invite, a reset (`linkTookEffect`) | the user has the password given |
@@ -1075,10 +1050,12 @@ So these look at the settings in effect once more after their write, and say don
 Where it isn't, the page says "not changed: the settings were changed at the same time. Try again." (409; `/setup` and a link say it in words of their own), and sending it again makes the change.
 Only what the change itself set is looked for, so another's change right after it doesn't make it "not changed": a token taken away is gone though a new one came since, and someone is out of a group though others came into it.
 A removal has by then ended the user's connections and open link, which the answer says.
-The spaces' member lists haven't followed a change saved over: they follow what the file has after the look (How the lists follow, above), so they are as they were and the same change can be made again.
-Where a renaming's new name couldn't be taken off a list again, the answer says to have it taken off, naming no space (the asker may not see it); the log names the file.
-Where the file has a group of each name after a renaming, the answer says so instead of "not changed".
-A settings file that can't be read just after the write is neither done nor not made: the answer says that it may hold the change (`/setup`: that the wiki may not be named, the log saying why).
+The spaces' member lists changed with the settings, before they were saved over, and aren't changed back:
+after a rename saved over they have the new name alone and the file the old one, so the group's people are out of its spaces, and trying again doesn't bring its entries back; an owner puts them in again, and `.zone/spaces.log` says in which spaces they were.
+The same goes for the entries of a user removed or a group ended.
+Should the older text have another group of the new name, that group's people are let in.
+A change whose file can't be read just after the write stays in it, as the lists have it already, and the same text is written once more so that the next look reads it (`leftToNextLook`); only a naming is taken back (`settingsChangeTakenBack`).
+It is neither done nor not made: the answer says that it may hold the change (`/setup`: that the wiki may not be named, the log saying why).
 The host's commands don't look again: they write the file and put nothing in effect themselves.
 
 ## The wiki's timezone
@@ -1924,13 +1901,13 @@ Where the log's last line was cut off, the next one starts on a line of its own,
 
 #### Entries that name no one
 
-A list names users and groups by their names, so what becomes of a name is carried into every list (the main space's file `.zone/spaces/main` too) with the change of the settings file, under its lock (`saveConfig` in `go/internal/spaces/settingsedit.go`; what comes after the write once the change is in effect and only where the file has it: How the lists follow, above), each list changed a line of `.zone/spaces.log`:
+A list names users and groups by their names, so what becomes of a name is carried into every list (the main space's file `.zone/spaces/main` too) with the change of the settings file, under its lock (`saveConfig` in `go/internal/spaces/settingsedit.go`; its steps: How a rename is ordered, above), each list changed a line of `.zone/spaces.log`:
 
 | The settings change | Its entries in every list |
 |---------------------|---------------------------|
-| a user removed (Users, `zonewiki user remove`) | taken out, once the change is in effect |
-| a group ended (Remove on Groups, or its last person, section and includes gone) | taken out, once the change is in effect, the last entry that owns a space too, which leaves that space without an owner |
-| a group renamed | the new name written beside the old with its role before the file is written, the old one taken out once the change is in effect (How a rename is ordered, above) |
+| a user removed (Users, `zonewiki user remove`) | taken out, once the file is written |
+| a group ended (Remove on Groups, or its last person, section and includes gone) | taken out, once the file is written, the last entry that owns a space too, which leaves that space without an owner |
+| a group renamed | the new name written beside the old with its role before the file is written, the old one taken out after (How a rename is ordered, above) |
 | a user or group made (Groups, the Users tab, an invite, sign-up, the commands), a user approved | any entry already naming it (left by a change by hand, or a file from a backup) taken out first: the file isn't written if that can't be done |
 
 So a new user or group is in no space by its name alone, and an entry left naming no one (where a step after the write stopped) counts for no one until the next user or group of that name has it taken out.

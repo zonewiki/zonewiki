@@ -8,12 +8,11 @@
 // user or group is in no space by its name alone.
 //
 // saveConfig asks this file with the settings before and after its write
-// (namesChange), under the settings file's lock: what makes a name has its
-// entries taken out before the file is written (takeOutEntries), what ends
-// one after, once the change is in effect and by what the file says then
-// (followLists). A group renamed is in every list by both names
-// until then: @new beside @old before the write (writeWithEntries), the one
-// the file hasn't got taken out after, so its people keep their spaces
+// (namesChange), under one hold of the settings file's lock: what makes a
+// name has its entries taken out before the file is written
+// (takeOutEntries), what ends one after (entriesAfter). A group renamed is
+// in every list by both names while it is written: @new beside @old before
+// (writeWithEntries), @old taken out after, so its people keep their spaces
 // wherever that stops. No order ever lets an entry
 // name the wrong people: an entry that names no user or group counts for
 // no one (access/membership.go), so a list still saying @old after the group is
@@ -161,31 +160,27 @@ func keptNameCome(before, after *people.Settings) error {
 // and where even that can't be done (or the file can't be written, or what
 // lies at its name is no file: SpaceFileNames) the error names the file
 // (file), stopping at the first when stop says so, else going on to the
-// other spaces and giving the first. changed: the spaces whose lists did. Under
-// the settings lock h holds (saveConfig, followLists), which keeps the
-// spaces' other writers out.
-func (sps *Spaces) rewriteEntries(h *store.SettingsLock, by string, change map[string]string, stop bool) (changed []string, file string, err error) {
+// other spaces and giving the first. Under the settings lock h holds
+// (saveConfig), which keeps the spaces' other writers out.
+func (sps *Spaces) rewriteEntries(h *store.SettingsLock, by string, change map[string]string, stop bool) (file string, err error) {
 	if len(change) == 0 {
-		return nil, "", nil
+		return "", nil
 	}
 	file, first := sps.moveIntentsRead()
 	if first != nil && stop {
-		return nil, file, first
+		return file, first
 	}
 	names, noFile, err := sps.SpaceFileNames()
 	if err != nil {
-		return nil, spaceFilesPath, err
+		return spaceFilesPath, err
 	}
 	if len(noFile) > 0 && first == nil {
 		if file, first = people.SpaceFileName(noFile[0]), errors.New(people.MsgSpaceNoFile); stop {
-			return nil, file, first
+			return file, first
 		}
 	}
 	for _, name := range names {
-		did, err := sps.rewriteSpaceMembers(h, by, name, change)
-		if did {
-			changed = append(changed, name)
-		}
+		err := sps.rewriteSpaceMembers(h, by, name, change)
 		if err != nil && first == nil {
 			file, first = people.SpaceFileName(name), err
 		}
@@ -193,7 +188,7 @@ func (sps *Spaces) rewriteEntries(h *store.SettingsLock, by string, change map[s
 			break
 		}
 	}
-	return changed, file, first
+	return file, first
 }
 
 // spaceFilesPath: the folder of the spaces' files, as a refusal to an
@@ -202,32 +197,32 @@ const spaceFilesPath = people.StateDirName + "/" + people.SpaceFilesDir
 
 // rewriteSpaceMembers: change made to the space name's file under the
 // settings lock h holds (rewriteEntries, from saveConfig), written whole with its line in the log
-// (RecordSpaceChange) if it changed, which changed says.
+// (RecordSpaceChange) if it changed.
 // The file is edited as lines, whether or not it can be read as a space (a
 // key Zonewiki doesn't know, a yes or no that is neither, a section, a key
 // set twice): what a file says is in its lines, and a line left naming a
 // name would name it again once the file is mended. An error where a line
 // is no key = value, comment or section (rewrittenLines), where the file
 // can't be read or written.
-func (sps *Spaces) rewriteSpaceMembers(h *store.SettingsLock, by, name string, change map[string]string) (changed bool, err error) {
+func (sps *Spaces) rewriteSpaceMembers(h *store.SettingsLock, by, name string, change map[string]string) error {
 	path, err := sps.HeldSpaceFile(h, name)
 	if err != nil {
-		return false, err
+		return err
 	}
 	was, there, err := sps.ReadSpaceFile(name)
 	if err != nil || !there {
-		return false, err
+		return err
 	}
 	line := people.SpaceLogLine{At: sps.Now().UTC().Format("2006-01-02T15:04:05Z"), By: by, Space: name}
 	text, err := rewrittenLines(was, change, &line)
 	if err != nil || text == was {
-		return false, err
+		return err
 	}
 	if err := atomicfile.WriteDurable(path, text, 0o600); err != nil {
-		return false, err
+		return err
 	}
 	sps.RecordSpaceChange(line)
-	return true, nil
+	return nil
 }
 
 // rewrittenLines: a space's file's text with change made to every line
@@ -370,8 +365,7 @@ func (sps *Spaces) takeOutEntries(h *store.SettingsLock, by string, names []stri
 	for _, n := range names {
 		change[n] = ""
 	}
-	_, file, err = sps.rewriteEntries(h, by, change, true)
-	return file, err
+	return sps.rewriteEntries(h, by, change, true)
 }
 
 // twinsOf: which entry each entry of a renamed group gets beside it
@@ -390,56 +384,36 @@ func twinsOf(renamed map[string]string, come, gone []string) map[string]string {
 }
 
 // entriesAfter: what is left to do in the spaces' lists once a change of the
-// settings is written, or couldn't be: the entries of the names that name no
-// one by then taken out (listsByFile: those it ended, a renamed group's old
-// name; the new name where the renaming isn't in the file, or wasn't written:
-// writeWithEntries). What can't be written is logged, and all false: such an entry counts for no one, and the
-// next user or group of that name has it taken out first.
-func (sps *Spaces) entriesAfter(h *store.SettingsLock, by string, names []string) (all bool) {
+// settings is written, or couldn't be: the entries of names, which name no
+// one by then, taken out (those it ended, a renamed group's old name; the new
+// name where the renaming wasn't written: writeWithEntries). What can't be
+// written is logged: such an entry counts for no one, and the next user or
+// group of that name has it taken out first.
+func (sps *Spaces) entriesAfter(h *store.SettingsLock, by string, names []string) {
 	change := map[string]string{}
 	for _, n := range names {
 		change[n] = ""
 	}
-	_, file, err := sps.rewriteEntries(h, by, change, false)
-	if err != nil {
+	if file, err := sps.rewriteEntries(h, by, change, false); err != nil {
 		oplog.Logf("%s can't be changed (%v), nor perhaps others: what is left of %s in them counts for no one while no user or group has that name; "+
 			"making it is refused until it can be taken out", file, err, strings.Join(names, ", "))
 	}
-	return err == nil
 }
 
 // logPeopleMoved: a line of .zone/spaces.log by who made the change of st
 // for each space whose people it moved by way of a group its list names or
 // of admins (PeopleMoved): who came into it and who left it. Its members see
 // these under Manage…, as they see an admin adding themselves to its list.
-// Said of those alone who came or left by what the settings file has too
-// (now): of a change saved over, or taken back, nobody, and of another's
-// made on top nothing. Where the file can't be read (now nil), as if the
-// change were made: a line too many is better than someone let in unseen.
-// An entry put on a list since the change was written, as the spaces' log
-// has it (listsSince), was not there before it: nobody came into the space
-// by way of it, which its own line says, nor left it, whose members needn't
-// learn who was in that group. Where that log can't say it nobody is said to
-// have left by way of a group or of admins, and the server's log says so.
-// The lists are read as they are after the change (listBefore). A closed
+// The lists are read as they are after the change (listBefore), under the
+// lock that wrote it, so no other change of a list comes between. A closed
 // space gets its line too, read once it is reopened (SpaceChanges); one
 // closed for good, never reopened, and a file that can't be read get none.
 // Who of whom is in which group, and who is an admin, is compared once for
 // all the lists (peopleChange), and where no one moves no file is read.
-func (sps *Spaces) logPeopleMoved(st *settingsStep, now *people.Settings) {
+func (sps *Spaces) logPeopleMoved(st *settingsStep) {
 	change := people.NewPeopleChange(st.before, st.after)
 	if !change.MovesAny(st.renamed) {
 		return
-	}
-	held := change
-	if now != nil {
-		if held = people.NewPeopleChange(st.before, now); !held.MovesAny(st.renamed) {
-			return
-		}
-	}
-	_, since, unread := sps.listsSince(st.logged)
-	if unread != nil {
-		oplog.Logf("the spaces log can't be read (%v): who left a space by way of a group or of admins, by a change of %s, isn't logged, as the entry may have been put on its list since", unread, people.ConfigName())
 	}
 	names, _, err := sps.SpaceFileNames()
 	if err != nil {
@@ -451,20 +425,7 @@ func (sps *Spaces) logPeopleMoved(st *settingsStep, now *people.Settings) {
 		if sp.Broken != "" || sp.EndedPrivate {
 			continue
 		}
-		had := without(sp, func(who string) bool { return slices.Contains(since[name], who) })
-		was := st.listBefore(had)
-		wasSure := was
-		if unread != nil {
-			wasSure = without(was, func(who string) bool { return strings.HasPrefix(who, "@") || who == place.AdminsEntry })
-		}
-		cameIn, _ := people.PeopleMoved(change, was, had)
-		_, left := people.PeopleMoved(change, wasSure, sp)
-		if now != nil {
-			come, _ := people.PeopleMoved(held, was, had)
-			_, gone := people.PeopleMoved(held, wasSure, sp)
-			cameIn, left = inBoth(cameIn, come), inBoth(left, gone)
-		}
-		if len(cameIn)+len(left) > 0 {
+		if cameIn, left := people.PeopleMoved(change, st.listBefore(sp), sp); len(cameIn)+len(left) > 0 {
 			sps.RecordSpaceChange(people.SpaceLogLine{At: sps.Now().UTC().Format("2006-01-02T15:04:05Z"), By: st.by, Space: name, CameIn: cameIn, Left: left})
 		}
 	}
@@ -482,23 +443,6 @@ func (st *settingsStep) listBefore(sp people.Space) people.Space {
 		}
 	}
 	return sp
-}
-
-// without: the space sp, its entries that name whom out says taking in
-// nobody, each in its place (PeopleMoved compares two lists by it).
-func without(sp people.Space, out func(who string) bool) people.Space {
-	sp.Entries = slices.Clone(sp.Entries)
-	for i, e := range sp.Entries {
-		if out(e.Who) {
-			sp.Entries[i].Role = 0
-		}
-	}
-	return sp
-}
-
-// inBoth: the names of a that are in b too.
-func inBoth(a, b []string) []string {
-	return slices.DeleteFunc(slices.Clone(a), func(n string) bool { return !slices.Contains(b, n) })
 }
 
 // GroupSpacesSeen: the titles of the spaces whose member list names the

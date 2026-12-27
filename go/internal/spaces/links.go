@@ -516,9 +516,9 @@ func (e linkSays) Unwrap() error { return e.error }
 // linkRefused: what the use of link says when it was refused (err): a
 // refusal meant for its holder (linkSays) as it is; of any other only that
 // it was, and why in the log, as an error of the settings names users and
-// their addresses, and a disk's the server's files. Where the reload
-// refused the change and taking it back failed too (takeBackFailed), it may
-// be in the file, so it doesn't say it wasn't saved.
+// their addresses, and a disk's the server's files. Where the look after it
+// didn't take the change (takeBackFailed), it may be in the file, so it
+// doesn't say it wasn't saved.
 func linkRefused(link *WelcomeLink, err error) error {
 	if errors.As(err, new(linkSays)) {
 		return err

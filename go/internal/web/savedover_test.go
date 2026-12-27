@@ -269,42 +269,6 @@ func TestWhatIsTakenIsSaidGoneWhereAnotherComesRightAfter(t *testing.T) {
 	}
 }
 
-// A renaming, an end or a removal saved over leaves the spaces' lists as
-// they were, and sent again it is made, the lists with it.
-func TestAChangeSavedOverIsMadeAgainWithTheListsAsTheyWere(t *testing.T) {
-	const was = "members = bob:owns, alice:reads, @dev:writes\n"
-	for name, want := range map[string]string{
-		"rename a group": "members = bob:owns, alice:reads, @build:writes\n",
-		"end a group":    "members = bob:owns, alice:reads\n",
-		"remove":         "members = bob:owns, @dev:writes\n",
-	} {
-		c := savedOverChanges()[name]
-		if name == "remove" { // the group stays, with its owner
-			c.before = func(f *settingsfile.File) { f.SetGroup("dev", "owners", "bob") }
-		}
-		wk, post := savedOverWiki(t, c)
-		named := func() string {
-			t.Helper()
-			b, err := os.ReadFile(wk.Store.StatePath(people.SpaceFilesDir, "shed"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			return string(b)
-		}
-		gitDoorSpaceFile(t, wk, "shed", was)
-		wk.Spaces.ReloadSettings()
-		saved := wikitest.SaveOverNext(t, wk)
-		w := post()
-		saved()
-		if w.Code != http.StatusConflict || named() != was {
-			t.Errorf("%s, saved over: %d, the list: %s", name, w.Code, named())
-		}
-		if w := post(); w.Code != http.StatusSeeOther || named() != want {
-			t.Errorf("%s, again: %d, the list: %s, want %s", name, w.Code, named(), want)
-		}
-	}
-}
-
 // No link is mailed for an address that isn't kept, by whoever set it, nor
 // where another was set right after: it would lead nowhere.
 func TestNoLinkIsMailedForAnAddressSavedOver(t *testing.T) {
@@ -378,32 +342,5 @@ func TestASettingOfTheWikiTakenBackIsSaidDone(t *testing.T) {
 		if w := post(); w.Code != http.StatusSeeOther {
 			t.Errorf("%s: %d, %s", name, w.Code, w.Body)
 		}
-	}
-}
-
-// A renaming that holds, but whose new name was taken off a list that names
-// a group of the old name too, is answered as made, not as refused; the page
-// after it says that lists lost the name, and which space's isn't said.
-func TestARenamingThatLostSomeListsIsAnsweredAsMade(t *testing.T) {
-	wk, post := savedOverWiki(t, savedOverChanges()["rename a group"])
-	gitDoorSpaceFile(t, wk, "barn", "title = Barn\nmembers = @dev:writes\n")
-	gitDoorSpaceFile(t, wk, "shed", "title = Shed\nmembers = @dev:owns\n")
-	saved := wikitest.WriteOverNext(t, wk, func(_, now string) string {
-		gitDoorSpaceFile(t, wk, "shed", "title = Shed\nmembers = @build:owns\n") // by hand: the renamed group's alone
-		return savedOverEdited(t, now, func(f *settingsfile.File) { f.SetGroup("dev", "owners", "alice") })
-	})
-	w := post()
-	saved()
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/groups?done=renamed-lost&group=build" {
-		t.Fatalf("%d to %q, %s", w.Code, w.Header().Get("Location"), w.Body)
-	}
-	req := withUser(httptest.NewRequest("GET", w.Header().Get("Location"), nil), "bob")
-	req.AddCookie(gateSession(t, wk, "bob"))
-	page := httptest.NewRecorder()
-	web(wk).routes().ServeHTTP(page, req)
-	_, said, _ := strings.Cut(page.Body.String(), "The group is called build now, but ")
-	said, _, _ = strings.Cut(said, "</p>")
-	if page.Code != http.StatusOK || !strings.Contains(said, "@build taken off") || strings.Contains(said, "arn") {
-		t.Errorf("the page after it: %d, says %q", page.Code, said)
 	}
 }

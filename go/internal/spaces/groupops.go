@@ -103,15 +103,11 @@ func (sps *Spaces) changeGroupsAsAdmin(user access.Asker, edit func(f *settingsf
 }
 
 // changeGroups: changeSettings by an edit of the groups, and then the look
-// whether what it set is in effect: every change of a group made in the
-// browser comes through here. Of a renaming what the lists' following found
-// says it (renameSaid), as they show what the settings alone don't; of any
-// other the settings in effect (SettingsTook, groupsHold). The spaces' lists
-// followed the change only where the file has it (followLists), so one saved
-// over can be made again as it was.
+// whether what it set is in effect (SettingsTook, groupsHold): every change
+// of a group made in the browser comes through here.
 func (sps *Spaces) changeGroups(user string, renamed map[string]string, edit func(f *settingsfile.File) error) error {
 	var was, made *people.Settings
-	found, err := sps.changeSettings(user, renamed, func(f *settingsfile.File) error {
+	err := sps.changeSettings(user, renamed, func(f *settingsfile.File) error {
 		was, _ = sps.settingsBefore(f.Text())
 		if err := edit(f); err != nil {
 			return err
@@ -121,9 +117,6 @@ func (sps *Spaces) changeGroups(user string, renamed map[string]string, edit fun
 	})
 	if err != nil {
 		return err
-	}
-	for old, name := range renamed { // one, RenameGroupOp's
-		return sps.renameSaid(user, old, name, found)
 	}
 	return sps.SettingsTook(user, "change of a group", func(now *people.Settings) bool { return groupsHold(was, made, now) })
 }
@@ -317,15 +310,13 @@ func RenameGroupInFile(f *settingsfile.File, s *people.Settings, old, name strin
 // the role it had, in the same change (saveConfig): nothing moves, as a
 // group has no folder. In this order: the entries already naming the new
 // name are taken out first, then the new name is written beside the old in
-// every list, then the settings are written, then, once they are in effect,
-// the old name is taken out of the lists, or the new one where the file hasn't
-// got the renaming (followLists). A stop between any two leaves a name in some lists that is
+// every list, then the settings are written, then the old name is taken out
+// of the lists. A stop between any two leaves a name in some lists that is
 // no group's and counts for no one: its people keep those spaces by the
 // other, and nobody else is let in, as a group made later by the name left
 // has such entries taken out first. A connection's limit names spaces, not
-// groups, so it stays as it is. ErrRenamedLost with the new name: it is
-// made, but some lists lost that name. id: the group's as the form had it;
-// another group that is called old by now stays as it is.
+// groups, so it stays as it is. id: the group's as the form had it; another
+// group that is called old by now stays as it is.
 func (sps *Spaces) RenameGroupOp(user access.Asker, old, id, nameText string) (string, error) {
 	s := sps.Settings()
 	if !place.GroupNameRE.MatchString(old) || !slices.Contains(access.KnownGroups(s), old) || !sps.managesGroup(user, old) {
@@ -432,8 +423,8 @@ func removeGroupInFile(f *settingsfile.File, s *people.Settings, name string) {
 
 // RemoveGroupOp ends the group, for one who manages it: the settings
 // forget it (off its people, out of the groups made of it, its section),
-// and every space's list takes its entries out once the settings are in
-// effect (followLists), the last entry that owns a space too, which leaves
+// and every space's list takes its entries out right after they are
+// written (saveConfig), the last entry that owns a space too, which leaves
 // that space without an owner; for its other members the space stays as
 // it is. Should that last step stop, the entries left name no group, count
 // for no one, and are taken out when a group of the name is made. A group

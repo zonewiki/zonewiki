@@ -599,7 +599,7 @@ def test_what_was_done_is_said_only_to_who_sees_the_group(client, wiki):
     sign_in(client, "alice")
     assert make(client, "Apollo", "bob").status_code == 303
     links = ["/groups?done=people&group=apollo", "/groups?done=made&group=apollo",
-             "/groups?done=renamed&group=apollo", "/groups?done=renamed-lost&group=apollo", "/groups?done=includes&group=apollo&left=carol",
+             "/groups?done=renamed&group=apollo", "/groups?done=includes&group=apollo&left=carol",
              "/groups?done=people&group=dev", "/groups?done=includes&group=product&left=alice"]
     for who, sees in (("alice", {"apollo"}), ("bob", {"apollo"}), ("carol", {"dev", "product"}),
                       ("vera", set()), ("dana", {"apollo", "dev", "product"})):
