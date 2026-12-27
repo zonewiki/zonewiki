@@ -186,8 +186,7 @@ func TestAnImportKeepsAClosedTasksTime(t *testing.T) {
 }
 
 // An import adds the file's tasks to the list it names, with the import's
-// tags, in one commit, and notes them as the importer's to delete again;
-// the same file a second time adds nothing.
+// tags, in one commit; the same file a second time adds nothing.
 func TestAnImportAddsItsTasksOnce(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
@@ -202,12 +201,6 @@ func TestAnImportAddsItsTasksOnce(t *testing.T) {
 	if b := openByID(cn, "alice")[got.IDs[0]]; b == nil || b.List != "shop" || !slices.Contains(b.Tags, "food") {
 		t.Errorf("bread: %+v", b)
 	}
-	cn.Brought.Lock()
-	by := cn.Brought.By[broughtTask{got.IDs[1], taskmodel.SharedOwner()}]
-	cn.Brought.Unlock()
-	if by != "alice" {
-		t.Errorf("jam brought by %q", by)
-	}
 	if got := storetest.GitIn(t, cn.Store, "main", "rev-list", "--count", sha+"..HEAD").Stdout; strings.TrimSpace(got) != "1" {
 		t.Errorf("commits: %q", got)
 	}
@@ -217,21 +210,54 @@ func TestAnImportAddsItsTasksOnce(t *testing.T) {
 	}
 }
 
-// What an import lets its importer delete is the task it added, not another
-// owner's of the same id that comes later (a file copied by hand, a pull).
-func TestAnImportGivesNoRightOverAnotherOwnersTask(t *testing.T) {
+// A task alice, no admin, imports is hers, also one just deleted here that
+// comes back word for word: she made it and may delete it, no other name is
+// on it, its comments or its history, and it is in no series. That gives no
+// right over another owner's task of its id that comes later (a file copied
+// by hand, a pull).
+func TestAnImportIsItsSenders(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
-	alice, id := access.AsUser("alice"), tasklogic.UUID4()
-	if got, err := cn.ImportTasksOp(ph, alice, json.RawMessage(`[{"id": "`+id+`", "title": "Bread", "created_by": "bob"}]`), "shop", "", "", ""); err != nil || len(got.IDs) != 1 {
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	made := newTestTask(t, ph, cn, "bob", "Bread", false, "list", "shop", "assignee", "alice")
+	if _, err := cn.AddComment(alice, made.ID, "Rye", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cn.UpdateTask(bob, made.ID, changeTaskData(`{"assignee": "bob"}`), ""); err != nil {
+		t.Fatal(err)
+	}
+	said, err := cn.AddComment(bob, made.ID, "Two loaves", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap := said.Clone()
+	snap.SpawnedFrom = tasklogic.UUID4()
+	file, err := json.Marshal([]any{cn.APITaskFor(alice, snap)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.DeleteTask(bob, made.ID, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := cn.ImportTasksOp(ph, alice, file, "shop", "", "", ""); err != nil || !slices.Equal(got.IDs, []string{made.ID}) {
 		t.Fatalf("import: %+v, %v", got, err)
 	}
-	mine := openByID(cn, "alice")[id]
-	if mine == nil || !cn.MayDeleteTask(alice, mine) {
-		t.Errorf("alice may not delete what she imported: %+v", mine)
+	mine := openByID(cn, "alice")[made.ID]
+	if mine == nil || mine.CreatedBy != "alice" || mine.SpawnedFrom != "" || !cn.MayDeleteTask(alice, mine) || cn.MayDeleteTask(bob, mine) {
+		t.Fatalf("not alice's: %+v", mine)
 	}
-	other := &access.Task{ID: id, Title: "Another", Owner: taskmodel.SpaceOwner("dev"), CreatedBy: "bob"}
+	if now := commentsHeld(t, cn, made.ID); !strings.Contains(now, " alice: Rye|") || !strings.HasSuffix(now, " : Two loaves") {
+		t.Errorf("comments: %s", now)
+	}
+	var events []string
+	for _, e := range mine.History {
+		events = append(events, e.Event+" "+e.By+":"+e.From+">"+e.To)
+	}
+	if !slices.Contains(events, "assigned :alice>") || strings.Contains(strings.Join(events, "|"), "bob") {
+		t.Errorf("history: %q", events)
+	}
+	other := &access.Task{ID: made.ID, Title: "Another", Owner: taskmodel.SpaceOwner("dev"), CreatedBy: "bob"}
 	if cn.MayDeleteTask(alice, other) {
 		t.Error("alice may delete bob's task of that id in dev")
 	}

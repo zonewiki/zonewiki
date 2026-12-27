@@ -109,8 +109,8 @@ var contentDoors = map[string]string{
 	"listRenamePage.Text": usedByTestsAlone, "listRenamePlan.Done": usedByTestsAlone, "listRenamePlan.Pages": usedByTestsAlone,
 	"listRenamePlan.Tasks": usedByTestsAlone, "listRenameTasks.Tasks": usedByTestsAlone, "TaskRecord.Path": usedByTestsAlone,
 	"Tasks.ApplyAssignee": usedByTestsAlone, "Tasks.ApplyListDelete": usedByTestsAlone, "Tasks.ApplyListRename": usedByTestsAlone,
-	"Tasks.ArchiveDocsPath": usedByTestsAlone, "Tasks.Brought": usedByTestsAlone, "Tasks.Brought.By": usedByTestsAlone,
-	"Tasks.CountsKept": usedByTestsAlone, "Tasks.CountsKept.Of": usedByTestsAlone, "Tasks.EnsureGeneralLocked": usedByTestsAlone,
+	"Tasks.ArchiveDocsPath": usedByTestsAlone,
+	"Tasks.CountsKept":      usedByTestsAlone, "Tasks.CountsKept.Of": usedByTestsAlone, "Tasks.EnsureGeneralLocked": usedByTestsAlone,
 	"Tasks.GeneralNameRefused": usedByTestsAlone, "Tasks.ListDeleteAsked": usedByTestsAlone,
 	"Tasks.ListRenameAsked": usedByTestsAlone, "Tasks.MarkSeen": usedByTestsAlone, "Tasks.MayDeleteTask": usedByTestsAlone,
 	"Tasks.MayChangeComment": usedByTestsAlone,
@@ -287,7 +287,7 @@ func contentMembersUnused(t *testing.T, builds ...*source) []string {
 // contentExportObjects: each exported name a package declares, to
 // its name in contentDoors' form: those at its top, the methods its
 // named types declare, and their exported fields, a struct's written out
-// inside one (Content.Brought's By) as of the named type that holds it.
+// inside one (Tasks.CountsKept's Of) as of the named type that holds it.
 // What its types embed of another package (the store's, access's) is
 // that package's, and left out.
 func contentExportObjects(pkg *types.Package) map[types.Object]string {

@@ -76,9 +76,8 @@ var importIDRE = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-f
 // write, a task file or list that can't be read, or a task that needs an
 // Inbox user has none of (inboxRefused). The added tasks are written in
 // one commit, each store's part with the number that came into it
-// (importSays), and noted as user's to delete again (noteBrought). What it
-// did, as Imported says. Under the page lock (ph), so no task lands in a
-// space while it ends.
+// (importSays). What it did, as Imported says. Under the page lock (ph), so
+// no task lands in a space while it ends.
 func (tk *Tasks) ImportTasksOp(ph shared.PagesHeld, user access.Asker, file json.RawMessage, list, tag, newTags, also string) (Imported, error) {
 	if err := tk.CheckHeld(ph, "ImportTasksOp"); err != nil {
 		return Imported{}, err
@@ -103,8 +102,6 @@ func (tk *Tasks) ImportTasksOp(ph shared.PagesHeld, user access.Asker, file json
 	ids := plan.got.IDs
 	isAdded := tasklogic.IDSet(ids)
 	added := tasklogic.SelectTasks(slices.Concat(plan.active, plan.closed), func(t *access.Task) bool { return isAdded[t.ID] })
-	// The undo deletes them again (mayDeleteTask).
-	tk.noteBrought(user.Name, added)
 	if len(ids) > 0 {
 		if err := tk.TaskFiles.WriteBothSaidLocked(user, plan.active, plan.closed, commitwords.TasksImported.Say(strconv.Itoa(len(ids))), tk.importSays(added)); err != nil {
 			return Imported{}, err
@@ -237,7 +234,6 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 		return nil, err
 	}
 	plan := &taskImport{got: Imported{IDs: []string{}}}
-	others := map[string]bool{} // by id: the task isn't as Zonewiki had it
 	for _, s := range snaps {
 		snap, _ := jsonobj.As[jsonobj.Obj](s)
 		t, err := tk.importedTask(user, snap)
@@ -250,9 +246,8 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 		}
 		// An admin's import keeps the file's names and series (a wiki
 		// moved, a backup put back); anyone else's only their own.
-		known := tk.knownTask(t)
 		if !tk.AdminWrites(user) {
-			tk.checkArrived(user.Name, t)
+			importedBy(user.Name, t)
 		}
 		// Where it would go is asked before its id: who may not put a task
 		// there is told the same whether a task of that id is there or not.
@@ -264,9 +259,12 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 			continue
 		}
 		existing[strings.ToLower(t.ID)] = true
-		others[t.ID] = !known
 		t.Tags = tasksyntax.Retag(t.Tags, add, nil)
-		tk.importedInto(user, t, !known || !tk.inListOf(user, t, snap))
+		// Its assignee as any write takes one: one who writes in the list's space.
+		if !t.Private() && tk.AssigneeGone(t) {
+			t.Assignee = ""
+		}
+		tk.logListed(t, user.Name)
 		// Imported as no one's, though the file names someone (who can't be
 		// given tasks here, or the task is private now), and said so: for
 		// the Inbox's diverted ones with their number.
@@ -285,32 +283,9 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 		}
 		plan.got.IDs = append(plan.got.IDs, t.ID)
 	}
-	tk.forgetDeleted(others)
+	tk.forgetDeleted(tasklogic.IDSet(plan.got.IDs))
 	plan.active, plan.closed = active, closed
 	return plan, nil
-}
-
-// importedInto: the task t comes into its list by user's import: its
-// assignee as any write takes one, one who writes in the list's space, also
-// where the task comes back as Zonewiki had it, since the file may name
-// another list than it had. anew: it doesn't come back so, into the list its
-// file names, and its history says it came in (logListed).
-func (tk *Tasks) importedInto(user access.Asker, t *access.Task, anew bool) {
-	if !t.Private() && tk.AssigneeGone(t) {
-		t.Assignee = ""
-	}
-	if anew {
-		tk.logListed(t, user.Name)
-	}
-}
-
-// inListOf: the imported task t was put into the list its file, snap, names.
-func (tk *Tasks) inListOf(user access.Asker, t *access.Task, snap jsonobj.Obj) bool {
-	private := jsonobj.True(snap["private"])
-	ref, _ := jsonobj.As[string](snap["list"])
-	home, readable := tk.snapshotHome(user, snap, private)
-	owner, name, named := tasksyntax.AddressedList(ref, home, tk.InboxOwner(user))
-	return readable && named && owner == t.Owner && name == t.List
 }
 
 // importSkips: the import leaves t out, counted in got: its id is one of

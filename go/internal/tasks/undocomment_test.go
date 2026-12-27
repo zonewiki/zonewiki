@@ -194,9 +194,6 @@ func TestACommentsTextForgesNoOtherComment(t *testing.T) {
 	if now := commentsHeld(t, cn, sameIDWritten); now != "c1 alice: Hers|c2 bob: His|c3 : No one's" {
 		t.Errorf("%q", now)
 	}
-	if a, b := commentKey("t", Comment{ID: "c", By: "bob", Text: "alice\x00Forged"}), commentKey("t", Comment{ID: "c\x00bob", By: "alice", Text: "Forged"}); a == b {
-		t.Error("an import's comments: one key for two")
-	}
 }
 
 // Who may no longer write where the task is puts back no comment there, nor
@@ -221,10 +218,10 @@ func TestTheUndoOfACommentsDeleteAsksWhoMayWriteNow(t *testing.T) {
 
 // Another task imported under the id of one deleted for good gets no comment
 // by the undo of a comment's delete on that one: an owner would have bob's
-// words under what he never saw. The task itself, imported back, does.
+// words under what he never saw. Nor does the task itself, imported back.
 func TestTheUndoOfACommentsDeleteKnowsATaskOfATakenID(t *testing.T) {
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
-	for title, want := range map[string]string{"Water": "bob: Yes", "Sell the garden": ""} {
+	for _, title := range []string{"Water", "Sell the garden"} {
 		cn := undoCommentWiki(t)
 		made, err := cn.CreateTask(alice, changeTaskData(`{"title": "Water", "list": "garden/beds"}`), "")
 		if err != nil {
@@ -234,8 +231,7 @@ func TestTheUndoOfACommentsDeleteKnowsATaskOfATakenID(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cid := task.Comments[0].ID
-		undo := deletedComment(t, cn, alice, made.ID, cid)
+		undo := deletedComment(t, cn, alice, made.ID, task.Comments[0].ID)
 		if err := cn.DeleteTask(alice, made.ID, ""); err != nil {
 			t.Fatal(err)
 		}
@@ -250,20 +246,12 @@ func TestTheUndoOfACommentsDeleteKnowsATaskOfATakenID(t *testing.T) {
 		if got, err := cn.ImportTasksOp(sharedtest.HoldPages(t, cn), alice, file, "", "", "", ""); err != nil || len(got.IDs) != 1 {
 			t.Fatalf("the import: %+v, %v", got, err)
 		}
-		if _, err := cn.UpdateTask(alice, made.ID, undo, ""); (err == nil) != (want != "") {
-			t.Errorf("%s: %v", title, err)
+		if _, err := cn.UpdateTask(alice, made.ID, undo, ""); err == nil {
+			t.Errorf("%s: the undo is taken", title)
 		}
-		if now := strings.TrimPrefix(commentsHeld(t, cn, made.ID), cid+" "); now != want {
-			t.Errorf("%s: %q, want %q", title, now, want)
+		if now := commentsHeld(t, cn, made.ID); now != "" {
+			t.Errorf("%s: %q", title, now)
 		}
-	}
-}
-
-// Nor do a task's title and notes pass for one another in what Zonewiki
-// remembers of it (taskKey).
-func TestATasksNotesPassForNoTitle(t *testing.T) {
-	if a, b := taskKey(&access.Task{ID: "t", Title: "Sell", Description: "no\x00not now"}), taskKey(&access.Task{ID: "t", Title: "Sell\x00no", Description: "not now"}); a == b {
-		t.Error("one key for two tasks")
 	}
 }
 

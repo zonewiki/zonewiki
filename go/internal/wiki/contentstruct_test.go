@@ -7,7 +7,7 @@ import (
 )
 
 // What content.New makes is made: a map left nil would panic at its first
-// write (a base text kept, an upload ticket, a task brought in), and
+// write (a base text kept, an upload ticket), and
 // WriteIndexFiles false would leave every search index in memory only. A
 // wiki's content is made by content.New, NewWiki's and NewWikiIn's alike,
 // with its access layer on the content's own store.
@@ -20,7 +20,6 @@ func TestAWikisContentHasWhatNewContentMakes(t *testing.T) {
 			"UploadTickets.ByHash": cn.UploadTickets.ByHash == nil,
 			"NoshareCache":         cn.NoshareCache == nil,
 			"MetaCache":            cn.MetaCache == nil,
-			"Brought.By":           cn.Brought.By == nil,
 			"CountsKept.Of":        cn.CountsKept.Of == nil,
 			"WriteIndexFiles":      !cn.WriteIndexFiles,
 			"the access layer":     cn.Access == nil || cn.Access.Store != cn.Store,

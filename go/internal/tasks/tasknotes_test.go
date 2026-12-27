@@ -1,7 +1,6 @@
 package tasks
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -10,7 +9,6 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/tasklogic"
 )
 
 // A checkbox of a task's notes is ticked and unticked by its key among
@@ -157,38 +155,5 @@ func TestToggleNoteCheckByTheKeyShown(t *testing.T) {
 	task, err := cn.ToggleNoteCheck(alice, made.ID, keys[2], true)
 	if err != nil || !strings.HasPrefix(task.Description, "- [ ] new\n- [ ] milk\n- [ ] milk\n- [x] tea <!--d:") {
 		t.Errorf("tea: %v, %+v", err, task)
-	}
-}
-
-// What alice brought in with an import she may delete for good though
-// others made it, while Zonewiki runs: before she brought it she may not,
-// nor may she what bob brought; past tasklogic.BroughtMax the oldest is
-// forgotten, and with it her leave.
-func TestNoteBroughtLetsItsImporterDeleteAlone(t *testing.T) {
-	t.Parallel()
-	cn := importOpContent(t)
-	alice := access.AsUser("alice")
-	ph := sharedtest.HoldPages(t, cn)
-	task := newTestTask(t, ph, cn, "bob", "Bob's shared", false)
-	other := newTestTask(t, ph, cn, "bob", "Another", false)
-	if cn.MayDeleteTask(alice, task) {
-		t.Fatal("alice may delete bob's shared task before any import")
-	}
-	cn.noteBrought("alice", []*access.Task{task})
-	cn.noteBrought("bob", []*access.Task{other})
-	if !cn.MayDeleteTask(alice, task) {
-		t.Error("alice may not delete the task she brought")
-	}
-	if cn.MayDeleteTask(alice, other) {
-		t.Error("alice may delete the task bob brought")
-	}
-	cn.noteBrought("alice", []*access.Task{task}) // again: still the oldest
-	more := make([]*access.Task, tasklogic.BroughtMax-1)
-	for i := range more {
-		more[i] = &access.Task{ID: fmt.Sprintf("t%05d", i), Owner: task.Owner}
-	}
-	cn.noteBrought("alice", more)
-	if cn.MayDeleteTask(alice, task) || len(cn.Brought.By) != tasklogic.BroughtMax {
-		t.Errorf("past the most kept: %v, %d kept", cn.MayDeleteTask(alice, task), len(cn.Brought.By))
 	}
 }

@@ -244,7 +244,7 @@ The API also answers `"private": true|false`, from where the task is kept; `priv
 No key at all when there is none: in the file and in the API's answers, so a wiki that assigns nothing keeps its files as they were.
 A write takes a user's name, `me` (whoever writes) or `""`/`null`/`none` (no one); a leading `@` and the case don't matter.
 
-`created_by` is the user who made the task (`Task.CreatedBy`, set by `CreateTask`, carried on by a series' next occurrence). An import keeps the file's only where the task comes back as Zonewiki had it (one deleted since: `checkArrived`), and an admin's import keeps the file's; any other such task is made by who sends it.
+`created_by` is the user who made the task (`Task.CreatedBy`, set by `CreateTask`, carried on by a series' next occurrence). An admin's import keeps the file's; any other imported task is made by who imports it (`importedBy`).
 No key in the file without one (a task from before the wiki was named, or written by hand): no task file is rewritten to add the keys.
 It is not taken from a write.
 
@@ -909,7 +909,7 @@ A taken id is told also to somebody who can't see the task: that it is taken, an
 The ids are every owner's, a closed private space's too, read strictly (`Store.IDsLocked`, `Store.TakenLocked`): while a task file of any owner can't be read, whether an id is free can't be told, and the import and an undo that brings a task back are refused (503, "task storage temporarily unavailable", which names no space), never let through to make two tasks of one id.
 So it is while a made space's file is a link, a folder or can't be looked at, or the spaces' files can't be listed, or its file is gone and its folder still there (`Store.UnlistedSpaces`; put the file back, or move the folder out of the wiki's), or the folder of a space on `.zone/repos` isn't there (a disk not mounted; `Store.ReposAway`) (`closedTaskSpaces`): such a space is no store, and its tasks would read as none.
 A new task is still made then, under another id where its own can't be told free (A task's files).
-It keeps the occurrence before it (`spawned_from`) only when it comes back as Zonewiki had it (a task deleted since; an admin's import keeps the file's), else a `[[task:…]]` of a closed task would stand for it (Names in comments and history).
+An admin's import keeps the occurrence before it (`spawned_from`); anyone else's has none, or a `[[task:…]]` of a closed task would stand for it (Names in comments and history).
 So a list can't be duplicated within one wiki this way.
 
 #### A tag of your own
@@ -918,7 +918,7 @@ The dialog's field (optional; `also`) gives the imported tasks a tag too, on top
 
 #### Names in comments and history
 
-`checkArrived` (in `go/internal/tasks/taskby.go`): a non-admin's import keeps their own name on a comment or a history entry and blanks everyone else's (by no one), as the file could say anything, unless Zonewiki has seen that comment, with that text, or that entry under that name on that task since it started, and the task comes back as Zonewiki had it (a task deleted and imported back, its title and description as they were); an admin's keeps the file's names (a wiki moved, a backup put back; Who made a change in `docs/spec/users.md`).
+`importedBy` (in `go/internal/tasks/taskby.go`): a non-admin's import keeps their own name on a comment or a history entry and blanks everyone else's (by no one), as the file could say anything, also where the task was in this wiki before; an admin's keeps the file's names (a wiki moved, a backup put back; Who made a change in `docs/spec/users.md`).
 
 ## Interaction
 
@@ -1393,7 +1393,7 @@ It asks first, has no undo, and takes the task out of its file in a commit ("Del
 
 Who may (`MayDeleteTask` in `go/internal/tasks/tasks.go`; `DELETE /api/tasks/<id>` and `batch-delete` answer 403 "Only who made a task, or its space's owners, delete it" otherwise): who made the task (`created_by`), its space's owners (`OwnsTasksAt`: the main space's at first the admins, `admins:owns`; an admin not among a space's owners deletes none of its tasks, and one not in it sees none), its user for a private one, and any writer of its space for a task nobody is known to have made (no `created_by`: one made before the wiki was named, or written by hand; on a wiki used before it was named that is every older task of the main space, and no file is rewritten to give them a maker).
 Others have seen a shared task, so anyone else closes it.
-The same routes take back what was just made: the tasks the page editor created (their maker's), and an import's (what a user imported is theirs to delete while Zonewiki runs and it stays in the space it was imported into, and never another owner's task of its id: `noteBrought`, `TestAnImportGivesNoRightOverAnotherOwnersTask`).
+The same routes take back what was just made: the tasks the page editor created (their maker's), and an import's (the importer is their maker; an admin's import keeps the file's makers, so in a space the admin doesn't own its Undo is refused, and Undo on Changes too).
 Of two owners' tasks of one id (files copied by hand, a pull, a backup put back) a deleted one can't be put back while the other is there: an import skips it, as any whose id is here, and the undo from Changes is refused as of a task changed since; it is in the history until the other is gone.
 An assistant (MCP) deletes no task, but for one a change of its user's made, by undoing that change (`undo_changes`), which is itself undone as easily.
 
@@ -1680,7 +1680,7 @@ Only these events; title, tag or order edits are not logged.
 | `described` | a write changed a shared task's description (not when it is made); several in a row by one user are one entry, at the latest (`logDescribed`) | who changed it | — |
 | `shared` | a private task made shared: moved out of a private list, or its list made shared (`sharedBy`) | whoever did it | |
 | `moved` | a shared task goes to another space's list, alone, with its list, or as its list is deleted into one there (`changesPlace`; Moving a task or a list to another space) | who moved it | neither space is named |
-| `listed` | a task made before comes into a shared list, whatever way: filed from an Inbox or a private list, moved from another list or space, its list deleted into this one, imported (`logListed`); beside `shared` or `moved` where its space changes too. Not a new task (`created` says it), nor one whose list moved or was made shared with it, nor one imported that comes back as Zonewiki had it, into the list its file names | who put it there | neither list nor space is named ("Added to a list") |
+| `listed` | a task made before comes into a shared list, whatever way: filed from an Inbox or a private list, moved from another list or space, its list deleted into this one, imported (`logListed`); beside `shared` or `moved` where its space changes too. Not a new task (`created` says it), nor one whose list moved or was made shared with it | who put it there | neither list nor space is named ("Added to a list") |
 | `private` | never now: older tasks may show it from when tasks could move the other way | | |
 | `seen` | a user opened the task while it had news for them: one a user, the latest; kept beside the tasks, in `.zone/seen/`, not in the task's file, and answered as part of the history (What you have seen) | who looked | `to`: the last comment the look saw (a comment's id, `-` for a task without one) |
 

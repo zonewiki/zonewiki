@@ -1312,13 +1312,13 @@ The cards escape them as well (`html` in `public/js/html.js`), as a tasks file w
 Importing or making a task with an id that is taken tells that it is taken, to somebody who has the id already.
 
 **Nobody is brought in by a snapshot.**
-A `by` other than the sender's own stays only on what Zonewiki has seen under that name (`checkBy`, `checkArrived` in `go/internal/tasks/taskby.go`; Who made a change in `docs/spec/users.md`).
+A non-admin's import keeps no name but the sender's own (`importedBy` in `go/internal/tasks/taskby.go`; Who made a change in `docs/spec/users.md`).
 Else a user could import a task with a comment "by" a colleague.
-And Zonewiki keeps only what it has had:
+And of the rest:
 
 - its assignee is one of its list's members, as for any write;
-- a history entry Zonewiki hasn't had for the task names no one but the sender, not whom it was given to, which would let it be given to them again (`hadAssignee`);
-- its `spawned_from` stays only when the task comes back as Zonewiki had it (an import after its delete), as a `[[task:…]]` of a closed task stands for the task that names it as the occurrence before.
+- a history entry names no one but the sender, not whom it was given to, which would let it be given to them again (`hadAssignee`);
+- it has no `spawned_from`, as a `[[task:…]]` of a closed task stands for the task that names it as the occurrence before.
 
 ### Regexes from AI clients
 

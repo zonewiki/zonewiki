@@ -1006,20 +1006,15 @@ def test_a_task_shared_is_given_to_who_shares_it_whatever_the_door(alice, wiki_d
     assert "assignee" not in own("Still mine")
 
 
-def test_an_imported_task_keeps_who_made_it(alice, wiki_dir):
-    """A task deleted and imported again as Zonewiki had it comes back with
-    its maker, whoever imports it: anyone else still only closes it. One
-    Zonewiki didn't have is its importer's, as one they make."""
+def test_who_made_an_imported_task(alice, wiki_dir):
+    """An admin's import keeps the file's maker; anyone else's makes them the
+    maker, also of a task deleted here that comes back as it was."""
     made, hers = new(alice, title="Alice made it"), new(alice, title="Alice made this too")
     for t in (made, hers):
         assert alice.delete(f"/api/tasks/{t['id']}", headers=HOST).status_code == 204
-    assert [t["created_by"] for t in bring_in(alice, made)] == ["alice"]
+    assert [t["created_by"] for t in bring_in(alice, dict(made, created_by="bob"))] == ["bob"]
     sign_in(alice, "bob")
-    assert alice.delete(f"/api/tasks/{made['id']}", headers=HOST).status_code == 403
-    assert [t["created_by"] for t in bring_in(alice, hers)] == ["alice"]
-    file = {"zone_tasks": 1, "tasks": [dict(made, id="0b7c1b0e-3c6e-4c56-9d8e-2a6f1f3b9a12", title="Imported")]}
-    ids = alice.post("/api/tasks/import", json={"file": file, "list": "team"}, headers=HOST).get_json()["ids"]
-    assert [t["created_by"] for t in alice.get("/api/tasks", headers=HOST).get_json() if t["id"] in ids] == ["bob"]
+    assert [t["created_by"] for t in bring_in(alice, hers)] == ["bob"]
 
 
 def test_a_task_is_deleted_by_who_made_it_or_an_admin(alice, wiki_dir):

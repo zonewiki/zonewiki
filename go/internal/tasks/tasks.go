@@ -182,7 +182,7 @@ func (tk *Tasks) ChangeTask(user access.Asker, id string, c tasklogic.TaskChange
 // them, to be told once the task is written (TaskWrite.Named), and what is
 // kept then in user's own files (Own).
 func (tk *Tasks) changeTaskFields(user access.Asker, t *access.Task, data jsonobj.Obj) (named []string, own Own, err error) {
-	tk.rememberBy(t) // an undo sends its comments and history back (taskby.go)
+	tk.rememberBy(t) // an undo sends its history back (taskby.go)
 	if err := tasklogic.TextUnchanged(t, data); err != nil {
 		return nil, nil, err
 	}
@@ -203,7 +203,6 @@ func (tk *Tasks) changeTaskFields(user access.Asker, t *access.Task, data jsonob
 func (tk *Tasks) sentBack(user access.Asker, t *access.Task, data jsonobj.Obj) {
 	if data.Has("history") {
 		t.History = tk.knownHistory(user.Name, t, sentHistory(tasklogic.CleanHistory(data["history"]), t.History))
-		tk.checkBy(user.Name, t)
 	}
 }
 
@@ -594,7 +593,6 @@ func (tk *Tasks) changeComment(user access.Asker, id, cid string, was *Comment, 
 			return nil, err
 		}
 	}
-	tk.rememberBy(t) // an import may bring the comment, or its old text, back
 	if text == nil {
 		var off tasklogic.DeletedComment
 		t.Comments, off = tasklogic.TakeOff(t.Comments, i)
@@ -611,41 +609,16 @@ func (tk *Tasks) changeComment(user access.Asker, id, cid string, was *Comment, 
 	return t, nil
 }
 
-// noteBrought: user imported the tasks.
-func (tk *Tasks) noteBrought(user string, tasks []*access.Task) {
-	tk.Brought.Lock()
-	defer tk.Brought.Unlock()
-	for _, t := range tasks {
-		b := broughtTask{t.ID, t.Owner}
-		if _, ok := tk.Brought.By[b]; !ok {
-			tk.Brought.order = append(tk.Brought.order, b)
-		}
-		tk.Brought.By[b] = user
-	}
-	if over := len(tk.Brought.order) - tasklogic.BroughtMax; over > 0 {
-		for _, b := range tk.Brought.order[:over] {
-			delete(tk.Brought.By, b)
-		}
-		tk.Brought.order = slices.Clone(tk.Brought.order[over:])
-	}
-}
-
-// mayDeleteTask: user may delete the task t for good: a task of their own
+// MayDeleteTask: user may delete the task t for good: a task of their own
 // (a private one, or one they made, which is also what takes back a task
 // just made: the editor's Make task); one by no one (from before users);
 // its space's owners any of its tasks (OwnsTasksAt; an admin only as one of
-// them); and what they imported, while Zonewiki runs (the import's undo). A
-// task someone else made is closed (Won't do), not deleted: others have
-// seen it. Asked as a write is (UnderBoth).
+// them). A task someone else made is closed (Won't do), not deleted: others
+// have seen it. Asked as a write is (UnderBoth).
 func (tk *Tasks) MayDeleteTask(user access.Asker, t *access.Task) bool {
-	if tk.UnderBoth(user, func(u access.Asker) bool {
+	return tk.UnderBoth(user, func(u access.Asker) bool {
 		return t.Owner.Personal() || t.CreatedBy == u.Name || t.CreatedBy == "" || tk.OwnsTasksAt(u, tk.OwnerPlace(t.Owner))
-	}) {
-		return true
-	}
-	tk.Brought.Lock()
-	defer tk.Brought.Unlock()
-	return tk.Brought.By[broughtTask{t.ID, t.Owner}] == user.Name
+	})
 }
 
 // DeleteTask deletes the task id for good, as user, in a commit with
@@ -694,15 +667,12 @@ func (tk *Tasks) DeleteTasks(user access.Asker, ids []string, message commitword
 	return tk.TaskFiles.WriteBothLocked(user, tasklogic.Without(active, gone...), tasklogic.Without(closed, gone...), message)
 }
 
-// mayDeleteEach: ErrNotYours where user may not delete one of the tasks gone;
-// else each is remembered, so an undo of their delete brings it back
-// (rememberBy).
+// mayDeleteEach: ErrNotYours where user may not delete one of the tasks gone.
 func (tk *Tasks) mayDeleteEach(user access.Asker, gone []*access.Task) error {
 	for _, t := range gone {
 		if !tk.MayDeleteTask(user, t) {
 			return tasklogic.ErrNotYours
 		}
-		tk.rememberBy(t)
 	}
 	return nil
 }

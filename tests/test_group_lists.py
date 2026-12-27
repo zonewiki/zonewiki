@@ -1294,8 +1294,7 @@ def test_its_words_suggest_nothing_to_anyone_else(client, wiki):
 def test_a_task_that_comes_back_brings_no_one_in(client, wiki):
     """A snapshot (an import's) is whatever its sender made
     it: its assignee is one of the list's members, as for any write, and the
-    names in its history (who had it) and its series (spawned_from) are what
-    Zonewiki had for that task, or nothing."""
+    names in its history (who had it) and its series (spawned_from) go."""
     sign_in(client, "alice")
     closed_one = IDS["done"]
     forged = {"title": "Smuggled", "list": REF, "assignee": "bob", "spawned_from": closed_one,
@@ -1313,7 +1312,7 @@ def test_a_task_that_comes_back_brings_no_one_in(client, wiki):
     # A [[task:…]] of the closed task stands for itself, not for the smuggled one.
     chips = client.post("/api/render-notes", json={"notes": [f"[[task:{closed_one[:8]}]]"]}, headers=HOST).get_data(as_text=True)
     assert "Smuggled" not in chips
-    # One deleted and imported again comes back as it was: its series too.
+    # So for one of a series here, deleted and imported again.
     first = client.post("/api/tasks", json={"title": "Weekly call", "list": REF, "due_date": "2030-01-01",
                                             "rec_type": "weekly", "rec_interval": 1}, headers=HOST).get_json()["id"]
     for change in ({"assignee": "carol"}, {"completed": True}):
@@ -1321,8 +1320,8 @@ def test_a_task_that_comes_back_brings_no_one_in(client, wiki):
     [spawn] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t.get("spawned_from") == first]
     assert client.delete(f"/api/tasks/{spawn['id']}", headers=HOST).status_code == 204
     [undone] = bring_in(client, spawn)
-    assert undone["assignee"] == "carol" and undone["spawned_from"] == first
-    assert [e.get("to") for e in undone["history"] if e["event"] == "assigned"] == ["carol"]
+    assert undone["assignee"] == "carol" and undone.get("spawned_from") is None
+    assert [e.get("to") for e in undone["history"] if e["event"] == "assigned"] == [None]
 
 
 def test_a_commit_about_it_names_it_to_its_members_only(client, wiki):

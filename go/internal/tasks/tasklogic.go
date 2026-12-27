@@ -1118,9 +1118,8 @@ func (tk *Tasks) sanitizeSnapshot(snap jsonobj.Obj) *access.Task {
 	if s, ok := jsonobj.As[string](snap["created_at"]); ok && tasklogic.SnapshotTimeRE.MatchString(s) {
 		t.CreatedAt = s
 	}
-	// Who made it as the snapshot says, believed only where it comes back
-	// as Zonewiki had it, else the sender's (checkArrived); an admin's
-	// import keeps it.
+	// Who made it as the snapshot says, which only an admin's import keeps
+	// (importedBy).
 	if s, ok := jsonobj.As[string](snap["created_by"]); ok {
 		t.CreatedBy = taskmodel.CleanAssignee(s)
 	}

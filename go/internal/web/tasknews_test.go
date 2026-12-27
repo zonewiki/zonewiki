@@ -202,8 +202,9 @@ func TestEveryWriteOfTasksSaysTheWritersNews(t *testing.T) {
 	nw.expect("given", nw.newsIn(nw.ask("bob", "GET", "/api/tasks", ""), made.ID), &tasklogic.CardNews{Kind: "given", By: "alice", Said: "alice gave it to you"})
 }
 
-// A deleted task imported again has its news worked out anew: the "news"
-// sent back with it isn't kept, nor is one a task's file has told.
+// An imported task has its news worked out anew, none here, as no other
+// name comes in with it: the "news" sent with it isn't kept, nor is one a
+// task's file has told.
 func TestNewsIsNoFieldOfATask(t *testing.T) {
 	nw := newTaskNewsWiki(t)
 	task := nw.task("Back")
@@ -218,7 +219,7 @@ func TestNewsIsNoFieldOfATask(t *testing.T) {
 	}
 	nw.ask("alice", "DELETE", "/api/tasks/"+task.ID, "")
 	nw.ask("alice", "POST", "/api/tasks/import", string(snap))
-	nw.expect("put back", nw.newsIn(nw.ask("alice", "GET", "/api/tasks", ""), task.ID), &bobsComment)
+	nw.expect("imported", nw.newsIn(nw.ask("alice", "GET", "/api/tasks", ""), task.ID), nil)
 	kept := nw.sv.wk.Access.TaskFiles.Find(task.ID)
 	if _, has := kept.Extra["news"]; has {
 		t.Error("the news sent back is in the task's file")

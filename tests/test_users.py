@@ -722,7 +722,6 @@ class TestAuthors:
         assert back["history"] == before["history"]
 
     def test_an_undo_keeps_the_names_zone_has_seen(self, client, users, monkeypatch):
-        monkeypatch.setattr(settings, "USERS", {**USERS, "carol": ("carol-pw", "")})
         monkeypatch.setattr(settings, "USER_SETTINGS", {"bob": {"role": "admin"}})   # an owner of the main space (admins:owns) deletes anyone's comment
         login(client, "alice", "alice-pw")
         task = self.shared_task(client, title="Call Sam")
@@ -734,40 +733,20 @@ class TestAuthors:
         undo = client.delete(f"/api/tasks/{task['id']}/comments/{comment['id']}", headers=HOST).get_json()["undo"]
         back = client.put(f"/api/tasks/{task['id']}", json={"undo": undo}, headers=HOST).get_json()
         assert [(c["text"], c["by"]) for c in back["comments"]] == [("Left a message", "alice")]
-        # The task's delete, undone by an import of it as it was, by one who is
-        # no admin (whose import keeps any name).
-        client.delete(f"/api/tasks/{task['id']}", headers=HOST)
-        client.post("/logout", headers=HOST)
-        login(client, "carol", "carol-pw")
-        [restored] = bring_in(client, back)
-        assert restored["comments"][0]["by"] == "alice"
-        assert [e["by"] for e in restored["history"]] == [e["by"] for e in back["history"]] == ["alice"]
 
-    def test_a_comment_seen_as_someones_stays_on_its_task(self, client, users):
-        """Zonewiki has seen alice's comment as hers: that comment, with its text,
-        on its task. Brought to another task by an import, or with other
-        words, it is not hers; nor is a task that
-        comes back under a deleted task's id with other words."""
+    def test_a_users_import_names_no_one_else(self, client, users):
+        """What bob, no admin, imports is his: alice's name is on none of it,
+        also where a task of hers, deleted since, comes back word for word."""
         login(client, "alice", "alice-pw")
-        x = self.shared_task(client, title="Pick a caterer")
-        x = client.post(f"/api/tasks/{x['id']}/comments", json={"text": "Fine by me"}, headers=HOST).get_json()
-        [said] = x["comments"]
         gone = self.shared_task(client, title="Hire Sam")
         gone = client.post(f"/api/tasks/{gone['id']}/comments", json={"text": "Agreed"}, headers=HOST).get_json()
         assert client.delete(f"/api/tasks/{gone['id']}", headers=HOST).status_code == 204
         client.post("/logout", headers=HOST)
         login(client, "bob", "bob-pw")
-        assert client.put(f"/api/tasks/{x['id']}", json={}, headers=HOST).status_code == 200   # Zonewiki reads X again
-        forged = {**said, "text": "I approve the budget"}
-        snap = {"title": "Budget", "list": "team", "comments": [forged, said]}   # the second word for word
-        [budget] = bring_in(client, snap)
-        assert all("by" not in c for c in budget["comments"]), budget
-        # The deleted task's id with other words: neither its comment nor its
-        # history is alice's; that he put it into the list is his.
-        other = {**gone, "title": "Fire Sam"}
-        [back] = bring_in(client, other)
-        assert "by" not in back["comments"][0] and [e.get("by") for e in back["history"]] == [None, "bob"], back
-        assert back["history"][-1]["event"] == "listed"
+        [back] = bring_in(client, gone)
+        assert back["created_by"] == "bob" and "by" not in back["comments"][0], back
+        # That he put it into the list is his.
+        assert [(e["event"], e.get("by")) for e in back["history"]] == [("created", None), ("listed", "bob")], back
 
     def test_an_admins_import_keeps_the_files_names(self, client, users, monkeypatch):
         # A wiki moved or a backup put back: the admin's to do.

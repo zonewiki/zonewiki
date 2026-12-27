@@ -1,11 +1,10 @@
 // Who a comment or a history entry is by, in what a client sends
 // (docs/spec/users.md, Who made a change): a history comes back whole for an
 // undo, a deleted comment for its own (takenBack), and both with an import,
-// and a client could write any name into them. So a name other than the
-// sender's own stays only on what Zonewiki itself has seen under that name: that
-// comment, with that text, on that task; that entry of that task's history;
-// and on a task that comes back (imported) only when it comes back
-// as Zonewiki had it (checkArrived), not as another task under its id.
+// and a client could write any name into them. So an undo brings back only
+// what Zonewiki itself has had: that comment, with that text, on that task;
+// that entry of that task's history. An import names no one but its sender
+// (importedBy).
 
 package tasks
 
@@ -22,13 +21,6 @@ import (
 
 const seenByMax = 20000
 
-// commentKey: the comment c of the task id as Zonewiki had it: its id, who
-// wrote it and its text, so neither moves to another task nor says another
-// thing under that name.
-func commentKey(id string, c Comment) string {
-	return quotedKey("c", id, c.ID, c.By, c.Text)
-}
-
 // quotedKey: parts as one key of seenBy, each quoted: a text may
 // have any character, and none makes it pass for another part.
 func quotedKey(parts ...string) string {
@@ -37,23 +29,6 @@ func quotedKey(parts ...string) string {
 		key += strconv.Quote(p)
 	}
 	return key
-}
-
-// taskKey: the task t as Zonewiki had it, what it is to its readers (its id, title,
-// description, when it was made and by whom, who has it, the occurrence
-// before it): a snapshot of another task under its id (deleted, its id
-// taken again), or of it given to another, said to be another's or put in
-// another series, is not it (checkArrived).
-func taskKey(t *access.Task) string {
-	return quotedKey("k", t.ID, t.Title, t.Description, t.CreatedAt, t.CreatedBy, t.Assignee, t.SpawnedFrom)
-}
-
-// knownTask: t comes back from a snapshot as Zonewiki had it
-// (taskKey): an import of it, deleted since.
-func (tk *Tasks) knownTask(t *access.Task) bool {
-	tk.seenBy.Lock()
-	defer tk.seenBy.Unlock()
-	return tk.seenBy.set[taskKey(t)]
 }
 
 // MayChangeComment: a comment on the task t is its author's:
@@ -90,9 +65,9 @@ func (tk *Tasks) rememberDeleted(user access.Asker, id string, c tasklogic.Delet
 	tk.rememberLocked(deletedKey(user, id, c))
 }
 
-// forgetDeleted: other tasks than Zonewiki had come under the ids that
-// are true (an import's): no comment deleted from the ones before is put back on them
-// (takenBack), under its author's name on what they never saw.
+// forgetDeleted: tasks came in under ids (an import's): no comment deleted
+// from the ones that had them before is put back on them (takenBack), under
+// its author's name on what they never saw.
 func (tk *Tasks) forgetDeleted(ids map[string]bool) {
 	if len(ids) == 0 {
 		return
@@ -150,8 +125,8 @@ func historyKey(taskID string, e HistoryEntry) string {
 	return "h\x00" + taskID + "\x00" + e.At + "\x00" + e.Event + "\x00" + e.From + "\x00" + e.To + "\x00" + e.By
 }
 
-// rememberBy notes who t's comments and history entries are by, before
-// they leave the file (a delete) or a request replaces them.
+// rememberBy notes the tasks' history entries before a request replaces
+// them.
 func (tk *Tasks) rememberBy(tasks ...*access.Task) {
 	tk.seenBy.Lock()
 	defer tk.seenBy.Unlock()
@@ -159,10 +134,6 @@ func (tk *Tasks) rememberBy(tasks ...*access.Task) {
 	// nothing else may.
 	var keys []string
 	for _, t := range tasks {
-		keys = append(keys, taskKey(t))
-		for _, c := range t.Comments {
-			keys = append(keys, commentKey(t.ID, c))
-		}
 		for _, e := range t.History {
 			keys = append(keys, historyKey(t.ID, e))
 		}
@@ -225,60 +196,28 @@ func (tk *Tasks) knownHistory(user string, t *access.Task, sent []HistoryEntry) 
 	return tasklogic.CapHistory(out)
 }
 
-// checkBy: the names in a task's comments and history as
-// user's request sent them. Their own name stays, and another's on a
-// comment (of this task, with this text) or a history entry (of this task,
-// at that time) Zonewiki has seen as theirs; any other name is dropped: by no
-// one.
-func (tk *Tasks) checkBy(user string, t *access.Task) {
-	tk.seenBy.Lock()
-	defer tk.seenBy.Unlock()
-	tk.checkByLocked(user, t, true)
-}
-
-// checkArrived: checkBy for a task that comes back from a snapshot (an
-// import's), which may be any task under any id: names
-// other than user's stay only when it comes back as Zonewiki had it (taskKey),
-// so a task deleted for good lends its id to no other task that would carry
-// its people's names; nor does it keep a series it says it is in
-// (spawned_from), which would make a [[task:…]] of a closed task stand for
-// it (ResolveTaskRefs). Any other is made by user, as a task they make:
-// its maker is who deletes it for good (mayDeleteTask).
-func (tk *Tasks) checkArrived(user string, t *access.Task) {
-	tk.seenBy.Lock()
-	defer tk.seenBy.Unlock()
-	known := tk.seenBy.set[taskKey(t)]
-	tk.checkByLocked(user, t, known)
-	if !known {
-		t.SpawnedFrom, t.CreatedBy = "", user
+// importedBy: the task t as user's import brings it in, which may be any task
+// under any id: made by user, as a task they make (its maker is who deletes
+// it for good, MayDeleteTask), and with no other name on it, neither on a
+// comment or a history entry nor in whom an entry says it was given to (who
+// had a task may be given it again: tasklogic.HadAssignee); nor in a series
+// it says it is in (spawned_from), which would make a [[task:…]] of a closed
+// task stand for it (ResolveTaskRefs).
+func importedBy(user string, t *access.Task) {
+	t.SpawnedFrom, t.CreatedBy = "", user
+	own := func(name string) string {
+		if name != user {
+			return ""
+		}
+		return name
 	}
-}
-
-// checkByLocked: checkBy (seenBy locked); known false: Zonewiki believes no
-// other name on t.
-func (tk *Tasks) checkByLocked(user string, t *access.Task, known bool) {
 	for i, c := range t.Comments {
-		if c.By != "" && c.By != user && (!known || !tk.seenBy.set[commentKey(t.ID, c)]) {
-			t.Comments[i].By = ""
-		}
+		t.Comments[i].By = own(c.By)
 	}
-	// An entry Zonewiki hasn't had keeps no one else in it: not who did it, nor
-	// whom it was given to (an "assigned" to bob says he had it, and who had
-	// a task may be given it again: tasklogic.HadAssignee).
 	for i, e := range t.History {
-		if known && tk.seenBy.set[historyKey(t.ID, e)] {
-			continue
-		}
-		if e.By != user {
-			t.History[i].By = ""
-		}
+		t.History[i].By = own(e.By)
 		if taskmodel.NamedEvents[e.Event] {
-			if e.From != user {
-				t.History[i].From = ""
-			}
-			if e.To != user {
-				t.History[i].To = ""
-			}
+			t.History[i].From, t.History[i].To = own(e.From), own(e.To)
 		}
 	}
 }

@@ -116,8 +116,8 @@ func TestEachWayIntoAListIsLoggedAndToldOnce(t *testing.T) {
 	}
 }
 
-// An import adds its tasks to a list as any way in; a task deleted and
-// imported back comes back as it was, and one in an Inbox says nothing.
+// An import adds its tasks to a list as any way in, also a task deleted and
+// imported back; one in an Inbox says nothing.
 func TestAnImportIntoAListIsAWayIn(t *testing.T) {
 	t.Parallel()
 	cn := taskMoveWiki(t)
@@ -145,14 +145,8 @@ func TestAnImportIntoAListIsAWayIn(t *testing.T) {
 	if err := cn.DeleteTask(alice, task.ID, "Delete"); err != nil {
 		t.Fatal(err)
 	}
-	if got := imported(string(file), "board"); got != "created" {
+	if got := imported(string(file), "board"); got != "created listed" {
 		t.Errorf("deleted and imported back: %q", got)
-	}
-	if err := cn.DeleteTask(alice, task.ID, "Delete"); err != nil {
-		t.Fatal(err)
-	}
-	if got := imported(string(file), "later"); got != "created listed" {
-		t.Errorf("deleted and imported into another list: %q", got)
 	}
 	// Nor does it stay someone's who isn't in the other list's space, as carol
 	// isn't in garden; bob is. So too where the file, edited by hand, names

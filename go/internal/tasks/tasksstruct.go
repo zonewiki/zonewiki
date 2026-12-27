@@ -44,12 +44,11 @@ type Tasks struct {
 	// WriteIndexFiles: false where the wiki is only read (zonewiki eval): a
 	// file there is read, but a rebuild stays in memory.
 	WriteIndexFiles bool
-	// seenBy: the comments and history entries Zonewiki took out of the
-	// tasks' files or was about to replace, as it had them, so the undo that
-	// sends them back is believed; and who deleted which comment
-	// (deletedKey). In memory, the oldest forgotten past seenByMax: an undo
-	// after a restart, or a very late one, loses the names of others, and
-	// brings back no comment.
+	// seenBy: the history entries Zonewiki was about to replace in the tasks'
+	// files, as it had them, so the undo that sends them back is believed;
+	// and who deleted which comment (deletedKey). In memory, the oldest
+	// forgotten past seenByMax: an undo after a restart, or a very late one,
+	// brings back neither.
 	seenBy struct {
 		sync.Mutex
 		set   map[string]bool
@@ -74,15 +73,6 @@ type Tasks struct {
 	}
 	// seenWrite: one write of a user's file at a time.
 	seenWrite sync.Mutex
-	// brought: the tasks a user brought in with an import (ImportTasksOp), which
-	// its undo deletes again though others made them, each by its id and
-	// owner, as another owner can have a task of that id; in memory, the
-	// oldest forgotten past tasklogic.BroughtMax.
-	Brought struct {
-		sync.Mutex
-		By    map[broughtTask]string // who imported it
-		order []broughtTask
-	}
 	// countsKept: the counts each user was last shown (the Tasks links' and
 	// the list switcher's, by a place's key), for as long as what they are
 	// counted from is what it was: the task files and registries the user
@@ -107,12 +97,6 @@ type Tasks struct {
 	}
 }
 
-// broughtTask: a task an import added, as Brought keeps it.
-type broughtTask struct {
-	id    string
-	owner access.Owner
-}
-
 // New: the tasks on sh, which keep nothing yet, telling the layers
 // above through hooks.
 // Only content makes the wiki's one: a second would have its own task mark
@@ -120,7 +104,6 @@ type broughtTask struct {
 // refused here).
 func New(sh *shared.Shared, hooks Hooks) *Tasks {
 	tk := &Tasks{Shared: sh, hooks: hooks, WriteIndexFiles: true}
-	tk.Brought.By = map[broughtTask]string{}
 	tk.CountsKept.Of = map[string]*tasklogic.UserCounts{}
 	sh.TaskFiles.KeepText = tk.keepTaskText
 	return tk

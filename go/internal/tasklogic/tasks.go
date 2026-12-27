@@ -515,10 +515,6 @@ func giveCommentID(cs []taskmodel.Comment, cid string, was taskmodel.Comment) er
 // ErrNotYours: a task only its maker or its space's owners delete.
 var ErrNotYours = refusal.RefuseAs(refusal.RefusedReadOnly, msgTaskDeleteNotYours)
 
-// BroughtMax: how many tasks brought in by an import the wiki remembers
-// for its undo, the oldest forgotten past it.
-const BroughtMax = 20000
-
 // IDSet: ids as a set, as a read of several tasks takes them.
 func IDSet(ids []string) map[string]bool {
 	set := map[string]bool{}

@@ -357,7 +357,7 @@ Pointing at the title shows the task's card (A link's preview card).
 A reference alone in a list item makes that `<li class="task-ref-item">`, a checklist row, its title in the text's colour rather than a link's.
 
 A completed recurring task stands for its series: the reference follows `spawned_from` to the current occurrence, so ticking it and reloading shows the next one.
-That link is Zonewiki's own: an imported task keeps `spawned_from` only when it comes back as Zonewiki had it (one deleted since; Who made a change in `docs/spec/users.md`), so nobody makes a reference to a closed task stand for a task of theirs.
+That link is Zonewiki's own: an imported task has no `spawned_from`, but in an admin's import (Who made a change in `docs/spec/users.md`), so nobody makes a reference to a closed task stand for a task of theirs.
 
 ### Ticking a chip
 
