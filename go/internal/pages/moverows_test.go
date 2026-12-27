@@ -125,6 +125,35 @@ func TestMoveRowLinksTheOtherSide(t *testing.T) {
 	}
 }
 
+// Each side of a move is a part whose other side isn't shown exactly where
+// the door doesn't show the other name at the other side's own version.
+func TestMovePartUnshownOnEitherSide(t *testing.T) {
+	pg := movedAcrossWiki(t, map[string]string{"main/a": "# A\n"})
+	moveRowsMoveA(t, pg)
+	newest := func(path string) history.GitEntry {
+		log := must(pg.PageLog(access.AsUser("alice"), false, filepath.Join(pg.Cfg.Data, filepath.FromSlash(path))))
+		if len(log) == 0 {
+			t.Fatalf("%s has no history", path)
+		}
+		return log[0]
+	}
+	for _, c := range []struct {
+		store       storage.StoreKey
+		path, other string
+		kind        byte
+	}{{"main", "main/a.md", "dev/a.md", 'D'}, {"dev", "dev/a.md", "main/a.md", 'A'}} {
+		v, there := newest(c.path).Sha, string(newest(c.other).Sha.ID)
+		msg := movedAcrossHeadOf(t, pg, c.store, v)
+		files := []history.FileChange{{Path: c.path, Kind: c.kind}}
+		for _, shows := range []bool{true, false} {
+			shown := func(sha, path string) bool { return shows && sha == there && path == c.other }
+			if got := pg.PartUnshown(shown, v, history.Subject(msg), history.CommitMarkOfMessage(msg), files); got == shows {
+				t.Errorf("%s's part, %s shown %v: unshown %v", c.store, c.other, shows, got)
+			}
+		}
+	}
+}
+
 // moveRowsMoveA: alice moves main/a to dev/a; the move's id.
 func moveRowsMoveA(t *testing.T, pg *Pages) string {
 	t.Helper()
