@@ -56,13 +56,6 @@ func TestAWritingToolRefusesAnArgumentItDoesntHave(t *testing.T) {
 			t.Errorf("%s with guides, summary and source: %s, want it run", name, text)
 		}
 	}
-	for tool, args := range earlierArgs {
-		for arg, words := range args {
-			if text, refused, ran := unknownArgCall(t, tool, map[string]any{arg: "x"}); !refused || ran || !strings.Contains(text, words) {
-				t.Errorf("%s with %s of an earlier tool list: %s, want %q", tool, arg, text, words)
-			}
-		}
-	}
 }
 
 // A connection that only reads isn't told of a wrong argument's name first:

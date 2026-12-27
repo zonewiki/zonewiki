@@ -293,7 +293,7 @@ A tool that writes is refused to a viewer and to a connection that only reads.
 - **A task** as the tools show it (`mcpTaskText`) includes `id:`, its 8-character short id (`shortID`), which the task tools take and a page can use as `[[task:…]]`.
   A task `id` is its id or a prefix of it (`FindTasks`: open, closed and archived tasks; an exact id wins; several matches are an error), and a `[[task:…]]` reference or a `/tasks?task=…` link work too (`findTask`).
   `mcpTaskText` shows a task's title, a line of facts (status, private, tags, `assigned to: <name>` (marked when it is the user, or someone who can no longer be given tasks), importance when it isn't normal, start, due, repeat, keep, list), the `/tasks?task=…` link (`TaskHref`), its description and its comments.
-  The tools call a task's text `description`, as the task's file and the edit dialog do; `notes`, its name in the tools before, is refused with a message saying so (an assistant's tool list may be older than the server: `earlierArgs`).
+  The tools call a task's text `description`, as the task's file and the edit dialog do.
 - **An argument a tool doesn't have** is refused by every tool that writes, by its name and with those the tool takes, before anything is done (`unknownArgs`, from the tools' definitions): dropped without a word, `upload_file` with a `task` put the file where everyone who uses the wiki could open it.
   One given as null counts as not given, and one that begins with `_` (`_meta`) is the client's own; both pass. `guides` and `summary` pass every tool that writes too, dropped where it doesn't take them, as the server's own instructions ask for them with each write, and `source`, which the message of every write that commits records (`askedOfEveryWrite`). A tool that only reads drops it. A viewer and a connection that only reads hear that they change nothing, not which name was wrong (`calledKnown`).
 - **An argument of another type** that says how a write is made (`base_hash`, `overwrite`, `replace_all`, `source`, `summary`) is refused by its name with nothing written, never dropped: without its `base_hash` a page would be replaced without the merge.
@@ -506,7 +506,7 @@ The token `/mcp` requires (Auth) guards writes as it guards reads, and git keeps
 | `create_task_list(name, space, summary)` | A new task list in a space: the main space's, a made space's, the user's own, or one of their private spaces'. |
 | `rename_task_list(list, new_name, confirm, summary)` | A task list's name, on its tasks, in pins and on pages; with a space in `new_name`, its move there, asked first. |
 | `create_task(title, description, tags, list, assignee, importance, due, start, repeat, repeat_every, repeat_from, keep, position, after, before, summary, source)` | A task, as `POST /api/tasks` makes it, where it goes in the manual order. |
-| `update_task(id, …same fields…, share, follow, add_tags, remove_tags, comment, status, ids, summary, source)` | Every change to existing tasks: fields, tags, a comment, status, its place in the manual order, several tasks' tags or order at once. |
+| `update_task(id, …same fields…, follow, add_tags, remove_tags, comment, status, ids, summary, source)` | Every change to existing tasks: fields, tags, a comment, status, its place in the manual order, several tasks' tags or order at once. |
 | `watch_page(slug, watch=true)` | The user watches a page, or a folder with a `/` after it, or follows a task list (`#team`); `watch=false` stops. |
 | `tell(slug, to, groups, note)` | Tells users, or the members of the user's groups, who read a page that the user wants them to see it. |
 
@@ -659,7 +659,6 @@ A new task list (`CreateListOp`, as New list… on the Tasks page: pinned for th
 
 `space` is only a space whose lists the user sees through this connection (`ListSpaceOwner`), and there the list is made as New list… makes it, refused where they only read.
 A name that is no space, a space the user isn't in and one the connection wasn't given are one tool error, which names the spaces reached and no other (`ListSpacesReached`: "\"ops\" is no space reached here; the spaces reached are main, private, private/journal, dev", the user's private spaces among them), so it tells nothing of which spaces there are, nor of another's private spaces: `private/<name>` is always one of the user's own.
-`private` and `group`, which it took before spaces, are a tool error that says to use `space`.
 
 The name is cleaned as a list's is (one word); a name of a list the user sees is a tool error.
 The answer names the list by its address (never with `#`, a tag's mark), says who sees it and its tasks by its space as a page's seen by line does (`ListSeenBy`: "seen with its tasks by the space Recipes (@family, bob: anna, bob and carol)", the main space's by its title and its people, "everyone who uses the wiki" while everyone is in it, a private list's "only alice (a private list, in ~/alice/home/)", the folder as it is kept), its URL, and the `[[tasks: list=…]]` that shows it on a page, its address written with its space so it names that list on a page of any space (`ListRefOnAnyPage`: the main space's `main/<name>`, a space's `<space>/<name>`, one's own `private/<name>`, which names each reader's own list, so the answer says that another reader of the page sees their own list of that name there, not this one).
@@ -697,8 +696,6 @@ A task in the user's Inbox or one of their private lists is theirs alone (Privat
 A name no list has is a tool error, but for a space's `general` (`dev/general`, the main space's `general`) in `create_task`, which is made with the task where the space has none and the user writes tasks there (The list general in `docs/spec/tasks.md`).
 `update_task` moves a task with `list`: never a shared task into a private list; **to another space** (a private one to a shared list too) only asked first, as a page's move is (Moving a task or a list to another space in `docs/spec/tasks.md`): the first try is a tool error that says the question and the exact `confirm` to pass ("Not moved: … To move it all the same, ask the user, then call again with confirm=\"recipes/todo#3fa1c2d4e5f6\" …", `moveHint`), the second, with it, moves it; a yes to one move is none to another.
 A move to another space changes no comments in the same call.
-`share`, the yes before, is a tool error that says so.
-`private` is no argument anymore: given, the tool says to give `list`.
 
 **A task's place in the order**: without `position`, `after` or `before` a new task goes on top of the manual order, as one made in the browser does (The manual order in `docs/spec/tasks.md`).
 So tasks made one after the other came out the wrong way round there, the last one first; `position: "bottom"` on each keeps them in the order they were made, and the description says so.

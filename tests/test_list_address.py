@@ -351,15 +351,6 @@ def test_the_assistant_is_told_a_private_lists_embed_shows_each_reader_their_own
     assert "another reader" not in mcp(client, "create_task_list", name="errands", summary="x", space="recipes")
 
 
-@pytest.mark.parametrize("args", [{"private": True}, {"group": "recipes"}, {"private": False, "space": "recipes"}])
-def test_create_task_list_takes_space_not_private_or_group(client, wiki, args):
-    """A list's space is create_task_list's space: private and group are
-    no longer taken, and the refusal says to use space."""
-    out = mcp(client, "create_task_list", name="shopping", summary="x", **args)
-    assert out == "create_task_list takes space (main, private, private/<name> or a space's name), not private or group", out
-    assert "shopping" not in mcp(client, "list_tags")
-
-
 @pytest.mark.parametrize("args,said", [
     ({}, say.created_list("shopping", say.list_seen_main("Wiki", say.EVERYONE))),
     ({"space": "recipes"}, say.created_list("recipes/shopping", say.list_seen_space("recipes", "alice", "alice"))),

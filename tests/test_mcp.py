@@ -2123,10 +2123,6 @@ class TestUpdateTask:
         text, err = call(client, "update_task", id=tid, due="2026-10-20", add_tags=["urgent", "WORK"])
         assert not err
         assert f"tags: #work #urgent · {FROM_ME} · due: 2026-10-20" in text and "draft" in text
-        # The field's name before it was "description": refused, not dropped without a word.
-        text, err = call(client, "update_task", id=tid, notes="lost?")
-        assert err and "give it as description, not notes" in text
-        assert call(client, "create_task", title="X", notes="lost?")[1]
         text, err = call(client, "update_task", id=tid, description="final")
         assert not err and "final" in text and "draft" not in text
         text, _ = call(client, "update_task", id=tid, remove_tags=["work"], due="", description="")
