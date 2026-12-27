@@ -24,7 +24,8 @@ import (
 // main and dev (in that order), each folder holding an index.md of its
 // own; neither made nor set up yet (oneWaySetUp) where setUp is false. A
 // started wiki's folder, whose table is then the test's own (SplitStores).
-// dev has its space's file, open.
+// dev has its space's file, open; both are on the list of the repositories
+// Zonewiki made.
 func perRepoStore(t *testing.T, setUp bool) (st *Store, main, dev *repo) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil || openStore != nil {
@@ -41,6 +42,7 @@ func perRepoStore(t *testing.T, setUp bool) (st *Store, main, dev *repo) {
 	st.StartSettings(st.Settings())
 	st.Cfg.Caps.History = true
 	st.SplitStores([]storage.StoreKey{"main", "dev"})
+	reposListedIn(t, st.Cfg.Data, "main", "dev")
 	st.repos.namesRefused = false // as a start leaves it: another store's name is replaced
 	main, dev = st.repoOf("main"), st.repoOf("dev")
 	for _, r := range []*repo{main, dev} {

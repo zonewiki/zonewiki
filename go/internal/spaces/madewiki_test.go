@@ -14,10 +14,13 @@ import (
 // in ReposFormat) is named: the main space's first
 // list written, and its format stays 4, never noted as an older one.
 func TestMadeWikiNamedAtStartKeepsFormat4(t *testing.T) {
-	wk := spacesNamingWiki(t, 0, true)
-	if err := store.WriteUnnamedIn(wk.Cfg.Data); err != nil { // kept out of git
+	wk := namingReloadWiki(t)
+	f := spacesMustParse(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
+	s, err := people.LoadSettings(f)
+	if err != nil {
 		t.Fatal(err)
 	}
+	wk.StartSettings(s) // alice there, her home not made before the naming
 	if err := wk.NameAtStart(store.NameNow); err != nil {
 		t.Fatal(err)
 	}

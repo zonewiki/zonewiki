@@ -818,7 +818,7 @@ func noRepositoryErr(key storage.StoreKey, dir string) error {
 // says, which may be older than the space: so what to do then too.
 func madeByHandErr(key storage.StoreKey, dir string) error {
 	return fmt.Errorf("the store %q has no repository in its folder %s, and by %s/%s Zonewiki never made one there. Move the folder "+
-		"away: the next change of the users or spaces, or a start, then makes the space's own. If the space had pages, take the folder with its repository and "+
+		"away: the next change of the users or spaces, or a start, then makes the space's own if it is listed. If the space had pages, take the folder with its repository and "+
 		"%s/%s back from a backup instead", key, dir, people.StateDirName, ReposListName, people.StateDirName, ReposListName)
 }
 
@@ -828,7 +828,7 @@ func madeByHandErr(key storage.StoreKey, dir string) error {
 func goneRepoErr(key storage.StoreKey, dir string) error {
 	onPurpose := ""
 	if key != mainStore {
-		onPurpose = ". If you removed it on purpose, stop Zonewiki and take the space's line out of that file: the next start then makes it an empty one"
+		onPurpose = ". If you removed it on purpose, stop Zonewiki and take the space's line out of that file: the next start then makes it an empty one if the space is still listed"
 	}
 	return fmt.Errorf("%s: Zonewiki made a repository for this space (%s/%s), and its folder %s is empty or gone: "+
 		"mount it again, or restore it from a backup%s", key, people.StateDirName, ReposListName, dir, onPurpose)

@@ -268,16 +268,17 @@ func TestStartLostUsersFormat4(t *testing.T) {
 		format  string
 		entries []string
 		lost    bool
+		add     bool // a user can be added: the naming, asked on a wiki not named yet, takes one
 	}{
-		{"4\n", []string{"main/.git"}, true},
-		{"4\n", []string{"main/.git", "~/alice/home/.git"}, true},
-		{"4\n", []string{"main/.git", "dev/.git"}, true},
-		{"4\n", []string{"main/.git", "dev/"}, true},
-		{"4\n", []string{"main/.git", "old/.git"}, true},
-		{"4 unnamed\n", []string{"main/.git"}, false},
-		{"4 unnamed\n", []string{"main/.git", "~/alice/home/.git"}, true},
-		{"4 unnamed\n", []string{"main/.git", "dev/"}, true},
-		{"4 unnamed\n", []string{"main/.git", "old/.git"}, true},
+		{"4\n", []string{"main/.git"}, true, true},
+		{"4\n", []string{"main/.git", "~/alice/home/.git"}, true, true},
+		{"4\n", []string{"main/.git", "dev/.git"}, true, true},
+		{"4\n", []string{"main/.git", "dev/"}, true, true},
+		{"4\n", []string{"main/.git", "old/.git"}, true, true},
+		{"4 unnamed\n", []string{"main/.git"}, false, false},
+		{"4 unnamed\n", []string{"main/.git", "~/alice/home/.git"}, true, false},
+		{"4 unnamed\n", []string{"main/.git", "dev/"}, true, false},
+		{"4 unnamed\n", []string{"main/.git", "old/.git"}, true, true},
 	} {
 		st, err := startFolderStore(t, c.format, c.entries...)
 		if err != nil {
@@ -290,8 +291,8 @@ func TestStartLostUsersFormat4(t *testing.T) {
 		switch {
 		case c.lost && (err == nil || !strings.Contains(err.Error(), "names no user")):
 			t.Errorf("%q %v: %v, %v; want the users' file said lost", c.format, c.entries, kind, err)
-		case c.lost && !strings.Contains(err.Error(), "zonewiki user add NAME"):
-			t.Errorf("%q %v: %v; want user add named", c.format, c.entries, err)
+		case c.lost && strings.Contains(err.Error(), "zonewiki user add NAME") != c.add:
+			t.Errorf("%q %v: %v; want user add named: %v", c.format, c.entries, err, c.add)
 		case !c.lost && (err != nil || kind != NotNamed):
 			t.Errorf("%q %v: %v, %v; want NotNamed", c.format, c.entries, kind, err)
 		}

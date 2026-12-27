@@ -125,7 +125,7 @@ func (st *Store) StartKind() (StartKind, error) {
 	case said.n != ReposFormat:
 		return NotNamed, formatNotServed(said.n)
 	case said.unnamed && !users:
-		return NotNamed, st.reposLostUsers()
+		return NotNamed, st.reposLostUsers(true)
 	case said.unnamed:
 		return NameNow, st.HadUsersBefore()
 	case !users:
@@ -140,7 +140,7 @@ func (st *Store) StartKind() (StartKind, error) {
 // (neverNamedShown), the way on of a wiki that never had one, whose
 // format file was lost and written again as 4, is said too.
 func (st *Store) usersLost() error {
-	if err := st.reposLostUsers(); err != nil {
+	if err := st.reposLostUsers(false); err != nil {
 		return err
 	}
 	never := ""
@@ -199,8 +199,10 @@ func (st *Store) anyHistory() (bool, error) {
 // SQLite) the store is asked (storeHeldBeyondMain), as its folders are
 // no store's; nil with main alone, or nothing: a wiki not named
 // yet (NotNamed) where the format file says so, else lost all the same
-// (usersLost). An error where a folder can't be looked at.
-func (st *Store) reposLostUsers() error {
+// (usersLost). Where it isn't named yet (unnamed), a user can be added only
+// where the naming would take one (HadUsersBefore), whose why is said else.
+// An error where a folder can't be looked at.
+func (st *Store) reposLostUsers(unnamed bool) error {
 	at, err := "", error(nil)
 	if openStore != nil {
 		at, err = st.storeHeldBeyondMain()
@@ -222,16 +224,20 @@ func (st *Store) reposLostUsers() error {
 	if at == "" {
 		return nil
 	}
-	return usersFileLost(at)
+	if unnamed {
+		if why := st.HadUsersBefore(); why != nil {
+			return usersFileLost(at, fmt.Sprintf("Restore %s/ whole from one backup; no user can be added as it is: %v", people.StateDirName, why))
+		}
+	}
+	return usersFileLost(at, fmt.Sprintf("Restore %s from a backup, or add a user (zonewiki user add NAME)", people.ConfigName()))
 }
 
 // usersFileLost: reposLostUsers' words, at what says the wiki had users
-// (topBeforeMain's too, for the users' folder).
-func usersFileLost(at string) error {
+// (topBeforeMain's too, for the users' folder), wayOn what to do.
+func usersFileLost(at, wayOn string) error {
 	return fmt.Errorf("the wiki's files are in format %d (%s), and its settings file %s names no user, but %s is there, "+
-		"as a wiki with users keeps its users' spaces (~/) and its made spaces: the users' file is lost. "+
-		"Restore %s from a backup, or add a user (zonewiki user add NAME)",
-		ReposFormat, FormatFileName, people.ConfigName(), at, people.ConfigName())
+		"as a wiki with users keeps its users' spaces (~/) and its made spaces: the users' file is lost. %s",
+		ReposFormat, FormatFileName, people.ConfigName(), at, wayOn)
 }
 
 // storeHeldBeyondMain: what the store openStore names holds that says a
@@ -266,14 +272,15 @@ func (st *Store) storeHeldBeyondMain() (string, error) {
 }
 
 // HadUsersBefore: why a wiki not named yet (NotNamedYet) whose settings
-// name users had users before they were named (a user's commit, folders
-// in private/ or groups/): its format file's word was put back from
-// before, or what .zone held is lost, and only a backup is the way on;
-// nil where it had none.
+// name users had users before they were named (a user's commit or space,
+// folders in private/ or groups/): its format file's word was put back from
+// before, or what .zone held is lost, and only a backup is the way on; nil
+// where it had none.
 // Asked wherever a wiki is named: at a start (StartKind), at /setup and
 // at a reload that brings the first users (nameWiki), so every door
-// answers a wiki alike. A history that can't be read, or is lost, is an
-// error (usersInHistory).
+// answers a wiki alike. A history that can't be read, is lost, or isn't
+// the one Zonewiki made is an error, whether the settings list its space
+// or not (usersInHistory).
 func (st *Store) HadUsersBefore() error {
 	user, err := st.usersInHistory()
 	if err != nil {
@@ -286,9 +293,15 @@ func (st *Store) HadUsersBefore() error {
 		}
 		return oldFoldersError(folder)
 	}
-	return fmt.Errorf("this wiki had users before (%s made changes in its history), but %s doesn't say that it is named: "+
+	return hadUsersError(user + " made changes in its history")
+}
+
+// hadUsersError: why a wiki not named yet that had users, by what shows it
+// (shown), isn't named.
+func hadUsersError(shown string) error {
+	return fmt.Errorf("this wiki had users before (%s), but %s doesn't say that it is named: "+
 		"what %s/ held is lost, or an older copy was put back. Restore %s/ whole from one backup",
-		user, FormatFileName, people.StateDirName, people.StateDirName)
+		shown, FormatFileName, people.StateDirName, people.StateDirName)
 }
 
 // oldFoldersError: why a wiki can't be named while private/ or groups/

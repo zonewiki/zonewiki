@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/history"
 	"zonewiki/internal/place"
 )
@@ -294,8 +295,8 @@ func TestUnnamedMainListedAndGoneRefused(t *testing.T) {
 }
 
 // A main/ on .zone/repos by its first commit had a history: where it has
-// none now, the refusal names the backup alone, never the way that would
-// begin another.
+// none now, git installed or not, the refusal names the backup alone, never
+// the way that would begin another.
 func TestUnnamedMainThatHadAHistoryNamesTheBackupAlone(t *testing.T) {
 	t.Parallel()
 	st := initFolderStore(t)
@@ -306,49 +307,282 @@ func TestUnnamedMainThatHadAHistoryNamesTheBackupAlone(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(st.Cfg.Data, "main", ".git")); err != nil {
 		t.Fatal(err)
 	}
-	for _, init := range []bool{false, true} {
-		_, err := startUnnamedNext(t, st, init, false)
-		if err == nil || !strings.Contains(err.Error(), "Take main/ back") || strings.Contains(err.Error(), "never had one") {
-			t.Errorf("--init %v: %v, want refused naming the backup alone", init, err)
+	for _, git := range []bool{true, false} {
+		st.Cfg.Caps.History = git
+		for _, init := range []bool{false, true} {
+			_, err := startUnnamedNext(t, st, init, false)
+			if err == nil || !strings.Contains(err.Error(), "Take main/ back") || strings.Contains(err.Error(), "never had one") {
+				t.Errorf("git %v, --init %v: %v, want refused naming the backup alone", git, init, err)
+			}
 		}
 	}
 	startUnnamedKept(t, st, "refused", "4 unnamed\n")
 }
 
-// A space Zonewiki made a repository for that lost it, the folder too or
-// not, may have held users' commits: a wiki not named yet with users in
-// its settings isn't named by a start then, and the error names the space
-// and the way on.
+// unnamedLine: the line of key on st's list of the repositories Zonewiki
+// made put as line, taken out where that is "".
+func unnamedLine(t *testing.T, st *Store, key, line string) {
+	t.Helper()
+	kept := line
+	for l := range strings.Lines(initFolderRepos(t, st)) {
+		if !strings.HasPrefix(l, key+"\t") {
+			kept += l
+		}
+	}
+	if err := os.WriteFile(reposListPath(st.Cfg.Data), []byte(kept), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// unnamedAway: the entries rels of st's folder moved out of it.
+func unnamedAway(t *testing.T, st *Store, rels ...string) {
+	t.Helper()
+	for _, rel := range rels {
+		if err := os.Rename(filepath.Join(st.Cfg.Data, filepath.FromSlash(rel)), filepath.Join(t.TempDir(), "away")); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// unnamedOther: another repository in place of the one in the folder dir of
+// st, with a commit of its own and none by a user of Zonewiki.
+func unnamedOther(t *testing.T, st *Store, dir string) {
+	t.Helper()
+	unnamedAway(t, st, dir+"/.git")
+	at := filepath.Join(st.Cfg.Data, dir)
+	makeRepoGit(t, at, "init", "-q")
+	makeRepoGit(t, at, "-c", "user.name=x", "-c", "user.email=x@x", "commit", "-q", "--allow-empty", "-m", "another")
+}
+
+// unnamedWithDev: a started wiki not named yet, git on, with its main space
+// and the space dev in the settings, its store not made yet.
+func unnamedWithDev(t *testing.T) *Store {
+	t.Helper()
+	st, err := startFolderStore(t, "4 unnamed\n", "main/.git")
+	if err == nil {
+		st, err = startUnnamedNext(t, st, false, false)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+// A space Zonewiki made a repository for that was lost, is another one now
+// or can't be told of may have held users' commits, whether the settings
+// list the space or not: a wiki not named yet with users in its settings
+// isn't named then, by a start or by another door (HadUsersBefore), and the
+// error names the way on. So does a user's space, on the list or there,
+// whole or not: Zonewiki makes none before a wiki is named. What shows no
+// lost store stops no naming.
 func TestUnnamedLostSpaceIsNotNamed(t *testing.T) {
 	t.Parallel()
-	for lost, says := range map[string]string{"dev/.git": "Restore it from a backup", "dev": "mount it again"} {
-		st, err := startFolderStore(t, "4 unnamed\n", "main/.git", "dev/.git", "dev/a.md")
+	const devFile = ".zone/spaces/dev"
+	noCommit := func(t *testing.T, st *Store) { unnamedLine(t, st, "dev", "dev\t"+repoByWrite+"\t\n") }
+	carols := func(t *testing.T, st *Store) {
+		makeRepoGit(t, filepath.Join(st.Cfg.Data, "dev"), "-c", "user.name=x", "-c", "user.email=x@x",
+			"commit", "-q", "--allow-empty", "-m", "x", "--author=carol <carol@zone>")
+	}
+	put := func(t *testing.T, st *Store, rel string) string {
+		at := filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(at), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	home := func(t *testing.T, st *Store) { // bob's home as Zonewiki makes one, no commit of his in it
+		dir := filepath.Dir(put(t, st, "~/bob/home/a.md"))
+		sha, err := MakeSpaceRepo(dir, "~/bob/home", time.Now().Unix(), makeRepoRun(dir))
 		if err != nil {
 			t.Fatal(err)
 		}
+		unnamedLine(t, st, "~/bob/home", RepoMade{Key: "~/bob/home", How: repoByWrite, Sha: sha}.line())
+	}
+	for _, c := range []struct {
+		what  string
+		spoil func(t *testing.T, st *Store)
+		noGit bool
+		says  string // "": named
+	}{
+		{"nothing", func(*testing.T, *Store) {}, false, ""},
+		{"dev's .git gone", func(t *testing.T, st *Store) { unnamedAway(t, st, "dev/.git") }, false, "Restore it from a backup"},
+		{"dev gone", func(t *testing.T, st *Store) { unnamedAway(t, st, "dev") }, false, "mount it again"},
+		{"dev swapped", func(t *testing.T, st *Store) { unnamedOther(t, st, "dev") }, false, "lacks the space's first commit"},
+		{"dev swapped, its line without a commit", func(t *testing.T, st *Store) { unnamedOther(t, st, "dev"); noCommit(t, st) }, false, ""},
+		{"dev's file gone", func(t *testing.T, st *Store) { unnamedAway(t, st, devFile) }, false, ""},
+		{"dev's file gone, a user's commit", func(t *testing.T, st *Store) {
+			carols(t, st)
+			unnamedAway(t, st, devFile)
+		}, false, "carol made changes"},
+		{"dev's file and .git gone", func(t *testing.T, st *Store) { unnamedAway(t, st, devFile, "dev/.git") }, false, "Restore it from a backup"},
+		{"dev's file and folder gone", func(t *testing.T, st *Store) { unnamedAway(t, st, devFile, "dev") }, false, "if the space is still listed"},
+		{"dev's file, folder and line gone", func(t *testing.T, st *Store) {
+			unnamedAway(t, st, devFile, "dev")
+			unnamedLine(t, st, "dev", "")
+		}, false, ""},
+		{"dev not on the list", func(t *testing.T, st *Store) { unnamedLine(t, st, "dev", "") }, false, "dev holds a repository Zonewiki didn't make"},
+		{"dev not on the list, its file gone, a user's commit no git of ours reads", func(t *testing.T, st *Store) {
+			carols(t, st)
+			unnamedAway(t, st, devFile)
+			unnamedLine(t, st, "dev", "")
+		}, false, "dev holds a repository Zonewiki didn't make"},
+		{"the list gone", func(t *testing.T, st *Store) { unnamedAway(t, st, ".zone/repos") }, false, "Zonewiki didn't make"},
+		{"the list unreadable", finishTempsListAway, false, "can't be read"},
+		{"no line of the list's", func(t *testing.T, st *Store) { unnamedLine(t, st, "dev", "dev\n") }, false, "is no line of the list"},
+		{"dev's .git gone, no git", func(t *testing.T, st *Store) { unnamedAway(t, st, "dev/.git", "main/.git") }, true, "Restore it from a backup"},
+		{"dev made without git, no git", func(t *testing.T, st *Store) { unnamedAway(t, st, "dev/.git", "main/.git"); noCommit(t, st) }, true, ""},
+		{"dev made without git and gone with its file, no git", func(t *testing.T, st *Store) {
+			unnamedAway(t, st, devFile, "dev", "main/.git")
+			noCommit(t, st)
+		}, true, "mount it again"},
+		{"a stray folder, a file and links to a file and to nothing", func(t *testing.T, st *Store) {
+			if err := errors.Join(os.Mkdir(put(t, st, "stray"), 0o777), os.WriteFile(put(t, st, "strayfile"), nil, 0o666),
+				os.Symlink("strayfile", put(t, st, "straylink")), os.Symlink("nowhere", put(t, st, "strayed"))); err != nil {
+				t.Fatal(err)
+			}
+		}, false, ""},
+		{"a stray folder whose .git names nothing", func(t *testing.T, st *Store) {
+			if err := os.Symlink("nowhere", put(t, st, "stray/.git")); err != nil {
+				t.Fatal(err)
+			}
+		}, false, "move it out of the wiki's folder"},
+		{"the users' folder a file, which can't be listed", func(t *testing.T, st *Store) {
+			if err := os.WriteFile(put(t, st, "~"), nil, 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}, false, "can't all be listed"},
+		{"a user's home on the list", func(t *testing.T, st *Store) { home(t, st) }, false, "had users before (~/bob/home is on .zone/repos"},
+		{"a user's home on the list, no git", func(t *testing.T, st *Store) {
+			home(t, st)
+			unnamedAway(t, st, "~/bob/home/.git", "dev/.git", "main/.git")
+			noCommit(t, st)
+			unnamedLine(t, st, "~/bob/home", RepoMade{Key: "~/bob/home", How: repoByWrite}.line())
+		}, true, "had users before (~/bob/home is on .zone/repos"},
+		{"a user's home on the list and gone", func(t *testing.T, st *Store) {
+			home(t, st)
+			unnamedAway(t, st, "~")
+		}, false, "had users before (~/bob/home is on .zone/repos"},
+		{"a user's home not on the list, no git", func(t *testing.T, st *Store) {
+			unnamedAway(t, st, "dev/.git", "main/.git")
+			noCommit(t, st)
+			put(t, st, "~/bob/home/a.md")
+		}, true, `"~/bob/home" has no repository`},
+		{"a user's space not on the list", func(t *testing.T, st *Store) { put(t, st, "~/bob/proj/a.md") }, false, `"~/bob/proj" has no repository`},
+		{"a user's space not on the list, with a repository", func(t *testing.T, st *Store) {
+			home(t, st)
+			unnamedLine(t, st, "~/bob/home", "")
+		}, false, "home holds a repository Zonewiki didn't make"},
+		{"a stray file as a user's space", func(t *testing.T, st *Store) {
+			if err := os.WriteFile(put(t, st, "~/bob/proj"), nil, 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}, false, ""},
+		{"a user's folder that is a file", func(t *testing.T, st *Store) {
+			if err := os.WriteFile(put(t, st, "~/bob"), nil, 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}, false, "is a file, no folder"},
+	} {
+		st := unnamedWithDev(t)
+		if err := errors.Join(st.makeStore("dev"), os.WriteFile(filepath.Join(st.Cfg.Data, "dev", "a.md"), []byte("x\n"), 0o666)); err != nil {
+			t.Fatal(err)
+		}
+		c.spoil(t, st)
+		st.Cfg.Caps.History = !c.noGit
+		door, err := startUnnamedNext(t, st, false, true)
+		if err == nil {
+			_, err = door.StartKind()
+		} else {
+			door = st // no store of that start's is open: the running wiki, asked by /setup
+		}
+		if (err == nil) != (c.says == "") {
+			t.Errorf("%s: the start: %v, want it to say %q", c.what, err, c.says)
+		}
+		if err := door.HadUsersBefore(); (err == nil) != (c.says == "") || err != nil && !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: the naming: %v, want it to say %q", c.what, err, c.says)
+		}
+	}
+}
+
+// A history of the main space rewritten from its first commit on can't be
+// told from another repository's, so the wiki isn't named; written into the
+// list as the error says, the first commit it has now (any one of several)
+// lets it be.
+func TestUnnamedRewrittenHistoryNamedOnceListed(t *testing.T) {
+	t.Parallel()
+	st := initFolderStore(t)
+	st.Cfg.Init = false
+	if err := st.StartFolder(st.Settings()); err != nil {
+		t.Fatal(err)
+	}
+	main, was := filepath.Join(st.Cfg.Data, "main"), reposListOf(t, st)["main"]
+	git := func(args ...string) string {
+		return makeRepoGit(t, main, append([]string{"-c", "user.name=x", "-c", "user.email=x@x"}, args...)...)
+	}
+	branch := git("symbolic-ref", "--short", "HEAD")
+	git("commit", "-q", "--amend", "--allow-empty", "-m", "rewritten")
+	git("checkout", "-q", "--orphan", "second")
+	git("commit", "-q", "--allow-empty", "-m", "a second first commit")
+	git("checkout", "-q", branch)
+	git("merge", "-q", "--allow-unrelated-histories", "-m", "both", "second")
+	git("reflog", "expire", "--expire=now", "--all")
+	git("prune", "--expire=now")
+	firsts := strings.Fields(git("rev-list", "--max-parents=0", "HEAD"))
+	if len(firsts) != 2 {
+		t.Fatalf("first commits: %v", firsts)
+	}
+	named := func() error {
 		next, err := startUnnamedNext(t, st, false, true)
-		if err != nil {
-			t.Fatal(err)
+		if err == nil {
+			_, err = next.StartKind()
 		}
-		if kind, err := next.StartKind(); kind != NameNow || err != nil {
-			t.Fatalf("nothing lost: %v, %v", kind, err)
+		return err
+	}
+	err := named()
+	for _, says := range []string{main, was.Sha, "git -C " + main + " rev-list --max-parents=0 HEAD", "from a backup"} {
+		if err == nil || !strings.Contains(err.Error(), says) {
+			t.Errorf("rewritten: %v, want it to say %q", err, says)
 		}
-		if err := os.RemoveAll(filepath.Join(st.Cfg.Data, lost)); err != nil {
-			t.Fatal(err)
+	}
+	for _, first := range firsts {
+		unnamedLine(t, st, "main", RepoMade{Key: "main", How: was.How, Sha: first}.line())
+		if err := named(); err != nil {
+			t.Errorf("its first commit %s in the line: %v", first, err)
 		}
-		if next, err = startUnnamedNext(t, st, false, true); err != nil {
-			t.Fatal(err)
+	}
+}
+
+// A space being made while the naming asks is neither lost, though its line
+// is there before its folder, nor somebody else's: the naming waits until
+// it is in place.
+func TestUnnamedSpaceBeingPlacedStopsNoNaming(t *testing.T) {
+	t.Parallel()
+	st := unnamedWithDev(t)
+	asked := make(chan error, 1)
+	st.Steps = func(at Step, _ Landing) error {
+		if at == stepListStore {
+			go func() { asked <- st.HadUsersBefore() }()
+			select {
+			case err := <-asked:
+				asked <- fmt.Errorf("answered before the store was in place: %v", err)
+			case <-time.After(300 * time.Millisecond): // it waits
+			}
 		}
-		if _, err := next.StartKind(); err == nil || !strings.Contains(err.Error(), "dev") || !strings.Contains(err.Error(), says) {
-			t.Errorf("%s lost: %v, want it to say %q", lost, err, says)
-		}
+		return nil
+	}
+	if err := st.makeStore("dev"); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-asked; err != nil {
+		t.Error(err)
 	}
 }
 
 // A folder at a space's place that by the list of the repositories never
 // had one refuses the naming too, as the list may be older than the space
 // (.zone put back), whose lost history looks the same; the folder moved
-// away, as the error says, the wiki is named.
+// away, as the error says, the wiki is named. So does one put at a user's
+// home while Zonewiki runs, which no user's store is yet.
 func TestUnnamedFolderMadeByHandIsNotNamed(t *testing.T) {
 	t.Parallel()
 	st, err := startFolderStore(t, "4 unnamed\n", "main/.git", "dev/a.md")
@@ -371,10 +605,28 @@ func TestUnnamedFolderMadeByHandIsNotNamed(t *testing.T) {
 	if kind, err := next.StartKind(); kind != NameNow || err != nil {
 		t.Errorf("dev/ moved away: %v, %v", kind, err)
 	}
+	for _, there := range []string{"put there while it runs", "there as it started"} {
+		if err := os.MkdirAll(filepath.Join(st.Cfg.Data, "~", "alice", "home"), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if there == "there as it started" {
+			if next, err = startUnnamedNext(t, st, false, true); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := next.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), `"~/alice/home"`) || !strings.Contains(err.Error(), "Move the folder away") {
+			t.Errorf("a user's home made by hand, %s: %v", there, err)
+		}
+		unnamedAway(t, st, "~/alice/home")
+		if err := next.HadUsersBefore(); err != nil {
+			t.Errorf("the home, %s, moved away: %v", there, err)
+		}
+	}
 }
 
-// The main space's .git gone while Zonewiki runs, no call having met that
-// yet, refuses the naming (/setup); once it is back, the wiki can be named.
+// The main space's .git gone while Zonewiki runs, or another in its place,
+// no call having met that yet, refuses the naming (/setup); once its own is
+// back, the wiki can be named.
 func TestUnnamedMainLostWhileRunningIsNotNamed(t *testing.T) {
 	t.Parallel()
 	st := initFolderStore(t)
@@ -382,20 +634,29 @@ func TestUnnamedMainLostWhileRunningIsNotNamed(t *testing.T) {
 	if err := errors.Join(st.StartFolder(st.Settings()), st.GitSetup(), st.HadUsersBefore()); err != nil {
 		t.Fatal(err)
 	}
-	git, away := filepath.Join(st.Cfg.Data, "main", ".git"), filepath.Join(t.TempDir(), "away")
-	if err := os.Rename(git, away); err != nil {
-		t.Fatal(err)
-	}
-	for _, asked := range []string{"first", "again"} {
-		if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), "Take main/ back") {
-			t.Errorf("main/.git gone, asked %s: %v", asked, err)
+	git := filepath.Join(st.Cfg.Data, "main", ".git")
+	for _, c := range []struct {
+		what, says string
+	}{{"gone", "Take main/ back"}, {"another", "lacks the space's first commit"}} {
+		away := filepath.Join(t.TempDir(), "away")
+		if err := os.Rename(git, away); err != nil {
+			t.Fatal(err)
 		}
-	}
-	if err := os.Rename(away, git); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.HadUsersBefore(); err != nil {
-		t.Errorf("main/.git back: %v", err)
+		if c.what == "another" {
+			makeRepoGit(t, filepath.Dir(git), "init", "-q")
+			makeRepoGit(t, filepath.Dir(git), "-c", "user.name=x", "-c", "user.email=x@x", "commit", "-q", "--allow-empty", "-m", "another")
+		}
+		for _, asked := range []string{"first", "again"} {
+			if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), c.says) {
+				t.Errorf("main/.git %s, asked %s: %v", c.what, asked, err)
+			}
+		}
+		if err := errors.Join(os.RemoveAll(git), os.Rename(away, git)); err != nil {
+			t.Fatal(err)
+		}
+		if err := st.HadUsersBefore(); err != nil {
+			t.Errorf("main/.git %s, its own back: %v", c.what, err)
+		}
 	}
 }
 
@@ -435,15 +696,7 @@ func TestUnnamedMadeWithoutGitGoesOnWithGit(t *testing.T) {
 			}
 			startUnnamedKept(t, st, "refused", "4 unnamed\n")
 		}
-		list, kept := reposListPath(st.Cfg.Data), ""
-		for line := range strings.Lines(initFolderRepos(t, st)) {
-			if !strings.HasPrefix(line, "main\t") {
-				kept += line
-			}
-		}
-		if err := os.WriteFile(list, []byte(kept), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		unnamedLine(t, st, "main", "")
 		for _, init := range []bool{true, false} {
 			next, err := startUnnamedNext(t, st, init, users)
 			if err != nil {
@@ -462,7 +715,8 @@ func TestUnnamedMadeWithoutGitGoesOnWithGit(t *testing.T) {
 
 // On a wiki not named yet without main/, the users' folder (~/) at the
 // top says it had users: the start says what was lost, and never names
-// --init, which moves no one's pages into main/.
+// --init, which moves no one's pages into main/, nor zonewiki user add,
+// which the naming refuses.
 func TestUnnamedUsersFolderWithoutMainIsALoss(t *testing.T) {
 	t.Parallel()
 	for _, users := range []bool{false, true} {
@@ -474,8 +728,8 @@ func TestUnnamedUsersFolderWithoutMainIsALoss(t *testing.T) {
 		if users {
 			says = "take main/ back"
 		}
-		if _, err := startUnnamedNext(t, st, false, users); err == nil || !strings.Contains(err.Error(), says) || strings.Contains(err.Error(), "--init") {
-			t.Errorf("users %v: %v, want refused saying %q, not --init", users, err, says)
+		if _, err := startUnnamedNext(t, st, false, users); err == nil || !strings.Contains(err.Error(), says) || strings.Contains(err.Error(), "--init") || strings.Contains(err.Error(), "user add") {
+			t.Errorf("users %v: %v, want refused saying %q, not --init nor user add", users, err, says)
 		}
 		if _, err := os.Lstat(filepath.Join(st.Cfg.Data, "main")); !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("users %v: main/ made (%v)", users, err)

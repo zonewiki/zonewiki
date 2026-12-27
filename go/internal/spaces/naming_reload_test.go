@@ -302,7 +302,13 @@ func TestNamingAtReloadRefusedAfterItsNoshareTakesItAllBack(t *testing.T) {
 // settings without users (old): alice's own, as alice comes again now.
 func TestNamingAtReloadEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 	t.Parallel()
-	wk := spacesNamingWiki(t, store.ReposFormat, true)
+	wk := spacesNamingWiki(t, store.ReposFormat, false)
+	f := spacesMustParse(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
+	s, err := people.LoadSettings(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wk.StartSettings(s) // no home of hers made: one there refuses the naming
 	if _, _, err := wk.NewGrant("alice", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
@@ -314,11 +320,6 @@ func TestNamingAtReloadEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.StartSettings(none) // the users lost since, alice named again now
-	f := spacesMustParse(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
-	s, err := people.LoadSettings(f)
-	if err != nil {
-		t.Fatal(err)
-	}
 	wk.ReloadMu.Lock()
 	err = wk.nameAtReload(wk.Settings(), s)
 	wk.ReloadMu.Unlock()

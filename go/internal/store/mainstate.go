@@ -29,7 +29,8 @@ const (
 	mainFiles
 	// mainForeign: a history not on the list, no run's of Zonewiki's own.
 	mainForeign
-	// mainMade: on the list, with its history (without git, its folder).
+	// mainMade: on the list, with its history (without git, where the list
+	// names no first commit, its folder).
 	mainMade
 	// mainLost: on the list, and its folder gone, or the history the list
 	// names a first commit of.
@@ -42,7 +43,8 @@ const (
 )
 
 // mainStateNow: what main/ is, asked after finishTemps, which finishes
-// one a stop cut off. An error where it is no folder, or it, its
+// one a stop cut off: a first commit on the list says it had a history,
+// git installed now or not. An error where it is no folder, or it, its
 // .git or the list can't be read: never read as none there.
 func (st *Store) mainStateNow() (mainState, error) {
 	main := filepath.Join(st.Cfg.Data, string(mainStore))
@@ -67,7 +69,7 @@ func (st *Store) mainStateNow() (mainState, error) {
 		return mainNone, err
 	case git && !listed:
 		return mainForeign, nil
-	case listed && !git && st.Cfg.Caps.History:
+	case listed && !git && (st.Cfg.Caps.History || made.Sha != ""):
 		return mainHistoryGone(made), nil
 	case listed:
 		return mainMade, nil
@@ -174,7 +176,7 @@ func (st *Store) topBeforeMain(users bool) error {
 	case len(names) == 0:
 		return nil
 	case had && !users:
-		return usersFileLost(home)
+		return usersFileLost(home, fmt.Sprintf("Restore %s/ whole and %s/ from one backup", people.StateDirName, mainStore))
 	case had:
 		return fmt.Errorf("%s holds %s/, the users' spaces, but no main/, the main space's folder, nor is main on %s/%s: they are "+
 			"lost, so take main/ back and the list with it, from one backup, then start again", st.Cfg.Data, home, people.StateDirName, ReposListName)

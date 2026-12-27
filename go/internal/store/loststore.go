@@ -221,16 +221,18 @@ func (r *repo) notOwn(sha string) string {
 	if err := r.folderError(); err != nil {
 		return fmt.Sprintf("is none Zonewiki can use (%v)", err)
 	}
-	holds := func(commit string) bool {
-		return r.RunGit("rev-parse", "--verify", "--quiet", "--end-of-options", commit+"^{commit}").Code == 0
-	}
-	if !holds("HEAD") {
+	if !r.holds("HEAD") {
 		return "has no commit at HEAD that can be read"
 	}
-	if sha != "" && !holds(sha) {
+	if sha != "" && !r.holds(sha) {
 		return fmt.Sprintf("lacks the space's first commit %s (%s/%s), so it is another repository", sha, people.StateDirName, ReposListName)
 	}
 	return ""
+}
+
+// holds: the store's repository holds commit; false where git can't say.
+func (r *repo) holds(commit string) bool {
+	return r.RunGit("rev-parse", "--verify", "--quiet", "--end-of-options", commit+"^{commit}").Code == 0
 }
 
 // stillLost: in read, a scan's from at, each key that couldn't be opened

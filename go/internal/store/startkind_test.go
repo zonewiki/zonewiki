@@ -15,7 +15,8 @@ import (
 	"zonewiki/internal/people"
 )
 
-// startKindStore: a store with git and a first commit by Zonewiki, whose
+// startKindStore: a store with git and a first commit by Zonewiki, main on
+// the list of the repositories it made, whose
 // format file says format ("": none) and whose settings are text (a missing file
 // for ""), as a start takes them.
 func startKindStore(t *testing.T, format, text string) *Store {
@@ -32,6 +33,7 @@ func startKindStore(t *testing.T, format, text string) *Store {
 		_ = os.Remove(filepath.Join(st.Cfg.Data, "main"))
 	} else {
 		oneWaySetUp(t, st)
+		reposListedIn(t, st.Cfg.Data, "main")
 	}
 	if format != "" {
 		if err := errors.Join(os.MkdirAll(StateDirIn(st.Cfg.Data), 0o777), os.WriteFile(formatSaidPath(st.Cfg.Data, format), []byte(format), 0o666)); err != nil {

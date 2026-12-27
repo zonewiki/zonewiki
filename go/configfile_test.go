@@ -130,6 +130,10 @@ func TestUserCommands(t *testing.T) {
 		t.Errorf("remove alice: %d %q", code, errs)
 	}
 	// The first user ends the wiki's password and takes out its old token line.
+	// The home made by hand above goes first: a wiki not named yet isn't named beside it.
+	if err := os.RemoveAll(filepath.Join(dir, "~")); err != nil {
+		t.Fatal(err)
+	}
 	_ = settingsfile.Write(path, "password = "+people.HashPassword("wiki-password")+"\nmcp-token = "+people.HashToken("t")+"\n")
 	if code, out, _ := run("password\npassword\n", "add", "carol"); code != 0 || read().Top["password"].Line != 0 ||
 		read().Top["mcp-token"].Line != 0 || read().User("carol") == nil ||

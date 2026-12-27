@@ -441,8 +441,9 @@ func TestNamingRefusesWhenGitCantSay(t *testing.T) {
 // asked about isn't taken for one without users: a .git file pointing at
 // the repository (a worktree, --separate-git-dir) is read as git reads it,
 // a .git that can't be looked at refuses the start, and so does a history
-// with no git on the PATH to read it. No .git at all is no history: the
-// start goes ahead.
+// with no git on the PATH to read it. No .git at all is no history where git
+// isn't there: the start goes ahead; where it is, the wiki was made without
+// it, or its history is lost, and the start is refused.
 func TestNamingRefusesWithoutAGitFolder(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -453,9 +454,15 @@ func TestNamingRefusesWithoutAGitFolder(t *testing.T) {
 	if err := namingStartError(t, st); err != nil {
 		t.Errorf("no .git, no git: %v", err)
 	}
+	line := reposListOf(t, st)["main"].line()
+	unnamedLine(t, st, "main", "")
+	if err := st.HadUsersBefore(); err == nil || !strings.Contains(err.Error(), "--init") {
+		t.Errorf("no .git, no git, main's line out: %v, want it to name --init", err)
+	}
+	unnamedLine(t, st, "main", line)
 	st.Cfg.Caps.History = true
-	if err := namingStartError(t, st); err != nil {
-		t.Errorf("no .git: %v", err)
+	if err := namingStartError(t, st); err == nil || !strings.Contains(err.Error(), "never had one") {
+		t.Errorf("no .git, git there since: %v", err)
 	}
 	repo := filepath.Join(t.TempDir(), "repo.git")
 	if r := gitStoreMain(st).RunGit("init", "-q", "--separate-git-dir="+repo); r.Code != 0 {
