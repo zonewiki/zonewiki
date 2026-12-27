@@ -842,7 +842,6 @@ Not for a public wiki's visitor.
 
 The history is asked only of the spaces whose past the reader may see (`PastFolders`), so a space whose history can't be read stops nobody else.
 Who sees it is answered 500 with the sentence `MsgPartUnread`, which names no space, unless the folder filter or the watched pages leave that space out; before the sentence stands `MsgUndoMade` after an undo of their own (`OwnUndo`; what it did is not read), or why a refused one was not made.
-Names of lists in commit messages are the exception: while one space's lists can't be read they are hidden from everyone.
 
 It is the list the MCP tool `history` gives without a slug, from the same function (`WikiChanges`), so both doors show a commit alike:
 only the files its reader may see (`CanSeePath`), not a commit that changed none of them (it doesn't count toward the 50 either), and its message without the names of what they don't see (`HideCommitNames`).

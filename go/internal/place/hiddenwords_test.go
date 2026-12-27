@@ -134,11 +134,11 @@ func TestHideJudgedMarksAndOverlaps(t *testing.T) {
 	no := func(string) bool { return false }
 	text := "a SPACES/~alice/home/x b"
 	w := StoreWord{Word: "alice/home/x", At: len("a SPACES/~"), Rel: "alice/home/x", Store: "alice"}
-	if got := HideJudged(text, []JudgedWord{{Word: w, Hidden: true}}, func(string) bool { return true }, nil); got != "a a private page" {
+	if got := HideJudged(text, []JudgedWord{{Word: w, Hidden: true}}); got != "a a private page" {
 		t.Errorf("mark: %q", got)
 	}
 	u := StoreWord{Word: "alice/home/x", At: len("~/"), Rel: "alice/home/x", Store: "alice"}
-	if got := HideJudged("~/alice/home/x", []JudgedWord{{Word: u, Hidden: true}}, no, nil); got != "a private page" {
+	if got := HideJudged("~/alice/home/x", []JudgedWord{{Word: u, Hidden: true}}); got != "a private page" {
 		t.Errorf("~/: %q", got)
 	}
 	if spans := URLSpans("://x"); len(spans) != 0 {
@@ -146,7 +146,7 @@ func TestHideJudgedMarksAndOverlaps(t *testing.T) {
 	}
 	v := StoreWord{Word: "dev/x", At: 2, Rel: "dev/x", Store: "dev"}
 	o := StoreWord{Word: "x y", At: 6, Rel: "x/y", Store: "x"}
-	if got := HideJudged("a dev/x y z", []JudgedWord{{Word: v, Hidden: true}, {Word: o}}, func(string) bool { return true }, nil); got != "a a group's page" {
+	if got := HideJudged("a dev/x y z", []JudgedWord{{Word: v, Hidden: true}, {Word: o}}); got != "a a group's page" {
 		t.Errorf("overlap: %q", got)
 	}
 	if got, ok := PercentDecoded("%7e%7E"); got != "~~" || !ok {

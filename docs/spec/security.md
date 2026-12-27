@@ -1244,11 +1244,15 @@ What git holds stays as it landed; where each space has its repository, a messag
 | A space's or a user's folder alone (`dev/`, `~/bob`) | likewise | the same |
 | A URL holding an address of one | likewise | the same |
 | A space of a user the wiki doesn't have (`~/ghost/journal`, a removed user's) | likewise, whoever they are | the same |
-| That user's folder alone (`~/ghost`) | likewise, whoever they are | written |
-| Any other word with a `/` that names no space ("and/or", "open 24/7", a page of a removed space) | likewise, whoever they are; what stays: below | written |
+| Any other word with a `/`, which names no place ("and/or", "open 24/7", `~/ghost` alone, a page of a space removed by hand) | written | written |
 | A task list (`#hiring`), whoever sees its tasks | written | written |
 
 - **A word is read in any case** (`StoreWords`: `Dev/plan` is a word of dev), so it is hidden however it is written.
+- **A word names a place in any way it may be read** (`place.WordReadings`, `storeOrSpace`): as spelled and as its path reads cleaned, `%7E` and `~//` as a user's mark, and an address without its scheme or with other escapes as one in a URL ("zone.example/dev", "%257E/alice/home/x").
+  A user's space they have is known without its `~` too ("alice/journal/x").
+  Whatever stands below a `~/` is somebody's, whether or not the wiki has the user, the space or its repository.
+- **Where the places can't be told, every word with a `/` is hidden from everyone**: the repositories can't be listed, the spaces' files aren't read or their folder can't be listed.
+  So is a page of a space the settings have whose repository is missing or can't be opened.
 - **The commit's own files are hidden by their names**, whole whatever those hold (a space, a comma, a parenthesis, a quote), and the text after the name stays.
   So are the folders such a file is in, below its user's or space's own, with a `/` after them or without, and to who isn't in the main space its files' folders written with their `/`.
   They are found in any case (but for the few letters whose small form takes another number of bytes, as İ: those as they are written).
@@ -1261,12 +1265,10 @@ What git holds stays as it landed; where each space has its repository, a messag
 What is shown all the same, and accepted:
 
 - **What stands before the name**, also where it tells the page's title: `[Plan (wombat)](dev/plan)`, "dev: Plan (wombat)", "dev / Plan (wombat)".
-- **A word that names no space, in three places**, so a page of a removed space is named there: inside a shown path ("gone/Plan" in "main/gone/Plan");
-  after a shown name with nothing between that ends a name (a comma, "and", "to"), read as the words that name goes on in ("main/x gone/Plan", "main/x old - gone/Plan");
-  in a URL that names no place of the wiki ("https://h/gone/Plan").
-- **The same of a space whose repository is missing or can't be opened**, where each space has its own, but for the URL, which is hidden: who isn't in dev reads "main/dev/Plan (x)" and "main/x dev/Plan (x)" whole.
-  On reading alone: a message lands judged by the settings, which still name the space.
-  That is so on reading alone: a message lands judged by the settings, which still name the space.
+- **A word that names no place the wiki knows**: so a page of a space removed by hand, its file and its folder gone, is named ("gone/Plan").
+  A deleted space's file keeps its name, and one whose file is gone while its folder is there is known by the folder (`UnlistedSpaces`), so the pages of both stay hidden, from everyone.
+- **A space's name in letters that only look like its own** ("ｄｅｖ/plan").
+- **A space's name that ends a path shown** ("main/a/dev"), as it is a page's there, and an address without its scheme in the words a shown name goes on in ("main/x zone.example/dev").
 
 ### What a message may name as it lands
 

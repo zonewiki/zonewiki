@@ -263,7 +263,7 @@ func TestInQuicknote(t *testing.T) {
 func TestHideNames(t *testing.T) {
 	t.Parallel()
 	// alice's and bob's stores hold a page each, as a commit naming one
-	// of their pages has them: a word of no store is hidden from all.
+	// of their pages has them.
 	ac := testAccess(t, map[string]string{"~/alice/home/index": "# A\n", "~/bob/home/index": "# B\n"})
 	msg := "Promote ~/alice/home/2026-10-27_12-00-00_idea to main/idea (MCP)"
 	if got := ac.HideCommitNames(AsUser("bob"), msg, nil); got != "Promote a private page" {
@@ -367,9 +367,6 @@ func TestHideNames(t *testing.T) {
 		// no whole name, but its store's word is hidden wherever it starts.
 		{"Move main/notes/how to/ to ~/alice/home/x/", []string{"main/notes/how to/a.md", "~/alice/home/x/a.md"}, "Move main/notes/how to/ to a private page"},
 		{"Move x~/alice/home/a b/ to main/notes/", []string{"~/alice/home/a b/x.md"}, "Move xa private page"},
-		// A place's own folder is its user's or group's name: by the pattern.
-		{"The group dev is called ops: dev/ is ops/", []string{"dev/a.md", "ops/a.md"},
-			"The group dev is called ops: a group's page"},
 		{"Save 2 files in ~/alice/home", []string{"~/alice/home/a b.md", "~/alice/home/c.md"}, "Save 2 files in a private page"},
 	} {
 		if got := ac.HideCommitNames(AsUser("bob"), c.msg, c.hidden); got != c.want {

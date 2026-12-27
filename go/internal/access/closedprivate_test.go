@@ -426,8 +426,8 @@ func TestASpaceReopenedMeanwhileKeepsItsTaskIDs(t *testing.T) {
 	}
 }
 
-// Where the wiki's top can't be listed, whether a URL's word is a space's
-// folder can't be told: hidden.
+// Where the wiki's top can't be listed, whether a word, in a URL or
+// outside one, is a space's folder can't be told: hidden.
 func TestAURLIsHiddenWhereTheSpacesFoldersCantBeTold(t *testing.T) {
 	accessOnDiskOnly(t, "the folder of a space without its file is told on disk")
 	ac := closedPrivateAccess(t, "")
@@ -435,8 +435,10 @@ func TestAURLIsHiddenWhereTheSpacesFoldersCantBeTold(t *testing.T) {
 	if _, err := ac.UnlistedSpaces(); err == nil {
 		t.Fatal("the top is listed")
 	}
-	if got := ac.HideCommitNames(AsUser("alice"), "See https://h.example/meadow", nil); strings.Contains(got, "meadow") {
-		t.Errorf("shown: %q", got)
+	for _, msg := range []string{"See https://h.example/meadow", "See and/or meadow", "See meadow/plan"} {
+		if got := ac.HideCommitNames(AsUser("alice"), msg, nil); strings.Contains(got, "meadow") {
+			t.Errorf("shown: %q", got)
+		}
 	}
 }
 

@@ -1,9 +1,8 @@
 // What a commit's message says to its reader: the paths they don't see
 // taken out of it (HideCommitNames), and of where its text is from
-// (HideSourceNames). A list's name reads as written.
-// Nothing here decides who sees what: it asks as
-// any door does (Sees, SeesTasksAt, CanSeeInHistory) and changes the text.
-// Which words of it are a store's is package place's.
+// (HideSourceNames). A list's name reads as written. Nothing here decides
+// who sees what: it asks as any door does (Sees, CanSeeInHistory) and
+// changes the text. Which words of it are a store's is package place's.
 
 package access
 
@@ -20,20 +19,19 @@ import (
 )
 
 // HideCommitNames: a commit's message msg for user, the paths in it user
-// may not see as "a private page"
-// ("a group's page", "a task's file"): a commit that
-// moved a page out of a private folder, or rewrote links in one, is in the
-// shared page's history too. hidden: the names of the commit's files user
-// may not see (CanSeeInHistory: a message is the history's),
-// as git gives them, which are taken out whole
-// whatever they hold (a space, a comma, a parenthesis), and with them the
-// folders such a file is in, inside its place, as a message writes a
-// folder, with its "/" ("Move ~/alice/home/how to quit/ to notes/x/" reads
-// "Move a private page to notes/x/": a folder reads as a page does, and
-// tells no more) or, in a commit made by hand, without it, each in
-// whatever case the message has it (ReplaceName); then any other word of a
-// store user may not see there (hideStoreWords), with the rest of its
-// line, as a name may hold anything (place.NameLineEnd).
+// may not see as "a private page" ("a group's page", "a task's file"): a
+// commit that moved a page out of a private folder, or rewrote links in
+// one, is in the shared page's history too. hidden: the names of the
+// commit's files user may not see (CanSeeInHistory: a message is the
+// history's), as git gives them, which are taken out whole whatever they
+// hold (a space, a comma, a parenthesis), and with them the folders such a
+// file is in, inside its place, as a message writes a folder, with its "/"
+// ("Move ~/alice/home/how to quit/ to notes/x/" reads "Move a private page
+// to notes/x/": a folder reads as a page does, and tells no more) or, in a
+// commit made by hand, without it, each in whatever case the message has
+// it (ReplaceName); then any other word of a store user may not see there
+// (hideStoreWords), with the rest of its line, as a name may hold anything
+// (place.NameLineEnd).
 //
 // To who isn't in the main space, the main space's paths among hidden
 // are taken out as well, with the folders they are in.
@@ -160,63 +158,45 @@ func sameLength(s string) string {
 	}, s)
 }
 
-// HideSourceNames: the Source trailer of a commit (where an
-// assistant said its text is from, history.CommitMark) as user may read
-// it, at every door that shows it (CommitSaid): each store's word in it
-// hidden as in a message (hideStoreWords: a URL's own words of no store
-// hide nothing, "https://host/dev/plan" still names dev). seen: the commit's files
-// user sees, read whole as in its message (HideCommitNames, ownFiles).
+// HideSourceNames: the Source trailer of a commit (where an assistant said
+// its text is from, history.CommitMark) as user may read it, at every door
+// that shows it (CommitSaid): each store's word in it hidden as in a
+// message (hideStoreWords). seen: the commit's files user sees, read whole
+// as in its message (HideCommitNames, ownFiles).
 func (ac *Access) HideSourceNames(user Asker, source string, seen ...string) string {
 	return ac.hideStoreWords(user, source, place.OwnWords(source, ac.ownFiles(user, seen))...)
 }
 
-// hideStoreWords: a commit's msg with each name user may not see
-// replaced, with the words it goes on in. Each word of msg that is a
-// store's rel (StoreWords, read by spelling alone) is shown only where
-// seesStoreWord says so, and a user's folder named alone only to who sees
-// it (userFolderWords); any other is replaced, with the rest of its line,
-// as hiddenAs says of it, and so is a shown word that overlaps a hidden
-// one ("main/dev/plan" holds "dev/plan"), the overlapping words replaced
-// as one (hiddenSpans). But a hidden word of no store wholly inside a
-// shown word, or starting in a URL whose addresses of the wiki the reader
-// all sees (urlWords), hides nothing (withoutNoStoreInsideShown). Where
-// the stores can't be told (HistoryKeys names none but "", as of a git
-// wiki whose store couldn't be opened), no URL is told apart: every word
-// of no store hides. On a store that keeps every space (KeptWhole:
-// SQLite, its one store "") the stores are told: each word of a URL is
-// judged by the place it names (seesStoreWord), a URL of no place of the
-// wiki read as written, and a word of a space or user the settings have is
-// a store's. own: words of msg known to be user's to see, one of another
-// store inside it hidden to its own end alone
-// (place.OwnWords).
+// hideStoreWords: a commit's msg with each name of a place user may not see
+// replaced, with the rest of its line, as HiddenAs says of it: each word of
+// msg that may be a store's rel (StoreWords, read by spelling alone) that
+// names a place of the wiki (wordJudge), a user's folder alone and a URL
+// holding an address (folderWords, urlWords). A shown word that overlaps a
+// hidden one goes with it ("main/dev/plan" holds "dev/plan"). A word that
+// names no place ("and/or") reads as written; where which places there are
+// can't be told every one names one (storeOrSpace). own: words of msg known
+// to be user's to see, one of another store inside it hidden to its own end
+// alone (place.OwnWords).
 func (ac *Access) hideStoreWords(user Asker, msg string, own ...place.JudgedWord) string {
-	stores, known := map[storage.StoreKey]bool{}, ac.KeptWhole()
-	for _, k := range ac.HistoryKeys() {
-		stores[k], known = true, known || k != ""
-	}
-	kept := ac.storeOrSpace(stores)
-	var urls []place.URLSpan
-	if known {
-		urls = place.URLSpans(msg)
-	}
-	found, words := place.StoreWords(msg), append(ac.userFolderWords(user, msg), ac.urlWords(user, msg, urls, stores, kept)...)
-	if len(found) == 0 && len(words) == 0 {
-		return msg
+	found, urls := place.StoreWords(msg), place.URLSpans(msg)
+	j := ac.wordJudge(user)
+	words := append(j.folderWords(msg), j.urlWords(msg, urls)...)
+	shown := slices.Clone(own)
+	for _, w := range found {
+		if j.names(w.Store) {
+			shown = append(shown, place.JudgedWord{Word: w})
+		}
 	}
 	for _, w := range found {
-		words = append(words, place.JudgedWord{Word: w, Hidden: !ac.seesStoreWord(user, w, stores)})
+		named := j.names(w.Store)
+		if place.InURL(urls, w.At) && !(named && j.kept(w.Store)) {
+			continue // the URL's to judge (urlWords)
+		}
+		words = append(words, place.JudgedWord{Word: w, Hidden: named && !j.sees(w) || !named && j.hidesUnnamed(msg, w, shown)})
 	}
 	words = append(words, own...)
 	slices.SortStableFunc(words, func(a, b place.JudgedWord) int { return a.Word.At - b.Word.At })
-	isStore := func(key string) bool { return stores[storage.StoreKey(key)] }
-	if stores[""] { // one store keeps every space: a store per space there would be
-		isStore = func(key string) bool {
-			name, _, _ := strings.Cut(strings.TrimPrefix(key, place.UserMark+"/"), "/")
-			_, known := ac.userFolderPlace(name)
-			return kept(key) || known && key == place.UserFolder(name)
-		}
-	}
-	return place.HideJudged(msg, words, isStore, urls)
+	return place.HideJudged(msg, words)
 }
 
 // ownFiles: of the commit's files user sees (seen), those that lie in a
@@ -232,57 +212,153 @@ func (ac *Access) ownFiles(user Asker, seen []string) []string {
 	return out
 }
 
-// userFolderWords: the users' folders msg names alone (userFoldersIn),
-// each shown only where the settings have the user and user sees their
-// place; its store none.
-func (ac *Access) userFolderWords(user Asker, msg string) []place.JudgedWord {
+// wordJudge: what the words of one message are judged by for user: the
+// wiki's stores and places as they were when it was made (storeOrSpace).
+type wordJudge struct {
+	ac     *Access
+	user   Asker
+	stores map[storage.StoreKey]bool
+	names  func(key string) bool // a key is one of the wiki's places
+}
+
+// wordJudge: a wordJudge of user's.
+func (ac *Access) wordJudge(user Asker) wordJudge {
+	stores := map[storage.StoreKey]bool{}
+	for _, k := range ac.HistoryKeys() {
+		stores[k] = true
+	}
+	return wordJudge{ac, user, stores, ac.storeOrSpace(stores)}
+}
+
+// kept: the place key has its store, or lies in the one that keeps every
+// space ("": SQLite's).
+func (j wordJudge) kept(key string) bool { return j.stores[storage.StoreKey(key)] || j.stores[""] }
+
+// sees: user may be shown w, a word of a place the wiki has.
+func (j wordJudge) sees(w place.StoreWord) bool { return j.ac.seesStoreWord(j.user, w, j.stores) }
+
+// hidesUnnamed: the word w of msg, whose own key names no place, names one
+// all the same that user may not see: in another of its readings
+// (hidesReading), or, where it lies in none of the words shown, as a space
+// of another user's without its mark (bareSpace) or in an address written
+// without its scheme, as the text around it to the next spaces is read in
+// a URL ("zone.example/dev", "%257E/alice/home/x"). In one of shown it is
+// that word read from within ("a/dev" of "main/a/dev").
+func (j wordJudge) hidesUnnamed(msg string, w place.StoreWord, shown []place.JudgedWord) bool {
+	if slices.ContainsFunc(place.WordReadings(msg, w), j.hidesReading) {
+		return true
+	}
+	end := w.At + len(w.Word)
+	if slices.ContainsFunc(shown, func(o place.JudgedWord) bool { return o.Word.At <= w.At && end <= o.Word.At+len(o.Word.Word) }) {
+		return false
+	}
+	if j.bareSpace(w.Rel) {
+		return true
+	}
+	notSpace := func(r rune) bool { return !unicode.IsSpace(r) }
+	from := len(strings.TrimRightFunc(msg[:w.At], notSpace))
+	to := len(msg) - len(strings.TrimLeftFunc(msg[w.At:], notSpace))
+	_, hidden := place.URLAddressHidden(msg[from:to], j.addresses())
+	return hidden
+}
+
+// bareSpace: rel starts with the name of a user whose place user doesn't
+// see and that of a space they have, without the user's mark
+// ("alice/journal/x", also what is found of "～/alice/journal/x").
+func (j wordJudge) bareSpace(rel string) bool {
+	key, _, ok := place.StoreOf(place.UserMark + "/" + rel + "/.")
+	name, _, _ := strings.Cut(rel, "/")
+	return ok && !j.seesUserFolder(name) && j.names(key)
+}
+
+// hidesReading: rel, a path a word may be read as, is one user may not
+// see: a user's folder, any path below one that isn't a store's they see
+// (whether or not its user or space is there), or one of a place the wiki
+// has.
+func (j wordJudge) hidesReading(rel string) bool {
+	below, private := strings.CutPrefix(rel, place.UserMark+"/")
+	if private && !strings.Contains(below, "/") {
+		return !j.seesUserFolder(below)
+	}
+	key, _, ok := place.StoreOf(rel + "/.")
+	if !private && (!ok || !j.names(key)) {
+		return false
+	}
+	return !ok || !j.sees(place.StoreWord{Store: key, Rel: rel})
+}
+
+// seesUserFolder: user may be shown the folder of the user name, named
+// alone in a message or a URL: who sees their place, and anyone where the
+// settings have no such user ("~/ghost" names no one's). Without settings
+// that isn't known, and it is hidden.
+func (j wordJudge) seesUserFolder(name string) bool {
+	of, known := j.ac.userFolderPlace(name)
+	return !known && j.ac.Settings() != nil || j.ac.Sees(of, j.user)
+}
+
+// folderWords: the users' folders msg names alone (place.UserFolderWords),
+// each as seesUserFolder says.
+func (j wordJudge) folderWords(msg string) []place.JudgedWord {
 	var out []place.JudgedWord
-	for _, f := range ac.userFoldersIn(msg) {
-		out = append(out, place.JudgedWord{Word: f.word, Hidden: !f.known || !ac.Sees(f.of, user), Placed: true})
+	for _, w := range place.UserFolderWords(msg) {
+		out = append(out, place.JudgedWord{Word: w, Hidden: !j.seesUserFolder(strings.TrimPrefix(w.Rel, place.UserMark+"/"))})
 	}
 	return out
 }
 
-// urlWords: a word over each URL of msg (urls) that holds an address of
-// the wiki user doesn't see (place.URLAddressHidden), hidden, named as
-// the first such address is: a store's key or a space the settings have
-// ("dev", "ops" with no store: kept, storeOrSpace's) asked as its home (seesStoreWord), a
-// user's folder shown only where the settings have the user and user
-// sees their place. So "uploads/~alice/…", "uploads/dev/…", "spaces/…",
-// "%7E/alice", "/~alice" and "(https://h/dev)" are judged as the store or
-// user they name; the words of a page in it are judged as anywhere too.
-// The main space with no store yet (its folder not written) is shown to
-// who reads main, any other space without one to no one.
-func (ac *Access) urlWords(user Asker, msg string, urls []place.URLSpan, stores map[storage.StoreKey]bool, kept func(key string) bool) []place.JudgedWord {
-	seesKey := func(key string) bool {
-		if key == place.MainSpaceName && !stores[storage.StoreKey(key)] {
-			return ac.Sees(place.Everyone(), user) // main with no store yet: its readers, as its pages
+// addresses: how an address in a URL is judged for user: a place the wiki
+// has ("dev", "ops" with no store) as its home, a user's folder as one
+// named alone. The main space with no store yet (its folder not written) is
+// shown to who reads main, any other space without one to no one.
+func (j wordJudge) addresses() place.AddressJudge {
+	sees := func(key string) bool {
+		if key == place.MainSpaceName && !j.kept(key) {
+			return j.ac.Sees(place.Everyone(), j.user)
 		}
-		return ac.seesStoreWord(user, place.StoreWord{Store: key, Rel: key}, stores)
+		return j.sees(place.StoreWord{Store: key, Rel: key})
 	}
-	j := place.AddressJudge{Kept: kept, Sees: seesKey,
-		SeesUser: func(name string) bool { of, known := ac.userFolderPlace(name); return known && ac.Sees(of, user) }}
+	return place.AddressJudge{Kept: j.names, Sees: sees, SeesUser: j.seesUserFolder}
+}
+
+// urlWords: a word over each URL of msg (urls) that holds an address of the
+// wiki user doesn't see (place.URLAddressHidden), hidden, named as the
+// first such address is. So "uploads/~alice/…", "uploads/dev/…",
+// "spaces/…", "%7E/alice", "/~alice" and "(https://h/dev)" are judged as
+// the store or user they name; the words of a place in it are judged as
+// anywhere too.
+func (j wordJudge) urlWords(msg string, urls []place.URLSpan) []place.JudgedWord {
 	var out []place.JudgedWord
 	for _, u := range urls {
-		if rel, hidden := place.URLAddressHidden(msg[u.From:u.To], j); hidden {
-			out = append(out, place.JudgedWord{Word: place.StoreWord{Word: msg[u.From:u.To], At: u.From, Rel: rel}, Hidden: true, Placed: true})
+		if rel, hidden := place.URLAddressHidden(msg[u.From:u.To], j.addresses()); hidden {
+			out = append(out, place.JudgedWord{Word: place.StoreWord{Word: msg[u.From:u.To], At: u.From, Rel: rel}, Hidden: true})
 		}
 	}
 	return out
 }
 
-// storeOrSpace: whether a key is a store's (stores), a place the settings
-// name (people's Names: the main space, a made space's or a user's
-// private one, "~/alice/journal", its store listed or not) or a made
-// space's whose file is gone, its folder still there (UnlistedSpaces,
-// asked once for the message; every key where they can't be told): a word
-// seesStoreWord judges, as outside a URL ("ops/plan" with no store hidden
-// from everyone).
+// storeOrSpace: whether a key is one of the wiki's places: a store's
+// (stores), one the settings name (people's Names: the main space, a made
+// space's or a user's private one, its store listed or not), the home of a
+// user they have, or a made space's whose file is gone, its folder still
+// there (UnlistedSpaces, asked once). Every key where the places can't be
+// told: the stores are unknown (stores holds none, or "" alone, as of a git
+// wiki whose store couldn't be opened, where SQLite's one store "" keeps
+// every space), the spaces' files unread or their folder unlisted, or
+// UnlistedSpaces fails.
 func (ac *Access) storeOrSpace(stores map[storage.StoreKey]bool) func(key string) bool {
+	s := ac.Settings()
+	untold := s == nil || len(stores) == 0 || len(stores) == 1 && stores[""] && !ac.KeptWhole()
+	if !untold {
+		_, untold = s.Spaces().MadeUnread()
+	}
 	unlisted := sync.OnceValues(ac.UnlistedSpaces)
 	return func(key string) bool {
-		if stores[storage.StoreKey(key)] || ac.Settings().Names(key) {
+		if untold || stores[storage.StoreKey(key)] || s.Names(key) {
 			return true
+		}
+		if below, private := strings.CutPrefix(key, place.UserMark+"/"); private {
+			user, _, _ := strings.Cut(below, "/")
+			return key == place.UserFolder(user) && s.Names(place.UserMark+"/"+user)
 		}
 		names, err := unlisted()
 		return err != nil || slices.Contains(names, key)

@@ -7,9 +7,9 @@ import (
 )
 
 // A folder whose name holds a space is read whole where the commit holds a
-// file of it that its reader sees, and only then: with no such file its
-// name ends at the space, and a folder of a place they don't see stays
-// hidden beside it.
+// file of it that its reader sees, and only then: with no such file
+// a word of another place in its name takes the rest of the line with it,
+// and a folder of a place they don't see stays hidden beside it.
 func TestAFolderOfASeenFileIsReadWhole(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"main/index": "# M\n", "dev/index": "# D\n", "~/alice/home/index": "# A\n", "~/bob/home/index": "# B\n"})
@@ -24,7 +24,8 @@ func TestAFolderOfASeenFileIsReadWhole(t *testing.T) {
 		{"bob", "Move dev/how to quit/ to dev/on time, now/", []string{"dev/how to quit/a.md", "dev/on time, now/a.md"},
 			"Move dev/how to quit/ to dev/on time, now/"},
 		{"bob", "Move dev/how to quit/ to ~/alice/home/secret/", []string{"dev/how to quit/a.md"}, "Move dev/how to quit/ to a private page"},
-		{"alice", "Move ~/alice/home/how to quit/ to main/x/", []string{"~/alice/home/index.md"}, "Move ~/alice/home/how to a group's page"},
+		{"alice", "Move ~/alice/home/how to ~/bob/x/ to main/x/", []string{"~/alice/home/how to ~/bob/x/a.md"}, "Move a private page to main/x/"},
+		{"alice", "Move ~/alice/home/how to ~/bob/x/ to main/x/", []string{"~/alice/home/index.md"}, "Move ~/alice/home/how to a private page"},
 	} {
 		if got := ac.HideCommitNames(AsUser(c.who), c.msg, nil, c.seen...); got != c.want {
 			t.Errorf("%s, %q: %q, want %q", c.who, c.msg, got, c.want)

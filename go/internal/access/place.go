@@ -799,28 +799,8 @@ func (ac *Access) StrayMarksLine(paths []string) string {
 		strings.Join(shown, ", "), place.UserFolder("<name>"))
 }
 
-// userFolderWord: a user's folder a message names alone (Rel "~/bob"),
-// its place, and whether the settings have its user.
-type userFolderWord struct {
-	word  place.StoreWord
-	of    place.Place
-	known bool
-}
-
-// userFoldersIn: the users' folders msg names alone
-// (place.UserFolderWords), each with its place and whether the settings
-// have its user (userFolderPlace).
-func (ac *Access) userFoldersIn(msg string) []userFolderWord {
-	var out []userFolderWord
-	for _, w := range place.UserFolderWords(msg) {
-		of, known := ac.userFolderPlace(strings.TrimPrefix(w.Rel, place.UserMark+"/"))
-		out = append(out, userFolderWord{w, of, known})
-	}
-	return out
-}
-
 // userFolderPlace: the place of the user name's folder, and whether the
-// settings have the user (userFoldersIn, urlAddressHidden).
+// settings have the user (seesUserFolder).
 func (ac *Access) userFolderPlace(name string) (place.Place, bool) {
 	return place.Place{Kind: place.OfUser, Name: name}, ac.Settings().Names(place.UserMark + "/" + name)
 }

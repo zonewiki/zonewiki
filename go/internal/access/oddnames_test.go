@@ -32,7 +32,7 @@ func TestOddNameOfAnotherSpaceReadPerReader(t *testing.T) {
 // their names that is no store's, or another's, too: Zonewiki's own
 // message loses nothing to who sees all of it, and to who doesn't see dev
 // a page of main in a folder called dev keeps the words after it. A word
-// of no store typed by hand hides to the line's end, from everyone.
+// that names no place reads as written, with what follows it.
 func TestOddNameOwnFilesReadWhole(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	quit := []string{"main/how to quit/plan.md", "main/x.md"}
@@ -42,14 +42,14 @@ func TestOddNameOwnFilesReadWhole(t *testing.T) {
 		want     string
 	}{
 		{"alice", "Rename main/how to quit/plan to main/x", quit, "Rename main/how to quit/plan to main/x"},
-		{"alice", "Rename main/how to quit/plan to main/x", nil, "Rename main/how to a group's page"},
+		{"alice", "Rename main/how to quit/plan to main/x", nil, "Rename main/how to quit/plan to main/x"},
 		{"alice", "Move main/how to quit/ to main/notes/y/ and 3 files", quit, "Move main/how to quit/ to main/notes/y/ and 3 files"},
 		{"bob", "Update main/dev/plan: fixed", []string{"main/dev/plan.md"}, "Update a private page: fixed"},
 		{"bob", "Update main/dev/plan: fixed", []string{"main/x.md"}, "Update a private page"},
 		{"bob", "Update main/web-dev/x: fixed", []string{"main/web-dev/x.md"}, "Update a private page: fixed"},
 		{"bob", "Update main/plans--dev/Plan (wombat)", []string{"main/plans.md"}, "Update a private page"},
-		{"alice", "Update main/x: fix and/or list (see main/y)", []string{"main/x.md"}, "Update main/x: fix a group's page"},
-		{"alice", "Update main/x: from gone/Plan (wombat)", []string{"main/x.md"}, "Update main/x: from a group's page"},
+		{"alice", "Update main/x: fix and/or list (see main/y)", []string{"main/x.md"}, "Update main/x: fix and/or list (see main/y)"},
+		{"alice", "Update main/x: from gone/Plan (wombat)", []string{"main/x.md"}, "Update main/x: from gone/Plan (wombat)"},
 	} {
 		if got := ac.HideCommitNames(AsUser(c.who), c.msg, nil, c.seen...); got != c.want {
 			t.Errorf("%s: %q, seeing %q: %q, want %q", c.who, c.msg, c.seen, got, c.want)
@@ -73,11 +73,11 @@ func TestOddNameOwnFilesReadWholeInASource(t *testing.T) {
 		want        string
 	}{
 		{"alice", "main/how to quit/plan (2nd part)", []string{quit}, "main/how to quit/plan (2nd part)"},
-		{"alice", "main/how to quit/plan (2nd part)", nil, "main/how to a group's page"},
+		{"alice", "main/how to quit/plan (2nd part)", nil, "main/how to quit/plan (2nd part)"},
 		{"bob", "main/dev/plan (2nd part)", []string{dev}, "a private page (2nd part)"},
 		{"bob", "main/dev/plan (2nd part)", nil, "a private page"},
 		{"bob", "~/alice/home/how to quit/plan (2nd part)", []string{hers}, "a private page"},
-		{"alice", "Dev/how to quit/plan (2nd part)", []string{"Dev/how to quit/plan.md"}, "Dev/how to a group's page"}, // no space's: ownFiles leaves it out
+		{"alice", "gone/how to ~/bob/plan (2nd part)", []string{"gone/how to ~/bob/plan.md"}, "gone/how to a private page"}, // no space's: ownFiles leaves it out
 	} {
 		if got := ac.HideSourceNames(AsUser(c.who), c.source, c.seen...); got != c.want {
 			t.Errorf("%s, %q, seeing %q: %q, want %q", c.who, c.source, c.seen, got, c.want)

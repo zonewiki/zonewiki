@@ -36,41 +36,83 @@ func TestHidePrivateNamesPerStoreReader(t *testing.T) {
 	}
 }
 
-// Where each space is a store, a word is hidden, from a reader who reads every place
-// it could be in too, where its store isn't one of the wiki's (ops has
-// none; a spelling found only as another store's word), or it isn't a
-// clean rel; a word overlapping a hidden one is hidden with it, as one;
-// a store's key alone is shown as its home is; and "%2F" and a backslash
-// are read as "/", a message with nothing else of a path among them.
+// Where each space is a store, a word of a place the settings have is
+// hidden from who reads every place too where it has no store (ops) or
+// isn't a clean rel; a word overlapping a hidden one is hidden with it, as
+// one; a store's key alone is shown as its home is; and "%2F" and a
+// backslash are read as "/". A word that names no place reads as written,
+// and is judged by each way it may be read before that: a user's mark
+// however spelled, a path cleaned, an address without its scheme.
 func TestHidePrivateNamesFailsClosed(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	for msg, want := range map[string]string{
-		"Edit ops/plan":                    "Edit a group's page",
-		"Edit spaces/~alice/journal/x now": "Edit a private page",
-		"Edit dev/../main/x":               "Edit a group's page",
-		"Edit main/dev/plan":               "Edit main/dev/plan",
-		"Move dev/ away":                   "Move dev/ away",
-		"Edit dev%2Fplan":                  "Edit dev%2Fplan",
+		"Edit ops/plan":                       "Edit a group's page",
+		"Edit spaces/~alice/journal/x now":    "Edit spaces/~alice/journal/x now",
+		"Edit (ops/).":                        "Edit (a group's page",
+		"Edit x/~/alice/../bob/home/x":        "Edit a group's page",
+		"Edit ~/alice/../bob/home/x":          "Edit a private page",
+		"Edit ~//alice/home/x":                "Edit ~//alice/home/x",
+		"Ask ~/ghost, ~/ghost/ and %7Eghost/": "Ask ~/ghost, ~/ghost/ and %7Eghost/",
+		"Edit ~/ghost/journal":                "Edit a private page",
+		"Fix and/or list (see main/y)":        "Fix and/or list (see main/y)",
+		"Edit gone/Plan (x), 24/7":            "Edit gone/Plan (x), 24/7",
+		"See zone.example/dev and 100%/x":     "See zone.example/dev and 100%/x",
+		"See zone.example/ops.":               "See zone.a group's page",
+		"Edit dev/../main/x":                  "Edit a group's page",
+		"Edit main/dev/plan":                  "Edit main/dev/plan",
+		"Move dev/ away":                      "Move dev/ away",
+		"Edit dev%2Fplan":                     "Edit dev%2Fplan",
 	} {
 		if got := ac.HideCommitNames(AsUser("alice"), msg, nil); got != want {
 			t.Errorf("alice: %q: %q, want %q", msg, got, want)
 		}
 	}
 	for msg, want := range map[string]string{
-		"Edit main/dev/plan to x":     "Edit a private page",
-		"Move dev/ away":              "Move a group's page",
-		"Edit dev%2Fplan":             "Edit a group's page",
-		`Edit dev\plan`:               "Edit a group's page",
-		"Edit ~/alice/home/a b.md":    "Edit a private page",
-		"Edit main/x/dev/plan":        "Edit a private page",
-		"Edit ~/alice/../bob/home/x":  "Edit a private page",
-		"Edit ~/alice and ~/bob":      "Edit a private page",
-		"Edit ~/alice/home/notes/x":   "Edit a private page",
-		"Move dev/a b/plan to main/x": "Move a group's page",
+		"Edit main/dev/plan to x":      "Edit a private page",
+		"Move dev/ away":               "Move a group's page",
+		"Edit dev%2Fplan":              "Edit a group's page",
+		`Edit dev\plan`:                "Edit a group's page",
+		"Edit ~/alice/home/a b.md":     "Edit a private page",
+		"Edit main/x/dev/plan":         "Edit a private page",
+		"Edit ~/alice/../bob/home/x":   "Edit a private page",
+		"Edit %7E/alice/home/x":        "Edit a private page",
+		"Edit %7E/alice":               "Edit a private page",
+		"Edit ~//alice/home/x":         "Edit a private page",
+		"Edit x/~//alice/home/y":       "Edit a group's page",
+		"Edit gone/../dev/":            "Edit a group's page",
+		"Fix and/or (see DEV/).":       "Fix and/or (see a group's page",
+		"Fix and/or list, dev/plan":    "Fix a group's page",
+		"See (zone.example/dev).":      "See (zone.a group's page",
+		"See zone.example/x?space=dev": "See zone.a group's page",
+		"Edit x/%64ev/plan":            "Edit a group's page",
+		"Edit %257E/alice/home/x":      "Edit %a group's page",
+		"Edit &#126;/alice/home/x":     "Edit &#126;/a group's page",
+		"Edit x/%25252525257Ey/z":      "Edit a group's page",
+		"Edit alice/home/x":            "Edit a group's page",
+		"Edit ～/alice/journal/x":       "Edit ～/a group's page",
+		"Ask alice/bob, ghost/home/x":  "Ask alice/bob, ghost/home/x",
+		"Edit main/alice/home/x":       "Edit main/alice/home/x",
+		"Edit main/a/dev":              "Edit main/a/dev",
+		"Edit ~/alice and ~/bob":       "Edit a private page",
+		"Edit ~/alice/home/notes/x":    "Edit a private page",
+		"Move dev/a b/plan to main/x":  "Move a group's page",
 		"Edit ~/alice/home/x\n\nWhy: dev/plan\nSource: ~/alice/journal/y": "Edit a private page\n\nWhy: a group's page\nSource: a private page",
 	} {
 		if got := ac.HideCommitNames(AsUser("bob"), msg, nil); got != want {
 			t.Errorf("bob: %q: %q, want %q", msg, got, want)
+		}
+	}
+	// A space's name is known by its file, whatever that says: its words are
+	// written while no such space was ever there, hidden once it was made.
+	for _, c := range []struct{ file, want string }{
+		{"", "Edit Shed/plan (x)"}, {"members = alice:owns\n", "Edit a group's page"}, {"ended = yes\n", "Edit a group's page"},
+		{"ended = erased\n", "Edit a group's page"}, {"what\n", "Edit a group's page"},
+	} {
+		if c.file != "" {
+			writeSpaceFile(t, ac, "shed", c.file)
+		}
+		if got := ac.HideCommitNames(AsUser("bob"), "Edit Shed/plan (x)", nil); got != c.want {
+			t.Errorf("shed's file %q: %q, want %q", c.file, got, c.want)
 		}
 	}
 }
@@ -91,6 +133,10 @@ func TestHiddenAsGroupPage(t *testing.T) {
 	}
 	if got := ac.HideCommitNames(AsUser("bob"), "Move dev/a b/plan to main/x", []string{"dev/a b/plan.md"}); got != "Move a group's page to main/x" {
 		t.Errorf("bob: %q", got)
+	}
+	// A place's own folder is no folder of the file's: its word hides it, with the rest.
+	if got := ac.HideCommitNames(AsUser("bob"), "The group dev is called ops: dev/ is ops/", []string{"dev/a.md", "ops/a.md"}); got != "The group dev is called ops: a group's page" {
+		t.Errorf("bob: the spaces' folders alone: %q", got)
 	}
 	if got := place.FoldersWithin("~/alice/journal/a/b.md"); len(got) != 1 || got[0] != "~/alice/journal/a/" {
 		t.Errorf("FoldersWithin: %q", got)
@@ -121,17 +167,28 @@ func TestHidePrivateNamesNestedPathsShownToTheirReader(t *testing.T) {
 
 // Where the wiki's list of stores names none of the spaces' (a wiki
 // whose stores aren't set reads as the one store "", as one whose store
-// can't be opened does), every word is hidden, from who reads every place
-// too.
+// can't be opened does), or the spaces' files can't be told, every word is
+// hidden, from who reads every place too: any may name a space.
 func TestHidePrivateNamesStoresUnlistedHidesAll(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	ac.SplitStores(nil)
 	if keys := ac.HistoryKeys(); slices.Contains(keys, "dev") {
 		t.Fatalf("the stores are listed: %q", keys)
 	}
-	if got := ac.HideCommitNames(AsUser("alice"), "Move dev/plan to main/x", nil); got != "Move a group's page" {
-		t.Errorf("%q", got)
+	hidesAll := func(when string) {
+		t.Helper()
+		for msg, want := range map[string]string{
+			"Move dev/plan to main/x": "Move a group's page", "Fix and/or list": "Fix a group's page", "See https://h/x": "See https://a group's page",
+		} {
+			if got := ac.HideCommitNames(AsUser("alice"), msg, nil); got != want {
+				t.Errorf("%s: %q: %q, want %q", when, msg, got, want)
+			}
+		}
 	}
+	hidesAll("no store told")
+	ac = placeSpacedAccess(t)
+	ac.Current.Store(ac.Settings().WithSpaceBook(nil))
+	hidesAll("the spaces' files untold")
 }
 
 // A Source trailer is read per reader in a store per space as a message is
@@ -140,7 +197,7 @@ func TestHidePrivateNamesStoresUnlistedHidesAll(t *testing.T) {
 // ("https://host/dev/plan" shown to alice, in dev, hidden from bob, a
 // visitor and a connection narrowed to main, the whole URL hidden: its
 // host and path may hold more of the place), a user's folder in one too;
-// a word of no store standing alone still hides.
+// a word of a space with no store standing alone still hides.
 func TestHideSourceNamesPerStoreReader(t *testing.T) {
 	ac := placeSpacedAccess(t)
 	mainOnly := Less{Spaces: &[]string{"main"}}.Asker("alice")
@@ -180,7 +237,8 @@ func TestHideSourceNamesPerStoreReader(t *testing.T) {
 }
 
 // A user's folder named inside a shown word is judged by its place as
-// anywhere ("main/x/~/alice" hides from bob, "~/ghost" from all), not taken for a word of no store; a
+// anywhere ("main/x/~/alice" hides from bob; "~/ghost" is no one's and
+// reads as written), not taken for a word of no store; a
 // user's own folder written with its "/" ("~/alice/") is shown to her;
 // the old spelling "spaces/~/bob" and "%7E/alice/…" are hidden whole, as
 // "a private page".
@@ -190,7 +248,7 @@ func TestHidePrivateNamesUserFoldersJudgedWhereverTheyLie(t *testing.T) {
 		{"bob", "Edit main/x/~/alice", "Edit a private page"},
 		{"bob", "Edit main/x~/alice", "Edit a private page"},
 		{"alice", "Edit main/x/~/alice", "Edit main/x/~/alice"},
-		{"alice", "Edit main/x/~/ghost", "Edit a private page"},
+		{"alice", "Edit main/x/~/ghost", "Edit main/x/~/ghost"},
 		{"alice", "Edit ~/alice/", "Edit ~/alice/"},
 		{"alice", "Edit ~/alice/.", "Edit ~/alice/."},
 		{"bob", "Edit ~/alice/.x", "Edit a private page"},
@@ -259,7 +317,7 @@ func TestHideSourceNamesStoresUnlistedHidesURLs(t *testing.T) {
 }
 
 // A URL ends at a space, a no-break or other Unicode space too (review 3
-// of 4b2): a folder or a word of no store named after it is judged on its
+// of 4b2): a folder or a word named after it is judged on its
 // own, not hidden with the URL's words or shown as one of them; a "://"
 // with no scheme before it starts no URL, its words judged as anywhere.
 func TestHideSourceNamesURLEndsAtASpace(t *testing.T) {
@@ -267,12 +325,12 @@ func TestHideSourceNamesURLEndsAtASpace(t *testing.T) {
 	for _, c := range []struct{ who, src, want string }{
 		{"alice", "https://h/x ~/alice", "https://h/x ~/alice"},
 		{"bob", "https://h/x ~/alice", "https://h/x a private page"},
-		{"bob", "https://h/x\u00a0acq/plan", "https://h/x\u00a0a group's page"},
+		{"bob", "https://h/x\u00a0ops/plan", "https://h/x\u00a0a group's page"},
 		{"bob", "https://h/x\u3000alice/journal/x", "https://h/x\u3000a group's page"},
 		{"bob", "https://h/\u00a0dev", "https://h/\u00a0dev"},
 		{"bob", "://dev/plan", "://a group's page"},
 		{"bob", "1://dev/plan", "1://a group's page"},
-		{"bob", "see ://h/x/y", "see ://a group's page"},
+		{"bob", "see ://h/x/y", "see ://h/x/y"},
 	} {
 		if got := ac.HideSourceNames(AsUser(c.who), c.src); got != c.want {
 			t.Errorf("%s: %q: %q, want %q", c.who, c.src, got, c.want)

@@ -125,11 +125,10 @@ type StoreWord struct {
 // StoreWords: the words of text that are rels of a store, each with
 // its store key, in the order they start. Read by spelling alone, so a
 // text over-names a store, never under; a caller that hides names must
-// be as safe: it shows a word only where its store exists and the reader
-// sees it, and hides every other word, one whose store does not exist
-// too ("spaces/~alice/journal/x" is found only as "alice/journal/x" of
-// the store "alice" and "journal/x" of "journal"; "～/alice/secret/x",
-// "%7E%2Falice%2Fsecret" and a former "spaces/~/alice/plan.md" likewise),
+// be as safe: it judges a word by each of its readings (WordReadings), as
+// "spaces/~alice/journal/x" is found only as "alice/journal/x" of the
+// store "alice" and "journal/x" of "journal" ("%7E%2Falice%2Fsecret" and
+// a former "spaces/~/alice/plan.md" likewise),
 // and a text it hides where any word it does not show overlaps it.
 //
 // A word may start at any rune that follows one which cannot continue
@@ -297,7 +296,6 @@ func userMarkBefore(msg string, at int) (int, bool) {
 type JudgedWord struct {
 	Word   StoreWord
 	Hidden bool
-	Placed bool // judged by a place, never as a word of no store: a user's folder (access's userFolderWords), a URL (URLAddressHidden)
 	Own    bool // shown, a file of the commit itself or a folder of one (OwnWords)
 }
 
@@ -358,43 +356,17 @@ func hiddenToLineEnd(msg string, words []JudgedWord) []JudgedWord {
 	return out
 }
 
-// withoutNoStoreInsideShown: words without each hidden word whose store
-// isn't one of the wiki's (isStore) that lies wholly inside a word shown,
-// as "a/b" in "main/a/b", "alice/journal/x" in "~/alice/journal/x" or
-// "tasks/files/t1/x" in "main/_tasks/files/t1/x": the same text, proven
-// visible, read again from a later start, naming no store. A word of a
-// store there is ("dev/plan" in "main/dev/plan") stays wherever it
-// starts, and one of no store standing on its own ("ops/plan") too. So
-// does a hidden word of no store that starts in a URL (urls: "org/wiki/x"
-// of "https://en.wikipedia.org/wiki/x", "h/x ~/bob" of "https://h/x
-// ~/bob"), a text whose host and path are no rel once the wiki's own
-// addresses in it are judged (URLAddressHidden: a URL holding one the reader
-// doesn't see is hidden whole); what follows the URL is read on its own.
-// A word judged by its place (placed) stays wherever it lies
-// ("main/x/~/bob").
-func withoutNoStoreInsideShown(words []JudgedWord, isStore func(key string) bool, urls []URLSpan) []JudgedWord {
-	var kept []JudgedWord
-	for i, w := range words {
-		end := w.Word.At + len(w.Word.Word)
-		dropped := w.Hidden && !w.Placed && !isStore(w.Word.Store)
-		inside := slices.ContainsFunc(urls, func(u URLSpan) bool { return u.From <= w.Word.At && w.Word.At < u.To })
-		for j, o := range words {
-			// A shown user's folder covers the words read inside it from
-			// its own start too ("~/alice/" holds "~/alice/" and "alice/").
-			starts := o.Word.At < w.Word.At || o.Placed && j != i && o.Word.At == w.Word.At
-			inside = inside || !o.Hidden && starts && end <= o.Word.At+len(o.Word.Word)
-		}
-		if !dropped || !inside {
-			kept = append(kept, w)
-		}
-	}
-	return kept
-}
-
 // URLSpan: where a URL of a message lies after its "scheme://", to the
-// next space, in bytes (URLSpans): a word of no store starting in it
-// hides nothing (HideJudged).
+// next space, in bytes (URLSpans).
 type URLSpan struct{ From, To int }
+
+// InURL: at lies in one of urls. A word that starts there and is of no
+// place the wiki has hides nothing ("org/wiki/x" of
+// "https://en.wikipedia.org/wiki/x"): the URL is judged whole, by the
+// addresses in it (URLAddressHidden).
+func InURL(urls []URLSpan, at int) bool {
+	return slices.ContainsFunc(urls, func(u URLSpan) bool { return u.From <= at && at < u.To })
+}
 
 // URLSpans: the URLs of msg, each a "scheme://" (letters, "+") and what
 // follows it to the next space, a no-break or other Unicode one too (no
@@ -523,15 +495,13 @@ type hiddenSpan struct {
 	as       string
 }
 
-// HideJudged: msg with its words (judged, sorted by where each
-// starts) hidden: without each hidden word of no store (isStore false)
-// that a shown word or a URL (urls) holds (withoutNoStoreInsideShown),
-// each other one with the rest of its line (hiddenToLineEnd), each part
-// hiddenSpans gives replaced by what stands for it.
-func HideJudged(msg string, words []JudgedWord, isStore func(key string) bool, urls []URLSpan) string {
+// HideJudged: msg with its words (judged, sorted by where each starts)
+// hidden: each hidden one with the rest of its line (hiddenToLineEnd),
+// each part hiddenSpans gives replaced by what stands for it.
+func HideJudged(msg string, words []JudgedWord) string {
 	var out strings.Builder
 	last := 0
-	for _, span := range hiddenSpans(msg, hiddenToLineEnd(msg, withoutNoStoreInsideShown(words, isStore, urls))) {
+	for _, span := range hiddenSpans(msg, hiddenToLineEnd(msg, words)) {
 		out.WriteString(msg[last:span.from] + span.as)
 		last = span.to
 	}
@@ -676,11 +646,9 @@ func URLAddressHidden(text string, j AddressJudge) (string, bool) {
 // side shows it to a reader who sees key's store alone (design-9 open
 // point 3c), judging each path by the places the settings name (names:
 // people's Settings.Names) and nothing else: each word (StoreWords, a
-// user's folder alone: UserFolderWords) whose path, read as its user's
-// mark or "%7E" before it says (markedUserRel) or without it, as spelled
-// or cleaned
-// ("main/../dev/x" is dev's, "main/x/../../dev/y" main's and dev's), lies
-// in a place names knows other than key's store (landHides), and each URL holding an address of one
+// user's folder alone: UserFolderWords) one of whose readings
+// (WordReadings: "main/../dev/x" is dev's, "main/x/../../dev/y" main's and
+// dev's) lies in a place names knows other than key's store (landHides), and each URL holding an address of one
 // (URLAddressHidden), hidden as HideJudged hides them, with the rest of
 // its line, a word overlapping a hidden one with it. files: the rels the
 // commit writes, moves or commits, in whose names a word of another place
@@ -697,17 +665,15 @@ func HideOtherStores(text, key string, files []string, names func(key string) bo
 	}
 	var words []JudgedWord
 	places := map[StoreWord]string{}
-	judge := func(w StoreWord, placed bool, rels ...string) {
-		at, hides := "", false
-		for _, rel := range rels {
-			if at, hides = landHides(rel, own, ownUser, names); hides {
-				break
-			}
+	judge := func(w StoreWord, inURL bool, rels ...string) {
+		at, hides := landHides(rels, own, ownUser, names)
+		if hides && inURL && !names(w.Store) {
+			return // the URL's to judge
 		}
-		words, places[w] = append(words, JudgedWord{Word: w, Hidden: hides, Placed: placed}), at
+		words, places[w] = append(words, JudgedWord{Word: w, Hidden: hides}), at
 	}
 	for _, w := range UserFolderWords(text) {
-		judge(w, true, w.Rel)
+		judge(w, false, w.Rel)
 	}
 	urls := URLSpans(text)
 	j := AddressJudge{Kept: names, Sees: func(k string) bool { return k == own },
@@ -715,21 +681,18 @@ func HideOtherStores(text, key string, files []string, names func(key string) bo
 	for _, u := range urls {
 		if at, hide := URLAddressHidden(text[u.From:u.To], j); hide {
 			w := StoreWord{Word: text[u.From:u.To], At: u.From, Rel: at}
-			words, places[w] = append(words, JudgedWord{Word: w, Hidden: true, Placed: true}), at
+			words, places[w] = append(words, JudgedWord{Word: w, Hidden: true}), at
 		}
 	}
 	for _, w := range StoreWords(text) {
-		// One starting in a URL is the URL's to judge (URLAddressHidden),
-		// unless its store, as spelled, is a place names knows: as the
-		// read side drops it (withoutNoStoreInsideShown).
-		judge(w, !slices.ContainsFunc(urls, func(u URLSpan) bool { return u.From <= w.At && w.At < u.To }), wordReadings(text, w)...)
+		judge(w, InURL(urls, w.At), WordReadings(text, w)...)
 	}
 	words = append(words, OwnWords(text, files)...)
 	// In the read side's order (access's hideStoreWords), so a part is
 	// named by the same word.
 	slices.SortStableFunc(words, func(a, b JudgedWord) int { return a.Word.At - b.Word.At })
 	var hidden []string
-	for _, w := range withoutNoStoreInsideShown(words, names, urls) {
+	for _, w := range words {
 		if w.Hidden && !slices.Contains(hidden, places[w.Word]) {
 			hidden = append(hidden, places[w.Word])
 		}
@@ -737,31 +700,34 @@ func HideOtherStores(text, key string, files []string, names func(key string) bo
 	if len(hidden) == 0 {
 		return text, nil
 	}
-	return HideJudged(text, words, names, urls), hidden
+	return HideJudged(text, words), hidden
 }
 
-// wordReadings: the paths the word w of text may be read as: as its
+// WordReadings: the paths the word w of text may be read as: as its
 // user's mark before it says (markedUserRel) and without the mark, as
-// "~/dev/plan" and "%7Edev/plan" are no user's path but dev's; its rel
-// alone where no mark stands before it.
-func wordReadings(text string, w StoreWord) []string {
-	if _, rel, marked := markedUserRel(text, w); marked {
-		return []string{rel, strings.TrimPrefix(rel, UserMark+"/")}
+// "~/dev/plan" and "%7Edev/plan" are no user's path but dev's, its rel
+// alone where no mark stands before it; each as spelled and cleaned, as
+// either may be the one a reader takes ("main/x/../../dev/y" names main's
+// x and dev's y).
+func WordReadings(text string, w StoreWord) []string {
+	_, rel, marked := markedUserRel(text, w)
+	out := []string{rel, path.Clean(rel)}
+	if bare := strings.TrimPrefix(rel, UserMark+"/"); marked {
+		out = append(out, bare, path.Clean(bare))
 	}
-	return []string{w.Rel}
+	return out
 }
 
-// landHides: whether the path rel lies in a place names knows other than
-// the store own (of the user ownUser, "" for a space's), as spelled or
-// cleaned, and that place's key (pathHides): either reading may be the
-// one a reader takes, so a path cleaning into own still hides the place
-// it is spelled in ("main/x/../../dev/y" in dev names main's x), and one
-// spelled in own the place it cleans into ("~/alice/journal/../home/x").
-func landHides(rel, own, ownUser string, names func(string) bool) (string, bool) {
-	if at, hides := pathHides(rel, own, ownUser, names); hides {
-		return at, true
+// landHides: whether one of the paths rels lies in a place names knows
+// other than the store own (of the user ownUser, "" for a space's), and
+// that place's key, the first one's (pathHides).
+func landHides(rels []string, own, ownUser string, names func(string) bool) (at string, hides bool) {
+	for _, rel := range rels {
+		if at, hides = pathHides(rel, own, ownUser, names); hides {
+			break
+		}
 	}
-	return pathHides(path.Clean(rel), own, ownUser, names)
+	return at, hides
 }
 
 // pathHides: landHides of rel read as it is: a store's (StoreOf) names
