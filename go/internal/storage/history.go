@@ -138,6 +138,11 @@ type UnversionedAsk struct {
 	Rel     string
 	In      Scope
 	Ignored bool // also the files the store takes into no version (How Ignored); a store that takes every file has none
+	// Strict, with In: beside the files a Skipped names the folders In reaches
+	// that couldn't be opened, whose files are left out, and in its Entries the
+	// files that couldn't be looked at; else both are left out untold.
+	// A store that keeps no files in folders has none.
+	Strict bool
 }
 
 // Unversioned: a file not as its newest version has it.

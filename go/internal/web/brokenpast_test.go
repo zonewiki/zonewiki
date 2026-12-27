@@ -127,7 +127,9 @@ func TestThePastOfABrokenSpaceIsRefusedInWords(t *testing.T) {
 }
 
 // Commit all, and Commit of one file, with dev broken, commit what alice
-// sees left uncommitted, and bob is refused, nothing committed.
+// sees left uncommitted, and bob is refused, nothing committed; so is
+// alice's Commit all while her private spaces' files can't be listed, in
+// words that name no space.
 func TestCommitAllPastABrokenSpace(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "a file edited on disk, and git's objects gone")
@@ -151,6 +153,19 @@ func TestCommitAllPastABrokenSpace(t *testing.T) {
 	if w := one("alice", "zeta/f/x.md"); w.Code != 200 {
 		t.Errorf("alice's commit of a file: %d %s", w.Code, w.Body)
 	}
+	unlisted := wk.Access.StatePath(people.SpaceFilesDir, "~alice")
+	if err := os.Symlink("nowhere", unlisted); err != nil {
+		t.Fatal(err)
+	}
+	wk.Spaces.ReloadSettings()
+	const untold = `{"committed":0,"error":"Which files aren't committed couldn't be read (see Zonewiki's log)","files":[]}`
+	if w := do("alice", "POST", "/api/commit-all", url.Values{}); w.Code != 500 || strings.TrimSpace(w.Body.String()) != untold {
+		t.Errorf("alice's commit all, her spaces untold: %d %s; want 500 %s", w.Code, w.Body, untold)
+	}
+	if err := os.Remove(unlisted); err != nil {
+		t.Fatal(err)
+	}
+	wk.Spaces.ReloadSettings()
 	if w := do("alice", "POST", "/api/commit-all", url.Values{}); w.Code != 200 || !strings.Contains(w.Body.String(), "zeta/p.md") {
 		t.Errorf("alice's commit all: %d %s", w.Code, w.Body)
 	}

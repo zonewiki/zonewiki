@@ -150,6 +150,9 @@ func TestWhoseTasksAnAskerHasBesideABrokenPlace(t *testing.T) {
 			if _, untold := ac.taskPlaces(c.user); untold != c.untold {
 				t.Errorf("untold %v, want %v", untold, c.untold)
 			}
+			if err := ac.PlacesTold(c.user); (err != nil) != c.untold && c.user.Name != store.Visitor { // a visitor has pages, no tasks
+				t.Errorf("PlacesTold: %v, want an error %v", err, c.untold)
+			}
 			before.Under = healthy
 			if got, untold := ac.taskPlaces(before); untold || !slices.Equal(got, owners) {
 				t.Errorf("under the settings before: %q, untold %v; want %q", got, untold, owners)

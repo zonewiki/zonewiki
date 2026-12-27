@@ -6,6 +6,7 @@
 package access
 
 import (
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -161,6 +162,32 @@ func (ac *Access) seesTaskFilesAt(user Asker, id string, p place.Place) bool {
 	owner, ok := ac.taskFilesOwner(id)
 	return ok && ac.SeesTaskFiles(user, id) && p == ac.OwnerPlace(owner)
 }
+
+// TaskFileTold: the error where rel, a file CanSeePath says user doesn't
+// see, is a task's in a place whose tasks they see, and whether they see
+// that task couldn't be told: the place's task files or the uploads'
+// records couldn't be read, or could be again since. Another place's that
+// can't be read is no matter, as a task's files are kept where the task is,
+// but for a file of theirs that waits for a new task (OwnUnsaved): the task
+// may be there.
+func (ac *Access) TaskFileTold(user Asker, rel string) error {
+	p := ac.PlaceOf(rel)
+	id, is := ac.taskFileIn(rel)
+	owner, holds := p.TasksOwner()
+	if !is || !holds || !ac.SeesTasksAt(user, p) {
+		return nil
+	}
+	_, _, err := ac.TaskFiles.OwnerTasksStrict(owner)
+	_, unsaved := ac.UnsavedBy(id)
+	waits := ac.Own(p, user) && ac.OwnUnsaved(user, id)
+	if err = errors.Join(err, unsaved); err == nil && (waits || ac.CanSeePath(user, rel)) {
+		return errTaskFileUnread
+	}
+	return err
+}
+
+// errTaskFileUnread: TaskFileTold's, of a file that can be told again.
+var errTaskFileUnread = errors.New("whose a task's file is couldn't be told a moment ago")
 
 // CarriedWith: rel, a change of the commit whose changes are changes, is
 // a task's file that went along with its task (Content.carryTaskFiles): the

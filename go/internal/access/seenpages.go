@@ -184,6 +184,20 @@ func (ac *Access) placesUnread(user Asker) error {
 	return nil
 }
 
+// PlacesTold: the error where a place of user's may be missing from those
+// they see (leavesOut): the spaces' files couldn't be listed, or the file
+// of a space that may be theirs couldn't be read. For what must reach every
+// place of theirs or none (Commit all); a list shows what is left.
+func (ac *Access) PlacesTold(user Asker) error {
+	if ac.leavesOut(user) {
+		return errPlaceLeftOut
+	}
+	return nil
+}
+
+// errPlaceLeftOut: PlacesTold's, which names no space.
+var errPlaceLeftOut = errors.New("a space's file couldn't be read, so which spaces are the user's can't be told")
+
 // seenByName: the folders of the places user sees as the settings name
 // them, whether a page is there or not: the main space, the made spaces
 // and their own. The error where the places can't be told (placesUnread):

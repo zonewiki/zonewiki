@@ -128,13 +128,14 @@ func (sh *Shared) GitIgnored(rels ...string) ([]string, error) {
 // the files user sees is judged by the caller, each by itself. A file a
 // hand "git mv" moved is two: its old name (removed) and its new one. An
 // error where the history of one of those parts couldn't say which they
-// are, never an empty list in its place.
-func (sh *Shared) UncommittedSeen(user access.Asker) ([]history.UncommittedFile, error) {
+// are, never an empty list in its place; strict: also where a folder in one
+// couldn't be opened, which a list leaves out.
+func (sh *Shared) UncommittedSeen(user access.Asker, strict bool) ([]history.UncommittedFile, error) {
 	in, err := sh.SeenPartsScope(user)
 	if err != nil {
 		return nil, err
 	}
-	us, err := sh.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: in})
+	us, err := sh.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: in, Strict: strict})
 	if err != nil {
 		return nil, err
 	}

@@ -838,7 +838,7 @@ Chromium over HTTPS asks for one as `empty`, and saves the file.
 
 Nor is such a file named in these places; there the rule holds for every file that is no page, an uploaded `.md` file and one put into the folder by hand too (`Pages.ShownFileTo` with its path):
 
-- **Uncommitted Changes** has their number in place of their names ("2 files not for sharing"), and the badge leaves them out (`visibleUncommitted` in `go/internal/web/history.go`).
+- **Uncommitted Changes** has their number in place of their names ("2 files not for sharing"), and the badge leaves them out (`UncommittedShown` in `go/internal/content/commitall.go`).
   **Commit All** commits them all the same, after the others, and its question says how many ("also 2 not for sharing"); its answer counts them, and one that fails is told without its name, which is in Zonewiki's log.
   Pages not for sharing are neither counted nor committed there.
 - **Changes** leaves out a commit that changed one, and in a page's history such a commit is told in Zonewiki's words (`ShownAt` in `go/internal/pages/pagelog.go`).

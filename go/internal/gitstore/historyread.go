@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -480,7 +481,8 @@ func (s *Store) removedTexts(ctx context.Context, rs []storage.Removal) error {
 }
 
 // Unversioned: storage.History's Unversioned, as git status says it,
-// each file's Writers from the drafts (Options.Drafts).
+// each file's Writers from the drafts (Options.Drafts). Git goes past a
+// folder it can't open with a warning alone (ask.Strict: unopened).
 func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
 	if ask.Rel == "" && ask.In.Empty() {
 		return nil, ctx.Err()
@@ -497,7 +499,7 @@ func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]
 	} else {
 		args = append(args, pathspecs(ask.In, "")...)
 	}
-	r, err := s.historyGit(ctx, "", nil, args...)
+	r, err := s.historyGit(ctx, "", []string{"LC_ALL=C"}, args...) // git's own words, for grepWarned
 	if err != nil {
 		return nil, err
 	} else if r.Code != 0 {
@@ -510,7 +512,33 @@ func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]
 			out = append(out, u)
 		}
 	}
+	if ask.Strict {
+		return out, unopened(r.Stderr, ask.In)
+	}
 	return out, nil
+}
+
+// gitWordRE: a line of git's that starts with its own word, not with a path.
+var gitWordRE = regexp.MustCompile(`^(?:warning|error|hint): `)
+
+// unopened: what git status's words on its stderr say it left out in in, as a
+// storage.Skipped; nil for nothing, whatever else it says there (of an
+// excludes file it can't read, say, which hides no file): the folders it
+// couldn't open (grepWarned), and the tracked files it couldn't look at (in a
+// folder it can list and not go into: "<path>: <why>", with no word before).
+func unopened(stderr string, in storage.Scope) error {
+	sk := &storage.Skipped{}
+	for _, line := range strings.Split(stderr, "\n") {
+		if dir, warned := grepWarned(line); warned && in.Enters(dir) {
+			sk.Entries, sk.Folders = append(sk.Entries, line), append(sk.Folders, dir)
+		} else if i := strings.LastIndex(line, ": "); i > 0 && !gitWordRE.MatchString(line) && in.Covers(line[:i]) {
+			sk.Entries = append(sk.Entries, line)
+		}
+	}
+	if sk.Entries == nil {
+		return nil
+	}
+	return sk
 }
 
 // writerOf: whose draft rel's unversioned text is, and since when, as

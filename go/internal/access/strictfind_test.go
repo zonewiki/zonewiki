@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -67,6 +68,21 @@ func TestATasksFilesAreNoOnesWhileATaskFileCantBeRead(t *testing.T) {
 	if ac.SeesTaskFiles(alice, id) {
 		t.Error("seen by the uploader while a task file can't be read")
 	}
+	// The uploader is told so of the file that waits, no one of another.
+	for who, c := range map[string]struct {
+		rel  string
+		told bool
+	}{
+		"alice":              {layouttest.TaskUpload(layouttest.Own("alice"), id, "a.png"), true},
+		"alice, not waiting": {layouttest.TaskUpload(layouttest.Own("alice"), "0a1b2c3d-0000-4000-8000-00000000dddd", "a.png"), false},
+		"alice, in main":     {layouttest.TaskUpload("main", id, "a.png"), false},
+		"bob":                {layouttest.TaskUpload(layouttest.Own("alice"), id, "a.png"), false},
+	} {
+		name, _, _ := strings.Cut(who, ",")
+		if err := ac.TaskFileTold(AsUser(name), c.rel); (err != nil) != c.told {
+			t.Errorf("%s: told %v; want an error: %v", who, err, c.told)
+		}
+	}
 }
 
 // A space whose task files can't be read keeps no other space's task from
@@ -102,6 +118,12 @@ func TestATasksFilesStayItsReadersPastAnUnreadSpace(t *testing.T) {
 	at := func(space, id string) string { return space + "/_tasks/files/" + id + "/_assets" }
 	check("all read", twin, at("main", twin), map[string]bool{"frank": true, "bob": true})
 	check("all read", hidden, at("garden", hidden), map[string]bool{"frank": false, "bob": true})
+	if err := ac.TaskFileTold(frank, at("garden", hidden)+"/a.png"); err != nil {
+		t.Errorf("all read, frank, who doesn't see garden: %v", err)
+	}
+	if err := ac.TaskFileTold(bob, at("garden", hidden)+"/a.png"); err == nil { // seen now: whoever asks was refused it a moment ago
+		t.Error("a file bob sees is said to be none of his")
+	}
 	if !storetest.KeptWhole() {
 		modetest.Unreadable(t, garden)
 	} else {
@@ -115,6 +137,19 @@ func TestATasksFilesStayItsReadersPastAnUnreadSpace(t *testing.T) {
 		if ac.CanSeePath(u, at("garden", twin)+"/a.png") {
 			t.Errorf("%s sees garden's file of a task that can't be read", u.Name)
 		}
+		// Only who sees garden's tasks is told that they can't be read.
+		if err := ac.TaskFileTold(u, at("garden", hidden)+"/a.png"); (err != nil) != (u.Name == "bob") {
+			t.Errorf("%s, of a file of garden's: %v", u.Name, err)
+		}
+		if err := ac.TaskFileTold(u, at("main", hidden)+"/a.png"); err != nil {
+			t.Errorf("%s, of a file left in main: %v", u.Name, err)
+		}
+	}
+	// Nor whose a waiting file is where the uploads' records can't be read.
+	putTestFile(t, ac, ".zone/unsaved-files.json", "no records")
+	unsavedRestart(ac)
+	if err := ac.TaskFileTold(frank, at("main", hidden)+"/a.png"); err == nil {
+		t.Error("the uploads' records can't be read, and frank isn't told of a file in main")
 	}
 }
 

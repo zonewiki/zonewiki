@@ -562,7 +562,7 @@ func (ac *Access) folderTargets(user Asker) []FolderTarget {
 // task; an Asker "" is Zonewiki itself and passes on purpose: doors hand
 // only accounts or the visitor.
 // untold: a place of theirs may be missing, as a file that would say so
-// can't be read (LeavesOut), of the places their connection was given; of
+// can't be read (leavesOut), of the places their connection was given; of
 // the made spaces' only for who has an account, as those take in no one
 // else. Never for who lost theirs (accountLost), who has none.
 func (ac *Access) taskPlaces(user Asker) (owners []Owner, untold bool) {
@@ -583,7 +583,16 @@ func (ac *Access) taskPlaces(user Asker) (owners []Owner, untold bool) {
 	for _, p := range ac.spacePlacesIn(s, user, false) {
 		owners = append(owners, taskmodel.SpaceOwner(p.Name))
 	}
-	return owners, !accountLost(s, user) && s.Spaces().LeavesOut(user.Name, func(p place.Place) bool {
+	return owners, ac.leavesOut(user)
+}
+
+// leavesOut: a place of user's may be missing from what the settings they
+// are asked under say is theirs, as a file that would say so can't be read
+// (LeavesOut): taskPlaces' untold, and PlacesTold's.
+func (ac *Access) leavesOut(user Asker) bool {
+	s := ac.SettingsUnder(user)
+	user.Under = s
+	return !accountLost(s, user) && s.Spaces().LeavesOut(user.Name, func(p place.Place) bool {
 		switch p.Kind {
 		case place.OfUser:
 			return ac.givenPrivate(user)

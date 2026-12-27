@@ -133,16 +133,23 @@ func (pg *Pages) IsNoshare(slug string) bool {
 // what it reads fills NoshareCache, which every caller of IsNoshare is
 // answered from.
 func (pg *Pages) noshareIn(s *people.Settings, pages storage.Pages, slug string) bool {
+	noshare, _ := pg.noshareTold(s, pages, slug)
+	return noshare
+}
+
+// noshareTold: noshareIn, and where a page is taken as not for sharing only
+// because it couldn't be read, why (unread).
+func (pg *Pages) noshareTold(s *people.Settings, pages storage.Pages, slug string) (noshare bool, unread error) {
 	if pg.inNoshareFolder(s, slug) {
-		return true
+		return true, nil
 	}
 	tags := s.NoshareTags
 	if len(tags) == 0 {
-		return false
+		return false, nil
 	}
 	clean := path.Clean(slug)
 	if !storage.CleanRel(clean) {
-		return true
+		return true, nil
 	}
 	if !pg.PageNamed(slug) {
 		// No page's name: a file's. A name whose file the store can't
@@ -150,13 +157,15 @@ func (pg *Pages) noshareIn(s *people.Settings, pages storage.Pages, slug string)
 		// opened): hidden (the store's Stat below takes a link on the way
 		// for no page). A store that keeps no file for any page (SQLite)
 		// is asked below.
-		_, named := pg.SafeSlug(slug)
-		return named || pg.fileNoshare(tags, clean+".md")
+		if _, named := pg.SafeSlug(slug); !named {
+			return pg.fileNoshare(tags, clean+".md"), nil
+		}
+		return true, unjudged(pages, clean)
 	}
 	ctx := context.Background()
 	pi, err := pages.Stat(ctx, clean)
 	if err != nil {
-		return !errors.Is(err, storage.ErrNotExist)
+		return noshareUnread(err)
 	}
 	var cached pagefiles.NoshareEntry
 	ok := false
@@ -166,11 +175,11 @@ func (pg *Pages) noshareIn(s *people.Settings, pages storage.Pages, slug string)
 	}
 	pg.noshareMu.Unlock()
 	if ok && cached.At == pi.At {
-		return cached.Hidden
+		return cached.Hidden, nil
 	}
 	text, at, err := pages.Read(ctx, clean)
 	if err != nil {
-		return !errors.Is(err, storage.ErrNotExist)
+		return noshareUnread(err)
 	}
 	hidden := noshareTagged(tags, text)
 	// Asked again: the settings may have been swapped while the page was read.
@@ -179,8 +188,31 @@ func (pg *Pages) noshareIn(s *people.Settings, pages storage.Pages, slug string)
 		pg.NoshareCache[clean] = pagefiles.NoshareEntry{At: at, Hidden: hidden}
 	}
 	pg.noshareMu.Unlock()
-	return hidden
+	return hidden, nil
 }
+
+// noshareUnread: noshareTold of a page whose read failed with err: one that
+// isn't there has no tags, any other isn't known to be for sharing.
+func noshareUnread(err error) (noshare bool, unread error) {
+	if errors.Is(err, storage.ErrNotExist) {
+		return false, nil
+	}
+	return true, err
+}
+
+// unjudged: why the store couldn't say of slug, which PageNamed refused,
+// whether it is a page's name; nil where it is known to be none (a link or
+// a file on the way). One it can look at now it couldn't a moment ago.
+func unjudged(pages storage.Pages, slug string) error {
+	_, err := pages.Stat(context.Background(), slug)
+	if errors.Is(err, storage.ErrNotExist) || storage.NoPageFile(err) {
+		return nil
+	}
+	return cmp.Or(err, errUnjudged)
+}
+
+// errUnjudged: unjudged's, of a store that answers again.
+var errUnjudged = errors.New("whether it is a page couldn't be told")
 
 // noshareTagged: text's frontmatter has one of tags, in any case.
 func noshareTagged(tags map[string]bool, text string) bool {
@@ -237,11 +269,20 @@ func (pg *Pages) noshareKeptFor(s *people.Settings) bool {
 // their own (user.Under): that set never changes, so nothing is asked
 // again, while the page's place is still read of the settings in effect.
 func (pg *Pages) ShownTo(user access.Asker, sharing bool, slug string, sees func() bool) (seen, hidden bool) {
-	pg.UnderOneSet(user, func(s *people.Settings) {
-		seen = sees()
-		hidden = seen && sharing && pg.noshareIn(s, pg.PageStore(), slug)
-	})
+	seen, hidden, _ = pg.shownTold(user, sharing, slug, sees)
 	return seen, hidden
+}
+
+// shownTold: ShownTo, and where the page is hidden only because it couldn't
+// be read, why (unread, noshareTold's).
+func (pg *Pages) shownTold(user access.Asker, sharing bool, slug string, sees func() bool) (seen, hidden bool, unread error) {
+	pg.UnderOneSet(user, func(s *people.Settings) {
+		seen, hidden, unread = sees(), false, nil
+		if seen && sharing {
+			hidden, unread = pg.noshareTold(s, pg.PageStore(), slug)
+		}
+	})
+	return seen, hidden, unread
 }
 
 // ShownFileTo: ShownTo for the file at rel, its path in the wiki: a .md one
@@ -268,11 +309,19 @@ func (pg *Pages) ShownFileTo(user access.Asker, sharing bool, rel string, sees f
 // sharing. A page they open by its name asks CanSee and sharing mode
 // alone (refusePage), as the wiki's guide is every user's to read.
 func (pg *Pages) HiddenPage(rq *shared.Req, slug string) bool {
+	hidden, _ := pg.HiddenTold(rq, slug)
+	return hidden
+}
+
+// HiddenTold: HiddenPage, and where sharing mode hides a page the user finds
+// only because it couldn't be read, why (unread): it may well be for
+// sharing.
+func (pg *Pages) HiddenTold(rq *shared.Req, slug string) (hidden bool, unread error) {
 	if rq == nil {
-		return false
+		return false, nil
 	}
-	found, hidden := pg.ShownTo(rq.User, rq.Sharing, slug, func() bool { return pg.CanFind(rq.User, slug) })
-	return !found || hidden
+	found, hidden, unread := pg.shownTold(rq.User, rq.Sharing, slug, func() bool { return pg.CanFind(rq.User, slug) })
+	return !found || hidden, unread
 }
 
 // inNoshareFolder: slug is in a folder s says is not for sharing

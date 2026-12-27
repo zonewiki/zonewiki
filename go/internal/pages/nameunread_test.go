@@ -116,6 +116,16 @@ func TestAGuideThatCantBeReadIsNotItsMembersToCommit(t *testing.T) {
 	if cn.MayCommit(bob, "dev/AGENTS.md") {
 		t.Error("with dev shut bob may commit its guide")
 	}
+	// Nor is it known in sharing mode whether dev's page is for sharing.
+	cn.Settings().NoshareTags = map[string]bool{"noshare": true}
+	if hidden, unread := cn.HiddenTold(&shared.Req{User: bob, Sharing: true}, "dev/b"); !hidden || unread == nil {
+		t.Errorf("with dev shut its page in sharing mode: hidden %v, %v", hidden, unread)
+	}
+	// Nor where the store answers again once it is asked why.
+	again := brokenPartWiki(t, "folder", false).PageStore()
+	if noshare, unread := cn.noshareTold(cn.Settings(), again, "dev/b"); !noshare || unread == nil {
+		t.Errorf("with dev shut a moment ago: not for sharing %v, %v", noshare, unread)
+	}
 }
 
 // Where a link is on the way, in a wiki that can be read, the name is
@@ -124,6 +134,10 @@ func TestALinkOnTheWayIsStillTheNamesRefusal(t *testing.T) {
 	cn := brokenPartWiki(t, "folder", false)
 	if err := os.Symlink(t.TempDir(), filepath.Join(cn.Cfg.Data, "dev", "f")); err != nil {
 		t.Fatal(err)
+	}
+	cn.Settings().NoshareTags = map[string]bool{"noshare": true}
+	if hidden, unread := cn.HiddenTold(&shared.Req{User: access.AsUser("bob"), Sharing: true}, "dev/f/x"); !hidden || unread != nil {
+		t.Errorf("a name past a link in sharing mode: hidden %v, %v; want hidden, and known to be no page", hidden, unread)
 	}
 	for _, name := range []string{"folder into", "folder from", "one page of a folder"} {
 		err := nameUnreadAsks(cn)[name](access.AsUser("bob"))

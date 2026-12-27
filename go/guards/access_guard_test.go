@@ -485,6 +485,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/tasks/taskrecords.go walkTasks": 1, // a cache key of every list's mtime
 	}
 	reads := map[string]int{
+		"internal/access/seenpaths.go TaskFileTold":   1, // no task: whether the files of a place whose tasks its asker sees (SeesTasksAt) can be read
 		"internal/access/membership.go SeesTaskFiles": 1, // the task found is asked of user (CanSeeTask)
 		"internal/access/ownerholds.go OwnerHolds":    1, // counts only, for a space's end the wiki asked of user first (spaces: spaceend.go, spaceprivate.go)
 		"internal/access/place.go taskFilesOwner":     1, // whose folder a task's files are in; who sees them is asked of that place (SeesTaskFiles, KeptFolder's callers)
@@ -971,16 +972,17 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 }
 
 // Whether a page is not for sharing is asked with who sees it, as one
-// question of one set of settings: in Pages.ShownTo and ShownFileTo alone,
+// question of one set of settings: in Pages.ShownTo (shownTold) and ShownFileTo alone,
 // which every door goes through. Asked beside CanSee, CanFind or the past's, each of the
 // settings of its moment, a page that the settings before and after a swap
 // both hide could be shown in between.
 func TestNoshareIsAskedWithWhoSees(t *testing.T) {
 	today := map[string]int{
 		"internal/pages/pages.go IsNoshare":                 1, // noshareIn of the settings in effect, for tests: no door asks it
-		"internal/pages/pages.go ShownTo":                   1, // the one question
+		"internal/pages/pages.go shownTold":                 1, // the one question
 		"internal/pages/pages.go ShownFileTo":               2, // the same of a file that is no page's: its folders, and whether there are tags
-		"internal/pages/pages.go noshareIn":                 2, // its folders and its tags
+		"internal/pages/pages.go noshareIn":                 1, // noshareTold without why, for IsNoshare and the tests
+		"internal/pages/pages.go noshareTold":               2, // its folders and its tags
 		"internal/pages/pages.go inNoshareFolder":           1, // its folders
 		"internal/people/configfile.go parseNoshareSetting": 2, // the setting read
 		"internal/people/configfile.go SettingsChange":      4, // the log's line of what changed
@@ -988,9 +990,9 @@ func TestNoshareIsAskedWithWhoSees(t *testing.T) {
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool {
 		x, ok := n.(*ast.SelectorExpr)
-		return ok && slices.Contains([]string{"IsNoshare", "noshareIn", "inNoshareFolder", "NoshareFolder", "NoshareTags"}, x.Sel.Name)
+		return ok && slices.Contains([]string{"IsNoshare", "noshareIn", "noshareTold", "inNoshareFolder", "NoshareFolder", "NoshareTags"}, x.Sel.Name)
 	})
-	holdTo(t, []string{"ShownTo (pages.go)", "ShownFileTo (pages.go)"}, found, today, "whether a page is not for sharing (IsNoshare, noshareIn, inNoshareFolder, and the settings' NoshareFolder and NoshareTags)",
+	holdTo(t, []string{"shownTold (pages.go)", "ShownFileTo (pages.go)"}, found, today, "whether a page is not for sharing (IsNoshare, noshareIn, noshareTold, inNoshareFolder, and the settings' NoshareFolder and NoshareTags)",
 		"Ask HiddenPage, or Pages.ShownTo or ShownFileTo with the door's own question of who sees the page.")
 }
 
@@ -1174,7 +1176,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/pageopsrename.go CheckRename":             1, // asked only once CheckTarget's nameRefusal let the name pass (err == nil)
 		"internal/pages/emptiedspace.go EmptiedSpace":             1, // the home of the asker's own private space (OwnPrivateTop), its name the layout's
 		"internal/pages/pageopsrename.go folderMoveTarget":        3, // after ReadOnly or CanWrite of the same name, the target folder gated by checkFolderPages
-		"internal/pages/pages.go noshareIn":                       1, // no asker: whether a name carries a noshare tag, shown by nothing alone
+		"internal/pages/pages.go noshareTold":                     1, // no asker: whether a name carries a noshare tag, shown by nothing alone
 		"internal/pages/quicknotes.go MoveQuicknote":              1, // after CheckQuicknoteMove's CheckTarget (nameRefusal) let the new name pass
 		"internal/pages/quicknotes.go appendAsked":                2, // after CanWrite of the same name
 		"internal/pages/quicknotes.go freeNoteName":               2, // after CanWrite of the same name

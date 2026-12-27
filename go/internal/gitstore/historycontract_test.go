@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
 )
@@ -388,6 +389,53 @@ func TestGitstoreUnversionedTellsWhatGitIgnores(t *testing.T) {
 		slices.Sort(show)
 		if err != nil || !slices.Equal(show, c.want) {
 			t.Errorf("Unversioned(%+v): %q %v, want %q", c.ask, show, err, c.want)
+		}
+	}
+}
+
+// Git goes past a folder it can't open, and past the files it tracks in one it
+// can list and not go into: a strict ask fails where it goes into it (naming
+// the folder it can't open), any other leaves it out untold; git's other warnings (here of a
+// .gitignore it can't read) are no folder's.
+func TestGitstoreUnversionedStrictNamesAFolderItCantOpen(t *testing.T) {
+	t.Parallel()
+	h, _ := historyGitMake(t, storagetest.Rules(), []storagetest.HistoryStep{
+		{User: "alice", Message: "first", At: time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC), Put: map[string]string{"main/shut/kept.md": "a\n", "ops/listed/kept.md": "a\n"}},
+	}, map[string]string{"main/shut/kept.md": "a changed\n", "ops/listed/kept.md": "a changed\n", "ops/new.md": "x\n", "main/shut/new.md": "x\n", "main/new.md": "x\n", "dev/new.md": "x\n", "dev/.gitignore": "none\n"})
+	root := h.(*Store).root
+	modetest.Unreadable(t, filepath.Join(root, "main", "shut"))
+	modetest.Unreadable(t, filepath.Join(root, "dev", ".gitignore"))
+	modetest.Unreadable(t, filepath.Join(root, "ops", "listed"))
+	if err := os.Chmod(filepath.Join(root, "ops", "listed"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		ask     storage.UnversionedAsk
+		files   []string
+		folders []string
+		entries int
+	}{
+		{storage.UnversionedAsk{In: storage.Under("main"), Strict: true}, []string{"main/new.md"}, []string{"main/shut"}, 2},
+		{storage.UnversionedAsk{In: storage.Under("ops"), Strict: true}, []string{"ops/new.md"}, nil, 1},
+		{storage.UnversionedAsk{In: storage.In("ops"), Strict: true}, []string{"ops/new.md"}, nil, 0},
+		{storage.UnversionedAsk{In: storage.Under("ops")}, []string{"ops/new.md"}, nil, 0},
+		{storage.UnversionedAsk{In: storage.Whole(), Strict: true}, []string{"dev/.gitignore", "dev/new.md", "main/new.md", "ops/new.md"}, []string{"main/shut"}, 3},
+		{storage.UnversionedAsk{In: storage.Under("main")}, []string{"main/new.md"}, nil, 0},
+		{storage.UnversionedAsk{In: storage.In("main"), Strict: true}, []string{"main/new.md"}, nil, 0},
+		{storage.UnversionedAsk{In: storage.Under("dev"), Strict: true}, []string{"dev/.gitignore", "dev/new.md"}, nil, 0},
+	} {
+		got, err := h.Unversioned(t.Context(), c.ask)
+		var files, folders []string
+		entries := 0
+		for _, u := range got {
+			files = append(files, u.Rel)
+		}
+		var sk *storage.Skipped
+		if errors.As(err, &sk) {
+			folders, entries = sk.Folders, len(sk.Entries)
+		}
+		if !slices.Equal(files, c.files) || !slices.Equal(folders, c.folders) || entries != c.entries || (err != nil) != (c.entries > 0) {
+			t.Errorf("Unversioned(%+v): %q, %v; want %q, past %q (%d entries)", c.ask, files, err, c.files, c.folders, c.entries)
 		}
 	}
 }

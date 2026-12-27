@@ -153,7 +153,7 @@ func brokenPastAnswers(cn *Content, user access.Asker) map[string]string {
 	}
 	deleted, err := cn.DeletedPagesFor(&shared.Req{User: user})
 	say("deleted", deleted, err)
-	files, err := cn.UncommittedEntries(user)
+	files, err := cn.UncommittedEntries(user, false)
 	var seen []string
 	for _, f := range files {
 		if cn.CanSeePath(user, f.Filepath) {

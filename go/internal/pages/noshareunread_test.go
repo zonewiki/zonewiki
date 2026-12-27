@@ -14,11 +14,17 @@ import (
 )
 
 // noshareUnreadAsk: whether sharing mode hides notes/plain from alice, by
-// IsNoshare, HiddenPage and the folder's list.
+// IsNoshare, HiddenPage and the folder's list; none of them where it is
+// hidden and HiddenTold doesn't say that it couldn't be read, or the other
+// way round.
 func noshareUnreadAsk(cn *Pages) (noshare, hidden, listed bool) {
 	rq := &shared.Req{User: access.AsUser("alice"), Sharing: true}
 	l, _ := cn.ListFolder(rq, "main/notes", pagefiles.FolderAsk{})
-	return cn.IsNoshare("main/notes/plain"), cn.HiddenPage(rq, "main/notes/plain"), slices.Contains(pastContentSlugsOf(l), "main/notes/plain")
+	hidden, unread := cn.HiddenTold(rq, "main/notes/plain")
+	if hidden != (unread != nil) { // no tag hides it
+		return false, false, false
+	}
+	return cn.IsNoshare("main/notes/plain"), hidden, slices.Contains(pastContentSlugsOf(l), "main/notes/plain")
 }
 
 // A page whose file can't be read (its file, or its folder, unreadable)

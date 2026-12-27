@@ -81,7 +81,7 @@ func TestUncommittedEntriesNameThePagesAsTheyAre(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := map[string][2]string{}
-	entries, err := cn.UncommittedEntries(access.AsUser("alice"))
+	entries, err := cn.UncommittedEntries(access.AsUser("alice"), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestUncommittedEntriesSayAGitFailure(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "main", ".git", "index"), []byte("not an index"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if files, err := cn.UncommittedEntries(access.AsUser("alice")); err == nil {
+	if files, err := cn.UncommittedEntries(access.AsUser("alice"), false); err == nil {
 		t.Errorf("git failed, and UncommittedEntries said %v, no error", files)
 	}
 }
