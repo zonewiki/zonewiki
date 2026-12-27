@@ -1249,7 +1249,7 @@ What git holds stays as it landed; where each space has its repository, a messag
 
 - **A word is read in any case** (`StoreWords`: `Dev/plan` is a word of dev), so it is hidden however it is written.
 - **A word names a place in any way it may be read** (`place.WordReadings`, `storeOrSpace`): as spelled and as its path reads cleaned, `%7E` and `~//` as a user's mark, and an address without its scheme or with other escapes as one in a URL ("zone.example/dev", "%257E/alice/home/x").
-  A user's space they have is known without its `~` too ("alice/journal/x").
+  A user's space they have is known without its `~` too, spelled as it is ("alice/journal/x").
   Whatever stands below a `~/` is somebody's, whether or not the wiki has the user, the space or its repository.
 - **Where the places can't be told, every word with a `/` is hidden from everyone**: the repositories can't be listed, the spaces' files aren't read or their folder can't be listed.
   So is a page of a space the settings have whose repository is missing or can't be opened.
@@ -1269,6 +1269,8 @@ What is shown all the same, and accepted:
   A deleted space's file keeps its name, and one whose file is gone while its folder is there is known by the folder (`UnlistedSpaces`), so the pages of both stay hidden, from everyone.
 - **A space's name in letters that only look like its own** ("ｄｅｖ/plan").
 - **A space's name that ends a path shown** ("main/a/dev"), as it is a page's there, and an address without its scheme in the words a shown name goes on in ("main/x zone.example/dev").
+- **Spellings of a user's space that Zonewiki never writes**: without its `~` and unclean or escaped ("alice//journal/x", "%61lice/journal/x"), a removed user's without it ("ghost/home/x"), and one by the words the manual has for a private space ("private/journal/x").
+- **An address with a letter escaped, right after a sign** ("-%64ev/x") **or in the words a shown name goes on in** ("main/x ~/a%6Cice/home/x").
 
 ### What a message may name as it lands
 
