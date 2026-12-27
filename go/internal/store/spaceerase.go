@@ -233,7 +233,7 @@ func mountAbove(data string, at ...string) error {
 // gitInside: nil where dir, a space's folder in the wiki's (data), holds
 // its history itself, or none; refused, naming where it is, where it is
 // kept elsewhere (history.GitElsewhere), or some of it is, as a clone is
-// refused (cloneOwnObjects): it would stay after its space is said to be
+// refused (OwnObjects): it would stay after its space is said to be
 // deleted.
 func gitInside(data, dir string) error {
 	at, err := history.GitElsewhere(dir)
@@ -244,7 +244,7 @@ func gitInside(data, dir string) error {
 		return fmt.Errorf("the history of the space's folder %s is kept at %s, where it would stay: the space isn't deleted, nothing written; "+
 			"move it back into the space's folder first", dir, at)
 	}
-	if err := cloneOwnObjects(data, gitFolderIn(dir)); err != nil && !errors.Is(err, ErrCloneNotThere) {
+	if err := OwnObjects(data, dir); err != nil && !errors.Is(err, ErrCloneNotThere) {
 		return fmt.Errorf("the history of the space's folder %s isn't all its own, or that can't be told (%w): what is kept elsewhere would stay, "+
 			"the space isn't deleted", dir, err)
 	}

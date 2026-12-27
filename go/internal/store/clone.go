@@ -1,11 +1,12 @@
 // A space's history for git's clone and fetch, as git's smart HTTP
-// protocol (v0, stateless) gives it: the store's two operations behind
-// the door's /git/ routes (CloneRefs, ClonePack) and their refusal
+// protocol (v0, stateless) gives it: the two operations behind the door's
+// /git/ routes (Repo.CloneRefs, Repo.ClonePack) and their refusal
 // (CloneRefused). Only the branch HEAD names and what it reaches leaves
-// the repository (design-9 sections 3, 4 and 6). Who may clone is
-// access's (Access.Clone); this finds the repository, checks it can be
-// served alone and runs git upload-pack. Nothing is written to the
-// repository and no lock is taken: a write never waits for a clone.
+// the repository (design-9 sections 3, 4 and 6). Who may clone is access's
+// (Access.Clone), which repository a key names, and whether it is open,
+// the store's; this checks it can be served alone and runs git
+// upload-pack. Nothing is written to the repository and no lock is taken:
+// a write never waits for a clone.
 
 package store
 
@@ -24,8 +25,17 @@ import (
 	"time"
 
 	"zonewiki/internal/gitrepo"
+	"zonewiki/internal/spacerepo"
 	"zonewiki/internal/storage"
 )
+
+// Repo: spacerepo.Repo, until this file is in its package.
+type Repo struct{ spacerepo.Repo }
+
+// repoError: an error of the package's that is a constant (ErrCloneNotThere).
+type repoError string
+
+func (e repoError) Error() string { return string(e) }
 
 const (
 	// ErrCloneNotThere: the key is no repository of the wiki's (not in
@@ -33,7 +43,7 @@ const (
 	// answers it as a space that isn't there. Nothing was written.
 	//
 	//zone:door
-	ErrCloneNotThere storeError = "no such store to clone"
+	ErrCloneNotThere repoError = "no such store to clone"
 	// ErrCloneRefused: the repository is there but can't be served now
 	// (its HEAD names no branch with a commit, or it borrows objects or
 	// refs from another repository, or what it is can't be read). The
@@ -41,7 +51,7 @@ const (
 	// Nothing was written.
 	//
 	//zone:door
-	ErrCloneRefused storeError = "store can't be cloned now"
+	ErrCloneRefused repoError = "store can't be cloned now"
 	// ErrCloneNotServed: the request of a pack asks what a clone doesn't
 	// serve (a deepen-not, git's --shallow-exclude; a kind of line or a
 	// place of one not served; bytes that are no request). The error
@@ -50,7 +60,7 @@ const (
 	// written.
 	//
 	//zone:door
-	ErrCloneNotServed storeError = "the request asks what a clone doesn't serve"
+	ErrCloneNotServed repoError = "the request asks what a clone doesn't serve"
 )
 
 const (
@@ -62,34 +72,44 @@ const (
 
 // CloneRefs writes to out the answer to GET <key>/info/refs?service=
 // git-upload-pack: the pkt "# service=git-upload-pack", a flush, then
-// git's advertisement of HEAD and its branch only. It gives how many
-// bytes were written; none with ErrCloneNotThere or ErrCloneRefused, nor
-// when git fails before its first byte (the header waits for it).
-func (st *Store) CloneRefs(ctx context.Context, key storage.StoreKey, out io.Writer) (int64, error) {
+// git's advertisement of HEAD and its branch only. key is the space's name
+// in the errors, base the wiki's folder, which the repository must be in.
+// It gives how many bytes were written; none with ErrCloneNotThere or
+// ErrCloneRefused, nor when git fails before its first byte (the header
+// waits for it).
+func (r Repo) CloneRefs(ctx context.Context, key storage.StoreKey, base string, out io.Writer) (int64, error) {
 	head := []byte(pktLine("# service=git-upload-pack\n") + "0000")
-	return st.cloneRun(ctx, key, out, head, gitrepo.Call{Timeout: cloneRefsTimeout}, nil, "--http-backend-info-refs")
+	return r.cloneRun(ctx, key, base, out, head, gitrepo.Call{Timeout: cloneRefsTimeout}, nil, "--http-backend-info-refs")
 }
 
 // ClonePack writes to out git's answer to POST <key>/git-upload-pack,
-// whose body (unpacked, at most the web's body limit) is the client's
-// wants and haves: the pack of what the branch reaches, as git streams
-// it. git is given only what names the branch (cloneRequest,
-// cloneReq.ofBranch): run as it is, it serves a want of any object a
-// hidden ref or none reaches (a blob, a tree, an annotated tag), sends
-// tags along to include-tag, and tells by its answer to a have, a
-// shallow or a deepen-not whether an object or ref is there. Bytes
-// written and errors as CloneRefs.
-func (st *Store) ClonePack(ctx context.Context, key storage.StoreKey, body string, out io.Writer) (int64, error) {
-	req, err := cloneRequest(body)
-	if err != nil {
-		return 0, fmt.Errorf("%w: %q: %w", ErrCloneNotServed, key, err)
-	}
-	return st.cloneRun(ctx, key, out, nil, gitrepo.Call{Timeout: clonePackTimeout}, req)
+// whose body, the client's wants and haves, req is (CloneRequest): the
+// pack of what the branch reaches, as git streams it. git is given only
+// what names the branch (cloneRequest, CloneReq.ofBranch): run as it is,
+// it serves a want of any object a hidden ref or none reaches (a blob, a
+// tree, an annotated tag), sends tags along to include-tag, and tells by
+// its answer to a have, a shallow or a deepen-not whether an object or ref
+// is there. key, base, bytes written and errors as CloneRefs.
+func (r Repo) ClonePack(ctx context.Context, key storage.StoreKey, base string, req *CloneReq, out io.Writer) (int64, error) {
+	return r.cloneRun(ctx, key, base, out, nil, gitrepo.Call{Timeout: clonePackTimeout}, req)
 }
 
-// cloneReq: a v0 upload-pack request read line by line: each pkt-line's
+// CloneRequest: body (unpacked, at most the web's body limit), a pack's
+// request of the space key, read for ClonePack; ErrCloneNotServed where it
+// is none or asks what isn't served. It asks nothing of the repository, so
+// a caller reads the request before it looks key up: a bad one is answered
+// alike whether key is there or not.
+func CloneRequest(key storage.StoreKey, body string) (*CloneReq, error) {
+	req, err := cloneRequest(body)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %q: %w", ErrCloneNotServed, key, err)
+	}
+	return req, nil
+}
+
+// CloneReq: a v0 upload-pack request read line by line: each pkt-line's
 // text, "" for a flush.
-type cloneReq struct{ lines []string }
+type CloneReq struct{ lines []string }
 
 // cloneRequest: body read as a v0 request, an error where it is anything
 // else or asks what isn't served. Before the first flush only want,
@@ -97,8 +117,8 @@ type cloneReq struct{ lines []string }
 // git's answer tells whether a hidden one is there); after it only
 // have, done and flushes. Of a want's capabilities only those of
 // cloneCaps are kept.
-func cloneRequest(body string) (*cloneReq, error) {
-	req, flushed := &cloneReq{}, false
+func cloneRequest(body string) (*CloneReq, error) {
+	req, flushed := &CloneReq{}, false
 	for rest := body; rest != ""; {
 		line, next, err := clonePkt(rest)
 		if err != nil {
@@ -206,7 +226,7 @@ func clonePkt(rest string) (line, next string, err error) {
 // anything else gets git's own refusal, "upload-pack: not our ref
 // <id>", the same for an id that is nowhere. An error where git can't
 // say.
-func (req *cloneReq) ofBranch(ctx context.Context, r gitrepo.Repo, branch string) (body, refusal string, err error) {
+func (req *CloneReq) ofBranch(ctx context.Context, r Repo, branch string) (body, refusal string, err error) {
 	var ids []string
 	for _, l := range req.lines {
 		if f := strings.Fields(l); len(f) > 1 && cloneIsID(f[1]) {
@@ -243,7 +263,7 @@ func cloneIsID(s string) bool {
 // asked of git now: their types (cat-file, which peels nothing), then
 // which of the commits a walk from them that stops at the branch's
 // history doesn't print (rev-list).
-func cloneBranchCommits(ctx context.Context, r gitrepo.Repo, branch string, ids []string) (map[string]bool, error) {
+func cloneBranchCommits(ctx context.Context, r Repo, branch string, ids []string) (map[string]bool, error) {
 	ours := map[string]bool{}
 	if len(ids) == 0 {
 		return ours, nil
@@ -304,15 +324,15 @@ func ClonePackRefused(out io.Writer, why string) error {
 // digits, the four counted, then s).
 func pktLine(s string) string { return fmt.Sprintf("%04x%s", len(s)+4, s) }
 
-// cloneRun: the repository of key checked (cloneRepo), then upload-pack
+// cloneRun: the repository, key's, checked (cloneChecked), then upload-pack
 // run in it with call (and extra, the advertisement's flag), its output
 // copied to out behind head; with req, git is given what of it names
 // the branch, and a want of anything else gets git's refusal without
-// git (cloneReq.ofBranch). A write to out
+// git (CloneReq.ofBranch). A write to out
 // that fails stops git and is the error; so is git failing, or giving
 // nothing.
-func (st *Store) cloneRun(ctx context.Context, key storage.StoreKey, out io.Writer, head []byte, call gitrepo.Call, req *cloneReq, extra ...string) (int64, error) {
-	r, gd, branch, err := st.cloneRepo(ctx, key)
+func (r Repo) cloneRun(ctx context.Context, key storage.StoreKey, base string, out io.Writer, head []byte, call gitrepo.Call, req *CloneReq, extra ...string) (int64, error) {
+	gd, branch, err := r.cloneChecked(ctx, key, base)
 	if err != nil {
 		return 0, err
 	}
@@ -357,7 +377,7 @@ func (st *Store) cloneRun(ctx context.Context, key storage.StoreKey, out io.Writ
 // config that comes after the repository's own, so its own lose; of
 // hideRefs the last entry that matches decides, and ours come last: all
 // of refs/ hidden but the branch (HEAD is never hidden, which is why
-// cloneRepo wants it on the branch). No want but an advertised tip
+// cloneChecked wants it on the branch). No want but an advertised tip
 // (design-9 section 3: allowReachableSHA1InWant counts hidden refs as
 // ours), no partial clone.
 func cloneSettings(branch string) []string {
@@ -378,64 +398,43 @@ func cloneSettings(branch string) []string {
 	return args
 }
 
-// cloneRepo: the repository of key as git runs in it, its git folder
-// (<dir>/.git, absolute: upload-pack enters it from the repository's
-// folder) and the branch its HEAD names. ErrCloneNotThere for a key not
-// among the wiki's repositories (Repositories: an empty table too), the wiki's
-// folder itself, or a folder without .git; ErrCloneRefused, with the
-// cause, where the store table is refused (Repositories' error), the store
-// is closed (closedErr), it borrows (cloneOwnObjects) or HEAD names no branch
-// with a commit (cloneBranch).
-func (st *Store) cloneRepo(ctx context.Context, key storage.StoreKey) (gitrepo.Repo, string, string, error) {
-	repos, err := st.Repositories()
-	if err != nil {
-		return gitrepo.Repo{}, "", "", fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
-	}
-	if why := st.closedErr(key); why != nil {
-		return gitrepo.Repo{}, "", "", fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, why)
-	}
-	dir := ""
-	for _, r := range repos {
-		if r.Key == key && key != "" {
-			dir = r.Dir
-		}
-	}
-	if dir == "" {
-		return gitrepo.Repo{}, "", "", ErrCloneNotThere
-	}
-	base, err := filepath.Abs(st.Cfg.Data)
-	abs, err2 := filepath.Abs(dir)
+// cloneChecked: the repository, key's, found fit to be cloned: its git
+// folder (<dir>/.git, absolute: upload-pack enters it from the
+// repository's folder) and the branch its HEAD names. ErrCloneNotThere for
+// a folder without .git; ErrCloneRefused, with the cause, where it borrows
+// (OwnObjects) or HEAD names no branch with a commit (cloneBranch).
+func (r Repo) cloneChecked(ctx context.Context, key storage.StoreKey, base string) (gd, branch string, err error) {
+	base, err = filepath.Abs(base)
+	abs, err2 := filepath.Abs(r.Dir)
 	if err = errors.Join(err, err2); err != nil {
-		return gitrepo.Repo{}, "", "", fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
+		return "", "", fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
 	}
-	gd := gitFolderIn(abs)
-	if err := cloneOwnObjects(base, gd); err != nil {
+	if err := OwnObjects(base, abs); err != nil {
 		if errors.Is(err, ErrCloneNotThere) {
-			return gitrepo.Repo{}, "", "", err
+			return "", "", err
 		}
-		return gitrepo.Repo{}, "", "", fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
+		return "", "", fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
 	}
-	r := st.repoOf(key).gitRepo().Repo
-	branch, err := cloneBranch(ctx, r)
+	branch, err = cloneBranch(ctx, r)
 	if err != nil {
-		return gitrepo.Repo{}, "", "", fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
+		return "", "", fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
 	}
-	return r, gd, branch, nil
+	return gitFolderIn(abs), branch, nil
 }
 
 // gitFolderIn: the git folder of the repository in dir.
 func gitFolderIn(dir string) string { return filepath.Join(dir, ".git") }
 
-// cloneOwnObjects: nil where the repository of the git folder gd, in a
-// folder in the wiki's (base), holds its own objects and refs
-// (cloneFolders): packed-refs and HEAD no link, objects, refs and
-// reftable (a reftable repository's refs) and everything in them only
-// folders and regular files (cloneOwnTree), no
-// commondir (a linked worktree's), no grafts (git's walks and packs
-// follow a graft's parents) and no alternates. Any error of a
-// look but "not there" (a folder that can't be read) is refused like a
-// borrowing found, never taken as "none".
-func cloneOwnObjects(base, gd string) error {
+// OwnObjects: nil where the repository in the folder dir, in the wiki's
+// (base), holds its own objects and refs (cloneFolders): packed-refs and
+// HEAD no link, objects, refs and reftable (a reftable repository's refs)
+// and everything in them only folders and regular files (cloneOwnTree), no
+// commondir (a linked worktree's), no grafts (git's walks and packs follow
+// a graft's parents) and no alternates. Any error of a look but "not
+// there" (a folder that can't be read) is refused like a borrowing found,
+// never taken as "none"; ErrCloneNotThere where it has no git folder.
+func OwnObjects(base, dir string) error {
+	gd := gitFolderIn(dir)
 	if err := cloneFolders(base, gd); err != nil {
 		return err
 	}
@@ -532,7 +531,7 @@ func cloneFolders(base, gd string) error {
 // branch without a commit, a ref is under the branch's name (only a
 // packed-refs written by hand holds one; hideRefs' "!<branch>" would
 // advertise it), or git can't say. There is no default.
-func cloneBranch(ctx context.Context, r gitrepo.Repo) (string, error) {
+func cloneBranch(ctx context.Context, r Repo) (string, error) {
 	call := gitrepo.Call{Timeout: cloneRefsTimeout}
 	res := r.Run(ctx, call, "symbolic-ref", "-q", "HEAD")
 	ref := strings.TrimSpace(res.Stdout)

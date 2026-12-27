@@ -98,20 +98,20 @@ func TestAnEmptyAlternatesBorrowsNothing(t *testing.T) {
 	must(0, os.MkdirAll(filepath.Dir(at), 0o700))
 	for text, want := range map[string]bool{"": true, "/elsewhere\n": false} {
 		must(0, os.WriteFile(at, []byte(text), 0o600))
-		if err := cloneOwnObjects(st.Cfg.Data, gd); (err == nil) != want {
+		if err := OwnObjects(st.Cfg.Data, filepath.Dir(gd)); (err == nil) != want {
 			t.Errorf("%q: %v", text, err)
 		}
 	}
 	must(0, os.WriteFile(at, nil, 0o600))
 	http := filepath.Join(filepath.Dir(at), "http-alternates")
 	must(0, os.WriteFile(http, []byte("https://elsewhere/\n"), 0o600))
-	if err := cloneOwnObjects(st.Cfg.Data, gd); err == nil {
+	if err := OwnObjects(st.Cfg.Data, filepath.Dir(gd)); err == nil {
 		t.Error("beside an empty one, http-alternates isn't looked at")
 	}
 	must(0, os.Remove(http))
 	must(0, os.Remove(at))
 	must(0, os.Symlink(os.DevNull, at))
-	if err := cloneOwnObjects(st.Cfg.Data, gd); err == nil {
+	if err := OwnObjects(st.Cfg.Data, filepath.Dir(gd)); err == nil {
 		t.Error("a link passes")
 	}
 }
