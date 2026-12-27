@@ -48,32 +48,32 @@ func TestMendHistoryKeepsAPersonsWholeCommit(t *testing.T) {
 		says string // among its words, where it refuses
 	}{
 		// On the way back.
-		{"on a save's lost one", func(h *mendHist) string { h.typed("a"); h.empty("HEAD~1"); return refuses }, "is whole itself"},
+		{"on a save's lost one", func(h *mendHist) string { h.typed("a"); h.empty("HEAD~1"); return refuses }, "isn't Zonewiki's"},
 		{"on a save's lost one, torn", func(h *mendHist) string { h.typed("a"); h.empty("HEAD~1"); h.tear(h.now); return refuses }, ""},
-		{"on a save's lost one, no note", func(h *mendHist) string { h.typed("a"); h.empty("HEAD~1"); h.noNote(); return refuses }, "is whole itself"},
-		{"on a save's without its tree", func(h *mendHist) string { h.typed("a"); h.empty("HEAD~1^{tree}"); return refuses }, "is whole itself"},
-		{"on a person's lost one", func(h *mendHist) string { h.typed("a"); h.typed("b"); h.empty("HEAD~1"); return refuses }, "is whole itself"},
+		{"on a save's lost one, no note", func(h *mendHist) string { h.typed("a"); h.empty("HEAD~1"); h.noNote(); return refuses }, "isn't Zonewiki's"},
+		{"on a save's without its tree", func(h *mendHist) string { h.typed("a"); h.empty("HEAD~1^{tree}"); return refuses }, "isn't Zonewiki's"},
+		{"on a person's lost one", func(h *mendHist) string { h.typed("a"); h.typed("b"); h.empty("HEAD~1"); return refuses }, "isn't Zonewiki's"},
 		{"on a person's without its tree", func(h *mendHist) string {
 			h.typed("a")
 			h.typed("b")
 			h.empty("HEAD~1^{tree}")
 			return refuses
-		}, "is whole itself"},
+		}, "isn't Zonewiki's"},
 		{"on a person's without a text", func(h *mendHist) string {
 			h.typed("a")
 			h.git("rm", "-q", "--cached", "a")
 			h.typed("b")
 			h.empty("HEAD~1:a")
 			return refuses
-		}, "is whole itself"},
+		}, "isn't Zonewiki's"},
 		{"under a save's lost one, on a lost one", func(h *mendHist) string {
 			h.typed("a")
 			h.save(7)
 			h.empty("HEAD", "HEAD~2")
 			return refuses
-		}, "is whole itself"},
-		{"a text of it lost, on a save's lost one", func(h *mendHist) string { h.typed("a"); h.empty("HEAD:a", "HEAD~1"); return made(5) }, ""},
-		{"its tree lost, on a save's lost one", func(h *mendHist) string { h.typed("a"); h.empty("HEAD^{tree}", "HEAD~1"); return made(5) }, ""},
+		}, "isn't Zonewiki's"},
+		{"a text of it lost, on a save's lost one", func(h *mendHist) string { h.typed("a"); h.empty("HEAD:a", "HEAD~1"); return refuses }, "isn't Zonewiki's"},
+		{"its tree lost, on a save's lost one", func(h *mendHist) string { h.typed("a"); h.empty("HEAD^{tree}", "HEAD~1"); return refuses }, "isn't Zonewiki's"},
 		{"between two saves, the branch's file from before", func(h *mendHist) string {
 			h.typed("a")
 			h.save(7)
@@ -86,55 +86,55 @@ func TestMendHistoryKeepsAPersonsWholeCommit(t *testing.T) {
 			h.landings = append(h.landings, SavedLanding{At: h.now + 1, Head: own, Closed: true})
 			h.empty("HEAD~1")
 			return refuses
-		}, "is whole itself"},
+		}, "isn't Zonewiki's"},
 
 		// The one that an amend, a rebase or a reset left.
 		{"amended", func(h *mendHist) string {
-			own := h.typed("a")
+			h.typed("a")
 			h.typed("b", "--amend")
 			h.empty("HEAD^{tree}")
-			return own
-		}, ""},
+			return refuses
+		}, "isn't Zonewiki's"},
 		{"amended, no note", func(h *mendHist) string {
-			own := h.typed("a")
+			h.typed("a")
 			h.typed("b", "--amend")
 			h.empty("HEAD:b")
 			h.noNote()
-			return own
-		}, ""},
-		{"a save's amended", func(h *mendHist) string { h.typed("b", "--amend"); h.empty("HEAD^{tree}"); return made(6) }, ""},
+			return refuses
+		}, "isn't Zonewiki's"},
+		{"a save's amended", func(h *mendHist) string { h.typed("b", "--amend"); h.empty("HEAD^{tree}"); return refuses }, "isn't Zonewiki's"},
 		{"amended twice, both without a text", func(h *mendHist) string {
-			own := h.typed("a")
+			h.typed("a")
 			h.typed("b", "--amend")
 			h.typed("c", "--amend")
 			h.empty("HEAD:b", "HEAD:c")
-			return own
-		}, ""},
+			return refuses
+		}, "isn't Zonewiki's"},
 		{"amended, both without a text", func(h *mendHist) string {
 			h.typed("a")
 			h.typed("b", "--amend")
 			h.empty("HEAD:a", "HEAD:b")
-			return made(6)
-		}, ""},
+			return refuses
+		}, "isn't Zonewiki's"},
 		{"amended and lost, its amended one without a text", func(h *mendHist) string {
 			own := h.typed("a")
 			h.typed("b", "--amend")
 			h.empty("HEAD:b", own)
-			return made(6)
-		}, ""},
+			return refuses
+		}, "isn't Zonewiki's"},
 		{"amended, on a lost one", func(h *mendHist) string {
 			h.typed("a")
 			h.typed("b", "--amend")
 			h.empty("HEAD:b", "HEAD~1")
 			return refuses
-		}, "is whole itself"},
+		}, "isn't Zonewiki's"},
 		{"amended, its line lost", func(h *mendHist) string {
 			h.typed("a")
 			h.typed("b", "--amend")
 			h.empty("HEAD^{tree}")
 			h.logCut(1)
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 		{"amended, its line lost, no note", func(h *mendHist) string {
 			h.typed("a")
 			h.typed("b", "--amend")
@@ -142,7 +142,7 @@ func TestMendHistoryKeepsAPersonsWholeCommit(t *testing.T) {
 			h.logCut(1)
 			h.noNote()
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 		{"amended, its line cut in its words", func(h *mendHist) string {
 			h.typed("a")
 			h.typed("b", "--amend")
@@ -159,34 +159,34 @@ func TestMendHistoryKeepsAPersonsWholeCommit(t *testing.T) {
 			h.git("update-ref", "-m", "rebase (finish): refs/heads/m onto x", "HEAD", h.git("commit-tree", h.git("write-tree"), "-p", made(5), "-m", "a"))
 			h.empty("HEAD:b")
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 		{"reset away before a commit", func(h *mendHist) string {
 			h.typed("a")
 			h.person("reset", "-q", "--soft", made(6))
 			h.typed("b")
 			h.empty("HEAD:b")
-			return made(6)
-		}, ""},
+			return refuses
+		}, "isn't Zonewiki's"},
 
 		// Merged in.
 		{"merged in, the merge without its tree", func(h *mendHist) string {
 			h.merge(h.aside(-900, "HEAD", made(2)))
 			h.empty("HEAD^{tree}")
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 		{"merged in, a save on the merge, both without their trees", func(h *mendHist) string {
 			h.merge(h.aside(-900, "HEAD", made(2)))
 			h.save(7)
 			h.empty("HEAD^{tree}", "HEAD~1^{tree}")
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 		{"merged in without its text, the merge without its tree", func(h *mendHist) string {
 			side := h.typed("a")
 			h.git("reset", "-q", "--hard", made(6))
 			h.merge(side)
 			h.empty("HEAD^{tree}", side+":a")
-			return made(6)
-		}, ""},
+			return refuses
+		}, "isn't Zonewiki's"},
 		{"merged in and lost, the merge without its tree", func(h *mendHist) string {
 			side := h.aside(-900, "HEAD", made(2))
 			h.merge(side)
@@ -199,22 +199,22 @@ func TestMendHistoryKeepsAPersonsWholeCommit(t *testing.T) {
 			h.git("branch", "side", h.aside(-900, "HEAD~1", made(3)))
 			h.typed("a")
 			h.empty("HEAD:a")
-			return made(6)
-		}, ""},
+			return refuses
+		}, "isn't Zonewiki's"},
 		{"from before on another branch, a commit without its text, no note", func(h *mendHist) string {
 			h.git("branch", "side", h.aside(-900, "HEAD~1", made(3)))
 			h.typed("a")
 			h.empty("HEAD:a")
 			h.noNote()
-			return made(6)
-		}, ""},
+			return refuses
+		}, "isn't Zonewiki's"},
 		{"from before on another branch at the place, a commit without its text, no note", func(h *mendHist) string {
 			h.git("branch", "side", h.aside(0, "HEAD~1", made(6)))
 			h.typed("a")
 			h.empty("HEAD:a")
 			h.noNote()
-			return made(6)
-		}, ""},
+			return refuses
+		}, "isn't Zonewiki's"},
 		{"on a broken one, the branch's file old", func(h *mendHist) string {
 			own := h.typed("a")
 			h.git("rm", "-q", "--cached", "a")
@@ -222,7 +222,7 @@ func TestMendHistoryKeepsAPersonsWholeCommit(t *testing.T) {
 			h.empty(own + ":a")
 			mendIndexWrite(h.t, h.ref(), []byte(own+"\n"))
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 		{"rebased onto a newer one, the one it came from lost", func(h *mendHist) string {
 			own := h.typed("a")
 			mendIndexWrite(h.t, filepath.Join(h.r.Dir, "b"), []byte("b\n"))
@@ -320,7 +320,7 @@ func TestMendHistoryKeepsAPersonsWholeCommit(t *testing.T) {
 			own := h.typed("a")
 			h.empty(own+":a", made(5))
 			return refuses
-		}, "as the last save"},
+		}, "isn't Zonewiki's"},
 		{"the last save's own, on a lost one", func(h *mendHist) string { h.open(); h.empty("HEAD~1"); return made(4) }, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -433,7 +433,7 @@ func TestMendHistoryFindsAPersonsCommitByWhatIsLeft(t *testing.T) {
 			h.logCut(2)
 			h.empty("HEAD:b")
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 		{"squashed, the commit's line lost", func(h *mendHist) string {
 			h.typed("a")
 			h.person("reset", "-q", "--soft", made(5))
@@ -441,7 +441,7 @@ func TestMendHistoryFindsAPersonsCommitByWhatIsLeft(t *testing.T) {
 			h.logCut(1)
 			h.empty("HEAD:b")
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 		{"squashed an hour later, the log gone", func(h *mendHist) string {
 			h.typed("a")
 			h.now += 3600
@@ -450,7 +450,7 @@ func TestMendHistoryFindsAPersonsCommitByWhatIsLeft(t *testing.T) {
 			h.remove(h.log())
 			h.empty("HEAD:b")
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 		{"squashed with a save whose line doesn't say what it was on, the log gone", func(h *mendHist) string {
 			h.typed("a")
 			h.save(7)
@@ -461,14 +461,14 @@ func TestMendHistoryFindsAPersonsCommitByWhatIsLeft(t *testing.T) {
 			h.remove(h.log())
 			h.empty("HEAD:b")
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 		{"rebased, its line lost", func(h *mendHist) string {
 			h.typed("a")
 			h.moved(made(5))
 			h.logCut(1)
 			h.empty("HEAD^{tree}")
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 		{"two rebased, their line lost", func(h *mendHist) string {
 			h.typed("a")
 			h.typed("b")
@@ -476,7 +476,7 @@ func TestMendHistoryFindsAPersonsCommitByWhatIsLeft(t *testing.T) {
 			h.logCut(1)
 			h.empty("HEAD^{tree}")
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 		{"rebased, its line and the commit's lost, no note", func(h *mendHist) string {
 			h.typed("a")
 			h.moved(made(6))
@@ -484,7 +484,7 @@ func TestMendHistoryFindsAPersonsCommitByWhatIsLeft(t *testing.T) {
 			h.empty("HEAD^{tree}")
 			h.noNote()
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 		{"rebased, no log, no note", func(h *mendHist) string {
 			h.typed("a")
 			h.moved(made(6))
@@ -492,7 +492,7 @@ func TestMendHistoryFindsAPersonsCommitByWhatIsLeft(t *testing.T) {
 			h.empty("HEAD^{tree}")
 			h.noNote()
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 		{"rebased and a save on it, their lines lost", func(h *mendHist) string {
 			h.typed("a")
 			h.moved(made(5))
@@ -500,7 +500,7 @@ func TestMendHistoryFindsAPersonsCommitByWhatIsLeft(t *testing.T) {
 			h.logCut(2)
 			h.empty("HEAD^{tree}", "HEAD~1^{tree}")
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 		{"amended, two saves on it, their lines lost", func(h *mendHist) string {
 			h.typed("a")
 			own := h.typed("b", "--amend")
@@ -518,16 +518,16 @@ func TestMendHistoryFindsAPersonsCommitByWhatIsLeft(t *testing.T) {
 			h.typed("b")
 			h.logCut(1)
 			h.empty("HEAD:b")
-			return h.last().Made
-		}, ""},
+			return refuses
+		}, "isn't Zonewiki's"},
 		{"none, one on another branch an hour before, the last commit's line lost", func(h *mendHist) string {
 			h.now += 7200
 			h.git("branch", "side", h.aside(-3600, "HEAD", made(4)))
 			h.typed("a")
 			h.logCut(1)
 			h.empty("HEAD:a")
-			return made(6)
-		}, ""},
+			return refuses
+		}, "isn't Zonewiki's"},
 		{"gone back from long before, but found there by an open line", func(h *mendHist) string {
 			h.typed("a")
 			h.opened()
@@ -538,7 +538,7 @@ func TestMendHistoryFindsAPersonsCommitByWhatIsLeft(t *testing.T) {
 			h.logCut(2)
 			h.empty("HEAD:b")
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 
 		// The branch's file an older one.
 		{"gone back from, but found there by an open line", func(h *mendHist) string {
@@ -624,7 +624,7 @@ func TestMendHistoryFindsAPersonsCommitByWhatIsLeft(t *testing.T) {
 			h.empty(one+":a", two+":b")
 			h.oldFile(one)
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 
 		// Its time says nothing of when the cut could take what is under it.
 		{"fetched, days old, on one that is lost, torn", func(h *mendHist) string {
@@ -647,15 +647,15 @@ func TestMendHistoryFindsAPersonsCommitByWhatIsLeft(t *testing.T) {
 			h.person("reset", "-q", "--soft", made(6))
 			h.typed("b")
 			h.empty("HEAD:b")
-			return made(6)
-		}, ""},
+			return refuses
+		}, "isn't Zonewiki's"},
 		{"gone back from and merged in later", func(h *mendHist) string {
 			side := h.typed("a")
 			h.git("reset", "-q", "--hard", made(6))
 			h.merge(side)
 			h.empty("HEAD^{tree}")
 			return refuses
-		}, "beside"},
+		}, "isn't Zonewiki's"},
 		{"gone back from, and gone to again", func(h *mendHist) string {
 			broken := h.typed("a")
 			h.git("reset", "-q", "--hard", made(6))
@@ -665,7 +665,7 @@ func TestMendHistoryFindsAPersonsCommitByWhatIsLeft(t *testing.T) {
 			h.git("reset", "-q", "--hard", broken)
 			h.empty("HEAD:a")
 			return refuses
-		}, "isn't on the way back"},
+		}, "isn't Zonewiki's"},
 		{"gone back from to a save by a rebase, both lost", func(h *mendHist) string {
 			own := h.typed("a")
 			h.git("update-ref", "-m", "rebase (finish): refs/heads/m onto x", "HEAD", made(6))
@@ -687,8 +687,8 @@ func TestMendHistoryFindsAPersonsCommitByWhatIsLeft(t *testing.T) {
 			h.git("branch", "side", h.aside(-900, "HEAD~1", made(6)))
 			h.typed("a")
 			h.empty("HEAD:a", made(6)+"^{tree}")
-			return made(5)
-		}, ""},
+			return refuses
+		}, "isn't Zonewiki's"},
 
 		// Taken for the last save's own, whose line isn't closed.
 		{"in the last save's minute, on a lost one, a file as a save without a commit noted it", func(h *mendHist) string {
@@ -709,7 +709,7 @@ func TestMendHistoryFindsAPersonsCommitByWhatIsLeft(t *testing.T) {
 			h.typed("a")
 			h.empty("HEAD:a")
 			return refuses
-		}, "not known to be as the last save"},
+		}, "isn't Zonewiki's"},
 		{"none, the last save undid the lost one before", func(h *mendHist) string { h.undone(); return made(6) }, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -749,7 +749,7 @@ func TestMendHistoryTakesNoSilentGitForTheSameFiles(t *testing.T) {
 // the ids are SHA-256.
 func TestMendHistoryFindsAPersonsCommitInSHA256(t *testing.T) {
 	for _, old := range []bool{true, false} {
-		h := mendSha256(t)
+		h, says := mendSha256(t), "beside"
 		h.typed("a")
 		if old {
 			h.opened()
@@ -757,12 +757,13 @@ func TestMendHistoryFindsAPersonsCommitInSHA256(t *testing.T) {
 			h.oldFile(h.landings[2].Made)
 		} else {
 			h.person("reset", "-q", "--soft", h.landings[1].Made)
-			h.typed("b")
+			h.save(7)
 			h.logCut(2)
-			h.empty("HEAD:b")
+			h.empty("HEAD")
+			says = "the branch's log ends at"
 		}
 		h.headAt(mendHistStart)
-		h.cantTell("beside")
+		h.cantTell(says)
 	}
 }
 

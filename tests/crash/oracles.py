@@ -283,8 +283,7 @@ def told(repo: Path) -> limits.Told:
     head = re.fullmatch(r"ref: (refs/heads/\S+)\s*", (repo / ".git/HEAD").read_text(errors="replace"))
     if not head or not (log := repo / ".git/logs" / head[1]).is_file():
         return limits.Told(_note_lines(repo))
-    heads = repo / ".git/logs/HEAD"
-    return limits.Told(_note_lines(repo), log.read_bytes(), heads.read_bytes() if heads.is_file() else b"")
+    return limits.Told(_note_lines(repo), log.read_bytes())
 
 
 def _note_lines(repo: Path) -> list[dict]:
@@ -910,8 +909,6 @@ class _Ask:
                 self.accepted[space] = limits.ON_SAVE
             elif limits.given_up_beside(reason, ledger, k, {its: h.head for its, h in self.before.items()}, line, texts_hold):
                 self.accepted[space] = limits.GIVEN_UP
-            elif limits.log_behind(reason, space, ledger, k, before.head, lacked, line, tells, partial(reachable, repo), texts_hold):
-                self.accepted[space] = limits.LOG_BEHIND
             if space in self.accepted:
                 v.met[self.accepted[space]] += 1
             else:

@@ -317,14 +317,12 @@ def test_what_follows_from_a_persons_lost_commit_is_part_of_that_limit(asked):
     sha = subprocess.run(["git", "-C", str(dev), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
     move = {**MOVE, "from": "dev", "to": "main", "pages": {"dev/a.md": "main/a.md"}, "texts": {"main/a.md": FILES["dev/a.md"]}}
     made.record_in(asked.wiki, "dev/a.md", "main/a.md")
-    log = (f"the history in {dev} isn't whole, or that can't be told, and was left as it is (the lost commit {sha} isn't Zonewiki's, or not known to be): "
+    log = (f"the history in {dev} isn't whole, or that can't be told, and was left as it is (the commit {sha}, or what it stands on, is lost, and it isn't Zonewiki's, or not known to be): "
            "saves there may not be committed; torn objects, if any, are in x\n"
            f"A sequence 00ab {made.CANT_TELL.replace('main', 'dev')}\n")
 
     def lose(wiki):
         (dev / ".git/objects" / sha[:2] / sha[2:]).unlink()
-        for log in (dev / ".git/logs/refs/heads").iterdir():        # which no repair goes back past
-            log.write_text(log.read_text().replace("\tcommit (initial): s", "\tpull: Fast-forward"))
         (wiki / "main/a.md").write_text(FILES["dev/a.md"])
 
     verdict = asked(("commit by hand", PERSONS, 1, 2, [], {"sha": sha, "space": "dev", "synced": False}), made.moved(None, [], move, sent=3),

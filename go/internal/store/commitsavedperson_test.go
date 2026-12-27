@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/gitrepo"
 )
 
 // commitSavedByHand: in dev, on a save of its pages p, old and same, a
@@ -30,10 +31,11 @@ func commitSavedByHand(t *testing.T, cut func(m *mendStart, ref string)) (m *men
 	return m, save, own
 }
 
-// A start takes a space back from a person's commit that a cut took, whether
-// git's log shows it or not, and names it; what it had changed lies there as
-// it was, a page deleted too, uncommitted, through a second start. The next
-// save of the page makes two versions: the person's text, then its own.
+// A space whose last commit, a person's, a cut took waits for the admin,
+// whether git's log shows it or not. Put back by hand, as Zonewiki's log says,
+// what that commit had changed lies there as it was, a page deleted too,
+// uncommitted, through a second start. The next save of the page makes two
+// versions: the person's text, then its own.
 func TestCommitSavedLeavesWhatAPersonsLostCommitHad(t *testing.T) {
 	for name, cut := range map[string]func(m *mendStart, ref string){
 		"its line in the log": func(*mendStart, string) {},
@@ -50,11 +52,22 @@ func TestCommitSavedLeavesWhatAPersonsLostCommitHad(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			m, save, own := commitSavedByHand(t, cut)
 			log := m.commitSavedStart()
-			finishSays(t, "the start", log, "went back from ", "commits given up: 1: "+own, "the files are as they were")
+			finishSays(t, "the start", log, "and was left as it is", "update-ref '")
+			ref, id := gitrepo.HeadID(m.path("dev", ""))
+			if id != own && id != "" || m.whole() != "[plans]" {
+				t.Errorf("the start: dev at %s, want it left at %s; the mark names %s", id, own, m.whole())
+			}
+			if id == "" { // the torn file out of .git first
+				if err := os.Rename(m.path("dev", ref), filepath.Join(t.TempDir(), "torn")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			storeGit(t, m.Store, "dev", "update-ref", ref, save)
+			m.commitSavedStart()
 			lies := func(when string) {
 				t.Helper()
 				entries, status := m.commitSavedEntries("dev", save)
-				if m.head("dev") != save || entries != "" || status != "D old.md M p.md ?? new.md" || m.whole() != "[dev plans]" {
+				if m.head("dev") != save || entries != "" || status != "A new.md D old.md M p.md" || m.whole() != "[dev plans]" {
 					t.Errorf("%s: dev at %s, want %s; entries %q, left %q, the mark names %s", when, m.head("dev"), save, entries, status, m.whole())
 				}
 				for file, want := range map[string]string{"p.md": "# typed\n", "new.md": "# new\n", "same.md": "# same\n"} {
@@ -63,7 +76,7 @@ func TestCommitSavedLeavesWhatAPersonsLostCommitHad(t *testing.T) {
 					}
 				}
 			}
-			lies("the start")
+			lies("put back")
 			if err := os.Remove(m.StatePath(bootedName)); err != nil {
 				t.Fatal(err)
 			}
@@ -77,7 +90,7 @@ func TestCommitSavedLeavesWhatAPersonsLostCommitHad(t *testing.T) {
 				t.Fatal(err)
 			}
 			m.commitSavedLand(routedText("dev/p.md", "# after\n"))
-			if entries, status := m.commitSavedEntries("dev", save); strings.Count(entries, " M p.md") != 2 || !strings.HasSuffix(entries, ": Save] M p.md") || status != "D old.md ?? new.md" {
+			if entries, status := m.commitSavedEntries("dev", save); strings.Count(entries, " M p.md") != 2 || !strings.HasSuffix(entries, ": Save] M p.md") || status != "A new.md D old.md" {
 				t.Errorf("a save after it: entries %q, left %q", entries, status)
 			}
 			if was := storeGit(t, m.Store, "dev", "show", "HEAD~1:p.md"); was != "# typed" {

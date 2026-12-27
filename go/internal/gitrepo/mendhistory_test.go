@@ -621,27 +621,26 @@ func TestMendHistoryBesideOtherDamage(t *testing.T) {
 
 // What a branch's file held is told only by its time: from the line's
 // second to a minute after what the landing made, if it made any; before
-// it, where it is torn, what the landing found; after that minute, where it is
-// torn and the landing made one, by the log's end (byPlace). Both sides of each limit.
+// it, where it is torn, what the landing found; after that minute it isn't told. Both sides of each limit.
 func TestMendHistoryAsksWhenTheBranchWasWritten(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
 	open := func(h *mendHist) { h.open(); h.emptySince(1); h.logCut(1) }
 	for _, c := range []struct {
-		name                string
-		do                  func(h *mendHist)
-		before, after, late int // the save gone back to by a file from before the line, from after, and from over a minute after; 0: can't be told
+		name          string
+		do            func(h *mendHist)
+		before, after int // the save gone back to by a file from before the line, and from after; 0: can't be told
 	}{
-		{"torn, made", func(h *mendHist) { h.tear(0) }, 6, 6, 6},
-		{"torn, made and lost", func(h *mendHist) { h.emptySince(1); h.tear(0) }, 5, 5, 5},
+		{"torn, made", func(h *mendHist) { h.tear(0) }, 6, 6},
+		{"torn, made and lost", func(h *mendHist) { h.emptySince(1); h.tear(0) }, 5, 5},
 		{"torn, none made", func(h *mendHist) {
 			h.now += 100
 			h.landings = append(h.landings, SavedLanding{At: h.now, Head: h.last().Made, Closed: true})
 			h.tear(0)
-		}, 6, 0, 0},
-		{"torn, not closed", func(h *mendHist) { open(h); h.tear(0) }, 5, 5, 0},
-		{"whole, not closed", open, 0, 5, 0},
+		}, 6, 0},
+		{"torn, not closed", func(h *mendHist) { open(h); h.tear(0) }, 5, 5},
+		{"whole, not closed", open, 0, 5},
 	} {
-		for since, at := range map[int64]int{-3600: c.before, -1: c.before, 0: c.after, 60: c.after, 61: c.late} {
+		for since, at := range map[int64]int{-3600: c.before, -1: c.before, 0: c.after, 60: c.after, 61: 0} {
 			t.Run(fmt.Sprintf("%s, %d s", c.name, since), func(t *testing.T) {
 				h := whole.copied(t)
 				c.do(h)
@@ -732,7 +731,7 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 		back string // "": can't be told; "found", "made": the last landing's
 	}{
 		{"a commit, no log", func(h *mendHist) { own(h); noLog(h); tear(h) }, ""},
-		{"a commit lost, in the log", func(h *mendHist) { own(h); h.remove(h.object("HEAD")); tear(h) }, made(6)},
+		{"a commit lost, in the log", func(h *mendHist) { own(h); h.remove(h.object("HEAD")); tear(h) }, ""},
 		{"a commit lost, one on it whole, no log", func(h *mendHist) {
 			own(h)
 			own(h)
@@ -788,7 +787,7 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			own(h)
 			h.pack()
 			tear(h)
-		}, "log"},
+		}, ""},
 		{"a pull, packed", func(h *mendHist) {
 			h.now++
 			h.git("update-ref", "-m", "pull: Fast-forward", "HEAD", h.git("commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "own"))
@@ -827,7 +826,7 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			own(h)
 			h.remove(h.object("HEAD"))
 			h.tear(h.now - 2)
-		}, made(6)},
+		}, ""},
 		{"written before, not closed, a commit beside it, no log", func(h *mendHist) { h.open(); beside(h); noLog(h) }, ""},
 		{"written before, not closed, a commit on it, no log", func(h *mendHist) {
 			h.open()
@@ -945,10 +944,10 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			h.empty("HEAD", "HEAD~1")
 			tear(h)
 		}, ""},
-		{"a commit lost, in a cut line of the log", func(h *mendHist) { cutLine(h, 30) }, made(6)},
-		{"a commit lost, in a line of the log cut in its words", func(h *mendHist) { cutLine(h, 5) }, made(6)},
-		{"a commit lost, in a line of the log cut in its id", func(h *mendHist) { cutLine(h, len(lastLine(h))-61) }, made(6)},
-		{"a commit lost, in a line of the log cut in the id before its", func(h *mendHist) { cutLine(h, len(lastLine(h))-20) }, made(6)},
+		{"a commit lost, in a cut line of the log", func(h *mendHist) { cutLine(h, 30) }, ""},
+		{"a commit lost, in a line of the log cut in its words", func(h *mendHist) { cutLine(h, 5) }, ""},
+		{"a commit lost, in a line of the log cut in its id", func(h *mendHist) { cutLine(h, len(lastLine(h))-61) }, ""},
+		{"a commit lost, in a line of the log cut in the id before its", func(h *mendHist) { cutLine(h, len(lastLine(h))-20) }, ""},
 		{"a commit lost, in the log without words behind half a line", func(h *mendHist) {
 			b := mendIndexRead(h.t, h.log())
 			mendIndexWrite(h.t, h.log(), b[:len(b)-3])
@@ -1049,7 +1048,7 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 			own(h)
 			h.empty("HEAD^{tree}")
 			noLog(h)
-		}, made(6)},
+		}, ""},
 		{"not closed and lost, a commit on it whole but for its tree, no log", func(h *mendHist) {
 			h.open()
 			mendIndexWrite(h.t, filepath.Join(h.r.Dir, "n.md"), []byte("n\n"))
@@ -1161,8 +1160,6 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 				h.back(h.last().Head)
 			case "made":
 				h.back(h.last().Made)
-			case "log": // where the branch's log ends
-				h.back(strings.Fields(lastLine(h))[1])
 			default:
 				h.back(c.back)
 			}
@@ -1172,7 +1169,7 @@ func TestMendHistorySeesSomeoneElsesCommit(t *testing.T) {
 
 // A commit is a landing's where it was made up to a minute after its line,
 // where the branch's log shows it, and where git answers for the packs; one made
-// later is somebody's, and kept by the log's end.
+// later is somebody's, and left to the admin.
 func TestMendHistoryOwnCommitsMinute(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
 	made := func(t *testing.T, after int64) (h *mendHist, id string) {
@@ -1185,7 +1182,7 @@ func TestMendHistoryOwnCommitsMinute(t *testing.T) {
 		h.tear(h.last().At)
 		return h, id
 	}
-	for after, back := range map[int64]bool{-1: false, 0: true, 60: true, 61: true} {
+	for after, back := range map[int64]bool{-1: false, 0: true, 60: true, 61: false} {
 		if h, id := made(t, after); back {
 			h.back(id)
 		} else {
@@ -1595,8 +1592,8 @@ func TestMendHistoryAsksForNoReplacedCommit(t *testing.T) {
 }
 
 // What a person did to the branch between two landings, or after the last,
-// is a step of the way back only where the branch's log says that it was made
-// by git commit: else, where it is lost, nothing is touched.
+// is no step of the way back: where it is lost, nothing is touched, whatever the
+// branch's log says of it.
 func TestMendHistoryStopsAtAPersonsCommit(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
 	head := func(h *mendHist) string { return h.git("rev-parse", "HEAD") }
@@ -1613,11 +1610,7 @@ func TestMendHistoryStopsAtAPersonsCommit(t *testing.T) {
 			h := whole.copied(t)
 			do(h)
 			h.empty("HEAD")
-			if name != "another line" { // the branch's log says that it was made on or of the last save's
-				h.back(whole.landings[5].Made)
-			} else {
-				h.cantTell("isn't Zonewiki's")
-			}
+			h.cantTell("isn't Zonewiki's")
 		})
 		for _, open := range []bool{false, true} {
 			between := func(t *testing.T) (h *mendHist, own string) {
@@ -1641,11 +1634,7 @@ func TestMendHistoryStopsAtAPersonsCommit(t *testing.T) {
 				h.emptySince(1)
 				h.empty(own)
 				h.logCut(1)
-				if name != "another line" {
-					h.back(whole.landings[5].Made)
-				} else {
-					h.cantTell("isn't Zonewiki's")
-				}
+				h.cantTell("isn't Zonewiki's")
 			})
 		}
 	}
@@ -1725,6 +1714,20 @@ func TestMendHistoryBesideAnotherGit(t *testing.T) {
 			t.Errorf("the branch written, torn %v: state %d, at %s", torn, state, id)
 		}
 	}
+	// Whole again by the time the way back begins, which then starts at none of
+	// the note's: nothing asks what lies beside, so nothing moves.
+	h = whole.copied(t)
+	m := &historyMend{Repo: h.r, ctx: context.Background(), timeout: time.Minute, stop: func(string) error { return nil }}
+	_, err := m.tornAside()
+	err = errors.Join(err, m.mendable(), m.readBranch(), m.ownCommit())
+	to, given, wayErr := m.wayBack()
+	if err != nil || wayErr != nil || m.landed || to != want {
+		t.Fatalf("the way back to %s, landed %v: %v, %v", to, m.landed, err, wayErr)
+	}
+	was := h.kept()
+	if said, err := m.goBack(to, given); err == nil || h.kept() != was {
+		t.Errorf("it went back, saying %q, %v", said, err)
+	}
 }
 
 // The branch put back is on disk with its folders before the run goes on:
@@ -1758,11 +1761,7 @@ func TestMendHistorySyncsTheBranch(t *testing.T) {
 			t.Error("git update-ref syncs nothing")
 		}
 		mendIndexWrite(t, h.ref(), nil) // a disk that lied
-		if torn {                       // the log ends at the last save's still
-			h.back(h.landings[4].Made)
-		} else {
-			h.cantTell("wasn't written by the last save")
-		}
+		h.cantTell("wasn't written by the last save")
 	}
 }
 

@@ -367,7 +367,7 @@ func TestMendHistoryAtALostHeadOfTheNote(t *testing.T) {
 			if past {
 				h.back(whole.landings[5].Made)
 			} else {
-				h.cantTell("the lost commit " + own + " isn't Zonewiki's, or not known to be")
+				h.cantTell("the commit " + own)
 			}
 		})
 	}
@@ -504,7 +504,7 @@ func TestMendHistoryGoesBackBesideOneGivenUpBefore(t *testing.T) {
 		h := mendPassed(t, whole)
 		old := h.leftOver(100, true)
 		mendIndexWrite(t, h.ref(), []byte(old+"\n"))
-		h.passes(old, whole.landings[4].Made)
+		h.cantTell(old, "isn't Zonewiki's")
 	})
 }
 

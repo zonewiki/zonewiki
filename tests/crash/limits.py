@@ -3,10 +3,8 @@ instead of reporting it. Each is asked with all that is known and says yes only
 within its own words; anything beyond them stays a finding. No limit is added,
 or widened, to silence a finding."""
 
-import hashlib
 import json
 import re
-import zlib
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,7 +22,6 @@ MOVE_LEFT = "putoff-move-left"
 SAVE_PASSED = "design-save-under-persons-lost"
 ON_SAVE = "design-persons-whole-on-save"
 GIVEN_UP = "design-given-up-beside"
-LOG_BEHIND = "design-log-behind"
 EDIT_IN_SAVE = "design-edit-in-saves-commit"
 GIT_HELD = "design-persons-git-held"
 REFUSED_TEXT = "design-refused-text-under-edit"
@@ -34,9 +31,8 @@ LOCK_BOUND = 1.0     # seconds a commit waits for another git's lock (lockBound 
 
 SAID = {
     LAST_HALF_MINUTE: "After a power cut the last half minute's history entries may be gone, never the text a page had last",
-    PERSONS_COMMIT: "a person's commit git didn't sync is lost, or a text in it, and neither a note nor git's branch log is left to show the way back, "
-                    "or that log says a pull, a merge or a reset brought it: the history is left to the admin, /changes fails for its readers, "
-                    "and a move into or out of the space waits",
+    PERSONS_COMMIT: "a person's commit git didn't sync is lost, or a text in it, or only the branch's torn or older file hides it: the history is left to the admin, "
+                    "/changes fails for its readers, and a move into or out of the space waits",
     ON_LOST: "a person's whole commit stands on one the cut lost, and is never given up: the history is left to the admin, /changes fails for its readers, "
              "and a move into or out of the space waits",
     DUE_SYNC: "A restart forgets a due sync: a text committed by itself in one process, written over within 40 s by a later one, then a cut",
@@ -47,10 +43,7 @@ SAID = {
     ON_SAVE: "the cut emptied the branch's file as a person had committed on Zonewiki's last commit, and took their line from the branch's log: "
              "whether theirs is the branch's isn't Zonewiki's to say, and the history is left to the admin, with what follows as above",
     GIVEN_UP: "a whole commit of Zonewiki's that an earlier start gave up, and named, still lies in the repository until git prunes it (two weeks), "
-              "and holds up a way back to the last known place: the history is left to the admin, with what follows as above",
-    LOG_BEHIND: "two cuts, the first of which took the end of git's logs and nothing else, and as the first commit after it a person's, which the second took "
-                "with all the logs had of it: nothing left says that the branch was at the whole commit under it, and the history is left to the admin, "
-                "with what follows as above",
+              "and holds up the way back: the history is left to the admin, with what follows as above",
     EDIT_IN_SAVE: "a person's edit made while a save ran went into the save's commit, and the cut took the edit's file: the saved text lies there "
                   "without its commit until the page's next save, as the note's commit is in the history",
     GIT_HELD: "a write is refused, with nothing changed, as a person's git held the space's index for longer than a save waits (a second) while a text there had to be committed first",
@@ -63,16 +56,17 @@ SAID = {
 }
 
 # A start's reasons for leaving a history (go/internal/gitrepo/mend*.go) that a limit may be. Any other words are a finding.
-_LOST = re.compile(r"the lost commit ([0-9a-f]{40,64}) isn't Zonewiki's, or not known to be")
-_WHOLE = re.compile(r"the commit ([0-9a-f]{40,64}) is whole itself and stands on what is lost; it isn't Zonewiki's, or not known to be")
+_LOST = re.compile(r"the commit ([0-9a-f]{40,64}), or what it stands on, is lost, and it isn't Zonewiki's, or not known to be")
+_STOOD_ON = re.compile(r"the commit ([0-9a-f]{40,64}), on which one that would be given up stands, is lost, so what it stood on can't be told")
 _BESIDE = re.compile(r"someone else's commit ([0-9a-f]{40,64}) (stands on the last save's or beside it|is newer than the last save"
-                     r"|is newer than what is lost, and isn't on the way back|stood on the branch, or beside it, and isn't on the way back)")
+                     r"|stood on the branch, or beside it, and isn't on the way back)")
 _ENDS = re.compile(r"the branch's log ends at ([0-9a-f]{40,64}), which isn't Zonewiki's")
 _TAKEN = re.compile(r"the commit ([0-9a-f]{40,64}) isn't broken itself, and not known to be as the last save made it")
 _STOOD = "stood on the branch, or beside it, and isn't on the way back"
-_NEWER = "is newer than what is lost, and isn't on the way back"
+_ID_LOST = "an id that is lost"
+_CUT_LINE = re.compile(rf"the branch's log ends in a cut line from ([0-9a-f]+) to ([0-9a-f]+|{_ID_LOST}), which isn't Zonewiki's")
 _NO_NOTE = "the branch's file is torn, and no line of a saved note can be read"
-_NOT_BY_HAND = (b"pull", b"merge", b"reset:")       # the log's words for what a repair doesn't go back past
+_NOT_THE_SAVES = ("the branch wasn't written by the last save", "the branch was written after the last save, which made no commit")
 NOTHING_CHANGED = ("Nothing was changed: what this would change couldn't all be read or saved first. "      # MsgNothingChanged in go/internal/wiki/messages.go
                    "Try again, or ask whoever runs this wiki to look at Zonewiki's log.")
 _ASKS = {"save": "/edit/", "move page": "/rename/"}     # the operations met so refused: where each asks
@@ -85,7 +79,6 @@ class Told:
     """What the image has to tell whose a lost commit is, before a start."""
     note: list[dict] = field(default_factory=list)  # the saved note's whole lines
     logged: bytes = b""                             # what the branch's log holds
-    heads: bytes = b""                              # what HEAD's log does
 
 
 def note_lines(text: str) -> list[dict]:
@@ -110,40 +103,50 @@ def persons_commit(reason: str, space: str, ledger: Ledger, k: int, torn: list[t
                    o1_holds: bool) -> str:
     """The commit this is met for, "" where it isn't. reason: why the start
     left this space's history, in the log's words; torn: the space's commits
-    the image doesn't hold whole (oracles.rest), newest first.
+    the image doesn't hold whole (oracles.rest), newest first; line: the history
+    with nothing lost.
 
-    The image has no note and nothing of the branch's log, so nothing shows a
-    way back. The reason names the commit; or it says that the branch's file is
-    torn and no line of a note can be read, and then all that are lost are a
-    person's. The recording says why the newest of Zonewiki's under them has no
-    note (_needs_no_note; line: the history with nothing lost). Or the reason
-    names it, and the branch's log says that a pull, a merge or a reset brought it.
-
-    The image doesn't hold it whole, a person made it in this space, it wasn't
-    synced (git's own way, or the cut came before the sync ended), it was at
-    most AGE old at the cut before op k, and every last text is there. It speaks
-    of this commit alone: whatever else the history lost is asked by itself."""
-    persons, named = _unsynced(ledger, k, space), _LOST.fullmatch(reason)
-    if named and _brought(told.logged, named[1]):
-        its = named[1]
-    elif (named or reason == _NO_NOTE) and not told.note and not told.logged:
-        lost = [sha for sha, at in torn if sha in persons or at + 1 <= ledger.time(k) or _made(ledger, k, space, sha)]
-        shas = [sha for sha, _ in line]
-        under = shas[shas.index(lost[-1]) + 1:] if lost and lost[-1] in shas else []
-        save = next((n for n, sha in enumerate(under) if _zonewikis(ledger, sha)), None)
-        if save is None or not named and not set(lost) <= persons or not _needs_no_note(ledger, k, space, under[save], next(iter(under[save + 1:]), "")):
-            return ""
-        its = named[1] if named else lost[0]
+    It is a person's, made in this space, not synced (git's own way, or the cut
+    came before the sync ended), and at most AGE old at the cut before op k.
+    The reason names it as lost, and the image doesn't hold it whole; or as the
+    end of the branch's log, whole or not, be it by a line cut short (_cut_line).
+    Or the reason names none (_NO_NOTE, _NOT_THE_SAVES), and it is the newest
+    commit made before the cut (_newest_by_hand). Every last text is there. It
+    speaks of this commit alone: whatever else the history lost is asked by
+    itself. Where Zonewiki alone committed it is never met."""
+    persons, lost = _unsynced(ledger, k, space), {sha for sha, _ in torn}
+    if named := _LOST.fullmatch(reason) or _STOOD_ON.fullmatch(reason):
+        its = named[1] if named[1] in lost else ""
+    elif ends := _ENDS.fullmatch(reason):
+        its = ends[1]
+    elif cut := _CUT_LINE.fullmatch(reason):
+        its = _cut_line(cut[1], cut[2], [sha for sha, _ in line])
     else:
+        its = _newest_by_hand(ledger, k, space, persons, lost, line, told) if reason in (_NOT_THE_SAVES if told.note else (_NO_NOTE,)) else ""
+    return its if o1_holds and its in persons else ""
+
+
+def _cut_line(was: str, to: str, line: list[str]) -> str:
+    """The commit of line, made on the one the cut line of the log starts from,
+    by what is left of the two ids; "": none."""
+    return next((sha for sha, under in zip(line, line[1:]) if under.startswith(was) and (to == _ID_LOST or sha.startswith(to))), "")
+
+
+def _newest_by_hand(ledger: Ledger, k: int, space: str, persons: set[str], lost: set[str], line: list[tuple[str, int]], told: Told) -> str:
+    """The newest of line made before op k, where it is one of persons. The
+    newest of Zonewiki's under it is the one the note's last save made, or found
+    there where it made none; or there is no note, the recording says why
+    (_needs_no_note), and only persons' are lost."""
+    made = [sha for sha, at in line if at + 1 <= ledger.time(k) or _made(ledger, k, space, sha)]
+    n = next((n for n, sha in enumerate(made) if _zonewikis(ledger, sha)), None)
+    if not n or made[0] not in persons:
         return ""
-    return its if o1_holds and its in persons and its in {sha for sha, _ in torn} else ""
-
-
-def _brought(logged: bytes, sha: str) -> bool:
-    """Whether the log's last whole line that set the branch to sha is of a
-    pull, a merge or a reset."""
-    to = [line for line in logged.splitlines(True) if line.endswith(b"\n") and line.split(b" ")[1:2] == [sha.encode()]]
-    return bool(to) and to[-1].partition(b"\t")[2].startswith(_NOT_BY_HAND)
+    save, parent = made[n], next(iter(made[n + 1:]), "")
+    if told.note:
+        found = next((its["head"] for its in reversed(told.note) if "head" in its), "")
+        return made[0] if save == (told.note[-1].get("made") or found) else ""
+    known = lost & set(made) <= persons and _needs_no_note(ledger, k, space, save, parent)
+    return made[0] if known else ""
 
 
 def _unsynced(ledger: Ledger, k: int, space: str) -> set[str]:
@@ -195,7 +198,7 @@ def persons_on_lost(reason: str, standing: set[str], o1_holds: bool, persons: se
     another's. One that calls the commit not broken, as the start took it for
     the open last save's, is met only for a person's whole one (whole:
     oracles.persons_whole)."""
-    named = _LOST.fullmatch(reason) or _WHOLE.fullmatch(reason) or _BESIDE.fullmatch(reason)
+    named = _LOST.fullmatch(reason) or _BESIDE.fullmatch(reason)
     if ends := _ENDS.fullmatch(reason):
         named, standing = ends, standing & persons
     if taken := _TAKEN.fullmatch(reason):
@@ -216,60 +219,6 @@ def given_up_beside(reason: str, ledger: Ledger, k: int, heads: dict[str, str], 
     return sha in ledger.given_up(k, heads) or _closed(ledger, sha)
 
 
-def log_behind(reason: str, space: str, ledger: Ledger, k: int, head: str, torn: list[tuple[str, int]], line: list[tuple[str, int]], told: Told,
-               reaches: Callable[[str], tuple[set[str], str]], o1_holds: bool) -> bool:
-    """The run began with the branch at the commit the reason names, a whole
-    history whose log ends before it (_began_behind), as an earlier cut leaves
-    it. All that was made on it (line: the history with nothing lost) was made
-    in the run and is lost; the first of it is a person's that wasn't synced, at
-    most AGE old at the cut before op k, and so the rest is no older. The
-    branch's file gives no commit (head), or a lost one.
-
-    So nothing in the image says that the branch was at that commit: no line
-    of the run's is left in its log, and neither log nor the note names it. Nor
-    did a note that lay there right before the cut: it is synced, so one lost
-    is a fault of its own.
-    reaches: what a commit reaches there, and why it isn't whole
-    (oracles.reachable)."""
-    named, shas = _BESIDE.fullmatch(reason), [sha for sha, _ in line]
-    if not o1_holds or not named or named[2] not in (_STOOD, _NEWER) or (sha := named[1]) not in shas:
-        return False
-    n = shas.index(sha)
-    newer, under = [(its, at) for its, at in line[:n]], shas[n + 1:]
-    if not newer or torn != newer or newer[-1][0] not in _unsynced(ledger, k, space):
-        return False
-    if head and head not in shas[:n] or sha.encode() in told.logged + told.heads or any(sha in its.values() for its in told.note):
-        return False
-    was = state(ledger.log, whole(ledger.log, k))
-    if any(sha.encode() in node.data for name in NOTES if (node := was.get(f"{space}/.git/{name}"))):
-        return False
-    ids, broken = reaches(sha)
-    return not broken and _began_behind(state(ledger.log, whole(ledger.log, 0)), f"{space}/.git", sha, ids, shas[:n], under, told)
-
-
-def _began_behind(base: dict[str, Node], git: str, sha: str, ids: set[str], newer: list[str], under: list[str], told: Told) -> bool:
-    """Whether in base, before any operation, git's branch was at sha with all
-    it reaches (ids) whole, and with none of newer; and its log ended with the
-    whole line to one of under. The image's (told) has no whole line more, and
-    HEAD's log there has all that the base's had. A pack isn't read: what lies
-    in one counts as not whole."""
-    def lies(its: str) -> bool:
-        node = base.get(f"{git}/objects/{its[:2]}/{its[2:]}")
-        try:
-            return node is not None and hashlib.sha1(zlib.decompress(node.data)).hexdigest() == its
-        except zlib.error:
-            return False
-
-    ref = base[f"{git}/HEAD"].data.decode().removeprefix("ref: ").strip() if f"{git}/HEAD" in base else ""
-    branch, log, heads = (base.get(f"{git}/{name}") for name in (ref, f"logs/{ref}", "logs/HEAD"))
-    if not branch or branch.data.decode(errors="replace").strip() != sha or not log or not told.logged.startswith(log.data) or b"\n" in told.logged[len(log.data):]:
-        return False
-    if heads and not told.heads.startswith(heads.data):
-        return False
-    ends = _last_line(log.data).split(b" ")[1:2]
-    return ends in [[its.encode()] for its in under] and all(map(lies, ids)) and not any(f"{git}/objects/{its[:2]}/{its[2:]}" in base for its in newer)
-
-
 def persons_on_save(reason: str, space: str, ledger: Ledger, k: int, head: str, torn: list[tuple[str, int]], line: list[tuple[str, int]], told: Told,
                     o1_holds: bool) -> bool:
     """The commit the reason names is a person's, made in this space, at most
@@ -279,15 +228,11 @@ def persons_on_save(reason: str, space: str, ledger: Ledger, k: int, head: str, 
     took theirs; and the branch's file gives no commit (head). Lost of what was
     made before the cut is at most one commit, Zonewiki's right on theirs, where
     the note's last line is open and the recording has the one that closes it
-    (_closed).
-
-    Or the image has no note, the recording says why that save has none
-    (_needs_no_note), nothing made before the cut is lost, and the whole line
-    to theirs ends HEAD's log."""
+    (_closed)."""
     named, shas = _BESIDE.fullmatch(reason), [sha for sha, _ in line]
     if not named or not o1_holds or head or (sha := named[1]) not in shas or sha not in _late(ledger, k, space):
         return False
-    if bool(told.note) != named[2].startswith("stands on the last save's"):
+    if not told.note or not named[2].startswith("stands on the last save's"):
         return False
     n = shas.index(sha)
     newer, under = [(its, at) for its, at in line[:n]], shas[n + 1:]
@@ -295,8 +240,6 @@ def persons_on_save(reason: str, space: str, ledger: Ledger, k: int, head: str, 
     if torn != newer or not under or not _zonewikis(ledger, under[0]) or _last_line(told.logged).split(b" ")[1:2] != [under[0].encode()]:
         return False
     lost, parent = [its for its, at in newer if at + 1 <= ledger.time(k) or _made(ledger, k, space, its)], under[1] if len(under) > 1 else ""
-    if not told.note:
-        return not lost and _needs_no_note(ledger, k, space, under[0], parent) and _last_line(told.heads).startswith(f"{under[0]} {sha} ".encode())
     last = told.note[-1]
     if lost and not (lost == shas[n - 1:n] and "at" in last and last.get("head") == under[0] and _zonewikis(ledger, lost[0]) and _closed(ledger, lost[0])):
         return False

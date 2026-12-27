@@ -91,19 +91,13 @@ type historyMend struct {
 	broken   []string                // those broken by themselves that beside left out
 	leftBy   []string                // those the branch had gone back from, as its log says, that beside left out
 	onNone   []string                // those left on no ref where the branch's log may have lost its end (onNoRef)
-	sunk     []string                // the landings' and a person's lost ones under the commits given up (broughtIn)
+	sunk     []string                // the landings' under the commits given up (broughtIn)
 	stale    []string                // the broken ones an earlier start gave up (givenUpBefore), which beside leaves out
 	passed   string                  // the last landing's own by the note alone (passOver), which beside leaves out; "": none
 	guess    string                  // the last landing's Made as the log or the branch's file shows it (ownCommit), not the note; "": none
 	lines    []logLine               // the branch's log, as ownCommit read it
 	steps    []backStep              // the way back's
 	landed   bool                    // the way back started at a commit of the note's
-	place    string                  // where the way by the branch's log leads (walk); "": it wasn't taken
-	placeAt  int64                   // since when a commit beside place may be one the branch had
-	ahead    int                     // how many landings the way has not yet passed (prior)
-	byLog    bool                    // a step of the way was the log's, not the note's
-	older    bool                    // the branch's file is from before the commit made by hand at which its log ends (byHand)
-	anyAge   bool                    // a step was taken without a line that shows it: every whole commit beside counts
 	unknown  bool                    // more may have been lost there than is known
 
 	ref     string // refs/heads/…
@@ -125,13 +119,12 @@ type commit struct {
 // where a power cut broke its history, by the saved note's landings (the
 // oldest first; none: only by the commits' own parents), and says what it
 // did, or why it left it ("" where all is whole). Of a whole one it names what
-// the branch's log leads to and the branch hasn't got (offBranchsLog). done: nothing is left to
-// look at again, as it is where the state can't be told, or where the index
-// couldn't be built anew, the commit-graph removed, the branch synced or
-// its log mended.
-// Each git runs for timeout
-// at most. For a start, before anything reads the history or writes there;
-// no file of the working tree is changed.
+// the branch's log leads to and the branch hasn't got (offBranchsLog). done:
+// nothing is left to look at again, as it is where the state can't be told, or
+// where the index couldn't be built anew, the commit-graph removed, the branch
+// synced or its log mended.
+// Each git runs for timeout at most. For a start, before anything reads the
+// history or writes there; no file of the working tree is changed.
 func (r Repo) MendHistory(ctx context.Context, timeout time.Duration, landings []SavedLanding) (state HistoryState, done bool, said string) {
 	return r.mendHistory(ctx, timeout, landings, func(string) error { return nil })
 }
@@ -157,9 +150,13 @@ func joined(said ...string) string {
 	return strings.Join(slices.DeleteFunc(said, func(s string) bool { return s == "" }), "; ")
 }
 
-// cantTell: the log's words for err, and what helps.
+// cantTell: the log's words for err, and what helps; also the last commit the
+// branch's log names, where err doesn't.
 func (m *historyMend) cantTell(err error) string {
-	risk, move := "", ""
+	risk, ends, move := "", "", ""
+	if n := len(m.lines); n > 0 && !strings.Contains(err.Error(), m.lines[n-1].to) {
+		ends = "; the branch's log ends at " + m.lines[n-1].to
+	}
 	if m.loss {
 		risk = ": saves there may not be committed"
 	}
@@ -167,10 +164,10 @@ func (m *historyMend) cantTell(err error) string {
 	if _, err := os.ReadFile(m.path(m.ref)); err == nil && id == "" { // git can't write over a torn one
 		move = fmt.Sprintf("mv %s ELSEWHERE (out of .git), and then ", quoted(m.path(m.ref)))
 	}
-	return fmt.Sprintf("the history in %s isn't whole, or that can't be told, and was left as it is (%v)%s; torn objects, if any, are in %s; "+
+	return fmt.Sprintf("the history in %s isn't whole, or that can't be told, and was left as it is (%v)%s; torn objects, if any, are in %s%s; "+
 		"to look, stop Zonewiki and any git there, then git -C %s fsck --no-reflogs (if git fsck stops at the index, first mv %s ELSEWHERE, out of .git); "+
 		"where it shows that the newest commits are lost, this goes back to a whole one: %sgit -C %s update-ref %s COMMIT",
-		m.Dir, err, risk, m.path(tornFolder), quoted(m.Dir), quoted(m.path("index")), move, quoted(m.Dir), quoted(cmp.Or(m.ref, "HEAD")))
+		m.Dir, err, risk, m.path(tornFolder), ends, quoted(m.Dir), quoted(m.path("index")), move, quoted(m.Dir), quoted(cmp.Or(m.ref, "HEAD")))
 }
 
 // quoted: s as one word for a shell.
@@ -200,7 +197,7 @@ func (m *historyMend) mend() (HistoryState, string, error) {
 		return 0, "", err
 	}
 	to, given, err := m.wayBack()
-	if err == nil {
+	if err == nil && m.landed { // else the branch's commit was whole by then, and nothing is given up
 		err = m.beside(to, given)
 	}
 	if err != nil {
@@ -619,6 +616,7 @@ func (m *historyMend) wayStart() (to string, given []string, err error) {
 	case m.noted(m.id):
 		m.landed = true
 		if err := m.othersInLog(m.last()); err != nil {
+			_, m.loss = m.looked(m.id) // for its words: before isn't asked
 			return "", nil, err
 		}
 		if made := cmp.Or(m.last().Made, m.passed); made != "" && made != m.id {
@@ -631,9 +629,8 @@ func (m *historyMend) wayStart() (to string, given []string, err error) {
 }
 
 // before: the one step back from the commit x, which isn't whole (checked),
-// and x's time: to the commit it amended, else to its parent. Only where Go
-// finds that x, or an object git misses for it, is lost, and where x is a
-// landing's or broken by itself.
+// and x's time: to its parent. Only where Go finds that x, or an object git
+// misses for it, is lost, and where x is a landing's.
 func (m *historyMend) before(x string, checked Result) (to string, at int64, err error) {
 	lost, err := m.lost(checked, x)
 	if err != nil {
@@ -658,34 +655,26 @@ func (m *historyMend) before(x string, checked Result) (to string, at int64, err
 		to, err := m.lastLanding()
 		return to, m.last().At, err
 	}
-	if x == m.id && !m.noted(x) && !m.older { // the start is byHand's, or byPlace's; not where a save's or a later one stands on it
-		return "", 0, notKnown(x)
-	}
-	return m.beforeLost(x)
+	return "", 0, notKnown(x)
 }
 
-// beforeReadable: before of a commit whose own object is there.
+// beforeReadable: before of a commit whose own object is there: a landing's.
 func (m *historyMend) beforeReadable(x string) (to string, at int64, err error) {
 	if !m.made(x) {
-		if err := m.mayGiveUp(x); err != nil {
-			return "", 0, err
-		}
+		return "", 0, notKnown(x)
 	}
 	read := m.ask("cat-file", "-p", x)
 	c := commitHeader(read.Stdout)
-	from := m.amended(x)
-	if from == "" && len(c.parents) > 0 {
-		from = c.parents[0]
-	}
-	if read.Code != 0 || c.at == 0 || from == "" {
+	if read.Code != 0 || c.at == 0 || len(c.parents) == 0 {
 		return "", 0, fmt.Errorf("the commit %s has no parent, or can't be read: %s", x, strings.TrimSpace(read.Stderr))
 	}
-	return from, c.at, nil
+	return c.parents[0], c.at, nil
 }
 
-// notKnown: the way back ends at the lost commit x, which no landing made.
+// notKnown: the way back ends at the commit x, which isn't whole and which no
+// landing made.
 func notKnown(x string) error {
-	return fmt.Errorf("the lost commit %s isn't Zonewiki's, or not known to be", x)
+	return fmt.Errorf("the commit %s, or what it stands on, is lost, and it isn't Zonewiki's, or not known to be", x)
 }
 
 // lastLanding: where the last landing says the branch was, whose file is
@@ -930,8 +919,12 @@ func (m *historyMend) othersCut(l logLine, last SavedLanding) error {
 	return nil
 }
 
-// goBack puts the branch at to, giving the commits given up (moveBranch).
+// goBack puts the branch at to, giving the commits given up (moveBranch). An
+// error for a way that didn't start at the note's (landed): beside wasn't asked.
 func (m *historyMend) goBack(to string, given []string) (said string, err error) {
+	if !m.landed {
+		return "", errors.New("another git wrote the branch meanwhile")
+	}
 	went := fmt.Sprintf("a power cut broke the history in %s: %s went back from %s to %s, its newest whole commit%s; the files are as they were",
 		m.Dir, m.ref, cmp.Or(m.id, "a torn file"), to, m.gaveUp(given))
 	more := ""

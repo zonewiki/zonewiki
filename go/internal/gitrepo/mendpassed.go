@@ -53,11 +53,15 @@ func (m *historyMend) looked(id string) (whole, broken bool) {
 	return false, err == nil && len(lost) > 0
 }
 
+// isWhole: whether the commit id is whole (looked).
+func (m *historyMend) isWhole(id string) bool {
+	whole, _ := m.looked(id)
+	return whole
+}
+
 // givenUpBefore: the commits on last's Head from before its line, broken by
-// themselves,
-// when the branch was at Head: an earlier start gave them up for that, and
-// they lie there still. Were the branch at one after all, the way back from
-// it would lead to Head too, its first parent.
+// themselves: the branch was at Head by then, so an earlier start gave them up
+// for that, and they lie there still.
 func (m *historyMend) givenUpBefore(last SavedLanding) (ids []string) {
 	for _, id := range slices.Sorted(maps.Keys(m.commits)) {
 		c := m.commits[id]

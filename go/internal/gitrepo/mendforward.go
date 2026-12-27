@@ -146,26 +146,3 @@ func newest(ids []string) string {
 	}
 	return strings.Join(ids, " ")
 }
-
-// maybeReset: whether ORIG_HEAD, where a reset leaves the commit it took the
-// branch from, is id, or HEAD's log, from where it first names id on, has
-// anything but switches and commits, or goes to where the branch is now; also
-// where one of them is there and can't be read, or ORIG_HEAD is torn.
-func (m *historyMend) maybeReset(id string) bool {
-	b, err := os.ReadFile(m.path("ORIG_HEAD"))
-	if orig := strings.TrimSpace(string(b)); err == nil && (orig == id || !fullIDRe.MatchString(orig)) || err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return true
-	}
-	b, err = os.ReadFile(m.path("logs", "HEAD"))
-	if err != nil {
-		return !errors.Is(err, fs.ErrNotExist)
-	}
-	lines := logLines(string(b))
-	first := slices.IndexFunc(lines, func(l logLine) bool { return l.to == id || strings.HasSuffix(id, l.from) })
-	if first >= 0 && lines[first].to == id {
-		first++
-	}
-	return first >= 0 && slices.ContainsFunc(lines[first:], func(l logLine) bool {
-		return l.to == m.id || !l.says([]string{"checkout:", "commit:"})
-	})
-}

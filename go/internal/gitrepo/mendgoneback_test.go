@@ -35,14 +35,14 @@ func TestMendHistoryKeepsAPersonsCommitBehindABrokenOne(t *testing.T) {
 			h.now += 5
 			h.again("x")
 			h.empty("HEAD^{tree}", one+"^{tree}")
-		}, "stood on the branch"},
+		}, "isn't Zonewiki's"},
 		{"amended and rebased, both broken", func(h *mendHist) {
 			h.typed("a")
 			one := h.typed("b", "--amend")
 			h.now += 5
 			h.moved(made(5))
 			h.empty("HEAD^{tree}", one+"^{tree}")
-		}, "stood on the branch"},
+		}, "isn't Zonewiki's"},
 		{"rebased, one on it broken and gone back from", func(h *mendHist) {
 			h.typed("a")
 			h.now += 5
@@ -51,7 +51,7 @@ func TestMendHistoryKeepsAPersonsCommitBehindABrokenOne(t *testing.T) {
 			two := h.typed("d")
 			h.person("reset", "-q", "--hard", one)
 			h.empty(one+"^{tree}", two+"^{tree}")
-		}, "stood on the branch"},
+		}, "isn't Zonewiki's"},
 		{"rebased, then amended, the rebased one lost", func(h *mendHist) {
 			h.typed("a")
 			h.moved(made(5))
@@ -59,7 +59,7 @@ func TestMendHistoryKeepsAPersonsCommitBehindABrokenOne(t *testing.T) {
 			h.now += 5
 			h.typed("b", "--amend")
 			h.empty("HEAD^{tree}", one)
-		}, "stood on the branch"},
+		}, "isn't Zonewiki's"},
 		{"rebased, then amended twice, both before lost", func(h *mendHist) {
 			h.typed("a")
 			h.moved(made(5))
@@ -68,7 +68,7 @@ func TestMendHistoryKeepsAPersonsCommitBehindABrokenOne(t *testing.T) {
 			two := h.typed("b", "--amend")
 			h.typed("d", "--amend")
 			h.empty("HEAD^{tree}", one, two)
-		}, "stood on the branch"},
+		}, "isn't Zonewiki's"},
 		{"rebased, gone back from and merged again", func(h *mendHist) {
 			h.typed("a")
 			h.moved(made(5))
@@ -76,7 +76,7 @@ func TestMendHistoryKeepsAPersonsCommitBehindABrokenOne(t *testing.T) {
 			h.person("reset", "-q", "--hard", made(5))
 			h.person("merge", "-q", "--ff-only", one)
 			h.empty("HEAD^{tree}")
-		}, "stood on the branch"},
+		}, "isn't Zonewiki's"},
 		{"rebased twice, the first one's line of the log lost", func(h *mendHist) {
 			h.typed("a")
 			h.now += 5
@@ -86,7 +86,7 @@ func TestMendHistoryKeepsAPersonsCommitBehindABrokenOne(t *testing.T) {
 			h.wrote(h.now)
 			h.withoutLineTo(one)
 			h.empty("HEAD^{tree}", one+"^{tree}")
-		}, "has no line"},
+		}, "isn't Zonewiki's"},
 		{"of an old date, rebased, both lines of the log lost", func(h *mendHist) {
 			h.now -= 1e6
 			h.typed("a")
@@ -95,7 +95,7 @@ func TestMendHistoryKeepsAPersonsCommitBehindABrokenOne(t *testing.T) {
 			h.wrote(h.now)
 			h.logCut(2)
 			h.empty("HEAD^{tree}")
-		}, "stood on the branch"},
+		}, "isn't Zonewiki's"},
 		{"a lost save reverted in an open save's minute", func(h *mendHist) {
 			h.save(7)
 			h.opened()
@@ -109,6 +109,20 @@ func TestMendHistoryKeepsAPersonsCommitBehindABrokenOne(t *testing.T) {
 			h.person("commit", "-q", "--allow-empty", "-m", "a note")
 			h.empty(made(6))
 		}, "as the last save"},
+		{"made on a lost save, then rebased", func(h *mendHist) {
+			one := h.typed("a")
+			h.git("rebase", "-q", "--onto", made(5), made(6))
+			h.wrote(h.now)
+			h.empty("HEAD^{tree}", one+"^{tree}", made(6))
+		}, "isn't Zonewiki's"},
+		{"amended, the log leading round", func(h *mendHist) {
+			one := h.typed("a")
+			two := h.typed("b", "--amend")
+			h.git("update-ref", "-m", "commit (amend): a", "HEAD", one)
+			three := h.typed("d", "--amend")
+			h.wrote(h.now)
+			h.empty(one, two, three+"^{tree}")
+		}, "isn't Zonewiki's"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -132,54 +146,20 @@ func (h *mendHist) withoutLineTo(id string) {
 	mendIndexWrite(h.t, h.log(), []byte(log.String()))
 }
 
-// Asking where a broken commit came from ends, and holds up nothing where all
-// that it was made of is broken or a save's.
-func TestMendHistoryGoesBackPastBrokenOnesOfOnes(t *testing.T) {
-	whole := mendHistRepo(t, 0, 1)
-	made := func(at int) string { return whole.landings[at-1].Made }
-	for _, c := range []struct {
-		name string
-		do   func(h *mendHist)
-		to   int
-	}{
-		{"made on a lost save, then rebased", func(h *mendHist) {
-			one := h.typed("a")
-			h.git("rebase", "-q", "--onto", made(5), made(6))
-			h.wrote(h.now)
-			h.empty("HEAD^{tree}", one+"^{tree}", made(6))
-		}, 5},
-		{"amended, the log leading round", func(h *mendHist) {
-			one := h.typed("a")
-			two := h.typed("b", "--amend")
-			h.git("update-ref", "-m", "commit (amend): a", "HEAD", one)
-			three := h.typed("d", "--amend")
-			h.wrote(h.now)
-			h.empty(one, two, three+"^{tree}")
-		}, 6},
-		{"none known, the note's only line open, one gone back from long before", func(h *mendHist) {
-			h.typed("a")
-			h.now += 3600
-			h.person("reset", "-q", "--hard", made(5))
-			h.landings = nil
-			h.opened()
-			h.tear(h.now + 1)
-		}, 5},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			h := whole.copied(t)
-			c.do(h)
-			state, said := h.mend()
-			if _, id := HeadID(h.path("")); state != HistoryBack || id != made(c.to) {
-				t.Errorf("state %d, at %s, want back at %s: %s", state, id, made(c.to), said)
-			}
-		})
-	}
+// One gone back from long before holds up nothing where the note knows no commit.
+func TestMendHistoryGoesBackBesideOneLeftLongBefore(t *testing.T) {
+	h := mendHistRepo(t, 0, 1)
+	h.typed("a")
+	h.now += 3600
+	h.person("reset", "-q", "--hard", h.landings[4].Made)
+	h.landings = nil
+	h.opened()
+	h.tear(h.now + 1)
+	h.back(h.git("rev-parse", h.last().Head))
 }
 
 // What is left out though it holds up nothing is named: a commit the branch
-// had gone back from before the one given up, however old, and the one passed
-// over where the way back began elsewhere.
+// had gone back from before the one given up, however old.
 func TestMendHistoryNamesWhatTheBranchHadLeft(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
 	made := func(at int) string { return whole.landings[at-1].Made }
@@ -193,8 +173,8 @@ func TestMendHistoryNamesWhatTheBranchHadLeft(t *testing.T) {
 			own := h.typed("a")
 			h.now += 3600
 			h.person("reset", "-q", "--soft", made(5))
-			h.typed("b")
-			h.empty("HEAD:b")
+			h.save(7)
+			h.empty("HEAD")
 			return own
 		}, 5, "goes back from them: "},
 		{"gone back from in two steps", func(h *mendHist) string {
@@ -202,20 +182,10 @@ func TestMendHistoryNamesWhatTheBranchHadLeft(t *testing.T) {
 			h.now += 3600
 			h.person("reset", "-q", "--soft", made(4))
 			h.person("reset", "-q", "--soft", made(6))
-			h.typed("b")
-			h.empty("HEAD:b")
+			h.save(7)
+			h.empty("HEAD")
 			return own
 		}, 6, "goes back from them: "},
-		{"passed over, the branch at a broken one elsewhere, no log", func(h *mendHist) string {
-			h.save(7)
-			h.open()
-			own := h.git("rev-parse", "HEAD")
-			h.person("reset", "-q", "--soft", made(5))
-			h.typed("b")
-			h.remove(h.log())
-			h.empty("HEAD:b")
-			return own
-		}, 5, "commits given up: 3: "},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -266,8 +236,9 @@ func TestMendHistoryNamesNoSaveOfAnotherBranch(t *testing.T) {
 	h.save(7)
 	h.git("checkout", "-q", "m")
 	h.now += 5
-	lost := h.typed("b")
-	h.empty("HEAD:b")
+	h.save(8)
+	lost := h.last().Made
+	h.empty("HEAD")
 	state, said := h.mend()
 	if _, id := HeadID(h.path("")); state != HistoryBack || id != back {
 		t.Errorf("state %d, at %s, want back at %s: %s", state, id, back, said)

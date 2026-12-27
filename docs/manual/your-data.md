@@ -133,8 +133,11 @@ The next start repairs the history by itself in nearly all cases: what lost its 
 
 - If the start can't repair the history, it changes nothing, and the log says what helps.
 - If saves in a space stay uncommitted afterwards, restart Zonewiki.
-- If you had just committed with `git` yourself, that commit may be lost, but its changes are still in the files: commit them again.
-  One that is still there but missing from the history is brought back where that is certain; else Zonewiki's log names it, if one of git's own logs still does.
+- If you had just committed with `git` yourself, that commit may be lost, but its changes are still in the files.
+  The space then waits for the admin: pages open and can be saved, but no save gets a version, and the space's history can't be shown.
+  Zonewiki's log names the commit and the `git` command that puts the history right; then commit your changes again.
+- What was saved while a space waited stays an [uncommitted change](history.md#uncommitted-changes) until you save the page again or commit it.
+- A commit that is still there but missing from the history stays out of it: Zonewiki's log names it, if one of git's own logs still does, with the command that brings it in.
 
 The full rules: [A history a power cut broke](../spec/deployment.md#a-history-a-power-cut-broke).
 

@@ -479,3 +479,59 @@ func TestMendHistoriesNamesAPersonsCommitTheBranchHasnt(t *testing.T) {
 		t.Errorf("a save after it: %v, HEAD %s, want it on %s", err, m.head("dev"), was)
 	}
 }
+
+// A space whose last commit, a person's, is lost waits for the admin: each start
+// says so, and a save there writes its file and gets no commit. Once the admin
+// has put the branch back the next start finds the space whole, and that text
+// lies in its file, uncommitted, until the page is saved again.
+func TestMendHistoriesASpaceWaitsForTheAdmin(t *testing.T) {
+	m := newMendStart(t)
+	if out, err := exec.Command("git", "-C", filepath.Join(m.Cfg.Data, "dev"), "-c", "user.name=a", "-c", "user.email=a@example.org",
+		"commit", "-q", "--allow-empty", "-m", "by hand").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	own := m.head("dev")
+	m.write(m.path("dev", "objects/"+own[:2]+"/"+own[2:]), "")
+	waits := func(when string) {
+		t.Helper()
+		log := m.commitSavedStart()
+		if m.head("dev") != own || m.whole() != "[plans]" {
+			t.Errorf("%s: dev at %s, want %s; the mark names %s", when, m.head("dev"), own, m.whole())
+		}
+		finishSays(t, when, log, "the commit "+own+", or what it stands on, is lost", "update-ref '")
+	}
+	waits("the first start")
+	if _, err := landText(t, m.Store, "dev/p.md", "# after\n"); err == nil {
+		t.Error("a save in the space that waits has its commit")
+	}
+	lies := func(when string) {
+		t.Helper()
+		if b, err := os.ReadFile(filepath.Join(m.Cfg.Data, "dev", "p.md")); err != nil || string(b) != "# after\n" {
+			t.Errorf("%s: the file of the save: %q, %v", when, b, err)
+		}
+	}
+	waits("the second start")
+	lies("the second start")
+	ref, _ := gitrepo.HeadID(m.path("dev", ""))
+	storeGit(t, m.Store, "dev", "update-ref", ref, m.made["dev"][1])
+	if log := m.commitSavedStart(); m.head("dev") != m.made["dev"][1] || m.whole() != "[dev plans]" {
+		t.Errorf("put back: dev at %s, the mark names %s, log %s", m.head("dev"), m.whole(), log)
+	}
+	lies("put back")
+	uncommitted := func(when, want string) {
+		t.Helper()
+		drafts, err := m.Drafts()
+		if _, shown := drafts["dev/p.md"]; err != nil || shown != (want != "") {
+			t.Errorf("%s: the uncommitted files %v, %v", when, drafts, err)
+		}
+		if entry, status := m.commitSavedEntries("dev", m.made["dev"][1]); status != want || (entry == "") != (want != "") {
+			t.Errorf("%s: committed %q, left %q, want %q", when, entry, status, want)
+		}
+	}
+	uncommitted("put back", "M p.md")
+	if _, err := landText(t, m.Store, "dev/p.md", "# after\n"); err != nil {
+		t.Error(err)
+	}
+	uncommitted("saved again", "")
+	lies("saved again")
+}

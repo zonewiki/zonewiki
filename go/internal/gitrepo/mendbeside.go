@@ -36,17 +36,6 @@ func (m *historyMend) alone(id string) (whole, broken bool) {
 	return false, err == nil && len(lost) > 0
 }
 
-// mayGiveUp: an error unless the commit id is broken by itself.
-func (m *historyMend) mayGiveUp(id string) error {
-	switch whole, broken := m.alone(id); {
-	case whole:
-		return fmt.Errorf("the commit %s is whole itself and stands on what is lost; it isn't Zonewiki's, or not known to be", id)
-	case !broken:
-		return fmt.Errorf("whether the commit %s is whole itself can't be told", id)
-	}
-	return nil
-}
-
 // made: whether id is a landing's commit.
 func (m *historyMend) made(id string) bool {
 	return slices.ContainsFunc(m.landings, func(l SavedLanding) bool { return l.Made == id })
@@ -69,15 +58,6 @@ func (m *historyMend) readable(from string) string {
 		if strings.HasSuffix(id, from) {
 			return id
 		}
-	}
-	return ""
-}
-
-// amended: the commit that x was made of by git commit --amend, as the
-// branch's log says; "": none, or it can't be read.
-func (m *historyMend) amended(x string) string {
-	if l, there := m.lineTo(x); there && strings.HasPrefix(l.words, "commit (amend)") {
-		return m.readable(l.from)
 	}
 	return ""
 }
@@ -109,13 +89,12 @@ func (m *historyMend) known() map[string]bool {
 // beside: an error where the branch, taken back to to, would lose a whole
 // commit that no landing made, or may: one that a commit given up brought in
 // (broughtIn), one that stands where the branch may have stood (stoodOn) or
-// on what is lost, whatever its time, or one no older than the last landing
-// (than the commits given up, where the way didn't start at the note's; by the
-// log alone, than the older of both). Not
-// one that the branch had left by then (left), nor one broken by itself, which
-// is named (broken); what stands on that counts. One without a parent, newer
-// than the torn file and the log's end, was never the branch's: git can't write
-// over such a file, so each save tried there begins anew.
+// on what is lost, whatever its time, or one no older than the last landing.
+// Not one that the branch had left by then (left), nor one broken by itself,
+// which is named (broken); what stands on that counts. One without a parent,
+// newer than the torn file and the log's end, was never the branch's: git can't
+// write over such a file, so each save tried there begins anew. Only for a way
+// that started at the note's (landed).
 func (m *historyMend) beside(to string, given []string) error {
 	kept := m.under(to)
 	if err := m.asSaved(to, kept, given); err != nil {
@@ -126,11 +105,7 @@ func (m *historyMend) beside(to string, given []string) error {
 		return err
 	}
 	gone := m.goneBackFrom(kept)
-	known := m.known()
-	if m.anyAge { // broughtIn may have said so only now
-		known, m.place, m.placeAt = nil, to, 0
-	}
-	b := &besideWay{m, kept, brought, known, m.left(to), m.stoodOn(to), m.unloggedSince()}
+	b := &besideWay{m, kept, brought, m.known(), m.left(to), m.stoodOn(to)}
 	for _, id := range slices.Concat(given, m.stale) {
 		b.kept[id] = true // named among those given up
 	}
@@ -138,7 +113,7 @@ func (m *historyMend) beside(to string, given []string) error {
 	for again := true; again; { // what stands on a broken one counts too
 		again = false
 		for _, id := range ids {
-			if b.kept[id] || id == m.passed || m.made(id) || !b.counts(id) {
+			if b.kept[id] || m.made(id) || !b.counts(id) {
 				continue
 			}
 			broken, err := b.leaveOut(id)
@@ -152,19 +127,15 @@ func (m *historyMend) beside(to string, given []string) error {
 	return nil
 }
 
-// nameLeft: those of gone (goneBackFrom), the commit passed over, and those that
-// would be on no ref (onNoRef), that nothing names yet: they hold up nothing,
-// but one may hold the only copy of what a commit given up said, or have been
-// the branch's.
+// nameLeft: those of gone (goneBackFrom) and those that would be on no ref
+// (onNoRef), that nothing names yet: they hold up nothing, but one may hold the
+// only copy of what a commit given up said, or have been the branch's.
 func (b *besideWay) nameLeft(gone []string) {
 	m := b.m
 	for _, id := range gone {
 		if !b.kept[id] && !m.made(id) {
 			m.leftBy = append(m.leftBy, id)
 		}
-	}
-	if m.passed != "" && !b.kept[m.passed] {
-		m.stale = append(m.stale, m.passed)
 	}
 	if m.logShort() {
 		m.onNone = b.onNoRef()
@@ -178,7 +149,7 @@ func (b *besideWay) nameLeft(gone []string) {
 func (b *besideWay) onNoRef() (ids []string) {
 	m, on := b.m, b.m.onRefs()
 	for _, id := range slices.Sorted(maps.Keys(m.commits)) {
-		if !b.kept[id] && !on[id] && !m.made(id) && id != m.passed && !slices.Contains(m.leftBy, id) {
+		if !b.kept[id] && !on[id] && !m.made(id) && !slices.Contains(m.leftBy, id) {
 			ids = append(ids, id)
 		}
 	}
@@ -224,7 +195,6 @@ type besideWay struct {
 	known   map[string]bool // the note's
 	left    map[string]bool // gone back from
 	on      map[string]bool // stoodOn, and those broken beside
-	since   int64
 }
 
 // counts: whether the commit id may have been the branch's.
@@ -237,7 +207,7 @@ func (b *besideWay) counts(id string) bool {
 	case b.known[id]:
 		return false
 	}
-	return c.at >= b.since || slices.ContainsFunc(c.parents, onLost)
+	return c.at >= b.m.last().At || slices.ContainsFunc(c.parents, onLost)
 }
 
 // leaveOut leaves out the commit id, which counts, to be named; an error
@@ -254,11 +224,7 @@ func (b *besideWay) leaveOut(id string) (broken bool, err error) {
 	}
 	whole, broken := m.alone(id)
 	if whole {
-		since := m.since()
-		if m.landed {
-			since = m.last().At
-		}
-		return false, m.stopsAt(id, c.at >= since && !b.brought[id])
+		return false, m.stopsAt(id, c.at >= m.last().At && !b.brought[id])
 	} else if !broken {
 		return false, fmt.Errorf("whether someone else's commit %s, beside the way back, is whole itself can't be told", id)
 	}
@@ -271,70 +237,18 @@ func (b *besideWay) leaveOut(id string) (broken bool, err error) {
 func (m *historyMend) stopsAt(id string, newer bool) error {
 	where := "stood on the branch, or beside it, and isn't on the way back"
 	switch on := m.commits[id].parents; {
-	case m.landed && slices.ContainsFunc(on, func(p string) bool { return p == m.last().Head || p == m.last().Made || p == m.passed }):
+	case slices.ContainsFunc(on, func(p string) bool { return p == m.last().Head || p == m.last().Made || p == m.passed }):
 		where = "stands on the last save's or beside it"
-	case m.landed && newer:
-		where = "is newer than the last save"
 	case newer:
-		where = "is newer than what is lost, and isn't on the way back"
+		where = "is newer than the last save"
 	}
 	return fmt.Errorf("someone else's commit %s %s", id, where)
 }
 
-// since: from when on a commit beside may be one the branch had.
-func (m *historyMend) since() int64 {
-	if m.place != "" {
-		return m.placeAt
-	}
-	if m.landed {
-		return m.last().At
-	}
-	var at []int64
-	for _, s := range m.steps {
-		at = append(at, s.at)
-	}
-	if len(at) == 0 {
-		return 0
-	}
-	return slices.Min(at)
-}
-
-// unloggedSince: since, but where the branch's log may have lost its end and
-// the note doesn't say where the branch was after that (landed): from the
-// log's last line on, or as long before what is lost as a cut reaches; from a
-// minute before a torn or an older file's time, where that is earlier: a clock
-// set back may have dated the last commit so. No log at all: from the last
-// landing on.
-func (m *historyMend) unloggedSince() int64 {
-	since := m.since()
-	switch {
-	case m.landed || !m.logShort():
-		return since
-	case len(m.lines) > 0:
-		end := m.lines[len(m.lines)-1].at
-		since = min(since, max(since-lostSpan, end))
-		if (m.torn || m.older) && m.written.Unix() < end {
-			since = min(since, m.written.Unix()-landingTakes)
-		}
-		return since
-	case len(m.landings) > 0:
-		return min(since, m.last().At)
-	}
-	return since - lostSpan
-}
-
 // lastLeft: where the last landing left the branch, and found it: the
-// branch's file may be an older one. None where the branch's log is whole and
-// shows how the branch went on from there to a commit that isn't the note's.
-// An error where its commit is lost and it doesn't say where it found it.
+// branch's file may be an older one. An error where its commit is lost and it doesn't say where it found it.
 func (m *historyMend) lastLeft() ([]string, error) {
-	if len(m.landings) == 0 {
-		return nil, nil
-	}
 	last := m.last()
-	if _, there := m.lineTo(cmp.Or(last.Made, last.Head)); there && !m.landed && !m.logShort() {
-		return nil, nil
-	}
 	if _, there := m.commits[last.Made]; !there && last.Made != "" && last.Head == "" {
 		return nil, fmt.Errorf("the last save's commit %s is lost, and its line doesn't say on what it stood, so that can't be told", last.Made)
 	}
@@ -350,7 +264,7 @@ func (m *historyMend) lastLogged() (ids []string) {
 		return nil
 	}
 	end := m.lines[len(m.lines)-1]
-	if m.landed && m.notedSince(end.to) {
+	if m.notedSince(end.to) {
 		return nil
 	}
 	for _, l := range m.lines {
@@ -379,21 +293,14 @@ func (m *historyMend) notedSince(id string) bool {
 }
 
 // stoodOn: the commits on which any other, however old, may have been the
-// branch's: the last landing's and the one passed over (not where a whole log
-// shows how the branch went on from there), those given up that
-// no landing made, and where neither the note nor the log says from where the
+// branch's: the last landing's and the one passed over, those given up that no
+// landing made, and where neither the note nor the log says from where the
 // branch came to one given up, the one under that: an amend may have left it.
-// And the one the way by the log leads to (walk); where the file is torn or
-// older, also what to, where the way ends, stands on: a lost line may have been
-// an amend, whatever its date. By the note's way only where the file was
-// written since.
+// Where the file is torn and was written since, also what to, where the way
+// ends, stands on: a lost line may have been an amend, whatever its date.
 func (m *historyMend) stoodOn(to string) map[string]bool {
-	on := map[string]bool{}
-	if m.landed || len(m.landings) > 0 && m.logShort() {
-		on[m.last().Head], on[m.last().Made], on[m.passed] = true, true, true
-	}
-	on[m.place] = true
-	if (m.torn || m.older) && (m.place != "" || m.writtenSince()) {
+	on := map[string]bool{m.last().Head: true, m.last().Made: true, m.passed: true}
+	if m.torn && m.writtenSince() {
 		for _, p := range m.commits[to].parents {
 			on[p] = true
 		}
@@ -416,7 +323,7 @@ func (m *historyMend) stoodOn(to string) map[string]bool {
 // both the last landing's and the log's last line: by something neither tells.
 func (m *historyMend) writtenSince() bool {
 	written := m.written.Unix()
-	return (len(m.landings) == 0 || written > m.last().At) &&
+	return written > m.last().At &&
 		(len(m.lines) == 0 || written > m.lines[len(m.lines)-1].at)
 }
 
@@ -433,7 +340,7 @@ func (m *historyMend) lastWritten() int64 {
 // logShort: whether the branch's log may have lost its end: it doesn't end
 // at the branch's id, or has no whole line for a commit given up.
 func (m *historyMend) logShort() bool {
-	return m.torn || m.anyAge || len(m.lines) == 0 || m.lines[len(m.lines)-1].to != m.id
+	return m.torn || len(m.lines) == 0 || m.lines[len(m.lines)-1].to != m.id
 }
 
 // left: the commits that the branch's log names only before its last line to
@@ -494,15 +401,14 @@ func (m *historyMend) cameFrom(x string, given []string) (from []string, err err
 // broughtTo: the lines of the branch's log that brought it to x (of a SHA-256
 // id its end is enough), but for a reset to x, which gives up by itself what
 // it leaves. None where a landing made x, or x is "". An error where the log
-// goes on from x and no line before that says how the branch got there, but
-// where every whole commit counts anyway (anyAge).
+// goes on from x and no line before that says how the branch got there.
 func (m *historyMend) broughtTo(x string) (lines []logLine, err error) {
 	if x == "" || slices.ContainsFunc(m.landings, func(l SavedLanding) bool { return l.Made != "" && strings.HasSuffix(l.Made, x) }) {
 		return nil, nil
 	}
 	there := false
 	for i, l := range m.lines {
-		if !there && i > 0 && !m.anyAge && strings.HasSuffix(x, l.from) {
+		if !there && i > 0 && strings.HasSuffix(x, l.from) {
 			return nil, fmt.Errorf("the branch's log has no line that says how it came to %s", x)
 		}
 		if !strings.HasSuffix(l.to, x) {
@@ -521,9 +427,9 @@ func (m *historyMend) broughtTo(x string) (lines []logLine, err error) {
 // their parents, those the branch came from (cameFrom), and those it was last
 // known to be at (lastLeft, lastLogged), with what they stand on and came
 // from in turn: a rebase may have left one that is broken too. A landing's among
-// them is given up as well, whole or not, and so named (sunk), as is a person's
-// lost one, where it is known on what it was made (madeOn); an error
-// where that of a lost one isn't known.
+// them is given up as well, whole or not, and so named (sunk); an error where
+// one that no landing made is lost, or a landing's whose line doesn't say what
+// it stood on.
 func (m *historyMend) broughtIn(kept map[string]bool, given []string) (map[string]bool, error) {
 	last, err := m.lastLeft()
 	if err != nil {
@@ -544,7 +450,9 @@ func (m *historyMend) broughtIn(kept map[string]bool, given []string) (map[strin
 			continue
 		}
 		brought[id] = true
-		m.sinkSave(id)
+		if m.made(id) {
+			m.sunk = append(m.sunk, id)
+		}
 		if c, there := m.commits[id]; there {
 			from, err := m.cameFrom(id, given)
 			if err != nil {
@@ -553,41 +461,11 @@ func (m *historyMend) broughtIn(kept map[string]bool, given []string) (map[strin
 			next = slices.Concat(next, c.parents, from)
 		} else if i := slices.IndexFunc(m.landings, func(l SavedLanding) bool { return l.Made == id && l.Head != "" }); i >= 0 {
 			next = append(next, m.landings[i].Head)
-		} else if on := m.madeOn(id); on != "" {
-			m.sunk = append(m.sunk, id)
-			next = append(next, on)
 		} else {
 			return nil, fmt.Errorf("the commit %s, on which one that would be given up stands, is lost, so what it stood on can't be told", id)
 		}
 	}
 	return brought, nil
-}
-
-// sinkSave: a landing's commit id is given up with the ones on it (sunk). Not
-// where the way didn't start at the note's and another ref has it still: it may
-// be that branch's.
-func (m *historyMend) sinkSave(id string) {
-	if m.made(id) && (m.landed || !m.onRefs()[id]) {
-		m.sunk = append(m.sunk, id)
-	}
-}
-
-// madeOn: what the lost commit id was made on by hand, by the last line of the
-// branch's log to it, where that is whole; without such a line, where the branch
-// was last known to be before (placeBefore). "": not known, or id isn't known
-// to be lost.
-func (m *historyMend) madeOn(id string) string {
-	if lost, err := m.lost(Result{}, id); err != nil || len(lost) == 0 {
-		return ""
-	}
-	line, there := m.lineTo(id)
-	switch {
-	case there && line.says([]string{"commit:"}):
-		return m.wholeFrom(line)
-	case !there:
-		return m.placeBefore(id, m.prior(id))
-	}
-	return ""
 }
 
 // asSaved: an error where a commit that was only taken for the last landing's,
