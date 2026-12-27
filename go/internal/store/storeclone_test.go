@@ -4,10 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"slices"
-	"strings"
 	"testing"
 
 	"zonewiki/internal/storage"
@@ -18,35 +15,8 @@ import (
 func cloneStore(t *testing.T) (st *Store, main *repo) {
 	t.Helper()
 	st, main, _ = perRepoStore(t, true)
-	cloneGit(t, main.dir(), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "second")
+	makeRepoGit(t, main.dir(), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "second")
 	return st, main
-}
-
-// cloneGit: git run in dir with the test's own config left out, its
-// output trimmed; the test fails where git does.
-func cloneGit(t *testing.T, dir string, args ...string) string {
-	t.Helper()
-	cmd := exec.Command("git", args...)
-	cmd.Dir, cmd.Env = dir, cloneClientEnv()
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("git %v in %s: %v\n%s", args, dir, err, out)
-	}
-	return strings.TrimSpace(string(out))
-}
-
-// cloneClientEnv: the environment of a git the test runs, without the
-// user's config, a namespace or asking for a password, and without git's
-// automatic maintenance: git 2.56 starts it detached after a commit, and
-// its repack in the store's repository (joinBesideCommit's commits)
-// raced the tests' own upkeep.
-func cloneClientEnv() []string {
-	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
-		return strings.HasPrefix(kv, "GIT_NAMESPACE=") || strings.HasPrefix(kv, "GIT_CONFIG_")
-	})
-	return append(env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_TERMINAL_PROMPT=0",
-		"GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=maintenance.auto", "GIT_CONFIG_VALUE_0=false",
-		"GIT_CONFIG_KEY_1=gc.auto", "GIT_CONFIG_VALUE_1=0")
 }
 
 // cloneRefusedBoth: both operations of key refused with want, nothing

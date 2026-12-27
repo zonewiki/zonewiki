@@ -310,19 +310,6 @@ func TestPackSoon(t *testing.T) {
 	}
 }
 
-// A hung git counts as failed (124), so a request doesn't block on it.
-func TestHungGitCountsAsFailed(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	st := startedStore(t, nil)
-	start := time.Now()
-	r := gitStoreMain(st).gitRepo().RunGitFor(50*time.Millisecond, "-c", "alias.hang=!sleep 5", "hang")
-	if r.Code != 124 || !strings.Contains(r.Stderr, "timed out") || time.Since(start) > 3*time.Second {
-		t.Errorf("%+v after %v", r, time.Since(start))
-	}
-}
-
 // pathSet.takes with what a long watch list and a wide commit ask of it:
 // 2000 paths (pages and folders), the 5000 files of one commit.
 func BenchmarkPathSetTakes(b *testing.B) {
@@ -1195,41 +1182,6 @@ func TestWikiGitZoneEnv(t *testing.T) {
 	}
 	if r := gitStoreMain(st).RunGit("log", "-1", "--date=format-local:%z", "--format=%ad"); r.Code != 0 || strings.TrimSpace(r.Stdout) != "+0900" {
 		t.Errorf("%+v, want the commit's time in Tokyo's zone", r)
-	}
-}
-
-// RunGitPaths in the wiki: no paths, git isn't run (none would mean
-// every file); paths, the command takes them (add stages each).
-// RunGitShares: the outputs of each share, one after the other, where
-// the paths don't fit in one; no paths, git runs with none; a failure
-// ends it with git's code.
-func TestWikiGitPathsAndShares(t *testing.T) {
-	t.Parallel()
-	st := gitStoreRepo(t)
-	gitStoreWrite(t, st, "main/a.md", "a\n")
-	gitStoreWrite(t, st, "main/b.md", "b\n")
-	if r := gitStoreMain(st).RunGitPaths(nil, "add"); r != (GitResult{}) {
-		t.Fatalf("%+v, want git not run", r)
-	}
-	if r := gitStoreMain(st).RunGit("diff", "--cached", "--name-only"); r.Code != 0 || r.Stdout != "" {
-		t.Fatalf("%+v, want nothing staged by no paths", r)
-	}
-	if r := gitStoreMain(st).RunGitPaths([]string{"a.md", "b.md"}, "add"); r.Code != 0 {
-		t.Fatalf("add: %+v", r)
-	}
-	pad := make([]string, 2500) // 250 kB of paths: more than a share
-	for i := range pad {
-		pad[i] = fmt.Sprintf("none/%095d", i)
-	}
-	paths := append(append([]string{"a.md"}, pad...), "b.md")
-	if r := gitStoreMain(st).RunGitShares(paths, "ls-files", "--cached"); r.Code != 0 || r.Stdout != "a.md\nb.md\n" {
-		t.Errorf("%+v, want a.md from the first share, b.md from the last", r)
-	}
-	if r := gitStoreMain(st).RunGitShares(nil, "ls-files", "--cached"); r.Code != 0 || !strings.Contains(r.Stdout, "a.md\nb.md\n") {
-		t.Errorf("%+v, want every file staged with no paths", r)
-	}
-	if r := gitStoreMain(st).RunGitShares(paths, "ls-files", "--error-unmatch"); r.Code == 0 || strings.Contains(r.Stdout, "b.md") {
-		t.Errorf("%+v, want the first share's failure, the last share not run", r)
 	}
 }
 

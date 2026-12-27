@@ -18,7 +18,7 @@ func packStepsRepo(t *testing.T) (*Store, *repo) {
 	st, _, dev := perRepoStore(t, true)
 	st.Cfg.Sync = true
 	for i := range 2 {
-		cloneGit(t, dev.dir(), "repack", "-q")
+		makeRepoGit(t, dev.dir(), "repack", "-q")
 		joinBesideCommit(t, st, dev, i)
 	}
 	return st, dev
@@ -34,8 +34,8 @@ func joinBesideCommit(t *testing.T, st *Store, r *repo, i int) {
 	if err := os.WriteFile(filepath.Join(r.dir(), name), []byte(strings.Repeat(name+"\n", 50)), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	cloneGit(t, r.dir(), "add", name)
-	cloneGit(t, r.dir(), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", name)
+	makeRepoGit(t, r.dir(), "add", name)
+	makeRepoGit(t, r.dir(), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", name)
 }
 
 // packStepsPacks: r's packs.

@@ -22,7 +22,7 @@ func adoptedHeadSpace(t *testing.T, pages ...string) (*Store, []string) {
 			t.Fatal(err)
 		}
 	}
-	shas := strings.Fields(cloneGit(t, st.repoOf("dev").dir(), "rev-list", "--reverse", "HEAD"))
+	shas := strings.Fields(makeRepoGit(t, st.repoOf("dev").dir(), "rev-list", "--reverse", "HEAD"))
 	if len(shas) != len(pages)+1 {
 		t.Fatalf("%d commits, want %d", len(shas), len(pages)+1)
 	}
@@ -38,7 +38,7 @@ func TestAdoptedHeadOnlyTheAdoptsOwn(t *testing.T) {
 	t.Parallel()
 	st, shas := adoptedHeadSpace(t, "a", "b")
 	one, alone := adoptedHeadSpace(t, "a")
-	cloneGit(t, one.repoOf("dev").dir(), "update-ref", "HEAD", alone[0])
+	makeRepoGit(t, one.repoOf("dev").dir(), "update-ref", "HEAD", alone[0])
 	grafted, ids := adoptedHeadSpace(t, "a", "b")
 	info := filepath.Join(grafted.repoOf("dev").dir(), ".git", "info")
 	if err := errors.Join(os.MkdirAll(info, 0o700), os.WriteFile(filepath.Join(info, "grafts"), []byte(ids[2]+" "+ids[0]+"\n"), 0o600)); err != nil {
@@ -74,7 +74,7 @@ func TestAdoptedHeadOnlyTheAdoptsOwn(t *testing.T) {
 // second; it fails where a plain git isn't fooled by it.
 func adoptedHeadForgeGraph(t *testing.T, at string, ids []string) {
 	t.Helper()
-	cloneGit(t, at, "commit-graph", "write", "--reachable")
+	makeRepoGit(t, at, "commit-graph", "write", "--reachable")
 	file := filepath.Join(at, ".git", "objects", "info", "commit-graph")
 	b, err := os.ReadFile(file)
 	if err != nil {
@@ -93,7 +93,7 @@ func adoptedHeadForgeGraph(t *testing.T, at string, ids []string) {
 	if err := errors.Join(os.Remove(file), os.WriteFile(file, b, 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	if got := cloneGit(t, at, "rev-list", "--parents", "--max-count=1", "HEAD"); got != ids[2]+" "+ids[0] {
+	if got := makeRepoGit(t, at, "rev-list", "--parents", "--max-count=1", "HEAD"); got != ids[2]+" "+ids[0] {
 		t.Fatalf("a plain git reads %s, want the forged parent %s", got, ids[0])
 	}
 }
@@ -125,15 +125,15 @@ func TestAdoptedHeadAsksTheFiles(t *testing.T) {
 			return errors.Join(os.Rename(p, at+"-a"), os.Symlink(at+"-a", p))
 		}, []string{"a.md changed"}},
 		"changed, hid": {func(at string) error {
-			cloneGit(t, at, "update-index", "--assume-unchanged", "a.md")
+			makeRepoGit(t, at, "update-index", "--assume-unchanged", "a.md")
 			return os.WriteFile(filepath.Join(at, "a.md"), []byte("A\n"), 0o600)
 		}, []string{"a.md changed"}},
 		"its tree gone": {func(at string) error {
-			id := strings.TrimSpace(cloneGit(t, at, "rev-parse", "HEAD^{tree}"))
+			id := strings.TrimSpace(makeRepoGit(t, at, "rev-parse", "HEAD^{tree}"))
 			return os.Rename(filepath.Join(at, ".git", "objects", id[:2], id[2:]), at+"-tree")
 		}, []string{"last commit can't be read whole"}},
 		"its tree replaced": {func(at string) error {
-			cloneGit(t, at, "replace", "HEAD^{tree}", "HEAD^^{tree}")
+			makeRepoGit(t, at, "replace", "HEAD^{tree}", "HEAD^^{tree}")
 			return os.Remove(filepath.Join(at, "crlf.md"))
 		}, []string{"crlf.md missing"}},
 	} {
@@ -146,9 +146,9 @@ func TestAdoptedHeadAsksTheFiles(t *testing.T) {
 				}
 			}
 			for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "x"}, {"config", "filter.x.clean", "tr a-z A-Z"}, {"config", "filter.x.smudge", "false"}, {"config", "core.autocrlf", "true"}} {
-				cloneGit(t, at, args...)
+				makeRepoGit(t, at, args...)
 			}
-			sha := strings.TrimSpace(cloneGit(t, at, "rev-parse", "HEAD"))
+			sha := strings.TrimSpace(makeRepoGit(t, at, "rev-parse", "HEAD"))
 			if err := c.change(at); err != nil {
 				t.Fatal(err)
 			}
