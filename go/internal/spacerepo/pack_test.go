@@ -197,6 +197,8 @@ func TestPackNowSteps(t *testing.T) {
 		{"many packs", 5, 1000, "", packSynced, "repack, sync, lock (6, all loose), prune-packed, unlock (6, none loose), " +
 			"lock (6, none loose), unlock (6, none loose), pack-objects, sync, " +
 			"lock (7, none loose), prune-packed, unlock (1, none loose), commit-graph", ""},
+		{"many packs, no join", 5, 0, "pack-objects", packSynced, "repack, sync, lock (6, all loose), prune-packed, unlock (6, none loose), " +
+			"lock (6, none loose), unlock (6, none loose), pack-objects, commit-graph", "failing on purpose"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := packRepo(t, c.packs)
@@ -273,6 +275,7 @@ func TestJoinPacksSteps(t *testing.T) {
 // A prune has the commit lock from before its first git to after its last,
 // the commit-graph's; a step that fails is no prune, and lets the lock go.
 // No .git is nothing to prune; one that can't be looked at is a failure.
+// What nothing reached for less than gitrepo.PruneAfter stays.
 func TestPruneNowSteps(t *testing.T) {
 	for _, c := range []struct {
 		name, fails, git string // git: what became of .git
@@ -287,7 +290,10 @@ func TestPruneNowSteps(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := packRepo(t, 1)
-			old := strings.TrimSpace(r.RunGitIn(time.Minute, "nothing reaches this\n", "hash-object", "-w", "--stdin").Stdout)
+			blob := func(text string) string {
+				return strings.TrimSpace(r.RunGitIn(time.Minute, text, "hash-object", "-w", "--stdin").Stdout)
+			}
+			old, young := blob("nothing reaches this\n"), blob("nor this, since today\n")
 			then := time.Now().Add(-gitrepo.PruneAfter - 7*24*time.Hour)
 			git := filepath.Join(r.Dir, ".git")
 			if err := os.Chtimes(filepath.Join(git, "objects", old[:2], old[2:]), then, then); err != nil {
@@ -326,6 +332,9 @@ func TestPruneNowSteps(t *testing.T) {
 			}
 			if gone := r.RunGit("cat-file", "-e", old).Code != 0; gone != c.gone {
 				t.Errorf("the old object gone: %v, want %v", gone, c.gone)
+			}
+			if young == "" || r.RunGit("cat-file", "-e", young).Code != 0 {
+				t.Errorf("the young object %q is gone", young)
 			}
 		})
 	}
