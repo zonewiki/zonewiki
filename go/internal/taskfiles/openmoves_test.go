@@ -104,10 +104,14 @@ func TestOpenMovesAskedOncePerRead(t *testing.T) {
 func TestOpenMoves4b1NeverToldReadsOnce(t *testing.T) {
 	for _, fail := range []error{refusal.Refuse("an intent can't be read"), errors.New("the sequences can't be listed")} {
 		f := newStore(t, "alice")
-		for rel, body := range map[string]string{"main/_tasks/tasks.json": `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`, "~/alice/home/_tasks/tasks.json": `[{"id":"x","title":"X moved"}]`} {
+		for rel, body := range map[string]string{"main/_tasks/tasks.json": `[{"id":"a","title":"A"},{"id":"x","title":"X"}]`, "~/alice/home/_tasks/tasks.json": `[{"id":"x","title":"X moved"}]`,
+			"main/_tasks/closed.json": `[{"id":"y","title":"Y","closed_at":"2026-06-01T10:00:00"}]`, "~/alice/home/_tasks/closed.json": `[{"id":"y","title":"Y moved","closed_at":"2026-06-01T10:00:00"}]`} {
 			f.put(t, rel, body)
 		}
 		f.OpenMoves = func() ([]OpenMove, error) { return nil, fail }
+		if n := f.CountClosedInYear(asker.User("alice"), "2026", func(*Task) bool { return true }); n != 1 {
+			t.Errorf("%v: the Closed view has y %d times, want once", fail, n)
+		}
 		n := 0
 		for _, tk := range f.Every() {
 			if tk.ID == "x" {

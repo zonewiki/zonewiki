@@ -355,3 +355,69 @@ func TestAWriteWhileAClosedTaskWaitsLooksInTheSameOrder(t *testing.T) {
 		})
 	}
 }
+
+// A closed task in two files of its owner (a write that stopped between
+// them) is in the Closed view once, its newer copy, in that copy's year
+// alone, and the list, its page and its count agree on it; All has it once
+// too. Of two copies as new as each other the one in closed.json. The same
+// id in two owners' files is two tasks.
+func TestAClosedTaskInTwoFilesIsInItsYearOnce(t *testing.T) {
+	const month, march, december = "main/_tasks/closed.json", "main/_tasks/closed-2026-03.json", "main/_tasks/closed-2025-12.json"
+	copyOf := func(title, closedAt, changedAt string) string {
+		return `[{"id":"x","title":"` + title + `","closed_at":"` + closedAt + `","history":[{"at":"` + changedAt + `","event":"done"}]}]`
+	}
+	for name, c := range map[string]struct {
+		files map[string]string
+		want  map[string][]string // the titles in each year's view
+		all   int
+	}{
+		"closed.json's newer": {map[string]string{month: copyOf("new", "2026-03-02T10:00:00", "2026-06-01T10:00:00"), march: copyOf("old", "2026-03-02T10:00:00", "2026-03-02T10:00:00")},
+			map[string][]string{"2026": {"new"}, "2025": {}}, 1},
+		"the archive's newer, closed earlier": {map[string]string{month: copyOf("old", "2026-06-01T10:00:00", "2026-06-01T10:00:00"), march: copyOf("new", "2026-03-02T10:00:00", "2026-06-02T10:00:00")},
+			map[string][]string{"2026": {"new"}, "2025": {}}, 1},
+		"as new as each other": {map[string]string{month: copyOf("month", "2026-03-02T10:00:00", "2026-03-02T10:00:00"), march: copyOf("march", "2026-03-02T10:00:00", "2026-03-02T10:00:00")},
+			map[string][]string{"2026": {"month"}, "2025": {}}, 1},
+		"closed again this year": {map[string]string{month: copyOf("new", "2026-06-01T10:00:00", "2026-06-01T10:00:00"), december: copyOf("old", "2025-12-02T10:00:00", "2025-12-02T10:00:00")},
+			map[string][]string{"2026": {"new"}, "2025": {}}, 1},
+		"last year's in both": {map[string]string{month: copyOf("month", "2025-12-02T10:00:00", "2025-12-02T10:00:00"), december: copyOf("december", "2025-12-02T10:00:00", "2025-12-02T10:00:00")},
+			map[string][]string{"2026": {}, "2025": {"month"}}, 1},
+		"two lists' archives": {map[string]string{"main/_tasks/lists/ahead/closed-2026-03.json": copyOf("old", "2026-03-02T10:00:00", "2026-03-02T10:00:00"), "main/_tasks/lists/board/closed-2026-03.json": copyOf("new", "2026-03-02T10:00:00", "2026-03-03T10:00:00")},
+			map[string][]string{"2026": {"new"}, "2025": {}}, 1},
+		"two owners": {map[string]string{month: copyOf("shared", "2026-06-02T10:00:00", "2026-06-02T10:00:00"), "~/alice/home/_tasks/closed-2026-03.json": copyOf("hers", "2026-03-02T10:00:00", "2026-03-02T10:00:00")},
+			map[string][]string{"2026": {"shared", "hers"}, "2025": {}}, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newStore(t, "alice")
+			for rel, text := range c.files {
+				f.put(t, rel, text)
+			}
+			alice, every := asker.User("alice"), func(*Task) bool { return true }
+			titles := func(tasks []*Task) []string {
+				out := []string{}
+				for _, x := range tasks {
+					out = append(out, x.Title)
+				}
+				return out
+			}
+			for year, want := range c.want {
+				if got := titles(f.ClosedInYear(alice, year)); !slices.Equal(got, want) {
+					t.Errorf("%s: ClosedInYear %q, want %q", year, got, want)
+				}
+				if page, total := f.ClosedPage(alice, year, every, 5, ""); !slices.Equal(titles(page), want) || total != len(want) {
+					t.Errorf("%s: ClosedPage %q of %d, want %q", year, titles(page), total, want)
+				}
+				if n := f.CountClosedInYear(alice, year, every); n != len(want) {
+					t.Errorf("%s: CountClosedInYear %d, want %d", year, n, len(want))
+				}
+				if old := func(x *Task) bool { return x.Title == "old" }; f.CountClosedInYear(alice, year, old) != 0 {
+					t.Errorf("%s: a filter that takes the older copy alone counts it", year)
+				} else if page, total := f.ClosedPage(alice, year, old, 5, ""); len(page)+total != 0 {
+					t.Errorf("%s: a filter that takes the older copy alone shows it", year)
+				}
+			}
+			if got := f.All(alice); len(got) != c.all {
+				t.Errorf("All: %q, want %d", titles(got), c.all)
+			}
+		})
+	}
+}

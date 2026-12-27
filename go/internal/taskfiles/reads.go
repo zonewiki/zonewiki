@@ -121,11 +121,16 @@ func (s *Store) Open(user asker.Asker) []*Task {
 	return s.readOpen(user)
 }
 
-// All: every task user sees, archived ones too, one snapshot.
+// All: every task user sees, archived ones too, one snapshot; each task of
+// an owner once, its newer copy, whichever two of its files have it (unique,
+// oneOfTwo).
 func (s *Store) All(user asker.Asker) []*Task {
 	s.readLock()
 	defer s.readUnlock()
-	return s.onceEach(slices.Concat(s.readOpen(user), s.readClosed(user), s.readArchived(user, s.Owners(user))))
+	open, closed := oneOfTwo(s.readOpen(user), eachOwner(s.Owners(user), func(o Owner) []*Task {
+		return unique(append(s.closedOf(user, o), s.archivedOf(user, o)...), s.listedOf(o))
+	}))
+	return s.onceEach(append(open, closed...))
 }
 
 // Every: every task of every owner (Task.Owner says whose), for what keeps
@@ -331,30 +336,6 @@ func (s *Store) IDsLocked() (map[string]bool, error) {
 		ids[strings.ToLower(t.ID)] = true
 	}
 	return ids, nil
-}
-
-// ClosedInYear: the Closed view of one year, of the tasks user sees
-// (this year's view takes tasks without a usable date too).
-func (s *Store) ClosedInYear(user asker.Asker, year string) []*Task {
-	current := s.CurrentYear()
-	s.readLock()
-	// The current file (this month's, and what has no usable date) and the
-	// year's archives.
-	tasks := s.readClosed(user)
-	tasks = append(tasks, eachOwner(s.Owners(user), func(o Owner) []*Task {
-		l := s.readFiles(user, o, func(dir string) ([]string, error) {
-			return slices.DeleteFunc(s.archivesIn(dir), func(p string) bool { return archiveYear(p) != year }), nil
-		})
-		return l
-	})...)
-	s.readUnlock()
-	out := []*Task{}
-	for _, t := range tasks {
-		if year == current && pastYearOf(t, current) == "" || year != current && ClosedYear(t) == year {
-			out = append(out, t)
-		}
-	}
-	return out
 }
 
 // ClosedYears: the years with closed tasks user sees that in takes,

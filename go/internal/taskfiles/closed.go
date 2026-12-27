@@ -9,7 +9,6 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
-	"sort"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
@@ -165,7 +164,8 @@ func (s *Store) RecentClosed(user asker.Asker, keep func(*Task) bool) []*Task {
 
 // lookAt shows fn each task of the file at path, owner's, without copying
 // what the cache keeps: a look-alike of the task whose lists and texts are
-// the cache's own, so fn only reads it (and keeps none of it). Without
+// the cache's own, so fn only reads it (and keeps none of it past the
+// readers' lock). Without
 // the old copies an open move took to another file, as ReadLenient.
 func (s *Store) lookAt(path string, owner Owner, fn func(*Task)) {
 	tasks, _, ok := s.peekFile(path)
@@ -180,64 +180,75 @@ func (s *Store) lookAt(path string, owner Owner, fn func(*Task)) {
 	}
 }
 
+// closedOfYear: the closed tasks of a year user sees, each task of an owner
+// once, looked at without a copy (lookAt: only read them, under the readers'
+// lock): what the Closed view lists, pages and counts. Of a task in two of
+// the files read (closed.json, which this year's view and an earlier one's
+// both read, and the year's archives) the newer copy alone counts, in its
+// own year (unique); of two as new as each other closed.json's, which every
+// year's view reads. A copy in another year's archive isn't looked for: that
+// would read every archive for one year's view.
+func (s *Store) closedOfYear(user asker.Asker, year string) []*Task {
+	current := s.CurrentYear()
+	tasks := s.onceEach(eachOwner(s.Owners(user), func(o Owner) []*Task {
+		var kept, archived []*Task
+		two := s.twice(user, o)
+		for _, d := range s.dirs(user, o) {
+			s.lookAt(closedIn(d), o, func(t *Task) {
+				if !openNewer(two, closedIn(d), t) {
+					kept = append(kept, t)
+				}
+			})
+			for _, p := range s.archivesIn(d) {
+				if archiveYear(p) == year {
+					s.lookAt(p, o, func(t *Task) { archived = append(archived, t) })
+				}
+			}
+		}
+		return unique(append(kept, archived...), s.listedOf(o))
+	}))
+	return slices.DeleteFunc(tasks, func(t *Task) bool {
+		if year == current {
+			return pastYearOf(t, current) != ""
+		}
+		return ClosedYear(t) != year
+	})
+}
+
+// ClosedInYear: the Closed view of one year, of the tasks user sees
+// (this year's view takes tasks without a usable date too), as copies.
+func (s *Store) ClosedInYear(user asker.Asker, year string) []*Task {
+	s.readLock()
+	defer s.readUnlock()
+	out := []*Task{}
+	for _, t := range s.closedOfYear(user, year) {
+		out = append(out, t.Clone())
+	}
+	return out
+}
+
 // ClosedPage: the Closed view of one year as it shows it: of the closed
 // tasks user sees that keep takes, the latest closed first, the first limit
 // (and as many more as it takes to have the task must among them, "" for
 // none), as copies; and how many there are in all. keep looks at each task
-// without a copy (lookAt), so a year's closed tasks are looked through and
-// a page of them is copied: the view of a team's year is tens of megabytes
-// of tasks, and it shows fifty.
-//
-//zone:complex 18
+// without a copy (closedOfYear), so a year's closed tasks are looked through
+// and a page of them is copied: the view of a team's year is tens of
+// megabytes of tasks, and it shows fifty.
 func (s *Store) ClosedPage(user asker.Asker, year string, keep func(*Task) bool, limit int, must string) (page []*Task, total int) {
-	current := s.CurrentYear()
-	type found struct {
-		closedAt, id, path string
-		owner              Owner
-	}
-	var all []found
 	s.readLock()
 	defer s.readUnlock()
-	for _, o := range s.Owners(user) {
-		two := s.twice(user, o)
-		for _, d := range s.dirs(user, o) {
-			files := []string{closedIn(d)}
-			for _, p := range s.archivesIn(d) {
-				if archiveYear(p) == year {
-					files = append(files, p)
-				}
-			}
-			for _, p := range files {
-				s.lookAt(p, o, func(t *Task) {
-					if !openNewer(two, p, t) && (year == current && pastYearOf(t, current) == "" || year != current && ClosedYear(t) == year) && keep(t) {
-						all = append(all, found{t.ClosedAt, t.ID, p, o})
-					}
-				})
-			}
-		}
-	}
-	sort.SliceStable(all, func(i, j int) bool {
-		return cmp.Or(cmp.Compare(all[j].closedAt, all[i].closedAt), cmp.Compare(all[i].id, all[j].id)) < 0
+	all := slices.DeleteFunc(s.closedOfYear(user, year), func(t *Task) bool { return !keep(t) })
+	slices.SortStableFunc(all, func(a, b *Task) int {
+		return cmp.Or(cmp.Compare(b.ClosedAt, a.ClosedAt), cmp.Compare(a.ID, b.ID))
 	})
-	seen := map[string]bool{}
-	unique := all[:0]
-	for _, f := range all {
-		if !seen[f.id] {
-			seen[f.id] = true
-			unique = append(unique, f)
-		}
-	}
-	all = unique
 	if must != "" {
-		if i := slices.IndexFunc(all, func(f found) bool { return f.id == must }); i >= limit {
+		if i := slices.IndexFunc(all, func(t *Task) bool { return t.ID == must }); i >= limit {
 			limit = i + 1
 		}
 	}
 	page = []*Task{}
-	for _, f := range all[:min(limit, len(all))] {
-		if t := s.TaskIn(f.path, f.id, f.owner); t != nil {
-			page = append(page, t)
-		}
+	for _, t := range all[:min(limit, len(all))] {
+		page = append(page, t.Clone())
 	}
 	return page, len(all)
 }
@@ -277,30 +288,14 @@ func IsArchive(path string) bool { return archiveNameRE.MatchString(filepath.Bas
 
 // CountClosedInYear: how many of the closed tasks of a year user sees in
 // takes (the Closed link's number, asked for after every write): counted
-// by looking, without a copy of a year's tasks.
+// by looking, without a copy of a year's tasks (closedOfYear).
 func (s *Store) CountClosedInYear(user asker.Asker, year string, in func(*Task) bool) int {
-	current := s.CurrentYear()
 	s.readLock()
 	defer s.readUnlock()
 	n := 0
-	for _, o := range s.Owners(user) {
-		two := s.twice(user, o)
-		count := func(t *Task) {
-			if (year == current && pastYearOf(t, current) == "" || year != current && ClosedYear(t) == year) && in(t) {
-				n++
-			}
-		}
-		for _, d := range s.dirs(user, o) {
-			s.lookAt(closedIn(d), o, func(t *Task) {
-				if !openNewer(two, closedIn(d), t) {
-					count(t)
-				}
-			})
-			for _, p := range s.archivesIn(d) {
-				if archiveYear(p) == year {
-					s.lookAt(p, o, count)
-				}
-			}
+	for _, t := range s.closedOfYear(user, year) {
+		if in(t) {
+			n++
 		}
 	}
 	return n
