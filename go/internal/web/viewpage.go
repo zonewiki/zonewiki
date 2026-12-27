@@ -225,8 +225,8 @@ func watchMarkOf(f pageFrame) *watchMark {
 }
 
 // draftOf: whose edits slug's text not yet in a version is, as rq's user
-// is told it (Pages.DraftWriters: who sees the page, not a visitor, not
-// in sharing mode), and which other writers of it have its editor open
+// is told it (Pages.DraftWriters: who sees the page, not a visitor),
+// and which other writers of it have its editor open
 // now (Pages.IsEditingNow, told under the same rule, asked per writer).
 // Nil, and the row says "uncommitted" as it did, where nothing is told.
 func (sv *Server) draftOf(rq *shared.Req, slug string) *draftView {

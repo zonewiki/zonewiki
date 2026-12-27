@@ -959,8 +959,7 @@ class TestDrafts:
         self.as_user(client, "carol")
         assert "bob's and alice's edits, not saved yet" in self.view_of(client)
         client.set_cookie("zone-sharing", "1")
-        shared = self.view_of(client)
-        assert "not saved yet" not in shared and "bob's" not in shared
+        assert "bob's and alice's edits, not saved yet" in self.view_of(client)  # names are no content
         client.delete_cookie("zone-sharing")
         client.post("/logout", headers=HOST)
         visitor = self.view_of(client)

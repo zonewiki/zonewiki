@@ -317,7 +317,7 @@ func (pg *Pages) MayCommit(user access.Asker, rel string) bool {
 // the draft's writers, the last writer last (storage.Unversioned.Writers;
 // store.Visitor for a public wiki's visitor). None where nothing is told:
 // to who doesn't see the page, no one signed in (no request or no
-// user), a visitor or in sharing mode (no names),
+// user) or a visitor,
 // where no writer is noted (a hand edit; on git a draft from before a
 // restart) and where the store can't say (no name rather than a guess).
 // Whether the draft is ticks alone is the caller's (DraftOnlyTicks, kept
@@ -327,7 +327,7 @@ func (pg *Pages) DraftWriters(rq *shared.Req, slug string) []string {
 		return nil
 	}
 	user := rq.Who()
-	if rq.Sharing || user.Name == "" || user.Name == store.Visitor || !pg.CanSee(user, slug) {
+	if user.Name == "" || user.Name == store.Visitor || !pg.CanSee(user, slug) {
 		return nil
 	}
 	d, err := pg.Draft(slug + ".md")

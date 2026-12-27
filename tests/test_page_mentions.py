@@ -248,9 +248,9 @@ def test_the_completion_offers_who_reads_the_page(alice, smtp, wiki_dir):
     # A task's text (no page): who a task can be given to.
     assert names(alice) == ["alice", "dan"] and names(alice, "") == ["alice", "dan"]
     assert names(alice, "../etc/passwd") == []
-    # No names in sharing mode, and none for who isn't signed in.
+    # The same in sharing mode, a name being no content; none for who isn't signed in.
     alice.set_cookie("zone-sharing", "1")
-    assert names(alice, "main/roadmap") == []
+    assert names(alice, "main/roadmap") == ["alice", "carol", "dan"]
     alice.delete_cookie("zone-sharing")
     alice.post("/logout", headers=HOST)
     resp = alice.get("/api/mentionable?page=main/roadmap", headers=HOST)

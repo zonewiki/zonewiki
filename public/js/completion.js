@@ -423,11 +423,10 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
     const m = before.match(/\[[^\]]*\]\(([^()\n]*)$/);
     if (m && (m[1] === '' || /^[/a-z0-9_-]/i.test(m[1]))) return ['mdlink', m[1].replace(/^\/page\//, '')];
     // @ and the start of a name, after a space, a bracket or a line's start
-    // (not a mail address's @), as the server reads a mention. Not in
-    // sharing mode, which shows no names, nor where the text's page isn't
-    // known, nor for whoever has no name (a visitor).
+    // (not a mail address's @), as the server reads a mention. Not where
+    // the text's page isn't known, nor for whoever has no name (a visitor).
     const at = before.match(/(?:^|[\s(\[{>,;:])@([a-z0-9-]*)$/i);
-    if (at && named() && !sharingOn() && slugNow() !== null && !inCode(before)) return ['mention', at[1]];
+    if (at && named() && slugNow() !== null && !inCode(before)) return ['mention', at[1]];
     // Not after a letter or digit, so "Note:", 10:30 and http: don't open it.
     const e = before.match(/(?:^|[\s([{"'*_~>])(:([a-z0-9_+-]{2,}))$/i);
     if (e && !inCode(before)) return ['emoji', e[2]];
@@ -452,7 +451,7 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
     if (typed && completeShortcode()) return;
     const [kind, q] = context();
     // Sharing mode: no list of pages or tasks before two letters are typed.
-    if (!kind || (kind !== 'emoji' && sharingOn() && q.trim().length < 2)) { list.hide(); return; }
+    if (!kind || (kind !== 'emoji' && kind !== 'mention' && sharingOn() && q.trim().length < 2)) { list.hide(); return; }
     mode = kind;
     const matches = kind === 'task' ? taskAcMatches(q, () => update(true))
       : kind === 'emoji' ? emojiMatches(q, () => update(true))

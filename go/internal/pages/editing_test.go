@@ -25,7 +25,6 @@ func TestEditingNowIsToldWhoSeesThePage(t *testing.T) {
 	cn.SeenEditing(alice, "main/a", editingPage, "", false, "", "", at)
 	cn.SeenEditing(vera, "main/a", editingPage, "", false, "", "", at) // a viewer: may not write
 	cn.SeenEditing(editingReq(store.Visitor), "main/a", editingPage, "", false, "", "", at)
-	cn.SeenEditing(&shared.Req{User: access.AsUser("carol"), Sharing: true}, "main/a", editingPage, "", false, "", "", at)
 	cn.SeenEditing(&shared.Req{}, "main/a", editingPage, "", false, "", "", at)
 	cn.SeenEditing(nil, "main/a", editingPage, "", false, "", "", at)
 	cn.SeenEditing(alice, layouttest.Own("alice", "mine"), editingPage, "## C#", true, "", "", at)
@@ -40,7 +39,7 @@ func TestEditingNowIsToldWhoSeesThePage(t *testing.T) {
 		{"to bob", bob, "main/a", []EditingUser{{Name: "alice"}}},
 		{"to a viewer", vera, "main/a", []EditingUser{{Name: "alice"}, {Name: "bob", Section: "Setup"}}},
 		{"to a visitor", editingReq(store.Visitor), "main/a", nil},
-		{"in sharing mode", &shared.Req{User: access.AsUser("vera"), Sharing: true}, "main/a", nil},
+		{"in sharing mode", &shared.Req{User: access.AsUser("vera"), Sharing: true}, "main/a", []EditingUser{{Name: "alice"}, {Name: "bob", Section: "Setup"}}},
 		{"to no user", &shared.Req{}, "main/a", nil},
 		{"to no request", nil, "main/a", nil},
 		{"a page bob doesn't see", bob, layouttest.Own("alice", "mine"), nil},
@@ -53,7 +52,7 @@ func TestEditingNowIsToldWhoSeesThePage(t *testing.T) {
 	if !cn.IsEditingNow(alice, "main/a", "bob", at) || cn.IsEditingNow(bob, "main/a", "bob", at) || cn.IsEditingNow(editingReq(store.Visitor), "main/a", "bob", at) {
 		t.Error("IsEditingNow doesn't follow editingNow")
 	}
-	cn.SeenEditing(alice, "main/a", editingPage, "## C#", true, "", "", at)
+	cn.SeenEditing(&shared.Req{User: access.AsUser("alice"), Sharing: true}, "main/a", editingPage, "## C#", true, "", "", at) // noted while sharing too
 	if got := cn.editingNow(bob, "main/a", at); !reflect.DeepEqual(got, []EditingUser{{Name: "alice", Section: "C#"}}) {
 		t.Errorf("alice's section: %v", got)
 	}
@@ -216,8 +215,8 @@ func TestAnEditorsPlaceIsALineOfThePage(t *testing.T) {
 }
 
 // A line is told only to an editor of the page (who may write it), never
-// by editingNow (the page view's), to a viewer, a visitor, in sharing
-// mode or without a request; it is told only at the hash it was noted at
+// by editingNow (the page view's), to a viewer, a visitor
+// or without a request; it is told only at the hash it was noted at
 // (after a save, none until bob's next poll); a poll without a line, a
 // leave and 30 s without a poll drop it.
 func TestAnEditorsPlaceIsToldToEditorsAtItsHash(t *testing.T) {
@@ -234,7 +233,7 @@ func TestAnEditorsPlaceIsToldToEditorsAtItsHash(t *testing.T) {
 	if got := editingLinesTold(cn, vera, "main/a", editingPage, "", at); !reflect.DeepEqual(got, map[string]int{"bob": -1}) {
 		t.Errorf("to a viewer: %v", got)
 	}
-	for name, rq := range map[string]*shared.Req{"a visitor": editingReq(store.Visitor), "sharing mode": {User: access.AsUser("alice"), Sharing: true}, "no user": {}, "no request": nil} {
+	for name, rq := range map[string]*shared.Req{"a visitor": editingReq(store.Visitor), "no user": {}, "no request": nil} {
 		if got := cn.EditingAt(rq, "main/a", editingPage, "", false, at); got != nil {
 			t.Errorf("to %s: %v", name, got)
 		}

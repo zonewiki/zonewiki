@@ -1261,13 +1261,18 @@ def test_visual_link_dialog_goes_on_to_the_label_with_tab(page, wiki):
 
 
 def test_visual_link_dialog_lists_no_pages_before_two_letters_while_sharing(page, wiki):
-    """Sharing mode: as completion, no page list for one letter."""
+    """Sharing mode: as completion, no page list for one letter; the names
+    after @, no content, are listed at once."""
+    page.route("**/api/mentionable*", lambda r: r.fulfill(json={"names": ["alice", "bob"]}))
     page.goto("/page/main/index")
     with page.expect_navigation():
         page.keyboard.press("Shift+S")
     expect(page.locator("html.sharing")).to_have_count(1)
     visual_links_open(page, wiki)
     expect(page.locator("html.sharing")).to_have_count(1)
+    page.keyboard.type(" @")
+    expect(page.get_by_role("listbox", name="Suggestions").get_by_role("option")).to_have_text(["@alice", "@bob"])
+    page.keyboard.press("Escape")
     page.keyboard.press("Control+k")
     dialog = page.get_by_role("dialog", name="Link")
     field = dialog.get_by_role("combobox", name="Page or web address")

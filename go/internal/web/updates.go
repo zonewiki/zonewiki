@@ -179,15 +179,15 @@ func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 // mentionableRoute: GET /api/mentionable?page=<slug>: the users a text on
 // that page can name with @name so that they are told ({"names": […]}),
 // for the editor's completion: who reads the page, without who asks; with
-// no page (a task's text) who a task can be given to. No names in sharing
-// mode, for a page the asker doesn't see, for an asker of no name or a visitor.
+// no page (a task's text) who a task can be given to. No names for a page
+// the asker doesn't see, for an asker of no name or a visitor.
 func (sv *Server) mentionableRoute(w http.ResponseWriter, r *http.Request) {
 	if !formRead(w, r) {
 		return
 	}
 	slug := r.URL.Query().Get("page")
 	names := []string{}
-	if !sharingOn(r) && (slug == "" || sv.wk.Access.NameFor(userOf(r), slug) == access.NameKept) {
+	if slug == "" || sv.wk.Access.NameFor(userOf(r), slug) == access.NameKept {
 		names = append(names, sv.wk.News.MentionableOn(userOf(r), slug, false)...)
 	}
 	writeJSON(w, http.StatusOK, M{"names": names})

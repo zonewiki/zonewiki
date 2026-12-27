@@ -74,9 +74,8 @@ type editingMap struct {
 // the editor holding a section, the one h heads), noted as a line of
 // page where held, the hash of the editor's text, is page's
 // (editingLine); else none.
-// Noted only for a signed-in user who may write the page, not a visitor,
-// not in sharing mode; nothing else is noted, and a check that fails
-// notes nothing.
+// Noted only for a signed-in user who may write the page, not a visitor;
+// nothing else is noted, and a check that fails notes nothing.
 func (pg *Pages) SeenEditing(rq *shared.Req, slug, page, h string, inSection bool, held, at string, now time.Time) {
 	user, ok := editingAsker(rq)
 	if !ok || !pg.CanWrite(user, slug) {
@@ -122,8 +121,7 @@ func (pg *Pages) LeftEditing(rq *shared.Req, slug string) {
 
 // editingNow: who else than rq's user has slug's editor open, seen within
 // editingFor of now, by name, without their lines. Told only a signed-in
-// user who sees the page, never a visitor or in sharing mode; nil where
-// nothing is told.
+// user who sees the page, never a visitor; nil where nothing is told.
 func (pg *Pages) editingNow(rq *shared.Req, slug string, now time.Time) []EditingUser {
 	user, ok := editingAsker(rq)
 	if !ok || !pg.CanSee(user, slug) {
@@ -203,9 +201,9 @@ func (ed *editingMap) pruneLocked(slug string, now time.Time) {
 }
 
 // editingAsker: rq's user, where who edits may be noted or told: a request,
-// a named user, not a visitor, not in sharing mode.
+// a named user, not a visitor.
 func editingAsker(rq *shared.Req) (user access.Asker, ok bool) {
-	if rq == nil || rq.Sharing {
+	if rq == nil {
 		return user, false
 	}
 	user = rq.Who()

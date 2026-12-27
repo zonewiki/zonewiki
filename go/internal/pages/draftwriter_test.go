@@ -43,9 +43,8 @@ func draftWriterTold(t *testing.T, cn *Pages) {
 		{"two writers, to another", &shared.Req{User: access.AsUser("carol")}, "main/s", "alice,bob"},
 		{"a visitor and a user", &shared.Req{User: alice}, "main/w", store.Visitor + ",bob"},
 		{"a visitor reading a visitor's and a user's", &shared.Req{User: access.AsUser(store.Visitor)}, "main/w", ""},
-		{"sharing mode, two writers", &shared.Req{User: alice, Sharing: true}, "main/s", ""},
+		{"sharing mode, two writers", &shared.Req{User: alice, Sharing: true}, "main/s", "alice,bob"},
 		{"a visitor reading", &shared.Req{User: access.AsUser(store.Visitor)}, "main/a", ""},
-		{"sharing mode", &shared.Req{User: alice, Sharing: true}, "main/a", ""},
 		{"no user", &shared.Req{}, "main/a", ""},
 		{"no request", nil, "main/a", ""},
 		{"a page the reader doesn't see", &shared.Req{User: bob}, layouttest.Own("alice", "mine"), ""},
@@ -57,8 +56,8 @@ func draftWriterTold(t *testing.T, cn *Pages) {
 	}
 }
 
-// A draft's writer is told only a signed-in reader who sees the page,
-// never in sharing mode; a draft no one is noted for names no one (on
+// A draft's writer is told only a signed-in reader who sees the page, in
+// sharing mode too; a draft no one is noted for names no one (on
 // SQLite: content's TestOnSQLiteDraftWriterIsTheEntrysWriter).
 func TestDraftWriterIsToldWhoSeesThePage(t *testing.T) {
 	draftWriterTold(t, importOpContent(t))

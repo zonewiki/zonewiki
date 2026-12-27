@@ -69,7 +69,7 @@ func draftNoteRow(sv *Server, rq *shared.Req, slug string, commits bool) fileRow
 // A page's text not yet in a version says whose edits it is in place of
 // "uncommitted": the reader's own with Continue editing and Save as a
 // version, another's by name with the changes a link away. Nothing to a
-// visitor reading, in sharing mode or in the editor, and nothing where
+// visitor reading or in the editor, and nothing where
 // the draft is ticks alone or no writer is noted (a hand edit): there the
 // row says "uncommitted" as before. Who is told is Pages.DraftWriters'
 // (TestDraftWriterIsToldWhoSeesThePage, on both stores).
@@ -90,7 +90,7 @@ func TestDraftNoteSaysWhoseEdits(t *testing.T) {
 		{"own", bob, "main/p", true, &draftView{Own: true, Words: "Your edits, not saved yet", Slug: "main/p", Edit: true}},
 		{"another's", alice, "main/p", true, &draftView{Words: "bob's edits, not saved yet", Slug: "main/p"}},
 		{"a visitor reading", &shared.Req{User: asker.User(store.Visitor)}, "main/p", true, nil},
-		{"sharing mode", &shared.Req{User: asker.User("alice"), Sharing: true}, "main/p", true, nil},
+		{"sharing mode", &shared.Req{User: asker.User("alice"), Sharing: true}, "main/p", true, &draftView{Words: "bob's edits, not saved yet", Slug: "main/p"}},
 		{"in the editor", alice, "main/p", false, nil},
 		{"ticks alone", alice, "main/t", true, nil},
 		{"no writer noted", alice, "main/h", true, nil},
@@ -179,10 +179,8 @@ func TestDraftNoteOfTwoWritersSavingInTurn(t *testing.T) {
 			t.Errorf("to %s: %+v, want %+v", user, d, want)
 		}
 	}
-	for _, rq := range []*shared.Req{{User: asker.User(store.Visitor)}, {User: asker.User("carol"), Sharing: true}} {
-		if d := draftNoteRow(sv, rq, "main/p", true).Draft; d != nil {
-			t.Errorf("to %+v: %+v", rq, d)
-		}
+	if d := draftNoteRow(sv, &shared.Req{User: asker.User(store.Visitor)}, "main/p", true).Draft; d != nil {
+		t.Errorf("to a visitor: %+v", d)
 	}
 }
 

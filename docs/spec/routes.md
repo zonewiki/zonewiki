@@ -115,7 +115,7 @@ A refusal comes back with `rename_name` too, the refusal said again from the nam
 | GET    | `/api/page-preview/<slug>` | `{ title, html }`: a page rendered for the search modal's preview pane (heading ids as `data-pid`, no task list embeds) |
 | GET    | `/api/page-preview/<slug>?card=1` | `{ title, where, sign, text, section, changed }`: the same page as a link's preview card, plain text; see below |
 | GET    | `/api/pages`          | JSON list of all existing page slugs (for wikilink hints) |
-| GET    | `/api/mentionable`    | `{ names }`: the users a text can name with `@name` so that they are told, A–Z, without who asks: with `?page=<slug>` who reads that page, without it who a task can be given to. Empty in sharing mode, for a page the asker doesn't see and for a visitor (Mentions in the editor in `docs/spec/editor.md`) |
+| GET    | `/api/mentionable`    | `{ names }`: the users a text can name with `@name` so that they are told, A–Z, without who asks: with `?page=<slug>` who reads that page, without it who a task can be given to. Empty for a page the asker doesn't see and for a visitor (Mentions in the editor in `docs/spec/editor.md`) |
 | GET    | `/api/pages-list`     | The search modal's page list: each page the user sees, plus the built-in entries; not for a visitor (Page List in `docs/spec/navigation.md`) |
 
 `/api/search` takes `&unlinked=1`: only pages nothing links to, no tasks;
@@ -509,7 +509,7 @@ The row says "— uncommitted" as before where:
 - the store can't say who wrote it (no name rather than a guess, and never "Your edits");
 - the draft differs from the page's newest version by ticked checkboxes alone (`Pages.DraftOnlyTicks`, read once per change and kept with it; where it can't be read, taken as ticks and not kept).
 
-`Pages.DraftWriters` tells them only to a reader who sees the page (`CanSee`, as the view's `refusePage`), never to a visitor reading (who sees the text, no marker) or in sharing mode (which names no one); the editor's file row has none (`draftOf`).
+`Pages.DraftWriters` tells them only to a reader who sees the page (`CanSee`, as the view's `refusePage`), never to a visitor reading (who sees the text, no marker); the editor's file row has none (`draftOf`).
 
 ### Backlinks
 

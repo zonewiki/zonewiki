@@ -281,7 +281,7 @@ The completion (`linkAutocomplete` in `js/completion.js`) is also used by the ta
 | `[text](` | the same, as `/page/` links |
 | `[[task:` (editor) | open tasks instead (see Task references in `docs/spec/rendering.md`) |
 | `:` and two letters | emoji (see Emoji, below) |
-| `@` (signed in by name, not in sharing mode) | who can be named there (see Mentions in the editor, below) |
+| `@` (signed in by name) | who can be named there (see Mentions in the editor, below) |
 
 Arrow keys navigate, Enter or Tab inserts `[[slug]]` (it prevents the key's default, so the editor's own Enter/Tab handling skips it), Escape closes the list and nothing else (not the task dialog around it).
 A key an input method composes with is its own, never the list's.
@@ -332,7 +332,7 @@ The same `linkAutocomplete`: in the editor, and in a task's title, description a
 - Enter, Tab or a click writes `@name` and a space, so the file holds the name as plain text.
 - The list opens after a space, the start of a line or an opening bracket, so the `@` of a mail address doesn't open it, and not inside code.
 - On a private page nobody is listed: nobody else reads it, so nobody would be told.
-- Sharing mode shows no names: no list.
+- Sharing mode has the list too, from the `@` on: a name is no content.
 - The live preview shows the name as the page will: a chip, for a name that tells someone.
 
 The names come from `GET /api/mentionable?page=<slug>` (no `page`: a task's text), asked for each page when first needed and again after a minute (`mentionMatches` in `js/completion.js`).
@@ -1064,8 +1064,8 @@ A known limit: a question already on its way when its editor left can arrive aft
 
 | Rule | Where |
 |---|---|
-| Noted only for a signed-in user who may write the page (`CanWrite`), never a visitor or in sharing mode | `SeenEditing` |
-| Told only to a signed-in user who sees the page (`CanSee`), never a visitor or in sharing mode, the asker never among them | `editingNow`, `IsEditingNow`, `EditingAt` |
+| Noted only for a signed-in user who may write the page (`CanWrite`), never a visitor | `SeenEditing` |
+| Told only to a signed-in user who sees the page (`CanSee`), never a visitor, the asker never among them | `editingNow`, `IsEditingNow`, `EditingAt` |
 | Lines told only to who may be noted (`CanWrite`), through the poll alone, never by the page view (`TestAnEditorsPlaceIsToldToEditorsAtItsHash` in `go/internal/pages/editing_test.go`) | `EditingAt` |
 | A request without a user, or none, notes and is told nothing | all |
 

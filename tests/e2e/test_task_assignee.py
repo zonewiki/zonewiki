@@ -1880,7 +1880,8 @@ def test_a_viewer_reads_the_mentions_of_them(alice, new_page):
 def test_the_editor_completes_a_name_and_the_page_shows_it_as_a_chip(alice, wiki):
     """@ in the editor offers who reads the page, and Enter writes the name;
     saved, the name is a chip on the page, the reader's own marked. Not for
-    a mail address's @, nor in code; on a private page nobody is offered."""
+    a mail address's @, nor in code; on a private page nobody is offered.
+    In sharing mode the same, a name being no content."""
     wiki.write("main/roadmap", "# Roadmap\n\n")
     alice.goto("/edit/main/roadmap")
     editor = page_editor(alice)
@@ -1918,6 +1919,13 @@ def test_the_editor_completes_a_name_and_the_page_shows_it_as_a_chip(alice, wiki
     alice.keyboard.type("Dear @")
     alice.wait_for_timeout(300)
     expect(items).to_have_count(0)
+    alice.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": alice.evaluate("location.origin")}])
+    alice.goto("/edit/main/roadmap")
+    expect(alice.locator("html.sharing")).to_have_count(1)
+    editor.click()
+    alice.keyboard.press("Control+End")
+    alice.keyboard.type("\nAsk @")
+    expect(items).to_have_text(["@bob", "@carol"])
 
 
 @pytest.mark.task_dialog

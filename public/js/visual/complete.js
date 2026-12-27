@@ -45,9 +45,9 @@ function completionAt(before, where) {
     return /^task:/i.test(w[1]) ? { kind: 'task', query: w[1].slice(5), text: w[0] } : { kind: 'page', query: w[1], text: w[0] };
   }
   // @ after a space, a bracket or a line's start (not a mail address's),
-  // for whoever has a name, where the page is known, not in sharing mode.
+  // for whoever has a name, where the page is known.
   const at = before.match(/(?:^|[\s(\[{>,;:￼])(@([a-z0-9-]*))$/i);
-  if (at && document.body.dataset.user && !sharingOn() && where.page !== null) return { kind: 'mention', query: at[2], text: at[1] };
+  if (at && document.body.dataset.user && where.page !== null) return { kind: 'mention', query: at[2], text: at[1] };
   // Not after a letter or digit, so "Note:", 10:30 and http: don't open it.
   const e = before.match(/(?:^|[\s([{"'*_~>￼])(:([a-z0-9_+-]{2,}))$/i);
   if (e) return { kind: 'emoji', query: e[2], text: e[1] };
@@ -58,7 +58,7 @@ function completionAt(before, where) {
 // come from is still loading (recheck runs when it has come).
 function itemsFor(c, where, recheck) {
   // Sharing mode: no list of pages or tasks before two letters are typed.
-  if (c.kind !== 'emoji' && sharingOn() && c.query.trim().length < 2) return [];
+  if (c.kind !== 'emoji' && c.kind !== 'mention' && sharingOn() && c.query.trim().length < 2) return [];
   return c.kind === 'task' ? taskAcMatches(c.query, recheck)
     : c.kind === 'emoji' ? emojiMatches(c.query, recheck)
     : c.kind === 'mention' ? mentionMatches(where.page || '', c.query, recheck)
