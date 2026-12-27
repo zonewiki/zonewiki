@@ -115,7 +115,8 @@ func openConfig(wk *wiki.Wiki, getenv func(string) string) (*settingsfile.File, 
 	return f, err
 }
 
-//zone:complex 27
+// userMain: zonewiki user, a userCommand read, checked and done: its exit
+// code.
 func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	c := &userCommand{stdin: stdin, stdout: stdout, stderr: stderr}
 	if len(args) == 0 {
@@ -148,20 +149,39 @@ func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io
 	if c.cmd == "invite" || c.cmd == "reset" {
 		return c.link(wk)
 	}
-	exists := f.User(c.name) != nil
-	if c.cmd == "add" && len(f.Users) > 0 { // the first user of a wiki that lost its users ends every link (ReadyForFirstUser)
+	if err := c.nameRefused(wk); err != nil {
+		return c.fail("%v", err)
+	}
+	return c.change(wk)
+}
+
+// nameRefused: why the command can't be done for its name: add's is taken
+// or no user's to have, any other's is no user; nil where it can.
+func (c *userCommand) nameRefused(wk *wiki.Wiki) error {
+	exists := c.f.User(c.name) != nil
+	if c.cmd != "add" {
+		if !exists {
+			return fmt.Errorf("there is no user %s in %s.", c.name, people.ConfigName())
+		}
+		return nil
+	}
+	if len(c.f.Users) > 0 { // the first user of a wiki that lost its users ends every link (ReadyForFirstUser)
 		if err := inviteOpen(wk, c.name); err != nil {
-			return c.fail("%v", err)
+			return err
 		}
 	}
-	switch {
-	case c.cmd == "add" && people.NewUserNameRefused(c.name):
-		return c.fail("%s", people.ReservedNameMsg(c.name).String())
-	case c.cmd == "add" && exists:
-		return c.fail("%s is a user already. Change the password with: zonewiki user passwd %s", c.name, c.name)
-	case c.cmd != "add" && !exists:
-		return c.fail("there is no user %s in %s.", c.name, people.ConfigName())
+	if people.NewUserNameRefused(c.name) {
+		return fmt.Errorf("%s", people.ReservedNameMsg(c.name).String())
 	}
+	if exists {
+		return fmt.Errorf("%s is a user already. Change the password with: zonewiki user passwd %s", c.name, c.name)
+	}
+	return nil
+}
+
+// change does the command, one that changes a user (or says their groups
+// or address), its name checked (nameRefused).
+func (c *userCommand) change(wk *wiki.Wiki) int {
 	switch c.cmd {
 	case "add", "passwd":
 		return c.setPassword(wk)
