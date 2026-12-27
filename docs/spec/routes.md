@@ -80,7 +80,7 @@ It returns 200 `{ file_hash }`, also where the box was so already (nothing writt
 #### A missing page's link pointed elsewhere
 
 `POST /relink` takes `slug` (the missing page), `on` (the page the link is on) and `target` (a page of the same last part the asker sees).
-It points every link to `slug` on `on` at `target` and redirects to `target`'s page (Did you mean in `docs/spec/rendering.md`).
+It points every link to `slug` on `on` at `target` and redirects to `target`'s page (Did you mean in `docs/spec/rendering.md`); 500 where the commit fails: saved but not committed.
 
 #### Renaming into another place
 

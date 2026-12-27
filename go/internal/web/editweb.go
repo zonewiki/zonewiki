@@ -20,7 +20,6 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
@@ -394,11 +393,15 @@ func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*pages
 
 // relink: POST /relink: the editor of the missing page slug, opened from a
 // link on the page on, offered target, a page of that name elsewhere (Did
-// you mean): the link on on points there (RelinkOp), and target is shown.
+// you mean): the link on on points there (RelinkOp), and target is shown. Not
+// where the link was pointed and not committed, or may not have stayed: said
+// so (saidSaved), as every write that is saved in part.
 func (sv *Server) relink(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	target := r.PostFormValue("target")
-	if err := sv.wk.Pages.RelinkOp(ph, sv.newReq(r), r.PostFormValue("on"), r.PostFormValue("slug"), target); err != nil && (!pagefiles.WrittenAnyway(err) || errors.Is(err, storage.ErrPutBack)) {
-		pageFailed(w, r, err)
+	if err := sv.wk.Pages.RelinkOp(ph, sv.newReq(r), r.PostFormValue("on"), r.PostFormValue("slug"), target); err != nil {
+		if !saidSaved(w, r, err) {
+			pageFailed(w, r, err)
+		}
 		return
 	}
 	http.Redirect(w, r, mdtext.PathURL("page", place.Slug(target)), http.StatusSeeOther)

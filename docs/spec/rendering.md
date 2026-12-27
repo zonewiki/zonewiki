@@ -279,6 +279,7 @@ and when you may change that page and it links to the missing one, the editor of
 **Did you mean `journal/foo`?** with a **Link to journal/foo** button for each, and **Write a new page** (just dismisses it, not remembered).
 **Link to …** (`POST /relink` with `slug`, `on` and `target`; `RelinkOp` in `go/internal/pages/pageopsedit.go`) points every link to the missing page on that page at the one chosen, in one commit "Link to journal/foo on <page>", and opens it.
 A link keeps its words (`[[Foo]]` becomes `[[journal/foo|Foo]]`; a label stays), code is left alone, so is an embed whose words make the missing name (`[[task:abcd1234]]`, `[[tasks: list=foo]]`: `Kinds.IsEmbed`, it names no page; `[[task:foo]]`, not one, is a link and follows), and nothing is made under the missing name.
+Where the commit fails the target isn't opened: the answer is 500, saved but not committed, as other page writes say it (`landingSaid`).
 It is refused (nothing written) when the target isn't a page of that name you see, the missing page is there after all, or the page has no such link.
 The missing page `[[old/foo]]` is offered `new/foo` alike, since only the last part counts.
 `check_links` names such a page first among its guesses (`docs/spec/mcp.md`).
