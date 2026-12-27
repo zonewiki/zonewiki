@@ -39,13 +39,27 @@ var recurrenceUnits = map[string]string{"daily": "day", "weekly": "week", "month
 
 func shortID(id string) string { return mdtext.RunePrefix(id, tasksyntax.ShortIDLen) }
 
-// mcpTaskText: one task for user's LLM: title, a line of facts
-// (status, private, tags, dates, repeat, list: of lists, the lists user
+// mcpTaskText: one task for user's LLM: title, a line of facts (what it
+// is, who it is of, what is planned, list: of lists, the lists user
 // sees, TaskLists, read once for all the tasks of an answer), its link in
 // the tasks, its notes and comments.
-//
-//zone:complex 30
 func (tl *Tools) mcpTaskText(t *access.Task, base string, user asker.Asker, lists map[string]wiki.ListInfo) string {
+	facts := slices.Concat(taskStateFacts(t), tl.taskPeopleFacts(t, user), taskPlanFacts(t))
+	list := tasksyntax.TaskListRef(t, lists)
+	if list != "" {
+		facts = append(facts, "list: "+list)
+	}
+	text := "Task: " + t.Title + "\n" + strings.Join(facts, " · ") +
+		"\nid: " + shortID(t.ID) + "\nurl: " + base + tl.wk.Tasks.TaskLink(t, list)
+	if notes := strings.TrimSpace(t.Description); notes != "" {
+		text += "\n\n" + notes
+	}
+	return text + taskCommentsText(t)
+}
+
+// taskStateFacts: the first of mcpTaskText's facts, what the task is: its
+// status, private, its tags.
+func taskStateFacts(t *access.Task) []string {
 	status := search.TaskStatus(t)
 	fact := "status: " + status
 	if status != "open" {
@@ -62,6 +76,14 @@ func (tl *Tools) mcpTaskText(t *access.Task, base string, user asker.Asker, list
 		}
 		facts = append(facts, "tags: "+strings.Join(tags, " "))
 	}
+	return facts
+}
+
+// taskPeopleFacts: mcpTaskText's facts of who has to do with the task, as
+// user sees them: who it is assigned to, its news for user, whether they
+// follow it, who made it.
+func (tl *Tools) taskPeopleFacts(t *access.Task, user asker.Asker) []string {
+	var facts []string
 	if t.Assignee != "" {
 		facts = append(facts, "assigned to: "+t.Assignee+tl.wk.Tasks.AssigneeNote(t, user))
 	}
@@ -83,6 +105,13 @@ func (tl *Tools) mcpTaskText(t *access.Task, base string, user asker.Asker, list
 		}
 		facts = append(facts, "from: "+maker)
 	}
+	return facts
+}
+
+// taskPlanFacts: mcpTaskText's facts of what is planned: the task's
+// importance, its dates, how it repeats, whether it is kept when done.
+func taskPlanFacts(t *access.Task) []string {
+	var facts []string
 	if t.Importance != "" {
 		facts = append(facts, "importance: "+t.Importance)
 	}
@@ -92,17 +121,8 @@ func (tl *Tools) mcpTaskText(t *access.Task, base string, user asker.Asker, list
 	if t.DueDate != "" {
 		facts = append(facts, "due: "+t.DueDate)
 	}
-	if rec := t.Recurrence; rec != nil {
-		if unit, ok := recurrenceUnits[rec.Type]; ok {
-			every := rec.Type
-			if rec.Interval != 1 {
-				every = "every " + strconv.Itoa(rec.Interval) + " " + unit + "s"
-			}
-			if rec.From == "completion" {
-				every += " after completion"
-			}
-			facts = append(facts, "repeats "+every)
-		}
+	if every := repeatsEvery(t.Recurrence); every != "" {
+		facts = append(facts, "repeats "+every)
 	}
 	if t.Keep {
 		keep := "keep task (back to the list when done"
@@ -111,16 +131,27 @@ func (tl *Tools) mcpTaskText(t *access.Task, base string, user asker.Asker, list
 		}
 		facts = append(facts, keep+")")
 	}
-	list := tasksyntax.TaskListRef(t, lists)
-	if list != "" {
-		facts = append(facts, "list: "+list)
+	return facts
+}
+
+// repeatsEvery: how a task with rec repeats ("weekly", "every 2 weeks
+// after completion"), "" where it doesn't, or in no way Zonewiki knows.
+func repeatsEvery(rec *taskmodel.Recurrence) string {
+	if rec == nil {
+		return ""
 	}
-	text := "Task: " + t.Title + "\n" + strings.Join(facts, " · ") +
-		"\nid: " + shortID(t.ID) + "\nurl: " + base + tl.wk.Tasks.TaskLink(t, list)
-	if notes := strings.TrimSpace(t.Description); notes != "" {
-		text += "\n\n" + notes
+	unit, ok := recurrenceUnits[rec.Type]
+	if !ok {
+		return ""
 	}
-	return text + taskCommentsText(t)
+	every := rec.Type
+	if rec.Interval != 1 {
+		every = "every " + strconv.Itoa(rec.Interval) + " " + unit + "s"
+	}
+	if rec.From == "completion" {
+		every += " after completion"
+	}
+	return every
 }
 
 // taskCommentsText: the part of mcpTaskText under its notes: the task's
