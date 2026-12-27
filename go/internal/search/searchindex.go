@@ -226,12 +226,7 @@ type DocSet struct {
 	docs      []*SearchDoc      // the docs now, in order
 	Base      *DocIndex         // over the docs as they were at the last rebuild
 	baseID    map[*SearchDoc]int
-	Reordered bool // base's docs (from its file) are in another order than now: ties go by the order now
-	// The file was written for another split: it has docs that are another
-	// set's now (elsewhere says so of their keys). It is written anew before
-	// anyone searches it (update).
-	elsewhere func(keys map[textsearch.DocKey]bool) bool
-	Moved     bool
+	Reordered bool         // base's docs (from its file) are in another order than now: ties go by the order now
 	Dead      []int        // base docs no longer among docs, by number
 	Delta     []*SearchDoc // docs that are not in base, in order
 
@@ -440,7 +435,6 @@ func (c *IndexCache) arrange(sr *Search) {
 		if old == nil {
 			l.Path = c.PlacePath(sr, p)
 			l.opened = c.takeFound(l.Path)
-			l.elsewhere = func(keys map[textsearch.DocKey]bool) bool { return c.elsewhere(sr, p, keys) }
 			continue
 		}
 		if !slices.Equal(old.docs, l.docs) {
@@ -453,18 +447,6 @@ func (c *IndexCache) arrange(sr *Search) {
 	}
 	c.sweep(sr, places)
 	c.Places, c.order = places, order
-}
-
-// elsewhere: one of the keys is that of a doc which is in another place
-// than p now (under the cache's lock): what a place's file from an earlier
-// start may hold of docs that are no longer the place's (DocSet.Load).
-func (c *IndexCache) elsewhere(sr *Search, p DocPlace, keys map[textsearch.DocKey]bool) bool {
-	for _, d := range c.all {
-		if keys[d.Key] && sr.PlaceOfDoc(d) != p {
-			return true
-		}
-	}
-	return false
 }
 
 // hasFiles: the indexes are kept in files (not without a wiki, nor an
@@ -587,8 +569,7 @@ func (c *IndexCache) sweep(sr *Search, places map[DocPlace]*PlaceDocs) {
 }
 
 // update: the docs are s.docs now. Finds what differs from the base, or
-// builds it again (when that is more than MaxChanges, or the file a start
-// found has another set's docs: moved). Without a base yet, it is the
+// builds it again (when that is more than MaxChanges). Without a base yet, it is the
 // file's, when there is one.
 func (s *DocSet) update(sr *Search) {
 	if s.Base != nil || s.Load(sr) {
@@ -608,7 +589,7 @@ func (s *DocSet) update(sr *Search) {
 				delta = append(delta, d)
 			}
 		}
-		if !s.Moved && len(dead)+len(delta) <= MaxChanges(len(s.Base.Own)) {
+		if len(dead)+len(delta) <= MaxChanges(len(s.Base.Own)) {
 			s.Dead, s.Delta = dead, delta
 			return
 		}
@@ -680,27 +661,15 @@ func (s *DocSet) Load(sr *Search) bool {
 		reordered = reordered || id < last
 		last, docs[id], baseID[d] = id, d, id
 	}
-	// The docs of the file that are none of these now: gone or changed since
-	// (left out, as after an edit), unless one of them is another set's doc
-	// now. Then the file was written for another split of the docs (by a
-	// Zonewiki that kept a place's tasks with its pages, or before users
-	// were added), and what it holds beside these docs is not for everyone
-	// who reads these: it is written anew without them, before a search
-	// reads it. (A page that got its first [[task:…]] meanwhile is no such
-	// doc: its text is another, so its key is, and the doc the file has of
-	// it, without a task's word, is one gone.)
-	unclaimed := map[textsearch.DocKey]bool{}
+	// The docs of the file that are none of these now, gone, changed or
+	// another place's since: left out, as after an edit.
 	for id, d := range docs {
 		if d == nil {
 			docs[id] = goneDoc
-			if keys[id] != (textsearch.DocKey{}) {
-				unclaimed[keys[id]] = true
-			}
 		}
 	}
 	s.Base, s.baseID, s.Dead, s.Delta = &DocIndex{Own: docs, parts: []docPart{{docs: docs}}, Ix: ix}, baseID, nil, nil
 	s.Reordered = reordered
-	s.Moved = len(unclaimed) > 0 && s.elsewhere != nil && s.elsewhere(unclaimed)
 	return true
 }
 
@@ -751,7 +720,7 @@ func (s *DocSet) build(sr *Search) {
 	if ix == nil {
 		ix = textsearch.NewIndexOf(len(docs), func(i int) []string { return sr.viewTokens.of(sr, docs[i]) })
 	}
-	s.Base, s.Reordered, s.Moved = &DocIndex{Own: docs, parts: []docPart{{docs: docs}}, Ix: ix}, false, false
+	s.Base, s.Reordered = &DocIndex{Own: docs, parts: []docPart{{docs: docs}}, Ix: ix}, false
 	s.baseID = make(map[*SearchDoc]int, len(docs))
 	for id, d := range docs {
 		s.baseID[d] = id

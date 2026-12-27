@@ -654,16 +654,7 @@ its first search only lists the pages (a page with `[[task:…]]` is read, once:
 A page's sections are told from the sections' file, and whether they are a page's with `[[task:…]]` from what the pages' file says of that page (`seededPages`).
 A doc whose file changed while a rebuild read it is written under no key, so a start doesn't take its tokens for the doc.
 
-A doc of a file that no doc claims is left out, as after an edit, unless its key is that of a doc which is another place's now:
-then the file was written for another split of the docs, and it is written anew without them before a search reads it (`DocSet.Load`, `moved`; merged from the file, so no page is read for it).
-That is what a start does with the files of a Zonewiki that kept the shared tasks in one index with the pages:
-the pages' files are written again without the tasks and the pages that refer to one, before a visitor's search reads them,
-and the tasks' files are made, which reads every shared task once.
-The same holds when users were added while Zonewiki was down: what became private then is in the shared files still.
-A page that got its first task reference meanwhile is no such case: its text is another, so its key is, and the doc the file has of it, which says no task's word, is one that is gone.
-Where no doc now has a key of the file's other docs (every task and every page with a reference changed while Zonewiki was down), nothing tells that the file was written for them too, and it stays:
-what it holds of them is of docs that are gone, left out of every search and of what a search counts, as after any edit.
-An earlier Zonewiki that finds these files reads `pages.idx` and `sections.idx` as its own with the tasks missing, and adds them.
+A doc of a file that no doc claims, gone, changed or another place's since (users added while Zonewiki was down), is left out of every search and of what a search counts, as after an edit, until the file is written anew.
 
 A rebuild with its base in a file merges from it (`MergeIndex`): the docs the file has bring their postings, lengths, texts and metas along, only the others are read and tokenized,
 and the file is the very one a rebuild from scratch would write (a test compares their bytes);

@@ -126,7 +126,7 @@ var contentDoors = map[string]string{
 	"DocIndex.Count": docsOfEveryPlace, "DocIndex.Doc": docsOfEveryPlace, "DocIndex.Ix": docsOfEveryPlace,
 	"DocIndex.Own": docsOfEveryPlace, "DocIndex.Search": docsOfEveryPlace, "DocSet.Base": docsOfEveryPlace,
 	"DocSet.Dead": docsOfEveryPlace, "DocSet.Delta": docsOfEveryPlace, "DocSet.Load": docsOfEveryPlace,
-	"DocSet.Moved": docsOfEveryPlace, "DocSet.Path": docsOfEveryPlace, "DocSet.Reordered": docsOfEveryPlace,
+	"DocSet.Path": docsOfEveryPlace, "DocSet.Reordered": docsOfEveryPlace,
 	"IndexCache.File": docsOfEveryPlace, "IndexCache.Get": docsOfEveryPlace, "IndexCache.Mu": docsOfEveryPlace,
 	"IndexCache.PlacePath": docsOfEveryPlace, "IndexCache.Places": docsOfEveryPlace, "IndexCache.View": docsOfEveryPlace,
 	"PlaceDocs.DocSet": docsOfEveryPlace, "Search.Bm25": docsOfEveryPlace, "Search.ChunkDocCache": docsOfEveryPlace,

@@ -277,10 +277,10 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	}
 	asIfAlone("a visitor, the reference back", guest, shown)
 
-	// A start finds index files that have the shared tasks with the pages,
-	// as an earlier Zonewiki wrote them (its sections' metas didn't say which
-	// pages refer to tasks): they are written anew before the visitor's
-	// search reads them, without a task or such a page.
+	// A start finds index files that have docs which are another place's now
+	// (here the shared tasks and the pages that refer to one, among the
+	// visitor's pages): used, those are left out of every search and of what
+	// it counts, as after any edit.
 	keysOf := func(name string) map[textsearch.DocKey]bool {
 		t.Helper()
 		ix, err := textsearch.OpenIndex(wk.Store.StatePath("index", name))
@@ -293,11 +293,11 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 		}
 		return keys
 	}
-	// earlier: the shared place's files as that Zonewiki had them, of the docs
-	// as they are now; and the docs in them that are no visitor's.
-	earlier := func() map[string][]*search.SearchDoc {
+	// earlier: the shared place's files written so, of the docs as they are
+	// now; and how many docs in each are no visitor's.
+	earlier := func() map[string]int {
 		t.Helper()
-		notShown := map[string][]*search.SearchDoc{}
+		notShown := map[string]int{}
 		for name, every := range map[string][]*search.SearchDoc{"pages.idx": wikitest.DocsOf(wk.Search.SearchIndex(nil)), "sections.idx": wikitest.DocsOf(wk.Search.ChunkIndex(nil))} {
 			var docs []*search.SearchDoc
 			for _, d := range every {
@@ -317,28 +317,14 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 			}
 			for _, d := range docs {
 				if !shown(d) {
-					notShown[name] = append(notShown[name], d)
+					notShown[name]++
 				}
 			}
-			if keys := keysOf(name); len(notShown[name]) < 8 || !keys[notShown[name][0].Key] || len(keys) != len(docs) {
-				t.Fatalf("%s as before: %d docs, %d of them not a visitor's", name, len(keys), len(notShown[name]))
+			if keys := keysOf(name); notShown[name] < 8 || len(keys) != len(docs) {
+				t.Fatalf("%s as before: %d docs, %d of them not a visitor's", name, len(keys), notShown[name])
 			}
 		}
 		return notShown
-	}
-	without := func(when string, notShown map[string][]*search.SearchDoc) {
-		t.Helper()
-		for name, docs := range notShown {
-			keys := keysOf(name)
-			for _, d := range docs {
-				if keys[d.Key] {
-					t.Errorf("%s: %s still has %s after a visitor's search", when, name, wk.Search.ResultTarget(d))
-				}
-			}
-			if len(keys) == 0 {
-				t.Errorf("%s: %s has no docs", when, name)
-			}
-		}
 	}
 	notShown := earlier()
 	for _, name := range []string{"tasks-pages.idx", "tasks-sections.idx"} {
@@ -350,88 +336,15 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	if got := answers(guest); got != alone {
 		t.Errorf("after a start with the earlier files a visitor finds\n%s\nwant\n%s", got, alone)
 	}
-	without("a start with the earlier files", notShown)
 	asIfAlone("a visitor, after a start with the earlier files", guest, shown)
 	if got := answers(alice); got != aliceFinds {
 		t.Errorf("after a start with the earlier files alice finds\n%s\nbefore it\n%s", got, aliceFinds)
 	}
 	asIfAlone("alice, after a start with the earlier files", alice, all)
-	// The next start finds each file as its place's, and builds none.
-	wikitest.RestartSearch(wk)
-	before := wk.Search.PageReads.Load()
-	if got := answers(guest); got != alone {
-		t.Errorf("after the next start a visitor finds\n%s\nwant\n%s", got, alone)
-	}
-	if got := answers(alice); got != aliceFinds {
-		t.Errorf("after the next start alice finds\n%s\nbefore it\n%s", got, aliceFinds)
-	}
 	for _, c := range []*search.IndexCache{&wk.Search.SearchIndexCache, &wk.Search.ChunkIndexCache} {
-		for at, p := range c.Places {
-			if !at.Shared() {
-				continue // a user's own is in memory, and the group's files were not written anew: the page added since is a change beside them
-			}
-			if p.Moved || p.Base == nil || p.Base.Ix.Keys() == nil || len(p.Dead)+len(p.Delta) != 0 {
-				t.Errorf("the next start, %s (tasks %v): moved %v, %d dead, %d new", c.File, at.Tasks, p.Moved, len(p.Dead), len(p.Delta))
-			}
-		}
-	}
-	t.Logf("the next start read %d pages for the docs and the results", wk.Search.PageReads.Load()-before)
-
-	// The earlier Zonewiki once more, and back: it wrote its files with the
-	// tasks again, new ones too, and left the tasks' files as they were.
-	// The pages' files are written anew as before, and the tasks' files,
-	// behind by those tasks, take them as changes.
-	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		for i := range 5 {
-			sharedTasks = append(sharedTasks, wikitest.NewTask(ph, t, wk, "alice", fmt.Sprintf("Lorem zebrinxq %d", i), false))
-		}
-	})
-	aliceFinds = answers(alice)
-	notShown = earlier()
-	wikitest.RestartSearch(wk)
-	if got := answers(guest); got != alone {
-		t.Errorf("back from the earlier Zonewiki a visitor finds\n%s\nwant\n%s", got, alone)
-	}
-	without("back from the earlier Zonewiki", notShown)
-	asIfAlone("a visitor, back from the earlier Zonewiki", guest, shown)
-	if got := answers(alice); got != aliceFinds {
-		t.Errorf("back from the earlier Zonewiki alice finds\n%s\nbefore it\n%s", got, aliceFinds)
-	}
-	asIfAlone("alice, back from the earlier Zonewiki", alice, all)
-
-	// The earlier files again, and while Zonewiki was down every doc in them
-	// that is no visitor's changed: each task's title, each page that
-	// refers to one. No doc now has a key of theirs, so nothing tells
-	// that the files were written for the tasks too, and they stay as they
-	// are: what they hold of the tasks is of docs that are gone, left out of
-	// every search and of what it counts, as after any edit.
-	earlier()
-	for _, name := range []string{"tasks-pages.idx", "tasks-sections.idx"} {
-		if err := os.Remove(wk.Store.StatePath("index", name)); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for i, st := range sharedTasks {
-		data := jsonobj.Obj{}
-		data.Set("title", fmt.Sprintf("Zebrinxa plan beta %d", i))
-		if _, err := wk.Tasks.UpdateTask(alice, st.ID, data, ""); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write("main/e", "# Elk\n\nalpha, look at "+ref(task)+".\n\n## More\n\nalpha gamma, more.\n") // each section another
-	for _, slug := range []string{"main/s", "main/c", "main/u"} {
-		wikitest.ByHand(t, wk, slug+".md", nil)
-	}
-	wikitest.RestartSearch(wk)
-	if got := answers(guest); got != alone {
-		t.Errorf("after a start with the earlier files, their tasks changed, a visitor finds\n%s\nwant\n%s", got, alone)
-	}
-	asIfAlone("a visitor, the earlier files' tasks changed", guest, shown)
-	asIfAlone("alice, the earlier files' tasks changed", alice, all)
-	for _, c := range []*search.IndexCache{&wk.Search.SearchIndexCache, &wk.Search.ChunkIndexCache} {
-		if p := wikitest.SharedIn(c); p.Moved || len(p.Dead) < len(sharedTasks)+4 || len(p.Delta) != 0 || len(keysOf(c.File)) != len(p.Base.Own) {
-			t.Errorf("%s, the earlier file with its tasks changed: moved %v, %d docs gone from it, %d new, want it kept, with the %d tasks and the pages gone",
-				c.File, p.Moved, len(p.Dead), len(p.Delta), len(sharedTasks))
+		if p := wikitest.SharedIn(c); len(p.Dead) != notShown[c.File] || len(p.Delta) != 0 || len(keysOf(c.File)) != len(p.Base.Own) {
+			t.Errorf("%s, a start with it: %d docs left out, %d new, want it used, without the %d that are no visitor's",
+				c.File, len(p.Dead), len(p.Delta), notShown[c.File])
 		}
 	}
 }
