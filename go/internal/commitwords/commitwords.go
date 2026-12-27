@@ -462,6 +462,3 @@ func HistoryLabel(subject, path string, timeOf func(sha string) (string, bool)) 
 	}
 	return "", false
 }
-
-// PageCreatedMessage: the subject of a commit that made the page slug.
-func PageCreatedMessage(slug string) Subject { return PageCreated.Say(slug) }

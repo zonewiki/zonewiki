@@ -162,8 +162,8 @@ func TestACarryWhoseFilesCantBeListedRefusesTheMove(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(assets, 0o755) })
-	if err := carryToGarden(t, cn, id); err == nil {
-		t.Fatal("the move went through")
+	if err, want := carryToGarden(t, cn, id), msgTaskFilesUnread.With("beds").String(); err == nil || err.Error() != want {
+		t.Fatalf("the move: %v, want %q", err, want)
 	}
 	_ = os.Chmod(assets, 0o755)
 	if task := cn.TaskFiles.Find(id); task == nil || task.Owner != taskmodel.SharedOwner() {

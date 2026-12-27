@@ -27,7 +27,8 @@ var allWordings = slices.Concat(commitWordings, saidWordings)
 
 // TestEveryCommitWordingReadsBack: every entry, written with sample
 // slots, is read back by itself with the same slots, and by no other
-// entry of its table, so what writes a subject and what reads it agree.
+// entry of its table, so what writes a subject and what reads it agree;
+// its start tells it with more after it too, not with words before it.
 func TestEveryCommitWordingReadsBack(t *testing.T) {
 	for _, w := range allWordings {
 		table := commitWordings
@@ -41,6 +42,9 @@ func TestEveryCommitWordingReadsBack(t *testing.T) {
 		subject := w.Words(slots...)
 		if got := w.read(subject); !slices.Equal(got, slots) {
 			t.Errorf("%q reads back as %q, want %q", subject, got, slots)
+		}
+		if !w.StartsLike(subject+", by hand") || w.StartsLike("By hand: "+subject) {
+			t.Errorf("%q isn't told by its start alone", subject)
 		}
 		for _, other := range table {
 			if other.words != w.words && other.read(subject) != nil {
