@@ -39,7 +39,7 @@ func TestArchiveStoresStartWithoutGit(t *testing.T) {
 		}
 		accesstest.Mirror(t, cn.Access, accesstest.Rel(cn.Access, path))
 	}
-	cn.SetUpTasks()
+	cn.FileEndedMonths()
 	for archive, title := range map[string]string{
 		cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "closed-2026-02.json"): "Shared done",
 		cn.TaskFiles.ArchivePath(taskmodel.UserOwner("alice"), "2026-03"):           "Hers done",

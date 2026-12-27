@@ -137,7 +137,7 @@ func TestR6SetUpFilesTheTasksOfBothStores(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	tk.SetUpTasks()
+	tk.FileEndedMonths()
 	for _, key := range []storage.StoreKey{"main", "dev"} {
 		if left := r6TasksLeftIn(t, tk, key); len(left) != 0 {
 			t.Errorf("%s after the start: %v left uncommitted", key, left)

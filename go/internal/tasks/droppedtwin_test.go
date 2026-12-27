@@ -131,7 +131,7 @@ func TestADroppedTwinIsInTheHistory(t *testing.T) {
 		}},
 		{"an edit of it, the other closed", true, func(t *testing.T, w *twinWiki) error { return w.set(w.kept.ID, "description", "x") }},
 		{"an edit of another, the other closed", true, func(t *testing.T, w *twinWiki) error { return w.set(w.beside.ID, "description", "x") }},
-		{"a start, the other closed", true, func(t *testing.T, w *twinWiki) error { w.SetUpTasks(); return nil }},
+		{"a start, the other closed", true, func(t *testing.T, w *twinWiki) error { w.FileEndedMonths(); return nil }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			onEachStore(t, func(t *testing.T) {
@@ -168,7 +168,7 @@ func TestADroppedTwinThatCantBeCommittedRefusesTheWrite(t *testing.T) {
 	refuseCommits(t, w.Tasks)
 	for name, write := range map[string]func() error{
 		"an edit": func() error { return w.set(w.beside.ID, "description", "x") },
-		"a start": func() error { w.SetUpTasks(); return nil },
+		"a start": func() error { w.FileEndedMonths(); return nil },
 	} {
 		var err error
 		said := plaintest.StderrOf(t, func() { err = write() })

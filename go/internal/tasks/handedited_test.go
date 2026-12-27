@@ -40,7 +40,7 @@ func TestHandEditedTaskFilesWaitForTheNextWriteOnEveryStore(t *testing.T) {
 		for _, start := range []string{"a start", "the next one"} {
 			tk.TaskFiles.ForgetParsed()
 			tk.CommitLeftTaskFiles()
-			tk.SetUpTasks()
+			tk.FileEndedMonths()
 			for path, text := range files {
 				if got := accesstest.File(t, tk.Access, path); got != text {
 					t.Errorf("%s wrote %s: %s", start, accesstest.Rel(tk.Access, path), got)

@@ -440,7 +440,7 @@ func listsContentRefusedWith(err error, kind refusal.Refusal) bool {
 func listsContentStartAgain(t *testing.T, cn *Tasks) {
 	t.Helper()
 	before := listsContentTaskFilesText(t, cn)
-	cn.SetUpTasks()
+	cn.FileEndedMonths()
 	if after := listsContentTaskFilesText(t, cn); after != before {
 		t.Errorf("a second start changed the files:\n%s", after)
 	}

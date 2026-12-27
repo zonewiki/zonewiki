@@ -99,7 +99,7 @@ func TestAStartLeavesAPinOfGeneralAlone(t *testing.T) {
 	if err := os.Remove(stale); err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
-	cn.SetUpTasks()
+	cn.FileEndedMonths()
 	if got := cn.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
 		t.Errorf("alice's pins: %v", got)
 	}
@@ -109,7 +109,7 @@ func TestAStartLeavesAPinOfGeneralAlone(t *testing.T) {
 	if err := os.WriteFile(stale, []byte("left\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	cn.SetUpTasks()
+	cn.FileEndedMonths()
 	if got := cn.TaskFiles.ReadLists(own).Pinned; !slices.Equal(got, []string{"general"}) {
 		t.Errorf("alice's pins with the mark: %v", got)
 	}

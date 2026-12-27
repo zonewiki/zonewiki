@@ -283,7 +283,7 @@ func TestTheStartWritesNothingIntoAClosedPrivateSpace(t *testing.T) {
 		spacesPathByHand(t, wk, f, hand, 0o600)
 	}
 	before := filesUnder(t, wk, dir)
-	wk.SetUpTasks()
+	wk.FileEndedMonths()
 	if !maps.Equal(before, filesUnder(t, wk, dir)) {
 		t.Error("the start wrote into the closed journal's task files")
 	}

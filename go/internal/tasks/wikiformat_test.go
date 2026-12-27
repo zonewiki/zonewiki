@@ -23,7 +23,7 @@ func TestAStartTakesNoTasksOver(t *testing.T) {
 	git("commit", "-q", "-m", "A wiki")
 	head := git("rev-parse", "HEAD")
 	for range 2 {
-		cn.SetUpTasks()
+		cn.FileEndedMonths()
 		if plaintest.FileText(t, cn.SafePath("main/shop")) != page || plaintest.FileText(t, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())) != reg {
 			t.Errorf("taken over: page %q, registry %q", plaintest.FileText(t, cn.SafePath("main/shop")), plaintest.FileText(t, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())))
 		}

@@ -36,7 +36,7 @@ func startFilesNothingOfAClosedSpace(t *testing.T) {
 		movesPutFile(t, cn, rel, []byte(ownerHoldsOneTask))
 		accesstest.WriteSpace(t, cn.Access, "garden", c.file)
 		cn.TakeSpacesNow()
-		cn.SetUpTasks()
+		cn.FileEndedMonths()
 		got := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, rel))
 		if filed := got != ownerHoldsOneTask; filed != c.filed {
 			t.Errorf("%s: filed %v: %s", c.name, filed, got)
@@ -55,7 +55,7 @@ func TestAStartBeforeNamingLosesNoSpaceTask(t *testing.T) {
 	cn := testTasks(t, nil)
 	accesstest.PutFile(t, cn.Access, layouttest.ListsFile(layouttest.Space("garden")), []byte(`{"lists":[{"name":"x"}]}`))
 	accesstest.PutFile(t, cn.Access, path.Join(path.Dir(layouttest.TasksFile(layouttest.Space("garden"), "x")), "closed.json"), []byte(ownerHoldsOneTask))
-	cn.SetUpTasks()
+	cn.FileEndedMonths()
 	if held := tasksHolding(t, cn, layouttest.Tasks(layouttest.Space("garden")), `"Water"`); len(held) != 1 {
 		t.Errorf("the space's task is in %q", held)
 	}

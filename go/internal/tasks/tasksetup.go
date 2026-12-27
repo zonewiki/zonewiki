@@ -17,12 +17,12 @@ import (
 	"zonewiki/internal/store"
 )
 
-// SetUpTasks: what a start does over the task files: the closed tasks of a
-// month that ended filed in its archive (ArchiveOldClosed), of the owners
-// where some wait for it (Unfiled), so that no start reads the archives of
-// the wiki's years for nothing. A file edited by hand stays as it lies until
-// a write of its tasks.
-func (tk *Tasks) SetUpTasks() {
+// FileEndedMonths files the closed tasks of a month that ended in its
+// archive, at a start (ArchiveOldClosed), of the owners where some wait for
+// it (Unfiled), so that no start reads the archives of the wiki's years for
+// nothing. A file edited by hand stays as it lies until a write of its
+// tasks.
+func (tk *Tasks) FileEndedMonths() {
 	due := slices.DeleteFunc(tk.filedOwners(), func(o access.Owner) bool { return !tk.TaskFiles.Unfiled(o) })
 	if err := tk.TaskFiles.ArchiveOldClosed(due, commitwords.TasksArchived.Say()); err != nil { // a landing per store
 		oplog.Logf("Some task files couldn't be read to file them (the next start tries again): %v", err)

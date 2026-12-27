@@ -18,14 +18,14 @@ import (
 // nameWiki: the wiki's first users taken on: a wiki that had users before
 // (a user's commit, a folder in private/ or groups/: HadUsersBefore, as a
 // start asks it) is refused, nothing written; then the main space's first
-// list (an empty file a cut-off write left written again), what the door does last
-// (beforeFormat: at a reload nameAtReload's), and last the format noted
-// (NoteFormat, which takes away the word that the wiki is not named yet:
-// store.UnnamedIn). HadUsersBefore reads every repository's history. A
+// list (an empty file a cut-off write left written again), what the door
+// does last (beforeFormat: at a reload nameAtReload's), and last the format
+// noted (NoteFormat, which takes away the word that the wiki is not named
+// yet: store.UnnamedIn). HadUsersBefore reads every repository's history. A
 // step that fails is the error, and the next naming begins again; each is
-// done once (the main space's file is left as it is). The caller puts the users and the spaces' files in effect after,
-// so none is in effect, and no user's commit made, before the format file
-// says that the wiki is named.
+// done once (the main space's file is left as it is). The caller puts the
+// users and the spaces' files in effect after, so none is in effect, and no
+// user's commit made, before the format file says that the wiki is named.
 func (sps *Spaces) nameWiki(beforeFormat func() error) error {
 	if err := sps.HadUsersBefore(); err != nil {
 		return fmt.Errorf("the wiki can't be named: %w", err)

@@ -267,8 +267,8 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 	// every other page write is.
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { wk.ensureHomePage(ph) })
 	wk.Pages.CleanLeftDrafts()
-	wk.clearImports()     // what waited when Zonewiki stopped (imports.go)
-	wk.Tasks.SetUpTasks() // the closed tasks of a month that ended filed (tasksetup.go)
+	wk.clearImports()          // what waited when Zonewiki stopped (imports.go)
+	wk.Tasks.FileEndedMonths() // the closed tasks of a month that ended filed (tasksetup.go)
 	if up != nil {
 		up.Soon() // the git store's loose objects, packed in the background (gitstore.go)
 	}

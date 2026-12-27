@@ -3223,13 +3223,14 @@ Reads clean the tags (`jsonobj.TextList`, `taskmodel.CleanTags`), since a file e
 
 ### What a start does
 
-A start files the closed tasks of a month that ended into its archive (Closed tasks by month), in a commit of its own ("Archive closed tasks", one per store): `SetUpTasks` in `go/internal/tasks/tasksetup.go`, `ArchiveOldClosed`.
+A start files the closed tasks of a month that ended into its archive (Closed tasks by month), in a commit of its own ("Archive closed tasks", one per store): `FileEndedMonths` in `go/internal/tasks/tasksetup.go`, `ArchiveOldClosed`.
 It does so for the owners where some wait for it (`Unfiled`: a look at this month's closed files, never at an archive), so a start doesn't read the tasks of the wiki's years; the files of an owner it files are written as any write writes them.
 Before that it commits what an earlier run left uncommitted (Reading and writing), a file edited by hand while Zonewiki was down among it, as it lies.
 
 **A task file edited by hand is read as it is, and mended by the next write of its tasks** (`TestHandEditedTaskFilesWaitForTheNextWriteOnEveryStore`), whether Zonewiki was running or not: a task in another folder than its list's is in its list and goes to its folder then, and of two tasks of one id one is read, and kept by that write (The task files, above).
+Only the years of **Closed** go by the files: a closed task that lies in the archive of another year than it was closed in is shown under no year until then; search and All tasks have it (`ClosedInYear`).
 A shared task that such a file has in no list stays in none until someone gives it one: All tasks and search show it, and My tasks its assignee.
-Undo in Changes doesn't put a task back into no list ("…a shared task is always in one, and Undo doesn't put it back so.").
+Undo in Changes doesn't put a task back into no list ("…a shared task is always in one, and Undo doesn't put it back so. Put back by hand what the change shows as removed.").
 
 #### Older data
 
