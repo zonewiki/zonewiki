@@ -179,25 +179,39 @@ func TestAVisitorsEditorAsksAsBefore(t *testing.T) {
 	}
 }
 
-// A replay that names its user neither in the header nor in editor_user is
-// refused, as every replay names its copy's; the same post, no replay, is an
-// editor's from before a deploy and is saved.
+// A replay that names no user in the header is refused, as every replay names
+// its copy's: nothing written, kept as a draft or noted, its base not kept.
+// A visitor's names no one there and is saved, as is a post that is no replay
+// and names no user.
 func TestAReplayNamingNoUserIsRefused(t *testing.T) {
 	text, mine := "# Notes\n\nKept words.\n", "# Notes\n\nWhose words.\n"
 	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": text})
 	sv := web(wk)
-	form := url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(text)}, "merge": {"1"}, "replay": {"1"}}
-	post := func() int {
-		return postForm(underPagesLock(sv, sv.apiSave), "bob", "/api/save/main/notes", "main/notes", form).Code
+	h := mdtext.ContentHash(text)
+	form := url.Values{"content": {mine}, "file_hash": {h}, "base": {text}, "leaving": {"1"}, "merge": {"1"}, "replay": {"1"}}
+	post := func() *httptest.ResponseRecorder {
+		return postForm(underPagesLock(sv, sv.apiSave), "bob", "/api/save/main/notes", "main/notes", form)
 	}
-	if got := post(); got != http.StatusForbidden {
-		t.Errorf("a replay naming no user: %d", got)
-	}
+	pageUserSaid(t, "a replay naming no user", post(), http.StatusForbidden, "")
 	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != text {
 		t.Errorf("notes after the replay: %q, %v", got, err)
 	}
+	_, left := wk.Pages.DraftLeft("bob", "main/notes")
+	_, based := wk.Pages.BaseText(h)
+	if left || based || wk.Pages.Taken("bob", saveDoorTaken(form)) {
+		t.Errorf("a left draft %v, its base kept %v, or noted taken", left, based)
+	}
+	wk.Store.Cfg.Public = store.PublicEdit
+	visitors := url.Values{"content": {text}, "file_hash": {h}, "replay": {"1"}}
+	w := postForm(func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set(pageUserHeader, "")
+		underPagesLock(sv, sv.apiSave)(w, r)
+	}, store.Visitor, "/api/save/main/notes", "main/notes", visitors)
+	if w.Code != http.StatusOK {
+		t.Errorf("a visitor's replay: %d %.300s", w.Code, w.Body)
+	}
 	form.Del("replay")
-	if got := post(); got != http.StatusOK {
-		t.Errorf("a save naming no user: %d", got)
+	if w := post(); w.Code != http.StatusOK {
+		t.Errorf("a save naming no user: %d %.300s", w.Code, w.Body)
 	}
 }

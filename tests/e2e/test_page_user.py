@@ -631,7 +631,6 @@ def test_every_save_of_the_editor_names_the_pages_user(alices, wiki, then):
     assert True in replays and False in replays
     for r in refused:
         assert r.request.headers["zone-page-user"] == "alice"
-        assert b"editor_user" not in r.request.post_data_buffer
         assert r.status == (403 if then == "bob" else 401)
         assert r.text().startswith(WHY)
         assert "set-cookie" not in r.headers or then == "no one"   # the dead session's cookies are forgotten

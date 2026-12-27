@@ -426,16 +426,15 @@ func postedContent(r *http.Request) (string, bool) {
 // empty the page.
 const saveNoContent = "No text came with this save, so nothing was saved: reload the editor and try again."
 
-// readEditorSave reads the editor's post, or answers it (bad slug, a save
-// from another user's editor (refuseOtherUsersSave, before the write
-// check: its reason the one to tell), write refused, no content field,
+// readEditorSave reads the editor's post, or answers it (bad slug, a replay
+// that names no user (refuseUnnamedReplay), write refused, no content field,
 // error).
 func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*pages.EditorSave, bool) {
 	slug := r.PathValue("slug")
 	if sv.refuseNamed(w, r, slug) {
 		return nil, false
 	}
-	if refuseOtherUsersSave(w, r) || sv.refuseWrite(w, r, slug) {
+	if refuseUnnamedReplay(w, r) || sv.refuseWrite(w, r, slug) {
 		return nil, false
 	}
 	text, ok := postedContent(r)
@@ -458,12 +457,8 @@ func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*pages
 // linkNew: POST /link-new: the new page slug, opened from a link on the
 // page on (one of the user's private pages, or a group's), is made in on's
 // folder instead of shared: the link on on points there, and the editor
-// opens for the page in that folder (LinkNewOp). Not from an editor opened
-// for another user (refuseOtherUsersSave).
+// opens for the page in that folder (LinkNewOp).
 func (sv *Server) linkNew(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
-	if refuseOtherUsersSave(w, r) {
-		return
-	}
 	target, err := sv.wk.Pages.LinkNewOp(ph, userOf(r), r.PostFormValue("on"), r.PostFormValue("slug"))
 	if err != nil && (!pagefiles.WrittenAnyway(err) || errors.Is(err, storage.ErrPutBack)) { // put back: the link may not lead there
 		pageFailed(w, r, err)
@@ -514,11 +509,7 @@ func (sv *Server) writeLinked(ph shared.PagesHeld, r *http.Request, s *pages.Edi
 // relink: POST /relink: the editor of the missing page slug, opened from a
 // link on the page on, offered target, a page of that name elsewhere (Did
 // you mean): the link on on points there (RelinkOp), and target is shown.
-// Not from an editor opened for another user (refuseOtherUsersSave).
 func (sv *Server) relink(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
-	if refuseOtherUsersSave(w, r) {
-		return
-	}
 	target := r.PostFormValue("target")
 	if err := sv.wk.Pages.RelinkOp(ph, sv.newReq(r), r.PostFormValue("on"), r.PostFormValue("slug"), target); err != nil && (!pagefiles.WrittenAnyway(err) || errors.Is(err, storage.ErrPutBack)) {
 		pageFailed(w, r, err)
@@ -567,38 +558,16 @@ func (sv *Server) savePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.R
 	http.Redirect(w, r, mdtext.PathURL("page", s.Slug), http.StatusFound)
 }
 
-// refuseOtherUsersSave: a save from an editor open since before 0.10.0,
-// which names whom it was opened for in the form's editor_user ("" a
-// visitor's) and not in pageUserHeader or pageUserField, is refused, 403
-// (true), under another user's session: theirs, never saved as this user's,
-// its copy stays in the browser for its own user. A save naming no user
-// goes on, as any write does; a replay naming none is refused, as every
-// replay names its copy's user.
-//
-// To go after 0.10.0, with its words and calls: every editor opened from
-// 0.10.0 on is refused before its route is reached (otherUsersPage).
-func refuseOtherUsersSave(w http.ResponseWriter, r *http.Request) bool {
-	replay := r.PostFormValue("replay") == "1" // parses the form
-	named, ok := r.PostForm["editor_user"]
-	if !ok && (!replay || len(r.Header[pageUserHeader]) > 0) {
+// refuseUnnamedReplay: a replay that names no user in pageUserHeader is
+// refused, 403 (true): every replay names its copy's user, so whose text it
+// is can't be told. One that names another user than who asks was refused
+// before its route (otherUsersPage).
+func refuseUnnamedReplay(w http.ResponseWriter, r *http.Request) bool {
+	if r.PostFormValue("replay") != "1" || len(r.Header[pageUserHeader]) > 0 {
 		return false
 	}
-	if ok && pageIsOf(named[0], userOf(r).Name) {
-		return false
-	}
-	http.Error(w, otherUserSaveRefused(r.PostFormValue("editor_user")), http.StatusForbidden)
+	http.Error(w, otherPageRefused(""), http.StatusForbidden)
 	return true
-}
-
-// otherUserSaveRefused: why a save from the editor of named ("" a
-// visitor's, or none named) wasn't saved, the Not saved notice's reason
-// (js/editor.js's showSaveFailed), true whether another user is signed in
-// now or no one (a wiki visitors edit: an ended session is a visitor's).
-func otherUserSaveRefused(named string) string {
-	if named == "" {
-		return "someone has signed in in this browser since this editor was opened, so nothing was saved."
-	}
-	return "you’re no longer signed in as " + named + " in this browser, so nothing was saved. Sign in as " + named + " again to save it."
 }
 
 // apiSave: the editor's auto-save (no commit): a whole page, a section
