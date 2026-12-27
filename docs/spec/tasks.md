@@ -2558,8 +2558,8 @@ By list keeps a section for each, so several may read "(hidden)"; they fold and 
 What you open names such a list as always: its own page, a task's dialog, the lists a task can go to, the message about a move to a list picked there, and the question before a task goes to another space, also after a drop.
 The message after a drop on such a heading says "(hidden)", and so does one about a task found in such a list after another change of it (`leftViewMessage`).
 A list made on the open page reads "(hidden)" on cards and headings until the page is loaded again, the main space's too.
-In sharing mode a `[[task:ID]]` chip and a page's linked tasks leave out a list that hides when sharing and one of a private or made space (`listsNamedUnasked`), the `[[task:` completion reads "(hidden)" for one that hides when sharing, and a refusal of the tasks' API says "(hidden)" for any list and any space it names (`Said.Unlisted`): one someone given a task isn't in or only reads, one you read alone, an archived or closed one, and the path of a file in the way of a task's files.
-A new list's refusal goes on naming the space picked for it where that is one you aren't in or may not give a list called general; an archived or closed one, or one you read alone, reads "(hidden)" there too.
+In sharing mode a `[[task:ID]]` chip and a page's linked tasks leave out a list that hides when sharing and one of a private or made space (`listsNamedUnasked`), and the `[[task:` completion reads "(hidden)" for one that hides when sharing.
+A refusal of the tasks' API reads the same with sharing mode on and off, the lists and spaces it names included.
 On `/tasks` the New list… dialog answers with the name just typed ("There is a list #recipes already").
 
 **The row is one line**: with more pills than fit, it scrolls sideways, the current pill brought into view (`js/listsrow.js`),

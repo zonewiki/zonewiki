@@ -10,8 +10,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
@@ -73,45 +71,6 @@ func TestAHiddenListIsNotNamedBesideItsTask(t *testing.T) {
 	}
 }
 
-// A refusal of the tasks' API says no list's name in sharing mode: the one
-// chosen was called "(hidden)", or isn't there to say whether it hides.
-func TestARefusalNamesNoListInSharingMode(t *testing.T) {
-	t.Parallel()
-	sv, _ := hiddenListTask(t)
-	_, err := sv.wk.Tasks.CreateTask(access.AsUser("alice"), jsonobj.Obj{"title": json.RawMessage(`"x"`), "list": json.RawMessage(`"layoffs"`)}, "")
-	for _, sharing := range []bool{true, false} { // one refusal said to both
-		r, w := httptest.NewRequest("POST", "/api/tasks", nil), httptest.NewRecorder()
-		want := "No list #layoffs"
-		if sharing {
-			r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
-			want = "No list (hidden)"
-		}
-		tasksRoute(func(http.ResponseWriter, *http.Request) error { return err })(w, r)
-		var got struct{ Error string }
-		if json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Error != want {
-			t.Errorf("sharing %v: %d %s, want %q", sharing, w.Code, w.Body, want)
-		}
-	}
-}
-
-// The settings route's refusal names no list in sharing mode either.
-func TestTheSettingsRouteNamesNoListInSharingMode(t *testing.T) {
-	t.Parallel()
-	sv, _ := hiddenListTask(t)
-	mux := http.NewServeMux()
-	sv.tasksRoutes(mux)
-	for _, sharing := range []bool{true, false} {
-		r, w := httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(`{"list": "nosuch", "set": {"keep": "1"}}`)), httptest.NewRecorder()
-		if sharing {
-			r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
-		}
-		mux.ServeHTTP(w, withUser(r, "alice"))
-		if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "nosuch") == sharing {
-			t.Errorf("sharing %v: %d %s", sharing, w.Code, w.Body)
-		}
-	}
-}
-
 // unnamedLists: brokenPastWeb with four lists of bob's: herbs and layoffs
 // (set to Hide when sharing) in the main space, his own diary, dev's plum.
 func unnamedLists(t *testing.T) (*wiki.Wiki, func(user, target string) string) {
@@ -139,71 +98,39 @@ func unnamedLists(t *testing.T) (*wiki.Wiki, func(user, target string) string) {
 	}
 }
 
-// A refusal of the tasks' API names no space in sharing mode, whatever the
-// change was refused for; one picked or typed in the New list dialog stays
-// where the user isn't in it or doesn't own it. bob owns Fruit club, which alice reads alone and which is
-// archived halfway; dev isn't his to own.
-func TestARefusalNamesNoSpaceInSharingMode(t *testing.T) {
+// A refusal of the tasks' API reads the same with sharing mode on and off:
+// it names the list and the space it is about (names are no content), also a
+// list set to Hide when sharing.
+func TestATasksRefusalReadsTheSameInSharingMode(t *testing.T) {
 	t.Parallel()
 	wk, _ := unnamedLists(t)
-	wikitest.FileSettings(t, wk)
-	bob := access.AsUser("bob")
-	if _, err := wk.Spaces.MakeSpaceOp(bob, "secretlab", "Fruit club", []people.SpaceEntry{{Who: "alice", Role: people.SpaceReads}}); err != nil {
-		t.Fatal(err)
-	}
-	var given, kept *access.Task
+	var given *access.Task
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		if _, err := wk.Tasks.CreateListOp(ph, bob, "bench", false, false, "secretlab", ""); err != nil {
-			t.Fatal(err)
-		}
 		given = wikitest.NewTask(ph, t, wk, "bob", "Write letter", false, "list", "dev/plum")
-		kept = wikitest.NewTask(ph, t, wk, "bob", "Plan", false, "list", "secretlab/bench")
 	})
 	mux := http.NewServeMux()
 	web(wk).tasksRoutes(mux)
-	give, done := `{"tasks": [{"id": "`+given.ID+`", "assignee": "alice"}]}`, `{"completed": true}`
-	const reads, archived = " but not change it: you read it alone. Ask one of its owners.", " is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces."
-	for _, c := range []struct {
-		archive                 bool
-		who, method, path, body string
-		want, sharing           string
-	}{
-		{false, "bob", "POST", "batch-update", give, "alice isn't in the space dev: a task of its list #plum is given to one of its members",
-			"alice isn't in the space (hidden): a task of its list (hidden) is given to one of its members"},
-		{false, "alice", "PUT", kept.ID, done, "You can read Fruit club" + reads, "You can read (hidden)" + reads},
-		{false, "bob", "POST", "lists", `{"name": "x", "for": "group:nosuch"}`, "You aren't in a space called nosuch: a space's list is its members', and you wouldn't see it",
-			"You aren't in a space called nosuch: a space's list is its members', and you wouldn't see it"},
-		{false, "bob", "POST", "lists", `{"name": "general", "for": "group:dev"}`,
-			"#general takes the tasks of the space dev that lose their list, so only the space's owners give a list that name: choose another name, or ask one of them",
-			"(hidden) takes the tasks of the space dev that lose their list, so only the space's owners give a list that name: choose another name, or ask one of them"},
-		{true, "alice", "PUT", kept.ID, done, "Fruit club" + archived, "(hidden)" + archived},
-		{false, "bob", "PUT", kept.ID, done, "Fruit club" + archived, "(hidden)" + archived},
-		{false, "bob", "POST", "lists", `{"name": "x", "for": "group:secretlab"}`, "Fruit club" + archived, "(hidden)" + archived},
+	for _, c := range []struct{ path, body, want string }{
+		{"batch-update", `{"tasks": [{"id": "` + given.ID + `", "assignee": "alice"}]}`,
+			"alice isn't in the space dev: a task of its list #plum is given to one of its members"},
+		{"lists", `{"name": "layoffs"}`, "There is a list #layoffs already"},
 	} {
-		if c.archive {
-			if err := wk.Spaces.SpaceArchiveOp(bob, "secretlab", true); err != nil {
-				t.Fatal(err)
-			}
-		}
-		for _, sharing := range []bool{true, false} {
-			r, w, want := httptest.NewRequest(c.method, "/api/tasks/"+c.path, strings.NewReader(c.body)), httptest.NewRecorder(), c.want
-			if sharing {
-				r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
-				want = c.sharing
-			}
-			mux.ServeHTTP(w, withUser(r, c.who))
+		for _, sharing := range []string{"0", "1"} {
+			r, w := httptest.NewRequest("POST", "/api/tasks/"+c.path, strings.NewReader(c.body)), httptest.NewRecorder()
+			r.AddCookie(&http.Cookie{Name: sharingCookie, Value: sharing})
+			mux.ServeHTTP(w, withUser(r, "bob"))
 			var got struct{ Error string }
-			if json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Error != want {
-				t.Errorf("%s, %s, sharing %v: %d %s, want %q", c.who, c.path, sharing, w.Code, w.Body, want)
+			if json.Unmarshal(w.Body.Bytes(), &got) != nil || got.Error != c.want {
+				t.Errorf("%s, sharing %s: %d %s, want %q", c.path, sharing, w.Code, w.Body, c.want)
 			}
 		}
 	}
 }
 
 // An undo sent from Changes, or a restore from Deleted Pages, left open while
-// the page's space was archived, is refused without the space's name in
-// sharing mode.
-func TestARefusedUndoOrRestoreNamesNoSpaceInSharingMode(t *testing.T) {
+// the page's space was archived, is refused with the space's name, in
+// sharing mode too.
+func TestARefusedUndoOrRestoreNamesItsSpaceInSharingMode(t *testing.T) {
 	t.Parallel()
 	wk, do := brokenPastWeb(t)
 	wikitest.FileSettings(t, wk)
@@ -226,8 +153,8 @@ func TestARefusedUndoOrRestoreNamesNoSpaceInSharingMode(t *testing.T) {
 	if err := wk.Spaces.SpaceArchiveOp(bob, "secretlab", true); err != nil {
 		t.Fatal(err)
 	}
-	for who, space := range map[string]string{"bob": "Fruit club", "bob, sharing": "(hidden)"} {
-		want := space + " is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces."
+	const want = "Fruit club is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces."
+	for _, who := range []string{"bob", "bob, sharing"} {
 		for door, form := range map[string]url.Values{"/changes/undo": {"sha": {html.UnescapeString(sha[1])}}, html.UnescapeString(restore[1]): {}} {
 			w := do(who, "POST", door, form)
 			if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusForbidden || got != want {

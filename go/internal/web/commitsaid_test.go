@@ -114,8 +114,8 @@ func TestCommitAllCommitsWhatTheListShows(t *testing.T) {
 
 // A commit refused as the file's space was archived since the page with the
 // button was opened, or while Commit All made its first commit (git waits
-// here until it is), is refused without the space's name in sharing mode.
-func TestARefusedCommitNamesNoSpaceInSharingMode(t *testing.T) {
+// here until it is), is refused with the space's name, in sharing mode too.
+func TestARefusedCommitNamesItsSpaceInSharingMode(t *testing.T) {
 	wikitest.OnDiskOnly(t, "files left uncommitted on disk, and a git that waits")
 	real, err := exec.LookPath("git")
 	if err != nil {
@@ -129,41 +129,36 @@ func TestARefusedCommitNamesNoSpaceInSharingMode(t *testing.T) {
 	}
 	storetest.GitOn(t, wk.Store, "secretlab")
 	h, session := web(wk).NewHandler(), gateSession(t, wk, "bob")
-	for sharing, space := range map[string]string{"0": "Fruit club", "1": "(hidden)"} {
-		if err := wk.Spaces.SpaceArchiveOp(bob, "secretlab", false); err != nil {
+	for _, rel := range []string{"main/p.md", "secretlab/plan.md"} {
+		if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel)), []byte("# By hand\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		for _, rel := range []string{"main/p.md", "secretlab/plan.md"} {
-			if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel)), []byte("# By hand, sharing "+sharing+"\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
+	}
+	archived := make(chan error, 1)
+	commitSaidGitWaits(t, real, func() { archived <- wk.Spaces.SpaceArchiveOp(bob, "secretlab", true) })
+	const want = "Fruit club is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces."
+	for _, c := range []struct {
+		door string
+		code int
+	}{{"/api/commit-all", http.StatusInternalServerError}, {"/api/commit-file", http.StatusForbidden}} {
+		r, w := httptest.NewRequest("POST", c.door, strings.NewReader(`{"filepath": "secretlab/plan.md"}`)), httptest.NewRecorder()
+		r.Host = "localhost:5000"
+		r.Header.Set("Content-Type", "application/json")
+		r.AddCookie(session)
+		r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
+		h.ServeHTTP(w, r)
+		var got struct{ Error string }
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != c.code || got.Error != want {
+			t.Errorf("%s: %d %s, want %d %q", c.door, w.Code, w.Body, c.code, want)
 		}
-		archived := make(chan error, 1)
-		commitSaidGitWaits(t, real, func() { archived <- wk.Spaces.SpaceArchiveOp(bob, "secretlab", true) })
-		want := space + " is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces."
-		for _, c := range []struct {
-			door string
-			code int
-		}{{"/api/commit-all", http.StatusInternalServerError}, {"/api/commit-file", http.StatusForbidden}} {
-			r, w := httptest.NewRequest("POST", c.door, strings.NewReader(`{"filepath": "secretlab/plan.md"}`)), httptest.NewRecorder()
-			r.Host = "localhost:5000"
-			r.Header.Set("Content-Type", "application/json")
-			r.AddCookie(session)
-			r.AddCookie(&http.Cookie{Name: sharingCookie, Value: sharing})
-			h.ServeHTTP(w, r)
-			var got struct{ Error string }
-			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != c.code || got.Error != want {
-				t.Errorf("%s, sharing %s: %d %s, want %d %q", c.door, sharing, w.Code, w.Body, c.code, want)
-			}
+	}
+	select {
+	case err := <-archived:
+		if err != nil {
+			t.Fatal(err)
 		}
-		select {
-		case err := <-archived:
-			if err != nil {
-				t.Fatal(err)
-			}
-		default:
-			t.Fatal("Commit All made no commit to archive the space during")
-		}
+	default:
+		t.Fatal("Commit All made no commit to archive the space during")
 	}
 }
 

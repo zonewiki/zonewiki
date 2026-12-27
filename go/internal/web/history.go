@@ -405,15 +405,14 @@ func (sv *Server) restoreRevision(ph shared.PagesHeld, w http.ResponseWriter, r 
 
 // restoreDeleted: Deleted Pages' Restore (and a deleted page's prompt), by
 // the commit that took the page out of its place: the page as it was last
-// comes back (RestoreDeletedOp), for a page that is gone. A refusal names
-// no space in sharing mode (pageFailedUnlisted).
+// comes back (RestoreDeletedOp), for a page that is gone.
 func (sv *Server) restoreDeleted(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	slug, sha, ok := sv.restoreArg(w, r)
 	if !ok {
 		return
 	}
 	if _, err := sv.wk.Pages.RestoreDeletedOp(ph, userOf(r), slug, sha, ""); err != nil {
-		pageFailedUnlisted(w, r, err)
+		pageFailed(w, r, err)
 		return
 	}
 	http.Redirect(w, r, mdtext.PathURL("page", slug), http.StatusFound)
@@ -593,7 +592,7 @@ func (sv *Server) apiCommitAll(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 	committed := []string{}
 	for _, f := range sv.committable(rq, shown) {
 		if err := sv.wk.Pages.CommitFile(ph, rq.User, f.Filepath); err != nil {
-			writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(unlistedRefusal(r, err)), "committed": len(committed), "files": committed})
+			writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(err), "committed": len(committed), "files": committed})
 			return
 		}
 		committed = append(committed, f.Filepath)
@@ -611,8 +610,7 @@ func (sv *Server) apiCommitAll(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 }
 
 // apiCommitFile commits one file of the uncommitted list (the message is
-// the server's; the client sends only the path). A refusal names no space in
-// sharing mode (unlistedRefusal), as Commit All's.
+// the server's; the client sends only the path).
 func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if !sv.wk.Store.Cfg.Caps.History {
 		writeJSON(w, http.StatusBadRequest, M{"error": "Git not enabled"})
@@ -635,7 +633,7 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 		if f.Filepath == fp {
 			if !sv.wk.Pages.MayCommit(userOf(r), f.Filepath) {
 				why := refusal.RefuseSaid(refusal.RefusedReadOnly, sv.wk.Access.ReadOnlyWhy(userOf(r), strings.TrimSuffix(f.Filepath, ".md")))
-				writeJSON(w, http.StatusForbidden, M{"error": unlistedRefusal(r, why).Error()})
+				writeJSON(w, http.StatusForbidden, M{"error": why.Error()})
 				return
 			}
 			found = true
@@ -646,7 +644,7 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 		return
 	}
 	if err := sv.wk.Pages.CommitFile(ph, userOf(r), fp); err != nil {
-		writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(unlistedRefusal(r, err))})
+		writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(err)})
 		return
 	}
 	writeJSON(w, http.StatusOK, M{"success": true})

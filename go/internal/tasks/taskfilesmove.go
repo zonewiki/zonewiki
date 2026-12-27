@@ -14,7 +14,6 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
-	"zonewiki/internal/said"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/tasksyntax"
 )
@@ -66,13 +65,13 @@ func (tk *Tasks) mayCarryTaskFiles(id string, from, to access.Owner, name string
 		// listing shows, lies there where a disk keeps it (FolderLies).
 		kind, listed := there[at]
 		if kind == storage.KindLink || folderListed(there, at) || !listed && tk.FolderLies(at) {
-			return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, name, said.SpaceName(at))
+			return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, name, at)
 		}
 		// Each folder on its way: a file or a link there is no folder.
 		f := dest
 		for _, part := range strings.Split(rest, "/") {
 			if _, ok := there[f]; ok {
-				return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, name, said.SpaceName(f))
+				return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, name, f)
 			}
 			f += "/" + part
 		}

@@ -211,7 +211,7 @@ func TestAPrivateSpaceWithoutItsFileIsNobodysOnSQLiteToo(t *testing.T) {
 		t.Error("alice's home's past went with it")
 	}
 	err := ac.MayPutAt(AsUser("alice"), taskmodel.PrivateSpaceOwner("alice", "journal"))
-	if r, ok := refusal.RefusalOf(err); !ok || r.Text() != "You have no private space called journal" || r.Unlisted().String() != "You have no private space called (hidden)" {
+	if r, ok := refusal.RefusalOf(err); !ok || r.Text() != "You have no private space called journal" {
 		t.Errorf("a task put there: %v", err)
 	}
 	writeSpace(t, ac, "~alice/journal", "title = Quillwort\n")

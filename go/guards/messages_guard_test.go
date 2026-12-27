@@ -285,7 +285,7 @@ func saysText(s *source, with, refuse, refuseAs types.Object, call *ast.CallExpr
 // catalogDecl: what is wrong with the declaration d in the file name, ""
 // when nothing is: in a messages*.go file only constants of type message
 // (msg), and in messages.go also the names message and said; in
-// internal/said the types Message, Said and SpaceName and their methods alone. The
+// internal/said the types Message and Said and their methods alone. The
 // constants of the catalog are added to keys.
 func catalogDecl(s *source, msg types.Type, name string, d ast.Decl, keys map[types.Object]bool, forwards map[types.Object]types.Object) string {
 	if path.Dir(name) == path.Dir(catalogTypes) {
@@ -350,11 +350,11 @@ func otherCatalogKey(s *source, msg types.Type, sp *ast.ValueSpec, id *ast.Ident
 }
 
 // typesDecl: what is wrong with the declaration d in name, a file of
-// internal/said, "" when nothing is: it declares the types Message,
-// Said and SpaceName and the methods of the first two, nothing else (a text there would be outside the
+// internal/said, "" when nothing is: it declares the types Message
+// and Said and their methods, nothing else (a text there would be outside the
 // catalog).
 func typesDecl(name string, d ast.Decl) string {
-	why := ": internal/said holds the types Message, Said and SpaceName and their methods alone; the texts are the wiki's messages*.go."
+	why := ": internal/said holds the types Message and Said and their methods alone; the texts are the wiki's messages*.go."
 	switch x := d.(type) {
 	case *ast.GenDecl:
 		if x.Tok == token.IMPORT {
@@ -365,7 +365,7 @@ func typesDecl(name string, d ast.Decl) string {
 			if !ok {
 				return name + " declares " + types.ExprString(spec.(*ast.ValueSpec).Names[0]) + why
 			}
-			if !slices.Contains([]string{"Message", "Said", "SpaceName"}, sp.Name.Name) {
+			if !slices.Contains([]string{"Message", "Said"}, sp.Name.Name) {
 				return name + " declares the type " + sp.Name.Name + why
 			}
 		}

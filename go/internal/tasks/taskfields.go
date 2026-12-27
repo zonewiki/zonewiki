@@ -12,7 +12,6 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
-	"zonewiki/internal/said"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -354,9 +353,9 @@ func (tk *Tasks) givenRefused(user access.Asker, t *access.Task, name string) (e
 		case tk.WritesIn(s, p, name):
 			err = nil
 		case len(tk.SeersAmong(s, p, []string{name})) > 0:
-			err = refusal.Refuse(MsgTaskAssigneeReads, name, said.SpaceName(tk.SpaceLabel(p)), t.List)
+			err = refusal.Refuse(MsgTaskAssigneeReads, name, tk.SpaceLabel(p), t.List)
 		default:
-			err = refusal.Refuse(MsgTaskAssigneeNotInGroup, name, said.SpaceName(tk.SpaceLabel(p)), t.List)
+			err = refusal.Refuse(MsgTaskAssigneeNotInGroup, name, tk.SpaceLabel(p), t.List)
 		}
 	})
 	return err

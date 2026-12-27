@@ -795,7 +795,8 @@ On cards, headings By list and a page's box of tasks a list of a private or made
 Its tasks show all the same, and its name is in the page's source.
 A task list set to Hide when sharing isn't named in what you open either: `/tasks` and a page's box of tasks show its tasks and call it "(hidden)" (Settings in `docs/spec/tasks.md`), and Changes and a page's history say "A list changed" of its commits (Changes in `docs/spec/rendering.md`).
 Nor is a page not for sharing named in Changes or a page's history by the message or source of a commit that changed others (Changes in `docs/spec/rendering.md`).
-Where Changes, Deleted Pages or Uncommitted Changes was left open and you may no longer write in the space of a page listed (it was archived since, say), its Undo, Restore or Commit (on the file's Diff or View, or Commit All) is refused with "(hidden)" for the name of the space (`unlistedRefusal` in `go/internal/web/pageopsweb.go`).
+A refusal or a question reads the same with sharing mode on and off: it names the user, the space, the task list or the tag it is about, since names are no content.
+Two things stay unsaid while sharing: why Changes couldn't undo (`undo_refused`), as its reason may name a page, and which file not for sharing Commit All couldn't commit (Pages not for sharing, below).
 
 The search modal lists nothing until something is typed (no recent pages, no Recently visited; nothing for ↑/↓ or the preview to reach), and the editor's `[[` page and task completion, and the visual editor's link dialog, wait for two letters.
 

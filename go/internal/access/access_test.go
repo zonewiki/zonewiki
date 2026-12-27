@@ -569,9 +569,6 @@ func TestGroupFolders(t *testing.T) {
 		!ac.CanWrite(AsUser("alice"), "dev/roadmap") || ac.ReadOnlyWhy(AsUser("alice"), "dev/AGENTS").String() != MsgSpaceGuide.With("dev").String() {
 		t.Error("the space's guide for a member who doesn't own it")
 	}
-	if got, want := ac.ReadOnlyWhy(AsUser("alice"), "dev/AGENTS").Unlisted().String(), MsgSpaceGuide.With("(hidden)").String(); got != want {
-		t.Errorf("the space's guide, no space named: %q", got)
-	}
 	// Without users spaces/ is spaces/ all the same: dev's, and no one in it.
 	ac.Settings().Users = nil
 	if p := ac.PlaceOf("dev/x"); p != SpacePlace("dev") || ac.CanSee(AsUser("alice"), "dev/x") {

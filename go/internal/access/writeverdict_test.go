@@ -150,7 +150,7 @@ func verdictRows() map[string]struct {
 // order: of the settings that refuse it, or, across a change, of those that
 // still take the asker in; the verdict beside it (writeAsked) is Writes'. A space's
 // title is said only to who is in it, or is told it is closed, under
-// settings that give it that title, and in sharing mode (Unlisted) to no one.
+// settings that give it that title.
 func TestARefusedWriteIsToldWhy(t *testing.T) {
 	t.Parallel()
 	for name, c := range verdictRows() {
@@ -175,8 +175,7 @@ func TestARefusedWriteIsToldWhy(t *testing.T) {
 			for _, who := range []string{"alice", "bob", "frank", "gus", "dana", "vera", "carl", "ghost", store.Visitor, ""} {
 				user := AsUser(who)
 				user.Since = before
-				refused, titles := ac.WriteRefused(user, garden), map[string]bool{}
-				told, sharing := refused.String(), refused.Unlisted().String()
+				told, titles := ac.WriteRefused(user, garden).String(), map[string]bool{}
 				for _, s := range []*people.Settings{before, after} {
 					under := user
 					under.Under = s
@@ -186,9 +185,6 @@ func TestARefusedWriteIsToldWhy(t *testing.T) {
 				for title, theirs := range titles {
 					if !theirs && strings.Contains(told, title) {
 						t.Errorf("%q, who has no part in %q, is told %q", who, title, told)
-					}
-					if strings.Contains(sharing, title) {
-						t.Errorf("%q is told %q in sharing mode", who, sharing)
 					}
 				}
 			}

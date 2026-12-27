@@ -6,8 +6,6 @@ package said
 
 import (
 	"fmt"
-	"slices"
-	"strings"
 )
 
 // Message: a text of the catalog, a format its values are put into.
@@ -26,27 +24,6 @@ type Said struct {
 
 // With: the text m with its values, said.
 func (m Message) With(values ...any) Said { return Said{m, values} }
-
-// SpaceName: a space's title, label or name, or a path that begins with its
-// folder, as a text's value that Unlisted hides. A space the user just
-// picked or typed is handed over as a plain string and stays.
-type SpaceName string
-
-// Unlisted: s with "(hidden)" for each list ("#%s") and each space (a
-// SpaceName) it names, a text among its values too (sharing mode: the tasks'
-// API).
-func (s Said) Unlisted() Said {
-	values := slices.Clone(s.values)
-	for i, v := range values {
-		switch v := v.(type) {
-		case SpaceName:
-			values[i] = "(hidden)"
-		case Said:
-			values[i] = v.Unlisted()
-		}
-	}
-	return Said{Message(strings.ReplaceAll(string(s.key), "#%s", "%.0s(hidden)")), values}
-}
 
 // String: the text with its values put in its verbs.
 func (s Said) String() string { return fmt.Sprintf(string(s.key), s.values...) }
