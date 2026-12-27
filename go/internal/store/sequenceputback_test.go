@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 )
@@ -290,13 +291,26 @@ func TestSequenceLaterPartPutBackIsLeft(t *testing.T) {
 }
 
 // unseenAt: the landing that writes rel can't look at its files before its
-// commit, as the git store says it (storage.ErrUnseen).
-func unseenAt(rel string) func(Step, Landing) error {
+// commit, as the git store says it (storage.ErrUnseen), beside what also (nil:
+// nothing) does and says then;
+// with fault, its sync fails instead as fault has it.
+func unseenAt(rel string, also, fault func() error) func(Step, Landing) error {
+	at := StepCommit
+	if fault != nil {
+		at = StepSync
+	}
 	return func(step Step, l Landing) error {
-		if step != StepCommit || !slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == rel }) {
+		if step != at || !slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == rel }) {
 			return nil
 		}
-		return fmt.Errorf("%w: %s", storage.ErrUnseen, rel)
+		if fault != nil {
+			return errors.Join(fault(), errors.New("the disk refused the sync"))
+		}
+		err := fmt.Errorf("%w: %s", storage.ErrUnseen, rel)
+		if also != nil {
+			err = errors.Join(err, also())
+		}
+		return err
 	}
 }
 
@@ -304,20 +318,37 @@ func unseenAt(rel string) func(Step, Landing) error {
 // the change, every old copy kept, then and at a start after it, the first with
 // its record removed, a later one left; one that loses is in place and not committed, and
 // the change goes on to its end, no record left. None is said to be saved.
+// So it is where the sync before the commit failed, the new file not to be
+// looked at or taken away by hand meanwhile; and a loss seen changed too is
+// not in place.
 func TestSequenceAPartUnseenKeepsTheOldCopiesOfWhatItGains(t *testing.T) {
 	t.Parallel()
 	gone := []storage.Write{{Rel: "main/one.md"}, {Rel: "dev/two.md"}}
+	goneDevFirst := []storage.Write{{Rel: "dev/two.md"}, {Rel: "main/one.md"}}
+	notWhole := []error{storage.ErrTakeBack, storage.ErrPutBack}
 	for name, c := range map[string]struct {
 		rel    string
 		later  bool            // the gain is a later part
 		writes []storage.Write // nil: the move's
 		says   []error
 		never  []error
-		part   bool     // answered as made in part
-		states []string // nil: no record
-		moved  bool     // the old copies taken away
+		part   bool                   // answered as made in part
+		states []string               // nil: no record
+		moved  bool                   // the old copies taken away
+		also   func(dev string) error // beside the part's failed look, dev's folder
+		none   bool                   // nothing is written
+		fault  func(dev string) error // at the part's sync, dev's folder
 	}{
-		"the first gain": {rel: "dev/two.md", says: []error{storage.ErrTakeBack, storage.ErrPutBack}, never: []error{storage.ErrChanged}},
+		"the first gain": {rel: "dev/two.md", says: notWhole, never: []error{storage.ErrChanged}},
+		"the first gain, its sync failed": {rel: "dev/two.md", says: notWhole, never: []error{storage.ErrChanged},
+			fault: func(dev string) error { return os.Chmod(dev, 0) }},
+		"the first gain, its sync failed, taken away": {rel: "dev/two.md", says: notWhole, never: []error{storage.ErrChanged, storage.ErrUnseen},
+			fault: func(dev string) error { return os.Remove(filepath.Join(dev, "two.md")) }},
+		"the first of losses, put back too": {rel: "dev/two.md", writes: goneDevFirst, none: true, says: []error{storage.ErrPutBack, storage.ErrChanged, storage.ErrUnseen}, never: []error{storage.ErrTakeBack, storage.ErrNotCommitted},
+			also: func(dev string) error {
+				return os.WriteFile(filepath.Join(dev, "two.md"), []byte("dev's own\n"), 0o644)
+			}},
+		"the first of losses, taken back": {rel: "dev/two.md", writes: goneDevFirst, also: func(string) error { return storage.ErrTakeBack }, says: notWhole[:1], never: []error{storage.ErrChanged}},
 		"a later gain": {rel: "dev/two.md", later: true, part: true, says: []error{storage.ErrChanged, storage.ErrUnseen},
 			never: []error{storage.ErrPutBack, storage.ErrTakeBack, storage.ErrNotCommitted}, states: []string{partLanded, partLeft, partLeft}},
 		"a loss": {rel: "main/two.md", moved: true, says: []error{storage.ErrNotCommitted, storage.ErrUnseen},
@@ -331,10 +362,24 @@ func TestSequenceAPartUnseenKeepsTheOldCopiesOfWhatItGains(t *testing.T) {
 			if c.writes != nil {
 				l.Writes = c.writes
 			}
-			st.Steps = unseenAt(c.rel)
+			var also, fault func() error
+			if c.also != nil {
+				also = func() error { return c.also(dev.dir()) }
+			}
+			if c.fault != nil {
+				if !modetest.FolderModeHolds(t) {
+					t.Skip("this process looks into a folder it may not")
+				}
+				fault = func() error { return c.fault(dev.dir()) }
+				t.Cleanup(func() { _ = os.Chmod(dev.dir(), 0o755) })
+			}
+			st.Steps = unseenAt(c.rel, also, fault)
 			s, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove))
 			st.Steps = nil
-			if !pagefiles.WrittenAnyway(err) || s.InPart(err) != c.part || len(s.Left)+len(s.Pending) > 0 ||
+			if err := os.Chmod(dev.dir(), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if pagefiles.WrittenAnyway(err) == c.none || s.InPart(err) != c.part || len(s.Left)+len(s.Pending) > 0 ||
 				slices.ContainsFunc(c.says, func(e error) bool { return !errors.Is(err, e) }) ||
 				slices.ContainsFunc(c.never, func(e error) bool { return errors.Is(err, e) }) {
 				t.Errorf("%+v, %v; want %v, never %v, in part %v", s, err, c.says, c.never, c.part)

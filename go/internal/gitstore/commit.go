@@ -64,9 +64,12 @@ func LandPaths(o *Options, root string, l storage.Landing, rels []string) (stora
 // One that ends before it is known committed (or to have nothing to
 // commit), also by a panic, leaves rels l.User's drafts (keepDrafts; of a
 // storage.ErrPutBack l.Also alone) and
-// no line; a line that can't be taken out is an error too. disturbed (nil:
+// no line; a line that can't be taken out is an error too. However it fails
+// before git is done, it says too where its files don't lie as placed or can't
+// be looked at (failedStill), or a caller would take them for in place;
+// without git they are looked at once, as no commit does. disturbed (nil:
 // l placed nothing) is syncDue's and stillLies'.
-func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore, disturbed func() (changed, unseen []string)) (d storage.Landed, err error) {
+func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore, disturbed func() (changed []string, unseen []unseenFile)) (d storage.Landed, err error) {
 	var note *savedNote
 	good := false
 	defer func() {
@@ -81,18 +84,21 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 	}()
 	still := stillLies(root, l, disturbed) // before the sync, which may take long
 	if note, err = synced(o, root, l, rels); err != nil {
-		return d, err
+		return d, failedStill(err, still)
 	}
 	if o.Git == nil {
+		own := l
+		own.Also = nil // what l placed alone
+		if err = stillLies(root, own, disturbed)(); err != nil {
+			return d, err
+		}
 		good = true
 		d = storage.Landed{Tells: !l.Quiet, Changed: rels}
-		if o.Hooks.Landed != nil {
-			o.Hooks.Landed(l, d)
-		}
+		o.tellLanded(l, d)
 		return d, nil
 	}
 	if err = o.step(storage.StepCommit, l); err != nil {
-		return d, err
+		return d, failedStill(err, still)
 	}
 	d, err = commitWaiting(o, rules, root, l, rels, still)
 	if err != nil || len(d.Changed) > 0 { // one that failed may be made all the same
@@ -160,7 +166,7 @@ func regularFiles(root string, rels []string) []string {
 // and the write after l finds it committed. Asked once git is done, so no
 // edit it took in is missed; one after it costs a sync nobody needed. Not
 // for a landing of its own writes alone that lie as it placed them.
-func (o *Options) syncDue(l storage.Landing, disturbed func() (changed, unseen []string)) {
+func (o *Options) syncDue(l storage.Landing, disturbed func() (changed []string, unseen []unseenFile)) {
 	due := l.Keep || len(l.Also) > 0
 	if !due && disturbed != nil {
 		changed, unseen := disturbed()
@@ -313,7 +319,14 @@ func committed(o *Options, l storage.Landing, rels []string, d storage.Landed) {
 	if o.Drafts != nil {
 		o.Drafts.ForgetDrafts(rels...)
 	}
-	if len(d.Changed) > 0 && o.Hooks.Landed != nil { // a commit made, named or not
+	if len(d.Changed) > 0 { // a commit made, named or not
+		o.tellLanded(l, d)
+	}
+}
+
+// tellLanded: the hook called with l, landed as d, where there is one.
+func (o *Options) tellLanded(l storage.Landing, d storage.Landed) {
+	if o.Hooks.Landed != nil {
 		o.Hooks.Landed(l, d)
 	}
 }

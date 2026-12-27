@@ -273,7 +273,7 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 		return d, s.opts.draftPlaced(s.root, l, d.Written, before)
 	}
 	c, err := landPlaced(&s.opts, s.rules, s.root, l, append(p.touched(), l.Also...), before,
-		func() (changed, unseen []string) { return p.disturbed(d.At) })
+		func() ([]string, []unseenFile) { return p.disturbed(d.At) })
 	if errors.Is(err, storage.ErrPutBack) {
 		left := p.stillPut()
 		s.opts.keepDrafts(s.root, l, left, before)
@@ -922,14 +922,14 @@ func (p *landPlan) asPut(path string) (now fs.FileInfo, same bool, err error) {
 	return now, put != nil && os.SameFile(put, now) && put.ModTime().Equal(now.ModTime()) && put.Size() == now.Size(), nil
 }
 
-// disturbed: the rels, each sorted, of the paths the writes placed or took
+// disturbed: the rels, those changed sorted, of the paths the writes placed or took
 // away that aren't as they left them (changed: someone else's hand was there
 // since) and of those that can't be looked at (unseen), by asPut and the
 // stamp at, taken once all were placed. asPut tells an edit made before
 // the stamp was taken, the stamp one that kept the file's times; a text
 // whose stamp alone differs (a chmod, a backup's hard link) or couldn't be
 // taken is read, and is undisturbed where it is the one put there.
-func (p *landPlan) disturbed(at map[string]storage.Stamp) (changed, unseen []string) {
+func (p *landPlan) disturbed(at map[string]storage.Stamp) (changed []string, unseen []unseenFile) {
 	for path := range p.put {
 		rel := p.rel(path)
 		now, same, err := p.asPut(path)
@@ -945,14 +945,19 @@ func (p *landPlan) disturbed(at map[string]storage.Stamp) (changed, unseen []str
 		}
 		switch {
 		case err != nil:
-			unseen = append(unseen, rel)
+			unseen = append(unseen, unseenFile{rel, err})
 		case !same:
 			changed = append(changed, rel)
 		}
 	}
 	slices.Sort(changed)
-	slices.Sort(unseen)
 	return changed, unseen
+}
+
+// unseenFile: a rel that can't be looked at, and why (the log's to say).
+type unseenFile struct {
+	rel string
+	why error
 }
 
 // errNoText: holdsText's where the write put no text of its own to compare.

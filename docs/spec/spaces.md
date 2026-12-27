@@ -429,7 +429,7 @@ One whose writing failed and whose files could be taken back only in part (`ErrT
 - at the start the part waits: the next one judges its files again by the rules above and lands what is missing, or leaves it where a file was changed since.
 
 A part whose files another git put back, or a hand changed, before its commit, also while that waited for the git's lock (`storage.ErrPutBack`) isn't in place either, also where git made a commit without them: a later part is left the same way, and the first ends the change, its record removed.
-Nor is a part that puts files, one of which can't be looked at before its commit (`storage.ErrUnseen`): it is answered and noted as one put back (`unseenGain`), so no old copy goes while its new one is unseen; at a start it waits for the next.
+Nor is a part that puts files, one of which can't be looked at before its commit, or once the sync before that failed (`storage.ErrUnseen`): it is answered and noted as one put back (`unseenGain`), so no old copy goes while its new one is unseen; at a start it waits for the next.
 A part of the running change that only takes files away and can't be looked at is in place, not committed: nothing rests on it, so the change goes on, its record is removed, and the answer is "saved, but not committed".
 Killed between such a commit and that, with the missing file back in place before the next start, the change is finished there, and the start commits the file too (`finishPlaced`), but nothing the found commit holds, nor, where an earlier start was killed after its own, any of the two: what a person left uncommitted since stays so, and where git can't say what they hold the part waits for the next start.
 
