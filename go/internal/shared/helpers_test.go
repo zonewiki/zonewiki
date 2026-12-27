@@ -51,7 +51,7 @@ func testShared(t testing.TB, pages map[string]string) *Shared {
 	var sh *Shared
 	st, err := store.NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n",
 		func(store.Commit) {},
-		func(old, s *people.Settings) { sh.EndGoneUsersGrants(old, s) }, func() {})
+		func(old, s *people.Settings) { sh.EndGoneUsersGrants(old, s) })
 	if err != nil {
 		t.Fatal(err)
 	}

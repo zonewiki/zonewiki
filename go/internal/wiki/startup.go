@@ -187,22 +187,16 @@ func (wk *Wiki) StartFromSettings(s *Settings) store.StartKind {
 // connections of who is no user any more, however they went (the admin page ends them too, at once), else
 // one came alive again for a user later made under that name; those of who
 // got a new password while a reset link was open (EndResetConnections);
-// the links of who is no admin and the invites of who is a user; My tasks' tabs given to who has none yet
-// (SeedMineTabs); and the morning's mail, whose loop looks again now
+// the links of who is no admin and the invites of who is a user;
+// and the morning's mail, whose loop looks again now
 // (who has an address, and the wiki's timezone, say when it is due) and
 // says so in .zone/wake.
 func (wk *Wiki) settingsTaken(old, s *Settings) {
 	_ = wk.Access.EndGoneUsersGrants(old, s) // logged
 	_ = wk.Spaces.EndResetConnections()      // logged; first, as its record is a link
 	_ = wk.Spaces.EndFormerAdminsLinks(old, s)
-	wk.Tasks.SeedMineTabs() // a user enabled, or made an editor, whose home is there already (homesMade: a new one's)
 	wk.newsHooks.KickDigests()
 }
-
-// homesMade: what follows a user's home made while the wiki is served
-// (HomesMade, from the store's maker), whichever request's round made it:
-// its user has My tasks' tabs before their first visit (SeedMineTabs).
-func (wk *Wiki) homesMade() { wk.Tasks.SeedMineTabs() }
 
 // committed: what a commit git made does beyond git (Committed, from
 // the store's Land, under CommitMu): the mark of the task files follows it
@@ -238,7 +232,7 @@ func (wk *Wiki) taskWritten(writes ...tasks.TaskWrite) {
 // (NameAtStart: the wiki named), the repositories of spaces that have none
 // yet (KeepStoresMade), the home page, what an earlier run left (drafts,
 // imports, and where the store has upkeep staged copies and cut-off writes' temp files; the start's warning
-// of "~" in names), then My tasks' tabs (SeedMineTabs), the task files and
+// of "~" in names), then the task files and
 // the store's work for later (Upkeep's Soon: the git store's packing).
 func (wk *Wiki) MakeReady(kind store.StartKind) {
 	wk.Store.IgnoreState()
@@ -280,7 +274,6 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 	// a user's in a wiki not named. From here on each is made with its space.
 	wk.Store.KeepStoresMade()
 	wk.keepUnsaved()
-	wk.Tasks.SeedMineTabs() // My tasks' tabs, to who has none yet (mineseed.go)
 	if up != nil {
 		wk.Pages.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
 		// The start's one walk of the wiki: the temp files of writes a kill

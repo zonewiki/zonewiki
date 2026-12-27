@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -34,11 +35,86 @@ func tabsStoreOld(t *testing.T, cn *Tasks, who string, owner access.Owner) {
 
 // tabsStoreNow: set s as owner's registry has it, as a page shows it.
 func tabsStoreNow(cn *Tasks, owner access.Owner, s tasksyntax.TabSet) []tasksyntax.TaskTab {
-	return tasksyntax.TabsIn(cn.TaskFiles.ReadLists(owner), s, "")
+	reg := cn.TaskFiles.ReadLists(owner)
+	if s == tasksyntax.MineTabs {
+		fillMine(reg)
+	}
+	return tasksyntax.TabsIn(reg, s, "")
+}
+
+// mineFirstTabs: My tasks' tabs until its user saves any.
+var mineFirstTabs = []tasksyntax.TaskTab{{Name: "Open", Open: true}, {Name: "Today", Filter: "by:today"}}
+
+// My tasks has Open and Today and opens on Today until its user saves any,
+// and nothing is written for it; a viewer, who has no My tasks, gets no such
+// view. What the registry says of its tabs stands, one an older Zonewiki
+// wrote too, and one that can't be read shows Open alone and is not saved.
+func TestMyTasksFirstTabs(t *testing.T) {
+	t.Parallel()
+	both := `"mine_tabs": [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]`
+	alone := tasksyntax.DefaultTabs()
+	for text, want := range map[string]struct {
+		tabs []tasksyntax.TaskTab
+		view string
+	}{
+		"":                                  {mineFirstTabs, "Today"},
+		`{"lists": [], "pinned": ["todo"]}`: {mineFirstTabs, "Today"},
+		`{"lists": [], "mine": {"view": "Today"}, ` + both + `}`:      {mineFirstTabs, "Today"},
+		`{"lists": [], ` + both + `}`:                                 {mineFirstTabs, ""},
+		`{"lists": [], "mine_tabs": [{"name": "Open", "open": "1"}]}`: {alone, ""},
+		`{"lists": [], "mine_tabs": []}`:                              {alone, ""},
+		`{"lists": [], "mine_tabs": null}`:                            {alone, ""},
+		`{"lists": [`:                                                 {alone, ""},
+	} {
+		cn, _ := configContent(t, storetest.EntriesUser("alice", "")+storetest.EntriesUser("vera", "role = viewer\n"))
+		alice, file := access.AsUser("alice"), cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))
+		if text != "" {
+			accesstest.ByHandAt(t, cn.Access, file, text)
+		}
+		if tabs, view := cn.TabsOf(alice, tasksyntax.MineTabs), cn.MineParams(alice).Get("view"); !slices.Equal(tabs, want.tabs) || view != want.view {
+			t.Errorf("%s: %+v, opens on %q", text, tabs, view)
+		}
+		if view := cn.MineParams(access.AsUser("vera")).Get("view"); view != "" {
+			t.Errorf("the viewer's opens on %q", view)
+		}
+		if text == "" && accesstest.Has(cn.Access, file) {
+			t.Error("a look wrote her registry")
+		}
+		if err := cn.SetTabs(alice, tasksyntax.MineTabs, want.tabs, tabsStoreSet("Next")); (err != nil) != (text == `{"lists": [`) {
+			t.Errorf("%s: a save: %v", text, err)
+		}
+	}
+}
+
+// What a user takes out of My tasks stays out: Today deleted, and Today no
+// longer the tab it opens on, each saved from the first tabs; a tab added
+// to them leaves it opening on Today.
+func TestMyTasksFirstTabsTakenOutStayOut(t *testing.T) {
+	t.Parallel()
+	cn := narrowedMain(t)
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	if err := cn.SetTabs(alice, tasksyntax.MineTabs, mineFirstTabs, tasksyntax.DefaultTabs()); err != nil {
+		t.Fatal(err)
+	}
+	if got := cn.TabsOf(alice, tasksyntax.MineTabs); !slices.Equal(got, tasksyntax.DefaultTabs()) {
+		t.Errorf("Today deleted: %+v", got)
+	}
+	if err := cn.SetMineParams(bob, cn.MineParams(bob).Src.Raw, map[string]string{"view": ""}); err != nil {
+		t.Fatal(err)
+	}
+	if tabs, view := cn.TabsOf(bob, tasksyntax.MineTabs), cn.MineParams(bob).Get("view"); !slices.Equal(tabs, mineFirstTabs) || view != "" {
+		t.Errorf("Opens on taken out: %+v, opens on %q", tabs, view)
+	}
+	if err := cn.SetTabs(access.AsUser("carol"), tasksyntax.MineTabs, mineFirstTabs, append(slices.Clone(mineFirstTabs), tasksyntax.TaskTab{Name: "Soon", Filter: "by:+2"})); err != nil {
+		t.Fatal(err)
+	}
+	if view := cn.MineParams(access.AsUser("carol")).Get("view"); view != "Today" {
+		t.Errorf("a tab added: opens on %q", view)
+	}
 }
 
 // My tasks' tabs are the user's own, in their registry, one tab per line:
-// written from the set the page showed (the default, Open alone, whatever
+// written from the set the page showed (the default, Open and Today, whatever
 // old labels and limit "mine" holds, which a save leaves as they are),
 // refused when it changed since; another user's write reaches only their
 // own registry.
@@ -48,7 +124,7 @@ func TestMyTabsAreTheirOwn(t *testing.T) {
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	tabsStoreOld(t, cn, "alice", taskmodel.UserOwner("alice"))
 	def := tabsStoreNow(cn, taskmodel.UserOwner("alice"), tasksyntax.MineTabs)
-	if want := tasksyntax.DefaultTabs(); !slices.Equal(def, want) {
+	if !slices.Equal(def, mineFirstTabs) {
 		t.Fatalf("the default: %+v", def)
 	}
 	if err := cn.SetTabs(alice, tasksyntax.MineTabs, def, tabsStoreSet(" Next ")); err != nil {
@@ -266,7 +342,7 @@ func TestMyTabsOfNoPrivateFolderNone(t *testing.T) {
 			t.Errorf("%+v: %+v", who, got)
 		}
 	}
-	if got := cn.TabsOf(access.AsUser("alice"), tasksyntax.MineTabs); !slices.Equal(got, tasksyntax.DefaultTabs()) {
+	if got := cn.TabsOf(access.AsUser("alice"), tasksyntax.MineTabs); !slices.Equal(got, mineFirstTabs) {
 		t.Errorf("alice's, the default: %+v", got)
 	}
 }
@@ -329,7 +405,7 @@ func TestInboxTabsAndSettingsAreTheirOwn(t *testing.T) {
 	}
 	text := accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")))
 	if !strings.Contains(text, "\"inbox_tabs\": [\n    {\"name\": \"Captured\", \"open\": \"1\", \"limit\": \"20\"}\n  ]") || strings.Contains(text, "mine_tabs") ||
-		!slices.Equal(cn.TabsOf(alice, tasksyntax.InboxTabs), alone) || !slices.Equal(cn.TabsOf(alice, tasksyntax.MineTabs), tasksyntax.DefaultTabs()) {
+		!slices.Equal(cn.TabsOf(alice, tasksyntax.InboxTabs), alone) || !slices.Equal(cn.TabsOf(alice, tasksyntax.MineTabs), mineFirstTabs) {
 		t.Errorf("her registry:\n%s", text)
 	}
 	if err := cn.SetTabs(alice, tasksyntax.InboxTabs, tasksyntax.DefaultTabs(), tabsStoreSet("Soon")); !listsContentRefusedWith(err, refusal.RefusedConflict) {
@@ -344,7 +420,7 @@ func TestInboxTabsAndSettingsAreTheirOwn(t *testing.T) {
 	}
 	text = accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")))
 	if p := cn.InboxParams(alice); p.Get("view") != "Captured" || p.Get("group") != "none" || p.Get("list") != tasksyntax.InboxRef ||
-		!strings.Contains(text, `"inbox": {"view": "Captured", "group": "none"}`) || strings.Contains(text, "Bob's") || cn.MineParams(alice).Has("view") {
+		!strings.Contains(text, `"inbox": {"view": "Captured", "group": "none"}`) || strings.Contains(text, "Bob's") || cn.MineParams(alice).Get("view") != "Today" {
 		t.Errorf("her Inbox's settings %v:\n%s", p.M, text)
 	}
 	if err := cn.SetInboxParams(alice, was, map[string]string{"view": "open"}); !errors.Is(err, tasksyntax.ErrEmbedChanged) {

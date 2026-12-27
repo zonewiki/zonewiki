@@ -44,7 +44,7 @@ def converted_git(wiki, repo, *args):
 def converted_files(wiki):
     """Every file outside the spaces' repositories, the archive's among
     them, and each page and upload. Not what 0.9 writes in such a wiki as
-    well: the users' task files (My tasks' tabs, one written by hand put as
+    well: the users' task files (one written by hand put as
     Zonewiki writes it) and bob's watch, which notes what he opens."""
     files = {p.relative_to(wiki).as_posix(): p.read_bytes() for p in wiki.rglob("*") if p.is_file()}
     return {rel: b for rel, b in files.items() if rel.startswith(".zone/archive/")

@@ -85,15 +85,14 @@ def save(client, slug: str, content: str):
 
 class TestGitSetup:
     # A first start with users, newest first, per repository: main's with
-    # its files; the tester's own space's, made by My tasks' seed.
+    # its files; the tester's own space's.
     START_COMMITS = ["Start this space's history"]
-    OWN_START_COMMITS = ["Give My tasks its tabs", "Start this space's history"]
 
     def test_initializes_repo_and_imports_existing_files(self, wiki_dir):
         assert (wiki_dir / layout.MAIN / ".git").is_dir()
         assert (wiki_dir / layout.MAIN / ".gitignore").exists()
         assert commit_messages(wiki_dir) == self.START_COMMITS
-        assert commit_messages(wiki_dir, OWN) == self.OWN_START_COMMITS
+        assert commit_messages(wiki_dir, OWN) == self.START_COMMITS
         assert "index.md" in git(wiki_dir, "ls-files").splitlines()
         assert (wiki_dir / ".zone" / "format").read_text() == "4\n"   # in no repository
         assert is_clean(wiki_dir) and is_clean(wiki_dir, OWN)
@@ -101,7 +100,7 @@ class TestGitSetup:
     def test_rerun_is_idempotent(self, wiki_dir, tmp_path_factory):
         git_setup(tmp_path_factory)
         assert commit_messages(wiki_dir) == self.START_COMMITS
-        assert commit_messages(wiki_dir, OWN) == self.OWN_START_COMMITS
+        assert commit_messages(wiki_dir, OWN) == self.START_COMMITS
 
     def test_a_wiki_a_newer_zone_wrote_is_refused(self, wiki_dir, tmp_path_factory):
         """A Zonewiki that knows an older format than .zone/format says doesn't

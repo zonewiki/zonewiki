@@ -1352,7 +1352,7 @@ def probes_of(place, who, table):
 @pytest.fixture()
 def wiki(place, client, git_wiki_dir, monkeypatch):
     """The place's wiki, its server started (again) on its settings: what
-    a start writes (My tasks' tabs, mineseed.go) is there before a test
+    a start writes is there before a test
     takes what it keeps, not part of an outsider's first request."""
     return start_with(place, client, git_wiki_dir, monkeypatch)
 

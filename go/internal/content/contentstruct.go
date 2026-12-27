@@ -47,14 +47,14 @@ func New(st *store.Store, hooks tasks.Hooks) *Content {
 
 // NewIn: the content of a new store of the empty folder dir (store.NewIn:
 // pages as page files, settings as the settings file, the store's hooks
-// committed, settingsTaken and homesMade), made as New makes it; content's own tests
+// committed and settingsTaken), made as New makes it; content's own tests
 // make theirs with it (testContent), as the wiki's make theirs with
 // NewWikiIn.
 // Open to the tests of search, news and spaces, whose test wikis rest on it.
 //
 //zone:door search_test news_test spaces_test
-func NewIn(dir string, pages map[string]string, settings string, committed func(store.Commit), settingsTaken func(old, s *store.Settings), homesMade func(), hooks tasks.Hooks) (*Content, error) {
-	st, err := store.NewIn(dir, pages, settings, committed, settingsTaken, homesMade)
+func NewIn(dir string, pages map[string]string, settings string, committed func(store.Commit), settingsTaken func(old, s *store.Settings), hooks tasks.Hooks) (*Content, error) {
+	st, err := store.NewIn(dir, pages, settings, committed, settingsTaken)
 	if err != nil {
 		return nil, err
 	}

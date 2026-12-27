@@ -89,7 +89,7 @@ func TestSQLiteNewPathsOneStore(t *testing.T) {
 		}
 	}
 	// Never started: the subject is the folder before its start.
-	old, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	old, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

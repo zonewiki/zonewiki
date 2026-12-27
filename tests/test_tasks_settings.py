@@ -197,7 +197,7 @@ class TestSave:
     def test_a_set_of_open_alone_is_a_set(self, client, wiki_dir):
         """No filter tab is a set: deleting the last filter tab of a list or
         of My tasks saves Open alone, which is read back as it is, after a
-        start too (My tasks' Today isn't given again: mine_tabs is there)."""
+        start too (My tasks' first tabs aren't back: mine_tabs is there)."""
         tab = lambda html: re.findall(r'<button type="button" role="tab" [^>]*>([^<]*)</button>', html)
         open_alone = [{"name": "Open", "open": "1"}]
         today = [*open_alone, {"name": "Today", "filter": "by:today"}]

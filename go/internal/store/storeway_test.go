@@ -132,7 +132,7 @@ func TestStoreWayAStartOverALinkedStore(t *testing.T) {
 	_, _, err := st.OpenPages(rules).Read(t.Context(), "dev/p")
 	storeWayRefused(t, "read after a scan again", err)
 
-	fresh, err := NewIn(st.Cfg.Data, nil, "", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	fresh, err := NewIn(st.Cfg.Data, nil, "", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestStoreWayRefusesASizeThroughALink(t *testing.T) {
 	if _, err := madeLand(t, st, "dev/p.md", "# kept\n"); err != nil {
 		t.Fatal(err)
 	}
-	fresh, err := NewIn(st.Cfg.Data, nil, "", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	fresh, err := NewIn(st.Cfg.Data, nil, "", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -18,7 +18,6 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
-	"zonewiki/internal/taskmodel"
 )
 
 // storesMadeWiki: a wiki on git of the admin dana and alice, that keeps its
@@ -218,16 +217,6 @@ func TestADeletionMakesWhatItTookUp(t *testing.T) {
 	}
 }
 
-// storesMadeTabs: My tasks of user has its tabs, in their home on disk.
-func storesMadeTabs(t *testing.T, wk *spacesTestWiki, user string) bool {
-	t.Helper()
-	b, err := os.ReadFile(wk.TaskFiles.ListsPath(taskmodel.UserOwner(user)))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		t.Error(err)
-	}
-	return strings.Contains(string(b), `"mine_tabs"`)
-}
-
 // storesMadeAdd: the editor name added on the Users tab.
 func storesMadeAdd(wk *spacesTestWiki, name string) error {
 	return wk.ChangeSettings("dana", func(f *settingsfile.File) error {
@@ -236,24 +225,22 @@ func storesMadeAdd(wk *spacesTestWiki, name string) error {
 	})
 }
 
-// A user added while the server runs has My tasks' tabs, written in their
-// home, once the change is answered: the homes are made before what else a
-// change does (PutInEffect), as no write makes one.
-func TestAUserAddedHasTheirTabs(t *testing.T) {
+// A user added while the server runs has their home once the change is
+// answered: the homes are made before what else a change does
+// (PutInEffect), as no write makes one.
+func TestAUserAddedHasTheirHome(t *testing.T) {
 	wk := storesMadeWiki(t)
 	if err := storesMadeAdd(wk, "vera"); err != nil {
 		t.Fatal(err)
 	}
-	if !storesMadeTabs(t, wk, "vera") {
-		t.Error("vera has no tabs")
-	}
+	storesMadeThere(t, wk, "~/vera/home")
 }
 
 // So too where a second change comes while the first one's round still makes
-// a home: the second doesn't wait for it, gives its own user their tabs and
+// a home: the second doesn't wait for it, makes its own user's and
 // leaves nothing at the place of the home still being made; that user has
 // theirs once the first is answered.
-func TestAUserAddedBesideAnothersRoundHasTheirTabs(t *testing.T) {
+func TestAUserAddedBesideAnothersRoundHasTheirHome(t *testing.T) {
 	wk := storesMadeWiki(t)
 	held, free := make(chan bool), make(chan bool)
 	var first atomic.Bool
@@ -272,10 +259,10 @@ func TestAUserAddedBesideAnothersRoundHasTheirTabs(t *testing.T) {
 	case err := <-done:
 		t.Fatalf("vera's home isn't made by her change (%v)", err)
 	}
-	err := storesMadeAdd(wk, "otto")
-	if err != nil || !storesMadeTabs(t, wk, "otto") {
-		t.Errorf("otto, added while vera's home is made: %v, tabs %v", err, storesMadeTabs(t, wk, "otto"))
+	if err := storesMadeAdd(wk, "otto"); err != nil {
+		t.Errorf("otto, added while vera's home is made: %v", err)
 	}
+	storesMadeThere(t, wk, "~/otto/home")
 	if _, err := os.Lstat(filepath.Join(wk.Cfg.Data, "~", "vera")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("vera's folder is there before her home is (%v)", err)
 	}
@@ -284,15 +271,12 @@ func TestAUserAddedBesideAnothersRoundHasTheirTabs(t *testing.T) {
 		t.Fatal(err)
 	}
 	storesMadeThere(t, wk, "~/vera/home", "~/otto/home")
-	if !storesMadeTabs(t, wk, "vera") {
-		t.Error("vera has no tabs")
-	}
 }
 
-// Whoever's round makes a home, its user has their tabs: a user's change in
-// effect whose round hasn't begun, while a round for a space added by hand
-// takes on the user's home too, and gives no tabs for its own change.
-func TestAHomeMadeByASpacesRoundHasItsTabs(t *testing.T) {
+// Whoever's round makes a home: a user's change is in effect and its round
+// hasn't begun, while a round for a space added by hand takes on the user's
+// home too.
+func TestASpacesRoundMakesAUsersHome(t *testing.T) {
 	wk := storesMadeWiki(t)
 	held, free := make(chan bool, 10), make(chan bool)
 	wk.Steps = func(at store.Step, _ store.Landing) error {
@@ -310,15 +294,9 @@ func TestAHomeMadeByASpacesRoundHasItsTabs(t *testing.T) {
 	<-held
 	<-held
 	rest() // passes over vera's home: the other round's
-	if storesMadeTabs(t, wk, "vera") {
-		t.Error("vera has tabs before her home is made")
-	}
 	close(free)
 	<-other
 	storesMadeThere(t, wk, "~/vera/home", "byhand")
-	if !storesMadeTabs(t, wk, "vera") {
-		t.Error("vera has no tabs")
-	}
 }
 
 // storesMadeTaken: the editor name added to the settings file by hand and
@@ -344,7 +322,7 @@ func storesMadeTaken(t *testing.T, wk *spacesTestWiki, name string) (rest func()
 
 // So too where the home fails in the change's own round and is made by its
 // second try (makeHomesOfNew), after the tabs were refused.
-func TestAHomeMadeByTheSecondTryHasItsTabs(t *testing.T) {
+func TestASecondTryMakesAUsersHome(t *testing.T) {
 	wk := storesMadeWiki(t)
 	var first atomic.Bool
 	wk.Steps = func(at store.Step, _ store.Landing) error {
@@ -358,15 +336,15 @@ func TestAHomeMadeByTheSecondTryHasItsTabs(t *testing.T) {
 		t.Fatal(err)
 	}
 	storesMadeThere(t, wk, "~/vera/home")
-	if !first.Load() || !storesMadeTabs(t, wk, "vera") {
-		t.Error("vera has no tabs")
+	if !first.Load() {
+		t.Error("no try failed")
 	}
 }
 
 // So too where a deletion for good makes the home, under the page lock its
 // caller holds: the user came into effect while it ran, their own change's
 // round not begun.
-func TestAHomeMadeByADeletionHasItsTabs(t *testing.T) {
+func TestADeletionMakesAUsersHome(t *testing.T) {
 	wk := storesMadeWiki(t)
 	if _, err := wk.MakeSpaceOp(access.AsUser("alice"), "shed", "The shed", nil); err != nil {
 		t.Fatal(err)
@@ -377,7 +355,4 @@ func TestAHomeMadeByADeletionHasItsTabs(t *testing.T) {
 		t.Fatal(err)
 	}
 	storesMadeThere(t, wk, "~/vera/home")
-	if !storesMadeTabs(t, wk, "vera") {
-		t.Error("vera has no tabs")
-	}
 }

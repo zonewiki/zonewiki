@@ -31,7 +31,7 @@ func TestMadeWikiWithUsersIsNamedNow(t *testing.T) {
 			t.Errorf("%v: StartKind %v, %v; want NameNow", files, kind, err)
 		}
 		// Never started: the next start's store, on the folder before that start.
-		again, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+		again, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -97,7 +97,7 @@ func TestMadeWikiNotForAFormatFileLost(t *testing.T) {
 			t.Fatal(err)
 		}
 		// Never started: the next start's store, on the folder before that start.
-		again, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+		again, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 		if err != nil {
 			t.Fatal(err)
 		}

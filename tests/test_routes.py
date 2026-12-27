@@ -2117,10 +2117,8 @@ class TestStorageMax:
     @pytest.fixture()
     def full(self, wiki_dir, monkeypatch):
         monkeypatch.setattr(settings, "CONFIG_FILE", "storage-max = 10KB\n")
-        # 9.3 KB of the 10 KB: index.md, p, the user's lists (My tasks'
-        # seed) and this.
-        seeded = (wiki_dir / layout.lists_file(layout.own(settings.TEST_USER))).stat().st_size
-        (wiki_dir / layout.uploads() / "big.bin").write_bytes(b"x" * (9500 - seeded))
+        # 9.3 KB of the 10 KB: index.md, p and this.
+        (wiki_dir / layout.uploads() / "big.bin").write_bytes(b"x" * 9500)
         write_page(wiki_dir, "main/p", "# P\n")
         return wiki_dir
 

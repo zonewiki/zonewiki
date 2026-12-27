@@ -204,8 +204,8 @@ func EncodeTabs(tabs []TaskTab, indent int) json.RawMessage {
 	return b.Bytes()
 }
 
-// DefaultTabs: the tabs of a view that saved none, whatever its source:
-// Open alone. No code makes a filter tab for a kind of source.
+// DefaultTabs: the tabs of a view that saved none, but for My tasks
+// (tasks' fillMine): Open alone.
 func DefaultTabs() []TaskTab {
 	return []TaskTab{{Name: "Open", Open: true}}
 }

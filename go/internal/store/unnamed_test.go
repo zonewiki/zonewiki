@@ -31,7 +31,7 @@ func startUnnamedText(t *testing.T, st *Store) string {
 func startUnnamedNext(t *testing.T, st *Store, init, users bool) (*Store, error) {
 	t.Helper()
 	// A raw store: not started, it takes st's folder as the next start does.
-	next, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	next, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

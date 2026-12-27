@@ -13,7 +13,7 @@ import (
 // any other commit of the start, so none of those takes it in under
 // other words.
 func TestAStartCommitsALeftTaskFileFirst(t *testing.T) {
-	wk := mineSeedStartWiki(t)
+	wk := unstartedWiki(t)
 	putFile(t, wk, layouttest.ListsFile(layouttest.Main), []byte(`{"lists": [{"name": "shop"}]}`))
 	for _, args := range [][]string{{"add", "-A"}, {"commit", "-qm", "By hand"}} {
 		if r := storetest.GitIn(t, wk.Store, layouttest.Main, args...); r.Code != 0 {
@@ -22,7 +22,7 @@ func TestAStartCommitsALeftTaskFileFirst(t *testing.T) {
 	}
 	head := storetest.HeadSHA(t, wk.Store, layouttest.Main)
 	putFile(t, wk, layouttest.TasksFile(layouttest.Main), []byte(`[{"id": "left1", "title": "Left behind", "list": "shop"}]`))
-	mineSeedStart(t, wk)
+	startAsMain(t, wk)
 	log := strings.Split(strings.TrimSpace(storetest.GitIn(t, wk.Store, layouttest.Main, "log", "--reverse", "--format=%an %s", head+"..HEAD").Stdout), "\n")
 	if len(log) < 2 || log[0] != "Zonewiki "+commitwords.TasksUncommittedSaved.Words() {
 		t.Fatalf("the start's commits, oldest first: %q", log)

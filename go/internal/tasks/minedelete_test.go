@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
@@ -171,4 +173,25 @@ func TestCheckListDeleteSaysWhatTheDeleteWould(t *testing.T) {
 	if headSHA(t, cn, "main", "dev", "~/alice/home") != head || len(cn.TaskLists(alice)) != lists {
 		t.Error("a check wrote")
 	}
+}
+
+// storeSubjectsOf: the first lines of the store key's versions (its
+// history's, main's as any other), newest first, as "author
+// subject": a user's registry is committed in their own store.
+func storeSubjectsOf(t *testing.T, cn *Tasks, key storage.StoreKey) []string {
+	t.Helper()
+	h, err := cn.HistoryIn(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	err = h.Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
+		subject, _, _ := strings.Cut(c.Message, "\n")
+		out = append(out, c.Author+" "+subject)
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

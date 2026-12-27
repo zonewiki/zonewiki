@@ -64,7 +64,7 @@ type spacesTestWiki struct {
 // marks the task files (NoteTaskCommit) and tells who its pages name anew
 // (TellCommit); a change of the settings
 // is the wiki's settingsTaken (EndGoneUsersGrants, EndResetConnections,
-// EndFormerAdminsLinks, SeedMineTabs, KickDigests); a task written is news's (TaskWritten). When the test
+// EndFormerAdminsLinks, KickDigests); a task written is news's (TaskWritten). When the test
 // ends, what it still had running has ended, as Wiki.Settle waits for it.
 func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 	t.Helper()
@@ -87,10 +87,8 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 			_ = cn.Access.EndGoneUsersGrants(old, s)
 			_ = sps.EndResetConnections()
 			_ = sps.EndFormerAdminsLinks(old, s)
-			cn.Tasks.SeedMineTabs()
 			newsHooks.KickDigests()
 		},
-		func() { cn.Tasks.SeedMineTabs() },
 		taskspkg.Hooks{TaskWritten: func(writes ...taskspkg.TaskWrite) { newsHooks.TaskWritten(writes...) }})
 	if err != nil {
 		t.Fatal(err)

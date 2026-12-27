@@ -316,7 +316,7 @@ func TestTakeFolderOfAnImportPassesAnOlderFormat(t *testing.T) {
 // list of stores.
 func TestNewStoresTableRefuses(t *testing.T) {
 	t.Parallel()
-	st := New(func(Commit) {}, func(old, s *Settings) {}, func() {})
+	st := New(func(Commit) {}, func(old, s *Settings) {})
 	if keys, err := st.storeKeys(); !errors.Is(err, errNotTaken) || keys != nil {
 		t.Errorf("keys %q, %v; want errNotTaken", keys, err)
 	}

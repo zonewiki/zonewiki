@@ -35,7 +35,7 @@ func TestAFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
 	for _, owned := range []string{"folder", "folder without .git", ".git", "repository a .git file names"} {
 		t.Run(owned, func(t *testing.T) {
 			// A raw store: the folder's check, on a folder before its start.
-			st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+			st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 			if err != nil {
 				t.Fatal(err)
 			}

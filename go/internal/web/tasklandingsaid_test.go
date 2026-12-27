@@ -87,7 +87,7 @@ func TestATaskWriteThatFailedAfterPlacingSaysWhatItSaved(t *testing.T) {
 func TestATaskSettingOrNewListPlacedSaysWhatItSaved(t *testing.T) {
 	t.Parallel()
 	for route, body := range map[string]string{
-		"/api/tasks/settings": `{"mine": true, "was": "", "set": {"view": "open"}}`,
+		"/api/tasks/settings": `{"mine": true, "was": "view=Today", "set": {"view": "open"}}`,
 		"/api/tasks/lists":    `{"name": "seeds"}`,
 	} {
 		for fail, want := range map[error]string{storage.ErrTakeBack: savedInPart, storage.ErrNotCommitted: savedNotCommitted} {

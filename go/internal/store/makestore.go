@@ -71,8 +71,7 @@ var errNotToMake = errors.New("no space or user that has a folder lists it any m
 
 // KeepStoresMade: from now on this process makes the stores the settings
 // list (MakeStore, MakeStores), those missing now first. For the start of
-// a server alone, once what an earlier run left is finished; HomesMade
-// isn't called: the start does that itself, in its order (MakeReady).
+// a server alone, once what an earlier run left is finished.
 // Open to storetest, which turns a test's wiki to what a start makes of
 // it.
 //
@@ -86,27 +85,14 @@ func (st *Store) KeepStoresMade() {
 // lacks it, waiting for that one alone: once it returns the store is in
 // the table, or the log has why not (the space or user stays, and the next
 // change that takes effect tries again). Nothing before KeepStoresMade,
-// nor where the table isn't the wiki's folders' (tableFound). Where it is a
-// home the table lacked, HomesMade is called, also where another round made
-// it meanwhile: who waited here is answered with it done.
+// nor where the table isn't the wiki's folders' (tableFound).
 func (st *Store) MakeStore(key storage.StoreKey) {
-	have, ok := st.tableFound()
-	if !ok || !st.makes.Load() {
+	if _, ok := st.tableFound(); !ok || !st.makes.Load() {
 		return
 	}
 	if err := st.makeStore(key); err != nil {
 		oplog.Logf("the repository of %s isn't made: %v", key, err)
-		return
 	}
-	if isHome(key) && !slices.Contains(have, key) {
-		st.HomesMade()
-	}
-}
-
-// isHome: the store key is a user's home (place.UserFolder).
-func isHome(key storage.StoreKey) bool {
-	user := keyFolder(key).user
-	return user != "" && string(key) == place.UserFolder(user)
 }
 
 // MakeStores: every store the settings list and the table lacks made
@@ -115,23 +101,22 @@ func isHome(key storage.StoreKey) bool {
 // tried once: one that fails is said in the log, holds no other back, and is
 // tried again at the next change that takes effect and at the next start;
 // makeFailures in a row end the round, the log saying how many it left. A
-// space that ended meanwhile is passed over. HomesMade is called at its end
-// where it made a home. Nothing before KeepStoresMade.
+// space that ended meanwhile is passed over. Nothing before KeepStoresMade.
 // Open to storetest, which turns a test's wiki to what a start makes of
 // it.
 //
 //zone:door storetest
 func (st *Store) MakeStores() {
-	if st.makes.Load() && st.makeRound() {
-		st.HomesMade()
+	if st.makes.Load() {
+		st.makeRound()
 	}
 }
 
-// makeRound: a round of MakeStores; home: it made a user's home.
-func (st *Store) makeRound() (home bool) {
+// makeRound: a round of MakeStores.
+func (st *Store) makeRound() {
 	keys := st.takeRound()
 	defer st.endRound(keys)
-	var mu sync.Mutex // over the two counts and home
+	var mu sync.Mutex // over the two counts
 	tried, failed := 0, 0
 	next := func() (key storage.StoreKey, ok bool) {
 		mu.Lock()
@@ -153,7 +138,7 @@ func (st *Store) makeRound() (home bool) {
 				mu.Lock()
 				failed++
 				if err == nil {
-					failed, home = 0, home || isHome(key)
+					failed = 0
 				}
 				mu.Unlock()
 				if err != nil {
@@ -167,7 +152,6 @@ func (st *Store) makeRound() (home bool) {
 		oplog.Logf("%d repositories in a row couldn't be made, so %d more aren't tried now; the next change of the users or spaces "+
 			"and the next start try them again", failed, left)
 	}
-	return home
 }
 
 // takeRound: the stores a round makes, noted as being made until endRound:

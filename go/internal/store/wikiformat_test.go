@@ -21,7 +21,7 @@ func writeFormatFile(t *testing.T, st *Store, text string) {
 func TestWikiFormatRead(t *testing.T) {
 	t.Parallel()
 	// A raw store: the format files of a folder before its start.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

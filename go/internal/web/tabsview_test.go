@@ -57,12 +57,7 @@ func tabsViewSave(t *testing.T, wk *wiki.Wiki, who asker.Asker, s tasksyntax.Tab
 		name, filter, _ := strings.Cut(tab, "=")
 		set = append(set, tasksyntax.TaskTab{Name: name, Filter: filter, Open: i == 0 && s != tasksyntax.OwnAllTabs})
 	}
-	owner := wk.Tasks.InboxOwner(who)
-	if s == tasksyntax.SharedAllTabs {
-		owner = taskmodel.SharedOwner()
-	}
-	was := tasksyntax.TabsIn(wk.Access.TaskFiles.ReadLists(owner), s, "")
-	if err := wk.Tasks.SetTabs(who, s, was, set); err != nil {
+	if err := wk.Tasks.SetTabs(who, s, wk.Tasks.TabsOf(who, s), set); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -203,7 +198,7 @@ func TestTabsWhoseIsWhatASavePasses(t *testing.T) {
 // A [[tasks: list=mine]] box on a page draws the viewer's own My tasks tabs,
 // as /tasks?list=mine does, and offers them to save as that page does: each
 // viewer theirs, never the page's writer's nor another viewer's; one with
-// no saved set the default (from My tasks' old labels where he has them), and one with no own registry the default with
+// no saved set Open and Today, and one with no own registry Open alone with
 // nothing to save. view= naming a tab of the drawn set opens on it.
 func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 	t.Parallel()
@@ -213,7 +208,7 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Backlog", "Now=by:today")
 	tabsViewSave(t, wk, bob, tasksyntax.MineTabs, "Inbox zero", "Calls=#call", "Soon=by:+2")
 	// dave has no saved set, only My tasks' old labels, which nothing reads:
-	// his default is Open alone.
+	// his are the first tabs.
 	dave := access.AsUser("dave")
 	reg := wk.Access.TaskFiles.ReadLists(wk.Tasks.InboxOwner(dave))
 	reg.Mine = map[string]string{"labels": "Heap,Daily", "limit": "5"}
@@ -227,8 +222,8 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 	}{
 		{alice, "Backlog|open,Now|by:today", "mine"},
 		{bob, "Inbox zero|open,Calls|#call,Soon|by:+2", "mine"},
-		{access.AsUser("carol"), "Open|open", "mine"},
-		{dave, "Open|open", "mine"},
+		{access.AsUser("carol"), "Open|open,Today|by:today", "mine"},
+		{dave, "Open|open,Today|by:today", "mine"},
 		{asker.Asker{Name: "bob", NoPrivate: true}, "Open|open", ""},
 	} {
 		_, embeds := sv.processTasksEmbeds(&shared.Req{User: c.who}, "[[tasks: list=mine view=Soon]]", "index", true)

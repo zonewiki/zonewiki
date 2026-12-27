@@ -20,7 +20,7 @@ func TestSQLiteHeadSHAIsTheStoresOwn(t *testing.T) {
 		Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
 			return sqlitestore.Open(context.Background(), db, rules, sqlitestore.Options{NoSync: !sync})
 		}})
-	st, err := store.NewIn(t.TempDir(), nil, "", func(store.Commit) {}, func(_, _ *store.Settings) {}, func() {})
+	st, err := store.NewIn(t.TempDir(), nil, "", func(store.Commit) {}, func(_, _ *store.Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

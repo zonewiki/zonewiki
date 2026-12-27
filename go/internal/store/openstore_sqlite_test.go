@@ -30,7 +30,7 @@ func openStoreSQLite(t *testing.T) *Store {
 			return s, err
 		}})
 	// Never started: many callers' subject is the folder before its start.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestASQLiteStoreLeftIsClosed(t *testing.T) {
 			return c, nil
 		}})
 	// Never started: the subject is the handles NewIn and OpenPages open.
-	st, err := NewIn(t.TempDir(), map[string]string{"main/a": "# A\n"}, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	st, err := NewIn(t.TempDir(), map[string]string{"main/a": "# A\n"}, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +268,7 @@ func TestASQLiteDraftsWriterIsItsEntrys(t *testing.T) {
 		t.Error("a closed store's writers read as none")
 	}
 	// Never started: a store never opened.
-	unopened, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	unopened, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,7 @@ func initFolderStore(t *testing.T, files ...string) *Store {
 		t.Skip("no git")
 	}
 	// Never started: --init takes the folder before its start.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

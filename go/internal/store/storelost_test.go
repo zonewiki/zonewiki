@@ -17,7 +17,7 @@ import (
 func storeLostRestart(t *testing.T, st *Store) *Store {
 	t.Helper()
 	// A raw store: not started, it takes st's folder as the next start does.
-	next, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	next, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -239,7 +239,7 @@ func TestAStoreLostThatCantBeJudgedIsKept(t *testing.T) {
 	_, err := landText(t, st, "~/alice/journal/new.md", "# New\n")
 	storeWayRefused(t, "a write", err)
 	// A raw store: not started, it takes st's folder as the next start does.
-	next, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	next, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

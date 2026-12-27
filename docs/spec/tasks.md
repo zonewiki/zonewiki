@@ -308,14 +308,13 @@ Which tabs a view shows is the server's (`tabsOf` in `web/tasksembed.go`), from 
 
 | View | Its tabs |
 |------|----------|
-| My tasks (`/tasks?list=mine`), and a `list=mine` embed on any page | Your `mine_tabs`, else the default (`TabsOf`); the default to one with no private folder; to a viewer All tasks' (Lists → My tasks). In an embed each reader gets their own, never the page writer's: a page is rendered for each request, and no page's HTML is kept (`Cache-Control: no-store`) |
+| My tasks (`/tasks?list=mine`), and a `list=mine` embed on any page | Your `mine_tabs`, else Open and Today (A new user's Today; `TabsOf`); the default to one with no private folder; to a viewer All tasks' (Lists → My tasks). In an embed each reader gets their own, never the page writer's: a page is rendered for each request, and no page's HTML is kept (`Cache-Control: no-store`) |
 | All tasks (`/tasks`, `list=all`), and an embed of no list on any page | Everyone's `all_tabs`, only to who sees the main space (anyone else the default), then your own `all_tabs`, merged as Saving and editing tabs says (`AllTabs`, `MergeTabs`) |
 | A list's page, and a `list=` embed of it | The list's own set (its entry's `tabs`, else the default), then your own tabs of it (your registry's `list_tabs`, under the list's address), merged as on All tasks (`ListTabs`) |
 | The Inbox (`/tasks?list=inbox`), and a `list=inbox` embed | Your `inbox_tabs`, else the default |
 | Updates | The default |
 
-**The default is Open alone** (`DefaultTabs`), for every source: a source shows a filter tab only where its set holds one.
-No code makes a filter tab for a kind of source; My tasks' Today is a set written for a new user (Lists → My tasks).
+**The default is Open alone** (`DefaultTabs`): a source shows a filter tab only where its set holds one, but for the Today My tasks starts with (Lists → My tasks).
 
 A filter tab is Open with a filter (`st.tab`, set in `tasks.js` and `js/tasktabs.js`: its index, name, words, limit, grouping and sort): it shows the Open tab's tasks that pass its words and the filter field's both (its words are no chips in the field).
 Its tooltip says them ("Filter: by:today #work").
@@ -2469,12 +2468,9 @@ Zonewiki assigns nothing by itself, but a task of your own that you share: it is
 #### A new user's Today
 
 **A new user's My tasks has Open and Today, and opens on Today**: what is yours to do now first, and everything one click away.
-They are data, written once, not a default: a user who has My tasks and whose registry (`~/<user>/home/_tasks/lists.json`) has no `mine_tabs` key gets `mine_tabs` Open and Today (`by:today`) and `mine`'s `view` `Today`, in a commit by Zonewiki ("Give My tasks its tabs").
-The key is the mark, not the file: every save of My tasks' tabs writes it, so a Today renamed, moved or deleted stays so, and a set with Open alone is kept as it is.
-A viewer gets none, nor a disabled or pending user, until enabled (the reload that enables them gives it).
-It runs where Zonewiki takes its settings in (`settingsTaken`, at a reload too, so a user added while Zonewiki runs has it before their first visit), and at a start; under the task files' lock alone (never the pages' lock, which the request whose change it is may hold: removing a user), committing that one registry.
-It gives it to the users of the settings in effect when it takes the lock, so a reload that raced an older one is never undone by it.
-A registry that can't be read is left as it is, logged, and asked again at the next reload or start; one written and not committed keeps its key (the next commit of the file takes it), logged as such.
+They are a default (`fillMine` in `go/internal/tasks/listviews.go`): shown to who has My tasks while their registry (`~/<user>/home/_tasks/lists.json`) has no `mine_tabs` key, and written nowhere until they save tabs or settings of My tasks, which writes both as they are then.
+So a Today renamed, moved or deleted stays so, a set with Open alone is kept as it is, and so is **Opens on** changed.
+A registry that can't be read shows Open alone, and a save is refused.
 
 #### Leave out of My tasks
 
@@ -3032,7 +3028,7 @@ A list's shared set of tabs, `tabs`, is the one part of its entry on lines of it
 | `all` | The settings of All tasks (the shared one) |
 | `order` | The manual order of My tasks, as task ids (the same owner as `mine`) |
 | `inbox` | The settings of the Inbox (a user's own) |
-| `mine_tabs` | My tasks' tabs (a user's own), a tab a line; its presence marks that My tasks' Today was given (A new user's Today) |
+| `mine_tabs` | My tasks' tabs (a user's own), a tab a line; without it My tasks shows Open and Today (A new user's Today) |
 | `inbox_tabs` | The Inbox's tabs (a user's own), a tab a line |
 | `all_tabs` | The tabs of All tasks: everyone's in the shared one, a user's own in theirs (no Open entry), a tab a line |
 | `list_tabs` | A user's own tabs of lists (in theirs): an object keyed by the list's address as pins keep it (`todo`, `dev/todo`, `private/todo`), a set a key, a tab a line |

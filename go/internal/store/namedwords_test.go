@@ -189,7 +189,7 @@ func TestNamedWordsNotNamedYet(t *testing.T) {
 		fails bool
 	}{{"", true, false}, {"1\n", false, true}, {"2\n", false, true}, {"3\n", false, true}, {"4\n", false, false}, {"4 unnamed\n", true, false}, {"4 un\n", false, true}} {
 		// Never started: the subject is the folder before its start.
-		st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+		st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -211,7 +211,7 @@ func TestNamedWordsNotNamedYet(t *testing.T) {
 func TestNamedWordsRootRepositoryNamesNoInit(t *testing.T) {
 	t.Parallel()
 	// Never started: the subject is the folder before its start.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

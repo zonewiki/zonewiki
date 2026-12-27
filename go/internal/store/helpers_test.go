@@ -34,7 +34,7 @@ import (
 // (startedStore for any other).
 func testStore(t testing.TB, pages map[string]string) *Store {
 	t.Helper()
-	st, err := NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	st, err := NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func startStore(t testing.TB, pages map[string]string, git bool) *Store {
 			t.Fatalf("the test's page %q is in no space's store: name the page's space (main/%s, dev/…, ~/alice/home/…)", rel, rel)
 		}
 	}
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, main/secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

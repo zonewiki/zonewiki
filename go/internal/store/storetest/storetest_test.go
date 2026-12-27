@@ -46,7 +46,7 @@ func storetestStore(t *testing.T) *store.Store {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	st, err := store.NewIn(t.TempDir(), nil, "", func(store.Commit) {}, func(_, _ *store.Settings) {}, func() {})
+	st, err := store.NewIn(t.TempDir(), nil, "", func(store.Commit) {}, func(_, _ *store.Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

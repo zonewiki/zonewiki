@@ -140,17 +140,6 @@ def bob(client, wiki):
     return client
 
 
-def _tasks_seed_only(wiki, user):
-    """A user's _tasks folder as a start leaves it (My tasks' tabs,
-    mineseed.go): their registry alone, with no list in it. Its text."""
-    folder = wiki / layout.tasks(layout.own(user))
-    assert sorted(p.name for p in folder.iterdir()) == ["lists.json"], "a task or list of theirs"
-    text = (folder / "lists.json").read_text()
-    reg = json.loads(text)
-    assert set(reg) == {"lists", "mine", "mine_tabs"} and reg["lists"] == [], text
-    return text
-
-
 def shared_tasks(wiki):
     """The shared open tasks' files as text ("" while there is none): the
     Inbox's and each list's."""
@@ -1086,7 +1075,7 @@ def test_his_writes_count_none_of_her_files(client, wiki):
     assert "[[/main/work/roadmap]]" in (wiki / f"{DIARY}.md").read_text()
     # His replace over his private pages and a shared one, not in git yet:
     # neither commit says a count.
-    (wiki / layout.own("bob")).mkdir(parents=True, exist_ok=True)   # a start gave him My tasks' tabs there
+    (wiki / layout.own("bob")).mkdir(parents=True, exist_ok=True)
     for slug in (layout.own("bob", "a"), layout.own("bob", "b"), "main/shed"):
         (wiki / f"{slug}.md").write_text("# X\n\nfoobarbaz\n")
     assert "on 3 pages" in mcp(client, "replace_in_pages", find="foobarbaz", replace="quux", dry_run=False)
@@ -1215,7 +1204,7 @@ def test_a_tag_only_she_sees_stays_hers(alice, wiki):
     """A tag on nothing shared is hers: bob's private tag of that name is another tag,
     and nothing about it shows in the history bob reads."""
     bobs = wiki / layout.tasks(layout.own("bob"))
-    bobs.mkdir(parents=True, exist_ok=True)     # a start gave him My tasks' tabs there
+    bobs.mkdir(parents=True, exist_ok=True)  
     (bobs / "tasks.json").write_text(json.dumps([{**private_task(TASK_ID[:-1] + "9", "Bob's"), "tags": ["secretlist"], "list": ""}]))
     out = mcp(alice, "rename_task_tag", token="alice-token", tag="secretlist", new_tag="lumenword")
     assert "Renamed tag" in out and layout.own("alice", "deck") in out, out
@@ -1411,9 +1400,9 @@ def test_an_exported_private_task_stays_private_when_imported(alice, wiki):
 def test_a_new_task_that_names_no_list_goes_to_its_makers_inbox(bob, wiki, named):
     """With users a new task that names no list is in its maker's Inbox:
     theirs alone, in their files, with no list made for it. A private task
-    can be shared later, a shared one never made private. His folder has
-    only the registry a start gives him (My tasks' tabs, mineseed.go)."""
-    seeded = _tasks_seed_only(wiki, "bob")
+    can be shared later, a shared one never made private."""
+    folder = wiki / layout.tasks(layout.own("bob"))
+    assert not folder.exists()
     # Nothing on a page says where c t puts a task; the task app is told
     # that no list means private.
     body = bob.get("/page/main/plans", headers=HOST).get_data(as_text=True)
@@ -1422,12 +1411,12 @@ def test_a_new_task_that_names_no_list_goes_to_its_makers_inbox(bob, wiki, named
     assert 'data-inbox-private="1"' in app and "data-default-list" not in app
     choices = json.loads(re.search(r'data-lists="([^"]*)"', app).group(1).replace("&#34;", '"'))
     assert choices == [{"ref": "team", "name": "team", "private": False, "space": "main", "space_title": "Wiki", "store": "main"}]
-    assert _tasks_seed_only(wiki, "bob") == seeded      # looking makes nothing
+    assert not folder.exists()      # looking makes nothing
     made = bob.post("/api/tasks", json={"title": "Call the bank", **named}, headers=HOST)
     assert made.status_code == 201 and made.get_json()["private"] is True and "list" not in made.get_json()
     assert "Call the bank" in (wiki / layout.tasks_file(layout.own("bob"))).read_text()
     assert "Call the bank" not in shared_tasks(wiki)
-    assert (wiki / layout.lists_file(layout.own("bob"))).read_text() == seeded      # no list "private" is made any more
+    assert not (wiki / layout.lists_file(layout.own("bob"))).exists()      # no list "private" is made
     changed = git(wiki / layout.own("bob"), "show", "--name-only", "--format=", "HEAD").split()
     assert layout.tasks_file("") in changed and not any(f.endswith("lists.json") for f in changed)
 
@@ -1515,7 +1504,7 @@ def test_an_assistants_task_for_someone_is_not_made_private(bob, wiki):
         assert "has to be in a shared list" in text and text.rstrip().endswith("Pass list: team"), text
         assert "secretlist" not in text
     assert '"id"' not in shared_tasks(wiki)
-    _tasks_seed_only(wiki, "bob")
+    assert not (wiki / layout.tasks(layout.own("bob"))).exists()
     assert "Check the invoice" not in (wiki / layout.tasks_file(layout.own("alice"))).read_text()
     # In a shared list it is made, and assigned.
     text = mcp(bob, "create_task", title="Sign the form", assignee="alice", list="team")

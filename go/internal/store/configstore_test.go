@@ -6,7 +6,7 @@ import "testing"
 // text, read and put in effect as a start reads it (NewIn).
 func configStore(t *testing.T, text string) *Store {
 	t.Helper()
-	st, err := NewIn(t.TempDir(), nil, text, func(Commit) {}, func(old, s *Settings) {}, func() {})
+	st, err := NewIn(t.TempDir(), nil, text, func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

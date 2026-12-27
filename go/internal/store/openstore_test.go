@@ -25,7 +25,7 @@ import (
 func TestTheStartsFolderCheckRefusesTheOtherStoresWiki(t *testing.T) {
 	t.Parallel()
 	// Never started: the subject is the start's check of the folder.
-	st, err := NewIn(t.TempDir(), map[string]string{"main/index": "# Home\n"}, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	st, err := NewIn(t.TempDir(), map[string]string{"main/index": "# Home\n"}, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func TestAStoreOtherThanGitsLandsAndTells(t *testing.T) {
 func TestTheStartsFolderCheckRefusesAGitWikiForAnotherStore(t *testing.T) {
 	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true}})
 	// Never started: the subject is the start's check of the folder.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 			return fake, nil
 		}})
 	// Never started: the subject is the reads before the pages are opened.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +328,7 @@ func TestALostTopFolderListingRefusesTheStart(t *testing.T) {
 	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(string, storage.NameRules, bool) (storage.Store, error) { return fake, nil }})
 	// Never started: the subject is the folder before its start.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -375,7 +375,7 @@ func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
 	// OpenPages open and close, counted.
 	newStore := func(pages map[string]string) *Store {
 		t.Helper()
-		st, err := NewIn(t.TempDir(), pages, "", func(Commit) {}, func(old, s *Settings) {}, func() {})
+		st, err := NewIn(t.TempDir(), pages, "", func(Commit) {}, func(old, s *Settings) {})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -443,7 +443,7 @@ func TestAStoreOtherThanGitsWritersAreItsHistorys(t *testing.T) {
 		t.Error("a failed history's drafts read as none")
 	}
 	// Never started: a store never opened.
-	unopened, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	unopened, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

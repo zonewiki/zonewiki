@@ -129,17 +129,17 @@ func TestMyTasksSettings(t *testing.T) {
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		wikitest.MustList(ph, t, wk, "alice", "work", false)
 	})
-	if p := wk.Tasks.MineParams(access.AsUser("alice")); p.Src == nil || p.Src.Raw != "" || p.Get("list") != "mine" {
+	if p := wk.Tasks.MineParams(access.AsUser("alice")); p.Src == nil || p.Src.Raw != "view=Today" || p.Get("list") != "mine" {
 		t.Fatalf("unset: %v %+v", p.M, p.Src)
 	}
-	if err := wk.Tasks.SetMineParams(access.AsUser("alice"), "", map[string]string{"view": "open", "group": "none"}); err != nil {
+	if err := wk.Tasks.SetMineParams(access.AsUser("alice"), "view=Today", map[string]string{"view": "open", "group": "none"}); err != nil {
 		t.Fatal(err)
 	}
 	p := wk.Tasks.MineParams(access.AsUser("alice"))
 	if p.Get("view") != "open" || p.Get("group") != "none" || paramsScope(p, nil, true) != tasksyntax.MineScope {
 		t.Errorf("alice's: %v", p.M)
 	}
-	if q := wk.Tasks.MineParams(access.AsUser("bob")); q.Has("view") || q.Has("group") {
+	if q := wk.Tasks.MineParams(access.AsUser("bob")); q.Get("view") != "Today" || q.Has("group") {
 		t.Errorf("bob has alice's settings: %v", q.M)
 	}
 	if !strings.Contains(suiteStoreText(t, wk, wk.Access.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))), `"mine": {"view": "open", "group": "none"}`) {

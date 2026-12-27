@@ -32,7 +32,7 @@ func TestListedStoreIsAsTheListHasIt(t *testing.T) {
 		"unknown":          {listedStoreDrop, listed{}, false, nil},
 		"entered again":    {func(st *Store) { listedStoreDrop(st); st.putKeysLocked([]storage.StoreKey{"dev", "main"}) }, listed{Key: "dev"}, true, nil},
 	} {
-		st := New(func(Commit) {}, func(_, _ *Settings) {}, func() {})
+		st := New(func(Commit) {}, func(_, _ *Settings) {})
 		st.setStores([]storage.StoreKey{"main", "dev"}, false, false, nil)
 		before, _, _ := st.listedStore("dev")
 		st.repos.Lock()

@@ -119,10 +119,10 @@ def fill(value, wiki):
 # A set of tabs (POST /api/tasks/settings with tabs): the default a view
 # that saved none shows, and one to save.
 DEFAULT_TABS = [{"name": "Open", "open": "1"}]
-SEEDED_MINE_TABS = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]   # a new user's My tasks
+FIRST_MINE_TABS = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]   # a new user's My tasks
 TABS = [{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+2 #work", "sort": "due"}]
 TAB_BODIES = {
-    "mine": {"mine": True, "was_tabs": SEEDED_MINE_TABS, "tabs": TABS},
+    "mine": {"mine": True, "was_tabs": FIRST_MINE_TABS, "tabs": TABS},
     "inbox": {"inbox": True, "was_tabs": DEFAULT_TABS, "tabs": TABS},
     "own": {"all": True, "own": True, "was_tabs": [], "tabs": TABS[1:]},
     "everyone's": {"all": True, "was_tabs": DEFAULT_TABS, "tabs": TABS},

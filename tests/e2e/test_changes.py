@@ -48,7 +48,7 @@ def test_fits_a_phone(new_page, wiki):
     _commits(wiki)
     pg = new_page(viewport=PHONE)
     pg.goto("/changes")
-    # And the wiki's own first ones (its files, My tasks' tabs …) of the user's spaces' repositories, one row
+    # And the wiki's own first ones (its files …) of the user's spaces' repositories, one row
     # each; a commit of a .gitignore alone, which starts a space's history, is none.
     files = [wiki.git("log", "--format=%x00", "--name-only", space=s).split("\0")[1:] for s in (layout.MAIN, layout.own(settings.TEST_USER))]
     commits = sum(names.split() != [".gitignore"] for names in sum(files, []))

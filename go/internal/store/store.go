@@ -166,13 +166,6 @@ type Store struct {
 	// the layers above (settingsTaken), called by tookRest once
 	// ReloadMu is let go (reloadSettings, TakeSpacesNow). Handed to New; never nil.
 	SettingsTaken func(old, s *Settings)
-	// HomesMade: what the layers above do once a user's home came into the
-	// table while the server runs (homesMade: My tasks' tabs, written
-	// there): called once after a round or a single making that brought at
-	// least one (MakeStores, MakeStore), whoever's change or deletion began
-	// it, none of the maker's locks held; not for those of the start
-	// (KeepStoresMade). Handed to New; never nil.
-	HomesMade func()
 	// Committed: what a commit git made does in the layers above
 	// (committed), called by Land's hook (landed) under CommitMu, after the
 	// commit. Handed to New; never nil.
@@ -306,19 +299,17 @@ type Store struct {
 // New: a store that keeps nothing yet, its table of stores refusing until
 // it takes a folder (TakeFolder; errNotTaken), with its hooks: committed
 // hears of each commit git made, settingsTaken of each change of the
-// settings put in effect, homesMade of users' homes made while the server
-// runs.
-// None may be nil (a hook is called without a look): a wiki passes its
+// settings put in effect.
+// Neither may be nil (a hook is called without a look): a wiki passes its
 // own (NewWiki), a test of the store alone passes no-ops.
 // Only the wiki makes its one: a second on the same folder would write its
 // files and git unlocked against the first (data loss).
-func New(committed func(c Commit), settingsTaken func(old, s *Settings), homesMade func()) *Store {
+func New(committed func(c Commit), settingsTaken func(old, s *Settings)) *Store {
 	st := &Store{
 		Committed:     committed,
 		SettingsTaken: settingsTaken,
-		HomesMade:     homesMade,
 	}
-	if committed == nil || settingsTaken == nil || homesMade == nil {
+	if committed == nil || settingsTaken == nil {
 		panic("store.New: a hook is nil")
 	}
 	st.setStores(nil, false, false, errNotTaken)
@@ -327,7 +318,7 @@ func New(committed func(c Commit), settingsTaken func(old, s *Settings), homesMa
 
 // NewIn: a store of the empty folder dir, which it fills first: each of
 // pages (slug → text) as a page's file, and settings as the wiki's
-// settings file. It is made by New with the three hooks, and opened as eval
+// settings file. It is made by New with the two hooks, and opened as eval
 // opens a wiki (LoadConfig, its settings in effect), with ZONE_DATA set to
 // dir and nothing else of the environment, and without git or syncs
 // (Config.Sync off: the suite pays no fsync per write); a test turns
@@ -343,11 +334,11 @@ func New(committed func(c Commit), settingsTaken func(old, s *Settings), homesMa
 // whose format file went away.
 //
 //zone:door storetest
-func NewIn(dir string, pages map[string]string, settings string, committed func(c Commit), settingsTaken func(old, s *Settings), homesMade func()) (*Store, error) {
+func NewIn(dir string, pages map[string]string, settings string, committed func(c Commit), settingsTaken func(old, s *Settings)) (*Store, error) {
 	if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), settings); err != nil {
 		return nil, err
 	}
-	st := New(committed, settingsTaken, homesMade)
+	st := New(committed, settingsTaken)
 	c, s, err := st.LoadConfig(func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] })
 	if err != nil {
 		return nil, err

@@ -27,7 +27,7 @@ func dbMissingStore(t *testing.T) *Store {
 			return s, err
 		}})
 	// Never started: the subject is a new wiki's first start.
-	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {}, func() {})
+	st, err := NewIn(t.TempDir(), nil, "noshare = #noshare, secret/\n", func(Commit) {}, func(old, s *Settings) {})
 	if err != nil {
 		t.Fatal(err)
 	}

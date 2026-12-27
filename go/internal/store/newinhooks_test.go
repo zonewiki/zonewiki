@@ -10,7 +10,7 @@ func TestNewInFiresNoHook(t *testing.T) {
 	t.Parallel()
 	fired := 0
 	st, err := NewIn(t.TempDir(), map[string]string{"a": "# A\n", "b/c": "# C\n"}, "noshare = #noshare, secret/\n",
-		func(Commit) { fired++ }, func(_, _ *Settings) { fired++ }, func() { fired++ })
+		func(Commit) { fired++ }, func(_, _ *Settings) { fired++ })
 	if err != nil {
 		t.Fatal(err)
 	}

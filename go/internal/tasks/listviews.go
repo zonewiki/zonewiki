@@ -89,12 +89,39 @@ func (tk *Tasks) ScopeFilter(user access.Asker, scope string, lists map[string]t
 
 // mineRegistry: the registry My tasks' settings and order are in
 // (InboxOwner's: the user's own), as user reads it: an empty one
-// for an asker its user's private place isn't there for.
+// for an asker its user's private place isn't there for, or where it can't
+// be read. What My tasks shows until they save any is in it (fillMine), for
+// who has My tasks.
 func (tk *Tasks) mineRegistry(user access.Asker) *taskfiles.Registry {
 	if tk.LacksPrivate(user) {
 		return &taskfiles.Registry{}
 	}
-	return tk.TaskFiles.ReadLists(tk.InboxOwner(user))
+	reg, err := tk.TaskFiles.ReadListsStrict(tk.InboxOwner(user))
+	if err != nil {
+		return &taskfiles.Registry{}
+	}
+	if tk.HasMine(user) {
+		fillMine(reg)
+	}
+	return reg
+}
+
+// fillMine puts what My tasks shows until its user saves tabs or settings
+// of it into reg, as read from their registry: Open and Today, opening on
+// Today. Not where reg has the key of its tabs, whatever it holds: every
+// save writes it, so a Today renamed or deleted stays so.
+func fillMine(reg *taskfiles.Registry) {
+	if reg.Raw(tasksyntax.MineTabs.Key()) != nil {
+		return
+	}
+	first := append(tasksyntax.DefaultTabs(), tasksyntax.TaskTab{Name: "Today", Filter: "by:today"})
+	reg.SetRaw(tasksyntax.MineTabs.Key(), tasksyntax.EncodeTabs(first, 4))
+	if reg.Mine["view"] == "" {
+		if reg.Mine == nil {
+			reg.Mine = map[string]string{}
+		}
+		reg.Mine["view"] = "Today"
+	}
 }
 
 // MineParams: the params of My tasks (/tasks?list=mine) for user: its own
@@ -198,9 +225,14 @@ func (tk *Tasks) ListTabs(user access.Asker, l tasksyntax.ListInfo) (shared, own
 
 // SetMineParams writes user's settings of My tasks with those of set
 // changed, in a commit by user; was: the params as the dialog saw them.
+// The tabs shown until now are saved with them (fillMine), or a view taken
+// out would be back at the next read.
 func (tk *Tasks) SetMineParams(user access.Asker, was string, set map[string]string) error {
 	return tk.setOwnViewParams(user, was, set, commitwords.MySettingsChanged, viewSettings{shown: tk.MineParams,
-		kept: func(reg *taskfiles.Registry) *map[string]string { return &reg.Mine }})
+		kept: func(reg *taskfiles.Registry) *map[string]string {
+			fillMine(reg)
+			return &reg.Mine
+		}})
 }
 
 // SetInboxParams writes user's settings of their Inbox ("inbox" in their
@@ -336,6 +368,9 @@ func (tk *Tasks) SetTabs(user access.Asker, s tasksyntax.TabSet, was, tabs []tas
 		words = commitwords.InboxTabsChanged.Say()
 	}
 	return tk.changeRegistry(user, owner, words, func(reg *taskfiles.Registry) error {
+		if s == tasksyntax.MineTabs {
+			fillMine(reg)
+		}
 		if !slices.Equal(tasksyntax.TabsIn(reg, s, tk.TaskFiles.ListsPath(owner)), was) {
 			return tasksyntax.ErrTabsChanged
 		}
