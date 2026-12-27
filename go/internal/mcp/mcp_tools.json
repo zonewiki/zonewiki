@@ -1166,7 +1166,7 @@
     },
     "mine": {
      "type": "boolean",
-     "description": "true: the position is in the user's own order of My tasks (\"first for me\"), not in the lists' order. Without fields or a comment."
+     "description": "true: the position is in the user's own order of My tasks (\"first for me\"), not the lists'. Without fields, a status or a comment."
     },
     "follow": {
      "type": "boolean",
