@@ -479,16 +479,25 @@ func (e *LinksLeft) Error() string {
 }
 
 // OldCopy: the old name of the copy err's move across stores kept
-// (LinksLeft's oldAt), and whether the next start takes it away
-// (oldPending) or it stays for the mover to remove (oldLeft); "" where
-// err kept none. The web doors say it in fixed words (oldCopyNote).
+// (LinksLeft's oldAt), and what becomes of it (kind): "left" where one stays
+// for the mover to remove (oldLeft), else "unknown" where that can't be told
+// (oldUnknown), else "pending", taken away at the next start (oldPending); ""
+// both where err kept none. The web doors say it in fixed words (oldCopyNote).
 //
 //zone:door
-func OldCopy(err error) (at string, pending bool) {
-	if l := (*LinksLeft)(nil); errors.As(err, &l) && (l.oldLeft || l.oldPending) {
-		return l.oldAt, l.oldPending && !l.oldLeft
+func OldCopy(err error) (at, kind string) {
+	l := (*LinksLeft)(nil)
+	switch {
+	case !errors.As(err, &l):
+		return "", ""
+	case l.oldLeft:
+		return l.oldAt, "left"
+	case l.oldUnknown:
+		return l.oldAt, "unknown"
+	case l.oldPending:
+		return l.oldAt, "pending"
 	}
-	return "", false
+	return "", ""
 }
 
 // Unwrap: what kept a link from being re-pointed, for errors.As and the log.

@@ -240,7 +240,7 @@ func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages
 // left as changed, or written and not committed) after the first was, the
 // undo is made: no error, and what becomes of the rest (Undone's Rest;
 // what the parts left would have undone in Undone's Left, out of its
-// lists), the error logged; where the first isn't committed either, that
+// lists), the error logged; where a part made isn't committed either, that
 // error too.
 func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, tw *undoTasks, suffix commitwords.Subject) (storage.StoreKey, string, history.UndoRest, error) {
 	files := make([]shared.FileLand, len(plan.Steps))
@@ -283,7 +283,7 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 			plan.Done.Left = cn.undoLeftOut(plan, tasks, partTasks, landed.D.Written, landed.Sequence.Pending)
 			cn.undoSettingsLeft(plan, tasks, tw, landed.D.Written, landed.Sequence.Pending)
 		}
-		return key, landed.Version, rest, undoUncommitted(landed.Version, err)
+		return key, landed.Version, rest, partUncommitted(landed.Sequence, err)
 	}
 	return key, landed.Version, "", err
 }
@@ -335,11 +335,12 @@ func (cn *Content) seenWritten(user access.Asker, d storage.Landed) []string {
 	return slices.DeleteFunc(slices.Clone(d.Written), func(rel string) bool { return !cn.CanSeePath(user, rel) })
 }
 
-// undoUncommitted: err, an undo's made in part, where its first part made no
-// version: in place and not committed, which is said beside the rest; nil
-// where it made one.
-func undoUncommitted(made string, err error) error {
-	if made == "" {
+// partUncommitted: err, the answer of a sequence s made in part (an undo's, a
+// tag's rename's), where a part of it, whichever, is in place and not
+// committed, which is said beside what isn't made; nil where every part made
+// has its version, and where every part is in place.
+func partUncommitted(s store.SequenceLanded, err error) error {
+	if s.InPart(err) && errors.Is(err, storage.ErrNotCommitted) {
 		return err
 	}
 	return nil

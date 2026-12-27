@@ -117,11 +117,11 @@ func (pg *Pages) landAppend(ph shared.PagesHeld, user access.Asker, files []shar
 	defer pg.TaskFiles.Unlock()
 	tasks, taskErr := pg.moverTasks(user, to, rewrite)
 	_, landed, err := pg.LandFiles(ph, files, shared.FileWrites{First: first, Tasks: tasks, Sequence: seq}, l)
+	if landed.Err != nil {
+		err = landed.Err // not ErrTasksMadeInPart, which hides what is in place and a part not committed
+	}
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
-	}
-	if landed.Err != nil {
-		err = landed.Err // not ErrTasksMadeInPart, which hides a part not committed
 	}
 	if old = oldCopiesKept(landed.Sequence, note); old != nil && !errors.Is(err, storage.ErrNotCommitted) {
 		oplog.Logf("an append by %s, made: %v", user.Name, err)

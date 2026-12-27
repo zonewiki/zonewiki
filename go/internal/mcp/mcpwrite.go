@@ -626,25 +626,28 @@ func (tl *Tools) renameTaskTag(ph shared.PagesHeld, args jsonobj.Obj, base strin
 		return "", err
 	}
 	done, err := tl.wk.Content.RenameTagOp(ph, user, tag, name, merge, suffix)
-	if err != nil {
-		return "", err
+	if err != nil && (done == nil || done.InPart == "") {
+		return "", err // else a part of it not committed, another not made: both said
 	}
 	verb := "Renamed tag #" + plan.Old + " to #" + done.Name
 	if done.Merged {
 		verb = "Merged tag #" + plan.Old + " into #" + done.Name
 	}
-	return tagRenameAnswer(verb, done.Tasks, done.Pages, done.Settings, done.Commits, pages.TagRenamedInPartSaid(done.InPart, done.Kept, done.SettingsKept), unversionedOf(tl.wk.Shared.GitIgnored(done.Written...))), nil
+	return tagRenameAnswer(verb, done.Tasks, done.Pages, done.Settings, done.Commits, pages.TagRenamedInPartSaid(done.InPart, done.Kept, done.SettingsKept), unversionedOf(tl.wk.Shared.GitIgnored(done.Written...))), err
 }
 
 // tagRenameAnswer: rename_task_tag's answer: what it did (verb), the
 // commits it made (one per store where its files are kept in several:
-// content's tagRename.Commits; none said where git ignores one of its
-// files), the tasks, the pages and how many tabs' filters and tags of new
+// content's tagRename.Commits; none said where none was made, or where git
+// ignores one of its files), the tasks, the pages and how many tabs' filters and tags of new
 // tasks (settings) it changed, and what it left with the old tag (left,
 // pages.TagRenamedInPartSaid's words).
 func tagRenameAnswer(verb string, tasks int, pageSlugs []string, settings, commits int, left string, unversioned unversioned) string {
-	in := ", in one commit"
-	if commits > 1 {
+	in := ""
+	switch {
+	case commits == 1:
+		in = ", in one commit"
+	case commits > 1:
 		in = fmt.Sprintf(", in %d commits, one per space kept apart", commits)
 	}
 	out := verb + unversioned.commits(in) + ": " + history.Counted(tasks, "task", "tasks")
@@ -868,7 +871,7 @@ func (tl *Tools) undoChangesTool(ph shared.PagesHeld, args jsonobj.Obj, base str
 	}
 	done, err := tl.wk.Content.UndoChangesOp(ph, user, asked, suffix, func(slugs []string) error { return tl.checkGuides(args, slugs, user) })
 	if err != nil {
-		if done != nil && done.Rest != "" { // its first part not committed, another not made: both said
+		if done != nil && done.Rest != "" { // a part of it not committed, another not made: both said
 			return history.UndoneSays(done), err
 		}
 		return "", err

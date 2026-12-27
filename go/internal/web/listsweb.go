@@ -384,7 +384,8 @@ func listBack(w http.ResponseWriter, r *http.Request, ref string, params ...stri
 // renameTagRoute: the Rename tag… dialog of /tasks?tag=<tag>. A refusal
 // goes back to the dialog with the name alone, and a new name in use there
 // with the offer to merge, both said again from it (tagRenameAsk), one its
-// landing alone knows by its code (landingRefusals). merge:
+// landing alone knows by its code (landingRefusals). One made in part, a part
+// of it not committed, says both (saidBeside). merge:
 // the yes to that offer, of that name (shared.ConfirmValue).
 func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	tag, name := r.PostFormValue("tag"), strings.TrimSpace(r.PostFormValue("new_name"))
@@ -395,6 +396,12 @@ func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 		merge = offer != "" && yes == offer
 	}
 	done, err := sv.wk.Content.RenameTagOp(ph, userOf(r), tag, name, merge, "")
+	if done != nil && sharingOn(r) {
+		done.SettingsKept = 0 // no number on a shared screen, its address neither (tagMenuOf)
+	}
+	if done != nil && done.InPart != "" && saidBeside(w, r, err, pages.TagRenamedInPartSaid(done.InPart, done.Kept, done.SettingsKept)+".") {
+		return
+	}
 	if err != nil {
 		pe, ok := refusal.RefusalOf(err)
 		switch {
@@ -406,9 +413,6 @@ func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 			http.Redirect(w, r, back+"&rename_name="+url.QueryEscape(name)+landingRefusedArg(err), http.StatusFound)
 		}
 		return
-	}
-	if sharingOn(r) {
-		done.SettingsKept = 0 // no number on a shared screen, its address neither (tagMenuOf)
 	}
 	http.Redirect(w, r, tagRenamedTo(name, done.InPart, done.Kept, done.SettingsKept), http.StatusFound)
 }

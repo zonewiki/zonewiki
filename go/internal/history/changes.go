@@ -667,15 +667,22 @@ func UndoneSays(u *Undone) string {
 		parts = append(parts, SettingsCount(u.Settings)+" as before")
 	}
 	said := "Undone: " + strings.Join(parts, "; ") + "."
-	switch {
-	case u.Rest == UndoRestLeft && len(u.Left) > 0:
-		said += " Not undone, as a file in another space changed meanwhile: " + fewOf(u.Left) + "."
-	case u.Rest == UndoRestLeft:
-		said += " A change in another space was left as it was, as a file there changed meanwhile."
-	case u.Rest == UndoRestUnfinished:
-		said += " Its part in another space isn't finished yet: Zonewiki finishes it at its next start."
+	if u.Rest == UndoRestLeft && len(u.Left) > 0 {
+		return said + " Not undone, as a file in another space changed meanwhile: " + fewOf(u.Left) + "."
 	}
-	return said
+	return strings.TrimSpace(said + " " + UndoRestSays(u.Rest))
+}
+
+// UndoRestSays: what became of an undo's parts not made, in a sentence that
+// names nothing; "" for none.
+func UndoRestSays(rest UndoRest) string {
+	switch rest {
+	case UndoRestLeft:
+		return "A change in another space was left as it was, as a file there changed meanwhile."
+	case UndoRestUnfinished:
+		return "Its part in another space isn't finished yet: Zonewiki finishes it at its next start."
+	}
+	return ""
 }
 
 // UndoRest: what became of an undo's parts in other stores that weren't

@@ -342,12 +342,19 @@ func (sv *Server) undoChangesRoute(ph shared.PagesHeld, w http.ResponseWriter, r
 	http.Redirect(w, r, "/changes?"+back.Encode(), http.StatusSeeOther)
 }
 
-// undoFailed answers an undo that failed with err, no refusal: one whose
-// first part isn't committed and another not made (done's Rest) says both in
-// fixed words, any other as writeFailed.
+// undoFailed answers an undo that failed with err, no refusal: one of which a
+// part isn't committed and another not made (done's Rest) says both in
+// fixed words, in sharing mode without what it undid (names of pages, files
+// and tasks), any other as writeFailed.
 func undoFailed(w http.ResponseWriter, r *http.Request, done *history.Undone, err error) {
-	if done != nil && done.Rest != "" && saidBeside(w, r, err, history.UndoneSays(done)) {
-		return
+	if done != nil && done.Rest != "" {
+		said := history.UndoneSays(done)
+		if sharingOn(r) {
+			said = history.UndoRestSays(done.Rest)
+		}
+		if saidBeside(w, r, err, said) {
+			return
+		}
 	}
 	writeFailed(w, r, err)
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
+	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
@@ -253,5 +254,33 @@ func TestTagRenameLaterPartTakenBackIsLeft(t *testing.T) {
 	done, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "old", "new", false, "")
 	if err != nil || done == nil || done.InPart != "left" {
 		t.Fatalf("the rename, its second part taken back in part: %+v, %v; want it left", done, err)
+	}
+}
+
+// A tag's rename whose first part isn't committed and whose second waits for
+// the next start answers both: the failed commit, and what waits; it counts
+// the commits made, none here. With its first part committed it answers no
+// error and that one commit.
+func TestTagRenameUncommittedAndInPartSaysBoth(t *testing.T) {
+	for _, locked := range []bool{true, false} {
+		cn := tagRenameStoresWiki(t)
+		if locked {
+			for _, key := range []string{"main", "dev"} {
+				branchlocktest.Lock(t, filepath.Join(cn.Cfg.Data, key))
+			}
+		}
+		cn.Steps = func(step store.Step, _ store.Landing) error {
+			if step == store.StepLand {
+				return errors.New("the disk is full")
+			}
+			return nil
+		}
+		done, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "old", "new", false, "")
+		if want := map[bool]int{false: 1}[locked]; done == nil || done.InPart != "later" || done.Commits != want {
+			t.Fatalf("uncommitted %t: answered %+v, want later and %d commits", locked, done, want)
+		}
+		if errors.Is(err, storage.ErrNotCommitted) != locked || !locked && err != nil {
+			t.Errorf("uncommitted %t: the error is %v", locked, err)
+		}
 	}
 }

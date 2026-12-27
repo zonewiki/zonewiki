@@ -7,6 +7,7 @@ package web
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os/exec"
 	"path/filepath"
@@ -14,6 +15,9 @@ import (
 	"testing"
 
 	"zonewiki/internal/branchlocktest"
+	"zonewiki/internal/history"
+	"zonewiki/internal/pages"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -57,7 +61,7 @@ func TestChangesNoUndoOnMoveRow(t *testing.T) {
 
 // An undo whose first part isn't committed and whose second waits for the
 // next start is answered as neither whole nor in the history, in the fixed
-// words of both.
+// words of both; in sharing mode without the names of what was undone.
 func TestChangesUndoUncommittedAndInPartSaysBoth(t *testing.T) {
 	t.Parallel()
 	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "ops/o": "# O\n"})
@@ -76,5 +80,35 @@ func TestChangesUndoUncommittedAndInPartSaysBoth(t *testing.T) {
 	got := w.Body.String()
 	if w.Code != http.StatusInternalServerError || !strings.HasPrefix(got, savedNotCommitted+" Undone: ") || !strings.Contains(got, "isn't finished yet") {
 		t.Errorf("answers %d %q %q, want 500, not committed and unfinished", w.Code, w.Header().Get("Location"), got)
+	}
+	r, shown := httptest.NewRequest("POST", "/changes/undo", nil), httptest.NewRecorder()
+	r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
+	for rest, want := range map[history.UndoRest]string{
+		history.UndoRestUnfinished: "Its part in another space isn't finished yet: Zonewiki finishes it at its next start.",
+		history.UndoRestLeft:       "A change in another space was left as it was, as a file there changed meanwhile.",
+	} {
+		shown.Body.Reset()
+		undoFailed(shown, r, &history.Undone{Back: []string{"dev/c"}, Left: []string{"ops/o"}, Rest: rest}, storage.ErrNotCommitted)
+		if got := strings.TrimSpace(shown.Body.String()); got != savedNotCommitted+" "+want {
+			t.Errorf("on a shared screen: %q, want %q and no name", got, want)
+		}
+	}
+}
+
+// Rename tag…, its first part not committed and its second waiting for the
+// next start, is answered as neither whole nor in the history.
+func TestTagRenameUncommittedAndInPartSaysBoth(t *testing.T) {
+	t.Parallel()
+	const embed = "# E\n\n[[tasks: tag=old]]\n"
+	d := linksDoorsWiki(t, map[string]string{"dev/c": embed, "ops/o": embed})
+	storetest.GitOn(t, d.wk.Store)
+	for _, key := range []string{"dev", "ops"} {
+		branchlocktest.Lock(t, filepath.Join(d.wk.Store.Cfg.Data, key))
+	}
+	wikitest.FailSequencePart(d.wk, "ops/o.md")
+	w := d.do("alice", "POST", "/tasks/rename", url.Values{"tag": {"old"}, "new_name": {"new"}})
+	want := savedNotCommitted + " " + pages.TagRenamedInPartSaid("later", false, 0) + "."
+	if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusInternalServerError || got != want {
+		t.Errorf("answers %d %q %q, want 500 %q", w.Code, w.Header().Get("Location"), got, want)
 	}
 }

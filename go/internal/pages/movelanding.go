@@ -434,11 +434,11 @@ func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, p
 	defer pg.TaskFiles.Unlock()
 	tasks, taskErr := pg.moverTasks(user, to, rewrite)
 	written, landed, err := pg.LandFiles(ph, files, shared.FileWrites{First: first, Tasks: tasks, Sequence: seq}, l)
+	if landed.Err != nil {
+		err = landed.Err // not ErrTasksMadeInPart, which hides what is in place and a part not committed
+	}
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
-	}
-	if landed.Err != nil {
-		err = landed.Err // not ErrTasksMadeInPart, which hides a part not committed
 	}
 	if old = oldCopiesKept(landed.Sequence, oldAt); old != nil && !errors.Is(err, storage.ErrNotCommitted) {
 		oplog.Logf("a move by %s, made: %v", user.Name, err)

@@ -363,6 +363,24 @@ func GitRefuses(t testing.TB, ac *access.Access, refuse func(store.Landing) bool
 	t.Cleanup(func() { ac.Steps = nil })
 }
 
+// SequenceNoteLost: the next change across stores ends after its part that
+// writes rel, in place: that can't be noted in its record, which can't be
+// read back either (a folder of its name in its place).
+func SequenceNoteLost(t testing.TB, ac *access.Access, rel string) {
+	t.Helper()
+	ac.Steps = func(step store.Step, l store.Landing) error {
+		records, err := filepath.Glob(filepath.Join(ac.StatePath("sequences"), "*", "intent.json"))
+		if step != store.StepCommit || len(records) == 0 || !slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == rel }) {
+			return err
+		}
+		ac.Steps = nil
+		for _, r := range records {
+			err = errors.Join(err, os.Remove(r), os.MkdirAll(filepath.Join(r, "x"), 0o700))
+		}
+		return err
+	}
+}
+
 // MakeOld: rel's file in the wiki made older than a start an hour ago, as
 // a write a kill cut off before that start left it.
 func MakeOld(t testing.TB, ac *access.Access, rel string) {

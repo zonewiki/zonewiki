@@ -491,6 +491,49 @@ func TestLinksDoorsUncommittedMoveSaysOldCopyToo(t *testing.T) {
 	}
 }
 
+// A rename across stores whose record is lost, so that whether the old copy
+// is taken away can't be told, says that: on the new page's view, and with the
+// new copy not committed in the 500, both; who doesn't see the old place, and
+// a shared screen, aren't told its name.
+func TestLinksDoorsMoveWhoseRecordIsLostSaysTheOldCopyIsUntold(t *testing.T) {
+	t.Parallel()
+	for _, locked := range []bool{false, true} {
+		d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "ops/x": "# X\n"})
+		storetest.GitOn(t, d.wk.Store)
+		if locked {
+			branchlocktest.Lock(t, filepath.Join(d.wk.Store.Cfg.Data, "ops"))
+		}
+		wikitest.SequenceNoteLost(t, d.wk, d.rel("ops", "c")+".md")
+		w := linksDoorsMoveConfirmed(d, "dev", "c", "ops")
+		said := func(at string) string {
+			return "Moved: whether its old copy at " + at + " is taken away can't be told: check it after Zonewiki's next start."
+		}
+		named := said("“" + d.rel("dev", "c") + "”")
+		if locked {
+			if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusInternalServerError || got != savedNotCommitted+" "+named {
+				t.Errorf("uncommitted: answers %d %q %q, want 500 and both", w.Code, w.Header().Get("Location"), got)
+			}
+			continue
+		}
+		where := "/page/" + d.rel("ops", "c") + "?old_copy=unknown&old_at=" + url.QueryEscape(d.rel("dev", "c"))
+		if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != where {
+			t.Fatalf("the move: %d %q, want %s", w.Code, got, where)
+		}
+		shown := func(user string, cookie string) string {
+			return html.UnescapeString(gatesDo(t, d.h, "GET", "localhost", where, http.Header{"Cookie": {gateSession(t, d.wk, user).String() + cookie}}, nil).Body.String())
+		}
+		for who, got := range map[string][2]string{
+			"alice":                    {shown("alice", ""), named},
+			"carol":                    {shown("carol", ""), said("its old place")},
+			"alice on a shared screen": {shown("alice", "; "+sharingCookie+"=1"), said("its old place")},
+		} {
+			if !strings.Contains(got[0], got[1]) {
+				t.Errorf("%s isn't told %q: %.300s", who, got[1], got[0])
+			}
+		}
+	}
+}
+
 // The wiki's guide, on git and on SQLite: its links to missing pages,
 // bare, by a folder and from the wiki's top, are a shared page's: the
 // guide is no one's own, so none is marked as going to a shared page, nor

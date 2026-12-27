@@ -422,6 +422,13 @@ func AfterSequenceGain(wk *wiki.Wiki, do func() error) {
 	}
 }
 
+// SequenceNoteLost: accesstest's, for the tests of the doors: the next change
+// across stores ends after its part that writes rel, its record lost.
+func SequenceNoteLost(t testing.TB, wk *wiki.Wiki, rel string) {
+	t.Helper()
+	accesstest.SequenceNoteLost(t, wk.Access, rel)
+}
+
 // AtSequenceIntent: do, once, when the next sequence's intent is written,
 // before its first part lands (store.StepIntent): a hand edit between a
 // move's reads and its landing across stores, for the tests of what the

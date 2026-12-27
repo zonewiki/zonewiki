@@ -818,7 +818,7 @@ func (s *Store) landTasks(user asker.Asker, message commitwords.Subject, tl *tas
 	s.settle(tl, d, err)
 	s.landedRegistries(regs, d, err)
 	switch {
-	case madeInPart(err) && (!errors.Is(err, storage.ErrNotCommitted) || changedLater(err) || s.sequenceLeft(tl, err)): // only not committed: in place, answered so
+	case madeInPart(err) && (!errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrChanged) || s.sequenceLeft(tl, regs, d, err)): // only not committed: in place, answered so
 		return s.madeInPartAnswer(user, message, tl, regs, d, err)
 	case err != nil && !errors.Is(err, storage.ErrNotCommitted) && len(tl.writes) > 0:
 		s.landAlso(user, message, tl.in, s.written(also)) // refused, or taken back whole: also alone, as landOrAlso
@@ -962,30 +962,51 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message commitwords.Subject, 
 	if len(tl.takes) > 0 && len(taking) == 0 {
 		return "", ErrListGone
 	}
-	if len(taking) > 0 && s.sequenceLeft(tl, err) {
+	if len(taking) > 0 && s.sequenceLeft(tl, regs, d, err) {
 		return "", ErrListPartly
 	}
 	return "", ErrChanged
 }
 
-// changedLater: err, of a landing not committed, is a sequence's whose later
-// part was refused as changed, be it of no task file (a page beside them);
-// not one of a write that couldn't be taken back.
-func changedLater(err error) bool {
-	return errors.Is(err, storage.ErrChanged) && !errors.Is(err, storage.ErrTakeBack)
-}
-
-// sequenceLeft: a landing that failed to commit (err) also left a task
-// file of tl's out of place: a loss left or pending beside a part not
-// committed, as the open moves now say (openLosses); not where a write
-// could not be taken back (storage.ErrTakeBack: one store's landing or a
-// sequence's first part, nothing after it landed).
-func (s *Store) sequenceLeft(tl *taskLanding, err error) bool {
+// sequenceLeft: a landing that answered d and err also left a task file of
+// tl's, or one of regs still pending, out of place: a part left or pending
+// beside one not committed, as the open moves now say (openLosses); where
+// they can't be told, unless all of them are in place (unplaced). Not where a
+// write could not be taken back (storage.ErrTakeBack: one store's landing or
+// a sequence's first part, nothing after it landed).
+func (s *Store) sequenceLeft(tl *taskLanding, regs []string, d storage.Landed, err error) bool {
 	if errors.Is(err, storage.ErrTakeBack) {
 		return false
 	}
-	open, unread := s.leftOpen(tl, nil)
-	return unread == nil && open
+	regs = slices.DeleteFunc(slices.Clone(regs), func(rel string) bool {
+		_, _, pending := s.pendingText(rel)
+		return !pending
+	})
+	open, unread := s.leftOpen(tl, regs)
+	if unread != nil {
+		return len(regs) > 0 || s.unplaced(tl, d)
+	}
+	return open
+}
+
+// unplaced: a task file of tl's isn't in place as its last write has it: not
+// among those d says are (d.Written), or, of one written twice (a file that
+// gains and loses), not with its last text there, or not to be read.
+func (s *Store) unplaced(tl *taskLanding, d storage.Landed) bool {
+	first := map[string]bool{}
+	for _, w := range tl.writes {
+		if !slices.Contains(d.Written, w.Rel) {
+			return true
+		}
+		if first[w.Rel] {
+			raw, _, err := s.readAll(context.Background(), w.Rel)
+			if err != nil || w.Text == nil || string(raw) != *w.Text {
+				return true
+			}
+		}
+		first[w.Rel] = true
+	}
+	return false
 }
 
 // leftOpen: an open move has a task file of tl's, or one of regs, out of

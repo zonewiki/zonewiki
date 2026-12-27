@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -201,7 +202,9 @@ func TestMoveAcrossStoresOldCopyKeptSaysWhere(t *testing.T) {
 
 // A page moved, a folder, a note filed or appended, whose new copy isn't
 // committed and whose old one waits for the next start: the answer is the
-// failed commit and, beside it, where the old copy still is.
+// failed commit and, beside it, where the old copy still is; so too with a
+// task's link re-pointed in the move's landing, whose file is in place (Filed
+// is told of the task).
 func TestMoveAcrossStoresUncommittedSaysTheOldCopyToo(t *testing.T) {
 	const old = "~/alice/home/notes/n"
 	alice := access.AsUser("alice")
@@ -233,6 +236,10 @@ func TestMoveAcrossStoresUncommittedSaysTheOldCopyToo(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			pg := movedAcrossWiki(t, map[string]string{old: "# N\n", noteAcrossNote: "# Idea\n"})
+			accesstest.ByHandAt(t, pg.Access, filepath.Join(pg.Cfg.Data, "dev/_tasks/tasks.json"), `[{"id": "t", "title": "T", "description": "[[/`+old+`]] [[/`+noteAcrossNote+`]]", "created_at": "2026-01-02T10:00:00"}]`)
+			told := map[string]bool{}
+			pg.TaskFiles.CatchUp = nil // the test's own write is no one's to commit first
+			pg.TaskFiles.Filed = func(ids map[string]bool) { maps.Copy(told, ids) }
 			branchlocktest.Lock(t, filepath.Join(pg.Cfg.Data, "dev"))
 			pg.Steps = func(step store.Step, _ store.Landing) error {
 				if step != store.StepPart {
@@ -247,6 +254,9 @@ func TestMoveAcrossStoresUncommittedSaysTheOldCopyToo(t *testing.T) {
 			}
 			if !strings.Contains(note, "its old copy at “"+c.at+"” is taken away at Zonewiki's next start") {
 				t.Errorf("the note is %q, want it to say the old copy", note)
+			}
+			if !told["t"] {
+				t.Errorf("Filed is told of %v, want the task whose link was re-pointed", told)
 			}
 		})
 	}

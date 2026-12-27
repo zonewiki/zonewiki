@@ -384,7 +384,7 @@ type tagRename struct {
 	// change them or the new name doesn't fit there.
 	Settings, SettingsKept int
 	// Commits: the commits it made, one per store it reached (a sequence's
-	// parts landed); 1 where it landed as one.
+	// parts with a version); 1 where it landed as one.
 	Commits int
 	// Written: the files it wrote that its user sees (seenWritten).
 	Written []string
@@ -498,7 +498,8 @@ func (cn *Content) tagTasksOfRels(all []taskfiles.File, byOwner map[access.Owner
 // stop between two parts leaves the tag renamed in some stores, finished
 // forward at the start; in one store (always with SQLite) as one
 // landing, as before. done: its Commits noted, and its InPart where a
-// sequence was made in part, that error logged, not returned.
+// sequence was made in part, that error logged, and returned only where a
+// part isn't committed (partUncommitted).
 func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan *tagPlan, tasks taskfiles.TaskLanding, tasksOf func([]string) []string, suffix commitwords.Subject, done *tagRename) error {
 	files := make([]sharedpkg.FileLand, len(plan.pages))
 	paths := make([]string, len(plan.pages))
@@ -518,15 +519,29 @@ func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}
-	done.Commits, done.Written = max(len(landed.Sequence.Parts), 1), cn.seenWritten(user, landed.D)
+	done.Commits, done.Written = partsCommitted(landed.Sequence), cn.seenWritten(user, landed.D)
 	if done.InPart = tagInPart(landed.Sequence, err); done.InPart != "" {
 		oplog.Logf("rename of tag #%s made in part: %v", plan.Old, err)
-		return nil
+		return partUncommitted(landed.Sequence, err)
 	}
 	if cn.ChangedMeanwhile(err) {
 		return cn.renameTagChanged(plan, err)
 	}
 	return err
+}
+
+// partsCommitted: how many parts of s made a version; 1 where it landed as
+// one (not committed, that is its error).
+func partsCommitted(s store.SequenceLanded) (n int) {
+	if s.ID == "" {
+		return 1
+	}
+	for _, d := range s.Parts {
+		if d.Version != "" {
+			n++
+		}
+	}
+	return n
 }
 
 // tagInPart: what a tag rename landed as s answered with err left

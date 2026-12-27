@@ -343,10 +343,12 @@ func TestUndoAcrossStoresUncommittedAndInPartSaysBoth(t *testing.T) {
 
 // undoRest says of a sequence's parts not made what becomes of them: left
 // where a file there changed, else unfinished; nothing of a landing made
-// whole (committed or not), or of one not a sequence.
+// whole (committed or not), or of one not a sequence. Beside a rest, a part
+// not committed, the first or one after it, is said too (partUncommitted).
 func TestUndoRestOfASequence(t *testing.T) {
 	inPart := pagefiles.MadeInPart("a change across stores made in part", errors.New("killed"))
 	uncommitted := pagefiles.NotCommitted(storage.ErrNotCommitted)
+	middle := errors.Join(inPart, uncommitted)
 	for _, c := range []struct {
 		seq  store.SequenceLanded
 		made string
@@ -363,7 +365,12 @@ func TestUndoRestOfASequence(t *testing.T) {
 		{store.SequenceLanded{ID: "s", Left: []storage.StoreKey{"main"}}, "", uncommitted, history.UndoRestLeft},
 		{store.SequenceLanded{ID: "s"}, "", uncommitted, ""},
 		{store.SequenceLanded{}, "v", inPart, ""},
+		{store.SequenceLanded{ID: "s", Pending: []storage.StoreKey{"main"}}, "v", middle, history.UndoRestUnfinished},
+		{store.SequenceLanded{ID: "s"}, "v", uncommitted, history.UndoRestUnfinished}, // in place whole: the rest says it
 	} {
+		if said := partUncommitted(c.seq, c.err) != nil; said != (len(c.seq.Pending)+len(c.seq.Left) > 0 && errors.Is(c.err, storage.ErrNotCommitted)) {
+			t.Errorf("partUncommitted(%+v, %v) says it: %t", c.seq, c.err, said)
+		}
 		if got := undoRest(c.seq, c.made, c.err); got != c.want {
 			t.Errorf("undoRest(%+v, %q, %v) = %q, want %q", c.seq, c.made, c.err, got, c.want)
 		}

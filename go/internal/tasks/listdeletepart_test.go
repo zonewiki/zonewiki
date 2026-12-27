@@ -3,13 +3,21 @@ package tasks
 import (
 	"errors"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
+	"zonewiki/internal/branchlocktest"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -298,5 +306,123 @@ func TestAnEmptyListsDeleteBesideAChangedRegistryIsTriedAgain(t *testing.T) {
 	}
 	if _, ok := cn.TaskLists(access.AsUser("alice"))["board"]; ok {
 		t.Error("tried again, the list is there still")
+	}
+}
+
+// A list's delete whose first part isn't committed and whose record is lost,
+// so that what is left can't be told, isn't answered as made: the list stands,
+// and who follows it and the pins of it stay.
+func TestADeleteWhoseRecordIsLostKeepsFollowersAndPins(t *testing.T) {
+	cn, alice := listMove4g2Tasks(t), access.AsUser("alice")
+	ph := sharedtest.HoldPages(t, cn)
+	ref, err := cn.CreateListOp(ph, alice, "devplans", false, true, "dev", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustList(t, ph, cn, "alice", "board", false)
+	newTestTask(t, ph, cn, "alice", "Plan the year", false, "list", ref)
+	if _, err := cn.FollowListOp(alice, ref, true); err != nil {
+		t.Fatal(err)
+	}
+	_, asked := cn.DeleteListOp(ph, alice, ref, "board", false, "", "")
+	branchlocktest.Lock(t, filepath.Join(cn.Cfg.Data, "main"))
+	accesstest.SequenceNoteLost(t, cn.Access, "main/_tasks/lists/board/tasks.json")
+	_, err = cn.DeleteListOp(ph, alice, ref, "board", false, sharedtest.AskDigest(t, asked), "")
+	if err == nil || !strings.HasPrefix(err.Error(), "The list isn't deleted yet: ") {
+		t.Errorf("answered %v, want the list not deleted yet", err)
+	}
+	if _, ok := cn.TaskLists(alice)[ref]; !ok {
+		t.Error("the list is gone")
+	}
+	if key := shared.ListFollowKey(taskmodel.SpaceOwner("dev"), "devplans"); cn.WatchesOf("alice").Lists[key] == "" {
+		t.Errorf("alice follows %v, want %s too", cn.WatchesOf("alice").Lists, key)
+	}
+	if reg := cn.TaskFiles.ReadLists(taskmodel.UserOwner("alice")); !slices.Contains(reg.Pinned, ref) {
+		t.Errorf("alice's pins are %q, want %s among them", reg.Pinned, ref)
+	}
+}
+
+// partThree: the main space's task a into garden's beds and b into yard's
+// plots, in one write: three stores, one that loses after two that gain.
+func partThree(cn *Tasks, a, b string) error {
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
+	alice := access.AsUser("alice")
+	active, closed, err := cn.TaskFiles.ReadForWriteLocked(alice)
+	if err != nil {
+		return err
+	}
+	for _, x := range active {
+		switch x.ID {
+		case a:
+			x.Owner, x.List = taskmodel.SpaceOwner("garden"), "beds"
+		case b:
+			x.Owner, x.List = taskmodel.SpaceOwner("yard"), "plots"
+		}
+	}
+	return cn.TaskFiles.WriteBothLocked(alice, active, closed, "Move")
+}
+
+// A write of tasks across spaces that can't be committed: over three of them,
+// its last part failed, both tasks in their new files, it is saved and not
+// committed, each task read once, and the start takes the old copies away.
+// Its record lost before every file has its last text (a third space without
+// its task yet, a swap with both tasks in two files), it isn't saved.
+func TestATaskWriteUncommittedAcrossSpacesIsSavedOnlyWhole(t *testing.T) {
+	storetest.OnDiskOnly(t, "a change across spaces landed part by part")
+	const beds = "garden/_tasks/lists/beds/tasks.json"
+	for name, c := range map[string]struct {
+		write func(cn *Tasks, a, b string) error
+		lost  string // the part after which its record is lost; "": the loss fails
+	}{
+		"three spaces, the loss failed": {partThree, ""},
+		"three spaces, the record lost": {partThree, beds},
+		"a swap, the record lost":       {partSwap, beds},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cn, ids := taskMoveWiki(t), map[string]string{}
+			storetest.GitOn(t, cn.Store)
+			cn.WithPagesLocked(func(ph shared.PagesHeld) {
+				for title, l := range map[string]string{"Sow": "board", "Dig": map[bool]string{true: "garden/beds", false: "board"}[name[0] == 'a'], "Reap": "board"} {
+					ids[title] = newTestTask(t, ph, cn, "alice", title, false, "list", l).ID
+				}
+			})
+			stores := []string{"main", "garden", "yard"}
+			for _, key := range stores {
+				branchlocktest.Lock(t, filepath.Join(cn.Cfg.Data, key))
+			}
+			if c.lost != "" {
+				accesstest.SequenceNoteLost(t, cn.Access, c.lost)
+				if err := c.write(cn, ids["Sow"], ids["Dig"]); !errors.Is(err, taskfiles.ErrChanged) || pagefiles.WrittenAnyway(err) {
+					t.Errorf("answered %v, want not saved", err)
+				}
+				return
+			}
+			cn.Steps = func(step store.Step, l store.Landing) error {
+				if step == store.StepLand && strings.HasPrefix(l.Writes[0].Rel, "main/") {
+					return errPartFull
+				}
+				return nil
+			}
+			if err := c.write(cn, ids["Sow"], ids["Dig"]); !errors.Is(err, storage.ErrNotCommitted) || !pagefiles.WrittenAnyway(err) {
+				t.Errorf("answered %v, want saved, not committed", err)
+			}
+			cn.Steps = nil
+			for _, key := range stores {
+				branchlocktest.Unlock(t, filepath.Join(cn.Cfg.Data, key))
+			}
+			for _, when := range []string{"answered", "after the start"} {
+				open := openByID(cn, "alice")
+				if sow, dig := open[ids["Sow"]], open[ids["Dig"]]; sow == nil || sow.List != "beds" || dig == nil || dig.List != "plots" {
+					t.Errorf("%s: Sow %+v, Dig %+v, want them on beds and plots", when, sow, dig)
+				}
+				if err := cn.FinishSequences(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if left := plaintest.FileText(t, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "tasks.json")); strings.Contains(left, "Sow") || strings.Contains(left, "Dig") || !strings.Contains(left, "Reap") {
+				t.Errorf("after the start board holds %s, want Reap alone", left)
+			}
+		})
 	}
 }

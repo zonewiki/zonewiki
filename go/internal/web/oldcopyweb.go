@@ -1,6 +1,6 @@
 // The note a web move across stores gives where it kept the old copy
 // (pages.OldCopy): the rename and the folder doors go on to the new
-// place with ?old_copy=left|pending&old_at=<old name>, and its view says
+// place with ?old_copy=left|pending|unknown&old_at=<old name>, and its view says
 // so in fixed words, as the MCP tools' answer does (pages.Partly).
 package web
 
@@ -18,20 +18,16 @@ import (
 // oldCopyQuery: the query a move's door goes on with where err kept the
 // old copy (pages.OldCopy), "?old_copy=…&old_at=…"; "" where it kept none.
 func oldCopyQuery(err error) string {
-	at, pending := pages.OldCopy(err)
+	at, kind := pages.OldCopy(err)
 	if at == "" {
 		return ""
-	}
-	kind := "left"
-	if pending {
-		kind = "pending"
 	}
 	return "?old_copy=" + kind + "&old_at=" + url.QueryEscape(at)
 }
 
 // oldCopyNote: what q's old_copy says, in fixed words: the old copy is
 // still there for the mover to remove (left), or taken away at the next
-// start (pending), its old name said only to one who sees that place
+// start (pending), or whether it is can't be told (unknown), its old name said only to one who sees that place
 // (as a page and as a folder, PlaceIn; not in
 // sharing mode); "" for any other old_copy.
 func (sv *Server) oldCopyNote(rq *shared.Req, q url.Values) string {
@@ -50,6 +46,12 @@ func (sv *Server) oldCopyNote(rq *shared.Req, q url.Values) string {
 			return fmt.Sprintf("Moved: its old copy at “%s” is taken away at Zonewiki's next start.", at)
 		}
 		return "Moved: its old copy at its old place is taken away at Zonewiki's next start."
+	case "unknown":
+		where := "its old place"
+		if at != "" {
+			where = "“" + at + "”"
+		}
+		return "Moved: whether its old copy at " + where + " is taken away can't be told: check it after Zonewiki's next start."
 	}
 	return ""
 }

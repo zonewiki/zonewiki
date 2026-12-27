@@ -106,29 +106,52 @@ func TestMadeInPartOpenLossesAreTheFilesNotInPlace(t *testing.T) {
 
 // A landing not committed has left a sequence's file out of place only
 // where the open moves now name one of its files as not in place; never
-// where a write couldn't be taken back, nor where the moves can't be
-// told.
+// where a write couldn't be taken back. Where the moves can't be told, it has
+// unless every file is in place with its last text, the registries too.
 func TestMadeInPartSequenceLeftOnlyWhereAnOpenMoveSaysSo(t *testing.T) {
-	notCommitted := madeInPartErr{storage.ErrNotCommitted}
+	notCommitted, untold := madeInPartErr{storage.ErrNotCommitted}, errors.New("the sequences can't be listed")
+	both, both2 := []storage.Write{{Rel: madeInPartAlice}, {Rel: madeInPartShared}}, []string{madeInPartAlice, madeInPartShared}
+	now := `[{"id":"x","title":"X"}]` // alice's file, as it lies
+	twice := func(last string) []storage.Write {
+		return append(slices.Clone(both), storage.Write{Rel: madeInPartAlice, Text: &last})
+	}
 	for _, c := range []struct {
-		name  string
-		moves []OpenMove
-		fail  error
-		err   error
-		want  bool
+		name    string
+		moves   []OpenMove
+		fail    error
+		err     error
+		writes  []storage.Write
+		written []string
+		reg     bool // a registry of the write's is still pending
+		want    bool
 	}{
-		{"its loss open", madeInPartMove("x"), nil, notCommitted, true},
-		{"no open move", nil, nil, notCommitted, false},
-		{"another file open", []OpenMove{{ID: "s1", Open: []string{"main/_tasks/other.json"}}}, nil, notCommitted, false},
-		{"not taken back", madeInPartMove("x"), nil, madeInPartErr{errors.Join(storage.ErrNotCommitted, storage.ErrTakeBack)}, false},
-		{"the moves can't be told", madeInPartMove("x"), errors.New("the sequences can't be listed"), notCommitted, false},
+		{"its loss open", madeInPartMove("x"), nil, notCommitted, both, both2, false, true},
+		{"no open move", nil, nil, notCommitted, both, both2, false, false},
+		{"another file open", []OpenMove{{ID: "s1", Open: []string{"main/_tasks/other.json"}}}, nil, notCommitted, both, both2, false, false},
+		{"its registry open", []OpenMove{{ID: "s1", Open: []string{"main/_tasks/lists.json"}}}, nil, notCommitted, both, both2, true, true},
+		{"not taken back", madeInPartMove("x"), nil, madeInPartErr{errors.Join(storage.ErrNotCommitted, storage.ErrTakeBack)}, both, both2, false, false},
+		{"the moves can't be told", madeInPartMove("x"), untold, notCommitted, both, both2, false, false},
+		{"can't be told, its loss not in place", nil, untold, notCommitted, both, both2[:1], false, true},
+		{"can't be told, a registry pending", nil, untold, notCommitted, both, both2, true, true},
+		{"can't be told, a file's second write in place", nil, untold, notCommitted, twice(now), both2, false, false},
+		{"can't be told, a file's second write not", nil, untold, notCommitted, twice("[]"), both2, false, true},
 	} {
 		f, moves, fail := madeInPartStore(t)
 		*moves, *fail = c.moves, c.fail
-		tl := &taskLanding{writes: []storage.Write{{Rel: madeInPartAlice}, {Rel: madeInPartShared}}, gains: 1}
-		if got := f.sequenceLeft(tl, c.err); got != c.want {
+		var regs []string
+		f.Lock()
+		if c.reg {
+			paths, err := f.WriteListsOf(taskmodel.SharedOwner(), &Registry{Lists: []*List{{Name: "garden"}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			regs = []string{f.relIn(paths[0])}
+		}
+		tl := &taskLanding{writes: c.writes, gains: 1}
+		if got := f.sequenceLeft(tl, regs, storage.Landed{Written: c.written}, c.err); got != c.want {
 			t.Errorf("%s: sequence left %v, want %v", c.name, got, c.want)
 		}
+		f.Unlock()
 	}
 }
 
