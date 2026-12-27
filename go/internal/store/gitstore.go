@@ -538,7 +538,9 @@ func pruneDue(path string, now time.Time) bool {
 // one names a user; one that can't be read is an error, never "no users"
 // (R5), and so is a store that can't answer (servedWay: its repository
 // lost before the scan or since), whose folder without .git would read as
-// no history. One that never had a repository (no git) has none to lose.
+// no history, and so is a folder that by the list never had one
+// (madeByHandErr): the list may be older than the space. A wiki made
+// without git has none to lose.
 func (st *Store) usersInHistory() (string, error) {
 	if openStore != nil {
 		return st.storeUsersInHistory()

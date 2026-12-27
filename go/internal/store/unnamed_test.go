@@ -345,6 +345,34 @@ func TestUnnamedLostSpaceIsNotNamed(t *testing.T) {
 	}
 }
 
+// A folder at a space's place that by the list of the repositories never
+// had one refuses the naming too, as the list may be older than the space
+// (.zone put back), whose lost history looks the same; the folder moved
+// away, as the error says, the wiki is named.
+func TestUnnamedFolderMadeByHandIsNotNamed(t *testing.T) {
+	t.Parallel()
+	st, err := startFolderStore(t, "4 unnamed\n", "main/.git", "dev/a.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := startUnnamedNext(t, st, false, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := next.StartKind(); err == nil || !strings.Contains(err.Error(), `"dev"`) || !strings.Contains(err.Error(), "Move the folder away") {
+		t.Errorf("dev/ made by hand: %v", err)
+	}
+	if err := os.Rename(filepath.Join(st.Cfg.Data, "dev"), filepath.Join(t.TempDir(), "away")); err != nil {
+		t.Fatal(err)
+	}
+	if next, err = startUnnamedNext(t, st, false, true); err != nil {
+		t.Fatal(err)
+	}
+	if kind, err := next.StartKind(); kind != NameNow || err != nil {
+		t.Errorf("dev/ moved away: %v, %v", kind, err)
+	}
+}
+
 // The main space's .git gone while Zonewiki runs, no call having met that
 // yet, refuses the naming (/setup); once it is back, the wiki can be named.
 func TestUnnamedMainLostWhileRunningIsNotNamed(t *testing.T) {
