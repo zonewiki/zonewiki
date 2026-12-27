@@ -1056,7 +1056,8 @@ func (sv *Server) promoteAsk(user access.Asker, slug, to, link, code string) com
 // page or one of its sections, made in a list others see: js/pagemenu.js).
 // For a user in a team (team) who may make tasks, on a page others read
 // too: a private page and a note have nobody to discuss with. Not in
-// sharing mode, which shows no names.
+// sharing mode either, though it would tell of no other page: it names the
+// page on screen and lists.
 func (sv *Server) mayDiscuss(rq *shared.Req, slug string) bool {
 	user := rq.Who()
 	return sv.team(sv.wk.Store.Settings(), user.Name) && sv.wk.Access.MayWriteTasks(user) == nil && !rq.Sharing &&

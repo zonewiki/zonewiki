@@ -99,6 +99,45 @@ func TestDraftNoteSaysWhoIsEditingNow(t *testing.T) {
 	}
 }
 
+// In sharing mode a page not for sharing is refused before whose edits it
+// has not saved yet, who is editing it and on which section are asked: its
+// view, its editor and an open editor's poll tell nothing of it, though
+// the poll holds an older text. With sharing off each does.
+func TestAPageNotForSharingTellsNoEditorOrEdits(t *testing.T) {
+	t.Parallel()
+	p := "---\ntags: noshare\n---\n# Quince\n\n## Walnut\n\nold\n"
+	wk, sv := draftNoteWiki(t, map[string]string{"main/p": p})
+	wk.Store.Settings().NoshareTags = map[string]bool{"noshare": true}
+	wikitest.Clock(t, wk, time.Unix(2_000_000, 0))
+	draftNoteAutoSave(t, sv, "bob", "main/p", p+"\nbob typed\n")
+	pageHashAsk(t, wk, "bob", "main/p", url.Values{"h": {"## Walnut"}})
+	h, session := sv.NewHandler(), gateSession(t, wk, "alice")
+	for _, c := range []struct {
+		method, target string
+		tells          []string
+	}{
+		{"GET", "/page/main/p", []string{"Walnut", "bob typed", "bob is editing now"}},
+		{"GET", "/edit/main/p", []string{"Walnut", "bob typed"}},
+		{"POST", "/api/page-hash/main/p?hash=x", []string{"Walnut", "bob typed", `"name":"bob"`, `"section":"Walnut"`}},
+	} {
+		off := sessionDo(h, session, c.method, c.target, "", nil).Body.String()
+		for _, word := range c.tells {
+			if !strings.Contains(off, word) {
+				t.Errorf("%s %s, sharing off, doesn't tell %q: %.300s", c.method, c.target, word, off)
+			}
+		}
+		on := sessionDo(h, session, c.method, c.target, "", nil, "Cookie", "zone-sharing=1").Body.String()
+		if !strings.Contains(on, "Hidden page") {
+			t.Errorf("%s %s, sharing, isn't refused: %.300s", c.method, c.target, on)
+		}
+		for _, word := range []string{"Quince", "Walnut", "bob"} {
+			if strings.Contains(on, word) {
+				t.Errorf("%s %s, sharing, tells %q", c.method, c.target, word)
+			}
+		}
+	}
+}
+
 // The section told is a heading of the page as it stands, by its text
 // without marks, a setext one too; a heading line the page hasn't (made
 // up, or gone) tells the page alone.
