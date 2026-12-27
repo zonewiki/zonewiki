@@ -63,6 +63,8 @@ def test_space_links_create_a_missing_link_makes_the_page_in_its_own_space(clien
     assert resp.status_code == 302 and resp.headers["Location"] == f"/edit/{new}{on}"
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     assert 'id="shared-new-banner"' not in body                                       # nothing to warn of
+    whose = "a page of @dev" if new == NEW else "in your private space" if new.startswith("~") else None
+    assert ('id="space-new-banner"' in body, whose is None or f"This new page will be {whose}." in body) == (whose is not None, True)
     assert state(wiki) == before
     resp = client.post(f"/api/save/{new}", data={"content": "# Brand New\n\nDraft.\n"}, headers=HOST)
     assert resp.status_code == 200

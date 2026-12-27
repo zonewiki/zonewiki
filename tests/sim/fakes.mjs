@@ -311,7 +311,7 @@ export function editPage(html) {
   const text = unescape(area[1]).replace(/^\n/, '');
   const hash = input('section-file-hash');
   // The form's hidden inputs, by name, as Done's post sends them.
-  const form = new Map(['section-file-hash', 'left-draft-base', 'editor-new', 'space-new-on', 'space-new-slug',
+  const form = new Map(['section-file-hash', 'left-draft-base', 'editor-new',
                         'section-start-char', 'section-end-char', 'section-idx', 'section-heading']
     .map(input).filter(Boolean));
   const action = html.match(/<form id="editor-form"[^>]*action="([^"]*)"/);
@@ -334,7 +334,6 @@ export function editPage(html) {
       hasHashField: !!hash,
       isNew: !!input('editor-new'),
       leftBase: input('left-draft-base'),
-      linkFields: ['space-new-on', 'space-new-slug'].map(input).filter(Boolean),
       section: start
         ? { start: start[1], end: input('section-end-char')[1], idx: input('section-idx')[1], heading: input('section-heading')[1] }
         : null,
