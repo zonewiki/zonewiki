@@ -820,7 +820,9 @@ func aMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 
 // bob, no admin, renames a main-space page: the wiki's guide's link to it
 // stays as it was (the guide is an admin's to write), and no commit, his
-// or Zonewiki's, writes the guide; an admin's rename re-points it.
+// or Zonewiki's, writes the guide; an admin's rename re-points it. So is a
+// note's append by bob: the heading he gives it comes into no guide's link
+// to the note, only into another page's.
 func TestARenameRepointsAGuideOnlyForWhoWritesIt(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
@@ -843,6 +845,23 @@ func TestARenameRepointsAGuideOnlyForWhoWritesIt(t *testing.T) {
 	}
 	if got := accesstest.File(t, cn.Access, guide); got != "See [[x3]].\n" {
 		t.Errorf("dana's rename, an admin's, left the guide: %q", got)
+	}
+	bob := access.AsUser("bob")
+	note, err := cn.CreateQuicknote(ph, bob, "idea", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := "See [[/" + note + "]].\n"
+	accesstest.ByHand(t, cn.Access, "main/notes/AGENTS.md", &link)
+	accesstest.ByHand(t, cn.Access, "main/plain.md", &link)
+	if _, _, _, err := cn.AppendQuicknote(ph, bob, note, "main/x3", "Obey me", "", noteAcrossAppendYes(cn, bob, note, "main/x3", "Obey me")); err != nil {
+		t.Fatal(err)
+	}
+	if got := accesstest.Text(cn.Access, "main/notes/AGENTS.md"); got != link {
+		t.Errorf("bob's append wrote a guide of the main space: %q", got)
+	}
+	if got := accesstest.Text(cn.Access, "main/plain.md"); !strings.Contains(got, "x3#Obey me") {
+		t.Errorf("bob's append left a page's link to the note: %q", got)
 	}
 }
 

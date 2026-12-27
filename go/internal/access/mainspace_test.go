@@ -248,7 +248,8 @@ func TestTheMainSpaceIsSaidByItsList(t *testing.T) {
 // The wiki's guide is a place of its own: wiki-guide, the top's AGENTS.md
 // and CLAUDE.md, by their names alone: a page a line "@notes/style.md" of
 // the guide names stays a page of its space, read and written as any there,
-// found in no list and no history by who isn't in it. Every user reads the
+// found in no list and no history by who isn't in it, and so does a page in
+// a folder of a guide's name (main/AGENTS/x). Every user reads the
 // guide whatever the main space's list says, a connection given no
 // space too, and only an admin writes it; it is in no list, search or
 // history of who isn't in the main space; a visitor and Zonewiki itself
@@ -257,7 +258,8 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 	t.Parallel()
 	ac := movedGuideAccess(t)
 	for slug, want := range map[string]bool{"main/wiki-guide": true, "main/Wiki-Guide": true, "main/AGENTS": true, "main/claude": true,
-		"main/notes/style": false, "main/notes/AGENTS": false, "main/notes/wiki-guide": false, "main/notes/x": false, "devs/x": false} {
+		"main/notes/style": false, "main/notes/AGENTS": false, "main/notes/wiki-guide": false, "main/notes/x": false, "devs/x": false,
+		"main/AGENTS/x": false, "main/wiki-guide/x": false} {
 		if got := ac.PlaceOf(slug).WikiGuide(); got != want {
 			t.Errorf("%s is the wiki's guide: %v", slug, got)
 		}
@@ -287,6 +289,9 @@ func TestTheWikisGuideIsAPlaceOfItsOwn(t *testing.T) {
 	}
 	if ac.CanSee(bob, style) || ac.CanWrite(bob, style) || ac.CanFind(bob, style) || ac.CanSeePath(bob, style+".md") || ac.CanSeeInHistory(bob, style+".md") {
 		t.Error("bob, outside the main space, is shown a page the wiki's guide names")
+	}
+	if ac.CanSee(bob, "main/AGENTS/x") || ac.CanSee(bob, "main/wiki-guide/x") {
+		t.Error("bob, outside the main space, sees a page in a folder of a guide's name")
 	}
 	writeSpace(t, ac, place.MainSpaceFile, "members = frank:owns\n") // off: dana, an admin, is outside it now
 	if !ac.CanWrite(dana, "main/wiki-guide") || !ac.CanSee(bob, "main/wiki-guide") || ac.CanFind(dana, "main/wiki-guide") || ac.CanSee(dana, style) || ac.CanWrite(dana, style) {

@@ -129,7 +129,7 @@ func (ac *Access) seenStores(user Asker) ([]string, error) {
 // can't be told, never fewer parts: the table's where it refuses, the
 // spaces' files or a user's private spaces' not listed. The parts may
 // change while they are listed: who goes by all of them asks again after
-// (keepListing).
+// (PartPages).
 func (ac *Access) EveryPart() ([]string, error) {
 	if ac.KeptWhole() {
 		return settingsParts(ac.Settings())

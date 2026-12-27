@@ -90,7 +90,7 @@ func (ac *Access) PageNamed(slug string) bool {
 // NameUnkept where it refuses the name itself (storage.ErrNotExist: no
 // one's, a link or a file on the way; storage.NoPageFile), and for any
 // other error NameUnjudged: it couldn't say. It names no asker, so what it
-// says goes only to one who sees the place (nameFor).
+// says goes only to one who sees the place (NameFor).
 func (ac *Access) storeNaming(clean string) Naming {
 	_, err := ac.wikiPages().PagePath(context.Background(), clean)
 	switch {
@@ -498,9 +498,8 @@ func (ac *Access) WalkMainPages(page func(pagefiles.PageFile) bool) {
 // logged (pagesStrictIn), as the grep does. No place seen, no page
 // (the zero Scope lists none). With a folder under ("" none), those in it
 // or below alone, in any case, and only the space it lies in is listed
-// where they see it (strictScope): in that space a folder skipped anywhere
-// is still the error, as who writes there goes by its guides, one of which
-// it may hide (writesUnread).
+// where they see it (strictScope): in that space a folder skipped anywhere,
+// under or not, is still the error.
 // Open to the doors: only the pages the asker sees, or an error.
 //
 //zone:door

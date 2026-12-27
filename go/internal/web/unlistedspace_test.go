@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -13,6 +14,9 @@ import (
 // editor's page names and another space's folder, dev named in none. Bob, who is in it, is
 // answered an error where the answer would miss dev's pages unsaid; a page
 // says so in place of its backlinks, and main's folder is his all the same.
+// He is offered dev to move main/m to in a store that keeps the wiki whole
+// (a damaged row says nothing of who writes there), not on git, where
+// dev's folder is shut.
 // Which lists there are rests on dev's lists, not its pages: a name no
 // list has is an error for bob while those can't be read.
 func TestPagesOpenPastAnUnlistedSpaceOnSQLiteToo(t *testing.T) {
@@ -50,5 +54,8 @@ func TestPagesOpenPastAnUnlistedSpaceOnSQLiteToo(t *testing.T) {
 		if w.Code != c.code || !names(c.has) || names("dev/a") || names("dev/b") || c.who == "alice" && names("dev/") {
 			t.Errorf("%s, %s: %d %.300s; want %d with %q", c.who, c.target, w.Code, w.Body.String(), c.code, c.has)
 		}
+	}
+	if offered := strings.Contains(team15aGet(t, pages, "bob", "/page/main/m").Body.String(), "dev/m"); offered != storetest.KeptWhole() {
+		t.Errorf("bob is offered dev for main/m: %v", offered)
 	}
 }

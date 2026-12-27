@@ -672,7 +672,7 @@ Tests: `TestGuidesAreAnAdmins` in `tests/test_roles.py`, `go/internal/wiki/mains
 #### Guides in private and group folders
 
 A guide in a user's private folder is theirs: only their own assistant reads it.
-A guide no one sees (in the folder of no user or no space, or straight at the wiki's top or in `~/`) steers no assistant, so what it names stays every editor's to write (`othersFollow`).
+A guide no one sees (in the folder of no user or no space, or straight at the wiki's top or in `~/`) steers no assistant.
 A guide in a made space's folder (`dev/AGENTS.md`) steers the assistant of everyone in the space, so it is its owners': the others in it read it and are told "Only an owner of the space dev can change this page … Ask one of its owners."
 An assistant is given a space's guide only for a page or folder of that space, and told whose it is ("the guide of the space dev, written by its owners"); the wiki's guide holds over it.
 A space with no owner has guides nobody changes until it has one.
@@ -1625,7 +1625,7 @@ A commit message naming another user's private page (`Promote ~/alice/home/…_i
 ### An assistant's notes and guides
 
 Notes from `write_page` with `note` go to your folder (its guides apply: `checkGuides` with `~/<you>/home/note`).
-A `CLAUDE.md`/`AGENTS.md` in another user's folder isn't a guide for you (`folderGuides(slug, user)`, `CanSee`), not listed in read_guides' description (`toolList(user)`), and a guide's `@import` of a page of another place, or one you can't see, stays as written (`guideText`).
+A `CLAUDE.md`/`AGENTS.md` in another user's folder isn't a guide for you (`folderGuides(slug, user)`, `CanSee`), not listed in read_guides' description (`toolList(user)`), and a line `@other.md` in a guide stays a line: the page it names isn't given with it, whoever sees that page (Folder guides in `docs/spec/mcp.md`).
 
 ### An assistant's tasks
 
