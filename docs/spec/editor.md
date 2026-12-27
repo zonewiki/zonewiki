@@ -401,9 +401,8 @@ The formatting bar's Task list shows **List settings**, the dialog a list's ⋯ 
 
 #### How a tick is saved
 
-A click POSTs to `POST /api/toggle-checkbox/<path:slug>` with `idx` (0-based checkbox index) and `on` (`true` or `false`: ticked or not, as the box is to be), which sets the mark and answers the file's hash (`{file_hash}`) (400 for a missing/non-integer/negative idx or another `on`).
+A click POSTs to `POST /api/toggle-checkbox/<path:slug>` with `key` (the box's, below) and `on` (`true` or `false`: ticked or not, as the box is to be), which sets the mark and answers the file's hash (`{file_hash}`) (400, nothing written, without a `key` or with no `on` or another).
 A box that is so already is answered as saved and nothing is written, its stamp stays: a tick whose answer was lost is made again without taking it back.
-Without `on` (a page open since before it was sent) the box is flipped.
 The tick is written to the file as an auto-save is, and not committed (`WriteDraft`): it stays among the page's uncommitted changes until the next commit of the page (Done in the editor, or any other write that commits it), so a burst of ticks is no burst of commits.
 It is a draft as an auto-save is, its writer's and since the tick; a draft whose text differs from the page's newest version by ticks alone is told from typing (Another user's draft, under Several editors).
 The requests are chained (`saveCheckbox`), so an undo can never overtake the tick it reverts.
@@ -421,7 +420,7 @@ and if none does, writes nothing and answers 409, and the toast says "The page c
 What a tick changes (`withoutTicks` in `go/internal/mdtext/mdtext.go`) is an item's mark, its done stamps and the blanks at its line's end;
 so no tick or undo, of any item and by anyone, changes a key, and a view goes on ticking by the keys it has.
 A task's notes are ticked by the same keys and the same function (Checklists and subtasks in `docs/spec/tasks.md`).
-A view that sends no key (open since before keys were sent) goes by its index alone; an empty or unknown key is refused, never taken for the index.
+An empty or unknown key is refused as one no item has.
 A tick refused for another reason (another 409 too) says why, in the server's words (`whyNot`), else "Could not save the checkbox"; signed out meanwhile, that the page's user is no longer signed in (Whom a page was opened for in `docs/spec/security.md`). The checkbox goes back each time.
 Which item an index means is the renderer's count (Checkbox index mapping, under How it works).
 

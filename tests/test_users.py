@@ -13,7 +13,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, append_yes, bring_in, content_hash, fresh_wiki, git_in_each, make_list, move_yes, share_choice, write_page
+from tests.conftest import HOST, append_yes, bring_in, content_hash, fresh_wiki, git_in_each, make_list, move_yes, share_choice, tick_fields, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "")}
 
@@ -879,7 +879,7 @@ class TestDrafts:
         assert git(bobs_draft, "status", "--porcelain") == ""
 
     def test_a_tick_joins_the_draft(self, client, bobs_draft):
-        assert client.post("/api/toggle-checkbox/main/plans", data={"idx": "0"}, headers=HOST).status_code == 200
+        assert client.post("/api/toggle-checkbox/main/plans", data=tick_fields("- [ ] Item"), headers=HOST).status_code == 200
         assert self.plans_log(bobs_draft) == ["Plans"]
         assert "Bob's line." in (bobs_draft / "main/plans.md").read_text()
 

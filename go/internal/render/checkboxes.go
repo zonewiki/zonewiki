@@ -101,33 +101,22 @@ func TaskLineKeys(content string, frontmatter bool, logf func(format string, arg
 // had there (TaskLineKeys); -1 where none has it: the text changed since,
 // and the box is gone or can't be told from another. frontmatter and logf
 // as taskItems.
-//
-// To go one release after the first in which task notes send a key: idx,
-// and key nil, a view open since before it sent one, whose box is the one
-// at that place.
-func TaskOfView(content string, idx int, key *string, frontmatter bool, logf func(format string, args ...any)) int {
-	keys := TaskLineKeys(content, frontmatter, logf)
-	if key == nil {
-		if idx < len(keys) {
-			return idx
-		}
-		return -1
-	}
-	return slices.Index(keys, *key)
+func TaskOfView(content, key string, frontmatter bool, logf func(format string, args ...any)) int {
+	return slices.Index(TaskLineKeys(content, frontmatter, logf), key)
 }
 
 // ToggleNthCheckbox ticks or unticks the Nth checkbox (0-based) the text
 // renders, recording when it was done (at) and by whom (by, as
-// mdtext.ToggleCheckbox). on: ticked or not, as it is to be (nil: the other
-// of the two); a box that is so already changes nothing, nor does an index
-// past the last. frontmatter and logf as taskItems.
-func ToggleNthCheckbox(content string, idx int, on *bool, frontmatter bool, at time.Time, by string, logf func(format string, args ...any)) string {
+// mdtext.ToggleCheckbox). on: ticked or not, as it is to be; a box that is so
+// already changes nothing, nor does an index past the last. frontmatter and
+// logf as taskItems.
+func ToggleNthCheckbox(content string, idx int, on, frontmatter bool, at time.Time, by string, logf func(format string, args ...any)) string {
 	items := taskItems(content, frontmatter, logf)
 	if idx >= len(items) {
 		return content
 	}
 	it := items[idx]
-	if on != nil && *on == (mdtext.SplitLines(content)[it.Index][it.Start:it.End] != " ") {
+	if on == (mdtext.SplitLines(content)[it.Index][it.Start:it.End] != " ") {
 		return content
 	}
 	return mdtext.ToggleCheckbox(content, it, at, by)

@@ -96,7 +96,7 @@ func TestATickOverAHandEditMadeMeanwhileIsPageChanged(t *testing.T) {
 		return time.Now()
 	}
 	sv := web(wk)
-	w := postForm(underPagesLock(sv, sv.apiToggleCheckbox), "alice", "/api/toggle-checkbox/main/p", "main/p", url.Values{"idx": {"0"}})
+	w := postForm(underPagesLock(sv, sv.apiToggleCheckbox), "alice", "/api/toggle-checkbox/main/p", "main/p", url.Values{"key": render.TaskLineKeys(suiteStoreText(t, wk, path), true, t.Logf), "on": {"true"}})
 	var answer map[string]any
 	_ = json.Unmarshal(w.Body.Bytes(), &answer)
 	if !edited || w.Code != 409 || answer["error"] != "page_changed" {
@@ -109,20 +109,17 @@ func TestATickOverAHandEditMadeMeanwhileIsPageChanged(t *testing.T) {
 
 // A tick whose answer was lost is sent again: the box stays ticked, on a
 // page changed since too, and the file isn't written, nor the page
-// committed. A tick that doesn't say the state (a view from before it was
-// sent) flips the box; one that says none there is is refused.
+// committed. A tick that doesn't say the state, or one there is none of, or
+// that names no box is a bad request, and nothing is written.
 func TestATickSentAgainLeavesTheBoxTicked(t *testing.T) {
 	t.Parallel()
 	wk, path := saveChangedTickWiki(t)
 	sv := web(wk)
 	key := render.TaskLineKeys(suiteStoreText(t, wk, path), true, t.Logf)[0]
-	tick := func(on ...string) int {
-		form := url.Values{"idx": {"0"}, "key": {key}}
-		if len(on) > 0 {
-			form["on"] = on
-		}
+	post := func(form url.Values) int {
 		return postForm(underPagesLock(sv, sv.apiToggleCheckbox), "alice", "/api/toggle-checkbox/main/p", "main/p", form).Code
 	}
+	tick := func(on string) int { return post(url.Values{"key": {key}, "on": {on}}) }
 	if code := tick("true"); code != 200 || !strings.Contains(suiteStoreText(t, wk, path), "- [x] one") {
 		t.Fatalf("ticked: %d, p holds %q", code, suiteStoreText(t, wk, path))
 	}
@@ -138,28 +135,24 @@ func TestATickSentAgainLeavesTheBoxTicked(t *testing.T) {
 		}
 	}
 	suiteByHand(t, wk, path, moved)
-	for _, bad := range []string{"", "maybe", "1", "TRUE"} {
-		if code := tick(bad); code != 400 || suiteStoreText(t, wk, path) != moved {
-			t.Errorf("on=%q: %d, p holds %q", bad, code, suiteStoreText(t, wk, path))
+	for _, bad := range []url.Values{{"key": {key}}, {"on": {"true"}}, {"idx": {"1"}, "on": {"true"}}, {"idx": {"1"}},
+		{"key": {key}, "on": {""}}, {"key": {key}, "on": {"maybe"}}, {"key": {key}, "on": {"1"}}, {"key": {key}, "on": {"TRUE"}}} {
+		if code := post(bad); code != 400 || suiteStoreText(t, wk, path) != moved {
+			t.Errorf("%v: %d, p holds %q", bad, code, suiteStoreText(t, wk, path))
 		}
 	}
-	if code := tick(); code != 200 || !strings.Contains(suiteStoreText(t, wk, path), "- [ ] new\n- [ ] one\n") {
-		t.Errorf("no state said: %d, p holds %q", code, suiteStoreText(t, wk, path))
-	}
-	if code := tick("false"); code != 200 || !strings.Contains(suiteStoreText(t, wk, path), "- [ ] one\n") {
-		t.Errorf("unticked again: %d, p holds %q", code, suiteStoreText(t, wk, path))
+	if code := tick("false"); code != 200 || !strings.Contains(suiteStoreText(t, wk, path), "- [ ] new\n- [ ] one\n") {
+		t.Errorf("unticked: %d, p holds %q", code, suiteStoreText(t, wk, path))
 	}
 }
 
-// A box the page doesn't have, asked for by its place alone, is no box that
-// is so already: 409 page_changed, whatever state is asked for. An empty or
-// unknown key takes no place.
+// A box the page doesn't have (an empty or unknown key) is no box that is so
+// already: 409 page_changed, whatever state is asked for.
 func TestATickOfABoxThatIsntThereIsPageChanged(t *testing.T) {
 	t.Parallel()
 	wk, path := saveChangedTickWiki(t)
 	sv, was := web(wk), suiteStoreText(t, wk, path)
-	for _, form := range []url.Values{{"idx": {"1"}}, {"idx": {"1"}, "on": {"true"}}, {"idx": {"1"}, "on": {"false"}},
-		{"idx": {"0"}, "key": {""}}, {"idx": {"0"}, "key": {"nonsense"}, "on": {"true"}}} {
+	for _, form := range []url.Values{{"key": {""}, "on": {"true"}}, {"key": {"nonsense"}, "on": {"true"}}, {"key": {"nonsense"}, "on": {"false"}}} {
 		w := postForm(underPagesLock(sv, sv.apiToggleCheckbox), "alice", "/api/toggle-checkbox/main/p", "main/p", form)
 		if w.Code != 409 || !strings.Contains(w.Body.String(), `"page_changed"`) || suiteStoreText(t, wk, path) != was {
 			t.Errorf("%v: %d %s, p holds %q", form, w.Code, w.Body, suiteStoreText(t, wk, path))

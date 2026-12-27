@@ -24,7 +24,7 @@ import pytest
 from tests import said as say
 from tests import goserver, settings
 from tests import layout
-from tests.conftest import HOST, fresh_wiki, move_yes, sign_in, write_page
+from tests.conftest import HOST, fresh_wiki, move_yes, sign_in, tick_fields, write_page
 from tests.test_privacy import DONE_ID, INBOX_ID, OLD_ID, QUERY, SECRET, TASK_ID, git, private_task
 
 FOLDER_IN_MAIN = "handbook"                     # as main's repository names it
@@ -613,7 +613,7 @@ def test_a_visitor_reads_a_main_space_everyone_is_in(client, git_wiki_dir, monke
     assert (client.post("/api/save/main/plans", data={"content": "# Visitor\n"}, headers=HOST).status_code == 200) == edits
     if not edits:
         for method, path, data in (("GET", "/edit/main/plans", None), ("POST", "/edit/main/plans", {"content": "# V\n"}),
-                                   ("POST", "/new", {"slug": "main/visitors"}), ("POST", "/api/toggle-checkbox/main/plans", {"idx": "0"})):
+                                   ("POST", "/new", {"slug": "main/visitors"}), ("POST", "/api/toggle-checkbox/main/plans", tick_fields("- [ ] any"))):
             resp = client.open(path, method=method, data=data, headers=HOST)
             assert resp.status_code == 403 if public == "edit" else "/login" in resp.headers["Location"], path
         assert main_files(wiki) == before

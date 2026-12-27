@@ -18,7 +18,7 @@ import pytest
 from tests import layout
 from tests import settings
 from tests.asked import AskedWiki, ask_all
-from tests.conftest import HOST, notes_zip, sign_in, write_page
+from tests.conftest import HOST, notes_zip, sign_in, tick_fields, write_page
 
 REPO = Path(__file__).resolve().parent.parent
 USERS = {"alice": ("alice-pw", "alice-token"), "carol": ("carol-pw", "carol-token")}
@@ -150,7 +150,7 @@ WRITES = [
     ("POST /promote/{slug...}", "POST", "/promote/{note}", {"data": {"folder": layout.MAIN, "name": "carols"}}),
     ("POST /promote/{slug...}", "POST", "/promote/{note}", {"data": {"folder": "main/folder", "name": "carols"}}),
     ("POST /append/{slug...}", "POST", "/append/{note}", {"data": {"page": "main/plans", "heading": "Carol's"}}),
-    ("POST /api/toggle-checkbox/{slug...}", "POST", "/api/toggle-checkbox/main/plans", {"data": {"idx": "0"}}),
+    ("POST /api/toggle-checkbox/{slug...}", "POST", "/api/toggle-checkbox/main/plans", {"data": tick_fields("- [ ] one")}),
     ("POST /api/commit-file", "POST", "/api/commit-file", {"json": {"filepath": "main/plans.md"}}),
     ("POST /api/commit-all", "POST", "/api/commit-all", {}),
     ("POST /api/upload", "POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"c"), "c.png"), "page": "main/plans"}}),
@@ -187,7 +187,7 @@ WRITES = [
     ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{task}", {"json": {"completed": True}}),
     ("PUT /api/tasks/{id}", "PUT", "/api/tasks/{done}", {"json": {"completed": False}}),
     ("DELETE /api/tasks/{id}", "DELETE", "/api/tasks/{task}", {}),
-    ("POST /api/tasks/{id}/toggle-check", "POST", "/api/tasks/{task}/toggle-check", {"json": {"idx": 0}}),
+    ("POST /api/tasks/{id}/toggle-check", "POST", "/api/tasks/{task}/toggle-check", {"json": tick_fields("- [ ] any", True)}),
     ("POST /api/tasks/{id}/comments", "POST", "/api/tasks/{task}/comments", {"json": {"text": "Carol's"}}),
     ("PUT /api/tasks/{id}/comments/{cid}", "PUT", "/api/tasks/{task}/comments/{comment}", {"json": {"text": "C"}}),
     ("DELETE /api/tasks/{id}/comments/{cid}", "DELETE", "/api/tasks/{task}/comments/{comment}", {}),
@@ -749,7 +749,7 @@ class TestGuidesAreAnAdmins:
         before = shared_state(guides)
         for path, data in [(f"/api/save/{slug}", {"content": "# Mine\n"}), (f"/edit/{slug}", {"content": "# Mine\n"}),
                            (f"/delete/{slug}", {}), (f"/rename/{slug}", {"new_name": "main/elsewhere"}),
-                           (f"/api/toggle-checkbox/{slug}", {"idx": "0"})]:
+                           (f"/api/toggle-checkbox/{slug}", tick_fields("- [ ] any"))]:
             resp = client.post(path, data=data, headers=HOST)
             assert resp.status_code == 403 and refused_as(slug) in resp.data.decode(), path
         assert client.get(f"/edit/{slug}", headers=HOST).status_code == 403

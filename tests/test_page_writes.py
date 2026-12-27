@@ -16,7 +16,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, append_yes, confirm_of, notes_zip, promote_yes, put_yes, own_tasks_file, space_of, write_page
+from tests.conftest import HOST, append_yes, confirm_of, notes_zip, promote_yes, put_yes, own_tasks_file, space_of, tick_fields, write_page
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
 
@@ -356,11 +356,11 @@ class TestOneWriteAtATime:
         assert all(line in text for line in lines), text
 
     def test_appends_and_ticks_at_once(self, client, wiki):
-        """A ticked checkbox (the browser) and appends (MCP) at once."""
-        commit(wiki, "main/todo", "# Todo\n\n- [ ] one\n")
+        """Ticked checkboxes (the browser) and appends (MCP) at once."""
+        commit(wiki, "main/todo", "# Todo\n\n" + "".join(f"- [ ] box {i}\n" for i in range(4)))
 
-        def tick(_):
-            return client.post("/api/toggle-checkbox/main/todo", data={"idx": "0"}, headers=HOST).status_code
+        def tick(i):
+            return client.post("/api/toggle-checkbox/main/todo", data=tick_fields(f"- [ ] box {i}"), headers=HOST).status_code
 
         def append(i):
             return mcp(client, "append_to_page", slug="main/todo", content=f"Line {i}.")[1]
@@ -372,7 +372,7 @@ class TestOneWriteAtATime:
         assert not any(a.result() for a in appends)
         text = (wiki / "main/todo.md").read_text()
         assert all(f"Line {i}." in text for i in range(8)), text
-        assert "- [ ] one" in text  # four ticks: unticked again
+        assert all(f"- [x] box {i} " in text for i in range(4)), text
 
 
 @pytest.fixture()

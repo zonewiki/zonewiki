@@ -29,7 +29,7 @@ var nameUnreadAsks = []struct {
 	{"POST", "/edit/%s", url.Values{"content": {"# Typed\n"}}},
 	{"POST", "/api/save/%s", url.Values{"content": {"# Typed\n"}}},
 	{"POST", "/api/page-hash/%s", nil},
-	{"POST", "/api/toggle-checkbox/%s", url.Values{"idx": {"0"}}},
+	{"POST", "/api/toggle-checkbox/%s", url.Values{"key": {"0"}, "on": {"true"}}},
 	{"POST", "/restore/%s/0123456789abcdef0123456789abcdef01234567", nil},
 	{"POST", "/delete/%s", nil},
 	{"POST", "/rename/%s", url.Values{"new_name": {"dev/other"}}},

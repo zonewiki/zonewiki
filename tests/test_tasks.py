@@ -12,7 +12,7 @@ import pytest
 from tests import layout
 from tests import settings
 from tests.conftest import (bring_in, create_task, git_setup, own_tasks_file, list_page, make_list, make_space_repo, preview,
-                             tabs_of_labels, write_page)
+                             tabs_of_labels, tick_fields, write_page)
 
 
 # ---------- CRUD Basics ----------
@@ -2038,23 +2038,23 @@ class TestNotes:
         assert client.post("/api/render-notes", json={"notes": [1]}).status_code == 400
         assert client.post("/api/render-notes", data="x").status_code == 400
 
-    def _toggle(self, client, tid, idx):
-        return client.post(f"/api/tasks/{tid}/toggle-check", json={"idx": idx})
+    def _toggle(self, client, tid, line, on=True):
+        return client.post(f"/api/tasks/{tid}/toggle-check", json=tick_fields(line, on))
 
     def test_toggle_check_records_when_and_undoes(self, client):
         tid = create_task(client, title="Bake", description="Need:\n- [ ] eggs\n- [x] flour").get_json()["id"]
-        resp = self._toggle(client, tid, 0)
+        resp = self._toggle(client, tid, "- [ ] eggs")
         assert resp.status_code == 200
         desc = resp.get_json()["description"]
         assert re.fullmatch(rf"Need:\n- \[x\] eggs <!--d:\d{{4}}-\d\d-\d\dT\d\d:\d\d:\d\d by:{settings.TEST_USER}-->\n- \[x\] flour", desc)
         assert client.get("/api/tasks").get_json()[0]["description"] == desc
         # Again (undo): unticked, the date gone.
-        assert self._toggle(client, tid, 0).get_json()["description"] == "Need:\n- [ ] eggs\n- [x] flour"
-        assert self._toggle(client, tid, 1).get_json()["description"] == "Need:\n- [ ] eggs\n- [ ] flour"
+        assert self._toggle(client, tid, "- [ ] eggs", False).get_json()["description"] == "Need:\n- [ ] eggs\n- [x] flour"
+        assert self._toggle(client, tid, "- [x] flour", False).get_json()["description"] == "Need:\n- [ ] eggs\n- [ ] flour"
 
     def test_toggle_check_to_a_state_sent_twice_keeps_it(self, client):
         tid = create_task(client, title="Bake", description="- [ ] eggs").get_json()["id"]
-        put = lambda on: client.post(f"/api/tasks/{tid}/toggle-check", json={"idx": 0, "on": on}).get_json()["description"]
+        put = lambda on: self._toggle(client, tid, "- [ ] eggs", on).get_json()["description"]
         assert put(True).startswith("- [x] eggs <!--d:") and put(True).startswith("- [x] eggs <!--d:")
         assert put(False) == "- [ ] eggs" and put(False) == "- [ ] eggs"
 
@@ -2063,22 +2063,24 @@ class TestNotes:
         # checkbox is the first one, as rendered. Fenced code has none.
         desc = "---\n- [ ] one\n---\n```\n- [ ] code\n```\n- [ ] two"
         tid = create_task(client, title="T", description=desc).get_json()["id"]
-        [html] = client.post("/api/render-notes", json={"notes": [desc]}).get_json()["notes"]
-        assert html.count("task-list-item-checkbox") == 2
-        toggled = self._toggle(client, tid, 1).get_json()["description"]
+        got = client.post("/api/render-notes", json={"notes": [desc]}).get_json()
+        [html], [keys] = got["notes"], got["keys"]
+        assert html.count("task-list-item-checkbox") == 2 and len(keys) == 2
+        toggled = client.post(f"/api/tasks/{tid}/toggle-check", json={"key": keys[1], "on": True}).get_json()["description"]
         assert re.search(r"\n- \[x\] two <!--d:[^>]+-->$", toggled)
         assert "- [ ] one" in toggled and "- [ ] code" in toggled
 
-    def test_toggle_check_out_of_range_and_errors(self, client):
+    def test_toggle_check_of_no_box_and_errors(self, client):
         task = create_task(client, title="T", description="- [ ] a").get_json()
         # A box that isn't there: the notes changed since they were drawn.
-        assert self._toggle(client, task["id"], 5).status_code == 409
+        assert self._toggle(client, task["id"], "- [ ] b").status_code == 409
         assert client.get("/api/tasks").get_json()[0]["description"] == "- [ ] a"
-        assert self._toggle(client, task["id"], -1).status_code == 400
-        assert client.post(f"/api/tasks/{task['id']}/toggle-check", json={"idx": "x"}).status_code == 400
-        for key in (None, 1, ["a"]):   # no key a view was given: never "by its place"
-            assert client.post(f"/api/tasks/{task['id']}/toggle-check", json={"idx": 0, "key": key}).status_code == 400
-        assert self._toggle(client, "nope", 0).status_code == 404
+        key = tick_fields("- [ ] a")["key"]
+        for bad in ({"on": True}, {"idx": 0, "on": True}, {"key": key}, {"key": key, "on": "x"},
+                    {"key": None, "on": True}, {"key": 1, "on": True}, {"key": [key], "on": True}):
+            assert client.post(f"/api/tasks/{task['id']}/toggle-check", json=bad).status_code == 400, bad
+        assert client.get("/api/tasks").get_json()[0]["description"] == "- [ ] a"
+        assert self._toggle(client, "nope", "- [ ] a").status_code == 404
 
     def test_toggle_check_by_the_keys_render_notes_gives(self, client):
         # A [[task:…]] chip's own checkbox is none of the notes'.
@@ -2089,7 +2091,7 @@ class TestNotes:
         keys = got["keys"][0]
         assert got["keys"][1] == [] and len(set(keys)) == 3
         assert got["notes"][0].count('class="task-list-item-checkbox"') == 3 and got["notes"][0].count('class="task-ref-check"') == 2
-        tick = lambda idx: client.post(f"/api/tasks/{tid}/toggle-check", json={"idx": idx, "key": keys[idx], "on": True})
+        tick = lambda idx: client.post(f"/api/tasks/{tid}/toggle-check", json={"key": keys[idx], "on": True})
         assert tick(2).get_json()["description"].startswith(text[:-len("[ ] milk")] + "[x] milk <!--d:")
         assert tick(0).status_code == 200 and tick(1).status_code == 200
         now = "- [ ] milk\n" + text

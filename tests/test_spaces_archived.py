@@ -14,7 +14,7 @@ writes a page there."""
 import re
 
 from tests import layout
-from tests.conftest import HOST, sign_in
+from tests.conftest import HOST, sign_in, tick_fields
 from tests.test_spaces_own import USERS, body, garden, git, page, set_members, space_file, until, wiki  # noqa: F401
 from tests.test_spaces_closed import tool
 
@@ -142,7 +142,7 @@ def test_an_admin_who_owns_it_and_its_assignee_change_nothing_of_it(client, wiki
         resps = [client.post(f"/api/save/{BEDS}", data={"content": "# X\n"}, headers=HOST),
                  client.put(f"/api/tasks/{water}", json={"completed": True}, headers=HOST),
                  client.post("/api/tasks/batch-complete", json={"ids": [water], "completed": True}, headers=HOST),
-                 client.post(f"/api/tasks/{water}/toggle-check", json={"idx": 0}, headers=HOST),
+                 client.post(f"/api/tasks/{water}/toggle-check", json=tick_fields("- [ ] seeds", True), headers=HOST),
                  client.put(f"/api/tasks/{water}", json={"assignee": "alice"}, headers=HOST),
                  client.put(f"/api/tasks/{main}", json={"list": plot}, headers=HOST),
                  client.put(f"/api/tasks/{water}", json={"list": chores, "confirm": out.get("confirm")}, headers=HOST),

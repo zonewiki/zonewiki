@@ -20,7 +20,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests.asked import AskedWiki, ask_all, check_asked
-from tests.conftest import HOST, append_yes, confirm_of, make_space_repo, move_yes, notes_zip, sign_in, write_page
+from tests.conftest import HOST, append_yes, confirm_of, make_space_repo, move_yes, notes_zip, sign_in, tick_fields, write_page
 from tests.test_oauth import asking, register
 from tests.test_spaces_own import USERS, body, garden, git, make, make_wiki, page, space_file, until, wiki, write_space  # noqa: F401
 
@@ -492,7 +492,7 @@ def moved(client, slug, new):
 DOORS = {
     "edit": lambda c, w, who: c.post(f"/edit/{BEDS}", data={"content": "# X\n"}, headers=HOST),
     "save": lambda c, w, who: c.post(f"/api/save/{BEDS}", data={"content": "# X\n"}, headers=HOST),
-    "checkbox": lambda c, w, who: c.post(f"/api/toggle-checkbox/{BEDS}", data={"idx": "0"}, headers=HOST),
+    "checkbox": lambda c, w, who: c.post(f"/api/toggle-checkbox/{BEDS}", data=tick_fields("- [ ] weed"), headers=HOST),
     "delete": lambda c, w, who: c.post(f"/delete/{BEDS}", headers=HOST),
     "new": lambda c, w, who: c.post("/new", data={"slug": layout.space("garden", "fresh")}, headers=HOST),
     "rename within": lambda c, w, who: moved(c, BEDS, ROWS),

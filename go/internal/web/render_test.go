@@ -82,7 +82,7 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 		}
 		before := strings.Split(content, "\n")
 		for i, label := range []string{"first", "second", "third", "fourth"} {
-			after := strings.Split(render.ToggleNthCheckbox(content, i, nil, true, wk.Store.Now(), "", oplog.Logf), "\n")
+			after := strings.Split(render.ToggleNthCheckbox(content, i, i != 1, true, wk.Store.Now(), "", oplog.Logf), "\n")
 			var changed []string
 			for j := range before {
 				if before[j] != after[j] {
@@ -93,7 +93,7 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 				t.Errorf("%s: box %d changed %q", name, i, changed)
 			}
 		}
-		if render.ToggleNthCheckbox(content, 4, nil, true, wk.Store.Now(), "", oplog.Logf) != content {
+		if render.ToggleNthCheckbox(content, 4, true, true, wk.Store.Now(), "", oplog.Logf) != content {
 			t.Errorf("%s: a box past the last changed the text", name)
 		}
 	}

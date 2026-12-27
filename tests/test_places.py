@@ -33,7 +33,7 @@ import pytest
 from tests import said as say
 from tests import layout, settings, test_group_pages, test_main_space, test_privacy
 from tests.asked import AskedWiki, ask_all, check_asked
-from tests.conftest import HOST, make_space_repo, move_yes, notes_zip, put_yes
+from tests.conftest import HOST, make_space_repo, move_yes, notes_zip, put_yes, tick_fields
 from tests.test_config import until
 from tests.test_roles import DEFAULT_TABS, TABS, TAB_BODIES
 from tests.test_privacy import (COMMENT_ID, DIARY, DONE_ID, HER_TASKS, INBOX_ID, NOTE, OLD_ID, QUERY, SECRET, SNEAK,
@@ -201,7 +201,7 @@ WRITES = [
     ("POST /append/{slug...}", "POST", "/append/{bobs}", {"data": {"page": DIARY, "heading": "Bob's"}}),
     ("POST /append/{slug...}", "POST", "/append/{bobs}", {"data": {"page": SNEAK, "heading": "Bob's"}}),
     ("POST /promote/{slug...}", "POST", "/promote/{bobs}", {"data": {"folder": "main", "name": "x", "link_from": SNEAK}}),
-    ("POST /api/toggle-checkbox/{slug...}", "POST", f"/api/toggle-checkbox/{DIARY}", {"data": {"idx": "0"}}),
+    ("POST /api/toggle-checkbox/{slug...}", "POST", f"/api/toggle-checkbox/{DIARY}", {"data": tick_fields("- [ ] Call")}),
     ("POST /api/commit-file", "POST", "/api/commit-file", {"json": {"filepath": "~/alice/home/draft.md"}}),
     # Import pages: a zip into her folder, by its path and by way of his; her waiting import (test_import.py), by no id.
     ("POST /import", "POST", "/import", {"data": lambda: {"file": (BytesIO(notes_zip()), "vault.zip"), "folder": "~/alice/home/vault"}}),
@@ -243,7 +243,7 @@ WRITES = [
     ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{TASK_ID}", {"json": {"title": "Bob was here"}}),
     ("PUT /api/tasks/{id}", "PUT", f"/api/tasks/{DONE_ID}", {"json": {"completed": False}}),
     ("DELETE /api/tasks/{id}", "DELETE", f"/api/tasks/{TASK_ID}", {}),
-    ("POST /api/tasks/{id}/toggle-check", "POST", f"/api/tasks/{TASK_ID}/toggle-check", {"json": {"idx": 0}}),
+    ("POST /api/tasks/{id}/toggle-check", "POST", f"/api/tasks/{TASK_ID}/toggle-check", {"json": tick_fields("- [ ] any", True)}),
     ("POST /api/tasks/{id}/comments", "POST", f"/api/tasks/{TASK_ID}/comments", {"json": {"text": "Bob's"}}),
     ("PUT /api/tasks/{id}/comments/{cid}", "PUT", f"/api/tasks/{TASK_ID}/comments/{COMMENT_ID}", {"json": {"text": "Bob's"}}),
     ("DELETE /api/tasks/{id}/comments/{cid}", "DELETE", f"/api/tasks/{TASK_ID}/comments/{COMMENT_ID}", {}),

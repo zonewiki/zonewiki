@@ -9,11 +9,10 @@ const (
 	MsgTaskBodyNotObject message = "Request body must be a JSON object"
 )
 
-// The tasks API's arguments (apiClosed, apiToggleCheck, apiBatchTag,
-// yearArg, apiBatchDelete).
+// The tasks API's arguments (apiClosed, apiBatchTag, yearArg,
+// apiBatchDelete).
 const (
 	MsgTaskLimitInvalid       message = "limit must be a number from 1"
-	MsgTaskIdxNegative        message = "idx must not be negative"
 	MsgTaskTagChangesNotLists message = "add/remove must be lists of strings"
 	MsgTaskYearInvalid        message = "year must be YYYY"
 	MsgTaskBadRequest         message = "Bad Request"

@@ -76,6 +76,13 @@ func TestToggleMatchesRenderedCheckboxes(t *testing.T) {
 		}
 	}
 }
+
+// toggle1: content with its checkbox idx the other way, ticked or not.
 func toggle1(wk *wiki.Wiki, content string, idx int) string {
-	return render.ToggleNthCheckbox(content, idx, nil, true, wk.Store.Now(), "", oplog.Logf)
+	for _, on := range []bool{true, false} {
+		if got := render.ToggleNthCheckbox(content, idx, on, true, wk.Store.Now(), "", oplog.Logf); got != content {
+			return got
+		}
+	}
+	return content
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/render"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -75,10 +76,10 @@ func TestOnBothStoresAPagesHistoryShowsItThere(t *testing.T) {
 func TestOnBothStoresATickIsOnAPageThere(t *testing.T) {
 	webRowsOnBoth(t, map[string]string{"main/notes": webRowsNotes}, func(t *testing.T, wk *wiki.Wiki) {
 		sv := web(wk)
-		if w := postForm(underPagesLock(sv, sv.apiToggleCheckbox), "alice", "/api/toggle-checkbox/main/notes", "main/notes", url.Values{"idx": {"-1"}}); w.Code != http.StatusBadRequest {
+		if w := postForm(underPagesLock(sv, sv.apiToggleCheckbox), "alice", "/api/toggle-checkbox/main/notes", "main/notes", url.Values{"on": {"true"}}); w.Code != http.StatusBadRequest {
 			t.Errorf("tick of no box: %d %.300s", w.Code, w.Body.String())
 		}
-		if w := postForm(underPagesLock(sv, sv.apiToggleCheckbox), "alice", "/api/toggle-checkbox/main/gone", "main/gone", url.Values{"idx": {"0"}}); w.Code != http.StatusNotFound {
+		if w := postForm(underPagesLock(sv, sv.apiToggleCheckbox), "alice", "/api/toggle-checkbox/main/gone", "main/gone", url.Values{"key": {"0"}, "on": {"true"}}); w.Code != http.StatusNotFound {
 			t.Errorf("tick on a page not there: %d %.300s", w.Code, w.Body.String())
 		}
 	})
@@ -90,7 +91,7 @@ func TestOnBothStoresATickIsOnAPageThere(t *testing.T) {
 func TestOnBothStoresATickIsWritten(t *testing.T) {
 	webRowsOnBoth(t, map[string]string{"main/notes": webRowsNotes}, func(t *testing.T, wk *wiki.Wiki) {
 		sv := web(wk)
-		if w := postForm(underPagesLock(sv, sv.apiToggleCheckbox), "alice", "/api/toggle-checkbox/main/notes", "main/notes", url.Values{"idx": {"0"}}); w.Code != http.StatusOK {
+		if w := postForm(underPagesLock(sv, sv.apiToggleCheckbox), "alice", "/api/toggle-checkbox/main/notes", "main/notes", url.Values{"key": render.TaskLineKeys(webRowsNotes, true, t.Logf), "on": {"true"}}); w.Code != http.StatusOK {
 			t.Errorf("the tick: %d %.300s", w.Code, w.Body.String())
 		}
 		if text, err := wk.Pages.PageText(nil, "main/notes"); err != nil || !strings.Contains(text, "- [x] a box") {

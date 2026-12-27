@@ -14,7 +14,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, notes_zip, sign_in, write_page
+from tests.conftest import HOST, notes_zip, sign_in, tick_fields, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "carol": ("carol-pw", "carol-token")}
 HAND = layout.space("hand")
@@ -97,7 +97,7 @@ WRITES = [
     ("POST", "/changes/undo?sha={deleted}", {}),
     ("POST", "/promote/{note}", {"data": {"folder": R, "name": "carols"}}),
     ("POST", "/append/{note}", {"data": {"page": f"{R}/rules", "heading": "Carol's"}}),
-    ("POST", f"/api/toggle-checkbox/{R}/rules", {"data": {"idx": "0"}}),
+    ("POST", f"/api/toggle-checkbox/{R}/rules", {"data": tick_fields("- [ ] one")}),
     ("POST", "/api/commit-file", {"json": {"filepath": f"{R}/rules.md"}}),
     ("POST", "/api/commit-all", {}),
     ("POST", "/api/upload", {"data": lambda: {"file": (BytesIO(b"c"), "c.png"), "page": f"{R}/rules"}}),

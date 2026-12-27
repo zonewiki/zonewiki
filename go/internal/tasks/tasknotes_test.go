@@ -13,8 +13,8 @@ import (
 	"zonewiki/internal/tasklogic"
 )
 
-// A checkbox of a task's notes is ticked and unticked by its place among
-// them, the rest of the notes as they were; one that isn't there is
+// A checkbox of a task's notes is ticked and unticked by its key among
+// theirs, the rest of the notes as they were; one that isn't there is
 // refused, whatever state is asked for, and bob can't tick one of alice's private task.
 func TestToggleNoteCheckTicksTheNthBoxAlone(t *testing.T) {
 	t.Parallel()
@@ -23,7 +23,8 @@ func TestToggleNoteCheckTicksTheNthBoxAlone(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	made := newTestTask(t, ph, cn, "alice", "Errand", true, "description", "Before the boxes.\n- [ ] one\n- [ ] two\nAfter them.\n")
 	id, notes := made.ID, made.Description
-	task, err := cn.ToggleNoteCheck(alice, id, 1, nil, nil)
+	keys := render.TaskLineKeys(notes, false, t.Logf)
+	task, err := cn.ToggleNoteCheck(alice, id, keys[1], true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,20 +36,19 @@ func TestToggleNoteCheckTicksTheNthBoxAlone(t *testing.T) {
 		t.Errorf("as written:\n%s", got)
 	}
 	head := headSHA(t, cn, "~/alice/home")
-	yes, no := true, false
-	for _, on := range []*bool{nil, &yes, &no} {
-		_, err := cn.ToggleNoteCheck(alice, id, 2, nil, on)
+	for _, on := range []bool{true, false} {
+		_, err := cn.ToggleNoteCheck(alice, id, "none", on)
 		if want := refusal.RefuseAs(refusal.RefusedConflict, msgTaskCheckGone); err == nil || err.Error() != want.Error() || headSHA(t, cn, "~/alice/home") != head {
 			t.Errorf("a box that isn't there: %v, wrote %v", err, headSHA(t, cn, "~/alice/home") != head)
 		}
 	}
-	if _, err := cn.ToggleNoteCheck(access.AsUser("bob"), id, 0, nil, nil); err == nil {
+	if _, err := cn.ToggleNoteCheck(access.AsUser("bob"), id, keys[0], true); err == nil {
 		t.Error("bob ticks a box of alice's private task")
 	}
 	if got := openByID(cn, "alice")[id].Description; got != d || headSHA(t, cn, "~/alice/home") != head {
 		t.Errorf("after bob:\n%s", got)
 	}
-	task, err = cn.ToggleNoteCheck(alice, id, 1, nil, nil)
+	task, err = cn.ToggleNoteCheck(alice, id, keys[1], false)
 	if err != nil || task.Description != notes {
 		t.Errorf("unticked: %v\n%s", err, task.Description)
 	}
@@ -59,15 +59,15 @@ func TestToggleNoteCheckTicksTheNthBoxAlone(t *testing.T) {
 func TestToggleNoteCheckToTheStateItHasCommitsNothing(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	alice, on := access.AsUser("alice"), true
+	alice, key := access.AsUser("alice"), render.TaskLineKeys("- [ ] one", false, t.Logf)[0]
 	ph := sharedtest.HoldPages(t, cn)
 	id := newTestTask(t, ph, cn, "alice", "Errand", true, "description", "- [ ] one\n").ID
-	task, err := cn.ToggleNoteCheck(alice, id, 0, nil, &on)
+	task, err := cn.ToggleNoteCheck(alice, id, key, true)
 	if err != nil || !strings.HasPrefix(task.Description, "- [x] one") {
 		t.Fatalf("ticked: %v, %+v", err, task)
 	}
 	ticked, head := task.Description, headSHA(t, cn, "~/alice/home")
-	if task, err = cn.ToggleNoteCheck(alice, id, 0, nil, &on); err != nil || task.Description != ticked {
+	if task, err = cn.ToggleNoteCheck(alice, id, key, true); err != nil || task.Description != ticked {
 		t.Errorf("ticked again: %v, %+v", err, task)
 	}
 	if got := headSHA(t, cn, "~/alice/home"); got != head {
@@ -136,26 +136,25 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 func TestToggleNoteCheckByTheKeyShown(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	alice, bob, on := access.AsUser("alice"), access.AsUser("bob"), true
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	shown := "- [ ] milk\n- [ ] milk\n- [ ] tea"
 	made := newTestTask(t, sharedtest.HoldPages(t, cn), cn, "alice", "Errand", true, "description", "- [ ] new\n"+shown)
 	keys, was, head := render.TaskLineKeys(shown, false, t.Logf), made.Description, headSHA(t, cn, "~/alice/home")
 	for idx := range 2 {
-		_, err := cn.ToggleNoteCheck(alice, made.ID, idx, &keys[idx], &on)
+		_, err := cn.ToggleNoteCheck(alice, made.ID, keys[idx], true)
 		if want := refusal.RefuseAs(refusal.RefusedConflict, msgTaskCheckGone); err == nil || err.Error() != want.Error() {
 			t.Errorf("twin %d: %v", idx, err)
 		}
 	}
-	none := "none"
-	_, there := cn.ToggleNoteCheck(bob, made.ID, 2, &keys[2], &on)
-	_, gone := cn.ToggleNoteCheck(bob, made.ID, 2, &none, &on)
+	_, there := cn.ToggleNoteCheck(bob, made.ID, keys[2], true)
+	_, gone := cn.ToggleNoteCheck(bob, made.ID, "none", true)
 	if there == nil || gone == nil || there.Error() != gone.Error() || strings.Contains(gone.Error(), "notes") {
 		t.Errorf("bob: %v, for a box that isn't there %v", there, gone)
 	}
 	if got := openByID(cn, "alice")[made.ID].Description; got != was || headSHA(t, cn, "~/alice/home") != head {
 		t.Errorf("refused, but written: %q", got)
 	}
-	task, err := cn.ToggleNoteCheck(alice, made.ID, 2, &keys[2], &on)
+	task, err := cn.ToggleNoteCheck(alice, made.ID, keys[2], true)
 	if err != nil || !strings.HasPrefix(task.Description, "- [ ] new\n- [ ] milk\n- [ ] milk\n- [x] tea <!--d:") {
 		t.Errorf("tea: %v, %+v", err, task)
 	}

@@ -56,8 +56,13 @@ func TestMaskLookalikes(t *testing.T) {
 func TestToggleCheckboxCases(t *testing.T) {
 	t.Parallel()
 	wk := wiki.NewWiki()
-	toggle := func(content string, idx int) string {
-		return render.ToggleNthCheckbox(content, idx, nil, true, wk.Store.Now(), "", oplog.Logf)
+	toggle := func(content string, idx int) string { // the box the other way
+		for _, on := range []bool{true, false} {
+			if got := render.ToggleNthCheckbox(content, idx, on, true, wk.Store.Now(), "", oplog.Logf); got != content {
+				return got
+			}
+		}
+		return content
 	}
 	// Ticking stamps the day, unticking takes it off; the created date stays.
 	wikitest.ExpectIn(t, toggle("- [ ] task\n", 0), "<!--d:")

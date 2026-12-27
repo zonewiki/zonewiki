@@ -21,7 +21,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, batch_yes, bring_in, form_yes, put_yes, restart_on, sign_in, write_page
+from tests.conftest import HOST, batch_yes, bring_in, form_yes, put_yes, restart_on, sign_in, tick_fields, write_page
 from tests.test_config import until
 from tests.test_roles import DEFAULT_TABS, TABS
 
@@ -205,7 +205,7 @@ WRITES = [
     ("PUT", "/api/tasks/{done}", {"json": {"completed": False}}),
     ("DELETE", "/api/tasks/{done}", {}),
     ("POST", "/api/tasks/{open}/comments", {"json": {"text": "hello"}}),
-    ("POST", "/api/tasks/{open}/toggle-check", {"json": {"idx": 0}}),
+    ("POST", "/api/tasks/{open}/toggle-check", {"json": tick_fields("- [ ] any", True)}),
     ("POST", "/api/tasks/batch-update", {"json": {"tasks": [{"id": "{open}", "title": "Taken"}]}}),
     ("POST", "/api/tasks/batch-complete", {"json": {"ids": ["{open}"], "completed": True}}),
     ("POST", "/api/tasks/batch-tag", {"json": {"ids": ["{open}"], "add": ["mine"], "remove": []}}),

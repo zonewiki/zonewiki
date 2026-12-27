@@ -465,6 +465,13 @@ def content_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
+def tick_fields(line: str, on="true") -> dict:
+    """What a tick of the checkbox on `line`, there once in its text, sends:
+    its key (TaskLineKeys in go/internal/mdtext/mdtext.go) and the state
+    wanted (on: True or False in JSON)."""
+    return {"key": content_hash(re.sub(r"\[[xX]\]", "[ ]", line, count=1))[:8], "on": on}
+
+
 def section_fields(client, slug: str, section_idx: int) -> dict:
     """The editor's hidden fields for editing one section (file_hash,
     start_char, end_char), as its page has them."""

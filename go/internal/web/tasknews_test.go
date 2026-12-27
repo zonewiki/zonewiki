@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
@@ -158,13 +159,14 @@ func TestEveryReadOfTasksSaysTheAskersNews(t *testing.T) {
 // at the task, and none once it is.
 func TestEveryWriteOfTasksSaysTheWritersNews(t *testing.T) {
 	nw := newTaskNewsWiki(t)
+	milk := render.TaskLineKeys("- [ ] milk", false, t.Logf)[0]
 	for _, c := range []struct {
 		name, method, target, body string // ID, MINE: the task's id, alice's comment's
 		still                      bool
 	}{
 		{"a tag", "PUT", "/api/tasks/ID", `{"tags": ["x"]}`, true},
 		{"read", "PUT", "/api/tasks/ID", `{"seen": true}`, false},
-		{"a checkbox", "POST", "/api/tasks/ID/toggle-check", `{"idx": 0}`, false},
+		{"a checkbox", "POST", "/api/tasks/ID/toggle-check", `{"key": "` + milk + `", "on": true}`, false},
 		{"her comment", "POST", "/api/tasks/ID/comments", `{"text": "Yes"}`, false},
 		{"her old comment changed", "PUT", "/api/tasks/ID/comments/MINE", `{"text": "Mine!"}`, true},
 		{"her old comment deleted", "DELETE", "/api/tasks/ID/comments/MINE", "", true},

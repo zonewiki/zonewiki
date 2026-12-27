@@ -15,7 +15,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, INBOX, append_yes, git_setup, promote_yes, write_page
+from tests.conftest import HOST, INBOX, append_yes, git_setup, promote_yes, tick_fields, write_page
 from tests.goserver import GoServer, _flags, _settings
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
@@ -199,7 +199,7 @@ class TestWritesCommit:
     def test_toggle_checkbox_leaves_change_uncommitted(self, client, wiki_dir):
         save(client, "main/todo", "# Todo\n\n- [ ] one\n")
         before = head_sha(wiki_dir)
-        client.post("/api/toggle-checkbox/main/todo", data={"idx": 0}, headers=HOST)
+        client.post("/api/toggle-checkbox/main/todo", data=tick_fields("- [ ] one"), headers=HOST)
         assert "- [x] one" in (wiki_dir / layout.MAIN / "todo.md").read_text()
         assert head_sha(wiki_dir) == before
 

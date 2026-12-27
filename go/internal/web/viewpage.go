@@ -380,45 +380,30 @@ type deletedPageView struct {
 }
 
 // apiToggleCheckbox answers POST /api/toggle-checkbox/{slug}: the page's
-// checkbox the view shows at idx (its key: render.TaskOfView) made as the
-// view wants it (on), so a tick sent again after
-// its answer was lost doesn't take it back. A box that is so already is
-// answered as saved, nothing written. Without on (a view from before it was
-// sent) the box is flipped.
+// checkbox the view shows with key (render.TaskOfView) made as the view wants
+// it (on), so a tick sent again after its answer was lost doesn't take it
+// back. A box that is so already is answered as saved, nothing written.
+// Without either, a bad request.
 func (sv *Server) apiToggleCheckbox(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if !sv.tickedThere(w, r, r.PathValue("slug")) || sv.refuseWrite(w, r, r.PathValue("slug")) {
 		return
 	}
-	idx, ok := formInt(r, "idx")
-	if !ok || idx < 0 {
+	on := r.PostFormValue("on") // parses the form
+	if !r.PostForm.Has("key") || on != "true" && on != "false" {
 		badRequestPage(w)
 		return
-	}
-	var on *bool
-	if r.PostForm.Has("on") {
-		said := r.PostForm.Get("on")
-		if said != "true" && said != "false" {
-			badRequestPage(w)
-			return
-		}
-		want := said == "true"
-		on = &want
-	}
-	var key *string
-	if r.PostForm.Has("key") {
-		said := r.PostForm.Get("key")
-		key = &said
 	}
 	s, ok := sv.readToTick(w, r)
 	if !ok {
 		return
 	}
 	content := *s.Current
-	if idx = render.TaskOfView(content, idx, key, true, oplog.Logf); idx < 0 {
+	idx := render.TaskOfView(content, r.PostForm.Get("key"), true, oplog.Logf)
+	if idx < 0 {
 		writeJSON(w, http.StatusConflict, M{"error": "page_changed"})
 		return
 	}
-	toggled := render.ToggleNthCheckbox(content, idx, on, true, sv.wk.Store.Now(), userOf(r).Name, oplog.Logf)
+	toggled := render.ToggleNthCheckbox(content, idx, on == "true", true, sv.wk.Store.Now(), userOf(r).Name, oplog.Logf)
 	if toggled != content {
 		if err := sv.wk.Pages.WriteDraft(ph, userOf(r), s, toggled, false); err != nil {
 			sv.tickFailed(w, r, err)

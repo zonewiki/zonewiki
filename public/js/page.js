@@ -210,9 +210,8 @@ function saveCheckbox(idx, on) {
   const slug = window.location.pathname.replace(/^\/page\//, '');
   const keys = document.querySelector('article.page-content[data-task-keys]')?.dataset.taskKeys.split(',');
   const data = new FormData();
-  data.append('idx', idx);
+  data.append('key', keys?.[idx] ?? '');
   data.append('on', on);
-  if (keys) data.append('key', keys[idx] ?? '');
   checkboxQueue = checkboxQueue
     .then(() => sendWrite(`/api/toggle-checkbox/${slug}`, { body: data }))
     .then(async r => {

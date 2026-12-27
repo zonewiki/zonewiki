@@ -18,7 +18,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, write_page
+from tests.conftest import HOST, tick_fields, write_page
 from tests.semantic import make_index
 
 REPO = Path(__file__).resolve().parent.parent
@@ -204,7 +204,7 @@ def test_nothing_changes_for_a_visitor_of_a_wiki_to_read(client, wiki, view):
         method, path = request_for(route, wiki)
         if method == "GET":
             continue
-        for kwargs in ({"data": {"content": "# Changed\n", "slug": "made", "name": "made", "new_name": "moved", "idx": "0"}},
+        for kwargs in ({"data": {"content": "# Changed\n", "slug": "made", "name": "made", "new_name": "moved", **tick_fields("- [ ] water")}},
                        {"json": {"title": "Made", "ids": [TASK_ID], "text": "x", "completed": True}}):
             client.open(path, method=method, headers=HOST, **kwargs)
     assert state() == before and heads() == head
@@ -298,7 +298,7 @@ def test_a_visitor_edits_and_makes_pages_as_anonymous(client, wiki, edit):
     assert git(wiki / layout.MAIN, "log", "-1", "--format=%an %s") == "anonymous Create main/compost-heap"
     # A box ticked on a page.
     (wiki / "main/boxes.md").write_text("# Boxes\n\n- [ ] one\n")
-    assert client.post("/api/toggle-checkbox/main/boxes", data={"idx": "0"}, headers=HOST).status_code == 200
+    assert client.post("/api/toggle-checkbox/main/boxes", data=tick_fields("- [ ] one"), headers=HOST).status_code == 200
     assert "- [x] one" in (wiki / "main/boxes.md").read_text()
     # Its history names anonymous (and not who made the page), and the next visitor reads the page.
     assert "anonymous" in text(client.get("/history/main/garden", headers=HOST))

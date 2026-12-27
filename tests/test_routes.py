@@ -20,7 +20,7 @@ from tests import said as say
 from tests import layout
 from tests import settings
 from tests.conftest import (HOST, append_yes, backlinks, content_hash, create_task, list_page, make_list, preview, promote_yes,
-                            section_fields, task_backlinks, write_page)
+                            section_fields, task_backlinks, tick_fields, write_page)
 from tests.goserver import binary, password_hash
 
 
@@ -1598,7 +1598,7 @@ class TestApiToggleCheckbox:
 
     def test_toggles_unchecked_to_checked(self, client, wiki_dir):
         path = write_page(wiki_dir, "main/checkbox-page", "# CB\n\n- [ ] task one\n- [ ] task two\n")
-        resp = client.post("/api/toggle-checkbox/main/checkbox-page", data={"idx": "0"}, headers=HOST)
+        resp = client.post("/api/toggle-checkbox/main/checkbox-page", data=tick_fields("- [ ] task one"), headers=HOST)
         text = path.read_text(encoding="utf-8")
         assert resp.status_code == 200 and resp.get_json() == {"file_hash": content_hash(text)}
         assert "- [x] task one" in text
@@ -1607,7 +1607,7 @@ class TestApiToggleCheckbox:
     def test_a_tick_names_who_ticked(self, client, wiki_dir):
         # The stamp says who ticked; the page view names them only to others.
         path = write_page(wiki_dir, "main/who-ticked", "# W\n\n- [ ] mine\n- [x] theirs <!--d:2026-01-02T10:00:00 by:someone-else-->\n")
-        client.post("/api/toggle-checkbox/main/who-ticked", data={"idx": "0"}, headers=HOST)
+        client.post("/api/toggle-checkbox/main/who-ticked", data=tick_fields("- [ ] mine"), headers=HOST)
         assert re.search(rf"- \[x\] mine <!--d:\d{{4}}-\d\d-\d\dT\d\d:\d\d:\d\d by:{settings.TEST_USER}-->", path.read_text())
         page = client.get("/page/main/who-ticked", headers=HOST).get_data(as_text=True)
         assert '<span class="task-date-by">someone-else</span>' in page
@@ -1615,17 +1615,12 @@ class TestApiToggleCheckbox:
 
     def test_toggles_checked_to_unchecked(self, client, wiki_dir):
         path = write_page(wiki_dir, "main/toggle-back", "# CB\n\n- [x] done task\n")
-        client.post("/api/toggle-checkbox/main/toggle-back", data={"idx": "0"}, headers=HOST)
+        client.post("/api/toggle-checkbox/main/toggle-back", data=tick_fields("- [ ] done task", on="false"), headers=HOST)
         assert "- [ ] done task" in path.read_text(encoding="utf-8")
 
     def test_returns_404_for_missing_page(self, client):
-        resp = client.post("/api/toggle-checkbox/main/no-such-page", data={"idx": "0"}, headers=HOST)
+        resp = client.post("/api/toggle-checkbox/main/no-such-page", data=tick_fields("- [ ] task"), headers=HOST)
         assert resp.status_code == 404
-
-    def test_returns_400_for_negative_idx(self, client, wiki_dir):
-        write_page(wiki_dir, "main/bad-idx", "# CB\n\n- [ ] task\n")
-        resp = client.post("/api/toggle-checkbox/main/bad-idx", data={"idx": "-1"}, headers=HOST)
-        assert resp.status_code == 400
 
     @staticmethod
     def view(client, slug):
@@ -1639,12 +1634,12 @@ class TestApiToggleCheckbox:
         path = write_page(wiki_dir, "main/moved", "# CB\n\n- [ ] A\n- [ ] B\n")
         keys = self.view(client, "main/moved")
         path.write_text("# CB\n\n- [ ] Z\n- [ ] A\n- [ ] B\n")
-        tick = lambda idx: client.post("/api/toggle-checkbox/main/moved", data={"idx": str(idx), "key": keys[idx]},
+        tick = lambda idx, on="true": client.post("/api/toggle-checkbox/main/moved", data={"key": keys[idx], "on": on},
                                        headers=HOST).status_code
         assert tick(0) == 200 and tick(1) == 200
         text = path.read_text()
         assert "- [ ] Z" in text and re.search(r"- \[x\] A", text) and re.search(r"- \[x\] B", text)
-        assert tick(0) == 200                        # undo A
+        assert tick(0, "false") == 200               # undo A
         text = path.read_text()
         assert "- [ ] Z" in text and "- [ ] A\n" in text and re.search(r"- \[x\] B", text)
 
@@ -1654,13 +1649,13 @@ class TestApiToggleCheckbox:
         path = write_page(wiki_dir, "main/moved", "# CB\n\n- [ ] Call Sam\n- [ ] Buy milk\n")
         keys = self.view(client, "main/moved")
         path.write_text("# CB\n\n- [ ] New one\n- [ ] Call Sam\n- [ ] Buy milk\n")
-        resp = client.post("/api/toggle-checkbox/main/moved", data={"idx": "1", "key": keys[1]},
+        resp = client.post("/api/toggle-checkbox/main/moved", data={"key": keys[1], "on": "true"},
                            headers=HOST)
         assert resp.status_code == 200
         text = path.read_text()
         assert "- [ ] New one" in text and "- [ ] Call Sam" in text and re.search(r"- \[x\] Buy milk", text)
         # Undo from the same view: the same item, by its line again.
-        client.post("/api/toggle-checkbox/main/moved", data={"idx": "1", "key": keys[1]},
+        client.post("/api/toggle-checkbox/main/moved", data={"key": keys[1], "on": "false"},
                     headers=HOST)
         assert "- [ ] Buy milk" in path.read_text() and "<!--d:" not in path.read_text()
 
@@ -1671,16 +1666,9 @@ class TestApiToggleCheckbox:
         after = ("# CB\n\n- [ ] Call Sam today\n" if change == "gone"
                  else "# CB\n\n- [ ] New\n- [ ] Call Sam\n- [ ] Call Sam\n")
         path.write_text(after)
-        resp = client.post("/api/toggle-checkbox/main/moved", data={"idx": "0", "key": keys[0]},
+        resp = client.post("/api/toggle-checkbox/main/moved", data={"key": keys[0], "on": "true"},
                            headers=HOST)
         assert resp.status_code == 409 and path.read_text() == after
-
-    @pytest.mark.parametrize("idx", ["abc", "", "1.5"])
-    def test_returns_400_for_non_integer_idx(self, client, wiki_dir, idx):
-        # Regression: int() on the raw form value raised → 500.
-        write_page(wiki_dir, "main/bad-idx", "# CB\n\n- [ ] task\n")
-        resp = client.post("/api/toggle-checkbox/main/bad-idx", data={"idx": idx}, headers=HOST)
-        assert resp.status_code == 400
 
     @pytest.mark.parametrize("hidden", [
         "<!--\n- [ ] hidden\n-->\n",           # in an HTML comment
@@ -1699,13 +1687,10 @@ class TestApiToggleCheckbox:
         assert body.count('class="task-list-item-checkbox"') == 1
         keys = self.view(client, "main/hidden")
         assert len(keys) == 1
-        resp = client.post("/api/toggle-checkbox/main/hidden", data={"idx": "0", "key": keys[0]}, headers=HOST)
+        resp = client.post("/api/toggle-checkbox/main/hidden", data={"key": keys[0], "on": "true"}, headers=HOST)
         assert resp.status_code == 200
         text = path.read_text()
         assert "- [ ] hidden" in text and re.search(r"- \[x\] shown <!--d:", text)
-        # Without a key (a view from before keys) the number alone does the same.
-        client.post("/api/toggle-checkbox/main/hidden", data={"idx": "0"}, headers=HOST)
-        assert path.read_text() == "# CB\n\n" + hidden + "\n- [ ] shown\n"
 
 
 # ===========================================================================

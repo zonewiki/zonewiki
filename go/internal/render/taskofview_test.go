@@ -27,25 +27,19 @@ func TestTaskOfView(t *testing.T) {
 		{"a line around twins changed", twins, strings.Replace(twins, "# Tue", "# Tuesday", 1), []int{-1, -1, 2}},
 	} {
 		for i, key := range TaskLineKeys(c.view, false, noProblem(t)) {
-			if got := TaskOfView(c.now, i, &key, false, noProblem(t)); got != c.want[i] {
+			if got := TaskOfView(c.now, key, false, noProblem(t)); got != c.want[i] {
 				t.Errorf("%s: box %d is at %d, want %d", c.what, i, got, c.want[i])
 			}
 		}
 	}
 }
 
-// A key no box has takes no place; a view that sends none goes by the
-// place, if there is one.
+// A key no box has takes no place.
 func TestTaskOfViewByAKeyThatIsNone(t *testing.T) {
 	t.Parallel()
 	for _, key := range []string{"", "nonsense", strings.Repeat("a", 1<<16)} {
-		if got := TaskOfView("- [ ] a\n- [ ] b\n", 1, &key, false, noProblem(t)); got != -1 {
+		if got := TaskOfView("- [ ] a\n- [ ] b\n", key, false, noProblem(t)); got != -1 {
 			t.Errorf("key %.10q: %d", key, got)
-		}
-	}
-	for idx, want := range []int{0, 1, -1} {
-		if got := TaskOfView("- [ ] a\n- [ ] a\n", idx, nil, false, noProblem(t)); got != want {
-			t.Errorf("no key, place %d: %d", idx, got)
 		}
 	}
 }
@@ -69,7 +63,7 @@ func TestTicksKeepTwinsKeys(t *testing.T) {
 		now := text
 		for round, by := range []string{"anna", "bob", ""} {
 			for i := range keys {
-				now = ToggleNthCheckbox(now, i, nil, true, at, by, noProblem(t))
+				now = ToggleNthCheckbox(now, i, round%2 == 0, true, at, by, noProblem(t))
 				// Saved as a task's description is, without blanks around it.
 				for _, saved := range []string{now, strings.TrimSpace(now)} {
 					if got := TaskLineKeys(saved, true, noProblem(t)); !slices.Equal(got, keys) {
@@ -107,14 +101,14 @@ func TestEachBoxShownHasItsOwnMark(t *testing.T) {
 		if n := strings.Count(render(t, c.text, Env{}), `class="task-list-item-checkbox"`); n != len(c.want) {
 			t.Errorf("%q: %d boxes shown", c.text, n)
 		}
-		keys, on := TaskLineKeys(c.text, false, noProblem(t)), true
+		keys := TaskLineKeys(c.text, false, noProblem(t))
 		if len(keys) != len(c.want) || len(TaskMarkOffsets(c.text, false, noProblem(t))) != len(c.want) {
 			t.Fatalf("%q: keys %v", c.text, keys)
 		}
 		lines := strings.Split(c.text, "\n")
 		for i, line := range c.want {
-			found := TaskOfView(c.text, i, &keys[i], false, noProblem(t))
-			now := strings.Split(ToggleNthCheckbox(c.text, found, &on, false, at, "", noProblem(t)), "\n")
+			found := TaskOfView(c.text, keys[i], false, noProblem(t))
+			now := strings.Split(ToggleNthCheckbox(c.text, found, true, false, at, "", noProblem(t)), "\n")
 			nth := slices.Index(lines, line)
 			if !strings.HasPrefix(now[nth], strings.Replace(line, "[ ]", "[x]", 1)) || strings.Count(strings.Join(now, "\n"), "[x]") != 1 {
 				t.Errorf("%q: box %d ticks %q", c.text, i, now)
