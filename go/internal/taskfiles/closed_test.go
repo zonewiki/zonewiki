@@ -399,6 +399,13 @@ func TestAClosedTaskInTwoFilesIsInItsYearOnce(t *testing.T) {
 				}
 				return out
 			}
+			years := []string{"2026"} // this year always, another where its view has a task
+			if len(c.want["2025"]) > 0 {
+				years = append(years, "2025")
+			}
+			if got := f.ClosedYears(alice, every); !slices.Equal(got, years) {
+				t.Errorf("ClosedYears %q, want %q", got, years)
+			}
 			for year, want := range c.want {
 				if got := titles(f.ClosedInYear(alice, year)); !slices.Equal(got, want) {
 					t.Errorf("%s: ClosedInYear %q, want %q", year, got, want)

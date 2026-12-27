@@ -193,7 +193,8 @@ func TestNoMayWriteRefuses(t *testing.T) {
 // A task in its owner's open file and closed.json at once (a write that
 // stopped between them) is read once, its newer copy: the closed one
 // where nothing tells them apart, the open one where its history is
-// later; Open has it only where the open copy wins. All reads it once in
+// later; Open has it only where the open copy wins, Closed only where the
+// closed one does. All reads it once in
 // its open file and an earlier month's archive too.
 func TestATaskInAnOpenAndAClosedFileIsReadOnceTheNewer(t *testing.T) {
 	for _, openWins := range []bool{false, true} {
@@ -216,6 +217,9 @@ func TestATaskInAnOpenAndAClosedFileIsReadOnceTheNewer(t *testing.T) {
 		}
 		if got := slices.ContainsFunc(f.Open(alice), func(tk *Task) bool { return tk.ID == "x" }); got != openWins {
 			t.Errorf("open copy newer %v: Open has x %v", openWins, got)
+		}
+		if n := f.CountClosedInYear(alice, "2026", func(*Task) bool { return true }); (n == 0) != openWins || n > 1 {
+			t.Errorf("open copy newer %v: the Closed view has x %d times", openWins, n)
 		}
 		f.put(t, "~/alice/home/_tasks/closed.json", `[]`)
 		f.put(t, "~/alice/home/_tasks/closed-2026-03.json", `[{"id":"x","title":"X","closed_at":"2026-03-01T10:00:00Z"}]`)

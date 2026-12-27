@@ -185,8 +185,8 @@ func (s *Store) lookAt(path string, owner Owner, fn func(*Task)) {
 // lock): what the Closed view lists, pages and counts. Of a task in two of
 // the files read (closed.json, which this year's view and an earlier one's
 // both read, and the year's archives) the newer copy alone counts, in its
-// own year (unique); of two as new as each other closed.json's, which every
-// year's view reads. A copy in another year's archive isn't looked for: that
+// own year (unique); of two as new as each other the one whose list the
+// registry has, else closed.json's, which every year's view reads. A copy in another year's archive isn't looked for: that
 // would read every archive for one year's view.
 func (s *Store) closedOfYear(user asker.Asker, year string) []*Task {
 	current := s.CurrentYear()

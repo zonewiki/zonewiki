@@ -65,19 +65,6 @@ func (s *Store) readOpen(user asker.Asker) []*Task {
 	}))
 }
 
-// readClosed: the closed tasks user sees that are in closed.json: this
-// month's (and, until the next write, an earlier month's); not one whose
-// newer copy is in an open file of its owner's (twice).
-func (s *Store) readClosed(user asker.Asker) []*Task {
-	return eachOwner(s.Owners(user), func(o Owner) []*Task {
-		tasks := s.closedOf(user, o)
-		if two := s.twice(user, o); two != nil {
-			tasks = slices.DeleteFunc(tasks, func(t *Task) bool { open, ok := two[t.ID]; return ok && !open })
-		}
-		return tasks
-	})
-}
-
 // openNewer: of a current closed file's tasks (closed.json) of owner's,
 // the one whose newer copy is in an open file (twice).
 func openNewer(two map[string]bool, path string, t *Task) bool {
@@ -338,28 +325,26 @@ func (s *Store) IDsLocked() (map[string]bool, error) {
 	return ids, nil
 }
 
-// ClosedYears: the years with closed tasks user sees that in takes,
-// newest first; this year always.
+// ClosedYears: the years whose Closed view (closedOfYear) has a task that in
+// takes, newest first; this year always.
 func (s *Store) ClosedYears(user asker.Asker, in func(*Task) bool) []string {
 	current := s.CurrentYear()
-	years := map[string]bool{current: true}
 	s.readLock()
-	for _, t := range s.readClosed(user) {
-		if in(t) && pastYearOf(t, current) != "" {
-			years[ClosedYear(t)] = true
-		}
-	}
+	defer s.readUnlock()
+	years := map[string]bool{} // those a file read may have a task of
 	for _, o := range s.Owners(user) {
-		for _, p := range s.archives(user, o) {
-			for _, t := range s.ReadLenient(p) {
-				if t.Owner = o; in(t) {
-					years[archiveYear(p)] = true
-					break
-				}
+		for _, d := range s.dirs(user, o) {
+			s.lookAt(closedIn(d), o, func(t *Task) { years[pastYearOf(t, current)] = true })
+			for _, p := range s.archivesIn(d) {
+				years[archiveYear(p)] = true
 			}
 		}
 	}
-	s.readUnlock()
+	delete(years, "") // this year's
+	maps.DeleteFunc(years, func(year string, _ bool) bool {
+		return !slices.ContainsFunc(s.closedOfYear(user, year), in)
+	})
+	years[current] = true
 	out := slices.Sorted(maps.Keys(years))
 	slices.Reverse(out)
 	return out

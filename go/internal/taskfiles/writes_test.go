@@ -412,6 +412,19 @@ func (s *Store) Snapshot(user asker.Asker) (open, done []*Task) {
 	return s.readOpen(user), append(s.readClosed(user), s.readArchived(user, s.Owners(user))...)
 }
 
+// readClosed: the closed tasks user sees that are in closed.json: this
+// month's (and, until the next write, an earlier month's); not one whose
+// newer copy is in an open file of its owner's (twice).
+func (s *Store) readClosed(user asker.Asker) []*Task {
+	return eachOwner(s.Owners(user), func(o Owner) []*Task {
+		tasks := s.closedOf(user, o)
+		if two := s.twice(user, o); two != nil {
+			tasks = slices.DeleteFunc(tasks, func(t *Task) bool { open, ok := two[t.ID]; return ok && !open })
+		}
+		return tasks
+	})
+}
+
 // A commit names the tasks its write changed (Commit's tasks, Touched): one
 // made, changed, completed (from one file into another), moved to another
 // list's or owner's files, deleted; not one whose file was written for
