@@ -157,7 +157,7 @@ func TestABatchMoveOntoAnArchivedTaskOfTheSameIDIsRefused(t *testing.T) {
 func TestOnSQLiteABatchMoveOntoAnArchivedTaskOfTheSameIDIsRefused(t *testing.T) {
 	wk := pageReadsOnSQLite(t, nil)
 	wikitest.FileSettings(t, wk)
-	if _, err := wk.Spaces.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, false); err != nil {
+	if _, err := wk.Spaces.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}); err != nil {
 		t.Fatal(err)
 	}
 	batchMoveSameID(t, wk)

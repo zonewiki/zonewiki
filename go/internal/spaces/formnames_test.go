@@ -39,7 +39,7 @@ func formNamesDoors(t *testing.T, wk *spacesTestWiki) map[string]func() error {
 			return err
 		},
 		"the host's new space": func() error {
-			_, err := wk.MakeSpaceOnHost("fresh", list, false)
+			_, err := wk.MakeSpaceOnHost("fresh", list)
 			return err
 		},
 	}
@@ -206,7 +206,7 @@ func TestAChangeNamingNoOneNeedsNoSettingsFile(t *testing.T) {
 	if err := wk.SpaceMembersOnHost("board", nil, []string{"@dev"}); err != nil {
 		t.Errorf("@dev taken out: %v", err)
 	}
-	if _, err := wk.MakeSpaceOnHost("fresh", entries(t, wk, "admins:owns"), false); err != nil {
+	if _, err := wk.MakeSpaceOnHost("fresh", entries(t, wk, "admins:owns")); err != nil {
 		t.Errorf("a space of the admins: %v", err)
 	}
 }

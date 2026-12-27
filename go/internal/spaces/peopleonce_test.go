@@ -473,7 +473,7 @@ func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 			changeUser(t, wk, func(f *settingsfile.File) { f.Set("zed", "role", "admin") })
 		}, func(wk *spacesTestWiki) bool { return sees(wk, access.SpacePlace("s2"), "zed") }},
 		{"a space made", nil, func(t *testing.T, wk *spacesTestWiki) {
-			if _, err := wk.MakeSpaceOnHost("fresh", []people.SpaceEntry{{Who: "zed", Role: people.SpaceOwns}}, false); err != nil {
+			if _, err := wk.MakeSpaceOnHost("fresh", []people.SpaceEntry{{Who: "zed", Role: people.SpaceOwns}}); err != nil {
 				t.Fatal(err)
 			}
 		}, func(wk *spacesTestWiki) bool { return sees(wk, access.SpacePlace("fresh"), "zed") }},

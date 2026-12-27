@@ -72,23 +72,19 @@ func TestSpaceCommand(t *testing.T) {
 	if _, out, _ := run("list", "--member", "bob"); !strings.Contains(out, "garden") {
 		t.Errorf("bob's spaces: %q", out)
 	}
-	// A space's folder that no space's file is of: taken; on format 4
-	// --existing-folder can't make the space on it (no repository would
-	// be made there), so the refusal doesn't point there either.
+	// A folder that no space's file is of takes the name; an option that is
+	// none makes nothing.
 	if err := os.MkdirAll(filepath.Join(dir, "stray"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "stray", "page.md"), []byte("# P\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if code, _, errs := run("add", "stray", "+alice:owns"); code != 1 || strings.Contains(errs, "--existing-folder") || file("stray") != "" {
-		t.Errorf("a leftover folder, unasked: %d %q", code, errs)
+	if code, _, errs := run("add", "stray", "+alice:owns"); code != 1 || file("stray") != "" {
+		t.Errorf("a leftover folder taken: %d %q", code, errs)
 	}
-	if code, out, errs := run("add", "stray", "--existing-folder", "+alice:owns"); code != 1 || file("stray") != "" {
-		t.Errorf("a leftover folder taken: %d %q %q", code, out, errs)
-	}
-	if code, _, errs := run("add", "nowhere", "--existing-folder", "+alice:owns"); code != 1 || file("nowhere") != "" {
-		t.Errorf("no folder to take: %d %q", code, errs)
+	if code, _, errs := run("add", "nowhere", "--nonesuch", "+alice:owns"); code != 1 || file("nowhere") != "" {
+		t.Errorf("an option that is none: %d %q", code, errs)
 	}
 	// A title that turns the text's direction is refused; one written into
 	// the file before is listed with it escaped, as a terminal is shown it.

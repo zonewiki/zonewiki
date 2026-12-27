@@ -34,10 +34,8 @@ func TestNoSpaceIsMadeOnAReservedName(t *testing.T) {
 		wk := spacesSpacesWiki(t)
 		_, err := wk.MakeSpaceOp(alice, name, "", nil)
 		reservedNameRefused(t, wk, "Make a space", name, err)
-		_, err = wk.MakeSpaceOnHost(" "+name+" ", entries(t, wk, "alice:owns"), false)
+		_, err = wk.MakeSpaceOnHost(" "+name+" ", entries(t, wk, "alice:owns"))
 		reservedNameRefused(t, wk, "space add", name, err)
-		_, err = wk.MakeSpaceOnHost(name, entries(t, wk, "alice:owns"), true)
-		reservedNameRefused(t, wk, "space add --existing-folder", name, err)
 		if !place.MakeablePrivateSpaceName(name) {
 			continue // home: no private space's either
 		}

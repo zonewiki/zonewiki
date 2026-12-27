@@ -40,9 +40,7 @@ func addStrayFile(dir, name string) string {
 // place, a top folder of its name, that no space's file is of: whatever
 // lies there (a folder holding only a link, an empty folder, a link, a
 // folder that can't be read) takes the name, not taken for free because
-// no store keeps it yet. None is a folder to make the space on with
-// --existing-folder (no repository would be made in it), so the refusal
-// doesn't point there. Where nothing lies, the space is made.
+// no store keeps it yet. Where nothing lies, the space is made.
 func TestSpaceAddStrayFolderOnDisk(t *testing.T) {
 	dir, run := addStrayWiki(t)
 	mk := func(rel string) string {
@@ -60,17 +58,9 @@ func TestSpaceAddStrayFolderOnDisk(t *testing.T) {
 	if err := os.Symlink(mk("aside"), filepath.Join(dir, "linked")); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"linky", "bare"} {
-		if code, _, errs := run("add", name, "+alice:owns"); code != 1 || strings.Contains(errs, "--existing-folder") || addStrayFile(dir, name) != "" {
-			t.Errorf("%s, unasked: %d %q", name, code, errs)
-		}
-		if code, _, errs := run("add", name, "--existing-folder", "+alice:owns"); code != 1 || addStrayFile(dir, name) != "" {
-			t.Errorf("%s, with --existing-folder: %d %q", name, code, errs)
-		}
-	}
-	for _, args := range [][]string{{"add", "linked", "+alice:owns"}, {"add", "linked", "--existing-folder", "+alice:owns"}} {
-		if code, _, errs := run(args...); code != 1 || addStrayFile(dir, "linked") != "" {
-			t.Errorf("a link at the space's place, %v: %d %q", args, code, errs)
+	for _, name := range []string{"linky", "bare", "linked"} {
+		if code, _, errs := run("add", name, "+alice:owns"); code != 1 || addStrayFile(dir, name) != "" {
+			t.Errorf("%s: %d %q", name, code, errs)
 		}
 	}
 	shut := mk("shut")
@@ -84,10 +74,8 @@ func TestSpaceAddStrayFolderOnDisk(t *testing.T) {
 	if _, err := os.ReadDir(shut); err == nil {
 		t.Log("a folder without permissions is read here (root): its case is skipped")
 	} else {
-		for _, args := range [][]string{{"add", "shut", "+alice:owns"}, {"add", "shut", "--existing-folder", "+alice:owns"}} {
-			if code, _, errs := run(args...); code != 1 || addStrayFile(dir, "shut") != "" {
-				t.Errorf("a folder that can't be read, %v: %d %q", args, code, errs)
-			}
+		if code, _, errs := run("add", "shut", "+alice:owns"); code != 1 || addStrayFile(dir, "shut") != "" {
+			t.Errorf("a folder that can't be read: %d %q", code, errs)
 		}
 	}
 	if code, out, errs := run("add", "fresh", "+alice:owns"); code != 0 || out != "fresh: alice:owns (alice).\n" {

@@ -595,7 +595,7 @@ func TestAnOldLimitsNameIsTakenForNewSpaces(t *testing.T) {
 	if _, err := wk.MakeSpaceOp(access.AsUser("alice"), "attic", "", nil); !spacesRefusedWith(err, refusal.RefusedExists) {
 		t.Errorf("made a space an old limit names: %v", err)
 	}
-	if _, err := wk.MakeSpaceOnHost("attic", entries(t, wk, "alice:owns"), false); !spacesRefusedWith(err, refusal.RefusedExists) {
+	if _, err := wk.MakeSpaceOnHost("attic", entries(t, wk, "alice:owns")); !spacesRefusedWith(err, refusal.RefusedExists) {
 		t.Errorf("the host made a space an old limit names: %v", err)
 	}
 }
@@ -795,10 +795,9 @@ func TestTakingEveryoneOutOfTheMainSpaceSaysHowManyPages(t *testing.T) {
 }
 
 // A folder at the top that no space's file is of (an admin sees it on
-// Spaces) is made no space by the host, unasked or asked to take it:
-// where git keeps a store per space none keeps that folder, so a space
-// made on it would have no repository (spaceFolderHolds). It stays no
-// one's. Nor is a space's folder, or one that isn't there, taken.
+// Spaces) is made no space by the host: where git keeps a store per space
+// none keeps that folder, so a space made on it would have no repository.
+// It stays no one's. Nor is a space's folder taken.
 func TestTheHostTakesNoLeftoverFolder(t *testing.T) {
 	t.Parallel()
 	spacesOnDiskOnly(t, "a folder no store keeps; a database keeps every folder's pages")
@@ -814,11 +813,8 @@ func TestTheHostTakesNoLeftoverFolder(t *testing.T) {
 		}
 	}
 	left("before")
-	if _, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns"), false); !spacesRefusedWith(err, refusal.RefusedExists) {
-		t.Errorf("made on the folder unasked: %v", err)
-	}
-	for _, name := range []string{"stray", "nofolder", "garden"} {
-		if _, err := wk.MakeSpaceOnHost(name, entries(t, wk, "alice:owns"), true); err == nil || err.Error() != msgSpaceNoFolderToTake.With(name).String() {
+	for _, name := range []string{"stray", "garden"} {
+		if _, err := wk.MakeSpaceOnHost(name, entries(t, wk, "alice:owns")); !spacesRefusedWith(err, refusal.RefusedExists) {
 			t.Errorf("%s taken: %v", name, err)
 		}
 	}

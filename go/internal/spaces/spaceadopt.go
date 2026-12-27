@@ -269,17 +269,3 @@ type placeKept struct{ key string }
 func (k placeKept) Error() string {
 	return fmt.Sprintf("something lies at %s that no space keeps", k.key)
 }
-
-// folderHoldsOthersGit: the made space name's folder holds a .git, or
-// one that can't be looked at, and its key isn't on the list of the
-// repositories Zonewiki made (or the list can't be read): such a folder
-// is adopt's to take, its history with it, never --existing-folder's
-// (check S4).
-func (sps *Spaces) folderHoldsOthersGit(name string) bool {
-	folder := place.SpaceFolder(name)
-	if there, err := sps.StoreRepoThere(folder); err == nil && !there {
-		return false
-	}
-	_, listed, err := sps.RepoListed(folder)
-	return err != nil || !listed
-}

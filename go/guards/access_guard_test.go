@@ -1212,7 +1212,6 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/pages.go PageFromInput":                   1, // after NameFor of the same name
 		"internal/shared/pagereads.go PageInStore":                1, // the store's own ask, which this guard counts at its callers
 		"internal/spaces/spacemoves.go pageThere":                 1, // ShareTargets' targets, after NameFor and CanWrite
-		"internal/spaces/spaceops.go spaceFolderHolds":            1, // a new space's name: names are the wiki's, unique whoever asks (making one named as another is refused)
 		"internal/web/gettingstartedweb.go Server.gettingStarted": 1, // the examples' index, a page of the main space every reader sees
 		"internal/web/history.go Server.diffView":                 1, // after versionArg (refusePast) of the same page
 		"internal/web/history.go Server.historyOf":                1, // its callers' page, after their refusePast

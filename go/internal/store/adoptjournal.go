@@ -5,8 +5,6 @@ package store
 
 import (
 	"path/filepath"
-	"zonewiki/internal/history"
-	"zonewiki/internal/place"
 )
 
 // AdoptLockPath: adopt's lock of the wiki whose folder is data, which the
@@ -30,11 +28,4 @@ func (st *Store) RepoListed(key string) (m RepoMade, listed bool, err error) {
 	}
 	m, listed = list[key]
 	return m, listed, nil
-}
-
-// StoreRepoThere: the store key's folder in the wiki's folder holds a
-// repository (history.HasGitDir); an error where its .git can't be
-// looked at, never "none" then.
-func (st *Store) StoreRepoThere(key string) (bool, error) {
-	return history.HasGitDir(filepath.Join(st.dataDir(), filepath.FromSlash(place.StoreFolder(key))))
 }

@@ -8,7 +8,6 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
-	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -35,9 +34,8 @@ func spacesStartLinesBeforeNaming(t *testing.T, on string) {
 	if !strings.Contains(lines, layouttest.Space("x")) || strings.Contains(lines, "isn't there") {
 		t.Errorf("not named yet, with x: %q", lines)
 	}
-	// What to do with x as the store can do it: on git no space is made on it.
-	if takes := storetest.KeptWhole(); strings.Contains(lines, "--existing-folder") != takes || strings.Contains(lines, "zonewiki space adopt") == takes {
-		t.Errorf("x, with --existing-folder working: %v: %q", takes, lines)
+	if !strings.Contains(lines, "zonewiki space adopt") {
+		t.Errorf("what to do with x: %q", lines)
 	}
 	fresh := wikitest.New(t, nil)
 	_ = os.Remove(fresh.Store.StatePath(people.SpaceFilesDir, place.MainSpaceFile))

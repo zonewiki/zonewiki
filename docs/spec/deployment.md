@@ -1439,7 +1439,7 @@ One look at the settings file runs at a time, from its read to the settings put 
 
 The start of a new wiki made with users writes the main space's first list (`.zone/spaces/main`, `everyone:writes, admins:owns`) unless there is one.
 First users that come while Zonewiki runs get the main space's file the same way.
-A named wiki without the spaces' files (one a development build moved, or one put together by hand) is not mended: a folder in `spaces/` without a file is no one's, and nothing guesses a list from a group's name; the start's warnings name each such folder, and a missing main space's file, with what an admin does: on git the folder moved away, or `zonewiki space adopt` where it holds a git repository of one's own, or the file written by hand where Zonewiki made its repository; on SQLite `zonewiki space add NAME --existing-folder` (The commands in `docs/spec/users.md`), or the file written by hand where the name has a past of its own, such as a group's folder before the upgrade.
+A named wiki without the spaces' files (one a development build moved, or one put together by hand) is not mended: a folder in `spaces/` without a file is no one's, and nothing guesses a list from a group's name; the start's warnings name each such folder, and a missing main space's file, with what an admin does: on git the folder moved away, or `zonewiki space adopt` where it holds a git repository of one's own, or the file written by hand where Zonewiki made its repository; on SQLite the file written by hand.
 A named wiki whose settings name no user doesn't start (`StartKind`), and a reload refuses to take its users away: restore the settings file, or add a user on the host.
 
 #### An import

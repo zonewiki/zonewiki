@@ -246,7 +246,7 @@ func TestTheFoldersNotNamedAreFound(t *testing.T) {
 	wikitest.FileSettings(t, wk)
 	tl, alice := toolsFor(wk), access.AsUser("alice")
 	for i := range 11 {
-		if _, err := wk.Spaces.MakeSpaceOnHost(fmt.Sprintf("g%02d", i), []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, false); err != nil {
+		if _, err := wk.Spaces.MakeSpaceOnHost(fmt.Sprintf("g%02d", i), []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}); err != nil {
 			t.Fatal(err)
 		}
 		privateToldMake(t, wk, "alice", fmt.Sprintf("p%02d", i))

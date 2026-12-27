@@ -188,7 +188,7 @@ func TestAdoptCutOffKeyIsHeld(t *testing.T) {
 		if !wk.SpaceNameTaken("barn") || wk.SpaceNameTaken("loft") {
 			t.Errorf("in place %v: barn taken %v, loft taken %v", placed, wk.SpaceNameTaken("barn"), wk.SpaceNameTaken("loft"))
 		}
-		if _, err := wk.MakeSpaceOnHost("barn", entries(t, wk, "alice:owns"), false); !spacesRefusedWith(err, refusal.RefusedExists) {
+		if _, err := wk.MakeSpaceOnHost("barn", entries(t, wk, "alice:owns")); !spacesRefusedWith(err, refusal.RefusedExists) {
 			t.Errorf("the host made it: %v", err)
 		}
 		if _, err := wk.MakeSpaceOp(access.AsUser("alice"), "barn", "", nil); !spacesRefusedWith(err, refusal.RefusedExists) {
@@ -345,7 +345,7 @@ func TestAdoptMakersRecheckSwitchUnderLock(t *testing.T) {
 	wk := adoptSpacedWiki(t)
 	for name, maker := range map[string]func() error{
 		"barn": func() error { _, err := wk.MakeSpaceOp(access.AsUser("alice"), "barn", "", nil); return err },
-		"loft": func() error { _, err := wk.MakeSpaceOnHost("loft", entries(t, wk, "alice:owns"), false); return err },
+		"loft": func() error { _, err := wk.MakeSpaceOnHost("loft", entries(t, wk, "alice:owns")); return err },
 	} {
 		if err := adoptRaceSwitch(t, wk, name, maker); !spacesRefusedWith(err, refusal.RefusedExists) {
 			t.Errorf("%s made: %v", name, err)
@@ -356,11 +356,10 @@ func TestAdoptMakersRecheckSwitchUnderLock(t *testing.T) {
 	}
 }
 
-// S4's check fails closed: a .git that can't be looked at (a symlink to
-// nothing), or a list of repositories that can't be read beside a .git,
-// counts as another's repository. The host makes no space on such a folder,
-// and the start's line says to adopt it from outside the wiki.
-func TestAdoptFolderGitFailsClosed(t *testing.T) {
+// The host makes no space on a folder whose .git can't be looked at (a
+// symlink to nothing), and the start's line says to adopt it from outside
+// the wiki.
+func TestNoSpaceIsMadeOnAFolderWithAGit(t *testing.T) {
 	t.Parallel()
 	wk := adoptSpacedWiki(t)
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "barn"), 0o777); err != nil {
@@ -369,23 +368,11 @@ func TestAdoptFolderGitFailsClosed(t *testing.T) {
 	if err := os.Symlink(filepath.Join(wk.Cfg.Data, "nowhere"), filepath.Join(wk.Cfg.Data, "barn", ".git")); err != nil {
 		t.Fatal(err)
 	}
-	if !wk.folderHoldsOthersGit("barn") {
-		t.Error("a .git that can't be looked at: barn free")
-	}
-	if _, err := wk.MakeSpaceOnHost("barn", entries(t, wk, "alice:owns"), true); err == nil || !strings.Contains(err.Error(), "holds a git repository Zonewiki didn't make") {
+	if _, err := wk.MakeSpaceOnHost("barn", entries(t, wk, "alice:owns")); !spacesRefusedWith(err, refusal.RefusedExists) {
 		t.Errorf("a space made on another's repository: %v", err)
 	}
 	if lines := strings.Join(wk.SpacesStartLines(), "\n"); !strings.Contains(lines, "barn") || !strings.Contains(lines, "zonewiki space adopt THAT-FOLDER NAME") {
 		t.Errorf("the start says %q, want barn and its adopt", lines)
-	}
-	adoptPut(t, wk, "loft/.git/HEAD", "ref: refs/heads/main\n")
-	adoptList(t, wk, "loft")
-	if wk.folderHoldsOthersGit("loft") {
-		t.Error("a listed loft: taken")
-	}
-	adoptPut(t, wk, ".zone/"+store.ReposListName, "not a list\n")
-	if !wk.folderHoldsOthersGit("loft") {
-		t.Error("a list that can't be read: loft free")
 	}
 }
 

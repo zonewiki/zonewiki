@@ -10,12 +10,11 @@ import (
 	"zonewiki/internal/store"
 )
 
-// A folder of no space's file can become a space's where one store keeps
-// the wiki whole (SQLite), and never on git, whose space would have no
-// repository there: nor while the table of git's stores refuses (the
-// folder taken, not scanned yet), when they are named as the one "", as a
-// wiki kept whole names its own.
-func TestTakesFoldersIsTheOneStoresOnEveryStore(t *testing.T) {
+// The host makes no space on a folder of no space's file, in any store:
+// on git also while the table of its stores refuses (the folder taken, not
+// scanned yet), when they are named as the one "", as a wiki kept whole
+// (SQLite) names its own.
+func TestNoSpaceIsMadeOnAFolderThereOnEveryStore(t *testing.T) {
 	onDeleteStores(t, func(t *testing.T, sqlite bool) {
 		if !sqlite {
 			wk := addStrayWiki(t, spacesSpacedWikiOn(t, nil, "main"))
@@ -23,10 +22,7 @@ func TestTakesFoldersIsTheOneStoresOnEveryStore(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, when := range []string{"the stores listed", "the table refusing"} {
-				if wk.TakesFolders() {
-					t.Errorf("%s: a git wiki takes a folder", when)
-				}
-				if _, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns"), true); err == nil {
+				if _, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns")); err == nil {
 					t.Errorf("%s: a space made on stray", when)
 				}
 				if err := os.WriteFile(filepath.Join(wk.Cfg.Data, filepath.FromSlash(store.FormatFileName)), []byte("4\n"), 0o666); err != nil {
@@ -44,14 +40,8 @@ func TestTakesFoldersIsTheOneStoresOnEveryStore(t *testing.T) {
 		wk := addStrayWiki(t, spacesOnSQLite(t))
 		page := "# P\n"
 		spacesSQLiteLand(t, wk, "", layouttest.Space("stray", "page.md"), &page)
-		if !wk.TakesFolders() {
-			t.Error("a wiki kept whole takes no folder")
-		}
-		if _, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns"), false); !spacesRefusedWith(err, refusal.RefusedExists) {
-			t.Errorf("made on stray unasked: %v", err)
-		}
-		if _, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns"), true); err != nil {
-			t.Errorf("not made on stray: %v", err)
+		if _, err := wk.MakeSpaceOnHost("stray", entries(t, wk, "alice:owns")); !spacesRefusedWith(err, refusal.RefusedExists) {
+			t.Errorf("made on stray: %v", err)
 		}
 	})
 }

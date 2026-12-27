@@ -133,7 +133,7 @@ func TestASpaceClosedForGoodKeepsItsNameAndIsToldToFew(t *testing.T) {
 	if _, err := wk.MakeSpaceOp(access.AsUser("alice"), "shed", "", nil); !spacesRefusedWith(err, refusal.RefusedExists) {
 		t.Errorf("made anew: %v", err)
 	}
-	if _, err := wk.MakeSpaceOnHost("shed", entries(t, wk, "alice:owns"), true); err == nil {
+	if _, err := wk.MakeSpaceOnHost("shed", entries(t, wk, "alice:owns")); err == nil {
 		t.Error("made anew by the host")
 	}
 	for who, told := range map[string]bool{"alice": true, "dana": true, "bob": false, "frank": false} {

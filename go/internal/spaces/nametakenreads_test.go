@@ -23,20 +23,6 @@ func TestASpacesNameIsTakenByAWatchOfItsFolder(t *testing.T) {
 	}
 }
 
-// nameTakenFolder: what besides its folder takes the name of a space made
-// on it, nil for nothing (nameFreeButFolder, which space adopt asks too).
-// FolderFreeToTake must say the same where one store keeps the wiki
-// (SQLite), and never "free" where git keeps a repository per space, as no
-// store says what the folder holds (spaceFolderHolds).
-func nameTakenFolder(t *testing.T, wk *spacesTestWiki, name string) error {
-	t.Helper()
-	err := wk.nameFreeButFolder(name)
-	if free, want := wk.FolderFreeToTake(name), err == nil && storetest.KeptWhole(); free != want {
-		t.Errorf("%s's folder free to take: %v, want %v (%v)", name, free, want, err)
-	}
-	return err
-}
-
 // nameTakenGarden: the folder garden with a page and no space's file: in
 // the store where it keeps the wiki whole, else on the disk alone, as a
 // repository on .zone/repos takes the name (keyHeld).
@@ -53,8 +39,8 @@ func nameTakenGarden(t *testing.T, wk *spacesTestWiki) {
 // gets an old one's connection limits or watches past a read that failed
 // (grantsName, watchesName): a grants file that can't be read, a watch
 // file that can't be read, and the watch folder that can't be listed
-// (where modes hold); a space made on its folder is refused alike
-// (nameTakenFolder).
+// (where modes hold); space adopt, which looks past the folder, is told
+// alike (nameFreeButFolder).
 func TestASpacesNameIsTakenWhereWhatNamesItCantBeRead(t *testing.T) {
 	plant := map[string]func(t *testing.T, wk *spacesTestWiki){
 		"grants file": func(t *testing.T, wk *spacesTestWiki) {
@@ -75,14 +61,14 @@ func TestASpacesNameIsTakenWhereWhatNamesItCantBeRead(t *testing.T) {
 		t.Run(what, func(t *testing.T) {
 			wk := testSpaces(t, nil)
 			nameTakenGarden(t, wk)
-			if err := nameTakenFolder(t, wk, "garden"); err != nil || wk.SpaceNameTaken("loft") {
+			if err := wk.nameFreeButFolder("garden"); err != nil || wk.SpaceNameTaken("loft") {
 				t.Fatal("taken before anything names it")
 			}
 			plant(t, wk)
 			if !wk.SpaceNameTaken("loft") {
 				t.Error("loft isn't taken")
 			}
-			if nameTakenFolder(t, wk, "garden") == nil {
+			if wk.nameFreeButFolder("garden") == nil {
 				t.Error("garden's folder is free to take")
 			}
 		})
@@ -91,21 +77,21 @@ func TestASpacesNameIsTakenWhereWhatNamesItCantBeRead(t *testing.T) {
 
 // A space's file that can't be looked at (the spaces' folder can't be
 // searched, where modes hold) takes the name, as one there does: for a
-// new space, and for a space made on its folder (nameTakenFolder).
+// new space, and for space adopt (nameFreeButFolder).
 func TestASpacesNameIsTakenWhereItsFileCantBeLookedAt(t *testing.T) {
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("this process lists a folder past its mode")
 	}
 	wk := testSpaces(t, nil)
 	nameTakenGarden(t, wk)
-	if err := nameTakenFolder(t, wk, "garden"); err != nil || wk.SpaceNameTaken("loft") {
+	if err := wk.nameFreeButFolder("garden"); err != nil || wk.SpaceNameTaken("loft") {
 		t.Fatal("taken before anything names it")
 	}
 	nameTakenLock(t, wk.StatePath(people.SpaceFilesDir))
 	if !wk.SpaceNameTaken("loft") {
 		t.Error("loft isn't taken")
 	}
-	if nameTakenFolder(t, wk, "garden") == nil {
+	if wk.nameFreeButFolder("garden") == nil {
 		t.Error("garden's folder is free to take")
 	}
 }

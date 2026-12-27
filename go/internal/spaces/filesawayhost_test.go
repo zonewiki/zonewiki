@@ -22,8 +22,8 @@ func TestTheHostMakesNoSpaceWhileTheSpacesFilesAreAway(t *testing.T) {
 	wk.TakeSpacesNow()
 	owns := entries(t, wk, "alice:owns")
 	want := msgSpaceFilesUnread.With(spaceFilesPath).String()
-	for name, existing := range map[string]bool{"garden": false, "barn": true} {
-		if _, err := wk.MakeSpaceOnHost(name, owns, existing); err == nil || err.Error() != want {
+	for _, name := range []string{"garden", "barn"} {
+		if _, err := wk.MakeSpaceOnHost(name, owns); err == nil || err.Error() != want {
 			t.Errorf("%s: %v, want refused as %q", name, err, want)
 		}
 	}
@@ -39,7 +39,7 @@ func TestTheHostMakesNoSpaceWhileTheSpacesFilesAreAway(t *testing.T) {
 	if refused("garden", owns) {
 		t.Error("adopt refuses with the files back")
 	}
-	if _, err := wk.MakeSpaceOnHost("garden", owns, false); err != nil {
+	if _, err := wk.MakeSpaceOnHost("garden", owns); err != nil {
 		t.Errorf("with the files back: %v", err)
 	}
 }

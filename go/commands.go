@@ -1000,9 +1000,7 @@ func showSettings(w io.Writer, f *settingsfile.File, s *wiki.Settings) {
 
 const spaceUsage = `Usage: zonewiki space COMMAND
   list [--member USER]           every space with its member list; --member: the spaces a user is in
-  add NAME +ENTRY…               make a space with its entries (+anna:owns +@family), one of them owning;
-                                 --existing-folder: on its folder, which has no space's file (a wiki
-                                 kept in SQLite; on git, adopt takes one that holds a repository)
+  add NAME +ENTRY…               make a space with its entries (+anna:owns +@family), one of them owning
   members NAME [+ENTRY] [-WHO]   change its member list: +bob:reads adds or changes an entry, -anna
                                  takes one out (main: the main space)
   title NAME TEXT                change its title (empty: its name)
@@ -1089,25 +1087,14 @@ func spaceChange(wk *wiki.Wiki, args []string) (name string, why error) {
 // spaceAdd: zonewiki space add name with its arguments args: the name of
 // the space made, or why it wasn't.
 func spaceAdd(wk *wiki.Wiki, name string, args []string) (made string, why error) {
-	rest := slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--existing-folder" })
-	existing := len(rest) < len(args)
-	add, remove, err := spaceChanges(rest)
+	add, remove, err := spaceChanges(args)
 	if err == nil && len(remove) > 0 {
 		err = fmt.Errorf("%q: a new space's entries are each +ENTRY", "-"+remove[0])
 	}
 	if err == nil {
-		made, err = wk.Spaces.MakeSpaceOnHost(name, add, existing)
+		made, err = wk.Spaces.MakeSpaceOnHost(name, add)
 	}
-	if ref, ok := refusal.RefusalOf(err); ok && ref.Kind == refusal.RefusedExists && !existing {
-		if n, nerr := spaces.SpaceNameOf(name); nerr == nil && wk.Spaces.FolderFreeToTake(n) {
-			return "", fmt.Errorf("%s/ has no space's file: to make the space on it, its pages and history then its members', "+
-				"give it one with zonewiki space add %s --existing-folder +ENTRY…", place.SpaceFolder(n), n)
-		}
-	}
-	if err != nil {
-		return "", err
-	}
-	return made, nil
+	return made, err
 }
 
 // spaceChanges: the +ENTRY and -WHO arguments of space add and members:

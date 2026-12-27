@@ -94,7 +94,7 @@ func TestANewSpacesFileIsNeverWrittenOverAnything(t *testing.T) {
 		"by an admin": {"attic", "attic", made("dana")},
 		"by the host": {"attic", "attic", func(t *testing.T, wk *spacesTestWiki, lay func()) error {
 			given := entries(t, wk, "alice:owns")
-			return waits(t, wk, lay, func() error { _, err := wk.MakeSpaceOnHost("attic", given, false); return err })
+			return waits(t, wk, lay, func() error { _, err := wk.MakeSpaceOnHost("attic", given); return err })
 		}},
 		"a private one": {"~alice/attic", "~/alice/attic", func(t *testing.T, wk *spacesTestWiki, lay func()) error {
 			ph := sharedtest.HoldPages(t, wk)

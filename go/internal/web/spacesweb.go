@@ -68,16 +68,15 @@ type spacesView struct {
 	Private        []privateRow // the user's private spaces, Only you
 	// The private spaces under Closed: the user's own, and to an admin the
 	// other users', by their name and owner alone (ClosedPrivate).
-	User         string
-	EndedOwn     []wiki.Space
-	EndedOthers  []spaces.PrivateClosed
-	Removed      []spaces.PrivateClosed // an admin's: removed users' private spaces and homes (RemovedPrivate)
-	Deletes      map[string]bool        // the closed ones the user may delete for good, by their files' names (DeletesSpace)
-	Names        spaces.MemberNames     // what a member list's field completes (js/rolepick.js)
-	NoSpace      []string               // an admin's: folders in spaces/ that are no space
-	TakesFolders bool                   // space add --existing-folder can take one of them (else space adopt, or moved away)
-	Done, Error  string
-	Ask          *spaceAsk // a question to answer before the change is made
+	User        string
+	EndedOwn    []wiki.Space
+	EndedOthers []spaces.PrivateClosed
+	Removed     []spaces.PrivateClosed // an admin's: removed users' private spaces and homes (RemovedPrivate)
+	Deletes     map[string]bool        // the closed ones the user may delete for good, by their files' names (DeletesSpace)
+	Names       spaces.MemberNames     // what a member list's field completes (js/rolepick.js)
+	NoSpace     []string               // an admin's: folders in spaces/ that are no space
+	Done, Error string
+	Ask         *spaceAsk // a question to answer before the change is made
 	// What the form that makes a space held when it was refused.
 	NewName, NewTitle, NewMembers string
 	NewOnlyMe                     bool // Only me was chosen
@@ -214,7 +213,6 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 			}
 		}
 		v.NoSpace = sv.adminsFolders(user, "the Spaces page", sv.wk.Spaces.FoldersNoSpace)
-		v.TakesFolders = sv.wk.Spaces.TakesFolders()
 	}
 	var names []string
 	for _, sp := range slices.Concat(mine, others, ended) {

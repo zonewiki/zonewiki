@@ -103,7 +103,7 @@ func TestSpacesPageReadsOnce(t *testing.T) {
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	for _, name := range []string{"garden", "shed", "barn", "attic", "cellar"} {
 		e := []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "bob", Role: people.SpaceWrites}}
-		if _, err := wk.Spaces.MakeSpaceOnHost(name, e, false); err != nil {
+		if _, err := wk.Spaces.MakeSpaceOnHost(name, e); err != nil {
 			t.Fatal(err)
 		}
 		notes := "# P\n" // landed, so the store Zonewiki made keeps it
@@ -248,7 +248,7 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 
 	user := "[user alice]\npassword = " + people.HashPassword("p") + "\nrole = admin\n"
 	wk, _ := wikitest.ConfigWiki(t, user)
-	if _, err := wk.Spaces.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, false); err != nil {
+	if _, err := wk.Spaces.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}); err != nil {
 		t.Fatal(err)
 	}
 	notes := "# P\n" // landed, so the store Zonewiki made keeps it

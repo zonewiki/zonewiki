@@ -31,7 +31,7 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 		if name == "garden" {
 			entries = append(entries, wiki.SpaceEntry{Who: "bob", Role: people.SpaceWrites})
 		}
-		if _, err := wk.Spaces.MakeSpaceOnHost(name, entries, false); err != nil {
+		if _, err := wk.Spaces.MakeSpaceOnHost(name, entries); err != nil {
 			t.Fatal(err)
 		}
 	}

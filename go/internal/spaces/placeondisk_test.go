@@ -80,10 +80,8 @@ func TestWhatLiesAtAStoresPlaceIsInTheWayForEveryCaller(t *testing.T) {
 			if err := plant(filepath.Join(wk.Cfg.Data, "barn")); err != nil {
 				t.Fatal(err)
 			}
-			for _, existing := range []bool{false, true} {
-				if _, err := wk.MakeSpaceOnHost("barn", entries(t, wk, "alice:owns"), existing); err == nil {
-					t.Errorf("the host made barn (--existing-folder %v)", existing)
-				}
+			if _, err := wk.MakeSpaceOnHost("barn", entries(t, wk, "alice:owns")); !spacesRefusedWith(err, refusal.RefusedExists) {
+				t.Errorf("made by the host: %v", err)
 			}
 			if _, err := wk.MakeSpaceOp(alice, "barn", "", nil); !spacesRefusedWith(err, refusal.RefusedExists) {
 				t.Errorf("made on the web: %v", err)

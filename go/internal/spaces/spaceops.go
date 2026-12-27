@@ -28,7 +28,6 @@ package spaces
 
 import (
 	"cmp"
-	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -851,13 +850,8 @@ func (sps *Spaces) LeaveSpaceOp(user access.Asker, name string) error {
 // host: with the entries, one of which owns (a space keeps an owner), each
 // naming a user or group there is; refused for a name no space can have,
 // or one that is taken (SpaceNameTaken), and while the spaces' files can't
-// be listed (spaceFilesAwayOnHost). With folderExists the space is
-// made on its folder, which lies there without a space's file
-// (FoldersNoSpace): what is in it, and its history, become the members';
-// refused where there is no such folder or the name is taken otherwise
-// (FolderFreeToTake). Without it, such a folder takes the name as any
-// does (the command then says how to ask).
-func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry, folderExists bool) (string, error) {
+// be listed (spaceFilesAwayOnHost).
+func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry) (string, error) {
 	name, err := newSpaceNameOf(nameText)
 	if err != nil {
 		return "", err
@@ -871,75 +865,10 @@ func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry,
 	if err := sps.spaceFilesAwayOnHost(); err != nil {
 		return "", err
 	}
-	switch {
-	case folderExists && sps.folderHoldsOthersGit(name):
-		return "", refusal.Refuse(msgSpaceFolderHoldsGit, place.SpaceFolder(name), name)
-	case folderExists && !sps.spaceFolderHolds(name):
-		return "", refusal.Refuse(msgSpaceNoFolderToTake, place.SpaceFolder(name))
-	case folderExists && !sps.FolderFreeToTake(name):
-		return "", refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
-	case !folderExists && sps.SpaceNameTaken(name):
+	if sps.SpaceNameTaken(name) {
 		return "", refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
 	}
 	return name, sps.writeNewSpace("", name, "", entries, nil)
-}
-
-// spaceFolderHolds: the space's folder (SpaceFolder: <name>/) lies there as a folder, as
-// the store tells: holding something (FolderUse), or empty where a disk
-// keeps one, which takes the name (FolderLies, the store's Taken) and so
-// is one to take (docs/spec/users.md). Taken folds case, so an empty one
-// counts only where nothing the store lists lies at another case of its
-// path (spacePathOtherCase). One it couldn't see all of is none to take.
-// Where git keeps a store per space (the stores apart: no store "",
-// which holds a wiki kept whole, SQLite's) none
-// (TakesFolders).
-func (sps *Spaces) spaceFolderHolds(name string) bool {
-	if !sps.TakesFolders() {
-		return false
-	}
-	rel := place.SpaceFolder(name)
-	held, notFolder, err := sps.FolderUse(rel)
-	if err != nil || notFolder {
-		return false
-	}
-	return held || sps.FolderLies(rel) && !sps.spacePathOtherCase(rel)
-}
-
-// TakesFolders: zonewiki space add --existing-folder can make a space on
-// a folder no space's file is of here: where one store keeps the wiki
-// whole (KeptWhole), never where git's stores just can't be told. Where
-// git keeps a store per space such a folder is one no store keeps, and a
-// space made on it would get no repository there, so a store that can't
-// be opened; who says what to do with it (the start, Spaces)
-// names space adopt there.
-func (sps *Spaces) TakesFolders() bool { return sps.KeptWhole() }
-
-// spacePathOtherCase: a folder holding something, or a file, lies at a
-// part of the path rel in another case (Barn for barn), as
-// the store lists them; a listing that fails is one.
-func (sps *Spaces) spacePathOtherCase(rel string) bool {
-	ctx, parent := context.Background(), ""
-	for _, part := range strings.Split(rel, "/") {
-		at := strings.TrimPrefix(parent+"/"+part, "/")
-		names, err := sps.PageStore().Folders(ctx, parent)
-		if err == nil {
-			err = sps.FileStore().Entries(ctx, storage.In(parent), func(e storage.Entry) bool {
-				names = append(names, e.Rel)
-				return true
-			})
-		}
-		if err != nil || slices.ContainsFunc(names, func(n string) bool { return n != at && strings.EqualFold(n, at) }) {
-			return true
-		}
-		parent = at
-	}
-	return false
-}
-
-// FolderFreeToTake: the space's folder (SpaceFolder: <name>/) lies there, exactly so, and
-// nothing but it and its history takes the name (nameFreeButFolder).
-func (sps *Spaces) FolderFreeToTake(name string) bool {
-	return sps.spaceFolderHolds(name) && sps.nameFreeButFolder(name) == nil
 }
 
 // nameFreeButFolder: why something besides its folder and the folder's

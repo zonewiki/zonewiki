@@ -299,17 +299,17 @@ func TestAdoptRefusesTakenName(t *testing.T) {
 	}
 }
 
-// TestExistingFolderRefusesGit: space add --existing-folder refuses a
-// folder that holds a repository Zonewiki didn't make, naming space
-// adopt, and writes no space's file (check S4).
-func TestExistingFolderRefusesGit(t *testing.T) {
+// TestSpaceAddRefusesAFolderWithGit: space add refuses the name of a
+// folder that holds a repository Zonewiki didn't make, and writes no
+// space's file (check S4).
+func TestSpaceAddRefusesAFolderWithGit(t *testing.T) {
 	dir, getenv := adoptFrameWiki(t)
 	if err := os.CopyFS(filepath.Join(dir, "dev"), os.DirFS(adoptFrameSource(dir))); err != nil {
 		t.Fatal(err)
 	}
-	code, errs := adoptFrameSpaceAdd(getenv, "dev", "--existing-folder", "+alice:owns")
-	if code == 0 || !strings.Contains(errs, "zonewiki space adopt THAT-FOLDER dev") {
-		t.Errorf("space add dev --existing-folder over a .git: %d %q, want space adopt named", code, errs)
+	code, errs := adoptFrameSpaceAdd(getenv, "dev", "+alice:owns")
+	if code == 0 {
+		t.Errorf("space add dev over a .git: %d %q, want it refused", code, errs)
 	}
 	if _, err := os.Lstat(filepath.Join(dir, ".zone/spaces/dev")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("dev's space file written: %v", err)
