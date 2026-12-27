@@ -76,8 +76,7 @@ func (ac *Access) KeepsUnsaved(user Asker) bool {
 // write where is said here and nowhere else; why not is WriteRefused's. A
 // page's or a file's write asks this; a task's or a list's
 // MayWriteTasksAt, which a visitor never passes. The wiki's guide's place,
-// which every user reads, is written by its list's admins and no one else,
-// whatever a look at which pages it pulls in says at the moment; an ended
+// which every user reads, is written by its list's admins and no one else; an ended
 // space by no one (ClosedTo). A door that
 // writes where the asker is in no place yet (a space being made, an admin
 // managing one they aren't in, leaving one) asks the account's cap and the
@@ -243,9 +242,8 @@ func (ac *Access) CanWrite(user Asker, slug string) bool {
 // MayMakePageIn: user may make a page straight in folder ("" the wiki's
 // top), as the folder view's New page here offers it: the folder's place
 // sees and writes for them, as CanWrite asks of a page there. The place
-// by the folder alone (PlaceIn): a guide a page there might be, which
-// the wiki's guide pulls in or a folder's guide names, is asked of that
-// page's own name at its write.
+// by the folder alone (PlaceIn): a page there that is a guide by its name
+// is asked of that name at its write.
 // Open to the doors: it decides whether New page here is offered, and gives
 // nothing.
 //
@@ -384,9 +382,7 @@ func (ac *Access) goneFrom(user Asker) *people.Settings {
 // of a wiki that is public to read signs in first, a viewer changes
 // nothing, nor does a connection that only reads, nobody anything of an
 // ended space, who reads a space alone nothing there, and the wiki's
-// guide but its admins); anyone else no guide of a space but its owners,
-// nor a page that is none while a guide it may be part of can't be read,
-// which keeps its owners from a guide too (writesUnread).
+// guide but its admins); anyone else no guide of a space but its owners.
 // Open to the doors: the words of a refusal, said to who sees the page.
 //
 //zone:door
@@ -394,9 +390,6 @@ func (ac *Access) ReadOnlyWhy(user Asker, slug string) said.Said {
 	p := ac.PlaceOf(slug)
 	if !ac.Writes(p, user) {
 		return ac.WriteRefused(user, p)
-	}
-	if !ac.GuidePage(slug) || ac.UnderBoth(user, func(u Asker) bool { return ac.writesGuide(p, u) }) {
-		return msgGuideUnreadWhy.With()
 	}
 	if title := ac.SpaceTitleTo(p, user); title != "" {
 		return MsgSpaceGuide.With(title)

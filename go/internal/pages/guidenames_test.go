@@ -37,7 +37,7 @@ func TestGuidesAreFoundInTheStoreOnEveryStore(t *testing.T) {
 	})
 }
 
-// GuideText reads a page a guide pulls in through the store; one not
+// GuideText reads a guide through the store; one not
 // there, and a folder where its file would be (no page's file), are no
 // page, never an error.
 func TestAGuidesPageIsReadAndAFolderInItsPlaceIsNone(t *testing.T) {

@@ -327,7 +327,7 @@ New page, New page here and a link to a missing page on one of its pages make th
 Its uploads are kept in its folder (`~/<you>/<name>/_assets/`, served at `/spaces/~<you>/<name>/_assets/<file>` to you alone).
 **Its task lists are its own**, kept in its folder (`~/<you>/<name>/_tasks/`) and named `private/<name>/<list>`, to you alone: `[[tasks: list=todo]]` on its pages names its own `todo`, and your personal space's is `private/todo` there; **Create the list** under an embed of a list not there makes it in the space, and an assistant's `create_task_list` with `space` `private/<name>`; its tasks are yours as your private tasks are (no assignee, no followers, in My tasks, `me` to you); New list… offers it as **For** (`private:<name>`); the Inbox and notes stay in the personal space.
 Its guide is `~/<you>/<name>/AGENTS.md`, yours, for your assistant. Its pages are given the wiki's guide and the space's own, not the personal space's, whose folder lies beside it (`guideFolders` in `go/internal/mcp/mcpguides.go`), and yours is given to no one else and to no connection that doesn't see the guide's page.
-A guide belongs to its space as a made space's does: it pulls in only pages of its own private space (Guides in a space), so a guide of the personal space pulls in none of a private space's pages, nor a private space's guide any of another's or the personal space's (`samePlace` in `go/internal/access/guidepages.go`).
+A guide belongs to its space as a made space's does (Guides in a space).
 Its title is changed under **Manage…** on **Spaces**, beside **Close…**; there is no member list to manage, no Archive and no Listed.
 **It is private for good, as a made space has a member list for good: neither turns into the other.**
 What is in it is shared by moving it: Manage… says so and leads to its folder, where **Move folder…** takes its pages into a space with others (Moving all of a private space's pages, above), and a task list goes with **Make shared…** in its ⋯ menu.
@@ -784,16 +784,15 @@ What a list's write changes in users' own registries (a new list's pin, pins re-
 
 | Guide | Written by | Read by |
 |-------|-----------|---------|
-| The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top of `main/`, and what they pull in) | admins | every signed-in user and their assistant |
-| A space's (`<name>/AGENTS.md`, a folder's in it, and what they pull in) | its owners | its members |
+| The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top of `main/`) | admins | every signed-in user and their assistant |
+| A space's (`<name>/AGENTS.md`, a folder's in it) | its owners | its members |
 | A folder's in the main space | the main space's owners | the main space's members |
 | Your personal space's | you | your assistant |
 
 **The wiki's guide is a place of its own, with a fixed list, as a personal space is**: everyone reads, admins write.
 It is kept at the wiki's top, but who is in the main space says nothing about it: it is read when the main space is narrowed or off, and by a connection given only some spaces.
 It is in no search result, list or history of someone outside the main space.
-A guide pulls in only pages of its own place, and a page it pulls in is written by who writes the guide: else whoever writes the page would write the guide.
-A guide, and a page it pulls in, is written, renamed, moved, deleted, or made by a rename or a move, only by who may write that guide.
+A guide is written, renamed, moved, deleted, or made by a rename or a move, only by who may write that guide.
 **A space's guide is its owners'**: an assistant is given it for a page or folder of that space, and never for work elsewhere, and is told whose it is ("the guide of the space Recipes, written by its owners").
 It still steers an assistant that reaches everything its user does, so a space's guide is read as its owners' word, not the wiki's: what the wiki's guide says holds over it.
 

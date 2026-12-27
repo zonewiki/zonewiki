@@ -87,8 +87,8 @@ func TestLandFilesRefusesAnotherSharedsLock(t *testing.T) {
 	sh := importOpContent(t)
 	head := accesstest.HeadSHA(t, sh.Access)
 	landA := func(ph PagesHeld) ([]string, error) {
-		written, _, err := sh.LandFiles(ph, access.Asker{}, []FileLand{{Path: filepath.Join(sh.Cfg.Data, "main", "a.md"), Text: plaintest.TextPtr("# A\n")}},
-			FileWrites{Asked: true}, store.Landing{User: "alice", Message: "Add a"})
+		written, _, err := sh.LandFiles(ph, []FileLand{{Path: filepath.Join(sh.Cfg.Data, "main", "a.md"), Text: plaintest.TextPtr("# A\n")}},
+			FileWrites{}, store.Landing{User: "alice", Message: "Add a"})
 		return written, err
 	}
 	pagesHeldRefusals(t, func(what string, ph PagesHeld) {

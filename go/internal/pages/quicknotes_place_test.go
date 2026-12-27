@@ -18,7 +18,7 @@ import (
 // anywhere and lists none, not the top level's dated pages nor a user's.
 func TestANoteIsOnlyEverInItsUsersFolder(t *testing.T) {
 	t.Parallel()
-	cn := pullsWiki(t, false, map[string]string{"main/2026-01-01_10-00-00_old.md": "# Old\n"})
+	cn := opsWiki(t, false, map[string]string{"main/2026-01-01_10-00-00_old.md": "# Old\n"})
 	ph := sharedtest.HoldPages(t, cn)
 	dana := access.AsUser("dana")
 	mine, err := cn.CreateQuicknote(ph, dana, "idea", nil, "")

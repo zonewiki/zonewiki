@@ -572,14 +572,14 @@ Where it'd otherwise take grep_wiki plus an edit_page per page, or `sed` on the 
   An empty `replace` deletes the matches; one missing or null is refused, nothing written.
 - **Code is left alone** (fenced blocks, inline code spans; a match touching one stays) unless `include_code`; frontmatter isn't code.
 - Pages only, not tasks, and only pages the user may change (where nothing matches and they read others there, the answer says "in pages you may change"); `under` limits it to a folder (an unknown one is an error).
-- Where a part of what the asker sees can't be listed (a folder that can't be read; with `under`, one in the space it lies in), it is refused, dry run or not, with nothing written and no place named, never a replace in the rest alone, and so it is where a guide that couldn't be read keeps the asker from a page there now (`WritablePagesStrict`); a folder named to search_wiki or list_pages (`under`), rename_page or read_guides is likewise not said to hold no page (`listedWhole`).
+- Where a part of what the asker sees can't be listed (a folder that can't be read; with `under`, one in the space it lies in), it is refused, dry run or not, with nothing written and no place named, never a replace in the rest alone (`WritablePagesStrict`); a folder named to search_wiki or list_pages (`under`), rename_page or read_guides is likewise not said to hold no page (`listedWhole`).
 
 **By default a dry run**: nothing is written, and the result lists each changed line as `  <line>: - old` / `  <line>: + new` under its page (the first `limit` lines, cut as grep_wiki cuts them), so the model (or the user) checks it before calling again with `dry_run=false`.
 A write changing more than `max_pages` pages (at most 1000) is refused, with nothing written; the dry run says so beforehand.
 
 A write first commits the pages' uncommitted changes as `Save pages before replacing "<find>"` (`KeepPendingPages`; one commit per user who auto-saved them, Zonewiki for the rest), then commits `Replace "<find>"`, and names the pages changed and any wikilinks the replacement made that lead nowhere.
 **Over several spaces** (each a store of its own, `docs/spec/spaces.md`) it lands once per space, in the order of the spaces' keys, each landing its own `Save …` and `Replace "<find>"` commit with the same message, so no space's history tells of another's pages (`Pages.ReplacePagesOp`); the answer says "in N commits, one per space" ("in one commit" for one space).
-All its pages or none, checked before the first space lands: a page the writer may not write, or changed by hand after it was read under the page lock, or whose text a guide would pull in for a reader who doesn't see it, refuses the whole write, with nothing written in any space; call again to replace in the page as it is now.
+All its pages or none, checked before the first space lands: a page the writer may not write, or changed by hand after it was read under the page lock, refuses the whole write, with nothing written in any space; call again to replace in the page as it is now.
 A landing that fails after others landed (a page changed in between, git failing) leaves those spaces replaced and committed and the rest untouched, every page whole, and says so: "Replaced in main and committed there; in ~/bob/home nothing was written: …"; the same call again replaces in the spaces where nothing was written. Where a space's commit failed after its pages were written (a stale `index.lock`), the answer says so: those pages are kept as the writer's drafts, committed under the writer's name by the next save of them (a call again finds nothing to replace in them). Not one landing over all spaces (a `store.Sequence`): a replace has no pair of writes that must land together, as a move has.
 The commits name no page and no count: the pages may be the writer's private ones beside shared ones, and the history shows everyone else the pages of a commit they see, so a count would tell of the others.
 
@@ -595,7 +595,7 @@ Only what is to be written takes it, and looks at the pages found once more (`se
 | was changed | is matched again (within the same time limit), so the change stays; left alone where nothing matches any more |
 | may no longer be written by the user | is neither written, counted nor named |
 | was deleted, or moved away | is passed over; it isn't followed to its new address |
-| can't be read, or its space's folder (a mount that went) or a guide that decides who writes it can't | refuses the whole, nothing written, as in the search |
+| can't be read, or its space's folder (a mount that went) can't | refuses the whole, nothing written, as in the search |
 
 A page that came, or began to match, after the search read it is left as one made after the replace: the same call again takes it.
 

@@ -79,19 +79,3 @@ func TestSeenPagesStrictReadsAWrappedSkipOfAnyStore(t *testing.T) {
 		})
 	}
 }
-
-// The space guides' reading takes a Skipped the router wrapped as the
-// folder it names: that user's place unread, another space read.
-func TestGuideReadingKeepsAWrappedSkipOfAnyStore(t *testing.T) {
-	ac, _ := configAccess(t, storetest.EntriesUser("bob", "")+storetest.EntriesUser("carol", ""))
-	writeSpace(t, ac, "garden", "members = carol:owns\n")
-	garden, bobs := ac.PlaceOf("garden/x"), ac.PlaceOf("~/bob/home/x")
-	if garden.Name != "garden" || bobs.User() != "bob" {
-		t.Fatalf("garden's place %+v, bob's %+v", garden, bobs)
-	}
-	joinedSkipsFakeOn(t, ac, &storage.Skipped{Entries: []string{"~/bob/home: denied"}, Folders: []string{"~/bob/home"}})
-	g := ac.spaceGuidesReading()
-	if !g.unread(bobs) || g.unread(garden) {
-		t.Errorf("a wrapped skip of bob's folder: bob's unread %v, garden's unread %v", g.unread(bobs), g.unread(garden))
-	}
-}

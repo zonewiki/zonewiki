@@ -78,7 +78,6 @@ func brokenListWiki(t *testing.T, how string) *Tasks {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "AGENTS.md")})
 	return cn
 }
 

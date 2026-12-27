@@ -10,7 +10,6 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
-	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
@@ -357,7 +356,7 @@ func TestDeletingTheGuideOutsideMainPromisesNoRestoreOfOnesOwn(t *testing.T) {
 
 // Every other delete promises the restore to who made it: of a page of
 // one's own, of a space by a connection given that space alone, of the main
-// space by who is in it. A page the guide pulls in is as the guide.
+// space by who is in it.
 func TestADeletePromisesARestoreToWhoSeesThePagesPast(t *testing.T) {
 	t.Parallel()
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
@@ -370,20 +369,13 @@ func TestADeletePromisesARestoreToWhoSeesThePagesPast(t *testing.T) {
 	for _, name := range []string{"alice", "bob"} {
 		wk.Store.Settings().Users[name].Role = people.RoleAdmin
 	}
-	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		if err := wk.Pages.CreatePageOp(ph, alice, "main/wiki-guide", "# Guide\n\n@notes/style.md\n", ""); err != nil {
-			t.Fatal(err)
-		}
-	})
 	for _, c := range []struct {
 		slug string
 		who  access.Asker
-		own  bool
 	}{
-		{"main/notes/other", alice, true},
-		{"~/bob/home/x", bob, true},
-		{"dev/x", bob.WithSpaces([]string{"dev"}), true},
-		{"main/notes/style", bob, false},
+		{"main/notes/other", alice},
+		{"~/bob/home/x", bob},
+		{"dev/x", bob.WithSpaces([]string{"dev"})},
 	} {
 		wikitest.LandTexts(t, wk, "alice", "Add a page", map[string]*string{c.slug + ".md": plaintest.TextPtr("# Page\n\n" + c.slug + "\n")})
 		args := map[string]any{"slug": c.slug}
@@ -393,7 +385,7 @@ func TestADeletePromisesARestoreToWhoSeesThePagesPast(t *testing.T) {
 			args["guides"] = []string{id}
 			got, failed = spacedToolsCall(t, wk, "delete_page", args, c.who)
 		}
-		if failed || !strings.Contains(got, unversionedPromise) || strings.Contains(got, "only by who is in the main space") == c.own {
+		if failed || !strings.Contains(got, unversionedPromise) || strings.Contains(got, "only by who is in the main space") {
 			t.Errorf("%s deletes %s: %s", c.who.Name, c.slug, got)
 		}
 	}

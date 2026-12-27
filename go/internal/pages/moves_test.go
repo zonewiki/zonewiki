@@ -393,24 +393,23 @@ func TestAYesGoesStaleWithTheList(t *testing.T) {
 	}
 }
 
-// Each sentence of a folder's question names the space its pages leave,
-// so pages leaving two spaces for one are told apart: a page the wiki's
-// guide pulls in leaves the guide, said as what it is.
-func TestEachSentenceNamesTheSpaceItsPagesLeave(t *testing.T) {
+// Each sentence of a folder's question names the space its pages go to,
+// so pages going to two are told apart: moved to the main space's top, a
+// folder's AGENTS becomes the wiki's guide, said as what it is.
+func TestEachSentenceNamesTheSpaceItsPagesGoTo(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	storetest.GitOn(t, cn.Store) // a move between spaces needs history
 	alice := access.AsUser("alice")
 	cn.Settings().Users["alice"].Role = people.RoleAdmin
-	accesstest.ByHand(t, cn.Access, "main/"+access.GuideSlug+".md", storeText("# Guide\n\n@docs/rules.md\n"))
-	movesPage(t, cn, "main/docs/rules.md")
-	movesPage(t, cn, "main/docs/other.md")
-	_, err := cn.CheckFolderMove(alice, "main/docs", layouttest.Space("dev", "docs"), "")
+	movesPage(t, cn, layouttest.Space("owned", "docs/AGENTS.md"))
+	movesPage(t, cn, layouttest.Space("owned", "docs/other.md"))
+	_, err := cn.CheckFolderMove(alice, layouttest.Space("owned", "docs"), "main", "")
 	q, _ := moveAsked(err)
-	for _, want := range []string{"bob, dana and erin will no longer see “main/docs/other”, moved out of the main space: in dev, @dev sees it.",
-		"bob, dana and erin will no longer see “main/docs/rules”, moved out of the wiki's guide, written by admins: in dev, @dev sees it."} {
+	for _, want := range []string{"“owned/docs/other” will be seen by everyone and admins (the main space).",
+		"“owned/docs/AGENTS” will be seen by every user (the wiki's guide, written by admins)."} {
 		if !strings.Contains(q, want) {
-			t.Errorf("docs → dev: %q, not %q", q, want)
+			t.Errorf("owned/docs → main: %q (%v), not %q", q, err, want)
 		}
 	}
 }

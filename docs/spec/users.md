@@ -504,7 +504,7 @@ What an admin may do beyond an editor, each where it is described (the role is a
 |------|--------------|
 | Users | change a user's role and groups, disable, enable or approve them, make invite and reset links and take them back, remove a user (`/admin`, Managing users below) |
 | Groups | manage every group, owned or not (who is in it, its owners, its name, removing it, also one that others are made of), make a group of groups and say what a group includes, see the folders of groups nobody is in (An admin on Groups, below) |
-| Guides | write the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top and what they pull in), and the main space's folder guides as its owners (its first list says `admins:owns`); a made space's guide only who owns the space (`GuideRefused`, Guides below); Undo on Changes asks the same |
+| Guides | write the wiki's guide (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top), and the main space's folder guides as its owners (its first list says `admins:owns`); a made space's guide only who owns the space (`GuideRefused`, Guides below); Undo on Changes asks the same |
 | Moves to fewer people | nothing by the role: a page, a task and a list an admin moves as anyone does, where they write on both sides (Who may move a page to another space, below; Moving a task or a list to another space in `docs/spec/tasks.md`) |
 | Task lists | nothing by the role: the lists of a space are managed by its owners (`CanManageList`, `OwnsTasksAt` in `go/internal/access/taskaccess.go`, Who manages a list in `docs/spec/tasks.md`), an admin among them where its list names them or `admins` (the main space's first list says `admins:owns`) |
 | Tasks | import a file with its comments' and history's names as they are (`checkBy` is skipped: a wiki moved, a backup put back; Names in comments and history in `docs/spec/tasks.md`); deleting any task of a space for good and anyone's comment there is its owners' (`MayDeleteTask`, `MayChangeComment`), an admin's only as one of them |
@@ -639,20 +639,18 @@ Public wikis in `docs/spec/security.md` says what they reach and why it is set i
 
 | Guide | Written by | Read by |
 |-------|-----------|---------|
-| The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top of `main/`, any case, and what they pull in) | admins | every signed-in user and their assistant |
+| The wiki's (`wiki-guide`, the `AGENTS.md`/`CLAUDE.md` at the top of `main/`, any case) | admins | every signed-in user and their assistant |
 | A folder's in the main space (`AGENTS.md`, `CLAUDE.md`) | the main space's owners (at first the admins: `admins:owns`) | who is in the main space |
 | A made space's (`<name>/AGENTS.md`, a folder's in it) | the space's owners | its members |
 | A personal space's | its user | their assistant |
 
-A guide, and a page it pulls in with a line `@other.md` (there yet or not), is written, renamed, moved, deleted, or made by a rename or a move, only by who writes that guide (`GuideRefused`, `GuidePage`, `SpaceGuidesReading` in `go/internal/access/guidepages.go`; the pulled-in pages are looked up at most once a second). What the wiki's guide pulls in is read in one place (`WikiGuidePulls`), for its place and for who writes it alike, and its place is written by an admin alone (`Writes`), so a page a line has just pulled in is no one else's to write even for that second.
-**A guide pulls in only pages of its own place**: a line naming a page elsewhere stays as written, and that page is written and read as any page where it is.
-**A line pulls in only a page it names plainly** (`PullTarget` in `go/internal/access/guides.go`): one whose path holds `?`, `#`, `[`, `(` or `%` (a link's text, an address, an escape), or leaves the wiki's folder at any step, even to come back (`../wiki/x.md`), pulls in nothing, for every guide and for what an assistant is given of it, so that re-spelling a link (a rename re-pointing it, a tag's rename escaping it) never turns a line into a pull of another page.
-What a guide pulls in is read nearest first (`PullsNearestFirst` in `go/internal/access/guides.go`, for the wiki's guide, the spaces' and what an assistant is given of them): the guides (the wiki's at the top, or all of the spaces'), then what they pull in, and so on, 3 steps at most, each file's lines read where it is nearest to a guide; so taking a file or a line away (a delete, a move, an edit) only ever makes the guides pull in less.
-A line its writer adds may pull in only a page they see and write where it is: an admin outside the main space can't pull one of its pages into the wiki's guide (refused as a page that isn't there).
+**A guide is a page by its name alone**, in any case (`GuidePage` in `go/internal/access/guidepages.go`): no text is read to tell, so no failed read leaves it open.
+A guide is written, renamed, moved, deleted, or made by a rename or a move, only by who writes the guides there (`GuideRefused`).
+A line `@other.md` in a guide is text like any other: the page it names is read and written as any page where it is, and an assistant is given the line as written (Guides in `docs/spec/mcp.md`).
 Anyone else reads a guide as a viewer reads a page, and the refusal says why.
 An admin who doesn't own a made space doesn't write its guide.
 
-**The wiki's guide is a place of its own, with a fixed list: every user reads it, admins write it** (`Place.WikiGuide`; `PlaceOf` gives it for `wiki-guide`, the top's `AGENTS.md` and `CLAUDE.md` and the pages of the main space's folder they pull in).
+**The wiki's guide is a place of its own, with a fixed list: every user reads it, admins write it** (`Place.WikiGuide`; `PlaceOf` gives it for `wiki-guide` and the top's `AGENTS.md` and `CLAUDE.md`).
 It is read whatever the main space's list says, narrowed or off, its file missing too, and by a connection given only some spaces or none.
 It is kept at the wiki's top, and its history is the main space's: it is in no search result, list or history of someone outside the main space (`Finds`, `CanFind`).
 A visitor and Zonewiki itself read it where they read the main space; a disabled user doesn't.
@@ -666,7 +664,7 @@ An admin already decides who is a user, and a space's owners who is in it.
 #### How guides are protected
 
 The rule is `GuideRefused(user, slug)` in `CanWrite`: who doesn't write a guide can't edit, create, rename (from or to a guide's name), move (a folder with one in it), delete or restore it, undo a change to it, nor tick a box on it, by any route or MCP tool.
-They read it as a viewer reads a page (`readOnly`: no Edit, the editor a 403), and the refusal says why: **403** "Only an admin of this wiki can change this page: it is a guide, which every user's assistant follows (or a page a guide pulls in).
+They read it as a viewer reads a page (`readOnly`: no Edit, the editor a 403), and the refusal says why: **403** "Only an admin of this wiki can change this page: it is a guide, which every user's assistant follows.
 Ask an admin of this wiki." for the wiki's guide (`msgGuide`), "Only an owner of the space dev can change this page …" for a space's, the main space's title Wiki by default (`MsgSpaceGuide`; `ReadOnlyWhy`).
 An MCP write is refused with it before the guides are asked for (`checkGuides`); `replace_in_pages` leaves the guides out.
 Tests: `TestGuidesAreAnAdmins` in `tests/test_roles.py`, `go/internal/wiki/mainspace_test.go`, `tests/test_main_space.py`.
@@ -675,7 +673,7 @@ Tests: `TestGuidesAreAnAdmins` in `tests/test_roles.py`, `go/internal/wiki/mains
 
 A guide in a user's private folder is theirs: only their own assistant reads it.
 A guide no one sees (in the folder of no user or no space, or straight at the wiki's top or in `~/`) steers no assistant, so what it names stays every editor's to write (`othersFollow`).
-A guide in a made space's folder (`dev/AGENTS.md`, and what it pulls in there) steers the assistant of everyone in the space, so it is its owners': the others in it read it and are told "Only an owner of the space dev can change this page … Ask one of its owners."
+A guide in a made space's folder (`dev/AGENTS.md`) steers the assistant of everyone in the space, so it is its owners': the others in it read it and are told "Only an owner of the space dev can change this page … Ask one of its owners."
 An assistant is given a space's guide only for a page or folder of that space, and told whose it is ("the guide of the space dev, written by its owners"); the wiki's guide holds over it.
 A space with no owner has guides nobody changes until it has one.
 No one writes a wiki's guides before it is named: its first user, an admin, comes then.
@@ -2110,7 +2108,7 @@ They ask nothing first: the host decides. None archives a space.
 ### The main space's member list
 
 Who is in the main space, everything in `main/`, is the file `.zone/spaces/main`, read as a made space's file is (above); no file, or one that can't be read, is no one, and so are settings not loaded. A wiki not named yet has no file until its naming writes it, and its start doesn't warn of that.
-Its list is `everyone:writes, admins:owns` when the wiki is made with users, and its owners' to change from then on: on Spaces, where it is listed first, by its owners and admins, and with `zonewiki space members main …`; a change that takes anyone out of it, `everyone` among them, asks first, with who loses it (more than eight by their number) and how many pages go dark for them ("alice, bob will no longer see Wiki: its 40 pages, lists and history"), and how many more of its pages the wiki's guide pulls in, which every user still reads (a line the guide holds already stays: `guidePulledPages`). It can't be ended, and its last owner doesn't leave it.
+Its list is `everyone:writes, admins:owns` when the wiki is made with users, and its owners' to change from then on: on Spaces, where it is listed first, by its owners and admins, and with `zonewiki space members main …`; a change that takes anyone out of it, `everyone` among them, asks first, with who loses it (more than eight by their number) and how many pages go dark for them ("alice, bob will no longer see Wiki: its 40 pages, lists and history"). It can't be ended, and its last owner doesn't leave it.
 Its title is Wiki where the file sets none.
 **A main space whose file is missing or can't be read is no one's, never everyone's**: no user, admin or visitor sees or writes a page of it then, and their own and their made spaces stay theirs.
 
@@ -2165,7 +2163,7 @@ A page that moves to another space shows the lists it showed (`listsKept`, the `
 ### A group's search, guides and tasks
 
 **Search**: a group's pages are searched by its members and nobody else, as a user's private pages are by them, and a group's words take part in no one else's ranking (Who searches what in `docs/spec/search.md`).
-**Guides**: a group's guides are its space's owners' (`GuideRefused`): `dev/AGENTS.md` and what it pulls in steer the assistant of everyone in dev, so the others in the group read them and don't change them (Guides in private and group folders, above).
+**Guides**: a group's guides are its space's owners' (`GuideRefused`): `dev/AGENTS.md` steers the assistant of everyone in dev, so the others in the group read them and don't change them (Guides in private and group folders, above).
 **Its task lists are kept there too**: a group's lists and their tasks are in `<group>/_tasks/` (A group's lists in `docs/spec/tasks.md`), which a page anywhere can show (`[[tasks: list=dev]]`, to who sees the list).
 A `[[task:…]]` on a group's page counts as its title in search only for a task everyone sees, as on a shared page.
 
@@ -2234,7 +2232,7 @@ The asker sees nothing new by it: the links are text of pages they write, the sp
 Where the copies can't be worked out (something in the way of the uploads' folder there, a file that can't be read), Move to space… says why for that space in place of its question, and it can't be chosen (`ShareTarget.Refused`).
 
 A folder's move asks once for all its pages ("2 pages (notes/a …)"): one sentence for each space its pages leave and the one they enter, each with its own pages and people.
-A sentence of who no longer sees them names the space they leave as well ("…, moved out of the main space: in dev, …"), so pages leaving two spaces for one are told apart; a page the wiki's guide pulls in leaves the guide, said as what it is ("moved out of the wiki's guide, written by admins").
+A sentence of who no longer sees them names the space they leave as well ("…, moved out of the main space: in dev, …").
 The asker writes in both spaces, so they see both lists; to anyone else the question is never put.
 
 **A yes is to the question it answers**: it carries the name and a digest of the question's text (`dev/plans#3fa1c2d4e5f6`, `ConfirmValue`), and the server puts the question again before it moves: one that changed in between (a member list, a page put into the folder) moves nothing and is asked again, so a yes never moves what it wasn't asked about. A yes to one name is none to another.

@@ -63,9 +63,6 @@ func TestPlaceSpacedRelTable(t *testing.T) {
 		if got := ac.PlaceOf(rel); got.Kind != place.OfNoOne {
 			t.Errorf("PlaceOf(%q) = %+v, want no one's", rel, got)
 		}
-		if got := ac.placeApart(rel); got.Kind != place.OfNoOne {
-			t.Errorf("placeApart(%q) = %+v, want no one's", rel, got)
-		}
 	}
 	// Without its file (or with one that can't be read) a private space
 	// is no one's, never its user's personal space.

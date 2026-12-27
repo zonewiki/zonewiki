@@ -43,9 +43,8 @@ import (
 // pages goes where another of its pages is (a chain, a swap) is refused
 // as a page there already: a new name is never a page there.
 //
-// GuidePullsRefused is asked once of everything the move writes, here
-// and in the other places, before anything; then first and the other
-// users' drafts of what it writes (othersFirst). Once the landing holds,
+// Before anything is written, first and the other
+// users' drafts of what it writes are done (othersFirst). Once the landing holds,
 // the links of every other place are re-pointed (where every reader sees
 // where the pages went: LinksInto), one landing of Zonewiki's a place,
 // "Re-point links to repointTo", or where repointTo lies in another
@@ -91,11 +90,6 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 	rewrite := pg.taskRewrite(user, moves, into)
 	own, links := m.written()
 	links = append(links, pg.TaskFilesRewritten(into, rewrite)...)
-	over := m.over()
-	if err := pg.GuidePullsRefused(user, over); err != nil {
-		return nil, nil, err
-	}
-	defer func() { pg.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
 	var unasked []string
 	others, firstErr := pg.othersFirst(ph, user, first, own, links, &unasked), error(nil)
 	mine, failed, old, err := pg.landMove(ph, user, m, plan, to, rewrite, message, func() error { firstErr = others(); return firstErr }, pg.moveSequence(pairs, across), across.oldName())
@@ -352,20 +346,6 @@ type moveFiles struct {
 	dests         map[string]string
 }
 
-// over: the texts the files of m hold once the move is made, nil for one
-// taken away (a moved page's old file), for the guide's pulls: a page
-// moved as it is holds the text its read found (movedText), read once.
-func (m moveFiles) over() map[string]*string {
-	over := map[string]*string{}
-	for _, k := range m.kept {
-		over[k[0]], over[k[1]] = nil, m.keptText[k[1]]
-	}
-	for _, f := range slices.Concat(m.texts, m.theirs) {
-		over[f.Path] = f.Text
-	}
-	return over
-}
-
 // written: the files a move writes of the pages, for othersFirst: those of
 // the mover's landing (own) and of the other places (links).
 func (m moveFiles) written() (own, links []string) {
@@ -453,7 +433,7 @@ func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, p
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	tasks, taskErr := pg.moverTasks(user, to, rewrite)
-	written, landed, err := pg.LandFiles(ph, user, files, shared.FileWrites{First: first, Asked: true, Tasks: tasks, Sequence: seq}, l)
+	written, landed, err := pg.LandFiles(ph, files, shared.FileWrites{First: first, Tasks: tasks, Sequence: seq}, l)
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}

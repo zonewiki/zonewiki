@@ -65,20 +65,9 @@ type Access struct {
 	// the server's and a command's.
 	grantsMu sync.Mutex
 
-	// spacePulls: what the spaces' guides pull in (SpaceGuidesReading: a
-	// walk of the wiki's folders), which CanWrite asks for every page of a
-	// list. Its reading asks PlaceOf, and so wikiPulls, under its lock:
-	// never the other way round.
-	spacePulls keptReading
-
 	// partsSaid: the parts of the wiki that couldn't be listed (ByParts),
 	// as the log has them.
 	partsSaid oplog.Said
-
-	// wikiPulls: what the wiki's guide pulls in (WikiGuideReading: the
-	// guide's files at the top and what they import, no walk), which are
-	// its place: PlaceOf asks for every page of the main space.
-	wikiPulls keptReading
 
 	// wikiRoots: the wiki's folder, its symlinks followed (cfg.Data is so
 	// from the start, but a test may set another), which SafePath finds

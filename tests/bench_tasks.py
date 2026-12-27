@@ -451,7 +451,7 @@ def paged(team, monkeypatch):
     """The team's wiki with pages: SHARED_PAGES for everyone, GROUP_PAGES in
     the folder of each of GROUPS groups (300 words each, of a vocabulary of
     5,000), every user in one group and every fifth in a second, one group
-    made of three others, and a guide that pulls a page in."""
+    made of three others, and a guide."""
     root, users, lists = team
     rng = random.Random(13)
     groups = [f"team{i}" for i in range(GROUPS)]
@@ -468,7 +468,7 @@ def paged(team, monkeypatch):
         (root / layout.space(g)).mkdir()
         for i in range(GROUP_PAGES):
             (root / layout.space(g, f"note{i:03d}.md")).write_text(page(f"{g} note {i}", f"Only for {g}: word{g}."), encoding="utf-8")
-    write_page(root, layout.page(layout.MAIN, "AGENTS"), "# Guide\n\n@area00/page0000.md\n")
+    write_page(root, layout.page(layout.MAIN, "AGENTS"), "# Guide\n")
     commit_wiki(root, "The bench's pages")
     return root, users, groups, in_groups
 
@@ -484,8 +484,6 @@ BUDGETS.update({
     # per viewer, eight of them kept: 118 ms in turn, 559 at once.)
     f"a search, {SEARCHERS} people in turn (ms)": 150,          # 41
     f"{SEARCHERS} people searching at once, p95 (ms)": 250,     # 42
-    # A page's view asks whether its reader may change it, which walks the
-    # wiki's guides at most once a second (SpaceGuidesReading): it doesn't show.
     "a page beside them, p95 (ms)": 80,                         # 37
     "a page beside them, slowest (ms)": 250,                    # 39
     "the server's memory with pages (MB)": 500,                 # 306
@@ -545,8 +543,7 @@ def test_pages_and_groups_at_a_teams_size(paged, client):
     got[f"a search, {len(people)} people in turn, slowest (ms)"] = max(times)
 
     # At once: everyone searches twice a second (as someone who types), for
-    # ten seconds, while one of them opens pages: a page's view asks whether
-    # its reader may change it, which walks the wiki's guides once a second.
+    # ten seconds, while one of them opens pages.
     times, views, failed, stop = [], [], [], time.monotonic() + 10
     lock = threading.Lock()
 

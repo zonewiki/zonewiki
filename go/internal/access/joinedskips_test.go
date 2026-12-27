@@ -73,21 +73,3 @@ func TestSeenPagesStrictReadsAWrappedSkip(t *testing.T) {
 		})
 	}
 }
-
-// The space guides' reading takes a Skipped the router wrapped as the
-// folder it names: that user's place unread, another space read.
-func TestGuideReadingKeepsAWrappedSkip(t *testing.T) {
-	accessOnDiskOnly(t, "a folder that can't be listed only a disk has")
-	if !modetest.FolderModeHolds(t) {
-		t.Skip("root lists any folder")
-	}
-	ac, _ := configAccess(t, storetest.EntriesUser("bob", "")+storetest.EntriesUser("carol", ""))
-	writeSpace(t, ac, "garden", "members = carol:owns\n")
-	joinedSkipsIn(t, ac, "garden", []string{"x"}, "", "")
-	joinedSkipsIn(t, ac, "~/bob/home", []string{"p", "d/x"}, "", "d")
-	garden, bobs := ac.PlaceOf("garden/x"), ac.PlaceOf("~/bob/home/x")
-	g := ac.spaceGuidesReading()
-	if !g.unread(bobs) || g.unread(garden) {
-		t.Errorf("a wrapped skip of bob's folder: bob's unread %v, garden's unread %v", g.unread(bobs), g.unread(garden))
-	}
-}

@@ -32,26 +32,22 @@ func TestOnSQLiteAPagesChangeIsUndone(t *testing.T) {
 }
 
 // pageWritesMovesGarden: pageWritesWiki with bob's page spaces/garden/p,
-// alice's private page home, and garden's guide pulling in its page new
-// (not there yet), which bob, who writes the space but not its guides,
-// may not make.
+// and alice's private page home.
 func pageWritesMovesGarden(t *testing.T) (cn *Content, fail *bool) {
 	t.Helper()
 	cn, fail, _ = pageWritesWiki(t)
 	accesstest.LandEdit(t, cn.Access, "bob", layouttest.Space("garden", "p.md"), "# P\n", false)
-	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Space("garden", "AGENTS.md"), "# Guide\n\n@new.md\n", false)
 	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Own("alice", "home.md"), "# Home\n", false)
-	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), layouttest.Space("garden", "AGENTS.md"))})
 	return cn, fail
 }
 
 // On SQLite a change is not undone by who can't write its page: vera, a
-// viewer, nor bob on a page garden's guide pulls in.
+// viewer, nor bob, who writes in garden but not its guide.
 func TestOnSQLiteAnUndoByWhoCantWriteThePageIsRefused(t *testing.T) {
 	cn, _ := pageWritesMovesGarden(t)
-	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Space("garden", "new.md"), "# New\n\nOne.\n", false)
-	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Space("garden", "new.md"), "# New\n\nTwo.\n", false)
-	log, err := cn.GitLog(filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "new.md")), 1)
+	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Space("garden", "AGENTS.md"), "# Guide\n\nOne.\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Space("garden", "AGENTS.md"), "# Guide\n\nTwo.\n", false)
+	log, err := cn.GitLog(filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "AGENTS.md")), 1)
 	if err != nil || len(log) != 1 {
 		t.Fatalf("%d versions (%v)", len(log), err)
 	}
@@ -61,7 +57,7 @@ func TestOnSQLiteAnUndoByWhoCantWriteThePageIsRefused(t *testing.T) {
 			t.Errorf("%s's undo: not refused", who)
 		}
 	}
-	if got := accesstest.PageIfThere(t, cn.Access, layouttest.Space("garden", "new")); got != "# New\n\nTwo.\n" {
+	if got := accesstest.PageIfThere(t, cn.Access, layouttest.Space("garden", "AGENTS")); got != "# Guide\n\nTwo.\n" {
 		t.Errorf("the page after the refused undos: %q", got)
 	}
 }

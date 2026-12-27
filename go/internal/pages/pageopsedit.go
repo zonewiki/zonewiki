@@ -67,7 +67,7 @@ func (pg *Pages) landPage(ph shared.PagesHeld, user access.Asker, slug string, p
 
 // landPageAs: landPage as the landing l.
 func (pg *Pages) landPageAs(ph shared.PagesHeld, user access.Asker, slug string, page shared.FileLand, before shared.FileWrites, l store.Landing, door writeDoor) (placed storage.Stamp, err error) {
-	_, landed, err := pg.LandFiles(ph, user, []shared.FileLand{page}, before, l)
+	_, landed, err := pg.LandFiles(ph, []shared.FileLand{page}, before, l)
 	if pg.ChangedMeanwhile(err) {
 		return placed, pg.changedRefusal([]PageWrite{{Slug: slug, IsNew: page.At.IsZero()}}, []shared.FileLand{page}, door)
 	}
@@ -336,7 +336,6 @@ type PagesWrite struct {
 	files   []shared.FileLand   // other files written in the same landing, each new (an import's uploads)
 	quiet   bool                // who the pages name is told nothing (news's mentions.go): an import's text was written elsewhere
 	door    writeDoor           // who is told of a page changed meanwhile (changedRefusal's words)
-	asked   bool                // GuidePullsRefused was asked by the caller, of every state its writes leave (FileWrites.Asked)
 }
 
 // WritePagesOp writes pages, each new or there already, in one commit:
@@ -387,7 +386,7 @@ func (pg *Pages) WritePagesOp(ph shared.PagesHeld, user access.Asker, w PagesWri
 		}
 		return err
 	}
-	written, _, err := pg.LandFiles(ph, user, append(slices.Clip(files), w.files...), shared.FileWrites{First: keep, Asked: w.asked}, store.Landing{User: user.Name, Message: w.Message, Quiet: w.quiet})
+	written, _, err := pg.LandFiles(ph, append(slices.Clip(files), w.files...), shared.FileWrites{First: keep}, store.Landing{User: user.Name, Message: w.Message, Quiet: w.quiet})
 	for i, p := range w.Pages {
 		if p.IsNew && slices.Contains(written, paths[i]) {
 			pg.Added(int64(len(p.Text)))
@@ -500,11 +499,7 @@ const (
 // holds: a conflict's Reload theirs), is committed as user's and the page
 // put back as it is, so what was typed is in the page's history and not
 // lost: two commits, "Set aside an edit of <slug>" and "Reload <slug>".
-// What the page held that was never in git is committed first. Both
-// writes are asked as one, before the first (GuidePullsRefused, of each
-// text against the page as it is now), so a refusal leaves nothing
-// committed, and putting back what the page held is never refused for the
-// text set aside before it. A commit that fails stops it there: putting
+// What the page held that was never in git is committed first. A commit that fails stops it there: putting
 // theirs back would lose the text. The first write rests on the read of
 // theirs (s, EditorRead; where s has no stamp, the page as WritablePage
 // found it), the second on the page as the first left it: a hand edit
@@ -524,11 +519,6 @@ func (pg *Pages) SetAsideOp(ph shared.PagesHeld, user access.Asker, s *EditorSav
 	if err != nil {
 		return err
 	}
-	for _, text := range []*string{&mine, &theirs} {
-		if err := pg.GuidePullsRefused(user, map[string]*string{file: text}); err != nil {
-			return err
-		}
-	}
 	at := s.at
 	if at.IsZero() {
 		if at, err = pg.PageStamp(slug); err != nil {
@@ -540,10 +530,10 @@ func (pg *Pages) SetAsideOp(ph shared.PagesHeld, user access.Asker, s *EditorSav
 		return err
 	}
 	aside := store.Landing{User: user.Name, Message: commitwords.PageSetAside.Say(slug), Keep: true} // theirs is written over it
-	if at, err = pg.landPageAs(ph, user, slug, shared.FileLand{Path: file, Text: &mine, At: at}, shared.FileWrites{First: keep, Asked: true}, aside, doorBrowser); err != nil {
+	if at, err = pg.landPageAs(ph, user, slug, shared.FileLand{Path: file, Text: &mine, At: at}, shared.FileWrites{First: keep}, aside, doorBrowser); err != nil {
 		return err
 	}
-	_, _, err = pg.LandFiles(ph, user, []shared.FileLand{{Path: file, Text: &theirs, At: at}}, shared.FileWrites{Asked: true}, store.Landing{User: user.Name, Message: commitwords.PageReloaded.Say(slug)})
+	_, _, err = pg.LandFiles(ph, []shared.FileLand{{Path: file, Text: &theirs, At: at}}, shared.FileWrites{}, store.Landing{User: user.Name, Message: commitwords.PageReloaded.Say(slug)})
 	switch {
 	case pg.ChangedMeanwhile(err):
 		return refusal.RefuseAs(refusal.RefusedConflict, msgPageSetAsideNotReloaded, slug)
@@ -854,7 +844,7 @@ func (pg *Pages) writeDraft(ph shared.PagesHeld, user access.Asker, s *EditorSav
 	if current != nil && *current == text {
 		return pg.sameTextDraft(ph, slug, path, l, others)
 	}
-	written, _, err := pg.LandFiles(ph, user, []shared.FileLand{{Path: path, Text: &text, At: s.at}}, shared.FileWrites{First: others}, l)
+	written, _, err := pg.LandFiles(ph, []shared.FileLand{{Path: path, Text: &text, At: s.at}}, shared.FileWrites{First: others}, l)
 	if current == nil && (err == nil || pagefiles.WrittenAnyway(err)) {
 		pg.Added(int64(len(text)))
 	}
@@ -974,7 +964,7 @@ func (pg *Pages) ChangePageOp(ph shared.PagesHeld, user access.Asker, slug, acti
 			return old, "", kept, err
 		}
 		page := shared.FileLand{Path: file, Text: &text, At: at}
-		_, _, err = pg.LandFiles(ph, user, []shared.FileLand{page}, shared.FileWrites{First: keep}, store.Landing{User: user.Name, Message: commitwords.Subject(action+" "+slug) + suffix})
+		_, _, err = pg.LandFiles(ph, []shared.FileLand{page}, shared.FileWrites{First: keep}, store.Landing{User: user.Name, Message: commitwords.Subject(action+" "+slug) + suffix})
 		switch {
 		case !pg.ChangedMeanwhile(err):
 			return old, text, kept, err

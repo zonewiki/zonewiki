@@ -757,13 +757,14 @@ func spacesGitOpsWiki(t *testing.T) *spacesTestWiki {
 }
 
 // Taking everyone out of the main space says how many pages go dark for
-// who loses it (its shared pages; a made space's and a personal one's
-// aren't its), as well as who.
+// who loses it (its shared pages; a made space's, a personal one's
+// and the wiki's guide, which every user still reads, aren't its), as well
+// as who.
 func TestTakingEveryoneOutOfTheMainSpaceSaysHowManyPages(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
 	spacesWriteSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	for _, rel := range []string{"main/index.md", "main/notes/a.md", "main/notes/b.md", layouttest.Own("bob", "mine.md")} {
+	for _, rel := range []string{"main/index.md", "main/notes/a.md", "main/notes/b.md", "main/wiki-guide.md", "main/AGENTS.md", layouttest.Own("bob", "mine.md")} {
 		spacesWriteTestPage(t, wk, rel)
 	}
 	var ask *shared.AskError
@@ -789,36 +790,6 @@ func TestTakingEveryoneOutOfTheMainSpaceSaysHowManyPages(t *testing.T) {
 	// A made space's question stays as it was.
 	err = wk.formSaved(access.AsUser("alice"), "garden", entries(t, wk, "alice:owns"), "")
 	if !errors.As(err, &ask) || strings.ContainsAny(ask.Text(), "0123456789") {
-		t.Fatalf("%v", err)
-	}
-}
-
-// The wiki's guide pulls in pages of the main space, which a line it holds
-// already keeps readable by every user however the main space is narrowed:
-// narrowing it says how many of its pages that is, apart from those that
-// go dark. A question that takes no one out says nothing of it.
-func TestNarrowingTheMainSpaceSaysWhatTheGuideKeepsRead(t *testing.T) {
-	t.Parallel()
-	wk := spacesOpsWiki(t)
-	spacesWriteSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	for _, rel := range []string{"main/index.md", "main/notes/a.md", "main/notes/b.md", "main/notes/style.md", "main/notes/terms.md"} {
-		spacesWriteTestPage(t, wk, rel)
-	}
-	spacesByHand(t, wk, "main/wiki-guide.md", "# Guide\n\n@notes/style.md\n@notes/terms.md\n@notes/none.md\n")
-	spacesByHand(t, wk, "main/AGENTS.md", "@wiki-guide.md\n")
-	var ask *shared.AskError
-	keeps := "The wiki's guide pulls in 2 more of its pages, which every user still reads."
-	err := wk.formSaved(access.AsUser("dana"), place.MainSpaceFile, entries(t, wk, "admins:owns"), "")
-	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "its 3 pages") || !strings.Contains(ask.Text(), keeps) {
-		t.Fatalf("%v", err)
-	}
-	err = wk.formSaved(access.AsUser("dana"), place.MainSpaceFile, entries(t, wk, "admins:owns, frank, alice"), "")
-	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "its 3 pages") || !strings.Contains(ask.Text(), keeps) {
-		t.Fatalf("%v", err)
-	}
-	spacesWriteSpace(t, wk, place.MainSpaceFile, "members = frank:owns\n")
-	err = wk.formSaved(access.AsUser("frank"), place.MainSpaceFile, entries(t, wk, "frank:owns, alice"), "")
-	if !errors.As(err, &ask) || strings.Contains(ask.Text(), "guide") {
 		t.Fatalf("%v", err)
 	}
 }

@@ -16,11 +16,8 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/place"
-	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store/storetest"
 )
 
 // replaceStoresMessage: the message every test's replace lands with, as
@@ -178,59 +175,6 @@ func TestReplaceAcrossStoresSecondFailingSaysFirstLanded(t *testing.T) {
 	}
 	if log := movedLinksSaidLog(t, pg, "main"); log != before["main"] {
 		t.Errorf("main got a commit:\n%s", log)
-	}
-}
-
-// A replace over several stores (dana, admin outside main, owning ops)
-// whose text would make main's wiki guide pull in main/diary, a page
-// dana doesn't see, is refused before any store lands: the landings
-// don't ask the guide's pull again, so the check before them is the only
-// one (replaceChecks).
-func TestReplaceAcrossStoresRefusesAGuidePullingInAnUnseenPage(t *testing.T) {
-	pg, _ := configContent(t, storetest.EntriesUser("owner", "")+storetest.EntriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
-	for rel, text := range map[string]string{"main/wiki-guide.md": "# Guide\n\nfoo\n", "main/diary.md": "# Diary\n\nsecret\n", "ops/p.md": "# P\n\nfoo\n"} {
-		p := filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
-	}
-	pg.SplitStores([]storage.StoreKey{"main", "ops"})
-	storetest.GitOn(t, pg.Store)
-	accesstest.WriteSpace(t, pg.Access, place.MainSpaceFile, "members = owner:owns\n")
-	accesstest.WriteSpace(t, pg.Access, "ops", "members = dana:owns\n")
-	before := map[storage.StoreKey]string{}
-	for _, key := range []storage.StoreKey{"main", "ops"} {
-		before[key] = movedAcrossHead(t, pg, key)
-	}
-	var writes []PageNewText
-	for _, slug := range []string{"main/wiki-guide", "ops/p"} {
-		at, err := pg.PageStamp(slug)
-		if err != nil {
-			t.Fatal(err)
-		}
-		writes = append(writes, PageNewText{Slug: slug, Text: strings.ReplaceAll(accesstest.Text(pg.Access, slug+".md"), "foo", "@diary.md"), At: at})
-	}
-	r, err := pg.ReplacePagesOp(sharedtest.HoldPages(t, pg), access.AsUser("dana"), writes, replaceStoresMessage, "pages before replacing foo")
-	if err == nil || r.Stores != 0 {
-		t.Errorf("landed in %d stores, told %v: the guide pulls in main/diary for dana", r.Stores, err)
-	}
-	if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedNotFound {
-		t.Errorf("told %v, want a not-found refusal", err)
-	} else if text := re.Text(); !strings.Contains(text, `No page "main/diary"`) || strings.Contains(text, "secret") {
-		t.Errorf("refusal says %q, want No page \"main/diary\" and nothing of its text", text)
-	}
-	for _, key := range []storage.StoreKey{"main", "ops"} {
-		if head := movedAcrossHead(t, pg, key); head != before[key] {
-			t.Errorf("%s got a commit: %q", key, head)
-		}
-	}
-	for _, rel := range []string{"main/wiki-guide.md", "ops/p.md"} {
-		if got := accesstest.Text(pg.Access, rel); strings.Contains(got, "@diary.md") {
-			t.Errorf("%s was written: %q", rel, got)
-		}
 	}
 }
 

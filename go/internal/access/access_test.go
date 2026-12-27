@@ -999,42 +999,6 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 	}
 }
 
-// A guide pulls in only pages of its own place, and only a guide someone
-// sees does: one no one sees (a user's folder of no user, a page in
-// spaces/ itself) steers no assistant, and a
-// space's guide (a made space's, a personal one's) pulls in nothing of the
-// main space, so what they name there stays every editor's to write. A
-// guide of the main space's folder (private/<user>/ and groups/<group>/,
-// where 0.7 kept a user's and a group's pages, too) makes what it pulls in
-// there its owners'.
-func TestOnlyAGuideOthersFollowMakesPagesAnAdmins(t *testing.T) {
-	t.Parallel()
-	const pull = "# Guide\n\n@%snotes/%s.md\n"
-	ac := testAccess(t, map[string]string{
-		"main/notes/a": "# A\n", "main/notes/b": "# B\n", "main/notes/c": "# C\n", "main/notes/d": "# D\n", "main/notes/e": "# E\n",
-		"main/notes/f": "# F\n", "main/notes/g": "# G\n", "main/notes/h": "# H\n",
-		"main/private/alice/AGENTS": fmt.Sprintf(pull, "../../", "a"), "main/groups/dev/CLAUDE": fmt.Sprintf(pull, "../../", "b"),
-		"~/alice/home/AGENTS":       fmt.Sprintf(pull, "../../../main/", "d"),
-		"main/Private/alice/AGENTS": fmt.Sprintf(pull, "../../", "h"),
-		"dev/AGENTS":                fmt.Sprintf(pull, "../main/", "f"), "main/team/x/AGENTS": fmt.Sprintf(pull, "../../", "g"),
-	})
-	// Guides in no store's folder: a user's of no user, a folder at the top
-	// no space is, and the top itself.
-	_ = os.MkdirAll(filepath.Join(ac.Cfg.Data, "~", "ghost", "home"), 0o777)
-	_ = os.WriteFile(filepath.Join(ac.Cfg.Data, "~", "ghost", "home", "AGENTS.md"), []byte(fmt.Sprintf(pull, "../../../main/", "c")), 0o666)
-	_ = os.MkdirAll(filepath.Join(ac.Cfg.Data, "Not_A_Group"), 0o777)
-	_ = os.WriteFile(filepath.Join(ac.Cfg.Data, "Not_A_Group", "AGENTS.md"), []byte(fmt.Sprintf(pull, "../main/", "e")), 0o666)
-	_ = os.WriteFile(filepath.Join(ac.Cfg.Data, "AGENTS.md"), []byte(fmt.Sprintf(pull, "main/", "e")), 0o666)
-	withGroups(t, ac, nil, "alice:dev", "bob")
-	bob := AsUser("bob")
-	for slug, want := range map[string]bool{"main/notes/a": false, "main/notes/b": false, "main/notes/c": true, "main/notes/d": true, "main/notes/e": true,
-		"main/notes/h": false, "main/notes/f": true, "main/notes/g": false} {
-		if got := ac.CanWrite(bob, slug); got != want {
-			t.Errorf("bob writes %s: %v, want %v", slug, got, want)
-		}
-	}
-}
-
 // What git holds in main's private/ and groups/, where Zonewiki 0.7
 // kept a user's and a group's pages, is the main space's as any path
 // there: who is in the main space reads it, and its names in a commit's

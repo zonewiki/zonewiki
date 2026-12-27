@@ -106,7 +106,7 @@ func (pg *Pages) landUpload(ph shared.PagesHeld, user access.Asker, owner place.
 		return err
 	}
 	file := shared.FileLand{Path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(rel)), Body: body, Size: size, At: seen.At}
-	written, _, err := pg.LandFiles(ph, user, []shared.FileLand{file}, shared.FileWrites{}, store.Landing{User: user.Name, Message: commitwords.FileUploaded.Say(name) + via})
+	written, _, err := pg.LandFiles(ph, []shared.FileLand{file}, shared.FileWrites{}, store.Landing{User: user.Name, Message: commitwords.FileUploaded.Say(name) + via})
 	if len(written) > 0 {
 		pg.Added(added)
 	}

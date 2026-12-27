@@ -291,19 +291,6 @@ func TestSeersAmongAPlacesPeople(t *testing.T) {
 	}
 }
 
-// A guide reading reads a start's lines and a file's pulled in before the
-// last step; not one at the last step, nor one it never reached.
-func TestAGuideReadingReadsUpToTheLastStep(t *testing.T) {
-	t.Parallel()
-	r := GuideReading{starts: map[string]bool{"/w/wiki-guide.md": true},
-		steps: map[string]int{"/w/a.md": 0, "/w/b.md": ImportDepth - 1, "/w/c.md": ImportDepth}}
-	for file, want := range map[string]bool{"/w/wiki-guide.md": true, "/w/a.md": true, "/w/b.md": true, "/w/c.md": false, "/w/d.md": false} {
-		if got := r.Reads(file); got != want {
-			t.Errorf("%s: %v, want %v", file, got, want)
-		}
-	}
-}
-
 // What a list's space is said as: the main space by its title (and, in
 // full, who is in it), a space by its label (its title and name) and its
 // list, a private list

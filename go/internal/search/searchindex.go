@@ -347,9 +347,8 @@ func (p *PlaceDocs) prepare(sr *Search) {
 func MaxChanges(n int) int { return max(32, n/50) }
 
 // placesKey: what the docs' places (PlaceOfDoc) are read from besides the
-// docs: which users there are, the spaces' files as read (spaceBook.key),
-// and the pages the wiki's guide pulls in (WikiGuidePulls), so that a
-// settings reload, a space file's change or a line of the guide splits the
+// docs: which users there are and the spaces' files as read (spaceBook.key),
+// so that a settings reload or a space file's change splits the
 // docs again though none changed. No settings yet: "", which the first
 // load changes.
 func (sr *Search) placesKey() string {
@@ -357,8 +356,7 @@ func (sr *Search) placesKey() string {
 	if s == nil {
 		return ""
 	}
-	return "users:" + strings.Join(tasksyntax.SortedKeys(s.Users), ",") + "\x00spaces:" + s.Spaces().Key() +
-		"\x00guide:" + strings.Join(tasksyntax.SortedKeys(sr.WikiGuidePulls()), ",")
+	return "users:" + strings.Join(tasksyntax.SortedKeys(s.Users), ",") + "\x00spaces:" + s.Spaces().Key()
 }
 
 // Get: the index rq searches (nil: Zonewiki itself, over everything): that

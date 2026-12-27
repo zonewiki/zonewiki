@@ -155,7 +155,7 @@ It is how a space's pages are found without a search or a link: its table of con
   That the parameter is there does tell something: that the folder's pages came from somebody's private space, all of them at once.
   So the script takes it out of the address once the line is said; without JavaScript it stays until the next click, and a link copied before that has it.
   Where the target is in no space offered (one they no longer write in, no folder in the main space), the dialog says the refusal and holds what it opens with, never no space chosen.
-  A page of the folder the asker sees but doesn't find in it (in sharing mode one not for sharing, a page the wiki's guide pulls in) moves with it, as it does for the assistant, and the question may name it as it names it to the assistant.
+  A page of the folder the asker sees but doesn't find in it (in sharing mode one not for sharing) moves with it, as it does for the assistant, and the question may name it as it names it to the assistant.
 
 Who sees what is the page list's rule, read from the same list the search modal reads (`ListFolder` over `PageFiles`, no store of its own):
 each page through `HiddenPage` (a page of a space the asker isn't in, the wiki's guide to who isn't in the main space, and in sharing mode a page not for sharing), and only the pages of the space whose folder holds the folder.

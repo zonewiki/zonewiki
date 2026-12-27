@@ -17,7 +17,7 @@ import (
 // to page's check and by the append itself, with nothing written.
 func TestANotesHeadingWithALineBreakIsRefused(t *testing.T) {
 	t.Parallel()
-	cn := pullsWiki(t, true, map[string]string{layouttest.Space("ops", "t.md"): "# T\n"})
+	cn := opsWiki(t, true, map[string]string{layouttest.Space("ops", "t.md"): "# T\n"})
 	ph := sharedtest.HoldPages(t, cn)
 	dana := access.AsUser("dana")
 	for i, br := range lineBreaks {
@@ -53,7 +53,7 @@ func TestANotesHeadingWithALineBreakIsRefused(t *testing.T) {
 // break is refused, by either door (the form's title, the tool's name).
 func TestANotesTitleWithALineBreakIsRefused(t *testing.T) {
 	t.Parallel()
-	cn := pullsWiki(t, false, map[string]string{})
+	cn := opsWiki(t, false, map[string]string{})
 	ph := sharedtest.HoldPages(t, cn)
 	for _, br := range lineBreaks {
 		slug, err := cn.CreateQuicknote(ph, access.AsUser("dana"), "Idea"+br+"@other.md", nil, "")

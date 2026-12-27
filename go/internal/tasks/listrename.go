@@ -12,7 +12,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"maps"
 	"path/filepath"
 	"slices"
 	"zonewiki/internal/access"
@@ -376,11 +375,10 @@ func (tk *Tasks) ApplyListRename(ph shared.PagesHeld, user access.Asker, plan *l
 		return nil, err
 	}
 	l, name := plan.l, plan.name
-	regs, over, err := tk.listPlanAsked(user, plan)
+	regs, err := tk.listPlanAsked(plan)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { tk.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
 	own, theirs, err := tk.renameApart(user, plan, regs)
 	if err != nil {
 		return nil, err
@@ -403,26 +401,14 @@ func (tk *Tasks) ApplyListRename(ph shared.PagesHeld, user access.Asker, plan *l
 // listPlanAsked: what a list's rename or move asks and pends before
 // anything lands, nothing written: its door's checks, with the pages it
 // changes as far as user sees them (plan.check: an assistant's guides),
-// the registries pended (pendRegistries: their paths), the guide's pulls
-// asked once of every page of the plan, every place (over: the pages'
-// texts, whose guide readings the caller forgets once it landed).
-func (tk *Tasks) listPlanAsked(user access.Asker, plan *listRenamePlan) (regs []string, over map[string]*string, err error) {
+// then the registries pended (pendRegistries: their paths).
+func (tk *Tasks) listPlanAsked(plan *listRenamePlan) (regs []string, err error) {
 	for _, ok := range plan.check {
 		if err := ok(plan.Done.Pages); err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 	}
-	if regs, err = plan.pendRegistries(tk); err != nil {
-		return nil, nil, err
-	}
-	over = map[string]*string{}
-	for i := range plan.Pages {
-		over[plan.Pages[i].Path] = &plan.Pages[i].Text
-	}
-	if err := tk.GuidePullsRefused(user, over); err != nil {
-		return nil, nil, err
-	}
-	return regs, over, nil
+	return plan.pendRegistries(tk)
 }
 
 // follows: what the plan does to a task of owner o that it reads where
@@ -581,7 +567,7 @@ func (tk *Tasks) landListPlace(ph shared.PagesHeld, user access.Asker, plan *lis
 		files = append(files, shared.FileLand{Path: f.Path, Text: f.Text, At: own.At[f.Path]})
 	}
 	keep := func() error { return tk.keepListPages(ph, user, plan, own, theirs) }
-	_, landed, err := tk.LandFiles(ph, user, files, shared.FileWrites{First: keep, Asked: true, Tasks: tl, Sequence: seq}, store.Landing{User: user.Name, Message: message + suffix, AsksNoRoom: true})
+	_, landed, err := tk.LandFiles(ph, files, shared.FileWrites{First: keep, Tasks: tl, Sequence: seq}, store.Landing{User: user.Name, Message: message + suffix, AsksNoRoom: true})
 	if tl.Settle != nil {
 		tl.Settle(landed.D, cmp.Or(landed.Err, err))
 	}

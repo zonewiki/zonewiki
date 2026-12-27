@@ -714,20 +714,20 @@ def refused_as(slug):
     an admin's, a folder's guide in the main space its owners' (admins:owns)."""
     return ADMINS_ONLY if slug == "main/wiki-guide" else MAIN_OWNERS
 GUIDE_USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "bob-token")}
-GUIDES = ["main/wiki-guide", "main/tickets/AGENTS", "main/tickets/style", "main/tickets/deep/claude"]
+GUIDES = ["main/wiki-guide", "main/tickets/AGENTS", "main/tickets/deep/claude"]
 
 
 @pytest.fixture()
 def guides(client, git_wiki_dir, monkeypatch):
-    """The wiki's guide, a folder's (which pulls in a page there and one
-    not there yet), a deeper one, and one in bob's private folder; alice an
+    """The wiki's guide, a folder's (a line of which names a page there), a
+    deeper one, and one in bob's private folder; alice an
     admin, bob an editor, signed in."""
     monkeypatch.setattr(settings, "USERS", dict(GUIDE_USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
     wiki = git_wiki_dir
     for slug, text in {"main/wiki-guide": "# Guide\n\nkeep it short\n", "main/plans": "# Plans\n\nkeep it short\n",
-                       "main/tickets/AGENTS": "# Tickets\n\n@style.md\n@later.md\n\nkeep it short\n",
-                       "main/tickets/style": "# Style\n\nkeep it short\n", "main/tickets/t1": "# T1\n\nkeep it short\n",
+                       "main/tickets/AGENTS": "# Tickets\n\n@t1.md\n\nkeep it short\n",
+                       "main/tickets/t1": "# T1\n\nkeep it short\n",
                        "main/tickets/deep/claude": "# Deep\n", layout.own("bob", "AGENTS"): "# Bob's own\n"}.items():
         write_page(wiki, slug, text)
     git(wiki / layout.MAIN, "add", "-A")
@@ -764,7 +764,7 @@ class TestGuidesAreAnAdmins:
 
     def test_an_editor_makes_no_guide(self, client, guides):
         before = shared_state(guides)
-        for slug in ("main/notes/AGENTS", "main/notes/claude", "main/tickets/later"):   # later: a guide pulls it in
+        for slug in ("main/notes/AGENTS", "main/notes/claude"):
             assert client.post(f"/api/save/{slug}", data={"content": "# Mine\n"}, headers=HOST).status_code == 403
             assert client.get(f"/edit/{slug}", headers=HOST).status_code == 403
             assert MAIN_OWNERS in mcp(client, "write_page", token="bob-token", slug=slug, content="# Mine\n")
@@ -781,7 +781,7 @@ class TestGuidesAreAnAdmins:
         ids = json.loads(re.search(r"guides set to (\[.*?\])", refusal).group(1))
         out = mcp(client, "replace_in_pages", guides=ids, **args)
         assert "plans" in out and "tickets/t1" in out
-        for slug in GUIDES[:3]:
+        for slug in GUIDES[:2]:
             assert "keep it short" in (guides / f"{slug}.md").read_text(), slug
         assert "write a lot" in (guides / "main/plans.md").read_text()
 

@@ -461,8 +461,7 @@ func (sh *Shared) memberFacts(places ...place.Place) string {
 
 // crossingQuestion: MoveQuestion's sentence of the pages (A–Z) that leave
 // the space from for the space to. A sentence of who loses them names the
-// space they leave too, so a folder's pages that leave several spaces for
-// one are told apart.
+// space they leave too.
 func (sh *Shared) crossingQuestion(from, to place.Place, pages []string) said {
 	left, _, _ := sh.SpaceWords(from)
 	if len(pages) > 1 {

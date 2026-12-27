@@ -38,11 +38,6 @@ type FileWrites struct {
 	// written: the text the files held uncommitted kept (keepPending), the
 	// other users' drafts committed (CommitOthersDrafts).
 	First func() error
-	// Asked: the operation Asked GuidePullsRefused itself, of every state
-	// its writes leave, before its first write (SetAsideOp: two writes, two
-	// commits; a move, a list's rename or move: every place's): not Asked
-	// again here, against what a write before it left.
-	Asked bool
 	// Tasks: the task files landed with the files (LandFiles: their
 	// writes first, their stamps, the view held while placed), planned
 	// under the task files' lock (TaskFiles.PlanLocked).
@@ -78,12 +73,8 @@ type FileLand struct {
 
 // LandFiles: the door of the writes the git store places itself
 // (store.Landing's Writes), the one every operation writes the wiki's
-// pages through: asked first, of all files at once, GuidePullsRefused
-// (unless before asked it: one that would have the wiki's guide pull in
-// a page user doesn't see refuses the whole of it, nothing written),
-// then before.first,
-// then l with files as its Writes, in their order, each with its Expect
-// (at), landed in one (LandWrites): all or none, naming the tasks it
+// pages through: before.First first, then l with files as its Writes,
+// in their order, each with its Expect (at), landed in one (LandWrites): all or none, naming the tasks it
 // changes (before.tasks.Touched) in its trailers. written: the files in
 // place, also where the error says they are uncommitted
 // (storage.ErrNotCommitted, which is pagefiles.WrittenAnyway: never
@@ -94,20 +85,15 @@ type FileLand struct {
 // (Touches.In), unless the Sequence says its own. landed: each file written's
 // stamp as placed, what a write after it rests on (SetAsideOp), and the
 // version made.
-func (sh *Shared) LandFiles(ph PagesHeld, user access.Asker, files []FileLand, before FileWrites, l store.Landing) (written []string, landed filesLanded, err error) {
+func (sh *Shared) LandFiles(ph PagesHeld, files []FileLand, before FileWrites, l store.Landing) (written []string, landed filesLanded, err error) {
 	if err := sh.CheckHeld(ph, "LandFiles"); err != nil {
 		return nil, landed, err
 	}
-	over := map[string]*string{} // the texts the pages will hold, nil for one taken away
-	for _, f := range files {
-		if f.Body == nil && f.From == "" { // an upload's bytes are no page a guide pulls in; a move is asked by its caller
-			over[f.Path] = f.Text
+	if before.First != nil {
+		if err := before.First(); err != nil {
+			return nil, landed, err
 		}
 	}
-	if err := sh.beforeWrites(user, before, over); err != nil {
-		return nil, landed, err
-	}
-	defer func() { sh.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
 	paths := map[string]string{} // each file's path by its rel
 	var writes []storage.Write
 	expect := append(slices.Clip(before.Tasks.Expect), l.Expect...)
@@ -245,23 +231,6 @@ type filesLanded struct {
 	Err error
 }
 
-// beforeWrites: what LandFiles does before its first write: the guide's
-// pulls asked of every file it writes (over), unless w asked them, then
-// w.first.
-func (sh *Shared) beforeWrites(user access.Asker, w FileWrites, over map[string]*string) error {
-	if !w.Asked {
-		if err := sh.GuidePullsRefused(user, over); err != nil {
-			return err
-		}
-	}
-	if w.First != nil {
-		if err := w.First(); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 // TheirPlace: what landTheirs, or a list's op (LandApart), lands in one
 // place: its pages, its task files and its registries pending
 // (WriteListsOf).
@@ -305,7 +274,7 @@ func (sh *Shared) LandPlace(ph PagesHeld, p *TheirPlace, at map[string]storage.S
 	for _, f := range p.Pages {
 		files = append(files, FileLand{Path: f.Path, Text: f.Text, At: at[f.Path]})
 	}
-	written, landed, err := sh.LandFiles(ph, access.Asker{}, files, FileWrites{Asked: true, Tasks: tasks}, store.Landing{Message: message, Quiet: true, AsksNoRoom: true})
+	written, landed, err := sh.LandFiles(ph, files, FileWrites{Tasks: tasks}, store.Landing{Message: message, Quiet: true, AsksNoRoom: true})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}

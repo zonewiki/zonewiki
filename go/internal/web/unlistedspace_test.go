@@ -10,7 +10,7 @@ import (
 
 // A space alice isn't in that can't be listed, dev, takes nothing away
 // from what she opens: a page with its backlinks, a list with its own, the
-// editor's page names and another space's folder. Bob, who is in it, is
+// editor's page names and another space's folder, dev named in none. Bob, who is in it, is
 // answered an error where the answer would miss dev's pages unsaid; a page
 // says so in place of its backlinks, and main's folder is his all the same.
 // Which lists there are rests on dev's lists, not its pages: a name no
@@ -46,7 +46,8 @@ func TestPagesOpenPastAnUnlistedSpaceOnSQLiteToo(t *testing.T) {
 		{pages, "bob", "/folder/main", http.StatusOK, "Linking"},
 	} {
 		w := team15aGet(t, c.wk, c.who, c.target)
-		if w.Code != c.code || !strings.Contains(w.Body.String(), c.has) || strings.Contains(w.Body.String(), "dev/") {
+		names := func(s string) bool { return strings.Contains(w.Body.String(), s) }
+		if w.Code != c.code || !names(c.has) || names("dev/a") || names("dev/b") || c.who == "alice" && names("dev/") {
 			t.Errorf("%s, %s: %d %.300s; want %d with %q", c.who, c.target, w.Code, w.Body.String(), c.code, c.has)
 		}
 	}

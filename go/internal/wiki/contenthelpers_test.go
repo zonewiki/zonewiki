@@ -9,7 +9,7 @@ import (
 
 // The helpers of the test files that moved to go/internal/content
 // (5.3-T1) which the wiki's tests still call, copied from there with a
-// *Wiki: guidepulls_test.go, lastchange_test.go, membership_test.go,
+// *Wiki: lastchange_test.go, membership_test.go,
 // storage_test.go, timezone_test.go, usernames_test.go.
 
 // writePageSaying writes a page whose text is what (each change another).

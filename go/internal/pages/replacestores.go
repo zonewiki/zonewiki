@@ -77,8 +77,7 @@ func (pg *Pages) ReplacePagesOp(ph shared.PagesHeld, user access.Asker, pages []
 }
 
 // replaceStores: w's pages as one write per store they lie in (StoreOf
-// of each page's rel), each asked GuidePullsRefused already where there
-// are several (replaceChecks), and the stores' keys in their order. A
+// of each page's rel), and the stores' keys in their order. A
 // page in no store is refused before any lands.
 func (pg *Pages) replaceStores(w PagesWrite) ([]storage.StoreKey, map[storage.StoreKey]PagesWrite, error) {
 	byStore := make(map[storage.StoreKey]PagesWrite) // each w with its store's pages, its message ReplacePagesOp's
@@ -95,30 +94,19 @@ func (pg *Pages) replaceStores(w PagesWrite) ([]storage.StoreKey, map[storage.St
 		g.Pages = append(g.Pages, p)
 		byStore[key] = g
 	}
-	keys := slices.Sorted(maps.Keys(byStore))
-	if len(keys) > 1 {
-		for _, key := range keys {
-			g := byStore[key]
-			g.asked = true
-			byStore[key] = g
-		}
-	}
-	return keys, byStore, nil
+	return slices.Sorted(maps.Keys(byStore)), byStore, nil
 }
 
 // replaceChecks: what refuses w's write in any store, asked of all its
 // pages at once under ph before the first store lands: each page
 // user's to write and there (WritablePage), named once, as it was read
-// (its stamp now At's: else changedRefusal), its text pulling in no
-// page a guide's reader doesn't see (GuidePullsRefused, which the
-// landings then don't ask again). Each landing still checks its own
+// (its stamp now At's: else changedRefusal). Each landing still checks its own
 // again (WritePagesOp): a page changed between is that landing's
 // refusal, and git failing there (its pending pages, its commit) that
 // landing's failure, said by replacedInPart.
 func (pg *Pages) replaceChecks(ph shared.PagesHeld, user access.Asker, w PagesWrite) error {
 	files := make([]shared.FileLand, len(w.Pages))
 	paths := make([]string, len(w.Pages))
-	over := map[string]*string{}
 	for i, p := range w.Pages {
 		f, err := pg.pageToWrite(user, p)
 		if err != nil {
@@ -127,14 +115,14 @@ func (pg *Pages) replaceChecks(ph shared.PagesHeld, user access.Asker, w PagesWr
 		if slices.Contains(paths[:i], f.Path) {
 			return refusal.Refuse(msgPageNamedTwice, p.Slug)
 		}
-		files[i], paths[i], over[f.Path] = f, f.Path, &w.Pages[i].Text
+		files[i], paths[i] = f, f.Path
 	}
 	for i, p := range w.Pages {
 		if at, err := pg.PageStamp(p.Slug); err != nil || at != files[i].At {
 			return pg.changedRefusal(w.Pages, files, w.door)
 		}
 	}
-	return pg.GuidePullsRefused(user, over)
+	return nil
 }
 
 // replacedInPart: ReplacePagesOp's answer where the landing of the store

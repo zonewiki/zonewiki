@@ -61,9 +61,6 @@ func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error
 	if err := pg.pageTaken(newSlug); err != nil {
 		return err
 	}
-	if err := pg.MovePullsRefused(user, map[string]string{slug: newSlug}); err != nil {
-		return err
-	}
 	if err := pg.uploadsRefused(map[string]string{slug: newSlug}); err != nil {
 		return err
 	}
@@ -202,9 +199,6 @@ func (pg *Pages) checkFolderPages(user access.Asker, folder, newFolder, yes stri
 	}
 	if len(taken) > 0 {
 		return nil, refusal.RefuseAs(refusal.RefusedExists, msgFolderMovePagesExist, strings.Join(taken, ", "))
-	}
-	if err := pg.MovePullsRefused(user, moved); err != nil {
-		return nil, err
 	}
 	if err := pg.uploadsRefused(moved); err != nil {
 		return nil, err

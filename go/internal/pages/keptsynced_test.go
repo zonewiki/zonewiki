@@ -144,7 +144,7 @@ func TestAWriteSyncsWhatCommitCommitted(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, _, err = cn.LandFiles(ph, alice, []shared.FileLand{{Path: path, Text: &text, At: at}}, shared.FileWrites{}, store.Landing{User: "alice", Message: "Update p"})
+		_, _, err = cn.LandFiles(ph, []shared.FileLand{{Path: path, Text: &text, At: at}}, shared.FileWrites{}, store.Landing{User: "alice", Message: "Update p"})
 		return err
 	}
 	if err := cn.CommitFile(ph, alice, "main/p.md"); err != nil || len(held) != 0 {

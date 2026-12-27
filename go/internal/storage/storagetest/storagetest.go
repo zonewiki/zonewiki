@@ -414,9 +414,8 @@ func contractStoreBelowTop(t *testing.T, ctx context.Context, make Maker) {
 // namesItsFolders: err, of a listing over in past the unlistable folders
 // below notes/long and only/long, fails as a whole, or is a Skipped whose
 // Folders name, at or below each of them in, a folder it couldn't go
-// into. A Skipped with no Folders means only pages were skipped: access's
-// guides (guides.go keep) would read the places of those folders as
-// read whole.
+// into. A Skipped with no Folders means only pages were skipped: a caller
+// that goes on past those would take the folders for read whole.
 func namesItsFolders(err error, in storage.Scope) bool {
 	var sk *storage.Skipped
 	if !errors.As(err, &sk) {

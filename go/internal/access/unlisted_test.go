@@ -66,10 +66,10 @@ func TestUnlistedIsToldWhoSeesThePartOnSQLiteToo(t *testing.T) {
 	}
 }
 
-// A page the wiki's guide pulls in, by the name of a page made up in the
-// main space's folder, shows its reader no part of it.
+// The wiki's guide, which every user reads, shows its reader no part of
+// the main space it lies in.
 func TestUnlistedIsJudgedByThePartOnSQLiteToo(t *testing.T) {
-	ac := testAccess(t, map[string]string{"main/wiki-guide": "@page.md\n", "main/page": "# P\n", "main/b": "# B\n"})
+	ac := testAccess(t, map[string]string{"main/wiki-guide": "# Guide\n", "main/b": "# B\n"})
 	configAccessTake(t, ac, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", ""))
 	writeSpace(t, ac, "main", "members = alice:owns\n")
 	u, err := ac.ByParts(context.Background(), func(_ storage.Scope, part string) error {
@@ -78,8 +78,8 @@ func TestUnlistedIsJudgedByThePartOnSQLiteToo(t *testing.T) {
 		}
 		return nil
 	})
-	if err != nil || !ac.CanSee(AsUser("bob"), "main/page") || u.SeenBy(AsUser("bob")) || !u.SeenBy(AsUser("alice")) {
-		t.Errorf("%v; bob, who sees main/page alone, told %v; alice %v", err, u.SeenBy(AsUser("bob")), u.SeenBy(AsUser("alice")))
+	if err != nil || !ac.CanSee(AsUser("bob"), "main/wiki-guide") || u.SeenBy(AsUser("bob")) || !u.SeenBy(AsUser("alice")) {
+		t.Errorf("%v; bob, who sees main/wiki-guide alone, told %v; alice %v", err, u.SeenBy(AsUser("bob")), u.SeenBy(AsUser("alice")))
 	}
 }
 

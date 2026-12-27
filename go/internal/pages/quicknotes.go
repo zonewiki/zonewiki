@@ -84,7 +84,7 @@ func (pg *Pages) CreateQuicknote(ph shared.PagesHeld, user access.Asker, title s
 		if err := pg.CheckRoom(int64(len(text))); err != nil {
 			return "", err
 		}
-		written, _, err := pg.LandFiles(ph, user, []shared.FileLand{{Path: path, Text: &text}}, shared.FileWrites{},
+		written, _, err := pg.LandFiles(ph, []shared.FileLand{{Path: path, Text: &text}}, shared.FileWrites{},
 			store.Landing{User: user.Name, Message: commitwords.PageCreated.Say(slug) + suffix})
 		if len(written) > 0 {
 			pg.Added(int64(len(text)))
@@ -225,8 +225,7 @@ type appendPlan struct {
 // appendAsked: what appending the note slug (its file oldPath) to the
 // page target writes (appendPlan), as AppendQuicknote asks; refused
 // where it can't be: no page user may change of that name, the note
-// itself, no heading, one the page has, or a text a guide's pull refuses
-// (GuidePullRefused). Into another place it is the note's move there
+// itself, no heading, or one the page has. Into another place it is the note's move there
 // (appendUploads; asked first, yes as for CheckRename, the question
 // naming the copies and the links the section writes plain, of the very
 // text written), the uploads the section shows copied as Move to wiki's
@@ -270,9 +269,6 @@ func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading, 
 		return appendPlan{}, err
 	}
 	pageText = store.TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
-	if err := pg.GuidePullRefused(user, targetPath, pageText); err != nil {
-		return appendPlan{}, err
-	}
 	return appendPlan{heading: heading, path: targetPath, text: pageText, at: at, noteAt: noteAt, uploads: uploads}, nil
 }
 

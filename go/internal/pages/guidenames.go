@@ -1,7 +1,7 @@
 // Where the guides are, as the store lists them: the guides in a folder
 // (GuidesIn), the folders holding one (GuidedFolders), and a guide's text
 // (GuideText), for what the MCP tools give of them (mcpguides.go); what a
-// guide is, access's guides.go.
+// guide is, access's guidepages.go.
 
 package pages
 

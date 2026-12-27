@@ -70,15 +70,14 @@ func TestSeenPagesStrictAcrossStores(t *testing.T) {
 }
 
 // Where each space is a store, every page of a store whose place user sees is one
-// they find, whatever its name (a page named spaces, a guide, one a guide
-// pulls in): so SeenScope takes each such store whole, with no list of
+// they find, whatever its name (a page named spaces, a guide): so SeenScope takes each such store whole, with no list of
 // pages to leave out.
 func TestSeenStoresHoldOnlyPagesFound(t *testing.T) {
-	names := []string{"page", "spaces", "Spaces", "private", "Groups", "wiki-guide", "AGENTS", "CLAUDE", "index", "main", "dev", "pulled", "a/spaces", "a/AGENTS", "how to/b c"}
+	names := []string{"page", "spaces", "Spaces", "private", "Groups", "wiki-guide", "AGENTS", "CLAUDE", "index", "main", "dev", "a/spaces", "a/AGENTS", "how to/b c"}
 	ac := listingsSpacedAccess(t)
 	for _, key := range listingsSpacedKeys {
 		for _, name := range names {
-			listingsSpacedWrite(t, ac, string(key)+"/"+name+".md", "# P\n\n@pulled.md\n")
+			listingsSpacedWrite(t, ac, string(key)+"/"+name+".md", "# P\n")
 		}
 	}
 	ac.Cfg.Public = store.PublicView

@@ -1727,56 +1727,42 @@ func TestTheSharedPlaceWithoutDocsHasNoIndex(t *testing.T) {
 	sameTasks("a start without it", &search.IndexCache{File: "pages.idx"}, tasks, false, true)
 }
 
-// guideWiki: narrowedMain with the wiki's guide (wiki-guide pulling in
-// notes/style, and a page of the space devs, which it can't), the top's
-// AGENTS.md, a guide of the main space's folder (notes/AGENTS) and pages.
-func guideWiki(t *testing.T) *searchWiki {
-	t.Helper()
-	wk := searchNarrowedMain(t)
-	searchWriteSpace(t, wk, "devs", "members = @dev, frank:owns\n")
-	for rel, text := range map[string]string{
-		"main/wiki-guide.md": "# Guide\n\n@notes/style.md\n@../devs/x.md\n", "main/AGENTS.md": "# Top\n",
-		"main/notes/style.md": "# Style\n", "main/notes/AGENTS.md": "# Notes\n", "main/notes/x.md": "# X\n", layouttest.Space("devs", "x.md"): "# Devs\n",
-	} {
-		p := wk.Cfg.Data + "/" + rel
-		_ = os.MkdirAll(p[:strings.LastIndex(p, "/")], 0o777)
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
-	}
-	return wk
-}
-
 // The search's docs are split by their places anew when what decides a
-// place changes though no doc did: the users, the spaces' files, and the
-// pages the wiki's guide pulls in. A page a line pulls in is searched as
-// the guide's then, and as the main space's once the line is gone.
+// place changes though no doc did: the users and the spaces' files. A page
+// of a private space is searched as no one's once the space's file is gone.
 func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
-	searchOnDiskOnly(t, "what the wiki's guide pulls in is read from the guides' files on disk (access's GuideReading), not yet through the store")
 	t.Parallel()
-	wk := guideWiki(t)
-	docs := wk.PageSearchDocs(nil)
+	wk := searchNarrowedMain(t)
+	searchWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
+	docs := []*search.SearchDoc{{Slug: "~/alice/journal/x"}}
 	var c search.IndexCache
 	placeOf := func() place.Place {
 		c.View(wk.Search, docs, func(search.DocPlace) bool { return true })
 		for p := range c.Places {
-			for _, d := range c.View(wk.Search, docs, func(at search.DocPlace) bool { return at == p }).All() {
-				if d.Slug == "main/notes/x" {
-					return p.Place
-				}
+			for range c.View(wk.Search, docs, func(at search.DocPlace) bool { return at == p }).All() {
+				return p.Place
 			}
 		}
 		return place.Place{Kind: place.OfNoOne}
 	}
-	before := placeOf()
-	guide := "# Guide\n\n@notes/style.md\n@notes/x.md\n"
-	searchByHand(t, wk, "main/wiki-guide.md", &guide)
-	wk.ForgetGuideReadings([]string{filepath.Join(wk.WikiRoot(), "main", "wiki-guide.md")})
-	if pulled := placeOf(); before != place.Everyone() || pulled != (place.Place{Kind: place.OfGuide}) {
-		t.Errorf("main/notes/x, pulled into the guide, is searched in %+v (before: %+v)", pulled, before)
+	if got, want := placeOf(), (place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}); got != want {
+		t.Fatalf("a page of alice's journal is searched in %+v, want %+v", got, want)
 	}
-	// The guide's docs, with the tasks a page of it names too, are read
-	// by the searches of who is in the main space alone.
+	if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "~alice/journal")); err != nil {
+		t.Fatal(err)
+	}
+	wk.TakeSpacesNow()
+	if got := placeOf(); got.Kind != place.OfNoOne {
+		t.Errorf("a page of a private space whose file is gone is searched in %+v, want no one's", got)
+	}
+}
+
+// The wiki's guide's docs, with the tasks a page of it names too, are read
+// by the searches of who is in the main space alone, though every user
+// reads the guide.
+func TestTheGuidesDocsAreSearchedInTheMainSpaceAlone(t *testing.T) {
+	t.Parallel()
+	wk := searchNarrowedMain(t)
 	for _, tasks := range []bool{false, true} {
 		at := search.DocPlace{Place: place.Place{Kind: place.OfGuide}, Tasks: tasks}
 		if at.SeenBy(wk.Search, access.AsUser("bob")) || !at.SeenBy(wk.Search, access.AsUser("alice")) {

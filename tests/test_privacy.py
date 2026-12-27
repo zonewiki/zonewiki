@@ -1099,8 +1099,7 @@ def test_his_writes_count_none_of_her_files(client, wiki):
 def test_guides_in_private_folders_stay_private(client, wiki):
     """A guide in alice's folder, and a shared one importing her diary:
     bob's assistant gets neither her guide nor the diary's text, and hers
-    not the diary's text either, as a guide pulls in only pages of its own
-    place: the line stays as written."""
+    not the diary's text either: the line stays as written."""
     (wiki / layout.own("alice", "CLAUDE.md")).write_text(f"# Alice's rules {SECRET}\n")
     (wiki / "main/notes").mkdir()
     (wiki / "main/notes/AGENTS.md").write_text(f"# Notes guide\n\n@../../{DIARY}.md\n")

@@ -186,28 +186,15 @@ def test_a_spaces_top_is_its_first_folder(client, git_wiki_dir, monkeypatch):
 
 
 def test_a_page_read_but_not_found_leads_to_no_folder(client, git_wiki_dir, monkeypatch):
-    """A page of the main space the wiki's guide pulls in, read by a user
-    outside the narrowed main space, who doesn't find it in a list: its
-    folder crumb is no link to a folder view that answers them 404."""
+    """The wiki's guide, read by a user outside the narrowed main space, who
+    doesn't find it in a list: its folder crumb is no link to a folder view
+    that answers them 404."""
     from tests import test_main_space as M
-    wiki = M.make_wiki(git_wiki_dir, monkeypatch)
-    (wiki / "main/wiki-guide.md").write_text(M.GUIDE + "\n@style/rules.md\n")
-    write_page(wiki, "main/style/rules", "# Rules\n\nShort.\n")
+    M.make_wiki(git_wiki_dir, monkeypatch)
     M.sign_in(client, "bob")
-    body = client.get("/page/main/style/rules", headers=HOST).get_data(as_text=True)
-    assert ">Style<" in body and client.get("/folder/main/style", headers=HOST).status_code == 404
-    assert 'href="/folder/main/style"' not in body
-
-
-def test_new_page_here_whatever_the_guide_pulls_in(client, git_wiki_dir, monkeypatch):
-    """A folder where the wiki's guide pulls in a page x: an editor is
-    offered New page here all the same, a page there being theirs to make."""
-    wiki = G.make_wiki(git_wiki_dir, monkeypatch)
-    (wiki / "main/wiki-guide.md").write_text("# Guide\n\n@recipes/x.md\n")
-    write_page(wiki, "main/recipes/bread", "# Bread\n")
-    G.sign_in(client, "bob")
-    assert 'href="/new?in=main/recipes"' in client.get("/folder/main/recipes", headers=HOST).get_data(as_text=True)
-    assert client.post("/new", data={"slug": "Rye", "in": "main/recipes"}, headers=HOST).status_code == 302
+    resp = client.get("/page/main/wiki-guide", headers=HOST)
+    assert resp.status_code == 200 and client.get("/folder/main", headers=HOST).status_code == 404
+    assert 'href="/folder/main"' not in resp.get_data(as_text=True)
 
 
 def test_a_page_not_made_yet_leads_to_no_empty_folder(client, wiki_dir):

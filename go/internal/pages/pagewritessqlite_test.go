@@ -16,48 +16,45 @@ import (
 	"zonewiki/internal/store"
 )
 
-// A page a space's guide pulls in ("@notes.md") is a guide's page on
-// SQLite as on git: bob, who writes in the space but not its guides, may
-// not change it, make one not there yet, restore, delete or bring back a
+// A folder's AGENTS or CLAUDE is a guide on SQLite as on git: bob, who
+// writes in the space but not its guides, may not change it, make one not there yet, restore, delete or bring back a
 // deleted one; alice, who owns the space, may change it.
-func TestOnSQLiteAGuidesPulledPageIsAGuidePage(t *testing.T) {
+func TestOnSQLiteAGuideIsItsOwnersToWrite(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
-	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Space("garden", "notes.md"), "# Notes\n\nOne.\n", false)
-	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Space("garden", "notes.md"), "# Notes\n\nKept.\n", false)
-	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Space("garden", "gone.md"), "# Gone\n", false)
-	if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Delete gone", Writes: []storage.Write{{Rel: layouttest.Space("garden", "gone.md")}}}); err != nil {
+	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Space("garden", "notes/AGENTS.md"), "# Notes\n\nOne.\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Space("garden", "notes/AGENTS.md"), "# Notes\n\nKept.\n", false)
+	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Space("garden", "gone/CLAUDE.md"), "# Gone\n", false)
+	if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Delete gone", Writes: []storage.Write{{Rel: layouttest.Space("garden", "gone/CLAUDE.md")}}}); err != nil {
 		t.Fatal(err)
 	}
-	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Space("garden", "AGENTS.md"), "# Guide\n\n@notes.md\n@new.md\n@gone.md\n", false)
-	notes, _ := cn.GitLog(filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "notes.md")), 10)
-	gone, _ := cn.GitLog(filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "gone.md")), 1)
+	notes, _ := cn.GitLog(filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "notes/AGENTS.md")), 10)
+	gone, _ := cn.GitLog(filepath.Join(cn.Cfg.Data, layouttest.Space("garden", "gone/CLAUDE.md")), 1)
 	if len(notes) != 2 || len(gone) != 1 {
 		t.Fatalf("versions: notes %d, gone %d", len(notes), len(gone))
 	}
-	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), layouttest.Space("garden", "AGENTS.md"))})
-	if !cn.GuidePage(layouttest.Space("garden", "notes")) {
-		t.Error("the page the guide pulls in isn't a guide page")
+	if !cn.GuidePage(layouttest.Space("garden", "notes/AGENTS")) {
+		t.Error("a folder's AGENTS isn't a guide page")
 	}
-	if cn.CanWrite(access.AsUser("bob"), layouttest.Space("garden", "notes")) || !cn.CanWrite(access.AsUser("alice"), layouttest.Space("garden", "notes")) {
+	if cn.CanWrite(access.AsUser("bob"), layouttest.Space("garden", "notes/AGENTS")) || !cn.CanWrite(access.AsUser("alice"), layouttest.Space("garden", "notes/AGENTS")) {
 		t.Error("bob may write the guide's page, or alice may not")
 	}
-	_, _, _, err := cn.ChangePageOp(ph, access.AsUser("bob"), layouttest.Space("garden", "notes"), "Replace", "", func(string) (string, error) { return "# Notes\n\nBob's.\n", nil })
-	if err == nil || accesstest.PageIfThere(t, cn.Access, layouttest.Space("garden", "notes")) != "# Notes\n\nKept.\n" {
-		t.Errorf("bob's change of the guide's page: %v, %q", err, accesstest.PageIfThere(t, cn.Access, layouttest.Space("garden", "notes")))
+	_, _, _, err := cn.ChangePageOp(ph, access.AsUser("bob"), layouttest.Space("garden", "notes/AGENTS"), "Replace", "", func(string) (string, error) { return "# Notes\n\nBob's.\n", nil })
+	if err == nil || accesstest.PageIfThere(t, cn.Access, layouttest.Space("garden", "notes/AGENTS")) != "# Notes\n\nKept.\n" {
+		t.Errorf("bob's change of the guide's page: %v, %q", err, accesstest.PageIfThere(t, cn.Access, layouttest.Space("garden", "notes/AGENTS")))
 	}
 	bob := access.AsUser("bob")
 	for what, err := range map[string]error{
-		"create":         cn.CreatePageOp(ph, bob, layouttest.Space("garden", "new"), "# New\n", ""),
-		"restore":        pageWritesErr(cn.RestorePageOp(ph, bob, layouttest.Space("garden", "notes"), string(notes[1].Sha.ID), "")),
-		"delete":         pageWritesErr(cn.DeletePageOp(ph, bob, layouttest.Space("garden", "notes"), "")),
-		"restore delete": pageWritesErr(cn.RestoreDeletedOp(ph, bob, layouttest.Space("garden", "gone"), string(gone[0].Sha.ID), "")),
+		"create":         cn.CreatePageOp(ph, bob, layouttest.Space("garden", "new/AGENTS"), "# New\n", ""),
+		"restore":        pageWritesErr(cn.RestorePageOp(ph, bob, layouttest.Space("garden", "notes/AGENTS"), string(notes[1].Sha.ID), "")),
+		"delete":         pageWritesErr(cn.DeletePageOp(ph, bob, layouttest.Space("garden", "notes/AGENTS"), "")),
+		"restore delete": pageWritesErr(cn.RestoreDeletedOp(ph, bob, layouttest.Space("garden", "gone/CLAUDE"), string(gone[0].Sha.ID), "")),
 	} {
 		if err == nil {
-			t.Errorf("bob's %s of a page the guide pulls in: not refused", what)
+			t.Errorf("bob's %s of a guide: not refused", what)
 		}
 	}
-	for slug, want := range map[string]string{layouttest.Space("garden", "notes"): "# Notes\n\nKept.\n", layouttest.Space("garden", "new"): "", layouttest.Space("garden", "gone"): ""} {
+	for slug, want := range map[string]string{layouttest.Space("garden", "notes/AGENTS"): "# Notes\n\nKept.\n", layouttest.Space("garden", "new/AGENTS"): "", layouttest.Space("garden", "gone/CLAUDE"): ""} {
 		if got := accesstest.PageIfThere(t, cn.Access, slug); got != want {
 			t.Errorf("%s after bob's writes: %q, want %q", slug, got, want)
 		}

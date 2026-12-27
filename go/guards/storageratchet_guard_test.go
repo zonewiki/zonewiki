@@ -296,7 +296,6 @@ var storageReadsIn = map[string]string{
 	"internal/access/clone.go":                           "a clone's advertisement and pack: git reads the space's repository, once the judge said Clones",
 	"internal/access/closedspaces.go madeTaskSpacesLeft": spacesNoStoreLists,
 	"internal/access/grants.go":                          zoneOwnFile,
-	"internal/access/guides.go PullTarget":               "the links of a guide's line followed, so that it can't lead out of the wiki; the text is the store's",
 	"internal/access/opensequences.go":                   zoneSequences,
 	"internal/access/pagepaths.go WikiRoot":              "the wiki's folder, its links followed: a path, no file's text",
 	"internal/access/pagepaths.go walkPages":             "the git store's walk of the start (StartWalk), for the marks and temp files a listing leaves out",

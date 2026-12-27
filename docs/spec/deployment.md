@@ -1141,7 +1141,7 @@ Content, access, the web, the MCP tools and news read a page's text and list the
 |---|---|
 | `SafePath` | The page's file, by the name's rules and the store's judgement of the path (`PagePath`); none where either refuses |
 | `PageNamed` | Whether it is a page's name, by the same two; a store that keeps no page as a file (`storage.ErrNoFile`, the SQLite store) is no refusal of the name, any other refusal of the store is |
-| `PagePathKey` (`go/internal/access/pagepaths.go`) | The path a write names the page by: `SafePath`'s file on git, else the path its name has in the wiki's root (`WikiRoot`, as the guide checks name what a guide pulls in); "" where `PageNamed` refuses the name |
+| `PagePathKey` (`go/internal/access/pagepaths.go`) | The path a write names the page by: `SafePath`'s file on git, else the path its name has in the wiki's root (`WikiRoot`); "" where `PageNamed` refuses the name |
 | `PageThere`, `PageText`, `storage.Exists` | Whether the page is there, and its text; an error where the store couldn't tell |
 
 Where `PagePathKey` gives a write no path, `pathUnjudged` says why, a file in the way included.
@@ -1181,7 +1181,7 @@ No page has a file, so the doors go by the page's name or its key, and the rules
 
 - **Reading**: a new page's empty editor only where the store says the page isn't there, else a save would write over its text. A draft left in conflict is kept by the page's name, so it is offered on that page's editor to its own user. The history names the page `<slug>.md` all the same, and is that of the page there, not of a page deleted; its changes not committed are none (404).
 - **Writing**: a page is changed, deleted, set aside, made, restored (a version or a deleted page), renamed (its links following), its change undone, a private home made, a note made, appended or moved into the wiki, an import landed (its home made first), a link relinked or pointed into its space, by its name. A new page lands only where the store finds none at the landing: one made meanwhile is refused as there, never written over. A viewer is told a page is read-only, and a new page is offered in a private space too (`SharedNewOffer`).
-- **Guides**: a page a space's guide pulls in is a guide's page there too (`GuidePage` by the page's key), so who writes the space but not its guides doesn't change it, nor commits a guide's text not yet in a version (`MayCommit` in `go/internal/pages/merge.go`, which the web asks too). A move's early guide check (`MovePullsRefused`, before the move's question) asks the pages' keys.
+- **Guides**: who writes a space but not its guides doesn't change a guide there either, nor commits a guide's text not yet in a version (`MayCommit` in `go/internal/pages/merge.go`, which the web asks too).
 - **A name through a file**: the store keeps paths as keys, so it looks up the folders on the way, only where no entry is, and a failed lookup is an error, never "nothing in the way". Its `PagePath` answers `ENOTDIR`, not `ErrNoFile`, so `PageNamed` refuses the name as git's `SafePath` does.
 - **The places an asker sees** are those the settings name (`seenByName`), so a damaged row of another's is never come to; where the spaces' files can't be listed it is an error, never only the places that can be told.
 - **The Users tab** says, on both stores, that a user's private pages stay where the store's `Folders` lists their folder: one holding nothing has none.

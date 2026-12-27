@@ -95,10 +95,10 @@ func TestGuidedFoldersGivesWhatItFoundBesideASkip(t *testing.T) {
 	}
 }
 
-// On SQLite bob may not rename his page, nor move his note, onto the name
-// the guide pulls in, nor into alice's private folder: refused, nothing
+// On SQLite bob may not rename his page, nor move his note, onto a
+// guide's name in garden, where he writes but owns nothing, nor into alice's private folder: refused, nothing
 // moved.
-func TestOnSQLiteAMoveOntoAGuidesPullOrIntoAnothersFolderIsRefused(t *testing.T) {
+func TestOnSQLiteAMoveOntoAGuidesNameOrIntoAnothersFolderIsRefused(t *testing.T) {
 	cn, _ := pageWritesMovesGarden(t)
 	ph := sharedtest.HoldPages(t, cn)
 	bob := access.AsUser("bob")
@@ -107,29 +107,29 @@ func TestOnSQLiteAMoveOntoAGuidesPullOrIntoAnothersFolderIsRefused(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The checks alone, before any landing: the guide's pull refused as a
-	// guide's page bob may not write (ReadOnly), not asked as a move to
+	// The checks alone, before any landing: the guide's name refused as a
+	// page bob may not write (ReadOnly), not asked as a move to
 	// another space; alice's folder as hers (CanWrite), not asked either.
 	for what, err := range map[string]error{
-		"rename onto the guide's pull":     pageWritesErr(cn.CheckRename(bob, layouttest.Space("garden", "p"), layouttest.Space("garden", "new"), "")),
-		"note moved onto the guide's pull": cn.CheckQuicknoteMove(bob, note, layouttest.Space("garden", "new"), ""),
+		"rename onto a guide's name":     pageWritesErr(cn.CheckRename(bob, layouttest.Space("garden", "p"), layouttest.Space("garden", "AGENTS"), "")),
+		"note moved onto a guide's name": cn.CheckQuicknoteMove(bob, note, layouttest.Space("garden", "AGENTS"), ""),
 	} {
 		if !pageWritesRefused(err, refusal.RefusedReadOnly) {
 			t.Errorf("bob's %s, checked: %v; want the guide's refusal", what, err)
 		}
 	}
 	for what, err := range map[string]error{
-		"rename onto the guide's pull":     pageWritesErr(cn.RenamePageOp(ph, bob, layouttest.Space("garden", "p"), layouttest.Space("garden", "new"), "", "x")),
-		"rename into alice's folder":       pageWritesErr(cn.RenamePageOp(ph, bob, layouttest.Space("garden", "p"), layouttest.Own("alice", "stolen"), "", "x")),
-		"note moved onto the guide's pull": pageWritesErr(cn.MoveQuicknote(ph, bob, note, layouttest.Space("garden"), "new", false, "", "x")),
-		"note moved into alice's folder":   pageWritesErr(cn.MoveQuicknote(ph, bob, note, layouttest.Own("alice"), "stolen", false, "", "x")),
+		"rename onto a guide's name":     pageWritesErr(cn.RenamePageOp(ph, bob, layouttest.Space("garden", "p"), layouttest.Space("garden", "AGENTS"), "", "x")),
+		"rename into alice's folder":     pageWritesErr(cn.RenamePageOp(ph, bob, layouttest.Space("garden", "p"), layouttest.Own("alice", "stolen"), "", "x")),
+		"note moved onto a guide's name": pageWritesErr(cn.MoveQuicknote(ph, bob, note, layouttest.Space("garden"), "AGENTS", false, "", "x")),
+		"note moved into alice's folder": pageWritesErr(cn.MoveQuicknote(ph, bob, note, layouttest.Own("alice"), "stolen", false, "", "x")),
 	} {
 		if err == nil || strings.Contains(what, "alice's") && !strings.Contains(err.Error(), msgFolderNotYours.With().String()) {
 			t.Errorf("bob's %s: %v; want it refused, alice's folder as in no space of his", what, err)
 		}
 	}
 	if accesstest.PageIfThere(t, cn.Access, layouttest.Space("garden", "p")) != "# P\n" || accesstest.PageIfThere(t, cn.Access, note) != "Bob's note.\n" ||
-		accesstest.PageIfThere(t, cn.Access, layouttest.Space("garden", "new")) != "" || accesstest.PageIfThere(t, cn.Access, layouttest.Own("alice", "stolen")) != "" {
+		accesstest.PageIfThere(t, cn.Access, layouttest.Space("garden", "AGENTS")) != "" || accesstest.PageIfThere(t, cn.Access, layouttest.Own("alice", "stolen")) != "" {
 		t.Error("a page or the note moved")
 	}
 }

@@ -476,31 +476,11 @@ func (sps *Spaces) spaceToManage(user access.Asker, name string) (sp people.Spac
 	return sp, p, nil
 }
 
-// guidePulledPages: how many pages of the main space's folder the wiki's
-// guide pulls in (WikiGuidePulls), its own files at the top aside: the
-// guide's, which every user reads however the main space is narrowed, as
-// a line the guide holds already stays. Asked of the store: a page it
-// couldn't say of is counted, so the question never says fewer pages
-// stay read than do.
-func (sps *Spaces) guidePulledPages() int {
-	n := 0
-	for slug := range sps.WikiGuidePulls() {
-		if sps.GuideAtTopNow(slug) {
-			continue
-		}
-		if there, err := storage.Exists(context.Background(), sps.PageStore(), slug); there || err != nil {
-			n++
-		}
-	}
-	return n
-}
-
 // membersAsk: what changing the space sp's list (as sp has it) to the
 // entries would do to who sees it and who changes it, as a question:
 // whom it takes the space from and whom it shows it to (readers among
-// them), for the main space how many pages go dark for who loses it and
-// how many more the wiki's guide pulls in, which stay read by every user
-// (guidePulledPages); then who still reads it but no longer changes it,
+// them), for the main space how many pages go dark for who loses it;
+// then who still reads it but no longer changes it,
 // and who changes it now who only read it (RoleChanges). nil when it does
 // none of these (a role changed between writes and owns, an entry that
 // takes in nobody new). facts: who loses and gains it, who is lowered and
@@ -548,21 +528,11 @@ func (sps *Spaces) membersAsk(sp people.Space, entries []people.SpaceEntry) (*sa
 // sightSaid: whom a change of the space sp's list takes it from (lose) and
 // whom it shows it to (gain), as the question's first sentence; ok false
 // when neither.
-//
-//zone:complex 19
 func (sps *Spaces) sightSaid(sp people.Space, lose, gain []string) (sight said, ok bool) {
 	main := sp.Name == place.MainSpaceFile
-	pulled := 0 // the main space's pages the wiki's guide pulls in, which stay read
-	if main && len(lose) > 0 {
-		pulled = sps.guidePulledPages()
-	}
 	switch {
-	case len(lose) > 0 && main && len(gain) > 0 && pulled > 0:
-		return msgMainTakesShowsGuide.With(peopleSaid(lose), sp.Title, sps.spacePages(nil).said(place.MainSpaceFile), peopleSaid(gain), pulled), true
 	case len(lose) > 0 && main && len(gain) > 0:
 		return msgMainTakesShows.With(peopleSaid(lose), sp.Title, sps.spacePages(nil).said(place.MainSpaceFile), peopleSaid(gain)), true
-	case len(lose) > 0 && main && pulled > 0:
-		return msgMainTakesFromGuide.With(peopleSaid(lose), sp.Title, sps.spacePages(nil).said(place.MainSpaceFile), pulled), true
 	case len(lose) > 0 && main:
 		return msgMainTakesFrom.With(peopleSaid(lose), sp.Title, sps.spacePages(nil).said(place.MainSpaceFile)), true
 	case len(lose) > 0 && len(gain) > 0:

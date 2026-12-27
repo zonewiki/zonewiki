@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/store"
@@ -26,10 +25,10 @@ func TestLandFilesWithSequenceInOneSpace(t *testing.T) {
 		var written []string
 		var err error
 		sh.WithPagesLocked(func(ph PagesHeld) {
-			written, _, err = sh.LandFiles(ph, access.Asker{}, []FileLand{
+			written, _, err = sh.LandFiles(ph, []FileLand{
 				{Path: filepath.Join(sh.Cfg.Data, "main", "a.md"), Text: plaintest.TextPtr("# A\n")},
 				{Path: filepath.Join(sh.Cfg.Data, "main", "notes", "b.md"), Text: plaintest.TextPtr("# B\n")},
-			}, FileWrites{Asked: true, Sequence: seq}, store.Landing{User: "alice", Message: "Add a and b"})
+			}, FileWrites{Sequence: seq}, store.Landing{User: "alice", Message: "Add a and b"})
 		})
 		if err != nil {
 			t.Fatal(err)

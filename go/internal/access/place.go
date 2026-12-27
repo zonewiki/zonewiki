@@ -323,7 +323,7 @@ func (ac *Access) listFolders(under string, each func(string) error) error {
 
 // PlaceOf: the place of the page slug, or of the file rel (slash-separated,
 // relative to the wiki), as settingsPlaceOf reads it with the settings
-// of the time, the wiki's guide (AGENTS.md and what it pulls in) apart
+// of the time, the wiki's guide (by its name at main's top) apart
 // (OfGuide). A made space's folder is its space's whether or not its list
 // takes anyone in, or there is a file of it: so what is shared never
 // depends on who is in which space, and emptying a list publishes nothing.
@@ -333,40 +333,28 @@ func (ac *Access) listFolders(under string, each func(string) error) error {
 // Open to the doors: a page's place is what a door asks Sees and Writes of.
 //
 //zone:door
-func (ac *Access) PlaceOf(rel string) place.Place { return ac.placeOf(rel, true) }
-
-// placeApart: the place of the page slug as PlaceOf says it but for the
-// wiki's guide's pulls (WikiGuidePulls): where the page is kept by its
-// path, a page of the main space's folder the main space's whether or not
-// a line "@page.md" of the guide pulls it in (GuidePullsRefused).
-func (ac *Access) placeApart(slug string) place.Place { return ac.placeOf(slug, false) }
+func (ac *Access) PlaceOf(rel string) place.Place { return ac.placeUnder(ac.Settings(), rel) }
 
 // PlaceIn: the place of what is kept in folder ("" the wiki's top), a part
 // of the wiki (EveryPart) or a folder in one: what is asked of a folder,
-// never PlaceOf of a page made up in it, as the wiki's guide may pull in
-// the page of that very name, which every user reads, the folder not.
+// as PlaceOf of a page in it whose name is no guide's.
 // Open to the doors: a folder's place is what a door asks Sees and Writes
 // of.
 //
 //zone:door
 func (ac *Access) PlaceIn(folder string) place.Place {
 	if folder == "" {
-		return ac.placeApart("page")
+		return ac.PlaceOf("page")
 	}
-	return ac.placeApart(folder + "/page") // not cleaned: an unclean one is no one's
+	return ac.PlaceOf(folder + "/page") // not cleaned: an unclean one is no one's
 }
 
-// placeOf: PlaceOf, the wiki's guide's pulls counted or not (pulls).
-func (ac *Access) placeOf(rel string, pulls bool) place.Place {
-	return ac.placeUnder(ac.Settings(), rel, pulls)
-}
-
-// placeUnder: placeOf (design-R7 section 2): settingsPlaceOf's
+// placeUnder: PlaceOf (design-R7 section 2): settingsPlaceOf's
 // reading under the settings s, but for a page of
-// main's that is the wiki's guide's (wikiGuide, its pulls counted or not).
-// s: the settings of the time (placeOf), or those a judgement was put
+// main's that is the wiki's guide (wikiGuide).
+// s: the settings of the time (PlaceOf), or those a judgement was put
 // under (storePlace).
-func (ac *Access) placeUnder(s *people.Settings, rel string, pulls bool) place.Place {
+func (ac *Access) placeUnder(s *people.Settings, rel string) place.Place {
 	p, inner := settingsPlaceOf(s, rel)
 	if p.Kind != place.OfEveryone {
 		return p
@@ -375,7 +363,7 @@ func (ac *Access) placeUnder(s *people.Settings, rel string, pulls bool) place.P
 	if !found {
 		dir = strings.TrimSuffix(dir, ".md")
 	}
-	if ac.wikiGuide(rel, dir, found, pulls) { // the pulls by their paths from the wiki (GuideReading.slugs)
+	if wikiGuide(dir, found) {
 		return place.Place{Kind: place.OfGuide}
 	}
 	return p
@@ -421,43 +409,12 @@ func settingsPlaceOf(s *people.Settings, rel string) (p place.Place, inner strin
 	return place.Place{Kind: place.OfNoOne}, ""
 }
 
-// mayBeMains: the page file (slash-separated, from the wiki, with .md),
-// in its place p, may be one the wiki's guide pulls in, as far as a
-// failed reading of it refuses a write (writesUnread): where it may pull
-// one in (guidePullable), and every file not shown to lie in a someone's
-// store: unclean (main/a/../notes.md, main//notes.md), or of no one's
-// place (Main/notes.md, which a volume that folds reads as main's). So it
-// fails closed by itself, never only because PlaceOf reads such a file as
-// no one's.
-func mayBeMains(file string, p place.Place) bool {
-	_, _, ok := place.CleanStoreOf(file)
-	return !ok || p.Kind == place.OfNoOne || guidePullable(file)
-}
-
-// wikiGuide: the path clean (its path from the wiki, as spelled and clean;
-// dir its first name in
-// the main space's folder, without .md where it is all of it, found: there
-// is more) in the main space's folder is the wiki's guide: the page wiki-guide or a guide's file (AGENTS.md,
-// CLAUDE.md) at the top, in any case, as guidePage takes them, or a page
-// they pull in (WikiGuidePulls) as it is spelled, where pulls.
-func (ac *Access) wikiGuide(clean, dir string, found, pulls bool) bool {
-	if !found && (strings.EqualFold(dir, GuideSlug) || GuideFiles[strings.ToLower(dir)+".md"]) {
-		return true
-	}
-	return pulls && ac.Cfg != nil && ac.WikiGuidePulls()[strings.TrimSuffix(clean, ".md")]
-}
-
-// pullableIn: rel (slash-separated, relative to the main space's folder)
-// is not in or below a folder of Zonewiki's own (_…, .…), nor "..", nor
-// empty or absolute: what guidePullable asks beside the folder.
-func pullableIn(rel string) bool {
-	parts := strings.Split(rel, "/")
-	for _, part := range parts[:len(parts)-1] {
-		if strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".") || part == ".." {
-			return false
-		}
-	}
-	return rel != "" && !strings.HasPrefix(rel, "/")
+// wikiGuide: the page at main's top named dir (without .md; found: there
+// is more of its path, so it is none there) is the wiki's guide: the page
+// wiki-guide or a guide's file (AGENTS.md, CLAUDE.md), in any case, as
+// GuidePage takes them.
+func wikiGuide(dir string, found bool) bool {
+	return !found && GuideAtTop(dir+".md")
 }
 
 // SpacePlace: the place of the made space name, whose folder is
@@ -559,7 +516,7 @@ func (ac *Access) storePlace(s *people.Settings, key storage.StoreKey) (place.Pl
 	if folder == "" {
 		return place.Place{}, false
 	}
-	p := ac.placeUnder(s, folder+"/x", false) // the store's, no page's of it (PlaceIn)
+	p := ac.placeUnder(s, folder+"/x") // the store's, no page's of it (PlaceIn)
 	if got, ok := p.Folder(); ok && got == folder {
 		return p, true
 	}

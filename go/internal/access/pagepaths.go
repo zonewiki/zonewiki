@@ -155,43 +155,30 @@ const (
 //
 //zone:door
 func (ac *Access) NameFor(user Asker, slug string) Naming {
-	return ac.nameFor(user, slug, ac.PlaceOf)
-}
-
-// FolderNameFor: NameFor for the folder's name, asked as a page in it
-// (folder + "/page") and judged by the folder's place (PlaceIn), whatever
-// page in it the wiki's guide pulls in.
-// Open to the doors: the gate of a typed folder's name: it asks who sees the
-// place before the store.
-//
-//zone:door
-func (ac *Access) FolderNameFor(user Asker, folder string) Naming {
-	return ac.nameFor(user, folder+"/page", ac.placeApart)
-}
-
-// nameFor: NameFor of slug, its place as placeOf says it.
-func (ac *Access) nameFor(user Asker, slug string, placeOf func(string) place.Place) Naming {
 	clean, ok := ac.SafeSlug(slug)
 	switch {
 	case !ok:
 		return NameRefused
-	case !ac.Sees(placeOf(clean), user):
+	case !ac.Sees(ac.PlaceOf(clean), user):
 		return NameUnseen
 	}
 	return ac.storeNaming(clean)
 }
 
-// unjudged: the store couldn't be asked of slug (NameUnjudged), whoever
-// asks: for a check that refuses alike for all, telling no one why.
-func (ac *Access) unjudged(slug string) bool {
-	clean, ok := ac.SafeSlug(slug)
-	return ok && ac.storeNaming(clean) == NameUnjudged
+// FolderNameFor: NameFor for the folder's name, asked as a page in it
+// (folder + "/page"), whose place is the folder's (PlaceIn).
+// Open to the doors: the gate of a typed folder's name: it asks who sees the
+// place before the store.
+//
+//zone:door
+func (ac *Access) FolderNameFor(user Asker, folder string) Naming {
+	return ac.NameFor(user, folder+"/page")
 }
 
 // PagePathKey: the page slug's path in the wiki's folder, as a write's
 // steps name it: SafePath's file on git; on a store that keeps no page as
 // a file (storage.ErrNoFile) the path its name has there, in the wiki's
-// root (WikiRoot, as the guide checks name theirs), a key each step turns
+// root (WikiRoot), a key each step turns
 // into the page's rel and asks the store by, never a file opened. "" for
 // a name PageNamed refuses (a write to it is refused).
 // Open to the doors: a key that the history and the writes are asked by, of
@@ -565,6 +552,9 @@ func (ac *Access) PartPages(take func(place.Place) bool) (pages []pagefiles.Page
 	return pages, unlisted
 }
 
+// errPartsChanged: why a listing by the parts is none of the wiki.
+var errPartsChanged = errors.New("the spaces changed while they were listed")
+
 // PartUnlisted: a part of the wiki whose pages couldn't all be listed
 // (PartPages): its folder ("": the whole wiki, or which part can't be
 // told) and why. Its words name the folder: for the log, or who sees it.
@@ -583,10 +573,8 @@ func (u PartUnlisted) Unwrap() error { return u.Err }
 // WritablePagesStrict: SeenPagesStrict's pages, among which are all that
 // user may write under the folder under ("" anywhere): for who writes the
 // wiki's guide and is outside the main space, which they find no page of,
-// the main space's too (the guide pulls in pages of it), never another
-// place's: one that can't be listed refuses them nothing. The error too
-// where a guide that couldn't be read keeps user from one of them now, so
-// that no change of them all passes over it unsaid.
+// the main space's too (the guide lies in it), never another
+// place's: one that can't be listed refuses them nothing.
 // Open to the doors: only the pages the asker sees or may write, or an
 // error.
 //
@@ -601,22 +589,7 @@ func (ac *Access) WritablePagesStrict(user Asker, under string) ([]pagefiles.Pag
 	if (foldedIn(under, main) || foldedIn(main, under)) && ac.CanWrite(user, guide) && !ac.CanFind(user, guide) {
 		in = in.And(ac.mainPagesScope())
 	}
-	pages, err := ac.pagesStrictIn(in, under)
-	if slices.ContainsFunc(pages, func(p pagefiles.PageFile) bool { return ac.heldByUnreadGuide(user, p.Slug) }) {
-		return nil, errGuideUnread
-	}
-	return pages, err
-}
-
-// errGuideUnread: why WritablePagesStrict lists nothing: which pages user
-// may write can't be told.
-var errGuideUnread = errors.New("a guide some of the pages may be part of couldn't be read")
-
-// heldByUnreadGuide: user would write the page slug, no guide itself, but
-// for a guide that couldn't be read (writesUnread).
-func (ac *Access) heldByUnreadGuide(user Asker, slug string) bool {
-	p := ac.PlaceOf(slug)
-	return ac.Sees(p, user) && ac.Writes(p, user) && !ac.GuidePage(slug) && ac.GuideRefused(user, slug)
+	return ac.pagesStrictIn(in, under)
 }
 
 // strictScope: where user sees pages under the folder under: the folder of

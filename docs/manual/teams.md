@@ -279,7 +279,7 @@ Its owners change its member list with **Manage…** on **Settings › Spaces**,
 
 Taking `everyone` out narrows it, and Zonewiki asks first, naming who loses it.
 People outside the main space don't see its pages, lists, history or uploads, and the wiki opens on their private home.
-They still read the wiki's guide and the pages it pulls in ([Who may change guides](wiki-guide.md#who-may-change-guides)).
+They still read the wiki's guide ([Who may change guides](wiki-guide.md#who-may-change-guides)).
 The main space can't be removed, and its last owner can't leave it.
 
 ## Groups

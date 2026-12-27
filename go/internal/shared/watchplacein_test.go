@@ -2,7 +2,6 @@ package shared
 
 import (
 	"maps"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -12,19 +11,18 @@ import (
 )
 
 // A folder moved into a narrowed main space takes no watch of it along for
-// who is outside: also where the wiki's guide pulls in the page named
-// "page" of its new folder, which bob reads, his watch of the folder is
-// dropped, never left naming where it went; nor may he watch it.
-func TestAFoldersWatchIsMovedByItsPlaceNotByAPageInIt(t *testing.T) {
+// who is outside: also where the wiki's guide, which bob reads, names a
+// page of its new folder, his watch of the folder is dropped, never left
+// naming where it went; nor may he watch it.
+func TestAFoldersWatchIsMovedByItsPlace(t *testing.T) {
 	cn := testShared(t, map[string]string{
-		"main/wiki-guide": "# Guide\n\n@plans/page.md\n", "main/plans/page": "# Page\n", "main/plans/hidden": "# H\n",
+		"main/wiki-guide": "# Guide\n\n@plans/hidden.md\n", "main/plans/hidden": "# H\n",
 	})
 	accesstest.Groups(t, cn.Access, nil, "alice:dev", "bob:dev")
 	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = alice:owns\n")
-	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "main", "wiki-guide.md")})
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
-	if !cn.CanSee(bob, "main/plans/page") || cn.CanSee(bob, "main/plans/hidden") {
-		t.Fatal("bob reads the guide's page of the folder, and not its other")
+	if !cn.CanSee(bob, "main/wiki-guide") || cn.CanSee(bob, "main/plans/hidden") {
+		t.Fatal("bob reads the wiki's guide, and not the page it names")
 	}
 	if cn.WatchesFolder(bob, "main/plans") || !cn.WatchesFolder(alice, "main/plans") {
 		t.Error("the folder is alice's to watch, not bob's")

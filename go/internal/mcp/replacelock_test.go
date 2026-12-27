@@ -116,29 +116,6 @@ func TestReplaceRefusesAPageUnreadUnderTheLock(t *testing.T) {
 	}
 }
 
-// A guide that can't be read by the time of the write keeps alice, no owner
-// of main, from its pages: the whole is refused, as when the search finds
-// it so, never her own page alone replaced and called done.
-func TestReplaceRefusesAGuideUnreadUnderTheLock(t *testing.T) {
-	wikitest.OnDiskOnly(t, "a file that can't be read")
-	wk := wikitest.New(t, map[string]string{"main/a": "BUG-1\n", "main/notes/AGENTS": "@style.md\n", "main/notes/style": "# Style\n", "~/alice/home/c": "BUG-2\n"})
-	wikitest.WithGroups(t, wk, nil, "bob", "alice")
-	alice := access.AsUser("alice")
-	got, err := replacelockBetween(t, wk, alice, func() {
-		unlistedShut(t, wk, "main/notes/style.md")
-		time.Sleep(time.Second) // the guides are read anew after a second
-		if wk.Access.CanWrite(alice, "main/a") {
-			t.Fatal("alice still writes main/a")
-		}
-	})
-	if err == nil || err.Error() != pagesUnlisted {
-		t.Errorf("%q, %v; want refused as unlisted", got, err)
-	}
-	if text := replaceStopsText(t, wk, "~/alice/home/c"); text != "BUG-2\n" {
-		t.Errorf("her own page was written: %q", text)
-	}
-}
-
 // The time limit holds under the lock too. Not parallel: it sets
 // clientregex.Timeout.
 func TestReplaceStoppedUnderTheLockWritesNothing(t *testing.T) {

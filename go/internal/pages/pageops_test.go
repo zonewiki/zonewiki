@@ -119,7 +119,7 @@ func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			cn := pullsWiki(t, true, map[string]string{"main/notes/a.md": "# A\n"})
+			cn := opsWiki(t, true, map[string]string{"main/notes/a.md": "# A\n"})
 			ph := sharedtest.HoldPages(t, cn)
 			x2OffDisk(t, cn, "main/notes/a.md", "main/diary.md")
 			accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = owner:owns, dana:writes\n")

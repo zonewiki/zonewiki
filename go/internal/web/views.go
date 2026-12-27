@@ -207,8 +207,8 @@ func (sv *Server) breadcrumb(rq *shared.Req, crumbs []access.Crumb, key string, 
 // one of the wiki's; a page of the main space names its top first (folderCrumbs), for
 // who is in it. A folder its asker finds nothing in is a plain word, as its view
 // would answer 404: for a page they find, none (it is in each); for one
-// they read but don't find (HiddenPage: the wiki's guide's pulls, outside
-// the main space), one not made yet or deleted, those below the deepest
+// they read but don't find (HiddenPage: the wiki's guide, outside the
+// main space), one not made yet or deleted, those below the deepest
 // they find something in (FoundFolder: a walk of those folders alone),
 // and the top (the main space's folder) where its view would list nothing.
 func (sv *Server) buildBreadcrumb(rq *shared.Req, slug, title string, right template.HTML, query string, extra ...access.Crumb) template.HTML {

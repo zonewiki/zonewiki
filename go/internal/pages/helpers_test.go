@@ -751,16 +751,12 @@ func pageWritesErr(v ...any) error {
 }
 
 // pageWritesMovesGarden: pageWritesWiki with bob's page spaces/garden/p,
-// alice's private page home, and garden's guide pulling in its page new
-// (not there yet), which bob, who writes the space but not its guides,
-// may not make.
+// and alice's private page home.
 func pageWritesMovesGarden(t *testing.T) (cn *Pages, fail *bool) {
 	t.Helper()
 	cn, fail, _ = pageWritesWiki(t)
 	accesstest.LandEdit(t, cn.Access, "bob", layouttest.Space("garden", "p.md"), "# P\n", false)
-	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Space("garden", "AGENTS.md"), "# Guide\n\n@new.md\n", false)
 	accesstest.LandEdit(t, cn.Access, "alice", layouttest.Own("alice", "home.md"), "# Home\n", false)
-	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), layouttest.Space("garden", "AGENTS.md"))})
 	return cn, fail
 }
 
@@ -903,20 +899,11 @@ func placeLinks(t *testing.T, cn *Pages, target string, places ...string) map[st
 	return files
 }
 
-// pullsDiary: the wiki's guide pulls in the diary now, read anew, or dana
-// (outside the main space) reads it.
-func pullsDiary(cn *Pages) bool {
-	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "main", "wiki-guide.md")})
-	return cn.WikiGuidePulls()["main/diary"] || cn.CanSee(access.AsUser("dana"), "main/diary") || cn.PlaceOf("main/diary").WikiGuide()
-}
-
-// pullsWiki: a wiki whose main space is owner's alone (members =
+// opsWiki: a wiki whose main space is owner's alone (members =
 // owner:owns), with dana an admin outside it, who owns the space ops (her
 // group's),
 // and the files given (by their paths from the wiki); with git where git.
-// dana writes the wiki's guide, as every admin does, but must never make it
-// pull in a page of the main space, diary.md among them.
-func pullsWiki(t *testing.T, git bool, files map[string]string) *Pages {
+func opsWiki(t *testing.T, git bool, files map[string]string) *Pages {
 	t.Helper()
 	cn, _ := configContent(t, storetest.EntriesUser("owner", "")+storetest.EntriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
 	accesstest.WriteSpace(t, cn.Access, place.MainSpaceFile, "members = owner:owns\n")

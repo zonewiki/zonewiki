@@ -185,16 +185,15 @@ func accessMadeIn(fset *token.FileSet, info *types.Info, newAccess types.Object,
 // is reported, whatever it does: taken into a local, passed, converted,
 // its address taken or dereferenced, deleted from, ranged over, an index of
 // another, a method value, any other method; so a way to change access's
-// own variables (*access.NewFromRE = …, access.ImportRE.Longest(),
+// own variables (*access.NewFromRE = …, access.NewFromRE.Longest(),
 // delete(access.GuideFiles, …)) can't pass unlisted. errors.Is(err,
 // access.ErrX) reads a variable anywhere.
 var accessVarReads = map[string][]string{
 	// A regexp's read-only matches: the web's ?from= of a new page's link
-	// (viewpage.go), the tools' guide import lines (mcpguides.go).
-	"NewFromRE.MatchString":       nil,
-	"ImportRE.FindStringSubmatch": nil,
+	// (viewpage.go).
+	"NewFromRE.MatchString": nil,
 	// An entry read (not written) of the guides' names: pages' guide
-	// names and import, spaces' share of a folder's guides.
+	// names, spaces' share of a folder's guides.
 	"GuideFiles[]": {"internal/pages", "internal/spaces"},
 }
 

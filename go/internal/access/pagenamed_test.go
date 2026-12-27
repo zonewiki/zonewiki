@@ -140,39 +140,3 @@ func TestOnSQLiteANewPageIsOffered(t *testing.T) {
 		t.Errorf("offered %q", target)
 	}
 }
-
-// On a SQLite wiki a page the guide of ops pulls in (GuidePage by the
-// page's key) isn't alice's to write, who writes in ops but not its
-// guides; it is carol's, who owns ops.
-func TestOnSQLiteAGuidesPullIsItsOwnersToWrite(t *testing.T) {
-	ac := pageNamedOnSQLite(t, map[string]string{"dev/a": "# A\n", "ops/AGENTS": "# Guide\n\n@a.md\n"})
-	configAccessTake(t, ac, storetest.EntriesUser("alice", "")+storetest.EntriesUser("carol", ""))
-	writeSpace(t, ac, "dev", "members = alice:owns\n")
-	writeSpace(t, ac, "ops", "members = carol:owns, alice:writes\n")
-	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "ops/AGENTS.md")})
-	if !ac.Writes(SpacePlace("ops"), AsUser("alice")) || !ac.GuideRefused(AsUser("alice"), "ops/a") {
-		t.Error("alice writes what the guide of ops pulls in")
-	}
-	if ac.GuideRefused(AsUser("alice"), "ops/b") || ac.GuideRefused(AsUser("carol"), "ops/a") {
-		t.Error("refused: a page of ops no guide pulls in, or carol, who owns ops")
-	}
-}
-
-// On a SQLite wiki a page's move is asked of the wiki's guide before the
-// move's question, as on git: dana, an admin outside the main space, may
-// not move a page that pulls in the main space's diary to a name the
-// guide pulls in.
-func TestOnSQLiteAMoveIntoTheGuidesPullsIsRefused(t *testing.T) {
-	ac := pageNamedOnSQLite(t, map[string]string{
-		"main/wiki-guide": "# Guide\n\n@notes/x.md\n", "ops/p": "# P\n\n@../main/diary.md\n", "main/diary": "# Diary\n\nsecret\n",
-	})
-	configAccessTake(t, ac, storetest.EntriesUser("owner", "")+storetest.EntriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
-	writeSpace(t, ac, place.MainSpaceFile, "members = owner:owns\n")
-	writeSpace(t, ac, "ops", "members = dana:owns\n")
-	if err := ac.MovePullsRefused(AsUser("dana"), map[string]string{"ops/p": "main/notes/x"}); err == nil {
-		t.Error("dana's move into the guide's pulls: not refused")
-	}
-	if err := ac.MovePullsRefused(AsUser("dana"), map[string]string{"ops/p": "ops/q"}); err != nil {
-		t.Errorf("dana's move in her space: %v", err)
-	}
-}

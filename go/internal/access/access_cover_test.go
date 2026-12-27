@@ -59,36 +59,6 @@ func TestUploadedByVisitorNever(t *testing.T) {
 	}
 }
 
-// The wiki's guide pulls pages from the main space's store only (private/
-// and groups/ in it among it): not from the other stores, nor Zonewiki's
-// own folders (_…, .…), nor a rel spelled otherwise than main's.
-func TestGuidePullRefusesOwnFolders(t *testing.T) {
-	t.Parallel()
-	for rel, want := range map[string]bool{
-		"main/notes/a.md":      true,
-		"main/a.md":            true,
-		"dev/a.md":             false,
-		"~/alice/home/a.md":    false,
-		"main/Private/a.md":    true, // where 0.7 kept a user's pages: the main space's folder now
-		"main/groups/a.md":     true,
-		"main/_tasks/a.md":     false,
-		"main/.zone/a.md":      false,
-		"main/notes/_assets/a": false,
-		"main/notes/../x/a.md": false,
-		"Main/a.md":            false,
-		"main/_x/y.md":         false,
-		"spaces/dev/x.md":      false,
-		"SPACES/x.md":          false,
-		"a.md":                 false,
-		"":                     false,
-		"/etc/passwd":          false,
-	} {
-		if got := guidePullable(rel); got != want {
-			t.Errorf("guidePullable(%q) = %v", rel, got)
-		}
-	}
-}
-
 // What lies in no store's folder by its name (the top, the old spaces/)
 // is kept nowhere, with users or not yet; private/ and groups/ are
 // main-space folders as notes/ is, and a user's folder is somewhere,

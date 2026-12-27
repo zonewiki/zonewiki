@@ -148,7 +148,7 @@ var doorsRules = []doorsRule{
 		holder:    "only the wiki makes and holds the Store", risk: "it can't make, open or write a store", noVars: true},
 	{name: "Access", dir: "internal/access",
 		members: []string{"Access", "AuthCode", "Choice", "CloneAnswer", "Crumb", "FolderTarget", "Grant", "GrantTokens",
-			"GuideReading", "Less", "Mark"},
+			"Less", "Mark"},
 		skip:      accessLayerFolders,
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest", "internal/store"},
 		holder:    "only shared makes the Access and the wiki holds it", risk: "it is no inner question that an operation of the wiki asks with more"},

@@ -47,14 +47,13 @@ Tasks aren't checked against them, but an assistant still reads in the wiki guid
 A guide steers every assistant that reads it, so only a few people may change it:
 
 - **The wiki's guide** (`wiki-guide`, and an `AGENTS.md` or `CLAUDE.md` at the top of `main/`): only admins.
-  Every user reads it and the pages it pulls in, whichever spaces they are in.
+  Every user reads it, whichever spaces they are in.
 - **A folder's guide in `main/`**: the main space's owners (at first the admins).
 - **A space's guide**, such as `garden/AGENTS.md`: only the space's owners; an admin who isn't an owner can't either.
   Assistants are told whose guide it is, and the wiki's guide wins over it.
 - **A guide in your private folder**, such as `~/<you>/home/AGENTS.md`: only you, and only your own assistant reads it.
 
-A page a guide pulls in (`@other.md`) counts as part of the guide: only those who may change the guide can change it.
-A guide pulls in only pages of its own space.
+A page a guide names in a line, such as `@other-page.md`, isn't part of the guide: whoever writes in its space can change it, and only who sees it there can read it.
 Everyone else sees a guide read-only, as a viewer sees a page.
 [Teams](teams.md#roles) explains the roles.
 

@@ -53,32 +53,6 @@ func TestANameInASpaceThatCantBeReadIsUnjudgedToWhoSeesIt(t *testing.T) {
 	}
 }
 
-// The guides' check of moved pages, into a shut space or out of it, is
-// refused, never let through unasked.
-func TestAMoveIntoASpaceThatCantBeReadIsRefused(t *testing.T) {
-	ac, _ := nameForProbe(t)
-	mustDo(t, os.MkdirAll(filepath.Join(ac.Cfg.Data, "main", "f"), 0o755))
-	mustDo(t, os.WriteFile(filepath.Join(ac.Cfg.Data, "main", "f", "x.md"), []byte("# X\n"), 0o600))
-	to := probetest.Spaces.Made + "/f"
-	moved := map[string]string{"main/f/x": to + "/x"}
-	apart := probetest.Alice.WithSpaces([]string{"zqmade"}) // who writes main is asked nothing (writesMain)
-	if err := ac.MovePullsRefused(apart, moved); err != nil {
-		t.Fatalf("the space whole: %v", err)
-	}
-	if err := ac.MovePullsRefused(apart, map[string]string{probetest.Spaces.Made + "/" + probetest.Page: "main/f/y"}); err != nil {
-		t.Fatalf("out of the space whole: %v", err)
-	}
-	dir := filepath.Join(ac.Cfg.Data, filepath.FromSlash(probetest.Spaces.Made))
-	mustDo(t, os.Chmod(dir, 0))
-	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
-	if err := ac.MovePullsRefused(apart, moved); err == nil {
-		t.Error("MovePullsRefused: let through")
-	}
-	if err := ac.MovePullsRefused(apart, map[string]string{probetest.Spaces.Made + "/" + probetest.Page: "main/f/y"}); err == nil {
-		t.Error("MovePullsRefused of a page in the shut space: let through")
-	}
-}
-
 // In a wiki that can be read, a link or a file on the way, and a name longer
 // than a file's may be, are the store's refusal of the name (NameUnkept),
 // never that it couldn't be asked.
@@ -109,7 +83,7 @@ func TestANameOnASQLiteStoreNotOpenedIsUnjudged(t *testing.T) {
 	}})
 	t.Cleanup(func() { storetest.UseStore(before) })
 	ac.Cfg.Data = t.TempDir()
-	if got := ac.storeNaming("main/notes"); got != NameUnjudged || !ac.unjudged("main/notes") {
+	if got := ac.storeNaming("main/notes"); got != NameUnjudged {
 		_, err := ac.wikiPages().PagePath(t.Context(), "main/notes")
 		t.Errorf("storeNaming = %d, %v; want NameUnjudged", got, err)
 	}

@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/place"
-	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
@@ -67,9 +66,9 @@ func TestSafePathOpensNothingItCantJudge(t *testing.T) {
 	}
 }
 
-// unreadGuideFile: rel of the wiki in ac's folder written to hold text,
+// storeReadsFile: rel of the wiki in ac's folder written to hold text,
 // its folders made, and the stores read again (storeReadsStores).
-func unreadGuideFile(t *testing.T, ac *Access, rel, text string) {
+func storeReadsFile(t *testing.T, ac *Access, rel, text string) {
 	t.Helper()
 	p := filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
@@ -89,169 +88,6 @@ func storeReadsStores(t *testing.T, ac *Access) {
 	storetest.StartStores(t, ac.Store, ac.Settings())
 }
 
-// unreadGuideLoop: rel of the wiki in ac's folder a link to itself, a
-// file the store can't read (its path can't be judged), which no listing
-// trips over (a link is no page).
-func unreadGuideLoop(t *testing.T, ac *Access, rel string) {
-	t.Helper()
-	p := filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Base(p), p); err != nil {
-		t.Skipf("no links here: %v", err)
-	}
-}
-
-// Where a file the wiki's guide pulls in can't be read, a page of the main
-// space's folder it might pull in is written only by who writes the
-// guide; who reads it doesn't change.
-func TestAGuideThatCantBeReadGuardsWhatItMayPullIn(t *testing.T) {
-	accessOnDiskOnly(t, "a guide's pull that can't be read (a link to itself) only a disk has")
-	t.Parallel()
-	ac, _ := configAccess(t, storetest.EntriesUser("alice", ""))
-	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	alice := AsUser("alice")
-	unreadGuideFile(t, ac, "main/wiki-guide.md", "# Guide\n\n@notes/style.md\n")
-	unreadGuideFile(t, ac, "main/notes/z.md", "# Z\n")
-	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "main/wiki-guide.md")})
-	if ac.GuideRefused(alice, "main/notes/z") {
-		t.Fatal("a page no guide pulls in is guarded")
-	}
-	unreadGuideLoop(t, ac, "main/notes/style.md")
-	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "main/wiki-guide.md")})
-	if !ac.GuideRefused(alice, "main/notes/z") {
-		t.Error("a page the guide may pull in is written while the guide can't be read")
-	}
-	if !ac.CanSee(alice, "main/notes/z") {
-		t.Error("who reads the page changed")
-	}
-}
-
-// A space's guide that can't be read guards the pages of its own place
-// alone, from who doesn't write that guide: a member writes no page of
-// it, its owner still does, and the member's pages elsewhere stay theirs.
-func TestAGuideOfOnePlaceThatCantBeReadGuardsOnlyThatPlace(t *testing.T) {
-	accessOnDiskOnly(t, "a guide's pull that can't be read (a link to itself) only a disk has")
-	t.Parallel()
-	ac, _ := configAccess(t, storetest.EntriesUser("alice", "")+storetest.EntriesUser("carol", ""))
-	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	writeSpace(t, ac, "garden", "members = alice:owns, carol:writes\n")
-	alice, carol := AsUser("alice"), AsUser("carol")
-	unreadGuideFile(t, ac, "main/notes/z.md", "# Z\n")
-	unreadGuideFile(t, ac, "garden/AGENTS.md", "# G\n\n@style.md\n")
-	unreadGuideLoop(t, ac, "garden/style.md")
-	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "garden/AGENTS.md")})
-	if !ac.GuideRefused(carol, "garden/z") {
-		t.Error("a member writes a page of the place whose guide can't be read")
-	}
-	if ac.GuideRefused(alice, "garden/z") {
-		t.Error("who writes the guide no longer writes its place's pages")
-	}
-	if ac.GuideRefused(carol, "main/notes/z") {
-		t.Error("a guide of one place that can't be read guards the main space's pages")
-	}
-}
-
-// A pull that can't be a page's file (a folder, a name longer than a
-// file's may be, a path through a file) pulls in nothing: no failed
-// reading that would guard the pages of its place, or of every place.
-func TestAGuidesPullThatCantBeAPagesFilePullsNothing(t *testing.T) {
-	t.Parallel()
-	ac, _ := configAccess(t, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("carol", ""))
-	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	writeSpace(t, ac, "garden", "members = alice:owns, carol:writes\n")
-	alice, carol := AsUser("alice"), AsUser("carol")
-	unreadGuideFile(t, ac, "main/notes/z.md", "# Z\n")
-	for _, dir := range []string{"~/bob/home/", "garden/"} {
-		unreadGuideFile(t, ac, dir+"x.md/y.md", "# Y\n")
-		unreadGuideFile(t, ac, dir+"f.md", "# F\n")
-	}
-	for _, pull := range []string{"x.md", strings.Repeat("a", 300) + ".md", "f.md/y.md"} {
-		for _, dir := range []string{"~/bob/home/", "garden/"} {
-			unreadGuideFile(t, ac, dir+"AGENTS.md", "# G\n\n@"+pull+"\n")
-			ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), dir+"AGENTS.md")})
-		}
-		if ac.GuideRefused(alice, "main/notes/z") {
-			t.Errorf("a pull of %.20s in bob's guide guards alice's page", pull)
-		}
-		if ac.GuideRefused(carol, "garden/z") {
-			t.Errorf("a pull of %.20s in the space's guide guards its pages", pull)
-		}
-	}
-}
-
-// A folder the guides' listing couldn't go into may hold a guide of the
-// place it is in, or of a place below it: their pages are guarded, the
-// others' aren't.
-func TestAFolderTheGuidesCantListGuardsOnlyThePlacesThere(t *testing.T) {
-	accessOnDiskOnly(t, "a folder that can't be listed (a path past PATH_MAX) only a disk has")
-	t.Parallel()
-	ac, _ := configAccess(t, storetest.EntriesUser("alice", "")+storetest.EntriesUser("carol", ""))
-	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
-	writeSpace(t, ac, "garden", "members = alice:owns, carol:writes\n")
-	writeSpace(t, ac, "shed", "members = alice:owns, carol:writes\n")
-	carol := AsUser("carol")
-	unreadGuideFile(t, ac, "shed/a.md", "# A\n")
-	accessUnlistable(t, ac.Cfg.Data, "garden/deep")
-	storeReadsStores(t, ac)
-	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "garden/AGENTS.md")})
-	if !ac.GuideRefused(carol, "garden/z") {
-		t.Error("a member writes a page of a place whose guides can't all be listed")
-	}
-	if ac.GuideRefused(carol, "shed/z") || ac.GuideRefused(carol, "main/notes/z") {
-		t.Error("a folder of one place that can't be listed guards the others' pages")
-	}
-}
-
-// unreadGuideRefusal: the refusal of a write a guide that couldn't be read
-// may be about.
-var unreadGuideRefusal = refusal.RefuseAs(refusal.RefusedReadOnly, msgGuideUnread).Error()
-
-// A write of the wiki's guide, by one who doesn't write the main space,
-// while what it pulls in can't be read is refused as unread: not taken
-// for a guide that pulls in nothing new.
-func TestAGuidesWriteIsRefusedWhileWhatItPullsCantBeRead(t *testing.T) {
-	accessOnDiskOnly(t, "a pulled page that can't be read (a link to itself) only a disk has")
-	t.Parallel()
-	ac, _ := configAccess(t, storetest.EntriesUser("bob", ""))
-	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:reads, admins:owns\n")
-	bob, text := AsUser("bob"), "# Guide\n\n@notes/style.md\n"
-	unreadGuideFile(t, ac, "main/wiki-guide.md", text)
-	unreadGuideFile(t, ac, "main/notes/style.md", "# S\n")
-	over := map[string]*string{filepath.Join(ac.WikiRoot(), "main/wiki-guide.md"): &text}
-	if err := ac.GuidePullsRefused(bob, over); err != nil {
-		t.Fatalf("a guide written as it is: %v", err)
-	}
-	if err := os.Remove(filepath.Join(ac.Cfg.Data, "main", "notes", "style.md")); err != nil {
-		t.Fatal(err)
-	}
-	unreadGuideLoop(t, ac, "main/notes/style.md")
-	if err := ac.GuidePullsRefused(bob, over); err == nil || err.Error() != unreadGuideRefusal {
-		t.Errorf("a guide written while what it pulls can't be read: %v", err)
-	}
-}
-
-// A move of a page that can't be read (a folder in its file's place) is
-// refused to who isn't let pull in anything: what it would pull in can't
-// be asked.
-func TestAMoveOfAPageThatCantBeReadIsRefused(t *testing.T) {
-	accessOnDiskOnly(t, "a page whose file is a folder only a disk has")
-	t.Parallel()
-	ac, _ := configAccess(t, storetest.EntriesUser("bob", ""))
-	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:reads, admins:owns\n")
-	bob := AsUser("bob")
-	unreadGuideFile(t, ac, "main/notes/p.md", "# P\n")
-	moved := map[string]string{"main/notes/p": "main/notes/q", "main/notes/r": "main/notes/s"}
-	if err := ac.MovePullsRefused(bob, moved); err != nil {
-		t.Fatalf("a page read: %v", err)
-	}
-	unreadGuideFile(t, ac, "main/notes/r.md/x.md", "# X\n")
-	if err := ac.MovePullsRefused(bob, moved); err == nil || err.Error() != unreadGuideRefusal {
-		t.Errorf("a move of a page that can't be read: %v", err)
-	}
-}
-
 // A new page from a private page isn't offered at a name whose file the
 // store can't tell is free (a folder in its place).
 func TestSharedNewOfferNoneWhereTheStoreCantTell(t *testing.T) {
@@ -260,11 +96,11 @@ func TestSharedNewOfferNoneWhereTheStoreCantTell(t *testing.T) {
 	ac, _ := configAccess(t, storetest.EntriesUser("alice", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
 	alice := AsUser("alice")
-	unreadGuideFile(t, ac, "~/alice/home/index.md", "# Mine\n") // alice's store, made with her first page
+	storeReadsFile(t, ac, "~/alice/home/index.md", "# Mine\n") // alice's store, made with her first page
 	if target, _ := ac.SharedNewOffer(alice, "main/ideas", "private"); target != "~/alice/home/ideas" {
 		t.Fatalf("offered %q", target)
 	}
-	unreadGuideFile(t, ac, "~/alice/home/ideas.md/x.md", "# X\n")
+	storeReadsFile(t, ac, "~/alice/home/ideas.md/x.md", "# X\n")
 	if target, _ := ac.SharedNewOffer(alice, "main/ideas", "private"); target != "" {
 		t.Errorf("offered %q where the store can't tell", target)
 	}

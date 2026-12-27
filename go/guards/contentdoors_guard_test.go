@@ -48,7 +48,7 @@ var contentDoors = map[string]string{
 	"FileLand.MayFail": acrossTheSplit, "FileLand.Path": acrossTheSplit, "FileLand.Size": acrossTheSplit,
 	"FileLand.Text": acrossTheSplit, "filesLanded.At": acrossTheSplit, "filesLanded.D": acrossTheSplit,
 	"filesLanded.Failed": acrossTheSplit, "filesLanded.Version": acrossTheSplit, "FileWrites": acrossTheSplit,
-	"FileWrites.Asked": acrossTheSplit, "FileWrites.First": acrossTheSplit, "FileWrites.Tasks": acrossTheSplit,
+	"FileWrites.First": acrossTheSplit, "FileWrites.Tasks": acrossTheSplit,
 	"listFollowIndex.ByList": acrossTheSplit, "listFollowIndex.Unfollowed": acrossTheSplit,
 	"MsgListsNotSaved": acrossTheSplit, "MsgPageChangedMeanwhile": acrossTheSplit,
 	"MsgPageNoHistory": acrossTheSplit, "MsgRenamePagesUnlisted": acrossTheSplit,

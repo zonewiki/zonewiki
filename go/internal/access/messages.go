@@ -84,17 +84,12 @@ const (
 const (
 	// MsgGuide: what an editor is told when they try to change a guide.
 	MsgGuide said.Message = "Only an admin of this wiki can change this page: it is a guide, which every user's assistant " +
-		"follows (or a page a guide pulls in). Ask an admin of this wiki."
+		"follows. Ask an admin of this wiki."
 	// MsgSpaceGuide: the same of a space's guide (the main space's folder
 	// guides, a made space's), which only the space's owners change; its
 	// title.
-	// msgGuideUnread: a write a guide that couldn't be read may be about.
-	msgGuideUnread said.Message = "Nothing was changed: a guide this may be part of couldn't be read just now, so who may change it can't be told. Try again in a moment."
-	// msgGuideUnreadWhy: why a page that is no guide can't be changed while
-	// one it may be part of can't be read, on its view as in a refusal.
-	msgGuideUnreadWhy said.Message = "This page can't be changed just now: a guide it may be part of couldn't be read, so who may change it can't be told."
-	MsgSpaceGuide     said.Message = "Only an owner of the space %s can change this page: it is a guide, which the " +
-		"assistant of everyone in the space follows (or a page a guide pulls in). Ask one of its owners."
+	MsgSpaceGuide said.Message = "Only an owner of the space %s can change this page: it is a guide, which the " +
+		"assistant of everyone in the space follows. Ask one of its owners."
 )
 
 // Who sees what is kept in a place (PlaceWho): everyone, the main space

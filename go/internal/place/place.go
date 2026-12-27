@@ -75,7 +75,7 @@ const (
 	OfUser                      // in ~/<user>/<space>/
 	OfSpace                     // in <name>/: a made space's, whoever its file's list takes in now (nobody, too; with no file, nobody)
 	OfTask                      // a task's files, in _tasks/files/<id>/: whoever sees the task (PlaceOfTask; no page is there, so PlaceOf never says it)
-	OfGuide                     // the wiki's guide (wiki-guide, the AGENTS.md and CLAUDE.md at the top, what they pull in): a place of its own, every user reads it, admins write it
+	OfGuide                     // the wiki's guide (wiki-guide, the AGENTS.md and CLAUDE.md at the top): a place of its own, every user reads it, admins write it
 )
 
 // Everyone: the shared place, everyone's: the pages in main/

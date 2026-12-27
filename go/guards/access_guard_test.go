@@ -1215,7 +1215,6 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/pages.go PageFromInput":                   1, // after NameFor of the same name
 		"internal/shared/pagereads.go PageInStore":                1, // the store's own ask, which this guard counts at its callers
 		"internal/spaces/spacemoves.go pageThere":                 1, // ShareTargets' targets, after NameFor and CanWrite
-		"internal/spaces/spaceops.go guidePulledPages":            1, // no asker: the guide's own pages, shown by nothing alone
 		"internal/spaces/spaceops.go spaceFolderHolds":            1, // a new space's name: names are the wiki's, unique whoever asks (making one named as another is refused)
 		"internal/web/gettingstartedweb.go Server.gettingStarted": 1, // the examples' index, a page of the main space every reader sees
 		"internal/web/history.go Server.diffView":                 1, // after versionArg (refusePast) of the same page
@@ -2344,12 +2343,8 @@ func receiver(t ast.Expr) string {
 // A page is written in one place: LandFiles (go/internal/shared/placelanding.go),
 // whose writes the git store places (landPlan.placeOne;
 // TestContentLandsItsWritesThroughOneDoor holds that LandFiles alone
-// hands them in), which asks of all an operation
-// writes at once, before anything is written, what the wiki's guide
-// would pull in after it (GuidePullsRefused). So a page written on the way (a link re-pointed by
-// a rename or a folder's move, an embed by a tag's or a list's rename, a
-// note's append) is asked as the page the operation is for, and a door
-// added later is asked as the others are. Counted:
+// hands them in), which lands all an operation writes in one, each file
+// as it was read, all or none. Counted:
 // os.Rename, unix.Renameat2 (and Renameat), store's renameNew and
 // atomicfile.Rename, which move one's file, and atomicfile.Remove, which takes one away, wherever else they are called;
 // the list says for each why it may. The two of atomicfile are
@@ -2359,8 +2354,7 @@ func receiver(t ast.Expr) string {
 // cmd/), and renameNew too, so each caller is counted; os.Rename and
 // unix's in the held folders (renamenew_other.go, built off Linux, isn't
 // read on Linux). Not seen: a page taken away by
-// os.Remove (called on many files that are no pages: a delete can only
-// make the guide pull in less, as its pulls are read nearest first) or
+// os.Remove (called on many files that are no pages) or
 // written another way (os.WriteFile, atomicfile's writers). atomicfile's
 // staging is held by stagingHeld.
 func TestAPageIsWrittenInOnePlace(t *testing.T) {
@@ -2431,8 +2425,8 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		found[where] = append(found[where], at...)
 	}
 	holdTo(t, nil, found, today, "a page written (atomicfile.StageSynced), a file moved (os.Rename, unix.Renameat2, renameNew, atomicfile.Rename) or taken away (atomicfile.Remove)",
-		"Write a page through LandFiles, with every other file the operation writes, so that what the wiki's guide "+
-			"pulls in after it is asked of them all at once (GuidePullsRefused) before anything is written.")
+		"Write a page through LandFiles, with every other file the operation writes, so that they are "+
+			"landed in one, each as it was read, all or none.")
 	stagingHeld(t, typed)
 }
 

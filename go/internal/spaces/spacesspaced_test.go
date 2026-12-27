@@ -15,8 +15,7 @@ import (
 
 // spacesSpacedWiki: testSpaces' wiki of pages (by their rels) on the
 // stores main, dev, ~/alice/home and ~/alice/journal in a store per space,
-// each store's folder made; the wiki's guide's reading forgotten, so it is
-// read under that layout. Skipped where the wiki is kept in another store.
+// each store's folder made. Skipped where the wiki is kept in another store.
 func spacesSpacedWiki(t *testing.T, pages map[string]string) *spacesTestWiki {
 	t.Helper()
 	return spacesSpacedWikiOn(t, pages, "main", "dev", "~/alice/home", "~/alice/journal")
@@ -35,20 +34,7 @@ func spacesSpacedWikiOn(t *testing.T, pages map[string]string, keys ...storage.S
 		}
 	}
 	w.Content.SplitStores(keys)
-	w.Content.ForgetGuideReadings([]string{filepath.Join(w.Content.WikiRoot(), "main", "wiki-guide.md")})
 	return w
-}
-
-// Where each space is a store, the wiki's guide's own files are at the top of main
-// (main/wiki-guide, main/AGENTS), not counted among the pages it pulls
-// in where one pulls in another; a page it pulls in there is
-// (TestTheGuidesPulledPagesAreCountedOnEveryStore).
-func TestSpacedGuidePulledPagesLeaveOutMainsTop(t *testing.T) {
-	w := spacesSpacedWiki(t, map[string]string{"main/wiki-guide": "# Guide\n@notes.md\n@gone.md\n@AGENTS.md\n",
-		"main/notes": "# Notes\n", "main/AGENTS": "# Top\n"})
-	if n := w.guidePulledPages(); n != 1 {
-		t.Errorf("pulled pages there: %d, want 1 (main/notes): %v", n, w.WikiGuidePulls())
-	}
 }
 
 // Where each space is a store, the pages a space holds are counted by its store's

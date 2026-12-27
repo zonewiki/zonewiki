@@ -7,7 +7,6 @@ package tasks
 
 import (
 	"errors"
-	"maps"
 	"slices"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
@@ -470,11 +469,10 @@ func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax
 	if err := plan.scanPages(tk, user); err != nil {
 		return err
 	}
-	regs, over, err := tk.listPlanAsked(user, plan)
+	regs, err := tk.listPlanAsked(plan)
 	if err != nil {
 		return err
 	}
-	defer func() { tk.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
 	active, closed, err := tk.TaskFiles.ReadForWriteLocked(user)
 	if err != nil {
 		return err

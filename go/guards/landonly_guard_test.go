@@ -114,8 +114,7 @@ var landOnlyToday = map[string]int{
 }
 
 // A content write hands the store its writes (store.Landing's Writes,
-// with an Expect each) through one door, shared's LandFiles, which asks
-// first the guide's pulls of all of them (GuidePullsRefused) and lands
+// with an Expect each) through one door, shared's LandFiles, which lands
 // them all or none; no write is made above the store any more to hand in its
 // files written (Paths): the second list, landOnPathsToday, is held
 // empty. Counted, outside internal/store
@@ -152,7 +151,7 @@ func TestContentLandsItsWritesThroughOneDoor(t *testing.T) {
 		return found
 	}
 	holdTo(t, nil, uses(writes), map[string]int{"internal/shared/placelanding.go LandFiles": 1, "internal/access/accessstruct.go commitTasks": 1},
-		"a Landing's Writes handed to the store", "Hand a content write to LandFiles, which asks the guide's pulls of all of it first.")
+		"a Landing's Writes handed to the store", "Hand a content write to LandFiles, which lands all of it or none.")
 	holdTo(t, nil, uses(also), commitsWhatIsThere, "a Landing committing files as they are (Also)",
 		"Commit what is left uncommitted through shared's CommitThere, called by those who say whose it is (KeepPending, CommitOthersDraft).")
 	holdTo(t, nil, uses(paths), landOnPathsToday, "a Landing of files written above the store (Paths)",

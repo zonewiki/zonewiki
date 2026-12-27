@@ -234,11 +234,13 @@ func (pg *Pages) referenceWrites(user access.Asker, into func(place.Place) bool,
 		if !into(pg.PlaceOf(p.Slug)) || !ok && pg.GuideRefused(user, p.Slug) {
 			continue
 		}
-		content := access.Deref(given)
-		if ok && given == nil {
+		var content string
+		switch {
+		case ok && given == nil:
 			continue
-		}
-		if !ok {
+		case ok:
+			content = *given
+		default:
 			var err error
 			if content, at[p.Path], err = pg.PageStore().Read(context.Background(), p.Slug); err != nil {
 				errs = append(errs, &pagefiles.FileErr{Path: p.Path, Err: err})

@@ -443,32 +443,30 @@ func TestLinksDoorsMoveAcrossStoresSaysOldCopy(t *testing.T) {
 	}
 }
 
-// The wiki's guide and a page it pulls in, on git and on SQLite: their
-// links to missing pages, bare, by a folder and from the wiki's top, are
-// a shared page's: neither page is anyone's own, so none is marked as
-// going to a shared page, nor says it comes from a private one.
+// The wiki's guide, on git and on SQLite: its links to missing pages,
+// bare, by a folder and from the wiki's top, are a shared page's: the
+// guide is no one's own, so none is marked as going to a shared page, nor
+// says it comes from a private one.
 func TestLinksDoorsGuidesMissingLinksOnSQLiteToo(t *testing.T) {
 	t.Parallel()
 	const links = "[[idea]] [[notes/idea]] [[{main/top}|top]] [[{dev/none}|devnone]] [[x]]\n"
 	d := linksDoorsOnStores(t, map[string]string{
-		"main/wiki-guide": "# Guide\n\n@style.md\n\n" + links, "main/style": "# Style\n\n" + links, "main/x": "# X\n", "dev/c": "# C\n",
+		"main/wiki-guide": "# Guide\n\n" + links, "main/x": "# X\n", "dev/c": "# C\n",
 	})
-	for _, inner := range []string{"wiki-guide", "style"} {
-		if !d.wk.Access.PlaceOf("main/" + inner).WikiGuide() {
-			t.Fatalf("main/%s isn't the wiki's guide's", inner)
-		}
-		const missing = `" class="wikilink wikilink-missing">`
-		on := "?on=" + d.expand("{on:main/"+inner+"}")
-		want := []string{
-			`<a href="/page/main/idea` + on + missing + `idea</a>`,
-			`<a href="/page/main/notes/idea` + on + missing + `notes/idea</a>`,
-			`<a href="/page/main/top` + missing + `top</a>`,
-			`<a href="/page/dev/none" class="wikilink wikilink-missing">devnone</a>`,
-			`<a href="/page/main/x" class="wikilink">x</a>`,
-		}
-		if got := d.links("alice", "main", inner); strings.Join(got, "\n") != strings.Join(want, "\n") {
-			t.Errorf("alice's view of main/%s:\n got %s\nwant %s", inner, strings.Join(got, "\n     "), strings.Join(want, "\n     "))
-		}
+	if !d.wk.Access.PlaceOf("main/wiki-guide").WikiGuide() {
+		t.Fatal("main/wiki-guide isn't the wiki's guide's")
+	}
+	const missing = `" class="wikilink wikilink-missing">`
+	on := "?on=" + d.expand("{on:main/wiki-guide}")
+	want := []string{
+		`<a href="/page/main/idea` + on + missing + `idea</a>`,
+		`<a href="/page/main/notes/idea` + on + missing + `notes/idea</a>`,
+		`<a href="/page/main/top` + missing + `top</a>`,
+		`<a href="/page/dev/none" class="wikilink wikilink-missing">devnone</a>`,
+		`<a href="/page/main/x" class="wikilink">x</a>`,
+	}
+	if got := d.links("alice", "main", "wiki-guide"); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("alice's view of main/wiki-guide:\n got %s\nwant %s", strings.Join(got, "\n     "), strings.Join(want, "\n     "))
 	}
 }
 

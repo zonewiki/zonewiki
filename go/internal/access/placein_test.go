@@ -1,7 +1,6 @@
 package access
 
 import (
-	"path/filepath"
 	"testing"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -10,23 +9,22 @@ import (
 )
 
 // A part of the wiki, and a folder in one, is judged by its own place,
-// never by a page in it that every user reads as the wiki's guide pulls
-// it in: with the main space alice's alone, bob reads the page named
-// "page" there and nothing else, and no part of hers counts as seen, a
-// made space or a home with a page of that name neither.
+// never by the wiki's guide, a page in it that every user reads: with the
+// main space alice's alone, bob reads main/wiki-guide and nothing else
+// there, a page the guide's line names neither, and no part of hers counts
+// as seen, a made space or a home with a guide of its own neither.
 func TestAPartIsJudgedByItsPlaceNotByAPageInIt(t *testing.T) {
 	ac := testAccess(t, map[string]string{
-		"main/wiki-guide": "# Guide\n\n@page.md\n@index.md\n@x.md\n@notes/page.md\n",
-		"main/page":       "# Page\n", "main/index": "# Index\n", "main/x": "# X\n", "main/notes/page": "# Page\n", "main/hidden": "# Hidden\n",
-		"dev/AGENTS": "@page.md\n", "dev/page": "# Page\n", "dev/b": "# B\n",
-		"~/alice/home/AGENTS": "@page.md\n", "~/alice/home/page": "# Page\n", "~/bob/home/b": "# B\n",
+		"main/wiki-guide": "# Guide\n\n@page.md\n",
+		"main/page":       "# Page\n", "main/notes/page": "# Page\n", "main/hidden": "# Hidden\n",
+		"dev/AGENTS": "# Dev\n", "dev/page": "# Page\n", "dev/b": "# B\n",
+		"~/alice/home/AGENTS": "# Mine\n", "~/alice/home/page": "# Page\n", "~/bob/home/b": "# B\n",
 	})
 	configAccessTake(t, ac, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("dana", "role = admin\n"))
 	writeSpace(t, ac, "dev", "members = alice:owns\n")
 	writeSpace(t, ac, place.MainSpaceFile, "members = alice:owns\n")
-	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "main/wiki-guide.md")})
 	alice, bob := AsUser("alice"), AsUser("bob")
-	for slug, want := range map[string]bool{"main/page": true, "main/notes/page": true, "main/hidden": false, "dev/page": false, "~/alice/home/page": false} {
+	for slug, want := range map[string]bool{"main/wiki-guide": true, "main/page": false, "main/notes/page": false, "dev/page": false, "~/alice/home/page": false} {
 		if got := ac.CanSee(bob, slug); got != want {
 			t.Fatalf("bob sees %s: %v, want %v", slug, got, want)
 		}

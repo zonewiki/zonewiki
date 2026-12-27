@@ -6,7 +6,6 @@ package pages
 
 import (
 	"errors"
-	"maps"
 	"slices"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
@@ -72,15 +71,6 @@ func (pg *Pages) AppendQuicknote(ph shared.PagesHeld, user access.Asker, slug, t
 			theirs = append(theirs, f)
 		}
 	}
-	// Asked at once of all it writes, here and in the other places.
-	over := map[string]*string{a.path: files[0].Text, oldPath: nil}
-	for _, f := range repointed {
-		over[f.Path] = f.Text
-	}
-	if err := pg.GuidePullsRefused(user, over); err != nil {
-		return "", false, false, err
-	}
-	defer func() { pg.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
 	// Once the append may be made: what the page and the note held
 	// uncommitted (another user's draft of the page too), then the other
 	// users' drafts of the pages and task files whose links to the note it
@@ -126,7 +116,7 @@ func (pg *Pages) landAppend(ph shared.PagesHeld, user access.Asker, files []shar
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	tasks, taskErr := pg.moverTasks(user, to, rewrite)
-	_, landed, err := pg.LandFiles(ph, user, files, shared.FileWrites{First: first, Asked: true, Tasks: tasks, Sequence: seq}, l)
+	_, landed, err := pg.LandFiles(ph, files, shared.FileWrites{First: first, Tasks: tasks, Sequence: seq}, l)
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}

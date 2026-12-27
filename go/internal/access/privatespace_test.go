@@ -2,11 +2,9 @@ package access
 
 import (
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
@@ -275,23 +273,5 @@ func TestPrivatePlacesHoldThePrivateSpaces(t *testing.T) {
 	plaintest.StderrOf(t, ac.TakeSpacesNow)
 	if got := ac.PrivatePlaces(AsUser("alice")); !slices.Equal(got, []place.Place{{Kind: place.OfUser, Name: "alice"}}) {
 		t.Errorf("the book unreadable: %+v", got)
-	}
-}
-
-// A guide pulls in only pages of its own place (docs/spec/spaces.md,
-// Guides in a space), and a private space is a place of its own: a guide
-// of the personal space pulls in no page of a private space of its user's,
-// nor the other way, as a space's guide pulls in none of another space's.
-func TestAGuidePullsInOnlyItsOwnPrivateSpacesPages(t *testing.T) {
-	ac := spacesWiki(t)
-	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
-	root := pagedisk.ResolvePath(ac.Cfg.Data)
-	at := func(rel string) string { return filepath.Join(root, filepath.FromSlash(rel)) }
-	if ac.samePlace(root, at("~/alice/home/AGENTS.md"), at("~/alice/journal/x.md")) ||
-		ac.samePlace(root, at("~/alice/journal/AGENTS.md"), at("~/alice/home/x.md")) {
-		t.Error("a guide pulls in a page of another of her private spaces")
-	}
-	if !ac.samePlace(root, at("~/alice/journal/AGENTS.md"), at("~/alice/journal/a/x.md")) {
-		t.Error("a private space's guide doesn't pull in its own pages")
 	}
 }

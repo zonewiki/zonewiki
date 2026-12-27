@@ -59,8 +59,7 @@ func brokenPartWiki(t *testing.T, how string, solo bool) *Pages {
 // the time of a draft's.
 var brokenPartDamages = []string{"folder", "objects", "stamp", "modified"}
 
-// brokenPartDamage breaks dev the way how, and has the guides read anew.
-// mend: undone, for what the test then looks at.
+// brokenPartDamage breaks dev the way how. mend: undone, for what the test then looks at.
 func brokenPartDamage(t *testing.T, cn *Pages, how string) (mend func()) {
 	t.Helper()
 	dev := filepath.Join(cn.Cfg.Data, "dev")
@@ -86,7 +85,6 @@ func brokenPartDamage(t *testing.T, cn *Pages, how string) (mend func()) {
 		mend = func() { brokenPartSet(t, cn, "modified", "dev/n.md", 1) }
 	}
 	t.Cleanup(mend)
-	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "AGENTS.md")})
 	return mend
 }
 
