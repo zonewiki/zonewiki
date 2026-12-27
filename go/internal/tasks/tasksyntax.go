@@ -163,69 +163,32 @@ type taskFilter struct {
 // is:updated, is:following, @name and from:name (and their -), the date
 // words by:, start: and due: (takeDateWord, read on the wiki's today),
 // the rest text.
-//
-//zone:complex 29
 func (tk *Tasks) ParseTaskFilter(q string, home access.Owner) taskFilter {
 	var f taskFilter
 	var text []string
 	today := tk.Today()
-	parts := func(w, sigil string) []string {
-		var out []string
-		for _, p := range tasksyntax.FilterParts(w) {
-			if p = strings.ToLower(strings.TrimPrefix(p, sigil)); p != "" {
-				out = append(out, p)
-			}
-		}
-		return out
-	}
-	lists := func(w string) []string {
-		var out []string
-		for _, p := range strings.Split(w[len("list:"):], "|") {
-			// Cleaned as a list's name (a # is a tag's, no part of a list's
-			// address), as the browser's listWord does.
-			switch p = tasksyntax.CleanList(p); {
-			case p == "":
-			case p == tasksyntax.InboxRef || p == "none":
-				out = append(out, p)
-			default:
-				out = append(out, tasksyntax.ListRefIn(p, home))
-			}
-		}
-		return out
-	}
-	has := func(w, prefix string) bool {
-		return len(w) > len(prefix) && strings.EqualFold(w[:len(prefix)], prefix)
-	}
 	for _, w := range strings.Fields(q) {
-		low := strings.ToLower(w)
 		switch {
-		case low == "is:updated":
-			f.updated = true
-		case low == "is:following":
-			f.following = true
-		case low == "!" || low == "!high":
-			f.importance = "high"
-		case low == "!low":
-			f.importance = "low"
-		case has(w, "-list:"):
-			f.excludeLists = append(f.excludeLists, lists(w[1:])...)
-		case has(w, "list:"):
-			f.listGroups = append(f.listGroups, lists(w))
-		case has(w, "-from:"):
-			f.excludeBy = append(f.excludeBy, parts(w[len("-from:"):], "@")...)
-		case has(w, "from:"):
-			f.fromGroups = append(f.fromGroups, parts(w[len("from:"):], "@"))
+		case f.takeSign(w):
+		case startsWord(w, "-list:"):
+			f.excludeLists = append(f.excludeLists, filterLists(w[len("-list:"):], home)...)
+		case startsWord(w, "list:"):
+			f.listGroups = append(f.listGroups, filterLists(w[len("list:"):], home))
+		case startsWord(w, "-from:"):
+			f.excludeBy = append(f.excludeBy, filterNames(w[len("-from:"):], "@")...)
+		case startsWord(w, "from:"):
+			f.fromGroups = append(f.fromGroups, filterNames(w[len("from:"):], "@"))
 		case f.takeDateWord(tk, w, today):
 		case strings.HasPrefix(w, "-#"):
-			f.excludeTags = append(f.excludeTags, parts(w[1:], "#")...)
+			f.excludeTags = append(f.excludeTags, filterNames(w[1:], "#")...)
 		case strings.HasPrefix(w, "#"):
-			if g := parts(w, "#"); len(g) > 0 {
+			if g := filterNames(w, "#"); len(g) > 0 {
 				f.tagGroups = append(f.tagGroups, g)
 			}
 		case strings.HasPrefix(w, "-@"):
-			f.excludeAssignees = append(f.excludeAssignees, parts(w[1:], "@")...)
+			f.excludeAssignees = append(f.excludeAssignees, filterNames(w[1:], "@")...)
 		case strings.HasPrefix(w, "@"):
-			if g := parts(w, "@"); len(g) > 0 {
+			if g := filterNames(w, "@"); len(g) > 0 {
 				f.assigneeGroups = append(f.assigneeGroups, g)
 			}
 		default:
@@ -234,6 +197,60 @@ func (tk *Tasks) ParseTaskFilter(q string, home access.Owner) taskFilter {
 	}
 	f.text = strings.ToLower(strings.Join(text, " "))
 	return f
+}
+
+// takeSign: w is one of the filter's words that name nothing (is:updated,
+// is:following, !high or ! alone, !low; any case), which f then holds.
+func (f *taskFilter) takeSign(w string) bool {
+	switch strings.ToLower(w) {
+	case "is:updated":
+		f.updated = true
+	case "is:following":
+		f.following = true
+	case "!", "!high":
+		f.importance = "high"
+	case "!low":
+		f.importance = "low"
+	default:
+		return false
+	}
+	return true
+}
+
+// startsWord: the filter word w is prefix, in any case, with something
+// after it.
+func startsWord(w, prefix string) bool {
+	return len(w) > len(prefix) && strings.EqualFold(w[:len(prefix)], prefix)
+}
+
+// filterNames: the tags or users the parts of a filter word name (`a|b`:
+// FilterParts), lower case, each without its sigil (# or @).
+func filterNames(parts, sigil string) []string {
+	var out []string
+	for _, p := range tasksyntax.FilterParts(parts) {
+		if p = strings.ToLower(strings.TrimPrefix(p, sigil)); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// filterLists: the lists the parts of a list: word name (`a|b`), by their
+// addresses read in the space home; inbox and none as they are. Each is
+// cleaned as a list's name (a # is a tag's, no part of a list's address),
+// as the browser's listWord does.
+func filterLists(parts string, home access.Owner) []string {
+	var out []string
+	for _, p := range strings.Split(parts, "|") {
+		switch p = tasksyntax.CleanList(p); {
+		case p == "":
+		case p == tasksyntax.InboxRef || p == "none":
+			out = append(out, p)
+		default:
+			out = append(out, tasksyntax.ListRefIn(p, home))
+		}
+	}
+	return out
 }
 
 // Matches: the task passes the filter, for user (TasksCore.matchesFilter).
