@@ -1,4 +1,4 @@
-package store
+package spacerepo
 
 import (
 	"errors"
@@ -8,25 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/pagedisk"
 )
 
-// userInHistoryOf: the user the history of the repository at dir names,
-// with git installed or not.
-func userInHistoryOf(t *testing.T, dir string, hasGit bool) (string, error) {
-	t.Helper()
-	st := startedStore(t, nil)
-	st.Cfg.Data = filepath.Dir(dir)
-	return Repo{gitStoreMain(st).gitRepo()}.UserInHistory(hasGit)
-}
-
-// mendPackIndexOf: a start's mending of the repository at dir.
-func mendPackIndexOf(t *testing.T, dir string) error {
-	t.Helper()
-	st := startedStore(t, nil)
-	st.Cfg.Data = filepath.Dir(dir)
-	return Repo{gitStoreMain(st).gitRepo()}.MendPackIndex()
-}
+// usersIn: the repository at dir.
+func usersIn(dir string) Repo { return Repo{Repo: gitrepo.Repo{Dir: dir}} }
 
 // usersRepo: the folder of a space's repository whose second commit is
 // author's ("": Zonewiki's own, so no user's).
@@ -112,16 +99,16 @@ const usersGitFails = "echo 'fatal: failing on purpose' >&2; exit 128"
 // without a history, name no one.
 func TestUserInHistoryNamesAUser(t *testing.T) {
 	t.Parallel()
-	if user, err := userInHistoryOf(t, filepath.Join(t.TempDir(), "main"), true); user != "" || err != nil {
+	if user, err := usersIn(filepath.Join(t.TempDir(), "main")).UserInHistory(true); user != "" || err != nil {
 		t.Errorf("no history: %q, %v", user, err)
 	}
 	for author, want := range map[string]string{"": "", "maria <maria@zone>": "maria", "maria <maria@leaf>": "maria"} {
 		dir := usersRepo(t, author)
-		if user, err := userInHistoryOf(t, dir, true); user != want || err != nil {
+		if user, err := usersIn(dir).UserInHistory(true); user != want || err != nil {
 			t.Errorf("%q on the branch: %q, %v", author, user, err)
 		}
 		makeRepoGit(t, dir, "update-ref", "HEAD", "HEAD~1")
-		if user, err := userInHistoryOf(t, dir, true); user != want || err != nil {
+		if user, err := usersIn(dir).UserInHistory(true); user != want || err != nil {
 			t.Errorf("%q where no ref reaches it: %q, %v", author, user, err)
 		}
 	}
@@ -157,7 +144,7 @@ func TestUserInHistoryRefusesWhatItCantRead(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dir := usersRepo(t, "")
 			spoil(t, dir)
-			if user, err := userInHistoryOf(t, dir, true); err == nil || user != "" {
+			if user, err := usersIn(dir).UserInHistory(true); err == nil || user != "" {
 				t.Errorf("%q, %v; want an error", user, err)
 			}
 			if idx, _ := filepath.Glob(filepath.Join(usersPacks(dir), "*.idx")); len(idx) != 0 {
@@ -165,7 +152,7 @@ func TestUserInHistoryRefusesWhatItCantRead(t *testing.T) {
 			}
 		})
 	}
-	if user, err := userInHistoryOf(t, usersRepo(t, ""), false); err == nil || user != "" || !strings.Contains(err.Error(), "install git") {
+	if user, err := usersIn(usersRepo(t, "")).UserInHistory(false); err == nil || user != "" || !strings.Contains(err.Error(), "install git") {
 		t.Errorf("no git to read it: %q, %v; want an error", user, err)
 	}
 }
@@ -183,7 +170,7 @@ func TestMendPackIndexIndexesAWholePack(t *testing.T) {
 		if err := errors.Join(os.MkdirAll(filepath.Dir(loose), 0o777), os.WriteFile(loose, nil, 0o444)); err != nil {
 			t.Fatal(err)
 		}
-		if err := mendPackIndexOf(t, dir); err != nil || !pagedisk.Exists(stem+".idx") {
+		if err := usersIn(dir).MendPackIndex(); err != nil || !pagedisk.Exists(stem+".idx") {
 			t.Fatalf("a repack's %v: %v, or no index", temp, err)
 		}
 		makeRepoGit(t, dir, "cat-file", "commit", head)
@@ -232,7 +219,7 @@ func TestMendPackIndexRefusesWhatItCantIndex(t *testing.T) {
 			dir := usersRepo(t, "maria <maria@zone>")
 			c.spoil(t, dir)
 			packs, _ := filepath.Glob(filepath.Join(usersPacks(dir), "*.pack"))
-			err := mendPackIndexOf(t, dir)
+			err := usersIn(dir).MendPackIndex()
 			if c.says == "" && err != nil || c.says != "" && (err == nil || !strings.Contains(err.Error(), c.says)) {
 				t.Errorf("%v; want %q", err, c.says)
 			}
@@ -243,5 +230,39 @@ func TestMendPackIndexRefusesWhatItCantIndex(t *testing.T) {
 				t.Errorf("packs %v, were %v", left, packs)
 			}
 		})
+	}
+}
+
+// packCut goes by the checksum of the repository's object format, SHA-1's
+// or SHA-256's; a pack shorter than one is cut short, and one that can't
+// be read (here: a folder) is an error, never cut short.
+func TestPackCutGoesByThePacksChecksum(t *testing.T) {
+	t.Parallel()
+	for _, format := range []string{"sha1", "sha256"} {
+		dir := t.TempDir()
+		makeRepoGit(t, dir, "init", "-q", "--object-format="+format)
+		usersCommit(t, dir, "alice <alice@zone>")
+		pack := usersLonePack(t, dir, false) + ".pack"
+		r := usersIn(dir)
+		git, err := HistoryGit(r.Dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		is := func(what string, want bool) {
+			t.Helper()
+			if cut, err := r.packCut(git, pack); err != nil || cut != want {
+				t.Errorf("%s, %s: cut short %v, %v", format, what, cut, err)
+			}
+		}
+		is("whole", false)
+		usersCutPack(t, pack)
+		is("half", true)
+		if err := os.Truncate(pack, 10); err != nil {
+			t.Fatal(err)
+		}
+		is("10 bytes", true)
+		if cut, err := r.packCut(git, filepath.Dir(pack)); err == nil || cut {
+			t.Errorf("%s, a folder: cut short %v, %v", format, cut, err)
+		}
 	}
 }

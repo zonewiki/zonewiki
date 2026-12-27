@@ -2304,7 +2304,6 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/gitstore/land.go landPlan.stage":       1, // the git store's Land: its bodies staged before its lock
 		"internal/gitstore/land.go landPlan.stageTexts":  1, // the git store's Land: its texts staged before its lock
 		"internal/search/retrieval.go LogQuery":          1, // the query log, kept in Zonewiki's own folder: no page
-		"internal/store/gitstore.go Repo.indexPack":      1, // a pack's index in .git/objects/pack, under its name once whole: no page
 		"internal/store/spool.go Store.SpoolMail":        1, // a mail into the spool: no page
 		"internal/store/makestore.go Store.moveIn":       1, // a store's new repository put in place: a new folder, never over an entry there, no page
 		"internal/store/spaceerase.go Store.eraseFolder": 1, // a space deleted for good: its folder renamed with its .git into its intent's folder in .zone, never over an entry there, under the move's locks

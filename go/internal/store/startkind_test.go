@@ -13,7 +13,6 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
-	"zonewiki/internal/spacerepo"
 )
 
 // startKindStore: a store with git and a first commit by Zonewiki, whose
@@ -468,39 +467,6 @@ func startKindCut(t *testing.T, pack string) {
 	}
 	if err := os.Truncate(pack, info.Size()/2); err != nil {
 		t.Fatal(err)
-	}
-}
-
-// packCut goes by the checksum of the repository's object format, SHA-1's
-// or SHA-256's; a pack shorter than one is cut short, and one that can't
-// be read (here: a folder) is an error, never cut short.
-func TestPackCutGoesByThePacksChecksum(t *testing.T) {
-	t.Parallel()
-	sha256, _ := sha256Repo(t)
-	for name, st := range map[string]*Store{"sha1": startKindStore(t, "4\n", startKindUsers(t)), "sha256": sha256} {
-		startKindCommit(t, st, "alice", "main/a.md")
-		pack := strings.TrimSuffix(startKindLonePack(t, st), ".idx") + ".pack"
-		r := Repo{gitStoreMain(st).gitRepo()}
-		git, err := spacerepo.HistoryGit(r.Dir)
-		if err != nil {
-			t.Fatal(err)
-		}
-		is := func(what string, want bool) {
-			t.Helper()
-			if cut, err := r.packCut(git, pack); err != nil || cut != want {
-				t.Errorf("%s, %s: cut short %v, %v", name, what, cut, err)
-			}
-		}
-		is("whole", false)
-		startKindCut(t, pack)
-		is("half", true)
-		if err := os.Truncate(pack, 10); err != nil {
-			t.Fatal(err)
-		}
-		is("10 bytes", true)
-		if cut, err := r.packCut(git, filepath.Dir(pack)); err == nil || cut {
-			t.Errorf("%s, a folder: cut short %v, %v", name, cut, err)
-		}
 	}
 }
 

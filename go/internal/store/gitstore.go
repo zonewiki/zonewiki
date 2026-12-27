@@ -5,15 +5,9 @@
 package store
 
 import (
-	"bytes"
 	"cmp"
 	"context"
-	"crypto/sha1"
-	"crypto/sha256"
-	"errors"
 	"fmt"
-	"hash"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -25,7 +19,6 @@ import (
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
 	"zonewiki/internal/spacerepo"
 	"zonewiki/internal/storage"
@@ -661,7 +654,7 @@ func (st *Store) usersInHistory() (string, error) {
 		return "", err
 	}
 	for _, r := range rs {
-		if user, err := (Repo{r.gitRepo()}).UserInHistory(st.Cfg.Caps.History); err != nil || user != "" {
+		if user, err := r.gitRepo().UserInHistory(st.Cfg.Caps.History); err != nil || user != "" {
 			return user, err
 		}
 	}
@@ -681,232 +674,11 @@ func (st *Store) mendPackIndex() error {
 		if there, err := history.HasGitDir(r.dir()); !st.Cfg.Caps.History || !there || err != nil {
 			continue
 		}
-		if err := (Repo{r.gitRepo()}).MendPackIndex(); err != nil {
+		if err := r.gitRepo().MendPackIndex(); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-// Repo: spacerepo's, for the functions that move there next.
-type Repo struct{ spacerepo.Repo }
-
-// UserInHistory: a user who made a commit in the repository's history
-// (Zonewiki commits as "name <name@zone>" for a user: commitAuthor; from
-// 2026-10-27 to 10-31 it wrote name@leaf, which counts too), "" if none
-// did. A history git can't read is an error, not one with no user's
-// commit: else a lost object opened the wiki. Every branch is read
-// (--all): a repository with no commit yet has none and git says so with
-// success, so any failure, one of a git that can't start too, is an error.
-// Where the branches show no user, commits no ref reaches are searched too
-// (userInObjects). The reads name the repository (--git-dir), which git
-// then reads whoever owns it: a data folder another user owns (root in a
-// container on the host user's folder) started before, without a history,
-// and is answered as any other; safe.directory is kept for a git that asks
-// the owner there too. Only a .git that isn't there is no history: a .git
-// file (a worktree, --separate-git-dir) is read as git reads it, and a .git
-// that can't be looked at or names nothing (history.HasGitDir), or a
-// history with no git on the PATH to read it (hasGit false), is an error
-// too.
-func (r Repo) UserInHistory(hasGit bool) (string, error) {
-	if there, err := history.HasGitDir(r.Dir); err != nil {
-		return "", fmt.Errorf("the wiki's history can't be read, to see whether it had users: %v", err)
-	} else if !there {
-		return "", nil
-	}
-	if !hasGit {
-		return "", errors.New("this wiki has a git history (.git), and git isn't installed (not on PATH) to read it, " +
-			"to see whether it had users: install git")
-	}
-	git, err := spacerepo.HistoryGit(r.Dir)
-	if err != nil {
-		return "", err
-	}
-	// A pack without its index first: git passes over its objects, in the
-	// branches' history too. Refused here, never indexed (lostPackIndex):
-	// a naming may run beside a running Zonewiki's bulk add.
-	if err := r.lostPackIndex(git, false); err != nil {
-		return "", err
-	}
-	got := r.RunGit(append(git, "log", "-1", "--all", "--author=@zone>", "--author=@leaf>", "--format=%an")...)
-	if got.Code != 0 {
-		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users: %s", strings.TrimSpace(got.Stderr))
-	}
-	if user := history.Author(got.Stdout); user != "" {
-		return user, nil
-	}
-	return r.userInObjects(git)
-}
-
-// userInObjects: a user who made a commit no branch or other ref reaches,
-// "" if none did: the commits among all the repository's objects (packed
-// ones too), searched as the history read searches. Refs lost (a botched
-// copy, a corrupted repository) or only partly (a tag or a stash left)
-// can't hide a user's commit so; a repository with no user's commit among
-// those no ref reaches (undo's leftovers, a detached HEAD whose branch was
-// deleted) starts. No commit at all (one whose first commit
-// failed) needs no search. A failure of either git call is an error, and
-// so is anything the listing says on stderr: it passes over what it can't
-// read (a pack whose index is empty or corrupt, a damaged object) with a
-// word there and success. Only a partial clone's warning of its promisor
-// remote, which every listing of one gives, is no error.
-func (r Repo) userInObjects(git []string) (string, error) {
-	got := r.RunGitEnv(history.GitTimeout, "", []string{"LC_ALL=C"}, // git's own words, not a translation
-		append(git, "cat-file", "--batch-all-objects", "--unordered", "--batch-check=%(objecttype) %(objectname)")...)
-	if strings.TrimSpace(strings.ReplaceAll(got.Stderr, history.PromisorWarning, "")) != "" {
-		got.Code = max(got.Code, 1)
-	}
-	var ids strings.Builder
-	for line := range strings.Lines(got.Stdout) {
-		if id, ok := strings.CutPrefix(line, "commit "); ok {
-			ids.WriteString(id)
-		}
-	}
-	if got.Code == 0 && ids.Len() > 0 {
-		got = r.RunGitEnv(history.GitTimeout, ids.String(), nil, append(git, "log", "--no-walk=unsorted", "--stdin", "-1", "--author=@zone>", "--author=@leaf>", "--format=%an")...)
-	}
-	if got.Code != 0 {
-		return "", fmt.Errorf("git can't read the wiki's history, to see whether it had users: %s", strings.TrimSpace(got.Stderr))
-	}
-	if ids.Len() == 0 {
-		return "", nil
-	}
-	return history.Author(got.Stdout), nil
-}
-
-// MendPackIndex: a pack of the repository that lost its index indexed again
-// (lostPackIndex), for a start, before anything else writes there. Only
-// where git is installed and the repository is there.
-func (r Repo) MendPackIndex() error {
-	git, err := spacerepo.HistoryGit(r.Dir)
-	if err != nil {
-		return err
-	}
-	return r.lostPackIndex(git, true)
-}
-
-// lostPackIndex: a pack of the repository that has lost its index (a .pack
-// without its .idx, whose objects git passes over, so a user's commit there
-// would go unseen): a bulk add or a repack cut off between the pack's
-// rename and its index's leaves one, whole (git synced it before the
-// rename), and one is there for a moment while either runs. With mend (a
-// start, before anything else writes: MendPackIndex) it is indexed again
-// (indexPack), said in the log, and one that can't be (cut short or
-// damaged: objects lost; a full disk) is an error. Without mend (a naming,
-// which may run beside a running Zonewiki) it is an error, nothing written.
-// Only a repack's pack before its rename (.tmp-*) that is itself cut short
-// (packCut) is passed over in both: nothing can be had from it, and the
-// repack took nothing away before the rename. A whole one may hold what a
-// power cut took of the loose copies: passed over, the repair of the
-// history would give commits up that it has. An error too
-// when the packs' folder can't be read. What else lies there (an
-// interrupted gc's tmp_pack_*, a stray file), which git calls garbage too,
-// is no error.
-func (r Repo) lostPackIndex(git []string, mend bool) error {
-	got := r.RunGit(append(git, "rev-parse", "--git-path", "objects/pack")...)
-	dir := strings.TrimSpace(got.Stdout)
-	if got.Code != 0 || dir == "" {
-		return fmt.Errorf("git can't find the wiki's objects, to see whether its history had users: %s", strings.TrimSpace(got.Stderr))
-	}
-	if !filepath.IsAbs(dir) {
-		dir = filepath.Join(r.Dir, dir)
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("the wiki's history can't be read, to see whether it had users: %v", err)
-	}
-	for _, e := range entries {
-		base, ok := strings.CutSuffix(e.Name(), ".pack")
-		if !ok || pagedisk.Exists(filepath.Join(dir, base+".idx")) {
-			continue
-		}
-		if err := r.lonePack(git, dir, base, mend); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// lonePack: lostPackIndex of one pack without its index, base.pack in the
-// packs' folder dir.
-func (r Repo) lonePack(git []string, dir, base string, mend bool) error {
-	pack := filepath.Join(dir, base+".pack")
-	cut, err := r.packCut(git, pack)
-	switch {
-	case err != nil:
-		return fmt.Errorf("the wiki's git repository has a pack without its index (%s), and whether it is whole can't be told (%v): "+
-			"mend that and start again", pack, err)
-	case cut && strings.HasPrefix(base, ".tmp-"):
-		if mend {
-			oplog.Logf("the wiki's git repository has a pack (%s) that is cut short: a repack stopped before it took "+
-				"anything away left it, so the start goes on without it", pack)
-		}
-		return nil
-	case !mend:
-		return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which git can't read, "+
-			"so its history can't say whether it had users: try again (a bulk add may be writing it), "+
-			"start Zonewiki, whose start indexes it again, or restore the repository from a backup", pack)
-	case cut:
-		return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which is cut short or damaged: "+
-			"its objects are lost; restore the repository from a backup", pack)
-	}
-	oplog.Logf("the wiki's git repository has a pack without its index (%s), as a bulk add or a repack cut off leaves one: git indexes it again", pack)
-	if err := r.indexPack(git, dir, base); err != nil {
-		return fmt.Errorf("the wiki's git repository has a pack without its index (%s), which is whole, but git couldn't index it again (%v): "+
-			"mend that and start again", pack, err)
-	}
-	return nil
-}
-
-// indexPack: the index of the pack base.pack in the packs' folder dir,
-// made from the pack alone: beside the repository's objects git compares
-// each with its loose copy, and stops at one a power cut left empty, which
-// the pack makes up for. So git is told its objects are in dir, where it
-// finds none. The index gets its name once it is whole, as one cut short
-// under it would be taken for the pack's; until then it has one without
-// .idx, which neither git nor the repair of a history (MendHistory) reads
-// as an index, and which is written over by the next start or goes with
-// git's own temp files.
-func (r Repo) indexPack(git []string, dir, base string) error {
-	temp := filepath.Join(dir, "tmp_idx_zonewiki")
-	got := r.RunGitEnv(history.PackTimeout, "", []string{"GIT_OBJECT_DIRECTORY=" + dir},
-		append(git, "index-pack", "--no-rev-index", "-o", temp, filepath.Join(dir, base+".pack"))...)
-	if got.Code != 0 {
-		return errors.New(cmp.Or(strings.TrimSpace(got.Stderr), fmt.Sprintf("git ended with code %d", got.Code)))
-	}
-	return os.Rename(temp, filepath.Join(dir, base+".idx"))
-}
-
-// packCut: whether the pack's own bytes prove it cut short or damaged: it
-// doesn't end in the checksum of what is before it, SHA-1's or SHA-256's as
-// the repository's object format says, or is too short to have one. An
-// error where that can't be told.
-func (r Repo) packCut(git []string, pack string) (bool, error) {
-	format := r.RunGit(append(git, "rev-parse", "--show-object-format")...)
-	sum, ok := map[string]hash.Hash{"sha1": sha1.New(), "sha256": sha256.New()}[strings.TrimSpace(format.Stdout)]
-	if format.Code != 0 || !ok {
-		return false, fmt.Errorf("git doesn't say which checksum its packs have: %s", strings.TrimSpace(format.Stdout+format.Stderr))
-	}
-	f, err := os.Open(pack)
-	if err != nil {
-		return false, err
-	}
-	defer func() { _ = f.Close() }() // read only
-	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return false, errors.Join(err, fmt.Errorf("%s is no file", pack))
-	}
-	if info.Size() < int64(sum.Size()) {
-		return true, nil
-	}
-	end := make([]byte, sum.Size())
-	if _, err := io.CopyN(sum, f, info.Size()-int64(len(end))); err != nil {
-		return false, err
-	}
-	if _, err := io.ReadFull(f, end); err != nil {
-		return false, err
-	}
-	return !bytes.Equal(end, sum.Sum(nil)), nil
 }
 
 // RelativeTime: "2 days ago".
