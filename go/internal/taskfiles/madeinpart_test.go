@@ -139,9 +139,9 @@ func TestMadeInPartSequenceLeftUnlessAllIsInPlace(t *testing.T) {
 		{"can't be told, its loss not in place", nil, untold, notCommitted, both, both2[:1], false, true},
 		{"can't be told, a registry pending", nil, untold, notCommitted, both, both2, true, true},
 		{"can't be told, a file's second write in place", nil, untold, notCommitted, twice(now), both2, false, false},
-		{"unseen, a file written twice not to be read", nil, nil, madeInPartErr{errors.Join(storage.ErrNotCommitted, storage.ErrUnseen)}, twice(now), both2, false, false},
+		{"unseen, a file written twice not to be read", nil, nil, madeInPartErr{errors.Join(storage.ErrNotCommitted, storage.ErrUnsure)}, twice(now), both2, false, false},
 		{"not committed, a file written twice not to be read", nil, nil, notCommitted, twice(now), both2, false, true},
-		{"unseen, a file's second write not in place", nil, nil, madeInPartErr{errors.Join(storage.ErrNotCommitted, storage.ErrUnseen)}, twice("[]"), both2, false, true},
+		{"unseen, a file's second write not in place", nil, nil, madeInPartErr{errors.Join(storage.ErrNotCommitted, storage.ErrUnsure)}, twice("[]"), both2, false, true},
 		{"can't be told, a file's second write not", nil, untold, notCommitted, twice("[]"), both2, false, true},
 	} {
 		f, moves, fail := madeInPartStore(t)
@@ -236,7 +236,7 @@ func TestMadeInPartAnswerOfAPartUnseen(t *testing.T) {
 		f.Lock()
 		tl := &taskLanding{writes: []storage.Write{{Rel: madeInPartAlice}, {Rel: madeInPartShared}}, gains: 1}
 		_, err := f.madeInPartAnswer(asker.User("alice"), "Move x", tl, nil, storage.Landed{Written: both, Version: "v1"},
-			madeInPartErr{errors.Join(storage.ErrChanged, storage.ErrUnseen)})
+			madeInPartErr{errors.Join(storage.ErrChanged, storage.ErrUnsure)})
 		f.Unlock()
 		if !errors.Is(err, c.want) || errors.Is(err, storage.ErrNotCommitted) != (c.want == storage.ErrNotCommitted) || errors.Is(err, storage.ErrChanged) != (c.want == ErrChanged) {
 			t.Errorf("%s: answered %v, want %v", name, err, c.want)

@@ -47,7 +47,7 @@ func metLock(r gitrepo.Result) bool {
 // the files no longer lie as l left them (storage.ErrPutBack): what was put
 // back between the look and git commit leaves it nothing to commit, and a
 // git that holds the lock may have put files back already. So is one where a
-// file can't be looked at then (storage.ErrUnseen).
+// file can't be looked at then (storage.ErrUnsure).
 func commitWaiting(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, still func() error) (d storage.Landed, err error) {
 	defer func() { err = failedStill(err, still) }()
 	d, err = commitRels(o, rules, root, l, rels, still)
@@ -95,7 +95,7 @@ func failedStill(err error, still func() error) error {
 		return err
 	}
 	back := still()
-	if back == nil || errors.Is(err, storage.ErrUnseen) && !errors.Is(back, storage.ErrPutBack) {
+	if back == nil || errors.Is(err, storage.ErrUnsure) && !errors.Is(back, storage.ErrPutBack) {
 		return err
 	}
 	return fmt.Errorf("%w; %w", back, err)
@@ -118,7 +118,7 @@ func commitAgain(o *Options, rules storage.NameRules, root string, l storage.Lan
 // neither is l's change. A storage.ErrPutBack where one differs or can't be told, as a
 // folder can't, but for one that is a repository of its own (.git), of which
 // git commits the name of its commit alone; a file made anew with the same text differs too.
-// A storage.ErrUnseen where none does, but one can't be looked at, now or, of
+// A storage.ErrUnsure where none does, but one can't be looked at, now or, of
 // l.Also, before.
 // It looks once git add has read the files, so a change between the two, or
 // after the look, isn't seen. A stat a file each time, none read. The error names
@@ -153,7 +153,7 @@ func stillLies(root string, l storage.Landing, disturbed func() (changed []strin
 		slices.Sort(whys)
 		why := strings.Join(slices.Compact(whys), "; ")
 		if len(changed) == 0 {
-			return fmt.Errorf("commit %q: %w: %s", l.Message, storage.ErrUnseen, why)
+			return fmt.Errorf("commit %q: %w: %s", l.Message, storage.ErrUnsure, why)
 		}
 		if why != "" {
 			why = "; not to be looked at: " + why

@@ -291,9 +291,9 @@ func TestSequenceLaterPartPutBackIsLeft(t *testing.T) {
 }
 
 // unseenAt: the landing that writes rel can't look at its files before its
-// commit, as the git store says it (storage.ErrUnseen), beside what also (nil:
+// commit, as the git store says it (storage.ErrUnsure), beside what also (nil:
 // nothing) does and says then;
-// with fault, its sync fails instead as fault has it.
+// with fault, its sync fails instead, once fault did what it does.
 func unseenAt(rel string, also, fault func() error) func(Step, Landing) error {
 	at := StepCommit
 	if fault != nil {
@@ -306,7 +306,7 @@ func unseenAt(rel string, also, fault func() error) func(Step, Landing) error {
 		if fault != nil {
 			return errors.Join(fault(), errors.New("the disk refused the sync"))
 		}
-		err := fmt.Errorf("%w: %s", storage.ErrUnseen, rel)
+		err := fmt.Errorf("%w: %s", storage.ErrUnsure, rel)
 		if also != nil {
 			err = errors.Join(err, also())
 		}
@@ -314,14 +314,15 @@ func unseenAt(rel string, also, fault func() error) func(Step, Landing) error {
 	}
 }
 
-// A part whose files can't be looked at before its commit: one that gains ends
+// A part whose files aren't known to be there for good, as they can't be looked
+// at before its commit or their sync failed: one that gains ends
 // the change, every old copy kept, then and at a start after it, the first with
 // its record removed, a later one left; one that loses is in place and not committed, and
 // the change goes on to its end, no record left. None is said to be saved.
-// So it is where the sync before the commit failed, the new file not to be
-// looked at or taken away by hand meanwhile; and a loss seen changed too is
+// So it is where the sync failed and the new file lies there fine, can't be
+// looked at or was taken away by hand meanwhile; and a loss seen changed too is
 // not in place.
-func TestSequenceAPartUnseenKeepsTheOldCopiesOfWhatItGains(t *testing.T) {
+func TestSequenceAnUnsurePartKeepsTheOldCopiesOfWhatItGains(t *testing.T) {
 	t.Parallel()
 	gone := []storage.Write{{Rel: "main/one.md"}, {Rel: "dev/two.md"}}
 	goneDevFirst := []storage.Write{{Rel: "dev/two.md"}, {Rel: "main/one.md"}}
@@ -340,20 +341,28 @@ func TestSequenceAPartUnseenKeepsTheOldCopiesOfWhatItGains(t *testing.T) {
 		fault  func(dev string) error // at the part's sync, dev's folder
 	}{
 		"the first gain": {rel: "dev/two.md", says: notWhole, never: []error{storage.ErrChanged}},
-		"the first gain, its sync failed": {rel: "dev/two.md", says: notWhole, never: []error{storage.ErrChanged},
+		"the first gain, its sync failed": {rel: "dev/two.md", says: append(notWhole, storage.ErrUnsure), never: []error{storage.ErrChanged},
+			fault: func(string) error { return nil }},
+		"the first gain, its sync failed, unseen": {rel: "dev/two.md", says: notWhole, never: []error{storage.ErrChanged},
 			fault: func(dev string) error { return os.Chmod(dev, 0) }},
-		"the first gain, its sync failed, taken away": {rel: "dev/two.md", says: notWhole, never: []error{storage.ErrChanged, storage.ErrUnseen},
+		"the first gain, its sync failed, taken away": {rel: "dev/two.md", says: notWhole, never: []error{storage.ErrChanged, storage.ErrUnsure},
 			fault: func(dev string) error { return os.Remove(filepath.Join(dev, "two.md")) }},
-		"the first of losses, put back too": {rel: "dev/two.md", writes: goneDevFirst, none: true, says: []error{storage.ErrPutBack, storage.ErrChanged, storage.ErrUnseen}, never: []error{storage.ErrTakeBack, storage.ErrNotCommitted},
+		"the first of losses, put back too": {rel: "dev/two.md", writes: goneDevFirst, none: true, says: []error{storage.ErrPutBack, storage.ErrChanged, storage.ErrUnsure}, never: []error{storage.ErrTakeBack, storage.ErrNotCommitted},
 			also: func(dev string) error {
 				return os.WriteFile(filepath.Join(dev, "two.md"), []byte("dev's own\n"), 0o644)
 			}},
 		"the first of losses, taken back": {rel: "dev/two.md", writes: goneDevFirst, also: func(string) error { return storage.ErrTakeBack }, says: notWhole[:1], never: []error{storage.ErrChanged}},
-		"a later gain": {rel: "dev/two.md", later: true, part: true, says: []error{storage.ErrChanged, storage.ErrUnseen},
+		"a later gain": {rel: "dev/two.md", later: true, part: true, says: []error{storage.ErrChanged, storage.ErrUnsure},
 			never: []error{storage.ErrPutBack, storage.ErrTakeBack, storage.ErrNotCommitted}, states: []string{partLanded, partLeft, partLeft}},
-		"a loss": {rel: "main/two.md", moved: true, says: []error{storage.ErrNotCommitted, storage.ErrUnseen},
+		"a later gain, its sync failed": {rel: "dev/two.md", later: true, part: true, says: []error{storage.ErrChanged, storage.ErrUnsure},
+			never: []error{storage.ErrPutBack, storage.ErrTakeBack, storage.ErrNotCommitted}, states: []string{partLanded, partLeft, partLeft},
+			fault: func(string) error { return nil }},
+		"a loss, its sync failed": {rel: "main/two.md", moved: true, says: []error{storage.ErrNotCommitted, storage.ErrUnsure},
+			never: []error{storage.ErrPutBack, storage.ErrTakeBack, storage.ErrChanged},
+			fault: func(string) error { return nil }},
+		"a loss": {rel: "main/two.md", moved: true, says: []error{storage.ErrNotCommitted, storage.ErrUnsure},
 			never: []error{storage.ErrPutBack, storage.ErrTakeBack, storage.ErrChanged}},
-		"the first of losses alone": {rel: "main/one.md", writes: gone, moved: true, says: []error{storage.ErrNotCommitted, storage.ErrUnseen},
+		"the first of losses alone": {rel: "main/one.md", writes: gone, moved: true, says: []error{storage.ErrNotCommitted, storage.ErrUnsure},
 			never: []error{storage.ErrPutBack, storage.ErrTakeBack, storage.ErrChanged}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -398,6 +407,42 @@ func TestSequenceAPartUnseenKeepsTheOldCopiesOfWhatItGains(t *testing.T) {
 				}
 				finishStart(t, st)
 			}
+		})
+	}
+}
+
+// A move killed once its first part's files were placed, the new space's folder
+// not to be synced at the start: a power cut may still take the new files, so the
+// part waits and the old copies stay; the next start that syncs it finishes the move.
+func TestSequenceStartThatCantSyncAGainKeepsTheOldCopies(t *testing.T) {
+	for _, kind := range []string{SequenceMove, SequenceTasks} {
+		t.Run(kind, func(t *testing.T) {
+			st, main, dev, l := takenBackMove(t, "", false)
+			st.Cfg.Sync = true
+			var snap map[string][]byte
+			st.Steps = func(step Step, _ Landing) error {
+				if step == StepSync && snap == nil {
+					snap = finishSnapshot(t, st)
+				}
+				if snap != nil {
+					return errors.New("killed")
+				}
+				return nil
+			}
+			if _, err := st.LandSequence(t.Context(), l, sequenceSays(kind)); err == nil {
+				t.Fatal("the move wasn't stopped")
+			}
+			finishRestore(t, st, snap)
+			broken := true
+			syncNamesFailing(t, func(path string) bool { return broken && path == dev.dir() })
+			finishSays(t, "the start", finishStderr(t, func() { finishStart(t, st) }), storage.ErrUnsure.Error(), "the disk refuses")
+			takenBackOld(t, "after the start", main)
+			if s := takenBackStates(t, st); !slices.Equal(s, []string{partPending, partPending}) {
+				t.Errorf("states %q, want both pending", s)
+			}
+			broken = false
+			finishStart(t, st)
+			takenBackMoved(t, st, main, dev)
 		})
 	}
 }

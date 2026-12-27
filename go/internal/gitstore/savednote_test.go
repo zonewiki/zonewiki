@@ -258,7 +258,8 @@ var savedNoteDoors = map[string]func(t *testing.T, st *Store, text string) (stor
 	},
 }
 
-// A save that fails after its line was written takes the line out again:
+// A save that fails after its line was written, for its sync alone one not
+// known to be there for good (storage.ErrUnsure), takes the line out again:
 // the note is byte for byte as it was, nothing is committed, the page is
 // its writer's draft.
 func TestSavedNoteIsCutBackWhereTheSaveFails(t *testing.T) {
@@ -303,6 +304,9 @@ func TestSavedNoteIsCutBackWhereTheSaveFails(t *testing.T) {
 					d, err := land(t, st, "# B\n")
 					if err == nil || d.Version != "" || at != "add" && at != "commit" && !errors.Is(err, broken) {
 						t.Fatalf("%+v, %v; want the failure", d, err)
+					}
+					if want := at == "folder" || at == "note" || at == string(storage.StepSync); errors.Is(err, storage.ErrUnsure) != want {
+						t.Errorf("%v; want an ErrUnsure %t", err, want)
 					}
 					if (during != was) != (at != string(storage.StepSync)) {
 						t.Errorf("the line as it failed: %q, before %q", during, was)

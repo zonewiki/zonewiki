@@ -422,15 +422,16 @@ The start takes the parts of the change (each one commit in one repository) in t
    A file two parts write (a task file that gains and loses tasks, the lists where `general` is made for a deleted list's tasks) is for the later part as the change found it only while it holds what the earlier one put (`restsOn` in `go/internal/store/intent.go`, `TestAFilePutTwiceKeepsWhatChangedBetween`); while Zonewiki runs, the later part is refused the same way.
    A record from before Zonewiki noted this has its later part written over what is there.
 
-A part counts as in place only when all of its files are (`partInPlace` in `go/internal/store/sequence.go`, asked by the running change and by the start alike), its commit made or not.
+A part counts as in place only when all of its files are (`partInPlace` in `go/internal/store/sequence.go`, asked by the running change and by the start alike) and, where it puts files, they are synced (with `ZONE_SYNC` on), its commit made or not.
 One whose writing failed and whose files could be taken back only in part (`ErrTakeBack`, How a page write is made in `docs/spec/rendering.md`) didn't land, so no old copy is taken away after it:
 - the first part ends the change with that error ("saved in part"), its record removed: every old copy is still there, and no start goes on with it;
 - a later part is left, as one whose file was changed meanwhile but with its own reason in the record (`whyTakenBack`), and the answer says so: with a part that puts files, the removals after it are left too;
 - at the start the part waits: the next one judges its files again by the rules above and lands what is missing, or leaves it where a file was changed since.
 
 A part whose files another git put back, or a hand changed, before its commit, also while that waited for the git's lock (`storage.ErrPutBack`) isn't in place either, also where git made a commit without them: a later part is left the same way, and the first ends the change, its record removed.
-Nor is a part that puts files, one of which can't be looked at before its commit, or once the sync before that failed (`storage.ErrUnseen`): it is answered and noted as one put back (`unseenGain`), so no old copy goes while its new one is unseen; at a start it waits for the next.
-A part of the running change that only takes files away and can't be looked at is in place, not committed: nothing rests on it, so the change goes on, its record is removed, and the answer is "saved, but not committed".
+Nor is a part that puts files where it isn't known that they are there for good (`storage.ErrUnsure`): the sync before its commit failed, even if the files lie there fine, as a power cut may still take them, or one of them can't be looked at then.
+It is answered and noted as one put back (`unsureGain`), so no old copy goes while its new one may; at a start it waits for the next.
+A part of the running change that only takes files away and can't be synced or looked at is in place, not committed: nothing rests on it, so the change goes on, its record is removed, and the answer is "saved, but not committed".
 Killed between such a commit and that, with the missing file back in place before the next start, the change is finished there, and the start commits the file too (`finishPlaced`), but nothing the found commit holds, nor, where an earlier start was killed after its own, any of the two: what a person left uncommitted since stays so, and where git can't say what they hold the part waits for the next start.
 
 So a page edited at its old place before that start stays there whole with the edit, and the new space gets it as it was moved.

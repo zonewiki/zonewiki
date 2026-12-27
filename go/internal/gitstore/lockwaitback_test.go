@@ -261,7 +261,7 @@ func TestGitstoreAWaitWhoseWriteCantBeLookedAtIsUncommitted(t *testing.T) {
 	if chmod := os.Chmod(dir, 0o755); chmod != nil {
 		t.Fatal(chmod)
 	}
-	if !errors.Is(err, storage.ErrNotCommitted) || !errors.Is(err, storage.ErrUnseen) || errors.Is(err, storage.ErrPutBack) || !slices.Equal(d.Written, []string{"main/n.md"}) {
+	if !errors.Is(err, storage.ErrNotCommitted) || !errors.Is(err, storage.ErrUnsure) || errors.Is(err, storage.ErrPutBack) || !slices.Equal(d.Written, []string{"main/n.md"}) {
 		t.Errorf("%+v, %v; want n.md written, not to be looked at", d, err)
 	}
 }

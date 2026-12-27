@@ -1219,8 +1219,8 @@ func logLeft(id string, p intentPart, f partFile, why string) error {
 // kill left them placed, uncommitted; nothing where a commit has them:
 // noted then with made, the part's commit found, "" for none).
 // An error, nothing noted (still pending, tried at the next start),
-// where it fails, is taken back in part (partInPlace) or one of its writes
-// failed, committed or not.
+// where it fails, is taken back in part or not known to be there for good
+// (partInPlace) or one of its writes failed, committed or not.
 func (st *Store) replayPart(ctx context.Context, in *sequenceIntent, i int, f partFile, j judged, made storage.Version) error {
 	also := slices.Clone(f.Also)
 	for _, w := range f.Writes {

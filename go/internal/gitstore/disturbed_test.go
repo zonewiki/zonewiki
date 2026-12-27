@@ -61,8 +61,9 @@ func (h disturbedHand) upload(rel string) storage.Write {
 // An edit by hand of a file a landing placed or took away, made before its
 // commit, refuses it (storage.ErrPutBack), and may still be in git's index or
 // in a commit git calls failed: a sync is due, also where the file can't be looked at,
-// which alone says nothing of a change: written, not committed (storage.ErrUnseen),
-// also where a second look would have told. A
+// which alone says nothing of a change: written, not committed (storage.ErrUnsure),
+// also where a second look would have told, and where the sync before the commit
+// failed, however the files lie. A
 // landing nobody disturbed owes nothing, or every save would cost a sync.
 func TestGitstoreALandingDisturbedByHandIsDue(t *testing.T) {
 	text := storagetest.Text("# Saved\n")
@@ -85,6 +86,7 @@ func TestGitstoreALandingDisturbedByHandIsDue(t *testing.T) {
 		unseen bool                               // none was seen changed
 		stops  storage.Step                       // the step that fails, the edit made as it does
 		bare   bool                               // a wiki without a history
+		also   []string                           // the landing's Also
 	}{
 		"a save":                           {writes: save},
 		"a new page":                       {writes: []storage.Write{{Rel: "main/new/d.md", Text: text}}},
@@ -108,10 +110,12 @@ func TestGitstoreALandingDisturbedByHandIsDue(t *testing.T) {
 		"a save called failed, unseen":     {writes: save, blind: every, unseen: true, fails: true},
 		"unseen once, then replaced":       {writes: save, hand: disturbedHand.replaces, rel: "main/a.md", blind: "main/a.md", once: true},
 		"a sync that fails, replaced":      {writes: save, hand: disturbedHand.replaces, rel: "main/a.md", stops: storage.StepSync},
+		"a sync that fails":                {writes: save, unseen: true, stops: storage.StepSync},
 		"a sync that fails, unseen":        {writes: save, blind: every, unseen: true, stops: storage.StepSync},
 		"a step that fails, replaced":      {writes: save, hand: disturbedHand.replaces, rel: "main/a.md", stops: storage.StepCommit},
 		"a step that fails, unseen":        {writes: save, blind: every, unseen: true, stops: storage.StepCommit},
 		"no history":                       {writes: save, bare: true},
+		"no history, a folder beside it":   {writes: save, also: []string{"main"}, bare: true}, // no commit takes it, so it isn't looked at
 		"no history, replaced":             {writes: save, hand: disturbedHand.replaces, rel: "main/a.md", bare: true},
 		"no history, unseen":               {writes: save, blind: every, unseen: true, bare: true},
 		"unseen beside one replaced":       {writes: two, hand: disturbedHand.replaces, rel: "main/a.md", blind: "main/b.md"},
@@ -160,16 +164,16 @@ func TestGitstoreALandingDisturbedByHandIsDue(t *testing.T) {
 			if c.bare {
 				st.opts.Git, st.opts.NoHistory = nil, true
 			}
-			d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Land", Writes: c.writes})
+			d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Land", Writes: c.writes, Also: c.also})
 			if refused := c.fails || c.hand != nil || c.unseen; (err != nil) != refused {
 				t.Fatal(err)
 			}
 			if back := c.hand != nil && !c.unseen; errors.Is(err, storage.ErrPutBack) != back || back && len(d.Changed) > 0 {
 				t.Errorf("%+v, %v; want ErrPutBack %v", d, err, back)
 			}
-			if c.unseen && (!errors.Is(err, storage.ErrUnseen) || !errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrChanged) ||
+			if c.unseen && (!errors.Is(err, storage.ErrUnsure) || !errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrChanged) ||
 				errors.Is(err, storage.ErrTakeBack) || len(d.Written) != len(c.writes) || d.Version != "" || c.blind != "" && !strings.Contains(err.Error(), ": "+syscall.EIO.Error())) {
-				t.Errorf("%+v, %v; want all written, not committed, as one can't be looked at, and why", d, err)
+				t.Errorf("%+v, %v; want all written, not committed, as they aren't known to be there for good, and why", d, err)
 			}
 			if want := (c.hand != nil || c.blind == every) && c.stops == "" && !c.bare; due != want { // git has read none of it where it stopped
 				t.Errorf("due: %v, want %v", due, want)
@@ -205,17 +209,17 @@ func TestGitstoreWhatCantBeToldIsNoChange(t *testing.T) {
 		first func(h disturbedHand, path string) // before the first look
 	}{
 		"a save, no stamp":               {save, nil, nil, nil, nil},
-		"a save, no stamp, unread":       {save, nil, unreadable, storage.ErrUnseen, nil},
+		"a save, no stamp, unread":       {save, nil, unreadable, storage.ErrUnsure, nil},
 		"a save, another stamp":          {save, other, nil, nil, nil},
 		"a save, no stamp, edited":       {save, nil, disturbedHand.keepsTimes, storage.ErrPutBack, nil},
-		"a move, no stamp":               {move, nil, nil, storage.ErrUnseen, nil},
+		"a move, no stamp":               {move, nil, nil, storage.ErrUnsure, nil},
 		"a move, another stamp":          {move, other, nil, storage.ErrPutBack, nil},
 		"there already":                  {also, nil, nil, nil, nil},
-		"there already, not to see":      {also, nil, disturbedHand.loops, storage.ErrUnseen, nil},
+		"there already, not to see":      {also, nil, disturbedHand.loops, storage.ErrUnsure, nil},
 		"there already, now a folder":    {also, nil, func(h disturbedHand, path string) { h.must(os.Remove(path)); h.must(os.Mkdir(path, 0o755)) }, storage.ErrPutBack, nil},
-		"there already, seen again":      {also, nil, seenAgain, storage.ErrUnseen, disturbedHand.loops},
+		"there already, seen again":      {also, nil, seenAgain, storage.ErrUnsure, disturbedHand.loops},
 		"a repository there":             {also, nil, nil, nil, module},
-		"a repository there, not to see": {also, nil, unreadable, storage.ErrUnseen, module},
+		"a repository there, not to see": {also, nil, unreadable, storage.ErrUnsure, module},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

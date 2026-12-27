@@ -215,7 +215,7 @@ func TestPartInPlace(t *testing.T) {
 		{"landed", nil, partLanded},
 		{"not committed", notCommitted, partWritten},
 		{"taken back in part", takeBack, ""},
-		{"not to be looked at", fmt.Errorf("%w: %w", notCommitted, storage.ErrUnseen), ""},
+		{"not to be looked at", fmt.Errorf("%w: %w", notCommitted, storage.ErrUnsure), ""},
 		{"refused as changed", storage.ErrChanged, ""},
 		{"failed", errors.New("disk full"), ""},
 	} {

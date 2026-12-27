@@ -298,13 +298,22 @@ func TestUndoAcrossStoresTaskChangedTwiceInAnotherStore(t *testing.T) {
 
 // An undo whose second part (main's) fails to land after dev's did is
 // answered as made, with dev's version, saying the rest is undone at
-// the next start: never as a failure, which would have it asked again.
+// the next start: never as a failure, which would have it asked again. One
+// placed whose sync failed is left: the start doesn't finish it.
 func TestUndoAcrossStoresMadeInPartIsAnsweredDone(t *testing.T) {
+	for step, rest := range map[storage.Step]history.UndoRest{store.StepLand: history.UndoRestUnfinished, storage.StepSync: history.UndoRestLeft} {
+		t.Run(string(step), func(t *testing.T) { undoAcrossInPart(t, step, rest) })
+	}
+}
+
+// undoAcrossInPart: TestUndoAcrossStoresMadeInPartIsAnsweredDone, main's part
+// failing at the step at, rest said of it.
+func undoAcrossInPart(t *testing.T, at storage.Step, rest history.UndoRest) {
 	cn, devHead := versionsPrintedSplit(t)
 	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
 	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
 	cn.Steps = func(step store.Step, l store.Landing) error {
-		if step == storage.StepSync && strings.Contains(string(l.Message), "Edit a") {
+		if step == at && strings.Contains(string(l.Message), "Edit a") {
 			return errors.New("the disk is full")
 		}
 		return nil
@@ -314,8 +323,8 @@ func TestUndoAcrossStoresMadeInPartIsAnsweredDone(t *testing.T) {
 	if err != nil || done == nil || done.Sha.Store != "dev" || done.Sha.ID != versionsPrintedHead(t, cn, "dev") || done.Rest == "" {
 		t.Fatalf("a part-done undo: %+v, %v; want done in dev, the rest said", done, err)
 	}
-	if done.Rest != history.UndoRestUnfinished || len(done.Left) > 0 {
-		t.Errorf("a part-done undo's rest: %q, left %q; want unfinished, nothing left", done.Rest, done.Left)
+	if done.Rest != rest || len(done.Left) > 0 {
+		t.Errorf("a part-done undo's rest: %q, left %q; want %q, none named", done.Rest, done.Left, rest)
 	}
 	if got := undoAcrossFile(cn, "dev/b.md"); got != "# B\n" {
 		t.Errorf("dev/b after the part-done undo: %q", got)

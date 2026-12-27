@@ -80,7 +80,7 @@ func NotCommitted(err error) error {
 	case err == nil, back && !errors.Is(err, storage.ErrNotCommitted):
 		return err
 	case back:
-		return &WriteError{msg: "the change didn't stay whole, as its files were changed meanwhile or can't be looked at: check it and make it again", err: err, written: true}
+		return &WriteError{msg: "the change didn't stay whole, as its files were changed meanwhile or may not be safely on the disk: check it and make it again", err: err, written: true}
 	}
 	return &WriteError{msg: "the change is written but not committed", err: err, written: true}
 }
@@ -208,10 +208,11 @@ func (e *storeRefusal) Unwrap() []error { return []error{e.refused, e.cause} }
 // WrittenAnyway: err says a change that is made, with something left to
 // do about it (its commit: NotCommitted), not one that wasn't made. What a
 // write of several steps asks before it undoes the steps before: a step
-// that is made is not undone for its commit.
+// that is made is not undone for its commit. A package below this one
+// (taskfiles) may say so with an error of its own.
 func WrittenAnyway(err error) bool {
-	var we *WriteError
-	return errors.As(err, &we) && we.Written()
+	var w interface{ Written() bool }
+	return errors.As(err, &w) && w.Written()
 }
 
 // Written: the change e says is made (WrittenAnyway), for a package

@@ -935,8 +935,8 @@ func (tl *taskLanding) backNotIn(rels []string) map[string][]string {
 // gone already and the rest isn't whole, it is ErrListGone. err is never a
 // storage.ErrTakeBack: of a sequence only its first part's is, which ends it
 // and isn't answered here (landTasks); a later part's is an ErrChanged. A
-// later part whose files couldn't be looked at before their commit
-// (storage.ErrUnseen) isn't in place where it gains (seenPlaced), so the move
+// later part whose files aren't known to be there for good
+// (storage.ErrUnsure) isn't in place where it gains (surePlaced), so the move
 // isn't whole; a whole one is saved and not committed.
 func (s *Store) madeInPartAnswer(user asker.Asker, message commitwords.Subject, tl *taskLanding, regs []string, d storage.Landed, err error) (string, error) {
 	taking := s.takingLists(regs)
@@ -944,8 +944,8 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message commitwords.Subject, 
 	if left := s.pendingPaths(adding); len(left) > 0 && errors.Is(err, storage.ErrChanged) {
 		s.landAlso(user, message, tl.in, left)
 	}
-	if errors.Is(err, storage.ErrUnseen) {
-		d.Written = s.seenPlaced(d.Written)
+	if errors.Is(err, storage.ErrUnsure) {
+		d.Written = s.surePlaced(d.Written)
 	}
 	whole := s.movedWhole(tl, d, nil)
 	if len(s.pendingPaths(regs)) > 0 && (whole || len(taking) > 0 && s.movedWhole(tl, d, s.inListsOf(taking))) {
@@ -972,18 +972,26 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message commitwords.Subject, 
 
 // uncommittedPart: what a whole move made in part (err) says of a part without a
 // version: a storage.ErrNotCommitted, not "in part", where one is in place so or
-// couldn't be looked at (storage.ErrUnseen); else nil, saved.
+// isn't known to be there for good (storage.ErrUnsure); else nil, saved.
 func uncommittedPart(err error) error {
-	if errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrUnseen) {
-		return fmt.Errorf("%w: %v", storage.ErrNotCommitted, err)
+	if errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrUnsure) {
+		return madeUncommitted{err}
 	}
 	return nil
 }
 
-// seenPlaced: those of rels, a landing's Written, no open move has out of place
-// (openLosses): a part left as it couldn't be looked at names all its files.
+// madeUncommitted: a change that is made and whole, not committed, in err's
+// words: made (Written: pagefiles.WrittenAnyway), so what goes with it isn't
+// undone, and a storage.ErrNotCommitted alone, as err may say "in part".
+type madeUncommitted struct{ error }
+
+func (madeUncommitted) Written() bool { return true }
+func (madeUncommitted) Unwrap() error { return storage.ErrNotCommitted }
+
+// surePlaced: those of rels, a landing's Written, no open move has out of place
+// (openLosses): a part left as unsure (storage.ErrUnsure) names all its files.
 // rels as they are where the open moves can't be told (movedWhole says so).
-func (s *Store) seenPlaced(rels []string) []string {
+func (s *Store) surePlaced(rels []string) []string {
 	open, _ := s.openLosses()
 	return slices.DeleteFunc(slices.Clone(rels), func(rel string) bool { return open[rel] })
 }
@@ -1004,14 +1012,14 @@ func (s *Store) sequenceLeft(tl *taskLanding, regs []string, d storage.Landed, e
 		return !pending
 	})
 	open, _ := s.leftOpen(tl, regs) // not to be told: false, and unplaced says
-	return open || len(regs) > 0 || s.unplaced(tl, d, errors.Is(err, storage.ErrUnseen))
+	return open || len(regs) > 0 || s.unplaced(tl, d, errors.Is(err, storage.ErrUnsure))
 }
 
 // unplaced: a task file of tl's isn't in place as its last write has it: not
 // among those d says are (d.Written), or, of one written twice (a file that
 // gains and loses), not with its last text there, or not to be read, but
-// where the store says that itself (unseen: nothing of it was seen changed).
-func (s *Store) unplaced(tl *taskLanding, d storage.Landed, unseen bool) bool {
+// where the store is unsure itself (storage.ErrUnsure: nothing of it was seen changed).
+func (s *Store) unplaced(tl *taskLanding, d storage.Landed, unsure bool) bool {
 	first := map[string]bool{}
 	for _, w := range tl.writes {
 		if !slices.Contains(d.Written, w.Rel) {
@@ -1019,7 +1027,7 @@ func (s *Store) unplaced(tl *taskLanding, d storage.Landed, unseen bool) bool {
 		}
 		if first[w.Rel] {
 			raw, _, err := s.readAll(context.Background(), w.Rel)
-			unread := err != nil && (!unseen || errors.Is(err, storage.ErrNotExist))
+			unread := err != nil && (!unsure || errors.Is(err, storage.ErrNotExist))
 			if w.Text == nil || unread || err == nil && string(raw) != *w.Text {
 				return true
 			}

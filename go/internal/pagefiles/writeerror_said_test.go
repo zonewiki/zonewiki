@@ -97,7 +97,7 @@ func TestNotCommittedOfAChangePutBackDoesntSayWritten(t *testing.T) {
 	}
 	part := NotCommitted(fmt.Errorf("%w: %w: %w", storage.ErrNotCommitted, storage.ErrTakeBack, storage.ErrPutBack))
 	var we *WriteError
-	if !errors.As(part, &we) || !WrittenAnyway(part) || we.Said() != "the change didn't stay whole, as its files were changed meanwhile or can't be looked at: check it and make it again" {
+	if !errors.As(part, &we) || !WrittenAnyway(part) || we.Said() != "the change didn't stay whole, as its files were changed meanwhile or may not be safely on the disk: check it and make it again" {
 		t.Errorf("part of it there: %v", part)
 	}
 }

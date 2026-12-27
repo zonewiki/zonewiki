@@ -41,7 +41,7 @@ const checkIgnoreTimeout = 60 * time.Second
 // stop, a sync, git): the files stay as written, uncommitted, l.User's
 // drafts (since a draft's own time where one is noted); one of files that
 // changed before the commit is a storage.ErrPutBack, and an ErrChanged, one
-// of files that can't be looked at then a storage.ErrUnseen.
+// of files not synced, or that can't be looked at then, a storage.ErrUnsure.
 func LandPaths(o *Options, root string, l storage.Landing, rels []string) (storage.Landed, error) {
 	if err := o.landable(context.Background()); err != nil {
 		return storage.Landed{}, err
@@ -66,7 +66,8 @@ func LandPaths(o *Options, root string, l storage.Landing, rels []string) (stora
 // storage.ErrPutBack l.Also alone) and
 // no line; a line that can't be taken out is an error too. However it fails
 // before git is done, it says too where its files don't lie as placed or can't
-// be looked at (failedStill), or a caller would take them for in place;
+// be looked at (failedStill), or a caller would take them for in place: so
+// it would files not synced, a storage.ErrUnsure however they lie (unsynced);
 // without git they are looked at once, as no commit does. disturbed (nil:
 // l placed nothing) is syncDue's and stillLies'.
 func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, before map[string]draftBefore, disturbed func() (changed []string, unseen []unseenFile)) (d storage.Landed, err error) {
@@ -84,7 +85,7 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 	}()
 	still := stillLies(root, l, disturbed) // before the sync, which may take long
 	if note, err = synced(o, root, l, rels); err != nil {
-		return d, failedStill(err, still)
+		return d, unsynced(failedStill(err, still))
 	}
 	if o.Git == nil {
 		own := l
@@ -119,6 +120,17 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 		return d, o.syncKept()
 	}
 	return d, nil
+}
+
+// unsynced: err, of files whose sync failed, wherever in it (synced: what comes
+// after the failure isn't synced), as a storage.ErrUnsure: a power cut may
+// take their names. One that says so already, or that they were changed
+// (storage.ErrPutBack), as it is.
+func unsynced(err error) error {
+	if errors.Is(err, storage.ErrPutBack) || errors.Is(err, storage.ErrUnsure) {
+		return err
+	}
+	return fmt.Errorf("%w: %w", storage.ErrUnsure, err)
 }
 
 // handSynced: err, a storage.ErrPutBack of rels, once what a hand left there is

@@ -24,7 +24,8 @@ import (
 // back, or put back by a person's git, in part and its place's registry still
 // has it (a move's first part is the new place's: the old one always has);
 // where the registry was left changed, and where the change is written and
-// only not committed, they go along. So do bob's pin of a list deleted or
+// only not committed, they go along, but not with a move whose new registry
+// wasn't synced: it ends there. So do bob's pin of a list deleted or
 // renamed and another space's embed of one renamed: they keep its name where
 // it still stands or that can't be told.
 func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) {
@@ -32,6 +33,7 @@ func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) 
 	alice, shares, dev := access.AsUser("alice"), taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")
 	board := shared.ListFollowKey(shares, "board")
 	takeBack := fmt.Errorf("%w: denied", storage.ErrTakeBack)
+	errUnsynced := errors.New("the disk refused the sync")
 	const there = "as it was"
 	for op, c := range map[string]struct {
 		hit access.Owner // whose registry's landing fails
@@ -62,6 +64,7 @@ func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) 
 			"the registry unreadable": {takeBack, "{", []string{board}},
 			"the registry not taken":  {takeBack, "", c.to},
 			"only not committed":      {fmt.Errorf("%w: denied", storage.ErrNotCommitted), "", c.to},
+			"not synced":              {errUnsynced, "", c.to},
 		} {
 			t.Run(op+", "+name, func(t *testing.T) {
 				cn := listRenameLandingWiki(t)
@@ -70,12 +73,16 @@ func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) 
 					return true
 				})
 				path, follow := cn.TaskFiles.ListsPath(c.hit), f.follow
-				if c.hit != shares && errors.Is(f.fail, storage.ErrTakeBack) {
+				if c.hit != shares && !errors.Is(f.fail, storage.ErrNotCommitted) {
 					follow = []string{board}
+				}
+				at := store.StepSync
+				if name == "only not committed" {
+					at = store.StepCommit
 				}
 				was, done := accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(shares)), false
 				cn.Steps = func(step store.Step, l store.Landing) error {
-					if step != store.StepSync || done || !slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == accesstest.Rel(cn.Access, path) }) {
+					if step != at || done || !slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == accesstest.Rel(cn.Access, path) }) {
 						return nil
 					}
 					done = true
