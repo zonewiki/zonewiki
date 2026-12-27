@@ -215,8 +215,6 @@ func (sv *Server) uploadForm(w http.ResponseWriter, r *http.Request) (*http.Requ
 
 // apiUpload answers POST /api/upload: a file kept for a page or a task, its
 // address answered.
-//
-//zone:complex 21
 func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	r, ok := sv.uploadForm(w, r)
 	if !ok {
@@ -253,31 +251,13 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Bad Request", http.StatusBadRequest) // "..", ".git" and friends: not an asset name
 		return
 	}
-	owner, ours := sv.wk.Shared.UploadPlace(userOf(r), page)
-	// task: the file is for a task (its id; the dialog's, for a new one).
-	if id := task; id != "" {
-		var ok bool
-		if owner, ok = sv.wk.Shared.TaskUploadPlace(userOf(r), id, newTask); !ok {
-			http.Error(w, "No such task", http.StatusNotFound)
-			return
-		}
-	} else if !ours {
-		http.Error(w, sv.tools().NotYours(strings.Trim(page, "/"), userOf(r)), http.StatusNotFound)
-		return
-	}
-	if !sv.wk.Access.Writes(owner, userOf(r)) {
-		http.Error(w, sv.wk.Access.WriteRefused(userOf(r), owner).String(), http.StatusForbidden)
+	owner, ok := sv.uploadOwner(w, r, page, task, newTask)
+	if !ok {
 		return
 	}
 	// unique=1: a random file name (clipboard screenshots).
 	if unique {
-		ext := strings.ToLower(pagefiles.Suffix(originalName))
-		if ext == "" {
-			ext = pagefiles.UploadExt(fileType)
-		}
-		raw := make([]byte, 16)
-		_, _ = rand.Read(raw)
-		filename = hex.EncodeToString(raw) + ext
+		filename = randomUploadName(originalName, fileType)
 		if !sv.saveUpload(w, r, filename, func(ph shared.PagesHeld, via commitwords.Subject) error {
 			return sv.wk.Pages.StoreUpload(ph, userOf(r), owner, filename, f, via, shared.UploadSeen{})
 		}) {
@@ -302,6 +282,40 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		answer["markdown"] = mcp.UploadMarkdown(owner, page, filename)
 	}
 	writeJSON(w, http.StatusOK, answer)
+}
+
+// uploadOwner: the place whose uploads a file for page, or for the task of
+// the id task where one is given (newTask: its dialog's, not made yet), goes
+// to, where r's user writes. ok false: answered, 404 where the page's place
+// isn't theirs or the task isn't there for them, 403 where they don't write.
+func (sv *Server) uploadOwner(w http.ResponseWriter, r *http.Request, page, task string, newTask bool) (owner wiki.Place, ok bool) {
+	owner, ours := sv.wk.Shared.UploadPlace(userOf(r), page)
+	if task != "" {
+		if owner, ok = sv.wk.Shared.TaskUploadPlace(userOf(r), task, newTask); !ok {
+			http.Error(w, "No such task", http.StatusNotFound)
+			return owner, false
+		}
+	} else if !ours {
+		http.Error(w, sv.tools().NotYours(strings.Trim(page, "/"), userOf(r)), http.StatusNotFound)
+		return owner, false
+	}
+	if !sv.wk.Access.Writes(owner, userOf(r)) {
+		http.Error(w, sv.wk.Access.WriteRefused(userOf(r), owner).String(), http.StatusForbidden)
+		return owner, false
+	}
+	return owner, true
+}
+
+// randomUploadName: a name no other file has, with the ending of the
+// file's own name, else its type's (UploadExt).
+func randomUploadName(originalName, fileType string) string {
+	ext := strings.ToLower(pagefiles.Suffix(originalName))
+	if ext == "" {
+		ext = pagefiles.UploadExt(fileType)
+	}
+	raw := make([]byte, 16)
+	_, _ = rand.Read(raw)
+	return hex.EncodeToString(raw) + ext
 }
 
 // uploadSaver: how apiUpload stores the file f at *filename in owner's

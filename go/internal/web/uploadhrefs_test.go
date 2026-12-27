@@ -76,6 +76,12 @@ func TestAPIUploadAnswersTheLinkRelativeFromItsPage(t *testing.T) {
 	if code, got := uploadHrefsPost(t, wk, "alice", "s.png", "page", "dev/x", "unique", "1"); code != http.StatusOK || !regexp.MustCompile(`^_assets/[0-9a-f]{32}\.png$`).MatchString(got) {
 		t.Errorf("a clipboard image for a page of dev: %d %q", code, got)
 	}
+	// Without an ending it gets its type's; one in capitals reads small.
+	for file, want := range map[string]string{"pasted": ".bin", "Shot.PNG": ".png"} {
+		if code, got := uploadHrefsPost(t, wk, "alice", file, "page", "dev/x", "unique", "1"); code != http.StatusOK || !strings.HasSuffix(got, want) {
+			t.Errorf("%s under a name of its own: %d %q, want it to end in %s", file, code, got, want)
+		}
+	}
 	// No page: kept in main's uploads (UploadPlace), answered by its address,
 	// UploadURL's older form (/_assets/…, not the wiki root's files).
 	if code, got := uploadHrefsPost(t, wk, "alice", "n.png"); code != http.StatusOK || got != "/_assets/n.png" {
