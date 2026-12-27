@@ -335,7 +335,7 @@ func TestADeletionThatCantLookForTheOldCopyIsRefused(t *testing.T) {
 	refused := func(when string, err error, said string) {
 		t.Helper()
 		deleteRefusedAs(t, wk, false, err, msgSpaceNotDeleted.With("The shed").String(), folder)
-		if !strings.Contains(said, "the space shed isn't deleted for good") || !strings.Contains(said, "before-format-4 can't be looked for") {
+		if !strings.Contains(said, "the space shed isn't deleted for good") || !strings.Contains(said, "whether the copy of the wiki from before its change of format is there") || !strings.Contains(said, "before-format-4: ") {
 			t.Errorf("%s, the log: %q", when, said)
 		}
 	}

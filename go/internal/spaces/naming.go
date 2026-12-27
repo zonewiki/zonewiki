@@ -31,8 +31,8 @@ func (sps *Spaces) nameWiki(beforeFormat func() error) error {
 		return fmt.Errorf("the wiki can't be named: %w", err)
 	}
 	if err := sps.WriteMainSpaceUntaken("", true); err != nil {
-		return fmt.Errorf("%s can't be written (%v), and the wiki's naming writes it: mend it (the folder, its owner, the disk) "+
-			"and start again", people.SpaceFileName(place.MainSpaceFile), err)
+		return fmt.Errorf("the wiki can't be named, as the main space's first list can't be written: %w. "+
+			"Mend that (the file it names, its folder, its owner, the disk) and start again", err)
 	}
 	if err := beforeFormat(); err != nil {
 		return err

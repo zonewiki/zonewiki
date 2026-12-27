@@ -273,7 +273,7 @@ func TestNamingThatFailsLeavesNoUsersSpace(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(lists, 0o700) })
 	wk.Settle()
-	if out, err := startKindChildRun(dir); err == nil || !strings.Contains(out, "the wiki's naming writes it") {
+	if out, err := startKindChildRun(dir); err == nil || !strings.Contains(out, "the main space's first list can't be written") {
 		t.Fatalf("the start isn't stopped at its naming: %v\n%s", err, out)
 	}
 	if namingThere(filepath.Join(dir, "~")) {

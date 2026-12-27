@@ -112,6 +112,17 @@ func TestExportRefusesWhereClosedCantBeTold(t *testing.T) {
 			}
 		})
 	}
+	data := transferClosedWiki(t) // a log that is a link to nowhere: an import would take a lost main file for one never written
+	log := filepath.Join(data, people.StateDirName, people.SpacesLogName)
+	if err := os.Remove(log); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(log+".away", log); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := transferClosedExport(t, data); err == nil || !strings.Contains(err.Error(), "spaces.log is a link that leads nowhere") {
+		t.Errorf("a log that is a link to nowhere: %v, want refused", err)
+	}
 }
 
 // An import refuses an archive whose private space's file may say closed

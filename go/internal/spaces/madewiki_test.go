@@ -35,7 +35,8 @@ func TestMadeWikiNamedAtStartKeepsFormat4(t *testing.T) {
 // A naming that can't go on is an error and leaves the wiki not named:
 // where the history has a user's commit, nothing is written before it is seen,
 // the main space's file neither; where that file can't be written (its
-// folder is a file), the format isn't noted, else the wiki would be named
+// folder is a file) or whether it was cut off can't be told, the error
+// names the file that failed and the format isn't noted, else the wiki would be named
 // with a main space that is no one's.
 func TestMadeWikiNamingStoppedLeavesItUnnamed(t *testing.T) {
 	t.Parallel()
@@ -48,7 +49,13 @@ func TestMadeWikiNamingStoppedLeavesItUnnamed(t *testing.T) {
 			if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir), nil, 0o600); err != nil {
 				t.Fatal(err)
 			}
-		}, people.SpaceFileName(place.MainSpaceFile) + " can't be written"},
+		}, "the main space's first list can't be written: lstat "},
+		"the log can't be read": {func(t *testing.T, wk *spacesTestWiki) {
+			spacesWriteSpace(t, wk, place.MainSpaceFile, "")
+			if err := os.Mkdir(wk.StatePath(people.SpacesLogName), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}, "the main space's first list can't be written: .zone/spaces.log can't be read"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -57,7 +64,7 @@ func TestMadeWikiNamingStoppedLeavesItUnnamed(t *testing.T) {
 			if err := wk.NameAtStart(store.NameNow); err == nil || !strings.Contains(err.Error(), c.says) {
 				t.Errorf("the naming: %v, want an error saying %q", err, c.says)
 			}
-			if _, err := os.Lstat(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); err == nil {
+			if b, _ := os.ReadFile(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); len(b) != 0 {
 				t.Error("the main space's file is written")
 			}
 			if got := spacesFileText(t, wk, wk.FormatPath()); got != namingReloadNotNamed {

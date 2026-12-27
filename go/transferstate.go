@@ -305,7 +305,7 @@ func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err er
 		return 0, nil, err
 	}
 	left = append(left, out...)
-	raw, err := os.ReadFile(wk.Store.StatePath(spaces.SpacesLogFile))
+	raw, err := readSpacesLog(wk.Store.StatePath(spaces.SpacesLogFile))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return n, left, nil
@@ -315,6 +315,20 @@ func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err er
 		return n, append(left, people.StateDirName+"/"+spaces.SpacesLogFile), nil
 	}
 	return n, left, atomicfile.WriteOwnerOnly(filepath.Join(clone, people.StateDirName, wikiarchive.SpacesLog), string(raw))
+}
+
+// readSpacesLog: the spaces' log at path, for the archive; fs.ErrNotExist
+// only where none is there. A link that leads nowhere is another error:
+// without the log an import would take a main space's file that was lost for
+// one never written.
+func readSpacesLog(path string) ([]byte, error) {
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		if l, lerr := os.Lstat(path); lerr == nil && l.Mode()&fs.ModeSymlink != 0 {
+			return nil, fmt.Errorf("%s is a link that leads nowhere: put back what it leads to, then export again", path)
+		}
+	}
+	return raw, err
 }
 
 // exportPrivateSpaceFiles copies each user's private spaces' files

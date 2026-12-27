@@ -100,13 +100,21 @@ func cutOffIn(dir string) error {
 // formatTrace: whether path, something an older Zonewiki leaves, is
 // there; an error where that can't be told.
 func formatTrace(path string) (bool, error) {
-	switch _, err := os.Lstat(path); {
-	case errors.Is(err, fs.ErrNotExist):
-		return false, nil
-	case err != nil:
+	there, err := liesAt(path)
+	if err != nil {
 		return false, fmt.Errorf("%s can't be looked for, to see whether an older Zonewiki was cut off as it changed this wiki (%v)", path, err)
 	}
-	return true, nil
+	return there, nil
+}
+
+// liesAt: whether anything is at path, a link too; the system's error
+// where that can't be told.
+func liesAt(path string) (bool, error) {
+	_, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // formatArchiveLeft: for a wiki in format n, below ReposFormat, an error
@@ -125,7 +133,7 @@ func formatArchiveLeft(dir string, n int) error {
 // FormatArchiveKept: the copy of the wiki from before its change of format
 // (formatArchiveName) is there; an error where that can't be told.
 func (st *Store) FormatArchiveKept() (bool, error) {
-	return formatTrace(filepath.Join(StateDirIn(st.Cfg.Data), filepath.FromSlash(formatArchiveName)))
+	return liesAt(filepath.Join(StateDirIn(st.Cfg.Data), filepath.FromSlash(formatArchiveName)))
 }
 
 // newerFormat: why a wiki in format n, above ReposFormat, isn't opened:

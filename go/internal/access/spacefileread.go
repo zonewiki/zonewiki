@@ -7,6 +7,7 @@ package access
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -83,9 +84,38 @@ func (ac *Access) ReadSpace(name string) people.Space {
 }
 
 // SpacesLog: .zone/spaces.log opened for reading, to be closed; an error
-// (fs.ErrNotExist among them) where it can't be.
+// where it can't be, fs.ErrNotExist only where none is there: a link that
+// leads nowhere is a log that can't be read.
 func (ac *Access) SpacesLog() (io.ReadSeekCloser, error) {
-	return os.Open(ac.StatePath(people.SpacesLogName))
+	path := ac.StatePath(people.SpacesLogName)
+	f, err := os.Open(path)
+	if err == nil {
+		return f, nil
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		if l, lerr := os.Lstat(path); lerr == nil && l.Mode()&fs.ModeSymlink != 0 { // a file: just made
+			return nil, fmt.Errorf("%s is a link that leads nowhere", path)
+		}
+	}
+	return nil, err
+}
+
+// spacesLogText: what the spaces' log (SpacesLog) says, "" where there is
+// none; an error, which names it, where it can't be read.
+func (ac *Access) spacesLogText() (string, error) {
+	f, err := ac.SpacesLog()
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", nil
+	}
+	var b []byte
+	if err == nil {
+		defer f.Close()
+		b, err = io.ReadAll(f)
+	}
+	if err != nil {
+		return "", fmt.Errorf("%s/%s can't be read (%w)", people.StateDirName, people.SpacesLogName, err)
+	}
+	return string(b), nil
 }
 
 // WithSpaceFiles: s with the spaces' files read into it (LoadSpaceBook),

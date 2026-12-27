@@ -7,7 +7,6 @@
 package access
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -416,14 +415,14 @@ func (ac *Access) RemoveHeldSpaceFile(h *store.SettingsLock, file string) error 
 // LogSpaceDeleted: the line in .zone/spaces.log that by deleted the made
 // space name for good, once: its name is never another's, so where the log
 // has one it is this deletion's, run again. An error where the log can't
-// be written, unlike RecordSpaceChange's: the deletion is run again. The
+// be read or written, unlike RecordSpaceChange's: the deletion is run again. The
 // caller holds the settings lock (_).
 func (ac *Access) LogSpaceDeleted(_ *store.SettingsLock, by, name string) error {
-	b, err := os.ReadFile(ac.StatePath(people.SpacesLogName))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	log, err := ac.spacesLogText()
+	if err != nil {
 		return err
 	}
-	for line := range strings.Lines(string(b)) {
+	for line := range strings.Lines(log) {
 		var l people.SpaceLogLine
 		if json.Unmarshal([]byte(line), &l) == nil && l.Space == name && l.Deleted {
 			return nil
@@ -513,11 +512,8 @@ func (ac *Access) SpaceFileCutOff(name string) (bool, error) {
 	if empty, err := people.SpaceFileEmpty(path); err != nil || !empty {
 		return false, err
 	}
-	log, err := os.ReadFile(ac.StatePath(people.SpacesLogName))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return false, err
-	}
-	return !people.SpacesLogMayName(bytes.NewReader(log), name), nil
+	log, err := ac.spacesLogText()
+	return err == nil && !people.SpacesLogMayName(strings.NewReader(log), name), err
 }
 
 // WriteMainSpace: the main space's first list (MainFirstList), written

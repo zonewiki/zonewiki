@@ -92,7 +92,8 @@ func TestSpaceFileReadText(t *testing.T) {
 }
 
 // The spaces' log, opened: its lines where it is, fs.ErrNotExist where
-// it isn't.
+// it isn't; a link that leads nowhere is a log that can't be read, for a
+// deletion's line too.
 func TestSpaceFileReadLog(t *testing.T) {
 	ac := spacesWiki(t)
 	_ = os.Remove(ac.StatePath(people.SpacesLogName))
@@ -109,6 +110,16 @@ func TestSpaceFileReadLog(t *testing.T) {
 	defer f.Close()
 	if b, _ := io.ReadAll(f); !strings.Contains(string(b), `"garden"`) {
 		t.Fatal("the log read empty")
+	}
+	path := ac.StatePath(people.SpacesLogName)
+	if err := errors.Join(os.Remove(path), os.Symlink(path+".away", path)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ac.SpacesLog(); err == nil || errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a link to nowhere: %v, want an error that isn't fs.ErrNotExist", err)
+	}
+	if err := ac.LogSpaceDeleted(nil, "alice", "garden"); err == nil {
+		t.Error("a deletion is logged though whether the log has it can't be told")
 	}
 }
 

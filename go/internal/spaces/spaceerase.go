@@ -228,7 +228,8 @@ func (sps *Spaces) deleteRefused(user access.Asker, c closing, typed, confirmed 
 	}
 	archive, err := sps.FormatArchiveKept()
 	if err != nil { // never asked as if it were there, or none: a yes would hold for neither
-		oplog.Logf("the space %s isn't deleted for good: %v", c.logged(), err)
+		oplog.Logf("the space %s isn't deleted for good: whether the copy of the wiki from before its change of format is there, "+
+			"which the question before a deletion says, can't be told: %v", c.logged(), err)
 		return "", refusal.RefuseAs(refusal.RefusedConflict, msgSpaceNotDeleted, title)
 	}
 	if ask := sps.deleteAsk(c, sp, within, removed, archive, newest); confirmed != ask.Digest() {

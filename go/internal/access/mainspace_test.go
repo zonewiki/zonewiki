@@ -159,52 +159,66 @@ func TestWithinTheMainSpaceGoesByItsList(t *testing.T) {
 // An empty file of the main space is a cut-off write, which the naming
 // writes again with everyone's list, only where the log surely has no line
 // of it: not where a line of it can't be read; where the log or the file
-// can't be read it is an error, and the naming writes nothing and stops.
+// can't be read (a log that is a link to nowhere too) it is an error, and
+// the naming writes nothing and stops. A link that leads to a log is as the
+// log itself.
 func TestMainsEmptyFileIsCutOffOnlyWhereTheLogTells(t *testing.T) {
-	for log, want := range map[string]bool{ // false for "a folder": an error
-		"":                                   true,
-		`{"space":"dev"}` + "\n":             true,
-		`{"space":"main"}` + "\n":            false,
-		`{"at":"2026{"space":"main"}` + "\n": false,
-		"a folder":                           false,
-	} {
-		ac := spacesWiki(t)
+	text := func(text string) func(string) error {
+		return func(path string) error { return os.WriteFile(path, []byte(text), 0o600) }
+	}
+	folder := func(path string) error { return os.Mkdir(path, 0o700) }
+	linked := func(make func(string) error) func(string) error {
+		return func(path string) error { return errors.Join(make(path+".real"), os.Symlink(path+".real", path)) }
+	}
+	none := func(string) error { return nil }
+	ofMain, ofDev := text(`{"space":"main"}`+"\n"), text(`{"space":"dev"}`+"\n")
+	emptied := func(log func(string) error) (ac *Access, main string) { // the wiki with main's file empty and its log as log makes it
+		ac = spacesWiki(t)
 		writeSpace(t, ac, place.MainSpaceFile, "")
 		path := ac.StatePath(people.SpacesLogName)
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			t.Fatal(err)
 		}
-		var err error
-		if log == "a folder" {
-			err = os.Mkdir(path, 0o700)
-		} else {
-			err = os.WriteFile(path, []byte(log), 0o600)
-		}
-		if err != nil {
+		if err := log(path); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := ac.SpaceFileCutOff(place.MainSpaceFile); got != want || (err != nil) != (log == "a folder") {
-			t.Errorf("%q: cut off %v, %v, want %v", log, got, err, want)
+		return ac, ac.StatePath(people.SpaceFilesDir, place.MainSpaceFile)
+	}
+	for name, c := range map[string]struct {
+		log            func(path string) error
+		cutOff, unread bool
+	}{
+		"no log":                {none, true, false},
+		"an empty log":          {text(""), true, false},
+		"a line of dev":         {ofDev, true, false},
+		"a line of main":        {ofMain, false, false},
+		"a line cut off":        {text(`{"at":"2026{"space":"main"}` + "\n"), false, false},
+		"a folder":              {folder, false, true},
+		"a link to dev's line":  {linked(ofDev), true, false},
+		"a link to main's line": {linked(ofMain), false, false},
+		"a link to a folder":    {linked(folder), false, true},
+		"a link to nowhere":     {linked(none), false, true},
+	} {
+		ac, main := emptied(c.log)
+		if got, err := ac.SpaceFileCutOff(place.MainSpaceFile); got != c.cutOff || (err != nil) != c.unread {
+			t.Errorf("%s: cut off %v, %v, want %v, an error %v", name, got, err, c.cutOff, c.unread)
 		}
-		if log != "a folder" {
-			continue
+		if err := ac.WriteMainSpaceUntaken("", true); (err != nil) != c.unread || err != nil && !strings.Contains(err.Error(), people.SpacesLogName+" can't be read") {
+			t.Errorf("%s: the naming's write: %v, want an error %v", name, err, c.unread)
 		}
-		if err := ac.WriteMainSpaceUntaken("", true); err == nil {
-			t.Error("an empty file beside a log that can't be read: the naming goes on")
+		if b, err := os.ReadFile(main); err != nil || (len(b) != 0) != c.cutOff {
+			t.Errorf("%s: the file is now %q, %v; written again wanted: %v", name, b, err, c.cutOff)
 		}
-		main := ac.StatePath(people.SpaceFilesDir, place.MainSpaceFile)
-		if b, err := os.ReadFile(main); err != nil || len(b) != 0 {
-			t.Errorf("written over: %q, %v", b, err)
-		}
-		if err := errors.Join(os.Remove(path), os.Chmod(main, 0)); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := os.ReadFile(main); err == nil {
-			t.Skip("permissions aren't enforced here (root)")
-		}
-		if err := ac.WriteMainSpaceUntaken("", true); err == nil {
-			t.Error("a file that can't be read to see whether it was cut off: the naming goes on")
-		}
+	}
+	ac, main := emptied(none)
+	if err := os.Chmod(main, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.ReadFile(main); err == nil {
+		t.Skip("permissions aren't enforced here (root): the last case alone needs them")
+	}
+	if err := ac.WriteMainSpaceUntaken("", true); err == nil {
+		t.Error("a file that can't be read to see whether it was cut off: the naming goes on")
 	}
 }
 
