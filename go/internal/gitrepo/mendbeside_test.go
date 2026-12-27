@@ -153,10 +153,7 @@ func TestMendHistoryKeepsAPersonsWholeCommit(t *testing.T) {
 		}, ""},
 		{"rebased", func(h *mendHist) string {
 			h.typed("a")
-			mendIndexWrite(h.t, filepath.Join(h.r.Dir, "b"), []byte("b\n"))
-			h.git("add", "b")
-			h.now++
-			h.git("update-ref", "-m", "rebase (finish): refs/heads/m onto x", "HEAD", h.git("commit-tree", h.git("write-tree"), "-p", made(5), "-m", "a"))
+			h.rebased(made(5))
 			h.empty("HEAD:b")
 			return refuses
 		}, "isn't Zonewiki's"},
@@ -225,10 +222,7 @@ func TestMendHistoryKeepsAPersonsWholeCommit(t *testing.T) {
 		}, "isn't Zonewiki's"},
 		{"rebased onto a newer one, the one it came from lost", func(h *mendHist) string {
 			own := h.typed("a")
-			mendIndexWrite(h.t, filepath.Join(h.r.Dir, "b"), []byte("b\n"))
-			h.git("add", "b")
-			h.now++
-			h.git("update-ref", "-m", "rebase (finish): refs/heads/m onto x", "HEAD", h.git("commit-tree", h.git("write-tree"), "-p", made(5), "-m", "a"))
+			h.rebased(made(5))
 			h.empty("HEAD:b", own)
 			return refuses
 		}, "can't be told"},
@@ -294,6 +288,41 @@ func TestMendHistoryKeepsAPersonsWholeCommit(t *testing.T) {
 			return refuses
 		}, "beside"},
 
+		// Come from one that is lost, so what that stood on isn't known.
+		{"rebased from a lost one, reset away, the branch's file old", func(h *mendHist) string {
+			own := h.typed("a")
+			h.oldAt(h.rebased(made(5)), own)
+			return refuses
+		}, "which is lost, so what that stood on can't be told"},
+		{"rebased from a lost one, amended, reset away, the branch's file old", func(h *mendHist) string {
+			own := h.typed("a")
+			between := h.rebased(made(5))
+			h.oldAt(h.typed("c", "--amend"), own, between)
+			return refuses
+		}, "which is lost, so what that stood on can't be told"},
+		{"amended from a lost one, reset away, the branch's file old", func(h *mendHist) string {
+			own := h.typed("a")
+			h.oldAt(h.typed("b", "--amend"), own)
+			return made(6)
+		}, ""},
+		{"rebased, its line lost, reset away, the branch's file old", func(h *mendHist) string {
+			own := h.typed("a")
+			to := h.rebased(made(5))
+			h.oldAt(to, own)
+			lines := strings.SplitAfter(string(mendIndexRead(h.t, h.log())), "\n")
+			lines = slices.DeleteFunc(lines, func(l string) bool { return strings.HasPrefix(l, own+" "+to) })
+			mendIndexWrite(h.t, h.log(), []byte(strings.Join(lines, "")))
+			return refuses
+		}, "the branch's log has no line that says how it came to"},
+		{"rebased from a lost one, without a text, under a save, the branch's file from before", func(h *mendHist) string {
+			own := h.typed("a")
+			h.rebased(made(5))
+			h.save(7)
+			h.empty("HEAD~1:b", own, made(5))
+			mendIndexWrite(h.t, h.ref(), []byte(made(5)+"\n"))
+			return refuses
+		}, "which is lost, so what that stood on can't be told"},
+
 		// Taken for the last save's own, whose line isn't closed.
 		{"in the last save's minute, on a lost one", func(h *mendHist) string {
 			h.last().Files = maps.Clone(h.last().Files)
@@ -333,6 +362,31 @@ func TestMendHistoryKeepsAPersonsWholeCommit(t *testing.T) {
 			}
 		})
 	}
+}
+
+// rebased: the branch at a commit on onto, with a file b, as a rebase leaves
+// it; its id.
+func (h *mendHist) rebased(onto string) string {
+	h.t.Helper()
+	mendIndexWrite(h.t, filepath.Join(h.r.Dir, "b"), []byte("b\n"))
+	h.git("add", "b")
+	h.now++
+	id := h.git("commit-tree", h.git("write-tree"), "-p", onto, "-m", "a")
+	h.git("update-ref", "-m", "rebase (finish): refs/heads/m onto x", "HEAD", id)
+	return id
+}
+
+// oldAt: the branch reset from its commit id to the last save's, and a save
+// begun there; then a cut that leaves the branch's file at id, and takes id and
+// lost.
+func (h *mendHist) oldAt(id string, lost ...string) {
+	h.t.Helper()
+	h.person("reset", "-q", "--soft", h.last().Made)
+	h.now++
+	h.landings = append(h.landings, SavedLanding{At: h.now, Head: h.last().Made})
+	h.empty(append(lost, id)...)
+	mendIndexWrite(h.t, h.ref(), []byte(id+"\n"))
+	h.wrote(h.now)
 }
 
 // merge: a person's merge of side, with a file of its own.

@@ -342,19 +342,24 @@ func TestMendHistoryMendsWhatACutBreaks(t *testing.T) {
 		whole := mendHistRepo(t, pack, 1)
 		whole.git("commit-graph", "write", "--reachable")
 		for _, d := range damages {
-			for _, stop := range []string{"", "moved", "aside", "graph", "ref"} {
+			for _, stop := range []string{"", "found", "moved", "aside", "graph", "index", "ref"} {
 				t.Run(fmt.Sprintf("%s, packed %d, stop %s", d.name, pack, stop), func(t *testing.T) {
 					t.Parallel()
 					h := whole.copied(t)
 					d.do(h)
 					torn := mendHistTorn(t, h, whole)
 					if stop != "" {
+						was, stopped := string(mendIndexRead(t, h.ref())), false
 						h.r.mendHistory(context.Background(), time.Minute, h.landings, func(step string) error {
 							if step == stop {
+								stopped = true
 								return errors.New("the power went")
 							}
 							return nil
 						})
+						if now := string(mendIndexRead(t, h.ref())); stopped && stop != "ref" && now != was {
+							t.Errorf("stopped before that, it moved the branch from %q to %q", was, now)
+						}
 						h.r.MendIndex(context.Background(), time.Minute) // the next start's
 					}
 					state, said := h.mend()

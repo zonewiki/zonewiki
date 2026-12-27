@@ -287,7 +287,8 @@ func TestMendHistoryAndALogThatEndsElsewhere(t *testing.T) {
 	h := whole.copied(t)
 	h.typedBehind()
 	h.unread(h.log())
-	if state, said := h.mend(); state != HistoryWhole || !strings.Contains(said, "its log can't be read") {
+	was := h.kept()
+	if state, said := h.mend(); state != HistoryWhole || !strings.Contains(said, "is an older one can't be told, as its log can't be read") || h.kept() != was {
 		t.Errorf("state %d: %s", state, said)
 	}
 }
