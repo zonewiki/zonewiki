@@ -41,6 +41,22 @@ func (f *fixture) changed(t *testing.T, before map[string]string) []string {
 	return out
 }
 
+// gardenUntold: garden, alice's too, is left out of her places, as a file that
+// would say it is hers can't be read; noIDs: nor can the closed spaces' ids
+// be told then.
+func gardenUntold(noIDs bool) func(*testing.T, *fixture) {
+	return func(_ *testing.T, f *fixture) {
+		places := f.Places
+		f.Places = func(user asker.Asker) ([]Owner, bool) {
+			owners, _ := places(user)
+			return slices.DeleteFunc(owners, func(o Owner) bool { return o == garden }), true
+		}
+		if noIDs {
+			f.ClosedSpaces = func([]Owner) ([]Owner, error) { return nil, errors.New("not listed") }
+		}
+	}
+}
+
 // writeOf: a write by alice that reads for the task id, and changes with
 // change what it read.
 func (f *fixture) writeOf(id string, change func(a, c []*Task)) error {
@@ -96,7 +112,9 @@ func linkedAt(rel, target string) func(*testing.T, *fixture) {
 // can't be read, may be in that one: the write is told to try again, never
 // that there is no such task. One found elsewhere, in an archive too, is
 // written, also while closed tasks wait to be filed. A list's folder that is a
-// link hides no task.
+// link hides no task. So it is beside a place of hers that is left out untold,
+// but for an id no task has: that one is gone for certain, where every id can
+// be told.
 func TestAnIDNotFoundBesideAFailedFolderIsRefused(t *testing.T) {
 	bad := func(list, file string) func(t *testing.T, f *fixture) {
 		return func(t *testing.T, f *fixture) {
@@ -116,6 +134,12 @@ func TestAnIDNotFoundBesideAFailedFolderIsRefused(t *testing.T) {
 		"an archive not readable":      {hand: bad("", "closed-2026-02.json"), hides: []string{"none"}},
 		"a link in an archive's place": {hand: linkedAt("main/_tasks/closed-2026-02.json", "main/_tasks/tasks.json"), hides: []string{"none"}, disk: true},
 		"a link in a folder's place":   {hand: linkedAt("main/_tasks/lists/away", "garden/_tasks/lists/beds"), disk: true},
+		"a place left out untold":      {hand: gardenUntold(false), hides: []string{"g1", "gc"}},
+		"a place left out untold, not readable": {hand: func(t *testing.T, f *fixture) {
+			bad("beds", "closed.json")(t, f)
+			gardenUntold(false)(t, f)
+		}, hides: []string{"g1", "gc", "none"}},
+		"a place left out untold, the ids not told": {hand: gardenUntold(true), hides: []string{"g1", "gc", "none"}},
 	} {
 		if c.disk && !TasksFilesOnDisk {
 			continue
@@ -155,25 +179,34 @@ func TestAnIDNotFoundBesideAFailedFolderIsRefused(t *testing.T) {
 }
 
 // What a write of open tasks is about, a reorder's, may be in a folder that
-// couldn't be listed: refused, not passed over. Beside one a write about other
-// tasks, or about none (a new one), goes on.
+// couldn't be listed, or in a place left out untold: refused, not passed over.
+// Beside one a write about other tasks, or about none (a new one), goes on;
+// beside a place left out also one about a task closed in a place she has, and
+// about one that is gone for certain.
 func TestOpenTasksNotFoundBesideAFailedFolderAreRefused(t *testing.T) {
-	for _, fails := range []bool{false, true} {
-		f, _ := unlistedStore(t, func(_ *testing.T, f *fixture) {
-			if files := f.Storage; fails {
-				f.Storage = func() storage.Files { return unlistedFiles{files(), "beds"} }
-			}
-		})
+	for name, c := range map[string]struct {
+		hand  func(t *testing.T, f *fixture)
+		hides []string // the ids that refuse the read
+	}{
+		"every folder listed": {hand: func(*testing.T, *fixture) {}},
+		"a folder fails": {hand: func(_ *testing.T, f *fixture) {
+			files := f.Storage
+			f.Storage = func() storage.Files { return unlistedFiles{files(), "beds"} }
+		}, hides: []string{"g1", "G1", "c1", "none"}},
+		"a place left out untold":                   {hand: gardenUntold(false), hides: []string{"g1", "G1"}},
+		"a place left out untold, the ids not told": {hand: gardenUntold(true), hides: []string{"g1", "G1", "none"}},
+	} {
+		f, _ := unlistedStore(t, c.hand)
 		f.Lock()
-		for _, ids := range [][]string{nil, {"o1"}, {"o1", "g1"}, {"none"}} {
+		for _, ids := range [][]string{nil, {"o1"}, {"o1", "g1"}, {"G1"}, {"o1", "c1"}, {"none"}} {
 			tasks, err := f.ReadOpenStrict(asker.User("alice"), ids...)
-			refused := fails && (slices.Contains(ids, "g1") || slices.Contains(ids, "none"))
+			refused := slices.ContainsFunc(ids, func(id string) bool { return slices.Contains(c.hides, id) })
 			if refused && (!errors.Is(err, ErrCorrupt) || tasks != nil) || !refused && (err != nil || len(tasks) == 0) {
-				t.Errorf("%q (a folder fails: %v): %d tasks, err %v", ids, fails, len(tasks), err)
+				t.Errorf("%s, %q: %d tasks, err %v", name, ids, len(tasks), err)
 			}
 			if refused {
 				if err := f.WriteOpenLocked(asker.User("alice"), tasks, "Write"); !errors.Is(err, ErrChanged) {
-					t.Errorf("%q: a write after the refusal: %v, want ErrChanged", ids, err)
+					t.Errorf("%s, %q: a write after the refusal: %v, want ErrChanged", name, ids, err)
 				}
 			}
 		}

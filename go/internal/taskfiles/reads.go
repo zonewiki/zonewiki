@@ -20,9 +20,10 @@ import (
 // ReadOpenStrict: the open tasks user sees, read for a write (under
 // Lock: the write rests on its read, writeRead); ids: those the write is
 // about. ErrCorrupt where one of them isn't there and a folder couldn't be
-// listed: it may be in that one.
+// listed, or a place of user's is left out untold (hiddenElsewhere): it may
+// be in that one.
 func (s *Store) ReadOpenStrict(user asker.Asker, ids ...string) ([]*Task, error) {
-	r := s.beginRead(user, s.Owners(user))
+	r := s.beginReadByID(user)
 	tasks, err := s.readOpenFor(r)
 	if err != nil {
 		return nil, err
@@ -32,6 +33,9 @@ func (s *Store) ReadOpenStrict(user asker.Asker, ids ...string) ([]*Task, error)
 		if slices.ContainsFunc(ids, func(id string) bool { return !there[id] }) {
 			return nil, ErrCorrupt
 		}
+	}
+	if err := s.hiddenElsewhere(r, ids, tasks); err != nil {
+		return nil, err
 	}
 	s.read = r
 	return tasks, nil
@@ -391,6 +395,7 @@ type writeRead struct {
 	owners  []Owner               // those read, in Owners' order
 	folders map[Owner]taskFolders // each one's only listing
 	based   map[Owner]bool        // those user writes for, whose files were looked at as they were read (baseOwner)
+	untold  bool                  // a place of the user's may be missing from owners (Places; a read by id alone asks: beginReadByID)
 	every   bool                  // every closed file was read
 	closed  []closedFile          // else those read, in the order read
 	spent   bool                  // the read failed, or its write landed: nothing may rest on it
@@ -413,6 +418,46 @@ func (s *Store) newRead(user asker.Asker, owners []Owner) *writeRead {
 func (s *Store) beginRead(user asker.Asker, owners []Owner) *writeRead {
 	s.read = &writeRead{spent: true}
 	return s.newRead(user, owners)
+}
+
+// beginReadByID: beginRead of all user's places, for a read of the tasks of
+// given ids, which goes by whether one was left out untold (hiddenElsewhere).
+func (s *Store) beginReadByID(user asker.Asker) *writeRead {
+	owners, untold := s.Places(user)
+	r := s.beginRead(user, owners)
+	r.untold = untold
+	return r
+}
+
+// hiddenElsewhere: ErrCorrupt where one of ids isn't among found, what the
+// read r found, and may be a task's in a place r left out untold: some task
+// has it, or the ids can't all be told. The two are one answer, so it doesn't
+// say which. nil where no task has it, which is gone for certain, and where
+// one of r's own owners has it (closed, for a read of the open ones): that is
+// no place left out.
+func (s *Store) hiddenElsewhere(r *writeRead, ids []string, found []*Task) error {
+	if !r.untold {
+		return nil
+	}
+	there := plannedIDs(found)
+	missing := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return there[id] })
+	if len(missing) == 0 {
+		return nil
+	}
+	tasks, err := s.everyIDsTasks()
+	for _, id := range missing {
+		own, other := false, false
+		for _, t := range tasks {
+			if strings.EqualFold(t.ID, id) {
+				theirs := slices.Contains(r.owners, t.Owner)
+				own, other = own || theirs, other || !theirs
+			}
+		}
+		if !own && (other || err != nil) {
+			return ErrCorrupt
+		}
+	}
+	return nil
 }
 
 // spendRead: the files the write in progress read aren't as it read them any
@@ -585,22 +630,35 @@ func (s *Store) ReadTaskForWriteLocked(user asker.Asker, id string) (active, clo
 //
 // An id that no file has is no task's only where every file could be told:
 // beside a folder that couldn't be listed, or a closed file that is there and
-// can't be read or is a link, it is ErrCorrupt, to be tried again, so no
-// delete answers "done" for a task nobody looked for. A list's folder that is
-// a link is none of Zonewiki's: what it leads to is no task here.
+// can't be read or is a link, or where a place of user's is left out untold
+// and the id may be a task's there (hiddenElsewhere), it is ErrCorrupt, to be
+// tried again, so no delete answers "done" for a task nobody looked for. A
+// list's folder that is a link is none of Zonewiki's: what it leads to is no
+// task here.
 func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (active, closed []*Task, err error) {
+	r := s.beginReadByID(user)
+	if active, closed, err = s.readTasksFor(r, ids); err != nil {
+		return nil, nil, err
+	}
+	if err := s.hiddenElsewhere(r, slices.Collect(maps.Keys(ids)), slices.Concat(active, closed)); err != nil {
+		return nil, nil, err
+	}
+	s.read = r
+	return active, closed, nil
+}
+
+// readTasksFor: ReadTasksForWriteLocked's read of r's owners.
+func (s *Store) readTasksFor(r *writeRead, ids map[string]bool) (active, closed []*Task, err error) {
 	// Closed tasks that wait to be filed (a month has ended): this write
 	// reads everything and files them,
 	// as every write did; the next one reads its own files again. Where not
 	// everything can be told or read they wait on, and the write reads its
 	// own: a damaged archive stops no write that doesn't need it.
-	r := s.beginRead(user, s.Owners(user))
 	if s.filesNow(r) {
 		if active, closed, err = s.readEveryFor(r); err == nil {
 			err = s.asLooked(r, ids, closed)
 		}
 		if err == nil {
-			s.read = r
 			return active, closed, nil
 		}
 		if !errors.Is(err, ErrCorrupt) {
@@ -636,7 +694,6 @@ func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (
 			return nil, nil, ErrCorrupt
 		}
 	}
-	s.read = r
 	active, closed = oneOfTwo(active, l.closed)
 	return active, closed, nil
 }

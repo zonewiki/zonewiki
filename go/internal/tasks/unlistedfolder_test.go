@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // unlistedFolder: a store that can't list the folders of the lists named.
@@ -44,6 +45,9 @@ func TestADeleteBesideAFailedFolderIsntDoneOnEveryStore(t *testing.T) {
 		"a reorder by it": func(cn *Tasks, id string) error {
 			_, err := cn.ReorderTasks(alice, []string{"here"}, tasklogic.OrderPos{At: "after", Task: id}, "Reorder")
 			return err
+		},
+		"a place in the order after it": func(cn *Tasks, id string) error {
+			return cn.PlaceTasks(alice, []tasksyntax.TaskMove{{ID: "here", After: id}})
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
