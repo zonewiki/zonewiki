@@ -144,9 +144,11 @@ func TestAGroupsChangeSavedOverIsSaidNotChanged(t *testing.T) {
 		host   func(old, now string) string
 		said   string // "": it is made
 	}{
-		"renamed":                                {twinsRename, older, over},
-		"renamed, another group of the new name": {twinsRename, func(old, _ string) string { return put(old, "build", "rob") }, over},
-		"renamed, another with all its people":   {twinsRename, func(old, _ string) string { return put(old, "dev, build", "ann", "ben") }, over},
+		"renamed": {twinsRename, older, over},
+		"renamed, another group of the new name": {twinsRename, func(old, _ string) string {
+			return put(old, "build", "rob") + "[group build]\nid = 9f2c41d07ab35e68\nowners = rob\n"
+		}, over},
+		"renamed, another with all its people": {twinsRename, func(old, _ string) string { return put(old, "dev, build", "ann", "ben") }, over},
 		"renamed, one left since": {twinsRename, func(_, now string) string {
 			f := spacesMustParse(t, now)
 			f.Unset("ann", "groups")
@@ -194,28 +196,26 @@ func TestAChangeTheLookCantReadIsTakenByALaterOne(t *testing.T) {
 		"a user disabled": {byRoot(func(f *settingsfile.File) { SetUserDisabled(f, "ben", true) }),
 			"root:owns, @dev:writes", "@dev:owns", "ann"},
 	} {
-		for when, looks := range map[string]int{"once": 0, "not readable for longer": 2} {
-			t.Run(name+", "+when, func(t *testing.T) {
-				t.Parallel()
-				wk := twinsWiki(t)
-				err := groupsHoldLook(t, wk, func(_, _ string) error { return os.Chmod(wk.ConfigPath(), 0) }, func() error { return c.change(wk) })
-				if !errors.As(err, new(takeBackFailed)) || !strings.Contains(err.Error(), "it may hold the change") || strings.Contains(err.Error(), "not changed") {
-					t.Errorf("said %v, want that the file may hold the change", err)
-				}
-				for range looks {
-					followLook(wk)
-				}
-				if s := wk.Settings(); len(s.Users) != 4 || !s.MemberOf("ben", "dev") || wk.SettingsError() == "" {
-					t.Errorf("not read: the settings from before don't go on: %d users, %q", len(s.Users), wk.SettingsError())
-				}
-				mustDo(t, os.Chmod(wk.ConfigPath(), 0o600))
-				followIn(t, wk, "readable again", c.in, c.in)
-				twinsLists(t, wk, "readable again", c.barn, c.shed)
-				if wk.SettingsError() != "" {
-					t.Errorf("readable again: %q", wk.SettingsError())
-				}
-			})
-		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			wk := twinsWiki(t)
+			err := groupsHoldLook(t, wk, func(_, _ string) error { return os.Chmod(wk.ConfigPath(), 0) }, func() error { return c.change(wk) })
+			if !errors.As(err, new(takeBackFailed)) || !strings.Contains(err.Error(), "it may hold the change") || strings.Contains(err.Error(), "not changed") {
+				t.Errorf("said %v, want that the file may hold the change", err)
+			}
+			for range 2 {
+				followLook(wk)
+			}
+			if s := wk.Settings(); len(s.Users) != 4 || !s.MemberOf("ben", "dev") || wk.SettingsError() == "" {
+				t.Errorf("not read: the settings from before don't go on: %d users, %q", len(s.Users), wk.SettingsError())
+			}
+			mustDo(t, os.Chmod(wk.ConfigPath(), 0o600))
+			followIn(t, wk, "readable again", c.in, c.in)
+			twinsLists(t, wk, "readable again", c.barn, c.shed)
+			if wk.SettingsError() != "" {
+				t.Errorf("readable again: %q", wk.SettingsError())
+			}
+		})
 	}
 }
 

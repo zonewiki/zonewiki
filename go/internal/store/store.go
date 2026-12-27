@@ -251,7 +251,8 @@ type Store struct {
 	//
 	//zone:door web
 	LastLook    time.Time
-	LastStat    os.FileInfo // the file as last read; nil: there was none, or it couldn't be read
+	LastStat    os.FileInfo // the file as last looked at; nil: there was none
+	unread      bool        // that look couldn't read it, so the next tries again (ReloadMu)
 	settingsErr atomic.Pointer[string]
 	// FormatRefusal: what TakeFolder asks of the wiki's folder, and
 	// LockSettings and ShareSettings once they hold the lock (nil:

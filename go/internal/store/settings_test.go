@@ -108,7 +108,9 @@ func TestACopiedGroupIDIsTakenAndLogged(t *testing.T) { // not beside others: it
 
 // A settings file that can't be read is read again at every look until it
 // can, though nothing of it changed; till then the settings in effect stay,
-// and the log says it once. One with an error is not read again.
+// and the log says it once. One with an error is not read again, but each
+// save of one is said, in the same words too; so is its removal while it
+// can't be read.
 func TestASettingsFileThatCantBeReadIsReadAgain(t *testing.T) { // not beside others: it reads what goes to stderr
 	hash := people.HashPassword("p")
 	st := configStore(t, "[user ann]\npassword = "+hash+"\n")
@@ -146,5 +148,27 @@ func TestASettingsFileThatCantBeReadIsReadAgain(t *testing.T) { // not beside ot
 	}
 	if s, err := look(); s != nil || err != nil {
 		t.Errorf("a file with an error is read again: %v, %v", s != nil, err)
+	}
+	log = openStoreStderr(t, func() {
+		if err := settingsfile.Write(st.ConfigPath(), "nonsense\n# more\n"); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = look()
+	})
+	if log == "" {
+		t.Error("a second save with the same error isn't logged")
+	}
+	if err := settingsfile.Write(st.ConfigPath(), "[user ann]\n"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(st.ConfigPath(), 0); err != nil {
+		t.Fatal(err)
+	}
+	_, _ = look()
+	if err := os.Remove(st.ConfigPath()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := look(); err == nil || !strings.Contains(st.SettingsError(), "was removed") {
+		t.Errorf("removed while not readable: %v, %q", err, st.SettingsError())
 	}
 }

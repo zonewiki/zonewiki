@@ -298,10 +298,11 @@ func (st *Store) tookRest(old, s *Settings, by string) {
 	oplog.Logf("%s%s", people.SettingsChange(old, s), by)
 }
 
-// TakeSettings: a changed file's settings, to put in effect; nil if the file is as it was, can't be read or has
-// an error (and the error); one that can't be read is read again at the next look, changed or not. The stores read again first where the list of the
-// repositories Zonewiki made changed (rescanIfReposChanged). Called with
-// ReloadMu held.
+// TakeSettings: a changed file's settings, to put in effect; nil if the
+// file is as it was, can't be read or has an error (and the error); one
+// that can't be read is read again at the next look, changed or not. The
+// stores read again first where the list of the repositories Zonewiki made
+// changed (rescanIfReposChanged). Called with ReloadMu held.
 func (st *Store) TakeSettings() (s *Settings, err error) {
 	if time.Since(st.LastLook) < people.ReloadEvery {
 		return nil, nil
@@ -313,22 +314,23 @@ func (st *Store) TakeSettings() (s *Settings, err error) {
 	if err != nil {
 		fi = nil
 	}
-	if fi == nil && st.LastStat == nil || fi != nil && st.LastStat != nil && os.SameFile(fi, st.LastStat) &&
-		fi.ModTime().Equal(st.LastStat.ModTime()) && fi.Size() == st.LastStat.Size() {
+	same := sameStat(fi, st.LastStat)
+	if same && !st.unread {
 		return nil, nil
 	}
 	if fi == nil {
 		// Gone (or between an editor's delete and write): keep what Zonewiki
 		// has, as taking it away could open the wiki.
-		st.LastStat = nil
+		st.LastStat, st.unread = nil, false
 		err := fmt.Errorf("%s was removed: Zonewiki keeps the settings it had until it is back, or a restart", people.ConfigName())
 		st.SettingsFailed(err)
 		return nil, err
 	}
 	st.LastStat = fi
 	f, err := people.ReadConfigFile(path)
-	if errors.As(err, new(*fs.PathError)) {
-		st.LastStat = nil // not read, so not as looked at: the next look tries again
+	st.unread = errors.As(err, new(*fs.PathError))
+	if same && st.unread {
+		return nil, err // said at the first look that couldn't read it
 	}
 	if err == nil {
 		s, err = people.LoadSettings(f)
@@ -344,6 +346,15 @@ func (st *Store) TakeSettings() (s *Settings, err error) {
 	people.WarnReadable(path)
 	logOddLines(s)
 	return s, nil
+}
+
+// sameStat: a and b are one file, unchanged by its time and size, or both
+// nil, no file.
+func sameStat(a, b os.FileInfo) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return os.SameFile(a, b) && a.ModTime().Equal(b.ModTime()) && a.Size() == b.Size()
 }
 
 // loginTakenAway: why the settings s, read from a changed file, aren't
@@ -380,12 +391,9 @@ func logOddLines(s *Settings) {
 }
 
 // SettingsFailed: the settings file's change err refused, logged and kept
-// for SettingsError; the settings in effect stay. Logged only where it says
-// something else than the last, as a file that can't be read is tried at
-// every look.
+// for SettingsError; the settings in effect stay.
 func (st *Store) SettingsFailed(err error) {
 	msg := err.Error() + " (Zonewiki keeps its settings from before)"
-	if last := st.settingsErr.Swap(&msg); last == nil || *last != msg {
-		oplog.Logf("%s", msg)
-	}
+	st.settingsErr.Store(&msg)
+	oplog.Logf("%s", msg)
 }

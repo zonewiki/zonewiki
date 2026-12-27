@@ -553,7 +553,15 @@ func (sps *Spaces) changeSettings(user string, renamed map[string]string, edit f
 // answered where the look after it refused it (why: the naming can't be
 // done): it is taken back, and its form says why. It ends and renames no
 // name, so no list has lost an entry that the file from before names.
+// Nothing is taken back where another request's look has named the wiki by
+// it since (a file that could be read again): the file would name no user
+// then. ReloadMu keeps such a look out meanwhile.
 func (sps *Spaces) namingRefused(f *settingsfile.File, existed bool, why error) error {
+	sps.ReloadMu.Lock()
+	defer sps.ReloadMu.Unlock()
+	if len(sps.Settings().Users) > 0 {
+		return takeBackFailed{fmt.Errorf("refused at first (%v), then taken: the wiki has users now", why)}
+	}
 	if back := sps.settingsChangeTakenBack(f, existed); back != nil {
 		return fmt.Errorf("refused (%v), %w", why, takeBackFailed{back}) // not SettingsRefused: the form isn't to say "not changed"
 	}

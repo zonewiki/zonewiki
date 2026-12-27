@@ -412,6 +412,28 @@ func TestNamingAtReloadSetupSaysWhenNotTakenBack(t *testing.T) {
 	}
 }
 
+// A naming the look after it couldn't read, taken up by another request's
+// look before it is taken back, stays: the file goes on naming its user,
+// and it isn't said "not changed".
+func TestNamingAtReloadTakenMeanwhileStays(t *testing.T) {
+	t.Parallel()
+	wk := namingReloadWiki(t)
+	f := settingsfile.Empty()
+	f.Set("alice", "password", people.HashPassword("alice-pw"))
+	f.Set("alice", "role", "admin")
+	if err := settingsfile.Write(wk.ConfigPath(), f.Text()); err != nil {
+		t.Fatal(err)
+	}
+	followLook(wk)
+	err := wk.namingRefused(f, false, errors.New("permission denied"))
+	if !errors.As(err, new(takeBackFailed)) || strings.Contains(err.Error(), "not changed") {
+		t.Errorf("said %v", err)
+	}
+	if b, _ := spacesReadFile(t, wk, wk.ConfigPath()); string(b) != f.Text() || wk.Settings().Users["alice"] == nil {
+		t.Errorf("alice in effect %v, the file %q", wk.Settings().Users["alice"] != nil, b)
+	}
+}
+
 // NamingRefused, asked by zonewiki user add: a format that can't be read
 // refuses; a named wiki (its users' file lost) is let add a user whatever
 // its history; one not named yet with a user's commit is refused.
