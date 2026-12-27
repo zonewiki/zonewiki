@@ -31,7 +31,7 @@ func TestFormatRefusalInLostFormatFileSQLite(t *testing.T) {
 // A build on another store (SQLite) names for a wiki in format 3 Zonewiki
 // 0.9's command, and for an older one no build at all, from the folder's taking (a start) and FormatRefusalIn
 // (the commands) alike.
-func TestFormatRefusalOnAnotherStoreSaysTheSame(t *testing.T) {
+func TestFormatRefusalOnSQLiteSaysTheSame(t *testing.T) {
 	setAlone(t, &openStore, &Opener{Caps: storage.Caps{History: true}})
 	for format, says := range map[string]string{"3\n": "run Zonewiki 0.9's zonewiki format", "2\n": runsOn08} {
 		dir := formatRefusalWiki(t, format, "", false)
