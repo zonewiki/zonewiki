@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
@@ -448,8 +449,9 @@ func (tk *Tasks) markTasksChecked(ok bool, owners []access.Owner) {
 	tk.writeTasksMark(heads)
 }
 
-// writeTasksMark: the mark written, naming heads (TasksCheckedMark).
+// writeTasksMark: the mark written, naming heads (TasksCheckedMark), renamed
+// into place: whoever reads it meanwhile sees no mix of two.
 func (tk *Tasks) writeTasksMark(heads map[storage.StoreKey]storage.Version) {
 	_ = os.MkdirAll(filepath.Dir(tk.TasksCheckedPath()), 0o777)
-	_ = os.WriteFile(tk.TasksCheckedPath(), []byte(TasksCheckedMark(heads)), 0o666)
+	_ = atomicfile.Write(tk.TasksCheckedPath(), TasksCheckedMark(heads))
 }

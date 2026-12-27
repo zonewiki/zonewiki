@@ -387,6 +387,7 @@ var storageReadsIn = map[string]string{
 	"internal/tasks/tasksetup.go hasHistory":          "whether a store has its repository (Store.NoRepository)",
 	"internal/tasks/tasksetup.go taskDirs":            "which task folders the git store has; not asked where one store keeps the wiki whole (KeptWhole)",
 	"internal/tasks/tasksetup.go tasksUnchecked":      zoneOwnFile,
+	"internal/tasks/tasksetup.go writeTasksMark":      zoneOwnFile,
 
 	"internal/web/email.go":                            "the addresses waiting to be confirmed in .zone, and " + mailSent,
 	"internal/web/report.go":                           mailSent,
