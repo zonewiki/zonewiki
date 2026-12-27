@@ -943,8 +943,7 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message commitwords.Subject, 
 	}
 	whole := s.movedWhole(tl, d, nil)
 	if len(s.pendingPaths(regs)) > 0 && (whole || len(taking) > 0 && s.movedWhole(tl, d, s.inListsOf(taking))) {
-		// Where the open moves can't be told it isn't said to be closed.
-		if open, unread := s.leftOpen(tl, regs); unread == nil && !open {
+		if s.nothingOpen(tl, regs) {
 			oplog.Logf("%s: not made, its lists changed meanwhile: %v", message, err)
 			return "", ErrChanged
 		}
@@ -962,7 +961,7 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message commitwords.Subject, 
 	if len(tl.takes) > 0 && len(taking) == 0 {
 		return "", ErrListGone
 	}
-	if len(taking) > 0 && s.sequenceLeft(tl, regs, d, err) {
+	if len(taking) > 0 && !s.nothingOpen(tl, regs) {
 		return "", ErrListPartly
 	}
 	return "", ErrChanged
@@ -970,8 +969,8 @@ func (s *Store) madeInPartAnswer(user asker.Asker, message commitwords.Subject, 
 
 // sequenceLeft: a landing that answered d and err also left a task file of
 // tl's, or one of regs still pending, out of place: a part left or pending
-// beside one not committed. Both are asked: the open moves (openLosses), as d
-// may name a file a later part put back, and d itself (unplaced), as the open
+// beside one not committed. Both are asked: the open moves (openLosses), as a
+// failed part's d may name files it didn't place, and d itself (unplaced), as the open
 // moves can't be told, or don't name a move whose record is gone. Not where a
 // write could not be taken back (storage.ErrTakeBack: one store's landing or
 // a sequence's first part, nothing after it landed).
@@ -1018,6 +1017,14 @@ func (s *Store) leftOpen(tl *taskLanding, regs []string) (bool, error) {
 		slices.ContainsFunc(regs, func(rel string) bool { return open[rel] }), nil
 }
 
+// nothingOpen: no open move has a file of the write's out of place
+// (leftOpen): the start has nothing to finish, the sequence closed or its
+// record gone. False where the open moves can't be told.
+func (s *Store) nothingOpen(tl *taskLanding, regs []string) bool {
+	open, unread := s.leftOpen(tl, regs)
+	return unread == nil && !open
+}
+
 // openLosses: the rels of the files of the open moves' parts not in
 // place (OpenMove.Open, but those in place in the same move), asked
 // again (forgetMoves): what a sequence just landed left or keeps pending
@@ -1043,7 +1050,8 @@ func (s *Store) openLosses() (map[string]bool, error) {
 // before its first loss) is in place (d.Written), holds the tasks it was
 // given (tl.last: one put back since doesn't; one that can't be read is
 // taken to) and isn't written again after (a file that gains and loses), and in each file whose loss isn't
-// in place (openLosses) every task a gaining file holds too is
+// in place (openLosses, or not in d.Written: no open move names it where the
+// record is gone) every task a gaining file holds too is
 // superseded, as the sequence's intent now says. Every task file in
 // place, what is left (an old upload's removal) is the start's: whole.
 // from: the losses asked for, by their rels; nil: all.
@@ -1068,7 +1076,7 @@ func (s *Store) movedWhole(tl *taskLanding, d storage.Landed, from func(rel stri
 		if gained[w.Rel] {
 			return false
 		}
-		if !losses[w.Rel] {
+		if !losses[w.Rel] && slices.Contains(d.Written, w.Rel) {
 			continue
 		}
 		gone, err := s.superseded(w.Rel)

@@ -60,7 +60,8 @@ func TestMadeInPartMovedWholeOnlyWithEveryGainPlacedAndTheOldCopyHidden(t *testi
 		back    string // what alice's file holds since; "": as placed
 	}{
 		{"the loss left, x superseded", gainLoss, 1, []string{madeInPartAlice}, madeInPartMove("x"), nil, true, ""},
-		{"the loss in place", gainLoss, 1, []string{madeInPartAlice}, nil, nil, true, ""},
+		{"the loss in place", gainLoss, 1, []string{madeInPartAlice, madeInPartShared}, nil, nil, true, ""},
+		{"the loss not in place, no open move", gainLoss, 1, []string{madeInPartAlice}, nil, nil, false, ""},
 		{"gains counted past the writes", gainLoss[:1], 5, []string{madeInPartAlice}, nil, nil, true, ""},
 		{"a gain not in place", gainLoss, 1, nil, madeInPartMove("x"), nil, false, ""},
 		{"the intent doesn't name x", gainLoss, 1, []string{madeInPartAlice}, madeInPartMove("a"), nil, false, ""},
@@ -204,24 +205,34 @@ func TestMadeInPartAnswerSavedOnlyForAWholeMove(t *testing.T) {
 }
 
 // A list's delete whose list is gone says that a start finishes the rest;
-// and a move whose open moves can't be told isn't said to have closed itself.
+// one no open move names (its record is gone), its list still there, doesn't, but
+// to try again; and a move whose open moves can't be told isn't said to have
+// closed itself.
 func TestMadeInPartAnswerWhereNoStartFinishesIt(t *testing.T) {
 	for name, c := range map[string]struct{ err, want, not error }{
 		"the start's":        {storage.ErrChanged, ErrListGone, ErrChanged},
 		"moves told no more": {errors.New("no space left on device"), ErrListStays, ErrChanged},
+		"no move open":       {errors.New("no space left on device"), ErrChanged, ErrListPartly},
 	} {
 		f, moves, _ := madeInPartStore(t)
+		f.put(t, "main/_tasks/lists.json", `{"lists":[{"name":"garden"},{"name":"x"}]}`)
 		*moves = madeInPartMove("a")
+		d := storage.Landed{Written: []string{madeInPartAlice}, Version: "v1"}
 		tl := &taskLanding{writes: []storage.Write{{Rel: madeInPartAlice}, {Rel: madeInPartShared}}, gains: 1, takes: []string{"main/_tasks/lists.json"}}
 		var regs []string
 		f.Lock()
-		if c.want == ErrListStays {
-			*moves = madeInPartMove("x")
+		if c.want != ErrListGone { // the list is there still
 			paths, err := f.WriteListsOf(taskmodel.SharedOwner(), &Registry{Lists: []*List{{Name: "garden"}}})
 			if err != nil {
 				t.Fatal(err)
 			}
 			regs = []string{f.relIn(paths[0])}
+		}
+		switch c.want {
+		case ErrChanged:
+			*moves, d.Written = nil, nil
+		case ErrListStays:
+			*moves = madeInPartMove("x")
 			// Told while the move is looked at, not after.
 			told, asked := f.OpenMoves, 0
 			f.OpenMoves = func() ([]OpenMove, error) {
@@ -231,7 +242,7 @@ func TestMadeInPartAnswerWhereNoStartFinishesIt(t *testing.T) {
 				return told()
 			}
 		}
-		_, err := f.madeInPartAnswer(asker.User("alice"), "Delete list #x", tl, regs, storage.Landed{Written: []string{madeInPartAlice}, Version: "v1"}, madeInPartErr{c.err})
+		_, err := f.madeInPartAnswer(asker.User("alice"), "Delete list #x", tl, regs, d, madeInPartErr{c.err})
 		f.Unlock()
 		if !errors.Is(err, c.want) || errors.Is(err, c.not) {
 			t.Errorf("%s: answered %v, want %v", name, err, c.want)
