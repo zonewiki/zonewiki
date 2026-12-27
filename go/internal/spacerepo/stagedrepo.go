@@ -1,7 +1,7 @@
 // The staged repository of zonewiki space adopt: a repository Zonewiki
 // makes itself in adopt's temp folder (AdoptTemp), which
 // fetches the source's branch from its skeleton, is checked and gets
-// Zonewiki's commit. Its git runs are the store's operations (the guard
+// Zonewiki's commit. Its git runs are this package's operations (the guard
 // of git's argument lists): each names what it does. No git here ever
 // runs in or on the source.
 
@@ -157,7 +157,7 @@ func (s StagedRepo) CommitAdopted(message commitwords.Subject, at int64, add ...
 
 // ZoneAuthorsIn: whether a commit of the head's history in the
 // repository at dir is authored by a user of a Zonewiki (…@zone>) or a
-// leaf (…@leaf>), searched as usersInHistory searches (HistoryGit's
+// leaf (…@leaf>), searched as UserInHistory searches (HistoryGit's
 // switches: no mailmap, no replace refs, no conversion); an error where
 // git fails, never "none" (F3, F10).
 func ZoneAuthorsIn(ctx context.Context, dir string) (bool, error) {

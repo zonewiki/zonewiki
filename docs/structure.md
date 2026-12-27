@@ -111,6 +111,8 @@ web. Each imports of Zonewiki only what is below it
   notesync.go, pagehistory.go, versionreads.go, commits.go,
   configfile.go, config.go, mail.go, spool.go,
   usage.go, storage.go, throttle.go, secret.go, wikiformat.go.
+- **internal/spacerepo**: the git work on one space's repository
+  (its files: doc.go).
 - **internal/access**: the access layer Shared embeds (*Access, ac;
   accessstruct.go): place.go (which place a path is; what a place is and
   where it is kept are internal/place), membership.go (who is in one for

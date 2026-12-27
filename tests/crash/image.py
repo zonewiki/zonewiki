@@ -15,7 +15,7 @@ OTHER_BOOT = "00000000-0000-4000-8000-000000000000"     # the boot the image was
 LOCK_AGE = 120      # seconds: Zonewiki removes a git's lock older than a minute
 
 # The locks a killed git leaves that Zonewiki removes once old
-# (removeStaleLocks in go/internal/store/gitstore.go), in a store's repository:
+# (RemoveStaleLocks in go/internal/spacerepo/locks.go), in a store's repository:
 # one in its making (.zone/tmp) goes as a whole at the start, without a word of
 # its locks.
 _LOCK = re.compile(r"(?!\.zone/)(?:.*/)?\.git/(?:index|config|packed-refs|(?:logs/)?(?:HEAD|refs/heads/.+))\.lock")

@@ -1,6 +1,6 @@
 // The pure part of the git store: log records and entries, files changed,
 // grep hits, timeouts, path arguments, git's exclusions and the commit
-// graph; the wiki's gitstore.go runs git with them.
+// graph; packages gitstore, spacerepo and store run git with them.
 
 package history
 

@@ -4,8 +4,8 @@
 // PartMoves), last change and version labels. It asks no wiki and sees for
 // no reader: which files a reader sees is the wiki's, which hands this
 // package the paths and keeps the hidden ones to itself
-// (LogEntry.HiddenChanges). Git itself is run by package gitrepo, under the
-// store's methods in go/internal/store/gitstore.go.
+// (LogEntry.HiddenChanges). Git itself is run by package gitrepo, asked
+// by the packages gitstore, spacerepo and store.
 //
 // This file: a commit's mark and trailers, the facts of a change and the
 // words Changes and an undo say of it (the wiki's changes.go asks them).

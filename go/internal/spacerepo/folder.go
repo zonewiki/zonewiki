@@ -24,7 +24,7 @@ import (
 // it can. An empty .git (an unmounted mount point) or a half-written one git
 // takes for no repository, and git calls that don't name the
 // repository would find one above the folder and write in it. Named
-// (--git-dir), git reads it whoever owns it, as usersInHistory does.
+// (--git-dir), git reads it whoever owns it, as UserInHistory does.
 func (r Repo) Usable() error {
 	data, err := filepath.Abs(r.Dir)
 	if err != nil {

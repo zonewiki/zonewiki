@@ -10,13 +10,14 @@
 // a repository's packing, then OpenPages' table (pageStore; the router's
 // later), then the repositories' table (repos), a leaf. A table's lock
 // guards the table alone: no git runs, no store is opened or asked and
-// no hook is called while it is held. A pack, a prune or a join
-// takes the one CommitMu, freed after each repository, never
-// held across a loop over them: a landing in one repository waits for
-// another's prune, as it waits for a commit. spacerepo takes it as
-// commits, from callers that don't hold it. A store being made
-// (makeStore) holds its repository's making lock, below CommitMu and above
-// the tables, over its git and the rename.
+// no hook is called while it is held. The one CommitMu is taken by a
+// landing, the sync of the saved notes (syncSavedOf), ClearLeftLocks and a
+// space's deletion, and by spacerepo, handed it as commits by packNow
+// and pruneAtStart, which don't hold it: a pack, a join or a prune frees
+// it after each repository, never holds it across a loop over them. A
+// landing in one repository waits for another's prune, as it waits for a
+// commit. A store being made (makeStore) holds its repository's making
+// lock, below CommitMu and above the tables, over its git and the rename.
 //
 // The pages' router reads the table in every call (listedStores, and
 // listedStore before each store it asks), under
