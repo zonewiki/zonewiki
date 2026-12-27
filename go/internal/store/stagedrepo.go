@@ -78,7 +78,7 @@ func gitVerb(args []string) string {
 // files as they are stored (history.KeepFilesAsStored).
 func (s StagedRepo) Init() error {
 	steps := [][]string{{"init", "-q", "--template=", "--object-format=sha1"}, {"config", "core.symlinks", "false"}, {"config", "core.autocrlf", "false"},
-		{"config", "user.email", history.OwnEmail}, {"config", "user.name", AppName}}
+		{"config", "user.email", history.OwnEmail}, {"config", "user.name", history.OwnName}}
 	for _, args := range steps {
 		if _, err := s.run(nil, args...); err != nil {
 			return err
@@ -106,9 +106,9 @@ func (s StagedRepo) FetchSkeleton(skel, branch string) error {
 }
 
 // ListHead: every blob and gitlink of the head's tree, at any depth, no
-// replace ref read (historyGit's switches).
+// replace ref read (HistoryGit's switches).
 func (s StagedRepo) ListHead() ([]TreeEntry, error) {
-	git, err := historyGitAt(s.Dir)
+	git, err := HistoryGit(s.Dir)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +165,7 @@ func (s StagedRepo) CommitAdopted(message commitwords.Subject, at int64, add ...
 
 // ZoneAuthorsIn: whether a commit of the head's history in the
 // repository at dir is authored by a user of a Zonewiki (…@zone>) or a
-// leaf (…@leaf>), searched as usersInHistory searches (historyGit's
+// leaf (…@leaf>), searched as usersInHistory searches (HistoryGit's
 // switches: no mailmap, no replace refs, no conversion); an error where
 // git fails, never "none" (F3, F10).
 // Open to the doors for adopt's stage: git asked of the staged repository
@@ -173,7 +173,7 @@ func (s StagedRepo) CommitAdopted(message commitwords.Subject, at int64, add ...
 //
 //zone:door
 func ZoneAuthorsIn(ctx context.Context, dir string) (bool, error) {
-	git, err := historyGitAt(dir)
+	git, err := HistoryGit(dir)
 	if err != nil {
 		return false, err
 	}
@@ -198,7 +198,7 @@ type StagedHistory struct {
 	Paths           map[string]bool
 }
 
-// History: the head's history, read with historyGit's switches (no
+// History: the head's history, read with HistoryGit's switches (no
 // mailmap folds two people into one, no replace ref hides a commit),
 // each commit's author and committer, each commit's paths against every
 // parent (--diff-merges=separate, whatever the host's log.diffMerges:
@@ -206,7 +206,7 @@ type StagedHistory struct {
 // (a rename's old name is a path it held); an error where git fails,
 // never an empty history.
 func (s StagedRepo) History() (StagedHistory, error) {
-	git, err := historyGitAt(s.Dir)
+	git, err := HistoryGit(s.Dir)
 	if err != nil {
 		return StagedHistory{}, err
 	}

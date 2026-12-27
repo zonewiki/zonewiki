@@ -38,8 +38,8 @@ type GitResult = gitrepo.Result
 
 // gitRepo: the repository as git runs in it, at its folder.
 // Git syncs its packs where ZONE_SYNC is on (gitrepo.Repo.Sync).
-func (r *repo) gitRepo() gitrepo.Repo {
-	return gitrepo.Repo{Dir: r.dir(), Env: r.st.ZoneEnv(), Sync: r.st.Cfg.Sync}
+func (r *repo) gitRepo() Repo {
+	return Repo{Repo: gitrepo.Repo{Dir: r.dir(), Env: r.st.ZoneEnv(), Sync: r.st.Cfg.Sync}}
 }
 
 // ZoneEnv: with the wiki's timezone set, git writes a commit's time and
@@ -51,66 +51,24 @@ func (st *Store) ZoneEnv() []string {
 	return nil
 }
 
-// RunGit runs git in the repository. A git that can't start or times
-// out counts as failed, like a git that exits non-zero.
-func (r *repo) RunGit(args ...string) GitResult { return r.RunGitFor(history.GitTimeout, args...) }
+// RunGit, RunGitEnv, RunGitPaths and RunGitShares: Repo's, in the
+// repository as it is at the call (gitRepo): what the git store's Land asks
+// of the repository it lands in (gitstore.Options.Git).
+func (r *repo) RunGit(args ...string) GitResult { return r.gitRepo().RunGit(args...) }
 
-// RunGitFor: RunGit with its own time limit in place of GitTimeout.
-func (r *repo) RunGitFor(timeout time.Duration, args ...string) GitResult {
-	return r.RunGitIn(timeout, "", args...)
-}
-
-// RunGitIn: RunGitFor with input on git's standard input ("": none).
-func (r *repo) RunGitIn(timeout time.Duration, input string, args ...string) GitResult {
-	return r.RunGitEnv(timeout, input, nil, args...)
-}
-
-// RunGitEnv: RunGitIn with more of git's environment (GIT_INDEX_FILE=…).
-// Not under a request's context: a write goes through to its commit
-// whether or not the client waits for the answer.
+// RunGitEnv: Repo.RunGitEnv.
 func (r *repo) RunGitEnv(timeout time.Duration, input string, env []string, args ...string) GitResult {
-	return r.gitRepo().Run(context.Background(), gitrepo.Call{Timeout: timeout, Input: input, Env: env}, args...)
+	return r.gitRepo().RunGitEnv(timeout, input, env, args...)
 }
 
-// A list of paths that grows with the wiki (a commit of an import or of
-// the upgrade's move: 44,728 paths at 500 spaces) doesn't fit on a command
-// line (ARG_MAX: 2 MiB with the usual stack), and git refused to start
-// ("argument list too long"). So such a list goes on git's standard input
-// where the command takes it (RunGitPaths), or in shares that fit
-// (RunGitShares).
-
-// RunGitPaths: RunGit with paths as the pathspec (add, commit, reset, rm,
-// checkout, restore): a short list as arguments after "--", a long one
-// read from git's standard input (history.GitPathsCall). No paths: git isn't run,
-// for none would mean every file.
+// RunGitPaths: Repo.RunGitPaths.
 func (r *repo) RunGitPaths(paths []string, args ...string) GitResult {
-	if len(paths) == 0 {
-		return GitResult{}
-	}
-	argv, input := history.GitPathsCall(paths, args...)
-	return r.RunGitIn(history.GitTimeout, input, argv...)
+	return r.gitRepo().RunGitPaths(paths, args...)
 }
 
-// RunGitShares: RunGit with args, "--" and the paths, as often as it
-// takes for the paths to fit (for a command that reads them from nowhere
-// else: status, diff, ls-files, ls-tree, log); the outputs one after the
-// other, and the first failure, which ends it. No paths: git is run with
-// none, as before.
+// RunGitShares: Repo.RunGitShares.
 func (r *repo) RunGitShares(paths []string, args ...string) GitResult {
-	args = append(args[:len(args):len(args)], "--")
-	var out GitResult
-	for {
-		n, size := 0, 0
-		for ; n < len(paths) && (n == 0 || size+len(paths[n]) <= history.PathShare); n++ {
-			size += len(paths[n]) + 9 // and its end and its pointer
-		}
-		res := r.RunGit(append(args, paths[:n]...)...)
-		out.Stdout, out.Stderr, out.Code = out.Stdout+res.Stdout, out.Stderr+res.Stderr, res.Code
-		if res.Code != 0 || n == len(paths) {
-			return out
-		}
-		paths = paths[n:]
-	}
+	return r.gitRepo().RunGitShares(paths, args...)
 }
 
 // WikiRel: a file's path relative to the wiki, with "/" (as git names it).
@@ -736,7 +694,7 @@ func (r *repo) packNow(atLeast int) {
 	repo := r.gitRepo()
 	if atLeast > 0 && r.looseObjects() < atLeast && !repo.TimeToJoin() {
 		if !repo.HasGraph() { // a wiki from before Zonewiki wrote it
-			history.WriteGraph(repo)
+			history.WriteGraph(repo.Repo)
 		}
 		return
 	}
@@ -755,7 +713,7 @@ func (r *repo) packNow(atLeast int) {
 	if res.Code != 0 {
 		oplog.Logf("git: packing failed (the repository stays as it is, only larger): %s", strings.TrimSpace(res.Stderr+" "+res.Stdout))
 	}
-	history.WriteGraph(repo)
+	history.WriteGraph(repo.Repo)
 }
 
 // prunedFileName: the start's prune's mark in .zone (pruneAtStart): when
@@ -852,7 +810,7 @@ func pruneDue(path string, now time.Time) bool {
 // of it, every save of the wiki would wait for the join, as long as the
 // history makes it. The joined pack's name is synced first (Repo.SyncPacks).
 // Beside another git's gc nothing is joined, or nothing removed (Repo.Drop).
-func (st *Store) JoinPacks(repo gitrepo.Repo) gitrepo.Result {
+func (st *Store) JoinPacks(repo Repo) gitrepo.Result {
 	joined, r := repo.Join(context.Background(), history.JoinTimeout, &st.CommitMu)
 	if r.Code != 0 || len(joined.Old) == 0 {
 		return r
@@ -965,28 +923,7 @@ func (st *Store) mendPackIndex() error {
 
 // historyGit: git's arguments for a read of the repository's own history
 // (usersInHistory, mendPackIndex).
-func (r *repo) historyGit() ([]string, error) { return historyGitAt(r.dir()) }
-
-// historyGitAt: historyGit of the repository at dir (ZoneAuthorsIn's
-// too).
-func historyGitAt(dir string) ([]string, error) {
-	data, err := filepath.Abs(dir)
-	if err != nil {
-		return nil, err
-	}
-	// --git-dir: a .git git doesn't take for a repository (an empty mount
-	// point) is an error, not a reason to read the history of one above.
-	// What the repository says can't hide a user's commit: no mailmap (a
-	// .mailmap, mailmap.file or mailmap.blob, applied before --author
-	// matches), no replace refs (a copy with no user's commit in a commit's place),
-	// and no conversion (git's --encoding=none) before --author matches its
-	// ASCII: not into the output encoding the config names, nor from the
-	// one a commit's header names (git commit writes i18n.commitEncoding
-	// there, the bytes unconverted), each of which could be UTF-16.
-	git := []string{"-c", "safe.directory=" + data, "-c", "log.mailmap=false", "-c", "i18n.logOutputEncoding=",
-		"--no-replace-objects", "--git-dir=" + filepath.Join(data, ".git")}
-	return git, nil
-}
+func (r *repo) historyGit() ([]string, error) { return HistoryGit(r.dir()) }
 
 // userInObjects: a user who made a commit no branch or other ref reaches,
 // "" if none did: the commits among all the repository's objects (packed

@@ -33,7 +33,7 @@ func TestNoRepositoryOnlyWhereNoneWasSetUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Made here, as GitSetup makes none in a space's folder: it finds it.
-	if r := gitStoreMain(st).RunGitIn(time.Minute, "", "init", "-q"); r.Code != 0 {
+	if r := gitStoreMain(st).gitRepo().RunGitIn(time.Minute, "", "init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	if err := st.GitSetup(); err != nil {

@@ -33,7 +33,7 @@ func pruneAtStartStore(t *testing.T, locked bool) (st *Store, old string) {
 		}
 	}
 	commitFiles(t, st, "", "Pages", paths...)
-	old = strings.TrimSpace(gitStoreMain(st).RunGitIn(time.Minute, "nothing reaches this\n", "hash-object", "-w", "--stdin").Stdout)
+	old = strings.TrimSpace(gitStoreMain(st).gitRepo().RunGitIn(time.Minute, "nothing reaches this\n", "hash-object", "-w", "--stdin").Stdout)
 	then := time.Now().Add(-gitrepo.PruneAfter - 7*24*time.Hour)
 	if err := os.Chtimes(filepath.Join(st.Cfg.Data, "main", ".git", "objects", old[:2], old[2:]), then, then); err != nil {
 		t.Fatal(err)

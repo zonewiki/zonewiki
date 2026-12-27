@@ -31,7 +31,7 @@ import (
 // Open to the doors as a constant, which says nothing of a wiki.
 //
 //zone:door
-const AppName = "Zonewiki"
+const AppName = history.OwnName
 
 // Zonewiki's version (semver), bumped by hand when a change is worth a number:
 // before 1.0 the minor one for a new feature or when something people rely on changes,

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/history"
 	"zonewiki/internal/place"
 )
@@ -45,7 +46,7 @@ func (e *RepoMakeError) Unwrap() error { return e.Err }
 //
 //zone:door
 type SpaceRepoRun struct {
-	Git  func(env []string, args ...string) GitResult
+	Git  func(env []string, args ...string) gitrepo.Result
 	Sync bool // what is written beside git's own files synced to disk, as Git syncs those (Config.Sync)
 }
 
@@ -53,7 +54,7 @@ type SpaceRepoRun struct {
 // author and committer (as ownCommitter's), at the unix time at.
 func zonewikiCommitter(at int64) []string {
 	date := strconv.FormatInt(at, 10) + " +0000"
-	return []string{"GIT_AUTHOR_NAME=" + AppName, "GIT_AUTHOR_EMAIL=" + history.OwnEmail, "GIT_COMMITTER_NAME=" + AppName,
+	return []string{"GIT_AUTHOR_NAME=" + history.OwnName, "GIT_AUTHOR_EMAIL=" + history.OwnEmail, "GIT_COMMITTER_NAME=" + history.OwnName,
 		"GIT_COMMITTER_EMAIL=" + history.OwnEmail, "GIT_AUTHOR_DATE=" + date, "GIT_COMMITTER_DATE=" + date}
 }
 
@@ -85,7 +86,7 @@ func MakeSpaceRepo(dir, key string, at int64, run SpaceRepoRun) (string, error) 
 		return "", &RepoMakeError{"git", fmt.Errorf("the attributes of the repository of %s can't be written: %w", key, err), nil}
 	}
 	msg := string(history.WithTrailers(commitwords.SpaceHistoryStarted.Say(), []string{history.SpaceTrailerKey + ": " + key}))
-	for _, args := range [][]string{{"config", "user.email", history.OwnEmail}, {"config", "user.name", AppName}, {"add", "-A", "--", "."},
+	for _, args := range [][]string{{"config", "user.email", history.OwnEmail}, {"config", "user.name", history.OwnName}, {"add", "-A", "--", "."},
 		{"commit", "-q", "--no-verify", "--allow-empty", "-m", msg}} {
 		if res := run.Git(zonewikiCommitter(at), args...); res.Code != 0 {
 			return "", &RepoMakeError{"git", fmt.Errorf("the repository of %s can't be made (git %s): %s", key, args[0], strings.TrimSpace(res.Stderr+" "+res.Stdout)), nil}

@@ -280,7 +280,7 @@ func perRepoOldBlob(t *testing.T, st *Store, r *repo) string {
 	if _, err := perRepoLand(st, r, storage.Landing{Message: "Pages", Writes: writes}); err != nil {
 		t.Fatal(err)
 	}
-	id := strings.TrimSpace(r.RunGitIn(time.Minute, "nothing reaches this in "+string(r.key)+"\n", "hash-object", "-w", "--stdin").Stdout)
+	id := strings.TrimSpace(r.gitRepo().RunGitIn(time.Minute, "nothing reaches this in "+string(r.key)+"\n", "hash-object", "-w", "--stdin").Stdout)
 	then := time.Now().Add(-gitrepo.PruneAfter - 7*24*time.Hour)
 	if err := os.Chtimes(filepath.Join(r.dir(), ".git", "objects", id[:2], id[2:]), then, then); err != nil {
 		t.Fatal(err)

@@ -273,8 +273,12 @@ func Author(out string) string {
 func AuthorEmail(name string) string { return name + "@zone" }
 
 // OwnEmail: the address of the author and the committer of a commit
-// Zonewiki makes for itself (store.AppName <zonewiki@localhost>).
+// Zonewiki makes for itself (Zonewiki <zonewiki@localhost>).
 const OwnEmail = "zonewiki@localhost"
+
+// OwnName: the name beside OwnEmail, and Zonewiki's name where it is said
+// to people (store.AppName).
+const OwnName = "Zonewiki"
 
 // WrittenFor: a commit whose author git gives as name and email is one
 // Zonewiki made for user (AuthorEmail): what makes a change a user's own.

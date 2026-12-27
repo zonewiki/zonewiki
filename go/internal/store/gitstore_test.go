@@ -317,7 +317,7 @@ func TestHungGitCountsAsFailed(t *testing.T) {
 	}
 	st := startedStore(t, nil)
 	start := time.Now()
-	r := gitStoreMain(st).RunGitFor(50*time.Millisecond, "-c", "alias.hang=!sleep 5", "hang")
+	r := gitStoreMain(st).gitRepo().RunGitFor(50*time.Millisecond, "-c", "alias.hang=!sleep 5", "hang")
 	if r.Code != 124 || !strings.Contains(r.Stderr, "timed out") || time.Since(start) > 3*time.Second {
 		t.Errorf("%+v after %v", r, time.Since(start))
 	}
@@ -808,7 +808,7 @@ func TestNamingRefusesWhatTheRepositorySaysCantHide(t *testing.T) {
 			return writeMailmap(t, mm, []string{"config", "mailmap.file", mm})
 		},
 		"mailmap.blob": func(st *Store, _ string) []string {
-			r := gitStoreMain(st).RunGitIn(history.GitTimeout, "Maria <maria@example.org> <maria@zone>\n", "hash-object", "-w", "--stdin")
+			r := gitStoreMain(st).gitRepo().RunGitIn(history.GitTimeout, "Maria <maria@example.org> <maria@zone>\n", "hash-object", "-w", "--stdin")
 			return []string{"config", "mailmap.blob", strings.TrimSpace(r.Stdout)}
 		},
 		"a replace ref": func(st *Store, maria string) []string {

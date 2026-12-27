@@ -75,7 +75,7 @@ func (st *Store) AdoptedHead(m RepoMade) (string, error) {
 	if why := r.notOwn(m.Sha); m.Sha == "" || why != "" {
 		return "", fmt.Errorf("its folder %s %s", r.dir(), why)
 	}
-	git, err := historyGitAt(r.dir())
+	git, err := HistoryGit(r.dir())
 	if err != nil {
 		return "", err
 	}

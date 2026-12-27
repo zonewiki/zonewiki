@@ -415,7 +415,7 @@ func (st *Store) cloneRepo(ctx context.Context, key storage.StoreKey) (gitrepo.R
 		}
 		return gitrepo.Repo{}, "", "", fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
 	}
-	r := st.repoOf(key).gitRepo()
+	r := st.repoOf(key).gitRepo().Repo
 	branch, err := cloneBranch(ctx, r)
 	if err != nil {
 		return gitrepo.Repo{}, "", "", fmt.Errorf("%w: %q: %w", ErrCloneRefused, key, err)
