@@ -556,18 +556,10 @@ func (c *userCommand) setEmail(wk *wiki.Wiki) int {
 // them out; without a group it says which they are in.
 func (c *userCommand) setGroups(wk *wiki.Wiki) int {
 	groups, _ := people.ParseGroups(c.f.User(c.name).Values["groups"].Value)
-	for _, arg := range c.groupArgs {
-		add, out := strings.HasPrefix(arg, "+"), strings.HasPrefix(arg, "-")
-		named, bad := people.ParseGroups(arg[min(1, len(arg)):])
-		if !add && !out || bad != "" || len(named) != 1 {
-			return c.fail("%s", groupWordWhy(bad, fmt.Sprintf("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, people.MsgGroupNameRule.With().String())))
-		}
-		groups = slices.DeleteFunc(groups, func(g string) bool { return g == named[0] })
-		if add {
-			groups = append(groups, named[0])
-		}
+	groups, err := groupsChanged(groups, c.groupArgs)
+	if err != nil {
+		return c.fail("%v", err)
 	}
-	slices.Sort(groups)
 	if len(c.groupArgs) > 0 {
 		spaces.SetGroups(c.f, c.name, groups)
 		if !c.save(wk) {
@@ -592,27 +584,70 @@ func groupWordWhy(bad, usual string) string {
 	return usual
 }
 
-// groupMain: zonewiki group includes NAME +dev -design, zonewiki group list
-// (Groups in docs/spec/users.md: a group made of groups).
-//
-//zone:complex 40
+// changeWord: a +NAME (add) or -NAME argument without its sign; not ok
+// where it has none.
+func changeWord(arg string) (word string, add, ok bool) {
+	add = strings.HasPrefix(arg, "+")
+	return arg[min(1, len(arg)):], add, add || strings.HasPrefix(arg, "-")
+}
+
+// withName: names with name put last (add) or taken out.
+func withName(names []string, name string, add bool) []string {
+	names = slices.DeleteFunc(names, func(n string) bool { return n == name })
+	if add {
+		names = append(names, name)
+	}
+	return names
+}
+
+// groupsChanged: groups with the +GROUP and -GROUP words of args put in
+// and taken out, A-Z, or which word is neither.
+func groupsChanged(groups, args []string) ([]string, error) {
+	now := slices.Clone(groups)
+	for _, arg := range args {
+		word, add, ok := changeWord(arg)
+		named, bad := people.ParseGroups(word)
+		if !ok || bad != "" || len(named) != 1 {
+			return nil, fmt.Errorf("%s", groupWordWhy(bad, fmt.Sprintf("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, people.MsgGroupNameRule.With().String())))
+		}
+		now = withName(now, named[0], add)
+	}
+	slices.Sort(now)
+	return now, nil
+}
+
+// ownersChanged: a group's owners with the +USER and -USER words of args
+// put in and taken out, A-Z, or which word is neither, or puts in who is
+// none of users.
+func ownersChanged(owners, args []string, users map[string]*wiki.User) ([]string, error) {
+	now := slices.Clone(owners)
+	for _, arg := range args {
+		word, add, ok := changeWord(arg)
+		named, bad := people.ParseNames(word)
+		if !ok || bad != "" || len(named) != 1 {
+			return nil, fmt.Errorf("%q isn't +USER or -USER.", arg)
+		}
+		if add && users[named[0]] == nil {
+			return nil, fmt.Errorf("no user %q. See them with: zonewiki user list", named[0])
+		}
+		now = withName(now, named[0], add)
+	}
+	slices.Sort(now)
+	return now, nil
+}
+
+// groupMain: zonewiki group includes NAME +dev -design, owners NAME +alice,
+// and list (Groups in docs/spec/users.md: a group made of groups).
 func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout, stderr io.Writer) int {
 	fail := func(format string, a ...any) int {
 		fmt.Fprintf(stderr, "zonewiki group: "+format+"\n", a...)
 		return 1
 	}
-	if len(args) == 0 {
-		fmt.Fprintln(stderr, groupUsage)
-		return 2
-	}
-	if store.IsHelp(args[0]) {
+	if len(args) > 0 && store.IsHelp(args[0]) {
 		fmt.Fprintln(stdout, groupUsage)
 		return 0
 	}
-	list := args[0] == "list" && len(args) == 1
-	includes := args[0] == "includes" && len(args) >= 2 && !strings.HasPrefix(args[1], "-") && !strings.HasPrefix(args[1], "+")
-	owners := args[0] == "owners" && len(args) >= 2 && !strings.HasPrefix(args[1], "-") && !strings.HasPrefix(args[1], "+")
-	if !list && !includes && !owners {
+	if !groupArgsOK(args) {
 		fmt.Fprintln(stderr, groupUsage)
 		return 2
 	}
@@ -621,70 +656,83 @@ func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 	if err != nil {
 		return fail("%v", err)
 	}
-	if list {
-		s := spaces.SettingsOf(f.Read)
-		if len(s.Groups()) == 0 {
-			fmt.Fprintln(stdout, "No groups. Put a user in one with: zonewiki user group NAME +GROUP")
-		}
-		for _, g := range s.Groups() {
-			fmt.Fprintln(stdout, "  "+spaces.GroupLine(s, g))
-		}
-		return 0
+	if args[0] == "list" {
+		return groupList(f, stdout)
 	}
 	named, bad := people.ParseGroups(args[1])
 	if bad != "" || len(named) != 1 {
 		return fail("%s", groupWordWhy(bad, fmt.Sprintf("%q isn't a group's name: %s.", args[1], people.MsgGroupNameRule.With().String())))
 	}
-	name := named[0]
+	if args[0] == "owners" {
+		err = groupOwners(wk, f, named[0], args[2:], stdout)
+	} else {
+		err = groupIncludes(wk, f, named[0], args[2:], stdout)
+	}
+	if err != nil {
+		return fail("%v", err)
+	}
+	return 0
+}
+
+// groupArgsOK: args are a command of zonewiki group with what it needs.
+func groupArgsOK(args []string) bool {
+	switch firstOf(args) {
+	case "list":
+		return len(args) == 1
+	case "includes", "owners":
+		return len(args) >= 2 && !strings.HasPrefix(args[1], "-") && !strings.HasPrefix(args[1], "+")
+	}
+	return false
+}
+
+// groupList: zonewiki group list, each group in a line.
+func groupList(f *settingsfile.File, stdout io.Writer) int {
+	s := spaces.SettingsOf(f.Read)
+	if len(s.Groups()) == 0 {
+		fmt.Fprintln(stdout, "No groups. Put a user in one with: zonewiki user group NAME +GROUP")
+	}
+	for _, g := range s.Groups() {
+		fmt.Fprintln(stdout, "  "+spaces.GroupLine(s, g))
+	}
+	return 0
+}
+
+// groupOwners: zonewiki group owners name with its words args: the owners
+// changed, where there are any words, and said; or why they weren't.
+func groupOwners(wk *wiki.Wiki, f *settingsfile.File, name string, args []string, stdout io.Writer) error {
 	before := spaces.SettingsOf(f.Read)
-	if owners {
-		now := slices.Clone(before.Owners[name])
-		for _, arg := range args[2:] {
-			add, out := strings.HasPrefix(arg, "+"), strings.HasPrefix(arg, "-")
-			u, bad := people.ParseNames(arg[min(1, len(arg)):])
-			if !add && !out || bad != "" || len(u) != 1 {
-				return fail("%q isn't +USER or -USER.", arg)
-			}
-			if add && before.Users[u[0]] == nil {
-				return fail("no user %q. See them with: zonewiki user list", u[0])
-			}
-			now = slices.DeleteFunc(now, func(o string) bool { return o == u[0] })
-			if add {
-				now = append(now, u[0])
-			}
-		}
-		slices.Sort(now)
-		if len(args) > 2 {
-			spaces.SetOwners(f, name, now)
-			if err := wk.Spaces.SaveConfig(f); err != nil {
-				return fail("%v", err)
-			}
-		}
-		if len(now) == 0 {
-			fmt.Fprintf(stdout, "%s has no owner: an admin says who is in it.\n", name)
-		} else {
-			fmt.Fprintf(stdout, "%s's owners: %s. They say who is in it, in the browser (Groups).\n", name, strings.Join(now, ", "))
-		}
-		return 0
+	now, err := ownersChanged(before.Owners[name], args, before.Users)
+	if err != nil {
+		return err
 	}
-	now := slices.Clone(before.Includes[name])
-	for _, arg := range args[2:] {
-		add, out := strings.HasPrefix(arg, "+"), strings.HasPrefix(arg, "-")
-		g, bad := people.ParseGroups(arg[min(1, len(arg)):])
-		if !add && !out || bad != "" || len(g) != 1 {
-			return fail("%s", groupWordWhy(bad, fmt.Sprintf("%q isn't +GROUP or -GROUP (a group's name: %s).", arg, people.MsgGroupNameRule.With().String())))
-		}
-		now = slices.DeleteFunc(now, func(in string) bool { return in == g[0] })
-		if add {
-			now = append(now, g[0])
+	if len(args) > 0 {
+		spaces.SetOwners(f, name, now)
+		if err := wk.Spaces.SaveConfig(f); err != nil {
+			return err
 		}
 	}
-	slices.Sort(now)
+	if len(now) == 0 {
+		fmt.Fprintf(stdout, "%s has no owner: an admin says who is in it.\n", name)
+	} else {
+		fmt.Fprintf(stdout, "%s's owners: %s. They say who is in it, in the browser (Groups).\n", name, strings.Join(now, ", "))
+	}
+	return nil
+}
+
+// groupIncludes: zonewiki group includes name with its words args: what it
+// includes changed, where there are any words, and said, with who is no
+// longer in it; or why it wasn't.
+func groupIncludes(wk *wiki.Wiki, f *settingsfile.File, name string, args []string, stdout io.Writer) error {
+	before := spaces.SettingsOf(f.Read)
+	now, err := groupsChanged(before.Includes[name], args)
+	if err != nil {
+		return err
+	}
 	s := before
-	if len(args) > 2 {
+	if len(args) > 0 {
 		spaces.SetIncludes(f, name, now)
 		if err := wk.Spaces.SaveConfig(f); err != nil {
-			return fail("%v", err)
+			return err
 		}
 		s = spaces.SettingsOf(f.Text())
 	}
@@ -692,7 +740,7 @@ func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 	if left := spaces.LeftGroup(before, s, name); len(left) > 0 {
 		fmt.Fprintf(stdout, "No longer in %s: %s. What is for @%s they no longer see.\n", name, strings.Join(left, ", "), name)
 	}
-	return 0
+	return nil
 }
 
 // setShared: shared NAME makes a user an account several people sign in
