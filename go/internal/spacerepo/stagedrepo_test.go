@@ -23,7 +23,8 @@ func stagedRepoGit(t *testing.T, dir string, args ...string) string {
 
 // TestStagedRepoFetchListCommit: a repository staged from another's
 // branch lists its head's entries, reads a blob, checks out and commits
-// as Zonewiki at the date given, so that twice gives one sha.
+// as Zonewiki at the date given, with the file it is told to add and no
+// other, so that twice gives one sha.
 func TestStagedRepoFetchListCommit(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -55,12 +56,23 @@ func TestStagedRepoFetchListCommit(t *testing.T) {
 		if err := s.CheckOut(); err != nil {
 			t.Fatal(err)
 		}
-		sha, err := s.CommitAdopted("Adopt\n\nZone-Space: dev", 1700000000)
+		for _, name := range []string{".gitignore", "left.md"} {
+			if err := os.WriteFile(filepath.Join(s.Dir, name), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := s.CommitAdopted("Adopt", 1700000000, "none.md"); err == nil {
+			t.Error("a file that isn't there added: no error")
+		}
+		sha, err := s.CommitAdopted("Adopt\n\nZone-Space: dev", 1700000000, ".gitignore")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if who := stagedRepoGit(t, s.Dir, "log", "-1", "--format=%an %cn %at"); who != history.OwnName+" "+history.OwnName+" 1700000000" {
+		if who := stagedRepoGit(t, s.Dir, "log", "-1", "--format=%an %cn %at %ct"); who != history.OwnName+" "+history.OwnName+" 1700000000 1700000000" {
 			t.Errorf("commit by %q", who)
+		}
+		if files := stagedRepoGit(t, s.Dir, "ls-tree", "--name-only", "HEAD"); files != ".gitignore\na b.md" {
+			t.Errorf("committed %q, want the file added and not the other", files)
 		}
 		shas = append(shas, sha)
 	}
@@ -73,6 +85,9 @@ func TestStagedRepoFetchListCommit(t *testing.T) {
 	}
 	if err := s.FetchSkeleton(filepath.Join(src, ".git"), "-bad"); err == nil {
 		t.Error("a bad branch: no error")
+	}
+	if entries, err := (StagedRepo{Dir: s.Dir}).ListHead(); err == nil {
+		t.Errorf("no commit yet: entries %v, no error", entries)
 	}
 }
 
