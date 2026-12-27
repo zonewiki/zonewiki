@@ -595,7 +595,7 @@ func (pg *Pages) pageLogOnce(past *access.PastSeer, sharing bool, path string, s
 		e := &seen[i].GitEntry
 		e.Created = e.Created && i < hidden && seen[i].from == ""
 		if i >= hidden {
-			e.Msg, e.MovedFrom, e.Gone = commitwords.PageUpdated.Words(history.OnOneLine(strings.TrimSuffix(rel, ".md"), len(rel))), "", false
+			e.Msg, e.Gone = commitwords.PageUpdated.Words(history.OnOneLine(strings.TrimSuffix(rel, ".md"), len(rel))), false
 			e.CommitMark = untold(e.CommitMark)
 		} else {
 			e.Msg = pg.CommitSaid(user, shown, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn, unsaid)
@@ -670,8 +670,8 @@ func AskedOnce(shown func(sha, path string) bool) func(sha, path string) bool {
 // old name from the commit before. A creation that is no rename (a page
 // deleted and made again) goes on under the same name, as --follow does,
 // and so does a rename from another place (OnePast): a page's history
-// doesn't cross spaces, so in the one it entered it starts with the move
-// (marked movedFrom), and what it was before is the old name's, read
+// doesn't cross spaces, so in the one it entered it starts with the move,
+// and what it was before is the old name's, read
 // there. A page moved away and back reads its stretches in this place.
 // A log the history couldn't give is an error, a missing .git too, not a
 // file without commits: that is a repository with none yet.
@@ -731,18 +731,17 @@ func (pg *Pages) pageLog(path string, max int) ([]pageVersion, error) {
 
 // renameCut: of got, GitLog's versions of the file name, the newest that
 // renamed another file of this place to it (cut, -1: none), its lines as
-// the rename counts them, marking those that moved it in from another
-// place (movedFrom); the lines of a move to name from another place or
-// from name away counted as a log of name alone counts them (relLines),
+// the rename counts them; the lines of a move to name from another place
+// or from name away counted as a log of name alone counts them (relLines),
 // as before; an error where the history couldn't count them.
 func (pg *Pages) renameCut(ctx context.Context, h storage.History, got []pageVersion, name string) (cut int, err error) {
 	for i := range got {
 		v := &got[i]
 		switch {
-		case v.Created && v.from != "" && pg.OnePast(v.from, name):
-			return i, nil
 		case v.Created && v.from != "":
-			v.MovedFrom = v.from
+			if pg.OnePast(v.from, name) {
+				return i, nil
+			}
 		case !v.away:
 			continue
 		}

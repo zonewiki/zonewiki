@@ -34,6 +34,9 @@ func TestVersionsPrintedOnASpacesStore(t *testing.T) {
 	if !strings.Contains(changes, `<input type="hidden" name="sha" value="`+head+`@main">`) {
 		t.Errorf("Changes' Undo field isn't the whole id %s", head)
 	}
+	if _, d := versionDoorsGet(h, "/diff/main/p/"+first); !strings.Contains(d, `href="/diff/main/p/`+head+`" class="btn">Newer →</a>`) {
+		t.Errorf("the first diff's Newer link isn't %s's: %.2000s", head, d)
+	}
 	for name, body := range map[string]string{"history": hist, "diff": diff, "revision": rev} {
 		if strings.Contains(body, head+"@") || strings.Contains(body, first+"@") || strings.Contains(body, first[:7]+"@") || strings.Contains(body, head[:7]+"@") {
 			t.Errorf("the %s page prints a version with a store", name)
@@ -74,39 +77,6 @@ func TestVersionsPrintedChangesUndoFieldsCarryTheStore(t *testing.T) {
 		field := `<input type="hidden" name="sha" value="` + c.want + `">`
 		if n := strings.Count(b.String(), field); n != 3 {
 			t.Errorf("store %q: %d fields %s, want 3 (the Undo, the session's two): %.1500s", c.key, n, field, b.String())
-		}
-	}
-}
-
-// A page's history, and the steps between its versions, link each
-// version by its bare hash, a page door's form, also where the page is
-// kept in a space's store: the space is in the page's address beside it.
-func TestVersionsPrintedPageLinksAreBareInASpacesStore(t *testing.T) {
-	t.Parallel()
-	ids := []storage.Version{storage.Version(strings.Repeat("a1", 20)), storage.Version(strings.Repeat("b2", 20)), storage.Version(strings.Repeat("c3", 20))}
-	entries := make([]wiki.GitEntry, len(ids))
-	rows := make([]historyRow, len(ids))
-	for i, id := range ids {
-		// Set field by field: a GitEntry is the wiki's to make whole.
-		entries[i].Sha, entries[i].Time = wiki.VersionAt{Store: "dev", ID: id}, "2026-12-20 10:0"+string(rune('0'+i))
-		rows[i] = historyRow{E: entries[i], Label: "Edit", Href: "/revision/dev/b/" + string(id)}
-	}
-	var b strings.Builder
-	if err := views["history/history.html"].ExecuteTemplate(&b, "body", &historyListView{Slug: "dev/b", PageExists: true, Rows: rows}); err != nil {
-		t.Fatal(err)
-	}
-	for _, kind := range []string{"diff", "revision"} {
-		if err := partials.ExecuteTemplate(&b, "version_nav", map[string]any{"slug": "dev/b", "entries": entries, "i": 1, "current": false, "kind": kind}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	out := b.String()
-	if strings.Contains(out, "@") || strings.Contains(out, "{") {
-		t.Errorf("a page's version links print the store: %.2000s", out)
-	}
-	for _, want := range []string{`href="/diff/dev/b/` + string(ids[0]) + `"`, `href="/diff/dev/b/` + string(ids[2]) + `"`, `href="/revision/dev/b/` + string(ids[0]) + `"`} {
-		if !strings.Contains(out, want) {
-			t.Errorf("no link %s: %.2000s", want, out)
 		}
 	}
 }

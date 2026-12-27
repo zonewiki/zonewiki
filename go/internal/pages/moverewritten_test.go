@@ -118,9 +118,8 @@ func TestAMoveThatRewritesItsPageNamesNoEndUnseenOnEveryStore(t *testing.T) {
 			{"bob", "main/shown3", "dev/", false},
 			{"bob", "main/shown3", "dev/", true},
 		} {
-			e, said := moveRewrittenRow(t, cn, c.user, c.sharing, c.slug)
-			// MovedFrom is never shown (json "-"), only whether there is one.
-			if said = strings.TrimSuffix(said, "|"+e.MovedFrom); said == "" || strings.Contains(said, c.never) || strings.Contains(said, "unseen") {
+			_, said := moveRewrittenRow(t, cn, c.user, c.sharing, c.slug)
+			if said == "" || strings.Contains(said, c.never) || strings.Contains(said, "unseen") {
 				t.Errorf("%s reads %s's newest row, sharing %v: %q, naming %q", c.user, c.slug, c.sharing, said, c.never)
 			}
 		}

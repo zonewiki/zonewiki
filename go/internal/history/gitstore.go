@@ -472,11 +472,6 @@ type GitEntry struct {
 	Path                         string
 	Created                      bool // the commit made the file, by no rename; false where the reader isn't told (PageLog)
 	Gone                         bool `json:"-"` // the commit took the file away from Path: deleted it or moved it on; false as Created is
-	// MovedFrom: the file's path in another place, which the commit moved it
-	// from (GitLog): where its history starts. Its reader may not see that
-	// place, so it is never encoded as JSON: only the wiki reads it, by name
-	// (historyWikiOnly).
-	MovedFrom string `json:"-"`
 }
 
 // FollowMost: how many renames a file's history (GitLog) follows back.

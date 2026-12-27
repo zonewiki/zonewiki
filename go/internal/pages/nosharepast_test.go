@@ -27,7 +27,7 @@ func nosharePastLogs(t *testing.T, cn *Pages, rel string, folders ...string) (op
 // nosharePastSaid: what the entry e tells its reader: its label, words
 // and mark.
 func nosharePastSaid(e history.GitEntry, log []history.GitEntry) string {
-	return fmt.Sprintf("%s|%s|%s|%s|%v|%s", history.VersionLabel(e, log), e.Msg, e.Source, e.Assistant, e.Across, e.MovedFrom)
+	return fmt.Sprintf("%s|%s|%s|%s|%v", history.VersionLabel(e, log), e.Msg, e.Source, e.Assistant, e.Across)
 }
 
 // The history of a page moved out of a folder not for sharing tells, in

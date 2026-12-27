@@ -1482,7 +1482,6 @@ var historyWikiOnly = map[string]string{
 	"LogEntry.AddHidden":     "keeps a file of a commit its reader doesn't see",
 	"CommitSplit":            "a commit's files split by what its reader sees, the hidden ones among them",
 	"CommitSplit.Hidden":     "the files of a commit its reader doesn't see",
-	"GitEntry.MovedFrom":     "the path in another place a page's history starts at, which its reader may not see",
 	"LogEntry.Outside":       "the files of a commit outside the asked paths, which its reader may not see",
 	"ChangedTasks.Seen":      "the tasks UndoOffers takes as seen: one a door made would offer undos past what the reader sees",
 	"ChangedTasks.Gone":      "the tasks a door would name as deleted: only the wiki's TasksOfChanges fills it",
@@ -1492,7 +1491,8 @@ var historyWikiOnly = map[string]string{
 // TestOnlyTheWikiReadsHiddenChanges: the names of historyWikiOnly are used
 // in go/internal/wiki, its store and go/internal/history alone, and no
 // interface outside them declares one of its methods; nor is a value of a
-// type with a field on the list made there (hiddenStructsMade). The tests of package main, the
+// type with a field on the list, or a GitEntry, made or a field of one
+// written there (hiddenStructsMade). The tests of package main, the
 // web and the tools, and package wikitest the tests import, which the typed
 // source leaves out, are read for the functions', methods' and types' names
 // (a field's is too common a word).
@@ -1508,7 +1508,11 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 		t.Fatal("package history wasn't read: the guard would pass whatever the source says")
 	}
 	only, names := map[types.Object]string{}, map[string]string{}
-	built, builtNames := map[types.Object]string{}, map[string]string{} // the types with a field on the list: their fields on it
+	// The types with a field on the list: their fields on it. And GitEntry,
+	// whose fields a door may read: VersionText, VersionDiff, IsCurrent and
+	// VersionPath read the version an entry names and ask nobody, as PageLog
+	// made the entry for its asker.
+	built, builtNames := map[types.Object]string{}, map[string]string{"GitEntry": "GitEntry.Path and GitEntry.Sha (the version read, of any page)"}
 	for key, why := range historyWikiOnly {
 		typ, name, _ := strings.Cut(key, ".")
 		obj := history.Scope().Lookup(typ)
@@ -1567,12 +1571,13 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 
 // hiddenStructsMade: no package of go/ but the wiki, its store and history
 // (their tests aside; web, mcp, main and wikitest with theirs) makes a value
-// of a type of built, which has a field on historyWikiOnly, nor of a type
+// of a type of built (GitEntry, or one with a field on historyWikiOnly), nor of a type
 // whose struct is the same: a literal, keyed or not (wiki.ChangedTasks{seen,
 // nil, nil} names no field), elided or of the door's own type or an
 // anonymous struct, or a conversion to one, nor instantiates a generic that
 // can make one (a type parameter not of methods alone) with such a type
-// (builtStructOf says which is). Each folder is type-checked with
+// (builtStructOf says which is), nor writes a field of one it has
+// (builtFieldWritten). Each folder is type-checked with
 // its tests, as TestOnlyTheWikiAsksTheAccessLayer does.
 func hiddenStructsMade(t *testing.T, built map[types.Object]string) {
 	t.Helper()
@@ -1586,6 +1591,18 @@ func hiddenStructsMade(t *testing.T, built map[types.Object]string) {
 		}
 		info := checkLayerFolderWithTests(t, im, dir)
 		checked = append(checked, dir)
+		for name, f := range im.s.files {
+			if path.Dir(name) != dir {
+				continue
+			}
+			ast.Inspect(f, func(n ast.Node) bool {
+				if obj := builtFieldWritten(info, n, built); obj != nil {
+					t.Errorf("%s: writes a field of %s, which fills %s, which only the wiki uses: ask the wiki for it",
+						im.s.fset.Position(n.Pos()), obj.Name(), built[obj])
+				}
+				return true
+			})
+		}
 		for expr, tv := range info.Types {
 			what := "a literal of"
 			switch e := expr.(type) {
@@ -1635,6 +1652,59 @@ func hiddenStructsMade(t *testing.T, built map[types.Object]string) {
 			t.Fatalf("%s wasn't checked: the guard would pass whatever it says", dir)
 		}
 	}
+}
+
+// builtFieldWritten: the type of built a field of which n assigns (a
+// range too) or takes the address of, also through an index, a pointer, a
+// field of the field or a struct that holds or embeds it, or nil. Not seen:
+// a decoder or reflect handed the whole value (json.Unmarshal(b, &e)), and
+// an element of a slice in it written otherwise than by its index (a copy
+// of the slice, copy, clear), which is never Path or Sha.
+func builtFieldWritten(info *types.Info, n ast.Node, built map[types.Object]string) types.Object {
+	var written []ast.Expr
+	switch n := n.(type) {
+	case *ast.AssignStmt:
+		written = n.Lhs
+	case *ast.IncDecStmt:
+		written = []ast.Expr{n.X}
+	case *ast.RangeStmt:
+		written = []ast.Expr{n.Key, n.Value}
+	case *ast.UnaryExpr:
+		if n.Op == token.AND {
+			written = []ast.Expr{n.X}
+		}
+	}
+	for _, e := range written {
+		for e != nil {
+			switch x := e.(type) {
+			case *ast.ParenExpr:
+				e = x.X
+			case *ast.StarExpr:
+				e = x.X
+			case *ast.IndexExpr:
+				e = x.X
+			case *ast.SelectorExpr:
+				e = x.X
+				sel := info.Selections[x]
+				if sel == nil || sel.Kind() != types.FieldVal {
+					continue // a package's name
+				}
+				typ := sel.Recv()
+				for _, i := range sel.Index() { // through the embedded ones
+					if obj := builtStructOf(typ, built); obj != nil {
+						return obj
+					}
+					if p, ok := typ.Underlying().(*types.Pointer); ok {
+						typ = p.Elem()
+					}
+					typ = typ.Underlying().(*types.Struct).Field(i).Type()
+				}
+			default:
+				e = nil
+			}
+		}
+	}
+	return nil
 }
 
 // builtStructOf: the type of built whose struct typ is (by its structure:
