@@ -122,6 +122,7 @@ The wiki folder must exist before Zonewiki starts, so a typo can't create a new 
 To use a folder of Markdown notes you already have, set `ZONE_DATA` to it, and start it the first time with `./run.sh up --init`.
 Zonewiki moves what is at the top of the folder into `main/`, the main space's folder, names it on the screen, makes `main/` a git repository, and starts.
 If it says that `init` is no command, the image is an older one: run `./run.sh update --init`.
+If it tells you to run the very command you ran, `run.sh` is an older one: fetch the files above again.
 Without `run.sh`, run `docker compose run --rm zonewiki /app/zonewiki init` once, then `docker compose up -d`.
 A folder that is a wiki of Zonewiki 0.8 or older isn't taken over: [Wikis of an earlier Zonewiki](#wikis-of-an-earlier-zonewiki).
 What ends up in the folder: [Your data](your-data.md).

@@ -226,8 +226,9 @@ Its name leaves every connection's limit and stays taken (A space's name, below)
 Reopened, it is there as it was, to its members as its list stands then.
 One nobody wants again is erased with **Delete for good…** beside **Reopen…** (A space deleted for good, below).
 A space whose `ended` is a word Zonewiki doesn't know, or has no word, is as any whose file can't be read: no one's, its owner told of no such space, its name taken, the file left as it is (`TestAnEndedZonewikiDoesntKnowShutsTheSpace`).
-An admin has it under Other spaces by its name, not its title, with how many pages it holds and that its file can't be read, naming the line; neither they nor its owner read, change, reopen or delete it.
+An admin has it under Other spaces, headed by its name, with its list of changes as any space's, how many pages it holds and that its file can't be read, naming the line; neither they nor its owner read, change, reopen or delete it.
 The log names the file and says what `ended` may be.
+A line `repo` beside it (a build between 0.8.0 and 0.9.0 wrote one with `ended = private`) has to go too: one key Zonewiki doesn't know is enough to make the file unreadable.
 Until the file is corrected an export of the whole wiki is refused, naming it (`TestExportRefusesWhereClosedCantBeTold`), and so is an import of an archive that holds such a file.
 All else goes on while the space's folder is there, the ids of its tasks taken; with the folder gone and the space on `.zone/repos` no task gets an id anywhere in the wiki, until the folder is back or the file says `ended = erased` (`TestASpaceWhoseEndedIsUnknownAndTaskIDs`).
 Files left in its folder stay on disk.

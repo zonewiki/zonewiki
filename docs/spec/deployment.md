@@ -926,7 +926,7 @@ otherwise Zonewiki doesn't start, leaves the folder as it was, and names the fir
 That is what a folder of Markdown notes wants once, and what a mistyped `ZONE_DATA` (the home folder, `~/Documents`) must never get: all its files made pages.
 `zonewiki --init` makes it one and serves it; `zonewiki init` makes it one and ends.
 In a container it is the command, not the flag: the flag would be part of the service's command, which each restart repeats, on whatever the folder shows then (another one, where a disk isn't mounted).
-`./run.sh up --init` stops the service, runs `zonewiki init` in a one-off container, and starts the service without any flag; where `init` refuses, it ends with its exit code and the service stays stopped.
+`./run.sh up --init` stops the service, runs `zonewiki init` in a one-off container, and starts the service without any flag (what `init` says, the list of what it moves too, is then on the terminal, not in the service's log); where `init` refuses, it ends with its exit code and the service stays stopped.
 Without `run.sh`: `docker compose run --rm zonewiki /app/zonewiki init`, then `docker compose up -d`.
 The option is the yes, so no question is asked: `--init` names in the log what is at the top and where it goes, before the first of it moves.
 Then it moves each entry at the top but `.zone/`, the guard `.zone-format` and `main/` into `main/` (a rename, never over anything: where `main/` holds the name already it refuses before it moves any), writes the format file, makes `main/` a repository (one commit holding the files as they were) and puts it on `.zone/repos` as a new wiki's start does, all three under the settings lock.
