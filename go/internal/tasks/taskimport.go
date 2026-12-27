@@ -283,7 +283,7 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 		}
 		plan.got.IDs = append(plan.got.IDs, t.ID)
 	}
-	tk.forgetDeleted(tasklogic.IDSet(plan.got.IDs))
+	tk.forgetTasks(tasklogic.IDSet(plan.got.IDs))
 	plan.active, plan.closed = active, closed
 	return plan, nil
 }

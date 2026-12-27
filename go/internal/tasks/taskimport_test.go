@@ -212,9 +212,9 @@ func TestAnImportAddsItsTasksOnce(t *testing.T) {
 
 // A task alice, no admin, imports is hers, also one just deleted here that
 // comes back word for word: she made it and may delete it, no other name is
-// on it, its comments or its history, and it is in no series. That gives no
-// right over another owner's task of its id that comes later (a file copied
-// by hand, a pull).
+// on it, its comments or its history, also not by an undo that sends the
+// deleted one's, and it is in no series. That gives no right over another
+// owner's task of its id that comes later (a file copied by hand, a pull).
 func TestAnImportIsItsSenders(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
@@ -237,6 +237,8 @@ func TestAnImportIsItsSenders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	near := &access.Task{ID: made.ID + "0", History: said.History}
+	cn.rememberBy(near)
 	if err := cn.DeleteTask(bob, made.ID, ""); err != nil {
 		t.Fatal(err)
 	}
@@ -256,6 +258,21 @@ func TestAnImportIsItsSenders(t *testing.T) {
 	}
 	if !slices.Contains(events, "assigned :alice>") || strings.Contains(strings.Join(events, "|"), "bob") {
 		t.Errorf("history: %q", events)
+	}
+	old, err := json.Marshal(said.History)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine, err = cn.UpdateTask(alice, made.ID, changeTaskData(`{"history": `+string(old)+`}`), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(mine.History, func(e HistoryEntry) bool { return e.By == "bob" || e.From == "bob" || e.To == "bob" }) {
+		t.Errorf("the deleted task's history, sent as an undo: %+v", mine.History)
+	}
+	near.History = nil
+	if got := cn.knownHistory("alice", near, slices.Clone(said.History)); !slices.Equal(got, said.History) {
+		t.Errorf("a task whose id begins the same: %+v, want %+v", got, said.History)
 	}
 	other := &access.Task{ID: made.ID, Title: "Another", Owner: taskmodel.SpaceOwner("dev"), CreatedBy: "bob"}
 	if cn.MayDeleteTask(alice, other) {

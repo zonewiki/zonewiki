@@ -1204,7 +1204,7 @@ def test_a_tag_only_she_sees_stays_hers(alice, wiki):
     """A tag on nothing shared is hers: bob's private tag of that name is another tag,
     and nothing about it shows in the history bob reads."""
     bobs = wiki / layout.tasks(layout.own("bob"))
-    bobs.mkdir(parents=True, exist_ok=True)  
+    bobs.mkdir(parents=True, exist_ok=True)
     (bobs / "tasks.json").write_text(json.dumps([{**private_task(TASK_ID[:-1] + "9", "Bob's"), "tags": ["secretlist"], "list": ""}]))
     out = mcp(alice, "rename_task_tag", token="alice-token", tag="secretlist", new_tag="lumenword")
     assert "Renamed tag" in out and layout.own("alice", "deck") in out, out

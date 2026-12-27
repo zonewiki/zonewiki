@@ -2513,7 +2513,7 @@ so the undo that sends them back is believed, and nothing else.
 Nor does its history say whom it was given to (`assigned`, `mentioned`: who had a task may be given it again, `hadAssignee`), but for the importer.
 Its assignee is one of its list's members, as for any write (else no one: the import says how many).
 The undo of a comment's delete brings back only the comment its sender deleted from that task, to the letter (`takenBack`; An undo takes back its own change only in `docs/spec/tasks.md`).
-**A history sent for a task that is there** (an undo's) keeps only the entries Zonewiki has had for that task (in its file, or noted before it was replaced; `knownHistory`), and always its `created` entry:
+**A history sent for a task that is there** (an undo's) keeps only the entries Zonewiki has had for that task (in its file, or noted before it was replaced; `knownHistory`; an import forgets what was noted of a deleted task whose id it brings, `forgetTasks`), and always its `created` entry:
 so nobody writes an event that wasn't, such as a `created` in their own name (who made a task may delete it) or an `assigned` (a task goes back to whom its history says had it), and nobody makes a task no one's by dropping who made it.
 Who made it is the task's `created_by`, which no history sent changes.
 An admin's import keeps the file's names (a wiki moved, a backup put back).

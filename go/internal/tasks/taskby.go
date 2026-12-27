@@ -22,7 +22,8 @@ import (
 const seenByMax = 20000
 
 // quotedKey: parts as one key of seenBy, each quoted: a text may
-// have any character, and none makes it pass for another part.
+// have any character, and none makes it pass for another part. The first says
+// what is noted, the second is the task's id (forgetTasks).
 func quotedKey(parts ...string) string {
 	key := ""
 	for _, p := range parts {
@@ -65,21 +66,19 @@ func (tk *Tasks) rememberDeleted(user access.Asker, id string, c tasklogic.Delet
 	tk.rememberLocked(deletedKey(user, id, c))
 }
 
-// forgetDeleted: tasks came in under ids (an import's): no comment deleted
-// from the ones that had them before is put back on them (takenBack), under
-// its author's name on what they never saw.
-func (tk *Tasks) forgetDeleted(ids map[string]bool) {
+// forgetTasks: tasks came in under ids (an import's): all noted of the ones
+// that had them before is forgotten, so no undo puts a comment deleted from
+// those (takenBack) or an entry of their history (knownHistory) on these,
+// under the name of one who never saw them.
+func (tk *Tasks) forgetTasks(ids map[string]bool) {
 	if len(ids) == 0 {
 		return
 	}
 	tk.seenBy.Lock()
 	defer tk.seenBy.Unlock()
 	tk.forgetLocked(func(key string) bool {
-		rest, deleted := strings.CutPrefix(key, quotedKey("d"))
-		if !deleted {
-			return false
-		}
-		quoted, _ := strconv.QuotedPrefix(rest) // quotedKey's, as the next is
+		kind, _ := strconv.QuotedPrefix(key) // quotedKey's, as the next are
+		quoted, _ := strconv.QuotedPrefix(key[len(kind):])
 		id, _ := strconv.Unquote(quoted)
 		return ids[id]
 	})
@@ -122,7 +121,7 @@ func (tk *Tasks) takenBack(user access.Asker, t *access.Task, data jsonobj.Obj) 
 }
 
 func historyKey(taskID string, e HistoryEntry) string {
-	return "h\x00" + taskID + "\x00" + e.At + "\x00" + e.Event + "\x00" + e.From + "\x00" + e.To + "\x00" + e.By
+	return quotedKey("h", taskID, e.At, e.Event, e.From, e.To, e.By)
 }
 
 // rememberBy notes the tasks' history entries before a request replaces
