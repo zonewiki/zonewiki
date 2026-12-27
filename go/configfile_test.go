@@ -105,6 +105,7 @@ func TestUserCommands(t *testing.T) {
 		{"", []string{"passwd", "carol"}, "there is no user carol"},
 		{"", []string{"remove", "carol"}, "there is no user carol"},
 		{"", []string{"add", "Bad/Name"}, "isn't a user name"},
+		{"", []string{"add", people.VisitorAuthor}, people.ReservedNameMsg(people.VisitorAuthor).String()},
 		{"password\nwordpass\n", []string{"add", "carol"}, "The passwords differ"},
 		{"", []string{"add"}, "Usage"},
 		{"", []string{"passwd", "alice", "--mcp-token"}, "Usage"},
@@ -519,6 +520,9 @@ func TestGroupCommand(t *testing.T) {
 	if code, out, errs := run("owners", "dev", "+alice", "+bob", "-bob"); code != 0 || !strings.HasPrefix(out, "dev's owners: alice.") {
 		t.Errorf("owners +: %d %q %q", code, out, errs)
 	}
+	if code, out, _ := run("owners", "dev"); code != 0 || out != "dev's owners: alice. They say who is in it, in the browser (Groups).\n" {
+		t.Errorf("owners alone: %d %q", code, out)
+	}
 	if owners, there := section("dev"); !there || owners != "alice" {
 		t.Errorf("dev's section says the owners %q, there with an id: %v", owners, there)
 	}
@@ -565,10 +569,23 @@ func TestGroupCommand(t *testing.T) {
 			t.Errorf("%v went through", bad)
 		}
 	}
-	// everyone is no group's name, to make, to include or to give owners.
-	for _, args := range [][]string{{"includes", "everyone", "+dev"}, {"includes", "product", "+@Everyone"}, {"owners", "everyone", "+alice"}} {
-		if code, _, errs := run(args...); code != 1 || !strings.Contains(errs, "can't be a group's name") || readFile(t, path) != before {
-			t.Errorf("%v: %d %q", args, code, errs)
+	// everyone is no group's name, to make, to include or to give owners;
+	// a word after a good one that isn't one is refused, and nothing is changed.
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"includes", "everyone", "+dev"}, "can't be a group's name"},
+		{[]string{"includes", "product", "+@Everyone"}, "can't be a group's name"},
+		{[]string{"owners", "everyone", "+alice"}, "can't be a group's name"},
+		{[]string{"includes", "Pro duct", "+dev"}, `zonewiki group: "Pro duct" isn't a group's name: `},
+		{[]string{"includes", "product", "-dev", "dev"}, `zonewiki group: "dev" isn't +GROUP or -GROUP (a group's name: `},
+		{[]string{"includes", "product", "-dev", ""}, `zonewiki group: "" isn't +GROUP or -GROUP (a group's name: `},
+		{[]string{"owners", "design", "+alice", "alice"}, `zonewiki group: "alice" isn't +USER or -USER.`},
+		{[]string{"owners", "design", "+alice", "+"}, `zonewiki group: "+" isn't +USER or -USER.`},
+	} {
+		if code, out, errs := run(c.args...); code != 1 || out != "" || !strings.Contains(errs, c.want) || readFile(t, path) != before {
+			t.Errorf("%v: %d %q %q", c.args, code, out, errs)
 		}
 	}
 	if code, out, _ := run("--help"); code != 0 || !strings.Contains(out, "includes NAME") {
@@ -822,10 +839,24 @@ func TestConfigCommands(t *testing.T) {
 	if _, ok := f.Top["locale"]; ok || f.Top["hosts"].Value == "" {
 		t.Errorf("unset: %s", f.Text())
 	}
-	for _, c := range [][]string{{"set", "locale", "de_AT"}, {"set", "pasword", "x"}, {"set", "password", "x"},
-		{"set", "mcp-token", "x"}, {"set", "mcp-read-token", "x"}, {"set", "base-url", "http://x\n[user eve]\npassword = x"}} {
-		if code, _, errs := run("", c...); code != 1 || errs == "" {
-			t.Errorf("%v: %d", c, code)
+	unchanged := f.Text()
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"set", "locale", "de_AT"}, "not changed: "},
+		{[]string{"set", "pasword", "x"}, `"pasword" isn't a setting Zonewiki knows.`},
+		{[]string{"set", "pasword", "x\ny"}, `"pasword" isn't a setting Zonewiki knows.`},
+		{[]string{"unset", "pasword"}, `"pasword" isn't a setting Zonewiki knows.`},
+		{[]string{"set", "password", "x"}, "the password is a user's: "},
+		{[]string{"set", "mcp-token", "x"}, "an MCP token is a user's: "},
+		{[]string{"set", "mcp-read-token", "x"}, "an MCP token is a user's: "},
+		{[]string{"set", "base-url", "http://x\n[user eve]\npassword = x"}, "a value is one line."},
+	} {
+		code, out, errs := run("", c.args...)
+		if code != 1 || out != "" || !strings.HasPrefix(errs, "zonewiki config: "+c.want) ||
+			readFile(t, filepath.Join(wiki2, ".zone", "config")) != unchanged {
+			t.Errorf("%v: %d %q %q", c.args, code, out, errs)
 		}
 	}
 	// Without users, the wiki's password isn't unset: that would leave the
@@ -881,6 +912,42 @@ func TestConfigCommands(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(wiki2, ".zone", "config"), []byte("x\n"), 0o600)
 	if code, _, errs := run("", "check"); code != 1 || !strings.Contains(errs, "line 1") {
 		t.Errorf("broken: %q", errs)
+	}
+}
+
+// What isn't a command gets the usage on stderr and exit code 2, --help
+// the same text on stdout and 0; neither makes anything in the folder.
+func TestCommandsSayTheirUsage(t *testing.T) {
+	type command func(args []string, getenv func(string) string, stdout, stderr io.Writer) int
+	for _, c := range []struct {
+		name, usage string
+		main        command
+	}{
+		{"user", userUsage, func(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+			return userMain(wiki.NewWiki(), args, getenv, strings.NewReader(""), stdout, stderr)
+		}},
+		{"group", groupUsage, func(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+			return groupMain(wiki.NewWiki(), args, getenv, stdout, stderr)
+		}},
+		{"config", configUsage, func(args []string, getenv func(string) string, stdout, stderr io.Writer) int {
+			return configMain(wiki.NewWiki(), args, getenv, strings.NewReader(""), stdout, stderr)
+		}},
+	} {
+		for _, args := range [][]string{{}, {"bogus"}, {"--help"}} {
+			dir := t.TempDir()
+			getenv := func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }
+			wantCode, wantOut, wantErr := 2, "", c.usage+"\n"
+			if slices.Contains(args, "--help") {
+				wantCode, wantOut, wantErr = 0, c.usage+"\n", ""
+			}
+			var out, errs bytes.Buffer
+			if code := c.main(args, getenv, &out, &errs); code != wantCode || out.String() != wantOut || errs.String() != wantErr {
+				t.Errorf("%s %v: %d %q %q", c.name, args, code, out.String(), errs.String())
+			}
+			if made, err := os.ReadDir(dir); err != nil || len(made) > 0 {
+				t.Errorf("%s %v made %v (%v)", c.name, args, made, err)
+			}
+		}
 	}
 }
 
