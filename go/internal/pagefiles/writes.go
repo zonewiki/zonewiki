@@ -32,6 +32,7 @@ type WriteError struct {
 	err     error
 	written bool
 	nothing bool
+	inPart  bool // MadeInPart's: not all of the change is made
 }
 
 func (e *WriteError) Error() string { return e.msg + ": " + e.err.Error() }
@@ -91,6 +92,7 @@ type LandingLeft struct {
 	NotCommitted bool // placed, its commit failed
 	NotMade      bool // a change not made (a WriteError not written)
 	PutBack      bool // some of its files changed before its commit (storage.ErrPutBack), beside InPart
+	MadeInPart   bool // made in some of its places only (MadeInPart), beside NotCommitted
 }
 
 // LandingLeftBy: the LandingLeft of err. What a change not made wraps is
@@ -100,6 +102,7 @@ func LandingLeftBy(err error) LandingLeft {
 	var walk func(err error)
 	walk = func(err error) {
 		we, isWrite := err.(*WriteError)
+		left.MadeInPart = left.MadeInPart || isWrite && we.inPart
 		switch {
 		case err == nil:
 			return
@@ -134,7 +137,7 @@ func MadeInPart(msg string, err error) error {
 	if err == nil {
 		return nil
 	}
-	return &WriteError{msg: msg, err: err, written: true}
+	return &WriteError{msg: msg, err: err, written: true, inPart: true}
 }
 
 // AcrossStores: err as the wiki refuses it where it is

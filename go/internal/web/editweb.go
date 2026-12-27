@@ -439,7 +439,7 @@ func (sv *Server) savePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.R
 			sv.newPagesConflict(ph, w, r, s, conflict)
 			return
 		}
-		pageFailed(w, r, err)
+		saveFailed(w, r, err)
 		return
 	}
 	sv.wk.Pages.KeepBase(s.Written) // its links pointed into the space, as written
@@ -512,7 +512,7 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 		return
 	}
 	if err != nil {
-		pageFailed(w, r, err)
+		saveFailed(w, r, err)
 		return
 	}
 	sv.wk.Pages.DropDraft(ph, userOf(r).Name, s.Slug, t.content, s.LeftBase) // the text written (Keep mine's too)
@@ -826,7 +826,7 @@ func (sv *Server) setAside(ph shared.PagesHeld, w http.ResponseWriter, r *http.R
 		return
 	}
 	if err := sv.wk.Pages.SetAsideOp(ph, userOf(r), s, mine, theirs); err != nil {
-		pageFailed(w, r, err)
+		saveFailed(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, M{"set_aside": true})

@@ -11,10 +11,12 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/pagedisk"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -289,5 +291,19 @@ func TestImportAsksTheLinkBeforeTheHome(t *testing.T) {
 		if got, ok := opts.Link(slug); got != want || ok != (want != "") {
 			t.Errorf("a store per space: Link(%q) = %q, %v; want %q", slug, got, ok, want)
 		}
+	}
+	// The home made and its commit failed: nothing imported, so made in part,
+	// never said as the import saved.
+	storetest.GitOn(t, ss.Store)
+	ss.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepCommit {
+			return errors.New("no commit")
+		}
+		return nil
+	}
+	p.Index.Slug = "dev/v/index"
+	_, err = ss.ImportOp(ph, alice, "dev/v", p, moveVaultFiles, "", "")
+	if _, _, gone := ss.PageStore().Read(context.Background(), p.Index.Slug); !homeThere() || gone == nil || !pagefiles.LandingLeftBy(err).MadeInPart {
+		t.Errorf("the home not committed (there %t), the import: %v, %v; want it made in part", homeThere(), gone, err)
 	}
 }

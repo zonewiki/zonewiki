@@ -104,7 +104,8 @@ const (
 // change made whose commit failed: pagefiles.WrittenAnyway); ok false for
 // any other error, a WriteError of a change not made among them, whatever
 // it wraps. Every branch of a joined error is read: a change not made
-// beside one placed and not committed is "in part", and "in part" wins
+// beside one placed and not committed is "in part", as is a change made in
+// part (pagefiles.MadeInPart: a sequence's), and "in part" wins
 // over "not committed". Fixed words: the store's or git's own text may name where
 // on the server a file is (the log has it).
 // What was saved but for what it says of its user alone says itself which
@@ -123,7 +124,7 @@ func worstSaid(left pagefiles.LandingLeft) (said string, ok bool) {
 	switch {
 	case left.PutBack && left.InPart:
 		return putBackInPart, true
-	case left.InPart, left.NotCommitted && left.NotMade: // a change not made beside one placed: saved in part
+	case left.InPart, left.MadeInPart, left.NotCommitted && left.NotMade: // a change not made beside one placed: saved in part
 		return savedInPart, true
 	case left.NotCommitted:
 		return savedNotCommitted, true

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,7 +17,9 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -361,8 +364,9 @@ func TestAVisitOfAHomeThatCantBeReadSaysSo(t *testing.T) {
 	brokenPastRefused(t, do("bob", "GET", "/private", nil))
 }
 
-// An import or a save that stopped before its first change says so, any
-// other failure of it a bare 500.
+// A write that stopped before its first change says so, one saved in part
+// or not committed that, any other failure a bare 500; an editor's save says
+// nothing of one saved, which the editor takes for not saved.
 func TestNothingChangedIsSaidOnlyWhereItIsTrue(t *testing.T) {
 	t.Parallel()
 	stopped, half := pagefiles.NothingWritten("a part couldn't be read", os.ErrPermission), pagefiles.WriteFailed("the home page is made", pagefiles.NothingWritten("x", os.ErrPermission))
@@ -372,14 +376,27 @@ func TestNothingChangedIsSaidOnlyWhereItIsTrue(t *testing.T) {
 		answer(w, httptest.NewRequest("POST", "/x", nil))
 		return strings.TrimSpace(w.Body.String())
 	}
+	uncommitted := pagefiles.NotCommitted(storage.ErrNotCommitted)
+	failed := func(err error) func(w http.ResponseWriter, r *http.Request) {
+		return func(w http.ResponseWriter, r *http.Request) { writeFailed(w, r, err) }
+	}
 	for name, c := range map[string]struct {
 		answer func(w http.ResponseWriter, r *http.Request)
 		want   string
 	}{
-		"import stopped":    {func(w http.ResponseWriter, r *http.Request) { (&Server{}).importFailed(w, r, nil, stopped) }, nothing},
-		"import, home made": {func(w http.ResponseWriter, r *http.Request) { (&Server{}).importFailed(w, r, nil, half) }, bare},
-		"save stopped":      {func(w http.ResponseWriter, r *http.Request) { pageFailed(w, r, stopped) }, nothing},
-		"save failed":       {func(w http.ResponseWriter, r *http.Request) { pageFailed(w, r, os.ErrPermission) }, bare},
+		"import stopped":                      {func(w http.ResponseWriter, r *http.Request) { (&Server{}).importFailed(w, r, nil, stopped) }, nothing},
+		"import, home made":                   {func(w http.ResponseWriter, r *http.Request) { (&Server{}).importFailed(w, r, nil, half) }, bare},
+		"not committed":                       {failed(uncommitted), savedNotCommitted},
+		"taken back in part":                  {failed(pagefiles.NotCommitted(storage.ErrTakeBack)), savedInPart},
+		"put back in part":                    {failed(pagefiles.NotCommitted(errors.Join(storage.ErrTakeBack, storage.ErrPutBack))), putBackInPart},
+		"put back whole":                      {failed(errors.Join(storage.ErrChanged, storage.ErrPutBack)), bare},
+		"made in part":                        {failed(pagefiles.MadeInPart("the rest at the next start", uncommitted)), savedInPart},
+		"another's draft not committed first": {failed(pagefiles.NotCommittedFirst("a draft", uncommitted)), nothing},
+		"a list unread beside":                {failed(errors.Join(uncommitted, taskfiles.ErrCorrupt)), savedNotCommitted},
+		"a list unread":                       {failed(taskfiles.ErrCorrupt), taskfiles.ErrCorrupt.Error()},
+		"save stopped":       {func(w http.ResponseWriter, r *http.Request) { saveFailed(w, r, stopped) }, nothing},
+		"save failed":        {func(w http.ResponseWriter, r *http.Request) { saveFailed(w, r, os.ErrPermission) }, bare},
+		"save not committed": {func(w http.ResponseWriter, r *http.Request) { saveFailed(w, r, uncommitted) }, bare},
 	} {
 		if got := said(c.answer); got != c.want {
 			t.Errorf("%s: %q, want %q", name, got, c.want)

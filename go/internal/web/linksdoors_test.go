@@ -561,6 +561,63 @@ func TestLinksDoorsGuidesMissingLinksOnSQLiteToo(t *testing.T) {
 	}
 }
 
+// linksDoorsLockGit: git finds the index of the space key locked by one long
+// gone, so its commits fail.
+func linksDoorsLockGit(d *linksDoors, key string) error {
+	lock := filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(key), ".git", "index.lock")
+	old := time.Now().Add(-time.Hour)
+	return errors.Join(os.WriteFile(lock, nil, 0o644), os.Chtimes(lock, old, old))
+}
+
+// A page renamed, moved with its folder, deleted, and a note filed or
+// appended, whose commit failed, is said to be saved and not committed: it is
+// so on disk. One that couldn't commit first what the page held says that
+// nothing was changed, and nothing is.
+func TestLinksDoorsMoveNotCommittedIsSaidSo(t *testing.T) {
+	t.Parallel()
+	const note = "2026-01-02_10-00-00_idea"
+	for action, c := range map[string]struct {
+		key, from, to string // to: "" gone, nothing in its place
+		form          url.Values
+	}{
+		"/rename/dev/f/b":               {"dev", "f/b", "f/c", url.Values{"new_name": {"dev/f/c"}}},
+		"/move-folder/dev/f":            {"dev", "f/b", "g/b", url.Values{"space": {"dev"}, "path": {"g"}}},
+		"/delete/dev/f/b":               {"dev", "f/b", "", nil},
+		"/promote/~/alice/home/" + note: {"~alice", note, "x/idea", url.Values{"folder": {"~/alice/home/x"}, "name": {"idea"}}},
+		"/append/~/alice/home/" + note:  {"~alice", note, "p", url.Values{"page": {"~/alice/home/p"}, "heading": {"Idea"}}},
+	} {
+		for _, first := range []bool{false, true} {
+			d := linksDoorsWiki(t, map[string]string{"dev/f/b": "# B\n\nfern\n", "~alice/" + note: "# Idea\n\nfern\n", "~alice/p": "# P\n"})
+			storetest.GitOn(t, d.wk.Store)
+			lock, want := func() {
+				if err := linksDoorsLockGit(d, d.rel(c.key, "")); err != nil {
+					t.Error(err)
+				}
+			}, savedNotCommitted
+			if first { // what a hand left there is to be committed before
+				file := filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(d.rel(c.key, c.from))+".md")
+				if err := os.WriteFile(file, []byte("# By hand\n\nfern\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				lock()
+				want = wiki.MsgNothingChanged.With().String()
+			} else {
+				wikitest.AtNextCommit(d.wk, lock)
+			}
+			w := d.do("alice", "POST", action, c.form)
+			if w.Code != http.StatusInternalServerError || strings.TrimSpace(w.Body.String()) != want {
+				t.Errorf("%s: %d to %q, %.300s; want 500 %s", action, w.Code, w.Header().Get("Location"), w.Body, want)
+			}
+			if there := d.text(c.key, c.from) != ""; there != first {
+				t.Errorf("%s: the old page there: %t", action, there)
+			}
+			if c.to != "" && strings.Contains(d.text(c.key, c.to), "fern") == first {
+				t.Errorf("%s: the new page: %q", action, d.text(c.key, c.to))
+			}
+		}
+	}
+}
+
 // A link pointed elsewhere on a page whose commit failed is answered so: as
 // not committed where the page holds the new link, as not saved whole where
 // its file was changed before the commit and may not hold it. Never as
@@ -576,10 +633,8 @@ func TestLinksDoorsPointedLinkNotCommittedIsSaidSo(t *testing.T) {
 			info, err := os.Lstat(file)
 			switch {
 			case err != nil:
-			case said == savedNotCommitted: // git finds its index locked by one long gone
-				lock := filepath.Join(d.wk.Store.Cfg.Data, "dev", ".git", "index.lock")
-				old := time.Now().Add(-time.Hour)
-				err = errors.Join(os.WriteFile(lock, nil, 0o644), os.Chtimes(lock, old, old))
+			case said == savedNotCommitted:
+				err = linksDoorsLockGit(d, "dev")
 			default: // another text of its size, its times kept
 				err = errors.Join(os.WriteFile(file, []byte(strings.Repeat("x", int(info.Size()))), 0o644), os.Chtimes(file, info.ModTime(), info.ModTime()))
 			}

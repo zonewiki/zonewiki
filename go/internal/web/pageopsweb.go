@@ -14,7 +14,6 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/wiki"
 )
@@ -55,7 +54,7 @@ func (sv *Server) writesPagesJSON(h func(ph shared.PagesHeld, w http.ResponseWri
 
 // pageFailed answers a route whose operation failed: a refusal as its
 // status, anything else as a 500 (writeFailed: in words where nothing was
-// changed).
+// changed, or it was saved and not committed). An editor's save: saveFailed.
 func pageFailed(w http.ResponseWriter, r *http.Request, err error) {
 	pe, ok := refusal.RefusalOf(err)
 	switch {
@@ -70,19 +69,33 @@ func pageFailed(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
+// saveFailed answers an editor's save that failed (Done, the auto-save,
+// Reload theirs), as pageFailed, but one written and not committed as
+// serverError: the editor takes a 500 for not saved and keeps its text
+// (docs/spec/editor.md), so it is never told "saved".
+func saveFailed(w http.ResponseWriter, r *http.Request, err error) {
+	_, refused := refusal.RefusalOf(err)
+	if said, ok := landingSaid(err); ok && !refused && said != putBackInPart {
+		serverError(w, r, err)
+		return
+	}
+	pageFailed(w, r, err)
+}
+
 // writeFailed answers a rename, a move, an undo or a list's operation that
-// failed, no refusal: 500, in words where nothing was changed
-// (pagefiles.NothingChanged), which name neither a page nor a space; 503,
-// as the task API says it (tasksRoute), where a list's files can't be read
-// (taskfiles.ErrCorrupt: a closed space's), or part of it didn't stay
-// (storage.ErrPutBack: saidSaved's words); anything else as serverError.
+// failed, no refusal, in words that name neither a page nor a space: one
+// saved, in part or not committed, as such (saidSaved, a 500), asked first,
+// as the rest say that nothing was; 503, as the task API says it
+// (tasksRoute), where a list's files can't be read (taskfiles.ErrCorrupt: a
+// closed space's); 500 where nothing was changed (pagefiles.NothingChanged);
+// anything else, of which that isn't known, as serverError.
 func writeFailed(w http.ResponseWriter, r *http.Request, err error) {
+	if saidSaved(w, r, err) {
+		return
+	}
 	if errors.Is(err, taskfiles.ErrCorrupt) {
 		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
 		http.Error(w, taskfiles.ErrCorrupt.Error(), http.StatusServiceUnavailable)
-		return
-	}
-	if errors.Is(err, storage.ErrPutBack) && saidSaved(w, r, err) {
 		return
 	}
 	if !pagefiles.NothingChanged(err) {

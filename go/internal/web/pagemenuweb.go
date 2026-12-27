@@ -308,7 +308,7 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 			http.Redirect(w, r, back+landingRefusedArg(err), http.StatusFound)
 			return
 		}
-		serverError(w, r, err)
+		writeFailed(w, r, err)
 		return
 	}
 	// The page to link it from opens in the editor, the link to paste where
@@ -386,7 +386,7 @@ func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 			http.Redirect(w, r, back+landingRefusedArg(err), http.StatusFound)
 			return
 		}
-		serverError(w, r, err)
+		writeFailed(w, r, err)
 		return
 	}
 	http.Redirect(w, r, mdtext.PathURL("page", target)+oldCopy+"#"+anchor, http.StatusFound)
