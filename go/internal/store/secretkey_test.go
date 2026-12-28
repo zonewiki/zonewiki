@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/plaintest"
 )
 
 // secretKeyOf: SecretKey of the wiki in dir, which gives one.
@@ -74,12 +75,15 @@ func TestSecretKeyIsMadeOnceAndKept(t *testing.T) {
 }
 
 func TestSecretKeyWithoutAWritableWiki(t *testing.T) {
-	t.Parallel()
 	dir := t.TempDir()
 	_ = os.WriteFile(filepath.Join(dir, ".zone"), []byte("not a folder"), 0o666)
-	first, second := secretKeyOf(t, dir), secretKeyOf(t, dir)
+	var first, second []byte
+	log := plaintest.StderrOf(t, func() { first, second = secretKeyOf(t, dir), secretKeyOf(t, dir) })
 	if len(first) != 64 || len(second) != 64 || string(first) == string(second) {
 		t.Fatal("works, not kept")
+	}
+	if strings.Count(log, "could not keep the session key") != 2 {
+		t.Errorf("the log doesn't say at each start that the key isn't kept: %q", log)
 	}
 }
 

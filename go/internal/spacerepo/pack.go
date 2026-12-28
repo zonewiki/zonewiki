@@ -115,8 +115,11 @@ func (r Repo) PackNow(atLeast int, commits sync.Locker) {
 // that can't be opened); false where its .git can't be looked at, or a
 // step failed (logged).
 func (r Repo) PruneNow(now time.Time, commits sync.Locker) bool {
-	if has, err := history.HasGitDir(r.Dir); err != nil || !has {
-		return err == nil
+	if has, err := history.HasGitDir(r.Dir); err != nil {
+		oplog.Logf("git: what no commit reaches isn't pruned (the next start tries again): %v", err)
+		return false
+	} else if !has {
+		return true
 	}
 	commits.Lock()
 	defer commits.Unlock()

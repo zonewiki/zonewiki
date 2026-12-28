@@ -87,19 +87,20 @@ func keptAs(was, kept string) string { return was + ", now kept as " + kept }
 
 // indexAside puts the index aside as index.damaged, on disk, and gives the
 // name it has there; "": there was none. Where the disk refuses the sync, the
-// next start looks again.
-func (m *historyMend) indexAside() (kept string, err error) {
+// next start looks again, and unsynced says so.
+func (m *historyMend) indexAside() (kept, unsynced string, err error) {
 	index := m.path("index")
 	kept, err = renameFree(index, index+".damaged")
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
+		return "", "", nil
 	} else if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if err := atomicfile.SyncDirs(m.path(), index); err != nil {
 		m.undone = true
+		unsynced = fmt.Sprintf(" (the index put aside is not known to be on disk: %v)", err)
 	}
-	return kept, nil
+	return kept, unsynced, nil
 }
 
 // indexBack puts an index back that lies at kept ("": there was none), not

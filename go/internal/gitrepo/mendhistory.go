@@ -970,7 +970,7 @@ func (m *historyMend) moveBranch(to, went, more string) (said string, err error)
 	if err := m.stop("graph"); err != nil {
 		return "", err
 	}
-	kept, err := m.indexAside()
+	kept, unsynced, err := m.indexAside()
 	if err != nil {
 		return "", err
 	}
@@ -981,9 +981,9 @@ func (m *historyMend) moveBranch(to, went, more string) (said string, err error)
 	if err := m.writeBranch(to); err != nil {
 		return "", errors.Join(err, m.indexBack(kept))
 	}
-	said = went + graph + more
+	said = went + graph + more + unsynced
 	if err := atomicfile.SyncDirs(m.path(), file); err != nil {
-		said += fmt.Sprintf(" (not known to be on disk: %v)", err)
+		said += fmt.Sprintf(" (the branch is not known to be on disk: %v)", err)
 		m.undone = true
 	}
 	if err := m.stop("ref"); err != nil || kept == "" { // a missing one is MendIndex's

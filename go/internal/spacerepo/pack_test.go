@@ -286,7 +286,7 @@ func TestPruneNowSteps(t *testing.T) {
 		{"not pruned", "prune", "", false, false, "isn't pruned, or only in part"},
 		{"no commit-graph", "commit-graph", "", false, true, "rewriting the commit-graph after the prune failed"},
 		{"no .git", "", "gone", true, false, ""},
-		{"an unreadable .git", "", "unreadable", false, false, ""},
+		{"an unreadable .git", "", "unreadable", false, false, "isn't pruned (the next start tries again)"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := packRepo(t, 1)

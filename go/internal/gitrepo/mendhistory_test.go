@@ -1793,17 +1793,28 @@ func mendHistSynced(t *testing.T) func(path string) bool {
 }
 
 // Nothing torn is written over: an object torn again is set aside beside
-// the first, and the old index is kept.
+// the first, and the old index is kept; one whose place isn't synced is said.
 func TestMendHistoryKeepsWhatItSetsAside(t *testing.T) {
 	h := mendHistRepo(t, 0, 1)
 	file := h.object("HEAD")
 	index := mendIndexRead(t, h.path("index"))
+	was := atomicfile.SyncFile
+	t.Cleanup(func() { atomicfile.SyncFile = was })
+	atomicfile.SyncFile = func(f *os.File) error { // the first after the index went aside fails
+		if _, err := os.Lstat(h.path("index")); f.Name() != h.path("") || err == nil {
+			return nil
+		}
+		atomicfile.SyncFile = was
+		return errors.New("the disk refuses")
+	}
 	for _, text := range []string{"one", "two", "three"} {
 		mendIndexWrite(t, h.path("torn"), []byte(text))
 		if err := os.Rename(h.path("torn"), file); err != nil {
 			t.Fatal(err)
 		}
-		h.mend()
+		if _, said := h.mend(); text == "one" && !strings.Contains(said, "the index put aside is not known to be on disk: the disk refuses") {
+			t.Errorf("a sync that failed isn't said: %s", said)
+		}
 	}
 	id := h.landings[5].Made
 	for name, want := range map[string]string{id: "one", id + ".1": "two", id + ".2": "three"} {
