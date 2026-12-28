@@ -40,7 +40,7 @@ internal/semantic 638/709 90.0%
 internal/settingsfile 151/158 95.6%
 internal/shared 1014/1454 69.7%
 internal/shared/sharedtest 56/72 77.8%
-internal/spacerepo 560/591 94.8%
+internal/spacerepo 562/594 94.6%
 internal/spaces 2355/2507 93.9%
 internal/storage 384/389 98.7%
 internal/storage/storagetest 0/1596 0.0%

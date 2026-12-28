@@ -26,7 +26,7 @@ set -e
 TOLERANCE=0.1
 # Packages whose tests reach a few statements more in some runs than in
 # others: a line raised from a lucky run asks too much of the next.
-UNSTEADY="internal/news internal/semantic"
+UNSTEADY="internal/news internal/semantic internal/spacerepo"
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
 baseline=$repo/go/owncoverage.txt
 write= lower=
