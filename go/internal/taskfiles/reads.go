@@ -187,8 +187,9 @@ func (s *Store) FindStrict(id string) (*Task, error) {
 
 // FindInEach: which of owners have a task of exactly the id, in their
 // order, all read as a write reads (readOwnerStrict) in one view, so a task
-// on its way from one to another is found once. unread: the files of one of
-// them can't be read, which may have it too; it is not among found.
+// on its way from one to another is never in neither; between the two
+// commits of its move it is in both. unread: the files of one of them can't
+// be read, which may have it too; it is not among found.
 func (s *Store) FindInEach(owners []Owner, id string) (found []Owner, unread bool) {
 	s.readLock()
 	defer s.readUnlock()
