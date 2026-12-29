@@ -215,6 +215,7 @@ func TestTaskComment(t *testing.T) {
 	task := &taskmodel.Task{Comments: []taskmodel.Comment{
 		{ID: "a1", At: "2026-01-01T10:00:59", Text: "one"},
 		{ID: "x", At: "2026-01-01T10:01", Text: "  "}, // no text: cleaned away
+		{ID: "b2", Text: " "},                         // nor does it take another's id
 		{ID: "b2", At: "2026-01-01T10:02", Text: " two "},
 	}}
 	if i, err := TaskComment(task, "b2"); err != nil || i != 1 || task.Comments[i].Text != "two" {
@@ -288,9 +289,19 @@ func TestCommentsKeepTheIDTheyWereReadWith(t *testing.T) {
 			t.Errorf("written as %q, read as %q", c.ID, named[i].ID)
 		}
 	}
-	alike := CleanCommentList([]taskmodel.Comment{hand, hand, {ID: named[2].ID, Text: "stored"}, other})
-	if a, b := alike[0].ID, alike[1].ID; a == b || a == named[0].ID || b == named[0].ID || alike[2].ID != named[2].ID || alike[3].ID == named[2].ID {
-		t.Errorf("alike: %+v", alike)
+	// An id several had names none of them afterwards, a stored one neither.
+	alike := &taskmodel.Task{Comments: CleanCommentList([]taskmodel.Comment{hand, hand, {ID: named[2].ID, Text: "stored"}, other})}
+	ids := map[string]bool{}
+	for _, c := range alike.Comments {
+		ids[c.ID] = true
+	}
+	if len(ids) != 4 {
+		t.Errorf("alike: %+v", alike.Comments)
+	}
+	for _, cid := range []string{named[0].ID, named[2].ID} {
+		if i, err := TaskComment(alike, cid); err == nil {
+			t.Errorf("%s, which two had, names %+v", cid, alike.Comments[i])
+		}
 	}
 }
 
@@ -560,11 +571,14 @@ func TestCleanComments(t *testing.T) {
 	if got[3] != (taskmodel.Comment{ID: "c4", By: "anna", Text: "no time"}) {
 		t.Errorf("one without a time: %+v", got[3])
 	}
-	if got[0] != (taskmodel.Comment{ID: "c1", At: "2026-01-01T10:00", By: "anna", Text: "hello"}) {
+	if got[0] != (taskmodel.Comment{ID: got[0].ID, At: "2026-01-01T10:00", By: "anna", Text: "hello"}) {
 		t.Errorf("first: %+v", got[0])
 	}
-	if got[1].ID == "c1" || len(got[1].ID) != 8 || got[1].By != "bo" || got[1].Text != "again" {
-		t.Errorf("a taken id: %+v", got[1])
+	if got[1].By != "bo" || got[1].Text != "again" {
+		t.Errorf("second: %+v", got[1])
+	}
+	if a, b := got[0].ID, got[1].ID; a == "c1" || b == "c1" || a == b || len(a) != 8 || len(b) != 8 {
+		t.Errorf("an id two have: %s and %s", a, b)
 	}
 	if got[2].ID == "bad id!" || got[2].ID == "" || got[2].By != "" || got[2].ID == got[1].ID {
 		t.Errorf("a bad id and author: %+v", got[2])

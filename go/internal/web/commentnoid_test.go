@@ -42,7 +42,9 @@ func commentNoIDRead(t *testing.T, nw taskNewsWiki, who string) string {
 // A comment written by hand without an id is changed and deleted by the one
 // the API told for it, which reading writes nowhere. Whose it may be is asked
 // as of any comment: one by no one is anyone's who writes the task, bob's is
-// bob's alone. Refused, the file stays as it was.
+// bob's alone. Refused, the file stays as it was. An id two have is refused
+// after another write too, which gives both a new one: it takes neither for
+// the other.
 func TestACommentWithoutAnIDIsChanged(t *testing.T) {
 	t.Parallel()
 	const (
@@ -51,6 +53,7 @@ func TestACommentWithoutAnIDIsChanged(t *testing.T) {
 		other  = `{"at": "2026-01-02T10:01", "text": "Other"}`
 		edit   = `{"text": "Changed", "was": {"text": "By hand"}}`
 	)
+	stored := `{"id": "` + tasklogic.NamedComments([]taskmodel.Comment{{At: "2026-01-02T10:00", Text: "By hand"}})[0].ID + `", "at": "2026-01-02T10:00", "text": "Changed"}`
 	for name, tc := range map[string]struct {
 		who, method, comments, since, body string // since: the comments once they were read, "" the same
 		code                               int
@@ -64,6 +67,7 @@ func TestACommentWithoutAnIDIsChanged(t *testing.T) {
 		"changed since":         {"alice", "PUT", noOnes, other, edit, 404, ""},
 		"a delete, changed":     {"alice", "DELETE", noOnes, other, "", 404, ""},
 		"twice, one is another": {"alice", "DELETE", noOnes + "," + bobs, "", "", 409, ""},
+		"twice, one is stored":  {"alice", "DELETE", noOnes + "," + stored, "", "", 409, ""},
 		"no text it was":        {"alice", "PUT", noOnes, "", `{"text": "Changed", "was": {"at": ""}}`, 400, ""},
 		"was is no comment":     {"alice", "PUT", noOnes, "", `{"text": "Changed", "was": "By hand"}`, 400, ""},
 	} {
@@ -88,6 +92,13 @@ func TestACommentWithoutAnIDIsChanged(t *testing.T) {
 			if tc.want == "" {
 				if now, err := suiteStoreRead(nw.sv.wk, path); now != before || err != nil {
 					t.Error("refused, and the file changed", err)
+				}
+				if tc.code == 409 {
+					nw.ask("alice", "POST", "/api/tasks/"+commentNoIDTask+"/comments", `{"text": "New"}`)
+					code, answer := commentNoIDAsk(nw, tc.who, tc.method, cid, tc.body)
+					if left := nw.sv.wk.Access.TaskFiles.Find(commentNoIDTask).Comments; code != 404 || len(left) != 3 {
+						t.Errorf("after another write: %d %s, left %+v", code, answer, left)
+					}
 				}
 				return
 			}

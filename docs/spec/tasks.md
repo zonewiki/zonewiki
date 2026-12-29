@@ -1806,7 +1806,8 @@ The API names every comment all the same: such a one goes by an id made from its
 So a page changes and deletes it as any other (`TaskComment` in `go/internal/tasklogic/tasks.go`).
 Changed in the file meanwhile it goes by another id: a change by the one before is refused (404, "This comment isn't there any more as you saw it, …"), nothing is written, an edit's text stays in its field, and no other comment is taken for it.
 Once the page has loaded the task again (the panel does before each save), its edit is one of a comment that is gone and is added as a new comment, beside the changed one.
-Two alike go by one id, and a change of either is refused with what to do; the next write of the comments gives each a new one.
+Two alike go by one id, and a change of either is refused with what to do; the next write of the comments gives each a new one, also where one of them has that id in the file, so the one before names neither.
+An edit of one of them that is sent only after such a write, its dialog closed or from the panel, is therefore added as a new comment, and both stay as they were.
 
 ### Comments on a card
 

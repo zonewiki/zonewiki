@@ -227,7 +227,13 @@ async function commentWrite(of, method, text, cid, was, quiet = false) {
   } catch (_) { lost(); showNotice(`${failed}: no answer from Zonewiki`); return null; }
   if (res.status >= 500) lost();
   if (quiet && [404, 409].includes(res.status)) return undefined;
-  if (!res.ok) return saysGone(res, await noticeFromResponse(res, failed)) ? false : null;
+  // (Its dialog closed meanwhile: writeComment looks for the comment, and adds it anew.)
+  if (method === 'PUT' && res.status === 404 && mine && !mine.host.keeps && app.opening() !== mine) return false;
+  if (!res.ok) {
+    const said = await noticeFromResponse(res, failed);
+    // (An edit's 404 has words of its own where the comment alone is gone.)
+    return saysGone(res, said) || method === 'PUT' && res.status === 404 ? false : null;
+  }
   // A 200 that isn't the task (a proxy's page): as no answer.
   const updated = await res.json().catch(() => null);
   if (!updated?.id || bareTaskId(updated.id) !== bareTaskId(taskId)) { lost(); showNotice(`${failed}: no answer from Zonewiki`); return null; }

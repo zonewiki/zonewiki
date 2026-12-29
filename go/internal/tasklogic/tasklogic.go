@@ -559,23 +559,20 @@ func NamedComments(cs []taskmodel.Comment) []taskmodel.Comment {
 // CleanCommentList: comments with text, each with an id of its own, the
 // time to the minute ("" for one written by hand without), the text
 // stripped and never cut: these are there already, or come back. One without
-// an id keeps the one it went by (NamedComments), but where another goes by
-// that too: then it names neither, as a change that has it means one of them.
+// an id keeps the one it went by (NamedComments). An id several go by names
+// none of them any more, a stored one neither: a page that has it may mean
+// another of them.
 func CleanCommentList(cs []taskmodel.Comment) []taskmodel.Comment {
 	out := []taskmodel.Comment{}
-	named, times := NamedComments(cs), map[string]int{}
+	named := slices.DeleteFunc(NamedComments(cs), func(c taskmodel.Comment) bool { return strings.TrimSpace(c.Text) == "" })
+	times := map[string]int{}
 	for _, c := range named {
 		times[c.ID]++
 	}
-	seen := map[string]bool{}
-	for i, c := range named {
-		if strings.TrimSpace(c.Text) == "" {
-			continue
-		}
-		if seen[c.ID] || cs[i].ID == "" && times[c.ID] > 1 {
+	for _, c := range named {
+		if times[c.ID] > 1 {
 			c.ID = NewCommentID()
 		}
-		seen[c.ID] = true
 		out = append(out, taskmodel.Comment{ID: c.ID, At: mdtext.RunePrefix(c.At, 16), By: c.By,
 			Text: strings.TrimSpace(c.Text)})
 	}

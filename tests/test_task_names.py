@@ -427,14 +427,18 @@ def test_a_comment_that_arrived_without_its_answer_isnt_offered_again(tmp_path, 
         told(); app.openIn(panel(false), 'a@ops'); out = [field.text, told().length, leaves()];""", COMMENT_STUBS) == (["", 0, False] if arrived else ["mine", 1, False])
 
 
+# The server's words (msgTaskCommentChanged in go/internal/tasklogic/messages.go).
+COMMENT_GONE = "This comment isn\\'t there any more as you saw it, so nothing was changed. Load the page again to see it as it is now"
+
+
 def test_an_edit_whose_comment_alone_is_gone_is_added_anew(tmp_path):
-    """Its task is there: nothing is offered to be copied, and nothing is kept."""
+    """Its task is there: nothing is said, offered to be copied or kept."""
     assert page_user_run(tmp_path, LEAVES + COMMENTS + """
         const was = { ...task('a@ops'), comments: [{ id: 'c1', at: '2026-01-02T10:00', text: 'was' }] };
         els['task-edit-comment-list'].children = [Object.assign(element(), { dataset: { comment: 'c1' } })];
-        const methods = []; app.st.tasks = [was]; answers('a@ops'); """ + REFUSED + """ const refuses = reply;
+        const methods = []; app.st.tasks = [was]; answers('a@ops'); """ + REFUSED.replace("Not Found", COMMENT_GONE) + """ const refuses = reply;
         reply = (path, opts) => { methods.push(opts.method); return opts.method === 'POST' ? Response.json(task('a@ops')) : refuses(path, opts); };
-        """ + END + """ await end('a@ops', false, 'c1'); out = [methods, told(), leaves()];""", COMMENT_STUBS) == [["PUT", "POST"], [], False]
+        """ + END + """ said.length = 0; await end('a@ops', false, 'c1'); out = [methods, said.filter(s => /saved|changed/.test(s)), leaves()];""", COMMENT_STUBS) == [["PUT", "POST"], [], False]
 
 
 def test_a_form_that_arrived_without_its_answer_isnt_said_to_be_back(tmp_path):
