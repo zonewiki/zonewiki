@@ -62,10 +62,12 @@ function drawNotes(rendered) {
 // The text as the server renders it: { html, marks (where its boxes are in the
 // text) }, null when it refused.
 async function renderNotes(text) {
-  // From the edited task's space (its id), or the space of the list it
-  // is going to (a new task's, one whose list was changed: listGoing).
+  // From the edited task's space (its name with its space where that is known,
+  // as another space may have the id too), or the space of the list it is going
+  // to (a new task's, one whose list was changed: listGoing).
+  const id = savedTask(), { task } = app.lastOpening();
   const res = await sendJson('/api/render-notes', { notes: [text],
-    note_tasks: [document.getElementById('task-edit-id' + app.sfx).value || ''], note_lists: [app.listGoing?.() ?? null] });
+    note_tasks: [id && task?.space ? spaceName(task) : id], note_lists: [app.listGoing?.() ?? null] });
   const got = res.ok ? await res.json() : null;
   return got && { html: got.notes[0], marks: got.marks?.[0] || [] };
 }

@@ -80,10 +80,9 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if err != nil {
 		return "", err
 	} else if isTask {
-		if owner, err = tl.wk.Shared.TaskUploadPlace(user, task, false); err != nil {
+		if owner, task, err = tl.wk.Shared.TaskUploadNamed(user, task, false); err != nil {
 			return "", uploadToolErr(err)
 		}
-		task = tl.wk.Shared.TaskUploadName(user, task, owner)
 	} else if !ours {
 		return "", ToolErr("Nothing uploaded: " + tl.NotYours(strings.Trim(page, "/"), user))
 	}
@@ -110,7 +109,7 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(owner, page, name) + unversionedOf(tl.wk.Shared.GitIgnored(pagefiles.UploadRel(owner, name))).note(), nil
 }
 
-// uploadToolErr: err, TaskUploadPlace's, as upload_file answers it: its
+// uploadToolErr: err, TaskUploadNamed's, as upload_file answers it: its
 // refusal of a task its user doesn't see in the words upload_file has for one
 // (noTaskWithID), any other, as one that names the tasks to choose from, in
 // its own.
@@ -188,13 +187,13 @@ func UploadMarkdown(owner wiki.Place, page, name string) string {
 var shortTaskRefRE = regexp.MustCompile(`^[0-9a-f]{8}[0-9a-f-]{0,28}$`)
 
 // uploadTaskRef: the task upload_file's page names, if it names one, as
-// TaskUploadPlace takes it: its
+// TaskUploadNamed takes it: its
 // whole id; the short id the tools show (or more of the id), a
 // [[task:…]] reference or a /tasks?task=… link, when no page goes by the
 // name, resolved among the tasks user sees (none, or several, refused:
 // never a file for a task the assistant meant left with everyone's). Named
 // with its space, that copy (place.TaskRefText); else its id alone, by which
-// TaskUploadPlace refuses one of two.
+// TaskUploadNamed refuses one of two.
 func (tl *Tools) uploadTaskRef(user asker.Asker, page string) (task string, isTask bool, err error) {
 	ref := strings.ToLower(strings.TrimSpace(page))
 	if tasklogic.UUID4RE.MatchString(ref) {

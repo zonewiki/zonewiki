@@ -152,41 +152,51 @@ func TestAnUploadGoesToTheTaskItNamesOrNone(t *testing.T) {
 // A ticket names the task of the place chosen for its file, also when that
 // task has moved since: spent, it is refused, never sent after the task to its
 // new space. An id whose files wait stays as it is, whatever space its task is
-// then made in; one a task has is no waiting one, though it was claimed.
+// then made in, also where its claim is an earlier run's; one a task has is no
+// waiting one, though its claim is held.
 func TestATicketNamesTheTaskOfThePlaceChosen(t *testing.T) {
 	cn := uploadForWiki(t)
-	const claimed, moved = "0a1b2c3d-0000-4000-8000-0000000000c2", "0a1b2c3d-0000-4000-8000-0000000000c3"
+	const claimed, moved, earlier = "0a1b2c3d-0000-4000-8000-0000000000c2", "0a1b2c3d-0000-4000-8000-0000000000c3", "0a1b2c3d-0000-4000-8000-0000000000c4"
 	alice := access.AsUser("alice")
-	if !cn.ClaimUnsaved(alice, claimed) || !cn.ClaimUnsaved(alice, moved) {
-		t.Fatal("no claim")
+	accesstest.PutFile(t, cn.Access, ".zone/unsaved-files.json", []byte(`{"`+earlier+`":{"by":"alice","at":"`+cn.Now().Format("2006-01-02T15:04")+`"}}`))
+	if !cn.ClaimUnsaved(alice, claimed) || !cn.ClaimUnsaved(alice, moved) || cn.OwnUnsaved(alice, earlier) {
+		t.Fatal("the claims aren't as they should be")
 	}
-	task := func(id string) string {
-		return `[{"id":"` + id + `","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`
+	dev, ops, own := layouttest.Space("dev"), layouttest.Space("ops"), layouttest.Own("alice")
+	// movedAt: the task moved is in the folder alone, by hand: its claim stays.
+	movedAt := func(at string) {
+		for _, folder := range []string{dev, ops, own} {
+			text := "[]"
+			if folder == at {
+				text = `[{"id":"` + moved + `","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`
+			}
+			accesstest.PutFile(t, cn.Access, layouttest.TasksFile(folder), []byte(text))
+		}
+		cn.TaskFiles.ForgetParsed()
 	}
-	for _, c := range []struct{ ref, want, spent string }{
-		{moved, moved + "@dev", "No such task"},
-		{moved + "@dev", moved + "@dev", "No such task"},
-		{claimed, claimed, ""},
+	for _, c := range []struct{ at, ref, want, spent string }{
+		{dev, moved, moved + "@dev", "No such task"},
+		{dev, moved + "@dev", moved + "@dev", "No such task"},
+		{own, moved, moved + "@~/alice/home", "No such task"},
+		{dev, claimed, claimed, ""},
+		{dev, earlier, earlier, ""},
 	} {
-		uploadForTasks(t, cn, "dev", task(moved)) // by hand: the claim stays
-		uploadForTasks(t, cn, "ops", "[]")
-		p, err := cn.TaskUploadPlace(alice, c.ref, false)
+		movedAt(c.at)
+		p, name, err := cn.TaskUploadNamed(alice, c.ref, false)
 		if err != nil {
 			t.Fatalf("%s: %v", c.ref, err)
 		}
-		uploadForTasks(t, cn, "dev", "[]")
-		uploadForTasks(t, cn, "ops", task(moved))
-		name := cn.TaskUploadName(alice, c.ref, p)
 		if name != c.want {
-			t.Errorf("%s: the ticket names %s, want %s", c.ref, name, c.want)
+			t.Errorf("%s in %s: the ticket names %s, want %s", c.ref, c.at, name, c.want)
 		}
+		movedAt(ops)
 		spent, err := cn.TaskUploadPlace(alice, name, false)
 		said := ""
 		if pe, ok := refusal.RefusalOf(err); ok {
 			said = pe.Text()
 		}
 		if said != c.spent || c.spent == "" && spent != p {
-			t.Errorf("%s, spent as %s: %+v, %q, want %q", c.ref, name, spent, said, c.spent)
+			t.Errorf("%s in %s, spent as %s: %+v, %q, want %q", c.ref, c.at, name, spent, said, c.spent)
 		}
 	}
 }

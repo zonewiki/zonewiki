@@ -54,7 +54,7 @@ func (sh *Shared) UploadPlace(user access.Asker, page string) (place.Place, bool
 	return place.Place{}, false
 }
 
-// TaskUploadPlace: where a file that user uploads for the task ref names is
+// TaskUploadNamed: where a file that user uploads for the task ref names is
 // kept: with that task (PlaceOfTask), when they see it. An id alone
 // (place.ParseTaskRef) names the one task of it they see; where they see
 // two, or can't be told that there is one, it is refused, never put with the
@@ -66,46 +66,43 @@ func (sh *Shared) UploadPlace(user access.Asker, page string) (place.Place, bool
 // a folder that is another's or no one's (a task deleted for good), or,
 // not isNew, an id no task has: a deleted task's isn't claimed, as its
 // undo would find it taken.
-func (sh *Shared) TaskUploadPlace(user access.Asker, ref string, isNew bool) (place.Place, error) {
+//
+// name: what an upload ticket keeps the task by, said by the choice itself,
+// never by another look at the tasks: the task's id with its space
+// (place.TaskRefText), which means that one alone, also when another of its id
+// is there once the ticket is spent, and none once it has moved. An id whose
+// files wait for a new task stays ref: the task may be made in any space.
+func (sh *Shared) TaskUploadNamed(user access.Asker, ref string, isNew bool) (p place.Place, name string, err error) {
 	named := place.ParseTaskRef(ref)
 	if named.Copy {
 		if isNew || !sh.SeesTaskCopy(user, named.ID, named.Owner) {
-			return place.Place{}, refusal.RefuseAs(refusal.RefusedNotFound, msgUploadNoTask)
+			return place.Place{}, "", refusal.RefuseAs(refusal.RefusedNotFound, msgUploadNoTask)
 		}
-		return place.PlaceOfTask(named.ID, named.Owner), nil
+		return place.PlaceOfTask(named.ID, named.Owner), ref, nil
 	}
 	copies, unread := sh.TaskCopies(user, ref)
 	own := taskmodel.UserOwner(user.Name) // where a new task's files wait
 	switch {
 	case len(copies) == 1 && !unread:
-		return place.PlaceOfTask(ref, copies[0]), nil
+		return place.PlaceOfTask(ref, copies[0]), place.TaskRefText(ref, copies[0]), nil
 	case len(copies) > 0:
 		var names []string
 		for _, o := range copies {
 			names = append(names, place.TaskRefText(ref, o))
 		}
-		return place.Place{}, refusal.RefuseAs(refusal.RefusedConflict, msgUploadWhichTask, strings.Join(names, ", "))
+		return place.Place{}, "", refusal.RefuseAs(refusal.RefusedConflict, msgUploadWhichTask, strings.Join(names, ", "))
 	case unread:
-		return place.Place{}, refusal.RefuseAs(refusal.RefusedConflict, msgUploadTasksUnread)
+		return place.Place{}, "", refusal.RefuseAs(refusal.RefusedConflict, msgUploadTasksUnread)
 	case sh.SeesTaskCopy(user, ref, own) || isNew && place.TaskFolderRE.MatchString(ref) && sh.ClaimUnsaved(user, ref):
-		return place.PlaceOfTask(ref, own), nil
+		return place.PlaceOfTask(ref, own), ref, nil
 	}
-	return place.Place{}, refusal.RefuseAs(refusal.RefusedNotFound, msgUploadNoTask)
+	return place.Place{}, "", refusal.RefuseAs(refusal.RefusedNotFound, msgUploadNoTask)
 }
 
-// TaskUploadName: the name by which an upload ticket keeps the task that
-// TaskUploadPlace found at p by ref: that task's with its space
-// (place.TaskRefText), which means it alone also when another of its id is
-// there once the ticket is spent. Taken from p, never by another look at the
-// tasks: one that moved since keeps the name it was chosen by, which then
-// reaches none. An id whose files wait in user's own space for a new task
-// (OwnUnsaved) stays ref: the task may be made in any space.
-func (sh *Shared) TaskUploadName(user access.Asker, ref string, p place.Place) string {
-	id := place.ParseTaskRef(ref).ID
-	if p.Copy == taskmodel.UserOwner(user.Name) && sh.OwnUnsaved(user, id) {
-		return ref
-	}
-	return place.TaskRefText(id, p.Copy)
+// TaskUploadPlace: TaskUploadNamed's place alone.
+func (sh *Shared) TaskUploadPlace(user access.Asker, ref string, isNew bool) (place.Place, error) {
+	p, _, err := sh.TaskUploadNamed(user, ref, isNew)
+	return p, err
 }
 
 // UploadFor: the place and file an address of an upload means to user

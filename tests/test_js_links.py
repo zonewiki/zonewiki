@@ -366,7 +366,8 @@ def tasknotes_6b5(task_id: str, going, private: bool):
         f"const N = await import({json.dumps(_tasknotes().as_uri())});"
         "const home = '~/alice/home';"
         "const app = { sfx: '', form: { querySelectorAll: () => [] }, descTextarea: {}, listSelect: { addEventListener() {} },"
-        f" listGoing: () => {json.dumps(going)}, editPrivate: () => {json.dumps(private)}, opening: () => {{}}, lastOpening: () => ({{}}),"
+        f" listGoing: () => {json.dumps(going)}, editPrivate: () => {json.dumps(private)}, opening: () => {{}},"
+        f" lastOpening: () => ({{ task: {json.dumps({'id': task_id, 'space': 'dev'} if task_id else None)} }}),"
         " st: { tasks: [{ id: 't1', space: 'dev' }] }, appEl: { dataset: { privateFolder: home } },"
         " listChoices: [{ ref: 'dev/todo', store: 'dev' }, { ref: 'private/journal/x', store: '~/alice/journal' }, { ref: 'todo', store: 'main' }] };"
         "const notes = N.initTaskNotes(app); const page = globalThis.surfaceOpts.page();"
@@ -391,7 +392,8 @@ def tasknotes_6b5(task_id: str, going, private: bool):
 ])
 def test_the_task_dialogs_notes_complete_and_preview_from_the_list_going(task_id, going, private, page, lists):
     got = tasknotes_6b5(task_id, going, private)
-    assert got == [page, lists, [task_id]]
+    # The task by its name with its space: another space may have the id too.
+    assert got == [page, lists, [task_id and task_id + "@dev"]]
 
 
 def test_space_folder_of_agrees_with_the_server_table():
