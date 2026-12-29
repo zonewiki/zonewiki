@@ -7,7 +7,7 @@
 
 import TasksCore from '../tasks-core.js';
 import { bareTaskId, splitWikilink, taskCheckboxOffsets, taskTitleLink } from './mdtext.js';
-import { SAFE_HREF_RE, attrs, html, trusted } from './html.js';
+import { SAFE_HREF_RE, attrs, html, putHtml, trusted } from './html.js';
 import { ICONS } from './icons.js';
 import { whyNot } from './pagewrite.js';
 import { sendJson, toast } from './util.js';
@@ -407,17 +407,17 @@ export const privateFor = v => v === 'private' || String(v ?? '').startsWith('pr
 // user's own), else on the space of
 // the view (data-list-for), else the main space; their own and their
 // private spaces (privateFor) are off for a shared task, which stays shared. null where there is nothing to choose.
-export function listForField(appEl, id, { preset = null, shared = false } = {}) {
+function listForField(appEl, { preset = null, shared = false } = {}) {
   let places = [];
   try { places = JSON.parse(appEl?.dataset.listPlaces || '[]'); } catch (_) {}
   if (!places.length) return null;
   const takes = v => places.some(p => p.for === v && !(shared && privateFor(v)));
   const label = document.createElement('label');
   label.className = 'list-for-field';
-  label.htmlFor = id;
+  label.htmlFor = 'new-list-for';
   label.append('For ');
   const sel = document.createElement('select');
-  sel.id = id;
+  sel.id = 'new-list-for';
   sel.title = 'Who sees the list and its tasks: the space it is kept in, as for a page';
   for (const p of places) {
     const o = new Option(p.label, p.for);
@@ -428,6 +428,40 @@ export function listForField(appEl, id, { preset = null, shared = false } = {}) 
     ?? places.find(p => takes(p.for))?.for ?? '';
   label.append(sel);
   return { el: label, select: sel, value: () => sel.value };
+}
+
+// New list…'s form, in the dialog that puts it in: the list's name, its For
+// (listForField of preset and shared), why it wasn't made, and two buttons:
+// `create`, and `leave` (Cancel, Back), which calls left(). The list made goes to
+// made(). Left meanwhile (`asks` says no, or the dialog is closed), nothing is
+// put in it ("not this one"), and a notice says what did happen.
+export function newListForm(appEl, { preset, shared, create, leave, left, asks, made }) {
+  const form = document.createElement('form');
+  putHtml(form, html`
+    <input type="text" id="new-list-name" autocomplete="off" spellcheck="false" required
+           aria-label="The list's name" placeholder="Its name, e.g. shop">
+    <p class="rename-error" hidden></p>
+    <div class="modal-actions">
+      <button type="submit" class="btn btn-primary" id="new-list-create">${create}</button>
+      <button type="button" class="btn" id="new-list-leave">${leave}</button>
+    </div>`);
+  const nameInput = /** @type {HTMLInputElement} */ (form.querySelector('input'));
+  const error = /** @type {HTMLElement} */ (form.querySelector('.rename-error'));
+  const forField = listForField(appEl, { shared, preset });
+  if (forField) error.before(forField.el);
+  form.querySelector('#new-list-leave')?.addEventListener('click', left);
+  let creating = false;
+  form.addEventListener('submit', async ev => {
+    ev.preventDefault();
+    if (creating) return;
+    creating = true;
+    const list = await makeList(nameInput, forField, error);
+    creating = false;
+    if (!list) return;
+    if (form.closest('dialog')?.open && asks()) made(list);
+    else showNotice(`The list “${list.name || nameInput.value.trim()}” was made; no task was put in it.`);
+  });
+  return { form, nameInput, error, forField };
 }
 
 // Makes the list a New list… form asks for: its name, its For (listForField's,

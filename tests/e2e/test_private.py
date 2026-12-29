@@ -616,14 +616,14 @@ def test_a_list_is_made_in_a_private_space_by_new_list(page, wiki, monkeypatch):
     modal = page.locator("#task-edit-modal")
     expect(modal.locator("#task-edit-list option:checked")).to_have_text("Journal / todo: only you")
     modal.locator("#task-edit-list").select_option(label="New list…")
-    expect(page.locator("#task-new-list-for")).to_have_value("private:journal")
+    expect(page.locator("#new-list-for")).to_have_value("private:journal")
     # Move to list… of a task of the journal's list: New list… starts there too.
     assert page.request.post("/api/tasks", data={"title": "Entry", "list": "private/journal/todo"}).status == 201
     page.goto("/tasks?list=private/journal/todo&view=open")
     page.locator(".task-item").filter(has=page.get_by_text("Entry", exact=True)).locator(".task-title").click(button="right")
     page.get_by_role("menuitem", name="Move to list…").click()
     page.locator(".bulk-list-modal").get_by_role("button", name="New list…").click()
-    expect(page.locator("#bulk-list-for")).to_have_value("private:journal")
+    expect(page.locator("#new-list-for")).to_have_value("private:journal")
 
 
 # ── Make shared ──────────────────────────────────────────────────────────────

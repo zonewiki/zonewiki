@@ -9,7 +9,7 @@ import { noteMoves, takeNames } from './tasknames.js';
 import { notUndone, putTask, sendJson, undoOfClosing } from './util.js';
 import { attrs, html, putHtml } from './html.js';
 import { ICONS, named } from './icons.js';
-import { answeredOf, askedWrite, attachTagAc, formatDate, listForField, makeList, manyTasks, NO_ANSWER, noSpacesInTags, noticeFromResponse, people, privateFor, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
+import { answeredOf, askedWrite, attachTagAc, formatDate, manyTasks, newListForm, NO_ANSWER, noSpacesInTags, noticeFromResponse, people, privateFor, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
 
 const { tagCounts, selectionTags, bulkTagChange, rankTags } = TasksCore;
 // Past this many people the Assign… dialog has a field to find one.
@@ -192,7 +192,7 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
     return html`<li><button type="button" class="bulk-tag-row bulk-list-row" data-list="${ref}" aria-current="${String(all)}"${attrs({ disabled: off })}>${mark}${name}${part}</button></li>`;
   };
   const label = ref => app.listLabel(ref);
-  // New list… asks which space the list is for (listForField:
+  // New list… asks which space the list is for (newListForm:
   // the spaces the user writes in, starting with the view's, for private
   // tasks their own: nothing is shared by not looking); a shared task
   // stays shared, and so does one given to someone: not their own then.
@@ -201,7 +201,6 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
   const spaces = new Set(chosen.map(t => TasksCore.listParts(t.list || '').space));
   const [one] = spaces;
   const own = spaces.size === 1 && one.startsWith('private/') ? `private:${one.slice('private/'.length)}` : 'private';
-  const forField = listForField(app.appEl, 'bulk-list-for', { shared, preset: shared ? null : own });
   const heading = giveTo ? `Give ${tasksWord} to ${giveTo}: choose a shared list` : `Move ${tasksWord} to a list`;
   const dlg = document.createElement('dialog');
   dlg.className = 'modal bulk-tag-modal bulk-list-modal';
@@ -211,18 +210,6 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
     <p class="modal-label">${heading}</p>
     ${giveText}
     <ul class="bulk-tag-list">${giveTo ? '' : row('', html`${app.inboxPrivate ? html`${named('private', 'Private')} ` : ''}Inbox`, inList(''))}${lists.map(ref => row(ref, label(ref), inList(ref)))}${newRow}</ul>
-    <form class="bulk-list-form" hidden>
-      <div class="task-field">
-        <input type="text" id="bulk-list-name" autocomplete="off" spellcheck="false" required
-               aria-label="The list's name" placeholder="Its name, e.g. shop">
-      </div>
-      <p class="bulk-list-note" hidden></p>
-      <p class="rename-error" hidden></p>
-      <div class="modal-actions">
-        <button type="submit" class="btn btn-primary" id="bulk-list-create">Create and move</button>
-        <button type="button" class="btn" id="bulk-list-back">Back</button>
-      </div>
-    </form>
     <div class="modal-actions bulk-list-actions">
       <button type="button" class="btn" id="bulk-list-cancel">Cancel</button>
     </div>`);
@@ -232,10 +219,17 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
   dlg.querySelector('#bulk-list-cancel').addEventListener('click', close);
   dlg.addEventListener('click', ev => { if (ev.target === dlg) close(); });
   const title = dlg.querySelector('.modal-label'), listEl = dlg.querySelector('.bulk-tag-list');
-  const form = dlg.querySelector('.bulk-list-form'), actions = dlg.querySelector('.bulk-list-actions');
-  const nameInput = form.querySelector('#bulk-list-name');
-  const note = form.querySelector('.bulk-list-note'), error = form.querySelector('.rename-error');
-  if (forField) note.before(forField.el);
+  const actions = dlg.querySelector('.bulk-list-actions');
+  // (Back while the list was made: "not this one".)
+  const { form, nameInput, error, forField } = newListForm(app.appEl, { shared, preset: shared ? null : own,
+    create: 'Create and move', leave: 'Back', left: () => showForm(false), asks: () => !form.hidden,
+    made: list => { close(); move(list.ref, !!list.private, true); } });
+  const note = document.createElement('p');
+  note.className = 'bulk-list-note';
+  error.before(note);
+  form.classList.add('bulk-list-form');
+  form.hidden = true;
+  actions.before(form);
   const giveNote = dlg.querySelector('.bulk-give-note');
   const rows = [...dlg.querySelectorAll('.bulk-list-row:not([disabled])')];
   dlg.addEventListener('keydown', ev => {
@@ -276,24 +270,6 @@ function openBulkListModal(ids, { giveTo = '', also = [] } = {}) {
     if (on) { syncNote(); nameInput.focus(); } else dlg.querySelector('.bulk-list-new').focus();
   }
   forField?.select.addEventListener('change', syncNote);
-  form.querySelector('#bulk-list-back').addEventListener('click', () => showForm(false));
-  let creating = false;
-  form.addEventListener('submit', async ev => {
-    ev.preventDefault();
-    if (creating) return;
-    creating = true;
-    const made = await makeList(nameInput, forField, error);
-    creating = false;
-    if (!made) return;
-    // Left by Cancel, Esc or Back while the list was made: "not this one"
-    // (as js/tasklistfield.js), and what did happen is said.
-    if (!dlg.open || form.hidden) {
-      showNotice(`The list “${made.name || nameInput.value.trim()}” was made; no task was put in it.`);
-      return;
-    }
-    close();
-    move(made.ref, !!made.private, true);
-  });
 
   dlg.showModal();
   (rows.find(r => r.getAttribute('aria-current') === 'true') || rows[0]).focus({ preventScroll: true });

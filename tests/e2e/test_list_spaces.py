@@ -130,12 +130,12 @@ def test_new_list_in_the_list_field_asks_for_which_space(bob, wiki):
     bob.locator("#task-add-btn").click()
     modal = bob.locator("#task-edit-modal")
     modal.locator("#task-edit-list").select_option(label="New list…")
-    space = bob.locator("#task-new-list-for")
+    space = bob.locator("#new-list-for")
     expect(space.locator("option")).to_have_text(
         [say.members_see("The main space"), say.members_see("Recipes (recipes)"), "Only you"])
     expect(space).to_have_value("group:recipes")
-    bob.locator("#task-new-list-name").fill("stock")
-    bob.locator("#task-new-list-create").click()
+    bob.locator("#new-list-name").fill("stock")
+    bob.locator("#new-list-create").click()
     expect(modal.locator("#task-edit-list")).to_have_value("recipes/stock")
     expect(modal.locator("#task-edit-list option:checked")).to_have_text(say.members_see("Recipes / stock"))
     expect(modal.locator("#task-edit-target")).to_have_text(say.adds_to(say.space_sees("Recipes"), "Recipes / stock"))
@@ -165,8 +165,8 @@ def test_a_list_made_after_its_dialog_closed_is_put_nowhere(bob, wiki, start, th
 
     open_dialog(start)
     field.select_option(label="New list…")
-    bob.locator("#task-new-list-name").fill("shop")
-    bob.locator("#task-new-list-create").click()
+    bob.locator("#new-list-name").fill("shop")
+    bob.locator("#new-list-create").click()
     wait_until(bob, lambda: held, settled=False)
     bob.keyboard.press("Escape")
     expect(bob.locator(".list-new-modal")).to_have_count(0)
@@ -203,11 +203,11 @@ def test_new_list_in_the_move_dialog_asks_for_which_space(bob, wiki):
     bob.get_by_role("menuitem", name="Move to list…").click()
     dlg = bob.locator(".bulk-list-modal")
     dlg.get_by_role("button", name="New list…").click()
-    space = dlg.locator("#bulk-list-for")
+    space = dlg.locator("#new-list-for")
     expect(space).to_have_value("")
     expect(space.locator("option[value=private]")).to_have_js_property("disabled", True)     # a shared task stays shared
     space.select_option("group:recipes")
-    dlg.locator("#bulk-list-name").fill("soups")
+    dlg.locator("#new-list-name").fill("soups")
     dlg.get_by_role("button", name="Create and move").click()
     bob.locator("#task-share-confirm").click()           # to another space: asked first
     expect(card(bob, "Soup").locator(".task-tag-list")).to_have_text("Recipes / soups")
@@ -227,12 +227,12 @@ def test_new_list_on_a_spaces_page_starts_on_that_space(bob, wiki):
     expect(bob.locator("#task-edit-list")).to_have_value("recipes/general")    # the page's space's general
     bob.locator("#task-edit-list").select_option("")
     bob.locator("#task-edit-list").select_option(label="New list…")
-    expect(bob.locator("#task-new-list-for")).to_have_value("private")     # the new task is in his Inbox
+    expect(bob.locator("#new-list-for")).to_have_value("private")     # the new task is in his Inbox
     bob.keyboard.press("Escape")
     expect(bob.locator(".list-new-modal")).to_have_count(0)
     bob.locator("#task-edit-list").select_option("todo")
     bob.locator("#task-edit-list").select_option(label="New list…")
-    expect(bob.locator("#task-new-list-for")).to_have_value("group:recipes")
+    expect(bob.locator("#new-list-for")).to_have_value("group:recipes")
     bob.keyboard.press("Escape")
     bob.keyboard.press("Escape")
     bob.goto("/page/recipes/menu")
@@ -241,7 +241,7 @@ def test_new_list_on_a_spaces_page_starts_on_that_space(bob, wiki):
     modal = bob.locator(".task-edit-modal[open]")
     expect(modal).to_be_visible()
     modal.locator("select[id^=task-edit-list]").select_option(label="New list…")
-    expect(bob.locator("#task-new-list-for")).to_have_value("group:recipes")
+    expect(bob.locator("#new-list-for")).to_have_value("group:recipes")
     bob.keyboard.press("Escape")
     bob.keyboard.press("Escape")
     bob.goto("/tasks")
@@ -341,7 +341,7 @@ def test_a_spaces_title_is_text_in_every_dialog(bob, wiki):
     expect(row.locator(".task-tag-list")).to_have_attribute("title", tip)
     expect(row.locator(".bulk-tag-count")).to_have_text(f"shares it with the space {MARKUP}, assigned to you")
     dlg.get_by_role("button", name="New list…").click()
-    expect(dlg.locator("#bulk-list-for option[value='group:recipes']")).to_have_text(say.members_see(f"{MARKUP} (recipes)"))
+    expect(dlg.locator("#new-list-for option[value='group:recipes']")).to_have_text(say.members_see(f"{MARKUP} (recipes)"))
     expect(dlg.locator("#x")).to_have_count(0)
     bob.keyboard.press("Escape")
     # The List field, its line, and its New list….
@@ -351,7 +351,7 @@ def test_a_spaces_title_is_text_in_every_dialog(bob, wiki):
     expect(modal.locator("#task-edit-list-note")).to_have_text(
         f"The members of the space {MARKUP} will see and change this task. It can’t be made private again.")
     modal.locator("#task-edit-list").select_option(label="New list…")
-    expect(bob.locator("#task-new-list-for option[value='group:recipes']")).to_have_text(say.members_see(f"{MARKUP} (recipes)"))
+    expect(bob.locator("#new-list-for option[value='group:recipes']")).to_have_text(say.members_see(f"{MARKUP} (recipes)"))
     bob.keyboard.press("Escape")
     bob.keyboard.press("Escape")
     # A new task's line under its title.

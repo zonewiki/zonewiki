@@ -180,7 +180,7 @@ def kept_done(page):
 def new_list_form(page, title, name):
     menu(page, title, "Move to list…")
     page.locator(".bulk-list-new").click()
-    page.locator("#bulk-list-name").fill(name)
+    page.locator("#new-list-name").fill(name)
 
 
 def new_list(page):
@@ -327,7 +327,7 @@ WRITES = [
           taken="The tabs are saved: reload the page to see them."),
     Write("a new list", "js/taskutil.js", "/api/tasks/lists", new_list, button("Create and move"),
           "The list couldn’t be made: no answer from Zonewiki", typed="garden",
-          field=lambda page: page.locator("#bulk-list-name"), other=lambda page: new_list_form(page, "Second", "another"),
+          field=lambda page: page.locator("#new-list-name"), other=lambda page: new_list_form(page, "Second", "another"),
           taken="The list “garden” was made; no task was put in it."),
     Write("a tick in a task's notes", "tasks.js", "/api/tasks/*/toggle-check", notes_shown,
           lambda page: page.locator(".task-desc .task-list-item-checkbox").click(), "Could not save the checkbox"),

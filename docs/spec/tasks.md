@@ -2128,7 +2128,7 @@ A space you aren't in, or only read, is never offered, nor named: the For that n
 A private space's list's view and a page of a private space start on that space (`listFor`, `homeFor`: `private/<space>` is `private:<space>`); a shared task can't choose your own or any of your private spaces (`privateFor` in `js/taskutil.js`).
 Back from a refusal the dialog reads For as `CreateListOp` takes it (`newListPlace`), so a name taken in a private space is refused as taken there ("There is a list #todo already"), never checked against your own lists.
 In the browser an address is taken apart as the server does (`listParts` in `tasks-core.js`, `ParseListAddress`, both run through `go/testdata/address_cases.json`): cleaned as a list's name, `private/<space>/<name>` strictly in three parts with a middle part a private space can be called, as typed but for ASCII case, every other at its first slash, never its last; a private space's list reads "Journal / todo" (`listLabel`).
-Every door that makes a list has it, the same choices and the same start: the Tasks page's New list…, the List field's (Fields), the move dialog's (`#bulk-list-for`, The move dialog), Discuss…'s (Discussing a page); **Create the list #<address>** under a missing embed makes the list the address names (A list that isn't there).
+Every door that makes a list has it, the same choices and the same start: the Tasks page's New list…, the List field's (Fields), the move dialog's (`#new-list-for`, The move dialog), Discuss…'s (Discussing a page); **Create the list #<address>** under a missing embed makes the list the address names (A list that isn't there).
 Then the list opens (`/tasks?list=<name>`).
 Nothing else changes by it: new tasks still go to the Inbox, and the tasks there stay.
 
@@ -2679,8 +2679,8 @@ A click shares the tasks there and makes them bob's in one write (`giveTasks`); 
 #### A new list for the tasks
 
 **New list…**, the last row, makes a list and moves the tasks into it, so the dialog is there with no list too (then Inbox, ticked, and New list…).
-The rows give way to the list's name (`.bulk-list-form`, `#bulk-list-name`), **Create and move** (or Enter) and **Back**; a name that won't do is said under it and the dialog stays ("There is a list #shop already").
-It asks **For** (`#bulk-list-for`, as New list… on the Tasks page: the spaces you write in, starting on the view's, on your own when only private tasks are selected), your own space off while a shared task is selected (and when giving tasks to someone); for a list others see with a private task selected, a line says that who is in the space of the list will see it and that it can't be made private again.
+The rows give way to the list's name (`.bulk-list-form`, `#new-list-name`), **Create and move** (or Enter) and **Back**; a name that won't do is said under it and the dialog stays ("There is a list #shop already").
+It asks **For** (`#new-list-for`, as New list… on the Tasks page: the spaces you write in, starting on the view's, on your own when only private tasks are selected), your own space off while a shared task is selected (and when giving tasks to someone); for a list others see with a private task selected, a line says that who is in the space of the list will see it and that it can't be made private again.
 The list is made as New list… on the Tasks page makes it (`POST /api/tasks/lists` with `name` and `for`, `apiNewList`: `CreateListOp`; it answers the list as the task app knows its lists, with its space and the space's title), pinned, last, in a commit of its own before the move's, and the page stays: every task list on it knows the new list at once (the `zone:list-made` event, `tasks.js`), and on `/tasks` the list switcher (the row and the left column) is drawn again with it (`js/listsrow.js`).
 The toast says "3 tasks moved to the new list “shop”"; its undo takes the tasks back and leaves the list, which **Delete…** removes.
 

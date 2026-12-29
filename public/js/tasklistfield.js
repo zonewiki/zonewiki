@@ -5,7 +5,7 @@
 // (js/taskedit.js) it asks only which opening it is for; it saves nothing.
 import TasksCore from '../tasks-core.js';
 import { html, putHtml } from './html.js';
-import { listForField, makeList, people, showNotice } from './taskutil.js';
+import { newListForm, people } from './taskutil.js';
 
 export function initTaskListField(app) {
 // (Only where the user can assign: in a team.)
@@ -111,7 +111,7 @@ app.listSelect?.addEventListener('change', e => {
   openNewList();
 }, true);
 // New list…: a small dialog over the edit modal with the list's name and
-// the space it is for (listForField: the spaces the user
+// the space it is for (newListForm: the spaces the user
 // writes in, starting with the view's, for Discuss… the page's, for a
 // private task their own; not their own for a shared task, which stays
 // shared). The list is made at once
@@ -127,55 +127,29 @@ function openNewList() {
   const shared = !!opened.task && !opened.task.private;
   const dlg = document.createElement('dialog');
   dlg.className = 'modal list-new-modal';
-  putHtml(dlg, html`
-    <p class="modal-label">New list</p>
-    <form>
-      <input type="text" id="task-new-list-name" autocomplete="off" spellcheck="false" required
-             aria-label="The list's name" placeholder="Its name, e.g. shop">
-      <p class="rename-error" hidden></p>
-      <div class="modal-actions">
-        <button type="submit" class="btn btn-primary" id="task-new-list-create">Create</button>
-        <button type="button" class="btn" id="task-new-list-cancel">Cancel</button>
-      </div>
-    </form>`);
+  putHtml(dlg, html`<p class="modal-label">New list</p>`);
   document.body.appendChild(dlg);
-  const nameInput = dlg.querySelector('#task-new-list-name');
-  const error = dlg.querySelector('.rename-error');
   // A private task's starts on the user's own, the private space of its
   // list where it is in one's: nothing is shared by not looking (but one
   // for someone else, which needs a shared list).
   const ownSpace = app.listChoices.find(l => l.ref === sel.value)?.space || '';
   const own = ownSpace.startsWith('private/') ? homeFor(ownSpace) : 'private';
   const preset = opened.about ? homeFor(opened.about.home) : app.editPrivate() && !assignedNow() ? own : null;
-  const forField = listForField(app.appEl, 'task-new-list-for', { shared, preset });
-  if (forField) error.before(forField.el);
   const close = () => { if (dlg.open) dlg.close(); };
   dlg.addEventListener('close', () => { dlg.remove(); if (app.lastOpening().host.mayFocus()) sel.focus(); });
-  dlg.querySelector('#task-new-list-cancel').addEventListener('click', close);
+  // (The edit dialog closed or opened anew meanwhile: no field takes the list.)
+  const mine = app.opening();
+  const { form, nameInput } = newListForm(app.appEl, { shared, preset, create: 'Create', leave: 'Cancel', left: close,
+    asks: () => app.opening() === mine,
+    made: list => {
+      fillLists(app.lastOpening().task, list.ref);
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      close();
+    } });
+  dlg.append(form);
   dlg.addEventListener('click', ev => { if (ev.target === dlg) close(); });
   // Keys stay in this dialog: the edit modal under it has its own.
   dlg.addEventListener('keydown', ev => ev.stopPropagation());
-  let creating = false;
-  dlg.querySelector('form').addEventListener('submit', async ev => {
-    ev.preventDefault();
-    ev.stopPropagation();
-    if (creating) return;
-    creating = true;
-    const mine = app.opening();   // the edit dialog the list is asked for
-    const made = await makeList(nameInput, forField, error);
-    creating = false;
-    if (!made) return;
-    // This small dialog closed, or its edit dialog closed or opened anew,
-    // while the list was made: no field takes it (Cancel or Esc says "not
-    // this one"), and the person is told what did happen.
-    if (!dlg.open || app.opening() !== mine) {
-      showNotice(`The list “${made.name || nameInput.value.trim()}” was made; no task was put in it.`);
-      return;
-    }
-    fillLists(app.lastOpening().task, made.ref);
-    sel.dispatchEvent(new Event('change', { bubbles: true }));
-    close();
-  });
   dlg.showModal();
   nameInput.focus();
 }

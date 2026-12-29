@@ -1215,9 +1215,9 @@ def test_a_private_task_is_yours_and_assign_gives_it_away_with_a_shared_list(ali
     # A new list for it: shared, not her own.
     lists.locator(".bulk-list-new").click()
     expect(lists.locator(".modal-label")).to_have_text("Give 1 task to bob: a new shared list")
-    expect(lists.locator("#bulk-list-for option[value=private]")).to_have_js_property("disabled", True)
-    expect(lists.locator("#bulk-list-for")).to_have_value("")
-    lists.locator("#bulk-list-name").fill("handover")
+    expect(lists.locator("#new-list-for option[value=private]")).to_have_js_property("disabled", True)
+    expect(lists.locator("#new-list-for")).to_have_value("")
+    lists.locator("#new-list-name").fill("handover")
     lists.get_by_role("button", name="Create and move").click()
     say_yes(alice)
     wait_for_assignee(alice, "Kept", "bob")

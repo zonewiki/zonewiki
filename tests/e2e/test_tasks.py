@@ -2275,10 +2275,10 @@ def test_the_list_field_makes_a_new_list(page, wiki):
     lists = modal.locator("#task-edit-list")
     lists.select_option(label="New list…")
     dlg = page.locator(".list-new-modal")
-    name = dlg.locator("#task-new-list-name")
+    name = dlg.locator("#new-list-name")
     expect(name).to_be_focused()
     expect(lists).to_have_value("")                                   # New list… is no choice: the field is as it was
-    expect(dlg.locator("#task-new-list-for")).to_have_value("private")   # Rake is tester's alone: its new list starts so
+    expect(dlg.locator("#new-list-for")).to_have_value("private")   # Rake is tester's alone: its new list starts so
     # Escape leaves only this dialog; the edit modal stays.
     page.keyboard.press("Escape")
     expect(dlg).to_have_count(0)
@@ -2287,7 +2287,7 @@ def test_the_list_field_makes_a_new_list(page, wiki):
     # A name there is: said in the dialog. Then the list is made and the field names it.
     lists.select_option(label="New list…")
     name.fill("chores")
-    dlg.locator("#task-new-list-for").select_option("")               # the main space's, where chores is
+    dlg.locator("#new-list-for").select_option("")               # the main space's, where chores is
     name.press("Enter")
     expect(dlg.locator(".rename-error")).to_have_text("There is a list #chores already")
     expect(modal).to_be_visible()
@@ -2306,7 +2306,7 @@ def test_the_list_field_makes_a_new_list(page, wiki):
     page.locator("#task-add-btn").click()
     lists.select_option(label="New list…")
     name.fill("yard")
-    dlg.locator("#task-new-list-for").select_option("")
+    dlg.locator("#new-list-for").select_option("")
     dlg.get_by_role("button", name="Create").click()
     expect(page.locator("#task-edit-target")).to_have_text("Adds to the list yard: the main space sees it.")
 
@@ -2322,7 +2322,7 @@ def test_a_new_list_from_the_list_field_is_as_private_as_the_task(page, wiki, mo
     page.request.post("/api/tasks", data={"title": "Alice's errand", "list": "private/own"})
     page.goto("/tasks?view=open&group=none")
     lists, note = page.locator("#task-edit-list"), page.locator("#task-edit-list-note")
-    space = page.locator("#task-new-list-for")
+    space = page.locator("#new-list-for")
     # A shared task stays shared: its new list can't be her own.
     open_edit(page, "Bob's errand")
     lists.select_option(label="New list…")
@@ -2334,8 +2334,8 @@ def test_a_new_list_from_the_list_field_is_as_private_as_the_task(page, wiki, mo
     modal = open_edit(page, "Alice's errand")
     lists.select_option(label="New list…")
     expect(space).to_have_value("private")
-    page.locator("#task-new-list-name").fill("secret")
-    page.locator("#task-new-list-create").click()
+    page.locator("#new-list-name").fill("secret")
+    page.locator("#new-list-create").click()
     expect(lists).to_have_value("private/secret")
     expect(lists.locator("option")).to_have_text(["🔒 Inbox", "team", "Private / own: only you", "Private / secret: only you", "New list…"])
     expect(note).to_have_text(say.PRIVATE_TASK)
@@ -2980,9 +2980,9 @@ def test_the_move_dialog_makes_a_new_list(page, wiki):
     dlg.get_by_role("button", name="New list…").click()
     expect(dlg.locator(".modal-label")).to_have_text("Move 2 tasks to a new list")
     expect(dlg.locator(".bulk-tag-list")).to_be_hidden()
-    name = dlg.locator("#bulk-list-name")
+    name = dlg.locator("#new-list-name")
     expect(name).to_be_focused()
-    expect(dlg.locator("#bulk-list-for")).to_have_value("private")    # tester's own tasks: their new list starts so
+    expect(dlg.locator("#new-list-for")).to_have_value("private")    # tester's own tasks: their new list starts so
     # A name that won't do: the dialog stays and says why.
     name.fill("a,b")
     name.press("Enter")
@@ -2994,7 +2994,7 @@ def test_the_move_dialog_makes_a_new_list(page, wiki):
     dlg.get_by_role("button", name="New list…").click()
     expect(dlg.locator(".rename-error")).to_be_hidden()
     name.fill("Shop")
-    dlg.locator("#bulk-list-for").select_option("")                   # the main space's
+    dlg.locator("#new-list-for").select_option("")                   # the main space's
     name.press("Enter")
     say_yes(page, 2)                                                  # out of tester's Inbox: each asked
     expect(dlg).to_have_count(0)
@@ -3038,9 +3038,9 @@ def test_a_list_made_in_the_move_dialog_is_a_pill_beside_the_pinned(page, wiki):
     page.locator(".task-menu").get_by_role("menuitem", name="Move to list…").click()
     dlg = page.locator(".bulk-list-modal")
     dlg.get_by_role("button", name="New list…").click()
-    dlg.locator("#bulk-list-name").fill("home")
-    expect(dlg.locator("#bulk-list-for")).to_have_value("private")   # Bolts is tester's alone: its new list starts so
-    dlg.locator("#bulk-list-for").select_option("")                 # the main space's, to be a pill beside work
+    dlg.locator("#new-list-name").fill("home")
+    expect(dlg.locator("#new-list-for")).to_have_value("private")   # Bolts is tester's alone: its new list starts so
+    dlg.locator("#new-list-for").select_option("")                 # the main space's, to be a pill beside work
     dlg.get_by_role("button", name="Create and move").click()
     say_yes(page)                                                   # Bolts goes to another space: asked
     wait_for_field(page, "Bolts", "list", "home")
@@ -3061,8 +3061,8 @@ def test_a_list_made_where_the_list_shown_is_gone_is_a_pill(page, wiki):
     assert page.request.post("/tasks/delete-list", form={"list": "chores"}, max_redirects=0).status == 302
     assert page.request.get("/tasks?list=chores").status == 404
     panel.locator("#task-edit-list").select_option(label="New list…")
-    page.locator("#task-new-list-name").fill("garden")
-    page.locator("#task-new-list-create").click()
+    page.locator("#new-list-name").fill("garden")
+    page.locator("#new-list-create").click()
     expect(page.locator(".list-new-modal")).to_have_count(0)
     expect(panel.locator("#task-edit-list")).to_have_value("garden")
     pills = page.locator("a.tasks-place[data-place^='list:']")
@@ -4783,7 +4783,7 @@ def test_a_new_list_from_the_move_dialog_is_as_private_as_its_tasks(page, wiki, 
     page.request.post("/api/tasks", data={"title": "Alice's errand", "list": "private/own"})
     page.goto("/tasks?view=open&group=none")
     dlg = page.locator(".bulk-list-modal")
-    space, note = dlg.locator("#bulk-list-for"), dlg.locator(".bulk-list-note")
+    space, note = dlg.locator("#new-list-for"), dlg.locator(".bulk-list-note")
 
     def new_list_for(title):
         card(page, title).locator(".task-title").click(button="right")
@@ -4805,7 +4805,7 @@ def test_a_new_list_from_the_move_dialog_is_as_private_as_its_tasks(page, wiki, 
     expect(note).to_have_text("Who is in the space of the list will see and change this task. It can’t be made private again.")
     space.select_option("private")
     expect(note).to_be_hidden()
-    dlg.locator("#bulk-list-name").fill("secret")
+    dlg.locator("#new-list-name").fill("secret")
     dlg.get_by_role("button", name="Create and move").click()
     wait_for_field(page, "Alice's errand", "list", "private/secret")
     assert task_by_title(page, "Alice's errand")["private"] is True
