@@ -893,12 +893,14 @@ async function fetchPreview() {
 
 // A click on the preview's idx-th checkbox ticks its item in the text, where
 // the server said it is in the text the preview shows (js/page.js calls it).
-// False when the text changed since: the preview that follows it is waited for.
+// False when nothing was ticked: the text changed since (the preview that
+// follows it is waited for), or can't be changed.
 export function tickPreviewBox(idx) {
   const shown = previewPane?.zoneMarks;
   if (!editorSurface?.toggleCheckboxAt || !shown || shown.text !== editorSurface.getText()) return false;
   const at = shown.marks[idx];
   const delta = editorSurface.toggleCheckboxAt(at);
+  if (editorSurface.getText() === shown.text) return false;
   // A tick changes its line from the mark on (its stamp): the marks after it move.
   shown.marks = shown.marks.map(m => (m > at ? m + delta : m));
   shown.text = editorSurface.getText();
@@ -916,8 +918,9 @@ function highlightPreviewBlock(force) {
   // walk when the cursor is still on the same line and the preview is unchanged.
   if (!force && cursorLine === _lastHlLine) return;
   _lastHlLine = cursorLine;
-  // The last block started up to the caret's line; the preview shows each as
-  // one element, whatever its kind.
+  // The last block started up to the caret's line, by a guess: the preview
+  // shows most blocks as one element each, but not all (a list with blank
+  // lines, a comment, a footnote), and below those the mark can be off.
   const blockIdx = bodyBlocks(text.split('\n')).filter(start => start <= cursorLine).length - 1;
   const blockEls = previewPane.querySelectorAll(':scope > :not(.page-frontmatter)');
   blockEls.forEach((el, i) => el.classList.toggle('preview-hl', i === blockIdx));

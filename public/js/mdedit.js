@@ -11,11 +11,12 @@ import { scrollHint } from './scrollhint.js';
 // records when as the page view does (toggleCheckboxText: a `<!--d:…-->`
 // stamp ticked, taken out unticked). Through execCommand over the line's
 // rest from the mark, so it lands on the undo stack and fires `input`
-// (preview, unsaved dot, auto-save) like any other edit. Answers how much
-// longer the text got (a later mark moves by it).
+// (preview, unsaved dot, auto-save) like any other edit. A read-only field
+// keeps its text. Answers how much longer the text got (a later mark moves by
+// it).
 export function toggleCheckboxInTextarea(textarea, at) {
   const old = textarea.value;
-  if (at === undefined || !' xX'.includes(old[at] || '!')) return 0;
+  if (textarea.readOnly || at === undefined || !' xX'.includes(old[at] || '!')) return 0;
   const text = toggleCheckboxText(old, at);
   const end = old.indexOf('\n', at) < 0 ? old.length : old.indexOf('\n', at);
   const delta = text.length - old.length;

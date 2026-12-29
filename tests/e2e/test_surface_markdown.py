@@ -130,9 +130,9 @@ def test_toggle_checkbox_at_is_undoable_and_keeps_caret_and_scroll(page, wiki):
 
 
 def test_the_tick_key_records_and_takes_back_as_a_click_does(page, wiki):
-    text = "- [ ] a\n> 1) [x] b <!--d:2026-12-01T10:00:00-->\nno box"
+    text = "- [ ] a\n> 1) [x] b <!--d:2026-12-01T10:00:00-->\nno box\n- [ ] c"
     field = surface_md_make(page, wiki, text)
-    _, second, third = text.split("\n")
+    _, second, third = text.split("\n", 2)
     surface_md(page, "(s.focus(), s.placeCaret(1))")
     page.keyboard.press("Control+Shift+X")
     ticked = "^- \\[x\\] a" + STAMP + "\n"
@@ -141,11 +141,17 @@ def test_the_tick_key_records_and_takes_back_as_a_click_does(page, wiki):
     surface_md(page, "s.placeCaret(s.getText().indexOf('b <'))")
     page.keyboard.press("Control+Shift+X")
     expect(field).to_have_value(re.compile(ticked + re.escape(f"> 1) [ ] b\n{third}") + "$"))
-    surface_md(page, "s.placeCaret(s.getText().length)")    # a line without a box: nothing
+    surface_md(page, "s.placeCaret(s.getText().indexOf('no box'))")    # nothing, the next line's box neither
     page.keyboard.press("Control+Shift+X")
     assert surface_md_inputs(page) == 2
     page.keyboard.press("Control+z")
     page.keyboard.press("Control+z")
+    expect(field).to_have_value(text)
+    # A field that can't be changed keeps its text, by the key and by a click.
+    surface_md(page, "(s.setReadOnly(true), s.placeCaret(1))")
+    page.keyboard.press("Control+Shift+X")
+    expect(field).to_have_value(text)
+    surface_md(page, "s.toggleCheckboxAt(3)")
     expect(field).to_have_value(text)
 
 

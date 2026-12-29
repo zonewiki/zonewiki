@@ -667,6 +667,13 @@ def test_preview_ticks_the_box_the_server_rendered(page, wiki):
     editor.expect_text(editor_ticked(HIDDEN_TASKS, "first ✓"))
     tick_and_follow(page, boxes.nth(1))
     editor.expect_text(editor_ticked(HIDDEN_TASKS, "first ✓", "second"))
+    # A field that can't be changed: nothing is ticked, and the box goes back.
+    field = page.locator("#editor-textarea")
+    field.evaluate("t => { t.readOnly = true; }")
+    boxes.nth(0).click()
+    expect(boxes.nth(0)).to_be_checked()
+    editor.expect_text(editor_ticked(HIDDEN_TASKS, "first ✓", "second"))
+    field.evaluate("t => { t.readOnly = false; }")
     # A text changed since the preview: the click changes nothing until it follows.
     editor.set_text_without_input(editor.text() + "x")
     boxes.nth(0).click()

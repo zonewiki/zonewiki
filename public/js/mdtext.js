@@ -412,10 +412,11 @@ export function markdownBlocks(lines) {
 // Character offsets of the mark inside each task-list checkbox ("[ ]"/"[x]"),
 // counted by lines: only list items whose text starts with the box; fenced
 // code, display math and (in a page, `frontmatter`) a leading frontmatter
-// block are skipped. A card's count of subtasks is by it (js/taskutil.js).
-// What is ticked goes by the boxes the server's parser finds
-// (go/checkboxes.go), which also leaves out a line in a comment, raw HTML,
-// indented code or a fence in a quote: the previews have their marks.
+// block are skipped. A card's count of subtasks is by it (js/taskutil.js), and
+// Ctrl+Shift+X ticks by it (js/mdedit.js).
+// A click ticks by the boxes the server's parser finds (go/checkboxes.go),
+// which also leaves out a line in a comment, raw HTML, indented code or a
+// fence in a quote: the previews have their marks.
 const TASK_ITEM_RE = /^([ \t]*(?:>[ \t]?)*[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[)([ xX])\](?=[ \t]+\S)/;
 
 export function taskCheckboxOffsets(text, frontmatter = true) {
