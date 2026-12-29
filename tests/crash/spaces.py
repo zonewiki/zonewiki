@@ -590,6 +590,8 @@ def o4(ledger: Ledger, k: int, folder: Path, there: There, v: "Verdict", left: C
         if may:
             was = ledger.allowed(min(ledger.sent[n] for n in beside))
             wrong = [] if any(_left_by(did, was, move, there) for _, did in may) else wrong or [("no order of several writers", f"{sorted(things)}")]
+            if not wrong:
+                v.skip("O4", "whether a move's new copy is in a version, beside other writers")
         elif not wrong and move["to"] in left:
             v.skip("O4", "whether a move's new copy is in a version, as the history was left broken")
         elif not wrong:

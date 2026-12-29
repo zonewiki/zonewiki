@@ -556,6 +556,9 @@ MADE, OPENED = {"made": FROM, "parent": OTHER}, {"at": 1, "head": OTHER, "files"
     ("a later save has neither note nor commit", [], ["note", OPENED, "commit", MADE, "drop", "ask", "answer"], False),
     ("a later task's save has neither", ["commit"], ["ask task", "answer"], False),
     ("a later save of a deleted task has neither", ["commit"], ["ask gone", "answer"], False),
+    ("a task deleted later in another space has neither", ["commit"], ["ask gone dev", "answer"], True),
+    ("a task deleted later here has neither", ["commit"], ["ask gone here", "answer"], False),
+    ("a task's copy deleted later here has neither, another left in dev", ["commit"], ["ask gone copy", "answer"], False),
     ("a later save has neither, and wasn't answered", ["commit"], ["ask"], True),
     ("a later save of another space has neither", ["commit"], ["ask dev", "answer"], True),
     ("a later task's save of another space has neither", ["commit"], ["ask dev task", "answer"], True),
@@ -566,6 +569,9 @@ def test_a_missing_note_is_accepted_only_where_the_recording_says_why(why, base,
     lost; the image has no note."""
     log, asks = Log(), {"ask": ["page", P, "new"], "ask dev": ["page", "dev/p.md", "new"], "ask gone": ["task", "t", None],
                         "ask task": ["task", "t", json.dumps(["t", "", False, "todo"])], "ask dev task": ["task", "t", json.dumps(["t", "", False, "dev/todo"])]}
+    here, dev = json.dumps(["t", "", False, "todo"]), json.dumps(["t", "", False, "dev/todo"])
+    asks |= {"ask gone dev": ["task", "dev's", None], "ask gone here": ["task", "main's", None], "ask gone copy": ["task", "both's", dev]}
+    tasks = {("task", "dev's"): [dev], ("task", "main's"): [here], ("task", "both's"): [dev, here]}
     gits = {space: log.there(log.there(0, space, Inode(FOLDER, 0o755)), ".git", Inode(FOLDER, 0o755)) for space in ("main", "dev")}
     objects = log.there(log.there(gits["main"], "objects", Inode(FOLDER, 0o755)), FROM[:2], Inode(FOLDER, 0o755))
     x, at, size = log.there(0, "x", Inode(FILE, 0o644)), 0, 0
@@ -590,7 +596,7 @@ def test_a_missing_note_is_accepted_only_where_the_recording_says_why(why, base,
     marks = [{"name": "save", "how": VERSION, "run": 1, "begun": before(i), "ended": before(steps.index("answer") + 1) if "answer" in steps else None, "did": [asks[step]], "open": []}
              for i, step in enumerate(steps) if str(step) in asks]
     marks.append({"name": PERSONS, "how": PERSONS, "run": 1, "begun": before(8), "ended": before(9), "did": [], "open": [], "sha": SHA, "synced": False})
-    ledger, line = Ledger({}, marks, log), [[SHA, 8], [FROM, 3], [OTHER, 0]]
+    ledger, line = Ledger(tasks, marks, log), [[SHA, 8], [FROM, 3], [OTHER, 0]]
     for torn in ([], line[:1]):
         assert limits.persons_commit(TORN, "main", ledger, 11, torn, line, limits.Told(), True) == (SHA if met else ""), why
 

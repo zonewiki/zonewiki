@@ -870,7 +870,7 @@ What it finds lies in `~/.local/state/zonewiki-crash` (`ZONE_CRASH_KEEP` names a
 | O1 | A confirmed text, upload, task or deletion is on disk |
 | O2 | A text kept in a commit before a write over it is in the history |
 | O3 | Who may see and change what is as the member lists say |
-| O4 | A page or task moved between spaces is in one of them, or whole in both, never in none; an original is gone only where every new copy is there and in a version |
+| O4 | A page or task moved between spaces is in one of them, or whole in both, never in none; an original is gone only where every new copy is there and in a version (after a power cut, in one once the start has served; right after a kill, before any start) |
 | O5 | The history is whole again, at its newest whole commit, and takes saves |
 | O6 | What was saved and has no commit is committed |
 | O7 | The start serves |

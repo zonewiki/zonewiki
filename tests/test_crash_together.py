@@ -303,6 +303,8 @@ def test_a_page_moved_beside_a_save_is_judged_as_a_whole(tmp_path):
         lies = {**{t: v for t, v in BASE.items() if t != P}, **{{"old": P, "new": NEW}[name]: [value] for name, value in there.items()}}
         v = oracles.Verdict()
         o4(ledger, k, tmp_path, lies, v)
+        # The new copy's version isn't asked for beside another writer, which is said.
+        assert (v.unasked == {"O4: whether a move's new copy is in a version, beside other writers": 1}) == (not v.findings)
         return [f.lost for f in v.findings], [f.lost for f in oracles.o1(ledger, k, lies)]
 
     for right in ({"old": "old"}, {"new": "old"}, {"old": "b"}, {"new": "b"}, {"old": "b", "new": "old"}):

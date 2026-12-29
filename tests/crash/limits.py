@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from tests.crash.fsmodel import AGE, Log, Node, state, whole
-from tests.crash.ledger import HAND, PERSONS, SAFE, VERSION, Kept, Ledger, blob, gives, held, saved, space_of, task_space
+from tests.crash.ledger import HAND, PERSONS, SAFE, VERSION, Kept, Ledger, blob, copies, gives, held, saved, space_of
 from tests.crash.trace import HeldOut
 
 LAST_HALF_MINUTE = "design-last-half-minute"
@@ -257,15 +257,17 @@ def _closed(ledger: Ledger, sha: str) -> bool:
     return any(op.kind == "write" and f'"made":"{sha}"'.encode() in op.data for op in ledger.log.ops)
 
 
-def _changes(mark: dict, space: str) -> bool:
-    """Whether the mark's operation changed a file of the space's repository. A
-    task deleted may have been in any."""
-    def its(kind: str, name: str, value: str | None) -> str:
+def _changes(ledger: Ledger, i: int, space: str) -> bool:
+    """Whether mark i's operation changed a file of the space's repository: of
+    a task, where a copy came, changed or went. One deleted of which nothing
+    says where it was may have been in any."""
+    def its(kind: str, name: str, value: str | None) -> frozenset[str]:
         if kind != "task":
-            return space_of(name)
-        return task_space(value) if (value or "")[:1] == "[" else space
+            return frozenset({space_of(name)})
+        was, now = (set((v or "").split("\n")) for v in (ledger.value(name, i - 1, "task"), value))
+        return copies(was ^ now or now) or frozenset({space})
 
-    return any(kind != "space" and its(kind, name, value) == space for kind, name, value in mark["did"])
+    return any(kind != "space" and space in its(kind, name, value) for kind, name, value in ledger.marks[i]["did"])
 
 
 def _needs_no_note(ledger: Ledger, k: int, space: str, sha: str, parent: str) -> bool:
@@ -278,7 +280,7 @@ def _needs_no_note(ledger: Ledger, k: int, space: str, sha: str, parent: str) ->
     git, now = f"{space}/.git", state(ledger.log, whole(ledger.log, k))
     if git not in now or any(f"{git}/{name}" in now for name in NOTES):
         return False
-    if any(saved(mark) and ledger.is_answered(i, k) and _changes(mark, space) and _made(ledger, ledger.sent[i], space, sha) for i, mark in ledger.begun_by(k)):
+    if any(saved(mark) and ledger.is_answered(i, k) and _changes(ledger, i, space) and _made(ledger, ledger.sent[i], space, sha) for i, mark in ledger.begun_by(k)):
         return False
     slots = [((now[git].inode, name, None),) for name in NOTES]     # a rename has two
     gone = max((i for i, op in enumerate(ledger.log.ops[:k]) if op.slots in slots), default=None)

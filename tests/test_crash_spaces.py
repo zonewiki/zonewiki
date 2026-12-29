@@ -406,6 +406,19 @@ def test_a_move_cut_short_may_be_there_or_not_and_answered_must():
     assert o1(ledger, 4, AFTER) == [] and "page gone" in o1(ledger, 4, BEFORE) and "page back" in o1(ledger, 4, BOTH)
 
 
+@pytest.mark.parametrize("left, there", [(WENT[1:], BOTH), ([], BEFORE), (WENT, AFTER)])
+def test_after_the_start_a_killed_move_allows_nothing_more(left, there):
+    """What the kill left stays, whatever is answered elsewhere after it."""
+    save = ("save", VERSION, 9, 10, [["page", "main/z.md", "z"]])
+    ledger, z = spaces_ledger(moved(None, left), ("start", "", 5, 6, []), save), {("page", "main/z.md"): ["z"]}
+    for other in (BOTH, BEFORE, AFTER):
+        assert o1(ledger, 4, other) == []
+        assert (o1(ledger, 6, other) == []) == (o1(ledger, 10, {**other, **z}) == []) == (other is there)
+    # What an operation changed since is its own to say.
+    ledger = spaces_ledger(moved(None, left), ("delete", VERSION, 4, 5, WENT[:1]), ("start", "", 6, 7, []))
+    assert ledger.allowed(8)["page", OLD].values == {None}
+
+
 def test_a_hand_edit_that_went_along_was_not_written_over():
     edit = ("edit by hand", SAFE, 1, 2, [["page", OLD, TEXT]])
     assert spaces_ledger(edit, moved(5, sent=3), base={}).kept(6, AFTER) == []
@@ -418,7 +431,8 @@ def test_a_task_in_two_spaces_keeps_both_copies():
     there, more = {("task", "t"): [TO, FROM]}, FROM.replace("T", "later")
     ledger = spaces_ledger(moved(None, [["task", "t", f"{TO}\n{FROM}"]], TASK_MOVE, sent=1), ("start", "", 2, 3, []),
                            ("change task", VERSION, 4, 5, [["task", "t", f"{TO}\n{more}"]]), base={("task", "t"): [FROM]})
-    assert o1(ledger, 3, there) == o1(ledger, 3, {("task", "t"): [FROM]}) == o1(ledger, 3, {("task", "t"): [TO]}) == []
+    assert o1(ledger, 2, there) == o1(ledger, 2, {("task", "t"): [FROM]}) == o1(ledger, 2, {("task", "t"): [TO]}) == o1(ledger, 3, there) == []
+    assert o1(ledger, 3, {("task", "t"): [FROM]}) == o1(ledger, 3, {("task", "t"): [TO]}) == ["task gone from a space"]
     assert o1(ledger, 6, {("task", "t"): [TO, more]}) == [] and o1(ledger, 6, {("task", "t"): [more]}) == ["task gone from a space"]
     deleted = spaces_ledger(("delete task", VERSION, 2, 4, [["task", "t", TO]]), base=there)
     assert o1(deleted, 3, there) == o1(deleted, 3, {("task", "t"): [TO]}) == o1(deleted, 5, {("task", "t"): [TO]}) == []
@@ -528,12 +542,6 @@ def test_a_space_without_its_history_is_found(tmp_path):
     assert ask(3) == [] and ask(5) == ["a space's history gone"] and ask(3, 4 + AGE + 2) == ["a space's history gone"]
     (tmp_path / "dev/.git").mkdir()
     assert ask(5) == []
-
-
-def test_what_the_log_says_of_a_space_held_by_an_open_move():
-    assert oracles._held("git: what was saved in /w/dev before a power cut may not all be committed "
-                         "(a change across spaces that reaches into it is still open): the next start looks again", oracles.Path("/w/dev"))
-    assert not oracles._held("what was saved in /w/dev before a power cut may not all be committed (another reason)", oracles.Path("/w/dev"))
 
 
 @pytest.mark.parametrize("gives, wrong", [(TEXT, ""), ("# Page\n\nolder\n", "holds"), (None, "doesn't hold")])

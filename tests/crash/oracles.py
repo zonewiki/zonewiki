@@ -925,10 +925,6 @@ class _Ask:
             left = self.now - AGE
             self.looks_again.add(space)
             v.skip("O6", "saves of the last 40 s, as the start didn't check the history")
-        if _held(said, repo) and (repo / ".git" / limits.NOTE).exists() and any(space in r.spaces for r in access.records(self.folder)):
-            self.looks_again.add(space)
-            v.skip("O6", "all saves of a space, as a change across spaces that reaches into it is still open")
-            return
         try:
             v.findings += o6(ledger, k, self.folder, space, self.notes.get(space, {}), self.there, objects, self.killed, left, v.unasked,
                              self.tells.get(space), {sha for sha, _ in after.line}, v.met)
@@ -938,10 +934,6 @@ class _Ask:
             v.skip("O6", "all saves, as git status fails on the history left broken")
         known = {sha for its in (line, *self.given.get(space, [])) for sha, _ in its}
         v.findings += o6_one_entry(space, before, after, self.starts, known)
-
-
-def _held(said: str, repo: Path) -> bool:
-    return f"what was saved in {repo} before a power cut may not all be committed (a change across spaces that reaches into it is still open)" in said
 
 
 def _get(client):

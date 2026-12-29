@@ -17,7 +17,8 @@ finding there, and no truth here.
 
 A move between spaces (a mark's `move`) that a kill or a cut stopped stays as it
 is: each of its things may hold what it had or what the move gives, and that
-they fit together is O4's (spaces.md "What the space it left keeps"). One
+they fit together is O4's (spaces.md "What the space it left keeps"). Once a
+start has answered, each holds exactly what the kill left. One
 answered as made only in part (its `half`) left both copies.
 
 Several writers in one moment (a mark's `group`, tests/crash/together.py) have
@@ -38,7 +39,7 @@ import json
 import os
 import re
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -387,6 +388,7 @@ class Ledger:
         out = {thing: Allowed(set(values), spaces=copies(values) if thing[0] == "task" else frozenset()) for thing, values in self.base.items()}
         now = self.time(k)
         spoken: set[int] = set()        # the groups asked for as a whole
+        cut: dict[Thing, tuple[dict, Allowed]] = {}     # of a move no start has followed yet: its mark, and what the kill left
         for i, mark in self.begun_by(k):
             if not killed and (group := self.group(i)) and (may := self.outcomes_at(i, k)):
                 if group.start not in spoken:
@@ -395,6 +397,10 @@ class Ledger:
                 continue
             done = killed or self.is_answered(i, k)
             old = done and self.answered[i] is not None and self.time(self.answered[i]) < now - AGE
+            if "move" in mark and not done:
+                cut |= {thing: (mark, replace(a, values=set(a.values))) for thing in gives(mark["move"]) for a in [out.get(thing, Allowed({None}))]}
+                cut |= {(kind, name): (mark, Allowed(held(kind, value), False, mark, copies([value]) if kind == "task" else frozenset()))
+                        for kind, name, value in mark["did"]}
             for kind, name, value in mark["did"]:
                 a = out.setdefault((kind, name), Allowed({None}))
                 a.last = mark
@@ -410,6 +416,9 @@ class Ledger:
                     a = out.setdefault(thing, Allowed({None}))
                     a.values.add(value)
                     a.spaces, a.last = frozenset(), mark
+            if mark["name"] == "start" and done:
+                out |= {thing: left for thing, (move, left) in cut.items() if out[thing].last is move}      # else changed since
+                cut = {}
             if done and mark["how"] == COMMIT:     # synced with the folder: what lay there
                 for name in self.committed(i):
                     if a := out.get(("page", name)):
