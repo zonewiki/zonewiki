@@ -355,7 +355,7 @@ A date word that names no day (`due:xyz`, `by:`) is a tool error saying which wo
 The query's `in:` keeps the tasks of one place (`in:private`, a space's `in:dev`, the main space's `in:main`); `is:page` or `is:note` find no task; `is:open` and `is:done` say the same as `status`.
 Without, open tasks by deadline, then start date, then title, done ones newest first.
 `order="manual"` lists the open ones in the manual order instead (`sort_order`, the Open view's list, top first: their priority), as the Open view shows it: a new task on top of its space, and the spaces one after the other, the main space, the user's own, then the made spaces by title (`OpenOrder`; The manual order in `docs/spec/tasks.md`).
-Without `list`, the tasks of My tasks come first, in the user's own order as that view shows it (My tasks' own order in `docs/spec/tasks.md`; `mineOrder`): a task new to it on top, so "top first" is the same for the assistant and in the browser; then every other task in the shared order.
+Without `list`, the tasks of My tasks come first, in the user's own order as that view shows it (My tasks' own order in `docs/spec/tasks.md`; `MineOrder`): a task new to it on top, an unassigned one they show there and didn't place at the bottom, so "top first" is the same for the assistant and in the browser; then every other task in the shared order.
 With `list`, the shared order alone, as the list's view shows it, so what `update_task`'s `position` did reads back.
 The result starts with "Today is …" so the model can tell overdue from upcoming.
 

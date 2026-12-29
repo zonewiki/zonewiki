@@ -23,6 +23,12 @@ import (
 // until then it counts as no one's.
 func (tk *Tasks) AssigneeGone(t *access.Task) bool { return tk.assigneeGoneIn(tk.Settings(), t) }
 
+// NoOnes: no one has the task: a shared one that is unassigned, or whose
+// assignee no longer has it (AssigneeGone).
+func (tk *Tasks) NoOnes(t *access.Task) bool {
+	return !t.Private() && (t.Assignee == "" || tk.AssigneeGone(t))
+}
+
 // assigneeGoneIn: AssigneeGone under the settings s.
 func (tk *Tasks) assigneeGoneIn(s *people.Settings, t *access.Task) bool {
 	return t.Assignee != "" && (!s.Assignable(t.Assignee) || !tk.WritesIn(s, tk.OwnerPlace(t.Owner), t.Assignee))
@@ -58,7 +64,7 @@ func (tk *Tasks) AssigneeNote(t *access.Task, user access.Asker) (note string) {
 func (tk *Tasks) assigneeIs(t *access.Task, word string, user access.Asker) bool {
 	switch word {
 	case "none":
-		return !t.Private() && (t.Assignee == "" || tk.AssigneeGone(t))
+		return tk.NoOnes(t)
 	case "me":
 		return user.Name != "" && (t.Assignee == user.Name || t.Private() && tk.Own(tk.OwnerPlace(t.Owner), user))
 	}

@@ -5,7 +5,7 @@
 
 import TasksCore from '../tasks-core.js';
 
-const { placeInOrder } = TasksCore;
+const { placeInOrder, UNPLACED } = TasksCore;
 
 export function initTaskOrder(app) {
 const { st } = app;
@@ -54,7 +54,7 @@ const placed = () => [...st.tasks, ...st.ticked.values()];
 function putBack() {
   for (const t of placed()) if (saved.has(t.id)) t.sort_order = saved.get(t.id);
   if (app.ownsOrder) {
-    app.setOwnOrder([...saved].filter(([, at]) => at != null).sort((a, b) => a[1] - b[1]).map(([id]) => id));
+    app.setOwnOrder([...saved].filter(([, at]) => at != null && at !== UNPLACED).sort((a, b) => a[1] - b[1]).map(([id]) => id));
   }
   app.render();
 }
@@ -70,14 +70,16 @@ function placeShown(shown, moved) {
   const old = manualOrderIds();
   const order = placeInOrder(old, shown, moved);
   if (order.join() === old.join()) return;
-  const at = new Map(order.map((id, i) => [id, i]));
+  // In My tasks an unassigned one without a place gets one only where the move needs it.
+  const unplaced = new Set(placed().filter(t => t.sort_order === UNPLACED).map(t => t.id));
+  const at = new Map(TasksCore.withoutUnplaced(order, unplaced, moved).map((id, i) => [id, i]));
   if (!saving++) saved = new Map(placed().map(t => [t.id, t.sort_order]));
   for (const t of placed()) if (at.has(t.id)) t.sort_order = at.get(t.id);
   // The server hears of the open tasks: not of one ticked off and closed,
   // which is in no order of its.
   const open = new Set(st.tasks.filter(t => !t.closed_at).map(t => t.id));
   const live = order.filter(id => open.has(id));
-  app.postReorder({ order: live, moves: TasksCore.orderMoves(live, moved) }).then(moveAnswered);
+  app.postReorder({ order: live.filter(id => at.has(id)), moves: TasksCore.orderMoves(live, moved) }).then(moveAnswered);
   app.render();
 }
 

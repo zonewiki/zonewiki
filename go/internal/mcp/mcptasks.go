@@ -458,7 +458,8 @@ func (tl *Tools) sortTasks(s *taskSearch, docs []*search.SearchDoc, user asker.A
 	if s.order == "manual" {
 		// My tasks has the user's own order, across lists (MineOrder):
 		// its tasks first, as that view shows them (one not yet placed
-		// there on top; update_task's position with mine moves them);
+		// there on top, one no one has at the bottom; update_task's
+		// position with mine moves them);
 		// then the rest space by space, each in its own order (OpenOrder),
 		// as All tasks shows them. One list's tasks are in its order, as
 		// its view shows them (update_task's position).

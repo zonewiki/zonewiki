@@ -99,10 +99,30 @@ function isFocus(t, today) {
 // reorders edits this one order (placeInOrder).
 /** @param {Task} a @param {Task} b */
 function byOpenOrder(a, b) {
-  if (a.sort_order == null && b.sort_order == null) return (b.created_at || '').localeCompare(a.created_at || '');
+  const none = x => x.sort_order == null || x.sort_order === UNPLACED;
+  if (none(a) && none(b) && a.sort_order === b.sort_order) return (b.created_at || '').localeCompare(a.created_at || '');
   if (a.sort_order == null) return -1;
   if (b.sort_order == null) return 1;
   return a.sort_order - b.sort_order;
+}
+
+// My tasks' order (MineOrderOf in go/internal/tasksyntax/tasklists.go; both
+// run through go/testdata/mineorder_cases.json): what t's sort_order is there.
+// place: its place in the user's order. Without one (null) a task is on top,
+// newest first, but one no one has, there only because the user shows its
+// list's unassigned tasks, is under the placed ones (UNPLACED), newest first.
+const UNPLACED = Infinity;
+/** @param {Task} t @param {number|null} place @param {People|null} [people] */
+function minePlace(t, place, people) {
+  return place ?? (assigneeIs(t, 'none', people) ? UNPLACED : null);
+}
+
+// My tasks' order `order` (ids) once the tasks `moved` were put where they are
+// in it, as the server saves it (MineOrderMoved): without those of `unplaced`
+// at its end, which need no place, as nothing was put under them.
+/** @param {string[]} order @param {Set<string>} unplaced @param {string[]} moved */
+function withoutUnplaced(order, unplaced, moved) {
+  return order.slice(0, order.findLastIndex(id => moved.includes(id) || !unplaced.has(id)) + 1);
 }
 
 // A task's space, as the manual order goes by it: '' the main space (its
@@ -1156,7 +1176,7 @@ function commentTooLong(text) {
 }
 
 const TasksCore = {
-  dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange, tagsChange,
+  dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, minePlace, withoutUnplaced, UNPLACED, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange, tagsChange,
   rankTags, sanitizeTagInput,
   parseFilter, tagPart, requireTag, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, notWriterWhy, inMine, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,

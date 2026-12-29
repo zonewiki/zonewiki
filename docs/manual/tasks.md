@@ -337,6 +337,7 @@ It holds what is yours to do: the tasks in your own lists (your Inbox, your priv
 An unassigned task in a shared list belongs to that list's backlog, not to everyone's My tasks; the list's heading shows "N unassigned", a link to all of them.
 To have them in your My tasks all the same, choose **Show unassigned in My tasks** in the list's ⋯ menu.
 It is for you alone, list by list: you then see what no one has taken yet, and a task leaves your My tasks when someone else takes it.
+Each says **Unassigned**, and they are below your own tasks until you drag them into place; one you take goes on top.
 **Hide unassigned from My tasks**, in the same place, takes them out again.
 A viewer, who is given no tasks, has no My tasks: their Tasks link opens **All tasks**.
 What you rank in My tasks is your own order, **My order** in the **Order** menu, and changes nothing in the lists.

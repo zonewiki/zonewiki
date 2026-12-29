@@ -683,6 +683,8 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
       --most: clamp(9.5rem, 100cqi - var(--rest) - var(--who) - .5rem - var(--most-signs, 5rem), 18rem);
     }
     .tasks-app .tasks-list:has(.task-new) { --most-signs: 13rem; }
+    /* My tasks' "Unassigned" whole, in the narrowest such list too. */
+    .tasks-app .tasks-list:has(.task-assignee-none) .task-item { --who: clamp(4.5rem, 10cqi, 8rem); }
     .tasks-app .task-item :is(.task-tags-right, .task-signs, .task-assignee, .task-meta-right) {
       align-self: start; align-content: flex-start;
       padding-block: var(--mark-top) calc(var(--mark-top) - 2px);

@@ -511,8 +511,8 @@ function newsOf(t) { return t.news || (initUpdates && st.news.get(t.id)) || null
 // go/internal/tasks/listviews.go): a list's order (a task's sort_order) is the list's, for
 // everyone who looks at it, and ranking across lists in My tasks moves
 // nothing there. The view lays its order over its own copies of the tasks
-// (own: a task's place in it as its sort_order, none: not placed there
-// yet, on top, newest first), so the
+// (own: a task's place in it as its sort_order, as TasksCore.minePlace
+// says it for one not placed there yet), so the
 // rest of the app orders as it does everywhere; a move saves the order as
 // the user's (postReorder) and writes no task.
 let ownOrder = null;
@@ -527,7 +527,7 @@ function openOrder(a, b) {
 }
 function setOwnOrder(ids) { ownOrder = new Map(ids.map((id, i) => [id, i])); }
 function own(t) {
-  if (initMine && ownOrder && t) t.sort_order = placeIn(ownOrder, t);
+  if (initMine && ownOrder && t) t.sort_order = TasksCore.minePlace(t, placeIn(ownOrder, t), people);
   return t;
 }
 // A task in no list is in its user's Inbox: private.

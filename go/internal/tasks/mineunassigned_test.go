@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/tasklogic"
 )
 
 // mineTitles: the open tasks of who's My tasks, by title.
@@ -68,6 +69,49 @@ func TestUnassignedTasksOfAChosenListAreInMyTasks(t *testing.T) {
 	}
 	if err := cn.SetMineUnassignedOp(alice, "shop", "maybe"); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("show maybe: %v", err)
+	}
+}
+
+// In My order the unassigned tasks stand under all that is the user's, also
+// before anything is ranked; one put at the bottom by an assistant goes under
+// them. The browser is given the order without those that have no place.
+func TestUnassignedTasksAreUnderTheUsersOwnInMyOrder(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
+	mustList(t, ph, cn, "alice", "shop", false)
+	id := map[string]string{}
+	for _, c := range [][2]string{{"one", "alice"}, {"two", "alice"}, {"free", ""}} {
+		id[c[0]] = newTestTask(t, ph, cn, "alice", c[0], false, "list", "shop", "assignee", c[1]).ID
+	}
+	if err := cn.SetMineUnassignedOp(alice, "shop", "1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		move, at     string
+		shown, given []string
+	}{
+		{"", "", []string{"two", "one", "free"}, []string{"two", "one"}},
+		{"one", "top", []string{"one", "two", "free"}, []string{"one", "two"}},
+		{"one", "bottom", []string{"two", "free", "one"}, []string{"two", "free", "one"}},
+	} {
+		if c.move != "" {
+			if err := cn.PositionMine(alice, []string{id[c.move]}, tasklogic.OrderPos{At: c.at}, "Reorder My tasks"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ids := func(titles []string) (out []string) {
+			for _, title := range titles {
+				out = append(out, id[title])
+			}
+			return out
+		}
+		if got := cn.MineOrder(alice); !slices.Equal(got, ids(c.shown)) {
+			t.Errorf("%s %s: My order %q, want %q", c.move, c.at, got, ids(c.shown))
+		}
+		if got := cn.MineOrderNamed(alice, cn.TaskNames(alice)); !slices.Equal(got, ids(c.given)) {
+			t.Errorf("%s %s: the browser is given %q, want %q", c.move, c.at, got, ids(c.given))
+		}
 	}
 }
 

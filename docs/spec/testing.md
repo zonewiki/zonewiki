@@ -669,6 +669,7 @@ A case added for one side is a case for both.
 | `go/testdata/mine_cases.json` | `TestInMineCases` (`go/internal/tasksyntax/tasklists_test.go`) | `TestMyTasks` (`tests/test_tasks_core.py`) |
 | `go/testdata/filter_cases.json` | `TestFilterCases` (`go/internal/tasks/listscontent_ext_test.go`) | `TestFilterCases` (`tests/test_tasks_core.py`) |
 | `go/testdata/focus_cases.json` | `TestFocusCases` (`go/internal/wiki/tasklists_ext_test.go`) | `TestFocusCases` (`tests/test_tasks_core.py`) |
+| `go/testdata/mineorder_cases.json` | `TestMineOrderCases` (`go/internal/tasksyntax/tasklists_test.go`) | `TestMyTasks` (`tests/test_tasks_core.py`) |
 | `go/testdata/order_cases.json` | `TestOpenOrderCases` (`go/internal/tasksyntax/tasklists_test.go`) | `TestOrderCases` (`tests/test_tasks_core.py`) |
 | `go/testdata/address_cases.json` | `TestListAddressParses` (`go/internal/tasksyntax/taskaddress_test.go`) | `test_the_parts_of_an_address` (`tests/test_tasks_core.py`) |
 | `go/testdata/writer_cases.json` | `TestWriterCases` (`go/internal/web/writercases_test.go`) | `TestWriterCases` (`tests/test_tasks_core.py`) |

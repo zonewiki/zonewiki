@@ -1560,6 +1560,12 @@ def test_who_only_reads_a_list_now_no_longer_has_its_tasks(alice, wiki):
     name = card(alice, "Sow").locator(".task-assignee")
     expect(name).to_have_class(re.compile(r"\btask-assignee-former\b"))
     expect(name).to_have_attribute("title", "Assigned to bob, who doesn’t write in this list anymore: it counts as no one’s")
+    # So does his My tasks, which has it once he shows the list's unassigned
+    # tasks there: his name on a card there else goes without saying.
+    alice.request.post("/login", form={"username": "bob", "password": "pw"})
+    assert alice.request.post("/tasks/mine-unassigned", form={"list": "garden/seeds", "show": "1"}).ok
+    alice.goto("/tasks?list=mine&view=open&group=none")
+    expect(name).to_have_class(re.compile(r"\btask-assignee-former\b"))
 
 
 @pytest.mark.task_dialog

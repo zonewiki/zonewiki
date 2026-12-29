@@ -393,14 +393,22 @@ func (tk *Tasks) SetTabs(user access.Asker, s tasksyntax.TabSet, was, tabs []tas
 // ids first to last. It is the view's own (their registry's "order"): a list's order (Task.SortOrder) is the list's,
 // for everyone who looks at it, and what one ranks in My tasks, across
 // lists, moves nothing there. Until they rank something it is the order
-// a view over several spaces shows their tasks in (OpenOrder).
+// a view over several spaces shows their tasks in (OpenOrder). Under it all
+// stand the unassigned tasks they show there (SetMineUnassignedOp) and gave
+// no place.
 func (tk *Tasks) MineOrder(user access.Asker) []string {
-	return tasksyntax.MineOrderOf(tk.mineRegistry(user), tk.TaskFiles.Open(user), tk.MineFilter(user, tk.TaskLists(user)), tk.SpaceOrder(user))
+	return slices.Concat(tk.mineOrderParts(user))
+}
+
+// mineOrderParts: MineOrder in its two parts (tasksyntax.MineOrderOf).
+func (tk *Tasks) mineOrderParts(user access.Asker) (order, unplaced []string) {
+	return tasksyntax.MineOrderOf(tk.mineRegistry(user), tk.TaskFiles.Open(user), tk.MineFilter(user, tk.TaskLists(user)), tk.NoOnes, tk.SpaceOrder(user))
 }
 
 // ReorderMine changes the manual order of user's My tasks by the moves that
 // moves gives for the order as it is (tasksyntax.MineOrderOf: a task not yet placed
-// there is placed where it is shown, first), in a commit by user: no task
+// there is placed where it is shown, first, an unassigned one only where the
+// move needs it, tasksyntax.MineOrderMoved), in a commit by user: no task
 // is written, and no list's order changes. The moves are given, and move,
 // only what user sees; they are made in the whole order
 // (tasksyntax.MineOrderToSave), so a task a limited connection wasn't given,
@@ -415,19 +423,19 @@ func (tk *Tasks) ReorderMine(user access.Asker, message commitwords.Subject, mov
 	// not seen, and keeps its place.
 	open, in := tk.TaskFiles.Open(user), tk.MineFilter(user, tk.TaskLists(user))
 	return tk.changeRegistry(user, tk.InboxOwner(user), message, func(reg *taskfiles.Registry) error {
-		shown := tasksyntax.MineOrderOf(reg, open, in, tk.SpaceOrder(user))
+		order, unplaced := tasksyntax.MineOrderOf(reg, open, in, tk.NoOnes, tk.SpaceOrder(user))
+		shown := slices.Concat(order, unplaced)
 		made, err := moves(slices.Clone(shown))
 		if err != nil {
 			return err
 		}
-		made = movesByID(open, made)
+		made = tasksyntax.MovesAmong(shown, movesByID(open, made))
 		closed := map[string]bool{} // as of now, under the lock: what is let go is closed
 		_, done := tk.taskRecords(user)
 		for _, d := range done {
 			closed[d.task.ID] = true
 		}
-		order := tasksyntax.MineOrderToSave(reg, shown, closed)
-		reg.Order, reg.OrderSet = tasksyntax.MoveIDs(order, tasksyntax.MovesAmong(shown, made)), true
+		reg.Order, reg.OrderSet = tasksyntax.MineOrderMoved(tasksyntax.MineOrderToSave(reg, order, closed), unplaced, made), true
 		return nil
 	})
 }

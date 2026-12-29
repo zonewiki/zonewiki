@@ -204,8 +204,11 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
   // By person the section says who has it (not of a former assignee, whose
   // task is under Unassigned).
   const sectionSays = st.activeView === 'plan' && st.cut === 'person' && !formerAssignee;
-  // In My tasks every shared task is yours: its card doesn't say so.
-  const assigneeDisplay = !assignee || sectionSays || (app.initMine && assignee === people.me) ? ''
+  // In My tasks a task is yours unless its card says otherwise: yours don't
+  // say so, one no one has does (a list's unassigned tasks, where you show them).
+  const saysNoOne = app.initMine && !assignee && !task.private;
+  const assigneeDisplay = saysNoOne ? html`<span class="task-assignee task-assignee-none" title="No one has this task">Unassigned</span>`
+    : !assignee || sectionSays || (app.initMine && assignee === people.me && !formerAssignee) ? ''
     : html`<span class="task-assignee${assignee === people.me ? ' task-assignee-me' : ''}${formerAssignee ? ' task-assignee-former' : ''}" title="${
         leftList ? `Assigned to ${assignee}, who doesn’t ${unseen ? 'see' : 'write in'} this list anymore: it counts as no one’s`
           : formerAssignee ? `Was assigned to ${assignee}, who can no longer be given tasks`

@@ -218,56 +218,61 @@ const UpdatesScope = "|updates"
 // (their tabs' names and limits are their tabs').
 var MineSettingKeys = []string{"view", "group"}
 
-// MineOrderOf: My tasks' order as reg keeps it, of the open tasks open,
-// those of them in My tasks (in) that have no place in it on top, newest
-// first: a task given to the user, a capture, until they place it
-// (TasksCore.byOpenOrder shows them so, and placeUnplaced places a list's).
-// Before anything is ranked there it is the spaces' order (OpenOrder, the
+// MineOrderOf: My tasks' order as reg keeps it, of the open tasks open, in
+// two parts, shown one after the other. order: those with a place in it, and
+// on top, newest first, those of My tasks (in) without: a task given to the
+// user, a capture, until they place it (TasksCore.byOpenOrder shows them so,
+// and placeUnplaced places a list's). unplaced: those without a place that
+// are in My tasks only because the user shows their list's unassigned tasks
+// there (noOnes: no one has them), newest first.
+// Before anything is ranked there, order is the spaces' order (OpenOrder, the
 // made spaces in the order spaces names them), each space's tasks in its
-// own. What is closed or gone is not in it.
-func MineOrderOf(reg *taskfiles.Registry, open []*taskmodel.Task, in func(*taskmodel.Task) bool, spaces []string) []string {
-	var order []string
+// own. What is closed or gone is not in it. The browser's rule is minePlace
+// in public/tasks-core.js; both run through go/testdata/mineorder_cases.json.
+func MineOrderOf(reg *taskfiles.Registry, open []*taskmodel.Task, in, noOnes func(*taskmodel.Task) bool, spaces []string) (order, unplaced []string) {
+	newest := func(a, b *taskmodel.Task) int { return strings.Compare(b.CreatedAt, a.CreatedAt) }
+	rule := OpenOrder(spaces)
+	var ranked []string
 	placed := map[string]bool{}
 	if reg.OrderSet {
+		rule = newest
 		isOpen := make(map[string]bool, len(open))
 		for _, t := range open {
 			isOpen[t.ID] = true
 		}
 		for _, id := range reg.Order {
 			if isOpen[id] && !placed[id] {
-				order, placed[id] = append(order, id), true
+				ranked, placed[id] = append(ranked, id), true
 			}
 		}
-	} else {
-		var ranked []*taskmodel.Task
-		for _, t := range open {
-			if in(t) {
-				ranked = append(ranked, t)
-			}
-		}
-		slices.Reverse(ranked) // as the views do: of two made at one moment, the later in the file first
-		slices.SortStableFunc(ranked, OpenOrder(spaces))
-		for _, t := range ranked {
-			order, placed[t.ID] = append(order, t.ID), true
-		}
 	}
-	var unplaced []*taskmodel.Task
-	for _, t := range open {
-		if in(t) && !placed[t.ID] {
-			unplaced = append(unplaced, t)
+	var own, free []*taskmodel.Task
+	for _, t := range slices.Backward(open) { // as the views do: of two made at one moment, the later in the file first
+		if placed[t.ID] || !in(t) {
+			continue
+		}
+		if noOnes(t) {
+			free = append(free, t)
+		} else {
+			own = append(own, t)
 		}
 	}
-	slices.Reverse(unplaced)
-	slices.SortStableFunc(unplaced, func(a, b *taskmodel.Task) int { return strings.Compare(b.CreatedAt, a.CreatedAt) })
-	ids := make([]string, 0, len(unplaced)+len(order))
-	for _, t := range unplaced {
-		ids = append(ids, t.ID)
+	slices.SortStableFunc(own, rule)
+	slices.SortStableFunc(free, newest)
+	order = make([]string, 0, len(own)+len(ranked))
+	for _, t := range own {
+		order, placed[t.ID] = append(order, t.ID), true
 	}
-	return append(ids, order...)
+	for _, t := range free {
+		if !placed[t.ID] { // not another owner's task of one id: they have one place
+			unplaced, placed[t.ID] = append(unplaced, t.ID), true
+		}
+	}
+	return append(order, ranked...), unplaced
 }
 
 // MineOrderToSave: the whole of My tasks' order, for a write: shown, the
-// order as who moves sees it (MineOrderOf), and the ids of reg's order that
+// order as who moves sees it (MineOrderOf's order), and the ids of reg's order that
 // aren't in it, each where it stands there: a task that isn't seen now (its
 // space closed or not given to the connection, its file unreadable) keeps
 // its place.
@@ -293,6 +298,22 @@ func MineOrderToSave(reg *taskfiles.Registry, shown []string, closed map[string]
 		}
 	}
 	return order
+}
+
+// MineOrderMoved: what a move in My tasks saves: order (MineOrderToSave) and
+// the unplaced tasks shown under it (MineOrderOf), after moves. An unplaced
+// one gets a place only where it needs one: moved itself, or above a task
+// that was put there; those below the last such task stay without, as none of
+// them has to stay above anything. (TasksCore.withoutUnplaced)
+func MineOrderMoved(order, unplaced []string, moves []TaskMove) []string {
+	order = MoveIDs(slices.Concat(order, unplaced), moves)
+	for i := len(order) - 1; i >= 0; i-- {
+		moved := slices.ContainsFunc(moves, func(m TaskMove) bool { return m.ID == order[i] })
+		if moved || !slices.Contains(unplaced, order[i]) {
+			return order[:i+1]
+		}
+	}
+	return order[:0]
 }
 
 // MovesAmong: moves as one who is shown the ids shown can make them: of

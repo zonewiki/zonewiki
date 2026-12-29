@@ -2466,6 +2466,7 @@ It counts for a list that is yours (a private one); a shared list's tasks are in
 It is yours alone, a choice per list, and off until you make it: the list's settings and everyone else's My tasks stay as they are.
 It adds the tasks no one has, those the list's "N unassigned" counts (a former assignee's too: `AssigneeGone`), never one that is someone else's: a task somebody takes leaves your My tasks, one you take stays.
 They are in it as your own are: in its counts and on the Tasks links, in My order, in the export, `list=mine` of the API and the morning's mail.
+**Each says "Unassigned"** on its card, where a name would stand (On the card in `docs/spec/users.md`), and in My order they are under what you ranked until you place them (My tasks' own order).
 Offered to who has My tasks, on a shared list whose space isn't archived (`OffersMineUnassigned`; nobody is given tasks there, so all would count as no one's); a private list and the Inbox have none, their tasks are yours already.
 
 It is kept as pins are, in your registry (`mine_unassigned`, the lists' addresses), and follows a list's rename, move and delete with them.
@@ -2485,6 +2486,10 @@ The screen says which order you are in: in My tasks the Order menu's first entry
 
 A task new to My tasks (one just given to you, a capture) is at the top, newest first, until you place it, whatever its place in its list; your next move places it there for good.
 Until you rank something in My tasks it is the shared order of your tasks, so nothing moves on the day.
+**A task no one has, there because you show its list's unassigned ones, is at the bottom**, newest first, below what you ranked, also before you ranked anything: a long backlog doesn't push your own tasks down.
+Dragged to a place it keeps it, whoever has it then.
+One you take that has no place is on top, as any new one (in the shared order, if you ranked nothing yet; the open page has it on top until it is loaded again).
+A move gives these tasks a place only where it needs one: the moved one, and those left above a task put down among them (so at the bottom, all of them); those below it stay without.
 A task that is closed or gone is in no order.
 
 **A task you don't see just now keeps its place**: one of a space that is closed, one whose file can't be read, one a connection limited to some spaces wasn't given.
@@ -2500,7 +2505,8 @@ How it works: the order is kept as task ids in your registry (`"order"`; `MineOr
 The moves are a list's (`{id, after, before}`): each moved task goes right after the one named `after`, else right before `before`, else first, in the order the server has (`moveIDs`), so a view that is stale on one device doesn't put its old order back.
 A move writes the whole order (`MineOrderToSave` in `go/internal/tasksyntax/tasklists.go`): an id leaves it only when who moves sees that its task is closed, never because it wasn't read; that of a deleted task stays, and shows nothing (that no space has it, a closed private one too, only a read of every space's files would tell).
 A registry of yours that can't be read refuses the move, and nothing is written.
-The view lays the order over its own copies of the tasks (`own`, `setOwnOrder` in `tasks.js`: a task's place in it stands for its `sort_order` there; a task not in it has none there, so it is on top, newest first), so the list, Today and the Plan board's sections work in My tasks as everywhere; it comes with the page's tasks (`"order"` in `tasksInitial`) and with `GET /api/tasks?with=order`, as the view shows it.
+The view lays the order over its own copies of the tasks (`own`, `setOwnOrder` in `tasks.js`: a task's place in it stands for its `sort_order` there; a task not in it has none there, so it is on top, newest first, or, no one's, at the bottom: `TasksCore.minePlace`), so the list, Today and the Plan board's sections work in My tasks as everywhere; it comes with the page's tasks (`"order"` in `tasksInitial`) and with `GET /api/tasks?with=order`, as the view shows it but for the unassigned tasks without a place, which the browser puts under it (`MineOrderNamed`).
+One table of cases runs through the server's rule and the browser's, and what a move saves (`go/testdata/mineorder_cases.json`; `MineOrderOf`, `MineOrderMoved`; `minePlace`, `withoutUnplaced`).
 A connection that wasn't given your private tasks can't change it: it is kept with them.
 
 #### One rule in server and browser

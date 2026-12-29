@@ -213,8 +213,14 @@ def test_a_shared_list_says_how_many_of_its_tasks_no_one_has(alice):
 
 def test_a_shared_lists_unassigned_tasks_can_be_in_my_tasks(alice):
     """The list's ⋯ menu puts its unassigned tasks in her My tasks: they show
-    there and count, until someone else has them; one she takes stays."""
+    there and count, until someone else has them; one she takes stays.
+    They say that no one has them, and are under what she ranked; one she
+    takes is hers, on top, and says so no more."""
     today = date.today().isoformat()
+    ranked = [new(alice, title, list="team", assignee="alice")["id"] for title in ("First", "Second")]
+    own_order = lambda: alice.request.get("/api/tasks?with=order").json()["order"]
+    moved = alice.request.post("/api/tasks/reorder", data={"mine": True, "moves": [{"id": ranked[0], "after": None, "before": ranked[1]}]})
+    assert moved.ok and own_order() == ranked
     for title in ("Free one", "Free two"):
         new(alice, title, list="team", due_date=today)
     alice.goto("/tasks?list=mine&view=open&group=none")
@@ -228,7 +234,22 @@ def test_a_shared_lists_unassigned_tasks_can_be_in_my_tasks(alice):
     expect(badge).to_have_text("2")
     alice.goto("/tasks?list=mine&view=open&group=none")
     expect(alice.locator(".tasks-mine-line")).to_have_text("Your own tasks, what is assigned to you, and what is unassigned in team.")
-    expect(alice.locator(".task-item")).to_have_count(2)
+    titles = alice.locator(".task-item .task-title")
+    expect(titles).to_have_text(["First", "Second", "Free two", "Free one"])
+    marks = alice.locator(".task-item .task-assignee")
+    expect(marks).to_have_text(["Unassigned", "Unassigned"])
+    expect(card(alice, "Free one").locator(".task-assignee")).to_be_visible()
+    # A move among her own gives those below no place.
+    card(alice, "Second").locator(".task-title").click()
+    alice.keyboard.press("Control+Shift+ArrowUp")
+    expect(titles).to_have_text(["Second", "First", "Free two", "Free one"])
+    wait_until(alice, lambda: own_order() == ranked[::-1])
+    # The whole word shows, in the narrowest wide row (beside the sidebar) and on a phone.
+    for width in (800, 390):
+        alice.set_viewport_size({"width": width, "height": 800})
+        expect(marks.first).to_be_visible()
+        assert marks.first.evaluate("el => el.scrollWidth <= el.clientWidth"), width
+    alice.set_viewport_size({"width": 1280, "height": 800})
     # bob takes one: it is gone from her view, and from the count.
     alice.request.put(f"/api/tasks/{task(alice, 'Free one')['id']}", data={"assignee": "bob"})
     alice.reload()
@@ -242,6 +263,11 @@ def test_a_shared_lists_unassigned_tasks_can_be_in_my_tasks(alice):
         alice.locator(".bulk-assign-modal .bulk-list-row", has_text=f"@{who}").click()
         wait_for(alice, "Free two", assignee=who)
         expect(card(alice, "Free two")).to_have_count(1 if who == "alice" else 0)
+        if who == "alice":   # hers now: on top, at once and as the server has it, with no word of who has it
+            for _ in range(2):
+                expect(titles).to_have_text(["Free two", "Second", "First"])
+                expect(marks).to_have_count(0)
+                alice.reload()
     expect(alice.get_by_text("1 task assigned to bob")).to_be_visible()
     # Hidden again, no line of it.
     alice.goto("/tasks?list=team")

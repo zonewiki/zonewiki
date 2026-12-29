@@ -115,9 +115,12 @@ func hasOwner(tasks []*access.Task, owner access.Owner) bool {
 	return false
 }
 
-// MineOrderNamed: MineOrder by the names the tasks are shown under.
+// MineOrderNamed: MineOrder by the names the tasks are shown under, for the
+// browser: without the unassigned tasks that have no place, which it shows
+// under it itself (TasksCore.minePlace), so one the user takes goes on top.
 func (tk *Tasks) MineOrderNamed(user access.Asker, names TaskNames) []string {
-	return names.each(tk.MineOrder(user))
+	order, _ := tk.mineOrderParts(user)
+	return names.each(order)
 }
 
 // TaskLinkNamed: TaskLink to the copy names calls t.

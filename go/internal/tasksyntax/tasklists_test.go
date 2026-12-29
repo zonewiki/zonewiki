@@ -186,6 +186,58 @@ func TestSourceScope(t *testing.T) {
 	}
 }
 
+// My tasks' order, and what a move in it saves, case by case: the cases the
+// browser's rule runs through too (TasksCore.minePlace, withoutUnplaced;
+// tests/test_tasks_core.py). anna asks; every task is in her My tasks.
+func TestMineOrderCases(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile("../../testdata/mineorder_cases.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases []struct {
+		Name  string
+		Saved []string // null: nothing is ranked
+		Tasks []struct {
+			ID, Assignee string
+			Private      bool
+			CreatedAt    string   `json:"created_at"`
+			SortOrder    *float64 `json:"sort_order"`
+		}
+		Want, Shown, Saves []string
+		Moved              string
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil || len(cases) == 0 {
+		t.Fatalf("the cases: %v", err)
+	}
+	for _, c := range cases {
+		var open []*taskmodel.Task
+		for _, x := range c.Tasks {
+			task := &taskmodel.Task{ID: x.ID, Assignee: x.Assignee, CreatedAt: x.CreatedAt, SortOrder: x.SortOrder, Owner: taskmodel.SharedOwner()}
+			if x.Private {
+				task.Owner = taskmodel.UserOwner("anna")
+			}
+			open = append(open, task)
+		}
+		reg := &taskfiles.Registry{Order: c.Saved, OrderSet: c.Saved != nil}
+		noOnes := func(t *taskmodel.Task) bool { return !t.Private() && t.Assignee != "anna" }
+		order, unplaced := MineOrderOf(reg, open, func(*taskmodel.Task) bool { return true }, noOnes, nil)
+		if got := slices.Concat(order, unplaced); !slices.Equal(got, c.Want) {
+			t.Errorf("%s: %q, want %q", c.Name, got, c.Want)
+		}
+		if c.Moved == "" {
+			continue
+		}
+		move := TaskMove{ID: c.Moved}
+		if i := slices.Index(c.Shown, c.Moved); i > 0 {
+			move.After = c.Shown[i-1]
+		}
+		if got := MineOrderMoved(MineOrderToSave(reg, order, nil), unplaced, []TaskMove{move}); !slices.Equal(got, c.Saves) {
+			t.Errorf("%s: saves %q, want %q", c.Name, got, c.Saves)
+		}
+	}
+}
+
 // The order to save: what is shown, a new task on top, and each id of the
 // saved order that isn't shown at its place there, but for one known to be
 // closed; one shown is open, whatever a closed copy says.
