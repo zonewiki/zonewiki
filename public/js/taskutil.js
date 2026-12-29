@@ -160,13 +160,12 @@ export function attachTagAc(input, { word, suggest, accept, onEnter, prefix = '#
   const place = () => under(input.closest('.chip-input') || input);
   function show() {
     const w = document.activeElement === input ? word() : null;
-    list.show((w ? suggest(w) : []).map(tag => ({ value: tag, label: prefix + tag })), place);
+    list.show((w ? suggest(w) : []).map(tag => ({ value: tag, label: prefix + tag })), w && prefix + w.partial, place);
   }
   // Capture phase: runs before the field's own key handlers, which must not
   // see a key the list used (Enter submitting, Esc closing the dialog).
-  // Shift+Tab goes back a field and leaves what is typed as it is.
   input.addEventListener('keydown', e => {
-    if ((e.key === 'Tab' && e.shiftKey) || !list.key(e)) return;
+    if (!list.key(e)) return;
     e.stopImmediatePropagation();
     if (e.key === 'Enter') onEnter?.();
   }, true);

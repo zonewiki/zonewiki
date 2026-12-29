@@ -97,7 +97,7 @@ function openBulkTagModal(ids, removing = false) {
       }
       // Adding: any tag in use, but not one every selected task has already.
       const have = new Set([...chips.words(), ...rows.filter(r => states[r.tag] === 'all').map(r => r.tag)]
-        .map(t => t.toLowerCase()));
+        .map(t => t.toLowerCase()).filter(t => t !== w.partial.toLowerCase()));
       const counts = tagCounts(st.tasks);
       for (const tag of Object.keys(counts)) if (have.has(tag.toLowerCase())) delete counts[tag];
       return rankTags(w.partial, counts);

@@ -271,13 +271,14 @@ export function textCoords(el, offsets) {
   return coords;
 }
 
-// One option of the list: item, with its id; onPick(its value) on a click.
+// One option of the list: item (its label text or nodes), with its id;
+// onPick(its value) on a click.
 function optionOf(item, id, onPick) {
   const o = document.createElement('div');
   o.className = 'wikilink-ac-item';
   o.id = id;
   o.setAttribute('role', 'option');
-  o.textContent = item.label;
+  o.append(item.label);
   if (item.meta) {
     const meta = document.createElement('span');
     meta.className = 'wikilink-ac-meta';
@@ -319,9 +320,10 @@ export function under(el) {
 let listboxes = 0;
 
 // Every list of what is offered for what is typed (the editors', the link
-// dialog's, tags and people of the task app, the name fields): a listbox of items ({ value, label, meta }), each an option with an id;
-// owner (the field typed in) names the one selected in
-// aria-activedescendant. onPick(value) on a click or a key. inline: shown in
+// dialog's, tags and people of the task app, the name fields): a listbox of
+// items ({ value, label, meta }), each an option with an id; owner (the
+// field typed in) names the one selected in aria-activedescendant.
+// onPick(value) on a click or a key. inline: shown in
 // place (in the link dialog), else floating at the line rectOf() gives,
 // placed again when anything scrolls or what is visible changes (a phone's
 // keyboard).
@@ -334,10 +336,11 @@ export function completionListbox(owner, { onPick, label = 'Suggestions', inline
   el.tabIndex = -1;   // a box that scrolls is a Tab stop otherwise
   el.addEventListener('mousedown', e => e.preventDefault());   // the field keeps the focus
   if (inline) Object.assign(el.style, { position: 'static', boxShadow: 'none', maxWidth: 'none' });
-  // moved: the selection was moved by the arrows, so it is kept while
-  // listed; else each update selects the first match (a narrower query's),
-  // or show's `first`: -1 for none, so Enter and Tab aren't the list's.
-  let items = [], index = 0, rectOf = null, moved = false;
+  // moved: the selection was moved by the arrows, so it is kept while the
+  // text typed (show's) stays the same and it is listed; else the first match
+  // is selected, or none where nothing is typed: Enter and Tab aren't the
+  // list's then.
+  let items = [], index = 0, rectOf = null, moved = false, text = '';
   const combo = owner.getAttribute('role') === 'combobox';
 
   function select(i) {
@@ -351,11 +354,17 @@ export function completionListbox(owner, { onPick, label = 'Suggestions', inline
     el.children[i].scrollIntoView({ block: 'nearest' });
   }
 
-  function show(next, rectFn, first = 0) {
+  function pick(value) {
+    moved = false;
+    onPick(value);
+  }
+
+  function show(next, typed, rectFn) {
     if (!next.length) { hide(); return; }
-    const keep = moved ? items[index]?.value : undefined;
+    const keep = moved && typed === text ? items[index]?.value : undefined;
+    text = typed;
     items = next;
-    el.replaceChildren(...items.map((m, i) => optionOf(m, `${id}-${i}`, onPick)));
+    el.replaceChildren(...items.map((m, i) => optionOf(m, `${id}-${i}`, pick)));
     // Over a modal dialog only what is in it shows.
     if (!el.isConnected) (inline ? owner.after(el) : (owner.closest('dialog') || document.body).append(el));
     owner.setAttribute('aria-controls', id);
@@ -363,10 +372,9 @@ export function completionListbox(owner, { onPick, label = 'Suggestions', inline
     if (rectFn && !rectOf) follow(true);
     rectOf = rectFn;
     place();
-    // A choice the list no longer holds is no choice: the first match then.
     const kept = items.findIndex(m => m.value === keep);
-    if (kept < 0) moved = false;
-    select(kept < 0 ? first : kept);
+    moved = kept >= 0;
+    select(moved ? kept : typed ? 0 : -1);
   }
 
   function follow(on) {
@@ -392,20 +400,21 @@ export function completionListbox(owner, { onPick, label = 'Suggestions', inline
 
   // A keydown while it is open: the arrows move, Enter picks (Tab too, but
   // in place, where it goes on to the next field), Esc closes it and no
-  // more. Whether the key was the list's; an input method's never is.
+  // more. Whether the key was the list's; an input method's never is, nor
+  // Shift+Tab, which goes back a field and leaves what is typed.
   function key(e) {
-    if (!el.isConnected || composing(e)) return false;
+    if (!el.isConnected || composing(e) || (e.key === 'Tab' && e.shiftKey)) return false;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       moved = true;
       select((e.key === 'ArrowDown' ? index + 1 : Math.max(index, 0) - 1 + items.length) % items.length);
-    } else if (index >= 0 && (e.key === 'Enter' || (e.key === 'Tab' && !inline))) onPick(items[index].value);
+    } else if (index >= 0 && (e.key === 'Enter' || (e.key === 'Tab' && !inline))) pick(items[index].value);
     else if (e.key === 'Escape') hide();
     else return false;
     e.preventDefault();
     return true;
   }
 
-  return { show, hide, key, get open() { return el.isConnected; } };
+  return { show, hide, key, get open() { return el.isConnected; }, get marked() { return items[index]?.value; } };
 }
 
 // Attach link completion to a textarea or input. Keys: ↑/↓ move, Enter or
@@ -469,7 +478,7 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
       : kind === 'wikilink' ? newPageOffers(q, pageMatches(q, where()), where())
       : pageMatches(q, where()).map(rel => ({ value: rel, label: pageLabel(rel) }));
     // Closed by a tap in the text: not again for the same completion.
-    if (matches.length && dismissed !== anchor()) { dismissed = null; list.show(matches, caretLine); } else list.hide();
+    if (matches.length && dismissed !== anchor()) { dismissed = null; list.show(matches, kind + q, caretLine); } else list.hide();
   }
 
   // `:tada:` typed out (the closing colon just now): replace it with 🎉.

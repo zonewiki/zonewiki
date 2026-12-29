@@ -1122,7 +1122,7 @@ def test_visual_completion_of_people_emoji_and_tasks(page, wiki):
 def test_visual_completion_selects_the_first_match_as_the_query_narrows(page, wiki):
     """Typed at a person's pace, each letter narrows the list and selects
     its first match: ":smil" selects 😃, the "e" of ":smile" 😄, which Enter
-    puts in. A selection moved by the arrows stays while it is listed."""
+    puts in. So it does after the arrows moved the selection."""
     visual_links_open(page, wiki)
     box = page.get_by_role("textbox", name="Page text")
     options = page.get_by_role("listbox", name="Suggestions").get_by_role("option")
@@ -1135,34 +1135,13 @@ def test_visual_completion_selects_the_first_match_as_the_query_narrows(page, wi
     expect(options.first).to_contain_text("😄")
     expect(selected).to_contain_text("😄")
     page.keyboard.press("ArrowDown")
-    moved = selected.text_content()
-    page.keyboard.type("y", delay=150)   # a letter more and back: the one moved to stays
+    expect(options.nth(1)).to_have_attribute("aria-selected", "true")
+    page.keyboard.type("y", delay=150)   # a letter more and back: the first again
     page.keyboard.press("Backspace")
-    expect(options.first).to_contain_text("😄")
-    expect(selected).to_have_text(moved)
+    expect(selected).to_contain_text("😄")
     page.keyboard.press("Enter")
     assert box.get_attribute("aria-activedescendant") is None
-    assert moved.split()[0] in visual_text(page)
-
-
-def test_visual_completion_drops_an_arrow_choice_that_leaves_the_list(page, wiki):
-    """A choice moved to by the arrows that a letter drops from the list
-    is no choice any more: the letters after it select their first match.
-    ":bo" ArrowDown is 🦴, the "w" of ":bow" drops it; the "i" of ":bowi"
-    selects its first match, not the 🙇 the "w" selected."""
-    visual_links_open(page, wiki)
-    listbox = page.get_by_role("listbox", name="Suggestions")
-    options, selected = listbox.get_by_role("option"), listbox.locator("[aria-selected=true]")
-    page.keyboard.type(" :bo", delay=150)
-    expect(options.nth(1)).to_contain_text("🦴")
-    page.keyboard.press("ArrowDown")
-    expect(selected).to_contain_text("🦴")
-    page.keyboard.type("w", delay=150)
-    expect(options.first).to_contain_text("bow")
-    page.wait_for_timeout(300)
-    page.keyboard.type("i", delay=150)
-    expect(options.first).to_contain_text("\u200d♂")
-    expect(selected).to_have_text(options.first.text_content())
+    assert "😄" in visual_text(page)
 
 
 def test_visual_completion_waits_for_a_composition_to_end(page, wiki):

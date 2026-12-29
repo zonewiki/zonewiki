@@ -44,7 +44,8 @@ function editTags() {
 const editTagAc = editTagsInput && attachTagAc(editTagsInput, {
   word: () => tagWordOf(editTagsInput),
   suggest: w => {
-    const committed = editChips.words().map(t => t.toLowerCase());
+    // Not one there already, but typed whole it comes first, and adds nothing.
+    const committed = editChips.words().map(t => t.toLowerCase()).filter(t => t !== w.partial.toLowerCase());
     const counts = tagCounts(st.tasks);
     for (const tag of Object.keys(counts)) if (committed.includes(tag.toLowerCase())) delete counts[tag];
     return rankTags(w.partial, counts);

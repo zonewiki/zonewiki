@@ -794,7 +794,8 @@ So `MemberOf`, a group made of groups and the Users tab's Groups field hold for 
 
 Names are chosen, not typed blind (`js/namepick.js`): **People**, **Owners**, **Who else is in it** and an admin's group fields are pills, one per name, with × to take one out.
 Typing offers the users (or groups) there are that start with what is typed, then those that hold it;
-the list is the completions' (`completionListbox`, Wikilink autocomplete in `docs/spec/editor.md`): Enter, Tab or a click picks the one marked and stays in the field, a comma the first, ↑/↓ move, Escape closes the list and not the dialog.
+the list is the completions' (`completionListbox`, Wikilink autocomplete in `docs/spec/editor.md`): Enter, Tab or a comma picks the one marked, a click the one clicked, and the field keeps the focus; ↑/↓ move, Shift+Tab goes back without picking, Escape closes the list, or takes the line below away, and not the dialog.
+A name typed whole comes first, one already chosen too: it adds nobody.
 While nothing is typed all are offered and none is marked, so Enter sends the form and Tab goes on. Backspace in an empty box takes the last pill out, and a pasted list becomes pills.
 What names nobody stays in the box, marked (at once where no name holds it), and the form isn't sent with it: a line in the box says why ("No user called x: choose one of the names offered.", `.pick-wrong`), since the browser stops such a form itself and not every phone's shows a reason.
 A name still in the box when the form is sent (a phone's button takes no focus, so the box wasn't left) is taken first, before the form's other handlers read the field.

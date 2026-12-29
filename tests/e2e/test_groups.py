@@ -481,15 +481,17 @@ def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypa
     isn't sent with it, Backspace takes the last pill out, a pasted list
     becomes pills; an admin's Everyone in offers groups, not the group
     itself."""
-    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2"), "carol": ("pw", "t3")})
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2"), "caro": ("pw", "t4"), "carol": ("pw", "t3")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin", "groups": "dev"}, "bob": {"groups": "design"}})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     page.goto("/groups")
     page.locator(".settings-new > summary").click()
     form = page.locator(".groups-new").first
     field = form.get_by_role("combobox", name="Who else is in it")
+    people = form.locator('input[name="people"]')
+    marked = page.get_by_role("option", selected=True)
     field.fill("x")
-    expect(form.locator(".pick-wrong")).to_contain_text("No user called x")
+    expect(form.get_by_role("status")).to_contain_text("No user called x")   # politely: said at each letter
     field.press("Enter")
     expect(field).to_have_attribute("aria-invalid", "")
     form.get_by_label("The group's name").fill("apollo")
@@ -504,12 +506,47 @@ def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypa
     field.fill("")
     field.press("Backspace")                               # the last pill goes
     expect(form.locator(".pick-pill")).to_have_count(1)
-    expect(page.get_by_role("option")).to_have_text(["alice", "carol"])   # who is not chosen yet, none marked
-    expect(page.get_by_role("option", selected=True)).to_have_count(0)
+    expect(page.get_by_role("option")).to_have_text(["alice", "caro", "carol"])   # who is not chosen yet, none marked
+    expect(marked).to_have_count(0)
+    # The mark follows the text: each letter marks the first match again, the
+    # arrows' choice is Enter's and a comma's while the text is the same.
+    field.press_sequentially("car")
+    field.press("ArrowDown")
+    expect(marked).to_have_text("carol")
+    field.press_sequentially("o")
+    expect(marked).to_have_text("caro")
+    field.press("ArrowDown")
+    field.press_sequentially(",")
+    expect(people).to_have_value("bob, carol")
+    field.press("Backspace")
+    # With nothing typed any more, or after a pick, none is marked.
+    field.press_sequentially("c")
+    field.press("ArrowDown")
+    field.press("Backspace")
+    expect(marked).to_have_count(0)
+    field.press("ArrowDown")
+    field.press("ArrowDown")
+    expect(marked).to_have_text("caro")
+    page.get_by_role("option", name="alice").click()
+    expect(people).to_have_value("bob, alice")
+    expect(marked).to_have_count(0)
+    field.press("Backspace")
+    # A name typed whole that is chosen already adds nobody, not carol.
+    for _ in range(2):
+        field.press_sequentially("caro")
+        field.press("Enter")
+        expect(people).to_have_value("bob, caro")
+        expect(field).to_have_value("")
+    field.press("Backspace")
+    field.press_sequentially("car")
+    field.press("Shift+Tab")                               # back a field, nobody picked
+    expect(field).not_to_be_focused()
+    expect(people).to_have_value("bob")
+    field.fill("")
     field.press("ArrowUp")                                 # from none marked, the last
     field.press("Enter")
     expect(form.locator(".pick-pill")).to_have_count(2)
-    assert form.locator('input[name="people"]').input_value() == "bob, carol"
+    expect(people).to_have_value("bob, carol")
     form.get_by_role("button", name="Make the group").click()
     expect(page.locator(".users-done")).to_contain_text("Made the group apollo.")   # back on Groups
     wait_ready(page)   # a new page: its pickers take focus once its code runs
@@ -522,6 +559,7 @@ def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypa
         assert typing.evaluate("e => getComputedStyle(e).borderTopStyle") == "none"
     everyone.focus()
     expect(page.get_by_role("option")).to_have_text(["apollo", "design"])
+    expect(page.get_by_role("option").locator("svg")).to_have_count(2)      # a group's sign, as on its pill
     everyone.fill("des")
     everyone.press("Tab")
     expect(row.locator('form[action="/groups/includes"] .pick-pill')).to_have_attribute("data-name", "design")

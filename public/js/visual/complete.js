@@ -131,7 +131,7 @@ export const zoneCompletion = Extension.create({
           const c = completionAt(textBefore(editor.state.doc.resolve(props.range.to)), where);
           const items = c ? itemsFor(c, where, recheck) : [];
           current = c && items.length ? { kind: c.kind, range: props.range, items } : null;
-          if (current) list.show(items, () => props?.clientRect?.() || (current && editor.view.coordsAtPos(current.range.from)));
+          if (current) list.show(items, c.text, () => props?.clientRect?.() || (current && editor.view.coordsAtPos(current.range.from)));
           else list.hide();
         };
         return {

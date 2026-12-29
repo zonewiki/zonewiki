@@ -113,7 +113,7 @@ export function linkDialog(editor, where) {
     // Sharing mode: no list of pages before two letters are typed (as completion).
     if (!q || linkHref(q) || (sharingOn() && q.length < 2)) { list.hide(); return; }
     const items = newPageOffers(q, pageMatches(q, where), where);
-    list.show(items);
+    list.show(items, q);
   }
 
   // A page picked: the field holds it, the label goes on (a new page's

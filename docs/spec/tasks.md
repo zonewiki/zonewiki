@@ -1025,7 +1025,7 @@ In the Tags field Enter with no suggestion open makes the typed tag a chip inste
 Leaving the field (Tab, a tap elsewhere) makes the typed tag a chip too (its `change` event).
 On a phone the keyboard's action key is an Enter there (`enterkeyhint="enter"`), as on a desktop:
 Chrome on Android makes it Next in a form, which moves to the next field without a key event, so a typed tag stayed text.
-The dropdown hangs under the whole box.
+The list hangs under the whole box.
 
 #### Tag completion
 

@@ -12,7 +12,7 @@
 // name that is none.
 
 import { completionListbox, under } from './completion.js';
-import { html, putHtml } from './html.js';
+import { html, htmlNodes, putHtml } from './html.js';
 import { ICONS } from './icons.js';
 
 for (const field of document.querySelectorAll('input[data-pick]')) setup(field);
@@ -51,7 +51,7 @@ function setup(field) {
   field.removeAttribute('list');
   const wrong = document.createElement('span');
   wrong.className = 'pick-wrong';
-  wrong.setAttribute('role', 'alert');
+  wrong.setAttribute('role', 'status');   // no alert: it changes with each letter
   wrong.hidden = true;
   box.append(pills, input, wrong);
   field.after(box);
@@ -110,20 +110,15 @@ function setup(field) {
 
   const typedName = () => input.value.trim().replace(/^@/, '').toLowerCase();
 
-  // The names to offer: those not chosen that start with what is typed, then
-  // those that hold it; all of them for nothing typed.
-  function matches() {
-    const typed = typedName(), left = all.filter(n => !chosen.includes(n));
-    return [...left.filter(n => n.startsWith(typed)), ...left.filter(n => !n.startsWith(typed) && n.includes(typed))].slice(0, 8);
-  }
-
-  // None is marked while nothing is typed, so Enter sends the form. What no
-  // name holds is said at once.
+  // Offers the name typed whole (chosen already too: it adds nobody), then
+  // those not chosen that start with what is typed, then those that hold it;
+  // all of them for nothing typed. What no name holds is said at once.
   function offer() {
-    const typed = typedName();
+    const typed = typedName(), rank = n => n === typed ? 0 : n.startsWith(typed) ? 1 : 2;
     if (typed && !all.some(n => n.includes(typed))) mark(true);
-    const shown = document.activeElement === input ? matches() : [];
-    list.show(shown.map(name => ({ value: name, label: name })), () => under(box), typed ? 0 : -1);
+    const shown = document.activeElement !== input ? []
+      : all.filter(n => n === typed || n.includes(typed) && !chosen.includes(n)).sort((a, b) => rank(a) - rank(b)).slice(0, 8);
+    list.show(shown.map(name => ({ value: name, label: htmlNodes(shownName(name)) })), typed, () => under(box));
   }
 
   // Typed text that names nobody is marked, and keeps the form from going;
@@ -137,28 +132,27 @@ function setup(field) {
     wrong.hidden = !bad;
   }
 
-  // What is typed becomes a pill when it names one exactly, or with
-  // orFirst the first name offered for it; true if something was picked.
-  function take(orFirst) {
-    const typed = typedName();
-    const name = all.includes(typed) ? typed : typed && orFirst && matches()[0];
-    if (name) pick(name);
-    return !!name;
+  // What is typed becomes a pill when it names one exactly; whether it did.
+  function take() {
+    const typed = typedName(), named = all.includes(typed);
+    if (named) pick(typed);
+    return named;
   }
 
   input.addEventListener('focus', offer);
   input.addEventListener('input', () => {
     mark(false);
     if (/[,\s]/.test(input.value)) {
-      // A comma or space ends a name: one typed takes the first choice;
-      // several pasted are each taken when they name one, and what names
-      // nobody stays.
+      // A comma or space ends a name: one typed takes the one marked, as
+      // Enter does; several pasted are each taken when they name one, and
+      // what names nobody stays.
       const parts = input.value.split(/[,\s]+/);
       const rest = parts.pop();
       const words = parts.filter(Boolean);
       if (words.length === 1 && !rest) {
         input.value = words[0];
-        if (!take(true)) mark(true);
+        offer();
+        if (list.marked) pick(list.marked); else mark(true);
         return;
       }
       const bad = [];
@@ -178,7 +172,11 @@ function setup(field) {
     if (list.key(e)) e.stopImmediatePropagation();
     else if (e.key === 'Enter' && input.value.trim()) {   // a name first; with none typed Enter sends the form
       e.preventDefault();
-      if (!take(false)) mark(true);
+      if (!take()) mark(true);
+    } else if (e.key === 'Escape' && !wrong.hidden) {   // the line goes, not the dialog
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      mark(false);
     } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !list.open) {
       e.preventDefault();
       offer();
@@ -186,7 +184,7 @@ function setup(field) {
   }, true);
   input.addEventListener('blur', () => {
     list.hide();
-    if (input.value.trim() && !take(false)) mark(true);
+    if (input.value.trim() && !take()) mark(true);
   });
   // Sent with a name still in the box (a phone's button takes no focus, so
   // the box wasn't left): one that names somebody is taken first, and what
@@ -194,7 +192,7 @@ function setup(field) {
   // handlers (capture), which read the field: Tell… looks whether anybody
   // is named.
   field.form?.addEventListener('submit', e => {
-    if (input.value.trim() && !take(false)) {
+    if (input.value.trim() && !take()) {
       mark(true);
       e.preventDefault();
       input.reportValidity();

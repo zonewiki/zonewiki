@@ -515,6 +515,10 @@ def test_filter_tab_completes_to_best_match(page, wiki):
     expect(filter_chips(page)).to_have_text(["#work"])
     expect(field).to_have_value("")
     expect(field).to_be_focused()
+    field.press_sequentially("#work")        # the chip's own, typed whole: not #workshop
+    field.press("Tab")
+    expect(field).to_have_value("")
+    expect(filter_chips(page)).to_have_text(["#work"])
 
 
 def test_exact_match_comes_first(page, wiki):
@@ -569,11 +573,17 @@ def test_tags_complete_with_or_without_a_hash(page, wiki):
     tags.fill("")
     tags.press_sequentially("#")
     expect(page.locator(".wikilink-ac-item").first).to_have_text("#work")   # the most used
-    tags.press_sequentially("wo")
+    tags.press_sequentially("w")
+    tags.press("ArrowDown")                  # the next letter marks the first again
+    tags.press_sequentially("o")
     expect(page.locator(".wikilink-ac-item")).to_have_text(plain)
     tags.press("Enter")
     expect(tag_chips(page)).to_have_text(["#work"])
     expect(tags).to_have_value("")
+    tags.press_sequentially("work")          # there already: not #workshop
+    tags.press("Enter")
+    expect(tags).to_have_value("")
+    expect(tag_chips(page)).to_have_text(["#work"])
     tags.press_sequentially("#brandnew")     # no such tag yet: Enter makes it, without the #
     tags.press("Enter")
     expect(tag_chips(page)).to_have_text(["#work", "#brandnew"])
@@ -584,6 +594,12 @@ def test_tags_complete_with_or_without_a_hash(page, wiki):
     inp = page.locator("#bulk-tag-input")
     inp.press_sequentially("#woo")
     expect(page.locator(".wikilink-ac-item").first).to_have_text("#wood")
+    inp.fill("")
+    for _ in range(2):
+        inp.press_sequentially("work")
+        inp.press("Tab")
+        expect(inp).to_have_value("")
+        expect(page.locator("dialog[open] .tag-chip-label")).to_have_text(["#work"])
 
 
 def test_title_shorthand_tag_is_suggested(page, wiki):
