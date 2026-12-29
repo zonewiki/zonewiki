@@ -57,12 +57,19 @@ func TestTheViewOfAnHTMLUploadIsForWhoGetsTheUpload(t *testing.T) {
 	t.Parallel()
 	wk, ask := partWiki(t)
 	text := "<h1>Sales</h1>"
+	const ofTask = "/uploads/_tasks/" + taskCopyID
+	for _, folder := range []string{layouttest.Space("dev"), layouttest.Own("alice")} {
+		tasks := `[{"id":"` + taskCopyID + `","title":"T","created_at":"2026-01-01T00:00:00Z"}]`
+		wikitest.ByHand(t, wk, layouttest.TasksFile(folder), &tasks)
+		wikitest.ByHand(t, wk, layouttest.TaskUpload(folder, taskCopyID, "a report.html"), &text)
+	}
 	for _, folder := range []string{layouttest.Main, layouttest.Space("dev"), layouttest.Own("alice")} {
 		for _, name := range []string{"a report.html", "note.txt"} {
 			wikitest.ByHand(t, wk, layouttest.Uploads(folder, name), &text)
 		}
 	}
-	for path, forBob := range map[string]bool{"/uploads/main/a%20report.html": true, "/uploads/dev/a%20report.html": true, "/uploads/~alice/a%20report.html": false} {
+	for path, forBob := range map[string]bool{"/uploads/main/a%20report.html": true, "/uploads/dev/a%20report.html": true, "/uploads/~alice/a%20report.html": false,
+		ofTask + "@dev/a%20report.html": true, ofTask + "@~/alice/home/a%20report.html": false} {
 		code, body := ask("alice", "GET", "/view"+path, nil, nil)
 		wikitest.ExpectIn(t, body, `<iframe src="`+path+`" title="a report.html" width="100%" sandbox="allow-scripts" referrerpolicy="same-origin">`)
 		if code != http.StatusOK || strings.Contains(body, "<script") {
@@ -73,7 +80,7 @@ func TestTheViewOfAnHTMLUploadIsForWhoGetsTheUpload(t *testing.T) {
 		}
 	}
 	_, none := ask("bob", "GET", "/view/uploads/~alice/a%20report.html", nil, nil)
-	for _, path := range []string{"/uploads/main/note.txt", "/uploads/main/none.html", "/uploads/none/a%20report.html", "/page/main/index", "/"} {
+	for _, path := range []string{ofTask + "@main/a%20report.html", "/uploads/main/note.txt", "/uploads/main/none.html", "/uploads/none/a%20report.html", "/page/main/index", "/"} {
 		if code, body := ask("alice", "GET", "/view"+path, nil, nil); code != http.StatusNotFound || body != none {
 			t.Errorf("%s: %d %.80q", path, code, body)
 		}

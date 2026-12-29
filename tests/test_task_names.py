@@ -327,6 +327,18 @@ def test_an_upload_names_its_task_as_it_was_when_the_file_was_added(tmp_path, he
         out = [tasksSent, next === null, said.some(w => w.includes('can’t be told'))];""", stubs) == [sent, held == ["a"], held == ["a"]]
 
 
+def test_a_text_is_rendered_as_its_own_copys_by_the_space_the_page_knows(tmp_path):
+    """The page may not know yet that another space has the id: by the id alone
+    the server would take the first copy, and its files (renderTexts)."""
+    stubs = {name: text for name, text in TASK_STUBS.items() if name != "tasktexts.js"}
+    assert page_user_run(tmp_path, SCREEN + """
+        const { renderTexts, textOf } = await js('tasktexts.js');
+        reply = (path, opts) => { const said = JSON.parse(opts.body); out = [said.note_tasks, said.comment_tasks];
+          return Response.json({ notes: said.notes, comments: said.comments, keys: said.notes.map(() => []) }); };
+        const texts = [{ id: 'a', space: 'ops' }, { id: 'b@dev', space: 'dev' }, { id: 'c', space: '~/alice/home' }, { id: 'd' }, {}].map(t => textOf(t, 'x'));
+        await renderTexts({ notes: texts, comments: texts.slice(0, 1) });""", stubs) == [["a@ops", "b@dev", "c@~/alice/home", "d", ""], ["a@ops"]]
+
+
 def test_a_comment_is_taken_in_under_the_new_name_and_only_of_its_task(tmp_path):
     """Answered as the other copy's, it stays in the field, which has the name now."""
     taken, stays, again = page_user_run(tmp_path, """

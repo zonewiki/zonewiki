@@ -148,3 +148,45 @@ func TestAnUploadGoesToTheTaskItNamesOrNone(t *testing.T) {
 		{"frank", uploadForID}: "ops", {"frank", free}: none, {"frank", "new " + free}: none, {"alice", claimed}: unread,
 	})
 }
+
+// A ticket names the task of the place chosen for its file, also when that
+// task has moved since: spent, it is refused, never sent after the task to its
+// new space. An id whose files wait stays as it is, whatever space its task is
+// then made in; one a task has is no waiting one, though it was claimed.
+func TestATicketNamesTheTaskOfThePlaceChosen(t *testing.T) {
+	cn := uploadForWiki(t)
+	const claimed, moved = "0a1b2c3d-0000-4000-8000-0000000000c2", "0a1b2c3d-0000-4000-8000-0000000000c3"
+	alice := access.AsUser("alice")
+	if !cn.ClaimUnsaved(alice, claimed) || !cn.ClaimUnsaved(alice, moved) {
+		t.Fatal("no claim")
+	}
+	task := func(id string) string {
+		return `[{"id":"` + id + `","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`
+	}
+	for _, c := range []struct{ ref, want, spent string }{
+		{moved, moved + "@dev", "No such task"},
+		{moved + "@dev", moved + "@dev", "No such task"},
+		{claimed, claimed, ""},
+	} {
+		uploadForTasks(t, cn, "dev", task(moved)) // by hand: the claim stays
+		uploadForTasks(t, cn, "ops", "[]")
+		p, err := cn.TaskUploadPlace(alice, c.ref, false)
+		if err != nil {
+			t.Fatalf("%s: %v", c.ref, err)
+		}
+		uploadForTasks(t, cn, "dev", "[]")
+		uploadForTasks(t, cn, "ops", task(moved))
+		name := cn.TaskUploadName(alice, c.ref, p)
+		if name != c.want {
+			t.Errorf("%s: the ticket names %s, want %s", c.ref, name, c.want)
+		}
+		spent, err := cn.TaskUploadPlace(alice, name, false)
+		said := ""
+		if pe, ok := refusal.RefusalOf(err); ok {
+			said = pe.Text()
+		}
+		if said != c.spent || c.spent == "" && spent != p {
+			t.Errorf("%s, spent as %s: %+v, %q, want %q", c.ref, name, spent, said, c.spent)
+		}
+	}
+}

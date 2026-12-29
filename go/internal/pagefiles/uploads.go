@@ -71,8 +71,8 @@ func PageUploadURLIn(p place.Place, page, file string) string {
 // (place.UploadsPrefix), built from the place alone: /uploads/main/<file>
 // for the main space and the wiki's guide (whose uploads are the main
 // space's, UploadPlace), /uploads/dev/<file>, /uploads/~alice/<file>,
-// /uploads/~alice/journal/<file>, a task's /uploads/_tasks/<id>/<file>;
-// percent-encoded as UploadURL. "" for no one's, which keeps none.
+// /uploads/~alice/journal/<file>, a task's
+// /uploads/_tasks/<id>%40<space>/<file>; percent-encoded as UploadURL. "" for no one's, which keeps none.
 func UploadAddressURL(p place.Place, file string) string {
 	if p.WikiGuide() {
 		p = place.Everyone()

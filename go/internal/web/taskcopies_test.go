@@ -300,9 +300,12 @@ func TestEachReaderGetsTheFileOfTheTaskTheySee(t *testing.T) {
 		}
 	}
 	if !storetest.KeptWhole() {
+		// Of one size and one time: only the folder tells the two files apart.
 		old := time.Now().Add(-2 * time.Hour)
-		if err := os.Chtimes(filepath.Join(wk.Store.Cfg.Data, rel("ops", "scan.txt")), old, old); err != nil {
-			t.Fatal(err)
+		for _, space := range []string{"dev", "ops"} {
+			if err := os.Chtimes(filepath.Join(wk.Store.Cfg.Data, rel(space, "scan.txt")), old, old); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	for _, at := range []string{byID + "/scan.txt", "/_tasks/files/" + taskCopyID + "/_assets/scan.txt"} {

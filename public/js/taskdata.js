@@ -528,8 +528,9 @@ const held = () => [...st.tasks, ...st.ticked.values(), app.lastOpening().task];
 /** @param {string} id @returns {Task|null} */
 const heldTask = id => held().find(t => t?.id === id) || null;
 // The name to send for a task the page holds or held, asked right before each
-// request, never kept: a list may be read anew, and its names be others, while
-// a dialog or an undo waits. Its name in the list; gone from there while another
+// request and not kept, as a list may be read anew, and its names be others, while
+// a dialog or an undo waits (an upload alone keeps it for all it sends: uploadTask
+// in js/tasknotes.js). Its name in the list; gone from there while another
 // space has its id, its full one, which reaches that copy or none. null, and
 // said so, where its space isn't known: the server would take the first of that
 // id, so nothing is to be sent.

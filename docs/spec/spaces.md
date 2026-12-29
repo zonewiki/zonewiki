@@ -431,7 +431,7 @@ The change stops after it, so no old copy goes while its new one may.
 A last part that can't be synced or looked at is in place, not committed: nothing rests on it, and the answer is "saved, but not committed".
 
 A copied task has the id of the one at the old place, and the two are two tasks: one changed, closed or deleted leaves the other as it is.
-Who sees both sees each with its space in its id (`<id>@<space>`, Two tasks of one id in `docs/spec/tasks.md`), and so says which is meant; by the id alone it is the first, but a delete is refused.
+Who sees both sees each with its space in its id (`<id>@<space>`, Two tasks of one id in `docs/spec/tasks.md`), and so says which is meant; by the id alone it is the first, but a delete and an upload are refused.
 To be rid of one copy, take its files away on the host (the list's folder in `_tasks/lists/`, and only its entry out of `lists.json`, which holds the space's other lists).
 Neither commit is undone alone, which would leave the page in both spaces or in neither: Changes offers no **Undo** on either, and an undo asked of one is refused by its trailer ("rename it back instead"; What can be undone in `docs/spec/rendering.md`).
 **A move, and a list's delete, that stopped answers one thing at every door** (`InBoth` in `go/internal/taskfiles/inboth.go`): what is in both places, why, and what to do. It is a refusal (409; an assistant's tool error), never "saved":

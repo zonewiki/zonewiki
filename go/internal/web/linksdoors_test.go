@@ -17,11 +17,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/branchlocktest"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
@@ -271,7 +273,7 @@ func (d *linksDoors) notes(user string, notes, ids []string) []string {
 // A task's notes through the doors (renderNotes via apiRenderNotes)
 // resolve from the task's owner's space, as the server looks it up from
 // the id: a shared task's [[x]] is main's x, alice's private task's [[d]]
-// her own d. Bob, who doesn't see her task,
+// her own d; the same by the id with its space, of which there is one. Bob, who doesn't see her task,
 // gets that note from no space: its bare link is its label alone.
 func TestLinksDoorsNotesResolveFromTheirTaskOnSQLiteToo(t *testing.T) {
 	t.Parallel()
@@ -282,7 +284,14 @@ func TestLinksDoorsNotesResolveFromTheirTaskOnSQLiteToo(t *testing.T) {
 		mine = wikitest.NewTask(ph, t, d.wk, "alice", "Mine", true)
 	})
 	texts, ids := []string{"[[x]]", "[[d]]"}, []string{team.ID, mine.ID}
+	for i, folder := range []string{layouttest.Main, layouttest.Own("alice")} {
+		wikitest.ByHand(t, d.wk, layouttest.TaskUpload(folder, ids[i], "scan.png"), new(string))
+		texts[i] += " ![s](/_tasks/files/" + ids[i] + "/_assets/scan.png)"
+	}
 	got := d.notes("alice", texts, ids)
+	if named := d.notes("alice", texts, []string{team.ID + "@main", mine.ID + "@~/alice/home"}); !slices.Equal(named, got) {
+		t.Errorf("asked for with their spaces, as the page does:\n%q\nby their ids:\n%q", named, got)
+	}
 	if want := d.expand(`href="/page{main/x}"`); !strings.Contains(got[0], want) {
 		t.Errorf("alice's shared note: %s, want %s", got[0], want)
 	}

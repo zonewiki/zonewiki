@@ -96,17 +96,16 @@ func (sh *Shared) TaskUploadPlace(user access.Asker, ref string, isNew bool) (pl
 // TaskUploadName: the name by which an upload ticket keeps the task that
 // TaskUploadPlace found at p by ref: that task's with its space
 // (place.TaskRefText), which means it alone also when another of its id is
-// there once the ticket is spent. For an id no task has yet, whose files wait,
-// ref: the task may be made in any space.
+// there once the ticket is spent. Taken from p, never by another look at the
+// tasks: one that moved since keeps the name it was chosen by, which then
+// reaches none. An id whose files wait in user's own space for a new task
+// (OwnUnsaved) stays ref: the task may be made in any space.
 func (sh *Shared) TaskUploadName(user access.Asker, ref string, p place.Place) string {
 	id := place.ParseTaskRef(ref).ID
-	copies, _ := sh.TaskCopies(user, id)
-	for _, o := range copies {
-		if place.PlaceOfTask(id, o) == p {
-			return place.TaskRefText(id, o)
-		}
+	if p.Copy == taskmodel.UserOwner(user.Name) && sh.OwnUnsaved(user, id) {
+		return ref
 	}
-	return ref
+	return place.TaskRefText(id, p.Copy)
 }
 
 // UploadFor: the place and file an address of an upload means to user
