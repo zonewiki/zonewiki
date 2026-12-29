@@ -1303,14 +1303,14 @@ STOOD = f"someone else's commit {SHA} stood on the branch, or beside it, and isn
 
 
 # What a start says that found the branch an older whole one, as it removes the saved note (sayLeft in go/internal/store/commitsaved.go).
-WITHOUT = (f"Zonewiki: a power cut broke the history in /w/main; commits given up: 2: {SHA} {THIRD}; Zonewiki made them, and the branch no longer has them, "
-           "by the cut or as somebody took them off it\n")
+WITHOUT = (f"Zonewiki: commits of Zonewiki's in /w/main are on no branch or other ref; commits given up: 2: {SHA} {THIRD}; "
+           "a power cut took them off the branch, or somebody did by hand\n")
 
 
 def test_design_a_commit_given_up_before_lies_beside():
-    def met(reason=STOOD, line=((OTHER, 1),), o1=True, k=6, brought=(), gave_up=(), closes=OTHER, start=3, how=SAFE, said=2, heads={}):
+    def met(reason=STOOD, line=((OTHER, 1),), o1=True, k=6, brought=(), gave_up=(), closes=OTHER, start=3, how=SAFE, said=2, heads={}, line_of=None):
         ledger = judged_ledger((SAFE, 1, start, [], {"name": "start"}), (how, 4, 5, [], {"sha": SHA}), written={4: ("q.md", '{"made":"%s"}' % closes)})
-        ledger.brought, ledger.gave_up = Brought(given_up=set(brought)), [(said, "main", GaveUp("/w/main", FROM, set(gave_up)))]
+        ledger.brought, ledger.gave_up = Brought(given_up=set(brought)), [(said, "main", its) for its in (gave_up_in(line_of) if line_of else [GaveUp("/w/main", FROM, set(gave_up))])]
         return limits.given_up_beside(reason, ledger, k, heads, list(line), o1)
 
     assert met(brought=[SHA]) and met(gave_up=[SHA]) and met(closes=SHA)
@@ -1322,6 +1322,11 @@ def test_design_a_commit_given_up_before_lies_beside():
     assert not met(**{**there, "said": 4})                              # it said so only later
     for heads in ({"main": THIRD}, {"main": ""}, {"dev": FROM}, {}):    # the cut took the branch it wrote
         assert not met(**{**there, "heads": heads})
+    window = {"start": 5, "k": 3}                                       # the start said it, and wasn't answered at the cut
+    assert met(**window, line_of=WITHOUT) and met(**window, line_of=WITHOUT, said=3) and not met(**window, line_of=WITHOUT, said=4)
+    back = f"Zonewiki: a power cut broke the history in /w/main: refs/heads/m went back from a torn file to {FROM}, its newest whole commit; commits given up: 1: {SHA}; the files\n"
+    assert not met(**window, line_of=back) and not met(**window, line_of=back.replace("went back from", "went from"), heads={"main": FROM})
+    assert met(**window, line_of=back, heads={"main": FROM})
     for its in ({"closes": SHA}, {"brought": [SHA]}, {"gave_up": [SHA]}):
         assert not met(**its, line=[(SHA, 2), (OTHER, 1)])              # the branch has it, or has it again
     for its in ({"brought": [SHA]}, {"gave_up": [SHA]}, {"closes": SHA}):
@@ -1337,7 +1342,7 @@ def test_the_commits_a_start_gave_up_are_read_from_its_line():
     assert gave_up_in(line.replace("went back from", "went from") % (FROM, f"commits given up: 1: {SHA}"))[0].to == ""        # words not known
     by_hand = f"commits given up: 2: {SHA} {OTHER}; the files are as they were; not noted as Zonewiki's: {SHA}: if somebody committed that by hand, its changes"
     assert given_up_in(line % (FROM, by_hand)) == {OTHER}       # maybe a person's
-    assert gave_up_in(WITHOUT) == [GaveUp("/w/main", "", {SHA, THIRD})]
+    assert gave_up_in(WITHOUT) == [GaveUp("/w/main", "", {SHA, THIRD}, synced=True)]
     assert given_up_in(line % (FROM, "commits given up: at most 1") + line % (FROM, f"left out: {SHA}") + f"commits given up: 1: {SHA}\n") == set()
 
 

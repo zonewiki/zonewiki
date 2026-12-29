@@ -323,23 +323,25 @@ class Brought:
                        **{key: named(key) for key in NAMED})
 
 
-_GAVE_UP = re.compile(r"a power cut broke the history in ([^\n]*?)(?:: \S+ went back from [^\n;]* to ([0-9a-f]+), its newest whole commit)?"
+_GAVE_UP = re.compile(r"(?:a power cut broke the history|commits of Zonewiki's) in ([^\n]*?)"
+                      r"(?:: \S+ went back from [^\n;]* to ([0-9a-f]+), its newest whole commit|( are on no branch or other ref))?"
                       r"; commits given up: [a-z ]*\d+: ([0-9a-f ]+)([^\n]*)")
 
 
 @dataclass(frozen=True)
 class GaveUp:
-    """What a start's line on a history it mended says."""
+    """What a start's line says on a history it mended, or found without commits of its own."""
     repo: str
     to: str             # the commit the branch went back to; "": in words not known here
     commits: set[str]   # those it names as given up, but for those that, by the same line, may be a person's
+    synced: bool = False    # the branch they aren't on was on disk before the line (sayLeft in go/internal/store/commitsaved.go)
 
 
 def gave_up_in(log: str) -> list[GaveUp]:
     out = []
-    for repo, to, commits, rest in _GAVE_UP.findall(log):
+    for repo, to, off, commits, rest in _GAVE_UP.findall(log):
         others = re.search(r"; not noted as Zonewiki's: ([0-9a-f ]+)", rest)
-        out.append(GaveUp(repo, to, set(commits.split()) - set(others[1].split() if others else [])))
+        out.append(GaveUp(repo, to, set(commits.split()) - set(others[1].split() if others else []), bool(off)))
     return out
 
 
@@ -498,10 +500,11 @@ class Ledger:
         """The commits a start named as given up before op k, in the run or an
         epoch before it. One not answered by then counts only for a space whose
         branch, in what the cut left (heads: each space's), is where the start
-        said it went back to: the cut may have taken that write."""
+        said it went back to: the cut may have taken that write. Not so where the
+        branch was on disk before the start said it (synced)."""
         started = max((self.answered[i] for i, m in enumerate(self.marks) if m["name"] == "start" and self.is_answered(i, k)), default=-1)
         return set(self.brought.given_up if self.brought else ()).union(*(its.commits for at, space, its in self.gave_up
-                                                                               if at <= started or at <= k and its.to and heads.get(space) == its.to))
+                                                                               if at <= started or at <= k and (its.synced or its.to and heads.get(space) == its.to)))
 
     def hand_on(self, k: int, there: dict[Thing, list[str]], killed: bool, opened: dict, held: dict, names: dict | None = None,
                 uploads: dict | None = None, lain: dict | None = None, texts: dict | None = None) -> Brought:

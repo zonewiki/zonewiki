@@ -384,11 +384,11 @@ func LookForMade(git Git, lines []SavedLine) error {
 	return nil
 }
 
-// LeftBehind: the commits lines name that aren't in the history of HEAD in
-// root's repository, the oldest first: a cut left the branch at an older one,
-// or somebody took them off it. Git is asked (LookForMade) only where the
-// lines don't lead from HEAD to the first one by themselves; an error where
-// it can't say.
+// LeftBehind: the commits lines name that neither HEAD nor any ref of root's
+// repository leads to, the oldest first: a cut left the branch at an older
+// one, or somebody took them off it. Git is asked only where the lines don't
+// lead from HEAD to the first one by themselves; an error where it can't say,
+// as where a ref is broken: that one may have had them.
 func LeftBehind(git Git, root string, lines []SavedLine) (ids []string, err error) {
 	at, leads := headID(filepath.Join(root, ".git")), true
 	for _, l := range slices.Backward(lines) {
@@ -399,11 +399,12 @@ func LeftBehind(git Git, root string, lines []SavedLine) (ids []string, err erro
 	if leads {
 		return nil, nil
 	}
-	if err := LookForMade(git, lines); err != nil {
+	on, err := lineOf("HEAD", func(args ...string) (gitrepo.Result, error) { return git.RunGit(append(args, "--all")...), nil })
+	if err != nil {
 		return nil, err
 	}
 	for _, l := range lines {
-		if l.Made != "" && !l.There {
+		if l.Made != "" && !on[l.Made] {
 			ids = append(ids, l.Made)
 		}
 	}

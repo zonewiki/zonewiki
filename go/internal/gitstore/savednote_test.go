@@ -870,7 +870,7 @@ func TestLieAsSaved(t *testing.T) {
 }
 
 // A line's commit is there where HEAD reaches it, not where its object is;
-// where git can't say, it is an error. LeftBehind names those that aren't, and
+// where git can't say, it is an error. LeftBehind names those on no ref, and
 // asks no git where the lines lead from HEAD to the first.
 func TestLookForMade(t *testing.T) {
 	st, _, _ := savedNoteStore(t)
@@ -881,12 +881,15 @@ func TestLookForMade(t *testing.T) {
 	}
 	git := st.opts.Git
 	lines := append(savedNoteLines(t, st), SavedLine{}, SavedLine{Closed: true})
+	last := lines[2].Made
 	if ids, err := LeftBehind(nil, st.root, lines); err != nil || len(ids) != 0 {
 		t.Errorf("none is left behind, and named are %q, %v", ids, err)
 	}
 	syncNamesGit(t, st, "update-ref", "HEAD", "HEAD~1")
-	if ids, err := LeftBehind(git, st.root, lines); err != nil || !slices.Equal(ids, []string{lines[2].Made}) {
-		t.Errorf("left behind is %s, and named are %q, %v", lines[2].Made, ids, err)
+	for _, lines := range [][]SavedLine{lines, {lines[2], lines[0], lines[1]}} { // the second: saved again since
+		if ids, err := LeftBehind(git, st.root, lines); err != nil || !slices.Equal(ids, []string{last}) {
+			t.Errorf("left behind is %s, and named are %q, %v", last, ids, err)
+		}
 	}
 	if err := LookForMade(git, lines); err != nil {
 		t.Fatal(err)
@@ -898,7 +901,6 @@ func TestLookForMade(t *testing.T) {
 	if fmt.Sprint(there) != "[true true false false false]" {
 		t.Errorf("there: %v", there)
 	}
-	last := lines[2].Made
 	for _, c := range []struct {
 		name string
 		do   func()
@@ -913,6 +915,9 @@ func TestLookForMade(t *testing.T) {
 		c.do()
 		if err := LookForMade(git, lines); err != nil || !lines[0].There || !lines[1].There || lines[2].There != c.want {
 			t.Errorf("%s: there %v %v %v, %v", c.name, lines[0].There, lines[1].There, lines[2].There, err)
+		}
+		if ids, err := LeftBehind(git, st.root, lines); err != nil || len(ids) != 0 {
+			t.Errorf("%s: named as left behind are %q, %v", c.name, ids, err)
 		}
 	}
 	syncNamesGit(t, st, "commit-graph", "write", "--reachable")

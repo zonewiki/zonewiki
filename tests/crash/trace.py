@@ -64,8 +64,8 @@ def command(log: Path) -> list[str]:
             "-e", "trace=" + ",".join("?" + c for c in calls), "--inject=copy_file_range:error=ENOSYS", "-o", str(log)]
 
 
-# How a server's line on a history it mended begins, as strace prints it.
-_MENDED = b'"' + "".join(f"\\x{b:02x}" for b in b"Zonewiki: a power cut broke the history in ").encode()
+# How a server's lines on a history it mended, or found without commits of its own, begin, as strace prints them.
+_MENDED = tuple(b'"' + "".join(f"\\x{b:02x}" for b in words).encode() for words in (b"Zonewiki: a power cut broke the history in ", b"Zonewiki: commits of Zonewiki's in "))
 
 # Lines to calls.
 

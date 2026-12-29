@@ -490,8 +490,9 @@ def test_a_trace_is_read_with_each_process_in_its_folder():
     assert [op.kind for op in got.log.ops] == ["name", "name", "write", "sync", "name", "name"]
 
 
-def test_what_a_server_said_of_a_history_it_mended_is_read_with_its_moment():
-    line = "Zonewiki: a power cut broke the history in /w/main: refs/heads/m went back from a to b\n"
+@pytest.mark.parametrize("line", ["Zonewiki: a power cut broke the history in /w/main: refs/heads/m went back from a to b\n",
+                                  "Zonewiki: commits of Zonewiki's in /w/main are on no branch or other ref; commits given up: 1: a\n"])
+def test_what_a_server_said_of_a_history_it_mended_is_read_with_its_moment(line):
     write = lambda said, pid=1, got="= 9": f'{pid} write(2<‹/x/server.log›>, "‹{said}›", 9) {got}'
     calls = ('1 mkdir("‹/w/d›", 0777) = 0', write("Zonewiki: up\n"), write(line), '1 mkdir("‹/w/e›", 0777) = 0', write(line, got="<unfinished ...>"),
              '1 +++ killed by SIGKILL +++')

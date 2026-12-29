@@ -55,7 +55,7 @@ func (st *Store) CommitSaved() {
 			err = r.commitSaved(reads[i])
 		}
 		if err != nil {
-			oplog.Logf("git: what was saved in %s before a power cut may not all be committed (%v): the next start looks again", r.dir(), err)
+			oplog.Logf("git: what was saved in %s before a power cut may not all be committed, or not all its lost commits named (%v): the next start looks again", r.dir(), err)
 			failed = append(failed, r.key)
 		}
 	}
@@ -113,7 +113,7 @@ func (r *repo) readSaved() (read savedRead, err error) {
 // then its saved note removed, its commits left behind named (sayLeft). The .git is synced where nothing was
 // committed too: a run stopped here may have made the commit. The note
 // stays, with an error, while a file is held back, or is still not as
-// committed after that. Where read has files to commit they are asked for
+// committed after that, or git can't tell what to name. Where read has files to commit they are asked for
 // again: other stores' commits went before, and a person may have changed
 // one by hand meanwhile.
 func (r *repo) commitSaved(read savedRead) (err error) {
@@ -145,23 +145,26 @@ func (r *repo) commitSaved(read savedRead) (err error) {
 	if err := r.gitRepo().SyncWhole(); err != nil {
 		return err
 	}
-	r.sayLeft(lines)
+	if err := r.sayLeft(lines); err != nil { // .git is on disk: the hunt counts on it (GaveUp.synced)
+		return err
+	}
 	return gitstore.DropSaved(r.dir())
 }
 
-// sayLeft: the log names the commits of lines that aren't in the history, the
-// note being all that says they are Zonewiki's: after another cut a start may
-// take one for a person's, and leave the history to the admin. In the words
-// of a way back (gitrepo's goBack). Where git can't say, it names none.
-func (r *repo) sayLeft(lines []gitstore.SavedLine) {
+// sayLeft: the log names the commits of lines that are on no branch, the note
+// being all that says they are Zonewiki's: after another cut a start may take
+// one for a person's, and leave the history to the admin. An error where git
+// can't say which: the note is to stay.
+func (r *repo) sayLeft(lines []gitstore.SavedLine) error {
 	left, err := gitstore.LeftBehind(r, r.dir(), lines)
-	switch {
-	case err != nil:
-		oplog.Logf("git: can't tell whether commits of Zonewiki's in %s are no longer in its history: %v", r.dir(), err)
-	case len(left) > 0:
-		oplog.Logf("a power cut broke the history in %s; commits given up: %d: %s; Zonewiki made them, and the branch no longer has them, by the cut or as somebody took them off it",
+	if err != nil {
+		return fmt.Errorf("the saved note is kept, as git can't tell which of its commits are on a branch: %w", err)
+	}
+	if len(left) > 0 {
+		oplog.Logf("commits of Zonewiki's in %s are on no branch or other ref; commits given up: %d: %s; a power cut took them off the branch, or somebody did by hand",
 			r.dir(), len(left), strings.Join(left, " "))
 	}
+	return nil
 }
 
 // lostFiles: a store's files whose commit a power cut took.

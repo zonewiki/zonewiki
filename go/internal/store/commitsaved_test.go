@@ -215,8 +215,7 @@ func TestCommitSavedBesideALogsLock(t *testing.T) {
 }
 
 // A history that is whole but older than the last saves gets their texts
-// too, and the log names the commits it hasn't got, not those it has; none
-// where git can't say. A start whose stores the mark names reads no note.
+// too, and the log names the commits it hasn't got, not those it has. A start whose stores the mark names reads no note.
 func TestCommitSavedInAnOldHistory(t *testing.T) {
 	m := newMendStart(t)
 	m.commitSavedStart()
@@ -238,27 +237,32 @@ func TestCommitSavedInAnOldHistory(t *testing.T) {
 	if entry, status := m.commitSavedEntries("dev", base); entry != commitSavedSays+" A a.md" || status != "" {
 		t.Errorf("committed %q, left %q, log %s", entry, status, log)
 	}
-	if want := "a power cut broke the history in " + filepath.Join(m.Cfg.Data, "dev") + "; commits given up: 2: " + left + ";"; !strings.Contains(log, want) || m.commitSavedNoted("dev") {
+	if want := "commits of Zonewiki's in " + filepath.Join(m.Cfg.Data, "dev") + " are on no branch or other ref; commits given up: 2: " + left + ";"; !strings.Contains(log, want) || m.commitSavedNoted("dev") {
 		t.Errorf("the log doesn't say %q, or the note is there: %s", want, log)
 	}
 
-	// Nothing to commit any more, only a commit taken off the branch.
-	for _, silent := range []bool{false, true} {
-		m.commitSavedLand(routedText("dev/a.md", fmt.Sprintf("silent %v\n", silent)))
-		off := m.head("dev")
-		storeGit(t, m.Store, "dev", "reset", "--hard", "HEAD~1")
-		if silent {
-			m.write(filepath.Join(m.bin, "git"), "#!/bin/sh\ncase \"$*\" in *rev-list*) exit 128;; esac\nexec "+m.bin+"/git.was \"$@\"\n")
-		} else if err := os.Link(filepath.Join(m.bin, "git"), filepath.Join(m.bin, "git.was")); err != nil {
-			t.Fatal(err)
+	// Nothing to commit any more, only a commit taken off the branch. A broken
+	// ref may have had it: the note stays till git can tell, and saves go on.
+	m.commitSavedLand(routedText("dev/a.md", "off\n"))
+	left = m.head("dev")
+	storeGit(t, m.Store, "dev", "reset", "--hard", "HEAD~1")
+	m.write(m.path("dev", "refs/heads/broken"), "")
+	if err := os.Remove(m.StatePath(bootedName)); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		log = m.commitSavedStart()
+		if strings.Contains(log, "given up") || !strings.Contains(log, "refs/heads/broken") || !m.commitSavedNoted("dev") || m.whole() != "[plans]" {
+			t.Errorf("a broken ref: the note there %v, the mark names %s, log %s", m.commitSavedNoted("dev"), m.whole(), log)
 		}
-		if err := errors.Join(os.Chmod(filepath.Join(m.bin, "git"), 0o755), os.Remove(m.StatePath(bootedName))); err != nil {
-			t.Fatal(err)
-		}
-		log := m.commitSavedStart()
-		if strings.Contains(log, "commits given up: 1: "+off+";") == silent || strings.Contains(log, "given up") == silent || strings.Contains(log, "can't tell whether") != silent || m.commitSavedNoted("dev") {
-			t.Errorf("git silent %v, %s left: the note there %v, log %s", silent, off, m.commitSavedNoted("dev"), log)
-		}
+		m.commitSavedLand(routedText("dev/a.md", "since "+m.head("dev")+"\n"))
+	}
+	if err := os.Remove(m.path("dev", "refs/heads/broken")); err != nil {
+		t.Fatal(err)
+	}
+	log = m.commitSavedStart()
+	if !strings.Contains(log, "commits given up: 1: "+left+";") || m.commitSavedNoted("dev") || m.whole() != "[dev plans]" {
+		t.Errorf("%s left: the note there %v, the mark names %s, log %s", left, m.commitSavedNoted("dev"), m.whole(), log)
 	}
 }
 
@@ -270,7 +274,7 @@ func TestCommitSavedKilledAtEachStep(t *testing.T) {
 			plaintest.Alone(t)
 			m := newMendStart(t)
 			m.commitSavedLose("dev", m.made["dev"][0])
-			killed := false
+			killed, said := false, ""
 			was, committed := atomicfile.SyncFile, m.Committed
 			kill := func(now bool) {
 				if now && !killed {
@@ -295,11 +299,14 @@ func TestCommitSavedKilledAtEachStep(t *testing.T) {
 			}
 			func() {
 				defer func() { _ = recover() }()
-				_ = m.commitSavedStart()
+				said = m.commitSavedStart()
 			}()
 			atomicfile.SyncFile, m.Steps, m.Committed = was, nil, committed
 			if whole := m.whole(); !killed || strings.Contains(whole, "dev") || !m.commitSavedNoted("dev") {
 				t.Fatalf("killed %v: the mark names %s, dev's note there %v", killed, whole, m.commitSavedNoted("dev"))
+			}
+			if strings.Contains(said, "are on no branch") {
+				t.Errorf("commits are named before .git is on disk: %s", said)
 			}
 			var synced bool
 			atomicfile.SyncFile = func(f *os.File) error {
