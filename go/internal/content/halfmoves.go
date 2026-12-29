@@ -198,7 +198,7 @@ func (cn *Content) movedCopies(open []store.OpenMove) movedCopies {
 // taskInBoth: whether the task t is in two of its stores, and its copies in
 // them, those in a closed space left out.
 func (cn *Content) taskInBoth(t store.MovedTask, copies movedCopies) (found []*tasks.TaskRecord, is inBoth) {
-	is = inOne
+	unsure := 0 // the stores that may hold a copy
 	for _, key := range t.Stores {
 		if cn.closedStore(key) {
 			continue
@@ -207,13 +207,16 @@ func (cn *Content) taskInBoth(t store.MovedTask, copies movedCopies) (found []*t
 		if i >= 0 {
 			found = append(found, copies.by[t.ID][i])
 		} else if !copies.whole || copies.unread[key] {
-			is = untold
+			unsure++
 		}
 	}
-	if len(found) > 1 {
+	switch {
+	case len(found) > 1:
 		return found, inTwo
+	case len(found)+unsure > 1:
+		return nil, untold
 	}
-	return nil, is
+	return nil, inOne
 }
 
 // recordIn: the file of the record r is in the store key.
@@ -228,12 +231,14 @@ func (cn *Content) recordIn(r *tasks.TaskRecord, key storage.StoreKey) bool {
 
 // HalfMoveSeen: a HalfMove as one admin is shown it: how many pages and tasks
 // are in both places, In which spaces (SpacesSaid), who moved them, and by name
-// only what they may see.
+// only what they may see. Ask: the mover where the admin can ask them, "" where
+// that is the admin or no user any more.
 // Open to the doors as a type they are handed.
 //
 //zone:door
 type HalfMoveSeen struct {
 	ID, At, User string
+	Ask          string
 	Unreadable   bool
 	Pages, Tasks int
 	Untold       int
@@ -275,6 +280,9 @@ func (cn *Content) HalfMovesSeen(user access.Asker, sharing bool) ([]HalfMoveSee
 func (cn *Content) halfMoveSeen(user access.Asker, sharing bool, m HalfMove) HalfMoveSeen {
 	s := HalfMoveSeen{ID: m.ID, At: m.At, User: m.User, Unreadable: m.Unreadable, Pages: len(m.Pages), Tasks: len(m.Tasks), Untold: m.Untold,
 		In: cn.SpacesSaid(m.Spaces, func(p place.Place) bool { return cn.Sees(p, user) || cn.AdminAt(user, p) })}
+	if m.User != user.Name && cn.Settings().Users[m.User] != nil {
+		s.Ask = m.User
+	}
 	add := func(copies []HalfCopy, of int, notShared bool) {
 		if len(copies) < of {
 			s.Unseen++
@@ -286,31 +294,40 @@ func (cn *Content) halfMoveSeen(user access.Asker, sharing bool, m HalfMove) Hal
 		}
 	}
 	for _, pair := range m.Pages {
-		var copies []HalfCopy
-		notShared := false
-		for _, rel := range pair {
-			slug := strings.TrimSuffix(rel, ".md")
-			seen, hidden := cn.ShownTo(user, sharing, slug, func() bool { return cn.CanSee(user, slug) })
-			if seen {
-				copies = append(copies, HalfCopy{Name: slug})
-			}
-			notShared = notShared || hidden
-		}
+		copies, notShared := cn.pageCopies(user, sharing, pair)
 		add(copies, len(pair), notShared)
 	}
 	for _, records := range m.Tasks {
-		var copies []HalfCopy
-		for _, r := range records {
-			if t := r.Task(); cn.CanSeeTask(user, &t) {
-				ref := place.TaskRefText(t.ID, t.Owner)
-				tab, year := "open", ""
-				if !t.IsOpen() {
-					tab, year = "closed", cn.TaskFiles.PastYear(&t)
-				}
-				copies = append(copies, HalfCopy{Task: ref, Href: tasksyntax.TaskHref(ref, tab, "", year)})
-			}
-		}
-		add(copies, len(records), false)
+		add(cn.taskCopies(user, records), len(records), false)
 	}
 	return s
+}
+
+// pageCopies: of the page at both names of pair, the copies user sees;
+// notShared: sharing mode hides one of them.
+func (cn *Content) pageCopies(user access.Asker, sharing bool, pair [2]string) (copies []HalfCopy, notShared bool) {
+	for _, rel := range pair {
+		slug := strings.TrimSuffix(rel, ".md")
+		seen, hidden := cn.ShownTo(user, sharing, slug, func() bool { return cn.CanSee(user, slug) })
+		if seen {
+			copies = append(copies, HalfCopy{Name: slug})
+		}
+		notShared = notShared || hidden
+	}
+	return copies, notShared
+}
+
+// taskCopies: of a task's copies records, those user sees.
+func (cn *Content) taskCopies(user access.Asker, records []*tasks.TaskRecord) (copies []HalfCopy) {
+	for _, r := range records {
+		if t := r.Task(); cn.CanSeeTask(user, &t) {
+			ref := place.TaskRefText(t.ID, t.Owner)
+			tab, year := "open", ""
+			if !t.IsOpen() {
+				tab, year = "closed", cn.TaskFiles.PastYear(&t)
+			}
+			copies = append(copies, HalfCopy{Task: ref, Href: tasksyntax.TaskHref(ref, tab, "", year)})
+		}
+	}
+	return copies
 }

@@ -14,6 +14,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
@@ -105,6 +106,25 @@ func movedTasks(tasksOf func(rels []string) []string, parts []seqPart) []MovedTa
 func (st *Store) dropOpenMove(id string) {
 	if err := os.Remove(st.openMovePath(id)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		oplog.Logf("the note of the move %s, which has ended, can't be removed: %v", id, err)
+	}
+}
+
+// DropMoveTemps: at start, before any move, the temp files of notes' and
+// pairings' writes that a kill cut off are taken away: they hold pages' names,
+// which would outlive their space (DropSpaceMoves goes by the files' names).
+// What fails is logged and stops nothing.
+func (st *Store) DropMoveTemps() {
+	for _, dir := range []string{st.StatePath(movesFolder), st.StatePath(movesFolder, openMovesFolder)} {
+		temps, err := atomicfile.TempsIn(dir)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		for _, f := range temps {
+			err = errors.Join(err, os.Remove(f))
+		}
+		if err != nil {
+			oplog.Logf("a move's file whose write a kill cut off may still be in %s: %v", dir, err)
+		}
 	}
 }
 

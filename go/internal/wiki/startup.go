@@ -193,7 +193,8 @@ func (wk *Wiki) taskWritten(writes ...tasks.TaskWrite) {
 }
 
 // MakeReady: the wiki made ready to serve: .zone kept out of a repository
-// around the wiki (IgnoreState), the session key (one that can't be read
+// around the wiki (IgnoreState), the temp files of moves' notes a kill cut
+// off taken away (DropMoveTemps), the session key (one that can't be read
 // stops the start), the store's
 // own start (Upkeep's AtStart: the git store's repositories), then, on any store, the spaces' deletions it
 // left open (FinishSpaceMove), what a power cut left without its commit
@@ -207,6 +208,7 @@ func (wk *Wiki) taskWritten(writes ...tasks.TaskWrite) {
 // and the store's work for later (Upkeep's Soon: the git store's packing).
 func (wk *Wiki) MakeReady(kind store.StartKind) {
 	wk.Store.IgnoreState()
+	wk.Store.DropMoveTemps()
 	key, err := store.SecretKey(wk.Store.Cfg.Data)
 	if err != nil {
 		Fatal(err)

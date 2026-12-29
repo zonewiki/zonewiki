@@ -248,8 +248,8 @@ func TestHalfMovesNamesTheTasksInBothPlaces(t *testing.T) {
 // A page and a task moved out of a private space: named while it is open; closed,
 // neither is, though the task's old record is in no walk; while its file can't be
 // read, the task, whose list no walk reads then, is untold, never "gone", also
-// where the spaces no walk reads can't be told, and the page, which is there, is
-// named.
+// where the spaces no walk reads can't be told, but not once its copy in ops is
+// gone or ops closed; and the page, which is there, is named.
 func TestHalfMovesOutOfAPrivateSpace(t *testing.T) {
 	const page, task, in, broken = "alice [~/alice/journal/x.md>ops/j.md]", "alice [t1*2]", " in [ops ~/alice/journal]", "title = \"broken\n[\n"
 	cn := halfMovesWiki(t)
@@ -259,16 +259,27 @@ func TestHalfMovesOutOfAPrivateSpace(t *testing.T) {
 	halfMovesCut(t, cn, store.StepPart, 1, func() error { return halfMovesTasks(cn, "Task ", map[string]string{"t1": "ops"}, nil) })
 	halfMovesCut(t, cn, store.StepPart, 1, halfMovesPage(t, cn, "~/alice/journal/x", "ops/j"))
 	spaces := cn.TaskFiles.ClosedSpaces
+	const members = "members = alice:owns\n"
 	for _, c := range []struct {
 		file     string
 		unlisted bool
+		ops      string // the file of ops
+		opsTasks string // its task file, "" as it is
 		want     []string
 	}{
-		{"title = Journal\n", false, []string{task + in, page + in}},
-		{"title = Journal\nended = yes\n", false, nil},
-		{broken, false, []string{"alice []" + in + ", untold 1", page + in}},
-		{broken, true, []string{"alice []" + in + ", untold 1", page + in}},
+		{"title = Journal\n", false, members, "", []string{task + in, page + in}},
+		{"title = Journal\nended = yes\n", false, members, "", nil},
+		{broken, false, members, "", []string{"alice []" + in + ", untold 1", page + in}},
+		{broken, true, members, "", []string{"alice []" + in + ", untold 1", page + in}},
+		{broken, false, members + "ended = yes\n", "", nil},
+		{broken, false, members, "[]\n", []string{page + in}},
 	} {
+		accesstest.WriteSpace(t, cn.Access, "ops", c.ops)
+		if c.opsTasks != "" {
+			if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "ops", "_tasks", "tasks.json"), []byte(c.opsTasks), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
 		accesstest.WriteSpace(t, cn.Access, "~alice/journal", c.file)
 		cn.TaskFiles.ClosedSpaces = spaces
 		if c.unlisted {
@@ -278,7 +289,7 @@ func TestHalfMovesOutOfAPrivateSpace(t *testing.T) {
 		slices.Sort(got) // the ids are random
 		slices.Sort(c.want)
 		if !slices.Equal(got, c.want) {
-			t.Errorf("its file %q, unlisted %v: said %q, want %q", c.file, c.unlisted, got, c.want)
+			t.Errorf("its file %q, unlisted %v, ops %q %q: said %q, want %q", c.file, c.unlisted, c.ops, c.opsTasks, got, c.want)
 		}
 	}
 }
@@ -287,7 +298,8 @@ func TestHalfMovesOutOfAPrivateSpace(t *testing.T) {
 // by name only the copies they see, each side for itself, a closed task's with
 // its own tab: dana, in neither space, none, eve those in dev, fay both; the
 // others are counted. A page with a copy not for sharing is counted in sharing
-// mode, neither copy named. Who is no admin gets an error, alice, whose move it
+// mode, neither copy named. Who to ask is the mover, but not the admin themselves
+// nor who is no user any more. Who is no admin gets an error, alice, whose move it
 // is, too; so does an admin where the notes can't be listed; a note that can't be
 // read is shown as that.
 func TestHalfMovesSeenNamesOnlyWhatTheAdminSees(t *testing.T) {
@@ -336,6 +348,11 @@ func TestHalfMovesSeenNamesOnlyWhatTheAdminSees(t *testing.T) {
 		slices.Sort(said) // the ids are random
 		if !slices.Equal(said, c.want) {
 			t.Errorf("%s, sharing %v, is shown\n%q, want\n%q", c.user, c.sharing, said, c.want)
+		}
+	}
+	for mover, ask := range map[string]string{"alice": "alice", "dana": "", "gone": "", "": ""} {
+		if got := cn.halfMoveSeen(access.AsUser("dana"), false, HalfMove{User: mover}).Ask; got != ask {
+			t.Errorf("a move by %q: dana is to ask %q, want %q", mover, got, ask)
 		}
 	}
 	for _, user := range []access.Asker{access.AsUser("alice"), access.AsUser(store.Visitor)} {

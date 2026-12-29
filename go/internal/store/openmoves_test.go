@@ -177,6 +177,38 @@ func TestAMoveWithoutItsNoteIsRefused(t *testing.T) {
 	}
 }
 
+// A start takes away the temp files of moves' files whose write was cut off, in
+// both folders, and nothing else there; a folder it can't look at is logged.
+func TestDropMoveTempsTakesOnlyTemps(t *testing.T) {
+	st := startedStore(t, nil)
+	if said := finishStderr(t, st.DropMoveTemps); said != "" {
+		t.Errorf("no moves at all: %q", said)
+	}
+	const id = "00000000000000aa.json"
+	gone := []string{placesPut(t, st, "moves/."+id+".tmp-12", "{"), placesPut(t, st, "moves/open/."+id+".tmp-12", "{")}
+	stay := []string{placesPut(t, st, "moves/"+id, "{"), placesPut(t, st, "moves/open/"+id, "{"), placesPut(t, st, "moves/open/."+id+".mine", "{")}
+	if said := finishStderr(t, st.DropMoveTemps); said != "" {
+		t.Errorf("it says %q", said)
+	}
+	for _, path := range gone {
+		if placesThere(path) {
+			t.Errorf("%s is still there", path)
+		}
+	}
+	for _, path := range stay {
+		if !placesThere(path) {
+			t.Errorf("%s is gone", path)
+		}
+	}
+	open := st.StatePath(movesFolder, openMovesFolder)
+	if err := errors.Join(os.Rename(open, open+".aside"), os.WriteFile(open, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if said := finishStderr(t, st.DropMoveTemps); !strings.Contains(said, "whose write a kill cut off may still be in") {
+		t.Errorf("not listable: it says %q", said)
+	}
+}
+
 // A file that isn't the note of a move by its name is told as unread, never
 // left out; a temp file of a write cut off is no note.
 func TestABrokenMovesNoteIsTold(t *testing.T) {

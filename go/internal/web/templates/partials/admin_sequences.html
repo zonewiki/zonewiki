@@ -41,7 +41,7 @@
       {{- with .NotShared}} {{.}} {{if eq . 1}}page{{else}}pages{{end}} not for sharing {{if eq . 1}}isn't{{else}}aren't{{end}} named here.{{end}}
       {{- if .Unseen}} You can't see both copies of {{if $one}}it{{else if .Both}}{{.Unseen}} of them{{else}}any of them{{end}}:
         {{- $of := "them"}}{{if eq .Unseen 1}}{{$of = "it"}}{{end}}
-        {{- if .User}} ask {{.User}} before you delete anything of {{$of}}.{{else}} delete nothing of {{$of}} before someone who sees both has looked.{{end}}
+        {{- if .Ask}} ask {{.Ask}} before you delete anything of {{$of}}.{{else}} delete nothing of {{$of}} before someone who sees both has looked.{{end}}
       {{- end}}
       {{- if .Both}} Compare the two copies{{if .Unseen}} of the rest{{end}}. First commit the one you keep (Commit All in Uncommitted Changes) or save it again, as it may not be committed yet; only then delete the other, or the text may be lost.{{end}}
     {{- end}}

@@ -198,22 +198,23 @@ func TestAdminNoticeOfAMoveCutOff(t *testing.T) {
 }
 
 // Of a move of many pages the notice names some, says how many more there are,
-// and what to do with those the admin sees both copies of; of one of which
+// and what to do with those the admin sees both copies of and those they don't,
+// where the mover can't be asked; of one of which
 // nothing is known to be in both places, only what can't be told.
 func TestAMoveCutOffIsCutShortWithItsCount(t *testing.T) {
 	t.Parallel()
-	m := wiki.HalfMoveSeen{ID: "aa", At: "odd", Pages: halfMoveListed + 3, Unseen: 2, In: "both dev and ops", Untold: 1}
+	m := wiki.HalfMoveSeen{ID: "aa", At: "odd", User: "gone", Pages: halfMoveListed + 3, Unseen: 2, In: "both dev and ops", Untold: 1}
 	for i := range halfMoveListed + 1 {
 		m.Copies = append(m.Copies, []wiki.HalfCopy{{Name: fmt.Sprintf("dev/p%d", i)}, {Name: fmt.Sprintf("ops/p%d", i)}})
 	}
-	untold := wiki.HalfMoveSeen{ID: "bb", At: "odd", User: "bob", Untold: 2, In: "both dev and ops"}
+	untold := wiki.HalfMoveSeen{ID: "bb", At: "odd", Untold: 2, In: "both dev and ops"}
 	var b strings.Builder
 	if err := views["users.html"].ExecuteTemplate(&b, "admin_sequences", sequenceNotice{Moves: []halfMoveRow{halfMoveRowOf(m, time.UTC), halfMoveRowOf(untold, time.UTC)}}); err != nil {
 		t.Fatal(err)
 	}
 	const told = " in both dev and ops Zonewiki can't tell, as something there can't be read."
-	for _, want := range []string{"cut off on odd, by Zonewiki. 23 pages are in", "<code>dev/p19</code>, <code>ops/p19</code>; 1 more not listed here. You can't see both copies of 2 of them: delete nothing of them before someone who sees both has looked. Compare the two copies of the rest. First commit the one you keep",
-		"may be lost. Whether 1 more page or task is" + told + " Where both", "by bob. Whether 2 pages or tasks are" + told + "</li>"} {
+	for _, want := range []string{"cut off on odd, by gone. 23 pages are in", "<code>dev/p19</code>, <code>ops/p19</code>; 1 more not listed here. You can't see both copies of 2 of them: delete nothing of them before someone who sees both has looked. Compare the two copies of the rest. First commit the one you keep",
+		"may be lost. Whether 1 more page or task is" + told + " Where both", "by Zonewiki. Whether 2 pages or tasks are" + told + "</li>"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("lacks %q: %s", want, b.String())
 		}

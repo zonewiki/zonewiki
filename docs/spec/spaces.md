@@ -467,7 +467,7 @@ Whoever moves something is told when the move stops, but nobody is when the serv
 So the **Admin** page says it above both its tabs, a row a move: when it was, by whom, how many pages and tasks are in both places, in which spaces, and what to do.
 A private space the admin isn't the user of, open or closed, and a personal one, is "a private space" there ("in both ops and a private space", "in two private spaces"), as an admin is told of none (Where private spaces appear, above); a made space they aren't in has its name, as on **Spaces** (`AdminAt`, `TestHalfMovesSeenNamesNoPrivateSpace`). The mover is named all the same, as only they can say what is to stay.
 The copies the admin sees are named, a task's by its id and space with a link, never its title, 20 pages and tasks at most and how many more there are; in sharing mode pages not for sharing are only counted.
-**What to do depends on what they see**: of what they see both copies of, compare the two, commit or save the one to keep, only then delete the other; of how many they don't, and that they ask the mover before they delete anything of it, as the copy they see may be the only whole one or the one to keep (`TestHalfMovesSeenNamesOnlyWhatTheAdminSees`, `TestAdminNoticeOfAMoveCutOff`).
+**What to do depends on what they see**: of what they see both copies of, compare the two, commit or save the one to keep, only then delete the other; of how many they don't, and that they ask the mover before they delete anything of it (someone who sees both, where the mover is the reader or no user any more), as the copy they see may be the only whole one or the one to keep (`TestHalfMovesSeenNamesOnlyWhatTheAdminSees`, `TestAdminNoticeOfAMoveCutOff`).
 The server's log names each such move in one line at every start: its id, time, mover, kind, spaces and counts, no page or task by name, and every private space as "a private space", as the log is written for no one in particular.
 
 It ends by itself once one of the two copies is gone, by whoever and however; there is no button.
@@ -491,6 +491,7 @@ Whether a move is half done is never written down but looked up each time (`Half
 | A note that can't be read or names a page in no space, or `.zone/moves/open` that can't be listed | that it can't be told |
 
 It only looks: nothing is finished, taken back, hidden or deleted by a note, and nothing else reads it. The note of a move that is over stays, a few hundred bytes, until a space it names is deleted for good (What other places keep of a deleted space, below).
+The temp file of a note or a pairing whose write a kill cut off, which holds pages' names too, is taken away by the next start (`DropMoveTemps`, `TestDropMoveTempsTakesOnlyTemps`).
 An exported wiki has both copies but not the note, as an export leaves it out. A move that Zonewiki 0.10 left half done has none.
 
 ### A space's operation left open
