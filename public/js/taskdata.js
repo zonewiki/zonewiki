@@ -692,28 +692,15 @@ function tickedHere() {
   if (st.ticked.size) dropTicked();
 }
 
-// Several completed at once (completeMany): the closed tasks, as the server
-// has them, are held beside the open ones, as one ticked alone is (its PUT
-// answers it). They are the latest closed; one that isn't among them (others
-// closed more meanwhile) doesn't stay.
-/** @param {string[]} ids */
-async function holdClosed(ids) {
-  ids = ids.filter(id => st.ticked.has(id) && !st.tasks.some(t => t.id === id));
-  if (!ids.length) return;
-  const were = new Set(ids.map(id => st.ticked.get(id)));
-  const q = new URLSearchParams(app.scopeQuery().slice(1));
-  q.set('limit', String(ids.length + 50));
-  /** @type {Task[]} */
-  let closed = [];
-  try {
-    const res = await fetch('/api/tasks/closed?' + q);
-    if (res.ok) closed = (await res.json()).tasks || [];
-  } catch (_) {}
-  for (const [id, was] of [...st.ticked]) {
-    if (!were.has(was) || st.tasks.some(t => t.id === id)) continue;
-    const t = closed.find(c => c.id === id);
-    if (t) st.tasks.push(t);
-    else st.ticked.delete(id);
+// Several completed at once (completeMany), as the server answered them: the
+// closed ones are held beside the open ones, as one ticked alone is. One the
+// list has open still stays ticked there.
+/** @param {Task[]} written */
+function holdClosed(written) {
+  for (const t of written) {
+    if (!st.ticked.has(t.id) || st.tasks.some(held => held.id === t.id)) continue;
+    if (t.closed_at) st.tasks.push(t);
+    else st.ticked.delete(t.id);
   }
   app.render();
 }

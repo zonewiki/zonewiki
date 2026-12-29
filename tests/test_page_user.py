@@ -440,6 +440,14 @@ def test_an_upload_refused_to_no_one_signed_in_says_why(tmp_path):
     assert sends == [["POST", "/api/upload", "alice"]]
 
 
+def test_of_several_completed_the_closed_ones_stay_ticked(tmp_path):
+    """One the list has (a keep task) too; one the answer has open still, and the list no longer, doesn't."""
+    assert page_user_run(tmp_path, TASK_APP + """
+        for (const id of ['a', 'c', 'open']) app.st.ticked.set(id, { id });
+        app.holdClosed([{ id: 'a' }, { id: 'c', closed_at: '2026-01-02' }, { id: 'open' }, { id: 'unticked', closed_at: '2026-01-02' }]);
+        out = [app.st.tasks.map(t => t.id), [...app.st.ticked.keys()]];""", TASK_STUBS) == [["a", "b", "c"], ["a", "c"]]
+
+
 def test_a_batch_undone_only_in_part_says_why_and_shows_the_tasks_anew(tmp_path):
     words, refreshed = page_user_run(tmp_path, TASK_APP + """
         const { initTaskSelect } = await js('taskselect.js');

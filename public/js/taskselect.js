@@ -710,7 +710,7 @@ async function completeMany(ids) {
   const others = written.filter(t => !apart.some(([a]) => a.id === t.id));
   // They stay, ticked, but are done with: no longer the selection.
   if (stay.some(t => st.selectedIds.has(t.id))) { clearSelection(); syncSelBar(); }
-  await app.holdClosed(held.filter(t => !t.keep).map(t => t.id));
+  app.holdClosed(written);
   app.showUndo(`${manyTasks(written)} ${completing ? 'completed' : 'reopened'}`, async () => {
     unstay();
     const answers = await Promise.all(apart.map(([t, fields]) => putTask(t.id, fields).catch(() => null)));

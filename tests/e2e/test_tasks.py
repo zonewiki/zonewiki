@@ -4182,6 +4182,8 @@ def test_several_done_at_once_stay_ticked_with_an_undo(page, wiki):
     for title in ("Gamma", "Beta", "Alpha"):
         page.request.post("/api/tasks", data={"title": title})
     page.goto("/tasks?view=open&group=none")
+    asked = []
+    page.on("request", lambda r: asked.append(r.url) if "/api/tasks/closed?" in r.url else None)
     card(page, "Alpha").locator(".task-title").click()
     card(page, "Beta").locator(".task-title").click(modifiers=["Shift"])
     page.keyboard.press("Space")
@@ -4190,6 +4192,7 @@ def test_several_done_at_once_stay_ticked_with_an_undo(page, wiki):
         ticked(page, title)
     assert shown_titles(page) == ["Alpha", "Beta", "Gamma"]
     expect(page.locator(".task-undo-toast")).to_contain_text("2 tasks completed")
+    assert asked == []   # the answer had them
     # One of them unticked, as one ticked alone is.
     card(page, "Beta").locator("input[type=checkbox]").uncheck()
     wait_until(page, lambda: open_titles(page) == ["Beta", "Gamma"])

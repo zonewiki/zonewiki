@@ -1349,7 +1349,7 @@ Updates keeps a closed task's card anyway, so a task ticked there is its closed 
 Won't do and Skip close at once, with their undo toast (Won't do and Skip).
 
 **How it works.**
-`tickTask` (`js/taskdata.js`) saves the completion (`PUT`) and keeps the task as it was before in `st.ticked` (id → task); `completeMany` does the same around its `batch-complete`, and asks for the closed tasks it made (`holdClosed`, the latest of `GET /api/tasks/closed`).
+`tickTask` (`js/taskdata.js`) saves the completion (`PUT`) and keeps the task as it was before in `st.ticked` (id → task); `completeMany` does the same around its `batch-complete`, and holds the closed tasks it answered (`holdClosed`).
 The views draw `shownTasks()`, the tasks held with a ticked one as it was, so it keeps its section, its place in the order and its filter match; everything that acts on a task reads the task as the server has it (`st.tasks`).
 `untickTask` reopens it (`completed: false`, a keep task's fields alone, with what the tick changed: `undoOfClosing`), but not where it was closed again since: its card then stays ticked (The undo of a closing takes back that closing only).
 `render()` drops the ticked tasks when what the view shows is another thing (`tickedHere`), the timer when its ten minutes are over (`letTickedGo`, which waits while `app.busy()`).
