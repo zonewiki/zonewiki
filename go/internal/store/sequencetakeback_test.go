@@ -64,7 +64,7 @@ func TestSequenceFirstPartTakenBackInPartTakesNothingAway(t *testing.T) {
 	st, main, dev, l := takenBackMove(t, "dev's own\n", false)
 	st.Steps = takenBackIn(t, dev, "dev/two.md", "dev's own\n")
 	s, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove))
-	if !errors.Is(err, storage.ErrTakeBack) || len(s.Parts) != 1 || !s.Stopped || s.Why != LeftFailed {
+	if !errors.Is(err, storage.ErrTakeBack) || len(s.Parts) != 1 || !s.Stopped || s.Why != storage.LeftUncommitted {
 		t.Errorf("%+v, %v; want the first part's ErrTakeBack alone", s, err)
 	}
 	takenBackOld(t, "after the move", main)

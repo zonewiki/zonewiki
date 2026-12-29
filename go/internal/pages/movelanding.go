@@ -9,7 +9,6 @@ package pages
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -59,9 +58,10 @@ import (
 // make plain with it, and where it is another (a link, a file, a list
 // changed since), it is the error, nothing written.
 // changed: every file whose links changed; linkErr: what failed of those (linkErrors, a place's landing that failed
-// where user sees it), and an old name a move across stores left
-// (oldCopiesKept), the move made. err: a refusal or a failure with
-// nothing moved, or (pagefiles.WrittenAnyway) moved and not committed,
+// where user sees it), the move made. err: a refusal or a failure with
+// nothing moved, or one across stores that stopped with the pages at both
+// names (inBoth), after which nothing else follows it either; or
+// (pagefiles.WrittenAnyway) moved and not committed,
 // the other places then left as they were, linkErr as above beside it.
 func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][2]string, moves, paths map[string]string, message commitwords.Subject, repointTo, yes string, first func() error, across *movedAcross) (changed []string, linkErr, err error) {
 	if err := pg.CheckHeld(ph, "MoveWithLinks"); err != nil {
@@ -92,11 +92,11 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 	links = append(links, pg.TaskFilesRewritten(into, rewrite)...)
 	var unasked []string
 	others, firstErr := pg.othersFirst(ph, user, first, own, links, &unasked), error(nil)
-	mine, failed, old, err := pg.landMove(ph, user, m, plan, to, rewrite, message, func() error { firstErr = others(); return firstErr }, pg.moveSequence(pairs, across), across.oldName())
+	mine, failed, err := pg.landMove(ph, user, m, plan, to, rewrite, message, func() error { firstErr = others(); return firstErr }, pg.moveSequence(pairs, across), across)
 	errs = append(errs, failed)
 	if err != nil {
 		if pagefiles.WrittenAnyway(err) {
-			return mine, moreLinksLeft(pg.linkErrors(user, errs), old), err
+			return mine, pg.linkErrors(user, errs), err
 		}
 		if pg.ChangedMeanwhile(err) {
 			oplog.Logf("a move by %s: %v", user.Name, err)
@@ -110,7 +110,7 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 	}
 	repointed, _, theirErr := pg.landTheirs(ph, user, theirLinks{pages: m.theirs, at: m.at, rewrite: rewrite, unasked: unasked,
 		mine: pg.notTheirs(user, into, to)}, repointTo)
-	return append(mine, repointed...), moreLinksLeft(pg.linkErrors(user, errs), theirErr, old), nil
+	return append(mine, repointed...), moreLinksLeft(pg.linkErrors(user, errs), theirErr), nil
 }
 
 // ErrMoveChangedMeanwhile: a move refused at its landing, nothing moved,
@@ -158,7 +158,8 @@ func (pg *Pages) moveSequence(pairs [][2]string, across *movedAcross) *store.Seq
 // otherStoresNamed); what a reader is shown of it is the doors'
 // (CommitSaid, partSaid, HideCommitNames).
 type movedAcross struct {
-	old                      string // the old name (a page's slug, a folder's)
+	old, new                 string                     // the old name and the new (a page's slug, a folder's)
+	lead                     func(old, new string) said // what is in both places where it stops (inBoth): the two names
 	lossMessage, gainMessage commitwords.Subject
 	oldKey, newKey           storage.StoreKey
 	oldOK, newOK             bool
@@ -170,21 +171,21 @@ type movedAcross struct {
 // alone: the mover's summary and source stay in the landing's message,
 // which a part never carries (store.Sequence's Say).
 func (pg *Pages) movedAcross(folder bool, old, new string) *movedAcross {
-	away, here := commitwords.PageMovedAway.Say(old), commitwords.PageMovedHere.Say(new)
 	if folder {
-		away, here = commitwords.FolderMovedAway.Say(old), commitwords.FolderMovedHere.Say(new)
+		return pg.movedAcrossSaid(old, new, commitwords.FolderMovedAway.Say(old), commitwords.FolderMovedHere.Say(new), func(old, new string) said { return msgFolderInBoth.With(old, new) })
 	}
-	return pg.movedAcrossSaid(old, new, away, here)
+	return pg.movedAcrossSaid(old, new, commitwords.PageMovedAway.Say(old), commitwords.PageMovedHere.Say(new), func(old, new string) said { return msgPageInBoth.With(old, new) })
 }
 
 // movedAcrossSaid: the words of a move of old (a page's slug, a
-// folder's) to new whose parts say away and here, its stores asked of
+// folder's) to new whose parts say away and here, and lead where it stops
+// between them, its stores asked of
 // the store (StoreOf: on SQLite both the one store "", a move between
 // spaces one commit there: movedAcross).
-func (pg *Pages) movedAcrossSaid(old, new string, away, here commitwords.Subject) *movedAcross {
+func (pg *Pages) movedAcrossSaid(old, new string, away, here commitwords.Subject, lead func(old, new string) said) *movedAcross {
 	oldKey, _, oldOK := pg.StoreOf(old + "/.")
 	newKey, _, newOK := pg.StoreOf(new + "/.")
-	return &movedAcross{old: old, lossMessage: away, gainMessage: here, oldKey: oldKey, newKey: newKey, oldOK: oldOK, newOK: newOK}
+	return &movedAcross{old: old, new: new, lead: lead, lossMessage: away, gainMessage: here, oldKey: oldKey, newKey: newKey, oldOK: oldOK, newOK: newOK}
 }
 
 // says: p is a part a's words are for: the one that only takes files
@@ -205,16 +206,6 @@ func (a *movedAcross) movedPartSaid(p store.SequencePart) commitwords.Subject {
 		return a.lossMessage
 	}
 	return a.gainMessage
-}
-
-// oldName: the old name a's move leaves (a page's slug, a folder's),
-// as the mover's answer names it where an old copy stays (oldCopiesKept);
-// "" for a nil a (a move in one store).
-func (a *movedAcross) oldName() string {
-	if a == nil {
-		return ""
-	}
-	return a.old
 }
 
 // moveNotWritten: the failure of a move's landing with nothing moved,
@@ -349,9 +340,9 @@ func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths m
 // at its old name, expecting the stamp of that read (a move From
 // another store is refused). mine: the files whose links it changed;
 // failed: the MayFail texts that failed and the task files that
-// couldn't be planned (their links left); old: the old copies it left
-// (oldCopiesKept, naming oldAt, the move's old name), the move made.
-func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, rewrite func(access.Owner, string) string, message commitwords.Subject, first func() error, seq *store.Sequence, oldAt string) (mine []string, failed, old, err error) {
+// couldn't be planned (their links left). Where it stopped between its
+// stores, err is its answer in across's words (inBoth).
+func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, rewrite func(access.Owner, string) string, message commitwords.Subject, first func() error, seq *store.Sequence, across *movedAcross) (mine []string, failed, err error) {
 	files, expect, there := pg.moveLands(m, plan, seq != nil)
 	l := store.Landing{User: user.Name, Message: message, Expect: expect, Also: there}
 	pg.TaskFiles.Lock()
@@ -364,9 +355,8 @@ func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, p
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}
-	if old = oldCopiesKept(landed.Sequence, oldAt); old != nil && !errors.Is(err, storage.ErrNotCommitted) {
-		oplog.Logf("a move by %s, made: %v", user.Name, err)
-		err = nil
+	if both := pg.inBoth(user, landed.Sequence, across); both != nil {
+		return nil, nil, both
 	}
 	for _, f := range m.texts {
 		if f.Text != nil && slices.Contains(written, f.Path) {
@@ -378,7 +368,7 @@ func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, p
 			mine = append(mine, p)
 		}
 	}
-	return mine, errors.Join(taskErr, landed.Failed), old, err
+	return mine, errors.Join(taskErr, landed.Failed), pg.IgnoredSaid(user, err)
 }
 
 // moveLands: the files the mover's landing of m writes (landMove), and
@@ -441,18 +431,23 @@ func (pg *Pages) storeOfFile(path string) storage.StoreKey {
 	return key
 }
 
-// oldCopiesKept: what the move landed as s left at its old names where it
-// stopped before its end (SequenceLanded.Stopped): a LinksLeft saying that
-// old copies were kept at at, the move's old name, for the mover to remove
-// (oldNotWhole where none of them is known to have changed: s.Why); nil
-// where every old name is taken away, or the move wasn't landed as a
-// sequence.
-func oldCopiesKept(s store.SequenceLanded, at string) error {
-	if !s.Stopped {
+// inBoth: the answer to user's move (a page's, a folder's, a note's) landed
+// as s, where it stopped with its pages at both names (taskfiles.InBoth); nil
+// where it didn't, or wasn't landed as a sequence.
+func (pg *Pages) inBoth(user access.Asker, s store.SequenceLanded, a *movedAcross) error {
+	if !s.Stopped || a == nil {
 		return nil
 	}
-	err := fmt.Errorf("a move %s kept old copies: its parts in %q not landed (%s)", s.ID, s.Left, s.Why)
-	return &LinksLeft{err: err, oldLeft: true, oldNotWhole: s.Why != store.LeftOldChanged, oldAt: at}
+	return taskfiles.InBoth(taskfiles.ErrInBoth, a.lead(pg.nameSeen(user, a.old, "its old place"), pg.nameSeen(user, a.new, "its new place")), s.Why)
+}
+
+// nameSeen: the name of a page or a folder in quotes where user sees where it
+// lies, else other, which names nothing.
+func (pg *Pages) nameSeen(user access.Asker, name, other string) string {
+	if !pg.Sees(pg.PlaceIn(name), user) {
+		return other
+	}
+	return "“" + name + "”"
 }
 
 // moverWritesTasks: owner's task files are the mover's to re-point in

@@ -12,10 +12,13 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/taskfiles"
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
@@ -138,13 +141,21 @@ func TestMoveAcrossStoresIntoANewSpaceTakesItsUpload(t *testing.T) {
 // A page renamed from dev to main is in main and gone from dev, the
 // upload it shows copied into main's uploads (main's readers don't all
 // see dev's) and its link pointed there, a link beside it in main
-// re-pointed; main's commit says it came in, dev's that it left, each
+// re-pointed, and one in a third store; who watches it watches it there;
+// main's commit says it came in, dev's that it left, each
 // naming its own store's name alone.
 func TestMovePageAcrossStores(t *testing.T) {
-	pg := movedAcrossWiki(t, map[string]string{"dev/a": "# A\n\n![p](/spaces/dev/_assets/p.png)\n", "main/c": "# C\n\n[[/dev/a]]\n"})
+	pg := movedAcrossWiki(t, map[string]string{"dev/a": "# A\n\n![p](/spaces/dev/_assets/p.png)\n", "main/c": "# C\n\n[[/dev/a]]\n", "~/alice/journal/j": "# J\n\n[[/dev/a]]\n"})
 	accesstest.PutFile(t, pg.Access, "dev/_assets/p.png", []byte("png"))
+	pg.ChangeWatches("alice", func(w *shared.Watched) bool { w.Watch = map[string]int64{"dev/a": 1}; return true })
 	if err := movedAcrossRename(t, pg, "dev/a", "main/a"); err != nil {
 		t.Fatal(err)
+	}
+	if got := slices.Collect(maps.Keys(pg.WatchesOf("alice").Watch)); !slices.Equal(got, []string{"main/a"}) {
+		t.Errorf("alice watches %q, want main/a", got)
+	}
+	if got := accesstest.Text(pg.Access, "~/alice/journal/j.md"); !strings.Contains(got, "[[/main/a]]") {
+		t.Errorf("a link in a third store holds %q, not re-pointed", got)
 	}
 	if got := accesstest.Text(pg.Access, "main/a.md"); !strings.Contains(got, "# A") || !strings.Contains(got, "](/_assets/p.png)") {
 		t.Errorf("main/a holds %q, want the page with its upload pointed into main", got)
@@ -181,40 +192,46 @@ func TestMoveFolderAcrossStores(t *testing.T) {
 	movedAcrossSaid(t, pg, "main", "dev", commitwords.FolderMovedAway.Words("main/notes"), commitwords.FolderMovedHere.Words("dev/notes"))
 }
 
-// A move that stopped before its old copies went (SequenceLanded.Stopped: the
-// store's TestSequenceStopKeepsTheOldCopies)
-// is answered with where the old copy stays
-// and that the mover removes it, whatever stopped it.
-// (No door reaches a page's write failing after the move's reads but
-// the fault points: a change there is refused as changed.)
-func TestMoveAcrossStoresOldCopyKeptSaysWhere(t *testing.T) {
-	for _, s := range []store.SequenceLanded{{ID: "m", Stopped: true}, {ID: "m", Stopped: true, Left: []storage.StoreKey{"main"}, Why: store.LeftOldChanged}} {
-		var left *LinksLeft
-		if err := oldCopiesKept(s, "main/a"); !errors.As(err, &left) || !strings.Contains(err.Error(), "old copy is still at “main/a”") || !strings.Contains(err.Error(), "remove it there") {
-			t.Errorf("%+v: %v, want a note saying where the old copy is", s, err)
+// A move that stopped (SequenceLanded.Stopped: the store's
+// TestSequenceStopKeepsTheOldCopies) is answered with why and what to do, a
+// name told only to who sees where it lies; one that didn't stop with nothing.
+func TestMoveAcrossStoresInBothNamesWhatItsMoverSees(t *testing.T) {
+	const old = "~/alice/home/notes/n"
+	pg := movedAcrossWiki(t, map[string]string{old: "# N\n"})
+	across := pg.movedAcross(false, old, "dev/n")
+	for user, lead := range map[string]string{
+		"alice": "the page is at both “" + old + "” and “dev/n”, as ",
+		"bob":   "the page is at both its old place and its new place, as ",
+	} {
+		for why, rest := range map[storage.LeftWhy]string{storage.LeftUncommitted: "commit it; only then delete the old one", storage.LeftNewChanged: "the new copy was changed", storage.LeftOldChanged: "the old copy was changed", storage.LeftFailed: "a write failed"} {
+			err := pg.inBoth(access.AsUser(user), store.SequenceLanded{ID: "m", Stopped: true, Why: why}, across)
+			if !errors.Is(err, taskfiles.ErrInBoth) || pagefiles.WrittenAnyway(err) || !strings.Contains(err.Error(), lead) || !strings.Contains(err.Error(), rest) {
+				t.Errorf("%s, %s: %v", user, why, err)
+			}
 		}
 	}
-	if err := oldCopiesKept(store.SequenceLanded{ID: "m"}, "main/a"); err != nil {
-		t.Errorf("every old copy taken away: %v, want nil", err)
+	if err := pg.inBoth(access.AsUser("alice"), store.SequenceLanded{ID: "m"}, across); err != nil {
+		t.Errorf("not stopped: %v, want nil", err)
 	}
 }
 
-// A page moved, a folder, a note filed or appended, whose new copy isn't
-// committed and whose old one waits for the next start: the answer is the
-// failed commit and, beside it, where the old copy still is; so too with a
-// task's link re-pointed in the move's landing, whose file is in place (Filed
-// is told of the task).
-func TestMoveAcrossStoresUncommittedSaysTheOldCopyToo(t *testing.T) {
-	const old = "~/alice/home/notes/n"
+// movedAcrossDoor: a door that moves the page at to dev, move as alice does it.
+type movedAcrossDoor struct {
+	at   string
+	move func(pg *Pages) error
+}
+
+// movedAcrossOld: alice's page, in a folder, that movedAcrossDoors move.
+const movedAcrossOld = "~/alice/home/notes/n"
+
+// movedAcrossDoors: the doors of pages that move between stores, by name.
+func movedAcrossDoors() map[string]movedAcrossDoor {
 	alice := access.AsUser("alice")
-	for name, c := range map[string]struct {
-		at   string
-		move func(pg *Pages) error
-	}{
-		"a page": {old, func(pg *Pages) error {
-			yes := yesTo(pg, alice, old, "dev/n")
+	return map[string]movedAcrossDoor{
+		"a page": {movedAcrossOld, func(pg *Pages) error {
+			yes := yesTo(pg, alice, movedAcrossOld, "dev/n")
 			return movedAcrossWaitsLocked(pg, func(ph shared.PagesHeld) error {
-				_, _, err := pg.RenamePageOp(ph, alice, old, "dev/n", "", yes)
+				_, _, err := pg.RenamePageOp(ph, alice, movedAcrossOld, "dev/n", "", yes)
 				return err
 			})
 		}},
@@ -232,7 +249,17 @@ func TestMoveAcrossStoresUncommittedSaysTheOldCopyToo(t *testing.T) {
 		"a note appended": {noteAcrossNote, func(pg *Pages) error {
 			return noteAcrossAppend(pg, noteAcrossNote, "dev/x", noteAcrossAppendYes(pg, alice, noteAcrossNote, "dev/x", "Idea"))
 		}},
-	} {
+	}
+}
+
+// A page moved, a folder, a note filed or appended, whose new copy isn't
+// committed: the answer is that it is in both places, never that it is saved;
+// so too with a
+// task's link re-pointed in the move's landing, whose file is in place (Filed
+// is told of the task).
+func TestMoveAcrossStoresUncommittedIsInBoth(t *testing.T) {
+	const old = movedAcrossOld
+	for name, c := range movedAcrossDoors() {
 		t.Run(name, func(t *testing.T) {
 			pg := movedAcrossWiki(t, map[string]string{old: "# N\n", noteAcrossNote: "# Idea\n"})
 			accesstest.ByHandAt(t, pg.Access, filepath.Join(pg.Cfg.Data, "dev/_tasks/tasks.json"), `[{"id": "t", "title": "T", "description": "[[/`+old+`]] [[/`+noteAcrossNote+`]]", "created_at": "2026-01-02T10:00:00"}]`)
@@ -247,15 +274,39 @@ func TestMoveAcrossStoresUncommittedSaysTheOldCopyToo(t *testing.T) {
 				pg.Steps = nil
 				return errors.Join(os.RemoveAll(pg.StatePath("aside")), os.WriteFile(pg.StatePath("aside"), nil, 0o600))
 			}
-			note, err := Partly(c.move(pg))
-			if !errors.Is(err, storage.ErrNotCommitted) || !pagefiles.WrittenAnyway(err) || errors.As(err, new(*LinksLeft)) {
-				t.Errorf("answers %v, want not committed", err)
+			pg.ChangeWatches("alice", func(w *shared.Watched) bool {
+				w.Watch = map[string]int64{old: 1, noteAcrossNote: 1}
+				return true
+			})
+			if err := c.move(pg); !errors.Is(err, taskfiles.ErrInBoth) || pagefiles.WrittenAnyway(err) || !strings.Contains(err.Error(), "“"+c.at+"”") || !strings.Contains(err.Error(), "couldn't be committed") {
+				t.Errorf("answers %v, want that it is in both places, not committed", err)
 			}
-			if !strings.Contains(note, "its old copy is still at “"+c.at+"”") {
-				t.Errorf("the note is %q, want it to say the old copy", note)
+			if got := slices.Sorted(maps.Keys(pg.WatchesOf("alice").Watch)); !slices.Equal(got, slices.Sorted(slices.Values([]string{old, noteAcrossNote}))) {
+				t.Errorf("alice watches %q, want the originals", got)
 			}
 			if !told["t"] {
 				t.Errorf("Filed is told of %v, want the task whose link was re-pointed", told)
+			}
+		})
+	}
+}
+
+// Each of those doors is refused, nothing written, where dev's git ignores a
+// file it would put there, and names that file.
+func TestMoveAcrossStoresNamesTheIgnoredFile(t *testing.T) {
+	for name, ignored := range map[string]string{"a page": "dev/n.md", "a folder": "dev/notes/n.md", "a note filed": "dev/idea.md", "a note appended": "dev/_assets/p.png"} {
+		t.Run(name, func(t *testing.T) {
+			pg := movedAcrossWiki(t, map[string]string{movedAcrossOld: "# N\n", noteAcrossNote: "# Idea\n\n![p](/spaces/~alice/_assets/p.png)\n"})
+			accesstest.PutFile(t, pg.Access, "~/alice/home/_assets/p.png", []byte("png"))
+			accesstest.PutFile(t, pg.Access, "dev/.gitignore", []byte(path.Base(ignored)+"\n"))
+			was := accesstest.Text(pg.Access, "dev/x.md")
+			c := movedAcrossDoors()[name]
+			err := c.move(pg)
+			if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "a .gitignore names “"+ignored+"”") {
+				t.Errorf("answers %v, want a refusal that names %s", err, ignored)
+			}
+			if _, serr := os.Lstat(filepath.Join(pg.Cfg.Data, filepath.FromSlash(ignored))); !errors.Is(serr, os.ErrNotExist) || accesstest.Text(pg.Access, c.at+".md") == "" && name != "a folder" || accesstest.Text(pg.Access, "dev/x.md") != was {
+				t.Errorf("something is written: %s %v", ignored, serr)
 			}
 		})
 	}
@@ -332,7 +383,8 @@ func movedAcrossWaitsFolder(pg *Pages, folder, newFolder string) error {
 // A page or a folder moved to another store, its move hit after its gain
 // landed, before its loss; then the old copy moved again, out of its store
 // or inside it, or not; then a start. What was moved is in its new place from the
-// gain on, whatever comes after. At its old place it stays for good, killed,
+// gain on, whatever comes after. At its old place it stays for good, and the
+// answer says so, killed,
 // changed by a hand or where taking it away failed: no record is kept, a start
 // changes nothing, and it may be moved as any page, as may another.
 func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
@@ -348,17 +400,17 @@ func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
 	hits := []struct {
 		name    string
 		at      func(t *testing.T, pg *Pages, old string) error // old: the old copy's file
-		fails   bool                                            // the move answers an error
+		says    string                                          // the reason in its answer; "": killed, none
 		oldText string                                          // the old copy after it
 	}{
-		{name: "a kill", fails: true, oldText: moved,
+		{name: "a kill", oldText: moved,
 			at: func(*testing.T, *Pages, string) error { return errors.New("killed") }}, // stands for the process ended
-		{name: "the old copy changed by hand", oldText: byHand,
+		{name: "the old copy changed by hand", says: "as the old copy was changed meanwhile", oldText: byHand,
 			at: func(t *testing.T, pg *Pages, old string) error {
 				accesstest.PutFile(t, pg.Access, old, []byte(byHand))
 				return nil
 			}},
-		{name: "a removal that fails", oldText: moved,
+		{name: "a removal that fails", says: "as a write failed", oldText: moved,
 			at: func(_ *testing.T, pg *Pages, _ string) error { // the folder it sets the file aside in can't be made
 				return errors.Join(os.RemoveAll(pg.StatePath("aside")), os.WriteFile(pg.StatePath("aside"), nil, 0o600))
 			}},
@@ -394,12 +446,9 @@ func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
 							pg.Steps = nil
 							return hit.at(t, pg, old+k.page+".md")
 						}
-						note, err := Partly(k.move(pg, old, now))
-						if (err != nil) != hit.fails {
-							t.Fatalf("the move answers %v, want it stopped: %t", err, hit.fails)
-						}
-						if want := "old copy is still at “" + old + "”"; !hit.fails && !strings.Contains(note, want) {
-							t.Errorf("the move's note is %q, want it to say %q", note, want)
+						err := k.move(pg, old, now)
+						if want := "“" + old + "” and “" + now + "”, " + hit.says; err == nil || errors.Is(err, taskfiles.ErrInBoth) != (hit.says != "") || hit.says != "" && !strings.Contains(err.Error(), want) {
+							t.Fatalf("the move answers %v, want in both places %s", err, want)
 						}
 						pg.Steps = nil
 						_ = os.Remove(pg.StatePath("aside")) // no longer in the way
@@ -424,15 +473,6 @@ func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
 				}
 			}
 		}
-	}
-}
-
-// A move stopped as taking the old copy away failed, that not known to have
-// changed, says the copies may not be whole.
-func TestMoveAcrossStoppedByAFailureSaysNotWhole(t *testing.T) {
-	var l *LinksLeft
-	if !errors.As(oldCopiesKept(store.SequenceLanded{ID: "x", Stopped: true}, "dev/a"), &l) || !l.oldNotWhole {
-		t.Error("a move stopped by a failed write beside it isn't said not whole")
 	}
 }
 

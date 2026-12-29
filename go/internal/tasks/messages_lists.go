@@ -36,9 +36,9 @@ const (
 	msgListRenameUnchanged message = "The list is already called #%s"
 	msgListRenameExists    message = "There is a list #%s already. To make the two one, delete #%s and move its tasks there."
 	msgListsChanged        message = "The lists have changed since. Reload and try again."
-	// msgListMoveInPart: a list's move across stores made in part
-	// (shared.ErrTasksMadeInPart): in its new place and in its old one.
-	msgListMoveInPart message = "The list is in its new place, but in its old one too: only a part of the move is made. Compare the two, then delete the one you don't want."
+	// msgListMoveInPart: what is in both places where a list's move across
+	// stores stopped (ErrListMoveInPart, taskfiles.InBoth's lead).
+	msgListMoveInPart message = "Moved only in part: the list is in both its old and its new place"
 )
 
 // Deleting a list (ListDeleteAsked, planListDelete, listDeleteTarget).

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"path"
+	"slices"
 	"strings"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/oplog"
@@ -66,7 +67,20 @@ func (st *Store) SequenceHistoryRefused(key storage.StoreKey) error {
 	return refusal.RefuseAs(refusal.RefusedConflict, msgSequenceNoHistory)
 }
 
-// ignoredRefused: a refusal (RefusedConflict, nothing written) where git
+// IgnoredError: a change across stores refused, nothing written, as git
+// ignores Rels (wiki rels), files it puts. Its words name none of them, as
+// its user may not see where they lie (access's IgnoredSaid names one).
+type IgnoredError struct{ Rels []string }
+
+// Error: the refusal's words.
+func (e *IgnoredError) Error() string { return e.Unwrap().Error() }
+
+// Unwrap: the refusal, for refusal.RefusalOf.
+func (e *IgnoredError) Unwrap() error {
+	return refusal.RefuseAs(refusal.RefusedConflict, msgSequenceIgnored)
+}
+
+// ignoredRefused: a refusal (IgnoredError, nothing written) where git
 // ignores a file p puts: its commit would leave it out without an error, and
 // what p's sequence takes away then would be in no version of its new place.
 // An error too where git can't say.
@@ -79,12 +93,12 @@ func (st *Store) ignoredRefused(p *seqPart) error {
 		return nil
 	}
 	oplog.Logf("a sequence refused: git ignores %q", ignored)
-	return refusal.RefuseAs(refusal.RefusedConflict, msgSequenceIgnored)
+	return &IgnoredError{Rels: ignored}
 }
 
 // ignoredOf: those of rels, files of the store key there or not, that its
-// git takes into no version (gitstore.Ignored), by their names inside it;
-// an error where git can't say.
+// git takes into no version (gitstore.Ignored); an error where git
+// can't say.
 func (st *Store) ignoredOf(key storage.StoreKey, rels []string) ([]string, error) {
 	inner := make([]string, len(rels))
 	for i, rel := range rels {
@@ -94,7 +108,11 @@ func (st *Store) ignoredOf(key storage.StoreKey, rels []string) ([]string, error
 		}
 		inner[i] = in
 	}
-	return gitstore.Ignored(st.repoOf(key), "a change across stores", inner)
+	ignored, err := gitstore.Ignored(st.repoOf(key), "a change across stores", inner)
+	return slices.DeleteFunc(slices.Clone(rels), func(rel string) bool {
+		in, _ := router.RelsOf(key).Inner(rel)
+		return !slices.Contains(ignored, in)
+	}), err
 }
 
 // openPagesNow: the wiki's pages as OpenPages opened them for its

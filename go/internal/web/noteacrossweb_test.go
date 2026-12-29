@@ -1,12 +1,12 @@
 package web
 
 import (
+	"errors"
 	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -30,54 +30,6 @@ func noteAcrossWebPromote(d *linksDoors, inner, name, linkFrom string) *httptest
 	}
 	form.Set("confirmed", html.UnescapeString(m[1]))
 	return d.do("alice", "POST", at, form)
-}
-
-// A note filed into dev whose loss in alice's home failed (the aside folder
-// blocked) goes on to the new page saying where
-// the old copy is, as a rename does; another note is filed out of her home
-// then as ever.
-func TestNoteAcrossWebSaysOldCopy(t *testing.T) {
-	t.Parallel()
-	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/2026-01-03_10-00-00_plan": "# Plan\n"})
-	storetest.GitOn(t, d.wk.Store)
-	aside := d.wk.Store.StatePath("aside")
-	wikitest.AfterSequenceGain(d.wk, func() error {
-		if err := os.RemoveAll(aside); err != nil {
-			return err
-		}
-		return os.WriteFile(aside, []byte("in the way\n"), 0o600)
-	})
-	w := noteAcrossWebPromote(d, "2026-01-02_10-00-00_idea", "idea", "")
-	where := "/page/" + d.rel("dev", "idea") + "?old_copy=left&old_at=" + url.QueryEscape(d.rel("~alice", "2026-01-02_10-00-00_idea"))
-	if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != where {
-		t.Fatalf("the filing with its loss failed: %d %q, want %s", w.Code, got, where)
-	}
-	_ = os.Remove(aside)
-	w = noteAcrossWebPromote(d, "2026-01-03_10-00-00_plan", "plan", "")
-	if got, want := w.Header().Get("Location"), "/page/"+d.rel("dev", "plan"); w.Code != http.StatusFound || got != want {
-		t.Errorf("another filing: %d %q, want %s", w.Code, got, want)
-	}
-}
-
-// A note filed into dev with a page to link it from, changed by hand
-// between the two parts, opens that page's editor saying its old copy is
-// still in alice's home, as the new page would.
-func TestNoteAcrossWebLinkFromSaysOldCopy(t *testing.T) {
-	t.Parallel()
-	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/hub": "# Hub\n"})
-	storetest.GitOn(t, d.wk.Store)
-	note := d.rel("~alice", "2026-01-02_10-00-00_idea")
-	wikitest.AfterSequenceGain(d.wk, func() error {
-		return os.WriteFile(filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(note)+".md"), []byte("# Idea by hand\n"), 0o600)
-	})
-	w := noteAcrossWebPromote(d, "2026-01-02_10-00-00_idea", "idea", d.rel("~alice", "hub"))
-	where := w.Header().Get("Location")
-	if w.Code != http.StatusFound || !strings.HasPrefix(where, "/edit/"+d.rel("~alice", "hub")+"?paste=") {
-		t.Fatalf("the filing with a page to link from: %d %q, want its editor", w.Code, where)
-	}
-	if body := html.UnescapeString(d.do("alice", "GET", where, nil).Body.String()); !strings.Contains(body, "old copy is still at “"+note+"”") {
-		t.Errorf("the editor doesn't say the old copy is left: %.300s", body)
-	}
 }
 
 // noteAcrossWebAppendYes: the yes Append to page's dialog puts when
@@ -108,32 +60,41 @@ func noteAcrossWebGit(t *testing.T, d *linksDoors) {
 	storetest.GitOn(t, d.wk.Store)
 }
 
-// An append into ops whose loss in alice's home failed (the aside folder
-// blocked) goes on to the section saying where the
-// note's old copy is (oldCopyQuery); another note of hers is appended
-// then as ever.
-func TestNoteAcrossWebAppendSaysOldCopy(t *testing.T) {
+// A note filed or appended whose loss in alice's home failed (the aside
+// folder blocked: TestLinksDoorsStoppedMoveSaysBothPlaces has the words) is a
+// 409, and opens no editor of the page to link it from; another note of
+// hers goes then as ever.
+func TestNoteAcrossWebStoppedOpensNoEditorAndTheNextGoes(t *testing.T) {
 	t.Parallel()
-	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/2026-01-03_10-00-00_plan": "# Plan\n", "ops/x": "# X\n"})
-	noteAcrossWebGit(t, d)
-	target := d.rel("ops", "x")
-	aside := d.wk.Store.StatePath("aside")
-	yes := noteAcrossWebAppendYes(d, "2026-01-02_10-00-00_idea", target, "Idea")
-	wikitest.AfterSequenceGain(d.wk, func() error {
-		if err := os.RemoveAll(aside); err != nil {
-			return err
-		}
-		return os.WriteFile(aside, []byte("in the way\n"), 0o600)
-	})
-	w := noteAcrossWebAppend(d, "2026-01-02_10-00-00_idea", target, "Idea", yes)
-	where := "/page/" + target + "?old_copy=left&old_at=" + url.QueryEscape(d.rel("~alice", "2026-01-02_10-00-00_idea")) + "#idea"
-	if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != where {
-		t.Fatalf("the append with its loss failed: %d %q, want %s", w.Code, got, where)
-	}
-	_ = os.Remove(aside)
-	w = noteAcrossWebAppend(d, "2026-01-03_10-00-00_plan", target, "Plan", noteAcrossWebAppendYes(d, "2026-01-03_10-00-00_plan", target, "Plan"))
-	if got, want := w.Header().Get("Location"), "/page/"+target+"#plan"; w.Code != http.StatusFound || got != want {
-		t.Errorf("another append: %d %q, want %s", w.Code, got, want)
+	const idea, plan = "2026-01-02_10-00-00_idea", "2026-01-03_10-00-00_plan"
+	for name, c := range map[string]struct {
+		move func(d *linksDoors, inner, name string) *httptest.ResponseRecorder
+		next string // where the next one goes on to
+	}{
+		"filed": {func(d *linksDoors, inner, name string) *httptest.ResponseRecorder {
+			return noteAcrossWebPromote(d, inner, name, d.rel("~alice", "hub"))
+		}, "/edit/"},
+		"appended": {func(d *linksDoors, inner, name string) *httptest.ResponseRecorder {
+			target := d.rel("ops", "x")
+			return noteAcrossWebAppend(d, inner, target, name, noteAcrossWebAppendYes(d, inner, target, name))
+		}, "/page/"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			d := linksDoorsWiki(t, map[string]string{"~alice/" + idea: "# Idea\n", "~alice/" + plan: "# Plan\n", "~alice/hub": "# Hub\n", "ops/x": "# X\n"})
+			noteAcrossWebGit(t, d)
+			aside := d.wk.Store.StatePath("aside")
+			wikitest.AfterSequenceGain(d.wk, func() error {
+				return errors.Join(os.RemoveAll(aside), os.WriteFile(aside, []byte("in the way\n"), 0o600))
+			})
+			if w := c.move(d, idea, "idea"); w.Code != http.StatusConflict || w.Header().Get("Location") != "" || !strings.Contains(w.Body.String(), "only in part") {
+				t.Fatalf("stopped: %d %q %q, want a 409 that goes nowhere", w.Code, w.Header().Get("Location"), w.Body.String())
+			}
+			_ = os.Remove(aside)
+			if w := c.move(d, plan, "plan"); w.Code != http.StatusFound || !strings.HasPrefix(w.Header().Get("Location"), c.next) || d.text("~alice", plan) != "" {
+				t.Errorf("the next: %d %q, want on to %s, the note gone", w.Code, w.Header().Get("Location"), c.next)
+			}
+		})
 	}
 }
 

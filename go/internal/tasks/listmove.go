@@ -304,14 +304,6 @@ func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *t
 	return n, errors.Join(err, unpinned)
 }
 
-// ListGoneSaid: whether user is told that the delete of the list ref, one no
-// longer there, is made in part (taskfiles.ErrListGone): not of a space they
-// don't see.
-func (tk *Tasks) ListGoneSaid(user access.Asker, ref string) bool {
-	owner, _, named := tasksyntax.AddressedList(ref, taskmodel.SharedOwner(), tk.InboxOwner(user))
-	return named && tk.Sees(tk.OwnerPlace(owner), user)
-}
-
 // listOwnStoreSays: what each store's part of a list op landing across
 // stores says (taskfiles' in): msg, which names the list, in the store
 // of owner's registry (the list's place: its readers see the list),
@@ -444,10 +436,10 @@ func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group,
 // leaves nothing anywhere: no place names an address no list has. Once
 // that is placed, who followed it and sees it there follows it there
 // (listFollowsMoved), but where that was taken back in part and the list
-// still stands (listStands), whatever the other places' landings do; nor
-// where a sequence stopped (shared.ErrTasksMadeInPart),
-// which is answered not saved (msgListMoveInPart): the
-// list is in both places then. check (a door's own) is asked as a
+// still stands (listStands): nothing follows it then. Where
+// a sequence stopped (shared.ErrTasksMadeInPart) nothing follows it, no
+// follower, pin or link: the list is in both places then
+// (ErrListMoveInPart). check (a door's own) is asked as a
 // rename asks it (RenameListOp).
 func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax.ListInfo, to access.Owner, message, suffix commitwords.Subject, made func(*taskfiles.List), check []func(pages []string) error) error {
 	if err := tk.CheckHeld(ph, "MoveListTo"); err != nil {
@@ -488,14 +480,17 @@ func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax
 		return tk.TaskFiles.PlanBothLocked(user, active, closed)
 	}
 	err = tk.landListPlace(ph, user, plan, own, theirs, message, suffix, both)
-	inPart := errors.Is(err, shared.ErrTasksMadeInPart) // not saved, but in its new place too: pointed to there
-	if inPart {
-		err = ErrListMoveInPart
+	if errors.Is(err, shared.ErrTasksMadeInPart) {
+		// The list in both places: what names it stays with the original.
+		return taskfiles.InBothAs(ErrListMoveInPart, msgListMoveInPart.With(), err)
 	}
-	if err = listsLanded(err); err != nil && !pagefiles.WrittenAnyway(err) && !inPart {
+	if err = listsLanded(tk.IgnoredSaid(user, err)); err != nil && !pagefiles.WrittenAnyway(err) {
 		return err
 	}
-	tk.listFollowsLanded(err, l.Owner, l.Name, to, l.Name) // followed there by who sees it there
+	if tk.listStands(l.Owner, l.Name, err) {
+		return err // the registries of theirs dropped at Unlock
+	}
+	tk.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there by who sees it there
 	return errors.Join(err, tk.LandApart(ph, user, commitwords.MovedListPointed.Say(), theirs, plan.follows(tk)))
 }
 

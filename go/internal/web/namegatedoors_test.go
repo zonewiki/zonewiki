@@ -55,9 +55,6 @@ var probeDoorsInto = map[string]spacedDoorsProbe{
 	"GET /page/{slug...}#promote_to": spacedDoorsGet(func(a spacedDoorsAim) string {
 		return "/page/" + probeDoorsNote + "?promote_to=" + url.QueryEscape(a.Folder+"/promoted") + "&promote_link=" + url.QueryEscape(a.Rel)
 	}),
-	"GET /page/{slug...}#old_at": spacedDoorsGet(func(a spacedDoorsAim) string {
-		return "/page/" + a.Main + "?old_copy=kept&old_at=" + url.QueryEscape(a.Rel)
-	}),
 	"GET /edit/{slug...}#on": spacedDoorsGet(func(a spacedDoorsAim) string {
 		return "/edit/" + probeDoorsFresh + "?on=" + url.QueryEscape(a.Rel)
 	}),

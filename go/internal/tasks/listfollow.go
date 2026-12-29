@@ -172,25 +172,13 @@ func (tk *Tasks) setTaskUnfollowed(user string, t *access.Task, unfollow bool) e
 // that was to rename, move or delete it answered err: taken back or put back
 // in part (storage.ErrTakeBack), and its place's registry not placed (still
 // pending), naming the list, or not to be read. Who follows it then stays
-// with it; so too where its move stopped in part (ErrListMoveInPart), the list
-// in both places. False of any other err. Under the task files' lock.
+// with it. False of any other err. Under the task files' lock.
 func (tk *Tasks) listStands(owner access.Owner, name string, err error) bool {
-	if errors.Is(err, ErrListMoveInPart) {
-		return true
-	}
 	if !errors.Is(err, storage.ErrTakeBack) {
 		return false
 	}
 	reg, unread := tk.TaskFiles.ReadListsStrict(owner)
 	return tk.TaskFiles.RegistryPending(owner) || unread != nil || reg.Find(name) != nil
-}
-
-// listFollowsLanded: listFollowsMoved after the landing that moves the list
-// answered err, but not where the list still stands (listStands).
-func (tk *Tasks) listFollowsLanded(err error, owner access.Owner, name string, newOwner access.Owner, newName string) {
-	if !tk.listStands(owner, name, err) {
-		tk.listFollowsMoved(owner, name, newOwner, newName)
-	}
 }
 
 // listFollowsMoved: the list owner's name is now newOwner's newName (a

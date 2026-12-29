@@ -245,17 +245,6 @@ func TestFolderMoveOfAFolderSaysNoEmptiedSpace(t *testing.T) {
 	}
 }
 
-// The code follows the old copy's where the move has both to say.
-func TestMoveSaidQueryFollowsTheOldCopys(t *testing.T) {
-	t.Parallel()
-	const old = "?old_copy=left&old_at=a"
-	for want, c := range map[string][2]string{"": {"", ""}, "?said=x": {"", "x"}, old: {old, ""}, old + "&said=x": {old, "x"}} {
-		if got := withSaid(c[0], c[1]); got != want {
-			t.Errorf("withSaid(%q, %q) = %q, want %q", c[0], c[1], got, want)
-		}
-	}
-}
-
 // An address that spells the target otherwise than a space offered (./ops)
 // is asked about as ops, but the dialog can't hold it: it keeps what it
 // opens with, her personal space, and no yes, which would be to another

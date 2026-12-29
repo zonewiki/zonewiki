@@ -74,7 +74,7 @@ func TestSequenceStopKeepsTheOldCopies(t *testing.T) {
 		do    func(t *testing.T, main, dev *repo) error
 		lock  storage.StoreKey // the store whose git refuses every commit
 		fails bool             // a write beside dev's pages fails
-		why   LeftWhy
+		why   storage.LeftWhy
 		left  []storage.StoreKey
 		is    []error
 		never []error
@@ -82,50 +82,50 @@ func TestSequenceStopKeepsTheOldCopies(t *testing.T) {
 		twice bool   // main/links.md is written again after the gains
 		links string // main/links.md after it; "": not asked
 	}{
-		"the first commit refused": {lock: "dev", why: LeftUncommitted, left: isMain, is: []error{storage.ErrNotCommitted}, never: []error{storage.ErrChanged}},
+		"the first commit refused": {lock: "dev", why: storage.LeftUncommitted, left: isMain, is: []error{storage.ErrNotCommitted}, never: []error{storage.ErrChanged}},
 		"the first part not known to be synced": {at: StepSync, in: "dev", do: func(*testing.T, *repo, *repo) error { return errors.New("the disk refused the sync") },
-			why: LeftUncommitted, left: isMain, is: []error{storage.ErrNotCommitted, storage.ErrUnsure}, never: []error{storage.ErrTakeBack}},
+			why: storage.LeftUncommitted, left: isMain, is: []error{storage.ErrNotCommitted, storage.ErrUnsure}, never: []error{storage.ErrTakeBack}},
 		"the first part not to be looked at": {at: StepCommit, in: "dev", do: func(*testing.T, *repo, *repo) error { return storage.ErrUnsure },
-			why: LeftUncommitted, left: isMain, is: []error{storage.ErrNotCommitted, storage.ErrUnsure}, never: []error{storage.ErrTakeBack}},
-		"a write beside the new copy failed": {fails: true, why: LeftFailed, left: isMain, never: []error{storage.ErrNotCommitted}},
+			why: storage.LeftUncommitted, left: isMain, is: []error{storage.ErrNotCommitted, storage.ErrUnsure}, never: []error{storage.ErrTakeBack}},
+		"a write beside the new copy failed": {fails: true, why: storage.LeftFailed, left: isMain, never: []error{storage.ErrNotCommitted}},
 		"the new copy changed": {at: StepPart, in: "dev", do: func(t *testing.T, _, dev *repo) error {
 			return os.WriteFile(filepath.Join(dev.dir(), "two.md"), []byte("dev's own\n"), 0o644)
-		}, why: LeftNewChanged, left: isMain, is: []error{storage.ErrChanged}},
+		}, why: storage.LeftNewChanged, left: isMain, is: []error{storage.ErrChanged}},
 		"the new copy changed as the old was to go": {at: StepPart, in: "dev", do: func(t *testing.T, _, dev *repo) error {
 			return os.Chtimes(filepath.Join(dev.dir(), "one.md"), time.Time{}, time.Now().Add(-time.Hour))
-		}, why: LeftNewChanged, left: isMain, is: []error{storage.ErrChanged}},
+		}, why: storage.LeftNewChanged, left: isMain, is: []error{storage.ErrChanged}},
 		"the new copy gone": {at: StepPart, in: "dev", do: func(t *testing.T, _, dev *repo) error {
 			return os.Remove(filepath.Join(dev.dir(), "one.md"))
-		}, why: LeftNewChanged, left: isMain, is: []error{storage.ErrChanged}},
+		}, why: storage.LeftNewChanged, left: isMain, is: []error{storage.ErrChanged}},
 		"the new copy unreadable": {at: StepPart, in: "dev", do: func(t *testing.T, _, dev *repo) error {
 			if !modetest.FolderModeHolds(t) {
 				t.Skip("this process reads what it may not")
 			}
 			t.Cleanup(func() { _ = os.Chmod(filepath.Join(dev.dir(), "one.md"), 0o644) })
 			return os.Chmod(filepath.Join(dev.dir(), "one.md"), 0)
-		}, why: LeftNewChanged, left: isMain, never: []error{storage.ErrNotCommitted}},
+		}, why: storage.LeftNewChanged, left: isMain, never: []error{storage.ErrNotCommitted}},
 		"the old copy edited": {at: StepLand, in: "main", do: func(t *testing.T, main, _ *repo) error {
 			return os.WriteFile(filepath.Join(main.dir(), "two.md"), []byte("edited\n"), 0o644)
-		}, why: LeftOldChanged, left: isMain, is: []error{storage.ErrChanged}, old: "edited\n"},
+		}, why: storage.LeftOldChanged, left: isMain, is: []error{storage.ErrChanged}, old: "edited\n"},
 		"the old copy not taken away": {at: StepLand, in: "main", do: func(*testing.T, *repo, *repo) error { return full },
-			why: LeftFailed, left: isMain, is: []error{full}, never: []error{storage.ErrChanged, storage.ErrNotCommitted}},
-		"the first commit refused, a gain after it": {gain: true, lock: "main", why: LeftUncommitted, left: []storage.StoreKey{"dev", "main"}, is: []error{storage.ErrNotCommitted}},
+			why: storage.LeftFailed, left: isMain, is: []error{full}, never: []error{storage.ErrChanged, storage.ErrNotCommitted}},
+		"the first commit refused, a gain after it": {gain: true, lock: "main", why: storage.LeftUncommitted, left: []storage.StoreKey{"dev", "main"}, is: []error{storage.ErrNotCommitted}},
 		"a later gain fails": {gain: true, at: StepLand, in: "dev", do: func(*testing.T, *repo, *repo) error { return full },
-			why: LeftFailed, left: []storage.StoreKey{"dev", "main"}, is: []error{full}, never: []error{storage.ErrChanged}},
+			why: storage.LeftFailed, left: []storage.StoreKey{"dev", "main"}, is: []error{full}, never: []error{storage.ErrChanged}},
 		"a later gain's file changed": {gain: true, at: StepLand, in: "dev", do: func(t *testing.T, _, dev *repo) error {
 			return os.WriteFile(filepath.Join(dev.dir(), "one.md"), []byte("dev's\n"), 0o644)
-		}, why: LeftOldChanged, left: []storage.StoreKey{"dev", "main"}, is: []error{storage.ErrChanged}},
-		"a later gain's commit refused": {gain: true, lock: "dev", why: LeftUncommitted, left: isMain, is: []error{storage.ErrNotCommitted}},
+		}, why: storage.LeftOldChanged, left: []storage.StoreKey{"dev", "main"}, is: []error{storage.ErrChanged}},
+		"a later gain's commit refused": {gain: true, lock: "dev", why: storage.LeftUncommitted, left: isMain, is: []error{storage.ErrNotCommitted}},
 		"a later gain taken back in part": {gain: true, at: StepSync, in: "dev", do: func(t *testing.T, _, dev *repo) error {
 			return errors.Join(storage.ErrTakeBack, os.Remove(filepath.Join(dev.dir(), "one.md")))
-		}, why: LeftFailed, left: []storage.StoreKey{"dev", "main"}, is: []error{storage.ErrChanged}, never: []error{storage.ErrTakeBack, storage.ErrNotCommitted}},
+		}, why: storage.LeftUncommitted, left: []storage.StoreKey{"dev", "main"}, is: []error{storage.ErrChanged}, never: []error{storage.ErrTakeBack, storage.ErrNotCommitted}},
 		"the first gain changed, after the second": {gain: true, at: StepPart, in: "dev", do: func(t *testing.T, main, _ *repo) error {
 			return os.Remove(filepath.Join(main.dir(), "links.md"))
-		}, why: LeftNewChanged, left: isMain, is: []error{storage.ErrChanged}},
+		}, why: storage.LeftNewChanged, left: isMain, is: []error{storage.ErrChanged}},
 		// main/links.md, put by the first part, is written over in the last, as a swap's file is.
 		"a file written twice edited between": {gain: true, twice: true, at: StepLand, in: "main", do: func(t *testing.T, main, _ *repo) error {
 			return os.WriteFile(filepath.Join(main.dir(), "links.md"), []byte("by hand\n"), 0o644)
-		}, why: LeftOldChanged, left: isMain, is: []error{storage.ErrChanged}, links: "by hand\n"},
+		}, why: storage.LeftOldChanged, left: isMain, is: []error{storage.ErrChanged}, links: "by hand\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -255,7 +255,7 @@ func TestSequenceIgnoredFileRefused(t *testing.T) {
 					t.Errorf("%v; want the wiki's refusal", err)
 				}
 			}
-			if c.during != "" && (!s.Stopped || s.Why != LeftUncommitted || !errors.Is(err, storage.ErrNotCommitted)) {
+			if c.during != "" && (!s.Stopped || s.Why != storage.LeftUncommitted || !errors.Is(err, storage.ErrNotCommitted)) {
 				t.Errorf("%+v, %v; want stopped as not committed", s, err)
 			}
 			if got := routedRepoState(t, main) + sequenceStopFiles(t, main); got != before {

@@ -2,25 +2,28 @@
 // tells them (the web's tag view and MCP's rename_task_tag both say it).
 package pages
 
-import "strings"
+import (
+	"strings"
+	"zonewiki/internal/storage"
+)
 
 // TagRenamedInPartSaid: what a tag's rename tells its user of what it left:
-// made in some stores only (inPart, content's tagRename.InPart: "later", "left"
-// or "unsure"; any other says nothing), with tasks or pages they see but
+// made in some stores only (inPart, content's tagRename.InPart, why it
+// stopped; any other word says nothing), with tasks or pages they see but
 // can't change (kept, its Kept), and with how many tabs and tags of new
 // tasks they see (settings, its SettingsKept); "" for none of them.
 // Open to the doors as a pure function.
 //
 //zone:door
-func TagRenamedInPartSaid(inPart string, kept bool, settings int) string {
+func TagRenamedInPartSaid(inPart storage.LeftWhy, kept bool, settings int) string {
 	var said []string
 	switch inPart {
-	case "later":
-		said = append(said, msgTagRenamedInPartLater.With().String())
-	case "left":
-		said = append(said, msgTagRenamedInPartLeft.With().String())
-	case "unsure":
-		said = append(said, msgTagRenamedInPartUnsure.With().String())
+	case storage.LeftUncommitted:
+		said = append(said, msgTagRenamedInPartUncommitted.With().String())
+	case storage.LeftNewChanged, storage.LeftOldChanged:
+		said = append(said, msgTagRenamedInPartChanged.With().String())
+	case storage.LeftFailed:
+		said = append(said, msgTagRenamedInPartFailed.With().String())
 	}
 	if kept {
 		said = append(said, msgTagRenamedKept.With().String())

@@ -103,8 +103,6 @@
 {{- if not .Shell.Viewer}}{{with .ReadsAlone}}<p class="page-reads">{{.}}</p>{{end}}{{end}}
 {{- /* A tag's rename that left some with the old tag (renameTagRoute's renamed=, kept= and kept_tabs=, RenamedInPart). */}}
 {{- with .RenamedInPart}}<p class="page-reads" id="tag-renamed-in-part">{{.}}</p>{{end}}
-{{- /* A list's delete made in part, the list itself gone (deleteListRoute's refused=listgone). */}}
-{{- with .GoneInPart}}<p class="page-reads" id="list-gone-in-part">{{.}}</p>{{end}}
 {{- if .Menu}}
 <div class="page-menu-backdrop" hidden></div><div class="page-menu" id="page-menu" role="menu" aria-label="Task list actions" hidden>
 {{- /* The view's own actions (js/tasksettings.js shows those it has, and runs

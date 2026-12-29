@@ -89,12 +89,12 @@ func TestAFolderMoveTakenBackInPartKeepsTheWatchesOfWhatStands(t *testing.T) {
 
 // Of a move whose first part isn't committed and that ended before all its
 // pages were placed, a page not yet at its new name keeps its name; one
-// there has moved, its old copy still there or not.
+// there and gone from its old one has moved.
 func TestNamesMovedBesideAnUncommittedPartAsksEachPage(t *testing.T) {
-	pg := movedLinksSaidWiki(t, map[string]string{"main/waits": "# W\n", "main/kept": "# K\n", "dev/kept": "# K\n", "dev/gone": "# G\n"})
-	moves := map[string]string{"main/waits": "dev/waits", "main/kept": "dev/kept", "main/gone": "dev/gone"}
+	pg := movedLinksSaidWiki(t, map[string]string{"main/waits": "# W\n", "dev/gone": "# G\n"})
+	moves := map[string]string{"main/waits": "dev/waits", "main/gone": "dev/gone"}
 	inPart := errors.Join(pagefiles.MadeInPart("made in part", errors.New("disk full")), pagefiles.NotCommitted(storage.ErrNotCommitted))
-	want := map[string]string{"main/waits": "main/waits", "main/kept": "dev/kept", "main/gone": "dev/gone"}
+	want := map[string]string{"main/waits": "main/waits", "main/gone": "dev/gone"}
 	if got := pg.namesMoved(moves, inPart); !maps.Equal(got, want) {
 		t.Errorf("moved %v, want %v", got, want)
 	}

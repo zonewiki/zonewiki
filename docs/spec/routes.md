@@ -339,7 +339,7 @@ A question's yes is `<name>#<digest of the question's text>` (`shared.ConfirmVal
   It makes an entry in the lists' registry, then redirects to `/tasks?list=<name>`; a name that won't do goes back to the dialog (`/tasks?newlist_name=…&newlist_for=…`).
 - `/tasks/rename-list` redirects to the list by its new name, a refusal back to the dialog (`?list=…&rename_name=…`).
   A rename, a delete, a share or a move that was saved in part or not committed is a 500 in the task API's words (`landingSaid`), never sent back to a dialog of a list that may be no more.
-  A move left in both places goes back to its dialog, which says so (`refused=listmoveinpart`).
+  A move or a delete left in both places is a 409 that says so (Moving a page to another space in `docs/spec/spaces.md`), not sent back either.
 - `/tasks/delete-list`: the list's tasks go to the list `to` names or to none, its open ones closed as won't do with `close`; it redirects there, a refusal back to the dialog (`&delete_to=<list>`, with `&delete_close=1` for the box), a question too (open tasks there would be with someone who doesn't see it; `confirm=<list>#<digest>` goes on).
 - `/tasks/list-for`: `for` is `group:<g>` (a group of theirs) or empty for everyone; the list's entry and its tasks' files go to that place.
   A refusal goes back to the dialog (`&for_to=<for>`), and so does a move that would take open tasks out of their assignees' sight, which goes through with `confirm=group:<g>#<digest>` (`everyone#<digest>` for everyone); who is no owner gets 403.

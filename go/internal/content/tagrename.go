@@ -370,14 +370,9 @@ type tagRename struct {
 	Merged bool
 	Tasks  int
 	Pages  []string
-	// InPart: made in some stores only (a landing across stores whose
-	// later part didn't land, pagefiles.MadeInPart): "later", the rest
-	// landed at the next start; "left", a file there changed meanwhile
-	// and keeps the old tag; "unsure", what was written there isn't
-	// committed nor known to be there for good (pages.TagRenamedInPartSaid
-	// says each);
-	// "" made whole.
-	InPart string
+	// InPart: why it is made in some stores only (a landing across stores
+	// that stopped; pages.TagRenamedInPartSaid says it); "" made whole.
+	InPart storage.LeftWhy
 	// Kept: tasks or pages user sees but can't change keep the old tag
 	// (tagPlan's kept).
 	Kept bool
@@ -497,11 +492,9 @@ func (cn *Content) tagTasksOfRels(all []taskfiles.File, byOwner map[access.Owner
 // space's) it lands as a sequence of the kind SequenceTag: one part per
 // store, each a rewrite (every part gains), each in the same words and
 // marked Zone-Step, naming the tasks of its own files (tasksOf), so a
-// stop between two parts leaves the tag renamed in some stores, finished
-// forward at the start; in one store (always with SQLite) as one
+// stop between two parts leaves the tag renamed in some stores; in one store (always with SQLite) as one
 // landing, as before. done: its Commits noted, and its InPart where a
-// sequence was made in part, that error logged, and returned only where a
-// part isn't committed.
+// sequence was made in part, that error logged alone.
 func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan *tagPlan, tasks taskfiles.TaskLanding, tasksOf func([]string) []string, suffix commitwords.Subject, done *tagRename) error {
 	files := make([]sharedpkg.FileLand, len(plan.pages))
 	paths := make([]string, len(plan.pages))
@@ -522,14 +515,11 @@ func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan
 		tasks.Settle(landed.D, err)
 	}
 	done.Commits, done.Written = partsCommitted(landed.Sequence), cn.seenWritten(user, landed.D)
-	if done.InPart = tagInPart(landed.Sequence); done.InPart != "" {
+	if done.InPart = landed.Sequence.Why; done.InPart != "" {
 		oplog.Logf("rename of tag #%s made in part: %v", plan.Old, err)
-		if errors.Is(err, storage.ErrNotCommitted) {
-			return err
-		}
-		return nil
+		return nil // InPart says it, with what to do
 	}
-	if cn.ChangedMeanwhile(err) {
+	if err = cn.IgnoredSaid(user, err); cn.ChangedMeanwhile(err) {
 		return cn.renameTagChanged(plan, err)
 	}
 	return err
@@ -547,16 +537,6 @@ func partsCommitted(s store.SequenceLanded) (n int) {
 		}
 	}
 	return n
-}
-
-// tagInPart: what a tag rename landed as s left undone (tagRename's InPart):
-// "left" where it stopped before its last store (SequenceLanded.Stopped: run
-// again, it takes what is left), else "".
-func tagInPart(s store.SequenceLanded) string {
-	if s.Stopped {
-		return "left"
-	}
-	return ""
 }
 
 // renameTagChanged: a tag's rename the store found a file of not as it

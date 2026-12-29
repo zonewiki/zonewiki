@@ -12,15 +12,15 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zonewiki/internal/taskfiles"
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -101,9 +101,9 @@ func TestFileNoteAppendIntoAnotherSpaceAsksFirst(t *testing.T) {
 }
 
 // The tools that move a page, a folder or a note between spaces, the new
-// copy not committed and the old one so left, hand on
-// the failed commit and say where the old copy is.
-func TestMoveToolsUncommittedSayTheOldCopyToo(t *testing.T) {
+// copy not committed, answer that it is in both places, naming both, and to
+// commit the new one before the old one is deleted: no success.
+func TestMoveToolsStoppedSayBothPlaces(t *testing.T) {
 	quoted := func(kv ...string) jsonobj.Obj {
 		o := jsonobj.Obj{}
 		for i := 0; i < len(kv); i += 2 {
@@ -118,11 +118,12 @@ func TestMoveToolsUncommittedSayTheOldCopyToo(t *testing.T) {
 		args func(note string) jsonobj.Obj
 		at   string // "": the note
 		to   string // the space whose commits fail
+		new  string
 	}{
-		"a page":          {(*Tools).renamePageTool, func(string) jsonobj.Obj { return quoted("slug", old, "new_slug", "main/x") }, old, "main"},
-		"a folder":        {(*Tools).renamePageTool, func(string) jsonobj.Obj { return quoted("slug", folder+"/", "new_slug", "main/f/") }, folder, "main"},
-		"a note filed":    {(*Tools).fileNote, func(note string) jsonobj.Obj { return quoted("slug", note, "folder", "dev", "name", "idea") }, "", "dev"},
-		"a note appended": {(*Tools).fileNote, func(note string) jsonobj.Obj { return quoted("slug", note, "page", old) }, "", "dev"},
+		"a page":          {(*Tools).renamePageTool, func(string) jsonobj.Obj { return quoted("slug", old, "new_slug", "main/x") }, old, "main", "main/x"},
+		"a folder":        {(*Tools).renamePageTool, func(string) jsonobj.Obj { return quoted("slug", folder+"/", "new_slug", "main/f/") }, folder, "main", "main/f"},
+		"a note filed":    {(*Tools).fileNote, func(note string) jsonobj.Obj { return quoted("slug", note, "folder", "dev", "name", "idea") }, "", "dev", layouttest.Space("dev", "idea")},
+		"a note appended": {(*Tools).fileNote, func(note string) jsonobj.Obj { return quoted("slug", note, "page", old) }, "", "dev", old},
 	} {
 		t.Run(name, func(t *testing.T) {
 			wk, note, _ := fileNoteAcrossWiki(t)
@@ -137,19 +138,45 @@ func TestMoveToolsUncommittedSayTheOldCopyToo(t *testing.T) {
 			branchlocktest.Lock(t, filepath.Join(wk.Store.Cfg.Data, c.to))
 			at := cmp.Or(c.at, note)
 			got, err := writeHeld(tl, c.run, args, "", alice)
-			if !pagefiles.LandingLeftBy(err).NotCommitted {
-				t.Errorf("answers %v, want not committed", err)
-			}
-			if !strings.Contains(got, "its old copy is still at “"+at+"”") {
-				t.Errorf("says %q, want where the old copy is", got)
+			if got != "" || !errors.Is(err, taskfiles.ErrInBoth) || !strings.Contains(err.Error(), "“"+at+"”") || !strings.Contains(err.Error(), "“"+c.new+"”") ||
+				!strings.Contains(err.Error(), "couldn't be committed. First save it again or commit it; only then delete the old one") {
+				t.Errorf("answers %q, %v; want that it is in both places", got, err)
 			}
 		})
 	}
 }
 
-// rename_task_tag, its first part not committed, stops there, hands on the
-// failed commit and says what isn't made; no commit is said to be made.
-func TestRenameTaskTagUncommittedAndInPartSaysBoth(t *testing.T) {
+// rename_page's move that stopped tells neither the name of the place its mover
+// was taken out of meanwhile nor the page's there; the other name it says.
+func TestMoveToolStoppedKeepsAHiddenName(t *testing.T) {
+	alice := access.AsUser("alice")
+	for gone, c := range map[string]struct{ says, page, left string }{
+		"dev": {"at both its old place and “ops/open”", "secret", "ops"},
+		"ops": {"at both “dev/secret” and its new place", "open", "dev"},
+	} {
+		wk := wikitest.New(t, map[string]string{"dev/secret": "# S\n", "ops/x": "# X\n"})
+		wikitest.OnStores(t, wk, "main", "dev", "ops", layouttest.Own("alice"))
+		wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob:dev,ops")
+		wk.Store.Cfg.Caps.History = true
+		storetest.GitOn(t, wk.Store)
+		tl, args := toolsFor(wk), storeReadsArgs("slug", "dev/secret", "new_slug", "ops/open")
+		_, err := writeHeld(tl, (*Tools).renamePageTool, args, "", alice)
+		args["confirm"] = json.RawMessage(strconv.Quote(fileNoteAcrossConfirm(err)))
+		wikitest.AfterSequenceGain(wk, func() error {
+			wikitest.WithGroups(t, wk, nil, "alice:"+c.left, "bob:dev,ops")
+			aside := filepath.Join(store.StateDirIn(wk.Store.Cfg.Data), "aside")
+			return errors.Join(os.RemoveAll(aside), os.WriteFile(aside, nil, 0o600))
+		})
+		got, err := writeHeld(tl, (*Tools).renamePageTool, args, "", alice)
+		if got != "" || !errors.Is(err, taskfiles.ErrInBoth) || !strings.Contains(err.Error(), c.says) || strings.Contains(err.Error(), gone) || strings.Contains(err.Error(), c.page) {
+			t.Errorf("alice out of %s: %q, %v, want %q and nothing of %s or %s", gone, got, err, c.says, gone, c.page)
+		}
+	}
+}
+
+// rename_task_tag, its first part not committed, stops there and says
+// what isn't made and why; no commit is said to be made.
+func TestRenameTaskTagStoppedSaysWhy(t *testing.T) {
 	const embed = "# E\n\n[[tasks: tag=old]]\n"
 	wk, _, _ := fileNoteAcrossWiki(t)
 	for _, rel := range []string{"main/e.md", layouttest.Space("dev", "e.md")} {
@@ -160,10 +187,10 @@ func TestRenameTaskTagUncommittedAndInPartSaysBoth(t *testing.T) {
 		branchlocktest.Lock(t, filepath.Join(wk.Store.Cfg.Data, key))
 	}
 	got, err := writeHeld(toolsFor(wk), (*Tools).renameTaskTag, storeReadsArgs("tag", "old", "new_tag", "new"), "", access.AsUser("alice"))
-	if !errors.Is(err, storage.ErrNotCommitted) {
-		t.Errorf("answers %v, want not committed", err)
+	if err != nil {
+		t.Error(err)
 	}
-	if !strings.Contains(got, "Renamed tag #old to #new: ") || !strings.Contains(got, "It is renamed in some spaces only: the pages and tasks of the others keep the old tag") || strings.Contains(got, "commit") {
+	if !strings.Contains(got, "Renamed tag #old to #new: ") || !strings.Contains(got, "It is renamed in some spaces only, as what was written in one couldn't be committed: the others keep the old tag. Save or commit it there") || strings.Contains(got, "1 commit") {
 		t.Errorf("says %q, want what is renamed, what isn't, and no commit", got)
 	}
 }

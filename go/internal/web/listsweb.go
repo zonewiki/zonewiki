@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -66,7 +67,7 @@ func (sv *Server) tagMenuOf(rq *shared.Req, q url.Values, v *tasksPageView, plac
 		if err != nil || rq.Sharing {
 			kept = 0 // nothing said
 		}
-		v.RenamedInPart = pages.TagRenamedInPartSaid(q.Get("renamed"), q.Has("kept"), kept)
+		v.RenamedInPart = pages.TagRenamedInPartSaid(storage.LeftWhy(q.Get("renamed")), q.Has("kept"), kept)
 		if q.Has("rename_name") {
 			v.RenameError, v.RenameMerge = sv.tagRenameAsk(rq.Who(), v.Tag, q.Get("rename_name"), q.Get("refused"))
 		}
@@ -399,9 +400,6 @@ func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 	if done != nil && sharingOn(r) {
 		done.SettingsKept = 0 // no number on a shared screen, its address neither (tagMenuOf)
 	}
-	if done != nil && done.InPart != "" && saidBeside(w, r, err, pages.TagRenamedInPartSaid(done.InPart, done.Kept, done.SettingsKept)+".") {
-		return
-	}
 	if err != nil {
 		pe, ok := refusal.RefusalOf(err)
 		switch {
@@ -421,10 +419,10 @@ func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 // view, with renamed=<inPart> where it was made in some spaces only,
 // kept=1 where the user can't change all they see of it, and kept_tabs=<how
 // many> where settings they see keep the old tag (tagMenuOf says so there).
-func tagRenamedTo(name, inPart string, kept bool, settings int) string {
+func tagRenamedTo(name string, inPart storage.LeftWhy, kept bool, settings int) string {
 	to := "/tasks?tag=" + url.QueryEscape(strings.TrimLeft(name, "#"))
 	if inPart != "" {
-		to += "&renamed=" + url.QueryEscape(inPart)
+		to += "&renamed=" + url.QueryEscape(string(inPart))
 	}
 	if kept {
 		to += "&kept=1"
@@ -482,7 +480,7 @@ func saidBeside(w http.ResponseWriter, r *http.Request, err error, rest string) 
 // viewer's a 403; anything else failed. An operation that was saved is said
 // so first (saidSaved): its dialog may be of a list that is no more.
 func listRefused(w http.ResponseWriter, r *http.Request, err error, ref string, params ...string) {
-	if saidSaved(w, r, err) {
+	if saidInBoth(w, err) || saidSaved(w, r, err) {
 		return
 	}
 	pe, ok := refusal.RefusalOf(err)

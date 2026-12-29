@@ -173,7 +173,7 @@ Give a link a label (`[[Garden shed|the shed]]`) to keep its words.
 
 The page's history follows it to its new name.
 Moved to another space, its history there starts with the move; the earlier versions stay in the old space.
-Rarely, the old copy stays behind, still seen by the people there: a line above the moved page then says so, and whether you must remove it yourself.
+Rarely, the move stops halfway and the page is in both places, still seen by the people of the old one: Zonewiki then says so, why, and what to do before you delete the old one.
 Task lists on the page keep showing the same lists, as long as its new readers can see them.
 
 Zonewiki refuses a name another page already has; nothing is overwritten.

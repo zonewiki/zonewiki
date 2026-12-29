@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskfiles"
 )
 
 // moveLandingFile: the file rel of cn's wiki as it is ("" where it isn't
@@ -313,8 +314,8 @@ func TestAMoveAcrossStoresNotCommittedWithItsOldCopyLeftIsSaidSo(t *testing.T) {
 				return nil
 			}
 			err := do(sharedtest.HoldPages(t, cn), cn)
-			if left := pagefiles.LandingLeftBy(err); !left.InPart || !left.NotCommitted {
-				t.Errorf("%s, a task %t: %v; want it made in part, not committed", name, task, err)
+			if !errors.Is(err, taskfiles.ErrInBoth) || pagefiles.WrittenAnyway(err) {
+				t.Errorf("%s, a task %t: %v; want it in both places, not saved", name, task, err)
 			}
 			if got := moveLandingFile(cn, note+".md"); got != "# Idea\n" {
 				t.Errorf("%s: the note holds %q, want it left", name, got)

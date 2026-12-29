@@ -236,7 +236,7 @@ func (tl *Tools) mcpLinkedTasks(slug, content, base string, user asker.Asker) st
 	var lines []string
 	ownerFrom := func(t *taskmodel.Task) place.From { return place.FromOwner(t.Owner) }
 	for _, t := range tasklogic.FindTaskBacklinks(tl.wk.Access.TaskFiles.Open(user), slug, ownerFrom, func(l string) bool { return tl.wk.Pages.Kinds.IsEmbed(l, true) }) {
-		if inline[t.ID] {
+		if inline.Has(t.ID, t.Owner) {
 			continue
 		}
 		facts := []string{"open"}
@@ -391,17 +391,17 @@ func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker, all []*search.Se
 	q := s.q
 	// updated: the tasks the user's Tasks links count (UpdatesFor): of the
 	// open ones and those closed this month or last. A doc keeps a task's
-	// record, not its history, so they are asked for by id.
-	news := map[string]bool{}
+	// record, not its history, so they are asked for by id and owner.
+	news := taskmodel.TaskRefs{}
 	if s.updated {
 		for _, t := range tl.wk.Tasks.UpdatesFor(user, tl.wk.Access.TaskFiles.Open(user), tl.wk.Tasks.RecentUpdates(user)) {
-			news[t.ID] = true
+			news[taskmodel.TaskRef{ID: t.ID, Owner: t.Owner, Copy: true}] = true
 		}
 	}
 	var docs []*search.SearchDoc
 	for _, d := range all {
 		t := d.Task()
-		if !tl.wk.Access.CanSeeTask(user, &t) || s.status != "all" && (s.status == "open") != t.IsOpen() || s.updated && !news[t.ID] {
+		if !tl.wk.Access.CanSeeTask(user, &t) || s.status != "all" && (s.status == "open") != t.IsOpen() || s.updated && !news.Has(t.ID, t.Owner) {
 			continue
 		}
 		if s.holds(&t) && tasksyntax.InScope(&t, s.scope, s.lists, tl.wk.Tasks.InboxOwner(user)) && tl.wk.Tasks.AssigneeParamMatches(&t, s.assignee, user) && (!q.HasFilters() || tl.wk.Search.AcceptsWhere(q, d) && q.Accepts(d.Text(tl.wk.Search), d.Tags, d.Date(tl.wk.Search)) && !q.HoldsExcluded(d.IndexTokens(tl.wk.Search))) {
@@ -1162,14 +1162,24 @@ func (tl *Tools) taskUpdateText(u *taskUpdate, task *access.Task, base string, u
 	names := tl.wk.Tasks.TaskNames(user)
 	out := head + "\n\n" + tl.mcpTaskText(names, task, base, user, lists)
 	if u.status == "done" || u.status == "skip" {
-		for _, t := range tl.wk.Access.TaskFiles.Open(user) {
-			if t.SpawnedFrom == task.ID && t.IsOpen() {
-				out += "\n\nNext occurrence:\n\n" + tl.mcpTaskText(names, t, base, user, lists)
-				break
-			}
+		if t := nextOccurrence(tl.wk.Access.TaskFiles.Open(user), task); t != nil {
+			out += "\n\nNext occurrence:\n\n" + tl.mcpTaskText(names, t, base, user, lists)
 		}
 	}
 	return out
+}
+
+// nextOccurrence: the open task of open that closing task made, in its own
+// space, as another may have a task of the same id with one of its own; nil
+// for none.
+func nextOccurrence(open []*access.Task, task *access.Task) *access.Task {
+	i := slices.IndexFunc(open, func(t *access.Task) bool {
+		return t.SpawnedFrom == task.ID && t.Owner == task.Owner && t.IsOpen()
+	})
+	if i < 0 {
+		return nil
+	}
+	return open[i]
 }
 
 // notSpelledAnew: which tags add and remove name in two spellings, to be

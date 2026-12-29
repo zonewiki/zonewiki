@@ -9,28 +9,32 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/wiki/wikitest"
 )
 
 // A tag's rename made in some spaces only goes to the tag's view with
-// renamed=<kind>, and the view says so below its heading; made whole it
+// renamed=<why>, and the view says so below its heading; made whole it
 // goes there plainly and says nothing.
 func TestTagRenamedInPartSaidOnTheTagsView(t *testing.T) {
 	t.Parallel()
 	if got := tagRenamedTo("#new", "", false, 0); got != "/tasks?tag=new" {
 		t.Errorf("made whole: %q", got)
 	}
-	if got := tagRenamedTo("new", "left", false, 0); got != "/tasks?tag=new&renamed=left" {
+	if got := tagRenamedTo("new", storage.LeftOldChanged, false, 0); got != "/tasks?tag=new&renamed=old+changed" {
 		t.Errorf("made in part: %q", got)
 	}
 	wk := tagUndoChangedWiki(t)
-	said := pages.TagRenamedInPartSaid("left", false, 0)
-	if body := team15aGet(t, wk, "alice", "/tasks?tag=old&renamed=left").Body.String(); !strings.Contains(body, `id="tag-renamed-in-part"`) || !strings.Contains(body, said) {
-		t.Errorf("the tag's view doesn't say it was renamed in part:\n%s", body)
+	for why, reason := range map[string]string{"uncommitted": "commit it there, then rename", "new+changed": "changed meanwhile", "old+changed": "changed meanwhile", "failed": "a write failed"} {
+		if body := team15aGet(t, wk, "alice", "/tasks?tag=old&renamed="+why).Body.String(); !strings.Contains(body, `id="tag-renamed-in-part"`) || !strings.Contains(body, reason) {
+			t.Errorf("%s: the tag's view doesn't say it was renamed in part:\n%s", why, body)
+		}
 	}
-	if body := team15aGet(t, wk, "alice", "/tasks?tag=old").Body.String(); strings.Contains(body, `id="tag-renamed-in-part"`) {
-		t.Error("the tag's view says a rename in part unasked")
+	for _, at := range []string{"", "&renamed=left"} { // no word of today's
+		if body := team15aGet(t, wk, "alice", "/tasks?tag=old"+at).Body.String(); strings.Contains(body, `id="tag-renamed-in-part"`) {
+			t.Errorf("the tag's view says a rename in part at %q", at)
+		}
 	}
 }
 

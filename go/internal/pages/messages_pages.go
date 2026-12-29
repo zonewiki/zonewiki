@@ -172,9 +172,19 @@ const (
 	msgTagRenamedTabs    message = "%d filter tabs or settings for new tasks keep the old tag: you can't change them, or the new name doesn't fit there"
 	// A rename across stores made in some of them only (content's
 	// tagRename.InPart, said by TagRenamedInPartSaid).
-	msgTagRenamedInPartLater  message = "It is renamed in some spaces so far: the others follow at Zonewiki's next start"
-	msgTagRenamedInPartLeft   message = "It is renamed in some spaces only: the pages and tasks of the others keep the old tag"
-	msgTagRenamedInPartUnsure message = "It is renamed in some spaces: what was written in another isn't committed and may not be safely on the disk, so check it there"
+	msgTagRenamedInPartUncommitted message = "It is renamed in some spaces only, as what was written in one couldn't be committed: the others keep the old tag. Save or commit it there, then rename the tag again"
+	msgTagRenamedInPartChanged     message = "It is renamed in some spaces only, as a page or task was changed meanwhile: the others keep the old tag. Rename it again"
+	msgTagRenamedInPartFailed      message = "It is renamed in some spaces only, as a write failed: the others keep the old tag. Rename it again"
+)
+
+// What is in both places where a move across spaces stopped (taskfiles.InBoth's
+// lead: movedAcross): its old name and its new, or words for one its user
+// doesn't see.
+const (
+	msgPageInBoth   message = "Moved only in part: the page is at both %s and %s"
+	msgFolderInBoth message = "Moved only in part: the folder's pages may be at both %s and %s"
+	// msgNoteInBoth: a second append isn't refused, as a second move is.
+	msgNoteInBoth message = "Appended only in part: the note is still at %s, its text in a section of %s too"
 )
 
 // The folder an import goes into (CheckImportFolder).

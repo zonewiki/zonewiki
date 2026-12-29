@@ -167,3 +167,10 @@ const (
 	msgSpaceArchived    said.Message = "%s is archived: nothing in it changes. Its owners unarchive it under Archived on Spaces."
 	MsgSpaceEndedClosed said.Message = "%s is closed: nobody opens it, and nothing in it changes. Reopen it first, under Closed on Spaces."
 )
+
+// A change across spaces refused as a .gitignore names a file it would put
+// (IgnoredSaid): the file, or that its user can't see it.
+const (
+	msgIgnoredNamed  said.Message = "Nothing was written: this change reaches two spaces kept apart, and a .gitignore names “%s”, a file it would write, so no version of it would be kept."
+	msgIgnoredUnseen said.Message = "Nothing was written: this change reaches two spaces kept apart, and a .gitignore names a file it would write that you can't see, so no version of it would be kept."
+)

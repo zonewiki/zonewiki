@@ -74,26 +74,6 @@ type SequencePart struct {
 // stop between them leaves it in two files, never in none.
 func (p SequencePart) Loses() bool { return p.Removes }
 
-// LeftWhy: why a sequence stopped before its last part (SequenceLanded.Why).
-type LeftWhy string
-
-// The reasons of a LeftWhy; "" where the sequence didn't stop.
-const (
-	// LeftUncommitted: the part before isn't committed: its files are in
-	// place, in no version.
-	LeftUncommitted LeftWhy = "uncommitted"
-	// LeftNewChanged: a file put by a part before isn't as that put it, or
-	// can't be read.
-	LeftNewChanged LeftWhy = "new changed"
-	// LeftOldChanged: a file the first part of Left was to take away or
-	// write over isn't as it was read (storage.ErrChanged), or was put back
-	// before its commit (storage.ErrPutBack).
-	LeftOldChanged LeftWhy = "old changed"
-	// LeftFailed: a write failed: a MayFail one of the part before, or the
-	// first part of Left, which didn't land or was taken back in part.
-	LeftFailed LeftWhy = "failed"
-)
-
 // SequenceLanded: what LandSequence did: the sequence's id ("" where it
 // landed as one) and each part's storage.Landed in the order landed, one
 // that failed last. Stopped: it stopped for good with some of its files in
@@ -107,7 +87,7 @@ type SequenceLanded struct {
 	Parts   []storage.Landed
 	Stopped bool
 	Left    []storage.StoreKey
-	Why     LeftWhy
+	Why     storage.LeftWhy
 }
 
 // Merged: the parts' Landed as one: the first part's Version and
@@ -286,7 +266,7 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, move MovePair
 func (st *Store) landNext(ctx context.Context, s *SequenceLanded, parts []seqPart, i int, put map[string]storage.Stamp) (storage.Landed, bool, error) {
 	if i > 0 {
 		if err := st.asPut(ctx, put); err != nil {
-			return storage.Landed{}, false, s.stop(parts[i:], LeftNewChanged, err)
+			return storage.Landed{}, false, s.stop(parts[i:], storage.LeftNewChanged, err)
 		}
 	}
 	d, err := st.landPart(ctx, i, parts[i], put)
@@ -295,9 +275,9 @@ func (st *Store) landNext(ctx context.Context, s *SequenceLanded, parts []seqPar
 	case inPlace(err):
 		return d, true, err
 	case i > 0:
-		return d, false, s.stop(parts[i:], notLanded(err), laterRefused(err))
+		return d, false, s.stop(parts[i:], notLanded(parts[i], err), laterRefused(err))
 	case len(d.Written) > 0: // a part of its new files lies there, as of one store's landing
-		_ = s.stop(parts, notLanded(err), err)
+		_ = s.stop(parts, notLanded(parts[i], err), err)
 	}
 	return d, false, pagefiles.StoreAway(err)
 }
@@ -361,16 +341,16 @@ func (st *Store) asPut(ctx context.Context, put map[string]storage.Stamp) error 
 // doesn't ignore, asked now: a .gitignore made since the first look
 // (ignoredRefused) leaves a file out of its commit without an error. Else
 // why the sequence stops, and the error it is answered with.
-func (st *Store) committed(p seqPart, d storage.Landed, err error) (LeftWhy, error) {
+func (st *Store) committed(p seqPart, d storage.Landed, err error) (storage.LeftWhy, error) {
 	switch {
 	case err != nil:
-		return LeftUncommitted, err
+		return storage.LeftUncommitted, err
 	case len(d.Failed) > 0:
-		return LeftFailed, fmt.Errorf("a sequence's part in the store %q landed without %v", p.Key, d.Failed)
+		return storage.LeftFailed, fmt.Errorf("a sequence's part in the store %q landed without %v", p.Key, d.Failed)
 	}
 	same := slices.DeleteFunc(putRels(p.l.Writes), func(rel string) bool { return slices.Contains(d.Changed, rel) })
 	if ignored, err := st.ignoredOf(p.Key, same); err != nil || len(ignored) > 0 {
-		return LeftUncommitted, fmt.Errorf("a sequence's part in the store %q: %w: git ignores %q (%v)", p.Key, storage.ErrNotCommitted, ignored, err)
+		return storage.LeftUncommitted, fmt.Errorf("a sequence's part in the store %q: %w: git ignores %q (%v)", p.Key, storage.ErrNotCommitted, ignored, err)
 	}
 	return "", nil
 }
@@ -378,7 +358,7 @@ func (st *Store) committed(p seqPart, d storage.Landed, err error) (LeftWhy, err
 // stop: the sequence s stopped before left, its parts not landed, for
 // good: noted in s (Stopped, Left, Why). Its answer: made
 // in part (pagefiles.MadeInPart), err why.
-func (s *SequenceLanded) stop(left []seqPart, why LeftWhy, err error) error {
+func (s *SequenceLanded) stop(left []seqPart, why storage.LeftWhy, err error) error {
 	s.Stopped, s.Why = true, why
 	for _, p := range left {
 		if !slices.Contains(s.Left, p.Key) {
@@ -386,7 +366,7 @@ func (s *SequenceLanded) stop(left []seqPart, why LeftWhy, err error) error {
 		}
 	}
 	oplog.Logf("a sequence %s stopped, its parts in the stores %q not landed (%s): %v", s.ID, s.Left, why, err)
-	return pagefiles.MadeInPart("a change across stores made in part: it stopped before its end", err)
+	return pagefiles.MadeInPart("a change across stores made in part: it stopped before its end", &storage.StoppedError{Why: why, Err: err})
 }
 
 // inPlace: whether a part whose landing answered err has all its files in
@@ -398,13 +378,18 @@ func inPlace(err error) bool {
 	return err == nil || errors.Is(err, storage.ErrNotCommitted) && !errors.Is(err, storage.ErrTakeBack) && !errors.Is(err, storage.ErrPutBack)
 }
 
-// notLanded: why a part that answered err, and isn't in place, stopped its
-// sequence.
-func notLanded(err error) LeftWhy {
-	if errors.Is(err, storage.ErrChanged) || errors.Is(err, storage.ErrPutBack) {
-		return LeftOldChanged
+// notLanded: why p, which answered err and isn't in place, stopped its
+// sequence. One that only gains and was put back or taken back in part may
+// have left new files in no version.
+func notLanded(p seqPart, err error) storage.LeftWhy {
+	putBack := errors.Is(err, storage.ErrPutBack)
+	switch {
+	case !p.Loses() && (putBack || errors.Is(err, storage.ErrTakeBack)):
+		return storage.LeftUncommitted
+	case putBack || errors.Is(err, storage.ErrChanged):
+		return storage.LeftOldChanged
 	}
-	return LeftFailed
+	return storage.LeftFailed
 }
 
 // laterRefused: err, a later part's, where that was taken back in part

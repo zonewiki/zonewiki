@@ -15,8 +15,9 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/said"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/tasks"
+	"zonewiki/internal/taskfiles"
 
 	"zonewiki/internal/people"
 	"zonewiki/internal/store/storetest"
@@ -257,21 +258,26 @@ func TestAListOpMadeInPartIsNotSentBackToItsDialog(t *testing.T) {
 	}
 }
 
-// A list's move across stores left in part goes back to its dialog by its
-// code, and the dialog says so beside what the names refuse: the list is in
-// both places, and there taken.
-func TestAListMoveLeftInPartIsSaidInItsDialog(t *testing.T) {
+// What a list's door answers where the change stopped with the list or its
+// tasks in both places: itself, in its own words, never by an address, which
+// would say it to whoever opens it.
+func TestAListLeftInBothPlacesIsAnsweredItself(t *testing.T) {
 	t.Parallel()
 	d := newHeldBackWiki(t)
-	for _, body := range []string{`{"name": "porch"}`, `{"name": "porch", "for": "group:dev"}`} {
-		if w := d.json("/api/tasks/lists", body); w.Code != http.StatusCreated {
-			t.Fatalf("%d %s", w.Code, w.Body)
+	for _, kind := range []error{taskfiles.ErrInBoth, taskfiles.ErrListPartly, taskfiles.ErrListGone} {
+		err := taskfiles.InBothAs(kind, said.Message("The list").With(), taskfiles.TasksInBoth(storage.LeftUncommitted))
+		w := httptest.NewRecorder()
+		listRefused(w, httptest.NewRequest("POST", "/tasks/delete-list", nil), err, "porch", "delete_to", "")
+		if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusConflict || w.Header().Get("Location") != "" || got != err.Error() {
+			t.Errorf("%v: %d to %q: %s", kind, w.Code, w.Header().Get("Location"), got)
 		}
 	}
-	w := httptest.NewRecorder()
-	listRefused(w, httptest.NewRequest("POST", "/tasks/list-for", nil), tasks.ErrListMoveInPart, "porch", "for_to", "group:dev")
-	back := w.Header().Get("Location")
-	if body := html.UnescapeString(d.form(back, nil).Body.String()); !strings.Contains(body, tasks.ErrListMoveInPart.Error()) {
-		t.Errorf("%s doesn't say it", back)
+	for _, code := range []string{"listgone", "listpartly", "listmoveinpart"} {
+		for _, list := range []string{"porch", d.list} {
+			body := d.form("/tasks?list="+url.QueryEscape(list)+"&delete_to=&refused="+code, nil).Body.String()
+			if strings.Contains(body, "The list is gone") || strings.Contains(body, "isn't deleted") || strings.Contains(body, "in part") {
+				t.Errorf("refused=%s says it of %s with nothing stopped", code, list)
+			}
+		}
 	}
 }

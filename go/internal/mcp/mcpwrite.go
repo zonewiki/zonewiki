@@ -265,21 +265,11 @@ func (tl *Tools) fileNote(ph shared.PagesHeld, args jsonobj.Obj, base string, us
 	}
 	left, err := pages.Partly(err)
 	if err != nil {
-		return movedBeside("Moved note "+slug+" into the wiki as "+to+".", left), err
+		return "", err
 	}
 	pending := pages.PendingNote(slug, kept) + tl.unversionedPages(moved).note() + left
 	return "Moved note " + slug + " into the wiki as " + moved + "; links to it were updated. " +
 		"No page links to it yet: add a link where it belongs (edit_page).\n" + tl.pageInfo(moved, base, user) + pending, nil
-}
-
-// movedBeside: what a tool answers beside the error of a move made and not
-// committed: what it made (said) and the note of what it left (pages.Partly);
-// "" where it left nothing, the error alone then.
-func movedBeside(said, left string) string {
-	if left == "" {
-		return ""
-	}
-	return said + left
 }
 
 // appendNote: file_note's page, the note slug appended to it as a
@@ -316,7 +306,7 @@ func (tl *Tools) appendNote(ph shared.PagesHeld, args jsonobj.Obj, slug, page st
 	}
 	left, err := pages.Partly(err)
 	if err != nil {
-		return movedBeside("Appended note "+slug+" to "+target+".", left), err
+		return "", err
 	}
 	pending := pages.PendingNote(slug, kept) + pages.PendingNote(target, keptTarget) + tl.unversionedPages(target).note()
 	return "Appended note " + slug + " to " + target + " as the section “" + heading + "”, and deleted " +
@@ -581,7 +571,7 @@ func (tl *Tools) renameFolder(ph shared.PagesHeld, folder string, args jsonobj.O
 	moves, changed, kept, err := tl.wk.Pages.MoveFolderOp(ph, user, folder, newFolder, suffix, yes)
 	left, err := pages.Partly(err)
 	if err != nil {
-		return movedBeside("Moved folder "+folder+"/ to "+newFolder+"/.", left), err
+		return "", err
 	}
 	head := fmt.Sprintf("Moved folder %s/ to %s/: %s.", folder, newFolder, history.Counted(len(moves), "page", "pages"))
 	if len(changed) > 0 {
@@ -626,14 +616,14 @@ func (tl *Tools) renameTaskTag(ph shared.PagesHeld, args jsonobj.Obj, base strin
 		return "", err
 	}
 	done, err := tl.wk.Content.RenameTagOp(ph, user, tag, name, merge, suffix)
-	if err != nil && (done == nil || done.InPart == "") {
-		return "", err // else a part of it not committed, another not made: both said
+	if err != nil {
+		return "", err
 	}
 	verb := "Renamed tag #" + plan.Old + " to #" + done.Name
 	if done.Merged {
 		verb = "Merged tag #" + plan.Old + " into #" + done.Name
 	}
-	return tagRenameAnswer(verb, done.Tasks, done.Pages, done.Settings, done.Commits, pages.TagRenamedInPartSaid(done.InPart, done.Kept, done.SettingsKept), unversionedOf(tl.wk.Shared.GitIgnored(done.Written...))), err
+	return tagRenameAnswer(verb, done.Tasks, done.Pages, done.Settings, done.Commits, pages.TagRenamedInPartSaid(done.InPart, done.Kept, done.SettingsKept), unversionedOf(tl.wk.Shared.GitIgnored(done.Written...))), nil
 }
 
 // tagRenameAnswer: rename_task_tag's answer: what it did (verb), the
@@ -749,7 +739,7 @@ func (tl *Tools) renamePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	changed, kept, err := tl.wk.Pages.RenamePageOp(ph, user, slug, newS, suffix, yes)
 	left, err := pages.Partly(err)
 	if err != nil {
-		return movedBeside("Renamed page "+slug+" to "+newS+".", left), err
+		return "", err
 	}
 	refs := ""
 	if len(changed) > 0 {

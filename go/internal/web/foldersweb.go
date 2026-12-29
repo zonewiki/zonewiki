@@ -38,7 +38,6 @@ type folderView struct {
 	NewHref        string      // New page here, where the asker writes; "" elsewhere
 	Label, Sign    string      // what it is called, its last crumb's; Sign a place's own folder's (PlaceCrumb), "" else
 	Move           *folderMove // Move folder…, where the asker writes; nil elsewhere
-	OldCopy        string      // after a move across stores that kept the old copy (oldCopyNote); "" else
 	Emptied        string      // after a move of all of a private space: what is said of it to its mover (moveSaid); "" else
 }
 
@@ -74,7 +73,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sv.rememberSpace(w, r, rq.Who(), sv.wk.Access.PlaceIn(folder)) // the place of what is in it, as PlaceAt asks
-	v := &folderView{Folder: folder, ByEdit: byEdit, OldCopy: sv.oldCopyNote(rq, r.URL.Query()), Emptied: sv.moveSaid(rq, folder, r.URL.Query().Get("said"))}
+	v := &folderView{Folder: folder, ByEdit: byEdit, Emptied: sv.moveSaid(rq, folder, r.URL.Query().Get("said"))}
 	for _, p := range list.Pages {
 		v.Pages = append(v.Pages, folderPageRow{p.Slug, p.Title, p.Summary, sv.wk.Pages.FmtDate(p.Edited)})
 	}
@@ -260,9 +259,8 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}
-	oldCopy := oldCopyQuery(err)
 	if _, err = pages.Partly(err); err != nil {
-		if sv.savedOldCopy(w, r, err, oldCopy) {
+		if saidInBoth(w, err) {
 			return
 		}
 		switch pe, ok := refusal.RefusalOf(err); {
@@ -277,7 +275,7 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 		}
 		return
 	}
-	http.Redirect(w, r, folderURL(to)+withSaid(oldCopy, sv.moveSaidCode(userOf(r), to, sv.wk.Pages.EmptiedSpace(userOf(r), folder, moves))), http.StatusFound)
+	http.Redirect(w, r, folderURL(to)+withSaid(sv.moveSaidCode(userOf(r), to, sv.wk.Pages.EmptiedSpace(userOf(r), folder, moves))), http.StatusFound)
 }
 
 // moveSaidCode: the code a move of all of a private space's pages goes on
@@ -306,14 +304,11 @@ func (sv *Server) moveSaid(rq *shared.Req, folder, code string) string {
 	return ""
 }
 
-// withSaid: the query a folder's move goes on with (oldCopyQuery's or
-// ""), code added (moveSaidCode's or "").
-func withSaid(query, code string) string {
-	switch {
-	case code == "":
-		return query
-	case query == "":
-		return "?said=" + code
+// withSaid: the query a folder's move goes on with: code (moveSaidCode's), ""
+// for none.
+func withSaid(code string) string {
+	if code == "" {
+		return ""
 	}
-	return query + "&said=" + code
+	return "?said=" + code
 }

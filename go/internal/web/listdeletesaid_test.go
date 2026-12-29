@@ -3,7 +3,6 @@ package web
 import (
 	"html"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
@@ -11,15 +10,14 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
-	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasks"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
 // The dialog of a list's delete into another space says what only its
-// landing knew: that the lists changed meanwhile, or that only a part of
-// the change is made.
+// landing knew, that the lists changed meanwhile; one that stopped with its
+// tasks in both lists is answered itself (code "").
 func TestDeleteListDialogSaysWhatItsLandingAnswered(t *testing.T) {
 	t.Parallel()
 	storetest.OnDiskOnly(t, "a change across spaces landed part by part")
@@ -33,7 +31,7 @@ func TestDeleteListDialogSaysWhatItsLandingAnswered(t *testing.T) {
 				wikitest.ByHand(t, wk, "main/_tasks/lists/yard/tasks.json", &text)
 			})
 		}},
-		"listpartly": {"The list isn't deleted: only a part of the change is made.", func(wk *wiki.Wiki) {
+		"": {"The list isn't deleted: its tasks may be in both lists, as a write failed. Compare the two, and delete the old one only once the new one is whole and committed.", func(wk *wiki.Wiki) {
 			wikitest.FailSequencePart(wk, "dev/_tasks/lists.json")
 		}},
 	} {
@@ -53,6 +51,12 @@ func TestDeleteListDialogSaysWhatItsLandingAnswered(t *testing.T) {
 			}
 			form.Set("confirm", yes[1])
 			c.stop(d.wk)
+			if code == "" {
+				if w := d.form("/tasks/delete-list", form); w.Code != http.StatusConflict || strings.TrimSpace(w.Body.String()) != c.said {
+					t.Errorf("answers %d %s, want %q", w.Code, w.Body, c.said)
+				}
+				return
+			}
 			d.dialog("delete list", "/tasks/delete-list", form, code, c.said)
 		})
 	}
@@ -64,7 +68,7 @@ func TestListDialogSaysALandingsRefusal(t *testing.T) {
 	t.Parallel()
 	d := newHeldBackWiki(t)
 	at := "/tasks?list=" + url.QueryEscape(d.list) + "&delete_to=&refused="
-	for code, refused := range map[string]error{"listpartly": taskfiles.ErrListPartly, "listschanged": tasks.ErrListsChanged} {
+	for code, refused := range map[string]error{"listschanged": tasks.ErrListsChanged} {
 		if got := landingRefusedCode(refused); got != code {
 			t.Errorf("%v has the code %q, want %q", refused, got, code)
 		}
@@ -73,25 +77,6 @@ func TestListDialogSaysALandingsRefusal(t *testing.T) {
 			if said := strings.Contains(html.UnescapeString(w.Body.String()), refused.Error()); w.Code != http.StatusOK || said != want {
 				t.Errorf("refused=%s: %d, says it %v, want %v", asked, w.Code, said, want)
 			}
-		}
-	}
-}
-
-// A delete that left its list gone and a part of it undone goes back to a
-// view of no list, which has no dialog: the view says it by its code, and no
-// other code's words, nor for a space alice doesn't see.
-func TestAListGoneInPartIsSaidWhereItWas(t *testing.T) {
-	t.Parallel()
-	d := newHeldBackWiki(t)
-	r := httptest.NewRequest("POST", "/tasks/delete-list", nil)
-	w := httptest.NewRecorder()
-	listRefused(w, r, taskfiles.ErrListGone, "attic", "delete_to", "")
-	back := w.Header().Get("Location")
-	for at, want := range map[string]bool{back: true, "/tasks?list=cellar/attic&refused=listgone": false, "/tasks?list=attic": false, "/tasks?list=attic&refused=listpartly": false, "/tasks?list=" + url.QueryEscape(d.list) + "&refused=listgone": false} {
-		got := d.form(at, nil)
-		body := html.UnescapeString(got.Body.String())
-		if said := strings.Contains(body, `id="list-gone-in-part">`+taskfiles.ErrListGone.Error()); said != want || strings.Contains(body, taskfiles.ErrListPartly.Error()) {
-			t.Errorf("%s: %d, says it %v, want %v", at, got.Code, said, want)
 		}
 	}
 }

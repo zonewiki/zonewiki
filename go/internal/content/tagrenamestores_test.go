@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/plaintest"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -175,7 +176,7 @@ func TestTagRenameKilledBetweenPartsIsMadeAgain(t *testing.T) {
 
 // A page of the second store edited by hand between the parts: that
 // part is refused as changed, the first stays made. The rename answers
-// as made in part, the change left (InPart "left"), never as an error
+// as made in part, the change left (InPart), never as an error
 // or as nothing written; the hand edit stays.
 func TestTagRenameLaterPartChangedMadeInPart(t *testing.T) {
 	cn := tagRenameStoresWiki(t)
@@ -196,11 +197,30 @@ func TestTagRenameLaterPartChangedMadeInPart(t *testing.T) {
 	}
 	ph := sharedtest.HoldPages(t, cn)
 	done, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, "")
-	if err != nil || done == nil || done.InPart != "left" {
+	if err != nil || done == nil || done.InPart != storage.LeftOldChanged {
 		t.Fatalf("the rename, its second part refused: %+v, %v", done, err)
 	}
 	if edited == "" || !strings.HasPrefix(plaintest.FileText(t, edited), "# By hand") {
 		t.Errorf("the hand edit of %q isn't kept", edited)
+	}
+}
+
+// A rename that would put a file git ignores is refused, nothing written in
+// either store, and names the file, as alice sees dev.
+func TestTagRenameNamesTheIgnoredFile(t *testing.T) {
+	cn := tagRenameStoresWiki(t)
+	embed := "# Late\n\n[[tasks: tag=old]]\n"
+	for rel, text := range map[string]string{".gitignore": "late.md\n", "late.md": embed} {
+		if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "dev", rel), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "old", "new", false, "")
+	if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "a .gitignore names “dev/late.md”") {
+		t.Errorf("answers %v, want a refusal that names dev/late.md", err)
+	}
+	if tagRenameStoresRenamed(t, cn, "main", "a") || tagRenameStoresRenamed(t, cn, "dev", "b") {
+		t.Error("a store is renamed")
 	}
 }
 
@@ -233,16 +253,14 @@ func TestTagRenameLaterPartTakenBackIsLeft(t *testing.T) {
 	cn := tagRenameStoresWiki(t)
 	cn.Steps = laterPartTakenBack
 	done, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "old", "new", false, "")
-	if err != nil || done == nil || done.InPart != "left" {
+	if err != nil || done == nil || done.InPart != storage.LeftUncommitted {
 		t.Fatalf("the rename, its second part taken back in part: %+v, %v; want it left", done, err)
 	}
 }
 
-// A tag's rename whose first part isn't committed, and so stopped before its
-// second, answers both: the failed commit, and what is left; it counts
-// the commits made, none here. With its first part committed it answers no
-// error and that one commit.
-func TestTagRenameUncommittedAndInPartSaysBoth(t *testing.T) {
+// A tag's rename that stopped before its second store says why, and counts the
+// commits made: none where its first part is the one not committed.
+func TestTagRenameStoppedSaysWhy(t *testing.T) {
 	for _, locked := range []bool{true, false} {
 		cn := tagRenameStoresWiki(t)
 		if locked {
@@ -257,10 +275,10 @@ func TestTagRenameUncommittedAndInPartSaysBoth(t *testing.T) {
 			return nil
 		}
 		done, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "old", "new", false, "")
-		if want := map[bool]int{false: 1}[locked]; done == nil || done.InPart != "left" || done.Commits != want {
-			t.Fatalf("uncommitted %t: answered %+v, want left and %d commits", locked, done, want)
+		if want := map[bool]int{false: 1}[locked]; done == nil || done.Commits != want || done.InPart != map[bool]storage.LeftWhy{true: storage.LeftUncommitted, false: storage.LeftFailed}[locked] {
+			t.Fatalf("uncommitted %t: answered %+v, want why it stopped and %d commits", locked, done, want)
 		}
-		if errors.Is(err, storage.ErrNotCommitted) != locked || !locked && err != nil {
+		if err != nil {
 			t.Errorf("uncommitted %t: the error is %v", locked, err)
 		}
 	}

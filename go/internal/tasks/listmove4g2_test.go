@@ -301,7 +301,7 @@ func TestListMoveMadeInPartNotSaved(t *testing.T) {
 	if log := plaintest.StderrOf(t, func() { err = listMove4g2Move(t, tk, ph) }); strings.Contains(log, "registry dev/_tasks/lists.json written, not landed") { // dev's registry, written, counted landed
 		t.Errorf("dev's registry written, dropped as not landed:\n%s", log)
 	}
-	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != refusal.RefuseAs(refusal.RefusedConflict, msgListMoveInPart).Error() || pagefiles.WrittenAnyway(err) {
+	if _, ok := refusal.RefusalOf(err); !ok || !strings.HasPrefix(err.Error(), string(msgListMoveInPart)+", as a write failed. ") || pagefiles.WrittenAnyway(err) {
 		t.Fatalf("made in part, answered %v; want made in part, not saved", err)
 	}
 	tk.Steps = nil

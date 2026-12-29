@@ -6,6 +6,7 @@ package web
 // plain change in the same stores.
 
 import (
+	"html"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -15,6 +16,7 @@ import (
 
 	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -55,8 +57,8 @@ func TestChangesNoUndoOnMoveRow(t *testing.T) {
 	}
 }
 
-// Rename tag…, its first part not committed, stops there and is answered as
-// neither whole nor in the history.
+// Rename tag…, its first part not committed, stops there and goes to the new
+// tag's view, which says that the others keep the old one and what to do.
 func TestTagRenameUncommittedAndInPartSaysBoth(t *testing.T) {
 	t.Parallel()
 	const embed = "# E\n\n[[tasks: tag=old]]\n"
@@ -66,8 +68,11 @@ func TestTagRenameUncommittedAndInPartSaysBoth(t *testing.T) {
 		branchlocktest.Lock(t, filepath.Join(d.wk.Store.Cfg.Data, key))
 	}
 	w := d.do("alice", "POST", "/tasks/rename", url.Values{"tag": {"old"}, "new_name": {"new"}})
-	want := savedInPart + " " + pages.TagRenamedInPartSaid("left", false, 0) + "."
-	if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusInternalServerError || got != want {
-		t.Errorf("answers %d %q %q, want 500 %q", w.Code, w.Header().Get("Location"), got, want)
+	to := w.Header().Get("Location")
+	if w.Code != http.StatusFound || to != "/tasks?tag=new&renamed=uncommitted" {
+		t.Fatalf("answers %d %q %q, want the new tag's view", w.Code, to, w.Body.String())
+	}
+	if body, want := d.do("alice", "GET", to, nil).Body.String(), html.EscapeString(pages.TagRenamedInPartSaid(storage.LeftUncommitted, false, 0)); !strings.Contains(body, want) {
+		t.Errorf("the tag's view doesn't say %q", want)
 	}
 }

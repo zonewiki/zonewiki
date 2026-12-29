@@ -624,12 +624,9 @@ func (tk *Tasks) changeListEntry(user access.Asker, ref string, words commitword
 //zone:door
 var ErrListsChanged = refusal.RefuseAs(refusal.RefusedConflict, msgListsChanged)
 
-// ErrListMoveInPart: a list's move across stores made in part
-// (msgListMoveInPart), told apart by its dialog, which can't tell it from
-// the names.
-//
-//zone:door
-var ErrListMoveInPart = refusal.RefuseAs(refusal.RefusedConflict, msgListMoveInPart)
+// ErrListMoveInPart: a list's move across stores that stopped, the list in
+// both places (taskfiles.InBoth's kind).
+var ErrListMoveInPart = errors.New("the list is in both places")
 
 // listsLanded: the error of the landing of a list op's registries,
 // pending till then (CommitFilesLocked), as its user is told: placed

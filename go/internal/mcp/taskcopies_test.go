@@ -4,6 +4,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -60,6 +61,32 @@ func TestTheToolsTakeTheCopyTheyName(t *testing.T) {
 	for _, id := range []string{short + "@nowhere", "ffffffff"} {
 		if _, err := tl.updateTaskTool(underLockObj(t, `{"id": "`+id+`", "title": "X"}`), "", alice); err == nil || !strings.HasPrefix(err.Error(), `No task with id "`+id+`"`) {
 			t.Errorf("%s: %v", id, err)
+		}
+	}
+}
+
+// Of two copies of one id the tools' answers take the one meant: the next
+// occurrence is the copy's that was done, search_tasks' updated lists only the
+// one with news, and a page that shows one inline still lists the other.
+func TestTheToolsAnswersTakeTheCopyMeant(t *testing.T) {
+	wk, tl, task := underLockTask(t, `{"title": "Own [home](/page/main/index)", "due_date": "2026-01-05", "rec_type": "daily"}`)
+	alice, short := access.AsUser("alice"), shortID(task.ID)
+	copied := `[{"id":"` + task.ID + `","title":"Shared [home](/page/main/index)","created_by":"alice","created_at":"2026-01-01T00:00:00Z","due_date":"2026-01-05",
+		"recurrence":{"type":"daily","interval":1},"comments":[{"id":"c1","at":"` + time.Now().Format("2006-01-02T15:04") + `","by":"bob","text":"Hi"}]}]`
+	wikitest.ByHand(t, wk, "main/_tasks/tasks.json", &copied)
+	news, err := tl.searchTasks(underLockObj(t, `{"status": "updated"}`), "", alice)
+	if err != nil || !strings.Contains(news, "id: "+short+"@main\n") || strings.Contains(news, "@~/alice/home") {
+		t.Errorf("updated: %v\n%s\nwant main's copy alone", err, news)
+	}
+	linked := tl.mcpLinkedTasks("main/index", "# Home\n\n[[task:"+short+"]]\n", "", alice)
+	if strings.Contains(linked, "@main") == strings.Contains(linked, "@~/alice/home") {
+		t.Errorf("linked beside one shown inline: %q, want the other copy alone", linked)
+	}
+	for _, c := range []struct{ space, title string }{{"main", "Shared "}, {"~/alice/home", "Own "}} {
+		said, err := tl.updateTaskTool(underLockObj(t, `{"id": "`+short+`@`+c.space+`", "status": "done"}`), "", alice)
+		_, next, ok := strings.Cut(said, "Next occurrence:")
+		if err != nil || !ok || !strings.Contains(next, c.title) {
+			t.Errorf("%s done: %v\n%s\nwant its own next one", c.space, err, said)
 		}
 	}
 }

@@ -16,7 +16,6 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -488,19 +487,6 @@ func (s *Store) plannedRaw(tl *taskLanding, path string, i int, again bool) (raw
 // storage.ErrChanged): refused in ErrCorrupt's words, nothing written.
 var ErrChanged = fmt.Errorf("%w (%w)", ErrCorrupt, storage.ErrChanged)
 
-// ErrInBoth: a landing across stores that stopped after its first part (a
-// task moved between owners): not saved as a whole, and not to be tried
-// again, as a moved task is in its new file and its old one both.
-var ErrInBoth = refusal.RefuseAs(refusal.RefusedConflict, msgInBoth)
-
-// ErrListPartly: stoppedAnswer's for a list's delete, the list still there.
-// A door tells it apart with errors.Is, as ErrListGone.
-var ErrListPartly = refusal.RefuseAs(refusal.RefusedConflict, msgListPartly)
-
-// ErrListGone: stoppedAnswer's for a list's delete, the list gone from its
-// registry already.
-var ErrListGone = refusal.RefuseAs(refusal.RefusedConflict, msgListGone)
-
 // basisRead: the bytes of the task file at path for a write's plan, and
 // os.ErrNotExist (rerr) where it isn't there; the stamp of the read kept
 // as what the write rests on (based). err: a read that fails other than
@@ -755,6 +741,9 @@ func (s *Store) landTasks(user asker.Asker, message commitwords.Subject, tl *tas
 	case err != nil && !errors.Is(err, storage.ErrNotCommitted) && len(tl.writes) > 0:
 		s.landAlso(user, message, tl.in, s.written(also)) // refused, or taken back whole: also alone, as landOrAlso
 	}
+	if err != nil && s.Refused != nil {
+		err = s.Refused(user, err)
+	}
 	if errors.Is(err, storage.ErrChanged) {
 		return "", ErrChanged
 	}
@@ -798,13 +787,17 @@ func (s *Store) withRegistries(regs, writes []storage.Write) []storage.Write {
 // other ErrInBoth. A registry that didn't land is written no more.
 func (s *Store) stoppedAnswer(message commitwords.Subject, tl *taskLanding, regs []string, err error) error {
 	oplog.Logf("%s: made in part, answered not saved: %v", message, err)
+	stop, why := (*storage.StoppedError)(nil), storage.LeftFailed
+	if errors.As(err, &stop) {
+		why = stop.Why
+	}
 	switch {
 	case len(tl.takes) == 0:
-		return ErrInBoth
+		return TasksInBoth(why)
 	case len(s.takingLists(regs)) > 0:
-		return ErrListPartly
+		return InBoth(ErrListPartly, msgListPartly.With(), why)
 	}
-	return ErrListGone
+	return InBoth(ErrListGone, msgListGone.With(), why)
 }
 
 // carry: what goes along with the tasks moved (Carry) in tl's landing,

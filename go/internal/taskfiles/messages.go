@@ -12,14 +12,20 @@ import "zonewiki/internal/said"
 // sees that owner's tasks; nothing was written.
 const msgIDTaken said.Message = "Nothing was written: there is another task with the same id where this one would go, and only one of the two could be kept there. Delete one of them, or leave them apart."
 
-// msgInBoth: a task's move across stores that stopped after its first part
-// (ErrInBoth). It names no place: who reads it may see one of them alone.
-const msgInBoth said.Message = "The change is made only in part: a task may now be in both its old and its new place. Compare the two, then delete the one you don't want."
+// The answer to a change across spaces that stopped with what it moves in both
+// places (InBoth), by why it stopped: %s is what is in both, in its door's words.
+const (
+	msgInBothUncommitted said.Message = "%s, as the new copy couldn't be committed. First save it again or commit it; only then delete the old one, or the text may be lost."
+	msgInBothNewChanged  said.Message = "%s, as the new copy was changed meanwhile or can't be read. Compare the two, then delete the one you don't want."
+	msgInBothOldChanged  said.Message = "%s, as the old copy was changed meanwhile. Compare the two, then delete the one you don't want."
+	msgInBothFailed      said.Message = "%s, as a write failed. Compare the two, and delete the old one only once the new one is whole and committed."
+)
 
-// msgListPartly: a list's delete across stores that stopped before the list
-// was taken away (ErrListPartly).
-const msgListPartly said.Message = "The list isn't deleted: only a part of the change is made. Its tasks may now be in both lists: compare the two, then delete those you don't want."
-
-// msgListGone: a list's delete across stores whose registry landed and a
-// later part didn't (ErrListGone): there is no list to delete again.
-const msgListGone said.Message = "The list is gone, but a part of the change isn't made: some tasks may now be in both their old and their new place. Compare the two, then delete those you don't want."
+// What is in both places, by the door (InBoth's lead): tasks moved
+// (TasksInBoth), a list's delete that stopped before the list was taken away
+// (ErrListPartly), and one that stopped after it (ErrListGone).
+const (
+	msgTasksInBoth said.Message = "Moved only in part: a task may be in both its old and its new place"
+	msgListPartly  said.Message = "The list isn't deleted: its tasks may be in both lists"
+	msgListGone    said.Message = "The list is gone, but some of its tasks may be in both their old and their new place"
+)

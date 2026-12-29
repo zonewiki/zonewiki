@@ -11,10 +11,8 @@
 package pages
 
 import (
-	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"regexp"
 	"slices"
 	"strings"
@@ -362,7 +360,7 @@ func (pg *Pages) placesOf(slugs ...string) []place.Place {
 }
 
 // moreLinksLeft: the LinksLeft among left (linkErrors', landTheirs':
-// the places whose landing failed, oldCopiesKept's; nil for none) as one
+// the places whose landing failed; nil for none) as one
 // that says them all; nil where none is one.
 func moreLinksLeft(left ...error) error {
 	var m *LinksLeft
@@ -373,8 +371,7 @@ func moreLinksLeft(left ...error) error {
 		case m == nil:
 			m = l
 		default:
-			m = &LinksLeft{err: errors.Join(m.err, l.err), left: m.left || l.left, uncommitted: m.uncommitted || l.uncommitted,
-				oldLeft: m.oldLeft || l.oldLeft, oldNotWhole: m.oldNotWhole || l.oldNotWhole, oldPending: m.oldPending || l.oldPending, oldUnknown: m.oldUnknown || l.oldUnknown, oldAt: cmp.Or(m.oldAt, l.oldAt)}
+			m = &LinksLeft{err: errors.Join(m.err, l.err), left: m.left || l.left, uncommitted: m.uncommitted || l.uncommitted}
 		}
 	}
 	if m == nil {
@@ -430,30 +427,17 @@ func leafErrors(errs []error) []error {
 
 // LinksLeft: a move is done, but not every link to it could be re-pointed
 // (a page or a task file that can't be read or written, in a place its
-// reader sees: linkErrors), or, of a move across stores, an old copy is
-// still at its old name (oldCopiesKept). Not a failure: the routes go on
-// as after a move (it is logged), the MCP tools say so (partly). What it
-// says names no file: which it is, and why, is for Zonewiki's log alone
-// (Unwrap); only an old copy's place, the move's own old name the
-// mover gave (oldAt), is said. As an error it says only that links were left (left),
-// that links re-pointed in a place its reader sees aren't committed yet
-// (uncommitted: landTheirs),
-// that an old copy was kept, as it changed
-// meanwhile, or taking it away or a write beside the new failed (oldLeft: the page twice
-// until the mover removes the old copy; oldNotWhole for the latter, the
-// old copy then maybe the only one of a file), that an old copy is taken away
-// at the next start (oldPending), that whether it is taken away can't
-// be told (oldUnknown: the move's intent unreadable), or several of
-// these.
+// reader sees: linkErrors: left), or links re-pointed in a place its reader
+// sees aren't committed yet (uncommitted: landTheirs). Not a failure: the
+// routes go on as after a move (it is logged), the MCP tools say so
+// (Partly). What it says names no file: which it is, and why, is for
+// Zonewiki's log alone (Unwrap).
 // Open to content's tests, which tell it from a failure.
 //
 //zone:door content_test
 type LinksLeft struct {
-	err                             error
-	left, uncommitted               bool
-	oldLeft, oldPending, oldUnknown bool
-	oldNotWhole                     bool
-	oldAt                           string
+	err               error
+	left, uncommitted bool
 }
 
 func (e *LinksLeft) Error() string {
@@ -464,9 +448,6 @@ func (e *LinksLeft) Error() string {
 	}{
 		{e.left, "not every link to it could be re-pointed (check_links finds them)"},
 		{e.uncommitted, "links to it are re-pointed on pages you see but not committed yet (Uncommitted lists them)"},
-		{e.oldLeft, fmt.Sprintf("its old copy is still at “%s”, as it changed meanwhile, or taking it away or a write beside it failed: check it, and remove it there", e.oldAt)},
-		{e.oldPending, fmt.Sprintf("its old copy at “%s” is taken away at Zonewiki's next start", e.oldAt)},
-		{e.oldUnknown, fmt.Sprintf("whether its old copy at “%s” is taken away can't be told: check it after Zonewiki's next start", e.oldAt)},
 	} {
 		if w.on {
 			said = append(said, w.said)
@@ -478,46 +459,12 @@ func (e *LinksLeft) Error() string {
 	return strings.Join(said, "; ")
 }
 
-// OldCopy: the old name of the copy err's move across stores kept
-// (LinksLeft's oldAt), and what becomes of it (kind): "left" where one stays
-// for the mover to remove (oldLeft), else "unknown" where that can't be told
-// (oldUnknown), else "pending", taken away at the next start (oldPending); ""
-// both where err kept none. The web doors say it in fixed words (oldCopyNote).
-//
-//zone:door
-func OldCopy(err error) (at, kind string) {
-	l := (*LinksLeft)(nil)
-	switch {
-	case !errors.As(err, &l):
-		return "", ""
-	case l.oldLeft:
-		return l.oldAt, "left"
-	case l.oldUnknown:
-		return l.oldAt, "unknown"
-	case l.oldPending:
-		return l.oldAt, "pending"
-	}
-	return "", ""
-}
-
 // Unwrap: what kept a link from being re-pointed, for errors.As and the log.
 func (e *LinksLeft) Unwrap() error { return e.err }
 
-// besideLinksLeft: err, a move's made and not committed, with left beside
-// it, for Partly to tell apart, where that says an old copy still there
-// (LinksLeft's oldAt); links left alone stay in the log, as err may be of a
-// move taken back in part.
-func besideLinksLeft(err, left error) error {
-	if l := (*LinksLeft)(nil); !errors.As(left, &l) || l.oldAt == "" {
-		return err
-	}
-	return errors.Join(err, left)
-}
-
-// Partly: err without the links and the old copy a move left (said in
-// note; each failure is logged where it is found: linkErrors, landTheirs);
-// the error it is otherwise, also beside them (besideLinksLeft: the move
-// not committed), which the door says with the note.
+// Partly: err without the links a move left (said in note; each failure is
+// logged where it is found: linkErrors, landTheirs), or the error it is
+// otherwise.
 // Open to the doors as a pure function of an error.
 //
 //zone:door
@@ -526,12 +473,7 @@ func Partly(err error) (note string, _ error) {
 	if !errors.As(err, &l) {
 		return "", err
 	}
-	note = "\nNote: " + l.Error() + "."
-	if both, ok := err.(interface{ Unwrap() []error }); ok {
-		rest := slices.DeleteFunc(slices.Clone(both.Unwrap()), func(e error) bool { _, left := e.(*LinksLeft); return left })
-		return note, errors.Join(rest...)
-	}
-	return note, nil
+	return "\nNote: " + l.Error() + ".", nil
 }
 
 // RebaseLinks re-points the links in text, written by page source, for

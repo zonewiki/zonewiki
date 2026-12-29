@@ -182,12 +182,16 @@ func TestSequenceLaterPartPutBackIsLeft(t *testing.T) {
 			if c.loss {
 				in, left = main, []storage.StoreKey{"main"}
 			}
+			why := storage.LeftUncommitted
+			if c.loss {
+				why = storage.LeftOldChanged
+			}
 			step, undone := putBackIn(t, in, c.back)
 			st.Steps = step
 			s, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove))
 			undone()
 			if !errors.Is(err, storage.ErrChanged) || errors.Is(err, storage.ErrPutBack) || errors.Is(err, storage.ErrNotCommitted) ||
-				!s.Stopped || !slices.Equal(s.Left, left) || s.Why != LeftOldChanged {
+				!s.Stopped || !slices.Equal(s.Left, left) || s.Why != why {
 				t.Errorf("%+v, %v; want stopped, that part left", s, err)
 			}
 			for _, when := range []string{"after the move", "after the start"} {

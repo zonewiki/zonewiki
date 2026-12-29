@@ -140,6 +140,7 @@ func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(mo
 		Land:         ac.commitTasks,
 		CatchUp:      catchUp,
 		Carry:        carry,
+		Refused:      ac.IgnoredSaid,
 		Filed:        ac.DropUnsaved,
 		StoreOf:      ac.taskStoreOf,
 		Now:          func() time.Time { return ac.Now() },

@@ -862,16 +862,16 @@ func fullTaskOf(recs []*TaskRecord, id string) *access.Task {
 
 // PageTaskRefs: the ids of the tasks a page refers to with [[task:…]],
 // those user sees.
-func (tk *Tasks) PageTaskRefs(user access.Asker, content string) map[string]bool {
+func (tk *Tasks) PageTaskRefs(user access.Asker, content string) taskmodel.TaskRefs {
 	masked, _ := mdtext.MaskCode(content)
 	var refs []string
 	for _, m := range tasksyntax.TaskRefRE.FindAllStringSubmatch(masked, -1) {
 		refs = append(refs, strings.ToLower(m[1]))
 	}
-	out := map[string]bool{}
+	out := taskmodel.TaskRefs{}
 	for _, t := range tk.ResolveTaskRefs(user, refs) {
 		if t != nil {
-			out[t.ID] = true
+			out[taskmodel.TaskRef{ID: t.ID, Owner: t.Owner, Copy: true}] = true
 		}
 	}
 	return out

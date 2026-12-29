@@ -80,6 +80,7 @@ func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) 
 				if name == "only not committed" {
 					at = store.StepCommit
 				}
+				pins := accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("bob")))
 				was, done := accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(shares)), false
 				cn.Steps = func(step store.Step, l store.Landing) error {
 					if step != at || done || !slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == accesstest.Rel(cn.Access, path) }) {
@@ -102,7 +103,10 @@ func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) 
 					t.Errorf("alice follows %q, want %q", got, follow)
 				}
 				if op == "move" {
-					return // what names it is re-pointed all the same
+					if got := accesstest.File(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.UserOwner("bob"))); got != pins || !strings.Contains(pins, "board") {
+						t.Errorf("bob's pins followed the stopped move: %s, want %s", got, pins)
+					}
+					return
 				}
 				reg, err := cn.TaskFiles.ReadListsStrict(taskmodel.UserOwner("bob"))
 				if err != nil {

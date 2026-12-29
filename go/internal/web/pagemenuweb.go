@@ -23,7 +23,6 @@ import (
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasks"
 	"zonewiki/internal/wiki"
 )
@@ -156,14 +155,13 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 		http.Redirect(w, r, back+"?rename_name="+quote(newSlug), http.StatusFound)
 		return
 	}
-	oldCopy := oldCopyQuery(err)
 	if _, err = pages.Partly(err); err != nil {
-		if !sv.savedOldCopy(w, r, err, oldCopy) {
+		if !saidInBoth(w, err) {
 			renameFailed(w, r, err, back, refusedName(newSlug, raw))
 		}
 		return
 	}
-	http.Redirect(w, r, mdtext.PathURL(at, newSlug)+oldCopy, http.StatusFound)
+	http.Redirect(w, r, mdtext.PathURL(at, newSlug), http.StatusFound)
 }
 
 // renameFailed answers a page's rename that failed with err: what its dialog
@@ -193,11 +191,7 @@ func renameFailed(w http.ResponseWriter, r *http.Request, err error, back, name 
 // (landingRefusedSaid), which names no space.
 var landingRefusals = map[string]error{"changed": pages.ErrMoveChangedMeanwhile,
 	"erasing": storage.ErrSpaceErasing, "unread": storage.ErrSequenceUnread, "away": storage.ErrStoreAway,
-	"listschanged": tasks.ErrListsChanged, "listmoveinpart": tasks.ErrListMoveInPart, "listpartly": taskfiles.ErrListPartly, listGoneCode: taskfiles.ErrListGone}
-
-// listGoneCode: the code of ErrListGone, said on the view of a list that
-// isn't there (tasksPageViewOf), as a list gone has no dialog.
-const listGoneCode = "listgone"
+	"listschanged": tasks.ErrListsChanged}
 
 // landingRefusedCode: err's code in landingRefusals; "" for any other.
 func landingRefusedCode(err error) string {
@@ -294,11 +288,8 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 	// confirmed: the yes to the question the dialog put of that name, its
 	// digest with it (asked again below, the dialog filled in with it).
 	newSlug, _, err := sv.wk.Pages.MoveQuicknote(ph, userOf(r), slug, folder, name, keepDate, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), to))
-	// Filed into another space with its old copy kept: the new page says
-	// so, as after a rename (oldCopyQuery).
-	oldCopy := oldCopyQuery(err)
 	if _, err = pages.Partly(err); err != nil {
-		if sv.savedOldCopy(w, r, err, oldCopy) {
+		if saidInBoth(w, err) {
 			return
 		}
 		if _, refused := refusal.RefusalOf(err); refused || errors.As(err, new(*shared.AskError)) {
@@ -314,8 +305,7 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 	// it belongs (js/pagemenu.js copied it on Move); a page linking to the
 	// note already links here now: nothing to paste.
 	// A text that can't be read is taken for one without the link: the
-	// editor opens, which says so itself. An old copy kept goes with it:
-	// the editor says so too.
+	// editor opens, which says so itself.
 	if linkSlug != "" {
 		text, _ := sv.wk.Pages.PageText(sv.newReq(r), linkSlug)
 		if !pagefiles.PageLinkTargets(text, sv.wk.Pages.LinksFrom(linkSlug), sv.wk.Pages.Kinds)[newSlug] {
@@ -323,11 +313,11 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 			if r.PostFormValue("copied") == "1" {
 				copied = "&copied=1"
 			}
-			http.Redirect(w, r, mdtext.PathURL("edit", linkSlug)+"?paste="+quote(newSlug)+copied+strings.Replace(oldCopy, "?", "&", 1), http.StatusFound)
+			http.Redirect(w, r, mdtext.PathURL("edit", linkSlug)+"?paste="+quote(newSlug)+copied, http.StatusFound)
 			return
 		}
 	}
-	http.Redirect(w, r, mdtext.PathURL("page", newSlug)+oldCopy, http.StatusFound)
+	http.Redirect(w, r, mdtext.PathURL("page", newSlug), http.StatusFound)
 }
 
 // linkFrom: the page a note's Move to wiki is to be linked from, as typed
@@ -372,11 +362,8 @@ func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	// confirmed: the yes to the question the dialog put of that page, its
 	// digest with it (asked again, the dialog filled in with it).
 	anchor, _, _, err := sv.wk.Pages.AppendQuicknote(ph, userOf(r), slug, target, heading, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), target))
-	// Into another store with the note's old copy kept: the page says so,
-	// as after Move to wiki (oldCopyQuery).
-	oldCopy := oldCopyQuery(err)
 	if _, err = pages.Partly(err); err != nil {
-		if sv.savedOldCopy(w, r, err, oldCopy) {
+		if saidInBoth(w, err) {
 			return
 		}
 		if _, refused := refusal.RefusalOf(err); refused || errors.As(err, new(*shared.AskError)) {
@@ -388,7 +375,7 @@ func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 		writeFailed(w, r, err)
 		return
 	}
-	http.Redirect(w, r, mdtext.PathURL("page", target)+oldCopy+"#"+anchor, http.StatusFound)
+	http.Redirect(w, r, mdtext.PathURL("page", target)+"#"+anchor, http.StatusFound)
 }
 
 // appendAsk: what Append to page's dialog says again (comebackOf) of the

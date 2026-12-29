@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/spaces"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -20,7 +21,7 @@ func TestTagRenameAnswerSaysItsCommits(t *testing.T) {
 	if got := tagRenameAnswer("Renamed tag #a to #b", 1, nil, 0, 1, "", unversioned{}); got != "Renamed tag #a to #b, in one commit: 1 task." {
 		t.Errorf("one store: %q", got)
 	}
-	left := pages.TagRenamedInPartSaid("later", false, 0)
+	left := pages.TagRenamedInPartSaid(storage.LeftFailed, false, 0)
 	got := tagRenameAnswer("Renamed tag #a to #b", 2, []string{"x", "y"}, 0, 2, left, unversioned{})
 	if !strings.HasPrefix(got, "Renamed tag #a to #b, in 2 commits, one per space kept apart: 2 tasks, 2 pages (x, y). ") || !strings.Contains(got, left) {
 		t.Errorf("two stores, made in part: %q", got)

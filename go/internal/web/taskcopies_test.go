@@ -218,7 +218,8 @@ func TestTheTasksGoOnBesideAnUnreadArchive(t *testing.T) {
 }
 
 // A page's linked tasks, at its end and at a heading, name the copy they show,
-// where they lead and which dialog they open.
+// where they lead and which dialog they open. Of two copies that link to a page
+// that shows one of them inline, the other is still listed.
 func TestAPagesLinkedTasksNameTheCopy(t *testing.T) {
 	t.Parallel()
 	wk := taskCopies(t)
@@ -237,5 +238,16 @@ func TestAPagesLinkedTasksNameTheCopy(t *testing.T) {
 		if !strings.Contains(chip, `data-task="`+name+`"`) || !strings.Contains(chip, "task="+url.QueryEscape(name)+"&amp;") {
 			t.Errorf("%s at the heading: %s", space, chip)
 		}
+	}
+	for _, o := range taskCopyOwners {
+		suiteByHand(t, wk, wk.Access.TaskFiles.OpenPath(o), `[{"id":"`+taskCopyID+`","title":"[home](/page/main/index)","created_by":"alice","created_at":"2026-01-01T00:00:00Z"}]`)
+	}
+	ref := "[[task:" + taskCopyID[:8] + "]]"
+	shown := wk.Tasks.ResolveTaskRefs(rq.User, []string{taskCopyID[:8]})[taskCopyID[:8]]
+	if all := web(wk).pageLinkedTasks(rq, "main/index", "# Home\n", nil); len(all) != 2 || shown == nil {
+		t.Fatalf("without %s: %+v, shown %+v", ref, all, shown)
+	}
+	if left := web(wk).pageLinkedTasks(rq, "main/index", "# Home\n\n"+ref+"\n", nil); len(left) != 1 || left[0].Owner == shown.Owner {
+		t.Errorf("beside %s of %s: %+v, want the other copy alone", ref, shown.Owner, left)
 	}
 }

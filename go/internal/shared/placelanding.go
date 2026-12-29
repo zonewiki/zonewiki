@@ -139,16 +139,13 @@ func (sh *Shared) LandFiles(ph PagesHeld, files []FileLand, before FileWrites, l
 	return written, landed, err
 }
 
-// ErrTasksMadeInPart: LandFiles' answer to a move across stores
-// with task files (a task or a list moved to another store's place) made
-// in part (the store's pagefiles.MadeInPart: its gain landed, a later
-// part not): not saved, in
-// taskfiles.ErrInBoth's words, as a task write answers it. A task or a
-// list is then in its new place and its old one both: never told saved.
+// ErrTasksMadeInPart: LandFiles' answer to a move across stores with task
+// files (a task or a list moved to another store's place) made in part: not
+// saved, as a task write answers it (taskfiles.TasksInBoth).
 // Open to tasks, which tells it apart.
 //
 //zone:door tasks
-var ErrTasksMadeInPart = fmt.Errorf("%w", taskfiles.ErrInBoth)
+var ErrTasksMadeInPart = taskfiles.ErrInBoth
 
 // landFileWrites: l landed as one (LandWrites), or, with
 // before.Sequence, as a sequence (LandSequence: as one where its rels lie
@@ -175,7 +172,7 @@ func (sh *Shared) landFileWrites(l store.Landing, before FileWrites) (d storage.
 	moves := seq.Kind == store.SequenceMove || seq.Kind == store.SequenceTasks
 	if moves && s.Stopped && !errors.Is(stored, storage.ErrTakeBack) && len(before.Tasks.Writes) > 0 {
 		oplog.Logf("%s: made in part, answered not saved: %v", l.Message, stored)
-		err = ErrTasksMadeInPart
+		err = taskfiles.TasksInBoth(s.Why)
 	}
 	return s.Merged(), s, err, stored
 }

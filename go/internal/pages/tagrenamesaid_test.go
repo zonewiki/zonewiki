@@ -3,14 +3,16 @@ package pages
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/storage"
 )
 
 // A tag's rename made in part is told as such, by its kind; any other
 // kind (made whole: "") says nothing. What its user only reads is told
 // beside either, and alone.
 func TestTagRenamedInPartSaid(t *testing.T) {
-	for kind, want := range map[string]string{
-		"later": string(msgTagRenamedInPartLater), "left": string(msgTagRenamedInPartLeft), "unsure": string(msgTagRenamedInPartUnsure), "": "", "other": "",
+	for kind, want := range map[storage.LeftWhy]string{
+		storage.LeftUncommitted: string(msgTagRenamedInPartUncommitted), storage.LeftNewChanged: string(msgTagRenamedInPartChanged),
+		storage.LeftOldChanged: string(msgTagRenamedInPartChanged), storage.LeftFailed: string(msgTagRenamedInPartFailed), "": "", "other": "",
 	} {
 		if got := TagRenamedInPartSaid(kind, false, 0); got != want {
 			t.Errorf("TagRenamedInPartSaid(%q) = %q, not %q", kind, got, want)
@@ -32,7 +34,7 @@ func TestTagRenamedSaysTheSettingsKept(t *testing.T) {
 			t.Errorf("%d kept: %q", n, got)
 		}
 	}
-	if got := TagRenamedInPartSaid("left", true, 3); got != string(msgTagRenamedInPartLeft)+". "+string(msgTagRenamedKept)+". "+three {
+	if got := TagRenamedInPartSaid(storage.LeftFailed, true, 3); got != string(msgTagRenamedInPartFailed)+". "+string(msgTagRenamedKept)+". "+three {
 		t.Errorf("all three: %q", got)
 	}
 }

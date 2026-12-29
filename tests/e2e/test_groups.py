@@ -141,6 +141,8 @@ def test_move_all_of_a_private_space_says_once_that_it_stays(alice, wiki):
     dialog.get_by_role("button", name="Yes, move it").click()
     alice.wait_for_url(f"**/folder/{layout.space("dev")}")
     expect(alice.locator("[data-said]")).to_contain_text("is still there")
+    trail = alice.evaluate("JSON.parse(sessionStorage.getItem('zoneHistory')).pages")
+    assert "said=" not in trail[-1]["url"]   # Recently visited, where Delete… goes back to
     alice.reload()
     expect(alice.locator("[data-said]")).to_have_count(0)
     assert (wiki.root / layout.space("dev", "day.md")).exists()

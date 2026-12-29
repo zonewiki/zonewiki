@@ -15,7 +15,6 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -35,7 +34,7 @@ import (
 // store it lands as a page's move does (a sequence: the page's store
 // gains, NoteAppendedHere, naming the page alone; the note's loses,
 // NoteAppendedAway, naming the note alone), an old copy of the note
-// kept told as a move's (oldCopiesKept). Returns the section's anchor,
+// that stays told as a move's (inBoth). Returns the section's anchor,
 // and whether it kept any of the note's (kept) and of the page's
 // (keptPage).
 func (pg *Pages) AppendQuicknote(ph shared.PagesHeld, user access.Asker, slug, target, heading string, suffix commitwords.Subject, yes string) (anchor string, kept, keptPage bool, err error) {
@@ -85,12 +84,12 @@ func (pg *Pages) AppendQuicknote(ph shared.PagesHeld, user access.Asker, slug, t
 		return err
 	}, own, links, &unasked)
 	copies, expect, there := pg.copyLands(a.uploads)
-	across := pg.movedAcrossSaid(slug, target, commitwords.NoteAppendedAway.Say(slug), commitwords.NoteAppendedHere.Say(target))
+	across := pg.movedAcrossSaid(slug, target, commitwords.NoteAppendedAway.Say(slug), commitwords.NoteAppendedHere.Say(target), func(old, new string) said { return msgNoteInBoth.With(old, new) })
 	l := store.Landing{User: user.Name, Message: commitwords.NoteAppended.Say(slug, target) + suffix, Expect: expect, Also: there}
-	failed, old, err := pg.landAppend(ph, user, append(files, copies...), to, rewrite, l, keep, pg.moveSequence(nil, across), slug)
+	failed, err := pg.landAppend(ph, user, append(files, copies...), to, rewrite, l, keep, pg.moveSequence(nil, across), across)
 	switch {
 	case pagefiles.WrittenAnyway(err):
-		return anchor, kept, keptPage, besideLinksLeft(err, moreLinksLeft(pg.linkErrors(user, append(errs, failed)), old))
+		return anchor, kept, keptPage, err
 	case pg.ChangedMeanwhile(err):
 		oplog.Logf("an append by %s: %v", user.Name, err)
 		return "", kept, keptPage, refusal.RefuseAs(refusal.RefusedConflict, MsgPageChangedMeanwhile, target)
@@ -99,17 +98,16 @@ func (pg *Pages) AppendQuicknote(ph shared.PagesHeld, user access.Asker, slug, t
 	}
 	_, _, theirErr := pg.landTheirs(ph, user, theirLinks{pages: theirs, at: at, rewrite: rewrite, unasked: unasked,
 		mine: pg.notTheirs(user, into, to)}, target)
-	return anchor, kept, keptPage, moreLinksLeft(pg.linkErrors(user, append(errs, failed)), theirErr, old)
+	return anchor, kept, keptPage, moreLinksLeft(pg.linkErrors(user, append(errs, failed)), theirErr)
 }
 
 // landAppend: the append's own landing (AppendQuicknote): files, and the
 // task files beside the page whose links user writes (moverTasks, under
 // the task files' lock), as l, first done before it; across stores as
 // seq. failed: the MayFail pages that failed and the task files that
-// couldn't be planned (their links left); old: the note's old copy it
-// left (oldCopiesKept, naming the note), the append made (as a move's,
-// landMove).
-func (pg *Pages) landAppend(ph shared.PagesHeld, user access.Asker, files []shared.FileLand, to []place.Place, rewrite func(access.Owner, string) string, l store.Landing, first func() error, seq *store.Sequence, note string) (failed, old, err error) {
+// couldn't be planned (their links left). Where it stopped between its
+// stores, err is its answer (inBoth), as a move's.
+func (pg *Pages) landAppend(ph shared.PagesHeld, user access.Asker, files []shared.FileLand, to []place.Place, rewrite func(access.Owner, string) string, l store.Landing, first func() error, seq *store.Sequence, across *movedAcross) (failed, err error) {
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	tasks, taskErr := pg.moverTasks(user, to, rewrite)
@@ -120,11 +118,10 @@ func (pg *Pages) landAppend(ph shared.PagesHeld, user access.Asker, files []shar
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}
-	if old = oldCopiesKept(landed.Sequence, note); old != nil && !errors.Is(err, storage.ErrNotCommitted) {
-		oplog.Logf("an append by %s, made: %v", user.Name, err)
-		err = nil
+	if both := pg.inBoth(user, landed.Sequence, across); both != nil {
+		return nil, both
 	}
-	return errors.Join(taskErr, landed.Failed), old, err
+	return errors.Join(taskErr, landed.Failed), pg.IgnoredSaid(user, err)
 }
 
 // pathsOf: the paths of files, in their order.

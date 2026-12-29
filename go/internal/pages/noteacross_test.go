@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
 )
 
 // noteAcrossNote: alice's note in her personal space's store.
@@ -94,8 +95,8 @@ func TestNoteAcrossKilledBetweenPartsKeepsTheNote(t *testing.T) {
 }
 
 // A note changed by hand between the gain and the loss is left (the
-// loss refused as changed): the filing is made, its answer names the
-// old copy, which may then be filed as any note.
+// loss refused as changed): the answer is that it is in both places, and
+// the note may then be filed as any note.
 func TestNoteAcrossChangedMeanwhileIsLeft(t *testing.T) {
 	pg := noteAcrossWiki(t)
 	pg.Steps = func(step store.Step, _ store.Landing) error {
@@ -105,13 +106,9 @@ func TestNoteAcrossChangedMeanwhileIsLeft(t *testing.T) {
 		}
 		return nil
 	}
-	moved, err := noteAcrossFile(pg, noteAcrossNote, "dev", "idea")
-	note, perr := Partly(err)
-	if perr != nil || moved != "dev/idea" {
-		t.Fatalf("filed as %q, %v", moved, err)
-	}
-	if !strings.Contains(note, "old copy is still at “"+noteAcrossNote+"”") {
-		t.Errorf("the filing's note is %q, want it to name the old copy", note)
+	_, err := noteAcrossFile(pg, noteAcrossNote, "dev", "idea")
+	if !errors.Is(err, taskfiles.ErrInBoth) || !strings.Contains(err.Error(), "“"+noteAcrossNote+"” and “dev/idea”, as the old copy was changed") {
+		t.Fatalf("the filing answers %v, want it in both places", err)
 	}
 	if accesstest.Text(pg.Access, "dev/idea.md") == "" || accesstest.Text(pg.Access, noteAcrossNote+".md") != "# Idea by hand\n" {
 		t.Errorf("dev/idea %q, the note %q: want both, the note the hand's", accesstest.Text(pg.Access, "dev/idea.md"), accesstest.Text(pg.Access, noteAcrossNote+".md"))
@@ -269,8 +266,8 @@ func TestNoteAcrossAppendKilledBetweenPartsKeepsTheNote(t *testing.T) {
 }
 
 // The note changed by hand between the gain and the loss is left: the
-// append is made, its answer names the old copy, and the note may
-// be appended again, as any note.
+// answer is that it is in both places. Appended again under the same
+// heading it is refused, the section there once; elsewhere it goes as any note.
 func TestNoteAcrossAppendChangedMeanwhileIsLeft(t *testing.T) {
 	pg := noteAcrossWiki(t)
 	yes := noteAcrossAppendYes(pg, access.AsUser("alice"), noteAcrossNote, "dev/x", "Idea")
@@ -281,15 +278,16 @@ func TestNoteAcrossAppendChangedMeanwhileIsLeft(t *testing.T) {
 		}
 		return nil
 	}
-	note, err := Partly(noteAcrossAppend(pg, noteAcrossNote, "dev/x", yes))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(note, "old copy is still at “"+noteAcrossNote+"”") {
-		t.Errorf("the append's note is %q, want it to name the old copy", note)
+	err := noteAcrossAppend(pg, noteAcrossNote, "dev/x", yes)
+	if !errors.Is(err, taskfiles.ErrInBoth) || !strings.Contains(err.Error(), "still at “"+noteAcrossNote+"”, its text in a section of “dev/x” too, as the old copy was changed") {
+		t.Fatalf("the append answers %v, want it in both places", err)
 	}
 	if accesstest.Text(pg.Access, noteAcrossNote+".md") != "# Idea by hand\n" {
 		t.Errorf("the note %q, want the hand's", accesstest.Text(pg.Access, noteAcrossNote+".md"))
+	}
+	yes = noteAcrossAppendYes(pg, access.AsUser("alice"), noteAcrossNote, "dev/x", "Idea")
+	if err := noteAcrossAppend(pg, noteAcrossNote, "dev/x", yes); err == nil || strings.Count(accesstest.Text(pg.Access, "dev/x.md"), "## Idea") != 1 {
+		t.Errorf("the same append again: %v, dev/x holds %q, want it refused", err, accesstest.Text(pg.Access, "dev/x.md"))
 	}
 	if err := noteAcrossAppend(pg, noteAcrossNote, "~/alice/home/x", ""); err != nil || !strings.Contains(accesstest.Text(pg.Access, "~/alice/home/x.md"), "## Idea") {
 		t.Errorf("a second append of the note left: %v, x holds %q", err, accesstest.Text(pg.Access, "~/alice/home/x.md"))

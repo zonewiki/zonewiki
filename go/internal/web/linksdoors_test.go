@@ -7,6 +7,7 @@ package web
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"html"
 	"io/fs"
 	"net/http"
@@ -398,94 +399,121 @@ func TestLinksDoorsDidYouMeanOnlyWhatTheAskerSeesOnSQLiteToo(t *testing.T) {
 	}
 }
 
-// A web rename across stores whose loss failed (the
-// aside folder blocked) goes on to the new page saying where the old
-// copy is, as MCP's answer does; one
-// who doesn't see the old place (carol, not in dev) is told without
-// its name. The folder view says a kept copy in the same fixed words.
-func TestLinksDoorsMoveAcrossStoresSaysOldCopy(t *testing.T) {
-	t.Parallel()
-	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "dev/notes/n": "# N\n"})
-	storetest.GitOn(t, d.wk.Store)
-	aside := d.wk.Store.StatePath("aside")
-	wikitest.AfterSequenceGain(d.wk, func() error {
-		if err := os.RemoveAll(aside); err != nil {
-			return err
-		}
-		return os.WriteFile(aside, []byte("in the way\n"), 0o600)
-	})
-	w := linksDoorsMoveConfirmed(d, "dev", "c", "ops")
-	where := "/page/" + d.rel("ops", "c") + "?old_copy=left&old_at=" + url.QueryEscape(d.rel("dev", "c"))
-	if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != where {
-		t.Fatalf("the move with its loss failed: %d %q, want %s", w.Code, got, where)
-	}
-	said := map[string]string{
-		"alice": "Moved, but its old copy is still at “" + d.rel("dev", "c") + "”, as it changed meanwhile, or taking it away or a write beside it failed: check it, and remove it there.",
-		"carol": "Moved, but its old copy is still at its old place, as it changed meanwhile, or taking it away or a write beside it failed: check it, and remove it there.",
-	}
-	for who, want := range said {
-		if body := html.UnescapeString(d.do(who, "GET", where, nil).Body.String()); !strings.Contains(body, want) {
-			t.Errorf("%s isn't told %q: %.300s", who, want, body)
-		}
-	}
-	folder := "/folder/" + d.rel("dev", "notes") + "?old_copy=left&old_at=" + url.QueryEscape(d.rel("ops", "notes"))
-	want := "Moved, but its old copy is still at “" + d.rel("ops", "notes") + "”, as it changed meanwhile, or taking it away or a write beside it failed: check it, and remove it there."
-	if body := html.UnescapeString(d.do("alice", "GET", folder, nil).Body.String()); !strings.Contains(body, want) {
-		t.Errorf("the folder view doesn't say the old copy kept: %.300s", body)
-	}
-	// Each view with the line names its parameters for js/chrome.js, which
-	// takes them out of the address: it holds the old name in plain text.
-	for _, at := range []string{where, folder, strings.Replace(where, "/page/", "/edit/", 1)} {
-		if body := d.do("alice", "GET", at, nil).Body.String(); !strings.Contains(body, `data-said="old_copy old_at"`) {
-			t.Errorf("%s: the line doesn't say which parameters leave the address", at)
-		}
-	}
-	if body := d.do("alice", "GET", "/page/"+d.rel("ops", "c")+"?old_copy=other&old_at=x", nil).Body.String(); strings.Contains(body, "old copy") {
-		t.Errorf("an unknown old_copy is said: %.300s", body)
-	}
-}
-
-// The doors that move a page, a folder or a note between spaces, the new
-// copy not committed and the old one so left, answer no
-// success: a 500 that says both, in the fixed words; also as here with a
-// task's link re-pointed, its file among the move's writes.
-func TestLinksDoorsUncommittedMoveSaysOldCopyToo(t *testing.T) {
+// The doors that move a page, a folder or a note between spaces, stopped with
+// it in both places: a 409 that says so, why and what to do, first of all to
+// commit the new copy where it isn't committed; also as here with a task's
+// link re-pointed, its file among the move's writes. Who watches the page
+// goes on watching the original, and links elsewhere stay.
+func TestLinksDoorsStoppedMoveSaysBothPlaces(t *testing.T) {
 	t.Parallel()
 	const idea = "2026-01-02_10-00-00_idea"
 	confirmed := regexp.MustCompile(`name="confirmed" value="([^"]*)"`)
 	for name, c := range map[string]struct {
 		post, at string
+		lead     string // of the old name and the new
+		to       string
 		form     func(d *linksDoors) url.Values
 	}{
-		"a page":        {"/rename/", "dev/c", func(d *linksDoors) url.Values { return url.Values{"new_name": {d.rel("ops", "c")}} }},
-		"a folder":      {"/move-folder/", "dev/notes", func(d *linksDoors) url.Values { return url.Values{"space": {d.rel("ops", "")}, "path": {"notes"}} }},
-		"a note filed":  {"/promote/", "~alice/" + idea, func(d *linksDoors) url.Values { return url.Values{"folder": {d.rel("ops", "")}, "name": {"idea"}} }},
-		"a note append": {"/append/", "~alice/" + idea, func(d *linksDoors) url.Values { return url.Values{"page": {d.rel("ops", "x")}, "heading": {"Idea"}} }},
+		"a page":        {"/rename/", "dev/c", "Moved only in part: the page is at both “%s” and “%s”", "ops/c", func(d *linksDoors) url.Values { return url.Values{"new_name": {d.rel("ops", "c")}} }},
+		"a folder":      {"/move-folder/", "dev/notes", "Moved only in part: the folder's pages may be at both “%s” and “%s”", "ops/notes", func(d *linksDoors) url.Values { return url.Values{"space": {d.rel("ops", "")}, "path": {"notes"}} }},
+		"a note filed":  {"/promote/", "~alice/" + idea, "Moved only in part: the page is at both “%s” and “%s”", "ops/idea", func(d *linksDoors) url.Values { return url.Values{"folder": {d.rel("ops", "")}, "name": {"idea"}} }},
+		"a note append": {"/append/", "~alice/" + idea, "Appended only in part: the note is still at “%s”, its text in a section of “%s” too", "ops/x", func(d *linksDoors) url.Values { return url.Values{"page": {d.rel("ops", "x")}, "heading": {"Idea"}} }},
 	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "dev/notes/n": "# N\n", "ops/x": "# X\n", "~alice/" + idea: "# Idea\n"})
-			tasks := filepath.Join(d.wk.Store.Cfg.Data, "ops", "_tasks")
-			if err := errors.Join(os.MkdirAll(tasks, 0o777), os.WriteFile(filepath.Join(tasks, "tasks.json"), []byte(`[{"id": "t", "title": "T", "description": "[[/dev/c]] [[/dev/notes/n]] [[/`+
-				d.rel("~alice", idea)+`]]", "created_at": "2026-01-02T10:00:00"}]`), 0o666)); err != nil {
-				t.Fatal(err)
-			}
-			storetest.GitOn(t, d.wk.Store)
-			key, inner, _ := strings.Cut(c.at, "/")
-			form := c.form(d)
-			w := d.do("alice", "POST", c.post+d.rel(key, inner), form)
-			m := confirmed.FindStringSubmatch(d.do("alice", "GET", w.Header().Get("Location"), nil).Body.String())
-			if w.Code != http.StatusFound || m == nil {
-				t.Fatalf("the move asks nothing: %d %q", w.Code, w.Header().Get("Location"))
-			}
-			form.Set("confirmed", html.UnescapeString(m[1]))
-			branchlocktest.Lock(t, filepath.Join(d.wk.Store.Cfg.Data, filepath.Dir(filepath.FromSlash(d.rel("ops", "x")))))
-			w = d.do("alice", "POST", c.post+d.rel(key, inner), form)
-			want := savedInPart + " Moved, but its old copy is still at “" + d.rel(key, inner) + "”, as it changed meanwhile, or taking it away or a write beside it failed: check it, and remove it there."
-			if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusInternalServerError || got != want {
-				t.Errorf("answers %d %q %q, want 500 %q", w.Code, w.Header().Get("Location"), got, want)
-			}
+		for why, rest := range map[string]string{
+			"uncommitted": ", as the new copy couldn't be committed. First save it again or commit it; only then delete the old one, or the text may be lost.",
+			"old edited":  ", as the old copy was changed meanwhile. Compare the two, then delete the one you don't want.",
+			"new edited":  ", as the new copy was changed meanwhile or can't be read. Compare the two, then delete the one you don't want.",
+			"failed":      ", as a write failed. Compare the two, and delete the old one only once the new one is whole and committed.",
+		} {
+			t.Run(name+", "+why, func(t *testing.T) {
+				t.Parallel()
+				d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "dev/notes/n": "# N\n", "ops/x": "# X\n", "~alice/" + idea: "# Idea\n",
+					"main/far": "# Far\n\n[[/dev/c]] [[/dev/notes/n]]\n"})
+				tasks := filepath.Join(d.wk.Store.Cfg.Data, "ops", "_tasks")
+				if err := errors.Join(os.MkdirAll(tasks, 0o777), os.WriteFile(filepath.Join(tasks, "tasks.json"), []byte(`[{"id": "t", "title": "T", "description": "[[/dev/c]] [[/dev/notes/n]] [[/`+
+					d.rel("~alice", idea)+`]]", "created_at": "2026-01-02T10:00:00"}]`), 0o666)); err != nil {
+					t.Fatal(err)
+				}
+				storetest.GitOn(t, d.wk.Store)
+				key, inner, _ := strings.Cut(c.at, "/")
+				form := c.form(d)
+				w := d.do("alice", "POST", c.post+d.rel(key, inner), form)
+				m := confirmed.FindStringSubmatch(d.do("alice", "GET", w.Header().Get("Location"), nil).Body.String())
+				if w.Code != http.StatusFound || m == nil {
+					t.Fatalf("the move asks nothing: %d %q", w.Code, w.Header().Get("Location"))
+				}
+				form.Set("confirmed", html.UnescapeString(m[1]))
+				data := d.wk.Store.Cfg.Data
+				edit := func(slug string) error {
+					if slug == "dev/notes" || slug == "ops/notes" {
+						slug += "/n"
+					}
+					at, in, _ := strings.Cut(slug, "/")
+					return os.WriteFile(filepath.Join(data, filepath.FromSlash(d.rel(at, in))+".md"), []byte("# By hand\n"), 0o666)
+				}
+				switch why {
+				case "uncommitted":
+					branchlocktest.Lock(t, filepath.Join(data, filepath.Dir(filepath.FromSlash(d.rel("ops", "x")))))
+				case "old edited":
+					wikitest.AfterSequenceGain(d.wk, func() error { return edit(c.at) })
+				case "new edited":
+					wikitest.AfterSequenceGain(d.wk, func() error { return edit(c.to) })
+				case "failed":
+					aside := d.wk.Store.StatePath("aside")
+					wikitest.AfterSequenceGain(d.wk, func() error { return errors.Join(os.RemoveAll(aside), os.WriteFile(aside, nil, 0o600)) })
+				}
+				far := filepath.Join(data, filepath.FromSlash(d.rel("main", "far"))+".md")
+				was, _ := os.ReadFile(far)
+				w = d.do("alice", "POST", c.post+d.rel(key, inner), form)
+				toKey, toInner, _ := strings.Cut(c.to, "/")
+				want := fmt.Sprintf(c.lead, d.rel(key, inner), d.rel(toKey, toInner)) + rest
+				if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusConflict || got != want {
+					t.Errorf("answers %d %q %q, want 409 %q", w.Code, w.Header().Get("Location"), got, want)
+				}
+				if got, _ := os.ReadFile(far); len(was) == 0 || string(got) != string(was) {
+					t.Errorf("a link elsewhere followed: %s", got)
+				}
+			})
+		}
+	}
+	// No address says it: it would to whoever opens it.
+	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n"})
+	at := "/page/" + d.rel("dev", "c") + "?old_copy=left&old_at=ops/c"
+	if body := d.do("alice", "GET", at, nil).Body.String(); strings.Contains(body, "old copy") || strings.Contains(body, "only in part") {
+		t.Errorf("%s says a move that stopped", at)
+	}
+}
+
+// A move that stopped tells neither the name of the place its mover was taken
+// out of meanwhile nor the page's there; the other name it says.
+func TestLinksDoorsStoppedMoveKeepsAHiddenName(t *testing.T) {
+	t.Parallel()
+	for gone, c := range map[string]struct{ says, page, left string }{
+		"dev": {"at both its old place and “ops/open”", "secret", "ops"},
+		"ops": {"at both “dev/secret” and its new place", "open", "dev"},
+	} {
+		d := linksDoorsWiki(t, map[string]string{"dev/secret": "# S\n", "ops/x": "# X\n"})
+		storetest.GitOn(t, d.wk.Store)
+		form := url.Values{"new_name": {"ops/open"}}
+		w := d.do("alice", "POST", "/rename/dev/secret", form)
+		m := regexp.MustCompile(`name="confirmed" value="([^"]*)"`).FindStringSubmatch(d.do("alice", "GET", w.Header().Get("Location"), nil).Body.String())
+		if m == nil {
+			t.Fatalf("the move asks nothing: %d %q", w.Code, w.Header().Get("Location"))
+		}
+		form.Set("confirmed", html.UnescapeString(m[1]))
+		wikitest.AfterSequenceGain(d.wk, func() error {
+			wikitest.WithGroups(t, d.wk, nil, "alice:"+c.left, "bob:dev", "carol:ops")
+			aside := d.wk.Store.StatePath("aside")
+			return errors.Join(os.RemoveAll(aside), os.WriteFile(aside, nil, 0o600))
 		})
+		w = d.do("alice", "POST", "/rename/dev/secret", form)
+		all := w.Body.String()
+		for k, vs := range w.Header() {
+			all += k + strings.Join(vs, " ")
+		}
+		if w.Code != http.StatusConflict || !strings.Contains(all, c.says) || strings.Contains(all, gone) || strings.Contains(all, c.page) {
+			t.Errorf("alice out of %s: %d %s, want %q and nothing of %s or %s", gone, w.Code, all, c.says, gone, c.page)
+		}
 	}
 }
 

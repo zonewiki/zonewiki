@@ -135,7 +135,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 		readsAlone = sv.wk.Access.ReadOnlyWhy(rq.User, slug).String()
 	}
 	f.RailTocHTML = railToc(toc)
-	return &pageView{pageFrame: f, FromUncommitted: fromUncommitted, ReadsAlone: readsAlone, OldCopy: sv.oldCopyNote(rq, u.Query()),
+	return &pageView{pageFrame: f, FromUncommitted: fromUncommitted, ReadsAlone: readsAlone,
 		Commits: sv.wk.Pages.MayCommit(rq.User, slug+".md"), TaskKeys: strings.Join(render.TaskLineKeys(content, true, oplog.Logf), ","),
 		MetaRowHTML: metaRow, ArticleHTML: article, Start: start, SpaceImport: spaceImport}, nil
 }
@@ -307,7 +307,7 @@ func (sv *Server) pageLinkedTasks(rq *shared.Req, slug, content string, headings
 	var tasks []wiki.TaskLink
 	ownerFrom := func(t *access.Task) place.From { return place.FromOwner(t.Owner) }
 	for _, t := range tasklogic.FindTaskBacklinks(sv.wk.Tasks.OpenTasksFor(rq), slug, ownerFrom, func(l string) bool { return sv.wk.Pages.Kinds.IsEmbed(l, true) }) {
-		if inline[t.ID] {
+		if inline.Has(t.ID, t.Owner) {
 			continue
 		}
 		if name, ok := headingNames[t.Anchor]; ok && t.Anchor != "" {
@@ -353,7 +353,6 @@ type pageView struct {
 	view
 	pageFrame
 	FromUncommitted          bool   // opened from the uncommitted list: Commit instead of Edit
-	OldCopy                  string // after a move across stores that kept the old copy (oldCopyNote); "" else
 	ReadsAlone               string // why it is ReadOnly (ReadOnlyWhy: they read its space alone, it is an ended space's, a guide that is its owners'), said once below the title but to a viewer or a visitor, whose account changes nothing anywhere
 	Commits                  bool   // the page is the user's to commit (Pages.MayCommit): Commit from the uncommitted list
 	TaskKeys                 string // a key per checkbox (render.TaskLineKeys), comma-separated

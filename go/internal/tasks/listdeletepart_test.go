@@ -262,7 +262,7 @@ func TestADeleteLeftAfterItsListIsGoneSaysSo(t *testing.T) {
 	}} {
 		t.Run(name, func(t *testing.T) {
 			cn, ids, err := partDeleteGone(t, hit, do)
-			if !errors.Is(err, taskfiles.ErrListGone) || !strings.HasPrefix(err.Error(), "The list is gone, but a part of the change isn't made: ") {
+			if !errors.Is(err, taskfiles.ErrListGone) || !strings.HasPrefix(err.Error(), "The list is gone, but some of its tasks may be in both their old and their new place, as ") {
 				t.Errorf("answered %v", err)
 			}
 			for _, when := range []string{"answered", "after the start"} {

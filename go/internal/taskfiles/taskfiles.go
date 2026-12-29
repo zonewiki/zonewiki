@@ -141,6 +141,9 @@ type Store struct {
 	// refuses the write; a removal that fails is the start's). An error (what goes along can't be told)
 	// refuses the write before anything moves; nil: nothing goes along.
 	Carry func(moved []Moved) ([]storage.Write, []storage.Expect, error)
+	// Refused: err, a landing's that placed nothing, as user is told it:
+	// where it is of a file they may not see, without its name. nil: as it is.
+	Refused func(user asker.Asker, err error) error
 	// Filed: the tasks ids (in lower case) lie in files a landing placed,
 	// told once it has (settle), whatever wrote them: a task made, brought
 	// back, imported or moved, and every other of those files. nil: no one
