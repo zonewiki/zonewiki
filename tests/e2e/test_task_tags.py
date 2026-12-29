@@ -2,12 +2,17 @@
 (tagsChange in public/tasks-core.js; Two people on one task in
 docs/spec/tasks.md): a tag someone else puts on or takes off meanwhile stays so."""
 
+import json
+import shutil
+
 import pytest
 from playwright.sync_api import expect
 
 from conftest import settle, wait_until
+from test_discuss import alice  # noqa: F401
 from test_task_inbox import held_route
 from test_tasks import card, open_edit, select_by_keys, task_by_title
+from tests import layout
 
 
 def made(page, title: str, tags: str) -> dict:
@@ -155,3 +160,65 @@ def test_the_tag_dialog_takes_nothing_while_its_save_is_out(page, wiki):
     expect(dlg).to_have_count(0)
     held[0].continue_()
     wait_for_tags(page, "Bolts", "a", "garden", "shed", "late")
+
+
+TWICE = "0a1b2c3d-0000-4000-8000-0000000000e1"
+
+
+@pytest.fixture()
+def dev_task(alice, wiki):  # noqa: F811
+    """A task alice has in the space dev alone; copied() puts the same into main, as a
+    move that stopped leaves it, and the page's lists hear of it. Each copy's file."""
+    dev, main = (wiki.root / layout.tasks(space, "tasks.json") for space in ("dev", "main"))
+    dev.parent.mkdir(parents=True, exist_ok=True)
+    dev.write_text(json.dumps([{"id": TWICE, "title": "Shed", "description": "- [ ] nails", "tags": [], "created_by": "alice",
+                                "created_at": "2026-01-01T00:00:00Z", "assignee": "alice"}]))
+
+    def copied():
+        shutil.copytree(dev.parent, main.parent, dirs_exist_ok=True)
+        alice.evaluate("document.dispatchEvent(new CustomEvent('zone:tasks-changed'))")
+        return main.read_text()
+    return dev, main, copied
+
+
+def test_tags_chosen_while_a_second_copy_came_go_to_the_one_chosen(alice, dev_task):  # noqa: F811
+    dev, main, copied = dev_task
+    alice.goto("/tasks?view=open&group=none")
+    alice.locator(f'.task-item[data-id="{TWICE}"]').click()
+    alice.keyboard.press("t")
+    expect(alice.locator("#bulk-tag-input")).to_be_visible()
+    before = copied()
+    expect(alice.locator(f'.task-item[data-id="{TWICE}@dev"]')).to_be_visible()
+    alice.locator("#bulk-tag-input").fill("urgent")
+    alice.locator("#bulk-tag-ok").click()
+    wait_until(alice, lambda: "urgent" in dev.read_text())
+    alice.locator(".task-undo-btn").click()
+    wait_until(alice, lambda: "urgent" not in dev.read_text())
+    assert main.read_text() == before
+
+
+@pytest.mark.parametrize("on", ["a card's notes", "a page's chip"])
+def test_a_ticks_undo_goes_to_its_own_copy(alice, wiki, dev_task, on):  # noqa: F811
+    dev, main, copied = dev_task
+    if on == "a page's chip":
+        wiki.write("main/shed", f"# Shed\n\n[[task:{TWICE}]]\n")
+        alice.goto("/page/main/shed")
+        box = alice.locator(".task-ref-check")
+    else:
+        alice.goto("/tasks?view=open&group=none")
+        alice.locator(f'.task-item[data-id="{TWICE}"]').click()
+        alice.keyboard.press("ArrowRight")   # its details
+        box = alice.locator(".task-item .task-desc .task-list-item-checkbox")
+    was = dev.read_text()
+    box.click()
+    undo = alice.locator(".task-undo-toast").get_by_role("button", name="Undo")
+    expect(undo).to_be_visible()
+    before = copied()
+    if on != "a page's chip":
+        expect(alice.locator(f'.task-item[data-id="{TWICE}@dev"]')).to_be_visible()
+    with alice.expect_response(lambda r: "/api/tasks/" in r.url and r.request.method != "GET") as answer:
+        undo.click()
+    assert answer.value.ok, answer.value.text()
+    assert main.read_text() == before != was
+    tasks = json.loads(dev.read_text())
+    assert [(t["id"], t["description"]) for t in tasks] == [(TWICE, "- [ ] nails")]

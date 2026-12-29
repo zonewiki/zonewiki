@@ -223,14 +223,16 @@ function putAway() {
 function syncCommentAdd() { commentAddBtn.tabIndex = commentSurface.getText().trim() ? 0 : -1; }
 commentSurface.onInput(syncCommentAdd);
 
-// A comment of the task written (a new one without cid, its key): the route answers
+// A comment of a task (by its name now, or as it was held) written, a new one
+// without cid, its key: the route answers
 // with the task, which is taken in and drawn. Null
 // when it refused or gave no answer (the network gone), with a notice
 // ("not deleted" for a DELETE). was: what an edit began from (editStart).
 // quiet: undefined, without a notice, where it is refused as changed since.
-async function commentWrite(taskId, method, text, cid, was = commentAsRead(cid), quiet = false) {
-  if (app.cantTell(taskId)) return null;
-  const failed = method === 'DELETE' ? 'Comment not deleted' : 'Comment not saved', mine = app.opening(), held = taskOf(taskId);
+async function commentWrite(of, method, text, cid, was = commentAsRead(cid), quiet = false) {
+  const held = typeof of === 'string' ? taskOf(of) || { id: of } : of, taskId = app.nameNow(held);
+  if (!taskId) return null;
+  const failed = method === 'DELETE' ? 'Comment not deleted' : 'Comment not saved', mine = app.opening();
   // An edit that got no answer may be written all the same.
   const lost = () => { if (method === 'PUT' && mine) mine.commentSent = text; };
   let res;
@@ -245,7 +247,7 @@ async function commentWrite(taskId, method, text, cid, was = commentAsRead(cid),
   const updated = await res.json().catch(() => null);
   if (!updated?.id || bareTaskId(updated.id) !== bareTaskId(taskId)) { lost(); showNotice(`${failed}: no answer from Zonewiki`); return null; }
   await renderTexts(textsOf([updated]));
-  if (await app.wentElsewhere(held, updated)) return null;
+  if ((await app.wentElsewhere([held], [taskId], [updated])).length) return null;
   const idx = app.takeAnswer(taskId, updated);
   if (idx !== -1) st.tasks[idx] = app.own(updated); else if (mine) keepComments(updated);
   if (mine && app.opening() === mine && st.commentsTaskId === updated.id) renderComments(updated);
@@ -294,7 +296,7 @@ async function saveComment(pressed = true) {
   const keeps = !!opening?.host.keeps;
   wait.done = commentSurface.linksFor(typed, { claim: !keeps }).then(texts => {
     if (wait.dropped) return 'dropped';
-    if (app.opening() !== opening) return keeps ? false : writeClosed(held ? app.nameNow(held) : taskId, texts, { cid: editingCid, known: [commentWas, commentSent] });
+    if (app.opening() !== opening) return keeps ? false : writeClosed(held || { id: taskId }, texts, { cid: editingCid, known: [commentWas, commentSent] });
     return writeComment(st.commentsTaskId || taskId, opening);   // (by the name it has now)
   }).finally(() => { if (commentWait === wait) commentWait = null; });
   return wait.done;
@@ -343,23 +345,24 @@ function settleComment(text, take) {
 // have been edited again since, and that be on its way. Too long with its
 // files' links, it is saved without them (bare): refused, its text would be
 // nowhere.
-async function writeClosed(taskId, { linked, bare }, { cid, known }) {
+async function writeClosed(task, { linked, bare }, { cid, known }) {
   const unlinked = TasksCore.commentTooLong(linked), text = (unlinked ? bare : linked).trim();
   const sayUnlinked = () => { if (unlinked) showNotice(`Comment saved without its file’s link: ${unlinked} with it`); };
   if (!text) return false;
-  let now, task;
+  let now;
   if (cid) {
+    const id = app.nameNow(task);
+    if (!id) return false;
     let why;
     do {
       if (app.lastOpening().commenting) await commentWait?.done;
-      ({ task, why } = await app.loadFor(taskId));
+      ({ task, why } = await app.loadFor(id));
     } while (app.lastOpening().commenting);
     // Given an id by another write meanwhile, it is told as it was read once
     // more: refused, the text would be nowhere.
     const comment = findComment(task, cid) ?? commentSince(task, cid);
     if (comment) cid = commentKey(comment);
     now = comment?.text.trim();
-    if (task) taskId = task.id;
     if (now === text) sayUnlinked();
     if (now === text || why === 'signed out') return false;
     if (!task || now !== undefined && !known.includes(now)) {
@@ -367,7 +370,7 @@ async function writeClosed(taskId, { linked, bare }, { cid, known }) {
       return false;
     }
   }
-  if (await (now === undefined && !commentAsRead(cid) ? commentWrite(taskId, 'POST', text) : commentWrite(taskId, 'PUT', text, cid, editStart(task, cid, now)))) sayUnlinked();
+  if (await (now === undefined && !commentAsRead(cid) ? commentWrite(task, 'POST', text) : commentWrite(task, 'PUT', text, cid, editStart(task, cid, now)))) sayUnlinked();
   return false;
 }
 async function writeComment(taskId, opening) {

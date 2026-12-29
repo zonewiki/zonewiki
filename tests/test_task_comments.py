@@ -41,7 +41,7 @@ globalThis.document = { getElementById: el, body: { dataset: {} }, activeElement
 let opening = { host: { mayFocus: () => true }, editingCid: null, commentWas: '', commentSent: null };
 const nothing = () => {};
 const app = { sfx: '', st: { tasks: [{ id: 'a', comments: [] }] }, opening: () => opening, lastOpening: () => opening, own: t => t,
-  htmlOf: () => '', ownsSpaceOf: () => false, saveEnded: nothing, syncPanel: nothing, render: nothing, cantTell: () => false, wentElsewhere: async () => false, nameNow: t => t.id,
+  htmlOf: () => '', ownsSpaceOf: () => false, saveEnded: nothing, syncPanel: nothing, render: nothing, wentElsewhere: async () => [], nameNow: t => t.id,
   takeAnswer: id => app.st.tasks.findIndex(t => t.id === id), refreshOtherInstances: nothing, holdKeys: nothing };
 """
 

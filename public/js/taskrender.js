@@ -452,8 +452,8 @@ function wireListHandlers(was) {
       const task = st.tasks.find(t => t.id === id);
       if (!task) return;
       openDatePicker(task[field] || '', d => {
-        if (field === 'start_date') app.startOn([id], d);
-        else app.updateTask(id, { [field]: d });
+        if (field === 'start_date') app.startOn([app.nameNow(task)], d);
+        else app.updateTask(task, { [field]: d });
       }, el, todayStr());
     });
   });
@@ -466,7 +466,7 @@ function wireListHandlers(was) {
   app.listEl.querySelectorAll('.task-read-btn').forEach(btn => {
     btn.addEventListener('click', e => {
       e.stopPropagation();
-      if (btn.dataset.read) app.markUnseen([btn.dataset.id]);
+      if (btn.dataset.read) app.markUnseen(st.tasks.filter(t => t.id === btn.dataset.id));
       else app.markSeen(btn.dataset.id);
     });
   });
@@ -599,7 +599,7 @@ function selectedBox() {
 // its sections and their counts (js/updates.js): it is told how many cards
 // there are (whatever the filter shows of them) and how many are unread,
 // and asks for all the tasks' news to be read (Mark all read) or put back
-// (Undo), for who may write tasks; each answers the ids of its tasks.
+// (Undo), for who may write tasks; each answers those of its tasks it was done to.
 const readsHere = app.initUpdates && app.appEl.dataset.writes === '1';
 function tellUpdates() {
   if (!app.initUpdates) return;

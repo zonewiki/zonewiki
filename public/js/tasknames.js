@@ -8,8 +8,9 @@ import { bareTaskId } from './mdtext.js';
 
 /** @typedef {{id: string, space?: string}} Named */
 
+// Its full name: that copy's, or none's.
 /** @param {Named} t */
-const spaceName = t => `${bareTaskId(t.id)}@${t.space}`;
+export const spaceName = t => `${bareTaskId(t.id)}@${t.space}`;
 
 // Where the task `held` is in tasks: under its name, else under the one its
 // copy in the same space has there. -1: not there, or it can't be told.

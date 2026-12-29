@@ -356,11 +356,12 @@ def test_a_chips_refused_undo_can_be_tried_again(page, wiki):
     page.locator(".task-ref-check").check()
     undo = page.locator(".task-undo-toast").get_by_role("button", name="Undo")
     expect(page.locator(".task-undo-toast")).to_contain_text("Done “Milk”")
-    refuse(page, f"**/api/tasks/{task['id']}")
+    its = f"**/api/tasks/{task['id']}*"   # by its full name, <id>@main
+    refuse(page, its)
     undo.click()
     expect(page.locator(".task-undo-toast")).to_contain_text(WHY)
-    page.unroute(f"**/api/tasks/{task['id']}")
-    with page.expect_response(f"**/api/tasks/{task['id']}") as answer:
+    page.unroute(its)
+    with page.expect_response(its) as answer:
         undo.click()
     assert answer.value.json()["start_date"] == today
 

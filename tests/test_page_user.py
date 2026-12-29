@@ -35,7 +35,7 @@ globalThis.confirm = () => true;
 globalThis.setTimeout = () => 0;
 let reply = () => new Response('', { status: 204 }), tasks = [], read = () => Response.json(tasks);
 globalThis.fetch = async (path, opts = {}) => {
-  if (!opts.method) return read();
+  if (!opts.method) return read(path);
   sent.push([opts.method, path, opts.headers['Zone-Page-User']]);
   const res = reply(path, opts);
   Object.defineProperty(res, 'url', { value: new URL(path, location.href).href });
@@ -327,7 +327,7 @@ def test_a_refused_undo_is_offered_again(tmp_path, act, done, answer):
 
 # Signed out in a closed wiki: the write's answer is a 401 with the reason,
 # the reads get the sign-in page.
-@pytest.mark.parametrize("act", ["app.completeTasks(['a', 'b'], true)", "app.setImportance(['a', 'b'], 'high')"])
+@pytest.mark.parametrize("act", ["app.completeTasks(app.st.tasks, true)", "app.setImportance(['a', 'b'], 'high')"])
 def test_a_batch_signed_out_says_so_and_offers_no_undo(tmp_path, act):
     went, undo, words = page_user_run(tmp_path, TASK_DATA + f"""
         const {{ initTaskSelect }} = await js('taskselect.js');

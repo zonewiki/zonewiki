@@ -10,7 +10,7 @@ import { pageScopes, refreshDueBadge } from './chrome.js';
 import { askedWrite, formatDate, loadPeople, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, signedOut, startsAfterDeadline, todayStr } from './taskutil.js';
 import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
 import { bareTaskId } from './mdtext.js';
-import { idElsewhere, newNames, sameTask, takeNames } from './tasknames.js';
+import { idElsewhere, newNames, sameTask, spaceName, takeNames } from './tasknames.js';
 import { closingOf, notUndone, putTask, sendJson, toast, undoOfClosing } from './util.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
@@ -487,20 +487,23 @@ function markSeen(id) {
 }
 // The tasks with news for the user among those this list holds, and all of
 // them seen at once (Updates' Mark all read): each as the server answers
-// it, in the place of the one held, so its card stays, read. Answers the
-// ids of the tasks read; a refusal is said once for them all. markUnseen takes such looks back (Mark unread on
-// a card, Undo after Mark all read): the tasks have their news again.
+// it, in the place of the one held, so its card stays, read. Answers those of
+// the tasks given that it was done to; a refusal is said once for them all.
+// markUnseen takes such looks back (Mark unread on a card, Undo after Mark all
+// read): the tasks have their news again.
 const updatesNow = () => st.tasks.filter(t => t.news);
-const markAllSeen = () => setSeen(updatesNow().map(t => t.id), true);
-/** @param {string[]} ids */
-function markUnseen(ids) {
-  for (const key of [...seenSent]) if (ids.includes(key.split('|')[0])) seenSent.delete(key);
-  return setSeen(ids, false);
+const markAllSeen = () => setSeen(updatesNow(), true);
+/** @param {Task[]} tasks */
+function markUnseen(tasks) {
+  const ids = new Set(tasks.map(t => bareTaskId(t.id)));
+  for (const key of [...seenSent]) if (ids.has(bareTaskId(key.split('|')[0]))) seenSent.delete(key);
+  return setSeen(tasks, false);
 }
-/** @param {string[]} ids @param {boolean} on */
-async function setSeen(ids, on) {
-  if (!ids.length) return [];
-  const answers = await Promise.all(ids.map(id => putTask(id, { seen: on }).catch(() => null)));
+/** @param {Task[]} tasks @param {boolean} on @returns {Promise<Task[]>} */
+async function setSeen(tasks, on) {
+  const names = tasks.map(nameNow);
+  if (!names.length || names.includes(null)) return [];
+  const answers = await Promise.all(names.map(id => putTask(/** @type {string} */ (id), { seen: on }).catch(() => null)));
   const refused = answers.find(res => res && !res.ok);
   if (refused) await noticeFromResponse(refused, on ? 'Could not mark as read' : 'Could not mark as unread');
   else if (answers.includes(null)) showNotice(NO_ANSWER);
@@ -513,7 +516,8 @@ async function setSeen(ids, on) {
   app.render();
   refreshDueBadge();
   app.refreshOtherInstances(app.instanceId);
-  return seen.filter(Boolean).map(t => t.id);
+  const others = await wentElsewhere(tasks, names, seen);
+  return tasks.filter((t, i) => seen[i] && !others.includes(t));
 }
 
 // ── Names ─────────────────────────────────────────────────────────────────
@@ -523,30 +527,65 @@ async function setSeen(ids, on) {
 const held = () => [...st.tasks, ...st.ticked.values(), app.lastOpening().task];
 /** @param {string} id @returns {Task|null} */
 const heldTask = id => held().find(t => t?.id === id) || null;
-// What the task is called now, for an undo armed under an older name.
-/** @param {Task} task */
-const nameNow = task => st.tasks[sameTask(st.tasks, task)]?.id ?? task.id;
-// Where the bare id is no task's here any more but part of another's name, the
-// server would take the first of that id: nothing is sent, and it is said.
-/** @param {string} id */
-function cantTell(id) {
-  if (id !== bareTaskId(id) || st.tasks.some(t => t.id === id) || !idElsewhere(st.tasks, id)) return false;
+// The name to send for a task the page holds or held, asked right before each
+// request, never kept: a list may be read anew, and its names be others, while
+// a dialog or an undo waits. Its name in the list; gone from there while another
+// space has its id, its full one, which reaches that copy or none. null, and
+// said so, where its space isn't known: the server would take the first of that
+// id, so nothing is to be sent.
+/** @param {{id: string, space?: string}} task @returns {string|null} */
+function nameNow(task) {
+  const at = sameTask(st.tasks, task);
+  if (at !== -1) return st.tasks[at].id;
+  if (task.id !== bareTaskId(task.id) || !idElsewhere(st.tasks, task.id)) return task.id;
+  if (task.space) return spaceName(task);
   showNotice('Not saved: another space has a task of this id now, and which one was meant can’t be told.');
-  return true;
+  return null;
 }
-// A bare id was sent, and another space's copy of it answers under its full
-// name: the page didn't know yet that there are two. The one held is as it
-// was, so the answer isn't taken for it; the list is read anew, with the names.
-// moves: the write may have moved it there; then it is no longer where it was.
-/** @param {Task|null} was @param {Task} updated @param {boolean} [moves] */
-async function wentElsewhere(was, updated, moves = false) {
-  if (!was?.space || was.id !== bareTaskId(was.id) || updated.id === was.id || updated.space === was.space) return false;
-  await fetchTasks().catch(() => {});
-  if (moves && sameTask(st.tasks, was) === -1) return false;
-  app.render();
-  showNotice(`Two spaces have a task of this id now, and the change went to the one in “${updated.space}”, not to this one. Look at both.`);
-  return true;
+// Those of the tasks `was` whose bare id was sent (names: as each was) and
+// which another space's copy answers under its full name: the page didn't know
+// yet that there are two. The one held is as it was, so the answer isn't taken
+// for it; the list is read anew, with the names, and it is said. Where only the
+// one answered is there now, it is the one held, moved meanwhile, and only that
+// is said. moves: the write may have moved it there itself.
+/** @template {{id: string, space?: string}} T
+ *  @param {T[]} was @param {(string|null)[]} names @param {(Task|null)[]} answers @param {boolean} [moves]
+ *  @returns {Promise<T[]>} */
+async function wentElsewhere(was, names, answers, moves = false) {
+  const others = [], spaces = new Set();
+  let moved = '', read;
+  for (const [i, t] of was.entries()) {
+    const id = names[i], now = answers.find(a => a && bareTaskId(a.id) === id);
+    if (!t.space || !now || now.id === id || now.space === t.space) continue;
+    read ??= await fetchTasks().then(() => true, () => false);
+    const there = read ? await stillThere(t).catch(() => null) : null;
+    if (there === false && (moves || !idElsewhere(st.tasks, now.id))) {
+      if (!moves) moved = `The change went to the task in “${now.space}”; this page had it in “${t.space}”.`;
+      continue;
+    }
+    // (Not to be read: it can't be said that there are two.)
+    if (there === null) moved = `The change went to the task in “${now.space}”; this page has it in “${t.space}”. Look at both.`;
+    else spaces.add(now.space);
+    others.push(t);
+  }
+  if (moved) showNotice(moved);
+  if (spaces.size) {
+    const where = `in “${[...spaces].join('” and “')}”`;
+    showNotice(was.length === 1 ? `Two spaces have a task of this id now, and the change went to the one ${where}, not to this one. Look at both.`
+      : `Two spaces have a task of the same id now, and the change went to the one ${where}, not to the one chosen. Look at both.`);
+  }
+  if (others.length) app.render();
+  return others;
 }
+// Whether the task is where it was, in its space, open (the list) or closed.
+/** @param {{id: string, space?: string}} t */
+async function stillThere(t) {
+  const own = { ...t, id: spaceName(t) };
+  return sameTask(st.tasks, own) !== -1 || !!await closedNow(own);
+}
+// Whether the fields sent may move a task to another space: its list, or that put back.
+/** @param {Record<string, any>} data */
+const movesTask = data => 'list' in data || 'list' in (data.undo?.fields || {});
 // The answer to a write of the task id: what is held of it takes its name.
 // Its row's place, -1 where it has none.
 /** @param {string} id @param {Task} updated */
@@ -556,10 +595,11 @@ function takeAnswer(id, updated) {
   return at !== -1 ? at : sameTask(st.tasks, updated);
 }
 
-// The fields data of the task id; a move to another space asked first
+// The fields data of a task, by its name now or as it was held (an undo, what
+// waited for an answer: nameNow); a move to another space asked first
 // (askedWrite). The task as it is now, or null (refused, or not said yes to).
-/** @param {string} id @param {Record<string, unknown>} data @returns {Promise<Task|null>} */
-const updateTask = async (id, data) => (await writeTask(id, data)).task;
+/** @param {string|Task} of @param {Record<string, unknown>} data @returns {Promise<Task|null>} */
+const updateTask = async (of, data) => (await writeTask(of, data)).task;
 // The same, and why there is no task:
 //   conflict    a text of it, or its closing, is another one by now (409);
 //               quiet: the caller says so
@@ -567,15 +607,18 @@ const updateTask = async (id, data) => (await writeTask(id, data)).task;
 //   unanswered  it may be written all the same: no answer, a page that isn't
 //               the task, an error of the server's
 //   no          the user didn't say yes to a move
-/** @param {string} id @param {Record<string, unknown>} data @param {{quiet?: boolean}} [opts]
+/** @param {string|Task} of @param {Record<string, unknown>} data @param {{quiet?: boolean}} [opts]
  *  @returns {Promise<{task: Task|null, why?: 'conflict'|'refused'|'unanswered'|'no'}>} */
-async function writeTask(id, data, { quiet = false } = {}) {
-  if (cantTell(id)) return { task: null, why: 'refused' };
-  const was = heldTask(id);
-  let res;
+async function writeTask(of, data, { quiet = false } = {}) {
+  const was = typeof of === 'string' ? heldTask(of) || { id: of } : of;
+  let id = /** @type {string|null} */ (null), res;
   try {
-    res = await askedWrite(yes => putTask(id, yes[''] ? { ...data, confirm: yes[''] } : data), app.confirmMove);
+    res = await askedWrite(yes => {
+      id = nameNow(was);   // (another by the time a question is answered)
+      return id && putTask(id, yes[''] ? { ...data, confirm: yes[''] } : data);
+    }, app.confirmMove);
   } catch (_) { showNotice(NO_ANSWER); return { task: null, why: 'unanswered' }; }
+  if (!id) return { task: null, why: 'refused' };
   if (!res) return { task: null, why: 'no' };
   // A 200 that isn't the task (a proxy's page): as no answer.
   const updated = res.ok ? await res.json().catch(() => null) : null;
@@ -584,7 +627,7 @@ async function writeTask(id, data, { quiet = false } = {}) {
   if (updated) {
     await renderTexts(textsOf([updated]));
     wrote++;
-    if (await wentElsewhere(was, updated, 'list' in data || 'undo' in data)) return { task: null, why: 'refused' };
+    if ((await wentElsewhere([was], [id], [updated], movesTask(data))).length) return { task: null, why: 'refused' };
     const idx = takeAnswer(id, updated);
     if (idx !== -1) {
       const before = st.tasks[idx];
@@ -625,7 +668,7 @@ async function setFollow(id, follow) {
   const updated = await writeFollow(id, follow);
   if (updated) {
     showUndo(follow ? `You follow “${plainTitle(updated.title)}”: its news is under Updates` : `You no longer follow “${plainTitle(updated.title)}”`,
-      () => writeFollow(nameNow(updated), !follow));
+      () => writeFollow(updated, !follow));
   }
   return updated;
 }
@@ -633,14 +676,15 @@ async function setFollow(id, follow) {
 // theirs (setTaskUnfollowed in go/internal/wiki/listfollow.go): so does the page, before
 // the write, so that the menu and is:following have it as it is then; put back
 // when the write fails.
-/** @param {string} id @param {boolean} follow */
-async function writeFollow(id, follow) {
-  const before = st.tasks.find(t => t.id === id);
+/** @param {string|Task} of @param {boolean} follow */
+async function writeFollow(of, follow) {
+  const id = typeof of === 'string' ? of : of.id;
+  const before = st.tasks[sameTask(st.tasks, typeof of === 'string' ? { id } : of)];
   const byList = !!before && !!app.listChoices.find(l => l.ref === app.taskList(before))?.following;
   const bare = bareTaskId(id), had = people.unfollowed.has(bare);   // (kept by the bare id)
   const mark = on => { if (on) people.unfollowed.add(bare); else people.unfollowed.delete(bare); };
   if (byList) mark(!follow);
-  const updated = await updateTask(id, { follow });
+  const updated = await updateTask(of, { follow });
   if (!updated && byList) mark(had);
   return updated;
 }
@@ -759,7 +803,10 @@ async function tickTask(id) {
   const task = st.tasks.find(t => t.id === id);
   if (!task || st.ticked.has(id)) return !!task;
   if (!(await app.confirmOpenSubtasks([task]))) return false;
-  const held = { ...task };
+  const name = nameNow(task);   // (another by the time the question is answered)
+  if (!name) return false;
+  id = name;
+  const held = { ...task, id };
   if (!app.initUpdates) {
     st.ticked.set(id, held);
     holdTicked();
@@ -768,7 +815,7 @@ async function tickTask(id) {
     if (cb) cb.checked = true;
     if (li) li.classList.add('task-completing');
   }
-  const done = await tickSaved([held], updateTask(id, { completed: true }).then(t => t && [t]));
+  const done = await tickSaved([held], updateTask(held, { completed: true }).then(t => t && [t]));
   if (!done && st.ticked.delete(held.id)) { holdTicked(); app.render(); }
   return !!done;
 }
@@ -803,16 +850,20 @@ async function untickTask(id) {
   st.ticked.delete(id);
   holdTicked();
   await tickSaves.get(before);
-  if (!await takeBack(before.id, before.keep ? {} : { completed: false }, before.undoing)) { st.ticked.set(before.id, before); holdTicked(); app.render(); }
+  if (!await takeBack(before, before.keep ? {} : { completed: false }, before.undoing)) { st.ticked.set(before.id, before); holdTicked(); app.render(); }
   else if (before.recurrence) await fetchTasks();
 }
 
-// Complete the tasks `ids`, or reopen them; more: what else is asked
-// (wont_do: close them undone instead; takes_back). The tasks it changed, as
-// the server answers them; false, and said why, where that didn't happen.
-/** @param {string[]} ids @param {boolean} completed @param {Record<string, unknown>} [more]
+// Complete the tasks `of`, or reopen them; wontDo: close them undone instead;
+// closed: only where they are as that closing answered them (takes_back). The
+// tasks it changed, as the server answers them; false, and said why, where that
+// didn't happen.
+/** @param {Task[]} of @param {boolean} completed @param {{wontDo?: boolean, closed?: Task[]}} [more]
  *  @returns {Promise<Task[]|false>} */
-async function completeTasks(ids, completed, more = {}) {
+async function completeTasks(of, completed, { wontDo = false, closed } = {}) {
+  const ids = of.map(nameNow);
+  if (ids.includes(null)) return false;
+  const more = { ...(wontDo && { wont_do: true }), ...(closed && { takes_back: Object.fromEntries(closed.map(t => [nameNow(t), closingOf(t)])) }) };
   let res;
   try {
     res = await sendJson('/api/tasks/batch-complete', { ids, completed, ...more });
@@ -821,26 +872,26 @@ async function completeTasks(ids, completed, more = {}) {
   const tasks = await res.json().catch(() => []);
   // Re-fetch to capture any spawned recurring tasks
   await afterBatchWrite();
+  await wentElsewhere(of, ids, tasks);
   return tasks;
 }
 
-// The undo of a closing: the task id gets the status in `fields` (none: a keep
+// The undo of a closing: the task gets the status in `fields` (none: a keep
 // task, open still) and what the closing changed back (undoing: undoOfClosing),
 // but where it was closed again since. Then the notice says so, and it answers
 // undefined: the undo isn't offered again.
-/** @param {string} id @param {Record<string, unknown>} fields @param {ReturnType<typeof undoOfClosing>|undefined} undoing */
-async function takeBack(id, fields, undoing = undoOfClosing(null)) {
-  const { task, why } = await writeTask(id, { ...fields, ...undoing });
+/** @param {Task} of @param {Record<string, unknown>} fields @param {ReturnType<typeof undoOfClosing>|undefined} undoing */
+async function takeBack(of, fields, undoing = undoOfClosing(null)) {
+  const { task, why } = await writeTask(of, { ...fields, ...undoing });
   return why === 'conflict' ? undefined : task;
 }
 
 // The undo of several closed at once (closed: as that write answered them):
-// `ids` reopened, but those closed again since. How many those are; false
-// where it didn't happen.
-/** @param {string[]} ids @param {Task[]} closed */
-async function takeBackMany(ids, closed) {
-  const takes_back = Object.fromEntries(closed.map(t => [t.id, closingOf(t)]));
-  const now = await completeTasks(ids, false, { takes_back });
+// the tasks `of` reopened, but those closed again since. How many those are;
+// false where it didn't happen.
+/** @param {Task[]} of @param {Task[]} closed */
+async function takeBackMany(of, closed) {
+  const now = await completeTasks(of, false, { closed });
   return now && now.filter(t => t.closed_at).length;
 }
 /** @param {number} left @param {number} of */
@@ -860,11 +911,11 @@ async function afterBatchWrite() {
 // back as the server said it (Undo takes back its own change in
 // docs/spec/tasks.md), never a field as the page knew it.
 /** @param {Task} done */
-const undoWrite = done => updateTask(nameNow(done), { undo: done.undo ?? null });
+const undoWrite = done => updateTask(done, { undo: done.undo ?? null });
 
 /** @param {string} id */
 function markWontDo(id) {
-  return withUndo("Marked won't do", () => updateTask(id, { wont_do: true }), done => takeBack(nameNow(done), { wont_do: false }, undoOfClosing(done)));
+  return withUndo("Marked won't do", () => updateTask(id, { wont_do: true }), done => takeBack(done, { wont_do: false }, undoOfClosing(done)));
 }
 
 // How the closed task id was closed, as PUT fields: what the undo of its
@@ -883,12 +934,12 @@ function closedAs(id) {
 /** @param {string} id */
 function reopenTask(id) {
   const fields = closedAs(id);
-  return withUndo('Task reopened', () => updateTask(id, { completed: false }), done => updateTask(nameNow(done), fields));
+  return withUndo('Task reopened', () => updateTask(id, { completed: false }), done => updateTask(done, fields));
 }
 
 /** @param {string} id */
 function skipOccurrence(id) {
-  return withUndo('Occurrence skipped', () => updateTask(id, { skip: true }), done => takeBack(nameNow(done), { wont_do: false }, undoOfClosing(done)));
+  return withUndo('Occurrence skipped', () => updateTask(id, { skip: true }), done => takeBack(done, { wont_do: false }, undoOfClosing(done)));
 }
 
 // One task's start date (null: none), with an undo; a day past its deadline
@@ -906,15 +957,15 @@ async function setStart(id, startDate) {
 // one undo, which reopens them. One task alone goes through markWontDo.
 /** @param {string[]} ids */
 async function wontDoMany(ids) {
-  const open = ids.filter(id => { const t = st.tasks.find(tk => tk.id === id); return t && !t.closed_at; });
-  if (open.length === 1) return markWontDo(open[0]);
+  const open = ids.flatMap(id => st.tasks.find(t => t.id === id && !t.closed_at) || []);
+  if (open.length === 1) return markWontDo(open[0].id);
   if (!open.length) return;
-  await withUndo(`${open.length} tasks marked won't do`, () => completeTasks(open, true, { wont_do: true }), async closed => {
+  await withUndo(`${open.length} tasks marked won't do`, () => completeTasks(open, true, { wontDo: true }), async closed => {
     const left = await takeBackMany(open, closed || []);
     if (left === false) return false;
     sayLeft(left, open.length);
   });
 }
 
-return { cantTell, wentElsewhere, takeAnswer, nameNow, dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, completeTasks, takeBackMany, sayLeft, tickSaved, afterBatchWrite, undoWrite, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
+return { movesTask, wentElsewhere, takeAnswer, nameNow, dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, completeTasks, takeBackMany, sayLeft, tickSaved, afterBatchWrite, undoWrite, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
 }

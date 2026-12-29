@@ -90,7 +90,7 @@ if (page && button && rowsEl) {
   }
 
   // The task app's part: it reads (or puts back) its tasks' news and
-  // answers with the tasks' ids.
+  // answers with the tasks it was done to.
   async function askTasks(name, detail = {}) {
     const wait = [];
     document.dispatchEvent(new CustomEvent(name, { detail: { ...detail, wait } }));
@@ -123,7 +123,7 @@ if (page && button && rowsEl) {
         }
         if (was.tasks.length) {
           const back = await askTasks('zone:updates-unread', { tasks: was.tasks });
-          left.tasks = was.tasks.filter(id => !back.includes(id));
+          left.tasks = was.tasks.filter(t => !back.includes(t));
         }
         undo = KINDS.some(kind => left[kind].length) || left.tasks.length ? left : null;
       } else {

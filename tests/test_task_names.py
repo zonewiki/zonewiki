@@ -17,14 +17,15 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="needs node
 
 # The task app with the real form, merge and data: `lists` puts tasks into the
 # app ('a@ops': that name, in ops; 'a ops': the bare id, in ops), `answers`
-# has the server answer them. `bodies`: each write's path and what it said.
+# has the server answer them, and `closed` those closed. `bodies`: each write's path and what it said.
 APP = TASK_DATA + """
 const { initTaskEdit } = await js('taskedit.js');
 const { initTaskMerge } = await js('taskmerge.js');
 const nothing = () => {};
 const task = word => { const [id, space = id.split('@').slice(1).join('@')] = word.split(' '); return { id, space, title: 'A' }; };
 const lists = (...words) => { app.st.tasks = words.map(task); };
-const answers = (...words) => { tasks = words.map(task); read = path => Response.json(tasks); };
+let closed = [];
+const answers = (...words) => { tasks = words.map(task); read = path => Response.json(path.includes('/closed?') ? { tasks: closed.map(task) } : tasks); };
 let fields = {}, on = false;
 const bodies = [];
 const writes = f => { reply = (path, opts) => { const body = opts.body ? JSON.parse(opts.body) : null; bodies.push([decodeURIComponent(path.replace('/api/tasks/', '')), body]);
@@ -50,6 +51,21 @@ const names = () => app.st.tasks.map(t => t.id);
 
 def run(tmp_path, body: str):
     return page_user_run(tmp_path, APP + body, TASK_STUBS)
+
+
+# With the selection, whose writes are of several; `echo` answers each as the server
+# does, the tasks in ops, `as` naming one otherwise.
+SELECT = """
+const { initTaskSelect } = await js('taskselect.js');
+Object.assign(app, initTaskSelect(app), { listLabel: ref => ref, updateSelectionClasses: nothing });
+const echo = (as = {}) => writes((body, path) => {
+  const undo = { fields: { importance: { back: null, left: 'high' } } }, history = [{ at: '2026-01-02T10:00', event: 'done' }];
+  const answer = id => ({ ...task(as[id] || (id.includes('@') ? id : id + ' ops')), undo, keep: id.startsWith('k'),
+    ...((body.completed || body.wont_do) && !id.startsWith('k') && { closed_at: '2026-01-02T10:00', history }) });
+  const ids = body.ids || body.tasks?.map(t => t.id);
+  return Response.json(ids ? ids.map(answer) : answer(decodeURIComponent(path.split('/').at(-1))));
+});
+"""
 
 
 # What the list held, the task the form is open on, what the server answers
@@ -94,9 +110,18 @@ def test_a_form_whose_task_cant_be_told_keeps_its_text(tmp_path, held, opened, n
         writes(() => new Response('No such task', {{ status: 404, headers: {{ 'Content-Type': 'text/plain' }} }}));
         await save(); out.push(said.join(), fields.title, bodies.map(([id]) => id), app.unsaved());""")
     assert (form, gone, typed, unsaved) == (opened, why, "typed", True)
-    # (By its full name the server takes that copy or none.)
-    assert saved == ([] if why == "not sure" and "@" not in opened else [opened])
-    assert ("can’t be told" in words) == (not saved)
+    # By its full name the server takes that copy or none.
+    assert saved == ["a" if why == "gone" else "a@ops"] and "No such task" in words
+
+
+def test_a_write_whose_copy_isnt_known_is_refused(tmp_path):
+    """By an id alone, of a task the page never held: one, one of several, a look, a comment's way (nameNow)."""
+    came, sent, words = run(tmp_path, SELECT + """
+        lists('a@dev', 'a@ops', 'b ops'); const lost = { id: 'a' }, [, , b] = app.st.tasks;
+        out = [[await app.updateTask('a', { importance: 'high' }), await app.undoWrite(lost), await app.completeTasks([lost, b], true),
+          await app.assignTasks([lost, b], 'bob'), await app.markUnseen([lost])], bodies, said];""")
+    assert came == [None, None, False, False, []] and sent == []
+    assert len(words) == 5 and all("can’t be told" in w for w in words)
 
 
 def test_a_save_refused_as_changed_goes_on_under_the_new_name(tmp_path):
@@ -125,7 +150,7 @@ def test_a_draft_comes_back_under_the_new_name(tmp_path):
     assert run(tmp_path, """
         lists('a@dev', 'a@ops', 'b ops'); open('a@ops', false);
         let answer; writes(() => new Promise(r => { answer = r; }));
-        globalThis.fetch = async (path, opts = {}) => opts.method ? reply(path, opts) : read();
+        globalThis.fetch = async (path, opts = {}) => opts.method ? reply(path, opts) : read(path);
         await save(); app.openIn(panel(false), 'b');
         answer(new Response('No', { status: 400 })); await settle();
         answers('a@dev', 'a ops', 'b ops'); tasks[0].id = 'c'; await app.refresh();
@@ -138,7 +163,7 @@ def test_what_waits_for_a_save_goes_to_the_new_name(tmp_path):
     assert run(tmp_path, """
         lists('a ops', 'b ops'); open('a'); app.showInPanel = id => app.openIn(panel(true), id);
         app.focusFields = nothing;
-        let answer; reply = () => new Response(); globalThis.fetch = async (path, opts = {}) => opts.method ? new Promise(r => { answer = r; }) : read();
+        let answer; reply = () => new Response(); globalThis.fetch = async (path, opts = {}) => opts.method ? new Promise(r => { answer = r; }) : read(path);
         await save(); app.openEditModal('b'); answers('a@ops', 'b@ops'); await app.refresh();
         answer(Response.json({ ...task('a@ops'), title: 'typed' })); await settle();
         out = app.opening().task.id;""") == "b@ops"
@@ -172,27 +197,88 @@ def test_a_bare_id_that_reached_the_other_copy_isnt_taken_for_this_one(tmp_path)
     assert "the change went to the one in “dev”, not to this one" in words
 
 
+@pytest.mark.parametrize("sent", [{"list": "dev/todo"}, {"undo": {"fields": {"list": {"back": "dev/todo", "left": "todo"}}}}], ids=["move", "undo of one"])
 @pytest.mark.parametrize("now, taken", [(["a@dev", "a@home"], True), (["a@dev", "a@ops"], False)])
-def test_a_move_answered_under_a_full_name_is_told_by_what_stayed(tmp_path, now, taken):
+def test_a_move_answered_under_a_full_name_is_told_by_what_stayed(tmp_path, now, taken, sent):
     assert run(tmp_path, f"""
         lists('a ops'); answers(...{json.dumps(now)}); writes(() => Response.json(task('a@dev')));
-        const got = await app.updateTask('a', {{ list: 'dev/todo' }}); out = got?.id ?? null;""") == ("a@dev" if taken else None)
+        const got = await app.updateTask('a', {json.dumps(sent)}); out = got?.id ?? null;""") == ("a@dev" if taken else None)
 
 
 def test_an_undo_goes_to_the_task_by_the_name_it_has_then(tmp_path):
     """Never by the bare id, which would be the first copy's; and what a move
     shared isn't offered back, though it has another name now."""
-    ids, private = run(tmp_path, """
-        lists('a ops'); writes(body => Response.json({ ...task('a ops'), undo: { importance: null } }));
+    ids, private = run(tmp_path, SELECT + """
+        lists('a ops'); writes(body => Response.json({ ...task('a ops'), undo: { fields: { importance: { back: null, left: 'high' } } } }));
         const done = await app.updateTask('a', { importance: 'high' });
         answers('a@dev', 'a@ops'); await app.refresh(); bodies.length = 0;
         writes(() => Response.json(task('a@ops'))); await app.undoWrite(done); out = [bodies.map(([id]) => id)];
-        const { initTaskSelect } = await js('taskselect.js');
-        Object.assign(app, initTaskSelect(app), { listLabel: ref => ref, updateSelectionClasses: nothing });
         reply = () => Response.json([task('a dev')]); answers('a dev'); app.dismissUndo();
         await app.moveTasks([{ ...task('a@~/alice/home'), private: true }], 'dev/todo', false, false);
         out.push(!!app.st.pendingUndo);""")
     assert (ids, private) == (["a@ops"], False)
+
+
+# What is done while each id is there once; and what is sent once `a` is there twice.
+HELD = "const chosen = [...app.st.tasks];"
+UNDO = "await app.triggerUndo();"
+
+
+@pytest.mark.parametrize("before, then", [
+    (HELD, "await app.assignTasks(chosen, 'bob');"),
+    (HELD, "await app.moveTasks(chosen, 'dev/todo', false, false);"),
+    ("await app.setImportance(['a', 'b'], 'high');", UNDO),
+    ("await app.completeMany(['a', 'b']);", UNDO),
+    ("app.st.tasks[0].id = 'ka'; app.st.tasks[0].keep = true; await app.completeMany(['ka', 'b']);", UNDO),
+    ("await app.wontDoMany(['a', 'b']);", UNDO),
+    ("for (const t of app.st.tasks) t.news = { kind: 'given' }; const looks = await app.markAllSeen();", "await app.markUnseen(looks);"),
+], ids=["assign", "move", "undo", "undo of done", "undo of a keep task", "undo of wont do", "mark unread"])
+def test_a_write_of_several_goes_by_the_names_of_then(tmp_path, before, then):
+    """A dialog stood open, or an undo was offered, while a second copy came."""
+    a = "ka" if "'ka'" in before else "a"
+    wrote = run(tmp_path, SELECT + f"""
+        lists('a ops', 'b ops'); answers('a ops', 'b ops'); echo();
+        {before}
+        bodies.length = 0; answers('{a}@dev', '{a}@ops', 'b ops'); await app.refresh();
+        {then} await settle(); out = bodies;""")
+    sent = {name for path, body in wrote for name in (
+        body.get("ids") or [t["id"] for t in body.get("tasks", [])] or [path])}
+    assert sent == {f"{a}@ops", "b"}
+    for _, body in wrote:
+        if "ids" in body and "takes_back" in body:
+            assert a not in body["takes_back"] and set(body["ids"]) <= set(body["takes_back"])
+
+
+def test_a_yes_to_a_move_goes_with_the_task_under_its_new_name(tmp_path):
+    """The question stood open while a second copy came: one task, and several."""
+    several, one = run(tmp_path, SELECT + """
+        app.confirmMove = async () => { answers('a@dev', 'a@ops', 'b ops'); await app.refresh(); return true; };
+        const ask = () => writes((body, path) => bodies.length === 1 ? Response.json({ error: 'Sure?', confirm: 'yes', ...(body.tasks && { id: 'a' }) }, { status: 409 })
+          : Response.json(body.tasks ? [task('a home'), task('b home')] : task('a home')));
+        lists('a ops', 'b ops'); ask(); await app.moveTasks([...app.st.tasks], 'home/todo', false, false); out = [bodies.splice(0)];
+        lists('a ops', 'b ops'); ask(); await app.updateTask('a', { list: 'home/todo' }); out.push(bodies);""")
+    fields = {"list": "home/todo"}
+    assert several[1][1]["tasks"] == [{"id": "a@ops", **fields, "confirm": "yes"}, {"id": "b", **fields}]
+    assert one[1] == ["a@ops", {**fields, "confirm": "yes"}]
+
+
+TWO, NOT_THIS = "Two spaces have a task of", "Look at both"
+
+
+@pytest.mark.parametrize("act", ["app.assignTasks([...app.st.tasks], 'bob')", "app.completeMany(['a', 'b'])",
+                                 "app.markUnseen([...app.st.tasks])", "app.updateTask('a', { importance: 'high' })"])
+@pytest.mark.parametrize("now, closed, two", [
+    (["a@dev", "a@ops", "b ops"], [], True),
+    (["a@dev", "b ops"], ["a@ops"], True),   # this one closed meanwhile
+    (["a@dev", "b ops"], [], False),         # moved there, while a file can't be read
+], ids=["two", "one closed", "moved"])
+def test_another_spaces_answer_is_said_where_there_are_two(tmp_path, act, now, closed, two):
+    words, ticked = run(tmp_path, SELECT + f"""
+        lists('a ops', 'b ops'); answers(...{json.dumps(now)}); closed = {json.dumps(closed)}; echo({{ a: 'a@dev' }});
+        await {act}; await settle(); out = [said.join(), [...app.st.ticked.keys()]];""")
+    assert (TWO in words, NOT_THIS in words) == (two, two)
+    assert two or "The change went to the task in “dev”; this page had it in “ops”." in words
+    assert "a@ops" not in ticked and "a" not in ticked
 
 
 COMMENT_STUBS = {

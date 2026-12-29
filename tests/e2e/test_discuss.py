@@ -4,6 +4,8 @@ the new-task dialog with the link to the page or section, and what is
 selected as a quote; the dialog asks for a list others see; the page then
 lists the point without a reload, and opens it where the reader is."""
 
+import json
+
 import pytest
 from playwright.sync_api import expect
 
@@ -145,3 +147,22 @@ def test_a_page_of_your_own_has_no_discuss(alice, wiki):
     expect(alice.get_by_role("menuitem", name="Print…")).to_be_visible()
     expect(alice.get_by_role("menuitem", name="Discuss…")).to_have_count(0)
     expect(alice.locator(".heading-discuss")).to_have_count(0)
+
+
+def test_a_link_to_the_page_opens_its_own_of_two_tasks_of_one_id(alice, wiki):
+    """Where the task is, on the page: the link names the copy (<id>@<space>)."""
+    alice.set_viewport_size({"width": 1200, "height": 800})   # else the section is hidden behind the right column
+    for folder, title in (("main", "Main copy"), ("dev", "Dev copy")):
+        path = wiki.root / layout.tasks(folder, "tasks.json")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps([{"id": "0a1b2c3d-0000-4000-8000-0000000000e1", "title": title, "description": "[[/main/garden]]", "tags": [],
+                                     "created_by": "alice", "created_at": "2026-01-01T00:00:00Z", "assignee": "alice"}]))
+    alice.goto("/page/main/garden")
+    links, modal = alice.locator("#task-backlinks li a[data-task]"), alice.locator("#task-edit-modal")
+    expect(links).to_have_count(2)
+    for title in ("Dev copy", "Main copy"):
+        links.filter(has_text=title).click()
+        expect(modal.locator("#task-edit-title")).to_have_value(title)
+        assert alice.url.endswith("/page/main/garden")
+        alice.keyboard.press("Escape")
+        expect(modal).to_be_hidden()

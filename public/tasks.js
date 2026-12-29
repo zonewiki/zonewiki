@@ -296,7 +296,7 @@ function dropOnBucket(id, div) {
   else if (div.dataset.dropBucket === 'unplanned') app.startOn([id], null);
   else if (div.dataset.dropBucket === 'later') {
     // "Later" is a range, not a day — ask which date (min: beyond this week).
-    openDatePicker('', d => { if (d) app.startOn([id], d); }, div, dateOffset(7));
+    openDatePicker('', d => { if (d) app.startOn([task ? app.nameNow(task) : id], d); }, div, dateOffset(7));
   }
   else if (div.dataset.dropDay) app.startOn([id], div.dataset.dropDay);
 }
@@ -306,7 +306,7 @@ async function planOnDay(id, day) {
   const task = st.tasks.find(t => t.id === id);
   if (!task || !startsAfterDeadline(task, day)) return updateTask(id, { start_date: day });
   if (!await confirmDeadlineMove(task, day)) return null;
-  return await app.withUndo(`Starts and due ${formatDate(day)}`, () => updateTask(id, { start_date: day, due_date: day }), app.undoWrite) && true;
+  return await app.withUndo(`Starts and due ${formatDate(day)}`, () => updateTask(task, { start_date: day, due_date: day }), app.undoWrite) && true;
 }
 
 // A checkbox in a card's notes ("- [ ] milk"), as on a page: ticking it
@@ -318,8 +318,10 @@ async function planOnDay(id, day) {
 // can't be made again, so the tasks are read anew.
 /** @type {Promise<boolean|void>} */
 let noteCheckQueue = Promise.resolve();
-function saveNoteCheck(id, key, on) {
+function saveNoteCheck(task, key, on) {
   noteCheckQueue = noteCheckQueue.then(async () => {
+    const id = app.nameNow(task);
+    if (!id) { render(); return false; }
     const res = await sendJson(`/api/tasks/${encodeURIComponent(id)}/toggle-check`, { key, on }).catch(() => null);
     if (!res?.ok) {
       const failed = 'Could not save the checkbox';
@@ -331,7 +333,8 @@ function saveNoteCheck(id, key, on) {
     }
     const updated = await res.json();
     await renderTexts(textsOf([updated]));
-    const i = st.tasks.findIndex(t => t.id === id);
+    if ((await app.wentElsewhere([task], [id], [updated])).length) return false;
+    const i = app.takeAnswer(id, updated);
     if (i !== -1) st.tasks[i] = own(updated);
     render();
     refreshOtherInstances(instanceId);
@@ -343,13 +346,13 @@ listEl.addEventListener('change', e => {
   const cb = e.target.closest('.task-desc .task-list-item-checkbox');
   const item = cb?.closest('.task-item');
   if (!item) return;
-  const id = item.dataset.id;
+  const task = st.tasks.find(t => t.id === item.dataset.id) || { id: item.dataset.id };
   const idx = [...item.querySelectorAll('.task-desc .task-list-item-checkbox')].indexOf(cb);
   const key = cb.closest('.task-desc').dataset.taskKeys?.split(',')[idx] ?? '';
   const text = (cb.closest('li')?.textContent || '').trim().split('\n')[0];
   const label = text.length > 40 ? text.slice(0, 39) + '…' : text;
   const on = cb.checked;
-  app.withUndo(`${on ? 'Checked' : 'Unchecked'} “${label}”`, () => saveNoteCheck(id, key, on), () => saveNoteCheck(id, key, !on));
+  app.withUndo(`${on ? 'Checked' : 'Unchecked'} “${label}”`, () => saveNoteCheck(task, key, on), () => saveNoteCheck(task, key, !on));
 });
 
 // Touch: the first tap on a card selects it (and expands it),

@@ -70,11 +70,12 @@ export function moveOn(asker, words, go) {
 // server answers 409 with its question, the yes and, from batch-update, the
 // task it is of. send(yes) writes, given the yeses so far by task id ('' for
 // a write of one task); ask(text) puts the question, as text. The answer
-// to the last write, or null when a question was declined.
+// to the last write, or null when a question was declined, or send had nothing
+// to send (null).
 export async function askedWrite(send, ask) {
   const yes = {};
   let res = await send(yes);
-  for (let n = 0; n < 100 && res.status === 409; n++) {
+  for (let n = 0; n < 100 && res?.status === 409; n++) {
     const body = await res.clone().json().catch(() => ({}));
     if (!body.confirm) break;                       // a conflict of another kind
     if (!(await ask(body.error || ''))) return null;
