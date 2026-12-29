@@ -89,9 +89,8 @@ def test_what_is_chosen_is_neutral_and_framed_in_high_contrast(new_page, control
     for view, sel in CHOSEN:
         page.goto(view)
         chosen = page.locator(sel).locator("visible=true").first
-        ground = "rgb(255, 255, 255)" if "tasks-cut" in sel else PICKED   # raised, on a strip of PICKED
-        expect(chosen).to_have_css("background-color", ground)   # it comes in by a transition
-        assert chosen.evaluate(look) == [ground, "rgb(29, 31, 28)", "600"], sel
+        expect(chosen).to_have_css("background-color", PICKED)   # it comes in by a transition
+        assert chosen.evaluate(look) == [PICKED, "rgb(29, 31, 28)", "600"], sel
     page.keyboard.press("Control+p")
     page.locator(".search-chip").nth(1).click()
     expect(page.locator(".search-chip[aria-pressed=true]")).to_have_css("background-color", PICKED)
@@ -107,10 +106,11 @@ def test_what_is_chosen_is_neutral_and_framed_in_high_contrast(new_page, control
     icon, text = contrast.locator(".lists-rail-item").first.evaluate(
         "e => [getComputedStyle(e, '::before').backgroundColor, getComputedStyle(document.body).color]")
     assert icon == text
-    # Clear borders are drawn there: the choices' has the ground's colour.
-    border, ground = contrast.locator(".tasks-cut button").first.evaluate(
-        "e => [getComputedStyle(e).borderTopColor, getComputedStyle(document.body).backgroundColor]")
-    assert border == ground
+    # Clear borders are drawn there: the choices' and their frame's have the ground's colour.
+    button, frame, ground = contrast.locator(".tasks-cut button").first.evaluate(
+        "e => [e, e.closest('.tasks-cut')].map(x => getComputedStyle(x).borderTopColor)"
+        ".concat(getComputedStyle(document.body).backgroundColor)")
+    assert [button, frame] == [ground, ground]
 
 
 def test_focus_on_what_is_chosen_shows_in_high_contrast(new_page, controls_wiki):
@@ -240,9 +240,9 @@ def test_the_task_headers_controls_are_one_height(new_page, controls_wiki):
     parts = {sel: box_of(page.locator(sel))["height"] for sel in
              ("#tasks-tabs", ".tasks-cut [aria-pressed=true]", ".tasks-filter-btn", ".tasks-filter .chip-input", ".tasks-sort", "#task-add-btn", ".page-menu-btn")}
     assert set(parts.values()) == {34}, parts
-    # The choices are drawn lower, on a strip, and take clicks at the full height.
-    assert box_of(page.locator(".tasks-cut"))["height"] == 30
+    # The choices are drawn lower, in a frame, and take clicks at the full height.
+    assert box_of(page.locator(".tasks-cut"))["height"] == 26
     chosen = page.locator(".tasks-cut [aria-pressed=true]")
-    assert chosen.evaluate("e => [e.offsetHeight, e.clientHeight, getComputedStyle(e).backgroundClip]") == [34, 24, "padding-box"]
+    assert chosen.evaluate("e => [e.offsetHeight, e.clientHeight, getComputedStyle(e).backgroundClip]") == [34, 20, "padding-box"]
     expect(page.locator("#task-add-btn")).to_have_text("New task")
     expect(page.locator("#task-add-btn > .ic")).to_be_hidden()   # the words say it

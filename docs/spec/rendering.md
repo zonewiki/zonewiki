@@ -1227,17 +1227,17 @@ Read this before changing `public/style.css`, `public/tasks.css`, `public/dark.c
   - The look, light and dark: warm paper with a white sheet, and a petrol ground with a lighter petrol sheet; the accent is a deep green on the first, a light mint on the second.
     So what stands on the accent (`--btn-primary` is the same colour, a filled button's ground) takes `--btn-primary-fg` or `--bg`, white or paper in light and dark ink in dark, never `white`.
   - `--bg` is the page's ground, `--nav-bg` a sidebar's and the phone's bar, `--surface` the sheet, dialogs and menus, `--field` a field's and a quiet button's, `--code-bg` code's.
-    In dark `--field`, `--picked`, `--raised`, `--row-picked`, `--border` and the notices' grounds are see-through: what floats over text needs `--surface` under it.
+    In dark `--field`, `--picked`, `--row-picked`, `--border` and the notices' grounds are see-through: what floats over text needs `--surface` under it.
   - A button and what one types into or picks from have the frame `--control-border`, 2:1 against the sheet and the field; cards and the lines between things have the fainter `--border`, the rows of a task list the faintest, `--divider`. A field inside a framed box (`.chip-input`, `.pick`, `.task-prop`) has neither frame nor ground.
     All of them have one look, one rule under Fields in `style.css` that any class goes before: a new form says only how wide its fields are.
-  - Three shadows: `--sheet-shadow`, `--btn-primary-shadow` under a filled button, and `--float-shadow` for what floats (menus, dialogs, toasts), with a light edge in dark, where a shadow alone doesn't show; `--shadow` lifts a card under the pointer and what is chosen on a strip.
+  - Three shadows: `--sheet-shadow`, `--btn-primary-shadow` under a filled button, and `--float-shadow` for what floats (menus, dialogs, toasts), with a light edge in dark, where a shadow alone doesn't show; `--shadow` lifts a card under the pointer.
     Print has none.
   - Highlighted code has Zonewiki's colours (`--code-keyword` and its neighbours), laid over the vendored themes', whose light one is too faint on `--code-bg`.
   - A callout's ground is `--callout-tint` of its colour.
   - A filled button (`.btn-primary`) is a view's one main action, and a dialog is a view of its own.
     A form inside a view that has its main action, forms of equal weight (the admin page's Wiki tab), a row's button and a filter's are plain `.btn`.
   - A button is 34px high (`--control-h`; 36px on a phone), a link as a button (`.btn`) and a field beside one too, with its words in the middle; the small ones (`.btn-sm`, `.btn-small`) are as high as their text.
-  - What is chosen (a tab, a chip, a switch, a day) stands on `--picked` in `--fg` at 600 (on a strip that is itself `--picked`, on `--raised`), what is under the pointer on `--btn-bg`, and keyboard focus is a 2px outline in the accent, never a ground alone.
+  - What is chosen (a tab, a chip, a switch, a day) stands on `--picked` in `--fg` at 600, what is under the pointer on `--btn-bg`, and keyboard focus is a 2px outline in the accent, never a ground alone.
     On a filled button, where that can't be seen, it is inside, in `--btn-primary-fg` (under Reset in `style.css`).
   - In high contrast (`forced-colors`) grounds don't show: what is chosen has a frame (another one with the focus on it), and an icon drawn as a mask the text's colour (High contrast in `style.css`: a new one of either is added there).
   - Text has a contrast of 4.5:1 on every ground it stands on, signs and focus 3:1, light and dark, so muted text is `--muted`, not an opacity.

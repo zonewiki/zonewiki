@@ -539,7 +539,7 @@ def test_a_line_of_tabs_a_fraction_too_long_folds_one(page, wiki):
     expect(page.locator(".tasks-tabs-more")).to_be_visible()
     still(page)
     assert "wrap" in header_lines(page)["fit"]
-    cut, tabs = box_of(page.locator(".tasks-cut")), box_of(page.locator("#tasks-tabs"))      # the strip is lower
+    cut, tabs = box_of(page.locator(".tasks-cut")), box_of(page.locator("#tasks-tabs"))      # the choices' frame is lower
     assert cut["y"] + cut["height"] / 2 == tabs["y"] + tabs["height"] / 2
 
 

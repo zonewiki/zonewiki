@@ -369,7 +369,7 @@ On phones the tabs' control spans the full width.
 
 A tab shows its tasks one of a few ways (`activeView`, and `st.cut` in `js/taskview.js`): as one list, or in sections (the board): by start date, by person or by list.
 The control right after the tabs picks one (`.tasks-cut`, a segmented control of `<button data-group>`, the current one `aria-pressed`; outside the toolbar: it modifies the tab shown).
-So it is quieter than the tabs: a shaded strip without a frame or dividers, 30px high (34px on a touch screen) and with the buttons' corners, the current one raised on it (`--raised`); each button takes a click at the row's full height.
+So it is quieter than the tabs: a frame without dividers, 26px high (30px on a touch screen), the current one shaded in it as the current tab is (`--picked`); each button takes a click at the row's full height.
 It shows on every tab where there is something to choose (Today of one person without lists is one list, and has no control).
 **d** goes through its choices;
 not `p`, which starts presentation mode on a page with an embedded tasks.
@@ -944,7 +944,7 @@ How a task list is worked with: its header, the filter, opening and editing a ta
 
 ### The header
 
-Tabs, how the Open tab shows its tasks, the filter button (a funnel), the **Order** and **New task** sit on one line, every control 34px high (`--control-h`; the strip that shows how is drawn 30px high), with no line under them.
+Tabs, how the Open tab shows its tasks, the filter button (a funnel), the **Order** and **New task** sit on one line, every control 34px high (`--control-h`; the frame around the choices beside the tabs is drawn 26px high), with no line under them.
 The filter field is not on it: it opens on a line of its own below (The filter's line).
 The tab shown is shaded, and has a caret where a click on it opens its menu.
 **New task** is the tasks' main action and filled; in a page's task list it is a plain button.
