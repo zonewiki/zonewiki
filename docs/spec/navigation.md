@@ -786,7 +786,7 @@ Task lists are named as ever, whosever space they are in: in the list switcher o
 Users and spaces are named as ever too, a name being no content: in the sidebar and its menus, in search's Where, on `/spaces`, the private ones included, in the people to assign a task to and By person, in the editors' `@` completion, in whose edits a page has not saved yet and who is editing it, and in what an upload is refused with.
 The ⋯ menu alone has no **Move to space…** then, whose question may name pages (`shareOffer` in `go/internal/web/views.go`; **Make shared…** stays).
 A refusal of the tasks' API, of Undo in Changes, of Restore in Deleted Pages, of a commit in Uncommitted Changes and of an upload reads the same with sharing mode on and off: it names the user, the space, the task list or the tag it is about, since names are no content.
-So does the answer to a move that stopped with what it moves in both places, which names both, also a page not for sharing's (Moving a page to another space in `docs/spec/spaces.md`).
+So does the answer to a move that stopped with what it moves in both places, which names both, also a page not for sharing's (A move that stopped or was cut off in `docs/spec/spaces.md`).
 So does the refusal of a change across spaces for a file git ignores: it names the file, also a page not for sharing's, as this mode protects content and names show.
 Two things stay unsaid while sharing: why Changes couldn't undo (`undo_refused`), as its reason may name a page, and which file not for sharing Commit All couldn't commit (Pages not for sharing, below).
 
@@ -929,7 +929,7 @@ The section goes at the end of the page,
 the note is deleted (so Deleted Pages can restore it),
 and links to it point at the section (`referenceWrites`, `taskReferences` → `RewritePageLinks(…, section)`: a link with its own `#anchor` keeps it, since the note's headings keep their text),
 pages and tasks alike, wherever every reader sees the page appended to (elsewhere they keep the note's name, as a move's do: Links in `docs/spec/editor.md`),
-in one landing, all or none, `Append <note> to <page>` (the note's text not committed yet first, `Save <note>`; the links elsewhere than beside the page, or that the user doesn't write, in Zonewiki's `Re-point links to <page>` right after, a landing per space: Who commits the links in `docs/spec/editor.md`); a hand edit of the page or the note after the append read them refuses it, nothing written ("Nothing was written: “<page>” was changed meanwhile. Open it again and write again.");
+in one landing, all or none, `Append <note> to <page>` (to a page of another space a commit in each: A note filed into another space in `docs/spec/spaces.md`; the note's text not committed yet first, `Save <note>`; the links elsewhere than beside the page, or that the user doesn't write, in Zonewiki's `Re-point links to <page>` right after, a landing per space: Who commits the links in `docs/spec/editor.md`); a hand edit of the page or the note after the append read them refuses it, nothing written ("Nothing was written: “<page>” was changed meanwhile. Open it again and write again.");
 the page's history calls it "Note appended".
 What the page held that wasn't in git yet gets its own commit first ("Save <page>"), as the note's does, by the dialog as by an assistant's `file_note` (`AppendQuicknote` keeps both: `KeepPending`), so the append's commit holds the append alone.
 

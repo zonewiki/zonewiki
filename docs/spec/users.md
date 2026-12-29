@@ -2028,7 +2028,7 @@ a `lists.json` that can't be read (a link, or lists of the wrong shape, too), a 
 The space's folder or its `_tasks/` that is a link (made on the host; Zonewiki makes none) refuses it the same way, naming it ("garden/ can't be read").
 **Close and Reopen are refused while the space's deletion for good is unfinished, or a change across spaces that touches it runs** (`unfinishedRefused`, asked before the question and again after the yes), and while a record in `.zone/sequences` can't be read, since what it names isn't known. Where it can't be told which spaces a running change touches, it counts as touching every one.
 Of its deletion it says what the deletion's first answer said, "The garden is being deleted for good, which can't be undone, …" (A space deleted for good in `docs/spec/spaces.md`).
-Of a running change it says "The garden can't be closed, reopened or deleted now: a change across spaces that touches it is still being made. Try again in a moment." One that a stop or a kill ended runs no more and holds nothing back.
+Of a running change it says "The garden can't be closed, reopened or deleted now: a change across spaces that touches it is still being made. Try again in a moment."
 Of a record that can't be read, which no start finishes (an older version's move of a space too), it says what every write is refused with then (`pagefiles.SequenceUnread`, "A space's operation left open" in `docs/spec/spaces.md`).
 **Close is refused where something lies at the space's folder that no store keeps**, or what lies there can't be told (`PlaceLeftRefused`): "The space isn't closed: what is in garden couldn't all be read. Try again, or ask whoever runs this wiki to look at its folder."
 Then its name leaves every connection's limit (where "only this space" becomes "no space"), and its file is kept with `ended = yes`, its member list as it stood; its name stays taken.
@@ -2099,7 +2099,7 @@ The lock stays what is yours alone.
 ### Move to space…
 
 **Move to space…** (the ⋯ menu, `ShareTargets` in `go/internal/spaces/spacemoves.go`, `#page-privacy-dialog`): on any page you may change it offers the spaces you write in but the page's own (the groups' folders you are in, A–Z, your private folder, the shared wiki where you write there), each by its title with where the page goes (the same path below the folder: `~/alice/home/notes/x` → `dev/notes/x` → `main/notes/x`) and the move's question (Who may move a page to another space, below).
-The choice submits the ordinary rename with `share_to=<that name>`, which is the yes to that name, since the dialog showed its question: links re-point, the files it shows go with it, one commit.
+The choice submits the ordinary rename with `share_to=<that name>`, which is the yes to that name, since the dialog showed its question: links re-point, and the files it shows go with it.
 A private page whose only other space is the shared wiki keeps the plain **Make shared…**, which shows the same question; a viewer, a private home, a note, a page whose every other name is taken and a guide that isn't yours to change are offered nothing, and sharing mode offers no Move to space…, whose question may name pages (`shareOffer`).
 **A note** is filed into a group's folder with Move to wiki: its folder field offers the folders of your groups, also one with no page in it yet (`pageFolders`), and the shared wiki's, each where you write (`FolderChoices`), and not `~/` itself.
 

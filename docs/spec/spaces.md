@@ -386,6 +386,7 @@ One rule holds for all of them.
 | Who may | whoever writes in the space the page leaves and in the one it enters |
 | Asked first | always, with who will see the page and who no longer will |
 | Seen afterwards | by the space it left, as a delete is |
+| Stopped half way | in both spaces, the original untouched, and said so (A move that stopped or was cut off, below) |
 | Brought back | by anyone who writes in the space it left (who only reads there sees the move in Changes and Deleted Pages and restores nothing), who restores the page from Deleted Pages as it was there; a folder's move is one line in Changes that offers nothing to bring it back: its pages come back one by one from Deleted Pages |
 
 There is no further rule for a move "to fewer people": whoever writes a page can delete it, and whoever reads it can copy it, so a rule could only keep a page from going quietly, and that is kept by showing the move.
@@ -407,59 +408,107 @@ The move is in its Changes ("Moved “plans” out of this space", in Zonewiki's
 A restore puts that version back at its old name, as a page of its own: the page that moved stays where it went, and the two go on apart.
 Where it went is named only to those who see that space: the line in Changes is Zonewiki's words, not the mover's, for anyone who doesn't see both spaces.
 It says "Moved … out of this space" (and "Moved in from another space" on the other side) only where git pairs the two names as a rename in the commit, which Zonewiki's own moves are; otherwise it reads as a delete and a create (What a commit says to whom in `docs/spec/rendering.md`).
-The two spaces are kept in different repositories (in format 4 every two are), so a move is two commits, one in each, both marked with one `Zone-Move` trailer that pairs the names: first the space it enters gains the page ("Move the page <new> in from another space", a folder's "Move the folder <new>/ in from another space"; its uploads copied along, the links beside it re-pointed), then the space it left loses it ("Move the page <old> to another space"); each names only its own repository's names, so neither tells where the page went, and neither carries the mover's summary or source (A change across several repositories in `docs/spec/rendering.md`).
-**What it left goes only once what it gained is safe**: each part of such a change after the first is landed only where every part before it is committed and every file they put is still as they put it (`landParts` in `go/internal/store/sequence.go`).
-Else the change stops there for good: the original stays whole beside the new copy, whose commit may be missing, no start goes on with it, and the answer says that it is in both places (below; `TestSequenceStopKeepsTheOldCopies`, `TestAMoveWhoseCopyIsNotCommittedKeepsTheOriginal`).
-A person's own git that removes the new copy in the moment between that last look and the removal of the original isn't seen; both histories then have the text.
-It is refused before anything is written where git ignores a file it would put, or can't say, as a commit would leave that file out (`ignoredRefused`). The refusal names one such file where who asks sees it, else says that there is one they can't see (`IgnoredSaid` in `go/internal/access`; `TestIgnoredSaidNamesOnlyAFileSeen`), and the browser's doors answer it themselves, as a change that stopped (below).
-**No start finishes such a change, puts anything back, or takes an original away**: nothing of it is kept but its commits and, of a move a crash cut off, a note of where to look (A move cut off by a crash, below).
-Killed at any step, all it takes is whole at the old place, at the new one, or at both, also after a `git reset` of the new space to before the move while the old copy is still there (`TestMoveKilledAtAnyStepLosesNothing`):
 
-- killed before the new copy's commit, the old copy is whole; some files of the new one may lie in the new space, uncommitted. The next start commits its task files and lists, as any left uncommitted (`CommitLeftTaskFiles`); pages and uploads wait for someone to save or commit them;
-- killed after it, the new copy is whole and committed, and the old one is still there, or some of its files, their removal perhaps not committed.
+**A page's history doesn't cross spaces**, when a page or folder moves.
+Its versions up to the move stay in the history of the space it left, under its old name, for that space's members;
+in the space it entered its history starts with the move, so nobody there reads what was written or removed before.
+The question says so ("its earlier versions stay with Dev").
 
-Both copies are then read, each by its space's people. Whoever moved it compares the two and deletes the page or folder they don't want.
+Changes offers no **Undo** of a move: it is moved back, which asks again (What can be undone in `docs/spec/rendering.md`).
+
+### A move that stopped or was cut off
+
+A move takes the original away only once the new copy is committed.
+Where that can't be done, or Zonewiki is killed or loses power meanwhile, the original stays, so what moves can be in both spaces, and is always in one of them, whole.
+The same holds for a page, a folder, a note, a task, a list, and the tasks of a deleted list that go to another space.
+
+| What happened | What you see | What is there |
+|---|---|---|
+| Refused before anything was written | the reason; "Nothing was moved" | the original |
+| Stopped after the new copy was written | the answer "Moved only in part: …", with why and what to do (below) | both; where the commit was refused, the new copy without a version |
+| Cut off (a kill, a power cut) before the new copy's commit | no answer: the connection fails | the original; of the new copy, some files, all or none, without a version |
+| Cut off after it | the same | the new copy, and the original or some of its files |
+
+**Both copies are then ordinary pages and tasks**, read and changed each by its own space's people.
+So the people of the old space still read the original, also those the move was to leave out, and the people of the new one the copy.
+Watches, followers of a list, pins and links elsewhere stay with the original.
+
+**What to do**: look in both spaces, and delete the copy you don't want.
+
+- **Moved to show it to fewer people?** They can read the original until it is deleted.
+- **Keep the copy that has a version.** One listed in Uncommitted Changes is committed first (**Commit All**, or for a page saving it again); only then is the other deleted, or the text may be lost.
+- **A page or folder** is deleted as any other. Moving it again is refused, as a page is there already.
+- **A task** shows twice to who sees both spaces, each with its space (Two tasks of one id in `docs/spec/tasks.md`). Close the one you don't want, then **Delete for good…** (Deleting a task for good, there).
+- **A list** is in both spaces with its tasks. Delete the old one with its tasks going to a list of its own space, as the new list has a task of each id already; then delete those tasks for good, each by who may.
+- **On the host** a list's copy can be taken away whole: its folder in `_tasks/lists/`, and its entry alone out of `lists.json`, which holds the space's other lists.
+
+**A start takes neither copy away.**
+Of a move cut off it says so in the log, and the Admin page and the mover's Tasks page do as long as both are there (A move cut off by a crash, below).
+It commits the task files and lists found uncommitted, as any left so (`CommitLeftTaskFiles`); a page or an upload waits in Uncommitted Changes until someone saves or commits it, but for what a start after a reboot commits (A history a power cut broke in `docs/spec/deployment.md`).
 Nothing holds the two spaces: they can be closed, reopened and exported (`TestMoveKilledThenItsNewSpaceClosedCanBeSettled`).
 
-Zonewiki 0.10 kept a record of such a change in `.zone/sequences/`. The first start of this version sets each one left open aside, before it commits anything, and finishes none: `.zone/sequences-dropped/` (What is in .zone/ in `docs/spec/deployment.md`; `DropSequences`, `TestDropSequencesSetsAside`, `TestAStartOver010sRecordKeepsBothCopies`).
+#### What the answer to a stopped move says
 
-A part of a change is in place only when all of its files are (`inPlace` in `go/internal/store/sequence.go`) and, where it puts files, they are synced (with `ZONE_SYNC` on), its commit made or not.
-One whose writing failed and whose files could be taken back only in part (`ErrTakeBack`, How a page write is made in `docs/spec/rendering.md`) didn't land, so no old copy is taken away after it: the first part ends the change, every old copy still there, answered for a page, a folder or a note as one whose new copy couldn't be committed (below), for tasks with that error ("saved in part"); a later part ends it too, the parts before it in place.
-A part whose files another git put back, or a hand changed, before its commit, also while that waited for the git's lock (`storage.ErrPutBack`) isn't in place either, also where git made a commit without them: the change stops there.
-Nor is a part that puts files where it isn't known that they are there for good (`storage.ErrUnsure`): the sync before its commit failed, even if the files lie there fine, as a power cut may still take them, or one of them can't be looked at then.
-The change stops after it, so no old copy goes while its new one may.
-A last part that can't be synced or looked at is in place, not committed: nothing rests on it, and the answer is "saved, but not committed".
+It says what is in both places, why, and what to do, the same at every door (`InBoth` in `go/internal/taskfiles/inboth.go`).
+It is a refusal (409; an assistant's tool error), never "saved":
 
-A copied task has the id of the one at the old place, and the two are two tasks: one changed, closed or deleted leaves the other as it is.
-Who sees both sees each with its space in its id (`<id>@<space>`, Two tasks of one id in `docs/spec/tasks.md`), and so says which is meant; by the id alone it is the first, but a delete and an upload are refused.
-To be rid of one copy, take its files away on the host (the list's folder in `_tasks/lists/`, and only its entry out of `lists.json`, which holds the space's other lists).
-Neither commit is undone alone, which would leave the page in both spaces or in neither: Changes offers no **Undo** on either, and an undo asked of one is refused by its trailer ("rename it back instead"; What can be undone in `docs/spec/rendering.md`).
-**A move, and a list's delete, that stopped answers one thing at every door** (`InBoth` in `go/internal/taskfiles/inboth.go`): what is in both places, why, and what to do. It is a refusal (409; an assistant's tool error), never "saved":
-
-| Why it stopped | What the answer says after what is in both places |
+| Why it stopped | What follows what is in both places |
 | --- | --- |
 | the new copy couldn't be committed | of a page, a folder or a note: "First save it again or commit it; only then delete the old one, or the text may be lost."; of tasks: "First commit it (Commit All in Uncommitted Changes) or change each task moved once more; only then …"; of a list moved: "First commit it (Commit All in Uncommitted Changes) or rename the new list; only then …" |
 | the new copy was changed meanwhile, or can't be read | "Compare the two, then delete the one you don't want." |
 | the old copy was changed meanwhile | the same |
 | a write failed | "Compare the two, and delete the old one only once the new one is whole and committed." |
 
-A page saved again as it is is committed, a task isn't: a save that changes nothing writes nothing. A changed task commits its file (`tasks.json`, or `closed.json` for a closed one), a list renamed its entry in `lists.json` and all its tasks, and Commit All, which whoever writes in the new space has, each of them. A moved task's uploads it lists only once the old task is deleted, as until then they are the old one's (A task's files in `docs/spec/tasks.md`); the old space keeps them meanwhile, in its history where they were committed there.
-A page's, a folder's and a note's answer names both places, each only to who sees it when it is said, else "its old place" or "its new place" (`nameSeen`, `TestLinksDoorsStoppedMoveKeepsAHiddenName`), in sharing mode too, the old place's as well: that mode protects content, and names show; a task's and a list's names none.
-The browser's doors answer it themselves (`saidItself` in `go/internal/web/inbothweb.go`), never by an address, which would say it again later, to anyone (`TestLinksDoorsStoppedMoveSaysBothPlaces`, `TestMoveToolsStoppedSayBothPlaces`); so they do a change refused for a file git ignores, a tag's rename too (409, nothing written), as the dialog couldn't tell it from the names typed.
-Nothing else follows such a move: who watches the page or follows the list stays with the original, and pins and links elsewhere keep its name.
-A tag's rename puts nothing in two places, so it is no refusal: stopped, it says that some spaces keep the old tag, why, and to rename it again, where a space's part isn't committed after Commit All (`TagRenamedInPartSaid`). The browser says it on the new tag's view; `rename_task_tag` begins with it ("Tag #old isn't renamed to #new everywhere. …") and counts the commits made alone, not the tasks and pages it was to change (`TestRenameTaskTagStoppedSaysWhy`).
-An old copy that stayed holds nothing back: it is a page as any other, moved, edited and deleted as one.
-In a space's own repository, its `.gitignore` is the repository's, not the space's: it doesn't count when asking whether the space holds anything, and its end leaves it (`place.StoreKeeps`).
-What it names and git doesn't track is in no version: a page there is shown and changed as any other, but its overwritten or deleted text is gone, which the page and its History say (Version history in `docs/spec/rendering.md`).
-A space's name in its own repository's commits is spelled as that repository's (a private space's `~/alice/journal`), so it never reads as another's.
-A move refused at its landing because a file it writes changed meanwhile goes back to its dialog (rename, Move folder…, Move to wiki), which says so ("Nothing was moved: a page or a file the move writes was changed meanwhile. Move it again."): the door sends a code from a fixed list (`refused=changed`), never words, and the dialog ignores any other.
-A note filed into a space kept in another repository (Move to wiki) moves as a page does: the space it enters says "Move the page … in from another space", the note's own repository "Move the page … to another space", the note's name in its own repository's commit alone, and Changes says no "Promote" for it; filed within its own repository it is one commit, "Promote … to …", as before.
-A note appended to a page of another space (Append to page, `file_note` with a page) is the note's move there, under one repository or several: asked first in the move's words (who will see it, who no longer will, the files it copies), refused as a move is where the uploads it shows can't be copied or either repository keeps no history, the uploads it shows copied into the space's as Move to wiki copies them; within one place it asks nothing.
-Into a space kept in another repository it lands as a move does: the page's repository says "Append a note to …" (the page, never the note), the note's "Append the note … to a page of another space" (the note, never the page); a stop between the two has the section on the page and the note still there, and no start takes the note away; a note changed meanwhile is left, and the answer says that it is in both places. Within one repository it is one commit, "Append … to …", as before.
-**A page's history doesn't cross spaces**, when a page or folder moves.
-Its versions up to the move stay in the history of the space it left, under its old name, for that space's members;
-in the space it entered its history starts with the move, so nobody there reads what was written or removed before.
-The question says so ("its earlier versions stay with Dev").
+A page saved again as it is is committed, a task isn't: a save that changes nothing writes nothing.
+A changed task commits its file (`tasks.json`, or `closed.json` for a closed one), a list renamed its entry in `lists.json` and all its tasks, and Commit All, which whoever writes in the new space has, each of them.
+A moved task's uploads are listed there only once the old task is deleted, as until then they are the old one's (A task's files in `docs/spec/tasks.md`); the old space keeps them meanwhile, in its history where they were committed there.
+
+- **Names**: a page's, a folder's and a note's answer names both places, each only to who sees it when it is said, else "its old place" or "its new place" (`nameSeen`, `TestLinksDoorsStoppedMoveKeepsAHiddenName`), in sharing mode too; a task's and a list's names none.
+- **The browser's doors answer it themselves** (`saidItself` in `go/internal/web/inbothweb.go`), never by an address, which would say it again later, to anyone (`TestLinksDoorsStoppedMoveSaysBothPlaces`, `TestAListLeftInBothPlacesIsAnsweredItself`, `TestMoveToolsStoppedSayBothPlaces`).
+- **A list's delete** that stopped says whether the list is still there (Deleting a list in `docs/spec/tasks.md`).
+- **A tag's rename** in several spaces puts nothing in two places: stopped, some spaces keep the old tag, and it is made again (Renaming a tag in `docs/spec/tasks.md`).
+
+### How a move between two spaces is made
+
+Each space is a repository of its own, so a move is two commits (`LandSequence` in `go/internal/store/sequence.go`):
+
+| Commit | Says | Holds |
+|---|---|---|
+| 1, in the space it enters | "Move the page `<new>` in from another space", a folder's "Move the folder `<new>`/ in from another space" | the new copy, its uploads copied along, the links beside it re-pointed |
+| 2, in the space it left | "Move the page `<old>` to another space" | the original taken away |
+
+Both are marked with one `Zone-Move` trailer that pairs the names; each names only its own repository's names, so neither tells where the page went, and neither carries the mover's summary or source (A change across several repositories in `docs/spec/rendering.md`).
+A tag's rename, which rewrites files in several spaces, lands the same way, a commit in each. In the SQLite store all spaces are in one, and such a change is one transaction, whole or not made.
+
+**Refused before anything is written** is such a change where a file it rests on was changed since it was read, where the wiki has no room, where a space keeps no history, and where git ignores a file it would put, or can't say, as a commit would leave that file out (`ignoredRefused`).
+That refusal names one such file where who asks sees it, else says that there is one they can't see (`IgnoredSaid` in `go/internal/access`, `TestIgnoredSaidNamesOnlyAFileSeen`); the browser's doors answer it themselves, a tag's rename's too (409), as the dialog couldn't tell it from the names typed.
+One refused because a file it writes changed meanwhile goes back to its dialog (rename, Move folder…, Move to wiki), which says so ("Nothing was moved: a page or a file the move writes was changed meanwhile. Move it again."): the door sends a code from a fixed list (`refused=changed`), never words, and the dialog ignores any other.
+
+**The next commit is made only where every one before it is made and every file they put is still as they put it** (`landParts`); else the change stops there for good (`TestSequenceStopKeepsTheOldCopies`, `TestAMoveWhoseCopyIsNotCommittedKeepsTheOriginal`).
+What is no such commit:
+
+- a commit git refused, and one that left out a file git ignores since;
+- files that may not be on the disk for good, as their sync failed or one can't be looked at (`storage.ErrUnsure`);
+- files put back by another git, or changed by hand, before their commit (`storage.ErrPutBack`);
+- a write that failed and could be taken back only in part (`storage.ErrTakeBack`, How a page write is made in `docs/spec/rendering.md`). Where that is the first commit's, a page's, a folder's and a note's answer is that of a new copy that couldn't be committed, and a task's or a list's "Saved in part" (`landingSaid`).
+
+The last commit alone may fail with its files in place: nothing rests on it, and the answer is "saved, but not committed".
+Killed at any step, all the move takes is whole at the old place, at the new one or at both, also after a `git reset` of the new space to before the move while the original is still there, and no start changes that (`TestMoveKilledAtAnyStepLosesNothing`).
+A person's own git that removes the new copy in the moment between the last look and the removal of the original isn't seen; both histories then have the text.
+
+**A space's own repository**:
+
+- Its `.gitignore` is the repository's, not the space's: it doesn't count when asking whether the space holds anything, and its end leaves it (`place.StoreKeeps`).
+- What the `.gitignore` names and git doesn't track is in no version: a page there is shown and changed as any other, but its overwritten or deleted text is gone, which the page and its History say (Version history in `docs/spec/rendering.md`).
+- A space's name in its own repository's commits is spelled as that repository's (a private space's `~/alice/journal`), so it never reads as another's.
+
+#### A note filed into another space
+
+**Move to wiki** moves the note as a page: the space it enters says "Move the page … in from another space", the note's own repository "Move the page … to another space", the note's name in its own repository's commit alone, and Changes says no "Promote" for it; filed within its own repository it is one commit, "Promote … to …".
+
+**Append to page** (`file_note` with a page), to a page of another space, is the note's move there: asked first in the move's words (who will see it, who no longer will, the files it copies), refused as a move is where the uploads it shows can't be copied or either repository keeps no history, the uploads it shows copied into the space's as Move to wiki copies them; within one place it asks nothing.
+The page's repository says "Append a note to …" (the page, never the note), then the note's "Append the note … to a page of another space" (the note, never the page); within one repository it is one commit, "Append … to …".
+Stopped or cut off between the two, the section is on the page and the note still there. Appending it again isn't refused and would add the section twice: delete the note instead.
 
 ### A move cut off by a crash
 
@@ -512,7 +561,6 @@ While an intent can't be read, no user and no group is made (`moveIntentsRead`, 
 Every write in the wiki is refused then too, nothing written, as which spaces the intent holds back can't be told (`openSpaceIntents`): "Nothing was written: the record of an unfinished change can't be read, so Zonewiki can't tell what it holds back. An admin must look at it (the Admin page and the log say more); trying again won't help until then.", a conflict at every door, a tool's answer to an assistant (`pagefiles.SequenceUnread`, `TestSequenceUnreadIsSaidInPlainWords`, `TestDoorsSayAWriteHeldBack`).
 A dialog that goes back with its refusal (Rename…, Move folder…, a list's or a tag's, Undo on Changes) carries the refusal as its code (`refused=erasing`, `refused=unread`, and `refused=away` for a space whose store isn't made yet or is closed: `landingRefusals` in `go/internal/web/pagemenuweb.go`, `TestDialogsSayAWriteHeldBack`), in the same words, which name no space.
 A list's dialog carries one of its own the same way: `listschanged` (Delete…, in `docs/spec/tasks.md`; `TestDeleteListDialogSaysWhatItsLandingAnswered`).
-A list's change left in both places is no code: it is answered itself (`TestAListLeftInBothPlacesIsAnsweredItself`).
 The start goes on and keeps the intent, logged and on the admin page, until an admin mends or removes it; beside one that can't be read it finishes no other (`TestAnOpenIntentUnreadIsSaidAtTheStartAndKept`).
 One of a direction this version doesn't know is a move of a space an older version began, and one of an older format, a deletion's too, is an older version's: this version can't finish either, which its log line says (`intentKnown`, `TestAnOlderVersionsOpenIntentIsKeptAndHolds`).
 Removing its folder by hand lets writes through again, and can leave a move that stopped halfway half done (the space's folder at its new name, its line, lists or members still at the old): look at both places first.
@@ -664,7 +712,7 @@ A note appended to a page of another space writes its links the same way, asked 
 **A moved page's plain list names** (`[[tasks: list=todo]]`, the list of the space it leaves) **become that list's address** (`dev/todo`) only where every reader of its new place sees the space it left; elsewhere they stay plain (A group's uploads in `docs/spec/users.md`).
 An assistant's connection given less to see re-points only where it sees, a guide's links only for who may write the guide, and nothing is written where no one reads.
 
-**The mover's commit holds only the move and the links beside the page**: the page where it was and where it went, and the re-pointed links in the place it is in now that the mover writes.
+**The mover's commits hold only the move and the links beside the page**: the page where it was and where it went, and the re-pointed links in the place it is in now that the mover writes.
 The links anywhere else, the mover's own personal space included, are committed right after as Zonewiki's (`Re-point links to <new>`; `Re-point the links to a moved page` in a space kept in another repository than `<new>`'s, which names nothing there), one commit per space, shown only to who sees that space.
 So no commit holds files of a space only some of its readers see because of a link: what an undo or Changes tells anyone never depends on whether a page they don't see linked to the page (Who commits the links in `editor.md`).
 What others left unsaved on a page whose links follow is committed first, in their own names; an unsaved text the move doesn't write stays as it lay.
@@ -724,7 +772,7 @@ Each is read with the page's old path and written for its new one, in every form
 | to a file that isn't there, elsewhere (into no one's place too) | the link as written: the address would name the space it leaves to readers who may not know it |
 
 A link that resolves to no upload of the page's space stays as written: one that climbs above the space, one into another folder's `_assets/`, one written with a backslash escape or a character reference (the page view doesn't resolve those either).
-A page's rewritten text lands in the same landing as its rename, a folder's pages each with its own, so a move stopped part way leaves no page with links written for where it isn't.
+A page's rewritten text lands in the same landing as its rename, a folder's pages each with its own, so a move cut off leaves no page with links written for where it isn't.
 A move's re-pointing of links to pages (`RebaseLinks`) leaves links into an `_assets/` folder as they are.
 
 #### A move whose files can't go along
@@ -735,12 +783,12 @@ The refusal names it: "“plans” can't take the files it shows along: dev/_ass
 A file that is there but can't be opened, with none of its name and size where it goes, is found only as the move copies it: nothing is moved then either, but the answer names the page alone, and Zonewiki's log the file.
 Whoever moves the page writes in both spaces, so it names nothing of a space they aren't in.
 
-The copies are written with the move, in the landing and the commit that put its pages in the space they enter, the first of its two (`MoveWithLinks`; What the space it left keeps, above), each once and streamed from its file, none held whole (a `Write` with a `Body`, read again from its start at each try).
+The copies are written with the move, in the landing and the commit that put its pages in the space they enter, the first of its two (`MoveWithLinks`; How a move between two spaces is made, above), each once and streamed from its file, none held whole (a `Write` with a `Body`, read again from its start at each try).
 They ask for room as any file added does (`CheckRoom`: a full wiki refuses the move); one there already with the same bytes asks none.
 A copy's name must still be free when the landing is placed, and a file there already with the same bytes must still be as the move found it:
 a file uploaded under that name since the move worked it out refuses the move, nothing written, as the page would show that file in place of its own.
 
-A copy that can't be read or written (its file unreadable, a full disk), or a move stopped after the plan (what is done first failing, a moved page that can't be written where it goes), leaves nothing:
+A copy that can't be read or written (its file unreadable, a full disk), or a move that fails before its pages are where they go (what is done first failing, a moved page that can't be written there), leaves nothing:
 the landing is taken back whole, the page where it was, as it was, no copy and no folder made for one left, and what was there before stays.
 The mover is told the move couldn't be written, naming where its first page would go, or no page where the move named none (the cause in the log).
 
