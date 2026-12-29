@@ -1,7 +1,9 @@
 {{- /* The admin page's notice of open records in .zone/sequences
     (adminsequences.go), under each tab's heading: spaces being deleted for
-    good, records that can't be read and folders without one. Where they
-    can't be listed it says so, never "none". Nothing where none is open. */ -}}
+    good, records that can't be read and folders without one; then of the moves
+    between spaces a crash cut off. Where they can't be listed it says so,
+    never "none". Nothing where none is open. */ -}}
+{{define "admin_move_spaces"}}{{if eq (len .) 2}}both <code>{{index . 0}}</code> and <code>{{index . 1}}</code>{{else}}two of the spaces {{range $i, $s := .}}{{if $i}}, {{end}}<code>{{$s}}</code>{{end}}{{end}}{{end}}
 {{define "admin_sequences" -}}
 {{- if .Unlistable}}
 <div class="users-error admin-sequences" role="alert">
@@ -16,6 +18,28 @@
   <ul>
   {{- range .Rows}}
     <li><code>{{.ID}}</code>{{if .Unreadable}}: its record can't be read, as it is damaged or an older version of Zonewiki began it. No start finishes it: an admin must look at it (the server log says why){{else if .Lost}}: the record of a space&#39;s deletion for good is lost, and the space&#39;s files are still in its folder <code>space</code>. No start finishes it: an admin removes <code>.zone/sequences/{{.ID}}</code> to erase them{{else}}, <code>{{.Erase}}</code> being deleted for good since {{.At}}{{if .KeyTaken}}: a folder or file of that name is at its place again, which Zonewiki doesn&#39;t touch. Move it out of the wiki&#39;s folder, then start Zonewiki again{{end}}{{end}}</li>
+  {{- end}}
+  </ul>
+</div>
+{{- end}}
+{{- if .MovesUnlistable}}
+<div class="users-error admin-half-moves" role="alert">
+  <p>Zonewiki can't read its notes of moves between spaces (<code>.zone/moves/open</code>), so it can't tell whether one was cut off half done. The server log says why.</p>
+</div>
+{{- else if .Moves}}
+<div class="users-error admin-half-moves" role="status">
+  <ul>
+  {{- range .Moves}}
+  {{- if .Unreadable}}
+    <li>A move between spaces was cut off, and its note can't be read, so Zonewiki can't tell what of it is in both places. The note is <code>.zone/moves/open/{{.ID}}.json</code> on the host; the server log says why it can't be read.</li>
+  {{- else}}
+    <li>A move between spaces was cut off on {{.When}}, by {{.User}}.
+    {{- if .What}} {{.What}} {{if .One}}is{{else}}are{{end}} in {{template "admin_move_spaces" .Spaces}}: who could read {{if .One}}it{{else}}them{{end}} at the old place still can. Compare the two copies. First commit the one you keep (Commit All in Uncommitted Changes) or save it again, as it may not be committed yet; only then delete the other, or the text may be lost.
+      {{- range $i, $copies := .Copies}}{{if $i}};{{end}} {{range $j, $c := $copies}}{{if $j}}, {{end}}{{if .Href}}<a href="{{.Href}}">{{.Task}}</a>{{else}}<code>{{.Name}}</code>{{end}}{{end}}{{end}}
+      {{- if .Copies}}{{if .Unlisted}}; {{.Unlisted}} more not listed here{{end}}{{if .HiddenOfThese}}; {{.HiddenOfThese}} more you can't see: ask {{.User}}{{end}}.{{else}} You can't see {{if .One}}it{{else}}any of them{{end}}: ask {{.User}}.{{end}}
+    {{- end}}
+    {{- if .Untold}} Whether {{.Untold}} {{if .What}}more {{end}}{{if eq .Untold 1}}page or task is{{else}}pages or tasks are{{end}} in {{template "admin_move_spaces" .UntoldSpaces}} Zonewiki can't tell, as something there can't be read.{{end}} Where both copies are to stay, remove <code>.zone/moves/open/{{.ID}}.json</code> on the host, and this is no longer shown.</li>
+  {{- end}}
   {{- end}}
   </ul>
 </div>

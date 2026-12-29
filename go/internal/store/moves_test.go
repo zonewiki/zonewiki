@@ -90,8 +90,8 @@ func TestMovePairingWrittenOnceAndRead(t *testing.T) {
 	}}, sequenceSays(SequenceMove)); err != nil {
 		t.Fatal(err)
 	}
-	if es, err := os.ReadDir(filepath.Dir(path)); err != nil || len(es) != 1 {
-		t.Errorf("pairings %v, %v, want the move's alone", es, err)
+	if names := movePairingFiles(t, st); len(names) != 1 {
+		t.Errorf("pairings %v, want the move's alone", names)
 	}
 }
 
@@ -166,16 +166,39 @@ func TestMovePairingForgedIDNoPair(t *testing.T) {
 	}
 }
 
-// Where the pairing can't be written (a file where its folder goes),
-// the move stands, its pages in the new place alone.
+// movePairingFiles: the names of the pairings written, the folder of the
+// moves' notes left out.
+func movePairingFiles(t *testing.T, st *Store) (names []string) {
+	t.Helper()
+	es, err := os.ReadDir(st.StatePath(movesFolder))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		t.Fatal(err)
+	}
+	for _, e := range es {
+		if e.Name() != openMovesFolder {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
+// Where the pairing can't be written, nor the move's note removed (a file
+// comes where their folder is), the move stands, its pages in the new place
+// alone.
 func TestMovePairingNotWrittenMoveStands(t *testing.T) {
 	t.Parallel()
 	st, main, dev, _ := routedStore(t)
-	if err := os.MkdirAll(st.StatePath(), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(st.StatePath(movesFolder), nil, 0o600); err != nil {
-		t.Fatal(err)
+	parts, moves := 0, st.StatePath(movesFolder)
+	st.Steps = func(step Step, _ Landing) error {
+		if step == StepPart {
+			parts++
+		}
+		if step == StepPart && parts == 2 {
+			if err := errors.Join(os.Rename(moves, moves+".aside"), os.WriteFile(moves, nil, 0o600)); err != nil {
+				t.Error(err)
+			}
+		}
+		return nil
 	}
 	movePairingLand(t, st)
 	if sequenceFile(dev, "dev/moved.md") != "# main\n" || sequenceFile(main, "main/index.md") != "" {
@@ -242,8 +265,8 @@ func TestMovePairingPairsInTwoStoresNone(t *testing.T) {
 	if !strings.Contains(logged, "a move "+s.ID+" landed, no pairing written: ") || !strings.Contains(logged, errPairsApart.Error()) {
 		t.Errorf("logged %q, want the move %s and its pairs apart", logged, s.ID)
 	}
-	if _, err := os.Stat(st.StatePath(movesFolder)); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("moves' folder: %v, want none", err)
+	if names := movePairingFiles(t, st); len(names) != 0 {
+		t.Errorf("pairings %v, want none", names)
 	}
 	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
 		t.Errorf("intents %v, want none", dirs)
@@ -274,8 +297,8 @@ func TestMovePairingNoneWithALossLeftOrPending(t *testing.T) {
 			if len(s.Left) != 1 {
 				t.Fatalf("%+v, want main's loss left", s)
 			}
-			if _, err := os.Stat(st.StatePath(movesFolder)); !errors.Is(err, fs.ErrNotExist) {
-				t.Errorf("moves' folder: %v, want none", err)
+			if names := movePairingFiles(t, st); len(names) != 0 {
+				t.Errorf("pairings %v, want none", names)
 			}
 		})
 	}

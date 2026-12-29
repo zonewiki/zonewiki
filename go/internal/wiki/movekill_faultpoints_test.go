@@ -200,24 +200,43 @@ func (m *moveKillMove) starts(t *testing.T, when, dir string) moveKillState {
 	if want := first.seen(); first.look != want {
 		t.Errorf("%s:\n%swant\n%s", when, first.look, want)
 	}
+	m.cutSaid(t, when, first)
 	if es, err := os.ReadDir(filepath.Join(dir, ".zone", "sequences")); len(es) > 0 || err != nil && !os.IsNotExist(err) {
 		t.Errorf("%s: records %v, %v; want none", when, es, err)
 	}
 	second := moveKillStart(t, dir)
-	if !maps.Equal(second.dev, first.dev) || !maps.Equal(second.ops, first.ops) || second.devLeft != first.devLeft || second.opsLeft != first.opsLeft || second.heads != first.heads || second.look != first.look {
+	if !maps.Equal(second.dev, first.dev) || !maps.Equal(second.ops, first.ops) || second.devLeft != first.devLeft || second.opsLeft != first.opsLeft || second.heads != first.heads || second.look != first.look || second.cut != first.cut {
 		t.Errorf("%s: the second start changed\n%+v\nto\n%+v", when, first, second)
 	}
 	return second
 }
 
+// cutSaid: the start that gave s names the move in one line of its log while
+// all it takes is in both spaces, and not once it is in one of them alone, no
+// file of the other as the move puts or leaves it; by its spaces, no page,
+// list or task by name.
+func (m *moveKillMove) cutSaid(t *testing.T, when string, s moveKillState) {
+	t.Helper()
+	inDev, inOps := m.whole(s)
+	lines := strings.Count(s.cut, "\n")
+	alone := maps.Equal(s.ops, m.before.ops) || maps.Equal(s.dev, m.after.dev)
+	if lines > 1 || inDev && inOps && lines != 1 || alone && lines != 0 {
+		t.Errorf("%s: in dev %v, in ops %v, and the start says %q", when, inDev, inOps, s.cut)
+	}
+	if lines == 1 && (!strings.Contains(s.cut, " by alice, kind ") || !strings.Contains(s.cut, "in the spaces dev, ops;")) ||
+		slices.ContainsFunc([]string{"dev/", "ops/", "plan", "board"}, func(name string) bool { return strings.Contains(s.cut, name) }) {
+		t.Errorf("%s: the start says %q", when, s.cut)
+	}
+}
+
 // moveKillState: what the wiki holds: the files of dev and ops
 // (moveKillSpace), what git has uncommitted in each (git status's lines),
 // their heads, and what moveKillRun's look said of it at the start before
-// ("" where none was made).
+// ("" where none was made), and that start's log of moves cut off.
 type moveKillState struct {
 	dev, ops         map[string]string
 	devLeft, opsLeft string
-	heads, look      string
+	heads, look, cut string
 }
 
 // moveKillHeld: the state of the wiki in dir as it lies there.
@@ -246,6 +265,9 @@ func moveKillStart(t *testing.T, dir string) moveKillState {
 	for _, line := range strings.SplitAfter(out, "\n") {
 		if said, ok := strings.CutPrefix(line, "look: "); ok {
 			s.look += said
+		}
+		if strings.Contains(line, "between spaces was cut off") {
+			s.cut += line
 		}
 	}
 	return s
@@ -313,6 +335,26 @@ func TestMoveKilledThenItsNewSpaceClosedCanBeSettled(t *testing.T) {
 	}
 	if settled := moveKillHeld(t, dir); !maps.Equal(settled.ops, m.after.ops) || strings.Contains(settled.dev["/_tasks/lists.json"], `"board"`) {
 		t.Errorf("dev's list deleted: dev holds %v, ops %v; want the list in ops alone, whole", settled.dev, settled.ops)
+	}
+}
+
+// A note that can't be read, and notes that can't be listed, are a line of the
+// start's log, which goes on.
+func TestAStartSaysItCantReadTheNotesOfMoves(t *testing.T) {
+	t.Parallel()
+	dir := moveKillSeeded(t)
+	notes := filepath.Join(dir, ".zone", "moves", "open")
+	if err := errors.Join(os.MkdirAll(notes, 0o700), os.WriteFile(filepath.Join(notes, "0123456789abcdef.json"), []byte("{"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if s := moveKillStart(t, dir); !strings.Contains(s.cut, `its note "0123456789abcdef.json" in .zone/moves/open can't be read`) {
+		t.Errorf("a broken note: the start says %q", s.cut)
+	}
+	if err := errors.Join(os.Rename(notes, notes+".aside"), os.WriteFile(notes, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if s := moveKillStart(t, dir); !strings.Contains(s.cut, "whether a move between spaces was cut off can't be told") {
+		t.Errorf("not listable: the start says %q", s.cut)
 	}
 }
 

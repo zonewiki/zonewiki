@@ -309,6 +309,7 @@ var storageReadsIn = map[string]string{
 	"internal/access/unsaved.go WriteUnsaved":            zoneOwnFile,
 
 	"internal/content/contentstruct.go NewIn": storeOpened,
+	"internal/content/halfmoves.go HalfMoves": "the notes of moves cut off (.zone/moves/open, the store's)",
 	"internal/content/namehistory.go":         zoneOwnFile,
 
 	"internal/mcp/mcp.go Tools.HandleMCP": usageCounted,

@@ -2,12 +2,15 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/people"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -112,5 +115,106 @@ func TestAdminNoticeOfASpaceDeletedForGood(t *testing.T) {
 	}
 	if body := adminSequencesBody(t, web(wk), "/admin/wiki"); !strings.Contains(body, "deletion for good is lost") || !strings.Contains(body, "<code>.zone/sequences/"+id+"</code>") {
 		t.Errorf("its record lost: %s", body)
+	}
+}
+
+// A move cut off shows on both admin tabs: whose, when, what is in both places
+// and where, and what to do. dana, an admin in dev alone, is named dev's copies
+// and told that there are more; the private page, the task's title and the
+// other space's name of the page are nowhere in the page. A note that can't be
+// read, and notes that can't be listed, are said, never none.
+func TestAdminNoticeOfAMoveCutOff(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n", "dev/plan": "# Plan\n", "ops/hushplan": "# Plan\n",
+		"~/bob/journal/secretplan": "# Plan\n", "ops/hushtwo": "# Plan\n"})
+	gitDoorSpaceFile(t, wk, "dev", "members = dana:owns\n")
+	gitDoorSpaceFile(t, wk, "ops", "members = bob:owns\n")
+	wikitest.OnStores(t, wk, "main", "dev", "ops", "~/bob/journal")
+	wikitest.WithUsers(t, wk, "bob", "dana")
+	wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
+	wk.Store.Settings().Timezone = "UTC"
+	for space, id := range map[string]string{"dev": "t1", "ops": "t1", "main": "t2"} {
+		dir := filepath.Join(wk.Store.Cfg.Data, space, "_tasks")
+		if err := errors.Join(os.MkdirAll(dir, 0o755), os.WriteFile(filepath.Join(dir, "tasks.json"), []byte(`[{"id": "`+id+`", "title": "Hushed title"}]`), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sv := web(wk)
+	tabs := []string{"/admin/users", "/admin/wiki"}
+	for _, path := range tabs {
+		if strings.Contains(adminSequencesBody(t, sv, path), "admin-half-moves") {
+			t.Errorf("%s: a notice with no move cut off", path)
+		}
+	}
+	notes := wk.Store.StatePath("moves", "open")
+	if err := os.MkdirAll(notes, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for id, rest := range map[string]string{
+		"00000000000000aa": `"kind": "move", "pairs": [["dev/plan.md", "ops/hushplan.md"], ["~/bob/journal/secretplan.md", "ops/hushtwo.md"]]}`,
+		"00000000000000bb": `"kind": "tasks", "tasks": [{"id": "t1", "stores": ["dev", "ops"]}]}`,
+		"00000000000000cc": `"kind": "move", "pairs": [["ops/hushplan.md", "~/bob/journal/secretplan.md"]]}`,
+		"00000000000000dd": `"kind"`,
+	} {
+		if err := os.WriteFile(filepath.Join(notes, id+".json"), []byte(`{"id": "`+id+`", "at": "2026-05-03T14:02:09.000Z", "user": "bob", `+rest), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const cut = "A move between spaces was cut off on 3 May 2026, 14:02, by bob"
+	for _, path := range tabs {
+		body := adminSequencesBody(t, sv, path)
+		for _, want := range []string{
+			cut + ". 2 pages are in two of the spaces <code>dev</code>, <code>ops</code>, <code>~/bob/journal</code>: who could read them at the old place still can. Compare the two copies. First commit the one you keep",
+			" <code>dev/plan</code>; 1 more you can't see: ask bob.",
+			cut + ". 1 task is in both <code>dev</code> and <code>ops</code>: who could read it",
+			`<a href="/tasks?task=t1%40dev&amp;view=open">t1@dev</a>.`,
+			cut + ". 1 page is in both <code>ops</code> and <code>~/bob/journal</code>",
+			"You can't see it: ask bob.",
+			"<code>.zone/moves/open/00000000000000aa.json</code>",
+			"its note can't be read, so Zonewiki can't tell what of it is in both places. The note is <code>.zone/moves/open/00000000000000dd.json</code>",
+		} {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s lacks %q", path, want)
+			}
+		}
+		for _, hidden := range []string{"secretplan", "hush", "Hushed", "t1@ops", "t1%40ops"} {
+			if strings.Contains(body, hidden) {
+				t.Errorf("%s names %q, which dana may not see", path, hidden)
+			}
+		}
+	}
+	if err := errors.Join(os.Rename(notes, notes+".aside"), os.WriteFile(notes, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range tabs {
+		if !strings.Contains(adminSequencesBody(t, sv, path), "it can't tell whether one was cut off half done") {
+			t.Errorf("%s: not said that the notes can't be read", path)
+		}
+	}
+}
+
+// Of a move of many pages the notice names some, and says how many more there
+// are; of one of which nothing is known to be in both places, only what can't
+// be told.
+func TestAMoveCutOffIsCutShortWithItsCount(t *testing.T) {
+	t.Parallel()
+	m := wiki.HalfMoveSeen{ID: "aa", At: "odd", Pages: halfMoveListed + 3, HiddenOfThese: 2, Spaces: []string{"dev", "ops"}, Untold: 1, UntoldSpaces: []string{"dev", "ops"}}
+	for i := range halfMoveListed + 1 {
+		m.Copies = append(m.Copies, []wiki.HalfCopy{{Name: fmt.Sprintf("dev/p%d", i)}, {Name: fmt.Sprintf("ops/p%d", i)}})
+	}
+	untold := wiki.HalfMoveSeen{ID: "bb", At: "odd", User: "bob", Untold: 2, UntoldSpaces: []string{"dev", "ops"}}
+	var b strings.Builder
+	if err := views["users.html"].ExecuteTemplate(&b, "admin_sequences", sequenceNotice{Moves: []halfMoveRow{halfMoveRowOf(m, time.UTC), halfMoveRowOf(untold, time.UTC)}}); err != nil {
+		t.Fatal(err)
+	}
+	const told = " in both <code>dev</code> and <code>ops</code> Zonewiki can't tell, as something there can't be read."
+	for _, want := range []string{"cut off on odd, by Zonewiki. 23 pages are in", "<code>dev/p19</code>, <code>ops/p19</code>; 1 more not listed here; 2 more you can't see: ask Zonewiki. Whether 1 more page or task is" + told,
+		"by bob. Whether 2 pages or tasks are" + told} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("lacks %q: %s", want, b.String())
+		}
+	}
+	if strings.Contains(b.String(), "p20") {
+		t.Error("names more than it says")
 	}
 }

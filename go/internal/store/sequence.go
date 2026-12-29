@@ -135,8 +135,10 @@ func appendNew(to, rels []string) []string {
 // (CommitMarkOfMessage: another mark in Say's words, the mark after a
 // cut line), a part whose co-writers can't be named (coWriterLines), and what
 // partChecked refuses. When a later part lands, and what a stop answers:
-// landParts. Nothing of it is kept on disk: a kill between two parts leaves
-// the original beside the new copy, and no start goes on with it. While it
+// landParts. While it runs, a move's note is on disk (noteOpenMove), without
+// which it is refused, nothing written: a kill between two parts leaves
+// the original beside the new copy, no start goes on with it, and the note
+// says where to look (OpenMoves). While it
 // runs, the stores it touches are known (sequenceLanding), noted before
 // anything is asked, so no space of theirs is deleted meanwhile, nor closed,
 // but where Close asked (SequenceRunning) before this was noted and closes the
@@ -188,6 +190,9 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 		}
 	}
 	move := MovePairing{ID: s.ID, At: st.Now().UTC().Format("2006-01-02T15:04:05.000Z07:00"), User: l.User, Pairs: seq.Pairs}
+	if err := st.noteOpenMove(move, seq, parts); err != nil {
+		return SequenceLanded{}, err
+	}
 	if err := st.landStep(StepIntent, parts[0].l); err != nil {
 		return s, err
 	}
@@ -231,17 +236,21 @@ func sayParts(seq Sequence, key, id string, message commitwords.Subject, parts [
 // (storage.ErrNotCommitted) is in place all the same: the answer is that
 // error, as one store's. After each part the step StepPart, where a test
 // stops it as a kill would. After the last its pairing (move) is written; a
-// move whose pairing fails is made all the same, logged.
+// move whose pairing fails is made all the same, logged. Its note goes
+// (dropOpenMove) before each return but a step's stop; not deferred, as a
+// panic, after which nobody is told, leaves it.
 func (st *Store) landParts(ctx context.Context, s *SequenceLanded, move MovePairing, parts []seqPart) error {
 	put := map[string]storage.Stamp{} // each file the parts before put, as the last put left it
 	for i, p := range parts {
 		d, placed, err := st.landNext(ctx, s, parts, i, put)
 		if !placed {
+			st.dropOpenMove(s.ID)
 			return err
 		}
 		last := i == len(parts)-1
 		if !last {
 			if why, err := st.committed(p, d, err); err != nil {
+				st.dropOpenMove(s.ID)
 				return s.stop(parts[i+1:], why, err)
 			}
 		}
@@ -252,6 +261,7 @@ func (st *Store) landParts(ctx context.Context, s *SequenceLanded, move MovePair
 			if perr := st.pairSequence(move, parts, s.Parts); perr != nil {
 				oplog.Logf("a move %s landed, its pairing isn't written, so Changes won't say where it went: %v", s.ID, perr)
 			}
+			st.dropOpenMove(s.ID)
 			return err
 		}
 		putBy(put, p.l.Writes, d.At)

@@ -501,6 +501,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/access/taskaccess.go OwnersWritten":           1, // kept only where user sees and writes the owner's tasks (SeesTasksAt, MayWriteTasksAt)
 		"internal/tasks/listrename.go newListPlan":              1, // kept only for the list's own owner and the places that see it where it goes (FollowsInto)
 		"internal/tasks/listrename.go listRenamePlan.scanTasks": 2, // the plan's owners (newListPlan's), their files read
+		"internal/content/halfmoves.go movedCopies":             1, // the owners whose tasks no walk reads, so that a copy there is untold, never gone; no task of them is read
 		"internal/content/tagrename.go readTagFiles":            3, // a tag's rename: what user sees of it is asked by each file's owner (tagSeenInTasks: SeesTasksAt)
 		"internal/content/tagrename.go TagSettingsKept":         1, // the registries of the owners whose tasks user sees alone (tagSeenOwners), told as a number of what they see there
 		"internal/content/tagrename.go RenameTagOp":             2, // the plan's owners (TagOwners(user, …)), their files read and planned (PlanFilesLocked)
@@ -541,6 +542,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/search/searchdocs.go taskDocs":         1, // every record as a doc; search's own readers of them (its indexes, semantic.go) keep a task its user sees (DocHider: CanSeeTask), the rest are held here
 		"internal/search/searchdocs.go tasksKeyFor":      4, // the key, and whose tasks can't be read, kept with the request for PagesListed (SeesTasksOfOne) alone
 		"internal/search/searchdocs.go taskDocsFor":      2, // the same names, of the walk the index's tasks are of
+		"internal/content/halfmoves.go movedCopies":      1, // the copies of the tasks a cut-off move names, counted; a copy's id reaches an admin only where CanSeeTask(user, r.Task()) (halfMoveSeen)
 		"internal/mcp/mcptasks.go Tools.searchTasks":     1, // each doc kept only where CanSeeTask(user, d.Task()), before anything of it is read
 		"internal/mcp/mcptasks.go Tools.newTagsHint":     1, // only the tags of docs that pass other (CanSeeTask(user, d.Task())), as words used
 		"internal/mcp/mcptools.go Tools.tasksUnreadNote": 1, // no doc: only whether tasks its user sees couldn't be read (SeesTasksOfOne)

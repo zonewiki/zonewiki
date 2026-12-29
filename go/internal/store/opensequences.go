@@ -134,3 +134,12 @@ func (st *Store) SequenceRunning(key storage.StoreKey) bool {
 	}
 	return false
 }
+
+// sequenceLive: whether the change across stores id is landing now, in this
+// process.
+func (st *Store) sequenceLive(id string) bool {
+	st.live.mu.Lock()
+	defer st.live.mu.Unlock()
+	_, live := st.live.stores[id]
+	return live
+}

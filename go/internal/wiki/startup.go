@@ -11,10 +11,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 	"zonewiki/internal/tasks"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
@@ -202,7 +204,8 @@ func (wk *Wiki) taskWritten(writes ...tasks.TaskWrite) {
 // yet (KeepStoresMade), the home page, what an earlier run left (drafts,
 // imports, and where the store has upkeep staged copies and cut-off writes' temp files; the start's warning
 // of "~" in names), then the task files and
-// the store's work for later (Upkeep's Soon: the git store's packing).
+// the moves between spaces cut off half done named in the log (logHalfMoves),
+// and the store's work for later (Upkeep's Soon: the git store's packing).
 func (wk *Wiki) MakeReady(kind store.StartKind) {
 	wk.Store.IgnoreState()
 	key, err := store.SecretKey(wk.Store.Cfg.Data)
@@ -257,8 +260,34 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 	wk.Pages.CleanLeftDrafts()
 	wk.clearImports()          // what waited when Zonewiki stopped (imports.go)
 	wk.Tasks.FileEndedMonths() // the closed tasks of a month that ended filed (tasksetup.go)
+	wk.logHalfMoves()          // last, as it only looks
 	if up != nil {
 		up.Soon() // the git store's loose objects, packed in the background (gitstore.go)
+	}
+}
+
+// logHalfMoves: a line in the log for each move between spaces a crash cut off
+// of which something is in both places, or can't be told (content's HalfMoves):
+// whose, when and between which spaces, no page or task by name. It changes
+// nothing and never stops the start: what can't be read is a line too.
+func (wk *Wiki) logHalfMoves() {
+	half, err := wk.Content.HalfMoves()
+	if err != nil {
+		oplog.Logf("whether a move between spaces was cut off can't be told: %v", err)
+	}
+	for _, m := range half {
+		if m.Unreadable {
+			oplog.Logf("a move between spaces was cut off, and its note %q in .zone/moves/open can't be read: what is in both places can't be told", m.ID+".json")
+			continue
+		}
+		line := fmt.Sprintf("a move between spaces was cut off (%s, %s by %s, kind %s):", m.ID, m.At, m.User, m.Kind)
+		if both := len(m.Pages) + len(m.Tasks); both > 0 {
+			line += fmt.Sprintf(" in both places %s, %s, in the spaces %s;", history.Counted(len(m.Pages), "page", "pages"), history.Counted(len(m.Tasks), "task", "tasks"), strings.Join(m.Spaces, ", "))
+		}
+		if m.Untold > 0 {
+			line += fmt.Sprintf(" can't be told of %s, as something in the spaces %s can't be read;", history.Counted(m.Untold, "page or task", "pages or tasks"), strings.Join(m.UntoldSpaces, ", "))
+		}
+		oplog.Logf("%s an admin's page says what to do", line)
 	}
 }
 

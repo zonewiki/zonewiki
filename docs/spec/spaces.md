@@ -409,10 +409,10 @@ Where it went is named only to those who see that space: the line in Changes is 
 It says "Moved … out of this space" (and "Moved in from another space" on the other side) only where git pairs the two names as a rename in the commit, which Zonewiki's own moves are; otherwise it reads as a delete and a create (What a commit says to whom in `docs/spec/rendering.md`).
 The two spaces are kept in different repositories (in format 4 every two are), so a move is two commits, one in each, both marked with one `Zone-Move` trailer that pairs the names: first the space it enters gains the page ("Move the page <new> in from another space", a folder's "Move the folder <new>/ in from another space"; its uploads copied along, the links beside it re-pointed), then the space it left loses it ("Move the page <old> to another space"); each names only its own repository's names, so neither tells where the page went, and neither carries the mover's summary or source (A change across several repositories in `docs/spec/rendering.md`).
 **What it left goes only once what it gained is safe**: each part of such a change after the first is landed only where every part before it is committed and every file they put is still as they put it (`landParts` in `go/internal/store/sequence.go`).
-Else the change stops there for good: the original stays whole beside the new copy, whose commit may be missing, no record is kept, no start goes on with it, and the answer says that it is in both places (below; `TestSequenceStopKeepsTheOldCopies`, `TestAMoveWhoseCopyIsNotCommittedKeepsTheOriginal`).
+Else the change stops there for good: the original stays whole beside the new copy, whose commit may be missing, no start goes on with it, and the answer says that it is in both places (below; `TestSequenceStopKeepsTheOldCopies`, `TestAMoveWhoseCopyIsNotCommittedKeepsTheOriginal`).
 A person's own git that removes the new copy in the moment between that last look and the removal of the original isn't seen; both histories then have the text.
 It is refused before anything is written where git ignores a file it would put, or can't say, as a commit would leave that file out (`ignoredRefused`). The refusal names one such file where who asks sees it, else says that there is one they can't see (`IgnoredSaid` in `go/internal/access`; `TestIgnoredSaidNamesOnlyAFileSeen`), and the browser's doors answer it themselves, as a change that stopped (below).
-**No start finishes such a change, puts anything back, or takes an original away**: nothing of it is kept but its commits.
+**No start finishes such a change, puts anything back, or takes an original away**: nothing of it is kept but its commits and, of a move a crash cut off, a note of where to look (A move cut off by a crash, below).
 Killed at any step, all it takes is whole at the old place, at the new one, or at both, also after a `git reset` of the new space to before the move while the old copy is still there (`TestMoveKilledAtAnyStepLosesNothing`):
 
 - killed before the new copy's commit, the old copy is whole; some files of the new one may lie in the new space, uncommitted. The next start commits its task files and lists, as any left uncommitted (`CommitLeftTaskFiles`); pages and uploads wait for someone to save or commit them;
@@ -460,6 +460,35 @@ Into a space kept in another repository it lands as a move does: the page's repo
 Its versions up to the move stay in the history of the space it left, under its old name, for that space's members;
 in the space it entered its history starts with the move, so nobody there reads what was written or removed before.
 The question says so ("its earlier versions stay with Dev").
+
+### A move cut off by a crash
+
+Whoever moves something is told when the move stops, but nobody is when the server is killed or loses its power halfway: who could read the page at its old place still can, and the mover believes it moved.
+So the **Admin** page says it above both its tabs, a row a move: when it was, by whom, how many pages and tasks are in both places, in which spaces, and what to do (compare the two, commit or save the one to keep, only then delete the other).
+Of the pages and tasks an admin sees the row names those copies, a task by its id and space with a link, never its title; the others it counts, and says whom to ask. It lists 20 at most and says how many more there are.
+The server's log names each such move in one line at every start: its id, time, mover, kind, spaces and counts, no page or task by name.
+
+It ends by itself once one of the two copies is gone, by whoever and however; there is no button.
+Where both are to stay, or a new page was made at the old name since, the row stays until `.zone/moves/open/<id>.json`, which it names, is removed on the host.
+It doesn't notice a new copy that was moved on or renamed before the old one was deleted.
+
+How it works: `LandSequence` writes a note of the move, `.zone/moves/open/<id>.json`, once nothing refuses it any more and before its first part, synced, and removes it when it returns, whether the move was made, refused or stopped and told (`go/internal/store/openmoves.go`, `TestAMovesNoteIsThereWhileItRuns`).
+Where the note can't be written the move is refused, nothing written (`TestAMoveWithoutItsNoteIsRefused`).
+The note holds the move's id, time, mover and kind, the old and new names of the pages that go to another space, and the ids of the tasks that do with their spaces.
+A change that takes nothing to another space has none (a tag's rename, tasks of several spaces edited together), nor has an empty list's move, as only its name is in both, nor a note appended to a page of another space.
+
+Whether a move is half done is never written down but looked up each time (`HalfMoves` in `go/internal/content/halfmoves.go`, `TestHalfMovesNamesThePagesInBothPlaces`, `TestHalfMovesNamesTheTasksInBothPlaces`):
+
+| What is found | What is said |
+| --- | --- |
+| The page at both names; a record of the task in both spaces, open, closed or archived; committed or not | in both places |
+| One of the two gone | nothing |
+| One of the spaces closed | nothing, until it is reopened |
+| A page, a task file or a space's file that can't be read, the other copy not known to be gone | that it can't be told |
+| A note that can't be read, or `.zone/moves/open` that can't be listed | that it can't be told |
+
+It only looks: nothing is finished, taken back, hidden or deleted by a note, and nothing else reads it. The note of a move that is over stays, a few hundred bytes.
+An exported wiki has both copies but not the note, as an export leaves it out. A move that Zonewiki 0.10 left half done has none.
 
 ### A space's operation left open
 
