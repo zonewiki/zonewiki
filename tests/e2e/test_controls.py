@@ -140,23 +140,24 @@ def test_the_date_pickers_chosen_day_button_is_shaded(page, controls_wiki):
 
 
 def test_a_field_is_as_high_as_the_button_beside_it(new_page, controls_wiki):
-    """In the forms of Users, Spaces, Changes and the admin page. On a phone a
-    text field's letters are larger, its height the same."""
+    """In the forms of Users, Spaces, Changes, Password and the admin page. On a
+    phone a field's letters are 16px (iOS zooms on less), its height the same."""
     fields = """() => [...document.querySelectorAll('main form')].flatMap(form => {
         const seen = sel => [...form.querySelectorAll(sel)].filter(e => e.checkVisibility() && e.getClientRects().length);
         if (!seen('.btn:not(.btn-sm)').length) return [];
         return seen('select, input:not([type=checkbox], [type=radio], .pick-input), .pick, .btn:not(.btn-sm)')
-          .map(e => [e.name || e.className, e.getBoundingClientRect().height]); })"""
+          .map(e => [e.name || e.className, e.getBoundingClientRect().height, e.matches('input, select') ? getComputedStyle(e).fontSize : '']); })"""
     for ctx, high in (({"viewport": {"width": 1440, "height": 900}}, 34), (TOUCH_PHONE, 36)):
         page = controls_sign_in(new_page(**ctx), filled=high != 34)
         for view, needs in (("/admin/users", {"name", "role", "pick"}), ("/spaces", {"roles-role", "roles-who", "title"}),
-                            ("/changes?user=alice", {"user", "under", "since"}), ("/admin/wiki", set())):
+                            ("/changes?user=alice", {"user", "under", "since"}), ("/password", {"current"}), ("/admin/wiki", set())):
             page.goto(view)
             page.evaluate("""() => { document.querySelectorAll('details').forEach(d => { d.open = !d.matches('.user-remove'); }); }""")
             still(page)
             seen = page.evaluate(fields)
-            assert needs <= {name for name, _ in seen}, (view, seen)
+            assert needs <= {name for name, *_ in seen}, (view, seen)
             assert [f for f in seen if abs(f[1] - high) > .5] == [], (view, high)
+            assert {f[2] for f in seen} <= {"", "14px" if high == 34 else "16px"}, (view, seen)
 
 
 def test_a_link_and_a_button_are_as_high(new_page, controls_wiki):

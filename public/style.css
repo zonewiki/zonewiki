@@ -104,7 +104,7 @@
   --text-body:          16px;       /* the page's own size */
   /* What is typed into on a phone. Never under 16px, whatever the scale says:
      iOS zooms the page on focusing a smaller field. */
-  --text-input:         16px;
+  --text-input:         var(--text-s);   /* what one types into; 16px on a phone (Fields) */
   /* The phone's bottom bar, the one place under 13px: seven tabs on a 320px
      phone are about 40px wide each. */
   --text-tab:           .7rem;
@@ -1606,44 +1606,29 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 .search-result-card mark,
 .page-list-item a mark { background: none; color: var(--link); font-weight: 600; font-style: normal; }
 
-/* ── Text inputs (forms and modals) ─────────────────────────────────────────── */
+/* ── Fields ────────────────────────────────────────────────────────────────── */
 
-/* Shared chrome; per-context rules below adjust size/layout. */
-.new-page-form input[type="text"],
-#modal-filter,
-.modal input[type="text"],
-.modal input[type="email"],
-.modal select,
-.modal textarea,
-.login-form input {
-  padding: .5rem .75rem;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-m);
-  background: var(--field);
-  color: var(--fg);
-  font-size: var(--text-m);
-  outline: none;
-  transition: border-color .15s;
+/* One look for what one types into or picks from; a form says only how wide.
+   :where weighs nothing, so any class goes before it: a field inside a framed
+   box (.chip-input, .pick, .task-prop) has no frame and no height of its own.
+   The find field of a list's menu is the browser's. */
+:where(main, dialog, .lists-rail) :where(input:not([type=checkbox], [type=radio], [type=file], .lists-more-filter), select, textarea,
+  .pick, .chip-input, .date-trigger, .task-prop, .task-comment-open) {
+  min-height: var(--control-h); padding: .4rem .6rem;
+  border: 1px solid var(--control-border); border-radius: var(--radius-m);
+  background: var(--field); color: var(--fg); font-size: var(--text-input);
 }
-.new-page-form input[type="text"]:focus,
-#modal-filter:focus,
-.modal input[type="text"]:focus,
-.modal input[type="email"]:focus,
-.modal select:focus,
-.modal textarea:focus,
-.login-form input:focus { border-color: var(--link); }
+.modal, .login-form, .new-page-form { --text-input: var(--text-m); }
+/* Never less for a finger: iOS zooms the page on focusing a smaller one. */
+@media (max-width: 640px), (pointer: coarse) { :root { --text-input: 16px; } }
 
 /* ── New page form ─────────────────────────────────────────────────────────── */
 
 .new-page-form { max-width: 440px; margin-top: 1.5rem; }
 .new-page-form h1 { margin-bottom: 1.5rem; }
 .new-page-form label { display: block; font-weight: 500; font-size: var(--text-s); margin-bottom: .4rem; }
-.new-page-form input[type="text"] { width: 100%; margin-bottom: 1rem; }
 /* For: whom the page is for (/new?for=…). */
-.new-page-form select {
-  display: block; width: 100%; margin-bottom: 1rem; padding: .45rem .6rem; font: inherit;
-  color: var(--fg); background: var(--field); border: 1px solid var(--control-border); border-radius: var(--radius-m);
-}
+.new-page-form :is(input[type="text"], select) { display: block; width: 100%; margin-bottom: 1rem; }
 .new-page-form .promote-check { display: block; margin-bottom: 1rem; }
 .new-page-actions, .import-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 
@@ -1696,7 +1681,6 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 .import-sources a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .import-form { max-width: 32rem; margin-top: .9rem; }
 .import-form input[type="text"] { margin-bottom: 0; }
-.import-form select { width: 100%; }
 .import-form input[type="file"] { display: block; max-width: 100%; font: inherit; font-size: var(--text-s); color: var(--muted); }
 .import-form input[type="file"]::file-selector-button {
   margin-right: .75rem; padding: .3rem .8rem; border: 1px solid var(--control-border); border-radius: var(--radius-m);
@@ -1852,16 +1836,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
   font-size: var(--text-m);
 }
 
-#modal-sort {
-  padding: .45rem .55rem;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-m);
-  background: var(--field);
-  color: var(--fg);
-  font-size: var(--text-s);
-  outline: none;
-  cursor: pointer;
-}
+#modal-sort, #modal-where { font-size: var(--text-s); cursor: pointer; }
 
 /* The filters (js/search.js): chips for the kind, a menu for the place,
    Unlinked only; each writes its operator into the query. */
@@ -1890,15 +1865,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
   color: var(--fg);
   font-weight: 600;
 }
-#modal-where {
-  padding: .2rem .45rem;
-  border: 1px solid var(--control-border);
-  border-radius: var(--radius-m);
-  background: var(--field);
-  color: var(--fg);
-  font-size: var(--text-s);
-  cursor: pointer;
-}
+#modal-where { min-height: 0; padding: .2rem .45rem; }
 @media (max-width: 640px) {
   .search-chip { padding: .35rem .8rem; }
   #modal-where { padding: .35rem .5rem; }
@@ -2267,7 +2234,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 /* Report a problem (templates/partials/report.html) */
 .report-dialog { width: min(520px, 92vw); max-height: calc(100dvh - 2rem); margin: auto; overflow-y: auto; overscroll-behavior: contain; }
 .report-field { display: flex; flex-direction: column; gap: .3rem; font-size: var(--text-s); }
-.modal .report-field textarea { font-family: inherit; resize: vertical; }
+.report-field textarea { resize: vertical; }
 .report-context summary { cursor: pointer; font-size: var(--text-s); }
 .report-context pre { font-size: var(--text-xs); margin: .4rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .report-error { font-size: var(--text-s); color: var(--link-missing); margin: 0; }
@@ -2386,12 +2353,7 @@ kbd {
 .note-date { font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
 /* The Notes page's filter (initNotesFilter in zonewiki.js). */
 .notes-filter { display: flex; align-items: center; gap: .75rem; margin-bottom: .75rem; }
-.notes-filter input {
-  flex: 1; min-width: 0; padding: .4rem .65rem;
-  border: 1px solid var(--control-border); border-radius: var(--radius-m);
-  background: var(--field); color: var(--fg); font: inherit; font-size: var(--text-s);
-}
-.notes-filter input:focus { outline: 2px solid var(--link); outline-offset: -1px; }
+.notes-filter input { flex: 1; min-width: 0; }
 .notes-filter-count { font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
 .notes-list li:has(.note-excerpt) { flex-wrap: wrap; row-gap: .15rem; }
 .note-excerpt {
@@ -2400,7 +2362,6 @@ kbd {
 }
 .note-excerpt mark { background: var(--hit-ground); color: var(--fg); border-radius: var(--radius-s); }
 .notes-filter-empty { color: var(--muted); font-size: var(--text-s); }
-@media (max-width: 640px) { .notes-filter input { font-size: var(--text-input); } }
 .deleted-page-info { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
 .deleted-page-title { font-weight: 500; }
 
@@ -2482,10 +2443,7 @@ p > .help-tip { margin-left: .35rem; }
 /* Not active: said beside the name ("Active" isn't, as most are). */
 .user-status { display: inline-block; padding: 0 .45rem; border: 1px solid var(--border); border-radius: var(--radius-round); font-size: var(--text-xs); font-weight: 500; color: var(--muted); white-space: nowrap; vertical-align: .08em; }
 .user-status-waiting { border-color: transparent; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
-/* A field in these forms is as high as the button beside it. */
-:is(.users-invite, .group-form, .setting-form, .changes-filter)
-  :is(select, input:not([type=checkbox], [type=radio], .pick-input)), .pick { box-sizing: border-box; min-height: var(--control-h); line-height: 1.4; }
-.users-invite select, .group-form select { font-size: var(--text-s); padding: .25rem .3rem; border: 1px solid var(--control-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
+.users-invite select, .group-form select { padding-inline: .3rem; }
 .user-you, .users-help { color: var(--muted); font-weight: normal; }
 .groups-list { list-style: none; padding: 0; margin: 1rem 0 0; }
 /* A group, a line: its name, who is in it, then what to do with it at the
@@ -2513,7 +2471,7 @@ p > .help-tip { margin-left: .35rem; }
 .group-manage > .users-error { margin: .75rem 0; }
 .group-form { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: center; margin: .6rem 0 0; }
 .group-form label { display: flex; align-items: center; gap: .4rem; font-size: var(--text-s); color: var(--muted); flex: 1 1 14rem; }
-.group-form input:where(:not([type=checkbox], [type=radio])) { flex: 1; min-width: 8rem; font: inherit; font-size: var(--text-s); padding: .3rem .5rem; border: 1px solid var(--control-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
+.group-form input:where(:not([type=checkbox], [type=radio])) { flex: 1; min-width: 8rem; }
 .group-form .users-help { flex-basis: 100%; margin: 0; }
 .group-form .btn-danger { white-space: normal; overflow-wrap: anywhere; }   /* it may say a title of any length */
 .space-ask .group-form { margin: .6rem 0; }   /* the word Delete for good asks for */
@@ -2542,7 +2500,6 @@ p > .help-tip { margin-left: .35rem; }
 }
 @media (max-width: 640px) {
   .groups-list > li:has(> .group-manage:last-child[open])::after { width: 6.25rem; }   /* its button is wider here */
-  .group-form input { font-size: var(--text-input); }
 }
 .group-new { display: flex; }
 /* Remove, at the foot of Manage…: set apart, its two answers a line each. */
@@ -2584,8 +2541,7 @@ p > .help-tip { margin-left: .35rem; }
    box to type in, the names there are in a menu under it. */
 .pick {
   position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem;
-  flex: 1; min-width: 10rem; padding: .2rem .3rem; cursor: text;
-  border: 1px solid var(--control-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg);
+  flex: 1; min-width: 10rem; padding: .2rem .3rem; line-height: 1.4; cursor: text;
 }
 .pick:focus-within { outline: 2px solid var(--link); outline-offset: -1px; }
 .pick-pills { display: contents; }
@@ -2599,8 +2555,8 @@ p > .help-tip { margin-left: .35rem; }
 }
 .pick-remove:hover { color: var(--fg); background: var(--border); }
 .pick .pick-input {
-  flex: 1 1 4rem; min-width: 4rem; border: 0; outline: 0; padding: .1rem .2rem; margin: 0;
-  background: transparent; color: inherit; font: inherit; font-size: var(--text-s);
+  flex: 1 1 4rem; min-width: 4rem; min-height: 0; border: 0; outline: 0; padding: .1rem .2rem; margin: 0;
+  background: transparent; color: inherit; font: inherit; font-size: var(--text-input);
 }
 .pick .pick-input[aria-invalid] { color: var(--link-missing); text-decoration: underline wavy var(--link-missing); }
 .pick-menu {
@@ -2623,7 +2579,6 @@ p > .help-tip { margin-left: .35rem; }
 .roles-add .roles-who { flex: 1; min-width: 10rem; }
 .users-help a { color: var(--link); }
 .users-help { margin: .5rem 0; }
-@media (max-width: 640px) { .pick .pick-input { font-size: var(--text-input); } }
 .groups-new { margin-top: .75rem; }
 /* A new space's choice of who it is for: each shows its own words, and
    Only me hides the members field and the rows its JS puts beside it
@@ -2677,7 +2632,6 @@ form:not(:has(option[value=admin]:checked)) > .role-admin { display: none; }
 /* Change password (password.html): the three fields, one under the other. */
 .password-form { display: flex; flex-direction: column; gap: .7rem; align-items: flex-start; margin: 1rem 0; }
 .password-form label { display: flex; flex-direction: column; gap: .2rem; font-size: var(--text-s); color: var(--muted); width: 100%; max-width: 22rem; }
-.password-form input { font: inherit; font-size: var(--text-s); padding: .35rem .5rem; border: 1px solid var(--control-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
 
 /* An assistant asks to connect (oauth.html): the login's form, with two answers. */
 .oauth-form p { margin: 0; }
@@ -2756,12 +2710,9 @@ form:not(:has(option[value=admin]:checked)) > .role-admin { display: none; }
 .assistant-changed { display: block; font-size: var(--text-xs); color: var(--accent); }
 .assistant-connections tr { scroll-margin-top: 6rem; }
 .assistant .assistant-change-form p { margin: 0; }
-.assistant-change-form .oauth-may input { flex: none; width: auto; margin: 0; padding: 0; border: 0; accent-color: var(--accent); }
+.assistant-change-form .oauth-may input { flex: none; width: auto; margin: 0; accent-color: var(--accent); }
 .assistant-change-form .btn:disabled { opacity: .45; cursor: default; box-shadow: none; }   /* Save, before anything differs */
 .assistant-change-password { display: flex; flex-direction: column; gap: .4rem; }
-.assistant-change-password input { font: inherit; font-size: var(--text-s); padding: .4rem .6rem; border: 1px solid var(--control-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
-@media (max-width: 640px) { .assistant-change-password input { font-size: var(--text-input); } }   /* 16px, or iOS zooms into the field */
-.assistant-change-password input:focus { border-color: var(--link); outline: none; }
 .assistant .groups-list > li:has(> .group-manage:last-child[open])::after { width: 12rem; }   /* Make a read-only token… */
 /* Whether there is a token, in its row (a .groups-list's). */
 .assistant-state { display: inline-block; margin-right: .25rem; padding: 0 .45rem; border: 1px solid var(--border); border-radius: var(--radius-round); font-size: var(--text-xs); font-weight: 500; color: var(--muted); vertical-align: .08em; }
@@ -2796,12 +2747,11 @@ form:not(:has(option[value=admin]:checked)) > .role-admin { display: none; }
    Save beside it, both of one height; a checkbox before its words. */
 .setting-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; margin: .75rem 0 .5rem; }
 .setting-form label { display: flex; flex-direction: column; gap: .2rem; flex: 0 1 22rem; min-width: 0; font-size: var(--text-s); color: var(--muted); }
-.setting-form :is(input:not([type=checkbox]), select) { font: inherit; font-size: var(--text-s); line-height: 1.4; padding: .35rem .5rem; border: 1px solid var(--control-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
 .setting-form label.setting-check { flex-direction: row; align-items: center; gap: .5rem; flex: none; align-self: center; margin-right: .5rem; font-size: var(--text-m); color: var(--fg); cursor: pointer; }
 .setting-check input { flex: none; margin: 0; width: 1rem; height: 1rem; accent-color: var(--accent); }
 .wiki-time { margin: .6rem 0; }
-@media (max-width: 640px) { .setting-form :is(input:not([type=checkbox]), select) { font-size: var(--text-input); } .setting-form label:not(.setting-check) { flex-basis: 100%; } }
-.users-invite input { font: inherit; font-size: var(--text-s); padding: .3rem .5rem; border: 1px solid var(--control-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); min-width: 12rem; }
+@media (max-width: 640px) { .setting-form label:not(.setting-check) { flex-basis: 100%; } }
+.users-invite input { min-width: 12rem; }
 /* As cards up to 760px: beside the strip the table has no room before. */
 @media (max-width: 760px) {
   .users-table thead { display: none; }
@@ -2815,8 +2765,6 @@ form:not(:has(option[value=admin]:checked)) > .role-admin { display: none; }
   .users-links :is(.link-what, .link-until) { order: 1; font-size: var(--text-s); color: var(--muted); }
   .users-links .link-until { margin-top: -.35rem; }
   .users-links .link-until::before { content: "Works until "; }
-  /* 16px, or iOS zooms into the field. */
-  .users-list select, .users-invite :is(input, select) { font-size: var(--text-input); }
   .users-invite input { flex: 1; min-width: 8rem; }
 }
 
@@ -2920,7 +2868,7 @@ body.has-notice { padding-top: var(--notice-h); }
 }
 
 .login-form input { width: 100%; }
-.login-form .oauth-may input { flex: none; width: auto; margin: 0; padding: 0; border: 0; accent-color: var(--accent); }
+.login-form .oauth-may input { flex: none; width: auto; margin: 0; accent-color: var(--accent); }
 
 .login-error {
   color: var(--link-missing);
@@ -3395,8 +3343,7 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
 /* A file on its way up (visual/uploads.js): a dashed chip until its link takes its place. */
 .zv-host .zv-uploading { display: inline-block; padding: 0 .4rem; border: 1px dashed var(--border); border-radius: var(--radius-s); color: var(--muted); font-size: .85em; white-space: nowrap; }
 .zv-box-raw {
-  width: 100%; box-sizing: border-box; font: var(--text-s)/1.5 var(--mono, monospace);
-  border: 1px solid var(--control-border); border-radius: var(--radius-m); padding: .5rem; background: var(--field); color: var(--fg);
+  width: 100%; box-sizing: border-box; font: var(--text-s)/1.5 var(--mono, monospace); padding: .5rem;
 }
 .zv-box-bar { display: flex; gap: .4rem; margin-top: .3rem; }
 .zv-front-form { display: flex; flex-direction: column; gap: .35rem; font-size: var(--text-s); }
@@ -3412,7 +3359,7 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
 .zv-front-tag-rm { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 .25rem; font-size: var(--text-s); line-height: 1; }
 .zv-front-tag-rm:hover { color: var(--fg); }
 .zv-front-tag-add, .zv-front-tldr {
-  border: 0; border-bottom: 1px dashed var(--border); background: transparent; color: inherit; font: inherit; padding: .1rem 0;
+  border: 0; border-bottom: 1px dashed var(--border); background: transparent; color: inherit; font: inherit; border-radius: 0; min-height: 0; padding: .1rem 0;
 }
 .zv-front-tag-add { min-width: 7rem; }
 /* The tldr wraps and is as tall as its text (frontform.js sets its height
@@ -3524,10 +3471,9 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
 .promote-check { display: flex; align-items: center; gap: .4rem; font-size: var(--text-s); }
 /* Tell… (a page's ⋯ menu): who, and a line to them. */
 .tell-form { display: flex; flex-direction: column; gap: .6rem; }
-.tell-form textarea { font: inherit; font-size: var(--text-m); resize: vertical; }
+.tell-form textarea { line-height: inherit; resize: vertical; }
 /* A name field in a dialog: the box is the field, its input has no frame of its own. */
 .modal .pick { padding: .35rem .5rem; }
-.modal .pick .pick-input { border: 0; background: none; padding: .1rem .2rem; font-size: var(--text-m); }
 /* New list…, Make shared…: who sees a list (a select beside its word, For). */
 .list-for-field { display: flex; align-items: center; gap: .5rem; font-size: var(--text-s); margin-top: .5rem; }
 .list-for-field > select { flex: 1; min-width: 0; }
@@ -3649,10 +3595,7 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
   border: 1px solid var(--border); border-radius: var(--radius-m);
 }
 .changes-filter label { display: inline-flex; align-items: center; gap: .4rem; }
-.changes-filter select, .changes-filter input[type="text"], .changes-filter input[type="date"] {
-  font: inherit; color: var(--fg); background: var(--field); border: 1px solid var(--control-border);
-  border-radius: var(--radius-m); padding: .2rem .4rem; max-width: 100%; min-width: 0;
-}
+.changes-filter :is(select, input:not([type=checkbox])) { max-width: 100%; min-width: 0; }
 .changes-all { color: var(--link); font-size: var(--text-xs); white-space: nowrap; }
 /* The watched changes: a change that is news, what is watched, a folder to watch. */
 .changes-new {
@@ -3696,7 +3639,7 @@ main > .sheet > h2.changes-day {
 @media (max-width: 640px) {
   .changes-filter { display: grid; grid-template-columns: 1fr; gap: .65rem; }
   .changes-filter label:not(.changes-check) { display: grid; grid-template-columns: 6.5rem 1fr; }
-  .changes-filter select, .changes-filter input[type="text"], .changes-filter input[type="date"] { padding: .3rem .5rem; width: 100%; box-sizing: border-box; }
+  .changes-filter :is(select, input:not([type=checkbox])) { width: 100%; }
   .changes-check { min-height: 2rem; }
   .changes-check input { width: 1.15rem; height: 1.15rem; }
   .changes-filter-btn { padding: .45rem .75rem; font-size: var(--text-s); }

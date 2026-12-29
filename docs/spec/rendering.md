@@ -1225,6 +1225,7 @@ Read this before changing `public/style.css`, `public/tasks.css`, `public/dark.c
   - `--bg` is the page's ground, `--nav-bg` a sidebar's and the phone's bar, `--surface` the sheet, dialogs and menus, `--field` a field's and a quiet button's, `--code-bg` code's.
     In dark `--field`, `--picked`, `--raised`, `--row-picked`, `--border` and the notices' grounds are see-through: what floats over text needs `--surface` under it.
   - A button and what one types into or picks from have the frame `--control-border`, 2:1 against the sheet and the field; cards and the lines between things have the fainter `--border`, the rows of a task list the faintest, `--divider`. A field inside a framed box (`.chip-input`, `.pick`, `.task-prop`) has neither frame nor ground.
+    All of them have one look, one rule under Fields in `style.css` that any class goes before: a new form says only how wide its fields are.
   - Three shadows: `--sheet-shadow`, `--btn-primary-shadow` under a filled button, and `--float-shadow` for what floats (menus, dialogs, toasts), with a light edge in dark, where a shadow alone doesn't show; `--shadow` lifts a card under the pointer and what is chosen on a strip.
     Print has none.
   - Highlighted code has Zonewiki's colours (`--code-keyword` and its neighbours), laid over the vendored themes', whose light one is too faint on `--code-bg`.
@@ -1239,7 +1240,7 @@ Read this before changing `public/style.css`, `public/tasks.css`, `public/dark.c
     An opacity is for a disabled control, what is dragged or fading out, and signs; the task rows and the read rows of Updates still have thinner ones, named in the test's list.
   - Six text sizes, `--text-xs` 13px, `-s` 14px, `-m` 16px, `-l` 18px, `-xl` 24px and `-xxl` 30px; four corners, `--radius-s` 4px for marks and chips, `-m` 8px for controls, `-l` 12px for dialogs, `-xl` 18px for the sheet, and `-round`.
     Sizes in `em` and `50%` stay in their rules; a phone's bottom bar has two smaller sizes (`--text-tab`, `--text-tab-count`).
-  - `--text-input` is what is typed into on a phone: never under 16px, or iOS zooms the page on focus.
+  - `--text-input` is what one types into: 14px, in a dialog and a form of its own (Sign in, New page) 16px, and 16px everywhere on a phone and under a finger, or iOS zooms the page on focus.
   - `tests/test_look.py` checks the steps, the ink and the focus ring on what the accent fills, the fields' frames, that every `var()` in the stylesheets names a defined variable, that every `opacity` is on its list, and the contrast of the pairs it lists; each exception is there with its reason.
     `tests/e2e/test_controls.py` checks the green buttons view by view, what is chosen, in high contrast too, and the controls' heights.
     It doesn't find a pair by itself: a new text colour or ground is added to its pairs, and a colour written out in a rule is checked by eye.
