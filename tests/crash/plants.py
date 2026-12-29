@@ -52,9 +52,9 @@ PLANTS = {
                 "if err := atomicfile.WriteDurable(path, f.Text(), 0o600); err != nil {",
                 "if err := atomicfile.WriteOwnerOnly(path, f.Text()); err != nil {",
                 (("O3", "a removed member reads again"),)),
-    "P7": Plant("a move's intent isn't synced", "go/internal/store/intent.go",
-                "return atomicfile.WriteDurable(path, string(b)+\"\\n\", 0o600)", "return atomicfile.WriteOwnerOnly(path, string(b)+\"\\n\")",
-                (("O4", "page in both spaces, no record"), ("O4", "task in both spaces, no record"))),
+    "P7": Plant("a move takes the original away before the new copy is committed", "go/internal/store/sequence.go",
+                "\tfor i, p := range parts {\n\t\td, placed, err := st.landNext(", "\tslices.Reverse(parts)\n\tfor i, p := range parts {\n\t\td, placed, err := st.landNext(",
+                (("O4", "page in neither space"), ("O4", "task in neither space"), ("O4", "an original gone"), ("live", "wrong before any cut: a killed move:"))),
     # Not the sync of the packs' folder (SyncPacks): that one guards against file
     # systems that forget a synced file's name, which the model hasn't (fsmodel.py).
     "P8": Plant("packs aren't synced before the loose objects go", "go/internal/gitrepo/gitrepo.go",

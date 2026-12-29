@@ -20,7 +20,7 @@ from tests.crash.ledger import Brought, Ledger, gave_up_in, given_up_in, look
 from tests.crash.ops import Epoch, GitFault, set_up, uncommitted
 from tests.crash.oracles import SPEC, Verdict, history, judge, lines_of, live, mark_here, o5_run, spaces, start_alone, tokens_in, uploads_in, where
 from tests.crash.record import Recording, load, record
-from tests.crash.spaces import Rights, records
+from tests.crash.spaces import Rights
 from tests.crash.trace import HarnessError
 
 
@@ -220,9 +220,8 @@ class Onward:
 
     As it lay before the judged start, so that the next epoch records the mending
     and its cuts fall into it too; its histories' lines go along (given), as
-    that start goes back on some of their commits. Else, and always where a move
-    was cut, which the next epoch's ledger knows nothing of: after a start and a
-    stop of its own. What this one's ledger knows of it goes along too (brought)."""
+    that start goes back on some of their commits. Else after a start and a stop
+    of its own. What this one's ledger knows of it goes along too (brought)."""
 
     def __init__(self, spec: dict, out: Path):
         self.rng = random.Random(f"{spec['seed']}/{spec['epoch']}/next")
@@ -248,9 +247,7 @@ class Onward:
             return None
         shutil.copy2(config, self.folder / ".zone" / "config")
         age_locks(self.folder)
-        begun = ledger.begun_by(k)
-        started = max((i for i, m in begun if m["name"] == "start" and ledger.is_answered(i, k)), default=-1)     # settled what was cut before
-        as_left = self.as_left and not records(self.folder) and not any("move" in m and not ledger.is_answered(i, k) for i, m in begun if i > started)
+        as_left = self.as_left
         gave_up = ledger.given_up(k, {space: history(self.folder / space, check=False).head for space in spaces(self.folder)})
         if not as_left:
             again = start_alone(self.folder, self.log)

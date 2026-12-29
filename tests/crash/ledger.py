@@ -15,9 +15,10 @@ value, or None where it went]. For a cut at op k:
 its operation could do that (beyond): what a kill or a start spoilt is a
 finding there, and no truth here.
 
-A move between spaces (a mark's `move`) that a stop cut is finished by the next
-start, or never was (spaces.md "What the space it left keeps"): until a start
-has answered, each of its things may hold what it had or what the move gives.
+A move between spaces (a mark's `move`) that a kill or a cut stopped stays as it
+is: each of its things may hold what it had or what the move gives, and that
+they fit together is O4's (spaces.md "What the space it left keeps"). One
+answered as made only in part (its `half`) left both copies.
 
 Several writers in one moment (a mark's `group`, tests/crash/together.py) have
 their marks in an order that explains what lay there after them. A cut before
@@ -34,8 +35,11 @@ before said of that base, and nothing in it shows, comes along (Brought)."""
 
 import hashlib
 import json
+import os
 import re
-from dataclasses import dataclass, field, replace
+import subprocess
+from dataclasses import dataclass, field
+from collections.abc import Iterable
 from pathlib import Path
 
 from tests.crash.fsmodel import AGE, Log
@@ -49,9 +53,8 @@ HAND = (PLACE, SAFE, REMOVED)
 
 def saved(mark: dict) -> bool:
     """Whether Zonewiki, once it answered, owes a commit of what the mark's
-    operation wrote: a save, or a start, which writes only what a stopped move
-    had still to bring."""
-    return mark["how"] == VERSION or mark["name"] == "start"
+    operation wrote."""
+    return mark["how"] == VERSION
 
 
 Thing = tuple[str, str]
@@ -127,6 +130,11 @@ def task_space(value: str) -> str:
     return json.loads(value)[3].rpartition("/")[0] or "main"
 
 
+def copies(values: Iterable[str | None]) -> frozenset[str]:
+    """The spaces a task's values lie in: two copies of one id are two tasks."""
+    return frozenset(task_space(line) for value in values for line in (value or "").split("\n") if line[:1] == "[")
+
+
 def asked_as(address: str) -> str:
     """A list's address as the API names it, to a private space's user."""
     if not address.startswith("~/"):
@@ -186,7 +194,7 @@ def moved(there: dict[Thing, list[str]], pages: dict[str, str], to: str) -> dict
                 text = text.replace(link, shows(to, name.rpartition("/")[2]))
                 uploads[f"{to}/_assets/{name.rpartition('/')[2]}"] = there[kind, name][0]
         texts[new] = text
-    return {"from": its, "to": to, "pages": pages, "texts": texts, "uploads": uploads, "task": None}
+    return {"from": its, "to": to, "pages": pages, "texts": texts, "uploads": uploads, "tasks": {}}
 
 
 # What an operation may change: each thing, and what it may hold then, None:
@@ -199,15 +207,18 @@ def beyond(did: list, had: dict[Thing, list[str]], want: Want, answered: bool) -
     answered, didn't though it had to; "" where all is right. One not answered
     has done a thing whole or not at all; a task it moves between two files may
     be in both (tasks.md "The task files"), and is in one of them again after a
-    later write or a start."""
+    later write or a start, where both are of one space: a copy in another is a
+    task of its own."""
     left = dict(want)
     for kind, name, value in did:
         was = had.get((kind, name), [])
         key = (kind, name) if (kind, name) in left or was else (kind, None)
         now = held(kind, value)
-        if key in left and (value in left[key] or not answered and now <= left[key] | set(was)):
+        may = left.get(key, set())
+        if value in may or key in left and not answered and now <= set(was).union(*(held(kind, v) for v in may)) and (
+                kind != "task" or any(copies([v]) <= copies(now) for v in (*may, "\n".join(was)))):
             del left[key]
-        elif not (kind == "task" and len(was) > 1 and value in was):
+        elif not (kind == "task" and now < set(was) and copies(now) == copies(was)):
             return f"{kind} {name} held {short(was)} and holds {short(value)}" + (
                 f", not {' or '.join(short(v) for v in left[key])}" if key in left else ", which it had no part in")
     for (kind, name), values in left.items() if answered else ():
@@ -220,12 +231,25 @@ def gives(move: dict) -> dict[Thing, str | None]:
     """What each thing of a move holds once it is done. A move: the spaces from
     and to, pages (the old name: the new one), texts (by the new name), uploads
     that come along (their value, by the new name; a task's own leave the old
-    space, a page's stay there too), task ([id, value] or None)."""
+    space, a page's stay there too), tasks (their value then, by the id)."""
     out: dict[Thing, str | None] = {("page", old): None for old in move["pages"]}
     out |= {("page", new): text for new, text in move["texts"].items()}
     out |= {("upload", name): value for name, value in move["uploads"].items()}
     out |= {("upload", task_file(move["from"], at["task"], at["file"])): None for name in move["uploads"] if (at := TASK_FILE.fullmatch(name))}
-    return out | ({("task", move["task"][0]): move["task"][1]} if move["task"] else {})
+    return out | {("task", task): value for task, value in move["tasks"].items()}
+
+
+def half(move: dict, there: dict[Thing, list[str]]) -> dict[Thing, str | None]:
+    """What a move of what lies there has made that stopped with its new copies
+    placed: a task then lies in both spaces, in the order look gives them."""
+    return {(kind, name): value if kind != "task" else "\n".join(sorted([*there[kind, name], value], key=task_space))
+            for (kind, name), value in gives(move).items() if value is not None}
+
+
+def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
+    """A git that only looks: it takes no lock and writes no index."""
+    return subprocess.run(["git", "-C", str(repo), "-c", "safe.directory=*", "-c", "core.quotepath=off", *args],
+                          capture_output=True, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"}, timeout=60)
 
 
 def blob(text: str | bytes) -> str:
@@ -246,6 +270,7 @@ class Allowed:
     values: set[str | None]     # what may be there, None: nothing
     unjudged: bool = False
     last: dict | None = None    # the mark that said so last
+    spaces: frozenset[str] = frozenset()    # a task's: those that must have a copy of it
 
 
 @dataclass
@@ -329,17 +354,11 @@ class Ledger:
         self.gave_up: list[tuple[int, str, GaveUp]] = []    # what the run's own starts say: the op it was said before, and the space
         self.sent = [log.at_line(m["begun"]) for m in marks]
         self.answered = [None if m["ended"] is None else log.at_line(m["ended"]) for m in marks]
-        # The pages a mark took to another space, by its number: the move, or
-        # the start that finished it. They weren't written over: O1 asks for
-        # their texts where they went.
-        self.away: dict[int, set[str]] = {}
-        cut = None
-        for i, mark in enumerate(marks):
-            move = mark.get("move") or (cut if mark["name"] == "start" else None)
-            if move:
-                self.away[i] = {name for kind, name, value in mark["did"] if kind == "page" and value is None and name in move["pages"]}
-            if mark.get("move") or mark["name"] == "start":
-                cut = mark["move"] if "move" in mark and mark["ended"] is None else None
+        # The pages a move took to another space, by its mark's number. They
+        # weren't written over: O1 asks for their texts where they went.
+        self.away: dict[int, set[str]] = {
+            i: {name for kind, name, value in mark["did"] if kind == "page" and value is None and name in mark["move"]["pages"]}
+            for i, mark in enumerate(marks) if "move" in mark}
 
     def time(self, at: int) -> float:
         """The moment of a cut before op at."""
@@ -365,40 +384,32 @@ class Ledger:
         """What each thing may hold after a cut at k. killed: after a kill
         there instead, which loses nothing: each mark says what was found,
         and ops.py has asked whether it may."""
-        out = {thing: Allowed(set(values)) for thing, values in self.base.items()}
+        out = {thing: Allowed(set(values), spaces=copies(values) if thing[0] == "task" else frozenset()) for thing, values in self.base.items()}
         now = self.time(k)
         spoken: set[int] = set()        # the groups asked for as a whole
-        truth: dict[Thing, str | None] = {thing: "\n".join(values) for thing, values in self.base.items()}
-        cut: dict[Thing, tuple[Allowed, str | None]] = {}   # a move's no start has settled yet: each thing as it was
         for i, mark in self.begun_by(k):
             if not killed and (group := self.group(i)) and (may := self.outcomes_at(i, k)):
                 if group.start not in spoken:
                     spoken.add(group.start)
                     self._of_several(out, group, may, k)
-                truth.update(((kind, name), value) for kind, name, value in mark["did"])
                 continue
-            if "move" in mark and not self.is_answered(i, k):
-                cut = {thing: (replace(a, values=set(a.values)), truth.get(thing))
-                       for thing in gives(mark["move"]) for a in [out.setdefault(thing, Allowed({None}))]}
             done = killed or self.is_answered(i, k)
             old = done and self.answered[i] is not None and self.time(self.answered[i]) < now - AGE
             for kind, name, value in mark["did"]:
                 a = out.setdefault((kind, name), Allowed({None}))
                 a.last = mark
-                truth[kind, name] = value
+                its = copies([value]) if kind == "task" else frozenset()
                 if done and (killed or old or mark["how"] not in HAND):
-                    a.values, a.unjudged = held(kind, value), False
+                    a.values, a.unjudged, a.spaces = held(kind, value), False, its
                 else:
                     a.values |= held(kind, value)
                     a.unjudged |= mark["how"] == PLACE
-            if "move" in mark and cut:
+                    a.spaces &= its
+            if "move" in mark and not done:
                 for thing, value in gives(mark["move"]).items():
-                    out[thing].values |= {value} | cut[thing][0].values
-                    out[thing].last = mark
-            elif mark["name"] == "start" and self.is_answered(i, k):
-                for thing, (was, held_then) in cut.items():
-                    out[thing] = was if truth.get(thing) == held_then else Allowed(held(thing[0], truth.get(thing)), False, mark)
-                cut = {}
+                    a = out.setdefault(thing, Allowed({None}))
+                    a.values.add(value)
+                    a.spaces, a.last = frozenset(), mark
             if done and mark["how"] == COMMIT:     # synced with the folder: what lay there
                 for name in self.committed(i):
                     if a := out.get(("page", name)):
@@ -417,24 +428,27 @@ class Ledger:
         if not (group := self.group(i)) or all(self.is_answered(n, k) for n in group):
             return []
         now = self.time(k)
+        halved = {n - group.start: self.marks[n].get("half", False) for n in group if "move" in self.marks[n] and self.is_answered(n, k)}
         sent = {n - group.start for n in group if self.sent[n] < k}
         sure = {n - group.start for n in group if self.is_answered(n, k) and not self.marks[n].get("refused")
                 and (self.marks[n]["how"] not in HAND or self.time(self.answered[n]) < now - AGE)}
         return [([self.marks[group.start + at] for at in o["of"]], {(kind, name): value for kind, name, value in o["did"]})
-                for o in self.marks[group.start]["outcomes"] if sure <= set(o["of"]) <= sent]
+                for o in self.marks[group.start]["outcomes"] if sure <= set(o["of"]) <= sent
+                and all((at in o.get("half", ())) == its for at, its in halved.items() if at in o["of"])]
 
     def _of_several(self, out: dict[Thing, Allowed], group: range, may: list, k: int) -> None:
         begun = [self.marks[n] for n in group if self.sent[n] < k]
         for thing in {thing for _, did in may for thing in did}:
             was = out.get(thing, Allowed({None}))
-            values, unjudged = set(), False
+            values, unjudged, its = set(), False, []
             for by, did in may:
                 values |= held(thing[0], did[thing]) if thing in did else was.values
+                its.append(was.spaces if thing not in did or thing[0] != "task" else copies([did[thing]]))
                 # The last to touch it in this order: what Zonewiki writes over an edit in place is whole.
                 touched = next((m for m in reversed(by) if any([*thing] == d[:2] for d in m["did"])), None)
                 unjudged |= touched["how"] == PLACE if touched else was.unjudged and thing not in did
             last = next((m for m in reversed(begun) if any([*thing] == d[:2] for d in m["did"])), begun[-1])
-            out[thing] = Allowed(values, unjudged, last)
+            out[thing] = Allowed(values, unjudged, last, frozenset.intersection(*its))
 
     def value(self, name: str, i: int, its: str = "page") -> str | None:
         """What the page (or its, another kind) held after mark i, with nothing

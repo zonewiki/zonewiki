@@ -56,7 +56,7 @@ def test_an_act_does_its_part_upon_what_the_others_left():
     assert {left for of, left in ends([append(), text("bob", "b")]) if len(of) == 2} == {"b", "b+"}
     assert {left for of, left in ends([append(), text("bob", None)]) if len(of) == 2} == {None}      # nothing to append to: no such order
     both = [after(BASE, o.did) for o in orders([move(), text("bob", "b")], BASE, [TOGETHER] * 2, set()) if len(o.of) == 2]
-    assert [(s.get(P), s.get(NEW)) for s in both] == [(["b"], ["old"]), (None, ["b"])]
+    assert [(s.get(P), s.get(NEW)) for s in both] == [(["b"], ["old"]), (["b"], ["old"]), (None, ["b"]), (["b"], ["b"])]      # the second of each: the move stopped
 
 
 def test_who_was_taken_out_writes_no_more():
@@ -292,35 +292,50 @@ def test_a_page_moved_beside_a_save_is_judged_as_a_whole(tmp_path):
     def ask(k, **there):
         lies = {**{t: v for t, v in BASE.items() if t != P}, **{{"old": P, "new": NEW}[name]: [value] for name, value in there.items()}}
         v = oracles.Verdict()
-        o4(ledger, k, tmp_path, lies, "", v, set())
+        o4(ledger, k, tmp_path, lies, v)
         return [f.lost for f in v.findings], [f.lost for f in oracles.o1(ledger, k, lies)]
 
     for right in ({"old": "old"}, {"new": "old"}, {"old": "b"}, {"new": "b"}, {"old": "b", "new": "old"}):
         assert ask(4, **right) == ([], []), right
-    assert ask(4) == (["page in neither space, no record"], [])
-    assert ask(4, old="old", new="old") == (["page in both spaces, no record"], [])
-    assert ask(4, old="b", new="b") == (["page in both spaces, no record"], [])
-    assert ask(5, old="b")[0] == ["no order of several writers, no record"]        # the move is answered, and p's text went with it
+    assert ask(4) == (["page in neither space"], [])
+    assert ask(4, old="old", new="old") == ask(4, old="b", new="b") == ([], [])       # stopped by the cut
+    assert ask(5, old="b")[0] == ["no order of several writers"]        # the move is answered, and p's text went with it
     assert ask(5, new="old")[0] == []
 
 
-def test_an_upload_that_came_over_before_the_move_was_undone_may_stay(tmp_path):
+def test_what_came_over_before_the_cut_may_stay(tmp_path):
     shown, up = "![x](/_assets/x.bin)", ("upload", "main/_assets/x.bin")
     base = {**BASE, P: [shown], up: ["1 a"]}
     over, over_text = ("upload", "dev/_assets/x.bin"), "![x](/spaces/dev/_assets/x.bin)"
     ledger = ledger_with([move(), text("bob", "b")], {**{t: v for t, v in base.items() if t != P}, NEW: [over_text], over: ["1 a"], P: ["b"]},
                          [(2, 5), (3, 7)], base=base)
-    for there, found in (({**base, over: ["1 a"]}, []), ({**base, NEW: [over_text]}, ["page in both spaces, no record", "page without its upload, no record"])):
+    for there, found in (({**base, over: ["1 a"]}, []), ({**base, NEW: [over_text]}, [])):
         v = oracles.Verdict()
-        o4(ledger, 4, tmp_path, there, "", v, set())
+        o4(ledger, 4, tmp_path, there, v)
         assert [f.lost for f in v.findings] == found
 
 
 def test_a_move_beside_a_stranger_is_judged_as_ever(tmp_path):
     ledger = ledger_with([move(), text("bob", "b", "main/q.md")], {**{t: v for t, v in BASE.items() if t != P}, NEW: ["old"], Q: ["b"]}, [(2, 5), (3, 7)])
     v = oracles.Verdict()
-    o4(ledger, 4, tmp_path, {**BASE, NEW: ["old"]}, "", v, set())
-    assert [f.lost for f in v.findings] == ["page in both spaces, no record"]
+    o4(ledger, 4, tmp_path, {Q: ["q"]}, v)
+    assert [f.lost for f in v.findings] == ["page in neither space"]
+
+
+class InBoth(Said):
+    def get_data(self, as_text):
+        return "Moved only in part: the page is at both main/p and dev/p."
+
+
+@pytest.mark.parametrize("beside, wrong", [(text("bob", "b"), ""), (text("bob", "b", "main/q.md"), "though nobody else changed")])
+def test_a_move_answered_as_stopped_left_both_copies(beside, wrong):
+    its = {**BASE, NEW: ["old"], **{thing: ["b"] for thing in beside.about if thing[0] == "page"}}
+    boxes = [{"begun": 1, "ended": 9, "got": InBoth(409)}, {"begun": 2, "ended": 8, "got": Said()}]
+    marks = write([move(), beside], boxes, BASE, its, set(), False, lambda r: r.status_code >= 400, "", ops.in_both)
+    stopped = next(m for m in marks if "move" in m)
+    assert stopped["half"] and [*P, None] not in stopped["did"] and wrong in stopped.get("wrong", "") and bool(wrong) == ("wrong" in stopped)
+    gone = write([move(), beside], boxes, BASE, {t: v for t, v in its.items() if t != P}, set(), False, lambda r: r.status_code >= 400, "", ops.in_both)
+    assert "no order of" in gone[0]["wrong"]
 
 
 # What must be kept of a text written over.
@@ -414,7 +429,7 @@ def test_writers_begin_together_and_the_lost_answer_of_one_takes_no_other(monkey
     lies, there, ticks = dict(BASE), [], itertools.count(1)
     monkeypatch.setattr(together, "look", lambda wiki: dict(lies))
     e = SimpleNamespace(rng=random.Random(1), wiki=None, there=dict(BASE), open=[], run=1, gone={}, went={}, opened=lambda name: ([], ""),
-                        refused=lambda r: False, s=SimpleNamespace(marks=[], length=lambda: next(ticks)))
+                        refused=lambda r: False, in_both=ops.in_both, s=SimpleNamespace(marks=[], length=lambda: next(ticks)))
 
     def asked(act, box, killed):
         there.append(1)
@@ -433,7 +448,7 @@ def test_a_page_a_move_took_away_can_be_restored_from_its_old_name(monkeypatch):
     lies, ticks = dict(BASE), itertools.count(1)
     monkeypatch.setattr(together, "look", lambda wiki: dict(lies))
     e = SimpleNamespace(rng=random.Random(1), wiki=None, there=dict(BASE), open=[], run=1, gone={"main/p": ({"x"}, True)}, went={}, opened=lambda name: ([], ""),
-                        refused=lambda r: False, s=SimpleNamespace(marks=[], length=lambda: next(ticks), said=lambda since=0: ""),
+                        refused=lambda r: False, in_both=ops.in_both, s=SimpleNamespace(marks=[], length=lambda: next(ticks), said=lambda since=0: ""),
                         asked=lambda act, box, killed: box.update(got=act()))
     acts = [move(), text("bob", "x", "main/q.md")]
 
@@ -450,7 +465,7 @@ def test_only_what_the_server_logs_meanwhile_says_that_a_save_is_written(monkeyp
     lies, log, both = dict(BASE), ["Zonewiki: é\n"], threading.Barrier(2)
     monkeypatch.setattr(together, "look", lambda wiki: dict(lies))
     e = SimpleNamespace(rng=random.Random(1), wiki=None, there=dict(BASE), open=[], run=1, gone={}, went={}, opened=lambda name: ([P[1]], ""),
-                        refused=lambda r: getattr(r, "status_code", 0) >= 400,
+                        refused=lambda r: getattr(r, "status_code", 0) >= 400, in_both=ops.in_both,
                         s=SimpleNamespace(marks=[], length=itertools.count(1).__next__, said=lambda since=0: "".join(log).encode()[since:].decode()))
     e.asked = lambda act, box, killed: box.update(got=act())
 

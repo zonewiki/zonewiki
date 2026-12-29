@@ -47,8 +47,8 @@ def test_a_later_start_that_changes_nothing_passes(repo):
 
 @pytest.mark.parametrize("path, change, lost", [
     ("main/p.md", "", "a file changed"), ("main/new.md", "x", "a file came"), ("main/q.md", None, "a file went"),
-    (".zone/spaces/dev", "members = bob\n", "a file changed"), (".zone/sequences/7/intent.json", None, "an open record went"),
-    (".zone/sequences/8/intent.json", "{}", "an open record came")])
+    (".zone/spaces/dev", "members = bob\n", "a file changed"), (".zone/sequences/7/intent.json", None, "a file went"),
+    (".zone/sequences/8/intent.json", "{}", "a file came")])
 def test_a_file_a_later_start_changed_is_found(repo, path, change, lost):
     for name in (".zone/spaces", ".zone/sequences/7", ".zone/sequences/8"):
         (repo.wiki / name).mkdir(parents=True)
@@ -130,31 +130,6 @@ def test_after_a_kill_the_next_boots_start_may_make_its_entry(asked, monkeypatch
     assert test_crash_asked.keys(run()) == found
 
 
-def test_o8_isnt_asked_beside_a_change_that_waits_and_is_beside_one_left_for_good(asked, monkeypatch):
-    its = made.record_in(asked.wiki, "dev/zz.md", "main/zz.md")
-    said = "O8: the spaces of a change across them that waits for a later start"
-    assert asked(log=WAITS).unasked[said] == 1
-    verdict = asked(log=made.LEFT)
-    assert said not in verdict.unasked and not verdict.mended
-    (its / "intent.json").write_text("")
-    assert "O8: a change across spaces waits for a later start, and which spaces it is of can't be read" in asked(log=WAITS).unasked
-
-
-WAITS = "A sequence 00ab isn't finished and removed: why\n"
-
-
-@pytest.mark.parametrize("name, found", [
-    ("dev/a.md", False), ("main/new.md", False), (".zone/sequences/00ab/part-1.json", False), (".zone/moves/00ab.json", False),     # the change's own
-    ("ops/a.md", True), (".zone/spaces/ops", True), (".zone/moves/00cd.json", True), (".zone/sequences/00cd/part-1.json", True)])
-def test_a_change_that_waits_takes_o8_from_its_own_spaces_alone(asked, monkeypatch, name, found):
-    made.record_in(asked.wiki, "dev/zz.md", "main/zz.md")
-    made.record_in(asked.wiki, "dev/yy.md", "main/yy.md", id="00cd")        # left for good
-    for folder in ("ops", ".zone/moves"):
-        (asked.wiki / folder).mkdir()
-    run, _ = spoiling(monkeypatch, asked, 2, lambda folder: (folder / name).write_text("changed"))
-    assert any(key.startswith("O8 the second start") for key in test_crash_asked.keys(run(log=WAITS + made.LEFT.replace("00ab", "00cd")))) == found
-
-
 def test_a_wiki_is_mended_only_where_nothing_is_wrong(asked):
     assert asked().mended
     assert not asked(shown=test_crash_asked.LEAKS).mended
@@ -203,14 +178,6 @@ def test_a_whole_commit_of_the_bases_line_given_up_is_found(asked, monkeypatch):
     monkeypatch.setattr(oracles, "judge", lambda *args: judge(*args, given={"dev": [mine]}))
     run, _ = spoiling(monkeypatch, asked, 1, lambda folder: subprocess.run(["git", "-C", str(dev), "reset", "-q", "--soft", "HEAD~1"], check=True))
     assert test_crash_asked.keys(run()) == ["O5 a whole commit given up"]
-
-
-def test_a_wiki_with_a_move_left_to_the_admin_is_no_base(asked):
-    made.record_in(asked.wiki, "dev/p.md", "main/p.md")
-    text = test_crash_asked.FILES["main/p.md"]
-    marks = (made.moved(None, [["page", "dev/p.md", text]], test_crash_asked.MOVE), ("start", "", 4, 5, []), ("save", VERSION, 6, 7, [["page", "dev/b.md", test_crash_asked.FILES["dev/b.md"]]]))
-    verdict = asked(*marks, change=lambda wiki: (wiki / "dev/p.md").write_text(text), log=made.LEFT, k=8)
-    assert verdict.met[limits.MOVE_LEFT] == 1 and test_crash_asked.keys(verdict) == [] and not verdict.mended
 
 
 def test_an_epochs_cuts_are_judged_with_the_lines_of_its_base(tmp_path, monkeypatch):
@@ -299,20 +266,11 @@ def test_one_with_something_wrong_is_no_base(onward):
     assert onward(mended=False)[0] is None and not onward.next.exists()
 
 
-def test_a_cut_move_is_finished_before_the_next_epoch(onward):
-    cut_move = made.spaces_ledger(made.moved(answered=7))
-    started = made.spaces_ledger(made.moved(None, []), ("start", "", 6, 8, []))
-    for ledger, k, more, settled in ((started, 7, {}, 1), (started, 9, {}, 0), (cut_move, 5, {}, 1), (cut_move, 8, {}, 0), (made.spaces_ledger(), 5, {"as_left": False}, 1)):
+def test_what_a_cut_move_left_needs_no_start_before_the_next_epoch(onward):
+    for more, settled in (({}, 0), ({"as_left": False}, 1)):
         oracles.Serving.starts.clear()
-        got, starts = onward(ledger, k, **more)
+        got, starts = onward(made.spaces_ledger(made.moved(None, [])), 5, **more)
         assert len(starts) == settled and (got["given"] == {}) == bool(settled)
-
-
-def test_a_change_left_open_is_finished_before_the_next_epoch(onward, monkeypatch):
-    left = onward.next.parent / "image-0"
-    made.record_in(left)
-    monkeypatch.setattr(oracles.Serving, "stop", lambda self: shutil.rmtree(onward.next / ".zone/sequences"))
-    assert onward()[0]["given"] == {} and len(oracles.Serving.starts) == 1
 
 
 def test_a_base_whose_own_start_fails_is_said(onward):
@@ -487,20 +445,6 @@ def test_o6_asks_for_a_save_the_base_brought_along(repo):
     assert ask(base=None) == [("append", "page uncommitted")]       # a deletion
     edit, commit = ("edit by hand", SAFE, 1, 2, [["page", A, "x"]]), ("commit by hand", PERSONS, 2, 3, [], {"sha": "x"})
     assert ask(VERSION, edit, commit, base=None) == [] and ask(VERSION, commit, base=None) == [("append", "page uncommitted")]
-
-
-def test_o6_asks_for_what_a_start_brought_over_in_a_move_a_kill_stopped(repo):
-    """Once it has answered; and an epoch later."""
-    repo.save("old", "a.md")
-    (repo.repo / "a.md").write_text("mine")
-    there, objects = look(repo.wiki), oracles.history(repo.repo).objects
-    finished = lambda answered: ("start", "", 2, answered, [["page", A, "mine"]])
-    ask = lambda ledger: [(f.op, f.lost) for f in oracles.o6(ledger, 9, repo.wiki, "main", {}, there, objects)]
-    ledger = chained_ledger(finished(3), base="old")
-    assert ask(ledger) == [("start", "page uncommitted")] and ask(chained_ledger(finished(None), base="old")) == []
-    later = made.spaces_ledger(base=there)
-    later.brought = ledger.hand_on(9, there, False, {"main": [A]}, {})
-    assert ask(later) == [("start", "page uncommitted")]
 
 
 def test_what_an_epoch_hands_on():
@@ -893,12 +837,12 @@ def test_a_kept_error_is_no_finding_and_is_in_the_summary(tmp_path, capsys):
     assert str(kept) in h.totals.summary(60) and h.totals.folders == {error["key"]: [str(kept)]}
 
 
-@pytest.mark.parametrize("broken", ["refused to start", "a record left open"])
+@pytest.mark.parametrize("broken", ["refused to start", "a record of a change across spaces"])
 def test_another_start_that_fails_is_a_finding_with_its_folder(tmp_path, monkeypatch, broken):
     def serving(folder, log):
         log.write_text("it broke")
         if broken != "refused to start":
-            made.record_in(folder)
+            (folder / ".zone/sequences/00ab").mkdir(parents=True)
         return SimpleNamespace(up=broken != "refused to start", late=False, took=0.1, stop=lambda: None)
 
     monkeypatch.setattr(oracles, "Serving", serving)

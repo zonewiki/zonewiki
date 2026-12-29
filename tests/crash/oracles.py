@@ -8,7 +8,7 @@ takes away what the others found.
 O1  a confirmed text, upload, task or deletion is on disk
 O2  so is, in the history, a text kept in a commit before a write over it
 O3  who may see and change what is as the member lists say (tests/crash/spaces.py)
-O4  a page or task moved between spaces is in one of them (the same)
+O4  a page or task moved between spaces is in one of them or in both (the same)
 O5  the history is whole again, at its newest whole commit, and takes saves
 O6  what was saved and has no commit is committed
 O7  the start serves
@@ -40,8 +40,8 @@ from tests.crash import again, limits, spaces as access
 from tests.crash.finding import Finding, folded
 from tests.crash.fsmodel import AGE
 from tests.crash.image import age_locks, locks, other_boot
-from tests.crash.ledger import DRAFT, HAND, OLDER, PERSONS, TASK_FILE, VERSION, Kept, Ledger, blob, kept_at, look, places, saved, short, space_of
-from tests.crash.ops import CLONES, HOST, TOKENS, GitFault, User, git, refused, set_up, uncommitted
+from tests.crash.ledger import DRAFT, HAND, OLDER, PERSONS, TASK_FILE, VERSION, Kept, Ledger, blob, copies, git, kept_at, look, places, saved, short, space_of
+from tests.crash.ops import CLONES, HOST, TOKENS, GitFault, User, refused, set_up, uncommitted
 from tests.crash.record import Recording
 from tests.crash.trace import HeldOut, held_out
 from tests.goserver import REPO, GoClient, _flags, _settings, binary, token_hash
@@ -57,7 +57,7 @@ SPEC = {
     "O2": 'dep "A history a power cut broke": never lost is one kept in a commit before a write over it',
     "O3": 'dep "Which writes are synced", the table: the spaces\' files are synced, as an old copy brings back a member taken off, a lowered role, '
           "an ended space",
-    "O4": 'spaces.md "What the space it left keeps": a move stopped anywhere is finished at the next start, or nothing happened, or its record is kept',
+    "O4": 'spaces.md "What the space it left keeps": what a move left goes only once what it gained is committed; no start finishes one or takes an original away',
     "O5": 'dep "A history a power cut broke": a whole history stays, a broken one goes back to its newest whole commit; lost are at most '
           "the entries of about the last half minute",
     "O6": 'dep "A history a power cut broke": what was saved and has no commit is committed, one commit a space',
@@ -315,10 +315,10 @@ def o1(ledger: Ledger, k: int, there: dict, killed: bool = False, folder: Path |
             out.append(Finding("O1", "none", f"{thing[0]} from nowhere", f"{thing[1]} is there, and no operation made it: {short(got)}"))
             continue
         # An edit in place spoils a text, never its name.
-        if got and a.unjudged or all(g in a.values for g in got) and (got or None in a.values) and (len(got) < 2 or len(a.values) > 1):
+        if got and a.unjudged or all(g in a.values for g in got) and (got or None in a.values) and (len(got) < 2 or len(a.values) > 1) and (not a.spaces or a.spaces <= copies(got)):
             continue
         op = a.last["name"] if a.last else "none"
-        how = "gone" if not got else "empty" if got == [""] else "back" if a.values == {None} else "twice" if len(got) > 1 else "other"
+        how = "gone" if not got else "gone from a space" if a.spaces and not a.spaces <= copies(got) else "empty" if got == [""] else "back" if a.values == {None} else "twice" if len(got) > 1 else "other"
         if how == "other" and thing[0] == "page":
             earlier = {v for m in ledger.marks for kind, name, v in m["did"] if (kind, name) == thing} | set(ledger.base.get(thing, []))
             how = "old" if got[0] in earlier else "cut"
@@ -542,22 +542,18 @@ def o6_one_entry(space: str, before: History, after: History, starts: int = 1, k
     return [Finding("O6", "none", "a second entry", f"{space}: {more} commits \"{REPAIRED}\" by {starts} start(s)")] if more > starts else []
 
 
-def o7_log(folder: Path, log: str, excused: set[str] = frozenset(), accepted: dict[str, str] | None = None, met: Counter | None = None) -> list[Finding]:
-    """excused: the open records O4 has spoken of; accepted: as
-    limits.record_waits has it, whose limits are counted in met."""
+def o7_log(folder: Path, log: str) -> list[Finding]:
+    """And no record of a change across spaces lies there: only a space's
+    deletion makes one, which no hunt asks for."""
     out = []
     for word in ("panic:", "fatal error:", "SIGSEGV"):
         if word in log:
             out.append(Finding("O7", "none", "panic", f"the server's log has {word!r}:\n" + log[log.index(word):][:3000]))
             break
     left = folder / ".zone" / "sequences"
-    whys: dict[str, list[str]] = {}
-    for its in sorted(p.name for p in left.iterdir() if p.name not in excused) if left.is_dir() else ():
-        if accepted and (limit := limits.record_waits(its, log, folder, accepted)):
-            met[limit] += 1
-            continue
-        whys.setdefault(access.why_open(its, log, folder), []).append(its)
-    return out + [Finding("O7", "none", f"a record left open: {why}", f"in .zone/sequences: {records}") for why, records in whys.items()]
+    if records := sorted(p.name for p in left.iterdir()) if left.is_dir() else []:
+        out.append(Finding("O7", "none", "a record of a change across spaces", f"in .zone/sequences: {records}"))
+    return out
 
 
 # The server.
@@ -684,7 +680,7 @@ def judge(folder: Path, ledger: Ledger, k: int, lines: dict[str, list], config: 
             _starts_again(ask, server, logs)
     v.log = _read(logs)
     with v.part("the log"):
-        v.findings += o7_log(folder, v.log, ask.excused, ask.accepted, v.met)
+        v.findings += o7_log(folder, v.log)
     if v.gone:
         if limits.last_half_minute(v.gone, all(f.oracle not in ("O1", "O2", "O4") for f in v.findings)):
             v.met[limits.LAST_HALF_MINUTE] += 1
@@ -692,7 +688,7 @@ def judge(folder: Path, ledger: Ledger, k: int, lines: dict[str, list], config: 
             v.findings.append(Finding("O5", "none", "old commits gone", f"commits are gone that were {max(v.gone):.0f} s old at the cut"))
     # A page left without its commit, with a text no mark has, or gone though its delete was refused, would be a finding to the next epoch, whose marks don't tell why.
     unlike = any(v.met[limit] for limit in (limits.EDIT_IN_SAVE, limits.REFUSED_TEXT, limits.REFUSED_RUNNING, limits.REFUSED_DELETE))
-    v.mended = not (v.findings or v.errors or v.dead or ask.left or ask.looks_again or unlike or access.records(folder))
+    v.mended = not (v.findings or v.errors or v.dead or ask.left or ask.looks_again or unlike)
     return v
 
 
@@ -727,22 +723,14 @@ def _starts_again(ask: "_Ask", server: Serving | None, logs: Path) -> None:
     if not server or v.dead or server.late:
         v.skip("O8", "the first start didn't serve to a clean stop")
         return
-    # Read by its last line for each: a change that waits is tried again by every start, as it should be.
-    waiting = [r for r in access.records(folder) if not access.why_open(r.id, _read(logs), folder).startswith("left: ")]
-    if any(r.broken for r in waiting):
-        v.skip("O8", "a change across spaces waits for a later start, and which spaces it is of can't be read")
-        return
-    if waiting:
-        v.skip("O8", "the spaces of a change across them that waits for a later start")
-    apart, ids = set().union(*(r.spaces for r in waiting)), {r.id for r in waiting}
-    was = again.left(folder, apart, ids)
+    was = again.left(folder)
     for which, may_commit in (("the second start", ask.looks_again), ("a start in the next boot", ask.looks_again | (set(spaces(folder)) if ask.killed else set()))):
         if which != "the second start":
             other_boot(folder)
         if not (server := _start(folder, logs, v)):
             return
         _stop(server, v)
-        now = again.left(folder, apart, ids)
+        now = again.left(folder)
         v.findings += again.o8(folder, was, now, which, may_commit, REPAIRED)
         was = now
 
@@ -807,7 +795,6 @@ class _Ask:
     left: set[str] = field(default_factory=set)     # the spaces whose history the start left broken
     accepted: dict[str, str] = field(default_factory=dict)  # those of them a limit was met for, and which
     looks_again: set[str] = field(default_factory=set)  # the spaces the start left to the next one
-    excused: set[str] = field(default_factory=set)  # the records left open that O4 has spoken of
 
     def all(self, server: Serving | None, begun: int = 0) -> None:
         """begun: where in the log this start begins."""
@@ -826,8 +813,8 @@ class _Ask:
         for space in spaces(self.folder):
             with v.part(f"the history of {space}"):
                 self.space(space, said, not texts)
-        with v.part("the moves"):       # after the histories: a move may wait for one left as it is
-            self.rights.twice = access.o4(self.ledger, self.k, self.folder, self.there, said, v, self.excused, self.accepted)
+        with v.part("the moves"):       # after the histories, which say what is in a version
+            access.o4(self.ledger, self.k, self.folder, self.there, v, self.left)
         with v.part("the pages served"):
             _served(server, self.rights, v)
         users, failed = {}, {}
@@ -1112,7 +1099,7 @@ def _served(server: Serving, rights: access.Rights, v: Verdict) -> None:
             v.findings.append(Finding("O7", "none", "a page not served" if status == 200 else "a page served that is gone",
                                       f"GET {path} was answered {r.status_code}, not {status}" + (f" with {' and '.join(holds)}" if holds else "")))
     r = server.client.get("/api/tasks", headers=HOST)
-    shown = {t["id"] for t in r.get_json()} if r.status_code == 200 else set()
+    shown = {t["id"].partition("@")[0] for t in r.get_json()} if r.status_code == 200 else set()
     tasks = {t: values for (kind, t), values in there.items() if kind == "task"}
     if missing := [t for t, values in tasks.items() if any(not json.loads(value)[2] for value in values if value[:1] == "[" and reads(access.task_space(value))) and t not in shown]:
         v.findings.append(Finding("O7", "none", "a task not served", f"/api/tasks ({r.status_code}) misses {missing}"))
@@ -1168,7 +1155,7 @@ def _saves_again(server: Serving, folder: Path, rights: access.Rights, left: set
 # the words that tell it. The first group is part of the kind.
 _WRONG = [(re.compile(how), kind) for how, kind in (
     (r"\bgot no answer: (\w+)", "no answer"), (r" was answered (5\d\d)", "answered"), (r" was refused \((\d+)\)", "refused"),
-    (r"\bno order of .* leaves what is there", "no order of several writers"), (r"the start left a stopped move half done: \[\('([^']*)'", "a stopped move half done"),
+    (r"\bno order of .* leaves what is there", "no order of several writers"), (r"the kill left the move wrong: \[\('([^']*)'", "a killed move:"),
     (r"the server didn't start", "no start"), (r"the idle server didn't exit in a minute", "no idle exit"), (r"server exited with (-?\d+)", "exited with"),
     (r"after [\w ]+: git status in ", "git can't read what it left"), (r"no question before the ", "no question"), (r"sign-in was answered (\d+)", "sign-in answered"),
     (r" and holds .*, which it had no part in", "changed what it had no part in"), (r" held .* and holds .*, not ", "left something else"),

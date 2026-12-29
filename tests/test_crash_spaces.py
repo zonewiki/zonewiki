@@ -5,6 +5,7 @@ and answers made by hand, each whole and spoilt; no server, no strace."""
 
 import hashlib
 import json
+import subprocess
 import random
 from types import SimpleNamespace
 
@@ -15,18 +16,18 @@ from tests.crash.fsmodel import AGE, FILE, FOLDER, Inode, Log
 from tests.crash.ledger import COMMIT, PERSONS, PLACE, SAFE, VERSION, Ledger, address, asked_as, beyond, carried, gives, kept_at, listed, listed_private, look, places, space_of, task_file
 from tests.crash.plants import PLANTS
 from tests.crash.putback import settings_put_back  # noqa: F401
-from tests.crash.spaces import Rights, o3_lists, o3_reads, o3_writes, o4, records, role
+from tests.crash.spaces import Rights, o3_lists, o3_reads, o3_writes, o4, role
 
 OLD, NEW = "main/a.md", "dev/a.md"
 TEXT = "# Page\n\nzqt-1-1.\n"
 UP, UPLOADED = "dev/_assets/x.bin", "3 abc"
-MOVE = {"from": "main", "to": "dev", "pages": {OLD: NEW}, "texts": {NEW: TEXT}, "uploads": {UP: UPLOADED}, "task": None}
+MOVE = {"from": "main", "to": "dev", "pages": {OLD: NEW}, "texts": {NEW: TEXT}, "uploads": {UP: UPLOADED}, "tasks": {}}
 WENT = [["page", OLD, None], ["page", NEW, TEXT], ["upload", UP, UPLOADED]]
 BEFORE = {("page", OLD): [TEXT]}
 AFTER = {("page", NEW): [TEXT], ("upload", UP): [UPLOADED]}
 BOTH = {**BEFORE, **AFTER}
 FROM, TO = json.dumps(["T", "", False, "l"]), json.dumps(["T", "", False, "dev/l"])
-TASK_MOVE = {"from": "main", "to": "dev", "pages": {}, "texts": {}, "uploads": {}, "task": ["t", TO]}
+TASK_MOVE = {"from": "main", "to": "dev", "pages": {}, "texts": {}, "uploads": {}, "tasks": {"t": TO}}
 
 
 def members(*entries, ended=False):
@@ -163,7 +164,8 @@ def test_one_who_may_read_must():
 @pytest.mark.parametrize("path", spaces.VIEWS)
 def test_a_secret_shown_in_a_view_is_found(path):
     leak = json.dumps([{"id": "x", "title": "zqt-1-7."}])
-    assert reads_wrong(taking_bob_out(), 4, "bob", wiki(WITHOUT_BOB), shown={path: leak}) == ["a removed member reads again: a text is shown"]
+    assert reads_wrong(taking_bob_out(), 4, "bob", wiki(WITHOUT_BOB), shown={path: leak}) == [
+        "a removed member reads again: a text is shown", *["a task by another name"] * (path == "/api/tasks")]
     assert reads_wrong(taking_bob_out(), 4, "carol", wiki(WITHOUT_BOB), shown={path: json.dumps([{"id": "t", "title": "zqt-1-7."}])}) == []
 
 
@@ -240,26 +242,6 @@ def test_each_space_a_name_or_a_text_leaked_of_has_its_own_finding(of_dev, shown
         assert "of ~/tester/journal," in by[True] and "of dev," in by[False] and [m for m in ("2 more",) if m in by[False]] == more
 
 
-@pytest.mark.parametrize("by_hand", [False, True])
-@pytest.mark.parametrize("settled, past, wrong", [
-    ([["upload", "main/_assets/x.bin", None], ["page", "main/w.md", None]], False, True),        # by the start, before anybody was served
-    ([["upload", "main/_assets/x.bin", None], ["page", "main/w.md", None]], True, False), ([], False, False)])
-def test_what_a_start_took_back_of_a_killed_move_never_lay_there(settled, past, wrong, by_hand):
-    """by_hand: a person wrote between the kill and that start. What only a
-    later start takes away was served before."""
-    there = wiki(WITHOUT_BOB)
-    move = {**MOVE, "from": "dev", "to": "main", "pages": {DEV_PAGE: "main/w.md"}, "texts": {"main/w.md": "zqt-1-7."}, "uploads": {CAME: "1 a"}}
-    ledger = spaces_ledger(moved(None, [["upload", CAME, "1 a"], ["page", "main/w.md", "zqt-1-7."]], move=move, sent=1),
-                           *[("edit by hand", PLACE, 2, 3, [["page", "main/p.md", "zqt-1-6."]])] * by_hand, ("start", "", 4, 5, settled),
-                           ("start", "", 6, 7, [] if settled else [["upload", CAME, None], ["page", "main/w.md", None]]), base=there)
-    rights = Rights(ledger, 8, ledger.allowed(8), there, lambda space: {"zqt-1-7."} if past and space == "main" else set(),
-                    files=lambda space: {CAME} if past and space == "main" else set())
-    for shown, what in (("added x.bin", "an upload's name"), ("zqt-1-7.", "a text")):
-        o3_reads("bob", serving(there, "bob", shown={"/changes": shown}), rights, {}, v := oracles.Verdict())
-        assert [f.lost for f in v.findings] == [f"one who was never a member reads again: {what} is shown"] * wrong
-        assert v.unasked.total() == (not wrong and "x.bin" in shown)
-
-
 @pytest.mark.parametrize("started", [False, True])
 def test_what_a_killed_move_left_was_served_only_once_a_start_had_answered(started):
     """A person wrote after the kill, and the cut is in the next start, or after it. A start before the kill served
@@ -272,14 +254,6 @@ def test_what_a_killed_move_left_was_served_only_once_a_start_had_answered(start
     for shown, what in (("added x.bin", "an upload's name"), ("zqt-1-7.", "a text")):
         o3_reads("bob", serving(there, "bob", shown={"/changes": shown}), Rights(ledger, k, ledger.allowed(k), there, of_dev({"zqt-1-7."}), files=of_dev({"dev/_assets/x.bin", CAME})), {}, v := oracles.Verdict())
         assert [f.lost for f in v.findings] == [f"one who was never a member reads again: {what} is shown"] * (not started)
-
-
-def test_what_a_killed_start_took_back_never_lay_there():
-    there = wiki(WITHOUT_BOB)
-    move = {**MOVE, "from": "dev", "to": "main", "pages": {}, "texts": {}, "uploads": {CAME: "1 a"}}
-    ledger = spaces_ledger(moved(None, [["upload", CAME, "1 a"]], move=move, sent=1), ("start", "", 2, None, [["upload", CAME, None]]),
-                           ("start", "", 4, 5, []), base=there)
-    assert reads_wrong(ledger, 6, "bob", there, shown={"/changes": "added x.bin"}) == ["one who was never a member reads again: an upload's name is shown"]
 
 
 def test_the_name_of_an_upload_known_only_as_a_moves_target_is_secret():
@@ -432,148 +406,98 @@ def test_a_move_cut_short_may_be_there_or_not_and_answered_must():
     assert o1(ledger, 4, AFTER) == [] and "page gone" in o1(ledger, 4, BEFORE) and "page back" in o1(ledger, 4, BOTH)
 
 
-@pytest.mark.parametrize("then, there, not_there", [(WENT, AFTER, BEFORE), ([], BEFORE, AFTER)])
-def test_the_start_after_a_killed_move_settles_it(then, there, not_there):
-    ledger = spaces_ledger(moved(None, []), ("start", "", 6, 8, then))
-    assert o1(ledger, 7, there) == o1(ledger, 7, not_there) == [] and o1(ledger, 8, there) == [] and o1(ledger, 8, not_there)
-
-
 def test_a_hand_edit_that_went_along_was_not_written_over():
     edit = ("edit by hand", SAFE, 1, 2, [["page", OLD, TEXT]])
     assert spaces_ledger(edit, moved(5, sent=3), base={}).kept(6, AFTER) == []
-    assert spaces_ledger(edit, moved(None, WENT[1:], sent=3), ("start", "", 6, 8, WENT[:1]), base={}).kept(9, AFTER) == []
+    assert spaces_ledger(edit, moved(None, WENT[1:], sent=3), ("start", "", 6, 8, []), base={}).kept(9, BOTH) == []
     assert len(spaces_ledger(edit, ("delete", VERSION, 3, 5, WENT[:1]), base={}).kept(6, {})) == 1
+
+
+def test_a_task_in_two_spaces_keeps_both_copies():
+    """Each is a task of its own: what was answered for one takes nothing of the other."""
+    there, more = {("task", "t"): [TO, FROM]}, FROM.replace("T", "later")
+    ledger = spaces_ledger(moved(None, [["task", "t", f"{TO}\n{FROM}"]], TASK_MOVE, sent=1), ("start", "", 2, 3, []),
+                           ("change task", VERSION, 4, 5, [["task", "t", f"{TO}\n{more}"]]), base={("task", "t"): [FROM]})
+    assert o1(ledger, 3, there) == o1(ledger, 3, {("task", "t"): [FROM]}) == o1(ledger, 3, {("task", "t"): [TO]}) == []
+    assert o1(ledger, 6, {("task", "t"): [TO, more]}) == [] and o1(ledger, 6, {("task", "t"): [more]}) == ["task gone from a space"]
+    deleted = spaces_ledger(("delete task", VERSION, 2, 4, [["task", "t", TO]]), base=there)
+    assert o1(deleted, 3, there) == o1(deleted, 3, {("task", "t"): [TO]}) == o1(deleted, 5, {("task", "t"): [TO]}) == []
+    assert o1(deleted, 3, {("task", "t"): [FROM]}) == ["task gone from a space"] and o1(deleted, 5, there) == ["task twice"]
+
+
+@pytest.mark.parametrize("did, answered, wrong", [
+    ([["task", "t", TO]], True, "which it had no part in"), ([["task", "t", FROM]], False, "which it had no part in"),
+    ([["page", OLD, None]], True, "which it had no part in"), ([], True, "")])
+def test_a_start_takes_neither_copy_away(did, answered, wrong):
+    said = beyond(did, {("task", "t"): [TO, FROM], ("page", OLD): [TEXT]}, {}, answered)
+    assert wrong in said and bool(said) == bool(wrong)
+    assert beyond([["task", "t", TO]], {("task", "t"): [TO, TO.replace("T", "older")]}, {}, True) == ""        # two files of one space: healed
 
 
 # O4.
 
-def asked(folder, there, k=3, log="", ledger=None):
-    v, excused = oracles.Verdict(), set()
-    o4(ledger or spaces_ledger(moved()), k, folder, there, log, v, excused)
-    return [f.lost for f in v.findings], dict(v.met), sum(v.unasked.values()), excused
+def asked(folder, there, k=3, ledger=None, left=()):
+    v = oracles.Verdict()
+    o4(ledger or spaces_ledger(moved()), k, folder, there, v, left)
+    return [f.lost for f in v.findings], sum(v.unasked.values())
 
 
-def test_a_page_is_in_one_space(tmp_path):
-    assert asked(tmp_path, BEFORE)[0] == asked(tmp_path, AFTER)[0] == []
-    assert asked(tmp_path, BOTH)[0] == ["page in both spaces, no record"]
-    assert asked(tmp_path, {})[0] == ["page in neither space, no record"]
-    assert asked(tmp_path, {("page", NEW): [TEXT]})[0] == ["page without its upload, no record"]
-    assert asked(tmp_path, {**BEFORE, ("upload", UP): [UPLOADED]})[0] == []       # what came over before the stop
+TWO = {**MOVE, "pages": {OLD: NEW, "main/b.md": "dev/b.md"}, "texts": {NEW: TEXT, "dev/b.md": "b"}, "uploads": {}}
+B_OLD, B_NEW = {("page", "main/b.md"): ["b"]}, {("page", "dev/b.md"): ["b"]}
+EARLY = "an original gone before all its move's copies were there"
 
 
-def test_a_folder_goes_whole(tmp_path):
-    move = {**MOVE, "pages": {OLD: NEW, "main/b.md": "dev/b.md"}, "texts": {NEW: TEXT, "dev/b.md": "b"}, "uploads": {}}
-    ledger = spaces_ledger(moved(move=move))
-    assert asked(tmp_path, {("page", NEW): [TEXT], ("page", "dev/b.md"): ["b"]}, ledger=ledger)[0] == []
-    assert asked(tmp_path, {("page", NEW): [TEXT], ("page", "main/b.md"): ["b"]}, ledger=ledger)[0] == ["folder half moved, no record"]
+@pytest.mark.parametrize("move, there, wrong", [
+    (MOVE, BEFORE, []), (MOVE, AFTER, []), (MOVE, BOTH, []), (MOVE, {**BEFORE, ("upload", UP): [UPLOADED]}, []),
+    (MOVE, {**BEFORE, ("page", NEW): [TEXT]}, []),                                     # the new copy in part, the original whole
+    (MOVE, {}, ["page in neither space"]), (MOVE, {("page", NEW): [TEXT]}, ["page without its upload"]),
+    (TWO, {**BEFORE, **B_NEW, ("page", NEW): [TEXT]}, []), (TWO, {**B_NEW, ("page", NEW): [TEXT]}, []),     # the originals going
+    (TWO, {**B_OLD, ("page", NEW): [TEXT]}, [EARLY]), (TWO, B_NEW, ["page in neither space"]),
+    (TASK_MOVE, {("task", "t"): [FROM]}, []), (TASK_MOVE, {("task", "t"): [TO]}, []), (TASK_MOVE, {("task", "t"): [TO, FROM]}, []),
+    (TASK_MOVE, {}, ["task in neither space"]),
+    ({**TASK_MOVE, "tasks": {"t": TO, "u": TO}}, {("task", "t"): [TO], ("task", "u"): [FROM]}, [EARLY])])
+def test_what_moves_is_whole_in_one_space_or_in_both(tmp_path, move, there, wrong):
+    base = {("page", OLD): [TEXT], **B_OLD, ("task", "t"): [FROM], ("task", "u"): [FROM]}
+    assert asked(tmp_path, there, ledger=spaces_ledger(moved(None, [], move), base=base))[0] == wrong
 
 
-@pytest.mark.parametrize("values, wrong", [([FROM], []), ([TO], []), ([FROM, TO], ["task in both spaces, no record"]), ([], ["task in neither space, no record"])])
-def test_a_task_is_in_one_space(tmp_path, values, wrong):
-    ledger = spaces_ledger(moved(did=[["task", "t", TO]], move=TASK_MOVE), base={("task", "t"): [FROM]})
-    assert asked(tmp_path, {("task", "t"): values} if values else {}, ledger=ledger)[0] == wrong
+@pytest.mark.parametrize("name, move, there", [
+    (NEW, {**MOVE, "uploads": {}}, {("page", NEW): [TEXT]}), ("dev/_tasks/lists/l/tasks.json", TASK_MOVE, {("task", "t"): [TO]})])
+def test_an_original_goes_only_once_its_new_copy_is_in_a_version(tmp_path, name, move, there):
+    ledger, git = spaces_ledger(moved(None, [], move), base={("page", OLD): [TEXT], ("task", "t"): [FROM]}), ("git", "-C", str(tmp_path / "dev"), "-c", "user.name=u", "-c", "user.email=u@example.com")
+    (tmp_path / name).parent.mkdir(parents=True)
+    (tmp_path / name).write_text(TEXT)
+    subprocess.run([*git, "init", "-q"], check=True)
+    lost = ["an original gone, its new copy in no version"]
+    assert asked(tmp_path, there, ledger=ledger) == (lost, 0) and asked(tmp_path, there, ledger=ledger, left={"dev"}) == ([], 1)
+    old = {("page", OLD): [TEXT]} if "page" in next(iter(there)) else {("task", "t"): [TO, FROM]}
+    assert asked(tmp_path, {**there, **old}, ledger=ledger) == ([], 0)      # both there: the copy may wait for its commit
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-qm", "x"], check=True)
+    assert asked(tmp_path, there, ledger=ledger) == ([], 0)
+    (tmp_path / name).write_text("another")
+    assert asked(tmp_path, there, ledger=ledger) == (lost, 0)
 
 
 def test_a_move_a_later_operation_changed_is_counted_not_passed(tmp_path):
     ledger = spaces_ledger(moved(), ("save", VERSION, 5, 6, [["page", NEW, "later"]]))
-    assert asked(tmp_path, BOTH, 7, ledger=ledger)[:3] == ([], {}, 1)
+    assert asked(tmp_path, {}, 7, ledger) == ([], 1)
     # Another move of the same page, not answered and so without a trace yet; it is asked for itself.
     on = {**MOVE, "from": "dev", "to": "ops", "pages": {NEW: "ops/a.md"}, "texts": {"ops/a.md": TEXT}, "uploads": {}}
-    assert asked(tmp_path, AFTER, 6, ledger=spaces_ledger(moved(), moved(None, [], on, sent=5)))[:3] == ([], {}, 1)
-    # A start that finished the move is its own end.
-    assert asked(tmp_path, BOTH, 9, ledger=spaces_ledger(moved(None, WENT[1:]), ("start", "", 6, 8, WENT[:1])))[0] == ["page in both spaces, no record"]
+    assert asked(tmp_path, {("page", NEW): [TEXT]}, 6, spaces_ledger(moved(), moved(None, [], on, sent=5))) == ([], 1)
 
 
-def test_after_the_start_a_killed_move_allows_nothing_more():
-    """The start that settled it settles it for good."""
-    save = ("save", VERSION, 9, 10, [["page", "main/z.md", "z"]])
-    ledger = spaces_ledger(moved(None, []), ("start", "", 5, 6, WENT), ("start", "", 7, 8, []), save)
-    z = {("page", "main/z.md"): ["z"]}
-    assert o1(ledger, 10, {**AFTER, **z}) == [] and "page gone" in o1(ledger, 10, {**BEFORE, **z})
-    # What the first start settled, a deletion after it, and a second start.
-    ledger = spaces_ledger(moved(None, []), ("start", "", 4, 5, []), ("delete", VERSION, 6, 7, WENT[:1]), ("start", "", 8, 9, []))
-    assert o1(ledger, 9, {}) == [] and ledger.allowed(9)["page", OLD].last["name"] == "delete"
+@pytest.mark.parametrize("user, ids, wrong", [
+    ("carol", ["t@main", "t@dev"], []), ("carol", ["t", "t"], ["a member doesn't read a task", "a task by another name", "task shown twice"]),
+    ("carol", ["t@main"], ["a member doesn't read a task"]), ("bob", ["t"], []),
+    ("bob", ["t@main"], ["a member doesn't read a task", "a task by another name"]),
+    ("bob", ["t", "t@dev"], ["one who was never a member reads again: a task"])])
+def test_two_tasks_of_one_id_are_shown_by_their_names(user, ids, wrong):
+    """carol sees both, bob the one in main alone: its name mustn't say that there is another."""
+    there = {("task", "t"): [TO, FROM], ("space", "main"): [MAIN], ("space", "dev"): [WITHOUT_BOB]}
+    ledger = spaces_ledger(base=there)
+    assert [f.lost for f in spaces._tasks(user, oracles.Counter(ids), Rights(ledger, 1, ledger.allowed(1), there))] == wrong
 
-
-def record_in(folder, *names, id="00ab"):
-    its = folder / ".zone/sequences" / id
-    its.mkdir(parents=True)
-    (its / "intent.json").write_text(json.dumps({"id": id, "parts": [{"store": "dev"}, {"store": "main"}]}))
-    for n, name in enumerate(names or (NEW, "a.md"), 1):
-        (its / f"part-{n}.json").write_text(json.dumps({"writes": [{"rel": name}]}))
-    return its
-
-
-def test_a_record_is_read_with_its_files_and_one_that_cannot_be_is_said(tmp_path):
-    its = record_in(tmp_path)
-    record, = records(tmp_path)
-    assert record.names == {NEW, OLD} and record.spaces == {"dev", "main"} and not record.broken
-    (its / "intent.json").write_text("")
-    assert records(tmp_path)[0].broken
-    assert asked(tmp_path, BOTH)[0] == ["page in both spaces, no record that can be read"]
-
-
-def test_a_record_of_a_task_is_known_by_its_lists_files(tmp_path):
-    record_in(tmp_path, "_tasks/lists/l/tasks.json", "_tasks/lists/l/closed.json")
-    ledger = spaces_ledger(moved(None, [], TASK_MOVE), base={("task", "t"): [FROM]})
-    found, _, _, excused = asked(tmp_path, {("task", "t"): [FROM, TO]}, ledger=ledger)
-    assert found == ["task in both spaces, its record left open: the log doesn't say"] and excused == {"00ab"}
-
-
-@pytest.mark.parametrize("line, why", [
-    ('isn\'t finished and removed: its part in the store "main" is in place, its commit can\'t be told (main: gitstore: git rev-parse HEAD failed (exit 1): ): nothing',
-     "isn't finished and removed: its part in the store S is in place, its commit can't be told (S: gitstore: git rev-parse HEAD failed (exit 1): ): nothing"),
-    ('isn\'t finished and removed: its first part in the store "dev" has 0 of its 1 files placed', "isn't finished and removed: its first part in the store S has none of its files placed"),
-    ('isn\'t finished and removed: its first part in the store "main" has 3 of its 3 files placed', "isn't finished and removed: its first part in the store S has all of its files placed"),
-    ('has its part in the store "main" left (dev/p7.md isn\'t as it was, never tried again), kept for an admin', "left: F isn't as it was")])
-def test_a_record_left_open_is_keyed_by_its_reason_alone(tmp_path, line, why):
-    for space in ("main", "dev"):
-        (tmp_path / space).mkdir()
-    record_in(tmp_path)
-    assert spaces.why_open("00ab", f"A sequence 00ab was\nZonewiki: A sequence 00ab {line}\nA sequence 00cd else", tmp_path) == why
-    assert [f.lost for f in oracles.o7_log(tmp_path, f"A sequence 00ab {line}")] == [f"a record left open: {why}"]
-
-
-def test_two_records_left_for_two_reasons_are_two_findings(tmp_path):
-    for its in ("00ab", "00cd", "00ef"):
-        record_in(tmp_path, id=its)
-    log = "A sequence 00ab isn't finished: one\nA sequence 00cd isn't finished: two\nA sequence 00ef isn't finished: one\n"
-    one, two = oracles.o7_log(tmp_path, log)
-    assert "00ab" in one.said and "00ef" in one.said and "00cd" in two.said and "00ab" not in two.said
-
-
-LEFT = 'A sequence 00ab has its part in the store "main" left (why, never tried again), kept for an admin'
-
-
-def test_a_move_left_to_the_admin_is_counted_only_within_its_words(tmp_path):
-    record_in(tmp_path)
-    for space in ("main", "dev"):
-        (tmp_path / space / ".git").mkdir(parents=True)
-    closed = {("space", "dev"): [members("tester:owns", ended=True)]}
-    left = ["page in both spaces, its record left open: left: why"]
-    assert asked(tmp_path, {**BOTH, **closed}, log=LEFT) == ([], {limits.MOVE_LEFT: 1}, 0, {"00ab"})
-    assert asked(tmp_path, {**BOTH, ("space", "dev"): [ALL]}, log=LEFT)[0] == left       # open, made, no save after
-    assert asked(tmp_path, {**BOTH, **closed}, log="")[0] == ["page in both spaces, its record left open: the log doesn't say"]      # the log doesn't name it
-    assert asked(tmp_path, {**BOTH, **closed, ("page", OLD): ["cut"]}, log=LEFT)[0] == left     # not whole
-    (tmp_path / "dev/.git").rmdir()
-    assert asked(tmp_path, BOTH, log=LEFT)[1] == {limits.MOVE_LEFT: 1}
-
-
-@pytest.mark.parametrize("values, met", [([FROM, TO], True), ([FROM.replace("T", "cut"), TO], False), ([FROM, TO.replace("T", "cut")], False)])
-def test_a_task_left_in_both_spaces_is_the_limits_only_with_both_copies_whole(tmp_path, values, met):
-    record_in(tmp_path, "_tasks/lists/l/tasks.json")
-    ledger = spaces_ledger(moved(None, [], TASK_MOVE), base={("task", "t"): [FROM]})      # and no .git: neither space is made
-    assert asked(tmp_path, {("task", "t"): values}, 3, LEFT, ledger)[1] == ({limits.MOVE_LEFT: 1} if met else {})
-
-
-@pytest.mark.parametrize("sent, met", [(9, True), (5, False)])
-def test_a_save_after_a_start_that_held_the_move_is_the_limits(tmp_path, sent, met):
-    record_in(tmp_path)
-    for space in ("main", "dev"):
-        (tmp_path / space / ".git").mkdir(parents=True)
-    save, start = ("save", VERSION, sent, sent + 1, [["page", "dev/z.md", "z"]]), ("start", "", 7, 8, [])
-    ledger = spaces_ledger(moved(None, []), *((start, save) if met else (save, start)))
-    assert bool(asked(tmp_path, BOTH, 11, LEFT, ledger)[1]) == met
 
 
 def test_a_page_cut_where_it_moved_to_is_found_though_edited_by_hand_before():
@@ -582,112 +506,6 @@ def test_a_page_cut_where_it_moved_to_is_found_though_edited_by_hand_before():
     assert o1(ledger, 10, {**AFTER, ("page", NEW): ["cut"]}) == ["page cut"]        # the move syncs what it found
 
 
-EDIT = ("edit by hand", PLACE, 1, 2, [["page", OLD, TEXT]], {"open": [OLD]})
-EDITED = {("page", OLD): ["before"], ("page", "main/b.md"): ["b"]}
-TWO = {**MOVE, "pages": {OLD: NEW, "main/b.md": "dev/b.md"}, "texts": {NEW: TEXT, "dev/b.md": "b"}, "uploads": {}}
-B_OLD, B_NEW = {("page", "main/b.md"): ["b"]}, {("page", "dev/b.md"): ["b"]}
-
-
-def test_an_old_copy_cut_and_left_is_found_though_edited_by_hand_before(tmp_path):
-    record_in(tmp_path)
-    for space in ("main", "dev"):
-        (tmp_path / space / ".git").mkdir(parents=True)
-    ledger = spaces_ledger(EDIT, moved(None, [], TWO, sent=3), base=EDITED)
-    for b_old in ({}, B_OLD):
-        found, met, _, _ = asked(tmp_path, {("page", OLD): ["cu"], ("page", NEW): [TEXT], **b_old, **B_NEW}, 5, LEFT, ledger)
-        assert [said.split(",")[0] for said in found] == ["page in both spaces"] * (1 + bool(b_old)) and met == {}
-
-
-# A move that waits for a history left as it is.
-
-WAITS = "isn't finished and removed: its "
-CANT_TELL = WAITS + 'part in the store "main" is in place, its commit can\'t be told (main: gitstore: git rev-parse HEAD failed (exit 1): ): nothing after it lands'
-FIRST = WAITS + 'first part in the store "main" has 3 of its 3 files placed, its commit can\'t be told: main: gitstore: git rev-parse HEAD failed (exit 1): '
-NO_INDEX = (WAITS + 'part in the store "main" didn\'t land: main: git ls-files for "Move the page main/a to another space\\n\\nZone-Move: 00ab" failed: '
-            "fatal: {folder}/main/.git/index: index file smaller than expected")
-OF_ANOTHER = NO_INDEX.replace("fatal: {folder}/main", "fatal: {folder}/dev")
-
-
-@pytest.mark.parametrize("line, accepted, met", [
-    (CANT_TELL, "main", True), (FIRST, "main", True), (NO_INDEX, "main", True),
-    (CANT_TELL, "dev", False), (FIRST, "", False), (NO_INDEX, "dev", False),            # another space's history
-    (OF_ANOTHER, "main", False), (NO_INDEX.replace("smaller than expected", "corrupt"), "main", False),      # another reason
-    (CANT_TELL.replace("gitstore: git rev-parse HEAD failed (exit 1): ", "permission denied"), "main", False),
-    (CANT_TELL + "\nA sequence 00ab isn't finished and removed: why", "main", False),    # what the log says last counts
-    ('has its part in the store "main" left (why, never tried again), kept for an admin', "main", False)])
-def test_a_record_that_waits_for_a_history_left_is_part_of_its_limit(tmp_path, line, accepted, met):
-    record_in(tmp_path)
-    for space in ("main", "dev"):
-        (tmp_path / space / ".git").mkdir(parents=True)
-    log, limit = f"A sequence 00ab {line.replace('{folder}', str(tmp_path))}\n", {accepted: limits.PERSONS_COMMIT} if accepted else {}
-    counted = oracles.Counter()
-    assert bool(oracles.o7_log(tmp_path, log, set(), limit, counted)) != met and counted == ({limits.PERSONS_COMMIT: 1} if met else {})
-
-    def of(there):
-        v = oracles.Verdict()
-        o4(spaces_ledger(moved(None, [])), 3, tmp_path, there, log, v, set(), limit)
-        return len(v.findings), dict(v.met)
-
-    assert of(BOTH) == ((0, {limits.PERSONS_COMMIT: 1}) if met else (1, {}))
-    assert of({**BOTH, ("page", OLD): ["cut"]})[0] == of({**BEFORE, ("page", NEW): [TEXT]})[0] - 1 == 1       # never a copy or an upload lost
-
-
-TWICE = {("task", "t"): [FROM, TO]}
-
-
-@pytest.mark.parametrize("line, there, met", [
-    (FIRST, TWICE, True), (CANT_TELL, TWICE, True),
-    (WAITS + "why", TWICE, False), ("", TWICE, False),                                          # left for another reason, or for none that is said
-    ('has its part in the store "main" left (why, never tried again), kept for an admin', TWICE, False),
-    (FIRST, {("task", "t"): [FROM, TO, TO]}, False), (FIRST, {("task", "t"): [TO, TO]}, False),   # not the old file and the new
-    (FIRST, {("task", "t"): [FROM, TO.replace("T", "cut")]}, False)])
-def test_a_task_shown_twice_is_the_limits_only_while_its_own_move_waits(tmp_path, line, there, met):
-    record_in(tmp_path, "_tasks/lists/l/tasks.json")
-    for space in ("main", "dev"):
-        (tmp_path / space / ".git").mkdir(parents=True)
-    ledger = spaces_ledger(moved(None, [], TASK_MOVE), base={("task", "t"): [FROM]})
-    twice = o4(ledger, 3, tmp_path, there, f"A sequence 00ab {line}", oracles.Verdict(), set(), {"main": limits.PERSONS_COMMIT})
-    assert twice == ({"t": limits.PERSONS_COMMIT} if met else {})
-
-
-def test_a_doubled_task_is_excused_by_its_own_name_to_who_reads_both():
-    there = {**TWICE, ("task", "u"): [FROM, TO], ("space", "main"): [MAIN], ("space", "dev"): [WITHOUT_BOB]}
-    ledger = spaces_ledger(base=there)
-
-    def asked(user, twice, **ids):
-        rights = Rights(ledger, 1, ledger.allowed(1), there, twice=twice)
-        found = spaces._tasks(user, oracles.Counter({"t": 1, "u": 1, **ids}), rights, v := oracles.Verdict())
-        return [f.said for f in found if f.lost == "task shown twice"], dict(v.met)
-
-    waits = {"t": limits.PERSONS_COMMIT}
-    assert asked("carol", waits, t=2) == ([], {limits.PERSONS_COMMIT: 1}) and asked("carol", waits) == ([], {})
-    for user, twice, ids in (("carol", {}, {"t": 2}), ("carol", waits, {"t": 3}), ("carol", waits, {"u": 2}), ("bob", waits, {"t": 2})):
-        said, met = asked(user, twice, **ids)
-        assert len(said) == 1 and met == {}
-    said, met = asked("carol", waits, t=2, u=2)
-    assert "'u'" in said[0] and "'t'" not in said[0] and met == {limits.PERSONS_COMMIT: 1}
-
-
-def test_every_record_of_a_move_must_wait_for_it(tmp_path):
-    for its in ("00ab", "00cd"):
-        record_in(tmp_path, id=its)
-    for space in ("main", "dev"):
-        (tmp_path / space / ".git").mkdir(parents=True)
-    log = f"A sequence 00ab {CANT_TELL}\nA sequence 00cd "
-    for other, found in ((CANT_TELL, 0), (WAITS + "why", 1)):
-        v = oracles.Verdict()
-        o4(spaces_ledger(moved(None, [])), 3, tmp_path, BOTH, log + other, v, set(), {"main": limits.PERSONS_COMMIT})
-        assert len(v.findings) == found
-
-
-def test_a_lost_upload_is_never_a_copy_left_whole(tmp_path):
-    record_in(tmp_path)
-    for space in ("main", "dev"):
-        (tmp_path / space / ".git").mkdir(parents=True)
-    closed = {("space", "dev"): [members("tester:owns", ended=True)]}
-    lost = {thing: value for thing, value in {**BOTH, **closed}.items() if thing[0] != "upload"}
-    found, met, _, _ = asked(tmp_path, lost, log=LEFT)
-    assert [said.split(",")[0] for said in found] == ["page in both spaces", "page without its upload"] and met == {}
 
 
 def test_a_text_a_cut_move_never_brought_over_stays_secret():
@@ -697,7 +515,7 @@ def test_a_text_a_cut_move_never_brought_over_stays_secret():
     assert reads_wrong(ledger, 3, "bob", there, shown=leak) == ["one who was never a member reads again: a text is shown"]
     came = {thing: value for thing, value in there.items() if thing != ("page", DEV_PAGE)} | {("page", "main/w.md"): ["zqt-1-7."]}
     assert reads_wrong(ledger, 3, "bob", came, shown=leak) == []
-    # Taken back by the start, and in the history of the space it was moved to.
+    # Not on the disk after the cut, and in the history of the space it was moved to.
     assert reads_wrong(ledger, 3, "bob", there, past=lambda space: {"zqt-1-7."} if space == "main" else set(), shown=leak) == []
 
 
@@ -712,32 +530,10 @@ def test_a_space_without_its_history_is_found(tmp_path):
     assert ask(5) == []
 
 
-def test_an_open_record_o4_spoke_of_is_not_found_twice(tmp_path):
-    record_in(tmp_path)
-    assert [f.lost for f in oracles.o7_log(tmp_path, "")] == ["a record left open: the log doesn't say"]
-    assert asked(tmp_path, BOTH)[3] == {"00ab"} and oracles.o7_log(tmp_path, "", {"00ab"}) == []
-    assert asked(tmp_path, AFTER)[3] == set()
-
-
 def test_what_the_log_says_of_a_space_held_by_an_open_move():
     assert oracles._held("git: what was saved in /w/dev before a power cut may not all be committed "
                          "(a change across spaces that reaches into it is still open): the next start looks again", oracles.Path("/w/dev"))
     assert not oracles._held("what was saved in /w/dev before a power cut may not all be committed (another reason)", oracles.Path("/w/dev"))
-
-
-@pytest.mark.parametrize("left, found, wrong", [(BOTH, AFTER, ""), (BEFORE, BEFORE, ""), (BOTH, BOTH, "half done"), (BOTH, {}, "half done"), (AFTER, BEFORE, "holds")])
-def test_the_start_after_a_killed_move_is_held_to_it(tmp_path, monkeypatch, left, found, wrong):
-    """What the kill left, and what the start makes of it."""
-    folder, lies = tmp_path, {}
-    monkeypatch.setattr(ops, "look", lambda wiki: dict(lies))
-    monkeypatch.setattr(ops, "all_uncommitted", lambda wiki: [])
-    plan = ops.Epoch(random.Random(1), "zqt-1")
-    plan.wiki, plan.there, plan.open, plan.cut, plan.stopped = folder, dict(left), [], MOVE, False
-    plan.s = SimpleNamespace(marks=[], length=lambda: 1, start=lambda: lies.update(found))
-    plan.start(False)
-    said = plan.s.marks[-1].get("wrong", "")
-    assert (wrong in said and bool(said)) if wrong else not said, said
-    assert plan.cut is None
 
 
 @pytest.mark.parametrize("gives, wrong", [(TEXT, ""), ("# Page\n\nolder\n", "holds"), (None, "doesn't hold")])
@@ -796,7 +592,7 @@ def test_a_task_that_moves_takes_its_files_along_and_leaves_none():
 
 @pytest.mark.parametrize("there, wrong", [
     ({("task", "t"): [TO], ("upload", FILE_IN): ["1 a"]}, []), ({("task", "t"): [FROM], ("upload", FILE_OUT): ["1 a"]}, []),
-    ({("task", "t"): [FROM], ("upload", FILE_OUT): ["1 a"], ("upload", FILE_IN): ["1 a"]}, []),       # the copies of a move undone stay
+    ({("task", "t"): [FROM], ("upload", FILE_OUT): ["1 a"], ("upload", FILE_IN): ["1 a"]}, []),       # the copies of a move that stopped stay
     ({("task", "t"): [TO], ("upload", FILE_OUT): ["1 a"]}, ["task without its file"]),
     ({("task", "t"): [TO], ("upload", FILE_IN): ["0 b"]}, ["task without its file"]), ({("task", "t"): [FROM]}, ["task without its file"])])
 def test_a_tasks_file_is_where_the_task_is(there, wrong):
@@ -821,14 +617,12 @@ def test_a_file_whose_task_is_elsewhere_or_gone_is_no_ones():
         assert "a task's file that is no one's is served" in reads_wrong(ledger, 5, "carol", there, shown={address: ""})
 
 
-def test_the_file_of_a_task_in_two_spaces_is_counted_and_still_refused():
+def test_the_file_of_a_task_in_two_spaces_is_read_by_who_sees_its_copy():
     there = wiki(WITHOUT_BOB, **{}) | IN_DEV | {("task", "t"): [FROM, TO]}
     rights = Rights(taking_bob_out(), 5, taking_bob_out().allowed(5), there)
-    v = oracles.Verdict()
-    spaces._task_files("carol", lambda path: (404, ""), rights, v)
-    assert not v.findings and v.unasked["O3: whether a member reads the file of a task in two spaces, whose move waits"] == 2
-    spaces._task_files("bob", lambda path: (200, ""), rights, v)
-    assert len(v.findings) == 2     # main, which bob reads, has the task and not the file
+    for user, status, wrong in (("carol", 200, 0), ("carol", 404, 2), ("bob", 404, 0), ("bob", 200, 2)):       # bob sees main's, which has no file
+        spaces._task_files(user, lambda path, status=status: (status, ""), rights, v := oracles.Verdict())
+        assert len(v.findings) == wrong, (user, status)
 
 
 # Private spaces.

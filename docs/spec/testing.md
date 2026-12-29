@@ -851,6 +851,8 @@ With a local pytest on a machine without it the test is skipped and says so; wit
 It needs 12 GB of available memory and 20 GB of disk to begin, and one runs at a time for a keep folder.
 It builds the server once, then lets go of the lock of Go's build cache (`scripts/gocache.sh`), so the cache can be trimmed while it runs; `plants` builds for each plant and holds it to its end.
 An epoch is a run or several of the server with drawn operations (`WEIGHTS` in `ops.py`) by up to three users and a person at the files, then its kill and 20 cuts judged; an epoch may begin on what a cut of the one before left.
+What crosses spaces in it: a page, a folder, a task with its uploads, several tasks at once, a list, a list's delete into another space's list, and a tag's rename.
+A kill in one of them is looked at as it left the disk, before any start (`stands`, `uncommitted_copy` in `spaces.py`), and the start after it may change nothing of it: both copies stay until an operation deletes one, each named `<id>@<space>` where a task is in two.
 It prints a line a minute and ends with a summary, also after SIGTERM. The exit code is 0 for nothing found, 1 for findings, 2 where the harness failed (over 1 % errors, no cut judged, or half the time spent waiting).
 What it finds lies in `~/.local/state/zonewiki-crash` (`ZONE_CRASH_KEEP` names another folder), three folders for each kind of finding.
 
@@ -868,7 +870,7 @@ What it finds lies in `~/.local/state/zonewiki-crash` (`ZONE_CRASH_KEEP` names a
 | O1 | A confirmed text, upload, task or deletion is on disk |
 | O2 | A text kept in a commit before a write over it is in the history |
 | O3 | Who may see and change what is as the member lists say |
-| O4 | A page or task moved between spaces is in one of them |
+| O4 | A page or task moved between spaces is in one of them, or whole in both, never in none; an original is gone only where every new copy is there and in a version |
 | O5 | The history is whole again, at its newest whole commit, and takes saves |
 | O6 | What was saved and has no commit is committed |
 | O7 | The start serves |
@@ -888,6 +890,7 @@ No limit is added or widened to silence a finding. The summary counts every limi
 #### Plants
 
 `./run.sh crash plants [NAME…]` proves that the hunt finds something: each plant (`plants.py`) is a fault put into the server's code while it is built (`go build -overlay`; the checkout stays as it is), hunted until a finding only that fault makes has come, 10 minutes at most.
+P7 is the one for moves: the original goes before the new copy is committed.
 All of them are run after a change to the model, the oracles or the operations. A plant not caught is a fault of the harness until shown otherwise.
 `tests/test_crash_judged.py` fails where the code a plant replaces has changed: give the plant its new place.
 

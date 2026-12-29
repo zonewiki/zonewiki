@@ -12,7 +12,8 @@ An act may be refused where another changes what it is about: a page or a task,
 or who may do what in a space. That another writes in the same space is no
 reason. No server
 is killed while a move runs beside others: a move cut by a kill is asked for
-alone, and beside others by the computed cuts."""
+alone, and beside others by the computed cuts. A move beside another who writes
+over what it brings or leaves stops, with both copies left (half), and says so."""
 
 import json
 import re
@@ -20,9 +21,9 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from itertools import permutations
+from itertools import combinations, permutations
 
-from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, SAFE, VERSION, WRITTEN, Thing, address, gives, look, moved, short, space_of
+from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, SAFE, VERSION, WRITTEN, Thing, address, gives, half, look, moved, short, space_of
 from tests.crash.spaces import ADMIN, READERS, role_in, task_space
 from tests.crash.trace import HarnessError
 
@@ -57,6 +58,7 @@ class Order:
     of: tuple[int, ...]
     steps: list[tuple[Did, dict]]
     did: Did                        # all of them together
+    half: tuple[int, ...] = ()      # the moves of them that stopped
 
 
 def after(state: State, did: Did) -> State:
@@ -78,15 +80,23 @@ def orders(acts: list[Act], before: State, spans: list[tuple[int, int | None]], 
         for of in permutations(able, size):
             if any(spans[b][1] is not None and spans[b][1] <= spans[a][0] for at, a in enumerate(of) for b in of[at + 1:]):
                 continue
-            state, steps = before, []
-            for n in of:
-                if (step := acts[n].step(state)) is None:
-                    break
-                steps.append(step)
-                state = after(state, step[0])
-            else:
-                out.append(Order(of, steps, changed(before, state)))
+            moves = [n for n in of if acts[n].name.startswith("move ")]
+            out += [order for size in range(len(moves) + 1) for halved in combinations(moves, size) if (order := _order(acts, before, of, halved))]
     return out
+
+
+def _order(acts: list[Act], before: State, of: tuple[int, ...], halved: tuple[int, ...]) -> Order | None:
+    state, steps = before, []
+    for n in of:
+        if (step := acts[n].step(state)) is None:
+            return None
+        if n in halved and "move" not in step[1]:
+            return None
+        if n in halved:
+            step = half(step[1]["move"], state), {**step[1], "half": True}
+        steps.append(step)
+        state = after(state, step[0])
+    return Order(of, steps, changed(before, state), halved)
 
 
 def run(e, acts: list[Act], kill: float | None) -> None:
@@ -122,7 +132,7 @@ def run(e, acts: list[Act], kill: float | None) -> None:
         e.s.settle()
     there = look(e.wiki)
     opened, fault = e.opened("several writers")
-    marks = write(acts, boxes, e.there, there, set(e.open) - set(opened), kill is not None, e.refused, e.s.said(logged))
+    marks = write(acts, boxes, e.there, there, set(e.open) - set(opened), kill is not None, e.refused, e.s.said(logged), e.in_both)
     if fault:
         marks[0]["wrong"] = "; ".join(filter(None, (marks[0].get("wrong"), fault)))
     for mark in marks:
@@ -140,7 +150,7 @@ def run(e, acts: list[Act], kill: float | None) -> None:
 
 
 def write(acts: list[Act], boxes: list[dict], before: State, there: State, settled: set[str], killed: bool, is_refused: Callable,
-          logged: str = "") -> list[dict]:
+          logged: str = "", in_both: Callable = lambda answer: False) -> list[dict]:
     """The marks of the acts, in an order that explains what lies there. boxes:
     each act's begun, ended, got (its answer) or lost; settled: the files that
     lay uncommitted before and don't now; logged: what the server logged
@@ -148,6 +158,8 @@ def write(acts: list[Act], boxes: list[dict], before: State, there: State, settl
     wrong: dict[int, str] = {}
     written = uncommitted_beside(acts, boxes, logged)
     refused = {n for n, box in enumerate(boxes) if "got" in box and is_refused(box["got"])} - written
+    halved = {n for n in refused if in_both(boxes[n]["got"])}
+    refused -= halved
     for n, (act, box) in enumerate(zip(acts, boxes)):
         status = getattr(box.get("got"), "status_code", 0)
         if act.makes:
@@ -157,14 +169,14 @@ def write(acts: list[Act], boxes: list[dict], before: State, there: State, settl
             wrong[n] = (f"{act.name} by {act.user} got no answer: {type(box['lost']).__name__}: {box['lost']}"[:1500])
         elif status >= 500 and n not in written:
             wrong[n] = (f"{act.name} by {act.user} was answered {status}: {box['got'].get_data(as_text=True)[:500]}")
-        elif n in refused and not any(meets(act, other, status) for other in acts if other is not act):
+        elif n in refused | halved and not any(meets(act, other, status) for other in acts if other is not act):
             wrong[n] = (f"{act.name} by {act.user} was refused ({status}), though nobody else changed what it is about: "
                         f"{sorted(act.about)}: {box['got'].get_data(as_text=True)[:300] if status else 'git'}")
     all_orders = orders(acts, before, [(box["begun"], box.get("ended")) for box in boxes], refused)
     answered = {n for n, box in enumerate(boxes) if box.get("ended") is not None} - refused
     did = changed(before, there)
     # The one with the fewest: an act cut by the kill that left nothing did nothing.
-    seen = next((o for o in all_orders if answered <= set(o.of) and o.did == did), None)
+    seen = next((o for o in all_orders if answered <= set(o.of) and halved == answered & set(o.half) and o.did == did), None)
     if not seen:
         none = ("no order of " + ", ".join(f"{act.name} by {act.user} ({'refused' if n in refused else 'answered' if n in answered else 'no answer'})"
                                                 for n, act in enumerate(acts)) + " leaves what is there: " +
@@ -182,7 +194,7 @@ def write(acts: list[Act], boxes: list[dict], before: State, there: State, settl
     marks = []
     for n in rest:
         act, box, (its, more) = acts[n], boxes[n], steps.get(n, ({}, {}))
-        mark = {"name": act.name, "how": WRITTEN if n in written else act.how, "user": act.user, "begun": box["begun"], "ended": box.get("ended"),
+        mark = {"name": act.name, "how": WRITTEN if n in written | halved else act.how, "user": act.user, "begun": box["begun"], "ended": box.get("ended"),
                 "did": [[*thing, value] for thing, value in its.items()], "group": {"at": place[n], "size": len(acts)}, **act.more, **more,
                 "committed": []}
         if n in wrong:
@@ -197,7 +209,8 @@ def write(acts: list[Act], boxes: list[dict], before: State, there: State, settl
         elif act.how == COMMIT:
             mark["committed"] = sorted(settled - wrote - persons)
         marks.append(mark)
-    marks[0]["outcomes"] = [{"of": [place[n] for n in o.of], "did": [[*thing, value] for thing, value in o.did.items()]} for o in all_orders]
+    marks[0]["outcomes"] = [{"of": [place[n] for n in o.of], "did": [[*thing, value] for thing, value in o.did.items()], "half": [place[n] for n in o.half]}
+                            for o in all_orders]
     return marks
 
 

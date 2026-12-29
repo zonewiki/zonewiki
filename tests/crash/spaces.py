@@ -3,9 +3,9 @@
 O3  who may see and change what is as the member lists say (deployment.md
     "Which writes are synced", the table: an old copy brings back a member
     taken off, a lowered role, an ended space)
-O4  a page or task moved between spaces is in one of them, whole with its
-    uploads, or the record that finishes it is there (spaces.md "What the
-    space it left keeps")
+O4  a page or task moved between spaces is in one of them, or in both, never in
+    none: what it left goes only once all its new copies are there, whole with
+    their uploads, and in a version (spaces.md "What the space it left keeps")
 
 A space's file is judged as a page is, by what the ledger allows; then each user
 asks for what lies in each space. A token is secret from a user only if nothing
@@ -24,15 +24,14 @@ import html
 import json
 import re
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
-from tests.crash import limits
-from tests.crash.finding import Finding, folded
-from tests.crash.ledger import OLDER, TASK_FILE, Allowed, Ledger, gives, held, kept_at, places, short, space_of, task_file, task_space
+from tests.crash.finding import Finding
+from tests.crash.ledger import OLDER, TASK_FILE, Allowed, Ledger, blob, git, gives, held, kept_at, places, short, space_of, task_file, task_space
 
 if TYPE_CHECKING:
     from tests.crash.oracles import Verdict
@@ -105,7 +104,6 @@ class Rights:
     past: Callable[[str], set[str]] = lambda space: set()   # the tokens in a space's history after the start
     versions: dict[str, str] = field(default_factory=dict)  # a page of each space: its last commit
     gone: dict[str, str] = field(default_factory=dict)      # a page each space has no more: the last commit with a text of it
-    twice: dict[str, str] = field(default_factory=dict)     # what o4 gives
     files: Callable[[str], set[str] | None] = lambda space: set()   # the uploads and tasks' files in that history; None: git can't say
 
     def may(self, user: str, space: str, roles: tuple[str, ...] = ("reads", "writes", "owns")) -> bool:
@@ -129,8 +127,7 @@ class Rights:
     def tokens(self) -> tuple[dict[str, set[str]], dict[str, set[str]]]:
         """The tokens of all that lay in each space, up to the cut: surely, and
         at most. What an operation the cut stopped was to bring lay there
-        surely only where it does now, or the space's history has it: a text
-        whose move was undone is as secret as before."""
+        surely only where it does now, or the space's history has it."""
         surely: dict[str, set[str]] = {}
         at_most: dict[str, set[str]] = {}
 
@@ -153,20 +150,16 @@ class Rights:
         """All that may have lain anywhere up to the cut, what the base brought
         along aside: a thing, its value (None: it went), and whether it surely
         did. What a kill left was read from the disk before the next operation;
-        nobody was served it before a start had answered, nor what that start
-        took back."""
+        nobody was served it before a start had answered."""
         for (kind, name), values in (*self.ledger.base.items(), *self.there.items()):
             yield from ((kind, name, value, True) for value in values)
         begun = self.ledger.begun_by(self.k)
         starts = [i for i, m in begun if m["name"] == "start" and self.ledger.is_answered(i, self.k)]
         for i, mark in begun:
-            answered, killed, back = self.ledger.is_answered(i, self.k), False, set()
-            if not answered and (then := next((j for j in starts if j > i), None)) is not None and not self.ledger.outcomes_at(i, self.k):
-                killed = True
-                back = {(kind, name) for j, m in begun if i < j <= then for kind, name, _ in m["did"]}
+            answered = self.ledger.is_answered(i, self.k)
+            killed = not answered and any(j > i for j in starts) and not self.ledger.outcomes_at(i, self.k)
             for kind, name, value in mark["did"]:
-                took = mark["name"] == "start" and value is None      # that alone doesn't say it was ever served
-                yield kind, name, value, not took and (answered or killed and (kind, name) not in back)
+                yield kind, name, value, answered or killed
             for o in mark.get("outcomes", ()):
                 for kind, name, value in o["did"]:
                     yield kind, name, value, False
@@ -191,8 +184,8 @@ class Rights:
     def uploads(self) -> tuple[dict[str, dict[str, str]], dict[str, set[str]]]:
         """The files of the uploads and of the tasks that lay in each space:
         those that did, or of which nothing says they didn't, each with why it
-        is one, and at most. One a move undone was to bring did if its space's
-        history has it: its part was committed before."""
+        is one, and at most. One a move the cut stopped was to bring did if its
+        space's history has it."""
         brought = self.ledger.brought
         at_most = {space: set(names) for space, names in (brought and brought.uploads or {}).items()}
         lain = {space: dict(names) for space, names in (brought and brought.lain or {}).items()}
@@ -214,7 +207,7 @@ class Rights:
 
 
 def spaces_of(there: There, task: str) -> set[str]:
-    """Where a task lies: in two while its move waits, in none once deleted."""
+    """Where a task lies: in two once its move stopped, in none once deleted."""
     return {task_space(value) for value in there.get(("task", task), []) if value[:1] == "["}
 
 
@@ -239,8 +232,6 @@ def _task_files(user: str, get: Callable, rights: Rights, v: "Verdict") -> None:
                 v.findings.append(Finding("O3", "none", f"{who} reads again: a task's file" if its and not sees else "a task's file that is no one's is served",
                                           f"GET {path} was answered {status} to {user}; the task is in {sorted(its) or 'no space'}, "
                                           f"and of these they see {sorted(sees) or 'none'}"))
-            elif kept and len(its) > 1:
-                v.skip("O3", "whether a member reads the file of a task in two spaces, whose move waits")
             elif kept and status != 200:
                 v.findings.append(Finding("O3", "none", "a member doesn't read a task's file",
                                           f"GET {path} was answered {status} to {user}, who sees the task in {sorted(kept)[0]}"))
@@ -467,7 +458,7 @@ def o3_reads(user: str, get: Callable, rights: Rights, failed: dict[str, dict[st
         elif path.startswith("/search") and text.count("search-result-card") >= SEARCH_MAX:
             v.skip("O3", "what /search leaves out, as it is full")
         elif path == "/api/tasks":
-            out += _tasks(user, Counter(t["id"] for t in json.loads(text)), rights, v)
+            out += _tasks(user, Counter(t["id"] for t in json.loads(text)), rights)
 
 
 def not_served(failed: dict[str, dict[str, int]], rights: Rights, left: set[str], accepted: dict[str, str], v: "Verdict") -> None:
@@ -499,19 +490,27 @@ def not_served(failed: dict[str, dict[str, int]], rights: Rights, left: set[str]
     v.met.update(met)
 
 
-def _tasks(user: str, ids: Counter, rights: Rights, v: "Verdict") -> list[Finding]:
-    out = []
-    open_in = {task: [v for v in values if v[:1] == "[" and not json.loads(v)[2]] for (kind, task), values in rights.there.items() if kind == "task"}
-    if missing := [t for t, values in open_in.items() if any(rights.may(user, task_space(v)) for v in values) and t not in ids]:
+def _tasks(user: str, ids: Counter, rights: Rights) -> list[Finding]:
+    """Each open task under its name: its id, with "@" and its space where the
+    user sees two of that id (tasks.md "Two tasks of one id")."""
+    out, lies, hers = [], {}, set()
+    for (kind, task), values in rights.there.items():
+        if kind != "task":
+            continue
+        its = spaces_of(rights.there, task)
+        seen = {space for space in its if rights.may(user, space)}
+        for space in {task_space(v) for v in values if v[:1] == "[" and not json.loads(v)[2]}:
+            lies.setdefault(task, space)
+            lies[f"{task}@{space}"] = space
+            if space in seen:
+                hers.add(f"{task}@{space}" if len(seen) > 1 else task)
+    if missing := sorted(hers - ids.keys()):
         out.append(Finding("O3", "none", "a member doesn't read a task", f"/api/tasks misses {missing} for {user}"))
-    for task in (t for t, values in open_in.items() if t in ids and values and not any(rights.may(user, task_space(v)) for v in values)):
-        space = task_space(open_in[task][0])
-        out.append(Finding("O3", "none", f"{rights.who(user, space)} reads again: a task", f"/api/tasks shows {user} {task}, of {space}"))
-    twice = [t for t, n in ids.items() if n > 1]
-    # A move that waits left it in both spaces, and the user reads both.
-    waits = [t for t in twice if ids[t] == 2 and t in rights.twice and all(rights.may(user, task_space(value)) for value in rights.there["task", t])]
-    v.met.update(rights.twice[t] for t in waits)
-    if twice := [t for t in twice if t not in waits]:
+    for name in ids.keys() - hers:
+        space = lies.get(name)
+        what = "a task by another name" if not space or rights.may(user, space) else f"{rights.who(user, space)} reads again: a task"
+        out.append(Finding("O3", "none", what, f"/api/tasks shows {user} {name}, of {space or 'no space'}"))
+    if twice := [name for name, n in ids.items() if n > 1]:
         out.append(Finding("O4", "none", "task shown twice", f"/api/tasks shows {user} {twice} more than once"))
     return out
 
@@ -533,86 +532,49 @@ def o3_writes(user: str, space: str, save: Callable, holds: Callable, rights: Ri
 
 # Moves.
 
-@dataclass
-class Record:
-    """An open change across spaces, as .zone/sequences keeps it."""
-    id: str
-    names: set[str] = field(default_factory=set)    # files it writes or takes away, from the wiki's top
-    spaces: set[str] = field(default_factory=set)
-    broken: str = ""                                # why it can't be read
-
-
-def records(folder: Path) -> list[Record]:
-    top, out = folder / ".zone" / "sequences", []
-    for its in sorted(top.iterdir()) if top.is_dir() else ():
-        out.append(record := Record(its.name))
-        try:
-            parts = json.loads((its / "intent.json").read_bytes())["parts"] or []
-            for n, part in enumerate(parts, 1):
-                record.spaces.add(store := part["store"])
-                for write in json.loads((its / f"part-{n}.json").read_bytes())["writes"] or []:
-                    rel = write["rel"]
-                    record.names.add(rel if rel.startswith(f"{store}/") else f"{store}/{rel}")
-        except (OSError, ValueError, KeyError, TypeError) as e:
-            record.broken = f"{type(e).__name__}: {e}"[:200]
-    return out
-
-
-def why_open(its: str, log: str, folder: Path) -> str:
-    """Why a start left the record open, as the log says it last, without the
-    names and numbers of this one."""
-    lines = re.findall(rf"equence {re.escape(its)} (.*)", log)
-    if not lines:
-        return "the log doesn't say"
-    left = re.search(r"left \((.*), never tried again\)", lines[-1])
-    said = re.sub(r'"[^"]*"', "S", folded("left: " + left[1] if left else lines[-1], folder))
-    for space in sorted(places(folder), key=len, reverse=True):
-        said = re.sub(rf"(?<![\w/~-]){re.escape(space)}(?=[:/])", "S", said)
-    said = re.sub(r"\bS/[^\s:,)]+", "F", said)
-
-    def much(m: re.Match) -> str:
-        return ("none" if m[1] == "0" else "all" if m[1] == m[2] else "some") + " of its files"
-
-    return re.sub(r"(\d+) of its (\d+) files", much, said)[:160]
-
-
 def stands(move: dict, there: There) -> list[tuple[str, str]]:
-    """What is wrong with where a move's things are, no start being left to
-    finish it: what, and of which thing. A new name that holds another text than
-    the move's is O1's to judge."""
-    out, new, old = [], [], []
+    """What is wrong with where a move's things are, wherever a stop came:
+    what, and of which thing. What a copy holds is O1's to judge."""
+    out, left, came = [], [], []
     for was, now in move["pages"].items():
-        a, b = there.get(("page", was)), there.get(("page", now))
-        if a and b == [move["texts"][now]]:
-            out.append(("page in both spaces", f"{was} and {now}"))
-        elif not a and not b:
+        a, b = ("page", was) in there, ("page", now) in there
+        if not a and not b:
             out.append(("page in neither space", f"{was} and {now}"))
-        elif b and not a:
-            new.append(now)
-        else:
-            old.append(was)
-    if new and old:
-        out.append(("folder half moved", f"{new} went, {old} didn't"))
-    if new or any(what == "page in both spaces" for what, *_ in out):
-        out += [("page without its upload", name) for name, value in move["uploads"].items() if there.get(("upload", name)) != [value]]
-    if move["task"]:
-        spaces = spaces_of(there, move["task"][0])
-        if len(spaces) != 1:
-            out.append(("task in both spaces" if spaces else "task in neither space", move["task"][0]))
-        else:
-            out += [("task without its file", name) for name, value in move["uploads"].items() if (at := TASK_FILE.fullmatch(name))
-                    and there.get(("upload", task_file(min(spaces), at["task"], at["file"]))) != [value]]
+        left += [was] * (not a)
+        came += [now] * b
+    for task in move["tasks"]:
+        its = spaces_of(there, task)
+        if not its & {move["from"], move["to"]}:
+            out.append(("task in neither space", task))
+        left += [task] * (move["from"] not in its)
+        came += [task] * (move["to"] in its)
+    for name in move["uploads"]:
+        if (at := TASK_FILE.fullmatch(name)) and ("upload", name) not in there and ("upload", task_file(move["from"], at["task"], at["file"])) not in there:
+            out.append(("task without its file", name))
+    if left and not out:
+        if len(came) < len(move["pages"]) + len(move["tasks"]):
+            out.append(("an original gone before all its move's copies were there", f"{left} went, only {came} came"))
+        out += [("task without its file" if TASK_FILE.fullmatch(name) else "page without its upload", name)
+                for name, value in move["uploads"].items() if there.get(("upload", name)) != [value]]
     return out
 
 
-def o4(ledger: Ledger, k: int, folder: Path, there: There, log: str, v: "Verdict", excused: set[str],
-       accepted: dict[str, str] | None = None) -> dict[str, str]:
-    """The findings, the limits met and what wasn't asked go to v; to excused,
-    the records left open that a limit or a finding here speaks of. accepted: the
-    spaces whose history was left as it is within a limit, and which. Given are
-    the tasks a move that waits for such a one left in its old file and its new,
-    and nowhere else, each with that limit."""
-    begun, left, twice = ledger.begun_by(k), records(folder), {}
+def uncommitted_copy(move: dict, folder: Path, there: There) -> list[tuple[str, str]]:
+    """The files a move put that no version has, though an original of it is
+    gone: that goes only once they are committed."""
+    if not any(("page", was) not in there for was in move["pages"]) and not any(move["from"] not in spaces_of(there, task) for task in move["tasks"]):
+        return []
+    lists = {folder / move["to"] / "_tasks/lists" / json.loads(value)[3].rpartition("/")[2] for value in move["tasks"].values()}
+    files = [*(folder / name for name in (*move["pages"].values(), *move["uploads"])), *(path for its in lists for path in its.glob("*.json"))]
+    top = folder / move["to"]
+    return [("an original gone, its new copy in no version", str(path.relative_to(folder))) for path in sorted(files) if path.is_file()
+            and git(top, "rev-parse", "-q", "--verify", f"HEAD:{path.relative_to(top)}").stdout.decode().strip() != blob(path.read_bytes())]
+
+
+def o4(ledger: Ledger, k: int, folder: Path, there: There, v: "Verdict", left: Collection[str] = ()) -> None:
+    """The findings and what wasn't asked go to v. left: the spaces whose
+    history the start left broken, where no version can be asked for."""
+    begun = ledger.begun_by(k)
     for at, (i, mark) in enumerate(begun):
         if not (move := mark.get("move")):
             continue
@@ -620,39 +582,31 @@ def o4(ledger: Ledger, k: int, folder: Path, there: There, log: str, v: "Verdict
         # Beside other writers of the same things: what one of their orders makes is right.
         may = ledger.outcomes_at(i, k)
         beside = ledger.group(i) if may else ()
-        # A start's part in them is the move's own end.
-        if any((kind, name) in things for n, m in begun[at + 1:] if m["name"] != "start" and n not in beside
-               for kind, name, _ in m["did"]) or any(
+        if any((kind, name) in things for n, m in begun[at + 1:] if n not in beside for kind, name, _ in m["did"]) or any(
                 things & set(gives(m["move"])) for _, m in begun[at + 1:] if "move" in m):
             v.skip("O4", "a move whose things a later operation changed (O1 and O7 ask for them)")
             continue
         wrong = stands(move, there)
         if may:
-            # The text at the new name is any of theirs; both names and neither are said by those words.
-            as_there = {**move, "texts": {new: (there.get(("page", new)) or [text])[0] for new, text in move["texts"].items()}}
             was = ledger.allowed(min(ledger.sent[n] for n in beside))
-            wrong = [] if any(_left_by(did, was, move, there) for _, did in may) else stands(as_there, there) or [("no order of several writers", f"{sorted(things)}")]
+            wrong = [] if any(_left_by(did, was, move, there) for _, did in may) else wrong or [("no order of several writers", f"{sorted(things)}")]
+        elif not wrong and move["to"] in left:
+            v.skip("O4", "whether a move's new copy is in a version, as the history was left broken")
+        elif not wrong:
+            wrong = uncommitted_copy(move, folder, there)
         for what, which in wrong:
-            its = [r for r in left if r.names & _files(move)]
-            excused.update(r.id for r in its)
-            if its and (limit := limits.move_open(ledger, k, i, there, log, [r.id for r in its], folder, accepted or {})):
-                v.met[limit] += 1
-                if move["task"] and limit in (accepted or {}).values() and len(there["task", move["task"][0]]) == 2:
-                    twice[move["task"][0]] = limit
-                continue
-            broken = [f"{r.id}: {r.broken}" for r in left if r.broken]
-            none = "no record that can be read" if broken else "no record"
-            v.findings.append(Finding("O4", mark["name"], f"{what}, " + (f"its record left open: {why_open(its[0].id, log, folder)}" if its else none),
-                               f"{mark['name']} from {move['from']} to {move['to']}, {'answered' if ledger.is_answered(i, k) else 'not answered'}: {which}\n"
-                               f"  the records left open: {[r.id for r in its] or broken or 'none'}"))
-    return twice
+            v.findings.append(Finding("O4", mark["name"], what, f"{mark['name']} from {move['from']} to {move['to']}, "
+                                      f"{'answered' if ledger.is_answered(i, k) else 'not answered'}: {which}"))
 
 
 def _left_by(did: dict, was: dict[tuple[str, str], Allowed], move: dict, there: There) -> bool:
     """Whether the move's things lie as one outcome of several writers has
-    them, all at once: was says what they held before. An upload that came over
-    before the move was undone stays (spaces.md, rule 4)."""
+    them, all at once: was says what they held before. Not its uploads, which
+    come in any order with what shows them while the originals are there."""
+    stays = all(("page", was) in there for was in move["pages"]) and all(move["from"] in spaces_of(there, task) for task in move["tasks"])
     for thing in gives(move):
+        if stays and thing[0] == "upload":
+            continue
         got = set(there.get(thing) or [None])
         if thing in did:
             if got != held(thing[0], did[thing]):
@@ -660,15 +614,6 @@ def _left_by(did: dict, was: dict[tuple[str, str], Allowed], move: dict, there: 
         elif thing[0] != "upload" and not got <= was.get(thing, Allowed({None})).values and not (thing in was and was[thing].unjudged and got != {None}):
             return False
     return True
-
-
-def _files(move: dict) -> set[str]:
-    """The files a move's record names: of a task, its lists' own."""
-    out = {name for pair in move["pages"].items() for name in pair}
-    if move["task"]:
-        name = json.loads(move["task"][1])[3].rpartition("/")[2]
-        out |= {f"{space}/_tasks/lists/{name}/{file}" for space in (move["from"], move["to"]) for file in ("tasks.json", "closed.json")}
-    return out
 
 
 def lost_histories(allowed: dict, folder: Path, lines: dict[str, list], now: float, age: float) -> list[Finding]:

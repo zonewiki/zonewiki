@@ -378,7 +378,7 @@ def test_o7_a_panic_and_a_record_left_open(tmp_path):
     (tmp_path / ".zone/sequences").mkdir(parents=True)
     assert oracles.o7_log(tmp_path, "") == []
     (tmp_path / ".zone/sequences/7").mkdir()
-    assert [f.lost for f in oracles.o7_log(tmp_path, "x\npanic: no\n")] == ["panic", "a record left open: the log doesn't say"]
+    assert [f.lost for f in oracles.o7_log(tmp_path, "x\npanic: no\n")] == ["panic", "a record of a change across spaces"]
 
 
 def test_what_was_wrong_before_any_cut_is_a_finding():
@@ -390,7 +390,7 @@ def test_each_kind_of_wrong_before_any_cut_is_a_key_of_its_own():
     wrongs = {"save got no answer: TimeoutError: 120 s": "no answer TimeoutError", "save was answered 500: no 403": "answered 500",
               "save was refused (403), though nobody was beside it: no": "refused 403",
               "no order of save by tester (answered), save by bob (answered) leaves what is there: page main/p.md held 'a' and holds 'b'": "no order of several writers",
-              "the start left a stopped move half done: [('page in both spaces', 'main/a.md and dev/a.md')]": "a stopped move half done page in both spaces",
+              "the kill left the move wrong: [('page in neither space', 'main/a.md and dev/a.md')]": "a killed move: page in neither space",
               "save was answered 302, and page main/p.md held 'a' and holds 'b', not 'c'": "left something else",
               "save was answered 302, and page main/q.md held 'a' and holds 'b', which it had no part in": "changed what it had no part in",
               "save was answered 302, and page main/p.md doesn't hold 'c'": "answered, not done",

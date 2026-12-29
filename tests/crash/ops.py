@@ -11,8 +11,8 @@ held against that: a kill leaves its own thing whole or as it was, and a start,
 a stop, a kill or a commit changes no page, upload or task (deployment.md
 "Which writes are synced"). That a killed one's change has no commit yet is
 allowed, and asked by O6. A killed move between spaces may be there in part, and
-the next start finishes it or finds that nothing happened (spaces.md "What the
-space it left keeps"). The two readers (tests/crash/spaces.py) write beside the
+stays so: what it left went only once its new copies were committed, and no
+start changes anything of it (spaces.md "What the space it left keeps"). The two readers (tests/crash/spaces.py) write beside the
 admin only in such moments; who sees what is asked after a cut.
 
 A thing that is wrong before any cut (that, a 500, a dropped connection without
@@ -32,13 +32,14 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from urllib.parse import quote
 
 from tests import settings
 from tests.crash import together
-from tests.crash.ledger import (COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, Want, address, asked_as, beyond, blob, carried, gives, look, moved,
-                                places, shows, space_of, task_file)
+from tests.crash.ledger import (COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, Want, address, asked_as, beyond, blob, carried, copies, gives, git,
+                                look, moved, places, shows, space_of, task_file)
 from tests.crash.record import Session
-from tests.crash.spaces import ADMIN, READERS, role_in, stands, task_space
+from tests.crash.spaces import ADMIN, READERS, role_in, stands, task_space, uncommitted_copy
 from tests.crash.trace import HarnessError
 from tests.goserver import GoClient
 
@@ -55,7 +56,7 @@ WEIGHTS = {"save": 8, "autosave": 6, "new": 4, "append": 4, "delete": 3, "restor
            "make_task": 5, "change_task": 5, "close_task": 4, "delete_task": 2, "upload": 5, "upload_to_task": 4,
            "edit_in_place": 3, "edit_safely": 3, "remove_by_hand": 1, "commit_by_hand": 3,
            "commit_then_save": 5, "commit_all": 1,
-           "move_page": 7, "move_folder": 3, "move_task": 5, "members": 5, "make_space": 2, "close_space": 1, "reopen_space": 2, "together": 30,
+           "move_page": 7, "move_folder": 3, "move_task": 5, "move_tasks": 3, "move_list": 3, "delete_list": 3, "rename_tag": 3, "members": 5, "make_space": 2, "close_space": 1, "reopen_space": 2, "together": 30,
            "make_private": 1, "another": 9}
 ANOTHERS = ("save", "save", "autosave", "new", "delete", "upload", "move_page", "move_page")     # what a reader does alone
 BY_HAND = ("edit_in_place", "edit_safely", "remove_by_hand", "commit_by_hand", "commit_then_save")
@@ -79,12 +80,6 @@ def title_words(said: str) -> str:
         out.append(c.title() if start else c)
         start = not (c.isalpha() or c.isdecimal() or c in "'\u2019")
     return "".join(out)
-
-
-def git(repo: Path, *args: str) -> subprocess.CompletedProcess:
-    """A git that only looks: it takes no lock and writes no index."""
-    return subprocess.run(["git", "-C", str(repo), "-c", "safe.directory=*", "-c", "core.quotepath=off", *args],
-                          capture_output=True, env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"}, timeout=60)
 
 
 def line_of(repo: Path) -> list[list]:
@@ -146,16 +141,16 @@ class User:
         offered = re.search(r'"(/restore-deleted/[^"]+)"', shown)
         return offered and self.post(offered[1])
 
-    def make_task(self, title: str, space: str = "main"):
-        return self.post("/api/tasks", json={"title": title, "list": asked_as(address(space, LIST))})
+    def make_task(self, title: str, space: str = "main", name: str = LIST):
+        return self.post("/api/tasks", json={"title": title, "list": asked_as(address(space, name))})
 
     def make_private(self, name: str):
         return self.post("/spaces", data={"name": name, "title": "", "for": "me"})
 
-    def make_list(self, space: str):
+    def make_list(self, space: str, name: str = LIST):
         if space == HOME:
-            return self.post("/tasks/new-list", data={"name": LIST, "private": "1"})
-        return self.post("/tasks/new-list", data={"name": LIST, **({} if space == "main" else {"for": f"group:{space}"})})
+            return self.post("/tasks/new-list", data={"name": name, "private": "1"})
+        return self.post("/tasks/new-list", data={"name": name, **({} if space == "main" else {"for": f"group:{space}"})})
 
     def upload(self, name: str, data: bytes, space: str = "main"):
         return self.post("/api/upload", data={"file": (io.BytesIO(data), name), "page": f"{space}/index"},
@@ -174,15 +169,26 @@ class User:
         """The answer to a request that asks first: its question's page."""
         r = self.post(path, data=data)
         there = r.headers.get("Location", "")
-        return self.client.get(there, headers=HOST) if "rename_name=" in there or "move_to=" in there else r
+        return self.client.get(there, headers=HOST) if any(f"{its}=" in there for its in ASKING) else r
 
 
-def yes_of(r) -> str:
-    """The yes a question's page sends, "" for none."""
+ASKING = ("rename_name", "move_to", "for_to", "delete_to")      # in the address of a dialog that asks
+
+
+def yes_of(r, form: str = "") -> str:
+    """The yes a question's page sends, "" for none. form: the address its form
+    goes to, on a page of several."""
     if r.headers.get("Content-Type", "").startswith("application/json"):
         return (r.get_json(silent=True) or {}).get("confirm") or ""
-    said = re.search(r'name="confirmed" value="([^"]*)"', r.get_data(as_text=True))
+    text = r.get_data(as_text=True)
+    text = text.partition(f'action="{form}"')[2].partition("</form>")[0] if form else text
+    said = re.search(r'name="confirm(?:ed)?" value="([^"]*)"', text)
     return html.unescape(said[1]) if said else ""
+
+
+def in_both(r) -> bool:
+    """Whether a move was answered as stopped, with both copies left."""
+    return getattr(r, "status_code", 0) == 409 and "Moved only in part" in r.get_data(as_text=True)
 
 
 def refused(r) -> bool:
@@ -238,8 +244,7 @@ def _good(r) -> None:
 def asks_again(r) -> bool:
     """Whether a request that brought its yes is answered by the question, as
     what it was about has changed since."""
-    there = r.headers.get("Location", "")
-    return "rename_name=" in there or "move_to=" in there
+    return any(f"{its}=" in r.headers.get("Location", "") for its in ASKING)
 
 
 class NotCommitted:
@@ -284,7 +289,6 @@ class Epoch:
             self.open = all_uncommitted(self.wiki)
         except GitFault:    # as a cut left it: the first start mends it
             self.open = []
-        self.cut: dict | None = None    # the move a kill stopped, until a start has answered
         self.gone: dict[str, tuple[set[str], bool]] = {}    # pages deleted here: what they held; whether answered
         self.went: dict[str, tuple[set[str], bool]] = {}    # and those a move took to another space, by their old names
         self.stopped = False
@@ -343,8 +347,8 @@ class Epoch:
             mark["wrong"] = wrong
         self.there, self.open = there, opened
         s.marks.append(mark)
-        if "move" in mark and ended is None:
-            self.cut = mark["move"]
+        if "move" in mark and ended is None and (left := stands(mark["move"], there) or uncommitted_copy(mark["move"], self.wiki, there)):
+            self._add_wrong(f"the kill left the move wrong: {left}")
         if slept:
             raise Slept
         return answer
@@ -378,6 +382,10 @@ class Epoch:
     @staticmethod
     def refused(answer) -> bool:
         return isinstance(answer, NotCommitted) or hasattr(answer, "status_code") and (refused(answer) or asks_again(answer))
+
+    @staticmethod
+    def in_both(answer) -> bool:
+        return in_both(answer)
 
     def user_of(self, name: str) -> User:
         return self.user if name == self.who else self.users[name]
@@ -431,19 +439,12 @@ class Epoch:
                     raise
                 self.stopped = True
 
-        # Each thing of a move cut short is as it was found, or as the move
-        # leaves it; that they fit together is asked next.
-        want = {thing: {value, *self._values(thing)} for thing, value in gives(self.cut).items()} if self.cut else {}
         lines = {space: line_of(self.wiki / space) for space in places(self.wiki) if (self.wiki / space / ".git").is_dir()}
-        self.do("start", "", begin, want)
+        self.do("start", "", begin)
         now = {space: {sha for sha, _ in line_of(self.wiki / space)} for space in lines}
         self.s.marks[-1]["gave_up"] = {space: gone for space, line in lines.items() if (gone := [c for c in line if c[0] not in now[space]])}
         if self.stopped:
             self._add_wrong("the server didn't start")
-        elif self.cut:
-            if half := stands(self.cut, self.there):
-                self._add_wrong(f"the start left a stopped move half done: {half}")
-            self.cut = None
         return not self.stopped
 
     def _add_wrong(self, said: str) -> None:
@@ -470,9 +471,6 @@ class Epoch:
             self._add_wrong(f"the server exited with {code} when stopped")
 
     # Operations.
-
-    def _values(self, thing: tuple[str, str]) -> list[str | None]:
-        return list(self.there.get(thing, [None]))
 
     def spaces(self, ended: bool = False) -> list[str]:
         """The shared spaces that are open and the one at work writes in, or
@@ -593,12 +591,33 @@ class Epoch:
         if not (tasks := self.tasks()):
             return False
         task = task or self.rng.choice(tasks)
+        space, address = self._copy(task)
         values = set()
-        for value in self.there["task", task]:      # after a kill it may be in two files
+        for value in self._only(task, space):       # after a kill it may be in two files
             title, description, closed, its = json.loads(value)
-            values.add(json.dumps([fields.get("title", title), fields.get("description", description), fields.get("completed", closed), its]))
-        self.do(name, VERSION, lambda: self.user.client.put(f"/api/tasks/{task}", json=fields, headers=HOST), {("task", task): values}, kill)
+            changed = json.dumps([fields.get("title", title), fields.get("description", description), fields.get("completed", closed), its])
+            values.add(self._beside(task, space, changed))
+        self.do(name, VERSION, lambda: self.user.client.put(address, json=fields, headers=HOST), {("task", task): values}, kill)
         return True
+
+    def _copy(self, task: str) -> tuple[str, str]:
+        """One of the task's copies, by its space, and its address in the API:
+        of two in two spaces each has its own (tasks.md "Two tasks of one id")."""
+        its = sorted(copies(self.there["task", task]))
+        space = self.rng.choice(its) if len(its) > 1 else its[0]
+        return space, f"/api/tasks/{quote(self._named(task, space), safe='')}"
+
+    def _named(self, task: str, space: str) -> str:
+        return f"{task}@{space}" if len(copies(self.there["task", task])) > 1 else task
+
+    def _only(self, task: str, space: str) -> list[str]:
+        return [value for value in self.there["task", task] if task_space(value) == space]
+
+    def _beside(self, task: str, space: str, value: str | None) -> str | None:
+        """What the task holds once its copy in the space holds value: a copy
+        in another space stays as it is."""
+        others = [other for other in self.there["task", task] if task_space(other) != space]
+        return "\n".join(sorted([*others, *([value] if value else [])], key=task_space)) or None
 
     def change_task(self, kill) -> bool:
         return self._change("change task", kill, **{self.rng.choice(("title", "description")): self.user.token()})
@@ -609,8 +628,8 @@ class Epoch:
     def delete_task(self, kill) -> bool:
         if len(tasks := self.tasks()) < 2:
             return False
-        task = self.rng.choice(tasks)
-        self.do("delete task", VERSION, lambda: self.user.client.delete(f"/api/tasks/{task}", headers=HOST), {("task", task): {None}}, kill)
+        space, address = self._copy(task := self.rng.choice(tasks))
+        self.do("delete task", VERSION, lambda: self.user.client.delete(address, headers=HOST), {("task", task): {self._beside(task, space, None)}}, kill)
         return True
 
     def upload(self, kill) -> bool:
@@ -627,13 +646,14 @@ class Epoch:
 
     def upload_to_task(self, kill) -> bool:
         """A task's own file, kept in the space of the task (tasks.md "A task's files")."""
-        if not (tasks := [t for t in self.tasks() if len(self.there["task", t]) == 1]):
+        if not (tasks := self.tasks()):
             return False
         task, name = self.rng.choice(tasks), self.user.token().strip(".") + ".bin"
+        space, _ = self._copy(task)
         data = self.rng.randbytes(self.rng.choice((1, 4096, 5000, 60_000)))
-        want = {("upload", task_file(task_space(self.there["task", task][0]), task, name)): {f"{len(data)} {hashlib.sha256(data).hexdigest()}"}}
-        self.do("upload to a task", VERSION, lambda: self.user.upload_to_task(name, data, task), want, kill)
-        if kill is None and self.rng.random() < 0.4:    # its text links it
+        want = {("upload", task_file(space, task, name)): {f"{len(data)} {hashlib.sha256(data).hexdigest()}"}}
+        self.do("upload to a task", VERSION, lambda: self.user.upload_to_task(name, data, self._named(task, space)), want, kill)
+        if kill is None and len(copies(self.there["task", task])) == 1 and self.rng.random() < 0.4:    # its text links it
             self._change("change task", None, task, description=f"{self.user.token()} ![x](/_tasks/files/{task}/_assets/{name})")
         return True
 
@@ -641,9 +661,9 @@ class Epoch:
     # operation of its own, which changes nothing: a kill then falls into the
     # change.
 
-    def ask_yes(self, name: str, ask) -> str:
+    def ask_yes(self, name: str, ask, form: str = "") -> str:
         r = self.do(f"{ASK}{name}", "", ask)
-        if not (yes := yes_of(r)):
+        if not (yes := yes_of(r, form)):
             self._add_wrong(f"no question before the {name}: answered {r.status_code}, {r.headers.get('Location', '')} {r.get_data(as_text=True)[:300]}")
         return yes
 
@@ -696,6 +716,86 @@ class Epoch:
             self.do("move task", VERSION, lambda: put(confirm=yes), {thing: {v} for thing, v in gives(move).items()}, kill, move=move)
         return True
 
+    def move_tasks(self, kill) -> bool:
+        """Several of one space in one request, which asks for each."""
+        alone = [t for t in self.tasks() if len(self.there["task", t]) == 1]
+        space = task_space(self.there["task", self.rng.choice(alone)][0]) if alone else ""
+        its = [t for t in alone if task_space(self.there["task", t][0]) == space]
+        spaces = [s for s in self.with_list() if s != space and s[0] != "~"]
+        if len(its) < 2 or not spaces:
+            return False
+        tasks, to = self.rng.sample(its, self.rng.randint(2, min(3, len(its)))), address(self.rng.choice(spaces), LIST)
+        yes: dict[str, dict] = {}
+
+        def put():
+            r = self.user.post("/api/tasks/batch-update", json={"tasks": [{"id": t, "list": asked_as(to), **yes.get(t, {})} for t in tasks]})
+            if r.status_code == 409 and (asked := r.get_json(silent=True) or {}).get("confirm"):
+                yes[asked["id"]] = {"confirm": asked["confirm"]}
+            return r
+
+        if all(self.ask_yes("move tasks", put) for _ in tasks):
+            self._tasks_go("move tasks", put, tasks, to, kill)
+        return True
+
+    def _tasks_go(self, name: str, act, tasks: list[str], to: str, kill) -> None:
+        """to: the address of the list they go to, in another space."""
+        after = {t: json.dumps([*json.loads(self.there["task", t][0])[:3], to]) for t in tasks}
+        its, there = task_space(self.there["task", tasks[0]][0]), task_space(after[tasks[0]])
+        uploads = {upload: value for t in tasks for upload, value in carried(self.there, t, its, there).items()}
+        move = {"from": its, "to": there, "pages": {}, "texts": {}, "uploads": uploads, "tasks": after}
+        self.do(name, VERSION, act, {thing: {v} for thing, v in gives(move).items()}, kill, move=move)
+
+    def _new_list(self) -> tuple[str, str, list[str]] | None:
+        """A list made with two tasks in a shared space: its space, its name, the tasks."""
+        if not (spaces := self.spaces()):
+            return None
+        space, name, tasks = self.rng.choice(spaces), self._name(self.user.token()), []
+        self.do("make list", VERSION, lambda: self.user.make_list(space, name))
+        for _ in range(2):
+            title = self.user.token()
+            r = self.do("make task", VERSION, lambda title=title: self.user.make_task(title, space, name),
+                        {("task", None): {json.dumps([title, "", False, address(space, name)])}})
+            tasks.append((r.get_json(silent=True) or {}).get("id"))
+        return (space, name, tasks) if all(("task", t) in self.there for t in tasks) else None
+
+    def _list_goes(self, name: str, kill, path: str, form: dict, tasks: list[str], to: str) -> bool:
+        if yes := self.ask_yes(name, lambda: self.user.asked(path, form), path):
+            self._tasks_go(name, lambda: self.user.post(path, data={**form, "confirm": yes}), tasks, to, kill)
+        return True
+
+    def move_list(self, kill) -> bool:
+        spaces = [s for s in self.spaces() if s != "main"]      # what goes to everyone's space may ask nobody
+        if not spaces or not (made := self._new_list()):
+            return False
+        space, name, tasks = made
+        if not (to := [s for s in spaces if s != space]):
+            return False
+        to = self.rng.choice(to)
+        return self._list_goes("move list", kill, "/tasks/list-for", {"list": address(space, name), "for": f"group:{to}"}, tasks, address(to, name))
+
+    def delete_list(self, kill) -> bool:
+        """Its tasks go to a list of another space."""
+        if not (made := self._new_list()):
+            return False
+        space, name, tasks = made
+        if not (to := [s for s in self.with_list() if s not in (space, "main") and s[0] != "~"]):
+            return False
+        its = address(self.rng.choice(to), LIST)
+        return self._list_goes("delete list", kill, "/tasks/delete-list", {"list": address(space, name), "to": its}, tasks, its)
+
+    def rename_tag(self, kill) -> bool:
+        """A tag two pages of two spaces list the tasks of: a commit for each space."""
+        if len(spaces := [*self.spaces(), *self.private()]) < 2:
+            return False
+        old, new, texts = "t" + self._name(self.user.token()), "t" + self._name(self.user.token()), {}
+        for space in self.rng.sample(spaces, 2):
+            token = self.user.token()
+            page, text = f"{space}/{self._name(token)}", f"# Page\n\n{token}\n\n[[tasks: tag={old}]]\n"
+            self.do("save", VERSION, lambda page=page, text=text: self.user.save(page, text), self._holds(page, text))
+            texts["page", f"{page}.md"] = {text.replace(old, new)}
+        self.do("rename tag", VERSION, lambda: self.user.post("/tasks/rename", data={"tag": old, "new_name": new}), texts, kill)
+        return True
+
     def task_to_move(self, task: str) -> tuple | None:
         """The task's move to a space drawn: the request, and the move as it is
         of what lies there."""
@@ -709,7 +809,7 @@ class Epoch:
             value = there["task", task][0]
             after = json.dumps([*json.loads(value)[:3], its])
             was, to = task_space(value), task_space(after)
-            return {"from": was, "to": to, "pages": {}, "texts": {}, "uploads": carried(there, task, was, to), "task": [task, after]}
+            return {"from": was, "to": to, "pages": {}, "texts": {}, "uploads": carried(there, task, was, to), "tasks": {task: after}}
 
         def put(**more):
             return self.user.client.put(f"/api/tasks/{task}", json={"list": asked_as(its), **more}, headers=HOST)

@@ -18,7 +18,6 @@ PERSONS_COMMIT = "design-persons-commit-lost"
 DUE_SYNC = "putoff-due-sync-forgotten"
 YOUNG_LOCK = "design-young-lock"
 ON_LOST = "design-persons-on-lost"
-MOVE_LEFT = "putoff-move-left"
 SAVE_PASSED = "design-save-under-persons-lost"
 ON_SAVE = "design-persons-whole-on-save"
 GIVEN_UP = "design-given-up-beside"
@@ -32,12 +31,11 @@ LOCK_BOUND = 1.0     # seconds a commit waits for another git's lock (lockBound 
 SAID = {
     LAST_HALF_MINUTE: "After a power cut the last half minute's history entries may be gone, never the text a page had last",
     PERSONS_COMMIT: "a person's commit git didn't sync is lost, or a text in it, or only the branch's torn or older file hides it: the history is left to the admin, "
-                    "/changes fails for its readers, and a move into or out of the space waits",
+                    "/changes fails for its readers, and a move into or out of the space stops or is refused",
     ON_LOST: "a person's whole commit stands on one the cut lost, and is never given up: the history is left to the admin, /changes fails for its readers, "
-             "and a move into or out of the space waits",
+             "and a move into or out of the space stops or is refused",
     DUE_SYNC: "A restart forgets a due sync: a text committed by itself in one process, written over within 40 s by a later one, then a cut",
     YOUNG_LOCK: "a git's lock younger than a minute is left, with a line in the log; the start after the minute mends the rest",
-    MOVE_LEFT: "a move's part still open in a space closed or not made at a start, or held and saved to, is left to an admin, both copies whole",
     SAVE_PASSED: "a person's last commit is lost on a save's whole one, whose line in the note is open and which no log of the branch names: "
                  "both are given up and named, and the save's texts are committed anew",
     ON_SAVE: "the cut emptied the branch's file as a person had committed on Zonewiki's last commit, and took their line from the branch's log: "
@@ -439,57 +437,6 @@ def due_sync(kept: Kept, ledger: Ledger, space: str = "main") -> bool:
     if ledger.sent_at(next(i for i, m in enumerate(ledger.marks) if m is kept.over)) - ledger.time(log.at_line(kept.alone["ended"] or kept.alone["begun"])) > AGE:
         return False
     return not _synced(log, f"{space}/.git/refs/heads", committed, over)
-
-
-def record_waits(its: str, log: str, folder: Path, accepted: dict[str, str]) -> str:
-    """The limit a record left open is part of, "" for none. accepted: the
-    spaces whose history a start left as it is within a limit, and which. The
-    log's last line on the record says that its part in such a space waits, as
-    git can't answer there: the part's commit can't be told, or the part didn't
-    land for the index the cut emptied."""
-    lines = re.findall(rf"equence {re.escape(its)} (.*)", log)
-    said = re.match(r"isn't finished and removed: its (?:first )?part in the store \"([^\"]+)\" (.*)", lines[-1]) if lines else None
-    if not said or said[1] not in accepted:
-        return ""
-    store, index = re.escape(said[1]), re.escape(str(folder / said[1] / ".git" / "index"))
-    waits = (rf"(?:is in place|has \d+ of its \d+ files placed), its commit can't be told(?: \(|: ){store}: gitstore: git .*",
-             rf"didn't land: {store}: git .* failed: fatal: {index}: index file smaller than expected")
-    return accepted[said[1]] if any(re.fullmatch(way, said[2]) for way in waits) else ""
-
-
-def move_open(ledger: Ledger, k: int, i: int, there: dict, log: str, ids: list[str], folder: Path, accepted: dict[str, str]) -> str:
-    """The limit met for a move (mark i) whose records (ids) a start left open,
-    "" for none. The log names each as left or not finished, and all pages and
-    uploads are over, whole, and no old copy is cut: what is in neither space, or
-    missing in the new one, is beyond any limit. And:
-
-    - each record waits for a history left as it is (record_waits; accepted is
-      its);
-    - or both copies of everything are whole; and one of its spaces is closed,
-      or has no repository, or an earlier start left it open too and a save
-      there came after."""
-    move = ledger.marks[i]["move"]
-    if not all(re.search(rf"A sequence {re.escape(its)} (has its part in the store .* left|isn't finished)", log) for its in ids):
-        return ""
-    if any(there.get(thing) != [value] for thing, value in gives(move).items() if thing[0] in ("page", "upload") and value is not None):
-        return ""
-    olds = {old: there[thing][0] for old in move["pages"] if (thing := ("page", old)) in there}
-    if any(text != ledger.value(old, i - 1) for old, text in olds.items()):
-        return ""
-    if move["task"] and set(there.get(("task", task := move["task"][0]), [])) != {move["task"][1]} | held("task", ledger.value(task, i - 1, "task")):
-        return ""
-    if all(waits := [record_waits(its, log, folder, accepted) for its in ids]):
-        return waits[0]
-    if len(olds) < len(move["pages"]):
-        return ""
-    spaces = (move["from"], move["to"])
-    closed = any(said[:1] == "[" and json.loads(said)[2] for s in spaces for said in there.get(("space", s), []))
-    not_made = any(not (folder / s / ".git").is_dir() for s in spaces)
-    later = [m for n, m in ledger.begun_by(k) if n > i]
-    started = next((n for n, m in enumerate(later) if m["name"] == "start" and m["ended"] is not None), len(later))
-    saved = any(m["how"] == VERSION and any(kind != "space" and name.startswith(f"{s}/") for kind, name, _ in m["did"] for s in spaces)
-                for m in later[started + 1:])
-    return MOVE_LEFT if closed or not_made or saved else ""
 
 
 def _synced(log: Log, folder: str, begin: int, end: int) -> bool:

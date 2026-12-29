@@ -274,9 +274,9 @@ def test_a_deleted_page_of_a_space_is_asked_for(asked):
     assert asked().unasked["O3: a deleted page, as git gives no history of the space"] == 1
 
 
-def test_o4_is_asked_and_what_it_met_and_left_is_counted(asked):
-    verdict = asked(made.moved(None, [], move=MOVE), change=lambda wiki: (wiki / "dev/p.md").write_text(FILES["main/p.md"]))
-    assert keys(verdict) == ["O4 page in both spaces, no record"]
+def test_o4_is_asked(asked):
+    verdict = asked(made.moved(None, [], move=MOVE), change=lambda wiki: (wiki / "main/p.md").rename(wiki / "dev/p.md"))
+    assert "O4 an original gone, its new copy in no version" in keys(verdict)
 
 
 def test_what_a_failing_view_would_show_is_counted_as_not_asked(asked):
@@ -300,7 +300,7 @@ def test_a_space_whose_pages_git_gives_no_history_of_is_counted_and_one_without_
 
 
 def test_a_text_that_came_and_went_again_is_found_in_the_history(asked):
-    """A move from dev that a start took back, after main had a version with it."""
+    """A move from dev that a cut stopped, after main had a version with it."""
     move = {**MOVE, "from": "dev", "to": "main", "pages": {"dev/a.md": "main/a.md"}, "texts": {"main/a.md": FILES["dev/a.md"]}}
     leak = {("bob", "/changes"): (200, FILES["dev/a.md"])}
     assert keys(asked(made.moved(None, [], move=move), shown=leak)) == [LEAKED[1]]
@@ -312,14 +312,12 @@ def test_a_text_that_came_and_went_again_is_found_in_the_history(asked):
 
 
 def test_what_follows_from_a_persons_lost_commit_is_part_of_that_limit(asked):
-    """/changes fails for the space's reader, and a move out of it waits."""
+    """/changes fails for the space's reader, and a move out of it left both copies."""
     dev = asked.wiki / "dev"
     sha = subprocess.run(["git", "-C", str(dev), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
     move = {**MOVE, "from": "dev", "to": "main", "pages": {"dev/a.md": "main/a.md"}, "texts": {"main/a.md": FILES["dev/a.md"]}}
-    made.record_in(asked.wiki, "dev/a.md", "main/a.md")
     log = (f"the history in {dev} isn't whole, or that can't be told, and was left as it is (the commit {sha}, or what it stands on, is lost, and it isn't Zonewiki's, or not known to be): "
-           "saves there may not be committed; torn objects, if any, are in x\n"
-           f"A sequence 00ab {made.CANT_TELL.replace('main', 'dev')}\n")
+           "saves there may not be committed; torn objects, if any, are in x\n")
 
     def lose(wiki):
         (dev / ".git/objects" / sha[:2] / sha[2:]).unlink()
@@ -327,7 +325,7 @@ def test_what_follows_from_a_persons_lost_commit_is_part_of_that_limit(asked):
 
     verdict = asked(("commit by hand", PERSONS, 1, 2, [], {"sha": sha, "space": "dev", "synced": False}), made.moved(None, [], move, sent=3),
                     change=lose, log=log, k=5, shown={("carol", "/changes"): (500, ""), ("carol", "/page/_deleted"): (500, "")})
-    assert keys(verdict) == [] and verdict.met == {limits.PERSONS_COMMIT: 3} and not verdict.errors       # the history, the views, the move
+    assert keys(verdict) == [] and verdict.met == {limits.PERSONS_COMMIT: 2} and not verdict.errors       # the history, the views
 
 
 def test_changes_failing_beside_a_persons_commit_on_a_lost_one_is_part_of_that_limit(asked):
