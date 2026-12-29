@@ -842,13 +842,16 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     leftEditor = true;
     showPlaces(null);
     if ((formSubmitting && !posting) || !page.canSave) return;
+    const left = () => { if (page.canPoll) transport.leaving().catch(() => {}); };
+    // Changes left here still offered: the server has them, and nothing
+    // was typed; the page's text sent as left would be merged into them.
+    if (sectionConflict && clash.info.left) { left(); return; }
     // The banner up, or markers left: nothing is written, but the text is
     // kept for the next visit (keep_left), as for a save refused on leaving.
     // So too after a failed save that may have been written: the page can't
     // be asked first (askLost), and a save from the old hash could add its
     // lines again.
     const inConflict = sectionConflict || unresolved() || lost.length > 0;
-    const left = () => { if (page.canPoll) transport.leaving().catch(() => {}); };
     if (!inConflict && holds(lastSaved)) { left(); return; }
     const sent = sending();
     if (sent === null || (!inConflict && sent.content === lastSaved.content)) { left(); return; }

@@ -797,7 +797,7 @@ def test_leaving_the_page_sends_what_its_branch_says():
     the same text, or no text outside a conflict: leaving=1 alone; changed:
     one keepalive save with the leaving fields, its answer taken; in a
     conflict keep_left=1, its answer not taken; in a conflict without a
-    text: leaving=1 alone."""
+    text, or with changes left here still offered: leaving=1 alone."""
     got = editsync_run("""
       const out = {};
       const run = async (name, setup, opts = {}) => {
@@ -814,8 +814,9 @@ def test_leaving_the_page_sends_what_its_branch_says():
       await run('sameText', e => { e.surf.type('# A\\n\\nalice\\n'); });
       await run('noText', e => { e.surf.type('x\\n'); e.surf.text = null; });
       await run('changed', e => { e.surf.type('## S\\nx\\n'); });
-      await run('conflict', e => { e.s.leftDraft({ left: { content: 'x', at: 'then' } }); });
-      await run('conflictNoText', e => { e.s.leftDraft({ left: { content: 'x', at: 'then' } }); e.surf.text = null; });
+      await run('conflict', e => { e.s.leftDraft({}); });
+      await run('conflictNoText', e => { e.s.leftDraft({}); e.surf.text = null; });
+      await run('leftOffered', e => { e.s.leftDraft({ left: { content: 'x', at: 'then' } }); });
       return out;
     """)
     nothing = {"sent": [], "hash": "h1", "timers": []}
@@ -832,6 +833,7 @@ def test_leaving_the_page_sends_what_its_branch_says():
     assert got["conflict"] == {"sent": [{"save": [["content", "# A\n\nalice\n"], *section, ["keep_left", "1"]],
                                          "keepalive": True}], "hash": "h1", "timers": []}
     assert got["conflictNoText"] == left
+    assert got["leftOffered"] == left
 
 
 def test_dones_conflict_question_has_three_answers():
@@ -2125,7 +2127,7 @@ def test_a_copy_is_kept_at_a_failed_save_and_before_leaving():
       out.leaving = { copies: l.copies(), sent: l.sent.length,
                       asPosted: JSON.stringify(raw) === JSON.stringify(l.sent[0].save.slice(1)) };
       const c = copyEditor();
-      c.s.leftDraft({ left: { content: 'x', at: 'then' } });
+      c.s.leftDraft({});
       c.s.leave();
       out.conflict = c.copies();
       const n = copyEditor();

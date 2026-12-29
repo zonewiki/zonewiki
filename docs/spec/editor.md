@@ -1144,7 +1144,8 @@ Done with markers left asks first.
 ### Leaving the page in conflict
 
 The save on `pagehide` sends `leaving=1` (and a section's `section_idx`);
-with the banner up or markers left it sends `keep_left=1` instead, which keeps the text the same way without writing the page;
+with the banner up or markers left it sends `keep_left=1` instead, which keeps the text the same way without writing the page
+(not under the banner for changes left here: nothing was typed since, and they stay as they were left);
 refused, its text can't wait for a banner, and writing it would lose the other's change.
 So it is kept for its user (`keepLeftDraft` in `go/internal/web/editweb.go`, `LeaveDraft` in `go/internal/pages/merge.go`): `.zone/drafts/<user>/<slug>.json`, by the page's name on any store (also SQLite, where pages have no file; on git the same file as by the page's path; not a page, not in git, shown to no one else, none for a visitor),
 the whole page as left (a section spliced into the text it came from, else into the page where its section is now, or at the end: `render.SpliceIntoPage`) with that text as its base.

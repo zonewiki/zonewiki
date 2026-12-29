@@ -878,7 +878,7 @@ def test_leaving_in_a_conflict_keeps_the_text(clash, wiki, state):
 def test_done_under_the_banner_of_changes_left_keeps_them(clash, wiki):
     """Done or Ctrl+S while "You left changes here" asks what to do with
     them: nothing is sent, the banner is scrolled into view, and what was
-    left is there as it was."""
+    left is there as it was, also after leaving without a choice."""
     alice, _, _ = clash
     kept = wiki.root / ".zone/drafts/alice/main/plans.json"
     alice.goto("/page/main/index")
@@ -897,6 +897,9 @@ def test_done_under_the_banner_of_changes_left_keeps_them(clash, wiki):
         press()
         expect(banner).to_be_in_viewport()
     assert "/edit/main/plans" in alice.url and writes == []
+    alice.goto("/page/main/index")
+    alice.goto("/edit/main/plans")
+    expect(banner).to_contain_text("You left changes here")
     assert kept.read_text() == left
 
 
