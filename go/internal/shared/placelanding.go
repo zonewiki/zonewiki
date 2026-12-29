@@ -46,6 +46,8 @@ type FileWrites struct {
 	// several stores (store.LandSequence, its answer in filesLanded's
 	// Sequence); nil: landed as one (LandWrites), refused across stores.
 	Sequence *store.Sequence
+	// FilesFirst: the files are written before the task files (tasksAndFiles).
+	FilesFirst bool
 }
 
 // FileLand: a file LandFiles writes: its path, the text it is to hold
@@ -182,11 +184,12 @@ func (sh *Shared) landFileWrites(l store.Landing, before FileWrites) (d storage.
 
 // tasksAndFiles: a landing's writes in their order: before's task writes
 // (its registries first, on disk before the task files that name their
-// lists), then files' writes (files); with before.Sequence files' first,
+// lists), then files' writes (files); files' first where before says so
+// (FilesFirst), and with before.Sequence,
 // as a sequence lands its parts in their writes' order, gains before
 // losses: the task writes end with their losses.
 func tasksAndFiles(before FileWrites, files []storage.Write) []storage.Write {
-	if before.Sequence != nil {
+	if before.FilesFirst || before.Sequence != nil {
 		return slices.Concat(files, before.Tasks.Writes)
 	}
 	return slices.Concat(before.Tasks.Writes, files)

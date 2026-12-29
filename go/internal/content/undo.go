@@ -226,7 +226,11 @@ func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages
 // written outside the store. Its message: the plan's, with the door's
 // suffix. The version made, "" for none. Its files lie in the changes' one
 // store: a landing that reached another would be refused, nothing written
-// (storage.ErrAcrossStores).
+// (storage.ErrAcrossStores). The pages are written first (FilesFirst): a
+// line cut from a page and made a task, both undone, is back on the page
+// before its task goes, should the server be killed between. The mirror, a
+// task's words moved to a page, would need the other order: one can't
+// serve both.
 func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, tw *undoTasks, suffix commitwords.Subject) (string, error) {
 	files := make([]shared.FileLand, len(plan.Steps))
 	for i, s := range plan.Steps {
@@ -242,7 +246,7 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 			return "", nil
 		}
 	}
-	written, landed, err := cn.LandFiles(ph, files, shared.FileWrites{Tasks: tasks}, store.Landing{User: user.Name, Message: plan.Message() + suffix, AsksNoRoom: true})
+	written, landed, err := cn.LandFiles(ph, files, shared.FileWrites{Tasks: tasks, FilesFirst: true}, store.Landing{User: user.Name, Message: plan.Message() + suffix, AsksNoRoom: true})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}

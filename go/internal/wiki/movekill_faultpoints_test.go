@@ -761,6 +761,56 @@ func TestMoveKilledRenamingATagIsBeforeOrAfter(t *testing.T) {
 	}
 }
 
+// A line cut from a page and made a task, both changes undone at once in
+// their one space, killed at each write, durable write and commit in turn:
+// after the next start the line is on the page or an open task, or both,
+// never in neither. The mirror, a task's words moved to a page, isn't kept
+// so: there the page is what loses them, and one order of the writes can't
+// serve both.
+func TestMoveKilledUndoingALineMadeATaskKeepsTheLine(t *testing.T) {
+	t.Parallel()
+	seeded := moveKillSeeded(t)
+	if out, err := moveKillProcess(seeded, "line to task", ""); err != nil {
+		t.Fatalf("line to task: %v\n%s", err, out)
+	}
+	for _, step := range []string{"write", "durable", "commit"} {
+		for n := 1; ; n++ {
+			if n > 60 {
+				t.Fatal("an undo with more than 60 writes: the loop doesn't end")
+			}
+			dir := t.TempDir()
+			moveKillCopy(t, seeded, dir)
+			out, err := moveKillProcess(dir, "undo line", step+":"+strconv.Itoa(n)+":kill")
+			reached := strings.Contains(out, "fault point "+step)
+			if !reached && err != nil {
+				t.Fatalf("%s %d not reached, and the undo failed: %v\n%s", step, n, err, out)
+			}
+			if out, err = moveKillProcess(dir, "lists", ""); err != nil {
+				t.Fatalf("killed at %s %d, the start: %v\n%s", step, n, err, out)
+			}
+			_, held, _ := strings.Cut(out, "dev holds: ")
+			held, _, _ = strings.Cut(held, "\n")
+			onPage := strings.Contains(plaintest.FileText(t, filepath.Join(dir, "dev", "plan.md")), moveKillLine)
+			aTask := strings.Contains(held, moveKillLine)
+			if !onPage && !aTask {
+				t.Errorf("killed at %s %d: the line is in neither place; dev holds %q", step, n, held)
+			}
+			if !reached {
+				if !onPage || aTask {
+					t.Errorf("undone, not killed: on the page %v, a task %v; want it on the page alone", onPage, aTask)
+				}
+				if n == 1 {
+					t.Errorf("no kill at a %s: the sweep tests nothing there", step)
+				}
+				break
+			}
+		}
+	}
+}
+
+// moveKillLine: the line of dev/plan that "line to task" makes a task.
+const moveKillLine = "Text of the page"
+
 // moveKillLists: dev's lists, each with the titles of its open tasks as
 // its files hold them, a task on a list dev doesn't have under "?" and
 // that list's name.
@@ -913,7 +963,7 @@ func moveKillProcess(dir, do, fault string) (string, error) {
 
 // moveKillRun: Zonewiki started on the wiki in ZONE_DATA, then what do
 // names: the seed, a move, an edit or deletion of what one moves, a list's
-// rename or delete, a tag written, its rename (targets: the lists its tasks go to made), the old pages of a move deleted (clear), a space closed, the
+// rename or delete, a tag written, its rename (targets: the lists its tasks go to made), a line made a task, that undone, the old pages of a move deleted (clear), a space closed, the
 // space ops reopened and dev's list deleted (settle), dev's lists said, or
 // with them the record and who sees what (look), or nothing more (start).
 // Its clock stands still: the states compared are of several runs, and a
@@ -940,6 +990,22 @@ func moveKillRun(t *testing.T, do string) {
 			moveKillTagged(t, wk, alice)
 		case "rename tag":
 			_, err = wk.Content.RenameTagOp(ph, alice, "old", "new", false, "")
+		case "line to task":
+			data := jsonobj.Obj{}
+			data.Set("title", moveKillLine)
+			data.Set("list", "dev/board")
+			if _, err := wk.Tasks.CreateTask(alice, data, "Add a task"); err != nil {
+				t.Fatal(err)
+			}
+			_, _, _, err = wk.Pages.ChangePageOp(ph, alice, "dev/plan", "Cut", "", func(old string) (string, error) {
+				return strings.Replace(old, moveKillLine, "Another text", 1), nil
+			})
+		case "undo line":
+			last, gitErr := exec.Command("git", "-C", filepath.Join(wk.Store.Cfg.Data, "dev"), "log", "-2", "--format=%H@dev").Output()
+			changes, formErr := wk.Pages.UndoVersions(strings.Fields(string(last)))
+			if err = errors.Join(gitErr, formErr); err == nil {
+				_, err = wk.Content.UndoChangesOp(ph, alice, changes, "", nil)
+			}
 		case "targets":
 			for name, space := range map[string]string{"plans": "ops", "next": "dev"} {
 				if _, err := wk.Tasks.CreateListOp(ph, alice, name, false, false, space, ""); err != nil {

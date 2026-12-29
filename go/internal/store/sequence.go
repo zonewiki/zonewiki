@@ -26,7 +26,7 @@ import (
 // The kinds of a Sequence: a move of pages, folders, lists or spaces
 // (SequenceMove) and of tasks between owners (SequenceTasks), whose parts
 // are marked Zone-Move; a tag's rename (SequenceTag) and an undo of
-// changes in several stores (SequenceUndo), marked Zone-Step.
+// changes in several stores (SequenceUndo, in 0.10's records alone), marked Zone-Step.
 const (
 	SequenceMove  = "move"
 	SequenceTasks = "tasks"
