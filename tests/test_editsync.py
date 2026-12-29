@@ -927,7 +927,7 @@ def test_done_a_link_and_the_banners_choices_take_only_the_saves_answer():
       const login = () => answer(200, '<html>Sign in</html>', 'text/html',
                                  { redirected: true, url: 'http://wiki/login?next=%2Fedit%2Fp' });
       const proxy = () => answer(200, '<html>Proxy</html>', 'text/html');
-      for (const [name, a] of [['doneLogin', login()], ['doneOver', answer(401, 'Not saved: …', 'text/plain')], ['doneProxy', proxy()], ['doneDraft', answer(200, { file_hash: 'h2' })], ['doneSaved', editsyncDone()]]) {
+      for (const [name, a] of [['doneLogin', login()], ['doneOver', answer(401, 'Not saved: …', 'text/plain')], ['doneProxy', proxy()], ['doneDraft', answer(200, { file_hash: 'h2' })], ['doneAsText', answer(200, { file_hash: 'h2', done: 'true' })], ['doneSaved', editsyncDone()]]) {
         const e = editsyncEditor();
         e.surf.type('alice\\n');
         e.answers.push(a);
@@ -962,7 +962,7 @@ def test_done_a_link_and_the_banners_choices_take_only_the_saves_answer():
     assert got["doneLogin"] == {**stayed, "failed": [[200, "signedOut"]], "conflicts": 0}
     # The form names its page's user, so with the session over it is refused itself (js/forms.js).
     assert got["doneOver"] == {**stayed, "failed": [[401, "signedOut"]], "conflicts": 0}
-    assert got["doneProxy"] == got["doneDraft"] == {**stayed, "conflicts": 0}
+    assert got["doneProxy"] == got["doneDraft"] == got["doneAsText"] == {**stayed, "conflicts": 0}
     assert got["doneSaved"] == {"went": ["/page/main/p"], "failed": [], "leaving": True, "conflicts": 0}
     assert got["followLogin"] == {**stayed, "failed": [[200, "signedOut"]]} and got["followProxy"] == got["followDraft"] == stayed
     assert got["followSaved"] == {"went": ["/page/main/other"], "failed": [], "leaving": True}

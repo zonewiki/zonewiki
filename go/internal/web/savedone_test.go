@@ -15,11 +15,15 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// saveDonePost: the save form of user's to notes, its answer's status and
-// JSON.
+// saveDonePost: the save form of user's to notes, naming the user as the
+// editor does, its answer's status and JSON.
 func saveDonePost(t *testing.T, sv *Server, user string, form url.Values) (int, map[string]any) {
 	t.Helper()
-	w := postForm(underPagesLock(sv, sv.apiSave), user, "/api/save/main/notes", "main/notes", form)
+	save := func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Set(pageUserHeader, user)
+		underPagesLock(sv, sv.apiSave)(w, r)
+	}
+	w := postForm(save, user, "/api/save/main/notes", "main/notes", form)
 	var said map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &said); err != nil {
 		t.Fatalf("%d %.300s: %v", w.Code, w.Body.String(), err)
@@ -54,7 +58,7 @@ func saveDoneState(t *testing.T, wk *wiki.Wiki) (text string, draft bool, author
 
 // done=1 commits the text and says done; unchanged, it commits the draft
 // there in its writer's name. Without it, or for Keep mine, a draft stays
-// one and the answer never says done. A clash writes and commits nothing,
+// one and the answer never says done, nor for a copy posted again. A clash writes and commits nothing,
 // nor does a new page's name taken meanwhile.
 func TestOnSQLiteOrGitDonesSaveCommitsAndSaysSo(t *testing.T) {
 	text, drafted, mine := "# Notes\n\nKept words.\n", "# Notes\n\nAlice's draft.\n", "# Notes\n\nBob's words.\n"
@@ -71,6 +75,7 @@ func TestOnSQLiteOrGitDonesSaveCommitsAndSaysSo(t *testing.T) {
 		"unchanged":        {url.Values{"content": {drafted}, "file_hash": on(drafted), "done": {"1"}}, http.StatusOK, true, drafted, false, "alice"},
 		"an auto-save":     {url.Values{"content": {mine}, "file_hash": on(drafted)}, http.StatusOK, false, mine, true, ""},
 		"Keep mine":        {url.Values{"content": {mine}, "overwrite": {"1"}, "done": {"1"}}, http.StatusOK, false, mine, true, "alice"},
+		"a replay":         {url.Values{"content": {mine}, "file_hash": on(drafted), "leaving": {"1"}, "replay": {"1"}, "done": {"1"}}, http.StatusOK, false, mine, true, ""},
 		"a clash":          {url.Values{"content": {mine}, "file_hash": on(text), "merge": {"1"}, "done": {"1"}}, http.StatusConflict, false, drafted, true, ""},
 		"a new page taken": {url.Values{"content": {mine}, "new": {"1"}, "done": {"1"}}, http.StatusConflict, false, drafted, true, ""},
 	} {

@@ -57,6 +57,14 @@ func TestAnEditorsPollSaysWhoElseIsEditing(t *testing.T) {
 		t.Errorf("after bob's Done: %v", a)
 	}
 	pageHashAsk(t, wk, "bob", "main/p", nil)
+	done.Set("done", "1")
+	if w := postForm(underPagesLock(sv, sv.apiSave), "bob", "/api/save/main/p", "main/p", done); w.Code != 200 {
+		t.Fatalf("bob's Done by the save API: %d %s", w.Code, w.Body)
+	}
+	if _, a = pageHashAsk(t, wk, "alice", "main/p", nil); a["editing"] != nil {
+		t.Errorf("after bob's Done by the save API: %v", a)
+	}
+	pageHashAsk(t, wk, "bob", "main/p", nil)
 	if _, a = pageHashAsk(t, wk, "bob", "main/p", url.Values{"leaving": {"1"}}); a["file_hash"] == nil {
 		t.Errorf("bob's poll on leaving: %v", a)
 	}
