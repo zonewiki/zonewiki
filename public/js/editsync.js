@@ -617,7 +617,13 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
       // for, the field's now, so it stays at most one try behind.
       if (asked === 'failed') { keep(sending()); failed(null, null); return; }
       // Waiting (a composition, a box typed in, which may stay open): so too.
-      if (asked === 'later') { keep(sending()); restartTimer(); return; }
+      // The server answers by now, so the notice says what the save waits for.
+      if (asked === 'later') {
+        keep(sending());
+        if (told !== 'waiting') ui.saveFailed(null, told = 'waiting');
+        restartTimer();
+        return;
+      }
       if (holds(lastSaved)) return;
       const sent = sending();
       if (sent === null) return;

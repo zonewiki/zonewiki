@@ -369,8 +369,9 @@ if (editorTextarea && previewPane) {
   // nothing was sent (the visual editor couldn't write its text). why
   // 'signedOut': the session has ended (a 401; a visitor's page had none, and
   // says the answer's words: signing in alone doesn't help it);
-  // 'unreachable': no answer (in time). It goes at the next save that
-  // succeeds.
+  // 'unreachable': no answer (in time); 'waiting': another's change can't
+  // be put in while something is typed in a box or composed, and no save goes
+  // before it. It goes at the next save that succeeds.
   async function showSaveFailed(res, why) {
     const plain = (res?.headers.get('Content-Type') || '').startsWith('text/plain');
     const said = plain && [400, 401, 403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim().replace(/^Not saved: /, '') : '';
@@ -382,6 +383,7 @@ if (editorTextarea && previewPane) {
     const reason = {
       signedOut: pageUser() && 'you’re no longer signed in. Log in again in another tab, then come back here.',
       unreachable: 'Zonewiki couldn’t be reached.',
+      waiting: 'someone else changed the page meanwhile. It’s saved once you finish what you’re typing (in an open box, press Apply or Cancel).',
     }[why] || said || 'Zonewiki couldn’t write the page (its log says why).';
     putHtml(banner, warning('Not saved: ' + reason + ' Your text is still here.'));
     editorForm.closest('.editor-body').before(banner);   // above the formatting bar

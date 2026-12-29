@@ -516,6 +516,22 @@ def boxed(editors, wiki):
     return alice, bob, raw
 
 
+def lose_first_save(pg, done=lambda route: route.continue_()):
+    """pg's next save is written, its answer lost; done: what a Done after it gets."""
+    posts = []
+
+    def lose(route):
+        posts.append(route)
+        if len(posts) == 1:
+            route.fetch()
+            route.abort()
+        elif 'name="done"' in (route.request.post_data or ""):
+            done(route)
+        else:
+            route.continue_()
+    pg.route("**/api/save/**", lose)
+
+
 @pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
 def test_another_change_waits_for_a_box_typed_in(editor_surface, boxed, wiki):
     """bob's change in other lines, saved while alice types in a box: her
@@ -541,6 +557,55 @@ def test_another_change_waits_for_a_box_typed_in(editor_surface, boxed, wiki):
     saved(alice)
     assert wiki.read("main/board") == both
     expect(alice.locator(".conflict-banner")).to_have_count(0)
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_a_lost_save_merged_with_another_change_says_that_it_waits_for_the_box(editor_surface, boxed, wiki):
+    """alice's save, merged with bob's change, loses its answer while she
+    types in a box: nothing is sent while the box is typed in, and the
+    notice says why; applied, both texts are saved."""
+    alice, bob, raw = boxed
+    save_elsewhere(bob.request, "main/board", BOXED.replace("Last.", "Last. By Bob."))
+    lose_first_save(alice)
+    alice.unroute("**/api/page-hash/**")
+    alice.keyboard.type(" By Alice.")
+    notice = alice.locator("#save-failed")
+    expect(notice).to_contain_text("couldn’t be reached", timeout=8000)
+    alice.keyboard.type(" More.")
+    expect(notice).to_contain_text("press Apply or Cancel", timeout=8000)
+    expect(notice).not_to_contain_text("reached")
+    raw.press("Control+Enter")
+    both = BOXED.replace("Mine.", "Mine. By Alice. More.").replace("Last.", "Last. By Bob.")
+    wait_until(alice, lambda: wiki.read("main/board") == both)
+    expect(notice).to_have_count(0)
+    page_editor(alice).expect_text(both)
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_cancel_leaves_another_change_that_came_into_the_box(editor_surface, boxed, wiki):
+    """Done after a lost save takes the page, bob's change in alice's open
+    box too, and fails: Escape in the box doesn't undo bob's change."""
+    alice, bob, _ = boxed
+    text = BOXED.replace("Mine.", "Mine.\n>\n> Two.\n>\n> Three.")
+    alice.keyboard.press("Control+Enter")
+    page_editor(alice).set_text(text)
+    saved(alice)
+    alice.get_by_role("button", name="Edit as markdown", exact=True).click()
+    raw = alice.locator(".zv-box-raw")
+    expect(raw).to_be_focused()
+    raw.evaluate("e => { const at = e.value.indexOf('Mine.') + 5; e.setSelectionRange(at, at); }")
+    save_elsewhere(bob.request, "main/board", text.replace("Three.", "Three. By Bob."))
+    lose_first_save(alice, done=lambda route: route.fulfill(status=500, content_type="text/plain", body="boom"))
+    alice.keyboard.type(" By Alice.")
+    expect(alice.locator("#save-failed")).to_be_visible(timeout=8000)
+    alice.keyboard.type(" More.")
+    alice.unroute("**/api/page-hash/**")
+    alice.keyboard.press("Control+s")
+    expect(raw).to_have_value(re.compile("By Alice. More.\n>\n> Two.\n>\n> Three. By Bob."))
+    expect(raw).to_be_editable()
+    raw.press("Escape")
+    expect(raw).to_have_count(0)
+    expect(alice.locator(".zv-box-callout")).to_contain_text("Three. By Bob.")
 
 
 @pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
