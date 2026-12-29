@@ -5415,12 +5415,15 @@ NARROW_ROWS = {      # a row's lines in a narrow list (None: as many as its tags
 
 
 def narrow_rows(page):
-    """The list with NARROW_ROWS in it."""
+    """The list with NARROW_ROWS in it, on 10 June: in a year's last days
+    each date would say its year, and the rows be wider."""
+    year = date.today().year
+    page.clock.set_fixed_time(f"{year}-06-10T12:00:00Z")
     make_list(page, "house")
-    full = {"list": "house", "tags": ["garden", "outside"], "start_date": _day(3), "due_date": f"{date.today().year + 1}-01-08",
+    full = {"list": "house", "tags": ["garden", "outside"], "start_date": f"{year}-06-13", "due_date": f"{year + 1}-01-08",
             "recurrence": {"type": "weekly"}, "description": "- [ ] a"}
-    has = [full, full, {"list": "house", "tags": ["money"], "due_date": _day(3)}, {"tags": ["work"], "due_date": _day(5)}, {},
-           {"tags": ["garden", "outside", "waiting-for-reply", "tools", "spring", "weekend", "neighbours", "borrowed"], "due_date": _day(5)}]
+    has = [full, full, {"list": "house", "tags": ["money"], "due_date": f"{year}-06-13"}, {"tags": ["work"], "due_date": f"{year}-06-15"}, {},
+           {"tags": ["garden", "outside", "waiting-for-reply", "tools", "spring", "weekend", "neighbours", "borrowed"], "due_date": f"{year}-06-15"}]
     for title, extra in zip(NARROW_ROWS, has, strict=True):
         assert page.request.post("/api/tasks", data={"title": title, **extra}).ok
     page.goto("/tasks?view=open&group=none")
@@ -5466,7 +5469,7 @@ def test_a_narrow_lists_title_keeps_room_beside_its_tags(page, wiki):
     row that fits stays one line."""
     narrow_rows(page)
     long = "Two tags, a date and a title that goes on until the row has no room"
-    assert page.request.post("/api/tasks", data={"title": long, "list": "house", "tags": ["garden", "outside"], "due_date": _day(5)}).ok
+    assert page.request.post("/api/tasks", data={"title": long, "list": "house", "tags": ["garden", "outside"], "due_date": f"{date.today().year}-06-15"}).ok
     page.reload()
     expect(card(page, long)).to_be_visible()
     for width in (1241, 1280, 1360, 1400, 1420):
