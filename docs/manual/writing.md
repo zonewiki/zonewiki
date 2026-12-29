@@ -255,7 +255,7 @@ With the keyboard, select the line with the arrow up from the title and press `E
 A page without frontmatter has no form: add tags in Markdown.
 
 - **Tags**: type in **Add a tag** and press `Enter` or a comma to add one, click its **×** to remove it.
-- **TL;DR**: your change is written when you press `Enter` or leave the field.
+- **TL;DR**: type a short summary; it is saved as you type, like the rest of the page.
 
 When the frontmatter has more than tags and a TL;DR, its full text shows below the form; change the rest with **Edit as markdown**.
 

@@ -114,6 +114,10 @@ func TestParseFrontmatterCases(t *testing.T) {
 		{"---\ntldr: |\n  - first\n    more\n  - second\n---\nBody.\n", Frontmatter{Tldr: "- first\n  more\n- second"}, ""},
 		{"---\ntldr: \"Starts here\n  and: ends here\"\ntags: a\n---\nBody.\n",
 			Frontmatter{Tldr: "Starts here and: ends here", Tags: []string{"a"}}, ""},
+		// Quotes as YAML's: one pair, a ' doubled in it. Odd ones: all taken off the ends.
+		{"---\ntldr: 'It''s a \"quote\"'\ntags: [a, '19\"', \"'b' c\"]\nsources:\n  - '''x'''\n---\nBody.\n",
+			Frontmatter{Tldr: `It's a "quote"`, Tags: []string{"a", `19"`, "'b' c"}, Sources: []string{"'x'"}}, ""},
+		{"---\ntldr: 'a' or 'b'\ntags: \"\"a\"\", '\n---\nBody.\n", Frontmatter{Tldr: "a' or 'b", Tags: []string{"a", ""}}, ""},
 		{"---\ntldr: >\n  Last\n---\nBody.\n", Frontmatter{Tldr: "Last"}, ""},
 		{"---\ntldr: >\ntags: 'a'\n---\nBody.\n", Frontmatter{Tags: []string{"a"}}, ""},
 		{"# Title\n\n---\ntags: a\n---\n", Frontmatter{}, "# Title\n\n---\ntags: a\n---\n"},
@@ -188,6 +192,7 @@ func TestAddFrontmatterTags(t *testing.T) {
 		{"---\ntags: [A, b]\n---\n# P\n", []string{"a", "c"}, "---\ntags: A, b, c\n---\n# P\n"},
 		{"---\ntldr: x\n---\n# P\n", []string{"c"}, "---\ntags: c\ntldr: x\n---\n# P\n"},
 		{"# P\n", nil, "# P\n"},
+		{"---\ntags:\n  - '19\"'\n  - \"'b'\"\n---\n# P\n", []string{"c"}, "---\ntags: '19\"', '''b''', c\n---\n# P\n"},
 		{"---\ntags:\n  - a\n  - b\ntldr: x\n---\n# P\n", []string{"c"}, "---\ntags: a, b, c\ntldr: x\n---\n# P\n"},
 	} {
 		if got := AddFrontmatterTags(c.in, c.tags); got != c.want {

@@ -803,7 +803,7 @@ func ParseFrontmatter(content string) (Frontmatter, string) {
 			open = false
 		}
 		if m := fmItemRE.FindStringSubmatch(line); m != nil {
-			if v := strings.Trim(m[1], `"'`); v != "" {
+			if v := frontmatterUnquote(m[1]); v != "" {
 				switch key {
 				case "tags":
 					meta.Tags = append(meta.Tags, v)
@@ -857,7 +857,7 @@ func frontmatterValues(value string) []string {
 	var out []string
 	for _, v := range fmValueRE.FindAllString(value, -1) {
 		if strings.TrimSpace(v) != "" {
-			out = append(out, strings.Trim(strings.TrimSpace(v), `"'`))
+			out = append(out, frontmatterUnquote(strings.TrimSpace(v)))
 		}
 	}
 	return out
@@ -884,7 +884,23 @@ func frontmatterText(value string, more []string) string {
 	if block != nil {
 		return text
 	}
-	return strings.TrimSpace(strings.Trim(text, `"'`))
+	return strings.TrimSpace(frontmatterUnquote(text))
+}
+
+// frontmatterUnquote: a value without its quotes: one pair as YAML reads it
+// (in '…' a doubled ' is one; a backslash in "…" stays a backslash), else
+// every quote at its ends. Mirrored by unquote in js/visual/frontform.js.
+func frontmatterUnquote(v string) string {
+	if n := len(v); n > 1 && v[0] == v[n-1] {
+		inner := v[1 : n-1]
+		if v[0] == '"' && !strings.Contains(inner, `"`) {
+			return inner
+		}
+		if v[0] == '\'' && !strings.Contains(strings.ReplaceAll(inner, "''", ""), "'") {
+			return strings.ReplaceAll(inner, "''", "'")
+		}
+	}
+	return strings.Trim(v, `"'`)
 }
 
 // Dedent removes the indentation all lines share: lines of whitespace only
@@ -947,7 +963,13 @@ func AddFrontmatterTags(content string, tags []string) string {
 	if len(fresh) == 0 {
 		return content
 	}
-	line := "tags: " + strings.Join(append(append([]string{}, meta.Tags...), fresh...), ", ")
+	all := append(append([]string{}, meta.Tags...), fresh...)
+	for i, t := range all {
+		if strings.Trim(t, `"'`) != t { // read back without them, unquoted
+			all[i] = "'" + strings.ReplaceAll(t, "'", "''") + "'"
+		}
+	}
+	line := "tags: " + strings.Join(all, ", ")
 	lines := strings.Split(content, "\n")
 	end := frontmatterEnd(lines)
 	if end < 0 {

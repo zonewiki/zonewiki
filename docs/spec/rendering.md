@@ -432,8 +432,9 @@ Everything indented after `tldr:` is the tldr's, `- item` and `key: value` lines
 ### Lists of tags and sources
 
 `tags:` and `sources:` are lists: comma-separated (`a, b`), bracketed (`[a, b]`), or a YAML block list, one `- item` line each under the key (quotes optional).
+A value's quotes are read as YAML reads them: one pair around it goes, and in `'…'` a doubled `'` is one (a backslash in `"…"` stays a backslash); where they are no such pair, every quote at its ends goes (`frontmatterUnquote`, mirrored by `unquote` in `js/visual/frontform.js`).
 A comma inside `[…]` or `(…)` doesn't split a value, so `[Doc, v2](url)` and `[[page|A, B]]` stay whole; a lone `[[page]]` is a wikilink, not a bracketed list.
-`mdtext.AddFrontmatterTags` (Append to page) rewrites a block list of tags as one `tags: a, b, c` line.
+`mdtext.AddFrontmatterTags` (Append to page) rewrites a block list of tags as one `tags: a, b, c` line, a tag with a quote at an end in `'…'`.
 
 Tags render as clickable pills linking to `/search?q=%23<tag>` (the `#tag` filter: exactly the pages and tasks with that tag, not every page using the word;
 a tag containing a space can't be written as `#tag` and keeps a plain word search), styled via the same `.task-tag` class Tasks uses.

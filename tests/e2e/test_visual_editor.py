@@ -714,7 +714,7 @@ def test_a_callout_shows_as_on_the_page_and_edits_as_markdown(page, wiki):
     assert visual_text(page) == FRONT_PAGE
 
 
-# What the form refuses to write, and where a frontmatter ends: so Go
+# What the form quotes or refuses to write, and where a frontmatter ends: so Go
 # (mdtext.ParseFrontmatter) reads back what the form shows, and no line
 # the form doesn't understand is lost.
 FRONT_REFUSED = """async () => {
@@ -728,7 +728,15 @@ FRONT_REFUSED = """async () => {
     bracket: writeTags('---\\ntags: x\\n---', ['x', 'a[b', 'c]']),
     paren: writeTags('---\\ntags: [x]\\n---', ['x', 'a(b', 'c)']),
     quoteEnd: writeTags('---\\ntags:\\n  - x\\n---', ['x', 'foo"']),
+    colon: writeTags('---\\ntags: x\\n---', ['x', 'a: b']),
+    flow: writeTags('---\\ntags: [x]\\n---', ['x', 'a{b}']),
     tldrQuotes: writeTldr('---\\ntldr: a\\n---', `'"`),
+    backslash: writeTldr('---\\ntldr: "a"\\n---', 'C:\\\\new # x'),
+    handQuoted: readFront(`---\\ntldr: "say 'x'"\\ntags: ['it''s', "'a' b"]\\n---`),
+    // A line that a new or emptied key would take in: fixed, or the key stays.
+    stray: writeTags('---\\n- x\\n---', ['a']),
+    indented: writeTldr('---\\n  a: 1\\n---', 'New'),
+    between: writeTags('---\\ntldr: a\\ntags: b\\n  c\\n---', []),
     split: splitFrontmatter('---\\na: 1\\n  ---\\nbody\\n---\\n'),
     splitSpaced: splitFrontmatter(' --- \\r\\na: 1\\r\\n---\\r\\nbody\\n'),
     splitNone: splitFrontmatter('---\\na: 1\\n'),
@@ -736,7 +744,7 @@ FRONT_REFUSED = """async () => {
 }"""
 
 
-def test_the_form_refuses_what_it_cant_write_back_as_read(page, wiki):
+def test_the_form_writes_every_value_to_read_back_or_is_fixed(page, wiki):
     wiki.write("main/scratch", "# Scratch\n")
     page.goto("/page/main/scratch")
     out = page.evaluate(FRONT_REFUSED)
@@ -745,26 +753,46 @@ def test_the_form_refuses_what_it_cant_write_back_as_read(page, wiki):
     assert out["blank"] is None
     # A tldr of --- on a line of its own would end the frontmatter for Go.
     assert out["fence"] == "---\ntldr: \"---\"\nnext: 1\n---"
-    for k in ("bracket", "paren", "quoteEnd", "tldrQuotes"):
-        assert out[k] is None, k
+    # A list the brackets or commas would split goes on lines of its own.
+    assert out["bracket"] == "---\ntags:\n  - x\n  - a[b\n  - c]\n---"
+    assert out["paren"] == "---\ntags:\n  - x\n  - a(b\n  - c)\n---"
+    # Quoted as YAML does, for other readers too: a list with a quoted tag in brackets.
+    assert out["quoteEnd"] == "---\ntags:\n  - x\n  - 'foo\"'\n---"
+    assert out["colon"] == '---\ntags: [x, "a: b"]\n---'
+    assert out["flow"] == '---\ntags: [x, "a{b}"]\n---'
+    assert out["tldrQuotes"] == "---\ntldr: '''\"'\n---"
+    assert out["backslash"] == "---\ntldr: 'C:\\new # x'\n---"
+    assert out["handQuoted"]["tldr"]["value"] == "say 'x'" and out["handQuoted"]["tags"]["values"] == ["it's", "'a' b"]
+    assert out["stray"] is None and out["indented"] is None
+    assert out["between"] == "---\ntldr: a\ntags:\n  c\n---"
     assert out["split"] == ["---\na: 1\n  ---\n", "body\n---\n"]
     assert out["splitSpaced"] == [" --- \r\na: 1\r\n---\r\n", "body\n"]
     assert out["splitNone"] == ["", "---\na: 1\n"]
 
 
-def test_a_tag_the_form_cant_keep_stays_typed_with_a_note(page, wiki):
+def test_a_tag_and_a_tldr_that_end_in_a_quote_are_saved_as_typed(page, wiki):
+    """The TL;DR auto-saved as it is typed, typed on and Done: in the file,
+    in the form opened again and in the page's view as typed."""
     visual_open(page, wiki, "main/board", FRONT_PAGE)
     box = visual_front_open(page)
-    add = box.get_by_role("textbox", name="Add a tag")
-    # Said as it is typed: a Done now would go without it.
-    add.press_sequentially('foo"')
-    expect(box.get_by_role("status")).to_contain_text("can’t")
-    assert visual_text(page) == FRONT_PAGE
-    add.press("Enter")
-    expect(box.get_by_role("status")).to_contain_text("can’t")
-    expect(add).to_have_value('foo"')
-    expect(box.locator(".zv-front-tag")).to_have_count(2)
-    assert visual_text(page) == FRONT_PAGE
+    box.get_by_role("textbox", name="Add a tag").click()
+    page.keyboard.type('19",')
+    tldr = box.get_by_role("textbox", name="TL;DR")
+    tldr.click()
+    page.keyboard.press("Control+a")
+    page.keyboard.type("It's a \"quote\"")
+    typed = FRONT_PAGE.replace("beta]", "beta, '19\"']").replace("Old summary.", "'It''s a \"quote\"'")
+    wait_until(page, lambda: wiki.read("main/board") == typed)
+    page.keyboard.type(" 'x'")
+    page.get_by_role("button", name="Done").click()
+    page.wait_for_url("**/page/main/board")
+    assert wiki.read("main/board") == typed.replace("quote\"'", "quote\" ''x'''")
+    expect(page.locator(".page-tldr")).to_have_text("It's a \"quote\" 'x'")
+    expect(page.locator(".page-meta-wrapper .task-tag")).to_have_text(["alpha", "beta", '19"'])
+    page.goto("/edit/main/board")
+    box = visual_front_open(page)
+    expect(box.locator(".zv-front-tag")).to_have_text(["alpha×", "beta×", '19"×'])
+    expect(box.get_by_role("textbox", name="TL;DR")).to_have_value("It's a \"quote\" 'x'")
 
 
 def test_a_form_made_again_writes_nothing_from_its_old_text(page, wiki):
@@ -833,7 +861,35 @@ def test_what_is_typed_in_an_open_box_is_text_not_saved_yet(page, wiki):
     page.keyboard.type(" Or slip.")
     page.keyboard.press("Control+Enter")
     expect(page.locator(".zv-box-callout .markdown-alert")).to_contain_text("Mind the gap. Or fall. Or slip.")
+    expect(page.get_by_role("textbox", name="Page text")).to_be_focused()      # a frame later
     page.keyboard.press("Control+z")
+    assert visual_text(page) == FRONT_PAGE
+
+
+def test_escape_in_the_tldr_puts_it_back_but_not_while_read_only(page, wiki):
+    """While Done's save is out the field typed in stays as it is, its text
+    and focus kept, and Escape does nothing; the save failed, Escape puts
+    the old TL;DR back, in the text too."""
+    visual_open(page, wiki, "main/board", FRONT_PAGE)
+    tldr = visual_front_open(page).get_by_role("textbox", name="TL;DR")
+    tldr.press("End")
+    page.keyboard.type(" Mine.")
+    typed = FRONT_PAGE.replace("summary.", "summary. Mine.")
+    assert visual_text(page) == typed
+    held = []
+    page.route("**/api/save/**", lambda route: held.append(route))
+    page.keyboard.press("Control+s")
+    wait_until(page, lambda: held, settled=False)
+    expect(tldr).not_to_be_editable()
+    page.keyboard.press("Escape")
+    expect(tldr).to_be_focused()
+    expect(tldr).to_have_value("Old summary. Mine.")
+    assert visual_text(page) == typed
+    held[0].fulfill(status=500, content_type="text/plain", body="boom")
+    expect(tldr).to_be_editable()
+    expect(tldr).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(tldr).to_have_value("Old summary.")
     assert visual_text(page) == FRONT_PAGE
 
 
