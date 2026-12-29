@@ -14,9 +14,11 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/tasklogic"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -135,16 +137,19 @@ func (tk *Tasks) writeNewTaskLocked(user access.Asker, t *access.Task, active []
 	return tk.TaskFiles.WriteOpenLocked(user, active, message, made...)
 }
 
-// findForWriteLocked: the task with id (404 when user sees none such), and
+// findForWriteLocked: the task id names (place.ParseTaskRef: of an id alone
+// the first; 404 when user sees none such, and alike for a copy in a space
+// they don't see or there is none of), and
 // what a write of it takes: the open tasks user sees and, when it is a
 // closed one, the closed tasks of its file (TaskFiles.ReadTaskForWriteLocked):
 // not every closed task of the wiki.
 func (tk *Tasks) findForWriteLocked(user access.Asker, id string) (active, closed []*access.Task, task *access.Task, err error) {
-	if active, closed, err = tk.TaskFiles.ReadTaskForWriteLocked(user, id); err != nil {
+	ref := place.ParseTaskRef(id)
+	if active, closed, err = tk.TaskFiles.ReadTaskForWriteLocked(user, ref); err != nil {
 		return
 	}
 	for _, t := range slices.Concat(active, closed) {
-		if t.ID == id {
+		if ref.Names(t.ID, t.Owner) {
 			return active, closed, t, nil
 		}
 	}
@@ -297,9 +302,9 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 		return nil, err
 	}
 	didSkip := st == tasklogic.StatusSkip && t.IsOpen()
-	was := map[string]bool{} // the open tasks before: a copy the write makes is none of them
+	was := map[*access.Task]bool{} // the open tasks before: a copy the write makes is none of them
 	for _, x := range active {
-		was[x.ID] = true
+		was[x] = true
 	}
 	active, closed = tk.moveStatus(tk.statusMoves(user, active, nil), t, old, st, active, closed)
 	if err := placeChanged(active, t, was, space, pos, positioned); err != nil {
@@ -337,12 +342,12 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 // goes on top there, as a new one does (tasklogic.PutOnTop). So does the
 // next copy of a repeating task the write closed there: it took its number
 // from the task, which was its old space's (placeArrived).
-func placeChanged(active []*access.Task, t *access.Task, was map[string]bool, space access.Owner, pos tasklogic.OrderPos, positioned bool) error {
-	if t.IsOpen() && !was[t.ID] {
+func placeChanged(active []*access.Task, t *access.Task, was map[*access.Task]bool, space access.Owner, pos tasklogic.OrderPos, positioned bool) error {
+	if t.IsOpen() && !was[t] {
 		tasklogic.PlaceReopened(active, []*access.Task{t})
 	}
 	if !t.IsOpen() && t.Owner != space {
-		tasklogic.PutOnTop(active, tasklogic.SelectTasks(active, func(x *access.Task) bool { return !was[x.ID] }))
+		tasklogic.PutOnTop(active, tasklogic.SelectTasks(active, func(x *access.Task) bool { return !was[x] }))
 	}
 	if positioned {
 		return placeItself(active, t, pos)
@@ -372,7 +377,7 @@ func placeArrived(active, changed []*access.Task, space map[*access.Task]access.
 // placeItself: the task t put at pos among the open tasks active
 // (tasklogic.MoveTo), and no other owner's task of its id.
 func placeItself(active []*access.Task, t *access.Task, pos tasklogic.OrderPos) error {
-	return tasklogic.MoveTo(tasklogic.SelectTasks(active, func(x *access.Task) bool { return x == t || x.ID != t.ID }), []string{t.ID}, pos)
+	return tasklogic.MoveTo(active, []string{tasklogic.RefText(t)}, pos)
 }
 
 // applySeen: seen, the user opened a task that has news for them (the
@@ -429,12 +434,12 @@ type statusMoves struct {
 	user    access.Asker
 	stamp   string
 	open    []*access.Task
-	protect map[string]bool
+	protect taskmodel.TaskRefs
 	records func() (all []*TaskRecord, whole bool)
 }
 
 // statusMoves: those of user's write now, which read the open tasks open.
-func (tk *Tasks) statusMoves(user access.Asker, open []*access.Task, protect map[string]bool) *statusMoves {
+func (tk *Tasks) statusMoves(user access.Asker, open []*access.Task, protect taskmodel.TaskRefs) *statusMoves {
 	return &statusMoves{user, tk.Timestamp(), slices.Clip(open), protect, sync.OnceValues(func() ([]*TaskRecord, bool) {
 		all, _, whole := tk.TaskRecords()
 		return all, whole
@@ -590,8 +595,8 @@ func (tk *Tasks) changeComment(user access.Asker, id, cid string, was *Comment, 
 	if text == nil {
 		var off tasklogic.DeletedComment
 		t.Comments, off = tasklogic.TakeOff(t.Comments, i)
-		tk.rememberDeleted(user, id, off)
-		undos.NoteDeleted(id, off)
+		tk.rememberDeleted(user, t.ID, off)
+		undos.NoteDeleted(t, off)
 		return t, tk.TaskFiles.WriteBothLocked(user, active, closed, commitwords.TaskCommentDeleted.Say())
 	}
 	named := tk.logMentions(t, user, t.Comments[i].Text, *text)
@@ -617,16 +622,17 @@ func (tk *Tasks) MayDeleteTask(user access.Asker, t *access.Task) bool {
 
 // DeleteTask deletes the task id for good, as user, in a commit with
 // message, or does nothing where they see none; it takes TaskFiles' lock.
-// Of two owners' tasks of one id it is the first, as for every write by an
-// id (findForWriteLocked), and the rights are asked for that one.
+// Of two owners' tasks of one id it is the first or the copy named, as for
+// every write by an id (findForWriteLocked), and the rights are asked for that one.
 func (tk *Tasks) DeleteTask(user access.Asker, id string, message commitwords.Subject) error {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	active, closed, err := tk.TaskFiles.ReadTaskForWriteLocked(user, id)
+	ref := place.ParseTaskRef(id)
+	active, closed, err := tk.TaskFiles.ReadTaskForWriteLocked(user, ref)
 	if err != nil {
 		return err
 	}
-	first := tasklogic.FirstOfIDs(slices.Concat(active, closed), map[string]bool{id: true}, func(*access.Task) bool { return true })
+	first := tasklogic.FirstOfIDs(slices.Concat(active, closed), taskmodel.TaskRefs{ref: true}, func(*access.Task) bool { return true })
 	if err := tk.mayDeleteEach(user, first); err != nil {
 		return err
 	}
@@ -641,11 +647,11 @@ func (tk *Tasks) mayChangeTask(user access.Asker, t *access.Task) bool {
 
 // DeleteTasks deletes the tasks ids for good, open or closed, in one
 // commit with message; it takes TaskFiles' lock. Of two owners' tasks of
-// one id only the first that user may delete goes. If one of them is one
+// one id only the first that user may delete goes, or each copy named. If one of them is one
 // user may not delete (MayDeleteTask: a task someone else made is closed
 // instead), nothing is deleted.
 func (tk *Tasks) DeleteTasks(user access.Asker, ids []string, message commitwords.Subject) error {
-	set := tasklogic.IDSet(ids)
+	set := tasklogic.RefSet(ids)
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	active, closed, err := tk.TaskFiles.ReadTasksForWriteLocked(user, set)

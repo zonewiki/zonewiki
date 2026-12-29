@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -29,7 +30,7 @@ func TestTheFactsOfATaskForAnAssistant(t *testing.T) {
 		"status: open · keep task (back to the list when done, last done 2026-10-03)": {Keep: true, LastDone: "2026-10-03"},
 	} {
 		task.ID, task.Title = "0a1b2c3d-0000-4000-8000-000000000001", "Sweep"
-		got := tl.mcpTaskText(&task, "", access.AsUser("alice"), nil)
+		got := tl.mcpTaskText(wiki.TaskNames{}, &task, "", access.AsUser("alice"), nil)
 		if !strings.HasPrefix(got, "Task: Sweep\n"+want+"\nid: 0a1b2c3d\nurl: ") {
 			t.Errorf("%q, want the facts %q", got, want)
 		}

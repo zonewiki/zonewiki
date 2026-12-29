@@ -401,7 +401,9 @@ func (tk *Tasks) MineOrder(user access.Asker) []string {
 // is written, and no list's order changes. The moves are given, and move,
 // only what user sees; they are made in the whole order
 // (tasksyntax.MineOrderToSave), so a task a limited connection wasn't given,
-// or that can't be read now, keeps its place in it.
+// or that can't be read now, keeps its place in it. The order is kept by the
+// tasks' ids alone: two owners' tasks of one id have one place there, and a
+// move of one beside the other is none.
 func (tk *Tasks) ReorderMine(user access.Asker, message commitwords.Subject, moves func(order []string) ([]tasksyntax.TaskMove, error)) error {
 	if err := tk.mineOrderRefused(user); err != nil {
 		return err
@@ -415,6 +417,7 @@ func (tk *Tasks) ReorderMine(user access.Asker, message commitwords.Subject, mov
 		if err != nil {
 			return err
 		}
+		made = movesByID(open, made)
 		closed := map[string]bool{} // as of now, under the lock: what is let go is closed
 		_, done := tk.taskRecords(user)
 		for _, d := range done {
@@ -424,6 +427,26 @@ func (tk *Tasks) ReorderMine(user access.Asker, message commitwords.Subject, mov
 		reg.Order, reg.OrderSet = tasksyntax.MoveIDs(order, tasksyntax.MovesAmong(shown, made)), true
 		return nil
 	})
+}
+
+// movesByID: moves with the tasks of open they name by their ids, as the
+// order of My tasks keeps them, a neighbour that names none as "" and a move
+// of none, or beside another task of its own id, left out.
+func movesByID(open []*access.Task, moves []tasksyntax.TaskMove) (made []tasksyntax.TaskMove) {
+	named := tasklogic.ByRef(open)
+	id := func(ref string) string {
+		if t := named(ref); t != nil {
+			return t.ID
+		}
+		return ""
+	}
+	for _, m := range moves {
+		m = tasksyntax.TaskMove{ID: id(m.ID), After: id(m.After), Before: id(m.Before)}
+		if m.ID != "" && m.ID != m.After && m.ID != m.Before {
+			made = append(made, m)
+		}
+	}
+	return made
 }
 
 // mineOrderRefused: why user can't change the order of their My tasks:
@@ -442,6 +465,17 @@ func (tk *Tasks) mineOrderRefused(user access.Asker) error {
 // each next one after the one before it. Refused with nothing changed for
 // a task that isn't in My tasks.
 func (tk *Tasks) PositionMine(user access.Asker, ids []string, pos tasklogic.OrderPos, message commitwords.Subject) error {
+	named := tasklogic.ByRef(tk.TaskFiles.Open(user))
+	id := func(ref string) string {
+		if t := named(ref); t != nil {
+			return t.ID
+		}
+		return ref // in no order: refused
+	}
+	ids, pos.Task = slices.Clone(ids), id(pos.Task)
+	for i, ref := range ids {
+		ids[i] = id(ref)
+	}
 	return tk.ReorderMine(user, message, func(order []string) ([]tasksyntax.TaskMove, error) { return movesToPlace(order, ids, pos) })
 }
 

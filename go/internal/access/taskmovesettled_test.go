@@ -56,7 +56,7 @@ func TestTaskMoveSettledStaysHidden(t *testing.T) {
 			ac := taskMoveSettledOps(t)
 			taskMove4g3Start(t, ac)
 			ac.TaskFiles.Lock()
-			active, closed, err := ac.TaskFiles.ReadTaskForWriteLocked(AsUser("carol"), "m1")
+			active, closed, err := ac.TaskFiles.ReadTaskForWriteLocked(AsUser("carol"), taskmodel.TaskRef{ID: "m1"})
 			mustDo(t, err)
 			if i := slices.IndexFunc(active, func(x *Task) bool { return x.ID == "m1" }); deleted {
 				active = slices.Delete(active, i, i+1)

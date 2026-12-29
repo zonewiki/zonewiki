@@ -280,7 +280,7 @@ func TestAWriteOfOneTaskReadsItsOwnFile(t *testing.T) {
 	}
 	// A task no file that can be read has may be in the unreadable one.
 	f.Lock()
-	_, closed, err := f.ReadTaskForWriteLocked(asker.User("alice"), "nope")
+	_, closed, err := f.ReadTaskForWriteLocked(asker.User("alice"), taskmodel.TaskRef{ID: "nope"})
 	f.Unlock()
 	if !errors.Is(err, ErrCorrupt) || len(closed) != 0 {
 		t.Errorf("a task that isn't found: %v, %v, want ErrCorrupt", ids(closed), err)
@@ -313,7 +313,7 @@ func TestAWriteOfSeveralTasksReadsTheirFiles(t *testing.T) {
 		for _, id := range named {
 			set[id] = true
 		}
-		active, closed, err := f.ReadTasksForWriteLocked(asker.User("alice"), set)
+		active, closed, err := f.ReadTasksForWriteLocked(asker.User("alice"), taskmodel.RefsOf(set))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -342,7 +342,7 @@ func TestAWriteOfSeveralTasksReadsTheirFiles(t *testing.T) {
 	}
 	// One that isn't found may be in the unreadable file: none is written.
 	f.Lock()
-	if _, _, err := f.ReadTasksForWriteLocked(asker.User("alice"), map[string]bool{"i1": true, "nope": true}); !errors.Is(err, ErrCorrupt) {
+	if _, _, err := f.ReadTasksForWriteLocked(asker.User("alice"), taskmodel.RefsOf(map[string]bool{"i1": true, "nope": true})); !errors.Is(err, ErrCorrupt) {
 		t.Errorf("with one that isn't found: %v, want ErrCorrupt", err)
 	}
 	f.Unlock()

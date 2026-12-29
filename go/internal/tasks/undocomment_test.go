@@ -70,10 +70,11 @@ func TestTheUndoOfACommentsDeleteTouchesNoOther(t *testing.T) {
 			}
 			for range 2 { // sent twice, it comes back once
 				undos := tasklogic.Undos{}
-				if _, err := cn.ChangeTask(c.who, sameIDWritten, tasklogic.TaskChange{Data: undo, Undos: undos}); err != nil {
+				back, err := cn.ChangeTask(c.who, sameIDWritten, tasklogic.TaskChange{Data: undo, Undos: undos})
+				if err != nil {
 					t.Fatal(err)
 				}
-				if u := undos[sameIDWritten]; u.Undo != nil || u.Kept != nil {
+				if u := undos.Of(back); u.Undo != nil || u.Kept != nil {
 					t.Errorf("answered %+v", u)
 				}
 				got := commentsHeld(t, cn, sameIDWritten)
@@ -105,7 +106,7 @@ func TestTheUndoOfACommentsDeleteSentAgain(t *testing.T) {
 	if _, _, err := cn.ChangeTasks(bob, []jsonobj.Obj{undo}, undos); err != nil {
 		t.Fatal(err)
 	}
-	if kept := undos[sameIDWritten].Kept; len(kept) != 1 || kept[0] != "comment" {
+	if kept := undoneOf(undos, sameIDWritten).Kept; len(kept) != 1 || kept[0] != "comment" {
 		t.Errorf("kept %q", kept)
 	}
 	if now := commentsHeld(t, cn, sameIDWritten); now != "c1 alice: Hers|c2 bob: His, more|c3 : No one's" {

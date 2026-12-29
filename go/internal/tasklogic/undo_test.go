@@ -17,7 +17,7 @@ func undoWrite(t *testing.T, before, after, now *taskmodel.Task) (string, []stri
 	undos := Undos{}
 	undos.Note(before, after, nil, nil)
 	data := jsonobj.Obj{}
-	data.Set("undo", undos[after.ID].Undo)
+	data.Set("undo", undos.Of(after).Undo)
 	sent, _ := json.Marshal(data)
 	data, _ = jsonobj.Parse(sent)
 	write, kept, err := TakenBack(now, data)

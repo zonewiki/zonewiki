@@ -410,7 +410,7 @@ func TestAClosedTaskInTwoFilesIsInItsYearOnce(t *testing.T) {
 				if got := titles(f.ClosedInYear(alice, year)); !slices.Equal(got, want) {
 					t.Errorf("%s: ClosedInYear %q, want %q", year, got, want)
 				}
-				if page, total := f.ClosedPage(alice, year, every, 5, ""); !slices.Equal(titles(page), want) || total != len(want) {
+				if page, total := f.ClosedPage(alice, year, every, 5, taskmodel.TaskRef{}); !slices.Equal(titles(page), want) || total != len(want) {
 					t.Errorf("%s: ClosedPage %q of %d, want %q", year, titles(page), total, want)
 				}
 				if n := f.CountClosedInYear(alice, year, every); n != len(want) {
@@ -418,7 +418,7 @@ func TestAClosedTaskInTwoFilesIsInItsYearOnce(t *testing.T) {
 				}
 				if old := func(x *Task) bool { return x.Title == "old" }; f.CountClosedInYear(alice, year, old) != 0 {
 					t.Errorf("%s: a filter that takes the older copy alone counts it", year)
-				} else if page, total := f.ClosedPage(alice, year, old, 5, ""); len(page)+total != 0 {
+				} else if page, total := f.ClosedPage(alice, year, old, 5, taskmodel.TaskRef{}); len(page)+total != 0 {
 					t.Errorf("%s: a filter that takes the older copy alone shows it", year)
 				}
 			}

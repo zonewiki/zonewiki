@@ -4,7 +4,7 @@ import { localDate, localizeDates, showToast, whileUsed } from './util.js';
 import { readTrail, sheetWidth, widerThanText } from './chrome.js';
 import { markdownSurface } from './surface-markdown.js';
 import { taskListDialog } from './tasklist.js';
-import { linkFromAnywhere, markdownBlocks, wikilinkHref } from './mdtext.js';
+import { bareTaskId, linkFromAnywhere, markdownBlocks, wikilinkHref } from './mdtext.js';
 import { isWikiPage, linkFromPage } from './completion.js';
 import { elementBlock, goToPlace, keepPlace, markdownPrint, takePlace } from './place.js';
 import { editorToc, markdownHeadings, visualHeadings } from './edittoc.js';
@@ -125,7 +125,7 @@ if (editorTextarea && previewPane) {
     if (!todo.length) { showToast('Nothing to make a task from'); return; }
     const source = linkFromAnywhere(pageSlug);
     const description = source && `From ${source}`;
-    const ref = it => `[[task:${it.id.slice(0, 8)}]]`;
+    const ref = it => `[[task:${bareTaskId(it.id).slice(0, 8)}]]`;
     const replaceWithRefs = created => {
       const text = inline ? ref(items[0])
         : items.map(it => (it.id ? it.prefix + ref(it) : it.line)).join('\n');

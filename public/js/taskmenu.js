@@ -192,7 +192,7 @@ function runTaskAction(task, action, anchor) {
     case 'delete':
       // No undo: it asks first. The task leaves its file; git keeps what it was.
       if (!confirm(`Delete “${plainTitle(task.title)}” for good? It can't be brought back here.`)) break;
-      sendWrite(`/api/tasks/${id}`, { method: 'DELETE' }).then(async res => {
+      sendWrite(`/api/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(async res => {
         if (!res.ok) return noticeFromResponse(res, 'Could not delete the task');
         showNotice('Task deleted');
         app.afterBatchWrite();

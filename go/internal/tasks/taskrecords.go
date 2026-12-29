@@ -243,6 +243,7 @@ func (tk *Tasks) TaskRecords() (all []*TaskRecord, unread []access.Owner, whole 
 type tasksRead struct {
 	key              string
 	all, kept        []*TaskRecord
+	twice            map[string][]*access.Task
 	unlisted, broken []access.Owner
 	known            bool
 }
@@ -287,6 +288,7 @@ func (tk *Tasks) readTasks() tasksRead {
 	read := tasksRead{key: walk.key, all: oneRecordEach(open, closed, archived, moves == taskfiles.MovesUntold)}
 	read.kept = tk.keepUnread(walk, files, broken)
 	read.known = tk.knownUnread(walk, files, broken)
+	read.twice = idsTwice(slices.Concat(open, closed, archived, read.kept))
 	for _, path := range slices.Sorted(maps.Keys(broken)) {
 		read.key += "\x00unread\x00" + path
 	}

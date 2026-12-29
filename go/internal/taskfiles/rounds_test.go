@@ -127,7 +127,7 @@ func BenchmarkAnOrdinaryChange(b *testing.B) {
 	change := func() {
 		f.Lock()
 		defer f.Unlock()
-		active, closed, err := f.ReadTaskForWriteLocked(asker.User("alice"), id)
+		active, closed, err := f.ReadTaskForWriteLocked(asker.User("alice"), taskmodel.TaskRef{ID: id})
 		if err != nil {
 			b.Fatal(err)
 		}

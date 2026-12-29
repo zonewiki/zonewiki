@@ -14,7 +14,7 @@
 // is one that is put there, and by one place only.
 
 import TasksCore from './tasks-core.js';
-import { cleanList } from './js/mdtext.js';
+import { cleanList, taskIndex } from './js/mdtext.js';
 import { linkAutocomplete } from './js/completion.js';
 import { whyNot } from './js/pagewrite.js';
 import { pasteUrlAsLink, sendJson } from './js/util.js';
@@ -865,7 +865,8 @@ syncClosedLink();
 // Not after a reload on another tab than the link's: the user has moved on.
 const initTaskId = isReload && isWord(urlView) && app.shown() !== urlView ? '' : urlParams.get('task') || '';
 function revealTask(id) {
-  if (!st.tasks.some(t => t.id === id)) {
+  id = st.tasks[taskIndex(st.tasks, id)]?.id;
+  if (!id) {
     // Deleted (or in another list). One notice per page.
     if (instanceId === '0') showNotice('That task is no longer in your tasks.');
     return;

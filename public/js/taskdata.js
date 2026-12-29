@@ -9,6 +9,7 @@ import TasksCore from '../tasks-core.js';
 import { pageScopes, refreshDueBadge } from './chrome.js';
 import { askedWrite, formatDate, loadPeople, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, signedOut, startsAfterDeadline, todayStr } from './taskutil.js';
 import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
+import { bareTaskId, taskIndex } from './mdtext.js';
 import { closingOf, notUndone, putTask, sendJson, toast, undoOfClosing } from './util.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
@@ -297,7 +298,8 @@ async function closedNow(id) {
   const year = st.tasks.find(t => t.id === id)?.closed_at?.slice(0, 4);
   const res = await fetch('/api/tasks/closed?' + new URLSearchParams({ limit: '1', task: id, ...(year ? { year } : {}) }));
   if (signedOut(res)) throw SIGNED_OUT;
-  const task = (await closedPage(res)).tasks.find(t => t.id === id) || null;
+  const found = (await closedPage(res)).tasks;
+  const task = found[taskIndex(found, id)] || null;
   await renderTexts(textsOf([task]));
   const idx = st.tasks.findIndex(t => t.id === id && t.closed_at);
   if (idx !== -1) {
@@ -517,7 +519,8 @@ async function writeTask(id, data, { quiet = false } = {}) {
   if (!res) return { task: null, why: 'no' };
   // A 200 that isn't the task (a proxy's page): as no answer.
   const updated = res.ok ? await res.json().catch(() => null) : null;
-  if (res.ok && updated?.id !== id) { showNotice(NO_ANSWER); return { task: null, why: 'unanswered' }; }
+  // (Its id may have a space now, or another: seen in two, or moved.)
+  if (res.ok && (!updated?.id || bareTaskId(updated.id) !== bareTaskId(id))) { showNotice(NO_ANSWER); return { task: null, why: 'unanswered' }; }
   if (updated) {
     await renderTexts(textsOf([updated]));
     wrote++;

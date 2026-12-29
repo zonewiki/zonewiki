@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/taskmodel"
 )
 
 // ArchiveOldClosed rolls earlier months' closed tasks into their
@@ -234,15 +235,15 @@ func (s *Store) ClosedInYear(user asker.Asker, year string) []*Task {
 // without a copy (closedOfYear), so a year's closed tasks are looked through
 // and a page of them is copied: the view of a team's year is tens of
 // megabytes of tasks, and it shows fifty.
-func (s *Store) ClosedPage(user asker.Asker, year string, keep func(*Task) bool, limit int, must string) (page []*Task, total int) {
+func (s *Store) ClosedPage(user asker.Asker, year string, keep func(*Task) bool, limit int, must taskmodel.TaskRef) (page []*Task, total int) {
 	s.readLock()
 	defer s.readUnlock()
 	all := slices.DeleteFunc(s.closedOfYear(user, year), func(t *Task) bool { return !keep(t) })
 	slices.SortStableFunc(all, func(a, b *Task) int {
 		return cmp.Or(cmp.Compare(b.ClosedAt, a.ClosedAt), cmp.Compare(a.ID, b.ID))
 	})
-	if must != "" {
-		if i := slices.IndexFunc(all, func(t *Task) bool { return t.ID == must }); i >= limit {
+	if must.ID != "" {
+		if i := slices.IndexFunc(all, func(t *Task) bool { return must.Names(t.ID, t.Owner) }); i >= limit {
 			limit = i + 1
 		}
 	}

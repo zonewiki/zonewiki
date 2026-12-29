@@ -287,7 +287,7 @@ func TestTwoTasksOfOneIDAreToldApart(t *testing.T) {
 		t.Errorf("without b: %v", got)
 	}
 	for title, want := range map[string]*taskmodel.Task{"a": a, "b": b, "none": a} {
-		got := FirstOfIDs(tasks, IDSet([]string{"x", "z"}), func(x *taskmodel.Task) bool { return x.Title == title })
+		got := FirstOfIDs(tasks, RefSet([]string{"x", "z"}), func(x *taskmodel.Task) bool { return x.Title == title })
 		if !slices.Equal(got, []*taskmodel.Task{want}) {
 			t.Errorf("may change %s: %v, want %s", title, got, want.Title)
 		}
@@ -787,12 +787,13 @@ func TestAMovesTasksAreThoseMovedAndTheOneBeside(t *testing.T) {
 		{OrderPos{At: "after", Task: "c"}, "a b c"},
 		{OrderPos{At: "before", Task: "d"}, "a b d"},
 	} {
-		if got := strings.Join(c.pos.IDs(ids), " "); got != c.want {
+		var got []string
+		for _, ref := range c.pos.Refs(ids) {
+			got = append(got, ref.ID)
+		}
+		if slices.Sort(got); strings.Join(got, " ") != c.want {
 			t.Errorf("%+v: %q, want %q", c.pos, got, c.want)
 		}
-	}
-	if beside := ids[:3][2]; beside != "" {
-		t.Errorf("the ids given were written past their end: %q", beside)
 	}
 }
 

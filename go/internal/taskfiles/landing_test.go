@@ -245,10 +245,10 @@ func TestAHandEditAfterTheReadForAWriteRefusesIt(t *testing.T) {
 	reads := map[string]func(f *fixture) ([]*Task, []*Task, error){
 		"every task": func(f *fixture) ([]*Task, []*Task, error) { return f.ReadForWriteLocked(asker.User("alice")) },
 		"an open one": func(f *fixture) ([]*Task, []*Task, error) {
-			return f.ReadTaskForWriteLocked(asker.User("alice"), "s1")
+			return f.ReadTaskForWriteLocked(asker.User("alice"), taskmodel.TaskRef{ID: "s1"})
 		},
 		"a closed one": func(f *fixture) ([]*Task, []*Task, error) {
-			return f.ReadTaskForWriteLocked(asker.User("alice"), "c1")
+			return f.ReadTaskForWriteLocked(asker.User("alice"), taskmodel.TaskRef{ID: "c1"})
 		},
 	}
 	for name, read := range reads {

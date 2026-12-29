@@ -353,7 +353,7 @@ func (c partCase) write(f *fixture, all bool) error {
 		for _, id := range c.ids {
 			ids[id] = true
 		}
-		active, closed, err = f.ReadTasksForWriteLocked(alice, ids)
+		active, closed, err = f.ReadTasksForWriteLocked(alice, taskmodel.RefsOf(ids))
 	}
 	if err != nil {
 		return err

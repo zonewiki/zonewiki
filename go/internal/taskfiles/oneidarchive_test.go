@@ -28,7 +28,7 @@ func TestAnArchivedTaskTakesThePlaceOfItsOwnCopyAlone(t *testing.T) {
 			f.put(t, from, text("Moved"))
 			f.put(t, c.into, text("There"))
 			f.Lock()
-			active, closed, err := f.ReadTaskForWriteLocked(alice, "x")
+			active, closed, err := f.ReadTaskForWriteLocked(alice, taskmodel.TaskRef{ID: "x"})
 			if err != nil || len(closed) != 1 || closed[0].Title != "Moved" {
 				t.Fatalf("read %d closed tasks, %v", len(closed), err)
 			}

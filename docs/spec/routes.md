@@ -381,6 +381,14 @@ A task's fields, views and lists are in `docs/spec/tasks.md`.
 
 Comments, Keep tasks and Sections, which the rows and sections here name, are in `docs/spec/tasks.md`.
 
+### A task's id
+
+Wherever a route takes a task's id (`<id>` in the path, `ids`, a batch's `id`, `moves` and `position`, `closed?task=`, `/tasks?task=`), it takes `<id>@<space>` too, the task of that id in that space alone; the space is its key (`dev`, `main`, `~/alice/journal`), its slashes escaped in a path.
+A task whose id who asks sees in two places is answered with that form as its `id`, on both; every other with its bare id.
+A space there is none of, or one they don't see, is answered as an id no task has.
+The upload's `task` takes the bare id alone.
+How it is told: Two tasks of one id in `docs/spec/tasks.md`.
+
 ### Reading tasks
 
 `GET /api/tasks` reads `_tasks/tasks.json` and each list's `_tasks/lists/<name>/tasks.json`.

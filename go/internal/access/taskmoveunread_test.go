@@ -40,7 +40,7 @@ func taskMoveUnread(t *testing.T, gone bool) (ac *Access, readable func()) {
 func taskMoveUnreadEdit(ac *Access, title string) error {
 	ac.TaskFiles.Lock()
 	defer ac.TaskFiles.Unlock()
-	active, closed, err := ac.TaskFiles.ReadTaskForWriteLocked(AsUser("bob"), "s1")
+	active, closed, err := ac.TaskFiles.ReadTaskForWriteLocked(AsUser("bob"), taskmodel.TaskRef{ID: "s1"})
 	if err != nil {
 		return err
 	}
@@ -123,7 +123,7 @@ func TestTaskMoveUnreadRefusesOneFile(t *testing.T) {
 	ac.TaskFiles.Lock()
 	defer ac.TaskFiles.Unlock()
 	bob := AsUser("bob")
-	active, closed, err := ac.TaskFiles.ReadTaskForWriteLocked(bob, "s1")
+	active, closed, err := ac.TaskFiles.ReadTaskForWriteLocked(bob, taskmodel.TaskRef{ID: "s1"})
 	mustDo(t, err)
 	ops := taskmodel.SpaceOwner("ops")
 	own := &Task{ID: "b1", Title: "Bob's", Owner: ops}

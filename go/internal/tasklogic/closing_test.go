@@ -69,7 +69,7 @@ func TestToReopenTakesTheClosingItNames(t *testing.T) {
 	entry := taskmodel.HistoryEntry{At: "2026-01-05T10:00", Event: "done", By: "alice"}
 	twin, mine := closingTask("2025-01-01T08:00:00", false), closingTask("2026-01-05T10:00:07", false, entry)
 	data := tlObj(t, `{"takes_back": {"t": {"closed_at": "2026-01-05T10:00:07", "at": "2026-01-05T10:00", "event": "done", "by": "alice", "times": 1}}}`)
-	ids := map[string]bool{"t": true}
+	ids := taskmodel.TaskRefs{{ID: "t"}: true}
 	all := func(*taskmodel.Task) bool { return true }
 	moving, left := ToReopen([]*taskmodel.Task{twin, mine}, ids, data, "alice", all)
 	if len(moving) != 1 || moving[0] != mine || len(left) != 0 {

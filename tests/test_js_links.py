@@ -403,3 +403,13 @@ def test_space_folder_of_agrees_with_the_server_table():
     bad = [(r["rel"], g, r.get("js_spaces", r["spaces"])) for r, g in zip(rows, got) if g != r.get("js_spaces", r["spaces"])]
     assert not bad
     assert all("why" in r for r in rows if "js_spaces" in r)
+
+
+def test_a_task_is_found_by_its_name_or_its_id():
+    """A task seen in two spaces is called <id>@<space>, slashes in it."""
+    got = run_js("""
+const both = [{ id: 'a@dev', space: 'dev' }, { id: 'a@~/alice/journal', space: '~/alice/journal' }, { id: 'b', space: 'dev' }];
+out({ bare: ['a@~/alice/journal', 'b'].map(T.bareTaskId),
+      at: ['a@~/alice/journal', 'a@dev', 'a', 'b', 'b@dev', 'b@ops', 'a@ops', 'c'].map(id => T.taskIndex(both, id)) });
+""")
+    assert got == {"bare": ["a", "b"], "at": [1, 0, 0, 2, 2, -1, -1, -1]}

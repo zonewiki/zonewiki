@@ -1019,12 +1019,16 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 	}
 	var out []string
 	var lists map[string]wiki.ListInfo // the lists user sees, read once for the tasks found
+	var names wiki.TaskNames           // and what the tasks are called to them
 	for i, d := range hits {
 		if d.IsTask() {
 			if lists == nil {
 				lists = tl.wk.Tasks.TaskLists(user)
+				if names, err = tl.wk.Tasks.TaskNames(user); err != nil {
+					return "", err
+				}
 			}
-			out = append(out, fmt.Sprintf("[%d] ", i+1)+tl.mcpTaskText(d.WholeTask(), base, user, lists))
+			out = append(out, fmt.Sprintf("[%d] ", i+1)+tl.mcpTaskText(names, d.WholeTask(), base, user, lists))
 			continue
 		}
 		body, ok := d.Body(tl.wk.Search)

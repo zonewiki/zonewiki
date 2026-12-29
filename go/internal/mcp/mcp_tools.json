@@ -1069,7 +1069,7 @@
    "properties": {
     "id": {
      "type": "string",
-     "description": "The task's id as search_tasks or search_wiki show it (the 8-character short id is enough)."
+     "description": "The task's id as search_tasks or search_wiki show it (8 characters and any @<space> do)."
     },
     "ids": {
      "type": "array",

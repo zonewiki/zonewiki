@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -17,11 +18,12 @@ import (
 // TagTasks adds the tags add to the tasks ids and takes remove off them
 // (case ignored; a tag a task has keeps its spelling, unless add and remove
 // name it in two: tasksyntax.Retag), open and closed, in one commit; the
-// batch-tag route and the MCP tools share it. Returns the tasks, without
+// batch-tag route and the MCP tools share it. Of two owners' tasks of one id
+// the first user may write, or each copy named (FirstOfIDs). Returns the tasks, without
 // those no longer there, and on how many of them the tags changed; undos (nil:
 // nobody asks) is told what changed of each.
 func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message commitwords.Subject, undos tasklogic.Undos) (updated []*access.Task, changed int, err error) {
-	set := tasklogic.IDSet(ids)
+	set := tasklogic.RefSet(ids)
 	addTags, removeTags := taskmodel.CleanTags(add), taskmodel.CleanTags(remove)
 	if len(set) == 0 || len(addTags) == 0 && len(removeTags) == 0 {
 		return nil, 0, refusal.Refuse(msgTaskTagsMissing)
@@ -33,10 +35,7 @@ func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message 
 		return nil, 0, err
 	}
 	updated = []*access.Task{}
-	for _, t := range slices.Concat(active, closed) {
-		if !set[t.ID] {
-			continue
-		}
+	for _, t := range tasklogic.FirstOfIDs(slices.Concat(active, closed), set, func(t *access.Task) bool { return tk.mayChangeTask(user, t) }) {
 		tags := tasksyntax.Retag(t.Tags, addTags, removeTags)
 		if !slices.Equal(tags, t.Tags) {
 			changed++
@@ -54,7 +53,7 @@ func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message 
 // second entry would ride beside a move to another space, checked against
 // the space entered: the move is a write of its own). A status, a position
 // and a look (seen) are refused, an id no longer there skipped, and of two owners' tasks of one id the
-// first changed, as by one task's update. Each task's fields are changed as
+// first changed, or the copy named, as by one task's update. Each task's fields are changed as
 // one's are (changeTaskFields); one refused refuses all, and refused is its
 // id, so that a move to another space, which asks first task by task
 // (shared.AskError), says which task asks. Returns the tasks as written;
@@ -71,19 +70,19 @@ func (tk *Tasks) ChangeTasks(user access.Asker, changes []jsonobj.Obj, undos tas
 	if err != nil {
 		return nil, "", err
 	}
-	byID := map[string]*access.Task{} // of two of one id the first, as findForWriteLocked
-	for _, t := range slices.Backward(slices.Concat(active, closed)) {
-		byID[t.ID] = t
-	}
+	byRef := tasklogic.ByRef(slices.Concat(active, closed))
 	updated = []*access.Task{}
 	var own Own // kept in the user's own files once all are written
 	var writes []TaskWrite
 	space := map[*access.Task]access.Owner{} // where each was
 	for _, change := range changes {
 		id, _ := jsonobj.As[string](change["id"])
-		t := byID[id]
+		t := byRef(id)
 		if t == nil {
 			continue
+		}
+		if slices.Contains(updated, t) { // by its id and as a copy
+			return nil, "", refusal.Refuse(msgTaskBatchTwice)
 		}
 		space[t] = t.Owner
 		before, old := AssignedBefore{id: t.Assignee}, t.Clone()
@@ -119,7 +118,7 @@ func (tk *Tasks) ChangeTasks(user access.Asker, changes []jsonobj.Obj, undos tas
 // changesNamed: the ids of the tasks changes name (ChangeTasks), refused
 // where one asks for what only one task's update takes (a status, a
 // position, a look) or two name one task.
-func changesNamed(changes []jsonobj.Obj) (map[string]bool, error) {
+func changesNamed(changes []jsonobj.Obj) (taskmodel.TaskRefs, error) {
 	for _, c := range changes {
 		if c.Has("completed") || c.Has("wont_do") || c.Has("skip") {
 			return nil, refusal.Refuse(msgTaskBatchNoStatus)
@@ -128,27 +127,28 @@ func changesNamed(changes []jsonobj.Obj) (map[string]bool, error) {
 			return nil, refusal.Refuse(msgTaskBatchOneOnly)
 		}
 	}
-	named := map[string]bool{}
+	named := taskmodel.TaskRefs{}
 	for _, c := range changes {
 		id, _ := jsonobj.As[string](c["id"])
-		if named[id] {
+		ref := place.ParseTaskRef(id)
+		if named[ref] {
 			return nil, refusal.Refuse(msgTaskBatchTwice)
 		}
-		named[id] = true
+		named[ref] = true
 	}
 	return named, nil
 }
 
 // CompleteTasks gives the tasks ids the status st, done, won't do or open,
 // in one commit by user, as one task's update does (moveStatus). Of two
-// owners' tasks of one id the first user may write; one that is closed (or
+// owners' tasks of one id the first user may write, or each copy named; one that is closed (or
 // for open, open) already, or gone, is left out. data: the request, whose
 // takes_back says which closings an undo reopens; one closed anew since
 // stays closed (tasklogic.ToReopen). Returns the tasks as written, keep
 // tasks done first, then those an undo leaves closed; undos (nil: nobody asks)
 // is told what changed of each. No one else is told.
 func (tk *Tasks) CompleteTasks(user access.Asker, ids []string, st tasklogic.Status, data jsonobj.Obj, undos tasklogic.Undos) ([]*access.Task, error) {
-	set := tasklogic.IDSet(ids)
+	set := tasklogic.RefSet(ids)
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	active, closed, err := tk.TaskFiles.ReadTasksForWriteLocked(user, set)
@@ -199,20 +199,17 @@ func (tk *Tasks) ReorderTasks(user access.Asker, ids []string, pos tasklogic.Ord
 	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	active, err := tk.TaskFiles.ReadOpenStrict(user, pos.IDs(ids)...)
+	active, err := tk.TaskFiles.ReadOpenStrict(user, pos.Refs(ids)...)
 	if err != nil {
 		return nil, err
 	}
 	if err := tasklogic.MoveTo(active, ids, pos); err != nil {
 		return nil, err
 	}
-	byID := make(map[string]*access.Task, len(active))
-	for _, t := range active {
-		byID[t.ID] = t
-	}
+	byRef := tasklogic.ByRef(active)
 	moved := make([]*access.Task, 0, len(ids))
 	for _, id := range ids {
-		if t := byID[id]; !slices.Contains(moved, t) {
+		if t := byRef(id); !slices.Contains(moved, t) {
 			moved = append(moved, t)
 		}
 	}
@@ -223,11 +220,11 @@ func (tk *Tasks) ReorderTasks(user access.Asker, ids []string, pos tasklogic.Ord
 // between its two neighbours (tasklogic.PlaceTasks: a task or neighbour no
 // longer there counts as none), in one commit by user.
 func (tk *Tasks) PlaceTasks(user access.Asker, moves []tasksyntax.TaskMove) error {
-	var named []string
+	var named []taskmodel.TaskRef
 	for _, m := range moves {
 		for _, id := range []string{m.ID, m.After, m.Before} {
 			if id != "" {
-				named = append(named, id)
+				named = append(named, place.ParseTaskRef(id))
 			}
 		}
 	}

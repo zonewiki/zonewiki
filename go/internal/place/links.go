@@ -84,6 +84,25 @@ func OwnerSpace(o taskmodel.Owner) (key string, ok bool) {
 	return key, true
 }
 
+// TaskRefText: the task id of owner by its id and its space's key
+// (OwnerSpace): "3f2a9c1b@dev", "3f2a9c1b@~/alice/journal"; the id alone
+// where owner has no space.
+func TaskRefText(id string, owner taskmodel.Owner) string {
+	if key, ok := OwnerSpace(owner); ok {
+		return id + "@" + key
+	}
+	return id
+}
+
+// ParseTaskRef: the task a request names by ref, an id or TaskRefText's. A
+// space there is none of gives a reference no task answers to: whether it is
+// one its asker doesn't see is not asked here, nor told.
+func ParseTaskRef(ref string) taskmodel.TaskRef {
+	id, space, named := strings.Cut(ref, "@")
+	owner, _ := FolderOwner(space)
+	return taskmodel.TaskRef{ID: id, Owner: owner, Copy: named}
+}
+
 // FromOwner: the From of a task's text (its title, notes, comments) of
 // the owner o: its space's top (OwnerSpace, FromSpace); the zero From,
 // which resolves nothing, where o has no space.

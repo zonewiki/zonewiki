@@ -1,5 +1,5 @@
 import { sharingOn } from './sharing.js';
-import { fromNowhere, fromPage, inUserFolder, linkFor, mainHolds, spaceFolderOf, storeOf, toSlug } from './mdtext.js';
+import { bareTaskId, fromNowhere, fromPage, inUserFolder, linkFor, mainHolds, spaceFolderOf, storeOf, toSlug } from './mdtext.js';
 import { MAIN_SPACE, USER_MARK } from './layout.js';
 import { composing } from './util.js';
 
@@ -78,7 +78,7 @@ export function taskAcMatches(query, onLoad) {
     .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''))
     .slice(0, 8)
     .map(t => ({
-      value: t.id.slice(0, 8),
+      value: bareTaskId(t.id).slice(0, 8),
       label: t.title,
       meta: [t.list, t.due_date && `due ${t.due_date}`].filter(Boolean).join(' · '),
     }));

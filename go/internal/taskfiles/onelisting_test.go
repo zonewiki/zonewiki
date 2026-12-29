@@ -335,7 +335,10 @@ func TestAWriteAfterAReadThatFailedIsRefused(t *testing.T) {
 	alice := asker.User("alice")
 	for name, read := range map[string]func(f *fixture) error{
 		"every task": func(f *fixture) error { _, _, err := f.ReadForWriteLocked(alice); return err },
-		"by id":      func(f *fixture) error { _, _, err := f.ReadTaskForWriteLocked(alice, "o1"); return err },
+		"by id": func(f *fixture) error {
+			_, _, err := f.ReadTaskForWriteLocked(alice, taskmodel.TaskRef{ID: "o1"})
+			return err
+		},
 		"open tasks": func(f *fixture) error { _, err := f.ReadOpenStrict(alice); return err },
 	} {
 		for _, before := range []bool{false, true} {

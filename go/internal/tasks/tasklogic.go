@@ -792,7 +792,7 @@ func (tk *Tasks) uncompleteTask(m *statusMoves, t, was *access.Task, active []*a
 	if t.Recurrence != nil {
 		kept := active[:0:0]
 		for _, a := range active {
-			if a.SpawnedFrom != "" && a.SpawnedFrom == t.ID && a.IsOpen() && tasklogic.UntouchedSpawn(a, t, was) && !m.protect[a.ID] && !tk.staysThere(m, a, was.Owner) {
+			if a.SpawnedFrom != "" && a.SpawnedFrom == t.ID && a.IsOpen() && tasklogic.UntouchedSpawn(a, t, was) && !m.protect.Has(a.ID, a.Owner) && !tk.staysThere(m, a, was.Owner) {
 				continue
 			}
 			kept = append(kept, a)
@@ -878,7 +878,8 @@ func (tk *Tasks) TasksByID(user access.Asker, ids []string) map[string]*access.T
 	return out
 }
 
-// WholeTaskByID: the task with exactly this id (its case aside) among
+// WholeTaskByID: the task with exactly this id (its case aside; or the copy
+// it names: place.ParseTaskRef) among
 // those user sees, whole, read from its file (a copy); nil where there is
 // none, for "", and where its file no longer holds it, never its record.
 func (tk *Tasks) WholeTaskByID(user access.Asker, id string) *access.Task {
@@ -888,8 +889,9 @@ func (tk *Tasks) WholeTaskByID(user access.Asker, id string) *access.Task {
 
 // fullTaskOf: WholeTaskByID among recs.
 func fullTaskOf(recs []*TaskRecord, id string) *access.Task {
+	ref := place.ParseTaskRef(id)
 	for _, d := range recs {
-		if id != "" && strings.EqualFold(d.task.ID, id) {
+		if ref.ID != "" && strings.EqualFold(d.task.ID, ref.ID) && ref.Names(ref.ID, d.task.Owner) {
 			return d.FullTask()
 		}
 	}
@@ -1025,21 +1027,23 @@ func (tk *Tasks) TasksOfIDs(user access.Asker, ids map[string]bool) (seen map[st
 	return seen, gone
 }
 
-// FindTasks: every task user sees whose id starts with prefix (lowercase);
+// FindTasks: every task user sees whose id starts with prefix (lowercase), in
+// the space it names where it names one (place.ParseTaskRef);
 // only the one with exactly that id when there is one; of two they see of one
 // id the first, the one an update by the id takes (oneRecordEach). Each
 // whole, read from its file.
 func (tk *Tasks) FindTasks(user access.Asker, prefix string) []*access.Task {
+	ref := place.ParseTaskRef(prefix)
 	var found, exact []*access.Task
 	have := map[string]bool{}
 	open, done := tk.taskRecords(user)
 	for _, d := range slices.Concat(open, done) {
 		id := strings.ToLower(d.task.ID)
-		if strings.HasPrefix(id, prefix) && !have[d.task.ID] {
+		if strings.HasPrefix(id, ref.ID) && ref.Names(ref.ID, d.task.Owner) && !have[d.task.ID] {
 			have[d.task.ID] = true
 			t := d.WholeTask()
 			found = append(found, t)
-			if id == prefix {
+			if id == ref.ID {
 				exact = append(exact, t)
 			}
 		}

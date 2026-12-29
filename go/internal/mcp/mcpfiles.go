@@ -16,17 +16,16 @@ import (
 	"regexp"
 	"strings"
 	"unicode/utf8"
+	"zonewiki/internal/asker"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
-	"zonewiki/internal/tasklogic"
-
-	"zonewiki/internal/asker"
-	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/wiki"
 )
 
@@ -192,13 +191,15 @@ var shortTaskRefRE = regexp.MustCompile(`^[0-9a-f]{8}[0-9a-f-]{0,28}$`)
 // whole id; the short id the tools show (or more of the id), a
 // [[task:…]] reference or a /tasks?task=… link, when no page goes by the
 // name, resolved among the tasks user sees (none, or several, refused:
-// never a file for a task the assistant meant left with everyone's).
+// never a file for a task the assistant meant left with everyone's). One of
+// two of one id is refused by its copy's name: a task's files are found by its
+// id alone, so the file could go to the other's space.
 func (tl *Tools) uploadTaskRef(user asker.Asker, page string) (id string, isTask bool, err error) {
 	ref := strings.ToLower(strings.TrimSpace(page))
 	if tasklogic.UUID4RE.MatchString(ref) {
 		return ref, true, nil
 	}
-	if !shortTaskRefRE.MatchString(ref) && !taskLinkRE.MatchString(ref) {
+	if !shortTaskRefRE.MatchString(place.ParseTaskRef(ref).ID) && !taskLinkRE.MatchString(ref) {
 		return "", false, nil
 	}
 	// A page by that name: the file is for it. One that can't be looked at
@@ -212,6 +213,13 @@ func (tl *Tools) uploadTaskRef(user asker.Asker, page string) (id string, isTask
 	t, err := tl.findTask(ref, user)
 	if err != nil {
 		return "", false, err
+	}
+	names, err := tl.wk.Tasks.TaskNames(user)
+	if err != nil {
+		return "", false, err
+	}
+	if names.Of(t) != t.ID && strings.ContainsAny(ref, "@%") {
+		return "", false, ToolErr("Another task has the same id in another space, and the file might go to that one: nothing was uploaded. Delete one of the two first")
 	}
 	return t.ID, true, nil
 }

@@ -78,7 +78,7 @@ func TestReadersBesideWriters(t *testing.T) {
 	write := func(user, id string, change func(x *Task, active, closed []*Task) ([]*Task, []*Task)) {
 		s.Lock()
 		defer s.Unlock()
-		active, closed, err := s.ReadTaskForWriteLocked(asker.User(user), id)
+		active, closed, err := s.ReadTaskForWriteLocked(asker.User(user), taskmodel.TaskRef{ID: id})
 		if err != nil {
 			fail("read for write: %v", err)
 			return
@@ -141,7 +141,7 @@ func TestReadersBesideWriters(t *testing.T) {
 			func() {
 				s.Lock()
 				defer s.Unlock()
-				active, closed, err := s.ReadTasksForWriteLocked(asker.User("anna"), set)
+				active, closed, err := s.ReadTasksForWriteLocked(asker.User("anna"), taskmodel.RefsOf(set))
 				if err != nil {
 					fail("read for a batch: %v", err)
 					return
@@ -198,7 +198,7 @@ func TestReadersBesideWriters(t *testing.T) {
 						x.Title, x.Tags = "a reader's", append(x.Tags, "mine")
 					}
 				case 3:
-					page, total := s.ClosedPage(asker.User(user), "2026", func(*Task) bool { return true }, 5, "")
+					page, total := s.ClosedPage(asker.User(user), "2026", func(*Task) bool { return true }, 5, taskmodel.TaskRef{})
 					if n := s.CountClosedInYear(asker.User(user), "2026", func(*Task) bool { return true }); len(page) > total || n < 0 {
 						fail("ClosedPage: %d of %d", len(page), total)
 					}

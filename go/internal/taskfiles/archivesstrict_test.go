@@ -38,10 +38,10 @@ func TestAWriteRefusesWhereTheArchivesCantBeListed(t *testing.T) {
 	for name, read := range map[string]func(f *fixture) error{
 		"the basis": func(f *fixture) error { return f.baseOwner(f.newRead(alice, []Owner{shared}), shared, true) },
 		"the look among the archives": func(f *fixture) error {
-			if _, c, err := f.ReadTaskForWriteLocked(alice, "a1"); err != nil || !plannedIDs(c)["a1"] {
+			if _, c, err := f.ReadTaskForWriteLocked(alice, taskmodel.TaskRef{ID: "a1"}); err != nil || !plannedIDs(c)["a1"] {
 				t.Errorf("a1, in an archive that can be read: %d closed tasks, %v", len(c), err)
 			}
-			_, _, err := f.ReadTaskForWriteLocked(alice, "a2")
+			_, _, err := f.ReadTaskForWriteLocked(alice, taskmodel.TaskRef{ID: "a2"})
 			return err
 		},
 		"the plan of the closed files": func(f *fixture) error {

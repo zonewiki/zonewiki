@@ -46,7 +46,7 @@ function askFor(link) {
   }
   // By the link's own parts: new URL would throw for an address that is none.
   const id = link.origin === location.origin && link.pathname === '/tasks' && new URLSearchParams(link.search).get('task');
-  return id && /^[\w-]+$/.test(id) ? { path: `/api/tasks/${id}/card`, lines: taskLines } : null;
+  return id && /^[\w-]+(@[\w~/-]+)?$/.test(id) ? { path: `/api/tasks/${encodeURIComponent(id)}/card`, lines: taskLines } : null;
 }
 
 function pageLines(data) {

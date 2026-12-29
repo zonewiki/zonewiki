@@ -13,28 +13,28 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/taskmodel"
 )
 
 // ---- reading what a user sees ----
 
 // ReadOpenStrict: the open tasks user sees, read for a write (under
-// Lock: the write rests on its read, writeRead); ids: those the write is
+// Lock: the write rests on its read, writeRead); refs: those the write is
 // about. ErrCorrupt where one of them isn't there and a folder couldn't be
 // listed, or a place of user's is left out untold (hiddenElsewhere): it may
 // be in that one.
-func (s *Store) ReadOpenStrict(user asker.Asker, ids ...string) ([]*Task, error) {
+func (s *Store) ReadOpenStrict(user asker.Asker, refs ...taskmodel.TaskRef) ([]*Task, error) {
 	r := s.beginReadByID(user)
 	tasks, err := s.readOpenFor(r)
 	if err != nil {
 		return nil, err
 	}
 	if slices.ContainsFunc(r.owners, func(o Owner) bool { return r.folders[o].failed != nil }) {
-		there := plannedIDs(tasks)
-		if slices.ContainsFunc(ids, func(id string) bool { return !there[id] }) {
+		if len(notAmong(refs, tasks)) > 0 {
 			return nil, ErrCorrupt
 		}
 	}
-	if err := s.hiddenElsewhere(r, ids, tasks); err != nil {
+	if err := s.hiddenElsewhere(r, refs, tasks); err != nil {
 		return nil, err
 	}
 	s.read = r
@@ -395,28 +395,43 @@ func (s *Store) beginReadByID(user asker.Asker) *writeRead {
 	return r
 }
 
-// hiddenElsewhere: ErrCorrupt where one of ids isn't among found, what the
+// notAmong: those of refs that name none of tasks.
+func notAmong(refs []taskmodel.TaskRef, tasks []*Task) []taskmodel.TaskRef {
+	missing := taskmodel.TaskRefs{}
+	for _, ref := range refs {
+		missing[ref] = true
+	}
+	for _, t := range tasks {
+		missing.Drop(t.ID, t.Owner)
+	}
+	return slices.Collect(maps.Keys(missing))
+}
+
+// hiddenElsewhere: ErrCorrupt where one of refs isn't among found, what the
 // read r found, and may be a task's in a place r left out untold: some task
 // has it, or the ids can't all be told. The two are one answer, so it doesn't
 // say which. nil where no task has it, which is gone for certain, and where
 // one of r's own owners has it (closed, for a read of the open ones): that is
-// no place left out.
-func (s *Store) hiddenElsewhere(r *writeRead, ids []string, found []*Task) error {
+// no place left out. A reference to a copy in one of r's own places is gone
+// for certain too; one to any other is asked by its id alone, so the answer
+// doesn't tell a space that is there from one that isn't.
+func (s *Store) hiddenElsewhere(r *writeRead, refs []taskmodel.TaskRef, found []*Task) error {
 	if !r.untold {
 		return nil
 	}
-	there := plannedIDs(found)
-	missing := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return there[id] })
+	missing := slices.DeleteFunc(notAmong(refs, found), func(ref taskmodel.TaskRef) bool {
+		return ref.Copy && slices.Contains(r.owners, ref.Owner)
+	})
 	if len(missing) == 0 {
 		return nil
 	}
 	tasks, err := s.everyIDsTasks()
-	for _, id := range missing {
+	for _, ref := range missing {
 		own, other := false, false
 		for _, t := range tasks {
-			if strings.EqualFold(t.ID, id) {
+			if strings.EqualFold(t.ID, ref.ID) {
 				theirs := slices.Contains(r.owners, t.Owner)
-				own, other = own || theirs, other || !theirs
+				own, other = own || theirs && !ref.Copy, other || !theirs
 			}
 		}
 		if !own && (other || err != nil) {
@@ -580,13 +595,13 @@ func (s *Store) baseOwner(r *writeRead, owner Owner, withClosed bool) error {
 	return nil
 }
 
-// ReadTaskForWriteLocked: what a write of the one task id needs
-// (ReadTasksForWriteLocked with that one id).
-func (s *Store) ReadTaskForWriteLocked(user asker.Asker, id string) (active, closed []*Task, err error) {
-	return s.ReadTasksForWriteLocked(user, map[string]bool{id: true})
+// ReadTaskForWriteLocked: what a write of the one task ref needs
+// (ReadTasksForWriteLocked with that one).
+func (s *Store) ReadTaskForWriteLocked(user asker.Asker, ref taskmodel.TaskRef) (active, closed []*Task, err error) {
+	return s.ReadTasksForWriteLocked(user, taskmodel.TaskRefs{ref: true})
 }
 
-// ReadTasksForWriteLocked: what a write of the tasks ids needs: the open
+// ReadTasksForWriteLocked: what a write of the tasks refs needs: the open
 // tasks user sees and, of the closed ones, those of the files that hold one
 // of the tasks (none when they are all open, or when no file has them). A
 // change of tasks then reads and copies their own files, not every closed
@@ -601,12 +616,12 @@ func (s *Store) ReadTaskForWriteLocked(user asker.Asker, id string) (active, clo
 // tried again, so no delete answers "done" for a task nobody looked for. A
 // list's folder that is a link is none of Zonewiki's: what it leads to is no
 // task here.
-func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (active, closed []*Task, err error) {
+func (s *Store) ReadTasksForWriteLocked(user asker.Asker, refs taskmodel.TaskRefs) (active, closed []*Task, err error) {
 	r := s.beginReadByID(user)
-	if active, closed, err = s.readTasksFor(r, ids); err != nil {
+	if active, closed, err = s.readTasksFor(r, refs); err != nil {
 		return nil, nil, err
 	}
-	if err := s.hiddenElsewhere(r, slices.Collect(maps.Keys(ids)), slices.Concat(active, closed)); err != nil {
+	if err := s.hiddenElsewhere(r, slices.Collect(maps.Keys(refs)), slices.Concat(active, closed)); err != nil {
 		return nil, nil, err
 	}
 	s.read = r
@@ -614,7 +629,7 @@ func (s *Store) ReadTasksForWriteLocked(user asker.Asker, ids map[string]bool) (
 }
 
 // readTasksFor: ReadTasksForWriteLocked's read of r's owners.
-func (s *Store) readTasksFor(r *writeRead, ids map[string]bool) (active, closed []*Task, err error) {
+func (s *Store) readTasksFor(r *writeRead, refs taskmodel.TaskRefs) (active, closed []*Task, err error) {
 	// Closed tasks that wait to be filed (a month has ended): this write
 	// reads everything and files them,
 	// as every write did; the next one reads its own files again. Where not
@@ -622,7 +637,7 @@ func (s *Store) readTasksFor(r *writeRead, ids map[string]bool) (active, closed 
 	// own: a damaged archive stops no write that doesn't need it.
 	if s.filesNow(r) {
 		if active, closed, err = s.readEveryFor(r); err == nil {
-			err = s.asLooked(r, ids, closed)
+			err = s.asLooked(r, refs, closed)
 		}
 		if err == nil {
 			return active, closed, nil
@@ -635,11 +650,9 @@ func (s *Store) readTasksFor(r *writeRead, ids map[string]bool) (active, closed 
 	if active, err = s.readOpenFor(r); err != nil {
 		return nil, nil, err
 	}
-	l := &closedLook{s: s, r: r, ids: ids, closed: []*Task{}, found: map[string]bool{}} // an id counts once, wherever else it is too
+	l := &closedLook{s: s, r: r, refs: refs, closed: []*Task{}, left: maps.Clone(refs)} // an id counts once, wherever else it is too
 	for _, t := range active {
-		if ids[t.ID] {
-			l.found[t.ID] = true
-		}
+		l.left.Drop(t.ID, t.Owner)
 	}
 	// Closed ones: this month's files first, each that holds one of the
 	// tasks, open or not (a write that stopped between a task's open file
@@ -651,12 +664,12 @@ func (s *Store) readTasksFor(r *writeRead, ids map[string]bool) (active, closed 
 	if err := l.look(current, false); err != nil {
 		return nil, nil, err
 	}
-	if len(l.found) < len(ids) {
+	if len(l.left) > 0 {
 		archives, untold := r.archivesOf(current)
 		if err := l.look(archives, true); err != nil {
 			return nil, nil, err
 		}
-		if len(l.found) < len(ids) && (untold != nil || l.unread) {
+		if len(l.left) > 0 && (untold != nil || l.unread) {
 			return nil, nil, ErrCorrupt
 		}
 	}
@@ -701,21 +714,21 @@ func (s *Store) readAgain(r *writeRead, owner Owner, withClosed bool) (active, c
 }
 
 // asLooked: closed (ReadForWriteLocked's, owner by owner) with the owners in
-// the order a look for ids (closedLook: this month's files, then the
-// archives, the newest first) meets one of ids in a file of theirs, so that
+// the order a look for refs (closedLook: this month's files, then the
+// archives, the newest first) meets one of refs in a file of theirs, so that
 // a write by an id takes the same one of two owners' tasks whether or not a
 // closed task waits to be filed. An owner's own tasks keep their order, which
 // is that of their files: one changed would be written, and nobody asked for
-// it. (So for several ids at once it is the owner met first with any of them.)
-func (s *Store) asLooked(r *writeRead, ids map[string]bool, closed []*Task) error {
+// it. (So for several at once it is the owner met first with any of them.)
+func (s *Store) asLooked(r *writeRead, refs taskmodel.TaskRefs, closed []*Task) error {
 	files, err := r.everyClosed(r.owners...)
 	if err != nil {
 		return err
 	}
-	at := map[Owner]int{} // the first file of an owner's with one of ids, below 0: an owner with none comes last
+	at := map[Owner]int{} // the first file of an owner's with one of refs, below 0: an owner with none comes last
 	for i, f := range files {
 		s.lookAt(f.path, f.owner, func(t *Task) {
-			if ids[t.ID] && at[f.owner] == 0 {
+			if at[f.owner] == 0 && refs.Has(t.ID, f.owner) {
 				at[f.owner] = i - len(files)
 			}
 		})
@@ -767,14 +780,14 @@ func (r *writeRead) archivesOf(current []closedFile) ([]closedFile, error) {
 	return archives, untold
 }
 
-// closedLook: ReadTasksForWriteLocked's look for the tasks ids among the
-// closed ones: those found so far, the closed tasks read, and whether a file
+// closedLook: ReadTasksForWriteLocked's look for the tasks refs among the
+// closed ones: those not found so far (left), the closed tasks read, and whether a file
 // that is there couldn't be read (unread): what it holds isn't known.
 type closedLook struct {
 	s      *Store
 	r      *writeRead
-	ids    map[string]bool
-	found  map[string]bool
+	refs   taskmodel.TaskRefs
+	left   taskmodel.TaskRefs
 	closed []*Task
 	unread bool
 }
@@ -784,12 +797,16 @@ type closedLook struct {
 // those that hold one not found yet.
 func (l *closedLook) look(files []closedFile, archive bool) error {
 	for _, f := range files {
-		if archive && len(l.found) >= len(l.ids) {
+		if archive && len(l.left) == 0 {
 			break
+		}
+		wanted := l.refs
+		if archive {
+			wanted = l.left
 		}
 		kept, at, exists, ok := l.s.peekFileAt(f.path)
 		l.unread = l.unread || exists && !ok
-		if !ok || !slices.ContainsFunc(kept, func(t *Task) bool { return l.ids[t.ID] && (!archive || !l.found[t.ID]) }) {
+		if !ok || !slices.ContainsFunc(kept, func(t *Task) bool { return wanted.Has(t.ID, f.owner) }) {
 			continue
 		}
 		if err := l.restsOn(f, at); err != nil {
@@ -801,9 +818,7 @@ func (l *closedLook) look(files []closedFile, archive bool) error {
 		}
 		for _, t := range tasks {
 			t.Owner = f.owner
-			if l.ids[t.ID] {
-				l.found[t.ID] = true
-			}
+			l.left.Drop(t.ID, f.owner)
 		}
 		l.closed = append(l.closed, tasks...)
 		l.r.closed = append(l.r.closed, f)

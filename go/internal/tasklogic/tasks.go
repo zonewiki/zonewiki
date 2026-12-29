@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/said"
 	"zonewiki/internal/taskmodel"
@@ -332,20 +334,50 @@ func Without(tasks []*taskmodel.Task, gone ...*taskmodel.Task) []*taskmodel.Task
 	return out
 }
 
-// FirstOfIDs: of tasks, one of each id in ids, in their order: the first
+// FirstOfIDs: of tasks, one of each of refs, in their order: the first
 // that may takes, else the first (whose write is then refused): of two
-// owners' tasks of one id a write of several takes one, as a write of one.
-func FirstOfIDs(tasks []*taskmodel.Task, ids map[string]bool, may func(*taskmodel.Task) bool) []*taskmodel.Task {
-	first, able := map[string]*taskmodel.Task{}, map[string]bool{}
+// owners' tasks of one id a write of several takes one, as a write of one,
+// or the copy named, or both where both are.
+func FirstOfIDs(tasks []*taskmodel.Task, refs taskmodel.TaskRefs, may func(*taskmodel.Task) bool) []*taskmodel.Task {
+	first, able := map[taskmodel.TaskRef]*taskmodel.Task{}, map[taskmodel.TaskRef]bool{}
 	for _, t := range tasks {
-		if ids[t.ID] && !able[t.ID] {
-			if ok := may(t); ok || first[t.ID] == nil {
-				first[t.ID], able[t.ID] = t, ok
+		for _, ref := range refs.Of(t.ID, t.Owner) {
+			if able[ref] {
+				continue
+			}
+			if ok := may(t); ok || first[ref] == nil {
+				first[ref], able[ref] = t, ok
 			}
 		}
 	}
-	return SelectTasks(tasks, func(t *taskmodel.Task) bool { return first[t.ID] == t })
+	return SelectTasks(tasks, func(t *taskmodel.Task) bool {
+		return slices.ContainsFunc(refs.Of(t.ID, t.Owner), func(ref taskmodel.TaskRef) bool { return first[ref] == t })
+	})
 }
+
+// RefSet: the tasks a request names by texts (place.ParseTaskRef), as a read
+// of several tasks takes them.
+func RefSet(texts []string) taskmodel.TaskRefs {
+	refs := taskmodel.TaskRefs{}
+	for _, text := range texts {
+		refs[place.ParseTaskRef(text)] = true
+	}
+	return refs
+}
+
+// ByRef: which of tasks a reference names, an id alone the first of it; nil
+// for none.
+func ByRef(tasks []*taskmodel.Task) func(text string) *taskmodel.Task {
+	by := make(map[taskmodel.TaskRef]*taskmodel.Task, 2*len(tasks))
+	for _, t := range slices.Backward(tasks) {
+		by[taskmodel.TaskRef{ID: t.ID}] = t
+		by[taskmodel.TaskRef{ID: t.ID, Owner: t.Owner, Copy: true}] = t
+	}
+	return func(text string) *taskmodel.Task { return by[place.ParseTaskRef(text)] }
+}
+
+// RefText: t named so that no other owner's task of its id is meant.
+func RefText(t *taskmodel.Task) string { return place.TaskRefText(t.ID, t.Owner) }
 
 // Status: the status a write of a task asks for (StatusAsked).
 type Status int
@@ -515,7 +547,7 @@ func giveCommentID(cs []taskmodel.Comment, cid string, was taskmodel.Comment) er
 // ErrNotYours: a task only its maker or its space's owners delete.
 var ErrNotYours = refusal.RefuseAs(refusal.RefusedReadOnly, msgTaskDeleteNotYours)
 
-// IDSet: ids as a set, as a read of several tasks takes them.
+// IDSet: ids as a set.
 func IDSet(ids []string) map[string]bool {
 	set := map[string]bool{}
 	for _, id := range ids {
@@ -573,20 +605,17 @@ func PlaceTasks(active []*taskmodel.Task, moves []tasksyntax.TaskMove) {
 		return
 	}
 	o := manualOrder{active}
-	byID := make(map[string]*taskmodel.Task, len(active))
-	for _, t := range active {
-		byID[t.ID] = t
-	}
+	named := ByRef(active)
 	var spaces []taskmodel.Owner
 	for _, m := range moves {
-		if t := byID[m.ID]; t != nil {
+		if t := named(m.ID); t != nil {
 			spaces = append(spaces, t.Owner)
 		}
 	}
 	o.placeUnplaced(spaces)
 	for _, m := range moves {
-		if t := byID[m.ID]; t != nil {
-			o.placeBetween(t, byID[m.After], byID[m.Before])
+		if t := named(m.ID); t != nil {
+			o.placeBetween(t, named(m.After), named(m.Before))
 		}
 	}
 }
@@ -729,7 +758,7 @@ func (o manualOrder) makeRoom(t *taskmodel.Task, lo float64) float64 {
 // PutOnTop puts the open tasks moved, which a write took into another
 // space, on top of their new space's order, as a new task there goes, in
 // the order they had (tasksyntax.ByPlace), and no other owner's task of an
-// id of theirs; active: every open task the write has, moved among them.
+// id of theirs (RefText); active: every open task the write has, moved among them.
 func PutOnTop(active, moved []*taskmodel.Task) {
 	if len(moved) == 0 {
 		return
@@ -738,9 +767,8 @@ func PutOnTop(active, moved []*taskmodel.Task) {
 	slices.SortStableFunc(moved, tasksyntax.ByPlace)
 	ids := make([]string, len(moved))
 	for i, t := range moved {
-		ids[i] = t.ID
+		ids[i] = RefText(t)
 	}
-	active = SelectTasks(active, func(t *taskmodel.Task) bool { return !slices.Contains(ids, t.ID) || slices.Contains(moved, t) })
 	_ = MoveTo(active, ids, OrderPos{At: "top"}) // each of active: nothing to refuse
 }
 
@@ -765,7 +793,7 @@ func PlaceReopened(active, reopened []*taskmodel.Task) {
 }
 
 // OrderPos: a position in the manual order that a write puts tasks at: At
-// "top" or "bottom", or "after" or "before" the task Task (its id).
+// "top" or "bottom", or "after" or "before" the task Task (as a request names one: place.ParseTaskRef).
 type OrderPos struct{ At, Task string }
 
 // TaskChange: what one write of a task changes (package tasks' ChangeTask), in one commit.
@@ -776,13 +804,14 @@ type TaskChange struct {
 	Undos   Undos               // told what the write changed; nil: nobody asks
 }
 
-// IDs: ids, moved to pos, with the task pos names: those a write of the
-// move is about.
-func (pos OrderPos) IDs(ids []string) []string {
-	if pos.Task == "" {
-		return ids
+// Refs: the tasks ids, moved to pos, with the one pos names: those a write
+// of the move is about.
+func (pos OrderPos) Refs(ids []string) []taskmodel.TaskRef {
+	refs := RefSet(ids)
+	if pos.Task != "" {
+		refs[place.ParseTaskRef(pos.Task)] = true
 	}
-	return append(slices.Clone(ids), pos.Task)
+	return slices.Collect(maps.Keys(refs))
 }
 
 // Field: pos as a write's position (PositionField).
@@ -832,29 +861,24 @@ func PositionField(data jsonobj.Obj) (pos OrderPos, has bool, err error) {
 // list's view does, this leaves it as it is. A task that is closed, or
 // that the user doesn't see, is none of active: refused in the same words
 // either way.
-//
-//zone:complex 21
 func movesTo(active []*taskmodel.Task, ids []string, pos OrderPos) ([]tasksyntax.TaskMove, error) {
-	byID := make(map[string]*taskmodel.Task, len(active))
-	for _, t := range active {
-		byID[t.ID] = t
-	}
-	for _, id := range ids {
-		if byID[id] == nil {
+	named := ByRef(active)
+	moved := make([]*taskmodel.Task, len(ids))
+	var spaces []taskmodel.Owner
+	for i, id := range ids {
+		t := named(id)
+		if t == nil {
 			return nil, refusal.Refuse(msgTaskPositionNotOpen)
 		}
-	}
-	var spaces []taskmodel.Owner
-	for _, id := range ids {
-		if o := byID[id].Owner; !slices.Contains(spaces, o) {
-			spaces = append(spaces, o)
+		if moved[i] = t; !slices.Contains(spaces, t.Owner) {
+			spaces = append(spaces, t.Owner)
 		}
 	}
 	if pos.Task != "" {
-		switch by := byID[pos.Task]; {
+		switch by := named(pos.Task); {
 		case by == nil:
 			return nil, refusal.Refuse(msgTaskPositionTargetGone)
-		case slices.Contains(ids, by.ID):
+		case slices.Contains(moved, by):
 			return nil, refusal.Refuse(MsgPositionItself)
 		case len(spaces) > 1 || len(spaces) == 1 && spaces[0] != by.Owner:
 			return nil, refusal.Refuse(msgTaskPositionOtherSpace)
@@ -868,12 +892,7 @@ func movesTo(active []*taskmodel.Task, ids []string, pos OrderPos) ([]tasksyntax
 				in = append(in, t)
 			}
 		}
-		var these []string
-		for _, id := range ids {
-			if byID[id].Owner == space {
-				these = append(these, id)
-			}
-		}
+		these := SelectTasks(moved, func(t *taskmodel.Task) bool { return t.Owner == space })
 		more, err := movesIn(in, these, pos)
 		if err != nil {
 			return nil, err
@@ -883,20 +902,15 @@ func movesTo(active []*taskmodel.Task, ids []string, pos OrderPos) ([]tasksyntax
 	return moves, nil
 }
 
-// movesIn: movesTo's moves in one space, whose open tasks active are, ids
-// and pos's task among them.
+// movesIn: movesTo's moves in one space, whose open tasks active are, those
+// moved and pos's task among them, each named by RefText.
 //
 //zone:complex 17
-func movesIn(active []*taskmodel.Task, ids []string, pos OrderPos) ([]tasksyntax.TaskMove, error) {
-	byID := make(map[string]*taskmodel.Task, len(active))
-	for _, t := range active {
-		byID[t.ID] = t
-	}
-	moving := IDSet(ids)
+func movesIn(active, moved []*taskmodel.Task, pos OrderPos) ([]tasksyntax.TaskMove, error) {
 	// The ranked tasks that stay where they are, top first.
 	var ranked []*taskmodel.Task
 	for _, t := range active {
-		if t.SortOrder != nil && !moving[t.ID] {
+		if t.SortOrder != nil && !slices.Contains(moved, t) {
 			ranked = append(ranked, t)
 		}
 	}
@@ -905,30 +919,30 @@ func movesIn(active []*taskmodel.Task, ids []string, pos OrderPos) ([]tasksyntax
 	switch pos.At {
 	case "top":
 		if len(ranked) > 0 {
-			before = ranked[0].ID
+			before = RefText(ranked[0])
 		}
 	case "bottom":
 		if len(ranked) > 0 {
-			after = ranked[len(ranked)-1].ID
+			after = RefText(ranked[len(ranked)-1])
 		}
 	case "after", "before":
-		by := byID[pos.Task]
+		by := ByRef(active)(pos.Task)
 		// Its neighbour on that side: the nearest task with another number
 		// (there is no number between two of the same).
 		i := slices.Index(ranked, by)
 		if pos.At == "after" {
-			after = by.ID
+			after = RefText(by)
 			for _, t := range ranked[i+1:] {
 				if *t.SortOrder > *by.SortOrder {
-					before = t.ID
+					before = RefText(t)
 					break
 				}
 			}
 		} else {
-			before = by.ID
+			before = RefText(by)
 			for j := i - 1; j >= 0; j-- {
 				if *ranked[j].SortOrder < *by.SortOrder {
-					after = ranked[j].ID
+					after = RefText(ranked[j])
 					break
 				}
 			}
@@ -936,8 +950,9 @@ func movesIn(active []*taskmodel.Task, ids []string, pos OrderPos) ([]tasksyntax
 	default:
 		return nil, refusal.Refuse(MsgPositionUnknown)
 	}
-	moves := make([]tasksyntax.TaskMove, 0, len(ids))
-	for _, id := range ids {
+	moves := make([]tasksyntax.TaskMove, 0, len(moved))
+	for _, t := range moved {
+		id := RefText(t)
 		if !slices.ContainsFunc(moves, func(m tasksyntax.TaskMove) bool { return m.ID == id }) {
 			moves = append(moves, tasksyntax.TaskMove{ID: id, After: after, Before: before})
 			after = id
@@ -949,9 +964,10 @@ func movesIn(active []*taskmodel.Task, ids []string, pos OrderPos) ([]tasksyntax
 // MoveTo puts the tasks ids, in that order, at pos in the manual order of
 // active (movesTo, PlaceTasks), or refuses with nothing changed.
 func MoveTo(active []*taskmodel.Task, ids []string, pos OrderPos) error {
+	named := ByRef(active)
 	var spaces []taskmodel.Owner
-	for _, t := range active {
-		if slices.Contains(ids, t.ID) {
+	for _, id := range ids {
+		if t := named(id); t != nil {
 			spaces = append(spaces, t.Owner)
 		}
 	}

@@ -88,7 +88,7 @@ func sameIDUndoRefused(t *testing.T) {
 		}
 		cn := sameIDWiki(t, puts)
 		cn.TaskFiles.Lock()
-		active, _, err := cn.TaskFiles.ReadTaskForWriteLocked(access.AsUser("alice"), sameIDWritten)
+		active, _, err := cn.TaskFiles.ReadTaskForWriteLocked(access.AsUser("alice"), taskmodel.TaskRef{ID: sameIDWritten})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -173,7 +173,7 @@ func sameIDOwnOldCopy(t *testing.T) {
 			alice := access.AsUser("alice")
 			cn.TaskFiles.Lock()
 			// Both asked for: board's archive is read whichever task of the id is found first, later's isn't.
-			active, closed, err := cn.TaskFiles.ReadTasksForWriteLocked(alice, map[string]bool{sameIDWritten: true, beside: true})
+			active, closed, err := cn.TaskFiles.ReadTasksForWriteLocked(alice, taskmodel.RefsOf(map[string]bool{sameIDWritten: true, beside: true}))
 			if err != nil || len(closed) != 2 {
 				t.Fatalf("read %d closed tasks, %v", len(closed), err)
 			}

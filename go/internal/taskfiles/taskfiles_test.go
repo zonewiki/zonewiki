@@ -735,7 +735,7 @@ func (f *fixture) one(t *testing.T, user, id, message string, change func(active
 	t.Helper()
 	f.Lock()
 	defer f.Unlock()
-	active, closed, err := f.ReadTaskForWriteLocked(asker.User(user), id)
+	active, closed, err := f.ReadTaskForWriteLocked(asker.User(user), taskmodel.TaskRef{ID: id})
 	if err != nil {
 		t.Fatal(err)
 	}

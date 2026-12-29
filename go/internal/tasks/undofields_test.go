@@ -16,11 +16,21 @@ import (
 	"zonewiki/internal/tasklogic"
 )
 
+// undoneOf: what undos has of the task id.
+func undoneOf(undos tasklogic.Undos, id string) (u tasklogic.Undone) {
+	for ref, undone := range undos {
+		if ref.ID == id {
+			u = undone
+		}
+	}
+	return u
+}
+
 // undoFieldsOf: the undo the write that filled undos has for the task id, as
 // the browser sends it back; more: what goes beside it.
 func undoFieldsOf(t *testing.T, undos tasklogic.Undos, id, more string) jsonobj.Obj {
 	t.Helper()
-	b, err := json.Marshal(undos[id].Undo)
+	b, err := json.Marshal(undoneOf(undos, id).Undo)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,8 +107,8 @@ func TestAnUndoTakesBackItsOwnChangesOnly(t *testing.T) {
 					t.Errorf("%s is %s, want %s", k, x, y)
 				}
 			}
-			if !slices.Equal(after[id].Kept, c.kept) || strings.Contains(string(b), `"kept"`) != (c.kept != nil) {
-				t.Errorf("kept %q, want %q", after[id].Kept, c.kept)
+			if !slices.Equal(undoneOf(after, id).Kept, c.kept) || strings.Contains(string(b), `"kept"`) != (c.kept != nil) {
+				t.Errorf("kept %q, want %q", undoneOf(after, id).Kept, c.kept)
 			}
 			var events []string
 			for _, e := range got[0].History {
@@ -124,13 +134,13 @@ func TestAWritesUndoNamesItsChangesOnly(t *testing.T) {
 	if _, err := cn.ChangeTask(alice, task.ID, tasklogic.TaskChange{Data: changeTaskData(`{"title": "Report", "add_tags": ["here"]}`), Undos: undos}); err != nil {
 		t.Fatal(err)
 	}
-	if u := undos[task.ID].Undo; u != nil {
+	if u := undoneOf(undos, task.ID).Undo; u != nil {
 		t.Errorf("a write that changed nothing has the undo %+v", u)
 	}
 	if _, _, err := cn.TagTasks(alice, []string{task.ID}, []string{"here", "new"}, nil, "Tag", undos); err != nil {
 		t.Fatal(err)
 	}
-	if u := undos[task.ID].Undo; u == nil || !slices.Equal(u.RemoveTags, []string{"new"}) || u.AddTags != nil || len(u.Fields) != 0 {
+	if u := undoneOf(undos, task.ID).Undo; u == nil || !slices.Equal(u.RemoveTags, []string{"new"}) || u.AddTags != nil || len(u.Fields) != 0 {
 		t.Errorf("the tags' undo is %+v, want new off alone", u)
 	}
 }
@@ -158,8 +168,8 @@ func TestTheUndoOfAKeepTasksDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.LastDone != "" || got.StartDate != "2099-05-05" || !slices.Equal(after[task.ID].Kept, []string{"start_date"}) || tasklogic.LastClosing(got).Event != "" {
-		t.Errorf("undone: last done %q, start %q, kept %q, history %v", got.LastDone, got.StartDate, after[task.ID].Kept, got.History)
+	if got.LastDone != "" || got.StartDate != "2099-05-05" || !slices.Equal(undoneOf(after, task.ID).Kept, []string{"start_date"}) || tasklogic.LastClosing(got).Event != "" {
+		t.Errorf("undone: last done %q, start %q, kept %q, history %v", got.LastDone, got.StartDate, undoneOf(after, task.ID).Kept, got.History)
 	}
 }
 

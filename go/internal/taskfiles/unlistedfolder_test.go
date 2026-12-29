@@ -63,7 +63,7 @@ func (f *fixture) writeOf(id string, change func(a, c []*Task)) error {
 	f.Lock()
 	defer f.Unlock()
 	alice := asker.User("alice")
-	a, c, err := f.ReadTaskForWriteLocked(alice, id)
+	a, c, err := f.ReadTaskForWriteLocked(alice, taskmodel.TaskRef{ID: id})
 	if err != nil {
 		return err
 	}
@@ -199,7 +199,11 @@ func TestOpenTasksNotFoundBesideAFailedFolderAreRefused(t *testing.T) {
 		f, _ := unlistedStore(t, c.hand)
 		f.Lock()
 		for _, ids := range [][]string{nil, {"o1"}, {"o1", "g1"}, {"G1"}, {"o1", "c1"}, {"none"}} {
-			tasks, err := f.ReadOpenStrict(asker.User("alice"), ids...)
+			var refs []taskmodel.TaskRef
+			for _, id := range ids {
+				refs = append(refs, taskmodel.TaskRef{ID: id})
+			}
+			tasks, err := f.ReadOpenStrict(asker.User("alice"), refs...)
 			refused := slices.ContainsFunc(ids, func(id string) bool { return slices.Contains(c.hides, id) })
 			if refused && (!errors.Is(err, ErrCorrupt) || tasks != nil) || !refused && (err != nil || len(tasks) == 0) {
 				t.Errorf("%s, %q: %d tasks, err %v", name, ids, len(tasks), err)

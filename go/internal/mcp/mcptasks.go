@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/url"
 	"regexp"
 	"slices"
 	"sort"
@@ -35,18 +36,24 @@ var recurrenceUnits = map[string]string{"daily": "day", "weekly": "week", "month
 
 func shortID(id string) string { return mdtext.RunePrefix(id, tasksyntax.ShortIDLen) }
 
+// shortName: shortID of t, with its space where its reader sees that id in two
+// places (wiki.TaskNames).
+func shortName(names wiki.TaskNames, t *access.Task) string {
+	return names.Start(t, tasksyntax.ShortIDLen)
+}
+
 // mcpTaskText: one task for user's LLM: title, a line of facts (what it
 // is, who it is of, what is planned, list: of lists, the lists user
 // sees, TaskLists, read once for all the tasks of an answer), its link in
 // the tasks, its notes and comments.
-func (tl *Tools) mcpTaskText(t *access.Task, base string, user asker.Asker, lists map[string]wiki.ListInfo) string {
+func (tl *Tools) mcpTaskText(names wiki.TaskNames, t *access.Task, base string, user asker.Asker, lists map[string]wiki.ListInfo) string {
 	facts := slices.Concat(taskStateFacts(t), tl.taskPeopleFacts(t, user), taskPlanFacts(t))
 	list := tasksyntax.TaskListRef(t, lists)
 	if list != "" {
 		facts = append(facts, "list: "+list)
 	}
 	text := "Task: " + t.Title + "\n" + strings.Join(facts, " · ") +
-		"\nid: " + shortID(t.ID) + "\nurl: " + base + tl.wk.Tasks.TaskLink(t, list)
+		"\nid: " + shortName(names, t) + "\nurl: " + base + tl.wk.Tasks.TaskLinkNamed(names, t, list)
 	if notes := strings.TrimSpace(t.Description); notes != "" {
 		text += "\n\n" + notes
 	}
@@ -285,7 +292,11 @@ func (tl *Tools) searchTasks(args jsonobj.Obj, base string, user asker.Asker) (s
 	} else {
 		docs = tl.sortTasks(s, docs, user)
 	}
-	return tl.taskSearchText(docs, s, base, user), nil
+	names, err := tl.wk.Tasks.TaskNames(user)
+	if err != nil {
+		return "", err
+	}
+	return tl.taskSearchText(names, docs, s, base, user), nil
 }
 
 // taskSearchAsked: search_tasks' arguments, checked in the order an
@@ -479,7 +490,7 @@ func (tl *Tools) sortTasks(s *taskSearch, docs []*search.SearchDoc, user asker.A
 
 // taskSearchText: search_tasks' answer: today, how many tasks match, and
 // the first of them, as many as s asks.
-func (tl *Tools) taskSearchText(docs []*search.SearchDoc, s *taskSearch, base string, user asker.Asker) string {
+func (tl *Tools) taskSearchText(names wiki.TaskNames, docs []*search.SearchDoc, s *taskSearch, base string, user asker.Asker) string {
 	limit := s.limit
 	day := tasksyntax.IsoDay(s.today)
 	if len(docs) == 0 {
@@ -491,27 +502,31 @@ func (tl *Tools) taskSearchText(docs []*search.SearchDoc, s *taskSearch, base st
 	}
 	var body []string
 	for _, d := range docs[:min(limit, len(docs))] {
-		body = append(body, tl.mcpTaskText(d.WholeTask(), base, user, s.lists))
+		body = append(body, tl.mcpTaskText(names, d.WholeTask(), base, user, s.lists))
 	}
 	return "Today is " + day + ". " + count + ":\n\n" + strings.Join(body, "\n\n---\n\n")
 }
 
 var (
-	taskLinkRE = regexp.MustCompile(`task[:=]([0-9a-f-]{4,36})`)
+	taskLinkRE = regexp.MustCompile(`task[:=]([0-9a-f-]{4,36}(?:(?:@|%40)[^\s&#|\]]+)?)`)
 	// TaskIDRE: a task's id or the start of one, as findTask takes it.
 	TaskIDRE = regexp.MustCompile(`^[0-9a-f][0-9a-f-]{3,35}$`)
 )
 
 // findTask: the task a reference names: its id or a prefix of it (the
-// 8-character short id the tools show), a [[task:…]] reference or a
+// 8-character short id the tools show), either with @ and its space, as they
+// show it where user sees the id in two places, a [[task:…]] reference or a
 // /tasks?task=… link; of the tasks user sees.
 func (tl *Tools) findTask(raw string, user asker.Asker) (*access.Task, error) {
 	raw = strings.ToLower(strings.TrimSpace(raw))
 	ref := raw
 	if m := taskLinkRE.FindStringSubmatch(raw); m != nil {
 		ref = m[1]
+		if plain, err := url.QueryUnescape(ref); err == nil {
+			ref = plain
+		}
 	}
-	if !TaskIDRE.MatchString(ref) {
+	if !TaskIDRE.MatchString(place.ParseTaskRef(ref).ID) {
 		return nil, ToolErr(strconv.Quote(raw) + " is not a task id; search_tasks shows each task's id")
 	}
 	found := tl.wk.Tasks.FindTasks(user, ref)
@@ -807,6 +822,10 @@ func (tl *Tools) createTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 	if err != nil {
 		return "", err
 	}
+	names, err := tl.wk.Tasks.TaskNames(user)
+	if err != nil {
+		return "", err
+	}
 	task, err := tl.wk.Tasks.CreateTask(user, data, msg)
 	if task == nil {
 		return "", err
@@ -818,7 +837,7 @@ func (tl *Tools) createTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 	if pos != nil {
 		head += " " + tl.positionText(task, user)
 	}
-	return head + "\n\n" + tl.mcpTaskText(task, base, user, tl.wk.Tasks.TaskLists(user)) + unversionedOf(tl.wk.Tasks.GitIgnoredTasks(task)).note() + tl.tagHints(task, user), err
+	return head + "\n\n" + tl.mcpTaskText(names, task, base, user, tl.wk.Tasks.TaskLists(user)) + unversionedOf(tl.wk.Tasks.GitIgnoredTasks(task)).note() + tl.tagHints(task, user), err
 }
 
 // assignedInInbox: as c t in the browser: without a list, a new task goes
@@ -891,7 +910,7 @@ func (tl *Tools) positionArg(args jsonobj.Obj, user asker.Asker) (*wiki.OrderPos
 	if !by.IsOpen() {
 		return nil, ToolErr("“" + by.Title + "” is closed: only open tasks have a position in the manual order")
 	}
-	return &wiki.OrderPos{At: given[0], Task: by.ID}, nil
+	return &wiki.OrderPos{At: given[0], Task: tasklogic.RefText(by)}, nil
 }
 
 // positionText: where task is now in its list's manual order, as the
@@ -999,11 +1018,15 @@ func (tl *Tools) updateTaskTool(args jsonobj.Obj, base string, user asker.Asker)
 	if err != nil {
 		return "", err
 	}
+	names, err := tl.wk.Tasks.TaskNames(user)
+	if err != nil {
+		return "", err
+	}
 	task, err := tl.applyTaskUpdate(u, user)
 	if err != nil {
 		return "", err
 	}
-	return tl.taskUpdateText(u, task, base, user) + unversionedOf(tl.wk.Tasks.GitIgnoredTasks(task)).note(), nil
+	return tl.taskUpdateText(names, u, task, base, user) + unversionedOf(tl.wk.Tasks.GitIgnoredTasks(task)).note(), nil
 }
 
 // taskUpdate: what update_task with id was asked for, read and checked
@@ -1095,10 +1118,10 @@ func commentArg(args jsonobj.Obj) (*string, error) {
 // user's own, kept apart from the tasks (taskUpdateAsked: it comes alone).
 func (tl *Tools) applyTaskUpdate(u *taskUpdate, user asker.Asker) (*access.Task, error) {
 	if u.mine {
-		return u.task, tl.wk.Tasks.PositionMine(user, []string{u.task.ID}, *u.pos, commitwords.MyTasksReordered.Say()+u.suffix)
+		return u.task, tl.wk.Tasks.PositionMine(user, []string{tasklogic.RefText(u.task)}, *u.pos, commitwords.MyTasksReordered.Say()+u.suffix)
 	}
 	if len(u.data) == 0 && u.comment == nil {
-		moved, err := tl.wk.Tasks.ReorderTasks(user, []string{u.task.ID}, *u.pos, commitwords.TasksReordered.Say()+u.suffix)
+		moved, err := tl.wk.Tasks.ReorderTasks(user, []string{tasklogic.RefText(u.task)}, *u.pos, commitwords.TasksReordered.Say()+u.suffix)
 		if err != nil {
 			return nil, err
 		}
@@ -1108,7 +1131,7 @@ func (tl *Tools) applyTaskUpdate(u *taskUpdate, user asker.Asker) (*access.Task,
 	if u.pos != nil {
 		c.Data.Set("position", u.pos.Field())
 	}
-	task, err := tl.wk.Tasks.ChangeTask(user, u.task.ID, c)
+	task, err := tl.wk.Tasks.ChangeTask(user, tasklogic.RefText(u.task), c)
 	if err != nil {
 		return nil, moveHint(err)
 	}
@@ -1118,7 +1141,7 @@ func (tl *Tools) applyTaskUpdate(u *taskUpdate, user asker.Asker) (*access.Task,
 // taskUpdateText: update_task's answer for one task: what was done, where
 // it is now in the order it was moved in, the task, and the next
 // occurrence a repeating task's done or skip made.
-func (tl *Tools) taskUpdateText(u *taskUpdate, task *access.Task, base string, user asker.Asker) string {
+func (tl *Tools) taskUpdateText(names wiki.TaskNames, u *taskUpdate, task *access.Task, base string, user asker.Asker) string {
 	var did []string
 	switch {
 	case len(u.data) > 0:
@@ -1143,11 +1166,11 @@ func (tl *Tools) taskUpdateText(u *taskUpdate, task *access.Task, base string, u
 	remove, _ := tasklogic.AsStrList(u.data["remove_tags"], "remove_tags")
 	head += notSpelledAnew(add, remove, task)
 	lists := tl.wk.Tasks.TaskLists(user)
-	out := head + "\n\n" + tl.mcpTaskText(task, base, user, lists)
+	out := head + "\n\n" + tl.mcpTaskText(names, task, base, user, lists)
 	if u.status == "done" || u.status == "skip" {
 		for _, t := range tl.wk.Access.TaskFiles.Open(user) {
 			if t.SpawnedFrom == task.ID && t.IsOpen() {
-				out += "\n\nNext occurrence:\n\n" + tl.mcpTaskText(t, base, user, lists)
+				out += "\n\nNext occurrence:\n\n" + tl.mcpTaskText(names, t, base, user, lists)
 				break
 			}
 		}
@@ -1190,10 +1213,14 @@ func (tl *Tools) tasksBatchTool(args jsonobj.Obj, user asker.Asker) (string, err
 	if err != nil {
 		return "", err
 	}
-	if b.pos != nil {
-		return tl.moveBatch(args, b, found, user)
+	names, err := tl.wk.Tasks.TaskNames(user)
+	if err != nil {
+		return "", err
 	}
-	return tl.tagBatch(args, b, found, user)
+	if b.pos != nil {
+		return tl.moveBatch(names, args, b, found, user)
+	}
+	return tl.tagBatch(names, args, b, found, user)
 }
 
 // tasksBatch: what update_task with ids was asked for, read and checked
@@ -1248,7 +1275,7 @@ func (tl *Tools) tasksBatchAsked(args jsonobj.Obj, user asker.Asker) (*tasksBatc
 	return b, nil
 }
 
-// batchTasks: the tasks b's ids name, each once, in the order first named;
+// batchTasks: the tasks b's ids name (tasklogic.RefText), each once, in the order first named;
 // an unknown id fails the whole call, and where b moves them so does a
 // closed task.
 func (tl *Tools) batchTasks(b *tasksBatch, user asker.Asker) ([]string, error) {
@@ -1261,8 +1288,8 @@ func (tl *Tools) batchTasks(b *tasksBatch, user asker.Asker) ([]string, error) {
 		if b.pos != nil && !t.IsOpen() {
 			return nil, ToolErr("“" + t.Title + "” is closed: only open tasks have a position in the manual order")
 		}
-		if !slices.Contains(found, t.ID) {
-			found = append(found, t.ID)
+		if name := tasklogic.RefText(t); !slices.Contains(found, name) {
+			found = append(found, name)
 		}
 	}
 	return found, nil
@@ -1270,7 +1297,7 @@ func (tl *Tools) batchTasks(b *tasksBatch, user asker.Asker) ([]string, error) {
 
 // moveBatch: the tasks found moved to b's position, in the user's own order
 // of My tasks or in the lists' manual order, in one commit; what it says.
-func (tl *Tools) moveBatch(args jsonobj.Obj, b *tasksBatch, found []string, user asker.Asker) (string, error) {
+func (tl *Tools) moveBatch(names wiki.TaskNames, args jsonobj.Obj, b *tasksBatch, found []string, user asker.Asker) (string, error) {
 	if b.mine {
 		msg, err := commitMsg(commitwords.MyTasksReordered.Say(), args)
 		if err != nil {
@@ -1279,13 +1306,12 @@ func (tl *Tools) moveBatch(args jsonobj.Obj, b *tasksBatch, found []string, user
 		if err := tl.wk.Tasks.PositionMine(user, found, *b.pos, msg); err != nil {
 			return "", err
 		}
-		title := map[string]string{}
-		for _, t := range tl.wk.Access.TaskFiles.Open(user) {
-			title[t.ID] = t.Title
-		}
+		named := tasklogic.ByRef(tl.wk.Access.TaskFiles.Open(user))
 		lines := []string{fmt.Sprintf("Moved %d %s in the user's own order of My tasks, now in this order:", len(found), history.Plural(len(found), "task"))}
 		for _, id := range found {
-			lines = append(lines, "- "+title[id]+" ("+shortID(id)+")")
+			if t := named(id); t != nil {
+				lines = append(lines, "- "+t.Title+" ("+shortName(names, t)+")")
+			}
 		}
 		return strings.Join(lines, "\n") + unversionedOf(tl.wk.Tasks.GitIgnoredOrder(user)).note(), nil
 	}
@@ -1299,7 +1325,7 @@ func (tl *Tools) moveBatch(args jsonobj.Obj, b *tasksBatch, found []string, user
 	}
 	lines := []string{fmt.Sprintf("Moved %d %s in the manual order, now in this order:", len(moved), history.Plural(len(moved), "task"))}
 	for _, t := range moved {
-		lines = append(lines, "- "+t.Title+" ("+shortID(t.ID)+")")
+		lines = append(lines, "- "+t.Title+" ("+shortName(names, t)+")")
 	}
 	return strings.Join(lines, "\n") + unversionedOf(tl.wk.Tasks.GitIgnoredTasks(moved...)).note(), nil
 }
@@ -1307,7 +1333,7 @@ func (tl *Tools) moveBatch(args jsonobj.Obj, b *tasksBatch, found []string, user
 // tagBatch: b's tags added to and taken off the tasks found, in one commit;
 // what it says: on how many the tags changed, how many are gone since they
 // were found, and each one's tags now.
-func (tl *Tools) tagBatch(args jsonobj.Obj, b *tasksBatch, found []string, user asker.Asker) (string, error) {
+func (tl *Tools) tagBatch(names wiki.TaskNames, args jsonobj.Obj, b *tasksBatch, found []string, user asker.Asker) (string, error) {
 	msg, err := commitMsg(commitwords.TasksTagged.Say(), args)
 	if err != nil {
 		return "", err
@@ -1323,7 +1349,7 @@ func (tl *Tools) tagBatch(args jsonobj.Obj, b *tasksBatch, found []string, user 
 		if len(tags) > 0 {
 			shown = "#" + strings.Join(tags, " #")
 		}
-		lines = append(lines, "- "+t.Title+" ("+shortID(t.ID)+"): "+shown)
+		lines = append(lines, "- "+t.Title+" ("+shortName(names, t)+"): "+shown)
 	}
 	head := fmt.Sprintf("Tags changed on %d of %d %s", changed, len(found), history.Plural(len(found), "task"))
 	if gone := len(found) - len(tasks); gone > 0 {

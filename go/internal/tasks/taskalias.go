@@ -33,7 +33,8 @@ type (
 )
 
 // APITask: a task as the API and the browser get it: as in its file but
-// for "list", its list's address (ListRef: private/<name> for its user's
+// for "id", which is <id>@<space> where who is answered sees that id in two
+// places (Named), "list", its list's address (ListRef: private/<name> for its user's
 // own list, <space>/<name> for a space's), "private" (whether it is its
 // user's own), "space", the key of the space its texts' links resolve
 // from (place.OwnerSpace: "dev", "main", "~/u/home"), for every task that
@@ -49,11 +50,13 @@ type APITask struct {
 	tk     *Tasks           // the wiki's it is of, whose settings and looks its JSON depends on
 	reader access.Asker     // whose news it says; no name: nobody's
 	undone tasklogic.Undone // what the write that is answered changed of it
+	names  TaskNames        // what the tasks are called to who is answered; none: by their ids
 }
 
 func (a APITask) MarshalJSON() ([]byte, error) {
 	// In its history who looked at it (historyWithSeen).
 	t := *a.task
+	t.ID = a.names.Of(a.task)
 	if t.List != "" {
 		t.List = tasksyntax.ListRef(t.Owner, t.List)
 	}
@@ -102,7 +105,13 @@ func (tk *Tasks) APITaskFor(reader access.Asker, t *access.Task) APITask {
 // Written: a, a task as a write answers it, with what the write changed of it
 // (undo: tasklogic.Undo) and the fields it left as an undo (kept).
 func (a APITask) Written(undos tasklogic.Undos) APITask {
-	a.undone = undos[a.task.ID]
+	a.undone = undos.Of(a.task)
+	return a
+}
+
+// Named: a called as names has it.
+func (a APITask) Named(names TaskNames) APITask {
+	a.names = names
 	return a
 }
 

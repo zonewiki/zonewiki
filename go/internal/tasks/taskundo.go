@@ -277,7 +277,7 @@ func (tk *Tasks) TaskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (
 	for _, u := range plan {
 		ids[u.ID] = true
 	}
-	active, closed, err := tk.TaskFiles.ReadTasksForWriteLocked(user, ids)
+	active, closed, err := tk.TaskFiles.ReadTasksForWriteLocked(user, taskmodel.RefsOf(ids))
 	if err != nil {
 		return nil, err
 	}

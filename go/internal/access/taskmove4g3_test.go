@@ -19,7 +19,7 @@ func taskMove4g3Edit(t *testing.T, ac *Access, title string) {
 	t.Helper()
 	ac.TaskFiles.Lock()
 	defer ac.TaskFiles.Unlock()
-	active, closed, err := ac.TaskFiles.ReadTaskForWriteLocked(AsUser("alice"), "s1")
+	active, closed, err := ac.TaskFiles.ReadTaskForWriteLocked(AsUser("alice"), taskmodel.TaskRef{ID: "s1"})
 	mustDo(t, err)
 	for _, task := range active {
 		if task.ID == "s1" {

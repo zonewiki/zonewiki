@@ -2,7 +2,7 @@
 // field, edited as a page is (with Edit | Preview), and the task its files
 // are uploaded for.
 import { markdownSurface } from './surface-markdown.js';
-import { toggleCheckboxText } from './mdtext.js';
+import { bareTaskId, toggleCheckboxText } from './mdtext.js';
 import { renderFigures } from './figures.js';
 import { html, putHtml, trusted } from './html.js';
 import { highlightIn, plainHtml, renderedHtml, renderTexts, textKey, textOf } from './tasktexts.js';
@@ -218,7 +218,8 @@ const uuid4 = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-1000000000
 // task twice (the server refuses an id it has; while it can't read a space
 // it makes the task under an id of its own: the answer's is the task's).
 const savedTask = () => document.getElementById('task-edit-id' + app.sfx).value;
-const uploadTask = () => savedTask() || (app.lastOpening().newTaskId ||= uuid4());
+// By the id alone, also of a task seen in two spaces.
+const uploadTask = () => bareTaskId(savedTask()) || (app.lastOpening().newTaskId ||= uuid4());
 const withId = data => ({ ...data, id: uploadTask() });
 // What an upload into one of the form's fields goes by: the task it is for and
 // the opening it began in (js/mdedit.js).

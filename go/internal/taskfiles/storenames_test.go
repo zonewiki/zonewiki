@@ -66,7 +66,7 @@ func TestAScopedWriteKeepsALinkedArchive(t *testing.T) {
 	f.put(t, "main/_tasks/closed.json", `[{"id":"c1","title":"Mine","created_at":"2026-06-01T09:00:00","closed_at":"2026-06-01T10:00:00"}]`)
 	throughStoreLink(t, f, "~/bob/home/_tasks/closed-2025-01.json", "main/_tasks/closed-2025-01.json")
 	f.Lock()
-	active, closed, err := f.ReadTasksForWriteLocked(asker.User("alice"), map[string]bool{"c1": true})
+	active, closed, err := f.ReadTasksForWriteLocked(asker.User("alice"), taskmodel.RefsOf(map[string]bool{"c1": true}))
 	if err == nil {
 		for _, x := range closed {
 			if x.ID == "c1" {

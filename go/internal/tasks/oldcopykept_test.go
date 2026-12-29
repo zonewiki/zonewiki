@@ -79,7 +79,7 @@ func oldCopyKeptEdit(tk *Tasks, title string, held bool) error {
 	bob := access.AsUser("bob")
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	active, closed, err := tk.TaskFiles.ReadTaskForWriteLocked(bob, "s1")
+	active, closed, err := tk.TaskFiles.ReadTaskForWriteLocked(bob, taskmodel.TaskRef{ID: "s1"})
 	if err != nil {
 		return err
 	}
@@ -232,7 +232,7 @@ func oldCopyKeptDev(tk *Tasks) error {
 	alice := access.AsUser("alice")
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	active, closed, err := tk.TaskFiles.ReadTaskForWriteLocked(alice, "m1")
+	active, closed, err := tk.TaskFiles.ReadTaskForWriteLocked(alice, taskmodel.TaskRef{ID: "m1"})
 	if err != nil {
 		return err
 	}

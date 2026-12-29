@@ -53,7 +53,7 @@ type UndoField struct {
 
 // Undos: by a task's id, what a write changed of it, for the answer; nil where
 // nobody asks (an assistant's write).
-type Undos map[string]Undone
+type Undos map[taskmodel.TaskRef]Undone
 
 // Undone: what a write changed of a task (Undo; nil: nothing), and, where the
 // write was itself an undo, the fields it left (Kept).
@@ -66,14 +66,22 @@ type Undone struct {
 // TakenBack's.
 func (u Undos) Note(before, now *taskmodel.Task, data jsonobj.Obj, kept []string) {
 	if u != nil {
-		u[now.ID] = Undone{undoOf(before, now, data), kept}
+		u[undoneRef(now)] = Undone{undoOf(before, now, data), kept}
 	}
 }
 
-// NoteDeleted: a delete took c off the task id.
-func (u Undos) NoteDeleted(id string, c DeletedComment) {
+// undoneRef: t as Undos has it, apart from another owner's task of its id.
+func undoneRef(t *taskmodel.Task) taskmodel.TaskRef {
+	return taskmodel.TaskRef{ID: t.ID, Owner: t.Owner, Copy: true}
+}
+
+// Of: what the write changed of t.
+func (u Undos) Of(t *taskmodel.Task) Undone { return u[undoneRef(t)] }
+
+// NoteDeleted: a delete took c off the task t.
+func (u Undos) NoteDeleted(t *taskmodel.Task, c DeletedComment) {
 	if u != nil {
-		u[id] = Undone{Undo: &Undo{Comment: &c}}
+		u[undoneRef(t)] = Undone{Undo: &Undo{Comment: &c}}
 	}
 }
 

@@ -88,18 +88,24 @@ func UndoneClosing(t *taskmodel.Task, data jsonobj.Obj, user string) error {
 	return nil
 }
 
-// ToReopen: of the closed tasks those of ids a batch reopens (one of each
-// id: FirstOfIDs), and those it leaves closed: where data is the undo of a
-// closing of several (takes_back: each one's, by its id), the ones closed
+// ToReopen: of the closed tasks those of refs a batch reopens (one of each:
+// FirstOfIDs), and those it leaves closed: where data is the undo of a
+// closing of several (takes_back: each one's, by the name the batch has for it), the ones closed
 // anew since, one it names no closing of among them (closedAnew).
-func ToReopen(closed []*taskmodel.Task, ids map[string]bool, data jsonobj.Obj, user string, may func(*taskmodel.Task) bool) (moving, left []*taskmodel.Task) {
+func ToReopen(closed []*taskmodel.Task, refs taskmodel.TaskRefs, data jsonobj.Obj, user string, may func(*taskmodel.Task) bool) (moving, left []*taskmodel.Task) {
 	of, _ := jsonobj.As[jsonobj.Obj](data["takes_back"])
-	anew := func(t *taskmodel.Task) bool { return data.Has("takes_back") && closedAnew(t, of[t.ID], user) }
+	anew := func(t *taskmodel.Task) bool {
+		closing, named := of[RefText(t)]
+		if !named {
+			closing = of[t.ID]
+		}
+		return data.Has("takes_back") && closedAnew(t, closing, user)
+	}
 	closed = SelectTasks(closed, func(t *taskmodel.Task) bool { return !t.IsOpen() })
-	moving = FirstOfIDs(SelectTasks(closed, func(t *taskmodel.Task) bool { return !anew(t) }), ids, may)
-	rest := maps.Clone(ids)
+	moving = FirstOfIDs(SelectTasks(closed, func(t *taskmodel.Task) bool { return !anew(t) }), refs, may)
+	rest := maps.Clone(refs)
 	for _, t := range moving {
-		delete(rest, t.ID)
+		rest.Drop(t.ID, t.Owner)
 	}
 	return moving, SelectTasks(FirstOfIDs(SelectTasks(closed, anew), rest, may), may)
 }

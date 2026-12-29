@@ -7,6 +7,7 @@ import { renderFigures } from './figures.js';
 import { html, putHtml, trusted } from './html.js';
 import { ICONS } from './icons.js';
 import { sendJson } from './util.js';
+import { bareTaskId } from './mdtext.js';
 import { commentStamp, noticeFromResponse, people, shortDate, showNotice } from './taskutil.js';
 import { highlightIn, renderTexts, textsOf } from './tasktexts.js';
 
@@ -241,11 +242,11 @@ async function commentWrite(taskId, method, text, cid, was = commentAsRead(cid),
   if (!res.ok) { await noticeFromResponse(res, failed); return null; }
   // A 200 that isn't the task (a proxy's page): as no answer.
   const updated = await res.json().catch(() => null);
-  if (updated?.id !== taskId) { lost(); showNotice(`${failed}: no answer from Zonewiki`); return null; }
+  if (!updated?.id || bareTaskId(updated.id) !== bareTaskId(taskId)) { lost(); showNotice(`${failed}: no answer from Zonewiki`); return null; }
   await renderTexts(textsOf([updated]));
-  const idx = st.tasks.findIndex(t => t.id === updated.id);
+  const idx = st.tasks.findIndex(t => t.id === taskId);
   if (idx !== -1) st.tasks[idx] = app.own(updated); else if (mine) keepComments(updated);
-  if (mine && app.opening() === mine && st.commentsTaskId === updated.id) renderComments(updated);
+  if (mine && app.opening() === mine && st.commentsTaskId === taskId) renderComments(updated);
   app.render();
   app.refreshOtherInstances(app.instanceId);
   return updated;
