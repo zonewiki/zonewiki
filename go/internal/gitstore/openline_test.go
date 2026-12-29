@@ -64,6 +64,20 @@ func openLineCut(t *testing.T, st *Store, disk string) {
 	}
 }
 
+// openLineBack: a start's repair by the saved note takes st's history, broken
+// by a cut, back to the commit on.
+func openLineBack(t *testing.T, st *Store, on string) {
+	t.Helper()
+	var landings []gitrepo.SavedLanding
+	for _, l := range savedNoteLines(t, st) {
+		landings = append(landings, gitrepo.SavedLanding{At: l.At, Head: l.Head, Closed: l.Closed, Made: l.Made, Files: l.Files})
+	}
+	state, _, said := gitrepo.Repo{Dir: st.root}.MendHistory(context.Background(), time.Minute, landings)
+	if at := headID(filepath.Join(st.root, ".git")); state != gitrepo.HistoryBack || at != on {
+		t.Errorf("state %d, at %q, want back at %s: %s", state, at, on, said)
+	}
+}
+
 // Nothing says later whose a commit is that a killed save's open line may
 // have made, once another line follows. So the next landing has all of .git on
 // disk before its own line, and a power cut that takes its commit goes
@@ -100,14 +114,7 @@ func TestOpenLineCommitOutlivesACut(t *testing.T) {
 				t.Fatalf("%+v, %v, want a commit on %s", d, err, on)
 			}
 			openLineCut(t, st, disk)
-			var landings []gitrepo.SavedLanding
-			for _, l := range savedNoteLines(t, st) {
-				landings = append(landings, gitrepo.SavedLanding{At: l.At, Head: l.Head, Closed: l.Closed, Made: l.Made, Files: l.Files})
-			}
-			state, _, said := gitrepo.Repo{Dir: st.root}.MendHistory(context.Background(), time.Minute, landings)
-			if at := headID(git); state != gitrepo.HistoryBack || at != on {
-				t.Errorf("state %d, at %q, want back at %s: %s", state, at, on, said)
-			}
+			openLineBack(t, st, on)
 		})
 	}
 }

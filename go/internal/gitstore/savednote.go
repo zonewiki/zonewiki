@@ -305,7 +305,7 @@ func (n *savedNote) close(d storage.Landed) bool {
 }
 
 // cutBack: the landing's line taken out again, on disk: its writer is told
-// that it isn't saved.
+// that it isn't saved, and no commit is known to be made of it.
 func (n *savedNote) cutBack() error {
 	if n == nil {
 		return nil

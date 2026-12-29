@@ -37,6 +37,7 @@ func putBackPartTwo() []storage.Write {
 // One of a landing's files put back by hand just before git commit reads
 // them: the commit holds the others alone, so the landing isn't saved, nor
 // where the hand's own text went into the commit; the next write syncs it.
+// The commit stays, so the saved note's line is closed with it.
 // Never an ErrChanged, which is tried again: the hand's text may hold the
 // landing's, which would be made twice.
 func TestGitstoreACommitWithoutAFilePutBackIsNoSave(t *testing.T) {
@@ -58,9 +59,10 @@ func TestGitstoreACommitWithoutAFilePutBackIsNoSave(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			w, due, told := newLockWaitWiki(t), false, 0
+			w, due, told, closed := newLockWaitWiki(t), false, 0, 0
 			w.st.opts.Sync, w.st.opts.KeptUnsynced = true, &due
 			w.st.opts.Hooks.Landed = func(storage.Landing, storage.Landed) { told++ }
+			w.st.opts.NoteClosed = func() { closed++ }
 			file := filepath.Join(w.st.root, filepath.FromSlash(c.rel))
 			d, err := putBackPartLand(w, storage.Landing{Writes: c.writes}, func() {
 				if c.back != "" {
@@ -73,7 +75,8 @@ func TestGitstoreACommitWithoutAFilePutBackIsNoSave(t *testing.T) {
 				!slices.Equal(d.Written, c.left) || d.Version != "" || w.commits() != "2" || !due || told != 0 {
 				t.Errorf("%+v, %v, %s commits, due %v, told %d; want ErrPutBack, %q left, due a sync", d, err, w.commits(), due, told, c.left)
 			}
-			if said, head := fmt.Sprint(err), strings.TrimSpace(w.git.RunGit("rev-parse", "HEAD").Stdout); !strings.Contains(said, "told: "+c.rel+";") ||
+			head := strings.TrimSpace(w.git.RunGit("rev-parse", "HEAD").Stdout)
+			if said := fmt.Sprint(err); !strings.Contains(said, "told: "+c.rel+";") ||
 				!strings.Contains(said, head) || strings.Contains(said, storage.ErrNotCommitted.Error()) {
 				t.Errorf("says %q, want it to name %s and the commit %s made", said, c.rel, head)
 			}
@@ -83,8 +86,9 @@ func TestGitstoreACommitWithoutAFilePutBackIsNoSave(t *testing.T) {
 			if by := gitstoreDraftWriter(w.drafts, w.st.root, c.rel); by != "" {
 				t.Errorf("the hand's text is %s's draft", by)
 			}
-			if lines, err := SavedLines(w.st.root); err != nil || len(lines) != 0 {
-				t.Errorf("the saved note has %+v, %v; want no line of what isn't saved", lines, err)
+			if lines, err := SavedLines(w.st.root); err != nil || closed != 1 || len(lines) != 1 ||
+				lines[0].Made != head || lines[0].Head != strings.TrimSpace(w.git.RunGit("rev-parse", "HEAD^").Stdout) {
+				t.Errorf("the saved note has %+v, %v, closed %d times; want one line, closed with the commit %s made", lines, err, closed, head)
 			}
 		})
 	}

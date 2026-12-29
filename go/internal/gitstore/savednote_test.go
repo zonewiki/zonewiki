@@ -923,8 +923,9 @@ func TestLookForMade(t *testing.T) {
 }
 
 // NoteClosed is called once for each landing whose line was closed, after
-// that, also where nothing was to commit; not for a draft, a save that
-// failed, a line that couldn't be closed, nor where there is no note.
+// that, also where nothing was to commit, or a commit was made without the
+// save's text (that line stays open where it can't be closed, with no word of a
+// cut); not for a draft, a save that failed, a line that couldn't be closed, nor where there is no note.
 func TestSavedNoteClosedIsTold(t *testing.T) {
 	t.Parallel()
 	for door, land := range savedNoteDoors {
@@ -962,6 +963,23 @@ func TestSavedNoteClosedIsTold(t *testing.T) {
 		}}
 		_, err = land(t, st, "# D\n")
 		is("a line not closed", err, false, 0)
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		st.opts.Git = disturbedAtCommit{git, func() { savedNotePut(t, st, "main/a.md", "# By hand\n") }}
+		_, err = land(t, st, "# Refused\n")
+		is("a commit made without the text", err, true, 1)
+		st.opts.Git = disturbedAtCommit{git, func() {
+			savedNotePut(t, st, "main/a.md", "# By hand again\n")
+			if err := errors.Join(os.Remove(path), os.Mkdir(path, 0o755)); err != nil {
+				t.Error(err)
+			}
+		}}
+		_, err = land(t, st, "# Refused again\n")
+		is("such a line not closed", err, true, 0)
+		if !errors.Is(err, errMadeWithout) || strings.Contains(err.Error(), "cut back") {
+			t.Errorf("%s: %v", door, err)
+		}
 		if err := os.Remove(path); err != nil {
 			t.Fatal(err)
 		}

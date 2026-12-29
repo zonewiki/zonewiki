@@ -64,7 +64,9 @@ func LandPaths(o *Options, root string, l storage.Landing, rels []string) (stora
 // One that ends before it is known committed (or to have nothing to
 // commit), also by a panic, leaves rels l.User's drafts (keepDrafts; of a
 // storage.ErrPutBack l.Also alone) and
-// no line; a line that can't be taken out is an error too. However it fails
+// no line; a line that can't be taken out is an error too. One whose commit
+// was made without its files (errMadeWithout) keeps its line, closed with that
+// commit, as a power cut may take it (noteEnded). However it fails
 // before git is done, it says too where its files don't lie as placed or can't
 // be looked at (failedStill), or a caller would take them for in place: so
 // it would files not synced, a storage.ErrUnsure however they lie (unsynced);
@@ -80,7 +82,9 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 				rels = l.Also // what l placed there still is Land's to note
 			}
 			o.keepDrafts(root, l, rels, before)
-			err = errors.Join(err, note.cutBack())
+			if !errors.Is(err, errMadeWithout) {
+				err = errors.Join(err, note.cutBack())
+			}
 		}
 	}()
 	still := stillLies(root, l, disturbed) // before the sync, which may take long
@@ -105,12 +109,10 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 	if err != nil || len(d.Changed) > 0 { // one that failed may be made all the same
 		o.syncDue(l, disturbed)
 	}
+	good = err == nil
+	o.noteEnded(note, d, err)
 	if err != nil {
 		return storage.Landed{}, err
-	}
-	good = true
-	if note.close(d) && o.NoteClosed != nil {
-		o.NoteClosed()
 	}
 	if d.Parent == parentUnknown {
 		d.Parent = ""
@@ -120,6 +122,18 @@ func landPlaced(o *Options, rules storage.NameRules, root string, l storage.Land
 		return d, o.syncKept()
 	}
 	return d, nil
+}
+
+// noteEnded: the landing's line closed with d and NoteClosed told, where err,
+// the commit's, is nil or says that d was made all the same (errMadeWithout):
+// a power cut may take that commit too, and the line says what it was made on.
+func (o *Options) noteEnded(note *savedNote, d storage.Landed, err error) {
+	if err != nil && !errors.Is(err, errMadeWithout) {
+		return
+	}
+	if note.close(d) && o.NoteClosed != nil {
+		o.NoteClosed()
+	}
 }
 
 // unsynced: err, of files whose sync failed, wherever in it (synced: what comes
@@ -259,7 +273,8 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (*savedNo
 // Where one is left (a hook refused) or the look fails, the refusal stands;
 // of files put back meanwhile commitWaiting says so. A commit made is one of l's
 // only where it holds each file as staged (holds), asked of git where the files
-// no longer lie as l left them (still), so a landing nobody disturbed asks nothing.
+// no longer lie as l left them (still), so a landing nobody disturbed asks nothing;
+// one that isn't is handed back with errMadeWithout, for the saved note.
 func commitRels(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, still func() error) (storage.Landed, error) {
 	staged, err := toCommit(o.Git, rules, root, l.Message, rels, still)
 	if err != nil || len(staged) == 0 {
@@ -271,7 +286,7 @@ func commitRels(o *Options, rules storage.NameRules, root string, l storage.Land
 			if !errors.Is(back, storage.ErrPutBack) { // one that can't be looked at: the commit says it was changed
 				back = fmt.Errorf("%w: %v", storage.ErrPutBack, back)
 			}
-			return storage.Landed{}, fmt.Errorf("%w; the commit %q was %w", back, d.Version, errMadeWithout)
+			return d, fmt.Errorf("%w; the commit %q was %w", back, d.Version, errMadeWithout)
 		}
 	}
 	if _, refused := err.(refusedError); !refused {

@@ -60,7 +60,7 @@ type Options struct {
 	// lock; nil: not remembered.
 	KeptUnsynced *bool
 	// NoteClosed: called under the commit lock once a landing's line in the
-	// saved note was closed, which isn't synced: it only marks that the
+	// saved note was closed (a refused one's too: errMadeWithout), which isn't synced: it only marks that the
 	// note is to be (SyncSaved), as nothing here waits for it; nil: the line
 	// is synced with the next landing's.
 	NoteClosed func()
