@@ -89,6 +89,7 @@ func TestAServerMakesEachSpacesRepository(t *testing.T) {
 	st := makerStore(t)
 	makerFile(t, st, "dev", "title = Dev\nended = yes\n")
 	makerFile(t, st, "plans", "title = Plans\narchived = yes\n")
+	makerFile(t, st, "~alice/home", "ended = yes\nwhat is this\n") // says a title at most: her home is made
 	makerTake(st)
 	st.MakeStores()
 	st.MakeStore("plans")

@@ -1256,7 +1256,7 @@ The exit code says where it stopped, and the way on is always the same command a
 
 A run that was killed is one of the last two: the next start, or the next run, takes its temp folder away, or puts the repository in place where its line was written (A repository per space, above).
 Killed once the space's file was written, it was done: the next run is refused, as the space is there.
-A personal space has no file, so it is its user's as soon as it is in place; a second run then says that it is adopted.
+A personal space needs no file, so it is its user's as soon as it is in place; a second run then says that it is adopted.
 
 A second run finishes only what is the source's and nothing else (`Store.AdoptedHead`), as the people it names would read whatever lies there. A graft or a forged commit-graph in the space's `.git` doesn't change which commit that is. Else it is refused (exit 3) and names the way out:
 

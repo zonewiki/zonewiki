@@ -278,7 +278,7 @@ func goneSaid(p place.Place) said.Said { return MsgListNoPrivateSpace.With(p.Spa
 
 // SpaceTitle: what the space p is called on the screen: the main space's
 // title (Wiki by default), a made space's (its name by default), a
-// private space's (privateTitle: the personal space "Private"); "" for
+// private space's (privateTitle: the personal space's Private by default); "" for
 // any other place.
 // Open to the doors: a space's title, for who is known to see it; anyone
 // else is told SpaceTitleTo's.
@@ -303,7 +303,8 @@ func spaceTitleIn(s *people.Settings, p place.Place) string {
 }
 
 // privateTitle: what the private space p, a user's place, is called: the
-// personal space (Space "") "Private", another by its file's title (its
+// personal space (Space "") by HomeTitle, Private until its user gives it
+// a title, another by its file's title (its
 // name where it has none, or no file is read). The one title of a user's
 // place, for SpaceTitle and the words that carry no Wiki (FolderLabel),
 // so a private space is called as the personal one is. A title, never a
@@ -313,7 +314,7 @@ func (ac *Access) privateTitle(p place.Place) string { return privateTitleIn(ac.
 // privateTitleIn: privateTitle under the settings s.
 func privateTitleIn(s *people.Settings, p place.Place) string {
 	if p.Space == "" {
-		return "Private"
+		return s.Spaces().HomeTitle(p.Name)
 	}
 	if k := s.Spaces().PrivateKept(p.Name, p.Space); k != nil && k.Broken == "" && k.Title != "" {
 		return k.Title
@@ -999,8 +1000,8 @@ type Crumb struct {
 
 // PlaceCrumb: the first crumb of a page kept at p, in its folder, for user
 // (buildBreadcrumb): the place itself, by its sign (PlaceSign) and label
-// (MarkLabel), where they see it: a lock and "Private" in their personal
-// space, "Journal" in another private one, people and "Dev team" in a
+// (MarkLabel), where they see it: a lock and "Private", or the title it was
+// given, in their personal space, "Journal" in another private one, people and "Dev team" in a
 // space they are in, its Href the web's to set (the place's folder view). ok false
 // anywhere else: the page's folders are crumbs as in the wiki.
 // Open to the doors: the first breadcrumb of a page, only for who sees its

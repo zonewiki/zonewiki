@@ -133,7 +133,7 @@ var NoSpaceNames = []string{PrivateWord, MainSpaceName, EveryoneEntry, AdminsEnt
 // made anew (spaces' newSpaceNameOf, adopt's KeyKind). Not in
 // NoSpaceNames, which would make today's such space no one's. Read,
 // never changed.
-var ReservedSpaceNames = []string{SpacesDir, FormerGroupsFolder(), personalSpaceName}
+var ReservedSpaceNames = []string{SpacesDir, FormerGroupsFolder(), HomeSpaceName}
 
 // SpaceOfPast: the space p's history belongs to (OnePast): the main
 // space's for the wiki's guide, p's own for any other.

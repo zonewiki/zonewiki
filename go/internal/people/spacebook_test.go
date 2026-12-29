@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/place"
 )
 
 // The space book's answers: a user's private spaces, which can't be read,
@@ -16,13 +17,29 @@ func TestTheSpaceBooksAnswers(t *testing.T) {
 	if got, ok := b.PrivateUnread("alice", "bad/x"); !ok || got != "bad" {
 		t.Errorf("an empty private space's file: %q %v", got, ok)
 	}
-	for _, below := range []string{"journal/x", "nosuch/x", "bad"} {
+	for _, below := range []string{"journal/x", "nosuch/x", "bad", "home/x"} {
 		if got, ok := b.PrivateUnread("alice", below); ok {
 			t.Errorf("PrivateUnread(%s): %q", below, got)
 		}
 	}
 	if !slices.Equal(b.PrivateNames("alice"), []string{"journal"}) || b.PrivateNames("bob") != nil {
 		t.Errorf("private names: %v", b.PrivateNames("alice"))
+	}
+	// The personal spaces' files, kept apart: a title each, whatever else they
+	// say, and among no private spaces' files.
+	for user, want := range map[string]string{"alice": "Diary", "bob": "Private", "eve": "Private"} {
+		if got := b.HomeTitle(user); got != want {
+			t.Errorf("%s's home is called %q, want %q", user, got, want)
+		}
+	}
+	if got := b.HomeOwners(); !slices.Equal(got, []string{"alice", "bob"}) {
+		t.Errorf("whose homes' files are kept: %q", got)
+	}
+	files, _ := b.PrivateFiles("alice")
+	if !slices.Equal(files, []string{"bad", "journal", "shut"}) || !slices.Equal(b.PrivateKeptNames("alice"), []string{"journal", "shut"}) ||
+		b.PrivateKept("alice", "home") != nil || b.PrivateSpace("alice", "home") || s.Names("~/alice/home") || s.Names("~/bob/home") ||
+		slices.Contains(b.Unreadable(), ".zone/spaces/~bob/home") || b.LeavesOut("bob", func(p place.Place) bool { return p.Kind == place.OfUser }) {
+		t.Errorf("a home's file is read as a private space's: files %q, kept %q, unreadable %q", files, b.PrivateKeptNames("alice"), b.Unreadable())
 	}
 	if got := b.SpacesNaming("bob", []string{"all", "dev"}, true, false); !slices.Equal(got, []string{"arch", "dev", "odd", "old", "open", "ops", "sub"}) {
 		t.Errorf("the spaces naming bob: %v", got)
@@ -44,7 +61,8 @@ func TestTheSpaceBooksAnswers(t *testing.T) {
 	}
 	var none *spaceBook
 	if none.Space("dev") != nil || none.MainKept() != nil || none.Names() != nil || none.OfGroup("dev") != nil || none.Key() != "" ||
-		none.SpacesNaming("bob", nil, true, true) != nil || none.PrivateNames("alice") != nil {
+		none.SpacesNaming("bob", nil, true, true) != nil || none.PrivateNames("alice") != nil ||
+		none.HomeTitle("alice") != "Private" || none.HomeOwners() != nil {
 		t.Error("no book answers something")
 	}
 	if _, ok := none.PrivateUnread("alice", "bad/x"); ok {
@@ -81,10 +99,22 @@ func TestTheSpaceBookIsReadAgain(t *testing.T) {
 		{func() { peopleRolesWrite(t, dir, map[string]string{"main": "members = everyone\n"}) }, "main"},
 		{func() { _ = os.Remove(filepath.Join(dir, "main")) }, "main (gone)"},
 		{func() { peopleRolesWrite(t, dir, map[string]string{"~alice/journal": "title = My journal\n"}) }, "a private space's file"},
+		{func() { peopleRolesWrite(t, dir, map[string]string{"~alice/home": "title = Work\n"}) }, "a private space's file"},
+		{func() { peopleRolesWrite(t, dir, map[string]string{"~eve/home": "title = Eve's\n"}) }, "a private space's file"},
+		{func() { _ = os.Remove(filepath.Join(dir, "~bob", "home")) }, "a private space's file"},
 	} {
 		if was, now := step(c.change); SpacesChange(was, now) != c.want {
 			t.Errorf("after the change: %q, want %q", SpacesChange(was, now), c.want)
 		}
+	}
+	if b.HomeTitle("alice") != "Work" || b.HomeTitle("eve") != "Eve's" || LoadSpaceBook(dir, b) != b {
+		t.Errorf("the homes' titles after the changes: %q, %q", b.HomeTitle("alice"), b.HomeTitle("eve"))
+	}
+	// What was read of it is in the stamp, not the file's time and size alone.
+	was := b.stampOf()
+	b.homes["alice"].Title = "Rest"
+	if b.stampOf() == was {
+		t.Error("the stamp doesn't say a home's title")
 	}
 }
 

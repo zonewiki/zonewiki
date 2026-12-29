@@ -241,7 +241,7 @@ func storeToMake(s *Settings, key storage.StoreKey) (bool, error) {
 	f, book := keyFolder(key), s.Spaces()
 	file := book.Space(f.key)
 	if f.user != "" {
-		file = book.PrivateKept(f.user, f.name) // nil for a home, which has no file
+		file = book.PrivateKept(f.user, f.name) // nil for a home, whose file says a title alone
 	}
 	if file != nil && file.Broken != "" {
 		return false, nil

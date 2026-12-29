@@ -48,11 +48,15 @@ func (ac *Access) PrivateSpaces(user Asker) []people.Space {
 }
 
 // PrivateSpaceTitle: the title of user's private space name, for user
-// alone (PrivateSpaces); "" where they have none of that name.
+// alone (PrivateSpaces), their personal space's for home while they have
+// it (HasPrivate); "" where they have none of that name.
 // Open to the doors: the title of a private space, only to its user.
 //
 //zone:door
 func (ac *Access) PrivateSpaceTitle(user Asker, name string) string {
+	if name == place.HomeSpaceName && ac.HasPrivate(user) {
+		return ac.Settings().Spaces().HomeTitle(user.Name)
+	}
 	for _, sp := range ac.PrivateSpaces(user) {
 		if sp.Name == name {
 			return sp.Title

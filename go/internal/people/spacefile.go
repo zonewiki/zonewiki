@@ -55,6 +55,10 @@ const SpaceFilesDir = "spaces"
 // title.
 const MainSpaceTitle = "Wiki"
 
+// homeSpaceTitle: what a user's personal space is called where its file sets
+// no title, there is none, or it can't be read (defaultPrivateTitle).
+const homeSpaceTitle = "Private"
+
 // SpacesLogName: the file in Zonewiki's folder that has a line for each
 // change of a space's file (SpaceLogLine).
 const SpacesLogName = "spaces.log"
@@ -143,7 +147,8 @@ type Space struct {
 	// user (ListedSpaces); an
 	// ended space is closed, no one in it until it is reopened (MembershipIn),
 	// its file keeping its name taken.
-	// Of a private space's file its ended alone is read (ReadPrivateSpace).
+	// Of a private space's file its ended alone is read (ReadPrivateSpace),
+	// of a personal space's none.
 	Archived, Listed, Ended bool
 	// Erased: the file's ended says erased: the space was deleted for good
 	// and its file alone is left, a tombstone that keeps its name taken.
@@ -355,7 +360,13 @@ type spaceBook struct {
 	// name (.zone/spaces/~<user>/<name>, PrivateSpace), one that can't be
 	// read among them, kept to see it change.
 	private map[string]map[string]*keptSpace
-	unread  unlisted // whose private spaces' files can't be listed (PrivateUnread)
+	// homes: a user's name → their personal space's file
+	// (.zone/spaces/~<user>/home), one that can't be read too. Apart from
+	// private, whose readers decide by a file who sees, lists and stores what:
+	// this one says a title alone (HomeTitle), the space is its user's by the
+	// settings.
+	homes  map[string]*keptSpace
+	unread unlisted // whose private spaces' files can't be listed (PrivateUnread)
 	// going: the places whose deletion for good is certain, each by its
 	// open intent's id, which no one sees (MembersIn, PrivateSpace); the
 	// store fills it (its WithSpacesOf).
@@ -535,9 +546,10 @@ func (b *spaceBook) spaceFileInfo(e fs.DirEntry, old *spaceBook) (fs.FileInfo, b
 // private space (PrivateSpace); a folder that can't be read, or is none (a
 // link, a file), makes none of its files one, is said in the log once
 // while it stays so, and is kept unread (b.unread), as same compares:
-// never as no files there. What a file says is ReadPrivateSpace's.
+// never as no files there. The personal space's file, home, is kept apart
+// (b.homes). What a file says is ReadPrivateSpace's.
 func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBook, same bool) bool {
-	b.private = map[string]map[string]*keptSpace{}
+	b.private, b.homes = map[string]map[string]*keptSpace{}, map[string]*keptSpace{}
 	b.unread.users = map[string]bool{}
 	for _, e := range entries {
 		user, mine := strings.CutPrefix(e.Name(), place.UserMark)
@@ -563,17 +575,27 @@ func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBoo
 			if !place.PrivateSpaceName(name) || errors.Is(err, fs.ErrNotExist) {
 				continue // no private space's name, or gone since the listing
 			}
-			k := old.PrivateKept(user, name)
+			k := old.privateFile(user, name)
 			if k == nil || fileChanged(k.stat, st) {
 				same = false
 				k = keepPrivate(ReadPrivateSpace(filepath.Join(dir, e.Name(), name), user, name), st, err)
 			}
 			kept[name] = k
 		}
-		b.private[user] = kept
+		b.keepFiles(user, kept)
 	}
 	return same && b.privateCount() == old.privateCount() &&
 		b.unread.all == old.unread.all && maps.Equal(b.unread.users, old.unread.users)
+}
+
+// keepFiles: user's private spaces' files kept, by the space's name, into b,
+// the personal space's apart from the others' (homes).
+func (b *spaceBook) keepFiles(user string, kept map[string]*keptSpace) {
+	if home := kept[place.HomeSpaceName]; home != nil {
+		b.homes[user] = home
+		delete(kept, place.HomeSpaceName)
+	}
+	b.private[user] = kept
 }
 
 // keepPrivate: the private space's file read as sp, kept with st, what
@@ -582,7 +604,7 @@ func (b *spaceBook) loadPrivate(dir string, entries []os.DirEntry, old *spaceBoo
 // would stay for as long as the file can't be looked at.
 func keepPrivate(sp Space, st fs.FileInfo, err error) *keptSpace {
 	if st == nil && sp.Broken == "" {
-		sp = Space{Name: sp.Name, Title: sp.Name, Broken: atomicfile.WithoutPath(err).Error()}
+		sp = Space{Name: sp.Name, Title: defaultPrivateTitle(sp.Name), Broken: atomicfile.WithoutPath(err).Error()}
 	}
 	return &keptSpace{Space: sp, stat: st}
 }
@@ -608,9 +630,10 @@ func fileChanged(was, st os.FileInfo) bool {
 // file knows is read as nothing. One that can't be read as a space's file
 // (a key no space's file has, a section, an empty file, an ended that is
 // neither yes nor no), can't be looked at or is no regular file (a link,
-// not followed; a folder) is Broken, said in the log.
+// not followed; a folder) is Broken, said in the log. The personal space's,
+// home, says its title alone (ParsePrivateSpace).
 func ReadPrivateSpace(path, user, name string) Space {
-	sp := Space{Name: name, Title: name}
+	sp := Space{Name: name, Title: defaultPrivateTitle(name)}
 	var b []byte
 	st, err := os.Lstat(path)
 	regular := err == nil && st.Mode().IsRegular()
@@ -626,22 +649,51 @@ func ReadPrivateSpace(path, user, name string) Space {
 		sp = ParsePrivateSpace(user, name, string(b))
 	}
 	if sp.Broken != "" {
-		oplog.Logf("%s can't be read (%v): the private space is no one's until it can", privateSpaceFileName(user, name), cmp.Or(err, errors.New(sp.Broken)))
+		logPrivateUnread(privateSpaceFileName(user, name), name, sp.Broken, err)
 	}
 	return sp
 }
 
+// logPrivateUnread: the private space name's file can't be read, in the
+// log: for err, the disk's, whole, else for broken. Of the personal space's
+// a line is named by its number alone: its words may be the title.
+func logPrivateUnread(file, name, broken string, err error) {
+	means := "the private space is no one's until it can"
+	if name == place.HomeSpaceName {
+		means = "the personal space stays its user's, called " + homeSpaceTitle + " until it can"
+		if strings.HasPrefix(broken, file+" line ") { // settingsfile.LineError
+			broken, _, _ = strings.Cut(broken, ": ")
+		}
+	}
+	oplog.Logf("%s can't be read (%v): %s", file, cmp.Or(err, errors.New(broken)), means)
+}
+
+// defaultPrivateTitle: what a private space is called where its file sets
+// no title: its name, the personal space (home) Private.
+func defaultPrivateTitle(name string) string {
+	if name == place.HomeSpaceName {
+		return homeSpaceTitle
+	}
+	return name
+}
+
 // ParsePrivateSpace: the private space name of user as its file's text
 // says it (ReadPrivateSpace), nothing logged: an import's too, so that
-// it reads a file as the wiki it makes would.
+// it reads a file as the wiki it makes would. Of the personal space's,
+// home, the title alone is read: an empty one is no write cut off but a
+// file that sets none, and its ended is passed over, as that space is never
+// closed.
 func ParsePrivateSpace(user, name, text string) Space {
-	file, sp := privateSpaceFileName(user, name), Space{Name: name, Title: name}
+	file, sp := privateSpaceFileName(user, name), Space{Name: name, Title: defaultPrivateTitle(name)}
+	home := name == place.HomeSpaceName
 	if blank(text) {
-		sp.Broken = MsgSpaceFileEmpty
+		if !home {
+			sp.Broken = MsgSpaceFileEmpty
+		}
 		return sp
 	}
 	f, err := settingsfile.Parse(file, text, SpaceKeys)
-	if err == nil {
+	if err == nil && !home {
 		sp.Ended, err = yesOrNo(f, file, "ended")
 	}
 	if err != nil {
@@ -660,12 +712,42 @@ func privateSpaceFileName(user, name string) string {
 // PrivateKept: the file of user's private space name as b keeps it, a
 // closed one's and one that can't be read too; nil when there is none (or
 // no book). What asks whether the name is used; whether the space is open
-// is PrivateSpace's.
+// is PrivateSpace's. None for home: the personal space's file says its
+// title alone (HomeTitle).
 func (b *spaceBook) PrivateKept(user, name string) *keptSpace {
 	if b == nil {
 		return nil
 	}
 	return b.private[user][name]
+}
+
+// privateFile: PrivateKept, the personal space's file for home: what
+// loadPrivate asks whether a file is the one read before.
+func (b *spaceBook) privateFile(user, name string) *keptSpace {
+	if b != nil && name == place.HomeSpaceName {
+		return b.homes[user]
+	}
+	return b.PrivateKept(user, name)
+}
+
+// HomeTitle: what user's personal space is called: its file's title, or
+// Private where it sets none, can't be read or isn't there (or no book).
+// Never whether the space is there or whose it is, which the settings say.
+func (b *spaceBook) HomeTitle(user string) string {
+	if k := b.privateFile(user, place.HomeSpaceName); k != nil && k.Broken == "" {
+		return k.Title
+	}
+	return homeSpaceTitle
+}
+
+// HomeOwners: whose personal spaces' files b keeps, those that can't be read
+// and those of users the settings no longer have too, sorted; none for no
+// book. What must know that a title is kept (a removed user's deletion).
+func (b *spaceBook) HomeOwners() []string {
+	if b == nil {
+		return nil
+	}
+	return slices.Sorted(maps.Keys(b.homes))
 }
 
 // PrivateSpace: user has a private space name that is open, its file
@@ -707,11 +789,12 @@ func (b *spaceBook) PrivateOwners() []string {
 	return slices.Sorted(maps.Keys(b.private))
 }
 
-// privateCount: how many private spaces' files b keeps, those that can't
-// be read too; 0 for no book.
+// privateCount: how many private spaces' files b keeps, the personal
+// spaces' and those that can't be read too; 0 for no book.
 func (b *spaceBook) privateCount() int {
 	n := 0
 	if b != nil {
+		n = len(b.homes)
 		for _, kept := range b.private {
 			n += len(kept)
 		}
@@ -816,6 +899,10 @@ func (b *spaceBook) stampOf() string {
 			k := b.private[user][name]
 			fmt.Fprintf(h, "%s%s/%s %s %q %q %t\x00", place.UserMark, user, name, k.statKey(), k.Title, k.Broken, k.Ended)
 		}
+	}
+	for _, user := range b.HomeOwners() {
+		k := b.homes[user]
+		fmt.Fprintf(h, "home %s %s %q %q\x00", user, k.statKey(), k.Title, k.Broken)
 	}
 	fmt.Fprintf(h, "unread %t %q %q\x00", b.unread.all, slices.Sorted(maps.Keys(b.unread.users)), slices.Sorted(maps.Keys(b.unread.spaces)))
 	fmt.Fprintf(h, "going %v\x00", b.going)

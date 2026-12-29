@@ -26,9 +26,10 @@ type From struct {
 	dir    string // the folders the text is in, below the space's top, as its page's rel spells them
 }
 
-// personalSpaceName: the private space under a user's folder that is
-// their personal space, where their own tasks are (OwnerSpace).
-const personalSpaceName = "home"
+// HomeSpaceName: the private space under a user's folder that is
+// their personal space, where their own tasks are (OwnerSpace); its file's
+// name too (people's HomeTitle).
+const HomeSpaceName = "home"
 
 // FromPage: the From of the page rel's text; false where the rel is no
 // one's (StoreOf) or spelled with an empty, "." or ".." name inside its
@@ -73,10 +74,10 @@ func OwnerSpace(o taskmodel.Owner) (key string, ok bool) {
 		return MainSpaceName, true
 	case group && g != MainSpaceName:
 		key = g
-	case user && private && space != personalSpaceName:
+	case user && private && space != HomeSpaceName:
 		key = UserMark + "/" + u + "/" + space
 	case user && !private:
-		key = UserMark + "/" + u + "/" + personalSpaceName
+		key = UserMark + "/" + u + "/" + HomeSpaceName
 	}
 	if !IsStoreKey(key) {
 		return "", false

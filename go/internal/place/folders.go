@@ -31,7 +31,7 @@ func SpaceFolder(name string) string { return name }
 // UserFolder: the folder of the user name's personal space
 // ("~/alice/home"), the name unchecked.
 func UserFolder(name string) string {
-	return UserMark + "/" + name + "/" + personalSpaceName
+	return UserMark + "/" + name + "/" + HomeSpaceName
 }
 
 // PrivateSpaceFolder: the folder of the user's private space
@@ -43,7 +43,7 @@ func PrivateSpaceFolder(user, space string) (string, bool) {
 	switch space {
 	case "":
 		return spacedFolder(UserFolder(user))
-	case personalSpaceName:
+	case HomeSpaceName:
 		return "", false
 	}
 	return spacedFolder(UserMark + "/" + user + "/" + space)
@@ -190,7 +190,7 @@ func FolderOwner(folder string) (taskmodel.Owner, bool) {
 	if rest, mine := strings.CutPrefix(folder, UserMark+"/"); mine {
 		user, space, _ := strings.Cut(rest, "/")
 		o = taskmodel.PrivateSpaceOwner(user, space)
-		if space == personalSpaceName {
+		if space == HomeSpaceName {
 			o = taskmodel.UserOwner(user)
 		}
 	} else {
@@ -254,7 +254,7 @@ func InSpaceFolder(p string) bool {
 // space, ~/<user>/home/<stamp>_<title>, the first group its timestamp.
 func QuicknoteRE() *regexp.Regexp { return quicknoteRE }
 
-var quicknoteRE = regexp.MustCompile(`^` + UserMark + `/[a-z0-9-]+/` + personalSpaceName + `/(\d{4}-\d{2}-\d{2}_` +
+var quicknoteRE = regexp.MustCompile(`^` + UserMark + `/[a-z0-9-]+/` + HomeSpaceName + `/(\d{4}-\d{2}-\d{2}_` +
 	`\d{2}-\d{2}-\d{2})_(.+)$`)
 
 // UploadFolderGlobs: where the uploads are kept, as globs of folders in the

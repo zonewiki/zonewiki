@@ -52,6 +52,8 @@ func peopleRolesSettings(t *testing.T) (*Settings, string) {
 		"~alice/journal": "title = Journal\n",
 		"~alice/shut":    "title = Shut\nended = yes\n",
 		"~alice/bad":     "  \n", // empty, as a cut-off write leaves it
+		"~alice/home":    "title = Diary\nended = yes\n",
+		"~bob/home":      "title = Bob's\nnonsense = 1\n",
 	})
 	return s.WithSpaceBook(LoadSpaceBook(dir, nil)), dir
 }

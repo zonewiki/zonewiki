@@ -10,8 +10,9 @@ import (
 // The private spaces a user has (PrivatePlaces): the personal space first,
 // as one, for the user it is; none for a visitor, a connection not given
 // Private. A private space is called as the
-// personal one is (privateTitle): Private, another by its name, in its
-// mark, its crumb and its folder's label alike.
+// personal one is (privateTitle): Private or its file's title, another by
+// its name, in its mark, its crumb and its folder's label alike; one of the
+// personal space's title has its name beside it.
 func TestPrivatePlacesAndTheirTitle(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
@@ -29,13 +30,20 @@ func TestPrivatePlacesAndTheirTitle(t *testing.T) {
 			t.Errorf("PrivatePlaces(%+v) = %+v, want %+v", c.who, got, c.want)
 		}
 	}
+	bobs := place.Place{Kind: place.OfUser, Name: "bob"}
+	writeSpace(t, ac, "~bob/home", "title = Diary\n")
+	writeSpace(t, ac, "~bob/papers", "title = diary\n")
+	if got := ac.MarkLabel(place.Place{Kind: place.OfUser, Name: "bob", Space: "papers"}, AsUser("bob")); got != "diary (papers)" {
+		t.Errorf("a private space of his home's title: %q", got)
+	}
 	journal := place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
 	for p, want := range map[place.Place][]string{
 		personal: {"Private", "Private: only you see this page", "Private", "Private/notes"},
+		bobs:     {"Diary", "Diary: only you see this page", "Diary", "Diary/notes"},
 		journal:  {"journal", "journal: only you see this page", "journal", "journal/notes"},
 	} {
 		_, mark := ac.PlaceMark(p)
-		crumb, _ := ac.PlaceCrumb(p, AsUser("alice"))
+		crumb, _ := ac.PlaceCrumb(p, AsUser(p.Name))
 		if got := []string{ac.SpaceTitle(p), mark, crumb.Label, ac.FolderLabel(p, p.LinkedFolder()+"/notes")}; !slices.Equal(got, want) {
 			t.Errorf("%+v said as %q, want %q", p, got, want)
 		}

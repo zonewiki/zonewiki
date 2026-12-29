@@ -275,7 +275,7 @@ Where another space you are in has that title too, the main space's counting onl
 The words lead to the space's home.
 After the title they say who sees the page: the people its list takes in ("Recipes: anna, bo and carol see this page"; more than three by their number, "Recipes: 14 people see this page", short enough for a phone's line, their names in the link's tooltip, of more than twenty-one the first twenty "and 3 others", `markTip`), or, where an entry of the list only reads, the entries as written, by role ("Handbook: everyone reads, @hr writes").
 A member list that can't be read takes in no one, and the mark says so ("nobody sees this page").
-The breadcrumb starts with people and the **title** in a space you are in, a lock and **Private** in your personal space and a lock and the **title** in another private space, each leading to its top's folder view (The folder view of a space, below); in the main space it starts with the folders, as without spaces.
+The breadcrumb starts with people and the **title** in a space you are in, a lock and the **title** in a private space (your personal space's is **Private** unless its file gives it another), each leading to its top's folder view (The folder view of a space, below); in the main space it starts with the folders, as without spaces.
 The search modal's page list carries a made space's title with each of its pages (`space` in `/api/pages-list`), which the tooltip of the people sign there names.
 How it works: `PageMark`, `PlaceMark` and `PlaceCrumb` in `go/internal/access/placewords.go`.
 The main space and your private spaces are lines of their own in the sidebar, **Wiki** and **Private**; the Wiki line is called by the main space's title (Wiki where its file sets none; a long one cut as a space's is), the phone's tab keeping the word Wiki, and is there only for who is in the main space; the made spaces you are in have theirs under the wiki's, in the section **Spaces**; Private is the section's first (The order in `docs/spec/navigation.md`).
@@ -303,7 +303,7 @@ A user has as many as they like: a journal, a job search, papers nobody else is 
 | Mark | a lock, Private | a lock, its title | people, its title |
 | Named where a space is named | `private` | `private/<name>` | `<name>` |
 | Notes, the Inbox, private lists and tasks | kept here | in the personal space | its own lists |
-| Its file | none | `.zone/spaces/~<you>/<name>`: its title, and whether it is closed | `.zone/spaces/<name>` |
+| Its file | `.zone/spaces/~<you>/home`, only for a title (The personal space's file, below) | `.zone/spaces/~<you>/<name>`: its title, and whether it is closed | `.zone/spaces/<name>` |
 
 **The guarantee is the personal space's, not a rule of its own**: a private space's folder lies beside your personal space's under `~/<you>/`, and no one but you ever sees what is under `~/<you>/` (`Member` answers every place of your folder with you as its one owner, in `go/internal/access/membership.go`).
 So a private space's file says only that the folder is a space and what it is called: it can let no one in, and without a file that is read the folder is no one's, not yours either (A private space's file, below).
@@ -964,7 +964,7 @@ members = @family:writes, bob:reads, anna:owns
 | `ended` | `yes`: it is closed, opened by nobody until it is reopened (A space closed); `erased`: it was deleted for good and the file is all that is left, keeping its name taken: nothing else in it is read, and it is told to nobody, an admin neither (`Space.Erased`) | `yes`/`no`/`erased` | no |
 | `lists` | A line 0.10.0 writes beside `ended = erased`; nothing reads it, whatever it says, and Zonewiki writes none | anything | none |
 
-A personal space has no file: it is there with its user.
+A personal space needs no file: it is there with its user, and a file gives it a title at most (The personal space's file, below).
 A private space's file is `.zone/spaces/~<user>/<name>`, beside the made spaces' (A private space's file, below).
 The main space's file is written when the wiki is made, and when it is named; **a main space whose file is missing or can't be read is no one's**, like any other, and never falls back to everyone.
 A change to one space writes that file alone, so two owners' changes to two spaces never meet, and Zonewiki takes it up without reading the other settings again.
@@ -1005,6 +1005,30 @@ It is never a line of `.zone/spaces.log`, which is an admin's file on the host, 
 It goes with `.zone/` into a backup and `zonewiki export`; `zonewiki import` writes it anew with its title alone, for a user of the imported settings only (Who is in each space in `docs/spec/deployment.md`).
 It stays when its user is removed, as their folder does (The personal space, above).
 **Private spaces change no stored format**: a wiki from before them has no `.zone/spaces/~<user>/`, nothing of its pages, tasks, indexes or watch files moves, and `.zone-format` stays as it is; an older Zonewiki skips the folder (no space's name starts with `~`) and knows no private space.
+
+### The personal space's file
+
+`.zone/spaces/~<user>/home` holds the title of a user's personal space, in the format of a private space's file:
+
+```ini
+title = Diary
+```
+
+Usually there is none, and the space is called **Private**.
+Zonewiki doesn't write the file yet: a title is given by writing it by hand.
+
+| The file | The personal space is called |
+|----------|------------------------------|
+| isn't there, is empty, or sets no title | Private |
+| `title = Diary` | Diary |
+| a title too long, or with a control or direction character | Private |
+| can't be read, is a link or a folder, or has a key no space's file has, a section or a line that is no setting | Private; the log names the file, and the line by its number alone, as its words may be the title |
+| holds `ended`, `members`, `listed` or `archived` | its title; they are read as nothing, whatever they say |
+| can't be told, as `~<user>/` or `.zone/spaces/` can't be listed | Private |
+
+**The file never decides who is in the space**, nor whether it is there, is listed or has its repository: that is its user's entry in the settings, so no file shuts its user out or lets anyone in (`TestAHomesFileSaysItsTitleAlone`).
+So the space book keeps these files apart from the other private spaces' (`homes`, read by `HomeTitle`), and what asks for a user's private spaces' files (`PrivateKept`, `PrivateNames`, `LeavesOut`, `Unreadable`) never meets one.
+The title is told as another private space's is: to its user, over a connection given Private, and to nobody else.
 
 ### Entries that name no one
 

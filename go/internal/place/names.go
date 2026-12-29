@@ -37,11 +37,11 @@ func PrivateSpaceName(name string) bool { return SpaceName(name) && name != Inde
 // MakeablePrivateSpaceName: name can be a new private space's, the name
 // at every door that makes or names one: a private space's name
 // (PrivateSpaceName) and not home, the key of its user's personal space
-// (personalSpaceName), which a private space of that name would have no
+// (HomeSpaceName), which a private space of that name would have no
 // folder of its own beside. PrivateSpaceName still reads one made so
 // before.
 func MakeablePrivateSpaceName(name string) bool {
-	return PrivateSpaceName(name) && name != personalSpaceName
+	return PrivateSpaceName(name) && name != HomeSpaceName
 }
 
 // GroupNameRE: what a group (and a made space) may be called. Groups

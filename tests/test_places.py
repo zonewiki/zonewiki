@@ -522,20 +522,31 @@ def with_trips(wiki, folder):
     return wiki
 
 
+HOME_FILE = ".zone/spaces/~alice/home"      # what alice calls her personal space
+
+
+def with_home_title(wiki):
+    """The wiki with alice's personal space titled with the secret word: no
+    answer to an outsider says what she calls it."""
+    (wiki / HOME_FILE).parent.mkdir(parents=True, exist_ok=True)
+    (wiki / HOME_FILE).write_text(f"title = Den {SECRET}\n")
+    return wiki
+
+
 class UsersPlace(Place):
     """alice's private place (test_privacy.py): her pages, a note, uploads,
-    a draft, and her private tasks, list and task's file. bob, an editor,
-    is outside it, as everyone but alice is."""
+    a draft, her private tasks, list and task's file, and its title. bob, an
+    editor, is outside it, as everyone but alice is."""
 
     name, folder, diary, secret, users, outsiders = "user", "~/alice/home", DIARY, SECRET, P.USERS, ("bob",)
     owner, tasks = "alice", HER_TASKS
     reads, writes, mcp_reads, mcp_writes = READS, WRITES, MCP_READS, MCP_WRITES
 
     def wiki(self, git_wiki_dir, monkeypatch):
-        return with_trips(P.make_wiki(git_wiki_dir, monkeypatch), self.folder)
+        return with_home_title(with_trips(P.make_wiki(git_wiki_dir, monkeypatch), self.folder))
 
     def kept(self, wiki):
-        return P._alices_files(wiki)
+        return {**P._alices_files(wiki), "her home's file": (wiki / HOME_FILE).read_bytes()}
 
     def check_read(self, resp, body, path, kwargs):
         assert not any(id in body and id not in str(kwargs) for id in HER_TASKS), "alice's task"
@@ -916,7 +927,7 @@ class PrivateSpacePlace(UsersPlace):
     mcp_writes = MCP_WRITES + _in_journal_tools(MCP_WRITES)
 
     def wiki(self, git_wiki_dir, monkeypatch):
-        w = with_trips(P.make_wiki(git_wiki_dir, monkeypatch), "~/alice/home")
+        w = with_home_title(with_trips(P.make_wiki(git_wiki_dir, monkeypatch), "~/alice/home"))
         make_space_repo(w, JOURNAL)
         home = w / "~/alice/home"
         for f in [f for f in home.rglob("*") if f.is_file() and f.relative_to(home).parts[0] not in ("_tasks", "draft.md")]:
@@ -2422,9 +2433,11 @@ def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkey
     in sharing mode as well; in:private/journal finds its pages alone. No view
     of bob's, an admin's, a viewer's or a visitor's carries its name or
     title, and in:private/journal finds for bob, and for a connection of
-    hers not given Private, exactly what a name nobody has finds."""
+    hers not given Private, exactly what a name nobody has finds. The title
+    of her personal space, from its file, is told to her alone too."""
     wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
     title, shown = "Quill <b>book</b>", "Quill &lt;b&gt;book&lt;/b&gt;"
+    (wiki / HOME_FILE).write_text("title = Quill den\n")
     (wiki / ".zone/spaces/~alice/journal").write_text(f"title = {title}\n")
     monkeypatch.setattr(settings, "USERS", {**test_privacy.USERS, "carol": ("carol-pw", ""), "vera": ("vera-pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"carol": {"role": "admin"}, "vera": {"role": "viewer"}})
@@ -2438,8 +2451,9 @@ def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkey
     page = say.signs(client.get(f"/page/{JOURNAL}/diary", headers=HOST).data.decode())
     assert f'<a class="page-seen" href="/page/{JOURNAL}/index">[private] {shown}: only you see this page.</a>' in page, "the mark"
     assert title not in page
+    assert "[private Private] Quill den</a>" in say.signs(client.get(f"/page/{DIARY}", headers=HOST).data.decode()), "her home's crumb"
     assert f'<a href="/page/{JOURNAL}/index" role="menuitem">[private] {shown}</a>' in page, "the Private menu"
-    assert '<a href="/private" role="menuitem">[private] Private</a>' in page
+    assert '<a href="/private" role="menuitem">[private] Quill den</a>' in page
     assert f'<option value="private/journal">🔒 {shown}</option>' in page, "search's Where"
     crumbs = say.signs(client.get(f"/folder/{JOURNAL}/trips", headers=HOST).data.decode())
     assert f'<a href="/folder/{JOURNAL}">[private Private] {shown}</a>' in crumbs, "the crumb"
@@ -2457,7 +2471,7 @@ def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkey
         assert mine.replace("private/journal", "private/nobody") == nobodys
     for who in ("bob", "carol", "vera"):
         login(who)
-        for view in ("/", "/page/main/plans", "/spaces", "/search", f"/page/{JOURNAL}/diary"):
+        for view in ("/", "/page/main/plans", "/spaces", "/users", "/search", f"/page/{JOURNAL}/diary", f"/page/{DIARY}"):
             body = client.get(view, headers=HOST).data.decode()
             assert "Quill" not in body and "journal" not in body.lower().replace(f"{JOURNAL}/diary", ""), (who, view)
     login("bob")
