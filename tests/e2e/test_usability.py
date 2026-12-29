@@ -515,10 +515,6 @@ def test_filter_tab_completes_to_best_match(page, wiki):
     expect(filter_chips(page)).to_have_text(["#work"])
     expect(field).to_have_value("")
     expect(field).to_be_focused()
-    field.press_sequentially("#work")        # the chip's own, typed whole: not #workshop
-    field.press("Tab")
-    expect(field).to_have_value("")
-    expect(filter_chips(page)).to_have_text(["#work"])
 
 
 def test_exact_match_comes_first(page, wiki):

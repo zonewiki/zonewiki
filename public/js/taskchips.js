@@ -116,7 +116,7 @@ if (app.filterSearch) attachTagAc(app.filterSearch, {
     const rest = [...app.filterChips.words(), val.slice(0, w.start) + val.slice(w.end)].join(' ');
     const otherTags = rest.split(/\s+/).filter(word => /^-?[#@]/.test(word)).join(' ');
     const restFilter = parseFilter(rest);
-    const used = [...restFilter.tagGroups.flat(), ...restFilter.excludeTags].filter(t => t !== w.partial.toLowerCase());
+    const used = [...restFilter.tagGroups.flat(), ...restFilter.excludeTags];
     const counts = tagCounts(app.filterTasks(otherTags));
     for (const tag of Object.keys(counts)) if (used.includes(tag.toLowerCase())) delete counts[tag];
     return rankTags(w.partial, counts, w.partial ? 8 : 12);
@@ -152,7 +152,7 @@ if (app.filterSearch) attachTagAc(app.filterSearch, {
     const rest = [...app.filterChips.words(), val.slice(0, w.start) + val.slice(w.end)].join(' ');
     const others = rest.split(/\s+/).filter(word => /^-?[#@]/.test(word)).join(' ');
     const restFilter = parseFilter(rest, people);
-    const used = [...restFilter.assigneeGroups.flat(), ...restFilter.excludeAssignees].filter(n => n !== w.partial.toLowerCase());
+    const used = [...restFilter.assigneeGroups.flat(), ...restFilter.excludeAssignees];
     const tasks = app.filterTasks(others);
     // me and none first while nothing is typed: more than any name's count.
     const counts = { me: tasks.length + 2, none: tasks.length + 1 };
