@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // changesNoUndoHead: the last commit of the store key's repository, as
@@ -58,7 +59,8 @@ func TestChangesNoUndoOnMoveRow(t *testing.T) {
 }
 
 // Rename tag…, its first part not committed, stops there and goes to the new
-// tag's view, which says that the others keep the old one and what to do.
+// tag's view, which says that the others keep the old one and what to do; one
+// refused as git ignores a file it puts is answered itself, the file named.
 func TestTagRenameUncommittedAndInPartSaysBoth(t *testing.T) {
 	t.Parallel()
 	const embed = "# E\n\n[[tasks: tag=old]]\n"
@@ -74,5 +76,13 @@ func TestTagRenameUncommittedAndInPartSaysBoth(t *testing.T) {
 	}
 	if body, want := d.do("alice", "GET", to, nil).Body.String(), html.EscapeString(pages.TagRenamedInPartSaid(storage.LeftUncommitted, false, 0)); !strings.Contains(body, want) {
 		t.Errorf("the tag's view doesn't say %q", want)
+	}
+	d = linksDoorsWiki(t, map[string]string{"dev/c": embed, "ops/o": embed})
+	ignoreAll := "*.md\n"
+	wikitest.ByHand(t, d.wk, "ops/.gitignore", &ignoreAll) // before git takes the page there
+	storetest.GitOn(t, d.wk.Store)
+	w = d.do("alice", "POST", "/tasks/rename", url.Values{"tag": {"old"}, "new_name": {"new"}})
+	if got := w.Body.String(); w.Code != http.StatusConflict || w.Header().Get("Location") != "" || !strings.Contains(got, "a .gitignore names “ops/o.md”") {
+		t.Errorf("ignored: answers %d %q %q, want a refusal that names the page", w.Code, w.Header().Get("Location"), got)
 	}
 }

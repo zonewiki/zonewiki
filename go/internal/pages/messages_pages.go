@@ -172,7 +172,7 @@ const (
 	msgTagRenamedTabs    message = "%d filter tabs or settings for new tasks keep the old tag: you can't change them, or the new name doesn't fit there"
 	// A rename across stores made in some of them only (content's
 	// tagRename.InPart, said by TagRenamedInPartSaid).
-	msgTagRenamedInPartUncommitted message = "It is renamed in some spaces only, as what was written in one couldn't be committed: the others keep the old tag. Save or commit it there, then rename the tag again"
+	msgTagRenamedInPartUncommitted message = "It is renamed in some spaces only, as what was written in one couldn't be committed: the others keep the old tag. Commit it there first (Commit All in Uncommitted Changes), then rename the tag again"
 	msgTagRenamedInPartChanged     message = "It is renamed in some spaces only, as a page or task was changed meanwhile: the others keep the old tag. Rename it again"
 	msgTagRenamedInPartFailed      message = "It is renamed in some spaces only, as a write failed: the others keep the old tag. Rename it again"
 )

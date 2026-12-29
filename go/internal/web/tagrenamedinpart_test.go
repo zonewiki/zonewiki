@@ -26,7 +26,7 @@ func TestTagRenamedInPartSaidOnTheTagsView(t *testing.T) {
 		t.Errorf("made in part: %q", got)
 	}
 	wk := tagUndoChangedWiki(t)
-	for why, reason := range map[string]string{"uncommitted": "commit it there, then rename", "new+changed": "changed meanwhile", "old+changed": "changed meanwhile", "failed": "a write failed"} {
+	for why, reason := range map[string]string{"uncommitted": "Commit it there first", "new+changed": "changed meanwhile", "old+changed": "changed meanwhile", "failed": "a write failed"} {
 		if body := team15aGet(t, wk, "alice", "/tasks?tag=old&renamed="+why).Body.String(); !strings.Contains(body, `id="tag-renamed-in-part"`) || !strings.Contains(body, reason) {
 			t.Errorf("%s: the tag's view doesn't say it was renamed in part:\n%s", why, body)
 		}

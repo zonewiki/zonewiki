@@ -310,7 +310,7 @@ func TestAnEmptyListsDeleteBesideAChangedRegistryIsTriedAgain(t *testing.T) {
 // A list's delete whose first part isn't committed isn't answered as made: the
 // list stands, and who follows it and the pins of it stay.
 func TestADeleteNotCommittedKeepsFollowersAndPins(t *testing.T) {
-	const said = "The list isn't deleted: "
+	const said = "The list isn't deleted: its tasks may be in both lists, as the new copy couldn't be committed. First commit it (Commit All in Uncommitted Changes) or change each task moved once more; only then delete the old one, or the text may be lost."
 	cn, alice := listMove4g2Tasks(t), access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
 	ref, err := cn.CreateListOp(ph, alice, "devplans", false, true, "dev", "")
@@ -325,7 +325,7 @@ func TestADeleteNotCommittedKeepsFollowersAndPins(t *testing.T) {
 	_, asked := cn.DeleteListOp(ph, alice, ref, "board", false, "", "")
 	branchlocktest.Lock(t, filepath.Join(cn.Cfg.Data, "main"))
 	_, err = cn.DeleteListOp(ph, alice, ref, "board", false, sharedtest.AskDigest(t, asked), "")
-	if err == nil || !strings.HasPrefix(err.Error(), said) {
+	if err == nil || err.Error() != said {
 		t.Errorf("answered %v, want %q", err, said)
 	}
 	if _, ok := cn.TaskLists(alice)[ref]; !ok {
@@ -361,7 +361,8 @@ func partThree(cn *Tasks, a, b string) error {
 }
 
 // A write of tasks across spaces whose first part can't be committed stops
-// there, a move into two spaces and a swap: never answered saved, each task
+// there, a move into two spaces and a swap: never answered saved, but why it
+// stopped and what to do before the old copy goes, each task
 // still in its old file, also after the start.
 func TestATaskWriteUncommittedAcrossSpacesIsNotSaved(t *testing.T) {
 	storetest.OnDiskOnly(t, "a change across spaces landed part by part")
@@ -381,8 +382,9 @@ func TestATaskWriteUncommittedAcrossSpacesIsNotSaved(t *testing.T) {
 			for _, key := range stores {
 				branchlocktest.Lock(t, filepath.Join(cn.Cfg.Data, key))
 			}
-			if err := c.write(cn, ids["Sow"], ids["Dig"]); !errors.Is(err, taskfiles.ErrInBoth) || errors.Is(err, storage.ErrNotCommitted) || pagefiles.WrittenAnyway(err) {
-				t.Errorf("answered %v, want %v", err, taskfiles.ErrInBoth)
+			if err := c.write(cn, ids["Sow"], ids["Dig"]); !errors.Is(err, taskfiles.ErrInBoth) || errors.Is(err, storage.ErrNotCommitted) || pagefiles.WrittenAnyway(err) ||
+				!strings.HasSuffix(err.Error(), "as the new copy couldn't be committed. First commit it (Commit All in Uncommitted Changes) or change each task moved once more; only then delete the old one, or the text may be lost.") {
+				t.Errorf("answered %v, want %v, not committed", err, taskfiles.ErrInBoth)
 			}
 			for _, key := range stores {
 				branchlocktest.Unlock(t, filepath.Join(cn.Cfg.Data, key))

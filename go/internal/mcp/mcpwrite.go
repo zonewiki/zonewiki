@@ -619,15 +619,27 @@ func (tl *Tools) renameTaskTag(ph shared.PagesHeld, args jsonobj.Obj, base strin
 	if err != nil {
 		return "", err
 	}
-	verb := "Renamed tag #" + plan.Old + " to #" + done.Name
+	verb, notAll := "Renamed tag #"+plan.Old+" to #"+done.Name, "Tag #"+plan.Old+" isn't renamed to #"+done.Name+" everywhere"
 	if done.Merged {
-		verb = "Merged tag #" + plan.Old + " into #" + done.Name
+		verb, notAll = "Merged tag #"+plan.Old+" into #"+done.Name, "Tag #"+plan.Old+" isn't merged into #"+done.Name+" everywhere"
 	}
-	return tagRenameAnswer(verb, done.Tasks, done.Pages, done.Settings, done.Commits, pages.TagRenamedInPartSaid(done.InPart, done.Kept, done.SettingsKept), unversionedOf(tl.wk.Shared.GitIgnored(done.Written...))), nil
+	if done.InPart != "" {
+		return tagRenameStopped(notAll, done.Commits, pages.TagRenamedInPartSaid(done.InPart, done.Kept, done.SettingsKept)), nil
+	}
+	return tagRenameAnswer(verb, done.Tasks, done.Pages, done.Settings, done.Commits, pages.TagRenamedInPartSaid("", done.Kept, done.SettingsKept), unversionedOf(tl.wk.Shared.GitIgnored(done.Written...))), nil
 }
 
-// tagRenameAnswer: rename_task_tag's answer: what it did (verb), the
-// commits it made (one per store where its files are kept in several:
+// tagRenameStopped: rename_task_tag's answer to a rename that stopped: first
+// that some keep the old tag (notAll) and why (left,
+// pages.TagRenamedInPartSaid's words), then how many commits it made; the
+// tasks and pages it was to change aren't counted, as which of them it did
+// change isn't known here.
+func tagRenameStopped(notAll string, commits int, left string) string {
+	return fmt.Sprintf("%s. %s. Commits made: %d.", notAll, left, commits)
+}
+
+// tagRenameAnswer: rename_task_tag's answer to a rename made whole: what it
+// did (verb), the commits it made (one per store where its files are kept in several:
 // content's tagRename.Commits; none said where none was made, or where git
 // ignores one of its files), the tasks, the pages and how many tabs' filters and tags of new
 // tasks (settings) it changed, and what it left with the old tag (left,

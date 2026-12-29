@@ -786,6 +786,7 @@ Task lists are named as ever, whosever space they are in: in the list switcher o
 Users and spaces are named as ever too, a name being no content: in the sidebar and its menus, in search's Where, on `/spaces`, the private ones included, in the people to assign a task to and By person, in the editors' `@` completion, in whose edits a page has not saved yet and who is editing it, and in what an upload is refused with.
 The ⋯ menu alone has no **Move to space…** then, whose question may name pages (`shareOffer` in `go/internal/web/views.go`; **Make shared…** stays).
 A refusal of the tasks' API, of Undo in Changes, of Restore in Deleted Pages, of a commit in Uncommitted Changes and of an upload reads the same with sharing mode on and off: it names the user, the space, the task list or the tag it is about, since names are no content.
+So does the answer to a move that stopped with what it moves in both places, which names both, also a page not for sharing's (Moving a page to another space in `docs/spec/spaces.md`).
 Two things stay unsaid while sharing: why Changes couldn't undo (`undo_refused`), as its reason may name a page, and which file not for sharing Commit All couldn't commit (Pages not for sharing, below).
 
 The search modal lists nothing until something is typed (no recent pages, no Recently visited; nothing for ↑/↓ or the preview to reach), and the editor's `[[` page and task completion, and the visual editor's link dialog, wait for two letters.

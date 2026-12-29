@@ -482,7 +482,7 @@ func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax
 	err = tk.landListPlace(ph, user, plan, own, theirs, message, suffix, both)
 	if errors.Is(err, shared.ErrTasksMadeInPart) {
 		// The list in both places: what names it stays with the original.
-		return taskfiles.InBothAs(ErrListMoveInPart, msgListMoveInPart.With(), err)
+		return taskfiles.ListInBoth(ErrListMoveInPart, msgListMoveInPart.With(), err)
 	}
 	if err = listsLanded(tk.IgnoredSaid(user, err)); err != nil && !pagefiles.WrittenAnyway(err) {
 		return err

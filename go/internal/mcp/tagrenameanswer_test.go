@@ -9,22 +9,18 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/spaces"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/wiki/wikitest"
 )
 
 // rename_task_tag says one commit only where it made one, the commits
-// per space where it made several, and a rename made in some spaces only
-// as that.
+// per space where it made several.
 func TestTagRenameAnswerSaysItsCommits(t *testing.T) {
 	t.Parallel()
 	if got := tagRenameAnswer("Renamed tag #a to #b", 1, nil, 0, 1, "", unversioned{}); got != "Renamed tag #a to #b, in one commit: 1 task." {
 		t.Errorf("one store: %q", got)
 	}
-	left := pages.TagRenamedInPartSaid(storage.LeftFailed, false, 0)
-	got := tagRenameAnswer("Renamed tag #a to #b", 2, []string{"x", "y"}, 0, 2, left, unversioned{})
-	if !strings.HasPrefix(got, "Renamed tag #a to #b, in 2 commits, one per space kept apart: 2 tasks, 2 pages (x, y). ") || !strings.Contains(got, left) {
-		t.Errorf("two stores, made in part: %q", got)
+	if got := tagRenameAnswer("Renamed tag #a to #b", 2, []string{"x", "y"}, 0, 2, "", unversioned{}); got != "Renamed tag #a to #b, in 2 commits, one per space kept apart: 2 tasks, 2 pages (x, y)." {
+		t.Errorf("two stores: %q", got)
 	}
 }
 

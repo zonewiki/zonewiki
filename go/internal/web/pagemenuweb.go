@@ -156,7 +156,7 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 		return
 	}
 	if _, err = pages.Partly(err); err != nil {
-		if !saidInBoth(w, err) {
+		if !saidItself(w, err) {
 			renameFailed(w, r, err, back, refusedName(newSlug, raw))
 		}
 		return
@@ -289,7 +289,7 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 	// digest with it (asked again below, the dialog filled in with it).
 	newSlug, _, err := sv.wk.Pages.MoveQuicknote(ph, userOf(r), slug, folder, name, keepDate, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), to))
 	if _, err = pages.Partly(err); err != nil {
-		if saidInBoth(w, err) {
+		if saidItself(w, err) {
 			return
 		}
 		if _, refused := refusal.RefusalOf(err); refused || errors.As(err, new(*shared.AskError)) {
@@ -363,7 +363,7 @@ func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	// digest with it (asked again, the dialog filled in with it).
 	anchor, _, _, err := sv.wk.Pages.AppendQuicknote(ph, userOf(r), slug, target, heading, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), target))
 	if _, err = pages.Partly(err); err != nil {
-		if saidInBoth(w, err) {
+		if saidItself(w, err) {
 			return
 		}
 		if _, refused := refusal.RefusalOf(err); refused || errors.As(err, new(*shared.AskError)) {

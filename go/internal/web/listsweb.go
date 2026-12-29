@@ -385,9 +385,10 @@ func listBack(w http.ResponseWriter, r *http.Request, ref string, params ...stri
 // renameTagRoute: the Rename tag… dialog of /tasks?tag=<tag>. A refusal
 // goes back to the dialog with the name alone, and a new name in use there
 // with the offer to merge, both said again from it (tagRenameAsk), one its
-// landing alone knows by its code (landingRefusals). One made in part, a part
-// of it not committed, says both (saidBeside). merge:
-// the yes to that offer, of that name (shared.ConfirmValue).
+// landing alone knows by its code (landingRefusals), one of a file git
+// ignores answered itself (saidItself). One made in part goes to the new
+// tag's view, which says so (tagRenamedTo). merge: the yes to that offer, of
+// that name (shared.ConfirmValue).
 func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	tag, name := r.PostFormValue("tag"), strings.TrimSpace(r.PostFormValue("new_name"))
 	back := "/tasks?tag=" + url.QueryEscape(strings.TrimLeft(strings.TrimSpace(tag), "#"))
@@ -403,6 +404,7 @@ func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 	if err != nil {
 		pe, ok := refusal.RefusalOf(err)
 		switch {
+		case saidItself(w, err):
 		case !ok:
 			writeFailed(w, r, err)
 		case pe.Kind == refusal.RefusedUnchanged:
@@ -477,10 +479,11 @@ func saidBeside(w http.ResponseWriter, r *http.Request, err error, rest string) 
 // the dialog's names and values, with the code of one its landing alone
 // knows, landingRefusals; never the message, which the view says again from
 // them, listMenuOf), a list that isn't there is a 404, a
-// viewer's a 403; anything else failed. An operation that was saved is said
-// so first (saidSaved): its dialog may be of a list that is no more.
+// viewer's a 403; anything else failed. One the dialog can't say is answered
+// itself (saidItself), and an operation that was saved is said so first
+// (saidSaved): its dialog may be of a list that is no more.
 func listRefused(w http.ResponseWriter, r *http.Request, err error, ref string, params ...string) {
-	if saidInBoth(w, err) || saidSaved(w, r, err) {
+	if saidItself(w, err) || saidSaved(w, r, err) {
 		return
 	}
 	pe, ok := refusal.RefusalOf(err)

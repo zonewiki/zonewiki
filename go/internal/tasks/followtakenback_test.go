@@ -96,7 +96,8 @@ func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) 
 				if op == "move" && !errors.Is(want, storage.ErrTakeBack) { // its first part isn't committed: it stops there
 					want = ErrListMoveInPart
 				}
-				if err := c.run(sharedtest.HoldPages(t, cn), cn); !done || !errors.Is(err, want) {
+				if err := c.run(sharedtest.HoldPages(t, cn), cn); !done || !errors.Is(err, want) ||
+					want == ErrListMoveInPart && !strings.HasSuffix(err.Error(), "as the new copy couldn't be committed. First commit it (Commit All in Uncommitted Changes) or rename the new list; only then delete the old one, or the text may be lost.") {
 					t.Fatalf("answered %v, want %v", err, want)
 				}
 				if got := slices.Sorted(maps.Keys(cn.WatchesOf("alice").Lists)); !slices.Equal(got, follow) {

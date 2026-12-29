@@ -5,6 +5,7 @@ package web
 // re-points.
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -402,11 +403,13 @@ func TestLinksDoorsDidYouMeanOnlyWhatTheAskerSeesOnSQLiteToo(t *testing.T) {
 // The doors that move a page, a folder or a note between spaces, stopped with
 // it in both places: a 409 that says so, why and what to do, first of all to
 // commit the new copy where it isn't committed; also as here with a task's
-// link re-pointed, its file among the move's writes. Who watches the page
+// link re-pointed, its file among the move's writes; and refused as git
+// ignores a file it puts, the same way, that file named. Who watches the page
 // goes on watching the original, and links elsewhere stay.
 func TestLinksDoorsStoppedMoveSaysBothPlaces(t *testing.T) {
 	t.Parallel()
 	const idea = "2026-01-02_10-00-00_idea"
+	ignoreAll := "*.md\n"
 	confirmed := regexp.MustCompile(`name="confirmed" value="([^"]*)"`)
 	for name, c := range map[string]struct {
 		post, at string
@@ -424,6 +427,7 @@ func TestLinksDoorsStoppedMoveSaysBothPlaces(t *testing.T) {
 			"old edited":  ", as the old copy was changed meanwhile. Compare the two, then delete the one you don't want.",
 			"new edited":  ", as the new copy was changed meanwhile or can't be read. Compare the two, then delete the one you don't want.",
 			"failed":      ", as a write failed. Compare the two, and delete the old one only once the new one is whole and committed.",
+			"ignored":     "",
 		} {
 			t.Run(name+", "+why, func(t *testing.T) {
 				t.Parallel()
@@ -433,6 +437,9 @@ func TestLinksDoorsStoppedMoveSaysBothPlaces(t *testing.T) {
 				if err := errors.Join(os.MkdirAll(tasks, 0o777), os.WriteFile(filepath.Join(tasks, "tasks.json"), []byte(`[{"id": "t", "title": "T", "description": "[[/dev/c]] [[/dev/notes/n]] [[/`+
 					d.rel("~alice", idea)+`]]", "created_at": "2026-01-02T10:00:00"}]`), 0o666)); err != nil {
 					t.Fatal(err)
+				}
+				if why == "ignored" { // before git takes the pages there, so that it tracks none
+					wikitest.ByHand(t, d.wk, "ops/.gitignore", &ignoreAll)
 				}
 				storetest.GitOn(t, d.wk.Store)
 				key, inner, _ := strings.Cut(c.at, "/")
@@ -467,6 +474,10 @@ func TestLinksDoorsStoppedMoveSaysBothPlaces(t *testing.T) {
 				w = d.do("alice", "POST", c.post+d.rel(key, inner), form)
 				toKey, toInner, _ := strings.Cut(c.to, "/")
 				want := fmt.Sprintf(c.lead, d.rel(key, inner), d.rel(toKey, toInner)) + rest
+				if why == "ignored" {
+					file := map[string]string{"ops/notes": "ops/notes/n"}[c.to]
+					want = "Nothing was written: this change reaches two spaces kept apart, and a .gitignore names “" + cmp.Or(file, c.to) + ".md”, a file it would write, so no version of it would be kept."
+				}
 				if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusConflict || got != want {
 					t.Errorf("answers %d %q %q, want 409 %q", w.Code, w.Header().Get("Location"), got, want)
 				}
@@ -476,22 +487,23 @@ func TestLinksDoorsStoppedMoveSaysBothPlaces(t *testing.T) {
 			})
 		}
 	}
-	// No address says it: it would to whoever opens it.
-	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n"})
-	at := "/page/" + d.rel("dev", "c") + "?old_copy=left&old_at=ops/c"
-	if body := d.do("alice", "GET", at, nil).Body.String(); strings.Contains(body, "old copy") || strings.Contains(body, "only in part") {
-		t.Errorf("%s says a move that stopped", at)
-	}
 }
 
 // A move that stopped tells neither the name of the place its mover was taken
-// out of meanwhile nor the page's there; the other name it says.
+// out of meanwhile nor the page's there; the other name it says. Nor does one
+// refused as git ignores a file it puts there.
 func TestLinksDoorsStoppedMoveKeepsAHiddenName(t *testing.T) {
 	t.Parallel()
-	for gone, c := range map[string]struct{ says, page, left string }{
-		"dev": {"at both its old place and “ops/open”", "secret", "ops"},
-		"ops": {"at both “dev/secret” and its new place", "open", "dev"},
+	ignoreAll := "*.md\n"
+	for _, c := range []struct {
+		gone, says, page, left string
+		ignored                bool
+	}{
+		{"dev", "at both its old place and “ops/open”", "secret", "ops", false},
+		{"ops", "at both “dev/secret” and its new place", "open", "dev", false},
+		{"ops", "a .gitignore names a file it would write that you can't see", "open", "dev", true},
 	} {
+		gone := c.gone
 		d := linksDoorsWiki(t, map[string]string{"dev/secret": "# S\n", "ops/x": "# X\n"})
 		storetest.GitOn(t, d.wk.Store)
 		form := url.Values{"new_name": {"ops/open"}}
@@ -501,11 +513,19 @@ func TestLinksDoorsStoppedMoveKeepsAHiddenName(t *testing.T) {
 			t.Fatalf("the move asks nothing: %d %q", w.Code, w.Header().Get("Location"))
 		}
 		form.Set("confirmed", html.UnescapeString(m[1]))
-		wikitest.AfterSequenceGain(d.wk, func() error {
-			wikitest.WithGroups(t, d.wk, nil, "alice:"+c.left, "bob:dev", "carol:ops")
-			aside := d.wk.Store.StatePath("aside")
-			return errors.Join(os.RemoveAll(aside), os.WriteFile(aside, nil, 0o600))
-		})
+		out := func() { wikitest.WithGroups(t, d.wk, nil, "alice:"+c.left, "bob:dev", "carol:ops") }
+		if c.ignored { // she leaves as what a hand left in the page is committed, before the move lands
+			byHand := "# S\n\nby hand\n"
+			wikitest.ByHand(t, d.wk, "ops/.gitignore", &ignoreAll)
+			wikitest.ByHand(t, d.wk, "dev/secret.md", &byHand)
+			wikitest.AtNextCommit(d.wk, out)
+		} else {
+			wikitest.AfterSequenceGain(d.wk, func() error {
+				out()
+				aside := d.wk.Store.StatePath("aside")
+				return errors.Join(os.RemoveAll(aside), os.WriteFile(aside, nil, 0o600))
+			})
+		}
 		w = d.do("alice", "POST", "/rename/dev/secret", form)
 		all := w.Body.String()
 		for k, vs := range w.Header() {

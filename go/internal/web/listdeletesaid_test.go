@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"html"
 	"net/http"
 	"net/url"
@@ -17,25 +18,33 @@ import (
 
 // The dialog of a list's delete into another space says what only its
 // landing knew, that the lists changed meanwhile; one that stopped with its
-// tasks in both lists is answered itself (code "").
+// tasks in both lists is answered itself (code ""), and so is one refused as
+// git ignores a file it puts, which is named, a list's new place too.
 func TestDeleteListDialogSaysWhatItsLandingAnswered(t *testing.T) {
 	t.Parallel()
 	storetest.OnDiskOnly(t, "a change across spaces landed part by part")
-	for code, c := range map[string]struct {
-		said string
-		stop func(wk *wiki.Wiki)
+	const ignored = "Nothing was written: this change reaches two spaces kept apart, and a .gitignore names “main/_tasks/lists/%s/tasks.json”, a file it would write, so no version of it would be kept."
+	ignore := func(wk *wiki.Wiki) {
+		text := "tasks.json\n"
+		wikitest.ByHand(t, wk, "main/.gitignore", &text)
+	}
+	for name, c := range map[string]struct {
+		code, said string
+		stop       func(wk *wiki.Wiki)
 	}{
-		"listschanged": {"The lists have changed since. Reload and try again.", func(wk *wiki.Wiki) {
+		"ignored":        {"", fmt.Sprintf(ignored, "yard"), ignore},
+		"ignored, place": {"", fmt.Sprintf(ignored, "shop"), ignore},
+		"changed": {"listschanged", "The lists have changed since. Reload and try again.", func(wk *wiki.Wiki) {
 			wikitest.AtSequenceIntent(wk, func() {
 				text := "[]\n\n"
 				wikitest.ByHand(t, wk, "main/_tasks/lists/yard/tasks.json", &text)
 			})
 		}},
-		"": {"The list isn't deleted: its tasks may be in both lists, as a write failed. Compare the two, and delete the old one only once the new one is whole and committed.", func(wk *wiki.Wiki) {
+		"stopped": {"", "The list isn't deleted: its tasks may be in both lists, as a write failed. Compare the two, and delete the old one only once the new one is whole and committed.", func(wk *wiki.Wiki) {
 			wikitest.FailSequencePart(wk, "dev/_tasks/lists.json")
 		}},
 	} {
-		t.Run(code, func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			d := newHeldBackWiki(t)
 			storetest.GitOn(t, d.wk.Store)
 			d.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
@@ -43,21 +52,24 @@ func TestDeleteListDialogSaysWhatItsLandingAnswered(t *testing.T) {
 					t.Fatal(err)
 				}
 			})
-			form := url.Values{"list": {d.list}, "to": {"yard"}}
-			asked := html.UnescapeString(d.form(d.form("/tasks/delete-list", form).Header().Get("Location"), nil).Body.String())
+			door, form := "/tasks/delete-list", url.Values{"list": {d.list}, "to": {"yard"}}
+			if name == "ignored, place" {
+				door, form = "/tasks/list-for", url.Values{"list": {d.list}, "for": {""}}
+			}
+			asked := html.UnescapeString(d.form(d.form(door, form).Header().Get("Location"), nil).Body.String())
 			yes := regexp.MustCompile(`name="confirm" value="([^"]+)"`).FindStringSubmatch(asked)
 			if yes == nil {
-				t.Fatalf("the delete asks nothing: %.300s", asked)
+				t.Fatalf("the door asks nothing: %.300s", asked)
 			}
 			form.Set("confirm", yes[1])
 			c.stop(d.wk)
-			if code == "" {
-				if w := d.form("/tasks/delete-list", form); w.Code != http.StatusConflict || strings.TrimSpace(w.Body.String()) != c.said {
+			if c.code == "" {
+				if w := d.form(door, form); w.Code != http.StatusConflict || w.Header().Get("Location") != "" || strings.TrimSpace(w.Body.String()) != c.said {
 					t.Errorf("answers %d %s, want %q", w.Code, w.Body, c.said)
 				}
 				return
 			}
-			d.dialog("delete list", "/tasks/delete-list", form, code, c.said)
+			d.dialog("delete list", door, form, c.code, c.said)
 		})
 	}
 }

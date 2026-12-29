@@ -190,7 +190,7 @@ func TestRenameTaskTagStoppedSaysWhy(t *testing.T) {
 	if err != nil {
 		t.Error(err)
 	}
-	if !strings.Contains(got, "Renamed tag #old to #new: ") || !strings.Contains(got, "It is renamed in some spaces only, as what was written in one couldn't be committed: the others keep the old tag. Save or commit it there") || strings.Contains(got, "1 commit") {
-		t.Errorf("says %q, want what is renamed, what isn't, and no commit", got)
+	if got != "Tag #old isn't renamed to #new everywhere. It is renamed in some spaces only, as what was written in one couldn't be committed: the others keep the old tag. Commit it there first (Commit All in Uncommitted Changes), then rename the tag again. Commits made: 0." {
+		t.Errorf("says %q, want first what isn't renamed, no count of what was to be, and no commit", got)
 	}
 }

@@ -260,7 +260,7 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 		return
 	}
 	if _, err = pages.Partly(err); err != nil {
-		if saidInBoth(w, err) {
+		if saidItself(w, err) {
 			return
 		}
 		switch pe, ok := refusal.RefusalOf(err); {

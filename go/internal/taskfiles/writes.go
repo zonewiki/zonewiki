@@ -795,9 +795,9 @@ func (s *Store) stoppedAnswer(message commitwords.Subject, tl *taskLanding, regs
 	case len(tl.takes) == 0:
 		return TasksInBoth(why)
 	case len(s.takingLists(regs)) > 0:
-		return InBoth(ErrListPartly, msgListPartly.With(), why)
+		return inBothOf(movedTasks, ErrListPartly, msgListPartly.With(), why)
 	}
-	return InBoth(ErrListGone, msgListGone.With(), why)
+	return inBothOf(movedTasks, ErrListGone, msgListGone.With(), why)
 }
 
 // carry: what goes along with the tasks moved (Carry) in tl's landing,

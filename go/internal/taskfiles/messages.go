@@ -14,8 +14,13 @@ const msgIDTaken said.Message = "Nothing was written: there is another task with
 
 // The answer to a change across spaces that stopped with what it moves in both
 // places (InBoth), by why it stopped: %s is what is in both, in its door's words.
+// Not committed, a page is by saving it again as it is; a task saved
+// unchanged writes nothing, so tasks and a list have ways of their own. A
+// changed task takes its file along alone, a list renamed all of the list.
 const (
 	msgInBothUncommitted said.Message = "%s, as the new copy couldn't be committed. First save it again or commit it; only then delete the old one, or the text may be lost."
+	msgTasksUncommitted  said.Message = "%s, as the new copy couldn't be committed. First commit it (Commit All in Uncommitted Changes) or change each task moved once more; only then delete the old one, or the text may be lost."
+	msgListUncommitted   said.Message = "%s, as the new copy couldn't be committed. First commit it (Commit All in Uncommitted Changes) or rename the new list; only then delete the old one, or the text may be lost."
 	msgInBothNewChanged  said.Message = "%s, as the new copy was changed meanwhile or can't be read. Compare the two, then delete the one you don't want."
 	msgInBothOldChanged  said.Message = "%s, as the old copy was changed meanwhile. Compare the two, then delete the one you don't want."
 	msgInBothFailed      said.Message = "%s, as a write failed. Compare the two, and delete the old one only once the new one is whole and committed."

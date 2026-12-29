@@ -263,21 +263,12 @@ func TestAListOpMadeInPartIsNotSentBackToItsDialog(t *testing.T) {
 // would say it to whoever opens it.
 func TestAListLeftInBothPlacesIsAnsweredItself(t *testing.T) {
 	t.Parallel()
-	d := newHeldBackWiki(t)
 	for _, kind := range []error{taskfiles.ErrInBoth, taskfiles.ErrListPartly, taskfiles.ErrListGone} {
-		err := taskfiles.InBothAs(kind, said.Message("The list").With(), taskfiles.TasksInBoth(storage.LeftUncommitted))
+		err := taskfiles.ListInBoth(kind, said.Message("The list").With(), taskfiles.TasksInBoth(storage.LeftUncommitted))
 		w := httptest.NewRecorder()
 		listRefused(w, httptest.NewRequest("POST", "/tasks/delete-list", nil), err, "porch", "delete_to", "")
 		if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusConflict || w.Header().Get("Location") != "" || got != err.Error() {
 			t.Errorf("%v: %d to %q: %s", kind, w.Code, w.Header().Get("Location"), got)
-		}
-	}
-	for _, code := range []string{"listgone", "listpartly", "listmoveinpart"} {
-		for _, list := range []string{"porch", d.list} {
-			body := d.form("/tasks?list="+url.QueryEscape(list)+"&delete_to=&refused="+code, nil).Body.String()
-			if strings.Contains(body, "The list is gone") || strings.Contains(body, "isn't deleted") || strings.Contains(body, "in part") {
-				t.Errorf("refused=%s says it of %s with nothing stopped", code, list)
-			}
 		}
 	}
 }

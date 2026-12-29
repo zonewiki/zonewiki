@@ -40,18 +40,38 @@ func (e *inBoth) Unwrap() error { return e.said }
 // Is: target is the answer's kind, or ErrInBoth.
 func (e *inBoth) Is(target error) bool { return target == e.kind || target == ErrInBoth }
 
-// InBoth: the answer of a door whose change stopped for why: lead, what is in
-// both places in the door's own words, then the reason and what to do. Only a
-// copy known to be committed may be all that is left, so where the new one
-// isn't, or may not be, that comes before deleting the old one.
+// InBoth: the answer of a page's, a folder's or a note's door whose change
+// stopped for why: lead, what is in both places in the door's own words, then
+// the reason and what to do. Only a copy known to be committed may be all that
+// is left, so where the new one isn't, or may not be, that comes before
+// deleting the old one.
 func InBoth(kind error, lead said.Said, why storage.LeftWhy) error {
+	return inBothOf(movedPages, kind, lead, why)
+}
+
+// movedWhat: what a change across stores moved, by which its new copy is
+// committed in other ways.
+type movedWhat int
+
+const (
+	movedPages movedWhat = iota
+	movedTasks           // tasks, a deleted list's too
+	movedList            // a list with its tasks
+)
+
+// inBothOf: InBoth, of what was moved.
+func inBothOf(of movedWhat, kind error, lead said.Said, why storage.LeftWhy) error {
 	both := &inBoth{kind: kind, why: why}
-	switch why {
-	case storage.LeftUncommitted:
+	switch {
+	case why == storage.LeftUncommitted && of == movedTasks:
+		both.said = refusal.RefuseAs(refusal.RefusedConflict, msgTasksUncommitted, lead.String())
+	case why == storage.LeftUncommitted && of == movedList:
+		both.said = refusal.RefuseAs(refusal.RefusedConflict, msgListUncommitted, lead.String())
+	case why == storage.LeftUncommitted:
 		both.said = refusal.RefuseAs(refusal.RefusedConflict, msgInBothUncommitted, lead.String())
-	case storage.LeftNewChanged:
+	case why == storage.LeftNewChanged:
 		both.said = refusal.RefuseAs(refusal.RefusedConflict, msgInBothNewChanged, lead.String())
-	case storage.LeftOldChanged:
+	case why == storage.LeftOldChanged:
 		both.said = refusal.RefuseAs(refusal.RefusedConflict, msgInBothOldChanged, lead.String())
 	default:
 		both.said = refusal.RefuseAs(refusal.RefusedConflict, msgInBothFailed, lead.String())
@@ -59,16 +79,18 @@ func InBoth(kind error, lead said.Said, why storage.LeftWhy) error {
 	return both
 }
 
-// InBothAs: err, an InBoth, as one of kind that begins with lead; its reason
-// stays.
-func InBothAs(kind error, lead said.Said, err error) error {
+// ListInBoth: err, an InBoth of tasks, as the one of kind of the list moved
+// with them, that begins with lead; its reason stays.
+func ListInBoth(kind error, lead said.Said, err error) error {
 	b := (*inBoth)(nil)
 	if !errors.As(err, &b) {
-		return InBoth(kind, lead, storage.LeftFailed)
+		return inBothOf(movedList, kind, lead, storage.LeftFailed)
 	}
-	return InBoth(kind, lead, b.why)
+	return inBothOf(movedList, kind, lead, b.why)
 }
 
 // TasksInBoth: the InBoth of tasks moved, a landing's that stopped for why.
 // It names no place: who reads it may see one of them alone.
-func TasksInBoth(why storage.LeftWhy) error { return InBoth(ErrInBoth, msgTasksInBoth.With(), why) }
+func TasksInBoth(why storage.LeftWhy) error {
+	return inBothOf(movedTasks, ErrInBoth, msgTasksInBoth.With(), why)
+}
