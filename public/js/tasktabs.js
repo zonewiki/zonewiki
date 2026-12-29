@@ -33,7 +33,7 @@ const tabs = Array.from(app.tabsEl.querySelectorAll('[data-tab]')).map(b => ({
 // tab, every open one) and how they are drawn (st.activeView: 'open' one
 // list, 'plan' the board by what st.cut says, 'closed' the Closed view).
 // A filter tab is Open with a filter: every tab draws the same way, grouped
-// or not. A tab is asked for, and remembered, by a word: 'tab:<i>' a filter
+// or not. A tab is asked for by a word: 'tab:<i>' a filter
 // tab, 'open' or 'plan' the Open tab drawn that way, 'closed'.
 const tabOf = word => tabs[/^tab:\d+$/.test(word || '') ? Number(word.slice(4)) : -1] || null;
 const isWord = word => ['open', 'plan', 'closed'].includes(word) || !!tabOf(word);
@@ -100,12 +100,13 @@ function switchTab(view, keepTab = false) {
   if (st.selectMode) app.exitSelectMode();
   if (tabOf(view)) {
     st.tab = tabOf(view);
-    view = app.filterTabView(st.tab);
+    view = app.viewFor(st.tab);
   } else if (view !== 'closed' && !keepTab) {
     st.tab = null;
   }
   st.activeView = view;
   if (view !== 'closed') st.lastTab = shown();
+  app.keepAddress();
   app.collapseAll();
   app.applySort();
   app.applyGroup();
@@ -118,7 +119,6 @@ function switchTab(view, keepTab = false) {
   if (app.tabsEl.contains(document.activeElement)) {
     tabButtons().find(b => wordOf(b) === tabWord())?.focus();
   }
-  app.saveActiveTab(shown());
   if (st.activeView === 'closed') app.fetchClosed();
   app.render();
 }

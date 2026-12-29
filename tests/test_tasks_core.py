@@ -1070,6 +1070,11 @@ class TestTabNamed:
                        f".map(w => TasksCore.tabNamed({names}, w))")
         assert got == [1, 1, 0, 2, -1, -1, 1, 3]   # runs of spaces (a no-break one too) count as one
 
+    def test_a_tab_is_found_by_its_mark_where_none_has_the_name(self):
+        got = run_core("(m => [TasksCore.tabNamed(['Today', 'Soon'], m), TasksCore.tabNamed(['Soon', m], m), TasksCore.tabNamed(['Today'], m)])"
+                       "(TasksCore.tabMark('soon'))")
+        assert got == [1, 1, -1]
+
 
 class TestViewNamed:
     """open and closed name their views in any case, spaces around them

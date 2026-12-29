@@ -86,12 +86,31 @@ The chip is locked, and a new task here is assigned to the one user it names.
 
 `group=` says how the tab the box opens on shows its tasks (Views): one list (`none`), the Plan board by start date (`day`), a section per assignee (`person`) or per list (`list`); over that tab's own grouping, and over the source's The Open tab shows.
 It says nothing of which tab: `view=open` alone opens the Open tab as `group=` says, or as the source sets it.
-The control beside the tabs still changes it, for the browser tab.
+The control beside the tabs still changes it, while the page is open.
 A view that doesn't offer the one named (By person for one alone in the wiki) shows Plan on the Open tab and one list on a filter tab.
 
 ### The address of a task list
 
 A task list also takes `?tag=`, `?view=`, `?search=`, `?from=`, `?assignee=`, `?task=`, `?new=1` from the URL (`tasks.js` reads them): `?tag=` and `?from=` arrive as chips of the filter field, `?search=` as its text; `?new` (whatever its value) opens the new-task modal in one embed only, one of My tasks or of the Inbox if the page has it, else the first.
+
+**The tab shown is in the address of `/tasks`** (`keepAddress` in `js/taskview.js`): choosing a tab, a grouping or an order writes them there in place (`history.replaceState`), without a new entry in the history.
+
+| Part | Says |
+|---|---|
+| `view` | the tab: `open`, `closed`, or a filter tab's mark (`TasksCore.tabMark`, a hash of its name) |
+| `group` | how it shows its tasks: `none`, `day`, `person`, `list` |
+| `order` | a sort chosen in the Order menu: `due`, `created`, or `manual` on a tab that sorts by itself; not there without one |
+| `back` | in Closed: the tab it was opened from, named as `view` names it |
+
+- **A filter tab's name is never written into an address**, whoever's tab it is: a copied link and the browser's history would show it.
+  A link that names a tab (`view=next_2_days`) goes on working; once open, the page's address has the mark in the name's place.
+  A name goes before a mark, and a mark no tab has (someone else's view, a tab renamed or deleted) is passed over, as a name no tab has is.
+- Everything else in the address (`list`, `tag`, `search`, `task` …) stays as it was written.
+- **A reload, Back and Forward** from another page, and the address copied into another browser tab show the same tab, grouping and order; of Closed also the tab whose words it takes and which its link goes back to.
+  Back doesn't go through the tabs chosen on the page.
+- The other tabs keep their grouping and their order while the page is open; after a reload they are as they open.
+- **Another list, or `/tasks` opened anew** (the list switcher, the sidebar, the address bar) opens as Which tab a page opens on says, whatever was chosen there before.
+- A list embedded in a wiki page writes nothing into the page's address and remembers nothing: after a reload it opens as at first.
 
 ### Tasks and pages
 
@@ -319,8 +338,8 @@ Which tabs a view shows is the server's (`tabsOf` in `web/tasksembed.go`), from 
 A filter tab is Open with a filter (`st.tab`, set in `tasks.js` and `js/tasktabs.js`: its index, name, words, limit, grouping and sort): it shows the Open tab's tasks that pass its words and the filter field's both (its words are no chips in the field).
 Its tooltip says them ("Filter: by:today #work").
 It draws them as the Open tab draws its own (`st.activeView`: `open` one list, `plan` the board by what `st.cut` says, `closed`), so the grouping below works on every tab, each keeping its own choice.
-Closed, opened from a filter tab, takes its words but its date words (`undatedWords`): it shows those tags, lists and people, and its link has no number; this browser tab keeps which tab it was (`zone-tasks-back:`), so a reload of Closed still takes its words.
-A tab is asked for and remembered by a word (`tab:<i>` the filter tab of that index, from 0; `open` or `plan` the Open tab drawn that way, `closed`); `namedView` makes that word of a `view=` where a page opens.
+Closed, opened from a filter tab, takes its words but its date words (`undatedWords`): it shows those tags, lists and people, and its link has no number; on `/tasks` the address has which tab it was (`back=`), so a reload of Closed still takes its words.
+A tab is asked for by a word (`tab:<i>` the filter tab of that index, from 0; `open` or `plan` the Open tab drawn that way, `closed`); `tabWordOf` makes that word of a `view=` where a page opens.
 
 ### A filter tab's rules
 
@@ -366,14 +385,14 @@ A control of named choices rather than a dropdown: each is one click, the one sh
 The Open tab's default is the source's `group` (Plan without it; `data-init-group`), set in the settings dialog (The Open tab shows).
 A filter tab opens with its own `group`; without one it opens Flat (`none`).
 An embed's or a link's `group=` is over both, on the tab the page opens on (Which tab and how).
-A choice is remembered for the browser tab only (`sessionStorage` `zone-tasks-group:<source key>`, with `|tab:<mark>` after it for a filter tab's, the mark of its name (`tabMark`, as the tab shown is kept), never its place, so a set saved elsewhere never hands one tab's choice to another: `list`, `days`, `person` or `lists`), as the active tab is, so a fresh load is back at the default, and the Open tab (a click, Tab) opens it (`tabView`, `openGroup`); one the view doesn't offer is Plan on the Open tab and one list on a filter tab (`groupsOffered`, `defaultGroup`, `filterTabView`).
+A choice is the tab's while the page is open, and on `/tasks` the shown tab's is in the address (The address of a task list), so a page opened anew is back at the default (`viewFor`, `defaultGroup`); one the view doesn't offer is Plan on the Open tab and one list on a filter tab (`groupsOffered`).
 With more than two choices the control is `.tasks-cut--more`.
 On a phone the control has the line under the tabs, with the Order (The header).
 
 ### Which tab a page opens on
 
-A page opens on the first of these that names a tab: the URL's `?view=`, the embed's `view=`, the tab this browser tab remembers (`sessionStorage`), the source's Opens on, the leftmost tab.
-The server hands the embed's own `view=` (`data-init-view`) and the source's Opens on (`data-source-view`) apart (`embedViews` in `web/tasksembed.go`), so the tab remembered comes between them.
+A page opens on the first of these that names a tab: the URL's `?view=`, the embed's `view=`, the source's Opens on, the leftmost tab.
+The server hands the embed's own `view=` (`data-init-view`) and the source's Opens on (`data-source-view`) apart (`embedViews` in `web/tasksembed.go`).
 
 **What `view=` names**, in a link, an embed or Opens on:
 
@@ -386,15 +405,11 @@ The server hands the embed's own `view=` (`data-init-view`) and the source's Ope
 Without one it opens on its leftmost tab, Open where nothing moved it.
 No code picks a tab by the kind of source: My tasks opens on Today because its Opens on says so, as a new user's does (Lists → My tasks).
 
-**A reload (F5) keeps the tab**: the tab shown is remembered for the browser tab (`sessionStorage` `zone-tasks-shown:<path>#<instance>`, saved when a tab is chosen and when the page opens on one), and on a reload (`performance`'s navigation type `reload`) it comes first, before the URL's and the embed's `view`.
-The tab the user chose is kept apart (`zone-tasks-tab:<source key>`): it is what a page without a `view` opens on, and a tab a link chose doesn't become that.
-So a task opened from a link (`/tasks?task=…&view=open`) and then left for Today is still on Today after F5; the link's task is then not selected again either.
-Opening the page anew (a link, the address bar, another browser tab) follows the URL and the embed as before.
-Any save of the settings or of a set of tabs forgets both and every tab's grouping and sort, Open's too (`forgetSession`), so the page opens as just set.
-A filter tab is remembered with a mark of its name (a hash, `tabMark`, never the name: who signs in next in that browser tab reads none of it) and read back only while the tab at that place has that name; its grouping and its sort are kept by that mark alone.
-So a set saved elsewhere (a box on another page, another browser tab) that puts another tab there leaves the page opening as it would without the memory.
+**A reload (F5) keeps the tab** on `/tasks`, as the address has it (The address of a task list).
+So a task opened from a link (`/tasks?task=…&view=open`) and then left for Today is still on Today after F5; the link's task is then not selected again either (`tasksMoved` in the history entry's state).
+Any save of the settings or of a set of tabs takes the tab, its grouping and its order out of the address (`openAnew`), so the page opens as just set.
 
-**The source key** (`sourceKey` in `tasks.js`) is what the tab chosen, the grouping, the sort and the folded sections are remembered by: `<path>|<source>|<tag>|<instance>`, the source the list's ref, `mine` for My tasks or none for All tasks.
+**The source key** (`sourceKey` in `tasks.js`) is what the folded sections are remembered by: `<path>|<source>|<tag>|<instance>`, the source the list's ref, `mine` for My tasks or none for All tasks.
 `/tasks` shows each of them at one path, and a choice in one is not the other's.
 
 **Tab**/**Shift+Tab** cycle through every tab: on the Tasks page, and on any page while a task is selected or the focus is in the list; a page that only embeds a list keeps Tab for the next link or field.
@@ -478,7 +493,7 @@ Edit starts from the tab as its set has it, or as its button shows it where no s
 
 A change sends the whole set (`TasksCore.tabsAfter` makes it; one save at a time).
 The server alone checks it (`CheckTabs`): a refusal's reason stands in the dialog, which stays open with what was typed; without a dialog (a preset, a move, a delete), or with that one closed meanwhile, it is a notice.
-After a save the page loads again on the tab saved (`?view=<name>`; after Delete as the view opens), and what the browser tab remembered is forgotten.
+After a save the page loads again on the tab saved (by its mark in `view=`; after Delete as the view opens), without the grouping and the order chosen before.
 When the set was changed elsewhere meanwhile (409 with `tabs_changed`) a notice says "The tabs were changed elsewhere meanwhile: here they are as they are now." and the page loads again; another refusal is said in the dialog, or for a move or a delete as a notice.
 With another dialog open by the time the answer comes, or the same one opened again, the page doesn't load over it: a notice says that the tabs, or a list's settings, are saved and that a reload shows them.
 Signed out meanwhile, the tabs aren't saved: that the page's user is no longer signed in (Whom a page was opened for in `docs/spec/security.md`) stands there like any refusal's reason, and Save after signing in writes them.
@@ -508,10 +523,10 @@ So a task that doesn't drag has its reason on the screen, and the way out in the
 The mark is the shown tab's, as the sort is: Open sorted leaves Today's Order an icon.
 
 Each tab has a sort of its own, and a filter tab saved with one (its `sort`: `due` or `created`) opens sorted by it (Saving and editing tabs).
-A choice in the dropdown is remembered per task list for this browser tab only, as the grouping and the active tab are: it survives a reload and a visit to another page, and a new browser tab starts in each tab's own sort, else the manual order, again.
+A choice in the dropdown is the tab's while the page is open, and on `/tasks` the shown tab's is in the address (`order=`: The address of a task list): it survives a reload, and a page opened anew starts in each tab's own sort, else the manual order, again.
 A sort answers a passing question, and the manual order is the one you drag in, so a sort picked last week doesn't decide what you see today.
-(`sessionStorage` `zone-tasks-sort:<source key>`, JSON `{"tab:<mark>": "due", "open": "due", "plan": "created"}`; missing means the tab's own `sort`, else manual; Manual picked on a tab that sorts by itself is kept as `manual`.)
-A filter tab's is its own (`tab:<mark>`, by the mark of its name, however it is drawn; `sortTab` in `js/taskview.js`), the Open tab's one for its list (`open`) and one for its board (`plan`): Open sorted by deadline leaves Today, which is worked top to bottom, in the manual order.
+Manual picked on a tab that sorts by itself is kept as `manual`.
+A filter tab's is its own (however it is drawn; `sortTab` in `js/taskview.js`), the Open tab's one for its list (`open`) and one for its board (`plan`): Open sorted by deadline leaves Today, which is worked top to bottom, in the manual order.
 
 ### The Plan board
 
@@ -847,7 +862,7 @@ A page is changed in one commit (`ChangePageOp`: what it held uncommitted is com
 When the `[[tasks: …]]` is no longer as the dialog saw it (the page was edited meanwhile), nothing is written: 409, "The page has changed since.
 Reload it and try again."
 Other refusals: 400 with the reason, 403 for a viewer, for a list you don't manage and for All tasks by who doesn't own the main space ("The settings of All tasks are changed by the owners of the main space"; they get no settings dialog there), 404 for a page or a list you can't see; the dialog shows the message.
-After a save the page reloads, and what the browser tab remembered (the active tab, a choice of the Open tab's control) is forgotten, so the list opens as just set (`forgetSession`).
+After a save the page loads again without the tab, the grouping and the order chosen on it, so the list opens as just set (`openAnew`).
 
 ## Export and import
 

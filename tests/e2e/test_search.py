@@ -413,6 +413,13 @@ def test_first_esc_clears_only_the_highlights(page, wiki):
     expect(picked).to_have_class(re.compile(r"\btask-selected\b"))
     page.keyboard.press("Escape")
     expect(picked).not_to_have_class(re.compile(r"\btask-selected\b"))
+    # Cleared, the address keeps the tab chosen meanwhile.
+    page.goto("/tasks?list=inbox&hl=tasks")
+    expect(page.locator(".search-hl-bar")).to_be_visible()
+    page.locator(".tasks-cut [data-group=none]").click()
+    page.keyboard.press("Escape")
+    expect(page.locator(".search-hl-bar")).to_have_count(0)
+    expect(page).to_have_url(re.compile(r"/tasks\?list=inbox&view=open&group=none$"))
 
 
 def test_search_result_opens_highlighted(page, wiki):

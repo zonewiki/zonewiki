@@ -168,11 +168,10 @@ const app = {
 
   flashTask,
 
-  forgetSession,
   scopeQuery, headless,
   sortSel, cutEl,
   filterSearch,
-  tabsEl, closedLink, saveActiveTab,
+  tabsEl, closedLink,
   // what is set further down, or changes
   get activeTasksInstance() { return activeTasksInstance; },
   get initKeep() { return initKeep; },
@@ -487,10 +486,9 @@ const listHome = appEl?.dataset.listHome || '';
 const initMine = appEl?.dataset.initMine || '';
 const initOut = (appEl?.dataset.initOut || '').split('|').filter(Boolean);
 const initUnassigned = (appEl?.dataset.initUnassigned || '').split('|').filter(Boolean);
-// What this browser remembers of a task list it keeps by its page and its
-// source (the list, mine, or none for All tasks): the tab chosen, the
-// grouping, the sort, the folded sections. /tasks shows each source by
-// ?list=, and a choice in one must not show in another.
+// The folded sections this browser remembers of a task list it keeps by its
+// page and its source (the list, mine, or none for All tasks): /tasks shows
+// each source by ?list=, and a choice in one must not show in another.
 const sourceKey = [location.pathname, initList || (initMine ? 'mine' : ''), appEl?.dataset.initTag || '', instanceId].join('|');
 // Updates (/tasks?updates=1, data-init-updates): the tasks with news for
 // the user, wherever they are, open or closed; one view,
@@ -583,8 +581,7 @@ const tabLabel = view => app.tabOf(view)?.name
 // [[tasks: keep=1]]: new tasks are keep tasks (a shopping list of staples).
 const initKeep = appEl?.dataset.initKeep === '1';
 Object.assign(app, initTaskView(app));
-const { toggleFold, unfoldFor, activeSort, applySort, sortKey, groupKey, applyGroup, expandSelected } = app;
-const { initCut } = app;
+const { toggleFold, unfoldFor, activeSort, applySort, applyGroup, expandSelected } = app;
 
 // list=inbox (no list is called so): the Inbox, the view of the user's own
 // tasks in no list, as the server scopes it (InScope in
@@ -624,12 +621,8 @@ function editPrivate() { return isPrivateList(listSelect?.value || ''); }
 // closed, and with open group= how it shows its tasks (none, day, person,
 // list; without it as the view's own group= says); any other word is a
 // filter tab's name (tabNamed: a link's as written, an embed's as the
-// server matched it). The app keeps a tab by a word (namedView: 'tab:<i>'
-// a filter tab, 'open' the Open tab as one list, 'plan' as the board,
-// 'closed'; tasktabs.js); a name no tab has is none.
-const urlViewName = urlParams.get('view') || '';   // explicit per-navigation override
-const urlGroup = urlParams.get('group') || '';
-const embedViewName = appEl?.dataset.initView || '';   // [[tasks: view=…]] — always wins when specified
+// server matched it) or its mark, which the page's own address has
+// (keepAddress in js/taskview.js); a name no tab has is none.
 // ?new=1 opens the new-task modal in one embed: My tasks' or the Inbox's
 // if the page has it (data-home, as the phone's Task tab does), else the first.
 const newTarget = document.querySelector('.tasks-app[data-home]:not([data-headless])')
@@ -641,55 +634,6 @@ const thisYear = String(new Date().getFullYear());
 st.closedYear = /^\d{4}$/.test(urlParams.get('year') || '') && urlParams.get('year') !== thisYear
   ? urlParams.get('year') : '';
 st.closedYears = [];   // years Closed can show (/api/tasks/closed-years)
-
-// Remember the active tab per page + embed instance for the current tab only
-// (sessionStorage): a reload lands on the tab it left, but a fresh load
-// in a new tab / next day starts empty so the embed's configured filter loads.
-// It is the source's (sourceKey): a tab chosen in one must not move another
-// off its Opens on, which comes after it.
-const tabStorageKey = `zone-tasks-tab:${sourceKey}`;
-// The tab shown, whoever chose it (the user, a link's ?view=, the embed): what
-// a reload comes back to. The tab the user chose is what a plain [[tasks:]]
-// opens on; a link's tab isn't remembered for that.
-const shownStorageKey = `zone-tasks-shown:${location.pathname}#${instanceId}`;
-// Closed kept so keeps the tab it was opened from (backStorageKey), whose
-// words it takes (closedTabWords) and which its link goes back to.
-const backStorageKey = `zone-tasks-back:${location.pathname}#${instanceId}`;
-// A filter tab is kept with a mark of its name (tab:<i>, a tab, the mark):
-// read back only while the tab at <i> still has that name, so a remembered
-// tab never outlives its set, also where the set was saved from another
-// page (forgetSession forgets only this page's). A mark (TasksCore.tabMark), not the
-// name: the browser's storage says no more than it must until Sign out
-// empties it (js/editcopy.js).
-const tabMark = f => TasksCore.tabMark(app.tabOf(f)?.name);
-const keptTab = f => (/^tab:/.test(f || '') ? `${f}\t${tabMark(f)}` : f);
-function readTab(key) {
-  let v = null;
-  try { v = sessionStorage.getItem(key); } catch (_) { return null; }
-  if (v == null) return null;
-  const [f, mark] = v.split('\t');
-  return !/^tab:/.test(f) || (mark && tabMark(f) === mark) ? f : null;
-}
-function saveShownTab(f) {
-  try {
-    sessionStorage.setItem(shownStorageKey, keptTab(f));
-    if (f === 'closed') sessionStorage.setItem(backStorageKey, keptTab(st.lastTab));
-  } catch (_) {}
-}
-const loadBackTab = () => readTab(backStorageKey);
-const loadShownTab = () => readTab(shownStorageKey);
-function saveActiveTab(f) { saveShownTab(f); try { sessionStorage.setItem(tabStorageKey, keptTab(f)); } catch (_) {} }
-const loadActiveTab = () => readTab(tabStorageKey);
-// The settings or a set of tabs saved: the tab and every tab's grouping and
-// sort this browser tab remembered give way to the new defaults (a tab's
-// Edit… may be of one not shown).
-function forgetSession() {
-  try {
-    sessionStorage.removeItem(tabStorageKey); sessionStorage.removeItem(shownStorageKey); sessionStorage.removeItem(backStorageKey);
-    sessionStorage.removeItem(sortKey());
-    for (const tab of [null, ...app.tabs]) sessionStorage.removeItem(groupKey(tab));   // null: Open's
-  } catch (_) {}
-}
 
 Object.assign(app, initTaskData(app));
 const { fetchTasks, refresh, fetchClosed, setClosedYear, updateTask } = app;
@@ -762,7 +706,7 @@ if (titleInput) {
 Object.assign(app, initTaskChips(app));
 
 Object.assign(app, initTaskTabs(app));
-const { isWord, syncClosedLink, markActiveTab, filterChips, filterQuery } = app;
+const { syncClosedLink, markActiveTab, filterChips, filterQuery } = app;
 
 Object.assign(app, initTaskNotes(app));
 Object.assign(app, initTaskComments(app));
@@ -818,56 +762,31 @@ if (filterSearch) {
   app.syncFilterShown();   // now, not with the tasks: the list then draws in its place
 }
 // Precedence when a page is opened: URL ?view= > the embed's own view= >
-// tab remembered this session > the source's Opens on (data-source-view)
-// > the leftmost tab. So a link and a [[tasks: view=…]] embed open on
-// their tab, and a plain [[tasks:]] or /tasks on the one last shown in
-// this browser tab. A reload (F5) is not opening the page: it stays on the tab
-// it showed, whatever the URL or the embed say, so the tab it showed comes
-// first. A name that is no tab's is passed over.
-const isReload = performance.getEntriesByType?.('navigation')[0]?.type === 'reload';
-// open and closed by those words (viewNamed), the Open tab drawn as group= says.
-const namedView = (name, group) => TasksCore.viewNamed(name) !== 'open' ? TasksCore.viewNamed(name)
-  : group === 'none' ? 'open' : ['day', 'person', 'list'].includes(group) ? 'plan' : app.openView();
-// A link's view names a filter tab too, and so does an embed's (the
-// server gives it the tab's name, "" for one no tab has); an unknown name
-// is none.
-function tabView(name, group) {
+// the source's Opens on (data-source-view) > the leftmost tab. A name that
+// is no tab's is passed over.
+// The word of the tab a view= names: 'open', 'closed', 'tab:<i>', '' none.
+function tabWordOf(name) {
   const i = TasksCore.tabNamed(app.tabs.map(t => t.name), name);
-  return namedView(name, group) || (i >= 0 ? `tab:${i}` : '');
+  return TasksCore.viewNamed(name) || (i >= 0 ? `tab:${i}` : '');
 }
-const urlView = tabView(urlViewName, urlGroup);
-const embedView = tabView(embedViewName, appEl?.dataset.initGroup || '');
-const sourceView = tabView(appEl?.dataset.sourceView || '', appEl?.dataset.initGroup || '');
-const leftmost = app.leftmost();
-const asked = [isReload && loadShownTab(), urlView, embedView, loadActiveTab(), sourceView].find(isWord)
-  || (leftmost === 'open' ? namedView('open', appEl?.dataset.initGroup || '') : leftmost);
-// The tab the page opens on takes the embed's group= (js/taskview.js
-// defaultGroup), whichever it is.
-st.openedOn = app.tabOf(asked);
-// The board's sections on the Open tab: what a link's ?view=open&group=
-// says, else what the view or this browser tab says.
-const byLink = !(isReload && isWord(loadShownTab()));
-initCut(urlView === 'plan' && ['day', 'person', 'list'].includes(urlGroup) && byLink, urlGroup);
-// A filter tab is the Open tab's tasks filtered (st.tab), drawn as its own
-// grouping says: a link's ?view=<name>&group=, else this browser tab's, the
-// tab's or the view's.
-st.tab = app.tabOf(asked);
-st.activeView = !st.tab ? asked
-  : urlView === asked && byLink && ['none', 'person', 'list'].includes(urlGroup) ? app.filterTabView(st.tab, urlGroup) : app.filterTabView(st.tab);
-// Closed this browser tab kept (not one a link or the embed asks for) is
-// still of the tab it was opened from.
-if (asked === 'closed' && (!byLink || ![urlView, embedView].includes('closed')) && isWord(loadBackTab())) {
-  st.lastTab = loadBackTab();
-  st.tab = app.tabOf(st.lastTab);
+const urlView = tabWordOf(urlParams.get('view'));
+const asked = [urlView, ...[appEl?.dataset.initView, appEl?.dataset.sourceView].map(tabWordOf)].find(Boolean) || app.leftmost();
+// Closed by an address that says which tab it was opened from (back=) is
+// still of that tab: it opens first, and gets the address's grouping.
+const first = (urlView === 'closed' && tabWordOf(urlParams.get('back'))) || asked;
+st.openedOn = st.tab = app.tabOf(first);
+if (first !== 'closed') {
+  if (urlView) app.askedOf(st.tab, urlParams.get('group'), urlParams.get('order'));
+  st.activeView = app.viewFor(st.tab);
+  st.lastTab = app.shown();
 }
+if (asked === 'closed') st.activeView = 'closed';
 if (initUpdates) {
-  // Updates is one view ('updates'), whatever a link or this browser tab
-  // says of tabs; it remembers none.
+  // Updates is one view ('updates'), whatever a link says of tabs.
   st.tab = null;
   st.activeView = 'updates';
-} else {
-  saveShownTab(app.shown());
-  if (st.activeView !== 'closed') st.lastTab = app.shown();
+} else if (urlView && st.tab) {
+  app.keepAddress(false);   // a link's name for the tab gives way to its mark
 }
 applySort();
 applyGroup();
@@ -878,8 +797,8 @@ syncClosedLink();
 // task — the link sets its tab, and here it is selected, scrolled into view
 // and briefly highlighted. By id, not by title: a title can be shared, or
 // contain a #word the filter field would read as a tag.
-// Not after a reload on another tab than the link's: the user has moved on.
-const initTaskId = isReload && isWord(urlView) && app.shown() !== urlView ? '' : urlParams.get('task') || '';
+// Not after a reload once another tab was chosen: the user has moved on.
+const initTaskId = history.state?.tasksMoved ? '' : urlParams.get('task') || '';
 function revealTask(id) {
   id = st.tasks[taskIndex(st.tasks, id)]?.id;
   if (!id) {

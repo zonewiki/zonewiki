@@ -528,12 +528,11 @@ async function fetchModalContentMatches(q) {
 
 function initSearchHighlights() {
   const article = document.querySelector('article.page-content');
-  const params = new URLSearchParams(location.search);
-  const terms = params.getAll('hl').map(t => t.trim()).filter(Boolean);
+  const terms = new URLSearchParams(location.search).getAll('hl').map(t => t.trim()).filter(Boolean);
   if (!article || !terms.length) return;
   const marks = markTerms(article, terms);
   if (!marks.length) return;
-  searchHighlightBar(article, params, marks, terms);
+  searchHighlightBar(article, marks, terms);
 }
 
 // Mark every whole-word occurrence of the terms in root (<mark class=
@@ -573,7 +572,7 @@ function markTerms(root, terms) {
   return marks;
 }
 
-function searchHighlightBar(article, params, marks, terms) {
+function searchHighlightBar(article, marks, terms) {
   const bar = document.createElement('div');
   bar.className = 'search-hl-bar';
   bar.setAttribute('role', 'status');
@@ -598,9 +597,10 @@ function searchHighlightBar(article, params, marks, terms) {
     article.normalize();
     bar.remove();
     window.removeEventListener('keydown', onKey, true);
-    params.delete('hl');
-    const qs = params.toString();
-    history.replaceState(history.state, '', location.pathname + (qs ? `?${qs}` : '') + location.hash);
+    // As the address is now: a task list may have changed its part (js/taskview.js).
+    const url = new URL(location.href);
+    url.searchParams.delete('hl');
+    history.replaceState(history.state, '', url);
   };
   // In the capture phase, so n doesn't also reach a task list embed's "new task",
   // nor this Esc its "clear the selection": the first Esc clears only the highlights.

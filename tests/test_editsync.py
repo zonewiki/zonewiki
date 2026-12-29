@@ -2619,7 +2619,7 @@ def test_signing_out_removes_what_the_browser_kept_of_what_was_seen():
       const page = await seenPage(local, session, 'alice');
       const seen = ['zone_lists_seen', 'zone-tasks-folded:list:garden', 'zone-made-later'];
       put(local, ...seen, 'zone-search-sort', 'zone-copy-signedout|bob', 'other');
-      put(session, 'zoneHistory', 'zone_place', 'zone_pres', 'zone-tasks-tab:list:garden', 'other');
+      put(session, 'zoneHistory', 'zone_place', 'zone_pres', 'other');
       put(other, 'zoneHistory');
       globalThis.window.sessionStorage = other;
       tab.h.storage({ key: 'zone_lists_seen', newValue: null });

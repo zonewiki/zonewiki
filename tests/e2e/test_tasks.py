@@ -100,19 +100,19 @@ def test_view_tabs_segmented_control(page, wiki):
     page.keyboard.press("Shift+Tab")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
 
-    # The active view survives a reload within the browser tab; the
-    # grouping is remembered for the tasks.
+    # A list on a page remembers neither: loaded again it opens as at first.
+    tabs.nth(0).click()
     page.reload()
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
     tabs.nth(0).click()
-    expect(plan).to_have_attribute("aria-pressed", "false")
+    expect(plan).to_have_attribute("aria-pressed", "true")
+
 
 
 def test_a_saved_tab_shows_its_tasks_and_is_kept(page, wiki):
     """A second filter tab saved in My tasks ("Next 2 days", by:+1 #work)
     shows only the tasks its words take; a link names it (?view=, `_` for a
-    space), Tab cycles through every tab, and the session keeps it across a
-    reload. (In a wiki without lists ?list=mine goes to /tasks: make one.)"""
+    space), Tab cycles through every tab, and a reload keeps it. (In a wiki without lists ?list=mine goes to /tasks: make one.)"""
     make_list(page, "chores")
     for title, tags, start in (("Work today", ["work"], date.today().isoformat()), ("Work tomorrow", ["work"], tomorrow()),
                                ("Home tomorrow", ["home"], tomorrow()), ("Work later", ["work"], "2099-01-01")):
@@ -140,11 +140,80 @@ def test_a_saved_tab_shows_its_tasks_and_is_kept(page, wiki):
     expect(active).to_have_text(["Next 2 days"])
     expect(card(page, "Work tomorrow")).to_be_visible()
 
-    page.goto("/tasks?list=mine")
-    expect(active).to_have_text(["Next 2 days"])
     page.reload()
     expect(active).to_have_text(["Next 2 days"])
     expect(card(page, "Home tomorrow")).to_have_count(0)
+
+
+def test_the_address_holds_the_tab_but_never_its_name(page, wiki):
+    """/tasks has the tab shown, its grouping and its order in its address,
+    and in Closed the tab it came from: a reload, Back and a copy of the
+    address open the same, and no step adds to the history. The tab is there
+    by a mark: no address the page goes to has its name. What else the
+    address says stays to the letter."""
+    make_list(page, "chores")
+    for title, tags in (("Work open", ["work"]), ("Work done", ["work"]), ("Home done", ["home"])):
+        page.request.post("/api/tasks", data={"title": title, "tags": tags})
+        if "done" in title:
+            page.request.put(f"/api/tasks/{task_by_title(page, title)['id']}", data={"completed": True})
+    save_tabs(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
+                     {"name": "Secret plan", "filter": "#work"}], mine=True)
+    rest = "/tasks?list=mine&tag=work%7Chome&search="
+    page.goto(f"{rest}&view=secret_plan")
+    loaded = []
+    page.on("request", lambda r: loaded.append(r.url) if r.is_navigation_request() else None)
+    entries = page.evaluate("history.length")
+    active, pressed = page.locator("#tasks-tabs .active"), page.locator(".tasks-cut [aria-pressed=true]")
+    order, closed = page.locator("select.tasks-sort"), page.locator("#task-closed-link")
+
+    def address(pattern):
+        expect(page).to_have_url(re.compile(re.escape(rest) + pattern + "$"))
+
+    def shown(p=page):
+        expect(p.locator("#tasks-tabs .active")).to_have_text(["Secret plan"])
+        expect(p.locator(".tasks-cut [aria-pressed=true]")).to_have_attribute("data-group", "day")
+        expect(p.locator("select.tasks-sort")).to_have_value("due")
+
+    mark = r"(?!open)[0-9a-z]{4,7}"
+    expect(active).to_have_text(["Secret plan"])
+    address(f"&view={mark}&group=none")
+    page.locator(".tasks-cut [data-group=day]").click()
+    order.select_option("due")
+    address(f"&view={mark}&group=day&order=due")
+    page.reload()
+    shown()
+    copy = page.context.new_page()
+    copy.goto(page.url)
+    shown(copy)
+    copy.close()
+    closed.click()
+    address(f"&view=closed&group=day&order=due&back={mark}")
+    page.reload()
+    expect(card(page, "Work done")).to_be_visible()
+    expect(card(page, "Home done")).to_have_count(0)          # still of the tab's words
+    closed.click()
+    shown()
+    assert page.evaluate("history.length") == entries
+    page.goto("/page/main/index")
+    page.go_back()
+    shown()
+    # Open's grouping is its own, and a tab left and come back to has its own still.
+    page.locator("#tasks-tabs [data-view=open]").click()
+    address("&view=open&group=day")
+    page.keyboard.press("Shift+Tab")
+    shown()
+    # Saved with another name, it opens by its mark too, as saved.
+    tabs_edit_menu(page, "Secret plan").get_by_role("menuitem", name="Rename…").click()
+    with page.expect_navigation():
+        tabs_edit_save(page, name="Hidden job")
+    expect(active).to_have_text(["Hidden job"])
+    expect(pressed).to_have_attribute("data-group", "none")
+    address(f"&view={mark}&group=none")
+    assert len(loaded) >= 5 and not [u for u in loaded if re.search("secret|hidden", u, re.I)], loaded
+    # The mark of a tab no longer there: as without view=.
+    save_tabs(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}], mine=True)
+    page.goto(loaded[-1])
+    expect(active).to_have_text(["Today"])
 
 
 # ── Editing tabs (js/taskeditabs.js) ──
@@ -681,8 +750,7 @@ def test_a_lists_settings_open_it_on_a_tab_by_name(page, wiki):
     """List settings… offers each of the list's tabs as Opens on, in their
     order, the leftmost chosen while none is set: a filter tab is written
     as its name (`_` for a space) and the list opens on it; a view= no tab
-    has opens as none: the tab this browser tab remembers, else the
-    leftmost. Tab names and the WIP limit are each tab's: not offered."""
+    has opens as none, on the leftmost. Tab names and the WIP limit are each tab's: not offered."""
     make_list(page, "shop")
     for title, tags in (("Milk", ["food"]), ("Nails", ["tools"])):
         page.request.post("/api/tasks", data={"title": title, "tags": tags, "list": "shop"})
@@ -708,94 +776,59 @@ def test_a_lists_settings_open_it_on_a_tab_by_name(page, wiki):
     expect(dialog.locator("[name=view]")).to_have_value("Food_stuff")
     page.keyboard.press("Escape")
 
-    # A name no tab has (the tab renamed since): as no view=, so the tab
-    # this browser tab remembers, and in a fresh one the list's default.
-    page.locator("#tasks-tabs [data-tab='0']").click()   # remembered by this browser tab
+    # A name no tab has (the tab renamed since): as no view=.
+    page.locator("#tasks-tabs [data-tab='0']").click()
     assert page.request.post("/api/tasks/settings", data={"list": "shop", "set": {"view": "Gone"}}).ok
     page.goto("/tasks?list=shop")
-    expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Today"])
-    fresh = page.context.new_page()
-    fresh.goto("/tasks?list=shop")
-    expect(fresh.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Open"])
-    open_list_settings(fresh)
-    expect(fresh.locator("#task-settings-modal [name=view]")).to_have_value("")
+    expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Open"])
+    open_list_settings(page)
+    expect(page.locator("#task-settings-modal [name=view]")).to_have_value("")
 
 
-def test_a_page_opens_on_its_view_then_the_tab_remembered_then_opens_on(page, wiki):
-    """Which tab a page opens on: the embed's own view= over the tab this
-    browser tab remembers, that over the source's Opens on, and Opens on
-    over the leftmost tab."""
+def test_a_page_opens_on_its_view_then_opens_on(page, wiki):
+    """Which tab a page opens on: a link's view= over the embed's own, that
+    over the source's Opens on, and Opens on over the leftmost tab; a tab
+    chosen before counts for none of them."""
     make_list(page, "shop")
     tabs = [{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+7"}, {"name": "Later", "filter": "by:+30"}]
     save_tabs(page, tabs, list="shop")
     assert page.request.post("/api/tasks/settings", data={"list": "shop", "set": {"view": "Later"}}).ok
     active = page.locator("#tasks-tabs .active")
-    fresh = page.context.new_page()
-    fresh.goto("/tasks?list=shop")
-    expect(fresh.locator("#tasks-tabs .active")).to_have_text(["Later"])     # Opens on, not the leftmost
-    fresh.goto("/tasks?list=shop&view=Open")
-    expect(fresh.locator("#tasks-tabs .active")).to_have_text(["Open"])      # a link's view, in any case
-    fresh.close()
+    page.goto("/tasks?list=shop&view=Open")
+    expect(active).to_have_text(["Open"])                                     # a link's view, in any case
     page.goto("/tasks?list=shop")
-    page.locator("#tasks-tabs [data-tab='0']").click()                        # Soon, remembered
+    expect(active).to_have_text(["Later"])                                    # Opens on, not the leftmost
+    page.locator("#tasks-tabs [data-tab='0']").click()
     page.goto("/tasks?list=shop")
-    expect(active).to_have_text(["Soon"])                                     # remembered over Opens on
+    expect(active).to_have_text(["Later"])
     wiki.write("main/board", "# Board\n\n[[tasks: list=shop view=open]]\n")
     page.goto("/page/main/board")
-    expect(active).to_have_text(["Open"])
-    page.locator("#tasks-tabs [data-tab='0']").click()                        # remembered for this page
-    page.goto("/page/main/board")
     expect(active).to_have_text(["Open"])                                     # the page's view= over it
+    page.locator("#tasks-tabs [data-tab='0']").click()
+    expect(page).to_have_url(re.compile(r"/page/main/board$"))                # a page's address stays
+    page.goto("/page/main/board?view=soon")
+    expect(active).to_have_text(["Soon"])
     wiki.write("main/board", "# Board\n\n[[tasks: list=shop]]\n")
     page.goto("/page/main/board")
-    expect(active).to_have_text(["Soon"])                                     # no view=: remembered
+    expect(active).to_have_text(["Later"])
 
 
-def test_a_tab_remembered_in_one_list_leaves_another_on_its_opens_on(page, wiki):
-    """The tab this browser tab remembers is the source's: a tab chosen in
-    one list on /tasks doesn't move another list, on the same path, off
-    its Opens on."""
-    for name in ("shop", "garden"):
-        make_list(page, name)
-        tabs = [{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+7"}, {"name": "Later", "filter": "by:+30"}]
-        save_tabs(page, tabs, list=name)
-    assert page.request.post("/api/tasks/settings", data={"list": "garden", "set": {"view": "Later"}}).ok
-    active = page.locator("#tasks-tabs .active")
-    page.goto("/tasks?list=shop")
-    page.locator("#tasks-tabs [data-tab='0']").click()                        # Soon, in shop
-    page.goto("/tasks?list=garden")
-    expect(active).to_have_text(["Later"])                                    # garden's Opens on
-    page.goto("/tasks?list=shop")
-    expect(active).to_have_text(["Soon"])                                     # shop's still remembered
-
-
-def test_my_tasks_and_all_tasks_remember_their_own_choices(page, wiki):
-    """My tasks and All tasks are both /tasks: the grouping, the sort and
-    the folded sections chosen in one are its own, not the other's."""
+def test_my_tasks_and_all_tasks_fold_their_own_sections(page, wiki):
+    """My tasks and All tasks are both /tasks: the sections folded in one
+    are its own, not the other's."""
     make_list(page, "chores")   # without a list ?list=mine goes to /tasks
     page.request.post("/api/tasks", data={"title": "Loose"})
-    sel, flat = page.locator("select.tasks-sort"), page.locator(".tasks-cut [data-group=none]")
     unplanned = page.locator(".board-day-divider[data-drop-bucket='unplanned']")
     folded = re.compile(r"\bboard-day--folded\b")
 
     page.goto("/tasks?list=all&view=open")
     fold(page, "unplanned")
     expect(unplanned).to_have_class(folded)
-    sel.select_option("created")
     page.goto("/tasks?list=mine&view=open")
     expect(unplanned).to_be_visible()
     expect(unplanned).not_to_have_class(folded)
-    expect(sel).to_have_value("manual")
-
     page.goto("/tasks?list=all&view=open")
     expect(unplanned).to_have_class(folded)
-    expect(sel).to_have_value("created")
-    flat.click()
-    expect(flat).to_have_attribute("aria-pressed", "true")
-    page.goto("/tasks?list=mine&view=open")
-    expect(page.locator(".tasks-cut [data-group=day]")).to_have_attribute("aria-pressed", "true")
-    page.goto("/tasks?list=all&view=open")
-    expect(flat).to_have_attribute("aria-pressed", "true")
 
 
 def test_opens_on_offers_only_the_tabs_everyone_sees(page, wiki):
@@ -2108,9 +2141,6 @@ def test_a_link_names_the_tab_and_how_open_shows_its_tasks(page, wiki):
     page.goto("/tasks?view=today")
     expect(active).to_have_text(["Today"])
     for old in ("focus", "plan", "week"):
-        page.goto("/tasks?view=open&group=none")
-        expect(active).to_have_text(["Open"])
-        page.evaluate("sessionStorage.clear()")
         page.goto(f"/tasks?view={old}")
         expect(card(page, "One")).to_be_visible()
         expect(active).to_have_text(["Today"])
@@ -2393,11 +2423,9 @@ def test_completed_link_opens_completed_and_goes_back(page, wiki):
     link.click()
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
 
-    # Completed survives a reload, like any view; Tab from there (a task
-    # selected: on a page that embeds a list Tab is otherwise the page's)
-    # goes to the first tab.
+    # Tab from there (a task selected: on a page that embeds a list Tab is
+    # otherwise the page's) goes to the first tab.
     link.click()
-    page.reload()
     expect(card(page, "Done two")).to_be_visible()
     card(page, "Done two").locator(".task-title").click()
     page.keyboard.press("Tab")
@@ -2796,15 +2824,14 @@ def test_a_reload_keeps_the_tab(page, wiki):
     # Opening the link again follows it.
     page.goto(f"/tasks?task={task['id']}&view=open&group=none")
     expect(active).to_have_text(["Open"])
-    # An embed that names its tab: the same. Opened, its tab; reloaded, the one shown.
+    # An embed keeps nothing: reloaded, it opens as at first.
     wiki.write("main/board", "# Board\n\n[[tasks: view=open group=none]]\n")
     page.goto("/page/main/board")
     expect(active).to_have_text(["Open"])
     open_tab(page, "focus")
     page.reload()
-    expect(active).to_have_text(["Today"])
-    page.goto("/page/main/board")
     expect(active).to_have_text(["Open"])
+
 
 
 def open_list_settings(page):
@@ -7390,7 +7417,7 @@ def _list_rows(page):
         : '# ' + li.querySelector('span')?.textContent.trim())""")
 
 
-def test_open_sorts_by_deadline_then_created_and_remembers_it(page, wiki):
+def test_open_sorts_by_deadline_then_created_and_a_reload_keeps_it(page, wiki):
     today_tabs(page)   # All tasks with a Today, opening on it
     soon = (date.today() + timedelta(days=2)).isoformat()
     later = (date.today() + timedelta(days=9)).isoformat()
@@ -7408,7 +7435,7 @@ def test_open_sorts_by_deadline_then_created_and_remembers_it(page, wiki):
     expect(page.locator(".task-item[data-drag]")).to_have_count(0)
     sel.select_option("created")
     assert _list_rows(page) == ["# Newest first", "Fresh", "Soon due", "Later due", "Plain"]
-    # Remembered on reload; Today keeps its own order.
+    # A reload keeps it; Today keeps its own order.
     page.reload()
     expect(card(page, "Fresh")).to_be_visible()
     assert _list_rows(page)[0] == "# Newest first"
@@ -7426,7 +7453,7 @@ def test_open_sorts_by_deadline_then_created_and_remembers_it(page, wiki):
 def test_today_sorts_as_open_does_and_keeps_its_own_sort(page, wiki):
     """Today has the Order menu too: the manual order by default, which is
     dragged in; by deadline or newest first for reading. Its sort is its
-    own, remembered apart from Open's."""
+    own, kept apart from Open's."""
     today_tabs(page)   # All tasks with a Today, opening on it
     today = date.today().isoformat()
     soon = (date.today() + timedelta(days=2)).isoformat()
@@ -7451,14 +7478,15 @@ def test_today_sorts_as_open_does_and_keeps_its_own_sort(page, wiki):
     expect(page.get_by_text("press o until Manual")).to_be_visible()
     page.wait_for_timeout(200)
     assert writes == []
-    # Open keeps its own; Today's is remembered.
+    # Open keeps its own; Today's is still there.
     open_tab(page, "open")
     expect(sel).to_have_value("manual")
-    page.reload()
     open_tab(page, "focus")
     expect(sel).to_have_value("due")
+    page.reload()
+    expect(sel).to_have_value("due")
     assert _list_rows(page)[0] == "# By deadline"
-    # For this browser tab only: another tab starts in the manual order, which drags.
+    # Opened anew the tab is in the manual order, which drags.
     other = page.context.new_page()
     other.goto("/tasks?view=focus&group=none")
     expect(other.locator("select.tasks-sort")).to_have_value("manual")
@@ -7545,11 +7573,12 @@ def test_plan_sorts_each_section_and_keeps_its_own_sort(page, wiki):
     page.keyboard.press("o")
     expect(sel).to_have_value("created")
     assert _day_titles(page, today) == ["New", "Mid", "Old"]
-    # Open keeps its own sort, Plan's is remembered.
+    # Open keeps its own sort, and Plan has its own again.
     open_tab(page, "open")
     expect(sel).to_have_value("manual")
-    page.reload()
     open_tab(page, "plan")
+    expect(sel).to_have_value("created")
+    page.reload()
     expect(sel).to_have_value("created")
 
 
@@ -8136,43 +8165,28 @@ def plus_e_list_tabs(page, tabs):
     save_tabs(page, set_, list="shop")
 
 
-def test_a_remembered_tab_doesnt_outlive_a_set_saved_elsewhere(page, wiki):
-    """The tab chosen on the list's page is remembered by its place and
-    its name: when the set is saved from somewhere else (a box on a page,
-    here the route it posts to) so that another tab is in that place, the
-    list opens as it would without the memory, not on that other tab."""
-    make_list(page, "shop")
-    plus_e_list_tabs(page, [("Alpha", "#a"), ("Beta", "#b")])
-    page.goto("/tasks?list=shop")
-    page.locator("#tasks-tabs [role=tab]", has_text="Beta").click()
-    expect(page.locator("#tasks-tabs .active")).to_have_text(["Beta"])
-    page.goto("/tasks?list=shop")
-    expect(page.locator("#tasks-tabs .active")).to_have_text(["Beta"])
-    plus_e_list_tabs(page, [("Beta", "#b"), ("Gamma", "#c")])
-    page.goto("/tasks?list=shop")
-    expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
-
-
-def test_a_remembered_grouping_and_sort_keep_to_their_tab(page, wiki):
-    """A filter tab's grouping and its sort are remembered by its name, not
-    its place: when a set saved elsewhere puts another tab where it was,
-    that tab opens with its own, and the tab chosen keeps both where it
-    went."""
+def test_a_tab_is_kept_where_a_set_saved_elsewhere_puts_it(page, wiki):
+    """The address has the tab, not its place: when the set is saved from
+    somewhere else (a box on a page, here the route it posts to) so that
+    another tab is in that place, a reload shows the same tab with its
+    grouping and order, and a tab no longer there gives way to the first."""
     make_list(page, "shop")
     plus_e_list_tabs(page, [("Alpha", "#a"), ("Beta", "#b")])
     page.goto("/tasks?list=shop&view=Beta")
     cut, sel = page.locator(".tasks-cut"), page.locator("select.tasks-sort")
     cut.locator("[data-group=day]").click()
-    expect(cut.locator("[data-group=day]")).to_have_attribute("aria-pressed", "true")
     sel.select_option("due")
+    kept = page.url
     plus_e_list_tabs(page, [("Alpha", "#a"), ("Gamma", "#c"), ("Beta", "#b")])
-    page.goto("/tasks?list=shop&view=Gamma")
-    expect(page.locator("#tasks-tabs .active")).to_have_text(["Gamma"])
-    expect(cut.locator("[data-group=none]")).to_have_attribute("aria-pressed", "true")
-    expect(sel).to_have_value("manual")
-    page.goto("/tasks?list=shop&view=Beta")
+    page.goto(kept)
+    page.reload()
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Beta"])
     expect(cut.locator("[data-group=day]")).to_have_attribute("aria-pressed", "true")
     expect(sel).to_have_value("due")
+    plus_e_list_tabs(page, [("Alpha", "#a"), ("Gamma", "#c")])
+    page.goto(kept)
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
+    expect(sel).to_have_value("manual")
 
 
 def test_a_saved_order_shows_over_the_sort_chosen_before(page, wiki):

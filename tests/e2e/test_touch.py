@@ -345,10 +345,11 @@ def test_select_mode_ends(selecting, how):
         open_tab(pg, "focus")
     expect(pg.locator(".tasks-app")).not_to_contain_class("tasks-selecting")
     expect(pg.locator("#task-selbar")).to_be_hidden()
-    assert pg.url.endswith("/tasks?view=open&group=none")
     assert selected(pg) == []
     # The mode's history entry goes with it: back is back to the page before.
     wait_until(pg, lambda: pg.evaluate("history.state?.tasksSelect === undefined"))
+    # On another tab the address has that one, on the entry the mode was entered from too.
+    expect(pg).to_have_url(re.compile(r"/tasks\?view=(?!open)[0-9a-z]{4,7}&group=none$" if how == "tab" else r"/tasks\?view=open&group=none$"))
 
 
 def test_desktop_click_selects_does_not_edit(page, wiki):

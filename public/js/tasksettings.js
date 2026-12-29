@@ -324,10 +324,9 @@ export function initTaskSettings(app) {
           some(ofPage) ? { page, index, was: raw, set: ofPage } : null);
       }
       if (!message) {
-        // The new defaults count from now: what this tab remembered goes.
-        app.forgetSession();
+        // The new defaults count from now, not what was chosen on the page.
         moveOn(was === asked ? dialog : null, 'The settings are saved: reload the page to see them.',
-          () => location.reload());
+          () => app.openAnew());
         return;
       }
     } catch (_) { message = 'The settings couldn’t be saved.'; }

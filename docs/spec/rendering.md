@@ -1164,7 +1164,7 @@ The parts, each `initTask…(app)`, called by `initTasksInstance` for each task 
 | Part | Does |
 |---|---|
 | `taskdata` | the tasks read and written through `/api/tasks` with the Undo toast |
-| `taskview` | how the list is shown as the browser remembers it (folds, sort, Plan on or off) and a line's expansion |
+| `taskview` | how the list is shown (folds, sort, grouping), the address that holds it, and a line's expansion |
 | `taskorder` | the manual order and its sections |
 | `tasktabs` | the tabs and the filter field |
 | `taskchips` | tags typed as chips |

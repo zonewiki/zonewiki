@@ -278,7 +278,7 @@ Tests: `test_another_users_copies_go_and_a_visitor_keeps_none` in `tests/test_ed
 
 #### What the browser keeps of what was seen
 
-Beside the copies, the scripts keep in `localStorage` and `sessionStorage` where one was: the page presented, the lists shown, what is folded, the tab, sort and grouping of a task list, the trail of pages, the place on a page.
+Beside the copies, the scripts keep in `localStorage` and `sessionStorage` where one was: the page presented, the lists shown, what is folded, the trail of pages, the place on a page.
 Their keys name pages, lists and tags, so all of it goes with its user (`forgetSeen` in `js/editcopy.js`): every key that starts with `zone`, as each of Zonewiki's must, but the ones named there as staying, so a key added later goes unless someone decides otherwise.
 What stays: the search dialog's sort (`zone-search-sort`), which names nothing, and the marks `zone-copy-signedout|<user>` (above).
 

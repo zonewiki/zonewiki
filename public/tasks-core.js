@@ -410,15 +410,17 @@ function viewNamed(word) {
 // The filter tab a link's ?view=<name> names, of the tabs' names in order:
 // its index, -1 none. `_` stands for a space, a run of them for one, the
 // case doesn't count (OpenedTab in go/internal/tasksyntax/tasksyntax.go).
+// Where none has the name, the tab whose mark (tabMark) it is.
 function tabNamed(names, word) {
-  const key = n => String(n).replace(/[_\s]+/g, ' ').trim().toLowerCase();
+  const key = n => String(n ?? '').replace(/[_\s]+/g, ' ').trim().toLowerCase();
   const w = key(word);
-  return w ? names.findIndex(n => key(n) === w) : -1;
+  const i = w ? names.findIndex(n => key(n) === w) : -1;
+  return i < 0 && w ? names.findIndex(n => tabMark(n) === w) : i;
 }
 
 // tabMark: a mark of a tab's name (FNV-1a of it in lower case, base 36), '' for
-// none: what the browser tab remembers of a filter tab (the tab shown, its
-// grouping and sort) in sessionStorage instead of its name or its place in the set.
+// none: what the Tasks page's address has for a filter tab instead of its name,
+// which a copied link or the browser's history would show, or its place in the set.
 function tabMark(name) {
   if (name == null) return '';
   let h = 0x811c9dc5;

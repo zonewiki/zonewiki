@@ -1432,7 +1432,6 @@ def test_today_is_open_with_a_filter_and_groups_as_open_does(alice):
     expect(cut.locator("[aria-pressed='true']")).to_have_text(["By person"])
     expect(heads).to_have_text(["Unassigned", "You", "@bob"])
     # A link says it too.
-    alice.evaluate("sessionStorage.clear()")
     alice.goto("/tasks?list=team&view=today&group=person")
     expect(active).to_have_text(["Today"])
     expect(heads).to_have_text(["Unassigned", "You", "@bob"])

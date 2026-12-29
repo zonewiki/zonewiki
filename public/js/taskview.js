@@ -1,7 +1,8 @@
-// How a task app shows its list (tasks.js initTasksInstance), as this browser
-// remembers it per list and tab: the Plan board's folded sections, the sort of
-// Open and Plan, Open as the board or as one list; and a line's expansion. What it uses of the app comes in
-// app (its state in app.st).
+// How a task app shows its list (tasks.js initTasksInstance): the Plan
+// board's folded sections, as this browser remembers them per list; the sort
+// of Open and Plan, Open as the board or as one list, and the address that
+// holds both with the tab shown; and a line's expansion. What it uses of the
+// app comes in app (its state in app.st).
 
 import TasksCore from '../tasks-core.js';
 import { todayStr } from './taskutil.js';
@@ -55,23 +56,21 @@ function unfoldFor(id) {
 // Open and Today sorted by deadline or by creation (the Order menu; o
 // cycles it) instead of the manual order (TasksCore.SORTS), as a list or
 // grouped. Nothing reorders in them: ordering is done back in the manual
-// order. Each tab's sort is remembered for this browser tab only
-// (sessionStorage), as the grouping and the active tab are: a sort answers a
-// passing question, and a fresh load is back in the manual order, which is
+// order. Each tab's sort is its own while the page is open, and the shown
+// tab's is in the address (keepAddress): a sort answers a passing question,
+// and a page opened anew is back in the manual order, which is
 // the one that is dragged in. The dropdown's first entry says which manual
 // order the tab shows (My order in My tasks), on the tab one lands on too.
 const SORT_MODES = ['manual', 'due', 'created'];
 const SORT_TITLES = { manual: 'the manual order', due: 'by deadline', created: 'newest first' };
-const sortKey = () => 'zone-tasks-sort:' + app.sourceKey;
-let sortModes = {};   // sortTab() → 'manual' | 'due' | 'created'; missing: the tab's own
-try { sortModes = JSON.parse(sessionStorage.getItem(sortKey())) || {}; } catch (_) {}
+const sorted = new Map();   // sortTab() → 'manual' | 'due' | 'created'; missing: the tab's own
 // The shown tab's sort, when not the manual order. A filter tab's is its
-// own ('tab:<mark>', by its name as its grouping is: groupKey), however it
-// is drawn, and starts as the tab says (its sort): Open sorted by deadline
+// own, however it is drawn, and starts as the tab says (its sort); Open has
+// one for its list and one for its board: Open sorted by deadline
 // leaves Today, which is worked top to bottom, in its order.
 const sorts = () => st.activeView === 'open' || st.activeView === 'plan';
-const sortTab = () => st.tab ? `tab:${TasksCore.tabMark(st.tab.name)}` : st.activeView;
-const sortOf = () => sortModes[sortTab()] ?? st.tab?.sort;
+const sortTab = () => st.tab || st.activeView;
+const sortOf = () => sorted.get(sortTab()) ?? st.tab?.sort;
 const activeSort = () => sorts() && SORTS[sortOf()] ? sortOf() : null;
 function applySort() {
   if (!app.sortSel) return;
@@ -85,8 +84,8 @@ function applySort() {
 function setSort(mode) {
   if (!sorts()) return;
   // Manual where the tab sorts by itself is said, so it isn't the tab's sort again.
-  if (SORTS[mode] || SORTS[st.tab?.sort]) sortModes[sortTab()] = mode; else delete sortModes[sortTab()];
-  try { sessionStorage.setItem(sortKey(), JSON.stringify(sortModes)); } catch (_) {}
+  if (SORTS[mode] || SORTS[st.tab?.sort]) sorted.set(sortTab(), mode); else sorted.delete(sortTab());
+  keepAddress();
   applySort();
   app.render();
 }
@@ -106,20 +105,11 @@ app.sortSel?.addEventListener('change', () => setSort(app.sortSel.value));
 // sets what it stands for. Plan was a tab of its own until 2026-10 and a
 // switch until 2026-11, and view=plan named the board). The Open tab
 // opens what group= says (the settings dialog's "The Open tab shows"; Plan
-// without it); a choice made here is remembered for this browser tab only
-// (sessionStorage), as the active tab is, so a fresh load is back at the
-// default.
+// without it); a choice made here is the tab's while the page is open, and
+// the shown tab's is in the address (keepAddress).
 const isOpenTab = view => view === 'open' || view === 'plan';
-// A tab's choice is remembered for itself: each filter tab's and Open's,
-// a filter tab's by the mark of its name (TasksCore.tabMark), as the tab
-// shown is, never its place: a set saved elsewhere that puts another tab
-// there doesn't hand it this one's grouping.
-const groupKey = (tab = st.tab) => 'zone-tasks-group:' + app.sourceKey + (tab ? `|tab:${TasksCore.tabMark(tab.name)}` : '');
+const groups = new Map();   // a filter tab, null for Open → its grouping, once shown or asked for
 const initGroup = app.appEl?.dataset.initGroup || '';   // [[tasks: group=none|day|person|list]]
-// What the session remembers, by the control's names ('days' and 'list'
-// are from when it was the Plan switch).
-const STORED = { list: 'none', days: 'day', person: 'person', lists: 'list' };
-const storedAs = group => Object.keys(STORED).find(k => STORED[k] === group);
 // The choices this view offers: Flat always, Plan (by day) but on a filter
 // tab of one day (Today's: every task is today's); By person where tasks have assignees
 // (in a team, not in My tasks, a list of the user's own or their Inbox,
@@ -132,32 +122,21 @@ function groupsOffered(tab = st.tab) {
     ...document.body.dataset.team === '1' && !own ? ['person'] : [],
     ...(several && app.listSet.size ? ['list'] : [])];
 }
-// The grouping a tab opens with: what this browser tab chose there, else
+// The grouping a tab opens with: what was chosen there, else
 // a filter tab's own, else the view's (group=) on the tab the page opened
 // on (st.openedOn: tasks.js) and one list on another; Open's the view's,
 // else Plan; one the tab doesn't offer is Plan on Open and one list on a
 // filter tab.
 function defaultGroup(tab = null) {
-  let stored = null;
-  try { stored = sessionStorage.getItem(groupKey(tab)); } catch (_) {}
-  const group = STORED[stored] || (tab ? tab.group || (tab === st.openedOn && initGroup) || 'none' : initGroup || 'day');
+  const group = groups.get(tab) || (tab ? tab.group || (tab === st.openedOn && initGroup) || 'none' : initGroup || 'day');
   return groupsOffered(tab).includes(group) ? group : tab ? 'none' : 'day';
 }
 const viewOf = group => group === 'none' ? 'open' : 'plan';
 // What the board's sections stand for; set whenever a tab is shown grouped.
 st.cut = 'day';
-// openView: the view the Open tab opens with, without opening it.
-const openView = () => viewOf(defaultGroup());
-function openGroup() {
-  const group = defaultGroup();
-  if (group !== 'none') st.cut = group;
-  return viewOf(group);
-}
-// filterTabView: how filter tab draws its tasks (and the board's sections
-// with it): its own choice, a link's ?view=<name>&group=, the tab's group,
-// else one list.
-function filterTabView(tab, group = defaultGroup(tab)) {
-  if (!groupsOffered(tab).includes(group)) group = 'none';
+// viewFor: how a tab (null: Open) draws its tasks, the board's sections set with it.
+function viewFor(tab) {
+  const group = defaultGroup(tab);
   if (group !== 'none') st.cut = group;
   return viewOf(group);
 }
@@ -178,7 +157,6 @@ function applyGroup() {
 }
 function setGroup(group) {
   if (!isOpenTab(st.activeView) || !groupsOffered().includes(group)) return;
-  try { sessionStorage.setItem(groupKey(), storedAs(group)); } catch (_) {}
   if (group !== 'none') st.cut = group;
   app.switchTab(viewOf(group), true);
 }
@@ -192,16 +170,51 @@ app.cutEl?.addEventListener('click', e => {
   const btn = e.target.closest('[data-group]');
   if (btn) setGroup(btn.dataset.group);
 });
-// The page opened on the Open tab's board (the embed's view, with its
-// group=; a reload): its sections are what group= or this browser tab says.
-// A link says by what (?view=open&group=person), where the view offers it.
-function initCut(byLink, linkGroup = '') {
-  const group = byLink ? (groupsOffered(null).includes(linkGroup) ? linkGroup : 'day') : defaultGroup();
-  st.cut = group === 'none' ? 'day' : group;
-}
 // The view a tab opens: Open its remembered grouping; a filter tab is asked
 // for as 'tab:<i>' (switchTab). A click on the tab shown changes nothing.
-const tabView = tab => tab !== 'open' ? tab : !st.tab && isOpenTab(st.activeView) ? st.activeView : openGroup();
+const tabView = tab => tab !== 'open' ? tab : !st.tab && isOpenTab(st.activeView) ? st.activeView : viewFor(null);
+
+// ── The address ──
+// On the Tasks page the address holds the tab shown (view=), its grouping
+// (group=) and its sort (order=), and in Closed the tab it was opened from
+// (back=), so a reload, Back and a copied link open the same. A filter tab
+// is there by the mark of its name (TasksCore.tabMark), never the name,
+// which its owner alone may know. The rest of the address stays as written.
+// A list on a wiki page writes nothing there.
+const markOf = tab => tab ? TasksCore.tabMark(tab.name) : 'open';
+function addressWith(words) {
+  const rest = location.search.slice(1).split('&').filter(p => p && !/^(view|group|order|back)(=|$)/.test(p));
+  const ours = Object.entries(words).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`);
+  const query = [...rest, ...ours].join('&');
+  return location.pathname + (query && `?${query}`) + location.hash;
+}
+let moved = false;
+// chosen: by the user, not by the link the page opened from; the entry then
+// says so (tasksMoved), and a reload doesn't select the link's task again.
+function keepAddress(chosen = true) {
+  const closed = st.activeView === 'closed';
+  if (!closed) groups.set(st.tab, st.activeView === 'plan' ? st.cut : 'none');
+  if (app.headless || location.pathname !== '/tasks') return;
+  moved ||= chosen;
+  const group = defaultGroup(st.tab), tab = markOf(st.tab);
+  const to = addressWith({ view: closed ? 'closed' : tab, group, order: sorted.get(st.tab || viewOf(group)), back: closed && tab });
+  // (A browser refuses too many in a row: the tab changes all the same.)
+  try { history.replaceState(moved ? { ...history.state, tasksMoved: true } : history.state, '', to); } catch (_) {}
+}
+// Back within the page (out of selection mode, js/taskselect.js) is at an
+// entry from before the tab was chosen.
+window.addEventListener('popstate', () => { if (moved) keepAddress(); });
+// What an address asks of the tab it names (null: Open).
+function askedOf(tab, group, order) {
+  if (['none', 'day', 'person', 'list'].includes(group)) groups.set(tab, group);
+  if (SORT_MODES.includes(order)) sorted.set(tab || viewOf(defaultGroup()), order);
+}
+// The page again after its settings or tabs were saved, as they are now: on
+// the tab called name ('open': Open, whatever its name), else as it opens.
+function openAnew(name = '') {
+  const to = addressWith({ view: name && markOf(name === 'open' ? null : { name: name.trim() }) });
+  if (to === location.pathname + location.search + location.hash) location.reload(); else location.replace(to);
+}
 
 // Every task is one line (title, then tags, markers and dates; notes and
 // comments hidden). One task at a time is expanded: the selected one (a
@@ -297,5 +310,5 @@ function finishCollapse(now = false) {
   }
 }
 
-return { foldId, toggleFold, unfoldFor, SORT_TITLES, activeSort, applySort, cycleSort, isOpenTab, sortKey, groupKey, applyGroup, setGroup, cycleGroup, initCut, tabView, openView, filterTabView, collapseAll, setExpanded, toggleDetails, expandSelected };
+return { foldId, toggleFold, unfoldFor, SORT_TITLES, activeSort, applySort, cycleSort, isOpenTab, applyGroup, setGroup, cycleGroup, tabView, viewFor, keepAddress, askedOf, openAnew, collapseAll, setExpanded, toggleDetails, expandSelected };
 }

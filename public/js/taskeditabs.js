@@ -8,8 +8,7 @@
 // set as a save's was_tabs wants it (data-tabs-mine, -inbox, -shared, -own). A change sends
 // the whole set (TasksCore.tabsAfter) to POST
 // /api/tasks/settings, which checks it: offering is no check. After a save
-// the page loads again and forgets what this browser tab chose
-// (forgetSession), so no tab index outlives its set.
+// the page loads again without what was chosen on it (openAnew in js/taskview.js).
 // Add a tab… in the ⋯ menu adds one from presets (Today, Tomorrow, Next 7
 // days); a new tab asks who it is for (Just me /
 // Everyone) where both sets may be saved, Just me at first.
@@ -129,12 +128,7 @@ closeOnBackdropClick(dialog);
 // none: as the view opens). With another dialog open by then than the one
 // asker saved from, words say it instead, and that one can save too (false).
 function reload(view, asker, words) {
-  app.forgetSession();
-  const url = new URL(location.href);
-  if (view) url.searchParams.set('view', view.trim().replace(/\s+/g, '_'));
-  else url.searchParams.delete('view');
-  const go = () => { if (url.href === location.href) location.reload(); else location.assign(url); };
-  const goes = moveOn(onSave === asker ? dialog : null, words, go);
+  const goes = moveOn(onSave === asker ? dialog : null, words, () => app.openAnew(view));
   if (!goes) saving = false;
   return goes;
 }
@@ -256,7 +250,7 @@ function runTab(t, action) {
   } else if (action === 'edit') {
     editTab(t);
   } else if (action === 'left' || action === 'right') {
-    notify(save(t.set, tabsAfter('move', set(), { name: t.name, by: action === 'left' ? -1 : 1 }), t.name));
+    notify(save(t.set, tabsAfter('move', set(), { name: t.name, by: action === 'left' ? -1 : 1 }), t.open ? 'open' : t.name));
   } else if (action === 'delete') {
     notify(save(t.set, tabsAfter('delete', set(), { name: t.name }), ''));
   }

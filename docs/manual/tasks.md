@@ -105,6 +105,8 @@ Empty, a tab says what it covers ("Nothing planned up to tomorrow").
 A list opens on the tab its **Opens on** setting names ([Pins and list settings](#pins-and-list-settings)), else on its leftmost tab.
 **My tasks** opens on **Today** at first.
 A link can open a tab by its name: `/tasks?list=mine&view=next_2_days` opens a tab you saved as **Next 2 days**.
+The address of the Tasks page holds the tab you are on, its grouping and its order: a reload or a bookmark opens the same.
+It has a code in place of a tab's name, so a link you copy doesn't tell the name.
 `Tab` and `Shift+Tab` switch tabs.
 Tabs that don't fit beside the buttons go under **More ▾** at the end of the line, the last ones first.
 On a phone the row of tabs scrolls sideways instead, and fades at the edge where it goes on.
@@ -159,7 +161,7 @@ The control next to the tabs (or `d`) picks how the tasks are grouped:
 On every tab the **Order** menu (or `o`) sorts by **Manual**, **Due date** or **Created**; a tab saved with an order opens in it.
 Only Manual can be reordered by dragging.
 In the manual order the menu is only an icon; while a tab is sorted it is shaded and says by what, and its first entry, **Manual**, goes back.
-A sort lasts while the browser tab is open.
+A sort lasts while the page is open, and on the Tasks page through a reload too.
 
 The manual order is shared: where you drag a task, it moves for everyone who sees it.
 Views of several spaces, such as **All tasks**, show the tasks space by space, and you drag a task only among its own space's tasks.
