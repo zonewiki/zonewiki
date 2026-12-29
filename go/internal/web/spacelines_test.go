@@ -252,7 +252,7 @@ func TestUpToTenSpacesEachHaveALine(t *testing.T) {
 				t.Errorf("%d and %d: the menu %s has %v, want %v", c.private, c.made, m[1], items, want)
 			}
 			var rows, wantRows []string // / the line between the halves
-			for _, row := range regexp.MustCompile(`<hr|data-space="([^"]*)"`).FindAllStringSubmatch(m[0], -1) {
+			for _, row := range regexp.MustCompile(`<hr|data-pin="([^"]*)"`).FindAllStringSubmatch(m[0], -1) {
 				rows = append(rows, cmp.Or(row[1], "/"))
 			}
 			if m[1] == "pins" {

@@ -127,7 +127,7 @@ func TestPinningASpaceAnswersWithItsLines(t *testing.T) {
 		if len(answer) != 3 || !slices.Equal(answer, drawn) {
 			t.Errorf("%+v: the answer has\n%s\nthe page\n%s", c, answer, drawn)
 		}
-		rows := regexp.MustCompile(`aria-checked="(\w+)" data-space="([^"]*)"><svg class="ic" data-ic="(\w+)"[^>]*?(?: aria-label="Private")?>`)
+		rows := regexp.MustCompile(`aria-checked="(\w+)" data-pin="([^"]*)"><svg class="ic" data-ic="(\w+)"[^>]*?(?: aria-label="Private")?>`)
 		if told := rows.FindAllString(html.UnescapeString(w.Body.String()), -1); len(told) == 0 || !slices.Equal(slices.Sorted(slices.Values(told)), slices.Sorted(slices.Values(rows.FindAllString(page, -1)))) {
 			t.Errorf("%+v: the answer's rows are\n%q\nnot the page's", c, told)
 		}

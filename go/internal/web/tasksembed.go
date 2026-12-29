@@ -1177,57 +1177,56 @@ type TasksMore struct {
 // moreFilterFrom: how many lists More holds before it has a filter field.
 const moreFilterFrom = 8
 
-// taskMore: More for a page whose view is place (a TaskPlace's key, "all",
-// or "" for none); nil when the wiki has no list to switch between, and so
-// no switcher.
-//
-//zone:complex 18
-func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
-	lists := sv.wk.Tasks.TaskListsFor(rq)
-	if len(lists) == 0 {
-		return nil
-	}
+// listPlaces: every list the user sees as a place of the switcher, without
+// counts, Pinned as they pinned it: the main space's first, then the others by
+// space and name, as their labels read (listLabel). More has those that aren't
+// pinned, Pin lists them all.
+func (sv *Server) listPlaces(rq *shared.Req) []TaskPlace {
 	isPinned := map[string]bool{}
 	for _, l := range sv.wk.Tasks.PinnedListsFor(rq) {
 		isPinned[l.Ref] = true
 	}
-	more, user := &TasksMore{Label: "More"}, rq.Who()
-	places := map[string]TaskPlace{} // by the list's ref, each worked out once
-	rest := make([]wiki.ListInfo, 0, len(lists))
+	lists := sv.wk.Tasks.TaskListsFor(rq)
+	places := make([]TaskPlace, 0, len(lists))
 	for _, l := range lists {
-		if !isPinned[l.Ref] {
-			rest = append(rest, l)
-			places[l.Ref] = sv.listPlace(user, l)
-		}
+		p := sv.listPlace(rq.Who(), l)
+		p.Pinned = isPinned[l.Ref]
+		places = append(places, p)
 	}
-	// The main space's lists first, then the others by space and name, as
-	// their labels read (listLabel).
-	slices.SortFunc(rest, func(a, b wiki.ListInfo) int {
-		if c := cmp.Compare(btoi(!a.Owner.Shared()), btoi(!b.Owner.Shared())); c != 0 {
-			return c
-		}
-		if c := strings.Compare(strings.ToLower(places[a.Ref].Label), strings.ToLower(places[b.Ref].Label)); c != 0 {
-			return c
-		}
-		return strings.Compare(a.Ref, b.Ref)
+	slices.SortFunc(places, func(a, b TaskPlace) int {
+		return cmp.Or(cmp.Compare(btoi(a.Private || a.Group != ""), btoi(b.Private || b.Group != "")),
+			strings.Compare(strings.ToLower(a.Label), strings.ToLower(b.Label)), strings.Compare(a.Key, b.Key))
 	})
-	// Which of them are the user's.
+	return places
+}
+
+// taskMore: More for a page whose view is place (a TaskPlace's key, "all",
+// or "" for none), of all the lists the user sees (listPlaces); nil when there
+// is none to switch between, and so no switcher.
+func (sv *Server) taskMore(rq *shared.Req, all []TaskPlace, place string) *TasksMore {
+	if len(all) == 0 {
+		return nil
+	}
+	more, user := &TasksMore{Label: "More"}, rq.Who()
+	// Which of them are the user's, by the place's key.
 	var has map[string]bool
 	if sv.wk.Access.PrivateFolder(user) != "" {
 		has = map[string]bool{}
 		for _, t := range sv.wk.Tasks.OpenTasksFor(rq) {
 			if !t.Owner.Personal() && t.Assignee == user.Name {
-				has[tasksyntax.TaskListRef(t, lists)] = true
+				has["list:"+tasksyntax.TaskListRef(t, sv.wk.Tasks.TaskListsFor(rq))] = true
 			}
 		}
 	}
-	for _, l := range rest {
-		p := places[l.Ref]
+	for _, p := range all {
+		if p.Pinned {
+			continue
+		}
 		p.Current = place == p.Key
 		if p.Current {
 			more.Label, more.Current = p.Label, true
 		}
-		if has == nil || l.Private() || l.Group() != "" || has[l.Ref] {
+		if has == nil || p.Private || p.Group != "" || has[p.Key] {
 			more.Lists = append(more.Lists, p)
 		} else {
 			more.Others = append(more.Others, p)

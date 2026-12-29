@@ -349,7 +349,10 @@ A task that is new to you (one just given to you, one you just made) is on top t
 
 ### Pins and list settings
 
-A pin only makes a list a pill: **Pin** and **Unpin** are in the list's ⋯ menu, and you drag pills to reorder them.
+A pin only makes a list a pill, or a line in the sidebar; drag them to reorder them.
+To pin lists on a wide screen, point at the heading **Tasks** in the sidebar and click the pin at its right end (on a touch screen it is always there).
+It opens all your lists: click one to pin it, click it again to take the pin off.
+**Pin** and **Unpin** are in a list's ⋯ menu too, also on a phone.
 Pins are your own: a list you make is pinned for you, and a list someone else made is under **More** until you pin it.
 
 **List settings…**, first in the ⋯ menu, sets how a list behaves for everyone who looks at it:

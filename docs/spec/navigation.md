@@ -283,7 +283,7 @@ Your other lists and all tasks are one click from there, in the task app's **lis
 
 **On every view but `/tasks` the section Tasks has My tasks with its due count, and under it the view the Tasks link goes back to** (The Tasks link), where that is another: the Inbox, a list or All tasks, without a number (`tasksLine` in `go/internal/web/sidebar.go`, `nav_tasks` in `templates/partials/sidebar.html`).
 A viewer, and everyone in a wiki without lists, has All tasks in My tasks' place, with the count.
-On `/tasks` the section has the lists (The lists in the sidebar in `docs/spec/tasks.md`), in sharing mode too.
+On `/tasks` the section has the lists (The lists in the sidebar in `docs/spec/tasks.md`), in sharing mode too. At its heading's right end is the pin that opens **Pin lists** (Pins, there; not in sharing mode), which looks and opens as the one at Spaces does (The Spaces line).
 The Tasks link itself (`.module-link[data-module="tasks"]`) is the strip's icon, and what **g t** follows; where the sidebar shows its names these lines stand for it.
 
 ### The user menu

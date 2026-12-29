@@ -31,6 +31,15 @@
     open brings these (js/listsrow.js). */}}
 {{define "nav_lists"}}{{if .More}}{{template "lists_rail" .}}{{else}}{{template "nav_tasks" .}}{{end}}{{end}}
 
+{{- /* At the heading Tasks, the pin that opens Pin lists, and that list: every
+    list the user sees, those of the main space first, pinned or not, called as
+    on its line. Hidden without a list, and without scripts: no page but this
+    one lists them (js/listsrow.js shows it). */}}
+{{define "lists_pin"}}{{if .MayPin}}
+<button type="button" class="nav-pin" aria-haspopup="menu" aria-expanded="false" aria-label="Pin lists to the sidebar" title="Pin lists to the sidebar" hidden>{{template "icon_pin"}}</button>{{end}}{{end}}
+{{define "lists_pin_menu"}}{{if .MayPin}}
+{{template "pin_menu" (dict "of" "pin-lists" "what" "list" "lists" .Lists)}}{{end}}{{end}}
+
 {{- /* The lists as lines: the views (My tasks, the Inbox, All tasks), the
     pins in their order, then under More lists every list More holds (Lists;
     Your lists and Other lists when there are both): open when the page shows
@@ -42,7 +51,7 @@
     up and down by who may pin (data-reorder), and among many lists a
     field finds one (js/listsrow.js). */}}
 {{define "lists_rail"}}
-{{- with .More}}<nav class="lists-rail" aria-label="Task lists"{{if and $.Menu $.Write}} data-reorder{{end}}>
+{{- with .More}}<nav class="lists-rail" aria-label="Task lists"{{if $.MayPin}} data-reorder{{end}}>
 <div class="lists-rail-group lists-rail-places">
 {{- range $.Places}}{{if not .Pinned}}<a href="{{.Href}}" class="lists-rail-item lists-rail-place" data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}"{{if .Current}} aria-current="page"{{end}}><span class="lists-rail-name">{{.Label}}</span>{{template "module_counts" .Counts}}</a>{{end}}{{end}}
 <a href="/tasks" class="lists-rail-item lists-rail-all" title="Every task you see, in whatever list"{{if .All}} aria-current="page"{{end}}><span class="lists-rail-name">All tasks</span></a></div>

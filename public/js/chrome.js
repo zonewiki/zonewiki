@@ -433,7 +433,8 @@ if (tasksLinks.length) {
 // (the sidebar's foot, a phone's top right) opens one for whoever is signed in (.module-menu: Settings, Help,
 // who is signed in, Sign out). The others are of spaces (.spaces-menu), opened
 // by a link that without JavaScript goes to their page: the pin at the heading
-// Spaces opens the list that pins them (/spaces); on the strip, which has no
+// Spaces opens the list that pins them (/spaces), the one at Tasks, a button,
+// the task lists' (js/listsrow.js); on the strip, which has no
 // heading, Spaces opens the made ones (/spaces too, where a phone's tab goes)
 // and Private, as the tab does, the private ones (/private), each space a link
 // to its home. A menu with a find field (the pins', the others' with many)
@@ -447,10 +448,10 @@ function popoverMenu(menu, backdrop, buttons, opens = () => true) {
   if (!menu || !backdrop || !buttons.length) return;
   const { open, close, toggle } = buttonMenu(menu, backdrop, { left: true });
   const find = menu.querySelector('input[type="search"]');
-  const spaces = [...menu.querySelectorAll('[role^="menuitem"]:not(.spaces-menu-manage)')];
+  const choices = () => [...menu.querySelectorAll('[role^="menuitem"]:not(.spaces-menu-manage)')];   // a list made meanwhile is one
   const line = menu.querySelector('.spaces-menu > .task-menu-sep');
   const filter = () => {
-    const q = find.value.trim().toLowerCase();
+    const q = find.value.trim().toLowerCase().replace(/^#/, ''), spaces = choices();
     spaces.forEach(a => { a.hidden = !a.textContent.toLowerCase().includes(q); });
     if (!line) return;
     const left = spaces.filter(a => !a.hidden).map(a => !!(line.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING));
@@ -459,7 +460,7 @@ function popoverMenu(menu, backdrop, buttons, opens = () => true) {
   const emptyFind = () => { if (find) { find.value = ''; filter(); } };
   find?.addEventListener('input', filter);
   find?.addEventListener('keydown', e => {
-    const first = spaces.find(a => !a.hidden);
+    const first = choices().find(a => !a.hidden);
     if (e.key !== 'Enter' || find.value.trim() === '' || !first) return;
     e.preventDefault();
     if (first.matches('.spaces-menu-pin')) first.focus(); else first.click();
@@ -486,7 +487,8 @@ popoverMenu(document.querySelector('.module-menu:not(.spaces-menu)'),
   document.querySelector('.module-menu-backdrop:not(.spaces-menu-backdrop)'), document.querySelectorAll('.module-menu-btn'));
 document.querySelectorAll('.spaces-menu').forEach(menu => {
   const key = menu.dataset.module;
-  const lines = [...document.querySelectorAll({ pins: '.nav-pin', private: '.module-link[data-module="private"]',
+  const lines = [...document.querySelectorAll({ pins: '.nav-section[data-section="spaces"] > .nav-pin', 'pin-lists': '.nav-section[data-section="tasks"] > .nav-pin',
+    private: '.module-link[data-module="private"]',
     spaces: '.module-switch .module-link[data-module="spaces"]' }[key])];
   // Beside the private spaces' own lines Private is the link to the personal
   // one; on the strip, which hides them, it opens the menu, as a phone's tab.
@@ -503,39 +505,57 @@ document.querySelectorAll('.spaces-menu').forEach(menu => {
   popoverMenu(menu, document.querySelector(`.spaces-menu-backdrop[data-module="${key}"]`), lines, opens);
 });
 
-// ── Pinned spaces ────────────────────────────────────────────────────────────
-// A row of Pin spaces pins its space to the sidebar, or unpins it (POST
-// /api/pin-space). The answer is the section's lines as the server draws them,
-// which take the place of those there, and the list, by which every row says
-// whether its space is pinned: also one pinned in another tab, or by a press
-// whose answer was lost. The presses go one after another, so the last answer
-// has them all, and each turns what the row says once the ones before it are answered; one without an answer in
-// 20 seconds holds up no more. An answer without the lines isn't the route's
-// (a proxy's sign-in page): not saved.
-let pinning = Promise.resolve();
-async function pinSpace(row) {
-  const pin = row.getAttribute('aria-checked') !== 'true';
-  const body = new URLSearchParams({ space: row.dataset.space, pin: pin ? '1' : '0', at: location.pathname });
-  let why = '';
-  try {
-    const res = await sendWrite('/api/pin-space', { body, signal: AbortSignal.timeout(20000) });
-    const drawn = res.ok && new DOMParser().parseFromString(await res.clone().text(), 'text/html');
-    if (drawn && drawn.querySelector('.nav-spaces')) {
-      for (const now of drawn.querySelectorAll('.spaces-menu-pin')) {
-        document.querySelector(`.spaces-menu-pin[data-space="${CSS.escape(now.dataset.space)}"]`)?.setAttribute('aria-checked', now.getAttribute('aria-checked'));
+// ── Pinned spaces and lists ──────────────────────────────────────────────────
+// A row of Pin spaces, or of Pin lists on the Tasks page (js/listsrow.js), pins
+// what it names to the sidebar, or unpins it: write(key, pin, signal) does it
+// (key: the row's data-pin; pin: '1' or '0') and gives what the server draws
+// after it, or its answer where that is none (not saved), or what to say.
+// By what is drawn every row says whether it is pinned: also one pinned in another tab, or by a
+// press whose answer was lost. The presses go one after another, so the last
+// answer has them all, and each turns what the row says once the ones before it
+// are answered; one without an answer in 20 seconds holds up no more.
+/** @param {HTMLElement|null} menu
+ *  @param {(key: string, pin: string, signal: AbortSignal) => Promise<ParentNode|Response|string>} write */
+export function rowsPin(menu, write) {
+  if (!menu) return;
+  let pinning = Promise.resolve();
+  const press = async row => {
+    const pin = row.getAttribute('aria-checked') !== 'true';
+    let why = '';
+    try {
+      const drawn = await write(row.dataset.pin, pin ? '1' : '0', AbortSignal.timeout(20000));
+      if (typeof drawn === 'string') why = drawn;
+      else if (drawn instanceof Response) why = await whyNot(drawn, 'Pin not saved');
+      else {
+        for (const now of drawn.querySelectorAll(`.spaces-menu[data-module="${menu.dataset.module}"] .spaces-menu-pin`)) {
+          menu.querySelector(`.spaces-menu-pin[data-pin="${CSS.escape(now.dataset.pin)}"]`)?.setAttribute('aria-checked', now.getAttribute('aria-checked'));
+        }
+        if (row.getAttribute('aria-checked') !== String(pin)) why = 'Pin not saved';
       }
-      for (const part of ['.nav-spaces[data-of="private"]', '.nav-sep', '.nav-spaces[data-of="spaces"]']) {
-        const was = document.querySelector(`.nav-section[data-section="spaces"] > ${part}`), now = drawn.querySelector(part);
-        if (!was || !now) continue;
-        was.replaceChildren(...now.childNodes);
-        was.hidden = now.hidden;
-      }
-    } else why = await whyNot(res, 'Pin not saved');
-  } catch (_) { why = 'Pin not saved: no answer from Zonewiki'; }
-  if (why) showToast(why);
-}
-document.querySelectorAll('.spaces-menu-pin').forEach(row => {
-  row.addEventListener('click', () => { pinning = pinning.then(() => pinSpace(row)); });
+    } catch (_) { why = 'Pin not saved: no answer from Zonewiki'; }
+    if (why) showToast(why);
+  };
+  const rowOf = e => e.target.closest('.spaces-menu-pin');
+  menu.addEventListener('click', e => {
+    const row = rowOf(e);
+    if (row) pinning = pinning.then(() => press(row));
+  });
   // Enter held, in the find field too, which hands on the focus, pins once at most.
-  row.addEventListener('keydown', e => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); });
+  menu.addEventListener('keydown', e => { if (e.key === 'Enter' && e.repeat && rowOf(e)) e.preventDefault(); });
+}
+
+// A space's pin (POST /api/pin-space): the answer is the section's lines as the
+// server draws them, which take the place of those there, and the list. One
+// without the lines isn't the route's (a proxy's sign-in page): not saved.
+rowsPin(document.querySelector('.spaces-menu[data-module="pins"]'), async (space, pin, signal) => {
+  const res = await sendWrite('/api/pin-space', { body: new URLSearchParams({ space, pin, at: location.pathname }), signal });
+  const drawn = res.ok && new DOMParser().parseFromString(await res.clone().text(), 'text/html');
+  if (!drawn || !drawn.querySelector('.nav-spaces')) return res;
+  for (const part of ['.nav-spaces[data-of="private"]', '.nav-sep', '.nav-spaces[data-of="spaces"]']) {
+    const was = document.querySelector(`.nav-section[data-section="spaces"] > ${part}`), now = drawn.querySelector(part);
+    if (!was || !now) continue;
+    was.replaceChildren(...now.childNodes);
+    was.hidden = now.hidden;
+  }
+  return drawn;
 });

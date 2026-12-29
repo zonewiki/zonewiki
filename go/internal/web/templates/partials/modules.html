@@ -14,7 +14,7 @@
     and right after it: Tab from an open menu goes on to the page. */}}
 {{define "module_menus" -}}
 {{- with .Pins}}
-{{template "pin_menu" .}}
+{{template "pin_menu" (dict "of" "pins" "what" "space" "spaces" .)}}
 {{- end}}
 {{- with .Spaces}}{{if .Menu.Items}}
 {{template "space_menu" (dict "of" "spaces" "menu" .Menu)}}
@@ -29,30 +29,32 @@
 {{define "space_menu" -}}
 {{- $private := eq .of "private" -}}
 <div class="spaces-menu-backdrop module-menu-backdrop" data-module="{{.of}}" hidden></div><div class="spaces-menu module-menu page-menu" data-module="{{.of}}" role="menu" aria-label="{{.menu.Label}}" hidden>
-{{- if .menu.Many}}{{template "spaces_find"}}{{end -}}
+{{- if .menu.Many}}{{template "spaces_find" "space"}}{{end -}}
 {{- range .menu.Items}}<a href="{{.Value}}" role="menuitem"{{if .Default}} class="default-space" title="{{template "default_space_tip"}}"{{end}}>{{if $private}}{{template "sign_private"}}{{else}}{{template "sign_people"}}{{end}} {{.Label}}</a>{{end -}}
 {{- if not $private}}{{template "spaces_manage"}}{{end -}}
 </div>
 {{- end}}
 
-{{- /* The list Pin spaces (sidebar.go pinList): a row pins its space to the
-    sidebar or unpins it. A private one's says so: a made space can have its
-    name and title. */}}
+{{- /* The list a pin at a heading opens (of; what: "space" or "list"): a row
+    pins its space or list to the sidebar or unpins it. Pin spaces (spaces:
+    sidebar.go pinList) has two halves, a private one's row saying so, as a made
+    space can have its name and title; Pin lists (lists: TaskPlaces) calls each
+    as its line does, whose name says its space. */}}
 {{define "pin_menu" -}}
-<div class="spaces-menu-backdrop module-menu-backdrop" data-module="pins" hidden></div><div class="spaces-menu module-menu page-menu" data-module="pins" role="menu" aria-label="Pin spaces to the sidebar" hidden>
-{{- template "spaces_find"}}
-{{- range .Private}}{{template "pin_row" (dict "row" . "private" true)}}{{end -}}
+<div class="spaces-menu-backdrop module-menu-backdrop" data-module="{{.of}}" hidden></div><div class="spaces-menu module-menu page-menu" data-module="{{.of}}" role="menu" aria-label="Pin {{.what}}s to the sidebar" hidden>
+{{- template "spaces_find" .what}}
+{{- with .spaces}}
+{{- range .Private}}<button type="button" class="spaces-menu-pin" role="menuitemcheckbox" aria-checked="{{.Pinned}}" data-pin="{{.Value}}">{{template "sign_private" "Private"}} <span>{{.Label}}</span>{{template "icon_pin"}}</button>{{end -}}
 {{- if and .Private .Made}}<hr class="task-menu-sep">{{end -}}
-{{- range .Made}}{{template "pin_row" (dict "row" .)}}{{end -}}
+{{- range .Made}}<button type="button" class="spaces-menu-pin" role="menuitemcheckbox" aria-checked="{{.Pinned}}" data-pin="{{.Value}}">{{template "sign_people"}} <span>{{.Label}}</span>{{template "icon_pin"}}</button>{{end -}}
 {{- template "spaces_manage" -}}
-</div>
 {{- end}}
-{{define "pin_row" -}}
-<button type="button" class="spaces-menu-pin" role="menuitemcheckbox" aria-checked="{{.row.Pinned}}" data-space="{{.row.Value}}">{{if .private}}{{template "sign_private" "Private"}}{{else}}{{template "sign_people"}}{{end}} <span>{{.row.Label}}</span>{{template "icon_pin"}}</button>
+{{- range .lists}}<button type="button" class="spaces-menu-pin" role="menuitemcheckbox" aria-checked="{{.Pinned}}" data-pin="{{.Key}}">{{template "lists_rail_name" .}}{{template "icon_pin"}}</button>{{end -}}
+</div>
 {{- end}}
 
 {{define "spaces_find" -}}
-<input type="search" class="spaces-menu-filter" placeholder="Find a space…" aria-label="Find a space" autocomplete="off" spellcheck="false">
+<input type="search" class="spaces-menu-filter" placeholder="Find a {{.}}…" aria-label="Find a {{.}}" autocomplete="off" spellcheck="false">
 {{- end}}
 {{define "spaces_manage" -}}
 <a href="/spaces" role="menuitem" class="spaces-menu-manage">Manage spaces…</a>
@@ -139,7 +141,7 @@
 {{- with .Private}}{{template "nav_spaces" (dict "of" "private" "lines" .Lines)}}{{end}}
 {{template "nav_sep" .}}
 {{with .Spaces}}{{template "nav_spaces" (dict "of" "spaces" "lines" .Lines)}}{{end}}
-{{with .Pins}}{{template "pin_menu" .}}{{end}}
+{{with .Pins}}{{template "pin_menu" (dict "of" "pins" "what" "space" "spaces" .)}}{{end}}
 {{- end}}
 
 {{- /* The tabs of the phone's bar, one of each kind of line it has, each under

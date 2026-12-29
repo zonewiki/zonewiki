@@ -40,10 +40,26 @@ func sidebarLists(body string) (lists string, ok bool) {
 	return strings.Join(names, " · "), ok && strings.Count(line, "</a>") == 1 && strings.Count(body, `class="lists-rail"`) == strings.Count(under, `class="lists-rail"`)
 }
 
+var listPinRE = regexp.MustCompile(`aria-checked="(true|false)" data-pin="list:[^"]*"><span class="lists-rail-name">([^<]*)</span>`)
+
+// listPins: the rows of Pin lists on body, a pinned one's with a ^; "" where
+// the heading Tasks has no pin.
+func listPins(body string) string {
+	if !strings.Contains(body, "</button>\n"+`<button type="button" class="nav-pin" aria-haspopup="menu" aria-expanded="false" aria-label="Pin lists to the sidebar"`) {
+		return strings.Repeat("rows without a pin", strings.Count(body, `data-module="pin-lists"`))
+	}
+	var rows []string
+	for _, m := range listPinRE.FindAllStringSubmatch(body, -1) {
+		rows = append(rows, m[2]+map[string]string{"true": "^", "false": ""}[m[1]])
+	}
+	return strings.Join(rows, " · ")
+}
+
 // On /tasks the lists stand in the sidebar, under Tasks: those the reader
 // sees (alice reads and writes nothing, dana is in no space), no other's
 // private one, the same while sharing but for the Inbox, an
-// archived space's too; the pins to drag for who may pin. Every other view has My tasks, or All tasks, and
+// archived space's too; the pins to drag, and Pin lists with every list, for who
+// may pin. Every other view has My tasks, or All tasks, and
 // the view last shown.
 func TestTheSidebarHasTheTaskListsOnTheTasksPageAlone(t *testing.T) {
 	t.Parallel()
@@ -61,27 +77,30 @@ func TestTheSidebarHasTheTaskListsOnTheTasksPageAlone(t *testing.T) {
 	})
 	wk.Store.Settings().Users["alice"].Role = people.RoleViewer
 	wikitest.Set(t, &wk.Store.Cfg.Public, store.PublicView)
-	check := func(who, target, want string, drag bool) {
+	check := func(who, target, want, pins string) {
 		t.Helper()
 		body := do(who, "GET", target, nil).Body.String()
 		if got, ok := sidebarLists(body); got != want || !ok {
 			t.Errorf("%q, %s: %v %s\nwant %s", who, target, ok, got, want)
 		}
-		if got := strings.Contains(body, `<nav class="lists-rail" aria-label="Task lists" data-reorder>`); got != drag {
+		if got := strings.Contains(body, `<nav class="lists-rail" aria-label="Task lists" data-reorder>`); got != (pins != "") {
 			t.Errorf("%q, %s: pins to drag: %v", who, target, got)
 		}
+		if got := listPins(body); got != pins {
+			t.Errorf("%q, %s: Pin lists has %s\nwant %s", who, target, got, pins)
+		}
 	}
-	check("bob", "/tasks?list=team", "My tasks · Inbox* · All tasks · [team] · zeta / seeds+ · dev / plum+ · Private / diary* · hush", true)
-	check("bob, sharing", "/tasks", "My tasks · [All tasks] · team · zeta / seeds+ · dev / plum+ · Private / diary* · hush", false)
-	check("alice", "/tasks", "[All tasks] · zeta / seeds+ · hush · team", false)
-	check("dana", "/tasks?list=mine", "[My tasks] · Inbox* · All tasks · hush · team", true)
+	check("bob", "/tasks?list=team", "My tasks · Inbox* · All tasks · [team] · zeta / seeds+ · dev / plum+ · Private / diary* · hush", "hush · team^ · dev / plum · Private / diary · zeta / seeds^")
+	check("bob, sharing", "/tasks", "My tasks · [All tasks] · team · zeta / seeds+ · dev / plum+ · Private / diary* · hush", "")
+	check("alice", "/tasks", "[All tasks] · zeta / seeds+ · hush · team", "")
+	check("dana", "/tasks?list=mine", "[My tasks] · Inbox* · All tasks · hush · team", "hush · team")
 	gitDoorSpaceFile(t, wk, "dev", "title = Moonlit quince\narchived = yes\nmembers = bob:owns\n")
-	check("bob", "/tasks", "My tasks · Inbox* · [All tasks] · team · zeta / seeds+ · Moonlit quince / plum+ · Private / diary* · hush", true)
+	check("bob", "/tasks", "My tasks · Inbox* · [All tasks] · team · zeta / seeds+ · Moonlit quince / plum+ · Private / diary* · hush", "hush · team^ · Moonlit quince / plum · Private / diary · zeta / seeds^")
 	for _, who := range []string{"bob", "alice", "dana", ""} {
 		for _, target := range []string{"/page/main/p", "/changes", "/updates", "/notes", "/spaces", "/search"} {
 			body := do(who, "GET", target, nil).Body.String()
 			want := map[string]string{"bob": "My tasks", "alice": "All tasks", "dana": "My tasks"}[who]
-			if got, _ := sidebarLists(body); got != want || strings.Contains(body, "lists-rail-place") {
+			if got, _ := sidebarLists(body); got != want || strings.Contains(body, "lists-rail-place") || listPins(body) != "" {
 				t.Errorf("%q: %s has the task lists %q, want %q", who, target, got, want)
 			}
 		}

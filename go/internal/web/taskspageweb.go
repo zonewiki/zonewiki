@@ -162,11 +162,12 @@ func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *ta
 		shown = sv.appViewOf(rq, c.params, "", "")
 		tasksHTML = sv.buildTasksEmbed(rq, shown, sv.tasksInitial(rq, shown.scope))
 	}
-	more, places := sv.taskSwitcher(rq, c.place)
+	all := sv.listPlaces(rq)
+	more, places := sv.taskSwitcher(rq, all, c.place)
 	v := &tasksPageView{Heading: c.heading, Missing: c.missing,
 		Menu: !rq.Sharing && (c.missing == "" || sv.wk.Access.MayWriteTasks(rq.Who()) == nil), Write: sv.wk.Access.MayWriteTasks(rq.Who()) == nil, Users: sv.wk.Access.PrivateFolder(rq.User) != "",
 		Mine: shown.kind == viewMine, Inbox: shown.kind == viewInbox, InboxPrivate: shown.kind == viewInbox && !sv.wk.Tasks.InboxOwner(rq.Who()).Shared(),
-		NewListName: q.Get("newlist_name"), Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections, LinksUnread: c.linksUnread,
+		NewListName: q.Get("newlist_name"), Places: places, More: more, Lists: all, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections, LinksUnread: c.linksUnread,
 		BreadcrumbHTML: sv.breadcrumb(rq, c.crumbs, c.key, true, c.title, c.chip)}
 	v.HalfMoves = sv.ownHalfMoves(rq)
 	v.NewListPlaces = sv.newListPlaces(rq.Who())
@@ -199,9 +200,10 @@ func (sv *Server) ownHalfMoves(rq *shared.Req) (rows []halfMoveRow) {
 }
 
 // taskSwitcher: the list switcher: the pills, the view at place the current
-// one; a view that has no pill is under More, which then names it.
-func (sv *Server) taskSwitcher(rq *shared.Req, place string) (*TasksMore, []TaskPlace) {
-	more := sv.taskMore(rq, place)
+// one; a view that has no pill is under More, which then names it. all: the
+// lists the user sees (listPlaces).
+func (sv *Server) taskSwitcher(rq *shared.Req, all []TaskPlace, place string) (*TasksMore, []TaskPlace) {
+	more := sv.taskMore(rq, all, place)
 	var places []TaskPlace
 	if more != nil {
 		places = sv.taskPlaces(rq)
@@ -215,7 +217,8 @@ func (sv *Server) taskSwitcher(rq *shared.Req, place string) (*TasksMore, []Task
 // tasksPageView: /tasks (tasks_page.html). List: the list shown, nil for
 // all tasks and My tasks; Missing: the name ?list= gave when no
 // list has it; Tag: the one tag ?tag= names; Places: the list switcher's
-// pills and More its last one (nil: no switcher);
+// pills and More its last one (nil: no switcher); Lists: every list the user
+// sees, for Pin lists (listPlaces);
 // Mine: the view is My tasks, LeftOutLists: the lists left out of it,
 // UnassignedLists: those whose unassigned tasks are in it; Inbox:
 // the view is the Inbox (InboxPrivate: the user's own);
@@ -271,6 +274,7 @@ type tasksPageView struct {
 	NewListPlaces             []listPlace // the spaces New list… offers (newListPlaces)
 	Places                    []TaskPlace
 	More                      *TasksMore
+	Lists                     []TaskPlace
 	Inbox, InboxPrivate       bool
 	LeftOutLists              []listLink
 	UnassignedLists           []listLink // My tasks: the lists whose unassigned tasks are in it
@@ -282,6 +286,10 @@ type tasksPageView struct {
 	LinkSections              []linkSection
 	TasksHTML, BreadcrumbHTML template.HTML
 }
+
+// MayPin: the user may pin lists here: not without the right to write tasks
+// (as Pin in a list's ⋯ menu), nor while sharing.
+func (v *tasksPageView) MayPin() bool { return v.Menu && v.Write }
 
 // HasPins: a pinned list is among the places (More lists starts folded).
 func (v *tasksPageView) HasPins() bool {

@@ -2645,7 +2645,15 @@ A sidebar longer than the window scrolls, the current line brought into view, th
 
 **A pin is a shortcut**: the list is a pill of your list switcher, and nothing else (`PinnedLists`, `PinListOp`; `POST /tasks/pin-list` with `list` and `pin`: `1`, `first` or `0`, anything else refused).
 It doesn't say what is in My tasks (that is whose a task is), nor where a new task goes (the Inbox, or the list in view).
-You pin and unpin in a list's ⋯ menu on `/tasks?list=`: **Pin** puts it last, **Unpin** takes it out; the pills can be dragged too (Dragging the pills); `pin=first` puts it first ("Pin list #shop first"), which no menu sends.
+You pin and unpin in **Pin lists** (below), and in a list's ⋯ menu on `/tasks?list=`: **Pin** puts it last, **Unpin** takes it out; the pills can be dragged too (Dragging the pills); `pin=first` puts it first ("Pin list #shop first"), which no menu sends.
+**Pin lists: a pin at the right end of the sidebar's heading Tasks opens every list you see, to pin and unpin** (`lists_pin` and `lists_pin_menu` in `templates/tasks_page.html`; `.nav-pin`, "Pin lists to the sidebar"; `data-module="pin-lists"`).
+It is there on `/tasks` alone, where the sidebar has the lists, for who has Pin in the ⋯ menu (not a viewer, nor in sharing mode), once there is a list; it shows, opens and has its find field as the pin at Spaces (The Spaces line in `docs/spec/navigation.md`): the same template (`pin_menu`), menu code (`popoverMenu`) and rows (`rowsPin` in `js/chrome.js`).
+The lists are called as on their lines ("Recipes / todo"), with their lock or people, the main space's first, then the others by space and name (`listPlaces`, which More takes the unpinned ones from): a row keeps its place when it is pinned.
+A row sends the ⋯ menu's `POST /tasks/pin-list`, so a new pin goes last; its redirect to the list isn't followed, which would make that list the view last shown.
+`js/listsrow.js` then asks for the page on screen again and puts its row of pills, its lines, More lists (open or shut as it was) and the ⋯ menu's Pin in the old ones' places, with what is typed in their find field; the rows become that page's, so a list made or deleted elsewhere follows with the next pin.
+A pin that isn't saved, or without an answer, says so; where the page can't be read after the pin was sent, the person is told to reload it.
+It has no last entry as Manage spaces… and isn't there without scripts, as no page but this one lists the lists: the ⋯ menu's Pin works without them.
+
 **A list you make starts pinned**, last, wherever it is made: New list…, the List field, the move dialog, an assistant's `create_task_list`.
 
 **Pins are the user's own**: in their registry (`pinned`, in order); one with no private folder has none, and pins nothing (400).

@@ -4,7 +4,8 @@
     (js/sidebar.js shows it), all in a row, Search, Notes; then the sections, each with a heading
     that folds it: Spaces (Private and the other private spaces, a line between,
     the wiki, the made spaces; at its heading the pin that opens Pin spaces), Tasks with My tasks and
-    the view last shown (nav_tasks), on /tasks its lists (nav_lists, which
+    the view last shown (nav_tasks), on /tasks its lists (nav_lists, and
+    lists_pin, the pin at its heading that opens Pin lists, which
     tasks_page.html defines); at its foot the button that opens the user menu (modules.html module_menu), or a public
     wiki's visitor's Sign in, and the build. As a strip it shows their icons,
     the bell's under Search (style.css), each named by its hidden label and its tooltip. A page before a login has
@@ -61,6 +62,7 @@
 {{- with $sidebar.Tasks}}
 <div class="nav-section{{if $sidebar.Folded.Tasks}} folded{{end}}" data-section="tasks" role="group" aria-label="Tasks">
 {{template "nav_heading" (dict "title" "Tasks" "folded" $sidebar.Folded.Tasks "counts" .First.Counts)}}
+{{- block "lists_pin" $}}{{end}}
 {{template "tasks_line" .}}
 <div class="nav-lists">{{block "nav_lists" $}}{{template "nav_tasks" .}}{{end}}</div>
 </div>
@@ -80,6 +82,7 @@
 </nav>
 <div class="sidebar-backdrop" hidden></div>
 {{- template "module_menus" $sidebar}}
+{{- block "lists_pin_menu" $}}{{end}}
 {{- end}}
 
 {{- /* A section's heading, which folds it (js/sidebar.js). Folded, Tasks' says

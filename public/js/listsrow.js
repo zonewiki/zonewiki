@@ -7,11 +7,13 @@
 // Here: More closes as a menu does; both can be filtered by name; a list
 // this browser hasn't shown before is marked new; and the pins can be
 // dragged into another order (across in the row, up and down in the sidebar).
+// And Pin lists, the list the pin at the heading Tasks opens.
 
 // A list made while the page is open (New list… in the dialog that moves
 // tasks to a list, js/taskselect.js) is in the row and the sidebar at once:
 // they are asked for again and wired again (initRow).
 
+import { rowsPin } from './chrome.js';
 import { sharingOn } from './sharing.js';
 import { sendWrite, whyNot } from './pagewrite.js';
 import { showToast } from './util.js';
@@ -280,37 +282,102 @@ wireDrag(rail, rail?.querySelector('.lists-rail-pins'), PINS[1], true);
 }
 initRow();
 
-// The list is one this browser has shown (it made it), so it isn't marked
-// new; then the row and the sidebar's lines as the server draws them now, in
-// the old ones' places (or at the sheet's top and under Tasks, where a first
-// list's go), More lists open as it was.
+// The Tasks page as the server draws it now, null where it doesn't; and its row
+// and the sidebar's lines put in the old ones' places (or at the sheet's top and
+// under Tasks, where a first list's go), More lists open as it was, its find field
+// with what is typed and the focus. 404: no list
+// has the name in the address (any more); the page is the Tasks page all the
+// same. This page in sharing mode still, the answer no longer (another tab
+// turned it off): the Inbox doesn't come onto the shared screen.
+async function drawnNow(signal) {
+  const res = await fetch(location.href, { headers: { Accept: 'text/html' }, signal });
+  if (!res.ok && res.status !== 404) return null;
+  const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+  return sharingOn() && !doc.documentElement.classList.contains('sharing') ? null : doc;
+}
+function putLists(doc) {
+  const swap = (sel, into) => {
+    const fresh = doc.querySelector(sel);
+    if (!fresh) return;
+    const now = document.importNode(fresh, true);
+    const old = document.querySelector(sel);
+    if (old) old.replaceWith(now);
+    else if (into) document.querySelector(into)?.prepend(now);
+  };
+  const folded = () => document.querySelector('details.lists-rail-rest');
+  const was = folded(), open = was?.open;
+  const find = () => document.querySelector('.lists-rail-filter');
+  const typed = find(), typing = !!typed && typed === document.activeElement;
+  swap('.tasks-places', '.sheet');
+  swap('.lists-rail', '.nav-lists');
+  swap(PIN_FORM);
+  if (was && folded()) folded().open = open;
+  initRow();
+  const field = find();
+  if (!typed || !field) return;
+  field.value = typed.value;
+  field.dispatchEvent(new Event('input'));
+  if (!typing) return;
+  field.focus({ preventScroll: true });
+  field.setSelectionRange(typed.selectionStart, typed.selectionEnd);
+}
+
+// Pin lists: a row is a list's Pin or Unpin, as in the list's ⋯ menu, whose
+// form (PIN_FORM) shows what it does next. The write leads to the list, a page
+// not asked for (it would count as the view last shown): what is drawn is this
+// page, which says whether the pin was kept; where it can't be read, nothing
+// does (a redirect to the sign-in page looks the same). The sidebar stays where
+// it was scrolled to. The pin that opens it shows where there is a list.
+const PIN_FORM = 'form[action="/tasks/pin-list"]';
+const PIN_LISTS = '.spaces-menu[data-module="pin-lists"]';
+const pinLists = document.querySelector(PIN_LISTS);
+const showPin = () => {
+  const pin = document.querySelector('.nav-section[data-section="tasks"] > .nav-pin');
+  if (pin) pin.hidden = !pinLists?.querySelector('.spaces-menu-pin');
+};
+showPin();
+// The rows as doc has them, a list made or deleted elsewhere too; one that stays
+// is the same element, so it keeps the focus.
+const putRows = doc => {
+  const fresh = [...doc.querySelectorAll(`${PIN_LISTS} .spaces-menu-pin`)];
+  const rows = new Map([...pinLists.querySelectorAll('.spaces-menu-pin')].map(row => [row.dataset.pin, row]));
+  let next = null;
+  for (const now of fresh.reverse()) {
+    const row = rows.get(now.dataset.pin);
+    rows.delete(now.dataset.pin);
+    if (row) row.setAttribute('aria-checked', now.getAttribute('aria-checked'));
+    else pinLists.insertBefore(now, next);
+    next = row ?? now;
+  }
+  rows.forEach(row => row.remove());
+  pinLists.querySelector('.spaces-menu-filter').dispatchEvent(new Event('input'));
+  showPin();
+};
+rowsPin(pinLists, async (key, pin, signal) => {
+  const body = new URLSearchParams({ list: key.slice('list:'.length), pin });
+  const res = await sendWrite('/tasks/pin-list', { body, signal, redirect: 'manual' });
+  if (res.status === 404) return 'There is no such list among yours.';
+  const sent = res.type === 'opaqueredirect';
+  if (!res.ok && !sent) return res;
+  const doc = await drawnNow(signal).catch(() => null);
+  if (!doc?.querySelector(PIN_LISTS)) return sent ? 'Reload the page to see whether the pin was saved.' : res;
+  const box = document.querySelector('.sidebar'), top = box.scrollTop;
+  putLists(doc);
+  box.scrollTop = top;
+  putRows(doc);
+  return doc;
+});
+
+// A list made on this page is one this browser has shown, so it isn't marked
+// new; it is in the row, the sidebar's lines and Pin lists at once.
 document.addEventListener('zone:list-made', async e => {
   if (location.pathname !== '/tasks') return;
   const seen = readSeen();
   if (seen && e.detail?.ref) { seen.add('list:' + e.detail.ref); writeSeen(seen); }
   try {
-    const res = await fetch(location.href, { headers: { Accept: 'text/html' } });
-    // 404: no list has the name in the address (any more); the page is the
-    // Tasks page all the same.
-    if (!res.ok && res.status !== 404) return;
-    const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-    // This page is in sharing mode still, the answer no longer (another tab
-    // turned it off): the Inbox doesn't come onto the shared screen.
-    if (sharingOn() && !doc.documentElement.classList.contains('sharing')) return;
-    const swap = (sel, into) => {
-      const fresh = doc.querySelector(sel);
-      if (!fresh) return;
-      const now = document.importNode(fresh, true);
-      const old = document.querySelector(sel);
-      if (old) old.replaceWith(now);
-      else document.querySelector(into)?.prepend(now);
-    };
-    const folded = () => document.querySelector('details.lists-rail-rest');
-    const was = folded(), open = was?.open;
-    swap('.tasks-places', '.sheet');
-    swap('.lists-rail', '.nav-lists');
-    if (was && folded()) folded().open = open;
-    initRow();
+    const doc = await drawnNow();
+    if (!doc) return;
+    putLists(doc);
+    if (pinLists) putRows(doc);
   } catch (_) {}
 });
-
