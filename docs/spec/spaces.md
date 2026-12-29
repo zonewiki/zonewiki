@@ -414,7 +414,7 @@ Its versions up to the move stay in the history of the space it left, under its 
 in the space it entered its history starts with the move, so nobody there reads what was written or removed before.
 The question says so ("its earlier versions stay with Dev").
 
-Changes offers no **Undo** of a move: it is moved back, which asks again (What can be undone in `docs/spec/rendering.md`).
+Changes offers no **Undo** of a move, and one asked for is refused: it is moved back, which asks again (What can be undone in `docs/spec/rendering.md`).
 
 ### A move that stopped or was cut off
 

@@ -138,7 +138,7 @@ There's no question first: the undo is itself a new change, and undoing it bring
 
 - the change touched only pages, uploaded files and tasks (and the filter tabs and **Tags of a new task** a tag's rename changed);
 - you may edit everything it touched;
-- it didn't rename or move a page, or move a list or a task to another space (rename or move it back instead);
+- it didn't rename or move a page, or move a list or a task to another space (rename or move it back instead; where a move stopped and both copies are there, compare them and delete the one you don't want);
 - nothing it touched has changed since.
 
 If a page changed again, restore the version you want from that page's history instead.
