@@ -400,7 +400,7 @@ func EmbedView(p TasksParams) string { return viewWord(p.Get("view")) }
 // OpenedTab: view (EmbedView) as the box with tabs opens on it: open,
 // closed or "" as it is (over a tab of that name), else the name of the
 // first filter tab it names ("_" and a space alike, runs of them as one,
-// any case), else "", as no view= (the tab the browser tab remembers, else
+// any case), else "", as no view= (the source's Opens on, else
 // the leftmost). A view= no tab has is logged with where (the page or
 // list); where "": the reader isn't shown the set it was written for (a
 // box of each reader's own tabs, the default drawn in a set's place), so

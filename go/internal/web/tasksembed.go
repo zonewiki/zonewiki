@@ -34,7 +34,7 @@ const tasksPlaceholder = "ZONETASKSPLACEHOLDER"
 // tasksEmbedView: what the tasks_embed template shows: a task app as its
 // embed's params and the page it stands on say.
 type tasksEmbedView struct {
-	Tag, View     string           // View: the tab the embed's own view= opens on (openedTab), "" none: the tab the browser tab remembers, else SourceView
+	Tag, View     string           // View: the tab the embed's own view= opens on (openedTab), "" none: SourceView
 	SourceView    string           // the tab its source's Opens on names (openedTab), "" none: the leftmost
 	List          string           // the list it shows, by its address (a ref); "" none
 	ListHome      string           // the space a plain list name is read in (ListSpace; data-list-home): an embed's page's, "" where there is no page
@@ -214,8 +214,7 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, shown appView, data string) st
 	tabs := sv.tabsOf(rq, shown)
 	newList, made, choices := sv.embedNewList(rq, shown, lists)
 	// view=: the tab (a view's name or one of the tabs drawn: openedTab), the
-	// embed's own and its source's Opens on apart, the tab this browser tab
-	// remembers between them (tasks.js).
+	// embed's own and its source's Opens on apart (tasks.js).
 	own, source := sv.embedViews(user, shown)
 	v := tasksEmbedView{
 		View: openedTab(own, tabs, sv.openedWhere(rq, shown, shown.page)), SourceView: openedTab(source, tabs, sv.openedWhere(rq, shown, "")),

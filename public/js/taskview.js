@@ -179,27 +179,27 @@ const tabView = tab => tab !== 'open' ? tab : !st.tab && isOpenTab(st.activeView
 // (group=) and its sort (order=), and in Closed the tab it was opened from
 // (back=), so a reload, Back and a copied link open the same. A filter tab
 // is there by the mark of its name (TasksCore.tabMark), never the name,
-// which its owner alone may know. The rest of the address stays as written.
-// A list on a wiki page writes nothing there.
+// which its owner alone may know. Once the user chose a tab, a grouping or
+// an order, a link's task= goes: that task may not be on the tab shown. The
+// rest of the address stays as written. A list on a wiki page writes nothing there.
 const markOf = tab => tab ? TasksCore.tabMark(tab.name) : 'open';
 function addressWith(words) {
-  const rest = location.search.slice(1).split('&').filter(p => p && !/^(view|group|order|back)(=|$)/.test(p));
+  const rest = location.search.slice(1).split('&').filter(p => p && !Object.hasOwn(words, p.split('=')[0]));
   const ours = Object.entries(words).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`);
   const query = [...rest, ...ours].join('&');
   return location.pathname + (query && `?${query}`) + location.hash;
 }
 let moved = false;
-// chosen: by the user, not by the link the page opened from; the entry then
-// says so (tasksMoved), and a reload doesn't select the link's task again.
+// chosen: by the user, not by the link the page opened from.
 function keepAddress(chosen = true) {
   const closed = st.activeView === 'closed';
   if (!closed) groups.set(st.tab, st.activeView === 'plan' ? st.cut : 'none');
   if (app.headless || location.pathname !== '/tasks') return;
   moved ||= chosen;
   const group = defaultGroup(st.tab), tab = markOf(st.tab);
-  const to = addressWith({ view: closed ? 'closed' : tab, group, order: sorted.get(st.tab || viewOf(group)), back: closed && tab });
+  const to = addressWith({ view: closed ? 'closed' : tab, group, order: sorted.get(st.tab || viewOf(group)), back: closed && tab, ...moved && { task: '' } });
   // (A browser refuses too many in a row: the tab changes all the same.)
-  try { history.replaceState(moved ? { ...history.state, tasksMoved: true } : history.state, '', to); } catch (_) {}
+  try { history.replaceState(history.state, '', to); } catch (_) {}
 }
 // Back within the page (out of selection mode, js/taskselect.js) is at an
 // entry from before the tab was chosen.
@@ -210,10 +210,11 @@ function askedOf(tab, group, order) {
   if (SORT_MODES.includes(order)) sorted.set(tab || viewOf(defaultGroup()), order);
 }
 // The page again after its settings or tabs were saved, as they are now: on
-// the tab called name ('open': Open, whatever its name), else as it opens.
+// the tab called name ('open': Open, whatever its name), else as it opens; a
+// wiki page as it opens.
 function openAnew(name = '') {
-  const to = addressWith({ view: name && markOf(name === 'open' ? null : { name: name.trim() }) });
-  if (to === location.pathname + location.search + location.hash) location.reload(); else location.replace(to);
+  const to = addressWith({ view: name && markOf(name === 'open' ? null : { name: name.trim() }), group: '', order: '', back: '', task: '' });
+  if (location.pathname !== '/tasks' || to === location.pathname + location.search + location.hash) location.reload(); else location.replace(to);
 }
 
 // Every task is one line (title, then tags, markers and dates; notes and

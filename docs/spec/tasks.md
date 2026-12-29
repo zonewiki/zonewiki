@@ -102,10 +102,13 @@ A task list also takes `?tag=`, `?view=`, `?search=`, `?from=`, `?assignee=`, `?
 | `order` | a sort chosen in the Order menu: `due`, `created`, or `manual` on a tab that sorts by itself; not there without one |
 | `back` | in Closed: the tab it was opened from, named as `view` names it |
 
-- **A filter tab's name is never written into an address**, whoever's tab it is: a copied link and the browser's history would show it.
+- **A filter tab's name is never written into an address by the page**, whoever's tab it is: a copied link and the browser's history would show it.
+  The mark hides it from a glance only: a short or common name can be guessed from its mark.
   A link that names a tab (`view=next_2_days`) goes on working; once open, the page's address has the mark in the name's place.
-  A name goes before a mark, and a mark no tab has (someone else's view, a tab renamed or deleted) is passed over, as a name no tab has is.
-- Everything else in the address (`list`, `tag`, `search`, `task` …) stays as it was written.
+  A name goes before a mark, and a mark no tab has (someone else's view, a tab renamed or deleted) is passed over, as a name no tab has is; in `back`, Closed then shows every closed task of the list.
+- **`task` goes once a tab, a grouping or an order was chosen**: the link's task may not be on the tab shown.
+  Until then a reload and a copied address select it.
+- Everything else in the address (`list`, `tag`, `search` …) stays as it was written.
 - **A reload, Back and Forward** from another page, and the address copied into another browser tab show the same tab, grouping and order; of Closed also the tab whose words it takes and which its link goes back to.
   Back doesn't go through the tabs chosen on the page.
 - The other tabs keep their grouping and their order while the page is open; after a reload they are as they open.
@@ -406,8 +409,8 @@ Without one it opens on its leftmost tab, Open where nothing moved it.
 No code picks a tab by the kind of source: My tasks opens on Today because its Opens on says so, as a new user's does (Lists → My tasks).
 
 **A reload (F5) keeps the tab** on `/tasks`, as the address has it (The address of a task list).
-So a task opened from a link (`/tasks?task=…&view=open`) and then left for Today is still on Today after F5; the link's task is then not selected again either (`tasksMoved` in the history entry's state).
-Any save of the settings or of a set of tabs takes the tab, its grouping and its order out of the address (`openAnew`), so the page opens as just set.
+So a task opened from a link (`/tasks?task=…&view=open`) and then left for Today is still on Today after F5; the link's task is then not selected again either.
+Any save of the settings or of a set of tabs takes the tab, its grouping, its order and a link's `task` out of the address (`openAnew`), so the page opens as just set.
 
 **The source key** (`sourceKey` in `tasks.js`) is what the folded sections are remembered by: `<path>|<source>|<tag>|<instance>`, the source the list's ref, `mine` for My tasks or none for All tasks.
 `/tasks` shows each of them at one path, and a choice in one is not the other's.
@@ -493,7 +496,7 @@ Edit starts from the tab as its set has it, or as its button shows it where no s
 
 A change sends the whole set (`TasksCore.tabsAfter` makes it; one save at a time).
 The server alone checks it (`CheckTabs`): a refusal's reason stands in the dialog, which stays open with what was typed; without a dialog (a preset, a move, a delete), or with that one closed meanwhile, it is a notice.
-After a save the page loads again on the tab saved (by its mark in `view=`; after Delete as the view opens), without the grouping and the order chosen before.
+After a save the page loads again on the tab saved (by its mark in `view=`; after Delete, and on a wiki page, as the view opens), without the grouping and the order chosen before.
 When the set was changed elsewhere meanwhile (409 with `tabs_changed`) a notice says "The tabs were changed elsewhere meanwhile: here they are as they are now." and the page loads again; another refusal is said in the dialog, or for a move or a delete as a notice.
 With another dialog open by the time the answer comes, or the same one opened again, the page doesn't load over it: a notice says that the tabs, or a list's settings, are saved and that a reload shows them.
 Signed out meanwhile, the tabs aren't saved: that the page's user is no longer signed in (Whom a page was opened for in `docs/spec/security.md`) stands there like any refusal's reason, and Save after signing in writes them.
@@ -1257,7 +1260,7 @@ A press outside only closes it: `pointerdown` in the capture phase, then `swallo
 
 **Copy link** in a task's ⋯ menu puts the task's full URL in the clipboard (`TaskHref`, as `TaskLink` builds it: `/tasks?task=<id>&view=open`, `view=closed` (with `&year=` from an earlier year's archive) for a done task, `&list=` for a task in a list; the bare id, which tells nothing of a space, or the task's name where the list has two of the id).
 Paste it anywhere: chat, mail, a page.
-`?task=<id>` selects, scrolls to and flashes (`.task-flash`) that task; a missing task gets a notice.
+`?task=<id>` selects, scrolls to and flashes (`.task-flash`) that task; a missing task, or one the tab doesn't show, gets a notice and nothing is selected.
 A newly created task is flashed the same way when the view shows it.
 
 ### A task you only read

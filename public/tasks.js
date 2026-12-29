@@ -797,19 +797,18 @@ syncClosedLink();
 // task — the link sets its tab, and here it is selected, scrolled into view
 // and briefly highlighted. By id, not by title: a title can be shared, or
 // contain a #word the filter field would read as a tag.
-// Not after a reload once another tab was chosen: the user has moved on.
-const initTaskId = history.state?.tasksMoved ? '' : urlParams.get('task') || '';
+const initTaskId = urlParams.get('task') || '';
 function revealTask(id) {
   id = st.tasks[taskIndex(st.tasks, id)]?.id;
-  if (!id) {
-    // Deleted (or in another list). One notice per page.
-    if (instanceId === '0') showNotice('That task is no longer in your tasks.');
+  if (id) unfoldFor(id);
+  const el = id && listEl.querySelector(`.task-item[data-id="${CSS.escape(id)}"]`);
+  if (!el) {
+    // Not on the tab the link opens, or deleted (or in another list). One notice
+    // per page, and nothing selected: a key would change a task not seen.
+    if (instanceId === '0') showNotice(id ? 'That task isn’t on this tab.' : 'That task is no longer in your tasks.');
     return;
   }
-  unfoldFor(id);
   setSelected(id);
-  const el = listEl.querySelector(`.task-item[data-id="${CSS.escape(id)}"]`);
-  if (!el) return;
   el.scrollIntoView({ block: 'center' });
   flashTask(el);
 }

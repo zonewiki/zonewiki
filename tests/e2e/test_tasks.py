@@ -108,11 +108,11 @@ def test_view_tabs_segmented_control(page, wiki):
     expect(plan).to_have_attribute("aria-pressed", "true")
 
 
-
 def test_a_saved_tab_shows_its_tasks_and_is_kept(page, wiki):
     """A second filter tab saved in My tasks ("Next 2 days", by:+1 #work)
     shows only the tasks its words take; a link names it (?view=, `_` for a
-    space), Tab cycles through every tab, and a reload keeps it. (In a wiki without lists ?list=mine goes to /tasks: make one.)"""
+    space), Tab cycles through every tab, and a reload keeps it. (In a wiki
+    without lists ?list=mine goes to /tasks: make one.)"""
     make_list(page, "chores")
     for title, tags, start in (("Work today", ["work"], date.today().isoformat()), ("Work tomorrow", ["work"], tomorrow()),
                                ("Home tomorrow", ["home"], tomorrow()), ("Work later", ["work"], "2099-01-01")):
@@ -214,6 +214,8 @@ def test_the_address_holds_the_tab_but_never_its_name(page, wiki):
     save_tabs(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}], mine=True)
     page.goto(loaded[-1])
     expect(active).to_have_text(["Today"])
+    page.goto(f"{rest}&view=closed&back=nomark1")            # Closed, of no tab's words
+    expect(card(page, "Home done")).to_be_visible()
 
 
 # ── Editing tabs (js/taskeditabs.js) ──
@@ -563,11 +565,14 @@ def test_a_mine_box_on_a_page_shows_and_edits_my_tasks_tabs(page, wiki):
     tabs_edit_mine(page, [{"name": "Backlog", "open": "1"}, {"name": "Now", "filter": "by:today"},
                           {"name": "Work", "filter": "#work"}])
     wiki.write("main/board", "# Board\n\n[[tasks: list=mine]]\n")
-    page.goto("/page/main/board")
+    page.goto("/page/main/board?x=1")
     expect(tabs_edit_names(page)).to_have_text(["Backlog", "Now", "Work"])
+    opened = page.locator("#tasks-tabs .active").inner_text()
     tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Rename…").click()
     tabs_edit_save(page, name="Jobs")
     expect(tabs_edit_names(page)).to_have_text(["Backlog", "Now", "Jobs"])
+    expect(page).to_have_url(re.compile(r"/page/main/board\?x=1$"))   # a page's address stays
+    expect(page.locator("#tasks-tabs .active")).to_have_text([opened])
     assert '"Jobs"' in own_tasks_file(wiki.root, "lists.json").read_text()
     assert (wiki.root / "main/board.md").read_text() == "# Board\n\n[[tasks: list=mine]]\n"
     page.goto("/tasks?list=mine")
@@ -750,7 +755,8 @@ def test_a_lists_settings_open_it_on_a_tab_by_name(page, wiki):
     """List settings… offers each of the list's tabs as Opens on, in their
     order, the leftmost chosen while none is set: a filter tab is written
     as its name (`_` for a space) and the list opens on it; a view= no tab
-    has opens as none, on the leftmost. Tab names and the WIP limit are each tab's: not offered."""
+    has opens as none, on the leftmost. Tab names and the WIP limit are each
+    tab's: not offered."""
     make_list(page, "shop")
     for title, tags in (("Milk", ["food"]), ("Nails", ["tools"])):
         page.request.post("/api/tasks", data={"title": title, "tags": tags, "list": "shop"})
@@ -2267,9 +2273,17 @@ def test_task_link_to_completed_task(page, wiki):
 
 
 def test_task_link_to_missing_task_says_so(page, wiki):
-    _task_link_tasks(page, wiki)
+    ids = _task_link_tasks(page, wiki)
     page.goto("/page/main/tasks?task=no-such-id&view=open")
     expect(page.get_by_text("That task is no longer in your tasks.")).to_be_visible()
+    # One the link's tab doesn't show: said too, and no key reaches it.
+    today_tabs(page)
+    page.request.put(f"/api/tasks/{ids[0]}", data={"start_date": date.today().isoformat()})   # (keys want a list with rows)
+    page.goto(f"/tasks?task={ids[2]}&view=today")
+    expect(page.get_by_text("That task isn’t on this tab.")).to_be_visible()
+    page.keyboard.press("Space")
+    page.wait_for_timeout(300)
+    assert task_by_title(page, "Fix #3 now")["id"] == ids[2]   # still open
 
 
 # The List field of a task's dialog moves the task into another list.
@@ -2805,33 +2819,27 @@ def test_bulk_tag_nothing_changed_sends_nothing(page, wiki):
 
 
 def test_a_reload_keeps_the_tab(page, wiki):
-    # A link opens its tab; F5 after going elsewhere stays there.
+    # A link opens its tab and selects its task, also after F5, until a tab,
+    # a grouping or an order is chosen: then the address has that alone.
     today_tabs(page)   # All tasks with a Today, opening on it
     task = page.request.post("/api/tasks", data={"title": "Linked", "start_date": date.today().isoformat()}).json()
     active = page.locator("#tasks-tabs .active")
     page.goto(f"/tasks?task={task['id']}&view=open&group=none")
     expect(active).to_have_text(["Open"])
     expect(card(page, "Linked")).to_have_class(re.compile(r"\btask-selected\b"))
-    page.reload()                                     # nothing chosen yet: still the link's tab
+    page.reload()                                     # nothing chosen yet: still the link's
     expect(active).to_have_text(["Open"])
+    expect(card(page, "Linked")).to_have_class(re.compile(r"\btask-selected\b"))
+    page.locator(".tasks-cut [data-group=day]").click()
+    expect(page).to_have_url(re.compile(r"/tasks\?view=open&group=day$"))
     open_tab(page, "focus")
     page.reload()
     expect(active).to_have_text(["Today"])
     expect(card(page, "Linked")).to_be_visible()
     expect(card(page, "Linked")).not_to_have_class(re.compile(r"\btask-selected\b"))  # the link's task isn't picked again
-    page.reload()
-    expect(active).to_have_text(["Today"])
     # Opening the link again follows it.
     page.goto(f"/tasks?task={task['id']}&view=open&group=none")
     expect(active).to_have_text(["Open"])
-    # An embed keeps nothing: reloaded, it opens as at first.
-    wiki.write("main/board", "# Board\n\n[[tasks: view=open group=none]]\n")
-    page.goto("/page/main/board")
-    expect(active).to_have_text(["Open"])
-    open_tab(page, "focus")
-    page.reload()
-    expect(active).to_have_text(["Open"])
-
 
 
 def open_list_settings(page):

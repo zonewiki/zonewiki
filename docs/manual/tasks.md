@@ -106,7 +106,7 @@ A list opens on the tab its **Opens on** setting names ([Pins and list settings]
 **My tasks** opens on **Today** at first.
 A link can open a tab by its name: `/tasks?list=mine&view=next_2_days` opens a tab you saved as **Next 2 days**.
 The address of the Tasks page holds the tab you are on, its grouping and its order: a reload or a bookmark opens the same.
-It has a code in place of a tab's name, so a link you copy doesn't tell the name.
+It has a code in place of a tab's name, so a link you copy doesn't show the name.
 `Tab` and `Shift+Tab` switch tabs.
 Tabs that don't fit beside the buttons go under **More ▾** at the end of the line, the last ones first.
 On a phone the row of tabs scrolls sideways instead, and fades at the edge where it goes on.
