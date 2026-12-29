@@ -184,8 +184,8 @@ def test_the_menu_leads_to_change_password(alice, wiki):
 
 
 def test_private_stands_apart_from_the_modules(alice):
-    # Notes and Private stand together, the wiki and Tasks in sections below;
-    # a lock in Private and in Notes, as only you see them.
+    # Notes stands alone, Private first in the section Spaces, a line between
+    # it and the wiki's; a lock in Private and in Notes, as only you see them.
     alice.goto("/page/main/index")
     links = alice.locator(".sidebar .module-link")
     expect(links.locator(".module-label")).to_have_text(["Notes", "Private", "Wiki", "Tasks"])
@@ -195,7 +195,9 @@ def test_private_stands_apart_from_the_modules(alice):
         expect(links.and_(alice.locator(f"[data-module={key}]")).locator(".module-lock")).to_have_count(0)
     notes, private, wiki = (box_of(line)["y"] for line in links.all()[:3])
     tasks = box_of(alice.locator(".sidebar .lists-rail-item").first)["y"]
-    assert private - notes < wiki - private and private - notes < tasks - wiki
+    line = box_of(alice.locator('.nav-section[data-section="spaces"] > .nav-sep'))
+    assert private < line["y"] < wiki and line["height"] == 1
+    assert wiki - private < private - notes and wiki - private < tasks - wiki
     expect(alice.locator(".top-user")).not_to_have_attribute("aria-current", "page")
     alice.get_by_role("link", name="Private", exact=True).click()
     alice.wait_for_url("**/page/~/alice/home/index")
@@ -356,7 +358,7 @@ def test_the_private_pill_opens_a_menu_of_the_private_spaces(page, wiki, monkeyp
     """With a private space besides the personal one each has a line under
     Private, which goes to its home, as Private does to the personal one's;
     on the strip, which hides them, Private opens a menu of them, Private
-    first, then by title. A page of one is marked 🔒 and its title, its
+    first, then by title. All your spaces opens the two alone. A page of one is marked 🔒 and its title, its
     crumb too, and is in its line. In sharing mode the menu is there too."""
     with_private_spaces(wiki)
     alice = page
@@ -368,7 +370,12 @@ def test_the_private_pill_opens_a_menu_of_the_private_spaces(page, wiki, monkeyp
     expect(pill).to_have_text("Private")
     expect(menu).to_be_hidden()
     lines = alice.locator(".sidebar .nav-space")
-    expect(lines).to_have_text(["Journal", "Papers"])
+    expect(lines).to_have_text(["Journal", "Papers", "All your spaces"])
+    lines.last.click()
+    both = alice.locator('.spaces-menu[data-module="all"]')
+    expect(both.get_by_role("menuitem")).to_have_text(["Journal", "Papers", "All your spaces"])
+    expect(both.locator("hr")).to_have_count(0)
+    alice.keyboard.press("Escape")
     expect(pill).not_to_have_attribute("aria-haspopup", "menu")
     pill.click()
     alice.wait_for_url("**/page/~/alice/home/index")
@@ -414,25 +421,50 @@ def test_the_private_pill_opens_a_menu_of_the_private_spaces(page, wiki, monkeyp
     expect(menu.get_by_role("menuitem")).to_have_text(["Private", "Journal", "Papers"])
 
 
-def test_more_private_spaces_than_lines_open_from_the_last(page, wiki, monkeypatch):
-    """Five private spaces have a line; with more, All private spaces under
-    them opens the menu of all, beside it, and the keyboard with it."""
+def test_all_your_spaces_opens_the_private_and_the_made_ones(page, wiki, monkeypatch):
+    """Over ten spaces five of each half have a line at most; All your spaces
+    under them opens the menu of all, the private ones first, a line between
+    the halves, and the keyboard with it. Its find field narrows both, and the
+    line goes with a half that has nothing left. On the strip Spaces' menu has
+    the made ones alone."""
     with_private_spaces(wiki)
     for i in range(4):
         (wiki.root / layout.private_space_file("alice", f"s{i}")).write_text(f"title = Shelf {i}\n")
+    (wiki.root / ".zone/spaces").mkdir(parents=True, exist_ok=True)
+    for i in range(5):
+        (wiki.root / layout.member_list(f"team{i}")).write_text(f"title = Team {i}\nmembers = alice:writes\n")
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     page.goto("/page/main/index")
-    lines, menu = page.locator(".sidebar .nav-space"), page.locator('.spaces-menu[data-module="private"]')
-    expect(lines).to_have_text(["Journal", "Papers", "Shelf 0", "Shelf 1", "Shelf 2", "All private spaces"])
+    lines, menu = page.locator(".sidebar .nav-space"), page.locator('.spaces-menu[data-module="all"]')
+    items, between, find = menu.get_by_role("menuitem"), menu.locator("hr"), menu.get_by_role("searchbox")
+    teams = [f"Team {i} (team{i})" for i in range(5)]
+    expect(lines).to_have_text(["Journal", "Papers", "Shelf 0", "Shelf 1", "Shelf 2",
+                                *[f"Team {i}" for i in range(5)], "All your spaces"])
     lines.last.click()
-    expect(menu.get_by_role("menuitem")).to_have_text(["Private", "Journal", "Papers", "Shelf 0", "Shelf 1", "Shelf 2", "Shelf 3"])
+    expect(items).to_have_text(["Journal", "Papers", *[f"Shelf {i}" for i in range(4)], *teams, "All your spaces"])
     expect(lines.last).to_have_attribute("aria-expanded", "true")
+    expect(between).to_be_visible()
+    find.fill("shelf")
+    expect(items).to_have_text([*[f"Shelf {i}" for i in range(4)], "All your spaces"])
+    expect(between).to_be_hidden()
+    find.fill("team")
+    expect(items).to_have_text([*teams, "All your spaces"])
+    expect(between).to_be_hidden()
+    find.fill("a")
+    expect(between).to_be_visible()
     page.keyboard.press("Escape")
     expect(lines.last).to_be_focused()
     expect(menu).to_be_hidden()
     page.keyboard.press("ArrowDown")
-    expect(menu.get_by_role("menuitem").first).to_be_focused()
+    expect(find).to_be_focused()
+    expect(find).to_have_value("")
+    page.keyboard.press("Escape")
+    page.keyboard.press("b")                                               # the strip
+    page.locator('.sidebar .module-link[data-module="spaces"]').click()
+    made = page.locator('.spaces-menu[data-module="spaces"]')
+    expect(made.get_by_role("menuitem")).to_have_text([*teams, "All your spaces"])
+    expect(made.get_by_role("searchbox")).to_have_count(0)
 
 
 def test_the_phones_private_tab_opens_the_menu(new_page, wiki, monkeypatch):

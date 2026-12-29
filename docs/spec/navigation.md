@@ -203,11 +203,12 @@ A visitor has Wiki alone; a viewer has Wiki and Tasks, and Spaces when in a made
 
 The sidebar has, from the top (`sidebar` in `templates/partials/sidebar.html`):
 
-1. **Notes**, and under it **Private** while your personal space is your only private one;
-2. the section **Private spaces**, once you have several: Private and the others' lines (The Private line);
-3. the section **Spaces**: the wiki by the main space's title, then the made spaces' lines (The Spaces line);
-4. the section **Tasks**, last, as its lines are the ones that change: what stands above it is in the same place on every view (The Tasks section).
+1. **Notes**, alone;
+2. the section **Spaces**: Private and your other private spaces (The Private line), a thin line, the wiki by the main space's title and the made spaces' lines (The Spaces line), and last **All your spaces**;
+3. the section **Tasks**, last, as its lines are the ones that change: what stands above it is in the same place on every view (The Tasks section).
 
+The thin line (`.nav-sep`) is there only with lines on both sides of it: not for a viewer, who has no private spaces, nor for who sees no Wiki and is in no made space.
+The folded section and the strip don't show it, and a screen reader doesn't read it.
 A public wiki's visitor has the wiki's line alone, in no section.
 The phone's tab bar has two groups by kind, a divider between them: the pages, **Wiki · Spaces · Private**, and your tools, **Tasks · Notes** (`module_tabs` in `templates/partials/modules.html`; `Apart`).
 Private and Notes each carry a lock (`.module-lock` in the line, tooltip "Private: only you see it", "Notes: only you see it"; `notesLine`): Private's icon is it, Notes has a small one beside its own.
@@ -216,26 +217,30 @@ Tasks is in neither a shared nor a private group: it shows the shared tasks and 
 ### The Spaces line
 
 **With one made space the line is called by its title** ("Recipes", with its name where another space you are in, the main one or a private one, has that title, `MarkLabel`; under the wiki's line in the section Spaces, the people icon before it; a long title is cut with an ellipsis) and goes to that space's home (`/groups/<name>`, tooltip "Recipes: anna, bo and carol see its pages").
-**With several, up to five have a line each** (`.nav-space`, `nav_spaces` in `templates/partials/modules.html`), called by its title, with its name only where another space you are in has that title, the main space's counting only if you are in it (`MarkLabel`, as its breadcrumb), and going to its home:
-the space on screen always, then the ones this browser opened last, the rest by name (`shownOf`, `linesMost`), in the order of their names, so a line keeps its place from one page to the next.
-**Under them All your spaces opens all of them as a menu** (`.spaces-menu`, `popoverMenu` in `js/chrome.js`, the user menu's code: under the line, ↑/↓ move, Esc closes and returns the focus; each space's home by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), then **All your spaces**, which goes to Spaces, `/spaces`, as the line does without JavaScript and the phone's tab does; tooltip "Your spaces").
-The strip has one icon for them, Spaces, which opens the menu.
-The menu lists exactly the spaces you are in, but the archived ones (`MenuSpaces`): those you only read too, never a closed space (Closed on Spaces lists it to who may reopen it), nor one of others' for an admin outside it (Spaces shows those); a line is always one of the menu's.
+**With several each has a line** (`.nav-space`, `nav_spaces` in `templates/partials/modules.html`), called by its title, with its name only where another space you are in has that title, the main space's counting only if you are in it (`MarkLabel`, as its breadcrumb), and going to its home, in the order of their names, so a line keeps its place from one page to the next.
+**Up to ten spaces besides the personal and the main one, private and made together, each have a line; over ten (`spacesFew`) at most five private and five made ones** (`linesMost`): of the made ones the space on screen always, then the ones this browser opened last, the rest by name (`shownOf`).
+Which have a line is said in one place, `otherSpaces.lines` in `go/internal/web/sidebar.go`.
+**From two such spaces on, All your spaces ends the section and opens all of them as a menu** (`allSpacesLine`; `.spaces-menu` with `data-module="all"`, `popoverMenu` in `js/chrome.js`, the user menu's code: under the line, ↑/↓ move, Esc closes and returns the focus): the private ones A–Z by title, a line, the made ones, each leading to its home, then **All your spaces**, which goes to Spaces, `/spaces`, as the line does without JavaScript; tooltip "Your spaces".
+Private and the wiki are not in it: they always have a line.
+A made space is called there by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), a private one as on its line.
+With one such space there is its line alone, with none neither.
+The strip has one icon for the made ones, Spaces (`.module-link[data-module="spaces"]`): with one the line itself, with several an icon the strip alone shows, which opens a menu of the made ones, ending with **All your spaces** (`.spaces-menu` with `data-module="spaces"`).
+The menus list exactly the made spaces you are in, but the archived ones (`MenuSpaces`): those you only read too, never a closed space (Closed on Spaces lists it to who may reopen it), nor one of others' for an admin outside it (Spaces shows those); a made space's line is always one of the menu's.
 An archived space is named by the breadcrumb of its pages alone, on those too.
-**The spaces this browser opened last come first**, the latest at the top; the others follow in the order of their names (`byRecent`, `nameSpaces`), so the space you mostly work in is at the top without scrolling or typing; the find field stays first and **All your spaces** last.
+**The spaces this browser opened last come first**, the latest at the top; the others follow in the order of their names (`byRecent`, `nameSpaces`), so the space you mostly work in is at the top of them; the find field stays first and **All your spaces** last.
 How it works: viewing a page of a made space, its home or one of its folders (`/folder/<path>`) sets the cookie `zone-recent-spaces` (`__Host-zone-recent-spaces` over HTTPS: The preference cookies in `docs/spec/security.md`; `rememberSpace` in `go/internal/web/sidebar.go`; a long-lived cookie, a year, as the space you work in is the same from one session to the next; `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the last eight spaces' names, joined by dots, that space first.
 Signing out, signing in, and the first request with a session that ended elsewhere (signed out on another browser, run out, its user removed), or with none left at all, a public wiki's too (the browser drops the session cookie after 30 days, these live longer) clear it and `zone-tasks-place` (`forgetRemembered`): both name spaces, which the next person on the browser may not be in.
 The cookie is the browser's word, not the server's: it only orders, and chooses for a line, spaces `MenuSpaces` gives you in that request, so a name in it of a space you left, one ended, one of another user signed in on the same browser, or one that doesn't exist changes nothing in the menu or the lines and is never said back (writing it keeps only names of spaces you see); a cookie with a name no space can have (`SpaceNameOf`), or more than eight, is ignored whole.
 The server orders the menu, so the order is the same without JavaScript.
-**With more than ten it opens on a find field** (`menuFindFrom`, as More on the Tasks page does with lists; "Find a space…"): typing keeps the spaces whose title or name has what is typed, in any case (**All your spaces** stays), ↓ goes to the first left and ↑ to the last (the field is in the arrows' round, to type again), **Enter** opens it, Esc closes; the field is empty at each opening, and a long menu scrolls under it.
-With several the link itself goes to `/spaces`, the list of your spaces with their member lists (`spacesRoute`, `spaces.html`): what Ctrl+click, **g g**, the phone's tab and a browser without JavaScript get; with one they all go to that space's home, as the line does.
+**With more than ten spaces in it a menu opens on a find field** (`spacesFew`, the number of the lines; as More on the Tasks page does with lists; "Find a space…"): typing keeps the spaces whose title or name has what is typed, in any case (**All your spaces** stays, the line between the halves goes once one has nothing left), ↓ goes to the first left and ↑ to the last (the field is in the arrows' round, to type again), **Enter** opens it, Esc closes; the field is empty at each opening, and a long menu scrolls under it.
+With several made ones the link itself goes to `/spaces`, the list of your spaces with their member lists (`spacesRoute`, `spaces.html`): what Ctrl+click, **g g**, the phone's tab and a browser without JavaScript get; with one they all go to that space's home, as the line does.
 A page in a space's folder, and Spaces, make it the current module (Groups, which is people, is no module's); the phone's tab bar has the tab too, always under the word Spaces.
 
 ### The Private line
 
-**Private goes to `/private`, and once you have private spaces besides the personal one, it heads the section Private spaces, where up to five have a line each under it** (`namePrivate` beside `nameSpaces` in `go/internal/web/sidebar.go`; Private spaces in `docs/spec/spaces.md`): the first by title, and always the one on screen.
-With more than five a last line, **All private spaces**, opens the menu of all (`/spaces`, which lists them too, without JavaScript).
-On the strip, which has no such lines, Private itself opens it: the Spaces line's menu, markup, script and styles (`.spaces-menu` with `data-module="private"`), **Private** (the personal space's home) first, then the private spaces A–Z by title, each a lock and its label (`MarkLabel`: its title, with its name where it is also another space's title or Private), leading to its home (`HomeURL`), with the find field over ten; no list at the end and no order by last opened (no second cookie).
+**Private heads the section Spaces and goes to `/private`; your other private spaces have a line each under it, A–Z by title** (`namePrivate` beside `nameSpaces` in `go/internal/web/sidebar.go`; Private spaces in `docs/spec/spaces.md`): all of them up to ten spaces, over ten the first five, and always the one on screen (The Spaces line).
+**All your spaces** at the section's end has them all.
+On the strip, which has no such lines, Private itself opens a menu of them: the Spaces line's menu, markup, script and styles (`.spaces-menu` with `data-module="private"`), **Private** (the personal space's home) first, then the private spaces A–Z by title, each a lock and its label (`MarkLabel`: its title, with its name where it is also another space's title or Private), leading to its home (`HomeURL`), with the find field over ten; no list at the end and no order by last opened (no second cookie).
 The phone's Private tab opens the same menu; without JavaScript both go to `/private`.
 
 ### The Tasks link
@@ -388,8 +393,8 @@ The server decides who may do what anyway; the flag only hides doors.
 `currentPlace()` names each view's: `/tasks` → tasks; `/notes`, a note and its history → notes; a page or folder in one of your private spaces, the private home included → private; one in a made space, and the settings tab Spaces → spaces; every other settings tab (`shell.settings`, so a new one too), the admin pages, `/search`, `/updates`, `/login` and `/oauth/authorize` → none; everything else, a place you don't see too → wiki.
 `layout.html` puts it on `<body data-module>` (not in the editor).
 The server marks the matching `.module-link`s `aria-current="page"` (`sidebarOf`), so the highlight is there at first paint.
-Among the lines of spaces it is the line of the space on screen (`currentPlace`), and **All your spaces** or **Private** above or below it is `aria-current="true"`, which only the strip shades, as it hides the line (`LineCurrent`).
-**All your spaces** is current itself on `/spaces` and on a page of an archived space; the line called by your one space is current on its pages and on `/spaces`, and no line is on a page of an archived one.
+Among the lines of spaces it is the line of the space on screen (`currentPlace`), and the strip's **Spaces** or **Private** is `aria-current="true"`, which only the strip shades, as it hides the line (`LineCurrent`).
+**All your spaces** is current itself on `/spaces` and on a page of an archived space; the line called by your one made space is current on its pages, and on `/spaces` where there is no **All your spaces** (else on the strip alone, `Listed`), never on a page of an archived one.
 The phone's tab, which only says Spaces, is current for all of these.
 In the section Tasks it is the line of the view `/tasks` shows, none for an address that names no list.
 So one line of the sidebar is shaded, never two; none on a view of no module (Search's results, the settings pages).
@@ -413,21 +418,21 @@ On `/tasks`, and nowhere else, all the task lists stand under Tasks (The lists i
 **CSS alone decides**, by the window and by the class the server puts on `<html>` for a collapsed one: `--nav-w` on `:root` is its width, `body` is padded by it and `main` centres in the rest, so every view stands beside it alike and nothing moves after the first paint.
 Its look goes by its own width, not the window's (`container: nav / inline-size`): the strip is the base, the names come in `@container nav (min-width: 12rem)`.
 It is `position: fixed` from under a notice to the window's foot and scrolls on its own; print has none, and no room for it.
-The menus of Spaces and Private (`module_menus`, `.spaces-menu`) stand right after its `nav`, not in it: a size container would place their fixed boxes, and **Tab** from an open one closes it and goes on to the page.
+The menus of spaces (`module_menus`, `.spaces-menu`) stand right after its `nav`, not in it: a size container would place their fixed boxes, and **Tab** from an open one closes it and goes on to the page.
 
 **"Skip to the page"** (`.skip-link`) is the first thing Tab reaches from 641px, and shows only then: it leads past the sidebar to the top bar (`#the.page`, an id no heading's can be).
 
 #### Sections and folding
 
-A thin line sets each section (`.nav-section`: Private spaces, Spaces, Tasks) apart, on the strip too.
+A thin line sets each section (`.nav-section`: Spaces, Tasks) apart, on the strip too.
 **Its heading is a button that folds it**, and unfolds it again: a click, or **Enter** or **Space** with the focus on it (`aria-expanded`).
 Folded, a section keeps the line of the view on screen alone, or none, and Tasks' heading shows the due count its lines had.
 The arrow after the name shows under the pointer, with the focus, while the section is folded, and always on a touch screen.
 The strip has no headings and shows every icon, whatever is folded.
 
-- **Remembered** in the cookie `zone-nav-folded` (`foldCookie`; The preference cookies in `docs/spec/security.md`), for a year: the folded sections' keys (`private`, `spaces`, `tasks`) joined by dots, cleared when none is.
+- **Remembered** in the cookie `zone-nav-folded` (`foldCookie`; The preference cookies in `docs/spec/security.md`), for a year: the folded sections' keys (`spaces`, `tasks`) joined by dots, cleared when none is; any other key (`private`, of a section there was) counts for nothing.
   The server reads it (`navFolded`) and draws the sections folded, so the first paint is right.
-- A section the view doesn't have (Private spaces with none besides the personal one) keeps its place in the cookie.
+- A section the view doesn't have (Spaces for a viewer in none) keeps its place in the cookie.
 - More lists, shut by hand over the list on screen, opens as Tasks is folded, and its find field is emptied, so that list's line stays.
 - Without scripts a heading does nothing; the sections go by the cookie.
 

@@ -403,9 +403,9 @@ class TestModuleMenu:
         body = client.get("/page/main/index", headers=HOST).data.decode()
         crumb, bar = self.parts(body)
         groups = crumb.split('<div class="nav-section"')
-        assert [re.findall(r'data-module="(\w+)"', g) for g in groups] == [["notes", "private"], ["wiki"], ["tasks"]]
-        assert 'data-section="private"' not in crumb                # Private alone: no section of its own
-        assert 'href="/private"' in groups[0] and 'href="/notes"' in groups[0]
+        assert [re.findall(r'data-module="(\w+)"', g) for g in groups] == [["notes"], ["private", "wiki"], ["tasks"]]
+        assert 'data-section="private"' not in crumb                # Private heads Spaces
+        assert 'href="/private"' in groups[1] and 'href="/notes"' in groups[0]
         # A lock in Private and in Notes: only you see them; not in Wiki or Tasks.
         links = dict(re.findall(r'data-module="(\w+)"(.*?)</a>', crumb, re.S))
         assert [k for k, v in links.items() if "module-lock" in v] == ["notes", "private"]

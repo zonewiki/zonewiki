@@ -818,7 +818,7 @@ def test_the_place_is_named_not_the_path(client, wiki):
     # The place with its sign, never the bare folder; "dev ·" of the page's footer is the version's.
     shown = results.split("<main", 1)[1].split("</main>", 1)[0]
     assert "[people Shared] dev" in shown and "[private] Private/notes" in shown and not re.search(r"(?<!\[people Shared\] )dev ·", shown)
-    # The sidebar: Spaces, a section after Notes and Private; on a space's page it is where you are.
+    # The sidebar: Spaces, a section after Notes, Private its first line; on a space's page it is where you are.
     nav = lambda html: re.findall(r'data-module="(\w+)"[^>]*?(aria-current="page")?[ >]', html.split('class="sidebar', 1)[1].split("</nav>", 1)[0])  # noqa: E731
     body = client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True)
     assert [m for m, _ in nav(body)] == ["notes", "private", "wiki", "spaces", "tasks"]
@@ -834,8 +834,9 @@ def test_the_place_is_named_not_the_path(client, wiki):
         "/page/main/plans", headers=HOST).get_data(as_text=True))
     body = client.get("/groups", headers=HOST).get_data(as_text=True)
     switch = body.split('class="sidebar', 1)[1].split("</nav>", 1)[0]
-    # Several: a line each under the heading, none the scripts take for the link to Spaces, and that link, which has them as a menu.
+    # Several: a line each under the heading, none the scripts take for the link to Spaces, and All your spaces, which has them as a menu, as that link has.
     assert '<span class="module-label">All your spaces</span>' in switch and 'data-section="spaces" role="group" aria-label="Spaces"' in switch
+    assert switch.count('href="/spaces" class="nav-space nav-spaces-all" title="Your spaces"') == 1
     assert re.findall(r'<a href="([^"]*)" class="nav-space" title="([^"]*)">', switch) == [("/groups/dev", "dev"), ("/groups/ops", "ops"), ("/groups/product", "product")]
     assert "menuitem" not in switch                                          # beside the sidebar's nav, not in it
     assert re.findall(r'<a href="(/(?:groups|spaces)[^"]*)" role="menuitem"', _menu_in(body)) == ["/groups/dev", "/groups/ops", "/groups/product", "/spaces"]
@@ -853,7 +854,7 @@ def test_the_place_is_named_not_the_path(client, wiki):
 
 
 def _menu_in(html):
-    """The sidebar's first menu (Spaces, before Private) in a page's HTML,
+    """The sidebar's first menu (All your spaces') in a page's HTML,
     right after the sidebar's nav; empty without one."""
     after = html.split('class="sidebar', 1)[1].split("</nav>", 1)[1].split("<main", 1)[0]
     return after.split('class="spaces-menu ', 1)[1].split("</div>", 1)[0] if 'class="spaces-menu ' in after else ""

@@ -520,7 +520,7 @@ main {
   }
   /* A thin line sets each section apart, on the strip too. */
   .nav-section { display: flex; flex-direction: column; flex: none; gap: 2px; margin-top: .375rem; padding-top: .5rem; border-top: 1px solid var(--border); }
-  :is(.sidebar-heading, .nav-spaces) { display: none; }
+  :is(.sidebar-heading, .nav-spaces, .nav-sep) { display: none; }
   .sidebar :is(.sidebar-home, .sidebar-toggle, .top-search, .top-updates, .module-link, .nav-space, .top-signin, .top-user) {
     display: flex; align-items: center; justify-content: center; flex: none;
     position: relative; box-sizing: border-box; min-height: 2.125rem;
@@ -598,6 +598,8 @@ main {
   .sidebar .top-search-key { display: block; margin-left: auto; padding: 0; border: 0; background: none; font: inherit; font-size: var(--text-xs); }
   .nav-lists { display: block; flex: none; }
   .nav-spaces { display: flex; flex-direction: column; gap: 2px; }
+  /* Between the private spaces and the shared ones: their icons' and names' width. */
+  .nav-section:not(.folded) > .nav-sep { display: block; flex: none; height: 1px; margin: .25rem .625rem; background: var(--border); }
   /* A section's heading folds it: of its lines the view's alone stays, and
      Tasks' heading has the count its lines had. The strip has no headings and
      shows every icon. */
@@ -611,8 +613,9 @@ main {
   :is(.sidebar-heading:is(:hover, :focus-visible), .folded > .sidebar-heading) .nav-fold-caret { visibility: visible; }
   .nav-section:not(.folded) > .sidebar-heading .module-counts, .sidebar-heading .module-focus { display: none; }
   .sidebar .nav-section.folded :is(.module-link, .nav-space, .lists-rail-item, .lists-rail-more, .lists-rail-filter, .lists-rail-head):not([aria-current="page"]) { display: none; }
-  /* The strip's icon: here its lines stand (nav_tasks, lists_rail). */
-  .sidebar .nav-section > .module-link[data-module="tasks"] { display: none; }
+  /* The strip's icons: here their lines stand (nav_tasks, lists_rail; the made
+     spaces' and All your spaces, where the link isn't one space's). */
+  .sidebar .nav-section > .module-link:is([data-module="tasks"], [data-module="spaces"][href="/spaces"]) { display: none; }
   .sidebar .module-label ~ :is(.module-lock, .module-counts) { position: static; background: none; box-shadow: none; }
   .sidebar .module-label ~ .module-lock { padding: 0; }
   .sidebar .module-counts { margin-left: auto; }

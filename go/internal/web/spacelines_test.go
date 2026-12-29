@@ -19,7 +19,7 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// Which spaces have a line in sight: at most five, the one on screen always,
+// Which of many spaces have a line in sight: at most five, the one on screen always,
 // then the ones opened last, in the order of their names; a name that isn't
 // among theirs is in none, whatever the cookie or the view says.
 func TestTheLinesInSightAreTheSpacesOpenedLast(t *testing.T) {
@@ -50,12 +50,13 @@ var spaceLineRE = regexp.MustCompile(`(?s)<a href="([^"]*)" class="(module-link|
 // otherLineRE: a line of the sidebar that is no space's but the main one's.
 var otherLineRE = regexp.MustCompile(`^<a [^>]*data-module="(wiki|tasks|notes)"`)
 
+// stripIconRE: the strip's Spaces of who is in several made spaces.
+var stripIconRE = regexp.MustCompile(`<a href="/spaces" class="module-link" data-module="spaces" title="Your spaces"(?: aria-current="(\w+)")?>`)
+
 // spaceLines: alice in seven spaces, one of them archived, and bob's hidden
 // one beside them; alice with six private spaces besides her own, bob in
 // two spaces, one archived, carol in one and an archived one, dana in none.
-// It gives the page a user gets at a path with the cookies given, and its
-// lines of spaces: each its label, with * where it is the view's, + where one
-// of its lines is.
+// It gives what spaceLinesOf does.
 func spaceLines(t *testing.T) (wk *wiki.Wiki, get func(user, path, cookies string) (page, lines string)) {
 	t.Helper()
 	pages := map[string]string{"main/index": "# M\n", "~/alice/home/index": "# Own\n", "~/alice/home/sub/x": "# X\n"}
@@ -72,8 +73,17 @@ func spaceLines(t *testing.T) (wk *wiki.Wiki, get func(user, path, cookies strin
 		files["~alice/"+name] = "title = Journal " + name + "\n"
 		pages["~/alice/"+name+"/index"] = "# J\n"
 	}
+	return spaceLinesOf(t, pages, files, "alice", "bob", "carol", "dana")
+}
+
+// spaceLinesOf: a wiki of pages, of the spaces whose files are given by name,
+// and of users. It gives the page a user gets at a path with the cookies given, and its
+// lines of spaces where the sidebar shows its names: each its label, with *
+// where it is the view's, + where another line is.
+func spaceLinesOf(t *testing.T, pages, files map[string]string, users ...string) (wk *wiki.Wiki, get func(user, path, cookies string) (page, lines string)) {
+	t.Helper()
 	wk = wikitest.New(t, pages)
-	wikitest.WithGroups(t, wk, nil, "alice", "bob", "carol", "dana")
+	wikitest.WithGroups(t, wk, nil, users...)
 	for name, text := range files {
 		gitDoorSpaceFile(t, wk, name, text)
 	}
@@ -94,7 +104,7 @@ func spaceLines(t *testing.T) (wk *wiki.Wiki, get func(user, path, cookies strin
 		nav, _, _ := strings.Cut(after, "</nav>")
 		var lines []string
 		for _, m := range spaceLineRE.FindAllStringSubmatch(nav, -1) {
-			if otherLineRE.MatchString(m[0]) {
+			if otherLineRE.MatchString(m[0]) || m[1] == "/spaces" && m[2] == "module-link" { // the strip's icon
 				continue
 			}
 			lines = append(lines, m[4]+map[string]string{"page": "*", "true": "+"}[m[3]])
@@ -103,7 +113,7 @@ func spaceLines(t *testing.T) (wk *wiki.Wiki, get func(user, path, cookies strin
 	}
 }
 
-const spaceLinesPrivate = "Private · Journal p1 · Journal p2 · Journal p3 · Journal p4 · Journal p5 · All private spaces · "
+const spaceLinesPrivate = "Private · Journal p1 · Journal p2 · Journal p3 · Journal p4 · Journal p5 · "
 
 // The spaces' lines, and which is the view's: with several, some and the
 // line to them all; with one its own, current only there and on Spaces; an
@@ -115,15 +125,15 @@ func TestASpaceHasALineInTheSidebar(t *testing.T) {
 	for _, c := range []struct{ who, path, cookie, want string }{
 		{"alice", "/page/main/index", "", spaceLinesPrivate + "Apple tree · beech · cedar · douglas · elm · All your spaces"},
 		{"alice", "/page/main/index", "fir.elm", spaceLinesPrivate + "Apple tree · beech · cedar · elm · fir · All your spaces"},
-		{"alice", "/page/fir/index", "", spaceLinesPrivate + "Apple tree · beech · cedar · douglas · fir* · All your spaces+"},
-		{"alice", "/folder/fir/sub", "", spaceLinesPrivate + "Apple tree · beech · cedar · douglas · fir* · All your spaces+"},
-		{"alice", "/folder/fir", "", spaceLinesPrivate + "Apple tree · beech · cedar · douglas · fir* · All your spaces+"},
+		{"alice", "/page/fir/index", "", spaceLinesPrivate + "Apple tree · beech · cedar · douglas · fir* · All your spaces"},
+		{"alice", "/folder/fir/sub", "", spaceLinesPrivate + "Apple tree · beech · cedar · douglas · fir* · All your spaces"},
+		{"alice", "/folder/fir", "", spaceLinesPrivate + "Apple tree · beech · cedar · douglas · fir* · All your spaces"},
 		{"alice", "/spaces", "", spaceLinesPrivate + "Apple tree · beech · cedar · douglas · elm · All your spaces*"},
 		{"alice", "/page/old/index", "old", spaceLinesPrivate + "Apple tree · beech · cedar · douglas · elm · All your spaces*"},
 		{"alice", "/folder/old/sub", "old", spaceLinesPrivate + "Apple tree · beech · cedar · douglas · elm · All your spaces*"},
 		{"alice", "/folder/~/alice/home/sub", "", strings.Replace(spaceLinesPrivate, "Private", "Private*", 1) + "Apple tree · beech · cedar · douglas · elm · All your spaces"},
-		{"alice", "/page/~/alice/p6/index", "", "Private+ · Journal p1 · Journal p2 · Journal p3 · Journal p4 · Journal p6* · All private spaces · Apple tree · beech · cedar · douglas · elm · All your spaces"},
-		{"bob", "/page/gum/index", "", "Private · Apple tree · Moonlit quince* · All your spaces+"},
+		{"alice", "/page/~/alice/p6/index", "", "Private+ · Journal p1 · Journal p2 · Journal p3 · Journal p4 · Journal p6* · Apple tree · beech · cedar · douglas · elm · All your spaces"},
+		{"bob", "/page/gum/index", "", "Private · Apple tree · Moonlit quince* · All your spaces"},
 		{"carol", "/page/fir/index", "", "Private · fir*"},
 		{"carol", "/spaces", "", "Private · fir*"},
 		{"carol", "/page/old/index", "", "Private · fir"},
@@ -138,10 +148,110 @@ func TestASpaceHasALineInTheSidebar(t *testing.T) {
 		if n := strings.Count(page, `class="module-link" data-module="spaces"`); n > 1 || strings.Contains(page, `class="nav-space" data-`) {
 			t.Errorf("%s at %s: %d links to Spaces, or a line the scripts take for one", c.who, c.path, n)
 		}
+		// The strip's icon stands for the lines it hides.
+		if c.who == "alice" || c.who == "bob" {
+			want := map[bool]string{true: "true"}[strings.Contains(got, "fir*") || strings.Contains(got, "quince*")]
+			if strings.Contains(got, "All your spaces*") {
+				want = "page"
+			}
+			if icon := stripIconRE.FindStringSubmatch(page); icon == nil || icon[1] != want {
+				t.Errorf("%s at %s: the strip's Spaces is %q, want current %q", c.who, c.path, icon, want)
+			}
+		}
 		// The phone's tab says Spaces, and is the view's wherever a space's is.
 		_, bar, _ := strings.Cut(page, `<nav class="action-buttons"`)
 		if tab := regexp.MustCompile(`data-module="spaces"[^>]* aria-current="page"`).MatchString(bar); tab != regexp.MustCompile(`^/(\w+/(fir|gum|old)\b|spaces$)`).MatchString(c.path) {
 			t.Errorf("%s at %s: the tab is the view's: %v", c.who, c.path, tab)
+		}
+	}
+}
+
+// Private and made spaces count together: up to ten each have a line, over ten
+// five of each half at most, the menu then with its find field; from two on
+// All your spaces opens them, private ones first. The strip's menus, and
+// their find fields, have a half each.
+func TestUpToTenSpacesEachHaveALine(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		private, made int
+		at            string // MADE, OWN: the page of the last one
+		want          string
+		menus         string // whose they are, + with a find field
+		strip         string // the aria-current of the strip's Spaces, - without one
+	}{
+		{0, 1, "/page/main/index", "Private · m0", "", ""},
+		{1, 0, "/page/main/index", "Private · o0", "private", "-"},
+		{1, 0, "/page/OWN/index", "Private+ · o0*", "private", "-"},
+		{2, 0, "/page/main/index", "Private · o0 · o1 · All your spaces", "all private", "-"},
+		{2, 0, "/spaces", "Private · o0 · o1 · All your spaces*", "all private", "-"},
+		{1, 1, "/page/main/index", "Private · o0 · m0 · All your spaces", "all private", ""},
+		{1, 1, "/page/MADE/index", "Private · o0 · m0* · All your spaces", "all private", "page"},
+		{1, 1, "/spaces", "Private · o0 · m0+ · All your spaces*", "all private", "true"},
+		{2, 8, "/page/main/index", "Private · o0 · o1 · m0 · m1 · m2 · m3 · m4 · m5 · m6 · m7 · All your spaces", "all spaces private", ""},
+		{8, 2, "/page/main/index", "Private · o0 · o1 · o2 · o3 · o4 · o5 · o6 · o7 · m0 · m1 · All your spaces", "all spaces private", ""},
+		{2, 9, "/page/MADE/index", "Private · o0 · o1 · m0 · m1 · m2 · m3 · m8* · All your spaces", "all+ spaces private", "true"},
+		{9, 2, "/page/OWN/index", "Private+ · o0 · o1 · o2 · o3 · o8* · m0 · m1 · All your spaces", "all+ spaces private", ""},
+	}
+	named := func(before string, n int) (names []string) {
+		for i := range n {
+			names = append(names, before+strconv.Itoa(i))
+		}
+		return names
+	}
+	pages, files, users := map[string]string{"main/index": "# M\n"}, map[string]string{}, []string{}
+	for _, c := range cases {
+		who := "u" + strconv.Itoa(c.private) + "x" + strconv.Itoa(c.made)
+		if slices.Contains(users, who) {
+			continue
+		}
+		users = append(users, who)
+		for _, name := range named("o", c.private) {
+			files["~"+who+"/"+name], pages["~/"+who+"/"+name+"/index"] = "title = "+name+"\n", "# P\n"
+		}
+		for i, name := range named(who+"-m", c.made) {
+			files[name], pages[name+"/index"] = "title = m"+strconv.Itoa(i)+"\nmembers = "+who+":owns\n", "# P\n"
+		}
+	}
+	_, get := spaceLinesOf(t, pages, files, users...)
+	for _, c := range cases {
+		who := "u" + strconv.Itoa(c.private) + "x" + strconv.Itoa(c.made)
+		private, made := []string{"/private"}, []string{}
+		for _, name := range named("o", c.private) {
+			private = append(private, "/page/~/"+who+"/"+name+"/index")
+		}
+		for _, name := range named(who+"-m", c.made) {
+			made = append(made, "/groups/"+name)
+		}
+		at := strings.NewReplacer("OWN", "~/"+who+"/o"+strconv.Itoa(c.private-1), "MADE", who+"-m"+strconv.Itoa(c.made-1)).Replace(c.at)
+		page, got := get(who, at, "")
+		if got != c.want {
+			t.Errorf("%d and %d at %s: %s\nwant %s", c.private, c.made, c.at, got, c.want)
+		}
+		strip := "-"
+		nav, _, _ := strings.Cut(page, "</nav>")
+		if m := regexp.MustCompile(`class="module-link" data-module="spaces"[^>]*?(?: aria-current="(\w+)")?>`).FindStringSubmatch(nav); m != nil {
+			strip = m[1]
+		}
+		if strip != c.strip {
+			t.Errorf("%d and %d at %s: the strip's Spaces is %q, want %q", c.private, c.made, c.at, strip, c.strip)
+		}
+		var menus []string
+		for _, m := range regexp.MustCompile(`(?s)<div class="spaces-menu [^>]*data-module="(\w+)".*?</div>`).FindAllStringSubmatch(page, -1) {
+			menus = append(menus, m[1]+map[bool]string{true: "+"}[strings.Contains(m[0], `type="search"`)])
+			want := map[string][]string{"all": append(append(slices.Clone(private[1:]), made...), "/spaces"), "spaces": append(slices.Clone(made), "/spaces"), "private": private}[m[1]]
+			var items []string
+			for _, item := range sidebarMenuRE.FindAllStringSubmatch(m[0], -1) {
+				items = append(items, item[1])
+			}
+			if !slices.Equal(items, want) {
+				t.Errorf("%d and %d: the menu %s has %v, want %v", c.private, c.made, m[1], items, want)
+			}
+			if line := strings.Contains(m[0], "<hr"); line != (m[1] == "all" && c.private > 0 && c.made > 0) || line && (strings.LastIndex(m[0], "/page/~/") > strings.Index(m[0], "<hr") || strings.Index(m[0], "/groups/") < strings.Index(m[0], "<hr")) {
+				t.Errorf("%d and %d: the menu %s, a line in it: %v, or not between its halves", c.private, c.made, m[1], line)
+			}
+		}
+		if got := strings.Join(menus, " "); got != c.menus {
+			t.Errorf("%d and %d: menus %s, want %s", c.private, c.made, got, c.menus)
 		}
 	}
 }
@@ -234,7 +344,7 @@ func TestASpaceThatCantBeReadHasNoLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	page, got := get("alice", "/page/main/index", "zone-recent-spaces=apple.beech.cedar")
-	if want := spaceLinesPrivate + "douglas · elm · fir · All your spaces"; got != want {
+	if want := spaceLinesPrivate + "Journal p6 · douglas · elm · fir · All your spaces"; got != want {
 		t.Errorf("%s\nwant %s", got, want)
 	}
 	nav, _, _ := strings.Cut(page, "<main")
@@ -371,10 +481,11 @@ func TestTheSpaceLinesAskNothingOfTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
-		"nameSpaces":  "Access.PlaceAt Access.PlaceCrumb Access.SpaceTip spaceLabels",
-		"spaceLabels": "Access.PlaceAt Access.SpaceLabelTo",
-		"namePrivate": "Access.HomeURL Access.MarkLabel",
-		"placeViewed": "Access.IsQuicknote Access.PlaceIn Access.PlaceOf Access.PrivatePlaces Access.Sees",
+		"addSpaceLines": "namePrivate nameSpaces spaceLabels",
+		"nameSpaces":    "Access.PlaceAt Access.PlaceCrumb Access.SpaceTip",
+		"spaceLabels":   "Access.PlaceAt Access.SpaceLabelTo",
+		"namePrivate":   "Access.HomeURL Access.MarkLabel",
+		"placeViewed":   "Access.IsQuicknote Access.PlaceIn Access.PlaceOf Access.PrivatePlaces Access.Sees",
 	} {
 		_, body, ok := strings.Cut(string(text), "func (sv *Server) "+name+"(")
 		if !ok {

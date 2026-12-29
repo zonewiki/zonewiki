@@ -1,12 +1,11 @@
 {{- /* The sidebar at the window's left (style.css, Sidebar), from 641px: the
     logo, with 🌐 beside it where remote access is on, the button that
     collapses and opens it (js/sidebar.js shows it), Search, Updates with
-    how many things are new, Notes and, with one private space, Private; then
-    the sections, each with a heading that folds it:
-    Private spaces with several, Spaces (the wiki, the made spaces), Tasks with
-    My tasks and the view last shown (nav_tasks), on /tasks its lists
-    (nav_lists, which tasks_page.html defines); at its foot the
-    button that opens the user menu (modules.html module_menu), or a public
+    how many things are new, Notes; then the sections, each with a heading
+    that folds it: Spaces (Private and the other private spaces, a line between,
+    the wiki, the made spaces, and All your spaces), Tasks with My tasks and
+    the view last shown (nav_tasks), on /tasks its lists (nav_lists, which
+    tasks_page.html defines); at its foot the button that opens the user menu (modules.html module_menu), or a public
     wiki's visitor's Sign in, and the build. As a strip it shows their icons,
     each named by its hidden label and its tooltip. A page before a login has
     no module links, so none of this. Phones have the action bar, and the
@@ -14,7 +13,7 @@
     user button, or Sign in, at the right end of the breadcrumb's row
     (style.css): these stay its own children. Before it a link past it, for
     the keyboard; after it what covers the page while it is open over it, and
-    the menus Spaces and Private open. */ -}}
+    the menus of spaces. */ -}}
 {{define "sidebar" -}}
 {{- $shell := .Shell -}}
 {{- $sidebar := $shell.Sidebar -}}
@@ -31,29 +30,29 @@
 {{- with $sidebar.Notes}}
 {{template "notes_line" .}}
 {{- end}}
-{{- with $sidebar.Private}}
-{{- if .Lines}}
-<div class="nav-section{{if $sidebar.Folded.Private}} folded{{end}}" data-section="private" role="group" aria-label="Private spaces">
-{{template "nav_heading" (dict "title" "Private spaces" "folded" $sidebar.Folded.Private)}}
-{{template "private_line" .}}
-{{template "nav_spaces" (dict "of" "private" "lines" .Lines "all" (and .More .Menu.Label))}}
-</div>
-{{- else}}
-{{template "private_line" .}}
-{{- end}}
-{{- end}}
-{{- if or $sidebar.Wiki $sidebar.Spaces}}
+{{- if or $sidebar.Private $sidebar.Wiki $sidebar.Spaces}}
 <div class="nav-section{{if $sidebar.Folded.Spaces}} folded{{end}}" data-section="spaces" role="group" aria-label="Spaces">
 {{template "nav_heading" (dict "title" "Spaces" "folded" $sidebar.Folded.Spaces)}}
+{{- with $sidebar.Private}}
+{{template "private_line" .}}
+{{- if .Lines}}
+{{template "nav_spaces" (dict "of" "private" "lines" .Lines)}}
+{{- end}}
+{{- if or $sidebar.Wiki $sidebar.Spaces}}
+<span class="nav-sep" aria-hidden="true"></span>
+{{- end}}
+{{- end}}
 {{- with $sidebar.Wiki}}
 {{template "wiki_line" (dict "line" . "app" $app)}}
 {{- end}}
 {{- with $sidebar.Spaces}}
-{{- /* The made spaces' lines stand before the link to them all, the private ones' after Private. */}}
 {{- if .Lines}}
 {{template "nav_spaces" (dict "of" "spaces" "lines" .Lines)}}
 {{- end}}
 {{template "spaces_line" .}}
+{{- end}}
+{{- with $sidebar.All}}
+{{template "all_spaces_line" .}}
 {{- end}}
 </div>
 {{- end}}

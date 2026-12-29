@@ -10,8 +10,8 @@ On a computer, the sidebar at the left of every page has:
 - the green Z and **Zonewiki**, which take you home; a globe beside them says that the wiki can be reached from other computers;
 - **Search**, as `Ctrl+P` (`⌘P` on a Mac) opens it (see [Search](search.md));
 - **Updates**, a bell, with how many things are new for you ([Updates](#updates));
-- **Notes**, and **Private**, your private pages: the small lock says that only you see what's in them (a viewer has neither);
-- **Spaces**: **Wiki** (or your wiki's title) and the spaces you're in;
+- **Notes**: the small lock says that only you see them (a viewer has none);
+- **Spaces**: **Private**, your private pages, with your other private spaces under it (a viewer has none of these), then **Wiki** (or your wiki's title) and the spaces you're in;
 - **Tasks**: **My tasks** and the list you had open last ([The Tasks counts](#the-tasks-counts)); on the Tasks page, all your lists;
 - at its foot your initial and your name, which open [the user menu](#the-user-menu).
 
@@ -20,11 +20,9 @@ Click a heading, such as **Spaces** or **Tasks**, to fold what is under it, and 
 Folded, only the line you're in stays, and **Tasks** shows how many are due.
 
 A space's line goes to its home page.
-If you're in several spaces, up to five have a line: the one you're in and the ones you opened last.
-**All your spaces** under them opens a menu of every one.
-
-Once you have private spaces besides your private pages, they have a heading of their own, **Private spaces**.
-Up to five have a line there, under **Private**; with more, **All private spaces** opens a menu of them.
+Besides **Private** and **Wiki**, up to ten spaces each have one.
+With more, up to five private and five shared ones do: always the one you're in, and of the shared ones those you opened last.
+**All your spaces** under them opens a menu of every one, the private ones first.
 A menu with more than ten spaces starts with **Find a space…**: type part of a name, then `Enter`.
 [Teams](teams.md) explains private pages and spaces.
 

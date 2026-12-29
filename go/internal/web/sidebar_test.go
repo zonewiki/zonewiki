@@ -35,16 +35,16 @@ func TestTheSidebarHasItsReadersLines(t *testing.T) {
 	for _, c := range []struct {
 		who   string
 		lines string // each line's label and where it goes
-		menu  string // the spaces the line Spaces opens
+		menu  string // the spaces All your spaces opens, and the strip's Spaces
 		has   string // in the sidebar, and
 		not   string // nowhere on the page (|: between two)
 	}{
 		{who: "bob", lines: "Notes /notes · Private /private · Wiki / · All your spaces /spaces · Tasks /tasks",
-			menu: "/groups/dev /groups/zeta /spaces", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "nav-spaces-all"},
-		{who: "alice", lines: "Wiki / · zeta /groups/zeta · Tasks /tasks", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "quince|/groups/dev|spaces-menu"},
+			menu: "/groups/dev /groups/zeta /spaces /groups/dev /groups/zeta /spaces", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "nav-section\" data-section=\"private"},
+		{who: "alice", lines: "Wiki / · zeta /groups/zeta · Tasks /tasks", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "quince|/groups/dev|spaces-menu|nav-sep|nav-spaces-all"},
 		{who: "dana", lines: "Notes /notes · Private /private · Wiki / · Tasks /tasks", not: "quince|/groups/|data-section=\"private\"|spaces-menu"},
 		{who: "bob, sharing", lines: "Notes /notes · Private /private · Wiki / · All your spaces /spaces · Tasks /tasks",
-			menu: "/groups/dev /groups/zeta /spaces", has: `>Moonlit quince<`, not: "nav-spaces-all"},
+			menu: "/groups/dev /groups/zeta /spaces /groups/dev /groups/zeta /spaces", has: `>Moonlit quince<`, not: "nav-section\" data-section=\"private"},
 		{who: "", lines: "Wiki /", not: `quince|/groups/|sidebar-heading|spaces-menu|nav-section|module-counts`},
 	} {
 		body := do(c.who, "GET", "/page/main/p", nil).Body.String()
@@ -115,6 +115,9 @@ func TestASidebarsLineSaysWhatItIs(t *testing.T) {
 		{"spaces_line", spacesLine{Current: true, Elsewhere: true, Name: "dev"}, []string{`title="Spaces"`, `>dev</span>`}, "module-lock|aria-current"},
 		{"spaces_line", spacesLine{Current: true, Lines: []placeLine{{Current: true}}}, []string{`aria-current="true"`, `>All your spaces</span>`}, "module-lock"},
 		{"spaces_line", spacesLine{}, []string{`>All your spaces</span>`}, "module-lock|aria-current"},
+		{"spaces_line", spacesLine{Current: true, Listed: true, Name: "dev"}, []string{`aria-current="true"`, `>dev</span>`}, "module-lock"},
+		{"all_spaces_line", allSpacesLine{}, []string{`href="/spaces" class="nav-space nav-spaces-all"`, `>All your spaces</span>`}, "aria-current|data-module"},
+		{"all_spaces_line", allSpacesLine{Current: true}, []string{`aria-current="page"`}, "data-module"},
 		{"private_line", privateLine{Current: true, Lines: []placeLine{{}}}, []string{`title="Private: only you see it"`, `aria-current="page"`, `<span class="module-lock">`}, ""},
 		{"notes_line", notesLine{}, []string{`title="Notes"`}, "module-lock|aria-current"},
 		{"notes_line", notesLine{Own: true}, []string{`title="Notes: only you see it"`, `<span class="module-lock">` + iconSign("private", "Private")}, "aria-current"},
@@ -230,22 +233,24 @@ func TestACollapsedSidebarIsDrawnFromItsCookie(t *testing.T) {
 	}
 }
 
-// The sidebar's lines in their sections: private spaces have one of their own
-// once there are several, whoever isn't in the main space has none of its
-// line, and a section without a line is none. A visitor has lines alone.
+// The sidebar's lines in their sections: private spaces stand first in Spaces,
+// a line (/) after them where shared ones follow, whoever isn't in the main
+// space has none of its line, and a section without a line is none. A visitor
+// has lines alone.
 func TestTheSidebarsSections(t *testing.T) {
 	t.Parallel()
 	one, several := &privateLine{}, &privateLine{Lines: []placeLine{{}}}
 	first := &tasksLine{First: TaskPlace{Href: "/tasks"}}
-	drawn := regexp.MustCompile(`class="module-link" data-module="(\w+)"|<div class="nav-section( folded)?" data-section="(\w+)"`)
+	drawn := regexp.MustCompile(`class="(nav-sep)" aria-hidden="true"|class="module-link" data-module="(\w+)"|<div class="nav-section( folded)?" data-section="(\w+)"`)
 	for _, c := range []struct {
 		sb   sidebar
 		want string
 	}{
-		{sidebar{Wiki: &wikiLine{}, Private: one, Tasks: first, Notes: &notesLine{}, Account: true}, "notes private | spaces: wiki | tasks: tasks"},
-		{sidebar{Wiki: &wikiLine{}, Spaces: &spacesLine{}, Private: several, Tasks: first, Notes: &notesLine{}, Account: true, Folded: foldedSections{Private: true, Tasks: true}},
-			"notes | private-: private | spaces: wiki spaces | tasks-: tasks"},
-		{sidebar{Private: one, Tasks: first, Notes: &notesLine{}, Account: true, Folded: foldedSections{Spaces: true}}, "notes private | tasks: tasks"},
+		{sidebar{Wiki: &wikiLine{}, Private: one, Tasks: first, Notes: &notesLine{}, Account: true}, "notes | spaces: private / wiki | tasks: tasks"},
+		{sidebar{Wiki: &wikiLine{}, Spaces: &spacesLine{}, Private: several, Tasks: first, Notes: &notesLine{}, Account: true, Folded: foldedSections{Tasks: true}},
+			"notes | spaces: private / wiki spaces | tasks-: tasks"},
+		{sidebar{Spaces: &spacesLine{}, Private: one, Tasks: first, Account: true}, "| spaces: private / spaces | tasks: tasks"},
+		{sidebar{Private: one, Tasks: first, Notes: &notesLine{}, Account: true, Folded: foldedSections{Spaces: true}}, "notes | spaces-: private | tasks: tasks"},
 		{sidebar{Wiki: &wikiLine{}, Tasks: first, Account: true}, "| spaces: wiki | tasks: tasks"},
 		{sidebar{Wiki: &wikiLine{}}, "wiki"},
 	} {
@@ -253,9 +258,11 @@ func TestTheSidebarsSections(t *testing.T) {
 		for _, m := range drawn.FindAllStringSubmatch(signsDrawn(t, "sidebar", view{&pageShell{Sidebar: &c.sb}}), -1) {
 			switch {
 			case m[1] != "":
-				got = append(got, m[1])
-			case m[3] != "":
-				got = append(got, "|", m[3]+map[bool]string{true: "-"}[m[2] != ""]+":")
+				got = append(got, "/")
+			case m[2] != "":
+				got = append(got, m[2])
+			case m[4] != "":
+				got = append(got, "|", m[4]+map[bool]string{true: "-"}[m[3] != ""]+":")
 			}
 		}
 		if got := strings.Join(got, " "); got != c.want {
@@ -276,6 +283,7 @@ func TestAFoldedSectionIsDrawnFromItsCookie(t *testing.T) {
 		{"", "spaces true tasks true"},
 		{"zone-nav-folded=tasks", "spaces true tasks- false"},
 		{"zone-nav-folded=private.tasks.spaces", "spaces- false tasks- false"},
+		{"zone-nav-folded=private", "spaces true tasks true"}, // of a section there was
 		{"zone-nav-folded=planted.spaces.", "spaces- false tasks true"},
 		{"__Host-zone-nav-folded=tasks", "spaces true tasks true"},
 	} {
@@ -315,7 +323,7 @@ func TestSharingModeNamesTheSameInEachLine(t *testing.T) {
 		{"alice", "/page/main/index", "", ">Shed<"},
 		{"carol", "/page/main/index", "", ">Walnut<|/groups/fir"},
 		{"alice", "/page/fir/index", "zone-recent-spaces=fir.elm", ">Walnut<|/groups/fir|/groups/elm|Apple tree|All your spaces</a>"},
-		{"alice", "/page/~/alice/p6/index", "", "Journal p6|Journal p1|nav-space|spaces-menu|All private spaces"},
+		{"alice", "/page/~/alice/p6/index", "", "Journal p6|Journal p1|nav-space|spaces-menu|All your spaces"},
 		{"alice", "/page/main/index", "zone-tasks-place=list%3Afir%2Fplum", "plum|list=fir"},
 	} {
 		_, lines := get(c.who, c.path, c.cookies)

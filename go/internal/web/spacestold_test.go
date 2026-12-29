@@ -2,6 +2,7 @@ package web
 
 import (
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
@@ -28,16 +29,16 @@ func TestAViewNamesNoSpaceItsReaderWasTakenOff(t *testing.T) {
 	}
 	for _, c := range []struct {
 		listed []string
-		want   spacesLine
+		want   *spacesLine
 	}{
-		{[]string{"dev"}, spacesLine{Href: "/spaces", Tip: "Your spaces"}},
-		{[]string{"zeta"}, spacesLine{Href: "/groups/zeta", Name: "zeta", Tip: "zeta: alice and bob see its pages"}},
-		{[]string{"dev", "zeta"}, spacesLine{Href: "/groups/zeta", Name: "zeta", Tip: "zeta: alice and bob see its pages"}},
+		{[]string{"dev"}, nil},
+		{[]string{"zeta"}, &spacesLine{Href: "/groups/zeta", Name: "zeta", Tip: "zeta: alice and bob see its pages"}},
+		{[]string{"dev", "zeta"}, &spacesLine{Href: "/groups/zeta", Name: "zeta", Tip: "zeta: alice and bob see its pages"}},
 	} {
-		line := spacesLine{Href: "/spaces", Tip: "Your spaces"}
-		sv.nameSpaces(rq, &line, c.listed, wiki.Place{})
-		if line.Href != c.want.Href || line.Name != c.want.Name || line.Tip != c.want.Tip || len(line.Menu.Items)+len(line.Lines) != 0 {
-			t.Errorf("listed %v: %+v", c.listed, line)
+		sb := &sidebar{}
+		sv.addSpaceLines(rq, sb, nil, c.listed, "", wiki.Place{})
+		if !reflect.DeepEqual(sb, &sidebar{Spaces: c.want}) {
+			t.Errorf("listed %v: %+v, %+v", c.listed, sb, sb.Spaces)
 		}
 	}
 	sh := &pageShell{}

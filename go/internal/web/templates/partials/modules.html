@@ -7,29 +7,34 @@
 <span class="module-counts"><span class="module-due"{{if not .Count}} hidden{{end}}>{{if .Count}}{{.Count}}{{end}}</span><span class="module-focus"{{if not .Focus}} hidden{{end}}>{{if .Focus}}{{.Focus}}{{end}}</span><span class="module-new"{{if not .New}} hidden{{end}}>{{if .New}}{{.New}}{{end}}</span></span>
 {{- end}}
 
-{{- /* The menus of Spaces and Private (sidebar.go spaceMenu), of the sidebar:
-    one menu, opened by its line and, for Private, by the tab bar's tab
-    (js/chrome.js); Spaces ends with the list of them all. Beside the
-    sidebar's nav, not in it (a fixed box in a size container is placed by
-    it), and right after it: Tab from an open menu goes on to the page. */}}
+{{- /* The menus of spaces (sidebar.go spaceMenu), each opened by its line
+    (js/chrome.js): all of them by All your spaces, and on the strip, which
+    hides it, the made ones by Spaces and the private ones by Private, as by
+    the tab bar's tab. Beside the sidebar's nav, not in it (a fixed box in a
+    size container is placed by it), and right after it: Tab from an open menu
+    goes on to the page. */}}
 {{define "module_menus" -}}
-{{- with .Spaces}}{{if .Menu.Items}}
-{{template "space_menu_head" (dict "of" "spaces" "menu" .Menu)}}
-{{- range .Menu.Items}}<a href="{{.Value}}" role="menuitem">{{template "sign_people"}} {{.Label}}</a>{{end -}}
-<a href="/spaces" role="menuitem" class="spaces-menu-all">All your spaces</a>
-</div>
+{{- with .All}}
+{{template "space_menu" (dict "of" "all" "menu" .Menu "all" true)}}
+{{- end}}
+{{- with .Spaces}}{{if .Menu.Made}}
+{{template "space_menu" (dict "of" "spaces" "menu" .Menu "all" true)}}
 {{- end}}{{end}}
-{{- with .Private}}{{if .Menu.Items}}
-{{template "space_menu_head" (dict "of" "private" "menu" .Menu)}}
-{{- range .Menu.Items}}<a href="{{.Value}}" role="menuitem">{{template "sign_private"}} {{.Label}}</a>{{end}}
-</div>
+{{- with .Private}}{{if .Menu.Private}}
+{{template "space_menu" (dict "of" "private" "menu" .Menu)}}
 {{- end}}{{end -}}
 {{- end}}
 
-{{- /* The start of such a menu, its box left open for the items. */}}
-{{define "space_menu_head" -}}
+{{- /* One such menu, of a line (of), a line between its two halves; all: it
+    ends with the list of them all. */}}
+{{define "space_menu" -}}
 <div class="spaces-menu-backdrop module-menu-backdrop" data-module="{{.of}}" hidden></div><div class="spaces-menu module-menu page-menu" data-module="{{.of}}" role="menu" aria-label="{{.menu.Label}}" hidden>
 {{- if .menu.Find}}<input type="search" class="spaces-menu-filter" placeholder="Find a space…" aria-label="Find a space" autocomplete="off" spellcheck="false">{{end -}}
+{{- range .menu.Private}}<a href="{{.Value}}" role="menuitem">{{template "sign_private"}} {{.Label}}</a>{{end -}}
+{{- if and .menu.Private .menu.Made}}<hr class="task-menu-sep">{{end -}}
+{{- range .menu.Made}}<a href="{{.Value}}" role="menuitem">{{template "sign_people"}} {{.Label}}</a>{{end -}}
+{{- if .all}}<a href="/spaces" role="menuitem" class="spaces-menu-all">All your spaces</a>{{end -}}
+</div>
 {{- end}}
 
 {{- /* The user menu, in every wiki. In groups, as a task's ⋯
@@ -91,17 +96,19 @@
 {{- /* The lines of single spaces (placeLine), lines, of the made ones or the
     private ones (of): plain links, without the data-module by which the scripts
     find the link itself (js/chrome.js, js/shortcuts.js). Only where the
-    sidebar shows its names (style.css). The last, where there are more, opens
-    Private's menu, called all. */}}
+    sidebar shows its names (style.css), as All your spaces, which opens the
+    menu of them all. */}}
 {{define "nav_spaces" -}}
 {{- $private := eq .of "private" -}}
 <div class="nav-spaces" data-of="{{.of}}">
 {{- range .lines}}
 <a href="{{.Value}}" class="nav-space" title="{{.Label}}"{{if .Current}} aria-current="page"{{end}}>{{if $private}}{{template "sign_private" "Private"}}{{else}}{{template "sign_people" "Shared"}}{{end}}<span class="module-label">{{.Label}}</span></a>
 {{- end}}
-{{- with .all}}
-<a href="/spaces" class="nav-space nav-spaces-all" title="{{.}}">{{template "icon_module" "private"}}<span class="module-label">All private spaces</span></a>
+</div>
 {{- end}}
+{{define "all_spaces_line" -}}
+<div class="nav-spaces" data-of="all">
+<a href="/spaces" class="nav-space nav-spaces-all" title="Your spaces"{{if .Current}} aria-current="page"{{end}}>{{template "icon_module" "spaces"}}<span class="module-label">All your spaces</span></a>
 </div>
 {{- end}}
 

@@ -430,15 +430,15 @@ if (tasksLinks.length) {
 // A menu rendered hidden, opened under the button that was pressed
 // (buttonMenu in js/util.js). The user button
 // (the sidebar's foot, a phone's top right) opens one for whoever is signed in (.module-menu: Settings, Help,
-// who is signed in, Sign out); for who is in several spaces the sidebar's All your spaces opens
-// another (.spaces-menu: each space's home), where a click on the link
-// itself would go to the list of them (/spaces, which is what a phone's tab
-// and a browser without JavaScript get); for who has a private space
-// besides the personal one the strip's Private and the tab open the same menu of
-// them, the link going to /private without JavaScript; so does All private
-// spaces, where there are more than have a line. A menu with a find
+// who is signed in, Sign out). The others are of spaces (.spaces-menu: each
+// space's home), opened by a link that without JavaScript goes to their list:
+// All your spaces, for who has several besides the personal and the main one,
+// opens the private and the made ones (its link /spaces); on the strip, which
+// hides it, Spaces opens the made ones (/spaces too, where a phone's tab goes)
+// and Private, as the tab does, the private ones (/private). A menu with a find
 // field (many spaces) opens on it, empty: typing hides the items without
-// what is typed (All your spaces stays), ↓ goes to the first left, Enter
+// what is typed (All your spaces stays), and the line between the halves once
+// one has none left; ↓ goes to the first left, Enter
 // opens it. opens(button): whether it opens the menu now; else it is the link
 // it says (Private, where the private spaces have their own lines).
 function popoverMenu(menu, backdrop, buttons, opens = () => true) {
@@ -446,9 +446,14 @@ function popoverMenu(menu, backdrop, buttons, opens = () => true) {
   const { open, close, toggle } = buttonMenu(menu, backdrop, { left: true });
   const find = menu.querySelector('input[type="search"]');
   const all = [...menu.querySelectorAll('[role="menuitem"]')];
+  const spaces = all.filter(a => !a.matches('.spaces-menu-all'));
+  const line = menu.querySelector('.spaces-menu > .task-menu-sep');
   const filter = () => {
     const q = find.value.trim().toLowerCase();
-    all.filter(a => !a.matches('.spaces-menu-all')).forEach(a => { a.hidden = !a.textContent.toLowerCase().includes(q); });
+    spaces.forEach(a => { a.hidden = !a.textContent.toLowerCase().includes(q); });
+    if (!line) return;
+    const left = spaces.filter(a => !a.hidden).map(a => !!(line.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING));
+    line.hidden = !left.includes(true) || !left.includes(false);
   };
   const emptyFind = () => { if (find) { find.value = ''; filter(); } };
   find?.addEventListener('input', filter);
@@ -478,8 +483,8 @@ popoverMenu(document.querySelector('.module-menu:not(.spaces-menu)'),
   document.querySelector('.module-menu-backdrop:not(.spaces-menu-backdrop)'), document.querySelectorAll('.module-menu-btn'));
 document.querySelectorAll('.spaces-menu').forEach(menu => {
   const key = menu.dataset.module;
-  const lines = [...document.querySelectorAll(key === 'private' ? '.module-link[data-module="private"], .nav-spaces-all'
-    : `.module-switch .module-link[data-module="${key}"]`)];
+  const lines = [...document.querySelectorAll({ all: '.nav-spaces-all', private: '.module-link[data-module="private"]',
+    spaces: '.module-switch .module-link[data-module="spaces"]' }[key])];
   // Beside the private spaces' own lines Private is the link to the personal
   // one; on the strip, which hides them, it opens the menu, as a phone's tab.
   const own = key === 'private' && document.querySelector('.nav-spaces[data-of="private"]');

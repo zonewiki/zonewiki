@@ -791,7 +791,7 @@ def test_a_compositions_key_does_nothing_around_the_field(page, wiki, monkeypatc
 
     # The spaces' menu, the search dialog, a field of names.
     page.goto("/groups")
-    pill, menu = page.locator('.module-switch .module-link[data-module="spaces"]'), page.locator(".spaces-menu")
+    pill, menu = page.locator(".sidebar .nav-spaces-all"), page.locator('.spaces-menu[data-module="all"]')
     find = menu.get_by_role("searchbox", name="Find a space")
     pill.click()
     composed_then_real(page, find, "s0", "Escape")
