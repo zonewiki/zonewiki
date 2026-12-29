@@ -1493,7 +1493,7 @@ def test_heading_links_copy_page_and_section_urls(page, wiki):
     # After the heading's text, not in the margin left of it.
     for h, link in ((page.locator(".page-header h1"), title_link), (page.locator("article h2#first-part"), section_link)):
         assert box_of(link)["x"] > box_of(h)["x"] + 20
-    # The section's ✎, always shown, is as muted as the fold's chevron, not a link's colour.
+    # The section's ✎ is as muted as the fold's chevron, not a link's colour.
     signs = [page.locator(s).first for s in ("article .section-edit-btn", "article .section-fold")]
     pencil, chevron = (s.evaluate("el => getComputedStyle(el).color") for s in signs)
     assert pencil == chevron

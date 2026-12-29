@@ -1,4 +1,4 @@
-"""A section's ✎ on the page view: always shown, and the page opened again
+"""A section's ✎ on the page view: when it shows, and the page opened again
 from its editor goes back to where the reader was."""
 
 import pytest
@@ -10,13 +10,29 @@ FILLER = "\n\n".join(f"Paragraph {i} of filler text that takes up some room." fo
 LONG = f"# Long\n\n## First\n\n{FILLER}\n\n## Second\n\n{FILLER}\n\n## Third\n\nThird text.\n\n{FILLER}\n"
 
 
-def test_section_pencil_shows_without_hover(page, wiki):
+def test_a_sections_pencil_shows_on_its_line_and_always_on_touch(page, new_page, wiki):
+    """With a mouse: under the pointer anywhere on the heading's line, not on
+    another section's, and with the keyboard's focus. On a touch screen
+    always, lighter."""
     wiki.write("main/long", LONG)
     page.goto("/page/main/long")
+    first, second = (page.locator(f".section-header:has(#{h}) .section-edit-btn") for h in ("first", "second"))
     page.mouse.move(0, 0)
-    pencil = page.locator("#second").locator("xpath=..").locator(".section-edit-btn")
-    expect(pencil).to_be_visible()
-    assert float(pencil.evaluate("el => getComputedStyle(el).opacity")) > 0.3
+    expect(first).to_have_css("opacity", "0")
+    page.locator("#first").hover()
+    expect(first).to_have_css("opacity", "1")
+    expect(second).to_have_css("opacity", "0")
+    muted = first.evaluate("el => getComputedStyle(el).color")
+    page.mouse.move(0, 0)
+    expect(first).to_have_css("opacity", "0")
+    page.keyboard.press("Tab")                       # the keyboard in use: the focus shows
+    first.focus()
+    expect(first).to_have_css("opacity", "1")
+    touch = new_page(viewport={"width": 390, "height": 800}, has_touch=True, is_mobile=True)
+    touch.goto("/page/main/long")
+    pencil = touch.locator(".section-edit-btn").first
+    expect(pencil).to_have_css("opacity", "1")
+    assert pencil.evaluate("el => getComputedStyle(el).color") != muted
 
 
 def _heading_top(page, hid):

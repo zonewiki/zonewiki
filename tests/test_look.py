@@ -74,6 +74,7 @@ OPACITIES = {
     (".tldr-toggle", "0"): "a checkbox its label stands for",
     (":is(.page-header, .page-content) :is(.heading-link, .heading-discuss)", "0"): HOVER,
     (":is(h1, h2, h3):hover > :is(.heading-link, .heading-discuss)", ".7"): HOVER,
+    (".page-content .section-edit-btn", "0"): HOVER,
     (".page-content .section-fold", "0"): HOVER,
     (":is(h2, h3):hover > .section-fold, .section-folded .section-fold", ".7"): SIGN,
     (".import-page .btn:disabled", ".6"): DISABLED,

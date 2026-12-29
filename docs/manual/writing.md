@@ -134,7 +134,7 @@ A task for someone else (`@bob`, or a name in **Assignee**) can't go in your Inb
 
 ## Editing one section
 
-Click the ✎ of a `##` or `###` heading to open the editor with only that section, from its heading to the next one.
+Click the ✎ at the end of a `##` or `###` heading's line (with a mouse it shows while you point at the line) to open the editor with only that section, from its heading to the next one.
 Saving puts it back in its place, even if someone changed other parts of the page meanwhile.
 
 ## Pasting and dropping files
