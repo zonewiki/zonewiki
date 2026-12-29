@@ -126,6 +126,10 @@
 /* ── Reset ─────────────────────────────────────────────────────────────────── */
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+/* What has the hidden attribute is not there, whatever display its class sets:
+   no component needs a rule of its own. But folded content stays for find in
+   page (js/fold.js), and two controls keep their room (visibility, below). */
+[hidden]:not([hidden="until-found"], .sidebar-toggle, .rail-top) { display: none !important; }
 /* A button or a field is set in the page's font, not the browser's own for
    controls (its size stays each rule's). */
 button, input, select, textarea { font-family: inherit; }
@@ -219,7 +223,6 @@ body {
   white-space: nowrap;
   transition: opacity .15s, border-color .15s, color .15s;
 }
-.btn[hidden] { display: none; }
 .btn:hover { border-color: var(--accent); color: var(--accent); }
 .btn-primary:hover { color: var(--btn-primary-fg); background: var(--btn-primary-hover); border-color: var(--btn-primary-hover); }
 .btn-danger:hover { color: var(--link-missing); border-color: var(--link-missing); }
@@ -369,7 +372,6 @@ body.editing .top-bar::before {
   min-width: 1.15rem; padding: 0 .3rem; border-radius: var(--radius-round); text-align: center;
   font-size: var(--text-xs); font-weight: 600; line-height: 1.15rem; background: var(--link); color: var(--bg);
 }
-.menu-count[hidden] { display: none; }
 
 /* ── Sharing mode ─────────────────────────────────────────────────────────── */
 /* For sharing the screen (zonewiki.js toggleSharing, html.sharing): the page
@@ -413,7 +415,6 @@ html.sharing :is(
 /* Tasks someone gave you that you haven't touched yet: the accent, filled, as
    the "new" on their cards. */
 .module-new { background: var(--link); color: var(--bg); }
-:is(.module-due, .module-focus, .module-new)[hidden] { display: none; }
 /* The Tasks links show one number, what is due (today or overdue), and a dot
    when there is news for you: how many, and how much is for today, are in the
    link's tooltip, and the Today tab says its own. (Until 2026-11 they showed
@@ -1898,7 +1899,6 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
   font-size: var(--text-s);
   cursor: pointer;
 }
-#modal-where[hidden] { display: none; }
 @media (max-width: 640px) {
   .search-chip { padding: .35rem .8rem; }
   #modal-where { padding: .35rem .5rem; }
@@ -2007,7 +2007,6 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 }
 .module-menu-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .module-menu-backdrop { position: fixed; inset: 0; z-index: 999; }
-.module-menu-backdrop[hidden], .module-menu[hidden] { display: none !important; }
 .module-menu { max-height: calc(100vh - .5rem); overflow-y: auto; }
 /* The default private space's lock, on its line and in the menus: filled, the
    other private spaces' an outline. */
@@ -2394,7 +2393,6 @@ kbd {
 }
 .notes-filter input:focus { outline: 2px solid var(--link); outline-offset: -1px; }
 .notes-filter-count { font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
-.notes-list li[hidden] { display: none; }
 .notes-list li:has(.note-excerpt) { flex-wrap: wrap; row-gap: .15rem; }
 .note-excerpt {
   flex-basis: 100%; font-size: var(--text-xs); color: var(--muted); line-height: 1.45;
@@ -2713,8 +2711,6 @@ form:not(:has(option[value=admin]:checked)) > .role-admin { display: none; }
 .copy-line { display: flex; align-items: flex-start; gap: .5rem; padding: .5rem .5rem .5rem .75rem; background: var(--code-bg); border: 1px solid var(--border); border-radius: var(--radius-m); }
 .copy-line code { flex: 1; min-width: 0; padding: .1rem 0; background: none; font-size: var(--text-s); line-height: 1.5; overflow-wrap: anywhere; user-select: all; }
 .copy-line .copy-btn { flex: none; padding: .3rem .55rem; }
-/* Hidden until its script is there (js/copyline.js): .btn's display would show it. */
-.copy-line .copy-btn[hidden] { display: none; }
 /* A token just made, shown once: set off in the accent, its lines on the page's colour. */
 .assistant-token { margin: 1.25rem 0; padding: .6rem 1rem 1rem; border: 1px solid var(--accent); border-radius: var(--radius-l); background: color-mix(in srgb, var(--accent) 7%, var(--bg)); }
 .assistant-token p { margin: .7rem 0 .3rem; }
@@ -2763,7 +2759,6 @@ form:not(:has(option[value=admin]:checked)) > .role-admin { display: none; }
 .assistant-change-form .oauth-may input { flex: none; width: auto; margin: 0; padding: 0; border: 0; accent-color: var(--accent); }
 .assistant-change-form .btn:disabled { opacity: .45; cursor: default; box-shadow: none; }   /* Save, before anything differs */
 .assistant-change-password { display: flex; flex-direction: column; gap: .4rem; }
-.assistant-change-password[hidden] { display: none; }
 .assistant-change-password input { font: inherit; font-size: var(--text-s); padding: .4rem .6rem; border: 1px solid var(--control-border); border-radius: var(--radius-m); background: var(--field); color: var(--fg); }
 @media (max-width: 640px) { .assistant-change-password input { font-size: var(--text-input); } }   /* 16px, or iOS zooms into the field */
 .assistant-change-password input:focus { border-color: var(--link); outline: none; }
@@ -2981,7 +2976,6 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
   .page-grid.editing > .preview-pane.visible { margin-bottom: var(--edit-room); }
 }
 @media print { .page-grid.editing > :is(.page-col, .preview-pane) { margin-bottom: 0; } }
-.page-header-actions [hidden] { display: none; }
 
 .save-dot {
   position: absolute; top: 50%; right: calc(var(--head-menu-w) + .25rem); transform: translate(50%, -50%);
@@ -3003,7 +2997,6 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
   text-overflow: ellipsis;
   min-width: 0;
 }
-.merge-note[hidden] { display: none; }
 /* "bob is also editing" (editor.js editingNote): in the editor's file row,
    after who sees the page, while others have its editor open; tinted as
    the marks of another's changes are (.changed-band, .zv-fresh), so it is
@@ -3021,7 +3014,6 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
   content: ""; flex: none; width: .45rem; height: .45rem; border-radius: 50%;
   background: var(--accent);
 }
-.editing-note[hidden] { display: none; }
 /* A new page's or a section's editor: a row with nothing else in it is there only once someone is. */
 .page-file-row:has(> .editing-note[hidden]:only-child) { display: none; }
 
@@ -3053,7 +3045,6 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
    screen's sides, right under the top bar, which has its buttons (below). */
 /* --page-bg: the page's colour, which --bg no longer is inside the card. */
 :root { --edit-bar-h: calc(var(--head-actions-h) + 1rem + 1px); --page-bg: var(--bg); }
-.format-bar[hidden], .zv-toolbar[hidden] { display: none; }
 .edit-bar {
   position: sticky; z-index: 6;
   display: flex; align-items: center; gap: .75rem;
@@ -3164,7 +3155,6 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
   cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none;
   --hint-bg: var(--edit-tint, var(--bg));
 }
-.scroll-hint[hidden] { display: none; }
 .scroll-hint:hover { color: var(--fg); }
 .scroll-hint-start { justify-content: flex-start; background: linear-gradient(to right, var(--hint-bg) 55%, transparent); }
 .scroll-hint-end { justify-content: flex-end; translate: -100% 0; background: linear-gradient(to left, var(--hint-bg) 55%, transparent); }
@@ -3271,10 +3261,8 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
 }
 /* The visual editor (js/visual/surface.js) in the textarea's place, its
    toolbar in the editor's bar; the switch between the two
-   an item of the page's ⋯ menu.
-   In visual the formatting bar and the phone's Preview are hidden. */
+   an item of the page's ⋯ menu. */
 .zv-wrap { min-width: 0; display: flex; flex-direction: column; gap: .3rem; }
-.zv-wrap[hidden], .format-bar[hidden], #mobile-preview-btn[hidden] { display: none; }
 /* Its toolbar (js/visual/toolbar.js): the formatting bar's buttons in one
    line. It is in the editor's bar (.edit-bar, above),
    where the markdown editor has its formatting bar. Where it has no
@@ -3300,7 +3288,6 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
   border: 1px solid var(--border); border-radius: var(--radius-m); box-shadow: var(--float-shadow);
 }
 .zv-fold-open > .fmt-sep:first-child { display: none; }
-.zv-toolbar [hidden] { display: none; }
 .zv-toolbar .fmt-btn[aria-pressed="true"] { color: var(--fg); background: var(--picked); border-color: var(--border); }
 .zv-toolbar .fmt-btn:disabled { opacity: .4; cursor: default; }
 .zv-toolbar .zv-text-btn, .zv-style-btn { padding: 0 .45rem; font-size: var(--text-s); white-space: nowrap; }
@@ -3324,7 +3311,6 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
   border-radius: var(--radius-m);
   box-shadow: var(--float-shadow);
 }
-.zv-style-menu[hidden] { display: none; }
 .zv-style-item {
   padding: .35rem .6rem;
   border: none;
@@ -3373,7 +3359,6 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
 .zv-host ul[data-type="taskList"]:has(+ ul:not([data-type])), .zv-host ul:not([data-type]):has(+ ul[data-type="taskList"]) { margin-bottom: 0; }
 .zv-host ul[data-type="taskList"] + ul:not([data-type]), .zv-host ul:not([data-type]) + ul[data-type="taskList"] { margin-top: 0; }
 .editor-note { margin: .4rem 1rem 0; font-size: var(--text-xs); color: var(--muted); }
-.editor-note[hidden] { display: none; }
 /* The visual editor's frontmatter form and callout box (js/visual/nodes.js,
    frontform.js): "Edit as markdown" at the top right, the source in a
    textarea while it is edited. The callout is the page's .markdown-alert.
@@ -3524,8 +3509,6 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
 .page-menu-btn { padding-left: .55rem; padding-right: .55rem; letter-spacing: .05em; }
 /* The page's ⋯ menu: the task app's ⋯ menu look (.task-menu rules below, a
    bottom sheet on phones); links as items, shortcuts on the right. */
-.page-menu[hidden], .page-menu-backdrop[hidden] { display: none !important; }
-.page-menu [hidden] { display: none !important; }
 .page-menu a {
   display: block; padding: .4rem .6rem; border-radius: var(--radius-s);
   color: var(--fg); font-size: var(--text-s); text-decoration: none;
@@ -4145,7 +4128,6 @@ a.external-image::before { --sign: var(--sign-image); content: "" / "Image"; mar
    happened, when, and at the right what is done with it (What changed,
    Mark read); under them what was written. With nothing new, one line. */
 .updates-section { margin-top: 1.5rem; }
-.updates-section[hidden], .updates-clear[hidden], .updates-more[hidden], .updates-unread[hidden], .updates-count[hidden] { display: none; }
 .updates-section > h2 { margin: 0 0 .15rem; padding: 0; border: 0; font-size: var(--text-l); }
 .updates-count {
   display: inline-block; min-width: 1.35em; margin-left: .3rem; padding: 0 .35em; border-radius: var(--radius-round);
@@ -4200,7 +4182,6 @@ a.external-image::before { --sign: var(--sign-image); content: "" / "Image"; mar
   background: linear-gradient(var(--field), var(--field)) var(--surface);
   box-shadow: var(--float-shadow); overflow: hidden; overflow-wrap: anywhere;
 }
-#link-card[hidden] { display: none; }
 #link-card :is(.link-card-where, .link-card-facts) { font-size: var(--text-s); line-height: 1.5; color: var(--muted); }
 #link-card :is(.link-card-title, .link-card-text) { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
 #link-card .link-card-title {

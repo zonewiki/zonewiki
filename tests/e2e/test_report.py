@@ -102,6 +102,7 @@ def test_what_it_shows_is_what_is_sent(reports, new_page, wiki, context):
     dialog.get_by_label("Screenshot").set_input_files({"name": "holiday.png", "mimeType": "image/png", "buffer": PNG})
     dialog.get_by_role("button", name="Send").click()
     expect(dialog.get_by_role("status")).to_have_text("Thank you, your report is on its way.")
+    expect(dialog.get_by_label("What went wrong?")).to_be_hidden()
     [mail] = mails(wiki)
     assert facts.strip() in mail["body"] and browser.strip() in mail["body"] and "The search is empty" in mail["body"]
     assert "secret" not in facts + browser + mail["body"]

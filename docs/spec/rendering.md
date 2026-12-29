@@ -1215,6 +1215,8 @@ Read this before changing `public/style.css`, `public/tasks.css`, `public/dark.c
     A page already open in another tab follows when it is next loaded.
   - A script that needs to know asks `<html data-theme>` first (absent on Automatic), then the device, as `js/figures.js` does.
   - Tests: `go/internal/web/appearance_test.go`, in a browser `tests/e2e/test_appearance.py`.
+- What has the `hidden` attribute isn't shown, whatever `display` its class sets: one rule under Reset in `style.css`, so a component needs none of its own.
+  Folded sections (`until-found`) stay for find in page, and the sidebar's button and the way back to the top keep their room (`visibility`).
 - Colours, text sizes and corners are variables at the top of `style.css` (Variables), which `tasks.css` uses too (`dark.css` has their dark values): a rule takes one instead of a value of its own.
   - A colour is named for what it says (`--overdue`, `--error-bg`, `--diff-add-text`), its dark value in `dark.css`, so a rule needs a dark twin only where more than the colour differs.
     The sheet sets `--bg` anew for what is inside it; a variable in `:root` made of another (`--error-text`) keeps the page's value there.

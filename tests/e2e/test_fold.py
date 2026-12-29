@@ -61,7 +61,7 @@ def test_fold_hides_the_section_up_to_the_next_heading(page, wiki):
     expect(page.get_by_text("Second text")).to_be_visible()       # up to the next ##
     expect(page.locator("article #one")).to_be_visible()
     # Find in page can still reach it.
-    assert page.locator("article pre").get_attribute("hidden") == "until-found"
+    assert page.locator("article pre").evaluate("e => [e.hidden, getComputedStyle(e).display]") == ["until-found", "block"]
     # A folded section takes no room: Two follows One's heading.
     one_box = box_of(page.locator("article #one"))
     two_box = box_of(page.locator("article #two"))
