@@ -122,12 +122,17 @@ def test_display_math_is_no_checkbox_or_heading(page, wiki):
     assert wiki.read("main/boxes2").startswith(MATH_BOXES.replace("- [ ] second", "- [x] second").rstrip("\n"))
 
 
-def test_preview_marks_the_block_after_display_math(page, wiki):
-    text = "# Doc\n\nIntro\n\n$$\na\n\nb\n$$\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\nAfter para\n"
+@pytest.mark.parametrize("before, drawn", [
+    ("# Doc\n\nIntro\n\n$$\na\n\nb\n$$\n\n```mermaid\nflowchart LR\n  A --> B\n```\n\n", ".mermaid-diagram svg"),
+    ("---\ntldr: Short\ntags: [x]\n---\n\n# Doc\n\n", ".page-frontmatter"),    # shown as one element
+    ("---\nchat: false\n---\n\n# Doc\n\n> [!NOTE]\n> Look\n\n", ".markdown-alert"),    # its frontmatter not shown
+], ids=["math and a diagram", "frontmatter", "a callout"])
+def test_preview_marks_the_carets_block(page, wiki, before, drawn):
+    text = before + "After para\n\nLast\n"
     wiki.write("main/doc", text)
     page.goto("/edit/main/doc")
     preview = page.locator("#editor-preview")
-    expect(preview.locator(".mermaid-diagram svg")).to_have_count(1)
+    expect(preview.locator(drawn)).to_have_count(1)
     page_editor(page).select(text.index("After para"), focus=True)
     page.evaluate("document.dispatchEvent(new Event('selectionchange'))")
     expect(preview.locator(".preview-hl")).to_have_text("After para")

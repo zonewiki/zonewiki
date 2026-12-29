@@ -831,16 +831,20 @@ if (editorTextarea && previewPane) {
   }
 }
 
-// The markdown surface's blocks (mdtext.js markdownBlocks) after its
-// frontmatter and its # title (as mdtext.StripH1 leaves them out of the
-// view), where its field shows them, measured in one go.
+// The first line of each block (mdtext.js markdownBlocks) after the
+// frontmatter, which the view and the preview show as no block of the text.
+function bodyBlocks(lines) {
+  const body = lines[0]?.trim() === '---' ? lines.findIndex((l, i) => i > 0 && l.trim() === '---') + 1 : 0;
+  return markdownBlocks(lines.slice(body)).map(i => i + body);
+}
+
+// The markdown surface's blocks after its frontmatter and its # title (as
+// mdtext.StripH1 leaves them out of the view), where its field shows them,
+// measured in one go.
 function markdownLineBlocks(md) {
   const lines = md.getText().split('\n');
-  let body = 0;
-  if (lines[0]?.trim() === '---') body = lines.findIndex((l, i) => i > 0 && l.trim() === '---') + 1;
-  let starts = markdownBlocks(lines.slice(body)).map(i => i + body);
-  const first = lines.findIndex((l, i) => i >= body && l.trim() !== '');
-  if (starts[0] === first && /^#[ \t]+/.test(lines[first])) starts = starts.slice(1);
+  let starts = bodyBlocks(lines);
+  if (/^#[ \t]+/.test(lines[starts[0]])) starts = starts.slice(1);
   const offsets = [];
   let pos = 0, n = 0;
   lines.forEach((line, i) => { if (i === starts[n]) { offsets.push(pos); n++; } pos += line.length + 1; });
@@ -912,18 +916,11 @@ function highlightPreviewBlock(force) {
   // walk when the cursor is still on the same line and the preview is unchanged.
   if (!force && cursorLine === _lastHlLine) return;
   _lastHlLine = cursorLine;
-  // The blocks started up to the caret's line (mdtext.js markdownBlocks).
-  const blockIdx = markdownBlocks(text.split('\n')).filter(start => start <= cursorLine).length - 1;
-
-  const blockEls = previewPane.querySelectorAll(
-    ':scope > p, :scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6, ' +
-    ':scope > pre, :scope > ul, :scope > ol, :scope > blockquote, :scope > hr, :scope > table, ' +
-    ':scope > div.math-display, :scope > div.mermaid-diagram'
-  );
-  blockEls.forEach(el => el.classList.remove('preview-hl'));
-  if (blockIdx >= 0 && blockIdx < blockEls.length) {
-    blockEls[blockIdx].classList.add('preview-hl');
-  }
+  // The last block started up to the caret's line; the preview shows each as
+  // one element, whatever its kind.
+  const blockIdx = bodyBlocks(text.split('\n')).filter(start => start <= cursorLine).length - 1;
+  const blockEls = previewPane.querySelectorAll(':scope > :not(.page-frontmatter)');
+  blockEls.forEach((el, i) => el.classList.toggle('preview-hl', i === blockIdx));
 }
 
 // ── Delete confirmation ───────────────────────────────────────────────────────
