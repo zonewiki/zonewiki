@@ -29,6 +29,7 @@ const (
 	savedNoteName = "zonewiki-saved"
 	savedNoteMax  = 256 << 10        // over it the note is renamed to .old before a line is added
 	savedNoteKept = 10 * time.Minute // but never over an .old whose last line is younger
+	savedEndMax   = 256              // bytes: more than a line that closes a landing has, two ids of SHA-256 in it
 )
 
 // SavedLine: one landing of the saved note.
@@ -111,7 +112,11 @@ func mendNote(path string, unsure *atomic.Bool) error {
 
 // noteSaved: the line of a landing of rels added to root's note, not
 // synced yet, under the commit lock. The note is nil where there is none
-// to keep; with an error it may hold a part of the line (cutBack).
+// to keep; with an error it may hold a part of the line (cutBack). Where the
+// line before it is open (lastLineOpen) the repository is synced whole first
+// (syncKept): only the last open line's commit can be told after a power cut
+// (gitrepo's ownCommit), so that one is to be on disk before it is the last
+// no more. Where that fails there is no line, and no commit.
 func noteSaved(o *Options, root string, rels []string) (*savedNote, error) {
 	if !o.Sync || o.Git == nil || len(rels) == 0 {
 		return nil, nil
@@ -130,6 +135,11 @@ func noteSaved(o *Options, root string, rels []string) (*savedNote, error) {
 		return nil, err
 	}
 	n := &savedNote{path: filepath.Join(gitDir, savedNoteName), unsure: o.NoteUnsure}
+	if lastLineOpen(n.path) {
+		if err := o.syncKept(); err != nil {
+			return nil, fmt.Errorf("its last line isn't closed: %w", err)
+		}
+	}
 	if err := mendNote(n.path, n.unsure); err != nil {
 		return nil, err
 	}
@@ -158,6 +168,30 @@ func savedNoteSize(path string, unsure *atomic.Bool) (int64, error) {
 		return 0, err
 	}
 	return 0, os.Rename(path, path+".old")
+}
+
+// lastLineOpen: whether the note at path doesn't end with a line that closes
+// a landing: its writer was killed, or couldn't write it, and may have made a
+// commit that no line names. So is an end cut short, and a note that can't be
+// read; not one that isn't there, or is empty. Only the note's end is read,
+// however long it is.
+func lastLineOpen(path string) bool {
+	size, _, err := noteFile(path)
+	if err != nil || size == 0 {
+		return err != nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return true
+	}
+	defer f.Close()
+	b := make([]byte, min(size, savedEndMax))
+	if _, err := f.ReadAt(b, size-int64(len(b))); err != nil {
+		return true
+	}
+	b = bytes.TrimSuffix(b, []byte("\n"))
+	var end savedEnd
+	return json.Unmarshal(b[bytes.LastIndexByte(b, '\n')+1:], &end) != nil || end.Made == nil
 }
 
 // noteFile: the size and mtime of the note's file at path, zero where it

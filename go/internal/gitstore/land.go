@@ -47,8 +47,9 @@ type Options struct {
 	// (ZONE_SYNC).
 	Sync bool
 	// SyncWhole: all of the repository on disk, for a landing that Keeps a
-	// text, and before a write where KeptUnsynced says so (syncKept); nil:
-	// such a landing fails where Sync is.
+	// text, before a write where KeptUnsynced says so (syncKept), and before
+	// a landing's line where the saved note's last one is open (noteSaved);
+	// nil: such a landing fails where Sync is.
 	SyncWhole func() error
 	// KeptUnsynced: a commit that took in a text which lay there already (of
 	// a landing with Also, or that Keeps, or whose files were changed by

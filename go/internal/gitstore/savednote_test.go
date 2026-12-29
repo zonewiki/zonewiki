@@ -26,7 +26,7 @@ import (
 func savedNoteStore(t *testing.T) (*Store, *gitLandDrafts, string) {
 	t.Helper()
 	st, drafts := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"main/a.md": "# A\n"})
-	st.opts.Sync = true
+	st.opts.Sync, st.opts.SyncWhole = true, func() error { return nil }
 	return st, drafts, savedNotePath(st)
 }
 
