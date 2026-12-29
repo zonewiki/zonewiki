@@ -300,13 +300,14 @@ SCREEN = "document.documentElement = element(); globalThis.matchMedia = () => el
     (["a@dev", "a@ops"], "a@ops", ["a ops"], ["a@ops", "a@ops"]),       # the other one deleted while it asks
     (["a ops"], "a", ["a@dev", "a@ops"], ["a@ops", "a@ops"]),           # another came
     (["a ops"], "a", ["a@dev"], ["a@ops", "a@ops"]),                    # gone from its space: that one or none
-    (["a ops"], "a", ["a dev"], ["a@ops", "a@dev"]),                    # moved, and the list read anew
+    (["a ops"], "a", ["a dev"], ["a@ops", "a@ops"]),                    # moved, and the list read anew: not after it, its new space may be wider
     (["a@~/alice/journal"], "a@~/alice/journal", [], ["a@~/alice/journal"] * 2),
-    (["a"], "a", ["a@dev", "a@ops"], ["a"]),                            # no space known: nothing goes out where there are two
+    (["a"], "a", ["a@dev", "a@ops"], ["a", "a"]),                       # no space known: the id, which the server refuses where there are two
     ([], None, ["a ops"], ["made-1", "made-1"]),                        # a new task: its id alone
 ])
-def test_an_upload_names_its_task_as_it_is_called_at_each_send(tmp_path, held, opened, now, sent):
-    """Asked again once the question about a taken name is answered (uploadTask in js/tasknotes.js)."""
+def test_an_upload_names_its_task_as_it_was_when_the_file_was_added(tmp_path, held, opened, now, sent):
+    """One begun where which task is meant can’t be told sends nothing.
+    Sent again by that name once the question about a taken name is answered (uploadTask in js/tasknotes.js)."""
     stubs = {name: text for name, text in TASK_STUBS.items() if name != "tasktexts.js"}
     assert page_user_run(tmp_path, SCREEN + APP + f"""
         const {{ initTaskNotes }} = await js('tasknotes.js'), {{ uploadFile }} = await js('uploads.js');
@@ -320,7 +321,10 @@ def test_an_upload_names_its_task_as_it_is_called_at_each_send(tmp_path, held, o
         const up = uploadFile(new File(['x'], 'a.txt'), {{ task: formUploads.task(), newTask: formUploads.newTask() }});
         await settle(); lists(...{json.dumps(now)});
         els['upload-conflict-confirm'].onclick();
-        out = [tasksSent, !!await up, said.some(w => w.includes('can’t be told'))];""", stubs) == [sent, len(sent) == 2, len(sent) == 1]
+        await up;
+        const next = formUploads.task();
+        if (next === null) await uploadFile(new File(['x'], 'b.txt'), {{ task: next }});
+        out = [tasksSent, next === null, said.some(w => w.includes('can’t be told'))];""", stubs) == [sent, held == ["a"], held == ["a"]]
 
 
 def test_a_comment_is_taken_in_under_the_new_name_and_only_of_its_task(tmp_path):
