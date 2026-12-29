@@ -31,13 +31,14 @@ func spacePinsPost(t *testing.T, wk *wiki.Wiki, h http.Handler, user, space, pin
 	return editorChoiceDo(t, wk, h, user, "POST", "/api/pin-space", url.Values{"space": {space}, "pin": {pin}, "at": {at}, "user": {"bob"}}, nil)
 }
 
-// Over ten spaces the lines are the pinned ones and the one on screen, each in
-// its half's order; a pin of a space its user isn't in (never was, archived,
-// another's, none at all), of the personal one or the main one is no pin and
-// on no page; up to ten a pin changes nothing.
+// With a pin, however few the spaces, the lines are the pinned ones and the
+// one on screen, each in its half's order; a pin of a space its user isn't in
+// (never was, archived, another's, none at all), of the personal one or the
+// main one is no pin and on no page.
 func TestPinnedSpacesHaveTheLines(t *testing.T) {
 	t.Parallel()
 	wk, get := spaceLines(t)
+	gitDoorSpaceFile(t, wk, "~carol/logbook", "title = Logbook\n")
 	_, plain := get("alice", "/page/main/index", "")
 	for _, c := range []struct{ who, pins, path, want string }{
 		{"alice", "fir ~/alice/p6 apple", "/page/main/index", "Private · Journal p6 · Apple tree · fir · All your spaces"},
@@ -47,7 +48,13 @@ func TestPinnedSpacesHaveTheLines(t *testing.T) {
 		{"alice", "elm", "/page/main/index", "Private · elm · All your spaces"},
 		{"alice", "gum elm nope", "/page/main/index", "Private · elm · All your spaces"},
 		{"alice", "gum old nope ~/bob/p1 ~/alice/nope ~/alice/home main p1", "/page/main/index", plain},
-		{"bob", "apple", "/page/main/index", "Private · Apple tree · Moonlit quince · All your spaces"},
+		{"bob", "apple", "/page/main/index", "Private · Apple tree · All your spaces"},
+		{"bob", "apple", "/page/gum/index", "Private · Apple tree · Moonlit quince* · All your spaces"},
+		{"bob", "old ~/bob/home", "/page/main/index", "Private · Apple tree · Moonlit quince · All your spaces"},
+		{"carol", "", "/page/main/index", "Private · Logbook · fir · All your spaces"},
+		{"carol", "~/carol/logbook", "/page/main/index", "Private · Logbook · All your spaces"}, // her one made space's too
+		{"carol", "~/carol/logbook", "/page/fir/index", "Private · Logbook · fir* · All your spaces"},
+		{"dana", "fir", "/page/main/index", "Private"},
 	} {
 		spacePinsSet(t, wk, c.who, strings.Fields(c.pins)...)
 		page, got := get(c.who, c.path, "zone-recent-spaces=cedar")
@@ -57,8 +64,8 @@ func TestPinnedSpacesHaveTheLines(t *testing.T) {
 		if c.who == "alice" && (strings.Contains(page, "gum") || strings.Contains(page, "quince") || strings.Contains(page, "nope")) {
 			t.Errorf("%s: a space alice isn't in is on the page", c.pins)
 		}
-		// Twelve spaces, a button each in the one menu; two, none.
-		if n := strings.Count(page, `class="spaces-menu-pin"`); n != map[string]int{"alice": 12, "bob": 0}[c.who] {
+		// A button for each in the one menu, but the default private space.
+		if n := strings.Count(page, `class="spaces-menu-pin"`); n != map[string]int{"alice": 12, "bob": 2, "carol": 2}[c.who] {
 			t.Errorf("%s has %d buttons to pin", c.who, n)
 		}
 	}
@@ -120,7 +127,11 @@ func TestPinningASpaceAnswersWithItsLines(t *testing.T) {
 		if len(answer) != 3 || !slices.Equal(answer, drawn) {
 			t.Errorf("%+v: the answer has\n%s\nthe page\n%s", c, answer, drawn)
 		}
-		for _, button := range regexp.MustCompile(`aria-checked="(\w+)" data-space="([^"]*)" aria-label="([^"]*)"`).FindAllStringSubmatch(page, -1) {
+		buttons := regexp.MustCompile(`aria-checked="(\w+)" data-space="([^"]*)" aria-label="([^"]*)"`)
+		if told := buttons.FindAllString(html.UnescapeString(w.Body.String()), -1); len(told) == 0 || !slices.Equal(slices.Sorted(slices.Values(told)), slices.Sorted(slices.Values(buttons.FindAllString(page, -1)))) {
+			t.Errorf("%+v: the answer's buttons are\n%q\nnot the page's", c, told)
+		}
+		for _, button := range buttons.FindAllStringSubmatch(page, -1) {
 			if want := slices.Contains(strings.Fields(c.pins), button[2]); (button[1] == "true") != want {
 				t.Errorf("%+v: %s says %s", c, button[2], button[1])
 			}

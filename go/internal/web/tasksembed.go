@@ -396,7 +396,7 @@ type listChoice struct {
 	Name    string `json:"name"`
 	Private bool   `json:"private"`
 	// Its space, as its address names it (ListSpace: main, private or a
-	// space's name), and what the screen calls that space (SpaceTitle).
+	// space's name), and what the screen calls that space (MarkLabelTo).
 	Space      string `json:"space"`
 	SpaceTitle string `json:"space_title"`
 	// Store: the key of the space its tasks' texts resolve their links
@@ -438,7 +438,7 @@ func (sv *Server) listChoicesJSON(rq *shared.Req, lists map[string]wiki.ListInfo
 func (sv *Server) listChoiceOf(rq *shared.Req, l wiki.ListInfo, following string) listChoice {
 	user := rq.Who()
 	return listChoice{Ref: l.Ref, Name: l.Name, Private: l.Private(), Space: tasksyntax.ListSpace(l.Owner),
-		SpaceTitle: sv.wk.Access.SpaceTitleTo(sv.wk.Access.OwnerPlace(l.Owner), user), Group: l.Group(), Members: sv.wk.Access.ListMembersTo(l, user), Following: following,
+		SpaceTitle: sv.wk.Access.MarkLabelTo(sv.wk.Access.OwnerPlace(l.Owner), user), Group: l.Group(), Members: sv.wk.Access.ListMembersTo(l, user), Following: following,
 		Owns:  !l.Private() && sv.wk.Access.OwnsTasksAt(user, sv.wk.Access.OwnerPlace(l.Owner)),
 		Reads: !sv.wk.Access.CanWriteList(user, l), Store: listStore(l.Owner)}
 }
@@ -1079,7 +1079,7 @@ type TaskPlace struct {
 	Key, Label, Title, Href  string
 	Pinned, Private, Current bool
 	Group                    string // a group's list: the group, for its 👥
-	Space                    string // a group's list: what the screen calls its space (SpaceTitle), for its tooltip
+	Space                    string // a group's list: what the screen calls its space (MarkLabelTo), for its tooltip
 	Counts                   wiki.TaskCounts
 }
 
@@ -1132,28 +1132,29 @@ func (sv *Server) listPlace(user asker.Asker, l wiki.ListInfo) TaskPlace {
 
 // listLabel: the list l as a person reads it on the Tasks page (its
 // pills, More, a list's heading; listLabel in tasklistrules.js the same in the
-// browser): its name, and for every list but the main space's the title of
-// its space before it ("Recipes / todo", one's own "Private / todo"), so
+// browser): its name, and for every list but the main space's its space's
+// label before it ("Recipes / todo", one's own "Private / todo", with the
+// space's name where titles meet, "Private (home) / todo": MarkLabelTo), so
 // two lists of one name in different spaces read apart. The name alone
-// where user doesn't see its space (any more: SpaceTitleTo).
+// where user doesn't see its space (any more).
 func (sv *Server) listLabel(user asker.Asker, l wiki.ListInfo) string {
 	if l.Owner.Shared() {
 		return l.Name
 	}
-	if title := sv.wk.Access.SpaceTitleTo(sv.wk.Access.OwnerPlace(l.Owner), user); title != "" {
-		return title + " / " + l.Name
+	if label := sv.wk.Access.MarkLabelTo(sv.wk.Access.OwnerPlace(l.Owner), user); label != "" {
+		return label + " / " + l.Name
 	}
 	return l.Name
 }
 
 // groupSpaceTitle: what the screen calls the space of a group's list l,
 // for the tooltip that says only its members see it; "" for any other,
-// and where user doesn't see it (any more: SpaceTitleTo).
+// and where user doesn't see it (any more: MarkLabelTo).
 func (sv *Server) groupSpaceTitle(user asker.Asker, l wiki.ListInfo) string {
 	if l.Group() == "" {
 		return ""
 	}
-	return sv.wk.Access.SpaceTitleTo(sv.wk.Access.OwnerPlace(l.Owner), user)
+	return sv.wk.Access.MarkLabelTo(sv.wk.Access.OwnerPlace(l.Owner), user)
 }
 
 // TasksMore: the switcher's last pill, More: the lists the user sees and

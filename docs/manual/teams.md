@@ -88,8 +88,8 @@ A lock always means only you: a space of yours that others could join shows two 
 
 ### Your private pages
 
-**Private** in the sidebar (or `g p`) opens your private home, a page only you see.
-It is in your default private space, which is called Private until you give it another title under **Settings › Spaces**.
+**Private** in the sidebar, the filled lock (or `g p`), opens your private home, a page only you see.
+It is in your default private space, which is called Private until you give it another title under **Settings › Spaces**; the sidebar then says that title, a phone's tab still **Private**.
 **Private**, or the title you gave it, at the start of a private page's breadcrumb lists all your private pages ([A folder's pages](navigation.md#a-folders-pages)).
 
 To make a private page:
@@ -107,7 +107,7 @@ Files you upload to a private page are private too.
 
 A folder `<name>/` is a space: only the people on its member list see and change it ([Spaces](#spaces)).
 The space you are in has a line in the sidebar (`g g`) that opens its home page; with several, **All your spaces** at the end of the lines opens a menu of them all.
-With more than ten, pin the ones you want in the sidebar there ([The sidebar](navigation.md#the-sidebar)).
+Pin the ones you want in the sidebar there ([The sidebar](navigation.md#the-sidebar)).
 
 - To make a page in a space, link to it from one of the space's pages and click the link ([Links between private and shared pages](pages.md#links-between-private-and-shared-pages)).
 - Above its title, a space's page says who sees it, such as **Dev team: anna and bo see this page.**

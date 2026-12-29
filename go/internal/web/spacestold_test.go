@@ -4,6 +4,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
@@ -51,6 +52,16 @@ func TestAViewNamesNoSpaceItsReaderWasTakenOff(t *testing.T) {
 		user := access.AsUser(who)
 		if got := [2]string{sv.listLabel(user, dev), sv.groupSpaceTitle(user, dev)}; got != want {
 			t.Errorf("%s reads dev's list as %q, want %q", who, got, want)
+		}
+	}
+	// Private spaces of one title are told apart, as in their labels.
+	gitDoorSpaceFile(t, wk, "~alice/work", "title = Private\n")
+	wikitest.WithGroups(t, wk, nil, "alice:zeta", "bob:dev,zeta", "carol:dev") // the file taken up
+	for owner, want := range map[taskmodel.Owner]string{taskmodel.UserOwner("alice"): "Private (home)", taskmodel.PrivateSpaceOwner("alice", "work"): "Private (work)", taskmodel.UserOwner("bob"): ""} {
+		todo := wiki.ListInfo{Name: "todo", Owner: owner}
+		read := strings.TrimPrefix(want+" / todo", " / ")
+		if got := [2]string{sv.listLabel(alice, todo), sv.listChoiceOf(&shared.Req{User: alice}, todo, "").SpaceTitle}; got != [2]string{read, want} {
+			t.Errorf("alice reads the list of %s as %q, want %q", owner, got, read)
 		}
 	}
 	if c := sv.listChoiceOf(&shared.Req{User: alice}, dev, ""); c.SpaceTitle != "" || len(c.Members) != 0 {

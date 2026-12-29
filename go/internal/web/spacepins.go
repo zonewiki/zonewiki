@@ -15,8 +15,8 @@ import (
 // with pin=0, in the watch file of the session's user, never a name the form
 // gives. It takes what that menu offers them and nothing else: every other
 // name, of a space or of none, has one answer (pinNoSpace). The answer is what
-// the pins change of the sidebar at the view the button is on (at, its path):
-// the template pinned_lines. Who may not watch (no one, a visitor) gets a 404;
+// the pins change of the sidebar at the view the button is on (at, its path),
+// the lines and the menu's buttons: the template pinned_lines. Who may not watch (no one, a visitor) gets a 404;
 // 500 when their file can't be read or written, which is left as it is.
 func (sv *Server) pinSpaceRoute(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)

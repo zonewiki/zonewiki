@@ -11,7 +11,7 @@ On a computer, the sidebar at the left of every page has:
 - at the right of that row a **bell**, with how many things are new for you ([Updates](#updates)), and the button that collapses the sidebar;
 - **Search**, as `Ctrl+P` (`⌘P` on a Mac) opens it (see [Search](search.md));
 - **Notes**: the small lock says that only you see them (a viewer has none);
-- **Spaces**: **Private**, your private pages, with your other private spaces under it (a viewer has none of these), then **Wiki** (or your wiki's title) and the spaces you're in;
+- **Spaces**: **Private** (or the title you gave it), your default private space, with a filled lock, and your other private spaces under it (a viewer has none of these), then **Wiki** (or your wiki's title) and the spaces you're in;
 - **Tasks**: **My tasks** and the list you had open last ([The Tasks counts](#the-tasks-counts)); on the Tasks page, all your lists;
 - at its foot your initial and your name, which open [the user menu](#the-user-menu).
 
@@ -22,13 +22,14 @@ Folded, only the line you're in stays, and **Tasks** shows how many are due.
 A space's line goes to its home page.
 Besides **Private** and **Wiki**, up to ten spaces each have one.
 With more, up to five private and five shared ones do: always the one you're in, and of the shared ones those you opened last.
-**All your spaces** under them opens a menu of every one, the private ones first.
+**All your spaces** under them opens a menu of your spaces, the private ones first.
+It starts with **Find a space…**: type part of a name, then `Enter`.
 
-With more than ten spaces you can choose the lines yourself: click the pin beside a space in **All your spaces**.
+You can choose the lines yourself: click the pin beside a space in **All your spaces**.
 Then only your pinned spaces and the one you're in have a line; click the pin again to take it off.
+**Private** and **Wiki** always keep theirs.
 Only you see your pins.
 
-A menu with more than ten spaces starts with **Find a space…**: type part of a name, then `Enter`.
 [Teams](teams.md) explains private pages and spaces.
 
 The button beside the logo, or `b`, collapses the sidebar to a strip of icons, and opens it again.

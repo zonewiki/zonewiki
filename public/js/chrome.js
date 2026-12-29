@@ -437,10 +437,10 @@ if (tasksLinks.length) {
 // opens the private and the made ones (its link /spaces); on the strip, which
 // hides it, Spaces opens the made ones (/spaces too, where a phone's tab goes)
 // and Private, as the tab does, the private ones (/private). A menu with a find
-// field (many spaces) opens on it, empty: typing hides the items without
+// field (All your spaces', the others' with many) opens on it, empty: typing hides the items without
 // what is typed (All your spaces stays), and the line between the halves once
 // one has none left; ↓ goes to the first left, Enter
-// opens it. A space's pin (over ten spaces) is no choice of the menu: it stays
+// opens it. A space's pin is no choice of the menu: it stays
 // open. opens(button): whether it opens the menu now; else it is the link
 // it says (Private, where the private spaces have their own lines).
 function popoverMenu(menu, backdrop, buttons, opens = () => true) {
@@ -505,11 +505,13 @@ document.querySelectorAll('.spaces-menu').forEach(menu => {
 });
 
 // ── Pinned spaces ────────────────────────────────────────────────────────────
-// Over ten spaces each in All your spaces' menu has a button that pins it to
-// the sidebar (POST /api/pin-space). The answer is the section's lines as the
-// server draws them, which take the place of those there. The presses go one
-// after another, so the last answer has them all, and each turns what the
-// button says once the ones before it are answered; one without an answer in
+// Each space in All your spaces' menu, but the default private one, has a
+// button that pins it to the sidebar (POST /api/pin-space). The answer is the
+// section's lines as the server draws them, which take the place of those
+// there, and the menu, by which every button says whether its space is pinned:
+// also one pinned in another tab, or by a press whose answer was lost. The
+// presses go one after another, so the last answer has them all, and each
+// turns what the button says once the ones before it are answered; one without an answer in
 // 20 seconds holds up no more. An answer without the lines isn't the route's
 // (a proxy's sign-in page): not saved.
 let pinning = Promise.resolve();
@@ -521,7 +523,9 @@ async function pinSpace(btn) {
     const res = await sendWrite('/api/pin-space', { body, signal: AbortSignal.timeout(20000) });
     const drawn = res.ok && new DOMParser().parseFromString(await res.clone().text(), 'text/html');
     if (drawn && drawn.querySelector('.nav-spaces')) {
-      btn.setAttribute('aria-checked', String(pin));
+      for (const now of drawn.querySelectorAll('.spaces-menu-pin')) {
+        document.querySelector(`.spaces-menu-pin[data-space="${CSS.escape(now.dataset.space)}"]`)?.setAttribute('aria-checked', now.getAttribute('aria-checked'));
+      }
       for (const part of ['.nav-spaces[data-of="private"]', '.nav-sep', '.nav-spaces[data-of="spaces"]']) {
         const was = document.querySelector(`.nav-section[data-section="spaces"] > ${part}`), now = drawn.querySelector(part);
         if (!was || !now) continue;

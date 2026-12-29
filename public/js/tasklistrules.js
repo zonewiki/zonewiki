@@ -65,8 +65,9 @@ function listMembers(ref) {
 // The group whose list ref is ('' for any other).
 function listGroup(ref) { return listChoices.find(l => l.ref === ref)?.group || ''; }
 // What the screen calls the space of the list ref (its space's title:
-// "Recipes", one's own "Private", the main space's); '' for a list the
-// user doesn't see.
+// "Recipes", one's own "Private", the main space's; with its name where
+// titles meet, "Private (home)", as the server says it: MarkLabelTo); '' for
+// a list the user doesn't see.
 function spaceTitleOf(ref) {
   const l = listChoices.find(c => c.ref === ref);
   return l ? l.space_title || l.space || '' : '';
@@ -115,9 +116,10 @@ function assignableIn(ref) {
 function listName(ref) { return TasksCore.listParts(ref).name; }
 // A list as a person reads it (its chip, the List field, the dialogs, the
 // notices): its name, and for every list but the main space's its space's
-// title before it ("Recipes / todo", one's own "Private / todo"), so two
-// lists of one name in different spaces read apart. Where a list is typed
-// or linked it is its address (the ref).
+// title before it ("Recipes / todo", one's own "Private / todo"), told apart
+// from another of that title (spaceTitleOf), so two lists of one name in
+// different spaces read apart. Where a list is typed or linked it is its
+// address (the ref).
 // A list the page doesn't know (made or renamed since it got its lists) is
 // read the same way, with the title of a known list of its space.
 function listLabel(ref) {

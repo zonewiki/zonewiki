@@ -40,11 +40,11 @@ func TestTheSidebarHasItsReadersLines(t *testing.T) {
 		not   string // nowhere on the page (|: between two)
 	}{
 		{who: "bob", lines: "Notes /notes · Private /private · Wiki / · All your spaces /spaces · Tasks /tasks",
-			menu: "/groups/dev /groups/zeta /spaces /groups/dev /groups/zeta /spaces", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "nav-section\" data-section=\"private"},
+			menu: "/private /groups/dev /groups/zeta /spaces /groups/dev /groups/zeta /spaces", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "nav-section\" data-section=\"private"},
 		{who: "alice", lines: "Wiki / · zeta /groups/zeta · Tasks /tasks", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "quince|/groups/dev|spaces-menu|nav-sep|nav-spaces-all"},
 		{who: "dana", lines: "Notes /notes · Private /private · Wiki / · Tasks /tasks", not: "quince|/groups/|data-section=\"private\"|spaces-menu"},
 		{who: "bob, sharing", lines: "Notes /notes · Private /private · Wiki / · All your spaces /spaces · Tasks /tasks",
-			menu: "/groups/dev /groups/zeta /spaces /groups/dev /groups/zeta /spaces", has: `>Moonlit quince<`, not: "nav-section\" data-section=\"private"},
+			menu: "/private /groups/dev /groups/zeta /spaces /groups/dev /groups/zeta /spaces", has: `>Moonlit quince<`, not: "nav-section\" data-section=\"private"},
 		{who: "", lines: "Wiki /", not: `quince|/groups/|sidebar-heading|spaces-menu|nav-section|module-counts`},
 	} {
 		body := do(c.who, "GET", "/page/main/p", nil).Body.String()
@@ -119,7 +119,8 @@ func TestASidebarsLineSaysWhatItIs(t *testing.T) {
 		{"spaces_line", spacesLine{Current: true, Listed: true, Name: "dev"}, []string{`aria-current="true"`, `>dev</span>`}, "module-lock"},
 		{"all_spaces_line", allSpacesLine{}, []string{`href="/spaces" class="nav-space nav-spaces-all"`, `>All your spaces</span>`}, "aria-current|data-module"},
 		{"all_spaces_line", allSpacesLine{Current: true}, []string{`aria-current="page"`}, "data-module"},
-		{"private_line", privateLine{Current: true, Lines: []placeLine{{}}}, []string{`title="Private: only you see it"`, `aria-current="page"`, `<span class="module-lock">`}, ""},
+		{"private_line", privateLine{Title: "<Diary>", Current: true, Lines: []placeLine{{}}}, []string{`title="Your default private space: only you see it"`, `aria-current="page"`, `<span class="module-lock default-space">`, `<span class="module-label">&lt;Diary&gt;</span>`}, "aria-label|role=\"img\""},
+		{"space_menu", M{"of": "private", "menu": spaceMenu{Private: []menuSpace{{Choice: access.Choice{Label: "<Diary>"}, Default: true}}}}, []string{`&lt;Diary&gt;</a>`}, "<Diary>"},
 		{"notes_line", notesLine{}, []string{`title="Notes"`}, "module-lock|aria-current"},
 		{"notes_line", notesLine{Own: true}, []string{`title="Notes: only you see it"`, `<span class="module-lock">` + iconSign("private", "Private")}, "aria-current"},
 		{"tasks_line", tasksLine{Current: true, First: TaskPlace{Href: "/a", Counts: wiki.TaskCounts{Title: "Tasks: 5"}}, Last: &TaskPlace{Href: "/b"}}, []string{`href="/b"`, `title="Tasks: 5"`, `aria-current="page"`}, "module-lock"},

@@ -37,7 +37,7 @@
 {{template "nav_heading" (dict "title" "Spaces" "folded" $sidebar.Folded.Spaces)}}
 {{- with $sidebar.Private}}
 {{template "private_line" .}}
-{{- if or .Lines $sidebar.Pins}}
+{{- if or .Lines $sidebar.All}}
 {{template "nav_spaces" (dict "of" "private" "lines" .Lines)}}
 {{- end}}
 {{- if or $sidebar.Wiki $sidebar.Spaces}}
@@ -48,7 +48,7 @@
 {{template "wiki_line" (dict "line" . "app" $app)}}
 {{- end}}
 {{- with $sidebar.Spaces}}
-{{- if or .Lines $sidebar.Pins}}
+{{- if or .Lines $sidebar.All}}
 {{template "nav_spaces" (dict "of" "spaces" "lines" .Lines)}}
 {{- end}}
 {{template "spaces_line" .}}

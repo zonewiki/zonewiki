@@ -361,7 +361,7 @@ def test_the_private_pill_opens_a_menu_of_the_private_spaces(page, wiki, monkeyp
     """With a private space besides the personal one each has a line under
     Private, which goes to its home, as Private does to the personal one's;
     on the strip, which hides them, Private opens a menu of them, Private
-    first, then by title. All your spaces opens the two alone. A page of one is marked 🔒 and its title, its
+    first, then by title. All your spaces opens the three too. A page of one is marked 🔒 and its title, its
     crumb too, and is in its line. In sharing mode the menu is there too."""
     with_private_spaces(wiki)
     alice = page
@@ -376,7 +376,7 @@ def test_the_private_pill_opens_a_menu_of_the_private_spaces(page, wiki, monkeyp
     expect(lines).to_have_text(["Journal", "Papers", "All your spaces"])
     lines.last.click()
     both = alice.locator('.spaces-menu[data-module="all"]')
-    expect(both.get_by_role("menuitem")).to_have_text(["Journal", "Papers", "All your spaces"])
+    expect(both.get_by_role("menuitem")).to_have_text(["Private", "Journal", "Papers", "All your spaces"])
     expect(both.locator("hr")).to_have_count(0)
     alice.keyboard.press("Escape")
     expect(pill).not_to_have_attribute("aria-haspopup", "menu")
@@ -451,7 +451,7 @@ def test_all_your_spaces_opens_the_private_and_the_made_ones(page, wiki, monkeyp
     expect(lines).to_have_text(["Journal", "Papers", "Shelf 0", "Shelf 1", "Shelf 2",
                                 *[f"Team {i}" for i in range(5)], "All your spaces"])
     lines.last.click()
-    expect(items).to_have_text(["Journal", "Papers", *[f"Shelf {i}" for i in range(4)], *teams, "All your spaces"])
+    expect(items).to_have_text(["Private", "Journal", "Papers", *[f"Shelf {i}" for i in range(4)], *teams, "All your spaces"])
     expect(lines.last).to_have_attribute("aria-expanded", "true")
     expect(between).to_be_visible()
     find.fill("shelf")
@@ -477,12 +477,13 @@ def test_all_your_spaces_opens_the_private_and_the_made_ones(page, wiki, monkeyp
 
 
 def test_a_space_is_pinned_from_the_menu_of_them_all(page, wiki, monkeypatch):
-    """Over ten spaces each in All your spaces' menu has a button that pins it:
+    """Each space in All your spaces' menu has a button that pins it:
     the menu stays open, and the lines are the pinned ones at once, and on the
     next page. The space on screen keeps its line without a pin. With the
     keyboard → goes from a space to its button. A pin that can't be saved, or
     whose answer has no lines, says so and changes nothing; two presses are
-    done in turn. Private stays the link to the personal space where no other
+    done in turn. A pin whose answer was lost is on its button with the next
+    answer. Private stays the link to the personal space where no other
     private one has a line."""
     eleven_spaces(page, wiki, monkeypatch)
     assert page.request.post("/edit/team0/index", form={"content": "# Team 0\n"}).ok
@@ -503,8 +504,9 @@ def test_a_space_is_pinned_from_the_menu_of_them_all(page, wiki, monkeypatch):
     page.goto("/page/team0/index")
     expect(lines).to_have_text(["Team 0", "Team 4", "All your spaces"])
     lines.last.click()
-    # The keyboard: ↓ from the find field to the first space, → to its button.
+    # The keyboard: ↓ from the find field to Private, which has no button, then to the first space, → to its button.
     menu.get_by_role("searchbox").focus()
+    page.keyboard.press("ArrowDown")
     page.keyboard.press("ArrowDown")
     expect(menu.get_by_role("menuitem", name="Journal")).to_be_focused()
     page.keyboard.press("ArrowRight")
@@ -538,6 +540,22 @@ def test_a_space_is_pinned_from_the_menu_of_them_all(page, wiki, monkeypatch):
         shelf.click()
     expect(shelf).to_have_attribute("aria-checked", "false")
     expect(lines).to_have_text(pinned)
+
+    # Kept, its answer lost: the next one has its line and its button.
+    def answer_lost(route):
+        route.fetch()
+        route.abort()
+    page.route("**/api/pin-space", answer_lost, times=1)
+    shelf.click()
+    expect(page.get_by_text("Pin not saved: no answer from Zonewiki", exact=True)).to_be_visible()
+    expect(shelf).to_have_attribute("aria-checked", "false")
+    menu.get_by_role("searchbox").fill("")
+    pin("Papers, private,").click()
+    expect(lines).to_have_text(["Journal", "Papers", "Shelf 1", *pinned[1:]])
+    expect(shelf).to_have_attribute("aria-checked", "true")
+    for button in (shelf, pin("Papers, private,")):
+        button.click()
+        expect(button).to_have_attribute("aria-checked", "false")
     page.reload()
     expect(lines).to_have_text(pinned)
     lines.last.click()

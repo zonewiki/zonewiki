@@ -284,7 +284,7 @@ On a wide screen the lists stand in the sidebar instead, under **Tasks**: your p
 Zonewiki remembers the list you picked: on every other page the sidebar has it under **My tasks**, and the **Tasks** icon or tab leads back to it.
 
 Where tasks of several lists show, a card names its list; click the name to open it (on a phone, tap the task first).
-A list of a space is named with the space's title, such as **Recipes / todo**, and your own as **Private / todo**, so two lists of one name never look alike.
+A list of a space is named with the space's title, such as **Recipes / todo**, and your own as **Private / todo** (or your title for that space), so two lists of one name never look alike.
 
 ### Making a list
 

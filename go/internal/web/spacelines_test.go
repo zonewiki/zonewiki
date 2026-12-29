@@ -167,9 +167,9 @@ func TestASpaceHasALineInTheSidebar(t *testing.T) {
 }
 
 // Private and made spaces count together: up to ten each have a line, over ten
-// five of each half at most, the menu then with its find field; from two on
-// All your spaces opens them, private ones first. The strip's menus, and
-// their find fields, have a half each.
+// five of each half at most; from two on All your spaces opens them, the
+// default private one first, then the private ones, with a find field at any
+// number. The strip's menus have a half each, a find field over ten.
 func TestUpToTenSpacesEachHaveALine(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -182,17 +182,19 @@ func TestUpToTenSpacesEachHaveALine(t *testing.T) {
 		{0, 1, "/page/main/index", "Private · m0", "", ""},
 		{1, 0, "/page/main/index", "Private · o0", "private", "-"},
 		{1, 0, "/page/OWN/index", "Private+ · o0*", "private", "-"},
-		{2, 0, "/page/main/index", "Private · o0 · o1 · All your spaces", "all private", "-"},
-		{2, 0, "/spaces", "Private · o0 · o1 · All your spaces*", "all private", "-"},
-		{1, 1, "/page/main/index", "Private · o0 · m0 · All your spaces", "all private", ""},
-		{1, 1, "/page/MADE/index", "Private · o0 · m0* · All your spaces", "all private", "page"},
-		{1, 1, "/spaces", "Private · o0 · m0+ · All your spaces*", "all private", "true"},
-		{2, 8, "/page/main/index", "Private · o0 · o1 · m0 · m1 · m2 · m3 · m4 · m5 · m6 · m7 · All your spaces", "all spaces private", ""},
-		{8, 2, "/page/main/index", "Private · o0 · o1 · o2 · o3 · o4 · o5 · o6 · o7 · m0 · m1 · All your spaces", "all spaces private", ""},
+		{2, 0, "/page/main/index", "Private · o0 · o1 · All your spaces", "all+ private", "-"},
+		{2, 0, "/spaces", "Private · o0 · o1 · All your spaces*", "all+ private", "-"},
+		{0, 2, "/page/main/index", "Private · m0 · m1 · All your spaces", "all+ spaces", ""},
+		{1, 1, "/page/main/index", "Private · o0 · m0 · All your spaces", "all+ private", ""},
+		{1, 1, "/page/MADE/index", "Private · o0 · m0* · All your spaces", "all+ private", "true"},
+		{1, 1, "/spaces", "Private · o0 · m0 · All your spaces*", "all+ private", "true"},
+		{2, 8, "/page/main/index", "Private · o0 · o1 · m0 · m1 · m2 · m3 · m4 · m5 · m6 · m7 · All your spaces", "all+ spaces private", ""},
+		{8, 2, "/page/main/index", "Private · o0 · o1 · o2 · o3 · o4 · o5 · o6 · o7 · m0 · m1 · All your spaces", "all+ spaces private", ""},
 		{2, 9, "/page/MADE/index", "Private · o0 · o1 · m0 · m1 · m2 · m3 · m8* · All your spaces", "all+ spaces private", "true"},
 		{9, 2, "/page/OWN/index", "Private+ · o0 · o1 · o2 · o3 · o8* · m0 · m1 · All your spaces", "all+ spaces private", ""},
 		{10, 1, "/page/main/index", "Private · o0 · o1 · o2 · o3 · o4 · m0 · All your spaces", "all+ private+", ""},
 		{10, 1, "/page/MADE/index", "Private · o0 · o1 · o2 · o3 · o4 · m0* · All your spaces", "all+ private+", "true"},
+		{0, 11, "/page/main/index", "Private · m0 · m1 · m10 · m2 · m3 · All your spaces", "all+ spaces+", ""},
 	}
 	named := func(before string, n int) (names []string) {
 		for i := range n {
@@ -224,6 +226,7 @@ func TestUpToTenSpacesEachHaveALine(t *testing.T) {
 		for _, name := range named(who+"-m", c.made) {
 			made = append(made, "/groups/"+name)
 		}
+		slices.Sort(made)
 		at := strings.NewReplacer("OWN", "~/"+who+"/o"+strconv.Itoa(c.private-1), "MADE", who+"-m"+strconv.Itoa(c.made-1)).Replace(c.at)
 		page, got := get(who, at, "")
 		if got != c.want {
@@ -240,7 +243,7 @@ func TestUpToTenSpacesEachHaveALine(t *testing.T) {
 		var menus []string
 		for _, m := range regexp.MustCompile(`(?s)<div class="spaces-menu [^>]*data-module="(\w+)".*?</div>`).FindAllStringSubmatch(page, -1) {
 			menus = append(menus, m[1]+map[bool]string{true: "+"}[strings.Contains(m[0], `type="search"`)])
-			want := map[string][]string{"all": append(append(slices.Clone(private[1:]), made...), "/spaces"), "spaces": append(slices.Clone(made), "/spaces"), "private": private}[m[1]]
+			want := map[string][]string{"all": append(append(slices.Clone(private), made...), "/spaces"), "spaces": append(slices.Clone(made), "/spaces"), "private": private}[m[1]]
 			var items []string
 			for _, item := range sidebarMenuRE.FindAllStringSubmatch(m[0], -1) {
 				items = append(items, item[1])
@@ -248,7 +251,7 @@ func TestUpToTenSpacesEachHaveALine(t *testing.T) {
 			if !slices.Equal(items, want) {
 				t.Errorf("%d and %d: the menu %s has %v, want %v", c.private, c.made, m[1], items, want)
 			}
-			if line := strings.Contains(m[0], "<hr"); line != (m[1] == "all" && c.private > 0 && c.made > 0) || line && (strings.LastIndex(m[0], "/page/~/") > strings.Index(m[0], "<hr") || strings.Index(m[0], "/groups/") < strings.Index(m[0], "<hr")) {
+			if line := strings.Contains(m[0], "<hr"); line != (m[1] == "all" && c.made > 0) || line && (max(strings.Index(m[0], `"/private"`), strings.LastIndex(m[0], "/page/~/")) > strings.Index(m[0], "<hr") || strings.Index(m[0], "/groups/") < strings.Index(m[0], "<hr")) {
 				t.Errorf("%d and %d: the menu %s, a line in it: %v, or not between its halves", c.private, c.made, m[1], line)
 			}
 		}
@@ -274,6 +277,54 @@ func TestALineHasTheNameWhereTitlesMeet(t *testing.T) {
 	want = "Private · " + people.MainSpaceTitle + " (fir)"
 	if _, lines := get("carol", "/page/main/index", ""); lines != want {
 		t.Errorf("an only space's line %q, want %q", lines, want)
+	}
+}
+
+// The default private space's line is called by its title, as are its rows in
+// the menus, whose tooltip is the same whatever it is; with its name where
+// another space of the user's has that title. A title that can't be read is
+// Private, the phone's tab always. No one else's page has it, and a viewer's
+// has none of their own.
+func TestTheDefaultPrivateSpaceIsCalledByItsTitle(t *testing.T) {
+	t.Parallel()
+	long := strings.TrimSpace(strings.Repeat("Quillwort ", 7))
+	const others = " · Journal p1 · Journal p2 · Journal p3 · Journal p4 · Journal p5 · "
+	for _, c := range []struct{ what, home, p1, want, lines string }{
+		{"no file", "", "Journal p1", "Private", others},
+		{"titled", "title = Quillwort\n", "Journal p1", "Quillwort", others},
+		{"a long title", "title = " + long + "\n", "Journal p1", long, others},
+		{"another's title", "title = Journal p1\n", "Journal p1", "Journal p1 (home)", strings.Replace(others, "p1", "p1 (p1)", 1)},
+		{"another titled Private", "", "Private", "Private (home)", " · Journal p2 · Journal p3 · Journal p4 · Journal p5 · Journal p6 · "},
+		{"broken", "title = Quillwort\nwhat\n", "Journal p1", "Private", others},
+	} {
+		wk, get := spaceLinesAndRoles(t)
+		if c.home != "" {
+			gitDoorSpaceFile(t, wk, "~alice/home", c.home)
+		}
+		gitDoorSpaceFile(t, wk, "~alice/p1", "title = "+c.p1+"\n")
+		gitDoorSpaceFile(t, wk, "~vera/home", "title = Moonwort\n")
+		for _, cookies := range []string{"", "zone-sharing=1"} { // a name shows while sharing, as the other lines'
+			page, got := get("alice", "/page/main/index", cookies)
+			if !strings.HasPrefix(got, c.want+c.lines) {
+				t.Errorf("%s, %q: %s\nwant %s%s…", c.what, cookies, got, c.want, c.lines)
+			}
+			for _, m := range regexp.MustCompile(`(?s)<div class="spaces-menu [^>]*data-module="(all|private)".*?</div>`).FindAllStringSubmatch(page, -1) {
+				first := regexp.MustCompile(`(?s)^.*?<a href="/private" role="menuitem" class="default-space" title="Your default private space: only you see it"><svg [^>]*aria-hidden="true">.*?</svg> ([^<]*)</a>`).FindStringSubmatch(m[0])
+				if first == nil || first[1] != c.want || strings.Count(first[0], "<a ") != 1 || strings.Count(m[0], "default-space") != 1 {
+					t.Errorf("%s: the menu %s begins with %q, want %q alone marked", c.what, m[1], first, c.want)
+				}
+			}
+			_, bar, _ := strings.Cut(page, `<nav class="action-buttons"`)
+			if tab := regexp.MustCompile(`(?s)data-module="private".*?<span class="action-label">([^<]*)<`).FindStringSubmatch(bar); tab == nil || tab[1] != "Private" {
+				t.Errorf("%s: the phone's tab %q", c.what, tab)
+			}
+		}
+		for who, first := range map[string]string{"bob": "Private · ", "root": "Private", "vera": "elm"} {
+			page, got := get(who, "/page/main/index", "")
+			if !strings.HasPrefix(got, first) || strings.Contains(page, "Quillwort") || strings.Contains(page, "Moonwort") {
+				t.Errorf("%s: %s has %s, or a title not theirs to see", c.what, who, got)
+			}
+		}
 	}
 }
 

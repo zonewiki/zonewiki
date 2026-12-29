@@ -476,6 +476,14 @@ func (ac *Access) SpaceLabelTo(p place.Place, user Asker) string {
 	return ac.toldOf(p, user, func() string { return ac.SpaceLabel(p) })
 }
 
+// MarkLabelTo: MarkLabel as user is told it, as SpaceTitleTo.
+// Open to the doors: it gives the label only to who sees the space.
+//
+//zone:door
+func (ac *Access) MarkLabelTo(p place.Place, user Asker) string {
+	return ac.toldOf(p, user, func() string { return ac.MarkLabel(p, user) })
+}
+
 // SpaceTip: the space p by its label and who sees its pages ("dev: anna and
 // bo see its pages"), for the tip of a link to it; "" where user doesn't see
 // it (any more: toldOf).

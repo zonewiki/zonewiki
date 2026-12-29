@@ -75,11 +75,12 @@ func (l spacesLine) LineCurrent() string {
 	return lineCurrent(l.Current && !l.Elsewhere, l.Lines)
 }
 
-// privateLine: the private spaces', to /private. With one besides the
-// personal space it opens Menu on the strip and the bar, and the others have
-// lines of their own (Lines).
+// privateLine: the default private space's (the personal one), to /private,
+// called by its label (Title). With another private space it opens Menu on the
+// strip and the bar, and the others have lines of their own (Lines).
 type privateLine struct {
 	Current bool
+	Title   string
 	Menu    spaceMenu
 	Lines   []placeLine
 }
@@ -127,11 +128,14 @@ func (l tasksLine) Places() []TaskPlace {
 type notesLine struct{ Current, Own bool }
 
 // menuSpace: a space in a menu of them. Key: its folder, by which a pin of it
-// is kept (Watched.Pins); Pinned: the user pinned it.
+// is kept (Watched.Pins); Pinned: the user pinned it. Default: it is the
+// default private space, which has a mark of its own and no pin, as its line
+// always shows.
 type menuSpace struct {
 	access.Choice
-	Key    string
-	Pinned bool
+	Key     string
+	Pinned  bool
+	Default bool
 }
 
 // spaceMenu: the menu a line of several spaces opens (js/chrome.js), the
@@ -141,13 +145,9 @@ type spaceMenu struct {
 	Private, Made []menuSpace
 }
 
-// Find: it has a field that narrows them, more than spacesFew. All your
-// spaces' then has a button to pin each, too: with fewer all have a line.
-func (m spaceMenu) Find() bool { return len(m.Private)+len(m.Made) > spacesFew }
-
-// Pins: the lines of spaces are chosen, by pins too: they are more than
-// spacesFew.
-func (sb sidebar) Pins() bool { return sb.All != nil && sb.All.Menu.Find() }
+// Many: the menu needs a field that narrows them, more than spacesFew. All
+// your spaces' has one, and a button to pin each, at any number.
+func (m spaceMenu) Many() bool { return len(m.Private)+len(m.Made) > spacesFew }
 
 // Parted: a line of a shared space, or the wiki's, stands under the private
 // ones, so a thin line does between them.
@@ -155,9 +155,9 @@ func (sb sidebar) Parted() bool {
 	return sb.Wiki != nil || sb.Spaces != nil && (len(sb.Spaces.Lines) > 0 || !sb.Spaces.Strip)
 }
 
-// offers: All your spaces has the space of this key in its menu.
+// offers: All your spaces has the space of this key in its menu, to pin.
 func (sb sidebar) offers(key string) bool {
-	is := func(s menuSpace) bool { return s.Key == key }
+	is := func(s menuSpace) bool { return s.Key == key && !s.Default }
 	return sb.All != nil && (slices.ContainsFunc(sb.All.Menu.Private, is) || slices.ContainsFunc(sb.All.Menu.Made, is))
 }
 
@@ -342,12 +342,13 @@ type placeLine struct {
 }
 
 // spacesFew: up to so many spaces besides the personal and the main one each
-// have a line in the sidebar, and a menu lists so many without a field to find
-// one by typing, as More on the Tasks page does with lists.
+// have a line in the sidebar while none is pinned, and a menu of the strip's
+// or the phone's lists so many without a field to find one by typing, as More
+// on the Tasks page does with lists.
 const spacesFew = 10
 
 // linesMost: the most made spaces, and the most private ones, with a line
-// where they are more than spacesFew together.
+// where they are more than spacesFew together and none is pinned.
 const linesMost = 5
 
 // otherSpaces: the names of the spaces the user is in besides the personal
@@ -364,15 +365,15 @@ type otherSpaces struct {
 // count: how many they are.
 func (o otherSpaces) count() int { return len(o.private) + len(o.made) }
 
-// lines: those with a line in the sidebar: all of a few; else the pinned ones
-// and the one on screen, and without a pin some of each half (shownOf). Which
-// have one is said here alone.
+// lines: those with a line in the sidebar: with a pin the pinned ones and the
+// one on screen; without, all of a few, else some of each half (shownOf).
+// Which have one is said here alone.
 func (o otherSpaces) lines() (private, made []string) {
 	switch {
-	case o.count() <= spacesFew:
-		return o.private, o.made
 	case len(o.privatePins)+len(o.madePins) > 0:
 		return pinnedOf(o.private, o.privatePins, o.privateHere), pinnedOf(o.made, o.madePins, o.madeHere)
+	case o.count() <= spacesFew:
+		return o.private, o.made
 	}
 	return shownOf(o.private, nil, o.privateHere), shownOf(o.made, o.recent, o.madeHere)
 }
@@ -528,10 +529,10 @@ func recentSpacesOf(rq *shared.Req) []string {
 
 // nameSpaces: the Spaces line names the made spaces among others, called by
 // labels. One: its home, under its title. Several: a menu of them, the ones
-// opened last first, and a line for each of shown. One among more than
-// spacesFew has its line as those of several do, as pins of others take it
-// away, and the line called by it is the strip's alone. It gives the menu's
-// items, one space's too.
+// opened last first, and a line for each of shown. One beside private ones
+// has its line as those of several do, as pins of others take it away, and
+// the line called by it is the strip's alone. It gives the menu's items, one
+// space's too.
 func (sv *Server) nameSpaces(rq *shared.Req, line *spacesLine, others otherSpaces, shown []string, labels map[string]string) []menuSpace {
 	var items []menuSpace
 	for _, name := range byRecent(others.made, others.recent) {
@@ -546,7 +547,7 @@ func (sv *Server) nameSpaces(rq *shared.Req, line *spacesLine, others otherSpace
 			line.Name = crumb.Label // the name too where titles meet, as on the lines below
 		}
 		line.Elsewhere = others.madeHere != "" && others.madeHere != only
-		if others.count() <= spacesFew {
+		if others.count() == 1 {
 			return items
 		}
 	} else {
@@ -566,23 +567,26 @@ func (sv *Server) nameSpaces(rq *shared.Req, line *spacesLine, others otherSpace
 }
 
 // namePrivate: the Private line names the user's private spaces, the personal
-// one first (PrivatePlaces). With one besides the personal space a menu of
-// them, each leading to its home and called by 🔒 (modules.html) and its label
-// (MarkLabel), as the Spaces line's; without, the link to /private alone.
-// Those of the others in shown have lines too. It gives the others' items.
+// one first (PrivatePlaces), which the line itself is called by (its label,
+// MarkLabel). With one besides it a menu of them, each leading to its home and
+// called by its lock (modules.html) and its label, as the Spaces line's;
+// without, the link to /private alone. Those of the others in shown have lines
+// too. It gives the items of them all.
 func (sv *Server) namePrivate(rq *shared.Req, line *privateLine, places []wiki.Place, shown []string, at wiki.Place) []menuSpace {
-	if len(places) < 2 {
-		return nil
-	}
-	line.Menu = spaceMenu{Label: "Your private spaces"}
+	var items []menuSpace
 	for i, p := range places {
 		choice := access.Choice{Value: sv.wk.Access.HomeURL(p), Label: sv.wk.Access.MarkLabel(p, rq.Who())}
-		line.Menu.Private = append(line.Menu.Private, menuSpace{Choice: choice, Key: p.LinkedFolder()})
-		if i > 0 && slices.Contains(shown, p.Space) {
+		items = append(items, menuSpace{Choice: choice, Key: p.LinkedFolder(), Default: i == 0})
+		if i == 0 {
+			line.Title = choice.Label
+		} else if slices.Contains(shown, p.Space) {
 			line.Lines = append(line.Lines, placeLine{choice, p == at})
 		}
 	}
-	return line.Menu.Private[1:]
+	if len(items) > 1 {
+		line.Menu = spaceMenu{Label: "Your private spaces", Private: items}
+	}
+	return items
 }
 
 var moduleViewRE = regexp.MustCompile(`^/(page|history|folder)/(.+)$`)

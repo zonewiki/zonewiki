@@ -862,14 +862,13 @@ def _menu_in(html):
 
 def _switcher(client):
     """The sidebar's Spaces line on a page, as (its label, its menu's
-    links as (href, text)), or None without the line; and whether the
-    menu has its find field."""
+    links as (href, text)), or None without the line."""
     body = say.signs(html.unescape(client.get("/page/main/plans", headers=HOST).get_data(as_text=True)))
     switch = body.split('class="sidebar', 1)[1].split("</nav>", 1)[0]
     pill = re.search(r'data-module="spaces"[^>]*>.*?<span class="module-label">([^<]*)</span>', switch, re.S)
     menu = _menu_in(body)
     links = re.findall(r'<a href="([^"]*)" role="menuitem"[^>]*>([^<]*)</a>', menu)
-    return (pill.group(1), links) if pill else None, "spaces-menu-filter" in menu
+    return (pill.group(1), links) if pill else None
 
 
 def _spaces(wiki, **files):
@@ -891,30 +890,17 @@ def test_the_spaces_menu_lists_the_spaces_of_whoever_asks(client, wiki):
             old="members = alice:writes, dana:owns\nended = yes\n",
             hiring="members = carol:owns\n", ops="members = dana:owns\n")
     sign_in(client, "alice")
-    pill, has_filter = _switcher(client)
-    assert pill == ("All your spaces", [("/groups/dev", "[people] dev"), ("/groups/garden", "[people] The garden (garden)"), ("/spaces", "All your spaces")])
-    assert not has_filter                                     # ten or fewer: no find field
+    assert _switcher(client) == ("All your spaces", [("/private", "[private] Private"), ("/groups/dev", "[people] dev"), ("/groups/garden", "[people] The garden (garden)"), ("/spaces", "All your spaces")])
     _spaces(wiki, garden="title = The garden\nmembers = bob:owns\n")        # taken out
     sign_in(client, "alice")
-    assert _switcher(client)[0] == ("dev", [])                # one space: the pill is called by it, no menu
+    assert _switcher(client) == ("dev", [])                # one space: the pill is called by it, no menu
     sign_in(client, "dana")                                   # an admin, in ops alone
-    assert _switcher(client)[0] == ("ops", [])
+    assert _switcher(client) == ("ops", [])
     sign_in(client, "bob")
-    assert _switcher(client)[0] == ("The garden", [])
+    assert _switcher(client) == ("The garden", [])
     _spaces(wiki, garden="title = The garden\nmembers = bob:owns\nended = yes\n")
     sign_in(client, "bob")
-    assert _switcher(client)[0] is None                      # an ended space is none of the menu's
-
-
-def test_more_than_ten_spaces_have_a_find_field(client, wiki):
-    _spaces(wiki, **{f"s{i:02d}": "members = alice:writes\n" for i in range(9)})
-    sign_in(client, "alice")
-    (_, links), has_filter = _switcher(client)
-    assert len(links) == 11 and not has_filter                # ten spaces and All your spaces
-    _spaces(wiki, s09="members = alice:writes\n")
-    sign_in(client, "alice")
-    (_, links), has_filter = _switcher(client)
-    assert len(links) == 12 and has_filter
+    assert _switcher(client) is None                      # an ended space is none of the menu's
 
 
 RECENT = "zone-recent-spaces"
@@ -932,7 +918,7 @@ def test_the_spaces_menu_lists_the_spaces_opened_last_first(client, wiki):
     opened follow in their order, and All your spaces stays last."""
     _spaces(wiki, garden="members = alice:writes\n", hiring="members = alice:writes\n")
     sign_in(client, "alice")
-    hrefs = lambda: [h for h, _ in _switcher(client)[0][1]]  # noqa: E731
+    hrefs = lambda: [h for h, _ in _switcher(client)[1][1:]]  # after Private's  # noqa: E731
     assert hrefs() == ["/groups/dev", "/groups/garden", "/groups/hiring", "/spaces"]
     resp = client.get("/groups/hiring", headers=HOST, follow_redirects=True)            # its home
     assert resp.status_code == 200

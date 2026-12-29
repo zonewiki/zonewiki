@@ -2457,7 +2457,7 @@ def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkey
     home = say.signs(client.get(f"/page/{DIARY}", headers=HOST).data.decode())
     assert "[private Private] Quill den</a>" in home and f'href="/private">[private] {say.PRIVATE_PAGE}</a>' in home, "her home's crumb and mark"
     assert f'<a href="/page/{JOURNAL}/index" role="menuitem">[private] {shown}</a>' in page, "the Private menu"
-    assert '<a href="/private" role="menuitem">[private] Quill den</a>' in page
+    assert '<a href="/private" role="menuitem" class="default-space" title="Your default private space: only you see it">[private] Quill den</a>' in page
     assert f'<option value="private/journal">🔒 {shown}</option>' in page, "search's Where"
     crumbs = say.signs(client.get(f"/folder/{JOURNAL}/trips", headers=HOST).data.decode())
     assert f'<a href="/folder/{JOURNAL}">[private Private] {shown}</a>' in crumbs, "the crumb"

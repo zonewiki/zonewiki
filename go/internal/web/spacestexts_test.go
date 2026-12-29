@@ -306,7 +306,7 @@ func TestARefusedTitleStaysInItsField(t *testing.T) {
 		t.Errorf("refused: %d", w.Code)
 	}
 	row := func(name string) string {
-		_, rest, _ := strings.Cut(page, `data-space="`+name+`"`)
+		_, rest, _ := strings.Cut(page, `<li data-space="`+name+`"`)
 		got, _, _ := strings.Cut(rest, "\n  </li>")
 		return got
 	}

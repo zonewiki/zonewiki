@@ -24,7 +24,7 @@ LISTS = """
 const choices = () => [
   { ref: 'cellar/wine', private: false, space: 'cellar' },
   { ref: 'garden/beds', private: false, space: 'garden', space_title: 'Garden', group: 'garden', members: ['alice', 'cara'], reads: true },
-  { ref: 'private/todo', private: true, space: 'private', space_title: 'Private' },
+  { ref: 'private/todo', private: true, space: 'private', space_title: 'Private (home)' },
   { ref: 'recipes/todo', private: false, space: 'recipes', space_title: 'Recipes', group: 'recipes', members: ['alice', 'bob'], owns: true },
   { ref: 'todo', private: false, space: 'main', space_title: 'Our wiki' },
   { ref: 'work', private: false, space: 'main', space_title: 'Our wiki' },
@@ -55,7 +55,7 @@ NAMES = [
     ("todo", "todo"),
     ("work", "work"),
     ("recipes/todo", "Recipes / todo"),
-    ("private/todo", "Private / todo"),
+    ("private/todo", "Private (home) / todo"),    # another of hers is titled Private
     ("cellar/wine", "cellar / wine"),    # its space has no title
     # Not known: the title of its space where a known list has it.
     ("new", "new"),
@@ -89,7 +89,7 @@ FACTS = {
         "widens": ["todo"], "narrows": ["cara"], "ownsSpaceOf": False, "writesTask": False,
         "assignableIn": ["cara"], "listTooltip": "The group Garden's list: only its members (alice, cara) see it and its tasks"},
     "private/todo": {
-        "taskList": "private/todo", "isPrivateList": True, "listMembers": None, "listGroup": "", "spaceTitleOf": "Private",
+        "taskList": "private/todo", "isPrivateList": True, "listMembers": None, "listGroup": "", "spaceTitleOf": "Private (home)",
         "widens": [], "narrows": None, "ownsSpaceOf": False, "writesTask": True,
         "assignableIn": EVERYONE, "listTooltip": PRIVATE_LIST},
     "cellar/wine": {   # its space has no title
