@@ -322,6 +322,32 @@ def test_a_box_turned_off_elsewhere_stays_off(page, wiki, users):
     expect(page.get_by_label(TASK_GIVEN)).not_to_be_checked()
 
 
+@pytest.mark.parametrize("before", ["saved", "refused"])
+def test_a_save_moves_no_box(page, wiki, users, before):
+    """Scrolled to the end, a tick during a save finds each box where it was:
+    the line keeps its room, that of a long reason too."""
+    page.set_viewport_size({"width": 390, "height": 600})
+    open_notifications(page)
+    why = "Not saved: the server gave a reason of several lines. " * 3
+    if before == "refused":
+        page.route("**/notifications", lambda r: r.fulfill(status=403, content_type="text/plain; charset=utf-8", body=why)
+                   if r.request.method == "POST" else r.fallback(), times=1)
+    last = page.get_by_label("the day starts")
+    last.click()
+    expect(said(page)).to_have_text(why.strip() if before == "refused" else "Saved.")
+    held = hold_the_boxes(page)
+    page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+    places = [box_of(last, moving=True)["y"]]
+    last.click()
+    wait_until(page, lambda: held, settled=False)
+    expect(said(page)).to_have_text("")
+    places.append(box_of(last, moving=True)["y"])
+    held[0].continue_()
+    expect(said(page)).to_have_text("Saved.")
+    places.append(box_of(last, moving=True)["y"])
+    assert places == [places[0]] * 3
+
+
 def test_a_save_without_an_answer_isnt_called_lost(page, wiki, users):
     """The connection went after the server had saved."""
     open_notifications(page)
@@ -422,6 +448,7 @@ def test_a_box_that_cant_be_saved_goes_back(page, wiki, users, how, why):
     break_the_boxes(page, how)
     page.get_by_label(TASK_GIVEN).click()
     expect(said(page)).to_contain_text(why)
+    expect(said(page)).to_be_in_viewport(ratio=.95)     # a scroll ends on a whole pixel
     expect(page.get_by_label(TASK_GIVEN)).not_to_be_checked()
     expect(page.get_by_label("someone mentions me")).to_be_checked()
     expect(page.locator('input[name="email"]')).to_have_value("new@example.org")

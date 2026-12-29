@@ -169,8 +169,9 @@ var emailDone = map[string]string{
 // off=KIND, and gets the page as it is after. The form without a script sends
 // all (its button) and mail for each box ticked: the others are off. Any
 // other request changes nothing (400): one that lost its fields, or came from
-// a page of before these, isn't taken as every mail off. As watching a page, it is their own and changes nothing of the wiki:
-// no password again, no commit. A 404 for who has no kind to choose.
+// a page of before these, isn't taken as every mail off. As watching a page,
+// it is their own and changes nothing of the wiki: no password again, no
+// commit. A 404 for who has no kind to choose.
 func (sv *Server) mailChoicesRoute(w http.ResponseWriter, r *http.Request) {
 	s, u, ok := sv.emailOwner(r)
 	if !ok || len(s.MailChoices(u.Name)) == 0 {

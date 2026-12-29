@@ -9,7 +9,7 @@ const page = document.querySelector('.email-page');
 if (page) {
   const form = page.querySelector('.notify-form');   // null: no mail to choose
   const boxes = [...form?.querySelectorAll('[name=mail]') ?? []];
-  const said = form?.querySelector('[role=status]');
+  const said = form?.querySelector('[role=status]'), words = said?.firstElementChild;
 
   // Saves the one box, on or off: why that failed, '' where it didn't. The
   // page that comes back shows what is kept of every box (defaultChecked).
@@ -32,20 +32,23 @@ if (page) {
 
   // One save at a time, in order. After each, the boxes with none of their
   // own to come show what is kept; after the last the line under them says
-  // "Saved.", or why one wasn't.
+  // "Saved.", or why one wasn't. The line gets no shorter: scrolled to the
+  // end, that would move the boxes under the pointer.
   const waiting = [];
   let saving = Promise.resolve(), failed = '';
   form?.addEventListener('change', ({ target: box }) => {
     const on = box.checked;
     waiting.push(box);
-    said.textContent = said.className = '';
+    said.style.minHeight = `${said.getBoundingClientRect().height}px`;
+    words.textContent = words.className = '';
     saving = saving.then(async () => {
       failed = await post(box, on) || failed;
       waiting.shift();
       for (const b of boxes) if (!waiting.includes(b)) b.checked = b.defaultChecked;
       if (waiting.length) return;
-      said.className = failed ? 'users-error' : 'users-done';
-      said.textContent = failed || 'Saved.';
+      words.className = failed ? 'users-error' : 'users-done';
+      words.textContent = failed || 'Saved.';
+      if (failed) said.scrollIntoView({ block: 'nearest' });
       failed = '';
     });
   });

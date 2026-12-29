@@ -49,15 +49,16 @@ func (nw *News) SetMails(s *people.Settings, user string, on []string) (ok bool)
 	return nw.changeMails(user, func([]string) []string { return kinds })
 }
 
-// SetMail turns one kind of mail on or off for user and leaves the others as
-// they are kept. known false: it is no kind they can have, and nothing is
-// changed; ok as SetMails'.
+// SetMail turns one kind of mail on or off for user and leaves the others of
+// those they can have as they are kept. known false: it is none of them, and
+// nothing is changed; ok as SetMails'.
 func (nw *News) SetMail(s *people.Settings, user, kind string, on bool) (ok, known bool) {
-	if !slices.Contains(s.MailChoices(user), kind) {
+	choices := s.MailChoices(user)
+	if !slices.Contains(choices, kind) {
 		return false, false
 	}
 	return nw.changeMails(user, func(had []string) (kinds []string) {
-		for _, k := range people.MailKinds {
+		for _, k := range choices {
 			if k == kind && on || k != kind && slices.Contains(had, k) {
 				kinds = append(kinds, k)
 			}

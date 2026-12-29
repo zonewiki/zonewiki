@@ -64,8 +64,8 @@ func TestTellNamesWhoItCouldntTell(t *testing.T) {
 	}
 }
 
-// SetMail changes the one kind and keeps the others as the file has them, a
-// kind the user can't have now too; an unknown one changes nothing.
+// SetMail changes the one kind and keeps the others as the file has them, but
+// one the user can't have now goes; an unknown one changes nothing.
 func TestSetMailKeepsTheOtherKinds(t *testing.T) {
 	t.Parallel()
 	wk, _ := newsConfig(t, "[user alice]\npassword = "+people.HashPassword("p")+"\n[user vera]\nrole = viewer\npassword = "+people.HashPassword("p")+"\n")
@@ -81,7 +81,7 @@ func TestSetMailKeepsTheOtherKinds(t *testing.T) {
 		{"alice", "assigned", "assigned", false, true, ""},
 		{"alice", "assigned", "all", false, false, "assigned"},
 		{"alice", "assigned", "", true, false, "assigned"},
-		{"vera", "assigned digest", "digest", false, true, "assigned"},
+		{"vera", "assigned mentioned digest", "digest", false, true, "mentioned"},
 		{"vera", "digest", "assigned", true, false, "digest"},
 	} {
 		wk.ChangeWatches(c.user, func(w *shared.Watched) bool { w.Mail = strings.Fields(c.had); return true })

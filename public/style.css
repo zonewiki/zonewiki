@@ -2603,6 +2603,8 @@ p > .help-tip { margin-left: .35rem; }
 .email-change[open] > summary { display: none; }
 .notify-check input { flex: none; margin: 0; }
 .notify-hint { margin: 0; font-size: var(--text-s); color: var(--muted); }
+.notify-form > [role=status] { min-height: calc(1lh + 1rem); margin: 1rem 0; }   /* a line's room while empty */
+.notify-form > [role=status] > span { display: block; margin: 0; }
 /* The admin page's users (users.html), rows as Spaces' are: name, role and
    groups in columns, then what is out of the ordinary. */
 .users-list .user-role { display: inline-block; min-width: 4rem; }
