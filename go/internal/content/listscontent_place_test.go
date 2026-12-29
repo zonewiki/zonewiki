@@ -140,11 +140,10 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 			t.Errorf("%s reads:\n%s", slug, got)
 		}
 	}
-	// each store's side of the move: main's in two versions, the task file
-	// (pageopsundo's movedPartRefusal) and the registry, dev's in one; and
+	// each store's side of the move: main's and dev's in one version each; and
 	// alice's re-pointing; on another store main's and dev's are one version
 	away := "Move list #board out to another space\n\n"
-	left := away + "_tasks/lists/board/tasks.json\n" + away + "_tasks/lists.json\n"
+	left := away + "_tasks/lists.json\n_tasks/lists/board/tasks.json\n"
 	if storetest.KeptWhole() {
 		left = "Move list #board to the space dev\n\n_tasks/lists.json\n_tasks/lists/board/tasks.json\n"
 	}

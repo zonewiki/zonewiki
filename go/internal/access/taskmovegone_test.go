@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -217,9 +218,9 @@ func TestTaskMoveGoneHiddenWhereTheNewSpaceHoldsIt(t *testing.T) {
 }
 
 // m1 back in dev by hand after a start showed main's again, then moved back
-// to main while dev's file can't be written: one copy is read, main's, which
-// the old move doesn't hide, not after the next start either, though dev's file
-// still holds m1 as that start asks.
+// to main while dev's file can't be written: that move stops, and both copies
+// are read by who sees both spaces, main's by bob, which the old move doesn't
+// hide, not after the next start either.
 func TestTaskMoveGoneMovedBack(t *testing.T) {
 	ac := taskMove4g1Access(t)
 	taskMoveGone(t, ac, 1, func() error { return taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moves") })
@@ -236,16 +237,18 @@ func TestTaskMoveGoneMovedBack(t *testing.T) {
 		return nil
 	}
 	err = taskMove4g1Write(ac, taskmodel.SharedOwner(), "Back")
+	ac.Steps = nil
 	mustDo(t, os.Chmod(filepath.Dir(path), 0o755))
-	mustDo(t, err)
-	want := taskmodel.SharedOwner().String() + " Back"
+	if !errors.Is(err, taskfiles.ErrInBoth) {
+		t.Errorf("moved back: %v, want %v", err, taskfiles.ErrInBoth)
+	}
+	main := taskmodel.SharedOwner().String() + " Back"
 	for _, when := range []string{"moved back", "the next start"} {
-		for _, who := range []string{"alice", "bob"} {
+		for who, want := range map[string]string{"alice": main + ", " + taskmodel.SpaceOwner("dev").String() + " Moves", "bob": main} {
 			if got := taskMoveGoneM1(ac, who); got != want {
 				t.Errorf("%s: %s reads m1 as %q, want %q", when, who, got, want)
 			}
 		}
-		ac.Steps = nil
 		taskMove4g3Start(t, ac)
 	}
 }

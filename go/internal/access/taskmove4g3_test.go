@@ -8,7 +8,6 @@ import (
 	"testing"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -29,46 +28,29 @@ func taskMove4g3Edit(t *testing.T, ac *Access, title string) {
 	mustDo(t, ac.TaskFiles.WriteBothLocked(AsUser("alice"), active, closed, "Edit task"))
 }
 
-// taskMove4g3Stops: the two ways a move's loss in main stays open: left
-// (main's file edited by hand between the parts) or pending (main's
-// folder unwritable then).
-var taskMove4g3Stops = []struct {
-	name string
-	stop func(t *testing.T, ac *Access)
-}{
-	{"left", func(t *testing.T, ac *Access) {
+// taskMove4g3Stops: the two ways the loss in main of a move killed between
+// its parts stays open: left (main's file edited by hand, then a start) or
+// pending (no start since).
+var taskMove4g3Stops = []string{"left", "pending"}
+
+// taskMove4g3Moved: m1 moved to dev by alice, retitled, killed
+// between the parts: its loss in main left or pending, as stop says.
+func taskMove4g3Moved(t *testing.T, stop string) *Access {
+	t.Helper()
+	ac := taskMove4g1Access(t)
+	taskMoveGone(t, ac, 1, func() error { return taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moved and retitled") })
+	if stop == "left" {
 		edited := filepath.Join(ac.Cfg.Data, "main", "_tasks", "tasks.json")
 		b, err := os.ReadFile(edited)
 		mustDo(t, err)
 		mustDo(t, os.WriteFile(edited, append(b, '\n'), 0o644))
-	}},
-	{"pending", func(t *testing.T, ac *Access) {
-		dir := filepath.Join(ac.Cfg.Data, "main", "_tasks")
-		t.Cleanup(func() { os.Chmod(dir, 0o755) })
-		mustDo(t, os.Chmod(dir, 0o555))
-	}},
-}
-
-// taskMove4g3Moved: m1 moved to dev by alice, retitled, with stop
-// between the parts: its loss in main left or pending.
-func taskMove4g3Moved(t *testing.T, stop func(t *testing.T, ac *Access)) (*Access, error) {
-	t.Helper()
-	ac := taskMove4g1Access(t)
-	ac.Steps = func(step store.Step, _ store.Landing) error {
-		if step == store.StepPart && taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json") == "m1" {
-			stop(t, ac)
-			ac.Steps = nil
-		}
-		return nil
+		taskMove4g3Start(t, ac)
 	}
-	err := taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moved and retitled")
-	mustDo(t, os.Chmod(filepath.Join(ac.Cfg.Data, "main", "_tasks"), 0o755))
-	return ac, err
+	return ac
 }
 
-// A task move across stores whose loss in main is left (main's file
-// edited by hand between the parts) or pending (main's folder
-// unwritable then) is saved: while its intent is open the copy in dev's
+// A task move across stores killed with its loss in main left or pending:
+// while its intent is open the copy in dev's
 // file, the gaining part's, is the one read (new owner, new title), by
 // Find and by a write; main's is no one's task, bob no longer lists it.
 // An edit of s1 alone before the start then files m1 once, dev's copy,
@@ -76,11 +58,8 @@ func taskMove4g3Moved(t *testing.T, stop func(t *testing.T, ac *Access)) (*Acces
 // dev's file alone, as the move titled it, s1 as edited.
 func TestTaskMoveGainingCopyWinsUntilTheStart(t *testing.T) {
 	for _, c := range taskMove4g3Stops {
-		t.Run(c.name, func(t *testing.T) {
-			ac, err := taskMove4g3Moved(t, c.stop)
-			if err != nil {
-				t.Errorf("the move answers %v, want it saved: the gaining copy is read", err)
-			}
+		t.Run(c, func(t *testing.T) {
+			ac := taskMove4g3Moved(t, c)
 			if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "m1" || main != "s1 m1" {
 				t.Fatalf("dev's file holds %q, main's %q; want m1 in both", dev, main)
 			}
@@ -107,7 +86,7 @@ func TestTaskMoveGainingCopyWinsUntilTheStart(t *testing.T) {
 			}
 			check("edited", "Stays, edited")
 			ac.TaskFiles.Lock()
-			err = ac.FinishSequences(t.Context())
+			err := ac.FinishSequences(t.Context())
 			ac.TaskFiles.Unlock()
 			mustDo(t, err)
 			if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "m1" || main != "s1" {
@@ -138,9 +117,8 @@ func taskMove4g3Change(t *testing.T, ac *Access, change string) {
 func TestTaskMoveOldCopyStaysHiddenAfterTheNewChanges(t *testing.T) {
 	for _, c := range taskMove4g3Stops {
 		for _, change := range []string{"closed", "deleted"} {
-			t.Run(c.name+" "+change, func(t *testing.T) {
-				ac, err := taskMove4g3Moved(t, c.stop)
-				mustDo(t, err)
+			t.Run(c+" "+change, func(t *testing.T) {
+				ac := taskMove4g3Moved(t, c)
 				taskMove4g3Change(t, ac, change)
 				shared := taskmodel.SharedOwner().String()
 				check := func(when string) {
@@ -171,10 +149,9 @@ func TestTaskMoveOldCopyStaysHiddenAfterTheNewChanges(t *testing.T) {
 // start finishes the first move (never "try again"); m1 stays in dev,
 // read once. After the start the move back is made.
 func TestTaskMoveBackWhileTheFirstLossIsPending(t *testing.T) {
-	ac, err := taskMove4g3Moved(t, taskMove4g3Stops[1].stop)
-	mustDo(t, err)
+	ac := taskMove4g3Moved(t, "pending")
 	back := func() error { return taskMove4g1Write(ac, taskmodel.SharedOwner(), "Back") }
-	err = back()
+	err := back()
 	if rf, ok := refusal.RefusalOf(err); !ok || !strings.Contains(rf.Text(), "start") || strings.Contains(rf.Text(), "ry again") {
 		t.Errorf("the move back answers %v, want it refused until the next start, said so", err)
 	}
@@ -221,10 +198,9 @@ func taskMove4g3Back(t *testing.T, ac *Access, when string) {
 // start (the first move's intent no longer hides it).
 func TestTaskMoveBackAfterTheFirstLossIsLeft(t *testing.T) {
 	for _, c := range taskMove4g3Stops {
-		t.Run(c.name, func(t *testing.T) {
-			ac, err := taskMove4g3Moved(t, c.stop)
-			mustDo(t, err)
-			if c.name == "pending" {
+		t.Run(c, func(t *testing.T) {
+			ac := taskMove4g3Moved(t, c)
+			if c == "pending" {
 				taskMove4g3Edit(t, ac, "Stays")
 				taskMove4g3Start(t, ac)
 			}
@@ -244,10 +220,9 @@ func TestTaskMoveBackAfterTheFirstLossIsLeft(t *testing.T) {
 // closed after.
 func TestTaskMoveBack4b6PlannedAsAnUndo(t *testing.T) {
 	for _, c := range taskMove4g3Stops {
-		t.Run(c.name, func(t *testing.T) {
-			ac, err := taskMove4g3Moved(t, c.stop)
-			mustDo(t, err)
-			if c.name == "pending" {
+		t.Run(c, func(t *testing.T) {
+			ac := taskMove4g3Moved(t, c)
+			if c == "pending" {
 				taskMove4g3Edit(t, ac, "Stays")
 				taskMove4g3Start(t, ac)
 			}

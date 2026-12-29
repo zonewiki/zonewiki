@@ -82,30 +82,3 @@ func TestATaskGoesNowhereWhatIsThereCantBeTold(t *testing.T) {
 		})
 	}
 }
-
-// A list's change is open in part while an open move has put its owner's
-// registry in place and has a file left to do, and where that can't be told.
-func TestAListsChangeIsPartOpenWhileItsMoveIs(t *testing.T) {
-	const registry, file = "main/_tasks/lists.json", "main/_tasks/tasks.json"
-	f := newStore(t, "alice")
-	for _, c := range []struct {
-		name  string
-		moves []OpenMove
-		err   error
-		want  bool
-	}{
-		{"open", []OpenMove{{ID: "s1", Placed: []string{registry}, Open: []string{file}}}, nil, true},
-		{"the registry not in place", []OpenMove{{ID: "s1", Open: []string{registry, file}}}, nil, false},
-		{"nothing left", []OpenMove{{ID: "s1", Placed: []string{registry, file}}}, nil, false},
-		{"finished", nil, nil, false},
-		{"untold", nil, errors.New("no disk"), true},
-	} {
-		f.OpenMoves = func() ([]OpenMove, error) { return c.moves, c.err }
-		if got := f.ListsPartOpen(taskmodel.SharedOwner()); got != c.want {
-			t.Errorf("%s: %v, want %v", c.name, got, c.want)
-		}
-		if f.ListsPartOpen(taskmodel.UserOwner("alice")) != (c.err != nil) {
-			t.Errorf("%s: said of alice's lists too", c.name)
-		}
-	}
-}

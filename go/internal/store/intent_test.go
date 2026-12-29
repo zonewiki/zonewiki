@@ -154,7 +154,7 @@ func TestSequenceIntentBeforePartOneGoneAfter(t *testing.T) {
 		return nil
 	}
 	s, err := st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays())
-	if err != nil || len(s.Parts) != 2 || len(s.Left)+len(s.Pending) > 0 {
+	if err != nil || len(s.Parts) != 2 || s.Stopped {
 		t.Fatalf("%+v, %v", s, err)
 	}
 	if !slices.Equal(seen, []Step{StepIntent, StepPart, StepPart}) {
@@ -223,31 +223,6 @@ func TestSequenceIntentWriteFailedNothingLanded(t *testing.T) {
 	}
 }
 
-// main's index.md changed after dev's gain landed: main's loss is
-// refused as changed, Left, the page in both stores (main's as edited),
-// the intent kept with main's part left; the answer says the move is
-// made (WrittenAnyway), ErrChanged to errors.Is.
-func TestSequenceLossChangedLeavesBothAndLeft(t *testing.T) {
-	t.Parallel()
-	st, main, dev, _ := routedStore(t)
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepPart && sequenceFile(dev, "dev/moved.md") != "" && sequenceFile(main, "main/index.md") == "# main\n" {
-			return os.WriteFile(filepath.Join(main.dir(), "index.md"), []byte("# edited meanwhile\n"), 0o644)
-		}
-		return nil
-	}
-	s, err := st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays())
-	if !errors.Is(err, storage.ErrChanged) || !pagefiles.WrittenAnyway(err) || !slices.Equal(s.Left, []storage.StoreKey{"main"}) || len(s.Pending) != 0 {
-		t.Errorf("%+v, %v, want main left, written anyway", s, err)
-	}
-	if sequenceFile(dev, "dev/moved.md") != "# main\n" || sequenceFile(main, "main/index.md") != "# edited meanwhile\n" {
-		t.Error("the page must be in both stores, main's as edited")
-	}
-	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft}) {
-		t.Errorf("intent %+v, want dev landed, main left", f.Parts)
-	}
-}
-
 // In one store a sequence is LandWrites: no .zone/sequences
 // folder is made.
 func TestSequenceNoZoneDirUnderOneStore(t *testing.T) {
@@ -286,78 +261,6 @@ func sequenceIntentUploadMove(t *testing.T, st *Store, stop func(Step, Landing) 
 	return st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{{Rel: from}, put}}, sequenceSays(SequenceMove))
 }
 
-// A gain whose MayFail write failed is noted with the losses after it
-// left, in the one write: a stop right after the note (a kill) leaves
-// no loss pending that the start would land.
-func TestSequenceFailedGainNotesLossesLeftAtOnce(t *testing.T) {
-	t.Parallel()
-	st, _, _, _ := routedStore(t)
-	_, err := sequenceIntentUploadMove(t, st, sequenceStopAt(StepPart))
-	if err == nil {
-		t.Fatal("want the stop's error")
-	}
-	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft}) {
-		t.Errorf("intent %+v, want dev landed, main left", f.Parts)
-	}
-}
-
-// A later gain refused as changed (dev/moved.md put there after main's
-// gain) is noted left with the loss after it, in the one write: the
-// intent never holds a loss pending after a gain that won't land.
-func TestSequenceLaterGainChangedNotesItLeftWithItsLosses(t *testing.T) {
-	t.Parallel()
-	st, _, dev, _ := routedStore(t)
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepPart && sequenceFile(dev, "dev/moved.md") == "" {
-			return os.WriteFile(filepath.Join(dev.dir(), "moved.md"), []byte("dev's\n"), 0o644)
-		}
-		return nil
-	}
-	_, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
-		routedText("main/a.md", "a\n"), {Rel: "main/index.md"}, routedText("dev/moved.md", "# main\n"),
-	}, Expect: []storage.Expect{{Rel: "dev/moved.md"}}}, sequenceSays(SequenceMove))
-	if !errors.Is(err, storage.ErrChanged) || !pagefiles.WrittenAnyway(err) {
-		t.Errorf("%v, want ErrChanged, made in part", err)
-	}
-	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft, partLeft}) {
-		t.Errorf("intent %+v, want main's gain landed, dev's gain and main's loss left", f.Parts)
-	} else if f.Parts[2].Why != whyGainFailed || f.Parts[1].Why != "" {
-		t.Errorf("intent %+v, want main's loss noted as maybe the only copy", f.Parts)
-	}
-}
-
-// A part placed but not committed (a stop at commit) counts as made:
-// noted written, the next part lands, the intent removed after it, the
-// answer ErrNotCommitted.
-func TestSequencePartNotCommittedCountsWritten(t *testing.T) {
-	t.Parallel()
-	st, main, dev, _ := routedStore(t)
-	var states []string
-	st.Steps = func(step Step, l Landing) error {
-		switch {
-		case step == StepCommit && strings.HasPrefix(string(l.Message), "dev gains"):
-			return errors.New("stopped at commit")
-		case step == StepPart && states == nil:
-			_, f := sequenceIntentOf(t, st)
-			states = sequenceIntentStates(f)
-		}
-		return nil
-	}
-	_, err := st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays())
-	if !errors.Is(err, storage.ErrNotCommitted) {
-		t.Errorf("%v, want ErrNotCommitted", err)
-	}
-	if !slices.Equal(states, []string{partWritten, partPending}) {
-		t.Errorf("after part 1: %v, want written, pending", states)
-	}
-	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
-		t.Errorf("intents %v, want none", dirs)
-	}
-	if sequenceFile(dev, "dev/moved.md") != "# main\n" || sequenceFile(main, "main/index.md") != "" {
-		t.Error("not moved")
-	}
-}
-
 // An Expect of an upload, at the stamp its Files' Stat gave, holds:
 // the file is hashed through Files' Open and its stamp is the same.
 func TestSequenceExpectOnAnUpload(t *testing.T) {
@@ -374,24 +277,6 @@ func TestSequenceExpectOnAnUpload(t *testing.T) {
 	}
 	if sequenceFile(main, from) != "" || sequenceFile(dev, to) != "png" {
 		t.Error("not moved")
-	}
-}
-
-// An upload's bytes in a part after the first can't be recorded: the
-// part refused (bodyFirst keeps it from LandSequence).
-func TestSequenceUploadAfterPartOneNotRecorded(t *testing.T) {
-	t.Parallel()
-	st, _, _, _ := routedStore(t)
-	pages, err := st.openPagesNow()
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := seqPart{SequencePart: SequencePart{Key: "dev", Puts: true}, l: Landing{User: "alice", Writes: []storage.Write{sequenceUpload("dev/_uploads/p.png")}}}
-	if _, err := st.recordPart(t.Context(), pages, &p, false); err == nil {
-		t.Error("an upload's bytes recorded after part 1")
-	}
-	if _, err := st.recordPart(t.Context(), pages, &p, true); err != nil {
-		t.Errorf("part 1's upload: %v", err)
 	}
 }
 
@@ -451,51 +336,10 @@ func TestSequencePartOneFailedRemovesIntent(t *testing.T) {
 	}
 }
 
-// A later gain failing otherwise than as changed ends the sequence made
-// in part; it and main's loss stay pending, to be tried again, main's
-// index.md in place.
-func TestSequenceLaterGainFailedStaysPending(t *testing.T) {
-	t.Parallel()
-	st, main, _, _ := routedStore(t)
-	ctx := sequenceIntentCancelAt(t, st, StepPart, 1)
-	_, err := st.LandSequence(ctx, Landing{User: "alice", Writes: []storage.Write{
-		routedText("main/a.md", "a\n"), {Rel: "main/index.md"}, routedText("dev/moved.md", "# main\n"),
-	}}, sequenceSays(SequenceMove))
-	if !errors.Is(err, context.Canceled) || errors.Is(err, storage.ErrChanged) || !pagefiles.WrittenAnyway(err) {
-		t.Errorf("%v, want made in part, not ErrChanged", err)
-	}
-	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partPending, partPending}) {
-		t.Errorf("intent %+v, want main's gain landed, the rest pending", f.Parts)
-	}
-	if sequenceFile(main, "main/index.md") != "# main\n" {
-		t.Error("main's loss made")
-	}
-}
-
-// main's loss failing otherwise than as changed after dev's gain
-// landed: Pending, the page in both stores, the intent kept with main's
-// part pending for the start; the move made (WrittenAnyway).
-func TestSequenceLossFailedStaysPending(t *testing.T) {
-	t.Parallel()
-	st, main, dev, _ := routedStore(t)
-	ctx := sequenceIntentCancelAt(t, st, StepPart, 1)
-	s, err := st.LandSequence(ctx, sequenceIntentMove(t, st), sequenceIntentMoveSays())
-	if !errors.Is(err, context.Canceled) || errors.Is(err, storage.ErrChanged) || !pagefiles.WrittenAnyway(err) || !slices.Equal(s.Pending, []storage.StoreKey{"main"}) || len(s.Left) != 0 {
-		t.Errorf("%+v, %v, want main pending, written anyway", s, err)
-	}
-	if sequenceFile(dev, "dev/moved.md") != "# main\n" || sequenceFile(main, "main/index.md") != "# main\n" {
-		t.Error("the page must be in both stores")
-	}
-	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partPending}) {
-		t.Errorf("intent %+v, want dev landed, main pending", f.Parts)
-	}
-}
-
 // A note of the intent that fails (a folder, not empty, put where
-// intent.json is rewritten) stops the sequence before its next part:
-// dev's gain landed, main's loss not: the intent doesn't read back, so
-// what the start does with main's loss can't be told (Unknown).
-func TestSequenceNoteFailedStopsBeforeNextPart(t *testing.T) {
+// intent.json is rewritten) stops nothing: whether a part lands is judged by
+// the parts before it, not by the record.
+func TestSequenceNoteFailedGoesOn(t *testing.T) {
 	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	st.Steps = func(step Step, _ Landing) error {
@@ -513,11 +357,11 @@ func TestSequenceNoteFailedStopsBeforeNextPart(t *testing.T) {
 		return nil
 	}
 	s, err := st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays())
-	if err == nil || !pagefiles.WrittenAnyway(err) || len(s.Parts) != 1 || !slices.Equal(s.Unknown, []storage.StoreKey{"main"}) || len(s.Pending) != 0 {
-		t.Errorf("%+v, %v, want stopped after part 1, main unknown", s, err)
+	if err != nil || len(s.Parts) != 2 || s.Stopped {
+		t.Errorf("%+v, %v, want both parts landed", s, err)
 	}
-	if sequenceFile(dev, "dev/moved.md") != "# main\n" || sequenceFile(main, "main/index.md") != "# main\n" {
-		t.Error("dev's gain must be landed, main's loss not")
+	if sequenceFile(dev, "dev/moved.md") != "# main\n" || sequenceFile(main, "main/index.md") != "" {
+		t.Error("not moved")
 	}
 }
 

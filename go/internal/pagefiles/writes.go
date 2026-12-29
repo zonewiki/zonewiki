@@ -45,6 +45,10 @@ func (e *WriteError) Said() string { return e.msg }
 // Unwrap: what failed (git's error, a file's), for errors.Is and errors.As.
 func (e *WriteError) Unwrap() error { return e.err }
 
+// InPart: err's change is made in some of its places only (MadeInPart). The
+// task files ask it (taskfiles' inPart), which can't import this package.
+func (e *WriteError) InPart() bool { return e.inPart }
+
 // WriteFailed: a *WriteError that says msg, then err, what failed.
 func WriteFailed(msg string, err error) error { return &WriteError{msg: msg, err: err} }
 

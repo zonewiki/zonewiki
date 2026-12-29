@@ -510,8 +510,8 @@ func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name strin
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return ref, err // refused, nothing saved: the pin goes with the list
 	}
-	// Who followed a list of this name that a start took away (ErrListStays,
-	// ErrListPartly) didn't ask for this one.
+	// Who followed a list of this name taken away since by hand, or by a start
+	// (a move killed there), didn't ask for this one.
 	tk.listFollowsMoved(owner, list, taskmodel.SharedOwner(), "")
 	// The list is made (its commit may have failed): so is its pin.
 	return ref, errors.Join(err, tk.LandApart(ph, user, commitwords.NewListPinned.Say(), shared.PinsApart(theirs), nil))

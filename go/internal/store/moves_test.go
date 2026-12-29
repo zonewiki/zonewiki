@@ -297,8 +297,8 @@ func TestMovePairingNoneWithALossLeftOrPending(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			st, main, _, _ := routedStore(t)
 			s, _ := st.LandSequence(stop(t, st, main), sequenceIntentMove(t, st), sequenceIntentMoveSays())
-			if len(s.Left)+len(s.Pending) != 1 {
-				t.Fatalf("%+v, want main's loss left or pending", s)
+			if len(s.Left) != 1 {
+				t.Fatalf("%+v, want main's loss left", s)
 			}
 			if _, err := os.Stat(st.StatePath(movesFolder)); !errors.Is(err, fs.ErrNotExist) {
 				t.Errorf("moves' folder: %v, want none", err)

@@ -182,14 +182,14 @@ func TestMoveFolderAcrossStores(t *testing.T) {
 	movedAcrossSaid(t, pg, "main", "dev", commitwords.FolderMovedAway.Words("main/notes"), commitwords.FolderMovedHere.Words("dev/notes"))
 }
 
-// A loss stopped as a write beside the new copies failed (Stopped: the
-// store's TestSequenceFailedGainStopsBeforeLosses keeps its intent for
-// an admin) is a move made whose answer says where the old copy stays
-// and that the mover removes it; one changed meanwhile (Left) the same.
+// A move that stopped before its old copies went (SequenceLanded.Stopped: the
+// store's TestSequenceStopKeepsTheOldCopies)
+// is answered with where the old copy stays
+// and that the mover removes it, whatever stopped it.
 // (No door reaches a page's write failing after the move's reads but
 // the fault points: a change there is refused as changed.)
 func TestMoveAcrossStoresOldCopyKeptSaysWhere(t *testing.T) {
-	for _, s := range []store.SequenceLanded{{ID: "m", Stopped: true}, {ID: "m", Left: []storage.StoreKey{"main"}}} {
+	for _, s := range []store.SequenceLanded{{ID: "m", Stopped: true}, {ID: "m", Stopped: true, Left: []storage.StoreKey{"main"}, Why: store.LeftOldChanged}} {
 		var left *LinksLeft
 		if err := oldCopiesKept(s, "main/a"); !errors.As(err, &left) || !strings.Contains(err.Error(), "old copy is still at “main/a”") || !strings.Contains(err.Error(), "remove it there") {
 			t.Errorf("%+v: %v, want a note saying where the old copy is", s, err)
@@ -252,7 +252,7 @@ func TestMoveAcrossStoresUncommittedSaysTheOldCopyToo(t *testing.T) {
 			if !errors.Is(err, storage.ErrNotCommitted) || !pagefiles.WrittenAnyway(err) || errors.As(err, new(*LinksLeft)) {
 				t.Errorf("answers %v, want not committed", err)
 			}
-			if !strings.Contains(note, "its old copy at “"+c.at+"” is taken away at Zonewiki's next start") {
+			if !strings.Contains(note, "its old copy is still at “"+c.at+"”") {
 				t.Errorf("the note is %q, want it to say the old copy", note)
 			}
 			if !told["t"] {
@@ -333,11 +333,11 @@ func movedAcrossWaitsFolder(pg *Pages, folder, newFolder string) error {
 // A page or a folder moved to another store, its move hit after its gain
 // landed, before its loss; then the old copy moved again, out of its store
 // or inside it, or not; then a start. What was moved is in its new place from the
-// gain on, whatever comes after. At its old place it stays while its loss
-// is pending, which the start lands, or for good where a hand changed it
-// there, with the hand's text; so long the second move is refused, saying
-// why, nothing written. Another page moves out of that store once nothing
-// is pending in it.
+// gain on, whatever comes after. At its old place it stays: killed, while its
+// loss is pending, which the start lands, a second move and another page's
+// refused so long, nothing written; else for good, as a hand changed it or
+// taking it away failed: no record is kept, a start changes nothing, and it may
+// be moved as any page.
 func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
 	const moved, byHand, other = "# A\n", "# A by hand\n", "# O\n"
 	kinds := []struct {
@@ -353,28 +353,19 @@ func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
 		name    string
 		at      func(t *testing.T, pg *Pages, old string) error // old: the old copy's file
 		fails   bool                                            // the move answers an error
-		note    string                                          // what its answer says, %s the old name
 		oldText string                                          // the old copy after it
-		left    bool                                            // the start leaves the old copy
-		refused error                                           // the second move
-		says    func(old string) string                         // its whole words, old the old page
 	}{
-		{name: "a kill", fails: true, oldText: moved, refused: ErrMoveWaitsForStart,
-			at:   func(*testing.T, *Pages, string) error { return errors.New("killed") }, // stands for the process ended
-			says: func(string) string { return msgMoveWaitsForStart.With().String() }},
-		{name: "the old copy changed by hand", note: "old copy is still at “%s”", oldText: byHand, left: true, refused: ErrMoveCopiesLeft,
+		{name: "a kill", fails: true, oldText: moved,
+			at: func(*testing.T, *Pages, string) error { return errors.New("killed") }}, // stands for the process ended
+		{name: "the old copy changed by hand", oldText: byHand,
 			at: func(t *testing.T, pg *Pages, old string) error {
 				accesstest.PutFile(t, pg.Access, old, []byte(byHand))
 				return nil
-			},
-			says: func(old string) string {
-				return msgMoveCopiesLeft.With(msgMoveCopyAt.With(old).String()).String()
 			}},
-		{name: "a removal that fails", note: "old copy at “%s” is taken away at Zonewiki's next start", oldText: moved, refused: ErrMoveWaitsForStart,
+		{name: "a removal that fails", oldText: moved,
 			at: func(_ *testing.T, pg *Pages, _ string) error { // the folder it sets the file aside in can't be made
 				return errors.Join(os.RemoveAll(pg.StatePath("aside")), os.WriteFile(pg.StatePath("aside"), nil, 0o600))
-			},
-			says: func(string) string { return msgMoveWaitsForStart.With().String() }},
+			}},
 	}
 	for _, k := range kinds {
 		for _, hit := range hits {
@@ -419,39 +410,44 @@ func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
 						if (err != nil) != hit.fails {
 							t.Fatalf("the move answers %v, want it stopped: %t", err, hit.fails)
 						}
-						if want := strings.ReplaceAll(hit.note, "%s", old); !strings.Contains(note, want) {
+						if want := "old copy is still at “" + old + "”"; !hit.fails && !strings.Contains(note, want) {
 							t.Errorf("the move's note is %q, want it to say %q", note, want)
 						}
 						pg.Steps = nil
+						_ = os.Remove(pg.StatePath("aside")) // no longer in the way
+						if !hit.fails {
+							holds("after the move", 0, map[string]string{old: hit.oldText, now: moved})
+							after := map[string]string{old: hit.oldText, now: moved, second: ""}
+							if again != "nowhere" {
+								if err := k.move(pg, old, second); err != nil {
+									t.Errorf("the second move: %v", err)
+								}
+								after = map[string]string{old: "", now: moved, second: hit.oldText}
+							}
+							moveOther("before the start", 0)
+							if err := pg.FinishSequences(t.Context()); err != nil {
+								t.Fatal(err)
+							}
+							holds("after the start", 0, after)
+							return
+						}
 						holds("after the move", 1, map[string]string{old: hit.oldText, now: moved})
-
 						if again != "nowhere" {
 							heads := [2]string{movedAcrossHead(t, pg, way[0]), movedAcrossHead(t, pg, way[1])}
 							err = k.move(pg, old, second)
-							if want := hit.says(old + k.page); !errors.Is(err, hit.refused) || err.Error() != want {
-								t.Errorf("the second move answers %v, want %q", err, want)
-							} else if hit.left && !strings.Contains(want, "Carry its change over to the new copy before you remove it") {
-								t.Errorf("%q tells to remove the only copy of the edit", want)
+							if !errors.Is(err, ErrMoveWaitsForStart) || err.Error() != msgMoveWaitsForStart.With().String() {
+								t.Errorf("the second move answers %v, want %v", err, ErrMoveWaitsForStart)
 							}
 							holds("after the second move", 1, map[string]string{old: hit.oldText, now: moved, second: ""})
-							// a hand's change at the old place is saved first, as before any move
-							if movedAcrossHead(t, pg, way[1]) != heads[1] || !hit.left && movedAcrossHead(t, pg, way[0]) != heads[0] {
+							if movedAcrossHead(t, pg, way[1]) != heads[1] || movedAcrossHead(t, pg, way[0]) != heads[0] {
 								t.Error("the refused second move committed")
 							}
 						}
-						if hit.left {
-							moveOther("before the start", 1)
-						} else if err := k.move(pg, otherOld, otherNow); !errors.Is(err, ErrMoveWaitsForStart) {
+						if err := k.move(pg, otherOld, otherNow); !errors.Is(err, ErrMoveWaitsForStart) {
 							t.Errorf("another move out of %s while a loss is pending: %v, want it refused until the start", from, err)
 						}
-
-						_ = os.Remove(pg.StatePath("aside")) // no longer in the way
 						if err := pg.FinishSequences(t.Context()); err != nil {
 							t.Fatal(err)
-						}
-						if hit.left {
-							holds("after the start", 1, map[string]string{old: byHand, now: moved, second: ""})
-							return
 						}
 						holds("after the start", 0, map[string]string{old: "", now: moved, second: ""})
 						movedAcrossSaid(t, pg, way[0], way[1], k.away.Words(old), k.here.Words(now))

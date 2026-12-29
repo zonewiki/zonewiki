@@ -24,8 +24,8 @@ import (
 // back, or put back by a person's git, in part and its place's registry still
 // has it (a move's first part is the new place's: the old one always has);
 // where the registry was left changed, and where the change is written and
-// only not committed, they go along, but not with a move whose new registry
-// wasn't synced: it ends there. So do bob's pin of a list deleted or
+// only not committed, they go along, but not with a move into another store: it
+// stops there. So do bob's pin of a list deleted or
 // renamed and another space's embed of one renamed: they keep its name where
 // it still stands or that can't be told.
 func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) {
@@ -73,7 +73,7 @@ func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) 
 					return true
 				})
 				path, follow := cn.TaskFiles.ListsPath(c.hit), f.follow
-				if c.hit != shares && !errors.Is(f.fail, storage.ErrNotCommitted) {
+				if op == "move" { // it stops there, the list at its old place too
 					follow = []string{board}
 				}
 				at := store.StepSync
@@ -91,8 +91,12 @@ func TestAListChangeTakenBackInPartKeepsItsFollowersWhereItStands(t *testing.T) 
 					}
 					return f.fail
 				}
-				if err := c.run(sharedtest.HoldPages(t, cn), cn); !done || !errors.Is(err, f.fail) {
-					t.Fatalf("answered %v, want %v", err, f.fail)
+				want := f.fail
+				if op == "move" && !errors.Is(want, storage.ErrTakeBack) { // its first part isn't committed: it stops there
+					want = ErrListMoveInPart
+				}
+				if err := c.run(sharedtest.HoldPages(t, cn), cn); !done || !errors.Is(err, want) {
+					t.Fatalf("answered %v, want %v", err, want)
 				}
 				if got := slices.Sorted(maps.Keys(cn.WatchesOf("alice").Lists)); !slices.Equal(got, follow) {
 					t.Errorf("alice follows %q, want %q", got, follow)

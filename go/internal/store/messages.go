@@ -20,6 +20,11 @@ const (
 // (SequenceHistoryRefused): nothing was written.
 const msgSequenceNoHistory said.Message = "This change reaches two spaces kept apart, and one of them keeps no history, which such a change needs: nothing was written."
 
+// msgSequenceIgnored: a change across two spaces kept apart that would put
+// a file git ignores (ignoredRefused), so that no version would hold it:
+// nothing was written.
+const msgSequenceIgnored said.Message = "This change reaches two spaces kept apart, and a .gitignore in one of them names a file it would write there, so no version of that file would be kept: nothing was written."
+
 // MsgSequenceNoStore: a change across stores reaching a place that is in
 // none of the wiki's stores (SequenceHistoryRefused, and a move's own
 // checks: pages' historyAcrossRefused): nothing was written.

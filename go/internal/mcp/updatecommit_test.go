@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -119,8 +120,8 @@ func TestUpdateTaskIsUndoneWithItsComment(t *testing.T) {
 }
 
 // A private task that goes to a space in the call takes the comment with
-// it, once, also where the move is cut in half (its old copy left for the
-// next start); asked first, it stays private, without the comment.
+// it, once; where the move is cut in half it says so, and the task as it was
+// stays private, the copy with the comment beside it; asked first, it stays private, without the comment.
 func TestUpdateTaskMovesATaskWithItsComment(t *testing.T) {
 	config := ""
 	for _, name := range []string{"alice", "bob"} {
@@ -153,15 +154,25 @@ func TestUpdateTaskMovesATaskWithItsComment(t *testing.T) {
 		if cut {
 			wikitest.FailSequencePart(wk, own)
 		}
-		if err := call(fileNoteAcrossConfirm(asked)); err != nil {
+		err = call(fileNoteAcrossConfirm(asked))
+		if cut && !storetest.KeptWhole() {
+			if !errors.Is(err, taskfiles.ErrInBoth) {
+				t.Errorf("cut: said %v, want %v", err, taskfiles.ErrInBoth)
+			}
+			if old := wikitest.FileText(t, filepath.Join(wk.Store.Cfg.Data, own)); !strings.Contains(old, task.ID) || strings.Contains(old, "Called") {
+				t.Errorf("cut: alice's file holds %s", old)
+			}
+			if bobs := wk.Tasks.FindTasks(bob, task.ID); len(bobs) != 1 || len(bobs[0].Comments) != 1 {
+				t.Errorf("cut: bob sees %+v", bobs)
+			}
+			break
+		}
+		if err != nil {
 			t.Errorf("cut %v: said %v", cut, err)
 		}
 		now, bobs := underLockNow(t, wk, task.ID), wk.Tasks.FindTasks(bob, task.ID)
 		if now.Private() || len(bobs) != 1 || len(now.Comments) != 1 {
 			t.Errorf("cut %v: private %v, bob sees %d, %d comments", cut, now.Private(), len(bobs), len(now.Comments))
-		}
-		if cut && !storetest.KeptWhole() && !strings.Contains(wikitest.FileText(t, filepath.Join(wk.Store.Cfg.Data, own)), task.ID) {
-			t.Error("the move wasn't cut")
 		}
 	}
 }

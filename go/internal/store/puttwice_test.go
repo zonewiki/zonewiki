@@ -50,32 +50,31 @@ func putTwiceAt(at Step, n int, err error, do func()) func(Step, Landing) error 
 }
 
 // A file two parts of a sequence write, changed by hand after the first
-// put it: the last part doesn't write over it, neither as it lands nor at
-// the start after it failed; it is left for an admin, a rewrite and a
+// put it, the change killed before its last part: no start writes over it; it is left for an admin, a rewrite and a
 // removal alike.
 func TestAFilePutTwiceKeepsWhatChangedBetween(t *testing.T) {
 	t.Parallel()
 	for _, last := range []string{"last\n", ""} {
-		for _, failed := range []error{nil, errors.New("no space left on device")} {
+		for _, late := range []bool{false, true} { // changed after the kill, not before it
 			st, main, _, _ := routedStore(t)
 			edit := func() { finishFirstPut(t, main, "main/r.md", "by hand\n") }
 			during := edit
-			if failed != nil {
+			if late {
 				during = func() {}
 			}
-			if err := putTwice(t, st, SequenceTasks, "", last, putTwiceAt(StepLand, 2, failed, during)); err == nil {
-				t.Errorf("last %q, failed %v: answered as made", last, failed)
+			if err := putTwice(t, st, SequenceTasks, "", last, putTwiceAt(StepPart, 2, errors.New("killed"), during)); err == nil {
+				t.Errorf("last %q, late %v: answered as made", last, late)
 			}
-			if failed != nil {
+			if late {
 				edit()
 			}
 			finishStart(t, st)
 			finishStart(t, st)
 			if got := sequenceFile(main, "main/r.md"); got != "by hand\n" {
-				t.Errorf("last %q, failed %v: main/r.md is %q, the change by hand is lost", last, failed, got)
+				t.Errorf("last %q, late %v: main/r.md is %q, the change by hand is lost", last, late, got)
 			}
 			if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLanded, partLeft}) {
-				t.Errorf("last %q, failed %v: parts %+v, want the last left", last, failed, f.Parts)
+				t.Errorf("last %q, late %v: parts %+v, want the last left", last, late, f.Parts)
 			}
 		}
 	}
@@ -100,9 +99,8 @@ func TestAFilePutTwiceUntouchedIsFinished(t *testing.T) {
 					"first part placed":       {steps: putTwiceAt(StepIntent, 1, killed, func() {}), placed: map[string]string{"main/q.md": "q\n", "main/r.md": "first\n"}},
 					"after the first part":    {steps: putTwiceAt(StepPart, 1, killed, func() {})},
 					"after the second part":   {steps: putTwiceAt(StepPart, 2, killed, func() {})},
-					"the last part failed":    {steps: putTwiceAt(StepLand, 2, killed, func() {})},
 					"after the last part":     {steps: putTwiceAt(StepPart, 3, killed, func() {})},
-					"an older record, failed": {steps: putTwiceAt(StepLand, 2, killed, func() {}), old: true},
+					"an older record, killed": {steps: putTwiceAt(StepPart, 2, killed, func() {}), old: true},
 					"not stopped":             {},
 				} {
 					st, main, dev, _ := routedStore(t)

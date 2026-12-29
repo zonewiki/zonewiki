@@ -142,24 +142,22 @@ func (sh *Shared) LandFiles(ph PagesHeld, files []FileLand, before FileWrites, l
 // ErrTasksMadeInPart: LandFiles' answer to a move across stores
 // with task files (a task or a list moved to another store's place) made
 // in part (the store's pagefiles.MadeInPart: its gain landed, a later
-// part left or pending for the start): not saved, in
-// taskfiles.ErrChanged's words, as a task write answers it. A task or a
-// list is then in its new place and its old one both (design 10.3),
-// and which copy a write before the start keeps is not the move's to
-// say: never told saved. Its caller may still finish what the made
-// part needs (a list's links re-pointed: MoveListTo).
+// part not): not saved, in
+// taskfiles.ErrInBoth's words, as a task write answers it. A task or a
+// list is then in its new place and its old one both: never told saved.
 // Open to tasks, which tells it apart.
 //
 //zone:door tasks
-var ErrTasksMadeInPart = fmt.Errorf("%w: made in part", taskfiles.ErrChanged)
+var ErrTasksMadeInPart = fmt.Errorf("%w", taskfiles.ErrInBoth)
 
 // landFileWrites: l landed as one (LandWrites), or, with
 // before.Sequence, as a sequence (LandSequence: as one where its rels lie
 // in one store), each part naming the tasks of its own files
 // (before.Tasks.Touched.In, unless the Sequence says its own), its parts
 // merged (SequenceLanded.Merged) and handed back. A move (SequenceMove,
-// SequenceTasks) made in part (SequenceLanded.InPart) with task files among its writes
-// answers ErrTasksMadeInPart; a rewrite (a tag's rename: each
+// SequenceTasks) made in part (SequenceLanded.Stopped) with task files among its writes
+// answers ErrTasksMadeInPart, but the store's own where its first part was
+// taken back in part (storage.ErrTakeBack); a rewrite (a tag's rename: each
 // part whole, no task left in two places) answers as the store did, its
 // caller saying what was made; the store's error logged; stored: the store's own
 // answer, what a TaskLanding's Settle is given.
@@ -175,7 +173,7 @@ func (sh *Shared) landFileWrites(l store.Landing, before FileWrites) (d storage.
 	s, stored = sh.LandSequence(context.Background(), l, seq)
 	err = stored
 	moves := seq.Kind == store.SequenceMove || seq.Kind == store.SequenceTasks
-	if moves && s.InPart(stored) && len(before.Tasks.Writes) > 0 {
+	if moves && s.Stopped && !errors.Is(stored, storage.ErrTakeBack) && len(before.Tasks.Writes) > 0 {
 		oplog.Logf("%s: made in part, answered not saved: %v", l.Message, stored)
 		err = ErrTasksMadeInPart
 	}

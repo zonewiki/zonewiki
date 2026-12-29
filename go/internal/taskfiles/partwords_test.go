@@ -64,29 +64,6 @@ func TestARefusedSaidTaskLandingCommitsTheRegistryWithItsPartWords(t *testing.T)
 	}
 }
 
-// A landing across stores made in part whose rest was refused as
-// changed commits the registry alone (madeInPartAnswer) with the
-// write's PartWords.
-func TestAMadeInPartAnswerCommitsTheRegistryWithItsPartWords(t *testing.T) {
-	f, moves, _ := madeInPartStore(t)
-	*moves = madeInPartMove("x")
-	heard := partWordsHeard(f, nil)
-	f.Lock()
-	defer f.Unlock()
-	paths, err := f.WriteListsOf(taskmodel.SharedOwner(), &Registry{Lists: []*List{{Name: "garden"}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	tl := &taskLanding{writes: []storage.Write{{Rel: madeInPartAlice}, {Rel: madeInPartShared}}, gains: 1, in: partWordsSay}
-	d := storage.Landed{Written: []string{madeInPartAlice}, Version: "v1"}
-	if _, err := f.madeInPartAnswer(asker.User("alice"), "Delete list #secret", tl, []string{f.relIn(paths[0])}, d, madeInPartErr{storage.ErrChanged}); err != nil {
-		t.Fatal(err)
-	}
-	if in := heard["main/_tasks/lists.json"]; in == nil || in("elsewhere") != "Change tasks" {
-		t.Errorf("the registry's landing told %v", in != nil)
-	}
-}
-
 // A move whose carry is refused before anything moves commits the
 // registry alone (landTasks) with the write's PartWords.
 func TestACarryRefusedBeforeAnythingMovedCommitsTheRegistryWithItsPartWords(t *testing.T) {

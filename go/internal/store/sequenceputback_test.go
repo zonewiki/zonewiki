@@ -87,7 +87,7 @@ func TestSequenceFirstPartPutBackTakesNothingAway(t *testing.T) {
 				st.Steps = step
 				s, err := st.LandSequence(t.Context(), l, sequenceSays(kind))
 				undone()
-				if !errors.Is(err, storage.ErrPutBack) || len(s.Parts) != 1 || s.InPart(err) ||
+				if !errors.Is(err, storage.ErrPutBack) || len(s.Parts) != 1 || s.Stopped != c.part ||
 					pagefiles.WrittenAnyway(err) != c.part || errors.Is(err, storage.ErrChanged) == c.part {
 					t.Errorf("%+v, %v; want the first part's ErrPutBack alone", s, err)
 				}
@@ -249,8 +249,8 @@ func gitFailsAt(t *testing.T, command string) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-// A later part put back so, a gain or a loss, whole or in part, is left as one
-// refused as changed: no old copy is taken away after a gain.
+// A later part put back so, a gain or a loss, whole or in part, stops the change
+// as one refused as changed: no old copy is taken away after a gain.
 func TestSequenceLaterPartPutBackIsLeft(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -265,21 +265,21 @@ func TestSequenceLaterPartPutBackIsLeft(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			st, main, dev, l := takenBackMove(t, "dev's own\n", !c.loss)
-			in, want, left := dev, []string{partLanded, partLeft, partLeft}, 0
+			in, left := dev, []storage.StoreKey{"dev", "main"}
 			if c.loss {
-				in, want, left = main, []string{partLanded, partLeft}, 1
+				in, left = main, []storage.StoreKey{"main"}
 			}
 			step, undone := putBackIn(t, in, c.back)
 			st.Steps = step
 			s, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove))
 			undone()
 			if !errors.Is(err, storage.ErrChanged) || errors.Is(err, storage.ErrPutBack) || errors.Is(err, storage.ErrNotCommitted) ||
-				!s.InPart(err) || len(s.Left) != left || len(s.Pending) != 0 {
-				t.Errorf("%+v, %v; want made in part, that part left", s, err)
+				!s.Stopped || !slices.Equal(s.Left, left) || s.Why != LeftOldChanged {
+				t.Errorf("%+v, %v; want stopped, that part left", s, err)
 			}
 			for _, when := range []string{"after the move", "after the start"} {
-				if s := takenBackStates(t, st); !slices.Equal(s, want) {
-					t.Errorf("%s: states %q, want %q", when, s, want)
+				if s := takenBackStates(t, st); s != nil {
+					t.Errorf("%s: states %q, want no record", when, s)
 				}
 				if !c.loss {
 					takenBackOld(t, when, main)
@@ -316,17 +316,16 @@ func unseenAt(rel string, also, fault func() error) func(Step, Landing) error {
 
 // A part whose files aren't known to be there for good, as they can't be looked
 // at before its commit or their sync failed: one that gains ends
-// the change, every old copy kept, then and at a start after it, the first with
-// its record removed, a later one left; one that loses is in place and not committed, and
-// the change goes on to its end, no record left. None is said to be saved.
+// the change, every old copy kept, then and at a start after it; the last, that
+// loses, is in place and not committed. No record is left. None is said to be saved.
 // So it is where the sync failed and the new file lies there fine, can't be
 // looked at or was taken away by hand meanwhile; and a loss seen changed too is
 // not in place.
 func TestSequenceAnUnsurePartKeepsTheOldCopiesOfWhatItGains(t *testing.T) {
 	t.Parallel()
-	gone := []storage.Write{{Rel: "main/one.md"}, {Rel: "dev/two.md"}}
 	goneDevFirst := []storage.Write{{Rel: "dev/two.md"}, {Rel: "main/one.md"}}
 	notWhole := []error{storage.ErrTakeBack, storage.ErrPutBack}
+	placed, notPlaced := []error{storage.ErrNotCommitted, storage.ErrUnsure}, append(notWhole, storage.ErrChanged)
 	for name, c := range map[string]struct {
 		rel    string
 		later  bool            // the gain is a later part
@@ -334,35 +333,28 @@ func TestSequenceAnUnsurePartKeepsTheOldCopiesOfWhatItGains(t *testing.T) {
 		says   []error
 		never  []error
 		part   bool                   // answered as made in part
-		states []string               // nil: no record
 		moved  bool                   // the old copies taken away
 		also   func(dev string) error // beside the part's failed look, dev's folder
 		none   bool                   // nothing is written
 		fault  func(dev string) error // at the part's sync, dev's folder
 	}{
-		"the first gain": {rel: "dev/two.md", says: notWhole, never: []error{storage.ErrChanged}},
-		"the first gain, its sync failed": {rel: "dev/two.md", says: append(notWhole, storage.ErrUnsure), never: []error{storage.ErrChanged},
-			fault: func(string) error { return nil }},
-		"the first gain, its sync failed, unseen": {rel: "dev/two.md", says: notWhole, never: []error{storage.ErrChanged},
+		"the first gain":                  {rel: "dev/two.md", part: true, says: placed, never: notPlaced},
+		"the first gain, its sync failed": {rel: "dev/two.md", part: true, says: placed, never: notPlaced, fault: func(string) error { return nil }},
+		"the first gain, its sync failed, unseen": {rel: "dev/two.md", part: true, says: placed, never: notPlaced,
 			fault: func(dev string) error { return os.Chmod(dev, 0) }},
-		"the first gain, its sync failed, taken away": {rel: "dev/two.md", says: notWhole, never: []error{storage.ErrChanged, storage.ErrUnsure},
+		"the first gain, its sync failed, taken away": {rel: "dev/two.md", part: true, says: notWhole, never: []error{storage.ErrChanged, storage.ErrUnsure},
 			fault: func(dev string) error { return os.Remove(filepath.Join(dev, "two.md")) }},
 		"the first of losses, put back too": {rel: "dev/two.md", writes: goneDevFirst, none: true, says: []error{storage.ErrPutBack, storage.ErrChanged, storage.ErrUnsure}, never: []error{storage.ErrTakeBack, storage.ErrNotCommitted},
 			also: func(dev string) error {
 				return os.WriteFile(filepath.Join(dev, "two.md"), []byte("dev's own\n"), 0o644)
 			}},
-		"the first of losses, taken back": {rel: "dev/two.md", writes: goneDevFirst, also: func(string) error { return storage.ErrTakeBack }, says: notWhole[:1], never: []error{storage.ErrChanged}},
-		"a later gain": {rel: "dev/two.md", later: true, part: true, says: []error{storage.ErrChanged, storage.ErrUnsure},
-			never: []error{storage.ErrPutBack, storage.ErrTakeBack, storage.ErrNotCommitted}, states: []string{partLanded, partLeft, partLeft}},
-		"a later gain, its sync failed": {rel: "dev/two.md", later: true, part: true, says: []error{storage.ErrChanged, storage.ErrUnsure},
-			never: []error{storage.ErrPutBack, storage.ErrTakeBack, storage.ErrNotCommitted}, states: []string{partLanded, partLeft, partLeft},
-			fault: func(string) error { return nil }},
+		"the first of losses, taken back": {rel: "dev/two.md", part: true, writes: goneDevFirst, also: func(string) error { return storage.ErrTakeBack }, says: notWhole[:1], never: []error{storage.ErrChanged}},
+		"a later gain":                    {rel: "dev/two.md", later: true, part: true, says: placed, never: notPlaced},
+		"a later gain, its sync failed":   {rel: "dev/two.md", later: true, part: true, says: placed, never: notPlaced, fault: func(string) error { return nil }},
 		"a loss, its sync failed": {rel: "main/two.md", moved: true, says: []error{storage.ErrNotCommitted, storage.ErrUnsure},
 			never: []error{storage.ErrPutBack, storage.ErrTakeBack, storage.ErrChanged},
 			fault: func(string) error { return nil }},
 		"a loss": {rel: "main/two.md", moved: true, says: []error{storage.ErrNotCommitted, storage.ErrUnsure},
-			never: []error{storage.ErrPutBack, storage.ErrTakeBack, storage.ErrChanged}},
-		"the first of losses alone": {rel: "main/one.md", writes: gone, moved: true, says: []error{storage.ErrNotCommitted, storage.ErrUnsure},
 			never: []error{storage.ErrPutBack, storage.ErrTakeBack, storage.ErrChanged}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -388,14 +380,14 @@ func TestSequenceAnUnsurePartKeepsTheOldCopiesOfWhatItGains(t *testing.T) {
 			if err := os.Chmod(dev.dir(), 0o755); err != nil {
 				t.Fatal(err)
 			}
-			if pagefiles.WrittenAnyway(err) == c.none || s.InPart(err) != c.part || len(s.Left)+len(s.Pending) > 0 ||
+			if pagefiles.WrittenAnyway(err) == c.none || s.Stopped != c.part || len(s.Left) > 0 != c.part ||
 				slices.ContainsFunc(c.says, func(e error) bool { return !errors.Is(err, e) }) ||
 				slices.ContainsFunc(c.never, func(e error) bool { return errors.Is(err, e) }) {
 				t.Errorf("%+v, %v; want %v, never %v, in part %v", s, err, c.says, c.never, c.part)
 			}
 			for _, when := range []string{"after the move", "after the start"} {
-				if got := takenBackStates(t, st); !slices.Equal(got, c.states) {
-					t.Errorf("%s: states %q, want %q", when, got, c.states)
+				if got := takenBackStates(t, st); got != nil {
+					t.Errorf("%s: states %q, want no record", when, got)
 				}
 				switch {
 				case !c.moved:

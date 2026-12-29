@@ -309,9 +309,6 @@ func TestAMoveAcrossStoresNotCommittedWithItsOldCopyLeftIsSaidSo(t *testing.T) {
 					across = true
 				case step == store.StepCommit && across:
 					return errors.New("no commit")
-				case step == store.StepPart:
-					cn.Steps = nil
-					return os.WriteFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(note)+".md"), []byte("# By hand\n"), 0o600)
 				}
 				return nil
 			}
@@ -319,7 +316,7 @@ func TestAMoveAcrossStoresNotCommittedWithItsOldCopyLeftIsSaidSo(t *testing.T) {
 			if left := pagefiles.LandingLeftBy(err); !left.InPart || !left.NotCommitted {
 				t.Errorf("%s, a task %t: %v; want it made in part, not committed", name, task, err)
 			}
-			if got := moveLandingFile(cn, note+".md"); got != "# By hand\n" {
+			if got := moveLandingFile(cn, note+".md"); got != "# Idea\n" {
 				t.Errorf("%s: the note holds %q, want it left", name, got)
 			}
 			if got := moveLandingFile(cn, tasks); task && (got == "" || strings.Contains(got, note)) {

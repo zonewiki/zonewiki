@@ -8,7 +8,6 @@ import (
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -112,35 +111,27 @@ func registryOrderNames(f *fixture) []string {
 	return names
 }
 
-// A list's delete across stores whose tasks are in their new file while the
-// registry's loss failed, whatever the error, isn't said to be made: the
-// list is there still, and the answer says so.
-func TestADeleteWhoseRegistryFailedSaysTheListIsStillThere(t *testing.T) {
+// A list's delete across stores that stopped before the registry took the
+// list away says the list is still there, whatever stopped it; one that
+// stopped after says it is gone, but not all of the change made.
+func TestADeleteStoppedPartWaySaysWhetherTheListIsThere(t *testing.T) {
 	for _, c := range registryOrderCases[1:] {
-		for _, failed := range []error{errors.New("no space left on device"), storage.ErrChanged} {
-			f := registryOrderStore(t, c.was)
-			var moves []OpenMove
-			f.OpenMoves = func() ([]OpenMove, error) { return moves, nil }
-			land := f.Land
-			f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
-				if len(moves) > 0 {
-					return storage.Landed{}, failed // the registry alone
+		for _, failed := range []error{errors.New("no space left on device"), storage.ErrChanged, storage.ErrNotCommitted} {
+			for want, writes := range map[error]int{ErrListPartly: slices.Index(c.lands, c.to) + 1, ErrListGone: len(c.lands)} {
+				f := registryOrderStore(t, c.was)
+				land := f.Land
+				f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
+					l.Writes = l.Writes[:writes]
+					d, err := land(user, message, in, tasks, l)
+					if err != nil {
+						return d, err
+					}
+					return d, madeInPartErr{failed}
 				}
-				left := landedRels(l)
-				l.Writes = l.Writes[:slices.Index(c.lands, c.to)+1]
-				d, err := land(user, message, in, tasks, l)
-				if err != nil {
-					return d, err
+				pending, err := registryOrderMove(t, f, c.to, c.now)
+				if still := want == ErrListPartly; !errors.Is(err, want) || pending != still || slices.Contains(registryOrderNames(f), "board") != still {
+					t.Errorf("%s, %v: answered %v, want %v (pending %v, lists %q)", c.name, failed, err, want, pending, registryOrderNames(f))
 				}
-				moves = []OpenMove{{ID: "s1", Placed: []string{"main/_tasks/lists/" + c.to + "/tasks.json"}, Open: slices.DeleteFunc(left, func(rel string) bool { return !strings.Contains(rel, "/board/") }), Moved: []string{"x"}}}
-				return d, madeInPartErr{failed}
-			}
-			pending, err := registryOrderMove(t, f, c.to, c.now)
-			if want := refusal.RefuseAs(refusal.RefusedConflict, msgListStays); err == nil || err.Error() != want.Error() || !pending {
-				t.Errorf("%s, %v: answered %v (pending %v), want %v", c.name, failed, err, pending, want)
-			}
-			if !slices.Contains(registryOrderNames(f), "board") {
-				t.Errorf("%s, %v: board is gone", c.name, failed)
 			}
 		}
 	}

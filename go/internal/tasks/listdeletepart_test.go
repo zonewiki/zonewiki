@@ -46,8 +46,8 @@ func partDeleteOf(t *testing.T, titled map[string]string, list, to, hit string, 
 	})
 	partComplete(t, cn, ids["Old"], true)
 	owner, name := taskmodel.SharedOwner(), titled["Old"]
-	if in, ok := strings.CutPrefix(name, "garden/"); ok {
-		owner, name = taskmodel.SpaceOwner("garden"), in
+	if space, in, ok := strings.Cut(name, "/"); ok {
+		owner, name = taskmodel.SpaceOwner(space), in
 	}
 	closed := cn.TaskFiles.PathIn(owner, name, "closed.json")
 	tasks, err := cn.TaskFiles.ReadStrict(closed)
@@ -128,7 +128,7 @@ func TestAListMadeAfterAFailedDeleteStays(t *testing.T) {
 }
 
 // Two tasks that swap spaces in one write: each file is written twice, in
-// two parts. Where the last part of the first failed, a change by hand of
+// two parts. Killed before its last, a change by hand of
 // that file before the next start stays, no task lost and the record open;
 // with none the start ends the swap.
 func TestATaskFileChangedAfterAFailedSwapStays(t *testing.T) {
@@ -143,8 +143,8 @@ func TestATaskFileChangedAfterAFailedSwapStays(t *testing.T) {
 		})
 		failed := 0
 		cn.Steps = func(step store.Step, l store.Landing) error {
-			// main's first part is no StepLand's: this is its last
-			if step == store.StepLand && l.Writes[0].Rel == "main/_tasks/lists/board/tasks.json" {
+			// the part before main's last
+			if step == store.StepPart && l.Writes[0].Rel != "main/_tasks/lists/board/tasks.json" {
 				failed++
 				return errPartFull
 			}
@@ -153,7 +153,7 @@ func TestATaskFileChangedAfterAFailedSwapStays(t *testing.T) {
 		err := partSwap(cn, ids["Sow"], ids["Dig"])
 		cn.Steps = nil
 		if err == nil || failed != 1 {
-			t.Fatalf("the swap: %v, %d parts of board's failed", err, failed)
+			t.Fatalf("the swap: %v, killed %d times", err, failed)
 		}
 		want := "Reap"
 		if edited {
@@ -202,105 +202,105 @@ func partSwap(cn *Tasks, a, b string) error {
 	return cn.TaskFiles.WriteBothLocked(alice, active, closed, "Swap")
 }
 
-// A delete refused as the file its tasks go to changed, once another part
-// of its change had landed: the list stays among the lists with its tasks,
-// also after the next start, and the answer doesn't say to try again, as
-// that is refused while the change is open. The registry's part failed
-// beside such another part: the tasks are in their new list, and the answer
-// says so.
+// A list's delete into another space that stops before the list is taken
+// away keeps it with its tasks, among the lists and byte for byte, and says so,
+// never that it is made or gone; a start changes nothing. Tried again, it goes
+// through where no task had been copied yet, else it is refused.
 func TestADeleteRefusedPartWayKeepsTheList(t *testing.T) {
-	const partly, stays = "The list isn't deleted yet: ", "Its tasks are in the list they go to, "
-	target := func(cn *Tasks) error {
-		path := cn.TaskFiles.PathIn(taskmodel.SpaceOwner("garden"), "beds", "tasks.json")
-		return os.WriteFile(path, []byte(plaintest.FileText(t, path)+"\n"), 0o644)
+	const beds, registry = "garden/_tasks/lists/beds/tasks.json", "main/_tasks/lists/later/closed.json" // the last of the part that takes the list away
+	const partly = "The list isn't deleted: "
+	touch := func(owner access.Owner, list, file string) func(cn *Tasks) error {
+		return func(cn *Tasks) error {
+			path := cn.TaskFiles.PathIn(owner, list, file)
+			return os.WriteFile(path, []byte(plaintest.FileText(t, path)+"\n"), 0o644)
+		}
 	}
 	full := func(*Tasks) error { return errPartFull }
 	for _, c := range []struct {
 		name, hit string
 		do        func(cn *Tasks) error
-		said      string
-		finished  bool // by the start
+		copied    bool
 	}{
-		{"the file its tasks go to changed", "garden/_tasks/lists/beds/tasks.json", target, partly, false},
-		{"the file its tasks go to failed", "garden/_tasks/lists/beds/tasks.json", full, partly, true},
-		{"the registry failed", "main/_tasks/lists.json", full, stays, true},
+		{"the file its tasks go to changed", beds, touch(taskmodel.SpaceOwner("garden"), "beds", "tasks.json"), false},
+		{"the file its tasks go to failed", beds, full, false},
+		{"taking the list away failed", registry, full, true},
+		{"the old copy changed", registry, touch(taskmodel.SharedOwner(), "board", "tasks.json"), true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cn, ids, err := partDelete(t, "board", "garden/beds", c.hit, c.do)
-			if err == nil || !strings.HasPrefix(err.Error(), c.said) || c.said == partly && !strings.Contains(err.Error(), "(or an admin does, where something changed meanwhile)") {
-				t.Errorf("answered %v, want %q", err, c.said)
+			if !errors.Is(err, taskfiles.ErrListPartly) || !strings.HasPrefix(err.Error(), partly) {
+				t.Errorf("answered %v, want %q", err, partly)
+			}
+			old := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "tasks.json")
+			was := plaintest.FileText(t, old)
+			if !strings.Contains(was, ids["Sow"]) || !strings.Contains(was, ids["Weed"]) {
+				t.Errorf("the old list holds %s", was)
 			}
 			partListed(t, cn, "answered", "board")
-			if err := partDeleteAgain(cn, "board", "garden/beds"); err == nil {
-				t.Error("deleted again before the start")
-			}
 			if err := cn.FinishSequences(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			if !c.finished {
-				partListed(t, cn, "after the start", "board")
-				return
+			partListed(t, cn, "after the start", "board")
+			if got := plaintest.FileText(t, old); got != was {
+				t.Errorf("after the start the old list holds %s, want %s", got, was)
 			}
-			partListed(t, cn, "after the start")
-			if x := openByID(cn, "alice")[ids["Sow"]]; x == nil || x.List != "beds" {
-				t.Errorf("after the start Sow is %+v, want it on beds", x)
-			}
-			if _, ok := cn.TaskLists(access.AsUser("alice"))["board"]; ok {
-				t.Error("after the start the list is there still")
+			if err := partDeleteAgain(cn, "board", "garden/beds"); (err != nil) != c.copied {
+				t.Errorf("deleted again: %v, want refused %v", err, c.copied)
 			}
 		})
 	}
 }
 
-// A delete whose list is gone, its tasks moved, when a later part fails or
-// is refused: the answer says that, not to try again, which finds no list.
-// The start finishes it, but where a file was changed meanwhile.
+// A delete whose list is gone when a later part fails or is refused, as a
+// task of a third space is filed with it: the answer says that the list is
+// gone, and that its tasks may be in both places. A start changes nothing.
 func TestADeleteLeftAfterItsListIsGoneSaysSo(t *testing.T) {
-	const hit = "main/_tasks/lists/later/closed.json"
-	changed := func(cn *Tasks) error {
-		path := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "later", "closed.json")
+	const hit = "main/_tasks/lists/board/tasks.json"
+	for name, do := range map[string]func(cn *Tasks) error{"failed": func(*Tasks) error { return errPartFull }, "changed": func(cn *Tasks) error {
+		path := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "tasks.json")
 		return os.WriteFile(path, []byte(plaintest.FileText(t, path)+"\n"), 0o644)
-	}
-	for name, c := range map[string]struct {
-		do       func(cn *Tasks) error
-		finished bool
-	}{"failed": {func(*Tasks) error { return errPartFull }, true}, "changed": {changed, false}} {
+	}} {
 		t.Run(name, func(t *testing.T) {
-			cn, ids, err := partDelete(t, "board", "garden/beds", hit, c.do)
-			if err == nil || !strings.HasPrefix(err.Error(), "The list is gone, but a part of the change isn't made yet: ") {
+			cn, ids, err := partDeleteGone(t, hit, do)
+			if !errors.Is(err, taskfiles.ErrListGone) || !strings.HasPrefix(err.Error(), "The list is gone, but a part of the change isn't made: ") {
 				t.Errorf("answered %v", err)
 			}
-			if _, ok := cn.TaskLists(access.AsUser("alice"))["board"]; ok {
-				t.Error("the list is there")
-			}
-			if x := openByID(cn, "alice")[ids["Sow"]]; x == nil || x.List != "beds" {
-				t.Errorf("Sow is %+v, want it on beds", x)
-			}
-			if err := cn.FinishSequences(t.Context()); err != nil {
-				t.Fatal(err)
-			}
-			if seqs, err := cn.OpenSequences(); err != nil || (len(seqs) == 0) != c.finished {
-				t.Errorf("after the start open: %+v %v, want finished %v", seqs, err, c.finished)
+			for _, when := range []string{"answered", "after the start"} {
+				if _, ok := cn.TaskLists(access.AsUser("alice"))["board"]; ok {
+					t.Errorf("%s: the list is there", when)
+				}
+				for _, path := range []string{cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "tasks.json"), cn.TaskFiles.PathIn(taskmodel.SpaceOwner("garden"), "beds", "tasks.json")} {
+					if !strings.Contains(plaintest.FileText(t, path), ids["Sow"]) {
+						t.Errorf("%s: Sow isn't in %s", when, path)
+					}
+				}
+				if err := cn.FinishSequences(t.Context()); err != nil {
+					t.Fatal(err)
+				}
 			}
 		})
 	}
+}
+
+// partDeleteGone: partDelete of board into garden's beds, Old on a list of a
+// third space: taking away is then a round of two stores, after the one that
+// takes the list out of its registry.
+func partDeleteGone(t *testing.T, hit string, do func(cn *Tasks) error, before ...func(cn *Tasks)) (cn *Tasks, ids map[string]string, err error) {
+	t.Helper()
+	return partDeleteOf(t, map[string]string{"Sow": "board", "Weed": "board", "Dig": "garden/beds", "Old": "yard/plots"}, "board", "garden/beds", hit, do, before...)
 }
 
 // An empty list whose registry is changed by hand between the parts of its
-// delete: nothing of it is left to the start, so the answer is to try again,
-// and that deletes it.
+// delete stays, and the answer says so; tried again, it is deleted.
 func TestAnEmptyListsDeleteBesideAChangedRegistryIsTriedAgain(t *testing.T) {
 	cn, _, err := partDeleteOf(t, map[string]string{"Dig": "garden/beds", "Old": "garden/beds"}, "board", "garden/beds", "main/_tasks/lists.json", func(cn *Tasks) error {
 		path := cn.TaskFiles.ListsPath(taskmodel.SharedOwner())
 		return os.WriteFile(path, []byte(plaintest.FileText(t, path)+"\n"), 0o644)
 	})
-	if !errors.Is(err, ErrListsChanged) {
-		t.Errorf("answered %v, want %v", err, ErrListsChanged)
+	if !errors.Is(err, taskfiles.ErrListPartly) {
+		t.Errorf("answered %v, want %v", err, taskfiles.ErrListPartly)
 	}
 	partListed(t, cn, "answered", "board")
-	if seqs, err := cn.OpenSequences(); err != nil || len(seqs) != 0 {
-		t.Errorf("open: %+v %v", seqs, err)
-	}
 	if err := partDeleteAgain(cn, "board", "garden/beds"); err != nil {
 		t.Errorf("tried again: %v", err)
 	}
@@ -309,11 +309,12 @@ func TestAnEmptyListsDeleteBesideAChangedRegistryIsTriedAgain(t *testing.T) {
 	}
 }
 
-// A list's delete whose first part isn't committed and whose record is lost
-// (gone, or not to be read), so that the start won't finish it, isn't answered as made: the list stands,
+// A list's delete whose first part isn't committed, its record lost (gone, or
+// not to be read) or not, isn't answered as made: the list stands,
 // and who follows it and the pins of it stay.
-func TestADeleteWhoseRecordIsLostKeepsFollowersAndPins(t *testing.T) {
-	for gone, said := range map[bool]string{false: "The list isn't deleted yet: ", true: "The lists have changed since. "} {
+func TestADeleteNotCommittedKeepsFollowersAndPins(t *testing.T) {
+	const said = "The list isn't deleted: "
+	for _, gone := range []bool{false, true} {
 		cn, alice := listMove4g2Tasks(t), access.AsUser("alice")
 		ph := sharedtest.HoldPages(t, cn)
 		ref, err := cn.CreateListOp(ph, alice, "devplans", false, true, "dev", "")
@@ -365,27 +366,20 @@ func partThree(cn *Tasks, a, b string) error {
 	return cn.TaskFiles.WriteBothLocked(alice, active, closed, "Move")
 }
 
-// A write of tasks across spaces that can't be committed: over three of them,
-// its last part failed, both tasks in their new files, it is saved and not
-// committed, each task read once, and the start takes the old copies away.
-// Its record lost before every file has its last text (a third space without
-// its task yet, a swap with both tasks in two files), it isn't saved.
-func TestATaskWriteUncommittedAcrossSpacesIsSavedOnlyWhole(t *testing.T) {
+// A write of tasks across spaces whose first part can't be committed stops
+// there, a move into two spaces and a swap: never answered saved, each task
+// still in its old file, also after the start.
+func TestATaskWriteUncommittedAcrossSpacesIsNotSaved(t *testing.T) {
 	storetest.OnDiskOnly(t, "a change across spaces landed part by part")
-	const beds = "garden/_tasks/lists/beds/tasks.json"
 	for name, c := range map[string]struct {
 		write func(cn *Tasks, a, b string) error
-		lost  string // the part after which its record is lost; "": the loss fails
-	}{
-		"three spaces, the loss failed": {partThree, ""},
-		"three spaces, the record lost": {partThree, beds},
-		"a swap, the record lost":       {partSwap, beds},
-	} {
+		dig   string // the list Dig is on before
+	}{"three spaces": {partThree, "board"}, "a swap": {partSwap, "garden/beds"}} {
 		t.Run(name, func(t *testing.T) {
 			cn, ids := taskMoveWiki(t), map[string]string{}
 			storetest.GitOn(t, cn.Store)
 			cn.WithPagesLocked(func(ph shared.PagesHeld) {
-				for title, l := range map[string]string{"Sow": "board", "Dig": map[bool]string{true: "garden/beds", false: "board"}[name[0] == 'a'], "Reap": "board"} {
+				for title, l := range map[string]string{"Sow": "board", "Dig": c.dig, "Reap": "board"} {
 					ids[title] = newTestTask(t, ph, cn, "alice", title, false, "list", l).ID
 				}
 			})
@@ -393,37 +387,25 @@ func TestATaskWriteUncommittedAcrossSpacesIsSavedOnlyWhole(t *testing.T) {
 			for _, key := range stores {
 				branchlocktest.Lock(t, filepath.Join(cn.Cfg.Data, key))
 			}
-			if c.lost != "" {
-				accesstest.SequenceNoteLost(t, cn.Access, c.lost, false)
-				if err := c.write(cn, ids["Sow"], ids["Dig"]); !errors.Is(err, taskfiles.ErrChanged) || pagefiles.WrittenAnyway(err) {
-					t.Errorf("answered %v, want not saved", err)
-				}
-				return
+			if err := c.write(cn, ids["Sow"], ids["Dig"]); !errors.Is(err, taskfiles.ErrInBoth) || errors.Is(err, storage.ErrNotCommitted) || pagefiles.WrittenAnyway(err) {
+				t.Errorf("answered %v, want %v", err, taskfiles.ErrInBoth)
 			}
-			cn.Steps = func(step store.Step, l store.Landing) error {
-				if step == store.StepLand && strings.HasPrefix(l.Writes[0].Rel, "main/") {
-					return errPartFull
-				}
-				return nil
-			}
-			if err := c.write(cn, ids["Sow"], ids["Dig"]); !errors.Is(err, storage.ErrNotCommitted) || !pagefiles.WrittenAnyway(err) {
-				t.Errorf("answered %v, want saved, not committed", err)
-			}
-			cn.Steps = nil
 			for _, key := range stores {
 				branchlocktest.Unlock(t, filepath.Join(cn.Cfg.Data, key))
 			}
+			old := map[string]string{"Sow": cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "tasks.json"), "Dig": cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "tasks.json")}
+			if c.dig != "board" {
+				old["Dig"] = cn.TaskFiles.PathIn(taskmodel.SpaceOwner("garden"), "beds", "tasks.json")
+			}
 			for _, when := range []string{"answered", "after the start"} {
-				open := openByID(cn, "alice")
-				if sow, dig := open[ids["Sow"]], open[ids["Dig"]]; sow == nil || sow.List != "beds" || dig == nil || dig.List != "plots" {
-					t.Errorf("%s: Sow %+v, Dig %+v, want them on beds and plots", when, sow, dig)
+				for title, path := range old {
+					if text := plaintest.FileText(t, path); !strings.Contains(text, ids[title]) {
+						t.Errorf("%s: %s isn't in its old file: %s", when, title, text)
+					}
 				}
 				if err := cn.FinishSequences(t.Context()); err != nil {
 					t.Fatal(err)
 				}
-			}
-			if left := plaintest.FileText(t, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "tasks.json")); strings.Contains(left, "Sow") || strings.Contains(left, "Dig") || !strings.Contains(left, "Reap") {
-				t.Errorf("after the start board holds %s, want Reap alone", left)
 			}
 		})
 	}

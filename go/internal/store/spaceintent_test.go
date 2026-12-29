@@ -1,7 +1,6 @@
 package store
 
 import (
-	"context"
 	"errors"
 	"io/fs"
 	"maps"
@@ -267,8 +266,8 @@ func TestSpaceIntentSequencesNaming(t *testing.T) {
 	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Add d", Writes: []storage.Write{routedText("dev/d.md", "# d\n")}}); err != nil {
 		t.Fatal(err)
 	}
-	ctx := sequenceIntentCancelAt(t, st, StepPart, 1)
-	if _, err := st.LandSequence(ctx, sequenceIntentMove(t, st), sequenceIntentMoveSays()); !errors.Is(err, context.Canceled) {
+	st.Steps = sequenceStopAt(StepPart)
+	if _, err := st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays()); err == nil {
 		t.Fatalf("the move answers %v, want stopped", err)
 	}
 	st.Steps = nil

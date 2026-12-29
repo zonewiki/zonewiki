@@ -30,10 +30,10 @@ func TestSequencePartsEndAtABarrier(t *testing.T) {
 			routedText("main/a.md", "a\n"), routedText("dev/a.md", "a\n"), sequenceUpload("dev/_uploads/new.png")}, []bool{true, false}},
 		"bytes of a later round, before its barrier": {[]storage.Write{
 			sequenceBarrier(routedText("main/a.md", "a\n")), routedText("dev/a.md", "a\n"), sequenceUpload("dev/_uploads/new.png"),
-			sequenceBarrier(routedText("dev/b.md", "b\n")), {Rel: old.Rel}}, []bool{true, true, true, false}},
+			sequenceBarrier(routedText("dev/b.md", "b\n")), {Rel: old.Rel}}, []bool{true, true, false}},
 		"bytes of a later round, at its barrier": {[]storage.Write{
 			sequenceBarrier(routedText("main/a.md", "a\n")), routedText("dev/a.md", "a\n"),
-			sequenceBarrier(sequenceUpload("dev/_uploads/new.png")), {Rel: old.Rel}}, []bool{true, true, true, false}},
+			sequenceBarrier(sequenceUpload("dev/_uploads/new.png")), {Rel: old.Rel}}, []bool{true, true, false}},
 		"a round of two stores": {[]storage.Write{
 			routedText("dev/a.md", "a\n"), sequenceBarrier(routedText("main/a.md", "a\n")), {Rel: old.Rel}}, []bool{true, true, false}},
 	} {

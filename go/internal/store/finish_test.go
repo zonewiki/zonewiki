@@ -329,46 +329,14 @@ func TestFinishSequencesFailedGainsNoteFailedKeepsLoss(t *testing.T) {
 	}
 }
 
-// ended's note failing (a later gain refused as changed, the note that
-// marks it and the loss after it left fails): both errors answered;
-// the intent as before the note, the start lands no loss, the gain's
-// file being neither as landed nor as read: it notes the gain left with
-// the loss after it, and keeps the intent.
-func TestFinishSequencesEndedNoteFailedKeepsLoss(t *testing.T) {
-	t.Parallel()
-	st, main, dev, _ := routedStore(t)
-	var before []byte
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepPart && before == nil {
-			before = finishBreakIntent(t, st)
-			return os.WriteFile(filepath.Join(dev.dir(), "moved.md"), []byte("dev's\n"), 0o644)
-		}
-		return nil
-	}
-	_, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
-		routedText("main/a.md", "a\n"), {Rel: "main/index.md"}, routedText("dev/moved.md", "# main\n"),
-	}, Expect: []storage.Expect{{Rel: "dev/moved.md"}}}, sequenceSays(SequenceMove))
-	if !errors.Is(err, storage.ErrChanged) || !strings.Contains(err.Error(), "noting its part") {
-		t.Errorf("%v, want ErrChanged and the note's error", err)
-	}
-	finishMendIntent(t, st, before)
-	finishStart(t, st)
-	if sequenceFile(main, "main/index.md") != "# main\n" || sequenceFile(dev, "dev/moved.md") != "dev's\n" {
-		t.Error("the start landed past a gain not in place")
-	}
-	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft, partLeft}) {
-		t.Errorf("intent %+v, want kept, dev's gain and main's loss left", f.Parts)
-	}
-}
-
-// A later gain refused as changed, noted left with its loss: the start
+// A later gain whose file changed since a kill before it, left with its loss: the start
 // lands nothing after it and keeps the intent.
 func TestFinishSequencesLeftGainStopsTheStart(t *testing.T) {
 	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	st.Steps = func(step Step, _ Landing) error {
 		if step == StepPart && sequenceFile(dev, "dev/moved.md") == "" {
-			return os.WriteFile(filepath.Join(dev.dir(), "moved.md"), []byte("dev's\n"), 0o644)
+			return errors.Join(errors.New("killed"), os.WriteFile(filepath.Join(dev.dir(), "moved.md"), []byte("dev's\n"), 0o644))
 		}
 		return nil
 	}
@@ -932,18 +900,15 @@ func finishStderr(t *testing.T, f func()) string {
 	return <-done
 }
 
-// A sequence whose first loss was left and whose second is pending
-// ([landed, landed, left, pending], killed after the left loss's note):
-// the start logs the left one, lands the pending one and keeps the
+// A sequence killed before its two losses, a file of the first changed
+// since: the start logs that one left, lands the pending one and keeps the
 // intent for an admin; main's edited page stays.
 func TestFinishSequencesLeftLossThenPendingLands(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	st.Steps = func(step Step, l Landing) error {
 		switch {
-		case step == StepPart && strings.HasPrefix(string(l.Message), "main loses"):
-			return errors.New("killed")
 		case step == StepPart && strings.HasPrefix(string(l.Message), "dev gains"):
-			return os.WriteFile(filepath.Join(main.dir(), "index.md"), []byte("# edited meanwhile\n"), 0o644)
+			return errors.Join(errors.New("killed"), os.WriteFile(filepath.Join(main.dir(), "index.md"), []byte("# edited meanwhile\n"), 0o644))
 		}
 		return nil
 	}
@@ -951,8 +916,8 @@ func TestFinishSequencesLeftLossThenPendingLands(t *testing.T) {
 		routedText("main/a.md", "a\n"), routedText("dev/b.md", "b\n"), {Rel: "main/index.md"}, {Rel: "dev/index.md"},
 	}, Expect: []storage.Expect{{Rel: "main/index.md", At: sequenceIntentStamp(t, st, "main/index.md")},
 		{Rel: "dev/index.md", At: sequenceIntentStamp(t, st, "dev/index.md")}}}, sequenceSays(SequenceTag))
-	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLanded, partLeft, partPending}) {
-		t.Fatalf("intent %+v, want gains landed, main's loss left, dev's pending", f.Parts)
+	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLanded, partPending, partPending}) {
+		t.Fatalf("intent %+v, want gains landed, the losses pending", f.Parts)
 	}
 	log := finishStderr(t, func() { finishStart(t, st) })
 	if !strings.Contains(log, `in the store "main" left`) {
@@ -966,25 +931,23 @@ func TestFinishSequencesLeftLossThenPendingLands(t *testing.T) {
 	}
 }
 
-// A move whose loss was refused as changed ([landed, left]), the run
-// killed after the loss's note: each start keeps the intent for an
+// A move killed before its loss, whose file is changed since: the first
+// start leaves that part, and each start keeps the intent for an
 // admin, writes no pairing (the move didn't complete) and logs the
 // sequence with the store and the files left.
 func TestFinishSequencesLeftLossKeepsIntent(t *testing.T) {
 	st, main, dev, _ := routedStore(t)
 	st.Steps = func(step Step, l Landing) error {
 		switch {
-		case step == StepPart && strings.HasPrefix(string(l.Message), "main loses"):
-			return errors.New("killed")
 		case step == StepPart && sequenceFile(main, "main/index.md") == "# main\n":
-			return os.WriteFile(filepath.Join(main.dir(), "index.md"), []byte("# edited meanwhile\n"), 0o644)
+			return errors.Join(errors.New("killed"), os.WriteFile(filepath.Join(main.dir(), "index.md"), []byte("# edited meanwhile\n"), 0o644))
 		}
 		return nil
 	}
 	_, _ = st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays())
 	dir, f := sequenceIntentOf(t, st)
-	if !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft}) {
-		t.Fatalf("intent %+v, want dev landed, main left", f.Parts)
+	if !slices.Equal(sequenceIntentStates(f), []string{partLanded, partPending}) {
+		t.Fatalf("intent %+v, want dev landed, main pending", f.Parts)
 	}
 	id := filepath.Base(dir)
 	for range 2 {

@@ -9,7 +9,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
@@ -211,12 +210,10 @@ func TestTaskMoveAcrossStoresTrailersPerPart(t *testing.T) {
 }
 
 // A task landing across stores whose later part, which holds a list's
-// registry, is refused (dev's task file made meanwhile, after main's
-// registry landed) counts as landed only the registries of the parts
-// that landed (review 1 L2): dev's, never on disk, isn't dropped as
-// landed but lands alone, as a refused landing's registries do; the
-// write answers as not saved (taskfiles.ErrChanged).
-func TestTaskMoveRefusedPartKeepsItsRegistry(t *testing.T) {
+// registry, is refused (dev's task file changed meanwhile, after main's
+// registry landed) stops there: dev's registry isn't written, alone neither,
+// m1 stays in main, a start changes nothing; the write answers as not saved.
+func TestTaskMoveRefusedPartLandsNothingMore(t *testing.T) {
 	ac := taskMove4g1Access(t)
 	x1 := &Task{ID: "x1", Title: "Dev's", Owner: taskmodel.SpaceOwner("dev")}
 	lockRead(ac.TaskFiles, "alice")
@@ -244,87 +241,19 @@ func TestTaskMoveRefusedPartKeepsItsRegistry(t *testing.T) {
 		{ID: "s1", Title: "Stays", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "Moves", Owner: taskmodel.SpaceOwner("dev")}, x1,
 	}, "Move task to another space", paths...)
 	ac.TaskFiles.Unlock()
-	if !errors.Is(err, taskfiles.ErrChanged) || pagefiles.WrittenAnyway(err) {
-		t.Errorf("the write answers %v, want it not saved", err)
+	if !errors.Is(err, taskfiles.ErrInBoth) || pagefiles.WrittenAnyway(err) {
+		t.Errorf("the write answers %v, want %v", err, taskfiles.ErrInBoth)
 	}
-	for _, p := range paths {
-		if b, err := os.ReadFile(p); err != nil || !strings.Contains(string(b), "weed") {
-			t.Errorf("the registry %s holds %q (%v), want the list weed", p, b, err)
-		}
-	}
-	if out := taskMove4g1Git(t, ac, "dev", "status", "--porcelain"); strings.Contains(out, "lists") {
-		t.Errorf("dev's registry not committed: %q", out)
-	}
-}
-
-// A task landing across stores whose later part, which holds a list's
-// registry, fails for another reason than a change (its folder
-// unwritable: nothing placed, pending for the start) keeps that registry
-// in the part, for the start, never landed alone now (review 2 L4): one
-// landed alone would fail the part's Expect at the start, the loss left,
-// the moved task in both files for good. The start lands the part whole:
-// each registry holds the list, each store's files committed, m1 in
-// dev's file alone, no intent left.
-func TestTaskMovePendingPartLandsItsRegistryAtTheStart(t *testing.T) {
-	ac := taskMove4g1Access(t)
-	var blocked string
-	t.Cleanup(func() {
-		if blocked != "" {
-			os.Chmod(blocked, 0o755)
-		}
-	})
-	ac.Steps = func(step store.Step, l store.Landing) error {
-		if step == store.StepPart && blocked == "" {
-			other := map[string]string{"main": "dev", "dev": "main"}[strings.SplitN(l.Writes[0].Rel, "/", 2)[0]]
-			blocked = filepath.Join(ac.Cfg.Data, other, "_tasks")
-			if _, err := os.Stat(blocked); errors.Is(err, fs.ErrNotExist) {
-				blocked = filepath.Dir(blocked) // its folder not there yet: its store's
+	for _, when := range []string{"answered", "after the start"} {
+		for i, want := range []bool{true, false} {
+			if b, err := os.ReadFile(paths[i]); strings.Contains(string(b), "weed") != want {
+				t.Errorf("%s: the registry %s holds %q (%v), the list weed in it: want %v", when, paths[i], b, err, want)
 			}
-			mustDo(t, os.Chmod(blocked, 0o555))
 		}
-		return nil
-	}
-	land := ac.TaskFiles.Land
-	ac.TaskFiles.Land = func(user string, message commitwords.Subject, in taskfiles.PartWords, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
-		if blocked != "" {
-			mustDo(t, os.Chmod(blocked, 0o755)) // only the part fails: a landing of its registry alone would land
+		if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "x1" || main != "s1 m1" {
+			t.Errorf("%s: dev's file holds %q, main's %q", when, dev, main)
 		}
-		return land(user, message, in, tasks, l)
-	}
-	lockRead(ac.TaskFiles, "alice")
-	var paths []string
-	for _, o := range []Owner{taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")} {
-		p, err := ac.TaskFiles.WriteListsOf(o, &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "weed"}}})
-		mustDo(t, err)
-		paths = append(paths, p...)
-	}
-	err := ac.TaskFiles.WriteOpenLocked(AsUser("alice"), []*Task{
-		{ID: "s1", Title: "Stays", Owner: taskmodel.SharedOwner()}, {ID: "m1", Title: "Moves", Owner: taskmodel.SpaceOwner("dev")},
-	}, "Move task to another space", paths...)
-	ac.TaskFiles.Unlock()
-	ac.Steps, ac.TaskFiles.Land = nil, land
-	if blocked != "" {
-		mustDo(t, os.Chmod(blocked, 0o755))
-	}
-	if blocked == "" || !errors.Is(err, taskfiles.ErrChanged) || pagefiles.WrittenAnyway(err) {
-		t.Fatalf("the write answers %v (blocked %q), want a later part pending, not saved", err, blocked)
-	}
-	mustDo(t, ac.FinishSequences(t.Context()))
-	if es := taskMove4g1Intents(t, ac); len(es) > 0 {
-		t.Errorf("intents %v after the start, want the part landed", es)
-	}
-	if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "m1" || main != "s1" {
-		t.Errorf("after the start: dev's file holds %q, main's %q", dev, main)
-	}
-	for _, p := range paths {
-		if b, err := os.ReadFile(p); err != nil || !strings.Contains(string(b), "weed") {
-			t.Errorf("the registry %s holds %q (%v), want the list weed", p, b, err)
-		}
-	}
-	for _, key := range []string{"main", "dev"} {
-		if out := taskMove4g1Git(t, ac, key, "status", "--porcelain"); out != "" {
-			t.Errorf("%s not committed: %q", key, out)
-		}
+		taskMove4g3Start(t, ac)
 	}
 }
 

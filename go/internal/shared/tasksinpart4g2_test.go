@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -85,7 +86,7 @@ func tasksInPart4g2Land(t *testing.T, kind string) {
 	switch {
 	case kind == store.SequenceTag && (errors.Is(err, ErrTasksMadeInPart) || !pagefiles.WrittenAnyway(err)):
 		t.Fatalf("a rewrite made in part, answered %v; want written anyway, as the store said", err)
-	case kind != store.SequenceTag && (!errors.Is(err, ErrTasksMadeInPart) || !errors.Is(err, storage.ErrChanged) || pagefiles.WrittenAnyway(err)):
+	case kind != store.SequenceTag && (!errors.Is(err, ErrTasksMadeInPart) || !errors.Is(err, taskfiles.ErrInBoth) || pagefiles.WrittenAnyway(err)):
 		t.Fatalf("made in part, answered %v; want ErrTasksMadeInPart, not written anyway", err)
 	}
 	out, gitErr := exec.Command("git", "-C", filepath.Join(sh.Cfg.Data, "dev"), "log", "--format=%s").Output()
@@ -95,12 +96,23 @@ func tasksInPart4g2Land(t *testing.T, kind string) {
 }
 
 // LandFiles with task files moved across stores whose every part landed
-// but dev's commit was refused (its branch locked): the move is made
+// but whose last commit was refused (main's branch locked): the move is made
 // whole, so it is answered as one store answers it, written but not
-// committed, never ErrTasksMadeInPart.
+// committed, never ErrTasksMadeInPart. With dev's refused, its first, it
+// stops there, and is ErrTasksMadeInPart.
 func TestLandFilesTasksAcrossStoresNotCommittedWrittenAnyway(t *testing.T) {
-	sh := tasksInPart4g2Shared(t)
-	branchlocktest.Lock(t, filepath.Join(sh.Cfg.Data, "dev"))
+	for _, locked := range []string{"dev", "main"} {
+		sh := tasksInPart4g2Shared(t)
+		branchlocktest.Lock(t, filepath.Join(sh.Cfg.Data, locked))
+		err := tasksInPart4g2Uncommitted(sh)
+		if inPart := locked == "dev"; errors.Is(err, ErrTasksMadeInPart) != inPart || errors.Is(err, storage.ErrNotCommitted) == inPart || pagefiles.WrittenAnyway(err) == inPart {
+			t.Errorf("%s's commit refused, answered %v", locked, err)
+		}
+	}
+}
+
+// tasksInPart4g2Uncommitted: m1 moved to dev by LandFiles; its answer.
+func tasksInPart4g2Uncommitted(sh *Shared) error {
 	sh.TaskFiles.Lock()
 	tl, err := sh.TaskFiles.PlanLocked(access.AsUser("alice"), []taskmodel.Owner{taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")}, func(t *access.Task) bool {
 		if t.ID != "m1" {
@@ -118,7 +130,5 @@ func TestLandFilesTasksAcrossStoresNotCommittedWrittenAnyway(t *testing.T) {
 		tl.Settle(landed.D, landed.Err)
 	}
 	sh.TaskFiles.Unlock()
-	if errors.Is(err, ErrTasksMadeInPart) || !errors.Is(err, storage.ErrNotCommitted) || !pagefiles.WrittenAnyway(err) {
-		t.Fatalf("made whole, dev's commit refused, answered %v; want written, not committed", err)
-	}
+	return err
 }

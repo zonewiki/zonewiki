@@ -97,7 +97,7 @@ func TestNoteAcrossStopBetweenPartsThenStart(t *testing.T) {
 
 // A note changed by hand between the gain and the loss is left (the
 // loss refused as changed): the filing is made, its answer names the
-// old copy; a second filing of that note is refused, nothing written.
+// old copy, which may then be filed as any note.
 func TestNoteAcrossChangedMeanwhileIsLeft(t *testing.T) {
 	pg := noteAcrossWiki(t)
 	pg.Steps = func(step store.Step, _ store.Landing) error {
@@ -118,12 +118,8 @@ func TestNoteAcrossChangedMeanwhileIsLeft(t *testing.T) {
 	if accesstest.Text(pg.Access, "dev/idea.md") == "" || accesstest.Text(pg.Access, noteAcrossNote+".md") != "# Idea by hand\n" {
 		t.Errorf("dev/idea %q, the note %q: want both, the note the hand's", accesstest.Text(pg.Access, "dev/idea.md"), accesstest.Text(pg.Access, noteAcrossNote+".md"))
 	}
-	head := movedAcrossHead(t, pg, "main")
-	if _, err := noteAcrossFile(pg, noteAcrossNote, "main", "idea"); !errors.Is(err, ErrMoveCopiesLeft) {
-		t.Errorf("a second filing of the left note answers %v, want it refused as a copy left", err)
-	}
-	if movedAcrossHead(t, pg, "main") != head || accesstest.Text(pg.Access, "main/idea.md") != "" {
-		t.Error("the refused filing wrote into main")
+	if _, err := noteAcrossFile(pg, noteAcrossNote, "main", "idea"); err != nil || accesstest.Text(pg.Access, "main/idea.md") != "# Idea by hand\n" {
+		t.Errorf("a second filing of the note left: %v, main/idea %q", err, accesstest.Text(pg.Access, "main/idea.md"))
 	}
 }
 
@@ -276,8 +272,8 @@ func TestNoteAcrossAppendStopBetweenPartsThenStart(t *testing.T) {
 }
 
 // The note changed by hand between the gain and the loss is left: the
-// append is made, its answer names the old copy, and the note may not
-// be appended again (a copy left), nothing written.
+// append is made, its answer names the old copy, and the note may
+// be appended again, as any note.
 func TestNoteAcrossAppendChangedMeanwhileIsLeft(t *testing.T) {
 	pg := noteAcrossWiki(t)
 	yes := noteAcrossAppendYes(pg, access.AsUser("alice"), noteAcrossNote, "dev/x", "Idea")
@@ -298,11 +294,8 @@ func TestNoteAcrossAppendChangedMeanwhileIsLeft(t *testing.T) {
 	if accesstest.Text(pg.Access, noteAcrossNote+".md") != "# Idea by hand\n" {
 		t.Errorf("the note %q, want the hand's", accesstest.Text(pg.Access, noteAcrossNote+".md"))
 	}
-	if err := noteAcrossAppend(pg, noteAcrossNote, "~/alice/home/x", ""); !errors.Is(err, ErrMoveCopiesLeft) {
-		t.Errorf("a second append of the left note answers %v, want it refused as a copy left", err)
-	}
-	if accesstest.Text(pg.Access, "~/alice/home/x.md") != "# X\n" || accesstest.Text(pg.Access, noteAcrossNote+".md") != "# Idea by hand\n" {
-		t.Error("the refused append wrote")
+	if err := noteAcrossAppend(pg, noteAcrossNote, "~/alice/home/x", ""); err != nil || !strings.Contains(accesstest.Text(pg.Access, "~/alice/home/x.md"), "## Idea") {
+		t.Errorf("a second append of the note left: %v, x holds %q", err, accesstest.Text(pg.Access, "~/alice/home/x.md"))
 	}
 }
 

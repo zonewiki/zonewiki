@@ -18,8 +18,8 @@ import (
 )
 
 // The dialog of a list's delete into another space says what only its
-// landing knew: that the lists changed meanwhile, or that the tasks are
-// moved and the list alone is still there.
+// landing knew: that the lists changed meanwhile, or that only a part of
+// the change is made.
 func TestDeleteListDialogSaysWhatItsLandingAnswered(t *testing.T) {
 	t.Parallel()
 	storetest.OnDiskOnly(t, "a change across spaces landed part by part")
@@ -33,7 +33,7 @@ func TestDeleteListDialogSaysWhatItsLandingAnswered(t *testing.T) {
 				wikitest.ByHand(t, wk, "main/_tasks/lists/yard/tasks.json", &text)
 			})
 		}},
-		"liststays": {"Its tasks are in the list they go to, but the list itself is still there", func(wk *wiki.Wiki) {
+		"listpartly": {"The list isn't deleted: only a part of the change is made.", func(wk *wiki.Wiki) {
 			wikitest.FailSequencePart(wk, "dev/_tasks/lists.json")
 		}},
 	} {
@@ -64,7 +64,7 @@ func TestListDialogSaysALandingsRefusal(t *testing.T) {
 	t.Parallel()
 	d := newHeldBackWiki(t)
 	at := "/tasks?list=" + url.QueryEscape(d.list) + "&delete_to=&refused="
-	for code, refused := range map[string]error{"liststays": taskfiles.ErrListStays, "listpartly": taskfiles.ErrListPartly, "listschanged": tasks.ErrListsChanged} {
+	for code, refused := range map[string]error{"listpartly": taskfiles.ErrListPartly, "listschanged": tasks.ErrListsChanged} {
 		if got := landingRefusedCode(refused); got != code {
 			t.Errorf("%v has the code %q, want %q", refused, got, code)
 		}
@@ -79,8 +79,7 @@ func TestListDialogSaysALandingsRefusal(t *testing.T) {
 
 // A delete that left its list gone and a part of it undone goes back to a
 // view of no list, which has no dialog: the view says it by its code, and no
-// other code's words. Not once a start ended the change: the address stays in
-// a bookmark; nor for a space alice doesn't see.
+// other code's words, nor for a space alice doesn't see.
 func TestAListGoneInPartIsSaidWhereItWas(t *testing.T) {
 	t.Parallel()
 	d := newHeldBackWiki(t)
@@ -88,23 +87,10 @@ func TestAListGoneInPartIsSaidWhereItWas(t *testing.T) {
 	w := httptest.NewRecorder()
 	listRefused(w, r, taskfiles.ErrListGone, "attic", "delete_to", "")
 	back := w.Header().Get("Location")
-	open := true
-	d.wk.Access.TaskFiles.OpenMoves = func() ([]taskfiles.OpenMove, error) {
-		if !open {
-			return nil, nil
-		}
-		return []taskfiles.OpenMove{{ID: "s1", Placed: []string{"main/_tasks/lists.json", "cellar/_tasks/lists.json"}, Open: []string{"main/_tasks/closed.json"}}}, nil
-	}
-	defer func() {
-		open = false
-		if got := d.form(back, nil); strings.Contains(got.Body.String(), "list-gone-in-part") {
-			t.Error("said again after the start")
-		}
-	}()
-	for at, want := range map[string]bool{back: true, "/tasks?list=cellar/attic&refused=listgone": false, "/tasks?list=attic": false, "/tasks?list=attic&refused=liststays": false, "/tasks?list=" + url.QueryEscape(d.list) + "&refused=listgone": false} {
+	for at, want := range map[string]bool{back: true, "/tasks?list=cellar/attic&refused=listgone": false, "/tasks?list=attic": false, "/tasks?list=attic&refused=listpartly": false, "/tasks?list=" + url.QueryEscape(d.list) + "&refused=listgone": false} {
 		got := d.form(at, nil)
 		body := html.UnescapeString(got.Body.String())
-		if said := strings.Contains(body, `id="list-gone-in-part">`+taskfiles.ErrListGone.Error()); said != want || strings.Contains(body, taskfiles.ErrListStays.Error()) {
+		if said := strings.Contains(body, `id="list-gone-in-part">`+taskfiles.ErrListGone.Error()); said != want || strings.Contains(body, taskfiles.ErrListPartly.Error()) {
 			t.Errorf("%s: %d, says it %v, want %v", at, got.Code, said, want)
 		}
 	}

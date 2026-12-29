@@ -168,7 +168,7 @@ func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *ta
 		Mine: shown.kind == viewMine, Inbox: shown.kind == viewInbox, InboxPrivate: shown.kind == viewInbox && !sv.wk.Tasks.InboxOwner(rq.Who()).Shared(),
 		NewListName: q.Get("newlist_name"), Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections, LinksUnread: c.linksUnread,
 		BreadcrumbHTML: sv.breadcrumb(rq, c.crumbs, c.key, true, c.title, c.chip)}
-	if code := q.Get("refused"); c.missing != "" && code == listGoneCode && sv.wk.Tasks.ListGoneInPart(rq.Who(), c.missing) {
+	if code := q.Get("refused"); c.missing != "" && code == listGoneCode && sv.wk.Tasks.ListGoneSaid(rq.Who(), c.missing) {
 		v.GoneInPart = landingRefusedSaid(code)
 	}
 	v.NewListPlaces = sv.newListPlaces(rq.Who())

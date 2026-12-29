@@ -21,24 +21,28 @@ func TestOpenSequencesListed(t *testing.T) {
 		t.Fatalf("%v, %v, want none before any sequence", open, err)
 	}
 	var during []OpenSequence
-	_, err := sequenceIntentUploadMove(t, st, func(step Step, _ Landing) error {
+	st.Steps = func(step Step, _ Landing) error {
+		if step != StepPart {
+			return nil
+		}
 		var err error
 		during, err = st.OpenSequences()
-		return err
-	})
-	if err == nil || during != nil {
+		return errors.Join(errors.New("killed"), err)
+	}
+	if _, err := st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays()); err == nil || during != nil {
 		t.Fatalf("%v, %v: want the stop's error, none listed while it lands", during, err)
 	}
+	st.Steps = nil
 	open, err := st.OpenSequences()
 	if err != nil || len(open) != 1 {
 		t.Fatalf("%+v, %v, want the one left", open, err)
 	}
 	o := open[0]
-	want := []OpenPart{{Store: "dev", State: partLanded, Rels: []string{"dev/_uploads/p.png"}}, {Store: "main", State: partLeft, Rels: []string{"main/_uploads/p.png"}}}
-	if o.Kind != SequenceMove || o.At == "" || o.Unreadable || !o.Left() || !slices.EqualFunc(o.Parts, want, func(a, b OpenPart) bool {
+	want := []OpenPart{{Store: "dev", State: partLanded, Rels: []string{"dev/moved.md"}}, {Store: "main", State: partPending, Rels: []string{"main/index.md"}}}
+	if o.Kind != SequenceMove || o.At == "" || o.Unreadable || o.Left() || !slices.EqualFunc(o.Parts, want, func(a, b OpenPart) bool {
 		return a.Store == b.Store && a.State == b.State && slices.Equal(a.Rels, b.Rels)
 	}) {
-		t.Errorf("%+v, want a move, dev landed, main left", o)
+		t.Errorf("%+v, want a move, dev landed, main pending", o)
 	}
 	top := st.StatePath(sequencesFolder)
 	if err := os.Mkdir(filepath.Join(top, "0000000000000000"), 0o700); err != nil {

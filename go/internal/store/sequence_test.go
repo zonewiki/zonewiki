@@ -19,7 +19,6 @@ import (
 	"testing"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 )
 
@@ -367,43 +366,6 @@ func TestSequenceRefusedWholeNothingWritten(t *testing.T) {
 	}
 }
 
-// A part with a Body (an upload's bytes) is moved first, ahead of a part
-// that gains before it; two such parts, or one in a later round that
-// rewrites what a round before writes, are refused before anything is
-// written.
-func TestSequenceBodyPartFirst(t *testing.T) {
-	t.Parallel()
-	st, main, dev, _ := routedStore(t)
-	up := sequenceUpload
-	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
-		routedText("main/a.md", "a\n"), up("dev/_uploads/p.png"),
-	}}, sequenceSays(SequenceMove))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(s.Parts) != 2 || !slices.Equal(s.Parts[0].Changed, []string{"dev/_uploads/p.png"}) {
-		t.Errorf("parts %+v, want dev's upload first", s.Parts)
-	}
-	if sequenceFile(dev, "dev/_uploads/p.png") != "png" || sequenceFile(main, "main/a.md") != "a\n" {
-		t.Error("the parts' files not written")
-	}
-	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
-	for name, ws := range map[string][]storage.Write{
-		"two":           {up("main/_uploads/q.png"), up("dev/_uploads/q.png")},
-		"a later round": {routedText("dev/_uploads/r.png", "r"), sequenceBarrier(routedText("main/b.md", "b\n")), up("dev/_uploads/r.png"), routedText("main/d.md", "d\n")},
-	} {
-		_, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: ws}, sequenceSays(SequenceMove))
-		if name == "two" && !errors.Is(err, storage.ErrAcrossStores) || name != "two" && (err == nil || !strings.Contains(err.Error(), "upload")) {
-			t.Errorf("%s: %v, want refused for the upload", name, err)
-		}
-	}
-	for i, r := range []*repo{main, dev} {
-		if after := routedRepoState(t, r); after != befores[i] {
-			t.Errorf("%s changed:\n%s\nwas\n%s", r.key, after, befores[i])
-		}
-	}
-}
-
 // sequencePartsSaidAs: what an assistant's landing says, its summary
 // and source naming the other store, which no part may carry.
 const sequencePartsSaidAs = "Move it: dev's secret plan (MCP)\n\nAssistant: Claude\nSource: https://dev.example/secret"
@@ -514,53 +476,6 @@ func TestSequenceTaskTrailersPerPart(t *testing.T) {
 		if got, want := sequenceLastMessage(r), string(r.key)+" gains\n\nZone-Move: "+s.ID+"\nTask: "+id; got != want {
 			t.Errorf("%s's message %q, want %q", r.key, got, want)
 		}
-	}
-}
-
-// A MayFail put that fails in a gaining part stops the sequence before
-// any part that loses: an upload moved from main to dev whose bytes
-// can't be written in dev stays in main (Stopped), nothing of it lost,
-// and its intent kept with the loss left (never tried, for an admin):
-// the only record that main's copy is a stale duplicate; an intent is
-// removed only where every part is in place. Each part notes why (dev's
-// write failed, main's files the only copy), which the start logs,
-// never "changed meanwhile".
-func TestSequenceFailedGainStopsBeforeLosses(t *testing.T) {
-	st, main, dev, _ := routedStore(t)
-	const from, to = "main/_uploads/p.png", "dev/_uploads/p.png"
-	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add p", Writes: []storage.Write{routedText(from, "png")}}); err != nil {
-		t.Fatal(err)
-	}
-	put := storage.Write{Rel: to, Size: 3, MayFail: true, Body: func(w io.Writer) error { _, err := w.Write([]byte("png!")); return err }}
-	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{{Rel: from}, put}}, sequenceSays(SequenceMove))
-	if err == nil || !s.Stopped || len(s.Parts) != 1 || len(s.Parts[0].Failed) != 1 {
-		t.Errorf("%+v, %v, want stopped after dev's failed put", s, err)
-	}
-	if sequenceFile(main, from) != "png" || sequenceFile(dev, to) != "" {
-		t.Errorf("main %q, dev %q: the upload must stay in main", sequenceFile(main, from), sequenceFile(dev, to))
-	}
-	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLeft}) ||
-		f.Parts[0].Why != whyWriteFailed || f.Parts[1].Why != whyGainFailed {
-		t.Errorf("intent %+v, want dev landed with its write failed, main's loss left as the only copy", f.Parts)
-	}
-	st.Steps = nil
-	if log := finishStderr(t, func() { finishStart(t, st) }); !strings.Contains(log, `"main" left (`+whyGainFailed) || strings.Contains(log, "changed meanwhile") {
-		t.Errorf("log %q, want main's loss left as the only copy, not as changed", log)
-	}
-	// dev's commit failed too: said so beside what was left.
-	st, _, _, _ = routedStore(t)
-	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add p", Writes: []storage.Write{routedText(from, "png")}}); err != nil {
-		t.Fatal(err)
-	}
-	st.Steps = func(step Step, _ Landing) error {
-		if step == StepCommit {
-			return errors.New("no commit")
-		}
-		return nil
-	}
-	s, err = st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{{Rel: from}, put, routedText("dev/n.md", "# n\n")}}, sequenceSays(SequenceMove))
-	if !s.Stopped || !errors.Is(err, storage.ErrNotCommitted) || !pagefiles.LandingLeftBy(err).InPart {
-		t.Errorf("%+v, %v, want stopped, dev's gain not committed, made in part", s, err)
 	}
 }
 
@@ -700,54 +615,6 @@ func TestSequenceRemovalAfterEveryGain(t *testing.T) {
 	}
 }
 
-// A task moved from main to dev that empties main's file and carries its
-// upload (taskfiles' shape: the gains, a barrier, the losses, a barrier,
-// the carried upload, here its bytes put in dev and removed from main)
-// is cut, not refused: the upload's bytes first, then the gain, then the
-// removals.
-func TestSequenceCarriedUploadAfterLossesCut(t *testing.T) {
-	t.Parallel()
-	st, main, dev, _ := routedStore(t)
-	const mainRel, devRel, from, to = "main/_tasks/tasks.json", "dev/_tasks/tasks.json", "main/_uploads/p.png", "dev/_uploads/p.png"
-	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add t1", Writes: []storage.Write{routedText(mainRel, `["t1"]`), routedText(from, "png")}}); err != nil {
-		t.Fatal(err)
-	}
-	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{
-		sequenceBarrier(routedText(devRel, `["t1"]`)), sequenceBarrier(storage.Write{Rel: mainRel}), sequenceUpload(to), {Rel: from},
-	}}, sequenceSays(SequenceTasks))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i, want := range []string{to, devRel, mainRel, from} {
-		if i >= len(s.Parts) || !slices.Equal(s.Parts[i].Changed, []string{want}) {
-			t.Errorf("part %d of %+v, want it to change %s", i+1, s.Parts, want)
-		}
-	}
-	if sequenceFile(dev, devRel) != `["t1"]` || sequenceFile(dev, to) != "png" || sequenceFile(main, mainRel) != "" || sequenceFile(main, from) != "" {
-		t.Error("the task and its upload not moved to dev")
-	}
-}
-
-// A MayFail put that fails (a folder at its place) in a part that gains doesn't stop the parts
-// after it that don't lose: dev's gain still lands, the failure in the
-// first part's Failed, not Stopped.
-func TestSequenceFailedMayFailThenGainLands(t *testing.T) {
-	t.Parallel()
-	st, main, dev, _ := routedStore(t)
-	if err := os.Mkdir(filepath.Join(main.dir(), "sub.md"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	bad := routedText("main/sub.md", "x\n") // a folder at its place
-	bad.MayFail = true
-	s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: []storage.Write{bad, routedText("dev/a.md", "a\n")}}, sequenceSays(SequenceMove))
-	if err != nil || s.Stopped || len(s.Parts) != 2 || len(s.Parts[0].Failed) != 1 {
-		t.Fatalf("%+v, %v, want main's put failed and dev's part landed", s, err)
-	}
-	if sequenceFile(dev, "dev/a.md") != "a\n" {
-		t.Error("dev's gain not landed")
-	}
-}
-
 // A part whose co-writers can't be named (bob's draft of dev/notes.md
 // unreadable) refuses the sequence before its first part, main's, lands.
 func TestSequenceCoWritersAskedBeforeTheFirstPart(t *testing.T) {
@@ -793,69 +660,5 @@ func TestSequenceGainsBehindARegistryGain(t *testing.T) {
 	}
 	if len(told) != 4 || told[1].Round != 1 || slices.ContainsFunc(told, SequencePart.Loses) {
 		t.Errorf("Say told %+v, want four parts, the gains in round 2, none losing", told)
-	}
-}
-
-// An upload's bytes put where an earlier round moves a file from (dev's
-// x.png, moved to y.png), or that their own part writes too, would land
-// before what they wait for, so a stop after them loses x.png's bytes.
-// Refused, nothing written.
-func TestSequenceUploadFirstOnlyAlone(t *testing.T) {
-	t.Parallel()
-	st, main, dev, _ := routedStore(t)
-	if _, err := st.LandWrites(t.Context(), Landing{Message: "Add x", Writes: []storage.Write{routedText("dev/_uploads/x.png", "old")}}); err != nil {
-		t.Fatal(err)
-	}
-	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
-	for name, ws := range map[string][]storage.Write{
-		"where its own part writes": {sequenceBarrier(routedText("dev/a.md", "a\n")), routedText("main/_uploads/p.png", "text"), sequenceUpload("main/_uploads/p.png"), routedText("dev/b.md", "b\n")},
-		"where a file moves from": {{Rel: "dev/_uploads/y.png", From: "dev/_uploads/x.png"}, sequenceBarrier(routedText("main/a.md", "a\n")),
-			sequenceUpload("dev/_uploads/x.png"), routedText("main/b.md", "b\n")},
-	} {
-		if _, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: ws}, sequenceSays(SequenceTasks)); err == nil || !strings.Contains(err.Error(), "upload") {
-			t.Errorf("%s: %v, want refused for the upload", name, err)
-		}
-	}
-	for i, r := range []*repo{main, dev} {
-		if after := routedRepoState(t, r); after != befores[i] {
-			t.Errorf("%s changed:\n%s\nwas\n%s", r.key, after, befores[i])
-		}
-	}
-}
-
-// An upload's bytes in a part of a later round that writes more land
-// first, a part of their own; its other writes stay in their round: main's
-// file dropping t1, which dev gains in the round before, lands after
-// dev's, so a stop after any part has t1 in a file (a list deleted into
-// another space, its tasks' files along).
-func TestSequenceUploadApartFromItsRound(t *testing.T) {
-	t.Parallel()
-	const mainRel, devRel = "main/_tasks/tasks.json", "dev/_tasks/tasks.json"
-	ws := []storage.Write{sequenceBarrier(routedText(devRel, `["t1"]`)), routedText(mainRel, `[]`), sequenceUpload("main/_uploads/p.png")}
-	for stop := 1; stop <= 3; stop++ {
-		st, main, dev, _ := routedStore(t)
-		if _, err := st.LandWrites(t.Context(), Landing{Message: "Add t1", Writes: []storage.Write{routedText(mainRel, `["t1"]`)}}); err != nil {
-			t.Fatal(err)
-		}
-		landed := 0
-		st.Steps = func(step Step, _ Landing) error {
-			if step == StepPart {
-				if landed++; landed == stop && stop < 3 {
-					return errors.New("stopped")
-				}
-			}
-			return nil
-		}
-		s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: ws}, sequenceSays(SequenceTasks))
-		if (err != nil) != (stop < 3) || len(s.Parts) != stop {
-			t.Fatalf("stopped after part %d: %d parts, %v", stop, len(s.Parts), err)
-		}
-		if got := s.Parts[0].Changed; !slices.Equal(got, []string{"main/_uploads/p.png"}) {
-			t.Errorf("the first part wrote %q, want the upload alone", got)
-		}
-		inMain, inDev := sequenceFile(main, mainRel), sequenceFile(dev, devRel)
-		if (inDev == `["t1"]`) != (stop > 1) || (inMain == `[]`) != (stop > 2) {
-			t.Errorf("after part %d: main's file %q, dev's %q", stop, inMain, inDev)
-		}
 	}
 }

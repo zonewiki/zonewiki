@@ -357,10 +357,10 @@ func TestListMoveStoppedNeverTakesAnotherListForIt(t *testing.T) {
 	}
 }
 
-// A list's move stopped between its parts, its task then edited by hand in
-// main: the start takes board out of main's lists.json, main's task file
-// stays with the edit, dev has the list whole, and the record, kept, says
-// main's removal is left.
+// A list's move killed between its parts, its task then edited by hand in
+// main: the start leaves main whole, board in its lists.json and the task
+// file with the edit, dev has the list whole, and the record, kept, says
+// main's part is left.
 func TestListMoveStoppedKeepsAnEditedTaskFile(t *testing.T) {
 	tk, task := listMove4g2Stopped(t)
 	const rel = "main/_tasks/lists/board/tasks.json"
@@ -379,8 +379,8 @@ func TestListMoveStoppedKeepsAnEditedTaskFile(t *testing.T) {
 	if now, err := os.ReadFile(path); err != nil || string(now) != edited {
 		t.Errorf("main's task file %q, %v; want the edit kept", now, err)
 	}
-	if lists, owner := listMove4g2Where(tk, task.ID); strings.Join(lists, " ") != "dev" || !strings.Contains(owner, taskmodel.SpaceOwner("dev").String()) {
-		t.Errorf("board in %q, its task %q; want the list dev's alone, the task there", lists, owner)
+	if lists, owner := listMove4g2Where(tk, task.ID); strings.Join(lists, " ") != "main dev" || !strings.Contains(owner, taskmodel.SpaceOwner("dev").String()) {
+		t.Errorf("board in %q, its task %q; want the list in both, the task in dev", lists, owner)
 	}
 	open, err := tk.OpenSequences()
 	if err != nil || len(open) != 1 {
@@ -398,10 +398,9 @@ func TestListMoveStoppedKeepsAnEditedTaskFile(t *testing.T) {
 }
 
 // A list's move whose part in main fails after dev's landed (main's
-// task folder unwritable: pending, for the start) is never said saved:
+// task folder unwritable) is never said saved:
 // the lists changed (a refusal, not a change made with a note); dev has
-// board, main still too, and the start, main writable again, takes it
-// from main.
+// board, main still too, also after a start, main writable again.
 func TestListMoveMadeInPartNotSaved(t *testing.T) {
 	tk := listMove4g2Tasks(t)
 	ph := sharedtest.HoldPages(t, tk)
@@ -419,22 +418,23 @@ func TestListMoveMadeInPartNotSaved(t *testing.T) {
 		t.Errorf("dev's registry written, dropped as not landed:\n%s", log)
 	}
 	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != refusal.RefuseAs(refusal.RefusedConflict, msgListMoveInPart).Error() || pagefiles.WrittenAnyway(err) {
-		t.Fatalf("made in part, answered %v; want made in part, finished at the start, not saved", err)
+		t.Fatalf("made in part, answered %v; want made in part, not saved", err)
 	}
 	tk.Steps = nil
 	if err := os.Chmod(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if lists, _ := listMove4g2Where(tk, task.ID); strings.Join(lists, " ") != "main dev" {
-		t.Errorf("made in part: board in %q, want both", lists)
+	for _, when := range []string{"made in part", "after the start"} {
+		if lists, _ := listMove4g2Where(tk, task.ID); strings.Join(lists, " ") != "main dev" {
+			t.Errorf("%s: board in %q, want both", when, lists)
+		}
+		if old := plaintest.FileText(t, filepath.Join(dir, "lists", "board", "tasks.json")); !strings.Contains(old, task.ID) {
+			t.Errorf("%s: main's task file holds %s", when, old)
+		}
+		if err := tk.FinishSequences(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if err := tk.FinishSequences(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if lists, owner := listMove4g2Where(tk, task.ID); strings.Join(lists, " ") != "dev" || owner != taskmodel.SpaceOwner("dev").String() {
-		t.Errorf("after the start: board in %q, its task %q; want dev's alone", lists, owner)
-	}
-	listMove4g2Landed(t, tk, task.ID)
 }
 
 // A private list shared with the group dev across stores says so in

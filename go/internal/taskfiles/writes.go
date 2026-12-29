@@ -8,15 +8,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -552,15 +551,13 @@ func (s *Store) plannedRaw(tl *taskLanding, path string, i int, again bool) (raw
 
 // ErrChanged: a file a write rests on changed between two of its reads
 // (a hand edit), or before the store lands it (an Expect,
-// storage.ErrChanged): refused in ErrCorrupt's words, nothing written;
-// or, a landing across stores made in part (a task moved between owners
-// whose later store's part was refused, as changed or for another
-// reason, or is left for the start), not saved as a whole: a moved task
-// in its new file and its
-// old one both (design 10.3), which copy a later write keeps not the
-// move's to say, so the move is to be made again (the next write files
-// it once, where it says).
+// storage.ErrChanged): refused in ErrCorrupt's words, nothing written.
 var ErrChanged = fmt.Errorf("%w (%w)", ErrCorrupt, storage.ErrChanged)
+
+// ErrInBoth: a landing across stores that stopped after its first part (a
+// task moved between owners): not saved as a whole, and not to be tried
+// again, as a moved task is in its new file and its old one both.
+var ErrInBoth = refusal.RefuseAs(refusal.RefusedConflict, msgInBoth)
 
 // basisRead: the bytes of the task file at path for a write's plan, and
 // os.ErrNotExist (rerr) where it isn't there; the stamp of the read kept
@@ -789,9 +786,9 @@ func sameTasks(raw []byte, text string) bool {
 // whole after placing began (a full disk) still commits also alone, as
 // landOrAlso does where the plan was refused: what was written above the
 // store is never left there uncommitted; a registry still pending was
-// not written, and is made by no refused write (written). A landing across stores made in
-// part (madeInPart) answers saved where every gain is in place, else
-// ErrChanged, ErrListStays, ErrListPartly or ErrListGone (madeInPartAnswer).
+// not written, and is made by no refused write (written). A landing across
+// stores that stopped (inPart) answers ErrInBoth, ErrListPartly or
+// ErrListGone (stoppedAnswer).
 // sha: the commit (Landed.Version), "" for none.
 func (s *Store) landTasks(user asker.Asker, message commitwords.Subject, tl *taskLanding, also []string) (sha string, err error) {
 	moved, touched := s.moved(), s.touches()
@@ -818,8 +815,8 @@ func (s *Store) landTasks(user asker.Asker, message commitwords.Subject, tl *tas
 	s.settle(tl, d, err)
 	s.landedRegistries(regs, d, err)
 	switch {
-	case madeInPart(err) && (!errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrChanged) || s.sequenceLeft(tl, regs, d, err)): // only not committed: in place, answered so
-		return s.madeInPartAnswer(user, message, tl, regs, d, err)
+	case inPart(err):
+		return "", s.stoppedAnswer(message, tl, regs, err)
 	case err != nil && !errors.Is(err, storage.ErrNotCommitted) && len(tl.writes) > 0:
 		s.landAlso(user, message, tl.in, s.written(also)) // refused, or taken back whole: also alone, as landOrAlso
 	}
@@ -911,228 +908,21 @@ func (tl *taskLanding) backNotIn(rels []string) map[string][]string {
 	return back
 }
 
-// madeInPartAnswer: landTasks' answer to a landing across stores made
-// in part (d, err). Saved (d's version) where every file that gains a
-// task is in place and none of them also loses one (movedWhole): the
-// old copies, in files whose part is left or pending, are no one's
-// while its intent is open (superseded), and the next write of their
-// file drops them. Else ErrChanged, not saved: a gain is to land at the
-// start, or a file holds both copies of a task (it gained and loses),
-// and which a write keeps isn't the move's to say. A part refused as
-// changed (storage.ErrChanged: left, never landed again) has its
-// registries landed alone, as landOrAlso, but none that takes a list away
-// (takesLists): its tasks may be on it still; the delete is ErrListPartly
-// then, while its sequence is open, as trying again is refused. A part pending, for the start,
-// keeps them in the intent, landed with its task files there (a registry
-// landed alone now would fail that part's Expect: the loss left). Where
-// one is pending still, whatever its error, the lists aren't as they were
-// to be, so it isn't saved either: a whole move, or one whole as far as
-// the lists taken away go (inListsOf; a closed task's refile elsewhere
-// isn't done), is then ErrListStays (a list to be deleted is still there,
-// its tasks gone from it), but ErrChanged where the sequence closed
-// itself (closeGivenBack: an empty list's, its registry changed by hand):
-// the start has nothing to do, and trying again works. Where the list is
-// gone already and the rest isn't whole, it is ErrListGone. err is never a
-// storage.ErrTakeBack: of a sequence only its first part's is, which ends it
-// and isn't answered here (landTasks); a later part's is an ErrChanged. A
-// later part whose files aren't known to be there for good
-// (storage.ErrUnsure) isn't in place where it gains (surePlaced), so the move
-// isn't whole; a whole one is saved and not committed.
-func (s *Store) madeInPartAnswer(user asker.Asker, message commitwords.Subject, tl *taskLanding, regs []string, d storage.Landed, err error) (string, error) {
-	taking := s.takingLists(regs)
-	adding := slices.DeleteFunc(slices.Clone(regs), s.takesLists)
-	if left := s.pendingPaths(adding); len(left) > 0 && errors.Is(err, storage.ErrChanged) {
-		s.landAlso(user, message, tl.in, left)
-	}
-	if errors.Is(err, storage.ErrUnsure) {
-		d.Written = s.surePlaced(d.Written)
-	}
-	whole := s.movedWhole(tl, d, nil)
-	if len(s.pendingPaths(regs)) > 0 && (whole || len(taking) > 0 && s.movedWhole(tl, d, s.inListsOf(taking))) {
-		if s.nothingOpen(tl, regs) {
-			oplog.Logf("%s: not made, its lists changed meanwhile: %v", message, err)
-			return "", ErrChanged
-		}
-		oplog.Logf("%s: made but for its lists, answered not saved: %v", message, err)
-		return "", ErrListStays
-	}
-	if whole {
-		oplog.Logf("%s: made, its old copies left or pending: %v", message, err)
-		return string(d.Version), uncommittedPart(err)
-	}
+// stoppedAnswer: landTasks' answer to a landing across stores that stopped
+// for good (inPart): never saved, nor a list said to be gone whose old one
+// stays, as what it moves is in both places for all to see and no start goes
+// on with it. A delete of lists is ErrListPartly, the lists still there, or
+// ErrListGone where a part after their registry's is what didn't land; any
+// other ErrInBoth. A registry that didn't land is written no more.
+func (s *Store) stoppedAnswer(message commitwords.Subject, tl *taskLanding, regs []string, err error) error {
 	oplog.Logf("%s: made in part, answered not saved: %v", message, err)
-	if len(tl.takes) > 0 && len(taking) == 0 {
-		return "", ErrListGone
+	switch {
+	case len(tl.takes) == 0:
+		return ErrInBoth
+	case len(s.takingLists(regs)) > 0:
+		return ErrListPartly
 	}
-	if len(taking) > 0 && !s.nothingOpen(tl, regs) {
-		return "", ErrListPartly
-	}
-	return "", ErrChanged
-}
-
-// uncommittedPart: what a whole move made in part (err) says of a part without a
-// version: a storage.ErrNotCommitted, not "in part", where one is in place so or
-// isn't known to be there for good (storage.ErrUnsure); else nil, saved.
-func uncommittedPart(err error) error {
-	if errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrUnsure) {
-		return madeUncommitted{err}
-	}
-	return nil
-}
-
-// madeUncommitted: a change that is made and whole, not committed, in err's
-// words: made (Written: pagefiles.WrittenAnyway), so what goes with it isn't
-// undone, and a storage.ErrNotCommitted alone, as err may say "in part".
-type madeUncommitted struct{ error }
-
-func (madeUncommitted) Written() bool { return true }
-func (madeUncommitted) Unwrap() error { return storage.ErrNotCommitted }
-
-// surePlaced: those of rels, a landing's Written, no open move has out of place
-// (openLosses): a part left as unsure (storage.ErrUnsure) names all its files.
-// rels as they are where the open moves can't be told (movedWhole says so).
-func (s *Store) surePlaced(rels []string) []string {
-	open, _ := s.openLosses()
-	return slices.DeleteFunc(slices.Clone(rels), func(rel string) bool { return open[rel] })
-}
-
-// sequenceLeft: a landing that answered d and err also left a task file of
-// tl's, or one of regs still pending, out of place: a part left or pending
-// beside one not committed. Both are asked: the open moves (openLosses), as a
-// failed part's d may name files it didn't place, and d itself (unplaced), as the open
-// moves can't be told, or don't name a move whose record is gone. Not where a
-// write could not be taken back (storage.ErrTakeBack: one store's landing or
-// a sequence's first part, nothing after it landed).
-func (s *Store) sequenceLeft(tl *taskLanding, regs []string, d storage.Landed, err error) bool {
-	if errors.Is(err, storage.ErrTakeBack) {
-		return false
-	}
-	regs = slices.DeleteFunc(slices.Clone(regs), func(rel string) bool {
-		_, _, pending := s.pendingText(rel)
-		return !pending
-	})
-	open, _ := s.leftOpen(tl, regs) // not to be told: false, and unplaced says
-	return open || len(regs) > 0 || s.unplaced(tl, d, errors.Is(err, storage.ErrUnsure))
-}
-
-// unplaced: a task file of tl's isn't in place as its last write has it: not
-// among those d says are (d.Written), or, of one written twice (a file that
-// gains and loses), not with its last text there, or not to be read, but
-// where the store is unsure itself (storage.ErrUnsure: nothing of it was seen changed).
-func (s *Store) unplaced(tl *taskLanding, d storage.Landed, unsure bool) bool {
-	first := map[string]bool{}
-	for _, w := range tl.writes {
-		if !slices.Contains(d.Written, w.Rel) {
-			return true
-		}
-		if first[w.Rel] {
-			raw, _, err := s.readAll(context.Background(), w.Rel)
-			unread := err != nil && (!unsure || errors.Is(err, storage.ErrNotExist))
-			if w.Text == nil || unread || err == nil && string(raw) != *w.Text {
-				return true
-			}
-		}
-		first[w.Rel] = true
-	}
-	return false
-}
-
-// leftOpen: an open move has a task file of tl's, or one of regs, out of
-// place (openLosses); err where the open moves can't be told.
-func (s *Store) leftOpen(tl *taskLanding, regs []string) (bool, error) {
-	open, err := s.openLosses()
-	if err != nil {
-		return false, err
-	}
-	return slices.ContainsFunc(tl.writes, func(w storage.Write) bool { return open[w.Rel] }) ||
-		slices.ContainsFunc(regs, func(rel string) bool { return open[rel] }), nil
-}
-
-// nothingOpen: no open move has a file of the write's out of place
-// (leftOpen): the start has nothing to finish, the sequence closed or its
-// record gone. False where the open moves can't be told.
-func (s *Store) nothingOpen(tl *taskLanding, regs []string) bool {
-	open, unread := s.leftOpen(tl, regs)
-	return unread == nil && !open
-}
-
-// openLosses: the rels of the files of the open moves' parts not in
-// place (OpenMove.Open, but those in place in the same move), asked
-// again (forgetMoves): what a sequence just landed left or keeps pending
-// as its intent says (a failed part's Landed may name rels it didn't
-// place).
-func (s *Store) openLosses() (map[string]bool, error) {
-	s.forgetMoves(false)
-	moves, err := s.moving()
-	if err != nil {
-		return nil, err
-	}
-	open := map[string]bool{}
-	for _, m := range moves {
-		for _, rel := range m.Open {
-			open[rel] = open[rel] || !slices.Contains(m.Placed, rel)
-		}
-	}
-	return open, nil
-}
-
-// movedWhole: tl's move is made for every reader and writer though a
-// loss isn't in place: every task file of tl that gains (its writes
-// before its first loss) is in place (d.Written), holds the tasks it was
-// given (tl.last: one put back since doesn't; one that can't be read is
-// taken to) and isn't written again after (a file that gains and loses), and in each file whose loss isn't
-// in place (openLosses, or not in d.Written: no open move names it where the
-// record is gone) every task a gaining file holds too is
-// superseded, as the sequence's intent now says. Every task file in
-// place, what is left (an old upload's removal) is the start's: whole.
-// from: the losses asked for, by their rels; nil: all.
-func (s *Store) movedWhole(tl *taskLanding, d storage.Landed, from func(rel string) bool) bool {
-	gains := min(tl.gains, len(tl.writes))
-	gained := map[string]bool{}
-	for _, w := range tl.writes[:gains] {
-		if !slices.Contains(d.Written, w.Rel) || s.lacks(w.Rel, tl.last[w.Rel]) {
-			return false
-		}
-		gained[w.Rel] = true
-	}
-	losses, err := s.openLosses()
-	if err != nil {
-		return false
-	}
-	moved := s.idsIn(slices.Collect(maps.Keys(gained)))
-	for _, w := range tl.writes[gains:] {
-		if from != nil && !from(w.Rel) {
-			continue
-		}
-		if gained[w.Rel] {
-			return false
-		}
-		if !losses[w.Rel] && slices.Contains(d.Written, w.Rel) {
-			continue
-		}
-		gone, err := s.superseded(w.Rel)
-		if err != nil {
-			return false
-		}
-		for id := range s.idsIn([]string{w.Rel}) {
-			if moved[id] && !gone[id] {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// lacks: the file at rel can be read, or is gone, and doesn't hold all of
-// tasks (by their ids).
-func (s *Store) lacks(rel string, tasks []*Task) bool {
-	have, exists, ok := s.peekFile(filepath.Join(s.Root(), filepath.FromSlash(rel)))
-	if exists && !ok {
-		return false
-	}
-	return slices.ContainsFunc(tasks, func(t *Task) bool {
-		return !slices.ContainsFunc(have, func(h *Task) bool { return h.ID == t.ID })
-	})
+	return ErrListGone
 }
 
 // carry: what goes along with the tasks moved (Carry) in tl's landing,

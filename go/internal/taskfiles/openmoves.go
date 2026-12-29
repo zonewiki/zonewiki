@@ -330,16 +330,12 @@ func (s *Store) takenFrom(files []planned, to Owner, id string) bool {
 // move away the next start is to finish.
 var ErrMoveUnfinished = refusal.RefuseAs(refusal.RefusedConflict, msgMoveUnfinished)
 
-// ErrListStays: madeInPartAnswer's for a move that is whole but for its
-// registry. A door tells it apart with errors.Is, as ErrListPartly.
-var ErrListStays = refusal.RefuseAs(refusal.RefusedConflict, msgListStays)
-
-// ErrListPartly: madeInPartAnswer's for a list's delete that isn't whole,
-// its sequence open.
+// ErrListPartly: stoppedAnswer's for a list's delete, the list still there.
+// A door tells it apart with errors.Is, as ErrListGone.
 var ErrListPartly = refusal.RefuseAs(refusal.RefusedConflict, msgListPartly)
 
-// ErrListGone: madeInPartAnswer's for a list's delete that isn't whole,
-// the list gone from its registry already.
+// ErrListGone: stoppedAnswer's for a list's delete, the list gone from its
+// registry already.
 var ErrListGone = refusal.RefuseAs(refusal.RefusedConflict, msgListGone)
 
 // untold: the refusal a write gets where the open moves can't be told
@@ -484,20 +480,6 @@ func (s *Store) giveBack(back map[string][]string, given bool) error {
 		}
 	}
 	return nil
-}
-
-// ListsPartOpen: an open move put owner's list registry in place and has a
-// file left to do (OpenMove): what a list's delete made in part leaves
-// (ErrListGone); true where the open moves can't be told.
-func (s *Store) ListsPartOpen(owner Owner) bool {
-	rel, err := s.relOf(s.ListsPath(owner))
-	if err != nil {
-		return false
-	}
-	moves, err := s.moving()
-	return err != nil || slices.ContainsFunc(moves, func(m OpenMove) bool {
-		return slices.Contains(m.Placed, rel) && len(m.Open) > 0
-	})
 }
 
 // idsIn: the ids of the tasks the files rels hold, as peekFile reads

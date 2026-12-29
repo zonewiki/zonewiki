@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"zonewiki/internal/pages"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -33,11 +32,11 @@ func noteAcrossWebPromote(d *linksDoors, inner, name, linkFrom string) *httptest
 	return d.do("alice", "POST", at, form)
 }
 
-// A note filed into dev whose loss in alice's home waits for the next
-// start (the aside folder blocked) goes on to the new page saying where
-// the old copy is, as a rename does; filing another note out of her home
-// then is refused, the dialog saying why in the fixed words.
-func TestNoteAcrossWebSaysOldCopyAndWaits(t *testing.T) {
+// A note filed into dev whose loss in alice's home failed (the aside folder
+// blocked) goes on to the new page saying where
+// the old copy is, as a rename does; another note is filed out of her home
+// then as ever.
+func TestNoteAcrossWebSaysOldCopy(t *testing.T) {
 	t.Parallel()
 	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/2026-01-03_10-00-00_plan": "# Plan\n"})
 	storetest.GitOn(t, d.wk.Store)
@@ -49,17 +48,14 @@ func TestNoteAcrossWebSaysOldCopyAndWaits(t *testing.T) {
 		return os.WriteFile(aside, []byte("in the way\n"), 0o600)
 	})
 	w := noteAcrossWebPromote(d, "2026-01-02_10-00-00_idea", "idea", "")
-	where := "/page/" + d.rel("dev", "idea") + "?old_copy=pending&old_at=" + url.QueryEscape(d.rel("~alice", "2026-01-02_10-00-00_idea"))
+	where := "/page/" + d.rel("dev", "idea") + "?old_copy=left&old_at=" + url.QueryEscape(d.rel("~alice", "2026-01-02_10-00-00_idea"))
 	if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != where {
-		t.Fatalf("the filing with its loss pending: %d %q, want %s", w.Code, got, where)
+		t.Fatalf("the filing with its loss failed: %d %q, want %s", w.Code, got, where)
 	}
+	_ = os.Remove(aside)
 	w = noteAcrossWebPromote(d, "2026-01-03_10-00-00_plan", "plan", "")
-	back := w.Header().Get("Location")
-	if w.Code != http.StatusFound || !strings.Contains(back, "refused=pending") {
-		t.Fatalf("a filing while a loss waits: %d %q, want back to the dialog, refused=pending", w.Code, back)
-	}
-	if body := html.UnescapeString(d.do("alice", "GET", back, nil).Body.String()); !strings.Contains(body, pages.ErrMoveWaitsForStart.Error()) {
-		t.Errorf("the dialog doesn't say the filing waits: %.300s", body)
+	if got, want := w.Header().Get("Location"), "/page/"+d.rel("dev", "plan"); w.Code != http.StatusFound || got != want {
+		t.Errorf("another filing: %d %q, want %s", w.Code, got, want)
 	}
 }
 
@@ -112,12 +108,11 @@ func noteAcrossWebGit(t *testing.T, d *linksDoors) {
 	storetest.GitOn(t, d.wk.Store)
 }
 
-// An append into ops whose loss in alice's home waits for the next start
-// (the aside folder blocked) goes on to the section saying where the
-// note's old copy is (oldCopyQuery); appending another note of hers
-// then, refused only at its landing, brings the dialog back saying why
-// in the fixed words.
-func TestNoteAcrossWebAppendSaysOldCopyAndWaits(t *testing.T) {
+// An append into ops whose loss in alice's home failed (the aside folder
+// blocked) goes on to the section saying where the
+// note's old copy is (oldCopyQuery); another note of hers is appended
+// then as ever.
+func TestNoteAcrossWebAppendSaysOldCopy(t *testing.T) {
 	t.Parallel()
 	d := linksDoorsWiki(t, map[string]string{"~alice/2026-01-02_10-00-00_idea": "# Idea\n", "~alice/2026-01-03_10-00-00_plan": "# Plan\n", "ops/x": "# X\n"})
 	noteAcrossWebGit(t, d)
@@ -131,17 +126,14 @@ func TestNoteAcrossWebAppendSaysOldCopyAndWaits(t *testing.T) {
 		return os.WriteFile(aside, []byte("in the way\n"), 0o600)
 	})
 	w := noteAcrossWebAppend(d, "2026-01-02_10-00-00_idea", target, "Idea", yes)
-	where := "/page/" + target + "?old_copy=pending&old_at=" + url.QueryEscape(d.rel("~alice", "2026-01-02_10-00-00_idea")) + "#idea"
+	where := "/page/" + target + "?old_copy=left&old_at=" + url.QueryEscape(d.rel("~alice", "2026-01-02_10-00-00_idea")) + "#idea"
 	if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != where {
-		t.Fatalf("the append with its loss pending: %d %q, want %s", w.Code, got, where)
+		t.Fatalf("the append with its loss failed: %d %q, want %s", w.Code, got, where)
 	}
+	_ = os.Remove(aside)
 	w = noteAcrossWebAppend(d, "2026-01-03_10-00-00_plan", target, "Plan", noteAcrossWebAppendYes(d, "2026-01-03_10-00-00_plan", target, "Plan"))
-	back := w.Header().Get("Location")
-	if w.Code != http.StatusFound || !strings.Contains(back, "append_page=") || !strings.Contains(back, "refused=pending") {
-		t.Fatalf("an append while a loss waits: %d %q, want back to the dialog, refused=pending", w.Code, back)
-	}
-	if body := html.UnescapeString(d.do("alice", "GET", back, nil).Body.String()); !strings.Contains(body, pages.ErrMoveWaitsForStart.Error()) {
-		t.Errorf("the dialog doesn't say the append waits: %.300s", body)
+	if got, want := w.Header().Get("Location"), "/page/"+target+"#plan"; w.Code != http.StatusFound || got != want {
+		t.Errorf("another append: %d %q, want %s", w.Code, got, want)
 	}
 }
 

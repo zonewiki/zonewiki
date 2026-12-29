@@ -188,7 +188,7 @@ const (
 	// A rename across stores made in some of them only (content's
 	// tagRename.InPart, said by TagRenamedInPartSaid).
 	msgTagRenamedInPartLater  message = "It is renamed in some spaces so far: the others follow at Zonewiki's next start"
-	msgTagRenamedInPartLeft   message = "It is renamed in some spaces only: a page or a tasks file of another was changed meanwhile and keeps the old tag"
+	msgTagRenamedInPartLeft   message = "It is renamed in some spaces only: the pages and tasks of the others keep the old tag"
 	msgTagRenamedInPartUnsure message = "It is renamed in some spaces: what was written in another isn't committed and may not be safely on the disk, so check it there"
 )
 

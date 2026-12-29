@@ -140,7 +140,7 @@ func TestNoWriteMakesAStore(t *testing.T) {
 // A store that goes between two parts of a sequence: the first part is in
 // place, so the answer is that the change is made in part, never the refusal
 // that says nothing was written; of a part that puts and of one that takes
-// away. Before the first part it is that refusal, no intent left.
+// away. Before the first part it is that refusal. No intent is left.
 func TestAStoreAwayAfterThePartBeforeIsNoRefusal(t *testing.T) {
 	t.Parallel()
 	for what, last := range map[string]storage.Write{"puts": routedText("plans/q.md", "# q\n"), "takes away": {Rel: "plans/old.md"}} {
@@ -168,7 +168,7 @@ func TestAStoreAwayAfterThePartBeforeIsNoRefusal(t *testing.T) {
 			if _, refused := refusal.RefusalOf(err); refused != (at == StepIntent) || pagefiles.WrittenAnyway(err) != (at == StepPart) || !errors.Is(err, storage.ErrStoreAway) {
 				t.Errorf("%s, %s: %v (refused %v, written %v)", what, at, err, refused, pagefiles.WrittenAnyway(err))
 			}
-			if open, oerr := st.OpenSequences(); oerr != nil || len(open) != map[Step]int{StepPart: 1}[at] {
+			if open, oerr := st.OpenSequences(); oerr != nil || len(open) != 0 {
 				t.Errorf("%s, %s: %d sequences open (%v)", what, at, len(open), oerr)
 			}
 		}

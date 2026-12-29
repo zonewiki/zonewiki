@@ -16,7 +16,6 @@ import (
 	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/store/storetest"
-	"zonewiki/internal/wiki/wikitest"
 )
 
 // changesNoUndoHead: the last commit of the store key's repository, as
@@ -56,8 +55,8 @@ func TestChangesNoUndoOnMoveRow(t *testing.T) {
 	}
 }
 
-// Rename tag…, its first part not committed and its second waiting for the
-// next start, is answered as neither whole nor in the history.
+// Rename tag…, its first part not committed, stops there and is answered as
+// neither whole nor in the history.
 func TestTagRenameUncommittedAndInPartSaysBoth(t *testing.T) {
 	t.Parallel()
 	const embed = "# E\n\n[[tasks: tag=old]]\n"
@@ -66,9 +65,8 @@ func TestTagRenameUncommittedAndInPartSaysBoth(t *testing.T) {
 	for _, key := range []string{"dev", "ops"} {
 		branchlocktest.Lock(t, filepath.Join(d.wk.Store.Cfg.Data, key))
 	}
-	wikitest.FailSequencePart(d.wk, "ops/o.md")
 	w := d.do("alice", "POST", "/tasks/rename", url.Values{"tag": {"old"}, "new_name": {"new"}})
-	want := savedInPart + " " + pages.TagRenamedInPartSaid("later", false, 0) + "."
+	want := savedInPart + " " + pages.TagRenamedInPartSaid("left", false, 0) + "."
 	if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusInternalServerError || got != want {
 		t.Errorf("answers %d %q %q, want 500 %q", w.Code, w.Header().Get("Location"), got, want)
 	}

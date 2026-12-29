@@ -38,6 +38,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
 
@@ -143,7 +144,7 @@ type partFile struct {
 
 // partWrite: a write of a part: its text (null with no From and no
 // Upload: a removal), the file it moves From within the store, or an
-// upload's bytes (a Body, part 1's only), marked by their sha256: never
+// upload's bytes (a Body), marked by their sha256: never
 // landed again (its bytes aren't kept), judged in place where the file
 // at Rel has exactly that sha256.
 type partWrite struct {
@@ -177,8 +178,8 @@ type sequenceIntent struct {
 // each store's head, whose line in its saved note is synced (syncSavedOf),
 // and the files it found (syncFound): refused before anything is
 // written where an Expect doesn't hold (storage.ErrChanged) or can't be
-// read, or a head can't be told; and where a part after the first holds
-// an upload's bytes (they can't be recorded). A write that fails takes
+// read, a head can't be told, or git ignores a file it puts
+// (ignoredRefused). A write that fails takes
 // back what it wrote.
 func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l Landing, parts []seqPart) (*sequenceIntent, error) {
 	pages, err := st.openPagesNow()
@@ -190,7 +191,7 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 		User: l.User, At: st.Now().UTC().Format("2006-01-02T15:04:05.000Z07:00"), Pairs: seq.Pairs}} // all of one length: they sort as text (sequenceEntry.at, overShown)
 	for i := range parts {
 		p := &parts[i]
-		if files[i], err = st.recordPart(ctx, pages, p, i == 0); err != nil {
+		if files[i], err = st.recordPart(ctx, pages, p); err != nil {
 			return nil, err
 		}
 		if err := st.SequenceHistoryRefused(p.Key); err != nil {
@@ -204,6 +205,9 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 		if err != nil {
 			return nil, fmt.Errorf("a sequence's store %q, its head: %w: refused, nothing written", p.Key, err)
 		}
+		if err := st.ignoredRefused(p); err != nil {
+			return nil, err
+		}
 		in.f.Parts = append(in.f.Parts, intentPart{Store: p.Key, Before: string(head), State: partPending})
 	}
 	if err := st.syncSavedOf(in.f.Parts); err != nil {
@@ -213,8 +217,7 @@ func (st *Store) beginSequence(ctx context.Context, id string, seq Sequence, l L
 		return nil, err
 	}
 	for i := range parts {
-		parts[i].rests = restsOn(files, i)
-		files[i].Expect = append(files[i].Expect, parts[i].rests...)
+		files[i].Expect = append(files[i].Expect, restsOn(files, i)...)
 	}
 	if err := in.write(files); err != nil {
 		if rerr := in.remove(); rerr != nil {
@@ -347,11 +350,41 @@ func (st *Store) SequenceHistoryRefused(key storage.StoreKey) error {
 	return refusal.RefuseAs(refusal.RefusedConflict, msgSequenceNoHistory)
 }
 
+// ignoredRefused: a refusal (RefusedConflict, nothing written) where git
+// ignores a file p puts: its commit would leave it out without an error, and
+// what p's sequence takes away then would be in no version of its new place.
+// An error too where git can't say.
+func (st *Store) ignoredRefused(p *seqPart) error {
+	ignored, err := st.ignoredOf(p.Key, putRels(p.l.Writes))
+	switch {
+	case err != nil:
+		return fmt.Errorf("a sequence's store %q, what git ignores there: %w: refused, nothing written", p.Key, err)
+	case len(ignored) == 0:
+		return nil
+	}
+	oplog.Logf("a sequence refused: git ignores %q", ignored)
+	return refusal.RefuseAs(refusal.RefusedConflict, msgSequenceIgnored)
+}
+
+// ignoredOf: those of rels, files of the store key there or not, that its
+// git takes into no version (gitstore.Ignored), by their names inside it;
+// an error where git can't say.
+func (st *Store) ignoredOf(key storage.StoreKey, rels []string) ([]string, error) {
+	inner := make([]string, len(rels))
+	for i, rel := range rels {
+		in, ok := router.RelsOf(key).Inner(rel)
+		if !ok {
+			return nil, fmt.Errorf("%q isn't of the store %q", rel, key)
+		}
+		inner[i] = in
+	}
+	return gitstore.Ignored(st.repoOf(key), "a change across stores", inner)
+}
+
 // recordPart: p as part-<n>.json records it, each Expect read now and
-// held to its stamp; first: p is the first part, whose writes may hold
-// an upload's bytes, recorded by their sha256 (sumBody: p's write then
-// puts only those bytes).
-func (st *Store) recordPart(ctx context.Context, pages Pages, p *seqPart, first bool) (partFile, error) {
+// held to its stamp; an upload's bytes recorded by their sha256 (sumBody:
+// p's write then puts only those bytes).
+func (st *Store) recordPart(ctx context.Context, pages Pages, p *seqPart) (partFile, error) {
 	_, email := versionAuthor(p.l.User)
 	f := partFile{Store: p.Key, User: p.l.User, Email: email, Message: string(p.l.Message), Quiet: p.l.Quiet}
 	for _, e := range p.l.Expect {
@@ -368,9 +401,6 @@ func (st *Store) recordPart(ctx context.Context, pages Pages, p *seqPart, first 
 	for j, w := range p.l.Writes {
 		pw := partWrite{Rel: w.Rel, From: w.From, Text: w.Text, Durable: w.Durable, MayFail: w.MayFail}
 		if w.Body != nil {
-			if !first {
-				return partFile{}, fmt.Errorf("a sequence's upload %q after its first part can't be recorded: refused, nothing written", w.Rel)
-			}
 			var err error
 			if p.l.Writes[j].Body, pw.Upload, err = sumBody(w); err != nil {
 				return partFile{}, fmt.Errorf("a sequence's upload %q can't be read: %w: refused, nothing written", w.Rel, err)
@@ -485,6 +515,22 @@ func (in *sequenceIntent) note(i int, state string, version storage.Version, lef
 		return fmt.Errorf("a sequence's intent, noting its part in the store %q: %w", in.f.Parts[i].Store, err)
 	}
 	return nil
+}
+
+// drop: the record of a sequence that stopped removed, so that no start goes
+// on with it: the parts not in place noted left first, on disk (a removal
+// may come back after a power cut), then its folder taken away. Where
+// neither can be done, logged: a start may then find it open.
+func (in *sequenceIntent) drop() {
+	for i := range in.f.Parts {
+		if p := &in.f.Parts[i]; !p.placed() {
+			p.State, p.Why = partLeft, whyGainFailed
+		}
+	}
+	noteErr := writeJSONDurable(filepath.Join(in.dir, "intent.json"), in.f)
+	if err := in.remove(); err != nil {
+		oplog.Logf("a sequence %s stopped, its record isn't removed: %v (its parts noted left: %t)", in.f.ID, err, noteErr == nil)
+	}
 }
 
 // remove: the intent's folder taken away, intent.json first: a reader

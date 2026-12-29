@@ -67,7 +67,7 @@ func TestSequenceFirstPartTakenBackInPartTakesNothingAway(t *testing.T) {
 	st, main, dev, l := takenBackMove(t, "dev's own\n", false)
 	st.Steps = takenBackIn(t, dev, "dev/two.md", "dev's own\n")
 	s, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove))
-	if !errors.Is(err, storage.ErrTakeBack) || len(s.Parts) != 1 || s.InPart(err) {
+	if !errors.Is(err, storage.ErrTakeBack) || len(s.Parts) != 1 || !s.Stopped || s.Why != LeftFailed {
 		t.Errorf("%+v, %v; want the first part's ErrTakeBack alone", s, err)
 	}
 	takenBackOld(t, "after the move", main)
@@ -75,52 +75,6 @@ func TestSequenceFirstPartTakenBackInPartTakesNothingAway(t *testing.T) {
 	takenBackOld(t, "after the start", main)
 	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
 		t.Errorf("intents %v, want none", dirs)
-	}
-}
-
-// A later part taken back in part, a gain or a loss, is left as one refused
-// as changed is, and said so (storage.ErrChanged, never ErrTakeBack or
-// ErrNotCommitted: the callers tell "left" from "finished at the next start"
-// by it); after a gain no old copy is taken away, then or at the next start.
-func TestSequenceLaterPartTakenBackInPartIsLeft(t *testing.T) {
-	t.Parallel()
-	for name, loss := range map[string]bool{"a gain": false, "a loss": true} {
-		t.Run(name, func(t *testing.T) { takenBackLaterPart(t, loss) })
-	}
-}
-
-// takenBackLaterPart: TestSequenceLaterPartTakenBackInPartIsLeft of a gain,
-// or of a loss.
-func takenBackLaterPart(t *testing.T, loss bool) {
-	st, main, dev, l := takenBackMove(t, "dev's own\n", !loss)
-	want, left := []string{partLanded, partLeft, partLeft}, 0
-	st.Steps = takenBackIn(t, dev, "dev/two.md", "dev's own\n")
-	if loss {
-		want, left = []string{partLanded, partLeft}, 1
-		st.Steps = takenBackIn(t, main, "main/two.md", "two\n")
-	}
-	s, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove))
-	if !errors.Is(err, storage.ErrChanged) || errors.Is(err, storage.ErrTakeBack) || errors.Is(err, storage.ErrNotCommitted) ||
-		!pagefiles.WrittenAnyway(err) || !s.InPart(err) || len(s.Left) != left || len(s.Pending) != 0 {
-		t.Errorf("loss %v: %+v, %v; want made in part, that part left", loss, s, err)
-	}
-	for _, when := range []string{"after the move", "after the start"} {
-		if dirs := sequenceIntentDirs(t, st); len(dirs) != 1 {
-			t.Fatalf("loss %v, %s: intents %v, want one", loss, when, dirs)
-		}
-		if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), want) {
-			t.Errorf("loss %v, %s: states %q, want %q", loss, when, sequenceIntentStates(f), want)
-		}
-		if _, f := sequenceIntentOf(t, st); f.Parts[1].Why != whyTakenBack {
-			t.Errorf("loss %v, %s: why %q, want %q", loss, when, f.Parts[1].Why, whyTakenBack)
-		}
-		takenBackRefusal(t, st, when, storage.LeftCopyError{Rel: "main/two.md", NotWhole: !loss, TakenBack: loss})
-		if !loss {
-			takenBackOld(t, when, main)
-		} else if got := sequenceFile(main, "main/two.md") + sequenceFile(dev, "dev/two.md"); got != "two\ntwo\n" {
-			t.Errorf("%s: two.md is %q in both spaces, want it in each", when, got)
-		}
-		finishStart(t, st)
 	}
 }
 
@@ -132,27 +86,6 @@ func takenBackRefusal(t *testing.T, st *Store, when string, want storage.LeftCop
 	if left := (*storage.LeftCopyError)(nil); !errors.As(err, &left) || *left != want {
 		t.Errorf("%s: the old copy's rename answers %v, want %+v", when, err, want)
 	}
-}
-
-// A loss whose files a person's git put back in part is left as changed
-// meanwhile, which is what happened: no other reason noted.
-func TestSequenceLossPutBackInPartIsLeftAsChanged(t *testing.T) {
-	t.Parallel()
-	st, main, _, l := takenBackMove(t, "", false)
-	st.Steps = func(step Step, l Landing) error {
-		if step != StepSync || !slices.ContainsFunc(l.Writes, storage.Write.Removes) {
-			return nil
-		}
-		finishFirstPut(t, main, "main/two.md", "two\n")
-		return fmt.Errorf("%w: %w", storage.ErrTakeBack, storage.ErrPutBack)
-	}
-	if s, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil || len(s.Left) != 1 {
-		t.Fatalf("%+v, %v; want the loss left", s, err)
-	}
-	if _, f := sequenceIntentOf(t, st); f.Parts[1].State != partLeft || f.Parts[1].Why != "" {
-		t.Errorf("the loss is %+v, want it left as changed", f.Parts[1])
-	}
-	takenBackRefusal(t, st, "put back", storage.LeftCopyError{Rel: "main/two.md"})
 }
 
 // A loss taken back in part and cleared, its old copy removed by hand, says
@@ -174,7 +107,7 @@ func TestALossTakenBackAndClearedKeepsNoReason(t *testing.T) {
 // taken away, the log saying why; the next start finishes the move.
 func TestFinishPartTakenBackInPartStaysPending(t *testing.T) {
 	st, main, dev, l := takenBackMove(t, "dev's own\n", true)
-	st.Steps = putTwiceAt(StepLand, 1, errors.New("no space left on device"), func() {})
+	st.Steps = sequenceStopAt(StepPart)
 	if _, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil {
 		t.Fatal("a move stopped before its second part answered as made")
 	}
@@ -232,7 +165,7 @@ func TestFinishPartNotCommittedWithAFailedWriteStaysPending(t *testing.T) {
 	t.Parallel()
 	st, main, dev, l := takenBackMove(t, "", true)
 	l.Writes[2].Rel, l.Writes[2].MayFail = "dev/sub/two.md", true
-	st.Steps = putTwiceAt(StepLand, 1, errors.New("no space left on device"), func() {})
+	st.Steps = sequenceStopAt(StepPart)
 	if _, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil {
 		t.Fatal("a move stopped before its second part answered as made")
 	}
@@ -319,7 +252,7 @@ func TestFinishFirstPartTakenBackInPartStaysPending(t *testing.T) {
 func TestFinishLossTakenBackInPartStaysPending(t *testing.T) {
 	t.Parallel()
 	st, main, dev, l := takenBackMove(t, "dev's own\n", false)
-	st.Steps = putTwiceAt(StepLand, 1, errors.New("no space left on device"), func() {})
+	st.Steps = sequenceStopAt(StepPart)
 	if _, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil {
 		t.Fatal("a move stopped answered as made")
 	}
@@ -345,7 +278,7 @@ func TestFinishPartTakenBackInPartKeepsAnEditMadeSince(t *testing.T) {
 		t.Run(rel, func(t *testing.T) {
 			st, main, dev, l := takenBackMove(t, "dev's own\n", true)
 			l.Expect = takenBackExpects(t, st, l.Writes)
-			st.Steps = putTwiceAt(StepLand, 1, errors.New("no space left on device"), func() {})
+			st.Steps = sequenceStopAt(StepPart)
 			if _, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil {
 				t.Fatal("a move stopped answered as made")
 			}

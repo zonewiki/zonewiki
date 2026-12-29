@@ -3,7 +3,6 @@ package content
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,7 +13,6 @@ import (
 	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
@@ -204,27 +202,6 @@ func TestTagRenameLaterPartChangedMadeInPart(t *testing.T) {
 	}
 }
 
-// tagInPart says what a sequence left, a part before it committed or not;
-// nothing of one whose parts are all in place.
-func TestTagRenameInPartBesideAPartNotCommitted(t *testing.T) {
-	uncommitted := pagefiles.NotCommitted(storage.ErrNotCommitted)
-	for _, c := range []struct {
-		s    store.SequenceLanded
-		err  error
-		want string
-	}{
-		{store.SequenceLanded{ID: "s"}, uncommitted, ""},
-		{store.SequenceLanded{ID: "s", Pending: []storage.StoreKey{"main"}}, uncommitted, "later"},
-		{store.SequenceLanded{ID: "s", Left: []storage.StoreKey{"main"}}, uncommitted, "left"},
-		{store.SequenceLanded{ID: "s"}, pagefiles.MadeInPart("a part made", fmt.Errorf("%w: %w", storage.ErrChanged, storage.ErrUnsure)), "unsure"},
-		{store.SequenceLanded{}, uncommitted, ""},
-	} {
-		if got := tagInPart(c.s, c.err); got != c.want {
-			t.Errorf("tagInPart(%+v, %v) = %q, want %q", c.s, c.err, got, c.want)
-		}
-	}
-}
-
 // Where its files lie in one store a tag's rename is one landing as before: no
 // mark, no intent written.
 func TestTagRenameInOneStoreUnmarked(t *testing.T) {
@@ -259,8 +236,8 @@ func TestTagRenameLaterPartTakenBackIsLeft(t *testing.T) {
 	}
 }
 
-// A tag's rename whose first part isn't committed and whose second waits for
-// the next start answers both: the failed commit, and what waits; it counts
+// A tag's rename whose first part isn't committed, and so stopped before its
+// second, answers both: the failed commit, and what is left; it counts
 // the commits made, none here. With its first part committed it answers no
 // error and that one commit.
 func TestTagRenameUncommittedAndInPartSaysBoth(t *testing.T) {
@@ -278,8 +255,8 @@ func TestTagRenameUncommittedAndInPartSaysBoth(t *testing.T) {
 			return nil
 		}
 		done, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "old", "new", false, "")
-		if want := map[bool]int{false: 1}[locked]; done == nil || done.InPart != "later" || done.Commits != want {
-			t.Fatalf("uncommitted %t: answered %+v, want later and %d commits", locked, done, want)
+		if want := map[bool]int{false: 1}[locked]; done == nil || done.InPart != "left" || done.Commits != want {
+			t.Fatalf("uncommitted %t: answered %+v, want left and %d commits", locked, done, want)
 		}
 		if errors.Is(err, storage.ErrNotCommitted) != locked || !locked && err != nil {
 			t.Errorf("uncommitted %t: the error is %v", locked, err)

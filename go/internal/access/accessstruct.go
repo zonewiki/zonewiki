@@ -181,8 +181,8 @@ func (ac *Access) taskStoreOf(owner Owner) (storage.StoreKey, error) {
 // 13.11, task trailers per part). Its Landed: the parts' merged. Its errors as the
 // store says them: storage.ErrNotCommitted (pagefiles.WrittenAnyway)
 // where the files are in place, a sequence's made in part
-// (pagefiles.WrittenAnyway: the task in its new file, its old copy left
-// or taken away at the next start), any other where nothing is.
+// (pagefiles.MadeInPart: the task in its new file and in its old one), any
+// other where nothing is.
 func (ac *Access) commitTasks(user string, message commitwords.Subject, in taskfiles.PartWords, tasks taskfiles.Touches, l storage.Landing) (storage.Landed, error) {
 	also := make([]string, len(l.Also))
 	for i, rel := range l.Also {

@@ -172,8 +172,12 @@ func (tk *Tasks) setTaskUnfollowed(user string, t *access.Task, unfollow bool) e
 // that was to rename, move or delete it answered err: taken back or put back
 // in part (storage.ErrTakeBack), and its place's registry not placed (still
 // pending), naming the list, or not to be read. Who follows it then stays
-// with it; false of any other err. Under the task files' lock.
+// with it; so too where its move stopped in part (ErrListMoveInPart), the list
+// in both places. False of any other err. Under the task files' lock.
 func (tk *Tasks) listStands(owner access.Owner, name string, err error) bool {
+	if errors.Is(err, ErrListMoveInPart) {
+		return true
+	}
 	if !errors.Is(err, storage.ErrTakeBack) {
 		return false
 	}

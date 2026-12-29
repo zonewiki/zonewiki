@@ -517,21 +517,18 @@ func (pg *Pages) storeOfFile(path string) storage.StoreKey {
 	return key
 }
 
-// oldCopiesKept: what the move landed as s left at its old names, its
-// new ones in place: a LinksLeft saying an old copy was kept at at, the
-// move's old name (one that changed meanwhile, refused as such, one whose
-// removal was taken back in part, or one not taken away as a write beside the new ones failed: Stopped; either
-// for good, its intent kept for an admin, left to the mover to remove)
-// or is taken away at the next start (Pending), or can't be told
-// (Unknown: unnoted); nil where every old
-// name is taken away, or the move wasn't landed as a sequence.
+// oldCopiesKept: what the move landed as s left at its old names where it
+// stopped before its end (SequenceLanded.Stopped): a LinksLeft saying that
+// old copies were kept at at, the move's old name, for the mover to remove
+// (oldNotWhole where none of them is known to have changed: s.Why); nil
+// where every old name is taken away, or the move wasn't landed as a
+// sequence.
 func oldCopiesKept(s store.SequenceLanded, at string) error {
-	left, pending, unknown := len(s.Left) > 0 || s.Stopped, len(s.Pending) > 0, len(s.Unknown) > 0
-	if !left && !pending && !unknown {
+	if !s.Stopped {
 		return nil
 	}
-	err := fmt.Errorf("a move %s kept old copies: left in %q (stopped %t), pending in %q, unknown in %q", s.ID, s.Left, s.Stopped, s.Pending, s.Unknown)
-	return &LinksLeft{err: err, oldLeft: left, oldNotWhole: s.Stopped, oldPending: pending, oldUnknown: unknown, oldAt: at}
+	err := fmt.Errorf("a move %s kept old copies: its parts in %q not landed (%s)", s.ID, s.Left, s.Why)
+	return &LinksLeft{err: err, oldLeft: true, oldNotWhole: s.Why != store.LeftOldChanged, oldAt: at}
 }
 
 // moverWritesTasks: owner's task files are the mover's to re-point in

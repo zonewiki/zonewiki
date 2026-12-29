@@ -6,7 +6,6 @@ package taskfiles
 import (
 	"context"
 	"errors"
-	"path"
 	"slices"
 	"strconv"
 	"sync"
@@ -73,25 +72,6 @@ func (s *Store) takesLists(rel string) bool {
 // takingLists: those of regs that take lists away (takesLists).
 func (s *Store) takingLists(regs []string) []string {
 	return slices.DeleteFunc(slices.Clone(regs), func(rel string) bool { return !s.takesLists(rel) })
-}
-
-// inListsOf: whether a rel is a task file of a list the pending registries
-// regs take away.
-func (s *Store) inListsOf(regs []string) func(rel string) bool {
-	s.pending.Lock()
-	defer s.pending.Unlock()
-	gone := map[string]bool{}
-	for _, reg := range regs {
-		p := s.pending.regs[reg]
-		was, _ := ParseRegistry(p.was)
-		now, _ := ParseRegistry([]byte(p.text))
-		for _, l := range was.Lists {
-			if now.Find(l.Name) == nil {
-				gone[path.Join(path.Dir(reg), ListsDirName, l.Name)] = true
-			}
-		}
-	}
-	return func(rel string) bool { return gone[path.Dir(rel)] }
 }
 
 // pendingText: the text of rel's pending registry, if there is one.
@@ -270,7 +250,7 @@ func (s *Store) CommitFilesLocked(user asker.Asker, message commitwords.Subject,
 // committed (storage.ErrNotCommitted), taken back in part
 // (storage.ErrTakeBack), or a landing across stores made in part
 // (madeInPart: its first part landed, a task in its new
-// file, its old copy left as it was or taken away at the next start);
+// file, its old copy left as it was);
 // false where nothing was placed. An error that says its change wasn't
 // made (a pagefiles.WriteError not Written) is false whatever it wraps: the
 // landing's own caller stopped before it, as the commit of another's draft
@@ -281,6 +261,14 @@ func placedSome(err error) bool {
 		return w.Written()
 	}
 	return err == nil || errors.Is(err, storage.ErrNotCommitted) || errors.Is(err, storage.ErrTakeBack)
+}
+
+// inPart: err is a landing's across stores that stopped for good after its
+// first part (store.SequenceLanded.Stopped, as pagefiles.MadeInPart says it,
+// which this package can't import).
+func inPart(err error) bool {
+	var p interface{ InPart() bool }
+	return errors.As(err, &p) && p.InPart()
 }
 
 // madeInPart: err says a change that is made, with something left to do

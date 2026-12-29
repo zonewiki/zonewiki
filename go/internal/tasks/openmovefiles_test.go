@@ -7,19 +7,18 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagedisk"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -182,7 +181,8 @@ func TestCommitLeftTaskFilesLeavesAnOpenSequencesFile(t *testing.T) {
 
 // A list's delete into another space refused, or cut off, leaves the list
 // among the lists for as long as its tasks name it: refused as a file of
-// the space they go to changed since, trying again deletes it; stopped
+// the space they go to changed since, trying again deletes it; that file
+// changed after the first part, every task stays in both; killed
 // after a part, the start finishes it.
 func TestARefusedDeleteOfAListCanBeTriedAgain(t *testing.T) {
 	alice := access.AsUser("alice")
@@ -227,60 +227,34 @@ func TestARefusedDeleteOfAListCanBeTriedAgain(t *testing.T) {
 	gains := func(cn *Tasks) string {
 		return cn.TaskFiles.PathIn(taskmodel.SpaceOwner("garden"), "beds", "tasks.json")
 	}
-	for name, c := range map[string]struct {
-		step    store.Step
-		refused bool // else made: the change comes too late to matter
-	}{
-		"before the first part": {store.StepIntent, true},
-		"after the first part":  {store.StepPart, false},
-	} {
-		t.Run("the file they go to changed "+name, func(t *testing.T) {
-			cn, ids, err := openMoveDeletedAt(t, c.step, 1, edit(gains))
-			if (err != nil) != c.refused || listed(cn) != c.refused {
-				t.Errorf("answered %v, the list among the lists: %v", err, listed(cn))
-			}
-			if c.refused {
-				if sow := openByID(cn, "alice")[ids["Sow"]]; sow == nil || sow.List != "board" || !sow.Owner.Shared() {
-					t.Errorf("refused, Sow is %+v, want it in board as before", sow)
-				}
-				again(t, cn)
-			}
-			gone(t, cn, ids)
-		})
-	}
-	// The registry itself changed by hand while the first part landed: the
-	// tasks are in garden, once, and the list is there still, so the delete
-	// isn't said to be made. The old copies are an admin's to settle, as any
-	// move's whose old part was left.
-	t.Run("the registry changed after the first part", func(t *testing.T) {
-		cn, ids, err := openMoveDeleted(t, 1, edit(func(cn *Tasks) string { return cn.TaskFiles.ListsPath(taskmodel.SharedOwner()) }))
+	t.Run("the file they go to changed before the first part", func(t *testing.T) {
+		cn, ids, err := openMoveDeletedAt(t, store.StepIntent, 1, edit(gains))
 		if err == nil || !listed(cn) {
 			t.Errorf("answered %v, the list among the lists: %v", err, listed(cn))
 		}
-		if sow := openByID(cn, "alice")[ids["Sow"]]; sow == nil || sow.List != "beds" || sow.Owner != taskmodel.SpaceOwner("garden") {
-			t.Errorf("Sow is %+v, want it in garden's beds", sow)
+		if sow := openByID(cn, "alice")[ids["Sow"]]; sow == nil || sow.List != "board" || !sow.Owner.Shared() {
+			t.Errorf("refused, Sow is %+v, want it in board as before", sow)
 		}
+		again(t, cn)
+		gone(t, cn, ids)
 	})
-	// The registry's part failed otherwise (a full disk): not made, the words
-	// say what is, a second try before the start is refused, and the start
-	// takes the list away.
-	t.Run("the registry's part failed", func(t *testing.T) {
-		cn, ids, err := openMoveDeletedAt(t, store.StepLand, 1, func(*Tasks) error { return errors.New("no space left on device") })
-		if err == nil || !strings.HasPrefix(err.Error(), "Its tasks are in the list they go to, but the list itself is still there") || pagefiles.WrittenAnyway(err) || !listed(cn) {
-			t.Errorf("answered %v, the list among the lists: %v", err, listed(cn))
+	t.Run("the file they go to changed after the first part", func(t *testing.T) {
+		cn, ids, err := openMoveDeleted(t, 1, edit(gains))
+		if !errors.Is(err, taskfiles.ErrListPartly) {
+			t.Errorf("answered %v, want %v", err, taskfiles.ErrListPartly)
 		}
-		if sow := openByID(cn, "alice")[ids["Sow"]]; sow == nil || sow.List != "beds" || sow.Owner != taskmodel.SpaceOwner("garden") {
-			t.Errorf("Sow is %+v, want it in garden's beds", sow)
-		}
-		cn.WithPagesLocked(func(ph shared.PagesHeld) {
-			if _, err := cn.DeleteListOp(ph, alice, "board", "garden/beds", false, "", ""); err == nil {
-				t.Error("deleted again before the start")
-			}
-		})
 		if err := cn.FinishSequences(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		gone(t, cn, ids)
+		d := lookAtTasks(t, cn)
+		for _, title := range partTitles[:4] {
+			if held := d.tasks[ids[title]]; len(held) != 2 {
+				t.Errorf("%s is held by %+v, want garden and the old list", title, held)
+			}
+		}
+		if !listed(cn) {
+			t.Error("the list isn't among the lists")
+		}
 	})
 	for part := 1; part <= 4; part++ {
 		t.Run("stopped after part "+strconv.Itoa(part), func(t *testing.T) {

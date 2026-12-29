@@ -87,8 +87,7 @@ var moveKillEdits = map[string]struct{ text, page, hinder string }{
 // and all is as before the move, with the edit. Else the new space gets
 // the whole of it as it was moved, in one commit, and the old copy stays
 // whole with the edit, its removal left for an admin (the start's rules 6
-// and 7 in docs/spec/spaces.md); of a list, the old lists.json no longer
-// names it. Who reads one of the spaces alone sees that one's copy alone,
+// and 7 in docs/spec/spaces.md), a list's entry with it. Who reads one of the spaces alone sees that one's copy alone,
 // and a second start changes nothing. The old copy taken away, the next
 // start closes the record, and the move is as one never stopped.
 func TestMoveKilledThenItsOldPlaceEditedStaysThere(t *testing.T) {
@@ -156,10 +155,6 @@ func moveKillEdited(t *testing.T, killed, kind, way string, before, moved moveKi
 	}
 	if placed {
 		record, commits, want.ops, want.opsLeft = "ops landed, dev left", 1, moved.ops, ""
-		if kind == "list" {
-			record, lists = "ops landed, dev landed, dev left", "?"+lists
-			want.dev["/_tasks/lists.json"] = moved.dev["/_tasks/lists.json"]
-		}
 	}
 	if kind == "list" {
 		want.devLeft = "" // a start commits a task file edited by hand, one of a part left for an admin too
@@ -181,6 +176,9 @@ func moveKillEdited(t *testing.T, killed, kind, way string, before, moved moveKi
 			if err := os.RemoveAll(filepath.Join(dir, "dev", "_tasks", filepath.FromSlash(of))); err != nil {
 				t.Fatal(err)
 			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, "dev", "_tasks", "lists.json"), []byte(moved.dev["/_tasks/lists.json"]), 0o644); err != nil {
+			t.Fatal(err)
 		}
 		for line := range strings.Lines(moveKillLeft(t, dir, "dev")) {
 			if strings.HasPrefix(line, " D _tasks/files/") { // no start commits an upload taken away by hand
@@ -485,9 +483,11 @@ func TestMoveKilledThenItsNewSpaceClosedCanBeSettled(t *testing.T) {
 	if out, err := moveKillProcess(dir, "list", "commit:2:kill"); !strings.Contains(out, "fault point ") {
 		t.Fatalf("commit:2 not reached: %v\n%s", err, out)
 	}
-	// killed at dev's own commit, its lists.json is written: as it was
-	if err := os.WriteFile(filepath.Join(dir, "dev", "_tasks", "lists.json"), []byte(before.dev["/_tasks/lists.json"]), 0o666); err != nil {
-		t.Fatal(err)
+	for rel, text := range before.dev { // killed at dev's own commit, its files are taken away: as they were
+		file := filepath.Join(dir, "dev", filepath.FromSlash(rel))
+		if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o777), os.WriteFile(file, []byte(text), 0o666)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	file := filepath.Join(dir, ".zone", "spaces", "ops")
 	text, err := os.ReadFile(file)
@@ -505,7 +505,7 @@ func TestMoveKilledThenItsNewSpaceClosedCanBeSettled(t *testing.T) {
 	const seen = lists + `bob sees: ["dev/f/one" "dev/f/two" "dev/plan" "main/index"] ["@dev Second on the list" "@dev Task on the list"]
 carol sees: ["main/index"] []
 `
-	if want := "record: ops landed, dev left, dev left\n" + seen; started.look != want {
+	if want := "record: ops landed, dev left\n" + seen; started.look != want {
 		t.Errorf("the start:\n%swant\n%s", started.look, want)
 	}
 	moveKillStart(t, dir).same(t, started)

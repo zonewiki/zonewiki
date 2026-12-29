@@ -101,7 +101,7 @@ func TestFileNoteAppendIntoAnotherSpaceAsksFirst(t *testing.T) {
 }
 
 // The tools that move a page, a folder or a note between spaces, the new
-// copy not committed and the old one waiting for the next start, hand on
+// copy not committed and the old one so left, hand on
 // the failed commit and say where the old copy is.
 func TestMoveToolsUncommittedSayTheOldCopyToo(t *testing.T) {
 	quoted := func(kv ...string) jsonobj.Obj {
@@ -136,21 +136,19 @@ func TestMoveToolsUncommittedSayTheOldCopyToo(t *testing.T) {
 			}
 			branchlocktest.Lock(t, filepath.Join(wk.Store.Cfg.Data, c.to))
 			at := cmp.Or(c.at, note)
-			wikitest.FailSequencePart(wk, map[bool]string{false: at + ".md", true: at + "/n.md"}[at == folder])
 			got, err := writeHeld(tl, c.run, args, "", alice)
 			if !pagefiles.LandingLeftBy(err).NotCommitted {
 				t.Errorf("answers %v, want not committed", err)
 			}
-			if !strings.Contains(got, "its old copy at “"+at+"” is taken away at Zonewiki's next start") {
+			if !strings.Contains(got, "its old copy is still at “"+at+"”") {
 				t.Errorf("says %q, want where the old copy is", got)
 			}
 		})
 	}
 }
 
-// rename_task_tag, its first part not committed and its second waiting for
-// the next start, hands on the failed commit and says what waits; no commit
-// is said to be made.
+// rename_task_tag, its first part not committed, stops there, hands on the
+// failed commit and says what isn't made; no commit is said to be made.
 func TestRenameTaskTagUncommittedAndInPartSaysBoth(t *testing.T) {
 	const embed = "# E\n\n[[tasks: tag=old]]\n"
 	wk, _, _ := fileNoteAcrossWiki(t)
@@ -161,12 +159,11 @@ func TestRenameTaskTagUncommittedAndInPartSaysBoth(t *testing.T) {
 	for _, key := range []string{"main", "dev"} {
 		branchlocktest.Lock(t, filepath.Join(wk.Store.Cfg.Data, key))
 	}
-	wikitest.FailSequencePart(wk, layouttest.Space("dev", "e.md"))
 	got, err := writeHeld(toolsFor(wk), (*Tools).renameTaskTag, storeReadsArgs("tag", "old", "new_tag", "new"), "", access.AsUser("alice"))
 	if !errors.Is(err, storage.ErrNotCommitted) {
 		t.Errorf("answers %v, want not committed", err)
 	}
-	if !strings.Contains(got, "Renamed tag #old to #new: ") || !strings.Contains(got, "next start") || strings.Contains(got, "commit") {
-		t.Errorf("says %q, want what is renamed, what waits, and no commit", got)
+	if !strings.Contains(got, "Renamed tag #old to #new: ") || !strings.Contains(got, "It is renamed in some spaces only: the pages and tasks of the others keep the old tag") || strings.Contains(got, "commit") {
+		t.Errorf("says %q, want what is renamed, what isn't, and no commit", got)
 	}
 }

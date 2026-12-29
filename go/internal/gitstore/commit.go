@@ -385,6 +385,22 @@ func commitCandidates(git Git, rules storage.NameRules, root, message string, re
 	return candidates{plain, ruled, lost}, err
 }
 
+// Ignored: those of rels (files of git's repository, there or not) that no
+// version takes: git ignores them and doesn't track them, so their commit
+// leaves them out without an error (commitCandidates). what: whose question
+// it is, for the error where git can't say.
+func Ignored(git Git, what string, rels []string) ([]string, error) {
+	_, byRule, err := namedByIgnore(git, what, rels, "--no-index")
+	if err != nil {
+		return nil, err
+	}
+	_, out, err := inIndex(git, what, byRule)
+	if err == nil { // for its error alone, as commitCandidates
+		_, _, err = namedByIgnore(git, what, out)
+	}
+	return out, err
+}
+
 // namedByIgnore: which of rels a .gitignore names (ruled; with --no-index in
 // how, tracked ones too), and the rest; "." is never named: git add takes it
 // under any rule.

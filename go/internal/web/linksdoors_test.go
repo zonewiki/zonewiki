@@ -398,9 +398,9 @@ func TestLinksDoorsDidYouMeanOnlyWhatTheAskerSeesOnSQLiteToo(t *testing.T) {
 	}
 }
 
-// A web rename across stores whose loss waits for the next start (the
+// A web rename across stores whose loss failed (the
 // aside folder blocked) goes on to the new page saying where the old
-// copy is and that the start takes it away, as MCP's answer does; one
+// copy is, as MCP's answer does; one
 // who doesn't see the old place (carol, not in dev) is told without
 // its name. The folder view says a kept copy in the same fixed words.
 func TestLinksDoorsMoveAcrossStoresSaysOldCopy(t *testing.T) {
@@ -415,13 +415,13 @@ func TestLinksDoorsMoveAcrossStoresSaysOldCopy(t *testing.T) {
 		return os.WriteFile(aside, []byte("in the way\n"), 0o600)
 	})
 	w := linksDoorsMoveConfirmed(d, "dev", "c", "ops")
-	where := "/page/" + d.rel("ops", "c") + "?old_copy=pending&old_at=" + url.QueryEscape(d.rel("dev", "c"))
+	where := "/page/" + d.rel("ops", "c") + "?old_copy=left&old_at=" + url.QueryEscape(d.rel("dev", "c"))
 	if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != where {
-		t.Fatalf("the move with its loss pending: %d %q, want %s", w.Code, got, where)
+		t.Fatalf("the move with its loss failed: %d %q, want %s", w.Code, got, where)
 	}
 	said := map[string]string{
-		"alice": "Moved: its old copy at “" + d.rel("dev", "c") + "” is taken away at Zonewiki's next start.",
-		"carol": "Moved: its old copy at its old place is taken away at Zonewiki's next start.",
+		"alice": "Moved, but its old copy is still at “" + d.rel("dev", "c") + "”, as it changed meanwhile, or taking it away or a write beside it failed: check it, and remove it there.",
+		"carol": "Moved, but its old copy is still at its old place, as it changed meanwhile, or taking it away or a write beside it failed: check it, and remove it there.",
 	}
 	for who, want := range said {
 		if body := html.UnescapeString(d.do(who, "GET", where, nil).Body.String()); !strings.Contains(body, want) {
@@ -446,7 +446,7 @@ func TestLinksDoorsMoveAcrossStoresSaysOldCopy(t *testing.T) {
 }
 
 // The doors that move a page, a folder or a note between spaces, the new
-// copy not committed and the old one waiting for the next start, answer no
+// copy not committed and the old one so left, answer no
 // success: a 500 that says both, in the fixed words; also as here with a
 // task's link re-pointed, its file among the move's writes.
 func TestLinksDoorsUncommittedMoveSaysOldCopyToo(t *testing.T) {
@@ -480,10 +480,8 @@ func TestLinksDoorsUncommittedMoveSaysOldCopyToo(t *testing.T) {
 			}
 			form.Set("confirmed", html.UnescapeString(m[1]))
 			branchlocktest.Lock(t, filepath.Join(d.wk.Store.Cfg.Data, filepath.Dir(filepath.FromSlash(d.rel("ops", "x")))))
-			aside := d.wk.Store.StatePath("aside")
-			wikitest.AfterSequenceGain(d.wk, func() error { return errors.Join(os.RemoveAll(aside), os.WriteFile(aside, nil, 0o600)) })
 			w = d.do("alice", "POST", c.post+d.rel(key, inner), form)
-			want := savedInPart + " Moved: its old copy at “" + d.rel(key, inner) + "” is taken away at Zonewiki's next start."
+			want := savedInPart + " Moved, but its old copy is still at “" + d.rel(key, inner) + "”, as it changed meanwhile, or taking it away or a write beside it failed: check it, and remove it there."
 			if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusInternalServerError || got != want {
 				t.Errorf("answers %d %q %q, want 500 %q", w.Code, w.Header().Get("Location"), got, want)
 			}
@@ -491,11 +489,10 @@ func TestLinksDoorsUncommittedMoveSaysOldCopyToo(t *testing.T) {
 	}
 }
 
-// A rename across stores whose record is lost, so that whether the old copy
-// is taken away can't be told, says that: on the new page's view, and with the
-// new copy not committed in the 500, both; who doesn't see the old place, and
-// a shared screen, aren't told its name.
-func TestLinksDoorsMoveWhoseRecordIsLostSaysTheOldCopyIsUntold(t *testing.T) {
+// A rename across stores whose record can't be noted is made all the same,
+// its old copy gone; with the new copy not committed the old one stays, and the
+// 500 says so.
+func TestLinksDoorsMoveWhoseRecordIsLost(t *testing.T) {
 	t.Parallel()
 	for _, locked := range []bool{false, true} {
 		d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "ops/x": "# X\n"})
@@ -505,31 +502,17 @@ func TestLinksDoorsMoveWhoseRecordIsLostSaysTheOldCopyIsUntold(t *testing.T) {
 		}
 		wikitest.SequenceNoteLost(t, d.wk, d.rel("ops", "c")+".md")
 		w := linksDoorsMoveConfirmed(d, "dev", "c", "ops")
-		said := func(at string) string {
-			return "Moved: whether its old copy at " + at + " is taken away can't be told: check it after Zonewiki's next start."
-		}
-		named := said("“" + d.rel("dev", "c") + "”")
+		old := filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(d.rel("dev", "c"))+".md")
+		_, serr := os.Stat(old)
 		if locked {
-			if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusInternalServerError || got != savedInPart+" "+named {
-				t.Errorf("uncommitted: answers %d %q %q, want 500 and both", w.Code, w.Header().Get("Location"), got)
+			want := savedInPart + " Moved, but its old copy is still at “" + d.rel("dev", "c") + "”, as it changed meanwhile, or taking it away or a write beside it failed: check it, and remove it there."
+			if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusInternalServerError || got != want || serr != nil {
+				t.Errorf("uncommitted: answers %d %q, want 500 %q; the old copy: %v", w.Code, got, want, serr)
 			}
 			continue
 		}
-		where := "/page/" + d.rel("ops", "c") + "?old_copy=unknown&old_at=" + url.QueryEscape(d.rel("dev", "c"))
-		if got := w.Header().Get("Location"); w.Code != http.StatusFound || got != where {
-			t.Fatalf("the move: %d %q, want %s", w.Code, got, where)
-		}
-		shown := func(user string, cookie string) string {
-			return html.UnescapeString(gatesDo(t, d.h, "GET", "localhost", where, http.Header{"Cookie": {gateSession(t, d.wk, user).String() + cookie}}, nil).Body.String())
-		}
-		for who, got := range map[string][2]string{
-			"alice":                    {shown("alice", ""), named},
-			"carol":                    {shown("carol", ""), said("its old place")},
-			"alice on a shared screen": {shown("alice", "; "+sharingCookie+"=1"), said("its old place")},
-		} {
-			if !strings.Contains(got[0], got[1]) {
-				t.Errorf("%s isn't told %q: %.300s", who, got[1], got[0])
-			}
+		if got, want := w.Header().Get("Location"), "/page/"+d.rel("ops", "c"); w.Code != http.StatusFound || got != want || !errors.Is(serr, os.ErrNotExist) {
+			t.Errorf("the move: %d %q, want %s; the old copy: %v", w.Code, got, want, serr)
 		}
 	}
 }
