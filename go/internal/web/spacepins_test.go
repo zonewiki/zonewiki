@@ -51,8 +51,8 @@ func TestPinnedSpacesHaveTheLines(t *testing.T) {
 	} {
 		spacePinsSet(t, wk, c.who, strings.Fields(c.pins)...)
 		page, got := get(c.who, c.path, "zone-recent-spaces=cedar")
-		if want := c.want; got != want && !(want == plain && got == spaceLinesPrivate+"Apple tree · beech · cedar · douglas · elm · All your spaces") {
-			t.Errorf("%s with %s at %s: %s\nwant %s", c.who, c.pins, c.path, got, want)
+		if got != c.want {
+			t.Errorf("%s with %s at %s: %s\nwant %s", c.who, c.pins, c.path, got, c.want)
 		}
 		if c.who == "alice" && (strings.Contains(page, "gum") || strings.Contains(page, "quince") || strings.Contains(page, "nope")) {
 			t.Errorf("%s: a space alice isn't in is on the page", c.pins)
@@ -71,15 +71,14 @@ func TestAPinOutlastsLeavingTheSpace(t *testing.T) {
 	wk, get := spaceLines(t)
 	gitDoorSpaceFile(t, wk, "hazel", "title = Hazel grove\nmembers = alice:owns\n")
 	spacePinsSet(t, wk, "alice", "hazel", "elm")
-	const with = "Private · Hazel grove · elm · All your spaces"
+	const with = "Private · elm · Hazel grove · All your spaces"
 	for _, c := range []struct{ members, want string }{
 		{"alice:owns", with}, {"bob:owns", "Private · elm · All your spaces"}, {"alice:reads, bob:owns", with},
 	} {
 		gitDoorSpaceFile(t, wk, "hazel", "title = Hazel grove\nmembers = "+c.members+"\n")
 		page, got := get("alice", "/page/main/index", "")
-		// By the names, elm comes before hazel.
-		if want := strings.Replace(c.want, "Hazel grove · elm", "elm · Hazel grove", 1); got != want {
-			t.Errorf("%s: %s, want %s", c.members, got, want)
+		if got != c.want {
+			t.Errorf("%s: %s, want %s", c.members, got, c.want)
 		}
 		if c.want != with && strings.Contains(strings.ToLower(page), "hazel") {
 			t.Errorf("%s: the page names it", c.members)
@@ -94,7 +93,7 @@ var spacePinsPartRE = regexp.MustCompile(`(?s)<div class="nav-spaces" data-of="(
 
 // The route pins and unpins, and answers with the lines as the page at that
 // view has them from then on; a private space and a made one of one name are
-// two.
+// two, and their buttons say which is the private one.
 func TestPinningASpaceAnswersWithItsLines(t *testing.T) {
 	t.Parallel()
 	wk, get := spaceLines(t)
@@ -121,9 +120,12 @@ func TestPinningASpaceAnswersWithItsLines(t *testing.T) {
 		if len(answer) != 3 || !slices.Equal(answer, drawn) {
 			t.Errorf("%+v: the answer has\n%s\nthe page\n%s", c, answer, drawn)
 		}
-		for _, button := range regexp.MustCompile(`aria-checked="(\w+)" data-space="([^"]*)"`).FindAllStringSubmatch(page, -1) {
+		for _, button := range regexp.MustCompile(`aria-checked="(\w+)" data-space="([^"]*)" aria-label="([^"]*)"`).FindAllStringSubmatch(page, -1) {
 			if want := slices.Contains(strings.Fields(c.pins), button[2]); (button[1] == "true") != want {
 				t.Errorf("%+v: %s says %s", c, button[2], button[1])
+			}
+			if strings.HasSuffix(button[3], ", private, to the sidebar") != strings.HasPrefix(button[2], "~/") {
+				t.Errorf("%s has the button %q", button[2], button[3])
 			}
 		}
 	}
@@ -168,7 +170,8 @@ func TestAPinOfNoSpaceOfTheirsIsOneAnswer(t *testing.T) {
 	if w := spacePinsPost(t, wk, h, "vera", "elm", "1", "/page/main/index"); w.Code != 200 || !slices.Equal(wk.Shared.WatchesOf("vera").Pins, []string{"elm"}) {
 		t.Errorf("a viewer's: %d %s", w.Code, w.Body)
 	}
-	// A visitor has none: not by the gates, nor by the route itself.
+	// A visitor has none: not by the gates, nor by the route itself, which
+	// refuses them before it asks for their menu.
 	wikitest.Set(t, &wk.Store.Cfg.Public, store.PublicEdit)
 	if w := spacePinsPost(t, wk, h, "", "elm", "1", "/page/main/index"); w.Code != http.StatusFound || !strings.HasPrefix(w.Header().Get("Location"), "/login") {
 		t.Errorf("a visitor's: %d", w.Code)
@@ -178,8 +181,8 @@ func TestAPinOfNoSpaceOfTheirsIsOneAnswer(t *testing.T) {
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		w := httptest.NewRecorder()
 		web(wk).pinSpaceRoute(w, withUser(r, who))
-		if w.Code != http.StatusNotFound {
-			t.Errorf("%q: %d", who, w.Code)
+		if w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), pinNoSpace) {
+			t.Errorf("%q: %d %s", who, w.Code, w.Body)
 		}
 	}
 	if _, err := os.Stat(wk.Shared.WatchPath(store.Visitor)); !os.IsNotExist(err) {

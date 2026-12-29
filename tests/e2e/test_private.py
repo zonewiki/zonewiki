@@ -476,10 +476,13 @@ def test_all_your_spaces_opens_the_private_and_the_made_ones(page, wiki, monkeyp
 def test_a_space_is_pinned_from_the_menu_of_them_all(page, wiki, monkeypatch):
     """Over ten spaces each in All your spaces' menu has a button that pins it:
     the menu stays open, and the lines are the pinned ones at once, and on the
-    next page. With the keyboard → goes from a space to its button. A pin that
-    can't be saved says so and changes nothing. Private stays the link to the
-    personal space where no other private one has a line."""
+    next page. The space on screen keeps its line without a pin. With the
+    keyboard → goes from a space to its button. A pin that can't be saved, or
+    whose answer has no lines, says so and changes nothing; two presses are
+    done in turn. Private stays the link to the personal space where no other
+    private one has a line."""
     eleven_spaces(page, wiki, monkeypatch)
+    assert page.request.post("/edit/team0/index", form={"content": "# Team 0\n"}).ok
     lines, menu = page.locator(".sidebar .nav-space"), page.locator('.spaces-menu[data-module="all"]')
     pin = lambda name: menu.get_by_role("menuitemcheckbox", name=f"Pin {name} to the sidebar")
     before = lines.all_inner_texts()
@@ -490,30 +493,49 @@ def test_a_space_is_pinned_from_the_menu_of_them_all(page, wiki, monkeypatch):
     expect(menu).to_be_visible()
     private = page.locator('.sidebar .module-link[data-module="private"]')
     expect(private).not_to_have_attribute("aria-haspopup", "menu")
+    # On the page of a space without a pin, where no private one has a line yet.
+    page.goto("/page/team0/index")
+    expect(lines).to_have_text(["Team 0", "Team 4", "All your spaces"])
+    lines.last.click()
     # The keyboard: ↓ from the find field to the first space, → to its button.
     menu.get_by_role("searchbox").focus()
     page.keyboard.press("ArrowDown")
     expect(menu.get_by_role("menuitem", name="Journal")).to_be_focused()
     page.keyboard.press("ArrowRight")
-    expect(pin("Journal")).to_be_focused()
+    expect(pin("Journal, private,")).to_be_focused()
     page.keyboard.press("Enter")
-    expect(lines).to_have_text(["Journal", "Team 4", "All your spaces"])
-    expect(pin("Journal")).to_be_focused()
+    pinned = ["Journal", "Team 0", "Team 4", "All your spaces"]
+    expect(lines).to_have_text(pinned)
+    expect(lines.first).to_be_visible()
+    expect(lines.nth(1)).to_have_attribute("aria-current", "page")
+    expect(pin("Journal, private,")).to_be_focused()
     page.keyboard.press("ArrowDown")
     expect(menu.get_by_role("menuitem", name="Papers")).to_be_focused()
     # Found by typing, a row goes with its button.
     menu.get_by_role("searchbox").fill("shelf 1")
     expect(menu.get_by_role("menuitemcheckbox")).to_have_count(1)
-    page.route("**/api/pin-space", lambda r: r.fulfill(status=500, json={"error": "The pin wasn't saved: no room."}))
-    pin("Shelf 1").click()
-    expect(page.get_by_text("The pin wasn't saved: no room.")).to_be_visible()
-    expect(pin("Shelf 1")).to_have_attribute("aria-checked", "false")
-    expect(lines).to_have_text(["Journal", "Team 4", "All your spaces"])
-    page.unroute("**/api/pin-space")
+    shelf = pin("Shelf 1, private,")
+    for answer, said in (({"status": 500, "json": {"error": "The pin wasn't saved: no room."}}, "The pin wasn't saved: no room."),
+                         ({"status": 200, "content_type": "text/html", "body": "<h1>Sign in</h1>"}, "Pin not saved")):
+        page.route("**/api/pin-space", lambda r, _, answer=answer: r.fulfill(**answer), times=1)
+        shelf.click()
+        expect(page.get_by_text(said, exact=True)).to_be_visible()
+        expect(shelf).to_have_attribute("aria-checked", "false")
+        expect(lines).to_have_text(pinned)
+
+    # Pressed again before the first press is answered: pinned, then not.
+    def pressed_again(route):
+        shelf.click()
+        route.continue_()
+    page.route("**/api/pin-space", pressed_again, times=1)
+    with page.expect_response(lambda r: "pin=0" in (r.request.post_data or "")):
+        shelf.click()
+    expect(shelf).to_have_attribute("aria-checked", "false")
+    expect(lines).to_have_text(pinned)
     page.reload()
-    expect(lines).to_have_text(["Journal", "Team 4", "All your spaces"])
+    expect(lines).to_have_text(pinned)
     lines.last.click()
-    for name in ("Journal", "Team 4 (team4)"):
+    for name in ("Journal, private,", "Team 4 (team4)"):
         pin(name).click()
         expect(pin(name)).to_have_attribute("aria-checked", "false")
     expect(lines).to_have_text(before)

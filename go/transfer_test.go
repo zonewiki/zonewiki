@@ -66,7 +66,7 @@ func TestImportedWatchKeepsTheEditorChosen(t *testing.T) {
 // of pins alone too.
 func TestImportedWatchKeepsThePins(t *testing.T) {
 	t.Parallel()
-	got := importedWatch([]byte(`{"watch": {}, "pins": ["dev", "~/alice/journal", "dev", "../x", "a/", "", "a\\b"]}`))
+	got := importedWatch([]byte(`{"watch": {}, "pins": ["dev", "~/alice/journal", "dev", "../x", "a/", "a/b/c", "", "a\\b"]}`))
 	var w shared.Watched
 	if err := json.Unmarshal([]byte(got), &w); err != nil || !slices.Equal(w.Pins, []string{"dev", "~/alice/journal"}) {
 		t.Errorf("%q: %v", got, err)

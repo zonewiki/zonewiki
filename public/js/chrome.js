@@ -509,16 +509,18 @@ document.querySelectorAll('.spaces-menu').forEach(menu => {
 // the sidebar (POST /api/pin-space). The answer is the section's lines as the
 // server draws them, which take the place of those there. The presses go one
 // after another, so the last answer has them all, and each turns what the
-// button says once the ones before it are answered.
+// button says once the ones before it are answered; one without an answer in
+// 20 seconds holds up no more. An answer without the lines isn't the route's
+// (a proxy's sign-in page): not saved.
 let pinning = Promise.resolve();
 async function pinSpace(btn) {
   const pin = btn.getAttribute('aria-checked') !== 'true';
   const body = new URLSearchParams({ space: btn.dataset.space, pin: pin ? '1' : '0', at: location.pathname });
   let why = '';
   try {
-    const res = await sendWrite('/api/pin-space', { body });
-    if (res.ok) {
-      const drawn = new DOMParser().parseFromString(await res.text(), 'text/html');
+    const res = await sendWrite('/api/pin-space', { body, signal: AbortSignal.timeout(20000) });
+    const drawn = res.ok && new DOMParser().parseFromString(await res.clone().text(), 'text/html');
+    if (drawn && drawn.querySelector('.nav-spaces')) {
       btn.setAttribute('aria-checked', String(pin));
       for (const part of ['.nav-spaces[data-of="private"]', '.nav-sep', '.nav-spaces[data-of="spaces"]']) {
         const was = document.querySelector(`.nav-section[data-section="spaces"] > ${part}`), now = drawn.querySelector(part);

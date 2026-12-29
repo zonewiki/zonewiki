@@ -27,19 +27,20 @@
 
 {{- /* One such menu, of a line (of), a line between its two halves; all: it
     ends with the list of them all; pins: each has a button that pins it to the
-    sidebar, beside its link (js/chrome.js). */}}
+    sidebar, beside its link (js/chrome.js), a private one's named so: a made
+    space can have its name and title. */}}
 {{define "space_menu" -}}
 <div class="spaces-menu-backdrop module-menu-backdrop" data-module="{{.of}}" hidden></div><div class="spaces-menu module-menu page-menu" data-module="{{.of}}" role="menu" aria-label="{{.menu.Label}}" hidden>
 {{- if .menu.Find}}<input type="search" class="spaces-menu-filter" placeholder="Find a space…" aria-label="Find a space" autocomplete="off" spellcheck="false">{{end -}}
-{{- range .menu.Private}}{{if $.pins}}<span class="spaces-menu-row" role="none">{{end}}<a href="{{.Value}}" role="menuitem">{{template "sign_private"}} {{.Label}}</a>{{if $.pins}}{{template "space_pin" .}}</span>{{end}}{{end -}}
+{{- range .menu.Private}}{{if $.pins}}<span class="spaces-menu-row" role="none">{{end}}<a href="{{.Value}}" role="menuitem">{{template "sign_private"}} {{.Label}}</a>{{if $.pins}}{{template "space_pin" (dict "space" . "private" true)}}</span>{{end}}{{end -}}
 {{- if and .menu.Private .menu.Made}}<hr class="task-menu-sep">{{end -}}
-{{- range .menu.Made}}{{if $.pins}}<span class="spaces-menu-row" role="none">{{end}}<a href="{{.Value}}" role="menuitem">{{template "sign_people"}} {{.Label}}</a>{{if $.pins}}{{template "space_pin" .}}</span>{{end}}{{end -}}
+{{- range .menu.Made}}{{if $.pins}}<span class="spaces-menu-row" role="none">{{end}}<a href="{{.Value}}" role="menuitem">{{template "sign_people"}} {{.Label}}</a>{{if $.pins}}{{template "space_pin" (dict "space" .)}}</span>{{end}}{{end -}}
 {{- if .all}}<a href="/spaces" role="menuitem" class="spaces-menu-all">All your spaces</a>{{end -}}
 </div>
 {{- end}}
 
 {{define "space_pin" -}}
-<button type="button" class="spaces-menu-pin" role="menuitemcheckbox" aria-checked="{{.Pinned}}" data-space="{{.Key}}" aria-label="Pin {{.Label}} to the sidebar" title="Pin to the sidebar">{{template "icon_pin"}}</button>
+<button type="button" class="spaces-menu-pin" role="menuitemcheckbox" aria-checked="{{.space.Pinned}}" data-space="{{.space.Key}}" aria-label="Pin {{.space.Label}}{{if .private}}, private,{{end}} to the sidebar" title="Pin to the sidebar">{{template "icon_pin"}}</button>
 {{- end}}
 
 {{- /* The user menu, in every wiki. In groups, as a task's ⋯

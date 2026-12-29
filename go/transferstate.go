@@ -230,7 +230,7 @@ func importedWatch(raw []byte) string {
 func importedPins(pins []string) []string {
 	var out []string
 	for _, pin := range pins {
-		if watchKeyOK(pin) && !strings.HasSuffix(pin, "/") && !slices.Contains(out, pin) && len(out) < importedWatches {
+		if place.IsStoreKey(pin) && !slices.Contains(out, pin) && len(out) < importedWatches {
 			out = append(out, pin)
 		}
 	}
