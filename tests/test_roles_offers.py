@@ -42,9 +42,11 @@ def test_a_new_page_is_offered_where_she_writes(client, wiki):
 
 
 def test_an_import_is_offered_where_she_writes(client, wiki):
-    form = client.get("/import", headers=HOST, query_string={"for": "group:dev"}).get_data(as_text=True)
+    form = client.get("/import", headers=HOST).get_data(as_text=True)
     assert options(form, "import-for") == ["group:ops", "private"]
-    assert "selected" not in form.split('id="import-for"', 1)[1].split("</select>", 1)[0]
+    for path in ("/import", "/new"):  # asked for in a space she only reads: refused, never open with another
+        assert client.get(path, headers=HOST, query_string={"for": "group:dev"}).status_code == 403, path
+    assert client.get("/new", headers=HOST, query_string={"in": layout.space("dev")}).status_code == 403
 
 
 def test_a_list_is_made_and_moved_where_she_writes(client, wiki):

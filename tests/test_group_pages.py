@@ -1117,8 +1117,8 @@ def test_a_groups_space_has_no_new_page_button(client, wiki):
     assert "/new?" not in home.get_data(as_text=True) and ">New page<" not in home.get_data(as_text=True)
     form = client.get("/new?for=group:dev", headers=HOST).get_data(as_text=True)
     assert '<option value="group:dev" selected>' in form
-    for other in ("group:ops", "group:nosuch", "nonsense"):       # not her group: For starts at everyone
-        assert " selected>" not in client.get(f"/new?for={other}", headers=HOST).get_data(as_text=True)
+    for other in ("group:ops", "group:nosuch", "nonsense"):       # not her group: refused, never the form with another
+        assert client.get(f"/new?for={other}", headers=HOST).status_code == 400
     assert '<option value="private" selected>' in client.get("/new?for=private", headers=HOST).get_data(as_text=True)
     groups = client.get("/groups", headers=HOST).get_data(as_text=True)
     assert "/new?" not in groups and "newlist_for" not in groups

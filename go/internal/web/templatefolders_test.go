@@ -27,13 +27,13 @@ func TestTemplateFolderHintsNameTheFolders(t *testing.T) {
 		data viewData
 		want []string
 	}{
-		{"import.html", &importView{Folders: folders, Main: true, Groups: []string{"dev"}, PrivateSpaces: []people.Space{{Name: "journal", Title: "Journal"}}},
+		{"import.html", &importView{formSpaces: formSpaces{Folders: folders, Main: true, Groups: []string{"dev"}, PrivateSpaces: []people.Space{{Name: "journal", Title: "Journal"}}}},
 			[]string{"its members see the pages (dev/)", "your private pages (~/alice/home/)", "only you (~/alice/journal/)"}},
-		{"import.html", &importView{Folders: folders, Main: true},
+		{"import.html", &importView{formSpaces: formSpaces{Folders: folders, Main: true}},
 			[]string{"only you see them (in ~/alice/home/)"}},
-		{"new.html", &newPageView{Folders: folders, Main: true, Groups: []string{"dev"}},
+		{"new.html", &newPageView{formSpaces: formSpaces{Folders: folders, Main: true, Groups: []string{"dev"}}},
 			[]string{"its members see it (in dev/)", "Only you (in ~/alice/home/)"}},
-		{"new.html", &newPageView{Folders: folders, Main: true},
+		{"new.html", &newPageView{formSpaces: formSpaces{Folders: folders, Main: true}},
 			[]string{"only you see it (in ~/alice/home/)"}},
 		{"users.html", &usersView{Users: []userRow{{Name: "bob", Private: true, PrivateFolder: "~/bob/home"}}, Stray: []string{"~/gone"}},
 			[]string{"in <code>~/bob/home/</code>, seen by no one", "<code>~/gone</code>. Add the user of that name"}},
@@ -108,7 +108,7 @@ func TestTheNewAndImportPagesNameWhereThePagesLand(t *testing.T) {
 		path string
 		want []string // the choices that name a folder
 	}{
-		{"/new", []string{"group:dev", "private"}},
+		{"/new", []string{"group:dev", "private", "private:journal"}},
 		{"/import", []string{"group:dev", "private", "private:journal"}},
 	} {
 		var got []string

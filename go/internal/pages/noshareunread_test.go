@@ -4,12 +4,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 )
 
@@ -53,6 +55,43 @@ func TestSharingModeHidesAPageItCantRead(t *testing.T) {
 			}
 		})
 	}
+}
+
+// FolderFound finds a folder by a page rq finds in it, by its exact name in
+// its own space. Of a place whose file, or a folder in it, can't be read it
+// gives an error where it finds nothing, and none in sharing mode, which hides
+// such a folder as one that isn't there.
+func TestFolderFoundTellsWhatCantBeToldFromNoFolder(t *testing.T) {
+	t.Parallel()
+	cn := testPages(t, map[string]string{"main/alone/x": "# X\n", "main/kept/x": "---\ntags: noshare\n---\n# X\n", "main/shut/x": "# X\n", "dev/f/x": "# X\n"})
+	accesstest.Groups(t, cn.Access, nil, "alice:dev", "bob")
+	check := func(when string, cases ...[3]string) {
+		t.Helper()
+		for _, c := range cases {
+			user, sharing := strings.CutSuffix(c[0], ", sharing")
+			found, err := cn.FolderFound(&shared.Req{User: access.AsUser(user), Sharing: sharing}, c[1])
+			got := "none"
+			if err != nil {
+				got = "error"
+			} else if found {
+				got = "found"
+			}
+			if got != c[2] || found && err != nil {
+				t.Errorf("%s, %s, %q: %s (found %v, %v), want %s", when, c[0], c[1], got, found, err, c[2])
+			}
+		}
+	}
+	check("all read", [3]string{"alice", "main/alone", "found"}, [3]string{"alice", "dev", "found"}, [3]string{"bob", "dev", "none"}, [3]string{"alice", "main/nosuch", "none"}, [3]string{"alice", "main/alon", "none"},
+		[3]string{"alice", "main/alone/", "none"}, [3]string{"alice", "Dev", "none"}, [3]string{"alice", "", "none"}, [3]string{"alice", "main/kept", "found"}, [3]string{"alice, sharing", "main/kept", "none"})
+	modetest.Unreadable(t, filepath.Join(cn.Cfg.Data, "main", "shut"))
+	check("a folder shut", [3]string{"alice", "main/alone", "found"}, [3]string{"alice", "main/shut", "error"}, [3]string{"alice", "main/nosuch", "error"},
+		[3]string{"alice, sharing", "main/shut", "none"}, [3]string{"alice", "nosuch", "none"}, [3]string{"alice", "dev/nosuch", "none"})
+	if err := os.WriteFile(cn.StatePath(people.SpaceFilesDir, "dev"), []byte("title = \"broken\n[\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cn.Access.TakeSpacesNow()
+	check("dev's file broken", [3]string{"alice", "dev/f", "error"}, [3]string{"bob", "dev/f", "error"}, [3]string{"bob", "nosuch", "error"},
+		[3]string{"alice, sharing", "dev/f", "none"}, [3]string{"alice", "main/alone", "found"})
 }
 
 // A page with no file (deleted, as Changes still names it) keeps the

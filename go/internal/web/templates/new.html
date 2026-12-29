@@ -9,8 +9,8 @@
   {{- /* From a folder's New page here: the folder decides where it is kept. */}}
   <input type="hidden" name="in" value="{{.In}}">
   <p class="new-page-in">In {{.In}}/</p>
-  {{- else if and .Shell.User (or .Groups (and (not .Main) (not .Shell.Viewer)))}}
-  {{- /* In a group: who the page is for is where it is kept, among the spaces the user writes in. */}}
+  {{- else if and .Shell.User (or .Groups .PrivateSpaces (and (not .Main) (not .Shell.Viewer)))}}
+  {{- /* In a group or with a private space: who the page is for is where it is kept, among the spaces the user writes in. */}}
   <label for="page-for">For</label>
   <select id="page-for" name="for">
     {{- if .Main}}
@@ -20,6 +20,9 @@
     <option value="group:{{.}}"{{if eq $.For (print "group:" .)}} selected{{end}}>{{index $.Shell.SpaceLabels .}}: its members see it (in {{$.Folders.Space .}}/)</option>
     {{- end}}
     <option value="private"{{if eq .For "private"}} selected{{end}}>Only you (in {{.Folders.Own}}/)</option>
+    {{- range .PrivateSpaces}}
+    <option value="private:{{.Name}}"{{if eq $.For (print "private:" .Name)}} selected{{end}}>🔒 {{.Title}}: only you (in {{$.Folders.PrivateSpace .Name}}/)</option>
+    {{- end}}
   </select>
   {{- else}}
   {{- with .Shell.User}}

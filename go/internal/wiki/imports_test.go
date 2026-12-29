@@ -9,6 +9,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/plaintest"
 )
@@ -112,7 +113,10 @@ func TestSweepImportsKeepsAnUnreadableImportForItsHour(t *testing.T) {
 func TestImportIntoAPrivateSpace(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, nil)
-	withUsers(t, wk, "alice", "bob")
+	withUsers(t, wk, "alice", "bob", "carol")
+	wk.Store.Settings().Users["carol"].Role = people.RoleViewer
+	writeSpace(t, wk, "seen", "members = alice:reads, bob:owns\n")
+	writeSpace(t, wk, "~carol/journal", "title = Journal\n")
 	p := wk.Access.StatePath(people.SpaceFilesDir, "~alice/journal")
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
@@ -164,10 +168,28 @@ func TestImportIntoAPrivateSpace(t *testing.T) {
 		{bob, "private:journal", "", "", true},
 		{alice, "private:diary", "", "", true},
 		{alice, "group:dev", "", "", true},
+		{bob, "group:seen", "", "group:seen", false},
+		{alice, "group:seen", "", "", true},                       // she only reads it
+		{access.AsUser("carol"), "private:journal", "", "", true}, // a viewer, of her own
 	} {
 		got, err := wk.ImportSpace(c.user, c.who, c.private)
 		if got != c.want || (err != nil) != c.refused {
 			t.Errorf("%s, for=%q private=%q: %q, %v; want %q, refused %v", c.user.Name, c.who, c.private, got, err, c.want, c.refused)
+		}
+	}
+	// Her space's file no longer one: that nothing was written, the same for a
+	// space that isn't there, never that it is gone; bob is told as before.
+	if err := os.WriteFile(p, []byte("title = \"broken\n[\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.Access.TakeSpacesNow()
+	for _, c := range []struct {
+		user   access.Asker
+		who    string
+		untold bool
+	}{{alice, "private:journal", true}, {alice, "group:none", true}, {alice, "x", false}, {bob, "private:journal", false}} {
+		if got, err := wk.ImportSpace(c.user, c.who, ""); got != "" || err == nil || pagefiles.NothingChanged(err) != c.untold {
+			t.Errorf("a file broken, %s, for=%q: %q, %v; want untold %v", c.user.Name, c.who, got, err, c.untold)
 		}
 	}
 }

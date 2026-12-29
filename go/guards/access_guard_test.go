@@ -955,10 +955,9 @@ func TestMembershipIsAskedInOnePlace(t *testing.T) {
 		"internal/access/users.go ManagesGroup":        1, // who may say who is in a group: its owners and the admins
 	}
 	names := map[string]int{
-		"internal/web/importsweb.go Server.showImport":        1, // Import pages' form: the spaces it offers, those written in
 		"internal/web/oauth.go Server.reachableSpaces":        1, // the spaces a connection can be given: a grant keeps their names
 		"internal/web/listsweb.go Server.newListPlaces":       1, // New list…'s For: the spaces a list may be made in
-		"internal/web/routes.go Server.pageRoutes":            1, // New page's form: the spaces it offers, those written in
+		"internal/web/pagemenuweb.go Server.formSpacesAt":     1, // New page's and Import pages' forms: the spaces they offer, those written in
 		"internal/web/taskspageweb.go Server.tasksPageViewOf": 1, // a list's Who sees it… and Make shared…: the spaces written in
 		"internal/news/tell.go Tellables":                     1, // Tell…'s menu names the groups
 		"internal/web/views.go Server.page":                   1, // every page's layout: search's Where menu

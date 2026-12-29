@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -235,15 +236,39 @@ func (wk *Wiki) SpaceImport(rq *shared.Req, slug string) string {
 	return "/import?for=" + url.QueryEscape(who)
 }
 
-// ImportSpace: ImportFor of an upload's Space, refused (msgImportSpaceGone)
-// where the form named one the user can't choose (a private space gone
-// since the form, a group left, another's): never read as the main space.
-func (wk *Wiki) ImportSpace(user access.Asker, who, private string) (string, error) {
-	got := wk.ImportFor(user, who, private)
-	if got == "" && (who != "" || private == "1") {
-		return "", refusal.Refuse(msgImportSpaceGone)
-	}
-	return got, nil
+// ImportSpace: ImportFor of the Space an upload, a new page's form or the
+// address of either names, refused where the user can't choose it
+// (msgImportSpaceGone: a private space gone since the form, a group left,
+// another's) or only reads it (a viewer their private space): never read as
+// the main space. Where a file that may say the space is theirs can't be
+// read, the error of nothing written (PlacesTold, the same whichever space is
+// named).
+func (wk *Wiki) ImportSpace(user access.Asker, who, private string) (got string, err error) {
+	wk.Access.UnderOneSet(user, func(*people.Settings) {
+		got, err = wk.ImportFor(user, who, private), nil
+		if group, _, ok := wk.Access.GroupOffered(user, got); ok {
+			if p, _ := wk.Access.GroupPlace(group); !wk.Access.Writes(p, user) {
+				got, err = "", refusal.RefuseSaid(refusal.RefusedReadOnly, wk.Access.WriteRefused(user, p))
+			}
+			return
+		}
+		if space, ok := strings.CutPrefix(got, ImportForPrivate); ok {
+			if home := wk.Access.PrivateSpaceHome(user, space); !wk.Access.CanWrite(user, home) {
+				got, err = "", refusal.RefuseSaid(refusal.RefusedReadOnly, wk.Access.WriteRefused(user, wk.Access.PlaceOf(home)))
+			}
+			return
+		}
+		if got != "" || who == "" && private != "1" {
+			return
+		}
+		err = refusal.Refuse(msgImportSpaceGone)
+		if strings.Contains(who, ":") && access.NewFromRE.MatchString(who) {
+			if untold := wk.Access.PlacesTold(user); untold != nil {
+				err = pagefiles.NothingWritten("the space couldn't be told", untold)
+			}
+		}
+	})
+	return got, err
 }
 
 // ImportForPrivate starts the Space of a private space of the user's

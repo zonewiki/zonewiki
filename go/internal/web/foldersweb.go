@@ -69,7 +69,8 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 	byEdit := r.URL.Query().Get("sort") == "edited"
 	list, ok := sv.wk.Pages.ListFolder(rq, folder, wiki.FolderAsk{ByEdit: byEdit})
 	if !ok {
-		sv.folderNotThere(w, r, rq, folder)
+		_, err := sv.wk.Pages.FolderFound(rq, folder)
+		sv.folderNotThere(w, r, err)
 		return
 	}
 	sv.rememberSpace(w, r, rq.Who(), sv.wk.Access.PlaceIn(folder)) // the place of what is in it, as PlaceAt asks
@@ -113,12 +114,11 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 	sv.page(w, rq, http.StatusOK, "folder.html", title, shell{}, v)
 }
 
-// folderNotThere answers the view of a folder its asker finds nothing in:
-// where what they see there couldn't all be listed, an error (not in
-// sharing mode, which would tell of a folder it hides); else 404.
-func (sv *Server) folderNotThere(w http.ResponseWriter, r *http.Request, rq *shared.Req, folder string) {
-	if _, err := sv.wk.Access.SeenPagesStrict(rq.Who(), folder); err != nil && !rq.Sharing {
-		serverError(w, r, err)
+// folderNotThere answers a folder its asker finds nothing in, err
+// FolderFound's: that a part couldn't be read where there is one, else 404.
+func (sv *Server) folderNotThere(w http.ResponseWriter, r *http.Request, err error) {
+	if err != nil {
+		partUnread(w, r, err, "")
 		return
 	}
 	sv.noSuchPage(w, r)
@@ -157,19 +157,6 @@ func (sv *Server) folderCrumbs(rq *shared.Req, dir string) []access.Crumb {
 			Href: folderURL(strings.Join(parts[:i+1], "/")), Folder: true})
 	}
 	return crumbs
-}
-
-// newPageFolder: the folder ?in= names on /new, where the asker may make a
-// page in it and finds it (ListFolder); "" for any other, which the form
-// then doesn't name.
-func (sv *Server) newPageFolder(rq *shared.Req, in string) string {
-	if in == "" || place.Slug(in) != in || path.Clean(in) != in || !sv.wk.Access.MayMakePageIn(rq.User, in) {
-		return ""
-	}
-	if _, ok := sv.wk.Pages.ListFolder(rq, in, wiki.FolderAsk{}); !ok {
-		return ""
-	}
-	return in
 }
 
 // folderMoveAsk: the folder view's Move folder… for folder, nil where it

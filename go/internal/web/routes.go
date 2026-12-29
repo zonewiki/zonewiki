@@ -9,8 +9,6 @@ package web
 import (
 	"html/template"
 	"net/http"
-	"slices"
-	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
@@ -33,21 +31,7 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/page-hash/{slug...}", sv.apiPageHash) // a POST: it notes who edits, behind the Origin check
 	mux.HandleFunc("POST /api/editor-choice", sv.editorChoiceRoute)
 	mux.HandleFunc("POST /api/pin-space", sv.pinSpaceRoute)
-	mux.HandleFunc("GET /new", func(w http.ResponseWriter, r *http.Request) {
-		// The spaces the page can go into: those the user writes in (a
-		// viewer makes no page).
-		main, groups := sv.wk.Access.SpacesWritten(userOf(r))
-		// for: where the page starts (for=private, for=group:<name>).
-		who := r.URL.Query().Get("for")
-		if g, ok := strings.CutPrefix(who, "group:"); who != "private" && !(ok && slices.Contains(groups, g)) {
-			who = ""
-		}
-		// in: the folder the folder view's New page here makes it in.
-		rq := sv.newReq(r)
-		sv.page(w, rq, http.StatusOK, "new.html", "New Page", shell{}, &newPageView{Main: main, Groups: groups, For: who,
-			Folders: wikiFolders{rq.User.Name},
-			In:      sv.newPageFolder(rq, r.URL.Query().Get("in"))})
-	})
+	mux.HandleFunc("GET /new", sv.newPageForm)
 	mux.HandleFunc("POST /new", sv.writesPages(sv.createPage))
 	mux.HandleFunc("POST /relink", sv.writesPages(sv.relink))
 	mux.HandleFunc("POST /rename/{slug...}", sv.writesPages(sv.renamePage))

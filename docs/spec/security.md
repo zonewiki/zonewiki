@@ -442,6 +442,7 @@ What decides on the whole of a folder takes a skipped entry as an error.
 | Door | Where something can't be read |
 |---|---|
 | A page's view, preview, editor, history, versions and changes, a tick, a home, Append to page, the tools | An error; no empty editor, no home made anew, no new page over it (`write_page`) |
+| The forms New page and Import, asked for in a space or folder, and a folder's view | While a space's file that may say a place is the asker's can't be read: an error, the same for that place and one that isn't there, never the form with another; their POST says that nothing was changed. In a space they see that can't be listed: an error for any folder not found there. A folder in sharing mode: always "No such page" |
 | In a view: Links to, paste hint, breadcrumb, last change; the example pages offered | Shows less |
 | A create, a restore, a rename onto the name, a commit of uncommitted text | Stops before anything is written, with the error to who may write there |
 | Any write of a page whose folder is a file | "a file is where a folder on its way would be" to who may write there; to anyone else the answer of any place they can't write |

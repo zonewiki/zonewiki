@@ -17,6 +17,8 @@ import (
 // He is offered dev to move main/m to in a store that keeps the wiki whole
 // (a damaged row says nothing of who writes there), not on git, where
 // dev's folder is shut.
+// The New page form asked for in dev is refused to him where dev's pages can't
+// be told, never offered for the main space, and to alice as in a space that isn't there.
 // Which lists there are rests on dev's lists, not its pages: a name no
 // list has is an error for bob while those can't be read.
 func TestPagesOpenPastAnUnlistedSpaceOnSQLiteToo(t *testing.T) {
@@ -48,12 +50,20 @@ func TestPagesOpenPastAnUnlistedSpaceOnSQLiteToo(t *testing.T) {
 		{pages, "bob", "/api/pages", http.StatusInternalServerError, ""},
 		{pages, "bob", "/api/pages-list", http.StatusInternalServerError, ""},
 		{pages, "bob", "/folder/main", http.StatusOK, "Linking"},
+		{pages, "alice", "/new?in=dev", http.StatusNotFound, "No such page"},
+		{pages, "bob", "/new?in=main", http.StatusOK, `name="in" value="main"`},
+		{pages, "bob", "/new?in=dev/nosuch", http.StatusInternalServerError, "couldn't be read"},
 	} {
 		w := team15aGet(t, c.wk, c.who, c.target)
 		names := func(s string) bool { return strings.Contains(w.Body.String(), s) }
 		if w.Code != c.code || !names(c.has) || names("dev/a") || names("dev/b") || c.who == "alice" && names("dev/") {
 			t.Errorf("%s, %s: %d %.300s; want %d with %q", c.who, c.target, w.Code, w.Body.String(), c.code, c.has)
 		}
+	}
+	// In dev the form stays where dev/a is still listed, before the damaged row.
+	form := team15aGet(t, pages, "bob", "/new?in=dev")
+	if in := strings.Contains(form.Body.String(), `name="in" value="dev"`); in != storetest.KeptWhole() || !in && form.Code != http.StatusInternalServerError {
+		t.Errorf("bob's new page in dev: %d, in dev %v", form.Code, in)
 	}
 	if offered := strings.Contains(team15aGet(t, pages, "bob", "/page/main/m").Body.String(), "dev/m"); offered != storetest.KeptWhole() {
 		t.Errorf("bob is offered dev for main/m: %v", offered)

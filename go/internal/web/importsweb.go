@@ -22,7 +22,6 @@ import (
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdimport"
-	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
@@ -38,12 +37,8 @@ func (sv *Server) importRoutes(mux *http.ServeMux) {
 // importView: /import (import.html): the form, or an upload's report.
 type importView struct {
 	view
-	Main           bool           // the user writes in the main space
-	Groups         []string       // the spaces the user writes in, whose folders the pages can go into
-	PrivateSpaces  []people.Space // the user's private spaces besides the personal one (Access.PrivateSpaces)
-	Folders        wikiFolders    // how the choices name those folders
-	For            string         // what Space says: "", "private", "private:<space>", "group:<name>"
-	Folder         string         // the folder typed
+	formSpaces            // the form's Space
+	Folder         string // the folder typed
 	Error          string
 	MaxUpload      string // upload-max, for the form's hint
 	MaxUploadBytes int64  // upload-max, for the check in the browser (js/importform.js)
@@ -67,13 +62,9 @@ type importSection struct {
 	HTML  template.HTML
 }
 
-// showImport renders /import: v's form or report, its error with status.
+// showImport renders /import: v's form (its spaces formSpacesAt's) or
+// report, its error with status.
 func (sv *Server) showImport(w http.ResponseWriter, rq *shared.Req, status int, v *importView) {
-	if v.Report == nil {
-		v.Main, v.Groups = sv.wk.Access.SpacesWritten(rq.User)
-		v.PrivateSpaces = sv.wk.Access.PrivateSpaces(rq.User)
-		v.Folders = wikiFolders{rq.User.Name}
-	}
 	max := sv.wk.Store.Settings().UploadLimit()
 	v.MaxUpload, v.MaxUploadBytes = store.FormatSize(max), max
 	v.TooLarge = zipTooLarge(max).Error()
@@ -94,12 +85,14 @@ func (sv *Server) importFailed(w http.ResponseWriter, r *http.Request, v *import
 		return
 	}
 	v.Error = pe.Text()
+	v.formSpaces, _ = sv.formSpacesAt(r, v.For)
 	sv.showImport(w, sv.newReq(r), refusalStatus(pe.Kind), v)
 }
 
 // importForm: GET /import, the form (Import pages in the search list);
 // with id, the report of the user's waiting import, where the upload
-// leads (another's, or one gone, 404 as Import's).
+// leads (another's, or one gone, 404 as Import's). A Space the address names
+// that the form can't offer is refused, never the form with another.
 func (sv *Server) importForm(w http.ResponseWriter, r *http.Request) {
 	sv.wk.SweepImports()
 	user := userOf(r)
@@ -118,7 +111,17 @@ func (sv *Server) importForm(w http.ResponseWriter, r *http.Request) {
 		sv.showImport(w, sv.newReq(r), http.StatusOK, &importView{Report: sv.reportOf(sv.newReq(r), wi)})
 		return
 	}
-	sv.showImport(w, sv.newReq(r), http.StatusOK, &importView{For: sv.wk.ImportFor(user, q.Get("for"), q.Get("private"))})
+	who, err := sv.wk.ImportSpace(user, q.Get("for"), q.Get("private"))
+	if err != nil {
+		spaceNotOffered(w, r, err)
+		return
+	}
+	spaces, offered := sv.formSpacesAt(r, who)
+	if who != "" && !offered {
+		partUnread(w, r, errSpaceWent, "")
+		return
+	}
+	sv.showImport(w, sv.newReq(r), http.StatusOK, &importView{formSpaces: spaces})
 }
 
 // importUpload: POST /import, the zip and where its pages go: unpacked
@@ -389,7 +392,7 @@ func (sv *Server) importApply(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 		delete(sv.wk.ImportsMu.Busy, id)
 		sv.wk.ImportsMu.Unlock()
 	}()
-	v := &importView{For: "", Folder: wi.Folder}
+	v := &importView{Folder: wi.Folder}
 	opts, err := sv.wk.Pages.ImportOptions(user, wi.Folder)
 	if err != nil {
 		sv.importFailed(w, r, v, err)

@@ -7,10 +7,12 @@ package pages
 import (
 	"context"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 )
@@ -52,6 +54,38 @@ func (pg *Pages) ListFolder(rq *shared.Req, folder string, ask pagefiles.FolderA
 	sort.Slice(out.Folders, func(i, j int) bool { return out.Folders[i].Name < out.Folders[j].Name })
 	pagefiles.SortFolderPages(out.Pages, place.IndexOf(folder), ask.ByEdit)
 	return out, len(out.Pages)+len(out.Folders) > 0
+}
+
+// FolderFound: rq finds a page in folder or below, as ListFolder does, asked
+// by whatever opens a folder or makes a page in one. Where it finds none, the
+// error of what may hide one: a file that may say the folder's place is
+// theirs can't be read (PlacesTold, the same whichever folder is named), or
+// the place, which they see, can't all be listed (SeenPagesStrict). In sharing
+// mode never an error, which would tell of a folder it hides: such a folder
+// is one that isn't there.
+func (pg *Pages) FolderFound(rq *shared.Req, folder string) (bool, error) {
+	space, user := pg.PlaceIn(folder), rq.Who()
+	finds := func(files []pagefiles.PageFile) bool {
+		return slices.ContainsFunc(files, func(p pagefiles.PageFile) bool {
+			return strings.HasPrefix(p.Slug, folder+"/") && space.Lists(pg.PlaceOf(p.Slug)) && !pg.HiddenPage(rq, p.Slug)
+		})
+	}
+	var seen bool
+	var untold error
+	pg.UnderOneSet(user, func(*people.Settings) { seen, untold = pg.Sees(space, user), pg.PlacesTold(user) })
+	if seen {
+		if finds(rq.PageFiles(pg.Shared)) {
+			return true, nil
+		}
+		var files []pagefiles.PageFile
+		if files, untold = pg.SeenPagesStrict(user, folder); finds(files) {
+			return true, nil
+		}
+	}
+	if rq.Sharing {
+		return false, nil
+	}
+	return false, untold
 }
 
 // FoundFolder: the deepest of the folder dir and the folders it is in

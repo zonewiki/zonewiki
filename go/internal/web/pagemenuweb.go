@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -31,11 +32,79 @@ import (
 // new page can be made in.
 type newPageView struct {
 	view
-	Main    bool // the user writes in the main space
-	Groups  []string
-	Folders wikiFolders // how the choices name their folders
-	For     string      // what For starts at: "", "private", "group:<name>"
-	In      string      // the folder it is made in (newPageFolder), which then decides its space; "" none
+	formSpaces
+	In string // the folder it is made in (FolderFound), which then decides its space; "" none
+}
+
+// formSpaces: the spaces the forms New page (For) and Import (Space) offer,
+// and the one chosen (formSpacesAt).
+type formSpaces struct {
+	Main          bool           // the user writes in the main space
+	Groups        []string       // the made spaces the user writes in
+	PrivateSpaces []people.Space // the user's private spaces besides the personal one; none a viewer's, who writes in none
+	Folders       wikiFolders    // how the choices name their folders
+	For           string         // the one chosen: "" (the main space), "private", "private:<space>", "group:<name>"
+}
+
+// formSpacesAt: the spaces a form offers r's user, who the one chosen.
+// offered: who is among them, judged by the very lists the form shows. One
+// that isn't (its space's file broke since ImportSpace took it) would leave
+// the form with its first choice, the main space.
+func (sv *Server) formSpacesAt(r *http.Request, who string) (f formSpaces, offered bool) {
+	user := userOf(r)
+	f = formSpaces{Folders: wikiFolders{user.Name}, For: who}
+	f.Main, f.Groups = sv.wk.Access.SpacesWritten(user)
+	f.PrivateSpaces = slices.DeleteFunc(sv.wk.Access.PrivateSpaces(user), func(s people.Space) bool {
+		return !sv.wk.Access.CanWrite(user, sv.wk.Access.PrivateSpaceHome(user, s.Name))
+	})
+	group, made := strings.CutPrefix(who, "group:")
+	return f, who == "" && f.Main || who == "private" || made && slices.Contains(f.Groups, group) ||
+		slices.ContainsFunc(f.PrivateSpaces, func(s people.Space) bool { return who == wiki.ImportForPrivate+s.Name })
+}
+
+// errSpaceWent: the space a form was asked for in went as the form was made.
+var errSpaceWent = errors.New("the space asked for went while the form was made")
+
+// newPageForm: GET /new, with the spaces the page can go into: those the
+// user writes in (a viewer makes no page). It opens with the folder or the
+// space asked for (in=, the folder view's New page here, which decides alone;
+// for= or private=1), or is refused: never with another.
+func (sv *Server) newPageForm(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	rq, in, who := sv.newReq(r), q.Get("in"), ""
+	if in != "" {
+		if found, err := sv.wk.Pages.FolderFound(rq, in); !found {
+			sv.folderNotThere(w, r, err)
+			return
+		}
+		if !sv.wk.Access.MayMakePageIn(rq.User, in) {
+			http.Error(w, sv.wk.Access.WriteRefused(rq.User, sv.wk.Access.PlaceIn(in)).String(), http.StatusForbidden)
+			return
+		}
+	} else {
+		var err error
+		if who, err = sv.wk.ImportSpace(rq.User, q.Get("for"), q.Get("private")); err != nil {
+			spaceNotOffered(w, r, err)
+			return
+		}
+	}
+	spaces, offered := sv.formSpacesAt(r, who)
+	if who != "" && !offered {
+		partUnread(w, r, errSpaceWent, "")
+		return
+	}
+	sv.page(w, rq, http.StatusOK, "new.html", "New Page", shell{}, &newPageView{formSpaces: spaces, In: in})
+}
+
+// spaceNotOffered answers the New page form or Import asked for in a space it
+// can't offer (ImportSpace's err): the refusal's words, or that a part
+// couldn't be read.
+func spaceNotOffered(w http.ResponseWriter, r *http.Request, err error) {
+	if pe, ok := refusal.RefusalOf(err); ok {
+		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
+		return
+	}
+	partUnread(w, r, err, "")
 }
 
 // createPage: /new, the form for a new page's name (pages are made from
@@ -54,7 +123,7 @@ func (sv *Server) createPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 			http.Error(w, pe.Text(), refusalStatus(pe.Kind)) // its words: which Space to choose
 			return
 		}
-		serverError(w, r, err)
+		writeFailed(w, r, err)
 		return
 	}
 	if slug == "" {
@@ -72,7 +141,8 @@ func (sv *Server) createPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 }
 
 // newPageAsked: the slug /new's form names by the name raw typed there:
-// in the folder in=, New page here's (the write asks who may write there),
+// in the folder in=, New page here's (the write asks who may write there; an
+// error of nothing written where the folder can't be told: FolderFound),
 // else in the space chosen (newPageIn); "" for a name of no page.
 func (sv *Server) newPageAsked(r *http.Request, raw string) (string, error) {
 	slug := sv.typedSlug(raw)
@@ -80,6 +150,9 @@ func (sv *Server) newPageAsked(r *http.Request, raw string) (string, error) {
 		return "", nil
 	}
 	if in := r.PostFormValue("in"); in != "" {
+		if _, err := sv.wk.Pages.FolderFound(sv.newReq(r), in); err != nil {
+			return "", pagefiles.NothingWritten("the folder couldn't be told", err)
+		}
 		return place.Slug(in + "/" + raw), nil
 	}
 	return sv.newPageIn(userOf(r), slug, r.PostFormValue("for"), r.PostFormValue("private") == "1")
