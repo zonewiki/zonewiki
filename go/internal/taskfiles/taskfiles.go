@@ -149,6 +149,10 @@ type Store struct {
 	// back, imported or moved, and every other of those files. nil: no one
 	// is told.
 	Filed func(ids map[string]bool)
+	// Replaces: the tasks a write changes or takes out of an owner's files
+	// (Replaced), told once its landing answered (settle), whatever wrote
+	// them and also where it was refused. nil: no one is told.
+	Replaces func(tasks []Replaced)
 	// StoreOf: the store owner's task folder lies in (its key), where a
 	// landing of owner's files goes; an error where that can't be told
 	// (owner's place is no store's, or its store can't be opened). nil:
@@ -275,6 +279,30 @@ type Moved struct {
 	ID       string
 	From, To Owner
 	New      bool
+}
+
+// Replaced: a task a write changes in Owner's files, or takes out of them
+// (deleted, or filed under another owner): as they held it (Was, whose own
+// Owner says nothing; only to read) and as they hold it then (Now, nil: no
+// more).
+type Replaced struct {
+	Owner    Owner
+	Was, Now *Task
+}
+
+// replaced: what the write in progress changes or takes out of an owner's
+// files (Replaced), in the order it came to them.
+func (t *touchedTasks) replaced() []Replaced {
+	var out []Replaced
+	for _, id := range t.order {
+		for _, o := range t.owners {
+			was, now := t.was[id][o], t.now[id][o]
+			if was != nil && (now == nil || !was.Same(now)) {
+				out = append(out, Replaced{Owner: o, Was: was, Now: now})
+			}
+		}
+	}
+	return out
 }
 
 // Lock serializes every read-modify-write of the task files: two concurrent

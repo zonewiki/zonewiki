@@ -76,3 +76,45 @@ func TestFiledIsToldTheTasksOfTheFilesPlaced(t *testing.T) {
 		t.Errorf("a landing planned: told %q, want x", got)
 	}
 }
+
+// Replaces is told each task a write changes in its owner's files or takes out
+// of them, as it was and as it is there then, none the write leaves as it is
+// or makes; also where the landing was refused.
+func TestReplacesIsToldTheTasksAWriteChangesOrTakesAway(t *testing.T) {
+	const a = "main/_tasks/tasks.json"
+	f, alice := newStore(t, "alice"), asker.User("alice")
+	f.put(t, a, `[{"id":"e","title":"Edited"},{"id":"m","title":"Moved"},{"id":"d","title":"Deleted"},{"id":"s","title":"Same"}]`)
+	var got []string
+	f.Replaces = func(tasks []Replaced) {
+		for _, r := range tasks {
+			now := "gone"
+			if r.Now != nil {
+				now = r.Now.Title
+			}
+			got = append(got, r.Owner.String()+" "+r.Was.Title+": "+now)
+		}
+	}
+	f.Lock()
+	defer f.Unlock()
+	active, closed, err := f.ReadForWriteLocked(alice)
+	if err != nil || len(active) != 4 {
+		t.Fatalf("read %d open tasks, %v", len(active), err)
+	}
+	active[0].Title, active[1].Owner = "Later", taskmodel.UserOwner("alice")
+	planned, err := f.PlanBothLocked(alice, []*Task{active[0], active[1], active[3], {ID: "n", Title: "New", Owner: taskmodel.SharedOwner()}}, closed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planned.Settle(storage.Landed{}, storage.ErrChanged)
+	main := taskmodel.SharedOwner().String()
+	if want := []string{main + " Edited: Later", main + " Moved: gone", main + " Deleted: gone"}; !slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want))) {
+		t.Errorf("told %q, want %q", got, want)
+	}
+	got = nil
+	if _, perr, lerr := planFiledLand(t, f, []Owner{taskmodel.SharedOwner()}, planFiledRetitle("Filed")); perr != nil || lerr != nil {
+		t.Fatal(perr, lerr)
+	}
+	if want := main + " Same: Filed"; !slices.Contains(got, want) {
+		t.Errorf("a filing told %q, want %q too", got, want)
+	}
+}

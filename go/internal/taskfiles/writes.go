@@ -296,6 +296,8 @@ type taskLanding struct {
 	// dropped: what the log says of the tasks it drops for another of their
 	// id, once it is placed (keepDropped).
 	dropped []string
+	// replaced: the tasks it changes or takes away, for Replaces (settle).
+	replaced []Replaced
 }
 
 // with: tl's writes and expects with what goes along with its tasks
@@ -393,6 +395,7 @@ func (s *Store) writePlanned(files []planned, tasks []*Task, durable bool) (*tas
 	if durable {
 		tl.endBarrier(gains)
 	}
+	tl.replaced = s.touched.replaced()
 	return tl, s.keepDropped(tl, files, olds)
 }
 
@@ -850,7 +853,8 @@ func (s *Store) placing(tl *taskLanding) func() func() {
 // just written; none on an error (parsed again on the next read). The
 // read basis takes the stamps it landed (rebased). Every landing of task
 // files comes by here, landed by the store or by who planned it
-// (TaskLanding.Settle), so here is told which tasks they hold (Filed), and
+// (TaskLanding.Settle), so here is told which tasks they hold (Filed),
+// which of them it changed or took away (Replaces), and
 // that what the write read is spent, landed or refused.
 func (s *Store) settle(tl *taskLanding, d storage.Landed, err error) {
 	if len(tl.last) > 0 {
@@ -858,6 +862,9 @@ func (s *Store) settle(tl *taskLanding, d storage.Landed, err error) {
 	}
 	s.settleParsed(tl, d, err)
 	s.filed(tl, d, err)
+	if s.Replaces != nil {
+		s.Replaces(tl.replaced)
+	}
 	if placedSome(err) {
 		tl.sayDropped()
 	}

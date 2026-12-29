@@ -124,6 +124,7 @@ func (tl *taskLanding) join(o *taskLanding) {
 	maps.Copy(tl.paths, o.paths)
 	maps.Copy(tl.last, o.last)
 	tl.dropped = append(tl.dropped, o.dropped...)
+	tl.replaced = o.replaced // each of all the owners planned so far (touched)
 }
 
 // RecentClosed: the closed tasks user sees of this month and the last (the

@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/tasklogic"
 )
 
 // refuseCommits: the main space's git refuses every commit from here on,
@@ -145,6 +146,58 @@ func TestUndoOfACatchUpOrTheNextWriteTakesOutItsOwnTask(t *testing.T) {
 		if gone := rev == "HEAD~1"; (open[second.ID] == nil) != gone || (open[third.ID] == nil) == gone {
 			t.Errorf("undo of %s: second there %v, third there %v", rev, open[second.ID] != nil, open[third.ID] != nil)
 		}
+	}
+}
+
+// The undo in Changes of bob's comment ends what alice had to bring it back,
+// the undo of her delete of it, undone since; also where the task was deleted
+// meanwhile and bob undoes both, so that it comes back without the comment.
+// Only asking whether his undo would go on ends nothing.
+func TestUndoOfACommentEndsAnOlderUndoOfItsDelete(t *testing.T) {
+	t.Parallel()
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	for name, deleted := range map[string]bool{"the comment": false, "the comment and the task's delete": true} {
+		t.Run(name, func(t *testing.T) {
+			cn := importOpContent(t)
+			accesstest.WriteSpace(t, cn.Access, "main", "members = alice:owns, everyone:writes\n")
+			ph := sharedtest.HoldPages(t, cn)
+			task := newTestTask(t, ph, cn, "alice", "first", false)
+			made, err := cn.AddComment(bob, task.ID, "His", "Comment")
+			if err != nil {
+				t.Fatal(err)
+			}
+			undone := versionAtMain(t, cn, accesstest.HeadSHA(t, cn.Access))
+			undos := tasklogic.Undos{}
+			if _, err := cn.DeleteComment(alice, task.ID, made.Comments[0].ID, undos); err != nil {
+				t.Fatal(err)
+			}
+			old := jsonobj.Obj{}
+			old.Set("undo", undos.Of(made).Undo)
+			if _, err := cn.UpdateTask(alice, task.ID, old, "Undo"); err != nil {
+				t.Fatal(err)
+			}
+			if err := cn.CheckUndo(bob, undone); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := cn.UpdateTask(alice, task.ID, old, "Undo"); err != nil {
+				t.Errorf("alice's undo again, bob's only asked about: %v", err)
+			}
+			if deleted {
+				if err := cn.DeleteTask(alice, task.ID, "Delete"); err != nil {
+					t.Fatal(err)
+				}
+				undone = append(undone, versionAtMain(t, cn, accesstest.HeadSHA(t, cn.Access))...)
+			}
+			if _, err := cn.UndoChangesOp(ph, bob, undone, "", nil); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := cn.UpdateTask(alice, task.ID, old, "Undo"); err == nil {
+				t.Error("alice's old undo: taken")
+			}
+			if now := openByID(cn, "alice")[task.ID]; now == nil || len(now.Comments) != 0 {
+				t.Errorf("the task is %+v, to be there without bob's comment", now)
+			}
+		})
 	}
 }
 

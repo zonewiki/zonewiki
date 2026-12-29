@@ -93,5 +93,6 @@ func New(sh *shared.Shared, hooks Hooks) *Tasks {
 	tk := &Tasks{Shared: sh, hooks: hooks, WriteIndexFiles: true}
 	tk.CountsKept.Of = map[string]*tasklogic.UserCounts{}
 	sh.TaskFiles.KeepText = tk.keepTaskText
+	sh.TaskFiles.Replaces = tk.forgetTakenOff
 	return tk
 }

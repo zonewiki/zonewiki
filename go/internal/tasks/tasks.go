@@ -593,9 +593,10 @@ func (tk *Tasks) changeComment(user access.Asker, id, cid string, was, text *str
 	if text == nil {
 		var off tasklogic.DeletedComment
 		t.Comments, off = tasklogic.TakeOff(t.Comments, i)
-		tk.rememberDeleted(user, t, off)
 		undos.NoteDeleted(t, off)
-		return t, tk.TaskFiles.WriteBothLocked(user, active, closed, commitwords.TaskCommentDeleted.Say())
+		err := tk.TaskFiles.WriteBothLocked(user, active, closed, commitwords.TaskCommentDeleted.Say())
+		tk.rememberDeleted(user, t, off) // whatever err says: it may be written, not committed
+		return t, err
 	}
 	named := tk.logMentions(t, user, t.Comments[i].Text, *text)
 	t.Comments[i].Text = *text

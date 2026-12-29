@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -9,9 +10,11 @@ import (
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // deletedComment: who's delete of the comment cid of the task id, and the
@@ -192,6 +195,103 @@ func TestAnOldUndoBringsBackNoCommentDeletedSince(t *testing.T) {
 	}
 	if _, err := cn.UpdateTask(bob, sameIDWritten, his, ""); err != nil {
 		t.Error("bob's undo:", err)
+	}
+}
+
+// Whatever takes a comment off its task, alone or with the task, uses up the
+// undo of an earlier delete of it, so none brings it back once the task is
+// there without it; that of a comment that wasn't on the task then is still
+// good.
+func TestAWriteThatTakesACommentAwayEndsTheUndosOfItsDeletes(t *testing.T) {
+	type step = func(t *testing.T, cn *Tasks, was *access.Task) // was: the task as it was at first
+	garden, yard, alice := taskmodel.SpaceOwner("garden"), taskmodel.SpaceOwner("yard"), access.AsUser("alice")
+	ref := place.TaskRefText(sameIDWritten, garden)
+	undoTo := func(title string) step { // an undo in Changes, to the task before bob's comment
+		return func(t *testing.T, cn *Tasks, was *access.Task) {
+			to := was.Clone()
+			to.Title, to.Comments = title, slices.DeleteFunc(to.Comments, func(c Comment) bool { return c.ID == "c2" })
+			undoInChanges(t, cn, alice, &tasklogic.TaskUndo{ID: sameIDWritten, Left: cn.TaskFiles.Find(sameIDWritten), To: to})
+		}
+	}
+	undoMade := func(t *testing.T, cn *Tasks, _ *access.Task) { // of the change that made the task
+		undoInChanges(t, cn, alice, &tasklogic.TaskUndo{ID: sameIDWritten, Left: cn.TaskFiles.Find(sameIDWritten)})
+	}
+	copied := func(t *testing.T, cn *Tasks, was *access.Task) { // the space yard has the task too
+		theirs := was.Clone()
+		theirs.Owner, theirs.List = yard, "plots"
+		storeTasksByHand(t, cn, cn.TaskFiles.PathIn(yard, "plots", "tasks.json"), theirs)
+	}
+	deleted := func(t *testing.T, cn *Tasks, _ *access.Task) {
+		if err := cn.DeleteTask(alice, sameIDWritten, "Delete"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	moved := func(from, to access.Owner) step {
+		return func(t *testing.T, cn *Tasks, _ *access.Task) {
+			cn.WithPagesLocked(func(ph shared.PagesHeld) {
+				if err := cn.MoveListTo(ph, alice, tasksyntax.ListInfo{Name: "beds", Owner: from}, to, "Move", "", nil, nil); err != nil {
+					t.Fatal(err)
+				}
+			})
+		}
+	}
+	deletedThere := func(t *testing.T, cn *Tasks, _ *access.Task) {
+		accesstest.WriteSpace(t, cn.Access, "yard", "members = alice:writes, bob:writes\n")
+		deletedComment(t, cn, access.AsUser("bob"), sameIDWritten, "c2")
+	}
+	for name, c := range map[string]struct {
+		open  bool // alice's delete isn't undone before the steps, and can be after them
+		steps []step
+	}{
+		"an undo in Changes":                     {false, []step{undoTo("Water")}},
+		"an undo in Changes, of one of two":      {false, []step{copied, undoTo("Water")}},
+		"an undo in Changes, of the whole task":  {false, []step{undoMade, undoTo("Water")}},
+		"the task's delete":                      {false, []step{deleted, undoTo("Water")}},
+		"a move, and bob's delete there":         {false, []step{moved(garden, yard), deletedThere, moved(yard, garden)}},
+		"open, an undo in Changes of the title":  {true, []step{undoTo("Before")}},
+		"open, the task's delete, and it's back": {true, []step{deleted, undoTo("Water")}},
+		"open, a move and one back":              {true, []step{moved(garden, yard), moved(yard, garden)}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cn := undoCommentWiki(t)
+			was := cn.TaskFiles.Find(sameIDWritten).Clone()
+			old := deletedComment(t, cn, alice, ref, "c2")
+			if !c.open {
+				if _, err := cn.UpdateTask(alice, ref, old, ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, do := range c.steps {
+				do(t, cn, was)
+			}
+			want := "c1 alice: Hers|c3 : No one's"
+			if now := commentsHeld(t, cn, sameIDWritten); now != want {
+				t.Fatalf("before alice's undo: %s", now)
+			}
+			if c.open {
+				want = "c1 alice: Hers|c2 bob: His|c3 : No one's"
+			}
+			if _, err := cn.UpdateTask(alice, ref, old, ""); (err == nil) != c.open {
+				t.Errorf("alice's undo: %v", err)
+			}
+			if now := commentsHeld(t, cn, sameIDWritten); now != want {
+				t.Errorf("%s\nwant %s", now, want)
+			}
+		})
+	}
+}
+
+// undoInChanges: who's undo in Changes of u, written as one of tasks alone is.
+func undoInChanges(t *testing.T, cn *Tasks, who access.Asker, u *tasklogic.TaskUndo) {
+	t.Helper()
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
+	tw, err := cn.TaskUndoLocked(who, []*tasklogic.TaskUndo{u})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.TaskFiles.WriteBothLocked(who, tw.Active, tw.Closed, "Undo"); err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -11,10 +11,10 @@ package tasks
 import (
 	"slices"
 	"strconv"
-	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 )
@@ -46,26 +46,70 @@ func (tk *Tasks) MayChangeComment(user access.Asker, t *access.Task, c Comment, 
 var errNotYourComment = refusal.RefuseAs(refusal.RefusedReadOnly, msgTaskCommentNotYours)
 
 // deletedKey: user took the comment c, whole and in its place, off the task t.
-// It begins with deletedKeys(t, c.ID).
+// It begins with deletedKeys.
 func deletedKey(user access.Asker, t *access.Task, c tasklogic.DeletedComment) string {
-	return deletedKeys(t, c.ID) + quotedKey(user.Name, c.At, c.By, c.After, c.Text)
+	return deletedKeys(t.ID, t.Owner, c.ID) + quotedKey(user.Name, c.At, c.By, c.After, c.Text)
 }
 
-// deletedKeys: how the key of every delete of the comment cid of the task t
-// begins; another owner's task of its id has its own.
-func deletedKeys(t *access.Task, cid string) string {
-	return quotedKey("d", t.ID, cid, t.Owner.String())
+// deletedKeys: how the key of every delete of the comment cid of owner's task
+// id begins (its first four parts); another owner's task of its id has its
+// own.
+func deletedKeys(id string, owner access.Owner, cid string) string {
+	return quotedKey("d", id, cid, owner.String())
 }
 
-// rememberDeleted: user is about to take the comment c off the task t, which
-// they may put back (takenBack). An earlier delete of it, undone since, is
-// forgotten: whoever made that one doesn't bring back what user takes away.
+// keyBegins: the first n parts of key (quotedKey's), quoted as they are in
+// it; "" where it has fewer.
+func keyBegins(key string, n int) string {
+	at := 0
+	for range n {
+		part, err := strconv.QuotedPrefix(key[at:])
+		if err != nil {
+			return ""
+		}
+		at += len(part)
+	}
+	return key[:at]
+}
+
+// rememberDeleted: user took the comment c off the task t, which they may put
+// back (takenBack). After the write, which forgets the earlier deletes of it
+// (forgetTakenOff).
 func (tk *Tasks) rememberDeleted(user access.Asker, t *access.Task, c tasklogic.DeletedComment) {
 	tk.seenBy.Lock()
 	defer tk.seenBy.Unlock()
-	begins := deletedKeys(t, c.ID)
-	tk.forgetLocked(func(key string) bool { return strings.HasPrefix(key, begins) })
 	tk.rememberLocked(deletedKey(user, t, c))
+}
+
+// forgetTakenOff: a write changed tasks, or took them out of an owner's files
+// (taskfiles' Replaces: every write of Zonewiki's, a delete, an undo in
+// Changes or a move to another space among them). Of each comment it took off
+// one, alone or with its task, the deletes noted are forgotten: each was undone
+// before, as the comment was there, and whoever made it doesn't bring back what
+// another takes away since. The delete of one that wasn't there stays noted, as
+// its undo is still to come. Where the write was refused, an undo done already
+// is refused when sent again, nothing more.
+func (tk *Tasks) forgetTakenOff(tasks []taskfiles.Replaced) {
+	off := map[string]bool{} // deletedKeys
+	for _, r := range tasks {
+		stays := map[string]bool{}
+		if r.Now != nil {
+			for _, c := range tasklogic.NamedComments(r.Now.Comments) {
+				stays[c.ID] = true
+			}
+		}
+		for _, c := range tasklogic.NamedComments(r.Was.Comments) {
+			if !stays[c.ID] {
+				off[deletedKeys(r.Was.ID, r.Owner, c.ID)] = true
+			}
+		}
+	}
+	if len(off) == 0 {
+		return
+	}
+	tk.seenBy.Lock()
+	defer tk.seenBy.Unlock()
+	tk.forgetLocked(func(key string) bool { return off[keyBegins(key, 4)] })
 }
 
 // forgetTasks: tasks came in under ids (an import's): all noted of the ones
