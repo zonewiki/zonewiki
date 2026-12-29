@@ -891,7 +891,7 @@ func TestAnEndedSpacesTaskFilesAreWrittenByNoOne(t *testing.T) {
 	if !wk.Closed(access.SpacePlace("garden")) {
 		t.Fatal("garden isn't ended")
 	}
-	if _, ok := wk.TaskUploadPlace(access.AsUser("bob"), task.ID, true); ok || wk.CanSeeTask(access.AsUser("bob"), task) {
+	if _, err := wk.TaskUploadPlace(access.AsUser("bob"), task.ID, true); err == nil || wk.CanSeeTask(access.AsUser("bob"), task) {
 		t.Errorf("bob reads a task of the ended space garden, or its files")
 	}
 	p := wk.OwnerPlace(task.Owner)

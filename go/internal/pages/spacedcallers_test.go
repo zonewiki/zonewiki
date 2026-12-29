@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskmodel"
 )
 
 // R7f: the pages' folder questions in a store per space.
@@ -47,7 +48,7 @@ func TestSpacedCallersDeletedPageName(t *testing.T) {
 }
 
 func TestSpacedCallersTakesUploads(t *testing.T) {
-	dev, task := place.Place{Kind: place.OfSpace, Name: "dev"}, place.PlaceOfTask("t1")
+	dev, task := place.Place{Kind: place.OfSpace, Name: "dev"}, place.PlaceOfTask("t1", taskmodel.SharedOwner())
 	if !takesUploads(place.Everyone(), dev) {
 		t.Error("a store per space: a page from main to dev takes no uploads")
 	}

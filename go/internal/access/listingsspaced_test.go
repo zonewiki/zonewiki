@@ -172,30 +172,23 @@ func TestListingsSpacedClaimantOffTheLayoutKeptNowhere(t *testing.T) {
 		}
 		return folder(o)
 	}
-	if got, ok := ac.KeptFolder(place.PlaceOfTask(claimed)); ok {
+	if got, ok := ac.KeptFolder(place.PlaceOfTask(claimed, taskmodel.UserOwner("alice"))); ok {
 		t.Errorf("KeptFolder(claimed) = %q while the task store keeps alice's files elsewhere", got)
 	}
 }
 
-// A task's files are kept in its owner's store: an id no task has in
-// main's (main/_tasks/files/<id>), one a dialog of alice's claimed in her
-// personal space's, a task of dev in dev's (dev/_tasks/files/<id>); one
-// whose owner no store keeps (a task of the visitor's) in none.
+// A task's files are kept in the store of the owner its place names, one
+// id's in each: main's in main, dev's in dev, a user's own, which a dialog's
+// wait in too, in their personal space's; a place that names none keeps none.
 func TestListingsSpacedTaskOfDevKeptInDev(t *testing.T) {
 	ac := listingsSpacedAccess(t)
-	const free, claimed = "0a1b2c3d-0000-4000-8000-00000000aaaa", "0a1b2c3d-0000-4000-8000-00000000bbbb"
-	if folder, ok := ac.KeptFolder(place.PlaceOfTask(free)); !ok || folder != "main/_tasks/files/"+free+"/_assets" {
-		t.Errorf("KeptFolder(free) = %q %v", folder, ok)
-	}
-	if !ac.ClaimUnsaved(AsUser("alice"), claimed) {
-		t.Fatal("a free id isn't claimed")
-	}
-	if folder, ok := ac.KeptFolder(place.PlaceOfTask(claimed)); !ok || folder != "~/alice/home/_tasks/files/"+claimed+"/_assets" {
-		t.Errorf("KeptFolder(claimed) = %q %v", folder, ok)
-	}
-	putTestFile(t, ac, "dev/_tasks/tasks.json", oneTaskJSON)
-	if folder, ok := ac.KeptFolder(place.PlaceOfTask("t1")); !ok || folder != "dev/_tasks/files/t1/_assets" {
-		t.Errorf("KeptFolder(t1) = %q %v, want dev/_tasks/files/t1/_assets", folder, ok)
+	for owner, want := range map[Owner]string{
+		taskmodel.SharedOwner(): "main/_tasks/files/t1/_assets", taskmodel.SpaceOwner("dev"): "dev/_tasks/files/t1/_assets",
+		taskmodel.UserOwner("alice"): "~/alice/home/_tasks/files/t1/_assets", {}: "",
+	} {
+		if folder, ok := ac.KeptFolder(place.PlaceOfTask("t1", owner)); ok != (want != "") || folder != want {
+			t.Errorf("KeptFolder of %+v = %q %v, want %q", owner, folder, ok, want)
+		}
 	}
 }
 

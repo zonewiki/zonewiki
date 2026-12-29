@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -105,7 +106,7 @@ func TestAWaitingUploadsRefusalNamesTheSpace(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		stored := web(wk).saveUpload(w, r, "late.txt", func(ph shared.PagesHeld, via commitwords.Subject) error {
-			return wk.Pages.StoreUpload(ph, alice, place.PlaceOfTask(id), "late.txt", strings.NewReader("late"), via, shared.UploadSeen{})
+			return wk.Pages.StoreUpload(ph, alice, place.PlaceOfTask(id, taskmodel.SpaceOwner("secretlab")), "late.txt", strings.NewReader("late"), via, shared.UploadSeen{})
 		})
 		if said := w.Body.String(); stored || w.Code != http.StatusForbidden || !strings.HasPrefix(said, want) {
 			t.Errorf("sharing %v: %v %d %q, want %q", sharing, stored, w.Code, said, want)

@@ -38,7 +38,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	// Not named yet: main/ the main space, a task's files and the place nobody named as ever.
 	alice := AsUser("alice")
 	check("not named yet", "main/notes/x", ac.PlaceOf("main/notes/x"), alice, "main/notes", shared)
-	check("not named yet", "a task's files", place.PlaceOfTask("t1"), alice, "main/notes", task)
+	check("not named yet", "a task's files", place.PlaceOfTask("t1", taskmodel.SharedOwner()), alice, "main/notes", task)
 	check("not named yet", "place{}", place.Place{}, alice, "main/notes", noOne)
 	for _, slug := range []string{"~/alice/home/x", "~/zed/home/x"} {
 		check("not named yet", slug, ac.PlaceOf(slug), alice, "main/notes", noOne)
@@ -78,7 +78,7 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	check("with users", "ops's, a group alice isn't in", ac.PlaceOf("ops/x"), alice, "ops", ops)
 	check("with users", "everyone's", ac.PlaceOf("main/notes/x"), alice, "main/notes", shared)
 	check("with users", "a shared list's tasks", ac.OwnerPlace(taskmodel.SharedOwner()), alice, "main/notes", shared)
-	check("with users", "a task's files", place.PlaceOfTask("t1"), alice, "main/notes", task)
+	check("with users", "a task's files", place.PlaceOfTask("t1", taskmodel.SharedOwner()), alice, "main/notes", task)
 	for _, slug := range []string{"~/zed/home/x", "~/alice/x", "~/alice/nospace/x", "~/x", "x", "Not_A_Group/x", "~", "main", "dev",
 		"spaces/dev/x", "private/alice/x"} { // the old layouts' folders too: no space's
 		check("with users", "no one's: "+slug, ac.PlaceOf(slug), alice, "private", noOne)

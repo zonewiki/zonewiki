@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
+	"zonewiki/internal/taskmodel"
 )
 
 var (
@@ -108,7 +109,7 @@ func TestResolveUploadRefuses(t *testing.T) {
 		{"another case of _assets", uploadLinksDev, "dev/x.md", "_Assets/a.png"},
 		{"no one's", place.Place{}, "~/carol/home/x.md", "_assets/a.png"},
 		{"no one's at the top", place.Place{}, "main/x.md", "_assets/a.png"},
-		{"a task's", place.PlaceOfTask("t1"), "_tasks/files/t1/x.md", "_assets/a.png"},
+		{"a task's", place.PlaceOfTask("t1", taskmodel.SharedOwner()), "_tasks/files/t1/x.md", "_assets/a.png"},
 		{"page outside its place", uploadLinksDev, "kiln/x.md", "_assets/a.png"},
 		{"page above its place", uploadLinksJournal, "~/alice/home/x.md", "journal/_assets/a.png"},
 		{"main place for a space's page", place.Everyone(), "dev/x.md", "../main/_assets/a.png"},
@@ -137,7 +138,7 @@ func TestUploadHrefRefuses(t *testing.T) {
 		{uploadLinksDev, "dev/x.md", "a\nb.png"},
 		{uploadLinksDev, "kiln/x.md", "a.png"},
 		{place.Place{}, "~/carol/home/x.md", "a.png"},
-		{place.PlaceOfTask("t1"), "_tasks/files/t1/x.md", "a.png"},
+		{place.PlaceOfTask("t1", taskmodel.SharedOwner()), "_tasks/files/t1/x.md", "a.png"},
 		{place.Everyone(), "dev/x.md", "a.png"},
 	} {
 		if href, ok := UploadHref(c.p, c.pageRel, c.name); ok || href != "" {
@@ -163,7 +164,7 @@ var uploadLinksPages = []struct {
 	{uploadLinksJournal, "~/alice/journal/x.md"},
 	{uploadLinksJournal, "~/alice/journal/2026/x.md"},
 	{place.Place{}, "~/carol/home/x.md"},
-	{place.PlaceOfTask("t1"), "_tasks/files/t1/x.md"},
+	{place.PlaceOfTask("t1", taskmodel.SharedOwner()), "_tasks/files/t1/x.md"},
 }
 
 // FuzzResolveUpload: whatever resolves is p's own upload: name is one an
@@ -227,7 +228,7 @@ func FuzzUploadHref(f *testing.F) {
 		pg := uploadLinksPages[int(i)%len(uploadLinksPages)]
 		href, ok := UploadHref(pg.p, pg.pageRel, name)
 		_, keeps := pg.p.Uploads()
-		linkable := keeps && pg.p != place.PlaceOfTask("t1") || pg.p.WikiGuide()
+		linkable := keeps && pg.p != place.PlaceOfTask("t1", taskmodel.SharedOwner()) || pg.p.WikiGuide()
 		if want := linkable && uploadLinkName(name); ok != want {
 			t.Fatalf("UploadHref(%v, %q, %q) = %q, %v; want ok %v", pg.p, pg.pageRel, name, href, ok, want)
 		}
@@ -251,7 +252,8 @@ func TestUploadAddressURLIsBuiltFromThePlace(t *testing.T) {
 		{uploadLinksDev, "My Deck (v2).pdf", "/uploads/dev/My%20Deck%20%28v2%29.pdf"},
 		{uploadLinksAlice, "a.png", "/uploads/~alice/a.png"},
 		{uploadLinksJournal, "%.png", "/uploads/~alice/journal/%25.png"},
-		{place.Place{Kind: place.OfTask, Name: "k3x9"}, "a.png", "/uploads/_tasks/k3x9/a.png"},
+		{place.PlaceOfTask("k3x9", taskmodel.SpaceOwner("dev")), "a.png", "/uploads/_tasks/k3x9%40dev/a.png"},
+		{place.PlaceOfTask("k3x9", taskmodel.PrivateSpaceOwner("alice", "journal")), "a.png", "/uploads/_tasks/k3x9%40~/alice/journal/a.png"},
 		{place.Place{}, "a.png", ""},
 	} {
 		if got := UploadAddressURL(c.p, c.file); got != c.want {

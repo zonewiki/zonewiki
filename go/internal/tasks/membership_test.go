@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskmodel"
 )
 
 // membersWiki: a wiki whose users are in groups every way there is: alice
@@ -54,8 +55,11 @@ func TestWhoSeesATaskIsInItsFilesPlace(t *testing.T) {
 		{"alice's, with no group", alice.WithSpaces([]string{"main"}), "shared private unsaved"},
 	} {
 		var got []string
-		for _, f := range []struct{ name, id string }{{"shared", shared.ID}, {"private", private.ID}, {"devs", devs.ID}, {"unsaved", unsaved}} {
-			p := place.PlaceOfTask(f.id)
+		for _, f := range []struct {
+			name, id string
+			owner    access.Owner
+		}{{"shared", shared.ID, shared.Owner}, {"private", private.ID, private.Owner}, {"devs", devs.ID, devs.Owner}, {"unsaved", unsaved, taskmodel.UserOwner("alice")}} {
+			p := place.PlaceOfTask(f.id, f.owner)
 			if cn.Member(p, c.user).In() != cn.SeesTaskFiles(c.user, f.id) || cn.Sees(p, c.user) != cn.SeesTaskFiles(c.user, f.id) || cn.Own(p, c.user) || cn.Theirs(p, c.user) {
 				t.Errorf("%s, the files of %s: member, sees and SeesTaskFiles differ, or it is their own", c.name, f.name)
 			}

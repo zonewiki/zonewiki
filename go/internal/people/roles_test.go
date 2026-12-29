@@ -9,6 +9,7 @@ import (
 
 	"zonewiki/internal/asker"
 	"zonewiki/internal/place"
+	"zonewiki/internal/taskmodel"
 )
 
 // peopleRolesSettings: settings with users of every kind and a space book
@@ -159,7 +160,7 @@ func TestMembershipIn(t *testing.T) {
 	if got := dev.MembershipIn(s, "bob", true); got != AsReader {
 		t.Errorf("an owner asked as one who reads alone: %d", got)
 	}
-	if _, ok := s.MembersIn(place.PlaceOfTask("t1")); ok {
+	if _, ok := s.MembersIn(place.PlaceOfTask("t1", taskmodel.SharedOwner())); ok {
 		t.Error("a task's files have a member list of their own")
 	}
 	if l, ok := (*Settings)(nil).MembersIn(place.Everyone()); !ok || l.RoleIn(&Settings{}, "alice") != 0 {
@@ -233,7 +234,7 @@ func TestClosedAndGonePlaces(t *testing.T) {
 		{place.Place{Kind: place.OfUser, Name: "alice", Space: "bad"}, false, false, false, true},
 		{place.Place{Kind: place.OfUser, Name: "alice", Space: "shut"}, false, false, false, true},
 		{place.Place{Kind: place.OfUser, Name: "alice", Space: "nosuch"}, false, false, false, true},
-		{place.PlaceOfTask("t1"), false, false, false, false},
+		{place.PlaceOfTask("t1", taskmodel.SharedOwner()), false, false, false, false},
 	} {
 		if s.ClosedIn(c.p) != c.closed || s.TasksClosed(c.p) != c.tasks || s.ReadByNoOne(c.p) != c.noOne || s.SpaceGoneIn(c.p) != c.gone {
 			t.Errorf("%+v: closed %v tasks closed %v read by no one %v gone %v", c.p,
@@ -271,7 +272,7 @@ func TestWithinIn(t *testing.T) {
 		{"eve's into sub", userOf("eve"), spaceOf("sub"), false},
 		{"alice's into ops, as an admin", userOf("alice"), spaceOf("ops"), true},
 		{"empty into dev: no one to cover", spaceOf("empty"), spaceOf("dev"), false},
-		{"a task's files into dev", place.PlaceOfTask("t1"), spaceOf("dev"), false},
+		{"a task's files into dev", place.PlaceOfTask("t1", taskmodel.SharedOwner()), spaceOf("dev"), false},
 	} {
 		if got := s.WithinIn(c.p, c.q); got != c.want {
 			t.Errorf("%s: %v", c.name, got)

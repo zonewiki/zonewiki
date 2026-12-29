@@ -35,7 +35,7 @@ func TestEachKindOfPlaceAnswersItsOwn(t *testing.T) {
 			taskmodel.PrivateSpaceOwner("alice", "journal"), true},
 		{"dev's", place.Place{Kind: place.OfSpace, Name: "dev"}, false, false, false, true, "", "dev", "dev", "spaces/dev",
 			"dev/index", "dev/_assets", true, "dev", "dev", taskmodel.SpaceOwner("dev"), true},
-		{"a task's", place.PlaceOfTask("t1"), false, false, false, false, "", "", "", "_tasks/files/t1", "",
+		{"a task's", place.PlaceOfTask("t1", taskmodel.SharedOwner()), false, false, false, false, "", "", "", "_tasks/files/t1", "",
 			"", false, "", "", taskmodel.Owner{}, false},
 		{"the guide", place.Place{Kind: place.OfGuide}, false, true, false, false, "", "", "main", "", "", "", false, "", "main", taskmodel.Owner{}, false},
 	} {
@@ -79,7 +79,9 @@ func TestEachKindOfPlaceAnswersItsOwn(t *testing.T) {
 // A task's files are a place of their own, named by the task.
 func TestPlaceOfTask(t *testing.T) {
 	t.Parallel()
-	if got := place.PlaceOfTask("t1"); got.Kind != place.OfTask || got.Name != "t1" || got == place.PlaceOfTask("t2") {
+	dev := taskmodel.SpaceOwner("dev")
+	if got := place.PlaceOfTask("t1", dev); got.Kind != place.OfTask || got.Name != "t1" || got.Copy != dev ||
+		got == place.PlaceOfTask("t2", dev) || got == place.PlaceOfTask("t1", taskmodel.SharedOwner()) {
 		t.Errorf("PlaceOfTask: %+v", got)
 	}
 	for owner, want := range map[string]string{"": "main/_tasks/files/t1", "alice": "~/alice/home/_tasks/files/t1",
@@ -257,7 +259,7 @@ func TestLinkedFolderIsAUsersOrAGroups(t *testing.T) {
 		{Kind: place.OfSpace, Name: "dev"}:                    "dev",
 		place.Everyone():                                      "",
 		{Kind: place.OfGuide}:                                 "",
-		place.PlaceOfTask("t1"):                               "",
+		place.PlaceOfTask("t1", taskmodel.SharedOwner()):      "",
 	} {
 		if got := p.LinkedFolder(); got != want {
 			t.Errorf("%+v: %q, want %q", p, got, want)

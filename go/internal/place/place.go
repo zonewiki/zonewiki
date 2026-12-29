@@ -61,6 +61,11 @@ type Place struct {
 	// everything of their folder, and no one while its own deletion for good
 	// is certain (MembersIn), so it is never left out where it is known.
 	Space string
+	// Copy: of a task's files, whose task it is (PlaceOfTask): two spaces may
+	// each have a task of the id, with files of its own. The zero Owner, of
+	// every other kind and of a task's place that doesn't say, is no one's:
+	// no folder keeps its files and no one sees them.
+	Copy taskmodel.Owner
 }
 
 // PlaceKind: whose a place is: no one's, everyone's, a user's, a group's, or
@@ -89,15 +94,20 @@ func Everyone() Place { return Place{Kind: OfEveryone} }
 // the task is made), seen by who sees the task, and goes with it to
 // another space (Content.carryTaskFiles). Its address stays this one,
 // /_tasks/files/<id>/_assets/<file>, wherever the task is: the route finds
-// the file by the task (Wiki.KeptFolder), so no task's text names a space.
+// the file by the tasks its asker sees (Shared.UploadFor), so no task's text
+// names a space.
 const TaskFilesDir = taskfiles.DirName + "/files"
 
-// PlaceOfTask: the place of the files of the task id.
-func PlaceOfTask(id string) Place { return Place{Kind: OfTask, Name: id} }
+// PlaceOfTask: the place of the files of owner's task of the id. Where
+// only the id is known, whose task is meant is asked first, for who asks
+// (Shared.UploadFor, Shared.TaskUploadPlace).
+func PlaceOfTask(id string, owner taskmodel.Owner) Place {
+	return Place{Kind: OfTask, Name: id, Copy: owner}
+}
 
 // ATasks: p is a task's place (PlaceOfTask): the folder its uploads are
-// kept in is its space's, so it changes as the task moves, under the task
-// files' lock.
+// kept in is its space's, and it is no one's once the task has left that
+// space, which it does under the task files' lock.
 func (p Place) ATasks() bool { return p.Kind == OfTask }
 
 // SpaceName: name can be a made space's, the name of its folder

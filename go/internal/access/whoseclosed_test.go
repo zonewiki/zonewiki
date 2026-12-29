@@ -21,41 +21,43 @@ func whoseClosedAccess(t *testing.T) *Access {
 	layoutRulesEveryStore(t, ac)
 	tasks := oneTaskJSON
 	accessByHand(t, ac, "dev/_tasks/tasks.json", &tasks)
-	if folder, ok := ac.KeptFolder(place.PlaceOfTask("t1")); !ok || folder != "dev/_tasks/files/t1/_assets" {
-		t.Fatalf("t1's files are kept in %q %v, want dev's folder", folder, ok)
+	if !ac.SeesTaskCopy(AsUser("alice"), "t1", taskmodel.SpaceOwner("dev")) {
+		t.Fatal("alice doesn't see the files of dev's t1")
 	}
 	return ac
 }
 
-// A task missing from the files the task store reads is a free id, its
-// files main's, only where those are all the wiki's task files: while the
-// store reads dev's elsewhere, or can't read one, no folder keeps any.
+// An id no task has is a new task's, its files its claimant's, only where
+// the files the task store reads are all the wiki's task files: while it
+// reads dev's elsewhere, or can't read them, the files are no one's, as
+// dev's task's are.
 func TestAnAbsentTaskIsNoFreeIDOnSQLiteToo(t *testing.T) {
-	const free = "0a1b2c3d-0000-4000-8000-00000000aaaa"
+	const claimed = "0a1b2c3d-0000-4000-8000-00000000aaaa"
 	ac := whoseClosedAccess(t)
-	if folder, ok := ac.KeptFolder(place.PlaceOfTask(free)); !ok || folder != "main/_tasks/files/"+free+"/_assets" {
-		t.Fatalf("a free id's files are kept in %q %v, want main's folder", folder, ok)
+	alice, dev := AsUser("alice"), taskmodel.SpaceOwner("dev")
+	if !ac.ClaimUnsaved(alice, claimed) || !ac.SeesTaskCopy(alice, claimed, taskmodel.UserOwner("alice")) {
+		t.Fatal("alice's claimed files aren't hers")
+	}
+	noOnes := func(when string) {
+		t.Helper()
+		for id, owner := range map[string]Owner{"t1": dev, claimed: taskmodel.UserOwner("alice")} {
+			if ac.SeesTaskCopy(alice, id, owner) || ac.SeesTaskFiles(alice, id) {
+				t.Errorf("%s: alice sees the files of %s", when, id)
+			}
+		}
 	}
 	own := ac.TaskFiles.Folder
 	ac.TaskFiles.Folder = func(o Owner) string {
-		if o == taskmodel.SpaceOwner("dev") {
+		if o == dev {
 			return "design" // a store there is, without t1
 		}
 		return own(o)
 	}
-	for _, id := range []string{"t1", free} {
-		if folder, ok := ac.KeptFolder(place.PlaceOfTask(id)); ok {
-			t.Errorf("%s: kept in %q while dev's tasks are read elsewhere", id, folder)
-		}
-	}
+	noOnes("dev's tasks read elsewhere")
 	ac.TaskFiles.Folder = own
 	broken := "{"
 	accessByHand(t, ac, "dev/_tasks/tasks.json", &broken)
-	for _, id := range []string{"t1", free} {
-		if folder, ok := ac.KeptFolder(place.PlaceOfTask(id)); ok {
-			t.Errorf("%s: kept in %q while dev's tasks can't be read", id, folder)
-		}
-	}
+	noOnes("dev's tasks unread")
 }
 
 // A claimed id's files are kept in no folder while the task store keeps
@@ -64,10 +66,7 @@ func TestAnAbsentTaskIsNoFreeIDOnSQLiteToo(t *testing.T) {
 func TestTaskFilesOfAnOwnerOffTheLayoutKeptNowhereOnSQLiteToo(t *testing.T) {
 	const claimed = "0a1b2c3d-0000-4000-8000-00000000dddd"
 	ac := whoseClosedAccess(t)
-	if !ac.ClaimUnsaved(AsUser("alice"), claimed) {
-		t.Fatal("a free id isn't claimed")
-	}
-	if folder, ok := ac.KeptFolder(place.PlaceOfTask(claimed)); !ok || folder != "~/alice/home/_tasks/files/"+claimed+"/_assets" {
+	if folder, ok := ac.KeptFolder(place.PlaceOfTask(claimed, taskmodel.UserOwner("alice"))); !ok || folder != "~/alice/home/_tasks/files/"+claimed+"/_assets" {
 		t.Fatalf("alice's claimed id is kept in %q %v", folder, ok)
 	}
 	users, own := ac.TaskFiles.Users, ac.TaskFiles.Folder
@@ -78,7 +77,7 @@ func TestTaskFilesOfAnOwnerOffTheLayoutKeptNowhereOnSQLiteToo(t *testing.T) {
 		}
 		return own(o)
 	}
-	if folder, ok := ac.KeptFolder(place.PlaceOfTask(claimed)); ok {
+	if folder, ok := ac.KeptFolder(place.PlaceOfTask(claimed, taskmodel.UserOwner("alice"))); ok {
 		t.Errorf("kept in %q while the task store keeps alice's files elsewhere", folder)
 	}
 	for _, owner := range []Owner{taskmodel.UserOwner(store.Visitor), taskmodel.PrivateSpaceOwner("alice", "home"), {}} {

@@ -799,7 +799,7 @@ Uploads (`_assets/`, File paste and drag & drop in `docs/spec/editor.md`) are re
 
 #### `read_file`
 
-`url` is a link's target as a page or task has it (`/_assets/photo.png` or `/uploads/<space>/photo.png`, any address of an upload the routes serve, percent-encoded or not, with or without the wiki's address before it; `UploadFile`, through `Access.UploadAt`: Uploads in `docs/spec/routes.md`).
+`url` is a link's target as a page or task has it (`/_assets/photo.png` or `/uploads/<space>/photo.png`, any address of an upload the routes serve, percent-encoded or not, with or without the wiki's address before it; `UploadFile`, through `Shared.UploadFor`: Uploads in `docs/spec/routes.md`).
 A link relative to its page (`_assets/photo.png`, `../_assets/photo.png`) comes with that page as `page` (`pageUploadFile`): it is resolved from the page's file as the render resolves it (`ResolveUpload`), so it names only a file of the page's own place's uploads, and that file is then asked as an address is (the user's sight of the place, narrowed by the connection), never by whether they see the page; one that resolves to nothing is tried as an address, and the error names both forms.
 
 - A PNG, JPEG, GIF or WebP up to 4 MB comes as an image the model sees (a second content part, `{"type": "image", "data": <base64>, "mimeType": …}`, after a line naming the file, its type and size).
@@ -819,7 +819,7 @@ Where it goes, by `page`:
 
 - a file for a page in the user's private folder goes to `~/<user>/home/_assets/` and only they can open it;
 - one for a page of a group they are in to `<group>/_assets/`, for the group;
-- a task's id as `page` makes it the task's file, in `_tasks/files/<id>/_assets/` of the task's space's folder (its link `/_tasks/files/<id>/_assets/<file>` whatever the space), seen by who sees the task (A task's files in `docs/spec/tasks.md`; "No task with this id" for one the user doesn't see and for an id no task has);
+- a task's id as `page` makes it the task's file, in `_tasks/files/<id>/_assets/` of the task's space's folder (its link `/_tasks/files/<id>/_assets/<file>` whatever the space), seen by who sees the task (A task's files in `docs/spec/tasks.md`; "No task with this id" for one the user doesn't see and for an id no task has; a whole id of two they see, or where some of their tasks can't be read, is refused saying so);
 - one for a shared page, or for none, is shared;
 - one for a page in a place that isn't the user's (another user's private folder, a group's they aren't in, one the connection wasn't given) is refused with which folders are theirs (`UploadPlace`), rather than left with everyone's: judged by the place alone, so it says nothing of whether the page is there.
 

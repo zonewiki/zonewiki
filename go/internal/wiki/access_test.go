@@ -65,7 +65,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 		if path, ok := wk.Shared.UploadPath(p, "a.png"); ok {
 			t.Errorf("%s: its upload is %s", how, path)
 		}
-		for _, q := range []wiki.Place{place.Everyone(), wk.Access.PlaceOf("~/alice/home/x"), wk.Access.PlaceOf("dev/x"), place.PlaceOfTask("t1"), p} {
+		for _, q := range []wiki.Place{place.Everyone(), wk.Access.PlaceOf("~/alice/home/x"), wk.Access.PlaceOf("dev/x"), place.PlaceOfTask("t1", taskmodel.SharedOwner()), p} {
 			if wk.Access.Within(q, p) {
 				t.Errorf("%s: %+v is within it", how, q)
 			}
@@ -129,15 +129,15 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	}
 	sharedUploads("not named yet", access.Asker{})
 	// A nameless asker sees no task files: no upload place for a task,
-	// named or not yet (SeesTaskFiles, ClaimUnsaved).
-	if p, ok := wk.Shared.TaskUploadPlace(access.Asker{}, "t1", true); ok {
+	// named or not yet (SeesTaskCopy, ClaimUnsaved).
+	if p, err := wk.Shared.TaskUploadPlace(access.Asker{}, "t1", true); err == nil {
 		t.Errorf("not named yet, a nameless asker uploads for a task: %+v", p)
 	}
 
 	// With users.
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob", "dana", "vera")
 	wk.Store.Settings().Users["dana"].Role, wk.Store.Settings().Users["vera"].Role = people.RoleAdmin, people.RoleViewer
-	if p, ok := wk.Shared.TaskUploadPlace(access.Asker{}, "t1", true); ok {
+	if p, err := wk.Shared.TaskUploadPlace(access.Asker{}, "t1", true); err == nil {
 		t.Errorf("a nameless asker uploads for a task: %+v", p)
 	}
 	for how, p := range unnamed() {

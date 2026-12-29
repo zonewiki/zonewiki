@@ -49,12 +49,13 @@ func (pg *Pages) StoreUpload(ph shared.PagesHeld, user access.Asker, owner place
 
 // holdTaskUploads: for a task's place (PlaceOfTask), the task files' lock
 // taken, until release: a task's move, which takes its files along, and
-// its delete hold it from their read to their commit, so the folder the
-// task's files are kept in (KeptFolder: its space's as it is now) stays
-// the one an upload lands in. The door asked before it waited
-// (TaskUploadPlace), so whether user sees the task is asked again here: no
-// more (moved to a space they aren't in, deleted, in a file that can't be
-// read) refuses as not found, the lock let go. Any other place: nothing
+// its delete hold it from their read to their commit, so the task stays in
+// the space the upload lands in. The door chose that space before it waited
+// (TaskUploadPlace), so whether user sees the task there is asked again here:
+// no more (moved to any other space, deleted, in a file that can't be read)
+// refuses as not found, the lock let go. The file never follows the task,
+// whose new space may be a wider one than it was sent to, nor goes to
+// another task of the id. Any other place: nothing
 // taken, as the page lock the caller holds keeps it. The lock order's: the
 // page lock, then this, then the store's.
 func (pg *Pages) holdTaskUploads(user access.Asker, owner place.Place) (release func(), err error) {
@@ -64,7 +65,7 @@ func (pg *Pages) holdTaskUploads(user access.Asker, owner place.Place) (release 
 	pg.TaskFiles.Lock()
 	if !pg.Sees(owner, user) {
 		pg.TaskFiles.Unlock()
-		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgUploadNoTask)
+		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgUploadTaskGone)
 	}
 	return pg.TaskFiles.Unlock, nil
 }

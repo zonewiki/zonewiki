@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
@@ -44,9 +45,9 @@ func TestAClaimIsRefusedWhileATaskFileCantBeRead(t *testing.T) {
 }
 
 // While a task file can't be read, whose an id's files are can't be told
-// (the task may be in it, someone else's): no folder keeps them
-// (KeptFolder) and no one sees them (SeesTaskFiles), not even the dialog's
-// uploader who claimed the id before.
+// (the task may be in it, someone else's): no one sees them (SeesTaskCopy),
+// not even the dialog's uploader who claimed the id before. A claimed id's
+// files are the uploader's in their own space alone, not in one they are in.
 func TestATasksFilesAreNoOnesWhileATaskFileCantBeRead(t *testing.T) {
 	accessOnDiskOnly(t, "a task file that can't be read (chmod) only a disk has")
 	t.Parallel()
@@ -56,16 +57,16 @@ func TestATasksFilesAreNoOnesWhileATaskFileCantBeRead(t *testing.T) {
 	if !ac.ClaimUnsaved(alice, id) {
 		t.Fatal("a free id isn't claimed")
 	}
-	if _, ok := ac.KeptFolder(place.PlaceOfTask(id)); !ok || !ac.SeesTaskFiles(alice, id) {
-		t.Fatal("the claimed id's files aren't the uploader's")
+	own := taskmodel.UserOwner("alice")
+	for _, o := range ac.TaskFiles.EveryOwner() {
+		if got := ac.SeesTaskCopy(alice, id, o); got != (o == own) {
+			t.Fatalf("alice sees the claimed id's files in %+v: %v", o, got)
+		}
 	}
 	path := ac.TaskFiles.OpenPath(taskmodel.SpaceOwner("garden"))
 	putTestFile(t, ac, strictFindRel(t, ac, path), oneTaskJSON)
 	modetest.Unreadable(t, path)
-	if got, ok := ac.KeptFolder(place.PlaceOfTask(id)); ok {
-		t.Errorf("kept in %s while a task file can't be read", got)
-	}
-	if ac.SeesTaskFiles(alice, id) {
+	if ac.SeesTaskFiles(alice, id) || ac.SeesTaskCopy(alice, id, own) {
 		t.Error("seen by the uploader while a task file can't be read")
 	}
 	// The uploader is told so of the file that waits, no one of another.
@@ -86,10 +87,10 @@ func TestATasksFilesAreNoOnesWhileATaskFileCantBeRead(t *testing.T) {
 }
 
 // A space whose task files can't be read keeps no other space's task from
-// its readers: its files are kept in its own space's folder and seen by who
-// sees it, also where the space that can't be read has a task of the same
-// id, whose files stay no one's: neither its members nor the found task's
-// readers reach its folder. An id only the unread one has is no one's.
+// its readers: its files are seen by who sees it, also where the space that
+// can't be read has a task of the same id, whose files stay no one's: neither
+// its members nor the found task's readers reach its folder. An id only the
+// unread one has is no one's.
 func TestATasksFilesStayItsReadersPastAnUnreadSpace(t *testing.T) {
 	ac := opsAccess(t)
 	const main, twin, hidden = "0a1b2c3d-0000-4000-8000-0000000000a1", "0a1b2c3d-0000-4000-8000-0000000000a2", "0a1b2c3d-0000-4000-8000-0000000000a3"
@@ -104,20 +105,25 @@ func TestATasksFilesStayItsReadersPastAnUnreadSpace(t *testing.T) {
 	putTestFile(t, ac, strictFindRel(t, ac, ac.TaskFiles.OpenPath(taskmodel.SharedOwner())), file(main, twin))
 	putTestFile(t, ac, strictFindRel(t, ac, garden), file(twin, hidden))
 	frank, bob := AsUser("frank"), AsUser("bob") // bob is in garden
-	check := func(when, id, folder string, who map[string]bool) {
+	// who: whose task's files each sees, by the spaces' names.
+	check := func(when, id string, who map[string]string) {
 		t.Helper()
-		if got, ok := ac.KeptFolder(place.PlaceOfTask(id)); ok != (folder != "") || ok && got != folder {
-			t.Errorf("%s: the files of %s kept in %q, %v; want %q", when, id, got, ok, folder)
-		}
 		for name, want := range who {
-			if got := ac.SeesTaskFiles(AsUser(name), id); got != want {
-				t.Errorf("%s: %s sees the files of %s: %v", when, name, id, got)
+			var got []string
+			for space, o := range map[string]Owner{"main": taskmodel.SharedOwner(), "garden": taskmodel.SpaceOwner("garden")} {
+				if ac.SeesTaskCopy(AsUser(name), id, o) {
+					got = append(got, space)
+				}
+			}
+			slices.Sort(got)
+			if strings.Join(got, " ") != want || ac.SeesTaskFiles(AsUser(name), id) != (want != "") {
+				t.Errorf("%s: %s sees the files of %s of %q, want %q", when, name, id, got, want)
 			}
 		}
 	}
 	at := func(space, id string) string { return space + "/_tasks/files/" + id + "/_assets" }
-	check("all read", twin, at("main", twin), map[string]bool{"frank": true, "bob": true})
-	check("all read", hidden, at("garden", hidden), map[string]bool{"frank": false, "bob": true})
+	check("all read", twin, map[string]string{"frank": "main", "bob": "garden main"})
+	check("all read", hidden, map[string]string{"frank": "", "bob": "garden"})
 	if err := ac.TaskFileTold(frank, at("garden", hidden)+"/a.png"); err != nil {
 		t.Errorf("all read, frank, who doesn't see garden: %v", err)
 	}
@@ -130,9 +136,9 @@ func TestATasksFilesStayItsReadersPastAnUnreadSpace(t *testing.T) {
 		seenStoresDamage(t, ac, strictFindRel(t, ac, garden))
 	}
 	ac.TaskFiles.ForgetParsed()
-	check("garden unread", main, at("main", main), map[string]bool{"frank": true, "bob": true, "dana": true})
-	check("garden unread", twin, at("main", twin), map[string]bool{"frank": true, "bob": true})
-	check("garden unread", hidden, "", map[string]bool{"frank": false, "bob": false, "dana": false})
+	check("garden unread", main, map[string]string{"frank": "main", "bob": "main", "dana": "main"})
+	check("garden unread", twin, map[string]string{"frank": "main", "bob": "main"})
+	check("garden unread", hidden, map[string]string{"frank": "", "bob": "", "dana": ""})
 	for _, u := range []Asker{frank, bob} {
 		if ac.CanSeePath(u, at("garden", twin)+"/a.png") {
 			t.Errorf("%s sees garden's file of a task that can't be read", u.Name)
@@ -151,6 +157,80 @@ func TestATasksFilesStayItsReadersPastAnUnreadSpace(t *testing.T) {
 	if err := ac.TaskFileTold(frank, at("main", hidden)+"/a.png"); err == nil {
 		t.Error("the uploads' records can't be read, and frank isn't told of a file in main")
 	}
+}
+
+// Two spaces may each have a task of one id: the files in each space's folder
+// are seen by who sees the tasks there, asked now, by the task's place and by
+// the path alike, whatever the other has; a space someone isn't in, one that
+// has ended, one whose tasks can't be read and one there is none of give
+// nobody anything. TaskCopies tells of the seen ones alone, and of what
+// can't be read only where it is a space its asker sees.
+func TestEachSpacesTaskOfOneIdHasFilesOfItsOwn(t *testing.T) {
+	ac := opsAccess(t)
+	const id = "0a1b2c3d-0000-4000-8000-0000000000b1"
+	owners := map[string]Owner{"dev": taskmodel.SpaceOwner("dev"), "ops": taskmodel.SpaceOwner("ops"), "main": taskmodel.SharedOwner(),
+		"~/alice/home": taskmodel.UserOwner("alice"), "nowhere": taskmodel.SpaceOwner("nowhere")}
+	space := func(name, text string) {
+		t.Helper()
+		writeSpaceFile(t, ac, name, text)
+		storetest.StartStores(t, ac.Store, ac.Settings())
+		ac.TakeSpacesNow()
+	}
+	const both, bobs = "title = T\nmembers = alice:writes, bob:reads\n", "title = T\nmembers = bob:reads\n"
+	space("dev", both)
+	space("ops", "title = T\nmembers = alice:writes, frank:writes\n")
+	const tasks = `[{"id":"` + id + `","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`
+	for _, name := range []string{"dev", "ops"} {
+		putTestFile(t, ac, strictFindRel(t, ac, ac.TaskFiles.OpenPath(owners[name])), tasks)
+	}
+	alice, bob, frank, dana := AsUser("alice"), AsUser("bob"), AsUser("frank"), AsUser("dana")
+	type sees struct {
+		user Asker
+		want string // the spaces whose task's files they see
+	}
+	// unread: who sees a space whose tasks can't be read.
+	check := func(when, unread string, who []sees) {
+		t.Helper()
+		for _, w := range who {
+			user, want := w.user, w.want
+			var seen []string
+			for _, name := range []string{"dev", "main", "nowhere", "ops", "~/alice/home"} {
+				o := owners[name]
+				at := ac.SeesTaskCopy(user, id, o)
+				if at {
+					seen = append(seen, name)
+				}
+				if got := ac.Sees(place.PlaceOfTask(id, o), user); got != at {
+					t.Errorf("%s: %s sees the place in %s: %v, the task's files: %v", when, user.Name, name, got, at)
+				}
+				if got := ac.CanSeePath(user, name+"/_tasks/files/"+id+"/_assets/a.png"); got != at {
+					t.Errorf("%s: %s sees the path in %s: %v, the task's files: %v", when, user.Name, name, got, at)
+				}
+			}
+			if got := strings.Join(seen, " "); got != want {
+				t.Errorf("%s: %s sees the files in %q, want %q", when, user.Name, got, want)
+			}
+			copies, missed := ac.TaskCopies(user, id)
+			var names []string
+			for _, o := range copies {
+				names = append(names, place.OwnerFolder(o))
+			}
+			if got := strings.Join(names, " "); got != want || missed != (strings.Contains(unread, user.Name)) {
+				t.Errorf("%s: %s's tasks of the id are in %q, some unread %v; want %q", when, user.Name, got, missed, want)
+			}
+		}
+	}
+	check("both there", "", []sees{{alice, "dev ops"}, {bob, "dev"}, {frank, "ops"}, {dana, ""}, {AsUser("ghost"), ""}, {AsUser(store.Visitor), ""}, {alice.WithSpaces([]string{"ops"}), "ops"}, {alice.WithSpaces(nil), ""}})
+	space("dev", bobs)
+	check("alice out of dev", "", []sees{{alice, "ops"}, {bob, "dev"}})
+	space("dev", both+"ended = true\n")
+	check("dev ended", "", []sees{{alice, "ops"}, {bob, ""}})
+	space("dev", both)
+	putTestFile(t, ac, strictFindRel(t, ac, ac.TaskFiles.OpenPath(owners["dev"])), "{")
+	ac.TaskFiles.ForgetParsed()
+	check("dev unread", "alice bob", []sees{{alice, "ops"}, {bob, ""}, {frank, "ops"}, {dana, ""}})
+	putTestFile(t, ac, strictFindRel(t, ac, ac.TaskFiles.OpenPath(owners["dev"])), "[]")
+	check("dev's gone", "", []sees{{alice, "ops"}, {bob, ""}})
 }
 
 // strictFindRel: path relative to ac's data folder.
@@ -444,10 +524,7 @@ func TestBrokenClaimsFreeNothingOnSQLiteToo(t *testing.T) {
 			if _, err := ac.UnsavedBy(id); err == nil {
 				t.Error("no claims, not that they can't be read")
 			}
-			if owner, ok := ac.taskFilesOwner(id); ok {
-				t.Errorf("the files are %s's", owner)
-			}
-			if ac.SeesTaskFiles(alice, id) || ac.OwnUnsaved(alice, id) || ac.ClaimUnsaved(AsUser("bob"), id) || ac.ClaimUnsaved(alice, other) {
+			if ac.SeesTaskFiles(alice, id) || ac.SeesTaskCopy(alice, id, taskmodel.UserOwner("alice")) || ac.OwnUnsaved(alice, id) || ac.ClaimUnsaved(AsUser("bob"), id) || ac.ClaimUnsaved(alice, other) {
 				t.Error("an id let in or claimed past claims that can't be read")
 			}
 			ac.DropUnsaved(map[string]bool{other: true})

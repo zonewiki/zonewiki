@@ -29,6 +29,15 @@ const (
 	MsgNoList message = "No list #%s"
 )
 
+// The task a file is uploaded for (TaskUploadPlace): none its sender sees;
+// more than one of the id, or one and what can't be read; none among what
+// can be read.
+const (
+	msgUploadNoTask      message = "No such task"
+	msgUploadWhichTask   message = "There is, or may be, more than one task of this id, each in a space of its own, so nothing was uploaded. Name the one the file is for: %s."
+	msgUploadTasksUnread message = "Some of your tasks can't be read now, so whether one has this id can't be told: nothing was uploaded. Try again later."
+)
+
 // A list op's registries refused at their landing and dropped, beside
 // what else it saved: another place's pins (LandApart), a rename's
 // pages and task files (ApplyListRename).

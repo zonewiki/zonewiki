@@ -116,7 +116,7 @@ func TestUploadFileClaimsNoId(t *testing.T) {
 			t.Errorf("a file for no task's id, its content %q: %v", content, err)
 		}
 	}
-	if _, ok := tl.wk.Shared.TaskUploadPlace(access.AsUser("bob"), id, true); !ok {
+	if _, err := tl.wk.Shared.TaskUploadPlace(access.AsUser("bob"), id, true); err != nil {
 		t.Fatal("the id is alice's after a refused upload")
 	}
 	if err := send("bob", "text", "x"); err != nil {
@@ -136,7 +136,7 @@ func TestUploadFileToATaskGoneMeanwhileSaysNoTask(t *testing.T) {
 	alice := access.AsUser("alice")
 	var gone, other error
 	tl.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		_, gone = tl.wk.Pages.StoreFreeUpload(ph, alice, place.PlaceOfTask("t-gone"), "a.txt", strings.NewReader("x"), "")
+		_, gone = tl.wk.Pages.StoreFreeUpload(ph, alice, place.PlaceOfTask("t-gone", taskmodel.SharedOwner()), "a.txt", strings.NewReader("x"), "")
 		_, other = tl.wk.Pages.StoreFreeUpload(ph, alice, tl.wk.Shared.PlaceOf("main/a"), ".git", strings.NewReader("x"), "")
 	})
 	if got := uploadToolErr(gone); gone == nil || got.Error() != noTaskWithID {

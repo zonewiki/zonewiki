@@ -251,7 +251,7 @@ func TestPlaceSpacedListsAddressesAndOwners(t *testing.T) {
 	}
 	for addr, want := range map[string]place.Place{
 		"/uploads/main/a.png": place.Everyone(), "/uploads/~alice/a.png": alice, "/uploads/~alice/journal/a.png": journal,
-		"/uploads/dev/a.png": dev, "/uploads/_tasks/0123abcd/a.png": place.PlaceOfTask("0123abcd"),
+		"/uploads/dev/a.png": dev, "/uploads/_tasks/0123abcd@dev/a.png": place.PlaceOfTask("0123abcd", taskmodel.SpaceOwner("dev")),
 	} {
 		if got, file, ok := ac.UploadAt(addr); !ok || got != want || file != "a.png" {
 			t.Errorf("UploadAt(%q) = %+v %q %v, want %+v", addr, got, file, ok, want)

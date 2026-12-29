@@ -5,15 +5,19 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/layouttest"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 const taskCopyID = "0a1b2c3d-0000-4000-8000-0000000000f1"
@@ -249,5 +253,69 @@ func TestAPagesLinkedTasksNameTheCopy(t *testing.T) {
 	}
 	if left := web(wk).pageLinkedTasks(rq, "main/index", "# Home\n\n"+ref+"\n", nil); len(left) != 1 || left[0].Owner == shown.Owner {
 		t.Errorf("beside %s of %s: %+v, want the other copy alone", ref, shown.Owner, left)
+	}
+}
+
+// Two spaces' tasks of one id keep a file of one name each. An upload goes to
+// the folder of the task it names, by the id alone to none where its sender
+// sees both. Each reader is served their own at the one address the tasks'
+// texts have, and what a browser kept of the other's, whoever read it there
+// before, is never confirmed to them, though theirs is the older file.
+func TestEachReaderGetsTheFileOfTheTaskTheySee(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, nil)
+	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob:dev", "carol:ops")
+	rel := func(space, name string) string {
+		return layouttest.TaskUpload(layouttest.Space(space), taskCopyID, name)
+	}
+	for _, space := range []string{"dev", "ops"} {
+		suiteByHand(t, wk, wk.Access.TaskFiles.OpenPath(taskmodel.SpaceOwner(space)), `[{"id":"`+taskCopyID+`","title":"T","created_at":"2026-01-01T00:00:00Z"}]`)
+		suiteByHand(t, wk, filepath.Join(wk.Store.Cfg.Data, rel(space, "scan.txt")), space+"'s scan")
+	}
+	get := func(who, at string, header http.Header) *httptest.ResponseRecorder {
+		r, w := withUser(httptest.NewRequest("GET", at, nil), who), httptest.NewRecorder()
+		for k, v := range header {
+			r.Header[k] = v
+		}
+		web(wk).serveUpload(w, r)
+		return w
+	}
+	const byID = "/uploads/_tasks/" + taskCopyID
+	if code, said := uploadClaimAsk(wk, "alice", taskCopyID); code != http.StatusConflict || !strings.Contains(said, taskCopyID+"@dev, "+taskCopyID+"@ops") {
+		t.Errorf("alice's upload by the id alone: %d %s", code, said)
+	}
+	if code, at := uploadHrefsPost(t, wk, "alice", "ops.txt", "task", taskCopyID+"@ops"); code != http.StatusOK || at != "/_tasks/files/"+taskCopyID+"/_assets/ops.txt" {
+		t.Errorf("alice's upload to ops's: %d %s", code, at)
+	}
+	for at, want := range map[[2]string]string{
+		{"bob", byID + "/ops.txt"}: "", {"bob", byID + "@ops/ops.txt"}: "", {"bob", byID + "@ops/scan.txt"}: "", {"carol", byID + "@ops/ops.txt"}: "bytes of ops.txt",
+		{"carol", byID + "/ops.txt"}: "bytes of ops.txt", {"alice", byID + "/ops.txt"}: "bytes of ops.txt", {"alice", byID + "@dev/ops.txt"}: "",
+		{"alice", byID + "/late.txt"}: "", {"bob", byID + "/scan.txt"}: "dev's scan", {"alice", byID + "@ops/scan.txt"}: "ops's scan", {"carol", byID + "@dev/scan.txt"}: "",
+	} {
+		if w := get(at[0], at[1], nil); w.Code != map[bool]int{true: 200, false: 404}[want != ""] || want != "" && w.Body.String() != want {
+			t.Errorf("%s gets %s: %d %q, want %q", at[0], at[1], w.Code, w.Body, want)
+		}
+	}
+	if !storetest.KeptWhole() {
+		old := time.Now().Add(-2 * time.Hour)
+		if err := os.Chtimes(filepath.Join(wk.Store.Cfg.Data, rel("ops", "scan.txt")), old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, at := range []string{byID + "/scan.txt", "/_tasks/files/" + taskCopyID + "/_assets/scan.txt"} {
+		first := get("bob", at, nil)
+		tag := first.Header().Get("ETag")
+		if tag == "" || first.Header().Get("Last-Modified") != "" {
+			t.Errorf("%s: the ETag %q, Last-Modified %q", at, tag, first.Header().Get("Last-Modified"))
+		}
+		since := time.Now().Add(time.Hour).UTC().Format(http.TimeFormat)
+		for _, kept := range []http.Header{{"If-Modified-Since": {since}}, {"If-None-Match": {tag}, "If-Modified-Since": {since}}} {
+			if w := get("carol", at, kept); w.Code != http.StatusOK || w.Body.String() != "ops's scan" {
+				t.Errorf("%s: carol, whose browser kept dev's file: %d %q", at, w.Code, w.Body)
+			}
+		}
+		if w := get("bob", at, http.Header{"If-None-Match": {tag}}); w.Code != http.StatusNotModified {
+			t.Errorf("%s: bob, who has this very file: %d", at, w.Code)
+		}
 	}
 }

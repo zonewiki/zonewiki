@@ -26,6 +26,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // UploadPlace: where a file that user uploads for page is kept: with the
@@ -53,23 +54,79 @@ func (sh *Shared) UploadPlace(user access.Asker, page string) (place.Place, bool
 	return place.Place{}, false
 }
 
-// TaskUploadPlace: where a file that user uploads for the task id is kept:
-// with the task (PlaceOfTask), when they see it. isNew: the request says
-// that the task isn't made yet; its id is the one its dialog made up, which
-// the task then gets, and the first file for it makes the folder theirs
+// TaskUploadPlace: where a file that user uploads for the task ref names is
+// kept: with that task (PlaceOfTask), when they see it. An id alone
+// (place.ParseTaskRef) names the one task of it they see; where they see
+// two, or can't be told that there is one, it is refused, never put with the
+// first: the file would be shown to that one's readers. isNew: the request
+// says that the task isn't made yet; its id is the one its dialog made up,
+// which the task then gets, and the first file for it makes the folder theirs
 // until then (ClaimUnsaved), which then takes their files without isNew
-// too. ok false, never why: not a task's id, or a task they don't see, or
+// too. Not found, never why: not a task's id, or a task they don't see, or
 // a folder that is another's or no one's (a task deleted for good), or,
 // not isNew, an id no task has: a deleted task's isn't claimed, as its
 // undo would find it taken.
-func (sh *Shared) TaskUploadPlace(user access.Asker, id string, isNew bool) (p place.Place, ok bool) {
-	if !place.TaskFolderRE.MatchString(id) {
-		return place.Place{}, false
+func (sh *Shared) TaskUploadPlace(user access.Asker, ref string, isNew bool) (place.Place, error) {
+	named := place.ParseTaskRef(ref)
+	if named.Copy {
+		if isNew || !sh.SeesTaskCopy(user, named.ID, named.Owner) {
+			return place.Place{}, refusal.RefuseAs(refusal.RefusedNotFound, msgUploadNoTask)
+		}
+		return place.PlaceOfTask(named.ID, named.Owner), nil
 	}
-	if !sh.SeesTaskFiles(user, id) && (!isNew || !sh.ClaimUnsaved(user, id)) {
-		return place.Place{}, false
+	copies, unread := sh.TaskCopies(user, ref)
+	own := taskmodel.UserOwner(user.Name) // where a new task's files wait
+	switch {
+	case len(copies) == 1 && !unread:
+		return place.PlaceOfTask(ref, copies[0]), nil
+	case len(copies) > 0:
+		var names []string
+		for _, o := range copies {
+			names = append(names, place.TaskRefText(ref, o))
+		}
+		return place.Place{}, refusal.RefuseAs(refusal.RefusedConflict, msgUploadWhichTask, strings.Join(names, ", "))
+	case unread:
+		return place.Place{}, refusal.RefuseAs(refusal.RefusedConflict, msgUploadTasksUnread)
+	case sh.SeesTaskCopy(user, ref, own) || isNew && place.TaskFolderRE.MatchString(ref) && sh.ClaimUnsaved(user, ref):
+		return place.PlaceOfTask(ref, own), nil
 	}
-	return place.PlaceOfTask(id), true
+	return place.Place{}, refusal.RefuseAs(refusal.RefusedNotFound, msgUploadNoTask)
+}
+
+// UploadFor: the place and file an address of an upload means to user
+// (Access.UploadAt, in any form). A task's by its id alone, which every
+// task's text has, is the file of the task of it they see; of two they see,
+// the first's in EveryOwner's order that has the file (taskUploadFor). ok
+// false for a task's they don't see. Whether they see any other place is
+// the caller's question (Sees), as whether the file is there is.
+func (sh *Shared) UploadFor(user access.Asker, urlPath string) (p place.Place, file string, ok bool) {
+	if at, is := place.ParseUploadPath(urlPath); is && at.Task != "" && !place.ParseTaskRef(at.Task).Copy {
+		p, file = sh.taskUploadFor(user, at.Task, at.File), at.File
+	} else if p, file, ok = sh.UploadAt(urlPath); !ok {
+		return place.Place{}, "", false
+	}
+	if p.ATasks() && !sh.Sees(p, user) {
+		return place.Place{}, "", false
+	}
+	return p, file, true
+}
+
+// taskUploadFor: whose task's file user means by the id alone: of the tasks
+// they see the first that has it, else the first; with none, the files that
+// wait in their own space. Only a file that isn't there leads on to the next
+// task: one that can't be looked at stays that task's, never another's.
+func (sh *Shared) taskUploadFor(user access.Asker, id, file string) place.Place {
+	copies, _ := sh.TaskCopies(user, id)
+	if len(copies) == 0 {
+		return place.PlaceOfTask(id, taskmodel.UserOwner(user.Name))
+	}
+	for _, o := range copies {
+		p := place.PlaceOfTask(id, o)
+		if _, err := sh.StatUpload(p, file); !errors.Is(err, fs.ErrNotExist) {
+			return p
+		}
+	}
+	return place.PlaceOfTask(id, copies[0])
 }
 
 // carryTaskFiles: the files of each task a write filed under another

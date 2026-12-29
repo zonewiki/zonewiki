@@ -78,8 +78,11 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 		}
 		return "/spaces/" + user + "/" + sub + "/_assets/x.png"
 	}),
-	"GET /uploads/main/{file}":            spacedDoorsGet(func(spacedDoorsAim) string { return "/uploads/main/x.png" }),
-	"GET /uploads/{path...}":              spacedDoorsGet(func(a spacedDoorsAim) string { return "/uploads/" + a.Addr + "/x.png" }),
+	"GET /uploads/main/{file}": spacedDoorsGet(func(spacedDoorsAim) string { return "/uploads/main/x.png" }),
+	"GET /uploads/{path...}":   spacedDoorsGet(func(a spacedDoorsAim) string { return "/uploads/" + a.Addr + "/x.png" }),
+	"GET /uploads/{path...}#a space's task": spacedDoorsGet(func(a spacedDoorsAim) string {
+		return "/uploads/_tasks/" + spacedDoorsTask(a) + "@" + a.Folder + "/x.png"
+	}),
 	"GET /view/uploads/main/{file}":       spacedDoorsGet(func(spacedDoorsAim) string { return "/view/uploads/main/x.html" }),
 	"GET /view/{path...}":                 spacedDoorsGet(func(a spacedDoorsAim) string { return "/view/uploads/" + a.Addr + "/x.html" }),
 	"POST /api/page-hash/{slug...}":       spacedDoorsAt("/api/page-hash/", url.Values{"hash": {"0"}}),

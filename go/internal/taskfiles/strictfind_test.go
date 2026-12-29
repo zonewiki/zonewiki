@@ -2,6 +2,7 @@ package taskfiles
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -14,7 +15,8 @@ import (
 // (FindStrict, EveryStrict, IDsLocked): an unreadable open file, an
 // unreadable archive, and a lists folder that can't be listed, of any
 // owner, are ErrCorrupt. FindStrict and TakenLocked find a task of
-// another owner all the same.
+// another owner all the same, and FindInEach, which says that one of the
+// owners it was asked of can't be read, and nothing of any other.
 func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -46,10 +48,29 @@ func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
 			if err != nil || got == nil || got.ID != "T1" {
 				t.Fatalf("readable, by another case: %v, %v", got, err)
 			}
+			main, alices := taskmodel.SharedOwner(), taskmodel.UserOwner("alice")
+			theirs, other := main, alices // whose file is locked, and who else there is
+			if c.name == "archive" {
+				theirs, other = alices, main
+			}
+			each := func(id string, owners ...Owner) string {
+				found, unread := f.FindInEach(owners, id)
+				return fmt.Sprint(found, unread)
+			}
+			if got, want := each("T1", other, theirs), fmt.Sprint([]Owner{theirs}, false); got != want || each("t1", other, theirs) != fmt.Sprint([]Owner(nil), false) {
+				t.Errorf("FindInEach, readable: %s, want %s, and none by another case", got, want)
+			}
 			f.ForgetParsed()
 			TasksFilesUnreadable(t, f.lander, f.root, f.relIn(c.lock(p)))
 			if got, err := f.FindStrict("t1"); got != nil || !errors.Is(err, ErrCorrupt) {
 				t.Errorf("FindStrict: %v, %v", got, err)
+			}
+			alicesT2 := []Owner{alices}
+			if c.name == "archive" {
+				alicesT2 = nil
+			}
+			if got := each("T1", other, theirs) + each("T1", other) + each("t2", main, alices); got != fmt.Sprint([]Owner(nil), true)+fmt.Sprint([]Owner(nil), false)+fmt.Sprint(alicesT2, true) {
+				t.Errorf("FindInEach: %s", got)
 			}
 			got, err = f.FindStrict("t2")
 			if c.name == "archive" { // alice's too: hers can't all be read

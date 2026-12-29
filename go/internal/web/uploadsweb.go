@@ -65,7 +65,8 @@ func htmlPolicy(r *http.Request) (csp string, show bool) {
 	return strings.Replace(htmlCSP, " allow-scripts", "", 1), true
 }
 
-// serveUpload: the upload a route of uploads names (Access.UploadAt, in
+// serveUpload: the upload a route of uploads names to who asks
+// (Shared.UploadFor, in
 // any form: /uploads/<space>/<file> and the older /_assets/…,
 // /spaces/<space>/_assets/…, /_tasks/files/<id>/_assets/…), to who sees
 // its place: the main space's to who is in it, a user's (a private
@@ -76,7 +77,7 @@ func htmlPolicy(r *http.Request) (csp string, show bool) {
 // sharing mode one not for sharing is shown as a part of a page alone
 // (opensByItself).
 func (sv *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
-	p, file, ok := sv.wk.Access.UploadAt(r.URL.Path)
+	p, file, ok := sv.wk.Shared.UploadFor(userOf(r), r.URL.Path)
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -182,7 +183,12 @@ func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki
 	}
 	frameableBySelf(w.Header()) // a page may show it in an <iframe>
 	w.Header().Set("Cache-Control", cache)
-	serveOpened(w, r, f, filename, disposition)
+	keptAt := ""
+	if p.ATasks() {
+		rel, _ := sv.wk.Shared.UploadPath(p, filename)
+		keptAt = "/" + rel // never "": the address by the task's id is another file to another reader
+	}
+	serveOpened(w, r, f, filename, disposition, keptAt)
 }
 
 // uploadForm: r with its form read (ParseMultipartForm). A bearer token,
@@ -287,12 +293,15 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 // uploadOwner: the place whose uploads a file for page, or for the task of
 // the id task where one is given (newTask: its dialog's, not made yet), goes
 // to, where r's user writes. ok false: answered, 404 where the page's place
-// isn't theirs or the task isn't there for them, 403 where they don't write.
+// isn't theirs or the task isn't there for them, 409 where the id alone
+// doesn't tell which task is meant, 403 where they don't write.
 func (sv *Server) uploadOwner(w http.ResponseWriter, r *http.Request, page, task string, newTask bool) (owner wiki.Place, ok bool) {
 	owner, ours := sv.wk.Shared.UploadPlace(userOf(r), page)
 	if task != "" {
-		if owner, ok = sv.wk.Shared.TaskUploadPlace(userOf(r), task, newTask); !ok {
-			http.Error(w, "No such task", http.StatusNotFound)
+		var err error
+		if owner, err = sv.wk.Shared.TaskUploadPlace(userOf(r), task, newTask); err != nil {
+			pe, _ := refusal.RefusalOf(err)
+			http.Error(w, pe.Text(), refusalStatus(pe.Kind))
 			return owner, false
 		}
 	} else if !ours {

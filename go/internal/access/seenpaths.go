@@ -155,12 +155,12 @@ func (ac *Access) inPlaceTasks(rel string, p place.Place) bool {
 
 // seesTaskFilesAt: user may see the files of the task id kept in the
 // folder of the place p (_tasks/files/<id>/ there), as they lie on disk:
-// who sees the task (SeesTaskFiles), where its files are kept now
-// (taskFilesOwner), and no one in any other folder (one it left, a copy
-// made by hand, a carry cut off). The history is seesTaskFilesPast's.
+// who sees the task of the id there is in that space now (SeesTaskCopy),
+// and no one in a folder whose space has none (one it left, a copy made by
+// hand, a carry cut off). The history is seesTaskFilesPast's.
 func (ac *Access) seesTaskFilesAt(user Asker, id string, p place.Place) bool {
-	owner, ok := ac.taskFilesOwner(id)
-	return ok && ac.SeesTaskFiles(user, id) && p == ac.OwnerPlace(owner)
+	owner, ok := p.TasksOwner()
+	return ok && ac.SeesTaskCopy(user, id, owner)
 }
 
 // TaskFileTold: the error where rel, a file CanSeePath says user doesn't

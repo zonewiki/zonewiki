@@ -50,6 +50,7 @@ func TestUploadsPrefixBearerTakesEveryFormOfAnUpload(t *testing.T) {
 	for path, want := range map[string]bool{
 		"/uploads/main/a.png": true, "/uploads/dev/a.png": true, "/uploads/~alice/a.png": true,
 		"/uploads/~alice/journal/a.png": true, "/uploads/_tasks/0123abcd/a.png": true,
+		"/uploads/_tasks/0123abcd@dev/a.png": true, "/uploads/_tasks/0123abcd@~/alice/home/a.png": true, "/uploads/_tasks/0123abcd/dev/a.png": false,
 		"/_assets/a.png": true, "/spaces/dev/_assets/a.png": true, "/spaces/~alice/journal/_assets/a.png": true,
 		"/_tasks/files/0123abcd/_assets/a.png": true,
 		"/uploads/main/x/a.png":                false, "/uploads/a.png": false, "/uploads/dev/x/a.png": false,

@@ -81,9 +81,8 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if err != nil {
 		return "", err
 	} else if isTask {
-		var ok bool
-		if owner, ok = tl.wk.Shared.TaskUploadPlace(user, task, false); !ok {
-			return "", ToolErr(noTaskWithID)
+		if owner, err = tl.wk.Shared.TaskUploadPlace(user, task, false); err != nil {
+			return "", uploadToolErr(err)
 		}
 	} else if !ours {
 		return "", ToolErr("Nothing uploaded: " + tl.NotYours(strings.Trim(page, "/"), user))
@@ -111,7 +110,7 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(owner, page, name) + unversionedOf(tl.wk.Shared.GitIgnored(pagefiles.UploadRel(owner, name))).note(), nil
 }
 
-// uploadToolErr: err, StoreFreeUpload's, as upload_file answers it: its
+// uploadToolErr: err, TaskUploadPlace's or StoreFreeUpload's, as upload_file answers it: its
 // refusal of a task its user doesn't see (any more) in the words
 // upload_file has for one (noTaskWithID), any other as it is.
 func uploadToolErr(err error) error {
@@ -222,7 +221,7 @@ func (tl *Tools) uploadTaskRef(user asker.Asker, page string) (id string, isTask
 
 // UploadFile: the file a link's target names (as a page has it:
 // "/_assets/My%20Deck.pdf", "/uploads/main/My%20Deck.pdf", with or without
-// the wiki's address before it; any form Access.UploadAt reads), for
+// the wiki's address before it; any form Shared.UploadFor reads), for
 // user: an upload of the main space while they are in it, one of their
 // own private ones, one of a made space they are in, or a task's they
 // see, as its place and name, which OpenUpload and StatUpload read it by
@@ -232,12 +231,12 @@ func (tl *Tools) UploadFile(target string, user asker.Asker) (owner wiki.Place, 
 	if u, err := url.Parse(strings.TrimSpace(target)); err == nil {
 		target = u.Path // unescaped, without address, query and fragment
 	}
-	p, file, ok := tl.wk.Access.UploadAt(target)
+	p, file, ok := tl.wk.Shared.UploadFor(user, target)
 	if !ok {
 		return wiki.Place{}, "", false
 	}
 	// Sees, the member's question, which the connection's limit narrows:
-	// for a user's or a made space's place, the only kinds UploadAt gives
+	// for a user's or a made space's place, the only kinds UploadFor gives
 	// beside the main space's and a task's, what Theirs asks too.
 	if !tl.wk.Access.Sees(p, user) {
 		return wiki.Place{}, "", false

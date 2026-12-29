@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/taskmodel"
 )
 
 // The writers' link (/api/upload, upload_file): relative from the page's
@@ -29,7 +30,7 @@ func TestPageUploadURLWritesTheRelativeFormForItsPage(t *testing.T) {
 		{uploadLinksDev, "kiln/x", "a.png", "/spaces/dev/_assets/a.png", false},
 		{uploadLinksDev, "dev/../x", "a.png", "/spaces/dev/_assets/a.png", false},
 		{uploadLinksJournal, "~/alice/home/x", "a.png", "/spaces/~alice/journal/_assets/a.png", false},
-		{place.PlaceOfTask("k3x9"), "k3x9", "a.png", "/_tasks/files/k3x9/_assets/a.png", false},
+		{place.PlaceOfTask("k3x9", taskmodel.SpaceOwner("dev")), "k3x9", "a.png", "/_tasks/files/k3x9/_assets/a.png", false},
 		{place.Place{}, "x", "a.png", "", false},
 	} {
 		got := PageUploadURLIn(c.p, c.page, c.file)

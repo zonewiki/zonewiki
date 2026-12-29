@@ -185,6 +185,26 @@ func (s *Store) FindStrict(id string) (*Task, error) {
 	return t, nil
 }
 
+// FindInEach: which of owners have a task of exactly the id, in their
+// order, all read as a write reads (readOwnerStrict) in one view, so a task
+// on its way from one to another is found once. unread: the files of one of
+// them can't be read, which may have it too; it is not among found.
+func (s *Store) FindInEach(owners []Owner, id string) (found []Owner, unread bool) {
+	s.readLock()
+	defer s.readUnlock()
+	for _, o := range owners {
+		open, closed, err := s.readOwnerStrict(o)
+		is := func(t *Task) bool { return t.ID == id }
+		switch {
+		case err != nil:
+			unread = true
+		case slices.ContainsFunc(open, is) || slices.ContainsFunc(closed, is):
+			found = append(found, o)
+		}
+	}
+	return found, unread
+}
+
 // pickID: of tasks the first of the id, else the first whose id is it in
 // another case, nil for none.
 func pickID(tasks []*Task, id string) *Task {

@@ -3,13 +3,14 @@ package pagefiles
 import (
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/taskmodel"
 )
 
 // R7f: the uploads' rels and links read in a store per space.
 
 func TestSpacedCallersUploadRel(t *testing.T) {
 	dev := place.Place{Kind: place.OfSpace, Name: "dev"}
-	task := place.PlaceOfTask("t1")
+	task := place.PlaceOfTask("t1", taskmodel.SharedOwner())
 	for _, c := range []struct {
 		p    place.Place
 		want string
@@ -24,7 +25,7 @@ func TestSpacedCallersUploadRel(t *testing.T) {
 		}
 	}
 	// The task's address stays: it names no rel.
-	if got := UploadAddressURL(task, "a.png"); got != "/uploads/_tasks/t1/a.png" {
+	if got := UploadAddressURL(task, "a.png"); got != "/uploads/_tasks/t1%40main/a.png" {
 		t.Errorf("a task's upload address %q", got)
 	}
 }
@@ -50,7 +51,7 @@ func TestSpacedCallersResolveUpload(t *testing.T) {
 		{alice, "~/alice/journal/a", "_assets/x.png", false},
 		{alice, "~/alice/home/a", "_assets/x.png", true},
 		{alice, "~/alice/a", "_assets/x.png", false},
-		{place.PlaceOfTask("t1"), "main/a", "_assets/x.png", false},
+		{place.PlaceOfTask("t1", taskmodel.SharedOwner()), "main/a", "_assets/x.png", false},
 		// a store is its folder as spelled (StoreOf): no other case is it
 		{place.Everyone(), "MAIN/a", "_assets/x.png", false},
 		{dev, "Dev/a", "_assets/x.png", false},

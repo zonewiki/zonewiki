@@ -48,7 +48,6 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/taskmodel"
 )
 
 // SpacesFolderKey: the watch key is spaces/ itself (in any case) or
@@ -95,38 +94,6 @@ func (ac *Access) privateTop(folder string) bool {
 	return p.Space != "" && p.LinkedFolder() == folder
 }
 
-// taskFilesOwner: whose folder the files of the task id are kept in: the
-// task's owner; for an id no task has, its dialog's uploader's own space
-// (ClaimUnsaved), where the files a new task's dialog sends wait for the
-// task and are committed as theirs alone; else the main space's (a task
-// deleted for good there). ok false while a task file can't be read
-// (FindStrict's error) and none that can has the task: it may be in the
-// one that can't, so whose they are can't be told, and they are no one's;
-// nor while the uploads' records can't be (UnsavedBy); nor while the task
-// store keeps some owner's files elsewhere than the layout's folder of
-// that owner (taskStoreOnLayout): an absent task there would read as a
-// free id, its files main's.
-func (ac *Access) taskFilesOwner(id string) (owner Owner, ok bool) {
-	if !ac.taskStoreOnLayout() {
-		return Owner{}, false
-	}
-	t, err := ac.TaskFiles.FindStrict(id)
-	switch {
-	case err != nil:
-		return Owner{}, false
-	case t != nil && t.ID == id:
-		return ac.taskOwnerOnLayout(t.Owner)
-	}
-	by, err := ac.UnsavedBy(id)
-	if err != nil {
-		return Owner{}, false
-	}
-	if by != "" {
-		return ac.taskOwnerOnLayout(taskmodel.UserOwner(by))
-	}
-	return taskmodel.SharedOwner(), true
-}
-
 // taskStoreOnLayout: the task store's folder of every owner it reads
 // (EveryOwner) is the layout's (OwnerFolder), so a task missing from its
 // files is missing from the wiki.
@@ -150,17 +117,15 @@ func (ac *Access) taskOwnerOnLayout(owner Owner) (Owner, bool) {
 
 // KeptFolder: where the uploads of p are on disk, relative to the wiki:
 // a page's place's as uploads says; a task's (PlaceOfTask) in the
-// folder of the task's space (taskFilesOwner), whose address uploads
-// keeps. ok false for no one's, which keeps none, for a task whose id is
-// no folder's name (place.TaskFolderRE: "../lists" would name a list's
-// folder, whose task files the file rule takes), and while whose a task's
-// files are can't be told (taskFilesOwner).
+// folder of the space it names. It reads no task: whether the task is there,
+// and who sees its files, is asked of the place (Sees). ok false for no
+// one's, which keeps none, for a task whose id is no folder's name
+// (place.TaskFolderRE: "../lists" would name a list's folder, whose task
+// files the file rule takes), and for one whose owner's files the task store
+// keeps elsewhere than the layout (taskOwnerOnLayout).
 func (ac *Access) KeptFolder(p place.Place) (string, bool) {
 	if p.Kind == place.OfTask {
-		if !place.TaskFolderRE.MatchString(p.Name) {
-			return "", false
-		}
-		owner, ok := ac.taskFilesOwner(p.Name)
+		owner, ok := ac.taskOwnerOnLayout(p.Copy)
 		folder, kept := taskFilesKept(owner, p.Name)
 		return folder, ok && kept
 	}
@@ -525,17 +490,16 @@ func (ac *Access) storePlace(s *people.Settings, key storage.StoreKey) (place.Pl
 
 // UploadAt: the place and file an address of an upload names, in any form
 // it is served under (place.ParseUploadPath of a decoded URL path): the
-// main space's ("/uploads/main/x", "/_assets/x"), a task's, or a user's,
+// main space's ("/uploads/main/x", "/_assets/x"), a task's where the address
+// names its space ("/uploads/_tasks/<id>@dev/x"), or a user's,
 // a private space's or a made space's by PlaceAt of its addressed folder,
 // exactly as spelled. ok false for any other path, and for a space that is
 // no place's ("~Alice", a private space she doesn't have, "_x"): the
-// place then no one's, never the main space's. Who may read it is the
+// place then no one's, never the main space's. Nor is a task's address by
+// its id alone a place yet: it means the task its reader sees
+// (Shared.UploadFor, which the doors ask). Who may read it is the
 // caller's question (Sees, Theirs); whether the file's name is one an
 // upload can have, UploadPath's.
-// Open to the doors: an upload's address becomes the place a door asks Sees
-// of before it serves the file.
-//
-//zone:door
 func (ac *Access) UploadAt(urlPath string) (p place.Place, file string, ok bool) {
 	at, ok := place.ParseUploadPath(urlPath)
 	switch {
@@ -544,7 +508,12 @@ func (ac *Access) UploadAt(urlPath string) (p place.Place, file string, ok bool)
 	case at.Main:
 		return place.Everyone(), at.File, true
 	case at.Task != "":
-		return place.PlaceOfTask(at.Task), at.File, true
+		// A space that is no key has the zero Owner, never read as the id alone.
+		ref := place.ParseTaskRef(at.Task)
+		if !ref.Copy || ref.Owner == (Owner{}) {
+			return place.Place{}, "", false
+		}
+		return place.PlaceOfTask(ref.ID, ref.Owner), at.File, true
 	}
 	// PlaceAt answers ok for a user's or a made space's place alone (the
 	// kinds with a LinkedFolder), else no one's.

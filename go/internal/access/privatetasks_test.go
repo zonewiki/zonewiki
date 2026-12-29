@@ -199,11 +199,11 @@ func TestEveryOwnersTaskFilesAreTheStores(t *testing.T) {
 func TestATaskIdThatIsNoFolderKeepsNoFiles(t *testing.T) {
 	t.Parallel()
 	ac := spacesWiki(t)
-	if got, ok := ac.KeptFolder(place.PlaceOfTask("t1")); !ok || got != "main/_tasks/files/t1/_assets" {
+	if got, ok := ac.KeptFolder(place.PlaceOfTask("t1", taskmodel.SharedOwner())); !ok || got != "main/_tasks/files/t1/_assets" {
 		t.Errorf("t1: %q %v", got, ok)
 	}
 	for _, id := range []string{"..", "../lists", "x/../../lists", ""} {
-		if got, ok := ac.KeptFolder(place.PlaceOfTask(id)); ok {
+		if got, ok := ac.KeptFolder(place.PlaceOfTask(id, taskmodel.SharedOwner())); ok {
 			t.Errorf("%q keeps files in %q", id, got)
 		}
 	}

@@ -33,10 +33,10 @@ func TestTaskFilesPeopleCover(t *testing.T) {
 	cn := groupCoverWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	own := newTestTask(t, ph, cn, "member", "mine", true)
-	if got := cn.PlaceSeers(place.PlaceOfTask(own.ID)); !slices.Equal(got, []string{"member"}) {
+	if got := cn.PlaceSeers(place.PlaceOfTask(own.ID, own.Owner)); !slices.Equal(got, []string{"member"}) {
 		t.Errorf("a private task's files: %v", got)
 	}
-	if cn.WritesIn(cn.Settings(), place.PlaceOfTask(own.ID), "other") || !cn.WritesIn(cn.Settings(), place.PlaceOfTask(own.ID), "member") {
+	if cn.WritesIn(cn.Settings(), place.PlaceOfTask(own.ID, own.Owner), "other") || !cn.WritesIn(cn.Settings(), place.PlaceOfTask(own.ID, own.Owner), "member") {
 		t.Error("who writes at a private task's files")
 	}
 }

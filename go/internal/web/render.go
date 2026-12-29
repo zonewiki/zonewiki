@@ -151,7 +151,7 @@ func (sv *Server) spacedUploadThere(user access.Asker, env *render.Env) func(tar
 		if plain, err := url.PathUnescape(addr); err == nil {
 			addr = plain
 		}
-		p, file, ok := sv.wk.Access.UploadAt(addr)
+		p, file, ok := sv.wk.Shared.UploadFor(user, addr)
 		if !ok || !sv.wk.Access.Sees(p, user) {
 			return false
 		}

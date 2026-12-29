@@ -83,7 +83,7 @@ func verdictRows() map[string]struct {
 	was, now verdictWorld
 	rows     []verdictRow
 } {
-	garden, guide, task := SpacePlace("garden"), place.Place{Kind: place.OfGuide}, place.PlaceOfTask(verdictGardenTask)
+	garden, guide, task := SpacePlace("garden"), place.Place{Kind: place.OfGuide}, place.PlaceOfTask(verdictGardenTask, taskmodel.SpaceOwner("garden"))
 	alice, bob, frank, gus, dana, vera, visitor := AsUser("alice"), AsUser("bob"), AsUser("frank"), AsUser("gus"), AsUser("dana"), AsUser("vera"), AsUser(store.Visitor)
 	reads := func(u Asker) Asker { u.ReadOnly = true; return u }
 	only := func(u Asker, space string) Asker { return u.WithSpaces([]string{space}) }

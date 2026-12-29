@@ -55,7 +55,7 @@ func fileViewHref(href string) (string, bool) {
 // sharing mode hides one not for sharing always.
 func (sv *Server) viewFile(w http.ResponseWriter, r *http.Request) {
 	at := strings.TrimPrefix(r.URL.Path, viewPrefix)
-	p, file, ok := sv.wk.Access.UploadAt(at)
+	p, file, ok := sv.wk.Shared.UploadFor(userOf(r), at)
 	if !ok || !mdtext.IsHTMLFile(file) {
 		http.NotFound(w, r)
 		return

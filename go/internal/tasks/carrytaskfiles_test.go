@@ -102,7 +102,7 @@ func carryOntoAFileThere(t *testing.T) {
 	if task := cn.TaskFiles.Find(id); task == nil || task.Owner != garden {
 		t.Errorf("the task: %+v, want it in garden", task)
 	}
-	f, err := cn.OpenUpload(place.PlaceOfTask(id), "scan.png") // what the task's text links
+	f, err := cn.OpenUpload(place.PlaceOfTask(id, garden), "scan.png") // what the task's text links
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -860,7 +860,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		{"a shared list's", func() place.Place { return ac.OwnerPlace(taskmodel.SharedOwner()) }},
 		{"alice's tasks'", func() place.Place { return ac.OwnerPlace(taskmodel.UserOwner("alice")) }},
 		{"the group dev's tasks'", func() place.Place { return ac.OwnerPlace(taskmodel.SpaceOwner("dev")) }},
-		{"a task's files'", func() place.Place { return place.PlaceOfTask("t1") }},
+		{"a task's files'", func() place.Place { return place.PlaceOfTask("t1", taskmodel.SharedOwner()) }},
 		{"no one's", func() place.Place { return ac.PlaceOf("~/nobody/home/x") }},
 		{"no one's, unnamed", func() place.Place { return place.Place{} }},
 	}

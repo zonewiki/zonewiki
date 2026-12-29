@@ -56,33 +56,60 @@ type Asker = askerpkg.Asker
 //zone:door
 func AsUser(name string) Asker { return askerpkg.User(name) }
 
-// SeesTaskFiles: user sees the files of the task id: who sees the task.
-// Before there is a task of that id (its dialog is open and a file is
-// pasted for the id it made up) they are who put the first one there's
-// alone (UnsavedBy), as theirs as their private place is; once there is
-// none any more (deleted for good: the files stay, for the undo) no one's.
-// A wiki not named yet has no users: no one's; and of an id found in no
-// task while a task file can't be read (FindStrict's error), no one's
-// either.
+// SeesTaskFiles: user sees files of the task id: who sees a task of it
+// (TaskCopies), in whichever space, or whose files wait for one
+// (waitsForTask). Which files those are is each place's own question
+// (SeesTaskCopy).
 func (ac *Access) SeesTaskFiles(user Asker, id string) bool {
-	if user.Name == store.Visitor || !place.TaskFolderRE.MatchString(id) {
+	seen, _ := ac.TaskCopies(user, id)
+	return len(seen) > 0 || ac.SeesTaskCopy(user, id, taskmodel.UserOwner(user.Name))
+}
+
+// SeesTaskCopy: user sees the files of owner's task of the id: who sees the
+// tasks kept there (SeesTasksAt), asked before any is read, where there is
+// one now; the files that wait in user's own space for a task not made yet
+// are theirs too (waitsForTask). Once there is none any more (deleted for
+// good: the files stay, for the undo) no one's, whatever other space has
+// one; nor anyone's while owner's task files can't be read. An id in another
+// case is no task's (its folder is another, or on a file system that ignores
+// case the task's: no way in either way).
+func (ac *Access) SeesTaskCopy(user Asker, id string, owner Owner) bool {
+	if !ac.mayHaveTaskFiles(user, id) || !ac.SeesTasksAt(user, ac.OwnerPlace(owner)) {
 		return false
 	}
-	s := ac.SettingsUnder(user)
-	if u := s.Users[user.Name]; u == nil || u.Disabled {
-		return false
+	found, unread := ac.TaskFiles.FindInEach([]Owner{owner}, id)
+	return len(found) > 0 || !unread && owner == taskmodel.UserOwner(user.Name) && ac.waitsForTask(user, id)
+}
+
+// TaskCopies: whose tasks of the id user sees, in EveryOwner's order.
+// unread: some of the tasks they see can't be read, so there may be another.
+// A space they don't see is neither read nor told of.
+func (ac *Access) TaskCopies(user Asker, id string) (owners []Owner, unread bool) {
+	if !ac.mayHaveTaskFiles(user, id) {
+		return nil, false
 	}
-	t, err := ac.TaskFiles.FindStrict(id)
-	switch {
-	case err != nil: // the task may be in a file that can't be read
+	seen := slices.DeleteFunc(ac.TaskFiles.EveryOwner(), func(o Owner) bool { return !ac.SeesTasksAt(user, ac.OwnerPlace(o)) })
+	return ac.TaskFiles.FindInEach(seen, id)
+}
+
+// mayHaveTaskFiles: user has an account and id is a task folder's name,
+// where the task store's folders are the layout's (taskStoreOnLayout):
+// elsewhere a task's files would be looked for beside another task.
+func (ac *Access) mayHaveTaskFiles(user Asker, id string) bool {
+	u := ac.SettingsUnder(user).Users[user.Name]
+	return user.Name != store.Visitor && u != nil && !u.Disabled && place.TaskFolderRE.MatchString(id) && ac.taskStoreOnLayout()
+}
+
+// waitsForTask: the files under the id in user's own space are those their
+// new task's dialog sent before there is a task (ClaimUnsaved): no task has
+// the id, in any space, and none can be in a file that can't be read
+// (FindStrict's error).
+func (ac *Access) waitsForTask(user Asker, id string) bool {
+	if t, err := ac.TaskFiles.FindStrict(id); t != nil || err != nil {
 		return false
-	case t != nil:
-		// An id in another case is no task's (its folder is another, or on a
-		// file system that ignores case the task's: no way in either way).
-		return t.ID == id && ac.CanSeeTask(user, t)
 	}
 	by, err := ac.UnsavedBy(id)
-	return err == nil && ac.Own(place.Place{Kind: place.OfUser, Name: by}, user)
+	return err == nil && by != "" && by == user.Name
 }
 
 // OwnUnsaved: user claimed the id for a new task (ClaimUnsaved), and no
@@ -122,7 +149,7 @@ func (ac *Access) EveryReaderAsk(p place.Place) (as Asker, main bool) {
 // (fixed, as a personal space's is), a made space's what its file says (none without a
 // file, or with one that can't be read), no one's (and a place of a kind
 // it doesn't know) the empty list. ok false for a task's files, which have
-// no list of their own: who sees the task is in them (SeesTaskFiles).
+// no list of their own: who sees the task is in them (SeesTaskCopy).
 func (ac *Access) Members(p place.Place) (list people.MemberList, ok bool) {
 	return ac.Settings().MembersIn(p)
 }
@@ -207,13 +234,11 @@ func (ac *Access) AdminAt(user Asker, p place.Place) bool {
 }
 
 // listedAs: the place whose list says how user is in p: for a task's
-// files, to who sees the task (SeesTaskFiles), the task's place
-// (taskFilesOwner: an unsaved task's, its uploader's own); else p.
+// files, to who sees that task (SeesTaskCopy), the place of its tasks (an
+// unsaved task's, its uploader's own); else p.
 func (ac *Access) listedAs(p place.Place, user Asker) place.Place {
-	if p.Kind == place.OfTask && ac.SeesTaskFiles(user, p.Name) {
-		if owner, ok := ac.taskFilesOwner(p.Name); ok {
-			return ac.OwnerPlace(owner)
-		}
+	if p.Kind == place.OfTask && ac.SeesTaskCopy(user, p.Name, p.Copy) {
+		return ac.OwnerPlace(p.Copy)
 	}
 	return p
 }

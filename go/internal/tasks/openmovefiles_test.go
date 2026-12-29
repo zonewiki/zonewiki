@@ -87,7 +87,7 @@ func TestTheCopiesOfARefusedMoveStayNoOnes(t *testing.T) {
 	opens := func(when string) {
 		t.Helper()
 		for _, title := range partTitles[:4] {
-			f, err := cn.OpenUpload(place.PlaceOfTask(ids[title]), "note.txt")
+			f, err := cn.OpenUpload(place.PlaceOfTask(ids[title], cn.TaskFiles.Find(ids[title]).Owner), "note.txt")
 			if err != nil {
 				t.Fatalf("%s: %s: %v", when, title, err)
 			}

@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskmodel"
 )
 
 // heldWiki: alice owns the space recipes and bob writes there, dana is an
@@ -47,7 +48,7 @@ func TestATaskFileUploadIsRefusedAtOnceToAMemberRemoved(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := place.PlaceOfTask(newTestTask(t, ph, cn, "alice", "Soup", false, "list", list).ID)
+	files := place.PlaceOfTask(newTestTask(t, ph, cn, "alice", "Soup", false, "list", list).ID, taskmodel.SpaceOwner("recipes"))
 	if cn.MayUpload(bob, files) != nil {
 		t.Fatal("bob doesn't upload to the task's files before the change")
 	}

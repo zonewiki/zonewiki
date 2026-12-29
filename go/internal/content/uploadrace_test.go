@@ -9,7 +9,6 @@ import (
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/layouttest"
-	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
@@ -17,6 +16,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskmodel"
 )
 
 // uploadRaceFile: an upload's bytes that say when they are first asked
@@ -36,10 +36,10 @@ func (f *uploadRaceFile) Seek(offset int64, whence int) (int64, error) {
 }
 
 // An upload to a task sent while a write moves the task to another space
-// or deletes it waits for that write, and is asked again after it: it
-// lands beside the task's other files in its new space, or is refused as
-// for a task its sender doesn't see, nothing of it written anywhere. One
-// over a file that went along asks "replace?" again.
+// or deletes it waits for that write, and is asked again after it: the task
+// it was sent to is there no more, so it is refused and nothing of it is
+// written anywhere, neither in the task's new space, whoever sees it there,
+// nor with another task of the id.
 func TestAnUploadWaitsForItsTasksMove(t *testing.T) {
 	uploadRaceOnStore(t)
 }
@@ -71,24 +71,22 @@ func uploadRaceOnStore(t *testing.T) {
 	assistant := func(cn *Content, ph shared.PagesHeld, user access.Asker, at place.Place, f io.ReadSeeker, _ shared.UploadSeen) (string, error) {
 		return cn.StoreFreeUpload(ph, user, at, "plan.png", f, "")
 	}
-	landed := func(err error) bool { return err == nil }
-	unseen := func(err error) bool { // as a task its sender doesn't see
-		pe, ok := refusal.RefusalOf(err)
-		return ok && pe.Kind == refusal.RefusedNotFound && pe.Text() == "No such task"
+	deletedOfTwo := func(t *testing.T, cn *Content, id string) error {
+		return cn.DeleteTask(access.AsUser("alice"), place.TaskRefText(id, taskmodel.SharedOwner()), commitwords.TaskDeleted.Say())
 	}
 	for name, c := range map[string]struct {
 		sender string
 		write  func(t *testing.T, cn *Content, id string) error
 		store  storing
-		lands  string // its name in the new space's folder; "": not written
-		answer func(err error) bool
+		twin   bool // garden has a task of the id too
 	}{
-		"a person's file goes to the new space":             {"alice", toGarden, person, "scan.png", landed},
-		"an assistant's takes a name free in the new space": {"alice", toGarden, assistant, "plan-2.png", landed},
-		"over a file that went along: asked again":          {"alice", toGarden, over, "", pages.UploadedMeanwhile},
-		"a sender not in the new space":                     {"carol", toGarden, person, "", unseen},
-		"an assistant's sender not in the new space":        {"carol", toGarden, assistant, "", unseen},
-		"the task deleted":                                  {"alice", deleted, person, "", unseen},
+		"a person's file":                            {"alice", toGarden, person, false},
+		"an assistant's":                             {"alice", toGarden, assistant, false},
+		"over a file that went along":                {"alice", toGarden, over, false},
+		"a sender not in the new space":              {"carol", toGarden, person, false},
+		"an assistant's sender not in the new space": {"carol", toGarden, assistant, false},
+		"the task deleted":                           {"alice", deleted, person, false},
+		"the task deleted, garden's stays":           {"alice", deletedOfTwo, person, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cn := taskMoveWiki(t)
@@ -99,9 +97,12 @@ func uploadRaceOnStore(t *testing.T) {
 			accesstest.ByHand(t, cn.Access, layouttest.TaskUpload(layouttest.Main, id, "plan.png"), plaintest.TextPtr("plan"))
 
 			sender := access.AsUser(c.sender)
-			at, ok := cn.TaskUploadPlace(sender, id, false)
-			if !ok {
-				t.Fatalf("%s doesn't see the task before it moves", c.sender)
+			if c.twin {
+				accesstest.ByHand(t, cn.Access, layouttest.TasksFile(garden), plaintest.TextPtr(`[{"id":"`+id+`","title":"Sow","created_at":"2026-01-01T00:00:00Z"}]`))
+			}
+			at, err := cn.TaskUploadPlace(sender, place.TaskRefText(id, taskmodel.SharedOwner()), false)
+			if err != nil {
+				t.Fatalf("%s doesn't see the task before it moves: %v", c.sender, err)
 			}
 			seen, there, err := cn.SeeUpload(at, "plan.png")
 			if err != nil || !there {
@@ -109,7 +110,6 @@ func uploadRaceOnStore(t *testing.T) {
 			}
 			file := &uploadRaceFile{Reader: strings.NewReader("late"), asked: make(chan struct{})}
 			asked := file.asked
-			var stored string
 			var refused error
 			done := make(chan struct{})
 			sent := false
@@ -120,7 +120,7 @@ func uploadRaceOnStore(t *testing.T) {
 				sent = true
 				go func() {
 					defer close(done)
-					cn.WithPagesLocked(func(ph shared.PagesHeld) { stored, refused = c.store(cn, ph, sender, at, file, seen) })
+					cn.WithPagesLocked(func(ph shared.PagesHeld) { _, refused = c.store(cn, ph, sender, at, file, seen) })
 				}()
 				select {
 				case <-asked:
@@ -139,13 +139,13 @@ func uploadRaceOnStore(t *testing.T) {
 
 			for _, space := range []string{layouttest.Main, garden} {
 				for _, n := range []string{"scan.png", "plan.png", "plan-2.png"} {
-					if got := uploadLandingFile(t, cn, layouttest.TaskUpload(space, id, n)); (got == "late") != (c.lands == n && space == garden) {
+					if got := uploadLandingFile(t, cn, layouttest.TaskUpload(space, id, n)); got == "late" {
 						t.Errorf("%s in %s holds %q", n, space, got)
 					}
 				}
 			}
-			if !c.answer(refused) || c.lands != "" && stored != c.lands {
-				t.Errorf("stored as %q (%v), want %q", stored, refused, c.lands)
+			if pe, ok := refusal.RefusalOf(refused); !ok || pe.Kind != refusal.RefusedNotFound || !strings.Contains(pe.Text(), "moved or deleted meanwhile") {
+				t.Errorf("answered %v", refused)
 			}
 		})
 	}

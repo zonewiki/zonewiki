@@ -1,6 +1,6 @@
 // The addresses of uploads, old and new, read by one parser
 // (ParseUploadPath) for the routes, the assistants' bearer match and
-// read_file; whose place an address names is Access.UploadAt's.
+// read_file; whose place an address names is Shared.UploadFor's.
 
 package place
 
@@ -14,7 +14,9 @@ import (
 // /uploads/<space>/<file>, the space as an address names it (MainSpaceName
 // for the main space and the wiki's guide, "dev", "~alice",
 // "~alice/journal"), and a task's file under TaskUploadsSpace,
-// /uploads/_tasks/<id>/<file>. The older forms (/_assets/<file>,
+// /uploads/_tasks/<id>/<file>, or, of the task in one space alone,
+// /uploads/_tasks/<id>@<space>/<file> (TaskRefText, the space's slashes as
+// they are). The older forms (/_assets/<file>,
 // /spaces/<space>/_assets/<file>, /_tasks/files/<id>/_assets/<file>) are
 // served as they always were.
 const UploadsPrefix = "/uploads/"
@@ -27,7 +29,8 @@ const TaskUploadsSpace = "_tasks"
 const assetsDir = "_assets"
 
 // UploadAt: what an address of an upload names, before anyone asks whose
-// it is: the main space's (Main), a task's (Task, its id), or the space
+// it is: the main space's (Main), a task's (Task, a reference ParseTaskRef
+// reads: its id, or with a space, unchecked), or the space
 // whose folder AddressedFolder(Space) is ("dev", "~alice",
 // "~alice/journal", unchecked: PlaceAt judges it), and the file.
 type UploadAt struct {
@@ -73,13 +76,15 @@ func olderUploadAt(seg []string) (UploadAt, bool) {
 		return UploadAt{Main: true, File: last}, true
 	case n >= 4 && seg[0] == SpacesDir && seg[n-2] == assetsDir && (n == 4 || n == 5 && strings.HasPrefix(seg[1], UserMark)):
 		return UploadAt{Space: strings.Join(seg[1:n-2], "/"), File: last}, true
-	case n == 5 && path.Join(seg[0], seg[1]) == TaskFilesDir && seg[3] == assetsDir:
+	case n == 5 && path.Join(seg[0], seg[1]) == TaskFilesDir && seg[3] == assetsDir && !strings.Contains(seg[2], "@"):
 		return UploadAt{Task: seg[2], File: last}, true
 	}
 	return UploadAt{}, false
 }
 
-// uploadsAt: ParseUploadPath of the segments after UploadsPrefix.
+// uploadsAt: ParseUploadPath of the segments after UploadsPrefix. A task's
+// reference is one segment, or with a space of more ("<id>@~/alice/home")
+// all of them up to the file.
 func uploadsAt(seg []string) (UploadAt, bool) {
 	n := len(seg)
 	if n < 2 {
@@ -92,8 +97,8 @@ func uploadsAt(seg []string) (UploadAt, bool) {
 			return UploadAt{Main: true, File: last}, true
 		}
 	case seg[0] == TaskUploadsSpace:
-		if n == 3 {
-			return UploadAt{Task: seg[1], File: last}, true
+		if n == 3 || n > 3 && strings.Contains(seg[1], "@") {
+			return UploadAt{Task: strings.Join(seg[1:n-1], "/"), File: last}, true
 		}
 	case n == 2 || n == 3 && strings.HasPrefix(seg[0], UserMark):
 		return UploadAt{Space: strings.Join(seg[:n-1], "/"), File: last}, true
@@ -104,15 +109,17 @@ func uploadsAt(seg []string) (UploadAt, bool) {
 // UploadsSpace: the space segment of the address of the place's uploads
 // under UploadsPrefix, what ParseUploadPath reads back: MainSpaceName for
 // the main space and the wiki's guide, "dev", "~alice", "~alice/journal",
-// a task's TaskUploadsSpace and its id ("_tasks/<id>"). ok false for no
-// one's, which no address names.
+// a task's TaskUploadsSpace and its id with its space ("_tasks/<id>@dev").
+// ok false for no one's, which no address names, and a task's without a
+// space.
 func (p Place) UploadsSpace() (string, bool) {
 	folder, ok := p.AddressFolder()
 	switch {
 	case !ok:
 		return "", false
 	case p.Kind == OfTask:
-		return TaskUploadsSpace + "/" + p.Name, true
+		_, ok := OwnerSpace(p.Copy)
+		return TaskUploadsSpace + "/" + TaskRefText(p.Name, p.Copy), ok
 	case folder == "":
 		return MainSpaceName, true
 	}

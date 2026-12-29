@@ -3,6 +3,7 @@ package access
 import (
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/taskmodel"
 )
 
 // An address of an upload names its place as PlaceAt finds it, exactly
@@ -16,16 +17,18 @@ func TestAnUploadsAddressNamesItsPlaceOrNone(t *testing.T) {
 	journal := place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}
 	dev := place.Place{Kind: place.OfSpace, Name: "dev"}
 	for addr, want := range map[string]place.Place{
-		"/uploads/main/a.png":                  place.Everyone(),
-		"/_assets/a.png":                       place.Everyone(),
-		"/uploads/_tasks/0123abcd/a.png":       place.PlaceOfTask("0123abcd"),
-		"/_tasks/files/0123abcd/_assets/a.png": place.PlaceOfTask("0123abcd"),
-		"/uploads/~alice/a.png":                alice,
-		"/spaces/~alice/_assets/a.png":         alice,
-		"/uploads/~alice/journal/a.png":        journal,
-		"/spaces/~alice/journal/_assets/a.png": journal,
-		"/uploads/dev/a.png":                   dev,
-		"/spaces/dev/_assets/a.png":            dev,
+		"/uploads/main/a.png":                            place.Everyone(),
+		"/_assets/a.png":                                 place.Everyone(),
+		"/uploads/_tasks/0123abcd@dev/a.png":             place.PlaceOfTask("0123abcd", taskmodel.SpaceOwner("dev")),
+		"/uploads/_tasks/0123abcd@main/a.png":            place.PlaceOfTask("0123abcd", taskmodel.SharedOwner()),
+		"/uploads/_tasks/0123abcd@~/alice/home/a.png":    place.PlaceOfTask("0123abcd", taskmodel.UserOwner("alice")),
+		"/uploads/_tasks/0123abcd@~/alice/journal/a.png": place.PlaceOfTask("0123abcd", taskmodel.PrivateSpaceOwner("alice", "journal")),
+		"/uploads/~alice/a.png":                          alice,
+		"/spaces/~alice/_assets/a.png":                   alice,
+		"/uploads/~alice/journal/a.png":                  journal,
+		"/spaces/~alice/journal/_assets/a.png":           journal,
+		"/uploads/dev/a.png":                             dev,
+		"/spaces/dev/_assets/a.png":                      dev,
 	} {
 		if got, file, ok := ac.UploadAt(addr); !ok || got != want || file != "a.png" {
 			t.Errorf("%s: %+v %q %v, want %+v", addr, got, file, ok, want)
@@ -35,6 +38,9 @@ func TestAnUploadsAddressNamesItsPlaceOrNone(t *testing.T) {
 		"/uploads/~ghost/a.png", "/uploads/~Alice/a.png", "/uploads/~alice/trips/a.png", "/uploads/~/a.png",
 		"/uploads/Main/a.png", "/uploads/MAIN/a.png", "/uploads/~dev/a.png", "/uploads/x_y/a.png", "/uploads/Dev/a.png",
 		"/spaces/main/_assets/a.png", "/uploads/~alice/_assets/a.png", "/uploads/dev/x/a.png", "/uploads/main/x/a.png",
+		"/uploads/_tasks/0123abcd/a.png", "/_tasks/files/0123abcd/_assets/a.png", // a task's by its id: no place before it is asked for whom
+		"/uploads/_tasks/0123abcd@/a.png", "/uploads/_tasks/0123abcd@Dev/a.png", "/uploads/_tasks/0123abcd@~/alice/a.png",
+		"/uploads/_tasks/0123abcd@~alice/a.png", "/uploads/_tasks/0123abcd@dev/x/a.png",
 		"/spaces/~alice/trips/_assets/a.png", "/uploads/~bob/../~alice/a.png", "/nothing",
 	} {
 		if got, file, ok := ac.UploadAt(addr); ok || got != (place.Place{}) || file != "" {

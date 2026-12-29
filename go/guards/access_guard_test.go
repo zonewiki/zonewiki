@@ -486,9 +486,10 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 	}
 	reads := map[string]int{
 		"internal/access/seenpaths.go TaskFileTold":   1, // no task: whether the files of a place whose tasks its asker sees (SeesTasksAt) can be read
-		"internal/access/membership.go SeesTaskFiles": 1, // the task found is asked of user (CanSeeTask)
+		"internal/access/membership.go SeesTaskCopy":  1, // one owner's, whose tasks user sees (SeesTasksAt, asked first)
+		"internal/access/membership.go TaskCopies":    2, // the owners (EveryOwner), then the tasks of those whose tasks user sees alone (SeesTasksAt)
+		"internal/access/membership.go waitsForTask":  1, // no task: that there is none, for the files user claimed (UnsavedBy)
 		"internal/access/ownerholds.go OwnerHolds":    1, // counts only, for a space's end the wiki asked of user first (spaces: spaceend.go, spaceprivate.go)
-		"internal/access/place.go taskFilesOwner":     1, // whose folder a task's files are in; who sees them is asked of that place (SeesTaskFiles, KeptFolder's callers)
 		"internal/access/place.go taskStoreOnLayout":  1, // the owners only (EveryOwner), each folder compared with the layout's; no task is read
 		"internal/access/unsaved.go ClaimUnsaved":     2, // whether any task has the id, before the claim is kept and after, to refuse it; nothing of the task is handed on
 		"internal/access/unsaved.go KeepUnsaved":      1, // which claimed ids a task has, at the start, to end those claims; nothing of a task is handed on
@@ -594,7 +595,7 @@ func everyoneLiteral(x ast.Node) (string, bool) {
 // everyoneReads: the Store's exported reads that ask no one: they read as
 // Everyone, every owner's tasks (or owner's, whoever asks), or every
 // owner's names, files or task ids (EveryOwner, Files, IDsLocked).
-var everyoneReads = []string{"Archives", "Every", "EveryLocked", "EveryOwner", "EveryStrict", "Files", "Find", "FilesApart", "FindEachStrict", "FindStrict", "IDTaken", "IDsLocked", "OpenOf", "OwnerHolds", "OwnerTasksStrict", "PlanFiledLocked", "TakenLocked", "Unfiled"}
+var everyoneReads = []string{"Archives", "Every", "EveryLocked", "EveryOwner", "EveryStrict", "Files", "Find", "FilesApart", "FindEachStrict", "FindInEach", "FindStrict", "IDTaken", "IDsLocked", "OpenOf", "OwnerHolds", "OwnerTasksStrict", "PlanFiledLocked", "TakenLocked", "Unfiled"}
 
 // everyoneReadsByPath: taskfiles.Store's methods that read the tasks
 // of a file by its path, asking no one. Any owner's path is to be had

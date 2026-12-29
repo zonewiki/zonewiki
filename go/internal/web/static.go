@@ -7,7 +7,10 @@ package web
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"mime"
@@ -248,13 +251,17 @@ func serveFS(w http.ResponseWriter, r *http.Request, files fs.FS, name, disposit
 		http.NotFound(w, r)
 		return
 	}
-	serveOpened(w, r, f, name, disposition)
+	serveOpened(w, r, f, name, disposition, "")
 }
 
 // serveOpened serves the open file f by name and closes it (a folder is
 // none: 404): a file of the binary or the checkout (serveFS), an upload
-// the store opened (serveUploadFile).
-func serveOpened(w http.ResponseWriter, r *http.Request, f fs.File, name, disposition string) {
+// the store opened (serveUploadFile). keptAt: where the file is kept, for an
+// address that is another file to another reader, or later ("" for any
+// other): it is told by an ETag of that, its time and its size, with no
+// Last-Modified. By its time alone a browser would be told that the file it
+// keeps, another's, still holds where this one is the older.
+func serveOpened(w http.ResponseWriter, r *http.Request, f fs.File, name, disposition, keptAt string) {
 	defer f.Close()
 	st, err := f.Stat()
 	content, seeks := f.(io.ReadSeeker) // a folder's files and the binary's all do
@@ -266,5 +273,11 @@ func serveOpened(w http.ResponseWriter, r *http.Request, f fs.File, name, dispos
 		w.Header().Set("Content-Disposition",
 			mime.FormatMediaType(disposition, map[string]string{"filename": filepath.Base(name)}))
 	}
-	http.ServeContent(w, r, name, shared.ModTime(st), content)
+	modified := shared.ModTime(st)
+	if keptAt != "" {
+		sum := sha256.Sum256(fmt.Appendf(nil, "%s\x00%d\x00%d", keptAt, modified.UnixNano(), st.Size()))
+		w.Header().Set("ETag", `"`+hex.EncodeToString(sum[:16])+`"`)
+		modified = time.Time{}
+	}
+	http.ServeContent(w, r, name, modified, content)
 }
