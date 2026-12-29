@@ -239,10 +239,11 @@ func (cn *Content) recordIn(r *tasks.TaskRecord, key storage.StoreKey) bool {
 	return ok && in == key
 }
 
-// HalfMoveSeen: a HalfMove as one admin, or its mover (HalfMovesOf), is shown it: how many pages and tasks
-// are in both places, In which spaces (SpacesSaid), who moved them, and by name
-// only what they may see. Ask: the mover where the admin can ask them, "" where
-// that is the admin or no user any more.
+// HalfMoveSeen: a HalfMove as one admin, or its mover (HalfMovesOf), is shown
+// it: how many pages and tasks are in both places, In which spaces
+// (SpacesSaid), who moved them, and by name only what they may see. Ask: the
+// mover where the admin can ask them, "" where that is the admin or no user
+// any more.
 // Open to the doors as a type they are handed.
 //
 //zone:door

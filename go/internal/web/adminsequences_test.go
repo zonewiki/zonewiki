@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -263,7 +264,7 @@ func TestTasksPageOfAMoveCutOff(t *testing.T) {
 	}
 	const begun, task, todo = `role="status">A move you began on 3 May 2026, 14:02 was cut off halfway. In both places now: `,
 		`<a href="/tasks?task=t1%40dev&amp;view=open">t1@dev</a> and <a href="/tasks?task=t1%40ops&amp;view=open">t1@ops</a>.`,
-		" Compare the two copies and save the one you keep again. Only then delete the other.</div>"
+		" Compare the two copies and save the one you keep again (a task: change something in it). Only then delete the other, or ask an owner of its space to.</div>"
 	const row = begun + `<a href="/page/dev/plan">dev/plan</a> and <a href="/page/ops/plan">ops/plan</a>; ` + task + todo
 	for _, path := range []string{"/tasks", "/tasks?list=inbox", "/tasks?list=none-such", "/tasks?tag=x"} {
 		if body := page("bob", path); strings.Count(body, "tasks-half-move") != 1 || !strings.Contains(body, row) || strings.Contains(body, "lost") {
@@ -285,13 +286,15 @@ func TestTasksPageOfAMoveCutOff(t *testing.T) {
 	}
 }
 
-// The mover's row where no page may be named, and where nothing is known: the
-// advice to delete is only there for what is known to be in both places.
+// The mover's row where no page may be named, where nothing is known and where
+// more are in both places than it lists: the advice to delete is only there for
+// what is known to be in both places.
 func TestTheMoversRowOfWhatCantBeNamedOrTold(t *testing.T) {
 	t.Parallel()
 	for want, m := range map[string]wiki.HalfMoveSeen{
-		"now: 2 pages not for sharing. Compare the two copies and save the one you keep again. Only then delete the other.</div>":                       {Pages: 2, NotShared: 2},
-		"halfway. Whether 2 pages or tasks are in both places Zonewiki can't tell, as something there can't be read: delete nothing of them yet.</div>": {Untold: 2},
+		"now: 2 pages not for sharing. Compare the two copies and save the one you keep again (a task: change something in it). Only then delete the other, or ask an owner of its space to.</div>":   {Pages: 2, NotShared: 2},
+		"halfway. Whether 2 pages or tasks are in both places Zonewiki can't tell, as something there can't be read: delete nothing of them yet.</div>":                                               {Untold: 2},
+		">p</a>; 2 more not listed here. Compare the two copies and save the one you keep again (a task: change something in it). Only then delete the other, or ask an owner of its space to.</div>": {Pages: halfMoveListed + 2, Copies: slices.Repeat([][]wiki.HalfCopy{{{Name: "p"}}}, halfMoveListed+2)},
 	} {
 		var b strings.Builder
 		if err := views["tasks_page.html"].ExecuteTemplate(&b, "own_half_moves", []halfMoveRow{halfMoveRowOf(m, time.UTC)}); err != nil || !strings.HasSuffix(strings.TrimSpace(b.String()), want) {

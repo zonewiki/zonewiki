@@ -19,8 +19,8 @@ import (
 )
 
 // halfMovesWiki: alice in dev and ops, bob in dev, dana an admin in neither,
-// eve an admin in dev, fay one in both and lab; the pages plan and notes/a, notes/b in dev, each space
-// a repository.
+// eve an admin in dev, fay one in both and lab; the pages plan and notes/a,
+// notes/b in dev, each space a repository.
 func halfMovesWiki(t *testing.T) *Content {
 	t.Helper()
 	if storetest.KeptWhole() {
@@ -245,6 +245,13 @@ func TestHalfMovesNamesTheTasksInBothPlaces(t *testing.T) {
 			}
 		}
 	}
+	bothUnreadable := func(t *testing.T, cn *Content) {
+		t.Helper()
+		devFile("{")(t, cn)
+		if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "ops", "_tasks", "tasks.json"), []byte("{"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	space := func(text string) func(t *testing.T, cn *Content) {
 		return func(t *testing.T, cn *Content) { accesstest.WriteSpace(t, cn.Access, "dev", text) }
 	}
@@ -261,6 +268,7 @@ func TestHalfMovesNamesTheTasksInBothPlaces(t *testing.T) {
 		"closed as it moves":          {map[string]string{"t2": "ops"}, map[string]string{"t1": "ops"}, 1, nil, 1, "alice [t1*2] in [dev ops]", "[t1@ops t1@dev]"},
 		"its old copy deleted":        {toOps, nil, 1, devFile("[]\n"), 1, "", ""},
 		"its old file unreadable":     {toOps, nil, 1, devFile("{"), 1, "alice [] in [dev ops], untold 1", "[], untold 1"},
+		"both files unreadable":       {toOps, nil, 1, bothUnreadable, 1, "alice [] in [dev ops], untold 1", "[], untold 1"},
 		"its old space closed":        {toOps, nil, 1, space("members = alice:owns\nended = yes\n"), 1, "", ""},
 		"tasks that stay, all edited": {was, nil, 1, nil, 0, "", ""},
 	} {

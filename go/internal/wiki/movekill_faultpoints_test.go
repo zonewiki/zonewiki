@@ -338,9 +338,10 @@ func TestMoveKilledThenItsNewSpaceClosedCanBeSettled(t *testing.T) {
 	}
 }
 
-// A move out of a private space, also of one whose file can't be read, is a line of the start's
-// log without that space's name, and a cut-off note's temp file is gone; so is a note that can't be read, and that the notes can't be listed, and
-// the start goes on.
+// A move out of a private space, also of one whose file can't be read, is a line
+// of the start's log without that space's name; so is a note that can't be read,
+// and that the notes can't be listed. A cut-off note's temp file is gone, and the
+// start goes on.
 func TestAStartSaysItCantReadTheNotesOfMoves(t *testing.T) {
 	t.Parallel()
 	dir := moveKillSeeded(t)

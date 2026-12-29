@@ -70,7 +70,7 @@
     {{- if .Copies}}:{{range $i, $copies := .Copies}}{{if $i}};{{end}} {{range $j, $c := $copies}}{{if $j}} and {{end}}{{if .Href}}<a href="{{.Href}}">{{.Task}}</a>{{else}}<a href="{{url "page" .Name}}">{{.Name}}</a>{{end}}{{end}}{{end}}
       {{- if .Unlisted}}; {{.Unlisted}} more not listed here{{end}}.
       {{- with .NotShared}} {{.}} {{if eq . 1}}page{{else}}pages{{end}} not for sharing {{if eq . 1}}isn't{{else}}aren't{{end}} named here.{{end}}
-    {{- else}}: {{.What}} not for sharing.{{end}} Compare the two copies and save the one you keep again. Only then delete the other.
+    {{- else}}: {{.What}} not for sharing.{{end}} Compare the two copies and save the one you keep again (a task: change something in it). Only then delete the other, or ask an owner of its space to.
   {{- end}}
   {{- if .Untold}} Whether {{.Untold}} {{if .Both}}more {{end}}{{if eq .Untold 1}}page or task is{{else}}pages or tasks are{{end}} in both places Zonewiki can't tell, as something there can't be read: delete nothing of {{if eq .Untold 1}}it{{else}}them{{end}} yet.{{end}}</div>
 {{- end}}
