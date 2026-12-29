@@ -47,6 +47,10 @@ func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 	if signs["My <b>journal</b>"] != "private" || signs["papers"] != "private" {
 		t.Errorf("Move to space… offers %q", signs)
 	}
+	spacesWriteSpace(t, wk, "~alice/home", "title = My <b>journal</b>\n")
+	if !slices.ContainsFunc(wk.Spaces.ShareTargets(alice, layouttest.Own("alice", "plan")), func(tg ShareTarget) bool { return tg.Title == "My <b>journal</b> (journal)" }) {
+		t.Error("Move to space… doesn't tell the journal from the personal space of its title")
+	}
 }
 
 // A title is its owner's text: a lock or people it begins with is never

@@ -320,6 +320,10 @@ func privateTitleIn(s *people.Settings, p place.Place) string {
 	return p.Space
 }
 
+// privateWord: the word for what only its user sees, whatever their personal
+// space is called: the row above its pages (pageMark), search's Where.
+const privateWord = "Private"
+
 // MarkLabel: what the space p is called in a page's mark, its crumb and
 // the menus, for user: its title (SpaceTitle), and where that is also the
 // title of another space user is in (the main one, a made or a private one,
@@ -327,7 +331,10 @@ func privateTitleIn(s *people.Settings, p place.Place) string {
 // (garden)", "Private (work)", the personal space's "Private (home)"), as
 // a title is anyone's to give and a space
 // made to look like another is seen for what it is; and where it is
-// another's title and name (namedLabel), so no two show one label. A space
+// another's title and name (namedLabel), so no two show one label. A private
+// space besides the personal one that is titled Private has its name
+// whatever the personal space is called: search's Where and the row above a
+// page of the personal space say Private by themselves (privateWord). A space
 // they aren't in counts for nothing, the main one too: the name added
 // would tell them its title. A private space that isn't user's is among none
 // of theirs, and is compared with none.
@@ -342,7 +349,8 @@ func (ac *Access) MarkLabel(p place.Place, user Asker) string {
 	}
 	others := append(ac.SpacePlaces(user), ac.PrivatePlaces(user)...)
 	asMain := ac.Sees(place.Everyone(), user) && strings.EqualFold(label, ac.mainTitle())
-	if !asMain && !slices.ContainsFunc(others, func(q place.Place) bool {
+	asPrivate := p.Kind == place.OfUser && p.Space != "" && strings.EqualFold(label, privateWord)
+	if !asMain && !asPrivate && !slices.ContainsFunc(others, func(q place.Place) bool {
 		return q != p && (strings.EqualFold(label, ac.SpaceTitle(q)) || strings.EqualFold(label, ac.namedLabel(q)))
 	}) {
 		return label
@@ -856,7 +864,7 @@ func (ac *Access) pageMark(slug string, user Asker) Mark {
 	label := ac.MarkLabel(p, user)
 	said := label
 	if p.Kind == place.OfUser && p.Space == "" {
-		said = "Private"
+		said = privateWord
 	}
 	return Mark{Label: label, Href: ac.HomeURL(p), Title: said + ": " + who, Tip: tip}
 }

@@ -273,6 +273,7 @@ A made space whose list so far takes in only you keeps the people, and says so (
 A made space and a private one are named by their title, their name where they have none.
 Where another space you are in has that title too, the main space's counting only if you are in it (the name would tell you its title), the row gives the title with the name ("The garden (garden): …"), as a title is anyone's to give.
 So do the breadcrumb, the menus, a result's folder and what a move offers; your personal space's name there is `home`, its folder's ("Private (home)" beside another private space titled Private, "Private (work)").
+Another private space titled Private has its name there whatever your personal space is called, as **Private** alone stands for all your private spaces in search's **Where** and for the personal one in the row above its pages.
 The words lead to the space's home.
 After the title they say who sees the page: the people its list takes in ("Recipes: anna, bo and carol see this page"; more than three by their number, "Recipes: 14 people see this page", short enough for a phone's line, their names in the link's tooltip, of more than twenty-one the first twenty "and 3 others", `markTip`), or, where an entry of the list only reads, the entries as written, by role ("Handbook: everyone reads, @hr writes").
 A member list that can't be read takes in no one, and the mark says so ("nobody sees this page").

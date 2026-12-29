@@ -12,7 +12,8 @@ import (
 
 // A private space whose title is the personal space's, another private
 // space's, a made space's the user is in or the main space's is said with
-// its name too, as made spaces of one title are; elsewhere by its title. So
+// its name too, as made spaces of one title are; elsewhere by its title. One
+// titled Private has its name whatever the personal space is called. So
 // is the personal space, whose name is home and whose row above a page says
 // Private whatever its title.
 func TestThePrivateMarkTellsSpacesOfOneTitleApart(t *testing.T) {
@@ -43,10 +44,10 @@ func TestThePrivateMarkTellsSpacesOfOneTitleApart(t *testing.T) {
 	}
 	for title, want := range map[string]map[string]string{
 		"":      {"home": "Private (home)", "work": "private (work)"},
-		"wiki":  {"home": "wiki (home)", "work": "private"},
+		"wiki":  {"home": "wiki (home)", "work": "private (work)"},
 		"TEAM":  {"home": "TEAM (home)", "d": "Team (d)"},
 		"Alone": {"home": "Alone (home)", "e": "Alone (e)"},
-		"Den":   {"home": "Den", "work": "private", "e": "Alone"},
+		"Den":   {"home": "Den", "work": "private (work)", "e": "Alone"},
 	} {
 		writeSpace(t, ac, "~alice/home", "title = "+title+"\n")
 		for name, want := range want {
@@ -59,6 +60,20 @@ func TestThePrivateMarkTellsSpacesOfOneTitleApart(t *testing.T) {
 		}
 		if got := ac.PageMark("~/alice/home/x", AsUser("alice")); got != (Mark{Label: want["home"], Href: "/private", Title: "Private: only you see this page"}) {
 			t.Errorf("home titled %q: its page's mark %+v", title, got)
+		}
+	}
+	// A connection without Private isn't told by dev's label that a private
+	// space has its title.
+	writeSpace(t, ac, "~alice/home", "title = Team\n")
+	if got := ac.MarkLabel(ac.PlaceOf("dev/x"), Asker{Name: "alice", NoPrivate: true}); got != "team" {
+		t.Errorf("dev, to a connection without Private: %q", got)
+	}
+	// Nor is one not given a made space told by the home's that it has its title.
+	writeSpace(t, ac, "ops", "title = Den\nmembers = alice\n")
+	writeSpace(t, ac, "~alice/home", "title = Den\n")
+	for want, user := range map[string]Asker{"Den (home)": AsUser("alice"), "Den": {Name: "alice", OnlySpaces: true, Spaces: []string{"main"}}} {
+		if got := ac.MarkLabel(ac.PlaceOf("~/alice/home/x"), user); got != want {
+			t.Errorf("home, to %+v: %q, want %q", user, got, want)
 		}
 	}
 }
