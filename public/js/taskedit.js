@@ -291,9 +291,10 @@ function bindKeys(el) {
 const drafts = new Set();
 const keptFor = key => [...drafts].filter(d => d.key === key);
 function keepText(draft, gone = false) {
-  const key = draft.key = nameSince(st.tasks, draft.key);
+  const sentAs = draft.key, key = draft.key = nameSince(st.tasks, sentAs);
   drafts.add(draft);
-  if (gone) { textsLost(key); return; }
+  // (Moved here meanwhile, only its old name is gone.)
+  if (gone && key === sentAs) { textsLost(key); return; }
   // The panel shows the task by now: it is brought back at once.
   if (opened.host.keeps && opened.task?.id === key && openIn(opened.host, key)) return;
   showNotice(draft.typed ? `“${draft.typed.title}” wasn’t saved: what you typed comes back when you open it again.`
@@ -325,8 +326,11 @@ function bringBack() {
   const moved = d => task && d.list !== listAtOpen;
   const said = (what, d) => showNotice(`${what} is back: it wasn’t saved yet.${moved(d) ? ` The task is in ${app.listLabel(listAtOpen) || 'Inbox'} now.` : ''}`);
   if (form) {
-    const { typed, base, seen, sent, autoInbox, newId } = form;
-    if (moved(form)) for (const k of ['list', 'assignee']) if (k in typed) typed[k] = base[k];
+    const { typed, base, seen, autoInbox, newId } = form, sent = form.sent && { ...form.sent };
+    if (moved(form)) for (const k of ['list', 'assignee']) {
+      if (k in typed) typed[k] = base[k];
+      if (sent) delete sent[k];   // (that save may be what moved it)
+    }
     // (newId: a new task's, which its files' links point to.)
     Object.assign(opened, { autoInbox, newTaskId: newId || '', sharedByEdit: form.sharedByEdit && !moved(form) });
     app.fillTyped(typed);

@@ -574,10 +574,11 @@ async function writeTask(of, data, { quiet = false } = {}) {
     return { task: updated };
   }
   const conflict = res.status === 409 && ('was' in data || 'takes_back' in data);
+  let said;
   if (conflict && quiet) res.text().catch(() => {});
   // (After an error of the server's it may be written: "rejected" would be untrue.)
-  else await noticeFromResponse(res, quiet && res.status >= 500 ? NO_ANSWER : 'Update rejected');
-  if (saysGone(res)) { app.textsLost(id); return { task: null, why: 'gone' }; }
+  else said = await noticeFromResponse(res, quiet && res.status >= 500 ? NO_ANSWER : 'Update rejected');
+  if (saysGone(res, said)) { app.textsLost(id); return { task: null, why: 'gone' }; }
   // A status refused: the task was closed another way since the list was
   // drawn, and its card, still open, has no Reopen. Read anew.
   if (res.status === 400 && ['completed', 'wont_do', 'skip'].some(k => k in data)) await fetchTasks().catch(() => {});

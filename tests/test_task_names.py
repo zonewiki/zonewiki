@@ -83,7 +83,7 @@ const echo = (as = {}) => writes((body, path) => {
 """
 
 
-REFUSED = "writes(() => new Response('No such task', { status: 404, headers: { 'Content-Type': 'text/plain' } }));"
+REFUSED = "writes(() => new Response('Not Found', { status: 404, headers: { 'Content-Type': 'text/plain' } }));"
 
 
 @pytest.mark.parametrize("now", [["b@dev"], ["a@dev"], ["a@dev", "b@dev"]], ids=["deleted", "moved", "another space has its id"])
@@ -96,7 +96,7 @@ def test_a_form_whose_task_went_elsewhere_keeps_its_text(tmp_path, now):
         {REFUSED}
         await save(); out.push(said.join(), fields.title, bodies.map(([id]) => id), app.unsaved());""")
     assert (form, gone, typed, unsaved) == ("a@ops", "gone", "typed", True)
-    assert saved == ["a@ops"] and "No such task" in words
+    assert saved == ["a@ops"] and "Not Found" in words
 
 
 # One's own move, by a write of one task and of several (a key, a drop, the
@@ -213,12 +213,12 @@ def test_a_move_of_two_copies_is_followed_only_where_it_can_be_told(tmp_path):
         out.push(nameSince([task('a@ops')], 'a@ops'));""") == ["a@home", "a@dev", "b@ops", "b@ops", "c@ops", "c@dev", "a@ops"]
 
 
-@pytest.mark.parametrize("late", [False, True], ids=["moved meanwhile", "moved later"])
-def test_a_draft_comes_back_under_the_new_name(tmp_path, late):
+@pytest.mark.parametrize("late,status", [(False, 400), (False, 404), (True, 400)], ids=["moved meanwhile", "gone under the old name alone", "moved later"])
+def test_a_draft_comes_back_under_the_new_name(tmp_path, late, status):
     """Refused after another task's form opened, its task moved here by then or later. Only what was
     typed comes back, held against what it began from: the list, though another was chosen, and the
     date are those the task has now, and the notice names the list."""
-    other, form, said, base = run(tmp_path, f"""
+    kept, other, form, said, base = run(tmp_path, f"""
         const {{ noteMoves }} = await js('tasknames.js');
         const now = {{ ...task('a@dev'), title: 'A since', list: 'dev/todo', due_date: '2031-02-02' }};
         lists('a@ops', 'b@ops', 'c@ops'); app.st.tasks[0].due_date = '2031-01-01'; open('a@ops', false); fields.list = 'ops/other'; fields.importance = 'high';
@@ -226,11 +226,12 @@ def test_a_draft_comes_back_under_the_new_name(tmp_path, late):
         globalThis.fetch = async (path, opts = {{}}) => opts.method ? reply(path, opts) : read(path);
         await save(); app.openIn(panel(false), 'b@ops');
         if (!{json.dumps(late)}) {{ noteMoves(['a@ops'], [now]); lists('b@ops', 'c@ops'); app.st.tasks.push(now); }}
-        answer(new Response('No', {{ status: 400 }})); await settle();
+        answer(new Response('Not Found', {{ status: {status}, headers: {{ 'Content-Type': 'text/plain' }} }})); await settle();
         if ({json.dumps(late)}) {{ writes(() => Response.json(now)); await app.updateTask('a@ops', {{ list: 'dev/todo' }}); }}
-        app.openIn(panel(false), 'c@ops'); out = [fields.title]; told();
+        out = [told()]; app.openIn(panel(false), 'c@ops'); out.push(fields.title);
         app.openIn(panel(false), 'a@dev'); out.push([fields.title, fields.list, fields.due_date, fields.importance], told());
         bodies.length = 0; writes(() => Response.json(now)); await save(); out.push(bodies);""")
+    assert kept == ["“typed” wasn’t saved: what you typed comes back when you open it again."]
     assert (other, form) == ("A", ["typed", "dev/todo", "2031-02-02", "high"])
     assert said == ["What you typed in “typed” is back: it wasn’t saved yet. The task is in dev/todo now."]
     assert base == [["a@dev", {"title": "typed", "importance": "high", "was": {"title": "A"}}]]
@@ -246,8 +247,9 @@ def test_a_save_drops_what_was_kept_of_its_form_alone(tmp_path):
             "one", "1", "two", "2", "A", "3", "A"]
 
 
-@pytest.mark.parametrize("answer", ["{ status: 400 }", "{ status: 503 }", "{ status: 404, headers: { 'Content-Type': 'text/html' } }"],
-                         ids=["refused", "unreadable file", "a proxy's page"])
+@pytest.mark.parametrize("answer", ["{ status: 400 }", "{ status: 503 }", "{ status: 404, headers: { 'Content-Type': 'text/html' } }",
+                                    "{ status: 404, headers: { 'Content-Type': 'text/plain' } }"],
+                         ids=["refused", "unreadable file", "a proxy's page", "a proxy's words"])
 def test_a_draft_isnt_shown_in_the_other_copy(tmp_path, answer):
     """Though the lists don't have its own any more: it waits for that one, and nothing is asked of the server."""
     said, other, own = run(tmp_path, """
@@ -436,11 +438,12 @@ def test_an_edit_whose_comment_alone_is_gone_is_added_anew(tmp_path):
 
 
 def test_a_form_that_arrived_without_its_answer_isnt_said_to_be_back(tmp_path):
+    """Nor is its move to another list of the space taken back."""
     assert run(tmp_path, """
-        lists('a@ops', 'b@ops'); open('a@ops', false); writes(unanswered); let go; const send = reply;
+        lists('a@ops', 'b@ops'); open('a@ops', false); fields.list = 'ops/b'; writes(unanswered); let go; const send = reply;
         globalThis.fetch = async (path, opts = {}) => { if (!opts.method) return read(path); await new Promise(r => { go = r; }); return send(path, opts); };
         await save(); app.openIn(panel(false), 'b@ops'); go(); await settle(); out = [told().length];
-        app.st.tasks[0].title = 'typed'; app.openIn(panel(false), 'a@ops'); out.push(fields.title, told());""") == [1, "typed", []]
+        Object.assign(app.st.tasks[0], { title: 'typed', list: 'ops/b' }); app.openIn(panel(false), 'a@ops'); out.push(fields.title, fields.list, told());""") == [1, "typed", "ops/b", []]
 
 
 def test_an_edit_kept_goes_on_from_its_comment(tmp_path):

@@ -1262,8 +1262,12 @@ def test_a_private_tasks_text_never_shows_as_the_shared_ones(alice, wiki, then):
     save.click()
     wait_until(alice, lambda: held, settled=False)
     open_edit(alice, "Second")
-    if then == "deleted":
+    if then == "deleted":      # the notice comes in a dialog that leaves the page as it closes
         assert alice.request.delete(f"/api/tasks/{mine['id']}").ok
+        modal.get_by_role("button", name="Cancel").last.click()
+        card(alice, "Second").locator(".task-title").click(button="right")
+        alice.get_by_role("menuitem", name="Move to list…").click()
+        expect(alice.locator(".bulk-list-modal")).to_be_visible()
     if then == "unreadable":
         whole = files["First"].read_text(encoding="utf-8")
         files["First"].write_text("<<<<<<< broken", encoding="utf-8")
@@ -1275,7 +1279,12 @@ def test_a_private_tasks_text_never_shows_as_the_shared_ones(alice, wiki, then):
     waits = alice.get_by_text("“First, my secret” wasn’t saved: what you typed comes back when you open it again.")
     expect(lost if then == "deleted" else waits).to_be_visible()
     alice.unroute("**/api/tasks/*")
-    modal.get_by_role("button", name="Cancel").last.click()
+    if then == "deleted":
+        alice.keyboard.press("Escape")
+        expect(alice.locator(".bulk-list-modal")).to_have_count(0)
+        expect(lost).to_be_visible()
+    else:
+        modal.get_by_role("button", name="Cancel").last.click()
     back = alice.get_by_text("What you typed in “First, my secret” is back: it wasn’t saved yet.")
 
     if then == "moved":

@@ -45,7 +45,8 @@ export function placeToast(el) {
   const dialog = document.querySelector('dialog[open]');
   (dialog || document.body).appendChild(el);
   dialog?.addEventListener('close', () => {
-    if (el.isConnected) document.body.appendChild(el);
+    // (Not one that is gone by now; the dialog may have left the page before.)
+    if (el.parentNode === dialog) document.body.appendChild(el);
   }, { once: true });
 }
 
@@ -114,13 +115,16 @@ export function signedOut(res) {
   return true;
 }
 
-// Whether the server says that what a write names isn't there (tasksRoute in
-// go/internal/web/tasksapi.go): no unreadable file (503), nor a proxy's own page.
-export const saysGone = res => res.status === 404 && (res.headers.get('Content-Type') || '').startsWith('text/plain');
+// Whether the server says that what a write names isn't there, by its words
+// (refusal.ErrNotFound; said: noticeFromResponse's): no unreadable file (503),
+// nor a proxy's own 404.
+export const saysGone = (res, said) => res.status === 404 && said === 'Not Found';
 
-// Why the server refused, as a notice; fallback where it doesn't say.
+// Why the server refused, as a notice, and answered; fallback where it doesn't say.
 export async function noticeFromResponse(res, fallback) {
-  showNotice(await whyNot(res, fallback));
+  const said = await whyNot(res, fallback);
+  showNotice(said);
+  return said;
 }
 
 export function todayStr() {

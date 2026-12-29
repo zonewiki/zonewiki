@@ -197,7 +197,7 @@ function openCommentBox(cid = null, text = '', focus = true) {
 // How many of the user's own comments on task say text.
 const saying = (task, text) => (task?.comments || []).filter(c => (!c.by || c.by === people.me) && c.text.trim() === text).length;
 // A comment of task to be kept (keepText), should its save not be taken.
-const toKeep = (task, comment, cid, was) => ({ key: task.id, title: task.title, list: task.list || '', comment, cid, was, had: saying(task, comment) });
+const toKeep = (task, comment, cid, was) => ({ key: nameSince(st.tasks, task.id), title: task.title, list: task.list || '', comment, cid, was, had: saying(task, comment) });
 // Back in the field: an edit where its comment is there still, which may arrive
 // yet. False: it has arrived, though its answer was lost.
 function takeComment({ comment, cid, was, had }) {
@@ -256,7 +256,7 @@ async function commentWrite(of, method, text, cid, was = commentAsRead(cid), qui
   } catch (_) { lost(); showNotice(`${failed}: no answer from Zonewiki`); return null; }
   if (res.status >= 500) lost();
   if (quiet && res.status === 409) return undefined;
-  if (!res.ok) { await noticeFromResponse(res, failed); return saysGone(res) ? false : null; }
+  if (!res.ok) return saysGone(res, await noticeFromResponse(res, failed)) ? false : null;
   // A 200 that isn't the task (a proxy's page): as no answer.
   const updated = await res.json().catch(() => null);
   if (!updated?.id || bareTaskId(updated.id) !== bareTaskId(taskId)) { lost(); showNotice(`${failed}: no answer from Zonewiki`); return null; }
