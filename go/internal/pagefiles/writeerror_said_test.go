@@ -34,6 +34,9 @@ func TestAWriteErrorSaysWhetherItsChangeIsMade(t *testing.T) {
 	if !WrittenAnyway(inPart) || !errors.Is(inPart, cause) || inPart.(*WriteError).Said() != "made, another place not saved" || MadeInPart("x", nil) != nil {
 		t.Errorf("made in part: %v", inPart)
 	}
+	if !inPart.(*WriteError).InPart() || made.(*WriteError).InPart() {
+		t.Error("a change made in some of its places only isn't told from one made whole")
+	}
 	stopped := NothingWritten("p couldn't be read", cause)
 	if !NothingChanged(stopped) || !NothingChanged(fmt.Errorf("move: %w", stopped)) || WrittenAnyway(stopped) {
 		t.Errorf("stopped before its first change: %v", stopped)

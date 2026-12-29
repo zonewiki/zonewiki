@@ -91,7 +91,8 @@ func TestNoteWhoseSyncFailedIsWrittenAnew(t *testing.T) {
 	}
 }
 
-// Unsure of a note that isn't there: nothing to write anew.
+// Unsure of a note that isn't there: nothing to write anew; nor to sync
+// there, or where .git became a file.
 func TestNoteUnsureWithoutANote(t *testing.T) {
 	st, path := unsureNote(t, func(string) error { return nil })
 	if err := os.Remove(path); err != nil {
@@ -100,6 +101,16 @@ func TestNoteUnsureWithoutANote(t *testing.T) {
 	st.opts.NoteUnsure.Store(true)
 	if _, err := syncNamesLand(st, "# After\n"); err != nil || len(savedNoteLines(t, st)) != 1 {
 		t.Errorf("a save: %v, %+v", err, savedNoteLines(t, st))
+	}
+	none, file := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(file, ".git"), []byte("gitdir: elsewhere\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, root := range []string{none, file} {
+		unsure := new(atomic.Bool)
+		if err := SyncSaved(root, unsure); err != nil || unsure.Load() {
+			t.Errorf("a sync without a note: %v, unsure %v", err, unsure.Load())
+		}
 	}
 }
 

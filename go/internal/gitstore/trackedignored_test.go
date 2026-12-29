@@ -157,6 +157,36 @@ func TestGitstoreAGitFailingOverAnIgnoredFolderIsAnError(t *testing.T) {
 	}
 }
 
+// Ignored names the files, there or not, that no version would take, never a
+// tracked one; a git that fails at any step is an error, never none ignored.
+func TestGitstoreIgnoredIsWhatNoVersionTakes(t *testing.T) {
+	t.Parallel()
+	_, git := trackedIgnoredWiki(t, "drafts/\n")
+	rels := []string{"main/a.md", "main/new.md", "main/drafts/kept.md", "main/drafts/hidden.md", "main/drafts/new.md"}
+	for fails, is := range map[string]func(args []string) bool{
+		"nothing":           func([]string) bool { return false },
+		"what a rule names": func(args []string) bool { return slices.Contains(args, "--no-index") },
+		"what git tracks":   func(args []string) bool { return slices.Contains(args, "ls-files") },
+		"what is ignored of it": func(args []string) bool {
+			return slices.Contains(args, "check-ignore") && !slices.Contains(args, "--no-index")
+		},
+	} {
+		got, err := Ignored(gitLandAltered{git, func(args []string, r gitrepo.Result) gitrepo.Result {
+			if is(args) {
+				return gitrepo.Result{Code: 128, Stderr: "fatal: no"}
+			}
+			return r
+		}}, "a move", rels)
+		if fails != "nothing" {
+			if err == nil {
+				t.Errorf("git fails at %s: %q, no error", fails, got)
+			}
+		} else if err != nil || !slices.Equal(got, rels[3:]) {
+			t.Errorf("%q, %v; want %q", got, err, rels[3:])
+		}
+	}
+}
+
 // A save of files no rule names asks git no more for the rule: one
 // check-ignore, one add, the diff, the commit and its version.
 func TestGitstoreAnOrdinarySaveRunsNoGitMoreForIgnoredFiles(t *testing.T) {

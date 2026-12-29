@@ -77,3 +77,10 @@ func TestWriteRemovesOnlyWithNothingToPut(t *testing.T) {
 		}
 	}
 }
+
+// A StoppedError is what stopped the change to errors.Is, and in the log.
+func TestStoppedErrorIsWhatStoppedIt(t *testing.T) {
+	if err := error(&StoppedError{Why: LeftOldChanged, Err: ErrChanged}); !errors.Is(err, ErrChanged) || err.Error() != ErrChanged.Error() {
+		t.Errorf("%v isn't %v", err, ErrChanged)
+	}
+}
