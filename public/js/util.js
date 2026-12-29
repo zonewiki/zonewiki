@@ -1,4 +1,6 @@
 import TasksCore from '../tasks-core.js';
+import { putHtml } from './html.js';
+import { ICONS } from './icons.js';
 import { sendWrite } from './pagewrite.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -245,18 +247,20 @@ export async function copyText(text) {
 }
 
 // A short message at the bottom, not yet in the page, with a button (label)
-// that takes it away and runs `undo`, where given.
-export function toast(msg, undo, label = 'Undo') {
+// that takes it away and runs `undo`, where given, and a × that runs `close`.
+export function toast(msg, undo, label = 'Undo', close = undefined) {
   const el = document.createElement('div');
   el.className = 'raw-toast task-undo-toast';
   const span = document.createElement('span');
   span.textContent = msg;
   el.appendChild(span);
-  if (undo) {
+  for (const [words, act] of [[label, undo], [ICONS.close, close]]) {
+    if (!act) continue;
     const btn = document.createElement('button');
-    btn.className = 'btn task-undo-btn';
-    btn.textContent = label;
-    btn.addEventListener('click', () => { el.remove(); undo(); });
+    Object.assign(btn, { className: 'btn task-undo-btn', ariaLabel: act === close ? 'Close' : null });
+    if (act === close) putHtml(btn, words);
+    else btn.textContent = words;
+    btn.addEventListener('click', () => { el.remove(); act(); });
     el.appendChild(btn);
   }
   return el;

@@ -1238,6 +1238,89 @@ def test_a_save_refused_after_another_dialog_opened_keeps_what_was_typed(alice, 
     assert task(alice, "Second")["description"] == "As it was"
 
 
+@pytest.mark.parametrize("then", ["deleted", "unreadable", "moved"])
+@pytest.mark.task_dialog
+def test_a_private_tasks_text_never_shows_as_the_shared_ones(alice, wiki, then):
+    """Typed for an Inbox task and refused once another dialog opened. The shared copy of its id shows and
+    saves its own fields: the text is offered to be copied where its task is deleted, and waits for it while
+    its file can't be read. Moved to a shared list by its user, the task takes the text, its form saying
+    where it is now."""
+    alice.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    mine = new(alice, "First", due_date="2031-01-01")
+    new(alice, "Copy", list="team")
+    new(alice, "Second", list="team")
+    files = {title: next(p for p in wiki.root.rglob("tasks.json") if f'"{title}"' in p.read_text(encoding="utf-8")) for title in ("First", "Copy")}
+    if then != "moved":
+        other = task(alice, "Copy")
+        files["Copy"].write_text(files["Copy"].read_text(encoding="utf-8").replace(bare(other["id"]), bare(mine["id"])), encoding="utf-8")
+    alice.goto("/tasks?view=open&group=none")
+    held = held_writes(alice, "**/api/tasks/*", "PUT")
+    modal = open_edit(alice, "First")
+    title, lists, note = (modal.locator(f"#task-edit-{name}") for name in ("title", "list", "list-note"))
+    save = modal.locator(".task-edit-actions").get_by_role("button", name="Save")
+    title.fill("First, my secret")
+    save.click()
+    wait_until(alice, lambda: held, settled=False)
+    open_edit(alice, "Second")
+    if then == "deleted":
+        assert alice.request.delete(f"/api/tasks/{mine['id']}").ok
+    if then == "unreadable":
+        whole = files["First"].read_text(encoding="utf-8")
+        files["First"].write_text("<<<<<<< broken", encoding="utf-8")
+    if then == "moved":
+        held[0].fulfill(status=409, json={"error": "Changed meanwhile"})
+    else:
+        held[0].continue_()
+    lost = alice.locator(".task-undo-toast", has_text="“First, my secret” wasn’t saved: the task is not there any more, or not yours to change.")
+    waits = alice.get_by_text("“First, my secret” wasn’t saved: what you typed comes back when you open it again.")
+    expect(lost if then == "deleted" else waits).to_be_visible()
+    alice.unroute("**/api/tasks/*")
+    modal.get_by_role("button", name="Cancel").last.click()
+    back = alice.get_by_text("What you typed in “First, my secret” is back: it wasn’t saved yet.")
+
+    if then == "moved":
+        card(alice, "First").locator(".task-title").click(button="right")
+        alice.get_by_role("menuitem", name="Move to list…").click()
+        alice.locator(".bulk-list-modal .bulk-list-row[data-list=team]").click()
+        say_yes(alice)
+        wait_for(alice, "First", private=False, list="team")
+        open_edit(alice, "First")
+        expect(back).to_contain_text("The task is in team now.")
+        expect(title).to_have_value("First, my secret")
+    else:
+        open_edit(alice, "Copy")
+        expect(title).to_have_value("Copy")
+        expect(modal.locator("#task-edit-due")).to_have_value("")
+        expect(back).to_have_count(0)
+        title.fill("Copy, changed")
+    if then == "unreadable":
+        files["First"].write_text(whole, encoding="utf-8")   # (no task is saved while a file can't be read)
+    expect(lists).to_have_value("team")
+    expect(note).to_be_hidden()
+    save.click()
+    expect(modal).to_be_hidden()
+    if then == "moved":
+        wait_for(alice, "First, my secret", private=False, list="team", due_date="2031-01-01")
+        return
+    wait_for(alice, "Copy, changed", list="team", due_date=None)
+    assert "secret" not in files["Copy"].read_text(encoding="utf-8")
+    if then == "unreadable":      # it waits still, until its task is deleted here
+        alice.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        alice.once("dialog", lambda d: d.accept())
+        for item in ("Won't do", "Delete for good…"):
+            card(alice, "First").locator(".task-title").click(button="right")
+            alice.get_by_role("menuitem", name=item).click()
+            if item == "Won't do":
+                expect(card(alice, "First")).to_have_count(0)
+                alice.locator("#task-closed-link").click()
+        expect(lost).to_be_visible()
+        lost.get_by_role("button", name="Close").click()
+    else:
+        lost.get_by_role("button", name="Copy what you typed").click()
+        wait_until(alice, lambda: alice.evaluate("navigator.clipboard.readText()") == "First, my secret")
+    expect(lost).to_have_count(0)
+
+
 @pytest.mark.task_dialog
 def test_a_refused_save_brings_back_keep_after_done(alice):
     """Keep after done, ticked in a save that is refused once another dialog

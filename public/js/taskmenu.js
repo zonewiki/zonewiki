@@ -196,6 +196,7 @@ function runTaskAction(task, action, anchor) {
       sendWrite(`/api/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(async res => {
         if (!res.ok) return noticeFromResponse(res, 'Could not delete the task');
         showNotice('Task deleted');
+        app.textsLost(id);
         app.afterBatchWrite();
       }).catch(() => showNotice('Could not delete the task'));
       break;

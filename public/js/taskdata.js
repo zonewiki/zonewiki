@@ -7,7 +7,7 @@
 
 import TasksCore from '../tasks-core.js';
 import { pageScopes, refreshDueBadge } from './chrome.js';
-import { answeredOf, askedWrite, formatDate, loadPeople, manyTasks, NO_ANSWER, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, signedOut, startsAfterDeadline, todayStr } from './taskutil.js';
+import { answeredOf, askedWrite, formatDate, loadPeople, manyTasks, NO_ANSWER, NOT_THERE, noticeFromResponse, people, placeToast, plainTitle, saysGone, setPeople, showNotice, signedOut, startsAfterDeadline, todayStr } from './taskutil.js';
 import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
 import { bareTaskId } from './mdtext.js';
 import { movesSoFar, namedAgain, nameSince, noteMoves, takeNames } from './tasknames.js';
@@ -65,6 +65,7 @@ import { closingOf, notUndone, putTask, sendJson, toast, undoOfClosing } from '.
  * @property {() => boolean} busy
  * @property {() => {task: Task|null}} lastOpening
  * @property {(now: (id: string) => string) => void} renameForm
+ * @property {(key: string) => void} textsLost
  * @property {(ids: string[]|null) => void} setOwnOrder
  * @property {(t: Task) => boolean} inScope
  * @property {(t: Task) => News|null} newsOf
@@ -314,15 +315,6 @@ async function closedNow(id, year) {
   }
   return task;
 }
-// Whether the server has no task of the name id any more, open or closed, in any
-// list. False too where it can't be asked.
-/** @param {string} id @param {string} [year] the year it was closed in, when last seen */
-async function goneForGood(id, year) {
-  try {
-    const open = await fetch('/api/tasks');
-    return open.ok && !(await open.json()).some(t => t.id === id) && !await closedNow(id, year);
-  } catch (_) { return false; }
-}
 // A page of closed tasks, asked for after the page's first `since` moves; thrown
 // where the answer is none: that isn't "no closed tasks", and those held stay.
 /** @param {Response} res @param {number} since @returns {Promise<{tasks: Task[], total?: number}>} */
@@ -535,12 +527,13 @@ const updateTask = async (of, data) => (await writeTask(of, data)).task;
 // The same, and why there is no task:
 //   conflict    a text of it, or its closing, is another one by now (409);
 //               quiet: the caller says so
+//   gone        the server has none of that name, or none this user sees
 //   refused     by the server, or signed out
 //   unanswered  it may be written all the same: no answer, a page that isn't
 //               the task, an error of the server's
 //   no          the user didn't say yes to a move
 /** @param {string|Task} of @param {Record<string, unknown>} data @param {{quiet?: boolean}} [opts]
- *  @returns {Promise<{task: Task|null, why?: 'conflict'|'refused'|'unanswered'|'no'}>} */
+ *  @returns {Promise<{task: Task|null, why?: 'conflict'|'gone'|'refused'|'unanswered'|'no'}>} */
 async function writeTask(of, data, { quiet = false } = {}) {
   const id = nameSince(st.tasks, typeof of === 'string' ? of : of.id);
   let res;
@@ -584,6 +577,7 @@ async function writeTask(of, data, { quiet = false } = {}) {
   if (conflict && quiet) res.text().catch(() => {});
   // (After an error of the server's it may be written: "rejected" would be untrue.)
   else await noticeFromResponse(res, quiet && res.status >= 500 ? NO_ANSWER : 'Update rejected');
+  if (saysGone(res)) { app.textsLost(id); return { task: null, why: 'gone' }; }
   // A status refused: the task was closed another way since the list was
   // drawn, and its card, still open, has no Reopen. Read anew.
   if (res.status === 400 && ['completed', 'wont_do', 'skip'].some(k => k in data)) await fetchTasks().catch(() => {});
@@ -792,7 +786,7 @@ async function completeTasks(of, completed, { wontDo = false, back = false } = {
   } catch (_) { showNotice(NO_ANSWER); return false; }
   if (!res.ok) { await noticeFromResponse(res, `Could not ${completed ? 'complete' : 'reopen'} the tasks`); return false; }
   const changing = of.filter(t => completed === !t.closed_at);
-  const tasks = await answeredOf(res, changing, `${completed ? 'closed' : 'open'} already or no longer there`);
+  const tasks = await answeredOf(res, changing, `${completed ? 'closed' : 'open'} already, ${NOT_THERE}`);
   if (!tasks) return false;
   // Re-fetch to capture any spawned recurring tasks
   await afterBatchWrite();
@@ -891,5 +885,5 @@ async function wontDoMany(ids) {
   });
 }
 
-return { takeAnswer, dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, goneForGood, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, completeTasks, takeBackMany, sayLeft, tickSaved, afterBatchWrite, undoWrite, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
+return { takeAnswer, dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, completeTasks, takeBackMany, sayLeft, tickSaved, afterBatchWrite, undoWrite, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
 }

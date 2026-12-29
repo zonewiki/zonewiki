@@ -41,6 +41,9 @@ const FIELDS = [
   ['keep', 'The repeat was', repeatWords],
 ];
 const keysOf = field => field === 'keep' ? REPEAT : [field];
+// What was typed in a form that began from base, as text to be copied.
+const typedWords = (typed, base) => FIELDS.filter(([field]) => keysOf(field).some(k => k in typed && !TasksCore.sameField(k, typed[k], base[k])))
+  .map(([field, what, value]) => (['title', 'description'].includes(field) ? '' : `${upper(what.split(' ').slice(1, -1).join(' '))}: `) + value(typed)).join('\n');
 
 // Nothing is put in while an input method is composing in the form: after it.
 let composing = false;
@@ -164,5 +167,5 @@ function outsideStops() {
   return true;
 }
 
-return { mergeOpening, drawOutside, outsideStops };
+return { mergeOpening, settle, typedWords, drawOutside, outsideStops };
 }

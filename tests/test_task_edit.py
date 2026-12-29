@@ -58,12 +58,13 @@ def edited(tmp_path: Path, body: str):
     """What `out` holds after body ran against taskedit.js and the stubbed app."""
     (tmp_path / "taskutil.mjs").write_text(
         "export const people = { me: '' }; export const notices = [];"
-        "export const showNotice = text => { notices.push(text); }; export const formatDate = d => d; export const plainTitle = t => t;\n", encoding="utf-8")
+        "export const showNotice = text => { notices.push(text); }; export const formatDate = d => d; export const plainTitle = t => t; export const NOT_THERE = 'gone', placeToast = () => {};\n", encoding="utf-8")
     core = tmp_path / "tasks-core.mjs"
     core.write_text((PUBLIC / "tasks-core.js").read_text(encoding="utf-8"), encoding="utf-8")
     source = (PUBLIC / "js" / "taskedit.js").read_text(encoding="utf-8")
     (tmp_path / "taskedit.mjs").write_text(source.replace("./taskutil.js", "./taskutil.mjs").replace("../tasks-core.js", "./tasks-core.mjs"),
                                            encoding="utf-8")
+    (tmp_path / "util.js").write_text("export const copyText = async () => true; export const toast = () => ({});\n", encoding="utf-8")
     for name in ("mdtext", "layout"):
         shutil.copy(PUBLIC / "js" / f"{name}.js", tmp_path)
     (tmp_path / "package.json").write_text('{"type": "module"}', encoding="utf-8")

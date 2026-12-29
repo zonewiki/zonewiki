@@ -92,7 +92,8 @@ export const manyTasks = tasks => `${tasks.length} task${tasks.length === 1 ? ''
 // The tasks as a write of `sent`, several, answered them, which leaves out those
 // it had nothing to change on: said, with why ('': its caller says it). Null, and
 // said, for a 200 that isn't the tasks (a proxy's page).
-export async function answeredOf(res, sent, why = 'no longer there') {
+export const NOT_THERE = 'not there any more, or not yours to change';
+export async function answeredOf(res, sent, why = NOT_THERE) {
   const written = await res.json().catch(() => null);
   if (!Array.isArray(written)) { showNotice(NO_ANSWER); return null; }
   // (By the id: a move changes the name. Two sent of one id are two answers.)
@@ -112,6 +113,10 @@ export function signedOut(res) {
   showNotice('You are signed out. Sign in in another tab, then try again here.');
   return true;
 }
+
+// Whether the server says that what a write names isn't there (tasksRoute in
+// go/internal/web/tasksapi.go): no unreadable file (503), nor a proxy's own page.
+export const saysGone = res => res.status === 404 && (res.headers.get('Content-Type') || '').startsWith('text/plain');
 
 // Why the server refused, as a notice; fallback where it doesn't say.
 export async function noticeFromResponse(res, fallback) {

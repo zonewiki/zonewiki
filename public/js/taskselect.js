@@ -612,7 +612,7 @@ function runSelectionAction(action) {
 // Fields of several tasks in one request (batch-update: fieldsOf says each
 // task's own), then the tasks reloads; a task that goes to another space is asked first,
 // each its own question (askedWrite). The tasks as the server answers them,
-// without those no longer there (answeredOf, which says so as why); false if it
+// without those not there any more (answeredOf, which says so as why); false if it
 // refused or didn't answer, or a question wasn't said yes to.
 async function batchUpdate(tasks, fieldsOf, why) {
   const changes = tasks.map(t => ({ id: t.id, ...fieldsOf(t) }));

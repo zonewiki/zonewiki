@@ -10,6 +10,7 @@ loaded in Node with a stand-in document; the tests skip without Node.
 
 import functools
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -24,15 +25,13 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node not i
 
 @functools.cache
 def _util_mjs() -> Path:
-    # util.js, pagewrite.js and tasks-core.js as .mjs files: an older Node only loads a
+    # util.js and what it imports as .mjs files: an older Node only loads a
     # file as an ES module by that extension.
     root = Path(tempfile.mkdtemp(prefix="hashtarget_"))
     (root / "js").mkdir()
-    (root / "tasks-core.mjs").write_text((PUBLIC / "tasks-core.js").read_text(encoding="utf-8"), encoding="utf-8")
-    util = (PUBLIC / "js" / "util.js").read_text(encoding="utf-8")
-    (root / "js" / "util.mjs").write_text(util.replace("'../tasks-core.js'", "'../tasks-core.mjs'")
-                                           .replace("'./pagewrite.js'", "'./pagewrite.mjs'"), encoding="utf-8")
-    (root / "js" / "pagewrite.mjs").write_text((PUBLIC / "js" / "pagewrite.js").read_text(encoding="utf-8"), encoding="utf-8")
+    for name in ("tasks-core", "js/util", "js/pagewrite", "js/html", "js/icons"):
+        source = (PUBLIC / f"{name}.js").read_text(encoding="utf-8")
+        (root / f"{name}.mjs").write_text(re.sub(r"(?<= from ')([./\w-]+)\.js'", r"\1.mjs'", source), encoding="utf-8")
     return root / "js" / "util.mjs"
 
 

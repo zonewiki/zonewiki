@@ -34,11 +34,11 @@ const panel = keeps => ({ el: { append: nothing }, keeps, show() { on = true; },
   mayFocus: () => false, sent() { if (!keeps) on = false; }, saved: nothing, refused() { on = true; } });
 Object.assign(app, { dialogHost: panel(false), addBtn: element(), wontDoBtn: element(), form: element(), openEdit: null,
   readFields: () => ({ ...fields }), takeFields: data => { Object.assign(fields, data); }, fillTyped: typed => { fields = { ...typed }; },
-  fillFields: t => { fields = { title: t?.title, description: '', tags: [], keep: false, rec_type: null, rec_interval: 1, rec_from: 'due', due_date: null, importance: 'normal' }; },
+  fillFields: t => { fields = { title: t?.title, description: '', tags: [], keep: false, rec_type: null, rec_interval: 1, rec_from: 'due', due_date: t?.due_date || null, importance: 'normal', list: t?.list || '' }; },
   writesTask: () => true, checkAssignee: () => true, isPrivateList: () => false, batch: () => null, mergeComment: () => ({}), saveComment: async () => true,
   uploadsDone: async () => {}, notesUploading: () => false, commentUploading: () => false, commentTyped: () => false, movedOn: () => false,
   confirmOpenSubtasks: async () => true, busy: () => false, activeSort: () => null,
-  listChoices: [{ ref: 'ops/todo', space: 'ops', store: 'ops', space_title: 'Operations' }] });
+  listChoices: [], listLabel: ref => ref });
 for (const name of ['startTitle', 'renderHistory', 'renderFollow', 'startComments', 'renderComments', 'setCommentReads', 'redrawNotes', 'setNotesPreview', 'setReads',
   'fitNotes', 'syncPanel', 'holdKeys', 'follow', 'relist', 'showNotes', 'takeShorthand', 'discussing', 'updateSelectionClasses', 'syncSelBar']) app[name] = nothing;
 delete app.lastOpening; delete app.renameForm;
@@ -50,8 +50,22 @@ const names = () => app.st.tasks.map(t => t.id);
 """
 
 
+# With whether the page asks on leaving, and its buttons pressed by their words.
+LEAVES = """
+const asks = [], buttons = [], copied = [];
+globalThis.addEventListener = (type, f) => { if (type === 'beforeunload') asks.push(f); };
+const leaves = () => { let asked = false; for (const f of asks) f({ preventDefault() { asked = true; } }); return asked; };
+document.createElement = () => { const el = element(); let words = ''; buttons.push(el);
+  return Object.defineProperty(el, 'textContent', { get: () => words, set(text) { words = text; said.push(text); } }); };
+const press = async words => { for (const el of buttons.splice(0)) if ((el.ariaLabel || el.textContent) === words) el.on.click(); await settle(); };
+globalThis.isSecureContext = true;
+Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { copied.push(text); } } });
+const told = () => said.splice(0).filter(s => /wasn’t saved|is back/.test(s));
+"""
+
+
 def run(tmp_path, body: str):
-    return page_user_run(tmp_path, APP + body, TASK_STUBS)
+    return page_user_run(tmp_path, LEAVES + APP + body, TASK_STUBS)
 
 
 # With the selection, whose writes are of several; `echo` answers each as the server
@@ -164,18 +178,18 @@ def test_an_undo_reaches_its_task_moved_here_since(tmp_path, act):
 
 # What a write of three says of which one is gone, and what its undo then sends.
 SEVERAL = {
-    "done": ("app.completeMany(ids)", "2 tasks completed", "closed already or no longer there"),
-    "won't do": ("app.wontDoMany(ids)", "2 tasks marked won't do", "closed already or no longer there"),
-    "importance": ("app.setImportance(ids, 'high')", "2 tasks of high importance", "no longer there"),
-    "start": ("app.startOn(ids, '2031-01-01')", "2 tasks start", "no longer there"),
-    "assign": ("app.assignTasks([...app.st.tasks], 'bob')", "2 tasks assigned to bob", "no longer there"),
-    "move": ("app.moveTasks([...app.st.tasks], 'ops/todo', false, false)", "2 tasks moved to", "no longer there"),
+    "done": ("app.completeMany(ids)", "2 tasks completed", "closed already, not there any more, or not yours to change"),
+    "won't do": ("app.wontDoMany(ids)", "2 tasks marked won't do", "closed already, not there any more, or not yours to change"),
+    "importance": ("app.setImportance(ids, 'high')", "2 tasks of high importance", "not there any more, or not yours to change"),
+    "start": ("app.startOn(ids, '2031-01-01')", "2 tasks start", "not there any more, or not yours to change"),
+    "assign": ("app.assignTasks([...app.st.tasks], 'bob')", "2 tasks assigned to bob", "not there any more, or not yours to change"),
+    "move": ("app.moveTasks([...app.st.tasks], 'ops/todo', false, false)", "2 tasks moved to", "not there any more, or not yours to change"),
 }
 
 
 @pytest.mark.parametrize(("act", "label", "why"), SEVERAL.values(), ids=SEVERAL)
 def test_a_write_of_several_counts_those_answered(tmp_path, act, label, why):
-    """Not the one no longer there, which is said; the undo is of the others. None left: no undo."""
+    """Not the one not there any more, which is said; the undo is of the others. None left: no undo."""
     said, undone, ticked, none = run(tmp_path, SELECT + f"""
         const ids = ['a@ops', 'b@ops', 'c@ops']; lists(...ids); app.st.tasks[0].keep = true; answers('b@ops', 'c@ops'); echo();
         const all = reply, there = left => {{ reply = async (path, opts) => Response.json((await all(path, opts).json()).filter(t => left.includes(t.id))); }};
@@ -199,50 +213,77 @@ def test_a_move_of_two_copies_is_followed_only_where_it_can_be_told(tmp_path):
         out.push(nameSince([task('a@ops')], 'a@ops'));""") == ["a@home", "a@dev", "b@ops", "b@ops", "c@ops", "c@dev", "a@ops"]
 
 
-@pytest.mark.parametrize(("own", "late"), [(True, False), (True, True), (False, False)], ids=["moved here", "moved here later", "moved elsewhere"])
-def test_a_draft_comes_back_under_the_new_name(tmp_path, own, late):
-    """Refused after another task's form opened, its task in another space by then or later.
-    Moved elsewhere, it isn't put over what is typed until the server has said so."""
-    assert run(tmp_path, f"""
+@pytest.mark.parametrize("late", [False, True], ids=["moved meanwhile", "moved later"])
+def test_a_draft_comes_back_under_the_new_name(tmp_path, late):
+    """Refused after another task's form opened, its task moved here by then or later. Only what was
+    typed comes back, held against what it began from: the list, though another was chosen, and the
+    date are those the task has now, and the notice names the list."""
+    other, form, said, base = run(tmp_path, f"""
         const {{ noteMoves }} = await js('tasknames.js');
-        lists('a@ops', 'b@ops', 'c@ops'); open('a@ops', false);
+        const now = {{ ...task('a@dev'), title: 'A since', list: 'dev/todo', due_date: '2031-02-02' }};
+        lists('a@ops', 'b@ops', 'c@ops'); app.st.tasks[0].due_date = '2031-01-01'; open('a@ops', false); fields.list = 'ops/other'; fields.importance = 'high';
         let answer; writes(() => new Promise(r => {{ answer = r; }}));
         globalThis.fetch = async (path, opts = {{}}) => opts.method ? reply(path, opts) : read(path);
         await save(); app.openIn(panel(false), 'b@ops');
-        if ({json.dumps(own and not late)}) {{ noteMoves(['a@ops'], [task('a@dev')]); lists('a@dev', 'b@ops', 'c@ops'); }}
+        if (!{json.dumps(late)}) {{ noteMoves(['a@ops'], [now]); lists('b@ops', 'c@ops'); app.st.tasks.push(now); }}
         answer(new Response('No', {{ status: 400 }})); await settle();
-        answers('a@dev', 'b@ops', 'c@ops'); if (!{json.dumps(own)}) await app.refresh();
-        if ({json.dumps(late)}) {{ writes(() => Response.json(task('a@dev'))); await app.updateTask('a@ops', {{ list: 'dev/todo' }}); }}
-        app.openIn(panel(false), 'c@ops'); const other = fields.title; said.length = 0;
-        if (!{json.dumps(own)}) {{ app.openIn(panel(false), 'a@dev'); fields.title = 'mine'; await settle(); if (fields.title !== 'mine') throw new Error('typed over'); }}
-        app.openIn(panel(false), 'a@dev'); const at = fields.title; await settle(); out = [other, at, fields.title, said];""") == [
-            "A", "typed" if own else "A", "typed",
-            [f"What you typed in “typed”{'' if own else ' in the space “Operations”'} is back: it wasn’t saved yet."]]
+        if ({json.dumps(late)}) {{ writes(() => Response.json(now)); await app.updateTask('a@ops', {{ list: 'dev/todo' }}); }}
+        app.openIn(panel(false), 'c@ops'); out = [fields.title]; told();
+        app.openIn(panel(false), 'a@dev'); out.push([fields.title, fields.list, fields.due_date, fields.importance], told());
+        bodies.length = 0; writes(() => Response.json(now)); await save(); out.push(bodies);""")
+    assert (other, form) == ("A", ["typed", "dev/todo", "2031-02-02", "high"])
+    assert said == ["What you typed in “typed” is back: it wasn’t saved yet. The task is in dev/todo now."]
+    assert base == [["a@dev", {"title": "typed", "importance": "high", "was": {"title": "A"}}]]
 
 
 def test_a_save_drops_what_was_kept_of_its_form_alone(tmp_path):
-    """Not a comment that wasn't taken either."""
+    """Not another form kept for the task, nor a comment, nor what is kept for the other copy."""
     assert run(tmp_path, """
         lists('a@ops', 'a@dev'); open('a@dev', false); out = []; app.takeComment = ({ comment }) => out.push(comment);
-        for (const id of ['a@ops', 'a@ops', 'a@dev', 'a@dev']) app.keepText({ key: id, typed: { title: id }, base: { title: 'A' }, seen: {}, sent: null });
-        for (const comment of ['one', 'two']) app.keepText({ key: 'a@ops', title: 'A', comment });
-        writes(() => Response.json(task('a@ops'))); for (let i = 0; i < 2; i++) { app.openIn(panel(false), 'a@ops'); out.push(fields.title); await save(); }
-        writes(() => Response.json(task('a@dev'))); for (let i = 0; i < 2; i++) { app.openIn(panel(false), 'a@dev'); out.push(fields.title); await save(); }""") == [
-            "one", "a@ops", "two", "A", "a@dev", "A"]
+        for (const [id, title] of [['a@ops', '1'], ['a@ops', '2'], ['a@dev', '3']]) app.keepText({ key: id, list: '', typed: { title }, base: { title: 'A' }, seen: { title: 'A' }, sent: null });
+        for (const comment of ['one', 'two']) app.keepText({ key: 'a@ops', title: 'A', list: '', comment });
+        for (const id of ['a@ops', 'a@ops', 'a@ops', 'a@dev', 'a@dev']) { writes(() => Response.json(task(id))); app.openIn(panel(false), id); out.push(fields.title); await save(); }""") == [
+            "one", "1", "two", "2", "A", "3", "A"]
 
 
-@pytest.mark.parametrize("since", ["open", "closed", "unknown", "unanswered"])
-def test_a_draft_isnt_shown_in_the_other_copy(tmp_path, since):
-    """Its own is there still, though closed, or in another list, or the server can't say.
-    A save of the other copy leaves it kept."""
-    assert run(tmp_path, f"const since = {json.dumps(since)};" + """
+@pytest.mark.parametrize("answer", ["{ status: 400 }", "{ status: 503 }", "{ status: 404, headers: { 'Content-Type': 'text/html' } }"],
+                         ids=["refused", "unreadable file", "a proxy's page"])
+def test_a_draft_isnt_shown_in_the_other_copy(tmp_path, answer):
+    """Though the lists don't have its own any more: it waits for that one, and nothing is asked of the server."""
+    said, other, own = run(tmp_path, """
         lists('a@dev', 'a@ops'); open('a@ops', false); let answer; writes(() => new Promise(r => { answer = r; }));
-        await save(); app.openIn(panel(false), 'a@dev'); answer(new Response('No', { status: 400 })); await settle();
-        app.st.tasks.pop(); answers('a@dev', ...(since === 'open' ? ['a@ops'] : [])); if (since === 'closed') closed = ['a@ops'];
-        if (since === 'unknown') read = () => new Response('', { status: 500 });
-        if (since === 'unanswered') read = unanswered;
-        app.openIn(panel(false), 'a@dev'); await settle(); out = [fields.title]; fields.title = 'other'; echo(); await save();
-        lists('a@dev', 'a@ops'); app.openIn(panel(false), 'a@ops'); out.push(fields.title);""".replace("echo()", "writes(() => Response.json(task('a@dev')))")) == ["A", "typed"]
+        await save(); app.openIn(panel(false), 'a@dev'); answer(new Response('No', """ + answer + """)); await settle(); out = [told()];
+        answers('a@dev'); await app.refresh(); let reads = 0; const before = read; read = path => { reads++; return before(path); };
+        app.openIn(panel(false), 'a@dev'); await settle(); out.push([fields.title, told(), reads]); writes(() => Response.json(task('a@dev'))); await save();
+        lists('a@dev', 'a@ops'); app.openIn(panel(false), 'a@ops'); out.push([fields.title, told().length]);""")
+    assert said == ["“typed” wasn’t saved: what you typed comes back when you open it again."]
+    assert (other, own) == (["A", [], 0], ["typed", 1])
+
+
+GONE = " wasn’t saved: the task is not there any more, or not yours to change."
+
+
+@pytest.mark.parametrize("how", ["the answer", "a later answer", "only read"])
+def test_a_draft_whose_task_is_gone_is_offered_to_be_copied(tmp_path, how):
+    """What was typed alone, as text; copied, or the notice closed, it is forgotten."""
+    said, copied, asked, closed = run(tmp_path, f"const how = {json.dumps(how)};" + """
+        const once = async () => {
+          lists('a@ops', 'b@ops'); app.writesTask = () => true; open('a@ops', false); fields.importance = 'high'; let answer; writes(() => new Promise(r => { answer = r; }));
+          await save(); app.openIn(panel(false), 'b@ops');
+          answer(how === 'the answer' ? new Response('Not Found', { status: 404, headers: { 'Content-Type': 'text/plain' } }) : new Response('No', { status: 503 })); await settle();
+          """ + REFUSED + """
+          if (how === 'a later answer') await app.updateTask('a@ops', { importance: 'low' });
+          if (how === 'only read') { app.writesTask = () => false; app.openIn(panel(true), 'a@ops'); }
+          return [told().at(-1), leaves()]; };
+        out = [await once()]; await press('Copy what you typed'); out.push(copied, leaves()); await once(); await press('Close'); out.push([copied.length, leaves()]);""")
+    assert said == ["“typed”" + GONE, True]
+    assert (copied, asked, closed) == (["typed\nImportance: High"], False, [1, False])
+
+
+def test_a_draft_refused_in_a_panel_only_read_by_now_is_said(tmp_path):
+    assert run(tmp_path, """
+        lists('a@ops'); app.writesTask = () => false; app.openIn(panel(true), 'a@ops');
+        app.keepText({ key: 'a@ops', list: '', typed: { title: 'typed' }, base: { title: 'A' }, seen: { title: 'A' }, sent: null }); out = told();""") == ["“typed”" + GONE]
 
 
 def test_an_undo_doesnt_offer_back_what_a_move_shared(tmp_path):
@@ -330,28 +371,76 @@ def test_a_comment_goes_to_its_task_moved_here_meanwhile(tmp_path):
     assert kept == [False, "mine", ["b@ops/comments"]]
 
 
+# An Add, or an edit's Save, whose dialog is closed before it is sent or while it is out.
+END = """
+        const send = reply, end = async (id, early, cid) => { let go; reply = async (...of) => { await new Promise(r => { go = r; }); return send(...of); };
+          if (early) { addClosed(id); reply = send; uploaded(); }
+          else { app.openIn(panel(false), id); app.toComment(); if (cid) { app.takeComment({ comment: 'mine', cid, was: 'was' }); app.lastOpening().commentSent = null; } field.text = 'mine';
+            added = app.addComment(); await settle(); app.hostClosed(app.opening().host); on = false; reply = send; go(); }
+          await added; await settle(); field.upload = null; field.text = ''; };
+"""
+
+
 @pytest.mark.parametrize("when", ["before it is sent", "while it is out"])
 @pytest.mark.parametrize("how", ["refused", "no answer"])
 def test_a_comment_not_taken_once_its_dialog_closed_is_kept(tmp_path, when, how):
-    """Said, asked about on leaving, and back in the task's next form: its own, or, moved elsewhere,
-    the one it has now, with the space it was typed for."""
-    refusal = REFUSED if how == "refused" else "writes(unanswered);"
-    said, asked, own, elsewhere, left = page_user_run(tmp_path, """
-        const asks = []; globalThis.addEventListener = (type, f) => { if (type === 'beforeunload') asks.push(f); };
-        const leaves = () => { let asked = false; for (const f of asks) f({ preventDefault() { asked = true; } }); return asked; };
-        """ + COMMENTS + f"""
-        lists('a@ops'); answers('a@ops'); {refusal}
-        const send = reply, end = async id => {{ let go; reply = async (...of) => {{ await new Promise(r => {{ go = r; }}); return send(...of); }};
-          if ({json.dumps(when == "before it is sent")}) {{ addClosed(id); reply = send; uploaded(); }}
-          else {{ app.openIn(panel(false), id); app.toComment(); field.text = 'mine'; added = app.addComment(); await settle(); app.hostClosed(app.opening().host); on = false; go(); }}
-          await added; await settle(); field.upload = null; field.text = ''; }};
-        await end('a@ops'); out = [said.splice(0).filter(s => s !== 'Add'), leaves()];
-        app.openIn(panel(false), 'a@ops'); out.push([field.text, said.splice(0).filter(s => s !== 'Add'), leaves()]);
-        await end('a@ops'); answers('a@dev'); lists('a@dev'); said.length = 0; app.openIn(panel(false), 'a@dev');
-        const first = field.text; await settle(); out.push([first, field.text, said.splice(0).filter(s => s !== 'Add')]); app.openIn(panel(false), 'a@dev'); await settle(); out.push(field.text);""", COMMENT_STUBS)
-    assert said[-1] == "Your comment on “A” wasn’t saved: it comes back when you open the task again." and len(said) == 2
+    """Said, asked about on leaving, and back in the form of its own task alone, whose list is named
+    where it was moved here since."""
+    refusal = "writes(refuse);" if how == "refused" else "writes(unanswered);"
+    said, asked, own, elsewhere, moved = page_user_run(tmp_path, LEAVES + COMMENTS + f"""
+        lists('a@ops', 'a@home'); answers('a@ops', 'a@home'); {refusal} {END}
+        const early = {json.dumps(when == "before it is sent")};
+        await end('a@ops', early); out = [told(), leaves()];
+        app.openIn(panel(false), 'a@ops'); out.push([field.text, told(), leaves()]);
+        await end('a@ops', early); told(); app.openIn(panel(false), 'a@home'); await settle(); out.push([field.text, told()]);
+        noteMoves(['a@ops'], [task('a@dev')]); read = () => Response.json([{{ ...task('a@dev'), list: 'dev/todo' }}]); await app.refresh();
+        app.openIn(panel(false), 'a@dev'); out.push([field.text, told()]);""", COMMENT_STUBS)
+    assert said == ["Your comment on “A” wasn’t saved: it comes back when you open the task again."]
     assert asked is True and own == ["mine", ["Your comment on “A” is back: it wasn’t saved yet."], False]
-    assert elsewhere == ["", "mine", ["Your comment on “A” in the space “Operations” is back: it wasn’t saved yet."]] and left == ""
+    assert elsewhere == ["", []]
+    assert moved == ["mine", ["Your comment on “A” is back: it wasn’t saved yet. The task is in dev/todo now."]]
+
+
+@pytest.mark.parametrize("edits", [False, True], ids=["new", "an edit"])
+@pytest.mark.parametrize("early", [True, False], ids=["before it is sent", "while it is out"])
+def test_a_comment_whose_task_is_gone_is_offered_to_be_copied(tmp_path, edits, early):
+    assert page_user_run(tmp_path, LEAVES + COMMENTS + f"""
+        const cid = {json.dumps("c1" if edits else None)}; {REFUSED} {END}
+        app.st.tasks = [{{ ...task('a@ops'), comments: [{{ id: 'c1', at: '2026-01-02T10:00', text: 'was' }}] }}]; answers();
+        els['task-edit-comment-list'].children = [Object.assign(element(), {{ dataset: {{ comment: 'c1' }} }})];
+        if (cid && {json.dumps(early)}) {{ app.openIn(panel(false), 'a@ops'); app.takeComment({{ comment: 'mine', cid, was: 'was' }}); field.upload = new Promise(r => {{ uploaded = r; }});
+          added = app.addComment(); app.hostClosed(app.opening().host); on = false; uploaded(); await added; await settle(); }}
+        else await end('a@ops', {json.dumps(early)}, cid);
+        out = [told(), leaves()]; await press('Copy what you typed'); out.push(copied, leaves());""", COMMENT_STUBS) == [
+            ["Your comment on “A”" + GONE], True, ["mine"], False]
+
+
+@pytest.mark.parametrize("arrived", [True, False])
+def test_a_comment_that_arrived_without_its_answer_isnt_offered_again(tmp_path, arrived):
+    """Told from one that said the same before."""
+    assert page_user_run(tmp_path, LEAVES + COMMENTS + f"""
+        const now = {{ ...task('a@ops'), comments: [{{ id: 'c1', at: '', by: 'alice', text: 'mine' }}] }}; read = () => Response.json([now]);
+        await app.refresh(); (await js('taskutil.js')).people.me = 'alice'; writes(unanswered); {END} await end('a@ops', false);
+        now.comments = [...now.comments, {{ id: 'c2', at: '', by: {json.dumps("alice" if arrived else "bob")}, text: 'mine' }}]; await app.refresh();
+        told(); app.openIn(panel(false), 'a@ops'); out = [field.text, told().length, leaves()];""", COMMENT_STUBS) == (["", 0, False] if arrived else ["mine", 1, False])
+
+
+def test_an_edit_whose_comment_alone_is_gone_is_added_anew(tmp_path):
+    """Its task is there: nothing is offered to be copied, and nothing is kept."""
+    assert page_user_run(tmp_path, LEAVES + COMMENTS + """
+        const was = { ...task('a@ops'), comments: [{ id: 'c1', at: '2026-01-02T10:00', text: 'was' }] };
+        els['task-edit-comment-list'].children = [Object.assign(element(), { dataset: { comment: 'c1' } })];
+        const methods = []; app.st.tasks = [was]; answers('a@ops'); """ + REFUSED + """ const refuses = reply;
+        reply = (path, opts) => { methods.push(opts.method); return opts.method === 'POST' ? Response.json(task('a@ops')) : refuses(path, opts); };
+        """ + END + """ await end('a@ops', false, 'c1'); out = [methods, told(), leaves()];""", COMMENT_STUBS) == [["PUT", "POST"], [], False]
+
+
+def test_a_form_that_arrived_without_its_answer_isnt_said_to_be_back(tmp_path):
+    assert run(tmp_path, """
+        lists('a@ops', 'b@ops'); open('a@ops', false); writes(unanswered); let go; const send = reply;
+        globalThis.fetch = async (path, opts = {}) => { if (!opts.method) return read(path); await new Promise(r => { go = r; }); return send(path, opts); };
+        await save(); app.openIn(panel(false), 'b@ops'); go(); await settle(); out = [told().length];
+        app.st.tasks[0].title = 'typed'; app.openIn(panel(false), 'a@ops'); out.push(fields.title, told());""") == [1, "typed", []]
 
 
 def test_an_edit_kept_goes_on_from_its_comment(tmp_path):

@@ -118,7 +118,7 @@ def test_a_bulk_tag_counts_only_the_tasks_it_changed(page, wiki):
     page.keyboard.press("t")
     page.locator("#bulk-tag-input").fill("a")
     page.keyboard.press("Enter")
-    expect(page.get_by_text("Not changed, as no longer there: 1 of 3 tasks")).to_be_visible()
+    expect(page.get_by_text("Not changed, as not there any more, or not yours to change: 1 of 3 tasks")).to_be_visible()
     toast = page.locator(".task-undo-toast", has_text="#a added to 1 task")
     expect(toast).to_be_visible()
     toast.locator(".task-undo-btn").click()

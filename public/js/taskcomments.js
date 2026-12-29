@@ -9,7 +9,7 @@ import { ICONS } from './icons.js';
 import { sendJson } from './util.js';
 import { bareTaskId } from './mdtext.js';
 import { nameSince } from './tasknames.js';
-import { commentStamp, noticeFromResponse, people, shortDate, showNotice } from './taskutil.js';
+import { commentStamp, noticeFromResponse, people, saysGone, shortDate, showNotice } from './taskutil.js';
 import { highlightIn, renderTexts, textsOf } from './tasktexts.js';
 
 // What a comment goes by here: its id; one written into the task's file by
@@ -194,12 +194,19 @@ function openCommentBox(cid = null, text = '', focus = true) {
   app.syncPanel();
   if (focus) commentSurface.focus({ atEnd: true });
 }
-// A comment whose save wasn't taken (keepText), back in the field: an edit
-// where its comment is there still, which may have arrived all the same.
-function takeComment({ comment, cid, was }) {
-  const task = taskOf(st.commentsTaskId), edited = findComment(task, cid) ?? commentSince(task, cid);
+// How many of the user's own comments on task say text.
+const saying = (task, text) => (task?.comments || []).filter(c => (!c.by || c.by === people.me) && c.text.trim() === text).length;
+// A comment of task to be kept (keepText), should its save not be taken.
+const toKeep = (task, comment, cid, was) => ({ key: task.id, title: task.title, list: task.list || '', comment, cid, was, had: saying(task, comment) });
+// Back in the field: an edit where its comment is there still, which may arrive
+// yet. False: it has arrived, though its answer was lost.
+function takeComment({ comment, cid, was, had }) {
+  const task = taskOf(st.commentsTaskId);
+  if (saying(task, comment) > had) return false;
+  const edited = findComment(task, cid) ?? commentSince(task, cid);
   openCommentBox(edited && commentKey(edited), comment, false);
   if (edited) Object.assign(app.lastOpening(), { commentWas: was, commentSent: comment });
+  return true;
 }
 function closeCommentBox() {
   emptyCommentBox();
@@ -234,7 +241,7 @@ commentSurface.onInput(syncCommentAdd);
 // A comment of a task (by its name, or as it was held) written, a new one
 // without cid, its key: the route answers
 // with the task, which is taken in and drawn. Null
-// when it refused or gave no answer (the network gone), with a notice
+// when it refused or gave no answer (the network gone), false when the task or the comment isn't there, with a notice
 // ("not deleted" for a DELETE). was: what an edit began from (editStart).
 // quiet: undefined, without a notice, where it is refused as changed since.
 async function commentWrite(of, method, text, cid, was = commentAsRead(cid), quiet = false) {
@@ -249,7 +256,7 @@ async function commentWrite(of, method, text, cid, was = commentAsRead(cid), qui
   } catch (_) { lost(); showNotice(`${failed}: no answer from Zonewiki`); return null; }
   if (res.status >= 500) lost();
   if (quiet && res.status === 409) return undefined;
-  if (!res.ok) { await noticeFromResponse(res, failed); return null; }
+  if (!res.ok) { await noticeFromResponse(res, failed); return saysGone(res) ? false : null; }
   // A 200 that isn't the task (a proxy's page): as no answer.
   const updated = await res.json().catch(() => null);
   if (!updated?.id || bareTaskId(updated.id) !== bareTaskId(taskId)) { lost(); showNotice(`${failed}: no answer from Zonewiki`); return null; }
@@ -354,11 +361,10 @@ async function writeClosed(task, { linked, bare }, { cid, known }) {
   const unlinked = TasksCore.commentTooLong(linked), text = (unlinked ? bare : linked).trim();
   const sayUnlinked = () => { if (unlinked) showNotice(`Comment saved without its file’s link: ${unlinked} with it`); };
   if (!text) return false;
-  const kept = { key: task.id, title: task.title, comment: text, cid, was: known[0] };
-  const keep = () => { app.keepText(kept); return false; };
+  const { id } = task, kept = toKeep(task, text, cid, known[0]);
+  const keep = gone => { app.keepText(kept, gone); return false; };
   let now;
   if (cid) {
-    const { id } = task;
     let why;
     do {
       if (app.lastOpening().commenting) await commentWait?.done;
@@ -372,18 +378,22 @@ async function writeClosed(task, { linked, bare }, { cid, known }) {
     if (now === text) sayUnlinked();
     if (now === text) return false;
     if (why === 'signed out') return keep();
-    if (!task || now !== undefined && !known.includes(now)) {
-      showNotice(`Comment not saved: ${why ? 'no answer from Zonewiki' : task ? 'it was changed meanwhile' : 'its task is no longer in this list'}.`);
+    if (why || now !== undefined && !known.includes(now)) {
+      showNotice(`Comment not saved: ${why ? 'no answer from Zonewiki' : 'it was changed meanwhile'}.`);
       return keep();
     }
   }
-  if (!await (now === undefined && !commentAsRead(cid) ? commentWrite(task, 'POST', text) : commentWrite(task, 'PUT', text, cid, editStart(task, cid, now)))) return keep();
+  // (An edit of no task found is sent: the answer tells one gone from one unread.)
+  const add = !cid || task && now === undefined && !commentAsRead(cid);
+  const saved = await (add ? commentWrite(id, 'POST', text) : commentWrite(id, 'PUT', text, cid, editStart(task, cid, now ?? known[0])));
+  if (!saved) return keep(saved === false && (add || !task));
   sayUnlinked();
   return false;
 }
 async function writeComment(taskId, opening) {
   const text = commentSurface.getText().trim();
   if (!text || !commentTyped() || opening.commentSent === null && editedComment(taskId, opening.editingCid)?.text === text) { closeCommentBox(); return true; }
+  const { editingCid: cid, commentWas: was } = opening, kept = toKeep(taskOf(taskId) || opening.task, text, cid, was);
   opening.commenting = true;
   app.syncPanel();
   let updated;
@@ -391,8 +401,9 @@ async function writeComment(taskId, opening) {
     updated = await sendComment(taskId, opening, text);
   } finally { opening.commenting = false; }
   if (app.opening() !== opening) {
-    const { task, editingCid: cid, commentWas: was } = opening;
-    if (!updated && !opening.host.keeps) app.keepText({ key: task.id, title: task.title, comment: text, cid, was });
+    // (Of an edit, the comment isn't there, or its task: looked for.)
+    if (updated === false && cid && !opening.host.keeps) return writeClosed(opening.task, { linked: text, bare: text }, { cid, known: [was] });
+    if (!updated && !opening.host.keeps) app.keepText(kept, updated === false);
     return false;
   }
   if (updated === undefined) { app.outsideStops(); return false; }
@@ -433,7 +444,7 @@ async function sendComment(taskId, opening, text, again = false) {
     if (app.opening() !== opening) return null;
     if (!task) {
       if (why !== 'signed out') showNotice(`Comment not saved: ${why ? 'no answer from Zonewiki' : 'this task is no longer in this list. Copy what you typed.'}`);
-      return null;
+      return why ? null : false;
     }
     taskId = task.id;
     if (!st.tasks.some(t => t.id === taskId)) keepComments(task);

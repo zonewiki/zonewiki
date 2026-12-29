@@ -420,6 +420,7 @@ Tags, the title and the order are not news.
 
 A task's details end with **Comments**: click **Write a comment…** (or `Alt+C`), write, and press `Ctrl+Enter` or **Add**.
 A comment is saved at once, not with the task; if it can't be saved, it stays in its field so you can try again, or comes back when you open the task again.
+If the task is gone by then, a notice offers **Copy what you typed**.
 It can have up to 2,000 characters.
 It can use Markdown, links and files.
 You can edit (✎) or delete (×) your own comments; the owners of a space can delete anyone's there.

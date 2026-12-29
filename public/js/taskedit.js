@@ -33,9 +33,9 @@
 // A host binds the form's keys to its element once (app.bindKeys) and tells
 // app.hostClosed(host) each time it has closed.
 import TasksCore from '../tasks-core.js';
-import { people, showNotice } from './taskutil.js';
-import { bareTaskId } from './mdtext.js';
+import { NOT_THERE, people, placeToast, showNotice } from './taskutil.js';
 import { nameSince } from './tasknames.js';
+import { copyText, toast } from './util.js';
 
 export function initTaskEdit(app) {
 const { st } = app;
@@ -99,11 +99,7 @@ function adopt(task) {
 // Tasks were moved to another space here (js/tasknames.js): the form goes on
 // under its task's new name, and so does what is kept for one (drafts).
 function renameForm(now) {
-  for (const [key, kept] of [...drafts]) {
-    if (now(key) === key) continue;
-    drafts.delete(key);
-    drafts.set(now(key), [...drafts.get(now(key)) || [], ...kept]);
-  }
+  for (const d of drafts) d.key = now(d.key);
   const { task, next } = opened;
   if (next) Object.assign(next, { id: next.id && now(next.id), selected: next.selected.map(now) });
   if (!task || now(task.id) === task.id) return;
@@ -223,7 +219,7 @@ function openIn(host, taskId, opts) {
   opened.data = task ? app.readFields() : null;
   opened.seen = TasksCore.formOf(task);
   host.show();
-  const draft = bringBack(opened.key);
+  const draft = bringBack();
   // The panel is read more often than typed in: it opens on the description
   // drawn, F2 or Edit away from the field.
   if (task?.description && (opened.reads || host.keeps && !draft)) app.showNotes(task);
@@ -231,7 +227,7 @@ function openIn(host, taskId, opts) {
   app.fitNotes();
   app.syncPanel();
   if (draft) app.mergeOpening();   // the task may be another one than what was typed began from
-  if (task && opened.key) bringOver(opened);
+  if (opened.reads) textsLost(taskId);
   return true;
 }
 // What the form shows of its task that is no field: its history, who follows
@@ -287,61 +283,60 @@ function bindKeys(el) {
 
 // What a refused save had typed when another dialog had opened before its
 // answer came (Save closes the dialog at once), and a comment refused once its
-// dialog was closed: kept in the page's memory, by the task's name, with the
-// space it was typed for (a new task's by where it was opened: two of a kind
-// queue, oldest first), until the dialog opens again for it. That opening
-// shows it again, and sends what it changes against what the refused one
-// opened with (base), so the server's check that nobody changed the text
-// meanwhile still holds. A save of the task drops it.
-const drafts = new Map();
-// draft: the form's (typed …) or a comment's ({ key, title, comment, cid, was }).
-function keepText(draft) {
-  const key = nameSince(st.tasks, draft.key), closed = st.tasks.find(t => t.id === key)?.closed_at;
-  drafts.set(key, [...drafts.get(key) || [], { ...draft, year: closed?.slice(0, 4) }]);
+// dialog was closed: kept in the page's memory, oldest first, each by its key,
+// the task's name with its space (a new task's: where it was opened), until the
+// form opens again for that task, never another copy of it. draft: the form's
+// (typed …) or a comment's (toKeep in js/taskcomments.js), with the list the
+// task was in; gone: the server has no such task.
+const drafts = new Set();
+const keptFor = key => [...drafts].filter(d => d.key === key);
+function keepText(draft, gone = false) {
+  const key = draft.key = nameSince(st.tasks, draft.key);
+  drafts.add(draft);
+  if (gone) { textsLost(key); return; }
   // The panel shows the task by now: it is brought back at once.
   if (opened.host.keeps && opened.task?.id === key && openIn(opened.host, key)) return;
   showNotice(draft.typed ? `“${draft.typed.title}” wasn’t saved: what you typed comes back when you open it again.`
     : `Your comment on “${draft.title}” wasn’t saved: it comes back when you open the task again.`);
 }
-// Into the form shown, what is kept under key: the oldest of the form's and of
-// the comments. Whether there was one of the form's.
-function bringBack(key) {
-  const kept = drafts.get(key) || [];
-  const take = what => kept.splice(kept.findIndex(d => what in d) >>> 0, 1)[0];   // (none: past the end)
-  const form = take('typed'), comment = take('comment'), where = key === opened.key ? '' : ` in ${spaceSaid(key)}`;
-  if (!kept.length) drafts.delete(key);
+function forget(draft) { draft?.notice?.remove(); drafts.delete(draft); }
+// What is kept for a task that is gone, or only read by now, has no form to come
+// back into: it is offered to be copied, and forgotten once that notice is gone.
+function textsLost(key) {
+  for (const draft of keptFor(key)) {
+    const { typed, base, title, comment } = draft;
+    draft.notice?.remove();
+    draft.notice = toast(`${typed ? `“${typed.title}”` : `Your comment on “${title}”`} wasn’t saved: the task is ${NOT_THERE}.`, async () => {
+      const ok = await copyText(typed ? app.typedWords(typed, base) : comment);
+      showNotice(ok ? 'Copied' : 'Could not copy what you typed');
+      if (ok) forget(draft); else textsLost(key);
+    }, 'Copy what you typed', () => forget(draft));
+    placeToast(draft.notice);
+  }
+}
+// Into the form shown, what is kept for it: the oldest of the form's and of the
+// comments. Of a task's form what was typed, still held against what that began
+// from (base: the server's check of the text); the rest is as the task is now,
+// once it was moved its list and who has it too. Whether the form has any.
+function bringBack() {
+  const { task, key, listAtOpen } = opened, kept = keptFor(key), form = kept.find(d => d.typed), comment = kept.find(d => !d.typed);
+  forget(form);
+  forget(comment);
+  const moved = d => task && d.list !== listAtOpen;
+  const said = (what, d) => showNotice(`${what} is back: it wasn’t saved yet.${moved(d) ? ` The task is in ${app.listLabel(listAtOpen) || 'Inbox'} now.` : ''}`);
   if (form) {
-    if (!opened.task) opened.newTaskId = form.newId;   // its files' links point to that id
-    opened.autoInbox = form.autoInbox;
-    opened.sharedByEdit = form.sharedByEdit;
-    app.fillTyped(form.typed);
-    Object.assign(opened, { data: form.base, seen: form.seen, sent: form.sent });
-    showNotice(`What you typed in “${form.typed.title}”${where} is back: it wasn’t saved yet.`);
+    const { typed, base, seen, sent, autoInbox, newId } = form;
+    if (moved(form)) for (const k of ['list', 'assignee']) if (k in typed) typed[k] = base[k];
+    // (newId: a new task's, which its files' links point to.)
+    Object.assign(opened, { autoInbox, newTaskId: newId || '', sharedByEdit: form.sharedByEdit && !moved(form) });
+    app.fillTyped(typed);
+    Object.assign(opened, { data: base, seen, sent });
+    const now = app.readFields(), { write, move } = TasksCore.mergeOpened(base, seen, now, TasksCore.formOf(task), sent);
+    if (task) app.settle(opened, now, write, move);
+    if (touched()) said(`What you typed in “${typed.title}”`, form);
   }
-  if (comment) {
-    app.takeComment(comment);
-    showNotice(`Your comment on “${comment.title}”${where} is back: it wasn’t saved yet.`);
-  }
-  return !!form;
-}
-// The space in a task's name, as the user knows it; one they don't see isn't named.
-function spaceSaid(name) {
-  const space = name.split('@')[1], list = app.listChoices.find(l => (l.store || l.space) === space);
-  return list ? `the space “${list.space_title || list.space}”` : space.startsWith(`~/${people.me}/`) ? 'your private space' : 'another space';
-}
-// What was typed for a task of this one's id in another space, as one someone
-// else moved here: brought back only once the server has none of that name any
-// more, and not over what is typed by then (it waits for the next opening).
-async function bringOver(mine) {
-  const { id } = mine.task;
-  for (const key of [...drafts.keys()].filter(k => k !== id && bareTaskId(k) === bareTaskId(id))) {
-    if (!await app.goneForGood(key, drafts.get(key)?.[0].year)) continue;
-    if (opening() !== mine || under(mine) || holdsText()) return;
-    if (bringBack(key)) app.setNotesPreview(false, false);
-    app.fitNotes();
-    app.syncPanel();
-    app.mergeOpening();
-  }
+  if (comment && app.takeComment(comment)) said(`Your comment on “${comment.title}”`, comment);
+  return !!form && touched();
 }
 
 // The fields of data that differ from what the dialog opened with. The
@@ -490,11 +485,11 @@ async function sendOpening(mine, again = false) {
   // still in it. Once another dialog opened meanwhile, that one is left
   // alone: what was typed is kept for the task's next opening (drafts), and a
   // notice says so.
-  const draft = { key: mine.key, typed: app.readFields(), base: mine.data, seen: mine.seen, sent: mine.sent, autoInbox: mine.autoInbox, sharedByEdit: mine.sharedByEdit };
-  const refused = () => {
+  const draft = { key: mine.key, list: mine.listAtOpen, typed: app.readFields(), base: mine.data, seen: mine.seen, sent: mine.sent, autoInbox: mine.autoInbox, sharedByEdit: mine.sharedByEdit };
+  const refused = why => {
     if (opened === mine) return broughtBack(mine, created);
     if (mine.key === null) return false;   // nowhere to bring it back (not reached: sendTitles makes several)
-    keepText(draft);
+    keepText(draft, why === 'gone');
     return false;
   };
   // Only what was changed here; nothing changed, nothing written. A new task,
@@ -521,10 +516,8 @@ async function sendOpening(mine, again = false) {
     if (keeps) mine.sent = draft.sent;
   }
   if (!task && keeps && why === 'conflict' && opened === mine) return changedMeanwhile(mine, again);
-  if (!task) return refused();
+  if (!task) return refused(why);
   if (id) {
-    const comments = (drafts.get(task.id) || []).filter(d => 'comment' in d);
-    if (comments.length) drafts.set(task.id, comments); else drafts.delete(task.id);
     if (opened === mine && keeps) takeIn(mine, task, draft.typed, Object.keys(sent));
     return tookIt(mine, task);
   }
@@ -582,5 +575,5 @@ app.wontDoBtn.addEventListener('click', async () => {
   try { await app.markWontDo(id); } finally { app.wontDoBtn.disabled = false; }
 });
 
-return { openEditModal, openIn, adopt, renameForm, keepText, drawAround, seeOpened, opening, lastOpening, holdsText, unsaved, saveState, leaveFor, saveEnded, whyEnded, hostClosed, bindKeys };
+return { openEditModal, openIn, adopt, renameForm, keepText, textsLost, drawAround, seeOpened, opening, lastOpening, holdsText, unsaved, saveState, leaveFor, saveEnded, whyEnded, hostClosed, bindKeys };
 }

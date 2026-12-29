@@ -29,7 +29,7 @@ STUBS = {
           return { ok: true, status: 200, json: async () => ({ id: 'a', comments: [{ id: 'c1', at: '', text }] }) }; };""",
     "./taskutil.js": """export const notices = [], people = { me: '' };
         export const showNotice = text => { notices.push(text); };
-        export const commentStamp = () => '', shortDate = d => d, noticeFromResponse = async () => {};""",
+        export const commentStamp = () => '', shortDate = d => d, noticeFromResponse = async () => {}, saysGone = () => false;""",
     "./tasktexts.js": "export const highlightIn = () => {}, renderTexts = async () => {}, textsOf = () => [];",
 }
 
