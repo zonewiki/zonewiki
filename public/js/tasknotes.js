@@ -212,13 +212,8 @@ notesBar?.querySelectorAll('button').forEach(b => { b.tabIndex = -1; });
 // together.
 const uuid4 = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c =>
   (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
-// A new task takes the id its files were uploaded for, or one made up now:
-// always one, so a create sent again after it got no answer can't make the
-// task twice (the server refuses an id it has; while it can't read a space
-// it makes the task under an id of its own: the answer's is the task's).
 const savedTask = () => document.getElementById('task-edit-id' + app.sfx).value;
 const newTaskId = () => app.lastOpening().newTaskId ||= uuid4();
-const withId = data => ({ ...data, id: newTaskId() });
 // The task that uploads begun now are for, by its name: a file isn't sent after a
 // task that moves meanwhile, whose new space may be a wider one (the server
 // refuses it). A new task: its id.
@@ -247,5 +242,5 @@ const uploadsDone = async () => { await notesSurface?.uploadsDone(); };
 const skipNotesUploads = words => notesSurface?.skipUploads(words);
 const notesUploading = () => !!notesSurface?.uploading();
 
-return { notesSurface, setNotesPreview, showNotes, redrawNotes, toggleNotesPreview, fitNotes, formUploads, uuid4, withId, uploadsDone, skipNotesUploads, notesUploading };
+return { notesSurface, setNotesPreview, showNotes, redrawNotes, toggleNotesPreview, fitNotes, formUploads, uuid4, newTaskId, uploadsDone, skipNotesUploads, notesUploading };
 }

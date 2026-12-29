@@ -389,8 +389,10 @@ The same modal serves `c t` in the editor (a task in the Inbox).
 focus starts in Tags,
 and the fields (notes, tags, dates, repeat, keep) apply to every task.
 A line's own shorthand adds to them: its tags join the shared ones, its dates win over the shared ones.
-Save creates them one by one (`createTask`) and `onCreated` gets them all; the dialog closes only when every one was made. If one fails, it stays with the reason and its fields, as for one item; those made before it, and one whose answer was lost, are deleted again, nothing is replaced, and the next Save makes all of them anew.
-If the text changed meanwhile, the created ones are deleted again too and nothing is replaced.
+Save creates them one by one (`createTask`) and `onCreated` gets them all; the dialog closes only when every one was made. If one fails, it stays with the reason and its fields, as for one item, and nothing is replaced yet. Those made before it stay too, with the files added in the dialog: each title keeps its id (`createOf` in `js/taskedit.js`), so the next Save makes none twice, writes what was typed since to those there are, and makes the others.
+Given up instead (Cancel, Esc), the ones made, and one whose answer was lost, are deleted (`giveUp`); closed while they are being made, those made before one that fails are too. A tab closed after a failure leaves them.
+If the text changed meanwhile, the created ones are deleted again and nothing is replaced.
+A delete that fails is said: "Not deleted, so maybe still in your tasks: “one”, “two”".
 Should the task app be missing, the editor creates them right away with `TasksCore.parseQuickAdd`.
 
 ### References in search, Linked tasks and MCP

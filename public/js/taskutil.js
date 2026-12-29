@@ -266,7 +266,7 @@ export function setPeople(d) {
 }
 export function loadPeople() {
   if (!document.body.dataset.user) return Promise.resolve(people);   // a signed-in name only
-  return peopleLoading ||= fetch('/api/tasks/assignable')
+  return peopleLoading ||= fetch('/api/tasks/assignable', { signal: AbortSignal.timeout(20000) })
     .then(res => res.ok ? res.json() : null)
     .then(d => { if (d) setPeople(d); return people; })
     .catch(() => people);

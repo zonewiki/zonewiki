@@ -24,7 +24,7 @@ const el = id => els[id] ??= { value: '', style: {}, focus() {}, on: {}, querySe
 globalThis.document = { getElementById: el, body: { dataset: {} } };
 const leaving = [];
 globalThis.window = { addEventListener(type, f) { leaving.push(f); } };
-const log = [], asked = [];
+const log = [], asked = [], deleted = [];
 let reloads = 0, loads = () => true, questions = 0;
 let shown = false, fields = {}, answer = null;
 const host = { el: Object.assign(el('host'), { append(form) { form.parentNode = this; } }), show() { shown = true; log.push('show'); }, hide() { shown = false; log.push('hide'); },
@@ -39,8 +39,8 @@ const app = { sfx: '', st: { tasks: [{ id: 'a', title: 'A' }, { id: 'b', title: 
   readFields: () => ({ ...fields }),
   writeTask: async (id, data, { tell }) => { const got = await ask('update', id, data); if (!got) tell('No'); if (got?.why) return { task: null, why: got.why };
     if (got) app.st.tasks = app.st.tasks.map(t => t.id === id ? got : t);
-    return { task: got }; }, createTask: async (data, tell) => { const got = await ask('create', data); if (!got) tell('No'); return got; },
-  withId: data => ({ ...data, id: app.lastOpening().newTaskId ||= `made-${asked.length}` }),
+    return { task: got }; }, createTask: async (data, create, tell) => { create.sent.push(data); const got = await ask('create', data); if (!got) tell('No'); return got; },
+  newTaskId: () => 'made-1', uuid4: () => 'made-2', deleteMade: creates => { deleted.push(...creates.filter(c => c.sent.length).map(c => c.id)); },
   writesTask: () => true, checkAssignee: () => true, isPrivateList: () => false, batch: () => null,
   takeFields: data => { Object.assign(fields, data); }, mergeComment: () => ({}), loadFor: async id => { reloads++; return loads() ? { task: app.st.tasks.find(t => t.id === id) || null } : { task: null, why: 'no answer' }; },
   takeComment: ({ comment }) => { log.push(`comment ${comment}`); return true; }, saveComment: async () => true, uploadsDone: async () => {}, showInPanel: () => false,
@@ -97,17 +97,35 @@ def test_the_form_stays_until_its_save_is_answered(tmp_path):
     assert sent == 2
 
 
-@pytest.mark.parametrize("taken", [True, False, "in part"])
+@pytest.mark.parametrize("taken", [True, False, "new", "in part"])
 def test_an_answer_after_the_form_was_closed_is_said_and_touches_no_other(tmp_path, taken):
-    """In part: of several new tasks the second wasn't made, so none is said to be saved, and whoever waits takes back the first."""
+    """In part: of several new tasks the second wasn't made, so none is said to be saved, and the first is deleted. One new
+    task may be saved all the same, as was said at the close: it isn't, at a later opening either."""
     assert edited(tmp_path, f"const taken = {json.dumps(taken)};" + """
-        let made = 0; const onCreated = tasks => { made = tasks.length; };
+        let made = 0; const onCreated = () => { made++; };
         if (taken === 'in part') Object.assign(app, { batch: () => ['x', 'typed', 'z'], batchNeeds: () => [],
-          saveBatch: async (titles, data, tell) => { await ask('several'); tell('No'); return [{ id: '1' }, { id: '2', failed: true }]; } });
-        app.openEditModal(taken === 'in part' ? null : 'a', { onCreated }); fields.title = 'typed'; await save(); host.hide(); app.hostClosed(host);
+          saveBatch: async (titles, data, createOf, tell) => { createOf(0).sent.push(data); createOf(1).sent.push(data); await ask('several'); tell('No'); return [{ id: '1' }]; } });
+        const id = ['new', 'in part'].includes(taken) ? null : 'a';
+        app.openEditModal(id, { onCreated }); fields.title = 'typed'; await save(); host.hide(); app.hostClosed(host);
         app.openEditModal('b'); const other = app.opening(); log.length = 0;
-        await answers(taken ? { id: 'a' } : null); out = [notices, log, fields.title, app.opening() === other, other.why, made];""") == [
-            ["Saved: “typed”" if taken is True else "“typed” wasn’t saved: No"], [], "B", True, "", 2 if taken == "in part" else 0]
+        await answers(taken === true ? { id: 'a' } : null); out = [notices, [...log], fields.title, app.opening() === other, other.why, made];
+        app.openEditModal(null); out.push(deleted);""") == [
+            ["Saved: “typed”" if taken is True else "“typed” wasn’t saved: No"], [], "B", True, "", 0, ["made-1", "made-2"] if taken == "in part" else []]
+
+
+@pytest.mark.parametrize("ends, gone", [
+    ("await answers(null); host.hide(); app.hostClosed(host); app.openEditModal('b');", ["made-1"]),         # Cancel, Esc
+    ("await answers(null); host.hide(); app.openEditModal('b'); app.hostClosed(host);", ["made-1"]),         # another opening before the close is told
+    ("await answers(null); host.hide(); app.openIn(panel, 'b'); app.hostClosed(host);", ["made-1"]),         # the panel's
+    ("await answers(null); app.saveComment = () => ask('file'); await save(); host.hide(); app.hostClosed(host); await answers(true);", ["made-1"]),   # a Save waits for a file
+    ("host.hide(); app.hostClosed(host); await answers({ id: 'n' }); app.openEditModal('b');", []),           # closed with a yes, then saved
+    ("await answers({ id: 'n' }); app.hostClosed(host); app.openIn(panel, 'b'); app.openEditModal(null);", []),
+    ("await answers(null); await save(); await answers({ id: 'n' }); app.hostClosed(host); app.openEditModal(null);", []),
+])
+def test_a_new_task_given_up_after_a_save_without_an_answer_is_deleted_and_a_saved_one_never(tmp_path, ends, gone):
+    assert edited(tmp_path, PANEL + f"""
+        on = false;
+        app.openEditModal(null, {{ onCreated: nothing }}); fields.title = 'typed'; await save(); {ends} out = deleted;""") == gone
 
 
 def test_a_dialogs_save_without_an_answer_is_looked_for_before_the_next(tmp_path):

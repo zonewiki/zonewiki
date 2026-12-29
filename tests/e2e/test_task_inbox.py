@@ -1367,9 +1367,9 @@ def test_a_save_while_signed_out_says_so_and_keeps_what_was_typed(alice, which):
     wait_for(alice, "First" if which == "existing" else "Paint the door", description="Typed")
 
 
-def made_but_unanswered(page, lost=0):
+def made_but_unanswered(page, lost=0, hangs=False):
     """POST /api/tasks: the first after `lost` that never arrive reaches the server,
-    which makes the task, and its answer is lost; the rest go on as ever."""
+    which makes the task, and its answer is lost (hangs: never comes); the rest go on as ever."""
     sent = []
 
     def handle(route):
@@ -1378,35 +1378,58 @@ def made_but_unanswered(page, lost=0):
         sent.append(route.request.post_data_json)
         if len(sent) > lost:
             route.fetch()
-        route.abort()
+        if not hangs:
+            route.abort()
     page.route("**/api/tasks", handle)
     return sent
 
 
-@pytest.mark.parametrize("typed", [["", ""], ["", "Blue"], ["Blue", "Red", "Blue"]], ids=["as sent", "typed on", "typed back"])
-def test_a_create_made_but_unanswered_is_found_on_the_next_save(alice, typed):
+@pytest.mark.parametrize("typed, how", [(["", ""], ""), (["", "Blue"], "hangs"), (["Blue", "Red", "Blue"], "shared"), (["Blue", "Red", "Blue"], "written")],
+                         ids=["as sent", "typed on, no answer in 20 s", "typed back, then shared", "typed back after a write in vain"])
+def test_a_create_made_but_unanswered_is_found_on_the_next_save(alice, typed, how):
     """A new task the server made but whose answer was lost: Save again
     finds it, says so, shows it in the list, and makes no second one. What was
-    typed on meanwhile is saved to it, also what an earlier Save had sent in vain."""
+    typed on meanwhile is saved to it, also what an earlier Save had sent in vain,
+    as a create or (written) to the task found, whose answer was lost too. The
+    repeat is saved whole, and shared it is no one's, as the form says."""
+    alice.add_init_script(TIME_LIMITS)
     alice.goto("/tasks?view=open&group=none")
-    sent = made_but_unanswered(alice, lost=len(typed) - 2)
+    sent = made_but_unanswered(alice, lost=0 if how == "written" else len(typed) - 2, hangs=how == "hangs")
+    if how == "written":
+        alice.route("**/api/tasks/*", lambda r: (r.fetch(), sent.append(r.request.post_data_json), r.abort())
+                    if r.request.method == "PUT" and len(sent) == 1 else r.fallback())
     modal = alice.locator("#task-edit-modal")
     alice.locator("#task-add-btn").click()
-    modal.locator("#task-edit-title").fill("Paint the door")
+    modal.locator("#task-edit-title").fill("Paint the door" + (" due:2099-01-10" if how == "shared" else ""))   # a repeat needs a date
     save = modal.locator(".task-edit-actions").get_by_role("button", name="Save")
     for n, text in enumerate(typed):
         if text:
             task_notes(modal).set_text(text)
+        if how == "shared":
+            if n == 0:
+                modal.locator("#task-edit-more-repeat").click()
+            modal.locator("#task-edit-rec-type").select_option("weekly" if text == "Blue" else "")
+            if n == 0:
+                modal.locator("#task-edit-rec-interval").fill("3")
+            if n == 2:
+                modal.locator("#task-edit-list").select_option("team")
         save.click()
         if n < len(typed) - 1:
-            wait_until(alice, lambda: len(sent) == n + 1)
+            wait_until(alice, lambda: len(sent) == n + 1, settled=False)
+            if how == "hangs":
+                alice.evaluate("timeUp()")
             expect(alice.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
             expect(modal.locator("[inert]")).to_have_count(0)
+    if how == "shared":
+        alice.locator("#task-share-confirm").click()
     expect(alice.get_by_text("“Paint the door” was made when Zonewiki didn’t answer.")).to_be_visible()
     expect(modal).to_be_hidden()
     expect(card(alice, "Paint the door")).to_be_visible()
-    assert [(bare(t["id"]), t["description"]) for t in alice.request.get("/api/tasks").json() if t["title"] == "Paint the door"] == [
-        (sent[0]["id"], typed[-1])]
+    made = [t for t in alice.request.get("/api/tasks").json() if t["title"] == "Paint the door"]
+    assert [(bare(t["id"]), t["description"]) for t in made] == [(sent[0]["id"], typed[-1])]
+    if how == "shared":
+        assert (made[0]["list"], made[0].get("assignee")) == ("team", None)
+        assert made[0]["recurrence"] == {"type": "weekly", "interval": 3, "from": "due"}
 
 
 @pytest.mark.parametrize("which", ["existing", "new"])

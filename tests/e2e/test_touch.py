@@ -867,7 +867,12 @@ def test_click_outside_only_closes_the_date_picker(page, wiki):
     page.wait_for_timeout(300)
     expect(other.locator(".task-checkbox input")).not_to_be_checked()
     assert tasks_by_title(page)["Weekly review"]["closed_at"] is None
-    # The next click acts normally again.
+    # The next click acts normally again, also after a picker closed as soon as
+    # it opened.
+    chip.evaluate("""el => { el.click(); window.opened = !!document.querySelector('.tasks-datepicker');
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); }""")
+    assert page.evaluate("window.opened")
+    expect(picker).to_have_count(0)
     other.locator(".task-title").click()
     expect(other).to_have_class(re.compile(r"\btask-selected\b"))
 

@@ -361,7 +361,7 @@ async function loadClosed() {
     gen = tasksGen;
     asked = closedQuery();
     const since = movesSoFar();
-    const res = await fetch('/api/tasks/closed?' + asked);
+    const res = await fetch('/api/tasks/closed?' + asked, { signal: AbortSignal.timeout(20000) });
     const page = await closedPage(res, since);
     closed = page.tasks.filter(app.inScope);
     total = page.total || 0;
@@ -416,39 +416,51 @@ function setClosedYear(year) {
 }
 
 // A write that got no answer (the network gone, the server down, 20 s gone
-// by: a form waits for it): said so, and taken as refused. A new task's create may have been made all the
-// same: sent again, with the same id (withId in js/tasknotes.js), it is
-// refused as one there is already (any refusal of such an id counts). Then
-// the task of that id is looked for, and found it is taken as made, as an
-// answer would have; what was typed since it was sent is then written to it.
-const unanswered = new Map();   // all that each was sent with: any may be what was made
-const noAnswerTo = data => { if (data.id) unanswered.set(data.id, [...unanswered.get(data.id) || [], data]); };
+// by: a form waits for it): said so, and taken as refused. A new task's create
+// may have been made all the same, and one of several is made though a later
+// one isn't: sent again, with the same id, it is refused as one there is
+// already (any refusal of such an id counts). Then the task of that id is
+// looked for, and found it is taken as made; what was typed since it was sent
+// is then written to it.
+/** A new task as its opening makes it: its id; all it was sent with that may be
+ *  what is stored (none: it isn't made); whether it was found, not answered.
+ *  @typedef {{id: string, sent: Record<string, unknown>[], found: boolean}} Create */
 const madeMeanwhile = id => fetch('/api/tasks', { signal: AbortSignal.timeout(20000) }).then(r => r.ok ? r.json() : [])
   .then(ts => ts.find(t => bareTaskId(t.id) === id) || null).catch(() => null);
+// The fields of data typed since: those that differ from any it was sent with.
+// The repeat's three go together, and with a list whose it is, no one's too
+// (changedFields in js/taskedit.js).
+/** @param {Record<string, unknown>} data @param {Record<string, unknown>[]} sent @returns {Record<string, unknown>} */
+function typedSince(data, sent) {
+  const differs = k => sent.some(was => !TasksCore.sameField(k, data[k], was[k]));
+  const rec = ['rec_type', 'rec_interval', 'rec_from'], repeat = rec.some(differs), listed = differs('list');
+  return Object.fromEntries(Object.entries(data).filter(([k]) => differs(k) || repeat && rec.includes(k) || listed && k === 'assignee'));
+}
 // tell: says why there is none.
-/** @param {Record<string, unknown>} data @param {(words: string) => void} [tell] @returns {Promise<Task|null>} */
-async function createTask(data, tell = showNotice) {
+/** @param {Record<string, unknown>} data @param {Create} create @param {(words: string) => void} tell @returns {Promise<Task|null>} */
+async function createTask(data, create, tell) {
+  const { sent } = create;
+  sent.push(data);
   let res;
   try {
-    res = await sendJson('/api/tasks', data, { signal: AbortSignal.timeout(20000) });
+    res = await sendJson('/api/tasks', { ...data, id: create.id }, { signal: AbortSignal.timeout(20000) });
   } catch (_) {
-    noAnswerTo(data);
     tell(NO_ANSWER);
     return null;
   }
-  const made = !res.ok && unanswered.has(data.id) ? await madeMeanwhile(data.id) : null;
+  const made = !res.ok && sent.length > 1 ? await madeMeanwhile(create.id) : null;
   if (made) {
     res.text().catch(() => {});
-    showNotice(`“${made.title}” was made when Zonewiki didn’t answer.`);
+    create.found = true;
   }
   // A 200 that isn't the task (a proxy's page): as no answer, it may be made.
   const task = made || (res.ok ? await res.json().catch(() => null) : null);
   if (res.ok && !task?.id) {
-    noAnswerTo(data);
     tell(NO_ANSWER);
     return null;
   }
   if (task) {
+    create.id = bareTaskId(task.id);   // the server may give another
     await renderTexts(textsOf([task]));
     const msg = leftViewMessage(null, task);
     if (app.inScope(task) && !st.tasks.some(t => t.id === task.id)) st.tasks.push(task);
@@ -456,12 +468,22 @@ async function createTask(data, tell = showNotice) {
     app.render();
     refreshDueBadge(); refreshClosedCount();
     app.refreshOtherInstances(app.instanceId);
-    const since = made ? Object.entries(data).filter(([k, v]) => unanswered.get(data.id).some(was => !TasksCore.sameField(k, v, was[k]))) : [];
-    return since.length ? (await writeTask(task, Object.fromEntries(since), { tell, within: 20000 })).task : task;
+    const since = made ? typedSince(data, sent) : {};
+    return Object.keys(since).length ? (await writeTask(task, since, { tell, within: 20000 })).task : task;
   }
-  if (res.status >= 500) noAnswerTo(data);
+  if (res.status < 500) sent.pop();
   await noticeFromResponse(res, res.status >= 500 ? NO_ANSWER : 'Could not create task', tell);
   return null;
+}
+// The new tasks of a dialog given up: those made, or that may be, are deleted.
+// (204 is the server's answer; a 200 is a proxy's page.)
+/** @param {Create[]} creates */
+async function deleteMade(creates) {
+  const made = creates.filter(c => c.sent.length);
+  if (!made.length) return;
+  const res = await sendJson('/api/tasks/batch-delete', { ids: made.map(c => c.id) }, { signal: AbortSignal.timeout(20000), keepalive: true }).catch(() => null);
+  if (res?.status !== 204) showNotice(`Not deleted, so maybe still in your tasks: ${made.map(c => `“${c.sent.at(-1)?.title}”`).join(', ')}`);
+  await fetchTasks().catch(() => {});
 }
 
 // A task someone gave the user, which they now open (its dialog, its
@@ -878,5 +900,5 @@ async function wontDoMany(ids) {
   });
 }
 
-return { takeAnswer, dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, completeTasks, takeBackMany, sayLeft, tickSaved, afterBatchWrite, undoWrite, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
+return { takeAnswer, dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, deleteMade, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, completeTasks, takeBackMany, sayLeft, tickSaved, afterBatchWrite, undoWrite, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
 }

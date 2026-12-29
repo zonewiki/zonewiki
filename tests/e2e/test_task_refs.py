@@ -475,46 +475,93 @@ def test_several_tasks_are_read_by_their_own_dialog_while_they_are_made(page, wi
     assert made == {("One", "bob", "team"), ("Two", "bob", "team")}
 
 
-@pytest.mark.parametrize("answer, then", [("refused", "Save"), ("lost", "Cancel")])
-def test_a_line_that_cant_be_made_a_task_stops_the_rest(page, wiki, answer, then):
-    # The second of three is refused, or made though its answer is lost: the
-    # third isn't tried, those made are taken back, and the text stays as it was. So
-    # does the dialog, with what was typed: Save makes all of them, Cancel none.
+# A 200 that isn't the server's answer (a proxy's page).
+A_PAGE = lambda route: route.fulfill(status=200, content_type="text/html", body="<p>Hello</p>")  # noqa: E731
+
+
+@pytest.mark.parametrize("nth, answer, then", [
+    (2, "refused", "Save, a delete lost"), (2, "lost", "Save"), (2, "lost", "Cancel"), (1, "lost", "Cancel"), (2, "refused", "Cancel, its delete lost"), (2, "refused", "Cancel, a page for its answer")])
+def test_a_line_that_cant_be_made_a_task_stops_the_rest(page, wiki, nth, answer, then):
+    # The first or second of three is refused, or made though its answer is lost:
+    # the next isn't tried, and the text stays as it was. So does the dialog, with
+    # what was typed and its file: Save makes each title one task, as it is typed
+    # by then, whatever became of a delete; Cancel leaves none, or says which.
     tried = []
 
-    def refuse_the_second(route):
+    def stop_at_the_nth(route):
         if route.request.method != "POST":
             return route.fallback()
         tried.append(route.request.post_data_json["title"])
-        if tried == ["one", "two"] and answer == "refused":
+        if len(tried) != nth:
+            return route.fallback()
+        if answer == "refused":
             return route.fulfill(status=400, json={"error": "No room"})
-        if tried == ["one", "two"]:
-            route.fetch()
-            return route.abort()
-        return route.fallback()
+        route.fetch()
+        return route.abort()
 
-    page.route("**/api/tasks", refuse_the_second)
+    page.route("**/api/tasks", stop_at_the_nth)
+    if "delete lost" in then:
+        page.route("**/api/tasks/batch-delete", lambda route: route.abort())
+    if "a page" in then:
+        page.route("**/api/tasks/batch-delete", A_PAGE)
     text = "one\ntwo\nthree"
     _edit_with_cursor(page, wiki, text, 0, len(text))
     page.locator('.fmt-btn[data-fmt="maketask"]').click()
     modal = page.locator("#task-edit-modal")
-    task_notes(modal).set_text("For all")
-    with page.expect_response("**/api/tasks/batch-delete"):
-        _save_modal(page)
-    expect(page.locator(".task-undo-toast", has_text="Could not create the tasks")).to_be_visible()
+    notes = task_notes(modal)
+    modal.locator("#task-edit-attach").set_input_files({"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
+    notes.expect_text(re.compile(r"_assets/notes\.txt"))
+    attached = notes.text()
+    link = re.search(r"\((/_tasks/files/[^)]*)\)", attached).group(1)
+    _save_modal(page)
     expect(modal.locator(".task-edit-outside")).to_have_text("No room" if answer == "refused" else "Not saved: no answer from Zonewiki")
-    task_notes(modal).expect_text("For all")
-    assert tried == ["one", "two"]
-    wait_until(page, lambda: _open_tasks(wiki) == [])
+    notes.expect_text(attached)
+    assert tried == ["one", "two"][:nth]
     page_editor(page).expect_text("# Notes\n\none\ntwo\nthree")
-    modal.get_by_role("button", name=then).click()
-    expect(modal).to_be_hidden()
-    if then == "Cancel":
-        page_editor(page).expect_text("# Notes\n\none\ntwo\nthree")
-        assert _open_tasks(wiki) == []
+    if then.startswith("Save"):
+        notes.set_text(attached + "\nFor all")
+        _save_modal(page)
+        expect(modal).to_be_hidden()
+        expect(page.locator(".task-undo-toast", has_text="3 tasks created")).to_be_visible()
+        expect(page.get_by_text("was made when Zonewiki didn’t answer")).to_have_count(0)
+        made = _open_tasks(wiki)
+        assert [(t["title"], t["description"]) for t in made] == [(title, attached + "\nFor all") for title in ("one", "two", "three")]
+        page_editor(page).expect_text("# Notes\n\n" + "\n".join(f"[[task:{t['id'][:8]}]]" for t in made))
+        assert page.request.get(link).status == 200
         return
-    expect(page.locator(".task-undo-toast", has_text="3 tasks created")).to_be_visible()
-    assert [(t["title"], t["description"]) for t in _open_tasks(wiki)] == [("one", "For all"), ("two", "For all"), ("three", "For all")]
+    modal.get_by_role("button", name="Cancel").click()
+    expect(modal).to_be_hidden()
+    page_editor(page).expect_text("# Notes\n\none\ntwo\nthree")
+    if then == "Cancel":
+        wait_until(page, lambda: _open_tasks(wiki) == [])
+    else:
+        expect(page.get_by_text("Not deleted, so maybe still in your tasks: “one”", exact=True)).to_be_visible()
+        assert [t["title"] for t in _open_tasks(wiki)] == ["one"]
+
+
+@pytest.mark.parametrize("deleted", ["yes", "lost", "a page"])
+def test_tasks_made_for_a_text_that_changed_meanwhile_go_again(page, wiki, deleted):
+    # The dialog closed with a yes while they are made, the text typed in: no
+    # reference is put into it, and a delete that isn't answered, or by a page, is said.
+    _edit_with_cursor(page, wiki, "one\ntwo", 0, len("one\ntwo"))
+    page.locator('.fmt-btn[data-fmt="maketask"]').click()
+    held = []
+    page.route("**/api/tasks", lambda r: held.append(r) if r.request.method == "POST" else r.fallback())
+    if deleted != "yes":
+        page.route("**/api/tasks/batch-delete", A_PAGE if deleted == "a page" else lambda route: route.abort())
+    _save_modal(page)
+    wait_until(page, lambda: len(held) == 1, settled=False)
+    page.once("dialog", lambda d: d.accept())
+    page.keyboard.press("Escape")
+    expect(page.locator("#task-edit-modal")).to_be_hidden()
+    page_editor(page).set_text("# Notes\n\nother")
+    held[0].continue_()
+    wait_until(page, lambda: len(held) == 2, settled=False)
+    held[1].continue_()
+    expect(page.locator(".task-undo-toast", has_text="The text changed meanwhile; try again")).to_have_text(
+        re.compile("again" if deleted == "yes" else "again. Not deleted, so maybe still in your tasks: “one”, “two”"))
+    assert [t["title"] for t in _open_tasks(wiki)] == ([] if deleted == "yes" else ["one", "two"])
+    page_editor(page).expect_text("# Notes\n\nother")
 
 
 def test_batch_modal_then_single_modal_shows_the_title_again(page, wiki):

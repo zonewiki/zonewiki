@@ -71,7 +71,8 @@ const newOpening = host => ({
   about: null,        // the page a new task is a point on (discussing)
   sharedByEdit: false,   // the List field gave it to its user once (assignShared)
   onCreated: null,    // called with a new task once it is saved
-  newTaskId: '',      // a new task's id, once a file was uploaded for it (uploadTask)
+  newTaskId: '',      // a new task's id, once a file was uploaded for it (uploadTask) or it was sent
+  creates: [],        // what this opening made of its new tasks, or may have, one for each title (createOf)
   followed: {},       // the fields the title sets, each with what it held before (followTitle)
   editingCid: null,   // the comment the comment field edits; null: a new one
   commentWas: '',     // and the text that began from
@@ -178,8 +179,7 @@ app.addBtn.addEventListener('click', () => openEditModal(null));
 // task a starting `title` and `description`, a `start_date` (null: none,
 // instead of Focus's today), `onCreated(task)`, called once it is saved.
 // `titles` instead of `title` makes one task per title (batch mode), and
-// onCreated gets them all, or, one not made, those to be taken back (saveBatch in
-// js/taskquick.js): Save then makes all anew.
+// onCreated gets them, once all are made (saveBatch in js/taskquick.js).
 // A task whose row is beside the panel opens there, `byKey` with the focus in
 // its title, else by a finger without (no keyboard comes up); any other, and a
 // new one, in the dialog.
@@ -199,6 +199,7 @@ function openIn(host, taskId, opts) {
   if (unsaved() || opening()?.saving) return false;
   const task = taskId ? st.tasks.find(t => t.id === taskId) : null;
   if (opened.host && opened.host !== host) opened.host.hide();
+  giveUp(opened);   // its host's close may not have been told yet
   // First of all: what is filled in below is this opening's.
   opened = newOpening(host);
   adopt(task);
@@ -244,7 +245,23 @@ function seeOpened() {
 
 // Closed without saving (Cancel, Esc): no callback later by mistake. (A save out
 // has its own hold of it.) Another host's opening by now keeps its own.
-function hostClosed(host) { if (opened.host === host) opened.onCreated = null; }
+function hostClosed(host) {
+  if (opened.host !== host) return;
+  opened.onCreated = null;
+  giveUp(opened);
+}
+// The opening is over and its new tasks weren't saved: those of an earlier Save
+// go, made or maybe made. Not while a save is out (saveOpening does, at its
+// end); one that was taken has left none here (tookIt).
+function giveUp(mine) {
+  if (mine.saving) return;
+  app.deleteMade(mine.creates);
+  mine.creates = [];
+}
+// What the opening's n-th new task is made under (createTask in js/taskdata.js):
+// the same at every Save, so none is made twice, and the first is the one the
+// files are for.
+const createOf = (mine, n) => mine.creates[n] ||= { id: n ? app.uuid4() : app.newTaskId(), sent: [], found: false };
 
 // The form's keys, in a host's el.
 function bindKeys(el) {
@@ -378,7 +395,14 @@ async function saveOpening() {
     if (mine.saving) notTaken(mine, NO_ANSWER);
     throw e;
   } finally {
+    const out = mine.saving;
     mine.saving = false;
+    // Closed with a yes meanwhile: one task may be saved all the same, as was
+    // said then; of several those made go.
+    if (out && !yes && opening() !== mine) {
+      if (mine.creates.length < 2) mine.creates = [];
+      giveUp(mine);
+    }
     saveEnded(mine, yes);
   }
   return yes;
@@ -444,6 +468,7 @@ async function changedMeanwhile(mine, again) {
 function tookIt(mine) {
   mine.why = '';
   mine.saving = false;   // (what comes of it may leave the page)
+  mine.creates = [];     // they stay
   if (opening() !== mine) showNotice(`Saved: ${mine.name}`);
   else if (!mine.host.keeps) mine.host.hide();
   return true;
@@ -471,9 +496,8 @@ function dataToSave(id) {
 async function sendOpening(mine, again = false) {
   const id = document.getElementById('task-edit-id' + app.sfx).value, data = dataToSave(id);
   if (!data) return false;
-  // Only what was changed here; nothing changed, nothing written. (A new task
-  // has its id from the first Save on.)
-  const sent = id ? changedFields(data) : app.withId(data), typed = app.readFields();
+  // Only what was changed here; nothing changed, nothing written.
+  const sent = id ? changedFields(data) : data, typed = app.readFields();
   if (id && !Object.keys(sent).length) {
     mine.sent = null;   // looked for just now (upToDate), and not there
     return tookIt(mine);
@@ -484,19 +508,19 @@ async function sendOpening(mine, again = false) {
   let said = '';
   const tell = words => { said = words; };
   if (titles) {
-    // All, or the form stays: those made are taken back (created), and the next
-    // Save makes all under new ids. (The first not made: as for one.)
-    const made = await app.saveBatch(titles, sent, tell), all = !made.at(-1).failed;
-    if (all) tookIt(mine);
-    else {
-      mine.name = `“${titles[made.length - 1]}”`;
-      if (made.length > 1) mine.newTaskId = '';
+    // All, or the form stays, and those made with it (giveUp).
+    const made = await app.saveBatch(titles, sent, n => createOf(mine, n), tell);
+    if (made.length < titles.length) {
+      mine.name = `“${titles[made.length]}”`;
       notTaken(mine, said);
+      return false;
     }
-    if (all || made.length > 1) created?.(made);
-    return all;
+    tookIt(mine);
+    created?.(made);
+    return true;
   }
-  const { task, why } = id ? await app.writeTask(id, asWritten(sent, mine.data), { quiet: keeps, tell, within: 20000 }) : { task: await app.createTask(sent, tell) };
+  const create = id ? null : createOf(mine, 0);
+  const { task, why } = id ? await app.writeTask(id, asWritten(sent, mine.data), { quiet: keeps, tell, within: 20000 }) : { task: await app.createTask(sent, create, tell) };
   if (why === 'unanswered') {
     mine.sent = { ...mine.sent, ...sent };
     delete mine.sent.was;
@@ -508,6 +532,7 @@ async function sendOpening(mine, again = false) {
   }
   if (id && opened === mine && keeps) takeIn(mine, task, typed, Object.keys(sent));
   tookIt(mine);
+  if (create?.found) showNotice(`“${task.title}” was made when Zonewiki didn’t answer.`);
   if (created) created(task); else if (!id) showMade(task);
   return true;
 }

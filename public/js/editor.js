@@ -155,6 +155,13 @@ if (editorTextarea && previewPane) {
       });
     };
 
+    // No reference: the tasks made go again, with why. (204 is the server's
+    // answer; a 200 is a proxy's page.)
+    const takeBack = async (ids, why) => {
+      const gone = !ids.length || (await calls.deleteTasks(ids).catch(() => null))?.status === 204;
+      showToast(gone ? why : `${why}. Not deleted, so maybe still in your tasks: ${todo.slice(0, ids.length).map(it => `“${it.title}”`).join(', ')}`);
+    };
+
     if (document.querySelector('.tasks-app[data-ready]')) {
       // One item: the modal with its text as title. Several: the modal in
       // batch mode, its fields (tags, dates, …) for all of them.
@@ -162,14 +169,10 @@ if (editorTextarea && previewPane) {
         ...(todo.length === 1 ? { title: todo[0].text } : { titles: todo.map(it => it.text) }),
         description, start_date: null,
         onCreated: made => {
-          const tasks = Array.isArray(made) ? made : [made], failed = tasks.some(t => t.failed);
-          if (failed || !sync.holds(at)) {
-            calls.deleteTasks(tasks.map(t => t.id));
-            showToast(failed ? 'Could not create the tasks' : 'The text changed meanwhile; try again');
-            return;
-          }
+          const tasks = Array.isArray(made) ? made : [made], ids = tasks.map(t => t.id);
           tasks.forEach((t, i) => { todo[i].id = t.id; todo[i].title = t.title; });
-          replaceWithRefs(tasks.map(t => t.id));
+          if (sync.holds(at)) replaceWithRefs(ids);
+          else takeBack(ids, 'The text changed meanwhile; try again');
         },
       });
       return;
@@ -190,9 +193,8 @@ if (editorTextarea && previewPane) {
     }
     // Typed on while the tasks were being created: the range is stale.
     if (created.length < todo.length || !sync.holds(at)) {
-      if (created.length) await calls.deleteTasks(created);
-      showToast(created.length < todo.length ? why || 'Could not create the task'
-                                                     : 'The text changed meanwhile; try again');
+      await takeBack(created, created.length < todo.length ? why || 'Could not create the task'
+                                                             : 'The text changed meanwhile; try again');
       return;
     }
 
