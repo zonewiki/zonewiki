@@ -9,7 +9,6 @@
 package web
 
 import (
-	"cmp"
 	"net/http"
 	"strings"
 	"time"
@@ -31,13 +30,12 @@ type sequenceNotice struct {
 
 // halfMoveRow: a move cut off, as the notice says it: What: what is in both
 // places, counted ("2 pages and 1 task"), "" for none of which that is known;
-// One: it is one thing; Unlisted: of the copies seen, how many are cut from
-// Copies (halfMoveListed).
+// Both: of how many the admin sees both copies; Unlisted: of the copies seen,
+// how many are cut from Copies (halfMoveListed).
 type halfMoveRow struct {
 	wiki.HalfMoveSeen
-	When, What string
-	One        bool
-	Unlisted   int
+	When, What     string
+	Both, Unlisted int
 }
 
 // halfMoveListed: how many pages and tasks of a move the notice names; it says
@@ -59,7 +57,7 @@ func (sv *Server) sequenceNotice(r *http.Request) (n sequenceNotice) {
 			n.Pending++
 		}
 	}
-	moves, err := sv.wk.Content.HalfMovesSeen(userOf(r))
+	moves, err := sv.wk.Content.HalfMovesSeen(userOf(r), sharingOn(r))
 	if err != nil {
 		oplog.Logf("the admin page's notice of moves cut off: %v", err)
 		n.MovesUnlistable = true
@@ -73,7 +71,7 @@ func (sv *Server) sequenceNotice(r *http.Request) (n sequenceNotice) {
 // halfMoveRowOf: m as the notice says it, its time in zone (as noted where it
 // isn't one).
 func halfMoveRowOf(m wiki.HalfMoveSeen, zone *time.Location) halfMoveRow {
-	row := halfMoveRow{HalfMoveSeen: m, When: m.At, One: m.Pages+m.Tasks == 1}
+	row := halfMoveRow{HalfMoveSeen: m, When: m.At, Both: m.Pages + m.Tasks - m.Unseen}
 	if at, err := time.Parse(time.RFC3339, m.At); err == nil {
 		row.When = at.In(zone).Format("2 January 2006, 15:04")
 	}
@@ -88,6 +86,5 @@ func halfMoveRowOf(m wiki.HalfMoveSeen, zone *time.Location) halfMoveRow {
 	if row.Unlisted = max(0, len(m.Copies)-halfMoveListed); row.Unlisted > 0 {
 		row.Copies = m.Copies[:halfMoveListed]
 	}
-	row.User = cmp.Or(m.User, "Zonewiki")
 	return row
 }

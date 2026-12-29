@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 	"time"
 	"zonewiki/internal/tasks"
 
@@ -268,8 +267,9 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 
 // logHalfMoves: a line in the log for each move between spaces a crash cut off
 // of which something is in both places, or can't be told (content's HalfMoves):
-// whose, when and between which spaces, no page or task by name. It changes
-// nothing and never stops the start: what can't be read is a line too.
+// whose, when and between which spaces, a made one and the main one by name; no
+// private space, page or task by name. It changes nothing and never stops the
+// start: what can't be read is a line too.
 func (wk *Wiki) logHalfMoves() {
 	half, err := wk.Content.HalfMoves()
 	if err != nil {
@@ -280,14 +280,9 @@ func (wk *Wiki) logHalfMoves() {
 			oplog.Logf("a move between spaces was cut off, and its note %q in .zone/moves/open can't be read: what is in both places can't be told", m.ID+".json")
 			continue
 		}
-		line := fmt.Sprintf("a move between spaces was cut off (%s, %s by %s, kind %s):", m.ID, m.At, m.User, m.Kind)
-		if both := len(m.Pages) + len(m.Tasks); both > 0 {
-			line += fmt.Sprintf(" in both places %s, %s, in the spaces %s;", history.Counted(len(m.Pages), "page", "pages"), history.Counted(len(m.Tasks), "task", "tasks"), strings.Join(m.Spaces, ", "))
-		}
-		if m.Untold > 0 {
-			line += fmt.Sprintf(" can't be told of %s, as something in the spaces %s can't be read;", history.Counted(m.Untold, "page or task", "pages or tasks"), strings.Join(m.UntoldSpaces, ", "))
-		}
-		oplog.Logf("%s an admin's page says what to do", line)
+		oplog.Logf("a move between spaces was cut off (%s, %s by %s, kind %s): in %s are %s and %s, and of %s that can't be told; the Admin page says what to do",
+			m.ID, m.At, m.User, m.Kind, wk.Content.SpacesSaid(m.Spaces, func(p place.Place) bool { return p.Shared() || p.ForMembers() }),
+			history.Counted(len(m.Pages), "page", "pages"), history.Counted(len(m.Tasks), "task", "tasks"), history.Counted(m.Untold, "page or task", "pages or tasks"))
 	}
 }
 

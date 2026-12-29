@@ -19,7 +19,7 @@ import (
 )
 
 // halfMovesWiki: alice in dev and ops, bob in dev, dana an admin in neither,
-// eve an admin in dev; the pages plan and notes/a, notes/b in dev, each space
+// eve an admin in dev, fay one in both; the pages plan and notes/a, notes/b in dev, each space
 // a repository.
 func halfMovesWiki(t *testing.T) *Content {
 	t.Helper()
@@ -30,10 +30,11 @@ func halfMovesWiki(t *testing.T) *Content {
 		"~/alice/journal/x": "# X\n"})
 	cn.SplitStores([]storage.StoreKey{"main", "dev", "ops", "~/alice/journal"})
 	storetest.GitOn(t, cn.Store)
-	accesstest.Groups(t, cn.Access, nil, "alice:dev,ops", "bob:dev", "dana", "eve:dev")
+	accesstest.Groups(t, cn.Access, nil, "alice:dev,ops", "bob:dev", "dana", "eve:dev", "fay:dev,ops")
 	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
-	cn.Settings().Users["dana"].Role = people.RoleAdmin
-	cn.Settings().Users["eve"].Role = people.RoleAdmin
+	for _, admin := range []string{"dana", "eve", "fay"} {
+		cn.Settings().Users[admin].Role = people.RoleAdmin
+	}
 	return cn
 }
 
@@ -57,17 +58,24 @@ func halfMovesCut(t *testing.T, cn *Content, step store.Step, n int, do func() e
 	}
 }
 
+// halfMovesPage: alice's move of the page from to the name to.
+func halfMovesPage(t *testing.T, cn *Content, from, to string) func() error {
+	alice := access.AsUser("alice")
+	return func() error {
+		_, _, err := cn.RenamePageOp(sharedtest.HoldPages(t, cn), alice, from, to, "", yesTo(cn, alice, from, to))
+		return err
+	}
+}
+
 // halfMovesPages: alice's move of the page dev/plan, or of the folder
 // dev/notes, to ops.
 func halfMovesPages(t *testing.T, cn *Content, folder bool) func() error {
+	if !folder {
+		return halfMovesPage(t, cn, "dev/plan", "ops/plan")
+	}
 	alice := access.AsUser("alice")
-	return func() (err error) {
-		ph := sharedtest.HoldPages(t, cn)
-		if folder {
-			_, _, _, err = cn.MoveFolderOp(ph, alice, "dev/notes", "ops/notes", "", folderYes(cn, alice, "dev/notes", "ops/notes"))
-		} else {
-			_, _, err = cn.RenamePageOp(ph, alice, "dev/plan", "ops/plan", "", yesTo(cn, alice, "dev/plan", "ops/plan"))
-		}
+	return func() error {
+		_, _, _, err := cn.MoveFolderOp(sharedtest.HoldPages(t, cn), alice, "dev/notes", "ops/notes", "", folderYes(cn, alice, "dev/notes", "ops/notes"))
 		return err
 	}
 }
@@ -94,7 +102,7 @@ func halfMovesTasks(cn *Content, title string, open, closed map[string]string) e
 }
 
 // halfMovesSaid: what HalfMoves says, a move a line: its pages, its tasks and
-// how many copies of each, the spaces, and what is untold.
+// how many copies of each, the spaces, and how many untold.
 func halfMovesSaid(t *testing.T, cn *Content) string {
 	t.Helper()
 	half, err := cn.HalfMoves()
@@ -113,7 +121,7 @@ func halfMovesSaid(t *testing.T, cn *Content) string {
 		}
 		line := fmt.Sprintf("%s %s in %s", m.User, what, m.Spaces)
 		if m.Untold > 0 {
-			line += fmt.Sprintf(", untold %d in %s", m.Untold, m.UntoldSpaces)
+			line += fmt.Sprintf(", untold %d", m.Untold)
 		}
 		if m.Unreadable {
 			line = "unreadable " + m.ID
@@ -166,7 +174,7 @@ func TestHalfMovesNamesThePagesInBothPlaces(t *testing.T) {
 			accesstest.WriteSpace(t, cn.Access, "ops", "members = alice:owns\n")
 		}, page},
 		"a copy that can't be told": {true, store.StepPart, 1, func(t *testing.T, cn *Content) { block(t, cn, "dev/notes/a.md") },
-			"alice [dev/notes/b.md>ops/notes/b.md] in [dev ops], untold 1 in [dev ops]"},
+			"alice [dev/notes/b.md>ops/notes/b.md] in [dev ops], untold 1"},
 		"that, its other gone": {false, store.StepPart, 1, func(t *testing.T, cn *Content) { block(t, cn, "dev/plan.md"); remove(t, cn, "ops/plan.md") }, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -214,7 +222,7 @@ func TestHalfMovesNamesTheTasksInBothPlaces(t *testing.T) {
 		"two ways, after both gains":  {swapped, nil, 2, nil, 1, "alice [t1*2 t2*2] in [dev ops]"},
 		"closed as it moves":          {map[string]string{"t2": "ops"}, map[string]string{"t1": "ops"}, 1, nil, 1, "alice [t1*2] in [dev ops]"},
 		"its old copy deleted":        {toOps, nil, 1, devFile("[]\n"), 1, ""},
-		"its old file unreadable":     {toOps, nil, 1, devFile("{"), 1, "alice [] in [], untold 1 in [dev ops]"},
+		"its old file unreadable":     {toOps, nil, 1, devFile("{"), 1, "alice [] in [dev ops], untold 1"},
 		"its old space closed":        {toOps, nil, 1, space("members = alice:owns\nended = yes\n"), 1, ""},
 		"tasks that stay, all edited": {was, nil, 1, nil, 0, ""},
 	} {
@@ -237,45 +245,83 @@ func TestHalfMovesNamesTheTasksInBothPlaces(t *testing.T) {
 	}
 }
 
-// A task moved out of a private space whose file can't be read any more, whose
-// tasks no list and no search has then: whether it is still there is untold,
-// never "gone".
-func TestHalfMovesOfASpaceNoOneReadsIsUntold(t *testing.T) {
+// A page and a task moved out of a private space: named while it is open; closed,
+// neither is, though the task's old record is in no walk; while its file can't be
+// read, the task, whose list no walk reads then, is untold, never "gone", also
+// where the spaces no walk reads can't be told, and the page, which is there, is
+// named.
+func TestHalfMovesOutOfAPrivateSpace(t *testing.T) {
+	const page, task, in, broken = "alice [~/alice/journal/x.md>ops/j.md]", "alice [t1*2]", " in [ops ~/alice/journal]", "title = \"broken\n[\n"
 	cn := halfMovesWiki(t)
 	if err := halfMovesTasks(cn, "Task ", map[string]string{"t1": "~/alice/journal"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	halfMovesCut(t, cn, store.StepPart, 1, func() error { return halfMovesTasks(cn, "Task ", map[string]string{"t1": "ops"}, nil) })
-	for text, want := range map[string]string{"title = Journal\n": "alice [t1*2] in [ops ~/alice/journal]", "title = \"broken\n[\n": "alice [] in [], untold 1 in [ops ~/alice/journal]"} {
-		accesstest.WriteSpace(t, cn.Access, "~alice/journal", text)
-		if got := halfMovesSaid(t, cn); got != want {
-			t.Errorf("its file %q: said %q, want %q", text, got, want)
+	halfMovesCut(t, cn, store.StepPart, 1, halfMovesPage(t, cn, "~/alice/journal/x", "ops/j"))
+	spaces := cn.TaskFiles.ClosedSpaces
+	for _, c := range []struct {
+		file     string
+		unlisted bool
+		want     []string
+	}{
+		{"title = Journal\n", false, []string{task + in, page + in}},
+		{"title = Journal\nended = yes\n", false, nil},
+		{broken, false, []string{"alice []" + in + ", untold 1", page + in}},
+		{broken, true, []string{"alice []" + in + ", untold 1", page + in}},
+	} {
+		accesstest.WriteSpace(t, cn.Access, "~alice/journal", c.file)
+		cn.TaskFiles.ClosedSpaces = spaces
+		if c.unlisted {
+			cn.TaskFiles.ClosedSpaces = func([]access.Owner) ([]access.Owner, error) { return nil, errors.New("not listed") }
+		}
+		got := strings.FieldsFunc(halfMovesSaid(t, cn), func(r rune) bool { return r == '\n' })
+		slices.Sort(got) // the ids are random
+		slices.Sort(c.want)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("its file %q, unlisted %v: said %q, want %q", c.file, c.unlisted, got, c.want)
 		}
 	}
 }
 
 // An admin is shown every move cut off, by its mover, spaces and counts, and
-// by name only the copies they see, each side for itself: dana, in neither
-// space, none, eve those in dev. Who is no admin gets an error, alice, whose
-// move it is, too; so does an admin where the notes can't be listed; a note
-// that can't be read is shown as that.
+// by name only the copies they see, each side for itself, a closed task's with
+// its own tab: dana, in neither space, none, eve those in dev, fay both; the
+// others are counted. A page with a copy not for sharing is counted in sharing
+// mode, neither copy named. Who is no admin gets an error, alice, whose move it
+// is, too; so does an admin where the notes can't be listed; a note that can't be
+// read is shown as that.
 func TestHalfMovesSeenNamesOnlyWhatTheAdminSees(t *testing.T) {
 	cn := halfMovesWiki(t)
-	if err := halfMovesTasks(cn, "Task ", map[string]string{"t1": "dev"}, nil); err != nil {
+	cn.Settings().NoshareFolder = []string{"ops/notes/"}
+	if err := halfMovesTasks(cn, "Task ", map[string]string{"t1": "dev"}, map[string]string{"t2": "dev"}); err != nil {
 		t.Fatal(err)
 	}
-	halfMovesCut(t, cn, store.StepPart, 1, func() error { return halfMovesTasks(cn, "Task ", map[string]string{"t1": "ops"}, nil) })
+	halfMovesCut(t, cn, store.StepPart, 1, func() error {
+		return halfMovesTasks(cn, "Task ", map[string]string{"t1": "ops"}, map[string]string{"t2": "ops"})
+	})
 	halfMovesCut(t, cn, store.StepPart, 1, halfMovesPages(t, cn, true))
 	notes := cn.StatePath("moves", "open")
 	if err := os.WriteFile(filepath.Join(notes, "zz.json"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	for user, want := range map[string][]string{
-		"dana": {"alice 0 1 [dev ops] [] 1", "alice 2 0 [dev ops] [] 2", "zz unreadable"},
-		"eve": {"alice 0 1 [dev ops] [[{ t1@dev /tasks?task=t1%40dev&view=open}]] 0",
-			"alice 2 0 [dev ops] [[{dev/notes/a  }] [{dev/notes/b  }]] 0", "zz unreadable"},
+	const tasks, pages, unread = "alice 0 2 both dev and ops ", "alice 2 0 both dev and ops ", "zz unreadable"
+	task := func(ref, tab string) string {
+		return "{ " + ref + " /tasks?task=" + strings.Replace(ref, "@", "%40", 1) + "&view=" + tab + "}"
+	}
+	eves := tasks + "[[" + task("t1@dev", "open") + "] [" + task("t2@dev", "closed") + "]] unseen 2 not shared 0"
+	fays := tasks + "[[" + task("t1@ops", "open") + " " + task("t1@dev", "open") + "] [" + task("t2@ops", "closed") + " " + task("t2@dev", "closed") + "]] unseen 0 not shared 0"
+	for _, c := range []struct {
+		user    string
+		sharing bool
+		want    []string
+	}{
+		{"dana", false, []string{tasks + "[] unseen 2 not shared 0", pages + "[] unseen 2 not shared 0", unread}},
+		{"dana", true, []string{tasks + "[] unseen 2 not shared 0", pages + "[] unseen 2 not shared 0", unread}},
+		{"eve", false, []string{eves, pages + "[[{dev/notes/a  }] [{dev/notes/b  }]] unseen 2 not shared 0", unread}},
+		{"fay", false, []string{fays, pages + "[[{dev/notes/a  } {ops/notes/a  }] [{dev/notes/b  } {ops/notes/b  }]] unseen 0 not shared 0", unread}},
+		{"fay", true, []string{fays, pages + "[] unseen 0 not shared 2", unread}},
 	} {
-		seen, err := cn.HalfMovesSeen(access.AsUser(user))
+		seen, err := cn.HalfMovesSeen(access.AsUser(c.user), c.sharing)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -285,22 +331,47 @@ func TestHalfMovesSeenNamesOnlyWhatTheAdminSees(t *testing.T) {
 				said = append(said, m.ID+" unreadable")
 				continue
 			}
-			said = append(said, fmt.Sprint(m.User, " ", m.Pages, " ", m.Tasks, " ", m.Spaces, " ", m.Copies, " ", m.HiddenOfThese))
+			said = append(said, fmt.Sprintf("%s %d %d %s %v unseen %d not shared %d", m.User, m.Pages, m.Tasks, m.In, m.Copies, m.Unseen, m.NotShared))
 		}
 		slices.Sort(said) // the ids are random
-		if !slices.Equal(said, want) {
-			t.Errorf("%s is shown %q, want %q", user, said, want)
+		if !slices.Equal(said, c.want) {
+			t.Errorf("%s, sharing %v, is shown\n%q, want\n%q", c.user, c.sharing, said, c.want)
 		}
 	}
 	for _, user := range []access.Asker{access.AsUser("alice"), access.AsUser(store.Visitor)} {
-		if seen, err := cn.HalfMovesSeen(user); err == nil || seen != nil {
+		if seen, err := cn.HalfMovesSeen(user, false); err == nil || seen != nil {
 			t.Errorf("%s, no admin, is shown %+v, %v", user.Name, seen, err)
 		}
 	}
 	if err := errors.Join(os.Rename(notes, notes+".aside"), os.WriteFile(notes, nil, 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	if seen, err := cn.HalfMovesSeen(access.AsUser("dana")); err == nil {
+	if seen, err := cn.HalfMovesSeen(access.AsUser("dana"), false); err == nil {
 		t.Errorf("notes that can't be listed: %+v, want an error", seen)
+	}
+}
+
+// Where a move's pages and tasks are names an admin no private space but their
+// own, a personal one, a closed one and a removed user's neither, and every made
+// space.
+func TestHalfMovesSeenNamesNoPrivateSpace(t *testing.T) {
+	cn := halfMovesWiki(t)
+	accesstest.WriteSpace(t, cn.Access, "~alice/shut", "title = Shut\nended = yes\n")
+	for _, c := range []struct {
+		keys []storage.StoreKey
+		want string
+	}{
+		{[]storage.StoreKey{"dev", "ops"}, "both dev and ops"},
+		{[]storage.StoreKey{"dev", "main", "ops"}, "two of these spaces: dev, main, ops"},
+		{[]storage.StoreKey{"ops", "~/alice/journal"}, "both ops and a private space"},
+		{[]storage.StoreKey{"ops", "~/alice/shut"}, "both ops and a private space"},
+		{[]storage.StoreKey{"main", "~/ghost/home"}, "both main and a private space"},
+		{[]storage.StoreKey{"~/alice/home", "~/alice/journal"}, "two private spaces"},
+		{[]storage.StoreKey{"~/alice/journal", "~/dana/home"}, "both ~/dana/home and a private space"},
+		{[]storage.StoreKey{"ops", "~/alice/home", "~/alice/journal"}, "two of these spaces: ops, 2 private spaces"},
+	} {
+		if got := cn.halfMoveSeen(access.AsUser("dana"), false, HalfMove{Spaces: c.keys}).In; got != c.want {
+			t.Errorf("%s: dana is told %q, want %q", c.keys, got, c.want)
+		}
 	}
 }

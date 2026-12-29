@@ -8,15 +8,12 @@
 package store
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
-	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
@@ -47,13 +44,15 @@ type MovedTask struct {
 }
 
 // noteOpenMove: the note of the move m of seq, cut into parts, written where it
-// has one (openMoveOf): where it can't be, the move is refused.
+// has one (openMoveOf), on disk before anything of the move is: where it can't
+// be, the move is refused.
 func (st *Store) noteOpenMove(m MovePairing, seq Sequence, parts []seqPart) error {
 	note, moves := st.openMoveOf(m, seq, parts)
 	if !moves {
 		return nil
 	}
-	if err := st.writeOpenMove(note); err != nil {
+	if err := st.writeMoveFile(st.openMovePath(note.ID), note); err != nil {
+		st.dropOpenMove(note.ID) // written, but maybe not on disk
 		return fmt.Errorf("a move whose note can't be written: refused, nothing written: %w", err)
 	}
 	return nil
@@ -101,27 +100,6 @@ func movedTasks(tasksOf func(rels []string) []string, parts []seqPart) []MovedTa
 	return slices.DeleteFunc(all, func(t MovedTask) bool { return len(t.Stores) < 2 })
 }
 
-// writeOpenMove: the note o written (0600, its folder 0700), durably, so that
-// it is on disk before anything of the move is; an error leaves none.
-func (st *Store) writeOpenMove(o OpenMove) error {
-	b, err := json.Marshal(o)
-	if err != nil {
-		return err
-	}
-	path := st.openMovePath(o.ID)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	if _, err := atomicfile.CreateFrom(path, bytes.NewReader(append(b, '\n')), 0o600, true); err != nil {
-		return err
-	}
-	if err := atomicfile.SyncDirs(st.Cfg.Data, path); err != nil {
-		st.dropOpenMove(o.ID)
-		return err
-	}
-	return nil
-}
-
 // dropOpenMove: the note of the move id, which returns now, removed, if it has
 // one. One that stays is logged: it shows while what it names is in both places.
 func (st *Store) dropOpenMove(id string) {
@@ -163,7 +141,7 @@ func (st *Store) OpenMoves() (open []OpenMove, unread []string, err error) {
 }
 
 // readOpenMove: the note of the move id; an error where it isn't one of that
-// id that names something to look at.
+// id that names something to look at, each page in a store.
 func (st *Store) readOpenMove(id string) (o OpenMove, err error) {
 	b, err := os.ReadFile(st.openMovePath(id))
 	if err != nil {
@@ -175,5 +153,22 @@ func (st *Store) readOpenMove(id string) (o OpenMove, err error) {
 	if o.ID != id || history.SequenceIDOf(id) != id || len(o.Pairs)+len(o.Tasks) == 0 {
 		return o, errors.New("it isn't the note of a move of that id")
 	}
+	for _, pair := range o.Pairs {
+		for _, rel := range pair {
+			if _, _, ok := st.StoreOf(rel); !ok {
+				return o, errors.New("it names a page that is in no store")
+			}
+		}
+	}
 	return o, nil
+}
+
+// openMoveNames: the note o names a page or a task of the store key.
+func (st *Store) openMoveNames(o OpenMove, key storage.StoreKey) bool {
+	in := func(rel string) bool {
+		k, _, _ := st.StoreOf(rel)
+		return k == key
+	}
+	return slices.ContainsFunc(o.Pairs, func(pair [2]string) bool { return in(pair[0]) || in(pair[1]) }) ||
+		slices.ContainsFunc(o.Tasks, func(t MovedTask) bool { return slices.Contains(t.Stores, key) })
 }

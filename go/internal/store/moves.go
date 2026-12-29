@@ -163,27 +163,32 @@ func (st *Store) moveStores(pairs [][2]string) (from, to storage.StoreKey, err e
 	return keys[0], keys[1], nil
 }
 
-// writeMovePairing: p written as .zone/moves/<id>.json (0600, its folder
-// 0700), durably, never over a file there (atomicfile.CreateFrom: a
-// link, which the filesystem refuses over a name taken): a pairing is
-// written once, another there refused (fs.ErrExist).
+// writeMovePairing: p written as .zone/moves/<id>.json (writeMoveFile): a
+// pairing is written once, another there refused (fs.ErrExist).
 func (st *Store) writeMovePairing(p MovePairing) error {
 	if p.ID == "" || history.SequenceIDOf(p.ID) != p.ID {
 		return fmt.Errorf("a move's pairing with the id %q: refused", p.ID)
 	}
-	b, err := json.MarshalIndent(p, "", "  ")
-	if err != nil {
-		return err
-	}
-	b = append(b, '\n')
-	dir := st.StatePath(movesFolder)
-	path := filepath.Join(dir, p.ID+".json")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	_, err = atomicfile.CreateFrom(path, bytes.NewReader(b), 0o600, true)
-	if err != nil {
+	if err := st.writeMoveFile(st.StatePath(movesFolder, p.ID+".json"), p); err != nil {
 		return fmt.Errorf("a move's pairing %s, written once: %w", p.ID, err)
+	}
+	return nil
+}
+
+// writeMoveFile: v, a move's pairing or its note, written as JSON in the new
+// file path (0600, its folder 0700), durably, never over a file there
+// (atomicfile.CreateFrom: a link, which the filesystem refuses over a name
+// taken; fs.ErrExist).
+func (st *Store) writeMoveFile(path string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	if _, err := atomicfile.CreateFrom(path, bytes.NewReader(append(b, '\n')), 0o600, true); err != nil {
+		return err
 	}
 	return atomicfile.SyncDirs(st.Cfg.Data, path)
 }

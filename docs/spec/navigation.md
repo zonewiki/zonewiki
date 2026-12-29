@@ -813,6 +813,7 @@ A page at a name every store refuses whatever the name rules say (`storage.Clean
 - the history of a page shown now reads as out of sharing mode, from wherever the page came: a version from a noshare folder keeps its message, and a move out of there names the old name;
 - `/api/page-preview` 404s (a link's preview card, `?card=1` and `/api/tasks/<id>/card`, for every page and task in sharing mode: `docs/spec/routes.md`);
 - search (`doSearch`: `/api/search`, `/search`, Notes filter), `/api/pages`, `/api/pages-list`, Notes list, Deleted Pages, the uncommitted list, Backlinks, Links to and Related leave them out, and Changes every commit that changed one, or that is one repository's part of a move from or to one;
+- the **Admin** page's row of a move cut off by a crash has their number in place of their names ("1 page not for sharing isn't named here"), also where only one of the two copies is not for sharing (A move cut off by a crash in `docs/spec/spaces.md`);
 - a wikilink to one renders as its words without the link (`<span class="wikilink-hidden">`).
 
 ### Files not for sharing

@@ -9,11 +9,11 @@ package content
 import (
 	"context"
 	"errors"
-	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/history"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -23,25 +23,24 @@ import (
 
 // HalfMove: a move that was cut off, by its note: its id, when it began
 // (RFC 3339), by whom and its kind (store.SequenceMove, store.SequenceTasks);
-// what of it is in both places now, and in which spaces; and of how many pages
-// and tasks that can't be told, of which spaces. Unreadable: its note can't be
-// read, and nothing is known but the id. It names what no one was asked
-// about: a door is given HalfMovesSeen's.
+// what of it is in both places now, of how many pages and tasks that can't be
+// told, and the spaces of them all. Unreadable: its note can't be read, and
+// nothing is known but the id. It names what no one was asked about: a door is
+// given HalfMovesSeen's.
 type HalfMove struct {
 	ID, At, User, Kind string
 	Unreadable         bool
 	Pages              [][2]string           // the old rel and the new, both there
 	Tasks              [][]*tasks.TaskRecord // a task's copies, two or more
-	Spaces             []string              // the keys of those Pages and Tasks are in, A–Z
 	Untold             int
-	UntoldSpaces       []string
+	Spaces             []storage.StoreKey // A–Z
 }
 
 // HalfMoves: every move cut off of which something is in both places, or of
 // which that can't be told, in the order of their ids, those with an unreadable
 // note last. An error where the notes can't be listed: never read as "none".
-// For Zonewiki itself, which names none of it but by number and space (the
-// start's log); one user's own are those with their name as User.
+// For Zonewiki itself, which names none of it but by number and SpacesSaid
+// (the start's log); one user's own are those with their name as User.
 func (cn *Content) HalfMoves() ([]HalfMove, error) {
 	open, unread, err := cn.OpenMoves()
 	if err != nil {
@@ -72,32 +71,32 @@ const (
 // halfMove: what of the note o is in both places now, its tasks by copies.
 func (cn *Content) halfMove(o store.OpenMove, copies movedCopies) HalfMove {
 	m := HalfMove{ID: o.ID, At: o.At, User: o.User, Kind: o.Kind}
-	spaces := map[inBoth]map[string]bool{inTwo: {}, untold: {}}
-	noted := func(is inBoth, keys []storage.StoreKey) {
-		for _, key := range keys {
-			spaces[is][string(key)] = true
-		}
-		if is == untold {
+	for _, pair := range o.Pairs {
+		keys, is := cn.pageInBoth(pair)
+		switch is {
+		case inOne:
+			continue
+		case inTwo:
+			m.Pages = append(m.Pages, pair)
+		case untold:
 			m.Untold++
 		}
-	}
-	for _, pair := range o.Pairs {
-		if keys, is := cn.pageInBoth(pair); is != inOne {
-			noted(is, keys)
-			if is == inTwo {
-				m.Pages = append(m.Pages, pair)
-			}
-		}
+		m.Spaces = append(m.Spaces, keys...)
 	}
 	for _, t := range o.Tasks {
-		if found, is := cn.taskInBoth(t, copies); is != inOne {
-			noted(is, t.Stores)
-			if is == inTwo {
-				m.Tasks = append(m.Tasks, found)
-			}
+		found, is := cn.taskInBoth(t, copies)
+		switch is {
+		case inOne:
+			continue
+		case inTwo:
+			m.Tasks = append(m.Tasks, found)
+		case untold:
+			m.Untold++
 		}
+		m.Spaces = append(m.Spaces, t.Stores...)
 	}
-	m.Spaces, m.UntoldSpaces = slices.Sorted(maps.Keys(spaces[inTwo])), slices.Sorted(maps.Keys(spaces[untold]))
+	slices.Sort(m.Spaces)
+	m.Spaces = slices.Compact(m.Spaces)
 	return m
 }
 
@@ -106,11 +105,7 @@ func (cn *Content) halfMove(o store.OpenMove, copies movedCopies) HalfMove {
 func (cn *Content) pageInBoth(pair [2]string) (keys []storage.StoreKey, is inBoth) {
 	is = inTwo
 	for _, rel := range pair {
-		key, _, ok := cn.StoreOf(rel)
-		if !ok {
-			is = untold
-			continue
-		}
+		key, _, _ := cn.StoreOf(rel) // a note's pages are each in one (store.OpenMoves)
 		keys = append(keys, key)
 		if cn.closedStore(key) {
 			return keys, inOne
@@ -125,10 +120,40 @@ func (cn *Content) pageInBoth(pair [2]string) (keys []storage.StoreKey, is inBot
 	return keys, is
 }
 
-// closedStore: the space kept in the store key is closed (ended): no one reads
-// its copy until it is reopened.
+// closedStore: the space kept in the store key, a made or a private one, is
+// closed (ended): no one reads its copy until it is reopened. Not one whose
+// file can't be read, of which that can't be told.
 func (cn *Content) closedStore(key storage.StoreKey) bool {
+	owner, _ := place.FolderOwner(string(key))
+	user, _ := owner.User()
+	if name, private := owner.Space(); private {
+		kept := cn.Settings().Spaces().PrivateKept(user, name)
+		return kept != nil && kept.Broken == "" && kept.Ended
+	}
 	return cn.Settings().ClosedIn(cn.PlaceIn(string(key)))
+}
+
+// SpacesSaid: the spaces keys, two or more, as where a move's pages and tasks
+// are, after "in": "both dev and ops", "two of these spaces: dev, main, ops".
+// One that named doesn't take is "a private space", its key said nowhere.
+func (cn *Content) SpacesSaid(keys []storage.StoreKey, named func(place.Place) bool) string {
+	var said []string
+	for _, key := range keys {
+		if named(cn.PlaceIn(string(key))) {
+			said = append(said, string(key))
+		}
+	}
+	switch private := len(keys) - len(said); {
+	case len(keys) == 2 && private == 0:
+		return "both " + said[0] + " and " + said[1]
+	case len(keys) == 2 && private == 1:
+		return "both " + said[0] + " and a private space"
+	case len(keys) == 2:
+		return "two private spaces"
+	case private > 0:
+		said = append(said, history.Counted(private, "private space", "private spaces"))
+	}
+	return "two of these spaces: " + strings.Join(said, ", ")
 }
 
 // movedCopies: the records of the tasks that notes name, by id, open, closed
@@ -202,20 +227,20 @@ func (cn *Content) recordIn(r *tasks.TaskRecord, key storage.StoreKey) bool {
 }
 
 // HalfMoveSeen: a HalfMove as one admin is shown it: how many pages and tasks
-// are in both places, in which spaces, who moved them, and by name only what
-// they may see.
+// are in both places, In which spaces (SpacesSaid), who moved them, and by name
+// only what they may see.
 // Open to the doors as a type they are handed.
 //
 //zone:door
 type HalfMoveSeen struct {
-	ID, At, User  string
-	Unreadable    bool
-	Pages, Tasks  int
-	Spaces        []string
-	Untold        int
-	UntoldSpaces  []string
-	Copies        [][]HalfCopy // of each page and task with a copy they see, those copies
-	HiddenOfThese int          // of Pages and Tasks, those without
+	ID, At, User string
+	Unreadable   bool
+	Pages, Tasks int
+	Untold       int
+	In           string
+	Copies       [][]HalfCopy // of each page and task with a copy they see, those copies; none of those NotShared
+	Unseen       int          // of Pages and Tasks, those with a copy they don't see
+	NotShared    int          // of Pages, those sharing mode hides a copy of
 }
 
 // HalfCopy: a copy of a page, by its name, or of a task, by its id and space
@@ -226,10 +251,11 @@ type HalfMoveSeen struct {
 type HalfCopy struct{ Name, Task, Href string }
 
 // HalfMovesSeen: HalfMoves for the admin user: every move, the names narrowed
-// to the pages and tasks they see. An error where user isn't an admin
-// (AdminWrites) or the notes can't be listed: never "none".
+// to the pages and tasks they see, in sharing mode without the pages not for
+// sharing. An error where user isn't an admin (AdminWrites) or the notes can't
+// be listed: never "none".
 // What a door calls: it asks for an admin itself.
-func (cn *Content) HalfMovesSeen(user access.Asker) ([]HalfMoveSeen, error) {
+func (cn *Content) HalfMovesSeen(user access.Asker, sharing bool) ([]HalfMoveSeen, error) {
 	if !cn.AdminWrites(user) {
 		return nil, errors.New("the moves cut off are an admin's to see")
 	}
@@ -239,31 +265,38 @@ func (cn *Content) HalfMovesSeen(user access.Asker) ([]HalfMoveSeen, error) {
 	}
 	seen := make([]HalfMoveSeen, len(half))
 	for i, m := range half {
-		seen[i] = cn.halfMoveSeen(user, m)
+		seen[i] = cn.halfMoveSeen(user, sharing, m)
 	}
 	return seen, nil
 }
 
-// halfMoveSeen: m with the copies user sees, each side asked for itself.
-func (cn *Content) halfMoveSeen(user access.Asker, m HalfMove) HalfMoveSeen {
-	s := HalfMoveSeen{ID: m.ID, At: m.At, User: m.User, Unreadable: m.Unreadable, Pages: len(m.Pages), Tasks: len(m.Tasks),
-		Spaces: m.Spaces, Untold: m.Untold, UntoldSpaces: m.UntoldSpaces}
-	add := func(copies []HalfCopy) {
-		if len(copies) == 0 {
-			s.HiddenOfThese++
-			return
+// halfMoveSeen: m as user sees it, each copy asked for itself; a space by its
+// key where they are in it or manage it (AdminAt: no one's private space).
+func (cn *Content) halfMoveSeen(user access.Asker, sharing bool, m HalfMove) HalfMoveSeen {
+	s := HalfMoveSeen{ID: m.ID, At: m.At, User: m.User, Unreadable: m.Unreadable, Pages: len(m.Pages), Tasks: len(m.Tasks), Untold: m.Untold,
+		In: cn.SpacesSaid(m.Spaces, func(p place.Place) bool { return cn.Sees(p, user) || cn.AdminAt(user, p) })}
+	add := func(copies []HalfCopy, of int, notShared bool) {
+		if len(copies) < of {
+			s.Unseen++
 		}
-		s.Copies = append(s.Copies, copies)
+		if notShared {
+			s.NotShared++
+		} else if len(copies) > 0 {
+			s.Copies = append(s.Copies, copies)
+		}
 	}
 	for _, pair := range m.Pages {
 		var copies []HalfCopy
+		notShared := false
 		for _, rel := range pair {
-			key, _, ok := cn.StoreOf(rel)
-			if ok && cn.Sees(cn.PlaceIn(string(key)), user) && cn.Sees(cn.PlaceOf(rel), user) {
-				copies = append(copies, HalfCopy{Name: strings.TrimSuffix(rel, ".md")})
+			slug := strings.TrimSuffix(rel, ".md")
+			seen, hidden := cn.ShownTo(user, sharing, slug, func() bool { return cn.CanSee(user, slug) })
+			if seen {
+				copies = append(copies, HalfCopy{Name: slug})
 			}
+			notShared = notShared || hidden
 		}
-		add(copies)
+		add(copies, len(pair), notShared)
 	}
 	for _, records := range m.Tasks {
 		var copies []HalfCopy
@@ -277,7 +310,7 @@ func (cn *Content) halfMoveSeen(user access.Asker, m HalfMove) HalfMoveSeen {
 				copies = append(copies, HalfCopy{Task: ref, Href: tasksyntax.TaskHref(ref, tab, "", year)})
 			}
 		}
-		add(copies)
+		add(copies, len(records), false)
 	}
 	return s
 }

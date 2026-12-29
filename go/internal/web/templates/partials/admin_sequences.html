@@ -3,7 +3,6 @@
     good, records that can't be read and folders without one; then of the moves
     between spaces a crash cut off. Where they can't be listed it says so,
     never "none". Nothing where none is open. */ -}}
-{{define "admin_move_spaces"}}{{if eq (len .) 2}}both <code>{{index . 0}}</code> and <code>{{index . 1}}</code>{{else}}two of the spaces {{range $i, $s := .}}{{if $i}}, {{end}}<code>{{$s}}</code>{{end}}{{end}}{{end}}
 {{define "admin_sequences" -}}
 {{- if .Unlistable}}
 <div class="users-error admin-sequences" role="alert">
@@ -33,12 +32,21 @@
   {{- if .Unreadable}}
     <li>A move between spaces was cut off, and its note can't be read, so Zonewiki can't tell what of it is in both places. The note is <code>.zone/moves/open/{{.ID}}.json</code> on the host; the server log says why it can't be read.</li>
   {{- else}}
-    <li>A move between spaces was cut off on {{.When}}, by {{.User}}.
-    {{- if .What}} {{.What}} {{if .One}}is{{else}}are{{end}} in {{template "admin_move_spaces" .Spaces}}: who could read {{if .One}}it{{else}}them{{end}} at the old place still can. Compare the two copies. First commit the one you keep (Commit All in Uncommitted Changes) or save it again, as it may not be committed yet; only then delete the other, or the text may be lost.
-      {{- range $i, $copies := .Copies}}{{if $i}};{{end}} {{range $j, $c := $copies}}{{if $j}}, {{end}}{{if .Href}}<a href="{{.Href}}">{{.Task}}</a>{{else}}<code>{{.Name}}</code>{{end}}{{end}}{{end}}
-      {{- if .Copies}}{{if .Unlisted}}; {{.Unlisted}} more not listed here{{end}}{{if .HiddenOfThese}}; {{.HiddenOfThese}} more you can't see: ask {{.User}}{{end}}.{{else}} You can't see {{if .One}}it{{else}}any of them{{end}}: ask {{.User}}.{{end}}
+    <li>A move between spaces was cut off on {{.When}}, by {{or .User "Zonewiki"}}.
+    {{- if .What}}{{$one := eq .What "1 page" "1 task"}} {{.What}} {{if $one}}is{{else}}are{{end}} in {{.In}}: who could read {{if $one}}it{{else}}them{{end}} at the old place still can.
+      {{- if .Copies}} You see
+        {{- range $i, $copies := .Copies}}{{if $i}};{{end}} {{range $j, $c := $copies}}{{if $j}}, {{end}}{{if .Href}}<a href="{{.Href}}">{{.Task}}</a>{{else}}<code>{{.Name}}</code>{{end}}{{end}}{{end}}
+        {{- if .Unlisted}}; {{.Unlisted}} more not listed here{{end}}.
+      {{- end}}
+      {{- with .NotShared}} {{.}} {{if eq . 1}}page{{else}}pages{{end}} not for sharing {{if eq . 1}}isn't{{else}}aren't{{end}} named here.{{end}}
+      {{- if .Unseen}} You can't see both copies of {{if $one}}it{{else if .Both}}{{.Unseen}} of them{{else}}any of them{{end}}:
+        {{- $of := "them"}}{{if eq .Unseen 1}}{{$of = "it"}}{{end}}
+        {{- if .User}} ask {{.User}} before you delete anything of {{$of}}.{{else}} delete nothing of {{$of}} before someone who sees both has looked.{{end}}
+      {{- end}}
+      {{- if .Both}} Compare the two copies{{if .Unseen}} of the rest{{end}}. First commit the one you keep (Commit All in Uncommitted Changes) or save it again, as it may not be committed yet; only then delete the other, or the text may be lost.{{end}}
     {{- end}}
-    {{- if .Untold}} Whether {{.Untold}} {{if .What}}more {{end}}{{if eq .Untold 1}}page or task is{{else}}pages or tasks are{{end}} in {{template "admin_move_spaces" .UntoldSpaces}} Zonewiki can't tell, as something there can't be read.{{end}} Where both copies are to stay, remove <code>.zone/moves/open/{{.ID}}.json</code> on the host, and this is no longer shown.</li>
+    {{- if .Untold}} Whether {{.Untold}} {{if .What}}more {{end}}{{if eq .Untold 1}}page or task is{{else}}pages or tasks are{{end}} in {{.In}} Zonewiki can't tell, as something there can't be read.{{end}}
+    {{- if .What}} Where both copies are to stay, remove <code>.zone/moves/open/{{.ID}}.json</code> on the host, and this is no longer shown.{{end}}</li>
   {{- end}}
   {{- end}}
   </ul>

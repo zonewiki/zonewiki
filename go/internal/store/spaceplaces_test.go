@@ -28,7 +28,8 @@ func placesPairing(from, to string) string {
 	return `{"id":"x","from":{"store":"` + from + `","version":"1"},"to":{"store":"` + to + `","version":"2"},"pairs":[["a","b"]]}`
 }
 
-// The pairings that name the space on either side go, a neighbour's stay; a
+// The pairings that name the space on either side go, and the notes of moves cut
+// off that name a page or a task of it, a neighbour's stay; a
 // damaged one stays and is an error that gives nothing of it, the others
 // done all the same.
 func TestDropSpaceMovesTakesTheKeysPairings(t *testing.T) {
@@ -38,16 +39,21 @@ func TestDropSpaceMovesTakesTheKeysPairings(t *testing.T) {
 		t.Fatalf("no moves at all: %v", err)
 	}
 	gone := []string{placesPut(t, st, "moves/a.json", placesPairing("dev", "main")), placesPut(t, st, "moves/z.json", placesPairing("main", "dev"))}
-	var stay []string
-	for i, key := range []string{"dev2", "dev-x", "Dev", "~/alice/dev"} {
+	note := func(id, rest string) string {
+		return placesPut(t, st, "moves/open/00000000000000"+id+".json", `{"id":"00000000000000`+id+`",`+rest+`}`)
+	}
+	gone = append(gone, note("a1", `"pairs":[["dev/a.md","main/a.md"]]`), note("a2", `"pairs":[["main/a.md","ops/a.md"],["main/b.md","dev/b.md"]]`),
+		note("a3", `"tasks":[{"id":"t1","stores":["main","dev","ops"]}]`))
+	stay := []string{note("b1", `"pairs":[["dev2/a.md","main/dev/a.md"]],"tasks":[{"id":"dev","stores":["main","dev2"]}]`)}
+	for i, key := range []string{"dev2", "dev-x", "~/alice/dev", "Dev"} {
 		stay = append(stay, placesPut(t, st, "moves/k"+string(rune('0'+i))+".json", placesPairing(key, "main")))
 	}
 	if _, ok := st.readMovePairing(gone[0]); !ok {
 		t.Fatal("the pairing isn't read")
 	}
-	bad := []string{placesPut(t, st, "moves/bad.json", `{"id":"markedpage`), placesPut(t, st, "moves/none.json", `{}`)}
+	bad := []string{placesPut(t, st, "moves/bad.json", `{"id":"markedpage`), placesPut(t, st, "moves/none.json", `{}`), note("c1", `"pairs":[["markedpage`)}
 	err := st.DropSpaceMoves("dev")
-	if err == nil || strings.Contains(err.Error(), "markedpage") || !strings.Contains(err.Error(), "bad.json") || !strings.Contains(err.Error(), "none.json") {
+	if err == nil || strings.Contains(err.Error(), "markedpage") || !strings.Contains(err.Error(), "bad.json") || !strings.Contains(err.Error(), "none.json") || !strings.Contains(err.Error(), "00c1.json") {
 		t.Errorf("the damaged ones: %v", err)
 	}
 	for _, path := range gone {

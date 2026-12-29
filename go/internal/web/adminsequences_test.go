@@ -15,10 +15,11 @@ import (
 )
 
 // adminSequencesBody: the admin dana's tab at path, as sv shows it.
-func adminSequencesBody(t *testing.T, sv *Server, path string) string {
+func adminSequencesBody(t *testing.T, sv *Server, path string, cookies ...string) string {
 	t.Helper()
 	w := httptest.NewRecorder()
 	r := withUser(httptest.NewRequest("GET", path, nil), "dana")
+	r.Header["Cookie"] = cookies
 	if path == "/admin/users" {
 		sv.usersPage(w, r)
 	} else {
@@ -120,9 +121,10 @@ func TestAdminNoticeOfASpaceDeletedForGood(t *testing.T) {
 
 // A move cut off shows on both admin tabs: whose, when, what is in both places
 // and where, and what to do. dana, an admin in dev alone, is named dev's copies
-// and told that there are more; the private page, the task's title and the
-// other space's name of the page are nowhere in the page. A note that can't be
-// read, and notes that can't be listed, are said, never none.
+// and to ask the mover before she deletes one whose other copy she can't see; the
+// private space and its page, the task's title and the other space's name of the
+// page are nowhere in the page, nor in sharing mode a page not for sharing. A note
+// that can't be read, and notes that can't be listed, are said, never none.
 func TestAdminNoticeOfAMoveCutOff(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n", "dev/plan": "# Plan\n", "ops/hushplan": "# Plan\n",
@@ -164,12 +166,10 @@ func TestAdminNoticeOfAMoveCutOff(t *testing.T) {
 	for _, path := range tabs {
 		body := adminSequencesBody(t, sv, path)
 		for _, want := range []string{
-			cut + ". 2 pages are in two of the spaces <code>dev</code>, <code>ops</code>, <code>~/bob/journal</code>: who could read them at the old place still can. Compare the two copies. First commit the one you keep",
-			" <code>dev/plan</code>; 1 more you can't see: ask bob.",
-			cut + ". 1 task is in both <code>dev</code> and <code>ops</code>: who could read it",
-			`<a href="/tasks?task=t1%40dev&amp;view=open">t1@dev</a>.`,
-			cut + ". 1 page is in both <code>ops</code> and <code>~/bob/journal</code>",
-			"You can't see it: ask bob.",
+			cut + ". 2 pages are in two of these spaces: dev, ops, 1 private space: who could read them at the old place still can. You see <code>dev/plan</code>. You can't see both copies of any of them: ask bob before you delete anything of them. Where both",
+			cut + ". 1 task is in both dev and ops: who could read it at the old place still can. You see " +
+				`<a href="/tasks?task=t1%40dev&amp;view=open">t1@dev</a>. You can't see both copies of it: ask bob before you delete anything of it. Where both`,
+			cut + ". 1 page is in both ops and a private space: who could read it at the old place still can. You can't see both copies of it: ask bob",
 			"<code>.zone/moves/open/00000000000000aa.json</code>",
 			"its note can't be read, so Zonewiki can't tell what of it is in both places. The note is <code>.zone/moves/open/00000000000000dd.json</code>",
 		} {
@@ -177,11 +177,15 @@ func TestAdminNoticeOfAMoveCutOff(t *testing.T) {
 				t.Errorf("%s lacks %q", path, want)
 			}
 		}
-		for _, hidden := range []string{"secretplan", "hush", "Hushed", "t1@ops", "t1%40ops"} {
+		for _, hidden := range []string{"journal", "secretplan", "hush", "Hushed", "t1@ops", "t1%40ops"} {
 			if strings.Contains(body, hidden) {
 				t.Errorf("%s names %q, which dana may not see", path, hidden)
 			}
 		}
+	}
+	wk.Store.Settings().NoshareFolder = []string{"dev/"}
+	if body := adminSequencesBody(t, sv, tabs[0], "zone-sharing=1"); strings.Contains(body, "dev/plan") || !strings.Contains(body, "still can. 1 page not for sharing isn't named here. You can't see both") {
+		t.Errorf("in sharing mode: %s", body)
 	}
 	if err := errors.Join(os.Rename(notes, notes+".aside"), os.WriteFile(notes, nil, 0o600)); err != nil {
 		t.Fatal(err)
@@ -193,23 +197,23 @@ func TestAdminNoticeOfAMoveCutOff(t *testing.T) {
 	}
 }
 
-// Of a move of many pages the notice names some, and says how many more there
-// are; of one of which nothing is known to be in both places, only what can't
-// be told.
+// Of a move of many pages the notice names some, says how many more there are,
+// and what to do with those the admin sees both copies of; of one of which
+// nothing is known to be in both places, only what can't be told.
 func TestAMoveCutOffIsCutShortWithItsCount(t *testing.T) {
 	t.Parallel()
-	m := wiki.HalfMoveSeen{ID: "aa", At: "odd", Pages: halfMoveListed + 3, HiddenOfThese: 2, Spaces: []string{"dev", "ops"}, Untold: 1, UntoldSpaces: []string{"dev", "ops"}}
+	m := wiki.HalfMoveSeen{ID: "aa", At: "odd", Pages: halfMoveListed + 3, Unseen: 2, In: "both dev and ops", Untold: 1}
 	for i := range halfMoveListed + 1 {
 		m.Copies = append(m.Copies, []wiki.HalfCopy{{Name: fmt.Sprintf("dev/p%d", i)}, {Name: fmt.Sprintf("ops/p%d", i)}})
 	}
-	untold := wiki.HalfMoveSeen{ID: "bb", At: "odd", User: "bob", Untold: 2, UntoldSpaces: []string{"dev", "ops"}}
+	untold := wiki.HalfMoveSeen{ID: "bb", At: "odd", User: "bob", Untold: 2, In: "both dev and ops"}
 	var b strings.Builder
 	if err := views["users.html"].ExecuteTemplate(&b, "admin_sequences", sequenceNotice{Moves: []halfMoveRow{halfMoveRowOf(m, time.UTC), halfMoveRowOf(untold, time.UTC)}}); err != nil {
 		t.Fatal(err)
 	}
-	const told = " in both <code>dev</code> and <code>ops</code> Zonewiki can't tell, as something there can't be read."
-	for _, want := range []string{"cut off on odd, by Zonewiki. 23 pages are in", "<code>dev/p19</code>, <code>ops/p19</code>; 1 more not listed here; 2 more you can't see: ask Zonewiki. Whether 1 more page or task is" + told,
-		"by bob. Whether 2 pages or tasks are" + told} {
+	const told = " in both dev and ops Zonewiki can't tell, as something there can't be read."
+	for _, want := range []string{"cut off on odd, by Zonewiki. 23 pages are in", "<code>dev/p19</code>, <code>ops/p19</code>; 1 more not listed here. You can't see both copies of 2 of them: delete nothing of them before someone who sees both has looked. Compare the two copies of the rest. First commit the one you keep",
+		"may be lost. Whether 1 more page or task is" + told + " Where both", "by bob. Whether 2 pages or tasks are" + told + "</li>"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("lacks %q: %s", want, b.String())
 		}

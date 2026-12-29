@@ -464,9 +464,11 @@ The question says so ("its earlier versions stay with Dev").
 ### A move cut off by a crash
 
 Whoever moves something is told when the move stops, but nobody is when the server is killed or loses its power halfway: who could read the page at its old place still can, and the mover believes it moved.
-So the **Admin** page says it above both its tabs, a row a move: when it was, by whom, how many pages and tasks are in both places, in which spaces, and what to do (compare the two, commit or save the one to keep, only then delete the other).
-Of the pages and tasks an admin sees the row names those copies, a task by its id and space with a link, never its title; the others it counts, and says whom to ask. It lists 20 at most and says how many more there are.
-The server's log names each such move in one line at every start: its id, time, mover, kind, spaces and counts, no page or task by name.
+So the **Admin** page says it above both its tabs, a row a move: when it was, by whom, how many pages and tasks are in both places, in which spaces, and what to do.
+A private space the admin isn't the user of, open or closed, and a personal one, is "a private space" there ("in both ops and a private space", "in two private spaces"), as an admin is told of none (Where private spaces appear, above); a made space they aren't in has its name, as on **Spaces** (`AdminAt`, `TestHalfMovesSeenNamesNoPrivateSpace`). The mover is named all the same, as only they can say what is to stay.
+The copies the admin sees are named, a task's by its id and space with a link, never its title, 20 pages and tasks at most and how many more there are; in sharing mode pages not for sharing are only counted.
+**What to do depends on what they see**: of what they see both copies of, compare the two, commit or save the one to keep, only then delete the other; of how many they don't, and that they ask the mover before they delete anything of it, as the copy they see may be the only whole one or the one to keep (`TestHalfMovesSeenNamesOnlyWhatTheAdminSees`, `TestAdminNoticeOfAMoveCutOff`).
+The server's log names each such move in one line at every start: its id, time, mover, kind, spaces and counts, no page or task by name, and every private space as "a private space", as the log is written for no one in particular.
 
 It ends by itself once one of the two copies is gone, by whoever and however; there is no button.
 Where both are to stay, or a new page was made at the old name since, the row stays until `.zone/moves/open/<id>.json`, which it names, is removed on the host.
@@ -483,11 +485,12 @@ Whether a move is half done is never written down but looked up each time (`Half
 | --- | --- |
 | The page at both names; a record of the task in both spaces, open, closed or archived; committed or not | in both places |
 | One of the two gone | nothing |
-| One of the spaces closed | nothing, until it is reopened |
-| A page, a task file or a space's file that can't be read, the other copy not known to be gone | that it can't be told |
-| A note that can't be read, or `.zone/moves/open` that can't be listed | that it can't be told |
+| One of the spaces closed, a made or a private one | nothing, until it is reopened |
+| A page or a task file that can't be read, or of a task a space whose file can't be, the other copy not known to be gone | that it can't be told |
+| A page at both names, the file of one of the spaces not readable | in both places, as both files are there |
+| A note that can't be read or names a page in no space, or `.zone/moves/open` that can't be listed | that it can't be told |
 
-It only looks: nothing is finished, taken back, hidden or deleted by a note, and nothing else reads it. The note of a move that is over stays, a few hundred bytes.
+It only looks: nothing is finished, taken back, hidden or deleted by a note, and nothing else reads it. The note of a move that is over stays, a few hundred bytes, until a space it names is deleted for good (What other places keep of a deleted space, below).
 An exported wiki has both copies but not the note, as an export leaves it out. A move that Zonewiki 0.10 left half done has none.
 
 ### A space's operation left open
@@ -565,6 +568,7 @@ It goes by the space's address alone, as spelled: `dev` takes nothing of `dev2`,
 | `index/embeddings.json` | its pages, and the tasks that are no more, go with the vectors only they used; nothing is embedded for it, with semantic search off too |
 | `queries.jsonl`, `queries.1.jsonl` | the lines whose folder or results are in it, or whose query has its address as a word of its own or in a path (`/dev/plan`), and those that don't parse, as half a line a kill left; a line that found only its tasks stays, as it names them by id |
 | `moves/<id>.json` | the pairings of moves out of it or into it are deleted: such a move is shown without its other name |
+| `moves/open/<id>.json` | the notes of moves cut off that name a page or a task of it are deleted, whole: where tasks of three spaces or more were moved at once, the Admin page no longer says which are in both of the others |
 | `tasks-checked` | only Zonewiki 0.10.0 made it, with a line for each space, and nothing reads it: the file goes |
 | `archive/adopted/` | only Zonewiki 0.9.0's adopt made it: it stays, and an admin removes it by hand |
 | `grants` | a limit that names a made space loses the name, as at its Close |

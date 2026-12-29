@@ -223,7 +223,7 @@ func (m *moveKillMove) cutSaid(t *testing.T, when string, s moveKillState) {
 	if lines > 1 || inDev && inOps && lines != 1 || alone && lines != 0 {
 		t.Errorf("%s: in dev %v, in ops %v, and the start says %q", when, inDev, inOps, s.cut)
 	}
-	if lines == 1 && (!strings.Contains(s.cut, " by alice, kind ") || !strings.Contains(s.cut, "in the spaces dev, ops;")) ||
+	if lines == 1 && (!strings.Contains(s.cut, " by alice, kind ") || !strings.Contains(s.cut, " in both dev and ops are ")) ||
 		slices.ContainsFunc([]string{"dev/", "ops/", "plan", "board"}, func(name string) bool { return strings.Contains(s.cut, name) }) {
 		t.Errorf("%s: the start says %q", when, s.cut)
 	}
@@ -338,16 +338,24 @@ func TestMoveKilledThenItsNewSpaceClosedCanBeSettled(t *testing.T) {
 	}
 }
 
-// A note that can't be read, and notes that can't be listed, are a line of the
-// start's log, which goes on.
+// A move out of a private space is a line of the start's log without that space's
+// name; so is a note that can't be read, and that the notes can't be listed, and
+// the start goes on.
 func TestAStartSaysItCantReadTheNotesOfMoves(t *testing.T) {
 	t.Parallel()
 	dir := moveKillSeeded(t)
 	notes := filepath.Join(dir, ".zone", "moves", "open")
-	if err := errors.Join(os.MkdirAll(notes, 0o700), os.WriteFile(filepath.Join(notes, "0123456789abcdef.json"), []byte("{"), 0o600)); err != nil {
+	const private = `{"id": "00000000000000aa", "user": "alice", "kind": "move", "pairs": [["~/alice/home/plan.md", "dev/plan.md"]]}`
+	if err := errors.Join(os.MkdirAll(notes, 0o700), os.WriteFile(filepath.Join(notes, "0123456789abcdef.json"), []byte("{"), 0o600),
+		os.WriteFile(filepath.Join(notes, "00000000000000aa.json"), []byte(private), 0o600),
+		os.MkdirAll(filepath.Join(dir, "~", "alice", "home"), 0o755), os.WriteFile(filepath.Join(dir, "~", "alice", "home", "plan.md"), []byte("# Plan\n"), 0o644)); err != nil {
 		t.Fatal(err)
 	}
-	if s := moveKillStart(t, dir); !strings.Contains(s.cut, `its note "0123456789abcdef.json" in .zone/moves/open can't be read`) {
+	s := moveKillStart(t, dir)
+	if !strings.Contains(s.cut, "by alice, kind move): in both dev and a private space are 1 page and 0 tasks, and of 0 pages") || strings.Contains(s.cut, "~") {
+		t.Errorf("out of a private space: the start says %q", s.cut)
+	}
+	if !strings.Contains(s.cut, `its note "0123456789abcdef.json" in .zone/moves/open can't be read`) {
 		t.Errorf("a broken note: the start says %q", s.cut)
 	}
 	if err := errors.Join(os.Rename(notes, notes+".aside"), os.WriteFile(notes, nil, 0o600)); err != nil {

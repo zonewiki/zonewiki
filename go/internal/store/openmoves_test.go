@@ -2,10 +2,13 @@ package store
 
 import (
 	"errors"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/storage"
 )
@@ -40,8 +43,9 @@ func openMovesTasks(files map[string][]string) func([]string) []string {
 // its owner alone, naming the pages and tasks that go to another store, and no
 // other file; none where nothing does. While it runs it isn't listed as cut
 // off, and however it returns the note goes: made, refused as its first part
-// lands, or stopped and told. Cut off by a kill before any part, after the first and
-// after the last, the note is left and listed.
+// lands, or stopped and told; refused by a check before, it has none. Cut off by a
+// kill before any part, after the first and after the last, or by a panic, after
+// which nobody is told, the note is left and listed.
 func TestAMovesNoteIsThereWhileItRuns(t *testing.T) {
 	t.Parallel()
 	both := []storage.StoreKey{"dev", "main"}
@@ -62,7 +66,7 @@ func TestAMovesNoteIsThereWhileItRuns(t *testing.T) {
 		"a tag":                    {SequenceTag, page, lists, nil, nil},
 	} {
 		noted := len(c.pages)+len(c.moved) > 0
-		for _, end := range []string{"made", "refused", "stopped", "killed at the intent", "killed after part 1", "killed after part 2"} {
+		for _, end := range []string{"made", "refused", "refused by a check", "stopped", "panicked", "killed at the intent", "killed after part 1", "killed after part 2"} {
 			t.Run(name+" "+end, func(t *testing.T) {
 				t.Parallel()
 				st, _, dev, _ := routedStore(t)
@@ -81,8 +85,11 @@ func TestAMovesNoteIsThereWhileItRuns(t *testing.T) {
 							finishFirstPut(t, dev, "dev/moved.md", "by hand\n")
 						}
 					case StepCommit:
-						if end == "stopped" {
+						switch end {
+						case "stopped":
 							return stop // dev's part in place, not committed
+						case "panicked":
+							panic(stop)
 						}
 					case StepPart:
 						if parts++; end == "killed after part 1" && parts == 1 || end == "killed after part 2" && parts == 2 {
@@ -97,18 +104,25 @@ func TestAMovesNoteIsThereWhileItRuns(t *testing.T) {
 				if c.tasks != nil {
 					seq.Tasks = openMovesTasks(c.tasks)
 				}
-				s, err := st.LandSequence(t.Context(), l, seq)
+				if end == "refused by a check" {
+					l.Writes[1].Text, l.Writes[1].Body = nil, func(io.Writer) error { return stop }
+				}
+				s, err := openMovesLand(t, st, l, seq)
 				if (err != nil) != (end != "made") || s.Stopped != (end == "stopped") {
 					t.Fatalf("%+v, %v", s, err)
 				}
 				want := []string(nil)
-				if noted {
+				if noted && end != "refused by a check" {
 					want = []string{s.ID + ".json"}
+				}
+				if end == "panicked" && noted { // it answers no id
+					want = openMovesFiles(t, st)
+					s.ID = strings.TrimSuffix(strings.Join(want, ""), ".json")
 				}
 				if !slices.Equal(during, want) {
 					t.Errorf("before part 1 the notes are %v, want %v", during, want)
 				}
-				if !slices.Contains([]string{"killed at the intent", "killed after part 1", "killed after part 2"}, end) {
+				if !slices.Contains([]string{"panicked", "killed at the intent", "killed after part 1", "killed after part 2"}, end) {
 					want = nil
 				}
 				if got := openMovesFiles(t, st); !slices.Equal(got, want) {
@@ -132,6 +146,16 @@ func TestAMovesNoteIsThereWhileItRuns(t *testing.T) {
 			})
 		}
 	}
+}
+
+// openMovesLand: LandSequence of l and seq, a panic in it as an error.
+func openMovesLand(t *testing.T, st *Store, l Landing, seq Sequence) (s SequenceLanded, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("panicked: %v", p)
+		}
+	}()
+	return st.LandSequence(t.Context(), l, seq)
 }
 
 // A move whose note can't be written is refused, nothing of it written.
@@ -164,6 +188,7 @@ func TestABrokenMovesNoteIsTold(t *testing.T) {
 		"00000000000000bb.json":     `{"id": "00000000000000bb", ` + pairs,
 		"00000000000000cc.json":     `{"id": "` + good + `", ` + pairs + `}`,
 		"00000000000000dd.json":     `{"id": "00000000000000dd"}`,
+		"00000000000000ff.json":     `{"id": "00000000000000ff", "pairs": [["main/a.md", "a.md"]]}`,
 		"odd.json":                  `{"id": "odd", ` + pairs + `}`,
 		".00000000000000ee.json.t1": `{"id"`,
 	} {
@@ -173,7 +198,7 @@ func TestABrokenMovesNoteIsTold(t *testing.T) {
 		}
 	}
 	open, unread, err := st.OpenMoves()
-	if err != nil || len(open) != 1 || open[0].ID != good || !slices.Equal(unread, []string{"00000000000000bb", "00000000000000cc", "00000000000000dd", "odd"}) {
+	if err != nil || len(open) != 1 || open[0].ID != good || !slices.Equal(unread, []string{"00000000000000bb", "00000000000000cc", "00000000000000dd", "00000000000000ff", "odd"}) {
 		t.Errorf("%+v, %q, %v", open, unread, err)
 	}
 }
