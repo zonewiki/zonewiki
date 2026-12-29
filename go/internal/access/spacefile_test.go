@@ -586,7 +586,7 @@ func TestSpaceFileNowFollowsNoLinkToAUsersFolder(t *testing.T) {
 	if err := errors.Join(os.RemoveAll(user), os.Mkdir(away, 0o700), os.WriteFile(filepath.Join(away, "shed"), []byte("title = Shed\n"), 0o600)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ac.SpaceFileNow("~alice/shed", "alice", "shed"); !errors.Is(err, os.ErrNotExist) {
+	if _, err := ac.SpaceFileNow("~alice/shed", "alice", "shed"); !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), people.SpaceFileName("~alice/shed")) {
 		t.Errorf("no folder: %v", err)
 	}
 	if err := os.Symlink(away, user); err != nil {

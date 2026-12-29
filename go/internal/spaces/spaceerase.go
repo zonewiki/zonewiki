@@ -210,6 +210,9 @@ func (sps *Spaces) deleteRefused(user access.Asker, c closing, typed, confirmed 
 	sp, err := sps.deletedFile(c)
 	title, within := c.calledDeleting(user, sp)
 	if err != nil {
+		if open := sps.unfinishedRefused(c, title); open != nil {
+			return "", open // one under way goes on: "nothing changed" was wrong
+		}
 		oplog.Logf("the space %s isn't deleted for good: %v", c.logged(), err)
 		return "", refusal.RefuseAs(refusal.RefusedConflict, msgSpaceNotDeleted, title)
 	}

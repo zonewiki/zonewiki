@@ -192,6 +192,9 @@ func TestAHomesDeletionWaitsWhileItsTitleCantBeTold(t *testing.T) {
 	wk.Steps = nil
 	files := wk.StatePath(people.SpaceFilesDir)
 	mustDo(t, os.Rename(files, files+".away"))
+	if _, err := deleteYes(t, wk, "dana", "~alice", "alice"); err == nil || !strings.Contains(err.Error(), "is being deleted for good") {
+		t.Errorf("deleted again while it waits: %v", err)
+	}
 	if said := deleteStart(t, wk); strings.Contains(said, "is finished") || !strings.Contains(said, "can't be looked at") || deleteOpen(t, wk) != 1 {
 		t.Errorf("away, %d open: %q", deleteOpen(t, wk), said)
 	}

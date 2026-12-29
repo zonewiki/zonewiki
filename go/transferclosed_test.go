@@ -145,6 +145,10 @@ func TestImportRefusesWhereClosedCantBeTold(t *testing.T) {
 			t.Errorf("a home's file %q: written %v, refused %q, left out %q", text, written, f.refused, f.left)
 		}
 	}
+	transferSpacesWrite(t, src, map[string]string{people.SpaceFileName("~alice/home"): "title = Quillwort\n", people.SpaceFileName("~alice/shed"): "title = Shed\n"})
+	if f := readSpaceFiles(src, config); len(f.private) != 2 || f.privateSpaces() != 1 {
+		t.Errorf("a home's title is no private space more: %d counted of %v", f.privateSpaces(), f.private)
+	}
 	transferSpacesWrite(t, src, map[string]string{people.SpaceFileName("gone"): "ended = erased\n"})
 	if f := readSpaceFiles(src, ""); len(f.files) != 1 || f.files["gone"] != "ended = erased\n" || len(f.private) != 0 || len(f.refused) != 0 {
 		t.Errorf("without users: %+v, want the name of the space deleted for good alone", f)
