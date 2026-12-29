@@ -129,7 +129,7 @@ func TestPrivateTaskMovesAndCompletes(t *testing.T) {
 	if len(open) != 1 || open[0].SpawnedFrom != task.ID || open[0].Owner != taskmodel.UserOwner("alice") || open[0].List != "own" || len(cn.TaskFiles.Open(access.AsUser("bob"))) != 0 {
 		t.Errorf("next occurrence %+v", open)
 	}
-	if got := cn.TaskFiles.ClosedInYear(access.AsUser("bob"), cn.TaskFiles.CurrentYear()); len(got) != 0 {
+	if got, _ := cn.TaskFiles.ClosedInYear(access.AsUser("bob"), cn.TaskFiles.CurrentYear()); len(got) != 0 {
 		t.Errorf("bob's Completed %v", listsContentTitles(got))
 	}
 	inbox := jsonobj.Obj{}
@@ -162,7 +162,10 @@ func TestReadsSeeAMovingTask(t *testing.T) {
 	t.Parallel()
 	const n = 100
 	// The store's methods, not bound to a store: each run's is its wiki's.
-	for name, read := range map[string]func(*taskfiles.Store, access.Asker) []*access.Task{"Open": (*taskfiles.Store).Open, "All": (*taskfiles.Store).All} {
+	for name, read := range map[string]func(*taskfiles.Store, access.Asker) []*access.Task{"Open": (*taskfiles.Store).Open, "All": func(s *taskfiles.Store, user access.Asker) []*access.Task {
+		all, _ := s.All(user)
+		return all
+	}} {
 		cn := testTasks(t, nil)
 		accesstest.Users(t, cn.Access, "alice")
 		storetest.GitOn(t, cn.Store) // a move between spaces kept apart needs their history

@@ -52,7 +52,7 @@ func TestATaskFileReachedThroughALinkIsNoTask(t *testing.T) {
 			if _, _, err := f.ReadAllStrict(asker.User("alice")); !errors.Is(err, ErrCorrupt) {
 				t.Errorf("read whole: %v", err)
 			}
-			for _, x := range append(f.All(asker.User("alice")), f.ClosedInYear(asker.User("alice"), "2025")...) {
+			for _, x := range append(tasksRead(f.All(asker.User("alice"))), tasksRead(f.ClosedInYear(asker.User("alice"), "2025"))...) {
 				if x.Owner == taskmodel.SharedOwner() {
 					t.Errorf("alice is shown %s as the main space's", x.ID)
 				}

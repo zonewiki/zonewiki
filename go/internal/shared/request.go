@@ -59,6 +59,12 @@ type Req struct {
 	// Asked: what the views ask of the request (RequestFacts); nil for a
 	// Req made without one (a tool's, a test's).
 	Asked *pagefiles.RequestFacts
+	// TasksPart: some of the tasks or lists User sees couldn't be read as
+	// this request read them (OpenTasksFor, RecentClosedFor, TaskListsFor),
+	// so Open, Recent or Lists may lack some. It may be told to User: unlike
+	// TasksUnread, which names owners whoever asks, a place they don't see
+	// never sets it.
+	TasksPart bool
 }
 
 // PageFiles: every page, as the store lists the whole wiki (Pages.Names),

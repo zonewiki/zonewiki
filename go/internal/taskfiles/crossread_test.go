@@ -126,13 +126,13 @@ func crossReadStore(t *testing.T) (*fixture, *crossReadLander) {
 // lenient read.
 func crossReadSeen(f *fixture) string {
 	var out []string
-	for name, tasks := range map[string][]*Task{"open": f.Open(asker.User("alice")), "all": f.All(asker.User("alice"))} {
+	for name, tasks := range map[string][]*Task{"open": f.Open(asker.User("alice")), "all": tasksRead(f.All(asker.User("alice")))} {
 		for _, t := range tasks {
 			out = append(out, name+":"+t.ID+"@"+t.Owner.String())
 		}
 	}
 	for _, rel := range []string{crossReadShared, crossReadAlice} {
-		for _, t := range f.ReadLenient(filepath.Join(f.root, filepath.FromSlash(rel))) {
+		for _, t := range tasksRead(f.ReadLenient(filepath.Join(f.root, filepath.FromSlash(rel)))) {
 			out = append(out, "file:"+t.ID+"@"+rel)
 		}
 	}
@@ -224,11 +224,11 @@ func TestCrossReadAFileRemovedWhole(t *testing.T) {
 	f.put(t, aliceMonth, `[{"id":"x","title":"X","closed_at":"2026-03-02T10:00:00"}]`)
 	seen := func() string {
 		var out []string
-		for _, x := range f.All(asker.User("alice")) {
+		for _, x := range tasksRead(f.All(asker.User("alice"))) {
 			out = append(out, x.ID+"@"+x.Owner.String())
 		}
 		for _, rel := range []string{aliceMonth, sharedMonth} {
-			for _, x := range f.ReadLenient(filepath.Join(f.root, filepath.FromSlash(rel))) {
+			for _, x := range tasksRead(f.ReadLenient(filepath.Join(f.root, filepath.FromSlash(rel)))) {
 				out = append(out, x.ID+"@"+rel)
 			}
 		}

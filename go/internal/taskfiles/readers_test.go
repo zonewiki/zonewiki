@@ -208,7 +208,7 @@ func TestATaskInAnOpenAndAClosedFileIsReadOnceTheNewer(t *testing.T) {
 		f.put(t, "~/alice/home/_tasks/closed.json", `[{"id":"x","title":"X","closed_at":"2026-06-01T10:00:00Z"}]`)
 		alice := asker.User("alice")
 		var copies []bool
-		for _, tk := range f.All(alice) {
+		for _, tk := range tasksRead(f.All(alice)) {
 			if tk.ID == "x" {
 				copies = append(copies, tk.IsOpen())
 			}
@@ -219,12 +219,12 @@ func TestATaskInAnOpenAndAClosedFileIsReadOnceTheNewer(t *testing.T) {
 		if got := slices.ContainsFunc(f.Open(alice), func(tk *Task) bool { return tk.ID == "x" }); got != openWins {
 			t.Errorf("open copy newer %v: Open has x %v", openWins, got)
 		}
-		if n := f.CountClosedInYear(alice, "2026", func(*Task) bool { return true }); (n == 0) != openWins || n > 1 {
+		if n, _ := f.CountClosedInYear(alice, "2026", func(*Task) bool { return true }); (n == 0) != openWins || n > 1 {
 			t.Errorf("open copy newer %v: the Closed view has x %d times", openWins, n)
 		}
 		f.put(t, "~/alice/home/_tasks/closed.json", `[]`)
 		f.put(t, "~/alice/home/_tasks/closed-2026-03.json", `[{"id":"x","title":"X","closed_at":"2026-03-01T10:00:00Z"}]`)
-		if got := f.All(alice); len(got) != 1 || got[0].IsOpen() != openWins {
+		if got := tasksRead(f.All(alice)); len(got) != 1 || got[0].IsOpen() != openWins {
 			t.Errorf("open copy newer %v, the closed one archived: All reads %v, want x once", openWins, got)
 		}
 	}

@@ -202,7 +202,7 @@ func (tk *Tasks) TabsOf(user access.Asker, s tasksyntax.TabSet) []tasksyntax.Tas
 // registry (SeesShared), their own to who has a registry of their own;
 // nil where not (TabsOf).
 func (tk *Tasks) AllTabs(user access.Asker) (shared, own []tasksyntax.TaskTab) {
-	sharedReg, ownReg, _ := tk.listRegistries(user)
+	sharedReg, ownReg, _, _ := tk.listRegistries(user)
 	if tk.SeesShared(user) {
 		shared = tasksyntax.TabsIn(sharedReg, tasksyntax.SharedAllTabs, tk.TaskFiles.ListsPath(taskmodel.SharedOwner()))
 	}
@@ -220,7 +220,7 @@ func (tk *Tasks) AllTabs(user access.Asker) (shared, own []tasksyntax.TaskTab) {
 // stored before it was made private are left in the registry, unread),
 // none where it can't be read (ReadLists' empty registry).
 func (tk *Tasks) ListTabs(user access.Asker, l tasksyntax.ListInfo) (shared, own []tasksyntax.TaskTab) {
-	if _, ownReg, _ := tk.listRegistries(user); ownReg != nil && !l.Private() {
+	if _, ownReg, _, _ := tk.listRegistries(user); ownReg != nil && !l.Private() {
 		own = tasksyntax.OwnListTabs(ownReg, l.Ref, tk.TaskFiles.ListsPath(taskmodel.UserOwner(user.Name)))
 	}
 	return tasksyntax.ListTabsOf(l), own

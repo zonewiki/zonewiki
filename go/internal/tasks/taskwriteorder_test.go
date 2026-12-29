@@ -127,7 +127,8 @@ func TestATaskInItsOpenAndClosedFileIsOneTask(t *testing.T) {
 		}
 		storeTasksByHand(t, cn, closed, shut)
 		n, openShown := 0, false
-		for _, x := range cn.TaskFiles.All(access.AsUser("alice")) {
+		all, _ := cn.TaskFiles.All(access.AsUser("alice"))
+		for _, x := range all {
 			if x.ID == task.ID {
 				n++
 				openShown = x.IsOpen()

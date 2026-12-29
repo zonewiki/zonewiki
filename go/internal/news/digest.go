@@ -343,7 +343,8 @@ func (nw *News) digestFor(name string, since, t time.Time) digest {
 		at string
 	}
 	var updates []update
-	for _, task := range nw.UpdatesFor(user, open, nw.RecentUpdates(user)) {
+	recent, _ := nw.RecentUpdates(user)
+	for _, task := range nw.UpdatesFor(user, open, recent) {
 		if !tasks {
 			break
 		}

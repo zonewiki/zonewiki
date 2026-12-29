@@ -409,7 +409,7 @@ func TestAWriteOfSeveralTasksReadsTheirFiles(t *testing.T) {
 func (s *Store) Snapshot(user asker.Asker) (open, done []*Task) {
 	s.view.RLock()
 	defer s.view.RUnlock()
-	return s.readOpen(user), append(s.readClosed(user), s.readArchived(user, s.Owners(user))...)
+	return tasksRead(s.readOpen(user)), append(s.readClosed(user), s.readArchived(user, s.Owners(user))...)
 }
 
 // readClosed: the closed tasks user sees that are in closed.json: this
@@ -417,7 +417,7 @@ func (s *Store) Snapshot(user asker.Asker) (open, done []*Task) {
 // newer copy is in an open file of its owner's (twice).
 func (s *Store) readClosed(user asker.Asker) []*Task {
 	return eachOwner(s.Owners(user), func(o Owner) []*Task {
-		tasks := s.closedOf(user, o)
+		tasks, _ := s.closedOf(user, o)
 		if two := s.twice(user, o); two != nil {
 			tasks = slices.DeleteFunc(tasks, func(t *Task) bool { open, ok := two[t.ID]; return ok && !open })
 		}

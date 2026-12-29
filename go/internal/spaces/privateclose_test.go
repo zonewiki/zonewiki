@@ -142,7 +142,8 @@ func TestClosingAPrivateSpaceClosesItsLists(t *testing.T) {
 			t.Errorf("alice still has the list %s", ref)
 		}
 	}
-	for _, task := range wk.TaskFiles.All(alice) {
+	all, _ := wk.TaskFiles.All(alice)
+	for _, task := range all {
 		if strings.HasPrefix(task.ID, "j") {
 			t.Errorf("alice still has the task %s", task.ID)
 		}
@@ -159,7 +160,8 @@ func TestClosingAPrivateSpaceClosesItsLists(t *testing.T) {
 		t.Errorf("errands isn't back: %v", slices.Collect(maps.Keys(lists)))
 	}
 	var ids []string
-	for _, task := range wk.TaskFiles.All(alice) {
+	all, _ = wk.TaskFiles.All(alice)
+	for _, task := range all {
 		if task.Owner == journalOwner {
 			ids = append(ids, task.ID)
 		}

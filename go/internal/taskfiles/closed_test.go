@@ -28,40 +28,40 @@ func TestClosedByYear(t *testing.T) {
 	f.put(t, "~/alice/home/_tasks/closed-2021-07.json", `[{"id": "h21", "title": "T", "closed_at": "2021-07-01T10:00:00"}]`)
 	for year, want := range map[string][]string{"2026": {"now", "undated", "spring"}, "2024": {"older", "old", "yearfile"}, "2023": {"hers"},
 		"2022": {"y22"}, "2021": {"h21"}, "2025": {}, "2027": {}} {
-		if got := ids(f.ClosedInYear(asker.User("alice"), year)); !reflect.DeepEqual(got, want) {
+		if got := ids(tasksRead(f.ClosedInYear(asker.User("alice"), year))); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %v, want %v", year, got, want)
 		}
 	}
-	if got := ids(f.ClosedInYear(asker.User(""), "2023")); len(got) != 0 {
+	if got := ids(tasksRead(f.ClosedInYear(asker.User(""), "2023"))); len(got) != 0 {
 		t.Errorf("alice's 2023 for someone else: %v", got)
 	}
-	if got := ids(f.ClosedInYear(asker.User(""), "2021")); len(got) != 0 {
+	if got := ids(tasksRead(f.ClosedInYear(asker.User(""), "2021"))); len(got) != 0 {
 		t.Errorf("alice's 2021 for someone else: %v", got)
 	}
-	for _, x := range f.ClosedInYear(asker.User("alice"), "2021") {
+	for _, x := range tasksRead(f.ClosedInYear(asker.User("alice"), "2021")) {
 		if x.Owner != taskmodel.UserOwner("alice") {
 			t.Errorf("%s: %q's", x.ID, x.Owner)
 		}
 	}
 	every := func(*Task) bool { return true }
-	if got := f.ClosedYears(asker.User("alice"), every); !reflect.DeepEqual(got, []string{"2026", "2024", "2023", "2022", "2021"}) {
+	if got, _ := f.ClosedYears(asker.User("alice"), every); !reflect.DeepEqual(got, []string{"2026", "2024", "2023", "2022", "2021"}) {
 		t.Errorf("alice's years: %v", got)
 	}
-	if got := f.ClosedYears(asker.User(""), every); !reflect.DeepEqual(got, []string{"2026", "2024", "2022"}) {
+	if got, _ := f.ClosedYears(asker.User(""), every); !reflect.DeepEqual(got, []string{"2026", "2024", "2022"}) {
 		t.Errorf("without her own: %v", got)
 	}
-	if got := f.ClosedYears(asker.User("alice"), func(t *Task) bool { return t.ID == "hers" }); !reflect.DeepEqual(got, []string{"2026", "2023"}) {
+	if got, _ := f.ClosedYears(asker.User("alice"), func(t *Task) bool { return t.ID == "hers" }); !reflect.DeepEqual(got, []string{"2026", "2023"}) {
 		t.Errorf("a scope: %v", got)
 	}
-	if got := f.ClosedYears(asker.User("alice"), func(t *Task) bool { return t.ID == "yearfile" }); !reflect.DeepEqual(got, []string{"2026", "2024"}) {
+	if got, _ := f.ClosedYears(asker.User("alice"), func(t *Task) bool { return t.ID == "yearfile" }); !reflect.DeepEqual(got, []string{"2026", "2024"}) {
 		t.Errorf("a scope with a task in a file put by hand: %v", got)
 	}
 	// A scope asks whose a task is (a private list's): the archives' tasks
 	// say it, those Zonewiki wrote (2023) and those it only read (2021).
-	if got := f.ClosedYears(asker.User("alice"), func(t *Task) bool { return t.Owner == taskmodel.UserOwner("alice") }); !reflect.DeepEqual(got, []string{"2026", "2023", "2021"}) {
+	if got, _ := f.ClosedYears(asker.User("alice"), func(t *Task) bool { return t.Owner == taskmodel.UserOwner("alice") }); !reflect.DeepEqual(got, []string{"2026", "2023", "2021"}) {
 		t.Errorf("her own tasks' years: %v", got)
 	}
-	if got := f.ClosedYears(asker.User("alice"), func(t *Task) bool { return t.Owner == taskmodel.SharedOwner() }); !reflect.DeepEqual(got, []string{"2026", "2024", "2022"}) {
+	if got, _ := f.ClosedYears(asker.User("alice"), func(t *Task) bool { return t.Owner == taskmodel.SharedOwner() }); !reflect.DeepEqual(got, []string{"2026", "2024", "2022"}) {
 		t.Errorf("the shared tasks' years: %v", got)
 	}
 	if f.PastYear(task("x", taskmodel.SharedOwner(), "2025-12-31T23:59:59")) != "2025" || f.PastYear(task("x", taskmodel.SharedOwner(), "2026-01-01T00:00:00")) != "" ||
@@ -88,13 +88,13 @@ func TestAMonthAndAYearEnd(t *testing.T) {
 	}
 	// The year turns; nothing is written.
 	f.now = time.Date(2027, 1, 1, 0, 0, 1, 0, time.UTC)
-	if got := ids(f.ClosedInYear(asker.User(""), "2027")); len(got) != 0 {
+	if got := ids(tasksRead(f.ClosedInYear(asker.User(""), "2027"))); len(got) != 0 {
 		t.Errorf("2027, before anything was closed in it: %v", got)
 	}
-	if got := ids(f.ClosedInYear(asker.User(""), "2026")); !reflect.DeepEqual(got, []string{"dec", "nov"}) {
+	if got := ids(tasksRead(f.ClosedInYear(asker.User(""), "2026"))); !reflect.DeepEqual(got, []string{"dec", "nov"}) {
 		t.Errorf("2026, seen from 2027: %v", got)
 	}
-	if got := f.ClosedYears(asker.User(""), func(*Task) bool { return true }); !reflect.DeepEqual(got, []string{"2027", "2026"}) {
+	if got, _ := f.ClosedYears(asker.User(""), func(*Task) bool { return true }); !reflect.DeepEqual(got, []string{"2027", "2026"}) {
 		t.Errorf("the years: %v", got)
 	}
 	if f.PastYear(task("x", taskmodel.SharedOwner(), "2026-12-01T00:00:00")) != "2026" {
@@ -115,10 +115,10 @@ func TestAMonthAndAYearEnd(t *testing.T) {
 	if want := []string{"|Close|main/_tasks/closed-2026-12.json main/_tasks/closed.json main/_tasks/tasks.json"}; !reflect.DeepEqual(f.commits, want) {
 		t.Errorf("commits %q, want %q", f.commits, want)
 	}
-	if got := ids(f.ClosedInYear(asker.User(""), "2027")); !reflect.DeepEqual(got, []string{"open"}) {
+	if got := ids(tasksRead(f.ClosedInYear(asker.User(""), "2027"))); !reflect.DeepEqual(got, []string{"open"}) {
 		t.Errorf("2027: %v", got)
 	}
-	if got := ids(f.ClosedInYear(asker.User(""), "2026")); !reflect.DeepEqual(got, []string{"nov", "dec"}) {
+	if got := ids(tasksRead(f.ClosedInYear(asker.User(""), "2026"))); !reflect.DeepEqual(got, []string{"nov", "dec"}) {
 		t.Errorf("2026: %v", got)
 	}
 	// February: January's task is in closed.json until Zonewiki starts.
@@ -131,7 +131,7 @@ func TestAMonthAndAYearEnd(t *testing.T) {
 	if f.text(t, "main/_tasks/closed.json") != "[]\n" || !strings.Contains(f.text(t, "main/_tasks/closed-2027-01.json"), `"id": "open"`) {
 		t.Errorf("after it: %q %q", f.text(t, "main/_tasks/closed.json"), f.text(t, "main/_tasks/closed-2027-01.json"))
 	}
-	if got := ids(f.ClosedInYear(asker.User(""), "2027")); !reflect.DeepEqual(got, []string{"open"}) {
+	if got := ids(tasksRead(f.ClosedInYear(asker.User(""), "2027"))); !reflect.DeepEqual(got, []string{"open"}) {
 		t.Errorf("2027, from february: %v", got)
 	}
 	// The clock set back (a host's wrong date put right): January is this
@@ -147,7 +147,7 @@ func TestAMonthAndAYearEnd(t *testing.T) {
 	if got := f.names(t); !reflect.DeepEqual(got, []string{"main/_tasks/closed-2026-11.json", "main/_tasks/closed-2026-12.json", "main/_tasks/closed.json", "main/_tasks/tasks.json"}) {
 		t.Errorf("the files with the clock set back: %v", got)
 	}
-	if got := ids(f.ClosedInYear(asker.User(""), "2027")); !reflect.DeepEqual(got, []string{"open", "ahead"}) {
+	if got := ids(tasksRead(f.ClosedInYear(asker.User(""), "2027"))); !reflect.DeepEqual(got, []string{"open", "ahead"}) {
 		t.Errorf("2027 with it: %v", got)
 	}
 }
@@ -193,7 +193,7 @@ func TestAnEmptiedArchiveIsRemoved(t *testing.T) {
 	if got := ids(f.Open(asker.User("alice"))); !reflect.DeepEqual(got, []string{"s1", "s2", "s3", "a1"}) {
 		t.Errorf("open: %v", got)
 	}
-	if got := f.ClosedYears(asker.User("alice"), func(*Task) bool { return true }); !reflect.DeepEqual(got, []string{"2026"}) {
+	if got, _ := f.ClosedYears(asker.User("alice"), func(*Task) bool { return true }); !reflect.DeepEqual(got, []string{"2026"}) {
 		t.Errorf("the years: %v", got)
 	}
 	// A removed file isn't remembered as it was: the same month again.
@@ -204,7 +204,7 @@ func TestAnEmptiedArchiveIsRemoved(t *testing.T) {
 	if got := f.ids(t, "main/_tasks/closed-2026-03.json"); !reflect.DeepEqual(got, []string{"s2"}) {
 		t.Errorf("march again: %v", got)
 	}
-	if got := ids(f.ClosedInYear(asker.User("alice"), "2026")); !reflect.DeepEqual(got, []string{"s2"}) {
+	if got := ids(tasksRead(f.ClosedInYear(asker.User("alice"), "2026"))); !reflect.DeepEqual(got, []string{"s2"}) {
 		t.Errorf("2026: %v", got)
 	}
 }
@@ -249,7 +249,7 @@ func TestArchiveOldClosed(t *testing.T) {
 		f.put(t, "main/_tasks/"+name, `[{"id": "stray", "title": "T", "closed_at": "2001-01-01T10:00:00"}]`)
 	}
 	f.ArchiveOldClosed(f.EveryOwner(), archivedWords)
-	if len(f.commits) != 1 || len(f.Archives(taskmodel.SharedOwner())) != 2 || slices.Contains(ids(f.All(asker.User(""))), "stray") {
+	if len(f.commits) != 1 || len(f.Archives(taskmodel.SharedOwner())) != 2 || slices.Contains(ids(tasksRead(f.All(asker.User("")))), "stray") {
 		t.Errorf("other files taken for archives: %q %v", f.commits, f.Archives(taskmodel.SharedOwner()))
 	}
 }
@@ -273,7 +273,7 @@ func TestArchiveOldClosedAsksNobody(t *testing.T) {
 func TestIdleArchivesAreForgotten(t *testing.T) {
 	f := newStore(t)
 	f.write(t, "", []*Task{task("o1", taskmodel.SharedOwner(), "")}, []*Task{task("c1", taskmodel.SharedOwner(), "2026-06-01T09:00:00"), task("c2", taskmodel.SharedOwner(), "2025-01-02T09:00:00")}, "Write")
-	_ = f.All(asker.User(""))
+	_, _ = f.All(asker.User(""))
 	kept := func() []string {
 		f.parsed.Lock()
 		defer f.parsed.Unlock()
@@ -293,7 +293,7 @@ func TestIdleArchivesAreForgotten(t *testing.T) {
 	if got := kept(); !reflect.DeepEqual(got, []string{"closed.json", "tasks.json"}) {
 		t.Errorf("kept after the archive was idle: %v", got)
 	}
-	if got := ids(f.ClosedInYear(asker.User(""), "2025")); !reflect.DeepEqual(got, []string{"c2"}) {
+	if got := ids(tasksRead(f.ClosedInYear(asker.User(""), "2025"))); !reflect.DeepEqual(got, []string{"c2"}) {
 		t.Errorf("read again: %v", got)
 	}
 }
@@ -403,26 +403,27 @@ func TestAClosedTaskInTwoFilesIsInItsYearOnce(t *testing.T) {
 			if len(c.want["2025"]) > 0 {
 				years = append(years, "2025")
 			}
-			if got := f.ClosedYears(alice, every); !slices.Equal(got, years) {
+			if got, _ := f.ClosedYears(alice, every); !slices.Equal(got, years) {
 				t.Errorf("ClosedYears %q, want %q", got, years)
 			}
 			for year, want := range c.want {
-				if got := titles(f.ClosedInYear(alice, year)); !slices.Equal(got, want) {
+				if got := titles(tasksRead(f.ClosedInYear(alice, year))); !slices.Equal(got, want) {
 					t.Errorf("%s: ClosedInYear %q, want %q", year, got, want)
 				}
-				if page, total := f.ClosedPage(alice, year, every, 5, taskmodel.TaskRef{}); !slices.Equal(titles(page), want) || total != len(want) {
+				if page, total, _ := f.ClosedPage(alice, year, every, 5, taskmodel.TaskRef{}); !slices.Equal(titles(page), want) || total != len(want) {
 					t.Errorf("%s: ClosedPage %q of %d, want %q", year, titles(page), total, want)
 				}
-				if n := f.CountClosedInYear(alice, year, every); n != len(want) {
+				if n, _ := f.CountClosedInYear(alice, year, every); n != len(want) {
 					t.Errorf("%s: CountClosedInYear %d, want %d", year, n, len(want))
 				}
-				if old := func(x *Task) bool { return x.Title == "old" }; f.CountClosedInYear(alice, year, old) != 0 {
+				old := func(x *Task) bool { return x.Title == "old" }
+				if n, _ := f.CountClosedInYear(alice, year, old); n != 0 {
 					t.Errorf("%s: a filter that takes the older copy alone counts it", year)
-				} else if page, total := f.ClosedPage(alice, year, old, 5, taskmodel.TaskRef{}); len(page)+total != 0 {
+				} else if page, total, _ := f.ClosedPage(alice, year, old, 5, taskmodel.TaskRef{}); len(page)+total != 0 {
 					t.Errorf("%s: a filter that takes the older copy alone shows it", year)
 				}
 			}
-			if got := f.All(alice); len(got) != c.all {
+			if got := tasksRead(f.All(alice)); len(got) != c.all {
 				t.Errorf("All: %q, want %d", titles(got), c.all)
 			}
 		})

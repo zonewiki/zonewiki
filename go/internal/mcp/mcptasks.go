@@ -399,7 +399,8 @@ func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker, all []*search.Se
 	// record, not its history, so they are asked for by id and owner.
 	news := taskmodel.TaskRefs{}
 	if s.updated {
-		for _, t := range tl.wk.Tasks.UpdatesFor(user, tl.wk.Access.TaskFiles.Open(user), tl.wk.Tasks.RecentUpdates(user)) {
+		recent, _ := tl.wk.Tasks.RecentUpdates(user)
+		for _, t := range tl.wk.Tasks.UpdatesFor(user, tl.wk.Access.TaskFiles.Open(user), recent) {
 			news[taskmodel.TaskRef{ID: t.ID, Owner: t.Owner, Copy: true}] = true
 		}
 	}

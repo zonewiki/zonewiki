@@ -157,7 +157,7 @@ func TestAReaderInTheHeldViewsGapFindsEveryTask(t *testing.T) {
 	var placed bool
 	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
 		read := make(chan []string)
-		go func() { read <- ids(f.All(asker.User("alice"))) }()
+		go func() { read <- ids(tasksRead(f.All(asker.User("alice")))) }()
 		select {
 		case gap = <-read:
 		case <-time.After(5 * time.Second):

@@ -23,16 +23,16 @@ func TestBothOwnersTasksOfOneIDAreRead(t *testing.T) {
 		return strings.Join(out, ", ")
 	}
 	year := func(year string) func(f *fixture, who asker.Asker) []*Task {
-		return func(f *fixture, who asker.Asker) []*Task { return f.ClosedInYear(who, year) }
+		return func(f *fixture, who asker.Asker) []*Task { return tasksRead(f.ClosedInYear(who, year)) }
 	}
 	page := func(f *fixture, who asker.Asker) []*Task {
-		tasks, total := f.ClosedPage(who, "2026", func(*Task) bool { return true }, 5, taskmodel.TaskRef{})
+		tasks, total, _ := f.ClosedPage(who, "2026", func(*Task) bool { return true }, 5, taskmodel.TaskRef{})
 		if total != len(tasks) {
 			t.Errorf("%d tasks shown of %d", len(tasks), total)
 		}
 		return tasks
 	}
-	all := func(f *fixture, who asker.Asker) []*Task { return f.All(who) }
+	all := func(f *fixture, who asker.Asker) []*Task { return tasksRead(f.All(who)) }
 	for name, c := range map[string]struct {
 		file, more string
 		reads      map[string]func(f *fixture, who asker.Asker) []*Task
@@ -41,7 +41,7 @@ func TestBothOwnersTasksOfOneIDAreRead(t *testing.T) {
 			"Open": func(f *fixture, who asker.Asker) []*Task { return f.Open(who) }}},
 		"closed": {"closed.json", `,"closed_at":"2026-06-01T10:00:00"`, map[string]func(f *fixture, who asker.Asker) []*Task{"All": all,
 			"ClosedInYear": year("2026"), "ClosedPage": page, "RecentClosed": func(f *fixture, who asker.Asker) []*Task {
-				return f.RecentClosed(who, func(*Task) bool { return true })
+				return tasksRead(f.RecentClosed(who, func(*Task) bool { return true }))
 			}}},
 		"archived": {"closed-2025-03.json", `,"closed_at":"2025-03-01T10:00:00"`, map[string]func(f *fixture, who asker.Asker) []*Task{"All": all,
 			"ClosedInYear": year("2025")}},

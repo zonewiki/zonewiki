@@ -157,7 +157,7 @@ func (s *Store) keptTwin(owner Owner, twins []twin, left *Task) *twin {
 	if i := slices.IndexFunc(twins, func(t twin) bool { return t.task.Same(left) }); i >= 0 {
 		return &twins[i]
 	}
-	dirs := s.dirs(Everyone, owner)
+	dirs, _ := s.dirs(Everyone, owner)
 	slices.SortStableFunc(twins, func(a, b twin) int {
 		open := func(t twin) int { return min(len(t.task.ClosedAt), 1) }
 		in := func(t twin) int { return slices.Index(dirs, filepath.Dir(t.path)) }

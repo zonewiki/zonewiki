@@ -2,7 +2,8 @@
 // lists and the pinned ones, the open and the recently closed tasks, the
 // counts kept, whether it has Updates and an Inbox, where a list's view
 // is. Each keeps its answer in the request's fields (Lists, Pinned, Open,
-// Recent, Stamp).
+// Recent, Stamp), and the reads of tasks and lists whether they left
+// something out (TasksPart).
 
 package tasks
 
@@ -22,7 +23,8 @@ func (tk *Tasks) RecentClosedFor(rq *shared.Req) []*access.Task {
 		return nil
 	}
 	if !rq.RecentRead {
-		rq.Recent, rq.RecentRead = tk.RecentUpdates(rq.User), true
+		recent, whole := tk.RecentUpdates(rq.User)
+		rq.Recent, rq.RecentRead, rq.TasksPart = recent, true, rq.TasksPart || !whole
 	}
 	return rq.Recent
 }
@@ -36,7 +38,8 @@ func (tk *Tasks) OpenTasksFor(rq *shared.Req) []*access.Task {
 		return tk.TaskFiles.Open(access.Asker{})
 	}
 	if !rq.OpenRead {
-		rq.Open, rq.OpenRead = tk.TaskFiles.Open(rq.User), true
+		open, whole := tk.TaskFiles.OpenWhole(rq.User)
+		rq.Open, rq.OpenRead, rq.TasksPart = open, true, rq.TasksPart || !whole
 	}
 	return rq.Open
 }
@@ -47,7 +50,8 @@ func (tk *Tasks) TaskListsFor(rq *shared.Req) map[string]tasksyntax.ListInfo {
 		return tk.TaskLists(access.Asker{})
 	}
 	if rq.Lists == nil {
-		rq.Lists = tk.TaskLists(rq.User)
+		lists, whole := tk.taskListsWhole(rq.User)
+		rq.Lists, rq.TasksPart = lists, rq.TasksPart || !whole
 	}
 	return rq.Lists
 }
@@ -67,7 +71,8 @@ func (tk *Tasks) PinnedListsFor(rq *shared.Req) []tasksyntax.ListInfo {
 // by count when what was kept is no longer true. Kept only for a request let
 // in under the settings in effect: what one running across a change read
 // before it (OpenTasksFor, TaskListsFor) would be kept as true under the
-// new ones, for the user's next requests.
+// new ones, for the user's next requests; nor where something couldn't be
+// read for it (TasksPart): the files' stamp doesn't change when it can be.
 func (tk *Tasks) KeptCountsFor(rq *shared.Req, key string, count func() tasklogic.TaskCounts) tasklogic.TaskCounts {
 	user, set := rq.Who(), tk.Settings()
 	if user.Since != nil && user.Since != any(set) {
@@ -87,7 +92,9 @@ func (tk *Tasks) KeptCountsFor(rq *shared.Req, key string, count func() tasklogi
 	if ok {
 		return c
 	}
-	c = count()
+	if c = count(); rq != nil && rq.TasksPart {
+		return c
+	}
 	tk.CountsKept.Lock()
 	kept.Counts[key] = c
 	tk.CountsKept.Unlock()

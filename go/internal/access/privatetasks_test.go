@@ -144,7 +144,8 @@ func TestAPrivateSpaceWithoutItsFileHasNoTasks(t *testing.T) {
 		if ac.SeesTasksAt(alice, ac.OwnerPlace(journalOwner)) || ac.CanSeeTask(alice, &Task{Owner: journalOwner}) {
 			t.Errorf("%s: alice sees the journal's tasks", name)
 		}
-		for _, task := range ac.TaskFiles.All(alice) {
+		all, _ := ac.TaskFiles.All(alice)
+		for _, task := range all {
 			if task.ID == "j1" {
 				t.Errorf("%s: the journal's task is read as %q's", name, task.Owner)
 			}

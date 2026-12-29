@@ -163,7 +163,8 @@ func (s *Store) readFile(path string) (tasks []*Task, exists, ok bool) {
 // Read through the store (Storage): a file it couldn't look at or open (a
 // link on the way, a folder in its place, no permission) is there and not
 // ok, never "not there"; one parsed is kept by the stamp of the read that
-// parsed it, not of the look before.
+// parsed it, not of the look before. One gone by the time it is opened
+// isn't there, where a second look says so too.
 func (s *Store) peekFile(path string) (tasks []*Task, exists, ok bool) {
 	tasks, _, exists, ok = s.peekFileAt(path)
 	return tasks, exists, ok
@@ -188,6 +189,10 @@ func (s *Store) peekFileAt(path string) (tasks []*Task, at storage.Stamp, exists
 	f, hit := s.kept(rel)
 	if !hit || f.at != info.At {
 		raw, at, err := s.readAll(ctx, rel)
+		if errors.Is(err, storage.ErrNotExist) {
+			_, err = s.Storage().Stat(ctx, rel)
+			return nil, storage.Stamp{}, !errors.Is(err, storage.ErrNotExist), false
+		}
 		if err != nil {
 			return nil, at, true, false
 		}
@@ -229,13 +234,13 @@ func (s *Store) ReadStrict(path string) ([]*Task, error) {
 }
 
 // ReadLenient reads a task list for reading: missing or unreadable is
-// [].
-func (s *Store) ReadLenient(path string) []*Task {
-	tasks, _, ok := s.readFile(path)
+// []; whole: it isn't unreadable, so nothing is left out.
+func (s *Store) ReadLenient(path string) (tasks []*Task, whole bool) {
+	tasks, exists, ok := s.readFile(path)
 	if !ok {
-		return []*Task{}
+		return []*Task{}, !exists
 	}
-	return tasks
+	return tasks, true
 }
 
 // synced: the store's writes sync a file's bytes (Synced).

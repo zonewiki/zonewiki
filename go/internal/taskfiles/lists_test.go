@@ -261,7 +261,7 @@ func TestTaskListInFile(t *testing.T) {
 	if strings.Count(text, `"list"`) != 1 || !strings.Contains(text, "\"tags\": [],\n    \"list\": \"shop\",\n") {
 		t.Errorf("the file:\n%s", text)
 	}
-	back := f.ReadLenient(f.OpenPath(taskmodel.SharedOwner()))
+	back := tasksRead(f.ReadLenient(f.OpenPath(taskmodel.SharedOwner())))
 	if back[0].List != "shop" || back[1].List != "" {
 		t.Errorf("read back: %q, %q", back[0].List, back[1].List)
 	}

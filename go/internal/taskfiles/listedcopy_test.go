@@ -33,7 +33,7 @@ func TestATaskInTwoFilesIsOnTheListThatIsThere(t *testing.T) {
 				t.Fatal(err)
 			}
 			for door, tasks := range map[string][]*Task{"Open": f.Open(user), "strict open": open, "strict closed": closed,
-				"RecentClosed": f.RecentClosed(user, func(*Task) bool { return true })} {
+				"RecentClosed": tasksRead(f.RecentClosed(user, func(*Task) bool { return true }))} {
 				if len(tasks) != 1 || tasks[0].List != c.want {
 					t.Errorf("%s: %v, want one task on %s", door, tasks, c.want)
 				}

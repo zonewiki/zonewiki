@@ -149,6 +149,9 @@ func task(id string, owner Owner, closedAt string) *Task {
 	return &Task{ID: id, Title: "Task " + id, Owner: owner, ClosedAt: closedAt}
 }
 
+// tasksRead: what a reader gives, without whether that is all.
+func tasksRead(tasks []*Task, _ bool) []*Task { return tasks }
+
 func ids(tasks []*Task) []string {
 	out := []string{}
 	for _, t := range tasks {
@@ -356,10 +359,10 @@ func TestWriteFilesByOwnerAndMonth(t *testing.T) {
 	if got := ids(f.Open(asker.User("bob"))); !reflect.DeepEqual(got, []string{"s1"}) {
 		t.Errorf("bob sees alice's: %v", got)
 	}
-	if got := ids(f.All(asker.User("alice"))); !reflect.DeepEqual(got, []string{"s1", "a1", "s4", "s3", "s2", "a2"}) {
+	if got := ids(tasksRead(f.All(asker.User("alice")))); !reflect.DeepEqual(got, []string{"s1", "a1", "s4", "s3", "s2", "a2"}) {
 		t.Errorf("all of alice's: %v", got)
 	}
-	for _, x := range f.All(asker.User("alice")) {
+	for _, x := range tasksRead(f.All(asker.User("alice"))) {
 		if want := map[bool]Owner{true: taskmodel.UserOwner("alice"), false: taskmodel.SharedOwner()}[strings.HasPrefix(x.ID, "a")]; x.Owner != want {
 			t.Errorf("%s is %q's, want %q's", x.ID, x.Owner, want)
 		}
@@ -517,10 +520,10 @@ func TestAFileChangedByHand(t *testing.T) {
 		}
 	}
 	// What Zonewiki knows of the files is what they hold.
-	forgetNothing := ids(f.All(asker.User("")))
+	forgetNothing := ids(tasksRead(f.All(asker.User(""))))
 	titles := func() []string {
 		var out []string
-		for _, x := range f.All(asker.User("")) {
+		for _, x := range tasksRead(f.All(asker.User(""))) {
 			out = append(out, x.Title)
 		}
 		return out
@@ -575,7 +578,7 @@ func TestReadsAreCopiesOfAFileParsedOnce(t *testing.T) {
 	path := s.OpenPath(taskmodel.SharedOwner())
 	order := 1.0
 	s.putTasks(t, path, []*Task{{ID: "1", Title: "One", Tags: []string{"a"}, SortOrder: &order}})
-	first := s.ReadLenient(path)
+	first, _ := s.ReadLenient(path)
 	first[0].Title, first[0].Tags[0] = "Changed", "z"
 	*first[0].SortOrder = 9
 	second, err := s.ReadStrict(path)
@@ -584,20 +587,20 @@ func TestReadsAreCopiesOfAFileParsedOnce(t *testing.T) {
 	}
 	// Written by Zonewiki: the next read has it.
 	s.putTasks(t, path, []*Task{{ID: "1", Title: "Two"}})
-	if got := s.ReadLenient(path); len(got) != 1 || got[0].Title != "Two" {
+	if got, _ := s.ReadLenient(path); len(got) != 1 || got[0].Title != "Two" {
 		t.Errorf("after a write: %+v", got)
 	}
 	// Changed by hand (another size): read again; and unusable then.
 	rel := s.relIn(path)
 	s.put(t, rel, strings.Replace(s.text(t, rel), "Two", "Three, by hand", 1))
-	if got := s.ReadLenient(path); len(got) != 1 || got[0].Title != "Three, by hand" {
+	if got, _ := s.ReadLenient(path); len(got) != 1 || got[0].Title != "Three, by hand" {
 		t.Errorf("after a hand edit: %+v", got)
 	}
 	s.put(t, rel, "not json at all")
 	if _, err := s.ReadStrict(path); !errors.Is(err, ErrCorrupt) {
 		t.Errorf("an unusable file: %v", err)
 	}
-	if got := s.ReadLenient(path); len(got) != 0 {
+	if got, _ := s.ReadLenient(path); len(got) != 0 {
 		t.Errorf("an unusable file, read leniently: %+v", got)
 	}
 	// Gone: no tasks, and no error.
@@ -765,7 +768,7 @@ func TestAReadDoesntWaitForACommit(t *testing.T) {
 	}()
 	<-committing
 	read := make(chan []string)
-	go func() { read <- ids(f.All(asker.User(""))) }()
+	go func() { read <- ids(tasksRead(f.All(asker.User("")))) }()
 	select {
 	case got := <-read:
 		if !reflect.DeepEqual(got, []string{"o1", "c1"}) {

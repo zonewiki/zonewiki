@@ -86,7 +86,7 @@ func TestUnnamedOpenAndClosedAreTwo(t *testing.T) {
 		gardenHand("beds", "tasks.json", unnamedTask("To do", "2026-05-01T10:00:00"))(t, f)
 		gardenHand("beds", "closed.json", done)(t, f)
 	}, change: func(f *fixture, a, cl []*Task) ([]*Task, []*Task) {
-		if open, closed := f.readOpen(asker.User("alice")), f.readClosed(asker.User("alice")); !slices.Contains(ids(open), "") || !slices.Contains(ids(closed), "") {
+		if open, closed := tasksRead(f.readOpen(asker.User("alice"))), f.readClosed(asker.User("alice")); !slices.Contains(ids(open), "") || !slices.Contains(ids(closed), "") {
 			t.Errorf("a reader sees open %q, closed %q", ids(open), ids(closed))
 		}
 		retitle(a, cl, "o1")

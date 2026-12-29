@@ -242,10 +242,13 @@ func (tk *Tasks) taskFileChangedIDs(path string) ([]string, error) {
 }
 
 // ClosedYearsIn: the years with closed tasks in scope (a list, or ""
-// for all) that user sees, newest first; this year always.
-func (tk *Tasks) ClosedYearsIn(user access.Asker, scope string) []string {
-	lists := tk.TaskLists(user)
-	return tk.TaskFiles.ClosedYears(user, tk.ScopeFilter(user, scope, lists))
+// for all) that user sees, newest first; this year always. whole: all of
+// their closed tasks could be read (TaskFiles.ClosedYears), and their lists,
+// without which a list's tasks aren't told as its.
+func (tk *Tasks) ClosedYearsIn(user access.Asker, scope string) (years []string, whole bool) {
+	lists, listed := tk.taskListsWhole(user)
+	years, whole = tk.TaskFiles.ClosedYears(user, tk.ScopeFilter(user, scope, lists))
+	return years, whole && listed
 }
 
 // TasksWord: the word of the tasks user's views of scopes hold
@@ -461,10 +464,11 @@ func (tk *Tasks) UpdatesFor(user access.Asker, open, recentClosed []*access.Task
 }
 
 // RecentUpdates: the closed tasks of this month and the last that have news
-// for user (TaskFiles.RecentClosed copies those alone).
-func (tk *Tasks) RecentUpdates(user access.Asker) []*access.Task {
+// for user (TaskFiles.RecentClosed copies those alone), and whether all that
+// user sees could be read.
+func (tk *Tasks) RecentUpdates(user access.Asker) (tasks []*access.Task, whole bool) {
 	if !tk.hasUpdates(user) {
-		return nil
+		return nil, true
 	}
 	return tk.TaskFiles.RecentClosed(user, func(t *access.Task) bool { return tk.NewsFor(t, user).Kind != "" })
 }

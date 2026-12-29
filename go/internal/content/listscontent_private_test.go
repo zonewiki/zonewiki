@@ -89,7 +89,8 @@ func TestAPrivateSpacesTasksAreItsUsersOwn(t *testing.T) {
 	listsContentJournalList(t, cn, "todo")
 	alice := access.AsUser("alice")
 	var task *access.Task
-	for _, x := range cn.TaskFiles.All(alice) {
+	all, _ := cn.TaskFiles.All(alice)
+	for _, x := range all {
 		if x.ID == "j-todo" {
 			task = x
 		}

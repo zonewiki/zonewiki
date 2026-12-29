@@ -97,7 +97,10 @@ func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 					placed[strings.HasPrefix(w.Rel, "garden/")] = true
 				}
 				read := make(chan []*access.Task, 1)
-				go func() { read <- cn.TaskFiles.All(alice) }()
+				go func() {
+					all, _ := cn.TaskFiles.All(alice)
+					read <- all
+				}()
 				tasks := plaintest.WaitFor(t, read, "a task read during the rename's commit")
 				if len(tasks) != 3 {
 					t.Errorf("read %d tasks, want 3", len(tasks))
@@ -126,7 +129,8 @@ func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 			if err := plaintest.WaitFor(t, renamed, "the rename"); err != nil {
 				t.Fatal(err)
 			}
-			for _, task := range cn.TaskFiles.All(alice) {
+			all, _ := cn.TaskFiles.All(alice)
+			for _, task := range all {
 				if !c.renamed(task, ref) {
 					t.Errorf("%s after the rename: tags %v, list %q", task.Title, task.Tags, task.List)
 				}

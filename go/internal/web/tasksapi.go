@@ -333,7 +333,10 @@ func (sv *Server) apiListTasks(w http.ResponseWriter, r *http.Request) error {
 	user := userOf(r)
 	tasks, lists := sv.wk.Access.TaskFiles.Open(user), sv.wk.Tasks.TaskLists(user)
 	if who, scope := sv.queryScope(r, lists); scope != "" {
-		tasks = sv.wk.Tasks.ViewTasks(who, tasks, lists, func() []*access.Task { return sv.wk.Tasks.RecentUpdates(who) }, scope)
+		tasks = sv.wk.Tasks.ViewTasks(who, tasks, lists, func() []*access.Task {
+			recent, _ := sv.wk.Tasks.RecentUpdates(who)
+			return recent
+		}, scope)
 	}
 	// ?with=order: {tasks, order}, with what the user ranked in My tasks
 	// (MinePlaces; null: nothing), by which that view sorts.
@@ -379,7 +382,8 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 	// user sees.
 	q := r.URL.Query()
 	if q.Get("limit") == "" {
-		writeJSON(w, http.StatusOK, sv.apiTasks(r, sv.wk.Access.TaskFiles.ClosedInYear(userOf(r), year)))
+		tasks, _ := sv.wk.Access.TaskFiles.ClosedInYear(userOf(r), year)
+		writeJSON(w, http.StatusOK, sv.apiTasks(r, tasks))
 		return nil
 	}
 	limit, err := strconv.Atoi(q.Get("limit"))
@@ -391,7 +395,7 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 	who, scope := sv.queryScope(r, lists)
 	in, filter := sv.wk.Tasks.ScopeFilter(who, scope, lists), sv.wk.Tasks.ParseTaskFilter(q.Get("q"), taskmodel.SharedOwner())
 	reader := newsReader(user, sharingOn(r))
-	page, total := sv.wk.Access.TaskFiles.ClosedPage(user, year, func(t *access.Task) bool { return in(t) && filter.Matches(sv.wk.Tasks, t, user, reader) },
+	page, total, _ := sv.wk.Access.TaskFiles.ClosedPage(user, year, func(t *access.Task) bool { return in(t) && filter.Matches(sv.wk.Tasks, t, user, reader) },
 		min(limit, closedPageMax), place.ParseTaskRef(q.Get("task")))
 	writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.apiTasks(r, page), "total": total})
 	return nil
@@ -404,7 +408,8 @@ func (sv *Server) apiClosedYears(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	who, scope := sv.queryScope(r, sv.wk.Tasks.TaskLists(userOf(r)))
-	writeJSON(w, http.StatusOK, map[string]any{"years": sv.wk.Tasks.ClosedYearsIn(who, scope)})
+	years, _ := sv.wk.Tasks.ClosedYearsIn(who, scope)
+	writeJSON(w, http.StatusOK, map[string]any{"years": years})
 	return nil
 }
 
@@ -417,7 +422,7 @@ func (sv *Server) apiClosedCount(w http.ResponseWriter, r *http.Request) error {
 	lists := sv.wk.Tasks.TaskLists(userOf(r))
 	who, scope := sv.queryScope(r, lists)
 	in := sv.wk.Tasks.ScopeFilter(who, scope, lists)
-	n := sv.wk.Access.TaskFiles.CountClosedInYear(userOf(r), sv.wk.Access.TaskFiles.CurrentYear(), in)
+	n, _ := sv.wk.Access.TaskFiles.CountClosedInYear(userOf(r), sv.wk.Access.TaskFiles.CurrentYear(), in)
 	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 	return nil
 }

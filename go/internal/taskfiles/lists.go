@@ -327,13 +327,19 @@ func (r *Registry) own(owner Owner) *Registry {
 // ReadLists: owner's registry, for reading: an empty one when
 // there is no file or it can't be read.
 func (s *Store) ReadLists(owner Owner) *Registry {
-	r := &Registry{}
-	if raw, err := s.readRegistry(owner); err == nil {
-		if parsed, ok := ParseRegistry(raw); ok {
-			r = parsed
-		}
+	r, _ := s.ReadListsWhole(owner)
+	return r
+}
+
+// ReadListsWhole: ReadLists, and whether that is what the registry holds:
+// false where it is empty because it can't be read, true where there is no
+// file. For the caller to say only to who sees owner's place.
+func (s *Store) ReadListsWhole(owner Owner) (r *Registry, whole bool) {
+	r, err := s.ReadListsStrict(owner)
+	if err != nil {
+		return &Registry{}, false
 	}
-	return r.own(owner)
+	return r, true
 }
 
 // readRegistry: the bytes of owner's registry, through the store (a link

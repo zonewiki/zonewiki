@@ -179,7 +179,7 @@ func TestAnImportKeepsAClosedTasksTime(t *testing.T) {
 	if got, err := cn.ImportTasksOp(ph, alice, file, "", "", "", ""); err != nil || !slices.Equal(got.IDs, []string{eggs}) {
 		t.Fatalf("import: %+v, %v", got, err)
 	}
-	closed := cn.TaskFiles.ClosedInYear(alice, "2026")
+	closed, _ := cn.TaskFiles.ClosedInYear(alice, "2026")
 	if openByID(cn, "alice")[eggs] != nil || len(closed) != 1 || closed[0].ID != eggs || closed[0].List != "shop" || closed[0].ClosedAt != "2026-01-02T10:00:00" {
 		t.Errorf("eggs: %+v", closed)
 	}

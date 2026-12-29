@@ -190,7 +190,8 @@ func TestAPinAndADueDateComeBackWithReopen(t *testing.T) {
 		return refs
 	}
 	due := func() (days []string) {
-		for _, task := range wk.TaskFiles.All(alice) {
+		all, _ := wk.TaskFiles.All(alice)
+		for _, task := range all {
 			if task.DueDate != "" {
 				days = append(days, task.DueDate)
 			}

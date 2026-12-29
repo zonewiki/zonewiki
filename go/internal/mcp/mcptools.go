@@ -811,7 +811,8 @@ func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (stri
 			}
 		}
 	}
-	for _, t := range tl.wk.Access.TaskFiles.All(user) {
+	all, _ := tl.wk.Access.TaskFiles.All(user)
+	for _, t := range all {
 		column := 2
 		if search.TaskStatus(t) == "open" {
 			column = 1

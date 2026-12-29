@@ -37,24 +37,27 @@ import (
 // store): the shared one (empty for who isn't in the main space), with
 // users their own (nil without, and for a connection that wasn't given
 // it), and those of the groups they are in and of their private spaces
-// (groups). A visitor sees no list.
-func (tk *Tasks) listRegistries(user access.Asker) (shared, own *taskfiles.Registry, groups []*taskfiles.Registry) {
+// (groups). A visitor sees no list. whole: each of them could be read.
+func (tk *Tasks) listRegistries(user access.Asker) (shared, own *taskfiles.Registry, groups []*taskfiles.Registry, whole bool) {
 	shared = &taskfiles.Registry{}
 	if user.Name == store.Visitor {
-		return shared, nil, nil
+		return shared, nil, nil, true
 	}
+	whole = true
 	for _, o := range tk.TaskFiles.Owners(user) {
+		reg, read := tk.TaskFiles.ReadListsWhole(o)
+		whole = whole && read
 		_, space := o.Space()
 		switch {
 		case o.Shared():
-			shared = tk.TaskFiles.ReadLists(o)
+			shared = reg
 		case o.Personal() && !space:
-			own = tk.TaskFiles.ReadLists(o)
+			own = reg
 		default:
-			groups = append(groups, tk.TaskFiles.ReadLists(o))
+			groups = append(groups, reg)
 		}
 	}
-	return shared, own, groups
+	return shared, own, groups, whole
 }
 
 // TaskLists: the lists user sees, by their addresses where there is no
@@ -65,7 +68,15 @@ func (tk *Tasks) listRegistries(user access.Asker) (shared, own *taskfiles.Regis
 // among them counts, and not in an archived space, where no one is given
 // tasks and so every task would be no one's.
 func (tk *Tasks) TaskLists(user access.Asker) map[string]tasksyntax.ListInfo {
-	shared, own, groups := tk.listRegistries(user)
+	lists, _ := tk.taskListsWhole(user)
+	return lists
+}
+
+// taskListsWhole: TaskLists, and whether that is all of them: false where a
+// registry user reads (listRegistries) is there and can't be read. One of a
+// place they don't see is none of those.
+func (tk *Tasks) taskListsWhole(user access.Asker) (lists map[string]tasksyntax.ListInfo, whole bool) {
+	shared, own, groups, whole := tk.listRegistries(user)
 	out := map[string]tasksyntax.ListInfo{}
 	regs := append(groups, shared)
 	if own != nil {
@@ -90,7 +101,7 @@ func (tk *Tasks) TaskLists(user access.Asker) map[string]tasksyntax.ListInfo {
 			}
 		}
 	}
-	return out
+	return out, whole
 }
 
 // ListOnPage: the list an embed's list=<address> shows on page: a plain

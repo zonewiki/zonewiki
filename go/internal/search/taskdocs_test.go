@@ -41,7 +41,7 @@ func TestACutArchiveCacheIsMadeAgain(t *testing.T) {
 		ids = append(ids, tk.ID)
 	}
 	closed := wk.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed.json")
-	tasks := wk.TaskFiles.ReadLenient(closed)
+	tasks, _ := wk.TaskFiles.ReadLenient(closed)
 	for i := range tasks {
 		tasks[i].ClosedAt = "2001-05-01T10:00:00"
 	}
@@ -121,7 +121,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 		}
 	}
 	for _, f := range []string{wk.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed.json"), wk.TaskFiles.PathIn(taskmodel.UserOwner("alice"), "diary", "closed.json")} {
-		tasks := wk.TaskFiles.ReadLenient(f)
+		tasks, _ := wk.TaskFiles.ReadLenient(f)
 		tasks[0].ClosedAt = "2001-05-01T10:00:00"
 		if err := taskfiles.Write(f, tasks, false); err != nil {
 			t.Fatal(err)
@@ -363,7 +363,7 @@ func TestEveryUsersFiles(t *testing.T) {
 	}
 	// Closed years ago: the start of Zonewiki files it into her archive, that month's.
 	own := func(file string) string { return wk.TaskFiles.PathIn(taskmodel.UserOwner("alice"), "own", file) }
-	done := wk.TaskFiles.ReadLenient(own("closed.json"))
+	done, _ := wk.TaskFiles.ReadLenient(own("closed.json"))
 	done[0].ClosedAt = "2001-05-01T10:00:00"
 	if err := taskfiles.Write(own("closed.json"), done, false); err != nil {
 		t.Fatal(err)

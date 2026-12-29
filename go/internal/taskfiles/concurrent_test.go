@@ -187,7 +187,7 @@ func TestReadersBesideWriters(t *testing.T) {
 				}
 				switch (i + r) % 6 {
 				case 0:
-					once("All", user, s.All(asker.User(user)))
+					once("All", user, tasksRead(s.All(asker.User(user))))
 				case 1:
 					open, closed := s.Snapshot(asker.User(user))
 					once("Snapshot", user, append(open, closed...))
@@ -198,8 +198,8 @@ func TestReadersBesideWriters(t *testing.T) {
 						x.Title, x.Tags = "a reader's", append(x.Tags, "mine")
 					}
 				case 3:
-					page, total := s.ClosedPage(asker.User(user), "2026", func(*Task) bool { return true }, 5, taskmodel.TaskRef{})
-					if n := s.CountClosedInYear(asker.User(user), "2026", func(*Task) bool { return true }); len(page) > total || n < 0 {
+					page, total, _ := s.ClosedPage(asker.User(user), "2026", func(*Task) bool { return true }, 5, taskmodel.TaskRef{})
+					if n, _ := s.CountClosedInYear(asker.User(user), "2026", func(*Task) bool { return true }); len(page) > total || n < 0 {
 						fail("ClosedPage: %d of %d", len(page), total)
 					}
 					s.RecentClosed(asker.User(user), func(x *Task) bool { return x.List == "shop" })
@@ -226,7 +226,7 @@ func TestReadersBesideWriters(t *testing.T) {
 	}
 	// And after all of it nothing is lost, doubled or a reader's.
 	for _, user := range []string{"anna", "bob"} {
-		all := s.All(asker.User(user))
+		all := tasksRead(s.All(asker.User(user)))
 		once("All, at the end", user, all)
 		for _, x := range all {
 			if x.Title == "a reader's" || slices.Contains(x.Tags, "mine") {

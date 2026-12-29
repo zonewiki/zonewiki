@@ -288,7 +288,8 @@ func TestANarrowedConnectionHearsOfNoListOutsideIt(t *testing.T) {
 		"In: alice added it, alice took it; Out: alice added it, alice took it; Shut: alice added it, alice closed it": bob,
 	} {
 		var said []string
-		for _, x := range cn.UpdatesFor(who, cn.TaskFiles.Open(who), cn.RecentUpdates(who)) {
+		recent, _ := cn.RecentUpdates(who)
+		for _, x := range cn.UpdatesFor(who, cn.TaskFiles.Open(who), recent) {
 			said = append(said, x.Title+": "+tasklogic.NewsText(cn.NewsAll(x, who), "you", ", "))
 		}
 		slices.Sort(said)

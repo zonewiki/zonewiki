@@ -54,15 +54,18 @@ func (s *Store) readOpenFor(r *writeRead) ([]*Task, error) {
 }
 
 // readOpen: the open tasks user sees (shared and their own); not one whose
-// newer copy is in a closed file of its owner's (twice).
-func (s *Store) readOpen(user asker.Asker) []*Task {
-	return eachOwner(s.Owners(user), func(o Owner) []*Task {
-		tasks := s.openOf(user, o)
+// newer copy is in a closed file of its owner's (twice). whole: OpenWhole's.
+func (s *Store) readOpen(user asker.Asker) (tasks []*Task, whole bool) {
+	whole = true
+	tasks = eachOwner(s.Owners(user), func(o Owner) []*Task {
+		tasks, read := s.openOf(user, o)
+		whole = whole && read
 		if two := s.twice(user, o); two != nil {
 			tasks = slices.DeleteFunc(tasks, func(t *Task) bool { return two[t.ID] })
 		}
 		return tasks
 	})
+	return tasks, whole
 }
 
 // openNewer: of a current closed file's tasks (closed.json) of owner's,
@@ -80,9 +83,12 @@ func (s *Store) readArchived(who asker.Asker, owners []Owner) []*Task {
 	return eachOwner(owners, ofWho(who, s.archivedOf))
 }
 
-// ofWho: read as who, for eachOwner.
-func ofWho(who asker.Asker, read func(who asker.Asker, owner Owner) []*Task) func(Owner) []*Task {
-	return func(owner Owner) []*Task { return read(who, owner) }
+// ofWho: read as who, for eachOwner; not whether it read all.
+func ofWho(who asker.Asker, read func(who asker.Asker, owner Owner) ([]*Task, bool)) func(Owner) []*Task {
+	return func(owner Owner) []*Task {
+		tasks, _ := read(who, owner)
+		return tasks
+	}
 }
 
 // OpenOf: owner's open tasks, read without the lock (the user commands,
@@ -108,6 +114,15 @@ func (s *Store) readUnlock() { s.view.RUnlock() }
 // shared moves between two files, and a read between their writes would
 // miss it.
 func (s *Store) Open(user asker.Asker) []*Task {
+	tasks, _ := s.OpenWhole(user)
+	return tasks
+}
+
+// OpenWhole: Open, and whether that is all of them: false where a folder
+// couldn't be listed or a file that is there, or may be, couldn't be read,
+// of a place user sees (Owners); one they don't see is never looked at, so
+// it is no reason to say that something is missing.
+func (s *Store) OpenWhole(user asker.Asker) (tasks []*Task, whole bool) {
 	s.readLock()
 	defer s.readUnlock()
 	return s.readOpen(user)
@@ -115,14 +130,18 @@ func (s *Store) Open(user asker.Asker) []*Task {
 
 // All: every task user sees, archived ones too, one snapshot; each task of
 // an owner once, its newer copy, whichever two of its files have it (unique,
-// oneOfTwo).
-func (s *Store) All(user asker.Asker) []*Task {
+// oneOfTwo). whole: as OpenWhole's.
+func (s *Store) All(user asker.Asker) (tasks []*Task, whole bool) {
 	s.readLock()
 	defer s.readUnlock()
-	open, closed := oneOfTwo(s.readOpen(user), eachOwner(s.Owners(user), func(o Owner) []*Task {
-		return unique(append(s.closedOf(user, o), s.archivedOf(user, o)...), s.listedOf(o))
+	open, whole := s.readOpen(user)
+	open, closed := oneOfTwo(open, eachOwner(s.Owners(user), func(o Owner) []*Task {
+		current, readCurrent := s.closedOf(user, o)
+		archived, readArchived := s.archivedOf(user, o)
+		whole = whole && readCurrent && readArchived
+		return unique(append(current, archived...), s.listedOf(o))
 	}))
-	return append(open, closed...)
+	return append(open, closed...), whole
 }
 
 // Every: every task of every owner (Task.Owner says whose), for what keeps
@@ -352,28 +371,36 @@ func (s *Store) IDsLocked() (map[string]bool, error) {
 }
 
 // ClosedYears: the years whose Closed view (closedOfYear) has a task that in
-// takes, newest first; this year always.
-func (s *Store) ClosedYears(user asker.Asker, in func(*Task) bool) []string {
+// takes, newest first; this year always. whole: as OpenWhole's, so false
+// where a year may be missing.
+func (s *Store) ClosedYears(user asker.Asker, in func(*Task) bool) (newestFirst []string, whole bool) {
 	current := s.CurrentYear()
 	s.readLock()
 	defer s.readUnlock()
 	years := map[string]bool{} // those a file read may have a task of
+	whole = true
 	for _, o := range s.Owners(user) {
-		for _, d := range s.dirs(user, o) {
-			s.lookAt(closedIn(d), o, func(t *Task) { years[pastYearOf(t, current)] = true })
-			for _, p := range s.archivesIn(d) {
+		dirs, listed := s.dirs(user, o)
+		whole = whole && listed
+		for _, d := range dirs {
+			read := s.lookAt(closedIn(d), o, func(t *Task) { years[pastYearOf(t, current)] = true })
+			archives, err := s.archivesRead(d)
+			whole = whole && read && err == nil
+			for _, p := range archives {
 				years[archiveYear(p)] = true
 			}
 		}
 	}
 	delete(years, "") // this year's
 	maps.DeleteFunc(years, func(year string, _ bool) bool {
-		return !slices.ContainsFunc(s.closedOfYear(user, year), in)
+		tasks, read := s.closedOfYear(user, year)
+		whole = whole && read
+		return !slices.ContainsFunc(tasks, in)
 	})
 	years[current] = true
-	out := slices.Sorted(maps.Keys(years))
-	slices.Reverse(out)
-	return out
+	newestFirst = slices.Sorted(maps.Keys(years))
+	slices.Reverse(newestFirst)
+	return newestFirst, whole
 }
 
 // ---- reading for a write ----
@@ -873,7 +900,10 @@ func (l *closedLook) restsOn(f closedFile, at storage.Stamp) error {
 // Unfiled: closed tasks of owner's (one of EveryOwner) wait to be filed
 // (unfiledIn): what a start has to do something about (ArchiveOldClosed),
 // found without reading the archives.
-func (s *Store) Unfiled(owner Owner) bool { return s.unfiledIn(owner, s.dirs(Everyone, owner)) }
+func (s *Store) Unfiled(owner Owner) bool {
+	dirs, _ := s.dirs(Everyone, owner)
+	return s.unfiledIn(owner, dirs)
+}
 
 // unfiledIn: a closed task of owner's folders dirs is not in its month's
 // file: a closed.json holds a task of an earlier month. Found by a look at

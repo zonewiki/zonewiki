@@ -133,46 +133,46 @@ func (tl *taskLanding) join(o *taskLanding) {
 //
 // Those of them keep takes, as copies; keep looks at each without one
 // (lookAt), so a page view copies the few it wants, not two months' tasks.
-func (s *Store) RecentClosed(user asker.Asker, keep func(*Task) bool) []*Task {
+// whole: as OpenWhole's.
+func (s *Store) RecentClosed(user asker.Asker, keep func(*Task) bool) (tasks []*Task, whole bool) {
 	last := "closed-" + s.Now().AddDate(0, 0, 1-s.Now().Day()).AddDate(0, -1, 0).Format("2006-01") + ".json"
 	s.readLock()
 	defer s.readUnlock()
-	out := []*Task{}
+	tasks, whole = []*Task{}, true
 	for _, o := range s.Owners(user) {
 		two, mine := s.twice(user, o), []*Task{}
-		for _, d := range s.dirs(user, o) {
-			files := []string{closedIn(d)}
-			p := filepath.Join(d, last)
-			if there, _ := s.Exists(p); there { // a reader's: none where it can't look
-				files = append(files, p)
-			}
-			for _, p := range files {
-				s.lookAt(p, o, func(t *Task) {
+		dirs, listed := s.dirs(user, o)
+		whole = whole && listed
+		for _, d := range dirs {
+			for _, p := range []string{closedIn(d), filepath.Join(d, last)} {
+				read := s.lookAt(p, o, func(t *Task) {
 					if !openNewer(two, p, t) && keep(t) {
 						mine = append(mine, t.Clone())
 					}
 				})
+				whole = whole && read
 			}
 		}
-		out = append(out, unique(mine, s.listedOf(o))...)
+		tasks = append(tasks, unique(mine, s.listedOf(o))...)
 	}
-	return out
+	return tasks, whole
 }
 
 // lookAt shows fn each task of the file at path, owner's, without copying
 // what the cache keeps: a look-alike of the task whose lists and texts are
 // the cache's own, so fn only reads it (and keeps none of it past the
-// readers' lock).
-func (s *Store) lookAt(path string, owner Owner, fn func(*Task)) {
-	tasks, _, ok := s.peekFile(path)
+// readers' lock). whole: the file could be read, or isn't there.
+func (s *Store) lookAt(path string, owner Owner, fn func(*Task)) (whole bool) {
+	tasks, exists, ok := s.peekFile(path)
 	if !ok {
-		return
+		return !exists
 	}
 	for _, t := range tasks {
 		shown := *t
 		shown.Owner = owner
 		fn(&shown)
 	}
+	return true
 }
 
 // closedOfYear: the closed tasks of a year user sees, each task of an owner
@@ -182,21 +182,29 @@ func (s *Store) lookAt(path string, owner Owner, fn func(*Task)) {
 // both read, and the year's archives) the newer copy alone counts, in its
 // own year (unique); of two as new as each other the one whose list the
 // registry has, else closed.json's, which every year's view reads. A copy in another year's archive isn't looked for: that
-// would read every archive for one year's view.
-func (s *Store) closedOfYear(user asker.Asker, year string) []*Task {
+// would read every archive for one year's view; nor does one there that
+// can't be read make this year less than whole (a link in its place does:
+// archivesRead).
+func (s *Store) closedOfYear(user asker.Asker, year string) (tasks []*Task, whole bool) {
 	current := s.CurrentYear()
-	tasks := eachOwner(s.Owners(user), func(o Owner) []*Task {
+	whole = true
+	tasks = eachOwner(s.Owners(user), func(o Owner) []*Task {
 		var kept, archived []*Task
 		two := s.twice(user, o)
-		for _, d := range s.dirs(user, o) {
-			s.lookAt(closedIn(d), o, func(t *Task) {
+		dirs, listed := s.dirs(user, o)
+		whole = whole && listed
+		for _, d := range dirs {
+			read := s.lookAt(closedIn(d), o, func(t *Task) {
 				if !openNewer(two, closedIn(d), t) {
 					kept = append(kept, t)
 				}
 			})
-			for _, p := range s.archivesIn(d) {
+			archives, err := s.archivesRead(d)
+			whole = whole && read && err == nil
+			for _, p := range archives {
 				if archiveYear(p) == year {
-					s.lookAt(p, o, func(t *Task) { archived = append(archived, t) })
+					read := s.lookAt(p, o, func(t *Task) { archived = append(archived, t) })
+					whole = whole && read
 				}
 			}
 		}
@@ -207,19 +215,21 @@ func (s *Store) closedOfYear(user asker.Asker, year string) []*Task {
 			return pastYearOf(t, current) != ""
 		}
 		return ClosedYear(t) != year
-	})
+	}), whole
 }
 
 // ClosedInYear: the Closed view of one year, of the tasks user sees
 // (this year's view takes tasks without a usable date too), as copies.
-func (s *Store) ClosedInYear(user asker.Asker, year string) []*Task {
+// whole: as OpenWhole's.
+func (s *Store) ClosedInYear(user asker.Asker, year string) (tasks []*Task, whole bool) {
 	s.readLock()
 	defer s.readUnlock()
-	out := []*Task{}
-	for _, t := range s.closedOfYear(user, year) {
-		out = append(out, t.Clone())
+	tasks = []*Task{}
+	all, whole := s.closedOfYear(user, year)
+	for _, t := range all {
+		tasks = append(tasks, t.Clone())
 	}
-	return out
+	return tasks, whole
 }
 
 // ClosedPage: the Closed view of one year as it shows it: of the closed
@@ -228,11 +238,13 @@ func (s *Store) ClosedInYear(user asker.Asker, year string) []*Task {
 // none), as copies; and how many there are in all. keep looks at each task
 // without a copy (closedOfYear), so a year's closed tasks are looked through
 // and a page of them is copied: the view of a team's year is tens of
-// megabytes of tasks, and it shows fifty.
-func (s *Store) ClosedPage(user asker.Asker, year string, keep func(*Task) bool, limit int, must taskmodel.TaskRef) (page []*Task, total int) {
+// megabytes of tasks, and it shows fifty. whole: as
+// OpenWhole's.
+func (s *Store) ClosedPage(user asker.Asker, year string, keep func(*Task) bool, limit int, must taskmodel.TaskRef) (page []*Task, total int, whole bool) {
 	s.readLock()
 	defer s.readUnlock()
-	all := slices.DeleteFunc(s.closedOfYear(user, year), func(t *Task) bool { return !keep(t) })
+	all, whole := s.closedOfYear(user, year)
+	all = slices.DeleteFunc(all, func(t *Task) bool { return !keep(t) })
 	slices.SortStableFunc(all, func(a, b *Task) int {
 		return cmp.Or(cmp.Compare(b.ClosedAt, a.ClosedAt), cmp.Compare(a.ID, b.ID))
 	})
@@ -245,7 +257,7 @@ func (s *Store) ClosedPage(user asker.Asker, year string, keep func(*Task) bool,
 	for _, t := range all[:min(limit, len(all))] {
 		page = append(page, t.Clone())
 	}
-	return page, len(all)
+	return page, len(all), whole
 }
 
 // Look shows fn each task of the task file at path, owner's, without a copy
@@ -282,17 +294,18 @@ func IsArchive(path string) bool { return archiveNameRE.MatchString(filepath.Bas
 
 // CountClosedInYear: how many of the closed tasks of a year user sees in
 // takes (the Closed link's number, asked for after every write): counted
-// by looking, without a copy of a year's tasks (closedOfYear).
-func (s *Store) CountClosedInYear(user asker.Asker, year string, in func(*Task) bool) int {
+// by looking, without a copy of a year's tasks (closedOfYear). whole: as
+// OpenWhole's.
+func (s *Store) CountClosedInYear(user asker.Asker, year string, in func(*Task) bool) (n int, whole bool) {
 	s.readLock()
 	defer s.readUnlock()
-	n := 0
-	for _, t := range s.closedOfYear(user, year) {
+	all, whole := s.closedOfYear(user, year)
+	for _, t := range all {
 		if in(t) {
 			n++
 		}
 	}
-	return n
+	return n, whole
 }
 
 // ReadAllStrict: the open tasks user sees and every closed one (this

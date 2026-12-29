@@ -747,6 +747,7 @@ Empty it reads **The leftmost tab**, on a page **Default** (the source's Opens o
 ### What each view offers
 
 While a space's tasks can't be read, the views and task chips leave them out for who sees that space, without a word (`Store.Open`, `ClosedPage`: lenient); a search is refused instead, but for one task file that can't be read in a folder that can (A space that can't be read in `docs/spec/search.md`).
+Each of those reads says to its caller whether it left something out (`OpenWhole`, `ClosedPage`'s `whole`; `Req.TasksPart` for a request's own), going by the places its user sees alone: one they don't see is never read for them, so it can't show.
 
 | View | Fields | For whom |
 |------|--------|----------|
