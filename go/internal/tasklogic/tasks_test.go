@@ -217,49 +217,80 @@ func TestTaskComment(t *testing.T) {
 		{ID: "x", At: "2026-01-01T10:01", Text: "  "}, // no text: cleaned away
 		{ID: "b2", At: "2026-01-01T10:02", Text: " two "},
 	}}
-	if i, err := TaskComment(task, "b2", nil); err != nil || i != 1 || task.Comments[i].Text != "two" {
+	if i, err := TaskComment(task, "b2"); err != nil || i != 1 || task.Comments[i].Text != "two" {
 		t.Errorf("b2: %d %v %+v", i, err, task.Comments)
 	}
 	if task.Comments[0].At != "2026-01-01T10:00" {
 		t.Errorf("not cleaned: %+v", task.Comments)
 	}
 	for _, id := range []string{"x", "", "zz"} {
-		if _, err := TaskComment(task, id, nil); err != refusal.ErrNotFound {
-			t.Errorf("%q: %v, want not found", id, err)
+		if _, err := TaskComment(task, id); fmt.Sprint(err) != string(msgTaskCommentChanged) {
+			t.Errorf("%q: %v, want not there", id, err)
 		}
 	}
 }
 
-// A comment without an id is found by the time and text it was read with,
-// and gets the id asked for; one that has that id already is it (a request
-// sent again); none that reads so, or two, are refused, and so is one that
-// has an id.
+// A comment without an id in its file is changed by the id it was read with,
+// and by that alone: changed in the file since, alike with another, or one's
+// id taken by another by now, it is refused, no other taken for it, and the
+// task stays as read.
 func TestTaskCommentWithoutAnID(t *testing.T) {
 	t.Parallel()
-	const at = "2026-01-01T10:00"
-	long := " by hand\n"
+	const at = "2026-01-01T10:00:30"
+	hand := taskmodel.Comment{At: at, Text: " by hand\n"}
+	bobs, other := hand, taskmodel.Comment{At: at, Text: "other"}
+	bobs.By = "bob"
+	cid := NamedComments([]taskmodel.Comment{hand})[0].ID
+	stored := func(id, text string) taskmodel.Comment { return taskmodel.Comment{ID: id, At: at, Text: text} }
 	for name, tc := range map[string]struct {
 		cs   []taskmodel.Comment
-		cid  string
 		i    int
-		want error
+		want string
 	}{
-		"the one":             {[]taskmodel.Comment{{ID: "a", At: at, Text: long}, {At: at, Text: "other"}, {At: at, Text: long, By: "bob"}}, "new", 2, nil},
-		"asked again":         {[]taskmodel.Comment{{ID: "a", Text: "x"}, {ID: "new", At: at, Text: "changed"}}, "new", 1, nil},
-		"another text":        {[]taskmodel.Comment{{At: at, Text: "by hand, more"}}, "new", 0, refusal.RefuseAs(refusal.RefusedConflict, msgTaskCommentChanged)},
-		"another time":        {[]taskmodel.Comment{{Text: long}}, "new", 0, refusal.RefuseAs(refusal.RefusedConflict, msgTaskCommentChanged)},
-		"it has an id by now": {[]taskmodel.Comment{{ID: "a", At: at, Text: long}}, "new", 0, refusal.RefuseAs(refusal.RefusedConflict, msgTaskCommentChanged)},
-		"two":                 {[]taskmodel.Comment{{At: at, Text: long}, {At: at, Text: long, By: "bob"}}, "new", 0, refusal.RefuseAs(refusal.RefusedConflict, msgTaskCommentTwice)},
-		"no id to give":       {[]taskmodel.Comment{{At: at, Text: long}}, "a b", 0, refusal.ErrNotFound},
+		"alone":                           {[]taskmodel.Comment{hand}, 0, ""},
+		"beside one with an id":           {[]taskmodel.Comment{stored("a", hand.Text), hand}, 1, ""},
+		"the order changed":               {[]taskmodel.Comment{other, bobs, stored("a", "x")}, 1, ""},
+		"written with its id since":       {[]taskmodel.Comment{other, stored(cid, "changed")}, 1, ""},
+		"another text":                    {[]taskmodel.Comment{{At: at, Text: "by hand, more"}, other}, 0, string(msgTaskCommentChanged)},
+		"another time":                    {[]taskmodel.Comment{{Text: hand.Text}}, 0, string(msgTaskCommentChanged)},
+		"it has another id by now":        {[]taskmodel.Comment{stored("a", hand.Text)}, 0, string(msgTaskCommentChanged)},
+		"two alike":                       {[]taskmodel.Comment{hand, other, bobs}, 0, string(msgTaskCommentTwice)},
+		"two alike, one edited":           {[]taskmodel.Comment{{At: at, Text: "edited"}, bobs}, 1, ""},
+		"its id is another's in the file": {[]taskmodel.Comment{stored(cid, "changed"), hand}, 0, string(msgTaskCommentTwice)},
 	} {
-		task := &taskmodel.Task{Comments: tc.cs}
-		i, err := TaskComment(task, tc.cid, &taskmodel.Comment{At: at, Text: long})
-		if i != tc.i || fmt.Sprint(err) != fmt.Sprint(tc.want) {
-			t.Errorf("%s: %d %v, want %d %v", name, i, err, tc.i, tc.want)
+		task := &taskmodel.Task{Comments: slices.Clone(tc.cs)}
+		i, err := TaskComment(task, cid)
+		if said := fmt.Sprint(err); i != tc.i || said != tc.want && (err != nil || tc.want != "") {
+			t.Errorf("%s: %d %v, want %d %q", name, i, err, tc.i, tc.want)
 		}
-		if err == nil && task.Comments[i].ID != tc.cid {
-			t.Errorf("%s: its id is %q", name, task.Comments[i].ID)
+		if err == nil && (task.Comments[i].ID != cid || task.Comments[i].Text != strings.TrimSpace(tc.cs[i].Text)) {
+			t.Errorf("%s: %+v", name, task.Comments)
 		}
+		if err != nil && !slices.Equal(task.Comments, tc.cs) {
+			t.Errorf("%s: refused, and changed: %+v", name, task.Comments)
+		}
+	}
+}
+
+// Reading names the comments the same each time and leaves them as they are;
+// a write keeps the name one went by, but where two went by it: there it is
+// neither's afterwards.
+func TestCommentsKeepTheIDTheyWereReadWith(t *testing.T) {
+	t.Parallel()
+	hand, other := taskmodel.Comment{At: "2026-01-01T10:00:30", Text: "one "}, taskmodel.Comment{Text: "two"}
+	cs := []taskmodel.Comment{hand, {ID: "a", Text: "two"}, other}
+	named := NamedComments(cs)
+	if cs[0] != hand || !slices.Equal(named, NamedComments(cs)) || !SnapshotRefRE.MatchString(named[0].ID) || named[0].ID == named[2].ID || named[1] != cs[1] {
+		t.Fatalf("%+v of %+v", named, cs)
+	}
+	for i, c := range CleanCommentList(cs) {
+		if c.ID != named[i].ID {
+			t.Errorf("written as %q, read as %q", c.ID, named[i].ID)
+		}
+	}
+	alike := CleanCommentList([]taskmodel.Comment{hand, hand, {ID: named[2].ID, Text: "stored"}, other})
+	if a, b := alike[0].ID, alike[1].ID; a == b || a == named[0].ID || b == named[0].ID || alike[2].ID != named[2].ID || alike[3].ID == named[2].ID {
+		t.Errorf("alike: %+v", alike)
 	}
 }
 
@@ -535,7 +566,7 @@ func TestCleanComments(t *testing.T) {
 	if got[1].ID == "c1" || len(got[1].ID) != 8 || got[1].By != "bo" || got[1].Text != "again" {
 		t.Errorf("a taken id: %+v", got[1])
 	}
-	if got[2].ID == "bad id!" || len(got[2].ID) != 8 || got[2].By != "" || got[2].ID == got[1].ID {
+	if got[2].ID == "bad id!" || got[2].ID == "" || got[2].By != "" || got[2].ID == got[1].ID {
 		t.Errorf("a bad id and author: %+v", got[2])
 	}
 	if got := CleanComments(json.RawMessage(`null`)); got == nil || len(got) != 0 {

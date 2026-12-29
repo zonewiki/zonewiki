@@ -12,19 +12,6 @@ import { nameSince } from './tasknames.js';
 import { commentStamp, noticeFromResponse, people, saysGone, shortDate, showNotice } from './taskutil.js';
 import { highlightIn, renderTexts, textsOf } from './tasktexts.js';
 
-// What a comment goes by here: its id; one written into the task's file by
-// hand may have none, and goes by its time and text as read (behind a line
-// break, which no id has). A change of it sends those as `was`, with the id
-// it is to have (TaskComment in go/internal/tasklogic/tasks.go). An edit of
-// any other sends its time and the text it began from (editStart).
-const commentKey = c => c.id || `\n${JSON.stringify([c.at, c.text])}`;
-function commentAsRead(key) {
-  if (!key?.startsWith('\n')) return null;
-  const [at, text] = JSON.parse(key);
-  return { at, text };
-}
-const newCommentId = () => Array.from(crypto.getRandomValues(new Uint8Array(4)), b => b.toString(16).padStart(2, '0')).join('');
-
 export function initTaskComments(app) {
 const { st } = app;
 
@@ -111,23 +98,7 @@ const commentList = document.getElementById('task-edit-comment-list' + app.sfx);
 const commentSurface = markdownSurface(document.getElementById('task-edit-comment' + app.sfx), { tabIndents: false, page: () => app.taskTextPage(), ...app.formUploads });
 st.commentsTaskId = null;
 let drawnComments = '';   // what renderComments drew last
-// The id each comment without one is given by the change begun last, by its key.
-const givenIds = new Map();
-const commentId = key => givenIds.get(key) ?? key;
-const findComment = (task, key) => key ? task?.comments?.find(c => commentKey(c) === key) ?? task?.comments?.find(c => c.id === commentId(key)) : undefined;
-// What an edit of task's comment at key says it was: text, or, while it has no
-// id, what tells it.
-function editStart(task, key, text) {
-  const comment = findComment(task, key);
-  return commentAsRead(key) && !comment?.id ? commentAsRead(key) : { at: comment?.at ?? '', text };
-}
-// The comment at key once a write has given each an id: told by its time and
-// text as that write keeps them (CleanCommentList); undefined for two alike.
-function commentSince(task, key) {
-  const was = commentAsRead(key);
-  const alike = was && task?.comments?.filter(c => c.at === was.at.slice(0, 16) && c.text === was.text.trim());
-  return alike?.length === 1 ? alike[0] : undefined;
-}
+const findComment = (task, cid) => cid ? task?.comments?.find(c => c.id === cid) : undefined;
 const commentItem = cid => cid ? [...commentList.children].find(li => li.dataset.comment === cid) : null;
 function renderComments(task) {
   st.commentsTaskId = task?.id || null;
@@ -159,7 +130,7 @@ function drawComments(list) {
   const editBtn = html`<button type="button" class="task-comment-btn" data-comment-action="edit" tabindex="-1" title="Edit" aria-label="Edit comment">${ICONS.edit}</button>`;
   const deleteBtn = html`<button type="button" class="task-comment-btn" data-comment-action="delete" tabindex="-1" title="Delete" aria-label="Delete comment">${ICONS.close}</button>`;
   putHtml(commentList, html`${list.map(({ c, body, own, drops }) =>
-    html`<li data-comment="${commentKey(c)}"><span class="task-history-at">${commentStamp(c)}</span><div class="task-comment-text task-comment-body page-content" data-rendered>${trusted(body)}</div>${own ? editBtn : ''}${drops ? deleteBtn : ''}</li>`)}`);
+    html`<li data-comment="${c.id}"><span class="task-history-at">${commentStamp(c)}</span><div class="task-comment-text task-comment-body page-content" data-rendered>${trusted(body)}</div>${own ? editBtn : ''}${drops ? deleteBtn : ''}</li>`)}`);
   // What the comments hold (links, checkboxes) is no stop for Tab either.
   commentList.querySelectorAll('a, input, summary').forEach(el => { el.tabIndex = -1; });
   // Ticking a box in one would save nothing.
@@ -203,8 +174,8 @@ const toKeep = (task, comment, cid, was) => ({ key: nameSince(st.tasks, task.id)
 function takeComment({ comment, cid, was, had }) {
   const task = taskOf(st.commentsTaskId);
   if (saying(task, comment) > had) return false;
-  const edited = findComment(task, cid) ?? commentSince(task, cid);
-  openCommentBox(edited && commentKey(edited), comment, false);
+  const edited = findComment(task, cid);
+  openCommentBox(edited?.id, comment, false);
   if (edited) Object.assign(app.lastOpening(), { commentWas: was, commentSent: comment });
   return true;
 }
@@ -239,23 +210,23 @@ function syncCommentAdd() { commentAddBtn.tabIndex = commentSurface.getText().tr
 commentSurface.onInput(syncCommentAdd);
 
 // A comment of a task (by its name, or as it was held) written, a new one
-// without cid, its key: the route answers
+// without cid: the route answers
 // with the task, which is taken in and drawn. Null
 // when it refused or gave no answer (the network gone), false when the task or the comment isn't there, with a notice
-// ("not deleted" for a DELETE). was: what an edit began from (editStart).
-// quiet: undefined, without a notice, where it is refused as changed since.
-async function commentWrite(of, method, text, cid, was = commentAsRead(cid), quiet = false) {
+// ("not deleted" for a DELETE). was: the text an edit began from.
+// quiet: undefined, without a notice, where it is refused as changed or gone since.
+async function commentWrite(of, method, text, cid, was, quiet = false) {
   const taskId = nameSince(st.tasks, typeof of === 'string' ? of : of.id);
   const failed = method === 'DELETE' ? 'Comment not deleted' : 'Comment not saved', mine = app.opening();
   // An edit that got no answer may be written all the same.
   const lost = () => { if (method === 'PUT' && mine) mine.commentSent = text; };
   let res;
   try {
-    res = await sendJson(`/api/tasks/${encodeURIComponent(taskId)}/comments${cid ? `/${encodeURIComponent(commentId(cid))}` : ''}`,
-      text || was ? { ...(text && { text }), ...(was && { was }) } : undefined, { method });
+    res = await sendJson(`/api/tasks/${encodeURIComponent(taskId)}/comments${cid ? `/${encodeURIComponent(cid)}` : ''}`,
+      text ? { text, ...(cid && { was: { text: was } }) } : undefined, { method });
   } catch (_) { lost(); showNotice(`${failed}: no answer from Zonewiki`); return null; }
   if (res.status >= 500) lost();
-  if (quiet && res.status === 409) return undefined;
+  if (quiet && [404, 409].includes(res.status)) return undefined;
   if (!res.ok) return saysGone(res, await noticeFromResponse(res, failed)) ? false : null;
   // A 200 that isn't the task (a proxy's page): as no answer.
   const updated = await res.json().catch(() => null);
@@ -370,11 +341,7 @@ async function writeClosed(task, { linked, bare }, { cid, known }) {
       if (app.lastOpening().commenting) await commentWait?.done;
       ({ task, why } = await app.loadFor(id));
     } while (app.lastOpening().commenting);
-    // Given an id by another write meanwhile, it is told as it was read once
-    // more: refused, the text would be nowhere.
-    const comment = findComment(task, cid) ?? commentSince(task, cid);
-    if (comment) cid = commentKey(comment);
-    now = comment?.text.trim();
+    now = findComment(task, cid)?.text.trim();
     if (now === text) sayUnlinked();
     if (now === text) return false;
     if (why === 'signed out') return keep();
@@ -384,8 +351,8 @@ async function writeClosed(task, { linked, bare }, { cid, known }) {
     }
   }
   // (An edit of no task found is sent: the answer tells one gone from one unread.)
-  const add = !cid || task && now === undefined && !commentAsRead(cid);
-  const saved = await (add ? commentWrite(id, 'POST', text) : commentWrite(id, 'PUT', text, cid, editStart(task, cid, now ?? known[0])));
+  const add = !cid || task && now === undefined;
+  const saved = await (add ? commentWrite(id, 'POST', text) : commentWrite(id, 'PUT', text, cid, now ?? known[0]));
   if (!saved) return keep(saved === false && (add || !task));
   sayUnlinked();
   return false;
@@ -431,9 +398,9 @@ async function writeComment(taskId, opening) {
 // two is loaded once more (again). The dialog loads it where an edit got no
 // answer: that one's text, if it arrived, is no one else's. Nor is it sent
 // where no copy could be loaded to compare with: the opening's own says
-// nothing. One deleted elsewhere is added as a new comment; one without an id
-// that isn't there as it was read may only have changed: the server refuses
-// its edit.
+// nothing. One deleted elsewhere is added as a new comment, and so is one
+// without an id in its file that was changed there (NamedComments in
+// go/internal/tasklogic/tasklogic.go).
 async function sendComment(taskId, opening, text, again = false) {
   const cid = opening.editingCid, { keeps } = opening.host;
   if (!cid) return commentWrite(taskId, 'POST', text);
@@ -452,8 +419,8 @@ async function sendComment(taskId, opening, text, again = false) {
     if (now === opening.commentSent || now === text) was = now;
     else if (keeps && now !== undefined && now !== was) return undefined;
   }
-  if (!findComment(task, cid) && !commentAsRead(cid)) return commentWrite(taskId, 'POST', text);
-  const updated = await commentWrite(taskId, 'PUT', text, cid, editStart(task, cid, was), !!keeps && !again);
+  if (!findComment(task, cid)) return commentWrite(taskId, 'POST', text);
+  const updated = await commentWrite(taskId, 'PUT', text, cid, was, !!keeps && !again);
   return updated === undefined ? sendComment(taskId, opening, text, true) : updated;
 }
 // After the surface's own keys (registered when it was made): the
@@ -481,13 +448,11 @@ commentList.addEventListener('click', async e => {
   // Cancelled while it waited: another one may be begun by now.
   if (ok === 'dropped' && btn.dataset.commentAction === 'edit') return;
   const task = st.tasks.find(t => t.id === taskId);
-  const comment = findComment(task, li.dataset.comment) ?? commentSince(task, li.dataset.comment);
+  const comment = findComment(task, li.dataset.comment);
   if (!comment) return;
-  const cid = commentKey(comment);
-  if (!comment.id) givenIds.set(cid, newCommentId());
   if (btn.dataset.commentAction === 'delete') {
     app.dismissUndo();
-    commentWrite(taskId, 'DELETE', '', cid).then(ok => {
+    commentWrite(taskId, 'DELETE', '', comment.id).then(ok => {
       if (ok) app.showUndo('Comment deleted', () => {
         const mine = app.opening();
         return app.undoWrite(ok).then(t => {
@@ -498,7 +463,7 @@ commentList.addEventListener('click', async e => {
     });
     return;
   }
-  openCommentBox(cid, comment.text);
+  openCommentBox(comment.id, comment.text);
 });
 
 // A Save while files upload into the comment field goes on without them.

@@ -85,7 +85,8 @@ func TestACommentsEditTellsNoOneItMayNot(t *testing.T) {
 	var got []TaskWrite
 	cn.hooks.TaskWritten = func(w ...TaskWrite) { got = append(got, w...) }
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
-	if _, err := cn.EditComment(bob, sameIDWritten, "c2", &Comment{Text: "Older"}, "@alice"); !storetest.RefusedWith(err, refusal.RefusedConflict) {
+	older := "Older"
+	if _, err := cn.EditComment(bob, sameIDWritten, "c2", &older, "@alice"); !storetest.RefusedWith(err, refusal.RefusedConflict) {
 		t.Error("a conflict:", err)
 	}
 	if _, err := cn.EditComment(bob, sameIDWritten, "c1", nil, "@alice"); !errors.Is(err, errNotYourComment) {

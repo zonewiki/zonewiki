@@ -19,7 +19,7 @@ import (
 func deletedComment(t *testing.T, cn *Tasks, who access.Asker, id, cid string) jsonobj.Obj {
 	t.Helper()
 	undos := tasklogic.Undos{}
-	if _, err := cn.DeleteComment(who, id, cid, nil, undos); err != nil {
+	if _, err := cn.DeleteComment(who, id, cid, undos); err != nil {
 		t.Fatal(err)
 	}
 	return undoFieldsOf(t, undos, place.ParseTaskRef(id).ID, "")

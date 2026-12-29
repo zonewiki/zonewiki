@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -20,17 +21,27 @@ func commentNoIDFile(t *testing.T, nw taskNewsWiki, comments string) (path strin
 	return path
 }
 
-// commentNoIDAsk: the status and the answer to method on the comment c1 of
+// commentNoIDAsk: the status and the answer to method on the comment cid of
 // the task, asked by who.
-func commentNoIDAsk(nw taskNewsWiki, who, method, body string) (int, string) {
+func commentNoIDAsk(nw taskNewsWiki, who, method, cid, body string) (int, string) {
 	w := httptest.NewRecorder()
-	nw.mux.ServeHTTP(w, withUser(httptest.NewRequest(method, "/api/tasks/"+commentNoIDTask+"/comments/c1", strings.NewReader(body)), who))
+	nw.mux.ServeHTTP(w, withUser(httptest.NewRequest(method, "/api/tasks/"+commentNoIDTask+"/comments/"+cid, strings.NewReader(body)), who))
 	return w.Code, w.Body.String()
 }
 
-// An edit of a comment written by hand without an id changes that one, and
-// adds none beside it; a delete takes it away. Whose it may be is asked as
-// of any comment: one by no one is anyone's who writes the task, bob's is
+// commentNoIDRead: the id the API tells who for the task's first comment.
+func commentNoIDRead(t *testing.T, nw taskNewsWiki, who string) string {
+	t.Helper()
+	var tasks []struct{ Comments []taskmodel.Comment }
+	if err := json.Unmarshal([]byte(nw.ask(who, "GET", "/api/tasks", "")), &tasks); err != nil || len(tasks) != 1 || tasks[0].Comments[0].ID == "" {
+		t.Fatal(tasks, err)
+	}
+	return tasks[0].Comments[0].ID
+}
+
+// A comment written by hand without an id is changed and deleted by the one
+// the API told for it, which reading writes nowhere. Whose it may be is asked
+// as of any comment: one by no one is anyone's who writes the task, bob's is
 // bob's alone. Refused, the file stays as it was.
 func TestACommentWithoutAnIDIsChanged(t *testing.T) {
 	t.Parallel()
@@ -38,35 +49,39 @@ func TestACommentWithoutAnIDIsChanged(t *testing.T) {
 		noOnes = `{"at": "2026-01-02T10:00", "text": "By hand"}`
 		bobs   = `{"at": "2026-01-02T10:00", "text": "By hand", "by": "bob"}`
 		other  = `{"at": "2026-01-02T10:01", "text": "Other"}`
-		was    = `"was": {"at": "2026-01-02T10:00", "text": "By hand"}`
+		edit   = `{"text": "Changed", "was": {"text": "By hand"}}`
 	)
 	for name, tc := range map[string]struct {
-		who, method, comments, body string
-		code                        int
-		want                        string // each comment left, "id by: text"; "" where refused
+		who, method, comments, since, body string // since: the comments once they were read, "" the same
+		code                               int
+		want                               string // each comment left, "by: text", the read one's with a *; "" where refused
 	}{
-		"an edit":                 {"alice", "PUT", noOnes + "," + other, `{"text": "Changed", ` + was + `}`, 200, "c1 : Changed|? : Other"},
-		"a delete":                {"alice", "DELETE", noOnes + "," + other, `{` + was + `}`, 200, "? : Other"},
-		"its author's edit":       {"bob", "PUT", bobs, `{"text": "Changed", ` + was + `}`, 200, "c1 bob: Changed"},
-		"another's edit":          {"alice", "PUT", bobs, `{"text": "Changed", ` + was + `}`, 403, ""},
-		"another's delete":        {"carol", "DELETE", bobs, `{` + was + `}`, 403, ""},
-		"changed since":           {"alice", "PUT", other, `{"text": "Changed", ` + was + `}`, 409, ""},
-		"one with an id, changed": {"alice", "PUT", `{"id": "c1", "at": "2026-01-02T10:00", "text": "Other"}`, `{"text": "Changed", ` + was + `}`, 409, ""},
-		"a delete, changed":       {"alice", "DELETE", other, `{` + was + `}`, 409, ""},
-		"twice":                   {"alice", "PUT", noOnes + "," + noOnes, `{"text": "Changed", ` + was + `}`, 409, ""},
-		"twice, one is another":   {"alice", "DELETE", noOnes + "," + bobs, `{` + was + `}`, 409, ""},
-		"not said which":          {"alice", "DELETE", noOnes, "", 404, ""},
-		"no text to tell it by":   {"alice", "PUT", noOnes, `{"text": "Changed", "was": {"at": ""}}`, 400, ""},
-		"was is no comment":       {"alice", "DELETE", noOnes, `{"was": "By hand"}`, 400, ""},
+		"an edit":               {"alice", "PUT", noOnes + "," + other, "", edit, 200, "*: Changed|: Other"},
+		"a delete":              {"alice", "DELETE", noOnes + "," + other, "", "", 200, ": Other"},
+		"its author's edit":     {"bob", "PUT", bobs, "", edit, 200, "*bob: Changed"},
+		"another's edit":        {"alice", "PUT", bobs, "", edit, 403, ""},
+		"another's delete":      {"carol", "DELETE", bobs, "", "", 403, ""},
+		"changed since":         {"alice", "PUT", noOnes, other, edit, 404, ""},
+		"a delete, changed":     {"alice", "DELETE", noOnes, other, "", 404, ""},
+		"twice, one is another": {"alice", "DELETE", noOnes + "," + bobs, "", "", 409, ""},
+		"no text it was":        {"alice", "PUT", noOnes, "", `{"text": "Changed", "was": {"at": ""}}`, 400, ""},
+		"was is no comment":     {"alice", "PUT", noOnes, "", `{"text": "Changed", "was": "By hand"}`, 400, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			nw := newTaskNewsWiki(t)
 			path := commentNoIDFile(t, nw, tc.comments)
+			cid := commentNoIDRead(t, nw, tc.who)
+			if c := nw.sv.wk.Access.TaskFiles.Find(commentNoIDTask).Comments[0]; c.ID != "" {
+				t.Error("read, and written:", c)
+			}
+			if tc.since != "" {
+				path = commentNoIDFile(t, nw, tc.since)
+			}
 			before, err := suiteStoreRead(nw.sv.wk, path)
 			if err != nil {
 				t.Fatal(err)
 			}
-			code, answer := commentNoIDAsk(nw, tc.who, tc.method, tc.body)
+			code, answer := commentNoIDAsk(nw, tc.who, tc.method, cid, tc.body)
 			if code != tc.code {
 				t.Fatalf("%d %s, want %d", code, answer, tc.code)
 			}
@@ -78,11 +93,11 @@ func TestACommentWithoutAnIDIsChanged(t *testing.T) {
 			}
 			var left []string
 			for _, c := range nw.sv.wk.Access.TaskFiles.Find(commentNoIDTask).Comments {
-				id := c.ID
-				if id != "" && id != "c1" {
-					id = "?"
+				mark := ""
+				if c.ID == cid {
+					mark = "*"
 				}
-				left = append(left, id+" "+c.By+": "+c.Text)
+				left = append(left, mark+c.By+": "+c.Text)
 			}
 			if got := strings.Join(left, "|"); got != tc.want {
 				t.Errorf("%s, want %s", got, tc.want)
@@ -92,53 +107,41 @@ func TestACommentWithoutAnIDIsChanged(t *testing.T) {
 }
 
 // A deleted comment without an id comes back by the undo its delete answered,
-// under the id that gave it, as no one's or its author's, not as who deleted
-// it.
+// under the id it was read with, as no one's or its author's, not as who
+// deleted it.
 func TestAnUndoneDeleteOfACommentWithoutAnIDKeepsItsAuthor(t *testing.T) {
 	t.Parallel()
 	nw := newTaskNewsWiki(t)
 	commentNoIDFile(t, nw, `{"at": "", "text": "By hand"}`)
-	code, answer := commentNoIDAsk(nw, "alice", http.MethodDelete, `{"was": {"at": "", "text": "By hand"}}`)
+	cid := commentNoIDRead(t, nw, "alice")
+	code, answer := commentNoIDAsk(nw, "alice", http.MethodDelete, cid, "")
 	var deleted struct{ Undo json.RawMessage }
 	if err := json.Unmarshal([]byte(answer), &deleted); err != nil || code != 200 || deleted.Undo == nil {
 		t.Fatal(code, answer, err)
 	}
 	nw.ask("alice", "PUT", "/api/tasks/"+commentNoIDTask, `{"undo": `+string(deleted.Undo)+`}`)
-	if cs := nw.sv.wk.Access.TaskFiles.Find(commentNoIDTask).Comments; len(cs) != 1 || cs[0].By != "" || cs[0].ID != "c1" {
+	if cs := nw.sv.wk.Access.TaskFiles.Find(commentNoIDTask).Comments; len(cs) != 1 || cs[0].By != "" || cs[0].ID != cid {
 		t.Errorf("%+v", cs)
 	}
 }
 
-// Who can't see the task learns nothing by a comment's text: right, wrong or
-// one there twice, the answer is that of a task that isn't there.
+// Who can't see the task learns nothing by the id a comment's time and text
+// make: right, wrong or one there twice, the answer is that of a task that
+// isn't there.
 func TestACommentWithoutAnIDIsNotToldToWhoCantSeeTheTask(t *testing.T) {
 	t.Parallel()
 	nw := newTaskNewsWiki(t)
 	const one = `{"at": "", "text": "By hand"}`
 	path := nw.sv.wk.Access.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))
 	suiteByHand(t, nw.sv.wk, path, `[{"id": "`+commentNoIDTask+`", "title": "Shop", "comments": [`+one+`, {"at": "", "text": "Twice"}, {"at": "", "text": "Twice"}]}]`)
-	for _, text := range []string{"By hand", "Twice", "Other"} {
+	for _, c := range tasklogic.NamedComments([]taskmodel.Comment{{Text: "By hand"}, {Text: "Twice"}, {Text: "Other"}}) {
 		for _, method := range []string{"PUT", "DELETE"} {
-			if code, answer := commentNoIDAsk(nw, "bob", method, `{"text": "Mine", "was": {"at": "", "text": "`+text+`"}}`); code != 404 {
-				t.Errorf("%s %s: %d %s", method, text, code, answer)
+			if code, answer := commentNoIDAsk(nw, "bob", method, c.ID, `{"text": "Mine"}`); code != 404 {
+				t.Errorf("%s %s: %d %s", method, c.Text, code, answer)
 			}
 		}
 	}
-	if code, answer := commentNoIDAsk(nw, "alice", "PUT", `{"text": "Mine", "was": `+one+`}`); code != 200 {
+	if code, answer := commentNoIDAsk(nw, "alice", "PUT", commentNoIDRead(t, nw, "alice"), `{"text": "Mine"}`); code != 200 {
 		t.Errorf("its user: %d %s", code, answer)
-	}
-}
-
-// The id a request chooses reaches no other comment past its author's rule:
-// bob's own id is bob's comment, whatever was says.
-func TestTheIDGivenTakesNoOnesComment(t *testing.T) {
-	t.Parallel()
-	nw := newTaskNewsWiki(t)
-	const mine, bobs = `{"at": "", "text": "By hand"}`, `{"id": "c1", "at": "", "text": "Bob's", "by": "bob"}`
-	commentNoIDFile(t, nw, mine+","+bobs)
-	for _, method := range []string{"PUT", "DELETE"} {
-		if code, answer := commentNoIDAsk(nw, "carol", method, `{"text": "Changed", "was": `+mine+`}`); code != 403 {
-			t.Errorf("%s: %d %s", method, code, answer)
-		}
 	}
 }

@@ -7,6 +7,7 @@ package tasklogic
 import (
 	"cmp"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"math"
@@ -541,22 +542,41 @@ func CleanComments(raw json.RawMessage) []taskmodel.Comment {
 	return CleanCommentList(cs)
 }
 
+// NamedComments: cs as the API tells them, each with an id. One that has none
+// in its file (written by hand) goes by one made from its time and text as they
+// are there, the same at each reading; two alike go by one.
+func NamedComments(cs []taskmodel.Comment) []taskmodel.Comment {
+	out := slices.Clone(cs)
+	for i, c := range out {
+		if c.ID == "" {
+			sum := sha256.Sum256([]byte(strconv.Quote(c.At) + strconv.Quote(c.Text)))
+			out[i].ID = hex.EncodeToString(sum[:8])
+		}
+	}
+	return out
+}
+
 // CleanCommentList: comments with text, each with an id of its own, the
 // time to the minute ("" for one written by hand without), the text
-// stripped and never cut: these are there already, or come back.
+// stripped and never cut: these are there already, or come back. One without
+// an id keeps the one it went by (NamedComments), but where another goes by
+// that too: then it names neither, as a change that has it means one of them.
 func CleanCommentList(cs []taskmodel.Comment) []taskmodel.Comment {
 	out := []taskmodel.Comment{}
+	named, times := NamedComments(cs), map[string]int{}
+	for _, c := range named {
+		times[c.ID]++
+	}
 	seen := map[string]bool{}
-	for _, c := range cs {
+	for i, c := range named {
 		if strings.TrimSpace(c.Text) == "" {
 			continue
 		}
-		id := c.ID
-		if id == "" || seen[id] {
-			id = NewCommentID()
+		if seen[c.ID] || cs[i].ID == "" && times[c.ID] > 1 {
+			c.ID = NewCommentID()
 		}
-		seen[id] = true
-		out = append(out, taskmodel.Comment{ID: id, At: mdtext.RunePrefix(c.At, 16), By: c.By,
+		seen[c.ID] = true
+		out = append(out, taskmodel.Comment{ID: c.ID, At: mdtext.RunePrefix(c.At, 16), By: c.By,
 			Text: strings.TrimSpace(c.Text)})
 	}
 	return out

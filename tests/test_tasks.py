@@ -803,7 +803,7 @@ class TestImportedFields:
         assert uuid.match(bare(opened["id"])) and stamp.match(opened["created_at"])
         assert opened["spawned_from"] is None
         assert "by" not in opened["history"][0] and "by" not in opened["comments"][0]
-        assert re.match(r"^[0-9a-f]{8}$", opened["comments"][0]["id"])
+        assert re.match(r"^[0-9a-f]{16}$", opened["comments"][0]["id"])
         assert uuid.match(bare(done["id"])) and stamp.match(done["closed_at"])
         assert client.get("/api/tasks/closed").get_json()[0]["id"] == done["id"]
         # What a file written by hand may hold stays, but for an id that is no UUID.

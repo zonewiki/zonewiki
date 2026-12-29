@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -38,7 +39,7 @@ func TestACommentIsChangedByWhoMay(t *testing.T) {
 		return err
 	}
 	del := func(who access.Asker, cid string) error {
-		_, err := cn.DeleteComment(who, sameIDWritten, cid, nil, nil)
+		_, err := cn.DeleteComment(who, sameIDWritten, cid, nil)
 		return err
 	}
 	before := commentsHeld(t, cn, sameIDWritten)
@@ -46,12 +47,14 @@ func TestACommentIsChangedByWhoMay(t *testing.T) {
 		"bob edits alice's":   {edit(bob, "c1", "Changed"), errNotYourComment},
 		"alice edits bob's":   {edit(alice, "c2", "Changed"), errNotYourComment},
 		"bob deletes alice's": {del(bob, "c1"), errNotYourComment},
-		"no such comment":     {del(bob, "c3"), refusal.ErrNotFound},
 		"one who sees none":   {edit(access.AsUser("carol"), "c1", "Changed"), refusal.ErrNotFound},
 	} {
 		if !errors.Is(got.err, got.want) {
 			t.Errorf("%s: %v, want %v", what, got.err, got.want)
 		}
+	}
+	if err := del(bob, "c3"); !storetest.RefusedWith(err, refusal.RefusedNotFound) {
+		t.Error("no such comment:", err)
 	}
 	if err := edit(alice, "c1", " \n"); err == nil {
 		t.Error("an empty text is taken")

@@ -458,7 +458,7 @@ def test_an_edit_kept_goes_on_from_its_comment(tmp_path):
         await app.refresh(); noteMoves(['a@ops'], [task('a@dev')]); there('a@dev'); """ + REFUSED + """ uploaded(); await added; await settle(); field.upload = null;
         await app.refresh(); app.openIn(panel(false), 'a@dev'); await app.addComment(); await settle();
         out = bodies.map(([path, body]) => [path, body]);""", COMMENT_STUBS) == [
-            ["a@dev/comments/c1", {"text": "mine", "was": {"at": "2026-01-02T10:00", "text": "was"}}]] * 2
+            ["a@dev/comments/c1", {"text": "mine", "was": {"text": "was"}}]] * 2
 
 
 def test_an_unfollow_and_my_tasks_order_go_by_the_bare_id(tmp_path):

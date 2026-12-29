@@ -552,9 +552,8 @@ func (tk *Tasks) addComment(user access.Asker, t *access.Task, text string) Task
 
 // EditComment gives the comment cid of the task id, open or closed, the
 // text (CommentText's), where it still says what the edit started from (was;
-// tasklogic.CommentUnchanged); one without an id is told by was, and gets the
-// id cid (tasklogic.TaskComment). Only its author may (MayChangeComment).
-func (tk *Tasks) EditComment(user access.Asker, id, cid string, was *Comment, text string) (*access.Task, error) {
+// tasklogic.CommentUnchanged). Only its author may (MayChangeComment).
+func (tk *Tasks) EditComment(user access.Asker, id, cid string, was *string, text string) (*access.Task, error) {
 	text, err := tasklogic.CommentText(text)
 	if err != nil {
 		return nil, err
@@ -562,25 +561,24 @@ func (tk *Tasks) EditComment(user access.Asker, id, cid string, was *Comment, te
 	return tk.changeComment(user, id, cid, was, &text, nil)
 }
 
-// DeleteComment takes the comment cid (or was, as in EditComment) off the
-// task id: its author's to do, or the space's owners' (MayChangeComment).
-// undos (nil: nobody asks) is told of it, for the undo (takenBack).
-func (tk *Tasks) DeleteComment(user access.Asker, id, cid string, was *Comment, undos tasklogic.Undos) (*access.Task, error) {
-	return tk.changeComment(user, id, cid, was, nil, undos)
+// DeleteComment takes the comment cid off the task id: its author's to do, or
+// the space's owners' (MayChangeComment). undos (nil: nobody asks) is told of it, for the undo (takenBack).
+func (tk *Tasks) DeleteComment(user access.Asker, id, cid string, undos tasklogic.Undos) (*access.Task, error) {
+	return tk.changeComment(user, id, cid, nil, nil, undos)
 }
 
 // changeComment: EditComment with the new text, DeleteComment where it is
 // nil. It takes TaskFiles' lock. Once written, an edit tells the hook, with
 // who the text names that the one before didn't (logMentions); a delete
 // tells no one.
-func (tk *Tasks) changeComment(user access.Asker, id, cid string, was *Comment, text *string, undos tasklogic.Undos) (*access.Task, error) {
+func (tk *Tasks) changeComment(user access.Asker, id, cid string, was, text *string, undos tasklogic.Undos) (*access.Task, error) {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	active, closed, t, err := tk.findForWriteLocked(user, id)
 	if err != nil {
 		return nil, err
 	}
-	i, err := tasklogic.TaskComment(t, cid, was)
+	i, err := tasklogic.TaskComment(t, cid)
 	if err != nil {
 		return nil, err
 	}

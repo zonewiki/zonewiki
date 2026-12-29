@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -38,19 +39,19 @@ func commentWhoseKept(t *testing.T, nw taskNewsWiki, path, who string, asks [][3
 
 // A by written by hand that is no text names someone all the same: the
 // comment is not no one's, so nobody but its space's owners changes it, by
-// its id, by its time and text, or by an undo made up.
+// its id, in the file or made, or by an undo made up.
 func TestACommentByNoReadableNameIsNotAnyones(t *testing.T) {
 	t.Parallel()
-	const was = `"was": {"at": "2026-01-02T10:00", "text": "Theirs"}`
 	for _, by := range []string{`5`, `true`, `["bob"]`, `[]`, `{"name": "bob"}`, `null`} {
 		t.Run(by, func(t *testing.T) {
 			nw := newTaskNewsWiki(t)
 			for _, id := range []string{`"id": "c1", `, ``} {
 				path := commentNoIDFile(t, nw, `{`+id+`"at": "2026-01-02T10:00", "by": `+by+`, "text": "Theirs"}`)
+				cid := commentNoIDRead(t, nw, "alice")
 				commentWhoseKept(t, nw, path, "alice", [][3]string{
-					{http.MethodPut, "/comments/c1", `{"text": "Changed", ` + was + `}`},
-					{http.MethodDelete, "/comments/c1", `{` + was + `}`},
-					{http.MethodPut, "", `{"undo": {"comment": {"id": "c1", "at": "2026-01-02T10:00", "text": "Changed", "after": ""}}}`},
+					{http.MethodPut, "/comments/" + cid, `{"text": "Changed", "was": {"text": "Theirs"}}`},
+					{http.MethodDelete, "/comments/" + cid, ""},
+					{http.MethodPut, "", `{"undo": {"comment": {"id": "` + cid + `", "at": "2026-01-02T10:00", "text": "Changed", "after": ""}}}`},
 				})
 			}
 		})
@@ -67,8 +68,9 @@ func TestNoIDMadeUpReachesAnothersComment(t *testing.T) {
 		was   = `"was": {"at": "", "text": "Bob's"}`
 		empty = `"was": {"at": "", "text": ""}`
 	)
+	made := tasklogic.NamedComments([]taskmodel.Comment{{Text: "Bob's"}})[0].ID
 	var asks [][3]string
-	for _, cid := range []string{"c1", "c2", "", "%20", "%0A", "..%2Fc1", strings.Repeat("a", 65)} {
+	for _, cid := range []string{"c1", "c2", made, "", "%20", "%0A", "..%2Fc1", strings.Repeat("a", 65)} {
 		for _, w := range []string{was, empty, `"was": null`} {
 			asks = append(asks, [3]string{http.MethodPut, "/comments/" + cid, `{"text": "Changed", ` + w + `}`},
 				[3]string{http.MethodDelete, "/comments/" + cid, `{` + w + `}`})
@@ -80,18 +82,18 @@ func TestNoIDMadeUpReachesAnothersComment(t *testing.T) {
 	}
 }
 
-// Another comment added meanwhile gives each an id: a change told by time
-// and text is refused then, and no comment is lost or changed.
+// Another comment added meanwhile, one of the same text too, writes each its
+// id: a change by the id read before still reaches its comment alone.
 func TestAChangeOfACommentWithoutAnIDAfterAnotherWasAdded(t *testing.T) {
 	t.Parallel()
-	const was = `"was": {"at": "", "text": "By hand"}`
 	nw := newTaskNewsWiki(t)
-	path := commentNoIDFile(t, nw, `{"at": "", "text": "By hand"}`)
+	commentNoIDFile(t, nw, `{"at": "", "text": "By hand"}`)
+	cid := commentNoIDRead(t, nw, "alice")
 	nw.ask("bob", "POST", "/api/tasks/"+commentNoIDTask+"/comments", `{"text": "By hand"}`)
-	commentWhoseKept(t, nw, path, "alice", [][3]string{
-		{http.MethodPut, "/comments/c1", `{"text": "Changed", ` + was + `}`},
-		{http.MethodDelete, "/comments/c1", `{` + was + `}`},
-	})
+	nw.ask("alice", "PUT", "/api/tasks/"+commentNoIDTask+"/comments/"+cid, `{"text": "Changed", "was": {"text": "By hand"}}`)
+	if cs := nw.sv.wk.Access.TaskFiles.Find(commentNoIDTask).Comments; len(cs) != 2 || cs[0].Text != "Changed" || cs[1].Text != "By hand" || cs[1].By != "bob" {
+		t.Errorf("%+v", cs)
+	}
 }
 
 // Who only reads a space changes no comment there, no one's either.
@@ -103,12 +105,9 @@ func TestAReaderChangesNoCommentWithoutAnID(t *testing.T) {
 	nw.sv.tasksRoutes(nw.mux)
 	path := wk.Access.TaskFiles.OpenPath(taskmodel.SpaceOwner("dev"))
 	suiteByHand(t, wk, path, `[{"id": "`+commentNoIDTask+`", "title": "Shop", "comments": [{"at": "", "text": "By hand"}]}]`)
-	const was = `"was": {"at": "", "text": "By hand"}`
-	commentWhoseKept(t, nw, path, "bob", [][3]string{
-		{http.MethodPut, "/comments/c1", `{"text": "Changed", ` + was + `}`},
-		{http.MethodDelete, "/comments/c1", `{` + was + `}`},
-	})
-	if code := commentWhoseAsk(nw, "alice", http.MethodPut, "/comments/c1", `{"text": "Changed", `+was+`}`); code != 200 {
+	comment := "/comments/" + tasklogic.NamedComments([]taskmodel.Comment{{Text: "By hand"}})[0].ID
+	commentWhoseKept(t, nw, path, "bob", [][3]string{{http.MethodPut, comment, `{"text": "Changed"}`}, {http.MethodDelete, comment, ""}})
+	if code := commentWhoseAsk(nw, "alice", http.MethodPut, comment, `{"text": "Changed"}`); code != 200 {
 		t.Error("its owner:", code)
 	}
 }

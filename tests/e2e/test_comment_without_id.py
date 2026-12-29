@@ -1,6 +1,6 @@
 """A comment written into the task's file by hand, without an id: ✎ changes it
-and × deletes it (with undo), as any other (commentKey in
-public/js/taskcomments.js; Who may change a comment in docs/spec/tasks.md)."""
+and × deletes it (with undo), as any other (NamedComments in
+go/internal/tasklogic/tasklogic.go; Who may change a comment in docs/spec/tasks.md)."""
 
 import json
 import re
@@ -56,7 +56,7 @@ def edited(page, wiki, beside):
     field.press("Control+Enter")
     expect(form.locator(".task-comment-text")).to_have_text(["Other", "Changed"])
     assert texts(page) == ["Changed", "Other"]
-    press(form, 1, "Edit comment")                     # it has an id by now
+    press(form, 1, "Edit comment")                     # by the id it had
     field.set_text("Again")
     field.press("Control+Enter")
     expect(form.locator(".task-comment-text")).to_have_text(["Other", "Again"])
@@ -72,9 +72,8 @@ def test_an_edit_changes_it_beside_the_list(page, wiki):
     edited(page, wiki, beside=True)
 
 
-def refused(page, wiki, beside):
-    """Changed in the file while it is edited: nothing is written, no comment
-    is added beside it, and what was typed stays in its field."""
+def changed_meanwhile(page, wiki, beside):
+    """The field with an edit typed and sent, its comment changed in the file since."""
     page.request.post("/api/tasks", data={"title": "Shop"})
     by_hand(wiki, HAND)
     form = opened(page, beside)
@@ -83,18 +82,22 @@ def refused(page, wiki, beside):
     field.set_text("Mine")
     by_hand(wiki, {**HAND, "text": "Theirs"})
     field.press("Control+Enter")
+    return field
+
+
+@pytest.mark.task_dialog
+def test_one_changed_meanwhile_is_refused_in_the_dialog(page, wiki):
+    """Nothing is written, and what was typed stays in its field."""
+    field = changed_meanwhile(page, wiki, beside=False)
     expect(page.get_by_text("This comment isn't there any more as you saw it")).to_be_visible()
     field.expect_text("Mine")
     assert texts(page) == ["Theirs"]
 
 
-@pytest.mark.task_dialog
-def test_one_changed_meanwhile_is_refused_in_the_dialog(page, wiki):
-    refused(page, wiki, beside=False)
-
-
-def test_one_changed_meanwhile_is_refused_beside_the_list(page, wiki):
-    refused(page, wiki, beside=True)
+def test_an_edit_of_one_changed_meanwhile_is_added_beside_the_list(page, wiki):
+    """The panel loads the task first: the comment it edits is gone from it."""
+    changed_meanwhile(page, wiki, beside=True)
+    wait_until(page, lambda: texts(page) == ["Theirs", "Mine"])
 
 
 @pytest.mark.task_dialog
@@ -132,9 +135,9 @@ def test_one_begun_while_another_is_typed(page, wiki):
 
 
 @pytest.mark.task_dialog
-def test_one_changed_while_its_file_uploads_is_refused_after_the_dialog(page, wiki):
-    """The dialog closed before the save went out: told by the notice, and no
-    comment is added beside the changed one; its text is back in the next dialog."""
+def test_an_edit_is_added_when_its_comment_changed_while_its_file_uploads(page, wiki):
+    """The dialog closed before the save went out: the text typed is in no
+    field any more, so it becomes a comment beside the changed one."""
     page.request.post("/api/tasks", data={"title": "Shop"})
     by_hand(wiki, HAND)
     form = opened(page, beside=False)
@@ -144,12 +147,8 @@ def test_one_changed_while_its_file_uploads_is_refused_after_the_dialog(page, wi
     form.locator(".task-edit-actions").get_by_role("button", name="Cancel").click()
     by_hand(wiki, {**HAND, "text": "Theirs"})
     upload_ends(page, held)
-    expect(page.get_by_text("This comment isn't there any more as you saw it")).to_be_visible()
-    assert texts(page) == ["Theirs"]
-    open_edit(page, "Shop")
-    expect(page.get_by_text("Your comment on “Shop” is back: it wasn’t saved yet.")).to_be_visible()
-    task_comment(form).expect_text(re.compile(r"^See \[one\.txt\]\(/"))
-    assert texts(page) == ["Theirs"]
+    wait_until(page, lambda: len(texts(page)) == 2)
+    assert texts(page)[0] == "Theirs" and re.match(r"See \[one\.txt\]\(/", texts(page)[1])
 
 
 @pytest.mark.task_dialog

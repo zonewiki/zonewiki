@@ -27,7 +27,7 @@ func TestACommentsEditSaysWhatItStartedFrom(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cn := undoCommentWiki(t)
 			before := commentsHeld(t, cn, sameIDWritten)
-			_, err := cn.EditComment(tc.who, sameIDWritten, tc.cid, &Comment{Text: tc.was}, tc.text)
+			_, err := cn.EditComment(tc.who, sameIDWritten, tc.cid, &tc.was, tc.text)
 			if fmt.Sprint(err) != tc.err {
 				t.Errorf("%v, want %s", err, tc.err)
 			}

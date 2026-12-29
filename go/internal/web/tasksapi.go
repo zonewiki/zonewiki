@@ -581,24 +581,19 @@ func (sv *Server) yearArg(r *http.Request) (string, error) {
 	return year, nil
 }
 
-// commentWas: the comment a change means, as it was read ({"was": {at,
-// text}}; tasklogic.TaskComment, CommentUnchanged); nil where data has none.
-func commentWas(data jsonobj.Obj) (*taskmodel.Comment, error) {
+// commentWas: the text an edit of a comment started from, as it was read
+// ({"was": {text}}; tasklogic.CommentUnchanged); nil where data has none.
+func commentWas(data jsonobj.Obj) (*string, error) {
 	if data.Null("was") {
 		return nil, nil
 	}
 	o, _ := jsonobj.As[jsonobj.Obj](data["was"]) // no object: its text is missing
 	text, err := tasklogic.AsStr(o["text"], "was.text")
-	if err != nil {
-		return nil, err
-	}
-	at, err := tasklogic.AsStr(o["at"], "was.at")
-	return &taskmodel.Comment{At: at, Text: text}, err
+	return &text, err
 }
 
 // apiEditComment answers PUT /api/tasks/{id}/comments/{cid}: the comment's
-// text {text}, where it is still the one {was} says; one without an id is told
-// by that too, and gets the id cid (EditComment).
+// text {text}, where it is still the one {was} says (EditComment).
 func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
@@ -623,22 +618,10 @@ func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// apiDeleteComment answers DELETE /api/tasks/{id}/comments/{cid}, with a
-// body only for a comment without an id: {was}, as in apiEditComment
-// (DeleteComment).
+// apiDeleteComment answers DELETE /api/tasks/{id}/comments/{cid} (DeleteComment).
 func (sv *Server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error {
-	var was *taskmodel.Comment
-	if r.ContentLength != 0 {
-		data, err := jsonObject(r)
-		if err != nil {
-			return err
-		}
-		if was, err = commentWas(data); err != nil {
-			return err
-		}
-	}
 	undos := tasklogic.Undos{}
-	t, err := sv.wk.Tasks.DeleteComment(userOf(r), r.PathValue("id"), r.PathValue("cid"), was, undos)
+	t, err := sv.wk.Tasks.DeleteComment(userOf(r), r.PathValue("id"), r.PathValue("cid"), undos)
 	if err != nil {
 		return err
 	}

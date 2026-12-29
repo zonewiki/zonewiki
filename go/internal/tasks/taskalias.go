@@ -64,6 +64,7 @@ func (a APITask) MarshalJSON() ([]byte, error) {
 		t.List = tasksyntax.ListRef(t.Owner, t.List)
 	}
 	t.History = a.tk.historyWithSeen(a.task)
+	t.Comments = tasklogic.NamedComments(t.Comments)
 	if len(t.Followers) > 0 {
 		t.Followers = a.tk.followersTold(a.task) // those who are told: the others are told nothing
 	}

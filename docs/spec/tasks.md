@@ -1798,12 +1798,15 @@ A comment is its author's (`MayChangeComment` in `go/internal/tasks/taskby.go`):
 A `by` written by hand that is no text (`null`, a list) is someone's all the same, never no one's (`commentBy` in `go/internal/taskmodel/task.go`): it shows as it is there, and only the space's owners delete the comment.
 The routes answer 403 "Only its author changes a comment, and only they or its space's owners remove it" otherwise.
 
-An edit says the text it started from (`was: {at, text}`), and where the comment is another by now, edited in another tab or, by no one, by someone else, the server refuses it (409, "Someone changed this comment while you were editing it. …"), compared under the files' lock as a description is (`CommentUnchanged` in `go/internal/tasklogic/tasks.go`; Two people on one task): nothing is written, and what was typed stays in its field.
+An edit says the text it started from (`was: {text}`), and where the comment is another by now, edited in another tab or, by no one, by someone else, the server refuses it (409, "Someone changed this comment while you were editing it. …"), compared under the files' lock as a description is (`CommentUnchanged` in `go/internal/tasklogic/tasks.go`; Two people on one task): nothing is written, and what was typed stays in its field.
 An edit to the text the comment has already is no conflict (sent again as its answer was lost), and one without `was` (an older page's) is written, as a description without it is.
 
-A comment written into the task's file by hand may have no id, until the next write of the task's comments gives it one.
-A change of it says which one is meant by its time and text as it was read (`was`), with the id it is to have (`commentKey` in `js/taskcomments.js`, `TaskComment` in `go/internal/tasklogic/tasks.go`): the server looks for it among the comments without an id, under the lock, and who may change it is asked as of any other.
-Where none reads so any more, or two do, it answers 409 with what to do, nothing is written, and an edit's text stays in its field; no comment is added beside the old one.
+A comment written into the task's file by hand may have no id.
+The API names every comment all the same: such a one goes by an id made from its time and text as the file has them (`NamedComments` in `go/internal/tasklogic/tasklogic.go`), the same at each reading, which writes it nowhere; the next write of the task's comments writes it with that id.
+So a page changes and deletes it as any other (`TaskComment` in `go/internal/tasklogic/tasks.go`).
+Changed in the file meanwhile it goes by another id: a change by the one before is refused (404, "This comment isn't there any more as you saw it, …"), nothing is written, an edit's text stays in its field, and no other comment is taken for it.
+Once the page has loaded the task again (the panel does before each save), its edit is one of a comment that is gone and is added as a new comment, beside the changed one.
+Two alike go by one id, and a change of either is refused with what to do; the next write of the comments gives each a new one.
 
 ### Comments on a card
 
@@ -1823,7 +1826,7 @@ Comment text is part of a task's search text (`TaskSearchDocs`, so semantic sear
 ### How comments are kept
 
 They are kept in `comments` (`[{ id, at, by, text }]`, oldest first;
-`id` 8 hex chars, `at` `YYYY-MM-DDTHH:MM`, "" for one written into the file by hand without a time, which stays all the same; text written up to `commentMax` = 2000 characters;
+`id` 8 hex chars, or 16 where it was made for one without (Who may change a comment), `at` `YYYY-MM-DDTHH:MM`, "" for one written into the file by hand without a time, which stays all the same; text written up to `commentMax` = 2000 characters;
 `by` the user who wrote it, written only when there is one (`docs/spec/users.md`), so a comment from before the wiki was named stays by no one;
 an edit keeps it;
 shown after the time, "12 Mar 09:30 · alice", `commentStamp`).
