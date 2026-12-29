@@ -316,7 +316,11 @@ func (pg *Pages) UndoRefusal(user access.Asker, v string, full storage.VersionAt
 	case mark.SequenceUnreadable:
 		return refusal.Refuse(msgUndoMarkUnreadable, short)
 	case mark.Move != "":
-		return pg.movedPartRefusal(short, subject, changes)
+		err := pg.movedPartRefusal(short, subject, changes)
+		if pg.moveMayHaveStopped(user, full, mark, changes) {
+			return refusal.Refuse(msgUndoStillThere, err.Error())
+		}
+		return err
 	case gone:
 		return refusal.Refuse(msgUndoTaskGone, short)
 	case !recent():
@@ -355,6 +359,19 @@ func (pg *Pages) undoTagLists(subject string, c history.FileChange) (owner acces
 		return access.Owner{}, false
 	}
 	return pg.TaskFiles.ListsOwner(c.Path)
+}
+
+// moveMayHaveStopped: the part v of a move across stores (its files
+// changes, marked mark) isn't only a removal, and user isn't known to see
+// that the original went: the move has no pairing (a stop leaves none, and a
+// task's move writes none), or its old names aren't all user's to see. So who
+// doesn't see the old place is told the same whether a copy is still there.
+func (pg *Pages) moveMayHaveStopped(user access.Asker, v storage.VersionAt, mark history.CommitMark, changes []history.FileChange) bool {
+	if !slices.ContainsFunc(changes, func(c history.FileChange) bool { return c.Kind != 'D' }) {
+		return false
+	}
+	p, ok := pg.MovePairingOf(v.Store, v.ID, mark.Move)
+	return !ok || p.From.Store != v.Store && slices.ContainsFunc(p.Pairs, func(pair [2]string) bool { return !pg.CanSeePath(user, pair[0]) })
 }
 
 // movedPartRefusal: the refusal of an undo of a part of a move across

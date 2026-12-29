@@ -26,7 +26,7 @@ func undoMovedPartVersions(versions ...string) jsonobj.Obj {
 
 // Alice's edit of dev/b, then a commit in dev marked as a move's part
 // (dev/c gained): undo_changes of the part alone, or of the edit and
-// the part together, is refused as a page moved, dev/b keeps her edit
+// the part together, is refused as a page moved, perhaps not whole, dev/b keeps her edit
 // and dev/c stays.
 func TestUndoChangesRefusesAMovePartWithAnEdit(t *testing.T) {
 	wk, tl, edit := historySpacedWiki(t)
@@ -40,7 +40,7 @@ func TestUndoChangesRefusesAMovePartWithAnEdit(t *testing.T) {
 		}
 	}
 	part := storetest.HeadSHA(t, wk.Store, "dev")
-	want := "Change " + part[:7] + "@dev moved a page: rename it back instead." // pages.MsgUndoMovedPage
+	want := "Change " + part[:7] + "@dev moved a page: rename it back instead. If it is still at its old place too, delete the new copy instead."
 	for _, asked := range [][]string{{part + "@dev"}, {edit + "@dev", part + "@dev"}} {
 		out, err := writeHeld(tl, (*Tools).undoChangesTool, undoMovedPartVersions(asked...), "", access.AsUser("alice"))
 		if err == nil || !strings.Contains(err.Error(), want) {

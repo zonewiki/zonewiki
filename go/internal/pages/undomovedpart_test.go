@@ -53,7 +53,9 @@ func undoMovedPartCommitSaying(t *testing.T, pg *Pages, key storage.StoreKey, re
 // A page moved from dev to main is two commits, each with the move's
 // Zone-Move trailer: undoing either alone would leave the page in both
 // spaces or in neither, so each is refused as a page moved, naming
-// only its own commit; bob, who doesn't see dev, is told dev's is no
+// only its own commit. Where the move left no pairing, as a stopped one
+// leaves none, and to bob, who sees main alone, main's also says what to
+// do where the old copy is still there: the same to him either way. Bob, who doesn't see dev, is told dev's is no
 // change, as of any commit of a store he doesn't read.
 func TestUndoRefusesEitherPartOfAMove(t *testing.T) {
 	pg := movedAcrossWiki(t, map[string]string{"dev/a": "# A\n"})
@@ -66,10 +68,25 @@ func TestUndoRefusesEitherPartOfAMove(t *testing.T) {
 			t.Errorf("alice's undo of %s's part of the move: %v; want %q", key, err, want)
 		}
 	}
-	v, err := undoMovedPartAsked(t, pg, "bob", "dev")
+	stillThere := func(user, when string) {
+		t.Helper()
+		v, err := undoMovedPartAsked(t, pg, user, "main")
+		if want := msgUndoStillThere.With(MsgUndoMovedPage.With(v.Short()).String()).String(); err == nil || err.Error() != want {
+			t.Errorf("%s's undo of main's part, %s: %v; want %q", user, when, err, want)
+		}
+	}
+	stillThere("bob", "the move whole")
+	v, err := undoMovedPartAsked(t, pg, "alice", "dev")
+	if want := MsgUndoMovedPage.With(v.Short()).String(); err == nil || err.Error() != want {
+		t.Errorf("alice's undo of the part that took the original away: %v; want %q", err, want)
+	}
+	v, err = undoMovedPartAsked(t, pg, "bob", "dev")
 	if want := msgUndoNoChange.With(v.String()).String(); err == nil || err.Error() != want {
 		t.Errorf("bob's undo of dev's part: %v; want %q", err, want)
 	}
+	undoMovedPartCommitSaying(t, pg, "main", "main/c.md", "# C\n", commitwords.PageMovedHere.Words("main/c"), "Zone-Move: 0123456789abcdef")
+	stillThere("bob", "the move stopped")
+	stillThere("alice", "the move stopped")
 }
 
 // A part of a list's or a task's move is refused in the words of what
@@ -79,13 +96,13 @@ func TestUndoMovedPartSaysWhatMoved(t *testing.T) {
 	for _, c := range []struct {
 		rel  string
 		want message
-	}{
+	}{ // each may have stopped: no pairing says it went through
 		{"dev/_tasks/tasks.json", msgUndoMovedTask},
 		{"dev/_tasks/lists.json", msgUndoMovedList},
 	} {
 		undoMovedPartCommit(t, pg, "dev", c.rel, "{}\n", "Zone-Move: 0123456789abcdef")
 		v, err := undoMovedPartAsked(t, pg, "alice", "dev")
-		if want := c.want.With(v.Short()).String(); err == nil || err.Error() != want {
+		if want := msgUndoStillThere.With(c.want.With(v.Short()).String()).String(); err == nil || err.Error() != want {
 			t.Errorf("undo of a moved part changing %s: %v; want %q", c.rel, err, want)
 		}
 	}
@@ -98,7 +115,7 @@ func TestUndoListMovedAwayPartSaysList(t *testing.T) {
 	pg := movedAcrossWiki(t, map[string]string{})
 	undoMovedPartCommitSaying(t, pg, "dev", "dev/_tasks/lists/board/tasks.json", "{}\n", commitwords.ListMovedAway.Words("board"), "Zone-Move: 0123456789abcdef")
 	v, err := undoMovedPartAsked(t, pg, "alice", "dev")
-	if want := msgUndoMovedList.With(v.Short()).String(); err == nil || err.Error() != want {
+	if want := msgUndoStillThere.With(msgUndoMovedList.With(v.Short()).String()).String(); err == nil || err.Error() != want {
 		t.Errorf("undo of a list's moved-away part: %v; want %q", err, want)
 	}
 }
@@ -144,7 +161,7 @@ func TestUndoMovedFolderPartSaysFolder(t *testing.T) {
 	}
 	undoMovedPartCommitSaying(t, pg, "dev", "dev/_assets/p.png", "png", commitwords.FolderMovedHere.Words("dev/files"), "Zone-Move: 0123456789abcdef")
 	v, err := undoMovedPartAsked(t, pg, "alice", "dev")
-	if want := msgUndoMovedFolder.With(v.Short()).String(); err == nil || err.Error() != want {
+	if want := msgUndoStillThere.With(msgUndoMovedFolder.With(v.Short()).String()).String(); err == nil || err.Error() != want {
 		t.Errorf("undo of a folder's part holding an upload alone: %v; want %q", err, want)
 	}
 }

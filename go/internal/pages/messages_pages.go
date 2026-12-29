@@ -234,10 +234,13 @@ const (
 	// Open to content's tests, which compare it.
 	//
 	//zone:door content_test
-	MsgUndoMovedPage      message = "Change %s moved a page: rename it back instead."
-	msgUndoMovedFolder    message = "Change %s moved a folder: move it back instead."
-	msgUndoMovedList      message = "Change %s moved a list: move it back instead."
-	msgUndoMovedTask      message = "Change %s moved a task: move it back instead."
+	MsgUndoMovedPage   message = "Change %s moved a page: rename it back instead."
+	msgUndoMovedFolder message = "Change %s moved a folder: move it back instead."
+	msgUndoMovedList   message = "Change %s moved a list: move it back instead."
+	msgUndoMovedTask   message = "Change %s moved a task: move it back instead."
+	// msgUndoStillThere: one of the four above (%s), where the move may have
+	// stopped with both copies left.
+	msgUndoStillThere     message = "%s If it is still at its old place too, delete the new copy instead."
 	msgUndoMarkUnreadable message = "Change %s is one part of a change made in several places, and which one can't be read: Undo doesn't take it back alone."
 	msgUndoTaskGone       message = "Change %s changed the files of a task you don't find there now (deleted, moved to another space, or not yours to see), which Undo doesn't put back."
 	// MsgUndoTooOld: an undo refused, its change further back than Undo looks.
