@@ -43,6 +43,7 @@ type RequestFacts struct {
 	Host, Path string                           // the request's Host and URL.Path
 	SignIn     string                           // the login's address that comes back to it (the web's loginHref)
 	HTTPS      bool                             // the browser's connection is https (the web's isHTTPS)
+	Posted     bool                             // it posts a form: what it answers with can't be asked for again
 	SignedIn   func() bool                      // it comes with a session that holds (Server.isSignedIn)
 	Cookie     func(name string) (string, bool) // the value of its cookie name, if it has one
 }

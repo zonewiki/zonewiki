@@ -315,6 +315,19 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 		if attr := `data-nav-cookie="` + prefix + navCookie + `"`; !strings.Contains(w.Body.String(), attr) {
 			t.Errorf("https %v: page without %s", https, attr)
 		}
+		// Only the answer to a posted form says that it is one, for the
+		// script to reload no such page (js/unsaved.js).
+		if strings.Contains(w.Body.String(), "data-posted") {
+			t.Errorf("https %v: a page that was asked for says it was posted", https)
+		}
+		r = httptest.NewRequest("POST", "/login", strings.NewReader("username=alice&password=wrong"))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Host = "localhost:5000"
+		w = httptest.NewRecorder()
+		sv.NewHandler().ServeHTTP(w, r)
+		if !strings.Contains(w.Body.String(), " data-posted") {
+			t.Errorf("https %v: status %d, a refused form's answer doesn't say it was posted", https, w.Code)
+		}
 		// Sharing mode on from a plain cookie alone is carried over to the
 		// __Host- one over https, for the script to turn off; nothing to
 		// carry where the request has it, nor over http (under neither

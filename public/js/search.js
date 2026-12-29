@@ -58,10 +58,29 @@ export function openSearchModal() {
   if (!modalPages) loadModalPages();
 }
 
+// Sharing mode turned on in another tab, this page kept (js/followsharing.js):
+// what was found before may name pages not for sharing. It closes, and the
+// server is asked again.
+let modalAsked = 0;
+document.addEventListener('zone:sharing', () => {
+  if (!searchModal) return;
+  searchModal.close();
+  modalAsked++;
+  modalCMSeq++;
+  clearTimeout(modalCMTimer);
+  clearTimeout(modalPreviewTimer);
+  modalPages = modalPreviewFor = null;
+  modalPreviewCache.clear();
+  for (const el of [modalPageList, modalCM, modalPreview]) el?.replaceChildren();
+});
+
 async function loadModalPages() {
   try {
+    const mine = modalAsked;
     const res = await fetch('/api/pages-list');
-    modalPages = await res.json();
+    const pages = await res.json();
+    if (mine !== modalAsked) return;
+    modalPages = pages;
     renderModalList(modalPages);
     applyModalControls();
   } catch (_) {}
@@ -149,7 +168,9 @@ async function showModalPreview(item) {
   const { slug, hash, url } = page;
   let data = modalPreviewCache.get(slug);
   if (!data) {
+    const mine = modalAsked;
     data = await askJson(pagePreviewPath(slug));
+    if (mine !== modalAsked) return;
     if (!data) {
       if (modalPreviewFor === href) modalPreview.replaceChildren();
       return;

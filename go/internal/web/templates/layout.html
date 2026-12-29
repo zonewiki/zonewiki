@@ -6,7 +6,7 @@
 {{define "layout" -}}
 <!DOCTYPE html>
 <html lang="en"
-  {{- if or .Shell.Sharing .Shell.NavCollapsed}} class="{{if .Shell.Sharing}}sharing{{end}}{{if and .Shell.Sharing .Shell.NavCollapsed}} {{end}}{{if .Shell.NavCollapsed}}nav-collapsed{{end}}"{{end}} data-sharing-cookie="{{.Shell.SharingCookie}}"
+  {{- if or .Shell.Sharing .Shell.NavCollapsed}} class="{{if .Shell.Sharing}}sharing{{end}}{{if and .Shell.Sharing .Shell.NavCollapsed}} {{end}}{{if .Shell.NavCollapsed}}nav-collapsed{{end}}"{{end}} data-sharing-cookie="{{.Shell.SharingCookie}}"{{if .Shell.Posted}} data-posted{{end}}
   {{- with .Shell.NavCookie}} data-nav-cookie="{{.}}" data-fold-cookie="{{$.Shell.FoldCookie}}"{{end}}
   {{- with .Shell.Theme}} data-theme="{{.}}"{{end}}>
 <head>

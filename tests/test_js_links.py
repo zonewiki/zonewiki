@@ -184,7 +184,7 @@ def _completion() -> Path:
 def offers_6b4(pages: list, q: str, found: list, page: str):
     """newPageOffers(q, found, {page}) with /api/pages answering pages."""
     script = (
-        "globalThis.document = { body: {} };"
+        "globalThis.document = { body: {}, addEventListener() {} };"
         f"globalThis.fetch = async () => ({{ json: async () => {json.dumps(pages)} }});"
         f"const C = await import({json.dumps(_completion().as_uri())});"
         "C.loadWikiPages(); await new Promise(r => setTimeout(r, 0));"
@@ -253,7 +253,7 @@ def completion_fix1(pages: list, body: str):
     """What the JavaScript body (with C, completion.js, in scope and
     /api/pages answering pages) writes as JSON with out(value)."""
     script = (
-        "globalThis.document = { body: {} };"
+        "globalThis.document = { body: {}, addEventListener() {} };"
         f"globalThis.fetch = async () => ({{ json: async () => {json.dumps(pages)} }});"
         f"const C = await import({json.dumps(_completion().as_uri())});"
         "C.loadWikiPages(); await new Promise(r => setTimeout(r, 0));"
@@ -361,7 +361,7 @@ def tasknotes_6b5(task_id: str, going, private: bool):
     the task task_id ('' a new one) with the List field going to going
     (null: the task's own list) and the list chosen private or not."""
     script = (
-        "globalThis.document = { body: { dataset: {} },"
+        "globalThis.document = { body: { dataset: {} }, addEventListener() {},"
         f" getElementById: id => ({{ 'task-edit-id': {{ value: {json.dumps(task_id)} }},"
         " 'task-edit-preview': { hidden: true, style: {}, focus() {}, addEventListener() {} } })[id] ?? null };"
         "let sent = null; globalThis.fetch = async (url, o) => { sent = JSON.parse(o.body); return { ok: false }; };"

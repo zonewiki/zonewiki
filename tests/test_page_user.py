@@ -468,6 +468,7 @@ def test_a_batch_undone_only_in_part_says_why_and_shows_the_tasks_anew(tmp_path)
 @pytest.mark.parametrize("script, press, stubs, words", [
     ("git.js", "els['commit-all-btn'].on.click()", {}, WHY),
     ("actions.js", "els['new-note-form'].on.submit({ preventDefault() {} })", {
+        "followsharing.js": "export const tellTabs = () => {};\n",
         "../tasks.js": "export const initTaskApps = () => {}, openTaskIn = () => {}, openTasksEdit = () => {};\n",
         "search.js": "export const openSearchModal = () => {};\n"}, WHY)])
 def test_a_refused_commit_or_note_says_why(tmp_path, script, press, stubs, words):

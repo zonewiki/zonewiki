@@ -795,6 +795,39 @@ Off, nothing on the screen takes room for it: it is used now and then, for a cal
 Phones have no switch (no top actions and no keyboard).
 The state is a cookie (`zone-sharing=1`, a year; over HTTPS `__Host-zone-sharing`, `0` for a year when off, the name the page gives the script in `data-sharing-cookie`: The preference cookies in `docs/spec/security.md`), so the server knows it: `layout.html` renders `<html class="sharing">` from the first paint (nothing flashes on load), and switching reloads the page, rendered for the new mode.
 
+### The other tabs
+
+Turned on, sharing mode is on in every tab of this browser: each gets the amber bar, hides what is around the page and reloads by itself, so a page not for sharing that was open in one becomes "Hidden page" (`js/followsharing.js`).
+Its scroll position, an open search and a filter typed go with the reload.
+A tab where a reload could lose something isn't reloaded yet: its own page stays, also one not for sharing, under the bar.
+It looks again every second, and reloads once nothing is left to lose: the dialog closed, the text saved (a reload that failed is tried again).
+Until the server's answer is there the old page still takes keys, and would go with what is typed: the first key, press or input stops the reload (`window.stop`), as does the end of a press begun before it (a file dropped, a click), and it is asked again a second later.
+The list of pages for `[[`, asked for again at the same time, may be stopped with it: it is asked for once more when `[[` next needs it.
+A link just followed isn't cancelled by it: the browser's own `beforeunload` holds the reload off for 5 seconds.
+It has no **Sharing** button till then (the server renders that): **S** turns sharing mode off there too, for the whole browser, but not while a text field has the keys.
+`mayLose` in `js/unsaved.js` says what could be lost, in doubt yes:
+
+| What could be lost | How it is known |
+|--------------------|-----------------|
+| the editor's text | the editor says so (`js/editor.js` by `askBefore` in `js/unsaved.js`): text not confirmed saved, a failed save that may have been written, a copy not replayed yet, something typed in an open box or being composed, a file uploading, the page being left, the editor still loading |
+| the place of who is typing | the editor's tab has the focus: a saved editor reloads only without it, its undo steps gone |
+| a task's dialog, a comment in it, any other dialog | a `<dialog>` is open, but the search and the shortcuts |
+| the task form beside the list, a comment typed there, one kept | the page would ask before leaving (`asksToLeave`: a `beforeunload` it sends itself, as Sign out does) |
+| a form filled in on the page (settings, Import) | a field differs from what it held once the page's scripts had run |
+| the answer to a posted form, which holds what was typed | `data-posted` on `<html>`: a reload would post it again |
+| a save under way | `sendWrite` has no answer yet, or had one within the last second |
+| a form the browser is posting, a sign-out | its `submit`, not taken over by a script; Sign out held for the texts it posts first (`js/editcopy.js`) |
+
+A tab that stays drops what its scripts got before: an open search and a link's card close, and the pages of the search, of the `[[` completion and of a note's **Append to page…** go (the event `zone:sharing`); search and completion ask the server again, which leaves the pages not for sharing out.
+Names of people, spaces and task lists stay, and so does a message with its **Undo**: a name is no content.
+
+The tab that switches tells the others by a `BroadcastChannel`; the message says only when to look, the cookie whether.
+A tab that got none looks as its scripts run (it was loading just then) and when it is shown (frozen in the background, brought back by **Back**).
+A page that loaded because of this and still isn't in sharing mode isn't reloaded again (`zone-followed` in `sessionStorage`, gone as it loads): a server that didn't read the cookie would make it a loop.
+Turning sharing mode off tells no tab: one still in it shows too little, never too much, and is as before after a reload.
+The sign-in page doesn't follow: nothing on it is to hide.
+A file open by itself in a tab (`/uploads/…`, `/view/…`) runs none of Zonewiki's scripts and stays as it is until it is reloaded.
+
 ### Around the page
 
 Hidden around the page (`html.sharing` in `style.css`):

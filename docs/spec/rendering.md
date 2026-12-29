@@ -1104,7 +1104,9 @@ They share code by `import`, not through `window`:
 | `js/git.js` | Uncommitted badge, Commit buttons, forms that confirm first (`data-confirm`) |
 | `js/search.js` | Search modal and its preview, Notes filter, highlights on a page opened from search |
 | `js/actions.js` | New note / page / task (`openDefaultTask`, loading a hidden tasks when the page has none; `openNewTask` and `openTaskHere`, a task's dialog on a page), action bar, sharing mode |
-| `js/sharing.js` | `sharingOn`: whether the page is in sharing mode; it imports nothing, so any module may ask it |
+| `js/sharing.js` | `sharingOn`: whether the page is in sharing mode, and its cookie's name; it imports nothing, so any module may ask it |
+| `js/followsharing.js` | Sharing mode turned on in another tab: this one shows the bar and reloads, once a reload can lose nothing (The other tabs in `navigation.md`) |
+| `js/unsaved.js` | What a page would lose: `asksToLeave` (the browser would ask before leaving), `mayLose` (a reload could lose anything typed or on its way), `askBefore` (a module says what only it knows) |
 | `js/tasklist.js` | The editor's Task list button (`taskListDialog`): the list settings dialog (`js/tasksettings.js`) writing or changing a `[[tasks: …]]` in the text |
 | `js/pagemenu.js` | The page's ⋯ menu and its dialogs (rename, move to wiki, append, delete) |
 | `js/discuss.js` | Discuss…: a task that links to the page or a section, with the selection as a quote; a page's linked tasks in their dialog on the page, and its Linked tasks kept current |

@@ -16,6 +16,7 @@ import { html, putHtml, trusted } from './html.js';
 import { pageUser, sendWrite } from './pagewrite.js';
 import { ICONS } from './icons.js';
 import { scrollHint } from './scrollhint.js';
+import { askBefore } from './unsaved.js';
 
 // ── Editor ────────────────────────────────────────────────────────────────────
 
@@ -554,6 +555,12 @@ if (editorTextarea && previewPane) {
       return null;
     }
   }
+
+  // Whether the editor would lose something by a reload no one asked for: the
+  // text (sync.mayLose), what isn't in it yet (an open box, a composition, a
+  // file uploading), the place of who is in it, or a surface still loading.
+  askBefore('editor', () => document.hasFocus() || !editorForm?.dataset.surface || (!!visualLoading && !visual)
+    || surface.composing() || !!surface.uploading?.() || sync.mayLose());
 
   // A chat page (frontmatter chat: true) stays in markdown.
   const isChat = text => {

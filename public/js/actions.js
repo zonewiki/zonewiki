@@ -3,7 +3,8 @@ import { closeOnBackdropClick, localDate, setPreference, showToast } from './uti
 import { openSearchModal } from './search.js';
 import { htmlNodes, trusted } from './html.js';
 import { sendWrite, whyNot } from './pagewrite.js';
-import { sharingOn } from './sharing.js';
+import { tellTabs } from './followsharing.js';
+import { sharingCookie, sharingOn } from './sharing.js';
 import { showNotice } from './taskutil.js';
 
 // ── Quick-task modal ──────────────────────────────────────────────────────────
@@ -194,11 +195,13 @@ document.querySelector('.action-search')?.addEventListener('click', openSearchMo
 // room for it). The cookie's name is the server's (data-sharing-cookie on
 // <html>): over https __Host-zone-sharing, Secure, which off sets to 0 for a
 // year rather than clearing it, so a plain zone-sharing=1 left over or
-// planted can't turn sharing on again (sharingOn in views.go).
+// planted can't turn sharing on again (sharingOn in views.go). Turned on, the
+// browser's other tabs follow (js/followsharing.js).
 export function toggleSharing() {
   const on = !sharingOn();
-  const name = document.documentElement.dataset.sharingCookie || 'zone-sharing';
+  const name = sharingCookie();
   setPreference(name, on ? '1' : name.startsWith('__Host-') ? '0' : '');
+  if (on) tellTabs();
   location.reload();
 }
 document.querySelectorAll('.top-sharing').forEach(b => b.addEventListener('click', toggleSharing));

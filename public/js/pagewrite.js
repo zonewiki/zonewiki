@@ -14,6 +14,11 @@ export const pageUser = () => document.body.dataset.user || '';
 /** @returns {Record<string, string>} */
 export const pageUserHeader = () => ({ 'Zone-Page-User': pageUser() });
 
+// Whether a write is under way, or ended less than a second ago: its answer is
+// still being read then, and the next of a queue may follow.
+let out = 0, ended = -Infinity;
+export const writing = () => out > 0 || Date.now() - ended < 1000;
+
 // A write (a POST, or the method said), with fetch's options and answer. One
 // sent on to a sign-in page (a visitor's that needs a user, or a proxy's
 // doing) wasn't done, and that page's 200 would read as "saved": the answer
@@ -22,7 +27,14 @@ export const pageUserHeader = () => ({ 'Zone-Page-User': pageUser() });
 // first.
 /** @param {string} path @param {RequestInit & {headers?: Record<string, string>}} [opts] */
 export async function sendWrite(path, { method = 'POST', headers = {}, ...opts } = {}) {
-  const res = await fetch(path, { ...opts, method, headers: { ...headers, ...pageUserHeader() } });
+  let res;
+  out++;
+  try {
+    res = await fetch(path, { ...opts, method, headers: { ...headers, ...pageUserHeader() } });
+  } finally {
+    out--;
+    ended = Date.now();
+  }
   if (!res.redirected || new URL(res.url).pathname !== '/login') return res;
   res.text().catch(() => {});   // left unread, it would hold its connection
   const then = pageUser() ? 'Sign in in another tab, then try again here.'

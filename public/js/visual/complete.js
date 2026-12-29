@@ -94,7 +94,6 @@ export const zoneCompletion = Extension.create({
       if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(RECHECK, true));
     };
     loadWikiPages();
-    const stopPages = onWikiPages(() => { if (!editor.isDestroyed && editor.view.hasFocus()) recheck(); });
 
     const list = completionListbox(editor.view.dom, { onPick: pick });
 
@@ -158,7 +157,12 @@ export const zoneCompletion = Extension.create({
           return false;
         },
       },
-      view: () => ({ destroy: () => { stopPages(); list.hide(); } }),
+      // Per view: a text put in anew (setText) destroys this one and makes
+      // the next. redraw too: a list open with the pages from before.
+      view: () => {
+        const stopPages = onWikiPages(() => { if (!editor.isDestroyed && editor.view.hasFocus()) { recheck(); redraw(); } });
+        return { destroy: () => { stopPages(); list.hide(); } };
+      },
     });
     return [suggestion, around];
   },

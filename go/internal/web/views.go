@@ -263,6 +263,7 @@ type pageShell struct {
 	Module             string   // the module the page is in (currentPlace)
 	Sidebar            *sidebar // the sidebar's and the action bar's lines (sidebarOf); nil before a login
 	Sharing, Users     bool
+	Posted             bool   // the page answers a posted form (RequestFacts.Posted): js/unsaved.js reloads no such page
 	SharingCookie      string // the sharing mode cookie's name for the scheme (hostCookieName), for the script to write
 	NavCookie          string // navCookie's, likewise; "" where there is no sidebar
 	FoldCookie         string // foldCookie's, likewise
@@ -378,7 +379,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 		sh.User, sh.Users, sh.Viewer, sh.Visitor = "", false, true, true
 		sh.SignIn = rq.Asked.SignIn
 	}
-	sh.SharingCookie = prefCookieName(rq, sharingCookie)
+	sh.SharingCookie, sh.Posted = prefCookieName(rq, sharingCookie), rq.Asked != nil && rq.Asked.Posted
 	carrySharingOn(w, rq)
 	sh.Theme = chosenTheme(rq)
 	sh.LightMedia, sh.DarkMedia = themeMedia(sh.Theme)
@@ -535,7 +536,7 @@ func carrySharingOn(w http.ResponseWriter, rq *shared.Req) {
 // path and way to sign in read now, whether a session holds and a cookie
 // asked of r when a view asks.
 func (sv *Server) newReq(r *http.Request) *shared.Req {
-	return &shared.Req{User: userOf(r), Sharing: sharingOn(r), Ctx: r.Context(), Asked: &wiki.RequestFacts{Host: r.Host, Path: r.URL.Path, SignIn: loginHref(r), HTTPS: isHTTPS(r),
+	return &shared.Req{User: userOf(r), Sharing: sharingOn(r), Ctx: r.Context(), Asked: &wiki.RequestFacts{Host: r.Host, Path: r.URL.Path, SignIn: loginHref(r), HTTPS: isHTTPS(r), Posted: r.Method == http.MethodPost,
 		SignedIn: func() bool { return sv.isSignedIn(r) },
 		Cookie: func(name string) (string, bool) {
 			c, err := r.Cookie(hostCookieName(r, name))

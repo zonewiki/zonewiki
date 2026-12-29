@@ -645,7 +645,7 @@ Shared, pages and tasks run single tests on SQLite instead (`TestOnSQLite…`, a
 | `test_search.py` | navigation.md, search.md | The search modal (its filters, a long file name), Notes filter, the semantic mode indicator |
 | `test_html_files.py` | security.md, rendering.md | An uploaded HTML file on a page: scaled, its view, both editors; what its scripts reach (nothing), in Chromium, Firefox and WebKit |
 | `test_security.py` | security.md | What only a browser shows: CSP, `srcdoc`, `ping`, framing, ids as text |
-| `test_sharing.py` | navigation.md | Sharing mode |
+| `test_sharing.py` | navigation.md | Sharing mode, and the browser's other tabs that follow it |
 | `test_shortcuts.py` | navigation.md | The shortcuts dialog: fits a desktop screen, scrolls inside a phone's, names every key the code answers |
 | `test_spaces.py` | users.md | Settings › Spaces: making a space, its members (with the question) and title, leaving, removing it with its pages deleted or moved, an admin outside it |
 | `test_surface_markdown.py` | editor.md | The markdown surface: each member of the editor surface on a textarea of its own (undo, input events, focus, Make task's selection) |

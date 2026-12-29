@@ -281,7 +281,12 @@ So do your tasks, also those of private lists; only the **Inbox** leaves the row
 Press `S` (Shift+s) to turn it on.
 A thin amber bar then runs across the top, with an amber **Sharing** button at the top right.
 Click it, or press `S` again, to turn it off; until then it stays on, also after a reload.
-Other browser tabs that are already open don't change until you reload them: reload or close them before you share your screen, or a page not for sharing can still be read there.
+Other Zonewiki tabs open in the same browser follow by themselves: they reload in Sharing mode.
+A tab where something could be lost (text not saved yet, an open dialog, a form filled in) waits with that until it is saved or closed.
+Until then it has the amber bar, without the **Sharing** button, and hides what is around the page, but its own page can still be read, also one not for sharing.
+So save and close what is open before you share your screen; an editor reloads once its text is saved and you are in another window or tab.
+Close a file you opened in a tab of its own too: it doesn't follow.
+Turning Sharing mode off changes only the tab you're in; reload the others.
 Phones have no switch for it.
 
 ### Pages not for sharing

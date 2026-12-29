@@ -869,6 +869,12 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     return !holds(lastSaved);
   }
 
+  // Whether a reload now could lose something of the text: more than
+  // unconfirmed says, as no one is asked. Also a save that failed and may have
+  // been written, though the text is the one before it again; a copy not
+  // replayed yet; and leaving, whose answer goes on to another page.
+  const mayLose = () => formSubmitting || posting || !!lost.length || !!toReplay.length || !holds(lastSaved);
+
   // The banner's three choices. Reload theirs: yours first into the
   // page's history (set_aside), then the page as it is now. A refusal
   // keeps the banner, with the refusal's words.
@@ -1024,6 +1030,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     // Whether the editor holds what was saved last.
     saved: () => holds(lastSaved),
     unconfirmed,
+    mayLose,
     unresolved,
     // A key typed (any change of the text): the dot on, the save
     // SAVE_AFTER after the last change.

@@ -32,6 +32,7 @@
 // no DOM; the wiring at the end runs on every page (zonewiki.js).
 
 import { sendWrite } from './pagewrite.js';
+import { asksToLeave, askBefore } from './unsaved.js';
 
 export const COPY_PREFIX = 'zone-copy|';
 export const COPY_DAYS = 30;
@@ -311,6 +312,7 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
   // which gives the button its own text again. Null: none.
   let signingOut = null;
   const stay = () => { signingOut?.putBack(); signingOut = null; };
+  askBefore('sign out', () => !!signingOut);
   window.addEventListener('pageshow', e => {
     if (!e.persisted) return;
     signedOutHere = false;
@@ -321,11 +323,9 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
     for (const [name, value] of pairs) body.append(name, value);
     return sendWrite(`/api/save/${slug}`, { body, signal });
   };
-  // Whether something here isn't saved, so that the browser would ask before
-  // leaving: found out by the event it would send. Asked here instead,
-  // before anything is removed: the browser asks after the submit, and
-  // doesn't say that the user stayed.
-  const unsaved = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  // Whether something isn't saved (asksToLeave) is asked here, before anything
+  // is removed: the browser asks after the submit, and doesn't say that the
+  // user stayed.
   const stays = () => !window.confirm('Sign out and leave this page? Something on it isn’t saved yet and may be lost.');
   // The same at a press after the submit, whose post may be under way.
   const staysAfterPost = () => !window.confirm('Signing out had already begun and may have gone through. Something on this page isn’t saved yet and may be lost if you go on. Sign out?');
@@ -356,7 +356,7 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
     if (e.defaultPrevented || form.getAttribute?.('action') !== '/logout') return;
     leaving = false;   // a leaving that sent no beforeunload (iOS), the page shown again since
     if (signingOut) { e.preventDefault(); signingOut.finish(); return; }
-    const asked = unsaved();
+    const asked = asksToLeave();
     if (asked && stays()) { e.preventDefault(); return; }
     const waiting = pageCopies();
     if (!waiting?.mine().length) { signOff(); return; }
@@ -377,10 +377,10 @@ if (typeof document !== 'undefined' && document.body && document.body.dataset.vi
       // so its answer can't take the page away from one who stays.
       finish() {
         if (signingOut !== mine) return;
-        if (done && unsaved()) {
+        if (done && asksToLeave()) {
           window.stop();
           if (staysAfterPost()) { stay(); return; }
-        } else if (!done && !asked && unsaved() && stays()) { stay(); return; }
+        } else if (!done && !asked && asksToLeave() && stays()) { stay(); return; }
         done = true;
         signOff();
         HTMLFormElement.prototype.submit.call(form);

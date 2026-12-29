@@ -395,7 +395,8 @@ html.sharing :is(
   .breadcrumb-right,                             /* backlinks chip */
   .page-foot, .rail-links .backlinks,            /* backlinks, linked tasks, related, links to */
   .section-tasks,                                /* a section's linked tasks */
-  .module-counts, #uncommitted-badge             /* status counts */
+  .module-counts, #uncommitted-badge,            /* status counts */
+  .top-updates, .task-news, .task-new            /* what others did: left out by the server, but in a tab that followed without a reload (js/followsharing.js) */
 ) { display: none !important; }
 
 /* The Tasks links' counts (module_counts in templates/partials/modules.html,

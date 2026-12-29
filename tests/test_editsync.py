@@ -29,12 +29,13 @@ SYNC_MJS.write_text(SYNC.read_text(encoding="utf-8").replace("'./linediff.js'", 
                     encoding="utf-8")
 (SYNC_MJS.parent / "linediff.mjs").write_text((SYNC.parent / "linediff.js").read_text(encoding="utf-8"),
                                               encoding="utf-8")
-# The copies of unsaved text (editcopy.js, its one import pagewrite.js, which
-# is import-free), and the fake storage they are kept in here
+# The copies of unsaved text (editcopy.js, its imports pagewrite.js, which is
+# import-free, and unsaved.js, which takes pagewrite.js too), and the fake storage they are kept in here
 # (tests/sim/fakes.mjs).
 COPY_MJS = SYNC_MJS.parent / "editcopy.mjs"
-COPY_MJS.write_text((SYNC.parent / "editcopy.js").read_text(encoding="utf-8").replace("'./pagewrite.js'", "'./pagewrite.mjs'"),
-                    encoding="utf-8")
+for name in ("editcopy", "unsaved"):
+    (SYNC_MJS.parent / f"{name}.mjs").write_text((SYNC.parent / f"{name}.js").read_text(encoding="utf-8")
+        .replace("'./pagewrite.js'", "'./pagewrite.mjs'").replace("'./unsaved.js'", "'./unsaved.mjs'"), encoding="utf-8")
 (SYNC_MJS.parent / "pagewrite.mjs").write_text((SYNC.parent / "pagewrite.js").read_text(encoding="utf-8"),
                                                encoding="utf-8")
 FAKES_MJS = Path(__file__).resolve().parent / "sim" / "fakes.mjs"

@@ -121,6 +121,9 @@ async function printPage() {
       form.submit();
     });
     document.getElementById('page-promote-cancel').addEventListener('click', () => promote.close());
+    // Turned on in another tab (js/followsharing.js): the pages to choose from
+    // may be ones not for sharing; a name can be typed all the same.
+    document.addEventListener('zone:sharing', () => document.getElementById('wiki-pages')?.replaceChildren());
     closeOnBackdropClick(promote);
     reopenWithError(promote, openPromote, 'promote_to', 'promote_link');
   }

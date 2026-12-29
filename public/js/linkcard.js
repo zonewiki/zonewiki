@@ -275,3 +275,4 @@ window.addEventListener('scroll', () => {
 window.addEventListener('resize', stop);
 window.addEventListener('pagehide', stop);
 document.addEventListener('visibilitychange', stop);
+document.addEventListener('zone:sharing', stop);   // turned on in another tab (js/followsharing.js)

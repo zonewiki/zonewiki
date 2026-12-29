@@ -19,14 +19,20 @@ let wikiPages = null;   // page slugs, fetched once when first needed
 
 const fields = [];      // the update() of every field with completion
 
+let asked = 0;          // the page list asked for before a zone:sharing is dropped
+let failed = false;     // it didn't come (a reload stopped by js/followsharing.js stops it too): asked for again when next needed
+
 export function loadWikiPages() {
-  if (wikiPages) return;
+  if (wikiPages && !failed) return;
   wikiPages = [];
+  failed = false;
+  const mine = asked;
   fetch('/api/pages').then(r => r.json()).then(p => {
+    if (mine !== asked) return;
     wikiPages = p;
     // `[[` typed before the list arrived: offer it now.
     fields.forEach(update => update(true));
-  }).catch(() => {});
+  }, () => { if (mine === asked) failed = true; }).catch(() => {});
 }
 
 // Whether rel is one of the wiki's pages, as the list has them (none before
@@ -103,6 +109,18 @@ export function mentionMatches(slug, query, onLoad) {
   const q = query.toLowerCase();
   return [...m.names.filter(n => n.startsWith(q)), ...m.names.filter(n => !n.startsWith(q) && n.includes(q))]
     .slice(0, 8).map(n => ({ value: n, label: '@' + n }));
+}
+
+// Sharing mode turned on in another tab, this page kept (js/followsharing.js):
+// the list may name pages not for sharing, so it is asked for again.
+if (typeof document !== 'undefined') {
+  document.addEventListener('zone:sharing', () => {
+    asked++;
+    if (!wikiPages) return;
+    wikiPages = null;
+    loadWikiPages();
+    fields.forEach(update => update(true));   // an open list closes, till they have come
+  });
 }
 
 // Emoji for `:name` completion: GitHub's gemoji table (vendored, MIT),
@@ -222,6 +240,7 @@ function newPageRels(q, found, where) {
 // The pages offered that match q, the current space's first (its folder:
 // privateFolder), at most eight.
 export function pageMatches(q, where) {
+  if (failed) loadWikiPages();
   const folder = privateFolder(where), mine = p => !!folder && p.startsWith(folder + '/');
   const found = offered(where).filter(p => p.includes(q.toLowerCase()));
   return [...found.filter(mine), ...found.filter(p => !mine(p))].slice(0, 8);
