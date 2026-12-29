@@ -115,7 +115,7 @@ func (sps *Spaces) endedSpaces(rq *shared.Req) []SpaceShown {
 }
 
 // adminsSpaces: every space there is a file of that is ended, or every
-// other one (the main one first), as the Spaces page shows them to rq's
+// other one (the main one first), one whose file can't be read or looked at too, as the Spaces page shows them to rq's
 // user, an admin: those their connection reaches (AdminAt), and an ended
 // space is in no connection's limit; nil for anyone else.
 func (sps *Spaces) adminsSpaces(rq *shared.Req, ended bool) []SpaceShown {
@@ -125,7 +125,10 @@ func (sps *Spaces) adminsSpaces(rq *shared.Req, ended bool) []SpaceShown {
 	}
 	var out []SpaceShown
 	pages, named := sps.spacePages(rq), entryNames(sps.Settings())
-	for _, name := range append([]string{place.MainSpaceFile}, sps.SpaceNames()...) {
+	unread, _ := sps.Settings().Spaces().MadeUnread()
+	made := slices.Concat(sps.SpaceNames(), unread)
+	slices.Sort(made)
+	for _, name := range append([]string{place.MainSpaceFile}, slices.Compact(made)...) {
 		if p, _ := managedPlace(name); !sps.AdminAt(user, p) {
 			continue
 		}
@@ -201,7 +204,7 @@ func listedOwners(s *people.Settings, sp people.Space) []string {
 // with pages its count of pages (spacePages) and named the names an entry
 // may name (entryNames), both worked out once for all the rows.
 func (sps *Spaces) spaceShown(user access.Asker, name string, pages pageCounts, named map[string]bool) (SpaceShown, bool) {
-	sp, ok := sps.spaceOf(name)
+	sp, ok := sps.spaceOrUnseen(name)
 	p, placed := managedPlace(name)
 	if !ok || !placed {
 		return SpaceShown{}, false
@@ -227,6 +230,16 @@ func (sps *Spaces) spaceShown(user access.Asker, name string, pages pageCounts, 
 	return v, true
 }
 
+// spaceOrUnseen: spaceOf, and a space whose file can't be looked at or is
+// none (SpaceFileUnseen) as one whose file can't be read (Broken).
+func (sps *Spaces) spaceOrUnseen(name string) (people.Space, bool) {
+	sp, ok := sps.spaceOf(name)
+	if why := sps.Settings().Spaces().SpaceFileUnseen(name); !ok && why != "" {
+		return people.Space{Name: name, Title: people.DefaultTitle(name), Broken: why}, true
+	}
+	return sp, ok
+}
+
 // pageCounts: how many pages each space holds, by its name (spacePages).
 type pageCounts struct {
 	of map[string]int
@@ -248,7 +261,8 @@ func (c pageCounts) said(name string) said {
 // space's folder (dev), the main space
 // (main) the pages of the main space's place; from rq's list of the pages
 // (PagesApart), walked once for the request: a space that couldn't be
-// listed has no count, and takes no other's away.
+// listed has no count, and takes no other's away; nor has a made space
+// whose file can't be looked at (SpaceFileUnseen), whose store isn't listed.
 func (sps *Spaces) spacePages(rq *shared.Req) pageCounts {
 	out := map[string]int{}
 	files, unlisted, err := rq.PagesApart(sps.Content.Shared)
@@ -266,6 +280,8 @@ func (sps *Spaces) spacePages(rq *shared.Req) pageCounts {
 		folder := place.SpaceFolder(name)
 		if name == place.MainSpaceFile {
 			folder = place.MainFolder()
+		} else if sps.Settings().Spaces().SpaceFileUnseen(name) != "" {
+			return true
 		}
 		return err != nil || unlisted.Failed(folder)
 	}}
@@ -273,13 +289,14 @@ func (sps *Spaces) spacePages(rq *shared.Req) pageCounts {
 
 // FoldersNoSpace: the folders in spaces/ that are no space, for an admin:
 // what lies there outside the users' folders that no space's file is of
-// (StraySpaces, less the folders of spaces whose list takes in no one);
+// (StraySpaces, less the folders of spaces whose list takes in no one or
+// whose file can't be read);
 // a spaces/ that can't be listed the error, with what was read.
 func (sps *Spaces) FoldersNoSpace() ([]string, error) {
 	stray, err := sps.StraySpaces()
 	var out []string
 	for _, f := range stray {
-		if _, ok := sps.Space(path.Base(f)); !ok {
+		if _, ok := sps.Space(path.Base(f)); !ok && sps.Settings().Spaces().SpaceFileUnseen(path.Base(f)) == "" {
 			out = append(out, f)
 		}
 	}
@@ -289,17 +306,23 @@ func (sps *Spaces) FoldersNoSpace() ([]string, error) {
 // SpacesStartLines: the start's warnings of what lies in spaces/ that no
 // one sees: the folders there with no space's file (no list is guessed
 // for them from a name: an admin says who is in each), what else lies
-// there that no space's list takes anyone into, a spaces/ that can't be
+// there that no space's list takes anyone into, or whose space's file can't
+// be read (said so: what it lists isn't known), a spaces/ that can't be
 // listed, and, in a named wiki (one with users: StartKind starts no
 // format 2 without), a main space with no file, which leaves everything
-// outside spaces/ no one's. A wiki not named yet has no main file before
+// outside spaces/ no one's; one whose file can't be read (mainUnread) is said
+// so, never to be written anew: it may let in fewer. A wiki not named yet has no main file before
 // the naming writes it, and what lies in spaces/ is listed: no one sees it
 // after the naming either, but a user's folder (StrayPrivate). A wiki that
 // came to spaces/ before the upgrade wrote the spaces' files (a
 // development build's) is not mended: these lines name what it lacks.
 func (sps *Spaces) SpacesStartLines() []string {
 	var lines []string
-	if _, ok := sps.MainSpace(); !ok && sps.Settings().Users != nil {
+	named := sps.Settings().Users != nil
+	if why := mainUnread(sps.Settings()); named && why != "" {
+		lines = append(lines, fmt.Sprintf("%s can't be read (%s): the main space, everything outside the spaces' folders, is no one's until it can",
+			people.SpaceFileName(place.MainSpaceFile), why))
+	} else if _, ok := sps.MainSpace(); named && !ok {
 		lines = append(lines, fmt.Sprintf("%s isn't there: the main space, everything outside the spaces' folders, is no one's, and no one "+
 			"sees it. Write it as a new wiki gets it (members = %s), or with the entries it should have", people.SpaceFileName(place.MainSpaceFile),
 			strings.Join(access.EntryWords(people.MainFirstList()), ", ")))
@@ -316,7 +339,13 @@ func (sps *Spaces) SpacesStartLines() []string {
 			"that command again; where Zonewiki made its repository, or there is no folder to move, as in a database, write %s by hand)", strings.Join(noSpace, ", "), people.SpaceFileName("<name>"), people.SpaceFileName("NAME")))
 	}
 	for _, p := range stray {
-		if !slices.Contains(noSpace, p) {
+		if slices.Contains(noSpace, p) {
+			continue
+		}
+		// An emptied file may be mended by a list (mendedByList).
+		if sp, _ := sps.spaceOrUnseen(path.Base(p)); sp.Broken != "" && sp.Broken != people.MsgSpaceFileEmpty {
+			lines = append(lines, fmt.Sprintf("%s: its space's file can't be read (%s), so no one sees it until it can", p, sp.Broken))
+		} else {
 			lines = append(lines, fmt.Sprintf("%s: its space's member list takes in no one, so no one sees it: an admin says who is in it on "+
 				"Spaces (zonewiki space members NAME +ENTRY)", p))
 		}

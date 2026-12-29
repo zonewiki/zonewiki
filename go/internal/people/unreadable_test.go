@@ -70,6 +70,9 @@ func TestSpaceBookUnreadableNamesEachFile(t *testing.T) {
 	if nowhere := func(place.Place) bool { return false }; !away.LeavesOut("alice", nowhere) || !none.LeavesOut("alice", nowhere) {
 		t.Error("a spaces' folder that can't be listed, or no book: LeavesOut says every place is told")
 	}
+	if why := none.SpaceFileUnseen("dev"); why != "" {
+		t.Errorf("no book: SpaceFileUnseen %q", why)
+	}
 	if got := none.Unreadable(); got != nil {
 		t.Errorf("no book: Unreadable %q, want none", got)
 	}

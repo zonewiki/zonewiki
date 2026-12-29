@@ -171,6 +171,11 @@ func TestAMadeSpacesFileThatIsALinkIsUnread(t *testing.T) {
 	if got, all := b.MadeUnread(); all || !slices.Equal(got, []string{"dev", "ops"}) {
 		t.Errorf("MadeUnread %q, %v", got, all)
 	}
+	for name, unseen := range map[string]bool{"dev": true, "ops": true, "main": true, "lab": false} {
+		if why := b.SpaceFileUnseen(name); (why != "") != unseen || was.SpaceFileUnseen(name) != "" {
+			t.Errorf("SpaceFileUnseen(%s) %q, before %q", name, why, was.SpaceFileUnseen(name))
+		}
+	}
 	s := (&Settings{}).WithSpaceBook(b)
 	if b.Space("dev") != nil || b.MainKept() != nil || !s.Names("dev") || !s.Names("ops") || s.Names("lab") {
 		t.Errorf("dev %+v, main %+v; named: dev %v, ops %v, lab %v", b.Space("dev"), b.MainKept(), s.Names("dev"), s.Names("ops"), s.Names("lab"))

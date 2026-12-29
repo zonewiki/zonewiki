@@ -66,6 +66,7 @@ type spacesView struct {
 	MayMake        bool         // the form that makes a space
 	MayMakePrivate bool         // the form's Only me (MayMakePrivateSpace)
 	Private        []privateRow // the user's private spaces, Only you
+	Untold         bool         // some of the user's spaces may be missing here (SpacesUntold)
 	// The private spaces under Closed: the user's own, and to an admin the
 	// other users', by their name and owner alone (ClosedPrivate).
 	User        string
@@ -191,11 +192,21 @@ func privateDone(done, name, title string) string {
 	return ""
 }
 
-// showSpaces renders /spaces, with what was done, refused or asked.
+// showSpaces renders /spaces, with what was done, refused or asked: made of
+// one set of settings (UnderOneSet), so that spaces missing for a failed read
+// are said to be by the page that lacks them, and by no other.
 func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int, done, refused string, ask *spaceAsk) {
-	user, rq := userOf(r), sv.newReq(r)
+	rq := sv.newReq(r)
+	var v *spacesView
+	sv.wk.Access.UnderOneSet(rq.User, func(*wiki.Settings) { v = sv.spacesShown(rq, r, done, refused, ask) })
+	sv.page(w, rq, status, "spaces.html", "Spaces", shell{settings: "spaces"}, v)
+}
+
+// spacesShown: what /spaces shows rq's user, for showSpaces.
+func (sv *Server) spacesShown(rq *shared.Req, r *http.Request, done, refused string, ask *spaceAsk) *spacesView {
+	user := rq.User
 	admin := sv.wk.Store.Settings().IsAdmin(user.Name)
-	v := &spacesView{BreadcrumbHTML: sv.breadcrumb(rq, []access.Crumb{{Label: "Spaces", Href: ""}}, "/spaces", true, "Spaces", ""),
+	v := &spacesView{Untold: sv.wk.Access.SpacesUntold(user), BreadcrumbHTML: sv.breadcrumb(rq, []access.Crumb{{Label: "Spaces", Href: ""}}, "/spaces", true, "Spaces", ""),
 		MayMake: sv.wk.Spaces.MayMakeSpace(user), Names: sv.wk.Spaces.MemberChoices(rq), Admin: admin, Listed: sv.wk.Spaces.ListedSpaces(rq, r.URL.Query().Get("asked")), Listing: sv.wk.Spaces.ListingOn(), Done: done, Error: refused, Ask: ask,
 		NewName: r.PostFormValue("name"), NewTitle: r.PostFormValue("title"), NewMembers: r.PostFormValue("members")}
 	v.MayMakePrivate, v.Private, v.NewOnlyMe = sv.privateShown(rq, r, v.MayMake)
@@ -232,7 +243,7 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	v.Spaces = slices.DeleteFunc(v.Spaces, func(s spaceRow) bool { return s.Archived })
 	v.Deletes = sv.closedDeletes(rq, v)
 	v.Twins = sharedTitles(v)
-	sv.page(w, rq, status, "spaces.html", "Spaces", shell{settings: "spaces"}, v)
+	return v
 }
 
 // sharedTitles: the titles that more than one of the spaces v shows by

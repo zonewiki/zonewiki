@@ -278,8 +278,8 @@ func TestUserAddAfterLostSettingsSaysTheMainSpaceIsNoOnes(t *testing.T) {
 	}
 	var out bytes.Buffer
 	(&userCommand{f: settingsfile.Empty(), stdout: &out}).sayLostWiki(wk, 0)
-	if said := out.String(); !strings.Contains(said, people.SpaceFileName(place.MainSpaceFile)+" can't be looked at (") || strings.Contains(said, " lets no user in: ") {
-		t.Errorf("a file that can't be looked at: %q", said)
+	if said := out.String(); !strings.Contains(said, people.SpaceFileName(place.MainSpaceFile)+" can't be read (") || strings.Contains(said, " lets no user in: ") {
+		t.Errorf("a file that can't be read: %q", said)
 	}
 }
 

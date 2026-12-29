@@ -152,6 +152,7 @@ An admin is not a superuser:
 A **space** is a folder `<name>/` with a member list: whoever is on it sees everything in it (pages, files, lists and history), and no one else does.
 **Settings › Spaces** lists the spaces you are in, each with how many people are in it and your role.
 To see who they are, click **Manage…** beside a space you own, or the number of people in any other.
+If the page says that the spaces couldn't all be read, some of yours may be missing for a moment: nothing is lost, so load it again a little later, and tell whoever runs Zonewiki if it stays.
 
 ### Making a space
 

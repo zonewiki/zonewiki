@@ -209,7 +209,7 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 		"internal/people/spacefile.go ParseSpace":               1, // read from the file
 		"internal/spaces/spacetransfer.go ImportedSpaceFile":    1, // an imported file, written again
 		"internal/people/membership.go ListOf":                  1, // the list, every entry read alone
-		"internal/web/spacesweb.go Server.showSpaces":           2, // the Spaces page: under Archived, not among the others
+		"internal/web/spacesweb.go Server.spacesShown":          2, // the Spaces page: under Archived, not among the others
 		"internal/access/membership.go archivedTo":              1, // a refusal's words
 		"internal/access/membership.go MenuSpaces":              1, // out of the Spaces menu
 		"internal/access/membership.go Archived":                1, // the flag for OffersMineUnassigned

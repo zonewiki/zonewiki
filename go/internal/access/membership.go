@@ -615,20 +615,28 @@ func (ac *Access) taskPlaces(user Asker) (owners []Owner, untold bool) {
 	for _, p := range ac.spacePlacesIn(s, user, false) {
 		owners = append(owners, taskmodel.SpaceOwner(p.Name))
 	}
-	return owners, ac.leavesOut(user)
+	return owners, ac.leavesOut(user, anyPlace)
 }
 
-// leavesOut: a place of user's may be missing from what the settings they
-// are asked under say is theirs, as a file that would say so can't be read
-// (LeavesOut): taskPlaces' untold, and PlacesTold's.
-func (ac *Access) leavesOut(user Asker) bool {
+// anyPlace: leavesOut's of, for a place of any kind.
+func anyPlace(place.Place) bool { return true }
+
+// notMade: leavesOut's of, for every place but a made space's (SpacesUntold).
+func notMade(p place.Place) bool { return p.Kind != place.OfSpace }
+
+// leavesOut: a place of user's, of those of says yes to, may be missing
+// from what the settings they are asked under say is theirs, as a file that
+// would say so can't be read (LeavesOut): taskPlaces' untold, and PlacesTold's and SpacesUntold's.
+func (ac *Access) leavesOut(user Asker, of func(place.Place) bool) bool {
 	s := ac.SettingsUnder(user)
 	user.Under = s
 	return !accountLost(s, user) && s.Spaces().LeavesOut(user.Name, func(p place.Place) bool {
-		switch p.Kind {
-		case place.OfUser:
+		switch {
+		case !of(p):
+			return false
+		case p.Kind == place.OfUser:
 			return ac.givenPrivate(user)
-		case place.OfSpace:
+		case p.Kind == place.OfSpace:
 			return limitReaches(p, user) && ac.hasAccount(user)
 		}
 		return limitReaches(p, user)
@@ -911,11 +919,18 @@ func (ac *Access) HasPrivate(user Asker) bool {
 // at start: the folder of a made space whose list takes in no one (no file
 // of it, one that can't be read, a group nobody is in), listed or not
 // (strayEntries; main and ~ are no made space's, and a user's folder of no
-// user is StrayPrivate's). A top that can't be listed is the error.
+// user is StrayPrivate's). A top that can't be listed is the error, and so
+// are the spaces' files that can't be: then none, as no folder's file can be
+// told.
 // Open to the doors: folders no one sees, for an admin to be warned of.
 //
 //zone:door
 func (ac *Access) StraySpaces() ([]string, error) {
+	if b := ac.Settings().Spaces(); b != nil {
+		if _, all := b.MadeUnread(); all {
+			return nil, errSpacesUnread
+		}
+	}
 	entries, err := ac.strayEntries("")
 	var stray []string
 	for _, e := range entries {

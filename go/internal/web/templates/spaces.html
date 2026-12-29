@@ -19,6 +19,9 @@
     .Names, js/rolepick.js; docs/spec/users.md, Making and managing a space,
     A space closed). A space's name links to its pages only for who is in
     it, and stands beside a title that another one here has too (.Twins).
+    Where some of the user's spaces may be missing, as their files couldn't
+    be read, a line says so (.Untold), naming
+    none, and "You are in no space." isn't said.
     What is explained once is behind a "?" (partials/help_tip.html). */ -}}
 {{define "space_sum"}}{{$s := .S}}
   {{- if not $s.Broken}}<span class="space-count">{{if $s.Alone}}only you so far{{else if eq (len $s.People) 0}}nobody{{else if eq (len $s.People) 1}}1 person{{else}}{{len $s.People}} people{{end}}</span>{{end}}
@@ -188,11 +191,14 @@
 </form>
 {{- end}}
 <p class="users-help">Whoever is in a space sees everything in it.</p>
+{{- if .Untold}}
+<p class="users-help" role="alert">The spaces couldn't all be read just now, so some may be missing here.</p>
+{{- end}}
 {{- if .Spaces}}
 <ul class="groups-list spaces-list">
   {{- range .Spaces}}{{template "space" (dict "S" . "Admin" $.Admin "Listing" $.Listing "Twin" (index $.Twins .Title))}}{{end}}
 </ul>
-{{- else}}
+{{- else if not .Untold}}
 <p class="groups-none">You are in no space.</p>
 {{- end}}
 {{- with .Private}}

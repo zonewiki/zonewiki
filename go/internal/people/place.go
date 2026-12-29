@@ -64,6 +64,16 @@ func (b *spaceBook) MadeUnread() (names []string, all bool) {
 	return names, false
 }
 
+// SpaceFileUnseen: why the file of the made space name, or of the main space
+// (its file's name), can't be read where it can't be looked at or is none (a
+// link, a folder), so that the book keeps no space of it; "" otherwise.
+func (b *spaceBook) SpaceFileUnseen(name string) string {
+	if b == nil {
+		return ""
+	}
+	return b.unread.spaces[name]
+}
+
 // LeavesOut: a place of user's may be missing from what the book says is
 // theirs, as a file that would say so can't be read: the spaces' folder
 // can't be listed, or there is no book; or, of the places reaches lets

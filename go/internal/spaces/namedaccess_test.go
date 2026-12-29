@@ -273,8 +273,9 @@ func TestNamedAccessHostsLinkThatCantBeEnded(t *testing.T) {
 }
 
 // The main space is no one's where its file as it is now takes in none of
-// the settings' users: not there, unread, or naming others alone; a look
-// at it that fails is said, not taken for a file there.
+// the settings' users: not there, empty, or naming others alone; one that
+// can't be read is said so, not taken for one that lets no one in or isn't
+// there.
 func TestNamedAccessMainSpaceNoOnes(t *testing.T) {
 	t.Parallel()
 	for file, want := range map[string][2]bool{
@@ -289,11 +290,21 @@ func TestNamedAccessMainSpaceNoOnes(t *testing.T) {
 			t.Errorf("%q: no one's %v, there %v, %v; want %v", file, noOnes, there, err, want)
 		}
 	}
-	wk := spacesNamingWiki(t, store.ReposFormat, true)
-	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir), nil, 0o600); err != nil { // a file in the folder's place
-		t.Fatal(err)
-	}
-	if noOnes, _, err := wk.MainSpaceNoOnes(naming4Alice("")); !noOnes || err == nil {
-		t.Errorf("a file that can't be looked at: no one's %v, %v; want an error", noOnes, err)
+	for what, lay := range map[string]func(wk *spacesTestWiki) error{
+		"a file in the folder's place": func(wk *spacesTestWiki) error { return os.WriteFile(wk.StatePath(people.SpaceFilesDir), nil, 0o600) },
+		"the folder a link to nowhere": func(wk *spacesTestWiki) error { return os.Symlink("nowhere", wk.StatePath(people.SpaceFilesDir)) },
+		"a link": func(wk *spacesTestWiki) error {
+			spacesWriteSpace(t, wk, "dev", "members = bob:owns\n") // makes the folder
+			return os.Symlink("dev", wk.StatePath(people.SpaceFilesDir, "main"))
+		},
+		"garbled": func(wk *spacesTestWiki) error { spacesWriteSpace(t, wk, "main", "nonsense = 1\n"); return nil },
+	} {
+		wk := spacesNamingWiki(t, store.ReposFormat, true)
+		if err := lay(wk); err != nil {
+			t.Fatal(err)
+		}
+		if noOnes, _, err := wk.MainSpaceNoOnes(naming4Alice("")); !noOnes || err == nil {
+			t.Errorf("%s: no one's %v, %v; want an error", what, noOnes, err)
+		}
 	}
 }

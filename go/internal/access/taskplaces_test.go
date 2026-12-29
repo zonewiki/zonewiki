@@ -74,7 +74,8 @@ func TestWhoseTasksAnAskerHas(t *testing.T) {
 // Whose tasks an asker has while a space's file can't be read, or a space
 // has ended: the places that are left, in the same order, and untold where
 // one of theirs may be missing for a file that can't be read, never for a
-// place that couldn't be theirs or is known to be no one's.
+// place that couldn't be theirs or is known to be no one's. SpacesUntold,
+// which is said on a page, is the same but of a made space's file, never told.
 func TestWhoseTasksAnAskerHasBesideABrokenPlace(t *testing.T) {
 	t.Parallel()
 	alice, dev := AsUser("alice"), SpacePlace("dev")
@@ -152,6 +153,10 @@ func TestWhoseTasksAnAskerHasBesideABrokenPlace(t *testing.T) {
 			}
 			if err := ac.PlacesTold(c.user); (err != nil) != c.untold && c.user.Name != store.Visitor { // a visitor has pages, no tasks
 				t.Errorf("PlacesTold: %v, want an error %v", err, c.untold)
+			}
+			madeFile := strings.Contains(c.name, "made space's file")
+			if got := ac.SpacesUntold(c.user); got != (c.untold && !madeFile) && c.user.Name != store.Visitor {
+				t.Errorf("SpacesUntold: %v", got)
 			}
 			before.Under = healthy
 			if got, untold := ac.taskPlaces(before); untold || !slices.Equal(got, owners) {

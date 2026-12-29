@@ -970,6 +970,13 @@ members = @family:writes, bob:reads, anna:owns
 A personal space needs no file: it is there with its user, and a file gives it a title at most (The personal space's file, below).
 A private space's file is `.zone/spaces/~<user>/<name>`, beside the made spaces' (A private space's file, below).
 The main space's file is written when the wiki is made, and when it is named; **a main space whose file is missing or can't be read is no one's**, like any other, and never falls back to everyone.
+Where the folder `.zone/spaces` can't be listed, every made space and the main one is no one's until it can; where a user's `.zone/spaces/~<user>` can't be, that user's private spaces but the personal one are.
+**Spaces** then says "The spaces couldn't all be read just now, so some may be missing here.", in the first case to everyone, in the second to that user alone; no other page says it (`SpacesUntold` in `go/internal/access/seenpages.go`, `TestSpacesSaysThatSomeMayBeMissing`).
+It says so too where one file can't be read (garbled, a link, one that can't be looked at): the main space's to everyone, as everyone knows there is one, and a private space's to its user alone, as its path says whose it is.
+A made space's is told only to an admin, by its row under Other spaces, "its file can't be read" and why, which the main space's has there as well: who is in it isn't known, so to anyone else, its members too, the space isn't there, without a word.
+Where the file is a link or can't be looked at, a made space's row says no count of pages, as they aren't listed.
+The start's log says of such a file, a made space's or the main one's, that it can't be read and why (`SpacesStartLines`): never that it isn't there or lets no one in, nor to write the main space's anew, which would open a closed one to everyone.
+While `.zone/spaces` can't be listed, no folder is called one of no space ("No space:" on **Spaces**, "Seen by no one" on **Groups**).
 A change to one space writes that file alone, so two owners' changes to two spaces never meet, and Zonewiki takes it up without reading the other settings again.
 A space is made file first, then its folder; a folder's move into it comes last, so a stop in between leaves a space without pages, never pages without their space.
 Every change is a line of `.zone/spaces.log`: when, who, which space, the entries added, taken out and changed; where the log can't be written, a line of the server's log (a command's: of its error output), the change made and answered as made (A space's member list in `docs/spec/users.md`).

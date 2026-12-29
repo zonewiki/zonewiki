@@ -181,6 +181,9 @@ func (ac *Access) SettingsUnder(user Asker) *people.Settings {
 // both hide. answer starts from nothing each time and only reads: what
 // writes would write twice. A set is told from another by its pointer
 // (PutInEffect in package store).
+// Open to the doors: it only runs what it is given, again where it must.
+//
+//zone:door
 func (ac *Access) UnderOneSet(user Asker, answer func(s *people.Settings)) {
 	for {
 		s := ac.SettingsUnder(user)

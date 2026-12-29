@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/modetest"
@@ -185,7 +187,8 @@ func TestAReopenOfASpaceWhoseFileSaysNothingIsRefused(t *testing.T) {
 }
 
 // An admin who owned the space until its file was emptied doesn't list it:
-// the answer says why the file can't be read.
+// the answer says why the file can't be read. The start says to set its list,
+// as that mends the file, not to wait until it can be read.
 func TestAnEmptiedSpaceIsListedByNoAdmin(t *testing.T) {
 	t.Parallel()
 	wk, path := spaceGoneWiki(t, "recipes")
@@ -196,6 +199,37 @@ func TestAnEmptiedSpaceIsListedByNoAdmin(t *testing.T) {
 	}
 	if b, err := os.ReadFile(path); err != nil || len(b) > 0 {
 		t.Errorf("the file is %q, %v", b, err)
+	}
+	wk.TakeSpacesNow()
+	if lines := strings.Join(wk.SpacesStartLines(), "\n"); !strings.Contains(lines, "recipes: its space's member list takes in no one") {
+		t.Errorf("the start says %q", lines)
+	}
+}
+
+// A made space's file and the main space's that are links: an admin sees the
+// space, its file unread and its pages uncounted, and the start says of both
+// that they can't be read, never to write them anew. Nor does it where the
+// spaces' folder can't be listed.
+func TestASpaceWhoseFileIsALinkIsSaidUnread(t *testing.T) {
+	t.Parallel()
+	wk, path := spaceGoneWiki(t, "recipes")
+	dir := filepath.Dir(path)
+	mustDo(t, errors.Join(os.MkdirAll(filepath.Join(wk.Cfg.Data, "recipes"), 0o777),
+		os.Rename(path, path+".away"), os.Symlink(path+".away", path),
+		os.RemoveAll(filepath.Join(dir, "main")), os.Symlink(path+".away", filepath.Join(dir, "main"))))
+	wk.TakeSpacesNow()
+	shown := wk.EverySpace(&shared.Req{User: access.AsUser("dana")})
+	if i := slices.IndexFunc(shown, func(v SpaceShown) bool { return v.Name == "recipes" }); i < 0 || shown[i].Broken == "" || !shown[i].Uncounted {
+		t.Errorf("an admin is shown %+v", shown)
+	}
+	lines := strings.Join(wk.SpacesStartLines(), "\n")
+	if !strings.Contains(lines, "recipes: its space's file can't be read") || !strings.Contains(lines, "main can't be read") || strings.Contains(lines, "everyone:writes") {
+		t.Errorf("the start says %q", lines)
+	}
+	mustDo(t, errors.Join(os.Rename(dir, dir+".away"), os.Symlink("nowhere", dir)))
+	wk.TakeSpacesNow()
+	if lines := strings.Join(wk.SpacesStartLines(), "\n"); !strings.Contains(lines, "main can't be read") || strings.Contains(lines, "everyone:writes") {
+		t.Errorf("the folder not listed, the start says %q", lines)
 	}
 }
 

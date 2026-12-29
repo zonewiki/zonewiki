@@ -184,12 +184,24 @@ func (ac *Access) placesUnread(user Asker) error {
 	return nil
 }
 
+// SpacesUntold: some of user's spaces may be missing from any list of them,
+// for a file that can't be read, and telling them so gives nothing away: the
+// Spaces page says it. Of the spaces' folder and of the main space's file,
+// which everyone knows of, all are told; of a user's private spaces' folder
+// or file, whose path says whose they are, that user alone. Of a made
+// space's file nobody is: who is in it isn't known, and that there is one
+// is not everyone's to know (an admin has its row, EverySpace).
+// Open to the doors: it names no space, and tells of no other user's.
+//
+//zone:door
+func (ac *Access) SpacesUntold(user Asker) bool { return ac.leavesOut(user, notMade) }
+
 // PlacesTold: the error where a place of user's may be missing from those
 // they see (leavesOut): the spaces' files couldn't be listed, or the file
 // of a space that may be theirs couldn't be read. For what must reach every
 // place of theirs or none (Commit all); a list shows what is left.
 func (ac *Access) PlacesTold(user Asker) error {
-	if ac.leavesOut(user) {
+	if ac.leavesOut(user, anyPlace) {
 		return errPlaceLeftOut
 	}
 	return nil

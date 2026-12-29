@@ -105,7 +105,8 @@ func (sps *Spaces) ReadyForFirstUser(read string) (lost bool, links int, err err
 
 // MainSpaceNoOnes: whether the main space, by its file as it is now, lets
 // in none of the users the settings text names, a file that can't be read
-// too; there: it has a file, err: whether it has can't be told. For what zonewiki user add says once it
+// too; there: it has a file, err: whether it has, or what it says, can't be
+// told (mainUnread). For what zonewiki user add says once it
 // saved the first user of a wiki that lost its users' file: the save took
 // out the entry of an earlier user of that name.
 func (sps *Spaces) MainSpaceNoOnes(text string) (noOnes, there bool, err error) {
@@ -117,7 +118,25 @@ func (sps *Spaces) MainSpaceNoOnes(text string) (noOnes, there bool, err error) 
 		}
 	}
 	there, err = sps.SpaceFileThere(place.MainSpaceFile)
+	if why := mainUnread(s); err == nil && why != "" {
+		err = errors.New(why)
+	}
 	return true, there, err
+}
+
+// mainUnread: why whom the main space lets in can't be told by s, as its
+// file, or the spaces' files' folder, can't be read; "" where it is read,
+// isn't there or is empty: only then may who runs the wiki be told to
+// write it.
+func mainUnread(s *people.Settings) string {
+	b := s.Spaces()
+	if _, all := b.MadeUnread(); all {
+		return "the spaces' files couldn't be listed"
+	}
+	if k := b.MainKept(); k != nil && k.Broken != people.MsgSpaceFileEmpty {
+		return k.Broken
+	}
+	return b.SpaceFileUnseen(place.MainSpaceFile)
 }
 
 // endAccessFromBefore: every user's connection and every admin's link

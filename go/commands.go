@@ -405,7 +405,7 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 // sayLostWiki: what user add says after the first user of a named wiki
 // that lost its users' file: that the links from before ended, where there
 // were any (links), and where the main space lets no user in, as its list
-// was lost too, named only who is gone or can't be looked at
+// was lost too, named only who is gone or can't be read
 // (MainSpaceNoOnes, asked after the save): it is no one's until the
 // host writes who is in it, never opened here.
 func (c *userCommand) sayLostWiki(wk *wiki.Wiki, links int) {
@@ -423,7 +423,7 @@ func (c *userCommand) sayLostWiki(wk *wiki.Wiki, links int) {
 	why, do := "isn't there", "Write"
 	switch {
 	case err != nil:
-		why = fmt.Sprintf("can't be looked at (%v)", err)
+		why = fmt.Sprintf("can't be read (%v)", err)
 		do = "Mend that (its folder, its owner, the disk) and look into it; only where it isn't there or lets no user in, write"
 	case there:
 		why = "lets no user in"
