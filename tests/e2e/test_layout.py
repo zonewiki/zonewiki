@@ -1033,7 +1033,7 @@ def test_a_phone_keeps_the_pages_buttons_at_the_title(new_page, wiki):
 
 
 def test_tab_goes_from_the_path_to_the_pages_buttons(new_page, wiki):
-    # The count, the path, Edit, ⋯, then the page: Commit above its title, then the title's link.
+    # The count, the path, Edit, ⋯, then the page: who sees it and Commit above its title, then the title's link.
     slug = layout.own("tester", "beds/plan")
     wiki.write(slug, "# Plan\n\nText.\n")
     page = new_page(viewport={"width": 800, "height": 700})
@@ -1051,7 +1051,7 @@ def test_tab_goes_from_the_path_to_the_pages_buttons(new_page, wiki):
             style = page.evaluate("() => { const s = getComputedStyle(document.activeElement); return [s.outlineStyle, parseFloat(s.outlineWidth)]; }")
             assert style[0] != "none" and style[1] >= 1, style
     path = seen.count(".breadcrumb")
-    assert path > 0 and seen == [".breadcrumb"] * path + [".page-header-actions"] * 2 + [".page-file-row", ".page-header h1"], seen
+    assert path > 0 and seen == [".breadcrumb"] * path + [".page-header-actions"] * 2 + [".page-file-row"] * 2 + [".page-header h1"], seen
 
 
 def test_a_page_from_the_uncommitted_list_keeps_its_row(new_page, wiki):
