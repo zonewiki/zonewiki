@@ -58,6 +58,14 @@ func TestAnUnreadableSpaceFileIsBrokenWithoutThePath(t *testing.T) {
 			t.Errorf("%s: the log says %q", what, log)
 		}
 	}
+	home := filepath.Join(dir, "~alice", "home") // its words may be its title
+	if err := os.WriteFile(home, []byte("title = Attic\nQuillwort Quillwort\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if log := plaintest.StderrOf(t, func() { ReadPrivateSpace(home, "alice", "home") }); strings.Contains(log, "Quillwort") ||
+		!strings.Contains(log, ".zone/spaces/~alice/home can't be read (.zone/spaces/~alice/home line 2): ") {
+		t.Errorf("a personal space's: the log says %q", log)
+	}
 }
 
 // A file that can't be looked at keeps its space no one's, for a reason

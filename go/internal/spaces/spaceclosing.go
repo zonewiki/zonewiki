@@ -188,9 +188,11 @@ func (sps *Spaces) ClosedPrivate(rq *shared.Req) (own []people.Space, others []P
 // RemovedPrivate: the private spaces, closed or not, and the homes (Name "")
 // of users the settings no longer have, as Closed on Spaces shows them to
 // rq's user, an admin who may delete them for good (deletes); by user, the
-// home first; none to anyone else. A home is known by its folder: none is
-// told where the folders can't be listed (err), nor where the list of the
-// repositories made can't be read (deletes logs it).
+// home first; none to anyone else. A home is known by its folder, or by its
+// title's file where that is all that is left of it (HomeOwners). By its
+// folder none is told where the folders can't be listed (err), and none at
+// all where the list of the repositories made can't be read (deletes logs
+// it).
 func (sps *Spaces) RemovedPrivate(rq *shared.Req) (rows []PrivateClosed, err error) {
 	if !sps.AdminWrites(rq.User) {
 		return nil, nil
@@ -199,6 +201,9 @@ func (sps *Spaces) RemovedPrivate(rq *shared.Req) (rows []PrivateClosed, err err
 	folders, err := sps.StrayPrivate()
 	for _, folder := range folders {
 		rows = append(rows, PrivateClosed{User: path.Base(folder)})
+	}
+	for _, owner := range s.Spaces().HomeOwners() {
+		rows = append(rows, PrivateClosed{User: owner})
 	}
 	for _, owner := range s.Spaces().PrivateOwners() {
 		for _, name := range s.Spaces().PrivateKeptNames(owner) {
@@ -211,5 +216,5 @@ func (sps *Spaces) RemovedPrivate(rq *shared.Req) (rows []PrivateClosed, err err
 	slices.SortFunc(rows, func(a, b PrivateClosed) int {
 		return cmp.Or(strings.Compare(a.User, b.User), strings.Compare(a.Name, b.Name))
 	})
-	return rows, err
+	return slices.Compact(rows), err // a home with both a folder and a file, once
 }

@@ -349,9 +349,11 @@ func TestExportRefusesSpacesFilesItCantList(t *testing.T) {
 
 // A wiki of three repositories, exported and imported into a new
 // folder, has each repository at its place with the same files and the
-// same first commit, and its format file and its guard saying 4.
+// same first commit, and its format file and its guard saying 4; and the
+// title of alice's home, that alone of its file.
 func TestImportThreeRepositoriesRoundTrip(t *testing.T) {
 	data := transferSpacesWiki(t, nil)
+	transferSpacesWrite(t, data, map[string]string{people.SpaceFileName("~alice/home"): "title = Quillwort\nended = yes\n"})
 	file := transferSpacesExport(t, data)
 	to := filepath.Join(t.TempDir(), "w")
 	if err := transferSpacesImport(t, file, to); err != nil {
@@ -363,6 +365,9 @@ func TestImportThreeRepositoriesRoundTrip(t *testing.T) {
 		if first != wantFirst || files != wantFiles {
 			t.Errorf("%s: first %q files %q, want %q %q", folder, first, files, wantFirst, wantFiles)
 		}
+	}
+	if b, err := os.ReadFile(filepath.Join(to, people.SpaceFileName("~alice/home"))); err != nil || string(b) != "title = Quillwort\n" {
+		t.Errorf("the title of alice's home: %q, %v", b, err)
 	}
 	if n, err := store.ReadFormatIn(to); err != nil || n != store.ReposFormat {
 		t.Errorf("the imported wiki's format: %d %v", n, err)

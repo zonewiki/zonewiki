@@ -6,11 +6,13 @@ package spaces
 import (
 	"errors"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/people"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -28,7 +30,8 @@ func deleteRows(t *testing.T, wk *spacesTestWiki, user access.Asker) []PrivateCl
 
 // A removed user's home and private spaces, open or closed, are rows of an
 // admin's alone, by name and owner and nothing else; none while the user is
-// there, over a lesser connection, or added again.
+// there, over a lesser connection, or added again. A home of which its
+// title's file alone is left, one that can't be read too, is one, and goes.
 func TestARemovedUsersRowsAreAnAdminsOnEveryStore(t *testing.T) {
 	onDeleteStores(t, func(t *testing.T, sqlite bool) {
 		wk, _ := deleteWiki(t, sqlite, "~alice/journal")
@@ -37,6 +40,12 @@ func TestARemovedUsersRowsAreAnAdminsOnEveryStore(t *testing.T) {
 		page := "# Mine\n"
 		spacesSQLiteLand(t, wk, "alice", "~/alice/home/mine.md", &page)
 		spacesSQLiteLand(t, wk, "bob", "~/bob/home/mine.md", &page)
+		for name, text := range map[string]string{"alice": "title = Quillwort\n", "carol": "titel = Quillwort\n"} { // carol was a user, and has no store
+			path := wk.StatePath(people.SpaceFilesDir, "~"+name, "home")
+			mustDo(t, errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(text), 0o600)))
+		}
+		wk.TakeSpacesNow()
+		wk.Settings().Users["carol"] = &people.User{Name: "carol"}
 		dana := access.AsUser("dana")
 		readOnly, noPrivate := dana, dana
 		readOnly.ReadOnly, noPrivate.NoPrivate = true, true
@@ -45,8 +54,9 @@ func TestARemovedUsersRowsAreAnAdminsOnEveryStore(t *testing.T) {
 		}
 		alice := wk.Settings().Users["alice"]
 		delete(wk.Settings().Users, "alice")
+		delete(wk.Settings().Users, "carol")
 		mustDo(t, os.WriteFile(wk.ConfigPath(), []byte(homeLeftFile("bob", "dana")), 0o600))
-		want := []PrivateClosed{{"alice", ""}, {"alice", "journal"}, {"alice", "open"}}
+		want := []PrivateClosed{{"alice", ""}, {"alice", "journal"}, {"alice", "open"}, {"carol", ""}}
 		if rows := deleteRows(t, wk, dana); !slices.Equal(rows, want) {
 			t.Errorf("dana is shown %v, want %v", rows, want)
 		}
@@ -65,8 +75,14 @@ func TestARemovedUsersRowsAreAnAdminsOnEveryStore(t *testing.T) {
 		if _, err := deleteYes(t, wk, "dana", "~alice", "alice"); err != nil {
 			t.Fatal(err)
 		}
-		if rows := deleteRows(t, wk, dana); !slices.Equal(rows, want[2:]) {
-			t.Errorf("after two deletions: %v, want %v", rows, want[2:])
+		if _, err := deleteYes(t, wk, "dana", "~carol", "carol"); err != nil {
+			t.Fatal(err)
+		}
+		if there, err := wk.SpaceFileThere("~carol/home"); err != nil || there {
+			t.Errorf("carol's title is still there: %v, %v", there, err)
+		}
+		if rows := deleteRows(t, wk, dana); !slices.Equal(rows, want[2:3]) {
+			t.Errorf("after three deletions: %v, want %v", rows, want[2:3])
 		}
 		wk.Settings().Users["alice"] = alice
 		if rows := deleteRows(t, wk, dana); len(rows) > 0 || wk.DeletesSpace(dana, "~alice/open") {

@@ -22,6 +22,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/access"
@@ -124,7 +125,8 @@ func (sps *Spaces) deletes(user access.Asker, c closing) bool {
 // deletesRemoved: u, an admin whose connection reaches all they do and who
 // may make private spaces, deletes the space c of a user who is none any
 // more: a private one with a file that can be read, or their home, where
-// the wiki keeps or kept anything in it; not where that can't be told,
+// the wiki keeps or kept anything in it, or its title (HomeOwners), which
+// the next user of the name would get; not where that can't be told,
 // which is logged.
 func (sps *Spaces) deletesRemoved(u access.Asker, c closing) bool {
 	if !sps.AdminWrites(u) || sps.ReachesLess(u) || !sps.MayMakePrivateSpace(u) {
@@ -140,7 +142,7 @@ func (sps *Spaces) deletesRemoved(u access.Asker, c closing) bool {
 		oplog.Logf("whether the space %s is there to delete for good can't be told: %v", c.logged(), err)
 		return false
 	}
-	return listed || sps.FolderHasHistory(key)
+	return listed || slices.Contains(sps.SettingsUnder(u).Spaces().HomeOwners(), c.user) || sps.FolderHasHistory(key)
 }
 
 // DeleteSpaceOp deletes the space file names (deletingOf: garden,
@@ -241,14 +243,15 @@ func (sps *Spaces) deleteRefused(user access.Asker, c closing, typed, confirmed 
 	return title, nil
 }
 
-// deletedFile: the file of the space c as it is on the disk (SpaceFileNow);
-// a home has none.
+// deletedFile: the file of the space c as it is on the disk (SpaceFileNow).
+// Of a home's, which says a title alone, only whether it can be removed
+// (SpaceFileRemovable): a home needs none, and one that can't be read holds
+// no deletion up.
 func (sps *Spaces) deletedFile(c closing) (people.Space, error) {
-	file := c.file()
 	if c.name == "" {
-		file = ""
+		return people.Space{}, sps.SpaceFileRemovable(PrivateSpaceFile(c.user, place.HomeSpaceName))
 	}
-	return sps.SpaceFileNow(file, c.user, c.name)
+	return sps.SpaceFileNow(c.file(), c.user, c.name)
 }
 
 // newestIn: the newest version that changed something in the space's folder;
@@ -404,15 +407,12 @@ func (sps *Spaces) eraseHeld(h *store.SettingsLock, si store.SpaceIntent) error 
 	return sps.eraseStep(stepEraseGone)
 }
 
-// eraseFile: the file of the deletion si's space: a private one's removed
-// (a home has none), a made one's a tombstone, and its line in
-// .zone/spaces.log.
+// eraseFile: the file of the deletion si's space: a private one's removed,
+// a home's too, where it has one, so that no later user of the name gets its
+// title; a made one's a tombstone, and its line in .zone/spaces.log.
 func (sps *Spaces) eraseFile(h *store.SettingsLock, si store.SpaceIntent) error {
 	key := string(si.Key)
 	if owner := si.Erase.Owner; owner != "" {
-		if home, _ := place.PrivateSpaceFolder(owner, ""); key == home {
-			return nil
-		}
 		return sps.RemoveHeldSpaceFile(h, PrivateSpaceFile(owner, key[strings.LastIndex(key, "/")+1:]))
 	}
 	if err := sps.WriteTombstone(h, key); err != nil {

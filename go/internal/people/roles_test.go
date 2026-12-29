@@ -51,9 +51,10 @@ func peopleRolesSettings(t *testing.T) (*Settings, string) {
 		"erased":         "ended = erased\nmembers = bob:owns, everyone\ntitle = Secret\nlisted = yes\n",
 		"~alice/journal": "title = Journal\n",
 		"~alice/shut":    "title = Shut\nended = yes\n",
-		"~alice/bad":     "  \n", // empty, as a cut-off write leaves it
-		"~alice/home":    "title = Diary\nended = yes\n",
+		"~alice/bad":     "  \n",                             // empty, as a cut-off write leaves it
+		"~alice/home":    "title = Diary\nended = perhaps\n", // no word an ended knows: it isn't read
 		"~bob/home":      "title = Bob's\nnonsense = 1\n",
+		"~eve/home":      "\n",
 	})
 	return s.WithSpaceBook(LoadSpaceBook(dir, nil)), dir
 }

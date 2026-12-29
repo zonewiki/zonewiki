@@ -669,10 +669,11 @@ It is of a closed space, or of a removed user's:
 To anyone else, and of an open space, the main space or a user's home, it answers as for a space that isn't there (`TestWhoDeletesASpace`); who may is asked again once the locks are had, as for **Reopen…** (`TestARightLostWhileWaitingEndsNothing`).
 An admin is told another's private space, in the question, the answer, a refusal and the log, by its name and its user alone.
 A removed user's are rows under Closed to an admin alone, "home of alice (removed)" and "journal, private space of alice (removed)", from a type with these two fields (`RemovedPrivate`, `PrivateClosed`, `TestARemovedUsersRowsAreAnAdminsOnEveryStore`, `TestAnAdminsRowHoldsNameAndOwnerAlone`); a space whose file can't be read is not among them.
-A home is listed by its folder in `~` and by `.zone/repos`; where those folders can't be listed or that file can't be read, the log says so and no home shows; asked to delete one then, it answers as for none and the log says why (`TestARemovedUsersHomeThatCantBeToldIsLoggedOnEveryStore`). In the SQLite store a home that holds no page or file any more has no row, though its history is still there.
+A home is listed by its folder in `~` and by `.zone/repos`, or by its title's file (The personal space's file, below), one that can't be read too, where that is all that is left of it; where those folders can't be listed or that file can't be read, the log says so and no home shows; asked to delete one then, it answers as for none and the log says why (`TestARemovedUsersHomeThatCantBeToldIsLoggedOnEveryStore`). In the SQLite store a home that holds no page or file any more and has no title's file has no row, though its history is still there.
 
 - **It asks first**, what goes and what stays, and for the space's name to be typed (a home's user's name); another word deletes nothing, and the question stays beside the refusal.
 - **Refused, nothing changed**: a change across spaces that touches it still running, its file or the folder of the spaces' files that can't be read, a made space whose lists can't be read, a removed user who is in the settings file again or where that can't be told (a settings file that isn't there, can't be read or names no user, `TestAHomeStaysWhereTheSettingsNameNobody`), and whatever the store refuses (above). The answer says that nothing changed, the log why (`TestADeletionRefusedChangesNothing`).
+  A home's title's file holds its deletion up only where it can't be removed: a folder at its name, a link or a file in place of the folder `~<user>`, or what can't be told. One that isn't there, can't be read or is a link doesn't (`TestAHomesTitleFileHoldsItsDeletionUpOnlyWhereItCantGo`).
 - **While its history is packed** (git's packing in the background, which can take minutes) it waits 5 seconds at most, as every page write waits meanwhile, then refuses: "The shed isn't deleted, and nothing changed: its history is being packed. Try again later." (`TestADeletionWaitsShortlyForAPackOnEveryStore`). A start that finishes a deletion waits as long as a pack may run.
 - **Where it can't be taken back for certain** (the disk fails while the intent is written or removed) nothing changed, but the next start may still delete the space: the answer says so, and the log which folder of `.zone/sequences` to remove before that start to keep it (`TestADeletionWhoseIntentMayStayIsToldSo`, `TestADeletionTakenBackIsToldSo`).
 - **A yes holds for the space as it was asked about**: its member list, the people it takes in and its newest version are the question's facts, so once it was reopened to others or written in it asks again (`TestAYesIsNoneOnceTheSpaceChangedOnEveryStore`): the page says that something has changed and shows the question as it is now. Where the newest version can't be told it is refused, nothing changed.
@@ -685,7 +686,7 @@ A home is listed by its folder in `~` and by `.zone/repos`; where those folders 
 |---|---|
 | the intent written; from then on nobody sees the space (`SwapGoingNow`) | the page lock, the task files', the settings file's, the commits' and the repository's pack |
 | the folder with its repository taken, or its rows deleted (`EraseSpaceStore`, `DropSpaceRepo`) | the same |
-| a made space's file made its tombstone (`WriteTombstone`), and one line in `.zone/spaces.log` (`deleted`); a private one's removed, with its lock file | the same |
+| a made space's file made its tombstone (`WriteTombstone`), and one line in `.zone/spaces.log` (`deleted`); a private one's removed, a home's too, with its lock file; where the folder of the spaces' files is away the deletion waits (`TestAHomesDeletionWaitsWhileItsTitleCantBeTold`) | the same |
 | the spaces' files put in effect at once, and the stores read again (`SwapSpacesNow`); the stage `gone` | the same |
 | what other places keep of the space dropped (`DropSpacePlaces`, above): it takes locks of its own, and as the space's file is in effect as it is left, no editor or search leaves anything new of it there | the page lock; for a removed user's own files the settings file's too |
 | the stage `clean`, the bytes, the intent removed | the page lock |
@@ -1029,6 +1030,9 @@ Zonewiki doesn't write the file yet: a title is given by writing it by hand.
 **The file never decides who is in the space**, nor whether it is there, is listed or has its repository: that is its user's entry in the settings, so no file shuts its user out or lets anyone in (`TestAHomesFileSaysItsTitleAlone`).
 So the space book keeps these files apart from the other private spaces' (`homes`, read by `HomeTitle`), and what asks for a user's private spaces' files (`PrivateKept`, `PrivateNames`, `LeavesOut`, `Unreadable`) never meets one.
 The title is told as another private space's is: to its user, over a connection given Private, and to nobody else.
+
+It goes with `.zone/` into a backup and `zonewiki export`; `zonewiki import` writes it anew with its title alone (Who is in each space in `docs/spec/deployment.md`).
+A removed user's stays, so a user added again under the name has the title back; it goes when an admin deletes their home for good (A space deleted for good, above), and the next user of the name starts with **Private**.
 
 ### Entries that name no one
 

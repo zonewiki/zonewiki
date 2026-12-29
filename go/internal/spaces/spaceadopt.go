@@ -2,7 +2,7 @@
 // place and the people that read the spaces' book, the spaces' files and
 // the wiki's state files (AdoptSpaceChecks, before the stage and again
 // under the settings lock), and the space's file written under that held
-// lock (AdoptSpaceFileOnHost; a personal space has none). Until adopt lists
+// lock (AdoptSpaceFileOnHost; a personal space needs none). Until adopt lists
 // the key its folder has no store, so nothing here asks the stores (check
 // F4). A key on .zone/repos is taken for every maker of a space (keyHeld),
 // so one an adopt was cut off with stays held.

@@ -32,8 +32,13 @@ func TestTheSpaceBooksAnswers(t *testing.T) {
 			t.Errorf("%s's home is called %q, want %q", user, got, want)
 		}
 	}
-	if got := b.HomeOwners(); !slices.Equal(got, []string{"alice", "bob"}) {
+	if got := b.HomeOwners(); !slices.Equal(got, []string{"alice", "bob", "eve"}) {
 		t.Errorf("whose homes' files are kept: %q", got)
+	}
+	for user, want := range map[string]string{"alice": "", "bob": ".zone/spaces/~bob/home line 2", "eve": ""} { // no word of bob's: it may be his title
+		if got := b.homes[user].Broken; got != want {
+			t.Errorf("%s's home's file is broken: %q, want %q", user, got, want)
+		}
 	}
 	files, _ := b.PrivateFiles("alice")
 	if !slices.Equal(files, []string{"bad", "journal", "shut"}) || !slices.Equal(b.PrivateKeptNames("alice"), []string{"journal", "shut"}) ||

@@ -66,17 +66,29 @@ func homeLeftOf(t *testing.T, wk *spacesTestWiki, user string) (left []string) {
 
 var homeLeftAll = []string{"drafts", "seen", "watch"}
 
+// homeTitleWrite: alice's home titled Quillwort in its file, in effect.
+func homeTitleWrite(t *testing.T, wk *spacesTestWiki) {
+	t.Helper()
+	mustDo(t, os.WriteFile(wk.StatePath(people.SpaceFilesDir, "~alice", "home"), []byte("title = Quillwort\n"), 0o600))
+	wk.TakeSpacesNow()
+	if got := wk.Settings().Spaces().HomeTitle("alice"); got != "Quillwort" {
+		t.Fatalf("alice's home is called %q", got)
+	}
+}
+
 // A removed user's home deleted for good takes their drafts, watches and
-// looks along, on the disk and in memory, at once and by the start that
-// finishes it; another private space of theirs takes none of them, and
-// their other spaces and the other users' files stay.
+// looks along, and its title, on the disk and in memory, at once and by the
+// start that finishes it, stopped before the title's file goes or after;
+// another private space of theirs takes none of them, and their other
+// spaces and the other users' files stay.
 func TestARemovedUsersHomeTakesTheirOwnFilesOnEveryStore(t *testing.T) {
 	onDeleteStores(t, func(t *testing.T, sqlite bool) {
-		for _, stopped := range []bool{false, true} {
-			wk := homeLeftWiki(t, sqlite)
+		for _, step := range []store.Step{"", stepEraseIntent, stepEraseFile, stepEraseGone} {
+			wk, stopped := homeLeftWiki(t, sqlite), step != ""
+			homeTitleWrite(t, wk)
 			if stopped {
 				wk.Steps = func(at store.Step, _ store.Landing) error {
-					if at == stepEraseGone {
+					if at == step {
 						return errDeleteStop
 					}
 					return nil
@@ -86,6 +98,9 @@ func TestARemovedUsersHomeTakesTheirOwnFilesOnEveryStore(t *testing.T) {
 			if stopped {
 				if left := homeLeftOf(t, wk, "alice"); err == nil || !slices.Equal(left, homeLeftAll) {
 					t.Fatalf("stopped before: %v, %v", left, err)
+				}
+				if there, err := wk.SpaceFileThere("~alice/home"); err != nil || there != (step == stepEraseIntent) {
+					t.Errorf("stopped at %s, its title's file is there: %v, %v", step, there, err)
 				}
 				wk.Steps = nil
 				if said := deleteStart(t, wk); !strings.Contains(said, "is finished") {
@@ -106,6 +121,13 @@ func TestARemovedUsersHomeTakesTheirOwnFilesOnEveryStore(t *testing.T) {
 			if !deletePageThere(t, wk, sqlite, "~/alice/journal") {
 				t.Errorf("stopped %v: alice's journal is gone", stopped)
 			}
+			if there, err := wk.SpaceFileThere("~alice/home"); err != nil || there {
+				t.Errorf("stopped at %q: its title's file is there: %v, %v", step, there, err)
+			}
+			wk.Settings().Users["alice"] = &people.User{Name: "alice"} // a later user of the name
+			if got := wk.PrivateSpaceTitle(access.AsUser("alice"), "home"); got != "Private" {
+				t.Errorf("stopped at %q: a new alice's home is called %q", step, got)
+			}
 		}
 		wk := homeLeftWiki(t, sqlite)
 		if _, err := deleteYes(t, wk, "dana", "~alice/journal", "journal"); err != nil {
@@ -115,6 +137,93 @@ func TestARemovedUsersHomeTakesTheirOwnFilesOnEveryStore(t *testing.T) {
 			t.Errorf("her journal deleted: of alice's only %v stayed", left)
 		}
 	})
+}
+
+// Whatever lies at the title's file of a removed user's home, their home is
+// deleted and the file with it; but where it can't be removed or told, a
+// folder at its name, or a user's folder that is none, nothing is begun and
+// all stays. Where there is none, no folder is made for it.
+func TestAHomesTitleFileHoldsItsDeletionUpOnlyWhereItCantGo(t *testing.T) {
+	spacesOnDiskOnly(t, "a page's file only a disk has")
+	write := func(text string) func(string) error {
+		return func(user string) error { return os.WriteFile(filepath.Join(user, "home"), []byte(text), 0o600) }
+	}
+	alone := func(put func(user string) error) func(string) error { // at the user's folder itself
+		return func(user string) error { return errors.Join(os.RemoveAll(user), put(user)) }
+	}
+	for name, c := range map[string]struct {
+		put  func(user string) error // user: .zone/spaces/~alice
+		said string                  // in the log, refused; "": deleted
+	}{
+		"no file":        {func(string) error { return nil }, ""},
+		"no folder":      {alone(func(string) error { return nil }), ""},
+		"empty":          {write(""), ""},
+		"unknown key":    {write("titel = Quillwort\n"), ""},
+		"ended":          {write("title = Quillwort\nended = erased\n"), ""},
+		"a link":         {func(user string) error { return os.Symlink("journal", filepath.Join(user, "home")) }, ""},
+		"a dead link":    {func(user string) error { return os.Symlink("nowhere", filepath.Join(user, "home")) }, ""},
+		"a folder":       {func(user string) error { return os.Mkdir(filepath.Join(user, "home"), 0o700) }, "~alice/home is a folder"},
+		"user a file":    {alone(func(user string) error { return os.WriteFile(user, nil, 0o600) }), "~alice is a link or a file"},
+		"user dead link": {alone(func(user string) error { return os.Symlink("nowhere", user) }), "~alice is a link or a file"},
+		"files away":     {func(user string) error { return os.Rename(filepath.Dir(user), filepath.Dir(user)+".away") }, "can't be looked at"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := homeLeftWiki(t, false)
+			user := wk.StatePath(people.SpaceFilesDir, "~alice")
+			mustDo(t, c.put(user))
+			before, _ := os.Lstat(filepath.Join(user, "home"))
+			var err error
+			said := plaintest.StderrOf(t, func() { _, err = deleteYes(t, wk, "dana", "~alice", "alice") })
+			if strings.Contains(said, "Quillwort") {
+				t.Errorf("the log says the title: %q", said)
+			}
+			after, aerr := os.Lstat(filepath.Join(user, "home"))
+			there := deletePageThere(t, wk, false, "~/alice/home")
+			if c.said == "" {
+				if err != nil || there || !errors.Is(aerr, os.ErrNotExist) || deleteOpen(t, wk) > 0 {
+					t.Errorf("%v: page there %v, its file %v, %d open: %q", err, there, aerr, deleteOpen(t, wk), said)
+				}
+				if _, err := os.Lstat(user); (name == "no folder") != errors.Is(err, os.ErrNotExist) {
+					t.Errorf("the folder of alice's files: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "nothing changed") || !strings.Contains(said, c.said) {
+				t.Errorf("%v: %q, want refused, the log saying %q", err, said, c.said)
+			}
+			if !there || deleteOpen(t, wk) > 0 || (before == nil) != (after == nil) {
+				t.Errorf("page there %v, %d open, at its file's name %v, before %v", there, deleteOpen(t, wk), after, before)
+			}
+		})
+	}
+}
+
+// A start that finds the folder of the spaces' files away can't tell that
+// the title is gone, and keeps the deletion; there again, the next one
+// takes the title and finishes it.
+func TestAHomesDeletionWaitsWhileItsTitleCantBeTold(t *testing.T) {
+	wk := homeLeftWiki(t, false)
+	homeTitleWrite(t, wk)
+	wk.Steps = func(at store.Step, _ store.Landing) error {
+		if at == stepEraseIntent {
+			return errDeleteStop
+		}
+		return nil
+	}
+	if _, err := deleteYes(t, wk, "dana", "~alice", "alice"); err == nil {
+		t.Fatal("not stopped")
+	}
+	wk.Steps = nil
+	files := wk.StatePath(people.SpaceFilesDir)
+	mustDo(t, os.Rename(files, files+".away"))
+	if said := deleteStart(t, wk); strings.Contains(said, "is finished") || !strings.Contains(said, "can't be looked at") || deleteOpen(t, wk) != 1 {
+		t.Errorf("away, %d open: %q", deleteOpen(t, wk), said)
+	}
+	mustDo(t, errors.Join(os.RemoveAll(files), os.Rename(files+".away", files)))
+	said := deleteStart(t, wk)
+	if there, err := wk.SpaceFileThere("~alice/home"); err != nil || there || !strings.Contains(said, "is finished") {
+		t.Errorf("back: its title's file is there: %v, %v: %q", there, err, said)
+	}
 }
 
 // A user of the name again, in effect or in the settings file alone, keeps

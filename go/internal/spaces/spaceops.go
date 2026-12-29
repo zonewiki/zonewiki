@@ -738,7 +738,7 @@ func (sps *Spaces) listedRefused(user access.Asker, name string) error {
 // for user, who manages it (ManagesSpace): its file's archived, which its
 // member list turns into what its people may do (ListOf), its roles kept
 // as they are for Unarchive to give back. Not the main space, which a
-// whole wiki writes in (and a personal space has no file to say it).
+// whole wiki writes in (and a personal space's file says a title alone).
 // One ended meanwhile is no space to change, as for its list.
 func (sps *Spaces) SpaceArchiveOp(user access.Asker, name string, archived bool) error {
 	sp, _, err := sps.spaceToManage(user, name)

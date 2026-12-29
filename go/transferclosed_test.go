@@ -137,11 +137,19 @@ func TestImportRefusesWhereClosedCantBeTold(t *testing.T) {
 	if len(f.refused) != 2 || !strings.Contains(f.refused[0]+f.refused[1], "~alice/shed") || !strings.Contains(f.refused[0]+f.refused[1], "spaces/gone") {
 		t.Errorf("refused: %q", f.refused)
 	}
+	for text, left := range map[string]bool{"": false, "ended = maybe\n": false, "ended = maybe\nQuillwort\n": true} { // a home's is no reason to refuse, and written only with a title
+		transferSpacesWrite(t, src, map[string]string{people.SpaceFileName("~alice/home"): text})
+		f := readSpaceFiles(src, config)
+		_, written := f.private["~alice/home"]
+		if said := strings.Join(f.left, "\n"); written || len(f.refused) != 2 || strings.Contains(said, "~alice/home (") != left || strings.Contains(said, "Quillwort") {
+			t.Errorf("a home's file %q: written %v, refused %q, left out %q", text, written, f.refused, f.left)
+		}
+	}
 	transferSpacesWrite(t, src, map[string]string{people.SpaceFileName("gone"): "ended = erased\n"})
 	if f := readSpaceFiles(src, ""); len(f.files) != 1 || f.files["gone"] != "ended = erased\n" || len(f.private) != 0 || len(f.refused) != 0 {
 		t.Errorf("without users: %+v, want the name of the space deleted for good alone", f)
 	}
-	if len(f.left) != 3 {
+	if len(f.left) != 3 { // of f, read before the home's
 		t.Errorf("left out: %q, want odd, ~alice/odd and ~carol/shed", f.left)
 	}
 }

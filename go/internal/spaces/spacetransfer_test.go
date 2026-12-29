@@ -119,6 +119,13 @@ func TestImportedPrivateSpaceFile(t *testing.T) {
 		{"~alice", "journal", "open = yes\n", "", "isn't a setting"},
 		{"~alice", "index", "title = Home\n", "", "no private space's name"},
 		{"~alice", "home", "title = Home\n", "title = Home\n", ""},
+		{"~alice", "home", "title = Mine\nended = yes\nmembers = everyone:owns\n", "title = Mine\n", ""},
+		{"~alice", "home", "title = Mine\nended = erased\n", "title = Mine\n", ""},
+		{"~alice", "home", " \n", "", ""}, // no title is none to write
+		{"~alice", "home", "ended = yes\n", "", ""},
+		{"~alice", "home", "title = a\x1bb\n", "", ""},
+		{"~alice", "home", "title = Mine\nopen = yes\n", "", ".zone/spaces/~alice/home line 2 can't be read"},
+		{"~carol", "home", "title = Mine\n", "", "carol is no user here"},
 		{"~alice", "Journal", "title = J\n", "", "no private space's name"},
 		{"~alice", "a/b", "title = J\n", "", "no private space's name"},
 		{"~carol", "journal", "title = J\n", "", "carol is no user here"},
@@ -130,6 +137,9 @@ func TestImportedPrivateSpaceFile(t *testing.T) {
 		out, why := in.Text, in.Why
 		if out != c.out || c.why == "" && why != "" || c.why != "" && !strings.Contains(why, c.why) {
 			t.Errorf("%s/%s %q: %q, why %q", c.folder, c.name, c.in, out, why)
+		}
+		if c.name == "home" && (in.Untold || in.Closed || strings.Contains(why, "open")) {
+			t.Errorf("a personal space's %q: %+v, want neither closed nor untold, and no word of the file", c.in, in)
 		}
 	}
 	if !IsPrivateSpaceFile("~alice", "journal") || !IsPrivateSpaceFile("~alice", "home") || IsPrivateSpaceFile("~alice", "index") || IsPrivateSpaceFile("alice", "journal") || IsPrivateSpaceFile("~al/ice", "j") {
@@ -162,6 +172,9 @@ func TestImportedFileSaysClosed(t *testing.T) {
 		if in := ImportedPrivateSpaceFile("~alice", "journal", text, s); in.Closed != want[0] || in.Untold != want[1] || in.Erased {
 			t.Errorf("a private space's %q: %+v", text, in)
 		}
+	}
+	if in := ImportedPrivateSpaceFile("~alice", "home", "ended = maybe\nQuillwort\n", s); in.Untold || in.Why == "" || strings.Contains(in.Why, "Quillwort") {
+		t.Errorf("a personal space's, broken: %+v", in)
 	}
 	if in := ImportedPrivateSpaceFile("~carol", "journal", "ended = maybe\n", s); in.Untold || in.Why == "" {
 		t.Errorf("of no user here: %+v", in)

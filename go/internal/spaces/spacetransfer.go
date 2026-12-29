@@ -47,7 +47,8 @@ const (
 // ImportedFile: what an import takes of a space's file in an archive:
 // Text, the file it writes; Left, the entries of a member list it left
 // out; Why the file can't be read or taken, and is written not at all
-// (Text ""). Untold: such a file may say that the space is closed or
+// (Text ""); both "" where the file says nothing to write (a personal
+// space's without a title). Untold: such a file may say that the space is closed or
 // deleted for good (people.Space.MayBeErased; a private space's:
 // people.EndedSaid), or keep the names of lists that no one may read: an
 // import refuses it, since passed over it would leave the space open, or
@@ -217,8 +218,9 @@ func privateSpacesUser(folder string) (string, bool) {
 }
 
 // SpaceFileOf: the spaces' file, by its path in .zone/spaces/, that says
-// what the store key's space is ("main", "dev", "~alice/journal"); "" for
-// a user's personal space, which has none, and for no store's key.
+// what the store key's space is ("main", "dev", "~alice/journal"), without
+// which it would be no one's; "" for a user's personal space, which needs
+// none (its file says a title alone), and for no store's key.
 // Open to the doors for a transfer: a path, nothing read.
 //
 //zone:door
@@ -246,9 +248,8 @@ func SpaceFileOf(key string) string {
 // may have, and ended = yes where it is closed, so it stays closed; no
 // other key a made space's file has. A file of a user s doesn't have, of
 // a name no private space has, or that can't be read is written not at
-// all (Why). home, no new private space's name (MakeablePrivateSpaceName),
-// comes as it was: a space that is there already, whose task lists are
-// seen only while its file is.
+// all (Why). Of the personal space's file, home, the title alone comes
+// (importedHomeFile).
 // Open to the doors for a transfer: a pure function of the file's text.
 //
 //zone:door
@@ -263,6 +264,9 @@ func ImportedPrivateSpaceFile(folder, name, text string, s *people.Settings) Imp
 		return ImportedFile{Why: user + " is no user here"}
 	}
 	sp := people.ParsePrivateSpace(user, name, text)
+	if name == place.HomeSpaceName {
+		return importedHomeFile(user, sp)
+	}
 	if sp.Broken != "" {
 		return ImportedFile{Why: sp.Broken, Untold: people.EndedSaid(text)}
 	}
@@ -272,4 +276,21 @@ func ImportedPrivateSpaceFile(folder, name, text string, s *people.Settings) Imp
 		f.Set("", "ended", "yes")
 	}
 	return ImportedFile{Text: f.Text(), Closed: sp.Ended}
+}
+
+// importedHomeFile: ImportedPrivateSpaceFile of user's personal space's
+// file, read as sp. One that gives no title but the one that space has
+// without a file is none: nothing is written, and nothing is lost (neither
+// Text nor Why). One that can't be read is left out, never Untold: the
+// space is never closed, so it can say nothing that an import must know.
+func importedHomeFile(user string, sp people.Space) ImportedFile {
+	switch {
+	case sp.Broken != "":
+		return ImportedFile{Why: sp.Broken + " can't be read"}
+	case sp.Title == people.ParsePrivateSpace(user, sp.Name, "").Title:
+		return ImportedFile{}
+	}
+	f := settingsfile.Empty()
+	f.Set("", "title", sp.Title)
+	return ImportedFile{Text: f.Text()}
 }

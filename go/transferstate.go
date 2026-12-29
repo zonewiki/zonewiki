@@ -643,7 +643,7 @@ func (f *spaceFiles) readPrivate(dir, folder string, s *wiki.Settings) {
 		case f.refusedOrCounted(folder+"/"+e.Name(), in):
 		case in.Why != "":
 			f.left = append(f.left, fmt.Sprintf("the private space file %s/%s (%s)", folder, e.Name(), in.Why))
-		default:
+		case in.Text != "": // a personal space's file without a title says nothing
 			f.private[folder+"/"+e.Name()] = in.Text
 		}
 	}

@@ -369,18 +369,13 @@ func (ac *Access) WriteTombstone(h *store.SettingsLock, name string) error {
 // SpaceFileNow: the space's file (a made space's, or user's private space
 // name's) as it is on the disk now, or an error where it isn't a regular
 // file that can be read, the Space then its name alone. The folder of the
-// spaces' files is asked first, alone for the file "": not there, or not
-// reached, it is an error, never "no file". For a deletion for good.
+// spaces' files is asked first (spaceFilesFolder). For a deletion for good;
+// a personal space's, whose file says a title alone: SpaceFileRemovable.
 func (ac *Access) SpaceFileNow(file, user, name string) (people.Space, error) {
 	sp := people.Space{Name: name, Title: people.DefaultTitle(name)}
-	dir := ac.StatePath(people.SpaceFilesDir)
-	if fi, err := os.Stat(dir); err != nil {
-		return sp, fmt.Errorf("the folder of the spaces' files can't be looked at: %w", err)
-	} else if !fi.IsDir() {
-		return sp, fmt.Errorf("%s, the folder of the spaces' files, is none", dir)
-	}
-	if file == "" {
-		return sp, nil
+	dir, err := ac.spaceFilesFolder()
+	if err != nil {
+		return sp, err
 	}
 	path := filepath.Join(dir, file)
 	fi, err := os.Lstat(path)
@@ -400,16 +395,73 @@ func (ac *Access) SpaceFileNow(file, user, name string) (people.Space, error) {
 	return sp, nil
 }
 
-// RemoveHeldSpaceFile: a private space's file (~<user>/<name>) and its lock
-// removed, durably; nothing where it is gone. The caller holds the
-// settings lock h, so nobody holds the file's.
-func (ac *Access) RemoveHeldSpaceFile(h *store.SettingsLock, file string) error {
-	path, err := ac.HeldSpaceFile(h, file)
+// spaceFilesFolder: the folder of the spaces' files; an error where it isn't
+// there or can't be reached (a disk not mounted), which says of no file
+// that it isn't there.
+func (ac *Access) spaceFilesFolder() (string, error) {
+	dir := ac.StatePath(people.SpaceFilesDir)
+	if fi, err := os.Stat(dir); err != nil {
+		return "", fmt.Errorf("the folder of the spaces' files can't be looked at: %w", err)
+	} else if !fi.IsDir() {
+		return "", fmt.Errorf("%s, the folder of the spaces' files, is none", dir)
+	}
+	return dir, nil
+}
+
+// privateFilesFolder: the folder a private space's file (~<user>/<name>)
+// is in, "" where that user has none; none is made. An error where that
+// can't be told, or where what lies there is no folder (a link too, which
+// the book doesn't follow).
+func (ac *Access) privateFilesFolder(file string) (string, error) {
+	dir, err := ac.spaceFilesFolder()
 	if err != nil {
+		return "", err
+	}
+	dir = filepath.Join(dir, filepath.Dir(file))
+	fi, err := os.Lstat(dir)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return "", nil
+	case err != nil:
+		return "", err
+	case !fi.IsDir():
+		return "", fmt.Errorf("%s is a link or a file, not a folder", dir)
+	}
+	return dir, nil
+}
+
+// SpaceFileRemovable: nil where RemoveHeldSpaceFile can take the personal
+// space's file (~<user>/home) away, or nothing lies there: whatever the
+// file says, one that can't be read and a link too. An error where a folder
+// lies at its name, or what lies there can't be told. For a deletion for
+// good, before its intent.
+func (ac *Access) SpaceFileRemovable(file string) error {
+	dir, err := ac.privateFilesFolder(file)
+	if err != nil || dir == "" {
 		return err
 	}
-	dir := filepath.Dir(path)
-	for _, at := range []string{path, filepath.Join(dir, "."+filepath.Base(path)+".lock")} {
+	path := filepath.Join(dir, filepath.Base(file))
+	fi, err := os.Lstat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err == nil && fi.IsDir() {
+		err = fmt.Errorf("%s is a folder, not a file", path)
+	}
+	return err
+}
+
+// RemoveHeldSpaceFile: a private space's file (~<user>/<name>, a personal
+// space's too) and its lock removed, durably; nothing where it is gone, or
+// was never there. The caller holds the settings lock (_), so nobody holds
+// the file's.
+func (ac *Access) RemoveHeldSpaceFile(_ *store.SettingsLock, file string) error {
+	dir, err := ac.privateFilesFolder(file)
+	if err != nil || dir == "" {
+		return err
+	}
+	name := filepath.Base(file)
+	for _, at := range []string{filepath.Join(dir, name), filepath.Join(dir, "."+name+".lock")} {
 		if err := os.Remove(at); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}

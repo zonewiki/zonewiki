@@ -655,15 +655,11 @@ func ReadPrivateSpace(path, user, name string) Space {
 }
 
 // logPrivateUnread: the private space name's file can't be read, in the
-// log: for err, the disk's, whole, else for broken. Of the personal space's
-// a line is named by its number alone: its words may be the title.
+// log: for err, the disk's, whole, else for broken.
 func logPrivateUnread(file, name, broken string, err error) {
 	means := "the private space is no one's until it can"
 	if name == place.HomeSpaceName {
 		means = "the personal space stays its user's, called " + homeSpaceTitle + " until it can"
-		if strings.HasPrefix(broken, file+" line ") { // settingsfile.LineError
-			broken, _, _ = strings.Cut(broken, ": ")
-		}
 	}
 	oplog.Logf("%s can't be read (%v): %s", file, cmp.Or(err, errors.New(broken)), means)
 }
@@ -682,7 +678,8 @@ func defaultPrivateTitle(name string) string {
 // it reads a file as the wiki it makes would. Of the personal space's,
 // home, the title alone is read: an empty one is no write cut off but a
 // file that sets none, and its ended is passed over, as that space is never
-// closed.
+// closed. Its Broken names a line by its number alone: the line's words may
+// be the title, and the log and an import say what is Broken.
 func ParsePrivateSpace(user, name, text string) Space {
 	file, sp := privateSpaceFileName(user, name), Space{Name: name, Title: defaultPrivateTitle(name)}
 	home := name == place.HomeSpaceName
@@ -698,6 +695,9 @@ func ParsePrivateSpace(user, name, text string) Space {
 	}
 	if err != nil {
 		sp.Broken = err.Error()
+		if home {
+			sp.Broken, _, _ = strings.Cut(sp.Broken, ": ") // settingsfile.LineError
+		}
 	} else if t := strings.TrimSpace(f.Top["title"].Value); t != "" && !SpaceTitleBad(t) {
 		sp.Title = t
 	}
