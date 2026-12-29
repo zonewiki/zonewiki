@@ -47,8 +47,7 @@ func spaceIntentFileAt(t *testing.T, st *Store, id, text string) {
 }
 
 // The start of the sequences leaves a space's intent as it is at each
-// stage, readable by its owner alone; no task move's call takes it for its
-// own; removed, its folder is gone.
+// stage, readable by its owner alone; removed, its folder is gone.
 func TestSpaceIntentLeftByTheSequences(t *testing.T) {
 	t.Parallel()
 	st, _ := spaceEraseWiki(t)
@@ -59,12 +58,9 @@ func TestSpaceIntentLeftByTheSequences(t *testing.T) {
 	}
 	for _, stage := range eraseStages {
 		must(0, st.StageSpaceIntent(si.ID, stage))
-		must(0, st.FinishSequences(t.Context()))
+		must(0, st.DropSequences())
 		if got, err := st.SpaceIntentNow(si.ID); err != nil || got.Stage != stage {
 			t.Errorf("%q: read %+v, %v", stage, got, err)
-		}
-		if st.CloseGivenBack(si.ID) == nil || st.GiveBack(si.ID, []string{"t1"}, true) == nil {
-			t.Errorf("%q: taken for a task move's", stage)
 		}
 	}
 	must(0, st.RemoveSpaceIntent(si.ID))
@@ -142,7 +138,7 @@ func TestSpaceIntentUnreadRefuses(t *testing.T) {
 			if open, err := st.OpenSequences(); err != nil || len(open) != 1 || !open[0].Unreadable {
 				t.Errorf("listed %+v, %v", open, err)
 			}
-			if err := st.FinishSequences(t.Context()); err != nil {
+			if err := st.DropSequences(); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Stat(st.StatePath(sequencesFolder, "00000000000000bb", "intent.json")); err != nil {
@@ -256,42 +252,25 @@ func TestSpaceIntentRefusesASequence(t *testing.T) {
 	}
 }
 
-// SequencesNaming refuses a key a part of an open sequence lands in (a
-// move stopped after its first part, any state) or a space's intent
+// SequencesNaming refuses a key a space's intent
 // deletes, and lets another go; a second space's intent
 // naming a key so held is refused, nothing written.
 func TestSpaceIntentSequencesNaming(t *testing.T) {
 	t.Parallel()
 	st, _, _, _ := routedStore(t)
-	if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Add d", Writes: []storage.Write{routedText("dev/d.md", "# d\n")}}); err != nil {
-		t.Fatal(err)
-	}
-	st.Steps = sequenceStopAt(StepPart)
-	if _, err := st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays()); err == nil {
-		t.Fatalf("the move answers %v, want stopped", err)
-	}
-	st.Steps = nil
-	for _, key := range []storage.StoreKey{"main", "dev"} {
-		if err := st.SequencesNaming("x", key); !errors.Is(err, storage.ErrSequencePending) {
-			t.Errorf("%s: %v, want refused as pending", key, err)
-		}
-	}
-	if err := st.SequencesNaming("plans", "~/alice/journal"); err != nil {
-		t.Errorf("keys no intent names: %v", err)
-	}
-	if _, err := st.WriteSpaceIntent(spaceEraseOf("dev")); !errors.Is(err, storage.ErrSequencePending) {
-		t.Errorf("a space's intent from dev answers %v, want refused", err)
-	}
 	must(0, ListRepos(st.Cfg.Data, false, RepoMade{Key: "main", How: RepoByImport})) // the list whole, plans never written in
 	spaceEraseWritten(t, st, "plans")
 	if err := st.SequencesNaming("plans"); !errors.Is(err, storage.ErrSpaceErasing) {
 		t.Errorf("plans: %v, want refused as a space's", err)
 	}
+	if err := st.SequencesNaming("dev", "~/alice/journal"); err != nil {
+		t.Errorf("keys no intent names: %v", err)
+	}
 	if _, err := st.WriteSpaceIntent(spaceEraseOf("plans")); !errors.Is(err, storage.ErrSpaceErasing) {
 		t.Errorf("a second space's intent from plans answers %v, want refused", err)
 	}
-	if es, _ := os.ReadDir(st.StatePath(sequencesFolder)); len(es) != 2 {
-		t.Errorf("intents %v, want the move's and the space's", es)
+	if es, _ := os.ReadDir(st.StatePath(sequencesFolder)); len(es) != 1 {
+		t.Errorf("intents %v, want the space's", es)
 	}
 }
 
@@ -315,27 +294,6 @@ func TestSpaceIntentWriteRefusesNotWhole(t *testing.T) {
 			t.Errorf("%s: the sequences' folder: %v", name, err)
 		}
 	}
-}
-
-// A part sequence's intent of the format before the space's kind reads
-// as before (OpenSequences lists its parts); one whose part file can't
-// be read refuses moves (openLosses), not a write in a store no space's
-// intent names (spaceWaits reads only what may be a space's).
-func TestSpaceIntentOlderFormatReads(t *testing.T) {
-	t.Parallel()
-	st, main, dev, _ := routedStore(t)
-	openSequenceWrite(t, st, "aaaaaaaaaaaaaaaa", [2]string{partLanded, partPending})
-	open, err := st.OpenSequences()
-	if err != nil || len(open) != 1 || open[0].Kind != "tag" || open[0].Unreadable || len(open[0].Parts) != 2 || open[0].Erase != "" {
-		t.Fatalf("listed %+v, %v", open, err)
-	}
-	if err := os.Remove(filepath.Join(st.StatePath(sequencesFolder, "aaaaaaaaaaaaaaaa"), "part-2.json")); err != nil {
-		t.Fatal(err)
-	}
-	if err := spaceIntentLand(t, st, "main/p.md"); err != nil {
-		t.Errorf("a write in main beside a part file not there: %v", err)
-	}
-	sequenceWaitsRefused(t, st, main, dev, storage.ErrSequenceUnread)
 }
 
 // spaceIntentLandOnDisk: dev/q.md written on disk by hand, then landed

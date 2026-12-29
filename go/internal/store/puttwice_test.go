@@ -1,9 +1,6 @@
 package store
 
 import (
-	"errors"
-	"path/filepath"
-	"slices"
 	"testing"
 	"zonewiki/internal/storage"
 )
@@ -49,96 +46,35 @@ func putTwiceAt(at Step, n int, err error, do func()) func(Step, Landing) error 
 	}
 }
 
-// A file two parts of a sequence write, changed by hand after the first
-// put it, the change killed before its last part: no start writes over it; it is left for an admin, a rewrite and a
-// removal alike.
+// A file two parts of a sequence write, changed by hand between them: the last
+// part doesn't write over it, a rewrite and a removal alike.
 func TestAFilePutTwiceKeepsWhatChangedBetween(t *testing.T) {
 	t.Parallel()
 	for _, last := range []string{"last\n", ""} {
-		for _, late := range []bool{false, true} { // changed after the kill, not before it
-			st, main, _, _ := routedStore(t)
-			edit := func() { finishFirstPut(t, main, "main/r.md", "by hand\n") }
-			during := edit
-			if late {
-				during = func() {}
-			}
-			if err := putTwice(t, st, SequenceTasks, "", last, putTwiceAt(StepPart, 2, errors.New("killed"), during)); err == nil {
-				t.Errorf("last %q, late %v: answered as made", last, late)
-			}
-			if late {
-				edit()
-			}
-			finishStart(t, st)
-			finishStart(t, st)
-			if got := sequenceFile(main, "main/r.md"); got != "by hand\n" {
-				t.Errorf("last %q, late %v: main/r.md is %q, the change by hand is lost", last, late, got)
-			}
-			if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLanded, partLeft}) {
-				t.Errorf("last %q, late %v: parts %+v, want the last left", last, late, f.Parts)
-			}
+		st, main, _, _ := routedStore(t)
+		edit := func() { finishFirstPut(t, main, "main/r.md", "by hand\n") }
+		if err := putTwice(t, st, SequenceTasks, "", last, putTwiceAt(StepPart, 2, nil, edit)); err == nil {
+			t.Errorf("last %q: answered as made", last)
+		}
+		if got := sequenceFile(main, "main/r.md"); got != "by hand\n" {
+			t.Errorf("last %q: main/r.md is %q, the change by hand is lost", last, got)
 		}
 	}
 }
 
-// A sequence that puts a file twice, stopped anywhere with no file touched
-// since, is finished by the start: what its last part is to find there is
-// never taken for a change while the first hasn't put it. So is a record of
-// a Zonewiki that wrote no such expect.
-func TestAFilePutTwiceUntouchedIsFinished(t *testing.T) {
+// A sequence that puts a file twice, no file touched meanwhile, is made whole:
+// what its last part finds there is never taken for a change.
+func TestAFilePutTwiceUntouchedIsMade(t *testing.T) {
 	t.Parallel()
-	killed := errors.New("killed")
 	for _, kind := range []string{SequenceMove, SequenceTasks} {
 		for _, before := range []string{"", "before\n"} {
 			for _, last := range []string{"last\n", ""} {
-				for name, c := range map[string]struct {
-					steps  func(Step, Landing) error
-					placed map[string]string
-					old    bool
-				}{
-					"first part half placed":  {steps: putTwiceAt(StepIntent, 1, killed, func() {}), placed: map[string]string{"main/q.md": "q\n"}},
-					"first part placed":       {steps: putTwiceAt(StepIntent, 1, killed, func() {}), placed: map[string]string{"main/q.md": "q\n", "main/r.md": "first\n"}},
-					"after the first part":    {steps: putTwiceAt(StepPart, 1, killed, func() {})},
-					"after the second part":   {steps: putTwiceAt(StepPart, 2, killed, func() {})},
-					"after the last part":     {steps: putTwiceAt(StepPart, 3, killed, func() {})},
-					"an older record, killed": {steps: putTwiceAt(StepPart, 2, killed, func() {}), old: true},
-					"not stopped":             {},
-				} {
-					st, main, dev, _ := routedStore(t)
-					if err := putTwice(t, st, kind, before, last, c.steps); (err != nil) != (c.steps != nil) {
-						t.Errorf("%s: %v", name, err)
-					}
-					for rel, text := range c.placed {
-						finishFirstPut(t, main, rel, text)
-					}
-					if c.old {
-						putTwiceOldRecord(t, st)
-					}
-					finishStart(t, st)
-					if r, a := sequenceFile(main, "main/r.md"), sequenceFile(dev, "dev/a.md"); r != last || a != "a\n" {
-						t.Errorf("%s %s, before %q, last %q: r.md %q, a.md %q", kind, name, before, last, r, a)
-					}
-					if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
-						t.Errorf("%s %s, before %q, last %q: still open", kind, name, before, last)
-					}
+				st, main, dev, _ := routedStore(t)
+				err := putTwice(t, st, kind, before, last, nil)
+				if r, a := sequenceFile(main, "main/r.md"), sequenceFile(dev, "dev/a.md"); err != nil || r != last || a != "a\n" {
+					t.Errorf("%s, before %q, last %q: r.md %q, a.md %q, %v", kind, before, last, r, a, err)
 				}
 			}
 		}
-	}
-}
-
-// putTwiceOldRecord: the open sequence's last part without its expects.
-func putTwiceOldRecord(t *testing.T, st *Store) {
-	t.Helper()
-	dir, _ := sequenceIntentOf(t, st)
-	f, err := readPartFile(dir, 3)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(f.Expect) != 1 {
-		t.Errorf("the last part expects %+v, want what the first put", f.Expect)
-	}
-	f.Expect = nil
-	if err := writeJSONDurable(filepath.Join(dir, "part-3.json"), f); err != nil {
-		t.Fatal(err)
 	}
 }

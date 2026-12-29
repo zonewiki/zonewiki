@@ -3,12 +3,9 @@ package store
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
-	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 )
@@ -78,133 +75,33 @@ func TestSequenceFirstPartTakenBackInPartTakesNothingAway(t *testing.T) {
 	}
 }
 
-// takenBackRefusal: a rename of the old copy main/two.md is refused, want
-// saying why it was left.
-func takenBackRefusal(t *testing.T, st *Store, when string, want storage.LeftCopyError) {
-	t.Helper()
-	_, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Rename", Writes: []storage.Write{{Rel: "main/three.md", From: "main/two.md"}}})
-	if left := (*storage.LeftCopyError)(nil); !errors.As(err, &left) || *left != want {
-		t.Errorf("%s: the old copy's rename answers %v, want %+v", when, err, want)
-	}
-}
-
-// A loss taken back in part and cleared, its old copy removed by hand, says
-// no failed write any more where another loss keeps the intent open.
-func TestALossTakenBackAndClearedKeepsNoReason(t *testing.T) {
-	t.Parallel()
-	st, _, _, _ := routedStore(t)
-	text := "# n\n"
-	sequenceWaitsIntent(t, st, []intentPart{{Store: "dev", State: partLanded, Version: "v"}, {Store: "main", State: partLeft, Why: whyTakenBack}, {Store: "main", State: partLeft}},
-		[]partFile{{Store: "dev", Writes: []partWrite{{Rel: "dev/index.md", Text: &text}}}, {Store: "main", Writes: []partWrite{{Rel: "main/removed.md"}}}, {Store: "main", Writes: []partWrite{{Rel: "main/index.md"}}}})
-	finishStart(t, st)
-	if _, f := sequenceIntentOf(t, st); f.Parts[1].State != partLanded || f.Parts[1].Why != "" || f.Parts[2].State != partLeft {
-		t.Errorf("parts %+v, want the first loss landed with no reason, the other left", f.Parts)
-	}
-}
-
-// A later gain landed at the start and taken back in part there, over a
-// file that was there before: its part stays pending and no old copy is
-// taken away, the log saying why; the next start finishes the move.
-func TestFinishPartTakenBackInPartStaysPending(t *testing.T) {
-	st, main, dev, l := takenBackMove(t, "dev's own\n", true)
-	st.Steps = sequenceStopAt(StepPart)
-	if _, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil {
-		t.Fatal("a move stopped before its second part answered as made")
-	}
-	st.Steps = takenBackIn(t, dev, "dev/two.md", "dev's own\n")
-	finishSays(t, "the start", finishStderr(t, func() {
-		if err := st.FinishSequences(t.Context()); err != nil {
-			t.Error(err)
-		}
-	}), `its part in the store "dev" didn't land`, storage.ErrTakeBack.Error(), "the disk refused")
-	takenBackOld(t, "after the start", main)
-	if dirs := sequenceIntentDirs(t, st); len(dirs) != 1 {
-		t.Fatalf("intents %v, want the move's", dirs)
-	}
-	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partPending, partPending}) {
-		t.Errorf("states %q, want dev's part and the loss pending", sequenceIntentStates(f))
-	}
-	finishStart(t, st)
-	if one, two := sequenceFile(dev, "dev/one.md"), sequenceFile(dev, "dev/two.md"); one != "one\n" || two != "two\n" {
-		t.Errorf("after the next start dev has %q and %q, want both moved", one, two)
-	}
-	if one, two := sequenceFile(main, "main/one.md"), sequenceFile(main, "main/two.md"); one != "" || two != "" || len(sequenceIntentDirs(t, st)) != 0 {
-		t.Errorf("after the next start main has %q and %q, intents %v; want the move finished", one, two, sequenceIntentDirs(t, st))
-	}
-}
-
-// partInPlace says of each answer of a part's landing whether all of it is
+// inPlace says of each answer of a part's landing whether all of it is
 // in place, so that what loses may land after it: never of one taken back in
 // part, though that is an ErrNotCommitted too.
-func TestPartInPlace(t *testing.T) {
+func TestInPlace(t *testing.T) {
 	t.Parallel()
 	notCommitted := pagefiles.NotCommitted(fmt.Errorf("%w: %w", storage.ErrNotCommitted, errors.New("hook")))
 	takeBack := pagefiles.NotCommitted(fmt.Errorf("%w: %w: denied", storage.ErrNotCommitted, storage.ErrTakeBack))
 	for _, c := range []struct {
 		name string
 		err  error
-		want string
+		want bool
 	}{
-		{"landed", nil, partLanded},
-		{"not committed", notCommitted, partWritten},
-		{"taken back in part", takeBack, ""},
-		{"not to be looked at", fmt.Errorf("%w: %w", notCommitted, storage.ErrUnsure), ""},
-		{"refused as changed", storage.ErrChanged, ""},
-		{"failed", errors.New("disk full"), ""},
+		{"landed", nil, true},
+		{"not committed", notCommitted, true},
+		{"taken back in part", takeBack, false},
+		{"not to be looked at", fmt.Errorf("%w: %w", notCommitted, storage.ErrUnsure), true},
+		{"refused as changed", storage.ErrChanged, false},
+		{"failed", errors.New("disk full"), false},
 	} {
-		if got := partInPlace(c.err); got != c.want {
-			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		if got := inPlace(c.err); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
 }
 
-// A later gain landed at the start whose one write failed (MayFail) and
-// whose rest wasn't committed: pending, not noted in place, so that the next
-// start lands what failed.
-func TestFinishPartNotCommittedWithAFailedWriteStaysPending(t *testing.T) {
-	t.Parallel()
-	st, main, dev, l := takenBackMove(t, "", true)
-	l.Writes[2].Rel, l.Writes[2].MayFail = "dev/sub/two.md", true
-	st.Steps = sequenceStopAt(StepPart)
-	if _, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil {
-		t.Fatal("a move stopped before its second part answered as made")
-	}
-	sub := filepath.Join(dev.dir(), "sub")
-	if err := os.Mkdir(sub, 0o555); err != nil {
-		t.Fatal(err)
-	}
-	if !modetest.FolderModeHolds(t) {
-		t.Skip("this process writes into a folder it may not")
-	}
-	st.Steps = putTwiceAt(StepSync, 1, errors.New("no space left on device"), func() {})
-	if err := st.FinishSequences(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	takenBackOld(t, "after the start", main)
-	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partPending, partPending}) {
-		t.Errorf("states %q, want dev's part and the loss pending", sequenceIntentStates(f))
-	}
-	if err := os.Chmod(sub, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	finishStart(t, st)
-	if got := sequenceFile(dev, "dev/sub/two.md"); got != "two\n" || len(sequenceIntentDirs(t, st)) != 0 {
-		t.Errorf("after the next start dev/sub/two.md is %q, intents %v; want the move finished", got, sequenceIntentDirs(t, st))
-	}
-}
-
-// takenBackStates: the open intent's states, nil where none is open.
-func takenBackStates(t *testing.T, st *Store) []string {
-	t.Helper()
-	if len(sequenceIntentDirs(t, st)) == 0 {
-		return nil
-	}
-	_, f := sequenceIntentOf(t, st)
-	return sequenceIntentStates(f)
-}
-
-// takenBackMoved: the move whole, no intent left.
-func takenBackMoved(t *testing.T, st *Store, main, dev *repo) {
+// takenBackMoved: the move whole.
+func takenBackMoved(t *testing.T, main, dev *repo) {
 	t.Helper()
 	for rel, want := range map[string]string{"dev/one.md": "one\n", "dev/two.md": "two\n"} {
 		if got := sequenceFile(dev, rel); got != want {
@@ -216,103 +113,4 @@ func takenBackMoved(t *testing.T, st *Store, main, dev *repo) {
 			t.Errorf("%s is %q, want it moved", rel, got)
 		}
 	}
-	if s := takenBackStates(t, st); s != nil {
-		t.Errorf("states %q, want no intent", s)
-	}
-}
-
-// The start's first part, half placed by a kill, is taken back in part: it
-// stays pending with every old copy, and the next start finishes the move.
-func TestFinishFirstPartTakenBackInPartStaysPending(t *testing.T) {
-	t.Parallel()
-	st, main, dev, l := takenBackMove(t, "dev's own\n", false)
-	st.Steps = func(s Step, _ Landing) error {
-		if s == StepIntent {
-			return errors.New("killed")
-		}
-		return nil
-	}
-	if _, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil {
-		t.Fatal("a move stopped answered as made")
-	}
-	finishFirstPut(t, dev, "dev/one.md", "one\n")
-	st.Steps = takenBackIn(t, dev, "dev/two.md", "dev's own\n")
-	if err := st.FinishSequences(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	takenBackOld(t, "after the start", main)
-	if s := takenBackStates(t, st); !slices.Equal(s, []string{partPending, partPending}) {
-		t.Errorf("states %q", s)
-	}
-	finishStart(t, st)
-	takenBackMoved(t, st, main, dev)
-}
-
-// The start's loss is taken back in part: pending, the next start ends it.
-func TestFinishLossTakenBackInPartStaysPending(t *testing.T) {
-	t.Parallel()
-	st, main, dev, l := takenBackMove(t, "dev's own\n", false)
-	st.Steps = sequenceStopAt(StepPart)
-	if _, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil {
-		t.Fatal("a move stopped answered as made")
-	}
-	st.Steps = takenBackIn(t, main, "main/two.md", "two\n")
-	if err := st.FinishSequences(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if s := takenBackStates(t, st); !slices.Equal(s, []string{partLanded, partPending}) {
-		t.Errorf("states %q", s)
-	}
-	if got := sequenceFile(main, "main/two.md"); got != "two\n" {
-		t.Errorf("main/two.md %q", got)
-	}
-	finishStart(t, st)
-	takenBackMoved(t, st, main, dev)
-}
-
-// A person edits the file taken back, or the one left placed, before the
-// next start: the edit stays, no old copy goes.
-func TestFinishPartTakenBackInPartKeepsAnEditMadeSince(t *testing.T) {
-	t.Parallel()
-	for _, rel := range []string{"dev/one.md", "dev/two.md"} {
-		t.Run(rel, func(t *testing.T) {
-			st, main, dev, l := takenBackMove(t, "dev's own\n", true)
-			l.Expect = takenBackExpects(t, st, l.Writes)
-			st.Steps = sequenceStopAt(StepPart)
-			if _, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove)); err == nil {
-				t.Fatal("a move stopped answered as made")
-			}
-			st.Steps = takenBackIn(t, dev, "dev/two.md", "dev's own\n")
-			if err := st.FinishSequences(t.Context()); err != nil {
-				t.Fatal(err)
-			}
-			finishFirstPut(t, dev, rel, "a newer text\n")
-			finishStart(t, st)
-			finishStart(t, st)
-			takenBackOld(t, "after the starts", main)
-			if got := sequenceFile(dev, rel); got != "a newer text\n" {
-				t.Errorf("%s %q, want the edit", rel, got)
-			}
-			if s := takenBackStates(t, st); !slices.Equal(s, []string{partLanded, partLeft, partLeft}) {
-				t.Errorf("states %q", s)
-			}
-		})
-	}
-}
-
-// takenBackExpects: each write's file expected as it is now.
-func takenBackExpects(t *testing.T, st *Store, ws []storage.Write) (out []storage.Expect) {
-	t.Helper()
-	pages, err := st.openPagesNow()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, w := range ws {
-		now, err := sequenceRead(t.Context(), pages, w.Rel)
-		if err != nil {
-			t.Fatal(err)
-		}
-		out = append(out, storage.Expect{Rel: w.Rel, At: now.at})
-	}
-	return out
 }

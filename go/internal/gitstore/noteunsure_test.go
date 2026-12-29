@@ -42,20 +42,18 @@ func unsureNoteFile(t *testing.T, path string) os.FileInfo {
 }
 
 // Once a sync of the note failed, whoever's, a later one of the same file
-// may succeed with a line on no disk: the next save, or a sequence, writes
+// may succeed with a line on no disk: the next save writes
 // the note anew, once; where that fails it is refused, the note as it was,
 // and the one after it does.
 func TestNoteWhoseSyncFailedIsWrittenAnew(t *testing.T) {
 	broken := errors.New("the disk refuses")
 	save := func(st *Store) error { _, err := syncNamesLand(st, "# After\n"); return err }
-	mend := func(st *Store) error { return MendSaved(st.root, st.opts.NoteUnsure) }
 	failed := map[string]func(st *Store) error{
 		"the background's": func(st *Store) error { return SyncSaved(st.root, st.opts.NoteUnsure) },
 		"a save's":         func(st *Store) error { _, err := syncNamesLand(st, "# Refused\n"); return err },
-		"a sequence's":     mend,
 	}
 	for who, fail := range failed {
-		for next, do := range map[string]func(st *Store) error{"a save": save, "a sequence": mend} {
+		for next, do := range map[string]func(st *Store) error{"a save": save} {
 			t.Run(who+", then "+next, func(t *testing.T) {
 				var fails func(name string) bool
 				st, path := unsureNote(t, func(name string) error {
@@ -100,10 +98,6 @@ func TestNoteUnsureWithoutANote(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.opts.NoteUnsure.Store(true)
-	if err := MendSaved(st.root, st.opts.NoteUnsure); err != nil || savedNoteBytes(t, path) != "" {
-		t.Errorf("%v, %q", err, savedNoteBytes(t, path))
-	}
-	st.opts.NoteUnsure.Store(true)
 	if _, err := syncNamesLand(st, "# After\n"); err != nil || len(savedNoteLines(t, st)) != 1 {
 		t.Errorf("a save: %v, %+v", err, savedNoteLines(t, st))
 	}
@@ -131,14 +125,13 @@ func TestNoteIsSyncedByTheFileThatWroteTheLine(t *testing.T) {
 }
 
 // The note written anew counts once its name is on disk too: its folder is
-// synced after the rename, and where that sync fails the save or sequence is
+// synced after the rename, and where that sync fails the save is
 // refused and the next writes it anew.
 func TestNoteWrittenAnewIsOnDiskByItsName(t *testing.T) {
 	st, path := unsureNote(t, func(string) error { return nil })
 	broken := errors.New("the disk refuses")
 	for next, do := range map[string]func() error{
-		"a save":     func() error { _, err := syncNamesLand(st, "# After\n"); return err },
-		"a sequence": func() error { return MendSaved(st.root, st.opts.NoteUnsure) },
+		"a save": func() error { _, err := syncNamesLand(st, "# After\n"); return err },
 	} {
 		st.opts.NoteUnsure.Store(true)
 		old := unsureNoteFile(t, path)
@@ -162,19 +155,6 @@ func TestNoteWrittenAnewIsOnDiskByItsName(t *testing.T) {
 		if err := do(); err != nil || after.Load() == 0 || st.opts.NoteUnsure.Load() {
 			t.Errorf("%s: %v, .git synced %d times after the rename, unsure %v", next, err, after.Load(), st.opts.NoteUnsure.Load())
 		}
-	}
-}
-
-// A .git that became a file has no note to write anew: no sequence is
-// refused for it.
-func TestNoteUnsureWhereGitIsAFile(t *testing.T) {
-	root, unsure := t.TempDir(), new(atomic.Bool)
-	if err := os.WriteFile(filepath.Join(root, ".git"), []byte("gitdir: elsewhere\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	unsure.Store(true)
-	if err := MendSaved(root, unsure); err != nil {
-		t.Error(err)
 	}
 }
 

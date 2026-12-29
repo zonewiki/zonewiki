@@ -489,7 +489,7 @@ func TestSpaceEraseFolderWithoutIntentKept(t *testing.T) {
 	si := spaceEraseWritten(t, st, "dev")
 	must(0, st.EraseSpaceStore(si.ID))
 	must(0, os.Remove(st.StatePath(sequencesFolder, si.ID, "intent.json")))
-	must(0, st.FinishSequences(t.Context()))
+	must(0, st.DropSequences())
 	if !spaceEraseThere(st.StatePath(sequencesFolder, si.ID, erasedSpaceDir, "p.md")) {
 		t.Error("the start deleted it")
 	}
@@ -517,7 +517,7 @@ func TestSpaceEraseRoundTripPerStage(t *testing.T) {
 			t.Errorf("%q: written with archives: %s", stage, b)
 		}
 		open, err := st.OpenSequences()
-		if err != nil || !reflect.DeepEqual(open, []OpenSequence{{ID: si.ID, Kind: SequenceSpace, At: si.At, Stage: stage, Erase: string(spaceEraseJournal)}}) {
+		if err != nil || !reflect.DeepEqual(open, []OpenSequence{{ID: si.ID, At: si.At, Stage: stage, Erase: string(spaceEraseJournal)}}) {
 			t.Errorf("%q: listed %+v, %v", stage, open, err)
 		}
 		if err := st.RemoveSpaceIntent(si.ID); stage != SpaceStageClean && err == nil {

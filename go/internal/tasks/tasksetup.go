@@ -39,12 +39,9 @@ func (tk *Tasks) FileEndedMonths() {
 // Without git it does nothing; where git can't say what is uncommitted in
 // a store it logs that and commits nothing there (the leftover then stays
 // for the next task write's commit, as before this step); one store's
-// failure stops no other's. Never a file of an open sequence's part that
-// may still land (OpenSequenceRels): FinishSequences ran before and couldn't
-// land it, and committed alone it would be half of a change; one of a part left
-// is committed as it lies, a moved task's old copy edited by hand with it, which
-// a later write drops (taskfiles' keepOldCopies). Where the open ones can't be
-// read it logs that and commits nothing. Before the start's other landings of task
+// failure stops no other's. A moved task's new copy a kill left
+// uncommitted is committed as any other, beside the old one, which stays.
+// Before the start's other landings of task
 // files (MakeReady), so none takes a leftover into its own commit.
 func (tk *Tasks) CommitLeftTaskFiles() {
 	if !tk.Cfg.Caps.History {
@@ -61,11 +58,6 @@ func (tk *Tasks) CommitLeftTaskFiles() {
 	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	open, err := tk.OpenSequenceRels()
-	if err != nil {
-		oplog.Logf("The task files not committed before stay so: which changes across spaces are still open can't be read: %v", err)
-		return
-	}
 	keys := slices.Sorted(maps.Keys(byStore))
 	left := make([][]storage.Unversioned, len(keys))
 	errs := store.SideBySide(len(keys), func(i int) (err error) { // asked side by side, landed one after another
@@ -77,17 +69,17 @@ func (tk *Tasks) CommitLeftTaskFiles() {
 			oplog.Logf("The task files not committed before couldn't be listed, so none is committed now: %v", err)
 			continue
 		}
-		tk.commitLeft(left[i], open)
+		tk.commitLeft(left[i])
 	}
 }
 
 // commitLeft: the task files and lists among files, one store's that aren't
-// committed, in one landing there, but the rels in open; under TaskFiles' lock.
-func (tk *Tasks) commitLeft(files []storage.Unversioned, open map[string]bool) {
+// committed, in one landing there; under TaskFiles' lock.
+func (tk *Tasks) commitLeft(files []storage.Unversioned) {
 	var paths []string
 	for _, f := range files {
 		_, tasks := tk.TaskFiles.FileOwner(f.Rel)
-		if _, lists := tk.TaskFiles.ListsOwner(f.Rel); (tasks || lists) && !open[f.Rel] {
+		if _, lists := tk.TaskFiles.ListsOwner(f.Rel); tasks || lists {
 			paths = append(paths, filepath.Join(tk.Cfg.Data, filepath.FromSlash(f.Rel)))
 		}
 	}

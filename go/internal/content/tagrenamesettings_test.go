@@ -117,11 +117,11 @@ func TestATagRenameLandsTheSettingsWithIt(t *testing.T) {
 	tagRenameStoresMarked(t, cn)
 }
 
-// Stopped between two stores, the parts landed have their registries and
-// the start lands the rest with theirs.
-func TestATagRenameStoppedLandsItsSettingsAtTheStart(t *testing.T) {
+// Killed between two stores, the parts landed have their registries, the
+// others neither, and the same rename made again lands the rest with theirs.
+func TestATagRenameKilledIsMadeAgainWithItsSettings(t *testing.T) {
 	cn := tagRenameSettingsWiki(t)
-	stopped := 0
+	ph, stopped := sharedtest.HoldPages(t, cn), 0
 	cn.Steps = func(step store.Step, _ store.Landing) error {
 		if step == store.StepPart {
 			stopped++
@@ -129,7 +129,7 @@ func TestATagRenameStoppedLandsItsSettingsAtTheStart(t *testing.T) {
 		}
 		return nil
 	}
-	if _, err := cn.RenameTagOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "old", "new", false, ""); err == nil || stopped != 1 {
+	if _, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, ""); err == nil || stopped != 1 {
 		t.Fatalf("stopped %d times: %v", stopped, err)
 	}
 	for key, page := range map[string]string{"main": "a", "dev": "b"} {
@@ -138,12 +138,12 @@ func TestATagRenameStoppedLandsItsSettingsAtTheStart(t *testing.T) {
 		}
 	}
 	cn.Steps = nil
-	if err := cn.FinishSequences(context.Background()); err != nil {
+	if _, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", true, ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, rel := range tagRenameSettingsRegs {
 		if text := tagRenameSettingsText(t, cn, rel); !strings.Contains(text, "#new") {
-			t.Errorf("%s after the start:\n%s", rel, text)
+			t.Errorf("%s made again:\n%s", rel, text)
 		}
 	}
 }

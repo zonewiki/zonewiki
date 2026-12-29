@@ -135,10 +135,8 @@ func (st *Store) Land(l Landing) (sha string, err error) {
 // version names the co-writers of the drafts it takes in (coWriterLines);
 // where they can't be read nothing is written.
 //
-// A landing that would take an old copy a sequence's loss still names
-// elsewhere is refused first (landWaits); a sequence's own parts and
-// the start land by landWrites, past it. Before that, one in a store an
-// open space's deletion holds back (spaceWaits).
+// A landing in a store an open space's deletion holds back is refused first
+// (spaceWaits); a sequence asks that once, its parts land by landWrites.
 // Open to the test helpers alone, which put a test's files in its wiki.
 //
 //zone:door accesstest
@@ -147,19 +145,13 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (storage.Landed, err
 		oplog.Logf("commit %q: %v", l.Message, err)
 		return storage.Landed{}, err
 	}
-	if l.places() {
-		if err := st.landWaits(l); err != nil {
-			oplog.Logf("commit %q: %v", l.Message, err)
-			return storage.Landed{}, err
-		}
-	}
 	d, err := st.landWrites(ctx, l)
 	return d, pagefiles.StoreAway(err)
 }
 
-// landWrites: LandWrites, but for landWaits; one in a store that isn't there
+// landWrites: LandWrites, but for spaceWaits; one in a store that isn't there
 // to write to now fails with the store's own error (storage.ErrStoreAway),
-// no refusal: a sequence's later part, or the start's, mustn't say that
+// no refusal: a sequence's later part mustn't say that
 // nothing was written.
 func (st *Store) landWrites(ctx context.Context, l Landing) (d storage.Landed, err error) {
 	message := l.Message

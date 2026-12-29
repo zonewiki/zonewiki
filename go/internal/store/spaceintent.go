@@ -1,18 +1,17 @@
 // The intent of a space deleted for good (spaceerase.go): its folder is
 // renamed with its .git, which is no set of file writes and so no
-// LandSequence. It lives beside the sequences' intents, in
-// .zone/sequences/<id>/intent.json of the kind "space", with no parts: the
+// LandSequence. It is .zone/sequences/<id>/intent.json, of the kind "space": the
 // space's key, the user, the direction ("erase", the one there is), what
 // it erases and the stage reached. While it is open the store refuses
 // whatever would write in the space, to its end: a landing there, a store
 // made there, a sequence across stores naming it (spaceWaits,
-// mayMake); and where an intent in the folder can't be read and may
-// be of the kind (it names no part sequence's: {}, null, a kind not known;
+// mayMake); and where an intent in the folder can't be read whole as one, and
+// so may be one ({}, null, a kind not known;
 // a direction or a format not known, as the "share" and "private" of an
 // older version that moved a space to another key, or its "erase", which
 // named two), every landing (never read as "none"); an entry of the folder
-// that is no folder, nor a link to one, is no sequence, skipped. The start of the sequences (FinishSequences) skips it
-// and the spaces' start says it (the spaces' FinishSpaceMove): both keep it.
+// that is no folder, nor a link to one, is no sequence, skipped. The spaces'
+// start finishes it (the spaces' FinishSpaceMove).
 
 package store
 
@@ -131,8 +130,8 @@ func intentKnown(d string, format int) error {
 func (f spaceIntentFile) names(key storage.StoreKey) bool { return key == f.Key }
 
 // intentKind: the kind an intent.json's bytes b say, read loosely (no
-// field refused), so that a space's intent is told from a part
-// sequence's where it can't be read whole.
+// field refused), so that a change across spaces of 0.10 is told
+// from a space's intent (isDroppedKind).
 func intentKind(b []byte) (string, error) {
 	var k struct {
 		Kind string `json:"kind"`
@@ -174,29 +173,10 @@ func readSpaceIntent(in *sequenceIntent, b []byte) error {
 	return nil
 }
 
-// partsIntentSaid: whether intent.json in dir, which can't be read whole,
-// still says a part sequence's kind (sequenceTrailerKey's four): false,
-// as it may be a space's, where it says that one, one not known or none
-// ({}, null), or can't be read.
-func partsIntentSaid(dir string) bool {
-	b, err := os.ReadFile(filepath.Join(dir, "intent.json"))
-	if err != nil {
-		return false
-	}
-	kind, err := intentKind(b)
-	if err != nil {
-		return false
-	}
-	_, err = sequenceTrailerKey(kind)
-	return err == nil
-}
-
 // openSpaceIntents: the space intents open in .zone/sequences; an
 // error wrapping storage.ErrSequenceUnread where the folder is there
-// and can't be listed, or an intent in it can't be read and doesn't say
-// it is a part sequence's (partsIntentSaid): never read as none, the
-// others handed out beside it. One
-// that says so is openLosses' to refuse.
+// and can't be listed, or an intent in it can't be read: never read as none,
+// the others handed out beside it.
 func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
 	entries, err := st.sequenceEntries()
 	if err != nil {
@@ -206,9 +186,9 @@ func (st *Store) openSpaceIntents() ([]spaceIntentFile, error) {
 	var unread error
 	for e := range entries {
 		switch {
-		case e.err == nil && e.in.space != nil:
+		case e.err == nil:
 			open = append(open, *e.in.space)
-		case e.err != nil && !errors.Is(e.err, errNoIntent) && !partsIntentSaid(e.in.dir):
+		case !errors.Is(e.err, errNoIntent):
 			unread = cmp.Or(unread, fmt.Errorf("the open sequence %s can't be read: %w: %w, refused, nothing written", e.id, e.err, storage.ErrSequenceUnread))
 		}
 	}
@@ -359,36 +339,21 @@ func (st *Store) spaceNamed(keys []storage.StoreKey) error {
 	return refusalNaming(open, keys)
 }
 
-// SequencesNaming: a refusal where an intent in .zone/sequences, in any
-// state and of any kind, names one of keys: a part in that store
-// (storage.ErrSequencePending), or a space's deletion
+// SequencesNaming: a refusal where a change across stores running now touches
+// one of keys (SequenceRunning: storage.ErrSequencePending), or an open
+// space's deletion names one
 // (storage.ErrSpaceErasing); one wrapping storage.ErrSequenceUnread where
-// the folder or an intent in it can't be read. Nil where none does.
+// .zone/sequences or an intent in it can't be read. Nil where none does.
 // WriteSpaceIntent asks it before it writes its own.
 func (st *Store) SequencesNaming(keys ...storage.StoreKey) error {
-	entries, err := st.sequenceEntries()
+	if i := slices.IndexFunc(keys, st.SequenceRunning); i >= 0 {
+		return fmt.Errorf("the store %q: %w: refused", keys[i], storage.ErrSequencePending)
+	}
+	open, err := st.openSpaceIntents()
 	if err != nil {
-		return fmt.Errorf("the open sequences in %s can't be listed: %w: %w, refused", st.StatePath(sequencesFolder), err, storage.ErrSequenceUnread)
+		return err
 	}
-	for e := range entries {
-		switch {
-		case errors.Is(e.err, errNoIntent):
-			continue
-		case e.err != nil:
-			return fmt.Errorf("the open sequence %s can't be read: %w: %w, refused", e.id, e.err, storage.ErrSequenceUnread)
-		case e.in.space != nil:
-			if i := slices.IndexFunc(keys, e.in.space.names); i >= 0 {
-				return spaceRefusal(*e.in.space, keys[i])
-			}
-			continue
-		}
-		for _, p := range e.in.f.Parts {
-			if slices.Contains(keys, p.Store) {
-				return fmt.Errorf("the store %q, in the open sequence %s: %w: refused", p.Store, e.in.f.ID, storage.ErrSequencePending)
-			}
-		}
-	}
-	return nil
+	return refusalNaming(open, keys)
 }
 
 // eraseJudged: the deletion f, not written yet, asked whether this store
@@ -458,17 +423,14 @@ func (st *Store) WriteSpaceIntent(si SpaceIntent) (SpaceIntent, error) {
 }
 
 // readSpaceIntentID: the space's intent id read whole; an error where
-// it isn't there, can't be read or isn't a space's.
+// it isn't there or can't be read.
 func (st *Store) readSpaceIntentID(id string) (*sequenceIntent, error) {
 	if id == "" || filepath.Base(id) != id {
 		return nil, fmt.Errorf("the space's intent %q isn't an open one", id)
 	}
-	in, _, err := readSequence(st.Cfg.Data, filepath.Join(st.StatePath(sequencesFolder), id))
-	switch {
-	case err != nil:
+	in, err := readSequence(st.Cfg.Data, filepath.Join(st.StatePath(sequencesFolder), id))
+	if err != nil {
 		return nil, fmt.Errorf("the space's intent %s can't be read: %w", id, err)
-	case in.space == nil:
-		return nil, fmt.Errorf("the intent %s isn't a space's", id)
 	}
 	return in, nil
 }

@@ -107,9 +107,7 @@ const (
 	msgSpaceEndLists       message = "%s Nobody sees its %s until it is reopened."
 	// A change across spaces that touches it, or its deletion, left open: neither
 	// closed nor reopened (unfinishedRefused).
-	msgSpaceUnfinished message = "%s can't be closed, reopened or deleted now: a change across spaces that touches it is left unfinished. Zonewiki goes on with it at its next start; an admin sees it on the Admin page."
-	// The same where a part of it is left, which no start lands.
-	msgSpaceMoveLeft message = "%s can't be closed, reopened or deleted now: a change across spaces that touches it is left half done, and Zonewiki doesn't finish it by itself. An admin sees on the Admin page what is left of it and what to do."
+	msgSpaceUnfinished message = "%s can't be closed, reopened or deleted now: a change across spaces that touches it is still being made. Try again in a moment."
 	// A space's task lists, named (to who is in it) or counted (to an admin
 	// who isn't), and their open tasks (listsSaid).
 	msgTaskListsNamed   message = "task lists %s (%s)"

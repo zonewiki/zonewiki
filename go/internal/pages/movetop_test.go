@@ -6,7 +6,6 @@ package pages
 // refused as before.
 
 import (
-	"context"
 	"errors"
 	"maps"
 	"os"
@@ -202,9 +201,9 @@ func TestMoveTopLeavesFilesNoPageShowsAndTheListsOnEveryStore(t *testing.T) {
 	})
 }
 
-// A move stopped between the two stores (git) is finished by the next
-// start: the pages gone from the space, its untouched home still there.
-func TestMoveTopStoppedBetweenTheStoresIsFinished(t *testing.T) {
+// A move killed between the two stores (git) leaves the pages in both, the
+// space's home in it alone; a start changes nothing.
+func TestMoveTopKilledBetweenTheStoresKeepsBoth(t *testing.T) {
 	pg := moveTopOnGit(t, map[string]string{
 		moveTopFrom + "/index": access.PrivateSpaceHomeText("Journal"), moveTopFrom + "/a": "# A\n"})
 	pg.Steps = func(step store.Step, _ store.Landing) error {
@@ -218,10 +217,10 @@ func TestMoveTopStoppedBetweenTheStoresIsFinished(t *testing.T) {
 	}
 	moveTopHolds(t, pg, map[string]bool{moveTopFrom + "/a": true, "dev/a": true})
 	pg.Steps = nil
-	if err := pg.FinishSequences(context.Background()); err != nil {
+	if err := pg.DropSequences(); err != nil {
 		t.Fatal(err)
 	}
-	moveTopHolds(t, pg, map[string]bool{moveTopFrom + "/a": false, "dev/a": true, moveTopFrom + "/index": true, "dev/index": false})
+	moveTopHolds(t, pg, map[string]bool{moveTopFrom + "/a": true, "dev/a": true, moveTopFrom + "/index": true, "dev/index": false})
 }
 
 // Every other space's own folder is refused as before, in the same words

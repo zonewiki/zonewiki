@@ -100,11 +100,11 @@ func tagRenameStoresMarked(t *testing.T, cn *Content) {
 		t.Errorf("the parts are marked with ids %v, not one", ids)
 	}
 	if open := tagRenameStoresIntents(t, cn); open != 0 {
-		t.Errorf("%d intents still there", open)
+		t.Errorf("%d records there", open)
 	}
 }
 
-// tagRenameStoresIntents: how many intents of sequences cn holds.
+// tagRenameStoresIntents: how many records .zone/sequences holds.
 func tagRenameStoresIntents(t *testing.T, cn *Content) int {
 	t.Helper()
 	es, err := os.ReadDir(cn.StatePath("sequences"))
@@ -136,10 +136,10 @@ func TestTagRenameAcrossStores(t *testing.T) {
 	tagRenameStoresMarked(t, cn)
 }
 
-// A stop after the rename's first part leaves it made in that store
-// alone, its intent kept; the start (FinishSequences) lands the other
-// part as recorded, with the same words and mark, and removes the intent.
-func TestTagRenameStopBetweenPartsThenStart(t *testing.T) {
+// A kill after the rename's first part leaves it made in that store
+// alone, no record kept; a start changes nothing, and the same rename made
+// again, into the tag there now, lands in the other store.
+func TestTagRenameKilledBetweenPartsIsMadeAgain(t *testing.T) {
 	cn := tagRenameStoresWiki(t)
 	killed := errors.New("killed")
 	cn.Steps = func(step store.Step, _ store.Landing) error {
@@ -156,19 +156,21 @@ func TestTagRenameStopBetweenPartsThenStart(t *testing.T) {
 	if main == dev {
 		t.Fatalf("after the stop main is renamed: %v, dev: %v; one of them was to be", main, dev)
 	}
-	if open := tagRenameStoresIntents(t, cn); open != 1 {
-		t.Fatalf("%d intents kept, not the one", open)
-	}
 	cn.Steps = nil
-	if err := cn.FinishSequences(context.Background()); err != nil {
+	if err := cn.DropSequences(); err != nil {
+		t.Fatal(err)
+	}
+	if tagRenameStoresRenamed(t, cn, "main", "a") != main || tagRenameStoresRenamed(t, cn, "dev", "b") != dev || tagRenameStoresIntents(t, cn) != 0 {
+		t.Error("the start changed something, or a record is there")
+	}
+	if _, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", true, ""); err != nil {
 		t.Fatal(err)
 	}
 	for key, page := range map[string]string{"main": "a", "dev": "b"} {
 		if !tagRenameStoresRenamed(t, cn, key, page) {
-			t.Errorf("%s isn't renamed after the start", key)
+			t.Errorf("%s isn't renamed, the rename made again", key)
 		}
 	}
-	tagRenameStoresMarked(t, cn)
 }
 
 // A page of the second store edited by hand between the parts: that

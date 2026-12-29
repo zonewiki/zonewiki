@@ -15,9 +15,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/history"
@@ -36,7 +36,7 @@ const movePairingsMost = 256
 // Read by the layers that decide who is shown which side, not by a door.
 type MovePairing struct {
 	ID    string      `json:"id"`
-	At    string      `json:"at"`   // when the move began (its intent's at, RFC 3339)
+	At    string      `json:"at"`   // when the move began (RFC 3339)
 	User  string      `json:"user"` // who moved
 	From  MoveSide    `json:"from"` // the store of the old names, its version that took them away
 	To    MoveSide    `json:"to"`   // the store of the new names, its version that made them
@@ -79,8 +79,8 @@ func (st *Store) MovePairingOf(key storage.StoreKey, version storage.Version, id
 
 // holds: the side's part is the version of the store key: its own, or
 // any of key's where the part was noted without one (in place before
-// its commit was known: storage.ErrNotCommitted, or the start finding
-// its files as recorded), whose commit carries the id all the same
+// its commit was known: storage.ErrNotCommitted, or, in 0.10's, the start
+// finding its files as recorded), whose commit carries the id all the same
 // where one does.
 func (s MoveSide) holds(key storage.StoreKey, version storage.Version) bool {
 	return s.Store == key && (s.Version == version || s.Version == "")
@@ -109,39 +109,33 @@ func (st *Store) readMovePairing(path string) (MovePairing, bool) {
 	return p, true
 }
 
-// pairSequence: the pairing of the sequence f, a move with pairs whose
-// parts are all in place (closeSequence asks only then), written
-// (writeMovePairing); nothing for any
+// pairSequence: the pairing p of a move with pairs, all its parts landed (as
+// landed), written (writeMovePairing) with its sides; nothing for any
 // other, nor for one whose pairs' old rels, or new ones, lie in more
 // than one store (moveStores: no two sides to name; logged). From: the
 // store of the old rels and the version of its last part there (a
 // move's loss lands last); To: the store of the new rels and the version
-// of its first part there (the gain, first). Made of the intent alone,
-// so that the start writes the same.
-func (st *Store) pairSequence(f intentFile) error {
-	if len(f.Pairs) == 0 {
+// of its first part there (the gain, first).
+func (st *Store) pairSequence(p MovePairing, parts []seqPart, landed []storage.Landed) error {
+	if len(p.Pairs) == 0 {
 		return nil
 	}
-	from, to, err := st.moveStores(f.Pairs)
+	from, to, err := st.moveStores(p.Pairs)
 	switch {
 	case errors.Is(err, errPairsApart):
-		oplog.Logf("a move %s landed, no pairing written: %v", f.ID, err)
+		oplog.Logf("a move %s landed, no pairing written: %v", p.ID, err)
 		return nil
 	case err != nil:
 		return err
 	}
-	p := MovePairing{ID: f.ID, At: f.At, User: f.User, From: MoveSide{Store: from}, To: MoveSide{Store: to}, Pairs: f.Pairs}
-	for i := len(f.Parts) - 1; i >= 0; i-- {
-		if f.Parts[i].Store == from {
-			p.From.Version = storage.Version(f.Parts[i].Version)
-			break
+	p.From.Store, p.To.Store = from, to
+	for i, part := range parts {
+		if part.Key == from {
+			p.From.Version = landed[i].Version
 		}
 	}
-	for _, part := range f.Parts {
-		if part.Store == to {
-			p.To.Version = storage.Version(part.Version)
-			break
-		}
+	if i := slices.IndexFunc(parts, func(part seqPart) bool { return part.Key == to }); i >= 0 {
+		p.To.Version = landed[i].Version
 	}
 	return st.writeMovePairing(p)
 }
@@ -172,9 +166,7 @@ func (st *Store) moveStores(pairs [][2]string) (from, to storage.StoreKey, err e
 // writeMovePairing: p written as .zone/moves/<id>.json (0600, its folder
 // 0700), durably, never over a file there (atomicfile.CreateFrom: a
 // link, which the filesystem refuses over a name taken): a pairing is
-// written once. Where the file there holds p already (the start writing
-// the pairing of an intent kept after it), done, made 0600 again; another pairing, or
-// one that can't be read or parse, is refused (fs.ErrExist).
+// written once, another there refused (fs.ErrExist).
 func (st *Store) writeMovePairing(p MovePairing) error {
 	if p.ID == "" || history.SequenceIDOf(p.ID) != p.ID {
 		return fmt.Errorf("a move's pairing with the id %q: refused", p.ID)
@@ -190,18 +182,8 @@ func (st *Store) writeMovePairing(p MovePairing) error {
 		return err
 	}
 	_, err = atomicfile.CreateFrom(path, bytes.NewReader(b), 0o600, true)
-	if errors.Is(err, fs.ErrExist) {
-		if there, rerr := os.ReadFile(path); rerr != nil || !bytes.Equal(there, b) {
-			return fmt.Errorf("a move's pairing %s, another there: %w: written once", p.ID, err)
-		}
-	} else if err != nil {
-		return err
-	}
-	// Made 0600 by CreateFrom from its first byte; made so again here
-	// where it was there (one an older Zonewiki linked in at 0666 less
-	// the umask, or a chmod that failed before).
-	if err := os.Chmod(path, 0o600); err != nil {
-		return err
+	if err != nil {
+		return fmt.Errorf("a move's pairing %s, written once: %w", p.ID, err)
 	}
 	return atomicfile.SyncDirs(st.Cfg.Data, path)
 }

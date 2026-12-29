@@ -315,10 +315,8 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 	if err != nil {
 		return err
 	}
-	if r.listed, err = listedRepos(wk, repos); err != nil {
-		return err
-	}
-	return noMoveOpen(wk) // asked again once the copies are made (wholeCut), which may take an hour
+	r.listed, err = listedRepos(wk, repos)
+	return err
 }
 
 // newFolder: the folder taken is no wiki yet: it has no format file, and

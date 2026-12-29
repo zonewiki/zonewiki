@@ -377,7 +377,7 @@ func TestSequencePartsSayNoSummaryNorSource(t *testing.T) {
 	t.Parallel()
 	st, main, dev, _ := routedStore(t)
 	for i, c := range []struct{ kind, key string }{
-		{SequenceMove, "Zone-Move"}, {SequenceTasks, "Zone-Move"}, {SequenceTag, "Zone-Step"}, {SequenceUndo, "Zone-Step"},
+		{SequenceMove, "Zone-Move"}, {SequenceTasks, "Zone-Move"}, {SequenceTag, "Zone-Step"},
 	} {
 		n := string(rune('a' + i))
 		s, err := st.LandSequence(t.Context(), Landing{User: "alice", Message: sequencePartsSaidAs, Writes: []storage.Write{

@@ -489,34 +489,6 @@ func TestLinksDoorsUncommittedMoveSaysOldCopyToo(t *testing.T) {
 	}
 }
 
-// A rename across stores whose record can't be noted is made all the same,
-// its old copy gone; with the new copy not committed the old one stays, and the
-// 500 says so.
-func TestLinksDoorsMoveWhoseRecordIsLost(t *testing.T) {
-	t.Parallel()
-	for _, locked := range []bool{false, true} {
-		d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "ops/x": "# X\n"})
-		storetest.GitOn(t, d.wk.Store)
-		if locked {
-			branchlocktest.Lock(t, filepath.Join(d.wk.Store.Cfg.Data, "ops"))
-		}
-		wikitest.SequenceNoteLost(t, d.wk, d.rel("ops", "c")+".md")
-		w := linksDoorsMoveConfirmed(d, "dev", "c", "ops")
-		old := filepath.Join(d.wk.Store.Cfg.Data, filepath.FromSlash(d.rel("dev", "c"))+".md")
-		_, serr := os.Stat(old)
-		if locked {
-			want := savedInPart + " Moved, but its old copy is still at “" + d.rel("dev", "c") + "”, as it changed meanwhile, or taking it away or a write beside it failed: check it, and remove it there."
-			if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusInternalServerError || got != want || serr != nil {
-				t.Errorf("uncommitted: answers %d %q, want 500 %q; the old copy: %v", w.Code, got, want, serr)
-			}
-			continue
-		}
-		if got, want := w.Header().Get("Location"), "/page/"+d.rel("ops", "c"); w.Code != http.StatusFound || got != want || !errors.Is(serr, os.ErrNotExist) {
-			t.Errorf("the move: %d %q, want %s; the old copy: %v", w.Code, got, want, serr)
-		}
-	}
-}
-
 // The wiki's guide, on git and on SQLite: its links to missing pages,
 // bare, by a folder and from the wiki's top, are a shared page's: the
 // guide is no one's own, so none is marked as going to a shared page, nor

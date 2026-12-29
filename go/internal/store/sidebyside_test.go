@@ -77,9 +77,6 @@ func TestAStartAsksTheRepositoriesSideBySide(t *testing.T) {
 		m.commitSavedLose(key, m.made[key][0])
 	}
 	m.mendHistories(time.Minute)
-	if err := m.FinishSequences(t.Context()); err != nil {
-		t.Fatal(err)
-	}
 	for _, step := range []struct {
 		name, git string
 		run       func() error

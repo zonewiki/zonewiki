@@ -2354,21 +2354,22 @@ func receiver(t ast.Expr) string {
 // staging is held by stagingHeld.
 func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	today := map[string]int{
-		"internal/gitstore/aside.go asideCopyBack":       1, // the git store's Land: an old file set aside on another file system, staged back
-		"internal/gitstore/aside.go asides.keep":         2, // the git store's Land: a removal, its file moved aside (or, on another file system, taken away once copied)
-		"internal/gitstore/aside.go asides.putBack":      2, // the git store's Land: a write taken back (its old file renamed back, or the new file taken away)
-		"internal/gitstore/barrier.go landPlan.moveBack": 1, // the git store's Land, LandFiles' writes: a move taken back
-		"internal/gitstore/land.go landPlan.placeOne":    1, // the git store's Land, LandFiles' writes: a write moved
-		"internal/gitstore/land.go landPlan.stage":       1, // the git store's Land: its bodies staged before its lock
-		"internal/gitstore/land.go landPlan.stageTexts":  1, // the git store's Land: its texts staged before its lock
-		"internal/search/retrieval.go LogQuery":          1, // the query log, kept in Zonewiki's own folder: no page
-		"internal/store/spool.go Store.SpoolMail":        1, // a mail into the spool: no page
-		"internal/store/makestore.go Store.moveIn":       1, // a store's new repository put in place: a new folder, never over an entry there, no page
-		"internal/store/spaceerase.go Store.eraseFolder": 1, // a space deleted for good: its folder renamed with its .git into its intent's folder in .zone, never over an entry there, under the move's locks
-		"internal/store/initfolder.go initMoveOne":       1, // --init before the start, under the folder's lock: a folder at the top moved into main/, never over an entry there (P3 b)
-		"internal/store/renamenew_linux.go renameNew":    1, // a folder moved to a name nothing holds (RENAME_NOREPLACE); its callers are counted as renameNew's
-		"transfermove.go importRun.moveSteps":            3, // zonewiki import on the host: a whole wiki put in place, .zone entry by entry beside the settings lock's file; the stage taken out of its place, and put back where that can't be synced
-		"transfer.go exportRun.writeArchiveFile":         1, // zonewiki export on the host: the archive, outside the wiki
+		"internal/gitstore/aside.go asideCopyBack":              1, // the git store's Land: an old file set aside on another file system, staged back
+		"internal/gitstore/aside.go asides.keep":                2, // the git store's Land: a removal, its file moved aside (or, on another file system, taken away once copied)
+		"internal/gitstore/aside.go asides.putBack":             2, // the git store's Land: a write taken back (its old file renamed back, or the new file taken away)
+		"internal/gitstore/barrier.go landPlan.moveBack":        1, // the git store's Land, LandFiles' writes: a move taken back
+		"internal/gitstore/land.go landPlan.placeOne":           1, // the git store's Land, LandFiles' writes: a write moved
+		"internal/gitstore/land.go landPlan.stage":              1, // the git store's Land: its bodies staged before its lock
+		"internal/gitstore/land.go landPlan.stageTexts":         1, // the git store's Land: its texts staged before its lock
+		"internal/search/retrieval.go LogQuery":                 1, // the query log, kept in Zonewiki's own folder: no page
+		"internal/store/spool.go Store.SpoolMail":               1, // a mail into the spool: no page
+		"internal/store/makestore.go Store.moveIn":              1, // a store's new repository put in place: a new folder, never over an entry there, no page
+		"internal/store/droppedsequences.go Store.dropSequence": 1, // a record of 0.10 set aside within .zone, never over one there: no page
+		"internal/store/spaceerase.go Store.eraseFolder":        1, // a space deleted for good: its folder renamed with its .git into its intent's folder in .zone, never over an entry there, under the move's locks
+		"internal/store/initfolder.go initMoveOne":              1, // --init before the start, under the folder's lock: a folder at the top moved into main/, never over an entry there (P3 b)
+		"internal/store/renamenew_linux.go renameNew":           1, // a folder moved to a name nothing holds (RENAME_NOREPLACE); its callers are counted as renameNew's
+		"transfermove.go importRun.moveSteps":                   3, // zonewiki import on the host: a whole wiki put in place, .zone entry by entry beside the settings lock's file; the stage taken out of its place, and put back where that can't be synced
+		"transfer.go exportRun.writeArchiveFile":                1, // zonewiki export on the host: the archive, outside the wiki
 	}
 	s := readSource(t)
 	// atomicfile's Rename and Remove, which move and take away a file,

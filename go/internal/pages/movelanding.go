@@ -102,10 +102,6 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 			oplog.Logf("a move by %s: %v", user.Name, err)
 			return nil, nil, ErrMoveChangedMeanwhile
 		}
-		if waits := moveWaits(err); waits != nil {
-			oplog.Logf("a move by %s: %v", user.Name, err)
-			return nil, nil, waits
-		}
 		if _, ok := refusal.RefusalOf(err); ok || err == firstErr { // what first said, as it said it
 			return nil, nil, err
 		}
@@ -124,78 +120,6 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 //
 //zone:door
 var ErrMoveChangedMeanwhile = refusal.RefuseAs(refusal.RefusedConflict, msgMoveChangedMeanwhile)
-
-// ErrMoveWaitsForStart, ErrMoveCopiesLeft, ErrMoveCopiesTakenBack,
-// ErrMoveCopiesNotWhole: a move refused, nothing moved, as it takes
-// pages from a store, or moves an old copy, an earlier move's loss still
-// names: to land at the next start, or left (as changed, as taking it
-// away failed, or
-// behind a new copy not landed whole; moveWaits): refusals a door tells
-// apart with errors.Is, said here without the copy's name.
-var (
-	// ErrMoveWaitsForStart: a move that waits for the next start to finish an
-	// earlier one. Open to the doors, which send
-	// its code, not its words, back to the dialog.
-	//
-	//zone:door
-	ErrMoveWaitsForStart = refusal.RefuseAs(refusal.RefusedConflict, msgMoveWaitsForStart)
-	// ErrMoveCopiesLeft: a move held by the old copies an earlier one left, as
-	// they had changed. Open to the doors, which send
-	// its code, not its words, back to the dialog.
-	//
-	//zone:door
-	ErrMoveCopiesLeft = refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesLeft, "")
-	// ErrMoveCopiesTakenBack: a move held by the old copies an earlier one
-	// left, as taking them away failed. Open to the doors, which send
-	// its code, not its words, back to the dialog.
-	//
-	//zone:door
-	ErrMoveCopiesTakenBack = refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesTakenBack, "")
-	// ErrMoveCopiesNotWhole: a move held by the old copies an earlier one left
-	// behind a new copy not landed whole. Open to the doors, which send
-	// its code, not its words, back to the dialog.
-	//
-	//zone:door
-	ErrMoveCopiesNotWhole = refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesNotWhole, "")
-)
-
-// copyLeftRefusal: ErrMoveCopiesLeft, ErrMoveCopiesTakenBack or
-// ErrMoveCopiesNotWhole (kind),
-// said with the old copy's name (said): errors.Is finds kind, RefusalOf
-// the words.
-type copyLeftRefusal struct{ said, kind error }
-
-// Error: the words with the copy's name.
-func (e *copyLeftRefusal) Error() string { return e.said.Error() }
-
-// Unwrap: the refusal said, for refusal.RefusalOf.
-func (e *copyLeftRefusal) Unwrap() error { return e.said }
-
-// Is: target is kind, for a door's errors.Is.
-func (e *copyLeftRefusal) Is(target error) bool { return target == e.kind }
-
-// moveWaits: the refusal of a move whose landing answered err, where
-// the store refused it as a store it takes pages from waits for the
-// next start (storage.ErrSequencePending), or as it
-// moves an old copy left (storage.LeftCopyError: named, as it is one of
-// the move's own files, which its mover sees); nil for any other.
-func moveWaits(err error) error {
-	c := (*storage.LeftCopyError)(nil)
-	switch {
-	case errors.Is(err, storage.ErrSequencePending):
-		return ErrMoveWaitsForStart
-	case errors.As(err, &c):
-		at := msgMoveCopyAt.With(strings.TrimSuffix(c.Rel, ".md")).String()
-		switch {
-		case c.NotWhole:
-			return &copyLeftRefusal{said: refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesNotWhole, at), kind: ErrMoveCopiesNotWhole}
-		case c.TakenBack:
-			return &copyLeftRefusal{said: refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesTakenBack, at), kind: ErrMoveCopiesTakenBack}
-		}
-		return &copyLeftRefusal{said: refusal.RefuseAs(refusal.RefusedConflict, msgMoveCopiesLeft, at), kind: ErrMoveCopiesLeft}
-	}
-	return nil
-}
 
 // moveSequence: the sequence a move of pairs (its files, from, to) is
 // landed as where they lie in several stores, its parts said by across

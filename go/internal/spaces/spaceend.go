@@ -130,12 +130,11 @@ func (sps *Spaces) planClose(user access.Asker, c closing) (spaceEnd, error) {
 }
 
 // unfinishedRefused: the refusal of closing, reopening or deleting the space c,
-// called title, while a sequence left open (OpenSequences) names it: its
-// deletion for good, at any stage, which is certain and said so, as its
-// first answer was (msgSpaceDeleteWaits); a change across spaces of any
-// kind with a part in its store. Only what the next start goes on with is said so:
-// one with a part left or in a state no start knows (Stuck) waits for an
-// admin; one that can't be read, an older version's move of a space too,
+// called title, while its deletion for good is open (OpenSequences), at any
+// stage, which is certain and said so, as its
+// first answer was (msgSpaceDeleteWaits); while a change across spaces that
+// touches it runs (SequenceRunning); or while a record can't be read, an older
+// version's move of a space too, which
 // may name any space, so it refuses as every write is refused then
 // (pagefiles.SequenceUnread). Asked under the file's lock, which no
 // deletion writes its intent beside (LockSpaceFile), or a deletion's own.
@@ -149,20 +148,11 @@ func (sps *Spaces) unfinishedRefused(c closing, title string) error {
 	if erasing(open, key) {
 		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceDeleteWaits, title)
 	}
-	unread := false
-	open = slices.DeleteFunc(open, func(o store.OpenSequence) bool {
-		if o.Unreadable {
-			unread = true
-			oplog.Logf("the open sequence %s can't be read, so whether it is of the space %s can't be told", o.ID, c.file())
-		}
-		return !slices.ContainsFunc(o.Parts, func(p store.OpenPart) bool { return p.Store == key })
-	})
-	switch {
-	case slices.ContainsFunc(open, store.OpenSequence.Stuck):
-		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceMoveLeft, title)
-	case unread:
+	if i := slices.IndexFunc(open, func(o store.OpenSequence) bool { return o.Unreadable }); i >= 0 {
+		oplog.Logf("the open sequence %s can't be read, so whether it is of the space %s can't be told", open[i].ID, c.file())
 		return pagefiles.SequenceUnread(storage.ErrSequenceUnread)
-	case len(open) > 0:
+	}
+	if sps.SequenceRunning(storage.StoreKey(key)) {
 		return refusal.RefuseAs(refusal.RefusedConflict, msgSpaceUnfinished, title)
 	}
 	return nil

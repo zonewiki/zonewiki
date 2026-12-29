@@ -1,0 +1,164 @@
+// What a change across stores (LandSequence) is asked before its first part
+// lands: that each file is as it was read, each store keeps a history and git
+// ignores none of its files.
+
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"path"
+	"strings"
+	"zonewiki/internal/gitstore"
+	"zonewiki/internal/oplog"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/router"
+	"zonewiki/internal/storage"
+)
+
+// The steps of a sequence, where a test (Steps) or the fault matrix may
+// stop it as a kill would: what is on disk then is what stays.
+const (
+	// StepIntent: every part checked, part 1 not yet landed. Open to wikitest,
+	// whose tests stop a sequence there.
+	//
+	//zone:door wikitest
+	StepIntent Step = "intent"
+	// StepPart: a part landed, the next not yet. Open to wikitest,
+	// whose tests stop a sequence there.
+	//
+	//zone:door wikitest
+	StepPart Step = "part"
+	// StepLand: a later part about to land: a stop there fails it as its
+	// landing would, nothing placed. Open to wikitest, whose tests stop a
+	// sequence there.
+	//
+	//zone:door wikitest
+	StepLand Step = "land"
+)
+
+// SequenceHistoryRefused: a refusal (RefusedConflict, nothing
+// written) where the store key keeps no history: the wiki keeps none,
+// or the start set up no repository for it (GitSetup never ran), as the store holds it, no disk read; one
+// (RefusedInvalid) in its own words where key is none of the wiki's
+// stores, and the plain refusal where it is closed or not made yet, both as
+// a landing there is told (keyOf).
+// A sequence needs it: a part after the first lands only where those before
+// it are committed. Nil where it keeps one. Asked again by the checks of a
+// move across stores (pages' historyAcrossRefused), so its dialog says it.
+// Open to storetest, which asks it for the stores not made yet.
+//
+//zone:door storetest
+func (st *Store) SequenceHistoryRefused(key storage.StoreKey) error {
+	switch at, err := st.keyOf(path.Join(string(key), "index.md")); {
+	case err != nil && !errors.Is(err, storage.ErrBadName):
+		return err
+	case err != nil || at != key:
+		oplog.Logf("a sequence refused: %q is none of the wiki's stores", key)
+		return refusal.Refuse(MsgSequenceNoStore)
+	}
+	if r := st.repoOf(key); st.Cfg.Caps.History && r.isSetUp(r.dir()) {
+		return nil
+	}
+	oplog.Logf("a sequence refused: the store %q keeps no history", key)
+	return refusal.RefuseAs(refusal.RefusedConflict, msgSequenceNoHistory)
+}
+
+// ignoredRefused: a refusal (RefusedConflict, nothing written) where git
+// ignores a file p puts: its commit would leave it out without an error, and
+// what p's sequence takes away then would be in no version of its new place.
+// An error too where git can't say.
+func (st *Store) ignoredRefused(p *seqPart) error {
+	ignored, err := st.ignoredOf(p.Key, putRels(p.l.Writes))
+	switch {
+	case err != nil:
+		return fmt.Errorf("a sequence's store %q, what git ignores there: %w: refused, nothing written", p.Key, err)
+	case len(ignored) == 0:
+		return nil
+	}
+	oplog.Logf("a sequence refused: git ignores %q", ignored)
+	return refusal.RefuseAs(refusal.RefusedConflict, msgSequenceIgnored)
+}
+
+// ignoredOf: those of rels, files of the store key there or not, that its
+// git takes into no version (gitstore.Ignored), by their names inside it;
+// an error where git can't say.
+func (st *Store) ignoredOf(key storage.StoreKey, rels []string) ([]string, error) {
+	inner := make([]string, len(rels))
+	for i, rel := range rels {
+		in, ok := router.RelsOf(key).Inner(rel)
+		if !ok {
+			return nil, fmt.Errorf("%q isn't of the store %q", rel, key)
+		}
+		inner[i] = in
+	}
+	return gitstore.Ignored(st.repoOf(key), "a change across stores", inner)
+}
+
+// openPagesNow: the wiki's pages as OpenPages opened them for its
+// folder; an error where it hasn't (nothing to read a sequence's files from).
+func (st *Store) openPagesNow() (Pages, error) {
+	st.pageStore.Lock()
+	defer st.pageStore.Unlock()
+	if st.pageStore.pages == nil || st.pageStore.data != st.Cfg.Data {
+		return nil, fmt.Errorf("the pages' store isn't open for %s: a sequence refused, nothing written", st.Cfg.Data)
+	}
+	return st.pageStore.pages, nil
+}
+
+// partChecked: nil where p can land as far as can be told now: each of its
+// Expects holds (sequenceStamp), each upload's bytes can be read, its store
+// keeps a history (SequenceHistoryRefused) whose head can be read, and git ignores no file it puts
+// (ignoredRefused). Else a refusal or an error, nothing written.
+func (st *Store) partChecked(ctx context.Context, pages Pages, p *seqPart) error {
+	for _, e := range p.l.Expect {
+		switch at, err := sequenceStamp(ctx, pages, e.Rel); {
+		case err != nil:
+			return fmt.Errorf("a sequence's %q can't be read: %w: refused, nothing written", e.Rel, err)
+		case at != e.At:
+			return fmt.Errorf("a sequence's %q: %w: refused, nothing written", e.Rel, storage.ErrChanged)
+		}
+	}
+	for _, w := range p.l.Writes {
+		if w.Body == nil {
+			continue
+		}
+		if err := w.Body(io.Discard); err != nil {
+			return fmt.Errorf("a sequence's upload %q can't be read: %w: refused, nothing written", w.Rel, err)
+		}
+	}
+	if err := st.SequenceHistoryRefused(p.Key); err != nil {
+		return err
+	}
+	h, err := pages.HistoryOf(p.Key)
+	if err == nil {
+		_, err = h.Head(ctx)
+	}
+	if err != nil {
+		return fmt.Errorf("a sequence's store %q, its head: %w: refused, nothing written", p.Key, err)
+	}
+	return st.ignoredRefused(p)
+}
+
+// sequenceStamp: the stamp of the wiki's rel as pages hold it now: a page's
+// (Read, its slug rel without ".md"), else a file's (Files' Open); the zero
+// one where neither is there. Any other error is returned, never "not there".
+func sequenceStamp(ctx context.Context, pages Pages, rel string) (storage.Stamp, error) {
+	if slug, ok := strings.CutSuffix(rel, ".md"); ok {
+		_, at, err := pages.Read(ctx, slug)
+		if err == nil || !errors.Is(err, storage.ErrNotExist) {
+			return at, err
+		}
+	}
+	f, err := pages.Files().Open(ctx, rel)
+	switch {
+	case errors.Is(err, storage.ErrNotExist):
+		return storage.Stamp{}, nil
+	case err != nil:
+		return storage.Stamp{}, err
+	}
+	defer f.Close()
+	return f.Info().At, nil
+}

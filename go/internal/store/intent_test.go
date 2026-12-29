@@ -9,9 +9,6 @@ package store
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -61,34 +58,6 @@ func sequenceIntentDirs(t *testing.T, st *Store) []string {
 	return dirs
 }
 
-// sequenceIntentOf: the one open intent of st, its folder and
-// intent.json; fails where there isn't exactly one.
-func sequenceIntentOf(t *testing.T, st *Store) (string, intentFile) {
-	t.Helper()
-	dirs := sequenceIntentDirs(t, st)
-	if len(dirs) != 1 {
-		t.Fatalf("intents %v, want one", dirs)
-	}
-	var f intentFile
-	b, err := os.ReadFile(filepath.Join(dirs[0], "intent.json"))
-	if err == nil {
-		err = json.Unmarshal(b, &f)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	return dirs[0], f
-}
-
-// sequenceIntentStates: the state of each part of f, in order.
-func sequenceIntentStates(f intentFile) []string {
-	var states []string
-	for _, p := range f.Parts {
-		states = append(states, p.State)
-	}
-	return states
-}
-
 // sequenceIntentMove: main/index.md moved to dev/moved.md, each expect
 // at the stamp read now: dev's gain is part 1, main's loss part 2.
 func sequenceIntentMove(t *testing.T, st *Store) Landing {
@@ -103,68 +72,55 @@ func sequenceIntentMoveSays() Sequence {
 	return seq
 }
 
-// The intent is in .zone/sequences/<id>/ (0700) before part 1 lands:
-// part-2.json (0600: main's loss, its text null, its expect's sha256 of
-// the bytes read) and intent.json (the kind, the pairing, each store's
-// head before, all pending), and part-1.json; after part 1 it is noted
-// landed with dev's version; after the last the folder is gone.
-func TestSequenceIntentBeforePartOneGoneAfter(t *testing.T) {
+// A move across stores writes no record in .zone at any of its steps, and
+// while it lands, no longer, the spaces it touches can't be deleted.
+func TestSequenceKeepsNoRecord(t *testing.T) {
 	t.Parallel()
 	st, main, dev, _ := routedStore(t)
-	heads := []string{strings.TrimSpace(dev.RunGit("rev-parse", "HEAD").Stdout), strings.TrimSpace(main.RunGit("rev-parse", "HEAD").Stdout)}
 	var seen []Step
-	st.Steps = func(step Step, l Landing) error {
-		switch step {
-		case StepIntent:
-			seen = append(seen, step)
-			dir, f := sequenceIntentOf(t, st)
-			if fi, err := os.Stat(dir); err != nil || fi.Mode().Perm() != 0o700 {
-				t.Errorf("intent folder %v, %v, want 0700", fi, err)
+	st.Steps = func(step Step, _ Landing) error {
+		if step != StepIntent && step != StepPart {
+			return nil
+		}
+		seen = append(seen, step)
+		if _, err := os.Lstat(st.StatePath(sequencesFolder)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s: .zone/sequences: %v, want none", step, err)
+		}
+		for _, key := range []storage.StoreKey{"main", "dev"} {
+			if err := st.SequencesNaming("plans", key); !st.SequenceRunning(key) || !errors.Is(err, storage.ErrSequencePending) {
+				t.Errorf("%s: %s: %v, want refused as landing", step, key, err)
 			}
-			for _, name := range []string{"intent.json", "part-1.json", "part-2.json"} {
-				if fi, err := os.Stat(filepath.Join(dir, name)); err != nil || fi.Mode().Perm() != 0o600 {
-					t.Errorf("%s: %v, %v, want 0600", name, fi, err)
-				}
-			}
-			want := []intentPart{{Store: "dev", Before: heads[0], State: partPending}, {Store: "main", Before: heads[1], State: partPending}}
-			if f.Format != intentFormat || f.Kind != SequenceMove || f.User != "alice" || f.At == "" ||
-				!slices.Equal(f.Pairs, [][2]string{{"main/index.md", "dev/moved.md"}}) || !slices.Equal(f.Parts, want) {
-				t.Errorf("intent %+v, want parts %+v", f, want)
-			}
-			var p partFile
-			b, err := os.ReadFile(filepath.Join(dir, "part-2.json"))
-			if err == nil {
-				err = json.Unmarshal(b, &p)
-			}
-			sum := sha256.Sum256([]byte("# main\n"))
-			if err != nil || p.Store != "main" || p.User != "alice" || !strings.HasPrefix(p.Message, "main loses") ||
-				len(p.Writes) != 1 || p.Writes[0].Rel != "main/index.md" || p.Writes[0].Text != nil ||
-				!slices.Equal(p.Expect, []partExpect{{Rel: "main/index.md", SHA256: hex.EncodeToString(sum[:])}}) {
-				t.Errorf("part-2.json %+v, %v", p, err)
-			}
-		case StepPart:
-			seen = append(seen, step)
-			if len(seen) == 2 {
-				_, f := sequenceIntentOf(t, st)
-				if v := strings.TrimSpace(dev.RunGit("rev-parse", "HEAD").Stdout); !slices.Equal(sequenceIntentStates(f), []string{partLanded, partPending}) || f.Parts[0].Version != v {
-					t.Errorf("after part 1: %+v, want dev landed as %s", f.Parts, v)
-				}
-			}
+		}
+		if _, err := st.WriteSpaceIntent(spaceEraseOf("dev")); !errors.Is(err, storage.ErrSequencePending) {
+			t.Errorf("%s: a deletion of dev: %v, want refused as landing", step, err)
+		}
+		if err := st.SequencesNaming("plans"); err != nil {
+			t.Errorf("%s: a space it doesn't touch: %v", step, err)
 		}
 		return nil
 	}
 	s, err := st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays())
-	if err != nil || len(s.Parts) != 2 || s.Stopped {
-		t.Fatalf("%+v, %v", s, err)
+	if err != nil || len(s.Parts) != 2 || s.Stopped || !slices.Equal(seen, []Step{StepIntent, StepPart, StepPart}) {
+		t.Fatalf("%+v, %v, steps %v", s, err, seen)
 	}
-	if !slices.Equal(seen, []Step{StepIntent, StepPart, StepPart}) {
-		t.Errorf("steps %v, want intent, part, part", seen)
-	}
-	if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
-		t.Errorf("intents %v after the last part, want none", dirs)
+	if st.SequenceRunning("main") || st.SequenceRunning("dev") {
+		t.Error("still noted as landing once done")
 	}
 	if sequenceFile(dev, "dev/moved.md") != "# main\n" || sequenceFile(main, "main/index.md") != "" {
 		t.Error("not moved")
+	}
+}
+
+// A change whose stores can't be told may touch any.
+func TestSequenceRunningUntoldIsAny(t *testing.T) {
+	t.Parallel()
+	st, _, _, _ := routedStore(t)
+	done := st.sequenceLanding("x", st.sequenceStores(Landing{Writes: []storage.Write{{Rel: "../out.md"}}}))
+	if !st.SequenceRunning("plans") {
+		t.Error("a space is free beside a change that can't be told")
+	}
+	if done(); st.SequenceRunning("plans") {
+		t.Error("still noted once done")
 	}
 }
 
@@ -203,50 +159,6 @@ func TestSequenceExpectChangedRefusesNothingWritten(t *testing.T) {
 	}
 }
 
-// An intent that can't be written (a file where its folder goes)
-// refuses the sequence before its first part: nothing landed.
-func TestSequenceIntentWriteFailedNothingLanded(t *testing.T) {
-	t.Parallel()
-	st, main, dev, heard := routedStore(t)
-	if err := os.MkdirAll(filepath.Dir(st.StatePath(sequencesFolder)), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(st.StatePath(sequencesFolder), []byte("in the way\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
-	if s, err := st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays()); err == nil || len(s.Parts) != 0 {
-		t.Errorf("%+v, %v, want refused", s, err)
-	}
-	if routedRepoState(t, main) != befores[0] || routedRepoState(t, dev) != befores[1] || len(heard()) != 0 {
-		t.Error("a sequence whose intent wasn't written landed something")
-	}
-}
-
-// In one store a sequence is LandWrites: no .zone/sequences
-// folder is made.
-func TestSequenceNoZoneDirUnderOneStore(t *testing.T) {
-	t.Parallel()
-	if openStore != nil {
-		t.Skip("the wiki kept in another store")
-	}
-	st := gitStoreRepo(t)
-	gitStoreWrite(t, st, "main/index.md", "# index\n")
-	if _, err := st.Land(Landing{Message: "Add index", Paths: []string{filepath.Join(st.Cfg.Data, "main", "index.md")}}); err != nil {
-		t.Fatal(err)
-	}
-	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
-	text := "# moved\n"
-	if _, err := st.LandSequence(t.Context(), Landing{User: "alice", Message: "Move", Writes: []storage.Write{
-		{Rel: "main/moved.md", Text: &text}, {Rel: "main/index.md"},
-	}}, sequenceIntentMoveSays()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(st.StatePath(sequencesFolder)); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf(".zone/sequences: %v, want none", err)
-	}
-}
-
 // sequenceIntentUploadMove: main's upload p.png added, then its move to
 // dev whose put (MayFail) fails, with the steps stop: the sequence's
 // answer.
@@ -277,24 +189,6 @@ func TestSequenceExpectOnAnUpload(t *testing.T) {
 	}
 	if sequenceFile(main, from) != "" || sequenceFile(dev, to) != "png" {
 		t.Error("not moved")
-	}
-}
-
-// A stop right after the intent (a kill) leaves it with every part
-// pending and nothing landed in either store.
-func TestSequenceStopAfterIntentKeepsItPending(t *testing.T) {
-	t.Parallel()
-	st, main, dev, _ := routedStore(t)
-	befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
-	st.Steps = sequenceStopAt(StepIntent)
-	if s, err := st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays()); err == nil || len(s.Parts) != 0 {
-		t.Errorf("%+v, %v, want the stop's error", s, err)
-	}
-	if _, f := sequenceIntentOf(t, st); !slices.Equal(sequenceIntentStates(f), []string{partPending, partPending}) {
-		t.Errorf("intent %+v, want all pending", f.Parts)
-	}
-	if routedRepoState(t, main) != befores[0] || routedRepoState(t, dev) != befores[1] {
-		t.Error("a part landed")
 	}
 }
 
@@ -336,35 +230,6 @@ func TestSequencePartOneFailedRemovesIntent(t *testing.T) {
 	}
 }
 
-// A note of the intent that fails (a folder, not empty, put where
-// intent.json is rewritten) stops nothing: whether a part lands is judged by
-// the parts before it, not by the record.
-func TestSequenceNoteFailedGoesOn(t *testing.T) {
-	t.Parallel()
-	st, main, dev, _ := routedStore(t)
-	st.Steps = func(step Step, _ Landing) error {
-		if step != StepIntent {
-			return nil
-		}
-		dir, _ := sequenceIntentOf(t, st)
-		in := filepath.Join(dir, "intent.json")
-		if err := os.Remove(in); err != nil {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Join(in, "x"), 0o700); err != nil {
-			return err
-		}
-		return nil
-	}
-	s, err := st.LandSequence(t.Context(), sequenceIntentMove(t, st), sequenceIntentMoveSays())
-	if err != nil || len(s.Parts) != 2 || s.Stopped {
-		t.Errorf("%+v, %v, want both parts landed", s, err)
-	}
-	if sequenceFile(dev, "dev/moved.md") != "# main\n" || sequenceFile(main, "main/index.md") != "" {
-		t.Error("not moved")
-	}
-}
-
 // A store whose head can't be read (its .git's HEAD broken) refuses the
 // sequence before anything is written: the start couldn't tell.
 func TestSequenceHeadUnreadableRefuses(t *testing.T) {
@@ -383,28 +248,6 @@ func TestSequenceHeadUnreadableRefuses(t *testing.T) {
 	}
 	if routedRepoState(t, main) != before || sequenceFile(dev, "dev/moved.md") != "" {
 		t.Error("a refused sequence wrote something")
-	}
-}
-
-// An upload whose source changed between its record and its put (other
-// bytes of the same size): part 1 refuses it (the bytes put are the
-// bytes recorded), nothing moves and the intent is removed.
-func TestSequenceUploadChangedSinceRecordedRefused(t *testing.T) {
-	t.Parallel()
-	st, main, dev, _ := routedStore(t)
-	reads := 0
-	put := storage.Write{Rel: "dev/_uploads/p.png", Size: 3, Body: func(w io.Writer) error {
-		reads++
-		_, err := w.Write([]byte([]string{"png", "pnh"}[min(reads-1, 1)]))
-		return err
-	}}
-	l := sequenceIntentMove(t, st)
-	l.Writes = append(l.Writes, put)
-	if _, err := st.LandSequence(t.Context(), l, sequenceIntentMoveSays()); !errors.Is(err, storage.ErrBodySize) {
-		t.Errorf("err %v, want ErrBodySize", err)
-	}
-	if sequenceFile(main, "main/index.md") != "# main\n" || len(finishMoveTrailers(dev)) != 0 || len(sequenceIntentDirs(t, st)) != 0 {
-		t.Error("moved, or the intent kept")
 	}
 }
 

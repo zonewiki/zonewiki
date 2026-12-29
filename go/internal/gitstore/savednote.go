@@ -229,7 +229,7 @@ func (n *savedNote) syncWith(root string, files, paths []string) error {
 // a landing may add a line meanwhile, or rename the note after it was
 // looked at (fs.ErrNotExist). Nothing where there is no note, or an empty
 // one. A failure is remembered in unsure (Options.NoteUnsure); a success
-// takes back none, as it says nothing of what failed before (MendSaved).
+// takes back none, as it says nothing of what failed before (mendNote).
 func SyncSaved(root string, unsure *atomic.Bool) error {
 	path := filepath.Join(root, ".git", savedNoteName)
 	size, _, err := noteFile(path)
@@ -246,16 +246,6 @@ func SyncSaved(root string, unsure *atomic.Bool) error {
 		err = sureOf(unsure, err)
 	}
 	return fmt.Errorf("the saved note not synced: %w", err)
-}
-
-// MendSaved: SyncSaved for a change that rests on the note (store's
-// beginSequence), under the commit lock: written anew first where a sync of
-// it failed (unsure), so that without an error all its lines are on disk.
-func MendSaved(root string, unsure *atomic.Bool) error {
-	if err := mendNote(filepath.Join(root, ".git", savedNoteName), unsure); err != nil {
-		return err
-	}
-	return SyncSaved(root, unsure)
 }
 
 // close: the landing's line closed: the commit d and its parent, or that
@@ -355,23 +345,6 @@ func LookForMade(git Git, lines []SavedLine) error {
 		lines[i].There = there[lines[i].Made]
 	}
 	return nil
-}
-
-// MadeSince: whether the commit known was made by the landings of lines on
-// head, one on the other: from the line that made it, each line's Head is
-// the one before's Made, down to head. So a history at head that lacks known
-// is as a power cut leaves it, or a git reset; no rewrite of a person's.
-func MadeSince(lines []SavedLine, head, known string) bool {
-	for range lines {
-		i := slices.IndexFunc(lines, func(l SavedLine) bool { return l.Made == known })
-		if known == "" || i < 0 {
-			return false
-		}
-		if known = lines[i].Head; known == head {
-			return head != ""
-		}
-	}
-	return false
 }
 
 // LieAsSaved: the files of root's lines that lie as the note says, by their

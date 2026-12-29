@@ -21,7 +21,7 @@ func (m *mendStart) commitSavedStart() string {
 	m.t.Helper()
 	return finishStderr(m.t, func() {
 		m.mendHistories(time.Minute)
-		if err := m.FinishSequences(m.t.Context()); err != nil {
+		if err := m.DropSequences(); err != nil {
 			m.t.Error(err)
 		}
 		m.CommitSaved()
@@ -317,7 +317,7 @@ func TestCommitSavedLeavesWhatItCantTell(t *testing.T) {
 	for name, do := range map[string]func(m *mendStart) (undo func()){
 		"git doesn't say what isn't committed": fails("status\\ *"),
 		"git doesn't say which commits it has": fails("rev-list\\ HEAD"),
-		"an open change not to be read": func(m *mendStart) func() {
+		"a record not to be read": func(m *mendStart) func() {
 			intent := m.StatePath(sequencesFolder, "x", "intent.json")
 			if err := os.MkdirAll(filepath.Dir(intent), 0o700); err != nil {
 				m.t.Fatal(err)
@@ -335,12 +335,8 @@ func TestCommitSavedLeavesWhatItCantTell(t *testing.T) {
 			if m.head("dev") != m.made["dev"][0] || strings.Contains(m.whole(), "dev") || !m.commitSavedNoted("dev") || !strings.Contains(log, "may not all be committed") {
 				t.Errorf("dev at %s, the mark names %s, log %s", m.head("dev"), m.whole(), log)
 			}
-			want := "[plans]"
-			if name == "an open change not to be read" { // it may be of any store
-				want = "[]"
-			}
-			if m.whole() != want {
-				t.Errorf("the mark names %s, want %s", m.whole(), want)
+			if m.whole() != "[plans]" {
+				t.Errorf("the mark names %s, want plans, where nothing was lost", m.whole())
 			}
 			undo()
 			log = m.commitSavedStart()
@@ -362,9 +358,9 @@ func (m *mendStart) commitSavedMove(to string, stop func(step Step, l Landing) e
 	m.Steps = nil
 }
 
-// A move cut at each step, its commits lost: the start finishes it, the
-// page in exactly one place, committed.
-func TestCommitSavedFinishesAMoveWhoseCommitsAreLost(t *testing.T) {
+// A move cut at each step, its commits lost: the start commits what lies
+// there and takes nothing away, so the page is in one place at least.
+func TestCommitSavedKeepsAMoveWhoseCommitsAreLost(t *testing.T) {
 	killed := errors.New("killed")
 	at := func(step Step, says string) func(Step, Landing) error {
 		return func(s Step, l Landing) error {
@@ -375,29 +371,23 @@ func TestCommitSavedFinishesAMoveWhoseCommitsAreLost(t *testing.T) {
 		}
 	}
 	for name, c := range map[string]struct {
-		stop   func(Step, Landing) error
-		placed map[string]string
-		moved  bool
+		stop       func(Step, Landing) error
+		old, moved string
 	}{
-		"nothing placed":              {at(StepIntent, ""), nil, false},
-		"the first part half placed":  {at(StepIntent, ""), map[string]string{"dev/moved.md": "# 1\n"}, true},
-		"the first part placed":       {at(StepIntent, ""), map[string]string{"dev/moved.md": "# 1\n", "dev/b.md": "b\n"}, true},
-		"the first part landed":       {at(StepPart, "dev"), nil, true},
-		"before the second is placed": {at(StepWrite, "plans"), nil, true},
-		"the second landed":           {at(StepPart, "plans"), nil, true},
-		"done":                        {nil, nil, true},
+		"nothing placed":           {at(StepIntent, ""), "# 1\n", ""},
+		"the first part landed":    {at(StepPart, "dev"), "# 1\n", "# 1\n"},
+		"the second not committed": {at(StepWrite, "plans"), "", "# 1\n"},
+		"the second landed":        {at(StepPart, "plans"), "", "# 1\n"},
+		"done":                     {nil, "", "# 1\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := newMendStart(t)
 			m.commitSavedMove("dev", c.stop)
-			for rel, text := range c.placed {
-				finishFirstPut(t, m.repoOf("dev"), rel, text)
-			}
 			m.commitSavedLose("dev", m.made["dev"][0])
 			m.commitSavedLose("plans", m.made["plans"][0])
 			log := m.commitSavedStart()
 			old, moved := sequenceFile(m.repoOf("plans"), "plans/p.md"), sequenceFile(m.repoOf("dev"), "dev/moved.md")
-			if c.moved && (old != "" || moved != "# 1\n") || !c.moved && (old != "# 1\n" || moved != "") {
+			if old != c.old || moved != c.moved {
 				t.Errorf("the old place has %q, the new one %q; log %s", old, moved, log)
 			}
 			for _, key := range []string{"dev", "plans"} {
@@ -405,43 +395,10 @@ func TestCommitSavedFinishesAMoveWhoseCommitsAreLost(t *testing.T) {
 					t.Errorf("%s: %q, left %q; log %s", key, entries, status, log)
 				}
 			}
-			if dirs := sequenceIntentDirs(t, m.Store); len(dirs) != 0 || m.whole() != "[dev plans]" {
-				t.Errorf("open %q, the mark names %s; log %s", dirs, m.whole(), log)
+			if m.whole() != "[dev plans]" {
+				t.Errorf("the mark names %s; log %s", m.whole(), log)
 			}
 		})
-	}
-}
-
-// While a change across spaces is still open that a start may yet finish,
-// nothing is committed in the stores it reaches into, its own files or
-// others, and they are looked at again by the next start. One left for an
-// admin holds nothing back.
-func TestCommitSavedLeavesAnOpenChangesStores(t *testing.T) {
-	m := newMendStart(t)
-	m.commitSavedLand(routedText("plans/a.md", "1\n"))
-	m.commitSavedMove("dev", sequenceStopAt(StepIntent))
-	m.commitSavedLose("plans", m.made["plans"][0])
-	log := finishStderr(t, func() { m.mendHistories(time.Minute); m.CommitSaved() }) // as where it couldn't be finished
-	if entry, status := m.commitSavedEntries("plans", m.made["plans"][0]); entry != "" || status != "M p.md ?? a.md" {
-		t.Errorf("committed %q, left %q", entry, status)
-	}
-	if m.whole() != "[]" || !m.commitSavedNoted("plans") || !m.commitSavedNoted("dev") || strings.Count(log, "still open") != 2 {
-		t.Errorf("the mark names %s, log %s", m.whole(), log)
-	}
-	path := filepath.Join(sequenceIntentDirs(t, m.Store)[0], "intent.json")
-	var f intentFile
-	if err := readJSON(path, &f); err != nil {
-		t.Fatal(err)
-	}
-	for i := range f.Parts {
-		f.Parts[i].State = partLeft
-	}
-	if err := writeJSONDurable(path, f); err != nil {
-		t.Fatal(err)
-	}
-	m.commitSavedStart()
-	if _, status := m.commitSavedEntries("plans", m.made["plans"][0]); status != "" || m.whole() != "[dev plans]" {
-		t.Errorf("left for an admin: uncommitted %q, the mark names %s", status, m.whole())
 	}
 }
 

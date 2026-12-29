@@ -6,7 +6,6 @@ package store
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -34,8 +33,7 @@ type startMend struct {
 // writes the mark that they were checked. A store where that fails stays
 // out of the mark, so the next start does all of it again, as it does after
 // a kill anywhere before the mark; and so does one made or listed since the
-// check, in which nothing is committed, and each an open sequence still
-// holds (heldByOpen). For a start, once the changes an
+// check, in which nothing is committed. For a start, once the spaces' deletions an
 // earlier run left open are finished, before anything else of it commits;
 // its caller holds the page writes' and the task files' lock. The stores are
 // read side by side (readSaved), and committed one after another.
@@ -44,22 +42,10 @@ func (st *Store) CommitSaved() {
 	if m == nil {
 		return
 	}
-	var held map[storage.StoreKey]bool
-	var unread error
-	if len(m.due) > 0 {
-		held, unread = st.heldByOpen()
-	}
 	reads := make([]savedRead, len(m.due))
 	errs := SideBySide(len(m.due), func(i int) (err error) {
-		switch r := m.due[i]; {
-		case unread != nil:
-			return unread
-		case held[r.key]:
-			return errors.New("a change across spaces that reaches into it is still open")
-		default:
-			reads[i], err = r.readSaved()
-			return err
-		}
+		reads[i], err = m.due[i].readSaved()
+		return err
 	})
 	var failed []storage.StoreKey
 	for i, r := range m.due {
@@ -73,30 +59,6 @@ func (st *Store) CommitSaved() {
 		}
 	}
 	st.markChecked(m, failed)
-}
-
-// heldByOpen: the stores of each sequence still open that a later start may
-// finish: it tells a first part a cut left half placed by the store's note
-// and HEAD as they are now (cutTook), and the sequence's files may be half
-// of a change. An error where one can't be read: never "none open".
-func (st *Store) heldByOpen() (map[storage.StoreKey]bool, error) {
-	open, err := st.OpenSequences()
-	if err != nil {
-		return nil, err
-	}
-	held := map[storage.StoreKey]bool{}
-	for _, o := range open {
-		if o.Unreadable {
-			return nil, fmt.Errorf("the open sequence %s can't be read", o.ID)
-		}
-		if !slices.ContainsFunc(o.Parts, func(p OpenPart) bool { return !p.Placed() && !p.Left() && !p.Kept }) {
-			continue
-		}
-		for _, p := range o.Parts {
-			held[storage.StoreKey(p.Store)] = true
-		}
-	}
-	return held, nil
 }
 
 // markChecked: m's mark written where it changed, without failed and the

@@ -23,22 +23,18 @@ func spaceStrayFile(t *testing.T, st *Store, name string) {
 }
 
 // A file in .zone/sequences is no sequence to every reader of the
-// folder, as to the space intents': the moves' check of the open losses
-// reads none, the admin's list shows none, the start finishes and keeps
+// folder, as to the space intents': the admin's list shows none, the start touches
 // none (it stays on disk), said once.
 func TestSpaceStraySkippedByEveryReader(t *testing.T) {
 	st, _, _, _ := routedStore(t)
 	spaceStrayFile(t, st, ".DS_Store")
 	out := finishStderr(t, func() {
-		if err := st.FinishSequences(t.Context()); err != nil {
+		if err := st.DropSequences(); err != nil {
 			t.Error(err)
 		}
 	})
-	if strings.Contains(out, "isn't finished") || !strings.Contains(out, "no sequence: skipped") {
+	if strings.Contains(out, "is kept") || !strings.Contains(out, "no sequence: skipped") {
 		t.Errorf("the start's log:\n%s", out)
-	}
-	if losses, err := st.openLosses(); err != nil || len(losses) != 0 {
-		t.Errorf("openLosses beside a stray file: %v, %v", losses, err)
 	}
 	if open, err := st.OpenSequences(); err != nil || len(open) != 0 {
 		t.Errorf("OpenSequences beside a stray file: %+v, %v", open, err)

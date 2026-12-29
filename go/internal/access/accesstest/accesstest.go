@@ -24,7 +24,6 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
@@ -362,35 +361,6 @@ func GitRefuses(t testing.TB, ac *access.Access, refuse func(store.Landing) bool
 		return nil
 	}
 	t.Cleanup(func() { ac.Steps = nil })
-}
-
-// SequenceNoteLost: the next change across stores ends after its part that
-// writes rel, in place: that can't be noted in its record, which can't be
-// read back either (a folder of its name in its place), or is gone
-// (skipped where the folder's mode doesn't stop the test).
-func SequenceNoteLost(t testing.TB, ac *access.Access, rel string, gone bool) {
-	t.Helper()
-	if gone && !modetest.FolderModeHolds(t) {
-		t.Skip("this process writes past a folder's mode")
-	}
-	ac.Steps = func(step store.Step, l store.Landing) error {
-		records, err := filepath.Glob(filepath.Join(ac.StatePath("sequences"), "*", "intent.json"))
-		if step != store.StepCommit || len(records) == 0 || !slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == rel }) {
-			return err
-		}
-		ac.Steps = nil
-		for _, r := range records {
-			err = errors.Join(err, os.Remove(r))
-			if !gone {
-				err = errors.Join(err, os.MkdirAll(filepath.Join(r, "x"), 0o700))
-				continue
-			}
-			dir := filepath.Dir(r) // not to be written into: the note would make the record again
-			err = errors.Join(err, os.Chmod(dir, 0o500))
-			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
-		}
-		return err
-	}
 }
 
 // MakeOld: rel's file in the wiki made older than a start an hour ago, as

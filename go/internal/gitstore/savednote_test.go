@@ -918,28 +918,6 @@ func TestLookForMade(t *testing.T) {
 	}
 }
 
-// Only landings one on the other, down to the head, tell of a cut.
-func TestMadeSince(t *testing.T) {
-	line := func(head, made string) SavedLine { return SavedLine{Head: head, Made: made} }
-	lines := []SavedLine{line("", "a"), line("a", "b"), line("b", ""), line("b", "c"), line("hand", "d"), line("e", "e")}
-	for _, c := range []struct {
-		head, known string
-		want        bool
-	}{
-		{"b", "c", true}, {"a", "c", true},
-		{"hand", "d", true}, {"c", "d", false}, // a person's commit between
-		{"other", "c", false}, {"", "c", false}, {"", "a", false}, // another history; none
-		{"a", "nobody's", false}, {"b", "", false}, {"a", "e", false},
-	} {
-		if got := MadeSince(lines, c.head, c.known); got != c.want {
-			t.Errorf("%q since %q: %v", c.known, c.head, got)
-		}
-	}
-	if MadeSince(nil, "a", "b") {
-		t.Error("no note: told")
-	}
-}
-
 // NoteClosed is called once for each landing whose line was closed, after
 // that, also where nothing was to commit; not for a draft, a save that
 // failed, a line that couldn't be closed, nor where there is no note.

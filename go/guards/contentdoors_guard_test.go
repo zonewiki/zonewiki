@@ -93,7 +93,7 @@ var contentDoors = map[string]string{
 	"Content.ApplyUndo": usedByTestsAlone, "Content.ChangesSeen": usedByTestsAlone, "Content.PlanUndo": usedByTestsAlone,
 	"Content.TagOwners": usedByTestsAlone, "Content.UndoneTogether": usedByTestsAlone,
 	"Req.ListedStats": usedByTestsAlone, "Shared.SignedIn": usedByTestsAlone, "Shared.WatchStore.By": usedByTestsAlone,
-	"baseList.Texts": usedByTestsAlone, "copyLeftRefusal.Unwrap": usedByTestsAlone, "EditorSave.Path": usedByTestsAlone,
+	"baseList.Texts": usedByTestsAlone, "EditorSave.Path": usedByTestsAlone,
 	"ImportInto": usedByTestsAlone, "ImportInto.Up": usedByTestsAlone, "LinksLeft": usedByTestsAlone, "LinksLeft.Unwrap": usedByTestsAlone,
 	"Pages.CheckTarget": usedByTestsAlone, "Pages.CommitOthersDraft": usedByTestsAlone, "Pages.CommitOthersDrafts": usedByTestsAlone,
 	"Pages.GivenBases": usedByTestsAlone, "Pages.IsNoshare": usedByTestsAlone, "Pages.KeepPending": usedByTestsAlone,

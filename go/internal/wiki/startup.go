@@ -95,7 +95,9 @@ func (wk *Wiki) storesCheck() error {
 	return up.Check(context.Background())
 }
 
-// StartFromSettings: the wiki's stores read from its folders by the
+// StartFromSettings: the records of changes across spaces 0.10 left open set
+// aside, before anything is committed (store.DropSequences: an error stops the
+// start), then the wiki's stores read from its folders by the
 // settings, a new wiki made format 4 with its main store first
 // (StartFolder: a scan that fails stops the start), its repositories
 // asked for (storesCheck), before anything mends in one, the wiki's format and
@@ -108,6 +110,9 @@ func (wk *Wiki) storesCheck() error {
 // users. OpenFolder took the folder's lock
 // and checked it before.
 func (wk *Wiki) StartFromSettings(s *Settings) store.StartKind {
+	if err := wk.Store.DropSequences(); err != nil {
+		Fatal(fmt.Errorf("%v: mend that and start again", err))
+	}
 	if err := wk.Store.StartFolder(s); err != nil { // the folders no one's: logged, left as they are
 		Fatal(err)
 	}
@@ -189,9 +194,7 @@ func (wk *Wiki) taskWritten(writes ...tasks.TaskWrite) {
 // MakeReady: the wiki made ready to serve: .zone kept out of a repository
 // around the wiki (IgnoreState), the session key (one that can't be read
 // stops the start), the store's
-// own start (Upkeep's AtStart: the git store's repositories; then the
-// sequences across stores an earlier run
-// left open: finishSequences), then, on any store, the spaces' deletions it
+// own start (Upkeep's AtStart: the git store's repositories), then, on any store, the spaces' deletions it
 // left open (FinishSpaceMove), what a power cut left without its commit
 // (commitSaved) and the task files an earlier run left uncommitted
 // (CommitLeftTaskFiles), its users as StartFromSettings found them
@@ -219,12 +222,8 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 		for _, w := range warnings {
 			oplog.Logf("%s", w)
 		}
-		var finished error
-		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { finished = wk.finishSequences(ph) })
-		if finished != nil {
-			Fatal(finished)
-		}
 	}
+	wk.Access.HistoryKeys() // opens the page store, which commitSaved reads through
 	// A space's deletion for good an earlier run left open, finished, before
 	// any task file is committed; on a store without upkeep too. The search
 	// has nothing loaded yet and no semantic index (StartSemantic): what it
@@ -270,30 +269,12 @@ func (wk *Wiki) WaitingDrafts() (drafts []pages.WaitingDraft, unread []string) {
 	return wk.Pages.WaitingDrafts()
 }
 
-// finishSequences: the sequences an earlier run left open finished
-// forward (store.FinishSequences; with one store too: the stores listed
-// now needn't be those a sequence was written with), under the page
-// writes' lock (held) and then the task files', as a sequence lands. The
-// stores are asked of the page store first (HistoryKeys), which opens it
-// for FinishSequences to read the parts' files through. An error where
-// the open sequences can't be listed: the start stops (a loss left
-// pending unsaid would keep a moved page at its old place).
-func (wk *Wiki) finishSequences(shared.PagesHeld) error {
-	wk.Access.HistoryKeys()
-	wk.Access.TaskFiles.Lock()
-	defer wk.Access.TaskFiles.Unlock()
-	if err := wk.Store.FinishSequences(context.Background()); err != nil {
-		return fmt.Errorf("%v: mend that and start again", err)
-	}
-	return nil
-}
-
 // commitSaved: what was saved and lost its commit in a power cut committed,
 // in the stores this start checked, and these marked as checked
 // (store.CommitSaved), under the page writes' lock (held) and then the task
 // files'. Before any other commit of the start's, which would take a file
-// of it in under its own words; after the sequences and the spaces'
-// deletions left open, whose files it leaves alone.
+// of it in under its own words; after the spaces'
+// deletions left open.
 func (wk *Wiki) commitSaved(shared.PagesHeld) {
 	wk.Access.TaskFiles.Lock()
 	defer wk.Access.TaskFiles.Unlock()

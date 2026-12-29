@@ -1,7 +1,6 @@
 package pages
 
 import (
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -243,9 +242,9 @@ func TestAMoveBetweenOnesOwnSpacesOfAnUnreadableFileIsRefused(t *testing.T) {
 	}
 }
 
-// A move between alice's own spaces stopped once the copy and the page are
-// in, the old page still there, is finished by the next start.
-func TestAMoveBetweenOnesOwnSpacesStoppedHalfwayIsFinished(t *testing.T) {
+// A move between alice's own spaces killed once the copy and the page are
+// in leaves the old page there; a start changes nothing.
+func TestAMoveBetweenOnesOwnSpacesKilledHalfwayKeepsBoth(t *testing.T) {
 	const from, to = moveTopFrom + "/a", "~/alice/home/a"
 	pg := moveTopOnGit(t, map[string]string{from: "![a](_assets/a.png)\n"})
 	moveOwnFiles(t, pg, map[string]string{"~/alice/journal/_assets/a.png": "a file"})
@@ -260,11 +259,11 @@ func TestAMoveBetweenOnesOwnSpacesStoppedHalfwayIsFinished(t *testing.T) {
 	}
 	pg.Steps = nil
 	moveOwnHolds(t, pg, map[string]string{from + ".md": "![a](_assets/a.png)\n", to + ".md": "![a](_assets/a.png)\n", "~/alice/home/_assets/a.png": "a file"})
-	if err := pg.FinishSequences(context.Background()); err != nil {
+	if err := pg.DropSequences(); err != nil {
 		t.Fatal(err)
 	}
 	moveOwnHolds(t, pg, map[string]string{
-		from + ".md": "", to + ".md": "![a](_assets/a.png)\n",
+		from + ".md": "![a](_assets/a.png)\n", to + ".md": "![a](_assets/a.png)\n",
 		"~/alice/home/_assets/a.png": "a file", "~/alice/journal/_assets/a.png": "a file",
 	})
 }

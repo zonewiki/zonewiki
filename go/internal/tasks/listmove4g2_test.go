@@ -81,7 +81,7 @@ func listMove4g2Both(owners string) bool {
 	return owners == m+" "+d || owners == d+" "+m
 }
 
-// listMove4g2Intents: the open sequences' intents.
+// listMove4g2Intents: the records in .zone/sequences.
 func listMove4g2Intents(t *testing.T, tk *Tasks) []os.DirEntry {
 	t.Helper()
 	es, err := os.ReadDir(tk.StatePath("sequences"))
@@ -94,7 +94,7 @@ func listMove4g2Intents(t *testing.T, tk *Tasks) []os.DirEntry {
 // listMove4g2Landed: each store's commit of the move is said in its own
 // words, both marked with one Zone-Move id and naming the task, neither
 // naming the other store, its place or a path; the pairing written, no
-// intent left, both repositories clean.
+// record left, both repositories clean.
 func listMove4g2Landed(t *testing.T, tk *Tasks, task string) {
 	t.Helper()
 	want := map[string]string{"main": "Move list #board out to another space\n", "dev": "Move list #board to the space dev\n"}
@@ -122,7 +122,7 @@ func listMove4g2Landed(t *testing.T, tk *Tasks, task string) {
 		t.Errorf("no pairing: %v", err)
 	}
 	if es := listMove4g2Intents(t, tk); len(es) > 0 {
-		t.Errorf("an intent left: %v", es)
+		t.Errorf("a record left: %v", es)
 	}
 }
 
@@ -130,7 +130,7 @@ func listMove4g2Landed(t *testing.T, tk *Tasks, task string) {
 // gains the registry's entry and the task first, then main loses them,
 // each commit said in its store's words ("Move list #board to another
 // space", "... in from another space") and naming none of the other's
-// paths or its place; one Zone-Move id, a pairing, no intent left.
+// paths or its place; one Zone-Move id, a pairing, no record left.
 func TestListMoveAcrossStores(t *testing.T) {
 	tk := listMove4g2Tasks(t)
 	ph := sharedtest.HoldPages(t, tk)
@@ -159,8 +159,8 @@ func TestListMoveAcrossStores(t *testing.T) {
 
 // A list's move across stores read between its parts (after dev's
 // part, before main's) shows its task once, dev's: the copy in the
-// gaining file wins while the sequence is live, though no open move
-// names it yet (taskfiles' live, P1 of 6e-crossread). bob, not in dev,
+// gaining file wins while the sequence is live (taskfiles' live, P1 of
+// 6e-crossread). bob, not in dev,
 // sees it once before the move and not at all between the parts.
 func TestListMoveAcrossStoresReadBetweenPartsSeesTheTaskOnce(t *testing.T) {
 	tk := listMove4g2Tasks(t)
@@ -202,47 +202,11 @@ func listMove4g2BetweenSeen(tk *Tasks, user, id string) int {
 	return n
 }
 
-// A list's move stopped after dev's part landed (a kill between them)
-// leaves board and its task in both places, never in none, and is not
-// said saved; the start finishes it forward: main's part landed, board
-// and the task in dev alone, the pairing written.
-func TestListMoveStopBetweenPartsThenStart(t *testing.T) {
-	tk := listMove4g2Tasks(t)
-	ph := sharedtest.HoldPages(t, tk)
-	task := listMove4g2Board(t, ph, tk)
-	killed := errors.New("killed")
-	tk.Steps = func(step store.Step, _ store.Landing) error {
-		if step == store.StepPart {
-			return killed
-		}
-		return nil
-	}
-	err := listMove4g2Move(t, tk, ph)
-	if err == nil || pagefiles.WrittenAnyway(err) {
-		t.Fatalf("the stopped move answers %v, want it not saved", err)
-	}
-	if lists, owner := listMove4g2Where(tk, task.ID); strings.Join(lists, " ") != "main dev" || !listMove4g2Both(owner) {
-		t.Errorf("stopped: board in %q, its task %q; want both", lists, owner)
-	}
-	tk.Steps = nil
-	if es := listMove4g2Intents(t, tk); len(es) != 1 {
-		t.Fatalf("intents %v before the start, want the stopped one", es)
-	}
-	if err := tk.FinishSequences(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if lists, owner := listMove4g2Where(tk, task.ID); strings.Join(lists, " ") != "dev" || owner != taskmodel.SpaceOwner("dev").String() {
-		t.Errorf("after the start: board in %q, its task %q; want dev's alone", lists, owner)
-	}
-	listMove4g2Landed(t, tk, task.ID)
-}
-
-// listMove4g2Stopped: board's move to dev killed once dev's part is noted
-// landed; its task.
-func listMove4g2Stopped(t *testing.T) (*Tasks, *access.Task) {
+// listMove4g2Stopped: board's move to dev killed once dev's part landed, not
+// said saved; its task. Bob, in no group, reads main alone.
+func listMove4g2Stopped(t *testing.T, ph shared.PagesHeld, tk *Tasks) *access.Task {
 	t.Helper()
-	tk := listMove4g2Tasks(t)
-	ph := sharedtest.HoldPages(t, tk)
+	accesstest.Groups(t, tk.Access, nil, "alice:dev", "bob")
 	task := listMove4g2Board(t, ph, tk)
 	tk.Steps = func(step store.Step, _ store.Landing) error {
 		if step == store.StepPart {
@@ -250,85 +214,52 @@ func listMove4g2Stopped(t *testing.T) (*Tasks, *access.Task) {
 		}
 		return nil
 	}
-	if err := listMove4g2Move(t, tk, ph); err == nil {
-		t.Fatal("the stopped move answers no error")
+	if err := listMove4g2Move(t, tk, ph); err == nil || pagefiles.WrittenAnyway(err) {
+		t.Fatalf("the stopped move answers %v, want it not saved", err)
 	}
 	tk.Steps = nil
-	return tk, task
+	return task
 }
 
-// A list's move stopped so, and then dev put back to before the move, or
-// its lists.json gone, or the space closed: the start leaves main as it
-// is, the list in its lists.json with its task, and keeps the record.
-func TestListMoveStoppedKeepsTheListWhereDevCantHaveIt(t *testing.T) {
+// A list's move killed between its parts leaves board and its task in both
+// places, and whatever then becomes of either copy, a start changes nothing of
+// main's: board in its lists.json with its task, which bob reads and adds a
+// task beside.
+func TestListMoveKilledKeepsTheListInMain(t *testing.T) {
+	gone := func(t *testing.T, tk *Tasks) {
+		if err := os.Remove(filepath.Join(tk.Cfg.Data, "dev", "_tasks", "lists.json")); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for name, hand := range map[string]func(t *testing.T, tk *Tasks){
-		"put back": func(t *testing.T, tk *Tasks) { listMove4g2Git(t, tk, "dev", "reset", "-q", "--hard", "HEAD~1") },
-		"registry gone": func(t *testing.T, tk *Tasks) {
-			if err := os.Remove(filepath.Join(tk.Cfg.Data, "dev", "_tasks", "lists.json")); err != nil {
-				t.Fatal(err)
-			}
-		},
+		"nothing more":  func(*testing.T, *Tasks) {},
+		"put back":      func(t *testing.T, tk *Tasks) { listMove4g2Git(t, tk, "dev", "reset", "-q", "--hard", "HEAD~1") },
+		"registry gone": gone,
 		"closed": func(t *testing.T, tk *Tasks) {
 			accesstest.WriteSpace(t, tk.Access, "dev", "members = @dev:writes\nended = yes\n")
 		},
 		"deleted": func(t *testing.T, tk *Tasks) { accesstest.WriteSpace(t, tk.Access, "dev", "ended = erased\n") },
-	} {
-		t.Run(name, func(t *testing.T) {
-			tk, task := listMove4g2Stopped(t)
-			before := listMove4g2Git(t, tk, "main", "rev-parse", "HEAD")
-			hand(t, tk)
-			if err := tk.FinishSequences(t.Context()); err != nil {
-				t.Fatal(err)
+		"the old task edited": func(t *testing.T, tk *Tasks) {
+			path := filepath.Join(tk.Cfg.Data, "main", "_tasks", "lists", "board", "tasks.json")
+			edited := strings.Replace(plaintest.FileText(t, path), `"Own"`, `"Own, edited"`, 1)
+			if err := os.WriteFile(path, []byte(edited), 0o644); err != nil || !strings.Contains(edited, "Own, edited") {
+				t.Fatalf("the edit %q: %v", edited, err)
 			}
-			if lists, owner := listMove4g2Where(tk, task.ID); !slices.Contains(lists, "main") || !strings.Contains(owner, taskmodel.SharedOwner().String()) {
-				t.Errorf("board in %q, its task %q; want both in main", lists, owner)
-			}
-			if now := listMove4g2Git(t, tk, "main", "rev-parse", "HEAD"); now != before || listMove4g2Git(t, tk, "main", "status", "--porcelain") != "" {
-				t.Errorf("main's head %s, was %s; want nothing changed there", now, before)
-			}
-			if es := listMove4g2Intents(t, tk); len(es) != 1 {
-				t.Errorf("intents %v, want the move's", es)
-			}
-		})
-	}
-}
-
-// A list's move stopped so, dev's lists.json gone or dev put back to before
-// the move, a start, then a list made in dev, another one or one of the same
-// name: no start after it takes that for the moved one. Main keeps board with
-// its task, which alice and bob read, also once a task is added to it.
-func TestListMoveStoppedNeverTakesAnotherListForIt(t *testing.T) {
-	for name, c := range map[string]struct {
-		list string
-		hand func(t *testing.T, tk *Tasks)
-	}{
-		"registry gone, another list": {"other", func(t *testing.T, tk *Tasks) {
-			if err := os.Remove(filepath.Join(tk.Cfg.Data, "dev", "_tasks", "lists.json")); err != nil {
-				t.Fatal(err)
-			}
-		}},
-		"put back, the same name": {"board", func(t *testing.T, tk *Tasks) { listMove4g2Git(t, tk, "dev", "reset", "-q", "--hard", "HEAD~1") }},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			tk := listMove4g2Tasks(t)
-			accesstest.Groups(t, tk.Access, nil, "alice:dev", "bob")
 			ph := sharedtest.HoldPages(t, tk)
-			task := listMove4g2Board(t, ph, tk)
-			tk.Steps = func(step store.Step, _ store.Landing) error {
-				if step == store.StepPart {
-					return errors.New("killed")
-				}
-				return nil
+			task := listMove4g2Stopped(t, ph, tk)
+			if lists, owner := listMove4g2Where(tk, task.ID); strings.Join(lists, " ") != "main dev" || !listMove4g2Both(owner) {
+				t.Errorf("killed: board in %q, its task %q; want both", lists, owner)
 			}
-			if err := listMove4g2Move(t, tk, ph); err == nil {
-				t.Fatal("the stopped move answers no error")
-			}
-			tk.Steps = nil
-			start := func() {
-				t.Helper()
-				if err := tk.FinishSequences(t.Context()); err != nil {
-					t.Fatal(err)
+			hand(t, tk)
+			files := func() (text string) {
+				for _, rel := range []string{"lists.json", "lists/board/tasks.json"} {
+					text += plaintest.FileText(t, filepath.Join(tk.Cfg.Data, "main", "_tasks", filepath.FromSlash(rel)))
 				}
+				return text
 			}
 			whole := func(when string) {
 				t.Helper()
@@ -338,62 +269,17 @@ func TestListMoveStoppedNeverTakesAnotherListForIt(t *testing.T) {
 				if n := listMove4g2BetweenSeen(tk, "bob", task.ID); n != 1 {
 					t.Errorf("%s: bob reads the task %d times, want once", when, n)
 				}
-				if es := listMove4g2Intents(t, tk); len(es) != 1 {
-					t.Errorf("%s: intents %v, want the move's", when, es)
-				}
 			}
-			c.hand(t, tk)
-			start()
-			if _, err := tk.CreateListOp(ph, access.AsUser("alice"), c.list, false, false, "dev", ""); err != nil {
-				t.Fatal(err)
+			was := files()
+			partStart(t, tk)
+			if now := files(); now != was {
+				t.Errorf("after the start main's files hold %s, want %s", now, was)
 			}
-			newTestTask(t, ph, tk, "alice", "Fresh", false, "list", "dev/"+c.list)
-			start()
-			whole("the second start")
+			whole("after the start")
 			newTestTask(t, ph, tk, "bob", "Bob's", false, "list", "board")
-			start()
-			whole("a task added, the third start")
+			partStart(t, tk)
+			whole("a task added, the next start")
 		})
-	}
-}
-
-// A list's move killed between its parts, its task then edited by hand in
-// main: the start leaves main whole, board in its lists.json and the task
-// file with the edit, dev has the list whole, and the record, kept, says
-// main's part is left.
-func TestListMoveStoppedKeepsAnEditedTaskFile(t *testing.T) {
-	tk, task := listMove4g2Stopped(t)
-	const rel = "main/_tasks/lists/board/tasks.json"
-	path := filepath.Join(tk.Cfg.Data, filepath.FromSlash(rel))
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	edited := strings.Replace(string(b), "Own", "Own, edited", 1)
-	if err := os.WriteFile(path, []byte(edited), 0o644); err != nil || edited == string(b) {
-		t.Fatalf("the edit %q: %v", edited, err)
-	}
-	if err := tk.FinishSequences(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if now, err := os.ReadFile(path); err != nil || string(now) != edited {
-		t.Errorf("main's task file %q, %v; want the edit kept", now, err)
-	}
-	if lists, owner := listMove4g2Where(tk, task.ID); strings.Join(lists, " ") != "main dev" || !strings.Contains(owner, taskmodel.SpaceOwner("dev").String()) {
-		t.Errorf("board in %q, its task %q; want the list in both, the task in dev", lists, owner)
-	}
-	open, err := tk.OpenSequences()
-	if err != nil || len(open) != 1 {
-		t.Fatalf("open sequences %+v, %v; want the move's", open, err)
-	}
-	var left []string
-	for _, p := range open[0].Parts {
-		if !p.Placed() {
-			left = append(left, p.State+" "+strings.Join(p.Rels, " "))
-		}
-	}
-	if len(left) != 1 || !strings.HasPrefix(left[0], "left ") || !strings.Contains(left[0], rel) {
-		t.Errorf("parts not in place %q, want main's removal of %s left", left, rel)
 	}
 }
 
@@ -431,9 +317,7 @@ func TestListMoveMadeInPartNotSaved(t *testing.T) {
 		if old := plaintest.FileText(t, filepath.Join(dir, "lists", "board", "tasks.json")); !strings.Contains(old, task.ID) {
 			t.Errorf("%s: main's task file holds %s", when, old)
 		}
-		if err := tk.FinishSequences(t.Context()); err != nil {
-			t.Fatal(err)
-		}
+		partStart(t, tk)
 	}
 }
 

@@ -191,7 +191,7 @@ func renameFailed(w http.ResponseWriter, r *http.Request, err error, back, name 
 // fixed list, said in fixed words, so a link puts no words of its own in a
 // dialog. "erasing", "unread" and "away" are the store's own, said as it says them
 // (landingRefusedSaid), which names no space.
-var landingRefusals = map[string]error{"changed": pages.ErrMoveChangedMeanwhile, "pending": pages.ErrMoveWaitsForStart, "left": pages.ErrMoveCopiesLeft, "takenback": pages.ErrMoveCopiesTakenBack, "notwhole": pages.ErrMoveCopiesNotWhole,
+var landingRefusals = map[string]error{"changed": pages.ErrMoveChangedMeanwhile,
 	"erasing": storage.ErrSpaceErasing, "unread": storage.ErrSequenceUnread, "away": storage.ErrStoreAway,
 	"listschanged": tasks.ErrListsChanged, "listmoveinpart": tasks.ErrListMoveInPart, "listpartly": taskfiles.ErrListPartly, listGoneCode: taskfiles.ErrListGone}
 

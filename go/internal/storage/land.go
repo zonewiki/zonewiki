@@ -73,17 +73,14 @@ var (
 	// caller says "written but not committed", and takes away no old copy
 	// whose new one is among them.
 	ErrUnsure = errors.New("its files aren't known to be there for good")
-	// ErrSequencePending: a change across stores refused, nothing
-	// written, as a store it takes files from still has a part of an
-	// earlier one to land at the next start (a loss whose old copies
-	// the start takes away: moved now, they would land twice). The
-	// caller tells its user the earlier change finishes at the next
-	// start, then to do it again.
-	ErrSequencePending = errors.New("a store it takes files from has a part of an earlier change to land at the next start")
-	// ErrSequenceUnread: the same refusal where the earlier changes still
-	// to land can't be read, so none is never assumed. No start mends
+	// ErrSequencePending: a space's deletion refused, nothing written, as a
+	// change across stores that touches it, or may, is landing now.
+	ErrSequencePending = errors.New("a change across stores that touches it is landing now")
+	// ErrSequenceUnread: a write refused, nothing written, as a record in
+	// .zone/sequences can't be read: it may be a space's deletion, so none is
+	// never assumed. No start mends
 	// that: the caller tells its user that an admin must look at it.
-	ErrSequenceUnread = errors.New("the changes still to land at the next start can't be read")
+	ErrSequenceUnread = errors.New("the records of spaces being deleted can't all be read")
 	// ErrSpaceErasing: a write refused, nothing written, as a store it
 	// lies in is a space's being deleted for good: doing it again never
 	// helps.
@@ -91,34 +88,7 @@ var (
 	// ErrStoreAway: a write refused, nothing written, as a store it lies in
 	// can't be written to now: its space has none yet, or it is closed.
 	ErrStoreAway = errors.New("a store it writes in isn't there to write to now")
-	// ErrSequenceLeft: the same refusal where it takes away or moves an
-	// old copy an earlier change left (refused as changed, taken back in
-	// part, or a write beside it failed): the page would be in two places. Always as a
-	// LeftCopyError, which names the copy and why it was left.
-	ErrSequenceLeft = errors.New("it takes away or moves an old copy an earlier change left")
 )
-
-// LeftCopyError: ErrSequenceLeft for the old copy at Rel (a wiki rel);
-// NotWhole where it was left as a part before it didn't land whole, its new
-// copy is gone or the new space closed (the copy may be the only one: its
-// user checks the new copy has everything before removing it); TakenBack
-// where taking it away failed and could be taken back only in part
-// (ErrTakeBack), else as it changed meanwhile (its user may remove it
-// either way). The next start clears the earlier change once its old
-// copies are gone.
-type LeftCopyError struct {
-	Rel       string
-	NotWhole  bool
-	TakenBack bool
-}
-
-// Error: the refusal, with the copy's rel.
-func (e *LeftCopyError) Error() string {
-	return fmt.Sprintf("%s (%s, not whole %t, taken back in part %t)", ErrSequenceLeft, e.Rel, e.NotWhole, e.TakenBack)
-}
-
-// Unwrap: ErrSequenceLeft.
-func (e *LeftCopyError) Unwrap() error { return ErrSequenceLeft }
 
 // Landing: what one Land puts in place: its writes in the order given,
 // the stamps they rest on, and as a version of who with what message, or

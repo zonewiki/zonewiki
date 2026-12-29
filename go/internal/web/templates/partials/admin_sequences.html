@@ -1,31 +1,21 @@
-{{- /* The admin page's notice of open sequences (adminsequences.go),
-    under each tab's heading: changes across spaces left half done in
-    .zone/sequences, each with its kind, time, and every part's store
-    and state; a part's file names only where the admin reads them,
-    else their count. Where they can't be listed it says so, never
-    "none". Nothing where none is open. */ -}}
+{{- /* The admin page's notice of open records in .zone/sequences
+    (adminsequences.go), under each tab's heading: spaces being deleted for
+    good, records that can't be read and folders without one. Where they
+    can't be listed it says so, never "none". Nothing where none is open. */ -}}
 {{define "admin_sequences" -}}
 {{- if .Unlistable}}
 <div class="users-error admin-sequences" role="alert">
-  <p>Zonewiki can't read its record of changes across spaces left half done (<code>.zone/sequences</code>), so it can't tell whether any is open. The server log says why.</p>
+  <p>Zonewiki can't read its records of spaces being deleted for good (<code>.zone/sequences</code>), so it can't tell whether any is open. The server log says why.</p>
 </div>
 {{- else if .Rows}}
 <div class="users-error admin-sequences" role="status">
-  <p>{{len .Rows}} {{if eq (len .Rows) 1}}change across spaces is{{else}}changes across spaces are{{end}} left half done. Each is kept in <code>.zone/sequences</code> on the host and named in the server log at every start.</p>
-  {{- if .Left}}
-  <p>{{.Left}} {{if eq .Left 1}}has a part{{else}}have a part{{end}} Zonewiki won't try again: the rest of the change may be made, that part wasn't. Check both stores before you take anything away by hand: a part left may hold the only copy of its files. Then remove its folder.</p>
-  {{- end}}
+  <p>{{len .Rows}} {{if eq (len .Rows) 1}}record of a space being deleted for good is{{else}}records of spaces being deleted for good are{{end}} open. Each is kept in <code>.zone/sequences</code> on the host and named in the server log at every start.</p>
   {{- if .Pending}}
-  <p>{{.Pending}} {{if eq .Pending 1}}isn't{{else}}aren't{{end}} finished yet: {{if .NoHistory}}without history Zonewiki can't tell what landed, so it won't finish {{if eq .Pending 1}}it{{else}}them{{end}} by itself.{{else}}Zonewiki tries again at the next start. Where one is still here after it, the server log says what it waits for.{{end}}</p>
+  <p>{{.Pending}} {{if eq .Pending 1}}deletion isn't{{else}}deletions aren't{{end}} finished yet: Zonewiki tries again at the next start. Where one is still here after it, the server log says what it waits for.</p>
   {{- end}}
   <ul>
   {{- range .Rows}}
-    <li><code>{{.ID}}</code>{{if .Unreadable}}: its record can't be read, as it is damaged or an older version of Zonewiki began it. No start finishes it: an admin must look at it (the server log says why){{else if .Lost}}: the record of a space&#39;s deletion for good is lost, and the space&#39;s files are still in its folder <code>space</code>. No start finishes it: an admin removes <code>.zone/sequences/{{.ID}}</code> to erase them{{else if .Erase}}, <code>{{.Erase}}</code> being deleted for good since {{.At}}{{if .KeyTaken}}: a folder or file of that name is at its place again, which Zonewiki doesn&#39;t touch. Move it out of the wiki&#39;s folder, then start Zonewiki again{{end}}{{else}}, a {{.Kind}} of {{.At}}{{if .Left}}, a part left{{end}}:
-      <ul>
-      {{- range .Parts}}
-        <li>in {{if .Root}}the wiki&#39;s root{{else}}<code>{{.Store}}</code>{{end}}: {{.State}}{{if .Rels}}: {{range $i, $r := .Rels}}{{if $i}}, {{end}}<code>{{$r}}</code>{{end}}{{end}}{{if .Unnamed}}{{if .Rels}}, and{{else}}:{{end}} {{.Unnamed}} {{if eq .Unnamed 1}}file{{else}}files{{end}} you don't read{{end}}</li>
-      {{- end}}
-      </ul>{{end}}</li>
+    <li><code>{{.ID}}</code>{{if .Unreadable}}: its record can't be read, as it is damaged or an older version of Zonewiki began it. No start finishes it: an admin must look at it (the server log says why){{else if .Lost}}: the record of a space&#39;s deletion for good is lost, and the space&#39;s files are still in its folder <code>space</code>. No start finishes it: an admin removes <code>.zone/sequences/{{.ID}}</code> to erase them{{else}}, <code>{{.Erase}}</code> being deleted for good since {{.At}}{{if .KeyTaken}}: a folder or file of that name is at its place again, which Zonewiki doesn&#39;t touch. Move it out of the wiki&#39;s folder, then start Zonewiki again{{end}}{{end}}</li>
   {{- end}}
   </ul>
 </div>

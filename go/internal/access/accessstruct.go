@@ -120,8 +120,6 @@ func NewAccess(st *store.Store, catchUp func(paths []string) error, carry func(m
 	ac := &Access{Store: st}
 	ac.AuthCodes.ByHash = map[string]AuthCode{}
 	ac.TaskFiles = ac.newTaskStore(catchUp, carry)
-	st.SettleCopies = ac.settleCopies
-	st.HoldsTask = ac.TaskFiles.HoldsTask
 	return ac
 }
 
@@ -145,8 +143,6 @@ func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(mo
 		Filed:        ac.DropUnsaved,
 		OpenMoves:    ac.openTaskMoves,
 		StoreOf:      ac.taskStoreOf,
-		GiveBack:     ac.giveTaskBack,
-		CloseMove:    ac.closeTaskMove,
 		Now:          func() time.Time { return ac.Now() },
 		Synced:       func() bool { return ac.Cfg.Sync },
 	}

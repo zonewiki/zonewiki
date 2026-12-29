@@ -20,7 +20,6 @@ var subjectsMade = map[string]int{
 	"internal/pages/pageopsedit.go ChangePageOp":    1, // the words its callers give ("Update", "Append to", an entry's) before the page's name
 	"internal/store/land.go Store.otherStoresNamed": 1, // a said message, another store's paths in it replaced
 	"internal/store/land.go asStore":                1, // the message of the landing the store was handed, for who hears of it once landed and a test's Steps
-	"internal/store/intent.go Store.replayPart":     1, // the message a part's file recorded, said so by LandSequence
 }
 
 // TestSubjectsAreSaid: a commit's subject is said with the table's words

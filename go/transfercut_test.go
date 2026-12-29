@@ -250,79 +250,65 @@ func cutHalve(t *testing.T, running *wiki.Wiki) {
 	}
 }
 
-// cutRefused: err is the export's refusal over a move stopped halfway,
-// saying what finishes it.
-func cutRefused(t *testing.T, err error) {
-	t.Helper()
-	if err == nil || !strings.HasPrefix(err.Error(), "A move of pages or tasks between spaces isn't finished (.zone/sequences/") ||
-		!strings.Contains(err.Error(), "Start Zonewiki once") {
-		t.Errorf("the export: %v", err)
-	}
-}
-
-// A move stopped between its two commits before the export makes it
-// refuse, saying what finishes the move; once a start did, the export goes on.
-func TestExportRefusesAMoveHalfMade(t *testing.T) {
-	t.Parallel() // the refusal takes the seconds a move is waited for
+// A move killed between its two commits before the export leaves the page in
+// both spaces, and the archive has both.
+func TestExportHasBothCopiesOfAMoveKilledBefore(t *testing.T) {
+	t.Parallel()
 	data := cutWiki(t, "main")
-	running := cutRunning(t, data)
-	cutHalve(t, running)
-	_, err := transferClosedExport(t, data)
-	cutRefused(t, err)
-	if err := running.Store.FinishSequences(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if in := cutHolds(t, transferSpacesExport(t, data)); !slices.Equal(in, []string{"dev"}) {
-		t.Errorf("finished: the page in %q", in)
+	cutHalve(t, cutRunning(t, data))
+	if in := cutHolds(t, transferSpacesExport(t, data)); len(in) != 2 {
+		t.Errorf("the page is in %q, want both", in)
 	}
 }
 
-// The same of a move stopped before any of the export's git calls up to
-// the last comparing.
-func TestExportRefusesAMoveHalvedMeanwhile(t *testing.T) {
-	var passed atomic.Int32
+// The same of a move killed before any of the export's git calls: the archive
+// has the page at its old place, and at the new one too where that was copied
+// after, never at neither.
+func TestExportNeverLacksAPageOfAMoveKilledMeanwhile(t *testing.T) {
+	var both, old atomic.Int32
 	data := cutWiki(t, "main")
 	cutRunning(t, data) // before the calls are counted, as each trial does
-	calls := cutAtEachCall(t, data, func(t *testing.T, c cutTrial) {
+	cutAtEachCall(t, data, func(t *testing.T, c cutTrial) {
 		running := cutRunning(t, c.data)
 		file, err := c.export(t, func() { cutHalve(t, running) })
 		if err != nil {
-			cutRefused(t, err)
-			return
+			t.Fatal(err)
 		}
-		passed.Add(1) // begun once dev was compared: the archive is from before it
-		if in := cutHolds(t, file); !slices.Equal(in, []string{"main"}) {
+		switch in := cutHolds(t, file); {
+		case len(in) == 2:
+			both.Add(1)
+		case slices.Equal(in, []string{"main"}):
+			old.Add(1)
+		default:
 			t.Errorf("exported with the page in %q", in)
 		}
 	})
-	// The calls after the last comparing (what isn't in the copies) export.
-	if exported := int(passed.Load()); calls-exported < 11 || exported == 0 {
-		t.Errorf("%d git calls, refused at %d, exported at %d", calls, calls-exported, exported)
+	if both.Load() == 0 || old.Load() == 0 {
+		t.Errorf("exported with both copies %d times, with the old one alone %d times; want each", both.Load(), old.Load())
 	}
 }
 
-// Changes across spaces whose record can't be read, or that no start
-// finishes, make the export refuse too, saying so; a folder without a
-// record (nothing landed yet) doesn't.
-func TestExportRefusesAChangeAcrossSpacesUntold(t *testing.T) {
-	t.Parallel() // as TestExportRefusesAMoveHalfMade
-	const part = `{"store": "dev", "user": "alice", "email": "", "message": "m", "quiet": false, "writes": [{"rel": "dev/x.md", "text": null, "durable": false, "mayFail": false}], "expect": [], "also": []}`
-	for name, tc := range map[string]struct{ intent, want string }{
-		"no record": {"", ""},
-		"no start finishes it": {`{"format": 1, "id": "00000000000000aa", "kind": "move", "user": "alice", "at": "", "pairs": [], "parts": [{"store": "dev", "before": "", "state": "left", "version": ""}]}`,
-			"won't finish it by itself"},
-		"not read": {`{"format": 1, "kind": "move"}`, "can't be read, so whether a move of pages is finished can't be told"},
+// A record that can't be read makes the export refuse, saying so, as do
+// records that can't be listed; a folder without a record doesn't.
+func TestExportRefusesARecordItCantRead(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		intent string
+		refuse bool
+	}{
+		"no record": {"", false},
+		"not read":  {`{"format": 1, "kind": "move"}`, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			data := cutWiki(t, "main")
-			files := map[string]string{"part-1.json": part}
+			files := map[string]string{"part-1.json": "{}"}
 			if tc.intent != "" {
 				files["intent.json"] = tc.intent
 			}
 			transferSpacesWrite(t, filepath.Join(data, ".zone", "sequences", "00000000000000aa"), files)
-			if _, err := transferClosedExport(t, data); tc.want == "" && err != nil || tc.want != "" && (err == nil || !strings.Contains(err.Error(), tc.want)) {
-				t.Errorf("the export: %v, want %q", err, tc.want)
+			if _, err := transferClosedExport(t, data); (err != nil) != tc.refuse || tc.refuse && !strings.Contains(err.Error(), "can't be told") {
+				t.Errorf("the export: %v, want it refused: %v", err, tc.refuse)
 			}
 		})
 	}
@@ -331,7 +317,7 @@ func TestExportRefusesAChangeAcrossSpacesUntold(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(data, ".zone", "sequences"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := noMoveOpen(running); err == nil || !strings.Contains(err.Error(), "can't be told") {
+	if err := noSpaceUnderway(running); err == nil || !strings.Contains(err.Error(), "can't be told") {
 		t.Errorf("the records can't be listed: %v", err)
 	}
 }

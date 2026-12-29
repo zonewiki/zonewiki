@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
@@ -17,6 +18,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/store/storetest"
 )
 
 // closeAsk: Close's question of the space name to user, or what refuses it.
@@ -145,105 +147,103 @@ func closeOpenWrite(t *testing.T, wk *spacesTestWiki, text string) {
 	mustDo(t, os.WriteFile(filepath.Join(dir, "intent.json"), []byte(text), 0o600))
 }
 
-// A deletion for good of the space left open holds Close and Reopen back,
-// the yes said too; so do a sequence that can't be read and one with a part
-// in the space's store. A deletion of another space doesn't.
-func TestAnUnfinishedSequenceHoldsCloseAndReopenBack(t *testing.T) {
+// closeRunning: do, once, while a change across main and the space key lands,
+// its first part in place.
+func closeRunning(t *testing.T, wk *spacesTestWiki, key string, do func()) {
+	t.Helper()
+	did, text := false, "# X\n"
+	wk.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepPart && !did {
+			did = true
+			do()
+		}
+		return nil
+	}
+	_, err := wk.LandSequence(t.Context(), store.Landing{User: "alice", Writes: []storage.Write{{Rel: "main/x.md", Text: &text}, {Rel: key + "/x.md", Text: &text}}},
+		store.Sequence{Kind: store.SequenceMove, Say: func(store.SequencePart) commitwords.Subject { return "Move" }})
+	wk.Steps = nil
+	mustDo(t, err)
+	if !did {
+		t.Fatal("no change across stores ran")
+	}
+}
+
+// A deletion for good of the space left open, at any stage, holds Close, Reopen
+// and Delete back, the yes said too; so do a record that can't be read and a
+// change across spaces that touches the space while it runs. A deletion of
+// another space, or a change that touches others alone, doesn't.
+func TestAnUnfinishedSequenceHoldsCloseReopenAndDeleteBack(t *testing.T) {
 	t.Parallel()
+	storetest.OnDiskOnly(t, "a change across spaces landed part by part")
 	alice := access.AsUser("alice")
-	erase := func(key string) func(t *testing.T, wk *spacesTestWiki) {
-		return func(t *testing.T, wk *spacesTestWiki) {
+	erase := func(key string) func(t *testing.T, wk *spacesTestWiki, do func()) {
+		return func(t *testing.T, wk *spacesTestWiki, do func()) {
 			_, err := wk.WriteSpaceIntent(store.SpaceIntent{User: "alice", Key: storage.StoreKey(key), Direction: store.SpaceErase, Erase: &store.SpaceErased{}})
 			mustDo(t, err)
+			do()
 		}
 	}
+	running := func(key string) func(t *testing.T, wk *spacesTestWiki, do func()) {
+		return func(t *testing.T, wk *spacesTestWiki, do func()) { closeRunning(t, wk, key, do) }
+	}
+	waits, unread := msgSpaceDeleteWaits.With("The garden").String(), pagefiles.SequenceUnread(storage.ErrSequenceUnread).Error()
 	for _, c := range []struct {
-		name string
-		left func(t *testing.T, wk *spacesTestWiki)
-		held bool
+		name   string
+		during func(t *testing.T, wk *spacesTestWiki, do func())
+		want   string // "" not held
 	}{
-		{"its deletion", erase("garden"), true},
-		{"another's", erase("shed"), false},
-		{"unreadable", func(t *testing.T, wk *spacesTestWiki) { closeOpenWrite(t, wk, "{") }, true},
-		{"unlistable", func(t *testing.T, wk *spacesTestWiki) {
+		{"its deletion", erase("garden"), waits},
+		{"its deletion, its files gone", func(t *testing.T, wk *spacesTestWiki, do func()) {
+			closeOpenWrite(t, wk, `{"format": 2, "id": "0123456789abcdef", "kind": "space", "user": "alice", "at": "2026-12-20T10:00:00Z", "key": "garden", "direction": "erase", "erase": {}, "stage": "clean"}`)
+			do()
+		}, waits},
+		{"another's", erase("shed"), ""},
+		{"unreadable", func(t *testing.T, wk *spacesTestWiki, do func()) { closeOpenWrite(t, wk, "{"); do() }, unread},
+		{"unlistable", func(t *testing.T, wk *spacesTestWiki, do func()) {
 			mustDo(t, os.WriteFile(wk.StatePath("sequences"), nil, 0o600))
-		}, true},
+			do()
+		}, unread},
+		{"a running change of it", running("garden"), "The garden can't be closed, reopened or deleted now: a change across spaces that touches it is still being made. Try again in a moment."},
+		{"a running change of others", running("dev"), ""},
 	} {
-		for _, step := range []string{"close", "reopen"} {
+		for _, step := range []string{"close", "reopen", "delete"} {
 			t.Run(c.name+", "+step, func(t *testing.T) {
 				wk := spacesOpsWiki(t)
-				ended := step == "reopen"
+				storetest.GitOn(t, wk.Store)
+				ended := step != "close"
 				if ended {
 					spacesWriteSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nended = yes\n")
 				}
 				do := func(yes string) (err error) {
-					if ended {
+					if step == "reopen" {
 						return restoreLocked(wk, alice, "garden", yes)
 					}
-					wk.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.EndSpaceOp(ph, alice, "garden", yes) })
+					wk.WithPagesLocked(func(ph shared.PagesHeld) {
+						if step == "close" {
+							err = wk.EndSpaceOp(ph, alice, "garden", yes)
+							return
+						}
+						_, err = wk.DeleteSpaceOp(ph, alice, "garden", "garden", yes, deleteSearch)
+					})
 					return err
 				}
 				var ask *shared.AskError
 				if err := do(""); !errors.As(err, &ask) {
 					t.Fatalf("no question: %v", err)
 				}
-				c.left(t, wk)
-				err := do(ask.Digest())
-				want := msgSpaceDeleteWaits.With("The garden").String()
-				if c.name == "unreadable" || c.name == "unlistable" {
-					want = pagefiles.SequenceUnread(storage.ErrSequenceUnread).Error()
+				var err error
+				c.during(t, wk, func() { err = do(ask.Digest()) })
+				if c.want != "" && (err == nil || err.Error() != c.want) || c.want == "" && err != nil {
+					t.Errorf("answered %v, want %q", err, c.want)
 				}
-				if c.held && (err == nil || err.Error() != want) || !c.held && err != nil {
-					t.Errorf("held %v: %v", c.held, err)
-				}
-				if got := mustSpace(t, wk, "garden").Ended; got != (ended == c.held) {
+				if step == "delete" {
+					if _, err := os.Stat(filepath.Join(wk.Cfg.Data, layouttest.Space("garden", "beds.md"))); (err == nil) != (c.want != "") {
+						t.Errorf("its page: %v", err)
+					}
+				} else if got := mustSpace(t, wk, "garden").Ended; got != (ended == (c.want != "")) {
 					t.Errorf("closed is now %v", got)
 				}
 			})
-		}
-	}
-}
-
-// unfinishedRefused by what the open sequences say, the kinds a test can't
-// leave through the operations: a deletion for good of the space, and a
-// move of pages with a part in its store. Only what the next start goes on
-// with is said to go on then: a part left waits for an admin.
-func TestWhatIsLeftOfADeletionOrAMoveOfPagesHoldsBack(t *testing.T) {
-	t.Parallel()
-	const (
-		nextStart = "The garden can't be closed, reopened or deleted now: a change across spaces that touches it is left unfinished. Zonewiki goes on with it at its next start; an admin sees it on the Admin page."
-		waits     = "The garden is being deleted for good, which can't be undone, but a step failed: the server log says which. Zonewiki goes on with it at its next start."
-		forAdmin  = "The garden can't be closed, reopened or deleted now: a change across spaces that touches it is left half done, and Zonewiki doesn't finish it by itself. An admin sees on the Admin page what is left of it and what to do."
-	)
-	part := func(key, state string) string {
-		return `{"format": 1, "id": "0123456789abcdef", "kind": "move", "user": "alice", "at": "2026-12-20T10:00:00Z", "pairs": [["` + key + `/a.md", "main/a.md"]],
-			"parts": [{"store": "main", "before": "", "state": "landed", "version": ""}, {"store": "` + key + `", "before": "", "state": "` + state + `", "version": ""}]}`
-	}
-	for name, c := range map[string]struct {
-		text string
-		want string // "" not held
-	}{
-		"its deletion":     {`{"format": 2, "id": "0123456789abcdef", "kind": "space", "user": "alice", "at": "2026-12-20T10:00:00Z", "key": "garden", "direction": "erase", "erase": {}, "stage": "clean"}`, waits},
-		"its part":         {part("garden", "left"), forAdmin},
-		"its pending part": {part("garden", "pending"), nextStart},
-		"another's part":   {part("dev", "left"), ""},
-		"a state unknown":  {part("garden", "later"), forAdmin},
-	} {
-		wk := spacesOpsWiki(t)
-		closeOpenWrite(t, wk, c.text)
-		for i, key := range []string{"main", "garden"} {
-			if strings.Contains(c.text, `"pairs"`) {
-				if name == "another's part" && key == "garden" {
-					key = "dev"
-				}
-				mustDo(t, os.WriteFile(wk.StatePath("sequences", "0123456789abcdef", fmt.Sprintf("part-%d.json", i+1)), []byte(`{"store": "`+key+`", "user": "alice", "email": "", "message": "Move", "quiet": false, "writes": [{"rel": "`+key+`/a.md", "text": null, "durable": false, "mayFail": false}], "expect": [], "also": null}`), 0o600))
-			}
-		}
-		if open, err := wk.OpenSequences(); err != nil || len(open) != 1 || open[0].Unreadable {
-			t.Fatalf("%s: %+v, %v", name, open, err)
-		}
-		if err := wk.unfinishedRefused(closing{name: "garden"}, "The garden"); (err != nil) != (c.want != "") || err != nil && err.Error() != c.want {
-			t.Errorf("%s: %v, want %q", name, err, c.want)
 		}
 	}
 }

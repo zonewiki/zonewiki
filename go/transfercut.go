@@ -16,26 +16,22 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 	"zonewiki/internal/gitrepo"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
-	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
-const (
-	cutRounds   = 10                     // how often the copies are held against the repositories before the export gives up
-	moveLooks   = 10                     // how often an open change across spaces is looked for again before it is refused
-	moveLookGap = 300 * time.Millisecond // between two of those looks
-)
+// cutRounds: how often the copies are held against the repositories before the
+// export gives up.
+const cutRounds = 10
 
 // wholeCut: the copies made one state of the wiki, or an error. A round
-// first looks for a change across spaces still open (noMoveOpen), then
 // holds the last commit of every repository against its copy's (catchUp).
-// None open and all as copied: every repository stood so when the comparing
-// began. In that order, as a change begun after the look shows as a new
-// commit, and one begun before it as open. Where a repository has gone on,
+// All as copied: every repository stood so when the comparing began. So the
+// copies together lack no page a move took from one to the other, as it
+// commits the new copy before the old one goes; both may be in them, as they
+// were in the wiki. Where a repository has gone on,
 // its new commits are fetched and another round begins. The settings and
 // who is in each space are copied at the start of each round
 // (copySettings): in the one that ends it no page came or went from before
@@ -44,9 +40,6 @@ const (
 func (r *exportRun) wholeCut(wk *wiki.Wiki) error {
 	for range cutRounds {
 		if err := r.copySettings(wk); err != nil {
-			return err
-		}
-		if err := noMoveOpen(wk); err != nil {
 			return err
 		}
 		whole := true
@@ -86,49 +79,6 @@ func (r *exportRun) copySettings(wk *wiki.Wiki) error {
 	// space are no one's where the wiki moves to.
 	r.spaces, r.tooBig, err = exportSpaceFiles(wk, r.clone)
 	return err
-}
-
-// noMoveOpen: no change across spaces (a move of a page, a folder or a
-// task: a commit in each space's repository) is halfway, or an error saying
-// what finishes it, once it was waited for: a running Zonewiki lands one in
-// a moment. A space's deletion is noSpaceUnderway's.
-func noMoveOpen(wk *wiki.Wiki) error {
-	var open error
-	for look := range moveLooks {
-		if look > 0 {
-			time.Sleep(moveLookGap)
-		}
-		all, err := wk.Store.OpenSequences()
-		if err != nil {
-			return fmt.Errorf("whether a move of pages between spaces is finished can't be told: %w", err)
-		}
-		open = nil
-		for _, o := range all {
-			if open == nil && o.Erase == "" {
-				open = moveOpenError(o)
-			}
-		}
-		if open == nil {
-			return nil
-		}
-	}
-	return open
-}
-
-// moveOpenError: the export's refusal over o, an open change across spaces:
-// which, and what finishes it, as the Admin page's notice has it.
-func moveOpenError(o store.OpenSequence) error {
-	at := fmt.Sprintf("%s/sequences/%s", people.StateDirName, o.ID)
-	switch {
-	case o.Unreadable:
-		return fmt.Errorf("%s, the record of a change across spaces, can't be read, so whether a move of pages is finished can't be told. "+
-			"Mend it, or check the spaces it was about and remove its folder, then export again.", at)
-	case o.Stuck():
-		return fmt.Errorf("A move of pages or tasks between spaces isn't finished (%s), and Zonewiki won't finish it by itself: "+
-			"the Admin page says what is left of it. Clear that up and remove its folder, then export again.", at)
-	}
-	return fmt.Errorf("A move of pages or tasks between spaces isn't finished (%s). Start Zonewiki once (restart it where it runs) "+
-		"to finish it, then export again.", at)
 }
 
 // catchUp: whether the repository repo has other commits than its copy,

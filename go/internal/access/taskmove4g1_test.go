@@ -87,8 +87,8 @@ func taskMove4g1Lists(ac *Access, who string) []string {
 // A task moved from the shared tasks (main) to dev's lands as a sequence:
 // dev's file gains it in a commit of dev's, then main's loses it in one
 // of main's, both said in the write's words, marked with one Zone-Move id
-// and naming the task it changed (retitled), neither naming the other store's files; the
-// intent gone after. Alice lists m1 once, dev's; bob, in no group, no
+// and naming the task it changed (retitled), neither naming the other store's files; no
+// record left. Alice lists m1 once, dev's; bob, in no group, no
 // longer sees it.
 func TestTaskMovedAcrossStoresGainThenLoss(t *testing.T) {
 	ac := taskMove4g1Access(t)
@@ -126,57 +126,13 @@ func TestTaskMovedAcrossStoresGainThenLoss(t *testing.T) {
 		t.Errorf("the parts' marks %q differ", ids)
 	}
 	if es := taskMove4g1Intents(t, ac); len(es) > 0 {
-		t.Errorf("an intent left: %v", es)
+		t.Errorf("a record left: %v", es)
 	}
 	if got := taskMove4g1Lists(ac, "alice"); !slices.Equal(got, []string{"s1 " + taskmodel.SharedOwner().String(), "m1 " + dev}) {
 		t.Errorf("alice lists %q", got)
 	}
 	if got := taskMove4g1Lists(ac, "bob"); !slices.Equal(got, []string{"s1 " + taskmodel.SharedOwner().String()}) {
 		t.Errorf("bob lists %q", got)
-	}
-}
-
-// A task move across stores stopped after dev's gain landed (a kill
-// between the rounds) leaves m1 in both files, never in none, and read
-// once, as moved: dev's copy wins while the intent is open (taskfiles'
-// superseded): alice, who sees both owners, lists it once, as dev's;
-// bob, who sees main only, no longer. The start finishes it forward:
-// main's loss landed, m1 in dev's file alone.
-func TestTaskMoveStopBetweenRoundsInBothNeverNone(t *testing.T) {
-	ac := taskMove4g1Access(t)
-	killed := errors.New("killed")
-	ac.Steps = func(step store.Step, _ store.Landing) error {
-		if step == store.StepPart {
-			return killed
-		}
-		return nil
-	}
-	if err := taskMove4g1Write(ac, taskmodel.SpaceOwner("dev"), "Moves"); !errors.Is(err, killed) {
-		t.Fatalf("the move answers %v, want it stopped", err)
-	}
-	if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "m1" || main != "s1 m1" {
-		t.Errorf("stopped: dev's file holds %q, main's %q; want m1 in both", dev, main)
-	}
-	shared, dev := taskmodel.SharedOwner().String(), taskmodel.SpaceOwner("dev").String()
-	if got := taskMove4g1Lists(ac, "alice"); !slices.Equal(got, []string{"s1 " + shared, "m1 " + dev}) {
-		t.Errorf("alice lists %q, want m1 once, as dev's", got)
-	}
-	if got := taskMove4g1Lists(ac, "bob"); !slices.Equal(got, []string{"s1 " + shared}) {
-		t.Errorf("bob lists %q, want s1 alone", got)
-	}
-	ac.Steps = nil
-	if es := taskMove4g1Intents(t, ac); len(es) != 1 {
-		t.Errorf("intents %v before the start, want the stopped one", es)
-	}
-	mustDo(t, ac.FinishSequences(t.Context()))
-	if es := taskMove4g1Intents(t, ac); len(es) > 0 {
-		t.Errorf("an intent left after the start: %v", es)
-	}
-	if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "m1" || main != "s1" {
-		t.Errorf("after the start: dev's file holds %q, main's %q", dev, main)
-	}
-	if got := taskMove4g1Lists(ac, "alice"); !slices.Equal(got, []string{"s1 " + shared, "m1 " + dev}) {
-		t.Errorf("after the start alice lists %q", got)
 	}
 }
 
@@ -253,12 +209,12 @@ func TestTaskMoveRefusedPartLandsNothingMore(t *testing.T) {
 		if dev, main := taskMove4g1Ids(t, ac, "dev/_tasks/tasks.json"), taskMove4g1Ids(t, ac, "main/_tasks/tasks.json"); dev != "x1" || main != "s1 m1" {
 			t.Errorf("%s: dev's file holds %q, main's %q", when, dev, main)
 		}
-		taskMove4g3Start(t, ac)
+		taskMoveKilledStart(t, ac)
 	}
 }
 
-// taskMove4g1Intents: the open sequences' intents (store's folder
-// "sequences" in the wiki's state), none where the folder is missing.
+// taskMove4g1Intents: the records in .zone/sequences, none where the folder
+// is missing.
 func taskMove4g1Intents(t *testing.T, ac *Access) []os.DirEntry {
 	t.Helper()
 	es, err := os.ReadDir(ac.StatePath("sequences"))

@@ -24,13 +24,14 @@ import (
 
 // The kinds of a Sequence: a move of pages, folders, lists or spaces
 // (SequenceMove) and of tasks between owners (SequenceTasks), whose parts
-// are marked Zone-Move; a tag's rename (SequenceTag) and an undo of
-// changes in several stores (SequenceUndo, in 0.10's records alone), marked Zone-Step.
+// are marked Zone-Move; a tag's rename (SequenceTag), marked Zone-Step; and an
+// undo of changes in several stores (SequenceUndo), in 0.10's records alone
+// (DropSequences).
 const (
 	SequenceMove  = "move"
 	SequenceTasks = "tasks"
 	SequenceTag   = "tag"
-	SequenceUndo  = "undo"
+	SequenceUndo  = "undo" // LandSequence lands none
 )
 
 // Sequence: how a landing across stores is said, part by part.
@@ -47,8 +48,8 @@ type Sequence struct {
 	// Tasks: the ids of the tasks a part changes, of its writes' rels,
 	// named in its trailers (history.TaskTrailers); nil: none.
 	Tasks func(rels []string) []string
-	// Pairs: a move's old and new rels (the pairing), recorded in its
-	// intent; nil for any other.
+	// Pairs: a move's old and new rels (the pairing: pairSequence); nil for
+	// any other.
 	Pairs [][2]string
 }
 
@@ -152,24 +153,26 @@ func appendNew(to, rels []string) []string {
 // has no room for (CheckRoom of all its parts, unless it AsksNoRoom),
 // a part whose message doesn't read back as marked with the id
 // (CommitMarkOfMessage: another mark in Say's words, the mark after a
-// cut line), a part whose co-writers can't be named (coWriterLines), an Expect
-// that doesn't hold or can't be read now, a store it takes files from
-// with a part of an open sequence still to land (sequenceWaits), a store
-// that keeps no history, a file it puts that git ignores or can't say of
-// (ignoredRefused) and an
-// intent that can't be written (beginSequence: the intent in .zone/sequences, written before
-// the first part, noted after each, removed after the last or where it
-// stops). When a later part lands, and what a stop answers: landParts. While it lands, its id is
-// noted live, so OpenSequences doesn't list its intent. FinishSequences,
-// the start's, is never called here. One held back by an open space's
+// cut line), a part whose co-writers can't be named (coWriterLines), and what
+// partChecked refuses. When a later part lands, and what a stop answers:
+// landParts. Nothing of it is kept on disk: a kill between two parts leaves
+// the original beside the new copy, and no start goes on with it. While it
+// runs, the stores it touches are known (sequenceLanding), noted before
+// anything is asked, so no space of theirs is closed or deleted meanwhile.
+// One held back by an open space's
 // deletion is refused before all that (spaceWaits: across stores, naming
 // its key at any stage), and one with a file in a store that isn't there,
 // closed or not made yet, when it is cut (storeFor), no part landed.
 func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (SequenceLanded, error) {
+	s, across := SequenceLanded{}, st.acrossStores(l)
+	if across {
+		s.ID = newSequenceID()
+		defer st.sequenceLanding(s.ID, st.sequenceStores(l))()
+	}
 	if err := st.spaceWaits(l); err != nil {
 		return SequenceLanded{}, err
 	}
-	if !st.acrossStores(l) {
+	if !across {
 		d, err := st.LandWrites(ctx, l)
 		return SequenceLanded{Parts: []storage.Landed{d}}, err
 	}
@@ -186,26 +189,26 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 	if err != nil {
 		return SequenceLanded{}, err
 	}
-	s := SequenceLanded{ID: newSequenceID()}
-	st.sequenceLanding(s.ID, true)
-	defer st.sequenceLanding(s.ID, false)
 	if err := sayParts(seq, key, s.ID, l.Message, parts); err != nil {
 		return SequenceLanded{}, err
 	}
 	if err := st.sequenceAsked(l, parts); err != nil {
 		return SequenceLanded{}, awayRefused(err)
 	}
-	if err := st.sequenceWaits(parts); err != nil {
-		return SequenceLanded{}, err
-	}
-	in, err := st.beginSequence(ctx, s.ID, seq, l, parts)
+	pages, err := st.openPagesNow()
 	if err != nil {
 		return SequenceLanded{}, err
 	}
+	for i := range parts {
+		if err := st.partChecked(ctx, pages, &parts[i]); err != nil {
+			return SequenceLanded{}, err
+		}
+	}
+	move := MovePairing{ID: s.ID, At: st.Now().UTC().Format("2006-01-02T15:04:05.000Z07:00"), User: l.User, Pairs: seq.Pairs}
 	if err := st.landStep(StepIntent, parts[0].l); err != nil {
 		return s, err
 	}
-	return s, st.landParts(ctx, &s, in, parts)
+	return s, st.landParts(ctx, &s, move, parts)
 }
 
 // sayParts: each part's message: seq.Say's words (one line), the
@@ -239,82 +242,61 @@ func sayParts(seq Sequence, key, id string, message commitwords.Subject, parts [
 // landParts: parts landed in their order into s: each after the first only
 // where every part before it is committed whole (committed) and every file
 // they put is still as they put it (asPut). Else the sequence stops there
-// for good (stop): what it was to take away stays, no start goes on with
-// it. Where part 1 places nothing it has failed whole, answered as
+// for good (stop): what it was to take away stays. Where part 1 places
+// nothing it has failed whole, answered as
 // LandWrites says it. The last part in place without a version
 // (storage.ErrNotCommitted) is in place all the same: the answer is that
-// error, as one store's. Each part is noted in the intent in, then the step
-// StepPart; a step that stops there or after the intent leaves the record as
-// a kill would. After the last its pairing is written and the intent removed
-// (closeSequence; where either fails the intent is kept, for the start).
-func (st *Store) landParts(ctx context.Context, s *SequenceLanded, in *sequenceIntent, parts []seqPart) error {
+// error, as one store's. After each part the step StepPart, where a test
+// stops it as a kill would. After the last its pairing (move) is written; a
+// move whose pairing fails is made all the same, logged.
+func (st *Store) landParts(ctx context.Context, s *SequenceLanded, move MovePairing, parts []seqPart) error {
 	put := map[string]storage.Stamp{} // each file the parts before put, as the last put left it
-	for i, p := range parts[:len(parts)-1] {
-		d, state, err := st.landNext(ctx, s, in, parts, i, put)
-		if state == "" {
+	for i, p := range parts {
+		d, placed, err := st.landNext(ctx, s, parts, i, put)
+		if !placed {
 			return err
 		}
-		if why, err := st.committed(p, d, err); err != nil {
-			return s.stop(in, parts[i+1:], why, err)
+		last := i == len(parts)-1
+		if !last {
+			if why, err := st.committed(p, d, err); err != nil {
+				return s.stop(parts[i+1:], why, err)
+			}
 		}
-		if err := st.noted(in, i, state, d, p); err != nil {
+		if serr := st.landStep(StepPart, p.l); serr != nil {
+			return serr
+		}
+		if last {
+			if perr := st.pairSequence(move, parts, s.Parts); perr != nil {
+				oplog.Logf("a move %s landed, its pairing isn't written, so Changes won't say where it went: %v", s.ID, perr)
+			}
 			return err
 		}
 		putBy(put, p.l.Writes, d.At)
 	}
-	last := len(parts) - 1
-	d, state, err := st.landNext(ctx, s, in, parts, last, put)
-	if state == "" {
-		return err
-	}
-	if len(d.Failed) > 0 {
-		in.f.Parts[last].Why = whyWriteFailed
-	}
-	if err := st.noted(in, last, state, d, parts[last]); err != nil {
-		return err
-	}
-	if cerr := st.closeSequence(in); cerr != nil {
-		oplog.Logf("a sequence %s landed, left for the next start to remove: %v", in.f.ID, cerr)
-	}
-	return err
+	return nil
 }
 
 // landNext: parts[i] landed into s, a later one only where put is as put
-// (asPut), and the state it is in: in place, with what its landing answered,
-// or "", the sequence stopped or, where part 1 placed nothing, failed whole:
-// then landParts' answer.
-func (st *Store) landNext(ctx context.Context, s *SequenceLanded, in *sequenceIntent, parts []seqPart, i int, put map[string]storage.Stamp) (storage.Landed, string, error) {
+// (asPut): what its landing answered, true where it is in place (inPlace);
+// else the sequence stopped or, where part 1 placed nothing, failed whole,
+// and the error is landParts' answer.
+func (st *Store) landNext(ctx context.Context, s *SequenceLanded, parts []seqPart, i int, put map[string]storage.Stamp) (storage.Landed, bool, error) {
 	if i > 0 {
 		if err := st.asPut(ctx, put); err != nil {
-			return storage.Landed{}, "", s.stop(in, parts[i:], LeftNewChanged, err)
+			return storage.Landed{}, false, s.stop(parts[i:], LeftNewChanged, err)
 		}
 	}
 	d, err := st.landPart(ctx, i, parts[i], put)
 	s.Parts = append(s.Parts, d)
-	state := partInPlace(err)
 	switch {
-	case state != "":
-		return d, state, err
-	case unsure(err): // placed, not committed
-		return d, partWritten, err
+	case inPlace(err):
+		return d, true, err
 	case i > 0:
-		return d, "", s.stop(in, parts[i:], notLanded(err), laterRefused(err))
+		return d, false, s.stop(parts[i:], notLanded(err), laterRefused(err))
 	case len(d.Written) > 0: // a part of its new files lies there, as of one store's landing
-		_ = s.stop(in, parts, notLanded(err), err)
-	default: // nothing happened
-		in.drop()
+		_ = s.stop(parts, notLanded(err), err)
 	}
-	return d, "", pagefiles.StoreAway(err)
-}
-
-// noted: p, part i of in, landed as d, noted in the intent in its state, then
-// the step StepPart, whose error alone it answers: where the note fails the
-// sequence goes on, as the start judges a part by its files.
-func (st *Store) noted(in *sequenceIntent, i int, state string, d storage.Landed, p seqPart) error {
-	if err := in.note(i, state, d.Version, nil, ""); err != nil {
-		oplog.Logf("a sequence %s goes on: %v", in.f.ID, err)
-	}
-	return st.landStep(StepPart, p.l)
+	return d, false, pagefiles.StoreAway(err)
 }
 
 // landPart: p, part i, landed, each file of put that it writes over or
@@ -359,18 +341,18 @@ func (st *Store) asPut(ctx context.Context, put map[string]storage.Stamp) error 
 		return err
 	}
 	for _, rel := range slices.Sorted(maps.Keys(put)) {
-		now, err := sequenceRead(ctx, pages, rel)
+		now, err := sequenceStamp(ctx, pages, rel)
 		switch {
 		case err != nil:
 			return fmt.Errorf("a sequence's %q, put by a part before, can't be read: %w", rel, err)
-		case now.at.IsZero() || now.at != put[rel]:
+		case now.IsZero() || now != put[rel]:
 			return fmt.Errorf("a sequence's %q, put by a part before: %w", rel, storage.ErrChanged)
 		}
 	}
 	return nil
 }
 
-// committed: nil where p, landed as d with err and in place (partInPlace),
+// committed: nil where p, landed as d with err and in place (inPlace),
 // is in a version whole: no error, no MayFail write that failed, and each
 // file it put that the version didn't change (the same bytes) one git
 // doesn't ignore, asked now: a .gitignore made since the first look
@@ -390,10 +372,10 @@ func (st *Store) committed(p seqPart, d storage.Landed, err error) (LeftWhy, err
 	return "", nil
 }
 
-// stop: the sequence s of in stopped before left, its parts not landed, for
-// good: noted in s (Stopped, Left, Why), its record dropped. Its answer: made
+// stop: the sequence s stopped before left, its parts not landed, for
+// good: noted in s (Stopped, Left, Why). Its answer: made
 // in part (pagefiles.MadeInPart), err why.
-func (s *SequenceLanded) stop(in *sequenceIntent, left []seqPart, why LeftWhy, err error) error {
+func (s *SequenceLanded) stop(left []seqPart, why LeftWhy, err error) error {
 	s.Stopped, s.Why = true, why
 	for _, p := range left {
 		if !slices.Contains(s.Left, p.Key) {
@@ -401,34 +383,16 @@ func (s *SequenceLanded) stop(in *sequenceIntent, left []seqPart, why LeftWhy, e
 		}
 	}
 	oplog.Logf("a sequence %s stopped, its parts in the stores %q not landed (%s): %v", s.ID, s.Left, why, err)
-	in.drop()
 	return pagefiles.MadeInPart("a change across stores made in part: it stopped before its end", err)
 }
 
-// partInPlace: the state noted of a part whose landing answered err where
-// all of it is in place: partLanded, or partWritten without a version
-// (storage.ErrNotCommitted); "" where it isn't: refused, failed, or taken
-// back in part (storage.ErrTakeBack, which is an ErrNotCommitted too) or put
-// back by another's git before its commit (storage.ErrPutBack), or it isn't
-// known to be there for good (storage.ErrUnsure: unsure). The start asks it
-// too (replayPart).
-func partInPlace(err error) string {
-	switch {
-	case err == nil:
-		return partLanded
-	case errors.Is(err, storage.ErrTakeBack), errors.Is(err, storage.ErrPutBack), errors.Is(err, storage.ErrUnsure):
-		return ""
-	case errors.Is(err, storage.ErrNotCommitted):
-		return partWritten
-	}
-	return ""
-}
-
-// unsure: err is a landing's whose files are placed, but not known to be there
-// for good (storage.ErrUnsure: not synced, or not to be looked at), none known
-// to be changed or taken back.
-func unsure(err error) bool {
-	return errors.Is(err, storage.ErrUnsure) && !errors.Is(err, storage.ErrPutBack) && !errors.Is(err, storage.ErrTakeBack)
+// inPlace: whether a part whose landing answered err has all its files in
+// place, in a version or without one (storage.ErrNotCommitted, ErrUnsure among
+// them); not where it was refused, failed, or was taken back in part
+// (storage.ErrTakeBack) or put back by another's git before its commit
+// (storage.ErrPutBack), each an ErrNotCommitted too.
+func inPlace(err error) bool {
+	return err == nil || errors.Is(err, storage.ErrNotCommitted) && !errors.Is(err, storage.ErrTakeBack) && !errors.Is(err, storage.ErrPutBack)
 }
 
 // notLanded: why a part that answered err, and isn't in place, stopped its
@@ -493,12 +457,12 @@ func (st *Store) acrossStores(l Landing) bool {
 }
 
 // sequenceTrailerKey: the trailer key of kind's parts; an error for a
-// kind that is none of the four.
+// kind LandSequence lands none of.
 func sequenceTrailerKey(kind string) (string, error) {
 	switch kind {
 	case SequenceMove, SequenceTasks:
 		return history.MoveTrailerKey, nil
-	case SequenceTag, SequenceUndo:
+	case SequenceTag:
 		return history.StepTrailerKey, nil
 	}
 	return "", fmt.Errorf("a sequence of the kind %q: refused, nothing written", kind)
@@ -677,8 +641,7 @@ func sequenceRounds(ws []storage.Write, keys []storage.StoreKey) [][2]int {
 // that remove. So no removal lands before another store's put of the round.
 // Of a round that ends at a
 // barrier each part does (endAtBarrier). Refused: a rel removed
-// and then put again in one store's round (the cut would swap them), and
-// what bytesBeforeTexts refuses.
+// and then put again in one store's round (the cut would swap them).
 func roundParts(l Landing, keys []storage.StoreKey, r int, round [2]int) ([]seqPart, error) {
 	var parts []seqPart
 	for i := round[0]; i < round[1]; i++ {
@@ -698,9 +661,6 @@ func roundParts(l Landing, keys []storage.StoreKey, r int, round [2]int) ([]seqP
 		p.Puts, p.Removes, p.Moves = p.Puts || w.Puts(), p.Removes || w.Removes(), p.Moves || w.From != ""
 	}
 	parts = joinRemovals(parts)
-	if err := bytesBeforeTexts(parts); err != nil {
-		return nil, err
-	}
 	if l.Writes[round[1]-1].Durable {
 		for _, p := range parts {
 			p.endAtBarrier()
@@ -708,31 +668,6 @@ func roundParts(l Landing, keys []storage.StoreKey, r int, round [2]int) ([]seqP
 	}
 	slices.SortStableFunc(parts, func(a, b seqPart) int { return a.rank() - b.rank() })
 	return parts, nil
-}
-
-// bytesBeforeTexts: the writes of each of parts ordered, those that put an
-// upload's bytes first, each kind in its order: the start lands part 1 anew
-// where a kill left it half placed (finishFirst), from the record, which holds
-// the texts but no bytes. Refused where a write without bytes writes or moves
-// an upload's name: placed before it, the bytes would be written over or moved.
-func bytesBeforeTexts(parts []seqPart) error {
-	rank := func(w storage.Write) int {
-		if w.Body != nil {
-			return 0
-		}
-		return 1
-	}
-	for _, p := range parts {
-		ws := p.l.Writes
-		slices.SortStableFunc(ws, func(a, b storage.Write) int { return rank(a) - rank(b) })
-		texts := slices.IndexFunc(ws, func(w storage.Write) bool { return w.Body == nil })
-		for _, b := range ws[:max(texts, 0)] {
-			if slices.ContainsFunc(ws[texts:], func(w storage.Write) bool { return w.Rel == b.Rel || w.From == b.Rel }) {
-				return fmt.Errorf("an upload's bytes at %q, which another write of its part writes or moves: refused, nothing written", b.Rel)
-			}
-		}
-	}
-	return nil
 }
 
 // joinRemovals: parts, one round's, with each store's removals put at the

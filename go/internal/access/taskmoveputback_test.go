@@ -55,7 +55,7 @@ func TestTaskMovePutBackKeepsTheTask(t *testing.T) {
 		if m1 := ac.TaskFiles.Find("m1"); m1 == nil || m1.Owner != taskmodel.SharedOwner() {
 			t.Errorf("%s: m1 read as %+v, want main's", when, m1)
 		}
-		taskMove4g3Start(t, ac)
+		taskMoveKilledStart(t, ac)
 	}
 	mustDo(t, taskMovePutBackWrite(ac, taskmodel.SpaceOwner("dev")))
 	if main, dev := taskMove4g1Ids(t, ac, inMain), taskMove4g1Ids(t, ac, inDev); main != "s1" || dev != "d1 m1" {

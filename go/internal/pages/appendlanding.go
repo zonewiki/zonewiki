@@ -94,9 +94,6 @@ func (pg *Pages) AppendQuicknote(ph shared.PagesHeld, user access.Asker, slug, t
 	case pg.ChangedMeanwhile(err):
 		oplog.Logf("an append by %s: %v", user.Name, err)
 		return "", kept, keptPage, refusal.RefuseAs(refusal.RefusedConflict, MsgPageChangedMeanwhile, target)
-	case moveWaits(err) != nil:
-		oplog.Logf("an append by %s: %v", user.Name, err)
-		return "", kept, keptPage, moveWaits(err)
 	case err != nil:
 		return "", kept, keptPage, err
 	}

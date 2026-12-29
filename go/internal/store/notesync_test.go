@@ -159,9 +159,8 @@ func TestNoteSyncIsOffTillTurnedOn(t *testing.T) {
 	}
 }
 
-// After a failed sync in the background, or beside one that still runs and
-// may fail, a sequence rests on no line it can't tell is on disk: it has the
-// note written anew. A save does after a failed one, and waits for none.
+// After a failed sync in the background a save rests on no line it can't tell is
+// on disk: it has the note written anew.
 func TestNoteSyncThatMayHaveFailedIsMadeGood(t *testing.T) {
 	var closed atomic.Pointer[func() error]
 	st := noteSyncStore(t, func() error { return (*closed.Load())() })
@@ -175,47 +174,14 @@ func TestNoteSyncThatMayHaveFailedIsMadeGood(t *testing.T) {
 		}
 		return fi
 	}
-	sequence := func() {
-		t.Helper()
-		if err := st.syncSavedOf([]intentPart{{Store: "dev"}}); err != nil {
-			t.Error(err)
-		}
-	}
 	good, broken := func() error { return nil }, func() error { return errors.New("the disk refuses") }
-	for name, next := range map[string]func(){"a save": func() { noteSyncSave(t, st, "after\n") }, "a sequence": sequence} {
-		closed.Store(&broken)
-		finishStderr(t, func() { noteSyncSave(t, st, name+"\n"); noteSyncIdle(t, st) })
-		closed.Store(&good)
-		was := file()
-		next()
-		if os.SameFile(was, file()) {
-			t.Errorf("after a failed sync %s trusts the note", name)
-		}
-		noteSyncIdle(t, st)
-	}
-
-	began, release := make(chan bool), make(chan bool)
-	var first atomic.Bool
-	runs := func() error {
-		if first.CompareAndSwap(false, true) {
-			close(began)
-			<-release
-		}
-		return nil
-	}
-	closed.Store(&runs)
+	closed.Store(&broken)
+	finishStderr(t, func() { noteSyncSave(t, st, "failed\n"); noteSyncIdle(t, st) })
+	closed.Store(&good)
 	was := file()
-	noteSyncSave(t, st, "beside\n")
-	<-began
-	sequence()
+	noteSyncSave(t, st, "after\n")
 	if os.SameFile(was, file()) {
-		t.Error("beside a sync that runs a sequence trusts the note")
+		t.Error("after a failed sync a save trusts the note")
 	}
-	close(release)
 	noteSyncIdle(t, st)
-	was = file()
-	sequence()
-	if !os.SameFile(was, file()) {
-		t.Error("the note written anew though every sync succeeded")
-	}
 }

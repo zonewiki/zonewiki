@@ -194,7 +194,7 @@ func TestSequenceLastPartNotCommittedIsWhole(t *testing.T) {
 	if !errors.Is(err, storage.ErrNotCommitted) || s.Stopped || len(s.Left) != 0 || len(sequenceIntentDirs(t, st)) != 0 {
 		t.Errorf("%+v, %v; want whole, not committed, no record", s, err)
 	}
-	takenBackMoved(t, st, main, dev)
+	takenBackMoved(t, main, dev)
 }
 
 // A file git ignores in the new space, or whose git can't say, refuses the
@@ -244,7 +244,7 @@ func TestSequenceIgnoredFileRefused(t *testing.T) {
 				if err != nil {
 					t.Errorf("tracked, or there already: %v", err)
 				}
-				takenBackMoved(t, st, main, dev)
+				takenBackMoved(t, main, dev)
 				return
 			}
 			if c.refused && (err == nil || len(s.Parts) != 0 || s.Stopped || sequenceStopFiles(t, dev) != files) {

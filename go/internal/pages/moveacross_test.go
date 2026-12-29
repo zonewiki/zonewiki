@@ -57,8 +57,7 @@ func movedAcrossTrailer(msg string) string {
 	return regexp.MustCompile(`(?m)^Zone-Move: \S+$`).FindString(msg)
 }
 
-// movedAcrossIntents: the intents of sequences not yet finished (the
-// wiki's .zone/sequences).
+// movedAcrossIntents: the records in the wiki's .zone/sequences.
 func movedAcrossIntents(t *testing.T, pg *Pages) []string {
 	t.Helper()
 	var left []string
@@ -305,7 +304,7 @@ func movedAcrossWaitsRename(pg *Pages, slug, newSlug string) error {
 }
 
 // movedAcrossWaitsStopped: the move first stopped after its gain in
-// main, before dev's loss (a kill), dev's loss pending for the start.
+// main, before dev's loss (a kill).
 func movedAcrossWaitsStopped(t *testing.T, pg *Pages, first func() error) {
 	t.Helper()
 	pg.Steps = func(step store.Step, _ store.Landing) error {
@@ -333,21 +332,18 @@ func movedAcrossWaitsFolder(pg *Pages, folder, newFolder string) error {
 // A page or a folder moved to another store, its move hit after its gain
 // landed, before its loss; then the old copy moved again, out of its store
 // or inside it, or not; then a start. What was moved is in its new place from the
-// gain on, whatever comes after. At its old place it stays: killed, while its
-// loss is pending, which the start lands, a second move and another page's
-// refused so long, nothing written; else for good, as a hand changed it or
-// taking it away failed: no record is kept, a start changes nothing, and it may
-// be moved as any page.
+// gain on, whatever comes after. At its old place it stays for good, killed,
+// changed by a hand or where taking it away failed: no record is kept, a start
+// changes nothing, and it may be moved as any page, as may another.
 func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
 	const moved, byHand, other = "# A\n", "# A by hand\n", "# O\n"
 	kinds := []struct {
 		name       string
 		slug, page string // what is moved, in its space; the page looked at in it
 		move       func(pg *Pages, from, to string) error
-		away, here commitwords.Word
 	}{
-		{"a page", "a", "", movedAcrossWaitsRename, commitwords.PageMovedAway, commitwords.PageMovedHere},
-		{"a folder", "notes", "/n", movedAcrossWaitsFolder, commitwords.FolderMovedAway, commitwords.FolderMovedHere},
+		{"a page", "a", "", movedAcrossWaitsRename},
+		{"a folder", "notes", "/n", movedAcrossWaitsFolder},
 	}
 	hits := []struct {
 		name    string
@@ -380,25 +376,17 @@ func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
 						old, now, second := from+"/"+k.slug, to+"/"+k.slug, string(again)+"/again"
 						otherOld, otherNow := from+"/other", to+"/other"
 						pg := movedAcrossWiki(t, map[string]string{old + k.page: moved, otherOld + k.page: other})
-						holds := func(when string, intents int, want map[string]string) {
+						holds := func(when string, want map[string]string) {
 							t.Helper()
 							for at, text := range want {
 								if got := accesstest.Text(pg.Access, at+k.page+".md"); got != text {
 									t.Errorf("%s: %s holds %q, want %q", when, at+k.page, got, text)
 								}
 							}
-							if open := movedAcrossIntents(t, pg); len(open) != intents {
-								t.Errorf("%s: intents %q, want %d", when, open, intents)
+							if open := movedAcrossIntents(t, pg); len(open) != 0 {
+								t.Errorf("%s: records %q, want none", when, open)
 							}
 						}
-						moveOther := func(when string, intents int) {
-							t.Helper()
-							if err := k.move(pg, otherOld, otherNow); err != nil {
-								t.Errorf("%s: another move out of %s: %v", when, from, err)
-							}
-							holds(when+" and another move", intents, map[string]string{otherOld: "", otherNow: other})
-						}
-
 						pg.Steps = func(step store.Step, _ store.Landing) error {
 							if step != store.StepPart {
 								return nil
@@ -415,43 +403,23 @@ func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
 						}
 						pg.Steps = nil
 						_ = os.Remove(pg.StatePath("aside")) // no longer in the way
-						if !hit.fails {
-							holds("after the move", 0, map[string]string{old: hit.oldText, now: moved})
-							after := map[string]string{old: hit.oldText, now: moved, second: ""}
-							if again != "nowhere" {
-								if err := k.move(pg, old, second); err != nil {
-									t.Errorf("the second move: %v", err)
-								}
-								after = map[string]string{old: "", now: moved, second: hit.oldText}
-							}
-							moveOther("before the start", 0)
-							if err := pg.FinishSequences(t.Context()); err != nil {
-								t.Fatal(err)
-							}
-							holds("after the start", 0, after)
-							return
-						}
-						holds("after the move", 1, map[string]string{old: hit.oldText, now: moved})
+						holds("after the move", map[string]string{old: hit.oldText, now: moved})
+						after := map[string]string{old: hit.oldText, now: moved, second: ""}
 						if again != "nowhere" {
-							heads := [2]string{movedAcrossHead(t, pg, way[0]), movedAcrossHead(t, pg, way[1])}
-							err = k.move(pg, old, second)
-							if !errors.Is(err, ErrMoveWaitsForStart) || err.Error() != msgMoveWaitsForStart.With().String() {
-								t.Errorf("the second move answers %v, want %v", err, ErrMoveWaitsForStart)
+							if err := k.move(pg, old, second); err != nil {
+								t.Errorf("the second move: %v", err)
 							}
-							holds("after the second move", 1, map[string]string{old: hit.oldText, now: moved, second: ""})
-							if movedAcrossHead(t, pg, way[1]) != heads[1] || movedAcrossHead(t, pg, way[0]) != heads[0] {
-								t.Error("the refused second move committed")
-							}
+							after = map[string]string{old: "", now: moved, second: hit.oldText}
 						}
-						if err := k.move(pg, otherOld, otherNow); !errors.Is(err, ErrMoveWaitsForStart) {
-							t.Errorf("another move out of %s while a loss is pending: %v, want it refused until the start", from, err)
+						if err := k.move(pg, otherOld, otherNow); err != nil {
+							t.Errorf("another move out of %s: %v", from, err)
 						}
-						if err := pg.FinishSequences(t.Context()); err != nil {
+						after[otherOld], after[otherNow] = "", other
+						holds("after another move", after)
+						if err := pg.DropSequences(); err != nil {
 							t.Fatal(err)
 						}
-						holds("after the start", 0, map[string]string{old: "", now: moved, second: ""})
-						movedAcrossSaid(t, pg, way[0], way[1], k.away.Words(old), k.here.Words(now))
-						moveOther("after the start", 0)
+						holds("after the start", after)
 					})
 				}
 			}
@@ -459,26 +427,12 @@ func TestMovesAcrossStoresHitBetweenPartsThenStart(t *testing.T) {
 	}
 }
 
-// A move refused as it would move an old copy left behind a new copy
-// not landed whole names the copy and tells to check the new copy
-// first; the refusal is ErrMoveCopiesNotWhole to a door.
-func TestMoveAcrossWaitsNamesACopyNotWhole(t *testing.T) {
-	err := moveWaits(fmt.Errorf("refused: %w", &storage.LeftCopyError{Rel: "dev/a.md", NotWhole: true}))
-	if !errors.Is(err, ErrMoveCopiesNotWhole) || errors.Is(err, ErrMoveCopiesLeft) || err.Error() != msgMoveCopiesNotWhole.With(msgMoveCopyAt.With("dev/a").String()).String() {
-		t.Errorf("moveWaits answers %v, want the copy dev/a named, not whole", err)
-	}
+// A move stopped as taking the old copy away failed, that not known to have
+// changed, says the copies may not be whole.
+func TestMoveAcrossStoppedByAFailureSaysNotWhole(t *testing.T) {
 	var l *LinksLeft
 	if !errors.As(oldCopiesKept(store.SequenceLanded{ID: "x", Stopped: true}, "dev/a"), &l) || !l.oldNotWhole {
 		t.Error("a move stopped by a failed write beside it isn't said not whole")
-	}
-}
-
-// A move refused as it would move an old copy whose removal was taken back
-// only in part says that taking it away failed, not that it changed.
-func TestMoveAcrossWaitsNamesACopyTakenBack(t *testing.T) {
-	err := moveWaits(fmt.Errorf("refused: %w", &storage.LeftCopyError{Rel: "dev/a.md", TakenBack: true}))
-	if !errors.Is(err, ErrMoveCopiesTakenBack) || errors.Is(err, ErrMoveCopiesLeft) || err.Error() != msgMoveCopiesTakenBack.With(msgMoveCopyAt.With("dev/a").String()).String() {
-		t.Errorf("moveWaits answers %v, want the copy dev/a named, taken back", err)
 	}
 }
 

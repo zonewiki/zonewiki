@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
@@ -15,7 +16,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
@@ -118,64 +119,33 @@ func TestTheCopiesOfARefusedMoveStayNoOnes(t *testing.T) {
 	}
 }
 
-// A task file of an open sequence's part not in place, uncommitted at a
-// start (its landing failed there again): CommitLeftTaskFiles leaves it
-// so, as committed alone it would be half of the change, while the intent
-// can't be read too; once it is gone it commits it, as any other.
-func TestCommitLeftTaskFilesLeavesAnOpenSequencesFile(t *testing.T) {
-	cn, _ := openMoveStopped(t, 1)
-	open, err := cn.OpenSequences()
-	if err != nil || len(open) != 1 {
-		t.Fatalf("open sequences %v, %v; want one", open, err)
-	}
-	var file string
-	for _, p := range open[0].Parts {
-		for _, rel := range p.Rels {
-			if _, ok := cn.TaskFiles.FileOwner(rel); ok && !p.Placed() {
-				file = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-			}
-		}
-	}
-	text := plaintest.FileText(t, file) + "\n"
-	if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+// The task files a killed move left uncommitted are committed by the start as
+// any other, the new copy and the old one edited by hand, each in its own
+// store, in words that name neither a title nor the other space.
+func TestCommitLeftTaskFilesCommitsAKilledMovesCopies(t *testing.T) {
+	tk := listMove4g2Tasks(t)
+	task := listMove4g2Stopped(t, sharedtest.HoldPages(t, tk), tk)
+	listMove4g2Git(t, tk, "dev", "reset", "-q", "HEAD~1") // as killed before dev's commit
+	old := filepath.Join(tk.Cfg.Data, "main", "_tasks", "lists", "board", "tasks.json")
+	if err := os.WriteFile(old, []byte(strings.Replace(plaintest.FileText(t, old), `"Own"`, `"By hand"`, 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	left := func() bool {
-		files, err := cn.UnversionedFiles(t.Context(), storage.UnversionedAsk{In: storage.Under(cn.taskDirs()...)})
-		if err != nil {
-			t.Fatal(err)
+	for _, key := range []string{"main", "dev"} {
+		if listMove4g2Git(t, tk, key, "status", "--porcelain", "-uall", "_tasks") == "" {
+			t.Fatalf("%s: nothing uncommitted before", key)
 		}
-		for _, f := range files {
-			if filepath.Join(cn.Cfg.Data, filepath.FromSlash(f.Rel)) == file {
-				return true
-			}
+	}
+	partStart(t, tk)
+	for key, title := range map[string]string{"main": "By hand", "dev": "Own"} {
+		if left := listMove4g2Git(t, tk, key, "status", "--porcelain", "-uall", "_tasks"); left != "" {
+			t.Errorf("%s: uncommitted still: %s", key, left)
 		}
-		return false
-	}
-	if !left() {
-		t.Fatalf("%s isn't uncommitted before", file)
-	}
-	cn.CommitLeftTaskFiles()
-	if !left() {
-		t.Error("the file of the part still to land committed")
-	}
-	if err := os.WriteFile(cn.StatePath("sequences", open[0].ID, "intent.json"), []byte("{"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// Asked itself: the store refuses every landing then too (openLosses).
-	if rels, err := cn.OpenSequenceRels(); err == nil {
-		t.Errorf("an open sequence that can't be read names %v, no error", rels)
-	}
-	cn.CommitLeftTaskFiles()
-	if !left() {
-		t.Error("the file committed while the open sequence can't be read")
-	}
-	if err := os.RemoveAll(cn.StatePath("sequences")); err != nil {
-		t.Fatal(err)
-	}
-	cn.CommitLeftTaskFiles()
-	if left() {
-		t.Error("the file still uncommitted with no sequence open")
+		if text := listMove4g2Git(t, tk, key, "show", "HEAD:_tasks/lists/board/tasks.json"); !strings.Contains(text, task.ID) || !strings.Contains(text, title) {
+			t.Errorf("%s: committed %s, want the task titled %q", key, text, title)
+		}
+		if said := listMove4g2Git(t, tk, key, "log", "-1", "--format=%an%n%B"); !strings.HasPrefix(said, "Zonewiki\nSave tasks not committed before") || strings.Contains(said, title) || strings.Contains(said, "dev") || strings.Contains(said, "main") {
+			t.Errorf("%s: the commit says %q", key, said)
+		}
 	}
 }
 
@@ -183,7 +153,8 @@ func TestCommitLeftTaskFilesLeavesAnOpenSequencesFile(t *testing.T) {
 // among the lists for as long as its tasks name it: refused as a file of
 // the space they go to changed since, trying again deletes it; that file
 // changed after the first part, every task stays in both; killed
-// after a part, the start finishes it.
+// after a part, every task is in one of them at least, and a start changes
+// nothing.
 func TestARefusedDeleteOfAListCanBeTriedAgain(t *testing.T) {
 	alice := access.AsUser("alice")
 	listed := func(cn *Tasks) bool {
@@ -243,9 +214,7 @@ func TestARefusedDeleteOfAListCanBeTriedAgain(t *testing.T) {
 		if !errors.Is(err, taskfiles.ErrListPartly) {
 			t.Errorf("answered %v, want %v", err, taskfiles.ErrListPartly)
 		}
-		if err := cn.FinishSequences(t.Context()); err != nil {
-			t.Fatal(err)
-		}
+		partStart(t, cn)
 		d := lookAtTasks(t, cn)
 		for _, title := range partTitles[:4] {
 			if held := d.tasks[ids[title]]; len(held) != 2 {
@@ -259,15 +228,25 @@ func TestARefusedDeleteOfAListCanBeTriedAgain(t *testing.T) {
 	for part := 1; part <= 4; part++ {
 		t.Run("stopped after part "+strconv.Itoa(part), func(t *testing.T) {
 			cn, ids, err := openMoveDeleted(t, part, func(*Tasks) error { return errPartStopped })
-			if err != nil {
-				if open := openByID(cn, "alice"); open[ids["Sow"]] == nil || open[ids["Sow"]].List == "board" && !listed(cn) {
-					t.Errorf("stopped: Sow is %+v, its list there: %v", open[ids["Sow"]], listed(cn))
-				}
-				if err := cn.FinishSequences(t.Context()); err != nil {
-					t.Fatal(err)
-				}
+			if err == nil { // it has fewer parts
+				gone(t, cn, ids)
+				return
 			}
-			gone(t, cn, ids)
+			for _, when := range []string{"stopped", "after the start"} {
+				d := lookAtTasks(t, cn)
+				for _, title := range partTitles[:4] {
+					held := d.tasks[ids[title]]
+					if len(held) == 0 {
+						t.Errorf("%s: %s is nowhere", when, title)
+					}
+					for _, h := range held {
+						if h.task.List == "board" && !listed(cn) {
+							t.Errorf("%s: %s is on board, which isn't among the lists", when, title)
+						}
+					}
+				}
+				partStart(t, cn)
+			}
 		})
 	}
 }

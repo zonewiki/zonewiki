@@ -77,9 +77,6 @@ func TestMovePairingWrittenOnceAndRead(t *testing.T) {
 			t.Errorf("MovePairingOf(%+v) = %+v, %v", side, got, ok)
 		}
 	}
-	if err := st.writeMovePairing(p); err != nil {
-		t.Errorf("the same pairing written again (the start's): %v, want done", err)
-	}
 	again := p
 	again.User = "mallory"
 	if err := st.writeMovePairing(again); !errors.Is(err, fs.ErrExist) {
@@ -170,21 +167,19 @@ func TestMovePairingForgedIDNoPair(t *testing.T) {
 }
 
 // Where the pairing can't be written (a file where its folder goes),
-// the move stands and its intent is kept, all landed, for the start to
-// write the pairing.
-func TestMovePairingNotWrittenKeepsIntent(t *testing.T) {
+// the move stands, its pages in the new place alone.
+func TestMovePairingNotWrittenMoveStands(t *testing.T) {
 	t.Parallel()
-	st, _, _, _ := routedStore(t)
+	st, main, dev, _ := routedStore(t)
 	if err := os.MkdirAll(st.StatePath(), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(st.StatePath(movesFolder), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	id := movePairingLand(t, st)
-	dir, f := sequenceIntentOf(t, st)
-	if filepath.Base(dir) != id || !slices.Equal(sequenceIntentStates(f), []string{partLanded, partLanded}) {
-		t.Errorf("intent %s %+v, want %s all landed", dir, f.Parts, id)
+	movePairingLand(t, st)
+	if sequenceFile(dev, "dev/moved.md") != "# main\n" || sequenceFile(main, "main/index.md") != "" {
+		t.Error("not moved")
 	}
 }
 
@@ -228,27 +223,6 @@ func TestMovePairingWriteRefusals(t *testing.T) {
 	es, err := os.ReadDir(st.StatePath(movesFolder))
 	if err != nil || len(es) != 2 {
 		t.Errorf("moves' folder %v, %v, want the two placed there alone", es, err)
-	}
-}
-
-// A pairing already there with the same bytes but readable by others
-// (a write whose chmod failed before) is made 0600 when written again.
-func TestMovePairingAgainMadePrivate(t *testing.T) {
-	t.Parallel()
-	st, _, _, _ := routedStore(t)
-	p := MovePairing{ID: "00000000000000cc", From: MoveSide{Store: "main", Version: "v"}}
-	if err := st.writeMovePairing(p); err != nil {
-		t.Fatal(err)
-	}
-	path := st.StatePath(movesFolder, p.ID+".json")
-	if err := os.Chmod(path, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.writeMovePairing(p); err != nil {
-		t.Fatal(err)
-	}
-	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
-		t.Errorf("pairing %v, %v, want 0600", fi, err)
 	}
 }
 

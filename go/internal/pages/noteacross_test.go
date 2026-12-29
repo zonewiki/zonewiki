@@ -72,9 +72,8 @@ func TestNoteAcrossFiledIntoAnotherStore(t *testing.T) {
 }
 
 // A filing stopped after dev's gain, before the home's loss (a kill),
-// has the page in both; the next start takes the note away, and the
-// page is in dev once.
-func TestNoteAcrossStopBetweenPartsThenStart(t *testing.T) {
+// has the page in dev and the note still there; a start changes nothing.
+func TestNoteAcrossKilledBetweenPartsKeepsTheNote(t *testing.T) {
 	pg := noteAcrossWiki(t)
 	movedAcrossWaitsStopped(t, pg, func() error {
 		_, err := noteAcrossFile(pg, noteAcrossNote, "dev", "idea")
@@ -83,16 +82,15 @@ func TestNoteAcrossStopBetweenPartsThenStart(t *testing.T) {
 	if accesstest.Text(pg.Access, "dev/idea.md") == "" || accesstest.Text(pg.Access, noteAcrossNote+".md") == "" {
 		t.Fatalf("after the gain alone dev/idea %q, the note %q: want both", accesstest.Text(pg.Access, "dev/idea.md"), accesstest.Text(pg.Access, noteAcrossNote+".md"))
 	}
-	if err := pg.FinishSequences(context.Background()); err != nil {
+	if err := pg.DropSequences(); err != nil {
 		t.Fatal(err)
 	}
-	if got := accesstest.Text(pg.Access, noteAcrossNote+".md"); got != "" {
-		t.Errorf("the start left the note: %q", got)
+	if got := accesstest.Text(pg.Access, noteAcrossNote+".md"); got != "# Idea\n" {
+		t.Errorf("after the start the note holds %q", got)
 	}
 	if accesstest.Text(pg.Access, "dev/idea.md") == "" || accesstest.Text(pg.Access, "dev/idea-2.md") != "" {
 		t.Error("the page is not in dev once")
 	}
-	movedAcrossSaid(t, pg, "~/alice/home", "dev", commitwords.PageMovedAway.Words(noteAcrossNote), commitwords.PageMovedHere.Words("dev/idea"))
 }
 
 // A note changed by hand between the gain and the loss is left (the
@@ -250,21 +248,20 @@ func TestNoteAcrossAppendWithinOnePlaceSaysAppend(t *testing.T) {
 	}
 }
 
-// An append stopped after dev's gain has the section on the page and the
-// note still there; the next start takes the note away, the section on
-// the page once.
-func TestNoteAcrossAppendStopBetweenPartsThenStart(t *testing.T) {
+// An append killed after dev's gain has the section on the page once and the
+// note still there; a start changes nothing.
+func TestNoteAcrossAppendKilledBetweenPartsKeepsTheNote(t *testing.T) {
 	pg := noteAcrossWiki(t)
 	yes := noteAcrossAppendYes(pg, access.AsUser("alice"), noteAcrossNote, "dev/x", "Idea")
 	movedAcrossWaitsStopped(t, pg, func() error { return noteAcrossAppend(pg, noteAcrossNote, "dev/x", yes) })
 	if !strings.Contains(accesstest.Text(pg.Access, "dev/x.md"), "## Idea") || accesstest.Text(pg.Access, noteAcrossNote+".md") == "" {
 		t.Fatalf("after the gain alone dev/x %q, the note %q: want both", accesstest.Text(pg.Access, "dev/x.md"), accesstest.Text(pg.Access, noteAcrossNote+".md"))
 	}
-	if err := pg.FinishSequences(context.Background()); err != nil {
+	if err := pg.DropSequences(); err != nil {
 		t.Fatal(err)
 	}
-	if got := accesstest.Text(pg.Access, noteAcrossNote+".md"); got != "" {
-		t.Errorf("the start left the note: %q", got)
+	if got := accesstest.Text(pg.Access, noteAcrossNote+".md"); got != "# Idea\n" {
+		t.Errorf("after the start the note holds %q", got)
 	}
 	if got := accesstest.Text(pg.Access, "dev/x.md"); strings.Count(got, "## Idea") != 1 {
 		t.Errorf("dev/x holds %q, want the section once", got)

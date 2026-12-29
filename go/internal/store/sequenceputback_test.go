@@ -100,9 +100,6 @@ func TestSequenceFirstPartPutBackTakesNothingAway(t *testing.T) {
 					t.Errorf("says %q, want it to name %q, and no version where some lie there", said, names)
 				}
 				takenBackOld(t, "after the move", main)
-				if s := takenBackStates(t, st); s != nil {
-					t.Errorf("states %q, want no intent", s)
-				}
 				finishStart(t, st)
 				takenBackOld(t, "after the start", main)
 				if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Move", Writes: []storage.Write{{Rel: "main/three.md", From: "main/two.md"}}}); err != nil {
@@ -140,98 +137,8 @@ func TestSequenceCommittedWithoutAFileTakesNothingAway(t *testing.T) {
 		t.Errorf("%+v, %v; want the first part's ErrPutBack, in part", s, err)
 	}
 	takenBackOld(t, "after the move", main)
-	if s := takenBackStates(t, st); s != nil {
-		t.Errorf("states %q, want no intent", s)
-	}
 	finishStart(t, st)
 	takenBackOld(t, "after the start", main)
-}
-
-// Such a move killed right after that commit, the file as the move left it again
-// before the start: the start finds the part's commit, and commits what isn't in it, so
-// the move ends whole with nothing uncommitted.
-func TestSequenceKilledAfterACommitWithoutAFileIsCommittedAtTheStart(t *testing.T) {
-	for _, kind := range []string{SequenceMove, SequenceTasks} {
-		t.Run(kind, func(t *testing.T) {
-			st, main, dev, l := takenBackMove(t, "", false)
-			putBackAsGitCommits(t, filepath.Join(dev.dir(), "two.md"))
-			var snap map[string][]byte
-			st.Steps = func(step Step, _ Landing) error {
-				if step == StepCommit && snap == nil {
-					snap = finishSnapshot(t, st)
-				}
-				return nil
-			}
-			if _, err := st.LandSequence(t.Context(), l, sequenceSays(kind)); !errors.Is(err, storage.ErrPutBack) {
-				t.Fatalf("%v, want ErrPutBack", err)
-			}
-			finishRestore(t, st, snap)                   // the kill: nothing noted since the first part's commit
-			dev.RunGit("rm", "-q", "--cached", "one.md") // a person's, as in the test below
-			dev.RunGit("commit", "-q", "-m", "Not in the history")
-			finishFirstPut(t, dev, "dev/two.md", "two\n")
-			finishStart(t, st)
-			finishRestore(t, st, snap)                    // that start killed too, before it noted its commits
-			main.RunGit("reset", "-q", "--soft", "HEAD^") // the loss's commit made without one of its files
-			main.RunGit("reset", "-q", "HEAD", "--", "two.md")
-			main.RunGit("commit", "-q", "-m", "Move\n\nZone-Move: "+string(snap[""]))
-			finishStart(t, st)
-			takenBackMoved(t, st, main, dev)
-			finishCommitted(t, main, string(snap[""]), "")
-			finishCommitted(t, dev, string(snap[""]), "?? one.md\n")
-			if made := finishMoveTrailers(dev); len(made) != 2 {
-				t.Errorf("dev's commits of the move: %q, want the cut one and the start's", made)
-			}
-		})
-	}
-}
-
-// A move killed after its parts' commits, which hold all of it, then changed by a
-// person's commits, their files left as the move put them: the start commits
-// nothing of that under the mover's name, neither a page taken out of the new
-// space's history alone nor an old page's removal. While git can't say
-// what a commit holds, the move stays pending.
-func TestSequenceStartLeavesWhatAPersonHasUncommittedSince(t *testing.T) {
-	for _, kind := range []string{SequenceMove, SequenceTasks} {
-		t.Run(kind, func(t *testing.T) {
-			st, main, dev, l := takenBackMove(t, "", false)
-			var snap map[string][]byte
-			st.Steps = func(step Step, _ Landing) error {
-				if step == StepCommit && snap == nil {
-					snap = finishSnapshot(t, st)
-				}
-				return nil
-			}
-			if _, err := st.LandSequence(t.Context(), l, sequenceSays(kind)); err != nil {
-				t.Fatal(err)
-			}
-			finishRestore(t, st, snap) // the kill: neither part noted
-			dev.RunGit("rm", "-q", "--cached", "two.md")
-			dev.RunGit("commit", "-q", "-m", "Not in the history")
-			finishFirstPut(t, main, "main/two.md", "a person's\n")
-			main.RunGit("add", "two.md")
-			main.RunGit("commit", "-q", "-m", "Two again")
-			finishRestRemove(t, main, "two.md")
-			heads := movePairingHead(dev) + movePairingHead(main)
-
-			path := os.Getenv("PATH")
-			gitFailsAt(t, "hash-object")
-			finishStart(t, st)
-			if s := takenBackStates(t, st); !slices.Equal(s, []string{partPending, partPending}) {
-				t.Errorf("states %q while git can't say, want both pending", s)
-			}
-			t.Setenv("PATH", path)
-			finishStart(t, st)
-			takenBackMoved(t, st, main, dev)
-			for r, want := range map[*repo]string{dev: "?? two.md\n", main: " D two.md\n"} {
-				if s := r.RunGit("status", "--porcelain").Stdout; s != want {
-					t.Errorf("%s's status %q, want the person's %q", r.key, s, want)
-				}
-			}
-			if movePairingHead(dev)+movePairingHead(main) != heads {
-				t.Error("the start made a commit of what a person left uncommitted")
-			}
-		})
-	}
 }
 
 // gitFailsAt: git's command fails from now on.
@@ -284,9 +191,6 @@ func TestSequenceLaterPartPutBackIsLeft(t *testing.T) {
 				t.Errorf("%+v, %v; want stopped, that part left", s, err)
 			}
 			for _, when := range []string{"after the move", "after the start"} {
-				if s := takenBackStates(t, st); s != nil {
-					t.Errorf("%s: states %q, want no record", when, s)
-				}
 				if !c.loss {
 					takenBackOld(t, when, main)
 				}
@@ -392,55 +296,16 @@ func TestSequenceAnUnsurePartKeepsTheOldCopiesOfWhatItGains(t *testing.T) {
 				t.Errorf("%+v, %v; want %v, never %v, in part %v", s, err, c.says, c.never, c.part)
 			}
 			for _, when := range []string{"after the move", "after the start"} {
-				if got := takenBackStates(t, st); got != nil {
-					t.Errorf("%s: states %q, want no record", when, got)
-				}
 				switch {
 				case !c.moved:
 					takenBackOld(t, when, main)
 				case c.writes == nil:
-					takenBackMoved(t, st, main, dev)
+					takenBackMoved(t, main, dev)
 				case sequenceFile(main, "main/one.md")+sequenceFile(dev, "dev/two.md") != "":
 					t.Errorf("%s: a file to go is there", when)
 				}
 				finishStart(t, st)
 			}
-		})
-	}
-}
-
-// A move killed once its first part's files were placed, the new space's folder
-// not to be synced at the start: a power cut may still take the new files, so the
-// part waits and the old copies stay; the next start that syncs it finishes the move.
-func TestSequenceStartThatCantSyncAGainKeepsTheOldCopies(t *testing.T) {
-	for _, kind := range []string{SequenceMove, SequenceTasks} {
-		t.Run(kind, func(t *testing.T) {
-			st, main, dev, l := takenBackMove(t, "", false)
-			st.Cfg.Sync = true
-			var snap map[string][]byte
-			st.Steps = func(step Step, _ Landing) error {
-				if step == StepSync && snap == nil {
-					snap = finishSnapshot(t, st)
-				}
-				if snap != nil {
-					return errors.New("killed")
-				}
-				return nil
-			}
-			if _, err := st.LandSequence(t.Context(), l, sequenceSays(kind)); err == nil {
-				t.Fatal("the move wasn't stopped")
-			}
-			finishRestore(t, st, snap)
-			broken := true
-			syncNamesFailing(t, func(path string) bool { return broken && path == dev.dir() })
-			finishSays(t, "the start", finishStderr(t, func() { finishStart(t, st) }), storage.ErrUnsure.Error(), "the disk refuses")
-			takenBackOld(t, "after the start", main)
-			if s := takenBackStates(t, st); !slices.Equal(s, []string{partPending, partPending}) {
-				t.Errorf("states %q, want both pending", s)
-			}
-			broken = false
-			finishStart(t, st)
-			takenBackMoved(t, st, main, dev)
 		})
 	}
 }
@@ -484,7 +349,7 @@ func TestSequencePutBackBeforeTheFirstTryTakesNothingAway(t *testing.T) {
 			if _, err := st.LandSequence(t.Context(), l, sequenceSays(kind)); err != nil {
 				t.Errorf("the move again: %v", err)
 			}
-			takenBackMoved(t, st, main, dev)
+			takenBackMoved(t, main, dev)
 		})
 	}
 }
