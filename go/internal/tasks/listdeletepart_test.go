@@ -252,18 +252,30 @@ func TestADeleteRefusedPartWayKeepsTheList(t *testing.T) {
 }
 
 // A delete whose list is gone when a later part fails or is refused, as a
-// task of a third space is filed with it: the answer says that the list is
-// gone, and that its tasks may be in both places. A start changes nothing.
+// task of a third space is filed with it, or as the part that took it away
+// isn't committed: the answer says that the list is gone, that its tasks may
+// be in both places, and why. A start changes nothing.
 func TestADeleteLeftAfterItsListIsGoneSaysSo(t *testing.T) {
-	const hit = "main/_tasks/lists/board/tasks.json"
-	for name, do := range map[string]func(cn *Tasks) error{"failed": func(*Tasks) error { return errPartFull }, "changed": func(cn *Tasks) error {
-		path := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "tasks.json")
-		return os.WriteFile(path, []byte(plaintest.FileText(t, path)+"\n"), 0o644)
-	}} {
-		t.Run(name, func(t *testing.T) {
-			cn, ids, err := partDeleteGone(t, hit, do)
-			if !errors.Is(err, taskfiles.ErrListGone) || !strings.HasPrefix(err.Error(), "The list is gone, but some of its tasks may be in both their old and their new place, as ") {
-				t.Errorf("answered %v", err)
+	const old, lead = "main/_tasks/lists/board/tasks.json", "The list is gone, but some of its tasks may be in both their old and their new place, as "
+	for _, c := range []struct {
+		name, hit string
+		do        func(t *testing.T, cn *Tasks) error
+		why       string
+	}{
+		{"failed", old, func(*testing.T, *Tasks) error { return errPartFull }, "a write failed. "},
+		{"changed", old, func(t *testing.T, cn *Tasks) error {
+			path := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "tasks.json")
+			return os.WriteFile(path, []byte(plaintest.FileText(t, path)+"\n"), 0o644)
+		}, "the old copy was changed meanwhile. "},
+		{"not committed", "main/_tasks/lists.json", func(t *testing.T, cn *Tasks) error {
+			branchlocktest.Lock(t, filepath.Join(cn.Cfg.Data, "main"))
+			return nil
+		}, "the new copy couldn't be committed. First commit it (Commit All in Uncommitted Changes) or change each task moved once more; "},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cn, ids, err := partDeleteGone(t, c.hit, func(cn *Tasks) error { return c.do(t, cn) })
+			if !errors.Is(err, taskfiles.ErrListGone) || !strings.HasPrefix(err.Error(), lead+c.why) {
+				t.Errorf("answered %v, want %q", err, lead+c.why)
 			}
 			for _, when := range []string{"answered", "after the start"} {
 				if _, ok := cn.TaskLists(access.AsUser("alice"))["board"]; ok {

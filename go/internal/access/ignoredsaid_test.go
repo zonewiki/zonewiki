@@ -11,10 +11,15 @@ import (
 
 // A change refused as git ignores files names the first of them its user sees;
 // one who sees none is told there is one, and no name; any other error stays.
+// A moved task's upload is seen by who sees the task where it is, and the
+// space it goes to.
 func TestIgnoredSaidNamesOnlyAFileSeen(t *testing.T) {
 	const theirs, own, dev = "~/bob/home/_tasks/tasks.json", "~/alice/home/n.md", "dev/_tasks/lists.json"
-	ac := testAccess(t, map[string]string{"main/a": "# A\n", "dev/d": "# D\n"})
-	withGroups(t, ac, nil, "alice:dev", "bob", "carol")
+	const id = "0a1b2c3d-0000-4000-8000-0000000000c1"
+	const upload, noTasks = "ops/_tasks/files/" + id + "/_assets/a.png", "ops/_tasks/files/0a1b2c3d-0000-4000-8000-0000000000c2/_assets/a.png"
+	ac := testAccess(t, map[string]string{"main/a": "# A\n", "dev/d": "# D\n", "ops/o": "# O\n"})
+	withGroups(t, ac, nil, "alice:dev,ops", "bob:ops", "carol", "dana:dev")
+	putTestFile(t, ac, "dev/_tasks/tasks.json", `[{"id":"`+id+`","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`)
 	for _, c := range []struct {
 		user string
 		rels []string
@@ -24,6 +29,10 @@ func TestIgnoredSaidNamesOnlyAFileSeen(t *testing.T) {
 		{"alice", []string{dev}, dev},
 		{"alice", []string{theirs}, ""},
 		{"carol", []string{theirs, own, dev}, ""},
+		{"alice", []string{theirs, upload}, upload},
+		{"alice", []string{noTasks}, ""},
+		{"bob", []string{upload}, ""},  // not in the space the task is in
+		{"dana", []string{upload}, ""}, // not in the one it goes to
 	} {
 		err := ac.IgnoredSaid(AsUser(c.user), fmt.Errorf("a landing: %w", &store.IgnoredError{Rels: c.rels}))
 		if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict {
@@ -41,6 +50,11 @@ func TestIgnoredSaidNamesOnlyAFileSeen(t *testing.T) {
 				t.Errorf("%s, %q: %q names %s", c.user, c.rels, err, rel)
 			}
 		}
+	}
+	putTestFile(t, ac, "dev/_tasks/tasks.json", "{")
+	ac.TaskFiles.ForgetParsed()
+	if err := ac.IgnoredSaid(AsUser("alice"), &store.IgnoredError{Rels: []string{upload}}); !strings.Contains(err.Error(), "you can't see") {
+		t.Errorf("dev's tasks can't be read: %q, want no name", err)
 	}
 	if other := errors.New("other"); ac.IgnoredSaid(AsUser("alice"), other) != other || ac.IgnoredSaid(AsUser("alice"), nil) != nil {
 		t.Error("another error isn't answered as it is")

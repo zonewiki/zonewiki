@@ -460,16 +460,10 @@ func (sv *Server) tagRenameAsk(user access.Asker, tag, name, code string) (refus
 // (landingSaid), and is answered as such, a 500, the error in the log: asked
 // before a refusal, which may be of what else failed.
 func saidSaved(w http.ResponseWriter, r *http.Request, err error) bool {
-	return saidBeside(w, r, err, "")
-}
-
-// saidBeside: saidSaved, with what else is to be said of the write (rest, in
-// fixed words; "": nothing) after it.
-func saidBeside(w http.ResponseWriter, r *http.Request, err error, rest string) bool {
 	said, ok := landingSaid(err)
 	if ok {
 		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
-		http.Error(w, strings.TrimSpace(said+" "+rest), http.StatusInternalServerError)
+		http.Error(w, said, http.StatusInternalServerError)
 	}
 	return ok
 }

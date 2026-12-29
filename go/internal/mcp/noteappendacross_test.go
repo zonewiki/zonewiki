@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
@@ -175,22 +176,52 @@ func TestMoveToolStoppedKeepsAHiddenName(t *testing.T) {
 }
 
 // rename_task_tag, its first part not committed, stops there and says
-// what isn't made and why; no commit is said to be made.
+// what isn't made and why, with what its user can't change beside it; no
+// commit is said to be made.
 func TestRenameTaskTagStoppedSaysWhy(t *testing.T) {
-	const embed = "# E\n\n[[tasks: tag=old]]\n"
-	wk, _, _ := fileNoteAcrossWiki(t)
-	for _, rel := range []string{"main/e.md", layouttest.Space("dev", "e.md")} {
-		text := embed
-		wikitest.LandTexts(t, wk, "alice", "Add e", map[string]*string{rel: &text})
-	}
-	for _, key := range []string{"main", "dev"} {
-		branchlocktest.Lock(t, filepath.Join(wk.Store.Cfg.Data, key))
-	}
-	got, err := writeHeld(toolsFor(wk), (*Tools).renameTaskTag, storeReadsArgs("tag", "old", "new_tag", "new"), "", access.AsUser("alice"))
-	if err != nil {
-		t.Error(err)
-	}
-	if got != "Tag #old isn't renamed to #new everywhere. It is renamed in some spaces only, as what was written in one couldn't be committed: the others keep the old tag. Commit it there first (Commit All in Uncommitted Changes), then rename the tag again. Commits made: 0." {
-		t.Errorf("says %q, want first what isn't renamed, no count of what was to be, and no commit", got)
+	const why = " everywhere. It is renamed in some spaces only, as what was written in one couldn't be committed: the others keep the old tag. " +
+		"Commit it there first (Commit All in Uncommitted Changes), then rename the tag again, and merge the two if asked. "
+	for name, c := range map[string]struct{ tag, merge, want string }{
+		"renamed": {"old", "false", "Tag #old isn't renamed to #new" + why + "Commits made: 0."},
+		"merged, some kept": {"both", "true", "Tag #both isn't merged into #new" + why + "Tasks or pages you can read but not change keep the old tag. " +
+			"2 filter tabs or settings for new tasks keep the old tag: you can't change them, or the new name doesn't fit there. Commits made: 0."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			wk := wikitest.New(t, map[string]string{"dev/x": "# X\n", "ops/x": "# X\n"})
+			wikitest.OnStores(t, wk, "main", "dev", "ops", layouttest.Own("alice"))
+			wk.Store.Cfg.Caps.History = true
+			storetest.GitOn(t, wk.Store)
+			wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:dev")
+			entries, err := spaces.ParseSpaceEntries(wk.Store.Settings(), "bob:owns, alice:reads")
+			if err == nil {
+				err = wk.Access.SetSpaceMembers("", "ops", entries)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			for rel, text := range map[string]string{
+				"main/e.md": "# E\n\n[[tasks: tag=old]]\n\n[[tasks: tag=both]]\n", "dev/e.md": "# E\n\n[[tasks: tag=old]]\n\n[[tasks: tag=both]]\n",
+				"ops/e.md":              "# E\n\n[[tasks: tag=both]]\n",
+				"ops/_tasks/lists.json": `{"lists": [{"name": "l", "owners": ["bob"], "new": "both", "tabs": [{"name": "T", "filter": "#both"}]}]}`,
+			} {
+				wikitest.LandTexts(t, wk, "bob", "Add a tag", map[string]*string{rel: &text})
+			}
+			if c.merge == "true" {
+				text := `[{"id":"0a1b2c3d-0000-4000-8000-0000000000d1","title":"Water","tags":["new"],"created_at":"2026-01-01T00:00:00Z"}]`
+				wikitest.LandTexts(t, wk, "bob", "Use new", map[string]*string{"main/_tasks/tasks.json": &text})
+			}
+			for _, key := range []string{"main", "dev"} {
+				branchlocktest.Lock(t, filepath.Join(wk.Store.Cfg.Data, key))
+			}
+			args := storeReadsArgs("tag", c.tag, "new_tag", "new")
+			args["merge"] = json.RawMessage(c.merge)
+			got, err := writeHeld(toolsFor(wk), (*Tools).renameTaskTag, args, "", access.AsUser("alice"))
+			if err != nil {
+				t.Error(err)
+			}
+			if got != c.want {
+				t.Errorf("says %q, want %q: first what isn't renamed, no count of what was to be, and no commit", got, c.want)
+			}
+		})
 	}
 }
