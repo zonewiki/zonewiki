@@ -335,6 +335,7 @@ NOTICES = (("--error-text", "--error-bg"), ("--conflict-text", "--conflict-bg"),
 @pytest.mark.parametrize("dark", [False, True], ids=["light", "dark"])
 def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
     names = look_colours(look_rules, dark)
+    [pencil] = [dict(decls)["color"] for around, selector, decls in look_rules if not around and selector == ".page-content .section-edit-btn"]
     faint = []
 
     def pair(what, text, ground, least=4.5):
@@ -361,6 +362,7 @@ def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
         base = colour(under)
         assert base[3] == 1, f"{under} lies under everything"
         pair(f"{under} as text on the accent", base, colour("--accent"))
+        pair(f"a section's pencil on a touch screen on {under}", colour(pencil), base, 3)
         for name in (None, *ON_IT):
             on, where = (laid_on(colour(name), base), f"{name} on {under}") if name else (base, under)
             for text in TEXTS:

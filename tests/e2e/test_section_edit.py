@@ -4,6 +4,7 @@ from its editor goes back to where the reader was."""
 import pytest
 from playwright.sync_api import expect
 
+from conftest import box_of
 from editor_driver import page_editor
 
 FILLER = "\n\n".join(f"Paragraph {i} of filler text that takes up some room." for i in range(40))
@@ -19,7 +20,8 @@ def test_a_sections_pencil_shows_on_its_line_and_always_on_touch(page, new_page,
     first, second = (page.locator(f".section-header:has(#{h}) .section-edit-btn") for h in ("first", "second"))
     page.mouse.move(0, 0)
     expect(first).to_have_css("opacity", "0")
-    page.locator("#first").hover()
+    line = box_of(first.locator("xpath=.."))
+    page.mouse.move(line["x"] + line["width"] * .7, line["y"] + line["height"] / 2)   # right of the short heading's text
     expect(first).to_have_css("opacity", "1")
     expect(second).to_have_css("opacity", "0")
     muted = first.evaluate("el => getComputedStyle(el).color")
