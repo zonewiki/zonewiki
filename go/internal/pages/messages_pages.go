@@ -235,12 +235,12 @@ const (
 	//
 	//zone:door content_test
 	MsgUndoMovedPage   message = "Change %s moved a page: rename it back instead."
-	msgUndoMovedFolder message = "Change %s moved a folder: move it back instead."
+	msgUndoMovedFolder message = "Change %s moved the pages of a folder: move them back instead."
 	msgUndoMovedList   message = "Change %s moved a list: move it back instead."
 	// Said of parts that put no whole page, folder or list there
 	// (movedPartRefusal), so never with msgUndoStillThere. The page a note was
 	// appended to, or whose links were re-pointed, holds more than what came.
-	msgUndoNoteAppended message = "Change %s appended a note to a page: take its text out of the page instead."
+	msgUndoNoteAppended message = "Change %s appended a note to a page: move its text from the page back into a note instead."
 	msgUndoListPointed  message = "Change %s re-pointed links to a moved list: edit the pages instead."
 	msgUndoListDeleted  message = "Change %s deleted a list and moved its tasks: make it again and move them back instead."
 	// msgUndoTasks: any part that holds task files alone. A move of tasks and
@@ -248,10 +248,12 @@ const (
 	// words are true of both, and never say to delete one.
 	msgUndoTasks message = "Change %s moved or changed tasks: move or change them back instead."
 	// msgUndoStillThere: one of the three moves above (%s), where the move may
-	// have stopped with both copies left. "All of it": half a folder's old
-	// place isn't the whole, and who doesn't see that place doesn't find it
-	// there, so neither is told to delete the only copy.
-	msgUndoStillThere     message = "%s If you still find all of it at its old place too, delete the new copy instead."
+	// have stopped with both copies left. "All that was moved": half a folder's
+	// old place isn't the whole, and who doesn't see that place doesn't find it
+	// there, so neither is told to delete the only copy. "Of each page or task":
+	// a folder moved into one that was there holds others' pages too. "Compare":
+	// either copy may have been written on since.
+	msgUndoStillThere     message = "%s If you still find all that was moved at its old place too, compare the two copies of each page or task and delete only the one you don't want instead."
 	msgUndoMarkUnreadable message = "Change %s is one part of a change made in several places, and which one can't be read: Undo doesn't take it back alone."
 	msgUndoTaskGone       message = "Change %s changed the files of a task you don't find there now (deleted, moved to another space, or not yours to see), which Undo doesn't put back."
 	// MsgUndoTooOld: an undo refused, its change further back than Undo looks.

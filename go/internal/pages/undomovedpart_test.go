@@ -99,7 +99,8 @@ func TestUndoRefusesEitherPartOfAMove(t *testing.T) {
 	}
 }
 
-// A part that a list's registry is among is refused in a list's words, and
+// A part that a list's registry is among is refused in a list's words, also
+// one whose subject says no move (a list shared into another space), and
 // may have stopped (no pairing says it went through). Parts of which no copy
 // is there to delete never say to delete one: task files alone (a change of
 // several tasks where they lie is marked as their move is), a list's delete,
@@ -111,7 +112,7 @@ func TestUndoMovedPartSaysWhatMoved(t *testing.T) {
 		want         message
 		stillThere   bool
 	}{
-		{"dev/_tasks/lists.json", commitwords.ListMovedTo.Words("board", "dev"), msgUndoMovedList, true},
+		{"dev/_tasks/lists.json", commitwords.ListShared.Words("board"), msgUndoMovedList, true},
 		{"dev/_tasks/lists.json", commitwords.ListDeleted.Words("board"), msgUndoListDeleted, false},
 		{"dev/_tasks/tasks.json", commitwords.TasksChanged.Words(), msgUndoTasks, false},
 		{"dev/x.md", commitwords.MovedListPointed.Words(), msgUndoListPointed, false},
