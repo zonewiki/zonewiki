@@ -160,8 +160,11 @@ func (st *Store) OpenMoves() (open []OpenMove, unread []string, err error) {
 	return open, unread, nil
 }
 
+// errOneStore: a damaged note, which would tell one page or task as two copies.
+var errOneStore = errors.New("it names a page or a task as moved within one store")
+
 // readOpenMove: the note of the move id; an error where it isn't one of that
-// id that names something to look at, each page in a store.
+// id that names something to look at, each page and task in two stores.
 func (st *Store) readOpenMove(id string) (o OpenMove, err error) {
 	b, err := os.ReadFile(st.openMovePath(id))
 	if err != nil {
@@ -174,10 +177,18 @@ func (st *Store) readOpenMove(id string) (o OpenMove, err error) {
 		return o, errors.New("it isn't the note of a move of that id")
 	}
 	for _, pair := range o.Pairs {
-		for _, rel := range pair {
-			if _, _, ok := st.StoreOf(rel); !ok {
-				return o, errors.New("it names a page that is in no store")
-			}
+		from, _, fromOK := st.StoreOf(pair[0])
+		to, _, toOK := st.StoreOf(pair[1])
+		if !fromOK || !toOK {
+			return o, errors.New("it names a page that is in no store")
+		}
+		if from == to {
+			return o, errOneStore
+		}
+	}
+	for _, t := range o.Tasks {
+		if !slices.ContainsFunc(t.Stores, func(k storage.StoreKey) bool { return k != t.Stores[0] }) {
+			return o, errOneStore
 		}
 	}
 	return o, nil

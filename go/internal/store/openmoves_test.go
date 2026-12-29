@@ -221,6 +221,8 @@ func TestABrokenMovesNoteIsTold(t *testing.T) {
 		"00000000000000cc.json":     `{"id": "` + good + `", ` + pairs + `}`,
 		"00000000000000dd.json":     `{"id": "00000000000000dd"}`,
 		"00000000000000ff.json":     `{"id": "00000000000000ff", "pairs": [["main/a.md", "a.md"]]}`,
+		"000000000000001a.json":     `{"id": "000000000000001a", "pairs": [["dev/a.md", "dev/a.md"]]}`,
+		"000000000000001b.json":     `{"id": "000000000000001b", "tasks": [{"id": "t1", "stores": ["dev", "dev"]}]}`,
 		"odd.json":                  `{"id": "odd", ` + pairs + `}`,
 		".00000000000000ee.json.t1": `{"id"`,
 	} {
@@ -230,7 +232,7 @@ func TestABrokenMovesNoteIsTold(t *testing.T) {
 		}
 	}
 	open, unread, err := st.OpenMoves()
-	if err != nil || len(open) != 1 || open[0].ID != good || !slices.Equal(unread, []string{"00000000000000bb", "00000000000000cc", "00000000000000dd", "00000000000000ff", "odd"}) {
+	if err != nil || len(open) != 1 || open[0].ID != good || !slices.Equal(unread, []string{"000000000000001a", "000000000000001b", "00000000000000bb", "00000000000000cc", "00000000000000dd", "00000000000000ff", "odd"}) {
 		t.Errorf("%+v, %q, %v", open, unread, err)
 	}
 }

@@ -461,7 +461,6 @@ It is a refusal (409; an assistant's tool error), never "saved":
 
 A page saved again as it is is committed, a task isn't: a save that changes nothing writes nothing.
 A changed task commits its file (`tasks.json`, or `closed.json` for a closed one), a list renamed its entry in `lists.json` and all its tasks, and Commit All, which whoever writes in the new space has, each of them.
-A moved task's uploads are listed there only once the old task is deleted, as until then they are the old one's (A task's files in `docs/spec/tasks.md`); the old space keeps them meanwhile, in its history where they were committed there.
 
 - **Names**: a page's, a folder's and a note's answer names both places, each only to who sees it when it is said, else "its old place" or "its new place" (`nameSeen`, `TestLinksDoorsStoppedMoveKeepsAHiddenName`), in sharing mode too; a task's and a list's names none.
 - **The browser's doors answer it themselves** (`saidItself` in `go/internal/web/inbothweb.go`), never by an address, which would say it again later, to anyone (`TestLinksDoorsStoppedMoveSaysBothPlaces`, `TestAListLeftInBothPlacesIsAnsweredItself`, `TestMoveToolsStoppedSayBothPlaces`).
@@ -543,9 +542,9 @@ Whether a move is half done is never written down but looked up each time (`Half
 | One of the spaces closed, a made or a private one | nothing, until it is reopened |
 | A page or a task file that can't be read, or of a task a space whose file can't be, the other copy not known to be gone | that it can't be told |
 | A page at both names, the file of one of the spaces not readable | in both places, as both files are there |
-| A note that can't be read or names a page in no space, or `.zone/moves/open` that can't be listed | that it can't be told |
+| A note that can't be read, names a page in no space or something as moved within one space, or `.zone/moves/open` that can't be listed | that it can't be told |
 
-It only looks: nothing is finished, taken back, hidden or deleted by a note, and nothing else reads it. The note of a move that is over stays, a few hundred bytes, until a space it names is deleted for good (What other places keep of a deleted space, below).
+It only looks: nothing is finished, taken back, hidden or deleted by a note. Only the deletion of a space for good reads it too, and one that can't be read keeps that deletion open until it is removed, as it may name the space's pages. The note of a move that is over stays, a few hundred bytes, until a space it names is deleted for good (What other places keep of a deleted space, below).
 The temp file of a note or a pairing whose write a kill cut off, which holds pages' names too, is taken away by the next start (`DropMoveTemps`, `TestDropMoveTempsTakesOnlyTemps`).
 An exported wiki has both copies but not the note, as an export leaves it out. A move that Zonewiki 0.10 left half done has none.
 
@@ -624,6 +623,7 @@ It goes by the space's address alone, as spelled: `dev` takes nothing of `dev2`,
 | `queries.jsonl`, `queries.1.jsonl` | the lines whose folder or results are in it, or whose query has its address as a word of its own or in a path (`/dev/plan`), and those that don't parse, as half a line a kill left; a line that found only its tasks stays, as it names them by id |
 | `moves/<id>.json` | the pairings of moves out of it or into it are deleted: such a move is shown without its other name |
 | `moves/open/<id>.json` | the notes of moves cut off that name a page or a task of it are deleted, whole: where tasks of three spaces or more were moved at once, the Admin page no longer says which are in both of the others |
+| `sequences-dropped/<id>/` | stays, with the texts of the space it may hold: the record of a change that 0.10 left unfinished. The question before the deletion doesn't say so; whoever runs the server deletes the folder by hand (What is in .zone/ in `docs/spec/deployment.md`) |
 | `tasks-checked` | only Zonewiki 0.10.0 made it, with a line for each space, and nothing reads it: the file goes |
 | `archive/adopted/` | only Zonewiki 0.9.0's adopt made it: it stays, and an admin removes it by hand |
 | `grants` | a limit that names a made space loses the name, as at its Close |
