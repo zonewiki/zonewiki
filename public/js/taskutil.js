@@ -6,7 +6,7 @@
 // stamps. An ES module tasks.js imports.
 
 import TasksCore from '../tasks-core.js';
-import { splitWikilink, taskCheckboxOffsets, taskTitleLink } from './mdtext.js';
+import { bareTaskId, splitWikilink, taskCheckboxOffsets, taskTitleLink } from './mdtext.js';
 import { SAFE_HREF_RE, attrs, html, trusted } from './html.js';
 import { ICONS } from './icons.js';
 import { whyNot } from './pagewrite.js';
@@ -84,6 +84,22 @@ export async function askedWrite(send, ask) {
     res = await send(yes);
   }
   return res;
+}
+
+export const NO_ANSWER = 'Not saved: no answer from Zonewiki';
+/** @param {unknown[]} tasks */
+export const manyTasks = tasks => `${tasks.length} task${tasks.length === 1 ? '' : 's'}`;
+// The tasks as a write of `sent`, several, answered them, which leaves out those
+// it had nothing to change on: said, with why ('': its caller says it). Null, and
+// said, for a 200 that isn't the tasks (a proxy's page).
+export async function answeredOf(res, sent, why = 'no longer there') {
+  const written = await res.json().catch(() => null);
+  if (!Array.isArray(written)) { showNotice(NO_ANSWER); return null; }
+  // (By the id: a move changes the name. Two sent of one id are two answers.)
+  const left = written.map(t => bareTaskId(t.id));
+  const missing = sent.filter(t => { const i = left.indexOf(bareTaskId(t.id)); return i === -1 || !left.splice(i, 1); });
+  if (missing.length && why) showNotice(`Not changed, as ${why}: ${missing.length} of ${manyTasks(sent)}`);
+  return written;
 }
 
 // The read was sent on to the sign-in page, the session over, and the browser

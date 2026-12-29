@@ -107,17 +107,20 @@ def test_undo_of_a_bulk_tag_takes_back_its_own_tags(page, wiki):
 
 
 def test_a_bulk_tag_counts_only_the_tasks_it_changed(page, wiki):
-    """Another's tag that comes with the answer is no change of this one's."""
+    """Another's tag that comes with the answer is no change of this one's; one deleted meanwhile is said."""
+    gone = made(page, "Screws", "")
     bolts = made(page, "Bolts", "a")
     made(page, "Nuts", "")
     page.goto("/tasks?view=open&group=none")
-    select_by_keys(page, "Nuts", 2)
+    select_by_keys(page, "Nuts", 3)
     elsewhere(page, bolts, add_tags=["theirs"])
+    assert page.request.delete(f"/api/tasks/{gone['id']}").ok
     page.keyboard.press("t")
     page.locator("#bulk-tag-input").fill("a")
     page.keyboard.press("Enter")
-    toast = page.locator(".task-undo-toast")
-    expect(toast).to_contain_text("#a added to 1 task")
+    expect(page.get_by_text("Not changed, as no longer there: 1 of 3 tasks")).to_be_visible()
+    toast = page.locator(".task-undo-toast", has_text="#a added to 1 task")
+    expect(toast).to_be_visible()
     toast.locator(".task-undo-btn").click()
     wait_for_tags(page, "Nuts")
     wait_for_tags(page, "Bolts", "a", "theirs")

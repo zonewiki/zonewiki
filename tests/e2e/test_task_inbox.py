@@ -535,6 +535,12 @@ def test_ranking_in_my_tasks_leaves_the_lists_order_alone(alice):
         page.keyboard.press("Control+Shift+ArrowUp")
     assert sent.value.post_data_json == {"mine": True, "moves": [{"id": one, "after": None, "before": two}]}
     wait_until(page, lambda: page.request.get("/api/tasks?with=order").json()["order"] == [bare(one), bare(two)])
+    # Nor does a write right after it, before the tasks are read again, move its card.
+    card(page, "Two").locator(".task-title").click()
+    with page.expect_response(lambda r: r.request.method == "PUT"):
+        page.keyboard.press("i")
+    expect(card(page, "Two").locator(".task-importance")).to_be_visible()
+    expect(titles).to_have_text(["One", "Two"])
     # No task was written: the list's order is as it was.
     assert {t["title"]: t["sort_order"] for t in page.request.get("/api/tasks").json()} == {"One": 0, "Two": -1}
     page.goto("/tasks?list=team&view=open&group=none")

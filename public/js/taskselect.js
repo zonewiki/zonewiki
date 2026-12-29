@@ -5,11 +5,11 @@
 // comes in app (its state in app.st).
 import TasksCore from '../tasks-core.js';
 import { bareTaskId } from './mdtext.js';
-import { nameSince, noteMoves, takeNames } from './tasknames.js';
+import { noteMoves, takeNames } from './tasknames.js';
 import { notUndone, putTask, sendJson, undoOfClosing } from './util.js';
 import { attrs, html, putHtml } from './html.js';
 import { ICONS, named } from './icons.js';
-import { askedWrite, attachTagAc, formatDate, listForField, makeList, noSpacesInTags, noticeFromResponse, people, privateFor, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
+import { answeredOf, askedWrite, attachTagAc, formatDate, listForField, makeList, manyTasks, NO_ANSWER, noSpacesInTags, noticeFromResponse, people, privateFor, showNotice, startsAfterDeadline, tagWordOf, todayStr } from './taskutil.js';
 
 const { tagCounts, selectionTags, bulkTagChange, rankTags } = TasksCore;
 // Past this many people the Assign… dialog has a field to find one.
@@ -312,8 +312,8 @@ async function moveTasks(chosen, target, targetPrivate, made) {
   // is asked first (batchUpdate).
   const shares = t => !!t.private && !targetPrivate;
   const written = await batchUpdate(moving, () => ({ list: target }));
-  if (!written) return false;
-  const what = `${moving.length} task${moving.length > 1 ? 's' : ''}`;
+  if (!written?.length) return false;
+  const what = manyTasks(written);
   const msg = target ? `${what} moved to ${made ? 'the new list' : 'list'} “${app.listLabel(target)}”` : `${what} moved to the Inbox`;
   // Back where they were, but those that were private and are shared now.
   // (A list just made stays: it is a list from now on, empty or not.)
@@ -333,12 +333,12 @@ async function giveTasks(own, also, name, target, made) {
   const changing = also.filter(t => (t.assignee || '') !== name);
   app.dismissUndo();
   const written = await batchUpdate([...own, ...changing], t => own.includes(t) ? { list: target, assignee: name } : { assignee: name });
-  if (!written) return false;
-  const n = own.length + changing.length;
+  if (!written?.length) return false;
+  const given = written.filter(t => changing.some(c => c.id === t.id)), shared = written.length - given.length;
   const where = `${made ? 'the new list' : 'list'} “${app.listLabel(target)}”`;
-  const msg = changing.length ? `${n} tasks assigned to ${name}, ${own.length} of them shared in ${where}`
-    : `${n} task${n > 1 ? 's' : ''} shared in ${where} and assigned to ${name}`;
-  if (changing.length) app.showUndo(msg, () => undoMany(written.filter(t => changing.some(c => c.id === t.id))));
+  const msg = given.length ? `${manyTasks(written)} assigned to ${name}${shared ? `, ${shared} of them shared in ${where}` : ''}`
+    : `${manyTasks(written)} shared in ${where} and assigned to ${name}`;
+  if (given.length) app.showUndo(msg, () => undoMany(given));
   else showNotice(msg);
   return true;
 }
@@ -351,8 +351,8 @@ async function assignTasks(chosen, name) {
   if (!changing.length) return true;
   app.dismissUndo();
   const written = await batchUpdate(changing, () => ({ assignee: name || null }));
-  if (!written) return false;
-  const what = `${changing.length} task${changing.length > 1 ? 's' : ''}`;
+  if (!written?.length) return false;
+  const what = manyTasks(written);
   app.showUndo(name ? `${what} assigned to ${name === people.me ? 'you' : name}` : `${what} assigned to no one`, () => undoMany(written));
   return true;
 }
@@ -454,7 +454,8 @@ async function bulkTag(chosen, add, remove, taken) {
   } catch (_) { showNotice('Could not change the tags'); return; }
   if (!res.ok) { await noticeFromResponse(res, 'Could not change the tags'); return; }
   taken();
-  const updated = await res.json();
+  const updated = await answeredOf(res, chosen);
+  if (!updated) return;
   const changed = updated.filter(u => u.undo);
   const gone = [];
   for (const u of updated) {
@@ -468,8 +469,7 @@ async function bulkTag(chosen, add, remove, taken) {
   app.render();
   app.refreshOtherInstances(app.instanceId);
   if (!changed.length) return;
-  const n = changed.length;
-  const what = `${n} task${n > 1 ? 's' : ''}`;
+  const what = manyTasks(changed);
   let msg = add.length === 1 && !remove.length ? `#${add[0]} added to ${what}`
     : remove.length === 1 && !add.length ? `#${remove[0]} removed from ${what}`
     : `Tags changed on ${what}`;
@@ -611,21 +611,21 @@ function runSelectionAction(action) {
 
 // Fields of several tasks in one request (batch-update: fieldsOf says each
 // task's own), then the tasks reloads; a task that goes to another space is asked first,
-// each its own question (askedWrite). The tasks as the server answers them;
-// false if it refused or didn't answer, or a question wasn't said yes to.
-async function batchUpdate(tasks, fieldsOf) {
+// each its own question (askedWrite). The tasks as the server answers them,
+// without those no longer there (answeredOf, which says so as why); false if it
+// refused or didn't answer, or a question wasn't said yes to.
+async function batchUpdate(tasks, fieldsOf, why) {
   const changes = tasks.map(t => ({ id: t.id, ...fieldsOf(t) }));
   let res;
   try {
     res = await askedWrite(yes => sendJson('/api/tasks/batch-update',
       { tasks: changes.map(c => yes[c.id] ? { ...c, confirm: yes[c.id] } : c) }), app.confirmMove);
-  } catch (_) { showNotice('Not saved: no answer from Zonewiki'); return false; }
+  } catch (_) { showNotice(NO_ANSWER); return false; }
   if (!res) return false;
   if (!res.ok) { await noticeFromResponse(res, 'Update rejected'); return false; }
-  const written = await res.json().catch(() => null);
-  if (!Array.isArray(written)) { showNotice('Not saved: no answer from Zonewiki'); return false; }
-  noteMoves(changes.map(c => c.id), written);
-  takeNames(app, id => nameSince(written, id));
+  const written = await answeredOf(res, tasks, why);
+  if (!written) return false;
+  takeNames(app, noteMoves(changes.map(c => c.id), written));
   await app.afterBatchWrite();
   return written;
 }
@@ -636,7 +636,7 @@ async function batchUpdate(tasks, fieldsOf) {
 async function undoMany(written) {
   const back = written.filter(t => t.undo);
   if (!back.length) return true;
-  const now = await batchUpdate(back, t => ({ undo: t.undo }));
+  const now = await batchUpdate(back, t => ({ undo: t.undo }), '');
   if (now) sayKept(now, back.length);
   return !!now;
 }
@@ -657,9 +657,9 @@ async function setImportance(ids, level) {
   app.dismissUndo();
   const one = changing.length === 1 && await app.updateTask(changing[0].id, { importance: level });
   const written = changing.length > 1 && await batchUpdate(changing, () => ({ importance: level }));
-  if (!one && !written) return false;
+  if (!one && !written?.length) return false;
   const name = level[0].toUpperCase() + level.slice(1);
-  app.showUndo(changing.length === 1 ? `${name} importance` : `${changing.length} tasks of ${level} importance`,
+  app.showUndo(one ? `${name} importance` : `${manyTasks(written)} of ${level} importance`,
     () => one ? app.undoWrite(one) : undoMany(written));
   return true;
 }
@@ -690,11 +690,11 @@ async function startOn(ids, day) {
     app.dismissUndo();
     const written = await batchUpdate(plain, () => ({ start_date: day }));
     if (!written) return false;
-    const n = plain.length;
+    const n = written.length;
     const msg = n === 1 ? (day ? `Starts ${formatDate(day)}` : 'Start date cleared')
       : day ? `${n} tasks start ${/^(Today|Tomorrow)$/.test(formatDate(day)) ? formatDate(day).toLowerCase() : formatDate(day)}`
       : `${n} tasks unplanned`;
-    app.showUndo(msg, () => undoMany(written));
+    if (n) app.showUndo(msg, () => undoMany(written));
   }
   for (const t of asks) await app.planOnDay(t.id, day);
   return true;
@@ -725,18 +725,17 @@ async function completeMany(ids) {
   if (!completing) for (const id of ids) st.ticked.delete(id);   // ticked here, reopened: as any open task
   app.holdTicked();
   const written = await app.tickSaved(held, app.completeTasks(chosen, completing));
-  if (!written) { unstay(); app.render(); return; }
-  // Not those closed before, which the undo doesn't open; but one the list had
-  // as closed, open on the server by then, was closed too.
-  const done = open.map(t => written.find(w => w.id === t.id) ?? t);
-  const undone = completing ? [...new Set([...done, ...written])] : chosen;
-  if (completing) apart = undone.filter(t => t.keep).map(t => [t, undoOfClosing(written.includes(t) ? t : null)]);
-  const others = undone.filter(t => !apart.some(([a]) => a === t));
+  if (!written?.length) { unstay(); app.render(); return; }
+  // The undo is of those answered: not of one closed before or gone; but one the
+  // list had as closed, open on the server by then, was closed too.
+  const did = t => written.some(w => w.id === t.id);
+  for (const t of held) if (!did(t)) st.ticked.delete(t.id);
+  apart = completing ? written.filter(t => t.keep).map(t => [t, undoOfClosing(t)]) : apart.filter(([t]) => did(t));
+  const others = written.filter(t => !apart.some(([a]) => a.id === t.id));
   // They stay, ticked, but are done with: no longer the selection.
   if (stay.some(t => st.selectedIds.has(t.id))) { clearSelection(); syncSelBar(); }
   await app.holdClosed(held.filter(t => !t.keep).map(t => t.id));
-  const label = completing ? `${ids.length} tasks completed` : `${ids.length} tasks reopened`;
-  app.showUndo(label, async () => {
+  app.showUndo(`${manyTasks(written)} ${completing ? 'completed' : 'reopened'}`, async () => {
     unstay();
     const answers = await Promise.all(apart.map(([t, fields]) => putTask(t.id, fields).catch(() => null)));
     const back = await Promise.all(answers.map(res => res?.ok ? res.json().catch(() => null) : null));
@@ -744,12 +743,12 @@ async function completeMany(ids) {
     const anew = res => completing && res?.status === 409;   // closed again since
     apart = apart.filter((_, i) => !answers[i]?.ok);
     const again = () => app.afterBatchWrite().catch(() => {});   // as they are now; signed out, that can't be read
-    const left = !others.length ? 0 : completing ? await app.takeBackMany(others, written) : await app.completeTasks(others, true) && 0;
+    const left = !others.length ? 0 : completing ? await app.takeBackMany(others) : await app.completeTasks(others, true) && 0;
     if (left === false) { await again(); return false; }
     const refused = answers.findIndex(res => !res?.ok && !anew(res));
     if (refused !== -1 && answers[refused]) await noticeFromResponse(answers[refused], 'Undo failed');
     else if (refused !== -1) showNotice('Undo failed: no answer from Zonewiki');
-    else if (left || answers.some(anew)) app.sayLeft(left + answers.filter(anew).length, undone.length);
+    else if (left || answers.some(anew)) app.sayLeft(left + answers.filter(anew).length, written.length);
     else if (completing) sayKept(back.map(t => t || {}), answers.length);
     if (!others.length) await again();
     return refused === -1;

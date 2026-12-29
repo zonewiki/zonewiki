@@ -433,6 +433,8 @@ location / {
 }
 ```
 
+A proxy must also pass the address on as it came, `%2F` included, or tasks in your Inbox and in private spaces can't be saved: in nginx write `proxy_pass` without a slash or path at its end, as above; Apache needs `AllowEncodedSlashes NoDecode` and `nocanon` on its `ProxyPass`.
+
 See [Self-hosting behind HTTPS](../spec/security.md#self-hosting-behind-https).
 
 ## Mail

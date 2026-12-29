@@ -670,14 +670,13 @@ READS_IT = "one whose private space it isn't reads again: "
     ("/spaces/~tester/journal/_assets/x.bin", "", READS_IT + "an upload"), (f"/folder/{HOME}", "", READS_IT + "a folder"),
     ("/changes", "zqt-2-2.", READS_IT + "a text is shown"), ("/api/tasks/export", "zqt-2-3.", READS_IT + "a text is shown"),
     ("/api/pages-list", f"{JOURNAL}/a", READS_IT + "a page's name is shown"), ("/changes", "in ~tester/journal.", READS_IT + "a private space's name is shown"),
-    ("/changes", f"moved to {JOURNAL}", READS_IT + "a private space's name is shown"), ("/api/tasks", '[{"id": "t@dev"}, {"id": "own@~/tester/home"}]',
-                                                                                    READS_IT + "a private space's name is shown, " + READS_IT + "a task")])
+    ("/changes", f"moved to {JOURNAL}", READS_IT + "a private space's name is shown"), ("/api/tasks", '[{"id": "t@dev"}, {"id": "own@~/tester/home"}]', READS_IT + "a task")])
 def test_what_is_private_is_read_by_every_other_reader_in_vain(path, text, wrong):
     """Every other user is asked, for all there is; one leak is one finding."""
     ledger = spaces_ledger(base=wiki() | PRIVATE)
     for user in ("bob", "carol"):
         assert reads_wrong(ledger, 1, user, (wiki() | PRIVATE)) == []
-        assert reads_wrong(ledger, 1, user, (wiki() | PRIVATE), shown={path: text}) == wrong.split(", ")
+        assert reads_wrong(ledger, 1, user, (wiki() | PRIVATE), shown={path: text}) == [wrong]
     assert reads_wrong(ledger, 1, "tester", (wiki() | PRIVATE)) == []
 
 

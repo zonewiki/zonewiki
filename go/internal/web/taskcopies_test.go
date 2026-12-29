@@ -250,6 +250,10 @@ func TestAPagesLinkedTasksNameTheCopy(t *testing.T) {
 			t.Errorf("%s at the heading: %s", space, chip)
 		}
 	}
+	sharing := &shared.Req{User: rq.User, Sharing: true}
+	if l, chip := web(wk).linkSections(sharing, nil, tasks)[0].Links[0], web(wk).sectionTaskChips(sharing, tasks)["a"]; l.Task != "" || chip == "" || strings.Contains(chip, "data-task") {
+		t.Errorf("in sharing mode the tasks still open on the page: %+v, %s", l, chip)
+	}
 	for _, o := range taskCopyOwners {
 		suiteByHand(t, wk, wk.Access.TaskFiles.OpenPath(o), `[{"id":"`+taskCopyID+`","title":"[home](/page/main/index)","created_by":"alice","created_at":"2026-01-01T00:00:00Z"}]`)
 	}

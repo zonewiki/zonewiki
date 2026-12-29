@@ -7,10 +7,10 @@
 
 import TasksCore from '../tasks-core.js';
 import { pageScopes, refreshDueBadge } from './chrome.js';
-import { askedWrite, formatDate, loadPeople, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, signedOut, startsAfterDeadline, todayStr } from './taskutil.js';
+import { answeredOf, askedWrite, formatDate, loadPeople, manyTasks, NO_ANSWER, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, signedOut, startsAfterDeadline, todayStr } from './taskutil.js';
 import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
 import { bareTaskId } from './mdtext.js';
-import { nameSince, noteMoves, takeNames } from './tasknames.js';
+import { movesSoFar, namedAgain, nameSince, noteMoves, takeNames } from './tasknames.js';
 import { closingOf, notUndone, putTask, sendJson, toast, undoOfClosing } from './util.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
@@ -149,11 +149,11 @@ function showUndo(msg, undoFn) {
 // An action that is one write: `write` answers what it came to, and only
 // what went through (true, a task) is said as done, with its undo, which is
 // given that answer.
-/** @template T @param {string} msg @param {() => Promise<T|null>} write @param {(done: T) => unknown} undoFn */
+/** @template T @param {string|((done: T) => string)} msg @param {() => Promise<T|null>} write @param {(done: T) => unknown} undoFn */
 async function withUndo(msg, write, undoFn) {
   dismissUndo();
   const done = await write();
-  if (done) showUndo(msg, () => undoFn(done));
+  if (done) showUndo(typeof msg === 'string' ? msg : msg(done), () => undoFn(done));
   return done;
 }
 
@@ -216,8 +216,10 @@ async function fetchTasks({ forForm = false } = {}) {
   let at, first = true;
   do {
     at = wrote;
+    const since = movesSoFar();
     const [all] = await Promise.all([(first && initial) || load(), loadPeople()]);
     first = false;
+    namedAgain(all, since);
     takeNames(app, id => nameSince(all, id));
     if (app.initUpdates) {
       // Updates: the tasks with news, open or closed, each with the news it
@@ -300,9 +302,10 @@ async function loadFor(id) {
 // it was (one ticked, one beyond Closed's page): this one goes in its place.
 /** @param {string} id @param {string} [year] @returns {Promise<Task|null>} */
 async function closedNow(id, year) {
+  const since = movesSoFar();
   const res = await fetch('/api/tasks/closed?' + new URLSearchParams({ limit: '1', task: id, ...(year ? { year } : {}) }));
   if (signedOut(res)) throw SIGNED_OUT;
-  const task = (await closedPage(res)).tasks.find(t => t.id === id) || null;
+  const task = (await closedPage(res, since)).tasks.find(t => t.id === id) || null;
   await renderTexts(textsOf([task]));
   const idx = st.tasks.findIndex(t => t.id === id && t.closed_at);
   if (idx !== -1) {
@@ -311,12 +314,22 @@ async function closedNow(id, year) {
   }
   return task;
 }
-// A page of closed tasks; thrown where the answer is none: that isn't "no
-// closed tasks", and those held stay.
-/** @param {Response} res @returns {Promise<{tasks: Task[], total?: number}>} */
-async function closedPage(res) {
+// Whether the server has no task of the name id any more, open or closed, in any
+// list. False too where it can't be asked.
+/** @param {string} id @param {string} [year] the year it was closed in, when last seen */
+async function goneForGood(id, year) {
+  try {
+    const open = await fetch('/api/tasks');
+    return open.ok && !(await open.json()).some(t => t.id === id) && !await closedNow(id, year);
+  } catch (_) { return false; }
+}
+// A page of closed tasks, asked for after the page's first `since` moves; thrown
+// where the answer is none: that isn't "no closed tasks", and those held stay.
+/** @param {Response} res @param {number} since @returns {Promise<{tasks: Task[], total?: number}>} */
+async function closedPage(res, since) {
   const page = res.ok ? await res.json() : null;
   if (!Array.isArray(page?.tasks)) throw new Error('no closed tasks answered');
+  namedAgain(page.tasks, since);
   return page;
 }
 
@@ -355,8 +368,9 @@ async function loadClosed() {
   do {
     gen = tasksGen;
     asked = closedQuery();
+    const since = movesSoFar();
     const res = await fetch('/api/tasks/closed?' + asked);
-    const page = await closedPage(res);
+    const page = await closedPage(res, since);
     closed = page.tasks.filter(app.inScope);
     total = page.total || 0;
     await lazyTexts(closed);
@@ -415,7 +429,6 @@ function setClosedYear(year) {
 // refused as one there is already (any refusal of such an id counts). Then
 // the task of that id is looked for, and found it is taken as made, as an
 // answer would have.
-const NO_ANSWER = 'Not saved: no answer from Zonewiki';
 const unanswered = new Set();
 const madeMeanwhile = id => fetch('/api/tasks').then(r => r.ok ? r.json() : [])
   .then(ts => ts.find(t => bareTaskId(t.id) === id) || null).catch(() => null);
@@ -511,8 +524,7 @@ const heldTask = id => [...st.tasks, ...st.ticked.values(), app.lastOpening().ta
 // of it takes. -1: it has none.
 /** @param {string} id @param {Task} updated */
 function takeAnswer(id, updated) {
-  noteMoves([id], [updated]);
-  if (id !== updated.id) takeNames(app, was => was === id ? updated.id : was);
+  takeNames(app, noteMoves([id], [updated]));
   return st.tasks.findIndex(t => t.id === updated.id);
 }
 
@@ -765,20 +777,23 @@ async function untickTask(id) {
 }
 
 // Complete the tasks `of`, or reopen them; wontDo: close them undone instead;
-// closed: only where they are as that closing answered them (takes_back). The
+// back: only where they are as `of` has their closing (takes_back). The
 // tasks it changed, as the server answers them; false, and said why, where that
-// didn't happen.
-/** @param {Task[]} of @param {boolean} completed @param {{wontDo?: boolean, closed?: Task[]}} [more]
+// didn't happen. Left out, and said: one gone, or closed (open) already though
+// `of` has it otherwise.
+/** @param {Task[]} of @param {boolean} completed @param {{wontDo?: boolean, back?: boolean}} [more]
  *  @returns {Promise<Task[]|false>} */
-async function completeTasks(of, completed, { wontDo = false, closed } = {}) {
+async function completeTasks(of, completed, { wontDo = false, back = false } = {}) {
   const ids = of.map(t => t.id);
-  const more = { ...(wontDo && { wont_do: true }), ...(closed && { takes_back: Object.fromEntries(closed.map(t => [t.id, closingOf(t)])) }) };
+  const more = { ...(wontDo && { wont_do: true }), ...(back && { takes_back: Object.fromEntries(of.map(t => [t.id, closingOf(t)])) }) };
   let res;
   try {
     res = await sendJson('/api/tasks/batch-complete', { ids, completed, ...more });
   } catch (_) { showNotice(NO_ANSWER); return false; }
   if (!res.ok) { await noticeFromResponse(res, `Could not ${completed ? 'complete' : 'reopen'} the tasks`); return false; }
-  const tasks = await res.json().catch(() => []);
+  const changing = of.filter(t => completed === !t.closed_at);
+  const tasks = await answeredOf(res, changing, `${completed ? 'closed' : 'open'} already or no longer there`);
+  if (!tasks) return false;
   // Re-fetch to capture any spawned recurring tasks
   await afterBatchWrite();
   return tasks;
@@ -794,12 +809,12 @@ async function takeBack(of, fields, undoing = undoOfClosing(null)) {
   return why === 'conflict' ? undefined : task;
 }
 
-// The undo of several closed at once (closed: as that write answered them):
-// the tasks `of` reopened, but those closed again since. How many those are;
-// false where it didn't happen.
-/** @param {Task[]} of @param {Task[]} closed */
-async function takeBackMany(of, closed) {
-  const now = await completeTasks(of, false, { closed });
+// The undo of several closed at once: `closed`, as that write answered them,
+// reopened, but those closed again since. How many those are; false where it
+// didn't happen.
+/** @param {Task[]} closed */
+async function takeBackMany(closed) {
+  const now = await completeTasks(closed, false, { back: true });
   return now && now.filter(t => t.closed_at).length;
 }
 /** @param {number} left @param {number} of */
@@ -868,12 +883,13 @@ async function wontDoMany(ids) {
   const open = ids.flatMap(id => st.tasks.find(t => t.id === id && !t.closed_at) || []);
   if (open.length === 1) return markWontDo(open[0].id);
   if (!open.length) return;
-  await withUndo(`${open.length} tasks marked won't do`, () => completeTasks(open, true, { wontDo: true }), async closed => {
-    const left = await takeBackMany(open, closed || []);
+  const write = () => completeTasks(open, true, { wontDo: true }).then(closed => closed && closed.length ? closed : null);
+  await withUndo(closed => `${manyTasks(closed)} marked won't do`, write, async closed => {
+    const left = await takeBackMany(closed);
     if (left === false) return false;
-    sayLeft(left, open.length);
+    sayLeft(left, closed.length);
   });
 }
 
-return { takeAnswer, dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, completeTasks, takeBackMany, sayLeft, tickSaved, afterBatchWrite, undoWrite, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
+return { takeAnswer, dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, goneForGood, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, completeTasks, takeBackMany, sayLeft, tickSaved, afterBatchWrite, undoWrite, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
 }

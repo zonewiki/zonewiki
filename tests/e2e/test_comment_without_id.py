@@ -3,6 +3,7 @@ and × deletes it (with undo), as any other (commentKey in
 public/js/taskcomments.js; Who may change a comment in docs/spec/tasks.md)."""
 
 import json
+import re
 
 import pytest
 from playwright.sync_api import expect
@@ -133,7 +134,7 @@ def test_one_begun_while_another_is_typed(page, wiki):
 @pytest.mark.task_dialog
 def test_one_changed_while_its_file_uploads_is_refused_after_the_dialog(page, wiki):
     """The dialog closed before the save went out: told by the notice, and no
-    comment is added beside the changed one."""
+    comment is added beside the changed one; its text is back in the next dialog."""
     page.request.post("/api/tasks", data={"title": "Shop"})
     by_hand(wiki, HAND)
     form = opened(page, beside=False)
@@ -144,6 +145,10 @@ def test_one_changed_while_its_file_uploads_is_refused_after_the_dialog(page, wi
     by_hand(wiki, {**HAND, "text": "Theirs"})
     upload_ends(page, held)
     expect(page.get_by_text("This comment isn't there any more as you saw it")).to_be_visible()
+    assert texts(page) == ["Theirs"]
+    open_edit(page, "Shop")
+    expect(page.get_by_text("Your comment on “Shop” is back: it wasn’t saved yet.")).to_be_visible()
+    task_comment(form).expect_text(re.compile(r"^See \[one\.txt\]\(/"))
     assert texts(page) == ["Theirs"]
 
 

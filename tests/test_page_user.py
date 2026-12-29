@@ -172,7 +172,7 @@ def test_tasks_not_completed_are_said_and_offer_no_undo(tmp_path):
         reply = () => { throw new TypeError('no network'); };
         await app.wontDoMany(['a', 'b']);
         out.push(said.splice(0));
-        reply = () => new Response(null, { status: 204 });
+        reply = () => Response.json([{ id: 'a' }, { id: 'b' }]);
         await app.wontDoMany(['a', 'b']);
         out.push(said.splice(0), sent);""", TASK_STUBS)
     assert refused == [WHY]
@@ -293,14 +293,19 @@ def test_undo_is_offered_once_the_write_is_answered_well(tmp_path, act, done):
     assert well[:3] == [True, False, True] and done in well[3]
 
 
+# A batch-complete's answer, and a PUT's.
+COMPLETED = """(path, opts) => { const { ids } = JSON.parse(opts.body), of = id => ({ id, title: id, keep: id === 'k' });
+  return Response.json(ids ? ids.map(of) : of(path.split('/').at(-1))); }"""
+
+
 # An Undo refused or not answered, of one task and of a batch: the reason is
 # said, and the same Undo offered again, until it goes through.
 @pytest.mark.parametrize("act, done, answer", [
     ("app.markWontDo('a')", "Marked won't do", "() => Response.json({ id: 'a', title: 'A' })"),
     ("app.setImportance(['a', 'b'], 'high')", "2 tasks of high importance", "() => Response.json(['a', 'b'].map(id => ({ id, undo: { importance: 'normal' } })))"),
-    ("app.completeMany(['a', 'b'])", "2 tasks completed", "() => new Response(null, { status: 204 })"),
-    ("app.completeMany(['a', 'k'])", "2 tasks completed", "() => new Response(null, { status: 204 })"),
-    ("app.completeMany(['k'])", "1 tasks completed", "() => new Response(null, { status: 204 })")])
+    ("app.completeMany(['a', 'b'])", "2 tasks completed", COMPLETED),
+    ("app.completeMany(['a', 'k'])", "2 tasks completed", COMPLETED),
+    ("app.completeMany(['k'])", "1 task completed", COMPLETED)])
 def test_a_refused_undo_is_offered_again(tmp_path, act, done, answer):
     refused, lost, well, newer = page_user_run(tmp_path, TASK_DATA + f"""
         const {{ initTaskSelect }} = await js('taskselect.js');
@@ -443,7 +448,7 @@ def test_a_batch_undone_only_in_part_says_why_and_shows_the_tasks_anew(tmp_path)
         let undo;
         app.showUndo = (msg, fn) => { undo = fn; };
         app.st.tasks[0].keep = true;
-        reply = () => new Response(null, { status: 204 });
+        reply = () => Response.json([{ id: 'a', keep: true }]);
         await app.completeMany(['a']);
         const at = refreshed;
         reply = refuse;

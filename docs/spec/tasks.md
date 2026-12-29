@@ -1270,6 +1270,9 @@ Save closes the dialog before the answer comes; when another dialog has opened b
 what was typed is kept in the page's memory (`drafts` in `js/taskedit.js`, by task, lost on a reload), a notice says "“First” wasn’t saved: what you typed comes back when you open it again.",
 and the task's next opening shows it again ("What you typed in “First” is back: it wasn’t saved yet."), its List before its assignee, with what the refused dialog opened with as what it started from, so the server's check above still holds;
 a save of the task drops it.
+A comment refused, or without an answer, once its dialog was closed is kept and comes back the same way ("Your comment on “First” wasn’t saved: it comes back when you open the task again."), in its field, an edit as one of its comment; a save of the task leaves it kept.
+While anything is kept, leaving the page asks.
+What is kept belongs to the task's name with its space. A task of the same id in another space gets it only when the server has none of the old name any more, open or closed (`goneForGood`, `bringOver`), and the notice then names the space it was typed for ("What you typed in “First” in the space “Operations” is back: …"; "another space" for one the user doesn't see).
 A new task's create comes back the same way when it is refused or gets no answer: the dialog with what was typed and the reason (the editor's Make task still waiting for the task, to write its reference); once another dialog opened, it is kept for the next opening of the same kind, a plain **New task** or c t, Make task on the same line, Discuss… of the same page (never one for several titles), with the id it was sent with; two of the same kind are both kept and come back one opening each, oldest first.
 `PUT /api/tasks/<id>` takes `was` from any client; without it a write is as it always was.
 
@@ -1416,6 +1419,7 @@ A click (mouse) selects one task (`selectedId`, `selectedIds`, `anchorId`);
 **Ctrl/Cmd+A** with a task selected takes every task shown (what the filter leaves; without a selection it stays the page's select all);
 **Esc** clears it (an expanded task collapses first).
 A re-render keeps the selected tasks still shown.
+A write of several leaves out those no longer there (or seen), and the page says how many: "Not changed, as no longer there: 1 of 3 tasks" (`answeredOf` in `js/taskutil.js`); of a completion or a reopening "as closed already or no longer there" ("open already"), which the server doesn't tell apart. The toast counts the others, and its Undo is of them alone; with none left there is no toast.
 On several selected tasks **Space** completes (or reopens) them all, **Delete** closes the open ones undone (won't do), **t**/**T** open the bulk tag dialog, and **Ctrl+Shift+↑/↓** moves them.
 On a phone a long press starts selection mode (Touch).
 
@@ -2745,7 +2749,7 @@ On any refusal of an id whose create got no answer the dialog looks for a task o
 That id also says whether the dialog still shows the task the files were added to (`uploadFiles` in `js/mdedit.js`): opened on another one while they upload, it gets no link and none of the files still to come, and a notice names each file that wasn't attached.
 The same holds for the description and the comment field alike once the dialog the upload began in was closed ("“one.txt” wasn’t attached: its dialog was closed.") or opened again, on the same task too ("… the dialog was opened again."): each opening is its own (`markdownEditor`'s `opening` option, `whyEnded` in `js/taskedit.js`; for the panel: Saving in the panel), and the file stays on the server linked nowhere, as after any Cancel.
 A comment put away (its Cancel, Esc) ends its uploads, in the dialog as in the panel ("… you cancelled the comment."), and nothing of it is saved, also where Add or Save waits for the file: that Save goes on at once without the comment, and a ✎ that waited opens nothing. While its request is out Cancel does nothing.
-One added in a dialog closed meanwhile is saved by itself once its file is there; an edit only while the comment is still the text it began from, else "Comment not saved: it was changed meanwhile." (`writeClosed` in `js/taskcomments.js`).
+One added in a dialog closed meanwhile is saved by itself once its file is there; an edit only while the comment is still the text it began from, else "Comment not saved: it was changed meanwhile.", its text kept (`writeClosed` in `js/taskcomments.js`; Two people on one task).
 A comment begun in the dialog while its Save waits is saved with it, after its own files.
 Save waits while a file uploads into the description or the comment field (`uploadsDone`, from `markdownEditor`), the dialog open, so the text it saves holds the file's link, never its placeholder (`[one.txt]()`); a file put in while it waits is waited for too, one that fails takes its placeholder out and the save goes on.
 A comment's Add waits the same way. An upload that doesn't end holds Save no longer than the next press: a second Save (or Add) while one waits saves at once without the files still uploading, their placeholders taken out (`skipUploads`), and a notice names each ("“one.txt” is still uploading: saved without it."); ending later, they link nowhere, and no timer is used (the wait is the opening's, `opening` in `js/taskedit.js`).
@@ -3097,7 +3101,7 @@ They are JSON because markdown can't safely hold their dates, lists and comments
   It counts only what they see: beside a copy they don't see, or a file that can't be read, the delete goes on as of the only one.
   A space left out because its own file can't be read (who is in it isn't known then) counts as one whose copies they don't see: the other copy has the bare id meanwhile.
   A name whose space the user doesn't see, or there is none of, is no task's, in the same words.
-  A move made on the page is followed by what the page holds of the task, in its other lists too: the rows, the selection, the open form, what a refused save had typed, a comment still waiting for its file (`js/tasknames.js`, `tests/test_task_names.py`).
+  A move made on the page is followed by what the page holds of the task, in its other lists too: the rows, the selection, the open form, what a refused save had typed, a comment still waiting for its file (`js/tasknames.js`, `tests/test_task_names.py`), until the server names a task by the old name again.
   A task moved to another space elsewhere (by someone else, in another tab) isn't followed: under its name there is none any more, so the form left open on it says that it is no longer in this list, a save is refused, and what was typed stays there to be copied out. Nothing is sent to another copy of the id.
   An upload's `task` takes the name too, and the bare id only where it tells which is meant (A task's files).
   The page sends the name the form showed as the files were added, for each of them and again after the question about a taken name (`uploadTask` in `js/tasknotes.js`), so a file never follows a task that moved meanwhile, though the page knows it by then. A new task's upload sends its id alone.

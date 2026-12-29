@@ -181,7 +181,7 @@ function placeCommentBox() {
   }
   commentAddBtn.textContent = app.lastOpening().editingCid ? 'Save' : 'Add';
 }
-function openCommentBox(cid = null, text = '') {
+function openCommentBox(cid = null, text = '', focus = true) {
   commentItem(app.lastOpening().editingCid)?.classList.remove('task-comment-editing');
   app.lastOpening().editingCid = cid;
   Object.assign(app.lastOpening(), { commentWas: cid ? text.trim() : '', commentSent: null });
@@ -192,7 +192,14 @@ function openCommentBox(cid = null, text = '') {
   placeCommentBox();
   syncCommentAdd();
   app.syncPanel();
-  commentSurface.focus({ atEnd: true });
+  if (focus) commentSurface.focus({ atEnd: true });
+}
+// A comment whose save wasn't taken (keepText), back in the field: an edit
+// where its comment is there still, which may have arrived all the same.
+function takeComment({ comment, cid, was }) {
+  const task = taskOf(st.commentsTaskId), edited = findComment(task, cid) ?? commentSince(task, cid);
+  openCommentBox(edited && commentKey(edited), comment, false);
+  if (edited) Object.assign(app.lastOpening(), { commentWas: was, commentSent: comment });
 }
 function closeCommentBox() {
   emptyCommentBox();
@@ -337,8 +344,8 @@ function settleComment(text, take) {
 }
 // The dialog closed or opened again while the comment waited for its
 // files: saved all the same, as Add was pressed; the field (another
-// opening's by now) is left alone. False: this opening is over; a refusal
-// is told by its notice only. An edit (cid) only of the text it began from
+// opening's by now) is left alone. False: this opening is over; not taken, its
+// text is kept (keepText). An edit (cid) only of the text it began from
 // (known, with the one an edit without an answer had sent): the comment may
 // have been edited again since, and that be on its way. Too long with its
 // files' links, it is saved without them (bare): refused, its text would be
@@ -347,6 +354,8 @@ async function writeClosed(task, { linked, bare }, { cid, known }) {
   const unlinked = TasksCore.commentTooLong(linked), text = (unlinked ? bare : linked).trim();
   const sayUnlinked = () => { if (unlinked) showNotice(`Comment saved without its file’s link: ${unlinked} with it`); };
   if (!text) return false;
+  const kept = { key: task.id, title: task.title, comment: text, cid, was: known[0] };
+  const keep = () => { app.keepText(kept); return false; };
   let now;
   if (cid) {
     const { id } = task;
@@ -361,13 +370,15 @@ async function writeClosed(task, { linked, bare }, { cid, known }) {
     if (comment) cid = commentKey(comment);
     now = comment?.text.trim();
     if (now === text) sayUnlinked();
-    if (now === text || why === 'signed out') return false;
+    if (now === text) return false;
+    if (why === 'signed out') return keep();
     if (!task || now !== undefined && !known.includes(now)) {
       showNotice(`Comment not saved: ${why ? 'no answer from Zonewiki' : task ? 'it was changed meanwhile' : 'its task is no longer in this list'}.`);
-      return false;
+      return keep();
     }
   }
-  if (await (now === undefined && !commentAsRead(cid) ? commentWrite(task, 'POST', text) : commentWrite(task, 'PUT', text, cid, editStart(task, cid, now)))) sayUnlinked();
+  if (!await (now === undefined && !commentAsRead(cid) ? commentWrite(task, 'POST', text) : commentWrite(task, 'PUT', text, cid, editStart(task, cid, now)))) return keep();
+  sayUnlinked();
   return false;
 }
 async function writeComment(taskId, opening) {
@@ -379,7 +390,11 @@ async function writeComment(taskId, opening) {
   try {
     updated = await sendComment(taskId, opening, text);
   } finally { opening.commenting = false; }
-  if (app.opening() !== opening) return false;
+  if (app.opening() !== opening) {
+    const { task, editingCid: cid, commentWas: was } = opening;
+    if (!updated && !opening.host.keeps) app.keepText({ key: task.id, title: task.title, comment: text, cid, was });
+    return false;
+  }
   if (updated === undefined) { app.outsideStops(); return false; }
   if (!updated) { if (opening.host.mayFocus()) commentSurface.focus(); return false; }
   // The field took what was typed on: locked, its keys would have been lost,
@@ -501,5 +516,5 @@ function startTell() {
 // The comment field, or something in it.
 const isCommentField = node => commentSurface.element.contains(node);
 
-return { renderHistory, renderFollow, renderComments, saveComment, addComment, commentTyped, skipCommentUploads, commentUploading, startComments, toComment, startTell, isCommentField, mergeComment, settleComment, setCommentReads };
+return { renderHistory, renderFollow, renderComments, saveComment, addComment, commentTyped, skipCommentUploads, commentUploading, startComments, takeComment, toComment, startTell, isCommentField, mergeComment, settleComment, setCommentReads };
 }
