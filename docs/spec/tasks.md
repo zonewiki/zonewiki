@@ -1828,7 +1828,7 @@ No write sets the whole list: `PUT /api/tasks/<id>` with `comments` is refused (
 ## News on your tasks
 
 What happens on your tasks is told to you, in the app and, where you ask for it, by mail (`NewsFor` in `go/internal/tasks/tasklogic.go`, its cases in `go/testdata/news_cases.json`; `go/internal/news/notify.go`).
-The server alone has the rule: wherever it answers with tasks, each carries its news for who asks (`news`: `CardOf` in `go/internal/tasklogic/tasklogic.go`, put in by `APITask`): the latest (`kind`, `by`, `at`), all of it in words (`said`) and the latest comment among it (`comment_by`, `comment`).
+The server alone has the rule: wherever it answers with tasks, each carries its news for who asks (`news`: `CardOf` in `go/internal/tasklogic/tasklogic.go`, put in by `APITask`): the latest (`kind`, `by`, `at`, and `ago`, how long ago that was in words, by the wiki's clock), all of it in words (`said`) and the latest comment among it (`comment_by`, `comment`).
 There is no `news` where there is none, for a visitor, in an export, and in sharing mode, where what others wrote to you isn't shown.
 Nothing else says there that a task has news either, a number included: `is:updated` and the scope of Updates (`?updates=1`) match no task (`newsReader` in `go/internal/web/tasksapi.go`), and the counts have no `new`.
 
