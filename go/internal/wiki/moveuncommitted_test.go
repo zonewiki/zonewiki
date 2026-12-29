@@ -152,6 +152,7 @@ func TestAMoveWhoseCopyIsNotCommittedKeepsTheOriginal(t *testing.T) {
 				log := plaintest.StderrOf(t, func() {
 					wk = namingNext(t, wk)
 					namingStart(wk)
+					wk.Settle() // its pack logs too, till then
 				})
 				if now := moveUncommittedFiles(t, wk, "dev"); now != was {
 					t.Errorf("%s: dev holds\n%s\nwant\n%s\nlog %s", when, now, was, log)

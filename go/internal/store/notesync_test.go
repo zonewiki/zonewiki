@@ -25,7 +25,9 @@ func noteSyncStore(t *testing.T, closed func() error) *Store {
 	if err := st.makeStore("dev"); err != nil {
 		t.Fatal(err)
 	}
+	var ended atomic.Int64 // read once idle: every sync's read of SyncFile is before it for the race detector
 	setAlone(t, &atomicfile.SyncFile, func(f *os.File) error {
+		defer ended.Add(1)
 		if filepath.Base(f.Name()) != "zonewiki-saved" {
 			return nil
 		}
@@ -35,7 +37,7 @@ func noteSyncStore(t *testing.T, closed func() error) *Store {
 		}
 		return closed()
 	})
-	t.Cleanup(func() { noteSyncIdle(t) }) // before SyncFile is put back
+	t.Cleanup(func() { noteSyncIdle(t); ended.Load() }) // before SyncFile is put back
 	return st
 }
 
