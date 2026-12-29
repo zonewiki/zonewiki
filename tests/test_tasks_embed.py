@@ -8,7 +8,7 @@ from datetime import date
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, create_task, own_tasks_file, list_page, make_list, preview, put_yes, write_page
+from tests.conftest import bare, HOST, create_task, own_tasks_file, list_page, make_list, preview, put_yes, write_page
 
 
 # ── Rendering ───────────────────────────────────────────────────────────────────
@@ -764,7 +764,7 @@ class TestInitialTasks:
             resp = client.get(old, headers=HOST)
             assert resp.status_code == 302 and resp.headers["Location"] == new, (old, resp.status_code, resp.headers.get("Location"))
         got = client.get("/api/tasks?list=mine&with=order", headers=HOST).get_json()
-        title = {t["id"]: t["title"] for t in got["tasks"]}
+        title = {bare(t["id"]): t["title"] for t in got["tasks"]}
         assert sorted(title.values()) == ["Loose", "Milk", "Report"] and got["order"] is None
 
     def test_no_tasks(self, client, wiki_dir):

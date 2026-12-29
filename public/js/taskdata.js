@@ -10,7 +10,7 @@ import { pageScopes, refreshDueBadge } from './chrome.js';
 import { askedWrite, formatDate, loadPeople, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, signedOut, startsAfterDeadline, todayStr } from './taskutil.js';
 import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
 import { bareTaskId } from './mdtext.js';
-import { idElsewhere, newNames, sameTask, spaceName, takeNames } from './tasknames.js';
+import { nameSince, noteMoves, takeNames } from './tasknames.js';
 import { closingOf, notUndone, putTask, sendJson, toast, undoOfClosing } from './util.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
@@ -213,15 +213,12 @@ async function fetchTasks({ forForm = false } = {}) {
   // would put the task back as it was: asked again.
   /** @type {Task[]} */
   let fetched;
-  /** @type {Map<string, string>} */
-  let names;
-  const named = t => names.has(t.id) ? { ...t, id: names.get(t.id) } : t;
   let at, first = true;
   do {
     at = wrote;
     const [all] = await Promise.all([(first && initial) || load(), loadPeople()]);
     first = false;
-    names = newNames(held(), all);
+    takeNames(app, id => nameSince(all, id));
     if (app.initUpdates) {
       // Updates: the tasks with news, open or closed, each with the news it
       // came with (st.news); and those shown before that have none anymore
@@ -230,13 +227,12 @@ async function fetchTasks({ forForm = false } = {}) {
       fetched = all.filter(t => t.news);
       for (const t of fetched) st.news.set(t.id, t.news);
       const have = new Set(fetched.map(t => t.id));
-      fetched.push(...st.tasks.filter(t => st.news.has(t.id)).map(named).filter(t => !have.has(t.id)));
+      fetched.push(...st.tasks.filter(t => st.news.has(t.id)).filter(t => !have.has(t.id)));
     } else {
       fetched = all.filter(t => app.inScope(t) && !t.closed_at);
     }
     await lazyTexts(fetched);
   } while (at !== wrote);
-  takeNames(app, names);
   // A ticked task that is open again (reopened somewhere else) is as the
   // server says. (A keep task stays open when ticked.)
   for (const [id, was] of st.ticked) {
@@ -249,7 +245,7 @@ async function fetchTasks({ forForm = false } = {}) {
   // On Closed all closed ones do, until loadClosed puts the new page in their
   // place: the list doesn't blink, and the selection stays.
   const holds = t => st.activeView === 'closed' || st.ticked.has(t.id);
-  fetched.push(...st.tasks.map(named).filter(t => t.closed_at && holds(t) && !have.has(t.id)));
+  fetched.push(...st.tasks.filter(t => t.closed_at && holds(t) && !have.has(t.id)));
   st.tasks = fetched;
   st.loadedAt = Date.now();
   tasksGen++;
@@ -283,41 +279,32 @@ async function refresh() {
   if (st.activeView === 'closed') await fetchClosed();
 }
 // The same for a form that goes on by it, with its task id as the server has it
-// now (its name may be another): null where neither the list nor the closed
-// tasks have it. why: another task has its id, so it can't be told (not sure);
-// or nothing was loaded; that the user is signed out has been said.
-/** @param {string} id @returns {Promise<{task: Task|null, why?: 'signed out'|'no answer'|'not sure'}>} */
+// now: null where neither the list nor the closed tasks have it. why: nothing
+// was loaded; that the user is signed out has been said.
+/** @param {string} id @returns {Promise<{task: Task|null, why?: 'signed out'|'no answer'}>} */
 async function loadFor(id) {
-  const was = heldTask(id) || { id };
+  const year = heldTask(id)?.closed_at?.slice(0, 4);
   let at, task;
   try {
     do {
       await fetchTasks({ forForm: true });
       if (st.activeView === 'closed') await closedNeeded();
       at = wrote;
-      const open = st.tasks.filter(t => !t.closed_at);
-      task = open[sameTask(open, was)] || await closedNow(was);
+      id = nameSince(st.tasks, id);
+      task = st.tasks.find(t => t.id === id && !t.closed_at) || await closedNow(id, year);
     } while (at !== wrote);
   } catch (e) { return { task: null, why: e === SIGNED_OUT ? 'signed out' : 'no answer' }; }
-  return task || !idElsewhere(st.tasks, id) ? { task } : { task, why: 'not sure' };
+  return { task };
 }
-// The task `was` among the closed ones. A list may hold a closed task as it was
-// (one ticked, one beyond Closed's page): this one goes in its place.
-/** @param {{id: string, space?: string, closed_at?: string|null}} was @returns {Promise<Task|null>} */
-async function closedNow(was) {
-  const year = was.closed_at?.slice(0, 4);
-  const ask = async id => {
-    const res = await fetch('/api/tasks/closed?' + new URLSearchParams({ limit: '1', task: id, ...(year ? { year } : {}) }));
-    if (signedOut(res)) throw SIGNED_OUT;
-    return (await closedPage(res)).tasks;
-  };
-  let found = await ask(was.id);
-  // A bare id two have by now is answered with the first: ours by its space.
-  if (was.space && sameTask(found, was) === -1 && idElsewhere(found, was.id)) found = await ask(`${bareTaskId(was.id)}@${was.space}`);
-  const task = found[sameTask(found, was)] || null;
+// The task id among the closed ones (of a year). A list may hold a closed task as
+// it was (one ticked, one beyond Closed's page): this one goes in its place.
+/** @param {string} id @param {string} [year] @returns {Promise<Task|null>} */
+async function closedNow(id, year) {
+  const res = await fetch('/api/tasks/closed?' + new URLSearchParams({ limit: '1', task: id, ...(year ? { year } : {}) }));
+  if (signedOut(res)) throw SIGNED_OUT;
+  const task = (await closedPage(res)).tasks.find(t => t.id === id) || null;
   await renderTexts(textsOf([task]));
-  if (task) takeNames(app, newNames(held(), [task]));
-  const closed = st.tasks.map(t => t.closed_at ? t : { id: '' }), idx = sameTask(closed, was);
+  const idx = st.tasks.findIndex(t => t.id === id && t.closed_at);
   if (idx !== -1) {
     if (task && app.inScope(task)) st.tasks[idx] = task; else st.tasks.splice(idx, 1);
     app.render();
@@ -375,7 +362,6 @@ async function loadClosed() {
     await lazyTexts(closed);
   } while (gen !== tasksGen || asked !== closedQuery());
   // The page in the place of the closed tasks held.
-  takeNames(app, newNames(held(), closed));
   st.tasks = st.tasks.filter(t => !t.closed_at);
   const existingIds = new Set(st.tasks.map(t => t.id));
   for (const t of closed) {
@@ -494,110 +480,44 @@ const updatesNow = () => st.tasks.filter(t => t.news);
 const markAllSeen = () => setSeen(updatesNow(), true);
 /** @param {Task[]} tasks */
 function markUnseen(tasks) {
-  const ids = new Set(tasks.map(t => bareTaskId(t.id)));
-  for (const key of [...seenSent]) if (ids.has(bareTaskId(key.split('|')[0]))) seenSent.delete(key);
+  const ids = new Set(tasks.map(t => t.id));
+  for (const key of [...seenSent]) if (ids.has(key.split('|')[0])) seenSent.delete(key);
   return setSeen(tasks, false);
 }
 /** @param {Task[]} tasks @param {boolean} on @returns {Promise<Task[]>} */
 async function setSeen(tasks, on) {
-  const names = tasks.map(nameNow);
-  if (!names.length || names.includes(null)) return [];
-  const answers = await Promise.all(names.map(id => putTask(/** @type {string} */ (id), { seen: on }).catch(() => null)));
+  if (!tasks.length) return [];
+  const answers = await Promise.all(tasks.map(t => putTask(nameSince(st.tasks, t.id), { seen: on }).catch(() => null)));
   const refused = answers.find(res => res && !res.ok);
   if (refused) await noticeFromResponse(refused, on ? 'Could not mark as read' : 'Could not mark as unread');
   else if (answers.includes(null)) showNotice(NO_ANSWER);
   const seen = await Promise.all(answers.map(res => res?.ok ? res.json().catch(() => null) : null));
   for (const t of seen) {
-    const i = t ? sameTask(st.tasks, t) : -1;
-    if (i !== -1) { takeNames(app, new Map([[st.tasks[i].id, t.id]])); st.tasks[i] = t; }
+    const i = t ? st.tasks.findIndex(held => held.id === t.id) : -1;
+    if (i !== -1) st.tasks[i] = t;
   }
   await renderTexts(textsOf(seen.filter(Boolean)));
   app.render();
   refreshDueBadge();
   app.refreshOtherInstances(app.instanceId);
-  const others = await wentElsewhere(tasks, names, seen);
-  return tasks.filter((t, i) => seen[i] && !others.includes(t));
+  return tasks.filter((t, i) => seen[i]);
 }
-
-// ── Names ─────────────────────────────────────────────────────────────────
-// (What a task is called can change under the page: js/tasknames.js.)
 
 // Every task held: the list's, the ticked ones, the form's.
-const held = () => [...st.tasks, ...st.ticked.values(), app.lastOpening().task];
 /** @param {string} id @returns {Task|null} */
-const heldTask = id => held().find(t => t?.id === id) || null;
-// The name to send for a task the page holds or held, asked right before each
-// request and not kept, as a list may be read anew, and its names be others, while
-// a dialog or an undo waits (an upload alone keeps it for all it sends: uploadTask
-// in js/tasknotes.js). Its name in the list; gone from there while another
-// space has its id, its full one, which reaches that copy or none. null, and
-// said so, where its space isn't known: the server would take the first of that
-// id, so nothing is to be sent.
-/** @param {{id: string, space?: string}} task @returns {string|null} */
-function nameNow(task) {
-  const at = sameTask(st.tasks, task);
-  if (at !== -1) return st.tasks[at].id;
-  if (task.id !== bareTaskId(task.id) || !idElsewhere(st.tasks, task.id)) return task.id;
-  if (task.space) return spaceName(task);
-  showNotice('Not saved: another space has a task of this id now, and which one was meant can’t be told.');
-  return null;
-}
-// Those of the tasks `was` whose bare id was sent (names: as each was) and
-// which another space's copy answers under its full name: the page didn't know
-// yet that there are two. The one held is as it was, so the answer isn't taken
-// for it; the list is read anew, with the names, and it is said. Where only the
-// one answered is there now, it is the one held, moved meanwhile, and only that
-// is said. moves: the write may have moved it there itself.
-/** @template {{id: string, space?: string}} T
- *  @param {T[]} was @param {(string|null)[]} names @param {(Task|null)[]} answers @param {boolean} [moves]
- *  @returns {Promise<T[]>} */
-async function wentElsewhere(was, names, answers, moves = false) {
-  const others = [], spaces = new Set();
-  let moved = '', read;
-  for (const [i, t] of was.entries()) {
-    const id = names[i], now = answers.find(a => a && bareTaskId(a.id) === id);
-    if (!t.space || !now || now.id === id || now.space === t.space) continue;
-    read ??= await fetchTasks().then(() => true, () => false);
-    const there = read ? await stillThere(t).catch(() => null) : null;
-    if (there === false && (moves || !idElsewhere(st.tasks, now.id))) {
-      if (!moves) moved = `The change went to the task in “${now.space}”; this page had it in “${t.space}”.`;
-      continue;
-    }
-    // (Not to be read: it can't be said that there are two.)
-    if (there === null) moved = `The change went to the task in “${now.space}”; this page has it in “${t.space}”. Look at both.`;
-    else spaces.add(now.space);
-    others.push(t);
-  }
-  if (moved) showNotice(moved);
-  if (spaces.size) {
-    const where = `in “${[...spaces].join('” and “')}”`;
-    showNotice(was.length === 1 ? `Two spaces have a task of this id now, and the change went to the one ${where}, not to this one. Look at both.`
-      : `Two spaces have a task of the same id now, and the change went to the one ${where}, not to the one chosen. Look at both.`);
-  }
-  if (others.length) app.render();
-  return others;
-}
-// Whether the task is where it was, in its space, open (the list) or closed.
-/** @param {{id: string, space?: string}} t */
-async function stillThere(t) {
-  const own = { ...t, id: spaceName(t) };
-  return sameTask(st.tasks, own) !== -1 || !!await closedNow(own);
-}
-// Whether the fields sent may move a task to another space: its list, or that put back.
-/** @param {Record<string, any>} data */
-const movesTask = data => 'list' in data || 'list' in (data.undo?.fields || {});
-// The answer to a write of the task id: what is held of it takes its name.
-// Its row's place, -1 where it has none.
+const heldTask = id => [...st.tasks, ...st.ticked.values(), app.lastOpening().task].find(t => t?.id === id) || null;
+// The place in the list of the task a write answered, sent by the name id. A
+// write that moved it to another space gave it another name, which what is held
+// of it takes. -1: it has none.
 /** @param {string} id @param {Task} updated */
 function takeAnswer(id, updated) {
-  const at = st.tasks.findIndex(t => t.id === id);
-  takeNames(app, new Map([[id, updated.id]]));
-  return at !== -1 ? at : sameTask(st.tasks, updated);
+  noteMoves([id], [updated]);
+  if (id !== updated.id) takeNames(app, was => was === id ? updated.id : was);
+  return st.tasks.findIndex(t => t.id === updated.id);
 }
 
-// The fields data of a task, by its name now or as it was held (an undo, what
-// waited for an answer: nameNow); a move to another space asked first
-// (askedWrite). The task as it is now, or null (refused, or not said yes to).
+// The fields data of a task, by its name or as it was held (an undo); a move to
+// another space asked first (askedWrite). The task as it is now, or null (refused, or not said yes to).
 /** @param {string|Task} of @param {Record<string, unknown>} data @returns {Promise<Task|null>} */
 const updateTask = async (of, data) => (await writeTask(of, data)).task;
 // The same, and why there is no task:
@@ -610,24 +530,19 @@ const updateTask = async (of, data) => (await writeTask(of, data)).task;
 /** @param {string|Task} of @param {Record<string, unknown>} data @param {{quiet?: boolean}} [opts]
  *  @returns {Promise<{task: Task|null, why?: 'conflict'|'refused'|'unanswered'|'no'}>} */
 async function writeTask(of, data, { quiet = false } = {}) {
-  const was = typeof of === 'string' ? heldTask(of) || { id: of } : of;
-  let id = /** @type {string|null} */ (null), res;
+  const id = nameSince(st.tasks, typeof of === 'string' ? of : of.id);
+  let res;
   try {
-    res = await askedWrite(yes => {
-      id = nameNow(was);   // (another by the time a question is answered)
-      return id && putTask(id, yes[''] ? { ...data, confirm: yes[''] } : data);
-    }, app.confirmMove);
+    res = await askedWrite(yes => putTask(id, yes[''] ? { ...data, confirm: yes[''] } : data), app.confirmMove);
   } catch (_) { showNotice(NO_ANSWER); return { task: null, why: 'unanswered' }; }
-  if (!id) return { task: null, why: 'refused' };
   if (!res) return { task: null, why: 'no' };
   // A 200 that isn't the task (a proxy's page): as no answer.
   const updated = res.ok ? await res.json().catch(() => null) : null;
-  // (Its id may have a space now, or another: seen in two, or moved.)
+  // (Its name has another space where this moved it.)
   if (res.ok && (!updated?.id || bareTaskId(updated.id) !== bareTaskId(id))) { showNotice(NO_ANSWER); return { task: null, why: 'unanswered' }; }
   if (updated) {
     await renderTexts(textsOf([updated]));
     wrote++;
-    if ((await wentElsewhere([was], [id], [updated], movesTask(data))).length) return { task: null, why: 'refused' };
     const idx = takeAnswer(id, updated);
     if (idx !== -1) {
       const before = st.tasks[idx];
@@ -682,7 +597,7 @@ async function setFollow(id, follow) {
 /** @param {string|Task} of @param {boolean} follow */
 async function writeFollow(of, follow) {
   const id = typeof of === 'string' ? of : of.id;
-  const before = st.tasks[sameTask(st.tasks, typeof of === 'string' ? { id } : of)];
+  const before = st.tasks.find(t => t.id === id);
   const byList = !!before && !!app.listChoices.find(l => l.ref === app.taskList(before))?.following;
   const bare = bareTaskId(id), had = people.unfollowed.has(bare);   // (kept by the bare id)
   const mark = on => { if (on) people.unfollowed.add(bare); else people.unfollowed.delete(bare); };
@@ -787,7 +702,6 @@ async function holdClosed(ids) {
     const res = await fetch('/api/tasks/closed?' + q);
     if (res.ok) closed = (await res.json()).tasks || [];
   } catch (_) {}
-  takeNames(app, newNames(ids.map(id => st.ticked.get(id)), closed));
   for (const [id, was] of [...st.ticked]) {
     if (!were.has(was) || st.tasks.some(t => t.id === id)) continue;
     const t = closed.find(c => c.id === id);
@@ -806,10 +720,7 @@ async function tickTask(id) {
   const task = st.tasks.find(t => t.id === id);
   if (!task || st.ticked.has(id)) return !!task;
   if (!(await app.confirmOpenSubtasks([task]))) return false;
-  const name = nameNow(task);   // (another by the time the question is answered)
-  if (!name) return false;
-  id = name;
-  const held = { ...task, id };
+  const held = { ...task };
   if (!app.initUpdates) {
     st.ticked.set(id, held);
     holdTicked();
@@ -829,11 +740,7 @@ async function tickTask(id) {
 async function tickSaved(held, write) {
   const save = write.then(done => {
     for (const t of held) {
-      const now = (done || [])[sameTask(done || [], t)];
-      t.undoing = undoOfClosing(now);
-      if (!now) continue;
-      takeNames(app, new Map([[t.id, now.id]]));
-      t.id = now.id;   // unticked meanwhile: no longer among the ticked
+      t.undoing = undoOfClosing((done || []).find(now => now.id === t.id));
     }
     return done;
   });
@@ -864,9 +771,8 @@ async function untickTask(id) {
 /** @param {Task[]} of @param {boolean} completed @param {{wontDo?: boolean, closed?: Task[]}} [more]
  *  @returns {Promise<Task[]|false>} */
 async function completeTasks(of, completed, { wontDo = false, closed } = {}) {
-  const ids = of.map(nameNow);
-  if (ids.includes(null)) return false;
-  const more = { ...(wontDo && { wont_do: true }), ...(closed && { takes_back: Object.fromEntries(closed.map(t => [nameNow(t), closingOf(t)])) }) };
+  const ids = of.map(t => t.id);
+  const more = { ...(wontDo && { wont_do: true }), ...(closed && { takes_back: Object.fromEntries(closed.map(t => [t.id, closingOf(t)])) }) };
   let res;
   try {
     res = await sendJson('/api/tasks/batch-complete', { ids, completed, ...more });
@@ -875,7 +781,6 @@ async function completeTasks(of, completed, { wontDo = false, closed } = {}) {
   const tasks = await res.json().catch(() => []);
   // Re-fetch to capture any spawned recurring tasks
   await afterBatchWrite();
-  await wentElsewhere(of, ids, tasks);
   return tasks;
 }
 
@@ -970,5 +875,5 @@ async function wontDoMany(ids) {
   });
 }
 
-return { movesTask, wentElsewhere, takeAnswer, nameNow, dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, completeTasks, takeBackMany, sayLeft, tickSaved, afterBatchWrite, undoWrite, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
+return { takeAnswer, dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, completeTasks, takeBackMany, sayLeft, tickSaved, afterBatchWrite, undoWrite, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
 }

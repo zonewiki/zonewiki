@@ -10,7 +10,7 @@ import json
 import time
 
 from tests import layout
-from tests.conftest import HOST
+from tests.conftest import bare, HOST
 from tests.test_config import until
 from tests.test_task_notify import alice, login, mail_on, mails, new, smtp  # noqa: F401  (fixtures)
 
@@ -45,7 +45,7 @@ def test_follow_and_unfollow_are_kept_in_the_task(alice, wiki_dir, smtp):
     assert put(alice, task, follow=True).get_json()["followers"] == ["dan"]             # once
     login(alice, "alice")
     assert put(alice, task, follow=True).get_json()["followers"] == ["dan", "alice"]
-    kept = next(t for t in json.loads((wiki_dir / layout.tasks_file(layout.MAIN, "team")).read_text()) if t["id"] == task["id"])
+    kept = next(t for t in json.loads((wiki_dir / layout.tasks_file(layout.MAIN, "team")).read_text()) if bare(t["id"]) == bare(task["id"]))
     assert kept["followers"] == ["dan", "alice"]
     # That someone follows is no news and no history: only looks (seen), which the API answers, are there.
     assert {e["event"] for e in kept["history"]} <= {"created", "assigned"}
@@ -236,7 +236,7 @@ def test_a_changed_date_or_description_is_news_and_several_saves_are_one(alice, 
     login(alice, "alice")
     for text in ("Second", "Third", "Fourth"):
         assert put(alice, task, description=text).status_code == 200
-    kept = next(t for t in json.loads((wiki_dir / layout.tasks_file(layout.MAIN, "team")).read_text()) if t["id"] == task["id"])
+    kept = next(t for t in json.loads((wiki_dir / layout.tasks_file(layout.MAIN, "team")).read_text()) if bare(t["id"]) == bare(task["id"]))
     assert [e["event"] for e in kept["history"]].count("described") == 1
     login(alice, "bob")
     assert count(alice) == 1
@@ -298,7 +298,7 @@ def test_who_follows_a_list_is_told_of_every_task_in_it(alice, wiki_dir, smtp):
     assert set(updates(alice)) == {added["id"], before["id"]}
     # He unfollows the old one alone: its news goes, the list's stays; Follow takes it back.
     assert put(alice, before, follow=False).status_code == 200
-    assert watch_file(wiki_dir, "dan")["unfollowed"] == [before["id"]]
+    assert watch_file(wiki_dir, "dan")["unfollowed"] == [bare(before["id"])]
     assert set(updates(alice)) == {added["id"]}
     assert put(alice, before, follow=True).status_code == 200
     assert "unfollowed" not in watch_file(wiki_dir, "dan")

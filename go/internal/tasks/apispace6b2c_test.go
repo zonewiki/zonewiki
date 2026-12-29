@@ -14,7 +14,8 @@ import (
 
 // Where each space is a store, the API's task says the space its texts' links
 // resolve from (place.OwnerSpace) for every task that has one: the main
-// space's and a user's own too; none for an owner of no space.
+// space's and a user's own too; none for an owner of no space. For the browser
+// (Full) its name has that space, once; a file's has the id alone.
 func TestAnAPITaskSaysItsLinksSpace6b2c(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
@@ -25,12 +26,24 @@ func TestAnAPITaskSaysItsLinksSpace6b2c(t *testing.T) {
 		taskmodel.UserOwner("alice"): `"space":"~/alice/home"`,
 		{}:                           "",
 	} {
-		b, err := cn.APITaskFor(access.Asker{}, &access.Task{ID: "t", Title: "T", Owner: o}).MarshalJSON()
+		task := cn.APITaskFor(access.Asker{}, &access.Task{ID: "t", Title: "T", Owner: o})
+		b, err := task.MarshalJSON()
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got := strings.Count(string(b), `"space"`); want == "" && got != 0 || want != "" && (got != 1 || !strings.Contains(string(b), want)) {
 			t.Errorf("%v: %s; want %s", o, b, want)
+		}
+		full, err := task.Full().MarshalJSON()
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := `"id":"t"`
+		if space := strings.TrimPrefix(want, `"space":"`); space != "" {
+			name = `"id":"t@` + space
+		}
+		if !strings.Contains(string(b), `"id":"t"`) || !strings.Contains(string(full), name) {
+			t.Errorf("%v: %s, full %s; want %s", o, b, full, name)
 		}
 	}
 }

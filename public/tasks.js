@@ -14,8 +14,7 @@
 // is one that is put there, and by one place only.
 
 import TasksCore from './tasks-core.js';
-import { cleanList, taskIndex } from './js/mdtext.js';
-import { placeIn } from './js/tasknames.js';
+import { bareTaskId, cleanList, taskIndex } from './js/mdtext.js';
 import { linkAutocomplete } from './js/completion.js';
 import { whyNot } from './js/pagewrite.js';
 import { pasteUrlAsLink, sendJson } from './js/util.js';
@@ -194,7 +193,7 @@ const app = {
   get initUpdates() { return initUpdates; },
   newsOf,
   get ownsOrder() { return !!initMine; },
-  ownOrder, setOwnOrder,
+  ownOrder, ownPlace, setOwnOrder,
 };
 
 st.tasks = [];
@@ -296,7 +295,7 @@ function dropOnBucket(id, div) {
   else if (div.dataset.dropBucket === 'unplanned') app.startOn([id], null);
   else if (div.dataset.dropBucket === 'later') {
     // "Later" is a range, not a day — ask which date (min: beyond this week).
-    openDatePicker('', d => { if (d) app.startOn([task ? app.nameNow(task) : id], d); }, div, dateOffset(7));
+    openDatePicker('', d => { if (d) app.startOn([id], d); }, div, dateOffset(7));
   }
   else if (div.dataset.dropDay) app.startOn([id], div.dataset.dropDay);
 }
@@ -320,8 +319,7 @@ async function planOnDay(id, day) {
 let noteCheckQueue = Promise.resolve();
 function saveNoteCheck(task, key, on) {
   noteCheckQueue = noteCheckQueue.then(async () => {
-    const id = app.nameNow(task);
-    if (!id) { render(); return false; }
+    const { id } = task;
     const res = await sendJson(`/api/tasks/${encodeURIComponent(id)}/toggle-check`, { key, on }).catch(() => null);
     if (!res?.ok) {
       const failed = 'Could not save the checkbox';
@@ -333,7 +331,6 @@ function saveNoteCheck(task, key, on) {
     }
     const updated = await res.json();
     await renderTexts(textsOf([updated]));
-    if ((await app.wentElsewhere([task], [id], [updated])).length) return false;
     const i = app.takeAnswer(id, updated);
     if (i !== -1) st.tasks[i] = updated;
     render();
@@ -511,29 +508,24 @@ function newsOf(t) { return t.news || (initUpdates && st.news.get(t.id)) || null
 // go/internal/tasks/listviews.go): a list's order (a task's sort_order) is the list's, for
 // everyone who looks at it, and ranking across lists in My tasks moves
 // nothing there. The view holds the places its user gave (ownPlaces: a
-// task's name → its place; null: they ranked nothing) and sorts by them
+// task's bare id → its place; null: they ranked nothing) and sorts by them
 // (TasksCore.mineOrder); a move saves the order as the user's (postReorder)
 // and writes no task.
 /** @type {Map<string, number>|null} */
 let ownPlaces = null;
-const ownPlace = t => ownPlaces && placeIn(ownPlaces, t);
-// The places in order, those of the tasks held by the names they have now.
+function ownPlace(t) { return ownPlaces && (ownPlaces.get(bareTaskId(t.id)) ?? null); }
 /** @returns {string[]|null} */
-function ownOrder() {
-  if (!ownPlaces) return null;
-  const now = new Map([...st.tasks, ...st.ticked.values()].map(t => [ownPlace(t), t.id]));
-  return [...ownPlaces].map(([name, at]) => now.get(at) ?? name);
-}
+function ownOrder() { return ownPlaces && [...ownPlaces.keys()]; }
 // A task ticked off that still shows is closed, so the server's order lacks
 // it: it stays after the one it came after.
 /** @param {string[]|null} ids */
 function setOwnOrder(ids) {
   const was = ownOrder();
+  ids = ids && ids.map(bareTaskId);
   if (ids && was) {
-    ids = [...ids];
-    const has = new Set(ids);
+    const has = new Set(ids), ticked = new Set([...st.ticked.keys()].map(bareTaskId));
     was.forEach((id, i) => {
-      if (!st.ticked.has(id) || has.has(id)) return;
+      if (!ticked.has(id) || has.has(id)) return;
       ids.splice(ids.indexOf(was.slice(0, i).findLast(w => has.has(w)) ?? '') + 1, 0, id);
       has.add(id);
     });

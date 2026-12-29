@@ -34,7 +34,8 @@
 // app.hostClosed(host) each time it has closed.
 import TasksCore from '../tasks-core.js';
 import { people, showNotice } from './taskutil.js';
-import { sameTask } from './tasknames.js';
+import { bareTaskId } from './mdtext.js';
+import { nameSince } from './tasknames.js';
 
 export function initTaskEdit(app) {
 const { st } = app;
@@ -60,7 +61,7 @@ const newOpening = host => ({
   sent: null,         // the fields a save without an answer had sent: they may arrive yet
   // The task changed from outside meanwhile (js/taskmerge.js):
   outside: {},        // the fields typed in and changed there too, with their value there
-  gone: '',           // the list no longer has it: 'gone', or 'changed' as well; 'not sure': another task has its id
+  gone: '',           // the list no longer has it: 'gone', or 'changed' as well
   left: false,        // only read by now, with something typed left to copy
   drawn: '',          // the task as last merged
   answer: null,       // a save's answer that came during a composition, and what was sent
@@ -95,8 +96,8 @@ function adopt(task) {
   });
 }
 
-// What tasks are called has changed (js/tasknames.js): the form goes on under
-// its task's new name. (A draft is found by its space: draftsOf.)
+// Tasks were moved to another space here (js/tasknames.js): the form goes on
+// under its task's new name. (A draft is found by the old one: draftsOf.)
 function renameForm(now) {
   const { task, next } = opened;
   if (next) Object.assign(next, { id: next.id && now(next.id), selected: next.selected.map(now) });
@@ -288,10 +289,13 @@ function bindKeys(el) {
 // opened with (base), so the server's check that nobody changed the text
 // meanwhile still holds. A save of the task drops it.
 const drafts = new Map();
-// The key of the task's drafts, whose name may have been another then.
+// The key of the task's drafts: its name, or the one it had before it was moved
+// here; else that of a task of its id the list doesn't have, as one someone else
+// moved: what was typed is shown rather than kept where nobody finds it.
 function draftsOf(task) {
-  const kept = [...drafts].map(([id, [{ space }]]) => ({ id, space }));
-  return kept[sameTask(kept, task)]?.id;
+  const kept = [...drafts.keys()];
+  return kept.find(id => nameSince(st.tasks, id) === task.id)
+    ?? kept.find(id => bareTaskId(id) === bareTaskId(task.id) && !st.tasks.some(t => t.id === id));
 }
 function fillForm(task, draft) {
   const queue = drafts.get(draft.key);
@@ -409,8 +413,8 @@ async function upToDate(mine) {
 async function changedMeanwhile(mine, again) {
   const why = await reloaded(mine);
   if (opening() !== mine || why === 'signed out') return false;
-  if (why === 'not sure' || !why && sameTask(st.tasks, mine.task) === -1) {
-    mine.gone = why || 'changed';
+  if (!why && !st.tasks.some(t => t.id === mine.task.id)) {
+    mine.gone = 'changed';
     app.syncPanel();
     return false;
   }
@@ -450,13 +454,13 @@ async function sendOpening(mine, again = false) {
   // still in it. Once another dialog opened meanwhile, that one is left
   // alone: what was typed is kept for the task's next opening (drafts), and a
   // notice says so.
-  const draft = { key: mine.key, space: mine.task?.space, typed: app.readFields(), base: mine.data, seen: mine.seen, sent: mine.sent, autoInbox: mine.autoInbox, sharedByEdit: mine.sharedByEdit };
+  const draft = { key: mine.key, typed: app.readFields(), base: mine.data, seen: mine.seen, sent: mine.sent, autoInbox: mine.autoInbox, sharedByEdit: mine.sharedByEdit };
   const refused = () => {
     if (opened === mine) return broughtBack(mine, created);
     if (mine.key === null) return false;   // nowhere to bring it back (not reached: sendTitles makes several)
     drafts.set(draft.key, [...drafts.get(draft.key) || [], draft]);
     // The panel shows the task by now: it is brought back at once.
-    if (id && opened.host.keeps && opened.task && sameTask([opened.task], mine.task) !== -1 && openIn(opened.host, opened.task.id)) return false;
+    if (id && opened.host.keeps && opened.task?.id === mine.task.id && openIn(opened.host, opened.task.id)) return false;
     showNotice(`“${draft.typed.title}” wasn’t saved: what you typed comes back when you open it again.`);
     return false;
   };

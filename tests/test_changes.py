@@ -19,7 +19,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, INBOX, create_task
+from tests.conftest import bare, HOST, INBOX, create_task
 from tests.test_git import git, save
 
 TOKEN = "test-token"
@@ -73,7 +73,7 @@ def test_the_wikis_commits_newest_first_with_what_each_changed(client, wiki_dir)
     assert [who for _, who, _, _ in rows] == [settings.TEST_USER] * 3 + [""]
     sha = git(wiki_dir, "log", "-n1", "--format=%H", "--", "trips/rome.md").strip()
     assert rows[1][3] == [("main/trips/rome", f"/diff/main/trips/rome/{sha}")]
-    assert rows[0][3] == [("Water the beds", f"/tasks?task={task['id']}&view=open")]
+    assert rows[0][3] == [("Water the beds", f"/tasks?task={bare(task['id'])}&view=open")]
     save(client, "main/tasks", "# A page called tasks\n")                 # a page, not the task files
     assert changes(client)[0][3][0][1].startswith("/diff/main/tasks/")
     # A page's link opens what that commit changed on it.
@@ -103,12 +103,12 @@ def test_a_commit_names_the_tasks_it_changed(client, wiki_dir):
     apart()   # past the start's commits in main
     a = create_task(client, title="Water the beds").get_json()
     b = create_task(client, title="Mow").get_json()
-    assert git(wiki_dir, "log", "-n1", "--format=%B", space=OWN).strip() == f"Create task\n\nTask: {b['id']}"
+    assert git(wiki_dir, "log", "-n1", "--format=%B", space=OWN).strip() == f"Create task\n\nTask: {bare(b['id'])}"
     client.put(f"/api/tasks/{a['id']}", json={"title": "Water the [[garden]] beds"}, headers=HOST)
     client.put(f"/api/tasks/{b['id']}", json={"completed": True}, headers=HOST)
     tool(client, "update_task", id=a["id"], comment="Done half of it.")
     rows = changes(client)
-    href = lambda t, view="open": f"/tasks?task={t['id']}&view={view}"
+    href = lambda t, view="open": f"/tasks?task={bare(t['id'])}&view={view}"
     assert [(r[0], r[3]) for r in rows[:5]] == [
         ("Comment on task", [("Water the garden beds", href(a))]),
         ("Complete task", [("Mow", href(b, "closed"))]),

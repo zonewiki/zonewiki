@@ -13,7 +13,7 @@ import time
 import pytest
 
 from tests import layout, settings
-from tests.conftest import HOST, sign_in
+from tests.conftest import bare, HOST, sign_in
 from tests.test_config import until
 from tests.test_group_lists import IDS, USERS, wiki  # noqa: F401
 from tests.test_narrowed import connect
@@ -87,7 +87,7 @@ def test_a_write_is_refused_at_once_while_a_request_is_held(client, wiki, what):
         assert until(lambda: not writes(bob), timeout=SOON), "bob still writes"
         assert time.monotonic() - start < SOON + 1
         if what == "taken off":
-            assert IDS["open"] not in [t["id"] for t in bob.get("/api/tasks", headers=HOST).get_json()]
+            assert IDS["open"] not in [bare(t["id"]) for t in bob.get("/api/tasks", headers=HOST).get_json()]
     finally:
         sock.close()
 

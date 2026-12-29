@@ -16,7 +16,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, append_yes, confirm_of, notes_zip, promote_yes, put_yes, own_tasks_file, space_of, tick_fields, write_page
+from tests.conftest import bare, HOST, append_yes, confirm_of, notes_zip, promote_yes, put_yes, own_tasks_file, space_of, tick_fields, write_page
 
 pytestmark = pytest.mark.skipif(not settings.GIT_ENABLED, reason="git not installed")
 
@@ -1278,7 +1278,7 @@ def all_tasks(wiki):
 def new_task(client, **fields):
     resp = client.post("/api/tasks", json={"title": "A task", **fields}, headers=HOST)
     assert resp.status_code == 201, resp.data
-    return resp.get_json()
+    return {**resp.get_json(), "id": bare(resp.get_json()["id"])}
 
 
 def put_task(client, id, **fields):

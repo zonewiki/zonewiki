@@ -12,7 +12,7 @@ import pytest
 from tests import said as say
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, make_list, write_page
+from tests.conftest import bare, HOST, make_list, write_page
 
 USERS = {name: (f"{name}-pw", f"{name}-token") for name in ("alice", "bob", "carol", "vera")}
 USER_SETTINGS = {"alice": {"groups": "dev"}, "carol": {"groups": "dev"}, "vera": {"role": "viewer"}}
@@ -126,7 +126,7 @@ def test_a_viewers_linked_task_is_a_link_to_the_tasks(alice):
     point = new(alice, title="Is the soil still right? [[garden]]")
     login(alice, "vera")
     item, = linked(view(alice, "main/garden"))
-    assert "data-task" not in item and f'href="/tasks?task={point["id"]}' in item
+    assert "data-task" not in item and f'href="/tasks?task={bare(point["id"])}' in item
 
 
 def test_a_point_is_seen_by_who_sees_its_list_not_the_page(alice):
@@ -157,7 +157,7 @@ def test_read_page_says_what_is_raised_on_the_page(alice):
     assert len(lines) == 2 and "Settled" not in raised
     said = next(l for l in lines if "soil" in l)
     assert said.startswith(f"- [[task:{point['id'][:8]}]]: Is the soil still right? (open, on the section \"Beds\", 1 comment) ")
-    assert f"/tasks?task={point['id']}" in said
+    assert f"/tasks?task={bare(point['id'])}" in said
     assert "(open) " in next(l for l in lines if "Rake" in l)
     # A section read alone still says what is raised on the page.
     text, err = tool(alice, "read_page", slug="main/garden", heading="Paths")

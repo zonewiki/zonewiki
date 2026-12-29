@@ -8,6 +8,7 @@ import { html, putHtml, trusted } from './html.js';
 import { ICONS } from './icons.js';
 import { sendJson } from './util.js';
 import { bareTaskId } from './mdtext.js';
+import { nameSince } from './tasknames.js';
 import { commentStamp, noticeFromResponse, people, shortDate, showNotice } from './taskutil.js';
 import { highlightIn, renderTexts, textsOf } from './tasktexts.js';
 
@@ -223,15 +224,14 @@ function putAway() {
 function syncCommentAdd() { commentAddBtn.tabIndex = commentSurface.getText().trim() ? 0 : -1; }
 commentSurface.onInput(syncCommentAdd);
 
-// A comment of a task (by its name now, or as it was held) written, a new one
+// A comment of a task (by its name, or as it was held) written, a new one
 // without cid, its key: the route answers
 // with the task, which is taken in and drawn. Null
 // when it refused or gave no answer (the network gone), with a notice
 // ("not deleted" for a DELETE). was: what an edit began from (editStart).
 // quiet: undefined, without a notice, where it is refused as changed since.
 async function commentWrite(of, method, text, cid, was = commentAsRead(cid), quiet = false) {
-  const held = typeof of === 'string' ? taskOf(of) || { id: of } : of, taskId = app.nameNow(held);
-  if (!taskId) return null;
+  const taskId = nameSince(st.tasks, typeof of === 'string' ? of : of.id);
   const failed = method === 'DELETE' ? 'Comment not deleted' : 'Comment not saved', mine = app.opening();
   // An edit that got no answer may be written all the same.
   const lost = () => { if (method === 'PUT' && mine) mine.commentSent = text; };
@@ -247,7 +247,6 @@ async function commentWrite(of, method, text, cid, was = commentAsRead(cid), qui
   const updated = await res.json().catch(() => null);
   if (!updated?.id || bareTaskId(updated.id) !== bareTaskId(taskId)) { lost(); showNotice(`${failed}: no answer from Zonewiki`); return null; }
   await renderTexts(textsOf([updated]));
-  if ((await app.wentElsewhere([held], [taskId], [updated])).length) return null;
   const idx = app.takeAnswer(taskId, updated);
   if (idx !== -1) st.tasks[idx] = updated; else if (mine) keepComments(updated);
   if (mine && app.opening() === mine && st.commentsTaskId === updated.id) renderComments(updated);
@@ -271,7 +270,6 @@ async function commentWrite(of, method, text, cid, was = commentAsRead(cid), qui
 // One too long is refused here, before it waits: the server's refusal could
 // come once the dialog is closed, and the text be nowhere.
 let commentWait = null;
-const NOT_SURE = 'another space has a task of this id now, and which one is meant can’t be told';
 async function saveComment(pressed = true) {
   const taskId = st.commentsTaskId;
   if (commentBox.hidden || !taskId) return true;
@@ -351,8 +349,7 @@ async function writeClosed(task, { linked, bare }, { cid, known }) {
   if (!text) return false;
   let now;
   if (cid) {
-    const id = app.nameNow(task);
-    if (!id) return false;
+    const { id } = task;
     let why;
     do {
       if (app.lastOpening().commenting) await commentWait?.done;
@@ -366,7 +363,7 @@ async function writeClosed(task, { linked, bare }, { cid, known }) {
     if (now === text) sayUnlinked();
     if (now === text || why === 'signed out') return false;
     if (!task || now !== undefined && !known.includes(now)) {
-      showNotice(`Comment not saved: ${why === 'not sure' ? NOT_SURE : why ? 'no answer from Zonewiki' : task ? 'it was changed meanwhile' : 'its task is no longer in this list'}.`);
+      showNotice(`Comment not saved: ${why ? 'no answer from Zonewiki' : task ? 'it was changed meanwhile' : 'its task is no longer in this list'}.`);
       return false;
     }
   }
@@ -420,7 +417,7 @@ async function sendComment(taskId, opening, text, again = false) {
     task = loaded.task;
     if (app.opening() !== opening) return null;
     if (!task) {
-      if (why !== 'signed out') showNotice(`Comment not saved: ${why === 'not sure' ? `${NOT_SURE}. Copy what you typed.` : why ? 'no answer from Zonewiki' : 'this task is no longer in this list. Copy what you typed.'}`);
+      if (why !== 'signed out') showNotice(`Comment not saved: ${why ? 'no answer from Zonewiki' : 'this task is no longer in this list. Copy what you typed.'}`);
       return null;
     }
     taskId = task.id;

@@ -6,7 +6,7 @@ import time
 from playwright.sync_api import expect
 
 from tests import layout, settings
-from tests.conftest import own_tasks_file
+from tests.conftest import bare, own_tasks_file
 from tests.e2e.conftest import PHONE, box_of, wait_until
 from tests.e2e.test_layout import horizontal_overflow
 
@@ -102,8 +102,8 @@ def test_a_task_named_and_its_change_undone(page, wiki):
     assert made.ok
     page.goto("/changes")
     row = page.locator(".changes-row").filter(has=page.get_by_role("link", name="Water the beds"))
-    expect(row.get_by_role("link", name="Water the beds")).to_have_attribute("href", f"/tasks?task={made.json()['id']}&view=open")
+    expect(row.get_by_role("link", name="Water the beds")).to_have_attribute("href", f"/tasks?task={bare(made.json()['id'])}&view=open")
     row.get_by_role("button", name="Undo", exact=True).click()
     page.wait_for_url("**/changes?undone=**")
     expect(page.get_by_role("status")).to_contain_text("Undone: the task “Water the beds” deleted again.")
-    assert made.json()["id"] not in own_tasks_file(wiki.root).read_text()
+    assert bare(made.json()["id"]) not in own_tasks_file(wiki.root).read_text()

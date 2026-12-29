@@ -118,8 +118,8 @@ func TestEachTaskRouteTakesTheCopyNamed(t *testing.T) {
 	}
 }
 
-// The lists give both copies by their names, My tasks' order too, also when one
-// is closed, and the reads by a name give that copy. A delete by the bare id is
+// The lists give both copies by their names, also when one is closed, and My
+// tasks' order the id once, and the reads by a name give that copy. A delete by the bare id is
 // refused with both names.
 func TestTheTaskListsNameTheCopies(t *testing.T) {
 	t.Parallel()
@@ -158,7 +158,7 @@ func TestTheTaskListsNameTheCopies(t *testing.T) {
 	if got := ids("/api/tasks?with=order"); got != "garden ~/alice/home " {
 		t.Errorf("open: %q", got)
 	}
-	if order != taskCopyID+"@~/alice/home" && order != taskCopyID+"@garden "+taskCopyID+"@~/alice/home" && order != taskCopyID+"@~/alice/home "+taskCopyID+"@garden" {
+	if order != taskCopyID {
 		t.Errorf("the order of My tasks: %q", order)
 	}
 	for _, w := range []*httptest.ResponseRecorder{taskCopyAsk(wk, "DELETE", "/api/tasks/"+taskCopyID, ""), taskCopyAsk(wk, "POST", "/api/tasks/batch-delete", `{"ids":["`+taskCopyID+`"]}`)} {
@@ -192,8 +192,7 @@ func TestTheTaskListsNameTheCopies(t *testing.T) {
 }
 
 // While a file of a space of alice's can't be read, her tasks in the others are
-// listed, made, changed and deleted as ever, each called by its space too, as
-// that file may have another of its id; a copy named in that space isn't gone.
+// listed, made, changed and deleted as ever; a copy named in that space isn't gone.
 func TestTheTasksGoOnBesideAnUnreadArchive(t *testing.T) {
 	t.Parallel()
 	wk := gardenWiki(t)
@@ -211,7 +210,7 @@ func TestTheTasksGoOnBesideAnUnreadArchive(t *testing.T) {
 	}{
 		{"GET", "?with=order", "", http.StatusOK, `"id":"` + taskCopyID + `@~/alice/home"`},
 		{"POST", "/reorder", `{"mine":true,"moves":[{"id":"` + second + `","after":null,"before":null}]}`, http.StatusNoContent, ""},
-		{"GET", "?with=order", "", http.StatusOK, `"order":["` + second + `@~/alice/home"`},
+		{"GET", "?with=order", "", http.StatusOK, `"order":["` + second + `"`},
 		{"GET", "/closed?limit=5", "", http.StatusOK, `"total":0`},
 		{"PUT", "/" + taskCopyID, `{"title":"New"}`, http.StatusOK, `"id":"` + taskCopyID + `@~/alice/home"`},
 		{"PUT", "/" + url.PathEscape(taskCopyID+"@~/alice/home"), `{"title":"Newer"}`, http.StatusOK, `"title":"Newer"`},

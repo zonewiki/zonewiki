@@ -33,7 +33,7 @@ import pytest
 from tests import said as say
 from tests import layout, settings, test_group_pages, test_main_space, test_privacy
 from tests.asked import AskedWiki, ask_all, check_asked
-from tests.conftest import HOST, make_space_repo, move_yes, notes_zip, put_yes, tick_fields
+from tests.conftest import bare, HOST, make_space_repo, move_yes, notes_zip, put_yes, tick_fields
 from tests.test_config import until
 from tests.test_roles import DEFAULT_TABS, TABS, TAB_BODIES
 from tests.test_privacy import (COMMENT_ID, DIARY, DONE_ID, HER_TASKS, INBOX_ID, NOTE, OLD_ID, QUERY, SECRET, SNEAK,
@@ -1275,7 +1275,7 @@ def test_the_space_is_its_readers_to_read(client, git_wiki_dir, monkeypatch):
         assert client.get(f"/history/{G.DIARY}", headers=HOST).status_code == 200, who
         assert G.DIARY in client.get("/changes", headers=HOST).data.decode(), who
         assert G.DIARY in client.get("/api/search", query_string={"q": G.SECRET}, headers=HOST).data.decode(), who
-        assert any(t["id"] == READER_PLACE.task for t in client.get("/api/tasks?list=dev/beds", headers=HOST).get_json()), who
+        assert any(bare(t["id"]) == READER_PLACE.task for t in client.get("/api/tasks?list=dev/beds", headers=HOST).get_json()), who
         assert "rita:reads" in client.get("/spaces", headers=HOST).data.decode(), who
         assert G.SECRET in ask(client, READER_PLACE, who, "read_page", slug=G.DIARY), who
     sign_in(client, READER_PLACE, "rita")
@@ -2178,7 +2178,7 @@ def test_a_private_spaces_task_exports_with_its_address_and_imports_only_into_th
         task = {**exported["tasks"][0], "id": id, "list": list}
         resp = client.post("/api/tasks/import", json={"file": {**exported, "tasks": [task]}}, headers=HOST)
         assert resp.status_code == 200 and resp.get_json()["added"] == 1, resp.data
-        (got,) = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == id]
+        (got,) = [t for t in client.get("/api/tasks", headers=HOST).get_json() if bare(t["id"]) == id]
         return got.get("list") or "", got["private"]
 
     def an_id(n):
@@ -2226,7 +2226,7 @@ def test_a_move_between_her_own_list_and_her_journals_is_moved_back(client, jour
     # The question names the private space by its title, as its other questions do.
     assert asked.status_code == 409 and asked.get_json()["error"].startswith(
         "“Her own errand” moves to Journal, and the same people see it there"), asked.data
-    for id, there, back in ((mine, "private/journal/todo", "private/errands"), (JOURNAL_LIST_TASK, "private/errands", "private/journal/todo")):
+    for id, there, back in ((bare(mine), "private/journal/todo", "private/errands"), (JOURNAL_LIST_TASK, "private/errands", "private/journal/todo")):
         moved = put_yes(client, id, {"list": there})   # asked first, as a move to another space is
         assert moved.status_code == 200 and moved.get_json()["list"] == there, moved.data
         # The move's commits, one in each space's repository (a version is its repository's).
@@ -2235,11 +2235,11 @@ def test_a_move_between_her_own_list_and_her_journals_is_moved_back(client, jour
 
         assert resp.status_code == 303 and "undone=" not in resp.headers["Location"]
         assert "moved or changed tasks: move or change them back instead." in client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-        list_of = lambda: [t["list"] for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == id]
+        list_of = lambda: [t["list"] for t in client.get("/api/tasks", headers=HOST).get_json() if bare(t["id"]) == id]
         assert list_of() == [there]
         assert put_yes(client, id, {"list": back}).status_code == 200 and list_of() == [back]
     assert JOURNAL_LIST_TASK in (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").read_text()
-    assert mine not in (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").read_text()
+    assert bare(mine) not in (wiki / JOURNAL / "_tasks/lists/todo/tasks.json").read_text()
 
 
 @pytest.mark.parametrize("who", ["bob", "carol"])

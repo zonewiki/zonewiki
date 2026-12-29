@@ -35,10 +35,9 @@ type (
 )
 
 // APITask: a task as the API and the browser get it: as in its file but
-// for "id", which is <id>@<space> where who is answered sees that id in two
-// places (Named), "list", its list's address (ListRef: private/<name> for its user's
-// own list, <space>/<name> for a space's), "private" (whether it is its
-// user's own), "space", the key of the space its texts' links resolve
+// for "id", which is <id>@<space> for the browser (Full), "list", its list's
+// address (ListRef: private/<name> for its user's own list, <space>/<name>
+// for a space's), "private" (whether it is its user's own), "space", the key of the space its texts' links resolve
 // from (place.OwnerSpace: "dev", "main", "~/u/home"), for every task that
 // has one: what a snapshot of it carries back (placeSnapshot); and "news",
 // what it has for the one who is answered (NewsAll), where there is any.
@@ -52,13 +51,15 @@ type APITask struct {
 	tk     *Tasks           // the wiki's it is of, whose settings and looks its JSON depends on
 	reader access.Asker     // whose news it says; no name: nobody's
 	undone tasklogic.Undone // what the write that is answered changed of it
-	names  TaskNames        // what the tasks are called to who is answered; none: by their ids
+	full   bool             // called <id>@<space> (Full), else by its id
 }
 
 func (a APITask) MarshalJSON() ([]byte, error) {
 	// In its history who looked at it (historyWithSeen).
 	t := *a.task
-	t.ID = a.names.Of(a.task)
+	if a.full {
+		t.ID = place.TaskRefText(t.ID, t.Owner)
+	}
 	if t.List != "" {
 		t.List = tasksyntax.ListRef(t.Owner, t.List)
 	}
@@ -116,9 +117,10 @@ func (a APITask) Written(undos tasklogic.Undos) APITask {
 	return a
 }
 
-// Named: a called as names has it.
-func (a APITask) Named(names TaskNames) APITask {
-	a.names = names
+// Full: a called by its id and its space (place.TaskRefText), which "space"
+// says too, so a name is that copy's alone and changes only with its space.
+func (a APITask) Full() APITask {
+	a.full = true
 	return a
 }
 

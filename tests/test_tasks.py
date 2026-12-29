@@ -11,7 +11,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import (bring_in, create_task, git_setup, own_tasks_file, list_page, make_list, make_space_repo, preview,
+from tests.conftest import (bare, bring_in, create_task, git_setup, own_tasks_file, list_page, make_list, make_space_repo, preview,
                              tabs_of_labels, tick_fields, write_page)
 
 
@@ -139,7 +139,7 @@ class TestUndoRecurring:
                            rec_type="weekly").get_json()
         client.put(f"/api/tasks/{task['id']}", json={"completed": True})
         nxt = next(t for t in client.get("/api/tasks").get_json()
-                   if t["spawned_from"] == task["id"])
+                   if t["spawned_from"] == bare(task["id"]))
         client.post(f"/api/tasks/{nxt['id']}/comments", json={"text": "called Bob"})
         client.put(f"/api/tasks/{task['id']}", json={"completed": False})
         ids = {t["id"] for t in client.get("/api/tasks").get_json()}
@@ -155,10 +155,10 @@ class TestUndoRecurring:
         series is on its last day of the month again."""
         def next_after(task_id):
             client.put(f"/api/tasks/{task_id}", json={"completed": True})
-            return next(t for t in client.get("/api/tasks").get_json() if t["spawned_from"] == task_id)
+            return next(t for t in client.get("/api/tasks").get_json() if t["spawned_from"] == bare(task_id))
         task = create_task(client, title="Rent", start_date="2099-01-31",
                            rec_type="monthly", rec_interval=1).get_json()
-        spawned = next_after(task["id"])
+        spawned = next_after(bare(task["id"]))
         for fields in ({"start_date": "2099-03-10"},
                        {"start_date": "2099-02-28", "recurrence": spawned["recurrence"]}):
             resp = client.post("/api/tasks/batch-update", json={"tasks": [{"id": spawned["id"], **fields}]})
@@ -800,14 +800,14 @@ class TestImportedFields:
         stamp = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$")
         uuid = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
         assert "<" not in json.dumps(back)
-        assert uuid.match(opened["id"]) and stamp.match(opened["created_at"])
+        assert uuid.match(bare(opened["id"])) and stamp.match(opened["created_at"])
         assert opened["spawned_from"] is None
         assert "by" not in opened["history"][0] and "by" not in opened["comments"][0]
         assert re.match(r"^[0-9a-f]{8}$", opened["comments"][0]["id"])
-        assert uuid.match(done["id"]) and stamp.match(done["closed_at"])
+        assert uuid.match(bare(done["id"])) and stamp.match(done["closed_at"])
         assert client.get("/api/tasks/closed").get_json()[0]["id"] == done["id"]
         # What a file written by hand may hold stays, but for an id that is no UUID.
-        assert uuid.match(by_hand["id"]) and by_hand["created_at"] == "2025-03-04"
+        assert uuid.match(bare(by_hand["id"])) and by_hand["created_at"] == "2025-03-04"
         assert by_hand["comments"][0]["id"] == "c1" and by_hand["comments"][0]["by"] == settings.TEST_USER
 
     def test_a_fractional_sort_order_stays(self, client):
@@ -867,7 +867,7 @@ class TestSkipOccurrence:
         assert resp.get_json()["wont_do"] is True
         active = client.get("/api/tasks").get_json()
         assert len(active) == 1
-        assert active[0]["spawned_from"] == task["id"]
+        assert active[0]["spawned_from"] == bare(task["id"])
         assert active[0]["due_date"] == _future(3)
         completed = client.get("/api/tasks/closed").get_json()
         assert completed[0]["id"] == task["id"]
@@ -1099,9 +1099,9 @@ class TestClosedByYear:
 
     def test_completed_by_year(self, client, wiki_dir):
         year = self._seed(wiki_dir)
-        assert [t["id"] for t in client.get("/api/tasks/closed").get_json()] == ["new"]
+        assert [bare(t["id"]) for t in client.get("/api/tasks/closed").get_json()] == ["new"]
         got = client.get(f"/api/tasks/closed?year={year-1}").get_json()
-        assert [t["id"] for t in got] == ["old"]
+        assert [bare(t["id"]) for t in got] == ["old"]
         assert client.get("/api/tasks/closed?year=abc").status_code == 400
 
     def test_completed_view_and_count_leave_out_unarchived_old_tasks(self, client, wiki_dir):
@@ -1112,9 +1112,9 @@ class TestClosedByYear:
             {"id": "old", "title": "Old", "closed_at": f"{year-1}-12-31T10:00:00"},
             {"id": "new", "title": "New", "closed_at": f"{year}-01-01T10:00:00"},
         ]), encoding="utf-8")
-        assert [t["id"] for t in client.get("/api/tasks/closed").get_json()] == ["new"]
+        assert [bare(t["id"]) for t in client.get("/api/tasks/closed").get_json()] == ["new"]
         assert client.get("/api/tasks/closed-count").get_json()["count"] == 1
-        assert [t["id"] for t in client.get(f"/api/tasks/closed?year={year-1}").get_json()] == ["old"]
+        assert [bare(t["id"]) for t in client.get(f"/api/tasks/closed?year={year-1}").get_json()] == ["old"]
         assert client.get("/api/tasks/closed-years").get_json()["years"] == [str(year), str(year-1)]
 
     def test_completed_years_per_list(self, client, wiki_dir):
@@ -1145,7 +1145,7 @@ class TestClosedByYear:
         assert closed_files(wiki_dir) == {"closed.json": ["new"]}
         assert client.get("/api/tasks/closed-years").get_json()["years"] == [str(year)]
         assert client.get(f"/api/tasks/closed?year={year-1}").get_json() == []
-        assert [t["id"] for t in client.get("/api/tasks").get_json()] == ["old"]
+        assert [bare(t["id"]) for t in client.get("/api/tasks").get_json()] == ["old"]
         # Completed again now, it belongs to this month.
         client.put("/api/tasks/old", json={"completed": True})
         assert closed_files(wiki_dir) == {"closed.json": ["new", "old"]}
@@ -1155,7 +1155,7 @@ class TestClosedByYear:
         tagged = client.post("/api/tasks/batch-tag", json={"ids": ["old"], "add": ["x"]}).get_json()
         assert tagged[0]["tags"] == ["x"]
         done = client.post("/api/tasks/batch-complete", json={"ids": ["old"], "completed": False}).get_json()
-        assert [t["id"] for t in done] == ["old"] and done[0]["tags"] == ["x"] and done[0]["closed_at"] is None
+        assert [bare(t["id"]) for t in done] == ["old"] and done[0]["tags"] == ["x"] and done[0]["closed_at"] is None
         assert not own_tasks_file(wiki_dir, f"closed-{year-1}-05.json").exists()
         assert closed_files(wiki_dir) == {"closed.json": ["new"]}
 
@@ -1236,7 +1236,7 @@ class TestClosedByMonth:
         return year
 
     def _by_year(self, client, year):
-        ids = lambda q: sorted(t["id"] for t in client.get("/api/tasks/closed" + q).get_json())  # noqa: E731
+        ids = lambda q: sorted(bare(t["id"]) for t in client.get("/api/tasks/closed" + q).get_json())  # noqa: E731
         return {"": ids(""), year: ids(f"?year={year}"), year - 1: ids(f"?year={year-1}"), year - 2: ids(f"?year={year-2}"),
                 year - 3: ids(f"?year={year-3}"), "years": client.get("/api/tasks/closed-years").get_json()["years"]}
 
@@ -1256,13 +1256,13 @@ class TestClosedByMonth:
         assert {p.name: p.read_bytes() for p in own_tasks_file(wiki_dir).parent.glob("closed*.json")} == before
         # The first write does (here: of an open task, by the reorder that
         # writes open and closed); the views are what they were.
-        done = create_task(client, title="Just done").get_json()["id"]
+        done = bare(create_task(client, title="Just done").get_json()["id"])
         assert client.put(f"/api/tasks/{done}", json={"completed": True}).status_code == 200
         assert closed_files(wiki_dir) == self._filed(year, done)
         want[""] = want[year] = sorted(["now", "undated", done])
         assert self._by_year(client, year) == want
         assert client.get("/api/tasks/closed-count").get_json() == {"count": 3}
-        closed_at = next(t for t in client.get("/api/tasks/closed").get_json() if t["id"] == done)["closed_at"]
+        closed_at = next(t for t in client.get("/api/tasks/closed").get_json() if bare(t["id"]) == done)["closed_at"]
         assert closed_at.startswith(f"{date.today():%Y-%m}")
 
     def test_a_task_closed_in_another_month_is_changed_like_any(self, client, wiki_dir):
@@ -1277,7 +1277,7 @@ class TestClosedByMonth:
         assert file(f"closed-{year-2}-03.json")["y2-mar"]["closed_at"] == f"{year-2}-03-10T10:00:00"
         # Tags on tasks of four files at once.
         tagged = client.post("/api/tasks/batch-tag", json={"ids": ["y2-nov", "y1-may", "y1-dec", "now"], "add": ["x"]}).get_json()
-        assert sorted(t["id"] for t in tagged) == ["now", "y1-dec", "y1-may", "y2-nov"] and all(t["tags"] == ["x"] for t in tagged)
+        assert sorted(bare(t["id"]) for t in tagged) == ["now", "y1-dec", "y1-may", "y2-nov"] and all(t["tags"] == ["x"] for t in tagged)
         assert closed_files(wiki_dir) == self._filed(year)
         assert file(f"closed-{year-2}-11.json")["y2-nov"]["tags"] == ["x"] and file("closed.json")["now"]["tags"] == ["x"]
         assert file(f"closed-{year-2}-03.json")["y2-mar"]["tags"] == []
@@ -1287,9 +1287,9 @@ class TestClosedByMonth:
         # Reopened: a month's last task takes its file along.
         assert client.put("/api/tasks/y2-nov", json={"completed": False}).status_code == 200
         reopened = client.post("/api/tasks/batch-complete", json={"ids": ["y1-dec", "y1-may"], "completed": False}).get_json()
-        assert sorted(t["id"] for t in reopened) == ["y1-dec", "y1-may"]
+        assert sorted(bare(t["id"]) for t in reopened) == ["y1-dec", "y1-may"]
         assert closed_files(wiki_dir) == {f"closed-{year-2}-03.json": ["y2-mar"], "closed.json": ["now", "undated"]}
-        assert sorted(t["id"] for t in client.get("/api/tasks").get_json()) == ["y1-dec", "y1-may", "y2-nov"]
+        assert sorted(bare(t["id"]) for t in client.get("/api/tasks").get_json()) == ["y1-dec", "y1-may", "y2-nov"]
         assert client.get("/api/tasks/closed-years").get_json()["years"] == [str(year), str(year - 2)]
         assert client.get(f"/api/tasks/closed?year={year-1}").get_json() == []
         # Closed again, they are this month's, with what they carried.
@@ -1311,10 +1311,10 @@ class TestClosedByMonth:
         for path in own_tasks_file(wiki_dir).parent.glob("closed*.json"):
             path.write_text(json.dumps([{**t, "id": uid[t["id"]]} for t in json.loads(path.read_text())]), encoding="utf-8")
         filed = {name: sorted(uid[i] for i in ids) for name, ids in self._filed(year).items()}
-        open_id = create_task(client, title="Open").get_json()["id"]
+        open_id = bare(create_task(client, title="Open").get_json()["id"])
         everything = sorted([*uid.values(), open_id])
         file = client.get("/api/tasks/export").get_json()
-        assert sorted(t["id"] for t in file["tasks"]) == everything
+        assert sorted(bare(t["id"]) for t in file["tasks"]) == everything
         closed_at = {t["id"]: t["closed_at"] for t in file["tasks"]}
         assert closed_at[uid["y2-mar"]] == f"{year-2}-03-10T10:00:00" and closed_at[uid["y1-dec"]] == f"{year-1}-12-31T23:59:59"
         # An export wrote nothing: what waits to be filed still waits.
@@ -1382,7 +1382,7 @@ class TestClosedByMonth:
             {"id": "y1-may", "title": "May, by hand", "closed_at": f"{year-1}-05-01T10:00:00"},
             {"id": "y1-may2", "title": "Added by hand", "closed_at": f"{year-1}-05-02T10:00:00"}])
         own_tasks_file(wiki_dir, f"closed-{year-2}-03.json").unlink()
-        got = {t["id"]: t["title"] for t in client.get(f"/api/tasks/closed?year={year-1}").get_json()}
+        got = {bare(t["id"]): t["title"] for t in client.get(f"/api/tasks/closed?year={year-1}").get_json()}
         assert got == {"y1-dec": "New Year's Eve", "y1-may": "May, by hand", "y1-may2": "Added by hand"}
         assert client.put("/api/tasks/y1-may2", json={"tags": ["seen"]}).status_code == 200
         assert client.put("/api/tasks/y2-mar", json={"title": "Gone"}).status_code == 404
@@ -1571,12 +1571,12 @@ class TestLists:
 
     def test_search_links_to_list(self, client, shop):
         tid = create_task(client, title="Buy oat milk", list="groceries").get_json()["id"]
-        hit = next(r for r in client.get("/api/search?q=oat").get_json() if r.get("task_id") == tid)
-        assert hit["href"] == f"/tasks?task={tid}&view=open&list=groceries"
+        hit = next(r for r in client.get("/api/search?q=oat").get_json() if r.get("task_id") == bare(tid))
+        assert hit["href"] == f"/tasks?task={bare(tid)}&view=open&list=groceries"
         assert hit["meta"].startswith("Tasks › groceries")
         # The list's name finds its tasks; as a tag it finds none (a list is no tag).
-        assert tid in [r.get("task_id") for r in client.get("/api/search?q=groceries").get_json()]
-        assert tid not in [r.get("task_id") for r in client.get("/api/search?q=%23groceries").get_json()]
+        assert bare(tid) in [r.get("task_id") for r in client.get("/api/search?q=groceries").get_json()]
+        assert bare(tid) not in [r.get("task_id") for r in client.get("/api/search?q=%23groceries").get_json()]
 
     def test_a_list_outlives_the_page_that_showed_it(self, client, wiki_dir, shop):
         """A list is no page's: editing its embed away changes nothing of it.
@@ -1584,11 +1584,11 @@ class TestLists:
         tid = create_task(client, title="Buy oat milk", list="groceries").get_json()["id"]
         (wiki_dir / layout.MAIN / "shop.md").write_text("# Shop\n\nNothing.\n", encoding="utf-8")
         os.utime(wiki_dir / layout.MAIN / "shop.md", (1, 1))   # a new mtime even within the same tick
-        hit = lambda: next(r for r in client.get("/api/search?q=oat").get_json() if r.get("task_id") == tid)  # noqa: E731
-        assert hit()["href"] == f"/tasks?task={tid}&view=open&list=groceries"
+        hit = lambda: next(r for r in client.get("/api/search?q=oat").get_json() if r.get("task_id") == bare(tid))  # noqa: E731
+        assert hit()["href"] == f"/tasks?task={bare(tid)}&view=open&list=groceries"
         assert client.post("/tasks/delete-list", data={"list": "groceries", "to": ""}).headers["Location"] == "/tasks"
         # With users a shared task is always in a list: they go to the place's general.
-        assert hit()["href"] == f"/tasks?task={tid}&view=open&list=general"
+        assert hit()["href"] == f"/tasks?task={bare(tid)}&view=open&list=general"
         assert next(t for t in client.get("/api/tasks").get_json() if t["id"] == tid)["list"] == "general"
 
 
@@ -1979,7 +1979,7 @@ class TestComments:
         client.post(self._url(tid), json={"text": "first round"})
         client.put(f"/api/tasks/{tid}", json={"completed": True})
         nxt = client.get("/api/tasks").get_json()[0]
-        assert nxt["id"] != tid and nxt["spawned_from"] == tid
+        assert bare(nxt["id"]) != bare(tid) and nxt["spawned_from"] == bare(tid)
         assert nxt["comments"] == []
         assert [c["text"] for c in client.get("/api/tasks/closed").get_json()[0]["comments"]] == ["first round"]
 
@@ -1994,7 +1994,7 @@ class TestComments:
         tid = create_task(client, title="Plan on-call").get_json()["id"]
         client.post(self._url(tid), json={"text": "asked alex about headcount"})
         results = client.get("/api/search?q=headcount", headers={"Host": "localhost:5000"}).get_json()
-        assert [r.get("task_id") for r in results] == [tid]
+        assert [r.get("task_id") for r in results] == [bare(tid)]
 
 
 # ---------- Notes rendered as pages, checkboxes in them ----------
@@ -2082,7 +2082,7 @@ class TestNotes:
 
     def test_toggle_check_by_the_keys_render_notes_gives(self, client):
         # A [[task:…]] chip's own checkbox is none of the notes'.
-        chip = create_task(client, title="Chip").get_json()["id"]
+        chip = bare(create_task(client, title="Chip").get_json()["id"])
         text = f"[[task:{chip}]]\n\n- [ ] see [[task:{chip}]]\n- [ ] milk\n- [ ] milk"
         tid = create_task(client, title="Shop", description=text).get_json()["id"]
         got = client.post("/api/render-notes", json={"notes": [text, "none"], "note_tasks": [tid, tid]}).get_json()
@@ -2158,7 +2158,7 @@ class TestMyTasksOrder:
     tasks): ranking there writes no task, so a list's order stays."""
 
     def _ids(self, client, *titles):
-        by = {t["title"]: t["id"] for t in client.get("/api/tasks").get_json()}
+        by = {t["title"]: bare(t["id"]) for t in client.get("/api/tasks").get_json()}
         return [by[t] for t in titles]
 
     def test_it_starts_from_the_lists_order_and_is_then_its_own(self, client):
@@ -2189,7 +2189,7 @@ class TestMyTasksOrder:
         assert client.put(f"/api/tasks/{b}", json={"completed": True}).status_code == 200
         moves = [{"id": i, "after": None, "before": None} for i in (b, "no-such-task", a, a)]
         assert client.post("/api/tasks/reorder", json={"mine": True, "moves": moves}).status_code == 204
-        assert client.get("/api/tasks?with=order").get_json()["order"] == [a]
+        assert client.get("/api/tasks?with=order").get_json()["order"] == [bare(a)]
         assert client.put(f"/api/tasks/{a}", json={"completed": True}).status_code == 200
         assert client.get("/api/tasks?with=order").get_json()["order"] == []
         # Reopened, it is new to My tasks' order again: without a place.

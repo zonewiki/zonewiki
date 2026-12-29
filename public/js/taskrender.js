@@ -455,7 +455,7 @@ function wireListHandlers(was) {
       const task = st.tasks.find(t => t.id === id);
       if (!task) return;
       openDatePicker(task[field] || '', d => {
-        if (field === 'start_date') app.startOn([app.nameNow(task)], d);
+        if (field === 'start_date') app.startOn([id], d);
         else app.updateTask(task, { [field]: d });
       }, el, todayStr());
     });

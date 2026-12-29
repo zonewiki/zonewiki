@@ -113,7 +113,7 @@ func TestUnassignedTasksAreUnderTheUsersOwnInMyOrder(t *testing.T) {
 		if got := cn.MineOrder(alice); !slices.Equal(got, ids(c.shown)) {
 			t.Errorf("%s %s: My order %q, want %q", c.move, c.at, got, ids(c.shown))
 		}
-		if got := cn.MinePlacesNamed(alice, cn.TaskNames(alice)); !slices.Equal(got, ids(c.given)) || (got == nil) != (c.given == nil) {
+		if got := cn.MinePlaces(alice); !slices.Equal(got, ids(c.given)) || (got == nil) != (c.given == nil) {
 			t.Errorf("%s %s: the browser is given %q, want %q", c.move, c.at, got, ids(c.given))
 		}
 	}

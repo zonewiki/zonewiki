@@ -7,7 +7,6 @@ import { renderFigures } from './figures.js';
 import { html, putHtml, trusted } from './html.js';
 import { highlightIn, plainHtml, renderedHtml, renderTexts, textKey, textOf } from './tasktexts.js';
 import { taskTextPage } from './completion.js';
-import { spaceName } from './tasknames.js';
 import { showNotice } from './taskutil.js';
 import { sendJson } from './util.js';
 
@@ -62,12 +61,10 @@ function drawNotes(rendered) {
 // The text as the server renders it: { html, marks (where its boxes are in the
 // text) }, null when it refused.
 async function renderNotes(text) {
-  // From the edited task's space (its name with its space where that is known,
-  // as another space may have the id too), or the space of the list it is going
-  // to (a new task's, one whose list was changed: listGoing).
-  const id = savedTask(), { task } = app.lastOpening();
+  // From the edited task's space, or the space of the list it is going to (a
+  // new task's, one whose list was changed: listGoing).
   const res = await sendJson('/api/render-notes', { notes: [text],
-    note_tasks: [id && task?.space ? spaceName(task) : id], note_lists: [app.listGoing?.() ?? null] });
+    note_tasks: [savedTask()], note_lists: [app.listGoing?.() ?? null] });
   const got = res.ok ? await res.json() : null;
   return got && { html: got.notes[0], marks: got.marks?.[0] || [] };
 }
@@ -223,17 +220,10 @@ const uuid4 = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-1000000000
 const savedTask = () => document.getElementById('task-edit-id' + app.sfx).value;
 const newTaskId = () => app.lastOpening().newTaskId ||= uuid4();
 const withId = data => ({ ...data, id: newTaskId() });
-// The task that uploads begun now are for, by its name. A new task: its id. A
-// saved one: with its space as the form shows it now, so that a page which
-// doesn't know of another space's task of the id names its own all the same, and
-// a file isn't sent after a task that moves meanwhile, whose new space may be a
-// wider one (the server refuses it). null, and said so, where its space isn't
-// known and it can't be told which one is meant (nameNow).
-function uploadTask() {
-  if (!savedTask()) return newTaskId();
-  const { task } = app.lastOpening();
-  return task.space ? spaceName(task) : app.nameNow(task);
-}
+// The task that uploads begun now are for, by its name: a file isn't sent after a
+// task that moves meanwhile, whose new space may be a wider one (the server
+// refuses it). A new task: its id.
+const uploadTask = () => savedTask() || newTaskId();
 // What an upload into one of the form's fields goes by: the task it is for and
 // the opening it began in (js/mdedit.js).
 const formUploads = {

@@ -18,7 +18,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, tick_fields, write_page
+from tests.conftest import bare, HOST, tick_fields, write_page
 from tests.semantic import make_index
 
 REPO = Path(__file__).resolve().parent.parent
@@ -424,7 +424,7 @@ def test_signed_in_nothing_changes(client, wiki, mode):
     assert "tasks-app" in page and 'data-visitor' not in page and 'data-module="tasks"' in page and "top-signin" not in page
     assert SECRET in text(client.get(f"/page/{layout.own("alice", "diary")}", headers=HOST))
     tasks = client.get("/api/tasks", headers=HOST).get_json()
-    assert {t["id"] for t in tasks} == {TASK_ID, MINE_ID}
+    assert {bare(t["id"]) for t in tasks} == {TASK_ID, MINE_ID}
     assert client.post("/rename/main/garden", data={"new_name": "main/yard"}, headers=HOST).status_code == 302
     assert (wiki / "main/yard.md").exists()
     assert git(wiki / layout.MAIN, "log", "-1", "--format=%an", "--", "yard.md") == "alice"   # her diary's link: Zonewiki's, after

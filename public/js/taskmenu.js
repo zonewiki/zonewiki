@@ -2,6 +2,7 @@
 // card's ⋯ menu (every card action in one place, by tap too), a Plan
 // header's menu of its due tasks, and the subtasks and deadline dialogs.
 // What it uses of the app comes in app (its state in app.st).
+import { bareTaskId } from './mdtext.js';
 import { sendWrite } from './pagewrite.js';
 import { copyText, openMenu, sendJson } from './util.js';
 import { openDatePicker } from './datepicker.js';
@@ -159,8 +160,7 @@ function showMenu(title, items, run, anchor, at) {
 }
 
 function runTaskAction(task, action, anchor) {
-  const id = app.nameNow(task);   // (the menu may have stood open; a picker asks once more)
-  if (!id) return;
+  const { id } = task;
   switch (action) {
     case 'edit':     app.openEditModal(id); break;
     case 'tell':     app.openEditModal(id, { tell: true }); break;
@@ -168,7 +168,7 @@ function runTaskAction(task, action, anchor) {
     case 'tomorrow': app.startOn([id], dateOffset(1)); break;
     case 'unplan':   app.startOn([id], null); break;
     case 'pick':
-      openDatePicker(task.start_date || '', d => d !== undefined && app.startOn([app.nameNow(task)], d), anchor, todayStr());
+      openDatePicker(task.start_date || '', d => d !== undefined && app.startOn([id], d), anchor, todayStr());
       break;
     case 'due':
       // The picker the card's ⏰ opens, which shows on a card without a due date only under the pointer.
@@ -180,7 +180,7 @@ function runTaskAction(task, action, anchor) {
       const now = task.importance || 'normal';
       showMenu('Importance', [['high', 'High'], ['normal', 'Normal'], ['low', 'Low']]
         .map(([level, label]) => [level, label + (level === now ? ' ✓' : '')]),
-      level => app.setImportance([app.nameNow(task)], level), anchor);
+      level => app.setImportance([id], level), anchor);
       break;
     }
     case 'list':     app.openBulkListModal([id]); break;
@@ -209,7 +209,10 @@ function runTaskAction(task, action, anchor) {
 // one on Open, a done one on Closed (its archive's year when earlier),
 // in its list when it has one.
 function taskHref(task) {
-  const params = new URLSearchParams({ task: task.id, view: task.closed_at ? 'closed' : 'open' });
+  // By the bare id, which says nothing of a space to who gets the link; by the
+  // name where the list has two of it.
+  const bare = bareTaskId(task.id), two = st.tasks.some(t => t.id !== task.id && bareTaskId(t.id) === bare);
+  const params = new URLSearchParams({ task: two ? task.id : bare, view: task.closed_at ? 'closed' : 'open' });
   const list = app.taskList(task);
   if (list) params.set('list', list);
   if (task.closed_at && st.closedYear) params.set('year', st.closedYear);

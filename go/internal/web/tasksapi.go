@@ -244,25 +244,19 @@ func (sv *Server) tasksRoutes(mux *http.ServeMux) {
 // apiTask and apiTasks: tasks as every route answers them to who asks, with
 // their news for them (tasks.APITask), in sharing mode with none
 // (newsReader).
-// Each is called as it is to who asks (tasks.TaskNames), told after the tasks
-// were read or written.
+// Each is called by its full name (tasks.APITask.Full).
 func (sv *Server) apiTask(r *http.Request, t *access.Task) tasks.APITask {
-	return sv.wk.Tasks.APITaskFor(newsReader(userOf(r), sharingOn(r)), t).Named(sv.wk.Tasks.TaskNames(userOf(r)))
+	return sv.wk.Tasks.APITaskFor(newsReader(userOf(r), sharingOn(r)), t).Full()
 }
 
 func (sv *Server) apiTasks(r *http.Request, ts []*access.Task) []tasks.APITask {
-	return sv.apiTasksNamed(r, sv.wk.Tasks.TaskNames(userOf(r)), ts)
+	return fullTasks(sv.wk.Tasks.APITasks(newsReader(userOf(r), sharingOn(r)), ts))
 }
 
-// apiTasksNamed: apiTasks by names, where more of the answer goes by them.
-func (sv *Server) apiTasksNamed(r *http.Request, names tasks.TaskNames, ts []*access.Task) []tasks.APITask {
-	return namedTasks(names, sv.wk.Tasks.APITasks(newsReader(userOf(r), sharingOn(r)), ts))
-}
-
-// namedTasks: tasks, each called as names has it.
-func namedTasks(names tasks.TaskNames, out []tasks.APITask) []tasks.APITask {
+// fullTasks: tasks, each called by its full name.
+func fullTasks(out []tasks.APITask) []tasks.APITask {
 	for i := range out {
-		out[i] = out[i].Named(names)
+		out[i] = out[i].Full()
 	}
 	return out
 }
@@ -344,8 +338,7 @@ func (sv *Server) apiListTasks(w http.ResponseWriter, r *http.Request) error {
 	// ?with=order: {tasks, order}, with what the user ranked in My tasks
 	// (MinePlaces; null: nothing), by which that view sorts.
 	if r.URL.Query().Get("with") == "order" {
-		names := sv.wk.Tasks.TaskNames(user)
-		writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.apiTasksNamed(r, names, tasks), "order": sv.wk.Tasks.MinePlacesNamed(user, names)})
+		writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.apiTasks(r, tasks), "order": sv.wk.Tasks.MinePlaces(user)})
 		return nil
 	}
 	writeJSON(w, http.StatusOK, sv.apiTasks(r, tasks))

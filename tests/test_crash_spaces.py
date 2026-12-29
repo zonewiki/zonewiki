@@ -120,7 +120,7 @@ def serving(there, user, shown=None, reads=None):
         if what in ("folder", "history", "revision", "page-preview"):
             return (200, "") if may(space_of(rest)) else (404, "")
         if path == "/api/tasks":
-            return 200, json.dumps([{"id": task} for (kind, task), values in there.items() if kind == "task" and any(may(spaces.task_space(v)) for v in values)])
+            return 200, json.dumps([{"id": f"{task}@{spaces.task_space(v)}"} for (kind, task), values in there.items() if kind == "task" for v in values if may(spaces.task_space(v))])
         return 200, "[]"
     return get
 
@@ -166,7 +166,7 @@ def test_a_secret_shown_in_a_view_is_found(path):
     leak = json.dumps([{"id": "x", "title": "zqt-1-7."}])
     assert reads_wrong(taking_bob_out(), 4, "bob", wiki(WITHOUT_BOB), shown={path: leak}) == [
         "a removed member reads again: a text is shown", *["a task by another name"] * (path == "/api/tasks")]
-    assert reads_wrong(taking_bob_out(), 4, "carol", wiki(WITHOUT_BOB), shown={path: json.dumps([{"id": "t", "title": "zqt-1-7."}])}) == []
+    assert reads_wrong(taking_bob_out(), 4, "carol", wiki(WITHOUT_BOB), shown={path: json.dumps([{"id": "t@dev", "title": "zqt-1-7."}])}) == []
 
 
 @pytest.mark.parametrize("path", ["/changes", "/folder/main", "/page/_deleted", "/api/pages", "/history/dev/p"])
@@ -503,11 +503,11 @@ def test_a_move_a_later_operation_changed_is_counted_not_passed(tmp_path):
 
 @pytest.mark.parametrize("user, ids, wrong", [
     ("carol", ["t@main", "t@dev"], []), ("carol", ["t", "t"], ["a member doesn't read a task", "a task by another name", "task shown twice"]),
-    ("carol", ["t@main"], ["a member doesn't read a task"]), ("bob", ["t"], []),
-    ("bob", ["t@main"], ["a member doesn't read a task", "a task by another name"]),
-    ("bob", ["t", "t@dev"], ["one who was never a member reads again: a task"])])
+    ("carol", ["t@main"], ["a member doesn't read a task"]), ("bob", ["t@main"], []),
+    ("bob", ["t"], ["a member doesn't read a task", "a task by another name"]),
+    ("bob", ["t@main", "t@dev"], ["one who was never a member reads again: a task"])])
 def test_two_tasks_of_one_id_are_shown_by_their_names(user, ids, wrong):
-    """carol sees both, bob the one in main alone: its name mustn't say that there is another."""
+    """carol sees both, bob the one in main alone; each is called by its space, always."""
     there = {("task", "t"): [TO, FROM], ("space", "main"): [MAIN], ("space", "dev"): [WITHOUT_BOB]}
     ledger = spaces_ledger(base=there)
     assert [f.lost for f in spaces._tasks(user, oracles.Counter(ids), Rights(ledger, 1, ledger.allowed(1), there))] == wrong
@@ -670,13 +670,14 @@ READS_IT = "one whose private space it isn't reads again: "
     ("/spaces/~tester/journal/_assets/x.bin", "", READS_IT + "an upload"), (f"/folder/{HOME}", "", READS_IT + "a folder"),
     ("/changes", "zqt-2-2.", READS_IT + "a text is shown"), ("/api/tasks/export", "zqt-2-3.", READS_IT + "a text is shown"),
     ("/api/pages-list", f"{JOURNAL}/a", READS_IT + "a page's name is shown"), ("/changes", "in ~tester/journal.", READS_IT + "a private space's name is shown"),
-    ("/changes", f"moved to {JOURNAL}", READS_IT + "a private space's name is shown"), ("/api/tasks", '[{"id": "t"}, {"id": "own"}]', READS_IT + "a task")])
+    ("/changes", f"moved to {JOURNAL}", READS_IT + "a private space's name is shown"), ("/api/tasks", '[{"id": "t@dev"}, {"id": "own@~/tester/home"}]',
+                                                                                    READS_IT + "a private space's name is shown, " + READS_IT + "a task")])
 def test_what_is_private_is_read_by_every_other_reader_in_vain(path, text, wrong):
     """Every other user is asked, for all there is; one leak is one finding."""
     ledger = spaces_ledger(base=wiki() | PRIVATE)
     for user in ("bob", "carol"):
         assert reads_wrong(ledger, 1, user, (wiki() | PRIVATE)) == []
-        assert reads_wrong(ledger, 1, user, (wiki() | PRIVATE), shown={path: text}) == [wrong]
+        assert reads_wrong(ledger, 1, user, (wiki() | PRIVATE), shown={path: text}) == wrong.split(", ")
     assert reads_wrong(ledger, 1, "tester", (wiki() | PRIVATE)) == []
 
 

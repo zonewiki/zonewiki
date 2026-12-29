@@ -211,7 +211,7 @@ document.addEventListener('keydown', async e => {
       const next = items.find((el, i) => i > currentIdx && !st.selectedIds.has(el.dataset.id))
                 || items.find(el => !st.selectedIds.has(el.dataset.id));
       app.setSelected(next?.dataset.id || null);
-      await app.completeMany(chosen.map(app.nameNow));
+      await app.completeMany(chosen.map(t => t.id));
     } else {
       const task = st.tasks.find(t => t.id === st.selectedId);
       if (!task) return;

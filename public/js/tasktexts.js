@@ -6,7 +6,6 @@
 
 import { HIGHLIGHT_CODE } from './figures.js';
 import { putHtml, trusted } from './html.js';
-import { spaceName } from './tasknames.js';
 import { sendJson } from './util.js';
 
 export const renderedHtml = { notes: new Map(), comments: new Map() };
@@ -72,10 +71,6 @@ export function keepRendered(texts, html) {
     });
   }
 }
-// A text is asked for by its task's name with its space where that is known: the
-// page may not know yet of another space's task of the id, whose files it would
-// show.
-const nameOf = e => e.id && e.space ? spaceName(e) : e.id || '';
 // Fetch the HTML of the texts ({ id, space, text }) not rendered yet; true when
 // there is new. Texts another task list app is fetching already are
 // waited for, not asked again. A failed request caches nothing: the next
@@ -97,8 +92,8 @@ export async function renderTexts({ notes = [], comments = [] }) {
   if (want.notes.size || want.comments.size) {
     const list = kind => [...want[kind].values()];
     const body = {
-      notes: list('notes').map(e => e.text), note_tasks: list('notes').map(nameOf),
-      comments: list('comments').map(e => e.text), comment_tasks: list('comments').map(nameOf),
+      notes: list('notes').map(e => e.text), note_tasks: list('notes').map(e => e.id || ''),
+      comments: list('comments').map(e => e.text), comment_tasks: list('comments').map(e => e.id || ''),
     };
     const req = (async () => {
       try {

@@ -19,7 +19,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import (HOST, bring_in, confirm_of, content_hash, git_setup, make_space_repo, move_yes, promote_yes, put_yes,
+from tests.conftest import (bare, HOST, bring_in, confirm_of, content_hash, git_setup, make_space_repo, move_yes, promote_yes, put_yes,
                             write_page)
 
 
@@ -234,7 +234,7 @@ def test_her_archives_by_month_are_hers(client, wiki, tmp_path_factory):
     sign_in(client, "alice")
     years = client.get("/api/tasks/closed-years", headers=HOST).get_json()["years"]
     assert years[1:] == ["2001", "1999", "1998", "1997"]
-    assert [t["id"] for t in client.get("/api/tasks/closed?year=1999", headers=HOST).get_json()] == [hers]
+    assert [bare(t["id"]) for t in client.get("/api/tasks/closed?year=1999", headers=HOST).get_json()] == [hers]
     assert client.put(f"/api/tasks/{hers}", json={"title": "Long ago, edited"}, headers=HOST).status_code == 200
     hers_dir = wiki / layout.list_dir(layout.own("alice"), "secretlist")
     assert (hers_dir / "closed-1997-03.json").exists() and "1997" not in (wiki / layout.closed_file(layout.own("alice"))).read_text()
@@ -261,7 +261,7 @@ def test_changes_name_only_the_tasks_bob_sees(client, wiki):
     resp = client.post("/api/tasks/batch-tag", json={"ids": [shared["id"], TASK_ID], "add": ["both"]}, headers=HOST)
     assert resp.status_code == 200
     assert f"Task: {TASK_ID}" in git(wiki / HERS, "log", "-n1", "--format=%B")
-    assert f"Task: {shared['id']}" in git(wiki / layout.MAIN, "log", "-n1", "--format=%B")
+    assert f"Task: {bare(shared['id'])}" in git(wiki / layout.MAIN, "log", "-n1", "--format=%B")
     assert "Order chairs" in client.get("/changes", headers=HOST).get_data(as_text=True)
     assert SECRET in client.get("/changes", headers=HOST).get_data(as_text=True)          # hers, to her
     sign_in(client, "bob")
@@ -270,7 +270,7 @@ def test_changes_name_only_the_tasks_bob_sees(client, wiki):
     # Each space's part of a change over two is written "Change tasks", so
     # that it says nothing of what was changed elsewhere.
     assert f'<span class="changes-what">{say.CHANGE_TASKS}</span>' in row, row
-    assert f"task={shared['id']}" in row and "Order chairs" in row
+    assert f"task={bare(shared['id'])}" in row and "Order chairs" in row
     assert SECRET not in body and TASK_ID not in body and "other tasks" not in row and ">Tasks<" not in row
     text = mcp(client, "history")
     assert '"Order chairs" (task ' in text and SECRET not in text and TASK_ID[:8] not in text and "other tasks" not in text
@@ -289,7 +289,7 @@ def test_alice_sees_her_own(client, wiki):
     assert f'href="/page/{layout.own("alice", "diary")}"' in plans
     assert f"Task {SECRET}" in plans                                 # the [[task:…]] chip
     tasks = client.get("/api/tasks", headers=HOST).get_json()
-    assert [t["private"] for t in tasks if t["id"] == TASK_ID] == [True]
+    assert [t["private"] for t in tasks if bare(t["id"]) == TASK_ID] == [True]
     # The tasks /tasks brings along are hers too (not bob's: the probes in test_places.py).
     assert TASK_ID in client.get("/tasks", headers=HOST).data.decode().split('class="tasks-initial">', 1)[1].split("</script>", 1)[0]
     assert "2001" in client.get("/api/tasks/closed-years", headers=HOST).get_json()["years"]
@@ -787,8 +787,8 @@ def test_a_new_task_goes_to_her_inbox(alice, wiki):
     # The task itself: hers alone, in her files, though her pinned list is another.
     made = alice.post("/api/tasks", json={"title": "Capture"}, headers=HOST).get_json()
     assert made["private"] is True and "list" not in made
-    assert made["id"] in (wiki / layout.tasks_file(layout.own("alice"))).read_text()      # her Inbox's file
-    assert made["id"] not in shared_tasks(wiki)
+    assert bare(made["id"]) in (wiki / layout.tasks_file(layout.own("alice"))).read_text()      # her Inbox's file
+    assert bare(made["id"]) not in shared_tasks(wiki)
     sign_in(alice, "bob")
     bob = alice
     page = bob.get("/tasks", headers=HOST).data.decode()
@@ -800,21 +800,21 @@ def test_a_task_moves_between_her_files_and_the_shared_ones(alice, wiki):
     assert task["private"] is True and task["list"] == "private/secretlist"
     class mine:            # her open tasks, whichever of her folders holds them
         read_text = staticmethod(lambda: her_tasks(wiki))
-    assert task["id"] in mine.read_text() and task["id"] not in shared_tasks(wiki)
+    assert bare(task["id"]) in mine.read_text() and bare(task["id"]) not in shared_tasks(wiki)
     # Out of her private list it is in her Inbox: still hers alone, share or not.
     for body in ({"list": ""}, {"list": "private/secretlist"}, {"list": "inbox", "share": True}, {"list": "private/secretlist"}, {"list": None}):
         moved = alice.put(f"/api/tasks/{task['id']}", json=body, headers=HOST)
         assert moved.status_code == 200 and moved.get_json()["private"] is True, body
         assert moved.get_json().get("list") == (body["list"] if body["list"] == "private/secretlist" else None)
-        assert task["id"] in mine.read_text() and task["id"] not in shared_tasks(wiki)
+        assert bare(task["id"]) in mine.read_text() and bare(task["id"]) not in shared_tasks(wiki)
         assert "shared" not in [e["event"] for e in moved.get_json()["history"]]
     # Into a shared list it is shared: asked first, as a move to another space.
     refused = alice.put(f"/api/tasks/{task['id']}", json={"list": "team"}, headers=HOST)
-    assert refused.status_code == 409 and say.gains() in refused.get_json()["error"] and task["id"] in mine.read_text()
-    assert task["id"] not in shared_tasks(wiki)
+    assert refused.status_code == 409 and say.gains() in refused.get_json()["error"] and bare(task["id"]) in mine.read_text()
+    assert bare(task["id"]) not in shared_tasks(wiki)
     moved = put_yes(alice, task['id'], {"list": "team"}).get_json()
     assert moved["private"] is False and moved["list"] == "team"
-    assert task["id"] in shared_tasks(wiki) and task["id"] not in mine.read_text()
+    assert bare(task["id"]) in shared_tasks(wiki) and bare(task["id"]) not in mine.read_text()
     # A commit in each space, in her name (and, the main space's first
     # tasks, its empty file of the tasks in no list).
     assert git(wiki / layout.MAIN, "show", "--name-only", "--format=%an", "HEAD").split() == [
@@ -822,7 +822,7 @@ def test_a_task_moves_between_her_files_and_the_shared_ones(alice, wiki):
     assert git(wiki / HERS, "show", "--name-only", "--format=%an", "HEAD").split() == ["alice", "_tasks/tasks.json"]
 
     sign_in(alice, "bob")
-    assert task["id"] in [t["id"] for t in alice.get("/api/tasks", headers=HOST).get_json()]
+    assert f"{bare(task['id'])}@main" in [t["id"] for t in alice.get("/api/tasks", headers=HOST).get_json()]
 
 
 def test_a_tag_does_not_make_a_task_private(alice, wiki):
@@ -862,21 +862,21 @@ def test_a_shared_task_cannot_be_made_private(alice, wiki):
             assert resp.status_code == 400 and why in resp.get_json()["error"], where
         if where is not None:
             assert why in mcp(alice, "update_task", token="alice-token", id=bobs["id"], list=where)
-        assert bobs["id"] in shared_file.read_text() and bobs["id"] not in her_file.read_text()
+        assert bare(bobs["id"]) in shared_file.read_text() and bare(bobs["id"]) not in her_file.read_text()
     # Whoever made it: bob can't take it back into his Inbox either.
     sign_in(alice, "bob")
     assert alice.put(f"/api/tasks/{bobs['id']}", json={"list": ""}, headers=HOST).status_code == 400
-    assert not (wiki / layout.tasks_file(layout.own("bob"))).exists() or bobs["id"] not in (wiki / layout.tasks_file(layout.own("bob"))).read_text()
+    assert not (wiki / layout.tasks_file(layout.own("bob"))).exists() or bare(bobs["id"]) not in (wiki / layout.tasks_file(layout.own("bob"))).read_text()
     sign_in(alice, "alice")
     # Her own private task goes the other way; unchanged (the list it is in) is no error.
     mine = alice.post("/api/tasks", json={"title": "Mine", "list": "private/secretlist"}, headers=HOST).get_json()
     assert alice.put(f"/api/tasks/{bobs['id']}", json={"list": "team"}, headers=HOST).status_code == 200
     assert put_yes(alice, mine['id'], {"list": "team"}).get_json()["private"] is False
-    assert alice.put(f"/api/tasks/{mine['id']}", json={"list": "private/secretlist"}, headers=HOST).status_code == 400
-    assert alice.put(f"/api/tasks/{mine['id']}", json={"list": ""}, headers=HOST).status_code == 400
-    assert mine["id"] in shared_file.read_text() and mine["id"] not in her_file.read_text()
+    assert alice.put(f"/api/tasks/{bare(mine['id'])}", json={"list": "private/secretlist"}, headers=HOST).status_code == 400
+    assert alice.put(f"/api/tasks/{bare(mine['id'])}", json={"list": ""}, headers=HOST).status_code == 400
+    assert bare(mine["id"]) in shared_file.read_text() and bare(mine["id"]) not in her_file.read_text()
     # private is no field of a write: a task is private by its list.
-    assert alice.put(f"/api/tasks/{mine['id']}", json={"private": True}, headers=HOST).status_code == 400
+    assert alice.put(f"/api/tasks/{bare(mine['id'])}", json={"private": True}, headers=HOST).status_code == 400
 
 
 def test_a_comment_is_its_authors_to_change(alice, wiki):
@@ -908,7 +908,7 @@ def test_sharing_a_task_is_in_its_history(alice, wiki):
     assert (last["event"], last["by"]) == ("shared", "alice")
     assert listed == {"at": listed["at"], "event": "listed", "by": "alice"}    # into a list, not which nor from where
     # Unchanged is no event, and a new private task has none to start with.
-    again = alice.put(url, json={"list": "team"}, headers=HOST).get_json()["history"]
+    again = alice.put(f"/api/tasks/{bare(task['id'])}", json={"list": "team"}, headers=HOST).get_json()["history"]
     assert [e["event"] for e in again].count("shared") == 1
     for fields in ({"list": "private/secretlist"}, {}):
         new = alice.post("/api/tasks", json={"title": "New", **fields}, headers=HOST).get_json()
@@ -916,9 +916,9 @@ def test_sharing_a_task_is_in_its_history(alice, wiki):
 
 
 def test_a_private_task_imported_again_stays_private(alice, wiki):
-    snap = next(t for t in alice.get("/api/tasks", headers=HOST).get_json() if t["id"] == TASK_ID)
+    snap = next(t for t in alice.get("/api/tasks", headers=HOST).get_json() if bare(t["id"]) == TASK_ID)
     assert alice.delete(f"/api/tasks/{TASK_ID}", headers=HOST).status_code == 204
-    assert [(t["id"], t["private"]) for t in bring_in(alice, snap)] == [(TASK_ID, True)]
+    assert [(bare(t["id"]), t["private"]) for t in bring_in(alice, snap)] == [(TASK_ID, True)]
     assert TASK_ID in her_tasks(wiki)
 
 
@@ -1456,8 +1456,8 @@ def test_the_inbox_is_a_pill_and_a_view(bob, wiki):
     assert counts()["count"] == 0 and counts()["places"]["inbox"]["count"] == 0
     assert bob.get("/api/tasks/export?list=inbox", headers=HOST).get_json()["tasks"] == []
     sign_in(bob, "alice")
-    assert [t["id"] for t in bob.get("/api/tasks/export?list=team", headers=HOST).get_json()["tasks"]] == [made["id"]]
-    assert made["id"] not in [t["id"] for t in bob.get("/api/tasks/export?list=inbox", headers=HOST).get_json()["tasks"]]
+    assert [bare(t["id"]) for t in bob.get("/api/tasks/export?list=team", headers=HOST).get_json()["tasks"]] == [bare(made["id"])]
+    assert bare(made["id"]) not in [t["id"] for t in bob.get("/api/tasks/export?list=inbox", headers=HOST).get_json()["tasks"]]
 
 
 def test_sharing_mode_shows_no_inbox_of_a_user(alice, wiki):
@@ -1488,7 +1488,7 @@ def test_a_list_called_private_is_an_ordinary_list(bob, wiki):
     # Unpinned, its tasks are in his My tasks all the same: a pin is a pill.
     listed = bob.post("/api/tasks", json={"title": "Listed", "list": "private/private"}, headers=HOST).get_json()
     mine = [t["id"] for t in bob.get("/api/tasks/export?list=mine", headers=HOST).get_json()["tasks"]]
-    assert sorted(mine) == sorted([made["id"], listed["id"]])
+    assert sorted(mine) == sorted([bare(made["id"]), bare(listed["id"])])
 
 
 def test_an_assistants_task_for_someone_is_not_made_private(bob, wiki):

@@ -9,7 +9,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, batch_yes, bring_in, form_yes, make_list, put_yes, sign_in
+from tests.conftest import bare, HOST, batch_yes, bring_in, form_yes, make_list, put_yes, sign_in
 
 USERS = {name: (f"{name}-pw", "") for name in ("alice", "bob", "carol", "dan", "eve")}
 USER_SETTINGS = {"alice": {"role": "admin"}, "carol": {"role": "viewer"}, "dan": {"disabled": "yes"},
@@ -57,9 +57,9 @@ def stored(wiki_dir, task):
     """The task as its file has it."""
     for path in (wiki_dir / layout.tasks()).rglob("tasks.json"):       # the Inbox's and each list's
         for t in json.loads(path.read_text()):
-            if t["id"] == task["id"]:
+            if t["id"] == bare(task["id"]):
                 return t
-    raise LookupError(task["id"])
+    raise LookupError(bare(task["id"]))
 
 
 def events(task):
@@ -118,7 +118,7 @@ class TestAssigning:
     def test_a_series_next_occurrence_keeps_it(self, alice):
         task = new(alice, assignee="bob", due_date="2030-01-01", rec_type="weekly")
         put(alice, task, completed=True)
-        [spawned] = [t for t in alice.get("/api/tasks", headers=HOST).get_json() if t["spawned_from"] == task["id"]]
+        [spawned] = [t for t in alice.get("/api/tasks", headers=HOST).get_json() if t["spawned_from"] == bare(task["id"])]
         assert spawned["assignee"] == "bob"
 
     def test_an_undo_leaves_no_trace(self, alice):
@@ -439,7 +439,7 @@ class TestMyTasks:
         # it leaves My tasks (filed without a word of who has it, it is hers).
         assert shared_put(team, tasks["I1"], list="team", assignee=None).status_code == 200
         assert self.titles(team) == ["A2", "N2", "P1"]
-        assert put(team, tasks["I1"], assignee="me").status_code == 200
+        assert put(team, dict(tasks["I1"], id=bare(tasks["I1"]["id"])), assignee="me").status_code == 200
         assert self.titles(team) == ["A2", "I1", "N2", "P1"]
         # The closed ones it counts are its own.
         for title in ("A1", "B1", "N2", "P1"):

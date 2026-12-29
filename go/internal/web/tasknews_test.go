@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
@@ -56,10 +57,11 @@ func (nw taskNewsWiki) task(title string) *access.Task {
 	return nw.sv.wk.Access.TaskFiles.Find(task.ID)
 }
 
-// newsIn: the news the task id has in answer, a task, a list of them, or
-// either under "tasks"; the test fails when it isn't there.
+// newsIn: the news the task id (without its space) has in answer, a task, a
+// list of them, or either under "tasks"; the test fails when it isn't there.
 func (nw taskNewsWiki) newsIn(answer, id string) *tasklogic.CardNews {
 	nw.t.Helper()
+	id = place.ParseTaskRef(id).ID
 	type answered struct {
 		ID   string
 		News *tasklogic.CardNews
@@ -71,7 +73,7 @@ func (nw taskNewsWiki) newsIn(answer, id string) *tasklogic.CardNews {
 	_ = json.Unmarshal([]byte(answer), &under)
 	_ = json.Unmarshal([]byte(answer), &list)
 	for _, a := range append(append(list, under.Tasks...), one) {
-		if a.ID == id {
+		if place.ParseTaskRef(a.ID).ID == id {
 			return a.News
 		}
 	}

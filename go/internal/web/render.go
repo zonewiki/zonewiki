@@ -580,7 +580,7 @@ func (sv *Server) sectionTaskChips(rq *shared.Req, tasks []wiki.TaskLink) map[st
 		for _, t := range ts {
 			task, here := tasksyntax.TaskLinkObj(t), ""
 			if sv.opensTaskHere(rq, t) {
-				here = ` data-task="` + html.EscapeString(names.Of(task)) + `"`
+				here = ` data-task="` + html.EscapeString(place.TaskRefText(task.ID, task.Owner)) + `"`
 			}
 			fmt.Fprintf(&items, `<li><a href="%s"%s>%s</a>%s</li>`,
 				html.EscapeString(sv.wk.Tasks.TaskLinkNamed(names, task, tasksyntax.TaskListRef(task, lists))), here,

@@ -135,7 +135,7 @@ def test_a_task_says_its_state_its_list_and_its_date(page, wiki):
     today = date.today().isoformat()
     task = page.request.post("/api/tasks", data={
         "title": "Order screws", "list": "shop", "due_date": today, "description": "A box of 500."}).json()
-    wiki.write("main/shed", f"# Shed\n\nNext: [[task:{task['id']}]]\n")
+    wiki.write("main/shed", f"# Shed\n\nNext: [[task:{task['id'][:8]}]]\n")
     reading(page, "main/shed")
     rest(page, link(page, "Order screws"))
     expect(card(page).locator(".link-card-where")).to_have_text("Task, open, in shop")
@@ -179,7 +179,7 @@ def test_a_card_looks_like_what_it_shows(new_page, wiki, scheme):
     ids = [page.request.post("/api/tasks", data={"title": title, "due_date": due.isoformat()}).json()["id"]
            for title, due in (("Order screws", today - timedelta(days=9)), ("Call Ann", today), ("Paint it", today + timedelta(days=9)))]
     wiki.write("main/barrel", "# Barrel\n\n300 litres.\n")
-    wiki.write("main/shed", "# Shed\n\n[[barrel]]\n\n" + "".join(f"Next: [[task:{i}]]\n\n" for i in ids))
+    wiki.write("main/shed", "# Shed\n\n[[barrel]]\n\n" + "".join(f"Next: [[task:{i[:8]}]]\n\n" for i in ids))
     reading(page, "main/shed")
     style = "(e, name) => getComputedStyle(e)[name]"
     title = card(page).locator(".link-card-title")

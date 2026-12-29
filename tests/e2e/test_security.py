@@ -196,7 +196,7 @@ def test_a_tasks_id_is_text_on_its_card(page, wiki):
     page.goto("/tasks?view=open&group=none")
     expect(page.locator(".task-item")).to_have_count(2)
     expect(page.locator("#evil, #evil2, #evil3")).to_have_count(0)
-    assert page.locator(".task-item").first.get_attribute("data-id") in (evil, "done-1")
+    assert page.locator(".task-item").first.get_attribute("data-id") in (f"{evil}@main", "done-1@main")
 
 
 
@@ -217,16 +217,16 @@ def test_what_a_tasks_file_says_is_text_on_its_cards(page, wiki):
         "assignee": settings.TEST_USER,
         "comments": [{"id": "c-2", "at": "2026-01-03T10:00", "by": "<i id=evil10>", "text": "Hi"}]}]))
     page.goto("/tasks?view=open&group=none")
-    odd = page.locator(".task-item[data-id='odd-3']")
+    odd = page.locator(".task-item[data-id='odd-3@main']")
     expect(odd.locator(".task-title")).to_have_text("<i id=evil7>t</i> & [go](javascript:history.back)")
     expect(odd.locator(".task-title a")).to_have_count(0)
     expect(odd.locator(".task-tag")).to_have_text(["#<i/id=evil8>"])
     expect(odd.locator(".task-assignee")).to_have_text("@<i id=evil9>")
-    said = page.locator(".task-item[data-id='odd-4']")
+    said = page.locator(".task-item[data-id='odd-4@main']")
     expect(said.locator(".task-update-mark")).to_have_text("<i id=evil10> commented")
     expect(said.locator(".task-comments-btn")).to_have_attribute("title", re.compile(r"· <i id=evil10>: Hi$"))
     page.goto("/updates")
-    news = page.locator(".task-item[data-id='odd-4'] .task-news")
+    news = page.locator(".task-item[data-id='odd-4@main'] .task-news")
     expect(news.locator(".task-news-what")).to_have_text("<i id=evil10> commented")
     expect(news.locator(".task-news-comment")).to_have_attribute("title", "<i id=evil10>'s comment")
     expect(page.locator("#evil7, #evil8, #evil9, #evil10")).to_have_count(0)

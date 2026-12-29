@@ -14,6 +14,7 @@ from editor_driver import composed_key, task_comment, task_notes
 from test_layout import large_text_browser  # noqa: F401 (a fixture)
 from test_space_reader import main_members
 from test_task_inbox import drop_upload, held_route, start_upload
+from tests.conftest import bare
 from tests import settings
 
 SELECT = "Select a task to see it here."
@@ -675,7 +676,7 @@ def test_a_private_task_shared_in_the_panel_is_shared_from_then_on(page, wiki, m
     title.press("Control+s")
     page.get_by_role("button", name="Yes, move it").click()
     saved(page)
-    assert stored(page, t["id"])["list"] == "team"
+    assert stored(page, f"{bare(t['id'])}@main")["list"] == "team"   # its name in its new space
     title.focus()
     expect(note).to_be_hidden()
     expect(p.locator("#task-edit-list option", has_text="Inbox")).to_have_js_property("disabled", True)

@@ -233,7 +233,7 @@ func TestAnImportIsItsSenders(t *testing.T) {
 	}
 	snap := said.Clone()
 	snap.SpawnedFrom = tasklogic.UUID4()
-	file, err := json.Marshal([]any{cn.APITaskFor(alice, snap)})
+	file, err := json.Marshal([]any{cn.APITaskFor(alice, snap).Full()}) // as the API answers it: it keeps its id
 	if err != nil {
 		t.Fatal(err)
 	}

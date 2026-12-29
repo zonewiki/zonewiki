@@ -12,7 +12,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, batch_yes, create_task, form_yes, own_tasks_file, put_yes
+from tests.conftest import bare, HOST, batch_yes, create_task, form_yes, own_tasks_file, put_yes
 
 
 def _tasks(client):
@@ -40,7 +40,7 @@ def _unplace(wiki_dir, *ids):
     path = own_tasks_file(wiki_dir)
     tasks = json.loads(path.read_text())
     for t in tasks:
-        if t["id"] in ids:
+        if t["id"] in map(bare, ids):
             t["sort_order"] = None
     path.write_text(json.dumps(tasks, indent=1) + "\n")
 
@@ -167,7 +167,7 @@ def test_what_a_position_refuses(client):
 def _mine(client):
     """What is ranked in My tasks, by title; None where nothing is."""
     got = client.get("/api/tasks?with=order", headers=HOST).get_json()
-    title = {t["id"]: t["title"] for t in got["tasks"]}
+    title = {bare(t["id"]): t["title"] for t in got["tasks"]}
     return got["order"] and [title[i] for i in got["order"]]
 
 
@@ -420,13 +420,13 @@ def test_a_closed_task_that_changes_its_space_goes_on_top_when_reopened(client, 
         assert client.put(f"/api/tasks/{t['id']}", json={"completed": True}, headers=HOST).status_code == 200
     assert put_yes(client, c6['id'], {"list": "team"}).status_code == 200
     _sign_in(client, "bob")
-    reopened = client.put(f"/api/tasks/{c6['id']}", json={"completed": False}, headers=HOST).get_json()
+    reopened = client.put(f"/api/tasks/{bare(c6['id'])}", json={"completed": False}, headers=HOST).get_json()
     assert reopened["sort_order"] != c6["sort_order"]
     assert _ranked_in(client, "main") == ["C6", "M1", "M2"]
     # A list moved to another space takes its closed tasks along, out of its old order.
     _sign_in(client, "alice")
     assert form_yes(client, "/tasks/list-for", {"list": "dev/code", "for": ""}).status_code == 302
-    resp = client.post("/api/tasks/batch-complete", json={"ids": [c5["id"]], "completed": False}, headers=HOST)
+    resp = client.post("/api/tasks/batch-complete", json={"ids": [bare(c5["id"])], "completed": False}, headers=HOST)
     assert resp.status_code == 200, resp.get_json()
     assert _ranked_in(client, "main")[0] == "C5"
 
@@ -459,7 +459,7 @@ def test_the_next_copy_of_a_task_moved_and_closed_is_on_top_of_its_new_space(cli
     weekly = _new(client, "Weekly", list="dev/code", position="bottom", due_date="2099-01-05", rec_type="weekly", rec_interval=1)
     resp = put_yes(client, weekly['id'], {"list": "team", **close})
     assert resp.status_code == 200, resp.get_json()
-    copies = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t.get("spawned_from") == weekly["id"]]
+    copies = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t.get("spawned_from") == bare(weekly["id"])]
     assert len(copies) == 1 and _space(copies[0]) == "main"
     assert copies[0]["sort_order"] != weekly["sort_order"]
     assert _ranked_in(client, "main") == ["Weekly", "M1", "M2"]
@@ -473,7 +473,7 @@ def _kept(wiki, id):
         except ValueError:
             continue
         for t in tasks if isinstance(tasks, list) else []:
-            if isinstance(t, dict) and t.get("id") == id:
+            if isinstance(t, dict) and t.get("id") == bare(id):
                 return t
     raise AssertionError(id)
 
@@ -496,5 +496,5 @@ def test_a_closed_task_keeps_its_number_in_its_space_and_loses_it_leaving(client
     assert resp.status_code == 200, resp.get_json()
     assert _kept(team, ids["C3"])["sort_order"] == kept and _kept(team, ids["C4"])["sort_order"] is None
     _sign_in(client, "bob")
-    assert client.put(f"/api/tasks/{ids['C4']}", json={"wont_do": False}, headers=HOST).status_code == 200
+    assert client.put(f"/api/tasks/{bare(ids['C4'])}", json={"wont_do": False}, headers=HOST).status_code == 200
     assert _ranked_in(client, "main") == ["C4", "M1", "M2"]

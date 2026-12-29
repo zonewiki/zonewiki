@@ -378,8 +378,8 @@ func newTestTaskID(t *testing.T, cn *Tasks, user string) string {
 
 // Who sees an id in two places is told each copy's space with it, open or
 // closed; who sees one of the two, never. While a file of theirs that was
-// never read can't be, each of their tasks is named so, in the order of My tasks
-// too, as another may be there; for who doesn't see that file nothing changes.
+// never read can't be, each of their tasks is named so, as
+// another may be there; for who doesn't see that file nothing changes.
 func TestATaskSeenInTwoPlacesIsNamedWithItsSpace(t *testing.T) {
 	garden, inbox := taskmodel.SpaceOwner("garden"), taskmodel.UserOwner("alice")
 	for file, more := range map[string]string{"tasks": "", "closed": `,"closed_at":"2099-01-01T00:00:00Z"`, "closed-2020-01": `,"closed_at":"2020-01-05T10:00:00"`} {
@@ -397,7 +397,7 @@ func TestATaskSeenInTwoPlacesIsNamedWithItsSpace(t *testing.T) {
 		}
 	}
 	cn := sameIDWiki(t, []sameIDPut{{garden, "tasks", sameIDWritten, ""}})
-	alice, own := access.AsUser("alice"), newTestTaskID(t, cn, "alice")
+	alice := access.AsUser("alice")
 	accesstest.ByHandAt(t, cn.Access, filepath.Join(filepath.Dir(cn.TaskFiles.OpenPath(inbox)), "closed-2020-01.json"), "not json")
 	hers, shared := cn.TaskNames(alice), &access.Task{ID: sameIDWritten, Owner: garden}
 	if got := hers.Of(shared); got != sameIDWritten+"@garden" {
@@ -405,12 +405,6 @@ func TestATaskSeenInTwoPlacesIsNamedWithItsSpace(t *testing.T) {
 	}
 	if got := hers.Of(&access.Task{ID: "made since", Owner: inbox}); got != "made since@~/alice/home" {
 		t.Errorf("a task made since: %q", got)
-	}
-	if err := cn.PositionMine(alice, []string{own}, tasklogic.OrderPos{At: "top"}, "Order"); err != nil {
-		t.Fatal(err)
-	}
-	if got := cn.MinePlacesNamed(alice, hers); !slices.Equal(got, []string{own + "@~/alice/home"}) {
-		t.Errorf("the order of My tasks: %q", got)
 	}
 	if len(hers.Copies(sameIDWritten)) != 1 {
 		t.Errorf("told of two: %q", hers.Copies(sameIDWritten))

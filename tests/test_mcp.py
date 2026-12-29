@@ -19,7 +19,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, confirm_of, content_hash, list_page, make_list, write_page
+from tests.conftest import bare, HOST, confirm_of, content_hash, list_page, make_list, write_page
 from tests.semantic import make_index
 
 
@@ -393,7 +393,7 @@ class TestTasksInSearchWiki:
         assert not err
         first = text.split("\n\n---\n\n")[0]
         assert first.startswith(f"[1] Task: Fix the leaf importer\nstatus: open · private · tags: #leaf · {FROM_ME} · due: 2026-10-10\n")
-        assert f"url: http://localhost:5000/tasks?task={t['id']}&view=open" in first
+        assert f"url: http://localhost:5000/tasks?task={bare(t['id'])}&view=open" in first
         assert first.endswith("Crashes on empty files.")
 
     def test_tasks_and_sections_together(self, client, pages):
@@ -2328,7 +2328,7 @@ class TestTaskPosition:
         view; what the user ranked in My tasks stays as it is, and
         search_tasks with the list reads back the list's order."""
         ids = self._ranked(client, "A", "B", "C", "D")
-        mine = lambda: [t for i in client.get("/api/tasks?with=order", headers=HOST).get_json()["order"] for t in ids if ids[t] == i]
+        mine = lambda: [t for i in client.get("/api/tasks?with=order", headers=HOST).get_json()["order"] for t in ids if bare(ids[t]) == i]
         move = {"id": ids["C"], "after": None, "before": ids["A"]}
         assert client.post("/api/tasks/reorder", json={"mine": True, "moves": [move]}, headers=HOST).status_code == 204
         call(client, "update_task", id=ids["D"], position="top")
@@ -2341,7 +2341,7 @@ class TestTaskPosition:
         one the user ranks in the browser ("put this first for me"); no
         list's order moves, and no task is written."""
         ids = self._ranked(client, "A", "B", "C", "D")
-        mine = lambda: [t for i in client.get("/api/tasks?with=order", headers=HOST).get_json()["order"] for t in ids if ids[t] == i]
+        mine = lambda: [t for i in client.get("/api/tasks?with=order", headers=HOST).get_json()["order"] for t in ids if bare(ids[t]) == i]
         places = {t: v["sort_order"] for t, v in self._tasks(client).items()}
         text, err = call(client, "update_task", id=ids["D"][:8], position="top", mine=True, summary="D first")
         assert not err and text.startswith("Moved. In the user's own order of My tasks it comes first, before “A”.\n\nTask: D")

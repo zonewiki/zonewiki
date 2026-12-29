@@ -94,8 +94,7 @@ function placeShown(shown, moved) {
 // unassigned one only where the move needs it (TasksCore.withoutUnplaced). (One
 // the view doesn't hold comes back with the list read again, and its place.)
 function placeOwn(order, moved) {
-  const ranked = new Set(app.ownOrder());
-  const unplaced = new Set(placed().filter(t => mineUnplaced(t, ranked.has(t.id) ? 0 : null, people)).map(t => t.id));
+  const unplaced = new Set(placed().filter(t => mineUnplaced(t, app.ownPlace(t), people)).map(t => t.id));
   app.setOwnOrder(TasksCore.withoutUnplaced(order, unplaced, moved));
 }
 

@@ -283,13 +283,18 @@ def create_task(client, **kwargs):
     return client.post("/api/tasks", json={"title": "Test task", **kwargs})
 
 
+def bare(name: str) -> str:
+    """A task's id alone, as its file has it, of the name the API gives it (<id>@<space>)."""
+    return name.split("@", 1)[0]
+
+
 def bring_in(client, *tasks, **body) -> list:
     """Import tasks (as the API or an export gave them), each into the list
     it names unless body says list; returns those added, as the API shows
     them, in that order."""
     resp = client.post("/api/tasks/import", json={"file": list(tasks), **body}, headers=HOST)
     assert resp.status_code == 200, resp.get_data(as_text=True)
-    shown = {t["id"]: t for path in ("/api/tasks", "/api/tasks/closed") for t in client.get(path, headers=HOST).get_json()}
+    shown = {bare(t["id"]): t for path in ("/api/tasks", "/api/tasks/closed") for t in client.get(path, headers=HOST).get_json()}
     return [shown[i] for i in resp.get_json()["ids"]]
 
 

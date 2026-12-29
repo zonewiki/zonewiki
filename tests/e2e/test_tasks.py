@@ -15,7 +15,7 @@ from test_layout import large_text_browser  # noqa: F401 (a fixture)
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import own_tasks_file
+from tests.conftest import bare, own_tasks_file
 
 
 def tomorrow() -> str:
@@ -2067,7 +2067,7 @@ def test_a_series_occurrence_links_to_the_one_before(page, wiki):
     lines = modal.locator("#task-edit-history li")
     expect(lines).to_have_text([re.compile("Repeats: next"), re.compile("Done"), re.compile("Created"), "The occurrence before →"])
     link = lines.last.locator(".task-history-before")
-    assert first["id"] in link.get_attribute("href") and "view=closed" in link.get_attribute("href")
+    assert bare(first["id"]) in link.get_attribute("href") and "view=closed" in link.get_attribute("href")
 
 
 def test_tab_is_the_browsers_on_a_page_that_embeds_a_list(page, wiki):
@@ -2142,7 +2142,7 @@ def test_save_writes_only_what_was_changed_in_the_dialog(page, wiki):
     # Meanwhile, elsewhere: a deadline and a tag.
     page.request.put(f"/api/tasks/{task['id']}", data={"due_date": "2031-05-06", "tags": ["elsewhere"]})
     modal.locator("#task-edit-title").fill("Shared work, renamed")
-    with page.expect_request(lambda r: r.method == "PUT" and r.url.endswith(task["id"])) as sent:
+    with page.expect_request(lambda r: r.method == "PUT" and bare(task["id"]) in r.url) as sent:
         modal.get_by_role("button", name="Save").click()
     assert sent.value.post_data_json == {"title": "Shared work, renamed", "was": {"title": "Shared work"}}
     expect(modal).to_be_hidden()
@@ -4240,7 +4240,7 @@ def test_copy_link_to_a_task(page, wiki):
     expect(page.locator(".task-undo-toast")).to_contain_text("Link copied")
     base = page.url.split("/tasks")[0]
     link = page.evaluate("navigator.clipboard.readText()")
-    assert link == f"{base}/tasks?task={tid}&view=open"
+    assert link == f"{base}/tasks?task={bare(tid)}&view=open"
     page.goto("/")
     page.goto(link)
     expect(card(page, "Call Bob")).to_have_class(re.compile(r"\btask-selected\b"))
@@ -4249,7 +4249,7 @@ def test_copy_link_to_a_task(page, wiki):
     card(page, "Old one").locator(".task-menu-btn").click()
     page.locator(".task-menu").get_by_role("menuitem", name="Copy link").click()
     expect(page.locator(".task-undo-toast")).to_contain_text("Link copied")
-    assert page.evaluate("navigator.clipboard.readText()") == f"{base}/tasks?task={done}&view=closed"
+    assert page.evaluate("navigator.clipboard.readText()") == f"{base}/tasks?task={bare(done)}&view=closed"
 
 
 def test_click_on_checkbox_label_ticks_without_selecting(page, wiki):
@@ -5784,7 +5784,7 @@ def test_completed_shows_earlier_years(page, wiki):
     href = next(r["href"] for r in page.request.get("/api/search?q=old+done").json()
                 if r.get("task_id") == "old")
     page.goto(href)
-    expect(page.locator(".task-item[data-id='old']")).to_have_class(re.compile(r"\btask-selected\b"))
+    expect(page.locator(".task-item[data-id^='old@']")).to_have_class(re.compile(r"\btask-selected\b"))
     expect(page.get_by_text("That task is no longer in your tasks.")).to_have_count(0)
 
 
@@ -6145,11 +6145,12 @@ def test_a_comment_changed_while_it_is_edited_is_not_written_over(page, wiki):
     edit, field = modal.get_by_role("button", name="Edit comment"), task_comment(modal)
     modal.locator(".task-comment-list li").hover()
     edit.click()
-    page.route(f"**{url}/*", lambda route: (route.fetch(), route.abort()))
+    its = f"**/api/tasks/{bare(task['id'])}*/comments/*"
+    page.route(its, lambda route: (route.fetch(), route.abort()))
     field.set_text("Called, mine")
     field.press("Control+Enter")
     expect(page.get_by_text("Comment not saved: no answer from Zonewiki")).to_be_visible()
-    page.unroute(f"**{url}/*")
+    page.unroute(its)
     field.set_text("Called, mine too")
     field.press("Control+Enter")
     expect(modal.locator(".task-comment-text")).to_have_text("Called, mine too")

@@ -21,7 +21,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, batch_yes, bring_in, form_yes, put_yes, restart_on, sign_in, tick_fields, write_page
+from tests.conftest import bare, HOST, batch_yes, bring_in, form_yes, put_yes, restart_on, sign_in, tick_fields, write_page
 from tests.test_config import until
 from tests.test_roles import DEFAULT_TABS, TABS
 
@@ -70,7 +70,7 @@ def make_wiki(client, git_wiki_dir, monkeypatch):
     client.put(f"/api/tasks/{done['id']}", json={"completed": True}, headers=HOST)
     hers = new(title=f"Call the {SECRET}", assignee="carol", due_date="2020-01-01").get_json()
     shared = client.post("/api/tasks", json={"title": "Order chairs", "list": "team"}, headers=HOST).get_json()
-    IDS.update(open=open_["id"], done=done["id"], hers=hers["id"], shared=shared["id"])
+    IDS.update(open=bare(open_["id"]), done=bare(done["id"]), hers=bare(hers["id"]), shared=bare(shared["id"]))
     write_page(git_wiki_dir, layout.page(layout.MAIN, "plans"), f"# Plans\n\n[[task:{open_['id'][:8]}]]\n\n[[tasks: list={REF}]]\n")
     git(git_wiki_dir, "add", "-A", space=layout.MAIN)
     git(git_wiki_dir, "commit", "-qm", "Plans", space=layout.MAIN)
@@ -249,7 +249,7 @@ def test_anyone_else_changes_nothing_of_it(client, wiki, who, method, path, kwar
     assert f"lists/{LIST}/" not in changed
     # And the task everyone sees is where it was.
     sign_in(client, "alice")
-    shared = next(t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == IDS["shared"])
+    shared = next(t for t in client.get("/api/tasks", headers=HOST).get_json() if bare(t["id"]) == IDS["shared"])
     assert shared["list"] == "team"
 
 
@@ -294,7 +294,7 @@ def readers(client, wiki):
     writes (the highest role wins); taken up once bob sees the list."""
     (wiki / layout.member_list("hiring")).write_text("members = @hiring:writes, bob:reads, carol:reads\n")
     sign_in(client, "bob")
-    assert until(lambda: any(t["id"] == IDS["open"] for t in client.get(f"/api/tasks?list={REF}", headers=HOST).get_json()))
+    assert until(lambda: any(bare(t["id"]) == IDS["open"] for t in client.get(f"/api/tasks?list={REF}", headers=HOST).get_json()))
     return wiki
 
 
@@ -310,7 +310,7 @@ def test_who_reads_its_space_changes_nothing_of_it(client, readers, method, path
     assert _its_files(readers) == before, resp.get_data(as_text=True)[:300]
     assert f"lists/{LIST}/" not in git(readers, "diff", "--name-only", head.strip(), "HEAD")
     sign_in(client, "alice")
-    shared = next(t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == IDS["shared"])
+    shared = next(t for t in client.get("/api/tasks", headers=HOST).get_json() if bare(t["id"]) == IDS["shared"])
     assert shared["list"] == "team"
 
 
@@ -433,7 +433,7 @@ def test_a_task_there_is_given_only_to_a_member(client, wiki):
     assert client.put(f"/api/tasks/{IDS['open']}", json={"assignee": "carol"}, headers=HOST).status_code == 200
     # A mention of someone who is none of them is text: no news for them.
     client.post(f"/api/tasks/{IDS['open']}/comments", json={"text": "@bob and @carol should know"}, headers=HOST)
-    task = next(t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == IDS["open"])
+    task = next(t for t in client.get("/api/tasks", headers=HOST).get_json() if bare(t["id"]) == IDS["open"])
     assert [e["to"] for e in task["history"] if e["event"] == "mentioned"] == ["carol"]
     # The page's lists say who its tasks can be given to.
     page = client.get(f"/tasks?list={REF}", headers=HOST).get_data(as_text=True)
@@ -994,7 +994,7 @@ def test_a_follower_who_no_longer_sees_the_list_is_told_nothing(client, wiki):
     sign_in(client, "alice")
     place_list(client, "team", "group:hiring")
     assert client.post(f"/api/tasks/{IDS['shared']}/comments", json={"text": "Chairs ordered"}, headers=HOST).status_code == 201
-    (task,) = [t for t in client.get("/api/tasks", query_string={"list": "hiring/team"}, headers=HOST).get_json() if t["id"] == IDS["shared"]]
+    (task,) = [t for t in client.get("/api/tasks", query_string={"list": "hiring/team"}, headers=HOST).get_json() if bare(t["id"]) == IDS["shared"]]
     assert "followers" not in task                                              # not named: he is told nothing
     assert '"followers": [\n      "bob"' in (wiki / layout.tasks_file(layout.space("hiring"), "team")).read_text()   # kept
     sign_in(client, "bob")
@@ -1084,9 +1084,9 @@ def test_an_assistants_file_for_a_task_by_its_short_id_is_the_tasks(client, wiki
     assert own["private"] is True
     short = own["id"][:8]
     said = mcp(client, "alice", "upload_file", filename="hers.txt", text="hers", page=short)
-    assert f"(/_tasks/files/{own['id']}/_assets/hers.txt)" in said and "who sees the task" in said, said
+    assert f"(/_tasks/files/{bare(own['id'])}/_assets/hers.txt)" in said and "who sees the task" in said, said
     said = mcp(client, "alice", "upload_file", filename="ref.txt", text="hers", page=f"[[task:{short}]]")
-    assert f"(/_tasks/files/{own['id']}/_assets/ref.txt)" in said, said
+    assert f"(/_tasks/files/{bare(own['id'])}/_assets/ref.txt)" in said, said
     said = mcp(client, "carol", "upload_file", filename="c.txt", text="c", page=IDS["open"][:8])  # a member's, of a list for some
     assert f"(/_tasks/files/{IDS['open']}/_assets/c.txt)" in said, said
     # Who doesn't see the task is refused, as for a whole id; so is an id no task has.
@@ -1127,11 +1127,11 @@ def test_a_tasks_files_go_with_the_task(client, wiki):
     own = client.post("/api/tasks", json={"title": "Mine"}, headers=HOST).get_json()
     assert own["private"] is True
     url = upload(client, task=own["id"]).get_json()["url"]
-    assert (wiki / layout.task_upload(layout.own("alice"), own['id'], "offer.png")).exists()
+    assert (wiki / layout.task_upload(layout.own("alice"), bare(own['id']), "offer.png")).exists()
     assert sign_in(client, "carol").get(url, headers=HOST).status_code == 404
     sign_in(client, "alice")
     assert put_yes(client, own['id'], {"list": REF}).status_code == 200
-    assert (wiki / layout.task_upload(layout.space("hiring"), own['id'], "offer.png")).exists()
+    assert (wiki / layout.task_upload(layout.space("hiring"), bare(own['id']), "offer.png")).exists()
     assert not (wiki / layout.task_files(layout.own("alice"), own['id'])).exists()
     assert sign_in(client, "carol").get(url, headers=HOST).status_code == 200
     assert sign_in(client, "bob").get(url, headers=HOST).status_code == 404
@@ -1208,7 +1208,7 @@ def test_a_new_tasks_files_are_its_own_from_the_first(client, wiki):
     assert client.get(url, headers=HOST).status_code == 200                        # the dialog's preview
     made = client.post("/api/tasks", json={"title": "With a file", "list": REF, "id": id,
                                            "description": f"![]({url})"}, headers=HOST)
-    assert made.status_code == 201 and made.get_json()["id"] == id
+    assert made.status_code == 201 and made.get_json()["id"] == f"{id}@hiring"
     assert sign_in(client, "bob").get(url, headers=HOST).status_code == 404
     assert sign_in(client, "carol").get(url, headers=HOST).status_code == 200
     # An id is taken once, and is one of Zonewiki's form.
@@ -1262,10 +1262,10 @@ def test_a_deleted_tasks_files_are_no_ones(client, wiki):
         assert client.get(url, headers=HOST).status_code == 404
         assert upload(client, task=own["id"], new="1", filename="passport.png", overwrite="1").status_code == 404
         changes = client.get("/changes", headers=HOST).get_data(as_text=True)
-        assert who == "alice" or (own["id"] not in changes and "passport.png" not in changes)
-        assert who == "alice" or own["id"] not in mcp(client, who, "history")
+        assert who == "alice" or (bare(own["id"]) not in changes and "passport.png" not in changes)
+        assert who == "alice" or bare(own["id"]) not in mcp(client, who, "history")
         assert client.post("/api/tasks", json={"title": "Taken", "id": own["id"]}, headers=HOST).status_code in (400, 409)
-    assert (wiki / layout.task_upload(layout.own("alice"), own['id'], "passport.png")).read_bytes() == PNG
+    assert (wiki / layout.task_upload(layout.own("alice"), bare(own['id']), "passport.png")).read_bytes() == PNG
     # Her import brings the task back, and its files with it.
     sign_in(client, "alice")
     assert [t["id"] for t in bring_in(client, own)] == [own["id"]]
@@ -1314,7 +1314,7 @@ def test_a_task_that_comes_back_brings_no_one_in(client, wiki):
     imported = client.post("/api/tasks/import", json={"file": [forged], "list": REF},
                            headers=HOST).get_json()
     assert imported["unassigned"] == 1
-    [t] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] in imported["ids"]]
+    [t] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if bare(t["id"]) in imported["ids"]]
     assert t.get("assignee") is None and t.get("spawned_from") is None, t
     assert [(e.get("from"), e.get("to")) for e in t["history"] if e["event"] == "assigned"] == [(None, None), (None, None)], t["history"]
     # bob had it, the history said: no longer a way to give it to him.
@@ -1328,7 +1328,7 @@ def test_a_task_that_comes_back_brings_no_one_in(client, wiki):
                                             "rec_type": "weekly", "rec_interval": 1}, headers=HOST).get_json()["id"]
     for change in ({"assignee": "carol"}, {"completed": True}):
         assert client.put(f"/api/tasks/{first}", json=change, headers=HOST).status_code == 200
-    [spawn] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t.get("spawned_from") == first]
+    [spawn] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t.get("spawned_from") == bare(first)]
     assert client.delete(f"/api/tasks/{spawn['id']}", headers=HOST).status_code == 204
     [undone] = bring_in(client, spawn)
     assert undone["assignee"] == "carol" and undone.get("spawned_from") is None
@@ -1390,8 +1390,8 @@ def test_a_task_goes_to_another_space_by_whoever_writes_in_both_asked_first(clie
     assert [t["list"] for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == his] == ["team"]
     # With the yes it goes, and back out to everyone the same way.
     sign_in(client, "carol")
-    assert put_yes(client, his, {"list": REF}).status_code == 200
-    assert put_yes(client, his, {"list": "team"}).status_code == 200
+    assert put_yes(client, bare(his), {"list": REF}).status_code == 200
+    assert put_yes(client, bare(his), {"list": "team"}).status_code == 200
     # Between lists of one space: anyone's move, unasked.
     assert client.post("/tasks/new-list", data={"name": "later"}, headers=HOST).status_code == 302
     assert client.put(f"/api/tasks/{his}", json={"list": "later"}, headers=HOST).status_code == 200
@@ -1422,14 +1422,14 @@ def test_a_batch_update_changes_fields_as_one_tasks_update_does(client, wiki):
     batch = lambda *tasks: client.post("/api/tasks/batch-update", json={"tasks": list(tasks)}, headers=HOST)
     resp = batch({"id": IDS["open"], "description": "Ask @carol about it"}, {"id": IDS["shared"], "description": "And @bob here"})
     assert resp.status_code == 200
-    by_id = {t["id"]: t for t in resp.get_json()}
+    by_id = {bare(t["id"]): t for t in resp.get_json()}
     assert [e["to"] for e in by_id[IDS["open"]]["history"] if e["event"] == "mentioned"] == ["carol"]
     assert [e["to"] for e in by_id[IDS["shared"]]["history"] if e["event"] == "mentioned"] == ["bob"]
     # Started from a text that is another one by now: refused whole.
     resp = batch({"id": IDS["shared"], "title": "Order tables", "was": {"title": "Order chairs, not this"}},
                  {"id": IDS["open"], "title": "Changed too"})
     assert resp.status_code == 409 and "Someone changed this task" in resp.get_data(as_text=True)
-    titles = {t["id"]: t["title"] for t in client.get("/api/tasks", headers=HOST).get_json()}
+    titles = {bare(t["id"]): t["title"] for t in client.get("/api/tasks", headers=HOST).get_json()}
     assert titles[IDS["shared"]] == "Order chairs" and titles[IDS["open"]] == f"Offer for the {SECRET}"
     assert batch({"id": IDS["shared"], "title": "Order tables", "was": {"title": "Order chairs"}}).status_code == 200
 
@@ -1503,7 +1503,7 @@ def test_a_deleted_lists_tasks_stay_in_its_space(client, wiki):
     assert delete_options(client, REF)[0] == ("", "#hiring/general")
     assert client.post("/tasks/delete-list", data={"list": REF, "to": ""}, headers=HOST).headers["Location"] == "/tasks"
     mine = {t["id"]: t for t in client.get("/api/tasks", headers=HOST).get_json()}
-    assert mine[IDS["open"]]["list"] == "hiring/general" and IDS["open"] in (wiki / layout.tasks_file(layout.space("hiring"), "general")).read_text()
+    assert mine[f"{IDS['open']}@hiring"]["list"] == "hiring/general" and IDS["open"] in (wiki / layout.tasks_file(layout.space("hiring"), "general")).read_text()
     assert '"general"' in (wiki / layout.lists_file(layout.space("hiring"))).read_text()
     assert not (wiki / layout.lists_file()).exists() or "general" not in (wiki / layout.lists_file()).read_text()
     for who in ("bob", "dana"):
@@ -1666,7 +1666,7 @@ def test_an_imported_task_takes_up_no_other_spaces_files(client, wiki):
     assert (out["added"], out["skipped"], out["elsewhere"]) == (0, 0, 1)
     client.live.stop()
     assert sign_in(client, "bob").get(layout.task_upload_url(own['id'], "passport.png"), headers=HOST).status_code == 404
-    assert (wiki / layout.task_upload(layout.own("alice"), own['id'], "passport.png")).exists()
+    assert (wiki / layout.task_upload(layout.own("alice"), bare(own['id']), "passport.png")).exists()
 
 
 def test_an_assistant_moves_a_task_and_a_list_with_the_yes_it_was_told(client, wiki):
@@ -1681,7 +1681,7 @@ def test_an_assistant_moves_a_task_and_a_list_with_the_yes_it_was_told(client, w
     chair = client.post("/api/tasks", json={"title": "Chair", "list": "team"}, headers=HOST).get_json()["id"]
     assert say.loses(what=say.quoted("Chair")) in mcp(client, "carol", "update_task", id=chair, list=REF, confirm=yes)   # another task's yes
     assert "Desk" in mcp(client, "carol", "update_task", id=task, list=REF, confirm=yes)
-    assert [t["list"] for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == task] == [REF]
+    assert [t["list"] for t in client.get("/api/tasks", headers=HOST).get_json() if bare(t["id"]) == bare(task)] == [REF]
     # A list by its new name with its space.
     assert client.post("/tasks/new-list", data={"name": "desks"}, headers=HOST).status_code == 302
     out = mcp(client, "carol", "rename_task_list", list="desks", new_name="hiring/desks")

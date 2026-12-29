@@ -5,7 +5,6 @@ import { elementBlock, goToPlace, keepPlace, takePlace } from './place.js';
 import { putHtml } from './html.js';
 import { sendWrite, whyNot } from './pagewrite.js';
 import { ICONS } from './icons.js';
-import { spaceName } from './tasknames.js';
 
 // ── Syntax highlighting, math and diagrams ────────────────────────────────────
 
@@ -267,7 +266,7 @@ document.addEventListener('change', async e => {
     // (A keep task done is open still: only its fields go back.)
     const undo = { ...(done && written?.keep && !written.closed_at ? {} : { completed: !done }), ...(done ? undoOfClosing(written) : {}) };
     // (Of the copy that was written: the chip's bare id may mean another by now.)
-    const r = await putTask(written?.space ? spaceName(written) : id, undo).catch(() => null);
+    const r = await putTask(written?.id || id, undo).catch(() => null);
     if (r?.status === 409) {   // closed again since: not to be tried again
       showToast(await whyNot(r, 'Could not undo'));
       chip = await rerenderTaskRef(chip, id);

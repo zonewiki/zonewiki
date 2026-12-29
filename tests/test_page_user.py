@@ -208,7 +208,7 @@ def test_an_order_not_saved_goes_back_where_nothing_can_be_read(tmp_path, own, a
         const order = () => [...app.st.tasks].sort(app.openOrder).map(t => t.id).join();
         Object.assign(app, initTaskOrder(app), {{ ownsOrder: {json.dumps(own)},
           openOrder: {json.dumps(own)} ? TasksCore.mineOrder(place, people, []) : TasksCore.byOpenOrder,
-          ownOrder: () => mine, setOwnOrder: ids => {{ mine = ids; own.push(ids.join()); }}, render: () => drawn.push(order()) }});
+          ownOrder: () => mine, ownPlace: place, setOwnOrder: ids => {{ mine = ids; own.push(ids.join()); }}, render: () => drawn.push(order()) }});
         reply = {answer}; read = {read};
         app.orderKeyMove('up', ['new', 'a', 'b', 'c']);
         app.orderKeyMove('up', ['new', 'a', 'c', 'b']);

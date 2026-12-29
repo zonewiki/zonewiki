@@ -13,7 +13,7 @@ import pytest
 from tests import layout
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, append_yes, bring_in, content_hash, git_in_each, make_list, move_yes, share_choice, tick_fields, write_page
+from tests.conftest import bare, HOST, append_yes, bring_in, content_hash, git_in_each, make_list, move_yes, share_choice, tick_fields, write_page
 
 USERS = {"alice": ("alice-pw", "alice-token"), "bob": ("bob-pw", "")}
 
@@ -672,7 +672,7 @@ class TestAuthors:
         done = client.put(f"/api/tasks/{task['id']}", json={"completed": True}, headers=HOST).get_json()
         events = [(e["event"], e.get("by")) for e in done["history"]]
         assert events == [("created", "alice"), ("due", "alice"), ("done", "bob")]
-        [spawn] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["spawned_from"] == task["id"]]
+        [spawn] = [t for t in client.get("/api/tasks", headers=HOST).get_json() if t["spawned_from"] == bare(task["id"])]
         assert spawn["history"][-1]["event"] == "repeat" and spawn["history"][-1]["by"] == "bob"
         # Undo puts a snapshot back: the authors stay.
         client.put(f"/api/tasks/{task['id']}", json={"completed": False, "history": done["history"][:2]}, headers=HOST)

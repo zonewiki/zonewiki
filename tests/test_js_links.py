@@ -341,8 +341,6 @@ def _tasknotes() -> Path:
     work = _completion().parent
     js = REPO / "public" / "js"
     src = (js / "tasknotes.js").read_text(encoding="utf-8")
-    src = src.replace("./tasknames.js", "./tasknames.mjs")
-    (work / "tasknames.mjs").write_text((js / "tasknames.js").read_text(encoding="utf-8").replace("./mdtext.js", "./mdtext.mjs"), encoding="utf-8")
     for name in ("surface-markdown", "mdtext", "figures", "html", "tasktexts", "completion", "taskutil", "util"):
         src = src.replace(f"./{name}.js", f"./{name}.mjs")
     (work / "tasknotes.mjs").write_text(src, encoding="utf-8")
@@ -372,7 +370,7 @@ def tasknotes_6b5(task_id: str, going, private: bool):
         "const app = { sfx: '', form: { querySelectorAll: () => [] }, descTextarea: {}, listSelect: { addEventListener() {} },"
         f" listGoing: () => {json.dumps(going)}, editPrivate: () => {json.dumps(private)}, opening: () => {{}},"
         f" lastOpening: () => ({{ task: {json.dumps({'id': task_id, 'space': 'dev'} if task_id else None)} }}),"
-        " st: { tasks: [{ id: 't1', space: 'dev' }] }, appEl: { dataset: { privateFolder: home } },"
+        " st: { tasks: [{ id: 't1@dev', space: 'dev' }] }, appEl: { dataset: { privateFolder: home } },"
         " listChoices: [{ ref: 'dev/todo', store: 'dev' }, { ref: 'private/journal/x', store: '~/alice/journal' }, { ref: 'todo', store: 'main' }] };"
         "const notes = N.initTaskNotes(app); const page = globalThis.surfaceOpts.page();"
         "notes.setNotesPreview(true, false); await new Promise(r => setTimeout(r, 0));"
@@ -385,10 +383,10 @@ def tasknotes_6b5(task_id: str, going, private: bool):
 
 @pytest.mark.parametrize("task_id, going, private, page, lists", [
     # The task's own list: from its space; the preview names no list.
-    ("t1", None, False, "dev/task", [None]),
+    ("t1@dev", None, False, "dev/task", [None]),
     # Moved to a private space's list, to the shared one: from that list's space.
-    ("t1", "private/journal/x", True, "~/alice/journal/task", ["private/journal/x"]),
-    ("t1", "todo", False, "main/task", ["todo"]),
+    ("t1@dev", "private/journal/x", True, "~/alice/journal/task", ["private/journal/x"]),
+    ("t1@dev", "todo", False, "main/task", ["todo"]),
     # A new task in the Inbox ('', no choice): the user's own pages.
     ("", "", True, "~/alice/home/task", [""]),
     # A new task in a group's list: that group's space.
@@ -396,8 +394,7 @@ def tasknotes_6b5(task_id: str, going, private: bool):
 ])
 def test_the_task_dialogs_notes_complete_and_preview_from_the_list_going(task_id, going, private, page, lists):
     got = tasknotes_6b5(task_id, going, private)
-    # The task by its name with its space: another space may have the id too.
-    assert got == [page, lists, [task_id and task_id + "@dev"]]
+    assert got == [page, lists, [task_id]]
 
 
 def test_space_folder_of_agrees_with_the_server_table():
@@ -414,9 +411,9 @@ def test_space_folder_of_agrees_with_the_server_table():
 
 
 def test_a_task_is_found_by_its_name_or_its_id():
-    """A task seen in two spaces is called <id>@<space>, slashes in it."""
+    """A task is called <id>@<space>, slashes in it; an older link has the id alone."""
     got = run_js("""
-const both = [{ id: 'a@dev', space: 'dev' }, { id: 'a@~/alice/journal', space: '~/alice/journal' }, { id: 'b', space: 'dev' }];
+const both = ['a@dev', 'a@~/alice/journal', 'b@dev'].map(id => ({ id }));
 out({ bare: ['a@~/alice/journal', 'b'].map(T.bareTaskId),
       at: ['a@~/alice/journal', 'a@dev', 'a', 'b', 'b@dev', 'b@ops', 'a@ops', 'c'].map(id => T.taskIndex(both, id)) });
 """)

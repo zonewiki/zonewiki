@@ -5,7 +5,7 @@ import json
 import re
 
 from tests import layout, settings
-from tests.conftest import HOST, create_task, own_tasks_file, make_list
+from tests.conftest import bare, HOST, create_task, own_tasks_file, make_list
 
 
 def export(client, **query):
@@ -65,9 +65,9 @@ def test_import_brings_an_export_back_once(client, wiki_dir):
     assert imp(client, file, list="shop").get_json() == {"added": 2, "skipped": 0, "ids": ids}
     assert imp(client, file, list="shop").get_json() == {"added": 0, "skipped": 2, "ids": []}
     back = client.get("/api/tasks", headers=HOST).get_json()
-    assert [(t["id"], t["title"], t["description"], t["tags"], t["list"]) for t in back] == [(ids[0], "Milk", "2 l", ["weekly"], "shop")]
+    assert [(bare(t["id"]), t["title"], t["description"], t["tags"], t["list"]) for t in back] == [(ids[0], "Milk", "2 l", ["weekly"], "shop")]
     completed = client.get("/api/tasks/closed", headers=HOST).get_json()
-    assert [(t["id"], t["title"]) for t in completed] == [(ids[1], "Eggs")]
+    assert [(bare(t["id"]), t["title"]) for t in completed] == [(ids[1], "Eggs")]
 
 
 def test_import_counts_a_task_with_files_elsewhere_apart(client, wiki_dir):
@@ -92,8 +92,8 @@ def test_import_into_another_list_puts_the_tasks_there(client, wiki_dir):
     assert (out["added"], out["skipped"], len(out["ids"])) == (3, 0, 3)
     tasks = {t["title"]: t for t in client.get("/api/tasks", headers=HOST).get_json()}
     assert tasks["Milk"]["tags"] == ["weekly", "staples"] and tasks["Milk"]["list"] == "groceries"
-    assert tasks["Milk"]["id"] == "11111111-2222-4333-8444-555555555555"
-    assert tasks["Bread"]["tags"] == ["staples"] and len(tasks["Bread"]["id"]) == 36
+    assert bare(tasks["Milk"]["id"]) == "11111111-2222-4333-8444-555555555555"
+    assert tasks["Bread"]["tags"] == ["staples"] and len(bare(tasks["Bread"]["id"])) == 36
     assert tasks["Salt"]["tags"] == ["staples"] and tasks["Salt"]["list"] == "groceries"
     # new= says the tags, as for a new task; All tasks adds none, and a bare list of tasks does.
     assert imp(client, [{"title": "Pepper", "tags": ["x"]}], list="groceries", new="pantry").get_json()["added"] == 1

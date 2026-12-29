@@ -865,5 +865,5 @@ def test_a_task_whose_id_needs_encoding_is_ticked(page, wiki):
     page.goto("/tasks?view=open&group=none")
     with page.expect_response(lambda r: r.request.method == "PUT") as put:
         card(page, "Call Sam").locator(".task-checkbox").click()
-    assert put.value.ok and put.value.url.endswith("/api/tasks/call%20sam%3F%231")
+    assert put.value.ok and put.value.url.endswith("/api/tasks/call%20sam%3F%231%40main")
     assert put.value.json()["closed_at"]

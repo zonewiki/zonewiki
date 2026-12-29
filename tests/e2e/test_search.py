@@ -6,6 +6,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import TOUCH_PHONE, box_of, wait_until
+from tests.conftest import bare
 from tests import layout
 from tests import settings
 
@@ -276,7 +277,7 @@ def test_task_result_opens_the_tasks_page(page, wiki):
     card = page.locator("#modal-content-matches .search-result-card").first
     expect(card).to_be_visible()
     card.click()
-    page.wait_for_url(f"**/tasks?task={tid}&view=open")
+    page.wait_for_url(f"**/tasks?task={bare(tid)}&view=open")
     expect(page.locator(f".task-item[data-id='{tid}']")).to_have_class(
         re.compile(r"\btask-selected\b"))
 

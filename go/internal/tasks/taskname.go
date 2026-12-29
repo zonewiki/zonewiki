@@ -1,6 +1,8 @@
-// What a task is called in an answer: by its id, or where its reader sees that
-// id in two places, <id>@<space> (place.TaskRefText), so that a write by the
-// name reaches the copy that was shown; so too where that can't be told.
+// What a task is called to an assistant and in the link to it: by its id, or
+// where its reader sees that id in two places, <id>@<space>
+// (place.TaskRefText), so that a write by the name reaches the copy that was
+// shown; so too where that can't be told. (The browser's are always called
+// <id>@<space>: APITask.Full.)
 
 package tasks
 
@@ -40,19 +42,6 @@ func (n TaskNames) Start(t *access.Task, length int) string {
 // Copies: the names of the tasks of the id, where the reader sees two; one
 // or none says nothing of whether there are two.
 func (n TaskNames) Copies(id string) []string { return n.twice[id] }
-
-// each: ids with every copy's name in the place of an id seen twice.
-func (n TaskNames) each(ids []string) []string {
-	out := make([]string, 0, len(ids))
-	for _, id := range ids {
-		if names := n.twice[id]; len(names) > 0 {
-			out = append(out, names...)
-		} else {
-			out = append(out, id)
-		}
-	}
-	return out
-}
 
 // TaskNames: what the tasks are called to user, asked over every task they
 // see, open, closed and archived, so that a copy keeps its name when the
@@ -115,16 +104,12 @@ func hasOwner(tasks []*access.Task, owner access.Owner) bool {
 	return false
 }
 
-// MinePlacesNamed: what user ranked in My tasks (tasksyntax.MinePlaces), nil
-// for nothing, by the names the tasks are shown under, for the browser: where
-// a task without a place stands it says itself (TasksCore.mineOrder), so that
-// one given, taken or let go in the open page is where MineOrder has it.
-func (tk *Tasks) MinePlacesNamed(user access.Asker, names TaskNames) []string {
-	places := tasksyntax.MinePlaces(tk.mineRegistry(user), tk.TaskFiles.Open(user))
-	if places == nil {
-		return nil
-	}
-	return names.each(places)
+// MinePlaces: what user ranked in My tasks (tasksyntax.MinePlaces), by bare
+// ids, nil for nothing, for the browser: where a task without a place stands
+// it says itself (TasksCore.mineOrder), so that one given, taken or let go in
+// the open page is where MineOrder has it.
+func (tk *Tasks) MinePlaces(user access.Asker) []string {
+	return tasksyntax.MinePlaces(tk.mineRegistry(user), tk.TaskFiles.Open(user))
 }
 
 // TaskLinkNamed: TaskLink to the copy names calls t.

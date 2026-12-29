@@ -499,18 +499,12 @@ export function toggleCheckboxText(text, at, now = localStamp(), by = tickerName
   return text.slice(0, start) + line + text.slice(end);
 }
 
-// A task's id where its reader sees that id in two spaces is <id>@<space>
+// A task's name in the browser is <id>@<space>
 // (TaskRefText in go/internal/place/links.go): the id alone, as a [[task:…]]
 // reference and an upload take it.
 /** @param {string} id */
 export const bareTaskId = id => id.split('@', 1)[0];
-// Where the task a link or a list names is in tasks: as it is named; else of
-// that id (another copy came or went since), but never the copy in a space
-// the name doesn't say. -1: nowhere.
-/** @param {{id: string, space?: string}[]} tasks @param {string} id */
-export function taskIndex(tasks, id) {
-  const at = tasks.findIndex(t => t.id === id);
-  if (at !== -1) return at;
-  const bare = bareTaskId(id), space = id.slice(bare.length + 1);
-  return tasks.findIndex(t => bareTaskId(t.id) === bare && (!space || t.space === space));
-}
+// Where the task a link names is in tasks: as it is named; else, by an id
+// alone, the first of that id. -1: nowhere.
+/** @param {{id: string}[]} tasks @param {string} id */
+export const taskIndex = (tasks, id) => tasks.findIndex(t => t.id === id || bareTaskId(t.id) === id);

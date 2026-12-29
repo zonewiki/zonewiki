@@ -12,6 +12,7 @@ from conftest import settle, wait_until
 from test_discuss import alice  # noqa: F401
 from test_task_inbox import held_route
 from test_tasks import card, open_edit, select_by_keys, task_by_title
+from tests.conftest import bare
 from tests import layout
 
 
@@ -43,7 +44,7 @@ def test_save_keeps_a_tag_added_while_the_dialog_was_open(page, wiki, typed, sen
         modal.locator("#task-edit-tags").press_sequentially(typed)
     else:
         modal.locator("#task-edit-importance").select_option("high")
-    with page.expect_request(lambda r: r.method == "PUT" and r.url.endswith(task["id"])) as request:
+    with page.expect_request(lambda r: r.method == "PUT" and bare(task["id"]) in r.url) as request:
         modal.get_by_role("button", name="Save").click()
     assert request.value.post_data_json == sent
     wait_for_tags(page, "Shed", *tags)
@@ -184,11 +185,11 @@ def dev_task(alice, wiki):  # noqa: F811
 def test_tags_chosen_while_a_second_copy_came_go_to_the_one_chosen(alice, dev_task):  # noqa: F811
     dev, main, copied = dev_task
     alice.goto("/tasks?view=open&group=none")
-    alice.locator(f'.task-item[data-id="{TWICE}"]').click()
+    alice.locator(f'.task-item[data-id="{TWICE}@dev"]').click()
     alice.keyboard.press("t")
     expect(alice.locator("#bulk-tag-input")).to_be_visible()
     before = copied()
-    expect(alice.locator(f'.task-item[data-id="{TWICE}@dev"]')).to_be_visible()
+    expect(alice.locator(f'.task-item[data-id="{TWICE}@main"]')).to_be_visible()
     alice.locator("#bulk-tag-input").fill("urgent")
     alice.locator("#bulk-tag-ok").click()
     wait_until(alice, lambda: "urgent" in dev.read_text())
@@ -206,7 +207,7 @@ def test_a_ticks_undo_goes_to_its_own_copy(alice, wiki, dev_task, on):  # noqa: 
         box = alice.locator(".task-ref-check")
     else:
         alice.goto("/tasks?view=open&group=none")
-        alice.locator(f'.task-item[data-id="{TWICE}"]').click()
+        alice.locator(f'.task-item[data-id="{TWICE}@dev"]').click()
         alice.keyboard.press("ArrowRight")   # its details
         box = alice.locator(".task-item .task-desc .task-list-item-checkbox")
     was = dev.read_text()
@@ -215,7 +216,7 @@ def test_a_ticks_undo_goes_to_its_own_copy(alice, wiki, dev_task, on):  # noqa: 
     expect(undo).to_be_visible()
     before = copied()
     if on != "a page's chip":
-        expect(alice.locator(f'.task-item[data-id="{TWICE}@dev"]')).to_be_visible()
+        expect(alice.locator(f'.task-item[data-id="{TWICE}@main"]')).to_be_visible()
     with alice.expect_response(lambda r: "/api/tasks/" in r.url and r.request.method != "GET") as answer:
         undo.click()
     assert answer.value.ok, answer.value.text()

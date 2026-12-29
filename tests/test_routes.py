@@ -18,7 +18,7 @@ import pytest
 from tests import said as say
 from tests import layout
 from tests import settings
-from tests.conftest import (HOST, append_yes, backlinks, content_hash, create_task, list_page, make_list, preview, promote_yes,
+from tests.conftest import (bare, HOST, append_yes, backlinks, content_hash, create_task, list_page, make_list, preview, promote_yes,
                             section_fields, task_backlinks, tick_fields, write_page)
 from tests.goserver import binary, password_hash
 
@@ -452,7 +452,7 @@ class TestViewPage:
             '<h3 id="frame"><iframe src<a>doc="&lt;form&gt;"></iframe><<a>link rel="dns-prefetch" href="//evil.example"></h3>\n\n'
             "## Beds <b>bold</b> <<a>form> and `<form>`\n\n"
             "## *Soil* ~~sand~~ $x^2$ [link](/page/main/x) ![img](/i.png) <https://a.example>\n\n"
-            f"### Plan [[task:{tid}]]\n"))
+            f"### Plan [[task:{bare(tid)}]]\n"))
         body = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
         toc = body.split('<nav class="rail-toc"', 1)[1].split("</nav>", 1)[0]
         for live in ("<form", "<meta", "<link", "<iframe", "<button", "srcdoc", "<b>"):
@@ -1440,7 +1440,7 @@ class TestSearch:
         task = client.post("/api/tasks", json={"title": "yak shaving"}, headers=HOST).get_json()
         today = date.today().isoformat()
         hits = client.get("/api/search", query_string={"q": f"yak edited:{today}"}, headers=HOST).get_json()
-        assert [r.get("task_id") for r in hits] == [task["id"]]
+        assert [r.get("task_id") for r in hits] == [bare(task["id"])]
         assert client.get("/api/search", query_string={"q": "yak before:2000"}, headers=HOST).get_json() == []
 
     def test_found_by_file_and_folder_names(self, client, wiki_dir):
@@ -1553,7 +1553,7 @@ class TestSearch:
         resp = client.get("/search?q=buymilk+urgent+chore", headers=HOST)
         body = resp.get_data(as_text=True)
         assert "/page/_tasks" not in body
-        assert f'href="/tasks?task={tid}&amp;view=open"' in body
+        assert f'href="/tasks?task={bare(tid)}&amp;view=open"' in body
 
     def test_search_page_completed_task_links_to_completed_tab(self, client, wiki_dir):
         r = client.post("/api/tasks", json={"title": "finishreport tuvwxyz"})
@@ -1561,7 +1561,7 @@ class TestSearch:
         client.put(f"/api/tasks/{tid}", json={"completed": True})
         resp = client.get("/search?q=finishreport+tuvwxyz", headers=HOST)
         body = resp.get_data(as_text=True)
-        assert f'href="/tasks?task={tid}&amp;view=closed"' in body
+        assert f'href="/tasks?task={bare(tid)}&amp;view=closed"' in body
 
 
 # ===========================================================================
@@ -2334,7 +2334,7 @@ class TestSearchResultHref:
         results = client.get("/api/search?q=ferns", headers=HOST).get_json()
         task_hits = [r for r in results if r.get("type") == "task"]
         assert task_hits, "expected a task hit"
-        assert task_hits[0]["href"] == f"/tasks?task={tid}&view=open"
+        assert task_hits[0]["href"] == f"/tasks?task={bare(tid)}&view=open"
 
 
 class TestBacklinkCacheInvalidation:
@@ -2377,7 +2377,7 @@ class TestTaskBacklinks:
         assert "task-bl-section" not in next(i for i in items if "Water" in i)
         beds = html.split('<h2 id="beds">', 1)[1].split("</div>", 1)[0]
         assert '<details class="section-tasks"><summary title="1 linked task">[tasks Linked tasks] 1</summary>' in say.signs(beds)
-        assert f'href="/tasks?task={weed}&amp;view=open"' in beds
+        assert f'href="/tasks?task={bare(weed)}&amp;view=open"' in beds
         paths = html.split('<h2 id="garden-paths">', 1)[1].split("</div>", 1)[0]
         assert "[tasks Linked tasks] 1" in say.signs(paths) and "Rake" in paths
         # The chip sits after the heading: the TOC and anchors are unchanged.
@@ -2397,7 +2397,7 @@ class TestTaskBacklinks:
                           headers=HOST).get_json()["id"]
         html = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
         section = html.split('id="task-backlinks"')[1].split("</section>")[0]
-        assert f'href="/tasks?task={tid}&amp;view=open"' in section
+        assert f'href="/tasks?task={bare(tid)}&amp;view=open"' in section
 
     def test_linked_task_entry_is_a_single_link(self, client, wiki_dir):
         # Regression: the task title's own wikilinks were rendered as <a>
@@ -2594,7 +2594,7 @@ class TestTasksPage:
         tid = client.post("/api/tasks", json={"title": "Seeds for [[Garden]]", "list": "shop"},
                           headers=HOST).get_json()["id"]
         body = client.get("/page/main/garden", headers=HOST).get_data(as_text=True)
-        assert f'href="/tasks?task={tid}&amp;view=open&amp;list=shop"' in body
+        assert f'href="/tasks?task={bare(tid)}&amp;view=open&amp;list=shop"' in body
 
     def test_due_count_is_my_tasks_whatever_is_pinned(self, client, wiki_dir):
         from datetime import date

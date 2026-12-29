@@ -355,6 +355,12 @@ class _Cookie:
         self.key, self.value = key, value
 
 
+def task_address(url: str) -> str:
+    """url with a private space's task in it, <id>@~/<user>/<space>, as one
+    segment, as the browser sends it; any other as it is."""
+    return re.sub(r"^((?:https?://[^/]+)?/api/tasks/[^/@?]+@~)/([^/?]+)/([^/?]+)", r"\1%2F\2%2F\3", url)
+
+
 class GoClient:
     """Flask's test client, over HTTP to a Go server, signed in as
     settings.TEST_USER where USERS has them."""
@@ -441,6 +447,7 @@ class GoClient:
         body = environ["wsgi.input"].read()
         # PATH_INFO is WSGI's: the path's bytes as latin-1.
         target = quote(environ["PATH_INFO"].encode("latin-1") or b"/", safe="/%:@!$&'()*+,;=-._~")
+        target = task_address(target)
         if environ.get("QUERY_STRING"):
             # As Flask's client takes it: "?q=a b" has its space encoded.
             target += "?" + quote(environ["QUERY_STRING"], safe="/%:@!$&'()*+,;=-._~?")

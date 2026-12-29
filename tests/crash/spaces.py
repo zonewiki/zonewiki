@@ -491,19 +491,16 @@ def not_served(failed: dict[str, dict[str, int]], rights: Rights, left: set[str]
 
 
 def _tasks(user: str, ids: Counter, rights: Rights) -> list[Finding]:
-    """Each open task under its name: its id, with "@" and its space where the
-    user sees two of that id (tasks.md "Two tasks of one id")."""
+    """Each open task under its name: its id, "@" and its space (tasks.md "Two
+    tasks of one id")."""
     out, lies, hers = [], {}, set()
     for (kind, task), values in rights.there.items():
         if kind != "task":
             continue
-        its = spaces_of(rights.there, task)
-        seen = {space for space in its if rights.may(user, space)}
         for space in {task_space(v) for v in values if v[:1] == "[" and not json.loads(v)[2]}:
-            lies.setdefault(task, space)
             lies[f"{task}@{space}"] = space
-            if space in seen:
-                hers.add(f"{task}@{space}" if len(seen) > 1 else task)
+            if rights.may(user, space):
+                hers.add(f"{task}@{space}")
     if missing := sorted(hers - ids.keys()):
         out.append(Finding("O3", "none", "a member doesn't read a task", f"/api/tasks misses {missing} for {user}"))
     for name in ids.keys() - hers:

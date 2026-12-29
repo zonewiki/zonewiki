@@ -18,6 +18,7 @@ from playwright.sync_api import expect
 
 from conftest import card, make_list, more_menu, open_edit, pick_date, say_yes, settle, today_tabs, wait_until
 from editor_driver import task_comment, task_notes
+from tests.conftest import bare
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -217,7 +218,7 @@ def test_a_shared_lists_unassigned_tasks_can_be_in_my_tasks(alice):
     They say that no one has them, and are under what she ranked; one she
     takes is hers, on top, and says so no more."""
     today = date.today().isoformat()
-    ranked = [new(alice, title, list="team", assignee="alice")["id"] for title in ("First", "Second")]
+    ranked = [new(alice, title, list="team", assignee="alice")["id"].split("@")[0] for title in ("First", "Second")]
     own_order = lambda: alice.request.get("/api/tasks?with=order").json()["order"]
     moved = alice.request.post("/api/tasks/reorder", data={"mine": True, "moves": [{"id": ranked[0], "after": None, "before": ranked[1]}]})
     assert moved.ok and own_order() == ranked
@@ -533,7 +534,7 @@ def test_ranking_in_my_tasks_leaves_the_lists_order_alone(alice):
     with page.expect_request(lambda r: r.url.endswith("/api/tasks/reorder")) as sent:
         page.keyboard.press("Control+Shift+ArrowUp")
     assert sent.value.post_data_json == {"mine": True, "moves": [{"id": one, "after": None, "before": two}]}
-    wait_until(page, lambda: page.request.get("/api/tasks?with=order").json()["order"] == [one, two])
+    wait_until(page, lambda: page.request.get("/api/tasks?with=order").json()["order"] == [bare(one), bare(two)])
     # No task was written: the list's order is as it was.
     assert {t["title"]: t["sort_order"] for t in page.request.get("/api/tasks").json()} == {"One": 0, "Two": -1}
     page.goto("/tasks?list=team&view=open&group=none")
@@ -570,7 +571,7 @@ def test_a_file_attached_in_the_dialog_is_the_tasks(alice, wiki):
     notes.expect_text(re.compile(r"^\[notes\.txt\]\(/_tasks/files/[0-9a-f-]{36}/_assets/notes\.txt\)$"))
     id = re.search(r"files/([0-9a-f-]{36})/", notes.text()).group(1)
     modal.get_by_role("button", name="Save").click()
-    wait_for(alice, "With a file", id=id)
+    wait_for(alice, "With a file", id=f"{id}@~/alice/home")
     assert (wiki.root / layout.task_upload(layout.own("alice"), id, "notes.txt")).read_bytes() == b"hello"
     assert not (wiki.root / layout.task_files(layout.MAIN, id)).exists()
     # An edited task's files go by its id.
@@ -597,7 +598,7 @@ def test_a_file_of_a_new_task_without_random_uuid(alice, wiki):
         notes.expect_text(re.compile(r"/_tasks/files/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/_assets/notes\.txt\)$"))
         ids.append(re.search(r"files/([0-9a-f-]{36})/", notes.text()).group(1))
         modal.get_by_role("button", name="Save").click()
-        wait_for(alice, title, id=ids[-1])
+        wait_for(alice, title, id=f"{ids[-1]}@~/alice/home")
         expect(modal).to_be_hidden()
     assert ids[0] != ids[1]
 
@@ -605,7 +606,7 @@ def test_a_file_of_a_new_task_without_random_uuid(alice, wiki):
 @pytest.mark.task_dialog
 def test_a_file_pasted_into_a_comment_is_the_tasks(alice, wiki):
     """A comment's file is kept by the task, as its description's are."""
-    id = new(alice, "Talked about")["id"]
+    id = bare(new(alice, "Talked about")["id"])
     alice.goto("/tasks?view=open&group=none")
     modal = open_edit(alice, "Talked about")
     modal.locator("#task-edit-comment-open").click()
@@ -1311,7 +1312,7 @@ def test_a_new_tasks_refused_create_brings_back_what_was_typed(alice, answer, th
     expect(modal).to_be_hidden()
     wait_for(alice, "Paint the door", description="Blue")
     made = [t for t in alice.request.get("/api/tasks").json() if t["title"] == "Paint the door"]
-    assert [(t["id"], t["tags"]) for t in made] == [(sent_id, ["home"])]
+    assert [(bare(t["id"]), t["tags"]) for t in made] == [(sent_id, ["home"])]
     assert task(alice, "Second")["description"] == "As it was"
 
 
@@ -1403,7 +1404,7 @@ def test_a_create_made_but_unanswered_is_found_on_the_next_save(alice):
     expect(alice.get_by_text("“Paint the door” was made when Zonewiki didn’t answer.")).to_be_visible()
     expect(modal).to_be_hidden()
     expect(card(alice, "Paint the door")).to_be_visible()
-    assert [t["id"] for t in alice.request.get("/api/tasks").json() if t["title"] == "Paint the door"] == [sent[0]["id"]]
+    assert [bare(t["id"]) for t in alice.request.get("/api/tasks").json() if t["title"] == "Paint the door"] == [sent[0]["id"]]
 
 
 @pytest.mark.parametrize("which", ["existing", "new"])

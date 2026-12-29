@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -71,7 +72,7 @@ func unreadSpaceMake(t *testing.T, wk *wiki.Wiki, who, id string) (int, string) 
 	w := unreadSpaceAsk(t, wk, who, "POST", "/api/tasks", `{"title":"New","list":"team","id":"`+id+`"}`)
 	var made struct{ ID string }
 	_ = json.Unmarshal(w.Body.Bytes(), &made)
-	return w.Code, made.ID
+	return w.Code, place.ParseTaskRef(made.ID).ID
 }
 
 // unreadSpaceEach runs check on unreadSpaceTasks' wiki for each way dev's

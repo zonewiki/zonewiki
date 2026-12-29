@@ -18,7 +18,7 @@ import pytest
 from tests import layout
 from tests import settings
 from tests.asked import AskedWiki, ask_all
-from tests.conftest import HOST, notes_zip, sign_in, tick_fields, write_page
+from tests.conftest import bare, HOST, notes_zip, sign_in, tick_fields, write_page
 
 REPO = Path(__file__).resolve().parent.parent
 USERS = {"alice": ("alice-pw", "alice-token"), "carol": ("carol-pw", "carol-token")}
@@ -95,8 +95,8 @@ def make_wiki(client, git_wiki_dir, monkeypatch, carol, main=None):
     sign_in(client, "carol")
     write_page(wiki, "main/plans", "# Plans\n\n- [ ] one\n\nshared words, uncommitted\n")
     IDS.clear()
-    IDS.update({"task": task["id"], "done": done["id"], "comment": comment, "note": note, "mine": mine["id"],
-                "inbox": inbox["id"]})
+    IDS.update({"task": bare(task["id"]), "done": bare(done["id"]), "comment": comment, "note": note, "mine": bare(mine["id"]),
+                "inbox": bare(inbox["id"])})
     return wiki
 
 
@@ -479,7 +479,7 @@ def test_who_reads_the_main_space_reads_it_and_is_told_why_not(client, member):
     """carol, who reads the main space, sees its pages and tasks; a write
     there is refused as one who reads it alone, to her and her assistant."""
     assert "shared words" in client.get("/page/main/plans", headers=HOST).data.decode()
-    assert any(t["id"] == IDS["task"] for t in client.get("/api/tasks", headers=HOST).get_json())
+    assert any(bare(t["id"]) == IDS["task"] for t in client.get("/api/tasks", headers=HOST).get_json())
     resp = client.post("/api/save/main/plans", data={"content": "# C\n"}, headers=HOST)
     assert resp.status_code == 403 and READS_ALONE in resp.data.decode()
     assert READS_ALONE in mcp(client, "update_task", id=IDS["task"], title="C")
@@ -612,7 +612,7 @@ class TestWhatTheyAreTold:
 
     def test_she_reads_everything_shared(self, client, wiki):
         assert "shared words" in client.get("/page/main/plans", headers=HOST).data.decode()
-        assert any(t["id"] == IDS["task"] for t in client.get("/api/tasks", headers=HOST).get_json())
+        assert any(bare(t["id"]) == IDS["task"] for t in client.get("/api/tasks", headers=HOST).get_json())
 
     def test_her_assistant_reads_a_deleted_pages_history(self, client, wiki):
         """Reading a page's history, or the guides for a page not yet
@@ -829,7 +829,7 @@ def test_who_reads_the_main_space_marks_a_task_seen_in_her_own_file(client, memb
     before, heads = not_hers(shared_state(wiki)), roles_heads(wiki, layout.own("carol"))
     resp = client.put(f"/api/tasks/{added['id']}", json={"seen": True}, headers=HOST)
     assert resp.status_code == 200, resp.data
-    assert added["id"] in json.loads((wiki / ".zone/seen/carol.json").read_text())
+    assert bare(added["id"]) in json.loads((wiki / ".zone/seen/carol.json").read_text())
     assert any(e["event"] == "seen" and e["by"] == "carol" for e in resp.get_json()["history"])
     assert not_hers(shared_state(wiki)) == before and shared_commits(wiki, heads) == []
 

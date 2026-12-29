@@ -8,7 +8,7 @@ from datetime import date, timedelta
 
 from tests import said as say
 from tests import settings
-from tests.conftest import HOST, own_tasks_file, make_list, write_page
+from tests.conftest import bare, HOST, own_tasks_file, make_list, write_page
 
 
 def task(client, **fields):
@@ -38,16 +38,16 @@ class TestRendering:
         t = task(client, title="Call the plumber")
         write_page(wiki_dir, "main/notes", f"# Notes\n\nRemember [[task:{t['id'][:8]}]] today.\n")
         body = view(client)
-        assert f'<span class="task-ref" data-task-id="{t["id"]}">' in body
-        assert f'href="/tasks?task={t["id"]}&amp;view=open"' in body
+        assert f'<span class="task-ref" data-task-id="{bare(t["id"])}">' in body
+        assert f'href="/tasks?task={bare(t["id"])}&amp;view=open"' in body
         assert ">Call the plumber</a>" in body
         assert 'aria-label="Done: Call the plumber">' in body   # not checked
         assert "[[task:" not in body
 
     def test_full_id_and_uppercase_work(self, client, wiki_dir):
         t = task(client, title="Full")
-        write_page(wiki_dir, "main/notes", f"# N\n\n[[task:{t['id']}]] and [[task:{t['id'][:8].upper()}]]\n")
-        assert view(client).count(f'data-task-id="{t["id"]}"') == 2
+        write_page(wiki_dir, "main/notes", f"# N\n\n[[task:{bare(t['id'])}]] and [[task:{t['id'][:8].upper()}]]\n")
+        assert view(client).count(f'data-task-id="{bare(t["id"])}"') == 2
 
     def test_unknown_id_is_marked_missing(self, client, wiki_dir):
         write_page(wiki_dir, "main/notes", "# N\n\nGone: [[task:abcd1234]]\n")
@@ -60,10 +60,10 @@ class TestRendering:
         put(client, b["id"], wont_do=True)
         write_page(wiki_dir, "main/notes", f"# N\n\n[[task:{a['id'][:8]}]] [[task:{b['id'][:8]}]]\n")
         body = view(client)
-        assert f'<span class="task-ref task-ref-done" data-task-id="{a["id"]}">' in body
+        assert f'<span class="task-ref task-ref-done" data-task-id="{bare(a["id"])}">' in body
         assert 'aria-label="Done: Finished" checked>' in body
-        assert f'href="/tasks?task={a["id"]}&amp;view=closed"' in body
-        assert f'<span class="task-ref task-ref-wontdo" data-task-id="{b["id"]}">' in body
+        assert f'href="/tasks?task={bare(a["id"])}&amp;view=closed"' in body
+        assert f'<span class="task-ref task-ref-wontdo" data-task-id="{bare(b["id"])}">' in body
         assert 'aria-label="Done: Dropped" disabled>' in body
         assert "won&#x27;t do" in body or "won't do" in body
 
@@ -85,7 +85,7 @@ class TestRendering:
         data = json.loads(path.read_text(encoding="utf-8"))
         items = data if isinstance(data, list) else data["tasks"]
         for item in items:
-            if item["id"] == t["id"]:
+            if item["id"] == bare(t["id"]):
                 item["due_date"] = day(1) + bad
                 item["start_date"] = day(2) + bad
         path.write_text(json.dumps(data), encoding="utf-8")
@@ -114,7 +114,7 @@ class TestRendering:
         assert f'[overdue Overdue] <time class="local-date" datetime="{day(-2)}">' in signed
         assert "[due Due] Today</span>" in signed and "[start Start] Today</span>" in signed   # as a row says it
         assert f'[start Start] <time class="local-date" datetime="{day(3)}">' in signed
-        assert f'href="/tasks?task={listed["id"]}&amp;view=open&amp;list=groceries"' in body
+        assert f'href="/tasks?task={bare(listed["id"])}&amp;view=open&amp;list=groceries"' in body
         assert '<span class="task-ref-badge task-ref-list">groceries</span>' in body
 
     def test_alone_in_a_list_item_is_a_row(self, client, wiki_dir):
@@ -141,8 +141,8 @@ class TestRendering:
 
     def test_preview_renders_chips(self, client, wiki_dir):
         t = task(client, title="Previewed")
-        resp = client.post("/api/preview", data=f"[[task:{t['id']}]]", headers=HOST)
-        assert f'data-task-id="{t["id"]}"' in resp.data.decode()
+        resp = client.post("/api/preview", data=f"[[task:{bare(t['id'])}]]", headers=HOST)
+        assert f'data-task-id="{bare(t["id"])}"' in resp.data.decode()
 
 
 class TestLinkedTasks:
@@ -169,24 +169,24 @@ class TestItsList:
     def test_chip_links_to_the_tasks_list(self, client, wiki_dir):
         t = self._setup(client, wiki_dir)
         body = view(client, "main/todo")     # a page that shows another list, of the name of its tag
-        assert f'href="/tasks?task={t["id"]}&amp;view=open&amp;list=presentideas"' in body
+        assert f'href="/tasks?task={bare(t["id"])}&amp;view=open&amp;list=presentideas"' in body
         assert '<span class="task-ref-badge task-ref-list">presentideas</span>' in body
 
     def test_linked_tasks_link_to_the_tasks_list(self, client, wiki_dir):
         t = self._setup(client, wiki_dir)
         write_page(wiki_dir, "main/todo", "# Todo\n\n[[tasks: list=task]]\n")   # no chip: Linked tasks
         linked = view(client, "main/todo").split('id="task-backlinks"', 1)[1]
-        assert f'href="/tasks?task={t["id"]}&amp;view=open&amp;list=presentideas"' in linked
+        assert f'href="/tasks?task={bare(t["id"])}&amp;view=open&amp;list=presentideas"' in linked
 
     def test_a_task_in_no_list_links_to_all_tasks(self, client, wiki_dir):
         t = task(client, title="Loose", tags=["task"])
         write_page(wiki_dir, "main/notes", f"# N\n\n[[task:{t['id'][:8]}]]\n")
         body = view(client)
-        assert f'href="/tasks?task={t["id"]}&amp;view=open"' in body and "task-ref-list" not in body
+        assert f'href="/tasks?task={bare(t["id"])}&amp;view=open"' in body and "task-ref-list" not in body
 
     def test_the_preview_of_a_chip_alone_links_alike(self, client, wiki_dir):
         t = self._setup(client, wiki_dir)
-        chip = client.post("/api/preview?lists=Task", data=f"[[task:{t['id']}]]", headers=HOST).data.decode()
+        chip = client.post("/api/preview?lists=Task", data=f"[[task:{bare(t['id'])}]]", headers=HOST).data.decode()
         assert "list=presentideas" in chip      # ?lists= (an older page's script) counts for nothing
 
 
@@ -239,7 +239,7 @@ class TestMcp:
         text = resp.get_json()["result"]["content"][0]["text"]
         assert f"[[task:{t['id'][:8]}]] and [[task:deadbeef]]" in text      # raw page kept
         assert f"- [[task:{t['id'][:8]}]]: Book flights (open, due 2030-01-02) " in text
-        assert f"/tasks?task={t['id']}&view=open" in text
+        assert f"/tasks?task={bare(t['id'])}&view=open" in text
         assert "- [[task:deadbeef]]: no such task (deleted)" in text
 
 

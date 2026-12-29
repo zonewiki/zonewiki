@@ -10,6 +10,7 @@ from editor_driver import is_done, page_editor, task_comment
 from playwright.sync_api import expect
 from test_spaces import members_are, open_new
 
+from tests.conftest import bare
 from tests import layout, settings
 
 WHY = "Not saved: you’re no longer signed in as alice in this browser."
@@ -356,7 +357,7 @@ def test_a_chips_refused_undo_can_be_tried_again(page, wiki):
     page.locator(".task-ref-check").check()
     undo = page.locator(".task-undo-toast").get_by_role("button", name="Undo")
     expect(page.locator(".task-undo-toast")).to_contain_text("Done “Milk”")
-    its = f"**/api/tasks/{task['id']}*"   # by its full name, <id>@main
+    its = f"**/api/tasks/{bare(task['id'])}*"   # by its full name
     refuse(page, its)
     undo.click()
     expect(page.locator(".task-undo-toast")).to_contain_text(WHY)

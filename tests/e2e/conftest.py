@@ -23,11 +23,15 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("playwright.sync_api", reason="playwright not installed (use ./run.sh e2e)")
-from playwright.sync_api import Error as PlaywrightError, expect, sync_playwright  # noqa: E402
+from playwright.sync_api import APIRequestContext, Error as PlaywrightError, expect, sync_playwright  # noqa: E402
 
 from tests import layout, settings  # noqa: E402
 from tests.conftest import write_page  # noqa: E402
-from tests.goserver import LiveServer, session_port  # noqa: E402
+from tests.goserver import LiveServer, session_port, task_address  # noqa: E402
+
+# What a test asks itself (page.request) of a task by the name the API gave it.
+for _name in ("get", "post", "put", "delete"):
+    setattr(APIRequestContext, _name, lambda self, url, _ask=getattr(APIRequestContext, _name), **kw: _ask(self, task_address(url), **kw))
 
 PHONE = {"width": 390, "height": 844}
 DESKTOP = {"width": 1280, "height": 800}

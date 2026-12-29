@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -303,7 +304,8 @@ func (tk *Tasks) importSkips(t *access.Task, existing map[string]bool, got *Impo
 }
 
 // importedTask: the task an import makes of snap (sanitizeSnapshot), with
-// a new id unless the file's is a UUID; nil when it was exported private
+// a new id unless the file's is a UUID (alone, or <id>@<space>, as the API
+// calls it); nil when it was exported private
 // and user has no private folder to keep it in (snapshotPrivate), which the
 // import leaves out and counts. Refused when snap is no task, or doesn't
 // say readably who may see it (audienceUnread).
@@ -315,7 +317,8 @@ func (tk *Tasks) importedTask(user access.Asker, snap jsonobj.Obj) (*access.Task
 	if jsonobj.True(snap["private"]) && tk.PrivateFolder(user) == "" {
 		return nil, nil
 	}
-	if id, _ := jsonobj.As[string](snap["id"]); !importIDRE.MatchString(id) {
+	id, _ := jsonobj.As[string](snap["id"])
+	if t.ID = place.ParseTaskRef(id).ID; !importIDRE.MatchString(t.ID) {
 		t.ID = tasklogic.UUID4()
 	}
 	return t, nil

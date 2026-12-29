@@ -13,12 +13,13 @@ from playwright.sync_api import expect
 from conftest import has_icon, make_list, pick_date
 from editor_driver import END, MarkdownField, page_editor, press_tool, task_notes
 from tests import settings
-from tests.conftest import own_tasks_file
+from tests.conftest import bare, own_tasks_file
 from test_usability import wait_until
 
 
 def _task(page, **fields):
-    return page.request.post("/api/tasks", data=fields).json()
+    made = page.request.post("/api/tasks", data=fields).json()
+    return {**made, "id": bare(made["id"])}   # as a reference and its chip have it
 
 
 def _tasks_task(wiki, task_id):

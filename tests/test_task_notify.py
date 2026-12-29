@@ -12,7 +12,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import HOST, make_list, write_page
+from tests.conftest import bare, HOST, make_list, write_page
 from tests.test_signup import FakeSMTP
 
 BASE = "http://wiki.example.org"
@@ -80,7 +80,7 @@ def test_a_new_task_for_someone_is_mailed_to_them(alice, smtp):
     assert to == "bob@example.org"
     assert "Subject: alice gave you a task: Check the invoice" in text
     assert "alice assigned this task to you on Zonewiki:" in text and "  Check the invoice\n" in text.replace("\r\n", "\n")
-    assert f"{BASE}/tasks?task={task['id']}" in text and f"All your tasks: {BASE}/tasks?list=mine" in text
+    assert f"{BASE}/tasks?task={bare(task['id'])}" in text and f"All your tasks: {BASE}/tasks?list=mine" in text
     assert f"To turn it off, open {BASE}/notifications." in text
 
 
@@ -277,7 +277,7 @@ def test_a_comment_and_a_mention_are_mailed_to_who_asked(alice, smtp):
     mail_on(alice, "bob", "assigned,comments")
     assert alice.post(url, json={"text": "Any news?"}, headers=HOST).status_code == 201      # alice, its maker, to bob who has it
     (to, text), = mails(smtp, 1)
-    assert to == "bob@example.org" and "alice commented" in text and "Any news?" in text and f"{BASE}/tasks?task={task['id']}" in text
+    assert to == "bob@example.org" and "alice commented" in text and "Any news?" in text and f"{BASE}/tasks?task={bare(task['id'])}" in text
     smtp.mails.clear()
     # bob answers: alice gave the task, but didn't ask for that mail.
     login(alice, "bob")
@@ -387,7 +387,7 @@ def test_a_look_is_the_users_not_the_tasks(alice, wiki_dir, smtp):
     assert alice.get("/api/tasks/due-count", headers=HOST).headers["Zone-Tasks"] == word
     assert "new" not in alice.get("/api/tasks/due-count", headers=HOST).get_json()
     looks = json.loads((wiki_dir / ".zone" / "seen" / "bob.json").read_text())
-    assert list(looks) == [task["id"]] and looks[task["id"]]["at"][:4].isdigit()
+    assert list(looks) == [bare(task["id"])] and looks[bare(task["id"])]["at"][:4].isdigit()
     # alice, who gave it, reads that it arrived.
     login(alice, "alice")
     assert [e["event"] for e in alice.get("/api/tasks", headers=HOST).get_json()[0]["history"]] == ["created", "seen"]
