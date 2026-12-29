@@ -931,6 +931,8 @@ def test_an_auto_saves_refusal_is_not_taken_for_a_saves():
     draft = {**save, "name": "autosave", "how": DRAFT, "user": "alice", "wrong": save["wrong"].replace("save by bob", "autosave by alice")}
     held = lambda its, outs: limits.git_held(save, [hand, save, its], "/w", outs) is not None
     assert not held(draft, [HELD]) and held(draft, [HELD, replace(HELD, met=21)])
+    lost = {**draft, "wrong": "autosave by alice got no answer: TimeoutError: timed out"}        # it may have met the lock too
+    assert not held(lost, [HELD]) and not held({**lost, "wrong": "", "ended": None}, [HELD]) and held(lost, [HELD, replace(HELD, met=21)])
     assert held({**draft, "wrong": ""}, [HELD]) and held({**draft, "meant": [["page", "main/p7.md", "x"]]}, [HELD])     # answered well; another page's
 
 

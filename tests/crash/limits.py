@@ -423,7 +423,8 @@ def git_held(mark: dict, group: list[dict], top: str, outs: list[HeldOut]) -> He
     ran that this kind of request met a space's index lock, one a person's git
     had made and held for longer than a save waits; and that git's commit in the
     space, which it made, ran then. An auto-save asks at the same address: as many
-    of the log's words as auto-saves of the page were refused so are theirs."""
+    of the log's words as auto-saves of the page were refused so, or got no
+    answer, are theirs."""
     if mark.get("wrong", "").rstrip("\n") != f"{mark['name']} by {mark.get('user')} was answered 500: {NOTHING_CHANGED}" or mark["ended"] is None:
         return None
     if not mark.get("refused") or mark["did"] or any(" leaves what is there: " in its.get("wrong", "") for its in group):
@@ -432,7 +433,8 @@ def git_held(mark: dict, group: list[dict], top: str, outs: list[HeldOut]) -> He
             if out.held > LOCK_BOUND and _asked(mark, out.path) and mark["begun"] <= out.met and out.at < mark["ended"]
             and any(its["how"] == PERSONS and its.get("sha") and its["begun"] <= out.met and (its["ended"] is None or out.met < its["ended"])
                     and out.lock == f"{top}/{its['space']}/.git/index.lock" for its in group)]
-    drafts = sum(its["name"] == "autosave" and NOTHING_CHANGED in its.get("wrong", "") and any(_asked({**its, "name": "save"}, out.path) for out in told) for its in group)
+    unknown = lambda its: its["ended"] is None or any(said in its.get("wrong", "") for said in (NOTHING_CHANGED, " got no answer: "))
+    drafts = sum(its["name"] == "autosave" and unknown(its) and any(_asked({**its, "name": "save"}, out.path) for out in told) for its in group)
     return told[0] if len(told) > drafts else None
 
 
