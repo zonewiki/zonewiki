@@ -2220,7 +2220,7 @@ def test_a_move_between_her_own_list_and_her_journals_is_moved_back(client, jour
         resp = client.post("/changes/undo", data={"sha": shas}, headers=HOST)
 
         assert resp.status_code == 303 and "undone=" not in resp.headers["Location"]
-        assert "moved a task: move it back instead." in client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+        assert "moved or changed tasks: move or change them back instead." in client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
         list_of = lambda: [t["list"] for t in client.get("/api/tasks", headers=HOST).get_json() if t["id"] == id]
         assert list_of() == [there]
         assert put_yes(client, id, {"list": back}).status_code == 200 and list_of() == [back]

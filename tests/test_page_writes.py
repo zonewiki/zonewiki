@@ -1454,5 +1454,5 @@ class TestUndoAnothersTasks:
         t = new_task(client, title="Mine first")
         assert put_yes(client, t["id"], {"list": "team"}).status_code == 200
         assert all_tasks(wiki)[t["id"]]["file"] == layout.tasks_file(list="team")
-        assert "moved a task: move it back instead." in undo(client, "browser", head(wiki))
+        assert "moved or changed tasks: move or change them back instead." in undo(client, "browser", head(wiki))
         assert all_tasks(wiki)[t["id"]]["file"] == layout.tasks_file(list="team")

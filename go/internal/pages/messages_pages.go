@@ -237,13 +237,17 @@ const (
 	MsgUndoMovedPage   message = "Change %s moved a page: rename it back instead."
 	msgUndoMovedFolder message = "Change %s moved a folder: move it back instead."
 	msgUndoMovedList   message = "Change %s moved a list: move it back instead."
-	msgUndoMovedTask   message = "Change %s moved a task: move it back instead."
-	// msgUndoNoteAppended, msgUndoListPointed: parts of a move that put no
-	// page there as a whole (movedPartRefusal), so never said with
-	// msgUndoStillThere: the page they changed holds more than what came.
+	// Said of parts that put no whole page, folder or list there
+	// (movedPartRefusal), so never with msgUndoStillThere. The page a note was
+	// appended to, or whose links were re-pointed, holds more than what came.
 	msgUndoNoteAppended message = "Change %s appended a note to a page: take its text out of the page instead."
 	msgUndoListPointed  message = "Change %s re-pointed links to a moved list: edit the pages instead."
-	// msgUndoStillThere: one of the four moves above (%s), where the move may
+	msgUndoListDeleted  message = "Change %s deleted a list and moved its tasks: make it again and move them back instead."
+	// msgUndoTasks: any part that holds task files alone. A move of tasks and
+	// a change of several where they lie are marked and said alike, so the
+	// words are true of both, and never say to delete one.
+	msgUndoTasks message = "Change %s moved or changed tasks: move or change them back instead."
+	// msgUndoStillThere: one of the three moves above (%s), where the move may
 	// have stopped with both copies left. "All of it": half a folder's old
 	// place isn't the whole, and who doesn't see that place doesn't find it
 	// there, so neither is told to delete the only copy.

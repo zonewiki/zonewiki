@@ -32,7 +32,7 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	if err := moveTask(cn, "alice", task.ID, "dev/devboard", yes); err != nil {
 		t.Fatal(err)
 	}
-	refused := "moved a task"
+	refused := "moved or changed tasks"
 	if storetest.KeptWhole() { // one version holds both sides: refused by what its task files say
 		refused = "was in another space: move it back instead"
 	}

@@ -374,16 +374,26 @@ func (pg *Pages) moveMayHaveStopped(user access.Asker, v storage.VersionAt, mark
 // across stores, its commit marked Zone-Move (subject: its first line):
 // undone alone, it would leave what moved in both places or in neither. In
 // the words of what moved (movedPartWords), and what to do where the move may
-// have stopped (moveMayHaveStopped). A note appended to a page, and links
-// re-pointed to a moved list, changed pages that hold more than what came:
-// said in their own words, never told to delete a copy. A part of a tag
-// rename or of an undo (Zone-Step) is undone as any change.
+// have stopped (moveMayHaveStopped). Never told to delete a copy, each in
+// words of its own: a note appended to a page and links re-pointed to a moved
+// list (the pages hold more than what came), a list's delete, and task files
+// alone, which a change of several tasks where they lie leaves as a move of
+// them does. A part of a tag rename or of an undo (Zone-Step) is undone as
+// any change.
 func (pg *Pages) movedPartRefusal(user access.Asker, v storage.VersionAt, subject string, mark history.CommitMark, changes []history.FileChange) error {
+	notATask := func(c history.FileChange) bool {
+		_, isLists := pg.TaskFiles.ListsOwner(c.Path)
+		return isLists || !taskfiles.IsTaskFile(c.Path)
+	}
 	switch {
 	case commitwords.NoteAppendedHere.StartsLike(subject) || commitwords.NoteAppendedAway.StartsLike(subject):
 		return refusal.Refuse(msgUndoNoteAppended, v.Short())
 	case commitwords.MovedListPointed.StartsLike(subject):
 		return refusal.Refuse(msgUndoListPointed, v.Short())
+	case commitwords.ListDeleted.StartsLike(subject):
+		return refusal.Refuse(msgUndoListDeleted, v.Short())
+	case !commitwords.ListMovedAway.StartsLike(subject) && !slices.ContainsFunc(changes, notATask):
+		return refusal.Refuse(msgUndoTasks, v.Short())
 	}
 	err := pg.movedPartWords(v.Short(), subject, changes)
 	if pg.moveMayHaveStopped(user, v, mark, changes) {
@@ -393,25 +403,20 @@ func (pg *Pages) movedPartRefusal(user access.Asker, v storage.VersionAt, subjec
 }
 
 // movedPartWords: the refusal of a part of a move (short: its short hash)
-// that says what it moved, by its files (changes): a
-// list where a list's registry (ListsOwner) is among them or its subject
-// says a list moved away (the old store's part, its task file alone), a
-// task where all are task files; else by its subject a folder (also one
-// whose part holds uploads alone), else a page (a page's move carries its
-// uploads and its tasks' files with it).
+// that says what it moved, by its files (changes): a list where a list's
+// registry (ListsOwner) is among them or its subject says a list moved away
+// (the old store's part, its task file alone); else by its subject a folder
+// (also one whose part holds uploads alone), else a page (a page's move
+// carries its uploads and its tasks' files with it).
 func (pg *Pages) movedPartWords(short, subject string, changes []history.FileChange) error {
-	tasks := true
 	for _, c := range changes {
 		if _, isLists := pg.TaskFiles.ListsOwner(c.Path); isLists {
 			return refusal.Refuse(msgUndoMovedList, short)
 		}
-		tasks = tasks && taskfiles.IsTaskFile(c.Path)
 	}
 	switch {
 	case commitwords.ListMovedAway.StartsLike(subject): // the old store's part: the list's task file alone
 		return refusal.Refuse(msgUndoMovedList, short)
-	case tasks:
-		return refusal.Refuse(msgUndoMovedTask, short)
 	case commitwords.FolderMovedAway.StartsLike(subject) || commitwords.FolderMovedHere.StartsLike(subject):
 		return refusal.Refuse(msgUndoMovedFolder, short)
 	}

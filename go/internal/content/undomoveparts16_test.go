@@ -31,7 +31,7 @@ func undoMoveParts16Refused(t *testing.T, ph shared.PagesHeld, cn *Content, want
 // A task moved from a list of main's to one of dev's lands as two
 // commits, one per store, marked Zone-Move (4g1): an undo of either alone
 // would leave the task in both stores or in neither, so each is refused
-// as a task moved.
+// in the words for tasks.
 func TestUndoRefusesAPartOfATaskMoveAcrossStores(t *testing.T) {
 	cn, _ := versionsPrintedSplit(t)
 	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
@@ -55,7 +55,7 @@ func TestUndoRefusesAPartOfATaskMoveAcrossStores(t *testing.T) {
 	if got := openByID(cn, "alice")[moving.ID]; got == nil || got.Owner != task.Owner {
 		t.Fatalf("the task after the move: %+v; want dev's, as %s is", got, task.ID)
 	}
-	undoMoveParts16Refused(t, ph, cn, "moved a task")
+	undoMoveParts16Refused(t, ph, cn, "moved or changed tasks")
 }
 
 // A list moved from main to dev lands as two commits marked Zone-Move

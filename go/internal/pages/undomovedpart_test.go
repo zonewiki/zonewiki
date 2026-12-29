@@ -99,29 +99,32 @@ func TestUndoRefusesEitherPartOfAMove(t *testing.T) {
 	}
 }
 
-// A part of a list's or a task's move is refused in the words of what
-// moved: a list's registry a list, a task's files alone a task. The pages
-// that only name a moved list, in a third space, are told apart: nothing
-// of theirs moved, and no copy is there to delete.
+// A part that a list's registry is among is refused in a list's words, and
+// may have stopped (no pairing says it went through). Parts of which no copy
+// is there to delete never say to delete one: task files alone (a change of
+// several tasks where they lie is marked as their move is), a list's delete,
+// and the pages of a third space that only name a moved list.
 func TestUndoMovedPartSaysWhatMoved(t *testing.T) {
 	pg := movedAcrossWiki(t, map[string]string{})
 	for _, c := range []struct {
-		rel  string
-		want message
-	}{ // each may have stopped: no pairing says it went through
-		{"dev/_tasks/tasks.json", msgUndoMovedTask},
-		{"dev/_tasks/lists.json", msgUndoMovedList},
+		rel, subject string
+		want         message
+		stillThere   bool
+	}{
+		{"dev/_tasks/lists.json", commitwords.ListMovedTo.Words("board", "dev"), msgUndoMovedList, true},
+		{"dev/_tasks/lists.json", commitwords.ListDeleted.Words("board"), msgUndoListDeleted, false},
+		{"dev/_tasks/tasks.json", commitwords.TasksChanged.Words(), msgUndoTasks, false},
+		{"dev/x.md", commitwords.MovedListPointed.Words(), msgUndoListPointed, false},
 	} {
-		undoMovedPartCommit(t, pg, "dev", c.rel, "{}\n", "Zone-Move: 0123456789abcdef")
+		undoMovedPartCommitSaying(t, pg, "dev", c.rel, "{}\n"+c.subject+"\n", c.subject, "Zone-Move: 0123456789abcdef")
 		v, err := undoMovedPartAsked(t, pg, "alice", "dev")
-		if want := msgUndoStillThere.With(c.want.With(v.Short()).String()).String(); err == nil || err.Error() != want {
-			t.Errorf("undo of a moved part changing %s: %v; want %q", c.rel, err, want)
+		want := c.want.With(v.Short()).String()
+		if c.stillThere {
+			want = msgUndoStillThere.With(want).String()
 		}
-	}
-	undoMovedPartCommitSaying(t, pg, "dev", "dev/x.md", "# X\n\nelsewhere\n", commitwords.MovedListPointed.Words(), "Zone-Move: 0123456789abcdef")
-	v, err := undoMovedPartAsked(t, pg, "alice", "dev")
-	if want := msgUndoListPointed.With(v.Short()).String(); err == nil || err.Error() != want {
-		t.Errorf("undo of the links to a moved list: %v; want %q", err, want)
+		if err == nil || err.Error() != want {
+			t.Errorf("undo of %q, changing %s: %v; want %q", c.subject, c.rel, err, want)
+		}
 	}
 }
 

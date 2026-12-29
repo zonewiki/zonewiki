@@ -1460,7 +1460,7 @@ def test_an_undo_takes_no_task_back_to_another_space(client, wiki, door):
         text = mcp(client, who, "undo_changes", versions=[moved])
         return "done" if text.startswith("Undone:") else text
     for who in ("carol", "alice"):
-        assert "moved a task: move it back instead." in undo(who)     # a repository per space says it of the commit
+        assert "moved or changed tasks: move or change them back instead." in undo(who)     # a repository per space says it of the commit
     said = undo("bob")
     assert said == "404" if door == "browser" else "No change" in said
     assert IDS["open"] not in (wiki / layout.tasks_file(layout.space("hiring"), LIST)).read_text()
