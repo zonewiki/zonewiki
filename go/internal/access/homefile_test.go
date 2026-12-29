@@ -39,7 +39,7 @@ func homeFileDoors(ac *Access, user Asker) (open, titles []string) {
 		}
 	}
 	crumb, _ := ac.PlaceCrumb(home, user)
-	for _, title := range []string{ac.SpaceTitleTo(home, user), crumb.Label} {
+	for _, title := range []string{ac.SpaceTitleTo(home, user), ac.MarkLabelTo(home, user), crumb.Label} {
 		if title != "" {
 			titles = append(titles, title)
 		}
@@ -109,7 +109,7 @@ func TestAHomesFileSaysItsTitleAlone(t *testing.T) {
 				t.Errorf("the log says %q, want %q in it", log, c.log)
 			}
 			open, titles := homeFileDoors(ac, alice)
-			if !slices.Equal(open, want) || !slices.Equal(titles, []string{c.want, c.want, c.want}) {
+			if !slices.Equal(open, want) || !slices.Equal(titles, []string{c.want, c.want, c.want, c.want}) {
 				t.Errorf("alice: %q, want %q; titles %q, want %s", open, want, titles, c.want)
 			}
 			for _, user := range []Asker{AsUser("bob"), AsUser("dana"), AsUser(store.Visitor), {Name: "alice", NoPrivate: true}} {

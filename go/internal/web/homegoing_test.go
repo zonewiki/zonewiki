@@ -5,17 +5,21 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/wiki"
 )
 
 // While the deletion for good of a user's home isn't finished, the note and
 // task doors tell them that, not that their connection wasn't given it; a
-// connection that wasn't is still told so, and nobody else hears of it.
+// connection that wasn't is still told so, and nobody else hears of it. The
+// sidebar takes no other private space for the default one.
 func TestDoorsSayAHomeIsBeingDeleted(t *testing.T) {
 	t.Parallel()
 	const going = "Your personal space, with its pages, notes and Inbox, is being deleted for good: nothing can be written there until that is done. Your other private spaces aren't part of it."
 	d := newHeldBackWiki(t)
+	gitDoorSpaceFile(t, d.wk, "~alice/journal", "title = Journal\n")
 	d.heldBack(`{"format": 2, "id": "00000000000000aa", "kind": "space", "user": "dana", "at": "", "key": "~/alice/home", "direction": "erase", "erase": {"owner": "alice"}, "stage": ""}`)
 	d.wk.Store.LastLook = time.Time{}
 	d.form("/spaces", nil) // the intent taken up
@@ -47,5 +51,9 @@ func TestDoorsSayAHomeIsBeingDeleted(t *testing.T) {
 	}
 	if d.wk.Access.HomeGoing(access.AsUser("bob")) || !d.wk.Access.HomeGoing(alice) {
 		t.Error("whose home is going is mixed up")
+	}
+	line := web(d.wk).spacesOf(&shared.Req{User: alice}, "wiki", wiki.Place{}).Private
+	if line.Title != "Private" || len(line.Lines) != 1 || line.Lines[0].Label != "Journal" || len(line.Menu.Private) != 1 || line.Menu.Private[0].Default {
+		t.Errorf("Private's line and the other private space's: %+v", line)
 	}
 }

@@ -409,7 +409,7 @@ class TestModuleMenu:
         # A lock in Private and in Notes: only you see them; not in Wiki or Tasks.
         links = dict(re.findall(r'data-module="(\w+)"(.*?)</a>', crumb, re.S))
         assert [k for k, v in links.items() if "module-lock" in v] == ["notes", "private"]
-        assert f'title="Private: {say.ONLY_YOU}"' in crumb and f'title="Notes: {say.ONLY_YOU}"' in crumb
+        assert f'title="Your default private space: {say.ONLY_YOU}"' in crumb and f'title="Notes: {say.ONLY_YOU}"' in crumb
         # The phone's bar: the four modules with a divider between the groups, then the actions.
         assert re.findall(r'class="action-label"[^>]*>(\w+)<', bar) == ["Wiki", "Private", "Tasks", "Notes", "Note", "Task", "Search"]
         assert bar.count('class="action-sep"') == 3

@@ -483,8 +483,8 @@ func (sv *Server) addSpaceLines(rq *shared.Req, sb *sidebar, private []wiki.Plac
 			others.madePins = append(others.madePins, name)
 		}
 	}
-	for i, p := range private {
-		if i > 0 {
+	for _, p := range private {
+		if p.Space != "" {
 			others.private = append(others.private, p.Space)
 			if slices.Contains(pins, p.LinkedFolder()) {
 				others.privatePins = append(others.privatePins, p.Space)
@@ -497,7 +497,7 @@ func (sv *Server) addSpaceLines(rq *shared.Req, sb *sidebar, private []wiki.Plac
 	privateLines, madeLines := others.lines()
 	all := spaceMenu{Label: "Your spaces"}
 	if len(private) > 0 {
-		sb.Private = &privateLine{Current: current == "private"}
+		sb.Private = &privateLine{Current: current == "private", Title: "Private"}
 		all.Private = sv.namePrivate(rq, sb.Private, private, privateLines, at)
 	}
 	if len(others.made) > 0 {
@@ -571,19 +571,22 @@ func (sv *Server) nameSpaces(rq *shared.Req, line *spacesLine, others otherSpace
 // MarkLabel). With one besides it a menu of them, each leading to its home and
 // called by its lock (modules.html) and its label, as the Spaces line's;
 // without, the link to /private alone. Those of the others in shown have lines
-// too. It gives the items of them all.
+// too. While the personal space is being deleted for good it isn't among
+// places: the line keeps the name it has, and the others stay what they are.
+// It gives the items of them all.
 func (sv *Server) namePrivate(rq *shared.Req, line *privateLine, places []wiki.Place, shown []string, at wiki.Place) []menuSpace {
 	var items []menuSpace
-	for i, p := range places {
+	for _, p := range places {
+		home := p.Space == ""
 		choice := access.Choice{Value: sv.wk.Access.HomeURL(p), Label: sv.wk.Access.MarkLabel(p, rq.Who())}
-		items = append(items, menuSpace{Choice: choice, Key: p.LinkedFolder(), Default: i == 0})
-		if i == 0 {
+		items = append(items, menuSpace{Choice: choice, Key: p.LinkedFolder(), Default: home})
+		if home {
 			line.Title = choice.Label
 		} else if slices.Contains(shown, p.Space) {
 			line.Lines = append(line.Lines, placeLine{choice, p == at})
 		}
 	}
-	if len(items) > 1 {
+	if slices.ContainsFunc(items, func(s menuSpace) bool { return !s.Default }) {
 		line.Menu = spaceMenu{Label: "Your private spaces", Private: items}
 	}
 	return items

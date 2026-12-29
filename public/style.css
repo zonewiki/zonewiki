@@ -2011,7 +2011,8 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 /* In All your spaces: a space and the button that pins it, not as wide as the menu, as
    its other buttons are (.page-menu button, tasks.css). */
 .spaces-menu-row { display: flex; align-items: stretch; gap: .1rem; }
-.spaces-menu-row > a { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.spaces-menu a { overflow-wrap: anywhere; }
+.spaces-menu-row > a { flex: 1; min-width: 0; }
 .page-menu .spaces-menu-pin {
   display: inline-flex; flex: none; align-items: center; width: auto; padding: 0 .5rem; border: 0; border-radius: var(--radius-s);
   background: none; color: var(--muted); cursor: pointer;

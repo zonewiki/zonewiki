@@ -70,6 +70,13 @@ func TestAViewNamesNoSpaceItsReaderWasTakenOff(t *testing.T) {
 	if c := sv.listChoiceOf(&shared.Req{User: access.AsUser("bob")}, dev, ""); c.SpaceTitle != "dev" || !slices.Equal(c.Members, []string{"bob", "carol"}) {
 		t.Errorf("bob is told of dev's list: %q, %q", c.SpaceTitle, c.Members)
 	}
+	// Made ones of one title too.
+	gitDoorSpaceFile(t, wk, "dev", "title = Garden\nmembers = bob:writes, carol:writes\n")
+	gitDoorSpaceFile(t, wk, "zeta", "title = Garden\nmembers = alice:writes, bob:writes\n")
+	wikitest.WithGroups(t, wk, nil, "alice:zeta", "bob:dev,zeta", "carol:dev")
+	if got := [2]string{sv.listLabel(access.AsUser("bob"), dev), sv.groupSpaceTitle(access.AsUser("bob"), dev)}; got != [2]string{"Garden (dev) / todo", "Garden (dev)"} {
+		t.Errorf("bob reads the list of one of two Gardens as %q", got)
+	}
 }
 
 // Who can't sign in (any more) gets no names a task can be given to, nor

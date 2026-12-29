@@ -603,7 +603,17 @@ def test_the_personal_spaces_title_is_what_it_is_called(bob, wiki):
     expect(bob.locator(".breadcrumb").get_by_role("link", name="Quillwort and other days")).to_be_visible()
     bob.keyboard.press("b")   # folded: the lock opens the menu
     bob.locator('.module-switch .module-link[data-module="private"]').click()
-    expect(bob.locator('.spaces-menu[data-module="private"]').get_by_role("menuitem")).to_have_text(["Quillwort and other days", "Journal"])
+    folded = bob.locator('.spaces-menu[data-module="private"]')
+    expect(folded.get_by_role("menuitem")).to_have_text(["Quillwort and other days", "Journal"])
+    # One long word wraps: the menu doesn't scroll sideways.
+    bob.goto("/spaces")
+    mine.get_by_text("Manage…").click()
+    mine.get_by_label("Title").fill("W" * 60)
+    mine.get_by_role("button", name="Save").click()
+    expect(mine.locator(".group-name")).to_have_text("W" * 60)
+    bob.locator('.module-switch .module-link[data-module="private"]').click()
+    expect(folded.get_by_role("menuitem").first).to_have_text("W" * 60)
+    assert folded.evaluate("e => e.scrollWidth <= e.clientWidth")
 
 
 def test_only_me_without_javascript_ignores_the_members(new_page, wiki, monkeypatch):
