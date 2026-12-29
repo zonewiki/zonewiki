@@ -858,22 +858,26 @@ div.task-card-comment > .task-comment-when { display: block; }
   font-weight: 600;
 }
 /* What the Open tab shows: one list, the Plan board, by person, by list.
-   A segmented control as the tabs beside it. */
+   It modifies the tab shown, so it is quieter than the tabs: a strip without a
+   frame, lower than the row, the chosen one raised on it. A button is as high as
+   the row all the same: it reaches over the strip, and its clear border takes
+   clicks too. */
 .tasks-cut {
-  flex: none; display: inline-flex;
-  border: 1px solid var(--control-border); border-radius: var(--radius-m); overflow: hidden;
+  flex: none; display: inline-flex; align-items: center;
+  height: calc(var(--control-h) - 4px); margin-block: 2px;
+  border-radius: var(--radius-m); background: var(--picked);
 }
 .tasks-cut[hidden], .tasks-cut button[hidden] { display: none; }
 .tasks-cut button {
   display: inline-flex; align-items: center; justify-content: center;
-  height: calc(var(--control-h) - 2px); padding: 0 .6rem; border: none; margin: 0;
-  background: transparent; color: var(--muted);
+  height: var(--control-h); padding: 0 .45rem; margin: 0;
+  border: solid transparent; border-width: 5px 3px; border-radius: var(--radius-m);
+  background: transparent padding-box; color: var(--muted);
   font: inherit; font-size: var(--text-s); line-height: 1;
   cursor: pointer; white-space: nowrap;
 }
-.tasks-cut button:not([hidden]) ~ button:not([hidden]) { border-left: 1px solid var(--control-border); }
 .tasks-cut button:hover { color: var(--fg); }
-.tasks-cut button[aria-pressed="true"] { background: var(--picked); color: var(--fg); font-weight: 600; }
+.tasks-cut button[aria-pressed="true"] { background-color: var(--raised); color: var(--fg); font-weight: 600; filter: drop-shadow(var(--shadow)); }
 .tasks-cut button:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
 .task-meta-right { display: flex; gap: .2rem .5rem; align-items: center; }
 
@@ -1516,7 +1520,7 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
     content: ""; order: 5; flex-basis: 100%; height: 0; margin-bottom: -.5rem;
   }
   .tasks-cut { order: 6; display: flex; flex: 1 1 0; }
-  .tasks-cut button { flex: 1 1 0; padding: 0 .45rem; }
+  .tasks-cut button { flex: 1 1 0; padding: 0 .3rem; }
   .tasks-header select.tasks-sort { order: 7; }
   .tasks-filter, .tasks-filter-line { order: 8; }
   /* Task editor: full screen on phones (it is a whole form, not a popup). */

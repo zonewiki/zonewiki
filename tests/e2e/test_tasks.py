@@ -468,7 +468,8 @@ def test_a_line_of_tabs_a_fraction_too_long_folds_one(page, wiki):
     expect(page.locator(".tasks-tabs-more")).to_be_visible()
     still(page)
     assert "wrap" in header_lines(page)["fit"]
-    assert box_of(page.locator(".tasks-cut"))["y"] == box_of(page.locator("#tasks-tabs"))["y"]
+    cut, tabs = box_of(page.locator(".tasks-cut")), box_of(page.locator("#tasks-tabs"))      # the strip is lower
+    assert cut["y"] + cut["height"] / 2 == tabs["y"] + tabs["height"] / 2
 
 
 def test_the_toolbar_takes_a_second_line_under_a_tab_that_long(page, wiki):

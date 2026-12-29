@@ -372,6 +372,7 @@ def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
             on = laid_on(colour(f"color-mix(in srgb, var(--callout-{kind}) var(--callout-tint), transparent)"), base)
             for text in ("--fg", "--muted", "--link", "--link-hover", "--link-missing", f"--callout-{kind}"):
                 pair(f"{text} in a {kind} on {under}", colour(text), on)
+        pair(f"what is chosen on a strip on {under}", colour("--fg"), laid_on(colour("--raised"), laid_on(colour("--picked"), base)))
         pair(f"--fg in a search's hit on {under}", colour("--fg"), laid_on(colour("--hit-ground"), base))
         for text, ground in NOTICES:
             pair(f"{text} on {ground} on {under}", colour(text), laid_on(colour(ground), base))

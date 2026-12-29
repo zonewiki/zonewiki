@@ -347,6 +347,7 @@ On phones the tabs' control spans the full width.
 
 A tab shows its tasks one of a few ways (`activeView`, and `st.cut` in `js/taskview.js`): as one list, or in sections (the board): by start date, by person or by list.
 The control right after the tabs picks one (`.tasks-cut`, a segmented control of `<button data-group>`, the current one `aria-pressed`; outside the toolbar: it modifies the tab shown).
+So it is quieter than the tabs: a shaded strip without a frame or dividers, 30px high (34px on a touch screen) and with the buttons' corners, the current one raised on it (`--raised`); each button takes a click at the row's full height.
 It shows on every tab where there is something to choose (Today of one person without lists is one list, and has no control).
 **d** goes through its choices;
 not `p`, which starts presentation mode on a page with an embedded tasks.
@@ -925,7 +926,7 @@ How a task list is worked with: its header, the filter, opening and editing a ta
 
 ### The header
 
-Tabs, how the Open tab shows its tasks, the filter button (a funnel), the **Order** and **New task** sit on one line, every control 34px high (`--control-h`), with no line under them.
+Tabs, how the Open tab shows its tasks, the filter button (a funnel), the **Order** and **New task** sit on one line, every control 34px high (`--control-h`; the strip that shows how is drawn 30px high), with no line under them.
 The filter field is not on it: it opens on a line of its own below (The filter's line).
 The tab shown is shaded, and has a caret where a click on it opens its menu.
 **New task** is the tasks' main action and filled; in a page's task list it is a plain button.
@@ -938,7 +939,7 @@ It is measured, not set by the window's width: a list's column is as narrow on a
 The tabs' line counts the Open tab's Flat/Plan control too, so it stays beside the tabs.
 On a phone none of this runs: its header is the one below.
 
-On a phone (≤640px) the tabs share their line with the filter button, ⋯ and a plus (accessible name "New task"), tabs and choices 36px high inside their frame, as on any touch screen.
+On a phone (≤640px) the tabs share their line with the filter button, ⋯ and a plus (accessible name "New task"), tabs 36px high inside their frame and choices 38px, as on any touch screen.
 Tabs with more than their room scroll sideways, the chosen one in sight and a fade at an edge with more beyond it (`scrollTabs` in `js/scrollhint.js`, as the settings' tabs).
 The line under it holds what the tab adds (how it shows its tasks, the Order), and the filter's line comes after it.
 Where nothing is grouped or filtered (Today, most days) the list starts right under the tabs.

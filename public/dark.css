@@ -24,6 +24,7 @@
   --btn-primary-fg: #06231c;
   --accent:       #8ce0c3;
   --picked:       rgba(140, 224, 195, .17);
+  --raised:       rgba(140, 224, 195, .24);   /* over --picked */
   --row-picked:   rgba(140, 224, 195, .14);
   --divider:      rgba(190, 230, 220, .12);
   --surface:      #0b2127;

@@ -44,6 +44,7 @@
   --btn-primary-fg: #ffffff;
   --accent:       #2f6b58;
   --picked:       #e9e6dc;   /* the ground of what is chosen */
+  --raised:       #ffffff;   /* the ground of what is chosen on a strip of --picked */
   --row-picked:   #e4eee8;   /* a selected row's */
   --divider:      rgba(60, 54, 34, .16);   /* between rows */
   --surface:      #ffffff;   /* the sheet on the paper, the editor, modals and menus */
@@ -252,6 +253,7 @@ body {
    another one (--frame, inherited): thicker, doubled, in the text's colour. */
 @media (forced-colors: active) {
   :focus-visible { --frame: 5px double CanvasText; --frame-in: -5px; }
+  .tasks-cut button { border-color: Canvas !important; filter: none !important; }   /* a clear one would be drawn */
   :is(.view-tabs button.active, .tasks-cut button[aria-pressed="true"], .tasks-toolbar select.tasks-sort--on,
     .tasks-filter-btn:is([aria-expanded="true"], .tasks-filter-on), .task-menu .task-menu-row button[aria-pressed="true"], .task-notes-mode .btn[aria-pressed="true"],
     .tasks-datepicker :is(.dp-day, .dp-quick-btn).dp-selected,
