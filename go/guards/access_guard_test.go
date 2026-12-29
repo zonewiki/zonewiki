@@ -542,7 +542,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/search/searchdocs.go taskDocs":         1, // every record as a doc; search's own readers of them (its indexes, semantic.go) keep a task its user sees (DocHider: CanSeeTask), the rest are held here
 		"internal/search/searchdocs.go tasksKeyFor":      4, // the key, and whose tasks can't be read, kept with the request for PagesListed (SeesTasksOfOne) alone
 		"internal/search/searchdocs.go taskDocsFor":      2, // the same names, of the walk the index's tasks are of
-		"internal/content/halfmoves.go movedCopies":      1, // the copies of the tasks a cut-off move names, counted; a copy's id reaches an admin only where CanSeeTask(user, r.Task()) (halfMoveSeen)
+		"internal/content/halfmoves.go movedCopies":      1, // the copies of the tasks a cut-off move names, counted; a copy's id reaches an admin or the mover only where CanSeeTask(user, r.Task()) (taskCopies)
 		"internal/mcp/mcptasks.go Tools.searchTasks":     1, // each doc kept only where CanSeeTask(user, d.Task()), before anything of it is read
 		"internal/mcp/mcptasks.go Tools.newTagsHint":     1, // only the tags of docs that pass other (CanSeeTask(user, d.Task())), as words used
 		"internal/mcp/mcptools.go Tools.tasksUnreadNote": 1, // no doc: only whether tasks its user sees couldn't be read (SeesTasksOfOne)

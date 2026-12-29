@@ -470,6 +470,12 @@ The copies the admin sees are named, a task's by its id and space with a link, n
 **What to do depends on what they see**: of what they see both copies of, compare the two, commit or save the one to keep, only then delete the other; of how many they don't, and that they ask the mover before they delete anything of it (someone who sees both, where the mover is the reader or no user any more), as the copy they see may be the only whole one or the one to keep (`TestHalfMovesSeenNamesOnlyWhatTheAdminSees`, `TestAdminNoticeOfAMoveCutOff`).
 The server's log names each such move in one line at every start: its id, time, mover, kind, spaces and counts, no page or task by name, and every private space as "a private space", as the log is written for no one in particular.
 
+**Whoever made the move is told on their Tasks page** (`HalfMovesOf`, `own_half_moves` in `tasks_page.html`), above the list in every view, a row a move of their own: when they began it, both copies of each page and task as links, 20 at most and how many more, and to compare the two, save the one they keep again and only then delete the other.
+Only what they see both copies of now is told, by the question the page or the task itself asks; of the rest not even a number, and a row left with nothing isn't shown (`TestHalfMovesOfTellsTheMoverAlone`).
+Of what can't be told it has the number, with the advice to delete nothing of it yet, where they see both its places, and of a task only where a task file they see can't be read: one of another space says nothing here.
+In sharing mode pages not for sharing are only counted. Nobody else has the row, an admin neither, and no assistant; a note that can't be read names no mover, so the Admin page alone tells of it, as of notes that can't be listed, which leave the Tasks page without the row and a line in the log (`TestTasksPageOfAMoveCutOff`).
+Where no note is there the page looks at their folder and nothing else; task files are read for it only where a note of the reader's names a task.
+
 It ends by itself once one of the two copies is gone, by whoever and however; there is no button.
 Where both are to stay, or a new page was made at the old name since, the row stays until `.zone/moves/open/<id>.json`, which it names, is removed on the host.
 It doesn't notice a new copy that was moved on or renamed before the old one was deleted.

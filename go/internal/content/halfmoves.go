@@ -23,40 +23,50 @@ import (
 
 // HalfMove: a move that was cut off, by its note: its id, when it began
 // (RFC 3339), by whom and its kind (store.SequenceMove, store.SequenceTasks);
-// what of it is in both places now, of how many pages and tasks that can't be
+// what of it is in both places now, the pages and tasks of which that can't be
 // told, and the spaces of them all. Unreadable: its note can't be read, and
 // nothing is known but the id. It names what no one was asked about: a door is
-// given HalfMovesSeen's.
+// given HalfMovesSeen's or HalfMovesOf's.
 type HalfMove struct {
 	ID, At, User, Kind string
 	Unreadable         bool
 	Pages              [][2]string           // the old rel and the new, both there
 	Tasks              [][]*tasks.TaskRecord // a task's copies, two or more
-	Untold             int
-	Spaces             []storage.StoreKey // A–Z
+	UntoldPages        [][2]string           // as Pages
+	UntoldTasks        [][]storage.StoreKey  // the stores of each
+	Spaces             []storage.StoreKey    // A–Z
 }
+
+// Untold: of how many pages and tasks of m it can't be told.
+func (m HalfMove) Untold() int { return len(m.UntoldPages) + len(m.UntoldTasks) }
 
 // HalfMoves: every move cut off of which something is in both places, or of
 // which that can't be told, in the order of their ids, those with an unreadable
 // note last. An error where the notes can't be listed: never read as "none".
 // For Zonewiki itself, which names none of it but by number and SpacesSaid
-// (the start's log); one user's own are those with their name as User.
+// (the start's log); one user's own are HalfMovesOf's.
 func (cn *Content) HalfMoves() ([]HalfMove, error) {
 	open, unread, err := cn.OpenMoves()
 	if err != nil {
 		return nil, err
 	}
-	var half []HalfMove
-	copies := cn.movedCopies(open)
-	for _, o := range open {
-		if m := cn.halfMove(o, copies); len(m.Pages)+len(m.Tasks)+m.Untold > 0 {
-			half = append(half, m)
-		}
-	}
+	half := cn.halfOf(open)
 	for _, id := range unread {
 		half = append(half, HalfMove{ID: id, Unreadable: true})
 	}
 	return half, nil
+}
+
+// halfOf: of the notes open the moves of which something is in both places, or
+// can't be told.
+func (cn *Content) halfOf(open []store.OpenMove) (half []HalfMove) {
+	copies := cn.movedCopies(open)
+	for _, o := range open {
+		if m := cn.halfMove(o, copies); len(m.Pages)+len(m.Tasks)+m.Untold() > 0 {
+			half = append(half, m)
+		}
+	}
+	return half
 }
 
 // inBoth: whether what a move took is in both places.
@@ -79,7 +89,7 @@ func (cn *Content) halfMove(o store.OpenMove, copies movedCopies) HalfMove {
 		case inTwo:
 			m.Pages = append(m.Pages, pair)
 		case untold:
-			m.Untold++
+			m.UntoldPages = append(m.UntoldPages, pair)
 		}
 		m.Spaces = append(m.Spaces, keys...)
 	}
@@ -91,7 +101,7 @@ func (cn *Content) halfMove(o store.OpenMove, copies movedCopies) HalfMove {
 		case inTwo:
 			m.Tasks = append(m.Tasks, found)
 		case untold:
-			m.Untold++
+			m.UntoldTasks = append(m.UntoldTasks, t.Stores)
 		}
 		m.Spaces = append(m.Spaces, t.Stores...)
 	}
@@ -229,7 +239,7 @@ func (cn *Content) recordIn(r *tasks.TaskRecord, key storage.StoreKey) bool {
 	return ok && in == key
 }
 
-// HalfMoveSeen: a HalfMove as one admin is shown it: how many pages and tasks
+// HalfMoveSeen: a HalfMove as one admin, or its mover (HalfMovesOf), is shown it: how many pages and tasks
 // are in both places, In which spaces (SpacesSaid), who moved them, and by name
 // only what they may see. Ask: the mover where the admin can ask them, "" where
 // that is the admin or no user any more.
@@ -278,7 +288,7 @@ func (cn *Content) HalfMovesSeen(user access.Asker, sharing bool) ([]HalfMoveSee
 // halfMoveSeen: m as user sees it, each copy asked for itself; a space by its
 // key where they are in it or manage it (AdminAt: no one's private space).
 func (cn *Content) halfMoveSeen(user access.Asker, sharing bool, m HalfMove) HalfMoveSeen {
-	s := HalfMoveSeen{ID: m.ID, At: m.At, User: m.User, Unreadable: m.Unreadable, Pages: len(m.Pages), Tasks: len(m.Tasks), Untold: m.Untold,
+	s := HalfMoveSeen{ID: m.ID, At: m.At, User: m.User, Unreadable: m.Unreadable, Pages: len(m.Pages), Tasks: len(m.Tasks), Untold: m.Untold(),
 		In: cn.SpacesSaid(m.Spaces, func(p place.Place) bool { return cn.Sees(p, user) || cn.AdminAt(user, p) })}
 	if m.User != user.Name && cn.Settings().Users[m.User] != nil {
 		s.Ask = m.User
@@ -299,6 +309,66 @@ func (cn *Content) halfMoveSeen(user access.Asker, sharing bool, m HalfMove) Hal
 	}
 	for _, records := range m.Tasks {
 		add(cn.taskCopies(user, records), len(records), false)
+	}
+	return s
+}
+
+// HalfMovesOf: the moves user made that were cut off, each narrowed to the pages
+// and tasks they see both copies of now, the rest nowhere counted; one left with
+// none isn't there. In sharing mode a page not for sharing is counted alone.
+// What can't be told is where they see both of its places, a task's only where
+// what they see has an unreadable file. None for a visitor or Zonewiki itself.
+// No task file is looked at but for a note of theirs that names a task.
+// What a door calls.
+func (cn *Content) HalfMovesOf(user access.Asker, sharing bool) (seen []HalfMoveSeen, err error) {
+	if user.Name == "" || user.Name == store.Visitor {
+		return nil, nil
+	}
+	open, _, err := cn.OpenMoves() // whose an unreadable note is no one knows: the admins' to see
+	if err != nil {
+		return nil, err
+	}
+	open = slices.DeleteFunc(open, func(o store.OpenMove) bool { return o.User != user.Name })
+	for _, m := range cn.halfOf(open) {
+		if s := cn.ownHalfMove(user, sharing, m); s.Pages+s.Tasks+s.Untold > 0 {
+			seen = append(seen, s)
+		}
+	}
+	return seen, nil
+}
+
+// ownHalfMove: m, a move of user's, as HalfMovesOf tells it.
+func (cn *Content) ownHalfMove(user access.Asker, sharing bool, m HalfMove) HalfMoveSeen {
+	s := HalfMoveSeen{ID: m.ID, At: m.At, User: m.User}
+	for _, pair := range m.Pages {
+		switch copies, notShared := cn.pageCopies(user, sharing, pair); {
+		case len(copies) < len(pair):
+			continue
+		case notShared:
+			s.NotShared++
+		default:
+			s.Copies = append(s.Copies, copies)
+		}
+		s.Pages++
+	}
+	for _, records := range m.Tasks {
+		if copies := cn.taskCopies(user, records); len(copies) == len(records) {
+			s.Tasks++
+			s.Copies = append(s.Copies, copies)
+		}
+	}
+	for _, pair := range m.UntoldPages {
+		if copies, _ := cn.pageCopies(user, false, pair); len(copies) == len(pair) {
+			s.Untold++
+		}
+	}
+	for _, stores := range m.UntoldTasks {
+		hidden := func(key storage.StoreKey) bool {
+			return !cn.closedStore(key) && !cn.SeesTasksAt(user, cn.PlaceIn(string(key)))
+		}
+		if cn.SeesUnreadTasks(user) && !slices.ContainsFunc(stores, hidden) {
+			s.Untold++
+		}
 	}
 	return s
 }

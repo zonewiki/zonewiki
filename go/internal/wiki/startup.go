@@ -284,7 +284,7 @@ func (wk *Wiki) logHalfMoves() {
 		}
 		oplog.Logf("a move between spaces was cut off (%s, %s by %s, kind %s): in %s are %s and %s, and of %s that can't be told; the Admin page says what to do",
 			m.ID, m.At, m.User, m.Kind, wk.Content.SpacesSaid(m.Spaces, func(p place.Place) bool { return p.Shared() || p.ForMembers() }),
-			history.Counted(len(m.Pages), "page", "pages"), history.Counted(len(m.Tasks), "task", "tasks"), history.Counted(m.Untold, "page or task", "pages or tasks"))
+			history.Counted(len(m.Pages), "page", "pages"), history.Counted(len(m.Tasks), "task", "tasks"), history.Counted(m.Untold(), "page or task", "pages or tasks"))
 	}
 }
 

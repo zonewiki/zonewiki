@@ -358,6 +358,7 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 }
 .tasks-closed-link:hover { color: var(--link); text-decoration: underline; }
 /* /tasks?list=…: where the list comes from; Pinned: the lists it shows. */
+.tasks-half-move { margin: 0 0 1.25rem; overflow-wrap: anywhere; }
 .tasks-list-home { margin: -.5rem 0 1rem; font-size: var(--text-s); color: var(--muted); }
 /* Closed: what these lines say is of the open tasks (js/tasktabs.js). */
 .tasks-shows-closed > .tasks-list-home { display: none; }

@@ -223,3 +223,79 @@ func TestAMoveCutOffIsCutShortWithItsCount(t *testing.T) {
 		t.Error("names more than it says")
 	}
 }
+
+// Whoever made a move that was cut off has it on their Tasks page, once in every
+// view, with links to both copies and what to do; an admin who isn't the mover
+// hasn't, nor is anything told of a page with a copy the mover doesn't see. In
+// sharing mode a page not for sharing isn't named. Notes that can't be listed leave
+// the page as it is without them.
+func TestTasksPageOfAMoveCutOff(t *testing.T) {
+	t.Parallel()
+	wk := wikitest.New(t, map[string]string{"main/index": "# Home\n", "dev/plan": "# Plan\n", "ops/plan": "# Plan\n", "dev/lost": "# Lost\n", "shut/lost": "# Lost\n"})
+	for space, member := range map[string]string{"dev": "bob", "ops": "bob", "shut": "dana"} {
+		gitDoorSpaceFile(t, wk, space, "members = "+member+":owns, dana\n")
+	}
+	wikitest.OnStores(t, wk, "main", "dev", "ops", "shut")
+	wikitest.WithUsers(t, wk, "bob", "dana")
+	wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
+	wk.Store.Settings().Timezone = "UTC"
+	for _, space := range []string{"dev", "ops"} {
+		dir := filepath.Join(wk.Store.Cfg.Data, space, "_tasks")
+		if err := errors.Join(os.MkdirAll(dir, 0o755), os.WriteFile(filepath.Join(dir, "tasks.json"), []byte(`[{"id": "t1", "title": "Prune"}]`), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	notes := wk.Store.StatePath("moves", "open")
+	if err := errors.Join(os.MkdirAll(notes, 0o700), os.WriteFile(filepath.Join(notes, "00000000000000aa.json"), []byte(`{"id": "00000000000000aa", "at": "2026-05-03T14:02:09.000Z", "user": "bob", "kind": "move",
+		"pairs": [["dev/plan.md", "ops/plan.md"], ["dev/lost.md", "shut/lost.md"]], "tasks": [{"id": "t1", "stores": ["dev", "ops"]}]}`), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	sv := web(wk)
+	page := func(user, path string, cookies ...string) string {
+		w := httptest.NewRecorder()
+		r := withUser(httptest.NewRequest("GET", path, nil), user)
+		r.Header["Cookie"] = cookies
+		sv.tasksPage(w, r)
+		if !strings.Contains(w.Body.String(), "<article") {
+			t.Fatalf("%s: %s: %d", user, path, w.Code)
+		}
+		return w.Body.String()
+	}
+	const begun, task, todo = `role="status">A move you began on 3 May 2026, 14:02 was cut off halfway. In both places now: `,
+		`<a href="/tasks?task=t1%40dev&amp;view=open">t1@dev</a> and <a href="/tasks?task=t1%40ops&amp;view=open">t1@ops</a>.`,
+		" Compare the two copies and save the one you keep again. Only then delete the other.</div>"
+	const row = begun + `<a href="/page/dev/plan">dev/plan</a> and <a href="/page/ops/plan">ops/plan</a>; ` + task + todo
+	for _, path := range []string{"/tasks", "/tasks?list=inbox", "/tasks?list=none-such", "/tasks?tag=x"} {
+		if body := page("bob", path); strings.Count(body, "tasks-half-move") != 1 || !strings.Contains(body, row) || strings.Contains(body, "lost") {
+			t.Errorf("%s: bob's own move: %s", path, body)
+		}
+		if strings.Contains(page("dana", path), "tasks-half-move") {
+			t.Errorf("%s: dana is told of bob's move", path)
+		}
+	}
+	wk.Store.Settings().NoshareFolder = []string{"dev/"}
+	if body := page("bob", "/tasks", "zone-sharing=1"); !strings.Contains(body, begun+task+" 1 page not for sharing isn't named here."+todo) || strings.Contains(body, "/plan") {
+		t.Errorf("in sharing mode: %s", body)
+	}
+	if err := errors.Join(os.Rename(notes, notes+".aside"), os.WriteFile(notes, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(page("bob", "/tasks"), "tasks-half-move") {
+		t.Error("a row of notes that can't be listed")
+	}
+}
+
+// The mover's row where no page may be named, and where nothing is known: the
+// advice to delete is only there for what is known to be in both places.
+func TestTheMoversRowOfWhatCantBeNamedOrTold(t *testing.T) {
+	t.Parallel()
+	for want, m := range map[string]wiki.HalfMoveSeen{
+		"now: 2 pages not for sharing. Compare the two copies and save the one you keep again. Only then delete the other.</div>":                       {Pages: 2, NotShared: 2},
+		"halfway. Whether 2 pages or tasks are in both places Zonewiki can't tell, as something there can't be read: delete nothing of them yet.</div>": {Untold: 2},
+	} {
+		var b strings.Builder
+		if err := views["tasks_page.html"].ExecuteTemplate(&b, "own_half_moves", []halfMoveRow{halfMoveRowOf(m, time.UTC)}); err != nil || !strings.HasSuffix(strings.TrimSpace(b.String()), want) {
+			t.Errorf("%v: %s, want %q", err, b.String(), want)
+		}
+	}
+}

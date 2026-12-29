@@ -168,6 +168,7 @@ func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *ta
 		Mine: shown.kind == viewMine, Inbox: shown.kind == viewInbox, InboxPrivate: shown.kind == viewInbox && !sv.wk.Tasks.InboxOwner(rq.Who()).Shared(),
 		NewListName: q.Get("newlist_name"), Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections, LinksUnread: c.linksUnread,
 		BreadcrumbHTML: sv.breadcrumb(rq, c.crumbs, c.key, true, c.title, c.chip)}
+	v.HalfMoves = sv.ownHalfMoves(rq)
 	v.NewListPlaces = sv.newListPlaces(rq.Who())
 	v.Main, v.Groups = sv.wk.Access.SpacesWritten(rq.Who())
 	sv.newListDialog(rq, q, v, c.list)
@@ -181,6 +182,19 @@ func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *ta
 		sv.tagMenuOf(rq, q, v, c.place)
 	}
 	return v
+}
+
+// ownHalfMoves: the rows of the moves between spaces a crash cut off that the
+// reader made (content.HalfMovesOf); none, logged, where they can't be listed.
+func (sv *Server) ownHalfMoves(rq *shared.Req) (rows []halfMoveRow) {
+	moves, err := sv.wk.Content.HalfMovesOf(rq.Who(), rq.Sharing)
+	if err != nil {
+		oplog.Logf("the Tasks page's rows of moves cut off are left out: %v", err)
+	}
+	for _, m := range moves {
+		rows = append(rows, halfMoveRowOf(m, sv.wk.Store.Zone()))
+	}
+	return rows
 }
 
 // taskSwitcher: the list switcher: the pills, the view at place the current
@@ -215,7 +229,8 @@ func (sv *Server) taskSwitcher(rq *shared.Req, place string) (*TasksMore, []Task
 // refusal.
 type tasksPageView struct {
 	view
-	LinksUnread                     bool // a list's Backlinks may lack some (pageFrame.LinksUnread)
+	HalfMoves                       []halfMoveRow // the reader's own moves cut off (ownHalfMoves)
+	LinksUnread                     bool          // a list's Backlinks may lack some (pageFrame.LinksUnread)
 	Heading, Missing, Tag           string
 	List                            *wiki.ListInfo
 	Pin                             string

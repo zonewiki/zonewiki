@@ -61,6 +61,21 @@
 {{- if .Pinned}}{{template "module_counts" .Counts}}{{end}}</a>
 {{- end}}
 
+{{- /* The reader's own moves between spaces a crash cut off (ownHalfMoves), above
+    the list in every view; outside the task app, whose script redraws itself. */}}
+{{define "own_half_moves"}}
+{{- range .}}
+<div class="users-error tasks-half-move" role="status">A move you began on {{.When}} was cut off halfway.
+  {{- if .Both}} In both places now
+    {{- if .Copies}}:{{range $i, $copies := .Copies}}{{if $i}};{{end}} {{range $j, $c := $copies}}{{if $j}} and {{end}}{{if .Href}}<a href="{{.Href}}">{{.Task}}</a>{{else}}<a href="{{url "page" .Name}}">{{.Name}}</a>{{end}}{{end}}{{end}}
+      {{- if .Unlisted}}; {{.Unlisted}} more not listed here{{end}}.
+      {{- with .NotShared}} {{.}} {{if eq . 1}}page{{else}}pages{{end}} not for sharing {{if eq . 1}}isn't{{else}}aren't{{end}} named here.{{end}}
+    {{- else}}: {{.What}} not for sharing.{{end}} Compare the two copies and save the one you keep again. Only then delete the other.
+  {{- end}}
+  {{- if .Untold}} Whether {{.Untold}} {{if .Both}}more {{end}}{{if eq .Untold 1}}page or task is{{else}}pages or tasks are{{end}} in both places Zonewiki can't tell, as something there can't be read: delete nothing of {{if eq .Untold 1}}it{{else}}them{{end}} yet.{{end}}</div>
+{{- end}}
+{{- end}}
+
 {{define "tasks_main"}}
 {{- /* The switcher, the heading and the list on one sheet (style.css, The sheet).
     data-shown-list: the list the page shows, which its heading names too, for
@@ -158,6 +173,7 @@
 {{- end}}
 {{- end}}
 <article class="page-content">
+{{- template "own_half_moves" .HalfMoves}}
 {{- /* My tasks: what it holds (MineFilter), the lists left out as links (leftOutLinks). */}}
 {{- if .Mine}}<p class="tasks-list-home tasks-mine-line">Your own tasks and what is assigned to you{{if .LeftOutLists}}, but the lists left out of it ({{range $i, $l := .LeftOutLists}}{{if $i}}, {{end}}<a href="{{$l.Href}}">{{$l.Label}}</a>{{end}}){{end}}.{{if .Given}} <a href="{{.GivenHref}}" class="tasks-given" title="The open tasks you made that someone else has: not yours to do, so not in My tasks">Given to others: {{.Given}}</a>{{end}}</p>{{end}}
 {{- /* The Inbox: what it is for. */}}
