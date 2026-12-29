@@ -87,8 +87,9 @@ import { ICONS } from './icons.js';
     const presEditBtn = overlay.querySelector('.pres-edit-btn');
     if (presEditBtn) presEditBtn.href = editHref;
 
-    // Persist slide position so F5/session-restore reopens the presentation
-    localStorage.setItem('zone_pres', JSON.stringify({ slug, slide: n }));
+    // Where the presentation is, for this tab alone: a reload, or the way to
+    // the editor and back, opens it there again.
+    sessionStorage.setItem('zone_pres', JSON.stringify({ slug, slide: n }));
   }
 
   function openPresentation(startAt) {
@@ -109,10 +110,6 @@ import { ICONS } from './icons.js';
         <div class="slide-progress"><div class="slide-progress-fill"></div></div>
       </div>
       <a class="pres-edit-btn" title="Edit section" href="#">${ICONS.edit}</a>`);
-
-    overlay.querySelector('.pres-edit-btn').addEventListener('click', () => {
-      sessionStorage.setItem('zone_pres_slide', String(currentSlide));
-    });
 
     // Block wheel events from reaching the page behind; navigate slides on scroll
     let _wheelCooldown = false;
@@ -140,8 +137,7 @@ import { ICONS } from './icons.js';
   function closePresentation() {
     if (overlay) { overlay.remove(); overlay = null; }
     document.removeEventListener('keydown', onPresentKey);
-    sessionStorage.removeItem('zone_pres_slide');
-    localStorage.removeItem('zone_pres');
+    sessionStorage.removeItem('zone_pres');
   }
 
   function onPresentKey(e) {
@@ -171,22 +167,11 @@ import { ICONS } from './icons.js';
 
   presentBtn.addEventListener('click', openPresentation);
 
-  // Auto-reopen presentation after F5 or after returning from section edit
-  const _currentSlug = window.location.pathname.replace(/^\/page\//, '');
-  const _presState = localStorage.getItem('zone_pres');
-  const _returnSlide = sessionStorage.getItem('zone_pres_slide');
-
-  if (_presState) {
-    try {
-      const { slug, slide } = JSON.parse(_presState);
-      if (slug === _currentSlug) {
-        requestAnimationFrame(() => openPresentation(slide));
-      } else {
-        localStorage.removeItem('zone_pres');
-      }
-    } catch (_) { localStorage.removeItem('zone_pres'); }
-  } else if (_returnSlide !== null) {
-    sessionStorage.removeItem('zone_pres_slide');
-    requestAnimationFrame(() => openPresentation(parseInt(_returnSlide, 10)));
+  // The presentation this tab was in opens again; another page ends it.
+  const kept = JSON.parse(sessionStorage.getItem('zone_pres') || 'null');
+  if (kept?.slug === window.location.pathname.replace(/^\/page\//, '')) {
+    requestAnimationFrame(() => openPresentation(kept.slide));
+  } else {
+    sessionStorage.removeItem('zone_pres');
   }
 }());

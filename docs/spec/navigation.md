@@ -1045,7 +1045,7 @@ The slide counter (`1 / N`) and a progress bar are shown in the control bar.
 
 There are no Prev/Next buttons.
 One presentation shows at a time: **p** (or Present) while one shows opens no second over it, so one Esc ends it (`openPresentation`).
-A reload reopens the presentation at the slide it was on (`localStorage` `zone_pres`, for that page only; Esc forgets it).
+A reload reopens the presentation at the slide it was on, as coming back from the editor does (`sessionStorage` `zone_pres`: in that browser tab only, for that page only; Esc, or opening another page there, forgets it).
 
 ### How slides are drawn
 

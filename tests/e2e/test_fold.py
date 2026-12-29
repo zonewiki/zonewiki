@@ -216,6 +216,35 @@ def test_p_while_presenting_opens_no_second_presentation(page, wiki):
     expect(overlay).to_have_count(0)
 
 
+def test_slides_come_back_only_in_the_tab_that_shows_them(page, wiki):
+    """A reload and the way to the editor and back return to the slide; the
+    page opened in another tab is the page, and what that tab opens next
+    takes nothing from this one. After Esc nothing comes back."""
+    wiki.write("main/folds", FOLDS)
+    wiki.write("main/other", "# Other\n\n## One\n\nx\n")
+    page.goto("/page/main/folds")
+    page.keyboard.press("p")
+    page.keyboard.press("ArrowRight")
+    counter = page.locator(".presentation-overlay .slide-counter")
+    expect(counter).to_have_text(re.compile(r"^2 / "))
+    two_frames = "() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
+    second = page.context.new_page()
+    second.goto("/page/main/folds")
+    second.evaluate(two_frames)    # slides open in the frame after the load
+    expect(second.locator(".presentation-overlay")).to_have_count(0)
+    second.goto("/page/main/other")
+    page.reload()
+    expect(counter).to_have_text(re.compile(r"^2 / "))
+    page.locator(".pres-edit-btn").click()
+    page.wait_for_url("**/edit/main/folds**")
+    page.goto("/page/main/folds")
+    expect(counter).to_have_text(re.compile(r"^2 / "))
+    page.keyboard.press("Escape")
+    page.reload()
+    page.evaluate(two_frames)
+    expect(counter).to_have_count(0)
+
+
 def test_chevron_sits_in_the_margin_and_the_link_icon_after_the_heading(page, wiki):
     wiki.write("main/folds", FOLDS)
     page.goto("/page/main/folds")

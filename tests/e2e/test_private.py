@@ -275,7 +275,7 @@ def test_signing_out_leaves_nothing_seen_in_the_browser(alice, wiki):
     other.goto("/page/~/alice/home/diary")
     other.wait_for_function("(sessionStorage.getItem('zoneHistory') || '').includes('diary')")
     alice.keyboard.press("p")
-    alice.wait_for_function("(localStorage.getItem('zone_pres') || '').includes('diary')")
+    alice.wait_for_function("(sessionStorage.getItem('zone_pres') || '').includes('diary')")
     # A reload opens it again, so what is kept outlives a page's load.
     alice.reload()
     expect(alice.locator(".presentation-overlay")).to_be_visible()

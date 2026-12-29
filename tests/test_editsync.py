@@ -2555,12 +2555,12 @@ def test_signing_out_removes_what_the_browser_kept_of_what_was_seen():
       const local = fakeStorage(), session = fakeStorage(), other = fakeStorage();
       const tab = await seenPage(local, other, 'alice');
       const page = await seenPage(local, session, 'alice');
-      const seen = ['zone_pres', 'zone_lists_seen', 'zone-tasks-folded:list:garden', 'zone-made-later'];
+      const seen = ['zone_lists_seen', 'zone-tasks-folded:list:garden', 'zone-made-later'];
       put(local, ...seen, 'zone-search-sort', 'zone-copy-signedout|bob', 'other');
-      put(session, 'zoneHistory', 'zone_place', 'zone-tasks-tab:list:garden', 'other');
+      put(session, 'zoneHistory', 'zone_place', 'zone_pres', 'zone-tasks-tab:list:garden', 'other');
       put(other, 'zoneHistory');
       globalThis.window.sessionStorage = other;
-      tab.h.storage({ key: 'zone_pres', newValue: null });
+      tab.h.storage({ key: 'zone_lists_seen', newValue: null });
       tab.h.storage({ key: 'zone-user', newValue: 'alice' });
       const before = has(other).includes('zoneHistory');
       globalThis.window.sessionStorage = session;
@@ -2594,19 +2594,19 @@ def test_the_sign_in_page_takes_only_what_no_one_is_named_for():
       const local = fakeStorage(), session = fakeStorage();
       const out = {};
       await seenPage(local, session, 'alice');
-      put(local, 'zone_pres');
+      put(local, 'zone_lists_seen');
       put(session, 'zoneHistory');
       await seenPage(local, session, undefined);
       await seenPage(local, session, 'alice');
       out.ended = [has(local), has(session)];
       (await seenPage(local, session, 'alice')).press();
-      put(local, 'zone_pres');
+      put(local, 'zone_lists_seen');
       put(session, 'zoneHistory');
       await seenPage(local, session, undefined);
       out.signedOut = [has(local), has(session)];
       return out;
     """)
-    assert got == {"ended": [["zone-user", "zone_pres"], ["zone-user", "zoneHistory"]],
+    assert got == {"ended": [["zone-user", "zone_lists_seen"], ["zone-user", "zoneHistory"]],
                    "signedOut": [["zone-copy-signedout|alice", "zone-user"], ["zone-user"]]}
 
 
@@ -2619,12 +2619,12 @@ def test_the_next_user_gets_nothing_the_browser_kept_of_the_one_before():
       const local = fakeStorage(), session = fakeStorage();
       const copy = 'zone-copy|alice|p|a';
       const out = {};
-      put(local, 'zone_pres', 'zone-search-sort');
+      put(local, 'zone_lists_seen', 'zone-search-sort');
       put(session, 'zoneHistory');
       local.items.set(copy, JSON.stringify({ v: 1, at: 1, text: 'a', fields: [] }));
       await seenPage(local, session, 'alice');
       out.unknown = [has(local), has(session)];
-      put(local, 'zone_pres');
+      put(local, 'zone_lists_seen');
       put(session, 'zoneHistory');
       await seenPage(local, session, 'alice');
       out.back = [has(local), has(session)];
@@ -2634,7 +2634,7 @@ def test_the_next_user_gets_nothing_the_browser_kept_of_the_one_before():
     """)
     assert got == {
         "unknown": [["zone-copy|alice|p|a", "zone-search-sort", "zone-user"], ["zone-user"]],
-        "back": [["zone-copy|alice|p|a", "zone-search-sort", "zone-user", "zone_pres"], ["zone-user", "zoneHistory"]],
+        "back": [["zone-copy|alice|p|a", "zone-search-sort", "zone-user", "zone_lists_seen"], ["zone-user", "zoneHistory"]],
         "next": [["zone-search-sort", "zone-user"], ["zone-user"]]}
 
 
@@ -2644,7 +2644,7 @@ def test_storage_that_cant_be_emptied_is_not_taken_for_the_next_users(fails):
     marked as the next user's, whose next page tries again."""
     got = editsync_run(SEEN_PAGE + f"const fails = '{fails}';" + """
       const local = fakeStorage({ throws: fails }), session = fakeStorage();
-      put(local, 'zone_pres');
+      put(local, 'zone_lists_seen');
       local.items.set('zone-user', 'alice');
       await seenPage(local, session, 'bob');
       return local.items.get('zone-user');
