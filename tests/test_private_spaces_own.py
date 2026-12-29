@@ -13,6 +13,7 @@ space's folder.
 The wiki of test_spaces_own.py: alice, bob and carol are editors, dana an
 admin, vera a viewer."""
 
+import html
 import re
 
 import pytest
@@ -134,6 +135,8 @@ def test_the_personal_space_takes_a_title_and_is_never_closed(client, wiki):
         for data in ({}, {"confirmed": "x", "typed": "home"}):
             assert client.post(route, data=data, headers=HOST).status_code == 404, route
     assert (wiki / file).read_text() == f"title = {TITLE}\n" and client.get("/private", headers=HOST).status_code == 302
+    row = html.unescape(body(client.get("/spaces", headers=HOST)).split('data-private-space="home"', 1)[1].split("</li>", 1)[0])
+    assert re.search(rf'''open <a href="/[^"]*home[^"]*">{TITLE}'s pages</a> and move a page or a folder from there\.''', row), row
     for who in ("bob", "dana"):
         sign_in(client, who)
         assert client.post(title, data={"title": f"{who}'s days"}, headers=HOST).status_code == 303

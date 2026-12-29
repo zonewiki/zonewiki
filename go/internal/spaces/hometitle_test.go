@@ -92,8 +92,11 @@ func TestAHomesTitleIsWrittenOverWhatCanBeRead(t *testing.T) {
 
 // Who may title it is asked again under the file's lock: a title that waited
 // there while its user went, was made a viewer, or their home's deletion
-// became certain writes nothing, which the next user of the name would read.
+// became certain writes nothing, which the next user of the name would read;
+// nor does one whose user's files can't be listed any more, as it wouldn't be
+// in effect.
 func TestAHomesTitleThatWaitedIsAskedAgain(t *testing.T) {
+	const unlisted = "files that can't be listed"
 	for what, change := range map[string]func(wk *spacesTestWiki) error{
 		"removed": func(wk *spacesTestWiki) error {
 			wk.Current.Store(wk.Settings().WithUsers(map[string]*people.User{"dana": {Name: "dana"}}))
@@ -110,10 +113,25 @@ func TestAHomesTitleThatWaitedIsAskedAgain(t *testing.T) {
 			wk.SwapGoingNow()
 			return err
 		},
+		unlisted: func(wk *spacesTestWiki) error {
+			err := os.Chmod(wk.StatePath(people.SpaceFilesDir, "~alice"), 0o300)
+			wk.ReloadMu.Lock() // TakeSpacesNow but for its rest, which may wait for the settings lock
+			defer wk.ReloadMu.Unlock()
+			wk.TakeSpaces()
+			return err
+		},
 	} {
 		t.Run(what, func(t *testing.T) {
+			want := refusal.ErrNotFound.Error()
+			if what == unlisted {
+				if !modetest.FolderModeHolds(t) {
+					t.Skip("a folder's mode keeps nobody out here")
+				}
+				want = msgEntriesNotNow.With().String()
+			}
 			wk := spacesSpacesWiki(t)
 			path := homeTitleFile(t, wk)
+			t.Cleanup(func() { _ = os.Chmod(filepath.Dir(path), 0o700) })
 			h, err := wk.LockSettings()
 			mustDo(t, err)
 			done := make(chan error, 1)
@@ -124,7 +142,7 @@ func TestAHomesTitleThatWaitedIsAskedAgain(t *testing.T) {
 			if !waits || err != nil {
 				t.Fatalf("waits for the lock %v, %v", waits, err)
 			}
-			if err := <-done; err != refusal.ErrNotFound {
+			if err := <-done; err == nil || err.Error() != want {
 				t.Errorf("answered %v", err)
 			}
 			if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
