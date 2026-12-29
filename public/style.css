@@ -2003,17 +2003,18 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 .spaces-menu { max-height: calc(100vh - 5rem); overflow-y: auto; }
 .spaces-menu .spaces-menu-filter { position: sticky; top: 0; margin: .1rem .1rem .3rem; padding: .3rem .5rem; font: inherit; font-size: var(--text-s); }
 .spaces-menu .spaces-menu-all { margin-top: .2rem; padding-top: .5rem; border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-s) var(--radius-s); color: var(--muted); }
-/* Over ten: a space and the button that pins it. */
+/* Over ten: a space and the button that pins it, not as
+   wide as the menu, as its other buttons are (.page-menu button, tasks.css). */
 .spaces-menu-row { display: flex; align-items: stretch; gap: .1rem; }
 .spaces-menu-row > a { flex: 1; min-width: 0; }
-.spaces-menu-pin {
-  display: inline-flex; align-items: center; padding: 0 .5rem; border: 0; border-radius: var(--radius-s);
+.page-menu .spaces-menu-pin {
+  display: inline-flex; flex: none; align-items: center; width: auto; padding: 0 .5rem; border: 0; border-radius: var(--radius-s);
   background: none; color: var(--muted); cursor: pointer;
 }
-.spaces-menu-pin:hover { background: var(--btn-bg); color: var(--fg); }
-.spaces-menu-pin:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.spaces-menu-pin[aria-checked="true"] { color: var(--accent); }
-.spaces-menu-pin[aria-checked="true"] svg { fill: currentColor; }
+.page-menu .spaces-menu-pin:hover { background: var(--btn-bg); color: var(--fg); }
+.page-menu .spaces-menu-pin:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.page-menu .spaces-menu-pin[aria-checked="true"] { color: var(--accent); }
+.page-menu .spaces-menu-pin[aria-checked="true"] svg { fill: currentColor; }
 /* Who is signed in, over a rule; the groups below with a line between
    them (.task-menu-sep), Sign out last. */
 .module-menu .menu-who { padding: .35rem .8rem .45rem; font-size: var(--text-xs); color: var(--muted); border-bottom: 1px solid var(--border); margin-bottom: .2rem; }

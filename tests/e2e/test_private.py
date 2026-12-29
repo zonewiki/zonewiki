@@ -487,6 +487,10 @@ def test_a_space_is_pinned_from_the_menu_of_them_all(page, wiki, monkeypatch):
     pin = lambda name: menu.get_by_role("menuitemcheckbox", name=f"Pin {name} to the sidebar")
     before = lines.all_inner_texts()
     lines.last.click()
+    for name, label in (("Journal", "Journal, private,"), ("Team 4 (team4)", "Team 4 (team4)")):
+        space, button = box_of(menu.get_by_role("menuitem", name=name)), box_of(pin(label))
+        assert space["x"] + space["width"] <= button["x"]      # beside the name, not over it
+        assert space["width"] > 3 * button["width"]
     pin("Team 4 (team4)").click()
     expect(pin("Team 4 (team4)")).to_have_attribute("aria-checked", "true")
     expect(lines).to_have_text(["Team 4", "All your spaces"])
