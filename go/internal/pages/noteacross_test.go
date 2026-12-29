@@ -178,6 +178,14 @@ func TestNoteAcrossAppendAsksThenLands(t *testing.T) {
 	if head := movedAcrossHead(t, pg, "~/alice/home"); strings.Contains(head, "dev/") {
 		t.Errorf("the home's commit names dev's page: %q", head)
 	}
+	// Neither undo tells her to delete a copy: that would be dev/x, with
+	// all else it holds.
+	for _, key := range []storage.StoreKey{"dev", "~/alice/home"} {
+		v, err := undoMovedPartAsked(t, pg, "alice", key)
+		if want := msgUndoNoteAppended.With(v.Short()).String(); err == nil || err.Error() != want {
+			t.Errorf("alice's undo of %s's part of the append: %v; want %q", key, err, want)
+		}
+	}
 }
 
 // A member added to dev between the question and the yes: the yes is to

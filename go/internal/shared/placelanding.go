@@ -221,7 +221,7 @@ type filesLanded struct {
 	Failed  error
 	D       storage.Landed
 	// Sequence: what LandSequence did, where FileWrites.Sequence asked for
-	// it (its Left and Pending: losses not made); else the zero value.
+	// it (its Left: the stores of the parts not landed); else the zero value.
 	Sequence store.SequenceLanded
 	// Err: the store's own answer, where LandFiles' err says another
 	// (ErrTasksMadeInPart): what a TaskLanding's Settle is given, so a

@@ -76,9 +76,9 @@ func NotCommittedFirst(what string, told error) error {
 
 // NotCommitted: a write's own commit failed (Land): the change is on
 // disk, in the Uncommitted list, but not in the history. One whose files
-// didn't stay, or a move's first part that can't be looked at
-// (storage.ErrPutBack), is never said to be written: err as it is
-// where nothing of it is, else that it is there in part.
+// no longer lay as it put them (storage.ErrPutBack; one that can't be
+// looked at beside them counts with them) is never said to be written: err
+// as it is where nothing of it is, else that it is there in part.
 func NotCommitted(err error) error {
 	switch back := errors.Is(err, storage.ErrPutBack); {
 	case err == nil, back && !errors.Is(err, storage.ErrNotCommitted):

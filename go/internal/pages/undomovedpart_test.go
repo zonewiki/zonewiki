@@ -87,10 +87,22 @@ func TestUndoRefusesEitherPartOfAMove(t *testing.T) {
 	undoMovedPartCommitSaying(t, pg, "main", "main/c.md", "# C\n", commitwords.PageMovedHere.Words("main/c"), "Zone-Move: 0123456789abcdef")
 	stillThere("bob", "the move stopped")
 	stillThere("alice", "the move stopped")
+	// What takes an original away leaves it at no old place, though no
+	// pairing says that the move went whole.
+	if err := os.Remove(filepath.Join(pg.Cfg.Data, "main", "c.md")); err != nil {
+		t.Fatal(err)
+	}
+	changesLogGit(t, pg, "-C", "main", "commit", "-q", "-a", "-m", commitwords.PageMovedAway.Words("main/c"), "-m", "Zone-Move: 1123456789abcdef")
+	v, err = undoMovedPartAsked(t, pg, "alice", "main")
+	if want := MsgUndoMovedPage.With(v.Short()).String(); err == nil || err.Error() != want {
+		t.Errorf("alice's undo of a removal alone without a pairing: %v; want %q", err, want)
+	}
 }
 
 // A part of a list's or a task's move is refused in the words of what
-// moved: a list's registry a list, a task's files alone a task.
+// moved: a list's registry a list, a task's files alone a task. The pages
+// that only name a moved list, in a third space, are told apart: nothing
+// of theirs moved, and no copy is there to delete.
 func TestUndoMovedPartSaysWhatMoved(t *testing.T) {
 	pg := movedAcrossWiki(t, map[string]string{})
 	for _, c := range []struct {
@@ -105,6 +117,11 @@ func TestUndoMovedPartSaysWhatMoved(t *testing.T) {
 		if want := msgUndoStillThere.With(c.want.With(v.Short()).String()).String(); err == nil || err.Error() != want {
 			t.Errorf("undo of a moved part changing %s: %v; want %q", c.rel, err, want)
 		}
+	}
+	undoMovedPartCommitSaying(t, pg, "dev", "dev/x.md", "# X\n\nelsewhere\n", commitwords.MovedListPointed.Words(), "Zone-Move: 0123456789abcdef")
+	v, err := undoMovedPartAsked(t, pg, "alice", "dev")
+	if want := msgUndoListPointed.With(v.Short()).String(); err == nil || err.Error() != want {
+		t.Errorf("undo of the links to a moved list: %v; want %q", err, want)
 	}
 }
 

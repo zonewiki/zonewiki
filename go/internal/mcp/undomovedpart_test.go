@@ -40,7 +40,7 @@ func TestUndoChangesRefusesAMovePartWithAnEdit(t *testing.T) {
 		}
 	}
 	part := storetest.HeadSHA(t, wk.Store, "dev")
-	want := "Change " + part[:7] + "@dev moved a page: rename it back instead. If it is still at its old place too, delete the new copy instead."
+	want := "Change " + part[:7] + "@dev moved a page: rename it back instead. If you still find all of it at its old place too, delete the new copy instead."
 	for _, asked := range [][]string{{part + "@dev"}, {edit + "@dev", part + "@dev"}} {
 		out, err := writeHeld(tl, (*Tools).undoChangesTool, undoMovedPartVersions(asked...), "", access.AsUser("alice"))
 		if err == nil || !strings.Contains(err.Error(), want) {

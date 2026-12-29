@@ -238,9 +238,16 @@ const (
 	msgUndoMovedFolder message = "Change %s moved a folder: move it back instead."
 	msgUndoMovedList   message = "Change %s moved a list: move it back instead."
 	msgUndoMovedTask   message = "Change %s moved a task: move it back instead."
-	// msgUndoStillThere: one of the four above (%s), where the move may have
-	// stopped with both copies left.
-	msgUndoStillThere     message = "%s If it is still at its old place too, delete the new copy instead."
+	// msgUndoNoteAppended, msgUndoListPointed: parts of a move that put no
+	// page there as a whole (movedPartRefusal), so never said with
+	// msgUndoStillThere: the page they changed holds more than what came.
+	msgUndoNoteAppended message = "Change %s appended a note to a page: take its text out of the page instead."
+	msgUndoListPointed  message = "Change %s re-pointed links to a moved list: edit the pages instead."
+	// msgUndoStillThere: one of the four moves above (%s), where the move may
+	// have stopped with both copies left. "All of it": half a folder's old
+	// place isn't the whole, and who doesn't see that place doesn't find it
+	// there, so neither is told to delete the only copy.
+	msgUndoStillThere     message = "%s If you still find all of it at its old place too, delete the new copy instead."
 	msgUndoMarkUnreadable message = "Change %s is one part of a change made in several places, and which one can't be read: Undo doesn't take it back alone."
 	msgUndoTaskGone       message = "Change %s changed the files of a task you don't find there now (deleted, moved to another space, or not yours to see), which Undo doesn't put back."
 	// MsgUndoTooOld: an undo refused, its change further back than Undo looks.

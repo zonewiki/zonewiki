@@ -316,11 +316,7 @@ func (pg *Pages) UndoRefusal(user access.Asker, v string, full storage.VersionAt
 	case mark.SequenceUnreadable:
 		return refusal.Refuse(msgUndoMarkUnreadable, short)
 	case mark.Move != "":
-		err := pg.movedPartRefusal(short, subject, changes)
-		if pg.moveMayHaveStopped(user, full, mark, changes) {
-			return refusal.Refuse(msgUndoStillThere, err.Error())
-		}
-		return err
+		return pg.movedPartRefusal(user, full, subject, mark, changes)
 	case gone:
 		return refusal.Refuse(msgUndoTaskGone, short)
 	case !recent():
@@ -371,20 +367,39 @@ func (pg *Pages) moveMayHaveStopped(user access.Asker, v storage.VersionAt, mark
 		return false
 	}
 	p, ok := pg.MovePairingOf(v.Store, v.ID, mark.Move)
-	return !ok || p.From.Store != v.Store && slices.ContainsFunc(p.Pairs, func(pair [2]string) bool { return !pg.CanSeePath(user, pair[0]) })
+	return !ok || slices.ContainsFunc(p.Pairs, func(pair [2]string) bool { return !pg.CanSeePath(user, pair[0]) })
 }
 
-// movedPartRefusal: the refusal of an undo of a part of a move across
-// stores, its commit marked Zone-Move (short: its short hash; subject:
-// its first line): undone alone, it would leave what moved in both
-// places or in neither. In the words of what moved, by the part's files
-// (changes): a list where a list's registry (ListsOwner) is among them
-// or its subject says a list moved away (the old store's part, its task
-// file alone), a task where all are task files; else by its subject a folder (also
-// one whose part holds uploads alone), else a page (a page's move
-// carries its uploads and its tasks' files with it). A part of a tag rename or of an undo
-// (Zone-Step) is undone as any change.
-func (pg *Pages) movedPartRefusal(short, subject string, changes []history.FileChange) error {
+// movedPartRefusal: the refusal to user of an undo of the part v of a move
+// across stores, its commit marked Zone-Move (subject: its first line):
+// undone alone, it would leave what moved in both places or in neither. In
+// the words of what moved (movedPartWords), and what to do where the move may
+// have stopped (moveMayHaveStopped). A note appended to a page, and links
+// re-pointed to a moved list, changed pages that hold more than what came:
+// said in their own words, never told to delete a copy. A part of a tag
+// rename or of an undo (Zone-Step) is undone as any change.
+func (pg *Pages) movedPartRefusal(user access.Asker, v storage.VersionAt, subject string, mark history.CommitMark, changes []history.FileChange) error {
+	switch {
+	case commitwords.NoteAppendedHere.StartsLike(subject) || commitwords.NoteAppendedAway.StartsLike(subject):
+		return refusal.Refuse(msgUndoNoteAppended, v.Short())
+	case commitwords.MovedListPointed.StartsLike(subject):
+		return refusal.Refuse(msgUndoListPointed, v.Short())
+	}
+	err := pg.movedPartWords(v.Short(), subject, changes)
+	if pg.moveMayHaveStopped(user, v, mark, changes) {
+		return refusal.Refuse(msgUndoStillThere, err.Error())
+	}
+	return err
+}
+
+// movedPartWords: the refusal of a part of a move (short: its short hash)
+// that says what it moved, by its files (changes): a
+// list where a list's registry (ListsOwner) is among them or its subject
+// says a list moved away (the old store's part, its task file alone), a
+// task where all are task files; else by its subject a folder (also one
+// whose part holds uploads alone), else a page (a page's move carries its
+// uploads and its tasks' files with it).
+func (pg *Pages) movedPartWords(short, subject string, changes []history.FileChange) error {
 	tasks := true
 	for _, c := range changes {
 		if _, isLists := pg.TaskFiles.ListsOwner(c.Path); isLists {
