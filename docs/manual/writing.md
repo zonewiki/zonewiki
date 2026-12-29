@@ -31,6 +31,8 @@ You don't need to save by hand.
 
 There's no Cancel button: to take back what you typed, undo with `Ctrl+Z`, or restore an earlier version from the page's [history](history.md).
 
+Editing needs JavaScript: with it turned off in your browser, **Done** is disabled and nothing you type is saved.
+
 If a save fails, your text stays in the editor, and a banner says **Not saved** and why.
 
 - When the network is gone or Zonewiki doesn't answer, it tries again every few seconds; **Done** tries again too.

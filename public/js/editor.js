@@ -781,6 +781,8 @@ if (editorTextarea && previewPane) {
   } else {
     toPlace();
   }
+
+  document.getElementById('editor-done').disabled = false;   // the template has it off: without this script nothing saves
 }
 
 // The first line of each block (mdtext.js markdownBlocks) after the

@@ -116,7 +116,7 @@ Until a version takes the text, the page's view says whose edits it is, naming e
 
 **"Done"** saves the text as an auto-save does, with `done=1` (`POST /api/save/<slug>`): the same checks and the same merge, and then a git commit. Its answer says `done: true`, and only then does the editor go to `/page/<slug>`; any other answer leaves it open.
 Text that hasn't changed is sent too, as a draft of it is committed (in its writer's name). While Done's save is out the text is read-only, and a second Done, or a link after it, does nothing.
-The editor's form never posts itself: where its script didn't load, Done does nothing and the text stays in the field (`test_done_without_the_script_keeps_the_text`).
+Without the script nobody can save: the editor's form never posts itself, and there is no other way in (a `POST` to `/edit/<slug>` is refused, 405). Done is disabled in the page the server sends, and `js/editor.js` enables it once the editor is set up; so where the script didn't load it stays disabled, and what is typed stays in the field. With JavaScript off a line above the text says that editing needs it (`<noscript>`; `test_done_without_the_script_keeps_the_text`).
 Of the saves it is the one that commits the page (auto-save doesn't; a conflict's Reload theirs and Keep mine commit too, see A clash below);
 renaming, an uploaded file and tasks made from lines are commits of their own.
 Ctrl+S does the same as Done.

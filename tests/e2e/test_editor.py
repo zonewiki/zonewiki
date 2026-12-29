@@ -809,16 +809,27 @@ def test_enter_on_a_wikilink_that_clashes_follows_it_once_mine_is_kept(page, wik
     assert wiki.read("main/plain") == "# Plain\n\nSee [[other]] now"
 
 
-def test_done_without_the_script_keeps_the_text(page, wiki):
-    # The script didn't load: nothing is posted, and the field keeps the text.
+def test_done_without_the_script_keeps_the_text(page, new_page, wiki):
+    # The script didn't load: Done stays disabled, and the field keeps the text.
     wiki.write("main/plain", "# Plain\n")
     page.route("**/zonewiki.js*", lambda r: r.abort())
     page.goto("/edit/main/plain", ready=False)
     field = markdown_field(page).locator
     field.fill("# Plain\n\ntyped")
-    page.get_by_role("button", name="Done").click()
+    expect(page.get_by_role("button", name="Done")).to_be_disabled()
     assert page.url.endswith("/edit/main/plain")
     expect(field).to_have_value("# Plain\n\ntyped")
+    expect(page.locator("noscript p")).to_have_count(0)
+    # With JavaScript off, a line says so too.
+    off = new_page(java_script_enabled=False)
+    off.goto("/edit/main/plain", ready=False, settled=False)
+    expect(off.locator("noscript p")).to_be_visible()
+    expect(off.locator("noscript p")).to_contain_text("Editing needs JavaScript")
+    expect(off.get_by_role("button", name="Done")).to_be_disabled()
+    # With the script the editor enables it.
+    page.unroute("**/zonewiki.js*")
+    page.goto("/edit/main/plain")
+    expect(page.get_by_role("button", name="Done")).to_be_enabled()
 
 
 # The caret's line in the editor, top and bottom in the window, measured

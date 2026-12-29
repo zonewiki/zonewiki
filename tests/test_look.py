@@ -81,6 +81,7 @@ OPACITIES = {
     (".assistant-change-form .btn:disabled", ".45"): DISABLED,
     (".changed-fading", "0"): FADES,
     (".zv-toolbar .fmt-btn:disabled", ".4"): DISABLED,
+    ("#editor-done:disabled", ".45"): DISABLED,
     ('.version-nav [aria-disabled="true"]', ".4"): DISABLED,
     (".tasks-place-view::before", ".8"): SIGN,
     (".tasks-places .tasks-place.is-dragging", ".45"): DRAGGED,

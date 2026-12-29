@@ -3300,6 +3300,7 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
 .zv-host ul[data-type="taskList"]:has(+ ul:not([data-type])), .zv-host ul:not([data-type]):has(+ ul[data-type="taskList"]) { margin-bottom: 0; }
 .zv-host ul[data-type="taskList"] + ul:not([data-type]), .zv-host ul:not([data-type]) + ul[data-type="taskList"] { margin-top: 0; }
 .editor-note { margin: .4rem 1rem 0; font-size: var(--text-xs); color: var(--muted); }
+#editor-done:disabled { opacity: .45; cursor: default; box-shadow: none; }   /* until the editor's script is there */
 /* The visual editor's frontmatter form and callout box (js/visual/nodes.js,
    frontform.js): "Edit as markdown" at the top right, the source in a
    textarea while it is edited. The callout is the page's .markdown-alert.

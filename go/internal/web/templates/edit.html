@@ -25,13 +25,14 @@
 {{define "frame_title"}}{{if not .TitleInText}}{{template "page_h1" .}}{{end}}{{end}}
 
 {{- /* The view's Edit and ⋯ at their size, in the editor's bar: Done with
-    the dot of unsaved text, and ⋯. On a phone they are placed in the top
+    the dot of unsaved text, and ⋯. Done is disabled until the editor's
+    script has set it up (js/editor.js), as only that saves. On a phone they are placed in the top
     bar's row, Done a check mark and Preview an eye (style.css Editor layout). */}}
 {{define "frame_actions"}}
   <span id="save-dot" class="save-dot">●</span>
   <span id="merge-note" class="merge-note" role="status" hidden></span>
   <button type="button" class="btn mobile-only" id="mobile-preview-btn" aria-label="Preview">{{template "icon_eye"}}</button>
-  <button type="button" id="editor-done" class="btn btn-primary btn-head" aria-label="Done">{{template "icon_check"}}<span class="btn-word">Done</span></button>
+  <button type="button" id="editor-done" class="btn btn-primary btn-head" aria-label="Done" disabled>{{template "icon_check"}}<span class="btn-word">Done</span></button>
   {{- /* The page's own ⋯ (page_menu, Editing): the switch between the
       editors, and Rename… and Delete… of a whole page. */}}
   {{template "menu_button"}}
@@ -76,6 +77,7 @@
     {{- with .Conflict}}<textarea id="left-draft-conflict" tabindex="-1">{{.}}</textarea>{{end}}
   </div>
   {{- end}}
+  <noscript><p class="editor-note">Editing needs JavaScript: without it, what you type here can't be saved.</p></noscript>
   {{- /* Why the page isn't in the editor chosen, or that a choice wasn't kept (js/editor.js). */}}
   <p id="editor-note" class="editor-note" role="status" hidden></p>
   <div class="editor-body">
