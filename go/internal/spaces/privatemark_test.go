@@ -10,8 +10,7 @@ import (
 // A page of a private space is marked 🔒 and its space's title, from its
 // file (the name where the file has none), leading to its home; its crumb,
 // its folder's label, Move folder… and Move to space… say the same. The personal
-// space keeps its lock alone (no mark: the page view draws it) and its
-// crumb 🔒 Private.
+// space is marked Private, leading to /private, its crumb 🔒 Private.
 func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 	t.Parallel()
 	wk := spacesSpacesWiki(t)
@@ -26,7 +25,7 @@ func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 	if got := wk.Access.PageMark(layouttest.Private("alice", "papers", "x"), alice).Label; got != "papers" {
 		t.Errorf("a space without a title: %q", got)
 	}
-	if got := wk.Access.PageMark(layouttest.Own("alice", "x"), alice); got != (access.Mark{}) {
+	if got := wk.Access.PageMark(layouttest.Own("alice", "x"), alice); got != (access.Mark{Label: "Private", Href: "/private", Title: "Private: only you see this page"}) {
 		t.Errorf("the personal space: %+v", got)
 	}
 	for _, c := range []struct{ slug, want string }{{layouttest.Private("alice", "journal", "x"), "My <b>journal</b>"}, {layouttest.Own("alice", "x"), "Private"}} {
@@ -34,7 +33,7 @@ func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 			t.Errorf("the crumb of %s: %+v, want %q with a lock", c.slug, got, c.want)
 		}
 	}
-	if got := wk.Access.FolderLabel(journal, layouttest.Private("alice", "journal", "notes")); got != "My <b>journal</b>/notes" {
+	if got := wk.Access.FolderLabel(journal, layouttest.Private("alice", "journal", "notes"), alice); got != "My <b>journal</b>/notes" {
 		t.Errorf("its folder's label: %q", got)
 	}
 	if !slices.Contains(wk.Access.FolderTargets(alice), access.FolderTarget{Folder: layouttest.Private("alice", "journal"), Title: "🔒 My <b>journal</b>: only you"}) {
@@ -86,7 +85,7 @@ func TestATitleNeverSaysWhoseASpaceIs(t *testing.T) {
 	for folder, want := range map[string]string{
 		layouttest.Space("cakes"):              "🔒 Team (cakes): its members see it",
 		layouttest.Private("alice", "journal"): "🔒 👥 Mine: only you",
-		layouttest.Own("alice"):                "the personal space of alice: only you",
+		layouttest.Own("alice"):                "🔒 Private: only you",
 	} {
 		if offered[folder] != want {
 			t.Errorf("Move folder… offers %s as %q, want %q", folder, offered[folder], want)

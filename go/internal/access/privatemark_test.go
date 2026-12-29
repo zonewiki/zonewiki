@@ -12,7 +12,9 @@ import (
 
 // A private space whose title is the personal space's, another private
 // space's, a made space's the user is in or the main space's is said with
-// its name too, as made spaces of one title are; elsewhere by its title.
+// its name too, as made spaces of one title are; elsewhere by its title. So
+// is the personal space, whose name is home and whose row above a page says
+// Private whatever its title.
 func TestThePrivateMarkTellsSpacesOfOneTitleApart(t *testing.T) {
 	t.Parallel()
 	ac := spacesWiki(t)
@@ -37,6 +39,26 @@ func TestThePrivateMarkTellsSpacesOfOneTitleApart(t *testing.T) {
 		}
 		if got, _ := ac.PlaceCrumb(ac.PlaceOf(slug), AsUser("alice")); got.Label != want {
 			t.Errorf("the crumb of %s: %q, want %q", slug, got.Label, want)
+		}
+	}
+	for title, want := range map[string]map[string]string{
+		"":      {"home": "Private (home)", "work": "private (work)"},
+		"wiki":  {"home": "wiki (home)", "work": "private"},
+		"TEAM":  {"home": "TEAM (home)", "d": "Team (d)"},
+		"Alone": {"home": "Alone (home)", "e": "Alone (e)"},
+		"Den":   {"home": "Den", "work": "private", "e": "Alone"},
+	} {
+		writeSpace(t, ac, "~alice/home", "title = "+title+"\n")
+		for name, want := range want {
+			p := ac.PlaceOf("~/alice/" + name + "/x")
+			crumb, _ := ac.PlaceCrumb(p, AsUser("alice"))
+			offered, sign := ac.OfferedTitle(p, AsUser("alice"))
+			if folder := ac.FolderLabel(p, p.LinkedFolder(), AsUser("alice")); crumb.Label != want || offered != want || sign != "private" || folder != want {
+				t.Errorf("home titled %q, %s: crumb %q, offered %q with the sign %q, its folder %q, want %q", title, name, crumb.Label, offered, sign, folder, want)
+			}
+		}
+		if got := ac.PageMark("~/alice/home/x", AsUser("alice")); got != (Mark{Label: want["home"], Href: "/private", Title: "Private: only you see this page"}) {
+			t.Errorf("home titled %q: its page's mark %+v", title, got)
 		}
 	}
 }
@@ -96,21 +118,29 @@ func TestInPrivateNamesThePrivateSpaces(t *testing.T) {
 }
 
 // No title makes two spaces show one label: a title that is another
-// space's title and name ("X (b)") is said with its own name too.
+// space's title and name ("X (b)") is said with its own name too, whatever
+// the personal space is called.
 func TestNoTitleMakesTwoSpacesShowOneLabel(t *testing.T) {
 	t.Parallel()
 	ac := spacesWiki(t)
 	writeSpace(t, ac, "~alice/a", "title = X (b)\n")
 	writeSpace(t, ac, "~alice/b", "title = X\n")
 	writeSpace(t, ac, "~alice/c", "title = x\n")
+	writeSpace(t, ac, "~alice/d", "title = X (home)\n")
 	writeSpace(t, ac, "dev", "title = X (c)\nmembers = alice\n")
-	labels := map[string]string{}
-	for _, slug := range []string{"~/alice/a/x", "~/alice/b/x", "~/alice/c/x", "dev/x"} {
-		label := strings.ToLower(ac.PageMark(slug, AsUser("alice")).Label)
-		if other, ok := labels[label]; ok {
-			t.Errorf("%s and %s both show %q", other, slug, label)
+	for _, home := range []string{"", "X", "X (b)", "x (C)", "X (home)", "dev", "Wiki"} {
+		writeSpace(t, ac, "~alice/home", "title = "+home+"\n")
+		labels, offered := map[string]string{}, map[string]string{}
+		for _, slug := range []string{"~/alice/home/x", "~/alice/a/x", "~/alice/b/x", "~/alice/c/x", "~/alice/d/x", "dev/x", "main/x"} {
+			title, _ := ac.OfferedTitle(ac.PlaceOf(slug), AsUser("alice"))
+			for label, seen := range map[string]map[string]string{ac.MarkLabel(ac.PlaceOf(slug), AsUser("alice")): labels, title: offered} {
+				label = strings.ToLower(label)
+				if other, ok := seen[label]; ok {
+					t.Errorf("home titled %q: %s and %s both show %q", home, other, slug, label)
+				}
+				seen[label] = slug
+			}
 		}
-		labels[label] = slug
 	}
 }
 

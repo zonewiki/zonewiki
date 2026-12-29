@@ -202,7 +202,7 @@ def test_an_editor_takes_a_page_from_the_others_asked_first(client, wiki):
     """No further rule for a move to fewer people: erin, an editor in no
     space, takes a page everyone sees into her own, asked first."""
     sign_in(client, "erin")
-    assert say.loses(what=say.quoted("main/plans"), left=say.MAIN, space=say.personal("erin"), seen=say.sees("erin")) in asked(client, rename(client, "main/plans", layout.own("erin", "plans")))
+    assert say.loses(what=say.quoted("main/plans"), left=say.MAIN, space=say.PERSONAL, seen=say.sees("erin")) in asked(client, rename(client, "main/plans", layout.own("erin", "plans")))
     assert moved(client, "main/plans", layout.own("erin", "plans")).headers["Location"] == f"/page/{layout.own('erin', 'plans')}"
 
 
@@ -278,7 +278,7 @@ def test_the_question_is_the_servers_not_the_links(client, wiki):
     assert fake not in body and not question(body) and 'name="confirmed"' not in body
     note = note_of(client, "Standup")
     body = client.get(f"/page/{note}?promote_to=dev/standup&promote_ask={quote(fake)}", headers=HOST).get_data(as_text=True)
-    assert fake not in body and question(body) == say.kept(say.gains(say.quoted(note), "@dev", "dev", say.sees("alice"), "carol and vera"), say.personal("alice"))
+    assert fake not in body and question(body) == say.kept(say.gains(say.quoted(note), "@dev", "dev", say.sees("alice"), "carol and vera"), say.PERSONAL)
     body = client.get(f"/page/{note}?promote_to=~/alice/home/standup&promote_ask={quote(fake)}", headers=HOST).get_data(as_text=True)
     assert fake not in body and not question(body) and 'name="confirmed"' not in body
 
@@ -476,7 +476,7 @@ def test_move_to_wiki_asks_and_offers_the_spaces_she_writes_in(client, wiki):
     # The dialog comes back filled in, with the question; the yes is to that name and question.
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     said = question(body)
-    assert said == say.kept(say.gains(say.quoted(note), "@dev", "dev", say.sees("alice"), "carol and vera"), say.personal("alice")), said
+    assert said == say.kept(say.gains(say.quoted(note), "@dev", "dev", say.sees("alice"), "carol and vera"), say.PERSONAL), said
     dialog = body.split('id="page-promote-dialog"', 1)[1].split("</dialog>", 1)[0]
     assert "data-open" in body.split('id="page-promote-dialog"', 1)[1][:200]
     said = yes_of(dialog)

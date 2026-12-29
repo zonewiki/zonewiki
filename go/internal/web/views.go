@@ -1069,8 +1069,8 @@ func (sv *Server) mayDiscuss(rq *shared.Req, slug string) bool {
 // and when it last changed, with Commit while that change is uncommitted
 // (page_changed): the row above its title (file_row).
 type fileRowView struct {
-	Private bool        // the page is the user's own: 🔒, in words
-	Mark    access.Mark // or its space's: who sees it, leading to the space's home (PageMark)
+	Private bool        // the page is the user's own: the mark's sign is 🔒
+	Mark    access.Mark // who sees it, where that isn't everyone, leading to the space's home (PageMark)
 	Changed *changedView
 	Commit  *commitView
 	Ignored string           // that no versions are kept of the page (ignoredSaid), beside when it changed; "" where they are

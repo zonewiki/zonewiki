@@ -186,7 +186,7 @@ func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
 		{"main/x", layouttest.Space("dev", "y"), "bob, dana and erin will no longer see “main/x”, moved out of the main space: in dev, @dev sees it."},
 		{layouttest.Space("dev", "x"), layouttest.Space("ops", "y"), "carol and vera will no longer see “dev/x”, moved out of dev, and bob will: in ops, @ops sees it."},
 		{layouttest.Space("dev", "x"), layouttest.Space("twin", "y"), "“dev/x” moves to Twin team, and the same people see it there: @dev sees it, as @dev sees it now."},
-		{layouttest.Space("written", "x"), layouttest.Own("alice", "y"), "carol will no longer see “written/x”, moved out of written: in the personal space of alice, alice sees it."},
+		{layouttest.Space("written", "x"), layouttest.Own("alice", "y"), "carol will no longer see “written/x”, moved out of written: in Private, alice sees it."},
 		{layouttest.Own("alice", "x"), layouttest.Space("written", "y"), "New to it: carol."},
 		{layouttest.Own("alice", "x"), layouttest.Space("written", "y"), "will be seen by alice and carol (written). Now alice sees it."},
 	} {

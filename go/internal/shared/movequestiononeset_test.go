@@ -31,6 +31,7 @@ func TestAMovesQuestionIsRefusedToWhoIsTakenOffASpaceItNames(t *testing.T) {
 	cn := spacesWiki(t)
 	accesstest.WriteSpace(t, cn.Access, "left", "title = Secret now\nmembers = alice:owns, frank:writes\n")
 	accesstest.WriteSpace(t, cn.Access, "stays", "title = Stays\nmembers = alice:owns, bob:writes\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/home", "title = Secret now\n")
 	left, stays := layouttest.Space("left", "x"), layouttest.Space("stays", "x")
 	list := func(space string) tasksyntax.ListInfo {
 		owner := taskmodel.SpaceOwner(space)
@@ -42,6 +43,9 @@ func TestAMovesQuestionIsRefusedToWhoIsTakenOffASpaceItNames(t *testing.T) {
 		},
 		"a page in": func(user access.Asker) (*AskError, error) {
 			return cn.MoveQuestion(user, map[string]string{stays: left}, nil, nil)
+		},
+		"a page out of alice's personal space": func(user access.Asker) (*AskError, error) {
+			return cn.MoveQuestion(user, map[string]string{layouttest.Own("alice", "x"): stays}, nil, nil)
 		},
 		"links made plain within it": func(user access.Asker) (*AskError, error) {
 			return cn.MoveQuestion(user, map[string]string{left: left + "2"}, nil, map[string][]string{left: {"[[a]]"}})

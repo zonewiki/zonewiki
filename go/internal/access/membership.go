@@ -569,7 +569,7 @@ func (ac *Access) folderTargets(user Asker) []FolderTarget {
 	var out []FolderTarget
 	for _, p := range places {
 		if folder, ok := p.Folder(); ok && ac.MayMakePageIn(user, folder) {
-			title, sign := ac.OfferedTitle(p)
+			title, sign := ac.OfferedTitle(p, user)
 			if sign != "" {
 				title = SignedText(p, title)
 			}

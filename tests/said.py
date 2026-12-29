@@ -20,17 +20,13 @@ import re
 # ── Names ──────────────────────────────────────────────────────────────
 
 MAIN = "the main space"                         # msgSpaceMain
-
-
-def personal(user):
-    """A user's personal space as a move's question names it (msgSpacePersonal)."""
-    return f"the personal space of {user}"
+PERSONAL = "Private"                            # a user's personal space, until they give it a title
 
 
 def signs(html):
     """html with each of the interface's drawn signs (partials/icons.html) as
     its name in brackets, and how a screen reader reads it: "[people Shared]
-    dev", "[private] Only you see this page." where the words say it."""
+    dev", "[private] Private: only you see this page." where the words say it."""
     return re.sub(r'<svg class="ic" data-ic="(\w+)"[^>]*?(?: aria-label="([^"]*)"| aria-hidden="true")>.*?</svg>',
                   lambda m: f"[{m[1]} {m[2]}]" if m[2] else f"[{m[1]}]", html)
 
@@ -243,7 +239,7 @@ def restore_lists_back(lists, open_tasks):
 # ── Who sees what is kept in a place ───────────────────────────────────
 
 EVERYONE = "everyone who uses the wiki"           # ListSeenBy, PageSeenBy, WhoOpens
-PRIVATE_PAGE = "Only you see this page."        # the row above a private page's title, after its lock (file_row)
+PRIVATE_PAGE = "Private: only you see this page."   # the row above a private page's title, after its lock (file_row)
 PRIVATE_TASK = "Private: only you see this task."  # tasklistfield.js
 ONLY_YOU = "only you see it"                     # the lists' and tasks' marks and lines
 MAIN_SEES = "the main space sees it"             # tasklistfield.js

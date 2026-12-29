@@ -129,7 +129,7 @@ a page's folder and last edit (`main/conversations/2026-07-08_alex-sam-debrief �
 a task's list and status (`Tasks › zoo · done 2026-05-01`).
 
 **It says whose a result is, a space's and your own by sign and name, not by path**: a page of a group of yours reads people and `dev · edited …` (`dev/specs` in a folder there),
-one of your private pages a lock and `Private/notes · …`,
+one of your private pages a lock and `Private/notes · …`, the space by its title, with its name where another space of yours has that title,
 a task of a group's list people and `Tasks › hiring · open`,
 a private task a lock and `Tasks › …`;
 what is the main space's has no sign, and its pages' folder is named with the space's: `main/conversations/…`, `main · …` for a page at its top.

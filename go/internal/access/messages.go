@@ -102,17 +102,15 @@ const (
 )
 
 // A space as a move's question names it (SpaceWords): the main space, the
-// wiki's guide (its title, its list, its list with its verb), a user's
-// personal space, a list of more than eight entries, the list with its
-// verb (one entry, several).
+// wiki's guide (its title, its list, its list with its verb), a list of more
+// than eight entries, the list with its verb (one entry, several).
 const (
-	msgSpaceGuide    said.Message = "the wiki's guide, written by admins"
-	msgGuideList     said.Message = "every user"
-	msgGuideSees     said.Message = "every user reads"
-	msgSpacePersonal said.Message = "the personal space of %s"
-	msgSpaceEntries  said.Message = "%d entries"
-	msgListSees      said.Message = "%s sees"
-	msgListSee       said.Message = "%s see"
+	msgSpaceGuide   said.Message = "the wiki's guide, written by admins"
+	msgGuideList    said.Message = "every user"
+	msgGuideSees    said.Message = "every user reads"
+	msgSpaceEntries said.Message = "%d entries"
+	msgListSees     said.Message = "%s sees"
+	msgListSee      said.Message = "%s see"
 )
 
 // A space's list as its mark says it where an entry reads

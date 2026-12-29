@@ -311,7 +311,7 @@ func (pg *Pages) importHome(ph shared.PagesHeld, user access.Asker, to ImportInt
 	if file == "" || !pg.CanWrite(user, to.home) {
 		return "", storage.Stamp{}, false, pg.RefuseNotWritable(user, to.home, msgNoPage.With(to.home))
 	}
-	if made, err = pg.MakeHomeOp(ph, user, to.home, access.HomeText(to.Up)); err != nil {
+	if made, err = pg.MakeHomeOp(ph, user, to.home, pg.HomeText(to.Up)); err != nil {
 		if made { // not committed, and nothing imported: never said as the import saved
 			err = pagefiles.MadeInPart("the home page is made, and nothing imported", err)
 		}

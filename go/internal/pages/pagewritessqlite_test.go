@@ -165,13 +165,15 @@ func TestOnSQLiteARestoreCommitsThePendingTextFirst(t *testing.T) {
 	}
 }
 
-// On SQLite a user's private home is made at their first visit, and a
+// On SQLite a user's private home is made at their first visit, headed by
+// what they call the space, and a
 // viewer is told a shared page is read-only to them, as on git.
 func TestOnSQLiteAHomeIsMadeAndAViewerToldReadOnly(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
+	accesstest.WriteSpace(t, cn.Access, "~alice/home", "title = Diary\n")
 	slug, err := cn.EnsurePrivateHome(ph, access.AsUser("alice"), "")
-	if err != nil || slug == "" || accesstest.PageIfThere(t, cn.Access, slug) == "" {
+	if err != nil || slug == "" || accesstest.PageIfThere(t, cn.Access, slug) != access.PrivateHomeText("Diary") {
 		t.Errorf("alice's home %q: %v, not made", slug, err)
 	}
 	_, _, _, err = cn.ChangePageOp(ph, access.AsUser("vera"), "main/notes", "Replace", "", func(string) (string, error) { return "x", nil })

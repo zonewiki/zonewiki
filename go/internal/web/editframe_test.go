@@ -141,7 +141,7 @@ func TestEditFrameLeavesTheTitleToTheText(t *testing.T) {
 		if row == nil {
 			t.Fatalf("%s: no file row above the title", c.target)
 		}
-		if !strings.Contains(row[1], `</svg> Only you see this page.</span>`) || !strings.Contains(row[1], `<span class="page-seen"><svg class="ic" data-ic="private"`) || strings.Count(b, `class="page-seen"`) != 1 {
+		if !strings.Contains(row[1], `</svg> Private: only you see this page.</a>`) || !strings.Contains(row[1], `<a class="page-seen" href="/private"><svg class="ic" data-ic="private"`) || strings.Count(b, `class="page-seen"`) != 1 {
 			t.Errorf("%s: the row doesn't say who sees the page, once: %s", c.target, row[1])
 		}
 		// The frontmatter's tags and tldr are the text's, shown and

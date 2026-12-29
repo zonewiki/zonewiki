@@ -460,7 +460,7 @@ func TestTheMarkNamesTheSpaceByItsTitle(t *testing.T) {
 		"dev/x":           {Label: "Dev team", Href: "/groups/dev", Title: "Dev team: alice and dana see this page"},
 		"ops/x":           {Label: "ops", Href: "/groups/ops", Title: "ops: bob sees this page"},
 		"lost/x":          {Label: "lost", Href: "/groups/lost", Title: "lost: nobody sees this page"},
-		"~/bob/home/x":    {},
+		"~/bob/home/x":    {Label: "Private", Href: "/private", Title: "Private: only you see this page"}, // the words alone: PageMark gives them to bob
 		"main/wiki-guide": {},
 	} {
 		if got := ac.pageMark(slug, AsUser("alice")); got != want {

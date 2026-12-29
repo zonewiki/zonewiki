@@ -265,13 +265,14 @@ The wiki's guide is not part of it (Guides in a space, below).
 
 ### The mark and the Spaces line
 
-A page says in the row above its title who sees it (`.page-seen`, the file row's first thing, in the view and the editor alike): a lock and **Only you see this page.** in your personal space, a lock and **title: only you see this page.** in another private space, leading to its home, people and **title: …** in a made space, and in the main space people and **Wiki: …** (its title) while `everyone` isn't in it, nothing while it is.
+A page says in the row above its title who sees it (`.page-seen`, the file row's first thing, in the view and the editor alike): a lock and **Private: only you see this page.** in your personal space, whatever its title, a lock and **title: only you see this page.** in another private space, people and **title: …** in a made space, and in the main space people and **Wiki: …** (its title) while `everyone` isn't in it, nothing while it is.
 **The lock means a private space, and only that**, and is drawn from what the place is (`PlaceSign`), never read out of its title.
 So a shared space, the main one too, is given no title with a lock sign (🔒, 🔓, 🔏 or 🔐): New space, **Manage…**, `zonewiki space title` and `zonewiki space adopt` refuse it (`mdtext.HasLockSign`), while a private space, never shared, may have one.
 A shared space titled "🔒 Team" before, in a file edited by hand or in a wiki that `zonewiki import` brings, keeps the title until it is given another, whatever else of it is saved; those characters are text beside its own sign, or beside none where shared spaces have none (Move to space…, a section of By list).
 A made space whose list so far takes in only you keeps the people, and says so ("Recipes: only you so far"), as its row on **Spaces** does.
 A made space and a private one are named by their title, their name where they have none.
 Where another space you are in has that title too, the main space's counting only if you are in it (the name would tell you its title), the row gives the title with the name ("The garden (garden): …"), as a title is anyone's to give.
+So do the breadcrumb, the menus, a result's folder and what a move offers; your personal space's name there is `home`, its folder's ("Private (home)" beside another private space titled Private, "Private (work)").
 The words lead to the space's home.
 After the title they say who sees the page: the people its list takes in ("Recipes: anna, bo and carol see this page"; more than three by their number, "Recipes: 14 people see this page", short enough for a phone's line, their names in the link's tooltip, of more than twenty-one the first twenty "and 3 others", `markTip`), or, where an entry of the list only reads, the entries as written, by role ("Handbook: everyone reads, @hr writes").
 A member list that can't be read takes in no one, and the mark says so ("nobody sees this page").
@@ -1028,6 +1029,8 @@ Zonewiki doesn't write the file yet: a title is given by writing it by hand.
 | can't be told, as `~<user>/` or `.zone/spaces/` can't be listed | Private |
 
 **The file never decides who is in the space**, nor whether it is there, is listed or has its repository: that is its user's entry in the settings, so no file shuts its user out or lets anyone in (`TestAHomesFileSaysItsTitleAlone`).
+**The title is what the space is called** wherever another private space is by its title: in its crumb, the menus, a search result's folder, Move folder…, Move to space… and the question of a move, and as the heading of its home when Zonewiki makes that.
+Where the word says that only you see something, it stays Private: the row above a page, `/private`, `in:private`, `private/<list>` and search's **Where**.
 So the space book keeps these files apart from the other private spaces' (`homes`, read by `HomeTitle`), and what asks for a user's private spaces' files (`PrivateKept`, `PrivateNames`, `LeavesOut`, `Unreadable`) never meets one.
 The title is told as another private space's is: to its user, over a connection given Private, and to nobody else.
 

@@ -146,7 +146,7 @@ func PendingPagesNote(n int, what string) string {
 
 // EnsurePrivateHome makes the home of user's private space name (their
 // personal space's for "") when it is missing (committed in their name),
-// with PrivateHomeText or PrivateSpaceHomeText; returns its slug, "" where they have no such space.
+// with its place's text (HomeText); returns its slug, "" where they have no such space.
 func (pg *Pages) EnsurePrivateHome(ph shared.PagesHeld, user access.Asker, name string) (string, error) {
 	if err := pg.CheckHeld(ph, "EnsurePrivateHome"); err != nil {
 		return "", err
@@ -164,11 +164,7 @@ func (pg *Pages) EnsurePrivateHome(ph shared.PagesHeld, user access.Asker, name 
 		}
 		return slug, nil
 	}
-	text := access.PrivateHomeText
-	if name != "" {
-		text = access.PrivateSpaceHomeText(pg.PrivateSpaceTitle(user, name))
-	}
-	err := pg.EnsureHomeOp(ph, user, slug, text)
+	err := pg.EnsureHomeOp(ph, user, slug, pg.HomeText(pg.PlaceOf(slug)))
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return "", err
 	}

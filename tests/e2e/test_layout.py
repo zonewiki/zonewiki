@@ -1569,7 +1569,7 @@ def test_rename_into_private_asks_first(page, wiki, monkeypatch):
     dialog.locator("#page-rename-input").fill(layout.own("alice", "ideas"))
     dialog.get_by_role("button", name="Rename").click()
     expect(dialog).to_be_visible()
-    expect(dialog.locator(".rename-ask")).to_contain_text(say.same(space=say.personal("alice")))
+    expect(dialog.locator(".rename-ask")).to_contain_text(say.same(space=say.PERSONAL))
     expect(dialog.locator("#page-rename-input")).to_have_value(layout.own("alice", "ideas"))
     expect(page).not_to_have_url(re.compile("rename_"))
     assert (wiki.root / "main/ideas.md").exists()

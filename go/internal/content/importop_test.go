@@ -150,6 +150,7 @@ func importOpBefore(t *testing.T, cn *Content, key string) string {
 func TestImportOpIntoAPlace(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
+	accesstest.WriteSpace(t, cn.Access, "~alice/home", "title = Diary\n") // heads the home the import makes
 	plan := moveVaultPlan(layouttest.Own("alice", "vault"))
 	ph := sharedtest.HoldPages(t, cn)
 	if _, err := cn.ImportOp(ph, access.AsUser("alice"), layouttest.Own("alice", "vault"), plan, moveVaultFiles, "", ""); err != nil {
@@ -163,13 +164,13 @@ func TestImportOpIntoAPlace(t *testing.T) {
 	if got := importOpBefore(t, cn, own); got != "Create ~/alice/home/index" {
 		t.Errorf("the home made first: %q", got)
 	}
-	if got, _ := accesstest.DataFile(t, cn.Access, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText+"- [[vault/index|vault]]\n" {
+	if got, _ := accesstest.DataFile(t, cn.Access, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText("Diary")+"- [[vault/index|vault]]\n" {
 		t.Errorf("the private home: %q", got)
 	}
 	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), versionAtOf(t, cn, own+"/index.md", storetest.HeadSHA(t, cn.Store, own)), "", nil); err != nil {
 		t.Errorf("the import's undo: %v", err)
 	}
-	if got, _ := accesstest.DataFile(t, cn.Access, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText {
+	if got, _ := accesstest.DataFile(t, cn.Access, layouttest.Own("alice", "index.md")); got != access.PrivateHomeText("Diary") {
 		t.Errorf("the private home after the undo: %q", got)
 	}
 

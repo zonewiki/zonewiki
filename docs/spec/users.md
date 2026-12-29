@@ -1631,7 +1631,7 @@ A new page is made private from the start.
 
 `/private` opens `~/<you>/home/index` (`go/internal/web/privateweb.go`),
 the hub of your own sub-wiki,
-and makes it on the first visit from a small template (`# Private`, a line that the pages in your private folder are hidden from the other users of this wiki, a `## Links` heading; committed in your name, `Create ~/<you>/home/index`).
+and makes it on the first visit from a small template (a heading, `# Private` or the title you gave the space, a line that the pages in your private folder are hidden from the other users of this wiki, a `## Links` heading; committed in your name, `Create ~/<you>/home/index`).
 It is an ordinary page: edit it, link your private pages from it (a missing `[[link]]` on it opens the editor), put what you like on it.
 Like the wiki's own `index`, it can't be renamed or deleted (`IsProtected`: 400 in the routes, "can't be …" from `rename_page` and `delete_page`); should it vanish anyway, `/private` makes it again.
 Signed out it goes to the login; a viewer has no private home (404); a wiki not named yet has none either (404), and what lies in `~/<x>/` is no one's until a user `<x>` is added.
@@ -1647,9 +1647,9 @@ It opens from the **user button** (`.top-user`, a round initial with the name as
 
 ### The lock
 
-A private page says **Only you see this page.** beside a lock in the row above its title (`.page-seen`, the file row's first thing, in the view and the editor), and shows the lock (`.lock`) in the search modal's page list (`private` in `/api/pages-list`) and on its search results (before the result's meta, `ResultMeta`); shared pages show none.
-The lock marks a private space and nothing else: the row says **Only you see this page.** in the personal space and **title: only you see this page.** in another private space, and a made space that so far holds only you keeps the people (The mark and the Spaces line in `docs/spec/spaces.md`).
-**Who sees a page that isn't everyone's is said in words**, on every screen, with no hover needed: a lock and "Only you see this page.", people and "Dev team: anna and bo see this page.", a space's a link to its home; more than three people are said by their number ("Dev team: 8 people see this page."), and only their names wait for a hover.
+A private page says **Private: only you see this page.** beside a lock in the row above its title (`.page-seen`, the file row's first thing, in the view and the editor), and shows the lock (`.lock`) in the search modal's page list (`private` in `/api/pages-list`) and on its search results (before the result's meta, `ResultMeta`); shared pages show none.
+The lock marks a private space and nothing else: the row says **Private: only you see this page.** in the personal space, whatever its title, and **title: only you see this page.** in another private space, and a made space that so far holds only you keeps the people (The mark and the Spaces line in `docs/spec/spaces.md`).
+**Who sees a page that isn't everyone's is said in words**, on every screen, with no hover needed: a lock and "Private: only you see this page.", people and "Dev team: anna and bo see this page.", a link to the space's home; more than three people are said by their number ("Dev team: 8 people see this page."), and only their names wait for a hover.
 
 ### Make shared
 
@@ -2094,7 +2094,7 @@ A group's page shows people, the space's title and who sees the page in the row 
 A page of the main space shows the same mark while its everyone isn't in it (people and **Wiki**, its title, leading to the wiki's home, with who is in it), not in the page list; a page of a main space everyone is in has none.
 The lock stays what is yours alone.
 **The breadcrumb names the place, not the path** (`buildBreadcrumb`): people and "Dev team › Roadmap" (the space's title), a lock and "Private › Diary", the first crumb leading to the place's folder view, `/folder/<path>`; a page of the main space starts with the main space's crumb, leading to `/folder/` (The folder view in `docs/spec/navigation.md`).
-**Where a folder is chosen** (Move to wiki's folder field: `FolderChoices`) your places come first and are named, "👥 dev" for `dev/` and "🔒 Private" for your own folder, then the wiki's folders; what is typed and saved is the path.
+**Where a folder is chosen** (Move to wiki's folder field: `FolderChoices`) your places come first and are named, "👥 dev" for `dev/` and "🔒 Private", or its title, for your own folder, then the wiki's folders; what is typed and saved is the path.
 
 ### Move to space…
 
@@ -2176,7 +2176,7 @@ A folder's move skips the pages its mover doesn't see, so a folder of a space th
 
 ### What the question says
 
-It names the space the page goes to by its title (a made space's own, else its name; the main space's where its file sets one, else "the main space"; someone's personal space) and its member list as written, more than eight entries by their number,
+It names the space the page goes to by its title (a made space's own, else its name; the main space's where its file sets one, else "the main space"; a private space's, the personal one among them, which only its user is ever asked about) and its member list as written, more than eight entries by their number,
 and of the people who no longer sees the page and who sees it for the first time, by name, more than eight by their number (`SpaceWords` in `go/internal/access/placewords.go`); who reads a space alone sees it, so is counted among them as anyone is (`losers`):
 
 - "bob, dana and erin will no longer see “plans”, moved out of the main space: in dev, @dev sees it. Links to it on pages they see lead to no page. Its earlier versions stay with the main space."

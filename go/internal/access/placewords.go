@@ -65,13 +65,14 @@ func (ac *Access) PlaceWho(p place.Place) said.Said {
 
 // SpaceWords: a space as a move's question names it (MoveQuestion) and
 // Move to space… offers it: its title (a made space's own, else its name; the main
-// space's where its file sets one, else "the main space"; someone's
-// personal space; a private space's title (privateTitle); the wiki's guide, whose fixed list is said as who reads
+// space's where its file sets one, else "the main space"; a private
+// space's, the personal one among them (privateTitle); the wiki's guide, whose fixed list is said as who reads
 // and who writes it), and its member list as written, each
 // entry once ("@family and bob", "everyone"; more than eight by their
 // number), without a verb and with one ("@dev sees", "@family and bob
 // see"). Read from the place's member list, whatever it says, so the main
-// space is said by its list too.
+// space is said by its list too. It asks no one, and a private space's
+// title is its user's alone: who asks has asked who sees p (MoveQuestion).
 func (ac *Access) SpaceWords(p place.Place) (title, list, sees fmt.Stringer) {
 	switch p.Kind {
 	case place.OfEveryone:
@@ -80,10 +81,7 @@ func (ac *Access) SpaceWords(p place.Place) (title, list, sees fmt.Stringer) {
 			title = tasksyntax.NameList(t)
 		}
 	case place.OfUser:
-		title = msgSpacePersonal.With(p.Name)
-		if p.Space != "" {
-			title = tasksyntax.NameList(ac.privateTitle(p)) // a private space, by its title
-		}
+		title = tasksyntax.NameList(ac.privateTitle(p))
 	case place.OfSpace:
 		title = tasksyntax.NameList(p.Name)
 		if sp, ok := ac.Space(p.Name); ok && sp.Title != "" {
@@ -239,17 +237,17 @@ func (ac *Access) SpaceLabel(p place.Place) string {
 	return title
 }
 
-// OfferedTitle: what Move to space… calls the space p beside its question: its
-// title as the questions say it (SpaceWords), a made space's with its
-// name (SpaceLabel), so two spaces of one title are told apart, a private
-// space besides the personal one by its title and its sign (PlaceSign);
-// sign "" for the others, whose title says who they are.
-func (ac *Access) OfferedTitle(p place.Place) (title, sign string) {
-	switch {
-	case p.Kind == place.OfSpace:
+// OfferedTitle: what Move to space… calls the space p, one of user's, beside
+// its question: its title as the questions say it (SpaceWords), a made
+// space's with its name (SpaceLabel), a private space's as user's menus
+// have it (MarkLabel) and its sign (PlaceSign), so two spaces of one title
+// are told apart; sign "" for the others, whose title says who they are.
+func (ac *Access) OfferedTitle(p place.Place, user Asker) (title, sign string) {
+	switch p.Kind {
+	case place.OfSpace:
 		return ac.SpaceLabel(p), ""
-	case p.Kind == place.OfUser && p.Space != "":
-		return ac.privateTitle(p), PlaceSign(p)
+	case place.OfUser:
+		return ac.MarkLabel(p, user), PlaceSign(p)
 	}
 	words, _, _ := ac.SpaceWords(p)
 	return words.String(), ""
@@ -325,19 +323,21 @@ func privateTitleIn(s *people.Settings, p place.Place) string {
 // MarkLabel: what the space p is called in a page's mark, its crumb and
 // the menus, for user: its title (SpaceTitle), and where that is also the
 // title of another space user is in (the main one, a made or a private one,
-// the personal space's Private among them) its name too ("The garden
-// (garden)", "Private (work)"), as a title is anyone's to give and a space
+// the personal space among them) its name too ("The garden
+// (garden)", "Private (work)", the personal space's "Private (home)"), as
+// a title is anyone's to give and a space
 // made to look like another is seen for what it is; and where it is
 // another's title and name (namedLabel), so no two show one label. A space
 // they aren't in counts for nothing, the main one too: the name added
-// would tell them its title.
+// would tell them its title. A private space that isn't user's is among none
+// of theirs, and is compared with none.
 // Open to the doors: the label of a space on a page or in a menu of the
 // asker's.
 //
 //zone:door
 func (ac *Access) MarkLabel(p place.Place, user Asker) string {
 	label := ac.SpaceTitle(p)
-	if p.Kind != place.OfSpace && (p.Kind != place.OfUser || p.Space == "") {
+	if p.Kind != place.OfSpace && (p.Kind != place.OfUser || !ac.Sees(p, user)) {
 		return label
 	}
 	others := append(ac.SpacePlaces(user), ac.PrivatePlaces(user)...)
@@ -352,10 +352,11 @@ func (ac *Access) MarkLabel(p place.Place, user Asker) string {
 
 // namedLabel: the space p's title with its name, as MarkLabel says it where
 // the title alone is another's, or another's title and name ("X (b)"): a
-// made space's SpaceLabel, a private space's "title (name)".
+// made space's SpaceLabel, a private space's "title (name)", the name of
+// the personal space being its folder's (place.HomeSpaceName).
 func (ac *Access) namedLabel(p place.Place) string {
-	if p.Kind == place.OfUser && p.Space != "" {
-		return ac.SpaceTitle(p) + " (" + p.Space + ")"
+	if p.Kind == place.OfUser {
+		return ac.SpaceTitle(p) + " (" + cmp.Or(p.Space, place.HomeSpaceName) + ")"
 	}
 	return ac.SpaceLabel(p)
 }
@@ -811,8 +812,9 @@ type Mark struct {
 	//
 	//zone:door
 	Href string
-	// Title: who sees the page, in words that start with the label. Open to
-	// the doors: the page draws it.
+	// Title: who sees the page, in words that start with the label, the
+	// personal space's with Private whatever its title. Open to the doors:
+	// the page draws it.
 	//
 	//zone:door
 	Title string
@@ -824,12 +826,13 @@ type Mark struct {
 }
 
 // PageMark: the mark of the page slug, of a made space, of the main space
-// while its everyone isn't in it, or of a private space besides the
-// personal one (placeWho), by its label (MarkLabel: its title, with its
+// while its everyone isn't in it, or of a private space (placeWho), by its
+// label (MarkLabel: its title, with its
 // name where the title is another space's too, in the words as well, so a
 // space made to look like another is told apart where it says who sees
-// the page) and leading to its home; none for any other page (the
-// personal space's lock stands alone), nor for a page user doesn't see (any
+// the page) and leading to its home; the personal space's says Private
+// whatever its title, as what the row tells is who sees the page. None for
+// any other page, nor for a page user doesn't see (any
 // more: toldOfOneSet). A made space whose list so far takes
 // in user alone says so ("Recipes: only you so far"), from who it takes in
 // (PlaceSeers), however the list is written.
@@ -844,14 +847,18 @@ func (ac *Access) PageMark(slug string, user Asker) Mark {
 func (ac *Access) pageMark(slug string, user Asker) Mark {
 	p := ac.PlaceOf(slug)
 	icon, _, who, tip := ac.placeWho(p)
-	if icon == "" || p.Kind == place.OfUser && p.Space == "" {
+	if icon == "" {
 		return Mark{}
 	}
 	if p.Kind == place.OfSpace && slices.Equal(ac.PlaceSeers(p), []string{user.Name}) {
 		who = "only you so far"
 	}
 	label := ac.MarkLabel(p, user)
-	return Mark{Label: label, Href: ac.HomeURL(p), Title: label + ": " + who, Tip: tip}
+	said := label
+	if p.Kind == place.OfUser && p.Space == "" {
+		said = "Private"
+	}
+	return Mark{Label: label, Href: ac.HomeURL(p), Title: said + ": " + who, Tip: tip}
 }
 
 // MarkedAs: a place as the templates and the browser's code are told it,
@@ -954,14 +961,15 @@ func LinkMark(p place.Place) (class, title string) {
 }
 
 // FolderLabel: the folder dir, p's folder or one inside it, as it is named
-// to whoever's place it is (a search result's line, the folders a note can
+// to user, who sees it (a search result's line, the folders a note can
 // be filed in), beside its sign (PlaceSign): "Private" and "Private/notes"
-// in a user's own, "dev" and "dev/specs" in a group's; dir as it is
+// in a user's own, by its label (MarkLabel), so two of one title are told
+// apart; "dev" and "dev/specs" in a group's; dir as it is
 // anywhere else.
-func (ac *Access) FolderLabel(p place.Place, dir string) string {
+func (ac *Access) FolderLabel(p place.Place, dir string, user Asker) string {
 	switch p.Kind {
 	case place.OfUser:
-		return ac.privateTitle(p) + strings.TrimPrefix(dir, p.LinkedFolder())
+		return ac.MarkLabel(p, user) + strings.TrimPrefix(dir, p.LinkedFolder())
 	case place.OfSpace:
 		return p.Name + strings.TrimPrefix(dir, p.LinkedFolder())
 	}
@@ -1017,12 +1025,17 @@ func (ac *Access) PlaceCrumb(p place.Place, user Asker) (Crumb, bool) {
 }
 
 // HomeText: what a place's home page (place.Place.Home) holds when Zonewiki
-// makes it: a user's private home's text, a group's (which asks what the
-// group is for), and for any other a heading alone.
-func HomeText(p place.Place) string {
+// makes it: the text of a user's personal space or of another private
+// space of theirs, headed by its title, a group's (which asks what the
+// group is for), and for any other a heading alone. It asks no one: a home
+// is made by who writes in it.
+func (ac *Access) HomeText(p place.Place) string {
 	switch p.Kind {
 	case place.OfUser:
-		return PrivateHomeText
+		if p.Space != "" {
+			return PrivateSpaceHomeText(ac.privateTitle(p))
+		}
+		return PrivateHomeText(ac.privateTitle(p))
 	case place.OfSpace:
 		return GroupHomeText(p.Name)
 	}

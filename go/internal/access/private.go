@@ -15,8 +15,11 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// PrivateHomeText is what a new private home holds.
-const PrivateHomeText = "# Private\n\nPages in your private folder are hidden from the other users of this wiki.\n\n## Links\n\n"
+// PrivateHomeText is what a new home of a personal space titled title
+// holds.
+func PrivateHomeText(title string) string {
+	return "# " + title + "\n\nPages in your private folder are hidden from the other users of this wiki.\n\n## Links\n\n"
+}
 
 // PrivateSpaceHomeText is what the home of a private space titled title
 // holds when Zonewiki makes it: its title, a line that asks what it is

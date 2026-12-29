@@ -125,6 +125,8 @@ func TestFolderChoicesAreWhereTheUserWrites(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	accesstest.WriteSpace(t, cn.Access, "shelf", "members = alice:owns, erin:reads\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/home", "title = Work\n")
+	accesstest.WriteSpace(t, cn.Access, "~alice/job", "title = Work\n")
 	accesstest.WritePages(t, cn.Access, "main/notes/a", "main/secret/b", layouttest.Space("dev", "sub/c"), layouttest.Space("shelf", "d"))
 	paths := func(user string, sharing bool) []string {
 		var out []string
@@ -148,8 +150,8 @@ func TestFolderChoicesAreWhereTheUserWrites(t *testing.T) {
 		t.Errorf("alice's own folder isn't before the wiki's: %v", alice)
 	}
 	for _, c := range cn.FolderChoices(&shared.Req{User: access.AsUser("alice")}) {
-		if c.Path == layouttest.Own("alice") && c.Label == "" {
-			t.Error("alice's own folder is offered unnamed")
+		if c.Path == layouttest.Own("alice") && c.Label != "🔒 Work (home)" {
+			t.Errorf("alice's own folder is offered as %q", c.Label)
 		}
 	}
 	if vera := paths("vera", false); len(vera) != 0 {

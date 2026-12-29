@@ -809,7 +809,7 @@ def test_the_place_is_named_not_the_path(client, wiki):
     assert crumbs(client.get(f"/page/{GROUP}/deck", headers=HOST).get_data(as_text=True)).startswith("› [people Shared] dev › Tasks")
     body = say.signs(client.get(f"/page/{layout.own('alice', 'notes', 'own')}", headers=HOST).get_data(as_text=True))
     assert crumbs(body).startswith("› [private] Private › Notes › Own") and '<a href="/folder/~/alice/home">[private] Private</a>' in body
-    assert f'<span class="page-seen">[private] {say.PRIVATE_PAGE}</span>' in body and 'class="page-seen" href' not in body
+    assert f'<a class="page-seen" href="/private">[private] {say.PRIVATE_PAGE}</a>' in body
     plans = client.get("/page/main/plans", headers=HOST).get_data(as_text=True)
     assert crumbs(plans).startswith("› The main space › Plans") and "page-seen" not in plans
     listed = {p["slug"]: (p.get("private"), p.get("group"), p.get("space")) for p in client.get("/api/pages-list", headers=HOST).get_json()}

@@ -21,6 +21,9 @@ func TestLayoutWordsNameTheLayoutsFolders(t *testing.T) {
 	if got, want := ac.HomeURL(journal), "/page/~/alice/journal/index"; got != want {
 		t.Errorf("HomeURL(journal) = %q, want %q", got, want)
 	}
+	if got, want := ac.HomeText(journal), PrivateSpaceHomeText("Journal"); got != want {
+		t.Errorf("HomeText(journal) = %q, want %q", got, want)
+	}
 	if got, want := ac.pageSeenBy("~/alice/home/notes"), "(a private page, in ~/alice/home/)"; !strings.Contains(got, want) {
 		t.Errorf("PageSeenBy of alice's page = %q, want it to hold %q", got, want)
 	}
@@ -38,7 +41,7 @@ func TestLayoutWordsNameTheLayoutsFolders(t *testing.T) {
 		{journal, "~/alice/journal/notes", "Journal/notes"},
 		{SpacePlace("dev"), "dev/specs", "dev/specs"},
 	} {
-		if got := ac.FolderLabel(f.p, f.dir); got != f.want {
+		if got := ac.FolderLabel(f.p, f.dir, AsUser("alice")); got != f.want {
 			t.Errorf("FolderLabel(%+v, %s) = %q, want %q", f.p, f.dir, got, f.want)
 		}
 	}

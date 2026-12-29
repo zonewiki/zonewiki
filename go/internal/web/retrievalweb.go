@@ -56,7 +56,7 @@ func (sv *Server) doSearch(rq *shared.Req, raw string, unlinked bool, limit int,
 			r = sv.pageResult(d, sections[d.Slug], body, text)
 		}
 		r["slug"], r["title"] = d.Slug, d.Title
-		r["meta"], r["sign"] = sv.wk.Search.ResultMeta(d, names, by)
+		r["meta"], r["sign"] = sv.wk.Search.ResultMeta(rq.Who(), d, names, by)
 		results = append(results, r)
 	}
 	return results

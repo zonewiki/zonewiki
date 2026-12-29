@@ -48,14 +48,14 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 	own := placeAnswers{personal: true, author: "alice", listsOwner: taskmodel.UserOwner("alice"), from: "private", home: "~/alice/home/index",
 		uploads: "~/alice/home/_assets", who: "only alice", opens: "private: only alice can open it", name: textsearch.PlacePrivate,
 		icon: "private", mark: [2]string{"🔒", "Private: only you see this page"}, private: true, label: "Private/notes",
-		crumb: Crumb{Label: "Private", Sign: "private"}, homeText: PrivateHomeText, uploadRel: "~/alice/home/_assets/a b.png",
+		crumb: Crumb{Label: "Private", Sign: "private"}, homeText: PrivateHomeText("Private"), uploadRel: "~/alice/home/_assets/a b.png",
 		uploadURL: "/spaces/~alice/_assets/a%20b.png", kept: "~/alice/home/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
 	check("with users", "alice's own", ac.PlaceOf("~/alice/home/x"), alice, "~/alice/home/notes", own)
 	check("with users", "alice's tasks", ac.OwnerPlace(taskmodel.UserOwner("alice")), alice, "~/alice/home/notes", own)
 	bobs := placeAnswers{personal: true, author: "bob", listsOwner: taskmodel.UserOwner("bob"), from: "private", home: "~/bob/home/index",
 		uploads: "~/bob/home/_assets", who: "only bob", opens: "private: only bob can open it", name: textsearch.PlacePrivate,
 		icon: "private", mark: [2]string{"🔒", "Private: only you see this page"}, private: true, label: "Private/notes",
-		homeText: PrivateHomeText, uploadRel: "~/bob/home/_assets/a b.png", uploadURL: "/spaces/~bob/_assets/a%20b.png",
+		homeText: PrivateHomeText("Private"), uploadRel: "~/bob/home/_assets/a b.png", uploadURL: "/spaces/~bob/_assets/a%20b.png",
 		kept: "~/bob/home/_assets", linkClass: privateLink[0], linkTitle: privateLink[1]}
 	check("with users", "bob's, to alice", ac.PlaceOf("~/bob/home/x"), alice, "~/bob/home/notes", bobs)
 	check("with users", "alice's own, to a connection without it", ac.PlaceOf("~/alice/home/x"), Asker{Name: "alice", NoPrivate: true},
@@ -104,6 +104,19 @@ func TestWhatAPlaceAnswers(t *testing.T) {
 		"alice": ac.PlaceOf("alice/x"), "~alice": {}, "%7Ealice": {}, "~": {}, "Dev": {}, "Not_A_Group": {}, "": {}, "dev/x": {}, "../~alice": {}} {
 		if p, ok := ac.GroupPlace(name); p != want || ok != (want != place.Place{}) {
 			t.Errorf("GroupPlace(%q) = %+v, %v; want %+v", name, p, ok, want)
+		}
+	}
+
+	// With a title alice's own is said by it, and is where and what it was.
+	writeSpace(t, ac, "~alice/home", "title = Diary\n")
+	own.mark[1], own.label, own.crumb.Label, own.homeText = "Diary: only you see this page", "Diary/notes", "Diary", PrivateHomeText("Diary")
+	check("titled", "alice's own", ac.PlaceOf("~/alice/home/x"), alice, "~/alice/home/notes", own)
+	check("titled", "alice's tasks", ac.OwnerPlace(taskmodel.UserOwner("alice")), alice, "~/alice/home/notes", own)
+	own.crumb = Crumb{}
+	for name, who := range map[string]Asker{"bob": AsUser("bob"), "a connection without it": {Name: "alice", NoPrivate: true}} {
+		check("titled", "alice's own, to "+name, ac.PlaceOf("~/alice/home/x"), who, "~/alice/home/notes", own)
+		if got := ac.PageMark("~/alice/home/x", who); got != (Mark{}) {
+			t.Errorf("the mark of alice's page, to %s: %+v", name, got)
 		}
 	}
 }
@@ -168,7 +181,7 @@ type placeAnswers struct {
 func answersOf(ac *Access, p place.Place, user Asker, dir string) placeAnswers {
 	a := placeAnswers{personal: p.Personal(), forMembers: p.ForMembers(), author: p.Author(), listsOwner: p.ListsOwner(),
 		from: NewFrom(p), home: p.Home(), indexName: p.IndexName(), who: ac.PlaceWho(p).String(), opens: ac.WhoOpens(p, AsUser("alice")),
-		name: PlaceName(p), icon: PlaceSign(p), label: ac.FolderLabel(p, dir), homeText: HomeText(p),
+		name: PlaceName(p), icon: PlaceSign(p), label: ac.FolderLabel(p, dir, user), homeText: ac.HomeText(p),
 		uploadRel: pagefiles.UploadRel(p, "a b.png"), uploadURL: pagefiles.UploadURL(p, "a b.png")}
 	if folder, ok := p.Uploads(); ok {
 		a.uploads = folder

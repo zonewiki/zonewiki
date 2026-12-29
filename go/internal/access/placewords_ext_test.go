@@ -27,10 +27,11 @@ func TestWhoSeesAPageInWords(t *testing.T) {
 	withGroups(t, ac, nil, "alice:dev", "bob:ops", "carol:dev")
 	const alices, devs = "\nseen by: only alice (a private page, in ~/alice/home/)",
 		"\nseen by: the space dev (@dev: alice and carol; its folder is dev/). Not for a page or task outside the space"
+	const private = "Private: only you see this page" // the words alone: PageMark gives them to who sees the page
 	const devTitle = "dev: alice and carol see this page"
 	want := map[string][2]string{
-		"~/alice/home/x": {alices, ""}, "~/alice/home/index": {alices, ""},
-		"~/bob/home/x": {"\nseen by: only bob (a private page, in ~/bob/home/)", ""},
+		"~/alice/home/x": {alices, private}, "~/alice/home/index": {alices, private},
+		"~/bob/home/x": {"\nseen by: only bob (a private page, in ~/bob/home/)", private},
 		"dev/x":        {devs, devTitle}, "dev/index": {devs, devTitle},
 		"ops/x": {"\nseen by: the space ops (@ops: bob; its folder is ops/). Not for a page or task outside the space",
 			"ops: bob sees this page"},

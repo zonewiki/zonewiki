@@ -147,8 +147,9 @@ func TaskStatus(t *access.Task) string {
 // results whose titles look alike: a page's folder and last edit, and who
 // made it when that is known (by, WhoChanged; nil: not), a task's list and
 // status ("Tasks · done 2026-05-01"); and the sign it stands beside, of
-// the place the result is in (access.PlaceSign; "" for the wiki's).
-func (sr *Search) ResultMeta(d *SearchDoc, names map[string]tasksyntax.ListInfo, by func(slug string, mtime time.Time) string) (meta, sign string) {
+// the place the result is in (access.PlaceSign; "" for the wiki's). user:
+// whose result it is, who sees d.
+func (sr *Search) ResultMeta(user access.Asker, d *SearchDoc, names map[string]tasksyntax.ListInfo, by func(slug string, mtime time.Time) string) (meta, sign string) {
 	if d.IsTask() {
 		t := d.Task()
 		status := TaskStatus(&t)
@@ -172,7 +173,7 @@ func (sr *Search) ResultMeta(d *SearchDoc, names map[string]tasksyntax.ListInfo,
 	// shows another's): whose it is, then the folder inside that place:
 	// "dev", "dev/specs", "Private/notes".
 	p := sr.PlaceOf(d.Slug)
-	if dir = sr.FolderLabel(p, dir); dir != "" {
+	if dir = sr.FolderLabel(p, dir, user); dir != "" {
 		edited = dir + " · " + edited
 	}
 	return edited, access.PlaceSign(p)

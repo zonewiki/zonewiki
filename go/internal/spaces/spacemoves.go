@@ -111,7 +111,7 @@ func pathInPlace(from place.Place, slug string) (string, bool) {
 // two private spaces of one user it asks
 // nothing (Place.SamePeople), and the yes is the name alone.
 func (sps *Spaces) shareTarget(user access.Asker, slug, t string, to place.Place) ShareTarget {
-	title, sign := sps.OfferedTitle(to)
+	title, sign := sps.OfferedTitle(to, user)
 	target := ShareTarget{Slug: t, Title: title, Sign: sign, Confirm: t}
 	ask, err := sps.MoveAsk(user, map[string]string{slug: t})
 	if err != nil {

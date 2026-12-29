@@ -2451,7 +2451,8 @@ def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkey
     page = say.signs(client.get(f"/page/{JOURNAL}/diary", headers=HOST).data.decode())
     assert f'<a class="page-seen" href="/page/{JOURNAL}/index">[private] {shown}: only you see this page.</a>' in page, "the mark"
     assert title not in page
-    assert "[private Private] Quill den</a>" in say.signs(client.get(f"/page/{DIARY}", headers=HOST).data.decode()), "her home's crumb"
+    home = say.signs(client.get(f"/page/{DIARY}", headers=HOST).data.decode())
+    assert "[private Private] Quill den</a>" in home and f'href="/private">[private] {say.PRIVATE_PAGE}</a>' in home, "her home's crumb and mark"
     assert f'<a href="/page/{JOURNAL}/index" role="menuitem">[private] {shown}</a>' in page, "the Private menu"
     assert '<a href="/private" role="menuitem">[private] Quill den</a>' in page
     assert f'<option value="private/journal">🔒 {shown}</option>' in page, "search's Where"
@@ -2461,6 +2462,11 @@ def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkey
     assert f"{JOURNAL}/diary" in found(f"in:private/journal {QUERY}") and f"{DIARY}\"" not in found(f"in:private/journal {QUERY}")
     assert f"{JOURNAL}/diary" in found(f"in:private {QUERY}") and f"{DIARY}\"" in found(f"in:private {QUERY}")
     assert SECRET not in found(f"in:private/nobody {QUERY}")
+    (wiki / HOME_FILE).write_text(f"title = {title}\n")
+    twins = lambda: found(f"in:private {QUERY}")  # noqa: E731
+    assert until(lambda: " (home) · edited" in twins() and " (journal) · edited" in twins()), "two spaces of one title in her results"
+    (wiki / HOME_FILE).write_text("title = Quill den\n")
+    assert until(lambda: "Quill den · edited" in twins())
     client.set_cookie("zone-sharing", "1")
     sharing = say.signs(client.get(f"/page/{JOURNAL}/diary", headers=HOST).data.decode())
     assert f'role="menuitem">[private] {shown}</a>' in sharing and '<option value="private/journal">' in sharing, "sharing mode"
