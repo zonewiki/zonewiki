@@ -2329,7 +2329,9 @@ def test_another_users_copies_go_and_a_visitor_keeps_none():
 def test_a_copy_follows_the_text_retried_offline():
     """Offline after a lost save, every retry first asks the page for the
     lost text and gets no answer either: the copy follows the field's text
-    each time (without merge: a lost save may have been written)."""
+    each time (without merge: a lost save may have been written). So too
+    while the answer, merged with another's change, waits for a box typed
+    in or a composition."""
     got = editsync_run("""
       const e = copyEditor();
       e.surf.type('# A\\n\\nalice\\nbob\\n');
@@ -2340,8 +2342,16 @@ def test_a_copy_follows_the_text_retried_offline():
       e.s.cancelTimer();
       e.answers.push('throw');
       await e.s.autoSave();
-      return { copies: e.copies(), sent: e.sent.map(x => Object.keys(x)[0]), timers: e.clock.pending().length };
+      const out = { copies: e.copies(), sent: e.sent.map(x => Object.keys(x)[0]), timers: e.clock.pending().length };
+      e.surf.comp = true;
+      e.surf.type('# A\\n\\nalice\\nbob\\ndave\\n');
+      e.s.cancelTimer();
+      e.answers.push(editsyncUnchanged('# B\\n\\nalice\\nbob\\n'));
+      await e.s.autoSave();
+      out.waits = e.copies().map(c => c.text);
+      return out;
     """)
+    assert got.pop("waits") == ["# A\n\nalice\nbob\ndave\n"]
     assert got == {"copies": [{"text": "# A\n\nalice\nbob\ncarol\n", "base": "# A\n\nalice\n",
                                "fields": {"file_hash": "h1", "leaving": "1"}}],
                    "sent": ["save", "hash"], "timers": 1}

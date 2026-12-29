@@ -23,7 +23,7 @@
 import { Decoration, DecorationSet, Editor, EditorState, Extension, Markdown, NodeSelection, Plugin, PluginKey, TextSelection } from '../../vendor/tiptap/tiptap.js';
 import { CantRead, embedPatterns, keepLines, readBlocks, splitSoftBreaks, tidyBreaks } from './blocks.js';
 import { escapeThenTab, visualToolbar } from './toolbar.js';
-import { WIKILINK_PIPE, holdMarkedAtoms, listStart, openFrontBox, readMarksOnAtoms, writeTextAsWritten, zoneExtensions } from './nodes.js';
+import { WIKILINK_PIPE, holdMarkedAtoms, listStart, openFrontBox, readMarksOnAtoms, typedInBox, writeTextAsWritten, zoneExtensions } from './nodes.js';
 import { zvPaste } from './paste.js';
 import { zoneCompletion } from './complete.js';
 import { zoneLinkDialog } from './linkdialog.js';
@@ -421,8 +421,9 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
     applyText: (text, opts) => { if (text !== getText()) keepingReadLine(editor.view, () => applyText(editor, map, text, opts)); },
     onInput: cb => { inputs.push(cb); },
     revision: () => rev,
-    // An input method's composition open: nothing put in meanwhile.
-    composing: () => editor.view.composing,
+    // An input method's composition open, or something typed in a box, not
+    // applied (read-only, nothing is being typed): nothing put in meanwhile.
+    composing: () => editor.view.composing || (editor.isEditable && typedInBox(editor)),
     markSaved,
     focus({ atEnd = false, preventScroll = false } = {}) {
       editor.commands.focus(atEnd ? 'end' : null, { scrollIntoView: !preventScroll });

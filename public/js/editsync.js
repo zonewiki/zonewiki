@@ -3,7 +3,8 @@
 // and every decision on them, without the DOM. js/editor.js hands in
 //
 // - surface: () => the live surface (getText, revision, markSaved?, applyText,
-//   composing: an input method's composition open, resetUndo?: its own undo
+//   composing: an input method's composition open, or something typed in a
+//   box and not applied (visual/nodes.js); resetUndo?: its own undo
 //   history forgets every step, as after a load; caretLine?: the caret's
 //   0-based line in getText(), or null; showPlaces?(list): show each other
 //   editor's place, [{name, line}] with line one of getText()'s, sorted by
@@ -608,7 +609,8 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
       // Unanswered (offline): the copy follows the text the retries are
       // for, the field's now, so it stays at most one try behind.
       if (asked === 'failed') { keep(sending()); failed(null, null); return; }
-      if (asked === 'later') { restartTimer(); return; }
+      // Waiting (a composition, a box typed in, which may stay open): so too.
+      if (asked === 'later') { keep(sending()); restartTimer(); return; }
       if (holds(lastSaved)) return;
       const sent = sending();
       if (sent === null) return;

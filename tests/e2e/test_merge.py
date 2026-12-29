@@ -495,6 +495,80 @@ def clash(editors):
     return alice, bob, banner
 
 
+BOXED = "# Board\n\n> [!TIP]\n> Mine.\n\nMiddle.\n\nLast.\n"
+
+
+@pytest.fixture()
+def boxed(editors, wiki):
+    """alice's and bob's editors on a page with a callout, alice's opened
+    as markdown, the caret at its end: alice, bob and her box's textarea."""
+    wiki.write("main/board", BOXED)
+    wiki.git("add", "-A")
+    wiki.git("commit", "-qm", "Board")
+    for pg in editors:
+        pg.goto("/edit/main/board")
+    alice, bob = editors
+    page_editor(alice)
+    alice.get_by_role("button", name="Edit as markdown", exact=True).click()
+    raw = alice.locator(".zv-box-raw")
+    expect(raw).to_be_focused()
+    raw.press("Control+End")
+    return alice, bob, raw
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_another_change_waits_for_a_box_typed_in(editor_surface, boxed, wiki):
+    """bob's change in other lines, saved while alice types in a box: her
+    save is merged with it and her box stays as it is, the caret in it; it
+    comes into her editor once she applies, and neither text is lost."""
+    alice, bob, raw = boxed
+    type_saved(bob, " By Bob.", "Last.")
+    alice.keyboard.type(" By Alice.")
+    both = BOXED.replace("Mine.", "Mine. By Alice.").replace("Last.", "Last. By Bob.")
+    wait_until(alice, lambda: wiki.read("main/board") == both)
+    expect(raw).to_be_focused()
+    alice.unroute("**/api/page-hash/**")
+    with alice.expect_response("**/api/page-hash/**"):
+        alice.mouse.move(3, 3)
+    alice.keyboard.type(" More.")
+    expect(raw).to_have_value("> [!TIP]\n> Mine. By Alice. More.")
+    both = both.replace("By Alice.", "By Alice. More.")
+    wait_until(alice, lambda: wiki.read("main/board") == both)
+    expect(alice.locator(".zv-host")).not_to_contain_text("By Bob.")
+    raw.press("Control+Enter")
+    alice.mouse.move(9, 9)
+    page_editor(alice).expect_text(both, timeout=8000)
+    saved(alice)
+    assert wiki.read("main/board") == both
+    expect(alice.locator(".conflict-banner")).to_have_count(0)
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_a_box_stays_open_with_its_text_under_the_banner(editor_surface, boxed, wiki):
+    """Under the banner a box typed in can't be applied, left or typed in,
+    and keeps its text; Keep mine writes that text, and the box goes on."""
+    alice, bob, raw = boxed
+    save_elsewhere(bob.request, "main/board", BOXED.replace("Mine.", "Theirs."))
+    alice.keyboard.type(" By Alice.")
+    banner = alice.locator(".conflict-banner")
+    expect(banner).to_be_visible(timeout=8000)
+    typed = "> [!TIP]\n> Mine. By Alice."
+    raw.press("Control+Enter")
+    raw.press("Escape")
+    alice.keyboard.type(" Later.")
+    expect(raw).to_have_value(typed)
+    expect(alice.get_by_role("button", name="Apply")).to_be_disabled()
+    banner.get_by_role("button", name="Keep mine").click()
+    expect(banner).to_have_count(0)
+    mine = BOXED.replace("Mine.", "Mine. By Alice.")
+    assert wiki.read("main/board") == mine
+    raw.press("Control+End")
+    alice.keyboard.type(" Later.")
+    alice.get_by_role("button", name="Apply").click()
+    expect(raw).to_have_count(0)
+    page_editor(alice).expect_text(mine.replace("By Alice.", "By Alice. Later."))
+
+
 @pytest.mark.both_surfaces
 def test_merge_by_hand_waits_for_the_markers_to_go(clash, wiki, editor_surface):
     alice, _, banner = clash

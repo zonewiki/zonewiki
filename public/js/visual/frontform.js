@@ -209,28 +209,28 @@ function el(tag, attrs = {}, ...kids) {
 }
 
 // The form for src, into box: write(next) puts the frontmatter's new text
-// (one undoable edit), editable() says if the editor may be changed now.
-export function frontForm(src, { write, editable }) {
+// (one undoable edit; the form is made again from it), type(next) what a
+// field typed in makes of it so far, editable() says if the editor may be
+// changed now.
+export function frontForm(src, { write, type, editable }) {
   const front = readFront(src);
   const form = el('div', { class: 'zv-front-form' });
   const off = !editable();
-  // One write per form: it is made again from the new text (a blur of the
-  // old one's input, after, would write the old text back).
   // A text the writers refuse (null) is not written: the note says so,
-  // and the field keeps what was typed. True when written.
-  let spent = false;
+  // and the field keeps what was typed.
   const note = el('p', { class: 'zv-front-note', role: 'status', hidden: true });
+  const writable = next => {
+    note.hidden = next !== null;
+    note.textContent = next === null ? 'Zonewiki can’t write this so that it reads back the same (a quote at its end, a bracket not closed): edit it as markdown.' : '';
+    return next !== null;
+  };
+  // True when written.
   const put = (next, refocus) => {
-    if (next === null) {
-      note.textContent = 'Zonewiki can’t write this so that it reads back the same (a quote at its end, a bracket not closed): edit it as markdown.';
-      note.hidden = false;
-      return false;
-    }
-    if (spent || next === src || !editable()) return true;
-    spent = true;
-    write(next, refocus);
+    if (!writable(next)) return false;
+    if (next !== src) write(next, refocus);
     return true;
   };
+  const typed = next => type(writable(next) ? next : src);
 
   // Tags: chips, each with its ×, and an input that adds one on Enter or a comma.
   const tags = front.tags?.values || [];
@@ -245,12 +245,14 @@ export function frontForm(src, { write, editable }) {
   });
   const add = el('input', { type: 'text', class: 'zv-front-tag-add', 'aria-label': 'Add a tag',
     placeholder: tags.length ? 'Add a tag' : 'Add tags', disabled: off || tagsFixed, autocomplete: 'off' });
-  const commitTag = () => {
+  const withTyped = () => {
     const fresh = add.value.split(',').map(v => v.trim()).filter(Boolean)
       .filter((v, i, all) => all.findIndex(w => w.toLowerCase() === v.toLowerCase()) === i)
       .filter(v => !tags.some(t => t.toLowerCase() === v.toLowerCase()));
-    if (!fresh.length || put(writeTags(src, [...tags, ...fresh]), '.zv-front-tag-add')) add.value = '';
+    return fresh.length ? writeTags(src, [...tags, ...fresh]) : src;
   };
+  const commitTag = () => { if (put(withTyped(), '.zv-front-tag-add')) add.value = ''; };
+  add.addEventListener('input', () => typed(withTyped()));
   add.addEventListener('keydown', e => {
     if (composing(e)) return;
     if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); commitTag(); }
@@ -286,10 +288,11 @@ export function frontForm(src, { write, editable }) {
     });
     resized.observe(line);
   } else requestAnimationFrame(fit);
-  const commitTldr = () => { if (line.value.replace(/\s+/g, ' ').trim() !== tldr) put(writeTldr(src, line.value), '.zv-front-tldr'); };
+  const withTldr = () => (line.value.replace(/\s+/g, ' ').trim() === tldr ? src : writeTldr(src, line.value));
+  const commitTldr = () => put(withTldr(), '.zv-front-tldr');
   line.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); commitTldr(); }
-    else if (e.key === 'Escape') { line.value = tldr; fit(); }
+    else if (e.key === 'Escape') { line.value = tldr; typed(src); fit(); }
   });
   line.addEventListener('input', () => {
     if (/[\r\n]/.test(line.value)) {
@@ -297,6 +300,7 @@ export function frontForm(src, { write, editable }) {
       line.value = line.value.replace(breaks, ' ');
       line.setSelectionRange(at, at);
     }
+    typed(withTldr());
     fit();
   });
   line.addEventListener('change', commitTldr);

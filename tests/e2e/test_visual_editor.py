@@ -618,12 +618,15 @@ def test_the_frontmatter_form_writes_only_its_lines(page, wiki):
     box.get_by_role("button", name="Remove tag alpha").click()
     tldr = box.get_by_role("textbox", name="TL;DR")
     tldr.fill("New summary")
-    # The keys that end a composition neither put it back nor write it.
+    # The keys that end a composition neither put it back nor write it (the
+    # form would be made again).
+    tldr.evaluate("e => { e.dataset.typed = '1'; }")
     for key in ("Escape", "Enter"):
         composed_key(tldr, key)
         expect(tldr).to_have_value("New summary")
-    assert "Old summary." in visual_text(page)
+    expect(tldr).to_have_attribute("data-typed", "1")
     tldr.press("Enter")
+    expect(tldr).not_to_have_attribute("data-typed", "1")
     want = FRONT_PAGE.replace("[alpha, beta]", "[beta, gamma, delta]").replace("Old summary.", "New summary")
     assert visual_text(page) == want
     expect(page.locator("#save-dot")).to_have_class(re.compile("unsaved"))
@@ -753,7 +756,10 @@ def test_a_tag_the_form_cant_keep_stays_typed_with_a_note(page, wiki):
     visual_open(page, wiki, "main/board", FRONT_PAGE)
     box = visual_front_open(page)
     add = box.get_by_role("textbox", name="Add a tag")
-    add.fill('foo"')
+    # Said as it is typed: a Done now would go without it.
+    add.press_sequentially('foo"')
+    expect(box.get_by_role("status")).to_contain_text("can’t")
+    assert visual_text(page) == FRONT_PAGE
     add.press("Enter")
     expect(box.get_by_role("status")).to_contain_text("can’t")
     expect(add).to_have_value('foo"')
@@ -769,7 +775,66 @@ def test_a_form_made_again_writes_nothing_from_its_old_text(page, wiki):
     page.evaluate("""() => { const ed = window.visualEditorSurface.editor, n = ed.state.doc.child(0);
         ed.view.dispatch(ed.state.tr.setNodeMarkup(0, undefined, { ...n.attrs, src: n.attrs.src.replace('Old summary.', 'Theirs.') })); }""")
     page.get_by_role("textbox", name="Page text").locator("p", has_text="Last para.").click()
-    assert visual_text(page) == FRONT_PAGE.replace("Old summary.", "Theirs.")
+    assert visual_text(page) == FRONT_PAGE.replace("Old summary.", "Theirs.").replace("beta]", "beta, zz]")
+
+
+def visual_callout_raw(page):
+    """The callout's markdown, opened, the caret at its end."""
+    box = page.locator(".zv-box-callout")
+    box.get_by_role("button", name="Edit as markdown").click()
+    raw = box.get_by_role("textbox")
+    expect(raw).to_be_focused()
+    raw.press("Control+End")
+    return raw
+
+
+# The text field with the focus and its caret; whether the browser would ask on leaving.
+VISUAL_TYPING_AT = """() => [document.activeElement.className, document.activeElement.selectionStart]"""
+VISUAL_LEAVE_ASKS = "!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))"
+
+
+def test_done_takes_what_is_typed_in_open_boxes(page, wiki):
+    """Two boxes open, the callout's markdown and the frontmatter's form
+    with the focus in its field: Ctrl+S without Apply saves both."""
+    visual_open(page, wiki, "main/board", FRONT_PAGE)
+    visual_callout_raw(page)
+    page.keyboard.type(" Or fall.")
+    visual_front_open(page).get_by_role("textbox", name="Add a tag").click()
+    page.keyboard.type("gamma")
+    page.keyboard.press("Control+s")
+    page.wait_for_url("**/page/main/board")
+    assert wiki.read("main/board") == FRONT_PAGE.replace("**gap**.", "**gap**. Or fall.").replace("beta]", "beta, gamma]")
+
+
+def test_what_is_typed_in_an_open_box_is_text_not_saved_yet(page, wiki):
+    """Typed in a box's open markdown, without Apply: leaving asks, the
+    auto-save writes it, the caret and focus stay in it. Escape after the
+    save: the next one puts the old text back. Applied after a save: one
+    undo step, from the text before the typing."""
+    visual_open(page, wiki, "main/board", FRONT_PAGE)
+    typed = FRONT_PAGE.replace("**gap**.", "**gap**. Or fall.")
+    raw = visual_callout_raw(page)
+    page.keyboard.type(" Or fall.")
+    at = page.evaluate(VISUAL_TYPING_AT)
+    assert at == ["zv-box-raw", len("> [!WARNING]\n> Mind the **gap**. Or fall.")]
+    assert visual_text(page) == typed
+    assert page.evaluate(VISUAL_LEAVE_ASKS)
+    wait_until(page, lambda: wiki.read("main/board") == typed)
+    expect(page.locator("#save-dot")).not_to_have_class("save-dot unsaved")
+    assert not page.evaluate(VISUAL_LEAVE_ASKS)
+    assert page.evaluate(VISUAL_TYPING_AT) == at
+    raw.press("Escape")
+    expect(raw).to_have_count(0)
+    assert visual_text(page) == FRONT_PAGE
+    wait_until(page, lambda: wiki.read("main/board") == FRONT_PAGE)
+    visual_callout_raw(page)
+    page.keyboard.type(" Or fall.")
+    wait_until(page, lambda: wiki.read("main/board") == typed)
+    page.keyboard.type(" Or slip.")
+    page.keyboard.press("Control+Enter")
+    expect(page.locator(".zv-box-callout .markdown-alert")).to_contain_text("Mind the gap. Or fall. Or slip.")
+    page.keyboard.press("Control+z")
+    assert visual_text(page) == FRONT_PAGE
 
 
 def test_edit_as_markdown_takes_a_tldr_being_typed(page, wiki):
@@ -895,7 +960,7 @@ def test_text_in_the_frontmatter_form_selects_by_mouse_and_keys(page, wiki):
         page.keyboard.press("Control+a")
         assert f.evaluate(sel) == [0, len(value), True], field
         assert page.evaluate("window.visualEditorSurface.editor.state.selection.toJSON().type") != "all"
-    assert visual_text(page) == FRONT_PAGE
+    assert visual_text(page) == FRONT_PAGE.replace("beta]", "beta, garden shed]")
 
 
 def test_text_put_on_the_selected_frontmatter_box_goes_after_it(page, wiki):

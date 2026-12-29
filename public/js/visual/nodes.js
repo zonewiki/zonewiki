@@ -322,7 +322,7 @@ const frontOpen = new WeakMap();
 // The frontmatter's box: closed, a line that says what it holds; opened
 // by that line, the form, and its text when it has more than the form
 // shows (other keys, or a tag list or tldr the form can't hold).
-function frontBody(box, { node, editor, editable, write, redraw }) {
+function frontBody(box, { node, editor, editable, write, type, redraw }) {
   const open = !!frontOpen.get(editor);
   box.classList.toggle('zv-box-closed', !open);
   const line = document.createElement('button');
@@ -345,8 +345,8 @@ function frontBody(box, { node, editor, editable, write, redraw }) {
   box.append(line);
   if (!open) return { label: 'Frontmatter', closed: true };
   // A frontmatter left with no line goes (the editor reads "---\n---" as none).
-  const put = (next, refocus) => write(/^---[^\n]*\n(?:[ \t]*\r?\n)*---[ \t]*\r?$/.test(next) ? '' : next, refocus);
-  const { form, other } = frontForm(node.attrs.src, { write: put, editable });
+  const orNone = next => (/^---[^\n]*\n(?:[ \t]*\r?\n)*---[ \t]*\r?$/.test(next) ? '' : next);
+  const { form, other } = frontForm(node.attrs.src, { write: (next, refocus) => write(orNone(next), refocus), type: next => type(orNone(next)), editable });
   box.append(form);
   if (other) {
     const pre = document.createElement('pre');
@@ -359,14 +359,19 @@ function frontBody(box, { node, editor, editable, write, redraw }) {
 
 const BOXES = { frontmatter: frontBody, callout: calloutBody };
 
-// The frontmatter's box view, per editor (there is one at most).
-const frontViews = new WeakMap();
+// An editor's box views.
+const boxViews = new WeakMap();
+const boxesOf = editor => boxViews.get(editor) || new Set();
+
+// Whether something is typed in a box and not applied yet: another's text
+// put in meanwhile could take the box away under the typing.
+export const typedInBox = editor => [...boxesOf(editor)].some(v => v.base !== null);
 
 // The frontmatter's box opened and its first field focused (its markdown's
 // while that is edited): Enter or Space on the box selected (surface.js).
 // False when the editor has no frontmatter box.
 export function openFrontBox(editor) {
-  const view = frontViews.get(editor);
+  const view = [...boxesOf(editor)].find(v => v.node.attrs.kind === 'frontmatter');
   if (!view) return false;
   frontOpen.set(editor, true);
   view.refocus = view.editing ? 'textarea' : '.zv-front-form :is(input, textarea):not(:disabled)';
@@ -378,45 +383,83 @@ export function openFrontBox(editor) {
 // markdown": its source in a textarea, put back as the block's new source
 // (one undoable edit) on Apply or Ctrl+Enter, left as it was on Cancel or Escape;
 // emptied, the block goes.
+// What is typed (there, or in a field of the body) is the block's source in
+// the doc at once, no undo step (type), so every reader of the text has it;
+// base: the source before the typing, null when nothing is typed.
 class RawBoxView {
   constructor({ node, editor, getPos }, body) {
-    Object.assign(this, { node, editor, getPos, body, editing: false, refocus: null });
+    Object.assign(this, { node, editor, getPos, body, editing: false, refocus: null, base: null, typing: false });
     this.dom = document.createElement('div');
     this.dom.className = `zv-block zv-box zv-box-${node.attrs.kind}`;
     this.dom.contentEditable = 'false';
     this.dom.setAttribute('role', 'group');
     this.editable = editor.isEditable;
-    this.onUpdate = () => { if (editor.isEditable !== this.editable && !this.editing) { this.editable = editor.isEditable; this.render(); } };
+    this.onUpdate = () => {
+      if (editor.isEditable === this.editable) return;
+      this.editable = editor.isEditable;
+      // Drawn again, a field would lose its typing, caret and focus.
+      if (this.editing || this.base !== null) this.lock(); else this.render();
+    };
     editor.on('update', this.onUpdate);
-    if (node.attrs.kind === 'frontmatter') frontViews.set(editor, this);
+    if (!boxViews.has(editor)) boxViews.set(editor, new Set());
+    boxViews.get(editor).add(this);
     this.render();
   }
 
   // The block's source made next: one transaction, undoable.
   put(next) {
     const pos = this.getPos();
-    if (typeof pos !== 'number' || !this.editor.isEditable) return false;
+    if (typeof pos !== 'number') return;
     const tr = this.editor.state.tr;
     if (next.trim()) tr.setNodeMarkup(pos, undefined, { ...this.node.attrs, src: next });
     else tr.delete(pos, pos + this.node.nodeSize);
     this.editor.view.dispatch(tr);
-    return true;
+  }
+
+  // The block's source as typed so far: in the doc, the box left as it is.
+  type(next) {
+    const pos = this.getPos(), was = this.node.attrs.src, base = this.base ?? was;
+    if (typeof pos !== 'number') return;
+    this.base = next === base ? null : base;
+    if (next === was) return;
+    this.typing = true;
+    try {
+      this.editor.view.dispatch(this.editor.state.tr.setNodeAttribute(pos, 'src', next).setMeta('addToHistory', false));
+    } finally { this.typing = false; }
+  }
+
+  // The typing taken back.
+  untype() { if (this.base !== null) this.type(this.base); }
+
+  // The block's source made next, an undo step from what it was before the
+  // typing. Read-only, only what is typed already.
+  apply(next) {
+    if (!this.editor.isEditable && next !== this.node.attrs.src) return;
+    this.untype();
+    if (next !== this.node.attrs.src) this.put(next);
+  }
+
+  // The fields read-only as the editor is, what is typed in them kept.
+  lock() {
+    for (const f of this.dom.querySelectorAll('input, textarea')) f.readOnly = !this.editor.isEditable;
+    for (const b of this.dom.querySelectorAll('.zv-box-bar button')) b.disabled = !this.editor.isEditable;
   }
 
   render() {
+    // A write from a form drawn before (its input's blur as it goes) is no
+    // edit of this one.
+    const drawn = this.drawn = {};
     this.dom.replaceChildren();
     if (this.editing) return this.renderRaw();
-    // A write from a form made for another text (its input's blur after
-    // the box was made again) is no edit of this one.
-    const shown = this.node.attrs.src;
     const write = (next, refocus) => {
-      if (shown !== this.node.attrs.src) return;
+      if (drawn !== this.drawn) return;
       this.refocus = refocus || null;
-      this.put(next);
+      this.apply(next);
     };
+    const type = next => { if (drawn === this.drawn) this.type(next); };
     // The box drawn again (opened, closed), refocus the element focused after.
     const redraw = refocus => { this.refocus = refocus || null; this.render(); };
-    const { label, closed } = this.body(this.dom, { node: this.node, editor: this.editor, editable: () => this.editor.isEditable, write, redraw });
+    const { label, closed } = this.body(this.dom, { node: this.node, editor: this.editor, editable: () => this.editor.isEditable, write, type, redraw });
     this.dom.setAttribute('aria-label', label);
     if (closed) return this.focusAgain();
     const edit = document.createElement('button');
@@ -454,13 +497,18 @@ class RawBoxView {
       b.addEventListener('click', fn);
       bar.append(b);
     };
-    const leave = () => { this.editing = false; this.render(); this.editor.commands.focus(); };
-    const done = () => {
-      const next = area.value.replace(/^(?:[ \t]*\r?\n)+|(?:\r?\n)+$/g, '');
+    const typed = () => area.value.replace(/^(?:[ \t]*\r?\n)+|(?:\r?\n)+$/g, '');
+    // Read-only, the box stays open with its text.
+    const close = change => {
+      if (!this.editor.isEditable) return;
       this.editing = false;
-      if (next === this.node.attrs.src || !this.put(next)) this.render();
+      change();
+      if (area.isConnected) this.render();
       this.editor.commands.focus();
     };
+    const leave = () => close(() => this.untype());
+    const done = () => close(() => this.apply(typed()));
+    area.addEventListener('input', () => this.type(typed()));
     button('Apply', 'btn btn-small', done);
     button('Cancel', 'btn btn-small', leave);
     area.addEventListener('keydown', e => {
@@ -468,6 +516,7 @@ class RawBoxView {
       else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); done(); }
     });
     this.dom.append(area, bar);
+    this.lock();
     this.focusAgain();
   }
 
@@ -481,7 +530,12 @@ class RawBoxView {
     if (node.type !== this.node.type || node.attrs.kind !== this.node.attrs.kind) return false;
     const changed = node.attrs.src !== this.node.attrs.src;
     this.node = node;
-    if (changed && !this.editing) this.render();
+    if (!changed || this.typing) return true;
+    // Another text come in (an undo, another's change): the box shows it, and
+    // Cancel leaves it, as the text before the typing hasn't got it.
+    this.base = null;
+    if (this.editing && this.dom.contains(document.activeElement)) this.refocus = 'textarea';
+    this.render();
     return true;
   }
 
@@ -492,7 +546,8 @@ class RawBoxView {
   deselectNode() { this.dom.classList.remove('ProseMirror-selectednode'); }
   destroy() {
     this.editor.off('update', this.onUpdate);
-    if (frontViews.get(this.editor) === this) frontViews.delete(this.editor);
+    boxesOf(this.editor).delete(this);
+    this.drawn = null;
   }
 }
 

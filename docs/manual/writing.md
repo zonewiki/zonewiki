@@ -267,7 +267,9 @@ It shows them as they are written and leaves them exactly so:
 - **A box** for a block: raw HTML, an HTML comment, `$$` math, a footnote, a task list (`[[tasks: …]]`), a definition list.
 - **A chip** in a line: inline HTML, `$…$` math, an image, a task reference, a footnote mark.
 - **A callout** shows as on the page.
-  It and the frontmatter have **Edit as markdown**, which opens their text: **Apply** (`Ctrl+Enter`) puts it back, **Cancel** (`Esc`) leaves it.
+  It and the frontmatter have **Edit as markdown**, which opens their text: **Apply** (`Ctrl+Enter`) puts it back, **Cancel** (`Esc`) leaves it as it was.
+  What you type there is saved like the rest of the page, also when you press **Done** without **Apply**.
+  Other people's changes come into your text once you apply or cancel.
 
 To change a task list, select its box and click **Task list**; to change any other box or chip, switch to Markdown.
 You can still delete one, and copy it to another page.
