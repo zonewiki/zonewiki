@@ -89,7 +89,7 @@ func newTaskNewsWiki(t *testing.T) taskNewsWiki {
 
 var bobsComment = tasklogic.CardNews{Kind: "comment", By: "bob", Said: "bob commented", CommentBy: "bob", Comment: "Is it done?"}
 
-// expect: news is want (its minute aside), nil for none.
+// expect: news is want (its minute and how long ago that was aside), nil for none.
 func (nw taskNewsWiki) expect(where string, news, want *tasklogic.CardNews) {
 	nw.t.Helper()
 	if news == nil || want == nil {
@@ -99,10 +99,10 @@ func (nw taskNewsWiki) expect(where string, news, want *tasklogic.CardNews) {
 		return
 	}
 	got := *news
-	if got.At == "" {
-		nw.t.Errorf("%s: news with no time", where)
+	if got.At == "" || got.Ago == "" {
+		nw.t.Errorf("%s: news with no time: %+v", where, got)
 	}
-	if got.At = ""; got != *want {
+	if got.At, got.Ago = "", ""; got != *want {
 		nw.t.Errorf("%s: news %+v, want %+v", where, got, *want)
 	}
 }

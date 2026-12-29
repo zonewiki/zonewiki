@@ -45,7 +45,7 @@
 // What the task has for the user that they haven't seen (CardNews in
 // go/internal/tasklogic/tasklogic.go): the latest, all of it in words, and
 // the latest comment among it.
-/** @typedef {{kind: string, by: string, at: string, said: string, comment_by?: string, comment?: string}} News */
+/** @typedef {{kind: string, by: string, at: string, ago: string, said: string, comment_by?: string, comment?: string}} News */
 // Who is signed in and who a task can be given to (js/taskutil.js people);
 // writers: by the space, who writes there, or who reads alone with readers;
 // members: by a group's list, who sees it.

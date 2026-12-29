@@ -1073,10 +1073,12 @@ def test_updates_show_what_happened_on_your_tasks(alice, bob, wiki, new_page, mo
     expect(alice.locator(".task-item.task-update .task-new")).to_have_count(0)
     # More since she last looked: all of it on the line, the latest comment under it.
     assert bob.request.post(f"/api/tasks/{t['id']}/comments", data={"text": "Got it, *starting* now"}).ok
+    # A browser in another timezone than the wiki's says how long ago it was as well.
+    alice.context.new_cdp_session(alice).send("Emulation.setTimezoneOverride", {"timezoneId": "Pacific/Kiritimati"})
     alice.reload()
     expect(card(alice, "For bob").locator(".task-news-what")).to_have_text("bob commented twice")
     expect(card(alice, "For bob").locator(".task-news-comment")).to_have_text("Got it, *starting* now")
-    expect(card(alice, "For bob").locator(".task-news-when")).to_be_visible()
+    expect(card(alice, "For bob").locator(".task-news-when")).to_have_text(re.compile(r"^(just now|\d+ minutes? ago)$"))
     dot = alice.locator(".top-updates-count")
     expect(dot).to_have_text("2")
     # Mark read on a card: that one is read, and stays.

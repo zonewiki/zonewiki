@@ -5,8 +5,10 @@ package tasks
 
 import (
 	"maps"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -85,6 +87,11 @@ func (a APITask) MarshalJSON() ([]byte, error) {
 		with("space", space)
 	}
 	if news := tasklogic.CardOf(a.tk.newsOver(a.task, t.History, a.reader)); news != nil {
+		// The minute is in the wiki's timezone, which the browser doesn't know;
+		// a time no one can read (a file written by hand) says nothing.
+		if at, e := time.ParseInLocation("2006-01-02T15:04", mdtext.RunePrefix(news.At, 16), a.tk.Zone()); e == nil {
+			news.Ago = a.tk.RelativeTime(at)
+		}
 		with("news", news)
 	}
 	if a.undone.Undo != nil {

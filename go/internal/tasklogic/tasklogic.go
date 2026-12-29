@@ -85,11 +85,13 @@ const (
 // CardNews: a task's news as its card says it, sent with the task to the one
 // it is for (tasks.APITask): the latest (Headline), all of it in words
 // (NewsText), and the latest comment among it, its author and its text on
-// one line, cut.
+// one line, cut. Ago, how long ago the latest was, is said by who has the
+// clock (tasks.APITask).
 type CardNews struct {
 	Kind      string `json:"kind"`
 	By        string `json:"by"`
 	At        string `json:"at"`
+	Ago       string `json:"ago"`
 	Said      string `json:"said"`
 	CommentBy string `json:"comment_by,omitempty"`
 	Comment   string `json:"comment,omitempty"`

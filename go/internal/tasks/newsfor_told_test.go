@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"encoding/json"
 	"os"
 	"reflect"
 	"slices"
@@ -186,5 +187,30 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The API says how long ago a task's news was by the wiki's clock and
+// timezone, which its minutes are in; nothing for a time that is none.
+func TestNewsSaysHowLongAgoInTheWikisZone(t *testing.T) {
+	kiritimati, err := time.LoadLocation("Pacific/Kiritimati") // 14 hours ahead of UTC
+	if err != nil {
+		t.Skip("no zone data:", err)
+	}
+	cn := newsForToldWiki(t)
+	s := *cn.Settings() // the settings in effect are shared: never changed in place
+	s.Zone = kiritimati
+	cn.Current.Store(&s)
+	clock(t, cn, time.Date(2026, 1, 2, 0, 0, 30, 0, time.UTC))
+	for at, want := range map[string]string{
+		"2026-01-02T14:00": "just now", "2026-01-02T09:00": "5 hours ago", "2026-01-02T09:00:00Z": "5 hours ago", "2026-01-xx": "",
+	} {
+		task := newsForToldTask()
+		task.Comments[0].At = at
+		b, err := json.Marshal(cn.APITaskFor(access.AsUser("alice"), task))
+		var got struct{ News *tasklogic.CardNews }
+		if err != nil || json.Unmarshal(b, &got) != nil || got.News == nil || got.News.Ago != want {
+			t.Errorf("a comment at %s: news %+v (%v), want %q", at, got.News, err, want)
+		}
 	}
 }

@@ -8,7 +8,7 @@ import { renderFigures } from './figures.js';
 import { openDatePicker } from './datepicker.js';
 import { attrs, html, putHtml, trusted } from './html.js';
 import { ICONS, named, placeLabel } from './icons.js';
-import { ago, commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, formatDate, linkifyTitle, people, plainTitle, shortDate, todayStr } from './taskutil.js';
+import { commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, formatDate, linkifyTitle, people, plainTitle, shortDate, todayStr } from './taskutil.js';
 import { highlightIn, noteKeys, plainHtml, renderedHtml, renderTexts, textKey, textOf } from './tasktexts.js';
 
 const { sortBy } = TasksCore;
@@ -194,7 +194,7 @@ function taskHTML(task, draggable = !!app.ORDERED[st.activeView], extraClass = '
     ? html`<button type="button" class="task-read-btn" data-id="${task.id}" data-read="${unread ? '' : '1'}" title="${
       unread ? 'Mark as read, without opening it' : 'Mark as unread again'}">${unread ? 'Mark read' : 'Mark unread'}</button>` : '';
   const newsHtml = inUpdates && news
-    ? html`<div class="task-news${readCls}"><span class="task-news-what">${news.said}</span><span class="task-news-when" title="${`${shortDate(news.at.slice(0, 10))} ${news.at.slice(11)}`}">${ago(news.at)}</span>${readBtn}${
+    ? html`<div class="task-news${readCls}"><span class="task-news-what">${news.said}</span><span class="task-news-when" title="${`${shortDate(news.at.slice(0, 10))} ${news.at.slice(11)}`}">${news.ago}</span>${readBtn}${
         news.comment ? html`<div class="task-news-comment" title="${`${news.comment_by}'s comment`}">${news.comment}</div>` : ''}</div>`
     : '';
   const newDisplay = !news || inUpdates ? ''
