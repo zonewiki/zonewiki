@@ -484,8 +484,13 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
   // one shown after a swap too), so nothing is typed that a choice would
   // replace; writable again when it goes.
   let clash = null;
+  // Up already, it is shown, and goes on to where a Done or a link that met
+  // it goes.
   function conflict(to, info = {}) {
-    if (sectionConflict) return;
+    if (sectionConflict) {
+      if (to) { clash.to = to; clash.banner.show(); }
+      return;
+    }
     sectionConflict = true;
     clock.clearTimeout(timer);
     clash = { info, to, banner: null };
@@ -980,14 +985,16 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     try {
       got = await queueSave(async () => {
         // A failed save that may have been written: the page asked first.
-        if (!settled(await askLost())) { unasked = true; return null; }
+        if (!sectionConflict && !settled(await askLost())) { unasked = true; return null; }
+        // The banner up since the press (an auto-save's clash): nothing sent.
+        if (sectionConflict) return { status: 409 };
         sent = sending();
         return sent && postSave([['content', sent.content], ...saveFields(), ['done', '1']], { keepalive: false },
           body => isSaved(body) && body.done === true);
       });
       res = got?.res || null;
     } catch (e) { res = e.res || null; }
-    const info = got?.status === 409 ? await clashOf(res) : null;
+    const info = got?.status === 409 ? res && await clashOf(res) : null;
     posting = false;
     if (got?.ok) {
       confirmed();
@@ -997,7 +1004,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     }
     formSubmitting = false;
     surface().setReadOnly(sectionConflict || !!info);
-    if (info) conflict(to, info);
+    if (got?.status === 409) conflict(to, info);
     else failed(sent, res, (!!sent || unasked) && !res);
   }
 

@@ -1740,7 +1740,10 @@ def test_done_waits_for_a_banners_choice_and_never_posts_twice():
     Done's banner, Keep mine goes on with Done and the second Done sends
     nothing; from a banner Done didn't raise, Done saves once Keep mine
     has, with its hash. A second press of a
-    choice while one is out is that one."""
+    choice while one is out is that one. Done or a link that waited behind
+    an auto-save answered 409 sends nothing under its banner, and Keep mine
+    goes on to where it was going. Done failed with a banner up meanwhile
+    (a save on leaving's): the field stays read-only."""
     got = editsync_run("""
       const out = {};
       const e = editsyncEditor();
@@ -1772,11 +1775,40 @@ def test_done_waits_for_a_banners_choice_and_never_posts_twice():
       await keeping2; await pressed2;
       await settle();
       out.leftDraft = { kinds: l.sent.map(x => Object.keys(x)[0]), went: l.ui.went, hash: l.ui.hash };
+      const w = editsyncEditor();
+      w.surf.type('alice\\n');
+      const auto = later();
+      w.answers.push(auto.promise, answer(409, {}));
+      w.s.autoSave();
+      await settle();
+      const link = w.s.finish('/page/main/q');
+      await settle();
+      auto.resolve(answer(409, { error: 'file_changed', by: 'bob' }));
+      await link;
+      out.behind = { sent: w.sent.length, failed: w.ui.failed, ro: w.surf.ro, conflicts: w.ui.conflicts.length, shown: w.ui.shown };
+      w.answers.splice(0, 1, answer(200, { file_hash: 'h3' }), editsyncDone());
+      await w.s.keepMine();
+      await settle();
+      out.behindWent = w.ui.went;
+      const b = editsyncEditor();
+      b.surf.type('alice\\n');
+      const out500 = later();
+      b.answers.push(out500.promise, answer(409, {}));
+      const failing = b.s.finish();
+      await settle();
+      b.s.leave();
+      await settle();
+      out500.resolve(answer(500, 'boom', 'text/plain'));
+      await failing;
+      out.failedUnder = { ro: b.surf.ro, conflicts: b.ui.conflicts.length };
       return out;
     """)
     assert got["fromDone"] == {"kinds": ["save", "save", "save"], "went": ["/page/main/p"], "same": True}
     assert got["waits"] == 1
     assert got["leftDraft"] == {"kinds": ["save", "save"], "went": ["/page/main/p"], "hash": "h6"}
+    assert got["behind"] == {"sent": 1, "failed": [], "ro": True, "conflicts": 1, "shown": 1}
+    assert got["behindWent"] == ["/page/main/q"]
+    assert got["failedUnder"] == {"ro": True, "conflicts": 1}
 
 
 def test_the_not_saved_notice_follows_the_reason_now():

@@ -1114,6 +1114,7 @@ The browser's scroll anchoring doesn't hold a read-only field's line, so the edi
 It offers three buttons;
 while one's request runs all three wait (disabled), and come back if it ends with the banner still up; a second press is the same request (`oneChoice`).
 Done, Ctrl+S or a wikilink followed while the banner shows sends nothing and scrolls the banner into view, as a save would drop the changes left that it offers (`test_done_under_the_banner_of_changes_left_keeps_them`).
+So does one that waited behind an auto-save the banner came from; Keep mine or Merge by hand then goes on to where it was going, as from its own banner.
 Done pressed while a choice's request is out waits for it, and goes on only if the choice didn't (Keep mine or Merge by hand from Done's banner, or a followed link's, go on with it once they saved, to the page or the link; Reload theirs reloads).
 What each sends and does with the answer is `js/editsync.js`'s (`reloadTheirs`, `keepMine`, `mergeByHand`, Node tests in `tests/test_editsync.py`); `js/editor.js` builds the banner and its words.
 
