@@ -1,7 +1,7 @@
 import { closeOnBackdropClick, dialogOver, keyPrefix } from './util.js';
 import { tasksLinkHref, openDefaultTask, openNewNote, toggleSharing } from './actions.js';
 import { openSearchModal } from './search.js';
-import { editorSurface, togglePreview } from './editor.js';
+import { editorSurface, pressDone, togglePreview } from './editor.js';
 import { foldAll } from './fold.js';
 import { toggleSidebar } from './sidebar.js';
 
@@ -64,10 +64,7 @@ document.addEventListener('keydown', e => {
 
   // Ctrl/Cmd+S — save (in editor)
   if (e.key === 's' && (e.ctrlKey || e.metaKey)) {
-    const form = document.getElementById('editor-form');
-    // requestSubmit, not submit(): the submit handler waits for a save in
-    // flight and handles a conflict in place
-    if (form) { e.preventDefault(); form.requestSubmit(); }
+    if (pressDone) { e.preventDefault(); pressDone(); }
     return;
   }
 

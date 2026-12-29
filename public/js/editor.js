@@ -26,6 +26,8 @@ const warning = words => html`${ICONS.warning} ${words}`;
 // or the visual one (js/visual/surface.js), null away from the editor. Read
 // and written through it, never through its textarea.
 export let editorSurface = null;
+// Done's press (its button, Ctrl+S in js/shortcuts.js); null away from the editor.
+export let pressDone = null;
 // Whether the page is in the visual editor (which has no preview).
 const inVisual = () => document.getElementById('editor-form')?.dataset.surface === 'visual';
 const previewPane = document.getElementById('editor-preview');
@@ -60,18 +62,31 @@ if (editorTextarea && previewPane) {
       followWikilink(wlText);
     },
   });
-  // A wikilink followed, after saving (Enter on it, in either editor),
-  // the visual editor's uploads first; not with a text that can't be
-  // written (the banner says so). Left only once saved: a save refused or
-  // failed stays, as Done does (the banner, or the conflict's).
-  async function followWikilink(wlText) {
-    await afterUploads('Following the link once the files are uploaded.');
+  // Done (and Ctrl+S), or a wikilink followed (Enter on it, in either
+  // editor), after saving: the visual editor's uploads first (a second
+  // press meanwhile is the first); not with a text that can't be written
+  // (the banner says so); with a merge by hand's markers left it asks. Left
+  // only once saved: a save refused or failed stays.
+  let finishing = false;
+  async function finish(why, to) {
+    if (finishing) return;
+    finishing = true;
+    try { await afterUploads(why); } finally { finishing = false; }
     if (surface.getText() === null) { showSaveFailed(null); return; }
+    if (sync.unresolved() && !confirm('The text still has conflict markers (<<<<<<<, =======, >>>>>>>). Save anyway?')) return;
+    await sync.finish(to);
+  }
+  pressDone = () => finish('Saving once the files are uploaded.');
+  document.getElementById('editor-done').addEventListener('click', pressDone);
+  // The form never posts itself: it only names the page and holds the
+  // fields the editor starts with.
+  editorForm.addEventListener('submit', e => e.preventDefault());
+  function followWikilink(wlText) {
     // From this page, as the server links it; a link that names no page leads nowhere.
     let { href } = wikilinkHref(wlText, linkFromPage(pageSlug), isWikiPage);
     if (href === null) return;
     if (href.startsWith('#')) href = new URL(editorForm.action).pathname.replace(/^\/edit\//, '/page/') + href;
-    await sync.follow(href);
+    finish('Following the link once the files are uploaded.', href);
   }
   // #editor-form[data-surface] names the live surface once the one chosen
   // is settled (the browser tests wait for it): markdown at once, visual
@@ -192,15 +207,6 @@ if (editorTextarea && previewPane) {
   // of a possibly long file.
   surface.focus({ atEnd: editorTextarea.dataset.cursor === 'end' });
 
-  // What the form posts (Done, Ctrl+S, Enter on a wikilink, new FormData)
-  // is the surface's text. Fail-closed: a visual surface that can't write
-  // its text (null) posts none; the submit listener and every other way
-  // into a post check first, so the stale textarea is never sent.
-  editorForm.addEventListener('formdata', e => {
-    const text = surface.getText();
-    if (text !== null) e.formData.set('content', text);
-    else e.formData.delete('content');
-  });
   const autoSaveUrl = editorForm?.action.replace('/edit/', '/api/save/');
   const saveDot = document.getElementById('save-dot');
   const sectionHashEl = document.getElementById('section-file-hash');
@@ -208,7 +214,7 @@ if (editorTextarea && previewPane) {
   const sectionEndEl = document.getElementById('section-end-char');
   const sectionIdxEl = document.getElementById('section-idx');
   const sectionHeadingEl = document.getElementById('section-heading');
-  // A save's fields, [name, value] pairs, as the form data posted.
+  // A save's fields, [name, value] pairs, as form data.
   const formOf = pairs => {
     const data = new FormData();
     for (const [name, value] of pairs) data.append(name, value);
@@ -218,17 +224,6 @@ if (editorTextarea && previewPane) {
     const el = document.getElementById(id);
     return el ? [el.name, el.value] : null;
   };
-  // The form's hidden inputs, kept as the saves leave them, so Done's
-  // post (new FormData(editorForm)) sends the same hash and section.
-  function putFields(changed) {
-    if ('hash' in changed) sectionHashEl.value = changed.hash;
-    if ('start' in changed) {
-      sectionStartEl.value = changed.start;
-      sectionEndEl.value = changed.end;
-    }
-    if ('heading' in changed) sectionHeadingEl.value = changed.heading;
-    if ('leftBase' in changed) document.getElementById('left-draft-base')?.remove();
-  }
   // The saves, the live changes and the merges: their state and decisions
   // in js/editsync.js, the page's elements and requests here; the copy of
   // a text not yet saved kept in this browser under the page's name
@@ -242,39 +237,31 @@ if (editorTextarea && previewPane) {
       save: (pairs, { keepalive, signal }) => sendWrite(autoSaveUrl, { body: formOf(pairs), keepalive, signal }),
       hash: calls.hash,
       leaving: calls.leaving,
-      // Done's form (and a link's), posted with the text.
-      post: (text, { signal }) => {
-        const body = new FormData(editorForm);
-        body.set('content', text);
-        return sendWrite(editorForm.action, { body, redirect: 'follow', signal });
-      },
     },
     ui: {
       dot: unsaved => saveDot.classList.toggle('unsaved', unsaved),
       mergeNote,
       editing: editingNote,
       applyMerged,
-      fields: putFields,
       conflict: showConflictBanner,
       saveFailed: showSaveFailed,
       saveFailedGone: () => document.getElementById('save-failed')?.remove(),
       toMarkdown,
       reload: () => window.location.reload(),
       go: url => { window.location.href = url; },
-      resubmit: () => editorForm.requestSubmit(),
-      submitChecked,
     },
     page: {
-      hash: sectionHashEl?.value,
       hasHashField: !!sectionHashEl,
       isNew: !!document.getElementById('editor-new'),
-      leftBase: inputPair('left-draft-base'),
-      section: sectionStartEl
-        ? { start: sectionStartEl.value, end: sectionEndEl.value, idx: sectionIdxEl.value, heading: sectionHeadingEl.value }
-        : null,
+      fields: {
+        hash: sectionHashEl?.value || '',
+        leftBase: inputPair('left-draft-base'),
+        section: sectionStartEl
+          ? { start: sectionStartEl.value, end: sectionEndEl.value, idx: sectionIdxEl.value, heading: sectionHeadingEl.value }
+          : null,
+      },
       canSave: !!autoSaveUrl,
       canPoll: !!pageHashUrl,
-      editPath: editorForm && new URL(editorForm.action).pathname,
       viewPath: editorForm && new URL(editorForm.action).pathname.replace(/^\/edit\//, '/page/'),
     },
   });
@@ -319,7 +306,6 @@ if (editorTextarea && previewPane) {
   // sends and does with the answer is js/editsync.js's.
   // info.left: changes the user left here in conflict (the save on leaving
   // the page was refused), offered with the same choices, for the whole page.
-  // info.unread: the page changed, but asking what clashed failed.
   // While it shows the text is read-only (js/editsync.js), which it says.
   // Shown once, by js/editsync.js, which this answers the banner's handle.
   function showConflictBanner(info) {
@@ -328,9 +314,7 @@ if (editorTextarea && previewPane) {
     const msg = document.createElement('span');
     putHtml(msg, warning(info.left
       ? `You left changes here (${info.left.at}) that clash with a change made since.`
-      : info.unread
-        ? 'This page was changed, and Zonewiki couldn’t read it just now to show what clashed. Try Done again.'
-        : (info.by ? `${info.by} changed the same lines` : 'This page was changed') + ' while you were editing.'));
+      : (info.by ? `${info.by} changed the same lines` : 'This page was changed') + ' while you were editing.'));
     const readOnly = document.createElement('span');
     readOnly.textContent = 'The text can’t be changed until you choose.';
     banner.append(msg, ' ', readOnly);
@@ -402,38 +386,6 @@ if (editorTextarea && previewPane) {
     putHtml(banner, warning('Not saved: ' + reason + ' Your text is still here.'));
     editorForm.closest('.editor-body').before(banner);   // above the formatting bar
   }
-
-  // The form posted natively (no submit event), only with a text to post.
-  function submitChecked() {
-    if (surface.getText() === null) {
-      sync.leaving(false);
-      showSaveFailed(null);
-      return;
-    }
-    editorForm.submit();
-  }
-
-  // Flag form submission so pagehide beacon doesn't race with the POST
-  editorForm?.addEventListener('submit', (e) => {
-    // Done while the visual editor's files upload: once they are in.
-    if (surface.uploading?.()) {
-      e.preventDefault();
-      if (!uploadWait) uploadWait = afterUploads('Saving once the files are uploaded.').then(() => { uploadWait = null; editorForm.requestSubmit(e.submitter); });
-      return;
-    }
-    if (surface.getText() === null) {
-      e.preventDefault();
-      showSaveFailed(null);
-      return;
-    }
-    if (sync.unresolved() && !confirm('The text still has conflict markers (<<<<<<<, =======, >>>>>>>). Save anyway?')) {
-      e.preventDefault();
-      return;
-    }
-    // Posted by js/editsync.js when a hash is held (conflicts handled in
-    // place), else natively.
-    if (sync.done()) e.preventDefault();
-  });
 
   const leftDraft = document.getElementById('left-draft');
   if (leftDraft) {
@@ -532,7 +484,6 @@ if (editorTextarea && previewPane) {
   // The visual editor's uploads still running, waited for, the note
   // saying what waits (why); a file uploading is never left out of the
   // text by a switch, Done or a link followed.
-  let uploadWait = null;
   async function afterUploads(why) {
     if (!surface.uploading?.()) return;
     note(why);

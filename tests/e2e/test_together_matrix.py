@@ -32,7 +32,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import DESKTOP, PHONE, box_of, wait_until
-from editor_driver import ask_now, markdown_field, page_editor, save_elsewhere
+from editor_driver import ask_now, holds_hash, markdown_field, page_editor, save_elsewhere
 from tests import settings
 
 DOING = {
@@ -353,7 +353,7 @@ def run_cell(doing, surface, place, together, wiki):
         ask_now(alice)
         # Landed: her editor holds the page's hash now, also where his
         # change shows nothing in it (a section's editor, a change outside).
-        expect(alice.locator("#section-file-hash")).to_have_value(bobs)
+        holds_hash(alice, bobs)
     want = section_of(want_page) if surface == "section" else want_page
 
     # What must hold.
@@ -452,7 +452,7 @@ def kept_view_land(alice, bob, wiki, change):
     bobs = save_elsewhere(bob, "main/plans", want)
     alice.unroute("**/api/page-hash/main/**")
     ask_now(alice)
-    expect(alice.locator("#section-file-hash")).to_have_value(bobs)
+    holds_hash(alice, bobs)
     page_editor(alice).expect_text(want)
 
 

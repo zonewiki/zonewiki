@@ -492,6 +492,18 @@ def ask_now(pg, timeout: float = 8000):
     return asked.value
 
 
+def holds_hash(pg, want):
+    """pg's editor saves against the page whose hash is want: its next
+    question names it (made once what it asked before was taken)."""
+    asked = ask_now(pg).request.url
+    assert f"hash={want}" in asked, f"the editor holds another text's hash: {asked}, not {want}"
+
+
+def is_done(request) -> bool:
+    """request is Done's save (or a followed link's): done=1 among its fields."""
+    return "/api/save/" in request.url and b'name="done"' in (request.post_data_buffer or b"")
+
+
 def save_elsewhere(request, slug: str, text: str) -> str:
     """Saves text onto slug as another editor's auto-save does, signed in as
     request is (an APIRequestContext of its own): onto the hash an editor

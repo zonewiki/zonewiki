@@ -10,7 +10,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import _new_page, box_of, list_page, still, wait_until
-from editor_driver import END, VisualField, composed_key, markdown_field, page_editor, task_notes
+from editor_driver import END, VisualField, composed_key, is_done, markdown_field, page_editor, task_notes
 from tests import layout, settings
 
 
@@ -92,7 +92,7 @@ def test_navigating_away_saves_pending_edit(page, wiki, editor_surface):
 
 
 def test_an_auto_save_and_done_without_a_session_are_not_saved(page, wiki):
-    """With the session gone, an auto-save and Done's post, which name their
+    """With the session gone, an auto-save and Done's save, which name their
     page's user, are refused themselves (401), not sent to the login page: the
     dot stays, and the editor stays and says Not saved.
     The text goes with the save on leaving once signed in again."""
@@ -107,8 +107,8 @@ def test_an_auto_save_and_done_without_a_session_are_not_saved(page, wiki):
     # Done's answer taken too: the banner is up from the auto-save already,
     # but the field takes typing again only then. Left before it, the text
     # is kept as the user's draft, not saved (a post cut off may be written).
-    with page.expect_response(lambda r: r.request.method == "POST" and "/edit/main/draft" in r.url and r.status == 401):
-        page.locator("button[form=editor-form]").click()
+    with page.expect_response(lambda r: is_done(r.request) and r.status == 401):
+        page.get_by_role("button", name="Done").click()
     expect(editor.locator).to_be_editable()
     expect(page.locator("#save-failed")).to_be_visible()
     expect(page.locator("#save-dot")).to_have_class("save-dot unsaved")
@@ -668,7 +668,7 @@ def test_preview_ticks_the_box_the_server_rendered(page, wiki):
     tick_and_follow(page, boxes.nth(1))
     editor.expect_text(editor_ticked(HIDDEN_TASKS, "first ✓", "second"))
     # A field that can't be changed: nothing is ticked, and the box goes back.
-    field = page.locator("#editor-textarea")
+    field = markdown_field(page).locator
     field.evaluate("t => { t.readOnly = true; }")
     boxes.nth(0).click()
     expect(boxes.nth(0)).to_be_checked()
@@ -740,8 +740,8 @@ def test_done_that_git_fails_says_so(page, wiki, url):
 
 
 def _answer_done(page, **answer):
-    # Done's POST answered as given (a proxy's page, say); the rest as it is.
-    page.route("**/edit/main/plain", lambda r: r.fulfill(**answer) if r.request.method == "POST" else r.continue_())
+    # Done's save (a followed link's too) answered as given (a proxy's page, say); the rest as it is.
+    page.route("**/api/save/main/plain", lambda r: r.fulfill(**answer) if is_done(r.request) else r.continue_())
 
 
 def test_done_answered_by_an_html_page_says_not_saved_in_its_own_words(page, wiki):
@@ -757,7 +757,7 @@ def test_done_answered_by_an_html_page_says_not_saved_in_its_own_words(page, wik
 
 @pytest.mark.both_surfaces
 def test_a_refused_done_leaves_the_caret_where_it_was(page, wiki, editor_surface):
-    # Ctrl+S refused: the text was read-only while Done's post was out;
+    # Ctrl+S refused: the text was read-only while Done's save was out;
     # writable again, it still has the focus and the caret, so typing
     # goes on where it stopped.
     wiki.write("main/plain", "# Plain\n\nold")
@@ -789,32 +789,36 @@ def test_enter_on_a_wikilink_whose_save_is_refused_stays_and_says_so(page, wiki)
     page_editor(page).expect_text("# Plain\n\nSee [[other]] now")
 
 
-def test_enter_on_a_wikilink_whose_conflict_turns_out_saved_follows_it(page, wiki):
-    # The save before following a link is sent to the conflict page, but the
-    # check after it saves without a clash: the link is followed then too,
-    # and the text is on disk.
+def test_enter_on_a_wikilink_that_clashes_follows_it_once_mine_is_kept(page, wiki):
+    # The save before following a link clashes: the banner; Keep mine saves,
+    # and the link is followed then.
     wiki.write("main/plain", "# Plain\n\nSee [[other]]")
     wiki.write("main/other", "# Other\n")
-    _answer_done(page, status=302, headers={"Location": "/edit/main/plain?conflict=1"})
+    _answer_done(page, status=409, json={"error": "file_changed", "by": "bob"})
     page.goto("/edit/main/plain")
     page.keyboard.press("Control+End")
     page.keyboard.type(" now")
     for _ in range(7):
         page.keyboard.press("ArrowLeft")
     page.keyboard.press("Enter")
+    banner = page.locator(".conflict-banner")
+    expect(banner).to_contain_text("bob changed the same lines")
+    page.unroute("**/api/save/main/plain")
+    banner.get_by_role("button", name="Keep mine").click()
     page.wait_for_url("**/page/main/other")
     assert wiki.read("main/plain") == "# Plain\n\nSee [[other]] now"
 
 
-def test_done_redirected_to_a_page_that_fails_was_saved(page, wiki):
-    # Saved, then the page shown after it fails: that isn't "Not saved".
-    # (Sent on anywhere but the page, it is: the login page, below.)
+def test_done_without_the_script_keeps_the_text(page, wiki):
+    # The script didn't load: nothing is posted, and the field keeps the text.
     wiki.write("main/plain", "# Plain\n")
-    _answer_done(page, status=302, headers={"Location": "/page/main/plain"})
-    page.route("**/page/main/plain", lambda r: r.fulfill(status=500, content_type="text/html", body="<h1>Oops</h1>"))
-    page.goto("/edit/main/plain")
+    page.route("**/zonewiki.js*", lambda r: r.abort())
+    page.goto("/edit/main/plain", ready=False)
+    field = markdown_field(page).locator
+    field.fill("# Plain\n\ntyped")
     page.get_by_role("button", name="Done").click()
-    page.wait_for_url("**/page/main/plain")
+    assert page.url.endswith("/edit/main/plain")
+    expect(field).to_have_value("# Plain\n\ntyped")
 
 
 # The caret's line in the editor, top and bottom in the window, measured

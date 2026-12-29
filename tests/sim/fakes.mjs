@@ -150,13 +150,11 @@ export function heldResponse({ status, type, body, redirected = false, url = '' 
 // The transport, with two places a request waits: the outbox (made, not
 // yet sent: deliver sends the oldest) and the inbox (answered, not yet
 // handed to the module: release hands over the oldest). What a request
-// is: {kind: 'save' | 'hash' | 'leaving' | 'post', pairs, query,
-// keepalive}; post is Done's form (or a link's): form() its fields as the
-// page's hidden inputs hold them, with the text. A request whose signal
+// is: {kind: 'save' | 'hash' | 'leaving', pairs, query, keepalive}. A request whose signal
 // aborts (its time limit, a poll's question as a save is queued) fails as
 // fetch's does: not sent yet, it leaves the outbox and never reaches the
 // server; answered already, its answer is lost (release fails it).
-export function heldTransport(form) {
+export function heldTransport() {
   const outbox = [];
   const inbox = [];
   const hold = (req, signal) => {
@@ -178,7 +176,6 @@ export function heldTransport(form) {
       save: (pairs, { keepalive, signal } = {}) => hold({ kind: 'save', pairs: pairs.map(([k, v]) => [k, v == null ? '' : String(v)]), keepalive: !!keepalive }, signal),
       hash: (query, { signal } = {}) => hold({ kind: 'hash', query: { ...query } }, signal),
       leaving: () => hold({ kind: 'leaving', query: { leaving: '1' }, keepalive: true }),
-      post: (text, { signal } = {}) => hold({ kind: 'post', pairs: [...form(), ['content', text]] }, signal),
     },
   };
 }
@@ -188,10 +185,9 @@ export function heldTransport(form) {
 // applyMerged puts the text into the surface, as the page does; one put in
 // while a composition is open or the banner is up (but by Keep mine,
 // putting a left draft back: state.choosing) is noted in state.badTakes.
-// fields: the form's hidden inputs, as the module leaves them. Where the
-// page goes (reload, go, resubmit, submitChecked) is handed to away(what,
-// url), which the driver acts on.
-export function recordingUi(surface, log, fields, away) {
+// Where the page goes (reload, go) is handed to away(what), which the
+// driver acts on.
+export function recordingUi(surface, log, away) {
   const state = { dot: false, banner: false, notes: 0, applied: 0, badTakes: [], said: [], choosing: false, notSaved: null, shown: 0 };
   const ui = {
     dot(unsaved) { state.dot = unsaved; log.push({ ui: 'dot', unsaved }); },
@@ -206,13 +202,6 @@ export function recordingUi(surface, log, fields, away) {
       surface().applyText(text);
       log.push({ ui: 'applyMerged', text });
       return true;
-    },
-    fields(changed) {
-      log.push({ ui: 'fields', changed });
-      if ('hash' in changed) fields.set('file_hash', changed.hash);
-      if ('start' in changed) { fields.set('start_char', changed.start); fields.set('end_char', changed.end); }
-      if ('heading' in changed) fields.set('section_heading', changed.heading);
-      if ('leftBase' in changed) fields.delete('left_base');
     },
     conflict(info) {
       state.banner = true;
@@ -232,9 +221,7 @@ export function recordingUi(surface, log, fields, away) {
     saveFailedGone() { state.notSaved = null; log.push({ ui: 'saveFailedGone' }); },
     toMarkdown() { return true; },
     reload() { log.push({ ui: 'reload' }); away('reload'); },
-    go(url) { log.push({ ui: 'go', url: new URL(url).pathname }); away('go', url); },
-    resubmit() { log.push({ ui: 'resubmit' }); away('resubmit'); },
-    submitChecked() { log.push({ ui: 'submitChecked' }); away('submitChecked'); },
+    go(url) { log.push({ ui: 'go', url }); away('go'); },
   };
   return { ui, state };
 }
@@ -311,10 +298,6 @@ export function editPage(html) {
   // The HTML parser drops one line break right after <textarea>.
   const text = unescape(area[1]).replace(/^\n/, '');
   const hash = input('section-file-hash');
-  // The form's hidden inputs, by name, as Done's post sends them.
-  const form = new Map(['section-file-hash', 'left-draft-base', 'editor-new',
-                        'section-start-char', 'section-end-char', 'section-idx', 'section-heading']
-    .map(input).filter(Boolean));
   const action = html.match(/<form id="editor-form"[^>]*action="([^"]*)"/);
   const editPath = action ? unescape(action[1]) : null;
   // Changes left here in conflict (#left-draft): offered with the banner.
@@ -328,19 +311,19 @@ export function editPage(html) {
   const start = input('section-start-char');
   return {
     text,
-    form,
     left,
     page: {
-      hash: hash ? hash[1] : undefined,
       hasHashField: !!hash,
       isNew: !!input('editor-new'),
-      leftBase: input('left-draft-base'),
-      section: start
-        ? { start: start[1], end: input('section-end-char')[1], idx: input('section-idx')[1], heading: input('section-heading')[1] }
-        : null,
+      fields: {
+        hash: hash ? hash[1] : '',
+        leftBase: input('left-draft-base'),
+        section: start
+          ? { start: start[1], end: input('section-end-char')[1], idx: input('section-idx')[1], heading: input('section-heading')[1] }
+          : null,
+      },
       canSave: true,
       canPoll: true,
-      editPath,
       viewPath: editPath && editPath.replace(/^\/edit\//, '/page/'),
     },
   };

@@ -34,7 +34,8 @@
 // banner stands on a real clash with someone else's change (judged when
 // its save reached the server); note, a merged note shown while the field
 // lacks the merge's lines; take, a text put into a field under an open
-// composition or the banner; bound, an order past its time or requests.
+// composition or the banner; done, an editor goes to the page only on a
+// save answered done, whose text is in a version then; bound, an order past its time or requests.
 // An editor with the banner, or gone, is left to rules 1 and 5.
 //
 // Run: node tests/sim/driver.mjs '<JSON>', with
@@ -233,7 +234,7 @@ export class Sim {
     if (!loaded) throw new Error(`${ed.user}'s /edit/${this.slug}: ${res.status}`);
     // A section's editor with changes left here is sent to the whole
     // page's, which offers them.
-    if (ed.section && !loaded.page.section) {
+    if (ed.section && !loaded.page.fields.section) {
       this.trace.push({ who: ed.who, whole: true });
       ed.section = null;
     }
@@ -242,15 +243,15 @@ export class Sim {
     ed.gone = false;
     ed.refused = false;
     ed.unjust = null;
+    ed.answeredDone = false;
     ed.used = true;
     ed.clock?.drop();
     ed.clock = editorClock(this.clock);
-    ed.form = loaded.form;
-    ed.net = heldTransport(() => [...ed.form]);
+    ed.net = heldTransport();
     ed.hidden = false;
     ed.surface = fakeSurface(loaded.text, () => ed.sync.typed());
     const log = { push: e => this.trace.push({ who: ed.who, ...e }) };
-    const { ui, state } = recordingUi(() => ed.surface, log, ed.form, (what, url) => { ed.away = { what, url }; });
+    const { ui, state } = recordingUi(() => ed.surface, log, what => { ed.away = what; });
     ed.state = state;
     ed.away = null;
     ed.sync = this.editSync({ surface: () => ed.surface, clock: ed.clock, transport: ed.net.api, ui, page: loaded.page });
@@ -283,38 +284,28 @@ export class Sim {
     ed.net = { outbox: [], inbox: [], api: null };
   }
 
-  // Where the page went (the ui's reload, go, resubmit, submitChecked),
-  // acted on once the step's jobs ran.
+  // Where the page went (the ui's reload, go), acted on once the step's
+  // jobs ran.
   async goAway() {
     for (let more = true; more;) {
       more = false;
       for (const ed of this.editors) {
         if (!ed.away || ed.gone) continue;
-        const { what } = ed.away;
+        const what = ed.away;
         ed.away = null;
         more = true;
         if (what === 'reload') {
           // After Reload theirs: the page again, as it is now.
           this.depart(ed);
           await this.load(ed);
-        } else if (what === 'go') {
+        } else {
+          if (!ed.answeredDone) this.failures.push({ rule: 'done', who: ed.who, why: 'left with no save answered done' });
           this.stats.done++;
           this.depart(ed);
-        } else if (what === 'resubmit') {
-          this.doDone(ed);
-        } else {
-          // The form posted natively: the tab goes once it is answered.
-          ed.net.outbox.push({ kind: 'native', pairs: [...ed.form, ['content', ed.surface.text]] });
         }
         await quiet();
       }
     }
-  }
-
-  // Done through the submit listener: posted by the module, or natively
-  // without a hash.
-  doDone(ed) {
-    if (ed.sync.done() === null) ed.away = { what: 'submitChecked' };
   }
 
   // An editor by its letter; ghost: its gone tab's requests still on
@@ -330,20 +321,6 @@ export class Sim {
     if (++this.requests > ORDER_REQUESTS) throw new OrderBound(`more than ${ORDER_REQUESTS} requests`);
     const req = ed.net.outbox.shift();
     const user = this.users[ed.user];
-    if (req.kind === 'native') {
-      // The form posted natively: whatever comes back (the page, the
-      // editor at its conflict, an error page), the tab is on it.
-      let status = 0;
-      if (fault !== 'lose-request') {
-        const res = await user.request(`/edit/${this.slug}`, { method: 'POST', body: formOf(req.pairs), redirect: 'follow' });
-        status = res.status;
-        this.trace.push({ who: ed.who, deliver: 'native', status, at: new URL(res.url).pathname + new URL(res.url).search });
-        await this.noMarkers(ed, req);
-      }
-      this.count(`native ${status}${fault ? ` ${fault}` : ''}`);
-      this.depart(ed);
-      return;
-    }
     if (fault === 'lose-request') {
       this.count(`${req.kind} lost`);
       this.trace.push({ who: ed.who, deliver: req.kind, fault });
@@ -371,9 +348,6 @@ export class Sim {
       // What the save meets: the file as it is now (rule 5's theirs).
       theirs = await readFile(this.file(), 'utf8');
       res = await user.request(`/api/save/${this.slug}`, { method: 'POST', body: formOf(req.pairs), redirect: 'follow' });
-    } else if (req.kind === 'post') {
-      // Done's post (the form, the text read at its turn).
-      res = await user.request(`/edit/${this.slug}`, { method: 'POST', body: formOf(req.pairs), redirect: 'follow' });
     } else {
       res = await user.request(`/api/page-hash/${this.slug}?${new URLSearchParams(req.query)}`, { method: 'POST' });
     }
@@ -393,6 +367,7 @@ export class Sim {
     }
     if (req.kind === 'save') this.judge(ed, req, theirs, res.status, json);
     if (req.kind !== 'hash') await this.noMarkers(ed, req);
+    if (json?.done) await this.committed(ed);
     // Rule 1's place in the page's history: what Keep mine overwrote (the
     // page as it met the save, committed first), and the text Reload
     // theirs set aside.
@@ -404,13 +379,22 @@ export class Sim {
     this.count(`${req.kind} ${res.status}${fault ? ' answer lost' : ''}`);
     if (fault && req.kind === 'save' && res.status === 200) ed.lostSaved = true;
     const answer = json ? { ...json, editing: undefined }
-      : req.kind === 'post' ? new URL(res.url).pathname + new URL(res.url).search : `${res.type} (${res.body.length} bytes)`;
+      : `${res.type} (${res.body.length} bytes)`;
     this.trace.push({ who: ed.who, deliver: req.kind, sent: req.pairs || req.query, status: res.status, answer,
                       ...(fault ? { fault } : {}) });
     ed.net.inbox.push({ req, res, lost: fault === 'lose-answer' });
   }
 
   count(key) { this.stats.statuses[key] = (this.stats.statuses[key] || 0) + 1; }
+
+  // Rule done: a save answered as Done has the page's text in a version (no
+  // other request runs beside it).
+  async committed(ed) {
+    const git = args => promisify(execFile)('git', ['-C', join(this.cfg.wiki, 'main'), ...args]);
+    const { stdout } = await git(['show', `HEAD:${this.slug.replace(/^main\//, '')}.md`]);
+    const file = await readFile(this.file(), 'utf8');
+    if (stdout !== file) this.failures.push({ rule: 'done', who: ed.who, version: stdout, file });
+  }
 
   // Rule markers: the page's file never holds git's conflict markers, the
   // lines Merge by hand puts into the field: its auto-save waits while
@@ -479,6 +463,7 @@ export class Sim {
     // An answer lost (or the request aborted after the server took it):
     // a save the server wrote that the editor saw fail.
     if (lost && req.kind === 'save' && res.status === 200) ed.lostSaved = true;
+    ed.answeredDone = !lost && res.type.includes('json') && !!JSON.parse(res.body)?.done;
     if (lost) req.settle.reject(new TypeError('Failed to fetch'));
     else req.settle.resolve(heldResponse(res));
     await quiet();
@@ -588,7 +573,7 @@ export class Sim {
     this.trace.push({ step });
     const ed = step.who ? this.editor(step.who, step.ghost) : null;
     if (step.ghost && !ed) return;
-    // A key in a read-only field (the banner up, Done's post out) types
+    // A key in a read-only field (the banner up, Done's save out) types
     // nothing.
     const canType = ed && !ed.gone && !ed.ghost && !ed.hidden && ed.surface.focus && !ed.state.banner && !ed.surface.readOnly;
     const at = (lines, id) => {
@@ -640,10 +625,10 @@ export class Sim {
         ed.used = true;
         break;
       case 'done':
-        // Done (or Ctrl+S), under the banner too: past the submit
-        // listener's checks, with no markers left (else its confirm,
+        // Done (or Ctrl+S), under the banner or twice too: past the
+        // editor's checks, with no markers left (else its confirm,
         // answered Cancel here).
-        if (ed && !ed.gone && !ed.ghost && !ed.hidden && ed.surface.focus && !ed.sync.isLeaving() && !ed.sync.unresolved()) this.doDone(ed);
+        if (ed && !ed.gone && !ed.ghost && !ed.hidden && ed.surface.focus && !ed.sync.unresolved()) ed.sync.finish();
         break;
       case 'leave':
         // The tab closed or another page opened: pagehide, then gone.
@@ -773,11 +758,9 @@ export class Sim {
     }
     if (FAULTS.includes(op)) {
       // Half of them on a save where one waits: polls outnumber saves.
-      // While known, not on a gone tab's save; never on the form posted
-      // natively: the browser shows its error page then, whose Back may
-      // give the form back, which isn't modelled.
+      // While known, not on a gone tab's save.
       const ready = [...this.editors, ...this.ghosts].filter(e => e.net.outbox.length
-        && !(e.ghost && this.known.has(LEAVING_FAULT)) && e.net.outbox[0].kind !== 'native');
+        && !(e.ghost && this.known.has(LEAVING_FAULT)));
       const saves = ready.filter(e => e.net.outbox[0].kind === 'save');
       if (ready.length) return { op, ...at(c.pick(saves.length && c.chance(0.5) ? saves : ready)) };
       op = 'poll';

@@ -25,7 +25,7 @@ assistant-token bulk-assign-cancel bulk-assign-find bulk-list-back
 bulk-list-cancel bulk-list-create bulk-list-name bulk-list-private
 bulk-tag-cancel bulk-tag-input bulk-tag-ok commit-all-btn conflict-merge
 conflict-overwrite conflict-reload connection-change-dialog
-connection-change-label dmermaid editor-form
+connection-change-label dmermaid editor-done editor-form
 editor-new editor-note editor-preview editor-textarea
 editor-switch-item editing-note
 fmt-attach-input folder-move-dialog folder-move-path

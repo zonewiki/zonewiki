@@ -497,8 +497,8 @@ export const cases = [
     expect: { banners: 0 },
   },
   {
-    // Done refused as a conflict: the banner, from Done; Keep mine saves and
-    // posts the form natively.
+    // Done refused as a conflict: the banner, from Done; Keep mine saves,
+    // then Done goes on.
     name: 'done-refused-then-keep-mine',
     editors: 2,
     lines: 8,

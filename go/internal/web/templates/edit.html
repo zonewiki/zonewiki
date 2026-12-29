@@ -31,7 +31,7 @@
   <span id="save-dot" class="save-dot">●</span>
   <span id="merge-note" class="merge-note" role="status" hidden></span>
   <button type="button" class="btn mobile-only" id="mobile-preview-btn" aria-label="Preview">{{template "icon_eye"}}</button>
-  <button type="submit" form="editor-form" class="btn btn-primary btn-head" aria-label="Done">{{template "icon_check"}}<span class="btn-word">Done</span></button>
+  <button type="button" id="editor-done" class="btn btn-primary btn-head" aria-label="Done">{{template "icon_check"}}<span class="btn-word">Done</span></button>
   {{- /* The page's own ⋯ (page_menu, Editing): the switch between the
       editors, and Rename… and Delete… of a whole page. */}}
   {{template "menu_button"}}
@@ -79,7 +79,8 @@
   {{- /* Why the page isn't in the editor chosen, or that a choice wasn't kept (js/editor.js). */}}
   <p id="editor-note" class="editor-note" role="status" hidden></p>
   <div class="editor-body">
-  <form id="editor-form" method="post" action="{{url "edit" .Slug}}">
+  {{- /* Never posted: js/editor.js saves to /api/save; the action names the page. */}}
+  <form id="editor-form" action="{{url "edit" .Slug}}">
     {{- /* The file's hash, for conflict detection (whole page and section edits). */}}
     <input type="hidden" name="file_hash" id="section-file-hash" value="{{.FileHash}}">
     {{- /* A new page's editor: a save before its first one made the page is a conflict where someone else made it meanwhile. */}}

@@ -171,7 +171,7 @@ You see where the others are, here Ben:
 ### When changes clash
 
 If you both changed the same lines, a banner says "Ben changed the same lines while you were editing."
-The text can't be changed until you pick one of its buttons:
+The text can't be changed, and **Done** saves nothing, until you pick one of its buttons:
 
 - **Reload theirs** loads the page as it is now; your text is first saved into the page's history, so it isn't lost.
 - **Keep mine** saves your text over theirs; their version stays in the page's history.

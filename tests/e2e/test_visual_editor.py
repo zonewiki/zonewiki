@@ -584,8 +584,7 @@ def test_a_save_refused_for_no_text_says_so(page, wiki):
     wiki.write("main/odd", ODD)
     visual_editor_open(page, "main/odd", "markdown")
     said = "No text came with this save, so nothing was saved."
-    page.route("**/edit/main/odd", lambda r: r.fulfill(status=400, content_type="text/plain; charset=utf-8", body=said)
-               if r.request.method == "POST" else r.continue_())
+    page.route("**/api/save/main/odd", lambda r: r.fulfill(status=400, content_type="text/plain; charset=utf-8", body=said))
     page.get_by_role("button", name="Done").click()
     expect(page.locator("#save-failed")).to_contain_text(said)
 

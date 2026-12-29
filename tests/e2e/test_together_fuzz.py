@@ -621,7 +621,7 @@ class FuzzRun:
         """Done, then the editor opened again (Done that met a clash stays,
         its banner up)."""
         dirty, near = set(p.dirty), set(p.near)
-        p.page.evaluate("() => document.getElementById('editor-form').requestSubmit()")
+        p.page.evaluate("() => document.getElementById('editor-done').click()")
         end = time.monotonic() + FUZZ_QUIET_S
         while "/edit/" in p.page.url:
             for h in list(p.held):

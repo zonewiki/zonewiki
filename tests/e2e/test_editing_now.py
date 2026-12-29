@@ -4,6 +4,7 @@ page's view says "bob is editing now" while bob's draft is open in his
 editor."""
 
 import json
+import re
 import time
 
 import pytest
@@ -124,7 +125,7 @@ def test_a_pill_shows_the_line_the_other_editor_is_in(page, new_page, wiki, monk
     alice.set_viewport_size({"width": 1280, "height": 800})
 
     # carol reads the page alone: her question is refused, her view has no pill.
-    held = alice.locator("#section-file-hash").input_value()
+    held = re.search(r"hash=(\w+)", ask_now(alice).request.url).group(1)
     assert carol.request.post(f"/api/page-hash/main/garden?hash={held}&at=1").status == 403
     carol.goto("/page/main/garden")
     expect(carol.locator(".page-content")).to_contain_text("Lilies.")

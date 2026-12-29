@@ -462,7 +462,9 @@ func refuseUnnamedReplay(w http.ResponseWriter, r *http.Request) bool {
 // with section_heading is now, refused if that can't be told). A
 // save onto a file that changed since is merged when the editor takes a
 // merged answer (merge=1: it puts the merged text into its textarea) and
-// the lines don't clash; else 409.
+// the lines don't clash; else 409. With done=1 it is Done: the same checks
+// and the same write, committed, and the answer says done: true, which is
+// how the editor tells it from a draft's (writeSave).
 func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	s, ok := sv.readEditorSave(w, r)
 	if !ok {
@@ -471,8 +473,9 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 	if sv.replayTaken(ph, w, r, s) {
 		return
 	}
-	if r.PostFormValue("leaving") == "1" && r.PostFormValue("replay") != "1" {
-		// Whatever the save's outcome: the editor is gone. A replay comes
+	if (r.PostFormValue("leaving") == "1" || r.PostFormValue("done") == "1") && r.PostFormValue("replay") != "1" {
+		// Whatever the save's outcome: the editor is gone (back in it after
+		// Done's conflict, its next poll notes it again). A replay comes
 		// from an editor just opened, not leaving.
 		sv.wk.Pages.LeftEditing(sv.newReq(r), s.Slug)
 	}
@@ -498,13 +501,7 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 	if !ok {
 		return
 	}
-	var err error
-	if isForce || r.PostFormValue("overwrite") == "1" {
-		// Keep mine: whatever the page holds, but never what was never in git.
-		err = sv.wk.Pages.KeepMineOp(ph, userOf(r), s, t.content)
-	} else {
-		err = sv.wk.Pages.WriteDraft(ph, userOf(r), s, t.content, false)
-	}
+	done, err := sv.writeSave(ph, r, s, t.content, isForce)
 	if sv.wk.Pages.ChangedMeanwhile(err) {
 		sv.changedMeanwhile(w, s)
 		return
@@ -518,7 +515,24 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 	if r.PostFormValue("leaving") == "1" {
 		sv.noteTaken(ph, r, s)
 	}
-	writeJSON(w, http.StatusOK, t.answer(s, isForce))
+	answer := t.answer(s, isForce)
+	if done {
+		answer["done"] = true
+	}
+	writeJSON(w, http.StatusOK, answer)
+}
+
+// writeSave writes text, the save s past its checks: done, whether it was
+// Done's (done=1), written and committed. Never so for Keep mine (isForce,
+// overwrite=1) or a replay, which write a draft whatever else is asked.
+func (sv *Server) writeSave(ph shared.PagesHeld, r *http.Request, s *pages.EditorSave, text string, isForce bool) (done bool, err error) {
+	if isForce || r.PostFormValue("overwrite") == "1" {
+		// Keep mine: whatever the page holds, but never what was never in git.
+		return false, sv.wk.Pages.KeepMineOp(ph, userOf(r), s, text)
+	}
+	commit := r.PostFormValue("done") == "1" && r.PostFormValue("replay") != "1"
+	err = sv.wk.Pages.WriteDraft(ph, userOf(r), s, text, commit)
+	return commit && err == nil, err
 }
 
 // replayTaken: the browser's copy of a save on leaving, posted again by

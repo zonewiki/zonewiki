@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 from conftest import box_of, make_list, settle, wait_until
-from editor_driver import page_editor, task_comment
+from editor_driver import is_done, page_editor, task_comment
 from playwright.sync_api import expect
 from test_spaces import members_are, open_new
 
@@ -529,9 +529,9 @@ def test_done_for_another_user_says_why_once_and_keeps_the_text(alices, wiki, th
         signs_in(page, "bob")
     else:
         page.context.clear_cookies()
-    page.route("**/api/save/**", lambda r: r.abort())   # Done alone answers, not the auto-save
+    page.route("**/api/save/**", lambda r: r.continue_() if is_done(r.request) else r.abort())   # Done alone is answered, not the auto-save
     editor.type("Hers ")
-    with page.expect_response(lambda r: r.request.method == "POST" and "/edit/" in r.url) as done:
+    with page.expect_response(lambda r: is_done(r.request)) as done:
         page.get_by_role("button", name="Done", exact=True).click()
     assert done.value.status == (403 if then == "bob" else 401)
     why = "you’re no longer signed in as alice in this browser." if then == "bob" else "you’re no longer signed in. Log in again in another tab"

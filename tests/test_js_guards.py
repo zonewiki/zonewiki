@@ -488,7 +488,7 @@ WRITERS = r"\b(?:sendWrite|sendJson|putTask)\b"
 WRITES_WITHOUT_A_ROW = {
     "what the others are made of": [("js/util.js", "path"), ("js/util.js", "/api/tasks/*")],
     "the page editor's: editsim runs them under random faults": [
-        ("js/editor.js", "autoSaveUrl"), ("js/editor.js", "editorForm.action"), ("js/editor.js", "/api/editor-choice"),
+        ("js/editor.js", "autoSaveUrl"), ("js/editor.js", "/api/editor-choice"),
         ("js/editor.js", "/api/preview"), ("js/editorcalls.js", "url"), ("js/editorcalls.js", "*"),
         ("js/editorcalls.js", "*"), ("js/editcopy.js", "/api/save/*")],
     "a preview, which saves nothing": [

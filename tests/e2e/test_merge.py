@@ -920,7 +920,6 @@ def test_a_left_draft_merged_by_hand_goes_at_its_save(clash, wiki):
     saved(alice)
     assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Bob and Alice.")
     assert not kept.exists()
-    expect(alice.locator("#left-draft-base")).to_have_count(0)
 
 
 @pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)

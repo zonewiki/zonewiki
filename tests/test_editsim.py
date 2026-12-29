@@ -16,7 +16,8 @@ exactly the page's file, nothing left pending; rule 1, every token typed
 is in the page, in its typist's field that says it isn't saved, in the
 version Reload theirs set aside or the page Keep mine overwrote (each
 found in git's log), or in a left draft; markers, the page's file never
-holds git's conflict markers (Merge by hand's, before Done); rule 5,
+holds git's conflict markers (Merge by hand's, before Done); done, an
+editor leaves only on a save answered done, its text in a version; rule 5,
 every banner stands on a base line both sides changed, one of them
 someone else (judged as the save reached the server); and no merged
 note over a field that lacks the merge; nothing put into a field under
@@ -112,6 +113,9 @@ EDITSIM_PLANTS = {
     "takes-under-the-banner": ([("const taking = !sectionConflict && !handMerge;", "const taking = !handMerge;"),
                                 ("if (sectionConflict || handMerge ||", "if (handMerge ||")], "take",
                                "nothing-is-taken-under-a-left-drafts-banner"),
+    # A draft's answer taken for Done's: the editor goes, nothing committed.
+    "draft-taken-for-done": ([("body => isSaved(body) && body.done === true", "isSaved"), ("['done', '1']", "['done', '0']")], "done",
+                             "done-refused-then-keep-mine"),
     # Merge by hand's markers saved: the auto-save doesn't wait for them.
     "mergehand-saves-markers": ([("if (sectionConflict || formSubmitting || unresolved()) return;",
                                   "if (sectionConflict || formSubmitting) return;")], "markers"),
