@@ -395,7 +395,7 @@ The formatting bar's Task list shows **List settings**, the dialog a list's ⋯ 
   The page shows these comments as small date chips (`taskDates` in `go/internal/render/markdown.go`);
   a chip names who ticked the box (`2026-12-18 · anna`, `.task-date-by`) unless that is the reader, so on a page only you tick nothing changes, and on a shared one you see who ticked what.
   The name is the page's text like the date, as anyone who edits the page can write it; who really changed the page is its history's.
-- In the editor, clicking a checkbox in the live preview edits the textarea via `execCommand('insertText')` (undoable, triggers preview/auto-save), and records when as the page view does (the same stamp, taken out when unticked).
+- In the editor, clicking a checkbox in the live preview edits the textarea via `execCommand('insertText')` (undoable, triggers preview/auto-save), and records when as the page view does (the same stamp, taken out when unticked); so does `Ctrl+Shift+X` in the markdown, for the item on the caret's line.
 - In the visual editor, ticking an item puts the stamp's chip into its first line in the same step (`js/visual/ticks.js`, `toggleCheckboxText`'s rule), and unticking takes it out; the stamp is the tick's time and name however often the text is written after, and an undo takes the tick and its stamp back together.
   Its chip reads `✓ 2026-12-18`, with `· anna` after it when someone else ticked (`js/visual/nodes.js`).
 
@@ -1431,6 +1431,6 @@ So a `- [ ]` line the page shows no box for (in an HTML comment, raw HTML, inden
 **The editor's preview, and a task's description preview, tick the box the server rendered too.**
 With what it renders the server says where each box's mark is in the text it was sent (`render.TaskMarkOffsets`, from the same parse, counted in the browser's characters, UTF-16 code units): `/api/preview` in the header `Zone-Task-Marks` (`12,57`), `/api/render-notes` as `marks`, one list a note.
 The keys of a task's notes' boxes come beside them, as `keys`.
-A click on the Nth box of the preview ticks the textarea at the Nth mark (`tickPreviewBox` in `js/editor.js`, then `toggleCheckboxInTextarea` in `js/surface-markdown.js`, the surface's `toggleCheckboxAt`; for the description `toggleCheckboxText` in `js/mdtext.js`, whose preview is of the trimmed text).
+A click on the Nth box of the preview ticks the textarea at the Nth mark (`tickPreviewBox` in `js/editor.js`, then `toggleCheckboxInTextarea` in `js/mdedit.js`, the surface's `toggleCheckboxAt`; for the description `toggleCheckboxText` in `js/mdtext.js`, whose preview is of the trimmed text).
 When the text has changed since the preview was made (typed in the moment before), the click changes nothing and the box goes back: the preview that follows the text has its own marks.
 The browser counts boxes itself only for a card's count of subtasks (`taskCheckboxOffsets` in `js/mdtext.js`, by lines: fenced code, display math and a leading frontmatter block skipped, but not a comment, raw HTML, indented code or a fence in a quote), which ticks nothing.

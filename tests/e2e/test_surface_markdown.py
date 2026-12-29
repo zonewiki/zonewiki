@@ -129,6 +129,26 @@ def test_toggle_checkbox_at_is_undoable_and_keeps_caret_and_scroll(page, wiki):
     expect(field).to_have_value(text)
 
 
+def test_the_tick_key_records_and_takes_back_as_a_click_does(page, wiki):
+    text = "- [ ] a\n> 1) [x] b <!--d:2026-12-01T10:00:00-->\nno box"
+    field = surface_md_make(page, wiki, text)
+    _, second, third = text.split("\n")
+    surface_md(page, "(s.focus(), s.placeCaret(1))")
+    page.keyboard.press("Control+Shift+X")
+    ticked = "^- \\[x\\] a" + STAMP + "\n"
+    expect(field).to_have_value(re.compile(ticked + re.escape(f"{second}\n{third}") + "$"))
+    assert surface_md(page, "s.caretOffset()") == 1
+    surface_md(page, "s.placeCaret(s.getText().indexOf('b <'))")
+    page.keyboard.press("Control+Shift+X")
+    expect(field).to_have_value(re.compile(ticked + re.escape(f"> 1) [ ] b\n{third}") + "$"))
+    surface_md(page, "s.placeCaret(s.getText().length)")    # a line without a box: nothing
+    page.keyboard.press("Control+Shift+X")
+    assert surface_md_inputs(page) == 2
+    page.keyboard.press("Control+z")
+    page.keyboard.press("Control+z")
+    expect(field).to_have_value(text)
+
+
 def test_toggle_checkbox_at_doesnt_scroll_the_page_to_the_field(page, wiki):
     text = "- [ ] a"
     field = surface_md_make(page, wiki, text)

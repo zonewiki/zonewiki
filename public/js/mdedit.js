@@ -1,9 +1,34 @@
 import { composing, continueList, localDate, pasteUrlAsLink } from './util.js';
 import { linkAutocomplete } from './completion.js';
+import { taskCheckboxOffsets, toggleCheckboxText } from './mdtext.js';
 import { showNotice } from './taskutil.js';
 import { uploadFile, uploadMarkdown } from './uploads.js';
 import { escapeLabel } from './textescape.js';
 import { scrollHint } from './scrollhint.js';
+
+// Ctrl+Shift+X, or a click on a checkbox of the preview, ticks an item in the
+// textarea, at its mark (`at`; the preview's as the server said), and
+// records when as the page view does (toggleCheckboxText: a `<!--d:…-->`
+// stamp ticked, taken out unticked). Through execCommand over the line's
+// rest from the mark, so it lands on the undo stack and fires `input`
+// (preview, unsaved dot, auto-save) like any other edit. Answers how much
+// longer the text got (a later mark moves by it).
+export function toggleCheckboxInTextarea(textarea, at) {
+  const old = textarea.value;
+  if (at === undefined || !' xX'.includes(old[at] || '!')) return 0;
+  const text = toggleCheckboxText(old, at);
+  const end = old.indexOf('\n', at) < 0 ? old.length : old.indexOf('\n', at);
+  const delta = text.length - old.length;
+  const { selectionStart, selectionEnd, scrollTop } = textarea;
+  const shift = pos => (pos <= at ? pos : pos >= end ? pos + delta : Math.min(pos, end + delta));
+  textarea.focus({ preventScroll: true });
+  textarea.setSelectionRange(at, end);
+  document.execCommand('insertText', false, text.slice(at, end + delta));
+  if (textarea.value !== text) textarea.value = text;
+  textarea.setSelectionRange(shift(selectionStart), shift(selectionEnd));
+  textarea.scrollTop = scrollTop;
+  return delta;
+}
 
 // ── Markdown textarea ─────────────────────────────────────────────────────────
 // What makes a textarea Zonewiki's markdown editor, shared by the page editor
@@ -64,16 +89,9 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     if (e.code === 'KeyX' && e.ctrlKey && e.shiftKey) {
       e.preventDefault();
       const pos = textarea.selectionStart;
-      const val = textarea.value;
-      const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
-      const lineEnd = val.indexOf('\n', pos);
-      const line = val.slice(lineStart, lineEnd === -1 ? undefined : lineEnd);
-      const toggled = line.replace(/^(\s*(?:[-*+]|\d+\.)\s+)\[([xX ])\]/, (_, pre, mark) => pre + (mark === ' ' ? '[x]' : '[ ]'));
-      if (toggled !== line) {
-        textarea.setSelectionRange(lineStart, lineEnd === -1 ? val.length : lineEnd);
-        document.execCommand('insertText', false, toggled);
-        textarea.setSelectionRange(pos, pos);
-      }
+      const lineStart = textarea.value.lastIndexOf('\n', pos - 1) + 1;
+      const lineEnd = `${textarea.value}\n`.indexOf('\n', pos);
+      toggleCheckboxInTextarea(textarea, taskCheckboxOffsets(textarea.value, !task).find(at => at >= lineStart && at < lineEnd));
       return;
     }
 

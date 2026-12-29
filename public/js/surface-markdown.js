@@ -1,7 +1,6 @@
-import { markdownEditor } from './mdedit.js';
+import { markdownEditor, toggleCheckboxInTextarea } from './mdedit.js';
 import { textCoords } from './completion.js';
 import { taskListDialog } from './tasklist.js';
-import { toggleCheckboxText } from './mdtext.js';
 import { changedLineRuns, lineStarts, offsetMap, placesDown } from './linediff.js';
 import { undoHistory } from './undohistory.js';
 import { layPills } from './placepills.js';
@@ -486,30 +485,6 @@ function keepOnScreen(ta, at, was, scroller = window) {
   if (Math.abs(moved) < 1) return;
   if (ta.scrollHeight - ta.clientHeight > 1) ta.scrollTop += moved;
   else scroller.scrollBy(0, moved);
-}
-
-// A click on a checkbox of the preview ticks its item in the textarea, at
-// the mark the server said it is at (`at`: the preview's marks), and
-// records when as the page view does (toggleCheckboxText: a `<!--d:…-->`
-// stamp ticked, taken out unticked). Through execCommand over the line's
-// rest from the mark, so it lands on the undo stack and fires `input`
-// (preview, unsaved dot, auto-save) like any other edit. Answers how much
-// longer the text got (a later mark moves by it).
-export function toggleCheckboxInTextarea(textarea, at) {
-  const old = textarea.value;
-  if (at === undefined || !' xX'.includes(old[at] || '!')) return 0;
-  const text = toggleCheckboxText(old, at);
-  const end = old.indexOf('\n', at) < 0 ? old.length : old.indexOf('\n', at);
-  const delta = text.length - old.length;
-  const { selectionStart, selectionEnd, scrollTop } = textarea;
-  const shift = pos => (pos <= at ? pos : pos >= end ? pos + delta : Math.min(pos, end + delta));
-  textarea.focus({ preventScroll: true });
-  textarea.setSelectionRange(at, end);
-  document.execCommand('insertText', false, text.slice(at, end + delta));
-  if (textarea.value !== text) textarea.value = text;
-  textarea.setSelectionRange(shift(selectionStart), shift(selectionEnd));
-  textarea.scrollTop = scrollTop;
-  return delta;
 }
 
 // The inside of the [[wikilink]] around the cursor, or null.
