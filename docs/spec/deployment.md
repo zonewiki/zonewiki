@@ -1363,7 +1363,7 @@ Where the background's sync fails, no save fails and nothing is tried again at o
 The server turns this on as it starts (`KeepNotesSynced`); a command leaves its last closing line to the system.
 The `parent` wins over `head`, which a person's commit or change of branch beside the save can make stale.
 A save that fails, or panics, before its commit is made has its line cut out again, synced, so a text whose writer was told that it isn't saved is never in the note; a cut that fails is said beside the save's error.
-A save refused though its commit was made, as a file was changed by hand while git read it (`errMadeWithout`; How a page write is made in `docs/spec/rendering.md`), keeps its line, closed with that commit: a power cut that takes the commit goes back to the one it was made on.
+A save refused though its commit was made, as a file was changed by hand while git read it (`errMadeWithout`; How a page write is made in `docs/spec/rendering.md`), keeps its line, closed with that commit (with none where git can't name it): a power cut that takes the commit goes back to the one it was made on.
 Its files that still lie as it put them are then committed again, as they were in that commit; the one changed by hand isn't as noted, and stays as it is, uncommitted.
 Over 256 KB the note is synced and renamed to `zonewiki-saved.old` before a line is added, but not over an `.old` last written less than ten minutes ago: the note grows till then.
 There is none with `ZONE_SYNC=off`, without a history, or where `.git` is a file naming the repository elsewhere; an export leaves it out.

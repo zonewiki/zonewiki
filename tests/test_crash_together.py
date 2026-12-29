@@ -229,10 +229,11 @@ def test_a_save_whose_page_a_person_edits_as_git_commits_it_may_be_refused():
     # A line speaks of one request.
     two = [acts[0], text("carol", "c"), acts[1]]
     assert wrong(two, statuses=(500, 500)).count("was answered 500") == 1 and not wrong(two, statuses=(500, 500), logged=MADE_WITHOUT * 2)
-    # One about more than its page may have left some of it.
+    # One about more than its page may have left some of it, as a move or a Commit all.
     more = text("bob", "b")
     more.about = more.changes = {P, Q}
     assert found in wrong([more, acts[1]])
+    assert found in wrong([text("bob", "b", how=COMMIT), acts[1]])
 
 
 def test_what_was_only_written_must_hold():

@@ -247,7 +247,7 @@ def edited_beside(acts: list[Act], boxes: list[dict], logged: str) -> set[int]:
     lines, out = logged.splitlines(), set()
     for n, (act, box) in enumerate(zip(acts, boxes)):
         about = [thing for thing in act.about if thing[0] != "space"]
-        if (getattr(box.get("got"), "status_code", 0) != 500 or act.how != VERSION or act.name.startswith("move ") or len(about) != 1
+        if (getattr(box.get("got"), "status_code", 0) != 500 or act.how != VERSION or len(about) != 1
                 or about[0][0] != "page" or box["got"].get_data(as_text=True).strip() != NOT_WHOLE):
             continue
         if not any(other.how in (SAFE, PLACE, REMOVED) and about[0] in other.changes and its["begun"] < box["ended"]
