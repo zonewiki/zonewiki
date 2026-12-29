@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -19,7 +20,7 @@ import (
 func notesFrom6b2c(f place.From, texts ...string) []noteText {
 	out := make([]noteText, len(texts))
 	for i, text := range texts {
-		out[i] = noteText{text, f}
+		out[i] = noteText{Text: text, From: f}
 	}
 	return out
 }
@@ -46,8 +47,8 @@ func TestNotes6b2cResolveFromTheirFrom(t *testing.T) {
 	sv, rq := web(wk), &shared.Req{User: access.AsUser("alice")}
 	dev := place.FromOwner(taskmodel.SpaceOwner("dev"))
 	got := sv.renderNotes(rq, []noteText{
-		{"[[x]] [[/main/w]] [up](../main/y) [in](z) <a href=\"../main/v\">v</a>", dev},
-		{"[[x]] [l](y)", place.FromNowhere()},
+		{"[[x]] [[/main/w]] [up](../main/y) [in](z) <a href=\"../main/v\">v</a>", dev, ""},
+		{"[[x]] [l](y)", place.FromNowhere(), ""},
 	}, true)
 	for _, want := range []string{`href="/page/dev/x`, `href="/page/main/w`, `href="z"`, " up ", ">v</a>"} {
 		if !strings.Contains(got[0], want) {
@@ -66,20 +67,20 @@ func TestNotes6b2cResolveFromTheirFrom(t *testing.T) {
 
 // A note or comment is from its task's owner's space, in the tasks'
 // order (taskTexts), and one of an API text's task where there is one,
-// else from no space (notesOf).
+// else from no space (notesOf); with it what names calls the task.
 func TestNotes6b2cFromTheirTask(t *testing.T) {
 	t.Parallel()
-	dev, mine := &access.Task{Owner: taskmodel.SpaceOwner("dev"), Description: "d", Comments: []taskmodel.Comment{{Text: "c1"}, {Text: "c2"}}},
-		&access.Task{Owner: taskmodel.UserOwner("alice"), Comments: []taskmodel.Comment{{Text: "c3"}}}
+	dev, mine := &access.Task{ID: "t1", Owner: taskmodel.SpaceOwner("dev"), Description: "d", Comments: []taskmodel.Comment{{Text: "c1"}, {Text: "c2"}}},
+		&access.Task{ID: "t2", Owner: taskmodel.UserOwner("alice"), Comments: []taskmodel.Comment{{Text: "c3"}}}
 	devFrom, mineFrom := place.FromOwner(dev.Owner), place.FromOwner(mine.Owner)
 	tasks := []*access.Task{dev, mine}
-	if got, want := taskTexts(tasks, false), []noteText{{"d", devFrom}}; !slices.Equal(got, want) {
+	if got, want := taskTexts(wiki.TaskNames{}, tasks, false), []noteText{{"d", devFrom, "t1"}}; !slices.Equal(got, want) {
 		t.Errorf("notes: %v; want %v", got, want)
 	}
-	if got, want := taskTexts(tasks, true), []noteText{{"c1", devFrom}, {"c2", devFrom}, {"c3", mineFrom}}; !slices.Equal(got, want) {
+	if got, want := taskTexts(wiki.TaskNames{}, tasks, true), []noteText{{"c1", devFrom, "t1"}, {"c2", devFrom, "t1"}, {"c3", mineFrom, "t2"}}; !slices.Equal(got, want) {
 		t.Errorf("comments: %v; want %v", got, want)
 	}
-	if got, want := notesOf([]string{"a", "b"}, []*access.Task{nil, dev}, nil), []noteText{{"a", place.FromNowhere()}, {"b", devFrom}}; !slices.Equal(got, want) {
+	if got, want := notesOf(wiki.TaskNames{}, []string{"a", "b"}, []*access.Task{nil, dev}, nil), []noteText{{"a", place.FromNowhere(), ""}, {"b", devFrom, "t1"}}; !slices.Equal(got, want) {
 		t.Errorf("notesOf: %v; want %v", got, want)
 	}
 }

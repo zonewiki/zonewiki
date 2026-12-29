@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/search"
@@ -45,7 +46,8 @@ func shortName(names wiki.TaskNames, t *access.Task) string {
 // mcpTaskText: one task for user's LLM: title, a line of facts (what it
 // is, who it is of, what is planned, list: of lists, the lists user
 // sees, TaskLists, read once for all the tasks of an answer), its link in
-// the tasks, its notes and comments.
+// the tasks, for one called by its copy's name where its files are (the links
+// in its texts, by the id alone, may open the other's), its notes and comments.
 func (tl *Tools) mcpTaskText(names wiki.TaskNames, t *access.Task, base string, user asker.Asker, lists map[string]wiki.ListInfo) string {
 	facts := slices.Concat(taskStateFacts(t), tl.taskPeopleFacts(t, user), taskPlanFacts(t))
 	list := tasksyntax.TaskListRef(t, lists)
@@ -54,6 +56,9 @@ func (tl *Tools) mcpTaskText(names wiki.TaskNames, t *access.Task, base string, 
 	}
 	text := "Task: " + t.Title + "\n" + strings.Join(facts, " · ") +
 		"\nid: " + shortName(names, t) + "\nurl: " + base + tl.wk.Tasks.TaskLinkNamed(names, t, list)
+	if at := pagefiles.UploadAddressURL(place.PlaceOfTask(t.ID, t.Owner), ""); at != "" && names.Of(t) != t.ID {
+		text += "\nfiles: " + base + at + "NAME (this task's; a link in its text may open the file of another task of this id)"
+	}
 	if notes := strings.TrimSpace(t.Description); notes != "" {
 		text += "\n\n" + notes
 	}
@@ -520,13 +525,7 @@ var (
 // /tasks?task=… link; of the tasks user sees.
 func (tl *Tools) findTask(raw string, user asker.Asker) (*access.Task, error) {
 	raw = strings.ToLower(strings.TrimSpace(raw))
-	ref := raw
-	if m := taskLinkRE.FindStringSubmatch(raw); m != nil {
-		ref = m[1]
-		if plain, err := url.QueryUnescape(ref); err == nil {
-			ref = plain
-		}
-	}
+	ref := taskRefIn(raw)
 	if !TaskIDRE.MatchString(place.ParseTaskRef(ref).ID) {
 		return nil, ToolErr(strconv.Quote(raw) + " is not a task id; search_tasks shows each task's id")
 	}
@@ -538,6 +537,19 @@ func (tl *Tools) findTask(raw string, user asker.Asker) (*access.Task, error) {
 		return nil, ToolErr("Several tasks have ids starting with " + strconv.Quote(ref) + "; give more of the id")
 	}
 	return found[0], nil
+}
+
+// taskRefIn: the reference in raw (lower case) as place.ParseTaskRef reads it:
+// a [[task:…]] reference's or a /tasks?task=… link's, or raw itself.
+func taskRefIn(raw string) string {
+	m := taskLinkRE.FindStringSubmatch(raw)
+	if m == nil {
+		return raw
+	}
+	if plain, err := url.QueryUnescape(m[1]); err == nil {
+		return plain
+	}
+	return m[1]
 }
 
 // dateArg: a date argument, YYYY-MM-DD or a word quick-add knows

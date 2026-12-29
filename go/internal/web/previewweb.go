@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/tasksyntax"
+	"zonewiki/internal/wiki"
 )
 
 // apiPagePreview: a page for the search modal's preview pane, {title, html}:
@@ -130,7 +131,7 @@ func (sv *Server) apiRenderNotes(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		out[key] = sv.renderNotes(rq, notesOf(texts, tasks, lists), key == "comments")
+		out[key] = sv.renderNotes(rq, notesOf(sv.wk.Tasks.TaskNames(rq.Who()), texts, tasks, lists), key == "comments")
 		if key == "notes" {
 			// Where each one's boxes are in its text: the dialog ticks there.
 			marks := make([][]int, len(texts))
@@ -154,7 +155,8 @@ func noteKeys(texts []string) [][]string {
 }
 
 // noteTasks: the task of each of n texts that ids names (a JSON list of
-// n task ids, or null or nothing: none), the one with exactly that id
+// n task ids, or null or nothing: none), the one with exactly that id, or
+// the copy it names (<id>@<space>),
 // among the tasks the user sees (TasksByID: no prefix match, no
 // recurring task's successor); nil for "" and an id of no such task.
 // False where ids is not such a list.
@@ -206,11 +208,14 @@ func (sv *Server) noteLists(rq *shared.Req, tasks []*access.Task, refs json.RawM
 // notesOf: texts as renderNotes takes them, each from the From its list
 // gives (lists, noteLists; nil or none: not given), else from the owner's
 // space of its task (place.FromOwner), from no space
-// where it has none (nil).
-func notesOf(texts []string, tasks []*access.Task, lists []*place.From) []noteText {
+// where it has none (nil); the task by its name of names, whatever its list.
+func notesOf(names wiki.TaskNames, texts []string, tasks []*access.Task, lists []*place.From) []noteText {
 	out := make([]noteText, len(texts))
 	for i, text := range texts {
-		out[i] = noteText{text, place.FromNowhere()}
+		out[i] = noteText{Text: text, From: place.FromNowhere()}
+		if tasks[i] != nil {
+			out[i].Task = names.Of(tasks[i])
+		}
 		switch {
 		case i < len(lists) && lists[i] != nil:
 			out[i].From = *lists[i]

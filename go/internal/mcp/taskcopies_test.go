@@ -1,20 +1,42 @@
 package mcp
 
 import (
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/place"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki/wikitest"
 )
 
 // The tools show who sees a task's id in two spaces each copy's space with it,
 // and take that name, its link too, for that copy; the other stays as it was. A
-// page read lists each of the two that link to it by that name.
+// page read lists each of the two that link to it by that name. A file for one
+// goes to that one, by the id alone to none, a ticket to the one it was given
+// for; the tools say where the files of each are, of a task there once nothing.
 func TestTheToolsTakeTheCopyTheyName(t *testing.T) {
 	wk, tl, task := underLockTask(t, `{"title": "Report", "tags": ["here"]}`)
 	alice, short := access.AsUser("alice"), shortID(task.ID)
+	upload := func(page string, content ...string) (string, error) {
+		return writeHeld(tl, (*Tools).uploadFileTool, storeReadsArgs(append([]string{"filename", "a.txt", "page", page}, content...)...), "", alice)
+	}
+	ticketFor := func(page string) string {
+		clear(wk.Shared.UploadTickets.ByHash)
+		_, err := upload(page)
+		for _, given := range wk.Shared.UploadTickets.ByHash {
+			return given.Task
+		}
+		return fmt.Sprint(err)
+	}
+	if got := ticketFor(short); got != task.ID+"@~/alice/home" {
+		t.Errorf("a ticket for the only task of the id is for %q", got)
+	}
+	if once, err := tl.searchTasks(underLockObj(t, `{}`), "", alice); err != nil || strings.Contains(once, "files:") {
+		t.Errorf("search_tasks before there are two: %v\n%s", err, once)
+	}
 	copied := `[{"id":"` + task.ID + `","title":"Copy","created_by":"alice","created_at":"2026-01-01T00:00:00Z"}]`
 	wikitest.ByHand(t, wk, "main/_tasks/tasks.json", &copied)
 	shown, err := tl.searchTasks(underLockObj(t, `{}`), "", alice)
@@ -53,9 +75,33 @@ func TestTheToolsTakeTheCopyTheyName(t *testing.T) {
 			t.Errorf("read_page's linked tasks: %s", linked)
 		}
 	}
-	for _, page := range []string{short + "@~/alice/home", task.ID + "@~/alice/home"} {
-		if id, _, err := tl.uploadTaskRef(alice, page); err == nil || !strings.Contains(err.Error(), "nothing was uploaded") {
-			t.Errorf("a file for %s goes to %q, %v", page, id, err)
+	has := func(owner access.Owner) bool {
+		_, err := wk.Shared.StatUpload(place.PlaceOfTask(task.ID, owner), "a.txt")
+		return err == nil
+	}
+	for _, page := range []string{short, task.ID, "/tasks?task=" + task.ID + "&q=a%20b"} {
+		if _, err := upload(page, "text", "x"); err == nil || !strings.Contains(err.Error(), task.ID+"@main") || !strings.Contains(err.Error(), task.ID+"@~/alice/home") {
+			t.Errorf("a file for %s, which is two: %v", page, err)
+		}
+	}
+	if has(taskmodel.SharedOwner()) || has(taskmodel.UserOwner("alice")) {
+		t.Error("a file for one of two went to one")
+	}
+	for _, space := range []string{"~/alice/home", "main"} {
+		owner := map[string]access.Owner{"~/alice/home": taskmodel.UserOwner("alice"), "main": taskmodel.SharedOwner()}[space]
+		if !strings.Contains(shown, "\nfiles: /uploads/_tasks/"+strings.ReplaceAll(task.ID+"@"+space, "@", "%40")+"/NAME") {
+			t.Errorf("search_tasks doesn't say where the files of %s's are:\n%s", space, shown)
+		}
+		for _, page := range []string{short + "@" + space, task.ID + "@" + space, "/tasks?task=" + url.QueryEscape(task.ID+"@"+space) + "&view=open"} {
+			if got := ticketFor(page); got != task.ID+"@"+space {
+				t.Errorf("a ticket for %s is for %q", page, got)
+			}
+		}
+		if _, err := upload(short+"@"+space, "text", "x"); err != nil || !has(owner) {
+			t.Errorf("a file for %s's: %v, there %v", space, err, has(owner))
+		}
+		if space == "~/alice/home" && has(taskmodel.SharedOwner()) {
+			t.Error("a file for the one went to the other too")
 		}
 	}
 	for _, id := range []string{short + "@nowhere", "ffffffff"} {
@@ -109,7 +155,7 @@ func TestTheToolsGoOnBesideAnUnreadArchive(t *testing.T) {
 			t.Errorf("%s: %v\n%s", what, err, said)
 		}
 	}
-	if id, isTask, err := tl.uploadTaskRef(alice, name); err != nil || !isTask || id != task.ID {
+	if id, isTask, err := tl.uploadTaskRef(alice, name); err != nil || !isTask || id != task.ID+"@~/alice/home" {
 		t.Errorf("a file for %s goes to %q: %v", name, id, err)
 	}
 }

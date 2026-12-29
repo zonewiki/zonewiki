@@ -129,7 +129,7 @@ func TestATasksListIsNamedWhileSharing(t *testing.T) {
 				t.Fatal(err)
 			}
 			for view, got := range map[string]string{
-				"chip":         sv.renderNotes(rq, []noteText{{"See [[task:" + task.ID + "]]", place.FromNowhere()}}, false)[0],
+				"chip":         sv.renderNotes(rq, []noteText{{"See [[task:" + task.ID + "]]", place.FromNowhere(), ""}}, false)[0],
 				"linked tasks": sv.linkSections(rq, nil, links)[0].Links[0].Href,
 				"section":      sv.sectionTaskChips(rq, links)["plan"],
 				"search":       string(found),

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,8 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/modetest"
+	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
@@ -316,6 +319,67 @@ func TestEachReaderGetsTheFileOfTheTaskTheySee(t *testing.T) {
 		}
 		if w := get("bob", at, http.Header{"If-None-Match": {tag}}); w.Code != http.StatusNotModified {
 			t.Errorf("%s: bob, who has this very file: %d", at, w.Code)
+		}
+	}
+}
+
+// The notes of a task its reader calls by its copy's name show that copy's
+// files: an address by the id alone, in markdown as in raw HTML, names the copy
+// there, where it has the file. Any other target stays as it was written, and
+// so does every one in the texts of a task called by its id.
+func TestACopysNotesShowItsOwnFiles(t *testing.T) {
+	t.Parallel()
+	wk := taskCopies(t)
+	for space, names := range map[string][]string{"garden": {"scan.png"}, "~/alice/home": {"scan.png", "home.png"}} {
+		for _, name := range names {
+			suiteByHand(t, wk, filepath.Join(filepath.Dir(wk.Access.TaskFiles.OpenPath(taskCopyOwners[space])), "files", taskCopyID, "_assets", name), "png")
+		}
+	}
+	const older, byID = "/_tasks/files/" + taskCopyID + "/_assets/", "/uploads/_tasks/" + taskCopyID
+	render := func(id, text string) string {
+		t.Helper()
+		body, err := json.Marshal(map[string][]string{"notes": {text}, "note_tasks": {id}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w := httptest.NewRecorder()
+		web(wk).apiRenderNotes(w, withUser(httptest.NewRequest("POST", "http://wiki.example/api/render-notes", strings.NewReader(string(body))), "alice"))
+		var got struct{ Notes []string }
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || len(got.Notes) != 1 {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		return got.Notes[0]
+	}
+	for _, c := range []struct{ space, target, want string }{ // want "": as written
+		{"garden", older + "scan.png", byID + "%40garden/scan.png"},
+		{"~/alice/home", older + "scan.png?v=1#top", byID + "%40~/alice/home/scan.png?v=1#top"},
+		{"~/alice/home", byID + "/home.png", byID + "%40~/alice/home/home.png"},
+		{"garden", "http://wiki.example" + older + "scan.png", byID + "%40garden/scan.png"},
+		{"garden", older + "home.png", ""},
+		{"garden", older + "none.png", ""},
+		{"garden", "https://other.example" + older + "scan.png", ""},
+		{"garden", "/_tasks/files/0a1b2c3d-0000-4000-8000-0000000000f2/_assets/scan.png", ""},
+		{"garden", byID + "@~/alice/home/scan.png", ""},
+		{"garden", "/_assets/scan.png", ""},
+	} {
+		want := cmp.Or(c.want, c.target)
+		if got := render(taskCopyID+"@"+c.space, "[l]("+c.target+")\n"); !strings.Contains(got, `href="`+want+`"`) {
+			t.Errorf("%s's link to %s: want %s in\n%s", c.space, c.target, want, got)
+		}
+		if got := render(taskCopyID+"@"+c.space, `<img src="`+c.target+`">`+"\n"); !strings.Contains(c.target, "other.example") && !strings.Contains(got, `src="`+want+`"`) {
+			t.Errorf("%s's raw image %s: want %s in\n%s", c.space, c.target, want, got)
+		}
+	}
+	text := "![s](" + older + "scan.png) [r](_assets/scan.png)\n\n<img src='" + older + "scan.png'>\n"
+	rq := &shared.Req{User: access.AsUser("alice")}
+	from := place.FromOwner(taskCopyOwners["garden"])
+	if got := web(wk).renderNotes(rq, []noteText{{text, from, ""}, {text, from, taskCopyID}}, false); got[0] != got[1] || strings.Contains(got[1], "/uploads/") {
+		t.Errorf("a task called by its id:\n%s\nof no task:\n%s", got[1], got[0])
+	}
+	if !storetest.KeptWhole() {
+		modetest.Unreadable(t, filepath.Join(filepath.Dir(wk.Access.TaskFiles.OpenPath(taskCopyOwners["garden"])), "files", taskCopyID, "_assets"))
+		if got := render(taskCopyID+"@garden", "[l]("+older+"scan.png)"); !strings.Contains(got, byID+"%40garden/scan.png") {
+			t.Errorf("where garden's files can't be looked at the link opens the other's:\n%s", got)
 		}
 	}
 }

@@ -337,6 +337,8 @@ def _tasknotes() -> Path:
     work = _completion().parent
     js = REPO / "public" / "js"
     src = (js / "tasknotes.js").read_text(encoding="utf-8")
+    src = src.replace("./tasknames.js", "./tasknames.mjs")
+    (work / "tasknames.mjs").write_text((js / "tasknames.js").read_text(encoding="utf-8").replace("./mdtext.js", "./mdtext.mjs"), encoding="utf-8")
     for name in ("surface-markdown", "mdtext", "figures", "html", "tasktexts", "completion", "taskutil", "util"):
         src = src.replace(f"./{name}.js", f"./{name}.mjs")
     (work / "tasknotes.mjs").write_text(src, encoding="utf-8")

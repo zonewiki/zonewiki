@@ -67,7 +67,7 @@ func TestATaskIsFoundBesideAnotherOwnersOfItsID(t *testing.T) {
 
 // Who sees both tasks of an id has a record of each, and is given one by the
 // id, the first, never told to give more of an id that is whole: the task a
-// write by that id changes.
+// write by that id changes. TasksByID gives each by its copy's name.
 func TestWhoSeesTwoTasksOfAnIDIsGivenTheFirst(t *testing.T) {
 	cn := testTasks(t, nil)
 	accesstest.Users(t, cn.Access, "alice", "bob")
@@ -77,6 +77,13 @@ func TestWhoSeesTwoTasksOfAnIDIsGivenTheFirst(t *testing.T) {
 	bob := access.AsUser("bob")
 	if open, _ := cn.taskRecords(bob); len(open) != 2 {
 		t.Errorf("%d records, want both", len(open))
+	}
+	names := []string{id, id + "@main", id + "@~/bob/home", id + "@nowhere"}
+	byID := cn.TasksByID(bob, names)
+	for i, want := range []string{"Everyone's", "Everyone's", "Bob's", ""} {
+		if got := byID[names[i]]; (got == nil) != (want == "") || got != nil && got.Title != want {
+			t.Errorf("TasksByID, %s: %+v, want %q", names[i], got, want)
+		}
 	}
 	seen, _ := cn.TasksOfIDs(bob, map[string]bool{id: true})
 	if seen[id] == nil || seen[id].Title != "Everyone's" {

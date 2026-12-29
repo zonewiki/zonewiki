@@ -818,23 +818,27 @@ func (tk *Tasks) ResolveTaskRefs(user access.Asker, refs []string) map[string]*a
 }
 
 // TasksByID: the task of each of ids (lowercased) that has exactly that
-// id, among those user sees, by id; none where no such task, nor for
+// id, or is the copy it names (place.ParseTaskRef), among those user sees, by
+// the id as asked; none where no such task, nor for
 // "" (a malformed task file's task without an id is no one's). Unlike
 // ResolveTaskRefs no id's start names a task, and a closed recurring task
 // is itself, not its series' current occurrence. Records, to read only.
 func (tk *Tasks) TasksByID(user access.Asker, ids []string) map[string]*access.Task {
 	out := map[string]*access.Task{}
-	want := map[string]bool{}
+	want := map[string][]string{} // ids, by the id alone
 	for _, id := range ids {
-		if id != "" {
-			want[strings.ToLower(id)] = true
+		id = strings.ToLower(id)
+		if bare := place.ParseTaskRef(id).ID; bare != "" {
+			want[bare] = append(want[bare], id)
 		}
 	}
 	open, done := tk.taskRecords(user)
 	for _, d := range slices.Concat(open, done) {
-		if id := strings.ToLower(d.task.ID); want[id] && out[id] == nil {
-			t := d.Task()
-			out[id] = &t
+		for _, id := range want[strings.ToLower(d.task.ID)] {
+			if ref := place.ParseTaskRef(id); out[id] == nil && ref.Names(ref.ID, d.task.Owner) {
+				t := d.Task()
+				out[id] = &t
+			}
 		}
 	}
 	return out

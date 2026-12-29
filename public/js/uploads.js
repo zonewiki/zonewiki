@@ -13,24 +13,27 @@ import { closeOnBackdropClick } from './util.js';
 // isn't (cancelled, refused: a 401, 403, 404, 413 or 507 says why in an alert,
 // failed: a notice says so).
 // opts: page (the page it goes in: a private page's uploads are private
-// too), task (the task it is for: its files are seen by who sees it),
+// too), task (a function: the name of the task it is for, whose files are seen
+// by who sees it, asked at each send; null: it can't be told, nothing is sent),
 // newTask (that task isn't made yet, its id its dialog's: only then does the
 // server keep a file for an id no task has), unique (a clipboard image: the
 // server gives it a name of its own, no clash), clash(existing) (on a name
 // that exists already: before the dialog asks; false stops), retry(name)
 // (after a new name or Overwrite was chosen, before it goes again; false
 // stops).
-export async function uploadFile(file, { page = '', task = '', newTask = false, unique = false, clash = () => true, retry = () => true } = {}) {
+export async function uploadFile(file, { page = '', task = null, newTask = false, unique = false, clash = () => true, retry = () => true } = {}) {
   let name = file.name || 'file', overwrite = false, rename = false;
   const image = file.type.startsWith('image/');
   for (;;) {
+    const forTask = task?.();
+    if (forTask === null) return null;
     const fd = new FormData();
     fd.append('file', file, file.name || 'upload');
     if (unique && !rename) fd.append('unique', '1');
     if (rename) fd.append('filename', name);
     if (overwrite) fd.append('overwrite', '1');
     if (page) fd.append('page', page);
-    if (task) fd.append('task', task);
+    if (forTask) fd.append('task', forTask);
     if (newTask) fd.append('new', '1');
     let res, said;
     try {

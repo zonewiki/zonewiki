@@ -824,7 +824,9 @@ Where it goes, by `page`:
 - one for a page in a place that isn't the user's (another user's private folder, a group's they aren't in, one the connection wasn't given) is refused with which folders are theirs (`UploadPlace`), rather than left with everyone's: judged by the place alone, so it says nothing of whether the page is there.
 
 The task's id may be the 8-character short id the tools show (or more of it), a `[[task:…]]` reference or a `/tasks?task=…` link, when no page goes by that name (`uploadTaskRef`): it is found among the tasks the user sees, and an id that names none, or several, is refused rather than taken for a page's name, which would leave the task's file with everyone's.
-One of two tasks of one id the user sees, named with its space, is refused: a task's files are found by its id alone, so the file could go to the other's space.
+Named with its space (`<id>@<space>`), the file goes to that task or to none, and by the id alone, short or whole, it is refused where they see two, with both names (Two tasks of one id in `docs/spec/tasks.md`); a ticket keeps the name with the space.
+A task moved or deleted while its upload waited is refused in the upload's own words, which say to add the file again.
+A task the tools call with its space has a `files:` line in their answers, the address its files have under that name (`mcpTaskText`): a link in its text has the id alone and may open the other task's file.
 A page of that name that can't be looked at (a folder in its place, an unreadable folder) refuses the upload too: the file never goes with a task whose readers may not be the page's.
 
 The answer is the markdown that links it (`![name](url)` for an image, `[name](url)` otherwise, the URL percent-encoded), since an upload shows nowhere until a page or task links it: for a page's file, relative from that page's file (`_assets/name` at its space's top, `../_assets/name` one folder down: `UploadMarkdown`, Relative links to uploads in `docs/spec/rendering.md`), which is right only on that page; a task's file by its address.

@@ -8,8 +8,10 @@ package web
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"html"
+	"io/fs"
 	"net/url"
 	"path"
 	"regexp"
@@ -311,10 +313,12 @@ func requestHost(rq *shared.Req) string {
 
 // noteText: a task's note or comment to render (renderNotes), and where
 // its links resolve from: its task's owner's space (place.FromOwner), or
-// FromNowhere where no task is known for it.
+// FromNowhere where no task is known for it. Task: what the reader calls that
+// task (wiki.TaskNames), "" for none.
 type noteText struct {
 	Text string
 	From place.From
+	Task string
 }
 
 // renderNotes renders task notes or comments as a page is, without what only a page has (frontmatter, the
@@ -323,8 +327,9 @@ type noteText struct {
 // <style> as text (render.Env.NoStyle). With
 // lineBreaks (comments) each line of a paragraph is a line, as it was typed.
 // Each text's links resolve from its From: its wikilinks (wikilinker) and
-// the hrefs refused (hrefRefuser); never its
-// uploads (design-6a Settled 5: no Env.Uploads).
+// the hrefs refused (hrefRefuser); a relative link to an upload stays as
+// written, and the address of a file of a task called by its copy's name
+// names that copy (taskUploadLinks).
 func (sv *Server) renderNotes(rq *shared.Req, texts []noteText, lineBreaks bool) []string {
 	links, chips := map[place.From]func(string) (string, string, string){}, sv.wk.News.MentionChips(rq, "")
 	out := make([]string, len(texts))
@@ -337,25 +342,59 @@ func (sv *Server) renderNotes(rq *shared.Req, texts []noteText, lineBreaks bool)
 		text, views := sv.maskEmbeds(rq, text, viewSite{}, true)
 		text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
 		result := sv.markdown(rq, text, &render.Env{Host: requestHost(rq), HeadingIDs: render.HeadingNoID, Wikilink: links[from], Mention: chips, LineBreaks: lineBreaks, NoStyle: true, Reader: readerOf(rq),
-			Refuses: hrefRefuser(from)}, false)
+			Refuses: hrefRefuser(from), Uploads: sv.taskUploadLinks(requestHost(rq), nt.Task)}, false)
 		out[i] = sv.injectEmbeds(rq, result, views, nil)
 	}
 	return out
 }
 
+// taskUploadLinks: render.Env.Uploads for the text of the task its reader
+// calls task: where that is its copy's name (they see two of the id, or may),
+// the address of a file of the id alone, which opens the first copy's that has
+// it, as the one that names this copy; query and fragment kept. Left as written
+// where this copy has no such file, as the other's shows then; not where that
+// can't be told. host is the wiki's: a link to another site is none of its
+// files. nil for any other task, whose texts name no file but its own.
+func (sv *Server) taskUploadLinks(host, task string) func(href string) (string, bool) {
+	ref := place.ParseTaskRef(task)
+	if !ref.Copy {
+		return nil
+	}
+	p := place.PlaceOfTask(ref.ID, ref.Owner)
+	return func(href string) (string, bool) {
+		href = strings.TrimSpace(href)
+		u, err := url.Parse(href)
+		if err != nil || u.Scheme != "" && u.Scheme != "http" && u.Scheme != "https" || u.Host != "" && !strings.EqualFold(u.Host, host) {
+			return "", false
+		}
+		at, ok := place.ParseUploadPath(u.Path)
+		if !ok || at.Task != ref.ID {
+			return "", false
+		}
+		if _, err := sv.wk.Shared.StatUpload(p, at.File); errors.Is(err, fs.ErrNotExist) {
+			return "", false
+		}
+		addr := pagefiles.UploadAddressURL(p, at.File)
+		if i := strings.IndexAny(href, "?#"); i >= 0 {
+			addr += href[i:]
+		}
+		return addr, addr != ""
+	}
+}
+
 // taskTexts: the notes (comments: the comments) of tasks as renderNotes
 // takes them, in the tasks' order, each from its task's owner's space
-// (place.FromOwner).
-func taskTexts(tasks []*access.Task, comments bool) []noteText {
+// (place.FromOwner), the task by its name of names.
+func taskTexts(names wiki.TaskNames, tasks []*access.Task, comments bool) []noteText {
 	var out []noteText
 	for _, t := range tasks {
 		from := place.FromOwner(t.Owner)
 		if !comments && t.Description != "" {
-			out = append(out, noteText{t.Description, from})
+			out = append(out, noteText{t.Description, from, names.Of(t)})
 		}
 		for _, c := range t.Comments {
 			if comments {
-				out = append(out, noteText{c.Text, from})
+				out = append(out, noteText{c.Text, from, names.Of(t)})
 			}
 		}
 	}

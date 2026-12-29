@@ -63,7 +63,9 @@ type Env struct {
 	Links *[]string
 	// Uploads: the URL of an upload a relative link in the text names,
 	// resolved from the page whose text it is; ok false: not an upload
-	// link, left as written. nil: no page, every link left as written.
+	// link, left as written. nil: no page, every link left as written. It is
+	// asked of every target, so a task's text may have an address in its place
+	// (the web's taskUploadLinks).
 	Uploads func(href string) (url string, ok bool)
 	// FileView: the address of the view that shows the uploaded HTML file at
 	// an image's target by itself (the web's /view); ok false: no upload.

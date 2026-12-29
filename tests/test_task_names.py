@@ -34,7 +34,7 @@ const panel = keeps => ({ el: { append: nothing }, keeps, show() { on = true; },
   mayFocus: () => false, sent() { if (!keeps) on = false; }, saved: nothing, refused() { on = true; } });
 Object.assign(app, { dialogHost: panel(false), addBtn: element(), wontDoBtn: element(), form: element(), openEdit: null,
   readFields: () => ({ ...fields }), takeFields: data => { Object.assign(fields, data); }, fillTyped: typed => { fields = { ...typed }; },
-  fillFields: t => { fields = { title: t.title, description: '', tags: [], keep: false, rec_type: null, rec_interval: 1, rec_from: 'due', due_date: null, importance: 'normal' }; },
+  fillFields: t => { fields = { title: t?.title, description: '', tags: [], keep: false, rec_type: null, rec_interval: 1, rec_from: 'due', due_date: null, importance: 'normal' }; },
   writesTask: () => true, checkAssignee: () => true, isPrivateList: () => false, batch: () => null, mergeComment: () => ({}), saveComment: async () => true,
   uploadsDone: async () => {}, notesUploading: () => false, commentUploading: () => false, commentTyped: () => false, movedOn: () => false,
   confirmOpenSubtasks: async () => true, busy: () => false, activeSort: () => null });
@@ -289,6 +289,38 @@ COMMENT_STUBS = {
         export const markdownSurface = () => ({ element: { addEventListener() {}, contains: () => false }, onInput() {}, getText: () => field.text,
           setText(text) { field.text = text; }, focus() {}, setReadOnly() {}, hasFocus: () => false, linksFor: async text => ({ linked: text, bare: text }), skipUploads() {}, uploading: () => false });""",
 }
+
+
+# What the drawing of figures asks of a browser.
+SCREEN = "document.documentElement = element(); globalThis.matchMedia = () => element();\n"
+
+
+@pytest.mark.parametrize("held, opened, now, sent", [
+    (["a ops"], "a", ["a ops"], ["a@ops", "a@ops"]),                    # the page knows of one: still by its space
+    (["a@dev", "a@ops"], "a@ops", ["a ops"], ["a@ops", "a@ops"]),       # the other one deleted while it asks
+    (["a ops"], "a", ["a@dev", "a@ops"], ["a@ops", "a@ops"]),           # another came
+    (["a ops"], "a", ["a@dev"], ["a@ops", "a@ops"]),                    # gone from its space: that one or none
+    (["a ops"], "a", ["a dev"], ["a@ops", "a@dev"]),                    # moved, and the list read anew
+    (["a@~/alice/journal"], "a@~/alice/journal", [], ["a@~/alice/journal"] * 2),
+    (["a"], "a", ["a@dev", "a@ops"], ["a"]),                            # no space known: nothing goes out where there are two
+    ([], None, ["a ops"], ["made-1", "made-1"]),                        # a new task: its id alone
+])
+def test_an_upload_names_its_task_as_it_is_called_at_each_send(tmp_path, held, opened, now, sent):
+    """Asked again once the question about a taken name is answered (uploadTask in js/tasknotes.js)."""
+    stubs = {name: text for name, text in TASK_STUBS.items() if name != "tasktexts.js"}
+    assert page_user_run(tmp_path, SCREEN + APP + f"""
+        const {{ initTaskNotes }} = await js('tasknotes.js'), {{ uploadFile }} = await js('uploads.js');
+        const {{ File }} = await import('node:buffer');
+        lists(...{json.dumps(held)}); open({json.dumps(opened)});
+        if (!app.opening().task) app.opening().newTaskId = 'made-1';
+        const {{ formUploads }} = initTaskNotes(app), tasksSent = [];
+        els['upload-conflict-modal'] = Object.assign(element(), {{ showModal() {{}} }});
+        els['upload-conflict-name'] = Object.assign(element(), {{ focus() {{}}, select() {{}} }});
+        reply = (path, opts) => tasksSent.push(opts.body.get('task')) === 1 ? Response.json({{ filename: 'a.txt' }}, {{ status: 409 }}) : Response.json({{ url: '/u' }});
+        const up = uploadFile(new File(['x'], 'a.txt'), {{ task: formUploads.task(), newTask: formUploads.newTask() }});
+        await settle(); lists(...{json.dumps(now)});
+        els['upload-conflict-confirm'].onclick();
+        out = [tasksSent, !!await up, said.some(w => w.includes('can’t be told'))];""", stubs) == [sent, len(sent) == 2, len(sent) == 1]
 
 
 def test_a_comment_is_taken_in_under_the_new_name_and_only_of_its_task(tmp_path):

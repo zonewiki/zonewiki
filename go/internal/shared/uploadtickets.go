@@ -29,7 +29,7 @@ type UploadTicket struct {
 	Via     string // the connection's name, for the commit (mcpMark)
 	Name    string // the file's name in the wiki, whatever it is called on disk
 	Page    string // where it goes, as upload_file's page said
-	Task    string // or the task whose file it is (its whole id)
+	Task    string // or the task whose file it is (its id with its space, or alone while no task has it: TaskUploadPlace)
 	Expires time.Time
 }
 

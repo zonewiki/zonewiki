@@ -7,7 +7,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -122,34 +121,24 @@ func TestUploadFileClaimsNoId(t *testing.T) {
 	if err := send("bob", "text", "x"); err != nil {
 		t.Errorf("bob's file for the task his dialog makes: %v", err)
 	}
+	// His ticket for it keeps the id alone: the task may be made in any space.
+	clear(tl.wk.Shared.UploadTickets.ByHash)
+	if err := send("bob"); err != nil || len(tl.wk.Shared.UploadTickets.ByHash) != 1 {
+		t.Errorf("bob's ticket for it: %v", err)
+	}
+	for _, given := range tl.wk.Shared.UploadTickets.ByHash {
+		if given.Task != id {
+			t.Errorf("bob's ticket is for %q", given.Task)
+		}
+	}
 	if err := send("alice", "text", "x"); err == nil || err.Error() != noTaskWithID {
 		t.Errorf("alice's for it: %v", err)
 	}
 }
 
-// An upload the store refuses as its task is one its user doesn't see
-// (moved or deleted while it waited) is answered by upload_file as one for
-// a task never seen; another refusal in its own words.
-func TestUploadFileToATaskGoneMeanwhileSaysNoTask(t *testing.T) {
-	t.Parallel()
-	tl := uploadHrefsWiki(t)
-	alice := access.AsUser("alice")
-	var gone, other error
-	tl.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		_, gone = tl.wk.Pages.StoreFreeUpload(ph, alice, place.PlaceOfTask("t-gone", taskmodel.SharedOwner()), "a.txt", strings.NewReader("x"), "")
-		_, other = tl.wk.Pages.StoreFreeUpload(ph, alice, tl.wk.Shared.PlaceOf("main/a"), ".git", strings.NewReader("x"), "")
-	})
-	if got := uploadToolErr(gone); gone == nil || got.Error() != noTaskWithID {
-		t.Errorf("a task gone: %v, answered %v", gone, got)
-	}
-	if got := uploadToolErr(other); other == nil || got != other {
-		t.Errorf("a bad name: %v, answered %v", other, got)
-	}
-}
-
-// The same through upload_file itself, sent while the task's delete is
-// under way: it saw the task, waits for the delete, and then finds none.
-func TestUploadFileWaitingForItsTasksDeleteSaysNoTask(t *testing.T) {
+// An upload sent while its task's delete is under way: it saw the task, waits
+// for the delete, then finds none, and says so in the landing's own words.
+func TestUploadFileWaitingForItsTasksDeleteSaysToAddItAgain(t *testing.T) {
 	t.Parallel()
 	tl := uploadHrefsWiki(t)
 	alice := access.AsUser("alice")
@@ -181,7 +170,7 @@ func TestUploadFileWaitingForItsTasksDeleteSaysNoTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-done
-	if refused == nil || refused.Error() != noTaskWithID {
+	if refused == nil || !strings.Contains(refused.Error(), "moved or deleted meanwhile") {
 		t.Errorf("a file for a task deleted meanwhile: %q, %v", got, refused)
 	}
 }

@@ -44,8 +44,7 @@ func fileRoutesHint(base string) string {
 		"`curl -H 'Authorization: Bearer <token>' -o NAME " + base + "<url>`."
 }
 
-// noTaskWithID: upload_file's answer for a task its user doesn't see, also
-// one moved out of their sight or deleted while the upload waited.
+// noTaskWithID: upload_file's answer for a task its user doesn't see.
 const noTaskWithID = "No task with this id"
 
 // ticketHint: how an assistant with a shell sends a file of any size.
@@ -84,6 +83,7 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		if owner, err = tl.wk.Shared.TaskUploadPlace(user, task, false); err != nil {
 			return "", uploadToolErr(err)
 		}
+		task = tl.wk.Shared.TaskUploadName(user, task, owner)
 	} else if !ours {
 		return "", ToolErr("Nothing uploaded: " + tl.NotYours(strings.Trim(page, "/"), user))
 	}
@@ -104,15 +104,16 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	}
 	name, err = tl.wk.Pages.StoreFreeUpload(ph, user, owner, name, bytes.NewReader(data), mark)
 	if err != nil {
-		return "", uploadToolErr(err)
+		return "", err
 	}
 	return "Uploaded " + name + " (" + store.FormatSize(int64(len(data))) + "; " + tl.wk.Access.WhoOpens(owner, user) + "). " +
 		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(owner, page, name) + unversionedOf(tl.wk.Shared.GitIgnored(pagefiles.UploadRel(owner, name))).note(), nil
 }
 
-// uploadToolErr: err, TaskUploadPlace's or StoreFreeUpload's, as upload_file answers it: its
-// refusal of a task its user doesn't see (any more) in the words
-// upload_file has for one (noTaskWithID), any other as it is.
+// uploadToolErr: err, TaskUploadPlace's, as upload_file answers it: its
+// refusal of a task its user doesn't see in the words upload_file has for one
+// (noTaskWithID), any other, as one that names the tasks to choose from, in
+// its own.
 func uploadToolErr(err error) error {
 	if pe, ok := refusal.RefusalOf(err); ok && pe.Kind == refusal.RefusedNotFound {
 		return ToolErr(noTaskWithID)
@@ -186,14 +187,15 @@ func UploadMarkdown(owner wiki.Place, page, name string) string {
 // the whole one: the 8-character short id the tools show, or more of it.
 var shortTaskRefRE = regexp.MustCompile(`^[0-9a-f]{8}[0-9a-f-]{0,28}$`)
 
-// uploadTaskRef: the task upload_file's page names, if it names one: its
+// uploadTaskRef: the task upload_file's page names, if it names one, as
+// TaskUploadPlace takes it: its
 // whole id; the short id the tools show (or more of the id), a
 // [[task:…]] reference or a /tasks?task=… link, when no page goes by the
 // name, resolved among the tasks user sees (none, or several, refused:
-// never a file for a task the assistant meant left with everyone's). One of
-// two of one id is refused by its copy's name: a task's files are found by its
-// id alone, so the file could go to the other's space.
-func (tl *Tools) uploadTaskRef(user asker.Asker, page string) (id string, isTask bool, err error) {
+// never a file for a task the assistant meant left with everyone's). Named
+// with its space, that copy (place.TaskRefText); else its id alone, by which
+// TaskUploadPlace refuses one of two.
+func (tl *Tools) uploadTaskRef(user asker.Asker, page string) (task string, isTask bool, err error) {
 	ref := strings.ToLower(strings.TrimSpace(page))
 	if tasklogic.UUID4RE.MatchString(ref) {
 		return ref, true, nil
@@ -213,8 +215,8 @@ func (tl *Tools) uploadTaskRef(user asker.Asker, page string) (id string, isTask
 	if err != nil {
 		return "", false, err
 	}
-	if len(tl.wk.Tasks.TaskNames(user).Copies(t.ID)) > 1 && strings.ContainsAny(ref, "@%") {
-		return "", false, ToolErr("Another task has the same id in another space, and the file might go to that one: nothing was uploaded. Delete one of the two first")
+	if place.ParseTaskRef(taskRefIn(ref)).Copy {
+		return place.TaskRefText(t.ID, t.Owner), true, nil
 	}
 	return t.ID, true, nil
 }

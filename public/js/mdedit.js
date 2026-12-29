@@ -20,8 +20,8 @@ import { scrollHint } from './scrollhint.js';
 // Make task), tabIndents (Tab inserts two spaces after a failed snippet; the
 // tasks' modal leaves Tab to move between its fields), page (the slug of
 // the page being edited, or a function giving it: an upload for a private
-// page is private too), task (a function: the id of the task the field is
-// of, which an upload is for), newTask (a function: whether that task isn't
+// page is private too), task (a function: the task the field is of,
+// which uploads begun now are for, as uploadFile's task), newTask (a function: whether that task isn't
 // made yet), opening (a function: the opening of the form
 // the field is in, null once closed; an upload's link goes only into the
 // opening it began in), ended (a function: why that opening takes no link any
@@ -113,7 +113,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
   }
 
   // Files go up one after the other, each for the task the field is of as the
-  // first one starts (forTask, its id; none on a page; newTask, not made
+  // first one starts (forTask, uploadFile's task; none on a page; newTask, not made
   // yet). Once the opening of
   // the form they began in (mine) is over, the same task opened anew too,
   // nothing more is put in the field or uploaded for it: a notice says why

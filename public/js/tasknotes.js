@@ -2,11 +2,12 @@
 // field, edited as a page is (with Edit | Preview), and the task its files
 // are uploaded for.
 import { markdownSurface } from './surface-markdown.js';
-import { bareTaskId, toggleCheckboxText } from './mdtext.js';
+import { toggleCheckboxText } from './mdtext.js';
 import { renderFigures } from './figures.js';
 import { html, putHtml, trusted } from './html.js';
 import { highlightIn, plainHtml, renderedHtml, renderTexts, textKey, textOf } from './tasktexts.js';
 import { taskTextPage } from './completion.js';
+import { sameTask, spaceName } from './tasknames.js';
 import { showNotice } from './taskutil.js';
 import { sendJson } from './util.js';
 
@@ -218,9 +219,21 @@ const uuid4 = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-1000000000
 // task twice (the server refuses an id it has; while it can't read a space
 // it makes the task under an id of its own: the answer's is the task's).
 const savedTask = () => document.getElementById('task-edit-id' + app.sfx).value;
-// By the id alone, also of a task seen in two spaces.
-const uploadTask = () => bareTaskId(savedTask()) || (app.lastOpening().newTaskId ||= uuid4());
-const withId = data => ({ ...data, id: uploadTask() });
+const newTaskId = () => app.lastOpening().newTaskId ||= uuid4();
+const withId = data => ({ ...data, id: newTaskId() });
+// The task that uploads begun now are for: a function, asked at each send, as
+// a task's name can change meanwhile (js/tasknames.js). A new task: its id. A
+// saved one: always with its space, so that a page which doesn't know of
+// another space's task of the id names its own all the same; null, and said so,
+// where it can't be told which one is meant (nameNow).
+function uploadTask() {
+  if (!savedTask()) { const id = newTaskId(); return () => id; }
+  const held = app.lastOpening().task;
+  return () => {
+    const now = app.st.tasks[sameTask(app.st.tasks, held)] || held;
+    return now.space ? spaceName(now) : app.nameNow(held);
+  };
+}
 // What an upload into one of the form's fields goes by: the task it is for and
 // the opening it began in (js/mdedit.js).
 const formUploads = {

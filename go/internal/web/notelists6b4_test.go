@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -63,8 +64,8 @@ func TestNoteLists6b4(t *testing.T) {
 	dev := place.FromOwner(taskmodel.SpaceOwner("dev"))
 	none := place.FromNowhere()
 	tasks := []*access.Task{task, task, nil}
-	if got, want := notesOf([]string{"a", "b", "c"}, tasks, []*place.From{&dev, nil, &none}),
-		[]noteText{{"a", dev}, {"b", place.FromOwner(task.Owner)}, {"c", none}}; !slices.Equal(got, want) {
+	if got, want := notesOf(wiki.TaskNames{}, []string{"a", "b", "c"}, tasks, []*place.From{&dev, nil, &none}),
+		[]noteText{{"a", dev, task.ID}, {"b", place.FromOwner(task.Owner), task.ID}, {"c", none, ""}}; !slices.Equal(got, want) {
 		t.Errorf("notesOf: %v; want %v", got, want)
 	}
 	// A note of no task and no list resolves from no space: its bare
