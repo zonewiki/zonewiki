@@ -139,60 +139,36 @@ func TestARemovedUsersHomeTakesTheirOwnFilesOnEveryStore(t *testing.T) {
 	})
 }
 
-// Whatever lies at the title's file of a removed user's home, their home is
-// deleted and the file with it; but where it can't be removed or told, a
-// folder at its name, or a user's folder that is none, nothing is begun and
-// all stays. Where there is none, no folder is made for it.
+// A removed user's home is deleted whether or not it has a title's file, one
+// that can't be read too; where that can't go (a folder at its name;
+// access's TestAPersonalSpacesFileIsRemovedOrSaidToStay has every case),
+// nothing is begun and all stays.
 func TestAHomesTitleFileHoldsItsDeletionUpOnlyWhereItCantGo(t *testing.T) {
 	spacesOnDiskOnly(t, "a page's file only a disk has")
-	write := func(text string) func(string) error {
-		return func(user string) error { return os.WriteFile(filepath.Join(user, "home"), []byte(text), 0o600) }
-	}
-	alone := func(put func(user string) error) func(string) error { // at the user's folder itself
-		return func(user string) error { return errors.Join(os.RemoveAll(user), put(user)) }
-	}
 	for name, c := range map[string]struct {
-		put  func(user string) error // user: .zone/spaces/~alice
-		said string                  // in the log, refused; "": deleted
+		put  func(file string) error
+		said string // in the log, refused; "": deleted
 	}{
-		"no file":        {func(string) error { return nil }, ""},
-		"no folder":      {alone(func(string) error { return nil }), ""},
-		"empty":          {write(""), ""},
-		"unknown key":    {write("titel = Quillwort\n"), ""},
-		"ended":          {write("title = Quillwort\nended = erased\n"), ""},
-		"a link":         {func(user string) error { return os.Symlink("journal", filepath.Join(user, "home")) }, ""},
-		"a dead link":    {func(user string) error { return os.Symlink("nowhere", filepath.Join(user, "home")) }, ""},
-		"a folder":       {func(user string) error { return os.Mkdir(filepath.Join(user, "home"), 0o700) }, "~alice/home is a folder"},
-		"user a file":    {alone(func(user string) error { return os.WriteFile(user, nil, 0o600) }), "~alice is a link or a file"},
-		"user dead link": {alone(func(user string) error { return os.Symlink("nowhere", user) }), "~alice is a link or a file"},
-		"files away":     {func(user string) error { return os.Rename(filepath.Dir(user), filepath.Dir(user)+".away") }, "can't be looked at"},
+		"no file":     {func(string) error { return nil }, ""},
+		"unknown key": {func(file string) error { return os.WriteFile(file, []byte("titel = Quillwort\n"), 0o600) }, ""},
+		"a folder":    {func(file string) error { return os.Mkdir(file, 0o700) }, "~alice/home is a folder"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			wk := homeLeftWiki(t, false)
-			user := wk.StatePath(people.SpaceFilesDir, "~alice")
-			mustDo(t, c.put(user))
-			before, _ := os.Lstat(filepath.Join(user, "home"))
+			file := wk.StatePath(people.SpaceFilesDir, "~alice", "home")
+			mustDo(t, c.put(file))
 			var err error
 			said := plaintest.StderrOf(t, func() { _, err = deleteYes(t, wk, "dana", "~alice", "alice") })
 			if strings.Contains(said, "Quillwort") {
 				t.Errorf("the log says the title: %q", said)
 			}
-			after, aerr := os.Lstat(filepath.Join(user, "home"))
-			there := deletePageThere(t, wk, false, "~/alice/home")
-			if c.said == "" {
-				if err != nil || there || !errors.Is(aerr, os.ErrNotExist) || deleteOpen(t, wk) > 0 {
-					t.Errorf("%v: page there %v, its file %v, %d open: %q", err, there, aerr, deleteOpen(t, wk), said)
-				}
-				if _, err := os.Lstat(user); (name == "no folder") != errors.Is(err, os.ErrNotExist) {
-					t.Errorf("the folder of alice's files: %v", err)
-				}
-				return
+			refused := err != nil && strings.Contains(err.Error(), "nothing changed") && strings.Contains(said, c.said)
+			if refused != (c.said != "") || err != nil && !refused {
+				t.Errorf("%v: %q, want the log saying %q", err, said, c.said)
 			}
-			if err == nil || !strings.Contains(err.Error(), "nothing changed") || !strings.Contains(said, c.said) {
-				t.Errorf("%v: %q, want refused, the log saying %q", err, said, c.said)
-			}
-			if !there || deleteOpen(t, wk) > 0 || (before == nil) != (after == nil) {
-				t.Errorf("page there %v, %d open, at its file's name %v, before %v", there, deleteOpen(t, wk), after, before)
+			_, gone := os.Lstat(file)
+			if there := deletePageThere(t, wk, false, "~/alice/home"); there != refused || (gone == nil) != refused || deleteOpen(t, wk) > 0 {
+				t.Errorf("refused %v: page there %v, its file %v, %d open", refused, there, gone, deleteOpen(t, wk))
 			}
 		})
 	}

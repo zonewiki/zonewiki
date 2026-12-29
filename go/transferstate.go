@@ -484,6 +484,17 @@ func (f spaceFiles) has(space string) bool {
 // hasMain: the main space's file is written, with its list or empty (shut).
 func (f spaceFiles) hasMain() bool { return f.has(place.MainSpaceFile) || len(f.shut) > 0 }
 
+// privateSpaces: how many private spaces' files are written (private), the
+// personal spaces' aside, which say a title alone.
+func (f spaceFiles) privateSpaces() (n int) {
+	for file := range f.private {
+		if path.Base(file) != place.HomeSpaceName {
+			n++
+		}
+	}
+	return n
+}
+
 // readSpaceFiles reads the spaces' files an archive was unpacked with
 // (src: its wiki/), with the imported settings file (config): each made
 // anew of what Zonewiki reads in it, its entries that name no user and no

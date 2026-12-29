@@ -954,6 +954,8 @@ class TestPrivateSpacesMove:
         return source
 
     def test_each_users_private_space_moves_with_its_title(self, journals, out):
+        # The title of alice's personal space comes along, counted as no private space.
+        (journals / layout.private_space_file("alice", "home")).write_text("title = Diary\n")
         archive = export(journals, out)
         held = names(archive)
         assert "wiki/.zone/spaces/~alice/journal" in held and "wiki/.zone/spaces/~bob/journal" in held
@@ -961,6 +963,7 @@ class TestPrivateSpacesMove:
         r = zonewiki("import", archive, data=dest)
         assert r.returncode == 0, r.stderr
         assert "Private spaces came along (2 private spaces)." in r.stdout.decode()
+        assert (dest / layout.private_space_file("alice", "home")).read_text() == "title = Diary\n"
         for user, title in (("alice", "Alice's journal"), ("bob", "Bob's diary")):
             f = dest / layout.private_space_file(user, "journal")
             assert f.read_text() == f"title = {title}\n"

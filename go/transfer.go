@@ -1700,7 +1700,7 @@ func (r *importRun) report(wk *wiki.Wiki) {
 	if n := len(r.spaces.files); n > 0 {
 		fmt.Fprintf(r.stdout, "Who is in each space came along (%s).\n", history.Counted(n, "space", "spaces"))
 	}
-	if n := len(r.spaces.private); n > 0 {
+	if n := r.spaces.privateSpaces(); n > 0 {
 		fmt.Fprintf(r.stdout, "Private spaces came along (%s).\n", history.Counted(n, "private space", "private spaces"))
 	}
 	for _, l := range r.spaces.left {

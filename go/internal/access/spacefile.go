@@ -369,15 +369,23 @@ func (ac *Access) WriteTombstone(h *store.SettingsLock, name string) error {
 // SpaceFileNow: the space's file (a made space's, or user's private space
 // name's) as it is on the disk now, or an error where it isn't a regular
 // file that can be read, the Space then its name alone. The folder of the
-// spaces' files is asked first (spaceFilesFolder). For a deletion for good;
-// a personal space's, whose file says a title alone: SpaceFileRemovable.
+// spaces' files is asked first (spaceFilesFolder), and for a private one's
+// its user's, where RemoveHeldSpaceFile looks too (privateFilesFolder). For
+// a deletion for good; a personal space's, whose file says a title alone:
+// SpaceFileRemovable.
 func (ac *Access) SpaceFileNow(file, user, name string) (people.Space, error) {
 	sp := people.Space{Name: name, Title: people.DefaultTitle(name)}
 	dir, err := ac.spaceFilesFolder()
+	if user != "" {
+		dir, err = ac.privateFilesFolder(file)
+	}
+	if err == nil && dir == "" {
+		err = fmt.Errorf("%s: %w", people.SpaceFileName(file), os.ErrNotExist)
+	}
 	if err != nil {
 		return sp, err
 	}
-	path := filepath.Join(dir, file)
+	path := filepath.Join(dir, filepath.Base(file))
 	fi, err := os.Lstat(path)
 	switch {
 	case err != nil:
@@ -396,8 +404,9 @@ func (ac *Access) SpaceFileNow(file, user, name string) (people.Space, error) {
 }
 
 // spaceFilesFolder: the folder of the spaces' files; an error where it isn't
-// there or can't be reached (a disk not mounted), which says of no file
-// that it isn't there.
+// there or can't be reached, which says of no file that it isn't there. An
+// empty folder in its place (the mount point of a disk not mounted) isn't
+// told from one without files: a personal space then has no title.
 func (ac *Access) spaceFilesFolder() (string, error) {
 	dir := ac.StatePath(people.SpaceFilesDir)
 	if fi, err := os.Stat(dir); err != nil {
@@ -430,11 +439,12 @@ func (ac *Access) privateFilesFolder(file string) (string, error) {
 	return dir, nil
 }
 
-// SpaceFileRemovable: nil where RemoveHeldSpaceFile can take the personal
-// space's file (~<user>/home) away, or nothing lies there: whatever the
-// file says, one that can't be read and a link too. An error where a folder
-// lies at its name, or what lies there can't be told. For a deletion for
-// good, before its intent.
+// SpaceFileRemovable: nil where at the name of the personal space's file
+// (~<user>/home) lies nothing, or anything but a folder: whatever the file
+// says, one that can't be read and a link too. An error where a folder lies
+// there, or what does can't be told. Whether the user's folder can be
+// written to isn't asked: where it can't, RemoveHeldSpaceFile fails. For a
+// deletion for good, before its intent.
 func (ac *Access) SpaceFileRemovable(file string) error {
 	dir, err := ac.privateFilesFolder(file)
 	if err != nil || dir == "" {

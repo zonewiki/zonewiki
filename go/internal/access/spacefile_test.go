@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
@@ -573,6 +574,110 @@ func TestSpaceFileNowRefusesWhatItCantRead(t *testing.T) {
 				t.Errorf("%s, %s: %+v, %v", c.name, file, sp, err)
 			}
 		}
+	}
+}
+
+// A private space's file is read in its user's own folder alone: a link in
+// its place, which the book doesn't follow and a removal refuses, is an
+// error though it leads to a real one, and so is no folder.
+func TestSpaceFileNowFollowsNoLinkToAUsersFolder(t *testing.T) {
+	ac := spacesWiki(t)
+	user, away := ac.StatePath(people.SpaceFilesDir, "~alice"), filepath.Join(t.TempDir(), "away")
+	if err := errors.Join(os.RemoveAll(user), os.Mkdir(away, 0o700), os.WriteFile(filepath.Join(away, "shed"), []byte("title = Shed\n"), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ac.SpaceFileNow("~alice/shed", "alice", "shed"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("no folder: %v", err)
+	}
+	if err := os.Symlink(away, user); err != nil {
+		t.Fatal(err)
+	}
+	if sp, err := ac.SpaceFileNow("~alice/shed", "alice", "shed"); err == nil || !strings.Contains(err.Error(), "~alice is a link or a file") {
+		t.Errorf("a link: %+v, %v", sp, err)
+	}
+}
+
+// What lies at a personal space's file, asked before a deletion for good
+// (SpaceFileRemovable) and taken away by it (RemoveHeldSpaceFile): a file or
+// a link goes with its lock, durably; nothing there is nothing to do, and no
+// folder is made for it. A folder, and whatever can't be told, taken away or
+// synced is an error, never "gone".
+func TestAPersonalSpacesFileIsRemovedOrSaidToStay(t *testing.T) {
+	home := func(user string) string { return filepath.Join(user, "home") }
+	write := func(user string) error { return os.WriteFile(home(user), []byte("titel = x\n"), 0o600) }
+	mode := func(of func(user string) string, mode os.FileMode) func(user string) error {
+		return func(user string) error { return errors.Join(write(user), os.Chmod(of(user), mode)) }
+	}
+	self := func(user string) string { return user }
+	for name, c := range map[string]struct {
+		put             func(user string) error // user: .zone/spaces/~alice, an empty folder
+		modes           bool                    // needs a folder's mode to hold
+		asked, removing string                  // the errors; "" none
+	}{
+		"no folder":        {os.Remove, false, "", ""},
+		"no file":          {func(string) error { return nil }, false, "", ""},
+		"a file":           {write, false, "", ""},
+		"a link":           {func(user string) error { return os.Symlink("nowhere", home(user)) }, false, "", ""},
+		"a folder":         {func(user string) error { return os.MkdirAll(filepath.Join(home(user), "in"), 0o700) }, false, "home is a folder", "not empty"},
+		"user a file":      {func(user string) error { return errors.Join(os.Remove(user), os.WriteFile(user, nil, 0o600)) }, false, "~alice is a link or a file", "~alice is a link or a file"},
+		"user a link":      {func(user string) error { return errors.Join(os.Remove(user), os.Symlink(t.TempDir(), user)) }, false, "~alice is a link or a file", "~alice is a link or a file"},
+		"user a dead link": {func(user string) error { return errors.Join(os.Remove(user), os.Symlink("nowhere", user)) }, false, "~alice is a link or a file", "~alice is a link or a file"},
+		"files away":       {func(user string) error { return os.Rename(filepath.Dir(user), filepath.Dir(user)+".away") }, false, "can't be looked at", "can't be looked at"},
+		"files closed":     {mode(filepath.Dir, 0), true, "permission denied", "permission denied"},
+		"user closed":      {mode(self, 0), true, "permission denied", "permission denied"},
+		"user read-only":   {mode(self, 0o500), true, "", "permission denied"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if c.modes && !modetest.FolderModeHolds(t) {
+				t.Skip("this process passes a folder's mode")
+			}
+			ac := spacesWiki(t)
+			user := ac.StatePath(people.SpaceFilesDir, "~alice")
+			lock := filepath.Join(user, ".home.lock")
+			if err := errors.Join(os.RemoveAll(user), os.Mkdir(user, 0o700)); err != nil {
+				t.Fatal(err)
+			}
+			if name != "no folder" && !strings.HasPrefix(name, "user a ") {
+				if err := os.WriteFile(lock, nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			t.Cleanup(func() { _, _ = os.Chmod(filepath.Dir(user), 0o700), os.Chmod(user, 0o700) })
+			if err := c.put(user); err != nil {
+				t.Fatal(err)
+			}
+			said := func(err error, want string) bool {
+				return (err == nil) == (want == "") && (err == nil || strings.Contains(err.Error(), want))
+			}
+			if err := ac.SpaceFileRemovable("~alice/home"); !said(err, c.asked) {
+				t.Errorf("asked: %v, want %q", err, c.asked)
+			}
+			if err := ac.RemoveHeldSpaceFile(nil, "~alice/home"); !said(err, c.removing) {
+				t.Errorf("removed: %v, want %q", err, c.removing)
+			}
+			if c.removing != "" {
+				return
+			}
+			for _, path := range []string{home(user), lock} {
+				if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("%s is still there: %v", path, err)
+				}
+			}
+			if _, err := os.Lstat(user); (name == "no folder") != errors.Is(err, os.ErrNotExist) {
+				t.Errorf("the user's folder: %v", err)
+			}
+		})
+	}
+	ac := spacesWiki(t)
+	user := ac.StatePath(people.SpaceFilesDir, "~alice")
+	if err := errors.Join(os.MkdirAll(user, 0o700), write(user)); err != nil {
+		t.Fatal(err)
+	}
+	was, unsynced := atomicfile.SyncFile, errors.New("not synced")
+	defer func() { atomicfile.SyncFile = was }()
+	atomicfile.SyncFile = func(*os.File) error { return unsynced }
+	if err := ac.RemoveHeldSpaceFile(nil, "~alice/home"); !errors.Is(err, unsynced) {
+		t.Errorf("a removal that can't be synced: %v", err)
 	}
 }
 
