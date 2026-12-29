@@ -59,6 +59,16 @@ def test_an_act_does_its_part_upon_what_the_others_left():
     assert [(s.get(P), s.get(NEW)) for s in both] == [(["b"], ["old"]), (["b"], ["old"]), (None, ["b"]), (["b"], ["b"])]      # the second of each: the move stopped
 
 
+def test_a_write_beside_a_move_that_stopped_takes_the_copy_where_it_was_asked():
+    t, later = ("task", "t"), made.FROM.replace("T", "later")
+    base = {t: [made.FROM], ("space", "main"): [made.MAIN], ("space", "dev"): [made.ALL]}
+    mover = Act("move task", VERSION, "tester", None, lambda state: (gives(made.TASK_MOVE), {"move": made.TASK_MOVE}), {t})
+    for becomes, left in ((lambda was: was.replace("T", "later"), [made.TO, later]), (lambda was: None, [made.TO])):
+        write_ = Act("change task", VERSION, "tester", None, lambda state, becomes=becomes: together._to_copy(state, t, "tester", "main", becomes), {t})
+        its = [after(base, o.did)[t] for o in orders([mover, write_], base, [(1, 2), (3, 4)], set()) if o.of == (0, 1) and o.half]
+        assert its == [left]
+
+
 def test_who_was_taken_out_writes_no_more():
     out = Act("take out a member", VERSION, "tester", None, lambda state: ({("space", "dev"): made.WITHOUT_BOB}, {}), {("space", "dev")})
     assert [o.of for o in orders([out, text("bob", "x", "dev/n.md")], BASE, [TOGETHER] * 2, set())] == [(), (0,), (1,), (1, 0)]

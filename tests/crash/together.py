@@ -62,7 +62,7 @@ class Order:
 
 
 def after(state: State, did: Did) -> State:
-    out = {**state, **{thing: [value] for thing, value in did.items() if value is not None}}
+    out = {**state, **{thing: value.split("\n") if thing[0] == "task" else [value] for thing, value in did.items() if value is not None}}
     return {thing: values for thing, values in out.items() if did.get(thing, "") is not None}
 
 
@@ -370,19 +370,29 @@ def _task(e, user: str, focus: str, kill: float | None) -> Act | None:
                    changes={thing, ("space", to)})
     if what == "delete" and len(tasks) > 3:
         return Act("delete task", VERSION, user, lambda: its.client.delete(f"/api/tasks/{task}", headers=e.host),
-                   lambda state: ({thing: None}, {}) if thing in state and _may(state, user, task_space(state[thing][0])) else None, about, {"in": [space]})
+                   lambda state: _to_copy(state, thing, user, space, lambda value: None), about, {"in": [space]})
     at = {"title": 0, "description": 1, "completed": 2}.get(what, 0)
     field_, value = ("title", "description", "completed")[at], True if at == 2 else its.token()
 
-    def change(state: State):
-        if thing not in state or not _may(state, user, task_space(state[thing][0])):
-            return None
-        said = json.loads(state[thing][0])
+    def changed_to(was: str) -> str:
+        said = json.loads(was)
         said[at] = value
-        return {thing: json.dumps(said)}, {}
+        return json.dumps(said)
+
+    def change(state: State):
+        return _to_copy(state, thing, user, space, changed_to)
 
     return Act("close task" if at == 2 else "change task", VERSION, user, lambda: its.client.put(f"/api/tasks/{task}", json={field_: value}, headers=e.host),
                change, about, {"in": [space]})
+
+
+def _to_copy(state: State, thing: Thing, user: str, space: str, becomes: Callable) -> tuple[Did, dict] | None:
+    """What a write of the task, asked for while it lay in space, does: to its
+    only copy, wherever that is, or, where a move left two, to the one there."""
+    its = state.get(thing, [])
+    if not (one := next((v for v in its if len(its) == 1 or task_space(v) == space), None)) or not _may(state, user, task_space(one)):
+        return None
+    return {thing: "\n".join(v for v in (becomes(v) if v == one else v for v in its) if v) or None}, {}
 
 
 def _hand(e, focus: str, kept: set[Thing]) -> Act | None:
