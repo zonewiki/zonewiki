@@ -218,6 +218,25 @@ const UpdatesScope = "|updates"
 // (their tabs' names and limits are their tabs').
 var MineSettingKeys = []string{"view", "group"}
 
+// MinePlaces: the open tasks (of open) the user gave a place in My tasks'
+// order, as reg keeps it; nil where they ranked nothing there.
+func MinePlaces(reg *taskfiles.Registry, open []*taskmodel.Task) []string {
+	if !reg.OrderSet {
+		return nil
+	}
+	left := make(map[string]bool, len(open))
+	for _, t := range open {
+		left[t.ID] = true
+	}
+	places := []string{}
+	for _, id := range reg.Order {
+		if left[id] {
+			places, left[id] = append(places, id), false
+		}
+	}
+	return places
+}
+
 // MineOrderOf: My tasks' order as reg keeps it, of the open tasks open, in
 // two parts, shown one after the other. order: those with a place in it, and
 // on top, newest first, those of My tasks (in) without: a task given to the
@@ -227,24 +246,17 @@ var MineSettingKeys = []string{"view", "group"}
 // there (noOnes: no one has them), newest first.
 // Before anything is ranked there, order is the spaces' order (OpenOrder, the
 // made spaces in the order spaces names them), each space's tasks in its
-// own. What is closed or gone is not in it. The browser's rule is minePlace
+// own. What is closed or gone is not in it. The browser's rule is mineOrder
 // in public/tasks-core.js; both run through go/testdata/mineorder_cases.json.
 func MineOrderOf(reg *taskfiles.Registry, open []*taskmodel.Task, in, noOnes func(*taskmodel.Task) bool, spaces []string) (order, unplaced []string) {
 	newest := func(a, b *taskmodel.Task) int { return strings.Compare(b.CreatedAt, a.CreatedAt) }
 	rule := OpenOrder(spaces)
-	var ranked []string
-	placed := map[string]bool{}
 	if reg.OrderSet {
 		rule = newest
-		isOpen := make(map[string]bool, len(open))
-		for _, t := range open {
-			isOpen[t.ID] = true
-		}
-		for _, id := range reg.Order {
-			if isOpen[id] && !placed[id] {
-				ranked, placed[id] = append(ranked, id), true
-			}
-		}
+	}
+	ranked, placed := MinePlaces(reg, open), map[string]bool{}
+	for _, id := range ranked {
+		placed[id] = true
 	}
 	var own, free []*taskmodel.Task
 	for _, t := range slices.Backward(open) { // as the views do: of two made at one moment, the later in the file first

@@ -466,7 +466,7 @@ async function bulkTag(chosen, add, remove, taken) {
     if (idx === -1) continue;
     takeNames(app, new Map([[st.tasks[idx].id, u.id]]));
     const msg = app.leftViewMessage(st.tasks[idx], u);
-    if (app.inScope(u)) st.tasks[idx] = app.own(u);
+    if (app.inScope(u)) st.tasks[idx] = u;
     else st.tasks.splice(idx, 1);
     if (msg) gone.push({ msg, list: !app.inScope(u) && app.taskList(u) });
   }

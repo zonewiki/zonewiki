@@ -715,11 +715,10 @@ class TestInitialTasks:
         # Once a page, whatever its lists show, and on /tasks.
         # With them the word of these tasks, as GET /api/tasks answers it.
         word = client.get("/api/tasks", headers=HOST).headers["Zone-Tasks"]
-        # My tasks' order, until ranked there the lists' (a new task on top).
-        order = [t["id"] for t in sorted(tasks, key=lambda t: t["sort_order"])]
+        # What is ranked in My tasks: nothing.
         assert [t["title"] for t in sorted(tasks, key=lambda t: t["sort_order"])] == ["No notes", "Buy milk"]
         for url in ("/page/main/shop", "/tasks", "/tasks?tag=shop"):
-            assert initial_tasks(client.get(url, headers=HOST).get_data(as_text=True)) == [{"word": word, "order": order, "tasks": tasks, **html, "people": {"me": settings.TEST_USER, "users": [settings.TEST_USER]}}], url
+            assert initial_tasks(client.get(url, headers=HOST).get_data(as_text=True)) == [{"word": word, "order": None, "tasks": tasks, **html, "people": {"me": settings.TEST_USER, "users": [settings.TEST_USER]}}], url
 
     def test_a_page_brings_the_tasks_its_lists_show_and_no_others(self, client, wiki_dir):
         """My tasks or one list doesn't carry every open task: the block
@@ -766,13 +765,13 @@ class TestInitialTasks:
             assert resp.status_code == 302 and resp.headers["Location"] == new, (old, resp.status_code, resp.headers.get("Location"))
         got = client.get("/api/tasks?list=mine&with=order", headers=HOST).get_json()
         title = {t["id"]: t["title"] for t in got["tasks"]}
-        assert sorted(title.values()) == ["Loose", "Milk", "Report"] and [title[i] for i in got["order"]] == ["Loose", "Report", "Milk"]
+        assert sorted(title.values()) == ["Loose", "Milk", "Report"] and got["order"] is None
 
     def test_no_tasks(self, client, wiki_dir):
         write_page(wiki_dir, "main/shop", "# Shop\n\n[[tasks:]]\n")
         [block] = initial_tasks(client.get("/page/main/shop", headers=HOST).get_data(as_text=True))
         assert block.pop("word") == client.get("/api/tasks/due-count", headers=HOST).headers["Zone-Tasks"]
-        assert block == {"order": [], "tasks": [], "notes": [], "keys": [], "comments": [], "people": {"me": settings.TEST_USER, "users": [settings.TEST_USER]}}
+        assert block == {"order": None, "tasks": [], "notes": [], "keys": [], "comments": [], "people": {"me": settings.TEST_USER, "users": [settings.TEST_USER]}}
 
     def test_a_tasks_text_does_not_end_the_block(self, client, wiki_dir):
         evil = '</script><script src="/x.js"></script><!-- & <b>'

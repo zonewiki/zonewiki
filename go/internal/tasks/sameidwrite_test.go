@@ -406,7 +406,10 @@ func TestATaskSeenInTwoPlacesIsNamedWithItsSpace(t *testing.T) {
 	if got := hers.Of(&access.Task{ID: "made since", Owner: inbox}); got != "made since@~/alice/home" {
 		t.Errorf("a task made since: %q", got)
 	}
-	if got := cn.MineOrderNamed(alice, hers); !slices.Equal(got, []string{own + "@~/alice/home"}) {
+	if err := cn.PositionMine(alice, []string{own}, tasklogic.OrderPos{At: "top"}, "Order"); err != nil {
+		t.Fatal(err)
+	}
+	if got := cn.MinePlacesNamed(alice, hers); !slices.Equal(got, []string{own + "@~/alice/home"}) {
 		t.Errorf("the order of My tasks: %q", got)
 	}
 	if len(hers.Copies(sameIDWritten)) != 1 {

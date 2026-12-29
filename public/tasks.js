@@ -194,7 +194,7 @@ const app = {
   get initUpdates() { return initUpdates; },
   newsOf,
   get ownsOrder() { return !!initMine; },
-  own, setOwnOrder,
+  ownOrder, setOwnOrder,
 };
 
 st.tasks = [];
@@ -335,7 +335,7 @@ function saveNoteCheck(task, key, on) {
     await renderTexts(textsOf([updated]));
     if ((await app.wentElsewhere([task], [id], [updated])).length) return false;
     const i = app.takeAnswer(id, updated);
-    if (i !== -1) st.tasks[i] = own(updated);
+    if (i !== -1) st.tasks[i] = updated;
     render();
     refreshOtherInstances(instanceId);
     return true;
@@ -507,28 +507,50 @@ st.news = new Map();
 // What the task's card says of its news: what it has now, in Updates else
 // what it had when it came (read since).
 function newsOf(t) { return t.news || (initUpdates && st.news.get(t.id)) || null; }
-// My tasks has a manual order of its own, the user's (mineOrder in
+// My tasks has a manual order of its own, the user's (MineOrder in
 // go/internal/tasks/listviews.go): a list's order (a task's sort_order) is the list's, for
 // everyone who looks at it, and ranking across lists in My tasks moves
-// nothing there. The view lays its order over its own copies of the tasks
-// (own: a task's place in it as its sort_order, as TasksCore.minePlace
-// says it for one not placed there yet), so the
-// rest of the app orders as it does everywhere; a move saves the order as
-// the user's (postReorder) and writes no task.
-let ownOrder = null;
+// nothing there. The view holds the places its user gave (ownPlaces: a
+// task's name → its place; null: they ranked nothing) and sorts by them
+// (TasksCore.mineOrder); a move saves the order as the user's (postReorder)
+// and writes no task.
+/** @type {Map<string, number>|null} */
+let ownPlaces = null;
+const ownPlace = t => ownPlaces && placeIn(ownPlaces, t);
+// The places in order, those of the tasks held by the names they have now.
+/** @returns {string[]|null} */
+function ownOrder() {
+  if (!ownPlaces) return null;
+  const now = new Map([...st.tasks, ...st.ticked.values()].map(t => [ownPlace(t), t.id]));
+  return [...ownPlaces].map(([name, at]) => now.get(at) ?? name);
+}
+// A task ticked off that still shows is closed, so the server's order lacks
+// it: it stays after the one it came after.
+/** @param {string[]|null} ids */
+function setOwnOrder(ids) {
+  const was = ownOrder();
+  if (ids && was) {
+    ids = [...ids];
+    const has = new Set(ids);
+    was.forEach((id, i) => {
+      if (!st.ticked.has(id) || has.has(id)) return;
+      ids.splice(ids.indexOf(was.slice(0, i).findLast(w => has.has(w)) ?? '') + 1, 0, id);
+      has.add(id);
+    });
+  }
+  ownPlaces = ids && new Map(ids.map((id, i) => [id, i]));
+  viewOrder = null;
+}
 // The manual order the view shows: My tasks' own, else space by space, each in
 // its own order (TasksCore.openOrder: the made spaces in the order the body's
 // data-space-order gives).
-let spacesOrder = null;
+let viewOrder = null;
 function openOrder(a, b) {
-  if (initMine) return TasksCore.byOpenOrder(a, b);
-  spacesOrder ??= TasksCore.openOrder((document.body.dataset.spaceOrder || '').split(' ').filter(Boolean));
-  return spacesOrder(a, b);
-}
-function setOwnOrder(ids) { ownOrder = new Map(ids.map((id, i) => [id, i])); }
-function own(t) {
-  if (initMine && ownOrder && t) t.sort_order = TasksCore.minePlace(t, placeIn(ownOrder, t), people);
-  return t;
+  if (!viewOrder) {
+    const spaces = (document.body.dataset.spaceOrder || '').split(' ').filter(Boolean);
+    viewOrder = initMine ? TasksCore.mineOrder(ownPlaces && ownPlace, people, spaces) : TasksCore.openOrder(spaces);
+  }
+  return viewOrder(a, b);
 }
 // A task in no list is in its user's Inbox: private.
 const inboxPrivate = appEl?.dataset.inboxPrivate === '1';

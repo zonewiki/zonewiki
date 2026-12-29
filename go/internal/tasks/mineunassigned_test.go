@@ -78,7 +78,7 @@ func TestUnassignedTasksOfAChosenListAreInMyTasks(t *testing.T) {
 
 // In My order the unassigned tasks stand under all that is the user's, also
 // before anything is ranked; one put at the bottom by an assistant goes under
-// them. The browser is given the order without those that have no place.
+// them. The browser is given what has a place alone.
 func TestUnassignedTasksAreUnderTheUsersOwnInMyOrder(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
@@ -93,9 +93,9 @@ func TestUnassignedTasksAreUnderTheUsersOwnInMyOrder(t *testing.T) {
 	}
 	for _, c := range []struct {
 		move, at     string
-		shown, given []string
+		shown, given []string // given: nil while nothing is ranked
 	}{
-		{"", "", []string{"two", "one", "free"}, []string{"two", "one"}},
+		{"", "", []string{"two", "one", "free"}, nil},
 		{"one", "top", []string{"one", "two", "free"}, []string{"one", "two"}},
 		{"one", "bottom", []string{"two", "free", "one"}, []string{"two", "free", "one"}},
 	} {
@@ -113,7 +113,7 @@ func TestUnassignedTasksAreUnderTheUsersOwnInMyOrder(t *testing.T) {
 		if got := cn.MineOrder(alice); !slices.Equal(got, ids(c.shown)) {
 			t.Errorf("%s %s: My order %q, want %q", c.move, c.at, got, ids(c.shown))
 		}
-		if got := cn.MineOrderNamed(alice, cn.TaskNames(alice)); !slices.Equal(got, ids(c.given)) {
+		if got := cn.MinePlacesNamed(alice, cn.TaskNames(alice)); !slices.Equal(got, ids(c.given)) || (got == nil) != (c.given == nil) {
 			t.Errorf("%s %s: the browser is given %q, want %q", c.move, c.at, got, ids(c.given))
 		}
 	}

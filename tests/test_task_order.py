@@ -165,16 +165,16 @@ def test_what_a_position_refuses(client):
 # ── My tasks' own order ──────────────────────────────────────────────────────
 
 def _mine(client):
-    """My tasks' order as the view shows it, by title."""
+    """What is ranked in My tasks, by title; None where nothing is."""
     got = client.get("/api/tasks?with=order", headers=HOST).get_json()
     title = {t["id"]: t["title"] for t in got["tasks"]}
-    return [title[i] for i in got["order"]]
+    return got["order"] and [title[i] for i in got["order"]]
 
 
 def test_my_tasks_order_is_changed_by_moves_and_writes_no_task(client):
     ids = _setup(client, "One", "Two", "Three")
     places = {t: v["sort_order"] for t, v in _tasks(client).items()}
-    assert _mine(client) == ["One", "Two", "Three"]          # the lists' order, until something is ranked there
+    assert _mine(client) is None
     assert _move(client, [{"id": ids["Three"], "after": None, "before": ids["One"]}], mine=True).status_code == 204
     assert _mine(client) == ["Three", "One", "Two"]
     assert {t: v["sort_order"] for t, v in _tasks(client).items()} == places
@@ -197,7 +197,7 @@ def test_a_task_new_to_my_tasks_is_on_top_until_it_is_placed(client):
     assert _move(client, [{"id": ids["Two"], "after": None, "before": ids["One"]}], mine=True).status_code == 204
     older = create_task(client, title="Older", position="bottom").get_json()["id"]
     create_task(client, title="Newer", position="bottom")
-    assert _mine(client) == ["Newer", "Older", "Two", "One"]      # newest first, whatever their place in their list
+    assert _mine(client) == ["Two", "One"]      # those two have no place yet (TestMineOrderCases: on top, newest first)
     # A move places them where they are shown, then itself: between the two.
     assert _move(client, [{"id": ids["One"], "after": _tasks(client)["Newer"]["id"], "before": older}], mine=True).status_code == 204
     assert _mine(client) == ["Newer", "One", "Older", "Two"]
@@ -381,7 +381,7 @@ def test_a_member_of_several_spaces_sees_them_space_by_space(client, team):
         _new(client, title, **fields)                                   # each on top of its space
     page = client.get("/tasks", headers=HOST).get_data(as_text=True)
     assert 'data-space-order="ops dev"' in page
-    assert _mine(client) == ["M0", "M", "P", "O", "D"]
+    assert _mine(client) is None
     text = _search_tasks(client, "alice", order="manual")
     assert re.findall(r"^Task: (.*)$", text, re.M) == ["M0", "M", "P", "O", "D"], text
 

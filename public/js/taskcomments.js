@@ -249,7 +249,7 @@ async function commentWrite(of, method, text, cid, was = commentAsRead(cid), qui
   await renderTexts(textsOf([updated]));
   if ((await app.wentElsewhere([held], [taskId], [updated])).length) return null;
   const idx = app.takeAnswer(taskId, updated);
-  if (idx !== -1) st.tasks[idx] = app.own(updated); else if (mine) keepComments(updated);
+  if (idx !== -1) st.tasks[idx] = updated; else if (mine) keepComments(updated);
   if (mine && app.opening() === mine && st.commentsTaskId === updated.id) renderComments(updated);
   app.render();
   app.refreshOtherInstances(app.instanceId);

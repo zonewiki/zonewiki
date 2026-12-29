@@ -2167,7 +2167,7 @@ class TestMyTasksOrder:
             create_task(client, title=title, list="private/work", position="bottom")
         a, b, c = self._ids(client, "A", "B", "C")
         got = client.get("/api/tasks?with=order").get_json()
-        assert got["order"] == [c, a, b] and {t["title"] for t in got["tasks"]} == {"A", "B", "C"}
+        assert got["order"] is None and {t["title"] for t in got["tasks"]} == {"A", "B", "C"}
         # Ranked in My tasks (B first, then A before C): its own order from then on …
         moves = [{"id": b, "after": None, "before": c}, {"id": a, "after": b, "before": c}]
         assert client.post("/api/tasks/reorder", json={"mine": True, "moves": moves}).status_code == 204
@@ -2192,9 +2192,9 @@ class TestMyTasksOrder:
         assert client.get("/api/tasks?with=order").get_json()["order"] == [a]
         assert client.put(f"/api/tasks/{a}", json={"completed": True}).status_code == 200
         assert client.get("/api/tasks?with=order").get_json()["order"] == []
-        # Reopened, it is new to My tasks' order again: on top.
+        # Reopened, it is new to My tasks' order again: without a place.
         assert client.put(f"/api/tasks/{b}", json={"completed": False}).status_code == 200
-        assert client.get("/api/tasks?with=order").get_json()["order"] == [b]
+        assert client.get("/api/tasks?with=order").get_json()["order"] == []
 
 
 # ---------- The counts are kept until the files change ----------

@@ -397,12 +397,7 @@ func (tk *Tasks) SetTabs(user access.Asker, s tasksyntax.TabSet, was, tabs []tas
 // stand the unassigned tasks they show there (SetMineUnassignedOp) and gave
 // no place.
 func (tk *Tasks) MineOrder(user access.Asker) []string {
-	return slices.Concat(tk.mineOrderParts(user))
-}
-
-// mineOrderParts: MineOrder in its two parts (tasksyntax.MineOrderOf).
-func (tk *Tasks) mineOrderParts(user access.Asker) (order, unplaced []string) {
-	return tasksyntax.MineOrderOf(tk.mineRegistry(user), tk.TaskFiles.Open(user), tk.MineFilter(user, tk.TaskLists(user)), tk.NoOnes, tk.SpaceOrder(user))
+	return slices.Concat(tasksyntax.MineOrderOf(tk.mineRegistry(user), tk.TaskFiles.Open(user), tk.MineFilter(user, tk.TaskLists(user)), tk.NoOnes, tk.SpaceOrder(user)))
 }
 
 // ReorderMine changes the manual order of user's My tasks by the moves that

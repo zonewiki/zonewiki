@@ -4,8 +4,9 @@
 // uses of the app comes in app (its state in app.st).
 
 import TasksCore from '../tasks-core.js';
+import { people } from './taskutil.js';
 
-const { placeInOrder, UNPLACED } = TasksCore;
+const { placeInOrder, mineUnplaced } = TasksCore;
 
 export function initTaskOrder(app) {
 const { st } = app;
@@ -48,15 +49,21 @@ function shownIds() {
 // last of them is answered: one of them may have been saved.
 let saving = 0;       // the moves on their way
 let stale = false;    // one of them wasn't saved, and the tasks not read since the last was answered
-/** @type {Map<string, number|null|undefined>} */
-let saved = new Map();   // task id → its sort_order then
+/** @type {() => void} */
+let putBefore = () => {};   // the order as it was then, again
 const placed = () => [...st.tasks, ...st.ticked.values()];
 function putBack() {
-  for (const t of placed()) if (saved.has(t.id)) t.sort_order = saved.get(t.id);
-  if (app.ownsOrder) {
-    app.setOwnOrder([...saved].filter(([, at]) => at != null && at !== UNPLACED).sort((a, b) => a[1] - b[1]).map(([id]) => id));
-  }
+  putBefore();
   app.render();
+}
+function keepBefore() {
+  if (app.ownsOrder) {
+    const was = app.ownOrder();
+    putBefore = () => app.setOwnOrder(was);
+    return;
+  }
+  const was = new Map(placed().map(t => [t.id, t.sort_order]));
+  putBefore = () => { for (const t of placed()) if (was.has(t.id)) t.sort_order = was.get(t.id); };
 }
 /** @param {boolean} ok */
 async function moveAnswered(ok) {
@@ -70,17 +77,26 @@ function placeShown(shown, moved) {
   const old = manualOrderIds();
   const order = placeInOrder(old, shown, moved);
   if (order.join() === old.join()) return;
-  // In My tasks an unassigned one without a place gets one only where the move needs it.
-  const unplaced = new Set(placed().filter(t => t.sort_order === UNPLACED).map(t => t.id));
-  const at = new Map(TasksCore.withoutUnplaced(order, unplaced, moved).map((id, i) => [id, i]));
-  if (!saving++) saved = new Map(placed().map(t => [t.id, t.sort_order]));
-  for (const t of placed()) if (at.has(t.id)) t.sort_order = at.get(t.id);
+  if (!saving++) keepBefore();
+  if (app.ownsOrder) placeOwn(order, moved);
+  else {
+    const at = new Map(order.map((id, i) => [id, i]));
+    for (const t of placed()) if (at.has(t.id)) t.sort_order = at.get(t.id);
+  }
   // The server hears of the open tasks: not of one ticked off and closed,
   // which is in no order of its.
   const open = new Set(st.tasks.filter(t => !t.closed_at).map(t => t.id));
   const live = order.filter(id => open.has(id));
-  app.postReorder({ order: live.filter(id => at.has(id)), moves: TasksCore.orderMoves(live, moved) }).then(moveAnswered);
+  app.postReorder(TasksCore.orderMoves(live, moved)).then(moveAnswered);
   app.render();
+}
+// My tasks' own order after a move: every task has a place then, but an
+// unassigned one only where the move needs it (TasksCore.withoutUnplaced). (One
+// the view doesn't hold comes back with the list read again, and its place.)
+function placeOwn(order, moved) {
+  const ranked = new Set(app.ownOrder());
+  const unplaced = new Set(placed().filter(t => mineUnplaced(t, ranked.has(t.id) ? 0 : null, people)).map(t => t.id));
+  app.setOwnOrder(TasksCore.withoutUnplaced(order, unplaced, moved));
 }
 
 // Plan: every section (`data-ordered`) shows its share of the manual order,

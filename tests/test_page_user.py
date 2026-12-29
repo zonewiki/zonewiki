@@ -197,25 +197,29 @@ def test_a_refused_mark_all_read_is_said_once(tmp_path):
     ("unanswered", "unanswered", ["Order not saved: no answer from Zonewiki"] * 2),
     ("() => new Response(null, { status: 204 })", "signIn", [])])
 def test_an_order_not_saved_goes_back_where_nothing_can_be_read(tmp_path, own, answer, read, words):
-    said, moved, after, owned = page_user_run(tmp_path, TASK_DATA + f"""
+    said, moved, after, owned, places = page_user_run(tmp_path, TASK_DATA + f"""
         const {{ initTaskOrder }} = await js('taskorder.js');
         const {{ default: TasksCore }} = await import('./public/tasks-core.js');
-        app.st.tasks = ['a', 'b', 'c', 'new'].map((id, i) => ({{ id, title: id, sort_order: id === 'new' ? null : i }}));
+        app.st.tasks = ['a', 'b', 'c', 'new'].map((id, i) => ({{ id, title: id, assignee: 'alice', sort_order: id === 'new' ? null : i }}));
         app.st.selectedIds.add('c');
-        const own = [], drawn = [];
-        const order = () => app.st.tasks.map(t => [t.id, t.sort_order]);
-        Object.assign(app, initTaskOrder(app), {{ ownsOrder: {json.dumps(own)}, openOrder: TasksCore.byOpenOrder,
-          setOwnOrder: ids => own.push(ids.join()), render: () => drawn.push(order()) }});
+        const people = {{ me: 'alice', users: new Set(['alice']) }}, own = [], drawn = [];
+        let mine = ['a', 'b', 'c'];
+        const place = t => mine.includes(t.id) ? mine.indexOf(t.id) : null;
+        const order = () => [...app.st.tasks].sort(app.openOrder).map(t => t.id).join();
+        Object.assign(app, initTaskOrder(app), {{ ownsOrder: {json.dumps(own)},
+          openOrder: {json.dumps(own)} ? TasksCore.mineOrder(place, people, []) : TasksCore.byOpenOrder,
+          ownOrder: () => mine, setOwnOrder: ids => {{ mine = ids; own.push(ids.join()); }}, render: () => drawn.push(order()) }});
         reply = {answer}; read = {read};
         app.orderKeyMove('up', ['new', 'a', 'b', 'c']);
         app.orderKeyMove('up', ['new', 'a', 'c', 'b']);
         const moved = order();
         await settle();
-        out = [said, moved, drawn.at(-1), own];""", TASK_STUBS)
+        out = [said, moved, drawn.at(-1), own, app.st.tasks.map(t => t.sort_order)];""", TASK_STUBS)
     assert said == words
-    assert moved == [["a", 2], ["b", 3], ["c", 1], ["new", 0]]
-    assert after == ([["a", 0], ["b", 1], ["c", 2], ["new", None]] if words else moved)
-    assert owned[-1:] == ([] if not own else ["a,b,c" if words else "new,c,a,b"])
+    assert moved == "new,c,a,b"
+    assert after == ("new,a,b,c" if words else moved)
+    assert owned[-1:] == ([] if not own else ["a,b,c" if words else moved])
+    assert places == ([0, 1, 2, None] if own or words else [2, 3, 1, 0])   # My tasks' order writes no task's
 
 
 # Several moves on their way, one refused: the tasks are read again once, when

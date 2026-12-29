@@ -944,7 +944,7 @@ func (sv *Server) tasksInitial(rq *shared.Req, scopes ...string) string {
 		return taskData(block)
 	}
 	names := sv.wk.Tasks.TaskNames(rq.Who())
-	block["word"], block["order"] = word, sv.wk.Tasks.MineOrderNamed(rq.Who(), names)
+	block["word"], block["order"] = word, sv.wk.Tasks.MinePlacesNamed(rq.Who(), names)
 	block["tasks"] = namedTasks(names, sv.wk.Tasks.APITasks(newsReader(rq.Who(), rq != nil && rq.Sharing), tasks))
 	notes := taskTexts(names, tasks, false)
 	texts := make([]string, len(notes))

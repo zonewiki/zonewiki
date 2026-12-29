@@ -151,6 +151,10 @@ func TestTheTaskListsNameTheCopies(t *testing.T) {
 		}
 		return out
 	}
+	rank := `{"mine":true,"moves":[{"id":"` + taskCopyID + `@~/alice/home","after":null,"before":null}]}`
+	if w := taskCopyAsk(wk, "POST", "/api/tasks/reorder", rank); w.Code != http.StatusNoContent {
+		t.Fatalf("ranked: %d %s", w.Code, w.Body)
+	}
 	if got := ids("/api/tasks?with=order"); got != "garden ~/alice/home " {
 		t.Errorf("open: %q", got)
 	}
@@ -206,7 +210,8 @@ func TestTheTasksGoOnBesideAnUnreadArchive(t *testing.T) {
 		says               string
 	}{
 		{"GET", "?with=order", "", http.StatusOK, `"id":"` + taskCopyID + `@~/alice/home"`},
-		{"GET", "?with=order", "", http.StatusOK, `"order":["`},
+		{"POST", "/reorder", `{"mine":true,"moves":[{"id":"` + second + `","after":null,"before":null}]}`, http.StatusNoContent, ""},
+		{"GET", "?with=order", "", http.StatusOK, `"order":["` + second + `@~/alice/home"`},
 		{"GET", "/closed?limit=5", "", http.StatusOK, `"total":0`},
 		{"PUT", "/" + taskCopyID, `{"title":"New"}`, http.StatusOK, `"id":"` + taskCopyID + `@~/alice/home"`},
 		{"PUT", "/" + url.PathEscape(taskCopyID+"@~/alice/home"), `{"title":"Newer"}`, http.StatusOK, `"title":"Newer"`},

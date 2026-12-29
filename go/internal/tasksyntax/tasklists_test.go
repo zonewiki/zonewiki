@@ -187,7 +187,7 @@ func TestSourceScope(t *testing.T) {
 }
 
 // My tasks' order, and what a move in it saves, case by case: the cases the
-// browser's rule runs through too (TasksCore.minePlace, withoutUnplaced;
+// browser's rule runs through too (TasksCore.mineOrder, withoutUnplaced;
 // tests/test_tasks_core.py). anna asks; every task is in her My tasks.
 func TestMineOrderCases(t *testing.T) {
 	t.Parallel()

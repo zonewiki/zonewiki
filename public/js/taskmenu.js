@@ -216,15 +216,14 @@ function taskHref(task) {
   return `/tasks?${params}`;
 }
 
-/** @param {{order: string[], moves: object[]}} body */
-async function postReorder(body) {
+/** @param {object[]} moves */
+async function postReorder(moves) {
   // The moves, which the server places in the order it has now: a list's
   // order is everyone's, and My tasks' the user's own on every device, so a
   // view that is stale here never puts its old order back. My tasks' is
   // kept as theirs (mine): no task is written. Whether it was saved; where
   // not, the reason has been said.
-  if (app.ownsOrder) app.setOwnOrder(body.order || []);
-  body = { moves: body.moves || [], ...(app.ownsOrder ? { mine: true } : {}) };
+  const body = { moves, ...(app.ownsOrder ? { mine: true } : {}) };
   const res = await sendJson('/api/tasks/reorder', body).catch(() => null);
   if (res?.ok) { app.refreshOtherInstances(app.instanceId); return true; }
   if (res) await noticeFromResponse(res, 'Order not saved');

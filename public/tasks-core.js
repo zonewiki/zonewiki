@@ -99,22 +99,10 @@ function isFocus(t, today) {
 // reorders edits this one order (placeInOrder).
 /** @param {Task} a @param {Task} b */
 function byOpenOrder(a, b) {
-  const none = x => x.sort_order == null || x.sort_order === UNPLACED;
-  if (none(a) && none(b) && a.sort_order === b.sort_order) return (b.created_at || '').localeCompare(a.created_at || '');
+  if (a.sort_order == null && b.sort_order == null) return byCreated(a, b);
   if (a.sort_order == null) return -1;
   if (b.sort_order == null) return 1;
   return a.sort_order - b.sort_order;
-}
-
-// My tasks' order (MineOrderOf in go/internal/tasksyntax/tasklists.go; both
-// run through go/testdata/mineorder_cases.json): what t's sort_order is there.
-// place: its place in the user's order. Without one (null) a task is on top,
-// newest first, but one no one has, there only because the user shows its
-// list's unassigned tasks, is under the placed ones (UNPLACED), newest first.
-const UNPLACED = Infinity;
-/** @param {Task} t @param {number|null} place @param {People|null} [people] */
-function minePlace(t, place, people) {
-  return place ?? (assigneeIs(t, 'none', people) ? UNPLACED : null);
 }
 
 // My tasks' order `order` (ids) once the tasks `moved` were put where they are
@@ -142,7 +130,7 @@ function spaceOf(t) {
 // numbers say nothing of another's (each space has its own order on the
 // server: manualOrder in go/internal/tasklogic/tasks.go). Its Go twin is OpenOrder
 // in go/internal/tasksyntax/tasks.go; both run through go/testdata/order_cases.json.
-// My tasks has an order of its own and sorts with byOpenOrder.
+// My tasks has an order of its own (mineOrder).
 function openOrder(spaces) {
   const rank = t => {
     const s = spaceOf(t);
@@ -157,12 +145,36 @@ function openOrder(spaces) {
   };
 }
 
+// My tasks' order, as a comparator (MineOrderOf in
+// go/internal/tasksyntax/tasklists.go; both run through
+// go/testdata/mineorder_cases.json). placeOf: a task's place among those the
+// user ranked, null for none; itself null where they ranked nothing. First the
+// tasks without a place, newest first (nothing ranked: openOrder(spaces)), then
+// the ranked, then what mineUnplaced says, newest first. Asked anew at every
+// sort: a task given, taken or let go is at once where the server has it.
+/** @param {((t: Task) => number|null)|null} placeOf @param {People} people @param {string[]} spaces */
+function mineOrder(placeOf, people, spaces) {
+  const first = placeOf ? byCreated : openOrder(spaces);
+  const at = t => placeOf ? placeOf(t) : null;
+  const part = (t, place) => place != null ? 1 : mineUnplaced(t, place, people) ? 2 : 0;
+  return (a, b) => {
+    const x = at(a), y = at(b), p = part(a, x), q = part(b, y);
+    if (p !== q) return p - q;
+    return p === 1 ? /** @type {number} */ (x) - /** @type {number} */ (y) : p === 2 ? byCreated(a, b) : first(a, b);
+  };
+}
+// One no one has, in My tasks only because the user shows its list's
+// unassigned tasks there, and with no place in their order.
+/** @param {Task} t @param {number|null} place @param {People} people */
+const mineUnplaced = (t, place, people) => place == null && assigneeIs(t, 'none', people);
+
 // Nearest deadline first, then Open's order; tasks without one last, in
-// Open's order. The Due sort of Open and Plan, and Unplanned's overdue list.
+// Open's order (open: the view's). The Due sort of Open and Plan, and
+// Unplanned's overdue list.
 /** @param {Task} a @param {Task} b */
-function byDeadline(a, b) {
-  if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date) || byOpenOrder(a, b);
-  return a.due_date ? -1 : b.due_date ? 1 : byOpenOrder(a, b);
+function byDeadline(a, b, open = byOpenOrder) {
+  if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date) || open(a, b);
+  return a.due_date ? -1 : b.due_date ? 1 : open(a, b);
 }
 
 // Newest first: the Created sort of Open and Plan. Tasks created in the
@@ -175,6 +187,8 @@ function byCreated(a, b) {
 
 // The sorts Open and Plan can switch to instead of the manual order.
 const SORTS = { due: byDeadline, created: byCreated };
+// The one called sort, null for none, in a view whose manual order is open.
+const sortBy = (sort, open) => SORTS[sort] ? (a, b) => SORTS[sort](a, b, open) : null;
 
 // The manual order `old` (ids, by sort_order) after the tasks `moved` were
 // placed among the visible sorted tasks `shown`, in the order shown. Every
@@ -865,7 +879,7 @@ function monthTitle(year, month, locale) {
 // order the view shows (openOrder over several spaces).
 /** @param {Task[]} list */
 function boardBuckets(list, today, sort, dates, open = byOpenOrder) {
-  const by = SORTS[sort];
+  const by = sortBy(sort, open);
   /** @type {Record<string, Task[]>} */
   const groups = {};
   // Reversed first, so tasks created in the same second (created_at has no
@@ -901,7 +915,7 @@ function boardBuckets(list, today, sort, dates, open = byOpenOrder) {
   // from it onto the days), so it sits next to them, not past Later.
   const unplanned = (groups['unplanned'] || []).sort(by || open);
   sections.unshift({ key: 'unplanned', label: 'Unplanned', date: null, droppable: true, ordered: !by, tasks: unplanned,
-    overdue: unplanned.filter(t => isOverdue(t, today)).sort(byDeadline) });
+    overdue: unplanned.filter(t => isOverdue(t, today)).sort((a, b) => byDeadline(a, b, open)) });
   return sections;
 }
 
@@ -915,7 +929,7 @@ function boardBuckets(list, today, sort, dates, open = byOpenOrder) {
 // people: { me, users (a Set of who can be assigned) }.
 /** @param {Task[]} list */
 function personBuckets(list, today, sort, people, open = byOpenOrder) {
-  const by = SORTS[sort];
+  const by = sortBy(sort, open);
   const me = people?.me || '';
   /** @type {Map<string, Task[]>} */
   const groups = new Map([['', []], [me, []]]);
@@ -929,7 +943,7 @@ function personBuckets(list, today, sort, people, open = byOpenOrder) {
     const tasks = /** @type {Task[]} */ (groups.get(name)).sort(by || open);
     return { key: 'p:' + name, person: name, label: !name ? 'Unassigned' : name === me ? 'You' : '@' + name,
       date: null, droppable: true, ordered: !by, tasks,
-      overdue: tasks.filter(t => isOverdue(t, today)).sort(byDeadline) };
+      overdue: tasks.filter(t => isOverdue(t, today)).sort((a, b) => byDeadline(a, b, open)) };
   });
 }
 
@@ -951,7 +965,7 @@ function spacedName(ref) {
 // page doesn't know who sees it.
 /** @param {Task[]} list */
 function listBuckets(list, today, sort, lists, listOf, open = byOpenOrder, labelOf = spacedName) {
-  const by = SORTS[sort];
+  const by = sortBy(sort, open);
   /** @type {Map<string, Task[]>} */
   const groups = new Map([['', []]]);
   [...list].reverse().forEach(t => {
@@ -965,7 +979,7 @@ function listBuckets(list, today, sort, lists, listOf, open = byOpenOrder, label
   return [{ ref: '', label: 'Inbox' }, ...known, ...unknown].map(l => {
     const tasks = /** @type {Task[]} */ (groups.get(l.ref)).sort(by || open);
     return { key: 'l:' + l.ref, list: l.ref, label: l.label, date: null, droppable: !l.unknown, ordered: !by, tasks,
-      overdue: tasks.filter(t => isOverdue(t, today)).sort(byDeadline) };
+      overdue: tasks.filter(t => isOverdue(t, today)).sort((a, b) => byDeadline(a, b, open)) };
   });
 }
 
@@ -1176,7 +1190,7 @@ function commentTooLong(text) {
 }
 
 const TasksCore = {
-  dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, minePlace, withoutUnplaced, UNPLACED, spaceOf, openOrder, byDeadline, byCreated, SORTS, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange, tagsChange,
+  dateToStr, addDays, isOverdue, isFocus, isCarried, byOpenOrder, mineOrder, mineUnplaced, withoutUnplaced, spaceOf, openOrder, byDeadline, byCreated, SORTS, sortBy, placeInOrder, tagMatchScore, tagCounts, selectionTags, bulkTagChange, tagsChange,
   rankTags, sanitizeTagInput,
   parseFilter, tagPart, requireTag, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, notWriterWhy, inMine, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,

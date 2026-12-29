@@ -807,20 +807,20 @@ class TestMyTasks:
         assert not wrong and len(got) >= 10
 
     def test_its_orders_cases_the_server_has(self):
-        """minePlace, and withoutUnplaced after a move: MineOrderOf and
-        MineOrderMoved run through the same cases. What nobody ranked comes in
-        the server's order (order), so those cases are its own."""
-        cases = [c for c in json.loads((CORE.parent.parent / "go" / "testdata" / "mineorder_cases.json").read_text(encoding="utf-8")) if "saved" in c]
+        """mineOrder, and withoutUnplaced after a move: MineOrderOf and
+        MineOrderMoved run through the same cases, but for the one of two
+        tasks of one id, which the browser knows by two names."""
+        cases = [c for c in json.loads((CORE.parent.parent / "go" / "testdata" / "mineorder_cases.json").read_text(encoding="utf-8"))
+                 if len({t["id"] for t in c["tasks"]}) == len(c["tasks"])]
         got = run_core(
             "(() => { const people = { me: 'anna', users: new Set(['anna', 'bob']) };"
             f"return {json.dumps(cases)}.map(c => {{"
-            "  const at = id => { const i = c.saved.indexOf(id); return i < 0 ? null : i; };"
-            "  const tasks = c.tasks.map(t => ({ ...t, sort_order: TasksCore.minePlace(t, at(t.id), people) }));"
-            "  const ids = [...tasks].reverse().sort(TasksCore.byOpenOrder).map(t => t.id);"
-            "  const unplaced = new Set(tasks.filter(t => t.sort_order === TasksCore.UNPLACED).map(t => t.id));"
+            "  const at = t => { const i = c.saved.indexOf(t.id); return i < 0 ? null : i; };"
+            "  const ids = [...c.tasks].reverse().sort(TasksCore.mineOrder(c.saved ? at : null, people, [])).map(t => t.id);"
+            "  const unplaced = new Set(c.tasks.filter(t => TasksCore.mineUnplaced(t, c.saved ? at(t) : null, people)).map(t => t.id));"
             "  return [ids, c.moved ? TasksCore.withoutUnplaced(TasksCore.placeInOrder(ids, c.shown, [c.moved]), unplaced, [c.moved]) : null]; }); })()")
         wrong = [(c["name"], g) for c, g in zip(cases, got) if g != [c["want"], c.get("saves")]]
-        assert not wrong and len(got) >= 8
+        assert not wrong and len(got) >= 9
 
 
 class TestGroups:

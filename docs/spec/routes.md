@@ -402,7 +402,7 @@ How it is told: Two tasks of one id in `docs/spec/tasks.md`.
 - A task that has news for who asks has it as `news`, here and wherever else a task is answered but in an export (News on your tasks in `docs/spec/tasks.md`).
 - `?held=a,b`: the lists the page holds, for the `Zone-Tasks` word.
 - `?list=<ref>` (`inbox`, `mine` and `all` among them), `?lists=a|b`, `?updates=1`: those a view of that scope shows (what a task list loads); Updates' are the tasks with news for who asks, the closed ones of this month and the last among them.
-- `?with=order`: `{ tasks, order }`, with the user's own order of My tasks (task ids; Lists → My tasks in `docs/spec/tasks.md`).
+- `?with=order`: `{ tasks, order }`, with the open tasks the user gave a place in My tasks, first to last (task ids; `null`: they ranked nothing). A task without a place isn't in it, neither one new to them nor an unassigned one they show there: where those stand is a rule (My tasks' own order in `docs/spec/tasks.md`).
 
 `GET /api/tasks/<id>/card` takes a whole id (a chip's link has it) and answers plain text (`apiTaskCard`, `go/internal/web/linkcards.go`):
 

@@ -341,11 +341,11 @@ func (sv *Server) apiListTasks(w http.ResponseWriter, r *http.Request) error {
 	if who, scope := sv.queryScope(r, lists); scope != "" {
 		tasks = sv.wk.Tasks.ViewTasks(who, tasks, lists, func() []*access.Task { return sv.wk.Tasks.RecentUpdates(who) }, scope)
 	}
-	// ?with=order: {tasks, order}, with the user's own order of My tasks
-	// (MineOrder), which that view lays over the lists' order.
+	// ?with=order: {tasks, order}, with what the user ranked in My tasks
+	// (MinePlaces; null: nothing), by which that view sorts.
 	if r.URL.Query().Get("with") == "order" {
 		names := sv.wk.Tasks.TaskNames(user)
-		writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.apiTasksNamed(r, names, tasks), "order": sv.wk.Tasks.MineOrderNamed(user, names)})
+		writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.apiTasksNamed(r, names, tasks), "order": sv.wk.Tasks.MinePlacesNamed(user, names)})
 		return nil
 	}
 	writeJSON(w, http.StatusOK, sv.apiTasks(r, tasks))

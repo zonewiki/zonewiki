@@ -65,8 +65,7 @@ import { closingOf, notUndone, putTask, sendJson, toast, undoOfClosing } from '.
  * @property {() => boolean} busy
  * @property {() => {task: Task|null}} lastOpening
  * @property {(now: (id: string) => string) => void} renameForm
- * @property {(t: Task) => Task} own
- * @property {(ids: string[]) => void} setOwnOrder
+ * @property {(ids: string[]|null) => void} setOwnOrder
  * @property {(t: Task) => boolean} inScope
  * @property {(t: Task) => News|null} newsOf
  * @property {(t: Task) => string|null} taskList
@@ -96,7 +95,7 @@ const INITIAL = '.tasks-app > script.tasks-initial[type="application/json"]';
 /** @type {string|undefined} */
 let initialJSON;   // undefined: not looked for yet; '': none
 /** @type {string[]|null} */
-let initialOrder = null;   // with them: the user's own order of My tasks (ids)
+let initialOrder = null;   // with them: what the user ranked in My tasks (ids), null for nothing
 /** @returns {Task[]|null} */
 function initialTasks() {
   if (initialJSON === undefined) {
@@ -205,10 +204,10 @@ async function fetchTasks({ forForm = false } = {}) {
     if (word) document.body.dataset.tasksWord = word;
     const data = await res.json();
     if (!app.ownsOrder) return data;
-    app.setOwnOrder(data.order || []);
+    app.setOwnOrder(data.order);
     return data.tasks;
   });
-  if (initial && app.ownsOrder) app.setOwnOrder(initialOrder || []);
+  if (initial && app.ownsOrder) app.setOwnOrder(initialOrder);
   // An answer that a write of this list overtook (updateTask's, answered
   // while the tasks were on their way: `wrote`) is from before it, and
   // would put the task back as it was: asked again.
@@ -233,7 +232,7 @@ async function fetchTasks({ forForm = false } = {}) {
       const have = new Set(fetched.map(t => t.id));
       fetched.push(...st.tasks.filter(t => st.news.has(t.id)).map(named).filter(t => !have.has(t.id)));
     } else {
-      fetched = all.filter(t => app.inScope(t) && !t.closed_at).map(app.own);
+      fetched = all.filter(t => app.inScope(t) && !t.closed_at);
     }
     await lazyTexts(fetched);
   } while (at !== wrote);
@@ -320,7 +319,7 @@ async function closedNow(was) {
   if (task) takeNames(app, newNames(held(), [task]));
   const closed = st.tasks.map(t => t.closed_at ? t : { id: '' }), idx = sameTask(closed, was);
   if (idx !== -1) {
-    if (task && app.inScope(task)) st.tasks[idx] = app.own(task); else st.tasks.splice(idx, 1);
+    if (task && app.inScope(task)) st.tasks[idx] = task; else st.tasks.splice(idx, 1);
     app.render();
   }
   return task;
@@ -380,7 +379,7 @@ async function loadClosed() {
   st.tasks = st.tasks.filter(t => !t.closed_at);
   const existingIds = new Set(st.tasks.map(t => t.id));
   for (const t of closed) {
-    if (!existingIds.has(t.id)) st.tasks.push(app.own(t));
+    if (!existingIds.has(t.id)) st.tasks.push(t);
   }
   st.closedAsked = asked;
   st.closedTotal = total;
@@ -459,7 +458,7 @@ async function createTask(data) {
   if (task) {
     await renderTexts(textsOf([task]));
     const msg = leftViewMessage(null, task);
-    if (app.inScope(task)) st.tasks.push(app.own(task));
+    if (app.inScope(task)) st.tasks.push(task);
     if (msg && !app.headless) showNotice(msg);
     app.render();
     refreshDueBadge(); refreshClosedCount();
@@ -510,7 +509,7 @@ async function setSeen(tasks, on) {
   const seen = await Promise.all(answers.map(res => res?.ok ? res.json().catch(() => null) : null));
   for (const t of seen) {
     const i = t ? sameTask(st.tasks, t) : -1;
-    if (i !== -1) { takeNames(app, new Map([[st.tasks[i].id, t.id]])); st.tasks[i] = app.own(t); }
+    if (i !== -1) { takeNames(app, new Map([[st.tasks[i].id, t.id]])); st.tasks[i] = t; }
   }
   await renderTexts(textsOf(seen.filter(Boolean)));
   app.render();
@@ -633,7 +632,7 @@ async function writeTask(of, data, { quiet = false } = {}) {
     if (idx !== -1) {
       const before = st.tasks[idx];
       const msg = leftViewMessage(before, updated);
-      if (app.inScope(updated)) st.tasks[idx] = app.own(updated);
+      if (app.inScope(updated)) st.tasks[idx] = updated;
       else st.tasks.splice(idx, 1);
       // (An undo has no undo of its own, and a status its action's.)
       if (msg && ('undo' in data || 'takes_back' in data)) showNotice(msg);
@@ -642,7 +641,10 @@ async function writeTask(of, data, { quiet = false } = {}) {
     if (updated.kept) showNotice(notUndone(updated.kept));
     // Completion/skip/reopen of a recurring task spawns or removes an
     // instance server-side — re-fetch to pick it up.
-    if (updated.recurrence && (data.completed || data.skip || 'wont_do' in data)) {
+    // A task reopened may have kept its place in My tasks, which the server
+    // tells of open tasks alone.
+    const reopened = app.ownsOrder && (data.completed === false || data.wont_do === false || 'takes_back' in data);
+    if (reopened || updated.recurrence && (data.completed || data.skip || 'wont_do' in data)) {
       await fetchTasks();
     } else {
       app.render();
@@ -789,7 +791,7 @@ async function holdClosed(ids) {
   for (const [id, was] of [...st.ticked]) {
     if (!were.has(was) || st.tasks.some(t => t.id === id)) continue;
     const t = closed.find(c => c.id === id);
-    if (t) st.tasks.push(app.own(t));
+    if (t) st.tasks.push(t);
     else st.ticked.delete(id);
   }
   app.render();

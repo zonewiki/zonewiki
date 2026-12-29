@@ -11,7 +11,7 @@ import { ICONS, named, placeLabel } from './icons.js';
 import { ago, commentCardHtml, commentStamp, importanceMark, subtaskCounts, dueDateClass, formatDate, linkifyTitle, people, plainTitle, shortDate, todayStr } from './taskutil.js';
 import { highlightIn, noteKeys, plainHtml, renderedHtml, renderTexts, textKey, textOf } from './tasktexts.js';
 
-const { SORTS } = TasksCore;
+const { sortBy } = TasksCore;
 
 export function initTaskRender(app) {
 const { st } = app;
@@ -52,7 +52,7 @@ function inViewOrder(filtered) {
     const at = t => app.newsOf(t)?.at || '';
     orderedTasks = [...filtered].reverse().sort((a, b) => at(b).localeCompare(at(a)));
   } else if (st.activeView === 'open' && app.activeSort()) {
-    orderedTasks = [...filtered].reverse().sort(SORTS[app.activeSort()]);
+    orderedTasks = [...filtered].reverse().sort(sortBy(app.activeSort(), app.openOrder));
   } else if (app.ORDERED[st.activeView]) {
     // The view's manual order (app.openOrder: space by space, each in its
     // own), which the Plan board uses too. Reversed first,

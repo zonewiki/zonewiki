@@ -115,12 +115,16 @@ func hasOwner(tasks []*access.Task, owner access.Owner) bool {
 	return false
 }
 
-// MineOrderNamed: MineOrder by the names the tasks are shown under, for the
-// browser: without the unassigned tasks that have no place, which it shows
-// under it itself (TasksCore.minePlace), so one the user takes goes on top.
-func (tk *Tasks) MineOrderNamed(user access.Asker, names TaskNames) []string {
-	order, _ := tk.mineOrderParts(user)
-	return names.each(order)
+// MinePlacesNamed: what user ranked in My tasks (tasksyntax.MinePlaces), nil
+// for nothing, by the names the tasks are shown under, for the browser: where
+// a task without a place stands it says itself (TasksCore.mineOrder), so that
+// one given, taken or let go in the open page is where MineOrder has it.
+func (tk *Tasks) MinePlacesNamed(user access.Asker, names TaskNames) []string {
+	places := tasksyntax.MinePlaces(tk.mineRegistry(user), tk.TaskFiles.Open(user))
+	if places == nil {
+		return nil
+	}
+	return names.each(places)
 }
 
 // TaskLinkNamed: TaskLink to the copy names calls t.

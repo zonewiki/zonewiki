@@ -440,6 +440,71 @@ def test_delete_sends_a_shared_lists_tasks_to_general(alice, monkeypatch):
     expect(dialog.locator("#list-delete-to option")).to_have_text(["#general"])
 
 
+@pytest.mark.task_dialog
+def test_a_task_changing_hands_in_my_tasks_is_at_once_where_the_server_has_it(alice):
+    """Let go, taken, reopened: the open page has the task where a page
+    opened anew has it (the server's places), so a move beside it saves the
+    order that shows. A move that isn't saved leaves the order as it was."""
+    for title, who in (("A", "alice"), ("B", "alice"), ("C", "alice"), ("Free 1", ""), ("Free 2", "")):
+        new(alice, title, list="team", assignee=who)
+    assert alice.request.post("/tasks/mine-unassigned", form={"list": "team", "show": "1"}).ok
+    mine = "/tasks?list=mine&view=open&group=none"
+    other = alice.context.new_page()
+
+    def both_show(*titles):
+        shown = ".tasks-list > .task-item .task-title"
+        expect(alice.locator(shown)).to_have_text(list(titles))
+        other.goto(mine)
+        expect(other.locator(shown)).to_have_text(list(titles))
+
+    def give(title, who):
+        modal = open_edit(alice, title)
+        modal.locator("#task-edit-assignee").click()
+        for _ in range(0 if who else 2):
+            alice.keyboard.press("Backspace")
+        if who:
+            modal.locator("#task-edit-assignee").fill(who)
+        modal.get_by_role("button", name="Save").click()
+        expect(modal).to_be_hidden()
+        wait_until(alice, lambda: (task(alice, title).get("assignee") or "") == who)
+
+    def up(title):
+        alice.keyboard.press("Escape")
+        card(alice, title).locator(".task-title").click()
+        with alice.expect_request(lambda r: r.url.endswith("/api/tasks/reorder")) as sent:
+            alice.keyboard.press("Control+Shift+ArrowUp")
+        sent.value.response()
+
+    alice.goto(mine)
+    both_show("C", "B", "A", "Free 2", "Free 1")
+    give("C", "")                      # nothing ranked: under her own, at once
+    both_show("B", "A", "Free 2", "Free 1", "C")
+    alice.route("**/api/tasks**", lambda route: route.abort())
+    up("A")
+    expect(alice.get_by_text("Order not saved")).to_be_visible()
+    alice.unroute("**/api/tasks**")
+    both_show("B", "A", "Free 2", "Free 1", "C")
+    up("A")
+    both_show("A", "B", "Free 2", "Free 1", "C")
+    give("Free 1", "alice")            # without a place: on top
+    both_show("Free 1", "A", "B", "Free 2", "C")
+    give("B", "")                      # with one: it stays
+    both_show("Free 1", "A", "B", "Free 2", "C")
+    # Ticked off it stays where it was; its place goes with the next move.
+    box = card(alice, "A").locator(".task-checkbox input")
+    box.check()
+    wait_until(alice, lambda: all(t["title"] != "A" for t in alice.request.get("/api/tasks").json()))
+    up("B")
+    ticked = ["Free 1", "B", "A", "Free 2", "C"]
+    expect(alice.locator(".tasks-list > .task-item .task-title")).to_have_text(ticked)
+    with alice.expect_response(lambda r: "with=order" in r.url):   # read again: the server's order lacks it
+        new(alice, "New", list="team", assignee="alice")
+        alice.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    expect(alice.locator(".tasks-list > .task-item .task-title")).to_have_text(["New", *ticked])
+    box.uncheck()
+    both_show("New", "A", "Free 1", "B", "Free 2", "C")
+
+
 def test_ranking_in_my_tasks_leaves_the_lists_order_alone(alice):
     """My tasks has the user's own manual order: a task ranked there is
     ranked for them, in that view; the list's order, which is everyone's,
@@ -485,7 +550,7 @@ def test_ranking_in_my_tasks_leaves_the_lists_order_alone(alice):
     expect(titles).to_have_text(["One", "Two"])
     # bob's My tasks has his own order: nothing of alice's.
     page.request.post("/login", form={"username": "bob", "password": "pw"})
-    assert page.request.get("/api/tasks?with=order").json()["order"] == []
+    assert page.request.get("/api/tasks?with=order").json()["order"] is None
 
 
 @pytest.mark.task_dialog
