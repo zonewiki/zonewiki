@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"zonewiki/internal/commitwords"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -13,12 +12,10 @@ import (
 // archiveStoresFixture: a store whose owners' task files lie in stores
 // of their own (StoreOf): the shared tasks in main, alice's in
 // ~/alice/home, bob's in none (an error); each owner with a task closed
-// in an earlier month (2026-02) and one of this one in closed.json. Each
-// read of the open moves (a write's first, kept to its end: Lock) and
-// each landing go into events, as "moves" and "land", in their order.
-func archiveStoresFixture(t *testing.T) (f *fixture, events *[]string) {
+// in an earlier month (2026-02) and one of this one in closed.json.
+func archiveStoresFixture(t *testing.T) *fixture {
 	t.Helper()
-	f = newStore(t, "alice", "bob")
+	f := newStore(t, "alice", "bob")
 	f.StoreOf = func(o Owner) (storage.StoreKey, error) {
 		switch {
 		case o.Shared():
@@ -28,20 +25,10 @@ func archiveStoresFixture(t *testing.T) (f *fixture, events *[]string) {
 		}
 		return "", errors.New("no store: " + o.String())
 	}
-	events = &[]string{}
-	f.OpenMoves = func() ([]OpenMove, error) {
-		*events = append(*events, "moves")
-		return nil, nil
-	}
-	land := f.Land
-	f.Land = func(user string, message commitwords.Subject, in PartWords, tasks Touches, l storage.Landing) (storage.Landed, error) {
-		*events = append(*events, "land")
-		return land(user, message, in, tasks, l)
-	}
 	for owner, id := range map[Owner]string{taskmodel.SharedOwner(): "s", taskmodel.UserOwner("alice"): "a", taskmodel.UserOwner("bob"): "b"} {
 		f.putTasks(t, f.ClosedPath(owner), []*Task{task(id+"-spring", owner, "2026-02-03T10:00:00"), task(id+"-new", owner, "2026-06-01T08:00:00")})
 	}
-	return f, events
+	return f
 }
 
 // archiveStoresOf: the owners shared and alice, as EveryOwner gives
@@ -52,11 +39,9 @@ func archiveStoresOf(f *fixture) []Owner {
 
 // Owners of two stores in one call: two landings, main's then
 // ~/alice/home's (the keys' order), each a whole write of its own: the
-// second names none of the first's files or tasks, and its write begins
-// after the first one's landing, reading the open moves anew (what a
-// write keeps from Lock to Unlock, so nothing of the first's is carried).
+// second names none of the first's files or tasks.
 func TestArchiveStoresOneLandingPerStore(t *testing.T) {
-	f, events := archiveStoresFixture(t)
+	f := archiveStoresFixture(t)
 	if err := f.ArchiveOldClosed(archiveStoresOf(f), archivedWords); err != nil {
 		t.Fatal(err)
 	}
@@ -70,9 +55,6 @@ func TestArchiveStoresOneLandingPerStore(t *testing.T) {
 	if len(f.touched) != 2 || slices.ContainsFunc(f.touched[1], func(id string) bool { return !strings.HasPrefix(id, "a-") }) {
 		t.Errorf("the tasks each landing names: %q", f.touched)
 	}
-	if want := []string{"moves", "land", "moves", "land"}; !slices.Equal(*events, want) {
-		t.Errorf("the writes' reads and landings %q, want %q: a write of its own per landing", *events, want)
-	}
 	for rel, want := range map[string][]string{"main/_tasks/closed-2026-02.json": {"s-spring"}, "~/alice/home/_tasks/closed-2026-02.json": {"a-spring"}} {
 		if got := f.ids(t, rel); !slices.Equal(got, want) {
 			t.Errorf("%s: %v, want %v", rel, got, want)
@@ -84,7 +66,7 @@ func TestArchiveStoresOneLandingPerStore(t *testing.T) {
 // second left as it was, and the call's error says so (the start then
 // doesn't take the files for filed).
 func TestArchiveStoresSecondUnreadable(t *testing.T) {
-	f, _ := archiveStoresFixture(t)
+	f := archiveStoresFixture(t)
 	f.put(t, "~/alice/home/_tasks/closed.json", "[{not json")
 	err := f.ArchiveOldClosed(archiveStoresOf(f), archivedWords)
 	if err == nil {
@@ -104,7 +86,7 @@ func TestArchiveStoresSecondUnreadable(t *testing.T) {
 // An owner of no store is an error, nothing of theirs written; the
 // others' stores still land.
 func TestArchiveStoresOwnerOfNoStore(t *testing.T) {
-	f, _ := archiveStoresFixture(t)
+	f := archiveStoresFixture(t)
 	before, err := f.read("~/bob/home/_tasks/closed.json")
 	if err != nil {
 		t.Fatal(err)
@@ -128,7 +110,7 @@ func TestArchiveStoresOwnerOfNoStore(t *testing.T) {
 // (alice's archived), the first is left as it was, and the call's error
 // says so.
 func TestArchiveStoresFirstUnreadable(t *testing.T) {
-	f, _ := archiveStoresFixture(t)
+	f := archiveStoresFixture(t)
 	f.put(t, "main/_tasks/closed.json", "[{not json")
 	err := f.ArchiveOldClosed(archiveStoresOf(f), archivedWords)
 	if err == nil {

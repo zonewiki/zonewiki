@@ -24,14 +24,12 @@ type Tasks struct {
 	// New.
 	hooks Hooks
 	// TaskRecs: every task's record (TaskRecords), kept task file by task
-	// file, as of the task files' stamp key and the open moves (moves:
-	// Store.MovesWord, every file's made anew where they changed), with what
+	// file, as of the task files' stamp key, with what
 	// that look couldn't read (read); under Mu. whole: of whom everything is
 	// in Files, though it can't all be read now; broken: the files that
 	// couldn't be read; said: what the log has of either.
 	TaskRecs struct {
 		Mu     sync.Mutex
-		moves  string
 		read   tasksRead
 		whole  map[access.Owner]bool
 		broken map[string]access.Owner

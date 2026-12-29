@@ -38,53 +38,40 @@ func TestTwoTasksOfOneIDChangedTogetherAreNotMoved(t *testing.T) {
 }
 
 // A task filed where its owner to be has another of its id is refused,
-// nothing written; but not where that other is an open move's old copy,
-// hidden or shown again, which the task moved back takes the place of.
+// nothing written: also one a stopped move left there, its copy as any other
+// task, and one with that very text.
 func TestATaskIsNotFiledBesideAnotherOfItsID(t *testing.T) {
 	const main, own = "main/_tasks/tasks.json", "~/alice/home/_tasks/tasks.json"
-	old := OpenMove{ID: "s1", Placed: []string{own}, Open: []string{main}}
-	hidden, shown := old, old
-	hidden.Moved, shown.Shown = []string{"x"}, []string{"x"}
-	for name, c := range map[string]struct {
-		moves []OpenMove
-		twice bool // the old copy is read, so the write has both
-		want  error
-	}{"another": {nil, true, ErrIDTaken}, "an old copy": {[]OpenMove{hidden}, false, nil}, "an old copy shown": {[]OpenMove{shown}, true, nil}} {
+	for _, title := range []string{"X moved back", "x"} {
 		f, _ := oneIDStore(t)
-		f.OpenMoves = func() ([]OpenMove, error) { return c.moves, nil }
-		f.GiveBack = func(string, []string, bool) error { return nil }
-		f.CloseMove = func(string) error { return nil }
+		before := f.text(t, main) + f.text(t, own)
 		back := task("x", taskmodel.SharedOwner(), "")
-		back.Title = "X moved back"
-		tasks := []*Task{task("a", taskmodel.SharedOwner(), "")}
-		if c.twice {
-			tasks = append(tasks, task("x", taskmodel.SharedOwner(), ""))
+		back.Title = title
+		if err := durableMovesWrite(f, []*Task{task("a", taskmodel.SharedOwner(), ""), task("x", taskmodel.SharedOwner(), ""), back}, nil); !errors.Is(err, ErrIDTaken) {
+			t.Errorf("%s: %v, want %v", title, err, ErrIDTaken)
 		}
-		if err := durableMovesWrite(f, append(tasks, back), nil); !errors.Is(err, c.want) {
-			t.Errorf("%s: %v, want %v", name, err, c.want)
-		}
-		if held := f.ids(t, own); slices.Contains(held, "x") != (c.want != nil) {
-			t.Errorf("%s: alice's file holds %v", name, held)
+		if got := f.text(t, main) + f.text(t, own); got != before {
+			t.Errorf("%s: written: %s", title, got)
 		}
 	}
 }
 
 // A task that goes from one owner to another beside a third's changed one of
-// its id came to the owner who had none; only where each had one (a stopped
-// move's old copy, moved back onto) to one whose task changed.
+// its id came to the owner who had none; where each had one, the one changed is
+// none that came: the other's was deleted, and its uploads go to nobody.
 func TestATaskMovedCameToWhoHadNone(t *testing.T) {
 	inbox, garden, yard := taskmodel.UserOwner("alice"), taskmodel.SpaceOwner("garden"), taskmodel.SpaceOwner("yard")
 	was, changed := &Task{ID: "x", Title: "X"}, &Task{ID: "x", Title: "X, changed"}
 	for name, c := range map[string]struct {
 		now  map[Owner]*Task
-		want Owner
+		want []Owner
 	}{
-		"beside a third's": {map[Owner]*Task{garden: changed, yard: was}, yard},
-		"onto an old copy": {map[Owner]*Task{garden: changed}, garden},
+		"beside a third's":          {map[Owner]*Task{garden: changed, yard: was}, []Owner{yard}},
+		"beside another's, changed": {map[Owner]*Task{garden: changed}, nil},
 	} {
 		touched := touchedTasks{owners: []Owner{inbox, garden, yard},
 			was: map[string]map[Owner]*Task{"x": {inbox: was, garden: was}}, now: map[string]map[Owner]*Task{"x": c.now}}
-		if lost, gained := touched.sides("x"); !slices.Equal(lost, []Owner{inbox}) || !slices.Equal(gained, []Owner{c.want}) {
+		if lost, gained := touched.sides("x"); !slices.Equal(lost, []Owner{inbox}) || !slices.Equal(gained, c.want) {
 			t.Errorf("%s: from %v to %v, want to %v", name, lost, gained, c.want)
 		}
 	}

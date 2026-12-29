@@ -167,12 +167,12 @@ func TestTheLogSaysWhichTwinIsKept(t *testing.T) {
 	}
 }
 
-// A file left as it lies for an old copy no write may drop yet still holds the
-// twin a read keeps, so the other, in a file that is written, is kept first.
-func TestATwinBesideAFileLeftAsItLiesIsKeptFirst(t *testing.T) {
-	f := oldCopies(t, OpenMove{Unsettled: []string{"x"}})
-	f.put(t, "dev/_tasks/tasks.json", "not a task list")
-	f.put(t, "main/_tasks/tasks.json", `[{"id":"x","title":"X"},{"id":"a","title":"A","history":[{"at":"2026-06-02T08:00:00","event":"created"}]}]`)
+// A file the write leaves still holds the twin a read keeps, so the other, in
+// a file that is written, is kept first.
+func TestATwinBesideAFileNotWrittenIsKeptFirst(t *testing.T) {
+	f := newStore(t, "alice")
+	open := `[{"id":"a","title":"A","history":[{"at":"2026-06-02T08:00:00","event":"created"}]}]`
+	f.put(t, "main/_tasks/tasks.json", open)
 	f.put(t, "main/_tasks/closed.json", `[{"id":"a","title":"Another","closed_at":"2026-06-01T08:00:00"}]`)
 	var asked []string
 	f.KeepText = func(held map[string][]*Task) (bool, error) {
@@ -188,7 +188,7 @@ func TestATwinBesideAFileLeftAsItLiesIsKeptFirst(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	if f.text(t, "main/_tasks/closed.json") != "[]\n" || !strings.Contains(f.text(t, "main/_tasks/tasks.json"), `"X"`) {
+	if f.text(t, "main/_tasks/closed.json") != "[]\n" || f.text(t, "main/_tasks/tasks.json") != open {
 		t.Fatalf("closed.json %q, tasks.json %q", f.text(t, "main/_tasks/closed.json"), f.text(t, "main/_tasks/tasks.json"))
 	}
 	if !slices.Contains(asked, "Another") || !strings.Contains(said, "of main/_tasks/tasks.json is kept, not task 1 of main/_tasks/closed.json") {

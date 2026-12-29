@@ -4,15 +4,12 @@ package tasks
 // put back): each reader has their own, and one who sees both the first.
 
 import (
-	"errors"
-	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/taskfiles"
 )
 
 // sameIDTask: title made as user's (private: in their own list), its file
@@ -100,31 +97,4 @@ func findForWriteSameID(cn *Tasks, who access.Asker, id string) (active, closed 
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
 	return cn.findForWriteLocked(who, id)
-}
-
-// While the open moves can't be told, a moved task's old copy can't be told
-// from its new one: an id has one record then, whoever's, as the lists read
-// each once.
-func TestAnIDHasOneRecordWhileTheOpenMovesCantBeTold(t *testing.T) {
-	cn := testTasks(t, nil)
-	accesstest.Users(t, cn.Access, "alice", "bob")
-	ph := sharedtest.HoldPages(t, cn)
-	id := newTestTask(t, ph, cn, "alice", "Everyone's", false).ID
-	sameIDTask(t, ph, cn, "bob", "Bob's", true, id)
-	was := cn.TaskFiles.OpenMoves
-	titles := func() (out []string) {
-		all, _, _ := cn.TaskRecords()
-		for _, r := range all {
-			out = append(out, r.task.Title)
-		}
-		return out
-	}
-	cn.TaskFiles.OpenMoves = func() ([]taskfiles.OpenMove, error) { return nil, errors.New("the sequences can't be listed") }
-	if got := titles(); !slices.Equal(got, []string{"Everyone's"}) {
-		t.Errorf("not told: %q, want one", got)
-	}
-	cn.TaskFiles.OpenMoves = was
-	if got := titles(); !slices.Equal(got, []string{"Everyone's", "Bob's"}) {
-		t.Errorf("told again: %q, want both", got)
-	}
 }

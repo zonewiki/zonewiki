@@ -4,7 +4,6 @@ import (
 	"maps"
 	"slices"
 	"testing"
-	"zonewiki/internal/asker"
 )
 
 // unnamedClosed: unnamedTask closed at.
@@ -75,25 +74,4 @@ func TestAWriteKeepsEveryUnnamedTask(t *testing.T) {
 			}
 		}
 	}
-}
-
-// Where the open moves can't be told, a reader still sees each of the tasks
-// without an id.
-func TestUnnamedTasksAreShownWhileMovesAreUntold(t *testing.T) {
-	c := partCase{name: "a look", ids: []string{"o1"}, hand: gardenHand("beds", "tasks.json", unnamedTask("One", "2026-05-01T10:00:00"), unnamedTask("Two", "2026-05-02T10:00:00")),
-		change: func(f *fixture, a, cl []*Task) ([]*Task, []*Task) {
-			f.OpenMoves = func() ([]OpenMove, error) { return nil, errStopped }
-			f.forgetMoves(true)
-			n := 0
-			for _, x := range f.readOpen(asker.User("alice")) {
-				if x.ID == "" {
-					n++
-				}
-			}
-			if n != 2 {
-				t.Errorf("a reader sees %d of the 2", n)
-			}
-			return a, cl
-		}}
-	c.run(t, false, 0, partKill)
 }

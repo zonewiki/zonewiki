@@ -158,11 +158,9 @@ func TestListMoveAcrossStores(t *testing.T) {
 }
 
 // A list's move across stores read between its parts (after dev's
-// part, before main's) shows its task once, dev's: the copy in the
-// gaining file wins while the sequence is live (taskfiles' live, P1 of
-// 6e-crossread). bob, not in dev,
-// sees it once before the move and not at all between the parts.
-func TestListMoveAcrossStoresReadBetweenPartsSeesTheTaskOnce(t *testing.T) {
+// part, before main's) shows its task in both places, to who sees both; bob,
+// not in dev, sees main's until main's part takes it away.
+func TestListMoveAcrossStoresReadBetweenPartsSeesBothCopies(t *testing.T) {
 	tk := listMove4g2Tasks(t)
 	accesstest.Groups(t, tk.Access, nil, "alice:dev", "bob")
 	ph := sharedtest.HoldPages(t, tk)
@@ -183,11 +181,11 @@ func TestListMoveAcrossStoresReadBetweenPartsSeesTheTaskOnce(t *testing.T) {
 	if err := listMove4g2Move(t, tk, ph); err != nil {
 		t.Fatalf("the move: %v", err)
 	}
-	if dev := taskmodel.SpaceOwner("dev").String(); len(between) == 0 || slices.ContainsFunc(between, func(o string) bool { return o != dev }) {
-		t.Errorf("read between the parts, the task is %q's; want dev's alone", between)
+	if both := taskmodel.SharedOwner().String() + " " + taskmodel.SpaceOwner("dev").String(); len(between) == 0 || slices.ContainsFunc(between, func(o string) bool { return o != both }) {
+		t.Errorf("read between the parts, the task is %q's; want %q", between, both)
 	}
-	if bobs != 0 {
-		t.Errorf("read between the parts, bob sees the task %d times, want not at all", bobs)
+	if after := listMove4g2BetweenSeen(tk, "bob", task.ID); bobs != 1 || after != 0 {
+		t.Errorf("bob sees the task %d times between the parts and %d after, want once, then not at all", bobs, after)
 	}
 }
 

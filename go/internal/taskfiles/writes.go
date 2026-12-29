@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -53,17 +54,12 @@ func (s *Store) byOwner(user asker.Asker, owners []Owner, tasks []*Task) (map[Ow
 // their readers would be told of); closed: one in another format that
 // holds the same tasks is left as it is;
 // replaced: the ids of the tasks it holds, in an archive the write didn't
-// read, whose place one of tasks takes (joined, oneOfEachID); lies: it is
-// left as it lies, not written, for an old copy in it (keepOldCopies);
-// back: a task is put back where its old copy lies (putsBack), so the file is
-// written though it has that very text: it may be in no version, and the
-// task leaves another store's file only once it is in one.
+// read, whose place one of tasks takes (joined, oneOfEachID).
 type planned struct {
 	path                  string
 	owner                 Owner
 	tasks                 []*Task
 	stays, create, closed bool
-	lies, back            bool
 	replaced              []string
 }
 
@@ -267,13 +263,6 @@ func (s *Store) writeLocked(user asker.Asker, active, closed []*Task, withClosed
 	if err := s.oneOfEachID(files); err != nil {
 		return nil, err
 	}
-	// A file left as it lies, for an old copy in it, is caught up neither.
-	if files, err = s.keepOldCopies(files); err != nil {
-		return nil, err
-	}
-	writes = slices.DeleteFunc(writes, func(p string) bool {
-		return !slices.ContainsFunc(files, func(f planned) bool { return f.path == p && !f.lies })
-	})
 	// The leftovers of the files it writes caught up first (CatchUp). Not
 	// when the write in progress holds view already (an operation that
 	// wrote a registry or re-pointed links first): readers would wait for
@@ -297,35 +286,17 @@ type taskLanding struct {
 	expect []storage.Expect
 	paths  map[string]string
 	last   map[string][]*Task
-	at     map[string]int      // each rel's write in writes, its last
-	gains  int                 // how many of writes gain (writePlanned): those before the first loss
-	back   map[string][]string // the tasks it puts back where an open move took them from (givenBack)
+	at     map[string]int // each rel's write in writes, its last
+	gains  int            // how many of writes gain (writePlanned): those before the first loss
 	// in: what each store's part says where its files lie in several
 	// stores (Land's in); nil: the message in every part.
 	in PartWords
-	// leaves: by rel, the ids of the tasks it held that go to another file
-	// (seeLive).
-	leaves map[string][]string
 	// takes: the registries landing with it that take a list away
 	// (takesLists), as they were pending before it landed.
 	takes []string
 	// dropped: what the log says of the tasks it drops for another of their
 	// id, once it is placed (keepDropped).
 	dropped []string
-}
-
-// into: the rel whose last text holds the task id, where exactly one does.
-func (tl *taskLanding) into(id string) (string, bool) {
-	var into []string
-	for rel, tasks := range tl.last {
-		if slices.ContainsFunc(tasks, func(t *Task) bool { return t.ID == id }) {
-			into = append(into, rel)
-		}
-	}
-	if len(into) != 1 {
-		return "", false
-	}
-	return into[0], true
 }
 
 // with: tl's writes and expects with what goes along with its tasks
@@ -379,33 +350,16 @@ func (tl *taskLanding) rels() []string {
 // file only gains or only loses) each rel is named once, with its last
 // text, the losses after the gains. A file made new
 // where the store doesn't sync (ZONE_SYNC) is a barrier of its own: one a
-// crash left empty is refused by every write after (peekFile).
-// Where a task goes into a file where an open move superseded it, it
-// is given back as the landing lands, or refused (givenBack). The old copies
-// its files hold are the caller's to settle first (keepOldCopies, mayDrop).
+// crash left empty is refused by every write after (peekFile). Refused too
+// where a task it drops can't be kept in the history first (keepDropped).
 func (s *Store) writePlanned(files []planned, tasks []*Task, durable bool) (*taskLanding, error) {
-	back, err := s.givenBack(slices.DeleteFunc(slices.Clone(files), func(f planned) bool { return f.lies }))
-	if err != nil {
-		return nil, err
-	}
-	tl, err := s.landingOf(files, tasks, durable)
-	if err != nil {
-		return nil, err
-	}
-	tl.back = back
-	return tl, nil
-}
-
-// landingOf: writePlanned's landing of files, refused where a task it drops
-// can't be kept in the history first (keepDropped).
-func (s *Store) landingOf(files []planned, tasks []*Task, durable bool) (*taskLanding, error) {
 	tl := &taskLanding{paths: map[string]string{}, last: map[string][]*Task{}, at: map[string]int{}}
 	goes := plannedIDs(tasks)
 	var later []planned
 	olds := map[string][]*Task{}
 	twice := false // a file that gains and loses tasks: written in both rounds
 	for _, f := range files {
-		if s.staysAsIs(f) {
+		if s.holds(f.path, f.tasks) {
 			continue
 		}
 		old, err := s.basisPeek(f.path)
@@ -414,7 +368,6 @@ func (s *Store) landingOf(files []planned, tasks []*Task, durable bool) (*taskLa
 		}
 		olds[f.path] = old
 		kept, rest := leaving(old, f.tasks, goes)
-		tl.leaving(s, f.path, kept)
 		write := f.tasks
 		if len(kept) > 0 {
 			later = append(later, f)
@@ -444,27 +397,6 @@ func (s *Store) landingOf(files []planned, tasks []*Task, durable bool) (*taskLa
 	return tl, s.keepDropped(tl, files, olds)
 }
 
-// staysAsIs: the write leaves f's file: it is left as it lies, or holds its
-// tasks already, none of them put back there (planned's back).
-func (s *Store) staysAsIs(f planned) bool {
-	return f.lies || !f.back && s.holds(f.path, f.tasks)
-}
-
-// leaving: the ids of kept, the tasks the file at path holds that go
-// to another file, noted (leaves).
-func (tl *taskLanding) leaving(s *Store, path string, kept []*Task) {
-	rel, err := s.fileRel(path)
-	if err != nil || len(kept) == 0 {
-		return
-	}
-	if tl.leaves == nil {
-		tl.leaves = map[string][]string{}
-	}
-	for _, t := range kept {
-		tl.leaves[rel] = append(tl.leaves[rel], t.ID)
-	}
-}
-
 // endBarrier: the last of tl's writes after its first gains a barrier,
 // where there is one (writePlanned: a write between owners).
 func (tl *taskLanding) endBarrier(gains int) {
@@ -490,8 +422,7 @@ func leaving(old, tasks []*Task, goes map[string]bool) (kept, rest []*Task) {
 }
 
 // planFile: the write of the file f with tasks, where it held old
-// (basisPeek's), added to tl unless it holds them already and none is put
-// back there (planned's back): its text, or its removal where it is to hold
+// (basisPeek's), added to tl unless it holds them already: its text, or its removal where it is to hold
 // none (planned). A rel tl names already is named again where again (after
 // the barrier: its text then judged against what the first write puts
 // there), else its first write takes the new text.
@@ -509,7 +440,7 @@ func (s *Store) planFile(tl *taskLanding, f planned, old, tasks []*Task, again b
 	switch {
 	case err != nil:
 		return err
-	case !write && !named && !f.back: // a file named before always changes: it loses what it held for another
+	case !write && !named: // a file named before always changes: it loses what it held for another
 		return nil
 	}
 	w, last := s.plannedWrite(rel, text, tasks, f, errors.Is(rerr, os.ErrNotExist) && !named)
@@ -561,6 +492,14 @@ var ErrChanged = fmt.Errorf("%w (%w)", ErrCorrupt, storage.ErrChanged)
 // task moved between owners): not saved as a whole, and not to be tried
 // again, as a moved task is in its new file and its old one both.
 var ErrInBoth = refusal.RefuseAs(refusal.RefusedConflict, msgInBoth)
+
+// ErrListPartly: stoppedAnswer's for a list's delete, the list still there.
+// A door tells it apart with errors.Is, as ErrListGone.
+var ErrListPartly = refusal.RefuseAs(refusal.RefusedConflict, msgListPartly)
+
+// ErrListGone: stoppedAnswer's for a list's delete, the list gone from its
+// registry already.
+var ErrListGone = refusal.RefuseAs(refusal.RefusedConflict, msgListGone)
 
 // basisRead: the bytes of the task file at path for a write's plan, and
 // os.ErrNotExist (rerr) where it isn't there; the stamp of the read kept
@@ -640,20 +579,13 @@ func plannedIDs(tasks []*Task) map[string]bool {
 // in the order its tasks were made, or in which it would keep one of two tasks
 // of an id (refiledOnly: a closed task of a month that ended, a file edited by
 // hand, a task moved into it) are left as they are, out of the files returned
-// to be written; a task put back where an open move hides its old copy (putsBack) is a
-// change, though the file has that very text;
-// the owners whose files are, those asked; writes: the paths of their
+// to be written; the owners whose files are, those asked; writes: the paths of their
 // files the write changes, which it is to write.
 func (s *Store) mayWritePlanned(user asker.Asker, r *writeRead, files []planned, withClosed bool) ([]planned, []Owner, []string, error) {
 	var owners []Owner
 	var written []planned
-	for i, f := range files {
-		back, err := s.putsBack(f)
-		if err != nil {
-			return nil, nil, nil, err
-		}
-		files[i].back = back
-		if !back && s.holds(f.path, f.tasks) {
+	for _, f := range files {
+		if s.holds(f.path, f.tasks) {
 			continue
 		}
 		raw, rerr, err := s.basisRead(f.path)
@@ -662,7 +594,7 @@ func (s *Store) mayWritePlanned(user asker.Asker, r *writeRead, files []planned,
 		}
 		if _, write, err := due(f, raw, rerr, f.tasks); err != nil {
 			return nil, nil, nil, err
-		} else if write || back {
+		} else if write {
 			written = append(written, f)
 			if !slices.Contains(owners, f.owner) {
 				owners = append(owners, f.owner)
@@ -703,9 +635,8 @@ func (s *Store) mayWriteRead(user asker.Asker, r *writeRead, owners []Owner) err
 // files (planned, with the closed ones where withClosed) has them: the same
 // files, each to hold the same tasks in the same order. So what differs from
 // the files as they lie is not the asker's doing but any write's: a task filed
-// where it belongs, the order made, one kept of two of an id, a hidden old
-// copy left out. False where owner's files can't be read or planned now, or
-// the open moves can't be told.
+// where it belongs, the order made, one kept of two of an id.
+// False where owner's files can't be read or planned now.
 func (s *Store) refiledOnly(user asker.Asker, r *writeRead, owner Owner, files []planned, withClosed bool) bool {
 	open, closed, err := s.readAgain(r, owner, withClosed)
 	if err != nil {
@@ -814,7 +745,7 @@ func (s *Store) landTasks(user asker.Asker, message commitwords.Subject, tl *tas
 	}
 	tl.takes = s.takingLists(regs)
 	writes, expect := tl.with(carried, carriedExpect)
-	d, err := s.landBack(tl, user.Name, message, touched, storage.Landing{User: user.Name, Message: string(message),
+	d, err := s.Land(user.Name, message, tl.in, touched, storage.Landing{User: user.Name, Message: string(message),
 		Writes: s.withRegistries(regWrites, writes), Expect: slices.Concat(regExpect, expect), Also: rels, Placing: s.placing(tl)})
 	s.settle(tl, d, err)
 	s.landedRegistries(regs, d, err)
@@ -857,59 +788,6 @@ func (s *Store) withRegistries(regs, writes []storage.Write) []storage.Write {
 		at = len(writes)
 	}
 	return slices.Concat(first, writes[:at], late, writes[at:])
-}
-
-// landBack: l landed (Land) with the tasks tl puts back where an open
-// move took them from given back first (giveBack), a move whose files
-// it took over closed after (closeGivenBack): refused, nothing
-// landed, where that can't be noted; and noted no longer where the
-// landing was refused whole (the tasks where they were, the old copies
-// hidden again), logged where that fails.
-func (s *Store) landBack(tl *taskLanding, user string, message commitwords.Subject, touched Touches, l storage.Landing) (storage.Landed, error) {
-	if err := s.giveBack(tl.back, true); err != nil {
-		return storage.Landed{}, err
-	}
-	d, err := s.Land(user, message, tl.in, touched, l)
-	s.backRefused(tl, string(message), d, err)
-	if placedSome(err) {
-		s.closeGivenBack(l)
-	}
-	return d, err
-}
-
-// backRefused: where tl's landing (what, to the log) was refused whole
-// (err, nothing placed), the tasks it was to put back (giveBack) noted
-// no longer given back: they are where they were, the old copies hidden
-// again; logged where that fails. Of one taken back in part
-// (storage.ErrTakeBack) those whose files aren't left changed (d's Written).
-func (s *Store) backRefused(tl *taskLanding, what string, d storage.Landed, err error) {
-	back := tl.back
-	switch {
-	case errors.Is(err, storage.ErrTakeBack) && len(d.Written) > 0:
-		back = tl.backNotIn(d.Written)
-	case placedSome(err):
-		return
-	}
-	if err := s.giveBack(back, false); err != nil {
-		oplog.Logf("%s: refused, %v", what, err)
-	}
-}
-
-// backNotIn: of the tasks tl puts back (back), those it puts in none of rels.
-func (tl *taskLanding) backNotIn(rels []string) map[string][]string {
-	in := map[string]bool{}
-	for _, rel := range rels {
-		for _, t := range tl.last[rel] {
-			in[t.ID] = true
-		}
-	}
-	back := map[string][]string{}
-	for move, ids := range tl.back {
-		if out := slices.DeleteFunc(slices.Clone(ids), func(id string) bool { return in[id] }); len(out) > 0 {
-			back[move] = out
-		}
-	}
-	return back
 }
 
 // stoppedAnswer: landTasks' answer to a landing across stores that stopped
@@ -968,7 +846,6 @@ func (s *Store) placing(tl *taskLanding) func() func() {
 			for _, rel := range tl.rels() {
 				changed(tl.paths[rel])
 			}
-			s.seeLive(tl)
 			s.Release()
 		}
 	}
@@ -987,7 +864,6 @@ func (s *Store) settle(tl *taskLanding, d storage.Landed, err error) {
 		s.spendRead()
 	}
 	s.settleParsed(tl, d, err)
-	s.forgetLive() // never under parsed: moves.mu is taken outside it
 	s.filed(tl, d, err)
 	if placedSome(err) {
 		tl.sayDropped()
@@ -1021,6 +897,19 @@ func (s *Store) filed(tl *taskLanding, d storage.Landed, err error) {
 	if len(ids) > 0 {
 		s.Filed(ids)
 	}
+}
+
+// idsIn: the ids of the tasks the files rels hold, as peekFile reads
+// them (one that can't be read holds none).
+func (s *Store) idsIn(rels []string) map[string]bool {
+	ids := map[string]bool{}
+	for _, rel := range rels {
+		tasks, _, _ := s.peekFile(filepath.Join(s.Root(), filepath.FromSlash(rel)))
+		for _, t := range tasks {
+			ids[t.ID] = true
+		}
+	}
+	return ids
 }
 
 // settleParsed: settle's parse cache and read basis.

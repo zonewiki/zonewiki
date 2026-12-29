@@ -53,8 +53,8 @@ func TestAnArchivedTaskTakesThePlaceOfItsOwnCopyAlone(t *testing.T) {
 }
 
 // What the owner a task goes to has already is never taken for nothing: a
-// file of theirs that can't be parsed, a folder whose archives can't be
-// listed and open moves that can't be told refuse the task.
+// file of theirs that can't be parsed and a folder whose archives can't be
+// listed refuse the task.
 func TestATaskGoesNowhereWhatIsThereCantBeTold(t *testing.T) {
 	alice, main := taskmodel.UserOwner("alice"), taskmodel.SharedOwner()
 	for name, wiki := range map[string]func(t *testing.T) *fixture{
@@ -64,11 +64,6 @@ func TestATaskGoesNowhereWhatIsThereCantBeTold(t *testing.T) {
 			return f
 		},
 		"archives not listed": archivesStrictStore,
-		"open moves untold": func(t *testing.T) *fixture {
-			f := newStore(t, "alice")
-			f.OpenMoves = func() ([]OpenMove, error) { return nil, errors.New("no disk") }
-			return f
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := wiki(t)

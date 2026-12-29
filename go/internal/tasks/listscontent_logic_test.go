@@ -156,7 +156,8 @@ func TestPrivateTaskMovesAndCompletes(t *testing.T) {
 }
 
 // A task moving from a private file to the shared one is never missing
-// from a read (GET /api/tasks, allTasks): the move writes two files.
+// from a read (GET /api/tasks, allTasks): the move writes two files, and one
+// read between them has it in both.
 func TestReadsSeeAMovingTask(t *testing.T) {
 	t.Parallel()
 	const n = 100
@@ -192,9 +193,13 @@ func TestReadsSeeAMovingTask(t *testing.T) {
 				break reading
 			case <-time.After(time.Millisecond): // without a pause: millions of file calls, which go logs for its cache
 			}
-			if got := read(cn.TaskFiles, access.AsUser("alice")); len(got) != n {
+			got, seen := read(cn.TaskFiles, access.AsUser("alice")), map[string]bool{}
+			for _, x := range got {
+				seen[x.ID] = true
+			}
+			if len(seen) != n || len(got) > n+1 {
 				<-stop
-				t.Fatalf("%s: %d tasks while they move", name, len(got))
+				t.Fatalf("%s: %d tasks, %d of them different, while they move", name, len(got), len(seen))
 			}
 		}
 	}

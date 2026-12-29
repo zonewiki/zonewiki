@@ -123,9 +123,7 @@ type Store struct {
 	// left uncommitted (its commit failed), before a write that changes
 	// them writes them, as well as it can: the write goes on where that
 	// commit fails, and is refused with CatchUp's error, where it can't
-	// be told whose a leftover is, or where a file holds an old copy an open
-	// move hides that no version has, committed too, and still none has it
-	// (keepOldCopies). nil: none.
+	// be told whose a leftover is. nil: none.
 	CatchUp func(paths []string) error
 	// KeepText: each of the task files held (by path) is committed as it lies
 	// where the newest version lacks one of the tasks given with it, before a
@@ -148,23 +146,11 @@ type Store struct {
 	// back, imported or moved, and every other of those files. nil: no one
 	// is told.
 	Filed func(ids map[string]bool)
-	// OpenMoves: the open moves of tasks between stores (OpenMove), the
-	// oldest first; an error where they can't be told. nil: none (one
-	// store).
-	OpenMoves func() ([]OpenMove, error)
 	// StoreOf: the store owner's task folder lies in (its key), where a
 	// landing of owner's files goes; an error where that can't be told
 	// (owner's place is no store's, or its store can't be opened). nil:
 	// one store, every owner's.
 	StoreOf func(owner Owner) (storage.StoreKey, error)
-	// GiveBack: the tasks ids noted in the open move id's intent as put
-	// back into the file it was to take them from (given), or no longer;
-	// an error where it can't be. nil: none (one store).
-	GiveBack func(id string, ids []string, given bool) error
-	// CloseMove: the open move id closed, its files taken over by a move
-	// back and none of its parts the start's to land (closeGivenBack); an
-	// error where it can't be. nil: none (one store).
-	CloseMove func(id string) error
 	// Now: the clock (which year closed tasks belong to the archives).
 	Now func() time.Time
 	// Synced: a written file's bytes go to disk before its rename
@@ -197,8 +183,6 @@ type Store struct {
 	// before it is landed or written (landTasks, writeFile): an error
 	// fails it, the landing whole.
 	stops func(path string) error
-	// moves: OpenMoves' answer, until the write in progress ends.
-	moves openMoves
 	// looked: how many times a task file was looked at (peekFile), parsed
 	// or not: Looked.
 	looked atomic.Int64
@@ -227,10 +211,8 @@ type touchedTasks struct {
 }
 
 // sides: of the id, the owners it left (lost) and those it came to
-// (gained): those whose files didn't hold it or, where there is none and
-// one lost it, held another state of it (a stopped move's old copy the
-// moved one replaces; beside one who didn't hold it, a third owner's task
-// of the id, which came from nowhere).
+// (gained), whose files didn't hold it: one whose own task of the id
+// changed beside is neither.
 func (t *touchedTasks) sides(id string) (lost, gained []Owner) {
 	was, now := t.was[id], t.now[id]
 	for _, o := range t.owners {
@@ -240,14 +222,6 @@ func (t *touchedTasks) sides(id string) (lost, gained []Owner) {
 	}
 	for _, o := range t.owners {
 		if now[o] != nil && was[o] == nil {
-			gained = append(gained, o)
-		}
-	}
-	if len(gained) > 0 || len(lost) == 0 {
-		return lost, gained
-	}
-	for _, o := range t.owners {
-		if now[o] != nil && !now[o].Same(was[o]) {
 			gained = append(gained, o)
 		}
 	}
@@ -310,13 +284,11 @@ type Moved struct {
 func (s *Store) Lock() {
 	s.mu.Lock()
 	s.read, s.locked = nil, true // a read before the lock is none for its write (errUnread)
-	s.keepMoves()
 }
 func (s *Store) Unlock() {
 	s.Release()
 	s.dropPending()
 	s.read, s.locked, s.touched, s.basis = nil, false, touchedTasks{}, nil
-	s.forgetMoves(true)
 	s.mu.Unlock()
 }
 

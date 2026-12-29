@@ -81,12 +81,7 @@ func (s *Store) PlanBothLocked(user asker.Asker, active, closed []*Task) (TaskLa
 // plannedLanding: tl, planned by writeLocked (err: refused), as the
 // TaskLanding the caller lands: a view held given back, StopEach's stop
 // asked before each task file (stopped: refused there, nothing planned),
-// the files the tasks moved carry along after its writes (carry); the
-// tasks it puts back where an open move took them from given back
-// (giveBack: refused where that can't be noted), and no longer where
-// the caller's landing was refused whole (Settle: backRefused); a move
-// whose files it took over closed after (Settle: closeGivenBack), as
-// landBack does.
+// the files the tasks moved carry along after its writes (carry).
 func (s *Store) plannedLanding(tl *taskLanding, err error) (TaskLanding, error) {
 	if err != nil {
 		s.Touched()
@@ -100,9 +95,6 @@ func (s *Store) plannedLanding(tl *taskLanding, err error) (TaskLanding, error) 
 	}
 	carried, carriedExpect, err := s.carry(tl, moved)
 	touched := s.touches()
-	if err == nil {
-		err = s.giveBack(tl.back, true) // the caller lands it next, under Lock
-	}
 	if err != nil {
 		return TaskLanding{}, err
 	}
@@ -111,13 +103,7 @@ func (s *Store) plannedLanding(tl *taskLanding, err error) (TaskLanding, error) 
 		Writes:  writes,
 		Expect:  expect,
 		Placing: s.placing(tl),
-		Settle: func(d storage.Landed, err error) {
-			s.settle(tl, d, err)
-			s.backRefused(tl, "a planned task write", d, err)
-			if placedSome(err) {
-				s.closeGivenBack(storage.Landing{Writes: writes, Expect: expect})
-			}
-		},
+		Settle:  func(d storage.Landed, err error) { s.settle(tl, d, err) },
 		Touched: touched,
 	}, nil
 }
@@ -132,8 +118,7 @@ func (s *Store) plannedLanding(tl *taskLanding, err error) (TaskLanding, error) 
 // edit after this read refuses it), only those whose tasks change
 // written, no task moved to another file. A file that can't be read is
 // left as it lies, never read as no tasks: unread names each (its path),
-// the others planned all the same; so is one whose old copies of moved tasks
-// can't be dropped now (mayDrop). err: a plan that failed, nothing
+// the others planned all the same. err: a plan that failed, nothing
 // planned. The caller lands, Placing and Settle as for PlanLocked,
 // under Lock.
 func (s *Store) PlanFilesLocked(files []File, change func(Owner, *Task) bool) (tl TaskLanding, unread, err error) {
@@ -141,11 +126,7 @@ func (s *Store) PlanFilesLocked(files []File, change func(Owner, *Task) bool) (t
 	var all []*Task
 	var errs []error
 	for _, f := range files {
-		held, err := s.basisPeek(f.Path)
-		old := held
-		if err == nil {
-			old, err = s.withoutSuperseded(f.Path, held) // an old copy is no one's to rewrite
-		}
+		old, err := s.basisPeek(f.Path)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", f.Path, err))
 			continue
@@ -156,10 +137,6 @@ func (s *Store) PlanFilesLocked(files []File, change func(Owner, *Task) bool) (t
 			changed = change(f.Owner, tasks[i]) || changed
 		}
 		if changed {
-			if err := s.mayDrop(f.Path, held, old); err != nil {
-				errs = append(errs, fmt.Errorf("%s: %w", f.Path, err))
-				continue
-			}
 			plan, all = append(plan, planned{path: f.Path, owner: f.Owner, tasks: tasks, stays: true}), append(all, tasks...)
 		}
 	}

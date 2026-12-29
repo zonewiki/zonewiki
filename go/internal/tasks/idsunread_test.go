@@ -80,7 +80,7 @@ func idsUnreadPut(t *testing.T, cn *Tasks, file string, put func()) (mend func()
 
 // While dev's tasks, or one file of them, can't be read, who doesn't see
 // dev gets the healthy wiki's answers: an id no task has is gone, dev's
-// task in neither answer, after an open move elsewhere too. For who sees
+// task in neither answer. For who sees
 // dev no id is gone. A folder names dev unread, a file nobody; the key
 // changes once each way. After a start nothing is known, so nothing is gone
 // to anyone.
@@ -139,10 +139,6 @@ func TestAnIdIsGoneToWhoSeesNothingUnreadOnSQLiteToo(t *testing.T) {
 				if _, _, whole := cn.TaskRecords(); whole {
 					t.Error("said to be all the tasks")
 				}
-				cn.TaskRecs.Mu.Lock()
-				cn.TaskRecs.moves += "another"
-				cn.TaskRecs.Mu.Unlock()
-				check("every file's records made anew")
 				mend()
 				if got := asked("alice") + asked("bob"); got != alices+bobs {
 					t.Errorf("mended: %s; want %s", got, alices+bobs)

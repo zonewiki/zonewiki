@@ -183,6 +183,17 @@ func copyText(t *testing.T, cn *Tasks, owner access.Owner) string {
 	return strings.Join(held, "\n")
 }
 
+// copyFile: the bytes of owner's task file (sameIDPut's).
+func copyFile(t *testing.T, cn *Tasks, owner access.Owner, file string) string {
+	t.Helper()
+	rel, _ := cn.WikiRel(filepath.Join(filepath.Dir(cn.TaskFiles.OpenPath(owner)), file+".json"))
+	text, ok := cn.taskFileNow(rel)
+	if !ok || !strings.Contains(text, sameIDWritten) {
+		t.Fatalf("%s holds %q", rel, text)
+	}
+	return text
+}
+
 // copyWrites: alice's writes of the task ref names, by what they do; open:
 // for an open task, else for a closed one.
 func copyWrites(open bool) map[string]func(cn *Tasks, ref string) error {
@@ -237,7 +248,7 @@ func copyWrites(open bool) map[string]func(cn *Tasks, ref string) error {
 }
 
 // A write by a copy's name changes that copy, whichever of the two is open,
-// and leaves the other as it was; one by the name of a copy in a space alice
+// and leaves the other's file byte for byte; one by the name of a copy in a space alice
 // doesn't see, or that there is none of, is answered as one of no task's id,
 // and writes nothing.
 func TestAWriteByACopysNameKeepsTheOther(t *testing.T) { sameIDCopyWrites(t) }
@@ -279,11 +290,11 @@ func sameIDCopyWrites(t *testing.T) {
 					if got := all(); got != before {
 						t.Errorf("a write of no task changed\n%s\nto\n%s", before, got)
 					}
-					named, other := copyText(t, cn, owners[0]), copyText(t, cn, owners[1])
+					named, other := copyText(t, cn, owners[0]), copyFile(t, cn, owners[1], files[1])
 					if err := write(cn, place.TaskRefText(sameIDWritten, owners[0])); err != nil {
 						t.Fatal(err)
 					}
-					if got := copyText(t, cn, owners[1]); got != other || got == "" {
+					if got := copyFile(t, cn, owners[1], files[1]); got != other {
 						t.Errorf("the other is\n%s\nwas\n%s", got, other)
 					}
 					if copyText(t, cn, owners[0]) == named {

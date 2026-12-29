@@ -17,10 +17,9 @@ var ErrIDTaken = refusal.RefuseAs(refusal.RefusedConflict, msgIDTaken)
 // oneOfEachID: ErrIDTaken where files, planned, put a task of another
 // owner's into the files of an owner who has another task of its id, in
 // files or in one the write didn't read (an archive), or in the place of
-// that one (planned's replaced). A stopped move's old
-// copy is no other task: an open move's record names it at that owner's
-// file (oldCopyOf), and the task moved back takes its place (givenBack,
-// unique). Asked after mayWritePlanned, so of who writes there alone.
+// that one (planned's replaced). So is a stopped move's copy moved onto the
+// other: they are two tasks. Asked after mayWritePlanned, so of who writes
+// there alone.
 func (s *Store) oneOfEachID(files []planned) error {
 	came, err := s.cameIn(files)
 	if err != nil || len(came) == 0 {
@@ -33,8 +32,8 @@ func (s *Store) oneOfEachID(files []planned) error {
 	beside := map[Owner]map[string]bool{}
 	for _, c := range came {
 		if c.instead {
-			if s.replacesAnother(c, had[c.id]) {
-				return ErrIDTaken
+			if c.twice || !slices.Contains(had[c.id], c.owner) {
+				return ErrIDTaken // another task, not an older copy of itself
 			}
 			continue
 		}
@@ -46,18 +45,11 @@ func (s *Store) oneOfEachID(files []planned) error {
 				return err
 			}
 		}
-		if (c.twice || !slices.Contains(had[c.id], c.owner) && beside[c.owner][c.id]) && !s.oldCopyOf(c.owner, c.id) {
+		if c.twice || !slices.Contains(had[c.id], c.owner) && beside[c.owner][c.id] {
 			return ErrIDTaken
 		}
 	}
 	return nil
-}
-
-// replacesAnother: c takes the place of another task, not of an older copy of
-// itself: its owner's, who then holds it in another file (had), or a stopped
-// move's.
-func (s *Store) replacesAnother(c arrival, had []Owner) bool {
-	return (c.twice || !slices.Contains(had, c.owner)) && !s.oldCopyOf(c.owner, c.id)
 }
 
 // arrival: a task a planned file is to hold and doesn't now; twice: its
@@ -112,18 +104,14 @@ func (s *Store) cameIn(files []planned) ([]arrival, error) {
 	return came, nil
 }
 
-// seenIn: the tasks the file at path holds now, without an open move's old
-// copies; refused where they can't be told.
+// seenIn: the tasks the file at path holds now; ErrCorrupt where it can't be
+// read.
 func (s *Store) seenIn(path string) ([]*Task, error) {
 	held, exists, ok := s.peekFile(path)
 	if exists && !ok {
 		return nil, ErrCorrupt
 	}
-	seen, err := s.withoutSuperseded(path, held)
-	if err != nil {
-		return nil, untold(err)
-	}
-	return seen, nil
+	return held, nil
 }
 
 // idOwners: by id, the owners whose files among files hold it now (seenIn),
@@ -166,17 +154,4 @@ func (s *Store) idsBeside(owner Owner, files []planned) (map[string]bool, error)
 		}
 	}
 	return ids, nil
-}
-
-// oldCopyOf: an open move took the task id from a file of owner's (Moved),
-// also where its old copy there is shown again (Shown).
-func (s *Store) oldCopyOf(owner Owner, id string) bool {
-	moves, _ := s.moving() // told, or seenIn had refused
-	return slices.ContainsFunc(moves, func(m OpenMove) bool {
-		return (slices.Contains(m.Moved, id) || slices.Contains(m.Shown, id)) &&
-			slices.ContainsFunc(m.Open, func(rel string) bool {
-				o, ok := s.FileOwner(rel)
-				return ok && o == owner && m.supersedes(rel)
-			})
-	})
 }

@@ -40,13 +40,6 @@ func (s *Store) keepDropped(tl *taskLanding, files []planned, olds map[string][]
 		if len(left[k]) >= len(twins) || allAlike(twins) {
 			continue
 		}
-		twins, err := s.withoutOldTwins(twins)
-		if err != nil {
-			return err
-		}
-		if len(left[k]) >= len(twins) || allAlike(twins) {
-			continue
-		}
 		for _, t := range twins {
 			keep[t.path] = append(keep[t.path], t.task)
 		}
@@ -61,7 +54,7 @@ func (s *Store) keepDropped(tl *taskLanding, files []planned, olds map[string][]
 	}
 	where := "this wiki keeps no history, so the text of what isn't kept is gone"
 	if s.KeepText != nil {
-		s.Release() // readers don't wait for git, as in mayDrop
+		s.Release() // readers don't wait for git
 		kept, err := s.KeepText(keep)
 		if err != nil {
 			return err
@@ -115,22 +108,6 @@ func plannedOf(files []planned, id string) (out []*Task) {
 		}
 	}
 	return out
-}
-
-// withoutOldTwins: twins without the old copies an open move hides, which are
-// no other task (mayDrop has them in the history).
-func (s *Store) withoutOldTwins(twins []twin) ([]twin, error) {
-	var out []twin
-	for _, t := range twins {
-		seen, err := s.withoutSuperseded(t.path, []*Task{t.task})
-		if err != nil {
-			return nil, untold(err)
-		}
-		if len(seen) > 0 {
-			out = append(out, t)
-		}
-	}
-	return out, nil
 }
 
 // allAlike: twins are one task, seen more than once.

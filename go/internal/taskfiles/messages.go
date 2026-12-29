@@ -1,16 +1,11 @@
-// Messages of the task files: a task moved back while its earlier move
-// across stores isn't finished, or to where another has its id, a list's delete made in part: a part of the
+// Messages of the task files: a task moved to where another has its id, a
+// move or a list's delete made in part: a part of the
 // catalog
 // (go/guards/messages_guard_test.go).
 
 package taskfiles
 
 import "zonewiki/internal/said"
-
-// msgMoveUnfinished: a task moved back into the file its earlier move
-// took it from, whose old copy the next start takes away
-// (ErrMoveUnfinished): nothing was written.
-const msgMoveUnfinished said.Message = "Nothing was written: this task's earlier move out of that space isn't finished yet. Zonewiki finishes it when it next starts; move the task there after that."
 
 // msgIDTaken: a task moved, alone, with others or with its list, to an owner
 // who has another task of its id (ErrIDTaken): said to who writes there, so

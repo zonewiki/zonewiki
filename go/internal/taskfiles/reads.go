@@ -56,13 +56,13 @@ func (s *Store) readOpenFor(r *writeRead) ([]*Task, error) {
 // readOpen: the open tasks user sees (shared and their own); not one whose
 // newer copy is in a closed file of its owner's (twice).
 func (s *Store) readOpen(user asker.Asker) []*Task {
-	return s.onceEach(eachOwner(s.Owners(user), func(o Owner) []*Task {
+	return eachOwner(s.Owners(user), func(o Owner) []*Task {
 		tasks := s.openOf(user, o)
 		if two := s.twice(user, o); two != nil {
 			tasks = slices.DeleteFunc(tasks, func(t *Task) bool { return two[t.ID] })
 		}
 		return tasks
-	}))
+	})
 }
 
 // openNewer: of a current closed file's tasks (closed.json) of owner's,
@@ -99,6 +99,11 @@ func (s *Store) OpenOf(owner Owner) ([]*Task, error) {
 	return s.openStrict(owner, folders.dirs)
 }
 
+// readLock: the view held by a reader, so that it reads no file of a write
+// between two others; readUnlock lets it go.
+func (s *Store) readLock()   { s.view.RLock() }
+func (s *Store) readUnlock() { s.view.RUnlock() }
+
 // Open: the open tasks user sees, under the lock: a task made private or
 // shared moves between two files, and a read between their writes would
 // miss it.
@@ -117,7 +122,7 @@ func (s *Store) All(user asker.Asker) []*Task {
 	open, closed := oneOfTwo(s.readOpen(user), eachOwner(s.Owners(user), func(o Owner) []*Task {
 		return unique(append(s.closedOf(user, o), s.archivedOf(user, o)...), s.listedOf(o))
 	}))
-	return s.onceEach(append(open, closed...))
+	return append(open, closed...)
 }
 
 // Every: every task of every owner (Task.Owner says whose), for what keeps
@@ -130,8 +135,8 @@ func (s *Store) Every() []*Task {
 
 func (s *Store) EveryLocked() []*Task {
 	owners := s.EveryOwner()
-	return s.onceEach(slices.Concat(eachOwner(owners, ofWho(Everyone, s.openOf)), eachOwner(owners, ofWho(Everyone, s.closedOf)),
-		s.readArchived(Everyone, owners)))
+	return slices.Concat(eachOwner(owners, ofWho(Everyone, s.openOf)), eachOwner(owners, ofWho(Everyone, s.closedOf)),
+		s.readArchived(Everyone, owners))
 }
 
 // Find: the task id among every owner's (Task.Owner says whose; the caller

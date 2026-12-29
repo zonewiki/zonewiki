@@ -109,10 +109,6 @@ func (s *Store) fileOwner(owner Owner, mend func(*Task)) (*taskLanding, error) {
 	if err != nil {
 		return nil, err
 	}
-	files, err = s.keepOldCopies(files)
-	if err != nil {
-		return nil, err
-	}
 	return s.writePlanned(files, slices.Concat(active, closed), false)
 }
 
@@ -160,20 +156,18 @@ func (s *Store) RecentClosed(user asker.Asker, keep func(*Task) bool) []*Task {
 		}
 		out = append(out, unique(mine, s.listedOf(o))...)
 	}
-	return unique(out, func(*Task) bool { return false }) // of two owners' files the newer, else the first
+	return out
 }
 
 // lookAt shows fn each task of the file at path, owner's, without copying
 // what the cache keeps: a look-alike of the task whose lists and texts are
 // the cache's own, so fn only reads it (and keeps none of it past the
-// readers' lock). Without
-// the old copies an open move took to another file, as ReadLenient.
+// readers' lock).
 func (s *Store) lookAt(path string, owner Owner, fn func(*Task)) {
 	tasks, _, ok := s.peekFile(path)
 	if !ok {
 		return
 	}
-	tasks, _ = s.withoutSuperseded(path, tasks)
 	for _, t := range tasks {
 		shown := *t
 		shown.Owner = owner
@@ -191,7 +185,7 @@ func (s *Store) lookAt(path string, owner Owner, fn func(*Task)) {
 // would read every archive for one year's view.
 func (s *Store) closedOfYear(user asker.Asker, year string) []*Task {
 	current := s.CurrentYear()
-	tasks := s.onceEach(eachOwner(s.Owners(user), func(o Owner) []*Task {
+	tasks := eachOwner(s.Owners(user), func(o Owner) []*Task {
 		var kept, archived []*Task
 		two := s.twice(user, o)
 		for _, d := range s.dirs(user, o) {
@@ -207,7 +201,7 @@ func (s *Store) closedOfYear(user asker.Asker, year string) []*Task {
 			}
 		}
 		return unique(append(kept, archived...), s.listedOf(o))
-	}))
+	})
 	return slices.DeleteFunc(tasks, func(t *Task) bool {
 		if year == current {
 			return pastYearOf(t, current) != ""
@@ -272,7 +266,6 @@ func (s *Store) TaskIn(path, id string, owner Owner) *Task {
 	if !ok {
 		return nil
 	}
-	tasks, _ = s.withoutSuperseded(path, tasks)
 	for _, t := range tasks {
 		if t.ID == id {
 			c := t.Clone()

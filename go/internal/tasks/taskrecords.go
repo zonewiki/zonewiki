@@ -216,9 +216,7 @@ type taskDocFile struct {
 // first, in the order they were made (as the store reads them), then this
 // month's closed ones, then the archives'; one task in two of its owner's
 // files (a write that stopped between them) is one record, two owners' tasks
-// of one id are two (oneRecordEach), and an old copy an open move
-// took to another file none (Look; made anew where the open moves
-// change: MovesWord). A folder that can't be listed is left out, logged once
+// of one id are two (oneRecordEach). A folder that can't be listed is left out, logged once
 // per cause, and its owner is among unread: who sees their place
 // (SeesTasksAt) is not to be told there is none. One file of a listed
 // folder that can't be read (no tasks in it, a link or a folder in its
@@ -252,18 +250,12 @@ type tasksRead struct {
 // a file can't be read it is tried again each time, as its stamp doesn't
 // say when it can be.
 func (tk *Tasks) readTasks() tasksRead {
-	walk, moves := tk.walkTasks(), tk.TaskFiles.MovesWord()
+	walk := tk.walkTasks()
 	recs := &tk.TaskRecs
 	recs.Mu.Lock()
 	defer recs.Mu.Unlock()
-	if recs.Done && recs.read.key == walk.key && recs.moves == moves {
+	if recs.Done && recs.read.key == walk.key {
 		return recs.read
-	}
-	if recs.moves != moves { // which old copies are no one's changed: each file's records anew
-		for path, kept := range recs.Files {
-			recs.Files[path] = &taskDocFile{owner: kept.owner, docs: kept.docs} // of no stamp: only kept
-		}
-		recs.moves = moves
 	}
 	files, broken := map[string]*taskDocFile{}, map[string]access.Owner{}
 	var open, closed, archived []*TaskRecord
@@ -285,7 +277,7 @@ func (tk *Tasks) readTasks() tasksRead {
 			archived = append(archived, made.docs...)
 		}
 	}
-	read := tasksRead{key: walk.key, all: oneRecordEach(open, closed, archived, moves == taskfiles.MovesUntold)}
+	read := tasksRead{key: walk.key, all: oneRecordEach(open, closed, archived)}
 	read.kept = tk.keepUnread(walk, files, broken)
 	read.known = tk.knownUnread(walk, files, broken)
 	read.twice = idsTwice(slices.Concat(open, closed, archived, read.kept))
@@ -410,10 +402,8 @@ func (tk *Tasks) taskFileRecords(f taskfiles.File) (docs *taskDocFile, ok bool) 
 // they would change: the open ones owner by owner, then when made; then the
 // closed; then the archived, the newest month first. A task's first record
 // only, of each owner's of an id: who may see which is asked later, and one
-// hidden from its reader hides no other. While the open moves can't be told
-// (untold) an id's first of all owners', as the store reads each id once then
-// (onceEach): the other may be a moved task's old copy.
-func oneRecordEach(open, closed, archived []*TaskRecord, untold bool) []*TaskRecord {
+// hidden from its reader hides no other.
+func oneRecordEach(open, closed, archived []*TaskRecord) []*TaskRecord {
 	at := map[access.Owner]int{} // each owner's place in the walk
 	for _, r := range open {
 		if _, ok := at[r.task.Owner]; !ok {
@@ -432,9 +422,6 @@ func oneRecordEach(open, closed, archived []*TaskRecord, untold bool) []*TaskRec
 	all := []*TaskRecord{}
 	for _, r := range slices.Concat(open, closed, archived) {
 		key := ownID{r.task.Owner, r.task.ID}
-		if untold {
-			key.owner = access.Owner{}
-		}
 		if !seen[key] {
 			seen[key] = true
 			all = append(all, r)
