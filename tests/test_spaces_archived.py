@@ -169,12 +169,14 @@ def archived_lists(client, wiki):
 def test_an_archived_lists_view_says_why_it_is_read_alone(client, wiki):
     """The view of a list of the archived garden says under its heading,
     to its members, what a page of it says: it is archived. A list of the
-    main space says nothing of the kind."""
+    main space says nothing of the kind. Nor does its menu offer to show
+    its unassigned tasks in My tasks: no one is given tasks there."""
     plot, _, chores, _ = archived_lists(client, wiki)
     for who in ("alice", "bob"):
         sign_in(client, who)
-        assert '<p class="page-reads">The garden is archived' in page(client, f"/tasks?list={plot}")
-        assert "page-reads" not in page(client, f"/tasks?list={chores}")
+        theirs, other = page(client, f"/tasks?list={plot}"), page(client, f"/tasks?list={chores}")
+        assert '<p class="page-reads">The garden is archived' in theirs and "list-unassigned-show-btn" not in theirs
+        assert "page-reads" not in other and "list-unassigned-show-btn" in other
 
 
 def test_a_move_out_of_or_into_an_archived_space_is_refused_before_its_question(client, wiki):

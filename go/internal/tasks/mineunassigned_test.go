@@ -58,6 +58,10 @@ func TestUnassignedTasksOfAChosenListAreInMyTasks(t *testing.T) {
 			t.Errorf("show %s: the commit %q, want %q", step.show, got, step.says)
 		}
 	}
+	// A private list has none, one marked while it was shared too.
+	if cn.OffersMineUnassigned(cn.TaskLists(alice)["private/diary"]) || !cn.OffersMineUnassigned(cn.TaskLists(alice)["shop"]) {
+		t.Error("offered for a private list, or not for a shared one")
+	}
 	for _, c := range []struct{ who, list, show, says string }{
 		{"alice", "private/diary", "1", msgListUnassignedPrivate.With("diary").String()},
 		{"alice", "shop", "maybe", string(msgListUnassignedInvalid)},

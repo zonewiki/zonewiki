@@ -2005,7 +2005,7 @@ It works beside the other three: who wants one mail a day and no more unticks th
 | **Updates on your tasks** | the tasks whose news came since the last morning's mail, the latest first, each with the line Updates shows ("bob commented twice · anna closed it") and its link; then how many more have news from before, not read yet, and the link to Updates. Where some of the tasks you see couldn't be read, a line at its top says so, for what is due too, and names no space, list or task; it sends no mail of its own. What came on them meanwhile is on Updates once they can be read, and in the mail only among those from before |
 | **Mentions** | the pages that mention you since the last mail and that you haven't opened, the latest first, each with who wrote it and its link; then how many more from before, and the link to Updates |
 | **Pages you watch** | the watched pages changed since the last mail that have news for you, A–Z, each with who changed it and its link; then how many more changed before and aren't looked at yet, and the link to the watched changes (Watching pages in `docs/spec/navigation.md`). Where some of the pages you watch couldn't be read, a line says so; it sends no mail of its own. What changed there meanwhile is on Updates once they can be read, and in the mail only among those changed before |
-| **Due today** | the tasks of My tasks due today |
+| **Due today** | the tasks of My tasks due today; one no one has (Show unassigned in My tasks) says "unassigned", under Overdue too |
 | **Overdue** | those due before, the longest first, each with its date |
 
 **A morning with nothing sends nothing.**

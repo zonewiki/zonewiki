@@ -1098,7 +1098,7 @@ func (sv *Server) taskPlaces(rq *shared.Req) []TaskPlace {
 	if sv.wk.Tasks.HasMine(user) {
 		mine := sv.taskCounts(rq)
 		mine.New = 0
-		out = append(out, TaskPlace{Key: "mine", Label: "My tasks", Title: "Your own tasks and what is assigned to you", Href: tasklogic.MineHref, Counts: mine})
+		out = append(out, TaskPlace{Key: "mine", Label: "My tasks", Title: "Your tasks, and the unassigned ones of lists you choose", Href: tasklogic.MineHref, Counts: mine})
 	}
 	if sv.wk.Tasks.HasInboxFor(rq) {
 		p := sv.inboxPlace(user)

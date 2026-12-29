@@ -195,7 +195,7 @@ func (sv *Server) taskCountsOnce(rq *shared.Req) wiki.TaskCounts {
 func (sv *Server) newTasksLine(rq *shared.Req, current bool) *tasksLine {
 	first := allTasksPlace()
 	if len(sv.wk.Tasks.TaskListsFor(rq)) > 0 && sv.wk.Tasks.HasMine(rq.Who()) {
-		first = TaskPlace{Key: "mine", Label: "My tasks", Title: "Your own tasks and what is assigned to you", Href: tasklogic.MineHref}
+		first = TaskPlace{Key: "mine", Label: "My tasks", Title: "Your tasks, and the unassigned ones of lists you choose", Href: tasklogic.MineHref}
 	}
 	first.Counts = sv.taskCountsOnce(rq)
 	first.Counts.New = 0 // the news is Updates', on the bell

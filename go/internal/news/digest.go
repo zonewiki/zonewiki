@@ -401,10 +401,19 @@ func (nw *News) addDue(d *digest, user access.Asker, open []*access.Task, day st
 	}
 	slices.SortStableFunc(due, func(a, b *access.Task) int { return strings.Compare(a.DueDate, b.DueDate) })
 	for _, task := range due {
-		if tasklogic.TaskOverdue(task, day) {
-			d.Overdue = append(d.Overdue, digestTask{task.ID, store.OneLine(task.Title), "due " + task.DueDate})
+		overdue := tasklogic.TaskOverdue(task, day)
+		var says []string
+		if overdue {
+			says = append(says, "due "+task.DueDate)
+		}
+		if nw.NoOnes(task) { // of a list whose unassigned tasks they show in My tasks
+			says = append(says, "unassigned")
+		}
+		it := digestTask{task.ID, store.OneLine(task.Title), strings.Join(says, ", ")}
+		if overdue {
+			d.Overdue = append(d.Overdue, it)
 		} else {
-			d.DueToday = append(d.DueToday, digestTask{task.ID, store.OneLine(task.Title), ""})
+			d.DueToday = append(d.DueToday, it)
 		}
 	}
 }

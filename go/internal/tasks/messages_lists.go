@@ -61,7 +61,7 @@ const (
 // A list's unassigned tasks in My tasks (SetMineUnassignedOp).
 const (
 	msgListUnassignedInvalid message = "show is 0 or 1"
-	msgListUnassignedPrivate message = "#%s is a private list, yours alone: its tasks are in My tasks already, and none is unassigned"
+	msgListUnassignedPrivate message = "#%s is a private list, yours alone: none of its tasks is unassigned"
 )
 
 // Giving a shared list to another place (SetListPlaceOp); the place in

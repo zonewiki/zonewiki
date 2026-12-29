@@ -110,7 +110,7 @@ The number beside **My tasks** is how many of your tasks are due today or overdu
 On the collapsed sidebar it is on the **Tasks** icon, on a phone on the Tasks tab.
 Point at the heading **Tasks**, or at the icon, for the details, such as "Tasks: 5 for today · 1 overdue · 1 due today".
 
-**My tasks** has your own tasks and the shared ones assigned to you.
+**My tasks** has your own tasks, the shared ones assigned to you, and the unassigned ones of [lists you choose](tasks.md#my-tasks).
 Until there is a task list, and for a viewer, **All tasks** stands in its place, with the count.
 
 Once you open another list, it has a line of its own under **My tasks**.

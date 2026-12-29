@@ -424,22 +424,32 @@ func TestTheMorningsMailIsSinceTheLastInTheWikisZone(t *testing.T) {
 }
 
 // What is due in the morning's mail is of My tasks alone: of the shared
-// list's tasks due today, all of which alice sees, the one assigned to
-// her; not bob's, nor the one no one has (its list's, not hers).
+// list's tasks due today or before, all of which alice sees, the one assigned
+// to her; not bob's, nor the one no one has (its list's, not hers), which is
+// in it, said to be unassigned, once she shows the list's in My tasks.
 func TestTheMorningsMailIsDueOfMyTasksAlone(t *testing.T) {
 	t.Parallel()
 	wk, _, morning := digestWiki(t)
-	day := tasksyntax.IsoDay(morning)
-	for title, assignee := range map[string]string{"Hers": "alice", "Bob's": "bob", "No one's": ""} {
-		digestTaskBy(t, wk, "alice", map[string]string{"title": title, "list": "team", "assignee": assignee, "due_date": day})
+	day, before := tasksyntax.IsoDay(morning), tasksyntax.IsoDay(morning.AddDate(0, 0, -1))
+	for _, c := range [][3]string{{"Hers", "alice", day}, {"Bob's", "bob", day}, {"No one's", "", day}, {"No one's, late", "", before}} {
+		digestTaskBy(t, wk, "alice", map[string]string{"title": c[0], "list": "team", "assignee": c[1], "due_date": c[2]})
 	}
-	d := wk.digestFor("alice", morning.Add(-time.Hour), morning)
-	var due []string
-	for _, task := range slices.Concat(d.DueToday, d.Overdue) {
-		due = append(due, task.Title)
+	due := func() (says []string) {
+		d := wk.digestFor("alice", morning.Add(-time.Hour), morning)
+		for _, task := range slices.Concat(d.DueToday, d.Overdue) {
+			says = append(says, task.Title+": "+task.Says)
+		}
+		slices.Sort(says)
+		return says
 	}
-	if !slices.Equal(due, []string{"Hers"}) {
-		t.Errorf("due in alice's mail: %q", due)
+	if got := due(); !slices.Equal(got, []string{"Hers: "}) {
+		t.Errorf("due in alice's mail: %q", got)
+	}
+	if err := wk.SetMineUnassignedOp(access.AsUser("alice"), "team", "1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := due(); !slices.Equal(got, []string{"Hers: ", "No one's, late: due " + before + ", unassigned", "No one's: unassigned"}) {
+		t.Errorf("due in alice's mail with the unassigned: %q", got)
 	}
 }
 

@@ -253,7 +253,7 @@ The phone's Private tab opens the same menu; without JavaScript both go to `/pri
 
 ### The Tasks link
 
-The Tasks link goes to **My tasks** (`/tasks?list=mine`; Lists → My tasks in `docs/spec/tasks.md`): one task app of what is yours: the tasks in your own lists (your Inbox, your private lists) and the shared tasks assigned to you.
+The Tasks link goes to **My tasks** (`/tasks?list=mine`; Lists → My tasks in `docs/spec/tasks.md`): one task app of what is yours: the tasks in your own lists (your Inbox, your private lists) and the shared tasks assigned to you, and the unassigned ones of the shared lists you choose.
 In a wiki without lists the link goes to `/tasks`, which is the same tasks, and a viewer's to All tasks, `/tasks`, since a viewer has no My tasks (once they switched lists, it comes back to the one they were on, as below) (`tasksLine`).
 A link or bookmark to `/tasks?mine=1`, the address of before, is redirected to `/tasks?list=mine`.
 Its counts are of My tasks (Counts, below).

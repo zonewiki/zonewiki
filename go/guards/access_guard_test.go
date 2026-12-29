@@ -215,7 +215,7 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 		"internal/access/membership.go Archived":                1, // the flag for OffersMineUnassigned
 		"internal/tasks/listviews.go OffersMineUnassigned":      1, // a view: no one is given tasks there, so all would be unassigned in My tasks
 		"internal/people/membership.go MemberList.MembershipIn": 2, // the roles lowered
-		"internal/people/membership.go MemberList.Archived":     1, // the flag, read by archivedTo and MenuSpaces
+		"internal/people/membership.go MemberList.Archived":     1, // the flag, read by archivedTo, MenuSpaces and Archived
 		"internal/access/access.go whyNotAt":                    1, // archivedTo: the refusal says it is archived
 		"internal/web/sidebar.go Server.spacesOf":               1, // MenuSpaces: the Spaces menu
 		"internal/spaces/spaceend.go restoreAsk":                1, // Reopen's question: it comes back archived
