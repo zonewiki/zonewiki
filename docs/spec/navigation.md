@@ -410,7 +410,7 @@ So one line of the sidebar is shaded, never two; none on a view of no module (Se
 ### The sidebar
 
 The **sidebar** (`sidebar` in `templates/partials/sidebar.html`, `nav.sidebar.module-switch`, a landmark named Zonewiki; the phone's tab bar is Modules) stands at the window's left on every view but those before a login (`shell{noActions: true}`: no module links, so no sidebar, and no room kept for it).
-From the top: the logo with the word Zonewiki, leading to `/`, and 🌐 beside it (`.remote-badge`) with `ZONE_ALLOW_REMOTE`; the button that collapses it (`.sidebar-toggle`; Collapsing the sidebar, below); **Search** with its shortcut (`.top-search`, Ctrl+P; `.top-search-key`, `⌘P` on a Mac); **Updates**, a bell with how many things are new (`.top-updates`; Updates, below); then the modules (The order), a line each (`nav_item`), the current one shaded, in sections.
+From the top: the logo with the word Zonewiki, leading to `/`, and 🌐 beside it (`.remote-badge`) with `ZONE_ALLOW_REMOTE`; in the same row at its right **Updates**, a bell with how many things are new (`.top-updates`; Updates, below), and the button that collapses it (`.sidebar-toggle`; Collapsing the sidebar, below); **Search** with its shortcut (`.top-search`, Ctrl+P; `.top-search-key`, `⌘P` on a Mac); then the modules (The order), a line each (`nav_item`), the current one shaded, in sections.
 At its foot: the **user button** (`.top-user`; The user menu), or a public wiki's visitor's **Sign in** (`.top-signin`).
 Wiki is called by the main space's title (its whole title the tooltip); who isn't in the main space has no such line.
 Its modules and places are what `sidebarOf` gives and nothing else: once per view, in `page`.
@@ -419,13 +419,14 @@ On `/tasks`, and nowhere else, all the task lists stand under Tasks (The lists i
 | Window | Navigation |
 |---|---|
 | to 640px | none: the tab bar at the bottom (Action bar, below), the logo at the breadcrumb's start, and at the top row's right end the bell and the user button, or Sign in (Top actions, below) |
-| 641 to 1023px | a **strip** of icons, 3.5rem, each line's name its tooltip and read by a screen reader (`.module-label`, hidden from sight), the counts and Notes' lock at the icons' corners, the initial or Sign in's icon at the foot |
+| 641 to 1023px | a **strip** of icons, 3.5rem, each line's name its tooltip and read by a screen reader (`.module-label`, hidden from sight), the counts and Notes' lock at the icons' corners, the bell under Search, the initial or Sign in's icon at the foot |
 | from 1024px | 14.5rem, with the names; the strip once it is collapsed |
 | the editor with its preview beside it, below 1600px | the strip, so the text and the preview (at least 20rem) have the room |
 
 **CSS alone decides**, by the window and by the class the server puts on `<html>` for a collapsed one: `--nav-w` on `:root` is its width, `body` is padded by it and `main` centres in the rest, so every view stands beside it alike and nothing moves after the first paint.
 Its look goes by its own width, not the window's (`container: nav / inline-size`): the strip is the base, the names come in `@container nav (min-width: 12rem)`.
 It is `position: fixed` from under a notice to the window's foot and scrolls on its own; print has none, and no room for it.
+The bell is one link, in the row's order in the markup; the strip moves it under Search (`order`), and Tab follows what is seen (`reading-flow`; a browser without it goes to the bell before the sidebar's button there).
 The menus of spaces (`module_menus`, `.spaces-menu`) stand right after its `nav`, not in it: a size container would place their fixed boxes, and **Tab** from an open one closes it and goes on to the page.
 
 **"Skip to the page"** (`.skip-link`) is the first thing Tab reaches from 641px, and shows only then: it leads past the sidebar to the top bar (`#the.page`, an id no heading's can be).
@@ -446,7 +447,7 @@ The strip has no headings and shows every icon, whatever is folded.
 
 #### Collapsing the sidebar
 
-The **Sidebar** button after the logo, or **b**, collapses the sidebar to the strip and opens it again (`js/sidebar.js`; `aria-expanded` says whether the names show).
+The **Sidebar** button at the right of the logo's row, or **b**, collapses the sidebar to the strip and opens it again (`js/sidebar.js`; `aria-expanded` says whether the names show).
 What it does depends on whether there is room for the names beside the page, which the script asks the stylesheet (`--nav-fits` on `:root`), so no width is written twice:
 
 | Room | Windows | The button |
@@ -599,8 +600,8 @@ Who is signed in has no Sign out there: it is in the menu of the page one comes 
 
 | | |
 |---|---|
-| The bell | the sidebar's line under Search, on a phone at the top right, on every page: `.top-updates`, a link to `/updates` |
-| Its number | how many things are new for you (`updatesCount`), at the line's end, on a strip and a phone on the bell's corner (`.top-updates-count`); no number when there is nothing, and the bell stays |
+| The bell | in the sidebar's top row, left of the button that collapses it, on the strip under Search, on a phone at the top right, on every page: `.top-updates`, a link to `/updates` |
+| Its number | how many things are new for you (`updatesCount`), on the bell's corner (`.top-updates-count`); no number when there is nothing, and the bell stays |
 | The page | a section a kind of news, **only the kinds that have some**, each heading with how many of its rows are unread (`.updates-count`); the numbers add up to the bell's. Its sheet is as wide as any view's without side columns (Notes, Changes) |
 | **Mentions on pages** | the pages that name you since you last opened them, the latest first: the page's title (its heading) and the folder it is in, who wrote it, how long ago (the exact time when you point at it), and under them **what the text says where it names you**, a line or two. The row leads to the page, at the name (Mentions on pages, below). A page someone told you of is a row here too: "**anna** wants you to see this", and under it the line she wrote; it leads to the page (Telling someone about a page, below) |
 | **Asks to join** | who asked to join a space you own, within a day: the space's title, "**carol** asks to join", how long ago, and under them where to add them; the row leads to Spaces (Ask to join in `docs/spec/users.md`) |

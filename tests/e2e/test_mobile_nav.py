@@ -351,9 +351,9 @@ def test_a_phone_has_the_bell_and_the_menus_button_alone_of_the_sidebar(new_page
     phone = new_page(**TOUCH_PHONE)
     phone.goto("/page/main/index")
     expect(phone.locator(".top-actions > :visible")).to_have_count(0)
-    expect(phone.locator(".sidebar > :visible")).to_have_count(2)
-    expect(phone.locator(".sidebar > .top-updates")).to_be_visible()
-    expect(phone.locator(".sidebar > .top-user")).to_be_visible()
+    expect(phone.locator(".sidebar :is(a, button, .remote-badge):visible")).to_have_count(2)
+    expect(phone.locator(".sidebar .top-updates")).to_be_visible()
+    expect(phone.locator(".sidebar .top-user")).to_be_visible()
     # Nor for a screen reader: nothing else is a control or a word there.
     nav = phone.get_by_role("navigation", name="Zonewiki")
     expect(nav).to_have_count(1)   # the tab bar has a name of its own

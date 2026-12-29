@@ -456,27 +456,28 @@ main {
    screen reader neither. */
 @media screen and (max-width: 640px) {
   .sidebar { display: block; }
-  .sidebar > *, .top-updates > .sidebar-label, .top-signin > svg { display: none; }
-  .sidebar > :is(.top-updates, .top-user, .top-signin) {
+  .sidebar > *, .sidebar-top > :not(.top-updates), .top-signin > svg { display: none; }
+  .sidebar > .sidebar-top { display: contents; }
+  .sidebar :is(.top-updates, .top-user, .top-signin) {
     display: flex; align-items: center; justify-content: center;
     position: absolute; z-index: 1;   /* over main */
     top: calc(var(--notice-h) + var(--main-pad-top)); right: var(--main-pad);
     box-sizing: border-box; width: 2.25rem; height: 2.25rem; padding: 0;
   }
-  .sidebar > .top-updates { border: 1px solid transparent; border-radius: var(--radius-m); color: var(--muted); text-decoration: none; }
-  .sidebar > .top-updates { right: calc(var(--main-pad) + 2.5rem); }
-  .sidebar > .top-updates:is(:hover, [aria-current]) { color: var(--fg); background: var(--btn-bg); }
+  .sidebar .top-updates { border: 1px solid transparent; border-radius: var(--radius-m); color: var(--muted); text-decoration: none; }
+  .sidebar .top-updates { right: calc(var(--main-pad) + 2.5rem); }
+  .sidebar .top-updates:is(:hover, [aria-current]) { color: var(--fg); background: var(--btn-bg); }
   .sidebar > .top-user {
     border: 1px solid var(--border); border-radius: 50%; background: var(--field);
     font-size: var(--text-s); font-weight: 600; color: var(--fg);
   }
   .sidebar > .top-user:is(:hover, [aria-expanded="true"]) { background: var(--btn-bg); }
   .sidebar > .top-signin { width: 5.25rem; }
-  .sidebar > :is(a, button):focus-visible { outline: var(--frame, 2px solid var(--link)); outline-offset: var(--frame-in, 1px); }
+  .sidebar :is(a, button):focus-visible { outline: var(--frame, 2px solid var(--link)); outline-offset: var(--frame-in, 1px); }
   .top-updates-count { position: absolute; top: -.1rem; right: -.2rem; box-shadow: 0 0 0 2px var(--bg); }
   .top-actions { flex: none; width: var(--top-end, 0px); }
   :root:has(> body > .sidebar > .top-user) { --top-end: 2.25rem; }
-  :root:has(> body > .sidebar > .top-updates ~ .top-user) { --top-end: 5rem; }
+  :root:has(> body > .sidebar .top-updates) { --top-end: 5rem; }
   :root:has(> body > .sidebar > .top-signin) { --top-end: 5.25rem; }
 }
 @media screen and (min-width: 641px) {
@@ -539,7 +540,7 @@ main {
   .sidebar .remote-badge { justify-content: center; margin-bottom: .375rem; }
   .sidebar .sidebar-home svg { width: 1.25rem; height: 1.25rem; }
   .sidebar .top-search {
-    min-height: 2.25rem; margin-bottom: .5rem; padding: 0;
+    min-height: 2.25rem; margin: 2px 0 .5rem; padding: 0;
     border: 1px solid var(--control-border); background: var(--field); font: inherit;
   }
   .sidebar :is(.sidebar-label, .module-label) {
@@ -582,18 +583,24 @@ main {
   .sidebar .nav-section > .sidebar-heading { min-height: 2.5rem; }
 }
 @media (hover: none), (pointer: coarse) { .sidebar .nav-fold-caret { visibility: visible; } }
-/* On the strip Spaces and Private stand for the spaces' lines too: shaded
-   where one of those is the view's (aria-current="true"), as in High contrast. */
+/* The bell is in the row with the logo; on the strip it stands under Search,
+   and Tab goes as one sees (reading-flow: where the browser has it, else the
+   bell comes before the sidebar's button). Spaces and Private stand for the
+   spaces' lines too: shaded where one of those is the view's
+   (aria-current="true"), as in High contrast. */
 @container nav not (min-width: 12rem) {
+  .sidebar-top { reading-flow: flex-visual; }
+  .sidebar .top-updates { order: 1; margin-top: 2px; }
   .sidebar .module-link[aria-current="true"] { background: var(--picked); color: var(--fg); }
 }
 @container nav (min-width: 12rem) {
   .sidebar > * { margin-inline: .25rem; }
-  .sidebar :is(.sidebar-home, .top-search, .top-updates, .module-link, .nav-space, .top-signin, .top-user) { justify-content: flex-start; gap: .625rem; padding: 0 .625rem; }
+  .sidebar :is(.sidebar-home, .top-search, .module-link, .nav-space, .top-signin, .top-user) { justify-content: flex-start; gap: .625rem; padding: 0 .625rem; }
   .sidebar svg { width: 1rem; height: 1rem; }
-  .sidebar-top { flex-direction: row; align-items: center; margin-bottom: .5rem; }
-  .sidebar .sidebar-toggle { width: 2.125rem; }
-  .sidebar .sidebar-home { flex: 1; color: var(--fg); font-size: var(--text-m); font-weight: 600; }
+  .sidebar-top { flex-flow: row wrap; align-items: center; }
+  .sidebar-top > .top-search { flex: 0 0 100%; margin-top: calc(.5rem + 2px); }
+  .sidebar :is(.sidebar-toggle, .top-updates) { width: 2.125rem; }
+  .sidebar .sidebar-home { flex: 1; min-width: 0; padding-inline-end: 0; color: var(--fg); font-size: var(--text-m); font-weight: 600; }
   .sidebar :is(.sidebar-label, .module-label) { position: static; width: auto; min-width: 0; height: auto; clip-path: none; text-overflow: ellipsis; }
   .sidebar .top-search-key { display: block; margin-left: auto; padding: 0; border: 0; background: none; font: inherit; font-size: var(--text-xs); }
   .nav-lists { display: block; flex: none; }
@@ -621,8 +628,8 @@ main {
   .sidebar .module-label ~ .module-lock { padding: 0; }
   .sidebar .module-counts { margin-left: auto; }
   .sidebar .module-due { min-width: 1.15rem; height: 1.15rem; padding: 0 .3rem; margin-right: -.3rem; }
-  .sidebar .top-updates-count { position: static; min-width: 1.15rem; margin-left: auto; margin-right: -.3rem; padding: 0 .3rem; line-height: 1.15rem; box-shadow: none; }
-  .sidebar .remote-badge { margin: 0; padding-inline: .625rem; }
+  .sidebar .top-updates-count { right: 0; }
+  .sidebar .remote-badge { margin: 0; padding-inline: .25rem; }
   /* The name, which the button's label says already. */
   .sidebar .top-user::after { content: attr(title) / ""; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }

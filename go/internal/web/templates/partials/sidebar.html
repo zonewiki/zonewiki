@@ -1,17 +1,17 @@
 {{- /* The sidebar at the window's left (style.css, Sidebar), from 641px: the
-    logo, with 🌐 beside it where remote access is on, the button that
-    collapses and opens it (js/sidebar.js shows it), Search, Updates with
-    how many things are new, Notes; then the sections, each with a heading
+    logo, with 🌐 beside it where remote access is on, Updates' bell with
+    how many things are new, the button that collapses and opens it
+    (js/sidebar.js shows it), all in a row, Search, Notes; then the sections, each with a heading
     that folds it: Spaces (Private and the other private spaces, a line between,
     the wiki, the made spaces, and All your spaces), Tasks with My tasks and
     the view last shown (nav_tasks), on /tasks its lists (nav_lists, which
     tasks_page.html defines); at its foot the button that opens the user menu (modules.html module_menu), or a public
     wiki's visitor's Sign in, and the build. As a strip it shows their icons,
-    each named by its hidden label and its tooltip. A page before a login has
+    the bell's under Search (style.css), each named by its hidden label and its tooltip. A page before a login has
     no module links, so none of this. Phones have the action bar, and the
     logo in the breadcrumb; of the sidebar they show Updates' bell and the
     user button, or Sign in, at the right end of the breadcrumb's row
-    (style.css): these stay its own children. Before it a link past it, for
+    (style.css). Before it a link past it, for
     the keyboard; after it what covers the page while it is open over it, and
     the menus of spaces. */ -}}
 {{define "sidebar" -}}
@@ -20,12 +20,14 @@
 {{- $app := $shell.AppName -}}
 <a class="skip-link" href="#the.page">Skip to the page</a>
 <nav class="sidebar module-switch" aria-label="{{$app}}" id="the.sidebar">
-<div class="sidebar-top"><a href="/" class="sidebar-home" title="Home" aria-label="{{$app}} home">{{template "icon_zone"}}<span class="sidebar-label">{{$app}}</span></a>{{if $shell.AllowRemote}}{{template "remote_badge"}}{{end}}<button type="button" class="sidebar-toggle" aria-label="Sidebar" title="Sidebar (b)" aria-controls="the.sidebar" hidden>{{template "icon_sidebar"}}</button></div>
-<button type="button" class="top-search" aria-label="Search" title="Search (Ctrl+P)">{{template "icon_search"}}<span class="sidebar-label" aria-hidden="true">Search</span><kbd class="top-search-key" aria-hidden="true">Ctrl P</kbd></button>
+<div class="sidebar-top"><a href="/" class="sidebar-home" title="Home" aria-label="{{$app}} home">{{template "icon_zone"}}<span class="sidebar-label">{{$app}}</span></a>{{if $shell.AllowRemote}}{{template "remote_badge"}}{{end}}
 {{- /* js/chrome.js keeps the number. */}}
 {{- if $shell.Updates}}
-<a class="top-updates" href="/updates" aria-label="Updates" title="Updates: what is new for you"{{if $shell.UpdatesOpen}} aria-current="page"{{end}}>{{template "icon_bell"}}<span class="sidebar-label" aria-hidden="true">Updates</span><span class="top-updates-count menu-count"{{if not $shell.UpdatesNew}} hidden{{end}}>{{with $shell.UpdatesNew}}{{.}}{{end}}</span></a>
+<a class="top-updates" href="/updates" aria-label="Updates" title="Updates: what is new for you"{{if $shell.UpdatesOpen}} aria-current="page"{{end}}>{{template "icon_bell"}}<span class="top-updates-count menu-count"{{if not $shell.UpdatesNew}} hidden{{end}}>{{with $shell.UpdatesNew}}{{.}}{{end}}</span></a>
 {{- end}}
+<button type="button" class="sidebar-toggle" aria-label="Sidebar" title="Sidebar (b)" aria-controls="the.sidebar" hidden>{{template "icon_sidebar"}}</button>
+<button type="button" class="top-search" aria-label="Search" title="Search (Ctrl+P)">{{template "icon_search"}}<span class="sidebar-label" aria-hidden="true">Search</span><kbd class="top-search-key" aria-hidden="true">Ctrl P</kbd></button>
+</div>
 {{- if $sidebar.Account}}
 {{- with $sidebar.Notes}}
 {{template "notes_line" .}}

@@ -8,8 +8,8 @@ Also: showing your screen to others, presenting, printing, dark mode and the pho
 On a computer, the sidebar at the left of every page has:
 
 - the green Z and **Zonewiki**, which take you home; a globe beside them says that the wiki can be reached from other computers;
+- at the right of that row a **bell**, with how many things are new for you ([Updates](#updates)), and the button that collapses the sidebar;
 - **Search**, as `Ctrl+P` (`⌘P` on a Mac) opens it (see [Search](search.md));
-- **Updates**, a bell, with how many things are new for you ([Updates](#updates));
 - **Notes**: the small lock says that only you see them (a viewer has none);
 - **Spaces**: **Private**, your private pages, with your other private spaces under it (a viewer has none of these), then **Wiki** (or your wiki's title) and the spaces you're in;
 - **Tasks**: **My tasks** and the list you had open last ([The Tasks counts](#the-tasks-counts)); on the Tasks page, all your lists;

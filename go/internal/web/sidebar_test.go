@@ -71,11 +71,12 @@ func TestTheSidebarHasItsReadersLines(t *testing.T) {
 		}
 		// Updates, the user button and Sign in: whoever has one has it once, here.
 		_, foot, _ := strings.Cut(nav, `data-module="wiki"`)
+		row, _, _ := strings.Cut(nav, `class="sidebar-toggle"`) // the bell is before it, so Tab goes there first
 		for _, l := range []struct {
 			class, in string
 			has       bool
 		}{
-			{`class="top-updates"`, nav, c.who != "" && c.who != "bob, sharing"},
+			{`class="top-updates"`, row, c.who != "" && c.who != "bob, sharing"},
 			{`class="top-user module-menu-btn"`, foot, c.who != ""},
 			{`class="btn top-signin"`, foot, c.who == ""},
 			{`class="zone-build"`, after, true},

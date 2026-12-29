@@ -148,8 +148,8 @@ def test_tab_goes_through_the_sidebar_or_past_it(page, wiki):
     for _ in range(12):
         page.keyboard.press("Tab")
         seen.append(focused())
-    assert [name for _, name in seen[:4]] == ["Zonewiki home", "Sidebar", "Search", "Updates"]
-    assert [cls for cls, _ in seen[4:10]] == ["module-link", "module-link", "sidebar-heading", "module-link", "sidebar-heading", "lists-rail-item lists-rail-all"], seen
+    assert [name for _, name in seen[:4]] == ["Zonewiki home", "Updates", "Sidebar", "Search"]
+    assert [cls for cls, _ in seen[4:10]] == ["module-link", "sidebar-heading", "module-link", "module-link", "sidebar-heading", "lists-rail-item lists-rail-all"], seen
     assert seen[10][1] == f"{settings.TEST_USER}: account menu", seen
     assert page.evaluate("document.querySelector('main').contains(document.activeElement)"), seen    # then the page
     # The link past it: the next Tab is in the page.
@@ -157,6 +157,14 @@ def test_tab_goes_through_the_sidebar_or_past_it(page, wiki):
     page.keyboard.press("Enter")
     page.keyboard.press("Tab")
     assert page.evaluate("document.querySelector('main').contains(document.activeElement)"), focused()
+    # The strip has the bell under Search, and Tab goes there after it.
+    page.set_viewport_size({"width": 800, "height": 700})
+    skip.focus()
+    strip = []
+    for _ in range(4):
+        page.keyboard.press("Tab")
+        strip.append(focused()[1])
+    assert strip == ["Zonewiki home", "Sidebar", "Search", "Updates"]
 
 
 def test_none_before_a_login_and_no_room_kept_for_it(page, wiki):
@@ -200,19 +208,27 @@ def test_it_starts_under_a_notice(page, wiki, monkeypatch):
 DEEP = "main/garden/beds/a-page-with-a-rather-long-name"
 
 
-@pytest.mark.parametrize("width, nav", [(800, STRIP), (1100, WIDE)])
-def test_updates_and_the_user_button_are_lines_of_the_sidebar(page, wiki, width, nav):
+@pytest.mark.parametrize("width, nav, remote", [(800, STRIP, True), (1100, WIDE, False), (1100, WIDE, True)])
+def test_updates_is_in_the_top_row_or_under_the_strips_search_and_the_user_button_at_the_foot(page, wiki, monkeypatch, width, nav, remote):
+    monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", remote)
     page.set_viewport_size({"width": width, "height": 700})
     page.goto("/page/main/index")
-    bell, user = page.locator(".sidebar > .top-updates"), page.locator(".sidebar > .top-user")
-    b, u, search, wiki_line = (box_of(x) for x in (bell, user, page.locator(".top-search"), page.locator(".sidebar .module-link").first))
-    assert search["y"] + search["height"] <= b["y"] and b["y"] + b["height"] <= wiki_line["y"]
+    bell, user = page.locator(".sidebar .top-updates"), page.locator(".sidebar > .top-user")
+    b, u, search, first = (box_of(x) for x in (bell, user, page.locator(".top-search"), page.locator(".sidebar .module-link").first))
+    # The logo, the globe where there is one, then the bell and the button; on the strip the bell is under Search.
+    row = [box_of(page.locator(sel)) for sel in (".sidebar-home", ".sidebar .remote-badge", ".top-updates", ".sidebar-toggle") if remote or "remote" not in sel]
+    if nav == WIDE:
+        assert all(x["x"] + x["width"] <= y["x"] for x, y in zip(row, row[1:])) and row[-1]["x"] + row[-1]["width"] <= nav, row
+        assert all(x["y"] + x["height"] <= search["y"] for x in row) and b["y"] == row[-1]["y"], (row, search)
+        name = page.locator(".sidebar-home .sidebar-label")
+        assert name.evaluate("el => el.scrollWidth <= el.clientWidth") and box_of(name)["width"] > 40    # whole
+        assert 0 <= first["y"] - search["y"] - search["height"] <= 12, (search, first)     # no line between
+    else:
+        assert search["y"] + search["height"] <= b["y"] and b["y"] + b["height"] <= first["y"]
     assert u["y"] + u["height"] > 700 - (50 if nav == WIDE else 20) and u["y"] + u["height"] <= 700     # the foot
     for line, name in ((bell, "Updates"), (user, f"{settings.TEST_USER}: account menu")):
         expect(line).to_have_accessible_name(name)
         assert line.get_attribute("title"), name
-    label = box_of(bell.locator(".sidebar-label"))
-    assert label["width"] > 40 if nav == WIDE else label["width"] <= 1
     # Three digits: whole, in the sidebar, on a ground of their own, and the bell is still seen.
     count = bell.locator(".top-updates-count")
     count.evaluate("el => { el.hidden = false; el.textContent = '128'; }")
@@ -276,7 +292,7 @@ def _on_the_row(phone, top):
     """The bell (if any) and the user button at the end of a phone's top row,
     which starts top px from the window's; the path is clear of them."""
     row = box_of(phone.locator(".top-bar > .breadcrumb"))
-    lying = [box_of(x) for x in phone.locator(".sidebar > :visible").all()]
+    lying = [box_of(x) for x in phone.locator(".sidebar :is(a, button):visible").all()]
     for box in lying:
         assert box["width"] == box["height"] == 36 and abs(box["y"] - row["y"]) <= 1, (box, row)
         assert row["x"] + row["width"] <= box["x"], (row, box)
@@ -307,7 +323,7 @@ def test_a_phones_bell_and_user_button_stand_on_the_top_row(new_page, wiki):
     # In the editor its own buttons have their place.
     phone.goto(f"/edit/{DEEP}")
     expect(phone.locator(".edit-bar")).to_be_visible()
-    expect(phone.locator(".sidebar > :visible")).to_have_count(0)
+    expect(phone.locator(".sidebar :visible")).to_have_count(0)
     expect(phone.get_by_role("navigation", name="Zonewiki")).to_have_count(0)   # nor an empty landmark
     # No bell in sharing mode: the path has its room.
     phone.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": phone.evaluate("location.origin")}])
