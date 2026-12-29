@@ -343,6 +343,27 @@ export const cases = [
     expect: { banners: 0 },
   },
   {
+    // a's left draft offered with the banner; a presses Done under it:
+    // nothing sent, the draft kept (before: Done's save dropped it unseen).
+    name: 'a-left-draft-offered-then-done',
+    editors: 2,
+    lines: 8,
+    steps: [
+      { op: 'type', who: 'a', line: 'L3', token: 'a1' },
+      { op: 'type', who: 'b', line: 'L3', token: 'b1' },
+      { op: 'advance', ms: 2000 },
+      { op: 'deliver', who: 'b' },
+      { op: 'release', who: 'b' },
+      { op: 'leave', who: 'a' },
+      { op: 'flush' },
+      { op: 'visit', who: 'a' },
+      { op: 'flush' },
+      { op: 'done', who: 'a' },
+      { op: 'flush' },
+    ],
+    expect: { banners: 1 },
+  },
+  {
     // a's save on leaving clashes with b's: kept as a's left draft, offered
     // with the banner on a's next visit; a picks Keep mine (b's line in the history).
     name: 'a-left-draft-offered-then-keep-mine',

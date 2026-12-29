@@ -640,9 +640,10 @@ export class Sim {
         ed.used = true;
         break;
       case 'done':
-        // Done (or Ctrl+S): past the submit listener's checks, with no
-        // markers left (else its confirm, answered Cancel here).
-        if (canType && !ed.sync.unresolved()) this.doDone(ed);
+        // Done (or Ctrl+S), under the banner too: past the submit
+        // listener's checks, with no markers left (else its confirm,
+        // answered Cancel here).
+        if (ed && !ed.gone && !ed.ghost && !ed.hidden && ed.surface.focus && !ed.sync.isLeaving() && !ed.sync.unresolved()) this.doDone(ed);
         break;
       case 'leave':
         // The tab closed or another page opened: pagehide, then gone.

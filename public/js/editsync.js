@@ -21,7 +21,8 @@
 //   end, heading; leftBase: null drops the draft's base), conflict(info)
 //   (builds the banner, whose buttons call reloadTheirs, mergeByHand and
 //   keepMine; answers its handle: say(what, res) puts the banner's words
-//   for 'setAside', 'unmerged' or 'sectionGone', remove() takes it away),
+//   for 'setAside', 'unmerged' or 'sectionGone', show() scrolls it into
+//   view, remove() takes it away),
 //   toMarkdown(why) → bool, reload(), go(url),
 //   resubmit() (Done again, through its submit listener), submitChecked()
 //   (the form posted natively); saveFailed(res, why) the Not saved notice
@@ -522,6 +523,16 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     surface().setReadOnly(false);
   }
 
+  // Done, or a link followed, with the banner up: nothing is sent, as a
+  // save would drop the changes left that the banner offers; it is
+  // scrolled into view (true). But the one that couldn't read what
+  // clashed asks for Done again.
+  function bannerFirst() {
+    if (!sectionConflict || clash.info.unread) return false;
+    clash.banner.show();
+    return true;
+  }
+
   // The banner's choices one at a time (a second press while one's
   // request is out is that one), and Done waits for the one out (done).
   let choosing = null;
@@ -995,6 +1006,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
         if (!formSubmitting && done() === null) ui.submitChecked();
       });
     }
+    if (bannerFirst()) return Promise.resolve();
     handMerge = false;
     clock.clearTimeout(timer);
     if (page.isNew && page.hasHashField && !fields.hash && page.canSave) return saveNewFirst();
@@ -1066,6 +1078,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
   // only once saved: a save refused or failed stays (the banner, or the
   // conflict's).
   async function follow(href) {
+    if (bannerFirst()) return;
     formSubmitting = true;
     clock.clearTimeout(timer);
     const { res, got, sent, unreachable } = await postForm();

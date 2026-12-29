@@ -875,6 +875,32 @@ def test_leaving_in_a_conflict_keeps_the_text(clash, wiki, state):
 
 
 @pytest.mark.both_surfaces
+def test_done_under_the_banner_of_changes_left_keeps_them(clash, wiki):
+    """Done or Ctrl+S while "You left changes here" asks what to do with
+    them: nothing is sent, the banner is scrolled into view, and what was
+    left is there as it was."""
+    alice, _, _ = clash
+    kept = wiki.root / ".zone/drafts/alice/main/plans.json"
+    alice.goto("/page/main/index")
+    assert wait_for(alice, kept)
+    left = kept.read_text()
+    alice.set_viewport_size({"width": 1200, "height": 260})
+    alice.goto("/edit/main/plans")
+    banner = alice.locator(".conflict-banner")
+    expect(banner).to_contain_text("You left changes here")
+    expect(alice.locator("#editor-form[data-surface]")).to_have_count(1)
+    writes = []
+    alice.on("request", lambda r: writes.append(r.url) if "/api/save/" in r.url or (r.method == "POST" and "/edit/" in r.url) else None)
+    for press in (lambda: alice.get_by_role("button", name="Done").click(), lambda: alice.keyboard.press("Control+s")):
+        alice.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+        expect(banner).not_to_be_in_viewport()
+        press()
+        expect(banner).to_be_in_viewport()
+    assert "/edit/main/plans" in alice.url and writes == []
+    assert kept.read_text() == left
+
+
+@pytest.mark.both_surfaces
 def test_a_left_draft_merged_by_hand_goes_at_its_save(clash, wiki):
     """The draft offered, merged by hand into other words: the auto-save
     names it (left_base), so it goes though the page doesn't hold its text."""

@@ -220,6 +220,7 @@ export function recordingUi(surface, log, fields, away) {
       log.push({ ui: 'conflict', error: info?.error ?? null, left: !!info?.left });
       return {
         say: async (what, res) => { state.said.push(what); log.push({ ui: 'say', what, status: res?.status ?? null }); },
+        show: () => { log.push({ ui: 'bannerShown' }); },
         remove: () => { state.banner = false; log.push({ ui: 'bannerGone' }); },
       };
     },

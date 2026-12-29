@@ -374,6 +374,7 @@ if (editorTextarea && previewPane) {
             + 'Reload theirs keeps your text in the page\u2019s history.'));
         }
       },
+      show: () => banner.scrollIntoView({ block: 'nearest' }),
       remove: () => banner.remove(),
     };
   }

@@ -50,7 +50,7 @@ FAKES_MJS = Path(__file__).resolve().parent / "sim" / "fakes.mjs"
 # what the next requests get (an answer, 'throw', or a promise the test
 # resolves; post() is Done's form, answered from the same list), `ui` what
 # was shown (hash: the form's hidden input as the module leaves it; the
-# banner's words in `said`, its removal in `removed`; where the page went in
+# banner's words in `said`, scrolled to in `shown`, its removal in `removed`; where the page went in
 # `went`; the Not saved notice in `failed`, its removals in `gone`).
 # settle() lets the queue's promises run.
 # editsyncHandMerge(e, text) puts the editor into Merge by hand with text
@@ -70,7 +70,7 @@ function later() {
 function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, isNew = false,
                          leftBase = null, canSave = true, canPoll = true, copies = null } = {}) {
   const ui = { dot: null, notes: [], editing: null, fields: [], conflicts: [], failed: [], refuse: false, hash,
-               said: [], removed: 0, went: [], markdown: true, tries: 0, gone: 0 };
+               said: [], shown: 0, removed: 0, went: [], markdown: true, tries: 0, gone: 0 };
   const makeSurface = text => ({
     text, rev: 0, marked: [], comp: false, ro: false, roAtApply: [],
     setReadOnly(b) { this.ro = b; },
@@ -129,7 +129,8 @@ function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, 
       fields: changed => { ui.fields.push(changed); if ('hash' in changed) ui.hash = changed.hash; },
       conflict: info => {
         ui.conflicts.push(info);
-        return { say: async (what, res) => { ui.said.push(res ? [what, res.status] : what); }, remove: () => { ui.removed++; } };
+        return { say: async (what, res) => { ui.said.push(res ? [what, res.status] : what); }, show: () => { ui.shown++; },
+                 remove: () => { ui.removed++; } };
       },
       saveFailed: (res, why) => ui.failed.push(why ? [res && res.status, why] : res && res.status),
       saveFailedGone: () => { ui.gone++; },
@@ -1225,9 +1226,9 @@ def test_done_and_a_link_post_in_the_queue_and_leave_once_saved():
     the page: gone there; refused: Not saved with the answer; a request
     that throws: Not saved, the editor stays. A link: saved, followed; a
     conflict: the banner, from Done; a clash gone by the question: followed;
-    failed: Not saved, tried again as a failed save. A 409 on auto-save (R6): the banner once (also
-    when Done meets a conflict with it up), its timer cleared, polls
-    without the hash; Done ends a hand merge."""
+    failed: Not saved, tried again as a failed save. A 409 on auto-save (R6): the banner once, its
+    timer cleared, polls without the hash. The banner up: Done and a link
+    send nothing and scroll to it. Done ends a hand merge."""
     got = editsync_run("""
       const out = {};
       const toPage = () => answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/main/p' });
@@ -1283,13 +1284,15 @@ def test_done_and_a_link_post_in_the_queue_and_leave_once_saved():
       c.answers.push(answer(200, { file_hash: 'h1' }));
       await c.s.poll();
       out.clash = { conflicts: c.ui.conflicts, saves: c.sent.filter(s => s.save).length, query: c.sent.at(-1).hash };
-      // Done with the banner up, refused again: still the one banner.
-      const b = editsyncEditor();
+      // Done, or a link, with the banner up: nothing sent, the banner shown.
+      const b = editsyncEditor({ leftBase: ['left_base', 'b0'] });
       b.s.leftDraft({ left: { content: 'x', at: 'then' } });
-      b.answers.push(editsyncConflictRedirect(), answer(409, { by: 'bob' }));
-      await b.s.done();
-      await settle();
-      out.bannerOnce = b.ui.conflicts.length;
+      out.underBanner = [];
+      for (const go of [() => b.s.done(), () => b.s.follow('/page/main/q')]) {
+        const posts = go();
+        await settle();
+        out.underBanner.push([!!posts, b.sent.length, b.ui.shown, b.ui.conflicts.length, b.ui.went, b.s.isLeaving()]);
+      }
       // Done saving markers anyway ends the hand merge: refused, the next
       // auto-save sends them.
       const h = editsyncEditor();
@@ -1313,7 +1316,7 @@ def test_done_and_a_link_post_in_the_queue_and_leave_once_saved():
     assert got["followThrew"] == {"went": [], "failed": [[None, "unreachable"]], "conflicts": [], "timers": [2000]}
     assert got["timerAfterKey"] == [2000]
     assert got["clash"] == {"conflicts": [{"error": "file_changed", "by": "bob"}], "saves": 1, "query": {}}
-    assert got["bannerOnce"] == 1
+    assert got["underBanner"] == [[True, 0, 1, 1, [], False], [True, 0, 2, 1, [], False]]
     assert got["handMergeEnded"] == ["post", "hash", "save"]
 
 

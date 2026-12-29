@@ -1107,6 +1107,7 @@ While the banner shows (and the one for changes left here, below), the text is r
 The browser's scroll anchoring doesn't hold a read-only field's line, so the editor scrolls by the banner's height itself, the line read kept in place (not at the window's top, where the text moves down, as the browser does).
 It offers three buttons;
 while one's request runs all three wait (disabled), and come back if it ends with the banner still up; a second press is the same request (`oneChoice`).
+Done, Ctrl+S or a wikilink followed while the banner shows sends nothing and scrolls the banner into view, as a save would drop the changes left that it offers (`test_done_under_the_banner_of_changes_left_keeps_them`); only the banner that couldn't read what clashed takes Done again.
 Done pressed while a choice's request is out waits for it, and goes on only if the choice didn't (Keep mine or Merge by hand from Done's banner go on with Done, Reload theirs reloads), so the page is never posted twice.
 What each sends and does with the answer is `js/editsync.js`'s (`reloadTheirs`, `keepMine`, `mergeByHand`, Node tests in `tests/test_editsync.py`); `js/editor.js` builds the banner and its words.
 
