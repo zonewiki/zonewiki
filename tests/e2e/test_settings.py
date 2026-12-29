@@ -1,7 +1,7 @@
 """The settings pages in the browser (Assistant, Password, Notifications,
 Appearance, Groups, Spaces, Usage; docs/spec/routes.md, Settings): one look for all of them,
 their tabs on a phone, a group's line, the folded address form,
-and Notifications' two forms."""
+and Notifications' boxes and address."""
 
 import json
 import re
@@ -214,8 +214,8 @@ def test_a_new_address_is_folded_while_there_is_one(page, wiki, users):
     expect(page.get_by_role("button", name="Remove my address")).to_be_visible()
 
 
-# Notifications: the address and what is mailed are two forms, and saving
-# one drops nothing entered in the other (js/notifications.js).
+# Notifications: a box is saved as it is ticked, and a typed address isn't
+# dropped without asking (js/notifications.js).
 
 TASK_GIVEN = "a task is given to me"
 
@@ -281,47 +281,35 @@ def hold_the_boxes(page):
     return held
 
 
-def test_saving_the_boxes_keeps_a_typed_address(page, wiki, users):
+def toast(page):
+    return page.locator(".raw-toast")
+
+
+def test_a_box_is_saved_as_it_is_ticked(page, wiki, users):
     open_notifications(page)
+    expect(page.locator(".notify-form button")).to_have_count(0)
     page.locator('input[name="email"]').fill("new@example.org")
     page.locator('input[name="password"]').fill("half a pass")
     page.get_by_label(TASK_GIVEN).check()
-    page.get_by_role("button", name="Save", exact=True).click()
-    expect(page.locator('.notify-form [role="status"]')).to_have_text("Saved.")
+    expect(toast(page)).to_have_text("Saved.")
     assert mail_of(wiki) == ["assigned"]
+    page.get_by_label(TASK_GIVEN).uncheck()
+    wait_until(page, lambda: mail_of(wiki) == [])
     expect(page.locator('input[name="email"]')).to_have_value("new@example.org")
     expect(page.locator('input[name="password"]')).to_have_value("half a pass")
-    page.get_by_label(TASK_GIVEN).uncheck()
-    expect(page.locator('.notify-form [role="status"]')).to_have_count(0)   # said of what was saved
+
+
+def test_the_boxes_have_a_save_button_without_javascript(new_page, wiki, users):
+    page = sign_in(new_page(java_script_enabled=False))
+    page.goto("/notifications", ready=False, settled=False)   # no page code runs to be ready
+    page.get_by_label(TASK_GIVEN).check()
     page.get_by_role("button", name="Save", exact=True).click()
-    expect(page.locator('.notify-form [role="status"]')).to_have_text("Saved.")
-    assert mail_of(wiki) == []
-
-
-def test_saving_the_address_saves_the_boxes_first(page, wiki, users):
-    open_notifications(page)
-    page.get_by_label(TASK_GIVEN).check()
-    page.locator('input[name="email"]').fill("new@example.org")
-    page.locator('input[name="password"]').fill("pw")
-    page.get_by_role("button", name="Save and send the link").click()
-    expect(page.locator(".email-pending")).to_contain_text("new@example.org")
+    expect(page.locator(".users-done")).to_have_text("Saved.")
     assert mail_of(wiki) == ["assigned"]
-    expect(page.get_by_label(TASK_GIVEN)).to_be_checked()
 
 
-def test_removing_the_address_saves_the_boxes_first(page, wiki, users):
-    open_notifications(page)
-    page.get_by_label(TASK_GIVEN).check()
-    page.locator('input[name="password"]').fill("pw")
-    page.get_by_role("button", name="Remove my address").click()
-    expect(page.locator(".users-done")).to_contain_text("Your mail address is removed")
-    assert mail_of(wiki) == ["assigned"]
-    assert "alice@example.org" not in config_of(wiki)
-
-
-def test_sending_the_link_again_saves_the_boxes_and_asks_for_a_typed_address(page, wiki, users):
+def test_sending_the_link_again_asks_for_a_typed_address(page, wiki, users):
     wait_for_bob(page, wiki)
-    page.get_by_label(TASK_GIVEN).check()
     page.locator('input[name="email"]').fill("new@example.org")
     asked = answers(page, yes=False)
     again = page.get_by_role("button", name="Send the link again")
@@ -329,12 +317,10 @@ def test_sending_the_link_again_saves_the_boxes_and_asks_for_a_typed_address(pag
     wait_until(page, lambda: len(asked) == 1)
     assert "new@example.org" in asked[0]
     expect(page.locator('input[name="email"]')).to_have_value("new@example.org")
-    assert mail_of(wiki, "bob") == []
     page.locator('input[name="email"]').fill("")
     again.click()
     expect(page.locator(".users-done")).to_contain_text("Check your mail")
     assert len(asked) == 1                  # nothing typed: nothing to ask
-    assert mail_of(wiki, "bob") == ["assigned"]
 
 
 def test_an_address_filled_into_the_folded_form_isnt_asked_about(page, wiki, users):
@@ -349,39 +335,28 @@ def test_an_address_filled_into_the_folded_form_isnt_asked_about(page, wiki, use
     assert asked == []
 
 
-def test_a_submit_waits_for_the_boxes_and_goes_once(page, wiki, users):
-    """Pressed again meanwhile it doesn't go twice or ask twice, and a box
-    ticked meanwhile is saved too."""
+@pytest.mark.parametrize("first", ["saved", "lost"])
+def test_boxes_ticked_during_a_save_are_saved_after_it(page, wiki, users, first):
+    """In one more save, of all the boxes: of one that was lost too. The
+    browser asks before the page is left meanwhile."""
     open_notifications(page)
+    held, posts = hold_the_boxes(page), []
+    page.on("request", lambda r: posts.append(r.post_data) if r.method == "POST" else None)
     page.get_by_label(TASK_GIVEN).check()
-    page.locator('input[name="email"]').fill("new@example.org")
-    page.locator('input[name="password"]').fill("pw")
-    asked, held = answers(page, yes=True), hold_the_boxes(page)
-    remove = page.get_by_role("button", name="Remove my address")
-    remove.click()
-    wait_until(page, lambda: held, settled=False)
-    remove.click()
-    page.get_by_label("someone mentions me").check()
-    held[0].continue_()
-    expect(page.locator(".users-done")).to_contain_text("Your mail address is removed")
-    assert len(asked) == 1
-    assert sorted(mail_of(wiki)) == ["assigned", "mentioned"]
-
-
-def test_saved_isnt_said_of_a_box_ticked_meanwhile(page, wiki, users):
-    open_notifications(page)
-    held = hold_the_boxes(page)
-    page.get_by_label(TASK_GIVEN).check()
-    save = page.get_by_role("button", name="Save", exact=True)
-    save.click()
     wait_until(page, lambda: held, settled=False)
     page.get_by_label("someone mentions me").check()
-    held[0].continue_()
-    wait_until(page, lambda: mail_of(wiki) == ["assigned"])
-    expect(page.locator('.notify-form [role="status"]')).to_have_count(0)
-    save.click()
-    expect(page.locator('.notify-form [role="status"]')).to_have_text("Saved.")
+    page.get_by_label("the day starts").check()
+    page.get_by_label("the day starts").uncheck()
+    expect(toast(page)).to_have_count(0)
+    asked = answers(page, yes=False)
+    page.evaluate("location.reload()")
+    wait_until(page, lambda: len(asked) == 1, settled=False)
+    held[0].continue_() if first == "saved" else held[0].abort()
+    expect(toast(page)).to_have_text("Saved.")
     assert sorted(mail_of(wiki)) == ["assigned", "mentioned"]
+    expect(page.get_by_label(TASK_GIVEN)).to_be_checked()
+    expect(page.get_by_label("someone mentions me")).to_be_checked()
+    assert len(posts) == 2
 
 
 def test_a_typed_address_goes_once_the_page_asked(page, wiki, users):
@@ -394,41 +369,23 @@ def test_a_typed_address_goes_once_the_page_asked(page, wiki, users):
     assert len(asked) == 1
 
 
-@pytest.mark.parametrize("how", ["no connection", "refused", "signed out", "a proxy's sign-in", "another page"])
-def test_boxes_that_cant_be_saved_hold_the_page(page, wiki, users, how):
-    """Save says so and keeps what is entered; so does saving the address,
-    which then changes nothing."""
+@pytest.mark.parametrize("how, why", [
+    ("no connection", "Not saved: Zonewiki couldn’t be reached."), ("refused", "Not saved (403)."),
+    ("signed out", "you’re no longer signed in as"), ("a proxy's sign-in", "Not saved: this needs signing in."),
+    ("another page", "Not saved (200).")])
+def test_a_box_that_cant_be_saved_goes_back(page, wiki, users, how, why):
+    """To what was saved last, and the page says why."""
     open_notifications(page)
-    before = config_of(wiki)
-    page.get_by_label(TASK_GIVEN).check()
+    page.get_by_label("someone mentions me").check()
+    expect(toast(page)).to_have_text("Saved.")
     page.locator('input[name="email"]').fill("new@example.org")
-    page.locator('input[name="password"]').fill("pw")
     break_the_boxes(page, how)
-    page.get_by_role("button", name="Save", exact=True).click()
-    expect(page.locator('.notify-form [role="alert"]')).to_contain_text(
-        {"signed out": "Not saved: you’re no longer signed in as", "a proxy's sign-in": "Not saved: this needs signing in."}.get(how, "Not saved."))
-    expect(page.get_by_text("Saved.", exact=True)).to_have_count(0)
-    page.get_by_role("button", name="Save and send the link").click()
-    expect(page.locator('form[action="/email"] [role="alert"]')).to_contain_text("Nothing was changed or sent")
+    page.get_by_label(TASK_GIVEN).click()
+    expect(toast(page)).to_contain_text(why)
+    expect(page.get_by_label(TASK_GIVEN)).not_to_be_checked()
+    expect(page.get_by_label("someone mentions me")).to_be_checked()
     expect(page.locator('input[name="email"]')).to_have_value("new@example.org")
-    expect(page.locator('input[name="password"]')).to_have_value("pw")
-    expect(page.get_by_label(TASK_GIVEN)).to_be_checked()
-    assert config_of(wiki) == before and mail_of(wiki) == []
-
-
-def test_the_address_goes_once_the_boxes_can_be_saved(page, wiki, users):
-    open_notifications(page)
-    page.get_by_label(TASK_GIVEN).check()
-    page.locator('input[name="email"]').fill("new@example.org")
-    page.locator('input[name="password"]').fill("pw")
-    break_the_boxes(page, "no connection")
-    button = page.get_by_role("button", name="Save and send the link")
-    button.click()
-    expect(page.locator('form[action="/email"] [role="alert"]')).to_be_visible()
-    page.unroute("**/notifications")
-    button.click()
-    expect(page.locator(".email-pending")).to_contain_text("new@example.org")
-    assert mail_of(wiki) == ["assigned"]
+    assert mail_of(wiki) == ["mentioned"]
 
 
 def test_a_refused_address_is_still_typed(page, wiki, users):
@@ -443,26 +400,15 @@ def test_a_refused_address_is_still_typed(page, wiki, users):
 
 
 def test_a_watch_file_that_cant_be_read_is_said(page, wiki, users):
-    """The wiki can't keep the boxes: their Save says why, and saving the
-    address, which saves them first, changes nothing."""
+    """The wiki can't keep the boxes: the page says why, as the server does."""
     watch = wiki.root / ".zone" / "watch" / "alice.json"
     watch.parent.mkdir(exist_ok=True)
     watch.write_text("{not json")
     open_notifications(page)
-    before = config_of(wiki)
-    page.get_by_label(TASK_GIVEN).check()
-    page.locator('input[name="email"]').fill("new@example.org")
-    page.locator('input[name="password"]').fill("pw")
-    page.get_by_role("button", name="Save", exact=True).click()
-    expect(page.locator('.notify-form [role="alert"]')).to_contain_text("couldn't be read, or couldn't be saved")
-    expect(page.get_by_text("Saved.", exact=True)).to_have_count(0)
-    page.get_by_role("button", name="Save and send the link").click()
-    said = page.locator('form[action="/email"] [role="alert"]')
-    expect(said).to_contain_text("Nothing was changed or sent")
-    expect(said).to_contain_text("couldn't be read, or couldn't be saved")
-    expect(page.locator('input[name="email"]')).to_have_value("new@example.org")
-    expect(page.get_by_label(TASK_GIVEN)).to_be_checked()
-    assert config_of(wiki) == before and watch.read_text() == "{not json"
+    page.get_by_label(TASK_GIVEN).click()
+    expect(toast(page)).to_contain_text("couldn't be read, or couldn't be saved")
+    expect(page.get_by_label(TASK_GIVEN)).not_to_be_checked()
+    assert watch.read_text() == "{not json"
 
 
 def test_a_page_without_boxes_asks_for_a_typed_address_too(page, wiki, users):

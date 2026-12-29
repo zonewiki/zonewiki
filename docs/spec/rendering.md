@@ -1133,7 +1133,7 @@ They share code by `import`, not through `window`:
 | `js/namepick.js` | Fields that take users or groups (`data-pick`): those there are, as pills (A group of your own in `users.md`) |
 | `js/helptip.js` | The ? beside a label or heading: opened by hover, placed beside its button (The settings pages in `navigation.md`) |
 | `js/copyline.js` | Lines to copy (`.copy-line`: Connect an assistant's address, token and commands): shows each one's Copy button and copies its text (`copyText`) |
-| `js/notifications.js` | Settings, Notifications: the boxes saved in the background, also before another of the page's forms goes out (Notifications in `users.md`) |
+| `js/notifications.js` | Settings, Notifications: a box saved as it is ticked, and the question before a typed address goes (Notifications in `users.md`) |
 | `js/assistant.js` | Connect an assistant: a connection's Change… in a dialog (the row's `<details>` without JavaScript), its password field shown only while a choice gives the connection more (Change what a connection may do and see in `mcp.md`) |
 | `js/importform.js` | Import pages: the upload sent with its progress, a refusal said in the form; a zip over upload-max said so under the field as it is chosen, and not sent; Import and Cancel busy while they run (Importing pages in `editor.md`) |
 | `js/taskutil.js` | What `tasks.js`'s task apps use that holds no state of an app's own (The task app's helpers, below) |

@@ -27,7 +27,7 @@ Its **Settings** has the tabs **Assistant**, **Password**, **Notifications**, **
 Zonewiki mails you only what you ask for, and only at an address you confirmed.
 If your Settings has no **Notifications** tab, the wiki sends no mail: ask whoever runs the server ([Mail](self-hosting.md#mail)).
 
-Open **Settings**, then the **Notifications** tab, tick what you want under **Mail me when**, and click **Save**:
+Open **Settings**, then the **Notifications** tab, and tick what you want under **Mail me when**; each tick is saved at once:
 
 - **Mentions**: someone mentions you (@name) on a page or in a task ([Mentioning someone](writing.md#mentioning-someone)), or wants you to see a page ([Telling someone about a page](writing.md#telling-someone-about-a-page)).
 - **Tasks**: a task is given to you, or someone comments on a task you have, gave or follow ([News about your tasks](tasks.md#news-about-your-tasks)).

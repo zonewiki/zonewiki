@@ -573,17 +573,15 @@ def test_notifications_turn_the_mails_on(page, wiki, monkeypatch):
     form.get_by_label("a task is given to me").check()
     form.get_by_label("someone comments on a task").check()
     form.get_by_label("the day starts").check()             # the morning's mail
-    form.get_by_role("button", name="Save").click()
-    expect(page.locator(".users-done")).to_have_text("Saved.")
-    assert json.loads((wiki.root / ".zone/watch/alice.json").read_text())["mail"] == ["assigned", "comments", "digest"]
+    watch = wiki.root / ".zone/watch/alice.json"
+    wait_until(page, lambda: watch.exists() and json.loads(watch.read_text())["mail"] == ["assigned", "comments", "digest"])
+    page.reload()
     expect(form.get_by_label("a task is given to me")).to_be_checked()
     expect(form.get_by_label("the day starts")).to_be_checked()
     expect(form.get_by_label("someone mentions me")).not_to_be_checked()
     for i in range(4):
         boxes.nth(i).uncheck()
-    form.get_by_role("button", name="Save").click()
-    expect(page.locator(".users-done")).to_have_text("Saved.")
-    assert not (wiki.root / ".zone/watch/alice.json").exists()
+    wait_until(page, lambda: not watch.exists())
     # bob has no address: the boxes are there and say that nothing goes out
     # yet, and above them he sets one: it waits for the link Zonewiki mails
     # (no server here: it says so).

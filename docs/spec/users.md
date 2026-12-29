@@ -1404,15 +1404,16 @@ The page has your mail address at the top (Mail addresses, below; with an addres
 | | someone comments on a task I have, gave or follow | there |
 | **Each morning** | the day starts: what is new on my tasks, which pages mention me, which pages I watch changed, and what is due today | The morning's mail in `docs/spec/tasks.md`: one mail, and only on a morning that has something |
 
-**Save** keeps what is ticked and turns the rest off; the page says "Saved."
-Saving one part of the page drops nothing you entered in the other:
+A box is saved as you tick or untick it, and the page says "Saved."; the page stays, with an address or password you are typing.
+A box that couldn't be saved (no connection, signed out) goes back, and the page says why.
 
-| You | What you entered elsewhere |
-|-----|----------------------------|
-| **Save** the boxes | The page stays as it is: an address or password you are typing is still there |
-| **Save and send the link**, **Remove my address** or **Send the link again** | Boxes you changed are saved first. Where they can't be (no connection, signed out), the page says so and does nothing else |
-| **Send the link again** or **Remove my address**, with an address typed and not sent | The page asks before that address goes |
-| **Save and send the link** or **Remove my address**, refused (a wrong password, no mail address) | The address is still in its field; the password is typed again |
+The address has its own button, **Save and send the link**.
+What you typed there and didn't send:
+
+| You | The address you typed |
+|-----|-----------------------|
+| **Send the link again** or **Remove my address** | The page asks before it goes |
+| **Save and send the link** or **Remove my address**, refused (a wrong password, no mail address) | Still in its field; the password is typed again |
 
 No password is asked again: like watching a page, the choice is yours alone and changes nothing of the wiki.
 
@@ -1422,16 +1423,17 @@ No password is asked again: like watching a page, the choice is yours alone and 
 | A viewer | Has two boxes, both about pages: **someone mentions me (@name) on a page**, and under **Each morning** **pages I watch changed, or a page mentions me** (A viewer's morning's mail in `docs/spec/tasks.md`). No task is given to a viewer |
 | A shared account | Has the boxes of its role, but not a viewer's: several people sign in to it, and its address is the host's to set (Shared accounts, above) |
 | A disabled user, one waiting for approval | No boxes, and no mail |
-| Turning a mail off | Untick it and **Save**; every mail's last line names the page (its link, where the wiki knows its own address: `base-url`) |
+| Turning a mail off | Untick it; every mail's last line names the page (its link, where the wiki knows its own address: `base-url`) |
 | My tasks' settings, a list's settings | Have nothing about mail: a mail is about you, not about a list |
 
 Not built: choosing per page or per list what is mailed.
 
 #### How the page keeps what you entered
 
-`js/notifications.js`: **Save** posts to `/notifications` with `fetch`, and counts as saved only where the answer ends at the page's `done=saved`; the login page, another answer (with the reason its page gives) or none in 20 seconds is said as an error.
-Another form's submit is held until the boxes are saved the same way, then goes on with the button pressed (`requestSubmit`), where they differ from what was last saved.
-Without JavaScript each form posts and loads the page anew, and the other's unsaved entries go.
+`js/notifications.js` posts all the boxes to `/notifications` with `fetch` as one changes, one save at a time: what is ticked during a save goes in one more after it.
+It counts as saved only where the answer ends at the page's `done=saved`; the login page, another answer (with the reason its page gives) or none in 20 seconds is said as an error, and the boxes go back to what was saved last.
+While a save is under way the browser asks before the page is left (`beforeunload`).
+Without JavaScript the boxes have a **Save** button (in a `<noscript>`); each form then posts and loads the page anew, and the other's unsaved entries go.
 A refused `POST /email` shows the address it came with again (`emailView.Typed`), never the password.
 
 Tests: `tests/e2e/test_settings.py`, `TestARefusedAddressStaysTyped` in `go/internal/web/email_test.go`.
