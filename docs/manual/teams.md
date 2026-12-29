@@ -89,7 +89,8 @@ A lock always means only you: a space of yours that others could join shows two 
 ### Your private pages
 
 **Private** in the sidebar (or `g p`) opens your private home, a page only you see.
-**Private** at the start of a private page's breadcrumb lists all your private pages ([A folder's pages](navigation.md#a-folders-pages)).
+It is in your default private space, which is called Private until you give it another title under **Settings › Spaces**.
+**Private**, or the title you gave it, at the start of a private page's breadcrumb lists all your private pages ([A folder's pages](navigation.md#a-folders-pages)).
 
 To make a private page:
 
@@ -178,6 +179,11 @@ Only you see it, nobody can be added to it, and an admin has no way into it.
 Close asks first, then keeps everything in the space but shows it to nobody, you included.
 It is listed under **Closed** on the same page: **Reopen…** brings it back as it was, to you alone, and **Delete for good…** [erases it](#deleting-a-space-for-good).
 An admin sees the name of a closed private space and that it is yours, never what is in it, and can reopen it for you or delete it for good.
+
+Your default private space is the first under **Only you**, called **Private** until you change its title.
+It can't be closed: your notes and your Inbox are kept there.
+Its address stays `/private` and a search finds it with `in:private`, whatever its title.
+
 The full rules: [Private spaces](../spec/spaces.md#what-a-private-space-is).
 
 #### Sharing something private

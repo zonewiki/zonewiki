@@ -9,24 +9,36 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store"
 )
 
 // A private space is retitled only by its user through a connection that
 // may make private spaces: one that only reads, or isn't given Private,
-// finds no such space, and the title stays.
+// finds no such space, and the title stays. So with the personal space,
+// which a viewer and a visitor have none of to title either.
 func TestAPrivateSpaceIsRetitledOnlyWhereItsUserMayMakeOne(t *testing.T) {
 	wk := spacesSpacesWiki(t)
 	ph := sharedtest.HoldPages(t, wk)
 	if _, err := wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "papers", "Papers"); err != nil {
 		t.Fatal(err)
 	}
-	for _, who := range []access.Asker{spacesReadOnly("alice"), {Name: "alice", NoPrivate: true}} {
-		if err := wk.PrivateSpaceTitleOp(who, "papers", "Changed"); !errors.Is(err, refusal.ErrNotFound) {
-			t.Errorf("%+v: %v", who, err)
+	for _, name := range []string{"papers", "home"} {
+		for _, who := range []access.Asker{spacesReadOnly("alice"), {Name: "alice", NoPrivate: true}, {Name: "alice", NoPrivate: true, OnlySpaces: true, Spaces: []string{"main"}},
+			access.AsUser("vera"), access.AsUser(store.Visitor), {}} {
+			if err := wk.PrivateSpaceTitleOp(who, name, "Changed"); !errors.Is(err, refusal.ErrNotFound) {
+				t.Errorf("%s, %+v: %v", name, who, err)
+			}
 		}
 	}
-	if got := wk.PrivateSpaceTitle(access.AsUser("alice"), "papers"); got != "Papers" {
-		t.Errorf("its title: %q", got)
+	for name, want := range map[string]string{"papers": "Papers", "home": "Private"} {
+		if got := wk.PrivateSpaceTitle(access.AsUser("alice"), name); got != want {
+			t.Errorf("%s is called %q", name, got)
+		}
+	}
+	for _, user := range []string{"alice", "vera", store.Visitor} {
+		if there, err := wk.SpaceFileThere("~" + user + "/home"); err != nil || there {
+			t.Errorf("%s's home has a file: %v, %v", user, there, err)
+		}
 	}
 }
 

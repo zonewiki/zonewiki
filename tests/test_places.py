@@ -260,6 +260,7 @@ WRITES = [
     ("POST /api/tasks/import", "POST", "/api/tasks/import", {"json": {"file": {"tasks": [{"id": TASK_ID, "title": "Bob's"}]}}}),
     # A private space's title and Remove: the asker's own alone, by its name; hers is one he hasn't.
     ("POST /spaces/private/{space}/title", "POST", "/spaces/private/journal/title", {"data": {"title": "Bob's"}}),
+    ("POST /spaces/private/{space}/title", "POST", "/spaces/private/home/title", {"data": {"title": "Bob's"}}),
     ("POST /spaces/private/{user}/{space}/end", "POST", "/spaces/private/alice/journal/end", {"data": {"confirmed": "x"}}),
     ("POST /spaces/private/{user}/{space}/restore", "POST", "/spaces/private/alice/journal/restore", {"data": {"confirmed": "x"}}),
     ("POST /spaces/private/{user}/{space}/delete", "POST", "/spaces/private/alice/journal/delete", {"data": {"confirmed": "x", "typed": "journal"}}),

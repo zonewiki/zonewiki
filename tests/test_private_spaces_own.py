@@ -4,7 +4,8 @@ Only me on New space makes a private space of the asker's, its file
 .zone/spaces/~<user>/<name> alone, the members field not read; its home is
 made at the first visit; Spaces lists it under Only you with Manage…: its
 title, and Close…, which keeps everything and lets nobody open it until
-Reopen… under Closed. Its name is checked against the asker's own private spaces alone,
+Reopen… under Closed. The personal space is there first, with a title and
+no Close…. Its name is checked against the asker's own private spaces alone,
 so two users each have a journal and nothing said tells of another's.
 And a new page from a link on a page of a private space is offered in that
 space's folder.
@@ -72,10 +73,12 @@ def test_only_you_lists_them_with_manage_and_an_admin_sees_none(client, wiki):
     page = say.signs(body(client.get("/spaces", headers=HOST)))
     assert 'id="private-spaces">Only you<' in page
     assert re.search(r'data-private-space="journal">\s*<span class="group-name">\[private\] <a href="/private/journal">' + TITLE, page)
+    assert re.findall(r'data-private-space="([^"]+)"', page) == ["home", "journal"], "the personal space first"
     assert 'action="/spaces/private/journal/title"' in page and 'action="/spaces/private/alice/journal/end"' in page
     sign_in(client, "dana")
     admin = client.get("/spaces", headers=HOST).data
-    assert b"journal" not in admin and TITLE.encode() not in admin and b'id="private-spaces"' not in admin
+    assert b"journal" not in admin and TITLE.encode() not in admin
+    assert re.findall(rb'data-private-space="([^"]+)"', admin) == [b"home"], "her own alone"
 
 
 def test_title_and_close_are_hers_alone_and_reopen_brings_the_pages_back(client, wiki):
@@ -100,7 +103,7 @@ def test_title_and_close_are_hers_alone_and_reopen_brings_the_pages_back(client,
     assert done.headers["Location"] == "/spaces?done=ended"
     assert (wiki / layout.member_list("~alice/journal")).read_text() == "title = Diary\nended = yes\n"
     page = say.signs(body(client.get("/spaces?done=ended", headers=HOST)))
-    assert "Closed the space." in page and 'id="private-spaces"' not in page
+    assert "Closed the space." in page and 'action="/spaces/private/journal/title"' not in page
     assert re.search(r'\[private\] Diary</span>', page) and 'action="/spaces/private/alice/journal/restore"' in page
     assert (wiki / f"{day}.md").exists() and client.get(f"/page/{day}", headers=HOST).status_code == 404
     again = client.post("/spaces/private/alice/journal/end", headers=HOST)
@@ -110,6 +113,36 @@ def test_title_and_close_are_hers_alone_and_reopen_brings_the_pages_back(client,
     done = step(client, "alice", "restore", "Reopen your private space Diary? Only you will see it, with everything in it as it was.")
     assert "Reopened the private space Diary. Only you see it." in body(client.get(done.headers["Location"], headers=HOST))
     assert "Wrote it down." in body(client.get(f"/page/{day}", headers=HOST))
+
+
+def test_the_personal_space_takes_a_title_and_is_never_closed(client, wiki):
+    """alice calls her personal space Quillwort, and it is Private again with
+    none; bob's title, and the admin dana's, are their own spaces'. No route
+    closes, reopens or deletes it, and no link says one did."""
+    title, file = "/spaces/private/home/title", layout.member_list("~alice/home")
+    sign_in(client, "alice")
+    row = say.signs(body(client.get("/spaces", headers=HOST))).split('data-private-space="home"', 1)[1].split("</li>", 1)[0]
+    assert '[private] <a href="/private">Private</a>' in row and "Your default private space: it can't be closed." in row
+    assert f'action="{title}"' in row and "Close…" not in row and "/end" not in row and not (wiki / file).exists()
+    resp = client.post(title, data={"title": TITLE}, headers=HOST)
+    assert resp.status_code == 303 and resp.headers["Location"] == "/spaces?done=private-title&private=home"
+    assert f"The private space is called {TITLE} now." in body(client.get(resp.headers["Location"], headers=HOST))
+    assert (wiki / file).read_text() == f"title = {TITLE}\n"
+    for done in ("private-made", "private-restored", "restored"):
+        assert 'class="users-done"' not in body(client.get(f"/spaces?done={done}&private=home", headers=HOST)), done
+    for route in ("/spaces/private/alice/home/end", "/spaces/private/alice/home/restore", "/spaces/private/alice/home/delete", "/spaces/private/alice/delete"):
+        for data in ({}, {"confirmed": "x", "typed": "home"}):
+            assert client.post(route, data=data, headers=HOST).status_code == 404, route
+    assert (wiki / file).read_text() == f"title = {TITLE}\n" and client.get("/private", headers=HOST).status_code == 302
+    for who in ("bob", "dana"):
+        sign_in(client, who)
+        assert client.post(title, data={"title": f"{who}'s days"}, headers=HOST).status_code == 303
+        assert (wiki / layout.member_list(f"~{who}/home")).read_text() == f"title = {who}'s days\n"
+        assert TITLE not in body(client.get("/spaces?done=private-title&private=home", headers=HOST)), who
+    sign_in(client, "alice")
+    assert client.post(title, data={"title": ""}, headers=HOST).status_code == 303
+    assert (wiki / file).read_text() == "title = Private\n"
+    assert not (wiki / ".zone/spaces.log").exists() or TITLE not in (wiki / ".zone/spaces.log").read_text()
 
 
 def step(client, owner, what, question):
@@ -182,6 +215,9 @@ def test_a_viewer_makes_none(client, wiki):
     sign_in(client, "vera")
     assert "Only me" not in body(client.get("/spaces", headers=HOST))
     assert make(client, "journal").status_code == 403 and not (wiki / layout.member_list("~vera")).exists()
+    assert 'id="private-spaces"' not in body(client.get("/spaces", headers=HOST)), "nor titles her personal space"
+    assert client.post("/spaces/private/home/title", data={"title": "Vera's"}, headers=HOST).status_code == 403
+    assert not (wiki / layout.member_list("~vera")).exists()
 
 
 def test_sharing_mode_shows_and_changes_them_as_ever(client, wiki):

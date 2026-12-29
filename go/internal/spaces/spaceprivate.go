@@ -128,7 +128,8 @@ func (sps *Spaces) MakePrivateSpaceOp(ph shared.PagesHeld, user access.Asker, na
 	return name, nil
 }
 
-// setPrivateTitle: the title (its name where empty) written into the file
+// setPrivateTitle: the title (its default where empty,
+// people.DefaultPrivateTitle) written into the file
 // of user's private space name unless may, asked of the file as it is
 // (empty where there is none), says why not, and taken up. Refused: a title that is no
 // space's (SpaceTitleBad), a file there that can't be read, and a file
@@ -146,7 +147,7 @@ func (sps *Spaces) setPrivateTitle(user, name, title string, may func(f *setting
 func (sps *Spaces) writePrivateTitle(user, name, title string, may func(f *settingsfile.File, was people.Space) error, claimed func(key string) error,
 	put func(file string, read func(path string) people.Space, edit func(f *settingsfile.File, was people.Space) error, after func()) error) error {
 	if title = strings.TrimSpace(title); title == "" {
-		title = name
+		title = people.DefaultPrivateTitle(name)
 	}
 	if people.SpaceTitleBad(title) {
 		return refusal.Refuse(msgSpaceTitleBad)
@@ -181,10 +182,36 @@ func privateNameTaken(name, key string, cut error) error {
 	return refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
 }
 
-// PrivateSpaceTitleOp gives user's private space name the title (its name
-// where empty), for user alone (ownPrivateRefused): one closed or
-// gone meanwhile is a space that isn't there (ErrNotFound).
+// homeTitleRefused: why user can't title their personal space now: they
+// make no private spaces (MayMakePrivateSpace: a viewer, who has gone, one
+// whose home is being deleted, a connection not given it), and it isn't
+// there (ErrNotFound); or the spaces' files can't be listed, so that the
+// title wouldn't be in effect though it were written.
+func (sps *Spaces) homeTitleRefused(user access.Asker) error {
+	if !sps.MayMakePrivateSpace(user) {
+		return refusal.ErrNotFound
+	}
+	if _, unread := sps.Settings().Spaces().PrivateUnread(user.Name, place.HomeSpaceName+"/"); unread {
+		return refusal.RefuseAs(refusal.RefusedConflict, msgEntriesNotNow)
+	}
+	return nil
+}
+
+// PrivateSpaceTitleOp gives user's private space name the title (its
+// default where empty), for user alone (ownPrivateRefused): one closed or
+// gone meanwhile is a space that isn't there (ErrNotFound). The personal
+// space, home, needs no file, so who may (homeTitleRefused) is asked again
+// under the file's lock: a title that waited out the space's deletion would
+// be the next user's of the name.
 func (sps *Spaces) PrivateSpaceTitleOp(user access.Asker, name, title string) error {
+	if name == place.HomeSpaceName {
+		if err := sps.homeTitleRefused(user); err != nil {
+			return err
+		}
+		return sps.setPrivateTitle(user.Name, name, title, func(*settingsfile.File, people.Space) error {
+			return sps.homeTitleRefused(user)
+		})
+	}
 	if err := sps.ownPrivateRefused(user, name); err != nil {
 		return err
 	}

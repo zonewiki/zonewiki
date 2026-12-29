@@ -333,7 +333,7 @@ Its uploads are kept in its folder (`~/<you>/<name>/_assets/`, served at `/space
 **Its task lists are its own**, kept in its folder (`~/<you>/<name>/_tasks/`) and named `private/<name>/<list>`, to you alone: `[[tasks: list=todo]]` on its pages names its own `todo`, and your personal space's is `private/todo` there; **Create the list** under an embed of a list not there makes it in the space, and an assistant's `create_task_list` with `space` `private/<name>`; its tasks are yours as your private tasks are (no assignee, no followers, in My tasks, `me` to you); New list… offers it as **For** (`private:<name>`); the Inbox and notes stay in the personal space.
 Its guide is `~/<you>/<name>/AGENTS.md`, yours, for your assistant. Its pages are given the wiki's guide and the space's own, not the personal space's, whose folder lies beside it (`guideFolders` in `go/internal/mcp/mcpguides.go`), and yours is given to no one else and to no connection that doesn't see the guide's page.
 A guide belongs to its space as a made space's does (Guides in a space).
-Its title is changed under **Manage…** on **Spaces**, beside **Close…**; there is no member list to manage, no Archive and no Listed.
+Its title is changed under **Manage…** on **Spaces**, beside **Close…**, which the personal space hasn't; there is no member list to manage, no Archive and no Listed.
 **It is private for good, as a made space has a member list for good: neither turns into the other.**
 What is in it is shared by moving it: Manage… says so and leads to its folder, where **Move folder…** takes its pages into a space with others (Moving all of a private space's pages, above), and a task list goes with **Make shared…** in its ⋯ menu.
 Its history is your personal space's: Changes and a page's history show it to you as they show the rest of your folder.
@@ -372,7 +372,7 @@ A request already running when the space closes writes its tasks no more either 
 
 **Private spaces besides the personal one have lines in the sidebar under Private**, at the top of the section **Spaces**, by title: each of them while you have up to ten spaces, private and made together, over ten at most five, or the ones you pinned, and always the one on screen; Private itself goes to `/private`.
 **All your spaces** has them all, before the made ones; the strip's and the phone's Private opens a menu of them alone, **Private** (the personal space's home) first, then the others by title, with a find field once there are more than ten (The Private line in `docs/spec/navigation.md`).
-**Spaces** lists them under **Only you**, each with its title, its name where the two differ, and Manage…; **Listed spaces** never shows one.
+**Spaces** lists them under **Only you**, the personal space first ("Your default private space: it can't be closed."), each with its title, its name where another space there has the same title, and Manage…; **Listed spaces** never shows one.
 **An admin sees as little of a private space as of a personal space**: none that is open on an admin's Spaces, Users or anywhere else, and no setting forbids them; a closed one by its name and user alone, to reopen it (A private space closed, above).
 Search's **Where** offers **🔒 Private** (every private space of yours) and **🔒 title** for each one besides the personal space.
 Move folder…, Move to space… on a page, Import and the For of a new page offer each private space where they offer the personal one, by its title with 🔒.
@@ -1017,8 +1017,13 @@ It stays when its user is removed, as their folder does (The personal space, abo
 title = Diary
 ```
 
-Usually there is none, and the space is called **Private**.
-Zonewiki doesn't write the file yet: a title is given by writing it by hand.
+**Manage…** of the space's row on **Spaces**, the first under **Only you**, changes the title, for its user alone; saved empty, it is **Private** again.
+There is no Close… there and no deletion, not by a hand-made request either: a personal space is there as long as its user (`closingOf`).
+A viewer has no row, and a connection has no tool for it.
+The first change of title writes the file (`PrivateSpaceTitleOp`), and nothing else but an import does; until then there is none, and the space is called **Private**.
+Who may is asked again under the file's lock (`homeTitleRefused`): a title that waited while its user was removed, made a viewer, or the space's deletion became certain writes nothing, which the next user of the name would read (`TestAHomesTitleThatWaitedIsAskedAgain`).
+A file that can't be read is left as it lies and the change refused, naming it, to be mended by hand first; an empty one is written over. While `~<user>/` or `.zone/spaces/` can't be listed the change is refused too, as it wouldn't be in effect.
+No other user is told the title by it: there is no line in `.zone/spaces.log`, no commit, and no log line with the title.
 
 | The file | The personal space is called |
 |----------|------------------------------|

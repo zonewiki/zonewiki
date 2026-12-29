@@ -100,11 +100,12 @@ type spaceRow struct {
 }
 
 // privateRow: a private space of the user's as /spaces lists it, with the
-// address of its folder's view, where its pages are moved; "" where the
-// folder has no page, and so no view.
+// address of its home and of its folder's view, where its pages are moved;
+// FolderURL "" where the folder has no page, and so no view.
 type privateRow struct {
 	wiki.Space
-	FolderURL string
+	HomeURL, FolderURL string
+	Default            bool // the personal space: neither closed nor moved as a whole
 }
 
 // spaceAsk: what a change asks before it is made, and the form that says
@@ -135,7 +136,7 @@ func (sv *Server) spacesDone(r *http.Request) string {
 		return said
 	}
 	if title := sv.wk.Access.PrivateSpaceTitle(user, q.Get("private")); title != "" {
-		return privateDone(q.Get("done"), title)
+		return privateDone(q.Get("done"), q.Get("private"), title)
 	}
 	name := q.Get("space")
 	sp, ok := sv.wk.Access.Space(name)
@@ -172,10 +173,13 @@ var spacesDoneSaid = map[string]string{
 	"private-restored-for": "Reopened the private space. Only its owner sees it.",
 }
 
-// privateDone: what done did to the asker's private space titled title
+// privateDone: what done did to the asker's private space name, titled title
 // (spacesDone asks it only of one of theirs, so another user's name in the
-// link says nothing).
-func privateDone(done, title string) string {
+// link says nothing). The personal space is only ever retitled.
+func privateDone(done, name, title string) string {
+	if name == place.HomeSpaceName && done != "private-title" {
+		return ""
+	}
 	switch done {
 	case "private-made":
 		return "Made the private space " + title + "."
@@ -278,19 +282,26 @@ func (sv *Server) closedDeletes(rq *shared.Req, v *spacesView) map[string]bool {
 
 // privateShown: what Spaces shows of the asker's private spaces: whether
 // the form offers Only me (MayMakePrivateSpace), their private spaces for
-// Only you; and whether Only me is chosen: sent
+// Only you, the personal one first for who may title it (the same
+// question); and whether Only me is chosen: sent
 // with the form that was refused, or the only choice there is (mayMake:
 // no With others).
 func (sv *Server) privateShown(rq *shared.Req, r *http.Request, mayMake bool) (may bool, private []privateRow, onlyMe bool) {
 	may = sv.wk.Spaces.MayMakePrivateSpace(rq.User)
 	sent := r.URL.Path == "/spaces" && r.Method == http.MethodPost && r.PostFormValue("for") == "me"
+	add := func(row privateRow, folder string) {
+		if found, ok := sv.wk.Pages.FoundFolder(rq, folder); ok && found == folder {
+			row.FolderURL = folderURL(folder)
+		}
+		private = append(private, row)
+	}
+	if may {
+		home := wiki.Space{Name: place.HomeSpaceName, Title: sv.wk.Access.PrivateSpaceTitle(rq.User, place.HomeSpaceName)}
+		add(privateRow{Space: home, HomeURL: "/private", Default: true}, sv.wk.Access.PrivateFolder(rq.User))
+	}
 	for _, sp := range sv.wk.Access.PrivateSpaces(rq.User) {
 		if folder, ok := place.PrivateSpaceFolder(rq.User.Name, sp.Name); ok {
-			row := privateRow{Space: sp}
-			if found, ok := sv.wk.Pages.FoundFolder(rq, folder); ok && found == folder {
-				row.FolderURL = folderURL(folder)
-			}
-			private = append(private, row)
+			add(privateRow{Space: sp, HomeURL: "/private/" + sp.Name}, folder)
 		}
 	}
 	return may, private, may && (sent || !mayMake)
@@ -401,8 +412,8 @@ func (sv *Server) newPrivateSpace(ph shared.PagesHeld, w http.ResponseWriter, r 
 }
 
 // privateTitleRoute: POST /spaces/private/{space}/title: the title of the
-// asker's private space of that name (PrivateSpaceTitleOp); 404 for a
-// name they have none of, another user's too.
+// asker's private space of that name, home the personal one
+// (PrivateSpaceTitleOp); 404 for a name they have none of, another user's too.
 func (sv *Server) privateTitleRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) || !formRead(w, r, "title") {
 		return

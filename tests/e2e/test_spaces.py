@@ -548,13 +548,40 @@ def test_only_me_makes_a_private_space_and_remove_keeps_its_pages(bob, wiki):
     expect(bob.locator(".space-ask")).to_contain_text("Close your private space Journal?")
     bob.get_by_role("button", name="Yes, do it").click()
     expect(bob.locator(".users-done")).to_contain_text("Closed the space.")
-    expect(bob.locator(".spaces-private")).to_have_count(0)
+    expect(bob.locator('.spaces-private li[data-private-space="journal"]')).to_have_count(0)
     assert (wiki.root / layout.private("bob", "journal", "day.md")).exists()
     bob.locator('.spaces-ended li[data-private-space="journal"]').get_by_role("button", name="Reopen…").click()
     expect(bob.locator(".space-ask")).to_contain_text("Reopen your private space Journal? Only you will see it")
     bob.get_by_role("button", name="Yes, do it").click()
     expect(bob.locator(".users-done")).to_contain_text("Reopened the private space Journal. Only you see it.")
     expect(bob.locator('.spaces-private li[data-private-space="journal"]')).to_be_visible()
+
+
+def test_the_personal_spaces_title_is_what_it_is_called(bob, wiki):
+    """Manage… of the first row under Only you, which has no Close…, gives
+    the personal space a title: its row says it, the crumb of its pages and
+    the folded sidebar's menu of private spaces; and the row fits a phone."""
+    bob.request.post("/spaces", form={"for": "me", "name": "journal", "title": "Journal"})
+    bob.goto("/spaces")
+    mine = bob.locator(".spaces-private li").first
+    expect(mine.locator(".group-name")).to_have_text("Private")
+    expect(mine.locator(".group-who")).to_have_text("Your default private space: it can't be closed.")
+    mine.get_by_text("Manage…").click()
+    expect(mine.get_by_role("button")).to_have_text(["Save", "?"])
+    mine.get_by_label("Title").fill("Quillwort and other days")
+    mine.get_by_role("button", name="Save").click()
+    expect(bob.locator(".users-done")).to_have_text("The private space is called Quillwort and other days now.")
+    expect(mine.locator(".group-name")).to_have_text("Quillwort and other days")
+    bob.set_viewport_size({"width": 360, "height": 740})
+    mine.get_by_text("Manage…").click()
+    assert page_fits(bob)
+    bob.set_viewport_size({"width": 1280, "height": 800})
+    mine.get_by_role("link", name="Quillwort and other days", exact=True).click()
+    bob.wait_for_url(f"**/page/{layout.own('bob', 'index')}")
+    expect(bob.locator(".breadcrumb").get_by_role("link", name="Quillwort and other days")).to_be_visible()
+    bob.keyboard.press("b")   # folded: the lock opens the menu
+    bob.locator('.module-switch .module-link[data-module="private"]').click()
+    expect(bob.locator('.spaces-menu[data-module="private"]').get_by_role("menuitem")).to_have_text(["Quillwort and other days", "Journal"])
 
 
 def test_only_me_without_javascript_ignores_the_members(new_page, wiki, monkeypatch):

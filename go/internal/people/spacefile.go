@@ -56,7 +56,7 @@ const SpaceFilesDir = "spaces"
 const MainSpaceTitle = "Wiki"
 
 // homeSpaceTitle: what a user's personal space is called where its file sets
-// no title, there is none, or it can't be read (defaultPrivateTitle).
+// no title, there is none, or it can't be read (DefaultPrivateTitle).
 const homeSpaceTitle = "Private"
 
 // SpacesLogName: the file in Zonewiki's folder that has a line for each
@@ -604,7 +604,7 @@ func (b *spaceBook) keepFiles(user string, kept map[string]*keptSpace) {
 // would stay for as long as the file can't be looked at.
 func keepPrivate(sp Space, st fs.FileInfo, err error) *keptSpace {
 	if st == nil && sp.Broken == "" {
-		sp = Space{Name: sp.Name, Title: defaultPrivateTitle(sp.Name), Broken: atomicfile.WithoutPath(err).Error()}
+		sp = Space{Name: sp.Name, Title: DefaultPrivateTitle(sp.Name), Broken: atomicfile.WithoutPath(err).Error()}
 	}
 	return &keptSpace{Space: sp, stat: st}
 }
@@ -633,7 +633,7 @@ func fileChanged(was, st os.FileInfo) bool {
 // not followed; a folder) is Broken, said in the log. The personal space's,
 // home, says its title alone (ParsePrivateSpace).
 func ReadPrivateSpace(path, user, name string) Space {
-	sp := Space{Name: name, Title: defaultPrivateTitle(name)}
+	sp := Space{Name: name, Title: DefaultPrivateTitle(name)}
 	var b []byte
 	st, err := os.Lstat(path)
 	regular := err == nil && st.Mode().IsRegular()
@@ -664,9 +664,9 @@ func logPrivateUnread(file, name, broken string, err error) {
 	oplog.Logf("%s can't be read (%v): %s", file, cmp.Or(err, errors.New(broken)), means)
 }
 
-// defaultPrivateTitle: what a private space is called where its file sets
+// DefaultPrivateTitle: what a private space is called where its file sets
 // no title: its name, the personal space (home) Private.
-func defaultPrivateTitle(name string) string {
+func DefaultPrivateTitle(name string) string {
 	if name == place.HomeSpaceName {
 		return homeSpaceTitle
 	}
@@ -681,7 +681,7 @@ func defaultPrivateTitle(name string) string {
 // closed. Its Broken names a line by its number alone: the line's words may
 // be the title, and the log and an import say what is Broken.
 func ParsePrivateSpace(user, name, text string) Space {
-	file, sp := privateSpaceFileName(user, name), Space{Name: name, Title: defaultPrivateTitle(name)}
+	file, sp := privateSpaceFileName(user, name), Space{Name: name, Title: DefaultPrivateTitle(name)}
 	home := name == place.HomeSpaceName
 	if blank(text) {
 		if !home {

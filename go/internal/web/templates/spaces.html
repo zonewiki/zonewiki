@@ -6,7 +6,8 @@
     Close), for anyone else under the number of people; with either the
     changes to its list (.zone/spaces.log). Leave… for who its list names.
     New space at the heading opens the form that makes one. Then Only you,
-    the user's private spaces; the listed spaces the
+    the user's private spaces, the default one first, which has no Close;
+    the listed spaces the
     user isn't in, by name, title and owners alone, each with Ask to join
     (Asked once they did); Archived; for an admin every other space there
     is, and the folders in spaces/ that are no space; and Closed: the closed
@@ -199,7 +200,10 @@
 <ul class="groups-list spaces-list spaces-private">
   {{- range .}}
   <li data-private-space="{{.Name}}">
-    <span class="group-name">{{template "sign_private"}} <a href="/private/{{.Name}}">{{.Title}}</a>{{if and (index $.Twins .Title) (ne .Title .Name)}} <span class="user-you">({{.Name}})</span>{{end}}</span>
+    <span class="group-name">{{template "sign_private"}} <a href="{{.HomeURL}}">{{.Title}}</a>{{if and (index $.Twins .Title) (ne .Title .Name)}} <span class="user-you">({{.Name}})</span>{{end}}</span>
+    {{- if .Default}}
+    <span class="group-who"><span class="user-you">Your default private space: it can't be closed.</span></span>
+    {{- end}}
     <details class="group-manage space-manage">
       <summary class="btn">Manage…</summary>
       <p class="users-help space-facts"><span class="space-address">address: {{.Name}}</span></p>
@@ -207,13 +211,15 @@
         <label>Title <input type="text" name="title" value="{{.Title}}" maxlength="200" autocomplete="off"></label>
         <button type="submit" class="btn">Save</button>
       </form>
-      <p class="users-help space-to-share">To share something from it, open {{if .FolderURL}}<a href="{{.FolderURL}}">{{.Title}}'s pages</a>{{else}}{{.Title}}'s pages{{end}} and choose Move folder….{{template "help_tip" (dict "ID" (print "help-share-private-" .Name) "About" "sharing a task list" "Text" "A task list goes with Make shared… in its ⋯ menu.")}}</p>
+      <p class="users-help space-to-share">To share something from it, open {{if .FolderURL}}<a href="{{.FolderURL}}">{{.Title}}'s pages</a>{{else}}{{.Title}}'s pages{{end}}{{if .Default}} and move a page or a folder from there{{else}} and choose Move folder…{{end}}.{{template "help_tip" (dict "ID" (print "help-share-private-" .Name) "About" "sharing a task list" "Text" "A task list goes with Make shared… in its ⋯ menu.")}}</p>
+      {{- if not .Default}}
       <div class="group-remove">
       <form method="post" action="/spaces/private/{{$.User}}/{{.Name}}/end" class="group-form space-end">
         <p class="users-help">Closed, nobody can open it, you included, until it is reopened. Nothing is deleted.</p>
         <button type="submit" class="btn btn-danger">Close…</button>
       </form>
       </div>
+      {{- end}}
     </details>
   </li>
   {{- end}}
