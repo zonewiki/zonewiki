@@ -326,6 +326,8 @@ The most relevant **sections**, full text, best first, each with title › headi
 Up to three may come from one page (`sectionsPerPage` in `search.md`).
 Matching tasks are results too, ranked with the sections (Retrieval, under How it works).
 Where a part of the wiki the asker sees couldn't be read it refuses and says so, as `search_tasks` does; who doesn't see that part gets the full answer (A space that can't be read in `docs/spec/search.md`).
+One page, folder in a space, task file or registry of lists of theirs that couldn't be read refuses neither: the answer ends with grep_wiki's note, "No matching sections or tasks in what could be read." too (`search_tasks`: "No matching tasks in what could be read."), where it was asked for what lies there (A search that leaves something out, there; `TestToolsSayWhatTheyLeftOutToWhoSeesIt`).
+`search_tasks` in one list goes by the files of that list's space alone, and says no list there is with the note where lists couldn't be read.
 
 - `under` restricts it to a folder: pages whose slug is that prefix or below it (`inFolder`, case ignored; `tickets`, `tickets/` and `/page/tickets` alike, `CleanFolder`), and no tasks.
   A folder without pages is a tool error, so the model corrects it.

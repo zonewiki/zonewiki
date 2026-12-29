@@ -238,9 +238,23 @@ func (s *Store) ReadStrict(path string) ([]*Task, error) {
 func (s *Store) ReadLenient(path string) (tasks []*Task, whole bool) {
 	tasks, exists, ok := s.readFile(path)
 	if !ok {
-		return []*Task{}, !exists
+		tasks = []*Task{}
 	}
-	return tasks, true
+	return tasks, s.wholeRead(path, exists, ok)
+}
+
+// errNoTasks: why a reader leaves out a task file, as the log says it.
+var errNoTasks = errors.New("it can't be read as tasks")
+
+// wholeRead: whether a look at the task file path (peekFile's exists and
+// ok) left nothing out: it was read, or isn't there. One left out is logged.
+func (s *Store) wholeRead(path string, exists, ok bool) bool {
+	if exists && !ok {
+		s.saidUnread(path, errNoTasks)
+		return false
+	}
+	s.saidUnread(path, nil)
+	return true
 }
 
 // synced: the store's writes sync a file's bytes (Synced).
@@ -286,11 +300,15 @@ func writeTasksFile(path, text string, durable, synced bool) error {
 func (s *Store) StopEach(stop func(path string) error) { s.stops = stop }
 
 // Exists: the store holds a file at path; the error where it couldn't
-// look (a link on the way, a name it won't name), never "not there".
+// look (a link on the way, a name it won't name), never "not there"; that
+// it is left out is logged (saidUnread).
 func (s *Store) Exists(path string) (bool, error) {
 	_, err := s.stat(path)
 	if errors.Is(err, storage.ErrNotExist) {
 		return false, nil
+	}
+	if err != nil {
+		s.saidUnread(path, errNoTasks)
 	}
 	return err == nil, err
 }

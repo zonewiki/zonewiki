@@ -230,7 +230,7 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 		}
 		content, err := tl.pageText(slug)
 		if err != nil {
-			unread = cmp.Or(unread, unreadNote(err))
+			unread = cmp.Or(unread, tl.unreadNote(slug, err))
 			continue
 		}
 		missing := tl.missingLinks(content, listed, slug, user)
@@ -394,20 +394,22 @@ func unlistedNote(err error) string {
 	return partUnread
 }
 
-// tasksUnreadNote: partUnread where tasks user sees couldn't be read
-// (Search.TaskDocsFor), "" where they could. Asked once they are read, as
-// the readers of TaskFiles take what they can't read as no task.
-func (tl *Tools) tasksUnreadNote(user asker.Asker) string {
-	_, err := tl.wk.Search.TaskDocsFor(user)
-	return unlistedNote(err)
+// partNote: partUnread where part, a read of what the asker sees left
+// something out, "" where it didn't.
+func partNote(part bool) string {
+	if part {
+		return partUnread
+	}
+	return ""
 }
 
-// unreadNote: partUnread where err is a page's that couldn't be read, ""
-// where it isn't there (any more).
-func unreadNote(err error) string {
+// unreadNote: partUnread where err is that of the page slug, which couldn't
+// be read, and is logged once; "" where it isn't there (any more).
+func (tl *Tools) unreadNote(slug string, err error) string {
 	if pages.IsNoPage(err) {
 		return ""
 	}
+	tl.wk.Shared.SaidUnread(slug, err)
 	return partUnread
 }
 
@@ -802,7 +804,7 @@ func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (stri
 		}
 		content, err := tl.pageText(p.Slug)
 		if err != nil {
-			unread = cmp.Or(unread, unreadNote(err))
+			unread = cmp.Or(unread, tl.unreadNote(p.Slug, err))
 			continue
 		}
 		seen := map[string]bool{}
@@ -813,7 +815,7 @@ func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (stri
 			}
 		}
 	}
-	all, _ := tl.wk.Access.TaskFiles.All(user)
+	all, whole := tl.wk.Access.TaskFiles.All(user)
 	for _, t := range all {
 		column := 2
 		if search.TaskStatus(t) == "open" {
@@ -823,7 +825,7 @@ func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (stri
 			count(tag, column)
 		}
 	}
-	unread = cmp.Or(unread, tl.tasksUnreadNote(user))
+	unread = cmp.Or(unread, partNote(!whole))
 	if len(counts) == 0 && unread != "" {
 		return "No tags in what could be read." + unread, nil
 	} else if len(counts) == 0 {
@@ -843,15 +845,17 @@ func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (stri
 }
 
 // mcpListsText: the task lists user sees, for list_tags: a list is where a
-// task is (create_task's and update_task's list), not a tag. unread is
-// tasksUnreadNote's, and then no list is said to have 0 open.
+// task is (create_task's and update_task's list), not a tag. unread:
+// partUnread where some of them or of their open tasks couldn't be read
+// (Req.TasksPart), and then no list is said to have 0 open.
 func (tl *Tools) mcpListsText(user asker.Asker) (text, unread string) {
-	lists := tl.wk.Tasks.TaskLists(user)
+	rq := &shared.Req{User: user}
+	lists := tl.wk.Tasks.TaskListsFor(rq)
 	open := map[string]int{}
-	for _, t := range tl.wk.Access.TaskFiles.Open(user) {
+	for _, t := range tl.wk.Tasks.OpenTasksFor(rq) {
 		open[tasksyntax.TaskListRef(t, lists)]++
 	}
-	unread = tl.tasksUnreadNote(user)
+	unread = partNote(rq.TasksPart)
 	if len(lists) == 0 {
 		return "", unread
 	}
@@ -1013,27 +1017,36 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 		return "", searchRefused(err)
 	}
 	tl.wk.Search.LogQuery(query, under, hits)
-	if len(hits) == 0 {
+	out := tl.foundText(rq, hits, base)
+	unread := partNote(tl.wk.Search.LeftOut(rq, query, under, quicknote))
+	if len(out) == 0 && unread != "" {
+		return "No matching sections or tasks in what could be read." + unread, nil
+	} else if len(out) == 0 {
 		return "No matching sections or tasks. Try other words, or list_pages to browse.", nil
 	}
+	return strings.Join(out, "\n\n---\n\n") + unread, nil
+}
+
+// foundText: search_wiki's hits, each as rq's user reads it; one whose page
+// is gone or can't be read left out, which Search.LeftOut tells apart.
+func (tl *Tools) foundText(rq *shared.Req, hits []*search.SearchDoc, base string) (out []string) {
 	var by func(string, time.Time) string
 	if slices.ContainsFunc(hits, func(d *search.SearchDoc) bool { return !d.IsTask() }) {
 		by = tl.wk.Pages.WhoChanged(rq)
 	}
-	var out []string
-	var lists map[string]wiki.ListInfo // the lists user sees, read once for the tasks found
+	var lists map[string]wiki.ListInfo // the lists rq's user sees, read once for the tasks found
 	var names wiki.TaskNames           // and what the tasks are called to them
 	for i, d := range hits {
 		if d.IsTask() {
 			if lists == nil {
-				lists, names = tl.wk.Tasks.TaskLists(user), tl.wk.Tasks.TaskNames(user)
+				lists, names = tl.wk.Tasks.TaskListsFor(rq), tl.wk.Tasks.TaskNames(rq.User)
 			}
-			out = append(out, fmt.Sprintf("[%d] ", i+1)+tl.mcpTaskText(names, d.WholeTask(), base, user, lists))
+			out = append(out, fmt.Sprintf("[%d] ", i+1)+tl.mcpTaskText(names, d.WholeTask(), base, rq.User, lists))
 			continue
 		}
 		body, ok := d.Body(tl.wk.Search)
 		if !ok {
-			continue // the page is gone
+			continue
 		}
 		where := d.Title
 		if path := d.Path(tl.wk.Search); path != "" {
@@ -1042,7 +1055,7 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 		out = append(out, fmt.Sprintf("[%d] %s\nslug: %s\nedited: %s\nurl: %s%s%s\nfile: %s\n\n%s", i+1, where, d.Slug,
 			tl.wk.Search.LastEdit(d, by), base, mdtext.PathURL("page", d.Slug), d.Anchor(tl.wk.Search), tl.hostFile(d.Slug), body))
 	}
-	return strings.Join(out, "\n\n---\n\n"), nil
+	return out
 }
 
 // underSeen: nil where user finds a page in the folder an argument under

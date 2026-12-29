@@ -481,8 +481,12 @@ func RestartSearch(wk *wiki.Wiki) {
 	wk.Search.ChunkDocCache = search.PageCache[[]*search.SearchDoc]{}
 	wk.Search.SearchIndexCache = search.IndexCache{File: "pages.idx"}
 	wk.Search.ChunkIndexCache = search.IndexCache{File: "sections.idx"}
-	wk.Search.DocTexts = search.TextCache{}
+	ForgetTexts(wk)
 }
+
+// ForgetTexts: the texts search keeps of the pages' files forgotten, as
+// after its cache started over; the docs and indexes stay.
+func ForgetTexts(wk *wiki.Wiki) { wk.Search.DocTexts = search.TextCache{} }
 
 // SharedDocs: the shared place's pages (those that say no task's title).
 var SharedDocs = search.DocPlace{Place: place.Everyone()}

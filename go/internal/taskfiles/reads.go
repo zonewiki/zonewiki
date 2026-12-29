@@ -583,6 +583,16 @@ func (s *Store) saidUnlisted(owner Owner, err error) {
 	oplog.Logf("task files: %v", err)
 }
 
+// saidUnread logs err, why a reader leaves out the file or folder at path,
+// once while it stays so; nil: it was read, and its next failure is said.
+func (s *Store) saidUnread(path string, err error) {
+	if err == nil {
+		s.unreadSaid.Answered(path, "")
+		return
+	}
+	s.unreadSaid.Failed(path, "", "task files, left out of what is shown: "+path+": "+err.Error())
+}
+
 // OwnerTasksStrict: owner's open tasks and every closed one, of every
 // folder of theirs, read strictly (ErrCorrupt when a file is unreadable):
 // for what says whether owner holds any.

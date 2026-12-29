@@ -331,14 +331,22 @@ func (s *Store) ReadLists(owner Owner) *Registry {
 	return r
 }
 
+// errNoLists: why a reader leaves out a registry, as the log says it.
+var errNoLists = errors.New("it can't be read as lists")
+
 // ReadListsWhole: ReadLists, and whether that is what the registry holds:
-// false where it is empty because it can't be read, true where there is no
+// false where it is empty because it can't be read, which is logged, true where there is no
 // file. For the caller to say only to who sees owner's place.
 func (s *Store) ReadListsWhole(owner Owner) (r *Registry, whole bool) {
 	r, err := s.ReadListsStrict(owner)
-	if err != nil {
+	if errors.Is(err, taskmodel.ErrNoOwner) {
 		return &Registry{}, false
 	}
+	if err != nil {
+		s.saidUnread(s.ListsPath(owner), errNoLists)
+		return &Registry{}, false
+	}
+	s.saidUnread(s.ListsPath(owner), nil)
 	return r, true
 }
 

@@ -49,6 +49,16 @@ type Req struct {
 	apart       *apartList            // StatsApart where it failed, once
 	TasksTimes  string                // TasksMtimes, once (tasksKeyFor)
 	TasksUnread []access.Owner        // whose tasks couldn't all be read then
+	// PagesUnread, TasksBroken, DocsUnread: what this request's search lacks
+	// beside what refuses it. The pages that are there and couldn't be read,
+	// by their slugs, and the owners of a task file that couldn't; and, asked
+	// once the search is answered, the same of the docs it is over whose
+	// texts, read after they were made (to index them, for a phrase, for a
+	// result), couldn't be. Whoever asks, as the docs are everyone's: told to
+	// User only by Search.LeftOut and Search.TasksLeftOut.
+	PagesUnread []string
+	TasksBroken []access.Owner
+	DocsUnread  []func() (pages []string, tasks []access.Owner)
 	slugs       map[string]bool
 	Lists       map[string]tasksyntax.ListInfo
 	Open        []*access.Task // OpenTasksFor, once
@@ -138,7 +148,7 @@ func (rq *Req) listed(sh *Shared, err error) error {
 	return err
 }
 
-// LeftOut: the pages the request's listing (ShownStats) went past because
+// LeftOut: the pages the request's listing (ShownStats, StatsApart) went past because
 // their files couldn't be read, by their slugs, and the folders it couldn't
 // go into, whoever sees them: the asker is told of none they don't see. An
 // entry that is no file (a socket by a page's name) is no page left out.
@@ -323,6 +333,7 @@ func (rq *Req) listApart(sh *Shared) ([]pagefiles.PageStat, access.Unlisted, err
 		stats []pagefiles.PageStat
 	}
 	var parts []partStats
+	skipped := &storage.Skipped{}
 	unlisted, err := sh.ByParts(ctx, func(in storage.Scope, part string) error {
 		sh.PageWalks.Add(1)
 		of := partStats{part: part}
@@ -332,6 +343,7 @@ func (rq *Req) listApart(sh *Shared) ([]pagefiles.PageStat, access.Unlisted, err
 		})
 		if sk, ok := storage.SkippedOf(err); ok {
 			sh.logSkipped(sk.Entries...)
+			skipped.Unread, skipped.Folders = append(skipped.Unread, sk.Unread...), append(skipped.Folders, sk.Folders...)
 			err = nil
 		}
 		parts = append(parts, of)
@@ -347,7 +359,7 @@ func (rq *Req) listApart(sh *Shared) ([]pagefiles.PageStat, access.Unlisted, err
 		}
 	}
 	if rq != nil {
-		rq.apart = &apartList{out, unlisted}
+		rq.apart, rq.skipped = &apartList{out, unlisted}, skipped
 	}
 	return out, unlisted, nil
 }

@@ -71,7 +71,7 @@ func TestOnSQLiteTasksMtimesTellAFileThatCantBeOpened(t *testing.T) {
 		return nil
 	}
 	shut, unread := cn.TasksMtimes()
-	if _, _, whole := cn.TaskRecords(); whole || len(unread) != 0 || taskStampsTitles(cn) != "" {
+	if _, _, _, whole := cn.TaskRecords(); whole || len(unread) != 0 || taskStampsTitles(cn) != "" {
 		t.Fatalf("whole %v, unread %v, the records %q", whole, unread, taskStampsTitles(cn))
 	}
 	*fault = nil

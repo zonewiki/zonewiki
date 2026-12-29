@@ -26,16 +26,15 @@ type Tasks struct {
 	// TaskRecs: every task's record (TaskRecords), kept task file by task
 	// file, as of the task files' stamp key, with what
 	// that look couldn't read (read); under Mu. whole: of whom everything is
-	// in Files, though it can't all be read now; broken: the files that
-	// couldn't be read; said: what the log has of either.
+	// in Files, though it can't all be read now; said: what the log has of
+	// the folders that couldn't be listed.
 	TaskRecs struct {
-		Mu     sync.Mutex
-		read   tasksRead
-		whole  map[access.Owner]bool
-		broken map[string]access.Owner
-		said   oplog.Said
-		Files  map[string]*taskDocFile // by the task file's path
-		Done   bool
+		Mu    sync.Mutex
+		read  tasksRead
+		whole map[access.Owner]bool
+		said  oplog.Said
+		Files map[string]*taskDocFile // by the task file's path
+		Done  bool
 	}
 	// WriteIndexFiles: false where the wiki is only read (zonewiki eval): a
 	// file there is read, but a rebuild stays in memory.

@@ -136,7 +136,7 @@ func TestAnIdIsGoneToWhoSeesNothingUnreadOnSQLiteToo(t *testing.T) {
 				if a != b || a == key || (len(unread) == 1 && unread[0] == taskmodel.SpaceOwner("dev")) != c.folder || len(unread) > 1 {
 					t.Errorf("one key %v, another than before %v, unread %v", a == b, a != key, unread)
 				}
-				if _, _, whole := cn.TaskRecords(); whole {
+				if _, _, _, whole := cn.TaskRecords(); whole {
 					t.Error("said to be all the tasks")
 				}
 				mend()
@@ -183,13 +183,13 @@ func TestAFileMadeSinceTheWalkIsNotBrokenOnSQLiteToo(t *testing.T) {
 		t.Errorf("kept %d of %d files, broken %v; want the new task's, none broken", len(kept), len(files), broken)
 	}
 	cn.TaskRecs.read.kept = kept
-	if _, _, whole := cn.TaskRecords(); whole {
+	if _, _, _, whole := cn.TaskRecords(); whole {
 		t.Error("said to be all the tasks")
 	}
 }
 
 // Two broken files of one owner are both logged, each by its path and once,
-// and again once one was mended in between.
+// whichever reader leaves them out, and again once one was mended in between.
 func TestEachBrokenTaskFileIsLoggedOnceOnSQLiteToo(t *testing.T) {
 	if writersSQLiteOpen != nil {
 		storetest.OnSQLite(t, writersSQLiteOpen, "")
@@ -208,12 +208,13 @@ func TestEachBrokenTaskFileIsLoggedOnceOnSQLiteToo(t *testing.T) {
 		return plaintest.StderrOf(t, func() {
 			for range 3 {
 				cn.TaskRecords()
+				cn.TaskFiles.All(access.AsUser("alice"))
 			}
 		})
 	}
 	said := look()
 	for _, file := range []string{open, archive} {
-		if n := strings.Count(said, file+" can't be read"); n != 1 {
+		if n := strings.Count(said, file); n != 1 {
 			t.Errorf("%s logged %d times:\n%s", file, n, said)
 		}
 	}

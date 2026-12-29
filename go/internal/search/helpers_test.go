@@ -125,7 +125,7 @@ func searchRecordMaker(t testing.TB) func(id string, owner access.Owner, list st
 		n++ // a list's folder never read before
 		rel, _ = wk.WikiRel(files.PathIn(owner, fmt.Sprintf("made%d", n), "tasks.json"))
 		searchByHand(t, wk, rel, &text)
-		recs, _, _ := wk.TaskRecords()
+		recs, _, _, _ := wk.TaskRecords()
 		if len(recs) != 1 || recs[0].Task().ID != id || recs[0].Task().Owner != owner || recs[0].Task().List != list {
 			t.Fatalf("the record of %s's task %s: %+v", owner, id, recs)
 		}

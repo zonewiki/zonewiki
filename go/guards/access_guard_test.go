@@ -542,13 +542,15 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 	// use outside the package that makes them is listed, with how its
 	// answer is kept to what its user sees before it reaches them.
 	everyRecord := map[string]int{
-		"internal/search/searchdocs.go taskDocs":         1, // every record as a doc; search's own readers of them (its indexes, semantic.go) keep a task its user sees (DocHider: CanSeeTask), the rest are held here
-		"internal/search/searchdocs.go tasksKeyFor":      4, // the key, and whose tasks can't be read, kept with the request for PagesListed (SeesTasksOfOne) alone
-		"internal/search/searchdocs.go taskDocsFor":      2, // the same names, of the walk the index's tasks are of
-		"internal/content/halfmoves.go movedCopies":      1, // the copies of the tasks a cut-off move names, counted; a copy's id reaches an admin or the mover only where CanSeeTask(user, r.Task()) (taskCopies)
-		"internal/mcp/mcptasks.go Tools.searchTasks":     1, // each doc kept only where CanSeeTask(user, d.Task()), before anything of it is read
-		"internal/mcp/mcptasks.go Tools.newTagsHint":     1, // only the tags of docs that pass other (CanSeeTask(user, d.Task())), as words used
-		"internal/mcp/mcptools.go Tools.tasksUnreadNote": 1, // no doc: only whether tasks its user sees couldn't be read (SeesTasksOfOne)
+		"internal/search/searchdocs.go taskDocs":      1, // every record as a doc; search's own readers of them (its indexes, semantic.go) keep a task its user sees (DocHider: CanSeeTask), the rest are held here
+		"internal/search/searchdocs.go tasksKeyFor":   4, // the key, and whose tasks can't be read, kept with the request for PagesListed (SeesTasksOfOne) alone
+		"internal/search/searchdocs.go taskDocsFor":   4, // the same names, of the walk the index's tasks are of, and those of a broken file (TasksBroken)
+		"internal/search/searchindex.go TaskDocsFor":  2, // the owners of a broken file, kept with the request for TasksLeftOut alone
+		"internal/search/searchindex.go searchedOver": 2, // the owners of the tasks whose texts couldn't be read, kept with the request likewise
+		"internal/search/searchindex.go unreadOf":     2, // both, for LeftOut, which takes the pages alone, and TasksLeftOut: no name, whether one is of a place whose tasks its user sees (SeesTasksOfOne)
+		"internal/content/halfmoves.go movedCopies":   1, // the copies of the tasks a cut-off move names, counted; a copy's id reaches an admin or the mover only where CanSeeTask(user, r.Task()) (taskCopies)
+		"internal/mcp/mcptasks.go Tools.searchTasks":  1, // each doc kept only where CanSeeTask(user, d.Task()), before anything of it is read
+		"internal/mcp/mcptasks.go Tools.newTagsHint":  1, // only the tags of docs that pass other (CanSeeTask(user, d.Task())), as words used
 	}
 	found = s.outside(nil, s.readsEveryRecord())
 	holdTo(t, nil, found, everyRecord, "every owner's task records or search docs ("+strings.Join(everyRecordNames(), ", ")+")",
@@ -699,10 +701,10 @@ func (s *source) buildsTaskRecord() func(ast.Node) bool {
 // add them to the pages' (SearchDocs, ChunkDocs) and their cache
 // (TaskDocs); and what names the owners whose tasks can't be read, which
 // tells no one but who sees them (SeesTasksOfOne): TasksMtimes, and what a
-// request keeps of it (TasksUnread).
+// request keeps of it (TasksUnread, TasksBroken, DocsUnread).
 var everyRecordReads = []struct{ pkg, typ, name string }{
 	{"tasks", "Tasks", "TaskRecords"}, {"tasks", "Tasks", "TaskRecs"},
-	{"tasks", "Tasks", "TasksMtimes"}, {"shared", "Req", "TasksUnread"},
+	{"tasks", "Tasks", "TasksMtimes"}, {"shared", "Req", "TasksUnread"}, {"shared", "Req", "TasksBroken"}, {"shared", "Req", "DocsUnread"},
 	{"search", "Search", "TaskSearchDocs"}, {"search", "Search", "TaskDocsFor"}, {"search", "Search", "SearchDocs"},
 	{"search", "Search", "ChunkDocs"}, {"search", "Search", "TaskDocs"},
 }
@@ -896,7 +898,7 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 	whose := map[string]int{
 		"internal/pages/merge.go commitUnknown":               1, // Author: whose a draft found uncommitted is, for its commit
 		"internal/web/render.go Server.missingLink":           1, // NewFrom: the place a link to a page that isn't there is on
-		"internal/search/retrieval.go AcceptsWhere":           1, // PlaceName: the place search's in: names
+		"internal/search/retrieval.go acceptsAt":              1, // PlaceName: the place search's in: names
 		"internal/search/searchindex.go IndexCache.PlacePath": 1, // IndexName: where a group's index files are kept
 		"internal/web/pagemenuweb.go Server.apiPagesList":     1, // MarkedAs: the page list's marks
 		"internal/web/editweb.go Server.newPageOfferOf":       1, // MarkedAs: the group whose page the new one will be

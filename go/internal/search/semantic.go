@@ -106,7 +106,7 @@ func (sr *Search) RelatedPages(rq *shared.Req, slug string, listed map[string]bo
 // search text (title, notes and #tags), and whether they are all there are
 // (not where someone's couldn't be read).
 func (sr *Search) semanticTasks() ([]semantic.Task, bool) {
-	docs, _, whole := sr.taskDocs()
+	docs, _, _, whole := sr.taskDocs()
 	out := make([]semantic.Task, len(docs))
 	for i, d := range docs {
 		out[i] = semantic.Task{ID: d.semTaskKey(), Hash: d.Tk.Sum, Text: func() string { text, _ := d.TaskText(); return text }}

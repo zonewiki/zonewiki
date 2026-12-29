@@ -13,6 +13,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/binary"
+	"errors"
 	"maps"
 	"math"
 	"path/filepath"
@@ -61,7 +62,8 @@ type SearchDoc struct {
 	// file when it is asked for (FullTask): for a hit's text, its tokens when
 	// it is indexed, an assistant's answer. Both are the record's, so the
 	// task whose text is shown is the one CanSeeTask was asked about.
-	Tk *taskspkg.TaskRecord
+	Tk     *taskspkg.TaskRecord
+	unread uint32 // atomic, 1: its file is there and couldn't be read (DocFile.unread, a page's)
 
 	Key textsearch.DocKey // what its tokens are made from, hashed (DocKey)
 }
@@ -89,22 +91,29 @@ func (d *SearchDoc) TaskYear(sr *Search) string {
 }
 
 // FullTask: a task doc's whole task, read from its file (a copy); nil when
-// the file no longer holds it (the next search makes its doc anew), or for
-// a page.
+// the file no longer holds it or can't be read (isUnread; either way the
+// next search makes its doc anew), or for a page.
 func (d *SearchDoc) fullTask() *access.Task {
 	if !d.IsTask() {
 		return nil
 	}
-	return d.Tk.FullTask()
+	t, whole := d.Tk.FullTask()
+	if !whole {
+		atomic.StoreUint32(&d.unread, 1)
+	}
+	return t
 }
 
-// WholeTask: FullTask, or Task when its file no longer holds it; nil for a
-// page.
+// WholeTask: FullTask, or Task where there is none; nil for a page.
 func (d *SearchDoc) WholeTask() *access.Task {
 	if !d.IsTask() {
 		return nil
 	}
-	return d.Tk.WholeTask()
+	if t := d.fullTask(); t != nil {
+		return t
+	}
+	t := d.Task()
+	return &t
 }
 
 // TaskText: a task doc's searchable text, from its file.
@@ -135,18 +144,12 @@ func (d *SearchDoc) semTaskKey() string {
 	return t.Owner.String() + "\x00" + t.ID
 }
 
-// IndexTokens: what BM25 indexes the doc by: a page's or section's from its file
-// (indexed), a task's from its text.
+// IndexTokens: what BM25 indexes the doc by, from its file (Indexed).
 func (d *SearchDoc) IndexTokens(sr *Search) []string {
 	if d.Tokens != nil {
 		return d.Tokens()
 	}
-	if d.Tk != nil {
-		// A task's: from its text, read from its file, the title weighted.
-		text, _ := d.TaskText()
-		return slices.Concat(textsearch.Tokenize(text), textsearch.RepeatTokens(mdtext.PlainTaskTitle(d.Task().Title), textsearch.TitleWeight))
-	}
-	if d.File != nil {
+	if d.File != nil || d.IsTask() {
 		toks, _, _ := d.Indexed(sr)
 		return toks
 	}
@@ -182,13 +185,19 @@ func (d *SearchDoc) read(sr *Search) (fileTexts, bool) {
 	return t, ok
 }
 
+// isUnread: the doc's page or task file is there, and its text couldn't be
+// read: why Body has none, where it isn't gone.
+func (d *SearchDoc) isUnread() bool {
+	return d.File != nil && d.File.unread.Load() || atomic.LoadUint32(&d.unread) == 1
+}
+
 // bodyNow: body, and whether it is still what the doc was made from (false:
-// the file changed since).
+// the file changed since, or a task's text couldn't be had).
 func (d *SearchDoc) bodyNow(sr *Search) (body string, same, ok bool) {
 	if d.File == nil {
 		if d.Tk != nil {
 			text, ok := d.TaskText()
-			return text, true, ok
+			return text, ok, ok
 		}
 		return "", true, true
 	}
@@ -247,11 +256,11 @@ func (d *SearchDoc) Text(sr *Search) string {
 	return body
 }
 
-// Indexed: a page's or section's tokens and its searchable text squashed,
+// Indexed: a doc's tokens and its searchable text squashed,
 // from its file, folded once for both (Squash and fold work rune by rune,
 // so a section's text squashed is its title's and its own, one after the
-// other). same: false when its file changed since the doc was made, so they
-// are no longer what its key says.
+// other). same: false when its file changed since the doc was made, or
+// can't be read, so they aren't what its key says.
 func (d *SearchDoc) Indexed(sr *Search) (toks []string, squashed string, same bool) {
 	body, same, _ := d.bodyNow(sr)
 	own := body
@@ -261,6 +270,9 @@ func (d *SearchDoc) Indexed(sr *Search) (toks []string, squashed string, same bo
 	toks, squashed = textsearch.TokensAndSquash(own)
 	if title := textsearch.Squash(d.Title); d.Section && title != "" {
 		squashed = strings.TrimSuffix(title+" "+squashed, " ")
+	}
+	if d.IsTask() {
+		return slices.Concat(toks, textsearch.RepeatTokens(mdtext.PlainTaskTitle(d.Task().Title), textsearch.TitleWeight)), squashed, same
 	}
 	return slices.Concat(toks, textsearch.RepeatTokens(d.Title, textsearch.TitleWeight), textsearch.Tokenize(d.Slug)), squashed, same
 }
@@ -286,11 +298,13 @@ func (d *SearchDoc) HasPhrase(sr *Search, phrase string) bool {
 // read from again; the page doc has one, and its sections share another.
 // at: the file's stamp when the docs were made. stale: the file was read
 // since and is no longer one for the index its docs are in
-// (SearchDoc.read), so they are made anew whatever its stamp says.
+// (SearchDoc.read), so they are made anew whatever its stamp says. unread:
+// it is there and its texts couldn't be read again, so the docs may lack
+// words, and are made anew likewise.
 type DocFile struct {
-	slug, Path string
-	at         storage.Stamp
-	stale      atomic.Bool
+	slug, Path    string
+	at            storage.Stamp
+	stale, unread atomic.Bool
 }
 
 // docTextsMax: how many bytes of texts read again DocTexts keeps. Past it,
@@ -355,6 +369,9 @@ func (c *TextCache) of(sr *Search, f *DocFile, sections bool) (fileTexts, bool) 
 		} else {
 			t.texts = []string{sr.SearchText(f.slug, content)}
 		}
+	} else if !errors.Is(err, storage.ErrNotExist) {
+		f.unread.Store(true)
+		sr.SaidUnread(f.slug, err)
 	}
 	n := 0
 	for _, s := range t.texts {
@@ -454,16 +471,17 @@ type pageCached[T any] struct {
 // can't be told (unlisted) they are kept as they are, neither read nor held
 // to fresh, and follow the listed ones by slug: a space that can't be read
 // has its own back unread once it can be. One bad file must not fail
-// every search: a page deleted or unreadable meanwhile is skipped, one that
+// every search: a page deleted meanwhile is skipped, and so is one that
+// can't be read, which is logged and among unread, whoever sees it (read
+// again at each call: nothing is kept of it); one that
 // isn't UTF-8 is read with stand-ins for the undecodable bytes.
 func PerPage[T any](sr *Search, c *PageCache[T], pages []pagefiles.PageStat, unlisted access.Unlisted, build func(p pagefiles.PageStat, content string) T,
-	key string, fresh func(T, string) bool) []T {
+	key string, fresh func(T, string) bool) (out []T, unread []string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.m == nil {
 		c.m = map[string]*pageCached[T]{}
 	}
-	var out []T
 	seen := map[string]bool{}
 	for _, p := range pages {
 		cached := c.m[p.Slug]
@@ -471,6 +489,10 @@ func PerPage[T any](sr *Search, c *PageCache[T], pages []pagefiles.PageStat, unl
 			sr.PageReads.Add(1)
 			content, at, err := sr.PageStore().Read(context.Background(), p.Slug)
 			if err != nil {
+				if !errors.Is(err, storage.ErrNotExist) {
+					unread = append(unread, p.Slug)
+					sr.SaidUnread(p.Slug, err)
+				}
 				continue
 			}
 			p.At = at
@@ -490,7 +512,14 @@ func PerPage[T any](sr *Search, c *PageCache[T], pages []pagefiles.PageStat, unl
 			delete(c.m, slug)
 		}
 	}
-	return out
+	return out, unread
+}
+
+// notePagesUnread keeps with rq the pages its docs lack (PerPage's unread).
+func notePagesUnread(rq *shared.Req, unread []string) {
+	if rq != nil {
+		rq.PagesUnread = append(rq.PagesUnread, unread...)
+	}
 }
 
 // pageMade: what was made of a page beside what its file was read for
@@ -559,7 +588,8 @@ func (sr *Search) PageSearchDocs(rq *shared.Req) []*SearchDoc {
 // leaves the caches of the pages' docs and sections as they were: kept
 // for every request, they would lose every page. The docs of a space that
 // couldn't be listed are the kept ones (PerPage), in the index of their
-// place, which only who sees that space would search.
+// place, which only who sees that space would search. The pages that
+// couldn't be read are noted on rq (PagesUnread).
 func (sr *Search) pageDocs(rq *shared.Req) ([]*SearchDoc, error) {
 	listed, err := sr.listedFor(rq)
 	if err != nil {
@@ -568,19 +598,23 @@ func (sr *Search) pageDocs(rq *shared.Req) ([]*SearchDoc, error) {
 	sr.seedChunkDocs() // the pages' docs too (seededPages); before the sections' cache takes any
 	tasksKey := listed.tasksKey
 	var sections []pageMade[[]*SearchDoc]
-	docs := PerPage(sr, &sr.SearchDocCache, listed.stats, listed.unlisted, func(p pagefiles.PageStat, content string) *SearchDoc {
+	docs, unread := PerPage(sr, &sr.SearchDocCache, listed.stats, listed.unlisted, func(p pagefiles.PageStat, content string) *SearchDoc {
 		sections = append(sections, pageMade[[]*SearchDoc]{p.Slug, p.At, sr.PageChunks(p, content)})
 		return sr.pageSearchDoc(p, content)
 	}, tasksKey, freshDoc(tasksKey))
+	notePagesUnread(rq, unread)
 	sr.ChunkDocCache.take(sections, tasksKey, freshChunks(tasksKey))
 	return docs, nil
 }
 
 // freshDoc: a page's doc is still the one to search while the tasks are as
 // they were when it was made (tasksKeyFor: TasksMtimes), for a page with
-// [[task:…]], and while its file wasn't read as another than it says.
+// [[task:…]], and while its file wasn't read as another than it says, nor
+// failed to be read again.
 func freshDoc(tasksKey string) func(*SearchDoc, string) bool {
-	return func(d *SearchDoc, key string) bool { return !d.File.stale.Load() && (!d.TaskRefs || key == tasksKey) }
+	return func(d *SearchDoc, key string) bool {
+		return !d.File.stale.Load() && !d.File.unread.Load() && (!d.TaskRefs || key == tasksKey)
+	}
 }
 
 // freshChunks: freshDoc for a page's sections, which say the tasks' titles
@@ -608,27 +642,29 @@ func tasksKeyFor(rq *shared.Req, sr *Search) (key string, unread []access.Owner)
 // TaskSearchDocs: every task as a BM25 document, the title weighted; every
 // owner's (searches keep those their user sees: CanSeeTask), in the order of
 // their records (TaskRecords). A record's doc is kept while the record is
-// the one it was made of (the same pointer: its task didn't change), so the
-// index can tell what did (the pointers are what it compares). Under
+// the one it was made of (the same pointer: its task didn't change) and its
+// text could be read, so the index can tell what did (the pointers are what it compares). Under
 // TaskDocs.Mu, which is taken before the records' own lock.
 func (sr *Search) TaskSearchDocs() []*SearchDoc {
-	docs, _, _ := sr.taskDocs()
+	docs, _, _, _ := sr.taskDocs()
 	return docs
 }
 
 // taskDocs: TaskSearchDocs, the owners whose tasks aren't all among them, as
-// a folder couldn't be listed, and whether they are all there are, no one
-// file missing either (TaskRecords).
-func (sr *Search) taskDocs() (docs []*SearchDoc, unread []access.Owner, whole bool) {
+// a folder couldn't be listed (unread) or a file read (broken), and whether
+// they are all there are (TaskRecords).
+func (sr *Search) taskDocs() (docs []*SearchDoc, unread, broken []access.Owner, whole bool) {
 	sr.TaskDocs.Mu.Lock()
 	defer sr.TaskDocs.Mu.Unlock()
-	recs, unread, whole := sr.TaskRecords()
-	if sr.TaskDocs.Done && len(recs) == len(sr.TaskDocs.of) && (len(recs) == 0 || &recs[0] == &sr.TaskDocs.of[0]) {
-		return sr.TaskDocs.Docs, unread, whole
+	recs, unread, broken, whole := sr.TaskRecords()
+	if sr.TaskDocs.Done && !slices.ContainsFunc(sr.TaskDocs.Docs, (*SearchDoc).isUnread) && len(recs) == len(sr.TaskDocs.of) && (len(recs) == 0 || &recs[0] == &sr.TaskDocs.of[0]) {
+		return sr.TaskDocs.Docs, unread, broken, whole
 	}
 	previous := map[*taskspkg.TaskRecord]*SearchDoc{}
 	for _, d := range sr.TaskDocs.Docs {
-		previous[d.Tk] = d
+		if !d.isUnread() {
+			previous[d.Tk] = d
+		}
 	}
 	docs = make([]*SearchDoc, len(recs))
 	for i, r := range recs {
@@ -637,16 +673,17 @@ func (sr *Search) taskDocs() (docs []*SearchDoc, unread []access.Owner, whole bo
 		}
 	}
 	sr.TaskDocs.of, sr.TaskDocs.Docs, sr.TaskDocs.Done = recs, docs, true
-	return docs, unread, whole
+	return docs, unread, broken, whole
 }
 
 // taskDocsFor: TaskSearchDocs for the index rq searches. Whose tasks couldn't
 // be read by now is kept with the request, so PagesListed says so after the
-// search too.
+// search too; and the owners of a file that couldn't (TasksLeftOut).
 func (sr *Search) taskDocsFor(rq *shared.Req) []*SearchDoc {
-	docs, unread, _ := sr.taskDocs()
-	if rq != nil && len(unread) > 0 {
+	docs, unread, broken, _ := sr.taskDocs()
+	if rq != nil {
 		rq.TasksUnread = slices.Concat(rq.TasksUnread, unread)
+		rq.TasksBroken = slices.Concat(rq.TasksBroken, broken)
 	}
 	return docs
 }
@@ -775,12 +812,14 @@ func (sr *Search) chunkDocs(rq *shared.Req) ([]*SearchDoc, error) {
 	tasksKey := listed.tasksKey
 	var pages []pageMade[*SearchDoc]
 	var docs []*SearchDoc
-	for _, chunks := range PerPage(sr, &sr.ChunkDocCache, listed.stats, listed.unlisted, func(p pagefiles.PageStat, content string) []*SearchDoc {
+	made, unread := PerPage(sr, &sr.ChunkDocCache, listed.stats, listed.unlisted, func(p pagefiles.PageStat, content string) []*SearchDoc {
 		pages = append(pages, pageMade[*SearchDoc]{p.Slug, p.At, sr.pageSearchDoc(p, content)})
 		return sr.PageChunks(p, content)
-	}, tasksKey, freshChunks(tasksKey)) {
+	}, tasksKey, freshChunks(tasksKey))
+	for _, chunks := range made {
 		docs = append(docs, chunks...)
 	}
+	notePagesUnread(rq, unread)
 	sr.SearchDocCache.take(pages, tasksKey, freshDoc(tasksKey))
 	return docs, nil
 }

@@ -441,7 +441,7 @@ type statusMoves struct {
 // statusMoves: those of user's write now, which read the open tasks open.
 func (tk *Tasks) statusMoves(user access.Asker, open []*access.Task, protect taskmodel.TaskRefs) *statusMoves {
 	return &statusMoves{user, tk.Timestamp(), slices.Clip(open), protect, sync.OnceValues(func() ([]*TaskRecord, bool) {
-		all, _, whole := tk.TaskRecords()
+		all, _, _, whole := tk.TaskRecords()
 		return all, whole
 	})}
 }

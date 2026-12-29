@@ -673,6 +673,26 @@ func (s *DocSet) Load(sr *Search) bool {
 	return true
 }
 
+// indexDoc: the doc d as its index's file has it.
+func (sr *Search) indexDoc(d *SearchDoc) textsearch.IndexDoc {
+	if d.File == nil && d.Tokens != nil {
+		return textsearch.IndexDoc{Tokens: d.IndexTokens(sr), Key: d.Key, Text: textsearch.Squash(d.Text(sr))}
+	}
+	toks, squashed, same := d.Indexed(sr)
+	made := textsearch.IndexDoc{Tokens: toks, Key: d.Key, Text: squashed}
+	if !same {
+		// Its file changed since the doc was made, or a task's can't
+		// be read: the next search makes it anew; a start must not
+		// take these for the doc its key names (no doc has the zero
+		// key).
+		made.Key = textsearch.DocKey{}
+	}
+	if d.File != nil {
+		made.Meta = DocMeta(d)
+	}
+	return made
+}
+
 // build: the base anew over the docs, written to its file and mapped, or
 // kept in memory when that fails or there is no file for it. With a base
 // from a file, the new file is merged from it (MergeIndex): only the docs
@@ -681,20 +701,6 @@ func (s *DocSet) build(sr *Search) {
 	docs := s.docs
 	var ix *textsearch.Index
 	if s.Path != "" && sr.WriteIndexFiles && !sr.throughLink(s.Path) {
-		indexDoc := func(d *SearchDoc) textsearch.IndexDoc {
-			if d.File != nil {
-				toks, squashed, same := d.Indexed(sr)
-				key := d.Key
-				if !same {
-					// Its file changed since the doc was made: the next search
-					// makes it anew; a start must not take these for the doc
-					// its key names (no doc has the zero key).
-					key = textsearch.DocKey{}
-				}
-				return textsearch.IndexDoc{Tokens: toks, Key: key, Text: squashed, Meta: DocMeta(d)}
-			}
-			return textsearch.IndexDoc{Tokens: d.IndexTokens(sr), Key: d.Key, Text: textsearch.Squash(d.Text(sr))}
-		}
 		err := errors.New("no file to merge with")
 		if s.Base != nil && s.Base.Ix.Keys() != nil {
 			// The docs the file has already come from it: only the others
@@ -704,11 +710,11 @@ func (s *DocSet) build(sr *Search) {
 				if id, ok := s.baseID[docs[i]]; ok {
 					return textsearch.MergeDoc{Old: id}
 				}
-				return textsearch.MergeDoc{Old: -1, Doc: indexDoc(docs[i])}
+				return textsearch.MergeDoc{Old: -1, Doc: sr.indexDoc(docs[i])}
 			})
 		}
 		if err != nil {
-			err = textsearch.WriteIndex(s.Path, len(docs), func(i int) textsearch.IndexDoc { return indexDoc(docs[i]) })
+			err = textsearch.WriteIndex(s.Path, len(docs), func(i int) textsearch.IndexDoc { return sr.indexDoc(docs[i]) })
 		}
 		if err == nil {
 			ix, err = textsearch.OpenIndex(s.Path)
@@ -746,7 +752,10 @@ func (c *tokenCache) of(sr *Search, d *SearchDoc) []string {
 	if ok {
 		return toks
 	}
-	toks = d.IndexTokens(sr)
+	toks, _, same := d.Indexed(sr)
+	if !same {
+		return toks // not what the key names
+	}
 	c.Lock()
 	if c.m == nil || c.n+len(toks) > viewTokensMax {
 		c.m, c.n = map[textsearch.DocKey][]string{}, 0
@@ -828,15 +837,93 @@ func (sr *Search) inPartOrder(stats []pagefiles.PageStat) []pagefiles.PageStat {
 	return out
 }
 
-// TaskDocsFor: TaskSearchDocs, every owner's, for an answer to user, who
+// TaskDocsFor: TaskSearchDocs, every owner's, for an answer to rq's user, who
 // is given only those they see (CanSeeTask); ErrPartUnread where a
-// folder of tasks of a place they see couldn't be listed.
-func (sr *Search) TaskDocsFor(user access.Asker) ([]*SearchDoc, error) {
-	docs, unread, _ := sr.taskDocs()
-	if sr.SeesTasksOfOne(user, unread) {
+// folder of tasks of a place they see couldn't be listed. A file that
+// couldn't be read refuses nobody: TasksLeftOut tells it.
+func (sr *Search) TaskDocsFor(rq *shared.Req) ([]*SearchDoc, error) {
+	docs, unread, broken, _ := sr.taskDocs()
+	if sr.SeesTasksOfOne(rq.Who(), unread) {
 		return nil, ErrPartUnread
 	}
-	return docs, nil
+	rq.TasksBroken = slices.Concat(rq.TasksBroken, broken)
+	return searchedOver(rq, docs), nil
+}
+
+// searchedOver: docs, kept with rq as those its search is over, for LeftOut
+// to ask which of their texts couldn't be read (Req.DocsUnread).
+func searchedOver(rq *shared.Req, docs []*SearchDoc) []*SearchDoc {
+	if rq != nil {
+		rq.DocsUnread = append(rq.DocsUnread, func() (pages []string, tasks []access.Owner) {
+			for _, d := range docs {
+				if !d.isUnread() {
+					continue
+				} else if d.IsTask() {
+					tasks = append(tasks, d.Task().Owner)
+				} else {
+					pages = append(pages, d.Slug)
+				}
+			}
+			return pages, tasks
+		})
+	}
+	return docs
+}
+
+// unreadOf: the pages, by their slugs, and the owners of the tasks rq's
+// search lacks, whoever sees them.
+func unreadOf(rq *shared.Req) (pages []string, tasks []access.Owner) {
+	pages, tasks = slices.Clone(rq.PagesUnread), slices.Clone(rq.TasksBroken)
+	for _, of := range rq.DocsUnread {
+		p, t := of()
+		pages, tasks = append(pages, p...), append(tasks, t...)
+	}
+	return pages, tasks
+}
+
+// LeftOut: whether rq's search for q (raw), by whichever index and with its
+// results' texts read, may lack
+// something its user would find: a page they find (HiddenPage) that is there
+// and couldn't be read or listed, in the folder under, a note where only
+// notes were asked for, where the search takes tasks too one of a file or
+// list they see (TasksLeftOut, TasksPart); of what q's is: and in: keep. For
+// the door to say, in words that name nothing: who doesn't see
+// that part is answered as in a healthy wiki, and not told. The request says
+// what couldn't be read, by the reads that made the answer.
+func (sr *Search) LeftOut(rq *shared.Req, raw, under string, quicknote bool) bool {
+	q := textsearch.ParseQuery(raw)
+	lacks := func(slug string) bool {
+		kind := textsearch.KindPage
+		if sr.IsQuicknote(slug) {
+			kind = textsearch.KindNote
+		}
+		return shared.InFolder(slug, under) && (!quicknote || sr.InQuicknote(rq.Who(), slug)) &&
+			acceptsAt(q, kind, sr.PlaceOf(slug), "") && !sr.HiddenPage(rq, slug)
+	}
+	pages, folders := rq.LeftOut()
+	unread, _ := unreadOf(rq)
+	if slices.ContainsFunc(slices.Concat(unread, pages), lacks) || slices.ContainsFunc(folders, func(f string) bool { return lacks(f + "/x") }) {
+		return true
+	}
+	anywhere := *q // whose lists couldn't be read isn't told apart
+	anywhere.Places = nil
+	return under == "" && !quicknote && (sr.TasksLeftOut(rq, q, nil) || rq.TasksPart && takesTasks(&anywhere, place.Place{}))
+}
+
+// takesTasks: whether q's is: and in: keep tasks, open or done, in the place
+// at (the zero Place: no one's).
+func takesTasks(q *textsearch.Query, at place.Place) bool {
+	return acceptsAt(q, textsearch.KindTask, at, textsearch.StatusOpen) || acceptsAt(q, textsearch.KindTask, at, textsearch.StatusDone)
+}
+
+// TasksLeftOut: whether the tasks rq's search was made of (TaskDocsFor) may
+// lack some its user sees, as a file of them couldn't be read: of an
+// owner's that is takes (nil: any), where q's is: and in: keep tasks there.
+func (sr *Search) TasksLeftOut(rq *shared.Req, q *textsearch.Query, is func(access.Owner) bool) bool {
+	_, unread := unreadOf(rq)
+	return slices.ContainsFunc(unread, func(o access.Owner) bool {
+		return (is == nil || is(o)) && sr.SeesTasksOfOne(rq.Who(), []access.Owner{o}) && takesTasks(q, sr.OwnerPlace(o))
+	})
 }
 
 // PageDocsFor: the search index's docs of the pages rq's user finds, asked
@@ -877,7 +964,7 @@ func (sr *Search) SearchIndex(rq *shared.Req) *DocIndex {
 	if err != nil {
 		return sr.NewDocIndex(nil)
 	}
-	return sr.SearchIndexCache.Get(sr, rq, append(docs, sr.taskDocsFor(rq)...))
+	return sr.SearchIndexCache.Get(sr, rq, searchedOver(rq, append(docs, sr.taskDocsFor(rq)...)))
 }
 
 // ChunkIndex: BM25 over page sections and tasks (a task is one
@@ -888,7 +975,7 @@ func (sr *Search) ChunkIndex(rq *shared.Req) *DocIndex {
 	if err != nil {
 		return sr.NewDocIndex(nil)
 	}
-	return sr.ChunkIndexCache.Get(sr, rq, append(docs, sr.taskDocsFor(rq)...))
+	return sr.ChunkIndexCache.Get(sr, rq, searchedOver(rq, append(docs, sr.taskDocsFor(rq)...)))
 }
 
 // startFiles: the places' index files as a start finds them (each place's

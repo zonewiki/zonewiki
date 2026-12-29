@@ -73,6 +73,10 @@ func (sh *Shared) logSkipped(entries ...string) {
 	}
 }
 
+// SaidUnread names the page slug, listed and not read (err), in the log, as
+// logSkipped does: once, however many requests meet it.
+func (sh *Shared) SaidUnread(slug string, err error) { sh.logSkipped(slug + ": " + err.Error()) }
+
 // StatsAround: Access.ListedStatsAround, its listings' errors logged as every
 // list shown has them (Listed): a page that can't be looked at once, not at
 // each call.

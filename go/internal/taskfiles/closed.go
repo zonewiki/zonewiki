@@ -164,16 +164,19 @@ func (s *Store) RecentClosed(user asker.Asker, keep func(*Task) bool) (tasks []*
 // the cache's own, so fn only reads it (and keeps none of it past the
 // readers' lock). whole: the file could be read, or isn't there.
 func (s *Store) lookAt(path string, owner Owner, fn func(*Task)) (whole bool) {
+	_, whole = s.look(path, owner, fn)
+	return whole
+}
+
+// look: lookAt, and whether the file was read, not where it isn't there.
+func (s *Store) look(path string, owner Owner, fn func(*Task)) (read, whole bool) {
 	tasks, exists, ok := s.peekFile(path)
-	if !ok {
-		return !exists
-	}
 	for _, t := range tasks {
 		shown := *t
 		shown.Owner = owner
 		fn(&shown)
 	}
-	return true
+	return ok, s.wholeRead(path, exists, ok)
 }
 
 // closedOfYear: the closed tasks of a year user sees, each task of an owner
@@ -265,28 +268,24 @@ func (s *Store) ClosedPage(user asker.Asker, year string, keep func(*Task) bool,
 // (lookAt): for who keeps something of each and not the task (the search's
 // records). False when the file is not there or can't be read.
 func (s *Store) Look(path string, owner Owner, fn func(*Task)) bool {
-	_, _, ok := s.peekFile(path)
-	if ok {
-		s.lookAt(path, owner, fn)
-	}
-	return ok
+	read, _ := s.look(path, owner, fn)
+	return read
 }
 
 // TaskIn: the task id of the task file at path, owner's, as a copy; nil
-// when the file doesn't hold it (any more).
-func (s *Store) TaskIn(path, id string, owner Owner) *Task {
-	tasks, _, ok := s.peekFile(path)
-	if !ok {
-		return nil
-	}
+// when the file doesn't hold it (any more). whole: as lookAt's: false where
+// it is nil because the file can't be read.
+func (s *Store) TaskIn(path, id string, owner Owner) (task *Task, whole bool) {
+	tasks, exists, ok := s.peekFile(path)
+	whole = s.wholeRead(path, exists, ok)
 	for _, t := range tasks {
 		if t.ID == id {
 			c := t.Clone()
 			c.Owner = owner
-			return c
+			return c, whole
 		}
 	}
-	return nil
+	return nil, whole
 }
 
 // IsArchive: path is an archive, an earlier month's closed tasks: a file

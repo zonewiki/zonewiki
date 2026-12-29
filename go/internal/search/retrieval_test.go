@@ -462,7 +462,8 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, chunks := range search.PerPage(wk.Search, &wk.ChunkDocCache, stats, access.Unlisted{}, wk.PageChunks, "", nil) {
+	made, _ := search.PerPage(wk.Search, &wk.ChunkDocCache, stats, access.Unlisted{}, wk.PageChunks, "", nil)
+	for _, chunks := range made {
 		for _, c := range chunks {
 			if c.Heading(wk.Search) == "Tulips" {
 				tulips = c

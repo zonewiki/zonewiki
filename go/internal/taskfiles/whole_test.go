@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"path"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -233,6 +235,85 @@ func TestAFileGoneBeforeItIsOpenedIsNotUnread(t *testing.T) {
 			}
 			if _, _, err := f.OwnerTasksStrict(taskmodel.SpaceOwner("garden")); (err == nil) != gone {
 				t.Errorf("read strictly: %v", err)
+			}
+		})
+	}
+}
+
+// What a reader leaves out is in the log with its path, once while it
+// lasts, by whichever reader, and again after it could be read.
+func TestWhatAReaderLeavesOutIsLoggedOnce(t *testing.T) { // no t.Parallel: StderrOf
+	f, alice := wholeStore(t), asker.User("alice")
+	for rel, read := range map[string]func() bool{
+		"garden/_tasks/lists/shop/tasks.json":          func() bool { return wholeReaders["open"](f, alice) },
+		"garden/_tasks/lists/shop/closed.json":         func() bool { return wholeReaders["recent"](f, alice) },
+		"~/alice/home/_tasks/lists/shop/closed.json":   func() bool { return wholeReaders["all"](f, alice) },
+		"garden/_tasks/lists/shop/closed-2025-01.json": func() bool { return wholeReaders["2025"](f, alice) },
+		"garden/_tasks/lists.json": func() bool {
+			_, whole := f.ReadListsWhole(taskmodel.SpaceOwner("garden"))
+			return whole
+		},
+	} {
+		was := `[{"id":"o","title":"Open"}]`
+		if strings.HasSuffix(rel, "lists.json") {
+			was = `{"lists":[{"name":"shop"}]}`
+		}
+		logged := func(text string, whole bool) int {
+			f.put(t, rel, text)
+			return strings.Count(plaintest.StderrOf(t, func() {
+				for range 3 {
+					if got := read(); got != whole {
+						t.Errorf("%s: whole %v, want %v", rel, got, whole)
+					}
+				}
+			}), rel)
+		}
+		if a, b, c := logged("{nonsense", false), logged(was, true), logged("{nonsense", false); a != 1 || b != 0 || c != 1 {
+			t.Errorf("%s: logged %d times, mended %d, broken again %d; want 1, 0, 1", rel, a, b, c)
+		}
+		f.put(t, rel, was)
+	}
+}
+
+// wholeNoArchives: files that can't list the folder rel, asked for alone (as
+// its archives are, not with its owner's others).
+type wholeNoArchives struct {
+	storage.Files
+	rel string
+}
+
+func (w wholeNoArchives) Entries(ctx context.Context, in storage.Scope, see func(storage.Entry) bool) error {
+	if reflect.DeepEqual(in, storage.In(w.rel)) {
+		return errors.New("the disk is away")
+	}
+	return w.Files.Entries(ctx, in, see)
+}
+
+// A folder a reader can't list is in the log too, once: the lists', and one
+// list's as its archives are looked for.
+func TestAFolderAReaderLeavesOutIsLoggedOnce(t *testing.T) { // no t.Parallel: StderrOf
+	for rel, shut := range map[string]func(t *testing.T, f *fixture, rel string){
+		"garden/_tasks/lists": func(t *testing.T, f *fixture, rel string) {
+			tasksFilesOnDiskOnly(t, "a folder the store can't list, which a store with no folders never holds")
+			TasksFilesUnreadable(t, f.lander, f.root, rel)
+		},
+		"garden/_tasks/lists/shop": func(_ *testing.T, f *fixture, rel string) {
+			files := wholeNoArchives{f.lander.Files(), rel}
+			f.Storage = func() storage.Files { return files }
+		},
+	} {
+		t.Run(rel, func(t *testing.T) {
+			f := wholeStore(t)
+			shut(t, f, rel)
+			said := plaintest.StderrOf(t, func() {
+				for range 3 {
+					if wholeReaders["2025"](f, asker.User("alice")) {
+						t.Error("said to be all")
+					}
+				}
+			})
+			if n := strings.Count(said, rel+": "); n != 1 {
+				t.Errorf("logged %d times, want once:\n%s", n, said)
 			}
 		})
 	}

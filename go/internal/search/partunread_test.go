@@ -12,8 +12,10 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/search"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
@@ -280,7 +282,7 @@ func TestASearchPastATaskFileThatIsBroken(t *testing.T) {
 				if who == "alice" && space == "dev" && got != healthy[who] {
 					t.Errorf("alice:\n%s\nwant as before:\n%s", got, healthy[who])
 				}
-				if docs, err := wk.TaskDocsFor(access.AsUser(who)); err != nil || len(docs) == 0 {
+				if docs, err := wk.TaskDocsFor(&shared.Req{User: access.AsUser(who)}); err != nil || len(docs) == 0 {
 					t.Errorf("%s's tasks: %d, %v", who, len(docs), err)
 				}
 			}
@@ -495,6 +497,185 @@ func TestPageDocsForRefuseBesideAFolderThatCantBeRead(t *testing.T) {
 		mend()
 		if refused("bob") {
 			t.Errorf("bob, %s read again: refused", shut)
+		}
+	}
+}
+
+// partUnreadWays: a search as search_wiki makes it (Retrieve) and as the web
+// does (SearchIndex, RankedDocs), each reading the texts of what it found:
+// the titles of those whose text it could.
+var partUnreadWays = map[string]func(wk *searchWiki, rq *shared.Req, raw, under string, notes bool) string{
+	"the tools'": func(wk *searchWiki, rq *shared.Req, raw, under string, notes bool) string {
+		return partUnreadTitles(wk, wk.Retrieve(rq, raw, 20, under, notes))
+	},
+	"the web's": func(wk *searchWiki, rq *shared.Req, raw, _ string, _ bool) string {
+		hidden := wk.DocHider(rq)
+		return partUnreadTitles(wk, wk.RankedDocs(textsearch.ParseQuery(raw), wk.SearchIndex(rq), func(d *search.SearchDoc) bool { return !hidden(d) }, 20))
+	},
+}
+
+func partUnreadTitles(wk *searchWiki, docs []*search.SearchDoc) string {
+	var titles []string
+	for _, d := range docs {
+		if _, ok := d.Body(wk.Search); ok {
+			titles = append(titles, d.Title)
+		}
+	}
+	return strings.Join(titles, ", ")
+}
+
+// partUnreadAsk: what a search of who's for raw finds, and whether it is
+// told that something was left out.
+func partUnreadAsk(t *testing.T, wk *searchWiki, way, who, raw string) (found string, told bool) {
+	t.Helper()
+	rq := &shared.Req{User: access.AsUser(who)}
+	if err := wk.PagesListed(rq); err != nil {
+		t.Fatal(err)
+	}
+	found = partUnreadWays[way](wk, rq, raw, "", false)
+	return found, wk.LeftOut(rq, raw, "", false)
+}
+
+// A text that fails to be read again for a doc made before, a task's as its
+// index is made or a page's as it is shown, is told to who sees it and
+// logged once, whichever way is searched, and found again once it can be
+// read, after a start too: nothing made without it is kept.
+func TestATextThatFailedOnceIsToldAndFoundAgainOnSQLite(t *testing.T) { // no t.Parallel: StderrOf
+	if !storetest.KeptWhole() {
+		t.Skip("a read that fails is a double's of the SQLite store")
+	}
+	sqlite := storetest.OpenerInUse().Open
+	fail, wrap := storetest.Failing(t)
+	storetest.WrapStores(t, func(testing.TB) func(string, storage.NameRules, bool) (storage.Store, error) { return sqlite }, "", wrap)
+	for way := range partUnreadWays {
+		for _, files := range []bool{false, true} {
+			for what, c := range map[string]struct{ fails, raw, title, logged string }{
+				"a task":           {"Open dev/_tasks/lists/general/tasks.json", "kumquat", "Eat fruit", "dev/_tasks/lists/general/tasks.json"},
+				"a task, a phrase": {"Open dev/_tasks/lists/general/tasks.json", `"a kumquat"`, "Eat fruit", "dev/_tasks/lists/general/tasks.json"},
+				"a page":           {"Read dev/a", `"ferry of dev"`, "Dev", "dev/a"},
+			} {
+				t.Run(fmt.Sprintf("%s, %s, index files %v", way, what, files), func(t *testing.T) {
+					wk := partUnreadWiki(t)
+					wk.WriteIndexFiles = files
+					searchNewTask(t, wk, "bob", "Eat fruit", false, "list", "dev/general", "description", "a kumquat")
+					if what == "a page" { // its index is there, its text isn't kept
+						partUnreadAsk(t, wk, way, "bob", c.raw)
+						wk.DocTexts = search.TextCache{}
+					} else { // its record is there, its index isn't
+						wk.TaskSearchDocs()
+						wk.TaskFiles.ForgetParsed()
+					}
+					*fail = c.fails
+					for i := range 2 {
+						said := plaintest.StderrOf(t, func() {
+							if found, told := partUnreadAsk(t, wk, way, "bob", c.raw); strings.Contains(found, c.title) || !told {
+								t.Errorf("bob found %q, told %v; want told", found, told)
+							}
+						})
+						if _, told := partUnreadAsk(t, wk, way, "alice", c.raw); told {
+							t.Error("alice, who doesn't see dev, is told")
+						}
+						if n := strings.Count(said, c.logged); n != 1-i {
+							t.Errorf("search %d: logged %d times, want %d:\n%s", i+1, n, 1-i, said)
+						}
+					}
+					*fail = ""
+					for _, when := range []string{"mended", "again", "after a start"} {
+						if when == "after a start" {
+							restartSearch(wk)
+						}
+						if found, told := partUnreadAsk(t, wk, way, "bob", c.raw); !strings.Contains(found, c.title) || told {
+							t.Errorf("%s: bob found %q, told %v; want %q", when, found, told, c.title)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+// A page gone since it was listed is not one left out, neither where its doc
+// is made nor where a kept doc's text is read again.
+func TestAPageGoneSinceItWasListedIsNotLeftOut(t *testing.T) {
+	for way, find := range partUnreadWays {
+		for _, kept := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, docs kept %v", way, kept), func(t *testing.T) {
+				wk := partUnreadWiki(t)
+				const raw = `"ferry of dev"`
+				if kept {
+					if found, _ := partUnreadAsk(t, wk, way, "bob", raw); found != "Dev" {
+						t.Fatalf("found %q", found)
+					}
+					wk.DocTexts = search.TextCache{}
+				}
+				rq := &shared.Req{User: access.AsUser("bob")}
+				if err := wk.PagesListed(rq); err != nil {
+					t.Fatal(err)
+				}
+				searchByHand(t, wk, "dev/a.md", nil)
+				if found := find(wk, rq, raw, "", false); found != "" || wk.LeftOut(rq, raw, "", false) {
+					t.Errorf("found %q, told %v; want neither", found, wk.LeftOut(rq, raw, "", false))
+				}
+			})
+		}
+	}
+}
+
+// Lists that couldn't be read (Req.TasksPart) are told of only where the
+// search takes tasks; in:'s place doesn't tell whose lists they are.
+func TestListsLeftOutAreToldWhereTasksAreSearched(t *testing.T) {
+	wk := partUnreadWiki(t)
+	for _, c := range []struct {
+		raw, under  string
+		notes, told bool
+	}{
+		{raw: "ferry", told: true}, {raw: "ferry is:task", told: true}, {raw: "ferry is:done", told: true}, {raw: "ferry in:main", told: true},
+		{raw: "ferry is:page"}, {raw: "ferry -is:task"}, {raw: "ferry", under: "main"}, {raw: "ferry", notes: true},
+	} {
+		if got := wk.LeftOut(&shared.Req{User: access.AsUser("bob"), TasksPart: true}, c.raw, c.under, c.notes); got != c.told {
+			t.Errorf("%+v: told %v", c, got)
+		}
+	}
+}
+
+// A search tells its door that it may lack something (LeftOut) only for a
+// page its user finds, of what was asked for (the folder, the notes alone,
+// the query's is: and in:), also while a space they don't see can't be
+// listed, when the pages are listed part by part.
+func TestASearchSaysWhatItLeftOutOfWhatWasAsked(t *testing.T) {
+	searchOnDiskOnly(t, "a file and a folder with a mode")
+	for _, apart := range []bool{false, true} {
+		for shut, about := range map[string]string{"main/sub/deep.md": "main", "main/sub": "main", "zeta/a.md": "zeta"} {
+			t.Run(fmt.Sprintf("%s, dev unlisted %v", shut, apart), func(t *testing.T) {
+				wk := partUnreadWiki(t)
+				text := "# Deep\n\nA ferry\n"
+				searchByHand(t, wk, "main/sub/deep.md", &text)
+				partUnreadShut(t, wk, shut, "")
+				if apart {
+					partUnreadShut(t, wk, "dev", "")
+				}
+				for who, sees := range map[string]bool{"alice": true, "carol": about == "main"} {
+					for _, c := range []struct {
+						q, under string
+						notes    bool
+						told     bool
+					}{
+						{q: "ferry", told: true}, {q: "zeppelin", told: true}, {q: "ferry", under: about, told: true},
+						{q: "ferry", under: "main/sub", told: about == "main"}, {q: "ferry", under: "main/other"}, {q: "ferry", notes: true},
+						{q: "ferry in:" + about, told: true}, {q: "ferry -in:" + about}, {q: "ferry is:page", told: true},
+						{q: "ferry is:task"}, {q: "ferry is:note"},
+					} {
+						rq := &shared.Req{User: access.AsUser(who)}
+						if err := wk.PagesListed(rq); err != nil {
+							t.Fatal(err)
+						}
+						wk.Retrieve(rq, c.q, 20, c.under, c.notes)
+						if got := wk.LeftOut(rq, c.q, c.under, c.notes); got != (sees && c.told) {
+							t.Errorf("%s, %+v: told %v", who, c, got)
+						}
+					}
+				}
+			})
 		}
 	}
 }

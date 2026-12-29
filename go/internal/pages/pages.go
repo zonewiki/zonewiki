@@ -566,7 +566,7 @@ func (pg *Pages) pagesWith(rq *shared.Req, but string, listed []pagefiles.PageSt
 		if err != nil && !IsNoPage(err) {
 			failed[p.Slug] = err
 			if p.At != (storage.Stamp{}) && rq.Context().Err() == nil { // one without a stamp its listing logged
-				_ = pg.Listed(&storage.Skipped{Entries: []string{p.Slug + ": " + err.Error()}}) // logged once
+				pg.SaidUnread(p.Slug, err)
 			}
 		} else if err == nil && has(p.Slug, e) {
 			out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: e.Title})

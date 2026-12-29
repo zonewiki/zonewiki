@@ -188,7 +188,7 @@ func (cn *Content) movedCopies(open []store.OpenMove) movedCopies {
 	if len(c.by) == 0 {
 		return c
 	}
-	records, _, whole := cn.TaskRecords()
+	records, _, _, whole := cn.TaskRecords()
 	for _, r := range records {
 		id := r.Task().ID
 		if _, named := c.by[id]; named {

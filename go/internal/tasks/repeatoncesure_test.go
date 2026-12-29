@@ -203,7 +203,7 @@ func TestOnSQLiteAChainBesideAFileThatCantBeOpened(t *testing.T) {
 			Title: "Else", List: "beds", CreatedAt: "2024-01-02T00:00:00", ClosedAt: "2024-01-05T10:00:00"})
 		repeatOnceSeries(t, cn, "")
 		if known {
-			if _, _, whole := cn.TaskRecords(); !whole {
+			if _, _, _, whole := cn.TaskRecords(); !whole {
 				t.Fatal("not every task file is read")
 			}
 		}

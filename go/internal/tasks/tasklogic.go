@@ -798,7 +798,7 @@ func (tk *Tasks) taskRecords(user access.Asker) (open, done []*TaskRecord) {
 
 // taskRecordsWhere: taskRecords of the tasks sees takes.
 func (tk *Tasks) taskRecordsWhere(sees func(*access.Task) bool) (open, done []*TaskRecord) {
-	all, _, _ := tk.TaskRecords() // a space whose tasks can't be read shows none, as in the views
+	all, _, _, _ := tk.TaskRecords() // a space whose tasks can't be read shows none, as in the views
 	for _, d := range all {
 		switch {
 		case !sees(d.task):
@@ -862,7 +862,8 @@ func fullTaskOf(recs []*TaskRecord, id string) *access.Task {
 	ref := place.ParseTaskRef(id)
 	for _, d := range recs {
 		if ref.ID != "" && strings.EqualFold(d.task.ID, ref.ID) && ref.Names(ref.ID, d.task.Owner) {
-			return d.FullTask()
+			t, _ := d.FullTask()
+			return t
 		}
 	}
 	return nil

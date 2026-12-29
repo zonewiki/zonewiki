@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
@@ -77,7 +78,12 @@ func (sr *Search) AcceptsWhere(q *textsearch.Query, d *SearchDoc) bool {
 	case sr.IsQuicknote(d.Slug):
 		kind = textsearch.KindNote
 	}
-	return q.AcceptsWhere(kind, access.PlaceName(sr.PlaceOfDoc(d).Place), status)
+	return acceptsAt(q, kind, sr.PlaceOfDoc(d).Place, status)
+}
+
+// acceptsAt: AcceptsWhere of what is of the kind and status in the place p.
+func acceptsAt(q *textsearch.Query, kind string, p place.Place, status string) bool {
+	return q.AcceptsWhere(kind, access.PlaceName(p), status)
 }
 
 // HiddenDoc: a search result to leave out for rq (nil: Zonewiki, which sees

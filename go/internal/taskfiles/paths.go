@@ -114,7 +114,7 @@ var Everyone = asker.Asker{Name: "\x00everyone"}
 // touches the files of a place its user doesn't see. A lists folder that
 // can't be listed shows the tasks of the others; what reads strictly
 // (readOwnerStrict: a write, a start's filing) asks taskFoldersOf for its
-// error. whole: every one could be listed. A folder of a dot name (an
+// error. whole: every one could be listed; why not is logged. A folder of a dot name (an
 // editor's, a repository) is no list's (listDirRE) and none of them.
 func (s *Store) dirs(who asker.Asker, owner Owner) (dirs []string, whole bool) {
 	f, _ := s.taskFoldersOf(owner)
@@ -122,6 +122,9 @@ func (s *Store) dirs(who asker.Asker, owner Owner) (dirs []string, whole bool) {
 	whole = f.unlisted == nil
 	if rel, err := s.relOf(s.Dir(owner)); err == nil && (f.failed == nil || onlyDotNames(f.failed, rel)) {
 		whole = !slices.ContainsFunc(f.linkedDirs, func(rel string) bool { return !dotName(rel) })
+	}
+	if err := f.untold(); err == nil || !whole {
+		s.saidUnlisted(owner, err)
 	}
 	return slices.DeleteFunc(f.dirs, dotName), whole
 }
@@ -296,12 +299,14 @@ func (s *Store) archivesListed(dir string) ([]string, error) {
 }
 
 // archivesRead: archivesListed for a reader: no error where all that
-// couldn't be listed has a dot name (onlyDotNames).
+// couldn't be listed has a dot name (onlyDotNames); another is logged
+// (saidUnread).
 func (s *Store) archivesRead(dir string) ([]string, error) {
 	out, err := s.archivesListed(dir)
 	if rel, _ := s.relOf(dir); onlyDotNames(err, rel) {
 		err = nil
 	}
+	s.saidUnread(dir, err)
 	return out, err
 }
 

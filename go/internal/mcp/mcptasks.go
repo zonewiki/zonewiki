@@ -281,12 +281,14 @@ type taskSearch struct {
 	order    string // deadline or manual
 	lists    map[string]wiki.ListInfo
 	dates    func(access.Task) bool // the query's by:, start: and due: hold
+	part     bool                   // a list or a task the user sees couldn't be read
 	today    time.Time              // the wiki's, read once: the answer's and the date words'
 }
 
 func (tl *Tools) searchTasks(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	// Before the list asked for is looked up: one that can't be read isn't none.
-	all, err := tl.wk.Search.TaskDocsFor(user)
+	rq := &shared.Req{User: user}
+	all, err := tl.wk.Search.TaskDocsFor(rq)
 	if err != nil {
 		return "", searchRefused(err)
 	}
@@ -296,13 +298,26 @@ func (tl *Tools) searchTasks(args jsonobj.Obj, base string, user asker.Asker) (s
 	}
 	docs := tl.matchingTasks(s, user, all)
 	if strings.TrimSpace(s.q.Text) != "" {
-		if docs, err = tl.rankTasks(&shared.Req{User: user}, s.q, docs); err != nil {
+		if docs, err = tl.rankTasks(rq, s.q, docs); err != nil {
 			return "", err
 		}
 	} else {
 		docs = tl.sortTasks(s, docs, user)
 	}
-	return tl.taskSearchText(tl.wk.Tasks.TaskNames(user), docs, s, base, user), nil
+	return tl.taskSearchText(rq, docs, s, base), nil
+}
+
+// ownsScope: whether an owner's tasks may be in s's scope: of a list asked
+// for its owner's alone, of the Inbox the owner's of user's; nil: all.
+func (tl *Tools) ownsScope(s *taskSearch, user asker.Asker) func(access.Owner) bool {
+	if s.scope == "" {
+		return nil
+	}
+	of := tl.wk.Tasks.InboxOwner(user)
+	if s.scope != tasksyntax.InboxRef {
+		of = s.lists[s.scope].Owner
+	}
+	return func(o access.Owner) bool { return o == of }
 }
 
 // taskSearchAsked: search_tasks' arguments, checked in the order an
@@ -320,15 +335,10 @@ func (tl *Tools) taskSearchAsked(args jsonobj.Obj, user asker.Asker) (*taskSearc
 	if _, err := queryArg(args, false); err != nil {
 		return nil, err
 	}
-	s := &taskSearch{assignee: assignee, lists: tl.wk.Tasks.TaskLists(user), today: tl.wk.Tasks.Today()}
-	if list = tasksyntax.CleanList(strings.TrimLeft(strings.TrimSpace(list), "#")); list != "" {
-		if l, ok := tasksyntax.ResolveList(list, s.lists); ok {
-			s.scope = l.Ref
-		} else if tasksyntax.IsInbox(list, s.lists) {
-			s.scope = tasksyntax.InboxRef // list "inbox" (or "none"): the Inbox, the tasks in no list
-		} else {
-			return nil, ToolErr("No list #" + list + " (list_tags shows the lists)")
-		}
+	rq := &shared.Req{User: user}
+	s := &taskSearch{assignee: assignee, lists: tl.wk.Tasks.TaskListsFor(rq), today: tl.wk.Tasks.Today()}
+	if err := s.scopeTo(list, rq.TasksPart); err != nil {
+		return nil, err
 	}
 	s.status = "open"
 	if args.Has("status") {
@@ -355,6 +365,23 @@ func (tl *Tools) taskSearchAsked(args jsonobj.Obj, user asker.Asker) (*taskSearc
 		return nil, ToolErr("order must be deadline or manual")
 	}
 	return s, tl.taskSearchWords(s, tag, query, user)
+}
+
+// scopeTo: s asks for the list alone ("": every task). part: some of s's
+// lists couldn't be read, which matters where every task is asked for, or a
+// list that isn't among them.
+func (s *taskSearch) scopeTo(list string, part bool) error {
+	list = tasksyntax.CleanList(strings.TrimLeft(strings.TrimSpace(list), "#"))
+	if list == "" {
+		s.part = part
+	} else if l, ok := tasksyntax.ResolveList(list, s.lists); ok {
+		s.scope = l.Ref
+	} else if tasksyntax.IsInbox(list, s.lists) {
+		s.scope = tasksyntax.InboxRef // list "inbox" (or "none"): the Inbox, the tasks in no list
+	} else {
+		return ToolErr("No list #" + list + " (list_tags shows the lists)" + partNote(part))
+	}
+	return nil
 }
 
 // taskSearchWords: s's tags, the query's date words (DateWords: by:,
@@ -388,21 +415,28 @@ func (s *taskSearch) holds(t *access.Task) bool {
 	return s.dates(*t) // a copy, or the compiler puts each task asked on the heap
 }
 
+// updatedTasks: the tasks the user's Tasks links count (UpdatesFor): of the
+// open ones and those closed this month or last. A doc keeps a task's
+// record, not its history, so they are asked for by id and owner, and a file
+// that can't be read is told here (s.part): their docs may not need it.
+func (tl *Tools) updatedTasks(s *taskSearch, user asker.Asker) taskmodel.TaskRefs {
+	recent, recentWhole := tl.wk.Tasks.RecentUpdates(user)
+	open, openWhole := tl.wk.Access.TaskFiles.OpenWhole(user)
+	s.part = s.part || !recentWhole || !openWhole
+	news := taskmodel.TaskRefs{}
+	for _, t := range tl.wk.Tasks.UpdatesFor(user, open, recent) {
+		news[taskmodel.TaskRef{ID: t.ID, Owner: t.Owner, Copy: true}] = true
+	}
+	return news
+}
+
 // matchingTasks: the tasks user sees that s matches, as the wiki's search
 // documents (all: Search.TaskDocsFor), in their order there.
-//
-//zone:complex 16
 func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker, all []*search.SearchDoc) []*search.SearchDoc {
 	q := s.q
-	// updated: the tasks the user's Tasks links count (UpdatesFor): of the
-	// open ones and those closed this month or last. A doc keeps a task's
-	// record, not its history, so they are asked for by id and owner.
-	news := taskmodel.TaskRefs{}
+	var news taskmodel.TaskRefs
 	if s.updated {
-		recent, _ := tl.wk.Tasks.RecentUpdates(user)
-		for _, t := range tl.wk.Tasks.UpdatesFor(user, tl.wk.Access.TaskFiles.Open(user), recent) {
-			news[taskmodel.TaskRef{ID: t.ID, Owner: t.Owner, Copy: true}] = true
-		}
+		news = tl.updatedTasks(s, user)
 	}
 	var docs []*search.SearchDoc
 	for _, d := range all {
@@ -497,22 +531,27 @@ func (tl *Tools) sortTasks(s *taskSearch, docs []*search.SearchDoc, user asker.A
 }
 
 // taskSearchText: search_tasks' answer: today, how many tasks match, and
-// the first of them, as many as s asks.
-func (tl *Tools) taskSearchText(names wiki.TaskNames, docs []*search.SearchDoc, s *taskSearch, base string, user asker.Asker) string {
+// the first of them, as many as s asks; and that some may be missing, a
+// shown one's text too, so asked once they are read.
+func (tl *Tools) taskSearchText(rq *shared.Req, docs []*search.SearchDoc, s *taskSearch, base string) string {
 	limit := s.limit
 	day := tasksyntax.IsoDay(s.today)
-	if len(docs) == 0 {
+	var body []string
+	names := tl.wk.Tasks.TaskNames(rq.User)
+	for _, d := range docs[:min(limit, len(docs))] {
+		body = append(body, tl.mcpTaskText(names, d.WholeTask(), base, rq.User, s.lists))
+	}
+	s.part = s.part || tl.wk.Search.TasksLeftOut(rq, s.q, tl.ownsScope(s, rq.User))
+	if len(docs) == 0 && s.part {
+		return "Today is " + day + ". No matching tasks in what could be read." + partUnread
+	} else if len(docs) == 0 {
 		return "Today is " + day + ". No matching tasks."
 	}
 	count := fmt.Sprintf("%d matching tasks", len(docs))
 	if len(docs) > limit {
 		count += fmt.Sprintf(", the first %d shown", limit)
 	}
-	var body []string
-	for _, d := range docs[:min(limit, len(docs))] {
-		body = append(body, tl.mcpTaskText(names, d.WholeTask(), base, user, s.lists))
-	}
-	return "Today is " + day + ". " + count + ":\n\n" + strings.Join(body, "\n\n---\n\n")
+	return "Today is " + day + ". " + count + ":\n\n" + strings.Join(body, "\n\n---\n\n") + partNote(s.part)
 }
 
 var (
@@ -772,7 +811,7 @@ func (tl *Tools) newTagsHint(rq *shared.Req, have map[string]bool, other func(*s
 	if len(have) == 0 {
 		return ""
 	}
-	all, err := tl.wk.Search.TaskDocsFor(rq.User)
+	all, err := tl.wk.Search.TaskDocsFor(rq)
 	if err != nil {
 		return ""
 	}

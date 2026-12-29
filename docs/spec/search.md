@@ -356,7 +356,7 @@ so a start knows the closed tasks of earlier months without reading them: its fi
 An archive is read again when its stamp moves without a change of its text too (a `chmod`, a `chown`, a backup that hard-links it: `cp -al`, `rsync --link-dest` change its change time): that costs a read, nothing else.
 The records of a list's folder that can't be listed, or of a task file that can't be read, are left out of search and kept saved, read back once they can be; those of an archive gone are removed.
 Whose folder wasn't listed is said with the records (`TaskRecords`' unread): who sees that place is refused a search (A space that can't be read).
-One task file that can't be read in a folder that was listed (no JSON, no permission, a link or a folder at its name) refuses nobody: its tasks are found by no one, the log names the file once per cause, and its records and vectors are kept as an unlisted folder's are.
+One task file that can't be read in a folder that was listed (no JSON, no permission, a link or a folder at its name) refuses nobody: its tasks are found by no one, the log names the file once per cause, and its records and vectors are kept as an unlisted folder's are; the tools say that something is left out to who sees that place (A search that leaves something out).
 In the SQLite store a damaged row of a task file fails its folder's listing, so there it counts as the folder.
 An id found nowhere meanwhile isn't called deleted to who sees the place whose folder or file can't be read (`TasksOfIDs`);
 for anyone else it is, as in a healthy wiki, unless the records kept of what can't be read have it.
@@ -414,8 +414,19 @@ While a space's pages or tasks can't be read (its folder, a damaged row), who do
 Who sees it is refused, on `/search`, in the dialog and by `search_wiki` and `search_tasks`, with a sentence that a part of the wiki they see couldn't be read, no place named (`PagesListed`, `TaskDocsFor`: `ErrPartUnread`); `search_tasks` without words only where tasks can't be read.
 The docs and vectors of its pages are kept as they were, neither read nor shown (`PerPage`, `semantic.Source.Files`), and its tasks keep their vectors: when it is back, only what changed is read and embedded, and what was deleted goes.
 The index file of its tasks may be removed meanwhile (`sweep`: no doc is left in that index) and is built again when they are back; nothing else is lost.
-A search asks before and after it whether all could be read, so tasks that fail while it runs refuse it too; a page whose read fails just then, after the listing, and that wasn't kept from before, is only missing from that one answer.
+A search asks before and after it whether all could be read, so tasks that fail while it runs refuse it too; a page whose read fails just then, after the listing, and that wasn't kept from before, is only missing from that one answer, which `search_wiki` says.
 Pages of equal score or day stand in the order of their spaces (`inPartOrder`), which is the same whether a space can be read or not.
+
+#### A search that leaves something out
+
+One page, a folder in a space or one task file that can't be read refuses no search; `search_wiki` and `search_tasks` end with grep_wiki's note then ("a part of the wiki couldn't be read"), and with nothing found say "in what could be read".
+**The reads that made the answer say it, the door judges who is told**: the docs and indexes are everyone's, so what they lack is kept with the request whoever asks: the pages' slugs (`Req.PagesUnread`: `PerPage`'s; `Req.LeftOut`, what the listing went past), the owners of a broken task file (`Req.TasksBroken`), and the pages and tasks whose text couldn't be read later, for the index, a phrase or a result (`Req.DocsUnread`, of whichever index was searched).
+`Search.LeftOut` says yes only for a page the asker finds (`HiddenPage`) in the folder asked for, a note where only notes are, and, where tasks are searched, for tasks of a place they see (`TasksLeftOut`) or a list of theirs that a task found may be in (`Req.TasksPart`), each as the query's `is:` and `in:` keep it (a list's place isn't told apart, so `in:` doesn't count there).
+Anyone else gets the healthy answer to the byte; a page or file that is gone tells nothing.
+A page that can't be read is tried again at each search, so the next one says it too, and nothing is kept of the failure.
+The docs of a page or task whose text couldn't be read again are made anew by the next search (`DocFile.unread`, `SearchDoc.unread`), as they may lack words; a task's tokens made without its text are kept under no key, in the index file or in memory, so a start doesn't take them either.
+The log names each page once in a run of Zonewiki (`Shared.SaidUnread`), each task file and registry once while it lasts, whichever reader met it, and again after it could be read (`taskfiles.saidUnread`; a space's unlisted task folder `Tasks.unreadOwners` too).
+The web's search doesn't say it yet.
 
 ## Ranking
 

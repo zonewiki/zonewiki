@@ -12,7 +12,7 @@ import (
 // repeatOnceNexts: how many tasks, open or closed, follow the task id.
 func repeatOnceNexts(cn *Tasks, id string) int {
 	n := 0
-	recs, _, _ := cn.TaskRecords()
+	recs, _, _, _ := cn.TaskRecords()
 	for _, r := range recs {
 		if r.task.SpawnedFrom == id {
 			n++

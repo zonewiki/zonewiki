@@ -36,6 +36,7 @@ import (
 	"time"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -201,6 +202,9 @@ type Store struct {
 		sync.Mutex
 		last map[Owner]string
 	}
+	// unreadSaid: the files and folders a reader left out, as the log has
+	// them, by path (saidUnread).
+	unreadSaid oplog.Said
 	// unsaid: how many words Unsaid handed out: none is said twice.
 	unsaid atomic.Int64
 }
