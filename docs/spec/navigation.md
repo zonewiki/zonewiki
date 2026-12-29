@@ -224,12 +224,12 @@ Which have a line is said in one place, `otherSpaces.lines` in `go/internal/web/
 **From two such spaces on, a pin at the right end of the heading Spaces opens the list that pins them** (`pinList` in `go/internal/web/sidebar.go`; `.nav-pin`, "Pin spaces to the sidebar"): with a mouse it shows while the pointer is on the heading's line, with the keyboard's focus and while its list is open, on a touch screen always, lighter than muted text, as a section's ✎ does (Section editing in `docs/spec/editor.md`).
 It stands beside the heading's button, not in it, so it doesn't fold the section; folded, and on the strip, it isn't there.
 Without JavaScript it is a link to Spaces, `/spaces`.
-**The list** (`.spaces-menu` with `data-module="pins"`, `popoverMenu` in `js/chrome.js`, the user menu's code: ↑/↓ move, Esc closes and returns the focus) has the find field, a row for each of these spaces in the order of their lines, the private ones, a thin line, the made ones, and last **Manage spaces…**, which goes to Spaces.
+**The list** (`.spaces-menu` with `data-module="pins"`, `popoverMenu` in `js/chrome.js`, the user menu's code: ↓ and Space open it from its link as Enter does, ↑/↓ move, Esc closes and returns the focus) has the find field, a row for each of these spaces in the order of their lines, the private ones, a thin line, the made ones, and last **Manage spaces…**, which goes to Spaces.
 Neither the wiki nor the default private space is in it: their lines always show.
 A made space is called there by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), a private one as on its line; its lock is read out as Private.
 **A row is one control** (`.spaces-menu-pin`, a `menuitemcheckbox` whose `aria-checked`, and whose filled pin, say whether the space is pinned): a click, Enter or Space pins the space or unpins it, the list stays open, and the section's lines follow at once.
 It doesn't open the space: one without a line is opened by search or from Spaces.
-**Enter in the find field goes to the first space left and pins nothing**: whether it is pinned is read out, or seen, before a second Enter changes it.
+**Enter in the find field goes to the first space left and pins nothing**: whether it is pinned is read out, or seen, before a second Enter changes it; a held one, which repeats, changes nothing.
 A row sends `POST /api/pin-space` (`pinSpaceRoute` in `go/internal/web/spacepins.go`), whose answer is those lines and the list from the server's own templates (`pinned_lines`): `js/chrome.js` puts the lines in place of the ones there, and every row says what the answer's does, so a pin made in another tab, or kept though its answer was lost, shows on its row with the next one; a pin that isn't saved says so and stays as it was, and so does one without an answer for 20 seconds or with one that isn't those lines (a proxy's sign-in page).
 The pins are yours alone, a viewer's too, and are kept in your watch file (`pins`; How watching works, below) by the space's folder, so your private `journal` (`~/anna/journal`) and a made space `journal` are two.
 What can be pinned is what that list has a row for, so an archived space can't be; every other name is answered alike, whether there is such a space or not.
@@ -409,7 +409,7 @@ The server decides who may do what anyway; the flag only hides doors.
 `layout.html` puts it on `<body data-module>` (not in the editor).
 The server marks the matching `.module-link`s `aria-current="page"` (`sidebarOf`), so the highlight is there at first paint.
 Among the lines of spaces it is the line of the space on screen (`currentPlace`), and the strip's **Spaces** or **Private** is `aria-current="true"`, which only the strip shades, as it hides the line (`LineCurrent`).
-On `/spaces` and on a page of an archived space no space's line is, only the strip's **Spaces**; the line called by your one made space is current on its pages and, where you are in no other space, on `/spaces`, never on a page of an archived one.
+With several, no space's line is on `/spaces` and on a page of an archived space, only the strip's **Spaces**; the line called by your one made space is current on its pages and, where you are in no other space, on `/spaces`, never on a page of an archived one.
 The phone's tab, which only says Spaces, is current for all of these.
 In the section Tasks it is the line of the view `/tasks` shows, none for an address that names no list.
 So one line of the sidebar is shaded, never two; none on a view of no module (Search's results, the settings pages).

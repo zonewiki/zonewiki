@@ -475,9 +475,9 @@ function popoverMenu(menu, backdrop, buttons, opens = () => true) {
       emptyFind();
       toggle(btn);
     });
-    // ↓ on the button opens it too.
+    // ↓ on the button opens it too, and Space on a link, as on a button.
     btn.addEventListener('keydown', e => {
-      if (e.key === 'ArrowDown' && menu.hidden && opens(btn)) { e.preventDefault(); emptyFind(); open(btn); }
+      if ((e.key === 'ArrowDown' || (e.key === ' ' && btn.tagName === 'A')) && menu.hidden && opens(btn)) { e.preventDefault(); emptyFind(); open(btn); }
     });
   });
   menu.addEventListener('click', e => { if (e.target !== find && !e.target.closest('.spaces-menu-pin')) close(false); });
@@ -536,4 +536,6 @@ async function pinSpace(row) {
 }
 document.querySelectorAll('.spaces-menu-pin').forEach(row => {
   row.addEventListener('click', () => { pinning = pinning.then(() => pinSpace(row)); });
+  // Enter held, in the find field too, which hands on the focus, pins once at most.
+  row.addEventListener('keydown', e => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); });
 });

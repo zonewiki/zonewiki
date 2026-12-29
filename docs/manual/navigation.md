@@ -26,8 +26,8 @@ With more, up to five private and five shared ones do: always the one you're in,
 You can choose the lines yourself, once you're in two or more spaces besides **Private** and **Wiki**.
 Point at the heading **Spaces** and click the pin at its right end (on a touch screen it is always there).
 It opens a list of your spaces: click one to pin it, click it again to take the pin off.
-In a long list, type part of a name in **Find a space…** first.
-Then only your pinned spaces and the one you're in have a line.
+With a pin, only your pinned spaces and the one you're in have a line.
+In a long list, type part of a name in **Find a space…** to find it.
 **Private** and **Wiki** always keep theirs.
 Only you see your pins.
 

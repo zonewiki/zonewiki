@@ -321,11 +321,10 @@ func TestTheDefaultPrivateSpaceIsCalledByItsTitle(t *testing.T) {
 			if !strings.HasPrefix(got, c.want+c.lines) {
 				t.Errorf("%s, %q: %s\nwant %s%s…", c.what, cookies, got, c.want, c.lines)
 			}
-			for _, m := range regexp.MustCompile(`(?s)<div class="spaces-menu [^>]*data-module="(private)".*?</div>`).FindAllStringSubmatch(page, -1) {
-				first := regexp.MustCompile(`(?s)^.*?<a href="/private" role="menuitem" class="default-space" title="Your default private space: only you see it"><svg [^>]*aria-hidden="true">.*?</svg> ([^<]*)</a>`).FindStringSubmatch(m[0])
-				if first == nil || first[1] != c.want || strings.Count(first[0], "<a ") != 1 || strings.Count(m[0], "default-space") != 1 {
-					t.Errorf("%s: the menu %s begins with %q, want %q alone marked", c.what, m[1], first, c.want)
-				}
+			menu := regexp.MustCompile(`(?s)<div class="spaces-menu [^>]*data-module="private".*?</div>`).FindString(page)
+			first := regexp.MustCompile(`(?s)^.*?<a href="/private" role="menuitem" class="default-space" title="Your default private space: only you see it"><svg [^>]*aria-hidden="true">.*?</svg> ([^<]*)</a>`).FindStringSubmatch(menu)
+			if first == nil || first[1] != c.want || strings.Count(first[0], "<a ") != 1 || strings.Count(menu, "default-space") != 1 {
+				t.Errorf("%s: Private's menu begins with %q, want %q alone marked", c.what, first, c.want)
 			}
 			_, bar, _ := strings.Cut(page, `<nav class="action-buttons"`)
 			if tab := regexp.MustCompile(`(?s)data-module="private".*?<span class="action-label">([^<]*)<`).FindStringSubmatch(bar); tab == nil || tab[1] != "Private" {

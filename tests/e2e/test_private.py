@@ -7,7 +7,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TOUCH_PHONE, box_of
+from conftest import TOUCH_PHONE, box_of, settle
 from editor_driver import page_editor
 from tests import layout
 from tests import said as say
@@ -506,6 +506,10 @@ def test_the_pin_shows_on_its_headings_line_and_always_on_touch(page, new_page, 
     page.keyboard.press("Tab")
     expect(pin).to_be_focused()
     expect(pin).to_have_css("opacity", "1")
+    page.keyboard.press("Space")                                              # a link, but opened as a button is
+    expect(menu.get_by_role("searchbox")).to_be_focused()
+    expect(menu.get_by_role("searchbox")).to_have_value("")
+    page.keyboard.press("Escape")
     heading.click()
     expect(pin).to_be_hidden()
     state = page.context.storage_state()
@@ -565,8 +569,15 @@ def test_a_space_is_pinned_from_the_heading(page, wiki, monkeypatch):
     find, shelf = menu.get_by_role("searchbox"), pin("Private Shelf 1")
     find.fill("shelf 1")
     expect(menu.get_by_role("menuitemcheckbox")).to_have_count(1)
-    find.press("Enter")
+    sent = []
+    page.on("request", lambda r: sent.append(r.url) if r.url.endswith("/api/pin-space") else None)
+    find.focus()
+    for _ in range(3):                                      # held: the second and third repeat, on the row
+        page.keyboard.down("Enter")
+    page.keyboard.up("Enter")
     expect(shelf).to_be_focused()
+    settle(page)
+    assert sent == []
     expect(shelf).to_have_attribute("aria-checked", "false")
     expect(lines).to_have_text(pinned)
     for answer, said in (({"status": 500, "json": {"error": "The pin wasn't saved: no room."}}, "The pin wasn't saved: no room."),

@@ -72,7 +72,7 @@ func pinRefused(w http.ResponseWriter, status int, why string) {
 
 // pinNoSpace: the one answer for every name the list doesn't offer: no space's,
 // one the asker isn't in, another user's private one, a closed or archived one.
-const pinNoSpace = "There is no such space in your menu."
+const pinNoSpace = "There is no such space in your list."
 
 // pinUnwritten: why a pin wasn't kept.
 const pinUnwritten = "The pin wasn't saved: the file this wiki keeps your pins in couldn't be read, or couldn't be saved. " +
