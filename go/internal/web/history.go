@@ -74,6 +74,7 @@ type historyListView struct {
 	Slug, PageTitle         string
 	PageExists, Uncommitted bool   // Uncommitted: the file differs from its last commit
 	Unkept                  string // that no versions are kept of it, or that git couldn't say (unkeptSaid); "" where they are
+	Untold                  string // that whether the newest version is the page as it is now couldn't be read (newestIsNow); "" where it was
 	Rows                    []historyRow
 	BreadcrumbHTML          template.HTML
 }
@@ -95,11 +96,12 @@ type revisionPageView struct {
 	PageExists, Current                    bool
 	NoRestore                              string // why Restore isn't theirs (NoRestoreWhy): no Restore
 	Unkept                                 string // historyListView's, which Restore's question then says
+	Untold                                 string // historyListView's
 	Gone                                   bool   // Sha took the page away, its log doesn't reach it: Restore is Deleted Pages' (DeletedVersion)
 	Entries                                []wiki.GitEntry
 	I                                      int  // Sha's place in Entries, 0 if HasI is false
 	HasI                                   bool // Sha is in the page's log
-	Back                                   int  // versions back from the page as it is
+	Back                                   int  // versions back from the page as it is, 0 where Untold
 	ArticleHTML, BreadcrumbHTML            template.HTML
 }
 
@@ -176,7 +178,7 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	current := pageExists && sv.wk.Pages.IsCurrent(r.Context(), slug, entries)
+	current, untold := sv.newestIsNow(r, slug, entries, pageExists)
 	var rows []historyRow
 	for i, e := range entries {
 		href := mdtext.PathURL("revision", slug) + "/" + string(e.Sha.ID)
@@ -190,7 +192,7 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 		bc = sv.buildBreadcrumb(rq, slug, title, "", "", access.Crumb{Label: "History", Href: ""})
 	}
 	sv.page(w, rq, http.StatusOK, "history/history.html", "History — "+title, shell{}, &historyListView{Slug: slug,
-		PageTitle: title, PageExists: pageExists, Rows: rows, Uncommitted: pageExists && !current, Unkept: sv.unkeptSaid(slug, pageExists),
+		PageTitle: title, PageExists: pageExists, Rows: rows, Uncommitted: pageExists && !current && untold == "", Unkept: sv.unkeptSaid(slug, pageExists), Untold: untold,
 		BreadcrumbHTML: bc})
 }
 
@@ -245,6 +247,22 @@ func (sv *Server) historyOf(w http.ResponseWriter, r *http.Request, rq *shared.R
 		return entries, true
 	}
 	return nil, false
+}
+
+// newestIsNow: whether the newest of the page's versions is the page as it
+// is now (IsCurrent; there: the page is); untold: what the page says where
+// that couldn't be read, "" else: then nothing on it may go by current,
+// which is false, and an older version can still be opened and restored.
+func (sv *Server) newestIsNow(r *http.Request, slug string, entries []wiki.GitEntry, there bool) (current bool, untold string) {
+	if !there {
+		return false, ""
+	}
+	current, err := sv.wk.Pages.IsCurrent(r.Context(), slug, entries)
+	if err != nil {
+		oplog.Logf("whether %s is its newest version: %v", slug, err)
+		return false, "Whether the page as it is now is its newest version couldn't be read just now (see Zonewiki's log)."
+	}
+	return current, ""
 }
 
 // versionArg: the page and the version a /revision/ or /diff/ URL names,
@@ -318,7 +336,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 		restoreSha = string(entries[i+1].Sha.ID)
 	}
 	title := mdtext.PageTitle(content, slug)
-	current := pageExists && sv.wk.Pages.IsCurrent(r.Context(), slug, entries)
+	current, untold := sv.newestIsNow(r, slug, entries, pageExists)
 	// The rel the text had at that version, which its relative upload
 	// links resolve from: a deleted page's read at its name (DeletedVersion).
 	when, rel := history.ShortID(sha), slug+".md"
@@ -329,16 +347,17 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 	if pageExists {
 		bc = sv.buildBreadcrumb(rq, slug, title, "", "", access.Crumb{Label: "History", Href: mdtext.PathURL("history", slug)}, access.Crumb{Label: when, Href: ""})
 	}
-	// How many versions back (the newest is 0 while it is the page as it is now).
+	// How many versions back (the newest is 0 while it is the page as it is
+	// now; 0, unsaid, while that is untold).
 	back := 0
-	if i >= 0 {
+	if i >= 0 && untold == "" {
 		back = i
 		if pageExists && !current {
 			back = i + 1
 		}
 	}
 	sv.page(w, rq, http.StatusOK, "history/revision.html", when+" — "+title, shell{}, &revisionPageView{Slug: slug, Sha: sha,
-		RestoreSha: restoreSha, Gone: gone, PageTitle: title, PageExists: pageExists, NoRestore: sv.wk.Pages.NoRestoreWhy(rq.User, slug), Unkept: sv.unkeptSaid(slug, pageExists), Entries: entries,
+		RestoreSha: restoreSha, Gone: gone, PageTitle: title, PageExists: pageExists, NoRestore: sv.wk.Pages.NoRestoreWhy(rq.User, slug), Unkept: sv.unkeptSaid(slug, pageExists), Untold: untold, Entries: entries,
 		I: max(i, 0), HasI: i >= 0, Current: current, When: when, Back: back,
 		ArticleHTML: htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{Rel: rel})), BreadcrumbHTML: bc})
 }

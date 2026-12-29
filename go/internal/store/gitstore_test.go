@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagedisk"
 	"zonewiki/internal/people"
+	"zonewiki/internal/storage"
 )
 
 func TestRelativeTime(t *testing.T) {
@@ -1216,8 +1217,10 @@ func TestWikiGitOwnerError(t *testing.T) {
 	}
 }
 
-// UncommittedFileOf: the file by its path as its title, its last
-// change's day and how long ago; a file not there, its path alone.
+// UncommittedFileOf: the file by its path as its title, its last change's
+// day and how long ago, a link's where its target isn't there too; one
+// removed, its path and that it is gone, a folder now at its name or not, but
+// not where a file is there; one that can't be looked at, its path alone.
 func TestWikiGitUncommittedFileOf(t *testing.T) {
 	t.Parallel()
 	st := startedStore(t, nil)
@@ -1228,12 +1231,28 @@ func TestWikiGitUncommittedFileOf(t *testing.T) {
 	if err := os.Chtimes(filepath.Join(st.Cfg.Data, "main", "notes", "a.txt"), then, then); err != nil {
 		t.Fatal(err)
 	}
-	want := UncommittedFile{Filepath: "main/notes/a.txt", Title: "main/notes/a.txt", Mtime: then.Format("2006-01-02"), Rel: "3 hours ago"}
-	if f := st.UncommittedFileOf("main/notes/a.txt"); f != want {
-		t.Errorf("%+v, want %+v", f, want)
+	day, ago := then.Format("2006-01-02"), "3 hours ago"
+	for _, c := range []struct {
+		rel  string
+		how  storage.How
+		want UncommittedFile
+	}{
+		{"main/notes/a.txt", storage.Changed, UncommittedFile{Mtime: day, Rel: ago}},
+		{"main/notes/a.txt", storage.Removed, UncommittedFile{Mtime: day, Rel: ago}},
+		{"main/notes", storage.Removed, UncommittedFile{Gone: true}},
+		{"gone.md", storage.Removed, UncommittedFile{Gone: true}},
+		{"main/notes/a.txt/b.md", storage.Changed, UncommittedFile{}},
+	} {
+		c.want.Filepath, c.want.Title = c.rel, c.rel
+		if f := st.UncommittedFileOf(storage.Unversioned{Rel: c.rel, How: c.how}); f != c.want {
+			t.Errorf("%s, %c: %+v, want %+v", c.rel, c.how, f, c.want)
+		}
 	}
-	if f := st.UncommittedFileOf("gone.md"); f != (UncommittedFile{Filepath: "gone.md", Title: "gone.md"}) {
-		t.Errorf("%+v, want its path alone", f)
+	if err := os.Symlink("nowhere.md", filepath.Join(st.Cfg.Data, "link.md")); err != nil {
+		t.Fatal(err)
+	}
+	if f := st.UncommittedFileOf(storage.Unversioned{Rel: "link.md", How: storage.Changed}); f.Gone || f.Rel == "" {
+		t.Errorf("a link to nowhere: %+v, want when it was made", f)
 	}
 }
 
@@ -1254,7 +1273,7 @@ func TestWikiGitUncommittedFileOfInTheWikisZone(t *testing.T) {
 		s := *st.Settings()
 		s.Zone = time.FixedZone("", c.hours*3600)
 		st.Current.Store(&s)
-		if f := st.UncommittedFileOf("main/notes/a.txt"); f.Mtime != c.day {
+		if f := st.UncommittedFileOf(storage.Unversioned{Rel: "main/notes/a.txt"}); f.Mtime != c.day {
 			t.Errorf("in the zone %+d: %s, want %s", c.hours, f.Mtime, c.day)
 		}
 	}

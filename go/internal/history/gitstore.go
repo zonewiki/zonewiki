@@ -595,9 +595,11 @@ type GrepHit = storage.GrepHit
 
 // UncommittedFile is a file with uncommitted changes (modified, added,
 // deleted, untracked): its path in the wiki, and for a page its slug and
-// title; mtime and rel are empty for a deleted file.
+// title; mtime and rel are empty for a deleted file (Gone) and for one that
+// is there but couldn't be looked at.
 type UncommittedFile struct {
 	Slug, Title, Filepath, Mtime, Rel string
+	Gone                              bool
 }
 
 // CommitMessage: the message for committing a file from the uncommitted list.

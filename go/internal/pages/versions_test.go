@@ -136,33 +136,41 @@ func TestAVersionThatCantBeReadIsAnError(t *testing.T) {
 
 // The newest version is current while the page holds its text: not with
 // an edit on disk since, not once the file is gone, not without entries,
-// and not when the history can't give the version (a sha it doesn't know).
+// and not where it removed the page. Where the history can't give the
+// version (a sha it doesn't know) or the page can't be read (a folder at
+// its name), that is an error, not "changed since".
 func TestIsCurrentOnlyWhileThePageHoldsTheNewestVersion(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	first := versionsTestWrite(t, cn, "main/a.md", "# A\none\n", "Create a")
 	second := versionsTestWrite(t, cn, "main/a.md", "# A\ntwo\n", "Update a")
-	entries := []history.GitEntry{{Sha: storage.VersionAt{ID: storage.Version(second)}, Path: "main/a.md"}, {Sha: storage.VersionAt{ID: storage.Version(first)}, Path: "main/a.md"}}
-	if !cn.IsCurrent(t.Context(), "main/a", entries) {
-		t.Error("the page as committed isn't current")
+	entry := func(sha string) history.GitEntry {
+		return history.GitEntry{Sha: storage.VersionAt{ID: storage.Version(sha)}, Path: "main/a.md"}
 	}
-	if cn.IsCurrent(t.Context(), "main/a", entries[1:]) {
-		t.Error("an older version is current")
+	entries := []history.GitEntry{entry(second), entry(first)}
+	is := func(what string, entries []history.GitEntry, want, fails bool) {
+		t.Helper()
+		if current, err := cn.IsCurrent(t.Context(), "main/a", entries); current != want || (err != nil) != fails {
+			t.Errorf("%s: %v, %v; want %v, an error: %v", what, current, err, want, fails)
+		}
 	}
-	if cn.IsCurrent(t.Context(), "main/a", nil) {
-		t.Error("no entries: current")
-	}
-	if cn.IsCurrent(t.Context(), "main/a", []history.GitEntry{{Sha: storage.VersionAt{ID: "0123456789abcdef0123456789abcdef01234567"}, Path: "main/a.md"}}) {
-		t.Error("a version the history can't give: current")
-	}
+	is("the page as committed", entries, true, false)
+	is("an older version", entries[1:], false, false)
+	is("no entries", nil, false, false)
+	is("a version the history can't give", []history.GitEntry{entry("0123456789abcdef0123456789abcdef01234567")}, false, true)
 	accesstest.ByHand(t, cn.Access, "main/a.md", storeText("# A\ntwo, edited\n"))
-	if cn.IsCurrent(t.Context(), "main/a", entries) {
-		t.Error("an edit on disk since: current")
-	}
+	is("an edit on disk since", entries, false, false)
 	accesstest.ByHand(t, cn.Access, "main/a.md", nil)
-	if cn.IsCurrent(t.Context(), "main/a", entries) {
-		t.Error("the file gone: current")
+	is("the file gone", entries, false, false)
+	accesstest.ByHand(t, cn.Access, "main/a.md", storeText("# A\ntwo\n"))
+	gone := accesstest.Land(t, cn.Access, "", "Delete a", map[string]*string{"main/a.md": nil})
+	accesstest.ByHand(t, cn.Access, "main/a.md", storeText("# A\ntwo\n"))
+	is("put back by hand since its deletion", append([]history.GitEntry{entry(gone)}, entries...), false, false)
+	accesstest.ByHand(t, cn.Access, "main/a.md", nil)
+	if err := os.Mkdir(filepath.Join(cn.Cfg.Data, "main", "a.md"), 0o777); err != nil {
+		t.Fatal(err)
 	}
+	is("a folder at its name", entries, false, true)
 }
 
 // The version that deleted a page reads the text it deleted from its

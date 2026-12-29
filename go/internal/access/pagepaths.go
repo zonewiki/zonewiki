@@ -52,17 +52,33 @@ import (
 //
 //zone:door
 func (ac *Access) SafePath(slug string) string {
-	clean, ok := ac.SafeSlug(slug)
-	if !ok {
-		return ""
-	}
-	// The disk's rules are the store's: a link on the way or in the file's
-	// place, or a path that can't be judged, is no page's file.
-	p, err := ac.wikiPages().PagePath(context.Background(), clean)
+	file, _, err := ac.PageFileOf(slug)
 	if err != nil {
 		return ""
 	}
-	return p
+	return file
+}
+
+// PageFileOf: SafePath's file; noFiles where there is none as the store
+// keeps no page as a file (storage.ErrNoFile); an error where slug is no
+// page's name or the store couldn't say. Of one ask of the store: asked
+// again (PageNamed), it might say, and the two answers read as noFiles.
+// Open to the doors as SafePath is: a door that shows the file says why it
+// shows none.
+//
+//zone:door
+func (ac *Access) PageFileOf(slug string) (file string, noFiles bool, err error) {
+	clean, ok := ac.SafeSlug(slug)
+	if !ok {
+		return "", false, storage.ErrNotExist
+	}
+	// The disk's rules are the store's: a link on the way or in the file's
+	// place, or a path that can't be judged, is no page's file.
+	file, err = ac.wikiPages().PagePath(context.Background(), clean)
+	if errors.Is(err, storage.ErrNoFile) {
+		return "", true, nil
+	}
+	return file, false, err
 }
 
 // PageNamed: slug is a name a page may have here, asked of no file: the

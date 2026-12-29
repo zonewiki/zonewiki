@@ -153,8 +153,8 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 			}
 		}
 	}
-	if !pg.IsCurrent(ctx, "dev/b", log) {
-		t.Error("IsCurrent of dev/b at its newest version: false")
+	if current, err := pg.IsCurrent(ctx, "dev/b", log); !current || err != nil {
+		t.Errorf("IsCurrent of dev/b at its newest version: %v, %v", current, err)
 	}
 	for rel, text := range map[string]string{"dev/new.tmp": "x", "main/new.tmp": "y"} {
 		if err := os.WriteFile(filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel)), []byte(text), 0o666); err != nil {
@@ -170,8 +170,8 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	if ticks, err := pg.DraftOnlyTicks("dev/b.md"); !ticks || err != nil {
 		t.Errorf("DraftOnlyTicks: %v, %v; want a tick", ticks, err)
 	}
-	if pg.IsCurrent(ctx, "dev/b", log) {
-		t.Error("IsCurrent of dev/b edited on disk: true")
+	if current, err := pg.IsCurrent(ctx, "dev/b", log); current || err != nil {
+		t.Errorf("IsCurrent of dev/b edited on disk: %v, %v", current, err)
 	}
 }
 

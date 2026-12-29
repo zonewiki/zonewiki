@@ -141,7 +141,7 @@ func (sh *Shared) UncommittedSeen(user access.Asker, strict bool) ([]history.Unc
 	}
 	var files []history.UncommittedFile
 	for _, u := range us {
-		files = append(files, sh.UncommittedFileOf(u.Rel))
+		files = append(files, sh.UncommittedFileOf(u))
 	}
 	return files, nil
 }

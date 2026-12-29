@@ -7,9 +7,12 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -57,6 +60,40 @@ func TestOnSQLiteReadPageGivesTheTextAndNoFile(t *testing.T) {
 	wk.Store.Cfg.HostData = "/srv/wiki" // the container's: no file there either
 	out, err = tl.searchWiki(storeReadsArgs("query", "kept words"), "", access.AsUser("alice"))
 	mcpSQLiteSays(t, "search_wiki", out, err, "file: "+mcpNoFile)
+}
+
+// mcpWayOnce: the build's store whose next look at a page fails (a file
+// on its way), and no later one.
+type mcpWayOnce struct {
+	storage.Store
+	fails *bool
+}
+
+func (s mcpWayOnce) Stat(ctx context.Context, slug string) (storage.PageInfo, error) {
+	if *s.fails {
+		*s.fails = false
+		return storage.PageInfo{}, syscall.ENOTDIR
+	}
+	return s.Store.Stat(ctx, slug)
+}
+
+// The store is asked once for a page's file: an ask that failed is no "this
+// wiki keeps no files", though the next would be answered, nor a path: the
+// file couldn't be told, on the host too.
+func TestOnSQLiteAFileAskedForInVainIsUntold(t *testing.T) {
+	wk, tl := mcpOnSQLite(t, map[string]string{"main/notes": "# Notes\n"})
+	fails := false
+	storetest.WrapOpened(t, wk.Store, func(s storage.Store) storage.Store { return mcpWayOnce{s, &fails} })
+	for _, host := range []string{"", "/srv/wiki"} {
+		wk.Store.Cfg.HostData = host
+		fails = true
+		if got, want := tl.hostFile("main/notes"), mcpFileUntold; got != want {
+			t.Errorf("the ask failing: %q, want %q", got, want)
+		}
+		if got := tl.hostFile("main/notes"); got != mcpNoFile {
+			t.Errorf("the store asked again: %q, want %q", got, mcpNoFile)
+		}
+	}
 }
 
 // On a SQLite wiki the tools that read every page's text read it from

@@ -4,12 +4,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -72,6 +75,69 @@ func pageReadsSQLiteHash(body string) string {
 	}
 	hash, _, _ := strings.Cut(after, `"`)
 	return hash
+}
+
+// Where the newest version's text can't be read, whether the page is as it
+// was saved isn't known: its History and an older version's page say so and
+// claim neither a current version, a change in no version nor how far back
+// one is, and the older one can still be restored. The page of the version
+// that can't be read is refused.
+func TestOnSQLiteThePastOfAPageWhoseNewestVersionIsUnread(t *testing.T) {
+	wk := pageReadsOnSQLite(t, nil)
+	fault := new(storetest.Fault)
+	storetest.WrapOpened(t, wk.Store, func(s storage.Store) storage.Store { return storetest.FaultStore{Store: s, Fault: fault} })
+	one, two := "# P\n\none\n", "# P\n\ntwo\n"
+	wikitest.LandTexts(t, wk, "alice", "Edit", map[string]*string{"main/p.md": &one})
+	first := wikitest.HeadSHA(t, wk, "main")
+	wikitest.LandTexts(t, wk, "alice", "Edit", map[string]*string{"main/p.md": &two})
+	newest := wikitest.HeadSHA(t, wk, "main")
+	unread := func(op, arg string) error {
+		if op == "At" && arg == storetest.FaultAt(storage.Version(newest), "main/p.md") {
+			return storetest.ErrFault
+		}
+		return nil
+	}
+	h := web(wk).NewHandler()
+	ask := func(method, target string) *httptest.ResponseRecorder {
+		return sessionDo(h, gateSession(t, wk, "alice"), method, target, "application/x-www-form-urlencoded", strings.NewReader(""))
+	}
+	const untold = "Whether the page as it is now is its newest version couldn't be read just now"
+	restore := `action="/restore/main/p/` + first
+	for _, c := range []struct {
+		target          string
+		always, healthy []string // on the page in any case; only where all is read
+	}{
+		{"/history/main/p", []string{"/revision/main/p/" + first}, []string{"hist-current", `hist-badge">Current`}},
+		{"/revision/main/p/" + first, []string{restore, "The version of "}, []string{"1 version back", "Current →"}},
+	} {
+		for _, f := range []storetest.Fault{nil, unread} {
+			*fault = f
+			w := ask("GET", c.target)
+			said := strings.ReplaceAll(w.Body.String(), "&#39;", "'")
+			if w.Code != http.StatusOK || strings.Contains(said, untold) != (f != nil) {
+				t.Errorf("%s, unread %v: %d %s", c.target, f != nil, w.Code, said)
+			}
+			for _, s := range c.always {
+				if !strings.Contains(said, s) {
+					t.Errorf("%s, unread %v: no %q", c.target, f != nil, s)
+				}
+			}
+			for _, s := range append(c.healthy, "Not committed yet", "2 versions back") {
+				if want := f == nil && slices.Contains(c.healthy, s); strings.Contains(said, s) != want {
+					t.Errorf("%s, unread %v: %q said: %v", c.target, f != nil, s, !want)
+				}
+			}
+		}
+	}
+	if w := ask("GET", "/revision/main/p/"+newest); w.Code != http.StatusInternalServerError {
+		t.Errorf("the version unread: %d %.300s", w.Code, w.Body)
+	}
+	if w := ask("POST", "/restore/main/p/"+first); w.Code != http.StatusFound {
+		t.Errorf("Restore of the older one: %d %.300s", w.Code, w.Body)
+	}
+	if text, err := wk.Pages.PageText(nil, "main/p"); err != nil || text != one {
+		t.Errorf("restored: %q, %v; want %q", text, err, one)
+	}
 }
 
 // On a SQLite wiki the editor of an existing page is never a new page's:

@@ -11,6 +11,9 @@
 {{- with .Unkept}}
 <p class="hist-intro hist-unkept">{{.}}</p>
 {{- end}}
+{{- with .Untold}}
+<p class="hist-intro">{{.}}</p>
+{{- end}}
 {{- if .Rows}}
 <p class="hist-intro">Every saved version of this page, newest first. Open one to read it, step through older ones or bring it back. <a href="/changes">Changes across the wiki</a></p>
 <ol class="hist-list">

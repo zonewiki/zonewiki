@@ -7,6 +7,9 @@
   <h1>{{.PageTitle}}</h1>
   <div class="page-header-actions">{{template "hist_back" (dict "slug" .Slug "page_exists" .PageExists)}}</div>
 </header>
+{{- with .Untold}}
+<p class="hist-intro">{{.}}</p>
+{{- end}}
 <div class="version-bar">
   <p class="version-where">
   {{- if not .HasI}}Version <code>{{.When}}</code>

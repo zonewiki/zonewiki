@@ -69,8 +69,8 @@ func TestOnSQLitePageNamedTakesAPagesName(t *testing.T) {
 		if !ac.PageNamed(slug) {
 			t.Errorf("%q refused as a page's name", slug)
 		}
-		if ac.SafePath(slug) != "" {
-			t.Errorf("%q: a file %q on a store that keeps none", slug, ac.SafePath(slug))
+		if file, noFiles, err := ac.PageFileOf(slug); !noFiles || err != nil || ac.SafePath(slug) != "" {
+			t.Errorf("%q: the file %q, %v, on a store that keeps none", slug, file, err)
 		}
 	}
 	for _, slug := range pageNamedBad {
@@ -95,6 +95,9 @@ func TestPageNamedOnAStoreNotOpenedIsNoPagesName(t *testing.T) {
 	for _, slug := range []string{"main/notes", "main/not-yet", "main/a/b/c"} {
 		if ac.PageNamed(slug) {
 			t.Errorf("%q taken as a page's name on a store not opened", slug)
+		}
+		if file, noFiles, err := ac.PageFileOf(slug); err == nil || noFiles {
+			t.Errorf("%q on a store not opened: the file %q, %v; want an error, not that it keeps none", slug, file, err)
 		}
 	}
 }

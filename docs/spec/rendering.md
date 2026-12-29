@@ -801,6 +801,9 @@ The row opens that version; the page as it is now is marked **Current** and open
 **What this save changed** (the diff),
 **Restore this version** (a plain button that asks first: `form[data-confirm]` in `js/git.js`; not offered for the current version) and **← Older / Newer →** (`VersionIndex`; Newer from the version before the current one is **Current →**, the page).
 The breadcrumb names the version by its time, not its hash.
+Where it couldn't be read whether the newest version is the page as it is now (`IsCurrent`; the log has why), this page and `/history` open and say "Whether the page as it is now is its newest version couldn't be read just now (see Zonewiki's log)." (`newestIsNow`).
+They then mark no version current, say nothing of changes not committed, and count no versions back; every version whose text can be read keeps Restore, the newest too (restoring what the page already is changes nothing).
+A version whose own text can't be read is refused (500).
 
 ### A diff (`/diff`)
 

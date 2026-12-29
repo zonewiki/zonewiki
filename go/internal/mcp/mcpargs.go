@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"maps"
 	"path"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
@@ -248,22 +247,30 @@ func typedSlug(raw string) string {
 // names nothing.
 const mcpNoFile = "none (this wiki keeps its pages in its database, not as files)"
 
-// hostFile: a page's file as the host sees it, so a client on the host can
-// open or edit it: the host's wiki folder (ZONE_HOST_DATA) plus the slug,
-// which is the file's path relative to the wiki (unset: SafePath's file,
-// in the wiki's folder with its links followed); mcpNoFile where the
-// store keeps no file for a page's name, whatever the host's folder is.
+// mcpFileUntold: hostFile's answer where the store couldn't say which file
+// it is, never a path then: on a store that keeps none it would name a file
+// that isn't there.
+const mcpFileUntold = "couldn't be told just now (Zonewiki's log says why)"
+
+// hostFile: what an answer's "file:" line says of a page's file, words to
+// show and no path to open here: the file as the host sees it, so a client
+// on the host can open or edit it, in the host's wiki folder
+// (ZONE_HOST_DATA) by the slug, which is the file's path relative to the
+// wiki (unset: SafePath's file, in the wiki's folder with its links
+// followed); mcpNoFile where the store says it keeps no page as a file,
+// whatever the host's folder is; mcpFileUntold where it gave no answer.
 func (tl *Tools) hostFile(slug string) string {
-	p := tl.wk.Access.SafePath(slug)
+	p, noFiles, err := tl.wk.Access.PageFileOf(slug)
 	switch {
-	case p == "" && tl.wk.Access.PageNamed(slug):
-		return mcpNoFile // a page's name, but no file: the store keeps none (storage.ErrNoFile)
+	case noFiles:
+		return mcpNoFile
+	case err != nil:
+		oplog.Logf("the file of %s: %v", slug, err)
+		return mcpFileUntold
 	case tl.wk.Store.Cfg.HostData != "":
 		return tl.wk.Store.Cfg.HostData + "/" + slug + ".md" // the host's path, as it was given
-	case p != "":
-		return p
 	}
-	return filepath.Join(tl.wk.Store.Cfg.Data, filepath.FromSlash(slug+".md")) // a name the store can't judge
+	return p
 }
 
 func (tl *Tools) pageInfo(slug, base string, user asker.Asker) string {

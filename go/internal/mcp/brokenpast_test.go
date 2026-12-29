@@ -79,6 +79,46 @@ func TestHistoryNamesNothingUncommittedInAHiddenFolder(t *testing.T) {
 	}
 }
 
+// history's line of the files not committed says "(deleted)" of one that
+// is gone (a file now where its folder was, a folder at its name), and when
+// it changed of a link in its place, wherever it leads, and of a file git
+// was told to forget.
+func TestHistorySaysDeletedOnlyOfAFileGone(t *testing.T) {
+	wikitest.OnDiskOnly(t, "files changed by hand on the disk")
+	wk, tl := guidesApartWiki(t)
+	text, texts := "# X\n", map[string]*string{}
+	for _, name := range []string{"gone", "way/lost", "folder", "loop", "dangling", "forgotten"} {
+		texts["main/"+name+".md"] = &text
+	}
+	wikitest.LandTexts(t, wk, "alice", "Add six", texts)
+	main := filepath.Join(wk.Store.Cfg.Data, "main")
+	for _, rel := range []string{"gone.md", "way", "folder.md", "loop.md", "dangling.md"} {
+		if err := os.RemoveAll(filepath.Join(main, rel)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, err := range []error{
+		os.WriteFile(filepath.Join(main, "way"), []byte("a file\n"), 0o666),
+		os.Mkdir(filepath.Join(main, "folder.md"), 0o777),
+		os.Symlink("loop.md", filepath.Join(main, "loop.md")),
+		os.Symlink("nowhere.md", filepath.Join(main, "dangling.md")),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	storetest.GitIn(t, wk.Store, "main", "rm", "-q", "--cached", "forgotten.md")
+	said, _, _ := strings.Cut(strings.Join(tl.pendingSaid(access.AsUser("alice"), ""), "\n")+", ", "\n")
+	for name, want := range map[string]string{"gone": " (deleted), ", "way/lost": " (deleted), ", "folder": " (deleted), ", "loop": " (just now), ", "dangling": " (just now), ", "forgotten": " (just now), "} {
+		if !strings.Contains(said, "main/"+name+want) {
+			t.Errorf("%s; want main/%s%s", said, name, want)
+		}
+	}
+	if n := strings.Count(said, "(deleted)"); n != 3 {
+		t.Errorf("%s: %d said deleted, want 3", said, n)
+	}
+}
+
 // A private space without its file: history gives nobody its changes or
 // its pages' versions, its user's assistant neither, on SQLite too.
 func TestHistoryOfAPrivateSpaceWithoutItsFileIsNobodysOnSQLiteToo(t *testing.T) {

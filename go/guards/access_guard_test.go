@@ -1153,7 +1153,7 @@ func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 
 // A typed name is judged for its asker (design 6e-probe): outside the
 // access layer, the store is asked of a page's or folder's name
-// (Access.PageNamed, SafePath, PagePathKey, FolderUse; Pages.PageThere,
+// (Access.PageNamed, SafePath, PageFileOf, PagePathKey, FolderUse; Pages.PageThere,
 // PageLog; Shared.PageVersion, PageInStore; storage.Exists) only where no asker is at hand and nothing is
 // shown by the answer alone (a listing, Changes, an idle draft, a hidden
 // page), or after the name gate (NameFor) or CanSee/CanWrite of the name
@@ -1186,7 +1186,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		"internal/pages/quicknotes.go appendAsked":                2, // after CanWrite of the same name
 		"internal/pages/quicknotes.go freeNoteName":               2, // after CanWrite of the same name
 		"internal/spaces/spaceops.go MakeGroupHomeOp":             1, // after CanWrite of the same name
-		"internal/mcp/mcpargs.go Tools.hostFile":                  2, // a page's file shown, of a slug its caller took through the gate (mcpPageSlug or pageName: NameFor)
+		"internal/mcp/mcpargs.go Tools.hostFile":                  1, // a page's file shown, of a slug its caller took through the gate (mcpPageSlug or pageName: NameFor)
 		"internal/mcp/mcpargs.go Tools.deletedSlug":               3, // after NameFor of the same name
 		"internal/mcp/mcpargs.go Tools.becameSlugged":             3, // after NameFor of the same name, in the space of deletedSlug's
 		"internal/mcp/mcpargs.go Tools.mcpPageSlug":               1, // part C: PageNamed before CanSee
@@ -1236,7 +1236,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		}
 	}
 	asks := map[string][]string{ // every store ask of a name the probe sees, by the package that has it
-		"zonewiki/internal/access":  {"PageNamed", "SafePath", "PagePathKey", "FolderUse"},
+		"zonewiki/internal/access":  {"PageNamed", "SafePath", "PageFileOf", "PagePathKey", "FolderUse"},
 		"zonewiki/internal/pages":   {"PageThere", "PageLog"},
 		"zonewiki/internal/shared":  {"PageVersion", "PageInStore"},
 		"zonewiki/internal/storage": {"Exists"},
@@ -1252,7 +1252,7 @@ func TestANameIsJudgedForItsAsker(t *testing.T) {
 		}
 		return fn != nil && fn.Pkg() != nil && slices.Contains(asks[fn.Pkg().Path()], x.Sel.Name)
 	})
-	holdTo(t, inAccess[:0], found, today, "the store asked of a typed name (PageNamed, SafePath, PagePathKey, FolderUse, PageThere, PageLog, PageVersion, PageInStore, storage.Exists)",
+	holdTo(t, inAccess[:0], found, today, "the store asked of a typed name (PageNamed, SafePath, PageFileOf, PagePathKey, FolderUse, PageThere, PageLog, PageVersion, PageInStore, storage.Exists)",
 		"Ask access.NameFor(user, slug) first and go on only on NameKept (pages: nameRefusal turns its answer into a write's refusal); "+
 			"a caller with no asker that shows nothing by the answer alone is listed in today with why.")
 }

@@ -70,23 +70,34 @@ func (pg *Pages) VersionPath(path string, entries []history.GitEntry, sha string
 }
 
 // IsCurrent: the newest commit is what the page slug holds now (no edits
-// on disk since, not deleted); false where the history or the page
-// couldn't be read (it only decides where the newest version's link
-// leads).
-func (pg *Pages) IsCurrent(ctx context.Context, slug string, entries []history.GitEntry) bool {
+// on disk since, not deleted); an error where the history or the page
+// couldn't be read, never false in its place, which says that the page has
+// changes in no version. A page that isn't there, or a newest version that
+// removed it, is false.
+func (pg *Pages) IsCurrent(ctx context.Context, slug string, entries []history.GitEntry) (bool, error) {
 	if len(entries) == 0 {
-		return false
+		return false, nil
 	}
-	_, h, err := pg.HistoryOfRel(entries[0].Path)
+	current, err := pg.holdsVersion(ctx, slug, entries[0])
+	if errors.Is(err, storage.ErrNotExist) {
+		return false, nil
+	}
+	return current, err
+}
+
+// holdsVersion: whether the page slug's text is the version e's;
+// storage.ErrNotExist where either has none.
+func (pg *Pages) holdsVersion(ctx context.Context, slug string, e history.GitEntry) (bool, error) {
+	_, h, err := pg.HistoryOfRel(e.Path)
 	if err != nil {
-		return false
+		return false, err
 	}
 	text, err := pg.ReadPage(ctx, slug)
 	if err != nil {
-		return false
+		return false, err
 	}
-	old, err := h.TextAt(ctx, entries[0].Sha.ID, entries[0].Path)
-	return err == nil && old == text
+	old, err := h.TextAt(ctx, e.Sha.ID, e.Path)
+	return err == nil && old == text, err
 }
 
 // VersionDiff: what the version sha (a prefix) of a page (path, its

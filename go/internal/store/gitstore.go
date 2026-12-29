@@ -769,12 +769,16 @@ func (st *Store) RelativeTime(t time.Time) string {
 	return unit(seconds/31536000, "year")
 }
 
-// UncommittedFileOf: the uncommitted file rel (relative to the wiki) as
-// the History page lists it: its name as its title, its last change's
-// day (in the wiki's zone) and how long ago where it can be stat'ed.
-func (st *Store) UncommittedFileOf(rel string) UncommittedFile {
-	f := UncommittedFile{Filepath: rel, Title: rel}
-	if fi, err := os.Stat(filepath.Join(st.Cfg.Data, rel)); err == nil {
+// UncommittedFileOf: the uncommitted file u as the History page lists it:
+// its name as its title, its last change's day (in the wiki's zone) and how
+// long ago, a link's its own, not its target's. Gone: the store says it was
+// removed, and no file is at its name again (one git was told to forget, "git
+// rm --cached", is still there; a folder is none). One not removed that can't
+// be looked at has its name alone.
+func (st *Store) UncommittedFileOf(u storage.Unversioned) UncommittedFile {
+	f := UncommittedFile{Filepath: u.Rel, Title: u.Rel}
+	fi, err := os.Lstat(filepath.Join(st.Cfg.Data, u.Rel))
+	if f.Gone = u.How == storage.Removed && (err != nil || fi.IsDir()); err == nil && !f.Gone {
 		f.Mtime, f.Rel = fi.ModTime().In(st.Zone()).Format("2006-01-02"), st.RelativeTime(fi.ModTime())
 	}
 	return f

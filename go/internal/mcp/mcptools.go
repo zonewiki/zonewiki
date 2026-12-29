@@ -660,11 +660,13 @@ func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
 			continue
 		}
 		if label := fileLabel(f.Filepath); under == "" || shared.InFolder(label, under) {
-			if f.Rel != "" {
-				pending = append(pending, label+" ("+f.Rel+")")
-			} else {
-				pending = append(pending, label+" (deleted)")
+			switch {
+			case f.Gone:
+				label += " (deleted)"
+			case f.Rel != "":
+				label += " (" + f.Rel + ")"
 			}
+			pending = append(pending, label)
 		}
 	}
 	if len(pending) == 0 {
