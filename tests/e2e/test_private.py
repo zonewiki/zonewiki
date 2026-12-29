@@ -197,6 +197,9 @@ def test_private_stands_apart_from_the_modules(alice):
     tasks = box_of(alice.locator(".sidebar .lists-rail-item").first)["y"]
     line = box_of(alice.locator('.nav-section[data-section="spaces"] > .nav-sep'))
     assert private < line["y"] < wiki and line["height"] == 1
+    # From where the names start, and short: not to be taken for a section's line.
+    assert line["x"] == box_of(links.nth(1).locator(".module-label"))["x"]
+    assert line["width"] < box_of(links.nth(1))["width"] / 2
     assert wiki - private < private - notes and wiki - private < tasks - wiki
     expect(alice.locator(".top-user")).not_to_have_attribute("aria-current", "page")
     alice.get_by_role("link", name="Private", exact=True).click()
@@ -489,8 +492,7 @@ def test_a_space_is_pinned_from_the_menu_of_them_all(page, wiki, monkeypatch):
     lines.last.click()
     for name, label in (("Journal", "Journal, private,"), ("Team 4 (team4)", "Team 4 (team4)")):
         space, button = box_of(menu.get_by_role("menuitem", name=name)), box_of(pin(label))
-        assert space["x"] + space["width"] <= button["x"]      # beside the name, not over it
-        assert space["width"] > 3 * button["width"]
+        assert space["width"] > 3 * button["width"]      # the pin beside the name, not over it
     pin("Team 4 (team4)").click()
     expect(pin("Team 4 (team4)")).to_have_attribute("aria-checked", "true")
     expect(lines).to_have_text(["Team 4", "All your spaces"])

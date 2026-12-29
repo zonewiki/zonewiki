@@ -207,7 +207,7 @@ The sidebar has, from the top (`sidebar` in `templates/partials/sidebar.html`):
 2. the section **Spaces**: Private and your other private spaces (The Private line), a thin line, the wiki by the main space's title and the made spaces' lines (The Spaces line), and last **All your spaces**;
 3. the section **Tasks**, last, as its lines are the ones that change: what stands above it is in the same place on every view (The Tasks section).
 
-The thin line (`.nav-sep`) is there only with lines on both sides of it: not for a viewer, who has no private spaces, nor for who sees no Wiki and is in no made space.
+The thin line (`.nav-sep`), short and from where the names start, so it isn't taken for a section's, is there only with lines on both sides of it: not for a viewer, who has no private spaces, nor for who sees no Wiki and is in no made space.
 The folded section and the strip don't show it, and a screen reader doesn't read it.
 A public wiki's visitor has the wiki's line alone, in no section.
 The phone's tab bar has two groups by kind, a divider between them: the pages, **Wiki · Spaces · Private**, and your tools, **Tasks · Notes** (`module_tabs` in `templates/partials/modules.html`; `Apart`).
