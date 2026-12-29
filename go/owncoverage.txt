@@ -9,12 +9,12 @@ internal/atomicfile 218/235 92.8%
 internal/branchlocktest 10/13 76.9%
 internal/clientregex 81/84 96.4%
 internal/commitwords 45/54 83.3%
-internal/content 876/929 94.3%
+internal/content 813/866 93.9%
 internal/embeds 42/42 100.0%
 internal/encoder 600/609 98.5%
 internal/gitrepo 1438/1487 96.7%
 internal/gitstore 2642/2766 95.5%
-internal/history 489/588 83.2%
+internal/history 475/574 82.8%
 internal/jsonobj 37/57 64.9%
 internal/layouttest 33/33 100.0%
 internal/mcp 2565/3075 83.4%
