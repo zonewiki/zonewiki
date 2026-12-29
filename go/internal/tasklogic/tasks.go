@@ -547,15 +547,6 @@ func giveCommentID(cs []taskmodel.Comment, cid string, was taskmodel.Comment) er
 // ErrNotYours: a task only its maker or its space's owners delete.
 var ErrNotYours = refusal.RefuseAs(refusal.RefusedReadOnly, msgTaskDeleteNotYours)
 
-// IDSet: ids as a set.
-func IDSet(ids []string) map[string]bool {
-	set := map[string]bool{}
-	for _, id := range ids {
-		set[id] = true
-	}
-	return set
-}
-
 // SelectTasks: the tasks that pass keep.
 func SelectTasks(tasks []*taskmodel.Task, keep func(*taskmodel.Task) bool) []*taskmodel.Task {
 	var out []*taskmodel.Task

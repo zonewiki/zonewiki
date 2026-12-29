@@ -100,7 +100,7 @@ func (tk *Tasks) ImportTasksOp(ph shared.PagesHeld, user access.Asker, file json
 		return Imported{}, err
 	}
 	ids := plan.got.IDs
-	isAdded := tasklogic.IDSet(ids)
+	isAdded := idSet(ids)
 	added := tasklogic.SelectTasks(slices.Concat(plan.active, plan.closed), func(t *access.Task) bool { return isAdded[t.ID] })
 	if len(ids) > 0 {
 		if err := tk.TaskFiles.WriteBothSaidLocked(user, plan.active, plan.closed, commitwords.TasksImported.Say(strconv.Itoa(len(ids))), tk.importSays(added)); err != nil {
@@ -283,7 +283,7 @@ func (tk *Tasks) planImport(user access.Asker, snaps []json.RawMessage, add []st
 		}
 		plan.got.IDs = append(plan.got.IDs, t.ID)
 	}
-	tk.forgetTasks(tasklogic.IDSet(plan.got.IDs))
+	tk.forgetTasks(idSet(plan.got.IDs))
 	plan.active, plan.closed = active, closed
 	return plan, nil
 }
@@ -364,4 +364,13 @@ func (tk *Tasks) placeImported(user access.Asker, t *access.Task, snap jsonobj.O
 		t.Assignee = "" // a private task has no assignee
 	}
 	return false, nil
+}
+
+// idSet: ids as a set.
+func idSet(ids []string) map[string]bool {
+	set := map[string]bool{}
+	for _, id := range ids {
+		set[id] = true
+	}
+	return set
 }
