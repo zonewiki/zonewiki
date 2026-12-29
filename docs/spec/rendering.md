@@ -1120,6 +1120,7 @@ They share code by `import`, not through `window`:
 | `js/assistant.js` | Connect an assistant: a connection's Change… in a dialog (the row's `<details>` without JavaScript), its password field shown only while a choice gives the connection more (Change what a connection may do and see in `mcp.md`) |
 | `js/importform.js` | Import pages: the upload sent with its progress, a refusal said in the form; a zip over upload-max said so under the field as it is chosen, and not sent; Import and Cancel busy while they run (Importing pages in `editor.md`) |
 | `js/taskutil.js` | What `tasks.js`'s task apps use that holds no state of an app's own (The task app's helpers, below) |
+| `js/tasknames.js` | The names of tasks (`<id>@<space>` or the bare id) as they change under an open page: which task held is the one answered; no DOM, so Node runs it (`tests/test_task_names.py`) |
 | `js/tasklistrules.js` | The task lists' rules (`listRules`): who sees and writes a list's tasks, and what the list is called; no DOM, so Node runs it (`tests/test_task_list_rules.py`) |
 | `js/tasktexts.js` | Task descriptions and comments rendered as pages are, for every task app on the page (`renderTexts`, `renderedHtml`, `textsOf`; `highlightIn`: their code highlighted in place, the server's HTML kept as it came) |
 | `tasks.js`, `tasks-core.js` | The task app (exports `initTaskApps`, `openTasksEdit`) and its pure logic (`TasksCore`; The task app's modules, below) |

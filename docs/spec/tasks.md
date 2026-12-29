@@ -3058,6 +3058,8 @@ They are JSON because markdown can't safely hold their dates, lists and comments
   A delete by the bare id is refused (409) where the user sees two, with both names, and deletes nothing, alone or among several (`whichTask` in `go/internal/tasks/tasks.go`, `TestADeleteByAnIDThereTwiceIsRefused`): a page loaded before there were two would delete the other one.
   It counts only what they see: beside a copy they don't see, or a file that can't be read, the delete goes on as of the only one.
   A name whose space the user doesn't see, or there is none of, is no task's, in the same words.
+  A name can change under an open page (the other copy deleted, a file that breaks or heals): what the page holds follows it only to a task of the same id in the same space (`js/tasknames.js`, `tests/test_task_names.py`).
+  Where it can't be told which was meant, the form keeps its text and says so, and nothing is sent by the bare id.
   The bare id stays in `[[task:…]]`, an upload's `task`, the order of My tasks (the two have one place there), watches and what was looked at.
   A write goes in two rounds (`writePlanned`, over the files `plan` says each task goes to): first every file with what it gains and still with what it loses to another file (a file that only loses stays as it is), then those that lose one without it; so a task closed or reopened, a move whose file in the space it enters fails, a task closed in an earlier month and two tasks that swap files in one write all stay in a file.
   A file that loses a task and can't be read when the write comes to it (changed on the host since the write read it) refuses the write rather than being taken for empty.
