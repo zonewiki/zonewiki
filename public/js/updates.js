@@ -28,7 +28,8 @@ if (page && button && rowsEl) {
   const taskNews = Number(page.dataset.taskNews) || 0;
   // What the task app shows: its cards, how many are unread, and whether
   // the user may read them here (who can't write tasks can't).
-  const tasks = { shown: taskNews, unread: taskNews, writes: !!page.querySelector('.tasks-app[data-writes="1"]') };
+  const tasks = { shown: taskNews, unread: taskNews, writes: !!page.querySelector('.tasks-app[data-writes="1"]'),
+    part: !!tasksSection && !tasksSection.hidden && !taskNews };   // part: some couldn't be read, which its line says
   // The kinds of the page's own rows, each a field of /updates/read.
   const KINDS = ['ask', 'mention', 'watched'];
   // What the last Mark all read read, for Undo: { ask, mention, watched, tasks }.
@@ -60,11 +61,11 @@ if (page && button && rowsEl) {
       showCount(section, section.querySelectorAll('.updates-row:not(.updates-read)').length);
     }
     if (tasksSection) {
-      tasksSection.hidden = !tasks.shown;
+      tasksSection.hidden = !tasks.shown && !tasks.part;
       tasksSection.toggleAttribute('data-few', tasks.shown < FILTER_FROM);
       showCount(tasksSection, tasks.unread);
     }
-    if (clear) clear.hidden = rows().length + tasks.shown > 0 || unreadLine(rowsEl)?.hidden === false;
+    if (clear) clear.hidden = rows().length + tasks.shown > 0 || tasks.part || unreadLine(rowsEl)?.hidden === false;
     if (busy) return;
     const unread = rows(true).length + (tasks.writes ? tasks.unread : 0);
     if (unread) undo = null;   // something else to read: the button reads again
@@ -146,6 +147,7 @@ if (page && button && rowsEl) {
   document.addEventListener('zone:updates-tasks', e => {
     tasks.shown = e.detail.shown;
     tasks.unread = e.detail.unread;
+    tasks.part = e.detail.part;
     sync();
   });
 

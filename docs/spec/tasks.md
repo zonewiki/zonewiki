@@ -746,8 +746,17 @@ Empty it reads **The leftmost tab**, on a page **Default** (the source's Opens o
 
 ### What each view offers
 
-While a space's tasks can't be read, the views and task chips leave them out for who sees that space, without a word (`Store.Open`, `ClosedPage`: lenient); a search is refused instead, but for one task file that can't be read in a folder that can (A space that can't be read in `docs/spec/search.md`).
+While a space's tasks can't be read, the views and task chips leave them out for who sees that space (`Store.Open`, `ClosedPage`: lenient); a search is refused instead, but for one task file that can't be read in a folder that can (A space that can't be read in `docs/spec/search.md`).
 Each of those reads says to its caller whether it left something out (`OpenWhole`, `ClosedPage`'s `whole`; `Req.TasksPart` for a request's own), going by the places its user sees alone: one they don't see is never read for them, so it can't show.
+
+**A task list then says so in one line above its tasks**: "Some tasks couldn’t be read just now, so some may be missing here." (`.tasks-part`), in sharing mode too.
+It names no list and no space, nor how many; who doesn't see the place gets the answer they always get.
+An empty view says "No tasks in what could be read." meanwhile, and Updates shows its Tasks with the line, not that all is read.
+The chips and the counts (the sidebar's, the switcher's, Closed's) stay without a word.
+- It goes by the read that made the list shown: `Zone-Tasks-Part: 1` on the answers of `/api/tasks`, `/closed`, `/closed-years` and `/closed-count` (`sayTasksPart`), `"part"` with the tasks a page brings along (`tasksInitial`). So a file of closed tasks is told on Closed (and on Updates, which has those closed lately), not on Open. Any place its user sees counts, whichever list is shown.
+- Closed goes by its years' answer too: where an earlier year's file can't be read, this year's view has all its tasks but no button for that year.
+- It comes and goes as the list loads again, with no reload of the page. While it shows, the minute's poll loads the lists again whatever the word says (Keeping lists current): a file that can be read again leaves the word as it is.
+- An embed of a list whose space's lists can't be read has the same line in its place, not that the list isn't there (A list that isn't there); it shows the list again when the page is loaded again.
 
 | View | Fields | For whom |
 |------|--------|----------|
@@ -2205,6 +2214,7 @@ The pickers offer the main space's lists first, then the others by space and nam
 An embed of a list that isn't there (`noListHTML`, `tasks_no_list`; also `/tasks?list=<address>`) shows in the app's place a line, "There is no list #<address>.", and **Create the list #<address>** with a link to the tasks tagged with its name (`/tasks?tag=<name>`).
 The button makes the list the address names there (`NewListAt`): a plain name in the page's space (on the Tasks page the main space's), `recipes/<name>` in recipes, `private/<name>` in your personal space, `main/<name>` in the main space, so the embed then shows it.
 It is there only for who may make that list (asked of the place: `CheckNewList`); to who may not, or whose address names a space they aren't in, the line is the one a space there is none of gets, with no button.
+While the lists of the space the address names can't be read, the list may be there: who sees that space reads the line of the task lists instead (What each view offers), with no button, and `/tasks?list=` is refused (`listsUnread`); who doesn't reads that there is no such list, as always.
 Nothing else on the page changes.
 
 ### Private lists

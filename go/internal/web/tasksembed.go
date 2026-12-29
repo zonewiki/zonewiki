@@ -453,9 +453,18 @@ func listStore(owner taskmodel.Owner) string {
 // says so, and a button that makes the list the address names there
 // (NewListAt) for who may make it; instance: which embed of the page (its
 // id, by which js/forms.js knows its form is Zonewiki's), but in sharing mode.
+// Where the lists it may be one of can't be read (listsUnread, a plain name
+// on a page read in the page's space, as ListOnPage), it says that, as a
+// task list does, and nothing of a list that isn't there.
 func (sv *Server) noListHTML(rq *shared.Req, ref, page string, instance int) string {
 	data := map[string]any{"Ref": ref, "Name": tasksyntax.ParseListAddress(ref).Name, "Sfx": embedSfx(instance)}
-	if rq != nil && !rq.Sharing {
+	at := tasksyntax.ParseListAddress(ref)
+	if at.Space == "" && page != "" {
+		at.Space = sv.wk.Tasks.ListHomeOf(page)
+	}
+	if sv.listsUnread(rq.Who(), at.String()) != nil {
+		data["Unread"] = true
+	} else if rq != nil && !rq.Sharing {
 		if name, private, space, ok := sv.wk.Tasks.NewListAt(rq.Who(), ref, page); ok {
 			data["Create"], data["Name"], data["Private"], data["Group"] = true, name, private, space
 		}
@@ -941,6 +950,12 @@ func (sv *Server) tasksInitial(rq *shared.Req, scopes ...string) string {
 	// (js/taskdata.js lazyTexts).
 	if len(tasks) > lazyTextsFrom {
 		return taskData(block)
+	}
+	// part: some of them couldn't be read, as GET /api/tasks says it
+	// (sayTasksPart). Of a request that hasn't read more yet: the counts of the
+	// Tasks links, which take the tasks closed lately too, come after the lists.
+	if rq != nil && rq.TasksPart {
+		block["part"] = true
 	}
 	names := sv.wk.Tasks.TaskNames(rq.Who())
 	block["word"], block["order"] = word, sv.wk.Tasks.MinePlaces(rq.Who())

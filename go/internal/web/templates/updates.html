@@ -23,7 +23,7 @@
 <article class="page-content">
 <p class="updates-clear" id="updates-clear"{{if .Any}} hidden{{end}}>You're all caught up.</p>
 <div id="updates-rows">{{template "updates_rows" .}}</div>
-<section class="updates-section updates-tasks" data-kind="tasks" aria-labelledby="updates-tasks-h"{{if not .TaskNews}} hidden{{end}}>
+<section class="updates-section updates-tasks" data-kind="tasks" aria-labelledby="updates-tasks-h"{{if not (or .TaskNews .TasksPart)}} hidden{{end}}>
 <h2 id="updates-tasks-h">Tasks <span class="updates-count"{{if not .TaskNews}} hidden{{end}}>{{.TaskNews}}</span></h2>
 {{.TasksHTML}}
 </section>

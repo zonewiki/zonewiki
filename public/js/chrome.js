@@ -371,7 +371,9 @@ function showCount(el, n) {
 // the minute's own asking (poll) finds another word, someone changed a task
 // since: the page's task lists are told (zone:tasks-changed; tasks.js loads
 // them again when idle). A refresh after this page's own write only takes
-// note of the word.
+// note of the word. While a list says that some tasks couldn't be read
+// (.tasks-part), the poll tells them each time: a file that can be read again
+// is the same file, and leaves the word as it is.
 // What the page's task lists hold, for the word: their lists' refs, ","
 // between; '' when one of them holds more than a list (My tasks, All tasks,
 // a tag's view): then any write the user sees counts.
@@ -395,7 +397,8 @@ export async function refreshDueBadge(poll = false) {
     const c = await res.json();
     const word = res.headers.get('Zone-Tasks');
     const had = document.body.dataset.tasksWord;
-    const changed = poll === true && word && had && word !== had;
+    const changed = poll === true && (word && had && word !== had
+      || document.querySelector('.tasks-app:not([data-headless]) .tasks-part:not([hidden])'));
     // After this page's own write the word is its own; a poll leaves it to
     // the lists' load, so a list that was busy is told again next minute.
     if (word && had && poll !== true) document.body.dataset.tasksWord = word;

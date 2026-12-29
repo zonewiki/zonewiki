@@ -46,6 +46,9 @@ import { closingOf, notUndone, putTask, sendJson, toast, undoOfClosing } from '.
  * @property {string} [closedAsked]
  * @property {string} closedYear
  * @property {string[]} closedYears
+ * @property {boolean} [part] the open tasks (Updates' too) lack some that couldn't be read
+ * @property {boolean} [closedPart] so do the closed ones
+ * @property {boolean} [yearsPart] and closedYears
  */
 /**
  * @typedef {object} TaskApp
@@ -97,6 +100,7 @@ const INITIAL = '.tasks-app > script.tasks-initial[type="application/json"]';
 let initialJSON;   // undefined: not looked for yet; '': none
 /** @type {string[]|null} */
 let initialOrder = null;   // with them: what the user ranked in My tasks (ids), null for nothing
+let initialPart = false;   // and whether some couldn't be read (tasksInitial's "part")
 /** @returns {Task[]|null} */
 function initialTasks() {
   if (initialJSON === undefined) {
@@ -109,12 +113,17 @@ function initialTasks() {
       if (Array.isArray(data.tasks)) {
         keepRendered(textsOf(data.tasks), data);
         initialJSON = JSON.stringify(data.tasks);
+        initialPart = !!data.part;
       }
     } catch (_) {}
   }
   return initialJSON ? JSON.parse(initialJSON) : null;
 }
 export function forgetInitialTasks() { initialJSON = ''; }
+// An answer of /api/tasks… lacks tasks that couldn't be read (sayTasksPart in
+// go/internal/web/tasksapi.go).
+/** @param {Response} res */
+const lacksSome = res => res.headers.has('Zone-Tasks-Part');
 
 /** @param {TaskApp} app */
 export function initTaskData(app) {
@@ -199,10 +208,12 @@ async function fetchTasks({ forForm = false } = {}) {
   // held=: what the page's lists hold, so the word is of all of them.
   const query = [app.scopeQuery().slice(1), app.ownsOrder ? 'with=order' : '',
     pageScopes() ? 'held=' + encodeURIComponent(pageScopes()) : ''].filter(Boolean).join('&');
+  let part = initialPart;
   const load = () => fetch('/api/tasks' + (query ? '?' + query : ''), { signal: forForm ? AbortSignal.timeout(20000) : undefined }).then(async res => {
     if (forForm && signedOut(res)) throw SIGNED_OUT;
     const word = res.headers.get('Zone-Tasks');
     if (word) document.body.dataset.tasksWord = word;
+    part = lacksSome(res);
     const data = await res.json();
     if (!app.ownsOrder) return data;
     app.setOwnOrder(data.order);
@@ -250,6 +261,7 @@ async function fetchTasks({ forForm = false } = {}) {
   const holds = t => st.activeView === 'closed' || st.ticked.has(t.id);
   fetched.push(...st.tasks.filter(t => t.closed_at && holds(t) && !have.has(t.id)));
   st.tasks = fetched;
+  st.part = part;
   st.loadedAt = Date.now();
   tasksGen++;
   st.closedLoaded = false;
@@ -352,7 +364,7 @@ function closedQuery() {
 async function loadClosed() {
   /** @type {Task[]} */
   let closed;
-  let gen, asked, total = 0;
+  let gen, asked, total = 0, part = false;
   // Only for the Closed view. If fetchTasks replaced `tasks` meanwhile (a
   // reload of the list while these were on their way), or the filter or
   // the number shown is another one by now, fetch again.
@@ -365,6 +377,7 @@ async function loadClosed() {
     const page = await closedPage(res, since);
     closed = page.tasks.filter(app.inScope);
     total = page.total || 0;
+    part = lacksSome(res);
     await lazyTexts(closed);
   } while (gen !== tasksGen || asked !== closedQuery());
   // The page in the place of the closed tasks held.
@@ -375,6 +388,7 @@ async function loadClosed() {
   }
   st.closedAsked = asked;
   st.closedTotal = total;
+  st.closedPart = part;
   st.closedLoaded = true;
   app.render();
 }
@@ -396,7 +410,10 @@ function closedStale() {
 async function loadClosedYears() {
   try {
     const res = await fetch('/api/tasks/closed-years' + app.scopeQuery());
-    if (res.ok) { st.closedYears = (await res.json()).years; if (st.activeView === 'closed') app.render(); }
+    if (!res.ok) return;
+    st.closedYears = (await res.json()).years;
+    st.yearsPart = lacksSome(res);
+    if (st.activeView === 'closed') app.render();
   } catch (_) {}
 }
 

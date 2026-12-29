@@ -101,6 +101,7 @@ A new list starts with one tab, **Open**; your **My tasks**, there once the wiki
 Every tab but Open is a saved filter: Today is the filter `by:today`, and you can add tabs of your own ([Saving tabs](#saving-tabs)).
 Hover over a tab to see its filter (not in sharing mode).
 Empty, a tab says what it covers ("Nothing planned up to tomorrow").
+When some tasks can't be read just then, a line above the list says that some may be missing.
 
 A list opens on the tab its **Opens on** setting names ([Pins and list settings](#pins-and-list-settings)), else on its leftmost tab.
 **My tasks** opens on **Today** at first.

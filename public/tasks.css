@@ -1228,6 +1228,9 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
     grid-template-areas: "check title actions" ". meta meta" ". news news";
   }
 }
+/* Above the list while some tasks couldn't be read: the look of a page's line
+   on its links (.links-unread, style.css). */
+.tasks-app .tasks-part { margin: 0 0 .5rem; font-size: var(--text-s); color: var(--muted); }
 .tasks-empty { text-align: center; color: var(--muted); padding: .6rem; font-style: italic; font-size: var(--text-s); }
 
 .tasks-show-more { text-align: center; padding: 1rem; }

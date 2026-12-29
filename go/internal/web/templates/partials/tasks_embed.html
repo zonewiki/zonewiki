@@ -46,6 +46,9 @@
       <button type="button" class="tasks-filter-clear" aria-label="Clear the filter" title="Clear the filter">{{template "sign_clear"}}</button>
     </div>
   </div>
+  {{- /* Shown while what the list was made of lacks tasks (js/taskrender.js):
+      it names no list and no space. */}}
+  <p class="tasks-part" hidden>{{template "tasks_part_words"}}</p>
   <ul class="tasks-list" id="tasks-list{{.Sfx}}"></ul>
   <div class="tasks-footer">
     <button type="button" class="tasks-closed-link" id="task-closed-link{{.Sfx}}">Closed</button>
@@ -408,8 +411,15 @@
 {{- /* In the place of an embed whose list=<ref> no list has (tasksembed.go
     noListHTML): what is missing, and for who may make it a button that
     makes the list the address names there (POST /tasks/new-list: its name,
-    and its space as New list…'s For or private). */}}
+    and its space as New list…'s For or private). Unread: the list may be
+    there, as the lists it would be among couldn't be read. */}}
 {{define "tasks_no_list" -}}
+{{if .Unread -}}
+<div class="tasks-no-list" id="tasks-no-list{{.Sfx}}"><p>{{template "tasks_part_words"}}</p></div>
+{{- else -}}
 <div class="tasks-no-list" id="tasks-no-list{{.Sfx}}"><p>There is no list <code>#{{.Ref}}</code>.{{if not .Create}} A task list is made on the Tasks page (New list…).{{end}}</p>
 {{- if .Create}}<form method="post" action="/tasks/new-list"><input type="hidden" name="name" value="{{.Name}}">{{if and .Private .Group}}<input type="hidden" name="for" value="private:{{.Group}}">{{else if .Private}}<input type="hidden" name="private" value="1">{{else if .Group}}<input type="hidden" name="for" value="group:{{.Group}}">{{end}}<button type="submit" class="btn">Create the list #{{.Ref}}</button> <a href="/tasks?tag={{.Name}}">Tasks tagged #{{.Name}}</a></form>{{end}}</div>
 {{- end}}
+{{- end}}
+
+{{define "tasks_part_words"}}Some tasks couldn’t be read just now, so some may be missing here.{{end}}

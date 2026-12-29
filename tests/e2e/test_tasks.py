@@ -8261,3 +8261,83 @@ def test_on_a_phone_the_descriptions_bar_shows_where_it_scrolls(new_page, wiki):
     notes = task_notes(page.locator("#task-edit-modal"))
     notes.click()
     hint_scrolls(page, "#task-edit-format", notes.locator)
+
+
+def test_a_list_says_while_some_tasks_cant_be_read(team15b_mate, page, wiki):
+    """A list whose tasks couldn't all be read says so in a line above it, and
+    says of an empty view no more than that; Updates too, in place of all
+    being read. The line comes when the list loads again and goes, with no
+    reload of the page, by the minute's poll once the file can be read; the
+    closed tasks' file is told on Closed alone, by its tasks and by its years,
+    each without the other (docs/spec/tasks.md, What each view offers)."""
+    make_list(page, "team")
+    page.request.post("/api/tasks", data={"title": "Water"})
+    page.request.post("/api/tasks", data={"title": "Ship", "list": "team"})
+    done = page.request.post("/api/tasks", data={"title": "Pack", "list": "team"}).json()["id"]
+    assert page.request.put(f"/api/tasks/{done}", data={"completed": True}).ok
+    tasks = wiki.root / layout.tasks_file("main", "team")
+    closed = wiki.root / layout.closed_file("main", list="team")
+    whole = {path: path.read_text() for path in (tasks, closed)}
+    line, empty = page.locator(".tasks-part"), page.locator(".tasks-empty")
+
+    page.clock.install()
+    page.goto("/tasks?view=open&group=none")
+    expect(card(page, "Ship")).to_be_visible()
+    expect(line).to_be_hidden()
+    tasks.write_text("{nonsense")
+    page.evaluate("document.dispatchEvent(new CustomEvent('zone:tasks-changed'))")   # the list loads again
+    expect(line).to_have_text("Some tasks couldn’t be read just now, so some may be missing here.")
+    expect(line).to_be_visible()
+    expect(card(page, "Water")).to_be_visible()
+    expect(card(page, "Ship")).to_have_count(0)
+
+    page.goto("/updates")
+    expect(line).to_be_visible()
+    expect(empty).to_have_text("No tasks in what could be read.")
+    expect(page.locator("#updates-clear")).to_be_hidden()
+
+    page.goto("/tasks?list=team&view=open&group=none")
+    expect(line).to_be_visible()
+    expect(empty).to_have_text("No tasks in what could be read.")
+    tasks.write_text(whole[tasks])
+    page.mouse.move(200, 200)
+    page.clock.fast_forward(61_000)
+    expect(card(page, "Ship")).to_be_visible()
+    expect(line).to_be_hidden()
+
+    closed.write_text("{nonsense")
+    page.locator(".tasks-closed-link").click()
+    expect(line).to_be_visible()
+    expect(empty).to_have_text("No tasks in what could be read.")
+    page.locator(".tasks-closed-link").click()   # back to Open, which lacks nothing
+    expect(card(page, "Ship")).to_be_visible()
+    expect(line).to_be_hidden()
+    page.locator(".tasks-closed-link").click()
+    closed.write_text(whole[closed])
+    page.mouse.move(300, 300)
+    page.clock.fast_forward(61_000)
+    expect(card(page, "Pack")).to_be_visible()
+    expect(line).to_be_hidden()
+
+    # The closed tasks tell it where the years weren't answered.
+    page.route("**/api/tasks/closed-years*", lambda route: route.abort())
+    closed.write_text("{nonsense")
+    page.goto("/tasks?list=team&view=closed")
+    expect(line).to_be_visible()
+    closed.write_text(whole[closed])
+    page.unroute("**/api/tasks/closed-years*")
+
+    # Where an earlier year's file can't be read, this year's view has all its
+    # tasks but no button for that year.
+    year = date.today().year - 1
+    past = wiki.root / layout.closed_file("main", month=f"{year}-05", list="team")
+    past.write_text("{nonsense")
+    page.goto("/tasks?list=team&view=closed")
+    expect(card(page, "Pack")).to_be_visible()
+    expect(line).to_be_visible()
+    expect(page.locator(".closed-years")).to_have_count(0)
+    past.write_text(f'[{{"id": "old", "title": "Old", "list": "team", "closed_at": "{year}-05-01T10:00:00"}}]')
+    page.mouse.move(200, 200)
+    page.clock.fast_forward(61_000)
+    expect(page.locator(".closed-years button")).to_have_text([str(year + 1), str(year)])
+    expect(line).to_be_hidden()

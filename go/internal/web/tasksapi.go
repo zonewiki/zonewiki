@@ -318,6 +318,16 @@ func (sv *Server) queryScope(r *http.Request, lists map[string]wiki.ListInfo) (w
 	return who, scope
 }
 
+// sayTasksPart: the header Zone-Tasks-Part on an answer of tasks that lacks
+// some its user sees, as their files or lists couldn't be read (part): the
+// page says so above the list (js/taskrender.js). Asked of the reads that
+// made the answer, before it is written.
+func sayTasksPart(w http.ResponseWriter, part bool) {
+	if part {
+		w.Header().Set("Zone-Tasks-Part", "1")
+	}
+}
+
 // apiListTasks answers GET /api/tasks: the tasks the user sees, as a
 // task list asks for them.
 func (sv *Server) apiListTasks(w http.ResponseWriter, r *http.Request) error {
@@ -330,18 +340,20 @@ func (sv *Server) apiListTasks(w http.ResponseWriter, r *http.Request) error {
 	// ?list= (mine, all among them), ?lists=, ?updates=1: the tasks a
 	// view of that scope shows (queryScope), which is what a task list
 	// asks for; without, all. Updates' are open and closed (ViewTasks).
-	user := userOf(r)
-	tasks, lists := sv.wk.Access.TaskFiles.Open(user), sv.wk.Tasks.TaskLists(user)
+	rq := sv.newReq(r)
+	tasks, lists := sv.wk.Tasks.OpenTasksFor(rq), sv.wk.Tasks.TaskListsFor(rq)
 	if who, scope := sv.queryScope(r, lists); scope != "" {
 		tasks = sv.wk.Tasks.ViewTasks(who, tasks, lists, func() []*access.Task {
-			recent, _ := sv.wk.Tasks.RecentUpdates(who)
+			recent, whole := sv.wk.Tasks.RecentUpdates(who)
+			rq.TasksPart = rq.TasksPart || !whole
 			return recent
 		}, scope)
 	}
+	sayTasksPart(w, rq.TasksPart)
 	// ?with=order: {tasks, order}, with what the user ranked in My tasks
 	// (MinePlaces; null: nothing), by which that view sorts.
 	if r.URL.Query().Get("with") == "order" {
-		writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.apiTasks(r, tasks), "order": sv.wk.Tasks.MinePlaces(user)})
+		writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.apiTasks(r, tasks), "order": sv.wk.Tasks.MinePlaces(rq.User)})
 		return nil
 	}
 	writeJSON(w, http.StatusOK, sv.apiTasks(r, tasks))
@@ -382,7 +394,8 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 	// user sees.
 	q := r.URL.Query()
 	if q.Get("limit") == "" {
-		tasks, _ := sv.wk.Access.TaskFiles.ClosedInYear(userOf(r), year)
+		tasks, whole := sv.wk.Access.TaskFiles.ClosedInYear(userOf(r), year)
+		sayTasksPart(w, !whole)
 		writeJSON(w, http.StatusOK, sv.apiTasks(r, tasks))
 		return nil
 	}
@@ -390,13 +403,14 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 	if err != nil || limit < 1 {
 		return refusal.Refuse(wiki.MsgTaskLimitInvalid)
 	}
-	user := userOf(r)
-	lists := sv.wk.Tasks.TaskLists(user)
+	rq := sv.newReq(r)
+	user, lists := rq.User, sv.wk.Tasks.TaskListsFor(rq)
 	who, scope := sv.queryScope(r, lists)
 	in, filter := sv.wk.Tasks.ScopeFilter(who, scope, lists), sv.wk.Tasks.ParseTaskFilter(q.Get("q"), taskmodel.SharedOwner())
 	reader := newsReader(user, sharingOn(r))
-	page, total, _ := sv.wk.Access.TaskFiles.ClosedPage(user, year, func(t *access.Task) bool { return in(t) && filter.Matches(sv.wk.Tasks, t, user, reader) },
+	page, total, whole := sv.wk.Access.TaskFiles.ClosedPage(user, year, func(t *access.Task) bool { return in(t) && filter.Matches(sv.wk.Tasks, t, user, reader) },
 		min(limit, closedPageMax), place.ParseTaskRef(q.Get("task")))
+	sayTasksPart(w, rq.TasksPart || !whole)
 	writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.apiTasks(r, page), "total": total})
 	return nil
 }
@@ -408,7 +422,8 @@ func (sv *Server) apiClosedYears(w http.ResponseWriter, r *http.Request) error {
 		return nil
 	}
 	who, scope := sv.queryScope(r, sv.wk.Tasks.TaskLists(userOf(r)))
-	years, _ := sv.wk.Tasks.ClosedYearsIn(who, scope)
+	years, whole := sv.wk.Tasks.ClosedYearsIn(who, scope)
+	sayTasksPart(w, !whole)
 	writeJSON(w, http.StatusOK, map[string]any{"years": years})
 	return nil
 }
@@ -419,10 +434,12 @@ func (sv *Server) apiClosedCount(w http.ResponseWriter, r *http.Request) error {
 	if !formRead(w, r) {
 		return nil
 	}
-	lists := sv.wk.Tasks.TaskLists(userOf(r))
+	rq := sv.newReq(r)
+	lists := sv.wk.Tasks.TaskListsFor(rq)
 	who, scope := sv.queryScope(r, lists)
 	in := sv.wk.Tasks.ScopeFilter(who, scope, lists)
-	n, _ := sv.wk.Access.TaskFiles.CountClosedInYear(userOf(r), sv.wk.Access.TaskFiles.CurrentYear(), in)
+	n, whole := sv.wk.Access.TaskFiles.CountClosedInYear(rq.User, sv.wk.Access.TaskFiles.CurrentYear(), in)
+	sayTasksPart(w, rq.TasksPart || !whole)
 	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 	return nil
 }

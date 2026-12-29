@@ -5,6 +5,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -260,5 +263,66 @@ func TestARefusedUploadClaimsNoId(t *testing.T) {
 	}
 	if _, err := wk.Shared.TaskUploadPlace(access.AsUser("bob"), id, true); err != nil {
 		t.Error("the id is alice's after a refused upload")
+	}
+}
+
+// A task view's reads say in a header whether they left something out that
+// the user sees, and a page's own tasks beside them ("part"): each by the
+// files it reads, so a file of closed tasks isn't told with the open ones;
+// only to bob, who is in dev, and no longer once the file can be read again,
+// though it is the same file as before.
+func TestTaskViewsSayThatTheyLackTasks(t *testing.T) {
+	t.Parallel()
+	wikitest.OnDiskOnly(t, "a file of a space's tasks that can't be read")
+	open := []string{"/api/tasks", "/api/tasks?with=order&list=mine", "/api/tasks?list=team"}
+	news := []string{"/api/tasks?updates=1"}
+	closed := []string{"/api/tasks/closed", "/api/tasks/closed?limit=5", "/api/tasks/closed?limit=5&list=team", "/api/tasks/closed-years", "/api/tasks/closed-count?list=team"}
+	scoped := closed[1:] // read by their list, so by the lists too
+	for file, told := range map[string][]string{
+		"lists/general/tasks.json":  slices.Concat(open, news),
+		"lists/general/closed.json": slices.Concat(news, closed),
+		"lists.json":                slices.Concat(open, news, scoped),
+	} {
+		t.Run(file, func(t *testing.T) {
+			wk, ids := unreadSpaceTasks(t)
+			if file == "lists/general/closed.json" {
+				done := httptest.NewRecorder()
+				mux := http.NewServeMux()
+				web(wk).tasksRoutes(mux)
+				mux.ServeHTTP(done, withUser(httptest.NewRequest("PUT", "/api/tasks/"+ids.dev, strings.NewReader(`{"completed":true}`)), "bob"))
+				if done.Code != http.StatusOK {
+					t.Fatalf("closing dev's task: %d %s", done.Code, done.Body)
+				}
+			}
+			path := filepath.Join(wk.Access.TaskFiles.Dir(taskmodel.SpaceOwner("dev")), filepath.FromSlash(file))
+			check := func(when string, unread bool) {
+				t.Helper()
+				for _, who := range []string{"alice", "bob", "carol"} {
+					for _, target := range slices.Concat(open, news, closed) {
+						want := unread && who == "bob" && slices.Contains(told, target)
+						if w := team15aGet(t, wk, who, target); w.Code != http.StatusOK || (w.Header().Get("Zone-Tasks-Part") == "1") != want {
+							t.Errorf("%s, %s, %s: %d, told %q, want %v", when, who, target, w.Code, w.Header().Get("Zone-Tasks-Part"), want)
+						}
+					}
+					for page, as := range map[string]string{"/tasks": open[0], "/tasks?list=team": open[2], "/updates": news[0]} {
+						want := unread && who == "bob" && slices.Contains(told, as)
+						if body := team15aGet(t, wk, who, page).Body.String(); strings.Contains(body, `"part":true`) != want {
+							t.Errorf("%s, %s, %s: told %v, want %v", when, who, page, !want, want)
+						} else if page == "/updates" && want && !strings.Contains(body, `id="updates-clear" hidden`) {
+							t.Errorf("%s: bob is told that he is all caught up", when)
+						}
+					}
+				}
+			}
+			if err := os.Chmod(path, 0); err != nil {
+				t.Fatal(err)
+			}
+			wk.Access.TaskFiles.ForgetParsed()
+			check("unread", true)
+			if err := os.Chmod(path, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			check("read again", false)
+		})
 	}
 }

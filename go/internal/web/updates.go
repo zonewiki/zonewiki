@@ -50,6 +50,9 @@ type updatesView struct {
 	// TaskNews: how many tasks have news for them (the Tasks section is
 	// there from the first paint; the task app says how many it shows).
 	TaskNews int
+	// TasksPart: some of their tasks couldn't be read, which the Tasks
+	// section then says (Req.TasksPart).
+	TasksPart bool
 	// Unread: something of the page's own rows is unread (a mention, a
 	// watched page): Mark all read shows from the first paint.
 	Unread bool
@@ -58,8 +61,11 @@ type updatesView struct {
 }
 
 // Any: there is something to show: not the line that says there is nothing,
-// which isn't known either while some of what they watch can't be read.
-func (v *updatesView) Any() bool { return v.Unread || v.TaskNews > 0 || v.WatchUnread != "" }
+// which isn't known either while some of what they watch, or of their tasks,
+// can't be read.
+func (v *updatesView) Any() bool {
+	return v.Unread || v.TaskNews > 0 || v.TasksPart || v.WatchUnread != ""
+}
 
 // updatesCount: how many things are new for the request's user: what the
 // bell says, and Updates shows.
@@ -172,6 +178,7 @@ func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 	v.TaskNews = sv.taskCountsOnce(rq).New
 	shown := sv.appViewOf(rq, updatesParams, "", "")
 	v.TasksHTML = htmlOf(sv.buildTasksEmbed(rq, shown, sv.tasksInitial(rq, shown.scope)))
+	v.TasksPart = rq.TasksPart
 	v.BreadcrumbHTML = sv.breadcrumb(rq, []access.Crumb{{Label: "Updates", Href: ""}}, tasklogic.UpdatesHref, true, "Updates", "")
 	sv.page(w, rq, http.StatusOK, "updates.html", "Updates", shell{}, v)
 }

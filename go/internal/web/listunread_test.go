@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -78,7 +80,9 @@ func TestAListThatCantBeReadIsNotSaidToBeNoneOnSQLiteToo(t *testing.T) {
 // read bob is told so of a name in dev, and of one in main, zeta or a space
 // that isn't there that there is none. To alice, who sees zeta and not dev,
 // a name in dev answers as one in a space that isn't there, zeta's lists
-// unread too.
+// unread too. The same of a page's embeds, a plain name in its page's space:
+// one that may be a list has the line of the task lists in its place, and no
+// button to make it; alice's page is as it was with all read.
 func TestANameInAnotherSpaceIsNoneBesideUnreadListsOnSQLiteToo(t *testing.T) {
 	t.Parallel()
 	wk, get := listUnreadWeb(t)
@@ -91,7 +95,42 @@ func TestANameInAnotherSpaceIsNoneBesideUnreadListsOnSQLiteToo(t *testing.T) {
 		return strings.ReplaceAll(w.Body.String(), name, "NAME")
 	}
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { wikitest.NewTask(ph, t, wk, "bob", "Sow", false, "list", "zeta/general") })
+	text := "# E\n"
+	names := []string{"dev/general", "dev/nosuch", "nosuch", "main/nosuch", "xyz/nosuch"}
+	for _, name := range names {
+		text += "\n[[tasks: list=" + name + "]]\n"
+	}
+	wikitest.LandTexts(t, wk, "bob", "Embeds", map[string]*string{"zeta/e.md": &text})
+	page := func(user string) string {
+		t.Helper()
+		w := get(user, "/page/zeta/e")
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s's page: %d", user, w.Code)
+		}
+		return regexp.MustCompile(`nonce="[^"]*"`).ReplaceAllString(w.Body.String(), "")
+	}
+	embeds := func(user string, unread ...string) {
+		t.Helper()
+		said := strings.Split(page(user), `<div class="tasks-no-list"`)[1:]
+		if len(said) != len(names) {
+			t.Fatalf("%s: %d embeds without a list, not %d", user, len(said), len(names))
+		}
+		for i, name := range names {
+			said, _, _ := strings.Cut(said[i], "</div>")
+			may := slices.Contains(unread, name)
+			if strings.Contains(said, "Some tasks couldn’t be read just now, so some may be missing here.") != may ||
+				strings.Contains(said, "There is no list <code>#"+name+"</code>") == may || may && strings.Contains(said, "<form") {
+				t.Errorf("%s, the embed of %s, unread %v: %s", user, name, may, said)
+			}
+		}
+	}
+	whole := page("alice")
 	wikitest.TasksUnread(t, wk, "dev", "lists.json")
+	embeds("bob", "dev/general", "dev/nosuch")
+	embeds("alice")
+	if page("alice") != whole {
+		t.Error("alice's page is another one beside dev's unread lists")
+	}
 	for _, name := range []string{"main/nosuch", "zeta/nosuch", "xyz/nosuch", "private/nosuch", "private/xyz/nosuch"} {
 		none("bob", name)
 	}
@@ -100,6 +139,7 @@ func TestANameInAnotherSpaceIsNoneBesideUnreadListsOnSQLiteToo(t *testing.T) {
 		t.Error("dev, its lists unread, is told from no space")
 	}
 	wikitest.TasksUnread(t, wk, "zeta", "lists.json")
+	embeds("alice", "nosuch")
 	brokenPastRefused(t, get("alice", "/tasks?list=zeta/nosuch"))
 	brokenPastRefused(t, get("alice", "/tasks?list=nosuch"))
 	if unseen, nowhere := none("alice", "dev/general"), none("alice", "xyz/general"); unseen != nowhere {

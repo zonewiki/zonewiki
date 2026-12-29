@@ -68,20 +68,29 @@ function inViewOrder(filtered) {
 // A day in an empty tab's words: "up to tomorrow", "from Sep 21".
 const emptyDay = d => formatDate(d).replace(/^(Today|Tomorrow|Yesterday)$/, w => w.toLowerCase());
 
+// What the view shows was read with some tasks left out, as they couldn't be
+// read just now: the line above the list says so, and an empty view doesn't
+// say that there is nothing. Closed lacks a year's button (yearsPart) where
+// that year's file couldn't be read, though its own tasks are all there.
+const lacksSome = () => !!(st.activeView === 'closed' ? st.closedPart || st.yearsPart : st.part);
+const partEl = app.appEl.querySelector('.tasks-part');
+const EMPTY_PART = 'No tasks in what could be read.';
+
 // A tab with nothing to show says so, by the days a filter tab covers
 // (TasksCore.tabEmptyWords); one of today alone offers the Plan board.
 function renderEmpty() {
   if (st.selectedIds.size) app.clearSelection();
+  const part = lacksSome();
   if (st.activeView === 'updates') {
-    putHtml(app.listEl, html`<li class="tasks-empty">No updates. A task someone gives you, a comment on one of yours or a mention shows here.</li>`);
+    putHtml(app.listEl, html`<li class="tasks-empty">${part ? EMPTY_PART : 'No updates. A task someone gives you, a comment on one of yours or a mention shows here.'}</li>`);
   } else if (st.tab && st.activeView !== 'closed') {
     const days = app.shownDays();
     const plan = days.dated && days.to === todayStr();
-    putHtml(app.listEl, html`<li class="tasks-empty">${TasksCore.tabEmptyWords(days, todayStr(), emptyDay)}.${plan
+    putHtml(app.listEl, html`<li class="tasks-empty">${part ? EMPTY_PART : `${TasksCore.tabEmptyWords(days, todayStr(), emptyDay)}.`}${plan
       ? html` <button type="button" class="btn btn-sm" data-goto-tab="plan">Plan your day</button>` : ''}</li>`);
     app.listEl.querySelector('[data-goto-tab]')?.addEventListener('click', () => { st.cut = 'day'; app.switchTab('plan'); });
   } else {
-    putHtml(app.listEl, html`<li class="tasks-empty">No tasks here.</li>`);
+    putHtml(app.listEl, html`<li class="tasks-empty">${part ? EMPTY_PART : 'No tasks here.'}</li>`);
   }
 }
 
@@ -569,6 +578,7 @@ function render() {
   app.closedStale();   // the Closed view: another filter by now, asked for again
   app.applyGroup();   // who can be assigned may have arrived since
   app.syncClosedLink();
+  partEl.hidden = !lacksSome();
   tellUpdates();
   app.syncFilterShown();   // the filter in words, while its field is closed
   const filtered = app.filterTasks();
@@ -606,7 +616,7 @@ function selectedBox() {
 const readsHere = app.initUpdates && app.appEl.dataset.writes === '1';
 function tellUpdates() {
   if (!app.initUpdates) return;
-  document.dispatchEvent(new CustomEvent('zone:updates-tasks', { detail: { shown: st.tasks.length, unread: app.updatesNow().length } }));
+  document.dispatchEvent(new CustomEvent('zone:updates-tasks', { detail: { shown: st.tasks.length, unread: app.updatesNow().length, part: lacksSome() } }));
 }
 if (readsHere) {
   document.addEventListener('zone:updates-read', e => e.detail.wait.push(app.markAllSeen()));
