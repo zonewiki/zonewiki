@@ -1110,7 +1110,6 @@ Tab goes from ⋯ to the title and then in this order (CSS `reading-flow`; a bro
 | Several, or some in selection mode | "3 tasks selected" |
 | None, or the one shown went (closed, moved, filtered) | "Select a task to see it here." |
 | While the dialog is open | "The details are back here once the dialog closes." |
-| While its save is out | "Saving…" |
 
 It follows the selection (`follow`) after every drawing of the list and change of the selection; under a press or a drag it waits, and follows where that is cleared.
 A task counts as seen once it stood there for a second in a tab that is looked at, so `j` through ten tasks has seen none of them.
@@ -1282,25 +1281,26 @@ one spelled anew (`Work` for `work`) is in both, which spells it so in its place
 a new order of the tags there is no change: a tag keeps its place, one added comes last.
 The undo of a save takes back that save's own tags the same way (An undo takes back its own change only).
 Fields merge that way; a text can't.
-A changed title or description goes with what it started from (`was: {title, description}`; `TextUnchanged` in `go/internal/tasklogic/tasks.go`), and when the task's text is another one by now the write is refused whole (409, "Someone changed this task's description while you were editing it. …"): the dialog comes back with what was typed still in it, to copy (beside the list the panel asks: A task changed while the panel shows it).
+A changed title or description goes with what it started from (`was: {title, description}`; `TextUnchanged` in `go/internal/tasklogic/tasks.go`), and when the task's text is another one by now the write is refused whole (409, "Someone changed this task's description while you were editing it. …"): the dialog stays with what was typed still in it, to copy (beside the list the panel asks: A task changed while the panel shows it).
 Both are compared as the dialog's fields give them, line ends as `\n`, no blanks around the text and no line break in a title: a text the API or a file edited by hand keeps otherwise counts as unchanged. Any other difference is a change, blanks and empty lines within the text too.
-Save closes the dialog before the answer comes; when another dialog has opened by then (or opened and closed again), that one is left alone:
-what was typed is kept in the page's memory (`drafts` in `js/taskedit.js`, by task, lost on a reload), a notice says "“First” wasn’t saved: what you typed comes back when you open it again.",
-and the task's next opening shows it again ("What you typed in “First” is back: it wasn’t saved yet."), its List before its assignee, with what the refused dialog opened with as what it started from, so the server's check above still holds.
-Only what was typed comes back: every other field is as the task has it now. Of a task moved here to another list meanwhile so are its list and assignee, whatever was chosen for the old one, and the notice adds where it is ("The task is in team now.").
-Of two forms kept for one task each comes back at an opening of its own, the oldest first; a save drops neither the other one nor a comment.
-A comment refused, or without an answer, once its dialog was closed is kept and comes back the same way ("Your comment on “First” wasn’t saved: it comes back when you open the task again."), in its field, an edit as one of its comment; not where it arrived though its answer was lost, told by one more comment of the user's with that text than before it was sent.
-While anything is kept, leaving the page asks.
-What is kept belongs to the task's name with its space, and never comes back in another copy of the id.
-Where the server says that there is no such task (its own 404 to a write of it, by the words "Not Found"; at a proxy's 404, or a file it can't read, a 503, the text waits, as it does where only the name from before a move made here is gone), where the user deletes it on the page, or opens it and may only read it by now, the notice says "“First” wasn’t saved: the task is not there any more, or not yours to change." It stays until its × is pressed, and has **Copy what you typed**, which copies the fields typed in as text (`textsLost`). Then the text is forgotten, and leaving doesn't ask about it.
-A new task's create comes back the same way when it is refused or gets no answer: the dialog with what was typed and the reason (the editor's Make task still waiting for the task, to write its reference); once another dialog opened, it is kept for the next opening of the same kind, a plain **New task** or c t, Make task on the same line, Discuss… of the same page (never one for several titles), with the id it was sent with; two of the same kind are both kept and come back one opening each, oldest first.
+**The dialog stays open until Save is answered, and closes only when it was taken** (`saving` in `js/taskdialog.js`). Until then its fields take nothing (`inert`) and stay where they are; after half a second it says "Saving…"; a second Save sends nothing, and no other task's form opens.
+Cancel and Esc ask then ("Zonewiki hasn’t answered yet: this may still be saved. …"), and leaving the page does. Closed all the same, the answer is a notice ("Saved: “First”", "“First” wasn’t saved: …") and touches no other dialog.
+Refused, or without an answer, the fields are free again with all that was typed and the focus where it was, and the reason stands above Save until the next answer (`notTaken` in `js/taskedit.js`; in the details beside the list too); leaving the page asks.
+Where the server says that there is no such task (its own 404, by the words "Not Found") the reason is "Not saved: the task is not there any more, or not yours to change. Copy what you typed."
+After a save of an existing task without an answer the next Save loads the list first, and what arrived of it counts as saved, as beside the list.
+A new task keeps the id it was sent with, and the editor's Make task still waits for it, to write its reference; made though its answer was lost, it is found at the next Save, and what was typed since is saved to it (`createTask`).
+A comment refused, or without an answer, once its dialog was closed (it may wait for a file) is kept in the page's memory (`kept` in `js/taskedit.js`, lost on a reload), a notice says "Your comment on “First” wasn’t saved: it comes back when you open the task again.", and the task's next opening shows it in its field ("Your comment on “First” is back: it wasn’t saved yet."), an edit as one of its comment; not where it arrived though its answer was lost, told by one more comment of the user's with that text than before it was sent.
+Of a task moved here to another list meanwhile the notice adds where it is ("The task is in team now."). Of several each comes back at an opening of its own, the oldest first.
+While one is kept, leaving the page asks.
+It belongs to the task's name with its space, and never comes back in another copy of the id.
+Where the server says that there is no such task (at a proxy's 404, or a file it can't read, a 503, the comment waits, as it does where only the name from before a move made here is gone), where the user deletes it on the page, or opens it and may only read it by now, the notice says "Your comment on “First” wasn’t saved: the task is not there any more, or not yours to change." It stays until its × is pressed, and has **Copy what you typed** (`textsLost`). Then the comment is forgotten, and leaving doesn't ask about it.
 `PUT /api/tasks/<id>` takes `was` from any client; without it a write is as it always was.
 
 ### Notices and undo
 
 Rejected writes show the server's error as a toast (`showNotice`).
-A task's write that gets no answer (the network gone, the server down), or a 200 that isn't the task (a proxy's page), says "Not saved: no answer from Zonewiki" and counts as refused (`createTask`, `updateTask` in `js/taskdata.js`).
-One after the session ended, or under another user's (Whom a page was opened for in `docs/spec/security.md`), says that the page's user is no longer signed in and counts as refused too, as does one sent to the sign-in page ("Not saved: this needs signing in. …"): the dialog comes back with what was typed, and Save after signing in writes it.
+A task's write that gets no answer (the network gone, the server down), or a 200 that isn't the task (a proxy's page), says "Not saved: no answer from Zonewiki" and counts as refused, as does an error of the server's without words of its own (`createTask`, `updateTask` in `js/taskdata.js`).
+One after the session ended, or under another user's (Whom a page was opened for in `docs/spec/security.md`), says that the page's user is no longer signed in and counts as refused too, as does one sent to the sign-in page ("Not saved: this needs signing in. …"): the dialog keeps what was typed, and Save after signing in writes it.
 A toast shown while a modal dialog is open goes into the dialog (`placeToast`), since in `<body>` it would sit under the dialog's top layer and its Undo couldn't be clicked; when the dialog closes the toast moves back to `<body>`.
 
 **One undo at a time** (`showUndo`): only the latest action's undo is live,
@@ -1800,9 +1800,9 @@ The field has the description's markdown helpers (`markdownEditor`): lists go on
 A comment still in its field is not lost: the modal's Save saves it with the task, and ✎ or × on another comment saves it first.
 A comment refused, or sent with no answer (the network gone, or a page that isn't the task, a proxy's: "Comment not saved: no answer from Zonewiki", `commentWrite`), stays in its field, focused, with a notice saying why; the modal's Save stops there too, the dialog open, and the same button saves it once there is an answer.
 Signed out meanwhile, a comment's save or delete is not done either: the notice says so (Whom a page was opened for in `docs/spec/security.md`), and the field keeps its text (the list its comment) for another try once signed in.
-A dialog cancelled while its comment is being saved still saves the comment, but nothing else: what Save was to save after it is dropped, as Cancel says, and a dialog opened meanwhile is left alone (`opening` in `js/taskedit.js`); a comment refused then is told by the notice only.
+A dialog cancelled while its comment is being saved still saves the comment, but nothing else: what Save was to save after it is dropped, as Cancel says, and a dialog opened meanwhile is left alone (`opening` in `js/taskedit.js`); a comment refused then is kept (above).
 One that waited for a file whose link would make it too long is saved without the link, and the notice says so (`writeClosed`): its text is in no field any more.
-Every opening of the dialog, a new task's too, is its own (`opened`, a new object every `openEditModal`; a refused save brings back the same one): an answer that comes after a wait is used only in the opening it was asked in, and an opening since leaves what is typed there alone.
+Every opening of the dialog, a new task's too, is its own (`opened`, a new object every `openEditModal`): an answer that comes after a wait is used only in the opening it was asked in, and an opening since leaves what is typed there alone.
 The text comes back with a file's line ends (`CommentText`: `\r\n` becomes `\n`).
 
 A comment has at most 2,000 characters, counted as it is stored: trimmed, in Unicode's characters (so 😀 is one, not JavaScript's two).

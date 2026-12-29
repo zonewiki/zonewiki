@@ -5,6 +5,9 @@ import { DATES, LOCALE, dateOffset, todayStr } from './taskutil.js';
 import { attrs, html, putHtml } from './html.js';
 import { ICONS } from './icons.js';
 
+// Closes the picker that is open, no day chosen.
+export let closeDatePicker = () => {};
+
 // Custom in-page calendar popup, anchored at `anchor`. Calls cb with the
 // chosen YYYY-MM-DD, or null if the user clicks Clear. Dismissing without a
 // choice (Escape / outside click) never calls cb. We build our own calendar
@@ -15,8 +18,7 @@ import { ICONS } from './icons.js';
 // callers inside a <dialog> (the edit modal) must pass the dialog element so
 // the popup renders in the same top layer instead of behind the modal.
 export function openDatePicker(current, cb, anchor, min, parent = document.body) {
-  // Only one picker at a time.
-  document.querySelectorAll('.tasks-datepicker').forEach(el => el.remove());
+  closeDatePicker();   // only one at a time
 
   const WEEK_START = TasksCore.weekStart(LOCALE);
   const WEEKDAYS = TasksCore.weekdayNames(LOCALE, WEEK_START);
@@ -59,6 +61,7 @@ export function openDatePicker(current, cb, anchor, min, parent = document.body)
     document.removeEventListener('keydown', onKey, true);
     document.removeEventListener('pointerdown', onOutside, true);
   }
+  closeDatePicker = cleanup;
   function commit(val) { const c = cb; cleanup(); c(val); }
   function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); cleanup(); } }
   // A press outside only closes the picker, with mouse and touch alike: its

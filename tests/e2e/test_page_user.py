@@ -50,13 +50,13 @@ def test_a_tab_left_open_writes_nothing_as_who_signed_in_since(alices, wiki):
     expect(said).to_have_count(0, timeout=8000)
 
     page.locator("#task-add-btn").click()
-    title = page.get_by_role("dialog").locator("#task-edit-title")
+    dialog = page.get_by_role("dialog")
+    title = dialog.locator("#task-edit-title")
     title.fill("Feed the cat")
     title.press("Enter")
-    expect(said).to_be_visible()
+    expect(dialog.get_by_text(WHY)).to_be_visible()
     expect(title).to_have_value("Feed the cat")
-    page.get_by_role("dialog").get_by_role("button", name="Cancel").click()
-    expect(said).to_have_count(0, timeout=8000)
+    dialog.get_by_role("button", name="Cancel").click()
 
     tick = page.locator(".task-item", has_text="Call the plumber").locator(".task-checkbox input")
     tick.click()

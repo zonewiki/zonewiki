@@ -420,18 +420,20 @@ function setClosedYear(year) {
 // same: sent again, with the same id (withId in js/tasknotes.js), it is
 // refused as one there is already (any refusal of such an id counts). Then
 // the task of that id is looked for, and found it is taken as made, as an
-// answer would have.
-const unanswered = new Set();
+// answer would have; what was typed since it was sent is then written to it.
+const unanswered = new Map();   // what each was sent with, first
+const noAnswerTo = data => { if (data.id && !unanswered.has(data.id)) unanswered.set(data.id, data); };
 const madeMeanwhile = id => fetch('/api/tasks').then(r => r.ok ? r.json() : [])
   .then(ts => ts.find(t => bareTaskId(t.id) === id) || null).catch(() => null);
-/** @param {Record<string, unknown>} data @returns {Promise<Task|null>} */
-async function createTask(data) {
+// tell: says why there is none.
+/** @param {Record<string, unknown>} data @param {(words: string) => void} [tell] @returns {Promise<Task|null>} */
+async function createTask(data, tell = showNotice) {
   let res;
   try {
     res = await sendJson('/api/tasks', data);
   } catch (_) {
-    if (data.id) unanswered.add(data.id);
-    showNotice(NO_ANSWER);
+    noAnswerTo(data);
+    tell(NO_ANSWER);
     return null;
   }
   const made = !res.ok && unanswered.has(data.id) ? await madeMeanwhile(data.id) : null;
@@ -442,21 +444,23 @@ async function createTask(data) {
   // A 200 that isn't the task (a proxy's page): as no answer, it may be made.
   const task = made || (res.ok ? await res.json().catch(() => null) : null);
   if (res.ok && !task?.id) {
-    unanswered.add(data.id);
-    showNotice(NO_ANSWER);
+    noAnswerTo(data);
+    tell(NO_ANSWER);
     return null;
   }
   if (task) {
     await renderTexts(textsOf([task]));
     const msg = leftViewMessage(null, task);
-    if (app.inScope(task)) st.tasks.push(task);
+    if (app.inScope(task) && !st.tasks.some(t => t.id === task.id)) st.tasks.push(task);
     if (msg && !app.headless) showNotice(msg);
     app.render();
     refreshDueBadge(); refreshClosedCount();
     app.refreshOtherInstances(app.instanceId);
-    return task;
+    const was = made && unanswered.get(data.id), since = was ? Object.entries(data).filter(([k, v]) => !TasksCore.sameField(k, v, was[k])) : [];
+    return since.length ? (await writeTask(task, Object.fromEntries(since), { tell })).task : task;
   }
-  await noticeFromResponse(res, 'Could not create task');
+  if (res.status >= 500) noAnswerTo(data);
+  await noticeFromResponse(res, res.status >= 500 ? NO_ANSWER : 'Could not create task', tell);
   return null;
 }
 
@@ -526,25 +530,25 @@ function takeAnswer(id, updated) {
 const updateTask = async (of, data) => (await writeTask(of, data)).task;
 // The same, and why there is no task:
 //   conflict    a text of it, or its closing, is another one by now (409);
-//               quiet: the caller says so
+//               quiet: the caller says so (tell: any other reason, else a notice)
 //   gone        the server has none of that name, or none this user sees
 //   refused     by the server, or signed out
 //   unanswered  it may be written all the same: no answer, a page that isn't
 //               the task, an error of the server's
 //   no          the user didn't say yes to a move
-/** @param {string|Task} of @param {Record<string, unknown>} data @param {{quiet?: boolean}} [opts]
+/** @param {string|Task} of @param {Record<string, unknown>} data @param {{quiet?: boolean, tell?: (words: string) => void}} [opts]
  *  @returns {Promise<{task: Task|null, why?: 'conflict'|'gone'|'refused'|'unanswered'|'no'}>} */
-async function writeTask(of, data, { quiet = false } = {}) {
+async function writeTask(of, data, { quiet = false, tell = showNotice } = {}) {
   const id = nameSince(st.tasks, typeof of === 'string' ? of : of.id);
   let res;
   try {
     res = await askedWrite(yes => putTask(id, yes[''] ? { ...data, confirm: yes[''] } : data), app.confirmMove);
-  } catch (_) { showNotice(NO_ANSWER); return { task: null, why: 'unanswered' }; }
+  } catch (_) { tell(NO_ANSWER); return { task: null, why: 'unanswered' }; }
   if (!res) return { task: null, why: 'no' };
   // A 200 that isn't the task (a proxy's page): as no answer.
   const updated = res.ok ? await res.json().catch(() => null) : null;
   // (Its name has another space where this moved it.)
-  if (res.ok && (!updated?.id || bareTaskId(updated.id) !== bareTaskId(id))) { showNotice(NO_ANSWER); return { task: null, why: 'unanswered' }; }
+  if (res.ok && (!updated?.id || bareTaskId(updated.id) !== bareTaskId(id))) { tell(NO_ANSWER); return { task: null, why: 'unanswered' }; }
   if (updated) {
     await renderTexts(textsOf([updated]));
     wrote++;
@@ -577,7 +581,7 @@ async function writeTask(of, data, { quiet = false } = {}) {
   let said;
   if (conflict && quiet) res.text().catch(() => {});
   // (After an error of the server's it may be written: "rejected" would be untrue.)
-  else said = await noticeFromResponse(res, quiet && res.status >= 500 ? NO_ANSWER : 'Update rejected');
+  else said = await noticeFromResponse(res, res.status >= 500 ? NO_ANSWER : 'Update rejected', tell);
   if (saysGone(res, said)) { app.textsLost(id); return { task: null, why: 'gone' }; }
   // A status refused: the task was closed another way since the list was
   // drawn, and its card, still open, has no Reopen. Read anew.

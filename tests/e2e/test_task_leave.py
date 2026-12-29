@@ -4,6 +4,7 @@ public/js/taskpanel.js; Choosing another task with unsaved text in
 docs/spec/tasks.md): what asks, what doesn't, and what each answer does."""
 
 import re
+from contextlib import nullcontext
 
 import pytest
 from playwright.sync_api import expect
@@ -254,14 +255,15 @@ def test_after_a_save_without_an_answer(page, tasks, then):  # noqa: F811
     if then == "no list":
         page.route(re.compile("/api/tasks"), lambda r: r.abort())
     pick(page, "One")
-    answers(page, "Two", "Save")
+    with page.expect_event("requestfailed") if then == "no list" else nullcontext():
+        answers(page, "Two", "Save")
     if then == "there":
         shows(page, "One")
         return
     if then == "changed":
         expect(lines(page).locator(".task-outside-text")).to_have_text("Theirs")
     else:
-        expect(page.get_by_text("Not saved: no answer from Zonewiki")).to_have_count(2)
+        expect(page.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
         page.unroute(re.compile("/api/tasks"))
     state(page).to_have_text("")
     expect(title).to_have_value("Mine" if then == "changed" else "Two")

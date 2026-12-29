@@ -442,7 +442,7 @@ def test_a_refused_list_is_free_again_once_no_one_else_is_named(page, wiki, monk
 
 
 def test_several_tasks_are_read_by_their_own_dialog_while_they_are_made(page, wiki, monkeypatch):
-    # The lines are made one after another, after the dialog closed: a
+    # The lines are made one after another, the dialog closed meanwhile: a
     # line's @name is read by the List of the dialog Save was pressed in,
     # not by one opened meanwhile.
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token"), "bob": ("pw", "t2")})
@@ -458,6 +458,8 @@ def test_several_tasks_are_read_by_their_own_dialog_while_they_are_made(page, wi
     page.route("**/api/tasks", lambda r: held.append(r) if r.request.method == "POST" else r.fallback())
     _save_modal(page)
     wait_until(page, lambda: len(held) == 1, settled=False)
+    page.once("dialog", lambda d: d.accept())
+    page.keyboard.press("Escape")
     expect(modal).to_be_hidden()
     off = len("# Notes\n\n") + len("One @bob\nTwo @bob\n")
     page_editor(page).select(off, focus=True)

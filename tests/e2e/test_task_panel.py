@@ -268,62 +268,22 @@ def held_save(page, answer):
     return go
 
 
-def test_the_panel_waits_for_a_save(page, tasks):
+@pytest.mark.parametrize("closed", [False, True])
+def test_the_panel_waits_for_a_dialogs_save(page, tasks, closed):
+    """Closed with a yes before the answer, the panel has the task as it is, and then what was saved."""
     in_dialog(page, "Two")
     page.locator("#task-edit-title").fill("Two, saved")
     go = held_save(page, lambda r: r.continue_())
+    page.on("dialog", lambda d: d.accept())
     page.keyboard.press("Control+s")
-    says(page, "Saving…")
-    pick(page, "One")
-    says(page, "Saving…")        # the form keeps what may be refused
-    pick(page, "Two")
-    go()
-    shows(page, "Two, saved")
-
-
-def test_a_refused_save_brings_its_text_back_over_the_panel(page, tasks):
-    in_dialog(page, "Two")
-    page.locator("#task-edit-title").fill("Two, typed")
-    go = held_save(page, lambda r: r.fulfill(status=409, content_type="application/json",
-                                             body=json.dumps({"error": "Someone changed it."})))
-    page.keyboard.press("Control+s")
-    says(page, "Saving…")
-    pick(page, "One")
-    go()
-    modal = page.locator("#task-edit-modal")
-    expect(modal).to_be_visible()
-    expect(modal.locator("#task-edit-title")).to_have_value("Two, typed")
-    expect(modal.locator("#task-edit-title")).to_be_editable()
+    expect(page.locator("#task-edit-modal #task-edit-state")).to_have_text("Saving…")
     says(page, BACK)
-    page.keyboard.press("Control+s")      # again, and taken: of the task it was opened on
-    shows(page, "One")
-    assert stored(page, tasks[1]["id"])["title"] == "Two, typed"
-
-
-@pytest.mark.parametrize("at", ["another task", "the task"])
-def test_what_a_refused_dialog_left_comes_back_in_the_panel(page, tasks, at):
-    """Refused while another dialog is open: the task's next opening has it.
-    Shown again already, it has it at once."""
-    in_dialog(page, "Two")
-    page.locator("#task-edit-title").fill("Two, typed")
-    go = held_save(page, lambda r: r.fulfill(status=409, content_type="application/json", body='{"error": "No."}'))
-    page.keyboard.press("Control+s")
-    says(page, "Saving…")
-    page.keyboard.press("n")
-    expect(page.locator("#task-edit-modal #task-edit-title")).to_have_value("")
-    if at == "the task":
+    if closed:
         page.keyboard.press("Escape")
         shows(page, "Two")
-        go()
-    else:
-        go()
-        expect(page.get_by_text("what you typed comes back when you open it again")).to_be_visible()
-        page.keyboard.press("Escape")
-    shows(page, "Two, typed")
-    unsaved(page)
-    panel(page).get_by_role("button", name="Save", exact=True).click()
+    go()
+    shows(page, "Two, saved")
     saved(page)
-    assert stored(page, tasks[1]["id"])["title"] == "Two, typed"
 
 
 def test_a_new_task_has_the_dialog_over_the_panel(page, tasks):

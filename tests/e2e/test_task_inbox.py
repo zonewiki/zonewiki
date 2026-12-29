@@ -1168,27 +1168,42 @@ def expect_fields(modal, list, assignee, tags, due, start, importance, repeat):
     expect(field("rec-from")).to_be_checked(checked=from_done)
 
 
-@pytest.mark.parametrize("then_closed", [False, True])
+ANSWERS = {
+    "refused": ({"status": 409, "json": {"error": "Changed meanwhile"}}, "Changed meanwhile"),
+    "gone": ({"status": 404, "content_type": "text/plain", "body": "Not Found"}, "Not saved: the task is not there any more, or not yours to change. Copy what you typed."),
+    "no answer": (None, "Not saved: no answer from Zonewiki"),
+}
+
+
+def answers_with(route, answer):
+    said, words = ANSWERS[answer]
+    if said:
+        route.fulfill(**said)
+    else:
+        route.abort()
+    return words
+
+
+@pytest.mark.parametrize("answer", ANSWERS)
 @pytest.mark.task_dialog
-def test_a_save_refused_after_another_dialog_opened_keeps_what_was_typed(alice, then_closed):
-    """A task's save refused once another dialog opened (and maybe closed
-    again): that dialog is left alone, a notice says so, and what was typed
-    or chosen, in every field, comes back when the task opens again, saved by
-    its Save."""
+def test_a_save_waits_in_its_dialog_for_the_answer(alice, answer):
+    """The fields locked where they are, a sign of waiting only after a while, no second save, and no way out
+    unasked. Not taken, everything typed or chosen is there still with the reason and the focus, saved by the next Save."""
     make_list(alice, "shed")
-    for title in ("First", "Second"):
-        new(alice, title, description="As it was", list="team")
+    new(alice, "First", description="As it was", list="team")
     start, due = ((date.today() + timedelta(days=n)).isoformat() for n in (2, 5))
     alice.goto("/tasks?view=open&group=none")
     held = held_writes(alice, "**/api/tasks/*", "PUT")
+    asked = []
+    alice.on("dialog", lambda d: (asked.append(d.message), d.dismiss()))
     modal = open_edit(alice, "First")
     title, notes = modal.locator("#task-edit-title"), task_notes(modal)
-    title.fill("First, renamed")
     notes.set_text("Typed in First")
     modal.locator("#task-edit-list").select_option("shed")
     modal.locator("#task-edit-assignee").fill("bob")
     modal.locator("#task-edit-assignee").press("Enter")
-    modal.locator("#task-edit-tags").press_sequentially("garden,")
+    modal.locator("#task-edit-tags").fill("garden")
+    modal.locator("#task-edit-tags").press("Enter")
     for field, day in (("due", due), ("start", start)):
         modal.locator(f"[data-date-trigger='task-edit-{field}']").click()
         pick_date(alice.locator(".tasks-datepicker"), day)
@@ -1197,185 +1212,85 @@ def test_a_save_refused_after_another_dialog_opened_keeps_what_was_typed(alice, 
     modal.locator("#task-edit-rec-type").select_option("weekly")
     modal.locator("#task-edit-rec-interval").fill("2")
     modal.locator("#task-edit-rec-from").check()
-    expect_fields(modal, list="shed", assignee=["@bob"], tags=["#garden"], due=due, start=start,
-                  importance="high", repeat=("weekly", "2", True))
-    modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
+    title.fill("First, renamed")
+    boxes = "() => [...document.querySelectorAll('#task-edit-form *')].map(el => { const r = el.getBoundingClientRect(); return [el.id, r.x, r.y, r.width, r.height]; })"
+    before = alice.evaluate(boxes)
+    alice.evaluate("""() => { window.waitedFrom = 0; const state = document.getElementById('task-edit-state'), start = performance.now();
+        new MutationObserver(() => { if (state.textContent) window.waitedFrom ||= performance.now() - start; }).observe(state, { childList: true, characterData: true, subtree: true }); }""")
+    title.press("Control+s")
     wait_until(alice, lambda: held, settled=False)
-    expect(modal).to_be_hidden()
-
-    open_edit(alice, "Second")
-    expect_fields(modal, list="team", assignee=[], tags=[], due="", start="", importance="", repeat=("", "1", False))
-    title.fill("Second, renamed")
-    if then_closed:
-        modal.get_by_role("button", name="Cancel").last.click()
-        expect(modal).to_be_hidden()
-    else:
-        title.focus()
-    held[0].fulfill(status=409, json={"error": "Changed meanwhile"})
-    expect(alice.get_by_text("“First, renamed” wasn’t saved: what you typed comes back when you open it again.")).to_be_visible()
-    if then_closed:
-        expect(modal).to_be_hidden()
-    else:
-        expect(title).to_be_focused()
-        expect(title).to_have_value("Second, renamed")
-        notes.expect_text("As it was")
-        modal.get_by_role("button", name="Cancel").last.click()
+    assert [b for b in alice.evaluate(boxes) if b[0] != "task-edit-state"] == [b for b in before if b[0] != "task-edit-state"]
+    expect(modal.locator("#task-edit-state")).to_have_text("Saving…")
+    assert alice.evaluate("window.waitedFrom") >= 450
+    alice.keyboard.type("lost")
+    alice.keyboard.press("Enter")
+    alice.keyboard.press("Control+s")
+    for _ in range(3):                                         # a browser lets a second one through unasked
+        alice.keyboard.press("Escape")
+    modal.locator("#task-edit-cancel").click()
+    expect(modal).to_be_visible()
+    assert len(asked) >= 2 and all("may still be saved" in words for words in asked)
+    assert len(held) == 1
+    why = answers_with(held[0], answer)
     alice.unroute("**/api/tasks/*")
-    assert task(alice, "First")["description"] == "As it was"
 
-    open_edit(alice, "First")
+    expect(modal.locator(".task-edit-outside")).to_have_text(why)
+    expect(modal.locator("#task-edit-state")).to_have_text("")
+    expect(title).to_be_focused()
     expect(title).to_have_value("First, renamed")
     notes.expect_text("Typed in First")
     expect_fields(modal, list="shed", assignee=["@bob"], tags=["#garden"], due=due, start=start,
                   importance="high", repeat=("weekly", "2", True))
-    expect(alice.get_by_text("What you typed in “First, renamed” is back: it wasn’t saved yet.")).to_be_visible()
-    modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
+    assert alice.evaluate("() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))"), "left without a question"
+    title.press("Control+s")
     expect(modal).to_be_hidden()
     wait_for(alice, "First, renamed", description="Typed in First", list="shed", assignee="bob", tags=["garden"],
              due_date=due, start_date=start, importance="high")
     repeat = task(alice, "First, renamed")["recurrence"]
     assert (repeat["type"], repeat["interval"], repeat["from"]) == ("weekly", 2, "completion")
-    assert task(alice, "Second")["description"] == "As it was"
 
 
-@pytest.mark.parametrize("then", ["deleted", "unreadable", "moved"])
+@pytest.mark.parametrize("answer", ["saved", "refused"])
 @pytest.mark.task_dialog
-def test_a_private_tasks_text_never_shows_as_the_shared_ones(alice, wiki, then):
-    """Typed for an Inbox task and refused once another dialog opened. The shared copy of its id shows and
-    saves its own fields: the text is offered to be copied where its task is deleted, and waits for it while
-    its file can't be read. Moved to a shared list by its user, the task takes the text, its form saying
-    where it is now."""
-    alice.context.grant_permissions(["clipboard-read", "clipboard-write"])
-    mine = new(alice, "First", due_date="2031-01-01")
-    new(alice, "Copy", list="team")
-    new(alice, "Second", list="team")
-    files = {title: next(p for p in wiki.root.rglob("tasks.json") if f'"{title}"' in p.read_text(encoding="utf-8")) for title in ("First", "Copy")}
-    if then != "moved":
-        other = task(alice, "Copy")
-        files["Copy"].write_text(files["Copy"].read_text(encoding="utf-8").replace(bare(other["id"]), bare(mine["id"])), encoding="utf-8")
+def test_an_answer_after_the_dialog_was_closed_is_a_notice(alice, answer):
+    """Closed with a yes while its save was out: the dialog open by then, of a shared task, is left alone."""
+    new(alice, "First")
+    new(alice, "Second", description="As it was", list="team")
     alice.goto("/tasks?view=open&group=none")
     held = held_writes(alice, "**/api/tasks/*", "PUT")
+    alice.on("dialog", lambda d: d.accept())
     modal = open_edit(alice, "First")
-    title, lists, note = (modal.locator(f"#task-edit-{name}") for name in ("title", "list", "list-note"))
-    save = modal.locator(".task-edit-actions").get_by_role("button", name="Save")
+    title, notes = modal.locator("#task-edit-title"), task_notes(modal)
     title.fill("First, my secret")
-    save.click()
+    modal.locator("[data-date-trigger='task-edit-due']").click()
+    expect(modal.locator(".tasks-datepicker")).to_be_visible()
+    alice.keyboard.press("Control+s")
     wait_until(alice, lambda: held, settled=False)
+    expect(modal.locator(".tasks-datepicker")).to_have_count(0)
+    alice.keyboard.press("Escape")
+    expect(modal).to_be_hidden()
     open_edit(alice, "Second")
-    if then == "deleted":      # the notice comes in a dialog that leaves the page as it closes
-        assert alice.request.delete(f"/api/tasks/{mine['id']}").ok
-        modal.get_by_role("button", name="Cancel").last.click()
-        card(alice, "Second").locator(".task-title").click(button="right")
-        alice.get_by_role("menuitem", name="Move to list…").click()
-        expect(alice.locator(".bulk-list-modal")).to_be_visible()
-    if then == "unreadable":
-        whole = files["First"].read_text(encoding="utf-8")
-        files["First"].write_text("<<<<<<< broken", encoding="utf-8")
-    if then == "moved":
-        held[0].fulfill(status=409, json={"error": "Changed meanwhile"})
-    else:
+    title.fill("Second, renamed")
+    if answer == "saved":
         held[0].continue_()
-    lost = alice.locator(".task-undo-toast", has_text="“First, my secret” wasn’t saved: the task is not there any more, or not yours to change.")
-    waits = alice.get_by_text("“First, my secret” wasn’t saved: what you typed comes back when you open it again.")
-    expect(lost if then == "deleted" else waits).to_be_visible()
+        expect(alice.get_by_text("Saved: “First, my secret”")).to_be_visible()
+    else:
+        answers_with(held[0], answer)
+        expect(alice.get_by_text("“First, my secret” wasn’t saved: Changed meanwhile")).to_be_visible()
     alice.unroute("**/api/tasks/*")
-    if then == "deleted":
-        alice.keyboard.press("Escape")
-        expect(alice.locator(".bulk-list-modal")).to_have_count(0)
-        expect(lost).to_be_visible()
-    else:
-        modal.get_by_role("button", name="Cancel").last.click()
-    back = alice.get_by_text("What you typed in “First, my secret” is back: it wasn’t saved yet.")
-
-    if then == "moved":
-        card(alice, "First").locator(".task-title").click(button="right")
-        alice.get_by_role("menuitem", name="Move to list…").click()
-        alice.locator(".bulk-list-modal .bulk-list-row[data-list=team]").click()
-        say_yes(alice)
-        wait_for(alice, "First", private=False, list="team")
-        open_edit(alice, "First")
-        expect(back).to_contain_text("The task is in team now.")
-        expect(title).to_have_value("First, my secret")
-    else:
-        open_edit(alice, "Copy")
-        expect(title).to_have_value("Copy")
-        expect(modal.locator("#task-edit-due")).to_have_value("")
-        expect(back).to_have_count(0)
-        title.fill("Copy, changed")
-    if then == "unreadable":
-        files["First"].write_text(whole, encoding="utf-8")   # (no task is saved while a file can't be read)
-    expect(lists).to_have_value("team")
-    expect(note).to_be_hidden()
-    save.click()
+    expect(title).to_be_focused()
+    expect(title).to_have_value("Second, renamed")
+    notes.expect_text("As it was")
+    expect(modal.locator(".task-edit-outside")).to_have_text("")
+    modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
     expect(modal).to_be_hidden()
-    if then == "moved":
-        wait_for(alice, "First, my secret", private=False, list="team", due_date="2031-01-01")
-        return
-    wait_for(alice, "Copy, changed", list="team", due_date=None)
-    assert "secret" not in files["Copy"].read_text(encoding="utf-8")
-    if then == "unreadable":      # it waits still, until its task is deleted here
-        alice.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
-        alice.once("dialog", lambda d: d.accept())
-        for item in ("Won't do", "Delete for good…"):
-            card(alice, "First").locator(".task-title").click(button="right")
-            alice.get_by_role("menuitem", name=item).click()
-            if item == "Won't do":
-                expect(card(alice, "First")).to_have_count(0)
-                alice.locator("#task-closed-link").click()
-        expect(lost).to_be_visible()
-        lost.get_by_role("button", name="Close").click()
-    else:
-        lost.get_by_role("button", name="Copy what you typed").click()
-        wait_until(alice, lambda: alice.evaluate("navigator.clipboard.readText()") == "First, my secret")
-    expect(lost).to_have_count(0)
+    wait_for(alice, "Second, renamed", description="As it was", list="team")
+    assert {t["title"] for t in alice.request.get("/api/tasks").json()} == {"Second, renamed", "First, my secret" if answer == "saved" else "First"}
 
 
-@pytest.mark.task_dialog
-def test_a_refused_save_brings_back_keep_after_done(alice):
-    """Keep after done, ticked in a save that is refused once another dialog
-    opened: not in that dialog, ticked again when the task opens again, and
-    saved by its Save. (A test of its own: such a task can't repeat, as the
-    one above does.)"""
-    for title in ("First", "Second"):
-        new(alice, title, list="team")
-    alice.goto("/tasks?view=open&group=none")
-    held = held_writes(alice, "**/api/tasks/*", "PUT")
-    modal = open_edit(alice, "First")
-    keep, save = modal.locator("#task-edit-keep"), modal.locator(".task-edit-actions").get_by_role("button", name="Save")
-    modal.locator("#task-edit-more-keep").click()
-    expect(keep).to_be_checked()
-    save.click()
-    wait_until(alice, lambda: held, settled=False)
-    expect(modal).to_be_hidden()
-
-    open_edit(alice, "Second")
-    expect(keep).to_be_hidden()
-    expect(keep).not_to_be_checked()
-    held[0].fulfill(status=409, json={"error": "Changed meanwhile"})
-    expect(alice.get_by_text("“First” wasn’t saved: what you typed comes back when you open it again.")).to_be_visible()
-    expect(keep).not_to_be_checked()
-    modal.get_by_role("button", name="Cancel").last.click()
-    alice.unroute("**/api/tasks/*")
-    assert not task(alice, "First").get("keep")
-
-    open_edit(alice, "First")
-    expect(keep).to_be_visible()
-    expect(keep).to_be_checked()
-    save.click()
-    expect(modal).to_be_hidden()
-    wait_for(alice, "First", keep=True)
-    assert not task(alice, "Second").get("keep")
-
-
-@pytest.mark.parametrize("then", [None, "Second"])
 @pytest.mark.parametrize("answer", ["refused", "no answer"])
-@pytest.mark.task_dialog
-def test_a_new_tasks_refused_create_brings_back_what_was_typed(alice, answer, then):
-    """A new task's create refused or unanswered: its dialog comes back with
-    what was typed, or, once another dialog opened, the next Add task
-    brings it back; its Save makes the task once, with the id it was sent
-    with."""
-    new(alice, "Second", description="As it was")
+def test_a_new_tasks_refused_create_keeps_what_was_typed(alice, answer):
+    """Its Save makes the task once, with the id it was sent with."""
     alice.goto("/tasks?view=open&group=none")
     held = held_writes(alice, "**/api/tasks", "POST")
     modal = alice.locator("#task-edit-modal")
@@ -1386,24 +1301,9 @@ def test_a_new_tasks_refused_create_brings_back_what_was_typed(alice, answer, th
     notes.set_text("Blue")
     save.click()
     wait_until(alice, lambda: held, settled=False)
-    expect(modal).to_be_hidden()
     sent_id = held[0].request.post_data_json["id"]
-    if then:
-        open_edit(alice, then)
-    if answer == "refused":
-        held[0].fulfill(status=400, json={"error": "No room left"})
-        expect(alice.get_by_text("No room left")).to_be_visible()
-    else:
-        held[0].abort()
-        expect(alice.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
+    expect(modal.locator(".task-edit-outside")).to_have_text(answers_with(held[0], answer))
     alice.unroute("**/api/tasks")
-    if then:
-        expect(alice.get_by_text("“Paint the door #home” wasn’t saved: what you typed comes back when you open it again.")).to_be_visible()
-        expect(title).to_have_value(then)
-        notes.expect_text("As it was")
-        modal.get_by_role("button", name="Cancel").last.click()
-        alice.locator("#task-add-btn").click()
-    expect(modal).to_be_visible()
     expect(title).to_have_value("Paint the door #home")
     notes.expect_text("Blue")
     save.click()
@@ -1411,13 +1311,12 @@ def test_a_new_tasks_refused_create_brings_back_what_was_typed(alice, answer, th
     wait_for(alice, "Paint the door", description="Blue")
     made = [t for t in alice.request.get("/api/tasks").json() if t["title"] == "Paint the door"]
     assert [(bare(t["id"]), t["tags"]) for t in made] == [(sent_id, ["home"])]
-    assert task(alice, "Second")["description"] == "As it was"
 
 
 @pytest.mark.parametrize("which", ["existing", "new"])
 @pytest.mark.task_dialog
 def test_a_save_while_signed_out_says_so_and_keeps_what_was_typed(alice, which):
-    """The session gone, a task's save is refused. The notice says to sign in, the dialog comes back with what
+    """The session gone, a task's save is refused. The dialog says to sign in and keeps what
     was typed; signed in again, Save writes it."""
     new(alice, "First", description="As it was")
     alice.goto("/tasks?view=open&group=none")
@@ -1443,34 +1342,6 @@ def test_a_save_while_signed_out_says_so_and_keeps_what_was_typed(alice, which):
     wait_for(alice, "First" if which == "existing" else "Paint the door", description="Typed")
 
 
-def test_two_new_tasks_refused_after_another_dialog_opened_both_come_back(alice):
-    """Two new tasks' creates unanswered while another dialog is open: each
-    is kept, and the next two presses of New task bring them back, oldest first."""
-    alice.goto("/tasks?view=open&group=none")
-    held = held_writes(alice, "**/api/tasks", "POST")
-    modal = alice.locator("#task-edit-modal")
-    title = modal.locator("#task-edit-title")
-    save = modal.locator(".task-edit-actions").get_by_role("button", name="Save")
-    for t in ("Task A", "Task B"):
-        alice.locator("#task-add-btn").click()
-        title.fill(t)
-        save.click()
-        expect(modal).to_be_hidden()
-    wait_until(alice, lambda: len(held) == 2, settled=False)
-    alice.locator("#task-add-btn").click()
-    for route in held:
-        route.abort()
-    for t in ("Task A", "Task B"):
-        expect(alice.get_by_text(f"“{t}” wasn’t saved: what you typed comes back when you open it again.")).to_be_visible()
-    alice.unroute("**/api/tasks")
-    modal.get_by_role("button", name="Cancel").last.click()
-    for t in ("Task A", "Task B", ""):
-        alice.locator("#task-add-btn").click()
-        expect(title).to_have_value(t)
-        modal.get_by_role("button", name="Cancel").last.click()
-        expect(modal).to_be_hidden()
-
-
 def made_but_unanswered(page):
     """POST /api/tasks: the first reaches the server, which makes the task,
     and its answer is lost; the rest go on as ever."""
@@ -1486,9 +1357,11 @@ def made_but_unanswered(page):
     return sent
 
 
-def test_a_create_made_but_unanswered_is_found_on_the_next_save(alice):
+@pytest.mark.parametrize("typed_on", [False, True])
+def test_a_create_made_but_unanswered_is_found_on_the_next_save(alice, typed_on):
     """A new task the server made but whose answer was lost: Save again
-    finds it, says so, shows it in the list, and makes no second one."""
+    finds it, says so, shows it in the list, and makes no second one. What was
+    typed on meanwhile is saved to it."""
     alice.goto("/tasks?view=open&group=none")
     sent = made_but_unanswered(alice)
     modal = alice.locator("#task-edit-modal")
@@ -1498,11 +1371,14 @@ def test_a_create_made_but_unanswered_is_found_on_the_next_save(alice):
     save.click()
     expect(alice.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
     expect(modal).to_be_visible()
+    if typed_on:
+        task_notes(modal).set_text("Blue")
     save.click()
     expect(alice.get_by_text("“Paint the door” was made when Zonewiki didn’t answer.")).to_be_visible()
     expect(modal).to_be_hidden()
     expect(card(alice, "Paint the door")).to_be_visible()
-    assert [bare(t["id"]) for t in alice.request.get("/api/tasks").json() if t["title"] == "Paint the door"] == [sent[0]["id"]]
+    assert [(bare(t["id"]), t["description"]) for t in alice.request.get("/api/tasks").json() if t["title"] == "Paint the door"] == [
+        (sent[0]["id"], "Blue" if typed_on else "")]
 
 
 @pytest.mark.parametrize("which", ["existing", "new"])

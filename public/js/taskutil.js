@@ -120,10 +120,10 @@ export function signedOut(res) {
 // nor a proxy's own 404.
 export const saysGone = (res, said) => res.status === 404 && said === 'Not Found';
 
-// Why the server refused, as a notice, and answered; fallback where it doesn't say.
-export async function noticeFromResponse(res, fallback) {
+// Why the server refused, as a notice (or by tell), and answered; fallback where it doesn't say.
+export async function noticeFromResponse(res, fallback, tell = showNotice) {
   const said = await whyNot(res, fallback);
-  showNotice(said);
+  tell(said);
   return said;
 }
 

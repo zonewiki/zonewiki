@@ -6,7 +6,7 @@
 // until Save or Discard: whatever becomes of the selection meanwhile, the
 // form goes to no other task (the door, openIn in js/taskedit.js). A new
 // task, and one no row shows, has the dialog, which has the form until it
-// closes and its save is answered.
+// closes.
 import { html, putHtml } from './html.js';
 import { loadPeople, plainTitle } from './taskutil.js';
 import { covered } from './util.js';
@@ -54,8 +54,7 @@ const panelHost = {
   },
   keeps: true,
   seesLater: true,
-  // It stays as it is: syncPanel says how far the save is.
-  sent() {}, saved() {}, refused() {},
+  saving: () => syncPanel(),   // it says how far the save is
 };
 app.bindKeys(panel);
 // A click on its text is in it as well: the keys after it aren't the list's.
@@ -90,7 +89,7 @@ function syncPanel() {
   app.drawOutside();
   panel.toggleAttribute('data-unsaved', app.unsaved());
   panel.classList.toggle('task-panel-nofoot', reads || !!task?.closed_at);   // no Won't do either
-  stateEl.textContent = !state ? '' : `${STATE_WORDS[state]}${next ? `, then ${next.id ? titleOf(next.id) : 'a new task'}` : ''}…`;
+  if (!app.dialogOpen()) stateEl.textContent = !state ? '' : `${STATE_WORDS[state]}${next ? `, then ${next.id ? titleOf(next.id) : 'a new task'}` : ''}…`;
   // A request is out: what it saves can't be taken back from here.
   app.cancelBtn.disabled = state === 'out';
   menuBtn.disabled = !st.tasks.some(t => t.id === task?.id);   // it left the list: no row, no menu
@@ -226,7 +225,7 @@ new ResizeObserver(() => {
 // What isn't saved keeps the panel on its task.
 function follow() {
   if (!room || st.pressed || st.draggedId || st.touchDrag) return;
-  if (app.dialogHasForm()) return say(app.dialogOpen() ? IN_DIALOG : 'Saving…');
+  if (app.dialogOpen()) return say(IN_DIALOG);
   if (on && app.mergeOpening()) seeSoon();
   const n = st.selectedIds.size, shown = on && app.opening().task.id;
   const task = n === 1 && !st.selectMode && st.tasks.find(t => st.selectedIds.has(t.id));
@@ -246,7 +245,7 @@ panel.addEventListener('focusout', () => setTimeout(follow));
 // can't be (no panel, no row of it, several being selected, the dialog having
 // the form): it opens in the dialog.
 function showInPanel(id) {
-  if (!displayed() || app.dialogHasForm()) return false;
+  if (!displayed() || app.dialogOpen()) return false;
   room = true;
   const row = !st.selectMode && app.listEl.querySelector(`.task-item[data-id="${CSS.escape(id)}"]`);
   if (row && (st.selectedIds.size !== 1 || !st.selectedIds.has(id))) app.setSelected(id);

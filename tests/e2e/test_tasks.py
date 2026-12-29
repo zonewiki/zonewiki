@@ -4731,7 +4731,7 @@ def test_a_private_and_a_shared_list_of_one_name(page, wiki, monkeypatch):
     modal.locator("[id^=task-edit-title]").fill("Call the bank")
     modal.locator("button[type=submit]").click()
     expect(modal).to_be_hidden()
-    wait_for_field(page, "Call the bank", "private", False)   # the dialog closes before its request is through
+    wait_for_field(page, "Call the bank", "private", False)
     assert task_by_title(page, "Call the bank")["list"] == "task"
     # Her own list of that name: private.
     page.goto("/tasks?list=private/task&view=open&group=none")

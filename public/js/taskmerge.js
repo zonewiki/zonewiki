@@ -4,8 +4,8 @@
 // and the panel's foot shows the other value with Take it and Keep mine, which
 // Save waits for (TasksCore.mergeOpened decides which; Two people on one task
 // in docs/spec/tasks.md). What it knows of a change is on the opening
-// (js/taskedit.js: outside, gone, left, sent). The dialog merges nothing: the
-// list waits while it is open.
+// (js/taskedit.js: outside, gone, left, sent). The dialog merges nothing but what
+// its own save without an answer had sent: the list waits while it is open.
 import TasksCore from '../tasks-core.js';
 import { html, putHtml } from './html.js';
 import { formatDate, showNotice } from './taskutil.js';
@@ -41,9 +41,6 @@ const FIELDS = [
   ['keep', 'The repeat was', repeatWords],
 ];
 const keysOf = field => field === 'keep' ? REPEAT : [field];
-// What was typed in a form that began from base, as text to be copied.
-const typedWords = (typed, base) => FIELDS.filter(([field]) => keysOf(field).some(k => k in typed && !TasksCore.sameField(k, typed[k], base[k])))
-  .map(([field, what, value]) => (['title', 'description'].includes(field) ? '' : `${upper(what.split(' ').slice(1, -1).join(' '))}: `) + value(typed)).join('\n');
 
 // Nothing is put in while an input method is composing in the form: after it.
 let composing = false;
@@ -56,6 +53,7 @@ app.form.addEventListener('compositionend', () => { composing = false; setTimeou
 // values there are this form's own (as the server keeps them).
 function mergeOpening(answer = null, sent = []) {
   const mine = app.opening();
+  if (mine?.sent && !mine.host.keeps) lookedFor(mine);
   if (!mine?.host.keeps || !mine.data) return false;
   if (composing) {
     if (answer) mine.answer = [answer, sent];
@@ -99,6 +97,15 @@ function mergeOpening(answer = null, sent = []) {
   return changed;
 }
 
+// In the dialog, only what a save without an answer had sent: arrived, it is no
+// change any more, and the next save goes from what the task has now.
+function lookedFor(mine) {
+  const task = st.tasks.find(t => t.id === mine.task.id), typed = app.readFields();
+  if (mine.saving || !task) return;
+  const { write, move } = TasksCore.mergeOpened(mine.data, mine.seen, typed, TasksCore.formOf(task), mine.sent);
+  settle(mine, typed, write, move);
+}
+
 // write goes into the form, and what it is held against (base) is then what it
 // reads: a field may read a little otherwise than it was put. move: only what
 // the form is held against. Either way the task's value was seen.
@@ -115,14 +122,15 @@ function settle(mine, typed, write, move, moved = false) {
   mine.sent = left.length ? Object.fromEntries(left) : null;
 }
 
-// The foot's lines, before Save. Drawn only where they changed: a button keeps
+// The foot's lines, before Save: why it wasn't taken, and in the panel what
+// changed outside. Drawn only where they changed: a button keeps
 // the focus, and a screen reader says them once.
 let drawnLines = '';
 function drawOutside() {
-  const mine = app.unsaved() ? app.opening() : null;
+  const at = app.opening(), mine = app.unsaved() ? at : null, why = !at?.host.keeps || mine ? at?.why : '';
   const words = !mine ? '' : mine.reads ? READS : GONE[mine.gone] || '';
   const fields = mine ? FIELDS.filter(([field]) => field in mine.outside) : [];
-  const lines = !words && !fields.length ? html`` : html`<div class="task-outside-box">${words && html`<p class="task-outside-words">${words}</p>`}${fields.map(([field, what, value]) => html`
+  const lines = !why && !words && !fields.length ? html`` : html`<div class="task-outside-box">${why && html`<p class="task-outside-words">${why}</p>`}${words && html`<p class="task-outside-words">${words}</p>`}${fields.map(([field, what, value]) => html`
     <div class="task-outside" role="group" aria-label="${what} changed outside this panel">
       <p>${what} changed outside this panel.</p>
       <div class="task-outside-text" tabindex="0">${value(mine.outside)}</div>
@@ -167,5 +175,5 @@ function outsideStops() {
   return true;
 }
 
-return { mergeOpening, settle, typedWords, drawOutside, outsideStops };
+return { mergeOpening, drawOutside, outsideStops };
 }

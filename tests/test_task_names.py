@@ -31,9 +31,9 @@ const bodies = [];
 const writes = f => { reply = (path, opts) => { const body = opts.body ? JSON.parse(opts.body) : null; bodies.push([decodeURIComponent(path.replace('/api/tasks/', '')), body]);
   return f(body, path); }; };
 const panel = keeps => ({ el: { append: nothing }, keeps, show() { on = true; }, hide() { on = false; }, shown: () => on, setReads: nothing,
-  mayFocus: () => false, sent() { if (!keeps) on = false; }, saved: nothing, refused() { on = true; } });
+  mayFocus: () => false, saving: nothing });
 Object.assign(app, { dialogHost: panel(false), addBtn: element(), wontDoBtn: element(), form: element(), openEdit: null,
-  readFields: () => ({ ...fields }), takeFields: data => { Object.assign(fields, data); }, fillTyped: typed => { fields = { ...typed }; },
+  readFields: () => ({ ...fields }), takeFields: data => { Object.assign(fields, data); },
   fillFields: t => { fields = { title: t?.title, description: '', tags: [], keep: false, rec_type: null, rec_interval: 1, rec_from: 'due', due_date: t?.due_date || null, importance: 'normal', list: t?.list || '' }; },
   writesTask: () => true, checkAssignee: () => true, isPrivateList: () => false, batch: () => null, mergeComment: () => ({}), saveComment: async () => true,
   uploadsDone: async () => {}, notesUploading: () => false, commentUploading: () => false, commentTyped: () => false, movedOn: () => false,
@@ -42,7 +42,7 @@ Object.assign(app, { dialogHost: panel(false), addBtn: element(), wontDoBtn: ele
 for (const name of ['startTitle', 'renderHistory', 'renderFollow', 'startComments', 'renderComments', 'setCommentReads', 'redrawNotes', 'setNotesPreview', 'setReads',
   'fitNotes', 'syncPanel', 'holdKeys', 'follow', 'relist', 'showNotes', 'takeShorthand', 'discussing', 'updateSelectionClasses', 'syncSelBar']) app[name] = nothing;
 delete app.lastOpening; delete app.renameForm;
-Object.assign(app, initTaskEdit(app), initTaskMerge(app));
+Object.assign(app, initTaskEdit(app), initTaskMerge(app), { drawOutside: nothing });
 const open = (id, keeps = true) => { app.openIn(panel(keeps), id); fields.title = 'typed'; };
 const save = async () => { app.form.on.submit({ preventDefault: nothing }); await settle(); };
 globalThis.CSS = { escape: id => id };
@@ -94,9 +94,9 @@ def test_a_form_whose_task_went_elsewhere_keeps_its_text(tmp_path, now):
         await app.refresh(); app.mergeOpening();
         out = [app.opening().task.id, app.opening().gone];
         {REFUSED}
-        await save(); out.push(said.join(), fields.title, bodies.map(([id]) => id), app.unsaved());""")
+        await save(); out.push(app.opening().why, fields.title, bodies.map(([id]) => id), app.unsaved());""")
     assert (form, gone, typed, unsaved) == ("a@ops", "gone", "typed", True)
-    assert saved == ["a@ops"] and "Not Found" in words
+    assert saved == ["a@ops"] and words == "Not saved: the task is not there any more, or not yours to change. Copy what you typed."
 
 
 # One's own move, by a write of one task and of several (a key, a drop, the
@@ -213,79 +213,7 @@ def test_a_move_of_two_copies_is_followed_only_where_it_can_be_told(tmp_path):
         out.push(nameSince([task('a@ops')], 'a@ops'));""") == ["a@home", "a@dev", "b@ops", "b@ops", "c@ops", "c@dev", "a@ops"]
 
 
-@pytest.mark.parametrize("late,status", [(False, 400), (False, 404), (True, 400)], ids=["moved meanwhile", "gone under the old name alone", "moved later"])
-def test_a_draft_comes_back_under_the_new_name(tmp_path, late, status):
-    """Refused after another task's form opened, its task moved here by then or later. Only what was
-    typed comes back, held against what it began from: the list, though another was chosen, and the
-    date are those the task has now, and the notice names the list."""
-    kept, other, form, said, base = run(tmp_path, f"""
-        const {{ noteMoves }} = await js('tasknames.js');
-        const now = {{ ...task('a@dev'), title: 'A since', list: 'dev/todo', due_date: '2031-02-02' }};
-        lists('a@ops', 'b@ops', 'c@ops'); app.st.tasks[0].due_date = '2031-01-01'; open('a@ops', false); fields.list = 'ops/other'; fields.importance = 'high';
-        let answer; writes(() => new Promise(r => {{ answer = r; }}));
-        globalThis.fetch = async (path, opts = {{}}) => opts.method ? reply(path, opts) : read(path);
-        await save(); app.openIn(panel(false), 'b@ops');
-        if (!{json.dumps(late)}) {{ noteMoves(['a@ops'], [now]); lists('b@ops', 'c@ops'); app.st.tasks.push(now); }}
-        answer(new Response('Not Found', {{ status: {status}, headers: {{ 'Content-Type': 'text/plain' }} }})); await settle();
-        if ({json.dumps(late)}) {{ writes(() => Response.json(now)); await app.updateTask('a@ops', {{ list: 'dev/todo' }}); }}
-        out = [told()]; app.openIn(panel(false), 'c@ops'); out.push(fields.title);
-        app.openIn(panel(false), 'a@dev'); out.push([fields.title, fields.list, fields.due_date, fields.importance], told());
-        bodies.length = 0; writes(() => Response.json(now)); await save(); out.push(bodies);""")
-    assert kept == ["“typed” wasn’t saved: what you typed comes back when you open it again."]
-    assert (other, form) == ("A", ["typed", "dev/todo", "2031-02-02", "high"])
-    assert said == ["What you typed in “typed” is back: it wasn’t saved yet. The task is in dev/todo now."]
-    assert base == [["a@dev", {"title": "typed", "importance": "high", "was": {"title": "A"}}]]
-
-
-def test_a_save_drops_what_was_kept_of_its_form_alone(tmp_path):
-    """Not another form kept for the task, nor a comment, nor what is kept for the other copy."""
-    assert run(tmp_path, """
-        lists('a@ops', 'a@dev'); open('a@dev', false); out = []; app.takeComment = ({ comment }) => out.push(comment);
-        for (const [id, title] of [['a@ops', '1'], ['a@ops', '2'], ['a@dev', '3']]) app.keepText({ key: id, list: '', typed: { title }, base: { title: 'A' }, seen: { title: 'A' }, sent: null });
-        for (const comment of ['one', 'two']) app.keepText({ key: 'a@ops', title: 'A', list: '', comment });
-        for (const id of ['a@ops', 'a@ops', 'a@ops', 'a@dev', 'a@dev']) { writes(() => Response.json(task(id))); app.openIn(panel(false), id); out.push(fields.title); await save(); }""") == [
-            "one", "1", "two", "2", "A", "3", "A"]
-
-
-@pytest.mark.parametrize("answer", ["{ status: 400 }", "{ status: 503 }", "{ status: 404, headers: { 'Content-Type': 'text/html' } }",
-                                    "{ status: 404, headers: { 'Content-Type': 'text/plain' } }"],
-                         ids=["refused", "unreadable file", "a proxy's page", "a proxy's words"])
-def test_a_draft_isnt_shown_in_the_other_copy(tmp_path, answer):
-    """Though the lists don't have its own any more: it waits for that one, and nothing is asked of the server."""
-    said, other, own = run(tmp_path, """
-        lists('a@dev', 'a@ops'); open('a@ops', false); let answer; writes(() => new Promise(r => { answer = r; }));
-        await save(); app.openIn(panel(false), 'a@dev'); answer(new Response('No', """ + answer + """)); await settle(); out = [told()];
-        answers('a@dev'); await app.refresh(); let reads = 0; const before = read; read = path => { reads++; return before(path); };
-        app.openIn(panel(false), 'a@dev'); await settle(); out.push([fields.title, told(), reads]); writes(() => Response.json(task('a@dev'))); await save();
-        lists('a@dev', 'a@ops'); app.openIn(panel(false), 'a@ops'); out.push([fields.title, told().length]);""")
-    assert said == ["“typed” wasn’t saved: what you typed comes back when you open it again."]
-    assert (other, own) == (["A", [], 0], ["typed", 1])
-
-
 GONE = " wasn’t saved: the task is not there any more, or not yours to change."
-
-
-@pytest.mark.parametrize("how", ["the answer", "a later answer", "only read"])
-def test_a_draft_whose_task_is_gone_is_offered_to_be_copied(tmp_path, how):
-    """What was typed alone, as text; copied, or the notice closed, it is forgotten."""
-    said, copied, asked, closed = run(tmp_path, f"const how = {json.dumps(how)};" + """
-        const once = async () => {
-          lists('a@ops', 'b@ops'); app.writesTask = () => true; open('a@ops', false); fields.importance = 'high'; let answer; writes(() => new Promise(r => { answer = r; }));
-          await save(); app.openIn(panel(false), 'b@ops');
-          answer(how === 'the answer' ? new Response('Not Found', { status: 404, headers: { 'Content-Type': 'text/plain' } }) : new Response('No', { status: 503 })); await settle();
-          """ + REFUSED + """
-          if (how === 'a later answer') await app.updateTask('a@ops', { importance: 'low' });
-          if (how === 'only read') { app.writesTask = () => false; app.openIn(panel(true), 'a@ops'); }
-          return [told().at(-1), leaves()]; };
-        out = [await once()]; await press('Copy what you typed'); out.push(copied, leaves()); await once(); await press('Close'); out.push([copied.length, leaves()]);""")
-    assert said == ["“typed”" + GONE, True]
-    assert (copied, asked, closed) == (["typed\nImportance: High"], False, [1, False])
-
-
-def test_a_draft_refused_in_a_panel_only_read_by_now_is_said(tmp_path):
-    assert run(tmp_path, """
-        lists('a@ops'); app.writesTask = () => false; app.openIn(panel(true), 'a@ops');
-        app.keepText({ key: 'a@ops', list: '', typed: { title: 'typed' }, base: { title: 'A' }, seen: { title: 'A' }, sent: null }); out = told();""") == ["“typed”" + GONE]
 
 
 def test_an_undo_doesnt_offer_back_what_a_move_shared(tmp_path):
@@ -384,11 +312,12 @@ END = """
 
 
 @pytest.mark.parametrize("when", ["before it is sent", "while it is out"])
-@pytest.mark.parametrize("how", ["refused", "no answer"])
+@pytest.mark.parametrize("how", ["refused", "no answer", "an unreadable file", "a proxy's 404"])
 def test_a_comment_not_taken_once_its_dialog_closed_is_kept(tmp_path, when, how):
     """Said, asked about on leaving, and back in the form of its own task alone, whose list is named
     where it was moved here since."""
-    refusal = "writes(refuse);" if how == "refused" else "writes(unanswered);"
+    refusal = {"refused": "writes(refuse);", "no answer": "writes(unanswered);", "an unreadable file": "writes(() => new Response('No', { status: 503 }));",
+               "a proxy's 404": "writes(() => new Response('404 page not found', { status: 404, headers: { 'Content-Type': 'text/plain' } }));"}[how]
     said, asked, own, elsewhere, moved = page_user_run(tmp_path, LEAVES + COMMENTS + f"""
         lists('a@ops', 'a@home'); answers('a@ops', 'a@home'); {refusal} {END}
         const early = {json.dumps(when == "before it is sent")};
@@ -417,6 +346,13 @@ def test_a_comment_whose_task_is_gone_is_offered_to_be_copied(tmp_path, edits, e
             ["Your comment on “A”" + GONE], True, ["mine"], False]
 
 
+def test_a_comment_kept_for_a_task_only_read_by_now_is_offered_to_be_copied(tmp_path):
+    assert page_user_run(tmp_path, LEAVES + COMMENTS + """
+        lists('a@ops'); app.openIn(panel(true), 'a@ops'); app.writesTask = () => false;
+        app.keepText({ key: 'a@ops', title: 'A', list: '', comment: 'mine' }); out = [told(), leaves()];
+        await press('Close'); out.push(leaves());""", COMMENT_STUBS) == [["Your comment on “A”" + GONE], True, False]
+
+
 @pytest.mark.parametrize("arrived", [True, False])
 def test_a_comment_that_arrived_without_its_answer_isnt_offered_again(tmp_path, arrived):
     """Told from one that said the same before."""
@@ -439,15 +375,6 @@ def test_an_edit_whose_comment_alone_is_gone_is_added_anew(tmp_path):
         const methods = []; app.st.tasks = [was]; answers('a@ops'); """ + REFUSED.replace("Not Found", COMMENT_GONE) + """ const refuses = reply;
         reply = (path, opts) => { methods.push(opts.method); return opts.method === 'POST' ? Response.json(task('a@ops')) : refuses(path, opts); };
         """ + END + """ said.length = 0; await end('a@ops', false, 'c1'); out = [methods, said.filter(s => /saved|changed/.test(s)), leaves()];""", COMMENT_STUBS) == [["PUT", "POST"], [], False]
-
-
-def test_a_form_that_arrived_without_its_answer_isnt_said_to_be_back(tmp_path):
-    """Nor is its move to another list of the space taken back."""
-    assert run(tmp_path, """
-        lists('a@ops', 'b@ops'); open('a@ops', false); fields.list = 'ops/b'; writes(unanswered); let go; const send = reply;
-        globalThis.fetch = async (path, opts = {}) => { if (!opts.method) return read(path); await new Promise(r => { go = r; }); return send(path, opts); };
-        await save(); app.openIn(panel(false), 'b@ops'); go(); await settle(); out = [told().length];
-        Object.assign(app.st.tasks[0], { title: 'typed', list: 'ops/b' }); app.openIn(panel(false), 'a@ops'); out.push(fields.title, fields.list, told());""") == [1, "typed", "ops/b", []]
 
 
 def test_an_edit_kept_goes_on_from_its_comment(tmp_path):

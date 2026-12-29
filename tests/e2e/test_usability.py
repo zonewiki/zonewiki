@@ -638,7 +638,6 @@ def test_bulk_remove_suggests_only_tags_of_selected_tasks(page, wiki):
     expect(page.locator(".wikilink-ac-item")).to_have_text(["#wood"])
     inp.press("Enter")                           # completes and applies
     expect(inp).to_have_count(0)
-    # The dialog closes before the request finishes: wait for the card.
     expect(card.locator(".task-tag")).to_have_count(0)
     t = next(t for t in page.request.get("/api/tasks").json() if t["title"] == "D")
     assert t["tags"] == []

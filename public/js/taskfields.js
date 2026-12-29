@@ -260,14 +260,6 @@ function fillFields(task, opts) {
   app.syncDates('open');
   if (!task) app.titleChanged();   // a title the dialog opens with (the editor's Make task)
 }
-// What a refused save had typed (readFields), over what fillFields filled in.
-function fillTyped(typed) {
-  putFields(typed);
-  app.notesSurface.setText(typed.description);
-  putPlace(typed);
-  app.titleChanged();
-  app.syncQuickPreview();
-}
 // Fields of the task changed from outside (js/taskmerge.js), into the form as
 // it is: every other field stays as typed, and so do the focus and the caret.
 function takeFields(data) {
@@ -312,5 +304,5 @@ function setReads(reads) {
 const focusFields = () => (app.batch() ? editTagsInput : app.titleInput).focus();
 const hideSuggestions = () => { editTagAc?.hide(); assigneeAc?.hide(); };
 
-return { fillFields, fillTyped, takeFields, readFields, checkAssignee, setReads, focusFields, hideSuggestions, assigneeNow, namedNow, assignableHere, rankAssignable, setAssignee, titleAssigns, syncAssigneeField };
+return { fillFields, takeFields, readFields, checkAssignee, setReads, focusFields, hideSuggestions, assigneeNow, namedNow, assignableHere, rankAssignable, setAssignee, titleAssigns, syncAssigneeField };
 }

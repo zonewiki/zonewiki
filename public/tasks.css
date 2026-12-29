@@ -1522,10 +1522,11 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
 .task-panel:focus { outline: none; }
 .task-panel .task-reads .tag-chip { padding-right: .4rem; }
 .task-edit-state { align-self: center; font-size: var(--text-s); color: var(--muted); }
-/* What changed outside it, above Save in its foot (js/taskmerge.js). Empty it
+/* Why a save wasn't taken and what changed outside the panel, above Save in the
+   form's foot (js/taskmerge.js). Empty it
    takes no room but is rendered: a screen reader hears only what comes into a
    live region it knew before. */
-.task-panel .task-edit-actions { flex-wrap: wrap; }
+.task-panel .task-edit-actions, .task-edit-actions:has(.task-outside-box) { flex-wrap: wrap; }
 .task-edit-outside { flex: 0 0 100%; }
 /* What scrolls away under the foot fades out above it, not cut at its line. */
 .task-panel .task-edit-actions::before {
@@ -1541,7 +1542,7 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
 .task-edit-outside p { margin: 0; }
 .task-outside { display: flex; flex-wrap: wrap; gap: .5rem; }
 .task-outside > :not(.btn) { flex: 0 0 100%; box-sizing: border-box; }
-.task-outside-words + .task-outside, .task-outside + .task-outside { margin-top: 1.25rem; }
+.task-outside-words + *, .task-outside + .task-outside { margin-top: 1.25rem; }
 .task-outside-text {
   max-height: 9rem; overflow-y: auto; padding: .4rem .6rem;
   background: var(--surface); color: var(--fg); border-radius: var(--radius-s);

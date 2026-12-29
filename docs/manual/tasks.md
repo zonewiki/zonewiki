@@ -204,8 +204,9 @@ Rarer fields are offered in a line underneath: **+ Repeat**, **+ Days before due
 The description has the editor's formatting bar and **Edit** | **Preview** (`F2`).
 Where it is shown as the finished text, click into it to edit it there.
 **Save** (or `Ctrl+Enter`) saves; if two people edit the same task, only the fields you changed are saved.
-If a save fails, what you typed is still there, so you can try again.
-If you were signed out meanwhile, a notice says so: sign in in another tab, then click **Save** again.
+The dialog closes once the task is saved.
+If a save fails, the form says why and what you typed is still there, so you can try again.
+If you were signed out meanwhile, it says so: sign in in another tab, then click **Save** again.
 If someone else signed in in the same browser meanwhile, nothing you do in the old tab is saved as theirs.
 
 ### Completing
