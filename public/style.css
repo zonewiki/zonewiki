@@ -102,9 +102,9 @@
   --text-xl:            1.5rem;     /* 24px */
   --text-xxl:           1.875rem;   /* 30px */
   --text-body:          16px;       /* the page's own size */
-  /* What is typed into on a phone. Never under 16px, whatever the scale says:
+  /* What one types into. Fields makes it 16px on a phone and under a finger:
      iOS zooms the page on focusing a smaller field. */
-  --text-input:         var(--text-s);   /* what one types into; 16px on a phone (Fields) */
+  --text-input:         var(--text-s);
   /* The phone's bottom bar, the one place under 13px: seven tabs on a 320px
      phone are about 40px wide each. */
   --text-tab:           .7rem;
@@ -1611,7 +1611,8 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 /* One look for what one types into or picks from; a form says only how wide.
    :where weighs nothing, so any class goes before it: a field inside a framed
    box (.chip-input, .pick, .task-prop) has no frame and no height of its own.
-   The find field of a list's menu is the browser's. */
+   The find fields of the lists' and the spaces' menus are the browser's, with
+   the letters of the others. */
 :where(main, dialog, .lists-rail) :where(input:not([type=checkbox], [type=radio], [type=file], .lists-more-filter), select, textarea,
   .pick, .chip-input, .date-trigger, .task-prop, .task-comment-open) {
   min-height: var(--control-h); padding: .4rem .6rem;
@@ -1980,7 +1981,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 .default-space svg rect { fill: currentColor; }
 /* Many spaces: the menu scrolls under its find field. */
 .spaces-menu { max-height: calc(100vh - 5rem); overflow-y: auto; }
-.spaces-menu .spaces-menu-filter { position: sticky; top: 0; margin: .1rem .1rem .3rem; padding: .3rem .5rem; font: inherit; font-size: var(--text-s); }
+.spaces-menu .spaces-menu-filter { position: sticky; top: 0; margin: .1rem .1rem .3rem; padding: .3rem .5rem; font: inherit; font-size: var(--text-input); }
 .spaces-menu .spaces-menu-all { margin-top: .2rem; padding-top: .5rem; border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-s) var(--radius-s); color: var(--muted); }
 /* In All your spaces: a space and the button that pins it, not as wide as the menu, as
    its other buttons are (.page-menu button, tasks.css). */

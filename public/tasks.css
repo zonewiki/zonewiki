@@ -89,7 +89,7 @@
 .lists-more-rule { width: 100%; margin: .3rem 0; border: 0; border-top: 1px solid var(--border); }
 /* Your lists, Other lists. */
 .lists-more-head { margin: .35rem .6rem .1rem; font-size: var(--text-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
-.lists-more-filter { margin: .1rem .1rem .3rem; padding: .3rem .5rem; font: inherit; font-size: var(--text-s); }
+.lists-more-filter { margin: .1rem .1rem .3rem; padding: .3rem .5rem; font: inherit; font-size: var(--text-input); }
 /* A list this browser hasn't shown before (someone else made it): "new"
    beside its name, and a dot on More and More lists until it has been seen. */
 .lists-more-new {
