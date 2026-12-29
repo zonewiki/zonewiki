@@ -1,0 +1,113 @@
+package tasks
+
+import (
+	"slices"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
+)
+
+// mineTitles: the open tasks of who's My tasks, by title.
+func mineTitles(cn *Tasks, who access.Asker) []string {
+	in, titles := cn.MineFilter(who, cn.TaskLists(who)), []string{}
+	for _, task := range cn.TaskFiles.Open(who) {
+		if in(task) {
+			titles = append(titles, task.Title)
+		}
+	}
+	slices.Sort(titles)
+	return titles
+}
+
+// A shared list's unassigned tasks are in the My tasks of who chose that,
+// nobody else's, until they choose otherwise, each a commit of their own;
+// what someone has never is. A private list has no such choice, a word that
+// is none and a list they don't see are refused.
+func TestUnassignedTasksOfAChosenListAreInMyTasks(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	ph, alice, bob := sharedtest.HoldPages(t, cn), access.AsUser("alice"), access.AsUser("bob")
+	mustList(t, ph, cn, "alice", "shop", false)
+	mustList(t, ph, cn, "alice", "work", false)
+	mustList(t, ph, cn, "alice", "diary", true)
+	newTestTask(t, ph, cn, "alice", "Free", false, "list", "shop")
+	newTestTask(t, ph, cn, "alice", "Bob's", false, "list", "shop", "assignee", "bob")
+	newTestTask(t, ph, cn, "alice", "Free work", false, "list", "work")
+	for _, step := range []struct {
+		show, says string
+		mine       []string
+	}{
+		{"1", commitwords.ListUnassignedShown.Words("shop"), []string{"Free"}},
+		{"0", commitwords.ListUnassignedHidden.Words("shop"), []string{}},
+	} {
+		if err := cn.SetMineUnassignedOp(alice, "shop", step.show); err != nil {
+			t.Fatal(err)
+		}
+		if got := mineTitles(cn, alice); !slices.Equal(got, step.mine) {
+			t.Errorf("show %s: alice's My tasks %q, want %q", step.show, got, step.mine)
+		}
+		if got := mineTitles(cn, bob); !slices.Equal(got, []string{"Bob's"}) {
+			t.Errorf("show %s: bob's My tasks %q", step.show, got)
+		}
+		if got := storeSubjectsOf(t, cn, "~/alice/home")[0]; got != "alice "+step.says {
+			t.Errorf("show %s: the commit %q, want %q", step.show, got, step.says)
+		}
+	}
+	for _, c := range []struct{ who, list, show, says string }{
+		{"alice", "private/diary", "1", msgListUnassignedPrivate.With("diary").String()},
+		{"alice", "shop", "maybe", string(msgListUnassignedInvalid)},
+		{"bob", "private/diary", "1", shared.MsgNoList.With("private/diary").String()},
+	} {
+		if err := cn.SetMineUnassignedOp(access.AsUser(c.who), c.list, c.show); err == nil || err.Error() != c.says {
+			t.Errorf("%s, %s, show %s: %v, want %q", c.who, c.list, c.show, err, c.says)
+		}
+	}
+	if err := cn.SetMineUnassignedOp(alice, "shop", "maybe"); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
+		t.Errorf("show maybe: %v", err)
+	}
+}
+
+// The choice shows only what its user sees: a list of a space they were
+// taken off, or that is archived or closed, gives no task and is marked
+// nowhere, and does again once the space is back as it was; a connection
+// not given the space, or its user's private place, gets no more than
+// without the choice.
+func TestAChosenListTheUserNoLongerSeesGivesNoTask(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	const members = "members = alice:writes, carol:owns\n"
+	accesstest.WriteSpace(t, cn.Access, "dev", members)
+	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
+	if _, err := cn.CreateListOp(ph, alice, "todo", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	newTestTask(t, ph, cn, "alice", "Free", false, "list", "dev/todo")
+	if err := cn.SetMineUnassignedOp(alice, "dev/todo", "1"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		what, space string
+		who         access.Asker
+		shows       bool
+	}{
+		{"a member", members, alice, true},
+		{"one who reads the space", "members = alice:reads, carol:owns\n", alice, true},
+		{"taken off", "members = carol:owns\n", alice, false},
+		{"archived", members + "archived = yes\n", alice, false},
+		{"closed", members + "ended = yes\n", alice, false},
+		{"a connection without the private place", members, access.Asker{Name: "alice", NoPrivate: true}, false},
+		{"a member again", members, alice, true},
+	} {
+		accesstest.WriteSpace(t, cn.Access, "dev", c.space)
+		if got := slices.Contains(mineTitles(cn, c.who), "Free"); got != c.shows {
+			t.Errorf("%s: in My tasks %v, want %v", c.what, got, c.shows)
+		}
+		if got := cn.TaskLists(c.who)["dev/todo"].MineUnassigned; got != c.shows {
+			t.Errorf("%s: the list marked %v, want %v", c.what, got, c.shows)
+		}
+	}
+}

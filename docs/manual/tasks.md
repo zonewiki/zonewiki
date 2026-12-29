@@ -335,6 +335,9 @@ It can't be renamed, deleted or shared.
 It comes with the first task list: until there is one, the link opens **All tasks**.
 It holds what is yours to do: the tasks in your own lists (your Inbox, your private lists) and the shared tasks assigned to you.
 An unassigned task in a shared list belongs to that list's backlog, not to everyone's My tasks; the list's heading shows "N unassigned", a link to all of them.
+To have them in your My tasks all the same, choose **Show unassigned in My tasks** in the list's ⋯ menu.
+It is for you alone, list by list: you then see what no one has taken yet, and a task leaves your My tasks when someone else takes it.
+**Hide unassigned from My tasks**, in the same place, takes them out again.
 A viewer, who is given no tasks, has no My tasks: their Tasks link opens **All tasks**.
 What you rank in My tasks is your own order, **My order** in the **Order** menu, and changes nothing in the lists.
 A task that is new to you (one just given to you, one you just made) is on top there until you drag it into place.

@@ -39,6 +39,7 @@ type tasksEmbedView struct {
 	List          string           // the list it shows, by its address (a ref); "" none
 	ListHome      string           // the space a plain list name is read in (ListSpace; data-list-home): an embed's page's, "" where there is no page
 	Out           string           // My tasks: the lists left out of it, their refs, "|" between
+	Unassigned    string           // My tasks: the lists whose unassigned tasks are in it, as Out
 	Mine          string           // My tasks (list=mine, to who has it: HasMine): "1"; assignment counts there
 	Updates       bool             // Updates (/updates): the tasks with news for the user, in no tab and no order
 	Group         string           // none, day, person, list (tasksGroups) or "": the embed doesn't say
@@ -243,11 +244,14 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, shown appView, data string) st
 		// Updates: news, in no tab; nothing to set, export or import.
 		v.Updates, v.Menu, v.Settings = true, false, nil
 	case viewMine:
-		// My tasks: the browser needs the lists left out of it
-		// (TasksCore.inMine, as mineFilter). Who has My tasks (HasMine: no
+		// My tasks: the browser needs the lists left out of it and those
+		// whose unassigned tasks are in it (TasksCore.inMine, as mineFilter). Who has My tasks (HasMine: no
 		// viewer) is one a task can be assigned to, so assignment counts.
-		refs := slices.DeleteFunc(tasksyntax.SortedKeys(lists), func(ref string) bool { return !lists[ref].LeftOut() })
-		v.Out, v.Mine = strings.Join(refs, "|"), "1"
+		refsOf := func(has func(wiki.ListInfo) bool) string {
+			return strings.Join(slices.DeleteFunc(tasksyntax.SortedKeys(lists), func(ref string) bool { return !has(lists[ref]) }), "|")
+		}
+		v.Mine, v.Out = "1", refsOf(wiki.ListInfo.LeftOut)
+		v.Unassigned = refsOf(func(l wiki.ListInfo) bool { return l.MineUnassigned })
 	case viewList:
 		v.List = shown.list.Ref
 	case viewInbox:
@@ -1014,13 +1018,13 @@ var mineScopeParams = wiki.TasksParams{}.With("list", tasksyntax.MineRef)
 // ("#name").
 type listLink struct{ Href, Label string }
 
-// leftOutLinks: the lists left out of the user's My tasks (LeftOut), as far
-// as that counts for them: their own (private ones), A–Z.
-func (sv *Server) leftOutLinks(rq *shared.Req) []listLink {
+// listLinks: the lists the user sees that has says, A–Z: what the line
+// under My tasks' heading names.
+func (sv *Server) listLinks(rq *shared.Req, has func(wiki.ListInfo) bool) []listLink {
 	var links []listLink
 	lists := sv.wk.Tasks.TaskListsFor(rq)
 	for _, ref := range tasksyntax.SortedKeys(lists) {
-		if l := lists[ref]; l.LeftOut() && l.Private() {
+		if l := lists[ref]; has(l) {
 			links = append(links, listLink{tasksyntax.ListHref(l.Ref), sv.listLabel(rq.Who(), l)})
 		}
 	}

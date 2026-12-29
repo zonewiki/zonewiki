@@ -201,6 +201,7 @@ func TestEachWriteNamingAListThatCantBeReadOnSQLiteToo(t *testing.T) {
 	}
 	doors := map[string]func(user, list string) string{
 		"pin":         form("/tasks/pin-list", url.Values{"pin": {"1"}}),
+		"unassigned":  form("/tasks/mine-unassigned", url.Values{"show": {"1"}}),
 		"follow":      form("/tasks/follow-list", url.Values{"follow": {"1"}}),
 		"new task":    post("/api/tasks", `{"title": "New", "list": "LIST"}`),
 		"batch":       post("/api/tasks/batch-update", `{"tasks": [{"id": "ONE", "title": "Changed"}, {"id": "TWO", "list": "LIST"}]}`),

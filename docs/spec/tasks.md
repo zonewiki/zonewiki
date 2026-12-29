@@ -2098,7 +2098,7 @@ Five sentences say all of it:
 1. A task is in one list.
 2. A list is in a place, as a page is: yours alone (private), a group's, or everyone's (shared); everyone has one list built in, the **Inbox**, where a new task goes unless it is made in a list or names one.
 3. A shared task can be assigned to one person who sees it.
-4. **My tasks** is what is yours: the tasks in your own lists, and the shared tasks assigned to you.
+4. **My tasks** is what is yours: the tasks in your own lists, and the shared tasks assigned to you (and, where you choose it, a shared list's unassigned ones).
 5. A pin is a shortcut: a pill in your list switcher.
 
 A list has a name, an entry in the list switcher with its counts (below), settings of its own (the tab it opens on, whether new tasks are keep tasks …), tabs of its own, and a place: a private list and the tasks in it are yours alone, a group's its members', a shared one everyone's.
@@ -2306,6 +2306,7 @@ A private list is its user's.
 | Move it to everyone or a group | who manages a shared list and writes in that group's space | Who sees it… | `POST /tasks/list-for` | `rename_task_list` with a `new_name` that names the space (`recipes/todo`) |
 | Make it shared | a private list's user | Make shared… (everyone, or a group of theirs) | `POST /tasks/share-list` | `rename_task_list` with a `new_name` that names the space (`recipes/todo`) |
 | Pin or unpin it, for yourself | whoever sees it and may write tasks | Pin, Unpin | `POST /tasks/pin-list` (`pin`: `1`, `first`, `0`) | — (`create_task_list` pins the list it makes) |
+| Show its unassigned tasks in your My tasks (a shared or group's list) | whoever sees it and has My tasks | Show unassigned in My tasks, Hide unassigned from My tasks | `POST /tasks/mine-unassigned` (`show`: `1`, `0`) | — |
 | Follow it, for yourself (a shared or group's list) | whoever sees it and may write tasks | Follow list, Unfollow list | `POST /tasks/follow-list` (`follow`: `1`, `0`) | `watch_page` with `#name` |
 | Reorder the pins | whoever may write tasks | dragging the pills | `POST /tasks/pin-order` | — |
 | Change its tasks | whoever sees it and may write tasks (`CanWriteList`) | the task app | `/api/tasks…` | `create_task`, `update_task` |
@@ -2322,6 +2323,7 @@ The ⋯ beside the heading of `/tasks` (`.page-menu-btn`, on every view of it; t
 | **New list…** | every view, for who may write tasks |
 | **Rename…** | a list, for who manages it |
 | **Pin** / **Unpin** | a list, for who may write tasks |
+| **Show unassigned in My tasks** / **Hide unassigned from My tasks** | a shared list, for who has My tasks |
 | **Make shared…** | a private list, for who may write tasks |
 | **Who sees it…** | a shared list, for who manages it, where they are in a group (or it is a group's) |
 | **Delete…** | a list, for who manages it |
@@ -2426,9 +2428,9 @@ Owners an older Zonewiki wrote into a `general`'s entry (who deleted a list into
 
 **My tasks** (`/tasks?list=mine`; `MineFilter` in `go/internal/tasks/listviews.go`, `InMine` in `go/internal/tasksyntax/tasklists.go`, `TasksCore.inMine` in the browser) is your home view, the one the Tasks links open (until you switch to another view: they come back to that one, The Tasks link in `docs/spec/navigation.md`) and their badge counts.
 It shows **what is yours: the tasks in your own lists (your Inbox, your private lists), and the shared tasks assigned to you**, wherever they are.
-Under the heading a line says what it holds: "Your own tasks and what is assigned to you.", and the lists left out, as links (`leftOutLinks`).
+Under the heading a line says what it holds: "Your own tasks and what is assigned to you.", and the lists left out, as links (`listLinks`); with lists whose unassigned tasks you show (below) it is "Your own tasks, what is assigned to you, and what is unassigned in Recipes.", the lists links too.
 
-An unassigned shared task is its list's, not yours: it is in the list's view and in its pill's counts, and the list's heading says how many there are ("3 unassigned", a link to them; A list's backlog). Taking one (assigning it to yourself: `a`, Enter) puts it in My tasks.
+An unassigned shared task is its list's, not yours, unless you show that list's in My tasks (Show unassigned in My tasks): it is in the list's view and in its pill's counts, and the list's heading says how many there are ("3 unassigned", a link to them; A list's backlog). Taking one (assigning it to yourself: `a`, Enter) puts it in My tasks.
 So My tasks is as short for one of a hundred as for one alone, and nothing is in everyone's.
 Assigned to you is the task's `assignee`; an assignee who is no user anymore (or disabled, or a viewer now) is no one.
 
@@ -2457,6 +2459,17 @@ A registry that can't be read shows Open alone, and a save is refused.
 `home=off`, a list's setting (List settings → "+ Leave out of My tasks"; `ListInfo.LeftOut`), is for a list of your own whose tasks don't belong there: a catalogue of staples, a someday list.
 Its tasks are in its own view only, and not in the Tasks links' count.
 It counts for a list that is yours (a private one); a shared list's tasks are in My tasks by their assignee, so the dialog doesn't offer it there.
+
+#### Show unassigned in My tasks
+
+**A shared list's unassigned tasks can be in your My tasks**: "Show unassigned in My tasks" in the list's ⋯ menu, "Hide unassigned from My tasks" where they are (`SetMineUnassignedOp`; `POST /tasks/mine-unassigned` with `list` and `show`: `1` or `0`).
+It is yours alone, a choice per list, and off until you make it: the list's settings and everyone else's My tasks stay as they are.
+It adds the tasks no one has, those the list's "N unassigned" counts (a former assignee's too: `AssigneeGone`), never one that is someone else's: a task somebody takes leaves your My tasks, one you take stays.
+They are in it as your own are: in its counts and on the Tasks links, in My order, in the export, `list=mine` of the API and the morning's mail.
+Offered to who has My tasks, on a shared list whose space isn't archived (`OffersMineUnassigned`; nobody is given tasks there, so all would count as no one's); a private list and the Inbox have none, their tasks are yours already.
+
+It is kept as pins are, in your registry (`mine_unassigned`, the lists' addresses), and follows a list's rename, move and delete with them.
+It shows only what you see (`TaskLists` marks the lists you see, `ListInfo.MineUnassigned`): a list of a space you left, or that is archived or closed, gives no task and is named nowhere, and does again when it is back; a connection not given your private place reads none of it.
 
 #### Given to others
 
@@ -2492,7 +2505,7 @@ A connection that wasn't given your private tasks can't change it: it is kept wi
 
 #### One rule in server and browser
 
-The page gets the lists left out (`data-init-out`) and that it is My tasks (`data-init-mine="1"`: only who can be given tasks has it, so assignment always counts), the routes take the scope as `?list=mine` (the closed tasks' count and years, the export), and one table of cases runs through both (`go/testdata/mine_cases.json`).
+The page gets the lists left out (`data-init-out`), those whose unassigned tasks are in it (`data-init-unassigned`) and that it is My tasks (`data-init-mine="1"`: only who can be given tasks has it, so assignment always counts), the routes take the scope as `?list=mine` (the closed tasks' count and years, the export), and one table of cases runs through both (`go/testdata/mine_cases.json`).
 
 ### The list switcher
 
@@ -2984,6 +2997,7 @@ A group's lists are in its folder's own registry, `<group>/_tasks/lists.json` (H
     ]}
   ],
   "pinned": ["task", "shop"],
+  "mine_unassigned": ["task"],
   "mine": {"view": "Today"},
   "inbox": {"view": "open"},
   "order": ["0b7c…", "9e21…"],
@@ -3006,7 +3020,7 @@ A group's lists are in its folder's own registry, `<group>/_tasks/lists.json` (H
 }
 ```
 
-That is a user's registry; the shared one has `all` (All tasks' settings) and `all_tabs` (everyone's, with Open) in place of `mine`, `inbox`, `order`, `mine_tabs` and `inbox_tabs`.
+That is a user's registry; the shared one has `all` (All tasks' settings) and `all_tabs` (everyone's, with Open) in place of `mine_unassigned`, `mine`, `inbox`, `order`, `mine_tabs` and `inbox_tabs`.
 
 Each list is one line: its name and its settings (`view`, `group`, `keep`, `new`, `home`), with `owners` where it has them, their values text as an embed writes them, a setting that isn't set no key.
 Each tab is one line too: `name`, `open` (`"1"`, the Open entry) or `filter`, `group`, `sort`, `limit` (`EncodeTabs`), in the order the control shows them; the tabs keys come after the others, A–Z, as unknown keys do.
@@ -3017,6 +3031,7 @@ A list's shared set of tabs, `tabs`, is the one part of its entry on lines of it
 |-----|-------|
 | `lists` | The lists, a line each |
 | `pinned` | A user's pins in theirs (Pins); the shared one's from before the wiki was named is read by no one |
+| `mine_unassigned` | The shared lists whose unassigned tasks a user has in their My tasks (Show unassigned in My tasks), spelled, renamed and dropped as pins are |
 | `mine` | The settings of My tasks (a user's own) |
 | `all` | The settings of All tasks (the shared one) |
 | `order` | The manual order of My tasks, as task ids (the same owner as `mine`) |

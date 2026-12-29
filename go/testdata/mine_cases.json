@@ -6,7 +6,12 @@
   {"name": "a shared list that is left out, mine: assignment counts, not the list", "task": {"list": "work", "assignee": "anna"}, "out": true, "want": true},
   {"name": "a shared list, nobody's: the list's backlog", "task": {"list": "work"}, "out": false, "want": false},
   {"name": "a shared list, someone else's", "task": {"list": "work", "assignee": "bob"}, "out": false, "want": false},
-  {"name": "a shared list, a former user's: no one's", "task": {"list": "work", "assignee": "zoe"}, "out": false, "want": false},
+  {"name": "a shared list, a former user's: no one's", "task": {"list": "work", "assignee": "zoe"}, "gone": true, "out": false, "want": false},
   {"name": "a shared task in no list (a stray), nobody's", "task": {}, "out": false, "want": false},
-  {"name": "a shared task in no list (a stray), mine", "task": {"assignee": "anna"}, "out": false, "want": true}
+  {"name": "a shared task in no list (a stray), mine", "task": {"assignee": "anna"}, "out": false, "want": true},
+  {"name": "a list whose unassigned tasks she shows, nobody's", "task": {"list": "work"}, "out": false, "unassigned": true, "want": true},
+  {"name": "a list whose unassigned tasks she shows, a former user's: no one's", "task": {"list": "work", "assignee": "zoe"}, "gone": true, "out": false, "unassigned": true, "want": true},
+  {"name": "a list whose unassigned tasks she shows, someone else's", "task": {"list": "work", "assignee": "bob"}, "out": false, "unassigned": true, "want": false},
+  {"name": "a list whose unassigned tasks she shows, mine", "task": {"list": "work", "assignee": "anna"}, "out": false, "unassigned": true, "want": true},
+  {"name": "a private list of mine that is left out: nothing in it is unassigned", "task": {"list": "someday", "private": true}, "out": true, "unassigned": true, "want": false}
 ]

@@ -658,7 +658,7 @@ class TestAssignee:
                  {"id": "t", "assignee": "alice", "list": "team"}, {"id": "b", "assignee": "bob", "list": "team"},
                  {"id": "o", "assignee": "bob", "list": "ops/x"}]
         assert run_core(f"{json.dumps(tasks)}.map(t => TasksCore.assigneeGone(t, {people}))") == [True, False, True, False, False]
-        mine = run_core(f"{json.dumps(tasks)}.filter(t => TasksCore.inMine(t, false, {{me: 'alice', people: {people}}})).map(t => t.id)")
+        mine = run_core(f"{json.dumps(tasks)}.filter(t => TasksCore.inMine(t, false, false, {{me: 'alice', people: {people}}})).map(t => t.id)")
         assert mine == ["a"]
 
     def test_why_a_list_isnt_for_someone_says_no_more_than_is_known(self):
@@ -801,8 +801,8 @@ class TestMyTasks:
     def test_the_cases_the_server_has(self):
         # anna asks.
         got = run_core(
-            f"{json.dumps(self.CASES)}.map(c => TasksCore.inMine(c.task, c.out, "
-            "{ me: 'anna' }))")
+            f"{json.dumps(self.CASES)}.map(c => TasksCore.inMine(c.task, c.out, !!c.unassigned, "
+            "{ me: 'anna', people: { me: 'anna', users: new Set(['anna', 'bob']) } }))")
         wrong = [c["name"] for c, g in zip(self.CASES, got) if g != c["want"]]
         assert not wrong and len(got) >= 10
 

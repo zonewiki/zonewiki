@@ -307,6 +307,7 @@ A change users see updates its manual page in the same commit, as it updates the
 | POST   | `/tasks/share-list`   | Make a private list shared, its tasks with it (fields `list`, `for`: empty for everyone, `group:<g>` for a group of theirs, `confirm`: the yes to its question; its Make shared… dialog); a refusal or the question back to the dialog (`&share_for=…`) |
 | POST   | `/tasks/list-for`     | Move a shared list to everyone or to a group (fields `list`, `for`; its Who sees it… dialog, its owners'; A group's lists in `docs/spec/tasks.md`); see below |
 | POST   | `/tasks/pin-list`     | Pin a list for the user (last), put its pill first, or unpin it (fields `list`, `pin`: `1`, `first`, `0`); see below |
+| POST   | `/tasks/mine-unassigned` | Show a shared list's unassigned tasks in the user's My tasks, or no longer (fields `list`, `show`: `1`, `0`); see below |
 | POST   | `/tasks/follow-list`  | Follow a shared or group's list, or no longer (fields `list`, `follow`: `1`, `0`; Following a list in `docs/spec/tasks.md`); redirects to the list |
 | POST   | `/tasks/pin-order`    | The user's pinned lists in another order (the list switcher's pills, dragged); 204 |
 
@@ -346,6 +347,7 @@ A question's yes is `<name>#<digest of the question's text>` (`shared.ConfirmVal
 - `/tasks/list-for`: `for` is `group:<g>` (a group of theirs) or empty for everyone; the list's entry and its tasks' files go to that place.
   A refusal goes back to the dialog (`&for_to=<for>`), and so does a move that would take open tasks out of their assignees' sight, which goes through with `confirm=group:<g>#<digest>` (`everyone#<digest>` for everyone); who is no owner gets 403.
 - `/tasks/pin-list` pins or unpins a list for whoever asks (`pin`: `1`, `first`, `0`), in their own registry; it redirects to the list.
+- `/tasks/mine-unassigned` is whoever asks' own choice, kept in their own registry as a pin is (Show unassigned in My tasks in `docs/spec/tasks.md`); it redirects to the list, and a private list or another `show` is a 400.
 - `/tasks/pin-order` takes every field `list` a ref, in the order wanted; the pinned ones among them come first, then the rest as they were, nothing is pinned or unpinned; a pin whose list the user doesn't see just now stays at its place in the row (Dragging the pills in `docs/spec/tasks.md`).
 
 ## Task API

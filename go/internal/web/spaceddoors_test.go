@@ -239,10 +239,13 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 	"POST /tasks/delete-list": spacedDoorsForm("/tasks/delete-list", func(a spacedDoorsAim) url.Values {
 		return url.Values{"list": {spacedDoorsList(a)}, "to": {""}, "confirm": {"general#0"}}
 	}),
-	"POST /tasks/share-list":  spacedDoorsForm("/tasks/share-list", func(a spacedDoorsAim) url.Values { return url.Values{"list": {spacedDoorsList(a)}} }),
-	"POST /tasks/list-for":    spacedDoorsForm("/tasks/list-for", func(a spacedDoorsAim) url.Values { return url.Values{"list": {spacedDoorsList(a)}, "for": {"bob"}} }),
-	"POST /tasks/pin-list":    spacedDoorsForm("/tasks/pin-list", func(a spacedDoorsAim) url.Values { return url.Values{"list": {spacedDoorsList(a)}, "pin": {"1"}} }),
-	"POST /tasks/pin-order":   spacedDoorsForm("/tasks/pin-order", func(a spacedDoorsAim) url.Values { return url.Values{"list": {spacedDoorsList(a)}} }),
+	"POST /tasks/share-list": spacedDoorsForm("/tasks/share-list", func(a spacedDoorsAim) url.Values { return url.Values{"list": {spacedDoorsList(a)}} }),
+	"POST /tasks/list-for":   spacedDoorsForm("/tasks/list-for", func(a spacedDoorsAim) url.Values { return url.Values{"list": {spacedDoorsList(a)}, "for": {"bob"}} }),
+	"POST /tasks/pin-list":   spacedDoorsForm("/tasks/pin-list", func(a spacedDoorsAim) url.Values { return url.Values{"list": {spacedDoorsList(a)}, "pin": {"1"}} }),
+	"POST /tasks/pin-order":  spacedDoorsForm("/tasks/pin-order", func(a spacedDoorsAim) url.Values { return url.Values{"list": {spacedDoorsList(a)}} }),
+	"POST /tasks/mine-unassigned": spacedDoorsForm("/tasks/mine-unassigned", func(a spacedDoorsAim) url.Values {
+		return url.Values{"list": {spacedDoorsList(a)}, "show": {"1"}}
+	}),
 	"POST /tasks/follow-list": spacedDoorsForm("/tasks/follow-list", func(a spacedDoorsAim) url.Values { return url.Values{"list": {spacedDoorsList(a)}, "follow": {"1"}} }),
 }
 

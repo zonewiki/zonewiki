@@ -52,14 +52,17 @@ func (tk *Tasks) HasMine(user access.Asker) bool {
 // shared task assigned to them, wherever it is, while it is theirs: one
 // that counts as no one's (AssigneeGone: they only read its space now) is
 // in nobody's; a private task has no assignee, whatever name is on it. An
-// unassigned shared task is its list's, not anyone's. Only who has My
+// unassigned shared task, or one that counts as no one's, is its list's,
+// not anyone's, and in the My tasks of who chose that for its list
+// (ListInfo.MineUnassigned, SetMineUnassignedOp). Only who has My
 // tasks (HasMine: no viewer) is shown it (ScopeFilter), and they can be
 // given tasks. The browser has the same rule (TasksCore.inMine;
 // go/testdata/mine_cases.json runs through both).
 func (tk *Tasks) MineFilter(user access.Asker, lists map[string]tasksyntax.ListInfo) func(*access.Task) bool {
 	return func(t *access.Task) bool {
 		ref := tasksyntax.TaskListRef(t, lists)
-		return tasksyntax.InMine(t, ref != "" && lists[ref].LeftOut(), user) && (t.Private() || !tk.AssigneeGone(t))
+		l := lists[ref] // none for "": no list has it
+		return tasksyntax.InMine(t, l.LeftOut(), l.MineUnassigned, tk.AssigneeGone, user)
 	}
 }
 
@@ -524,25 +527,14 @@ func movesToPlace(order, ids []string, pos tasklogic.OrderPos) ([]tasksyntax.Tas
 // pinned list ("first"), or unpins it ("0"). The pins are the user's own
 // (their registry); one with no private folder has none (inboxRefused).
 func (tk *Tasks) PinListOp(user access.Asker, ref, pin string) error {
-	if err := tk.OwnRegistryRefused(user); err != nil {
-		return err
-	}
-	tk.TaskFiles.Lock()
-	defer tk.TaskFiles.Unlock()
-	lists := tk.TaskLists(user)
-	l, ok := tasksyntax.ResolveList(ref, lists)
-	if !ok {
-		return tk.noList(user, ref)
-	}
-	is := func(r string) bool { x, ok := tasksyntax.ResolveList(r, lists); return ok && x.Ref == l.Ref }
-	words := commitwords.ListPinned.Say(l.Name)
+	words := commitwords.ListPinned
 	switch pin {
 	case "0":
-		words = commitwords.ListUnpinned.Say(l.Name)
+		words = commitwords.ListUnpinned
 	case "first":
-		words = commitwords.ListPinnedFirst.Say(l.Name)
+		words = commitwords.ListPinnedFirst
 	}
-	return tk.changeRegistryLocked(user, tk.InboxOwner(user), words, func(reg *taskfiles.Registry) error {
+	return tk.changeListRefs(user, ref, words, func(reg *taskfiles.Registry, l tasksyntax.ListInfo, is func(string) bool) error {
 		switch pin {
 		case "0":
 			reg.Pinned = slices.DeleteFunc(reg.Pinned, is)
@@ -556,6 +548,55 @@ func (tk *Tasks) PinListOp(user access.Asker, ref, pin string) error {
 			return refusal.Refuse(msgListPinInvalid)
 		}
 		reg.PinsSet = true
+		return nil
+	})
+}
+
+// changeListRefs changes what user's own registry says of the list they
+// name ref (its pin, its unassigned tasks in My tasks), in a commit by user
+// that says words of it: change gets the list and whether an address the
+// registry holds is the list's.
+func (tk *Tasks) changeListRefs(user access.Asker, ref string, words commitwords.Word,
+	change func(reg *taskfiles.Registry, l tasksyntax.ListInfo, is func(string) bool) error) error {
+	if err := tk.OwnRegistryRefused(user); err != nil {
+		return err
+	}
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	lists := tk.TaskLists(user)
+	l, ok := tasksyntax.ResolveList(ref, lists)
+	if !ok {
+		return tk.noList(user, ref)
+	}
+	is := func(r string) bool { x, ok := tasksyntax.ResolveList(r, lists); return ok && x.Ref == l.Ref }
+	return tk.changeRegistryLocked(user, tk.InboxOwner(user), words.Say(l.Name), func(reg *taskfiles.Registry) error { return change(reg, l, is) })
+}
+
+// OffersMineUnassigned: the unassigned tasks of the list l can be in a
+// user's My tasks: a shared list's, in a space that isn't archived.
+func (tk *Tasks) OffersMineUnassigned(l tasksyntax.ListInfo) bool {
+	return !l.Private() && !tk.Archived(tk.OwnerPlace(l.Owner))
+}
+
+// SetMineUnassignedOp puts the unassigned tasks of the shared list user
+// names ref in their My tasks ("1"), or takes them out again ("0"): the
+// user's own choice, kept in their registry as a pin is.
+func (tk *Tasks) SetMineUnassignedOp(user access.Asker, ref, show string) error {
+	words := commitwords.ListUnassignedShown
+	if show == "0" {
+		words = commitwords.ListUnassignedHidden
+	}
+	return tk.changeListRefs(user, ref, words, func(reg *taskfiles.Registry, l tasksyntax.ListInfo, is func(string) bool) error {
+		switch {
+		case l.Private():
+			return refusal.Refuse(msgListUnassignedPrivate, l.Name)
+		case show == "0":
+			reg.MineUnassigned = slices.DeleteFunc(reg.MineUnassigned, is)
+		case show != "1":
+			return refusal.Refuse(msgListUnassignedInvalid)
+		case !slices.ContainsFunc(reg.MineUnassigned, is):
+			reg.MineUnassigned = append(reg.MineUnassigned, l.Ref)
+		}
 		return nil
 	})
 }

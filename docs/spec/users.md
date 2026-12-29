@@ -2362,7 +2362,7 @@ List settings has it under More, "Shows only the tasks of".
 
 **The counts** on the Tasks links and the list switcher count what each user's lists show them: `assignee=me` is whoever asks (`AssigneeParamMatches` in `go/internal/tasks/tasksyntax.go`, the server's mirror of the filter).
 An export of such a list holds the tasks it shows (`/api/tasks/export?assignee=`).
-**My tasks**, where the Tasks links go, is what is yours: of the shared tasks those assigned to you, whatever list they are in, and your own private ones; an unassigned shared task is its list's backlog (My tasks in `docs/spec/tasks.md`).
+**My tasks**, where the Tasks links go, is what is yours: of the shared tasks those assigned to you, whatever list they are in, and your own private ones; an unassigned shared task is its list's backlog, in the My tasks only of who shows that list's there (My tasks in `docs/spec/tasks.md`).
 Zonewiki assigns a new task to no one; its maker says who has it.
 Only a task of your own that you share is yours unless you say otherwise (Sharing a task, above).
 

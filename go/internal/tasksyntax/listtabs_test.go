@@ -147,6 +147,23 @@ func TestRefsLeaveAListTabsThatIsNoObject(t *testing.T) {
 	}
 }
 
+// The lists whose unassigned tasks are in My tasks (mine_unassigned) follow
+// a rename and a delete as the pins do; where they alone follow, that is a
+// change.
+func TestRefsOfMineUnassignedFollow(t *testing.T) {
+	reg := tabsStoreRegistry(t, `{"pinned": ["shop"], "mine_unassigned": ["shop", "todo", "gone/x"]}`)
+	if n := RenameRefs(reg, listTabsRename, "t"); n != 1 || !slices.Equal(reg.MineUnassigned, []string{"shop", "plan", "gone/x"}) {
+		t.Errorf("%d renamed: %q", n, reg.MineUnassigned)
+	}
+	drop := func(r string) bool { return r == "plan" }
+	if !DropRefs(reg, drop, "t") || !slices.Equal(reg.MineUnassigned, []string{"shop", "gone/x"}) || !slices.Equal(reg.Pinned, []string{"shop"}) {
+		t.Errorf("after the delete: %q, pins %q", reg.MineUnassigned, reg.Pinned)
+	}
+	if DropRefs(reg, drop, "t") {
+		t.Error("nothing dropped is a change")
+	}
+}
+
 // A key renamed onto a stale one (a list gone) takes its place; of two
 // renamed onto one name the first, the other keeps its key.
 func TestRenameRefsListTabsCollision(t *testing.T) {

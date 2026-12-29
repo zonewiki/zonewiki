@@ -280,6 +280,13 @@ func (ac *Access) OwnedBy(p place.Place, user Asker) bool { return ac.Member(p, 
 // Closed on Spaces (EndedPlaces), until it is reopened.
 func (ac *Access) Closed(p place.Place) bool { return ac.Settings().ClosedIn(p) }
 
+// Archived: p is an archived space: its members see it, and nothing in it
+// changes.
+func (ac *Access) Archived(p place.Place) bool {
+	list, _ := ac.Members(p)
+	return list.Archived()
+}
+
 // archivedTo: user is in p, an archived space, where they read alone:
 // what a write there is refused with says so (WriteRefused).
 func (ac *Access) archivedTo(p place.Place, user Asker) bool {

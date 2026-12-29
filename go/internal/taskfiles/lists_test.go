@@ -148,7 +148,7 @@ func TestRegistryReadLeniently(t *testing.T) {
 	r, ok := ParseRegistry([]byte(`{"lists": [
 		{"name": " Shop ", "group": 8, "keep": true, "colour": "red", "view": ["x"]},
 		{"limit": "3"}, "junk", {"name": "shop", "view": "open"}, {"name": "b"}],
-		"pinned": ["Shop", "shop", 7], "default": "b", "mine": true, "all": "no", "theme": {"dark": true}}`))
+		"pinned": ["Shop", "shop", 7], "mine_unassigned": ["Shop", {"a": 1}, "shop", "gone/x"], "default": "b", "mine": true, "all": "no", "theme": {"dark": true}}`))
 	if !ok {
 		t.Fatal("not read")
 	}
@@ -161,6 +161,7 @@ func TestRegistryReadLeniently(t *testing.T) {
     {"name": "b"}
   ],
   "pinned": ["shop", "7"],
+  "mine_unassigned": ["shop", "gone/x"],
   "default": "b",
   "theme": {"dark": true}
 }
@@ -172,6 +173,9 @@ func TestRegistryReadLeniently(t *testing.T) {
 		if _, ok := ParseRegistry([]byte(bad)); ok {
 			t.Errorf("%q read as a registry", bad)
 		}
+	}
+	if r, ok := ParseRegistry([]byte(`{"lists": [], "mine_unassigned": {"shop": 1}}`)); !ok || len(r.MineUnassigned) != 0 {
+		t.Errorf("a mine_unassigned of another kind: %+v", r)
 	}
 	if r, _ := ParseRegistry([]byte(`{"lists": []}`)); r.PinsSet || len(r.Pinned) != 0 {
 		t.Errorf("no pins read as set: %+v", r)

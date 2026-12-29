@@ -7584,7 +7584,7 @@ def test_new_list_from_the_tasks_pages_menu(team15b_mate, page, wiki):
     assert not (wiki.root / "main/lists").exists()                          # a list is no page
     # On a list the menu has its actions too; the same name again is refused in the dialog.
     page.locator(".page-header .page-menu-btn").click()
-    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Add a tab…", "Save as tab…", "New list…", "Rename…", "Unpin", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Add a tab…", "Save as tab…", "New list…", "Rename…", "Unpin", "Show unassigned in My tasks", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
     menu.get_by_role("menuitem", name="New list…").click()
     name.fill("shop")
     page.locator("#list-new-submit").click()
@@ -7682,7 +7682,7 @@ def test_pin_and_move_first_from_a_lists_menu(team15b_mate, page, wiki):
     # The menu has no Move first: the pills are put in order by dragging them
     # (the list switcher), which the route does here.
     page.locator(".page-header .page-menu-btn").click()
-    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Add a tab…", "Save as tab…", "New list…", "Rename…", "Unpin", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Add a tab…", "Save as tab…", "New list…", "Rename…", "Unpin", "Show unassigned in My tasks", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
     page.keyboard.press("Escape")
     assert page.request.post("/tasks/pin-list", form={"list": "work", "pin": "first"}).ok
     page.goto("/tasks?list=work")

@@ -471,7 +471,8 @@ const initAssignee = appEl?.dataset.initAssignee || urlParams.get('assignee') ||
 // Lists: a list is a place a task is in (its `list`; one, or none). A view
 // of a list ([[tasks: list=<name>]], /tasks?list=) shows its tasks, and a
 // new task there goes into it; My tasks (data-init-mine, with the lists
-// left out of it in data-init-out) shows what TasksCore.inMine says.
+// left out of it in data-init-out, those whose unassigned tasks are in it
+// in data-init-unassigned) shows what TasksCore.inMine says.
 // Elsewhere (all tasks, a tag's embed) every task shows, with its list as
 // a chip. A task in no list is in the Inbox, where a new task goes unless
 // its view has a list: its maker's own (data-inbox-private). The
@@ -488,6 +489,7 @@ const listHome = appEl?.dataset.listHome || '';
 // counts); and the lists left out of it.
 const initMine = appEl?.dataset.initMine || '';
 const initOut = (appEl?.dataset.initOut || '').split('|').filter(Boolean);
+const initUnassigned = (appEl?.dataset.initUnassigned || '').split('|').filter(Boolean);
 // What this browser remembers of a task list it keeps by its page and its
 // source (the list, mine, or none for All tasks): the tab chosen, the
 // grouping, the sort, the folded sections. /tasks shows each source by
@@ -578,7 +580,7 @@ const inboxView = initList === 'inbox' && !listSet.has('inbox');
 function inScope(t) {
   if (initUpdates) return !!newsOf(t);
   if (initMine) {
-    return TasksCore.inMine(t, initOut.includes(taskList(t)), { me: people.me, people });
+    return TasksCore.inMine(t, initOut.includes(taskList(t)), initUnassigned.includes(taskList(t)), { me: people.me, people });
   }
   if (inboxView) return !t.list && !!t.private === inboxPrivate;
   return !initList || taskList(t) === initList;

@@ -147,13 +147,17 @@ func (sv *Server) listPlaceDialogs(rq *shared.Req, q url.Values, v *tasksPageVie
 }
 
 // listFollowAndPin: whether the user follows the list (in a team, of a
-// list not private) and where it is pinned.
+// list not private), where it is pinned, and whether its unassigned tasks
+// are in their My tasks.
 func (sv *Server) listFollowAndPin(rq *shared.Req, v *tasksPageView, list *wiki.ListInfo) {
 	if !list.Private() && sv.team(sv.wk.Store.Settings(), rq.Who().Name) {
 		v.Follow = -1
 		if sv.wk.Shared.WatchesOf(rq.Who().Name).Lists[shared.ListFollowKey(list.Owner, list.Name)] != "" {
 			v.Follow = 1
 		}
+	}
+	if sv.wk.Tasks.HasMine(rq.Who()) && sv.wk.Tasks.OffersMineUnassigned(*list) {
+		v.MineUnassigned = map[bool]int{true: 1, false: -1}[list.MineUnassigned]
 	}
 	for i, p := range sv.wk.Tasks.PinnedListsFor(rq) {
 		if p.Ref == list.Ref {
@@ -697,6 +701,21 @@ func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	ref := tasksyntax.CleanList(r.PostFormValue("list"))
 	if err := sv.wk.Tasks.PinListOp(userOf(r), ref, r.PostFormValue("pin")); err != nil {
+		pageFailed(w, r, err)
+		return
+	}
+	http.Redirect(w, r, tasksyntax.ListHref(ref), http.StatusFound)
+}
+
+// mineUnassignedRoute: POST /tasks/mine-unassigned, a shared list's Show
+// unassigned in My tasks (show=1) and Hide (0) in its ⋯ menu, for who asks
+// alone (SetMineUnassignedOp). Back to the list.
+func (sv *Server) mineUnassignedRoute(w http.ResponseWriter, r *http.Request) {
+	if !formRead(w, r) {
+		return
+	}
+	ref := tasksyntax.CleanList(r.PostFormValue("list"))
+	if err := sv.wk.Tasks.SetMineUnassignedOp(userOf(r), ref, r.PostFormValue("show")); err != nil {
 		pageFailed(w, r, err)
 		return
 	}

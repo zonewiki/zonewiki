@@ -559,13 +559,15 @@ function assigneeIs(t, word, people) {
 // private list) unless its list is left out of My tasks, and a shared task
 // assigned to them, wherever it is, while it is theirs (one that counts as
 // no one's, assigneeGone, is nobody's); an unassigned shared task is its
-// list's. out: the task's list is left out (its setting home=off); who:
+// list's, and in My tasks where the user chose that for its list
+// (unassigned). out: the task's list is left out (its setting home=off); who:
 // { me, people (who has a task: assigneeGone) }. Only who can be given
 // tasks has My tasks (no viewer).
 /** @param {Task} t */
-function inMine(t, out, who) {
-  if (!t.private) return (t.assignee || '').toLowerCase() === who?.me && !assigneeGone(t, who?.people);
-  return !out;
+function inMine(t, out, unassigned, who) {
+  if (t.private) return !out;
+  if (!t.assignee || assigneeGone(t, who?.people)) return unassigned;
+  return t.assignee.toLowerCase() === who?.me;
 }
 
 // A task's importance: 'high', 'low', or '' for normal (what most are).

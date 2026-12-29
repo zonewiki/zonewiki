@@ -173,7 +173,8 @@ func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *ta
 	v.Main, v.Groups = sv.wk.Access.SpacesWritten(rq.Who())
 	sv.newListDialog(rq, q, v, c.list)
 	if v.Mine {
-		v.LeftOutLists = sv.leftOutLinks(rq)
+		v.LeftOutLists = sv.listLinks(rq, func(l wiki.ListInfo) bool { return l.LeftOut() && l.Private() })
+		v.UnassignedLists = sv.listLinks(rq, func(l wiki.ListInfo) bool { return l.MineUnassigned })
 		v.Given, v.GivenHref = tasklogic.GivenToOthers(rq.Who(), sv.wk.Tasks.OpenTasksFor(rq)), tasklogic.GivenHref
 	}
 	if c.list != nil {
@@ -215,7 +216,8 @@ func (sv *Server) taskSwitcher(rq *shared.Req, place string) (*TasksMore, []Task
 // all tasks and My tasks; Missing: the name ?list= gave when no
 // list has it; Tag: the one tag ?tag= names; Places: the list switcher's
 // pills and More its last one (nil: no switcher);
-// Mine: the view is My tasks, LeftOutLists: the lists left out of it; Inbox:
+// Mine: the view is My tasks, LeftOutLists: the lists left out of it,
+// UnassignedLists: those whose unassigned tasks are in it; Inbox:
 // the view is the Inbox (InboxPrivate: the user's own);
 // Unassigned: a shared list's open tasks that no one has (in a team);
 // LeftOut: the list is left out of the user's My tasks; DeleteToGeneral: a
@@ -235,6 +237,7 @@ type tasksPageView struct {
 	List                            *wiki.ListInfo
 	Pin                             string
 	Follow                          int // in a team, a shared or group's list: 1 the user follows it, -1 not; 0 no Follow in the menu
+	MineUnassigned                  int // a shared list, to who has My tasks: 1 its unassigned tasks are in it, -1 not; 0 not offered in the menu
 	MoveTo                          []wiki.ListInfo
 	OpenInList                      int // the list's open tasks (Delete…'s "Close its open tasks")
 	RenameName, RenameError         string
@@ -270,6 +273,7 @@ type tasksPageView struct {
 	More                      *TasksMore
 	Inbox, InboxPrivate       bool
 	LeftOutLists              []listLink
+	UnassignedLists           []listLink // My tasks: the lists whose unassigned tasks are in it
 	Unassigned                int
 	GivenHref                 string
 	Given                     int // My tasks: the open tasks the user made that someone else has (tasklogic.GivenToOthers)

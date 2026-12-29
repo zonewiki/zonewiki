@@ -60,7 +60,10 @@ func (tk *Tasks) listRegistries(user access.Asker) (shared, own *taskfiles.Regis
 // TaskLists: the lists user sees, by their addresses where there is no
 // page (ListInfo.Ref, ListRef): the main space's by name, their own as
 // private/<name>, a space's as <space>/<name>. A name is one list's in its
-// space (tasksyntax.RegTaken), so an address is one list's.
+// space (tasksyntax.RegTaken), so an address is one list's. Of their own
+// registry's mine_unassigned (ListInfo.MineUnassigned) only a shared list
+// among them counts, and not in an archived space, where no one is given
+// tasks and so every task would be no one's.
 func (tk *Tasks) TaskLists(user access.Asker) map[string]tasksyntax.ListInfo {
 	shared, own, groups := tk.listRegistries(user)
 	out := map[string]tasksyntax.ListInfo{}
@@ -76,6 +79,14 @@ func (tk *Tasks) TaskLists(user access.Asker) map[string]tasksyntax.ListInfo {
 			}
 			if info := tasksyntax.ListInfoOf(l, ref); l.Owner.Personal() || tk.CanSeeList(user, info) {
 				out[ref] = info
+			}
+		}
+	}
+	if own != nil {
+		for _, ref := range own.MineUnassigned {
+			if l, ok := tasksyntax.ResolveList(ref, out); ok && tk.OffersMineUnassigned(l) {
+				l.MineUnassigned = true
+				out[l.Ref] = l
 			}
 		}
 	}

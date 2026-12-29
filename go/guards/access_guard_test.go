@@ -200,7 +200,8 @@ func TestAWriteIsDecidedInOneQuestion(t *testing.T) {
 // file's archived is read where the file is read and written (spacefile.go,
 // spacetransfer.go), where its list is made (ListOf) and by the Spaces
 // page and menu, and the list's archived in membership.go alone, asked
-// through archivedTo and MenuSpaces only by a refusal's words and the menu. A write
+// through archivedTo, MenuSpaces and Archived only by a refusal's words, the
+// menu and which unassigned tasks My tasks shows. A write
 // that asked it would be a second rule beside Writes, missed by the
 // next door.
 func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
@@ -211,6 +212,8 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 		"internal/web/spacesweb.go Server.showSpaces":           2, // the Spaces page: under Archived, not among the others
 		"internal/access/membership.go archivedTo":              1, // a refusal's words
 		"internal/access/membership.go MenuSpaces":              1, // out of the Spaces menu
+		"internal/access/membership.go Archived":                1, // the flag for OffersMineUnassigned
+		"internal/tasks/listviews.go OffersMineUnassigned":      1, // a view: no one is given tasks there, so all would be unassigned in My tasks
 		"internal/people/membership.go MemberList.MembershipIn": 2, // the roles lowered
 		"internal/people/membership.go MemberList.Archived":     1, // the flag, read by archivedTo and MenuSpaces
 		"internal/access/access.go whyNotAt":                    1, // archivedTo: the refusal says it is archived
@@ -222,7 +225,7 @@ func TestAnArchivedSpaceIsLoweredInOnePlace(t *testing.T) {
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool {
 		return s.of(n, "Space", "Archived") || s.of(n, "MemberList", "archived", "Archived") ||
-			s.of(n, "Access", "archivedTo", "MenuSpaces") // the flag read under another name
+			s.of(n, "Access", "archivedTo", "MenuSpaces", "Archived") // the flag read under another name
 	})
 	holdTo(t, nil, found, today, "whether a space is archived read",
 		"Ask Writes(place, user), CanWrite or MayWriteTasksAt: an archived space's list already lets no one write.")

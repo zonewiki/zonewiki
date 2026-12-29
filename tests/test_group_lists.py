@@ -220,6 +220,7 @@ WRITES = [
     ("POST", "/tasks/delete-list", {"data": {"list": REF, "to": ""}}),
     ("POST", "/tasks/list-for", {"data": {"list": REF, "for": ""}}),
     ("POST", "/tasks/pin-list", {"data": {"list": REF, "pin": "1"}}),
+    ("POST", "/tasks/mine-unassigned", {"data": {"list": REF, "show": "1"}}),
     ("POST", "/api/tasks/settings", {"json": {"list": REF, "set": {"keep": "1"}}}),
     ("POST", "/api/tasks/settings", {"json": {"list": REF, "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
     ("POST", "/api/tasks/settings", {"json": {"list": REF, "own": True, "was_tabs": [], "tabs": TABS[1:]}}),
@@ -298,7 +299,7 @@ def readers(client, wiki):
 
 
 @pytest.mark.parametrize("method,path,kwargs", [pytest.param(*w, id=f"{w[0]} {w[1]} {i}") for i, w in enumerate(WRITES)
-                                                if "pin-list" not in w[1] and not w[2].get("json", {}).get("own")])   # a pin and own tabs are a reader's own (below)
+                                                if w[1] not in ("/tasks/pin-list", "/tasks/mine-unassigned") and not w[2].get("json", {}).get("own")])   # a pin, the unassigned in My tasks and own tabs are a reader's own (below)
 def test_who_reads_its_space_changes_nothing_of_it(client, readers, method, path, kwargs):
     """Every write anyone else is refused, by bob who reads the space: he
     comments on nothing, is given nothing, reorders, follows a task, moves
@@ -852,11 +853,21 @@ def test_a_list_you_are_one_of_is_under_your_lists_until_you_pin_it(client, wiki
     own = json.loads((wiki / layout.lists_file(layout.own("carol"))).read_text())
     assert own["pinned"] == [REF]
     assert places(client)[0] == ["mine", "inbox", f"list:{REF}"]
-    # Renamed, her pin follows it.
+    # Its unassigned tasks in her My tasks are her own choice too: the menu
+    # offers the other way then, and My tasks' line names the list.
+    assert 'id="list-unassigned-show-btn"' in page and "what is unassigned in" not in client.get("/tasks?list=mine", headers=HOST).get_data(as_text=True)
+    assert client.post("/tasks/mine-unassigned", data={"list": REF, "show": "1"}, headers=HOST).status_code == 302
+    page = client.get(f"/tasks?list={REF}", headers=HOST).get_data(as_text=True)
+    assert 'id="list-unassigned-hide-btn"' in page and 'id="list-unassigned-show-btn"' not in page
+    mine = client.get("/tasks?list=mine", headers=HOST).get_data(as_text=True)
+    assert f'Your own tasks, what is assigned to you, and what is unassigned in <a href="/tasks?list={REF}">{LABEL}</a>.' in mine
+    assert f'data-init-unassigned="{REF}"' in mine
+    # Renamed, her pin and that choice follow it.
     sign_in(client, "alice")
     assert client.post("/tasks/rename-list", data={"list": REF, "new_name": "recruiting"}, headers=HOST).status_code == 302
     sign_in(client, "carol")
-    assert json.loads((wiki / layout.lists_file(layout.own("carol"))).read_text())["pinned"] == ["hiring/recruiting"]
+    own = json.loads((wiki / layout.lists_file(layout.own("carol"))).read_text())
+    assert own["pinned"] == own["mine_unassigned"] == ["hiring/recruiting"]
     assert places(client)[0] == ["mine", "inbox", "list:hiring/recruiting"]
 
 

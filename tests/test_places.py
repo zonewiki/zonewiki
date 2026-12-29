@@ -175,6 +175,7 @@ WRITES = [
     ("POST /tasks/share-list", "POST", "/tasks/share-list", {"data": {"list": "secretlist"}}),
     ("POST /tasks/list-for", "POST", "/tasks/list-for", {"data": {"list": "secretlist", "for": "bob"}}),
     ("POST /tasks/pin-list", "POST", "/tasks/pin-list", {"data": {"list": "secretlist", "pin": "1"}}),
+    ("POST /tasks/mine-unassigned", "POST", "/tasks/mine-unassigned", {"data": {"list": "secretlist", "show": "1"}}),
     ("POST /tasks/pin-order", "POST", "/tasks/pin-order", {"data": {"list": "secretlist"}}),
     ("POST /api/pin-space", "POST", "/api/pin-space", {"data": {"space": "~/alice/journal", "pin": "1", "at": "/page/~/alice/journal/index"}}),
     ("POST /tasks/follow-list", "POST", "/tasks/follow-list", {"data": {"list": "secretlist", "follow": "1"}}),
@@ -1936,6 +1937,7 @@ ADDRESSED = [
     ("POST", "/tasks/delete-list", {"data": {"list": "{ref}", "to": ""}}),
     ("POST", "/tasks/list-for", {"data": {"list": "{ref}", "for": ""}}),
     ("POST", "/tasks/pin-list", {"data": {"list": "{ref}", "pin": "1"}}),
+    ("POST", "/tasks/mine-unassigned", {"data": {"list": "{ref}", "show": "1"}}),
     ("POST", "/tasks/follow-list", {"data": {"list": "{ref}", "follow": "1"}}),
 ]
 ADDRESSED_TOOLS = [

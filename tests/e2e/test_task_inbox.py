@@ -211,6 +211,47 @@ def test_a_shared_list_says_how_many_of_its_tasks_no_one_has(alice):
     expect(facts).to_have_count(0)
 
 
+def test_a_shared_lists_unassigned_tasks_can_be_in_my_tasks(alice):
+    """The list's ⋯ menu puts its unassigned tasks in her My tasks: they show
+    there and count, until someone else has them; one she takes stays."""
+    today = date.today().isoformat()
+    for title in ("Free one", "Free two"):
+        new(alice, title, list="team", due_date=today)
+    alice.goto("/tasks?list=mine&view=open&group=none")
+    badge = alice.locator('.tasks-place[data-place="mine"] .module-due')
+    expect(card(alice, "Free one")).to_have_count(0)
+    expect(badge).to_be_hidden()
+    alice.goto("/tasks?list=team")
+    more_menu(alice)
+    with alice.expect_navigation():
+        alice.get_by_role("menuitem", name="Show unassigned in My tasks").click()
+    expect(badge).to_have_text("2")
+    alice.goto("/tasks?list=mine&view=open&group=none")
+    expect(alice.locator(".tasks-mine-line")).to_have_text("Your own tasks, what is assigned to you, and what is unassigned in team.")
+    expect(alice.locator(".task-item")).to_have_count(2)
+    # bob takes one: it is gone from her view, and from the count.
+    alice.request.put(f"/api/tasks/{task(alice, 'Free one')['id']}", data={"assignee": "bob"})
+    alice.reload()
+    expect(card(alice, "Free two")).to_be_visible()
+    expect(card(alice, "Free one")).to_have_count(0)
+    expect(badge).to_have_text("1")
+    # She takes the other: it stays. Given to bob, it leaves, and the notice says who has it.
+    for who in ("alice", "bob"):
+        card(alice, "Free two").locator(".task-title").click()
+        alice.keyboard.press("a")
+        alice.locator(".bulk-assign-modal .bulk-list-row", has_text=f"@{who}").click()
+        wait_for(alice, "Free two", assignee=who)
+        expect(card(alice, "Free two")).to_have_count(1 if who == "alice" else 0)
+    expect(alice.get_by_text("1 task assigned to bob")).to_be_visible()
+    # Hidden again, no line of it.
+    alice.goto("/tasks?list=team")
+    more_menu(alice)
+    with alice.expect_navigation():
+        alice.get_by_role("menuitem", name="Hide unassigned from My tasks").click()
+    alice.goto("/tasks?list=mine")
+    expect(alice.locator(".tasks-mine-line")).to_have_text("Your own tasks and what is assigned to you. Given to others: 2")
+
+
 def test_leave_out_of_my_tasks_is_a_setting_of_your_own_lists(alice, wiki):
     """List settings… of a list of her own: Leave out of My tasks. Its tasks
     then show in the list alone: not in My tasks, not on the Tasks link. A

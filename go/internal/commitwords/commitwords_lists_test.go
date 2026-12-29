@@ -19,21 +19,23 @@ func TestListAndTaskSubjectsAreSpelledAsBefore(t *testing.T) {
 	for _, a := range hostileNames {
 		for _, b := range hostileNames {
 			for old, said := range map[string]Subject{
-				"Create list #" + a:                                    ListCreated.Say(a),
-				"Delete list #" + a:                                    ListDeleted.Say(a),
-				"Share list #" + a:                                     ListShared.Say(a),
-				"Share list #" + a + " with the group " + b:            ListSharedWith.Say(a, b),
-				"Move list #" + a + " to " + b:                         ListMovedTo.Say(a, b),
-				"Rename list #" + a + " to #" + b:                      ListRenamed.Say(a, b),
-				"Change the settings of list #" + a:                    ListSettingsChanged.Say(a),
-				"Change the tabs of list #" + a:                        ListTabsChanged.Say(a),
-				"Change your tabs of list #" + a:                       OwnListTabsChanged.Say(a),
-				"Pin list #" + a:                                       ListPinned.Say(a),
-				"Pin list #" + a + " first":                            ListPinnedFirst.Say(a),
-				"Unpin list #" + a:                                     ListUnpinned.Say(a),
-				"Name the pins of a space's #" + a + " with its space": GeneralPinsNamed.Say(a),
-				"Put the shared tasks without a list in #" + a:         GeneralFilled.Say(a),
-				"Import " + a + " tasks":                               TasksImported.Say(a),
+				"Create list #" + a:                                          ListCreated.Say(a),
+				"Delete list #" + a:                                          ListDeleted.Say(a),
+				"Share list #" + a:                                           ListShared.Say(a),
+				"Share list #" + a + " with the group " + b:                  ListSharedWith.Say(a, b),
+				"Move list #" + a + " to " + b:                               ListMovedTo.Say(a, b),
+				"Rename list #" + a + " to #" + b:                            ListRenamed.Say(a, b),
+				"Change the settings of list #" + a:                          ListSettingsChanged.Say(a),
+				"Change the tabs of list #" + a:                              ListTabsChanged.Say(a),
+				"Change your tabs of list #" + a:                             OwnListTabsChanged.Say(a),
+				"Pin list #" + a:                                             ListPinned.Say(a),
+				"Pin list #" + a + " first":                                  ListPinnedFirst.Say(a),
+				"Unpin list #" + a:                                           ListUnpinned.Say(a),
+				"Show the unassigned tasks of list #" + a + " in My tasks":   ListUnassignedShown.Say(a),
+				"Hide the unassigned tasks of list #" + a + " from My tasks": ListUnassignedHidden.Say(a),
+				"Name the pins of a space's #" + a + " with its space":       GeneralPinsNamed.Say(a),
+				"Put the shared tasks without a list in #" + a:               GeneralFilled.Say(a),
+				"Import " + a + " tasks":                                     TasksImported.Say(a),
 			} {
 				if old != string(said) {
 					t.Errorf("said %q, was %q", said, old)

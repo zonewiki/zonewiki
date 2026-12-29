@@ -36,6 +36,10 @@ type ListInfo struct {
 	Params TasksParams     // its settings as an embed's params, with list=<Ref>
 	Owners []string        // a shared or group's list's owners (CanManageList); none: a list from before owners, and a general (ListInfoOf)
 	Tabs   json.RawMessage // its shared set of tabs as its entry has it ("tabs"; nil none), read when drawn (ListTabsOf)
+	// MineUnassigned: the user has its unassigned tasks in their My tasks
+	// too (their registry's mine_unassigned; Tasks.TaskLists): a shared
+	// list's alone.
+	MineUnassigned bool
 }
 
 // Private: only its owner sees the list and the tasks in it.
@@ -172,12 +176,20 @@ func InScope(t *taskmodel.Task, scope string, lists map[string]ListInfo, inbox t
 const MineScope = "|mine"
 
 // InMine: MineFilter's rule for one task: out, its list is left out of My
-// tasks. A shared task is user's by its assignee, a private one unless out.
-func InMine(t *taskmodel.Task, out bool, user asker.Asker) bool {
-	if !t.Private() {
-		return t.Assignee == user.Name
+// tasks; unassigned, its list's unassigned tasks are in it
+// (ListInfo.MineUnassigned); gone, whether a shared task's assignee no
+// longer has it. A private task is user's unless out, a shared one by its
+// assignee, and one that is no one's where unassigned.
+func InMine(t *taskmodel.Task, out, unassigned bool, gone func(*taskmodel.Task) bool, user asker.Asker) bool {
+	switch {
+	case t.Private():
+		return !out
+	case t.Assignee != user.Name && !unassigned:
+		return false // whoever has it: gone isn't asked
+	case t.Assignee == "" || gone(t):
+		return unassigned
 	}
-	return !out
+	return t.Assignee == user.Name
 }
 
 // SourceScope: the scope a list= names among the lists the user sees:
@@ -488,28 +500,32 @@ func NewListEntry(name string) *taskfiles.List {
 		Extra: map[string]json.RawMessage{"tabs": EncodeTabs(DefaultTabs(), 6)}}
 }
 
-// RenameRefs: a registry's pins and the keys of its own tabs of lists
+// RenameRefs: a registry's pins, its lists with their unassigned tasks in
+// My tasks (mine_unassigned) and the keys of its own tabs of lists
 // (list_tabs, renameListTabs) with the refs rename changes renamed; how
-// many were, of either (a registry whose tabs alone follow is written
+// many were, of any (a registry whose tabs alone follow is written
 // too). where: the registry's file, for the log.
 func RenameRefs(reg *taskfiles.Registry, rename func(ref string) string, where string) int {
 	renamed := renameListTabs(reg, rename, where)
-	for i, ref := range reg.Pinned {
-		if n := rename(ref); n != ref {
-			reg.Pinned[i] = n
-			renamed++
+	for _, refs := range [][]string{reg.Pinned, reg.MineUnassigned} {
+		for i, ref := range refs {
+			if n := rename(ref); n != ref {
+				refs[i] = n
+				renamed++
+			}
 		}
 	}
 	return renamed
 }
 
-// DropRefs: a registry's pins and own tabs of lists (list_tabs,
-// dropListTabs) without those drop names; true when one went, of either.
+// DropRefs: a registry's pins, lists with their unassigned tasks in My
+// tasks (mine_unassigned) and own tabs of lists (list_tabs, dropListTabs)
+// without those drop names; true when one went, of any.
 // where: the registry's file, for the log.
 func DropRefs(reg *taskfiles.Registry, drop func(ref string) bool, where string) bool {
-	n := len(reg.Pinned)
-	reg.Pinned = slices.DeleteFunc(reg.Pinned, drop)
-	return dropListTabs(reg, drop, where) || len(reg.Pinned) != n
+	n := len(reg.Pinned) + len(reg.MineUnassigned)
+	reg.Pinned, reg.MineUnassigned = slices.DeleteFunc(reg.Pinned, drop), slices.DeleteFunc(reg.MineUnassigned, drop)
+	return dropListTabs(reg, drop, where) || len(reg.Pinned)+len(reg.MineUnassigned) != n
 }
 
 // RenameListInText: page or task text of the space home with the lists its

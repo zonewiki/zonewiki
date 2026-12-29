@@ -32,6 +32,7 @@ func ownRegistryWrites(cn *Tasks, who access.Asker) map[string]error {
 	tabs := tabsStoreSet("x")
 	return map[string]error{
 		"a pin":                 cn.PinListOp(who, "shop", "1"),
+		"a list's unassigned":   cn.SetMineUnassignedOp(who, "shop", "1"),
 		"the pins' order":       cn.PinOrderOp(who, []string{"shop"}),
 		ownRegistryOrder:        cn.PositionMine(who, []string{"nope"}, tasklogic.OrderPos{At: "top"}, "Reorder My tasks"),
 		"My tasks' settings":    cn.SetMineParams(who, "list=mine", set),
@@ -202,6 +203,9 @@ func TestPinRefusedWritesNothing(t *testing.T) {
 	for _, pin := range []string{"0", "1", "first", "maybe"} {
 		if err := cn.PinListOp(alice, "shop", pin); !errors.Is(err, taskfiles.ErrCorrupt) {
 			t.Errorf("pin %s in a registry that can't be read: %v", pin, err)
+		}
+		if err := cn.SetMineUnassignedOp(alice, "shop", pin); !errors.Is(err, taskfiles.ErrCorrupt) {
+			t.Errorf("show %s in a registry that can't be read: %v", pin, err)
 		}
 	}
 	if err := cn.PinListOp(alice, "nope", "1"); err == nil || err.Error() != shared.MsgNoList.With("nope").String() {

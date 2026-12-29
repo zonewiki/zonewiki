@@ -49,11 +49,14 @@ type List struct {
 // Registry: a lists.json.
 type Registry struct {
 	Lists   []*List
-	Pinned  []string          // the pinned lists' names, in order: the pills of the list switcher
-	PinsSet bool              // the file says which are pinned, be it none ("pinned": [])
-	Mine    map[string]string // the settings of My tasks: a user's own
-	Inbox   map[string]string // the settings of the Inbox: a user's own
-	All     map[string]string // the settings of All tasks (the shared registry)
+	Pinned  []string // the pinned lists' names, in order: the pills of the list switcher
+	PinsSet bool     // the file says which are pinned, be it none ("pinned": [])
+	// MineUnassigned: the shared lists whose unassigned tasks are in My
+	// tasks too, spelled as the pins are: a user's own.
+	MineUnassigned []string
+	Mine           map[string]string // the settings of My tasks: a user's own
+	Inbox          map[string]string // the settings of the Inbox: a user's own
+	All            map[string]string // the settings of All tasks (the shared registry)
 	// Order: the manual order of My tasks, task ids, first to last: a user's
 	// own. OrderSet: the file has one (be it
 	// empty); without, My tasks starts from the lists' order.
@@ -110,7 +113,7 @@ func (r *Registry) SetRaw(key string, raw json.RawMessage) {
 // registryKeys: the keys Zonewiki reads; any other is kept as it is. "version"
 // (until 2026-11-20 the registry's format, which .zone-format says now) is
 // no longer read or written.
-var registryKeys = map[string]bool{"version": true, "lists": true, "pinned": true, "mine": true, "inbox": true, "all": true, "order": true}
+var registryKeys = map[string]bool{"version": true, "lists": true, "pinned": true, "mine_unassigned": true, "mine": true, "inbox": true, "all": true, "order": true}
 
 // textMap: an object's members that are text, a number or a bool, as text.
 func textMap(raw json.RawMessage) map[string]string {
@@ -164,11 +167,7 @@ func ParseRegistry(raw []byte) (*Registry, bool) {
 		}
 		r.Lists = append(r.Lists, l)
 	}
-	for _, name := range jsonobj.TextList(o["pinned"]) {
-		if name = listName(name); name != "" && !slices.Contains(r.Pinned, name) {
-			r.Pinned = append(r.Pinned, name)
-		}
-	}
+	r.Pinned, r.MineUnassigned = listNames(o["pinned"]), listNames(o["mine_unassigned"])
 	for k, v := range o {
 		if !registryKeys[k] {
 			if r.Extra == nil {
@@ -183,6 +182,17 @@ func ParseRegistry(raw []byte) (*Registry, bool) {
 // listName: a name as a registry keeps it: trimmed, lowercase. What else a
 // name may be (one word, no "#") is the server's to say.
 func listName(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// listNames: the lists' names a key of the registry holds, each once, in
+// order; a value of another kind is none.
+func listNames(raw json.RawMessage) (names []string) {
+	for _, name := range jsonobj.TextList(raw) {
+		if name = listName(name); name != "" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
 
 // member appends ,"key":value to an object's text (no comma when first).
 func member(b *bytes.Buffer, first *bool, key string, value []byte) {
@@ -228,7 +238,8 @@ func textObject(order []string, m map[string]string, extra map[string]json.RawMe
 // Encode: the registry's text: each list on a line of its own (so a list
 // is added or changed by hand in one line, and a commit shows the list
 // that changed), but for its shared set of tabs ("tabs", a tab a line
-// below it), the pins, the settings of My tasks, the Inbox and All tasks,
+// below it), the pins, the lists whose unassigned tasks are in My tasks,
+// the settings of My tasks, the Inbox and All tasks,
 // the order,
 // and the keys no field holds, A–Z, each as it is (the views' tabs, a
 // user's own tabs of lists, list_tabs, keys Zonewiki doesn't know). What
@@ -253,6 +264,10 @@ func (r *Registry) Encode() string {
 		b.WriteString(strings.ReplaceAll(jsonobj.Text(r.Pinned), ",", ", "))
 	} else if r.PinsSet {
 		b.WriteString(",\n  \"pinned\": []")
+	}
+	if len(r.MineUnassigned) > 0 {
+		b.WriteString(",\n  \"mine_unassigned\": ")
+		b.WriteString(strings.ReplaceAll(jsonobj.Text(r.MineUnassigned), ",", ", "))
 	}
 	if len(r.Mine) > 0 {
 		b.WriteString(",\n  \"mine\": ")

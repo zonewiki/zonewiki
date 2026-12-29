@@ -168,6 +168,7 @@ WRITES = [
     ("POST /tasks/pin-list", "POST", "/tasks/pin-list", {"data": {"list": "team", "pin": "1"}}),
     ("POST /tasks/pin-list", "POST", "/tasks/pin-list", {"data": {"list": "mine"}}),
     ("POST /tasks/pin-order", "POST", "/tasks/pin-order", {"data": {"list": "team"}}),
+    ("POST /tasks/mine-unassigned", "POST", "/tasks/mine-unassigned", {"data": {"list": "team", "show": "1"}}),
     ("POST /tasks/follow-list", "POST", "/tasks/follow-list", {"data": {"list": "team", "follow": "1"}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "team", "set": {"keep": "1"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"all": True, "was": "", "set": {"view": "open"}}}),
