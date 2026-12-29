@@ -96,7 +96,7 @@ def test_a_form_whose_task_went_elsewhere_keeps_its_text(tmp_path, now):
         {REFUSED}
         await save(); out.push(app.opening().why, fields.title, bodies.map(([id]) => id), app.unsaved());""")
     assert (form, gone, typed, unsaved) == ("a@ops", "gone", "typed", True)
-    assert saved == ["a@ops"] and words == "Not saved: the task is not there any more, or not yours to change. Copy what you typed."
+    assert saved == ["a@ops"] and words == "Not saved: the task is not there any more, or not yours to change. It may be in another list now. Copy what you typed."
 
 
 # One's own move, by a write of one task and of several (a key, a drop, the

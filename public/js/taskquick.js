@@ -188,22 +188,23 @@ app.titleInput.addEventListener('input', titleChanged);
 const batch = () => batchTitles;
 
 // One task per title, each with the dialog's data and what its line says:
-// the tasks made (a null where that failed, then it stops; tell says why). Whom a
-// line's @name may name is read once, here, before the first wait: closed
-// meanwhile, the dialog may be open for others. data's id is the first task's:
-// only where that one wasn't made does the dialog stay, to be saved again.
+// the tasks made, and where that failed, then it stops, { id, failed } (tell says
+// why): without an answer it may be made all the same. Whom a line's @name may
+// name is read once, here, before the first wait: closed meanwhile, the dialog
+// may be open for others. data's id is the first task's.
 async function saveBatch(titles, data, tell) {
   const today = todayStr(), made = [], who = quickPeople();
   for (const title of titles) {
     const q = parseQuickAdd(title, today, who);
+    const id = made.length ? app.uuid4() : data.id;
     const task = await app.createTask({
-      ...data, id: made.length ? undefined : data.id, title: q.title,
+      ...data, id, title: q.title,
       start_date: q.start_date || data.start_date, due_date: q.due_date || data.due_date,
       importance: q.importance || data.importance,
       tags: [...new Set([...data.tags, ...q.tags])],
       ...(q.assignee ? { assignee: q.assignee } : {}),
     }, tell);
-    made.push(task);
+    made.push(task || { id, failed: true });
     if (!task) break;
   }
   return made;

@@ -97,7 +97,7 @@ export async function renderTexts({ notes = [], comments = [] }) {
     };
     const req = (async () => {
       try {
-        const res = await sendJson('/api/render-notes', body);
+        const res = await sendJson('/api/render-notes', body, { signal: AbortSignal.timeout(20000) });   // a save waits for it
         if (!res.ok) return false;
         const out = await res.json();
         [...want.notes.keys()].forEach((key, i) => noteKeys.set(key, out.keys[i]));

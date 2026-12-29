@@ -199,7 +199,7 @@ async function fetchTasks({ forForm = false } = {}) {
   // held=: what the page's lists hold, so the word is of all of them.
   const query = [app.scopeQuery().slice(1), app.ownsOrder ? 'with=order' : '',
     pageScopes() ? 'held=' + encodeURIComponent(pageScopes()) : ''].filter(Boolean).join('&');
-  const load = () => fetch('/api/tasks' + (query ? '?' + query : '')).then(async res => {
+  const load = () => fetch('/api/tasks' + (query ? '?' + query : ''), { signal: forForm ? AbortSignal.timeout(20000) : undefined }).then(async res => {
     if (forForm && signedOut(res)) throw SIGNED_OUT;
     const word = res.headers.get('Zone-Tasks');
     if (word) document.body.dataset.tasksWord = word;
@@ -304,7 +304,7 @@ async function loadFor(id) {
 /** @param {string} id @param {string} [year] @returns {Promise<Task|null>} */
 async function closedNow(id, year) {
   const since = movesSoFar();
-  const res = await fetch('/api/tasks/closed?' + new URLSearchParams({ limit: '1', task: id, ...(year ? { year } : {}) }));
+  const res = await fetch('/api/tasks/closed?' + new URLSearchParams({ limit: '1', task: id, ...(year ? { year } : {}) }), { signal: AbortSignal.timeout(20000) });
   if (signedOut(res)) throw SIGNED_OUT;
   const task = (await closedPage(res, since)).tasks.find(t => t.id === id) || null;
   await renderTexts(textsOf([task]));
@@ -415,22 +415,22 @@ function setClosedYear(year) {
   app.render();
 }
 
-// A write that got no answer (the network gone, the server down): said so,
-// and taken as refused. A new task's create may have been made all the
+// A write that got no answer (the network gone, the server down, 20 s gone
+// by: a form waits for it): said so, and taken as refused. A new task's create may have been made all the
 // same: sent again, with the same id (withId in js/tasknotes.js), it is
 // refused as one there is already (any refusal of such an id counts). Then
 // the task of that id is looked for, and found it is taken as made, as an
 // answer would have; what was typed since it was sent is then written to it.
-const unanswered = new Map();   // what each was sent with, first
-const noAnswerTo = data => { if (data.id && !unanswered.has(data.id)) unanswered.set(data.id, data); };
-const madeMeanwhile = id => fetch('/api/tasks').then(r => r.ok ? r.json() : [])
+const unanswered = new Map();   // all that each was sent with: any may be what was made
+const noAnswerTo = data => { if (data.id) unanswered.set(data.id, [...unanswered.get(data.id) || [], data]); };
+const madeMeanwhile = id => fetch('/api/tasks', { signal: AbortSignal.timeout(20000) }).then(r => r.ok ? r.json() : [])
   .then(ts => ts.find(t => bareTaskId(t.id) === id) || null).catch(() => null);
 // tell: says why there is none.
 /** @param {Record<string, unknown>} data @param {(words: string) => void} [tell] @returns {Promise<Task|null>} */
 async function createTask(data, tell = showNotice) {
   let res;
   try {
-    res = await sendJson('/api/tasks', data);
+    res = await sendJson('/api/tasks', data, { signal: AbortSignal.timeout(20000) });
   } catch (_) {
     noAnswerTo(data);
     tell(NO_ANSWER);
@@ -456,8 +456,8 @@ async function createTask(data, tell = showNotice) {
     app.render();
     refreshDueBadge(); refreshClosedCount();
     app.refreshOtherInstances(app.instanceId);
-    const was = made && unanswered.get(data.id), since = was ? Object.entries(data).filter(([k, v]) => !TasksCore.sameField(k, v, was[k])) : [];
-    return since.length ? (await writeTask(task, Object.fromEntries(since), { tell })).task : task;
+    const since = made ? Object.entries(data).filter(([k, v]) => unanswered.get(data.id).some(was => !TasksCore.sameField(k, v, was[k]))) : [];
+    return since.length ? (await writeTask(task, Object.fromEntries(since), { tell, within: 20000 })).task : task;
   }
   if (res.status >= 500) noAnswerTo(data);
   await noticeFromResponse(res, res.status >= 500 ? NO_ANSWER : 'Could not create task', tell);
@@ -530,19 +530,20 @@ function takeAnswer(id, updated) {
 const updateTask = async (of, data) => (await writeTask(of, data)).task;
 // The same, and why there is no task:
 //   conflict    a text of it, or its closing, is another one by now (409);
-//               quiet: the caller says so (tell: any other reason, else a notice)
+//               quiet: the caller says so (tell: any other reason, else a notice;
+//               within: how long the request may take, for a form that waits, in ms)
 //   gone        the server has none of that name, or none this user sees
 //   refused     by the server, or signed out
 //   unanswered  it may be written all the same: no answer, a page that isn't
 //               the task, an error of the server's
 //   no          the user didn't say yes to a move
-/** @param {string|Task} of @param {Record<string, unknown>} data @param {{quiet?: boolean, tell?: (words: string) => void}} [opts]
+/** @param {string|Task} of @param {Record<string, unknown>} data @param {{quiet?: boolean, tell?: (words: string) => void, within?: number}} [opts]
  *  @returns {Promise<{task: Task|null, why?: 'conflict'|'gone'|'refused'|'unanswered'|'no'}>} */
-async function writeTask(of, data, { quiet = false, tell = showNotice } = {}) {
+async function writeTask(of, data, { quiet = false, tell = showNotice, within = 0 } = {}) {
   const id = nameSince(st.tasks, typeof of === 'string' ? of : of.id);
   let res;
   try {
-    res = await askedWrite(yes => putTask(id, yes[''] ? { ...data, confirm: yes[''] } : data), app.confirmMove);
+    res = await askedWrite(yes => putTask(id, yes[''] ? { ...data, confirm: yes[''] } : data, { signal: within ? AbortSignal.timeout(within) : undefined }), app.confirmMove);
   } catch (_) { tell(NO_ANSWER); return { task: null, why: 'unanswered' }; }
   if (!res) return { task: null, why: 'no' };
   // A 200 that isn't the task (a proxy's page): as no answer.

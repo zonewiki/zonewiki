@@ -208,9 +208,8 @@ notesBar?.querySelectorAll('button').forEach(b => { b.tabIndex = -1; });
 // The task a pasted or attached file is for: the one being edited, or the
 // new one, by an id made up here that the task then gets (so its files are
 // kept by the task: seen by who sees it, wherever it goes), its opening's
-// newTaskId; an opening that brings a kept draft back has that draft's id, to
-// whose folder its files' links point. Without
-// crypto.randomUUID (a page over plain http) the id is put together.
+// newTaskId. Without crypto.randomUUID (a page over plain http) the id is put
+// together.
 const uuid4 = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c =>
   (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
 // A new task takes the id its files were uploaded for, or one made up now:
@@ -248,5 +247,5 @@ const uploadsDone = async () => { await notesSurface?.uploadsDone(); };
 const skipNotesUploads = words => notesSurface?.skipUploads(words);
 const notesUploading = () => !!notesSurface?.uploading();
 
-return { notesSurface, setNotesPreview, showNotes, redrawNotes, toggleNotesPreview, fitNotes, formUploads, withId, uploadsDone, skipNotesUploads, notesUploading };
+return { notesSurface, setNotesPreview, showNotes, redrawNotes, toggleNotesPreview, fitNotes, formUploads, uuid4, withId, uploadsDone, skipNotesUploads, notesUploading };
 }

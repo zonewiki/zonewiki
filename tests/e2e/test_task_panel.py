@@ -1211,7 +1211,9 @@ def test_signed_out_is_said_at_the_load_before_a_write(page, tasks, what):
         page.unroute("**/api/tasks/*")
     page.context.clear_cookies()
     field.press("Control+Enter")
-    expect(page.get_by_text("You are signed out. Sign in in another tab, then try again here.")).to_be_visible()
+    said = "You are signed out. Sign in in another tab, then try again here."
+    expect(page.locator(".task-undo-toast", has_text=said)).to_be_visible()
+    expect(panel(page).locator(".task-outside-words")).to_have_text([] if what == "an edited comment" else [said])
     expect(page.get_by_text("Comment not saved")).to_have_count(0)
     expect(field).to_have_value("Mine")
     unsaved(page)

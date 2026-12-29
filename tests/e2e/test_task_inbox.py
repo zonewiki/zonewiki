@@ -1170,9 +1170,15 @@ def expect_fields(modal, list, assignee, tags, due, start, importance, repeat):
 
 ANSWERS = {
     "refused": ({"status": 409, "json": {"error": "Changed meanwhile"}}, "Changed meanwhile"),
-    "gone": ({"status": 404, "content_type": "text/plain", "body": "Not Found"}, "Not saved: the task is not there any more, or not yours to change. Copy what you typed."),
+    "gone": ({"status": 404, "content_type": "text/plain", "body": "Not Found"}, "Not saved: the task is not there any more, or not yours to change. It may be in another list now. Copy what you typed."),
     "no answer": (None, "Not saved: no answer from Zonewiki"),
 }
+
+
+# A request’s time limit is over when the test says so (timeUp), not after its 20 s.
+TIME_LIMITS = """(() => { const limits = [];
+    AbortSignal.timeout = ms => { const limit = new AbortController(); if (ms === 20000) limits.push(limit); return limit.signal; };
+    window.timeUp = () => limits.forEach(limit => limit.abort(new DOMException('', 'TimeoutError'))); })()"""
 
 
 def answers_with(route, answer):
@@ -1184,11 +1190,13 @@ def answers_with(route, answer):
     return words
 
 
-@pytest.mark.parametrize("answer", ANSWERS)
+@pytest.mark.parametrize("answer", [*ANSWERS, "hangs"])
 @pytest.mark.task_dialog
 def test_a_save_waits_in_its_dialog_for_the_answer(alice, answer):
     """The fields locked where they are, a sign of waiting only after a while, no second save, and no way out
-    unasked. Not taken, everything typed or chosen is there still with the reason and the focus, saved by the next Save."""
+    unasked. Not taken, everything typed or chosen is there still with the reason and the focus, saved by the next Save.
+    A server that hangs has 20 s, for the save, for the list before the next and for the text drawn after it."""
+    alice.add_init_script(TIME_LIMITS)
     make_list(alice, "shed")
     new(alice, "First", description="As it was", list="team")
     start, due = ((date.today() + timedelta(days=n)).isoformat() for n in (2, 5))
@@ -1222,6 +1230,7 @@ def test_a_save_waits_in_its_dialog_for_the_answer(alice, answer):
     assert [b for b in alice.evaluate(boxes) if b[0] != "task-edit-state"] == [b for b in before if b[0] != "task-edit-state"]
     expect(modal.locator("#task-edit-state")).to_have_text("Saving…")
     assert alice.evaluate("window.waitedFrom") >= 450
+    assert alice.evaluate("() => ['title', 'desc'].every(field => document.getElementById('task-edit-' + field).closest('[inert]'))")
     alice.keyboard.type("lost")
     alice.keyboard.press("Enter")
     alice.keyboard.press("Control+s")
@@ -1231,7 +1240,11 @@ def test_a_save_waits_in_its_dialog_for_the_answer(alice, answer):
     expect(modal).to_be_visible()
     assert len(asked) >= 2 and all("may still be saved" in words for words in asked)
     assert len(held) == 1
-    why = answers_with(held[0], answer)
+    if answer == "hangs":
+        alice.evaluate("timeUp()")
+        why = ANSWERS["no answer"][1]
+    else:
+        why = answers_with(held[0], answer)
     alice.unroute("**/api/tasks/*")
 
     expect(modal.locator(".task-edit-outside")).to_have_text(why)
@@ -1242,7 +1255,19 @@ def test_a_save_waits_in_its_dialog_for_the_answer(alice, answer):
     expect_fields(modal, list="shed", assignee=["@bob"], tags=["#garden"], due=due, start=start,
                   importance="high", repeat=("weekly", "2", True))
     assert alice.evaluate("() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))"), "left without a question"
+    if answer == "hangs":
+        looks = held_writes(alice, re.compile(r"/api/tasks(\?|$)"), "GET")   # the list, looked at before a second Save
+        title.press("Control+s")
+        wait_until(alice, lambda: looks, settled=False)
+        alice.evaluate("timeUp()")
+        expect(modal.locator("[inert]")).to_have_count(0)
+        expect(modal.locator(".task-edit-outside")).to_have_text(why)
+        alice.unroute(re.compile(r"/api/tasks(\?|$)"))
+        drawn = held_writes(alice, "**/api/render-notes", "POST")
     title.press("Control+s")
+    if answer == "hangs":
+        wait_until(alice, lambda: drawn, settled=False)
+        alice.evaluate("timeUp()")
     expect(modal).to_be_hidden()
     wait_for(alice, "First, renamed", description="Typed in First", list="shed", assignee="bob", tags=["garden"],
              due_date=due, start_date=start, importance="high")
@@ -1342,43 +1367,46 @@ def test_a_save_while_signed_out_says_so_and_keeps_what_was_typed(alice, which):
     wait_for(alice, "First" if which == "existing" else "Paint the door", description="Typed")
 
 
-def made_but_unanswered(page):
-    """POST /api/tasks: the first reaches the server, which makes the task,
-    and its answer is lost; the rest go on as ever."""
+def made_but_unanswered(page, lost=0):
+    """POST /api/tasks: the first after `lost` that never arrive reaches the server,
+    which makes the task, and its answer is lost; the rest go on as ever."""
     sent = []
 
     def handle(route):
-        if route.request.method != "POST" or sent:
+        if route.request.method != "POST" or len(sent) > lost:
             return route.fallback()
         sent.append(route.request.post_data_json)
-        route.fetch()
+        if len(sent) > lost:
+            route.fetch()
         route.abort()
     page.route("**/api/tasks", handle)
     return sent
 
 
-@pytest.mark.parametrize("typed_on", [False, True])
-def test_a_create_made_but_unanswered_is_found_on_the_next_save(alice, typed_on):
+@pytest.mark.parametrize("typed", [["", ""], ["", "Blue"], ["Blue", "Red", "Blue"]], ids=["as sent", "typed on", "typed back"])
+def test_a_create_made_but_unanswered_is_found_on_the_next_save(alice, typed):
     """A new task the server made but whose answer was lost: Save again
     finds it, says so, shows it in the list, and makes no second one. What was
-    typed on meanwhile is saved to it."""
+    typed on meanwhile is saved to it, also what an earlier Save had sent in vain."""
     alice.goto("/tasks?view=open&group=none")
-    sent = made_but_unanswered(alice)
+    sent = made_but_unanswered(alice, lost=len(typed) - 2)
     modal = alice.locator("#task-edit-modal")
     alice.locator("#task-add-btn").click()
     modal.locator("#task-edit-title").fill("Paint the door")
     save = modal.locator(".task-edit-actions").get_by_role("button", name="Save")
-    save.click()
-    expect(alice.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
-    expect(modal).to_be_visible()
-    if typed_on:
-        task_notes(modal).set_text("Blue")
-    save.click()
+    for n, text in enumerate(typed):
+        if text:
+            task_notes(modal).set_text(text)
+        save.click()
+        if n < len(typed) - 1:
+            wait_until(alice, lambda: len(sent) == n + 1)
+            expect(alice.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
+            expect(modal.locator("[inert]")).to_have_count(0)
     expect(alice.get_by_text("“Paint the door” was made when Zonewiki didn’t answer.")).to_be_visible()
     expect(modal).to_be_hidden()
     expect(card(alice, "Paint the door")).to_be_visible()
     assert [(bare(t["id"]), t["description"]) for t in alice.request.get("/api/tasks").json() if t["title"] == "Paint the door"] == [
-        (sent[0]["id"], "Blue" if typed_on else "")]
+        (sent[0]["id"], typed[-1])]
 
 
 @pytest.mark.parametrize("which", ["existing", "new"])

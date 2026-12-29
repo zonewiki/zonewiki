@@ -136,7 +136,7 @@ export function openDatePicker(current, cb, anchor, min, parent = document.body)
   draw();
   document.addEventListener('keydown', onKey, true);
   // Defer outside-click wiring so the opening click doesn't immediately close it.
-  setTimeout(() => document.addEventListener('pointerdown', onOutside, true), 0);
+  setTimeout(() => { if (!done) document.addEventListener('pointerdown', onOutside, true); }, 0);
 }
 
 // Swallow the mouse events and the click of the current press (mousedown

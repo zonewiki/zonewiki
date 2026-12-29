@@ -353,8 +353,8 @@ export function sendJson(path, body, { method = 'POST', headers = {}, ...opts } 
 }
 
 // PUT fields of a task.
-/** @param {string} id @param {Record<string, unknown>} body */
-export const putTask = (id, body) => sendJson(`/api/tasks/${encodeURIComponent(id)}`, body, { method: 'PUT' });
+/** @param {string} id @param {Record<string, unknown>} body @param {{signal?: AbortSignal}} [opts] */
+export const putTask = (id, body, opts) => sendJson(`/api/tasks/${encodeURIComponent(id)}`, body, { ...opts, method: 'PUT' });
 
 // The closing the task `t` has, as the undo of it names it (takes_back, in the
 // PUT or the batch): the server refuses to take back another one, made since

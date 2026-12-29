@@ -475,29 +475,46 @@ def test_several_tasks_are_read_by_their_own_dialog_while_they_are_made(page, wi
     assert made == {("One", "bob", "team"), ("Two", "bob", "team")}
 
 
-def test_a_line_that_cant_be_made_a_task_stops_the_rest(page, wiki):
-    # The second of three is refused: the third isn't tried, the first is
-    # taken back, and the text stays as it was.
+@pytest.mark.parametrize("answer, then", [("refused", "Save"), ("lost", "Cancel")])
+def test_a_line_that_cant_be_made_a_task_stops_the_rest(page, wiki, answer, then):
+    # The second of three is refused, or made though its answer is lost: the
+    # third isn't tried, those made are taken back, and the text stays as it was. So
+    # does the dialog, with what was typed: Save makes all of them, Cancel none.
     tried = []
 
     def refuse_the_second(route):
         if route.request.method != "POST":
             return route.fallback()
         tried.append(route.request.post_data_json["title"])
-        if tried[-1] == "two":
-            return route.fulfill(status=500, json={"error": "no"})
+        if tried == ["one", "two"] and answer == "refused":
+            return route.fulfill(status=400, json={"error": "No room"})
+        if tried == ["one", "two"]:
+            route.fetch()
+            return route.abort()
         return route.fallback()
 
     page.route("**/api/tasks", refuse_the_second)
     text = "one\ntwo\nthree"
     _edit_with_cursor(page, wiki, text, 0, len(text))
     page.locator('.fmt-btn[data-fmt="maketask"]').click()
+    modal = page.locator("#task-edit-modal")
+    task_notes(modal).set_text("For all")
     with page.expect_response("**/api/tasks/batch-delete"):
         _save_modal(page)
     expect(page.locator(".task-undo-toast", has_text="Could not create the tasks")).to_be_visible()
+    expect(modal.locator(".task-edit-outside")).to_have_text("No room" if answer == "refused" else "Not saved: no answer from Zonewiki")
+    task_notes(modal).expect_text("For all")
     assert tried == ["one", "two"]
     wait_until(page, lambda: _open_tasks(wiki) == [])
     page_editor(page).expect_text("# Notes\n\none\ntwo\nthree")
+    modal.get_by_role("button", name=then).click()
+    expect(modal).to_be_hidden()
+    if then == "Cancel":
+        page_editor(page).expect_text("# Notes\n\none\ntwo\nthree")
+        assert _open_tasks(wiki) == []
+        return
+    expect(page.locator(".task-undo-toast", has_text="3 tasks created")).to_be_visible()
+    assert [(t["title"], t["description"]) for t in _open_tasks(wiki)] == [("one", "For all"), ("two", "For all"), ("three", "For all")]
 
 
 def test_batch_modal_then_single_modal_shows_the_title_again(page, wiki):

@@ -104,6 +104,7 @@ export async function answeredOf(res, sent, why = NOT_THERE) {
   return written;
 }
 
+export const SIGNED_OUT = 'You are signed out. Sign in in another tab, then try again here.';
 // The read was sent on to the sign-in page, the session over, and the browser
 // followed (an OK page, not the answer asked for). Said so, and true; the
 // page is read to its end, so the request ends too. (A write's answer is a
@@ -111,7 +112,7 @@ export async function answeredOf(res, sent, why = NOT_THERE) {
 export function signedOut(res) {
   if (new URL(res.url, location.href).pathname !== '/login') return false;
   res.text().catch(() => {});
-  showNotice('You are signed out. Sign in in another tab, then try again here.');
+  showNotice(SIGNED_OUT);
   return true;
 }
 

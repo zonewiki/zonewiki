@@ -1118,7 +1118,7 @@ They never fall from the panel to the page, where the next Space would complete 
 
 The app has one form, which stands in the dialog or in the panel: two hosts of `js/taskedit.js`, whose head says what one gives.
 Each opening moves the form (`openIn`) and is told from the one before by identity.
-The dialog keeps the form until its save is answered, so a refused save comes back with its text; a draft of one comes back in the panel too (Two people on one task).
+The dialog keeps the form until its save is answered (Two people on one task).
 
 #### Saving in the panel
 
@@ -1286,9 +1286,9 @@ Both are compared as the dialog's fields give them, line ends as `\n`, no blanks
 **The dialog stays open until Save is answered, and closes only when it was taken** (`saving` in `js/taskdialog.js`). Until then its fields take nothing (`inert`) and stay where they are; after half a second it says "Saving…"; a second Save sends nothing, and no other task's form opens.
 Cancel and Esc ask then ("Zonewiki hasn’t answered yet: this may still be saved. …"), and leaving the page does. Closed all the same, the answer is a notice ("Saved: “First”", "“First” wasn’t saved: …") and touches no other dialog.
 Refused, or without an answer, the fields are free again with all that was typed and the focus where it was, and the reason stands above Save until the next answer (`notTaken` in `js/taskedit.js`; in the details beside the list too); leaving the page asks.
-Where the server says that there is no such task (its own 404, by the words "Not Found") the reason is "Not saved: the task is not there any more, or not yours to change. Copy what you typed."
-After a save of an existing task without an answer the next Save loads the list first, and what arrived of it counts as saved, as beside the list.
-A new task keeps the id it was sent with, and the editor's Make task still waits for it, to write its reference; made though its answer was lost, it is found at the next Save, and what was typed since is saved to it (`createTask`).
+Where the server says that there is no such task (its own 404, by the words "Not Found") the reason is "Not saved: the task is not there any more, or not yours to change. It may be in another list now. Copy what you typed."
+After a save of an existing task without an answer the next Save loads the list first, and what arrived of it counts as saved, as beside the list; but not where it moved the task to another space, whose new name that answer would have told: the next Save says the reason above.
+A new task keeps the id it was sent with, and the editor's Make task still waits for it, to write its reference; made though its answer was lost, it is found at the next Save, and each field that differs from any it was sent with is saved to it (`createTask`).
 A comment refused, or without an answer, once its dialog was closed (it may wait for a file) is kept in the page's memory (`kept` in `js/taskedit.js`, lost on a reload), a notice says "Your comment on “First” wasn’t saved: it comes back when you open the task again.", and the task's next opening shows it in its field ("Your comment on “First” is back: it wasn’t saved yet."), an edit as one of its comment; not where it arrived though its answer was lost, told by one more comment of the user's with that text than before it was sent.
 Of a task moved here to another list meanwhile the notice adds where it is ("The task is in team now."). Of several each comes back at an opening of its own, the oldest first.
 While one is kept, leaving the page asks.
@@ -1299,7 +1299,7 @@ Where the server says that there is no such task (at a proxy's 404, or a file it
 ### Notices and undo
 
 Rejected writes show the server's error as a toast (`showNotice`).
-A task's write that gets no answer (the network gone, the server down), or a 200 that isn't the task (a proxy's page), says "Not saved: no answer from Zonewiki" and counts as refused, as does an error of the server's without words of its own (`createTask`, `updateTask` in `js/taskdata.js`).
+A task's write that gets no answer (the network gone, the server down; to the form's Save none within 20 seconds), or a 200 that isn't the task (a proxy's page), says "Not saved: no answer from Zonewiki" and counts as refused, as does an error of the server's without words of its own (`createTask`, `updateTask` in `js/taskdata.js`).
 One after the session ended, or under another user's (Whom a page was opened for in `docs/spec/security.md`), says that the page's user is no longer signed in and counts as refused too, as does one sent to the sign-in page ("Not saved: this needs signing in. …"): the dialog keeps what was typed, and Save after signing in writes it.
 A toast shown while a modal dialog is open goes into the dialog (`placeToast`), since in `<body>` it would sit under the dialog's top layer and its Undo couldn't be clicked; when the dialog closes the toast moves back to `<body>`.
 

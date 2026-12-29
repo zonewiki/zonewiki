@@ -389,7 +389,8 @@ The same modal serves `c t` in the editor (a task in the Inbox).
 focus starts in Tags,
 and the fields (notes, tags, dates, repeat, keep) apply to every task.
 A line's own shorthand adds to them: its tags join the shared ones, its dates win over the shared ones.
-Save creates them one by one (`createTask`) and `onCreated` gets them all; the dialog closes once that is done; if the first fails, it stays, as for one item; if a later one does, or the text changed meanwhile, the created ones are deleted again and nothing is replaced.
+Save creates them one by one (`createTask`) and `onCreated` gets them all; the dialog closes only when every one was made. If one fails, it stays with the reason and its fields, as for one item; those made before it, and one whose answer was lost, are deleted again, nothing is replaced, and the next Save makes all of them anew.
+If the text changed meanwhile, the created ones are deleted again too and nothing is replaced.
 Should the task app be missing, the editor creates them right away with `TasksCore.parseQuickAdd`.
 
 ### References in search, Linked tasks and MCP

@@ -29,7 +29,7 @@
 // A host binds the form's keys to its element once (app.bindKeys) and tells
 // app.hostClosed(host) each time it has closed.
 import TasksCore from '../tasks-core.js';
-import { manyTasks, NO_ANSWER, NOT_THERE, people, placeToast, showNotice } from './taskutil.js';
+import { manyTasks, NO_ANSWER, NOT_THERE, people, placeToast, showNotice, SIGNED_OUT } from './taskutil.js';
 import { nameSince } from './tasknames.js';
 import { copyText, toast } from './util.js';
 
@@ -161,7 +161,7 @@ const whyEnded = mine => mine?.host.keeps ? 'you discarded the changes'
 // while a save is out, for what one that wasn't taken left in the dialog, and for
 // a comment kept.
 window.addEventListener('beforeunload', e => {
-  if (!unsaved() && !under(opened) && !opening()?.why && !kept.size) return;
+  if (!unsaved() && !under(opened) && !(opening()?.why && !opened.host.keeps) && !kept.size) return;
   e.preventDefault();
   e.returnValue = '';
 });
@@ -178,7 +178,8 @@ app.addBtn.addEventListener('click', () => openEditModal(null));
 // task a starting `title` and `description`, a `start_date` (null: none,
 // instead of Focus's today), `onCreated(task)`, called once it is saved.
 // `titles` instead of `title` makes one task per title (batch mode), and
-// onCreated gets them all (a null where creating failed, then it stops).
+// onCreated gets them all, or, one not made, those to be taken back (saveBatch in
+// js/taskquick.js): Save then makes all anew.
 // A task whose row is beside the panel opens there, `byKey` with the focus in
 // its title, else by a finger without (no keyboard comes up); any other, and a
 // new one, in the dialog.
@@ -373,6 +374,9 @@ async function saveOpening() {
       again = ready && !mine.host.keeps && app.commentTyped();
     } while (again);
     yes = ready && await sendOpening(mine);
+  } catch (e) {
+    if (mine.saving) notTaken(mine, NO_ANSWER);
+    throw e;
   } finally {
     mine.saving = false;
     saveEnded(mine, yes);
@@ -417,8 +421,7 @@ function notTaken(mine, why) {
 // now, and nothing goes out over a change from outside nobody answered.
 async function upToDate(mine) {
   const why = mine.sent ? await reloaded(mine) : '';
-  if (why === 'no answer') notTaken(mine, NO_ANSWER);
-  if (why) return false;
+  if (why) { notTaken(mine, why === 'signed out' ? SIGNED_OUT : NO_ANSWER); return false; }
   if (opening() !== mine) { notTaken(mine, 'its form was closed'); return false; }
   return !app.outsideStops() && !mine.reads;
 }
@@ -481,22 +484,26 @@ async function sendOpening(mine, again = false) {
   let said = '';
   const tell = words => { said = words; };
   if (titles) {
-    // However many are made; the first one not, the form stays, as for one.
-    const made = await app.saveBatch(titles, sent, tell);
-    if (made[0]) tookIt(mine);
-    if (said) mine.name = `“${titles[made.length - 1]}”`;
-    notTaken(mine, said);
-    if (made[0]) created?.(made);
-    return !!made[0];
+    // All, or the form stays: those made are taken back (created), and the next
+    // Save makes all under new ids. (The first not made: as for one.)
+    const made = await app.saveBatch(titles, sent, tell), all = !made.at(-1).failed;
+    if (all) tookIt(mine);
+    else {
+      mine.name = `“${titles[made.length - 1]}”`;
+      if (made.length > 1) mine.newTaskId = '';
+      notTaken(mine, said);
+    }
+    if (all || made.length > 1) created?.(made);
+    return all;
   }
-  const { task, why } = id ? await app.writeTask(id, asWritten(sent, mine.data), { quiet: keeps, tell }) : { task: await app.createTask(sent, tell) };
+  const { task, why } = id ? await app.writeTask(id, asWritten(sent, mine.data), { quiet: keeps, tell, within: 20000 }) : { task: await app.createTask(sent, tell) };
   if (why === 'unanswered') {
     mine.sent = { ...mine.sent, ...sent };
     delete mine.sent.was;
   }
   if (why === 'conflict' && keeps && opened === mine) return changedMeanwhile(mine, again);
   if (!task) {
-    notTaken(mine, why === 'gone' ? `Not saved: the task is ${NOT_THERE}. Copy what you typed.` : said);
+    notTaken(mine, why === 'gone' ? `Not saved: the task is ${NOT_THERE}. It may be in another list now. Copy what you typed.` : said);
     return false;
   }
   if (id && opened === mine && keeps) takeIn(mine, task, typed, Object.keys(sent));

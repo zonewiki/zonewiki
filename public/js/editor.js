@@ -162,12 +162,10 @@ if (editorTextarea && previewPane) {
         ...(todo.length === 1 ? { title: todo[0].text } : { titles: todo.map(it => it.text) }),
         description, start_date: null,
         onCreated: made => {
-          const tasks = Array.isArray(made) ? made : [made];
-          if (tasks.some(t => !t) || !sync.holds(at)) {
-            const ids = tasks.filter(Boolean).map(t => t.id);
-            if (ids.length) calls.deleteTasks(ids);
-            showToast(tasks.some(t => !t) ? 'Could not create the tasks'
-                                                   : 'The text changed meanwhile; try again');
+          const tasks = Array.isArray(made) ? made : [made], failed = tasks.some(t => t.failed);
+          if (failed || !sync.holds(at)) {
+            calls.deleteTasks(tasks.map(t => t.id));
+            showToast(failed ? 'Could not create the tasks' : 'The text changed meanwhile; try again');
             return;
           }
           tasks.forEach((t, i) => { todo[i].id = t.id; todo[i].title = t.title; });

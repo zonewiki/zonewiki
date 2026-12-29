@@ -58,7 +58,7 @@ def edited(tmp_path: Path, body: str):
     (tmp_path / "taskutil.mjs").write_text(
         "export const people = { me: '' }; export const notices = [];"
         "export const showNotice = text => { notices.push(text); }; export const formatDate = d => d; export const plainTitle = t => t;"
-        "export const NO_ANSWER = 'no answer', NOT_THERE = 'gone', manyTasks = t => `${t.length} tasks`, placeToast = () => {};\n", encoding="utf-8")
+        "export const NO_ANSWER = 'no answer', NOT_THERE = 'gone', SIGNED_OUT = 'signed out here', manyTasks = t => `${t.length} tasks`, placeToast = () => {};\n", encoding="utf-8")
     (tmp_path / "util.js").write_text("export const copyText = async () => true, toast = () => ({ remove() {} });\n", encoding="utf-8")
     core = tmp_path / "tasks-core.mjs"
     core.write_text((PUBLIC / "tasks-core.js").read_text(encoding="utf-8"), encoding="utf-8")
@@ -97,23 +97,28 @@ def test_the_form_stays_until_its_save_is_answered(tmp_path):
     assert sent == 2
 
 
-@pytest.mark.parametrize("taken", [True, False])
+@pytest.mark.parametrize("taken", [True, False, "in part"])
 def test_an_answer_after_the_form_was_closed_is_said_and_touches_no_other(tmp_path, taken):
+    """In part: of several new tasks the second wasn't made, so none is said to be saved, and whoever waits takes back the first."""
     assert edited(tmp_path, f"const taken = {json.dumps(taken)};" + """
-        app.openEditModal('a'); fields.title = 'typed'; await save(); host.hide(); app.hostClosed(host);
+        let made = 0; const onCreated = tasks => { made = tasks.length; };
+        if (taken === 'in part') Object.assign(app, { batch: () => ['x', 'typed', 'z'], batchNeeds: () => [],
+          saveBatch: async (titles, data, tell) => { await ask('several'); tell('No'); return [{ id: '1' }, { id: '2', failed: true }]; } });
+        app.openEditModal(taken === 'in part' ? null : 'a', { onCreated }); fields.title = 'typed'; await save(); host.hide(); app.hostClosed(host);
         app.openEditModal('b'); const other = app.opening(); log.length = 0;
-        await answers(taken ? { id: 'a' } : null); out = [notices, log, fields.title, app.opening() === other, other.why];""") == [
-            ["Saved: “typed”" if taken else "“typed” wasn’t saved: No"], [], "B", True, ""]
+        await answers(taken ? { id: 'a' } : null); out = [notices, log, fields.title, app.opening() === other, other.why, made];""") == [
+            ["Saved: “typed”" if taken is True else "“typed” wasn’t saved: No"], [], "B", True, "", 2 if taken == "in part" else 0]
 
 
 def test_a_dialogs_save_without_an_answer_is_looked_for_before_the_next(tmp_path):
-    """What had arrived is no change any more, nor held for someone else's; the list not loaded, nothing is sent."""
+    """What had arrived is no change any more, nor held for someone else's; the list not loaded, nothing is sent and the form says why."""
     assert edited(tmp_path, """
         app.fillFields = task => { fields = { ...task, description: '', tags: [], keep: false, rec_type: null, rec_interval: 1, rec_from: 'due', due_date: null, importance: 'normal' }; };
         app.openEditModal('a'); fields.title = 'one'; await save(); await answers({ why: 'unanswered' });
         fields.title = 'one two'; loads = () => false; await save(); out = [asked.length, app.opening().why, fields.title];
+        const { loadFor } = app; app.loadFor = async () => ({ task: null, why: 'signed out' }); await save(); out.push(app.opening().why); app.loadFor = loadFor;
         loads = () => { app.st.tasks[0] = { id: 'a', title: 'one' }; return true; }; await save(); out.push(asked.length, asked.at(-1)[2]);""") == [
-            1, "no answer", "one two", 2, {"title": "one two", "was": {"title": "one"}}]
+            1, "no answer", "one two", "signed out here", 2, {"title": "one two", "was": {"title": "one"}}]
 
 
 def test_each_opening_starts_with_its_own_state(tmp_path):
@@ -169,7 +174,8 @@ def test_a_save_that_throws_leaves_the_form(tmp_path, several):
         if (several) { app.batch = () => ['x', 'y']; app.batchNeeds = () => []; }
         document.getElementById('task-edit-id').value = '';
         app.openEditModal(null, { onCreated }); fields.title = 'typed'; log.length = 0; await save();
-        out = [log, fields.title, app.opening().onCreated === onCreated, app.opening().saving];""") == [["saving true", "saving false"], "typed", True, False]
+        out = [log, fields.title, app.opening().onCreated === onCreated, app.opening().saving, app.opening().why];""") == [
+            ["saving true", "saving false"], "typed", True, False, "no answer"]
 
 
 def test_the_door_stays_shut_while_something_isnt_saved(tmp_path):
@@ -246,14 +252,15 @@ def test_a_saved_task_is_taken_in_as_it_is_then(tmp_path):
 
 
 def test_the_browser_asks_before_unsaved_text_is_left(tmp_path):
-    """Typed in the panel, a dialog's save out or refused, a comment kept."""
+    """Typed in the panel (typed back after a refusal, no more), a dialog's save out or refused, a comment kept."""
     assert edited(tmp_path, PANEL + """
         const asks = () => { let on = false; leaving[0]({ preventDefault() { on = true; } }); return on; };
-        app.openIn(panel, 'a'); out = [asks()]; fields.title = 'x'; out.push(asks()); on = false; out.push(asks());
+        app.openIn(panel, 'a'); out = [asks()]; fields.title = 'x'; out.push(asks());
+        await save(); await answers(null); out.push(asks()); fields.title = 'A'; out.push(asks()); fields.title = 'x'; on = false; out.push(asks());
         app.showInPanel = () => false;
         app.openEditModal('a'); out.push(asks()); fields.title = 'x'; await save(); out.push(asks()); await answers(null); out.push(asks());
         host.hide(); out.push(asks()); app.keepText({ key: 'a', title: 'A', list: '', comment: 'c' }); out.push(asks());""") == [
-            False, True, False, False, True, True, False, True]
+            False, True, True, False, False, False, True, True, False, True]
 
 
 FIELDS = """
