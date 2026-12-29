@@ -11,6 +11,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
+	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -426,5 +427,125 @@ func TestTaskCarrying5RestoredNewStoreKeepsTheOldCopy(t *testing.T) {
 	}
 	if es, _ := os.ReadDir(sh.StatePath("sequences")); len(es) != 1 {
 		t.Errorf("intents after the start: %v, want the move's kept", es)
+	}
+}
+
+// A task moved whose copy's commit the new space refused, that copy then
+// deleted there, and moved again: its upload, which lies there with the same
+// bytes still, is in the new space's last commit before the old one goes. So
+// too after a reset there, and where the upload was committed all along.
+func TestTaskCarryingUploadsMovedAgainCommitsTheCopyFoundThere(t *testing.T) {
+	const upload = "_tasks/files/m1/_assets/a.png"
+	shared, dev := taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")
+	git := func(t *testing.T, sh *Shared, key string, args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", filepath.Join(sh.Cfg.Data, key), "-c", "user.name=T", "-c", "user.email=t@example.com"}, args...)...).CombinedOutput()
+		if err != nil {
+			t.Errorf("git %v in %s: %v: %s", args, key, err, out)
+		}
+		return string(out)
+	}
+	for name, between := range map[string]func(t *testing.T, sh *Shared) error{
+		"the copy deleted": func(_ *testing.T, sh *Shared) error { return taskSwap4g1Write(sh, shared, dev) },
+		"the new space reset": func(t *testing.T, sh *Shared) error {
+			git(t, sh, "dev", "reset", "-q")
+			git(t, sh, "dev", "checkout", "-q", "--", ".")
+			return nil
+		},
+		"the upload committed by hand": func(t *testing.T, sh *Shared) error {
+			git(t, sh, "dev", "reset", "-q")
+			git(t, sh, "dev", "checkout", "-q", "--", ".")
+			git(t, sh, "dev", "add", "-f", upload)
+			git(t, sh, "dev", "commit", "-q", "-m", "By hand")
+			return nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			sh := taskSwap4g1Shared(t)
+			dir := filepath.Join(sh.Cfg.Data, "dev")
+			branchlocktest.Lock(t, dir)
+			err := taskSwap4g1Write(sh, dev, dev)
+			branchlocktest.Unlock(t, dir)
+			if err == nil {
+				t.Error("the move whose copy isn't committed is answered as made")
+			}
+			if err := between(t, sh); err != nil {
+				t.Fatal(err)
+			}
+			if b, err := os.ReadFile(filepath.Join(dir, upload)); err != nil || string(b) != "bytes" {
+				t.Fatalf("dev's upload before the second move: %q, %v", b, err)
+			}
+			sh.Steps = func(step store.Step, l store.Landing) error {
+				if step == store.StepLand && strings.HasPrefix(l.Writes[0].Rel, "main/") { // the old copy's turn
+					if got := git(t, sh, "dev", "show", "HEAD:"+upload); got != "bytes" {
+						t.Errorf("as the old upload goes, dev's last commit has %q", got)
+					}
+				}
+				return nil
+			}
+			if err := taskSwap4g1Write(sh, dev, dev); err != nil {
+				t.Errorf("moved again: %v", err)
+			}
+			sh.Steps = nil
+			if got := git(t, sh, "dev", "show", "HEAD:"+upload); got != "bytes" {
+				t.Errorf("dev's last commit has the upload as %q", got)
+			}
+			if _, err := os.Stat(filepath.Join(sh.Cfg.Data, "main", upload)); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("main's upload: %v, want it moved", err)
+			}
+			for _, key := range []string{"main", "dev"} {
+				if got := git(t, sh, key, "status", "--porcelain", "-uall"); got != "" {
+					t.Errorf("%s isn't clean: %s", key, got)
+				}
+			}
+		})
+	}
+}
+
+// A task moved back onto its old copy, whose text is in no version (its
+// commit was refused), after a start left the first move's removal: the old
+// copy is in main's last commit before dev's goes.
+func TestTaskMoveBackCommitsTheOldCopyFoundThere(t *testing.T) {
+	sh := taskSwap4g1Shared(t)
+	main, d := filepath.Join(sh.Cfg.Data, "main"), taskmodel.SpaceOwner("dev")
+	write := func(o taskmodel.Owner) error {
+		lockRead(sh.TaskFiles, "alice")
+		defer sh.TaskFiles.Unlock()
+		return sh.TaskFiles.WriteOpenLocked(access.AsUser("alice"), []*access.Task{{ID: "m1", Title: "Edited", Owner: o}, {ID: "d1", Title: "D", Owner: d}}, "Move a task")
+	}
+	branchlocktest.Lock(t, main)
+	err := write(taskmodel.SharedOwner())
+	branchlocktest.Unlock(t, main)
+	if !errors.Is(err, storage.ErrNotCommitted) {
+		t.Fatalf("the edit answers %v, want it not committed", err)
+	}
+	killed := errors.New("killed")
+	sh.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepPart {
+			return killed
+		}
+		return nil
+	}
+	if err := write(d); !errors.Is(err, killed) {
+		t.Fatalf("the move answers %v, want it killed after dev's part", err)
+	}
+	sh.Steps = nil
+	if err := os.WriteFile(filepath.Join(main, "_tasks/files/m1/_assets/a.png"), []byte("by hand"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sh.TaskFiles.Lock()
+	err = sh.FinishSequences(t.Context()) // the removal left: the old upload changed
+	sh.TaskFiles.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := write(taskmodel.SharedOwner()); err != nil {
+		t.Fatalf("the move back: %v", err)
+	}
+	for key, want := range map[string]bool{"main": true, "dev": false} {
+		out, err := exec.Command("git", "-C", filepath.Join(sh.Cfg.Data, key), "show", "HEAD:_tasks/tasks.json").Output()
+		if err != nil || strings.Contains(string(out), "Edited") != want {
+			t.Errorf("%s's last commit has the task %t, want %t (%v)", key, !want, want, err)
+		}
 	}
 }

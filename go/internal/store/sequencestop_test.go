@@ -79,6 +79,8 @@ func TestSequenceStopKeepsTheOldCopies(t *testing.T) {
 		is    []error
 		never []error
 		old   string // main/two.md after it; "": as it was
+		twice bool   // main/links.md is written again after the gains
+		links string // main/links.md after it; "": not asked
 	}{
 		"the first commit refused": {lock: "dev", why: LeftUncommitted, left: isMain, is: []error{storage.ErrNotCommitted}, never: []error{storage.ErrChanged}},
 		"the first part not known to be synced": {at: StepSync, in: "dev", do: func(*testing.T, *repo, *repo) error { return errors.New("the disk refused the sync") },
@@ -120,10 +122,18 @@ func TestSequenceStopKeepsTheOldCopies(t *testing.T) {
 		"the first gain changed, after the second": {gain: true, at: StepPart, in: "dev", do: func(t *testing.T, main, _ *repo) error {
 			return os.Remove(filepath.Join(main.dir(), "links.md"))
 		}, why: LeftNewChanged, left: isMain, is: []error{storage.ErrChanged}},
+		// main/links.md, put by the first part, is written over in the last, as a swap's file is.
+		"a file written twice edited between": {gain: true, twice: true, at: StepLand, in: "main", do: func(t *testing.T, main, _ *repo) error {
+			return os.WriteFile(filepath.Join(main.dir(), "links.md"), []byte("by hand\n"), 0o644)
+		}, why: LeftOldChanged, left: isMain, is: []error{storage.ErrChanged}, links: "by hand\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			st, main, dev, l := takenBackMove(t, "", c.gain)
+			if c.twice {
+				l.Writes[2] = sequenceBarrier(l.Writes[2]) // dev/two.md, the last gain
+				l.Writes = append(l.Writes, routedText("main/links.md", "links again\n"))
+			}
 			for i, w := range l.Writes {
 				if w.Removes() {
 					l.Expect = append(l.Expect, storage.Expect{Rel: w.Rel, At: sequenceIntentStamp(t, st, w.Rel)})
@@ -156,6 +166,9 @@ func TestSequenceStopKeepsTheOldCopies(t *testing.T) {
 			if one, two := sequenceFile(main, "main/one.md"), sequenceFile(main, "main/two.md"); one != "one\n" || two != cmp.Or(c.old, "two\n") {
 				t.Errorf("the old copies are %q and %q", one, two)
 			}
+			if links := sequenceFile(main, "main/links.md"); c.links != "" && links != c.links {
+				t.Errorf("main/links.md is %q, want %q", links, c.links)
+			}
 			if dirs := sequenceIntentDirs(t, st); len(dirs) != 0 {
 				t.Errorf("records %v, want none", dirs)
 			}
@@ -186,7 +199,9 @@ func TestSequenceLastPartNotCommittedIsWhole(t *testing.T) {
 
 // A file git ignores in the new space, or whose git can't say, refuses the
 // move before anything is written; one it tracks all the same doesn't. A
-// .gitignore made after that look stops it before an old copy goes.
+// .gitignore made after that look stops it before an old copy goes, as does a
+// git that can't say then. A put of the bytes committed there already changes
+// nothing in the new space, and the move is made.
 func TestSequenceIgnoredFileRefused(t *testing.T) {
 	ignore := func(t *testing.T, dev *repo) {
 		t.Helper()
@@ -197,27 +212,37 @@ func TestSequenceIgnoredFileRefused(t *testing.T) {
 	for name, c := range map[string]struct {
 		before  string // dev/two.md, tracked
 		git     func(t *testing.T, dev *repo)
-		during  bool // ignored only once the change has begun
+		during  Step // git is run at this step of dev's part; "": before
+		same    bool // dev has both files committed, as the move puts them
 		refused bool
 	}{
-		"ignored":         {git: ignore, refused: true},
-		"git can't say":   {git: func(t *testing.T, _ *repo) { gitFailsAt(t, "check-ignore") }, refused: true},
-		"tracked":         {before: "dev's own\n", git: ignore},
-		"ignored as made": {git: ignore, during: true},
+		"ignored":                       {git: ignore, refused: true},
+		"git can't say":                 {git: func(t *testing.T, _ *repo) { gitFailsAt(t, "check-ignore") }, refused: true},
+		"tracked":                       {before: "dev's own\n", git: ignore},
+		"ignored as made":               {git: ignore, during: StepSync},
+		"there already, the same bytes": {same: true},
+		// The commit asks git once itself, before the look that is to stop it.
+		"there already, git can't say once made": {same: true, git: func(t *testing.T, _ *repo) { gitFailsAfter(t, 1, "check-ignore") }, during: StepSync},
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, main, dev, l := takenBackMove(t, c.before, false)
+			if c.same {
+				if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Add", Writes: slices.Clone(l.Writes[:2])}); err != nil {
+					t.Fatal(err)
+				}
+			}
 			before := routedRepoState(t, main) + sequenceStopFiles(t, main)
-			if c.during {
-				st.Steps = sequenceStopOnce(StepSync, dev, func() error { ignore(t, dev); return nil })
-			} else {
+			switch {
+			case c.during != "":
+				st.Steps = sequenceStopOnce(c.during, dev, func() error { c.git(t, dev); return nil })
+			case c.git != nil:
 				c.git(t, dev)
 			}
 			files := sequenceStopFiles(t, dev)
 			s, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove))
-			if c.before != "" {
+			if c.before != "" || c.same && c.git == nil {
 				if err != nil {
-					t.Errorf("a tracked file: %v", err)
+					t.Errorf("tracked, or there already: %v", err)
 				}
 				takenBackMoved(t, st, main, dev)
 				return
@@ -230,7 +255,7 @@ func TestSequenceIgnoredFileRefused(t *testing.T) {
 					t.Errorf("%v; want the wiki's refusal", err)
 				}
 			}
-			if c.during && (!s.Stopped || s.Why != LeftUncommitted || !errors.Is(err, storage.ErrNotCommitted)) {
+			if c.during != "" && (!s.Stopped || s.Why != LeftUncommitted || !errors.Is(err, storage.ErrNotCommitted)) {
 				t.Errorf("%+v, %v; want stopped as not committed", s, err)
 			}
 			if got := routedRepoState(t, main) + sequenceStopFiles(t, main); got != before {

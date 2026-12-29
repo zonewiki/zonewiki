@@ -154,7 +154,8 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []st
 // open move's old upload, moved back: taskfiles.Store.OldCopyAt, or one
 // left there by hand): while an open move's start may still take it
 // away the move back is refused (ErrMoveUnfinished); otherwise it
-// stays, as it is where its bytes are e's (nothing copied), else beside
+// is written over where its bytes are e's (it may be in no version, which
+// only a write of the change is held to before e goes), else kept beside
 // under a free name (movedAside), e's bytes at to, the name the task
 // links: never refused for good. Copies then within one store too: two
 // moves, to's beside and e's to to, would name to twice, which a landing
@@ -187,8 +188,8 @@ func (sh *Shared) carriedUpload(e storage.Entry, to string, writes []storage.Wri
 	}
 	stays := storage.Expect{Rel: to, At: there.At}
 	if same {
-		oplog.Logf("the task's upload %s finds a file of the task there, the same bytes: kept", to)
-		return []storage.Write{removed}, []storage.Expect{stays, listed}, nil
+		oplog.Logf("the task's upload %s finds a file of the task there, the same bytes: written again", to)
+		return []storage.Write{copied, removed}, []storage.Expect{stays, listed}, nil
 	}
 	aside, err := movedAside(files, to, e.Rel, writes)
 	if err != nil {

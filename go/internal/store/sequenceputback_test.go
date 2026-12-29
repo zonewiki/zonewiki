@@ -237,12 +237,18 @@ func TestSequenceStartLeavesWhatAPersonHasUncommittedSince(t *testing.T) {
 // gitFailsAt: git's command fails from now on.
 func gitFailsAt(t *testing.T, command string) {
 	t.Helper()
+	gitFailsAfter(t, 0, command)
+}
+
+// gitFailsAfter: gitFailsAt, once the command has run n times.
+func gitFailsAfter(t *testing.T, n int, command string) {
+	t.Helper()
 	git, err := exec.LookPath("git")
 	if err != nil {
 		t.Fatal(err)
 	}
 	bin := t.TempDir()
-	script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in *\" %s \"*) exit 128;; esac\nexec '%s' \"$@\"\n", command, git)
+	script := fmt.Sprintf("#!/bin/sh\ncase \" $* \" in *\" %s \"*) echo >>'%s/ran'; [ $(wc -l <'%[2]s/ran') -gt %d ] && exit 128;; esac\nexec '%s' \"$@\"\n", command, bin, n, git)
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}

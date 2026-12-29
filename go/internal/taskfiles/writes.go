@@ -54,13 +54,16 @@ func (s *Store) byOwner(user asker.Asker, owners []Owner, tasks []*Task) (map[Ow
 // holds the same tasks is left as it is;
 // replaced: the ids of the tasks it holds, in an archive the write didn't
 // read, whose place one of tasks takes (joined, oneOfEachID); lies: it is
-// left as it lies, not written, for an old copy in it (keepOldCopies).
+// left as it lies, not written, for an old copy in it (keepOldCopies);
+// back: a task is put back where its old copy lies (putsBack), so the file is
+// written though it has that very text: it may be in no version, and the
+// task leaves another store's file only once it is in one.
 type planned struct {
 	path                  string
 	owner                 Owner
 	tasks                 []*Task
 	stays, create, closed bool
-	lies                  bool
+	lies, back            bool
 	replaced              []string
 }
 
@@ -442,9 +445,9 @@ func (s *Store) landingOf(files []planned, tasks []*Task, durable bool) (*taskLa
 }
 
 // staysAsIs: the write leaves f's file: it is left as it lies, or holds its
-// tasks already.
+// tasks already, none of them put back there (planned's back).
 func (s *Store) staysAsIs(f planned) bool {
-	return f.lies || s.holds(f.path, f.tasks)
+	return f.lies || !f.back && s.holds(f.path, f.tasks)
 }
 
 // leaving: the ids of kept, the tasks the file at path holds that go
@@ -487,11 +490,11 @@ func leaving(old, tasks []*Task, goes map[string]bool) (kept, rest []*Task) {
 }
 
 // planFile: the write of the file f with tasks, where it held old
-// (basisPeek's), added to tl unless it holds them already: its text, or
-// its removal where it is to hold none (planned). A rel tl names already
-// is named again where again (after the barrier: its text then judged
-// against what the first write puts there), else its first write takes
-// the new text.
+// (basisPeek's), added to tl unless it holds them already and none is put
+// back there (planned's back): its text, or its removal where it is to hold
+// none (planned). A rel tl names already is named again where again (after
+// the barrier: its text then judged against what the first write puts
+// there), else its first write takes the new text.
 func (s *Store) planFile(tl *taskLanding, f planned, old, tasks []*Task, again bool) error {
 	rel, err := s.fileRel(f.path)
 	if err != nil {
@@ -506,7 +509,7 @@ func (s *Store) planFile(tl *taskLanding, f planned, old, tasks []*Task, again b
 	switch {
 	case err != nil:
 		return err
-	case !write && !named: // a file named before always changes: it loses what it held for another
+	case !write && !named && !f.back: // a file named before always changes: it loses what it held for another
 		return nil
 	}
 	w, last := s.plannedWrite(rel, text, tasks, f, errors.Is(rerr, os.ErrNotExist) && !named)
@@ -644,11 +647,12 @@ func plannedIDs(tasks []*Task) map[string]bool {
 func (s *Store) mayWritePlanned(user asker.Asker, r *writeRead, files []planned, withClosed bool) ([]planned, []Owner, []string, error) {
 	var owners []Owner
 	var written []planned
-	for _, f := range files {
+	for i, f := range files {
 		back, err := s.putsBack(f)
 		if err != nil {
 			return nil, nil, nil, err
 		}
+		files[i].back = back
 		if !back && s.holds(f.path, f.tasks) {
 			continue
 		}
