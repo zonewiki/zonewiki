@@ -423,8 +423,9 @@ export function completionListbox(owner, { onPick, label = 'Suggestions', inline
 // `:name` (two letters or more, after a space or at the start) offers
 // emoji, and a whole `:name:` turns into its emoji: the file holds the
 // character itself, not the shortcode. For a signed-in name, `@` offers who can be
-// named there (mentionMatches): the readers of the page, who are told by it.
-export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
+// named there (mentionMatches): the readers of the page, who are told by it;
+// not with mentions false (a task's title tells no one).
+export function linkAutocomplete(ta, { tasks = false, page = null, mentions = true } = {}) {
   loadWikiPages();
   const list = completionListbox(ta, { onPick: insert });
   let mode = 'wikilink';
@@ -445,7 +446,7 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
     // (not a mail address's @), as the server reads a mention. Not where
     // the text's page isn't known, nor for whoever has no name (a visitor).
     const at = before.match(/(?:^|[\s(\[{>,;:])@([a-z0-9-]*)$/i);
-    if (at && named() && slugNow() !== null && !inCode(before)) return ['mention', at[1]];
+    if (at && mentions && named() && slugNow() !== null && !inCode(before)) return ['mention', at[1]];
     // Not after a letter or digit, so "Note:", 10:30 and http: don't open it.
     const e = before.match(/(?:^|[\s([{"'*_~>])(:([a-z0-9_+-]{2,}))$/i);
     if (e && !inCode(before)) return ['emoji', e[2]];
