@@ -6,6 +6,21 @@ import { ICONS } from './icons.js';
 // ── Presentation mode ─────────────────────────────────────────────────────────
 
 (function () {
+  // The presentation this tab was in opens again on its page (below), also
+  // after that page's editor; any other address of the app ends it. Read
+  // decoded: a link may write a slug's `(` as %28.
+  const slugAt = path => {
+    try { return decodeURIComponent(path.replace(/^\/(page|edit)\//, '')); } catch (_) { return path; }
+  };
+  let kept = null;
+  try {
+    kept = JSON.parse(sessionStorage.getItem('zone_pres') || 'null');
+    if (kept && slugAt(kept.slug) !== slugAt(window.location.pathname)) {
+      kept = null;
+      sessionStorage.removeItem('zone_pres');
+    }
+  } catch (_) { /* no storage: nothing is kept */ }
+
   const presentBtn = document.getElementById('present-btn');
   if (!presentBtn) return;
 
@@ -167,11 +182,5 @@ import { ICONS } from './icons.js';
 
   presentBtn.addEventListener('click', openPresentation);
 
-  // The presentation this tab was in opens again; another page ends it.
-  const kept = JSON.parse(sessionStorage.getItem('zone_pres') || 'null');
-  if (kept?.slug === window.location.pathname.replace(/^\/page\//, '')) {
-    requestAnimationFrame(() => openPresentation(kept.slide));
-  } else {
-    sessionStorage.removeItem('zone_pres');
-  }
+  if (kept) requestAnimationFrame(() => openPresentation(kept.slide));
 }());

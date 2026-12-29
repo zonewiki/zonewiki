@@ -219,7 +219,8 @@ def test_p_while_presenting_opens_no_second_presentation(page, wiki):
 def test_slides_come_back_only_in_the_tab_that_shows_them(page, wiki):
     """A reload and the way to the editor and back return to the slide; the
     page opened in another tab is the page, and what that tab opens next
-    takes nothing from this one. After Esc nothing comes back."""
+    takes nothing from this one. After Esc, or anything else opened in the
+    tab, nothing comes back."""
     wiki.write("main/folds", FOLDS)
     wiki.write("main/other", "# Other\n\n## One\n\nx\n")
     page.goto("/page/main/folds")
@@ -243,6 +244,13 @@ def test_slides_come_back_only_in_the_tab_that_shows_them(page, wiki):
     page.reload()
     page.evaluate(two_frames)
     expect(counter).to_have_count(0)
+    for elsewhere in ("/page/main/other", "/tasks", "/edit/main/other"):
+        page.keyboard.press("p")
+        expect(counter).to_be_visible()
+        page.goto(elsewhere)
+        page.goto("/page/main/folds")
+        page.evaluate(two_frames)
+        expect(counter, elsewhere).to_have_count(0)
 
 
 def test_chevron_sits_in_the_margin_and_the_link_icon_after_the_heading(page, wiki):
@@ -317,3 +325,13 @@ def test_presentation_edit_button_is_the_sections_pencil(page, wiki):
     page.keyboard.press("p")
     page.keyboard.press("ArrowRight")
     expect(page.locator(".pres-edit-btn")).to_have_attribute("href", pencil)
+    # e follows it, and it alone: not the page's Edit as well.
+    page.evaluate("""() => {
+        window.followed = [];
+        document.addEventListener('click', e => {
+            e.preventDefault();
+            window.followed.push(e.target.closest('a')?.getAttribute('href'));
+        }, true);
+    }""")
+    page.keyboard.press("e")
+    assert page.evaluate("window.followed") == [pencil]

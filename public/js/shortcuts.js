@@ -136,8 +136,9 @@ document.addEventListener('keydown', e => {
     return;
   }
 
-  // E — go to edit, as a click on Edit does (keeping the place, js/page.js)
-  if (e.key === 'e') {
+  // E — go to edit, as a click on Edit does (keeping the place, js/page.js);
+  // while presenting, the slide's own (js/present.js)
+  if (e.key === 'e' && !document.querySelector('.presentation-overlay')) {
     const editLink = document.querySelector('a[href^="/edit/"]');
     if (editLink) editLink.click();
   }
