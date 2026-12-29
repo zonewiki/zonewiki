@@ -51,7 +51,7 @@ type UndoField struct {
 	Left json.RawMessage `json:"left"`
 }
 
-// Undos: by a task's id, what a write changed of it, for the answer; nil where
+// Undos: by a task (undoneRef), what a write changed of it, for the answer; nil where
 // nobody asks (an assistant's write).
 type Undos map[taskmodel.TaskRef]Undone
 

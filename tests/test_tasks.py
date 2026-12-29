@@ -1051,12 +1051,14 @@ class TestClosedArchive:
         write_closed(wiki_dir, f"closed-{year-2}-05.json", [])
         broken = own_tasks_file(wiki_dir, f"closed-{year-2}-05.json")
         broken.write_text("not json", encoding="utf-8")
-        a, b = (create_task(client, title=t).get_json()["id"] for t in ("One", "Two"))
+        # A file unread: each is named with its space, as another may be in there.
+        space = "@~/tester/home"
+        a, b = (create_task(client, title=t).get_json()["id"].removesuffix(space) for t in ("One", "Two"))
         post = lambda route, **body: client.post(f"/api/tasks/{route}", json=body)
 
         resp = post("batch-tag", ids=[a, b, "old"], add=["seen"])
         assert resp.status_code == 200, resp.get_data(as_text=True)
-        assert sorted(t["id"] for t in resp.get_json()) == sorted([a, b, "old"])
+        assert sorted(t["id"] for t in resp.get_json()) == sorted([a + space, b + space, "old" + space])
         resp = post("batch-update", tasks=[{"id": a, "title": "One, again"}, {"id": "old", "title": "Old, again"}])
         assert resp.status_code == 200 and len(resp.get_json()) == 2
         assert post("batch-complete", ids=[a, b], completed=True).status_code == 200
@@ -1067,7 +1069,7 @@ class TestClosedArchive:
         assert b in [t["id"] for t in json.loads(own_tasks_file(wiki_dir, "closed.json").read_text(encoding="utf-8"))]
         assert post("batch-delete", ids=[b]).status_code == 204
 
-        open_now = {t["id"]: t for t in client.get("/api/tasks").get_json()}
+        open_now = {t["id"].removesuffix(space): t for t in client.get("/api/tasks").get_json()}
         assert set(open_now) == {a, "old"}
         assert open_now["old"]["title"] == "Old, again" and open_now["old"]["tags"] == ["seen"]
         assert open_now[a]["title"] == "One, again"

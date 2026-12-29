@@ -163,3 +163,17 @@ func TestCommentUndo(t *testing.T) {
 		}
 	}
 }
+
+// Of two owners' tasks of one id each has its own undo.
+func TestUndosTellTwoTasksOfOneIDApart(t *testing.T) {
+	inDev, inOps := &taskmodel.Task{ID: "x", Owner: taskmodel.SpaceOwner("dev")}, &taskmodel.Task{ID: "x", Owner: taskmodel.SpaceOwner("ops")}
+	undos := Undos{}
+	undos.NoteDeleted(inDev, DeletedComment{ID: "c"})
+	if u := undos.Of(inDev).Undo; u == nil || u.Comment == nil || u.Comment.ID != "c" {
+		t.Errorf("dev's: %+v, want its comment", u)
+	}
+	if u := undos.Of(inOps).Undo; u != nil {
+		t.Errorf("ops's: %+v, want none", u)
+	}
+	Undos(nil).NoteDeleted(inDev, DeletedComment{}) // nobody asks
+}

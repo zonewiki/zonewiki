@@ -245,6 +245,24 @@ func TestOwnerSpaceNamesTheTasksSpace(t *testing.T) {
 		if ok && place.FromSpace(key) == (place.From{}) {
 			t.Errorf("OwnerSpace(%v) is %q, which FromSpace refuses", c.o, key)
 		}
+		// A task of it is named by that space, and read back as the owner's.
+		text, ref := "t", taskmodel.TaskRef{ID: "t"}
+		if ok {
+			text, ref = "t@"+c.key, taskmodel.TaskRef{ID: "t", Owner: c.o, Copy: true}
+		}
+		if got := place.TaskRefText("t", c.o); got != text || place.ParseTaskRef(got) != ref {
+			t.Errorf("TaskRefText(%v): %q, read back as %v; want %q, %v", c.o, got, place.ParseTaskRef(got), text, ref)
+		}
+	}
+}
+
+// A task named by a space there is none of is no owner's, never the id alone.
+func TestATaskOfNoSpaceIsNoOnes(t *testing.T) {
+	t.Parallel()
+	for _, space := range []string{"", "Dev", "~/alice", "~alice", "../dev", "dev@main"} {
+		if ref := place.ParseTaskRef("t@" + space); ref != (taskmodel.TaskRef{ID: "t", Copy: true}) {
+			t.Errorf("ParseTaskRef(t@%s): %+v", space, ref)
+		}
 	}
 }
 
