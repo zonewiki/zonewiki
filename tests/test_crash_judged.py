@@ -1302,6 +1302,11 @@ STANDS = LEFT_LOST.replace("the commit {sha}, or what it stands on, is lost, and
 STOOD = f"someone else's commit {SHA} stood on the branch, or beside it, and isn't on the way back"
 
 
+# What a start says that found the branch an older whole one, as it removes the saved note (sayLeft in go/internal/store/commitsaved.go).
+WITHOUT = (f"Zonewiki: a power cut broke the history in /w/main; commits given up: 2: {SHA} {THIRD}; Zonewiki made them, and the branch no longer has them, "
+           "by the cut or as somebody took them off it\n")
+
+
 def test_design_a_commit_given_up_before_lies_beside():
     def met(reason=STOOD, line=((OTHER, 1),), o1=True, k=6, brought=(), gave_up=(), closes=OTHER, start=3, how=SAFE, said=2, heads={}):
         ledger = judged_ledger((SAFE, 1, start, [], {"name": "start"}), (how, 4, 5, [], {"sha": SHA}), written={4: ("q.md", '{"made":"%s"}' % closes)})
@@ -1309,6 +1314,7 @@ def test_design_a_commit_given_up_before_lies_beside():
         return limits.given_up_beside(reason, ledger, k, heads, list(line), o1)
 
     assert met(brought=[SHA]) and met(gave_up=[SHA]) and met(closes=SHA)
+    assert met(brought=given_up_in(WITHOUT)) and not met(brought=given_up_in(WITHOUT.replace(SHA, OTHER)))      # an earlier epoch's start named it, or only others
     assert not met() and not met(brought=[OTHER])                       # nothing says whose it is
     assert not met(gave_up=[SHA], k=2)                                  # the start that gave it up wasn't answered at the cut
     there = {"gave_up": [SHA], "start": 5, "k": 3, "heads": {"main": FROM}}
@@ -1331,6 +1337,7 @@ def test_the_commits_a_start_gave_up_are_read_from_its_line():
     assert gave_up_in(line.replace("went back from", "went from") % (FROM, f"commits given up: 1: {SHA}"))[0].to == ""        # words not known
     by_hand = f"commits given up: 2: {SHA} {OTHER}; the files are as they were; not noted as Zonewiki's: {SHA}: if somebody committed that by hand, its changes"
     assert given_up_in(line % (FROM, by_hand)) == {OTHER}       # maybe a person's
+    assert gave_up_in(WITHOUT) == [GaveUp("/w/main", "", {SHA, THIRD})]
     assert given_up_in(line % (FROM, "commits given up: at most 1") + line % (FROM, f"left out: {SHA}") + f"commits given up: 1: {SHA}\n") == set()
 
 

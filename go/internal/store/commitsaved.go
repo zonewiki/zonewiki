@@ -12,6 +12,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/history"
@@ -109,7 +110,7 @@ func (r *repo) readSaved() (read savedRead, err error) {
 
 // commitSaved: the store's files savedLeft gives committed in one commit of
 // Zonewiki's own, told to nobody; then all of its .git on disk, and only
-// then its saved note removed. The .git is synced where nothing was
+// then its saved note removed, its commits left behind named (sayLeft). The .git is synced where nothing was
 // committed too: a run stopped here may have made the commit. The note
 // stays, with an error, while a file is held back, or is still not as
 // committed after that. Where read has files to commit they are asked for
@@ -144,7 +145,23 @@ func (r *repo) commitSaved(read savedRead) (err error) {
 	if err := r.gitRepo().SyncWhole(); err != nil {
 		return err
 	}
+	r.sayLeft(lines)
 	return gitstore.DropSaved(r.dir())
+}
+
+// sayLeft: the log names the commits of lines that aren't in the history, the
+// note being all that says they are Zonewiki's: after another cut a start may
+// take one for a person's, and leave the history to the admin. In the words
+// of a way back (gitrepo's goBack). Where git can't say, it names none.
+func (r *repo) sayLeft(lines []gitstore.SavedLine) {
+	left, err := gitstore.LeftBehind(r, r.dir(), lines)
+	switch {
+	case err != nil:
+		oplog.Logf("git: can't tell whether commits of Zonewiki's in %s are no longer in its history: %v", r.dir(), err)
+	case len(left) > 0:
+		oplog.Logf("a power cut broke the history in %s; commits given up: %d: %s; Zonewiki made them, and the branch no longer has them, by the cut or as somebody took them off it",
+			r.dir(), len(left), strings.Join(left, " "))
+	}
 }
 
 // lostFiles: a store's files whose commit a power cut took.

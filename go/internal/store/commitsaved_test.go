@@ -215,12 +215,17 @@ func TestCommitSavedBesideALogsLock(t *testing.T) {
 }
 
 // A history that is whole but older than the last saves gets their texts
-// too. A start whose stores the mark names reads no note.
+// too, and the log names the commits it hasn't got, not those it has; none
+// where git can't say. A start whose stores the mark names reads no note.
 func TestCommitSavedInAnOldHistory(t *testing.T) {
 	m := newMendStart(t)
 	m.commitSavedStart()
+	m.commitSavedLand(routedText("dev/p.md", "kept\n"))
 	base := m.head("dev")
+	m.commitSavedLand(routedText("dev/a.md", "0\n"))
+	left := m.head("dev")
 	m.commitSavedLand(routedText("dev/a.md", "1\n"))
+	left += " " + m.head("dev")
 	storeGit(t, m.Store, "dev", "update-ref", "HEAD", base)
 	storeGit(t, m.Store, "dev", "read-tree", "HEAD")
 	if log := m.commitSavedStart(); log != "" || m.head("dev") != base || !m.commitSavedNoted("dev") {
@@ -232,6 +237,28 @@ func TestCommitSavedInAnOldHistory(t *testing.T) {
 	log := m.commitSavedStart()
 	if entry, status := m.commitSavedEntries("dev", base); entry != commitSavedSays+" A a.md" || status != "" {
 		t.Errorf("committed %q, left %q, log %s", entry, status, log)
+	}
+	if want := "a power cut broke the history in " + filepath.Join(m.Cfg.Data, "dev") + "; commits given up: 2: " + left + ";"; !strings.Contains(log, want) || m.commitSavedNoted("dev") {
+		t.Errorf("the log doesn't say %q, or the note is there: %s", want, log)
+	}
+
+	// Nothing to commit any more, only a commit taken off the branch.
+	for _, silent := range []bool{false, true} {
+		m.commitSavedLand(routedText("dev/a.md", fmt.Sprintf("silent %v\n", silent)))
+		off := m.head("dev")
+		storeGit(t, m.Store, "dev", "reset", "--hard", "HEAD~1")
+		if silent {
+			m.write(filepath.Join(m.bin, "git"), "#!/bin/sh\ncase \"$*\" in *rev-list*) exit 128;; esac\nexec "+m.bin+"/git.was \"$@\"\n")
+		} else if err := os.Link(filepath.Join(m.bin, "git"), filepath.Join(m.bin, "git.was")); err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(os.Chmod(filepath.Join(m.bin, "git"), 0o755), os.Remove(m.StatePath(bootedName))); err != nil {
+			t.Fatal(err)
+		}
+		log := m.commitSavedStart()
+		if strings.Contains(log, "commits given up: 1: "+off+";") == silent || strings.Contains(log, "given up") == silent || strings.Contains(log, "can't tell whether") != silent || m.commitSavedNoted("dev") {
+			t.Errorf("git silent %v, %s left: the note there %v, log %s", silent, off, m.commitSavedNoted("dev"), log)
+		}
 	}
 }
 

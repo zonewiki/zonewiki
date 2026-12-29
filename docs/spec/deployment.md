@@ -1825,7 +1825,7 @@ The first start after the machine was booted checks each space's history before 
   (If only a text of a person's commit is lost, git may still commit on top of it.)
   Each start looks again, and Zonewiki's log says why the space waits, the commit it is about or the last one the branch's log names, and what helps.
   With Zonewiki and any git there stopped, the admin puts a torn branch file out of `.git` (the `mv` in the log's line) and asks `git -C FOLDER fsck --no-reflogs` what is lost and which commits are dangling, those that nothing stands on; `git -C FOLDER log COMMIT` shows each one's time and what it stands on, not what stands on it.
-  Then `git -C FOLDER update-ref refs/heads/BRANCH COMMIT` puts the branch at the newest whole commit of the space's own, and Zonewiki is started again. Several may look like it (one that an earlier start gave up, one of another branch): the admin looks at each first, as `update-ref` asks nothing and moves a whole branch back as well.
+  Then `git -C FOLDER update-ref refs/heads/BRANCH COMMIT` puts the branch at the newest whole commit of the space's own, and Zonewiki is started again. Several may look like it (one that an earlier start gave up and its log names, one of another branch): the admin looks at each first, as `update-ref` asks nothing and moves a whole branch back as well.
   What a person's lost commit changed is in the files as they lie, to be committed again.
   What was saved while the space waited stays in its file, uncommitted, until that page's next save, or until it is committed from the Uncommitted list: git had refused its commit, so the saved note doesn't name it.
   Once the place to go back to is found, and before anything is written, `beside` asks whether a whole commit would drop out of the branch, packed or not, that no line of the note made (but for the last save's own, below) and that isn't under that place. It is left to the admin where
@@ -1876,6 +1876,8 @@ The first start after the machine was booted checks each space's history before 
   It comes before the start commits the task files left over (Tasks, `tasks.md`), so its entry names no task.
   A deletion git's index already has, but not the newest version, is committed too.
   Then all of `.git` is synced and the note removed; it stays, and the space out of the mark, while a file or the space is held back, or a file isn't committed after all.
+  Before the note goes, Zonewiki's log names its commits that aren't in the history of `HEAD` ("commits given up: 2: …"), as nothing else says that they are Zonewiki's: a cut that leaves the branch's file an older whole one leaves them whole, on no branch, or somebody took them off it by hand. Where git can't say which, it names none, and says so.
+  **Known limit**: after another cut that breaks the history, such a commit may be taken for a person's ("someone else's commit … stood on the branch, or beside it"), and the space waits for the admin. The log of the earlier start names the commit; its texts were committed anew then, where they still lay as saved, so the branch can go back without it.
   Where `HEAD`'s branch has no commit nothing is committed, as that would begin a new history: the note stays, and the space isn't in the mark.
 - The mark (below) is written last, so a start stopped anywhere before leaves the next to do it all again, without a second entry.
 - A damaged or missing index is mended after it (below), from the branch as it then is.

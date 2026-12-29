@@ -40,7 +40,7 @@ SAID = {
                  "both are given up and named, and the save's texts are committed anew",
     ON_SAVE: "the cut emptied the branch's file as a person had committed on Zonewiki's last commit, and took their line from the branch's log: "
              "whether theirs is the branch's isn't Zonewiki's to say, and the history is left to the admin, with what follows as above",
-    GIVEN_UP: "a whole commit of Zonewiki's that an earlier start gave up, and named, still lies in the repository until git prunes it (two weeks), "
+    GIVEN_UP: "a whole commit of Zonewiki's that an earlier start gave up, or found the branch without, and named, still lies in the repository until git prunes it (two weeks), "
               "and holds up the way back: the history is left to the admin, with what follows as above",
     EDIT_IN_SAVE: "a person's edit made while a save ran went into the save's commit, and the cut took the edit's file: the saved text lies there "
                   "without its commit until the page's next save, as the note's commit is in the history",

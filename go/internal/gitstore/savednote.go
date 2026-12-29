@@ -384,6 +384,32 @@ func LookForMade(git Git, lines []SavedLine) error {
 	return nil
 }
 
+// LeftBehind: the commits lines name that aren't in the history of HEAD in
+// root's repository, the oldest first: a cut left the branch at an older one,
+// or somebody took them off it. Git is asked (LookForMade) only where the
+// lines don't lead from HEAD to the first one by themselves; an error where
+// it can't say.
+func LeftBehind(git Git, root string, lines []SavedLine) (ids []string, err error) {
+	at, leads := headID(filepath.Join(root, ".git")), true
+	for _, l := range slices.Backward(lines) {
+		if l.Made != "" {
+			leads, at = leads && l.Made == at, l.Head
+		}
+	}
+	if leads {
+		return nil, nil
+	}
+	if err := LookForMade(git, lines); err != nil {
+		return nil, err
+	}
+	for _, l := range lines {
+		if l.Made != "" && !l.There {
+			ids = append(ids, l.Made)
+		}
+	}
+	return ids, nil
+}
+
 // LieAsSaved: the files of root's lines that lie as the note says, by their
 // rels, and whether they are gone: one there as any of its lines has it (a
 // save cut short leaves its line, not its text), one not there where the

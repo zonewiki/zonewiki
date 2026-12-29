@@ -870,7 +870,8 @@ func TestLieAsSaved(t *testing.T) {
 }
 
 // A line's commit is there where HEAD reaches it, not where its object is;
-// where git can't say, it is an error.
+// where git can't say, it is an error. LeftBehind names those that aren't, and
+// asks no git where the lines lead from HEAD to the first.
 func TestLookForMade(t *testing.T) {
 	st, _, _ := savedNoteStore(t)
 	for i := range 3 {
@@ -879,8 +880,14 @@ func TestLookForMade(t *testing.T) {
 		}
 	}
 	git := st.opts.Git
-	syncNamesGit(t, st, "update-ref", "HEAD", "HEAD~1")
 	lines := append(savedNoteLines(t, st), SavedLine{}, SavedLine{Closed: true})
+	if ids, err := LeftBehind(nil, st.root, lines); err != nil || len(ids) != 0 {
+		t.Errorf("none is left behind, and named are %q, %v", ids, err)
+	}
+	syncNamesGit(t, st, "update-ref", "HEAD", "HEAD~1")
+	if ids, err := LeftBehind(git, st.root, lines); err != nil || !slices.Equal(ids, []string{lines[2].Made}) {
+		t.Errorf("left behind is %s, and named are %q, %v", lines[2].Made, ids, err)
+	}
 	if err := LookForMade(git, lines); err != nil {
 		t.Fatal(err)
 	}
