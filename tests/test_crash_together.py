@@ -13,7 +13,7 @@ import pytest
 
 from tests import test_crash_spaces as made
 from tests.crash import ops, oracles, together
-from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, SAFE, VERSION, WRITTEN, gives, moved
+from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, WRITTEN, gives, moved
 from tests.crash.spaces import Rights, o4
 from tests.crash.together import Act, after, changed, orders, write
 
@@ -77,11 +77,11 @@ def test_who_was_taken_out_writes_no_more():
 # The marks.
 
 class Said:
-    def __init__(self, status=200, path=""):
-        self.status_code, self.request = status, SimpleNamespace(path=path)
+    def __init__(self, status=200, path="", said="said"):
+        self.status_code, self.request, self.said = status, SimpleNamespace(path=path), said
 
     def get_data(self, as_text):
-        return "said"
+        return self.said
 
 
 def asked_by(act):
@@ -89,12 +89,12 @@ def asked_by(act):
     return next((f"/edit/{name.removesuffix('.md')}" for kind, name in sorted(act.about) if kind == "page"), "")
 
 
-def marks_of(acts, there, statuses=(), settled=(), killed=False, spans=None, before=BASE, logged=""):
+def marks_of(acts, there, statuses=(), settled=(), killed=False, spans=None, before=BASE, logged="", said="said"):
     boxes = []
     for n in range(len(acts)):
         status = statuses[n] if n < len(statuses) else 200
         begun, ended = spans[n] if spans else (3, 9)
-        boxes.append({"begun": begun, **({"lost": ConnectionResetError("x")} if status is None else {"got": Said(status, asked_by(acts[n])), "ended": ended})})
+        boxes.append({"begun": begun, **({"lost": ConnectionResetError("x")} if status is None else {"got": Said(status, asked_by(acts[n]), said), "ended": ended})})
     return write(acts, boxes, before, there, set(settled), killed, lambda r: r.status_code >= 400, logged)
 
 
@@ -193,6 +193,46 @@ def test_a_save_beside_a_persons_commit_may_be_written_and_not_committed():
     assert wrong(two, statuses=(500, 500)).count("was answered 500") == 1 and not wrong(two, statuses=(500, 500), logged=NOT_COMMITTED * 2)
     acts = [move(), by_hand()]
     assert "move page by tester was answered 500" in wrong(acts, {**BASE, NEW: ["old"]}, logged=NOT_COMMITTED.replace("/edit/main/p:", "/edit/dev/p:"))
+
+
+# A save under whose git commit a person edits the page's file.
+
+MADE_WITHOUT = ("Zonewiki: POST /edit/main/p: main: the change didn't stay whole, as its files were changed meanwhile or may not be safely on the disk: "
+                "check it and make it again: commit \"Update main/p\": its files don't lie as it put them, or that can't be told: p.md; "
+                "the commit \"4208\" was made, but it doesn't hold them all, or that can't be told\n")
+
+
+def test_a_save_whose_page_a_person_edits_as_git_commits_it_may_be_refused():
+    acts, there = [text("bob", "b"), text("hand", "h", how=SAFE)], {**BASE, P: ["h"]}
+
+    def wrong(acts=acts, there=there, statuses=(500,), logged=MADE_WITHOUT, said=together.NOT_WHOLE + "\n", **more):
+        return wrongs(acts, there, statuses, logged=logged, said=said, **more)
+
+    marks = {m["user"]: m for m in marks_of(acts, there, (500,), logged=MADE_WITHOUT, said=together.NOT_WHOLE)}
+    assert not wrong() and marks["bob"]["refused"] and marks["bob"]["how"] == VERSION and marks["bob"]["did"] == [] and marks["hand"]["did"] == [[*P, "h"]]
+    assert not wrong([acts[0], text("hand", "h", how=PLACE)])
+    assert not wrong([acts[0], text("hand", None, how=REMOVED)], {thing: v for thing, v in BASE.items() if thing != P})
+    assert "no order of save by bob (refused)" in wrong(there={**BASE, P: ["b"]})       # the person's text must be there
+    found = "save by bob was answered 500"
+    # No hand beside it, the hand at another page, or before or after it.
+    assert found in wrong([acts[0], text("tester", "h")])
+    assert found in wrong([acts[0], text("hand", "h", Q[1], SAFE)], {**BASE, Q: ["h"]})
+    for spans, is_found in (([(1, 3), (3, 5)], True), ([(3, 5), (1, 3)], True), ([(1, 4), (3, 5)], False)):
+        assert (found in wrong(spans=spans)) == is_found
+    # Another 500, or another answer.
+    assert found in wrong(said="Internal Server Error") and "was answered 502" in wrong(statuses=(502,))
+    # No line in the log: none, of another request or space, or of no commit made.
+    for logged in ("", MADE_WITHOUT.replace("/main/p:", "/main/p2:"), MADE_WITHOUT.replace(" main: ", " dev: "),
+                   MADE_WITHOUT.replace("was made, but it doesn't hold them all", "failed"),
+                   MADE_WITHOUT.replace("the change didn't stay whole", "nothing was written")):
+        assert found in wrong(logged=logged)
+    # A line speaks of one request.
+    two = [acts[0], text("carol", "c"), acts[1]]
+    assert wrong(two, statuses=(500, 500)).count("was answered 500") == 1 and not wrong(two, statuses=(500, 500), logged=MADE_WITHOUT * 2)
+    # One about more than its page may have left some of it.
+    more = text("bob", "b")
+    more.about = more.changes = {P, Q}
+    assert found in wrong([more, acts[1]])
 
 
 def test_what_was_only_written_must_hold():

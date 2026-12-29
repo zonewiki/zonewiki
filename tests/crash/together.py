@@ -23,7 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from itertools import combinations, permutations
 
-from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, SAFE, VERSION, WRITTEN, Thing, address, gives, half, look, moved, short, space_of
+from tests.crash.ledger import COMMIT, DRAFT, PERSONS, PLACE, REMOVED, SAFE, VERSION, WRITTEN, Thing, address, gives, half, look, moved, short, space_of
 from tests.crash.spaces import ADMIN, READERS, role_in, task_space
 from tests.crash.trace import HarnessError
 
@@ -31,6 +31,9 @@ State = dict[Thing, list[str]]
 Did = dict[Thing, str | None]
 HAND = "hand"           # the person at the files
 APART = 0.03            # seconds at most between the first to begin and the last
+# A 500's text (putBackInPart in go/internal/web/tasksapi.go).
+NOT_WHOLE = ("Not saved whole: its files were changed meanwhile or may not be safely on the disk. "
+             "Check it, then do it again (Zonewiki's log says more).")
 
 
 @dataclass
@@ -156,7 +159,7 @@ def write(acts: list[Act], boxes: list[dict], before: State, there: State, settl
     lay uncommitted before and don't now; logged: what the server logged
     meanwhile."""
     wrong: dict[int, str] = {}
-    written = uncommitted_beside(acts, boxes, logged)
+    written, under_hand = uncommitted_beside(acts, boxes, logged), edited_beside(acts, boxes, logged)
     refused = {n for n, box in enumerate(boxes) if "got" in box and is_refused(box["got"])} - written
     halved = {n for n in refused if in_both(boxes[n]["got"])}
     refused -= halved
@@ -167,7 +170,7 @@ def write(acts: list[Act], boxes: list[dict], before: State, there: State, settl
                             f"of {act.makes}")
         if "lost" in box and not killed:
             wrong[n] = (f"{act.name} by {act.user} got no answer: {type(box['lost']).__name__}: {box['lost']}"[:1500])
-        elif status >= 500 and n not in written:
+        elif status >= 500 and n not in written | under_hand:
             wrong[n] = (f"{act.name} by {act.user} was answered {status}: {box['got'].get_data(as_text=True)[:500]}")
         elif n in refused | halved and not any(meets(act, other, status) for other in acts if other is not act):
             wrong[n] = (f"{act.name} by {act.user} was refused ({status}), though nobody else changed what it is about: "
@@ -231,6 +234,30 @@ def uncommitted_beside(acts: list[Act], boxes: list[dict], logged: str) -> set[i
                 lines.remove(line)
                 out.add(n)
                 break
+    return out
+
+
+def edited_beside(acts: list[Act], boxes: list[dict], logged: str) -> set[int]:
+    """The acts answered 500 as a person edited their page's file while git
+    committed it (rendering.md "How a page write is made"): refused, though a
+    commit was made. The answer says so in its words, the log of that very
+    request and space, a line for each, and an edit or a removal by hand of
+    that page ran between its asking and its answer. Of acts about one page
+    alone: one about several may leave some, which a refused one doesn't."""
+    lines, out = logged.splitlines(), set()
+    for n, (act, box) in enumerate(zip(acts, boxes)):
+        about = [thing for thing in act.about if thing[0] != "space"]
+        if (getattr(box.get("got"), "status_code", 0) != 500 or act.how != VERSION or act.name.startswith("move ") or len(about) != 1
+                or about[0][0] != "page" or box["got"].get_data(as_text=True).strip() != NOT_WHOLE):
+            continue
+        if not any(other.how in (SAFE, PLACE, REMOVED) and about[0] in other.changes and its["begun"] < box["ended"]
+                   and box["begun"] < its.get("ended", box["ended"]) for other, its in zip(acts, boxes)):
+            continue
+        says = re.compile(rf"\b[A-Z]+ {re.escape(box['got'].request.path)}: {re.escape(space_of(about[0][1]))}: the change didn't stay whole\b"
+                          r".* was made, but it doesn't hold them all\b")
+        if line := next((line for line in lines if says.search(line)), None):
+            lines.remove(line)
+            out.add(n)
     return out
 
 
