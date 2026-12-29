@@ -1551,6 +1551,18 @@ def test_a_task_leaving_a_groups_list_says_who_will_see_it(page, wiki, monkeypat
     modal.locator("#task-edit-list").select_option("hiring/hiring")
     expect(note).to_be_hidden()
     page.keyboard.press("Escape")
+    # So it does where the space's lists couldn't be read for the page.
+    lists = wiki.root / layout.lists_file(layout.space("hiring"))
+    kept = lists.read_text()
+    lists.write_text("not read")
+    page.goto("/tasks?view=open")
+    open_edit(page, "Offer")
+    expect(modal.locator("#task-edit-list")).to_have_value("hiring/hiring")
+    expect(note).to_be_hidden()
+    modal.locator("#task-edit-list").select_option("team")
+    expect(note).to_have_text("Who is in the main space will see and change this task. Now only the members of the space hiring do.")
+    page.keyboard.press("Escape")
+    lists.write_text(kept)
 
     # A drop asks.
     page.goto("/tasks?view=open&group=list")

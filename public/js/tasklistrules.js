@@ -66,25 +66,35 @@ function listMembers(ref) {
 function listGroup(ref) { return listChoices.find(l => l.ref === ref)?.group || ''; }
 // What the screen calls the space of the list ref (its space's title:
 // "Recipes", one's own "Private", the main space's; with its name where
-// titles meet, "Private (home)", as the server says it: MarkLabelTo); '' for
-// a list the user doesn't see.
+// titles meet, "Private (home)", as the server says it: MarkLabelTo), for a
+// list the page doesn't know the title of a known list of its space, else the
+// space's name; '' for no list.
 function spaceTitleOf(ref) {
-  const l = listChoices.find(c => c.ref === ref);
-  return l ? l.space_title || l.space || '' : '';
+  if (!ref) return '';
+  const space = TasksCore.listParts(ref).space || 'main';
+  const l = listChoices.find(c => c.ref === ref) || listChoices.find(c => c.space === space && c.space_title);
+  return l?.space_title || l?.space || space;
 }
 // The task would leave a group's list for a list that is everyone's: more
-// people see it than now (the dialogs say so, a drop asks).
+// people see it than now (the dialogs say so, a drop asks). The lists'
+// addresses say it (no space: the main space's, or the Inbox), not their
+// members: a list the page doesn't know, as its space couldn't be read, has
+// none and would pass for everyone's.
 function widens(task, ref) {
-  return !task.private && !!listMembers(taskList(task) || '') && !isPrivateList(ref) && !listMembers(ref);
+  const spaced = r => !!TasksCore.listParts(r).space;
+  return !task.private && spaced(task.list) && !isPrivateList(ref) && !spaced(ref);
 }
 // The task would go to a list that some who see it now are none of: fewer
-// people see it than now. Their names (null: none lose it); the dialogs say
-// so, and the server asks first (Moving a task or a list to another space).
+// people see it than now. Their names (null: none lose it, or who sees it now
+// can't be told: a list of a space none of whose members the page knows); the
+// dialogs say so, and the server asks first (Moving a task or a list to
+// another space).
 function narrows(task, ref) {
   const to = listMembers(ref);
-  if (task.private || isPrivateList(ref) || !to || (taskList(task) || '') === ref) return null;
-  const now = listMembers(taskList(task) || '') || people.users || new Set();
-  const lost = [...now].filter(name => !to.has(name));
+  if (task.private || isPrivateList(ref) || !to) return null;
+  const { space } = TasksCore.listParts(task.list);
+  const now = space ? listChoices.find(l => l.space === space && l.members)?.members : people.users;
+  const lost = [...(now || [])].filter(name => !to.has(name));
   return lost.length ? lost : null;
 }
 // The user owns the space of the task's list (listChoices' owns: OwnsTasksAt
@@ -123,11 +133,8 @@ function listName(ref) { return TasksCore.listParts(ref).name; }
 // A list the page doesn't know (made or renamed since it got its lists) is
 // read the same way, with the title of a known list of its space.
 function listLabel(ref) {
-  const l = listChoices.find(c => c.ref === ref);
-  if (l) return l.space && l.space !== 'main' ? `${l.space_title || l.space} / ${listName(ref)}` : listName(ref);
-  const { space } = TasksCore.listParts(ref);
-  if (!space || space === 'main') return listName(ref);
-  return `${listChoices.find(c => c.space === space && c.space_title)?.space_title || space} / ${listName(ref)}`;
+  const space = listChoices.find(c => c.ref === ref)?.space || TasksCore.listParts(ref).space;
+  return space && space !== 'main' ? `${spaceTitleOf(ref)} / ${listName(ref)}` : listName(ref);
 }
 // The order the pickers offer lists in: the main space's first, then the
 // others by space and name, as listLabel reads them.

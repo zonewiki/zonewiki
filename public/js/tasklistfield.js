@@ -189,7 +189,7 @@ function syncListNote() {
     : opened.privateWas && group ? `The members of the space ${app.spaceTitleOf(app.listSelect.value)} will see and change this task. It can’t be made private again.`
     : opened.privateWas ? 'Who is in the main space will see and change this task. It can’t be made private again.'
     : opened.task && app.widens(opened.task, app.listSelect.value)
-      ? `Who is in the main space will see and change this task. Now only the members of the space ${app.spaceTitleOf(app.taskList(opened.task))} do.`
+      ? `Who is in the main space will see and change this task. Now only the members of the space ${app.spaceTitleOf(opened.task.list)} do.`
     : opened.task && app.narrows(opened.task, app.listSelect.value)
       ? lostNote(app.narrows(opened.task, app.listSelect.value)) : '';
   app.listNote.hidden = !text;

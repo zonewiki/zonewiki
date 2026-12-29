@@ -73,8 +73,8 @@ EVERYONE = ["alice", "bob", "cara"]
 LIST, PRIVATE_LIST = "List", "List (private: only you see it)"
 # What holds of a list and of a task in it. widens: in which
 # of TARGETS more people see it; narrows: who no longer sees it in
-# recipes/todo.
-TARGETS = ["todo", "garden/beds", "private/todo"]
+# recipes/todo (None: no one, or who sees it now can't be told).
+TARGETS = ["todo", "garden/beds", "private/todo", "zoo/new"]
 FACTS = {
     "todo": {
         "taskList": "todo", "isPrivateList": False, "listMembers": None, "listGroup": "", "spaceTitleOf": "Our wiki",
@@ -94,10 +94,24 @@ FACTS = {
         "assignableIn": EVERYONE, "listTooltip": PRIVATE_LIST},
     "cellar/wine": {   # its space has no title
         "taskList": "cellar/wine", "isPrivateList": False, "listMembers": None, "listGroup": "", "spaceTitleOf": "cellar",
-        "widens": [], "narrows": ["cara"], "ownsSpaceOf": False, "writesTask": True,
+        "widens": ["todo"], "narrows": None, "ownsSpaceOf": False, "writesTask": True,
         "assignableIn": EVERYONE, "listTooltip": LIST},
-    "zoo/new": {   # not known
-        "taskList": None, "isPrivateList": False, "listMembers": None, "listGroup": "", "spaceTitleOf": "",
+    # Not known (its space couldn't be read, or it was made since): its
+    # address says whether it is the main space's, which everyone sees.
+    "zoo/new": {
+        "taskList": None, "isPrivateList": False, "listMembers": None, "listGroup": "", "spaceTitleOf": "zoo",
+        "widens": ["todo"], "narrows": None, "ownsSpaceOf": False, "writesTask": True,
+        "assignableIn": EVERYONE, "listTooltip": LIST},
+    "recipes/new": {   # within its space: the same people
+        "taskList": None, "isPrivateList": False, "listMembers": None, "listGroup": "", "spaceTitleOf": "Recipes",
+        "widens": ["todo"], "narrows": None, "ownsSpaceOf": False, "writesTask": True,
+        "assignableIn": ["alice"], "listTooltip": LIST},
+    "garden/new": {   # who sees it: the members of a known list of its space
+        "taskList": None, "isPrivateList": False, "listMembers": None, "listGroup": "", "spaceTitleOf": "Garden",
+        "widens": ["todo"], "narrows": ["cara"], "ownsSpaceOf": False, "writesTask": True,
+        "assignableIn": ["bob", "cara"], "listTooltip": LIST},
+    "new": {
+        "taskList": None, "isPrivateList": False, "listMembers": None, "listGroup": "", "spaceTitleOf": "Our wiki",
         "widens": [], "narrows": ["cara"], "ownsSpaceOf": False, "writesTask": True,
         "assignableIn": EVERYONE, "listTooltip": LIST},
 }

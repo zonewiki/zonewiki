@@ -2298,6 +2298,7 @@ Between your personal space's lists and Inbox and your private spaces' lists it 
 
 **In the browser the question is the server's**: every write that moves a task (the move dialog, a drop on a list's section By list, the edit dialog's List, giving private tasks to someone) goes out without a yes, and its 409 puts the question in "Move it to another space?" (`#task-share-modal`, `confirmMove` in `js/taskmenu.js`, the words as text: a space's title is its owner's free text), Yes sends the write again with it (`askedWrite` in `js/taskutil.js`); several tasks moved at once are asked one by one, Cancel moves none.
 Before that, the move dialog's row says "more people will see it" or "fewer people will see it" (`widens`, `narrows` in `js/tasklistrules.js`), the edit dialog's line "Who is in the main space will see and change this task. Now only the members of the space hiring do." or who will no longer see it.
+That more people will see it goes by the lists' addresses, so it is said too where the space's lists couldn't be read for the page; who will no longer see it can't be told there, and is left to the server's question.
 
 #### What the space a task left keeps
 
