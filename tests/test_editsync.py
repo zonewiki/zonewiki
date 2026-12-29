@@ -2170,8 +2170,8 @@ def test_a_copy_goes_only_once_the_page_has_its_text():
         f.s.cancelTimer();
         return f;
       };
-      const run = async (name, then) => {
-        const f = await failedOnce();
+      const run = async (name, then, start = failedOnce) => {
+        const f = await start();
         const before = f.copies().length;
         await then(f);
         await settle(); await settle();
@@ -2201,6 +2201,49 @@ def test_a_copy_goes_only_once_the_page_has_its_text():
         f.answers.push(answer(200, { set_aside: true }));
         await f.s.reloadTheirs();
       });
+      // A clash keeps one as a failed save does, taken as a save on leaving
+      // under the banner; it goes with the choice that saves its text.
+      const clashedOnce = async () => {
+        const f = copyEditor();
+        f.surf.type('# A\\n\\nalice\\nbob\\n');
+        f.s.cancelTimer();
+        f.answers.push(answer(409, {}));
+        await f.s.autoSave();
+        out.clashKept = f.copies();
+        return f;
+      };
+      await run('clashDone', async f => {
+        f.surf.type('mine\\n');
+        f.answers.push(answer(409, {}));
+        await f.s.finish();
+        out.clashDoneKept = f.copies().map(c => [c.text, c.fields.keep_left]);
+      }, async () => copyEditor());
+      await run('clashKeepMine', async f => {
+        f.answers.push(answer(200, { file_hash: 'h3' }));
+        await f.s.keepMine();
+      }, clashedOnce);
+      await run('clashKeepMineRefused', async f => {
+        f.answers.push(answer(500, 'boom', 'text/plain'));
+        await f.s.keepMine();
+      }, clashedOnce);
+      await run('clashReloadTheirs', async f => {
+        f.answers.push(answer(200, { set_aside: true }));
+        await f.s.reloadTheirs();
+        f.s.leave();
+      }, clashedOnce);
+      await run('clashMerged', async f => {
+        f.answers.push(answer(200, { file_hash: 'h3' }));
+        await f.s.mergeByHand();
+      }, clashedOnce);
+      await run('clashByHand', async f => {
+        f.answers.push(answer(409, { file_hash: 'h2', conflict: '<<<<<<< yours\\nx\\n>>>>>>> bob\\n' }));
+        await f.s.mergeByHand();
+        out.byHandKept = f.copies().length;
+        f.surf.type('resolved\\n');
+        f.s.cancelTimer();
+        f.answers.push(answer(200, { file_hash: 'h3' }));
+        await f.s.autoSave();
+      }, clashedOnce);
       await run('done', async f => {
         f.answers.push(editsyncUnchanged(), editsyncDone());
         await f.s.finish();
@@ -2252,6 +2295,12 @@ def test_a_copy_goes_only_once_the_page_has_its_text():
     assert got.pop("taken") == "# B\n\nalice\nbob\n"
     assert got.pop("takenWhole") == "# B\n\nalice\nbob\n"
     assert got.pop("takenOverUndo") == "# B\n\nalice\nbob\n"
+    assert got.pop("clashKept") == [{"text": "# A\n\nalice\nbob\n", "base": "# A\n\nalice\n", "fields": {
+        "file_hash": "h1", "merge": "1", "leaving": "1", "keep_left": "1"}}]
+    assert got.pop("clashDoneKept") == [["mine\n", "1"]] and got.pop("byHandKept") == 1
+    assert {k: got.pop(k) for k in list(got) if k.startswith("clash")} == {
+        "clashDone": [0, 1], "clashKeepMine": [1, 0], "clashKeepMineRefused": [1, 1],
+        "clashReloadTheirs": [1, 0], "clashMerged": [1, 0], "clashByHand": [1, 0]}
     assert got == {"saved": [1, 0], "unchanged": [1, 0], "keepMine": [1, 0], "reloadTheirs": [1, 0],
                    "done": [1, 0], "follow": [1, 0], "pollMergesOverTyping": [1, 1], "pollTakes": [1, 0],
                    "pollTakesOverUndo": [1, 0], "pollTakesAfterSwap": [1, 0], "pollTakesNothing": [1, 1]}

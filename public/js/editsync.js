@@ -292,7 +292,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
   // markers left; after a failed save that may have been written,
   // leaving=1 without merge, so nothing is merged from the old hash;
   // else leaving=1 and merge), and for a whole page's editor the text its
-  // hash is of (base). Written at a failed save and before the save on
+  // hash is of (base). Written at a failed save, a clash and before the save on
   // leaving, never of a mark older than the copy's (a save out at
   // pagehide failing after the page is shown again from the back/forward
   // cache); copySeq and copyText: the mark it was written from and its
@@ -485,8 +485,9 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
   // replace; writable again when it goes.
   let clash = null;
   // Up already, it is shown, and goes on to where a Done or a link that met
-  // it goes.
-  function conflict(to, info = {}) {
+  // it goes. sent: the text refused, its copy kept in the browser as a
+  // failed save's is.
+  function conflict(to, info = {}, sent = null) {
     if (sectionConflict) {
       if (to) { clash.to = to; clash.banner.show(); }
       return;
@@ -497,6 +498,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     surface().setReadOnly(true);
     showPlaces(null);
     clash.banner = ui.conflict(info);
+    keep(sent);
   }
   function conflictGone() {
     clash.banner.remove();
@@ -634,7 +636,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
         return;
       }
       if (got.ok) saved(got.body, sent);
-      else if (got.status === 409) conflict(null, await clashOf(got.res));
+      else if (got.status === 409) conflict(null, await clashOf(got.res), sent);
       else failed(sent, got.res);
     });
   }
@@ -1004,7 +1006,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     }
     formSubmitting = false;
     surface().setReadOnly(sectionConflict || !!info);
-    if (got?.status === 409) conflict(to, info);
+    if (got?.status === 409) conflict(to, info, sent);
     else failed(sent, res, (!!sent || unasked) && !res);
   }
 
