@@ -33,7 +33,7 @@ func TestTheEditorChoiceAloneKeepsTheWatchFile(t *testing.T) {
 
 // EditorOf: the user's own choice, else the wiki's default, else
 // markdown; a value that is no editor is none; a visitor, or no one, gets
-// the default whatever a file of their name says.
+// the default whatever a file of their name says, and no pins (PinsOf).
 func TestEditorOfTakesTheOwnChoiceThenTheDefault(t *testing.T) {
 	t.Parallel()
 	cn, _ := watchFileContent(t)
@@ -60,9 +60,20 @@ func TestEditorOfTakesTheOwnChoiceThenTheDefault(t *testing.T) {
 		}
 	}
 	choose(store.Visitor, people.EditorVisual)
+	for _, user := range []string{"alice", store.Visitor} {
+		if !cn.ChangeWatches(user, func(w *Watched) bool { w.Pins = []string{"dev"}; return true }) {
+			t.Fatal("not changed")
+		}
+	}
+	if got := cn.PinsOf(alice); len(got) != 1 || got[0] != "dev" {
+		t.Errorf("alice's pins: %q, want dev", got)
+	}
 	for _, who := range []access.Asker{access.AsUser(store.Visitor), {}} {
 		if got := cn.EditorOf(who, plain); got != people.EditorMarkdown {
 			t.Errorf("%q: %q, want the default", who.Name, got)
+		}
+		if got := cn.PinsOf(who); len(got) != 0 {
+			t.Errorf("%q has the pins %q, want none", who.Name, got)
 		}
 	}
 }
