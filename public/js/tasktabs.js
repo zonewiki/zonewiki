@@ -212,7 +212,7 @@ function closeWhenLeft() {
   document.addEventListener('mousedown', () => { pressed = true; }, true);
   for (const end of ['mouseup', 'dragend']) {
     document.addEventListener(end, () => {
-      if (leaves) setTimeout(() => showFilter(document.activeElement === app.filterSearch));
+      if (leaves) setTimeout(() => { if (document.activeElement !== app.filterSearch) showFilter(false); });
       pressed = leaves = false;
     }, true);
   }

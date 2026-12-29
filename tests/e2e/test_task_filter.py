@@ -157,6 +157,25 @@ def test_a_press_elsewhere_closes_the_field_and_lands(page, wiki):
     expect(field).to_be_hidden()
 
 
+def test_a_press_elsewhere_leaves_the_selection_of_a_field_focused_again(page, wiki):
+    """The next key would else type beside the text instead of over it."""
+    filter_seed(page, wiki)
+    page.goto(WHERE["tasks"])
+    field = filter_field(page)
+    field.press_sequentially("milk")
+    # In one go: the field is back before what the press left to do is done.
+    field.evaluate("""async field => {
+        document.dispatchEvent(new MouseEvent('mousedown'));
+        field.blur();
+        document.dispatchEvent(new MouseEvent('mouseup'));
+        field.focus();
+        field.select();
+        await new Promise(done => setTimeout(done, 50));
+    }""")
+    page.keyboard.press("Delete")
+    expect(field).to_have_value("", timeout=2000)
+
+
 def test_the_field_stays_for_what_belongs_to_it(page, wiki):
     """Its completion, a chip and its ×, the clear button and the Save as tab
     dialog leave the field open."""
