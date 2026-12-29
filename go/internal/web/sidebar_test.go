@@ -35,16 +35,16 @@ func TestTheSidebarHasItsReadersLines(t *testing.T) {
 	for _, c := range []struct {
 		who   string
 		lines string // each line's label and where it goes
-		menu  string // the spaces All your spaces opens, and the strip's Spaces
+		menu  string // where the menus' links go: Pin spaces', and the strip's Spaces'
 		has   string // in the sidebar, and
 		not   string // nowhere on the page (|: between two)
 	}{
-		{who: "bob", lines: "Notes /notes · Private /private · Wiki / · All your spaces /spaces · Tasks /tasks",
-			menu: "/private /groups/dev /groups/zeta /spaces /groups/dev /groups/zeta /spaces", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "nav-section\" data-section=\"private"},
-		{who: "alice", lines: "Wiki / · zeta /groups/zeta · Tasks /tasks", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "quince|/groups/dev|spaces-menu|nav-sep|nav-spaces-all"},
+		{who: "bob", lines: "Notes /notes · Private /private · Wiki / · Spaces /spaces · Tasks /tasks",
+			menu: "/spaces /groups/dev /groups/zeta /spaces", has: "</button>\n" + `<a href="/spaces" class="nav-pin" aria-label="Pin spaces to the sidebar" title="Pin spaces to the sidebar">`, not: "nav-section\" data-section=\"private"},
+		{who: "alice", lines: "Wiki / · zeta /groups/zeta · Tasks /tasks", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "quince|/groups/dev|spaces-menu|nav-sep|nav-pin"},
 		{who: "dana", lines: "Notes /notes · Private /private · Wiki / · Tasks /tasks", not: "quince|/groups/|data-section=\"private\"|spaces-menu"},
-		{who: "bob, sharing", lines: "Notes /notes · Private /private · Wiki / · All your spaces /spaces · Tasks /tasks",
-			menu: "/private /groups/dev /groups/zeta /spaces /groups/dev /groups/zeta /spaces", has: `>Moonlit quince<`, not: "nav-section\" data-section=\"private"},
+		{who: "bob, sharing", lines: "Notes /notes · Private /private · Wiki / · Spaces /spaces · Tasks /tasks",
+			menu: "/spaces /groups/dev /groups/zeta /spaces", has: `>Moonlit quince<`, not: "nav-section\" data-section=\"private"},
 		{who: "", lines: "Wiki /", not: `quince|/groups/|sidebar-heading|spaces-menu|nav-section|module-counts`},
 	} {
 		body := do(c.who, "GET", "/page/main/p", nil).Body.String()
@@ -114,13 +114,10 @@ func TestASidebarsLineSaysWhatItIs(t *testing.T) {
 		{"wiki_line", M{"line": wikiLine{Title: "<Shed>", Current: true}, "app": app}, []string{`title="&lt;Shed&gt;"`, `aria-current="page"`, `<span class="module-label">&lt;Shed&gt;</span>`}, "module-lock"},
 		{"spaces_line", spacesLine{Name: "dev", Tip: "dev: who"}, []string{`title="dev: who"`, iconSign("people", "Shared"), `>dev</span>`}, "module-lock|aria-current"},
 		{"spaces_line", spacesLine{Current: true, Elsewhere: true, Name: "dev"}, []string{`title="Spaces"`, `>dev</span>`}, "module-lock|aria-current"},
-		{"spaces_line", spacesLine{Current: true, Lines: []placeLine{{Current: true}}}, []string{`aria-current="true"`, `>All your spaces</span>`}, "module-lock"},
-		{"spaces_line", spacesLine{}, []string{`>All your spaces</span>`}, "module-lock|aria-current"},
-		{"spaces_line", spacesLine{Current: true, Listed: true, Name: "dev"}, []string{`aria-current="true"`, `>dev</span>`}, "module-lock"},
-		{"all_spaces_line", allSpacesLine{}, []string{`href="/spaces" class="nav-space nav-spaces-all"`, `>All your spaces</span>`}, "aria-current|data-module"},
-		{"all_spaces_line", allSpacesLine{Current: true}, []string{`aria-current="page"`}, "data-module"},
+		{"spaces_line", spacesLine{Current: true, Lines: []placeLine{{Current: true}}}, []string{`aria-current="true"`, `>Spaces</span>`}, "module-lock"},
+		{"spaces_line", spacesLine{}, []string{`>Spaces</span>`}, "module-lock|aria-current"},
 		{"private_line", privateLine{Title: "<Diary>", Current: true, Lines: []placeLine{{}}}, []string{`title="Your default private space: only you see it"`, `aria-current="page"`, `<span class="module-lock default-space">`, `<span class="module-label">&lt;Diary&gt;</span>`}, "aria-label|role=\"img\""},
-		{"space_menu", M{"of": "private", "menu": spaceMenu{Private: []menuSpace{{Choice: access.Choice{Label: "<Diary>"}, Default: true}}}}, []string{`&lt;Diary&gt;</a>`}, "<Diary>"},
+		{"space_menu", M{"of": "private", "menu": spaceMenu{Items: []menuSpace{{Choice: access.Choice{Label: "<Diary>"}, Default: true}}}}, []string{`&lt;Diary&gt;</a>`}, "<Diary>"},
 		{"notes_line", notesLine{}, []string{`title="Notes"`}, "module-lock|aria-current"},
 		{"notes_line", notesLine{Own: true}, []string{`title="Notes: only you see it"`, `<span class="module-lock">` + iconSign("private", "Private")}, "aria-current"},
 		{"tasks_line", tasksLine{Current: true, First: TaskPlace{Href: "/a", Counts: wiki.TaskCounts{Title: "Tasks: 5"}}, Last: &TaskPlace{Href: "/b"}}, []string{`href="/b"`, `title="Tasks: 5"`, `aria-current="page"`}, "module-lock"},
@@ -325,8 +322,8 @@ func TestSharingModeNamesTheSameInEachLine(t *testing.T) {
 	for _, c := range []struct{ who, path, cookies, names string }{ // names: |: between two
 		{"alice", "/page/main/index", "", ">Shed<"},
 		{"carol", "/page/main/index", "", ">Walnut<|/groups/fir"},
-		{"alice", "/page/fir/index", "zone-recent-spaces=fir.elm", ">Walnut<|/groups/fir|/groups/elm|Apple tree|All your spaces</a>"},
-		{"alice", "/page/~/alice/p6/index", "", "Journal p6|Journal p1|nav-space|spaces-menu|All your spaces"},
+		{"alice", "/page/fir/index", "zone-recent-spaces=fir.elm", ">Walnut<|/groups/fir|/groups/elm|Apple tree|Manage spaces…</a>"},
+		{"alice", "/page/~/alice/p6/index", "", "Journal p6|Journal p1|nav-space|spaces-menu|Pin spaces to the sidebar"},
 		{"alice", "/page/main/index", "zone-tasks-place=list%3Afir%2Fplum", "plum|list=fir"},
 	} {
 		_, lines := get(c.who, c.path, c.cookies)

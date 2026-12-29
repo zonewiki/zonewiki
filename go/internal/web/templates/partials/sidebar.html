@@ -3,7 +3,7 @@
     how many things are new, the button that collapses and opens it
     (js/sidebar.js shows it), all in a row, Search, Notes; then the sections, each with a heading
     that folds it: Spaces (Private and the other private spaces, a line between,
-    the wiki, the made spaces, and All your spaces), Tasks with My tasks and
+    the wiki, the made spaces; at its heading the pin that opens Pin spaces), Tasks with My tasks and
     the view last shown (nav_tasks), on /tasks its lists (nav_lists, which
     tasks_page.html defines); at its foot the button that opens the user menu (modules.html module_menu), or a public
     wiki's visitor's Sign in, and the build. As a strip it shows their icons,
@@ -35,9 +35,12 @@
 {{- if or $sidebar.Private $sidebar.Wiki $sidebar.Spaces}}
 <div class="nav-section{{if $sidebar.Folded.Spaces}} folded{{end}}" data-section="spaces" role="group" aria-label="Spaces">
 {{template "nav_heading" (dict "title" "Spaces" "folded" $sidebar.Folded.Spaces)}}
+{{- if $sidebar.Pins}}
+<a href="/spaces" class="nav-pin" aria-label="Pin spaces to the sidebar" title="Pin spaces to the sidebar">{{template "icon_pin"}}</a>
+{{- end}}
 {{- with $sidebar.Private}}
 {{template "private_line" .}}
-{{- if or .Lines $sidebar.All}}
+{{- if or .Lines $sidebar.Pins}}
 {{template "nav_spaces" (dict "of" "private" "lines" .Lines)}}
 {{- end}}
 {{- if or $sidebar.Wiki $sidebar.Spaces}}
@@ -48,13 +51,10 @@
 {{template "wiki_line" (dict "line" . "app" $app)}}
 {{- end}}
 {{- with $sidebar.Spaces}}
-{{- if or .Lines $sidebar.All}}
+{{- if or .Lines $sidebar.Pins}}
 {{template "nav_spaces" (dict "of" "spaces" "lines" .Lines)}}
 {{- end}}
 {{template "spaces_line" .}}
-{{- end}}
-{{- with $sidebar.All}}
-{{template "all_spaces_line" .}}
 {{- end}}
 </div>
 {{- end}}

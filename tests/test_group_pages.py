@@ -834,9 +834,9 @@ def test_the_place_is_named_not_the_path(client, wiki):
         "/page/main/plans", headers=HOST).get_data(as_text=True))
     body = client.get("/groups", headers=HOST).get_data(as_text=True)
     switch = body.split('class="sidebar', 1)[1].split("</nav>", 1)[0]
-    # Several: a line each under the heading, none the scripts take for the link to Spaces, and All your spaces, which has them as a menu, as that link has.
-    assert '<span class="module-label">All your spaces</span>' in switch and 'data-section="spaces" role="group" aria-label="Spaces"' in switch
-    assert switch.count('href="/spaces" class="nav-space nav-spaces-all" title="Your spaces"') == 1
+    # Several: a line each under the heading, none the scripts take for the link to Spaces, which has them as a menu, and the pin beside the heading, a link without a script.
+    assert '<span class="module-label">Spaces</span>' in switch and 'data-section="spaces" role="group" aria-label="Spaces"' in switch
+    assert switch.count('</button>\n<a href="/spaces" class="nav-pin" aria-label="Pin spaces to the sidebar"') == 1
     assert re.findall(r'<a href="([^"]*)" class="nav-space" title="([^"]*)">', switch) == [("/groups/dev", "dev"), ("/groups/ops", "ops"), ("/groups/product", "product")]
     assert "menuitem" not in switch                                          # beside the sidebar's nav, not in it
     assert re.findall(r'<a href="(/(?:groups|spaces)[^"]*)" role="menuitem"', _menu_in(body)) == ["/groups/dev", "/groups/ops", "/groups/product", "/spaces"]
@@ -854,10 +854,10 @@ def test_the_place_is_named_not_the_path(client, wiki):
 
 
 def _menu_in(html):
-    """The sidebar's first menu (All your spaces') in a page's HTML,
-    right after the sidebar's nav; empty without one."""
+    """The Spaces menu, the strip's, in a page's HTML, right after the
+    sidebar's nav; empty without one."""
     after = html.split('class="sidebar', 1)[1].split("</nav>", 1)[1].split("<main", 1)[0]
-    return after.split('class="spaces-menu ', 1)[1].split("</div>", 1)[0] if 'class="spaces-menu ' in after else ""
+    return after.partition('class="spaces-menu module-menu page-menu" data-module="spaces"')[2].split("</div>", 1)[0]
 
 
 def _switcher(client):
@@ -890,7 +890,7 @@ def test_the_spaces_menu_lists_the_spaces_of_whoever_asks(client, wiki):
             old="members = alice:writes, dana:owns\nended = yes\n",
             hiring="members = carol:owns\n", ops="members = dana:owns\n")
     sign_in(client, "alice")
-    assert _switcher(client) == ("All your spaces", [("/private", "[private] Private"), ("/groups/dev", "[people] dev"), ("/groups/garden", "[people] The garden (garden)"), ("/spaces", "All your spaces")])
+    assert _switcher(client) == ("Spaces", [("/groups/dev", "[people] dev"), ("/groups/garden", "[people] The garden (garden)"), ("/spaces", "Manage spaces…")])
     _spaces(wiki, garden="title = The garden\nmembers = bob:owns\n")        # taken out
     sign_in(client, "alice")
     assert _switcher(client) == ("dev", [])                # one space: the pill is called by it, no menu
@@ -915,10 +915,10 @@ def _menu(client):
 def test_the_spaces_menu_lists_the_spaces_opened_last_first(client, wiki):
     """A space's page or home opened in this browser puts it first in the
     menu (a long-lived cookie of at most eight names); the spaces never
-    opened follow in their order, and All your spaces stays last."""
+    opened follow in their order, and Manage spaces… stays last."""
     _spaces(wiki, garden="members = alice:writes\n", hiring="members = alice:writes\n")
     sign_in(client, "alice")
-    hrefs = lambda: [h for h, _ in _switcher(client)[1][1:]]  # after Private's  # noqa: E731
+    hrefs = lambda: [h for h, _ in _switcher(client)[1]]  # noqa: E731
     assert hrefs() == ["/groups/dev", "/groups/garden", "/groups/hiring", "/spaces"]
     resp = client.get("/groups/hiring", headers=HOST, follow_redirects=True)            # its home
     assert resp.status_code == 200

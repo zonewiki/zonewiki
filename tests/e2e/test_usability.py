@@ -770,7 +770,7 @@ def test_a_compositions_key_does_nothing_around_the_field(page, wiki, monkeypatc
     list's, the menu's or the dialog's the field is in; the next one is."""
     names = ["alice"] + [f"user{i:02d}" for i in range(14)]          # Assign… has a find field
     (wiki.root / ".zone/spaces").mkdir(parents=True, exist_ok=True)
-    for i in range(11):                                              # and so has All your spaces
+    for i in range(11):                                              # and so has the strip's Spaces
         (wiki.root / layout.member_list(f"s{i:02d}")).write_text("members = alice:writes\n")
     monkeypatch.setattr(settings, "USERS", {name: ("pw", "") for name in names})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
@@ -818,7 +818,8 @@ def test_a_compositions_key_does_nothing_around_the_field(page, wiki, monkeypatc
 
     # The spaces' menu, the search dialog, a field of names.
     page.goto("/groups")
-    pill, menu = page.locator(".sidebar .nav-spaces-all"), page.locator('.spaces-menu[data-module="all"]')
+    page.keyboard.press("b")
+    pill, menu = (page.locator(f'{at}[data-module="spaces"]') for at in (".sidebar .module-link", ".spaces-menu"))
     find = menu.get_by_role("searchbox", name="Find a space")
     pill.click()
     composed_then_real(page, find, "s0", "Escape")

@@ -95,7 +95,7 @@ A main space without `everyone` shows a visitor nothing but the sign-in page.
 
 ### Making a space
 
-On **Spaces** (`/spaces`: a tab of the user menu's **Settings** beside **Groups**; **All your spaces** at the end of the sidebar's menu of that name) whoever may write makes a space.
+On **Spaces** (`/spaces`: a tab of the user menu's **Settings** beside **Groups**; **Manage spaces…** at the end of the sidebar's list Pin spaces) whoever may write makes a space.
 **New space**, at the right of the heading, opens the form (New … under The settings pages in `docs/spec/navigation.md`), which asks first who it is for: **Only me** makes a private space (Making a private space, below) and hides the members field; **With others**, chosen to begin with, makes a space with a member list: a name, a title if it should read otherwise, and who else is in it, each with its role chosen as under Manage….
 Each choice says what it is for good, the one chosen alone shown.
 Only me: "Private for good: nobody can be added, and admins don't see it."
@@ -282,7 +282,7 @@ The search modal's page list carries a made space's title with each of its pages
 How it works: `PageMark`, `PlaceMark` and `PlaceCrumb` in `go/internal/access/placewords.go`.
 The main space and your private spaces are lines of their own in the sidebar, **Wiki** and **Private**; the personal space's is called by its title (The Private line in `docs/spec/navigation.md`); the Wiki line is called by the main space's title (Wiki where its file sets none; a long one cut as a space's is), the phone's tab keeping the word Wiki, and is there only for who is in the main space; the made spaces you are in have theirs under the wiki's, in the section **Spaces**; Private is the section's first (The order in `docs/spec/navigation.md`).
 **Private** goes to `/private`, and your other private spaces have lines under it (Where private spaces appear, below).
-A made space's line is called by its title and goes to its home; which of the private and made ones have one, up to ten or the ones you pinned, and the menu of them all that **All your spaces** opens from two on: The Spaces line in `docs/spec/navigation.md`; archived spaces are on **Spaces** only.
+A made space's line is called by its title and goes to its home; which of the private and made ones have one, up to ten or the ones you pinned, and the list that pins them, opened at the heading Spaces from two on: The Spaces line in `docs/spec/navigation.md`; archived spaces are on **Spaces** only.
 In sharing mode the lines are the same; only the ⋯ menu has no **Move to space…** (Sharing mode in `navigation.md`).
 **Of the made ones, those this browser opened last come first** in that menu, the latest at the top, then the others by name; the private ones stand before them, A–Z by title.
 Opening a page, the home or a folder of a made space remembers it in the cookie `zone-recent-spaces` (`__Host-zone-recent-spaces` over HTTPS), the last eight spaces' names, kept a year; it only orders spaces you are in and chooses which of them have a line, and a name of any other changes nothing and is never said back.
@@ -371,7 +371,7 @@ A request already running when the space closes writes its tasks no more either 
 ### Where private spaces appear
 
 **Private spaces besides the personal one have lines in the sidebar under Private**, at the top of the section **Spaces**, by title, all or some of them (The Spaces line in `docs/spec/navigation.md`); Private itself, called by the personal space's title, goes to `/private`.
-**All your spaces** has them all, the personal one first, before the made ones; the strip's and the phone's Private opens a menu of them alone (The Private line in `docs/spec/navigation.md`).
+**Pin spaces** has them, but the personal one, before the made ones; the strip's and the phone's Private opens a menu of them alone (The Private line in `docs/spec/navigation.md`).
 **Spaces** lists them under **Only you**, the personal space first ("Your default private space: it can't be closed."), each with its title, its name where another space there has the same title, and Manage…; **Listed spaces** never shows one.
 **An admin sees as little of a private space as of a personal space**: none that is open on an admin's Spaces, Users or anywhere else, and no setting forbids them; a closed one by its name and user alone, to reopen it (A private space closed, above).
 Search's **Where** offers **🔒 Private** (every private space of yours) and **🔒 title** for each one besides the personal space.

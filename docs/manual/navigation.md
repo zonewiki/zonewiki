@@ -22,13 +22,16 @@ Folded, only the line you're in stays, and **Tasks** shows how many are due.
 A space's line goes to its home page.
 Besides **Private** and **Wiki**, up to ten spaces each have one.
 With more, up to five private and five shared ones do: always the one you're in, and of the shared ones those you opened last.
-**All your spaces** under them opens a menu of your spaces, the private ones first.
-It starts with **Find a space…**: type part of a name, then `Enter`.
 
-You can choose the lines yourself: click the pin beside a space in **All your spaces**.
-Then only your pinned spaces and the one you're in have a line; click the pin again to take it off.
+You can choose the lines yourself, once you're in two or more spaces besides **Private** and **Wiki**.
+Point at the heading **Spaces** and click the pin at its right end (on a touch screen it is always there).
+It opens a list of your spaces: click one to pin it, click it again to take the pin off.
+In a long list, type part of a name in **Find a space…** first.
+Then only your pinned spaces and the one you're in have a line.
 **Private** and **Wiki** always keep theirs.
 Only you see your pins.
+
+To open a space without a line, [search](search.md) for one of its pages, or click **Manage spaces…** at the end of that list: it shows all your spaces.
 
 [Teams](teams.md) explains private pages and spaces.
 

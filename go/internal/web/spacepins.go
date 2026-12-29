@@ -1,4 +1,4 @@
-// Pinning a space to the sidebar, from the menu of All your spaces.
+// Pinning a space to the sidebar, from the list Pin spaces.
 
 package web
 
@@ -10,14 +10,15 @@ import (
 	"zonewiki/internal/shared"
 )
 
-// pinSpaceRoute: POST /api/pin-space, a space's button in the menu of All your
-// spaces: space (its folder, menuSpace.Key) is pinned with pin=1, unpinned
-// with pin=0, in the watch file of the session's user, never a name the form
-// gives. It takes what that menu offers them and nothing else: every other
-// name, of a space or of none, has one answer (pinNoSpace). The answer is what
-// the pins change of the sidebar at the view the button is on (at, its path),
-// the lines and the menu's buttons: the template pinned_lines. Who may not watch (no one, a visitor) gets a 404;
-// 500 when their file can't be read or written, which is left as it is.
+// pinSpaceRoute: POST /api/pin-space, a space's row in the list Pin spaces:
+// space (its folder, pinRow.Value) is pinned with pin=1, unpinned with pin=0,
+// in the watch file of the session's user, never a name the form gives. It
+// takes what that list offers them and nothing else: every other name, of a
+// space or of none, has one answer (pinNoSpace). The answer is what the pins
+// change of the sidebar at the view the list is on (at, its path), the lines
+// and the list's rows: the template pinned_lines. Who may not watch (no one, a
+// visitor) gets a 404; 500 when their file can't be read or written, which is
+// left as it is.
 func (sv *Server) pinSpaceRoute(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
 	if !sv.wk.Shared.MayWatch(user) {
@@ -69,7 +70,7 @@ func pinRefused(w http.ResponseWriter, status int, why string) {
 	writeJSON(w, status, map[string]string{"error": why})
 }
 
-// pinNoSpace: the one answer for every name the menu doesn't offer: no space's,
+// pinNoSpace: the one answer for every name the list doesn't offer: no space's,
 // one the asker isn't in, another user's private one, a closed or archived one.
 const pinNoSpace = "There is no such space in your menu."
 

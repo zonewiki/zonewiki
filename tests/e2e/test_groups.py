@@ -291,31 +291,27 @@ def test_several_spaces_are_listed(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "GROUPS", {"product": "dev, design"})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     page.goto("/page/main/index")
-    # Several spaces: a line each, which goes there, and one that opens them all as a menu.
+    # Several spaces: a line each, which goes there; on the strip one icon, which opens them as a menu.
     lines = page.locator(".sidebar .nav-space")
-    expect(lines).to_have_text(["dev", "ops", "product", "All your spaces"])
+    expect(lines).to_have_text(["dev", "ops", "product"])
     lines.nth(1).click()
     page.wait_for_url(f"**/page/{layout.space("ops", "index")}")
     expect(page.locator(".sidebar .nav-space[aria-current=page]")).to_have_text("ops")
     page.context.clear_cookies(name="zone-recent-spaces")
     page.goto("/page/main/index")
-    pill = page.locator(".sidebar .nav-spaces-all")
-    menu = page.locator('.spaces-menu[data-module="all"]')
-    expect(pill).to_have_text("All your spaces")
+    page.keyboard.press("b")
+    pill = page.locator('.sidebar .module-link[data-module="spaces"]')
+    menu = page.locator('.spaces-menu[data-module="spaces"]')
     expect(menu).to_be_hidden()
     pill.click()
     expect(menu).to_be_visible()
     expect(pill).to_have_attribute("aria-expanded", "true")
-    expect(menu.get_by_role("menuitem")).to_have_text(["Private", "dev", "ops", "product", "All your spaces"])
-    find = menu.get_by_role("searchbox", name="Find a space")
-    expect(find).to_be_focused()
+    expect(menu.get_by_role("menuitem")).to_have_text(["dev", "ops", "product", "Manage spaces…"])
+    expect(menu.get_by_role("menuitem", name="dev")).to_be_focused()
     b, m = box_of(pill), box_of(menu)
     assert m["y"] >= b["y"] + b["height"] and abs(m["x"] - b["x"]) < 4      # under the pill
     page.keyboard.press("ArrowDown")
-    expect(menu.get_by_role("menuitem", name="Private")).to_be_focused()
-    page.keyboard.press("ArrowRight")                                         # no pin beside it to go to
-    page.keyboard.press("ArrowDown")
-    expect(menu.get_by_role("menuitem", name="dev")).to_be_focused()
+    expect(menu.get_by_role("menuitem", name="ops")).to_be_focused()
     page.keyboard.press("Escape")
     expect(menu).to_be_hidden()
     expect(pill).to_be_focused()
@@ -325,8 +321,8 @@ def test_several_spaces_are_listed(page, wiki, monkeypatch):
     page.goto(f"/page/{layout.space("ops", "sub/deep")}")
     badge = page.locator("#uncommitted-badge")      # the page's first link, once it is there
     expect(badge).to_be_visible()
+    expect(pill).to_have_attribute("aria-current", "true")
     pill.click()
-    expect(find).to_be_focused()
     menu.get_by_role("menuitem").last.focus()
     page.keyboard.press("Tab")
     expect(menu).to_be_hidden()
@@ -335,11 +331,9 @@ def test_several_spaces_are_listed(page, wiki, monkeypatch):
     pill.click()
     menu.get_by_role("menuitem", name="ops").click()
     page.wait_for_url(f"**/page/{layout.space("ops", "index")}")
-    expect(lines.nth(1)).to_have_attribute("aria-current", "page")
-    expect(page.locator('.sidebar .module-link[data-module="spaces"]')).to_have_attribute("aria-current", "true")   # the strip's icon
-    # The list of them is the menu's last entry (and where g g, a phone's tab and a browser without JavaScript go).
+    # The page of them all is the menu's last entry (and where g g, a phone's tab and a browser without JavaScript go).
     pill.click()
-    menu.get_by_role("menuitem", name="All your spaces").click()
+    menu.get_by_role("menuitem", name="Manage spaces…").click()
     page.wait_for_url("**/spaces")
     expect(page.locator(".spaces-list:not(.spaces-private) .group-name")).to_have_text(["Wiki", "dev", "ops", "product"])
     expect(page.locator(".spaces-list:not(.spaces-private) li").last).to_contain_text("@product:writes")   # its member list as written
@@ -349,17 +343,20 @@ def test_several_spaces_are_listed(page, wiki, monkeypatch):
     # The spaces opened last come first, the latest at the top.
     page.goto("/page/main/index")
     pill.click()
-    expect(menu.get_by_role("menuitem")).to_have_text(["Private", "product", "ops", "dev", "All your spaces"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["product", "ops", "dev", "Manage spaces…"])
     page.keyboard.press("Escape")
-    expect(lines).to_have_text(["dev", "ops", "product", "All your spaces"])           # the lines keep their places
+    page.keyboard.press("b")
+    expect(lines).to_have_text(["dev", "ops", "product"])           # the lines keep their places
     page.keyboard.press("g"); page.keyboard.press("g")
     page.wait_for_url("**/spaces")
+    expect(page.locator(".sidebar [aria-current]:visible")).to_have_count(0)           # no line of the sidebar is Spaces'
+    page.keyboard.press("b")
     expect(pill).to_have_attribute("aria-current", "page")
 
 
 def test_many_spaces_are_found_by_typing(page, wiki, monkeypatch):
     """The menu has a find field, focused when it
-    opens: typing narrows the spaces by name and title (All your spaces
+    opens: typing narrows the spaces by name and title (Manage spaces…
     stays), ↓ and ↑ move through what is left, Enter opens the first, Esc
     closes; a click in the field leaves the menu open."""
     (wiki.root / ".zone/spaces").mkdir(parents=True, exist_ok=True)
@@ -369,22 +366,23 @@ def test_many_spaces_are_found_by_typing(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})       # the server starts again, with them
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     page.goto("/page/main/index")
-    pill = page.locator(".sidebar .nav-spaces-all")
-    menu = page.locator('.spaces-menu[data-module="all"]')
+    page.keyboard.press("b")                                            # the strip
+    pill = page.locator('.sidebar .module-link[data-module="spaces"]')
+    menu = page.locator('.spaces-menu[data-module="spaces"]')
     find = menu.get_by_role("searchbox", name="Find a space")
     pill.click()
     expect(find).to_be_focused()
     find.click()
     expect(menu).to_be_visible()
-    expect(menu.get_by_role("menuitem")).to_have_count(13)
+    expect(menu.get_by_role("menuitem")).to_have_count(12)
     find.fill("gar")                                                    # by title
-    expect(menu.get_by_role("menuitem")).to_have_text(["The garden (s04)", "All your spaces"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["The garden (s04)", "Manage spaces…"])
     find.fill("S1")                                                     # by name, whatever the case
-    expect(menu.get_by_role("menuitem")).to_have_text(["s10", "All your spaces"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["s10", "Manage spaces…"])
     find.fill("s0")
     expect(menu.get_by_role("menuitem")).to_have_count(11)
-    page.keyboard.press("ArrowUp")                                      # from the field up: the last, All your spaces
-    expect(menu.get_by_role("menuitem", name="All your spaces")).to_be_focused()
+    page.keyboard.press("ArrowUp")                                      # from the field up: the last, Manage spaces…
+    expect(menu.get_by_role("menuitem", name="Manage spaces…")).to_be_focused()
     page.keyboard.press("ArrowDown")                                    # and round to the field
     expect(find).to_be_focused()
     page.keyboard.press("ArrowDown")
@@ -396,7 +394,7 @@ def test_many_spaces_are_found_by_typing(page, wiki, monkeypatch):
     expect(pill).to_be_focused()
     pill.click()
     expect(find).to_have_value("")                                      # a new start each time
-    expect(menu.get_by_role("menuitem")).to_have_count(13)
+    expect(menu.get_by_role("menuitem")).to_have_count(12)
     find.fill("garden")
     page.keyboard.press("Enter")
     page.wait_for_url(f"**/page/{layout.space("s04", "index")}")

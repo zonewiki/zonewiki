@@ -281,8 +281,8 @@ export function showToast(msg, undo, label) {
 // (left: left-aligned) or at `at` ({x, y}, a right-click), flipped up if it
 // doesn't fit below; the narrow screens' bottom sheet is pure CSS and ignores
 // the place. ↑/↓ go round its lines, a find field among them and a row of
-// buttons (.task-menu-row), or of a link and its button (.spaces-menu-row), one
-// line, entered at its first, along which →/← go. Esc closes and returns the focus; tabLeaves: Tab closes too and goes on
+// buttons (.task-menu-row) one line, entered at its first, along which →/←
+// go. Esc closes and returns the focus; tabLeaves: Tab closes too and goes on
 // from there. Returns close(refocus), which calls gone().
 export function openMenu(menu, backdrop, anchor, { at, left = false, tabLeaves = false, gone }) {
   menu.hidden = backdrop.hidden = false;
@@ -293,9 +293,9 @@ export function openMenu(menu, backdrop, anchor, { at, left = false, tabLeaves =
   menu.style.left = `${Math.max(4, Math.min(at || left ? r.left : r.right - m.width, window.innerWidth - m.width - 4))}px`;
 
   // Those that show: a find field hides some, a phone's menu has its own.
-  const lines = () => [...menu.querySelectorAll('input[type="search"], .task-menu-row, .spaces-menu-row, [role="menuitem"]:not(.task-menu-row *, .spaces-menu-row *)')]
+  const lines = () => [...menu.querySelectorAll('input[type="search"], .task-menu-row, :is([role="menuitem"], [role="menuitemcheckbox"]):not(.task-menu-row *)')]
     .filter(el => el.getClientRects().length);
-  const enter = (line, how) => (line?.matches('.task-menu-row, .spaces-menu-row') ? line.querySelector('a, button') : line)?.focus(how);
+  const enter = (line, how) => (line?.matches('.task-menu-row') ? line.querySelector('button') : line)?.focus(how);
   const step = (list, by) => {
     const i = list.findIndex(el => el.contains(document.activeElement));
     return list[(i + by + list.length) % list.length];
@@ -308,10 +308,10 @@ export function openMenu(menu, backdrop, anchor, { at, left = false, tabLeaves =
   }
   function onKey(e) {
     if (e.key === 'Tab' && tabLeaves) { close(false); return; }
-    const row = document.activeElement.closest('.task-menu-row, .spaces-menu-row');
+    const row = document.activeElement.closest('.task-menu-row');
     if (e.key === 'Escape') close(true);
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') enter(step(lines(), e.key === 'ArrowDown' ? 1 : -1));
-    else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && menu.contains(row)) step([...row.querySelectorAll('a, button')], e.key === 'ArrowRight' ? 1 : -1).focus();
+    else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && menu.contains(row)) step([...row.querySelectorAll('button')], e.key === 'ArrowRight' ? 1 : -1).focus();
     else return;
     e.preventDefault();
     e.stopPropagation();

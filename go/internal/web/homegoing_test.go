@@ -53,7 +53,7 @@ func TestDoorsSayAHomeIsBeingDeleted(t *testing.T) {
 		t.Error("whose home is going is mixed up")
 	}
 	line := web(d.wk).spacesOf(&shared.Req{User: alice}, "wiki", wiki.Place{}).Private
-	if line.Title != "Private" || len(line.Lines) != 1 || line.Lines[0].Label != "Journal" || len(line.Menu.Private) != 1 || line.Menu.Private[0].Default {
+	if line.Title != "Private" || len(line.Lines) != 1 || line.Lines[0].Label != "Journal" || len(line.Menu.Items) != 1 || line.Menu.Items[0].Default {
 		t.Errorf("Private's line and the other private space's: %+v", line)
 	}
 }

@@ -41,19 +41,19 @@ func TestPinnedSpacesHaveTheLines(t *testing.T) {
 	gitDoorSpaceFile(t, wk, "~carol/logbook", "title = Logbook\n")
 	_, plain := get("alice", "/page/main/index", "")
 	for _, c := range []struct{ who, pins, path, want string }{
-		{"alice", "fir ~/alice/p6 apple", "/page/main/index", "Private · Journal p6 · Apple tree · fir · All your spaces"},
-		{"alice", "fir ~/alice/p6", "/page/~/alice/p1/index", "Private+ · Journal p1* · Journal p6 · fir · All your spaces"},
-		{"alice", "~/alice/p2", "/page/fir/index", "Private · Journal p2 · fir* · All your spaces"},
-		{"alice", "~/alice/p2", "/page/old/index", "Private · Journal p2 · All your spaces*"},
-		{"alice", "elm", "/page/main/index", "Private · elm · All your spaces"},
-		{"alice", "gum elm nope", "/page/main/index", "Private · elm · All your spaces"},
+		{"alice", "fir ~/alice/p6 apple", "/page/main/index", "Private · Journal p6 · Apple tree · fir"},
+		{"alice", "fir ~/alice/p6", "/page/~/alice/p1/index", "Private+ · Journal p1* · Journal p6 · fir"},
+		{"alice", "~/alice/p2", "/page/fir/index", "Private · Journal p2 · fir*"},
+		{"alice", "~/alice/p2", "/page/old/index", "Private · Journal p2"},
+		{"alice", "elm", "/page/main/index", "Private · elm"},
+		{"alice", "gum elm nope", "/page/main/index", "Private · elm"},
 		{"alice", "gum old nope ~/bob/p1 ~/alice/nope ~/alice/home main p1", "/page/main/index", plain},
-		{"bob", "apple", "/page/main/index", "Private · Apple tree · All your spaces"},
-		{"bob", "apple", "/page/gum/index", "Private · Apple tree · Moonlit quince* · All your spaces"},
-		{"bob", "old ~/bob/home", "/page/main/index", "Private · Apple tree · Moonlit quince · All your spaces"},
-		{"carol", "", "/page/main/index", "Private · Logbook · fir · All your spaces"},
-		{"carol", "~/carol/logbook", "/page/main/index", "Private · Logbook · All your spaces"}, // her one made space's too
-		{"carol", "~/carol/logbook", "/page/fir/index", "Private · Logbook · fir* · All your spaces"},
+		{"bob", "apple", "/page/main/index", "Private · Apple tree"},
+		{"bob", "apple", "/page/gum/index", "Private · Apple tree · Moonlit quince*"},
+		{"bob", "old ~/bob/home", "/page/main/index", "Private · Apple tree · Moonlit quince"},
+		{"carol", "", "/page/main/index", "Private · Logbook · fir"},
+		{"carol", "~/carol/logbook", "/page/main/index", "Private · Logbook"}, // her one made space's too
+		{"carol", "~/carol/logbook", "/page/fir/index", "Private · Logbook · fir*"},
 		{"dana", "fir", "/page/main/index", "Private"},
 	} {
 		spacePinsSet(t, wk, c.who, strings.Fields(c.pins)...)
@@ -64,9 +64,9 @@ func TestPinnedSpacesHaveTheLines(t *testing.T) {
 		if c.who == "alice" && (strings.Contains(page, "gum") || strings.Contains(page, "quince") || strings.Contains(page, "nope")) {
 			t.Errorf("%s: a space alice isn't in is on the page", c.pins)
 		}
-		// A button for each in the one menu, but the default private space.
+		// A row for each in the one list, but the default private space.
 		if n := strings.Count(page, `class="spaces-menu-pin"`); n != map[string]int{"alice": 12, "bob": 2, "carol": 2}[c.who] {
-			t.Errorf("%s has %d buttons to pin", c.who, n)
+			t.Errorf("%s has %d rows to pin", c.who, n)
 		}
 	}
 }
@@ -78,9 +78,9 @@ func TestAPinOutlastsLeavingTheSpace(t *testing.T) {
 	wk, get := spaceLines(t)
 	gitDoorSpaceFile(t, wk, "hazel", "title = Hazel grove\nmembers = alice:owns\n")
 	spacePinsSet(t, wk, "alice", "hazel", "elm")
-	const with = "Private · elm · Hazel grove · All your spaces"
+	const with = "Private · elm · Hazel grove"
 	for _, c := range []struct{ members, want string }{
-		{"alice:owns", with}, {"bob:owns", "Private · elm · All your spaces"}, {"alice:reads, bob:owns", with},
+		{"alice:owns", with}, {"bob:owns", "Private · elm"}, {"alice:reads, bob:owns", with},
 	} {
 		gitDoorSpaceFile(t, wk, "hazel", "title = Hazel grove\nmembers = "+c.members+"\n")
 		page, got := get("alice", "/page/main/index", "")
@@ -100,7 +100,7 @@ var spacePinsPartRE = regexp.MustCompile(`(?s)<div class="nav-spaces" data-of="(
 
 // The route pins and unpins, and answers with the lines as the page at that
 // view has them from then on; a private space and a made one of one name are
-// two, and their buttons say which is the private one.
+// two, and their rows say which is the private one.
 func TestPinningASpaceAnswersWithItsLines(t *testing.T) {
 	t.Parallel()
 	wk, get := spaceLines(t)
@@ -108,11 +108,11 @@ func TestPinningASpaceAnswersWithItsLines(t *testing.T) {
 	gitDoorSpaceFile(t, wk, "~alice/journal", "title = My diary\n")
 	h := web(wk).NewHandler()
 	for _, c := range []struct{ space, pin, at, pins, want string }{
-		{"journal", "1", "/page/main/index", "journal", "Private · Logbook · All your spaces"},
-		{"~/alice/journal", "1", "/page/fir/index", "journal ~/alice/journal", "Private · My diary · fir* · Logbook · All your spaces"},
-		{"journal", "1", "/page/main/index", "journal ~/alice/journal", "Private · My diary · Logbook · All your spaces"},
-		{"journal", "0", "/page/~/alice/p1/index", "~/alice/journal", "Private+ · Journal p1* · My diary · All your spaces"},
-		{"~/alice/journal", "0", "/page/main/index", "", spaceLinesPrivate + "Apple tree · beech · cedar · douglas · elm · All your spaces"},
+		{"journal", "1", "/page/main/index", "journal", "Private · Logbook"},
+		{"~/alice/journal", "1", "/page/fir/index", "journal ~/alice/journal", "Private · My diary · fir* · Logbook"},
+		{"journal", "1", "/page/main/index", "journal ~/alice/journal", "Private · My diary · Logbook"},
+		{"journal", "0", "/page/~/alice/p1/index", "~/alice/journal", "Private+ · Journal p1* · My diary"},
+		{"~/alice/journal", "0", "/page/main/index", "", spaceLinesPrivate + "Apple tree · beech · cedar · douglas · elm"},
 	} {
 		w := spacePinsPost(t, wk, h, "alice", c.space, c.pin, c.at)
 		page, got := get("alice", c.at, "")
@@ -127,16 +127,16 @@ func TestPinningASpaceAnswersWithItsLines(t *testing.T) {
 		if len(answer) != 3 || !slices.Equal(answer, drawn) {
 			t.Errorf("%+v: the answer has\n%s\nthe page\n%s", c, answer, drawn)
 		}
-		buttons := regexp.MustCompile(`aria-checked="(\w+)" data-space="([^"]*)" aria-label="([^"]*)"`)
-		if told := buttons.FindAllString(html.UnescapeString(w.Body.String()), -1); len(told) == 0 || !slices.Equal(slices.Sorted(slices.Values(told)), slices.Sorted(slices.Values(buttons.FindAllString(page, -1)))) {
-			t.Errorf("%+v: the answer's buttons are\n%q\nnot the page's", c, told)
+		rows := regexp.MustCompile(`aria-checked="(\w+)" data-space="([^"]*)"><svg class="ic" data-ic="(\w+)"[^>]*?(?: aria-label="Private")?>`)
+		if told := rows.FindAllString(html.UnescapeString(w.Body.String()), -1); len(told) == 0 || !slices.Equal(slices.Sorted(slices.Values(told)), slices.Sorted(slices.Values(rows.FindAllString(page, -1)))) {
+			t.Errorf("%+v: the answer's rows are\n%q\nnot the page's", c, told)
 		}
-		for _, button := range buttons.FindAllStringSubmatch(page, -1) {
-			if want := slices.Contains(strings.Fields(c.pins), button[2]); (button[1] == "true") != want {
-				t.Errorf("%+v: %s says %s", c, button[2], button[1])
+		for _, row := range rows.FindAllStringSubmatch(page, -1) {
+			if want := slices.Contains(strings.Fields(c.pins), row[2]); (row[1] == "true") != want {
+				t.Errorf("%+v: %s says %s", c, row[2], row[1])
 			}
-			if strings.HasSuffix(button[3], ", private, to the sidebar") != strings.HasPrefix(button[2], "~/") {
-				t.Errorf("%s has the button %q", button[2], button[3])
+			if private := strings.HasPrefix(row[2], "~/"); (row[3] == "private") != private || strings.HasSuffix(row[0], ` aria-label="Private">`) != private {
+				t.Errorf("%s has the row %q", row[2], row[0])
 			}
 		}
 	}

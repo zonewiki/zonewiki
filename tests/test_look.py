@@ -75,6 +75,7 @@ OPACITIES = {
     (":is(.page-header, .page-content) :is(.heading-link, .heading-discuss)", "0"): HOVER,
     (":is(h1, h2, h3):hover > :is(.heading-link, .heading-discuss)", ".7"): HOVER,
     (".page-content .section-edit-btn", "0"): HOVER,
+    (".nav-pin", "0"): HOVER,
     (".page-content .section-fold", "0"): HOVER,
     (":is(h2, h3):hover > .section-fold, .section-folded .section-fold", ".7"): SIGN,
     (".import-page .btn:disabled", ".6"): DISABLED,
@@ -337,6 +338,7 @@ NOTICES = (("--error-text", "--error-bg"), ("--conflict-text", "--conflict-bg"),
 def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
     names = look_colours(look_rules, dark)
     [pencil] = [dict(decls)["color"] for around, selector, decls in look_rules if not around and selector == ".page-content .section-edit-btn"]
+    [pin] = [dict(decls)["color"] for _, selector, decls in look_rules if selector == ".nav-pin" and "color-mix" in dict(decls).get("color", "")]
     faint = []
 
     def pair(what, text, ground, least=4.5):
@@ -359,6 +361,7 @@ def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
         pair(f"a diagram's word on {turn}", colour("--btn-primary-fg"), colour(turn))
     pair("#111 on the hit jumped to", colour("#111"), colour("--hit-current"))
     pair("the dot of a search by meaning on its dialog", colour("--working"), colour("--surface"), 3)
+    pair("the pin at the heading Spaces on a touch screen", colour(pin), colour("--nav-bg"), 3)
     for under in UNDER:
         base = colour(under)
         assert base[3] == 1, f"{under} lies under everything"

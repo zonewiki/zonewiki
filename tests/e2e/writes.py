@@ -276,11 +276,11 @@ def last_pin_first(page):
 
 
 def many_spaces(page):
-    page.set_viewport_size({"width": 1280, "height": 700})   # the strip hides All your spaces
+    page.set_viewport_size({"width": 1280, "height": 700})   # the strip has no heading
     for i in range(11):
         assert page.request.post("/spaces", form={"for": "me", "name": f"shelf{i}", "title": f"Shelf {i}"}).ok
     page.goto("/")
-    page.locator(".sidebar .nav-spaces-all").click()
+    page.locator(".sidebar .nav-pin").click()
 
 
 def mentioned(page):

@@ -560,9 +560,9 @@ def test_only_me_makes_a_private_space_and_remove_keeps_its_pages(bob, wiki):
 def test_the_personal_spaces_title_is_what_it_is_called(bob, wiki):
     """Manage… of the first row under Only you, which has no Close…, gives
     the personal space a title: its row says it, the crumb of its pages, its
-    line and its rows in the menus, each with its filled lock and its own
-    tooltip; the phone's tab stays Private, and the row fits a phone. With
-    three spaces in the menu of them all the others can be pinned."""
+    line and its row in the strip's menu, each with its filled lock and its own
+    tooltip; the phone's tab stays Private, and the row fits a phone. The
+    others can be pinned, not it."""
     bob.request.post("/spaces", form={"for": "me", "name": "journal", "title": "Journal"})
     bob.request.post("/spaces", form={"name": "garden", "title": "Garden"})
     bob.goto("/spaces")
@@ -581,22 +581,15 @@ def test_the_personal_spaces_title_is_what_it_is_called(bob, wiki):
     expect(bob.locator('.action-buttons [data-module="private"]')).to_have_text("Private")
     bob.set_viewport_size({"width": 1280, "height": 800})
     line = bob.locator('.sidebar .module-link[data-module="private"]')
-    every, tip = bob.locator('.spaces-menu[data-module="all"]'), "Your default private space: only you see it"
+    tip = "Your default private space: only you see it"
     filled = lambda at: at.locator("svg rect").evaluate("e => getComputedStyle(e).fill !== 'none'")  # noqa: E731
     lines = bob.locator(".sidebar .nav-space")
-    expect(lines).to_have_text(["Journal", "Garden", "All your spaces"])
-    lines.last.click()
-    items = every.get_by_role("menuitem")
-    expect(items).to_have_text(["Quillwort and other days", "Journal", "Garden (garden)", "All your spaces"])
-    for at in (line, items.first):
-        expect(at).to_have_accessible_name("Quillwort and other days")
-        expect(at).to_have_accessible_description(tip)
-        expect(at).to_have_attribute("title", tip)
-        assert filled(at)
-    assert not filled(lines.first) and not filled(items.nth(1))
-    expect(every.get_by_role("menuitemcheckbox")).to_have_count(2)
-    every.get_by_role("menuitemcheckbox", name="Pin Journal, private, to the sidebar").click()
-    expect(lines).to_have_text(["Journal", "All your spaces"])
+    expect(lines).to_have_text(["Journal", "Garden"])
+    bob.locator(".nav-pin").click()
+    rows = bob.get_by_role("menu", name="Pin spaces to the sidebar").get_by_role("menuitemcheckbox")
+    expect(rows).to_have_text(["Journal", "Garden (garden)"])
+    rows.first.click()
+    expect(lines).to_have_text(["Journal"])
     bob.keyboard.press("Escape")
     mine.get_by_role("link", name="Quillwort and other days", exact=True).click()
     bob.wait_for_url(f"**/page/{layout.own('bob', 'index')}")
@@ -604,7 +597,14 @@ def test_the_personal_spaces_title_is_what_it_is_called(bob, wiki):
     bob.keyboard.press("b")   # folded: the lock opens the menu
     bob.locator('.module-switch .module-link[data-module="private"]').click()
     folded = bob.locator('.spaces-menu[data-module="private"]')
-    expect(folded.get_by_role("menuitem")).to_have_text(["Quillwort and other days", "Journal"])
+    items = folded.get_by_role("menuitem")
+    expect(items).to_have_text(["Quillwort and other days", "Journal"])
+    for at in (line, items.first):
+        expect(at).to_have_accessible_name("Quillwort and other days")
+        expect(at).to_have_accessible_description(tip)
+        expect(at).to_have_attribute("title", tip)
+        assert filled(at)
+    assert not filled(items.nth(1))
     # One long word wraps: the menu doesn't scroll sideways.
     bob.goto("/spaces")
     mine.get_by_text("Manage…").click()
