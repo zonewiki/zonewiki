@@ -230,7 +230,7 @@ function closeWhenLeft() {
 if (app.filterSearch) {
   closeWhenLeft();
   // Nothing beside the text takes the focus from the field: its chips and
-  // buttons, the completion's list, the button that closes it.
+  // buttons, the button that closes it.
   for (const el of [fieldEl, filterBtn]) el.addEventListener('mousedown', e => { if (e.target !== app.filterSearch) e.preventDefault(); });
   filterBtn.addEventListener('click', () => {
     if (fieldEl.hidden) { showFilter(); return; }

@@ -284,8 +284,7 @@ function optionOf(item, id, onPick) {
     meta.textContent = item.meta;
     o.append(meta);
   }
-  // Before the field loses focus.
-  o.addEventListener('mousedown', e => { e.preventDefault(); onPick(item.value); });
+  o.addEventListener('mousedown', () => onPick(item.value));
   return o;
 }
 
@@ -293,10 +292,12 @@ function optionOf(item, id, onPick) {
 // visible (a phone's keyboard: visualViewport), else above it; where neither
 // holds it whole, on the roomier side, shortened; never over the line. How
 // far it is scrolled itself stays (its own scroll places it again too).
+// rect.minWidth: under a whole field (under), as wide as it.
 function placeAt(el, rect) {
   const vv = window.visualViewport, scrolled = el.scrollTop;
   const top = vv ? vv.offsetTop : 0, bottom = top + (vv ? vv.height : window.innerHeight);
   el.style.maxHeight = '';
+  el.style.minWidth = rect.minWidth ? `${rect.minWidth}px` : '';
   const h = el.offsetHeight, below = bottom - rect.bottom - 4, above = rect.top - top - 4;
   if (h <= below || below >= above) {
     el.style.top = `${rect.bottom}px`;
@@ -309,26 +310,33 @@ function placeAt(el, rect) {
   el.scrollTop = scrolled;
 }
 
+// Where a list goes that hangs under a whole field, not at its caret.
+export function under(el) {
+  const { top, bottom, left, width } = el.getBoundingClientRect();
+  return { top, bottom, left, minWidth: width };
+}
+
 let listboxes = 0;
 
-// The list of what is offered, both editors' and the link dialog's: a
-// listbox of items ({ value, label, meta }), each an option with an id;
+// Every list of what is offered for what is typed (the editors', the link
+// dialog's, tags and people of the task app, the name fields): a listbox of items ({ value, label, meta }), each an option with an id;
 // owner (the field typed in) names the one selected in
 // aria-activedescendant. onPick(value) on a click or a key. inline: shown in
 // place (in the link dialog), else floating at the line rectOf() gives,
 // placed again when anything scrolls or what is visible changes (a phone's
 // keyboard).
 export function completionListbox(owner, { onPick, label = 'Suggestions', inline = false }) {
-  const id = `completion-${++listboxes}`;
   const el = document.createElement('div');
   el.className = 'wikilink-ac';
-  el.id = id;
+  const id = el.id = `pick-menu-${++listboxes}`;   // no heading's id (elementids.go)
   el.setAttribute('role', 'listbox');
   el.setAttribute('aria-label', label);
   el.tabIndex = -1;   // a box that scrolls is a Tab stop otherwise
+  el.addEventListener('mousedown', e => e.preventDefault());   // the field keeps the focus
   if (inline) Object.assign(el.style, { position: 'static', boxShadow: 'none', maxWidth: 'none' });
   // moved: the selection was moved by the arrows, so it is kept while
-  // listed; else each update selects the first match (a narrower query's).
+  // listed; else each update selects the first match (a narrower query's),
+  // or show's `first`: -1 for none, so Enter and Tab aren't the list's.
   let items = [], index = 0, rectOf = null, moved = false;
   const combo = owner.getAttribute('role') === 'combobox';
 
@@ -338,11 +346,12 @@ export function completionListbox(owner, { onPick, label = 'Suggestions', inline
       o.classList.toggle('selected', k === i);
       o.setAttribute('aria-selected', String(k === i));
     });
+    if (i < 0) { owner.removeAttribute('aria-activedescendant'); return; }
     owner.setAttribute('aria-activedescendant', el.children[i].id);
     el.children[i].scrollIntoView({ block: 'nearest' });
   }
 
-  function show(next, rectFn = null) {
+  function show(next, rectFn, first = 0) {
     if (!next.length) { hide(); return; }
     const keep = moved ? items[index]?.value : undefined;
     items = next;
@@ -357,7 +366,7 @@ export function completionListbox(owner, { onPick, label = 'Suggestions', inline
     // A choice the list no longer holds is no choice: the first match then.
     const kept = items.findIndex(m => m.value === keep);
     if (kept < 0) moved = false;
-    select(Math.max(0, kept));
+    select(kept < 0 ? first : kept);
   }
 
   function follow(on) {
@@ -375,6 +384,7 @@ export function completionListbox(owner, { onPick, label = 'Suggestions', inline
     el.remove();
     items = [];
     moved = false;
+    if (owner.getAttribute('aria-controls') !== id) return;   // another list of the field's is open
     owner.removeAttribute('aria-activedescendant');
     owner.removeAttribute('aria-controls');
     if (combo) owner.setAttribute('aria-expanded', 'false');
@@ -387,8 +397,8 @@ export function completionListbox(owner, { onPick, label = 'Suggestions', inline
     if (!el.isConnected || composing(e)) return false;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       moved = true;
-      select((index + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length);
-    } else if (e.key === 'Enter' || (e.key === 'Tab' && !inline)) onPick(items[index].value);
+      select((e.key === 'ArrowDown' ? index + 1 : Math.max(index, 0) - 1 + items.length) % items.length);
+    } else if (index >= 0 && (e.key === 'Enter' || (e.key === 'Tab' && !inline))) onPick(items[index].value);
     else if (e.key === 'Escape') hide();
     else return false;
     e.preventDefault();

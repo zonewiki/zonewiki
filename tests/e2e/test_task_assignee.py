@@ -87,11 +87,11 @@ def test_the_modal_assigns_with_completion(alice):
     expect(field).to_have_attribute("placeholder", "No one")
     expect(modal.locator("[data-more=assignee]")).to_be_hidden()
     field.click()
-    expect(modal.locator(".tag-ac-item")).to_have_count(0)     # nothing offered until something is typed
+    expect(modal.locator(".wikilink-ac-item")).to_have_count(0)     # nothing offered until something is typed
     field.type("@")
-    expect(modal.locator(".tag-ac-item")).to_have_text(["@alice", "@bob"])   # yourself first; no viewer, no one disabled
+    expect(modal.locator(".wikilink-ac-item")).to_have_text(["@alice", "@bob"])   # yourself first; no viewer, no one disabled
     field.type("b")
-    expect(modal.locator(".tag-ac-item")).to_have_text(["@bob"])
+    expect(modal.locator(".wikilink-ac-item")).to_have_text(["@bob"])
     alice.keyboard.press("Tab")
     expect(modal.locator(".task-field-assignee .tag-chip-label")).to_have_text(["@bob"])
     expect(field).to_have_value("")
@@ -147,7 +147,7 @@ def test_a_new_task_s_title_assigns(alice):
     title, lists = modal.locator("#task-edit-title"), modal.locator("#task-edit-list")
     expect(lists).to_have_value("")
     title.type("Call Sam @b")
-    expect(modal.locator(".tag-ac-item")).to_have_text(["@bob"])
+    expect(modal.locator(".wikilink-ac-item")).to_have_text(["@bob"])
     alice.keyboard.press("Tab")
     expect(title).to_have_value("Call Sam @bob ")
     expect(modal.locator("#task-edit-quick")).to_have_text("@bob")
@@ -201,9 +201,9 @@ def test_the_name_list_stays_when_the_filter_is_left_and_entered_again(alice, wi
     search.focus()
     search.blur()
     search.type("@b")
-    expect(alice.locator(".tag-ac-item")).to_have_text(["@bob"])
+    expect(alice.locator(".wikilink-ac-item")).to_have_text(["@bob"])
     alice.wait_for_timeout(300)                      # past the blur's 150 ms
-    expect(alice.locator(".tag-ac-item")).to_have_text(["@bob"])
+    expect(alice.locator(".wikilink-ac-item")).to_have_text(["@bob"])
 
 
 def test_the_filter_takes_names_me_and_none(alice, wiki):
@@ -231,10 +231,10 @@ def test_the_filter_takes_names_me_and_none(alice, wiki):
     alice.keyboard.press("@")
     expect(search).to_be_focused()
     expect(search).to_have_value("@")
-    expect(alice.locator(".tag-ac-item")).to_have_text(["@me", "@none", "@bob", "@alice"])
+    expect(alice.locator(".wikilink-ac-item")).to_have_text(["@me", "@none", "@bob", "@alice"])
     search.type("b")
     # Tab takes what the list offers: once it offers @bob alone, not before.
-    expect(alice.locator(".tag-ac-item")).to_have_text(["@bob"])
+    expect(alice.locator(".wikilink-ac-item")).to_have_text(["@bob"])
     alice.keyboard.press("Tab")
     expect(alice.locator(".tasks-filter .tag-chip-label")).to_have_text(["@bob"])
     expect(alice.locator(".task-item")).to_have_count(2)
@@ -669,7 +669,7 @@ def test_the_enter_that_ends_a_composition_names_no_one(alice):
     field, chips = modal.locator("#task-edit-assignee"), modal.locator(".task-field-assignee .tag-chip-label")
     field.fill("bob")
     alice.keyboard.press("Escape")       # the list of names closed
-    expect(modal.locator(".tag-ac-item")).to_have_count(0)
+    expect(modal.locator(".wikilink-ac-item")).to_have_count(0)
     composed_key(field, "Enter")
     expect(field).to_have_value("bob")
     expect(chips).to_have_count(0)
@@ -1455,7 +1455,7 @@ def test_a_groups_list_is_made_and_its_tasks_go_to_its_members(page, wiki, monke
     expect(modal.locator("#task-edit-target")).to_have_text(say.adds_to(say.space_sees("hiring"), "hiring / hiring"))
     title = modal.locator("#task-edit-title")
     title.type("Call Zed @")
-    expect(modal.locator(".tag-ac-item")).to_have_text(["@alice", "@carol"])
+    expect(modal.locator(".wikilink-ac-item")).to_have_text(["@alice", "@carol"])
     title.fill("Call Zed @bob")                               # not in the group: text
     expect(modal.locator("#task-edit-quick")).to_be_hidden()
     title.fill("Call Zed @carol")
@@ -1984,8 +1984,17 @@ def test_tell_tells_someone_of_a_page(alice, bob):
     alice.get_by_role("menuitem", name="Tell…").click()
     dialog = alice.locator("#page-tell-dialog")
     expect(dialog).to_be_visible()
-    # Nobody named: not sent.
-    dialog.get_by_role("button", name="Tell", exact=True).click()
+    # Esc closes the list of names, not the dialog; Enter then, with nobody
+    # named, sends the form, which says so.
+    box = dialog.locator(".pick-input").first
+    box.focus()
+    expect(dialog.get_by_role("option").first).to_be_visible()
+    box.press("Escape")
+    expect(dialog.get_by_role("option")).to_have_count(0)
+    expect(dialog).to_be_visible()
+    box.press("ArrowDown")
+    expect(dialog.get_by_role("option").first).to_be_visible()
+    box.press("Enter")
     expect(dialog.locator(".tell-error")).to_be_visible()
     dialog.locator(".pick-input").fill("bo")
     dialog.locator(".pick-input").press("Enter")

@@ -489,7 +489,7 @@ def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypa
     form = page.locator(".groups-new").first
     field = form.get_by_role("combobox", name="Who else is in it")
     field.fill("x")
-    expect(form.locator(".pick-none")).to_have_text("No user called x")
+    expect(form.locator(".pick-wrong")).to_contain_text("No user called x")
     field.press("Enter")
     expect(field).to_have_attribute("aria-invalid", "")
     form.get_by_label("The group's name").fill("apollo")
@@ -504,9 +504,9 @@ def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypa
     field.fill("")
     field.press("Backspace")                               # the last pill goes
     expect(form.locator(".pick-pill")).to_have_count(1)
-    field.press("ArrowDown")                               # the menu: who is not chosen yet
-    expect(form.locator(".pick-option")).to_have_text(["alice", "carol"])
-    field.press("ArrowDown")
+    expect(page.get_by_role("option")).to_have_text(["alice", "carol"])   # who is not chosen yet, none marked
+    expect(page.get_by_role("option", selected=True)).to_have_count(0)
+    field.press("ArrowUp")                                 # from none marked, the last
     field.press("Enter")
     expect(form.locator(".pick-pill")).to_have_count(2)
     assert form.locator('input[name="people"]').input_value() == "bob, carol"
@@ -521,7 +521,7 @@ def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypa
     for typing in (everyone, row.get_by_role("combobox", name="People")):   # no box inside the pills' box
         assert typing.evaluate("e => getComputedStyle(e).borderTopStyle") == "none"
     everyone.focus()
-    expect(row.locator(".pick-option")).to_have_text(["apollo", "design"])
+    expect(page.get_by_role("option")).to_have_text(["apollo", "design"])
     everyone.fill("des")
     everyone.press("Tab")
     expect(row.locator('form[action="/groups/includes"] .pick-pill')).to_have_attribute("data-name", "design")

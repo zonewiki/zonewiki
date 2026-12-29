@@ -254,7 +254,7 @@ def test_a_tag_with_a_pipe_is_completed_whole(page, wiki, typed, chip):
     tag_tasks(page, {"Piped": ["a|bc"], "Buy milk": ["home"], "Other": ["bcd"]})
     page.goto(OPEN)
     filter_field(page).press_sequentially(typed)
-    expect(page.locator(".tag-ac-item")).to_have_text(["#home" if chip.endswith("home") else "#a|bc"])   # not #bcd
+    expect(page.locator(".wikilink-ac-item")).to_have_text(["#home" if chip.endswith("home") else "#a|bc"])   # not #bcd
     page.keyboard.press("Tab")
     expect(page.locator(".tasks-filter .tag-chip-label")).to_have_text([chip])
 

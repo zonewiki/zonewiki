@@ -125,7 +125,7 @@ def test_keys_open_the_field_and_esc_closes_it(page, wiki):
     page.keyboard.press("#")
     expect(field).to_have_value("#")
     page.keyboard.type("wo")
-    expect(page.locator(".tag-ac-item")).to_have_text(["#work"])
+    expect(page.locator(".wikilink-ac-item")).to_have_text(["#work"])
     page.keyboard.press("Escape")                 # the completion's
     expect(field).to_be_focused()
     page.keyboard.press("Escape")
@@ -183,7 +183,7 @@ def test_the_field_stays_for_what_belongs_to_it(page, wiki):
     page.goto(WHERE["tasks"])
     field = filter_field(page)
     field.press_sequentially("#ho")
-    page.locator(".tag-ac-item", has_text="#home").click()
+    page.locator(".wikilink-ac-item", has_text="#home").click()
     chip = page.locator(".tasks-filter .tag-chip")
     expect(chip.locator(".tag-chip-label")).to_have_text(["#home"])
     expect(field).to_be_focused()

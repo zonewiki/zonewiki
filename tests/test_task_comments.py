@@ -120,7 +120,7 @@ def test_a_text_that_waited_for_its_files_comes_with_their_links_and_without(tmp
         for (const fn of on.drop) fn({ preventDefault() {}, dataTransfer: { files: [{ name: 'a.txt', type: '' }], types: ['Files'] } });
         const typed = area.value;
         out = [typed, await ed.linksFor(typed)];""", {
-            **TASK_STUBS, "completion.js": "export const linkAutocomplete = () => ({});\n",
+            **TASK_STUBS, "completion.js": "export const linkAutocomplete = () => ({}), completionListbox = () => ({}), under = () => ({});\n",
             "uploads.js": "export const uploadFile = async () => ({});\nexport const uploadMarkdown = () => '[a.txt](/uploads/a.txt)';\n"}) == [
                 "See [a.txt]()", {"linked": "See [a.txt](/uploads/a.txt)", "bare": "See "}]
 

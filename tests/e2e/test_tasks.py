@@ -5233,7 +5233,7 @@ def test_filter_excludes_tags(page, wiki):
     field = filter_field(page)
     field.click()
     page.keyboard.type("-#ma")
-    expect(page.locator(".tag-ac-item").first).to_have_text("#mary")
+    expect(page.locator(".wikilink-ac-item").first).to_have_text("#mary")
     page.keyboard.press("Enter")
     expect(page.locator(".tasks-filter .tag-chip-label")).to_have_text(["-#mary"])
     expect(field).to_have_value("")

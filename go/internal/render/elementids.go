@@ -15,7 +15,7 @@ import (
 // scripts and styles name them, and the globals its scripts read (an
 // element's id is a window.x too: a heading "Mermaid" would be
 // window.mermaid). An id ending in "-<number>" is its first part's too: a
-// list embedded twice has "tasks-app-2", a name picker "pick-menu-3-1",
+// list embedded twice has "tasks-app-2", a completion's option "pick-menu-3-1",
 // a diagram "mermaid-4" (Mermaid's own ids: dmermaid-4, imermaid-4).
 // TestZonewikisIDsAreNoHeadingsIDs finds them in the source and fails for
 // one missing here.

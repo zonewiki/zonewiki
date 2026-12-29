@@ -2539,7 +2539,7 @@ p > .help-tip { margin-left: .35rem; }
 .share-choice { display: flex; gap: .5rem; align-items: baseline; cursor: pointer; }
 .share-choice code { display: block; font-size: var(--text-xs); color: var(--muted); background: none; padding: 0; }
 /* A field that takes users or groups (js/namepick.js): the chosen as pills, a
-   box to type in, the names there are in a menu under it. */
+   box to type in; the names there are in the completions' list. */
 .pick {
   position: relative; display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem;
   flex: 1; min-width: 10rem; padding: .2rem .3rem; line-height: 1.4; cursor: text;
@@ -2560,14 +2560,6 @@ p > .help-tip { margin-left: .35rem; }
   background: transparent; color: inherit; font: inherit; font-size: var(--text-input);
 }
 .pick .pick-input[aria-invalid] { color: var(--link-missing); text-decoration: underline wavy var(--link-missing); }
-.pick-menu {
-  position: absolute; top: calc(100% + 2px); left: -1px; z-index: 50; min-width: 12rem; max-width: 20rem;
-  list-style: none; margin: 0; padding: .25rem 0; font-size: var(--text-s); text-align: left;
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-m); box-shadow: var(--float-shadow);
-}
-.pick-option { padding: .3rem .7rem; cursor: pointer; color: var(--fg); }
-.pick-option:hover, .pick-option[aria-selected="true"] { background: var(--btn-bg); }
-.pick-none { padding: .3rem .7rem; color: var(--muted); }
 .pick-wrong { flex-basis: 100%; padding: 0 .2rem; font-size: var(--text-xs); color: var(--link-missing); }
 .group-form .pick { flex: 1; }
 /* A space's member list (js/rolepick.js): a row per entry, its role chosen
@@ -3416,7 +3408,7 @@ main:has(> .page-grid.editing) { padding-bottom: 0; }
 
 .pane-label { margin-bottom: 1rem; }
 
-/* ── Wikilink autocomplete ──────────────────────────────────────────────────── */
+/* ── The list of every completion (js/completion.js) ───────────────────────── */
 
 .wikilink-ac {
   position: fixed;

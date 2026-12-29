@@ -286,7 +286,7 @@ The completion (`linkAutocomplete` in `js/completion.js`) is also used by the ta
 Arrow keys navigate, Enter or Tab inserts `[[slug]]` (it prevents the key's default, so the editor's own Enter/Tab handling skips it), Escape closes the list and nothing else (not the task dialog around it).
 A key an input method composes with is its own, never the list's.
 A letter that narrows the list selects its first match, unless the arrows chose one that is still listed.
-The list (`completionListbox` in `js/completion.js`) is the visual editor's and its link dialog's too: a listbox, the field naming the option selected (`aria-activedescendant`), so a screen reader says it.
+Every list of suggestions is this one (`completionListbox` in `js/completion.js`), the visual editor's, its link dialog's, the tags' and people's of the task app and the name fields' too: a listbox, the field naming the option selected (`aria-activedescendant`), so a screen reader says it.
 It goes below the caret's line, or above it where there is no room over a phone's keyboard or the window's edge, and follows the line as things scroll.
 Slugs are fetched once from `/api/pages`, shared by every field.
 

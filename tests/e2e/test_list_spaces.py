@@ -110,7 +110,7 @@ def test_a_new_tasks_hash_word_is_a_tag(bob, wiki):
     modal = bob.locator("#task-edit-modal")
     title = modal.locator("#task-edit-title")
     title.type("Stock #to")
-    expect(modal.locator(".tag-ac-item")).to_have_count(0)
+    expect(modal.locator(".wikilink-ac-item")).to_have_count(0)
     title.fill("Stock #todo")
     expect(modal.locator("#task-edit-list")).to_have_value("")
     expect(modal.locator("#task-edit-target")).to_have_text(say.adds_to(say.ONLY_YOU))

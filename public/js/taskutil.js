@@ -11,6 +11,7 @@ import { SAFE_HREF_RE, attrs, html, trusted } from './html.js';
 import { ICONS } from './icons.js';
 import { whyNot } from './pagewrite.js';
 import { sendJson, toast } from './util.js';
+import { completionListbox, under } from './completion.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
 /** @typedef {import('../tasks-core.js').People} People */
@@ -139,81 +140,43 @@ export function dueDateClass(task) {
   return '';
 }
 
-// One dropdown for every place a tag is typed: the filter field (#tag), the
-// edit modal's Tags field, a new task's title (#tag shorthand) and the bulk
-// tag dialog. The best match (TasksCore.rankTags) is highlighted from the
-// start, so Tab or Enter completes a half-typed tag to it; ↑/↓ pick another,
-// Esc closes (and keeps what was typed). Each field supplies:
+// The completion of every place a tag or a user's name is typed: the filter
+// field (#tag, @name), the edit modal's Tags and Assignee, a new task's title,
+// the bulk tag dialog, a space's member list. The list and its keys are
+// completionListbox's; the best match (TasksCore.rankTags) comes first, so Tab
+// or Enter completes a half-typed tag to it. Each field supplies:
 //   word()          the tag being typed at the caret, or null
 //   suggest(word)   tags to offer, best first
 //   accept(tag, w)  write the chosen tag into the field
 //   onEnter()       optional: Enter also does this after completing
 //   prefix          what an offered word starts with: '#', or '@' for users
 export function attachTagAc(input, { word, suggest, accept, onEnter, prefix = '#' }) {
-  /** @type {HTMLElement|null} */
-  let el = null;
-  let idx = 0;
-  /** @type {string[]} */
-  let tags = [];
-  const hide = () => { el?.remove(); el = null; tags = []; };
-  function highlight(i) {
-    idx = i;
-    el?.querySelectorAll('.tag-ac-item').forEach((it, j) => it.classList.toggle('selected', j === idx));
-  }
-  function choose(i) {
+  const list = completionListbox(input, { onPick: tag => {
     const w = word();
-    if (w && tags[i] != null) accept(tags[i], w);
-    hide();
-  }
+    if (w) accept(tag, w);
+    list.hide();
+  } });
+  // A chip field's list hangs under the whole box, not the input.
+  const place = () => under(input.closest('.chip-input') || input);
   function show() {
     const w = document.activeElement === input ? word() : null;
-    const next = w ? suggest(w) : [];
-    hide();
-    if (!next.length) return;
-    tags = next;
-    el = document.createElement('div');
-    el.className = 'tag-ac-dropdown';
-    tags.forEach((tag, i) => {
-      const item = document.createElement('div');
-      item.className = 'tag-ac-item';
-      item.textContent = prefix + tag;
-      item.addEventListener('mouseenter', () => highlight(i));
-      item.addEventListener('mousedown', e => { e.preventDefault(); choose(i); });
-      /** @type {HTMLElement} */ (el).appendChild(item);
-    });
-    // Inside the field's parent (not <body>): in the edit modal the dropdown
-    // must be in the dialog's top layer to be visible at all.
-    // A chip field's dropdown hangs under the whole box, not the input.
-    const anchor = input.closest('.chip-input') || input;
-    const parent = anchor.parentElement;
-    if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
-    el.style.top = anchor.offsetTop + anchor.offsetHeight + 'px';
-    el.style.left = anchor.offsetLeft + 'px';
-    el.style.width = anchor.offsetWidth + 'px';
-    parent.appendChild(el);
-    highlight(0);
+    list.show((w ? suggest(w) : []).map(tag => ({ value: tag, label: prefix + tag })), place);
   }
   // Capture phase: runs before the field's own key handlers, which must not
-  // see a key the dropdown used (Enter submitting, Esc closing the dialog).
+  // see a key the list used (Enter submitting, Esc closing the dialog).
+  // Shift+Tab goes back a field and leaves what is typed as it is.
   input.addEventListener('keydown', e => {
-    if (!el) return;
-    const used = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-    if (e.key === 'ArrowDown') { used(); highlight((idx + 1) % tags.length); }
-    else if (e.key === 'ArrowUp') { used(); highlight((idx - 1 + tags.length) % tags.length); }
-    else if ((e.key === 'Tab' && !e.shiftKey) || e.key === 'Enter') {
-      used(); choose(idx);
-      if (e.key === 'Enter') onEnter?.();
-    }
-    else if (e.key === 'Escape') { used(); hide(); }
+    if ((e.key === 'Tab' && e.shiftKey) || !list.key(e)) return;
+    e.stopImmediatePropagation();
+    if (e.key === 'Enter') onEnter?.();
   }, true);
   input.addEventListener('input', show);
   input.addEventListener('click', show);
-  // A moment after the field is left (a click on an item comes first), and
-  // only if it is still left: a field left and entered again at once ('@'
-  // from the list right after a blur) had the list it then opened closed
-  // under the typing, and Tab completed nothing.
-  input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) hide(); }, 150));
-  return { hide, isOpen: () => !!el };
+  // A moment after the field is left, and only if it is still left: a field
+  // left and entered again at once ('@' from the list right after a blur) had
+  // the list it then opened closed under the typing, and Tab completed nothing.
+  input.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== input) list.hide(); }, 150));
+  return list;
 }
 
 // What a tags-only field (the edit modal's Tags, the bulk tag dialog) is

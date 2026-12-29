@@ -48,14 +48,14 @@ def test_tag_suggestions_after_free_text(page, wiki):
     field = filter_field(page)
     field.click()
     field.press_sequentially("some text #ho")
-    expect(page.locator(".tag-ac-dropdown .tag-ac-item")).to_have_text(["#home"])
+    expect(page.locator(".wikilink-ac-item")).to_have_text(["#home"])
     field.press("Enter")
     expect(filter_chips(page)).to_have_text(["#home"])
     expect(field).to_have_value("some text ")
     # Other tag words still narrow them: with #home set, only #work remains
     # (it co-occurs with home), and home itself isn't offered twice.
     field.press_sequentially("#")
-    expect(page.locator(".tag-ac-dropdown .tag-ac-item")).to_have_text(["#work"])
+    expect(page.locator(".wikilink-ac-item")).to_have_text(["#work"])
 
 
 def test_hash_key_starts_a_tag_word(page, wiki):
@@ -505,10 +505,12 @@ def test_filter_tab_completes_to_best_match(page, wiki):
     field = filter_field(page)
     field.click()
     field.press_sequentially("#wo")
-    items = page.locator(".tag-ac-dropdown .tag-ac-item")
+    items = page.locator(".wikilink-ac-item")
     # Prefix matches, most-used first; the first is highlighted from the start.
     expect(items).to_have_text(["#work", "#wood", "#workshop"])
     expect(items.first).to_have_class(re.compile(r"\bselected\b"))
+    # The field names it, for a screen reader; its other list (@) is closed.
+    expect(field).to_have_attribute("aria-activedescendant", items.first.get_attribute("id"))
     field.press("Tab")
     expect(filter_chips(page)).to_have_text(["#work"])
     expect(field).to_have_value("")
@@ -523,18 +525,7 @@ def test_exact_match_comes_first(page, wiki):
     field = filter_field(page)
     field.click()
     field.press_sequentially("#work")
-    expect(page.locator(".tag-ac-dropdown .tag-ac-item").first).to_have_text("#work")
-
-
-def test_hover_moves_the_highlight(page, wiki):
-    seed_tags(page, wiki)
-    field = filter_field(page)
-    field.click()
-    field.press_sequentially("#wo")
-    items = page.locator(".tag-ac-dropdown .tag-ac-item")
-    items.nth(1).hover()
-    expect(items.nth(1)).to_have_class(re.compile(r"\bselected\b"))
-    expect(items.first).not_to_have_class(re.compile(r"\bselected\b"))
+    expect(page.locator(".wikilink-ac-item").first).to_have_text("#work")
 
 
 def test_edit_modal_tags_complete_and_chain(page, wiki):
@@ -555,7 +546,7 @@ def test_edit_modal_tags_complete_and_chain(page, wiki):
     # Esc with the dropdown open closes the dropdown, not the dialog.
     tags.press_sequentially("wo")
     tags.press("Escape")
-    expect(page.locator(".tag-ac-dropdown")).to_have_count(0)
+    expect(page.locator(".wikilink-ac")).to_have_count(0)
     expect(modal).to_be_visible()
     tags.fill("")
     modal.get_by_role("button", name="Save").click()
@@ -573,13 +564,13 @@ def test_tags_complete_with_or_without_a_hash(page, wiki):
     tags = modal.locator("#task-edit-tags")
     tags.click()
     tags.press_sequentially("wo")
-    plain = page.locator(".tag-ac-dropdown .tag-ac-item").all_text_contents()
+    plain = page.locator(".wikilink-ac-item").all_text_contents()
     assert plain[0] == "#work"
     tags.fill("")
     tags.press_sequentially("#")
-    expect(page.locator(".tag-ac-dropdown .tag-ac-item").first).to_have_text("#work")   # the most used
+    expect(page.locator(".wikilink-ac-item").first).to_have_text("#work")   # the most used
     tags.press_sequentially("wo")
-    expect(page.locator(".tag-ac-dropdown .tag-ac-item")).to_have_text(plain)
+    expect(page.locator(".wikilink-ac-item")).to_have_text(plain)
     tags.press("Enter")
     expect(tag_chips(page)).to_have_text(["#work"])
     expect(tags).to_have_value("")
@@ -592,7 +583,7 @@ def test_tags_complete_with_or_without_a_hash(page, wiki):
     page.keyboard.press("t")
     inp = page.locator("#bulk-tag-input")
     inp.press_sequentially("#woo")
-    expect(page.locator(".tag-ac-dropdown .tag-ac-item").first).to_have_text("#wood")
+    expect(page.locator(".wikilink-ac-item").first).to_have_text("#wood")
 
 
 def test_title_shorthand_tag_is_suggested(page, wiki):
@@ -601,7 +592,12 @@ def test_title_shorthand_tag_is_suggested(page, wiki):
     title = page.locator("#task-edit-title")
     title.click()
     title.press_sequentially("Call Bob #wo")
-    expect(page.locator(".tag-ac-dropdown .tag-ac-item").first).to_have_text("#work")
+    expect(page.locator(".wikilink-ac-item").first).to_have_text("#work")
+    title.press("Shift+Tab")                 # back a field: what is typed stays as it is
+    expect(title).not_to_be_focused()
+    expect(title).to_have_value("Call Bob #wo")
+    title.press("End")
+    title.press_sequentially("r")
     title.press("Tab")
     expect(title).to_have_value("Call Bob #work ")
     expect(page.locator("#task-edit-quick")).to_have_text("#work")
@@ -615,7 +611,7 @@ def test_bulk_remove_suggests_only_tags_of_selected_tasks(page, wiki):
     inp = page.locator("#bulk-tag-input")
     expect(inp).to_be_focused()
     inp.press_sequentially("w")
-    expect(page.locator(".tag-ac-dropdown .tag-ac-item")).to_have_text(["#wood"])
+    expect(page.locator(".wikilink-ac-item")).to_have_text(["#wood"])
     inp.press("Enter")                           # completes and applies
     expect(inp).to_have_count(0)
     # The dialog closes before the request finishes: wait for the card.
@@ -653,7 +649,7 @@ def test_tags_field_takes_several_tags_at_once(page, wiki):
     expect(tag_chips(page)).to_have_text(["#alpha", "#beta", "#gamma"])
     expect(tags).to_have_value("")
     tags.press_sequentially("brandnew")
-    expect(page.locator(".tag-ac-dropdown")).to_have_count(0)   # nothing to complete
+    expect(page.locator(".wikilink-ac")).to_have_count(0)   # nothing to complete
     tags.press("Enter")                                         # a chip, not Save
     expect(tag_chips(page)).to_have_text(["#alpha", "#beta", "#gamma", "#brandnew"])
     expect(modal).to_be_visible()
@@ -753,7 +749,7 @@ def test_a_compositions_key_does_nothing_around_the_field(page, wiki, monkeypatc
     for title, tags in (("Cook", "work"), ("Dig", ""), ("Mow", "")):
         assert page.request.post("/api/tasks", data={"title": title, "tags": tags, "list": "team"}).ok
     page.goto("/tasks?list=team&view=open&group=none")
-    offered = page.locator(".tag-ac-item")
+    offered = page.locator(".wikilink-ac-item")
 
     field = filter_field(page)
     composed_then_real(page, field, "", "Escape")
@@ -799,7 +795,7 @@ def test_a_compositions_key_does_nothing_around_the_field(page, wiki, monkeypatc
     page.locator(".settings-new > summary").click()
     people = page.get_by_role("combobox", name="Who else is in it")
     people.click()
-    composed_then_real(page, people, "user03", "Enter", page.locator("#new .pick-option"))
+    composed_then_real(page, people, "user03", "Enter", offered)
     expect(page.locator("#new .pick-pill")).to_have_attribute("data-name", "user03")
     composed_key(people, "Backspace")                                # Android's keyboards say 229 for every key
     expect(page.locator("#new .pick-pill")).to_have_count(0)

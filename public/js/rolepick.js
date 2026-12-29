@@ -219,7 +219,7 @@ function setup(field) {
 }
 
 // complete: the box offers the names of the page, as a task's tags are
-// offered (attachTagAc: ↑/↓, Tab or Enter, Escape, a click): a user's
+// offered (attachTagAc): a user's
 // name, everyone and admins as typed, a group after @, best first; take
 // gets the one taken, as written in a list. Nothing while a role is typed,
 // nor for a name typed out that is the only one to offer.

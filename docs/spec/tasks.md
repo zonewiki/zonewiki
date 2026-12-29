@@ -1030,10 +1030,10 @@ The dropdown hangs under the whole box.
 #### Tag completion
 
 Tag completion (`attachTagAc`: filter, Tags field, title `#tag` shorthand, bulk tag dialog `t`/`T`) ranks by `TasksCore.rankTags` (exact, prefix, substring, in-order letters; then usage count, then A–Z).
-The best match is pre-highlighted so Tab/Enter completes it, ↑/↓ pick another; Esc closes only the dropdown.
+The best match is pre-highlighted so Tab/Enter completes it, ↑/↓ pick another; Esc closes only the list, and Shift+Tab goes back a field without completing.
 In the Tags field and the bulk tag dialog a tag may be typed with or without its `#` (`tagWordOf`): `#wo` and `wo` suggest the same tags, a lone `#` lists the most used, and the chip is the tag without it.
 Keys are handled in the capture phase.
-The dropdown is appended to the field's parent, since in a `<dialog>` only the top layer is visible.
+The list is every completion's (`completionListbox`, Wikilink autocomplete in `docs/spec/editor.md`), under the field and as wide as it.
 
 ### The edit dialog
 

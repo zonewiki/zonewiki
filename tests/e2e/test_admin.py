@@ -163,7 +163,7 @@ def test_a_role_and_groups_are_changed_in_a_row(admin, wiki):
     bob.locator("select").select_option("viewer")
     groups = bob.get_by_role("combobox", name="Groups of bob")
     groups.fill("de")
-    expect(bob.locator(".pick-option")).to_have_text(["dev"])
+    expect(admin.locator(".wikilink-ac-item")).to_have_text(["dev"])
     groups.press("Enter")
     expect(bob.locator(".pick-pill")).to_have_attribute("data-name", "dev")
     bob.get_by_role("button", name="Take out dev").click()
