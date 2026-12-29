@@ -814,7 +814,7 @@ class TestDrafts:
         assert client.post("/api/save/main/plans", data={"content": done, "file_hash": content_hash(bobs)},
                            headers=HOST).status_code == 200
         assert self.plans_log(bobs_draft) == ["Plans"]   # no version while they type in turns
-        client.post("/edit/main/plans", data={"content": done, "file_hash": content_hash(done)}, headers=HOST)
+        client.post("/api/save/main/plans", data={"done": "1", "content": done, "file_hash": content_hash(done)}, headers=HOST)
         assert self.plans_log(bobs_draft) == ["Update main/plans", "Plans"]
         assert authors(bobs_draft)[0] == ("alice", "Update main/plans") and co_writers(bobs_draft) == ["bob"]
         assert git(bobs_draft, "show", "HEAD:plans.md") == done
@@ -824,7 +824,7 @@ class TestDrafts:
         assert client.post("/api/save/main/plans", data={"content": alices}, headers=HOST).status_code == 200
         assert authors(bobs_draft)[0] == ("bob", "Save main/plans")
         assert git(bobs_draft, "show", "HEAD:plans.md") == self.BOBS
-        client.post("/edit/main/plans", data={"content": alices, "file_hash": content_hash(alices)}, headers=HOST)
+        client.post("/api/save/main/plans", data={"done": "1", "content": alices, "file_hash": content_hash(alices)}, headers=HOST)
         assert authors(bobs_draft)[:2] == [("alice", "Update main/plans"), ("bob", "Save main/plans")]
         assert co_writers(bobs_draft) == []
         diff = git(bobs_draft, "show", "HEAD", "--format=")
@@ -832,7 +832,7 @@ class TestDrafts:
 
     def test_done_by_another_user_names_the_drafts_writer(self, client, bobs_draft):
         # Alice changed nothing and wrote none of it: the version is bob's alone.
-        client.post("/edit/main/plans", data={"content": self.BOBS, "file_hash": content_hash(self.BOBS)}, headers=HOST)
+        client.post("/api/save/main/plans", data={"done": "1", "content": self.BOBS, "file_hash": content_hash(self.BOBS)}, headers=HOST)
         assert authors(bobs_draft)[0] == ("bob", "Save main/plans") and co_writers(bobs_draft) == []
         assert git(bobs_draft, "status", "--porcelain") == ""
 
@@ -847,7 +847,7 @@ class TestDrafts:
         more = self.BOBS + "More.\n"
         client.post("/api/save/main/plans", data={"content": more, "file_hash": content_hash(self.BOBS)}, headers=HOST)
         assert "Save main/plans" not in [s for a, s in authors(bobs_draft)]   # no commit per pause in typing
-        client.post("/edit/main/plans", data={"content": more, "file_hash": content_hash(more)}, headers=HOST)
+        client.post("/api/save/main/plans", data={"done": "1", "content": more, "file_hash": content_hash(more)}, headers=HOST)
         assert authors(bobs_draft)[0] == ("bob", "Update main/plans")
 
     @pytest.mark.parametrize("write", ["delete", "rename", "commit-all", "commit-file", "mcp"])
@@ -926,7 +926,7 @@ class TestDrafts:
 
     def test_history_and_mcp_name_the_co_writers_a_visitor_none(self, client, public_with_carol, bobs_draft):
         alices = self.BOBS + "\nAlice's line.\n"
-        client.post("/edit/main/plans", data={"content": alices, "file_hash": content_hash(self.BOBS)}, headers=HOST)
+        client.post("/api/save/main/plans", data={"done": "1", "content": alices, "file_hash": content_hash(self.BOBS)}, headers=HOST)
         assert authors(bobs_draft)[0] == ("alice", "Update main/plans") and co_writers(bobs_draft) == ["bob"]
         assert "<span class=\"hist-by\"> · alice and bob</span>" in self.view_of(client, "/history/main/plans")
         assert "<span class=\"hist-by\">alice</span><span class=\"hist-by\"> and bob</span>" in self.view_of(client, "/changes")

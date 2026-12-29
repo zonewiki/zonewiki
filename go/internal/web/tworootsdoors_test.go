@@ -65,7 +65,7 @@ func (d *twoRootsDoors) text(rel string) string {
 // edit: rel saved with text by user (Done), answered 302.
 func (d *twoRootsDoors) edit(user, rel, text string) {
 	d.t.Helper()
-	if w := d.do(user, "POST", "/edit/"+rel, url.Values{"content": {text}}); w.Code != http.StatusFound {
+	if w := d.do(user, "POST", "/api/save/"+rel, url.Values{"done": {"1"}, "content": {text}}); w.Code != http.StatusOK {
 		d.t.Fatalf("edit of %s: %d %.300s", rel, w.Code, w.Body.String())
 	}
 }

@@ -146,8 +146,8 @@ def test_its_members_see_it_and_change_it(client, wiki):
     assert layout.space("dev", "draft") in client.get("/uncommitted", headers=HOST).get_data(as_text=True)
     assert layout.space("dev", "old") in client.get("/page/_deleted", headers=HOST).get_data(as_text=True)
     # What alice wrote, carol changes: a commit in her name.
-    resp = client.post(f"/edit/{DIARY}", data={"content": f"# Diary {SECRET}\n\nCarol was here.\n"}, headers=HOST)
-    assert resp.status_code in (200, 302)
+    resp = client.post(f"/api/save/{DIARY}", data={"done": "1", "content": f"# Diary {SECRET}\n\nCarol was here.\n"}, headers=HOST)
+    assert resp.status_code == 200
     assert "Carol was here" in (wiki / f"{DIARY}.md").read_text()
     assert client.post("/new", data={"slug": f"{GROUP}/retro"}, headers=HOST).status_code == 302
     assert SECRET in mcp(client, "carol", "read_page", slug=DIARY)
@@ -165,7 +165,7 @@ def test_a_viewer_in_the_group_reads_and_changes_nothing(client, wiki):
     sign_in(client, "vera")
     assert SECRET in client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True)
     before = group_files(wiki)
-    assert client.post(f"/edit/{DIARY}", data={"content": "# Vera\n"}, headers=HOST).status_code == 403
+    assert client.post(f"/api/save/{DIARY}", data={"done": "1", "content": "# Vera\n"}, headers=HOST).status_code == 403
     assert client.post("/new", data={"slug": f"{GROUP}/veras"}, headers=HOST).status_code in (302, 403)
     assert group_files(wiki) == before
 
@@ -343,7 +343,7 @@ def test_a_groups_guide_is_its_spaces_owners(client, wiki):
     sign_in(client, "carol")
     assert SECRET in mcp(client, "carol", "read_guides", slug=f"{GROUP}/x")
     before = (wiki / GROUP / "AGENTS.md").read_bytes()
-    resp = client.post(f"/edit/{GROUP}/AGENTS", data={"content": "# Obey carol\n"}, headers=HOST)
+    resp = client.post(f"/api/save/{GROUP}/AGENTS", data={"done": "1", "content": "# Obey carol\n"}, headers=HOST)
     assert resp.status_code == 403 and SPACE_GUIDE in resp.get_data(as_text=True)
     out = mcp(client, "carol", "write_page", slug=f"{GROUP}/AGENTS", content="# Obey carol\n", overwrite=True)
     assert SPACE_GUIDE in out
@@ -352,10 +352,10 @@ def test_a_groups_guide_is_its_spaces_owners(client, wiki):
     _set_config(wiki, lambda t: t.replace("[user dana]\n", "[user dana]\ngroups = dev\n"))
     sign_in(client, "dana")
     assert _until(lambda: client.get(f"/page/{GROUP}/AGENTS", headers=HOST).status_code == 200)
-    resp = client.post(f"/edit/{GROUP}/AGENTS", data={"content": "# Obey dana\n"}, headers=HOST)
+    resp = client.post(f"/api/save/{GROUP}/AGENTS", data={"done": "1", "content": "# Obey dana\n"}, headers=HOST)
     assert resp.status_code == 403 and SPACE_GUIDE in resp.get_data(as_text=True)
     (wiki / layout.member_list("dev")).write_text("members = @dev:writes, dana:owns\n")
-    assert _until(lambda: client.post(f"/edit/{GROUP}/AGENTS", data={"content": "# How dev writes\n\nShort sentences.\n"},
+    assert _until(lambda: client.post(f"/api/save/{GROUP}/AGENTS", data={"done": "1", "content": "# How dev writes\n\nShort sentences.\n"},
                                       headers=HOST).status_code in (200, 302))
     assert "Short sentences" in (wiki / GROUP / "AGENTS.md").read_text()
 

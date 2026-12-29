@@ -47,14 +47,14 @@ func TestAnUrlencodedSaveIsReadUpToTheBodyLimit(t *testing.T) {
 		text := strings.Repeat(line, size/len(url.QueryEscape(line)))
 		return url.Values{"content": {text}, "file_hash": {mdtext.ContentHash(old)}}.Encode()
 	}
-	if w := formBodyPost(h, cookie, "/edit/main/big", strings.NewReader(form(17<<20)), false); w.Code != http.StatusRequestEntityTooLarge {
+	if w := formBodyPost(h, cookie, "/api/save/main/big", strings.NewReader(form(17<<20)), false); w.Code != http.StatusRequestEntityTooLarge {
 		t.Errorf("17 MB: %d %.200s", w.Code, w.Body)
 	}
 	if got, err := wk.Pages.PageText(nil, "main/big"); err != nil || got != old {
 		t.Errorf("after 17 MB the page is %.40q (%v)", got, err)
 	}
 	body := form(11 << 20)
-	if w := formBodyPost(h, cookie, "/edit/main/big", strings.NewReader(body), false); w.Code >= 400 {
+	if w := formBodyPost(h, cookie, "/api/save/main/big", strings.NewReader(body), false); w.Code >= 400 {
 		t.Fatalf("11 MB: %d %.200s", w.Code, w.Body)
 	}
 	sent, err := url.ParseQuery(body)
@@ -150,7 +150,7 @@ func TestAGarbledFieldIsNotLeftOut(t *testing.T) {
 	wk, path := wikitest.ConfigWiki(t, "[user alice]\npassword = "+hash+"\ngroups = dev\nmcp-token = "+people.HashToken("alices-token")+"\n[group dev]\nowners = alice\n")
 	wikitest.Set(t, &wk.Store.Cfg.Mail.Spool, true) // for the mail routes
 	h, cookie := web(wk).NewHandler(), gateSession(t, wk, "alice")
-	if w := formBodyPost(h, cookie, "/edit/main/notes", strings.NewReader(url.Values{"content": {old}}.Encode()), true); w.Code != http.StatusFound {
+	if w := formBodyPost(h, cookie, "/api/save/main/notes", strings.NewReader(url.Values{"done": {"1"}, "content": {old}}.Encode()), true); w.Code != http.StatusOK {
 		t.Fatalf("the page isn't made: %d %.200s", w.Code, w.Body)
 	}
 	settings, err := os.ReadFile(path)
@@ -158,21 +158,21 @@ func TestAGarbledFieldIsNotLeftOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	for target, form := range map[string]string{
-		"/new":              "slug=secret&private=%zz",
-		"/edit/main/notes":  "content=x&file_hash=" + mdtext.ContentHash(old) + "&end_char=20&start_char=%zz",
-		"/tasks/new-list":   "name=secret&private=%zz",
-		"/groups":           "name=ops&people=%zz",
-		"/spaces":           "name=diary&title=Mine&for=%zz",
-		"/watch":            "page=main/notes&on=%zz",
-		"/assistant/token":  "password=pw&kind=%zz",
-		"/password":         "current=pw&password=%zz",
-		"/email":            "password=pw&email=a@example.org&remove=%zz",
-		"/oauth/authorize":  "answer=allow&see-spaces=all&may=%zz",
-		"/updates/read":     "mention=main/notes&ask=%zz",
-		"/updates/unread":   "mention=%zz",
-		"/notifications":    "mail=%zz",
-		"/api/commit-all":   "x=%zz",
-		"/tasks/share-list": "list=mine&for=%zz",
+		"/new":                 "slug=secret&private=%zz",
+		"/api/save/main/notes": "content=x&file_hash=" + mdtext.ContentHash(old) + "&end_char=20&start_char=%zz",
+		"/tasks/new-list":      "name=secret&private=%zz",
+		"/groups":              "name=ops&people=%zz",
+		"/spaces":              "name=diary&title=Mine&for=%zz",
+		"/watch":               "page=main/notes&on=%zz",
+		"/assistant/token":     "password=pw&kind=%zz",
+		"/password":            "current=pw&password=%zz",
+		"/email":               "password=pw&email=a@example.org&remove=%zz",
+		"/oauth/authorize":     "answer=allow&see-spaces=all&may=%zz",
+		"/updates/read":        "mention=main/notes&ask=%zz",
+		"/updates/unread":      "mention=%zz",
+		"/notifications":       "mail=%zz",
+		"/api/commit-all":      "x=%zz",
+		"/tasks/share-list":    "list=mine&for=%zz",
 	} {
 		w := formBodyPost(h, cookie, target, strings.NewReader(form), true)
 		if w.Code != http.StatusBadRequest || w.Body.String() != "Bad Request\n" {

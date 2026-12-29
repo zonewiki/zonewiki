@@ -26,7 +26,6 @@ var nameUnreadAsks = []struct {
 	{"GET", "/revision/%s/0123456789abcdef0123456789abcdef01234567", nil},
 	{"GET", "/diff/%s/0123456789abcdef0123456789abcdef01234567", nil},
 	{"GET", "/diff-uncommitted/%s", nil},
-	{"POST", "/edit/%s", url.Values{"content": {"# Typed\n"}}},
 	{"POST", "/api/save/%s", url.Values{"content": {"# Typed\n"}}},
 	{"POST", "/api/page-hash/%s", nil},
 	{"POST", "/api/toggle-checkbox/%s", url.Values{"key": {"0"}, "on": {"true"}}},
@@ -136,7 +135,7 @@ func TestALinkOnAPagesWayIsStillABadName(t *testing.T) {
 	if w := do("bob", "GET", "/page/dev/link/x", nil); w.Code != 400 {
 		t.Errorf("the view: %d %.200s; want 400", w.Code, w.Body)
 	}
-	if w := do("bob", "POST", "/edit/dev/link/x", url.Values{"content": {"x"}}); w.Code != 400 {
+	if w := do("bob", "POST", "/api/save/dev/link/x", url.Values{"content": {"x"}}); w.Code != 400 {
 		t.Errorf("a save: %d %.200s; want 400", w.Code, w.Body)
 	}
 	if w := do("bob", "GET", "/api/page-preview/dev/link/x", nil); w.Code != 404 {

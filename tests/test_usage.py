@@ -102,7 +102,7 @@ class TestWhatIsCounted:
         assert client.get("/api/search?q=welcome", headers=HOST).status_code == 200
         assert client.get("/search?q=welcome", headers=HOST).status_code == 200
         assert client.get("/api/search?q=", headers=HOST).status_code == 200          # nothing asked
-        assert client.post("/edit/main/index", data={"content": "# Home\n\nChanged.\n"}, headers=HOST).status_code == 302
+        assert client.post("/api/save/main/index", data={"done": "1", "content": "# Home\n\nChanged.\n"}, headers=HOST).status_code == 200
         assert client.post("/api/tasks", json={"title": "Buy milk"}, headers=HOST).status_code in (200, 201)
         counts = sums(page(login(client, "alice")))
         assert counts["Pages shown"] == [3, 3, 3]
@@ -135,8 +135,8 @@ class TestWhatIsCounted:
     def test_with_git_a_change_is_a_commit(self, git_wiki_dir, client, users):
         login(client, "bob")
         same = (git_wiki_dir / "main/index.md").read_text()
-        assert client.post("/edit/main/index", data={"content": same}, headers=HOST).status_code == 302   # nothing changed
-        assert client.post("/edit/main/index", data={"content": "# Home\n\nChanged.\n"}, headers=HOST).status_code == 302
+        assert client.post("/api/save/main/index", data={"done": "1", "content": same}, headers=HOST).status_code == 200   # nothing changed
+        assert client.post("/api/save/main/index", data={"done": "1", "content": "# Home\n\nChanged.\n"}, headers=HOST).status_code == 200
         tool(client, "append_to_page", slug="main/index", content="A line.", summary="Add a line")
         counts = sums(page(login(client, "alice")))
         assert counts["Changes to pages"] == [1, 1, 1] and counts["Changes by assistants"] == [1, 1, 1]

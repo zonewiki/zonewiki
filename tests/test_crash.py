@@ -504,7 +504,7 @@ def test_who_held_the_index_as_the_server_refused():
     """Process 1 is the hands, 2 the server, 3 a person's git, 4 the server's."""
     lock = "/w/main/.git/index.lock"
     make = lambda pid, name=lock, got="= 3": f'{pid} openat(AT_FDCWD<‹/w/main›>, "‹{name}›", O_RDWR|O_CREAT|O_EXCL|O_CLOEXEC, 0666) {got}'
-    says = (f"Zonewiki: POST /edit/main/p: nothing was changed: main/p has text not in git yet, which couldn't be committed first: main: no version made: "
+    says = (f"Zonewiki: POST /api/save/main/p: nothing was changed: main/p has text not in git yet, which couldn't be committed first: main: no version made: "
             f"git add for \"Save main/p\" failed: fatal: Unable to create '{lock}': File exists.\n\nAnother git\n")
     log = lambda said=says: f'2 write(2</x/server.log>, "‹{said}›", 9) = 9'
     exists = "= -1 EEXIST (File exists)"
@@ -512,7 +512,7 @@ def test_who_held_the_index_as_the_server_refused():
              "1 <... vfork resumed>) = 3"]
     out = trace.held_out(lines(*begun, make(4, got=exists), log()))
     ends = [sum(map(len, lines(*begun, make(4, got=exists), log())[:n])) for n in (5, 6)]
-    assert [replace(o, held=0) for o in out] == [trace.HeldOut(ends[1], "/edit/main/p", lock, ends[0], 0)]
+    assert [replace(o, held=0) for o in out] == [trace.HeldOut(ends[1], "/api/save/main/p", lock, ends[0], 0)]
     held = lambda *said: [round(o.held, 3) for o in trace.held_out(lines(*begun, *said))]
     met, wait = make(4, got=exists), "2 umask(077) = 022"           # a line a millisecond
     assert held(met, wait, log()) == [0.003 + 0.001]                # there to the refusal

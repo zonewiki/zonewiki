@@ -405,46 +405,6 @@ func (sv *Server) relink(ph shared.PagesHeld, w http.ResponseWriter, r *http.Req
 	http.Redirect(w, r, mdtext.PathURL("page", place.Slug(target)), http.StatusSeeOther)
 }
 
-func (sv *Server) savePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
-	s, ok := sv.readEditorSave(w, r)
-	if !ok {
-		return
-	}
-	sv.wk.Pages.LeftEditing(sv.newReq(r), s.Slug) // Done: back in the editor after a conflict, its next poll notes it again
-	content := s.Text
-	conflict := mdtext.PathURL("edit", s.Slug) + "?conflict=1"
-	var changed bool
-	if s.Section {
-		var spliced string
-		if spliced, _, _, _, ok = s.SpliceSent(); ok {
-			content = spliced
-		}
-		changed = !ok
-	} else {
-		changed = s.ChangedSince() || sv.madeMeanwhile(r, s)
-	}
-	if changed {
-		// Changed since the editor loaded it: merged, if it merges cleanly.
-		m, ok := sv.wk.Pages.MergeSave(s, userOf(r))
-		if !ok || !m.Clean {
-			sv.newPagesConflict(ph, w, r, s, conflict)
-			return
-		}
-		content = m.Content
-	}
-	if err := sv.wk.Pages.WriteDraft(ph, userOf(r), s, content, true); err != nil {
-		if sv.wk.Pages.ChangedMeanwhile(err) { // changed by hand since it was read: as one changed since the editor's load
-			sv.newPagesConflict(ph, w, r, s, conflict)
-			return
-		}
-		saveFailed(w, r, err)
-		return
-	}
-	sv.wk.Pages.KeepBase(s.Written) // its links pointed into the space, as written
-	sv.wk.Pages.DropDraft(ph, userOf(r).Name, s.Slug, s.Written, s.LeftBase)
-	http.Redirect(w, r, mdtext.PathURL("page", s.Slug), http.StatusFound)
-}
-
 // refuseUnnamedReplay: a replay that names no user in pageUserHeader is
 // refused, 403 (true): every replay names its copy's user, so whose text it
 // is can't be told. One that names another user than who asks was refused
@@ -694,22 +654,6 @@ func (sv *Server) changedMeanwhile(w http.ResponseWriter, s *pages.EditorSave) {
 // writes the page as it did.
 func (sv *Server) madeMeanwhile(r *http.Request, s *pages.EditorSave) bool {
 	return s.FileHash == "" && s.Current != nil && r.PostFormValue("new") == "1" && !sv.wk.Pages.OwnNewPage(s, userOf(r).Name)
-}
-
-// newPagesConflict: Done refused as a conflict, answered with the editor
-// at conflict. Of a new page's editor (new=1, no hash yet), the page made
-// by someone else meanwhile, a native form post, so the editor at
-// ?conflict=1 has nothing of its text but its left draft, offered there
-// with the conflict banner's choices: kept first, and where it can't be,
-// an error, never the conflict's editor as if kept.
-func (sv *Server) newPagesConflict(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request, s *pages.EditorSave, conflict string) {
-	if s.FileHash == "" && r.PostFormValue("new") == "1" {
-		if err := sv.keepLeftDraft(ph, r, s); err != nil {
-			serverError(w, r, err)
-			return
-		}
-	}
-	http.Redirect(w, r, conflict, http.StatusFound)
 }
 
 // savedText: what an auto-save writes: the page's whole text, its hash

@@ -45,13 +45,13 @@ func saveDoorPost(sv *Server, user string, form url.Values) *httptest.ResponseRe
 // mine typed on text: their paths, content types and bodies.
 func saveDoorScripts(t *testing.T, text, mine string) map[string][3]string {
 	h := mdtext.ContentHash(text)
-	done, parts := pageUserForm(t, true, pageUserField, "alice", "file_hash", h, "content", mine)
+	done, parts := pageUserForm(t, true, pageUserField, "alice", "file_hash", h, "content", mine, "done", "1")
 	const pairs = "application/x-www-form-urlencoded"
 	return map[string][3]string{
 		"auto-save": {"/api/save/main/notes", pairs, url.Values{"content": {mine}, "file_hash": {h}, "merge": {"1"}}.Encode()},
 		"copy posted again": {"/api/save/main/notes", pairs, url.Values{"content": {mine}, "base": {text}, "file_hash": {h},
 			"merge": {"1"}, "leaving": {"1"}, "replay": {"1"}}.Encode()},
-		"Done": {"/edit/main/notes", parts, done},
+		"Done": {"/api/save/main/notes", parts, done},
 	}
 }
 
@@ -103,7 +103,7 @@ func TestTheEditorsSavesNameTheirPagesUser(t *testing.T) {
 			if _, ok := wk.Pages.BaseText(mdtext.ContentHash(text)); ok {
 				t.Error("its base kept")
 			}
-			if w := post(gateSession(t, wk, "alice")); w.Code != http.StatusOK && w.Code != http.StatusFound {
+			if w := post(gateSession(t, wk, "alice")); w.Code != http.StatusOK {
 				t.Errorf("in her own session: %d %.300s", w.Code, w.Body)
 			}
 			if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != mine {

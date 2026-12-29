@@ -15,8 +15,8 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// unmadeDoorsDo: user's request of method at /edit/slug answered by h
-// (sv.editPage, or sv.savePage under the pages lock), form its body.
+// unmadeDoorsDo: user's request of method for slug answered by h
+// (sv.editPage, or sv.apiSave under the pages lock), form its body.
 func unmadeDoorsDo(h http.HandlerFunc, method, user, slug string, form url.Values) *httptest.ResponseRecorder {
 	r := withUser(httptest.NewRequest(method, "/edit/"+slug, strings.NewReader(form.Encode())), user)
 	if method == "POST" {
@@ -42,8 +42,8 @@ func TestUnmadeDoorsEditorIsRefused(t *testing.T) {
 		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), "couldn't be read") {
 			t.Errorf("%s opens the editor in %s: %d %.300s", c.user, c.folder, w.Code, w.Body.String())
 		}
-		w = unmadeDoorsDo(underPagesLock(sv, sv.savePage), "POST", c.user, c.folder+"/first", url.Values{"content": {"# First\n"}})
-		if w.Code != http.StatusInternalServerError || w.Header().Get("Location") != "" {
+		w = unmadeDoorsDo(underPagesLock(sv, sv.apiSave), "POST", c.user, c.folder+"/first", url.Values{"done": {"1"}, "content": {"# First\n"}})
+		if w.Code != http.StatusInternalServerError {
 			t.Errorf("%s's Done in %s: %d %.300s", c.user, c.folder, w.Code, w.Body.String())
 		}
 		if _, err := os.Lstat(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(c.folder))); err == nil {
@@ -67,8 +67,8 @@ func TestUnmadeDoorsEditorUnseenAlike(t *testing.T) {
 		for i, f := range []string{tr.Made, tr.Unmade} {
 			w := unmadeDoorsDo(sv.editPage, "GET", "bob", f+"/x", nil)
 			opened[i] = probetest.Swap(w.Result().Status + " " + w.Body.String())
-			w = unmadeDoorsDo(underPagesLock(sv, sv.savePage), "POST", "bob", f+"/x", url.Values{"content": {"# X\n"}})
-			done[i] = probetest.Swap(w.Result().Status + " " + w.Header().Get("Location") + " " + w.Body.String())
+			w = unmadeDoorsDo(underPagesLock(sv, sv.apiSave), "POST", "bob", f+"/x", url.Values{"done": {"1"}, "content": {"# X\n"}})
+			done[i] = probetest.Swap(w.Result().Status + " " + w.Body.String())
 		}
 		for what, said := range map[string][2]string{"open": opened, "Done": done} {
 			if said[0] != said[1] {

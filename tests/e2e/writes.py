@@ -253,7 +253,7 @@ def click(selector):
 
 def task_on_a_page(page):
     task = new(page, "First", list="team")
-    assert page.request.post("/edit/main/plan", form={"content": f"# Plan\n\nNext: [[task:{task['id']}]]\n"}).ok
+    assert page.request.post("/api/save/main/plan", form={"done": "1", "content": f"# Plan\n\nNext: [[task:{task['id']}]]\n"}).ok
     page.goto("/page/main/plan")
 
 
@@ -285,7 +285,7 @@ def many_spaces(page):
 
 def mentioned(page):
     sign_in(page, "bob")
-    assert page.request.post("/edit/main/monday", form={"content": "# Monday\n\nAsk @alice.\n"}).ok
+    assert page.request.post("/api/save/main/monday", form={"done": "1", "content": "# Monday\n\nAsk @alice.\n"}).ok
     sign_in(page, "alice")
     page.goto("/updates")
 

@@ -682,7 +682,7 @@ func linkToSaid(on, target string) commitwords.Subject {
 // writes nothing and notes the writer where nobody is noted, as after a
 // crash); Done's save (commit) commits it as "Update <slug>", also when
 // only the file was dirty. The text is written as sent, which is what
-// the editor's textarea holds. s.Written: that text.
+// the editor's textarea holds.
 // A save that rests on the text read joins the draft there, another
 // user's too: one draft, its writers named by the version that takes it
 // (store.Store.LandWrites); one that may not is kept from taking text
@@ -694,7 +694,6 @@ func (pg *Pages) WriteDraft(ph shared.PagesHeld, user access.Asker, s *EditorSav
 	if err := pg.CheckHeld(ph, "WriteDraft"); err != nil {
 		return err
 	}
-	s.Written = text
 	return pg.writeDraft(ph, user, s, text, commit, nil)
 }
 

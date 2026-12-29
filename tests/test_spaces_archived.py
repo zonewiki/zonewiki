@@ -42,8 +42,8 @@ def commits(wiki):
 def with_beds(client, wiki):
     """The garden, alice's and bob's, with its page beds."""
     garden(client, wiki)
-    resp = client.post(f"/edit/{BEDS}", data={"content": "# Beds\n\ntomatoes\n"}, headers=HOST)
-    assert resp.status_code in (302, 303), body(resp)[:300]
+    resp = client.post(f"/api/save/{BEDS}", data={"done": "1", "content": "# Beds\n\ntomatoes\n"}, headers=HOST)
+    assert resp.status_code == 200, body(resp)[:300]
 
 
 def test_its_owner_archives_it_and_unarchive_gives_the_roles_back(client, wiki):
@@ -132,7 +132,7 @@ def test_an_admin_who_owns_it_and_its_assignee_change_nothing_of_it(client, wiki
                         headers=HOST).get_json()["id"]
     chores = client.post("/api/tasks/lists", json={"name": "chores", "for": ""}, headers=HOST).get_json()["ref"]
     main = client.post("/api/tasks", json={"title": "Sweep", "list": chores}, headers=HOST).get_json()["id"]
-    assert client.post("/edit/main/kale", data={"content": "# Kale\n"}, headers=HOST).status_code in (302, 303)
+    assert client.post("/api/save/main/kale", data={"done": "1", "content": "# Kale\n"}, headers=HOST).status_code == 200
     assert archived(client, wiki).status_code == 303
     assert until(lambda: "archived = yes" in space_file(wiki, "garden"))
     log = commits(wiki)

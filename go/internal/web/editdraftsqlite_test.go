@@ -103,17 +103,17 @@ func TestAnAutoSaveKeepsASecondTabsDraft(t *testing.T) {
 	editDraftKept(t, wk, "")
 }
 
-// Done (savePage) keeps a second tab's draft too, and drops the one whose
+// Done keeps a second tab's draft too, and drops the one whose
 // text the page now holds.
 func TestDoneKeepsASecondTabsDraft(t *testing.T) {
 	wk, sv := editDraftLeftByB(t)
-	w := postForm(underPagesLock(sv, sv.savePage), "alice", "/edit/main/notes", "main/notes", url.Values{"content": {editDraftA}, "file_hash": {mdtext.ContentHash(editDraftText)}})
-	if w.Code != http.StatusFound {
+	w := postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"done": {"1"}, "content": {editDraftA}, "file_hash": {mdtext.ContentHash(editDraftText)}})
+	if w.Code != http.StatusOK {
 		t.Fatalf("tab A's Done: %d %.300s", w.Code, w.Body.String())
 	}
 	editDraftKept(t, wk, editDraftB)
-	w = postForm(underPagesLock(sv, sv.savePage), "alice", "/edit/main/notes", "main/notes", url.Values{"content": {editDraftB}, "file_hash": {mdtext.ContentHash(editDraftA)}})
-	if w.Code != http.StatusFound {
+	w = postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"done": {"1"}, "content": {editDraftB}, "file_hash": {mdtext.ContentHash(editDraftA)}})
+	if w.Code != http.StatusOK {
 		t.Fatalf("Done with tab B's words: %d %.300s", w.Code, w.Body.String())
 	}
 	editDraftKept(t, wk, "")

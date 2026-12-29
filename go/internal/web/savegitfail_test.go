@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -23,13 +24,6 @@ import (
 // its text (saveFailed). An auto-save makes no commit, but with done=1.
 func TestASaveGitFailsStaysItsWriters(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git's commands failing, and git's log")
-	t.Run("the form's post", func(t *testing.T) { saveGitFails(t, "/edit/main/p", 302) })
-	t.Run("the save API's done=1", func(t *testing.T) { saveGitFails(t, "/api/save/main/p", 200) })
-}
-
-// saveGitFails: TestASaveGitFailsStaysItsWriters with the saves that commit
-// posted to route, which answers one made with saved.
-func saveGitFails(t *testing.T, route string, saved int) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	storetest.GitOn(t, wk.Store)
@@ -38,16 +32,12 @@ func saveGitFails(t *testing.T, route string, saved int) {
 	storetest.Commit(t, wk.Store, "", "Add p", path)
 	save := func(user, text, hash string) *httptest.ResponseRecorder {
 		form := url.Values{"content": {text}, "file_hash": {hash}, "done": {"1"}}
-		r := httptest.NewRequest("POST", route, strings.NewReader(form.Encode()))
+		r := httptest.NewRequest("POST", "/api/save/main/p", strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.SetPathValue("slug", "main/p")
 		w := httptest.NewRecorder()
 		sv := web(wk)
-		h := sv.savePage
-		if route == "/api/save/main/p" {
-			h = sv.apiSave
-		}
-		underPagesLock(sv, h)(w, withAsker(r, access.AsUser(user), ""))
+		underPagesLock(sv, sv.apiSave)(w, withAsker(r, access.AsUser(user), ""))
 		return w
 	}
 	added, err := os.ReadFile(path)
@@ -60,7 +50,7 @@ func saveGitFails(t *testing.T, route string, saved int) {
 		t.Fatalf("a save git fails answers %d %s", w.Code, w.Body)
 	}
 	t.Setenv("PATH", realPath)
-	if w := save("bob", "# P\n\nalice's line\n\nbob's line\n", ""); w.Code != saved {
+	if w := save("bob", "# P\n\nalice's line\n\nbob's line\n", ""); w.Code != http.StatusOK {
 		t.Fatalf("bob's save answers %d", w.Code)
 	}
 	if got := pageLog(t, wk); got != "bob:Update main/p|alice:Save main/p|Zonewiki:Add p" {

@@ -59,14 +59,14 @@ class AskedWiki:
         return Answer(200, there["page", f"{rest}.md"][0] if what == "page" else "")
 
     def post(self, path, data, **more):
-        page = path.removeprefix("/edit/")
+        page = path.removeprefix("/api/save/")
         space = space_of(page)
         if self.role(space) not in ("owns", "writes") and (self.user, space) not in self.lets:
             return Answer(403)
         (self.folder / f"{page}.md").write_text(data["content"])
         if (self.folder / space / ".git").is_dir():
             commit(self.folder / space)
-        return Answer(302)
+        return Answer(200, '{"done": true}')
 
 
 class ByToken:

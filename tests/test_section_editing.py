@@ -68,15 +68,9 @@ class TestEditPageGetSection:
         assert 'data-action="rename"' not in html and 'id="page-rename-dialog"' not in html
         assert 'data-action="delete"' not in html and 'id="page-delete-dialog"' not in html
 
-    def test_conflict_query_param_ignored(self, client, wiki_dir):
-        """?conflict=1 no longer renders a server-side banner (handled client-side)."""
-        write_page(wiki_dir, "main/cf", "# Title\n\nbody\n")
-        resp = client.get("/edit/main/cf?conflict=1", headers=HOST)
-        assert "conflict-banner" not in resp.data.decode()
-
 
 # ===========================================================================
-# HTTP route tests — POST /edit/main/<slug> (Done button)
+# HTTP route tests — POST /api/save/main/<slug> with done=1 (Done button)
 # ===========================================================================
 
 class TestSavePageSection:
@@ -86,8 +80,8 @@ class TestSavePageSection:
         page = write_page(wiki_dir, "main/ss", original)
         fields = section_fields(client, "main/ss", 1)
         fields["content"] = "## Alpha\n\nnew alpha\n"
-        resp = client.post("/edit/main/ss", data=fields, headers=HOST)
-        assert resp.status_code in (301, 302, 303)
+        resp = client.post("/api/save/main/ss", data={**fields, "done": "1"}, headers=HOST)
+        assert resp.status_code == 200
         saved = page.read_text(encoding="utf-8")
         assert "new alpha" in saved
         assert "old alpha" not in saved
@@ -98,7 +92,7 @@ class TestSavePageSection:
         page = write_page(wiki_dir, "main/ss2", original)
         fields = section_fields(client, "main/ss2", 2)
         fields["content"] = "## Two\n\nupdated two\n"
-        client.post("/edit/main/ss2", data=fields, headers=HOST)
+        client.post("/api/save/main/ss2", data={**fields, "done": "1"}, headers=HOST)
         saved = page.read_text(encoding="utf-8")
         assert "one body" in saved
         assert "updated two" in saved
@@ -106,25 +100,24 @@ class TestSavePageSection:
     def test_full_page_save_no_section_fields(self, client, wiki_dir):
         page = write_page(wiki_dir, "main/fs", "pre\n\n## A\n\nbody\n")
         new_content = "pre\n\n## A\n\nupdated body\n"
-        client.post("/edit/main/fs", data={"content": new_content}, headers=HOST)
+        client.post("/api/save/main/fs", data={"done": "1", "content": new_content}, headers=HOST)
         assert page.read_text(encoding="utf-8") == new_content
 
-    def test_hash_mismatch_redirects_with_conflict(self, client, wiki_dir):
+    def test_hash_mismatch_is_a_conflict(self, client, wiki_dir):
         original = "pre\n\n## A\n\nbody\n"
         write_page(wiki_dir, "main/hm", original)
         fields = section_fields(client, "main/hm", 1)
         fields["content"] = "## A\n\nnew body\n"
         fields["file_hash"] = "wrong_hash_value"
-        resp = client.post("/edit/main/hm", data=fields, headers=HOST)
-        assert resp.status_code in (301, 302, 303)
-        assert "conflict=1" in resp.headers.get("Location", "")
+        resp = client.post("/api/save/main/hm", data={**fields, "done": "1"}, headers=HOST)
+        assert resp.status_code == 409 and resp.get_json()["error"] == "file_changed"
 
     def test_preserves_preamble(self, client, wiki_dir):
         original = "KEEP_THIS_PREAMBLE\n\n## Sec\n\nold body\n"
         page = write_page(wiki_dir, "main/kp", original)
         fields = section_fields(client, "main/kp", 1)
         fields["content"] = "## Sec\n\nnew body\n"
-        client.post("/edit/main/kp", data=fields, headers=HOST)
+        client.post("/api/save/main/kp", data={**fields, "done": "1"}, headers=HOST)
         assert "KEEP_THIS_PREAMBLE" in page.read_text(encoding="utf-8")
 
 
@@ -239,7 +232,7 @@ class TestLostSectionRegression:
         page = write_page(wiki_dir, "main/lt1", original)
         fields = section_fields(client, "main/lt1", 2)
         fields["content"] = "## Second\n\nUpdated second body.\n"
-        client.post("/edit/main/lt1", data=fields, headers=HOST)
+        client.post("/api/save/main/lt1", data={**fields, "done": "1"}, headers=HOST)
         saved = page.read_text(encoding="utf-8")
         assert "Third body." in saved
         assert "Updated second body." in saved
@@ -264,7 +257,7 @@ class TestLostSectionRegression:
             "start_char": str(anchors["start_char"]),
             "end_char": str(anchors["end_char"]),
         }
-        client.post("/edit/main/al", data=done_fields, headers=HOST)
+        client.post("/api/save/main/al", data={**done_fields, "done": "1"}, headers=HOST)
         saved = page.read_text(encoding="utf-8")
         assert "a body" in saved
         assert "b body final" in saved
@@ -292,7 +285,7 @@ class TestLostSectionRegression:
             "start_char": str(anchors["start_char"]),
             "end_char": str(anchors["end_char"]),
         }
-        client.post("/edit/main/ah", data=done_fields, headers=HOST)
+        client.post("/api/save/main/ah", data={**done_fields, "done": "1"}, headers=HOST)
         saved = page.read_text(encoding="utf-8")
         assert "merged content" in saved
         assert "after content" in saved, "Section 'After' was lost after Done!"
@@ -325,7 +318,7 @@ class TestLostSectionRegression:
             "start_char": str(anchors2["start_char"]),
             "end_char": str(anchors2["end_char"]),
         }
-        client.post("/edit/main/ms", data=done_fields, headers=HOST)
+        client.post("/api/save/main/ms", data={**done_fields, "done": "1"}, headers=HOST)
         saved = page.read_text(encoding="utf-8")
         assert saved.count("## S") == 3
         assert "s1 final" in saved
@@ -530,29 +523,29 @@ class TestFullFileConflict:
         assert resp2.status_code == 200
         assert page.read_text(encoding="utf-8") == "v3\n"
 
-    def test_full_file_done_conflict_redirects(self, client, wiki_dir):
-        """Done POST with stale hash redirects to conflict page."""
+    def test_full_file_done_conflict_writes_nothing(self, client, wiki_dir):
+        """Done with a stale hash is a conflict."""
         original = "original\n"
         page = write_page(wiki_dir, "main/ffc4", original)
         h = content_hash(original)
         page.write_text("changed on disk\n", encoding="utf-8")
-        resp = client.post("/edit/main/ffc4", data={
+        resp = client.post("/api/save/main/ffc4", data={
+            "done": "1",
             "content": "my edit\n", "file_hash": h,
         }, headers=HOST)
-        assert resp.status_code == 302
-        assert "conflict=1" in resp.headers["Location"]
+        assert resp.status_code == 409 and resp.get_json()["error"] == "file_changed"
         assert page.read_text(encoding="utf-8") == "changed on disk\n"
 
     def test_full_file_done_matching_hash_saves(self, client, wiki_dir):
-        """Done POST with correct hash saves and redirects to page."""
+        """Done with the correct hash saves."""
         original = "hello\n"
         page = write_page(wiki_dir, "main/ffc5", original)
         h = content_hash(original)
-        resp = client.post("/edit/main/ffc5", data={
+        resp = client.post("/api/save/main/ffc5", data={
+            "done": "1",
             "content": "updated\n", "file_hash": h,
-        }, headers=HOST, follow_redirects=False)
-        assert resp.status_code == 302
-        assert "/page/main/ffc5" in resp.headers["Location"]
+        }, headers=HOST)
+        assert resp.status_code == 200 and resp.get_json()["done"]
         assert page.read_text(encoding="utf-8") == "updated\n"
 
     def test_full_file_save_without_hash(self, client, wiki_dir):
@@ -596,8 +589,8 @@ class TestSetextSections:
         page = write_page(wiki_dir, "main/setext_save", content)
         fields = section_fields(client, "main/setext_save", 1)
         fields["content"] = "Alpha\n-----\n\nUPDATED alpha body\n"
-        resp = client.post("/edit/main/setext_save", data=fields, headers=HOST)
-        assert resp.status_code in (301, 302, 303)
+        resp = client.post("/api/save/main/setext_save", data={**fields, "done": "1"}, headers=HOST)
+        assert resp.status_code == 200
         saved = page.read_text(encoding="utf-8")
         assert "UPDATED alpha body" in saved, "Edit was silently dropped (data loss bug)"
         assert "beta body" in saved
@@ -615,8 +608,8 @@ class TestIndentedSections:
         page = write_page(wiki_dir, "main/indented_page", content)
         fields = section_fields(client, "main/indented_page", 1)
         fields["content"] = "  ## Section A\n\nUPDATED body a\n"
-        resp = client.post("/edit/main/indented_page", data=fields, headers=HOST)
-        assert resp.status_code in (301, 302, 303)
+        resp = client.post("/api/save/main/indented_page", data={**fields, "done": "1"}, headers=HOST)
+        assert resp.status_code == 200
         saved = page.read_text(encoding="utf-8")
         assert "UPDATED body a" in saved, "Edit was silently dropped"
         assert "body b" in saved
@@ -652,8 +645,8 @@ class TestPencilOpensItsSection:
         write_page(wiki_dir, "main/fmsave", text)
         fields = section_fields(client, "main/fmsave", 2)
         fields["content"] = "## Two\n\nnew"
-        resp = client.post("/edit/main/fmsave", data=fields, headers=HOST)
-        assert resp.status_code in (200, 302)
+        resp = client.post("/api/save/main/fmsave", data={**fields, "done": "1"}, headers=HOST)
+        assert resp.status_code == 200
         assert (wiki_dir / "main/fmsave.md").read_text() == text.replace("two\n", "new\n")
 
     def test_what_only_looks_like_a_heading(self, client, wiki_dir):

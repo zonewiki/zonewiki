@@ -504,14 +504,14 @@ def visual_editor_text_unwritable(page):
 def test_done_behind_a_save_in_flight_posts_no_text_that_cant_be_written(page, wiki):
     visual_open(page, wiki, "main/odd", ODD)
     held = visual_editor_hold(page, "/api/save/main/odd")
-    dones = visual_editor_posts(page, "/edit/main/odd")
+    posts = visual_editor_posts(page, "/api/save/main/odd")
     visual_editor_edit(page)
     visual_held_wait(page, held)   # the auto-save goes, and is held
     page.get_by_role("button", name="Done").click()
     visual_editor_text_unwritable(page)
     visual_held_wait(page, held).continue_()
     expect(page.locator("#save-failed")).to_contain_text("Not saved")
-    assert dones == []
+    assert len(posts) == 1 and 'name="done"' not in posts[0]
     assert wiki.read("main/odd") == ODD.replace("Last para.", "Last para. More")   # the auto-save's
 
 
@@ -528,23 +528,13 @@ def test_keep_mine_from_done_submits_no_text_that_cant_be_written(page, wiki):
     page.get_by_role("button", name="Done").click()
     expect(page.locator("#conflict-overwrite")).to_be_visible()
     held = visual_editor_hold(page, "/api/save/main/odd")
-    dones = visual_editor_posts(page, "/edit/main/odd")
+    posts = visual_editor_posts(page, "/api/save/main/odd")
     page.locator("#conflict-overwrite").click()
     visual_editor_text_unwritable(page)
     visual_held_wait(page, held).continue_()
     expect(page.locator("#save-failed")).to_contain_text("Not saved")
-    assert dones == []
+    assert len(posts) == 1 and 'name="done"' not in posts[0]
     assert wiki.read("main/odd") == ODD.replace("Last para.", "Last para. More")   # Keep mine's
-
-
-def test_a_conflict_after_done_with_a_text_that_cant_be_written_says_not_saved(page, wiki):
-    visual_editor_conflict(page, wiki)
-    held = visual_editor_hold(page, "/edit/main/odd")
-    page.get_by_role("button", name="Done").click()
-    visual_editor_text_unwritable(page)
-    visual_held_wait(page, held).continue_()
-    expect(page.locator("#save-failed")).to_contain_text("Not saved")
-    expect(page.locator("#conflict-overwrite")).to_have_count(0)
 
 
 def test_a_merge_the_editor_cant_show_is_not_taken_as_held(page, wiki):

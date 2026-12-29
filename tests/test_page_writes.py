@@ -418,8 +418,8 @@ class TestWikiFull:
         v1 = commit(full, "main/p", "# P\n\nv1\n")
         commit(full, "main/p", "# P\n\nv2\n")
         if door == "browser":
-            resp = client.post("/edit/main/p", data={"content": "# P\n\n" + "more " * 1000}, headers=HOST)
-            assert resp.status_code == 302
+            resp = client.post("/api/save/main/p", data={"done": "1", "content": "# P\n\n" + "more " * 1000}, headers=HOST)
+            assert resp.status_code == 200
         else:
             assert not mcp(client, "append_to_page", slug="main/p", content="more " * 1000)[1]
         assert "more more" in (full / "main/p.md").read_text()
@@ -526,7 +526,7 @@ class TestCommits:
         saved = client.post("/api/save/main/p", data={"content": "# P\n\nbob's\n"}, headers=HOST)
         assert saved.status_code == 200
         lock = stale_lock(wiki)
-        assert client.post("/edit/main/p", data={"content": "# P\n\nbob's\n"}, headers=HOST).status_code == 500
+        assert client.post("/api/save/main/p", data={"done": "1", "content": "# P\n\nbob's\n"}, headers=HOST).status_code == 500
         lock.unlink()
         client.post("/logout", headers=HOST)
         client.post("/login", data={"username": "alice", "password": "alice-pw"}, headers=HOST)

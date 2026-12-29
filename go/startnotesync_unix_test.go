@@ -101,14 +101,14 @@ func startNoteSyncSave(sock string) error {
 		form url.Values
 	}{
 		{"/setup", url.Values{"username": {"alice"}, "password": {"correct horse"}, "again": {"correct horse"}}},
-		{"/edit/main/index", url.Values{"content": {"# Home\n\nChanged.\n"}}},
+		{"/api/save/main/index", url.Values{"done": {"1"}, "content": {"# Home\n\nChanged.\n"}}},
 	} {
 		resp, err := client.PostForm("http://localhost"+post.path, post.form)
 		if err != nil {
 			return err
 		}
 		resp.Body.Close()
-		if resp.StatusCode/100 != 3 {
+		if resp.StatusCode >= 400 {
 			return fmt.Errorf("%s: %s", post.path, resp.Status)
 		}
 	}

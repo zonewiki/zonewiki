@@ -43,7 +43,7 @@ func TestChangesNoUndoOnMoveRow(t *testing.T) {
 		t.Fatalf("the move: %d, ops/c %q", w.Code, d.text("ops", "c"))
 	}
 	parts := []string{changesNoUndoHead(t, d, "dev"), changesNoUndoHead(t, d, "ops")}
-	if w := d.do("alice", "POST", "/edit/"+d.rel("ops", "o"), url.Values{"content": {"# O\n\nedited\n"}}); w.Code != http.StatusFound {
+	if w := d.do("alice", "POST", "/api/save/"+d.rel("ops", "o"), url.Values{"done": {"1"}, "content": {"# O\n\nedited\n"}}); w.Code != http.StatusOK {
 		t.Fatalf("alice's edit of ops/o: %d %.300s", w.Code, w.Body.String())
 	}
 	edit := changesNoUndoHead(t, d, "ops")

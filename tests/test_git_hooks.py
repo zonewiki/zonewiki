@@ -20,7 +20,7 @@ def test_saved_page_runs_no_hook(client, wiki_dir, tmp_path):
         (hooks / name).chmod(0o755)
     git(wiki_dir, "config", "core.fsmonitor", f"touch '{marks / 'fsmonitor'}'; false")
     before = len(commit_messages(wiki_dir))
-    assert save(client, "main/garden", "# Garden\n\nBeds.\n").status_code in (302, 303)
+    assert save(client, "main/garden", "# Garden\n\nBeds.\n").status_code == 200
     assert len(commit_messages(wiki_dir)) == before + 1
     assert sorted(p.name for p in marks.iterdir()) == []
     git(wiki_dir, "commit", "-q", "--allow-empty", "-m", "Plain")  # the tests' git: hooks on

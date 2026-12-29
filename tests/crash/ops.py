@@ -125,7 +125,7 @@ class User:
         return self.client.post(path, headers=HOST, **more)
 
     def save(self, page: str, text: str):
-        return self.post(f"/edit/{page}", data={"content": text, "summary": "s"})
+        return self.post(f"/api/save/{page}", data={"done": "1", "content": text, "summary": "s"})
 
     def autosave(self, page: str, text: str):
         return self.post(f"/api/save/{page}", data={"content": text})
@@ -192,9 +192,9 @@ def in_both(r) -> bool:
 
 
 def refused(r) -> bool:
-    """Whether an answer says that nothing was written: an error, the editor
-    again for a conflict, or an assistant's isError."""
-    if r.status_code >= 400 or "conflict=1" in r.headers.get("Location", ""):
+    """Whether an answer says that nothing was written: an error, or an
+    assistant's isError."""
+    if r.status_code >= 400:
         return True
     if r.headers.get("Content-Type", "").startswith("application/json"):
         said = r.get_json(silent=True)

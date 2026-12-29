@@ -890,7 +890,7 @@ def test_done_under_the_banner_of_changes_left_keeps_them(clash, wiki):
     expect(banner).to_contain_text("You left changes here")
     expect(alice.locator("#editor-form[data-surface]")).to_have_count(1)
     writes = []
-    alice.on("request", lambda r: writes.append(r.url) if "/api/save/" in r.url or (r.method == "POST" and "/edit/" in r.url) else None)
+    alice.on("request", lambda r: writes.append(r.url) if "/api/save/" in r.url else None)
     for press in (lambda: alice.get_by_role("button", name="Done").click(), lambda: alice.keyboard.press("Control+s")):
         alice.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
         expect(banner).not_to_be_in_viewport()

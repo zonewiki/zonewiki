@@ -49,8 +49,8 @@ func TestAnEditorsPollSaysWhoElseIsEditing(t *testing.T) {
 		t.Errorf("after bob's save on leaving: %v", a)
 	}
 	pageHashAsk(t, wk, "bob", "main/p", nil)
-	done := url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(mine)}}
-	if w := postForm(underPagesLock(sv, sv.savePage), "bob", "/edit/main/p", "main/p", done); w.Code >= 400 {
+	done := url.Values{"done": {"1"}, "content": {mine}, "file_hash": {mdtext.ContentHash(mine)}}
+	if w := postForm(underPagesLock(sv, sv.apiSave), "bob", "/api/save/main/p", "main/p", done); w.Code != 200 {
 		t.Fatalf("bob's Done: %d %s", w.Code, w.Body)
 	}
 	if _, a = pageHashAsk(t, wk, "alice", "main/p", nil); a["editing"] != nil {

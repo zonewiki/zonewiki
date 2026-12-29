@@ -127,7 +127,7 @@ func TestNoSuchPageIsBareToAScript(t *testing.T) {
 	t.Parallel()
 	_, ask := noSuchPageAsk(t)
 	for _, slug := range []string{"orchard/beds/quince", "orcharx/beds/quince"} {
-		for _, door := range []string{"GET /page/", "GET /edit/", "GET /history/", "GET /folder/", "GET /api/page-preview/", "POST /api/page-hash/", "POST /edit/", "POST /rename/", "POST /delete/"} {
+		for _, door := range []string{"GET /page/", "GET /edit/", "GET /history/", "GET /folder/", "GET /api/page-preview/", "POST /api/page-hash/", "POST /api/save/", "POST /rename/", "POST /delete/"} {
 			method, path, _ := strings.Cut(door, " ")
 			w := ask("bob", method, path+slug, "Sec-Fetch-Dest", "empty")
 			if w.Code != http.StatusNotFound || w.Body.String() != bareNotFound {

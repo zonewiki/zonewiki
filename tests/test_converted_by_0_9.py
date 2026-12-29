@@ -107,7 +107,7 @@ def test_an_address_from_before_format_4_is_not_found(converted, tmp_path_factor
             assert c.get("/.zone/redirects", headers=HOST).status_code == 404, name
         sign_in("alice", "main/index")
         assert c.post("/spaces", data={"name": "ops", "title": "", "members": "alice:owns"}, headers=HOST).status_code == 303
-        assert c.post("/edit/ops/notes", data={"content": "# The new one\n", "file_hash": ""}, headers=HOST).status_code == 302
+        assert c.post("/api/save/ops/notes", data={"done": "1", "content": "# The new one\n", "file_hash": ""}, headers=HOST).status_code == 200
         assert "The new one" in c.get("/page/ops/notes", headers=HOST).text
         assert c.get("/page/spaces/ops/notes", headers=HOST).status_code == 404
         assert c.get("/page/operations/notes", headers=HOST).status_code == 404   # carol's alone, as before

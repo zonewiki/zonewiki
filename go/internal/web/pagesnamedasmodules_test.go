@@ -33,7 +33,9 @@ func TestPagesNamedNotesAndConsoleArePagesAsAnyOtherOnSQLiteToo(t *testing.T) {
 		}
 		slug := "main/" + name
 		post("/new", "/edit/"+slug, url.Values{"slug": {name}})
-		post("/edit/"+slug, "/page/"+slug, url.Values{"content": {"# T\n\nfirst words\n"}})
+		if w := gatesDo(t, h, "POST", "localhost", "/api/save/"+slug, header, url.Values{"done": {"1"}, "content": {"# T\n\nfirst words\n"}}); w.Code != http.StatusOK {
+			t.Errorf("%s's save: %d %.200s", slug, w.Code, w.Body.String())
+		}
 		shows(slug, "first words")
 		post("/rename/"+slug, "/page/main/other", url.Values{"new_name": {"main/other"}})
 		post("/rename/main/other", "/page/"+slug, url.Values{"new_name": {slug}})

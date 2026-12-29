@@ -30,7 +30,7 @@ def plan(s: Session) -> None:
             raise HarnessError(f"{name} was answered {r.status_code}: {r.get_data(as_text=True)[:300]}")
 
     def save(text: str) -> None:
-        ask("save", "post", "/edit/main/plans", data={"content": f"# Plans\n\n{text}\n", "summary": "s"})
+        ask("save", "post", "/api/save/main/plans", data={"done": "1", "content": f"# Plans\n\n{text}\n", "summary": "s"})
 
     def by_hand(safely: bool, synced: bool) -> None:
         s.write("main/plans.md", b"# Plans\n\nby hand\n" if safely else b"# Plans\n\nin place\n", safely)
@@ -51,7 +51,7 @@ def plan(s: Session) -> None:
     ask("rename", "post", "/rename/main/plans", data={"new_name": "main/deep/er/plans"})
     s.op("kill with its git", lambda: s.kill(group=True))
     s.op("start again", s.start)
-    ask("new page", "post", "/edit/main/last", data={"content": "# Last\n", "summary": "s"})
+    ask("new page", "post", "/api/save/main/last", data={"done": "1", "content": "# Last\n", "summary": "s"})
     s.op("stop", s.stop)
 
 

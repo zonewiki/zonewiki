@@ -86,7 +86,7 @@ class Said:
 
 def asked_by(act):
     """The path of a save of its page."""
-    return next((f"/edit/{name.removesuffix('.md')}" for kind, name in sorted(act.about) if kind == "page"), "")
+    return next((f"/api/save/{name.removesuffix('.md')}" for kind, name in sorted(act.about) if kind == "page"), "")
 
 
 def marks_of(acts, there, statuses=(), settled=(), killed=False, spans=None, before=BASE, logged="", said="said"):
@@ -161,7 +161,7 @@ def test_a_persons_commit_takes_the_git_of_its_space_and_nobodys_right():
 
 # A save beside a person's git commit.
 
-NOT_COMMITTED = ("Zonewiki: POST /edit/main/p: main: the change is written but not committed: no version made: git add for \"Update main/p\" failed: "
+NOT_COMMITTED = ("Zonewiki: POST /api/save/main/p: main: the change is written but not committed: no version made: git add for \"Update main/p\" failed: "
                  "fatal: Unable to create '/w/main/.git/index.lock': File exists.\n")
 
 
@@ -192,12 +192,12 @@ def test_a_save_beside_a_persons_commit_may_be_written_and_not_committed():
     two = [text("bob", "b"), text("carol", "b"), by_hand()]
     assert wrong(two, statuses=(500, 500)).count("was answered 500") == 1 and not wrong(two, statuses=(500, 500), logged=NOT_COMMITTED * 2)
     acts = [move(), by_hand()]
-    assert "move page by tester was answered 500" in wrong(acts, {**BASE, NEW: ["old"]}, logged=NOT_COMMITTED.replace("/edit/main/p:", "/edit/dev/p:"))
+    assert "move page by tester was answered 500" in wrong(acts, {**BASE, NEW: ["old"]}, logged=NOT_COMMITTED.replace("/api/save/main/p:", "/api/save/dev/p:"))
 
 
 # A save under whose git commit a person edits the page's file.
 
-MADE_WITHOUT = ("Zonewiki: POST /edit/main/p: main: the change didn't stay whole, as its files were changed meanwhile or may not be safely on the disk: "
+MADE_WITHOUT = ("Zonewiki: POST /api/save/main/p: main: the change didn't stay whole, as its files were changed meanwhile or may not be safely on the disk: "
                 "check it and make it again: commit \"Update main/p\": its files don't lie as it put them, or that can't be told: p.md; "
                 "the commit \"4208\" was made, but it doesn't hold them all, or that can't be told\n")
 
@@ -527,7 +527,7 @@ def test_only_what_the_server_logs_meanwhile_says_that_a_save_is_written(monkeyp
         lies[P] = ["a"]
         log.extend([NOT_COMMITTED] * (when == "meanwhile"))
         both.wait(10)
-        return Said(500, "/edit/main/p")
+        return Said(500, "/api/save/main/p")
 
     log.extend([NOT_COMMITTED] * (when == "before"))
     acts = [text("tester", "a"), by_hand()]

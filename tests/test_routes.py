@@ -329,7 +329,7 @@ class TestViewPage:
                            ("/page/main/notes/10:30", "':'"), ("/edit/main/a:b", "':'")):
             resp = client.get(path, headers=HOST)
             assert resp.status_code == 400 and word in resp.data.decode() and "Pick another name" in resp.data.decode(), path
-        resp = client.post("/edit/main/aux", data={"content": "# Aux\n"}, headers=HOST)
+        resp = client.post("/api/save/main/aux", data={"done": "1", "content": "# Aux\n"}, headers=HOST)
         assert resp.status_code == 400 and "device" in resp.data.decode()
         assert not (wiki_dir / "main/aux.md").exists()
         listed = client.get("/api/pages", headers=HOST).data.decode()
@@ -738,39 +738,39 @@ class TestDidYouMean:
 
 
 # ===========================================================================
-# save_page POST (/edit/main/<slug>)
+# Done: api_save POST (/api/save/main/<slug>) with done=1
 # ===========================================================================
 
 class TestSavePage:
 
-    def test_save_creates_file_and_redirects(self, client, wiki_dir):
-        resp = client.post("/edit/main/new-page", data={"content": "# New\n\nbody\n"}, headers=HOST)
-        assert resp.status_code in (301, 302)
+    def test_save_creates_file(self, client, wiki_dir):
+        resp = client.post("/api/save/main/new-page", data={"done": "1", "content": "# New\n\nbody\n"}, headers=HOST)
+        assert resp.status_code == 200
         assert (wiki_dir / "main/new-page.md").exists()
 
     def test_save_updates_existing_file(self, client, wiki_dir):
         path = write_page(wiki_dir, "main/update-me", "# Old\n\nold body\n")
-        client.post("/edit/main/update-me", data={"content": "# New\n\nnew body\n"}, headers=HOST)
+        client.post("/api/save/main/update-me", data={"done": "1", "content": "# New\n\nnew body\n"}, headers=HOST)
         assert "new body" in path.read_text(encoding="utf-8")
 
-    def test_save_conflict_redirects_to_editor(self, client, wiki_dir):
+    def test_save_conflict_writes_nothing(self, client, wiki_dir):
         content = "# Title\n\noriginal\n"
         write_page(wiki_dir, "main/conflict-page", content)
         resp = client.post(
-            "/edit/main/conflict-page",
-            data={"content": "# Title\n\nupdated\n", "file_hash": "wrong_hash_value"},
+            "/api/save/main/conflict-page",
+            data={"done": "1", "content": "# Title\n\nupdated\n", "file_hash": "wrong_hash_value"},
             headers=HOST,
         )
-        assert resp.status_code in (301, 302)
-        assert "conflict" in resp.headers["Location"]
+        assert resp.status_code == 409 and resp.get_json()["error"] == "file_changed"
+        assert (wiki_dir / "main/conflict-page.md").read_text(encoding="utf-8") == content
 
     def test_save_normalizes_crlf(self, client, wiki_dir):
         resp = client.post(
-            "/edit/main/crlf-page",
-            data={"content": "line1\r\nline2\r\n"},
+            "/api/save/main/crlf-page",
+            data={"done": "1", "content": "line1\r\nline2\r\n"},
             headers=HOST,
         )
-        assert resp.status_code in (301, 302)
+        assert resp.status_code == 200
         path = wiki_dir / "main/crlf-page.md"
         assert path.exists()
         assert "\r\n" not in path.read_text(encoding="utf-8")
@@ -1007,15 +1007,15 @@ class TestMergeOnSave:
 
     def test_done_merges_and_commits(self, client, page):
         self.save(client, self.PAGE.replace("First.", "First, A."))
-        resp = client.post("/edit/main/plans", data={"content": self.PAGE.replace("Second.", "Second, B."),
-                                                "file_hash": content_hash(self.PAGE)}, headers=HOST)
-        assert resp.status_code == 302 and resp.headers["Location"] == "/page/main/plans"
+        resp = client.post("/api/save/main/plans", data={"done": "1", "merge": "1", "content": self.PAGE.replace("Second.", "Second, B."),
+                                                     "file_hash": content_hash(self.PAGE)}, headers=HOST)
+        assert resp.status_code == 200 and resp.get_json()["done"]
         assert "First, A." in page.read_text() and "Second, B." in page.read_text()
         status = subprocess.run(["git", "status", "--porcelain"], cwd=page.parent, capture_output=True, text=True)
         assert status.stdout == ""
-        resp = client.post("/edit/main/plans", data={"content": self.PAGE.replace("First.", "First, C."),
-                                                "file_hash": content_hash(self.PAGE)}, headers=HOST)
-        assert "conflict=1" in resp.headers["Location"]
+        resp = client.post("/api/save/main/plans", data={"done": "1", "merge": "1", "content": self.PAGE.replace("First.", "First, C."),
+                                                     "file_hash": content_hash(self.PAGE)}, headers=HOST)
+        assert resp.status_code == 409 and "First, A." in page.read_text()
 
 
 # ===========================================================================
@@ -2674,7 +2674,7 @@ class TestCrossSiteWrites:
         assert client.post("/delete/main/victim", headers=self.EVIL).status_code == 403
         # A sandboxed iframe on an attacker's page posts with Origin: null.
         assert client.post("/delete/main/victim", headers={**HOST, "Origin": "null"}).status_code == 403
-        resp = client.post("/edit/main/victim", data={"content": "<script>x</script>"}, headers=self.EVIL)
+        resp = client.post("/api/save/main/victim", data={"done": "1", "content": "<script>x</script>"}, headers=self.EVIL)
         assert resp.status_code == 403
         assert (wiki_dir / "main/victim.md").read_text(encoding="utf-8") == "# Victim\n\nkeep me\n"
 
@@ -2702,11 +2702,11 @@ class TestCrossSiteWrites:
         # Signed in over https too: its session cookie is __Host-session.
         assert client.post("/login", data={"username": settings.TEST_USER, "password": settings.TEST_PASSWORD},
                            headers={**https, "Origin": "https://localhost:5000"}).status_code == 302
-        resp = client.post("/edit/main/victim", data={"content": "# Gone\n"},
+        resp = client.post("/api/save/main/victim", data={"done": "1", "content": "# Gone\n"},
                            headers={**https, "Origin": "http://localhost:5000"})
         assert resp.status_code == 403
         assert (wiki_dir / "main/victim.md").read_text(encoding="utf-8") == "# Victim\n"
-        resp = client.post("/edit/main/victim", data={"content": "# Kept\n"},
+        resp = client.post("/api/save/main/victim", data={"done": "1", "content": "# Kept\n"},
                            headers={**https, "Origin": "https://localhost:5000"})
         assert resp.status_code != 403
         assert (wiki_dir / "main/victim.md").read_text(encoding="utf-8") == "# Kept\n"

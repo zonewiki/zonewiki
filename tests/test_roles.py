@@ -131,7 +131,6 @@ TAB_BODIES = {
 
 # Route, method, path, request: carol on what is shared.
 WRITES = [
-    ("POST /edit/{slug...}", "POST", "/edit/main/plans", {"data": {"content": "# Carol\n"}}),
     ("POST /api/save/{slug...}", "POST", "/api/save/main/plans", {"data": {"content": "# Carol\n"}}),
     # Notes who edits the page (in memory, told to its other editors), or drops that note (leaving=1).
     ("POST /api/page-hash/{slug...}", "POST", "/api/page-hash/main/plans", {}),
@@ -502,7 +501,7 @@ def test_who_reads_the_main_space_follows_pins_watches_and_is_told(client, membe
     assert not_hers(shared_state(wiki)) == before and shared_commits(wiki, heads) == []
     sign_in(client, "alice")
     assert client.post("/tell/main/plans", data={"user": "carol"}, headers=HOST).headers["Location"] == "/page/main/plans?told=carol"
-    client.post("/edit/main/handbook", data={"content": "# Handbook\n\n@carol, see this.\n"}, headers=HOST)
+    client.post("/api/save/main/handbook", data={"done": "1", "content": "# Handbook\n\n@carol, see this.\n"}, headers=HOST)
     assert set(json.loads((wiki / ".zone/watch/carol.json").read_text())["mentions"]) == {"main/plans", "main/handbook"}
 
 
@@ -749,7 +748,7 @@ class TestGuidesAreAnAdmins:
     @pytest.mark.parametrize("slug", GUIDES)
     def test_an_editor_changes_no_guide(self, client, guides, slug):
         before = shared_state(guides)
-        for path, data in [(f"/api/save/{slug}", {"content": "# Mine\n"}), (f"/edit/{slug}", {"content": "# Mine\n"}),
+        for path, data in [(f"/api/save/{slug}", {"content": "# Mine\n"}),
                            (f"/delete/{slug}", {}), (f"/rename/{slug}", {"new_name": "main/elsewhere"}),
                            (f"/api/toggle-checkbox/{slug}", tick_fields("- [ ] any"))]:
             resp = client.post(path, data=data, headers=HOST)

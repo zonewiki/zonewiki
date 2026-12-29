@@ -151,7 +151,7 @@ func TestRenderLinksDecodedClimbIsRefusedAtTheDoors(t *testing.T) {
 		t.Fatalf("GET /page/main/x: %d", code)
 	}
 	climb := layouttest.Space("dev", "notes") + "/..%2f..%2f..%2fmain%2fx"
-	for _, door := range []string{"GET /page/", "GET /api/page-preview/", "GET /edit/", "GET /history/", "POST /edit/", "POST /api/save/",
+	for _, door := range []string{"GET /page/", "GET /api/page-preview/", "GET /edit/", "GET /history/", "POST /api/save/",
 		"POST /api/page-hash/", "POST /rename/", "POST /delete/", "POST /append/", "POST /api/toggle-checkbox/", "POST /tell/",
 		"POST /promote/", "GET /diff-uncommitted/", "GET /folder/", "POST /move-folder/", "GET /revision/", "GET /diff/", "POST /restore/"} {
 		method, prefix, _ := strings.Cut(door, " ")

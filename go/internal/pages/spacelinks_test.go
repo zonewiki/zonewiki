@@ -55,7 +55,7 @@ func TestLinksStayAsTypedOnEveryWrite(t *testing.T) {
 
 // A link to a page whose name is no slug ("Meeting Notes", synced in)
 // stays as typed, as do one to a page not there and one in an indented
-// block. The text Done wrote is the editor's base.
+// block.
 func TestLinksStayAsTypedWhateverTheyName(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
@@ -66,8 +66,8 @@ func TestLinksStayAsTypedWhateverTheyName(t *testing.T) {
 	if err := cn.WriteDraft(ph, access.AsUser("alice"), s, text, true); err != nil {
 		t.Fatal(err)
 	}
-	if got := spaceLinksFile(t, cn, layouttest.Space("dev", "notes")); got != text || s.Written != text {
-		t.Errorf("%q, written %q; want %q", got, s.Written, text)
+	if got := spaceLinksFile(t, cn, layouttest.Space("dev", "notes")); got != text {
+		t.Errorf("%q; want %q", got, text)
 	}
 }
 

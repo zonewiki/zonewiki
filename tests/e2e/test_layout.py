@@ -1353,7 +1353,7 @@ def test_history_flow(page, wiki):
     # History lists versions; a row opens one, ← Older / Newer → step through
     # them, Restore asks first, and "What this save changed" shows the diff.
     for text in ("v1", "v2", "v3"):
-        page.request.post("/edit/main/talk", form={"content": f"# Talk\n\n{text}\n"})
+        page.request.post("/api/save/main/talk", form={"done": "1", "content": f"# Talk\n\n{text}\n"})
     page.goto("/history/main/talk")
     rows = page.locator(".hist-row")
     expect(rows).to_have_count(3)

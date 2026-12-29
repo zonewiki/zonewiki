@@ -74,40 +74,6 @@ func TestANewPagesAutoSaveOntoAPageMadeSinceIsAConflict(t *testing.T) {
 	}
 }
 
-// Done in a new page's editor, opened before bob made the page, goes to
-// the conflict (?conflict=1), bob's text kept.
-func TestANewPagesDoneOntoAPageMadeSinceIsAConflict(t *testing.T) {
-	t.Parallel()
-	wk, sv, form, bobs := editNewStaleWiki(t)
-	w := postForm(underPagesLock(sv, sv.savePage), "alice", "/edit/main/fresh", "main/fresh", form)
-	if w.Code != http.StatusFound || !strings.Contains(w.Header().Get("Location"), "conflict=1") {
-		t.Errorf("Done: %d %q", w.Code, w.Header().Get("Location"))
-	}
-	if got, err := wk.Pages.PageText(nil, "main/fresh"); err != nil || got != bobs {
-		t.Errorf("fresh after Done: %q, %v", got, err)
-	}
-}
-
-// Done's conflict in a new page's editor onto a page made since keeps
-// alice's text as her left draft: the editor at ?conflict=1 offers it
-// (the conflict banner's choices), as after a refused save on leaving
-// (before: kept nowhere, the native form post's text lost).
-func TestANewPagesDoneOntoAPageMadeSinceKeepsTheText(t *testing.T) {
-	t.Parallel()
-	wk, sv, form, _ := editNewStaleWiki(t)
-	postForm(underPagesLock(sv, sv.savePage), "alice", "/edit/main/fresh", "main/fresh", form)
-	if d, ok := wk.Pages.DraftLeft("alice", "main/fresh"); !ok || d.Content != form.Get("content") {
-		t.Errorf("alice's left draft after Done: %v %+v", ok, d)
-	}
-	r := withUser(httptest.NewRequest("GET", "/edit/main/fresh?conflict=1", nil), "alice")
-	r.SetPathValue("slug", "main/fresh")
-	w := httptest.NewRecorder()
-	sv.editPage(w, r)
-	if body := w.Body.String(); !strings.Contains(body, `id="left-draft"`) || !strings.Contains(body, "Alice&#39;s words.") {
-		t.Errorf("the editor after Done's conflict offers no left draft: %d %.300s", w.Code, body)
-	}
-}
-
 // A visitor's refused save on leaving keeps nothing, so a section that
 // can't be placed is no error either (answers as before, not 500).
 func TestAVisitorsUnplacedSectionLeftIsNoError(t *testing.T) {

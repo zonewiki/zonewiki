@@ -39,7 +39,7 @@ def main_members(wiki, members):
 def saved_with_a_change(page, wiki, slug):
     """bob saves slug (a wiki rel; a commit of his, which Changes could undo), then
     changes it by hand, uncommitted; the commit's sha."""
-    assert page.request.post(f"/edit/{slug}", form={"content": "# Plan\n\n- [ ] dig\n\n## Beds\n\nRoses.\n"}).ok
+    assert page.request.post(f"/api/save/{slug}", form={"done": "1", "content": "# Plan\n\n- [ ] dig\n\n## Beds\n\nRoses.\n"}).ok
     sha = wiki.head(slug.split("/")[0])    # the space of the page, the head of its repository
     wiki.write(slug, "# Plan\n\n- [ ] dig\n\n## Beds\n\nRoses, uncommitted.\n")
     return sha

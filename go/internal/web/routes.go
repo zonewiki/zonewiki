@@ -29,7 +29,6 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/page-preview/{slug...}", sv.apiPagePreview)
 	mux.HandleFunc("POST /api/notes", sv.writesPages(sv.apiNewNote))
 	mux.HandleFunc("GET /edit/{slug...}", sv.editPage)
-	mux.HandleFunc("POST /edit/{slug...}", sv.writesPages(sv.savePage))
 	mux.HandleFunc("POST /api/save/{slug...}", sv.writesPages(sv.apiSave))
 	mux.HandleFunc("POST /api/page-hash/{slug...}", sv.apiPageHash) // a POST: it notes who edits, behind the Origin check
 	mux.HandleFunc("POST /api/editor-choice", sv.editorChoiceRoute)

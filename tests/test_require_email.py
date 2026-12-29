@@ -55,7 +55,7 @@ def confirm(client, wiki, name, email):
 
 
 def save(client, slug, content):
-    return client.post(f"/edit/{slug}", data={"content": content}, headers=HOST)
+    return client.post(f"/api/save/{slug}", data={"done": "1", "content": content}, headers=HOST)
 
 
 def test_a_user_without_an_address_is_held_until_they_confirm_one(client, required):

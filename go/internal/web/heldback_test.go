@@ -192,7 +192,7 @@ func TestDoorsSayAWriteHeldBack(t *testing.T) {
 func (d *heldBackWiki) doorsSay(want string) {
 	d.t.Helper()
 	for door, w := range map[string]*httptest.ResponseRecorder{
-		"Done":     d.form("/edit/dev/p", url.Values{"content": {"# P\n\nedited\n"}, "overwrite": {"1"}}),
+		"Done":     d.form("/api/save/dev/p", url.Values{"content": {"# P\n\nedited\n"}, "done": {"1"}}),
 		"new page": d.form("/new", url.Values{"slug": {"fresh"}, "in": {"dev"}}),
 		"delete":   d.form("/delete/dev/f/x", url.Values{}),
 		"New list": d.form("/tasks/new-list", url.Values{"name": {"bath"}, "for": {"group:dev"}}),

@@ -186,7 +186,7 @@ func TestAnotherUsersPageNotesNothingOfTheSessionsUser(t *testing.T) {
 	}
 	for _, parts := range []bool{false, true} {
 		body, kind := pageUserForm(t, parts, pageUserField, "alice", "content", "Hers")
-		w := sessionDo(h, cookie, "POST", "/edit/main/notes", kind, strings.NewReader(body))
+		w := sessionDo(h, cookie, "POST", "/api/save/main/notes", kind, strings.NewReader(body))
 		pageUserSaid(t, "alice's form", w, http.StatusForbidden, "alice")
 		if setupCookie(w) != nil || active() != "" {
 			t.Errorf("after alice's form (%s): cookie %v, bob active %q", kind, setupCookie(w), active())
@@ -234,7 +234,7 @@ func TestASessionEndedWhileTheFirstFieldComesWritesNothing(t *testing.T) {
 			now = now.Add(2 * 24 * time.Hour) // due to be renewed
 			sv := web(wk)
 			body := &swapBody{r: strings.NewReader(first), swap: func() { end(sv, file, cookie) }}
-			w := sessionDo(sv.NewHandler(), cookie, "POST", "/edit/main/made", "application/x-www-form-urlencoded", body)
+			w := sessionDo(sv.NewHandler(), cookie, "POST", "/api/save/main/made", "application/x-www-form-urlencoded", body)
 			if w.Code != status || setupCookie(w) != nil {
 				t.Errorf("%s, %s: %d to %q, want %d, session %v", what, first, w.Code, w.Header().Get("Location"), status, setupCookie(w) != nil)
 			}

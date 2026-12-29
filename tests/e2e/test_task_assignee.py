@@ -1739,7 +1739,7 @@ def test_updates_has_the_pages_that_mention_you(alice, bob):
     above the tasks, and the row leads to the page, which reads it. Mark
     all read reads the mentions and the tasks' news together."""
     for slug in ("main/roadmap", "main/minutes"):
-        assert bob.request.post(f"/edit/{slug}", form={"content": f"# {slug.removeprefix("main/").title()}\n\nAsk @alice about it.\n"}).ok
+        assert bob.request.post(f"/api/save/{slug}", form={"done": "1", "content": f"# {slug.removeprefix("main/").title()}\n\nAsk @alice about it.\n"}).ok
     assert bob.request.post("/api/tasks", data={"title": "From bob", "list": "team", "assignee": "alice"}).ok
     alice.goto("/")
     expect(alice.locator(".top-updates-count")).to_have_text("3")          # two pages and a task
@@ -1813,14 +1813,14 @@ def test_updates_rows_are_read_unread_and_undone(alice, bob, wiki):
     comes while the page is open shows without a reload, and g u leads
     here from anywhere."""
     for slug in ("main/roadmap", "main/minutes/monday"):
-        assert alice.request.post(f"/edit/{slug}", form={"content": "# Old\n"}).ok
+        assert alice.request.post(f"/api/save/{slug}", form={"done": "1", "content": "# Old\n"}).ok
     alice.goto("/page/main/roadmap")
     alice.locator(".page-menu-btn").first.click()
     alice.get_by_role("menuitem", name="Watch", exact=True).click()
     alice.wait_for_url("**/page/main/roadmap")
-    assert bob.request.post("/edit/main/roadmap", form={"content": "# The roadmap\n\nQ1.\n"}).ok
-    assert bob.request.post("/edit/main/roadmap", form={"content": "# The roadmap\n\nQ1, Q2.\n"}).ok
-    assert bob.request.post("/edit/main/minutes/monday", form={"content": "# Monday\n\n- Ask @alice about the *budget*.\n"}).ok
+    assert bob.request.post("/api/save/main/roadmap", form={"done": "1", "content": "# The roadmap\n\nQ1.\n"}).ok
+    assert bob.request.post("/api/save/main/roadmap", form={"done": "1", "content": "# The roadmap\n\nQ1, Q2.\n"}).ok
+    assert bob.request.post("/api/save/main/minutes/monday", form={"done": "1", "content": "# Monday\n\n- Ask @alice about the *budget*.\n"}).ok
     alice.locator("body").press("g")
     alice.locator("body").press("u")
     alice.wait_for_url("**/updates")
@@ -1866,7 +1866,7 @@ def test_updates_rows_are_read_unread_and_undone(alice, bob, wiki):
     alice.reload()
     expect(alice.locator(".updates-row")).to_have_count(2)
     # News that comes while the page is open: its row is there when the counts are asked again.
-    assert bob.request.post("/edit/main/handbook", form={"content": "# Handbook\n\n@alice, see this.\n"}).ok
+    assert bob.request.post("/api/save/main/handbook", form={"done": "1", "content": "# Handbook\n\n@alice, see this.\n"}).ok
     alice.evaluate("import('/public/js/chrome.js').then(m => m.refreshDueBadge())")
     expect(mention.locator(".updates-row-page")).to_have_text(["Handbook", "Monday"])
     expect(alice.locator(".updates-mentions h2")).to_have_text("Mentions on pages 2")
@@ -1887,7 +1887,7 @@ def test_updates_rows_are_read_unread_and_undone(alice, bob, wiki):
 def test_a_viewer_reads_the_mentions_of_them(alice, new_page):
     """carol, a viewer, is named on a page: she has the bell and Updates, and
     Mark all read is hers though she writes no task."""
-    assert alice.request.post("/edit/main/handbook", form={"content": "# Handbook\n\n@carol reads this.\n"}).ok
+    assert alice.request.post("/api/save/main/handbook", form={"done": "1", "content": "# Handbook\n\n@carol reads this.\n"}).ok
     carol = new_page()
     carol.request.post("/login", form={"username": "carol", "password": "pw"})
     carol.goto("/updates")
@@ -1995,7 +1995,7 @@ def test_follow_list_tells_of_every_task_and_one_can_be_unfollowed(alice):
 def test_tell_tells_someone_of_a_page(alice, bob):
     """Tell… in a page's menu: bob picked as a pill, a line to him; the page
     says who was told, and bob's Updates says alice wants him to see it."""
-    assert alice.request.post("/edit/main/roadmap", form={"content": "# Roadmap\n\nQ1.\n"}).ok
+    assert alice.request.post("/api/save/main/roadmap", form={"done": "1", "content": "# Roadmap\n\nQ1.\n"}).ok
     alice.goto("/page/main/roadmap")
     alice.locator(".page-header-actions .page-menu-btn").click()
     alice.get_by_role("menuitem", name="Tell…").click()
@@ -2050,7 +2050,7 @@ def test_tell_takes_a_name_still_in_the_box(alice):
     """Tell tapped with a name typed and the box not left (a phone's button
     takes no focus): the name is taken and told at once; one that is nobody's
     isn't sent, and the box says why."""
-    assert alice.request.post("/edit/main/roadmap", form={"content": "# Roadmap\n\nQ1.\n"}).ok
+    assert alice.request.post("/api/save/main/roadmap", form={"done": "1", "content": "# Roadmap\n\nQ1.\n"}).ok
     alice.goto("/page/main/roadmap")
     alice.locator(".page-header-actions .page-menu-btn").click()
     alice.get_by_role("menuitem", name="Tell…").click()

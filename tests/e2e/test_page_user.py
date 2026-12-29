@@ -370,7 +370,7 @@ def test_a_refused_undo_on_updates_can_be_tried_again(alices, wiki, new_page):
     page, bob = alices, new_page()
     make_list(page, "team")
     bob.request.post("/login", form={"username": "bob", "password": "pw"})
-    assert bob.request.post("/edit/main/minutes", form={"content": "# Minutes\n\nAsk @alice about it.\n"}).ok
+    assert bob.request.post("/api/save/main/minutes", form={"done": "1", "content": "# Minutes\n\nAsk @alice about it.\n"}).ok
     assert bob.request.post("/api/tasks", data={"title": "From bob", "list": "team", "assignee": "alice"}).ok
     page.goto("/updates")
     expect(page.locator(".task-item.task-update")).to_have_count(1)

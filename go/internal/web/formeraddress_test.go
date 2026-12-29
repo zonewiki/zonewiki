@@ -63,7 +63,7 @@ var formerAddressDoors = []string{
 	"GET /edit/SLUG", "GET /edit/SLUG?section=1", "GET /history/SLUG", "GET /folder/SLUG", "GET /folder/SLUG?sort=edited",
 	"GET /revision/SLUG/1a2b3c4", "GET /diff/SLUG/1a2b3c4", "GET /diff-uncommitted/SLUG", "GET /api/page-preview/SLUG", "GET /api/page-preview/SLUG?card=1",
 	"GET /SLUG", "GET /SLUG.md", "GET /_assets/SLUG.md", "GET /uploads/SLUG.md", "GET /login?next=/page/SLUG",
-	"POST /api/page-hash/SLUG", "POST /edit/SLUG", "POST /api/save/SLUG", "POST /append/SLUG", "POST /rename/SLUG", "POST /promote/SLUG",
+	"POST /api/page-hash/SLUG", "POST /api/save/SLUG", "POST /append/SLUG", "POST /rename/SLUG", "POST /promote/SLUG",
 	"POST /move-folder/SLUG", "POST /api/toggle-checkbox/SLUG", "POST /tell/SLUG", "POST /delete/SLUG",
 }
 

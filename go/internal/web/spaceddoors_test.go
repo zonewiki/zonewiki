@@ -90,7 +90,6 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 	"POST /api/toggle-checkbox/{slug...}": spacedDoorsAt("/api/toggle-checkbox/", url.Values{"key": {"0"}, "on": {"true"}}),
 	"POST /append/{slug...}":              spacedDoorsAt("/append/", url.Values{"content": {"sneaked"}}),
 	"POST /delete/{slug...}":              spacedDoorsAt("/delete/", url.Values{}),
-	"POST /edit/{slug...}":                spacedDoorsAt("/edit/", url.Values{"content": {"# Sneaked\n"}}),
 	"POST /move-folder/{path...}": func(a spacedDoorsAim) spacedDoorsReq {
 		return spacedDoorsReq{path: "/move-folder/" + a.Folder, form: url.Values{"path": {a.Folder + "-moved"}, "confirmed": {"1"}}}
 	},

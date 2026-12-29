@@ -33,7 +33,7 @@ def test_the_editors_save_keeps_the_links_which_name_the_pages_space(client, wik
     is that space's own, not there yet, and leads nowhere else."""
     sign_in(client, "alice")
     slug = f"{folder}/notes"
-    assert client.post(f"/edit/{slug}", data={"content": TEXT}, headers=HOST).status_code == 302
+    assert client.post(f"/api/save/{slug}", data={"done": "1", "content": TEXT}, headers=HOST).status_code == 200
     assert (wiki / f"{slug}.md").read_text() == TEXT
     leads = {"idea": f"/page/{folder}/idea", "there": f"/page/{folder}/big-idea", "/main/fresh": "/page/main/fresh"}
     if folder != layout.MAIN:

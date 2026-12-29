@@ -460,9 +460,7 @@ func (pg *Pages) MergeText(base, theirs, mine, theirName string) (merged string,
 // EditorSave is what the editor posts: the text, the file's hash as the
 // editor loaded it, the section's range (when editing one), and the page's
 // text now (nil: no file) with the stamp of that read (EditorRead), which
-// the save's write rests on (its Expect); Written, what WriteDraft wrote
-// (Text, or the page with it, its links pointed into the space), the
-// base an editor goes on from.
+// the save's write rests on (its Expect).
 // Open to the doors as a type they are handed.
 //
 //zone:door
@@ -470,7 +468,6 @@ type EditorSave struct {
 	Slug, Text, FileHash string
 	LeftBase             string // the base hash of the draft left the editor was offered (DropDraft's offered; "": none)
 	Path                 string // the page's file, or the path its name has on a store that keeps none (PagePathKey)
-	Written              string
 	Start, End           int
 	Section              bool
 	Current              *string

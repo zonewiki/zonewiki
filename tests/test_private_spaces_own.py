@@ -253,7 +253,7 @@ def test_a_new_page_from_a_private_space_is_offered_in_it(client, wiki):
     assert '<a href="/page/main/garden?from=private:journal" class="wikilink wikilink-missing wikilink-shared-new"' in page
     edit = body(client.get("/edit/main/garden?from=private:journal", headers=HOST))
     assert 'id="shared-new-banner"' in edit and f"<code>[[/{garden}]]</code>" in edit
-    assert client.post(f"/edit/{garden}", data={"content": "# Garden\n"}, headers=HOST).status_code == 302
+    assert client.post(f"/api/save/{garden}", data={"done": "1", "content": "# Garden\n"}, headers=HOST).status_code == 200
     assert (wiki / f"{garden}.md").exists() and not (wiki / "main/garden.md").exists()
 
 

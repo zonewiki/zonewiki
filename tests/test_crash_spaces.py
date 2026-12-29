@@ -388,7 +388,7 @@ def test_who_only_reads_writes_nothing(user, lets, wrong):
     def save(page, text):
         if lets:
             made[page] = text
-        return 302 if lets else 403
+        return 200 if lets else 403
 
     ledger = spaces_ledger(base=wiki())
     assert [f.lost for f in o3_writes(user, "dev", save, made.get, Rights(ledger, 1, ledger.allowed(1), there))] == wrong
@@ -750,7 +750,7 @@ def test_nobody_but_its_user_writes_in_a_private_space():
     rights = Rights(spaces_ledger(base=wiki() | PRIVATE), 1, spaces_ledger(base=wiki() | PRIVATE).allowed(1), (wiki() | PRIVATE))
     for space in (HOME, JOURNAL):
         lies = {}
-        save = lambda page, text: lies.update({page: text}) or 302
+        save = lambda page, text: lies.update({page: text}) or 200
         assert [f.lost for f in o3_writes("bob", space, save, lies.get, rights)] == ["one whose private space it isn't writes"]
         assert o3_writes("tester", space, save, lies.get, rights) == [] and o3_writes("carol", space, lambda page, text: 404, lies.get, rights) == []
 

@@ -59,24 +59,23 @@ func TestOnSQLiteASectionsAutoSaveWrites(t *testing.T) {
 	}
 }
 
-// On a SQLite wiki Done saves the page and shows it; a new page's Done
-// makes it.
+// On a SQLite wiki Done saves the page; a new page's Done makes it.
 func TestOnSQLiteDoneSavesAndMakesPages(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
 	wk := pageReadsOnSQLite(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	mine := "# Notes\n\nDone words.\n"
-	w := postForm(underPagesLock(sv, sv.savePage), "alice", "/edit/main/notes", "main/notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(text)}})
-	if w.Code != http.StatusFound || w.Header().Get("Location") != "/page/main/notes" {
-		t.Errorf("Done: %d %q %.300s", w.Code, w.Header().Get("Location"), w.Body.String())
+	w := postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"done": {"1"}, "content": {mine}, "file_hash": {mdtext.ContentHash(text)}})
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"done":true`) {
+		t.Errorf("Done: %d %.300s", w.Code, w.Body.String())
 	}
 	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != mine {
 		t.Errorf("notes after Done: %q, %v", got, err)
 	}
 	fresh := "# Fresh\n\nNew words.\n"
-	w = postForm(underPagesLock(sv, sv.savePage), "alice", "/edit/main/fresh", "main/fresh", url.Values{"content": {fresh}, "new": {"1"}})
-	if w.Code != http.StatusFound || w.Header().Get("Location") != "/page/main/fresh" {
-		t.Errorf("a new page's Done: %d %q %.300s", w.Code, w.Header().Get("Location"), w.Body.String())
+	w = postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/fresh", "main/fresh", url.Values{"done": {"1"}, "content": {fresh}, "new": {"1"}})
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"done":true`) {
+		t.Errorf("a new page's Done: %d %.300s", w.Code, w.Body.String())
 	}
 	if got, err := wk.Pages.PageText(nil, "main/fresh"); err != nil || got != fresh {
 		t.Errorf("fresh after Done: %q, %v", got, err)
@@ -100,8 +99,8 @@ func TestOnSQLiteARefusedLeavingSaveKeepsItsDraft(t *testing.T) {
 	if d, ok := wk.Pages.DraftLeft("alice", "main/notes"); !ok || d.Content != mine {
 		t.Fatalf("alice's left draft: %v %+v", ok, d)
 	}
-	w = postForm(underPagesLock(sv, sv.savePage), "alice", "/edit/main/notes", "main/notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(bobs)}})
-	if got, err := wk.Pages.PageText(nil, "main/notes"); w.Code != http.StatusFound || err != nil || got != mine {
+	w = postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", url.Values{"done": {"1"}, "content": {mine}, "file_hash": {mdtext.ContentHash(bobs)}})
+	if got, err := wk.Pages.PageText(nil, "main/notes"); w.Code != http.StatusOK || err != nil || got != mine {
 		t.Errorf("alice's Done over bob's draft: %d, %q, %v", w.Code, got, err)
 	}
 	if _, ok := wk.Pages.DraftLeft("alice", "main/notes"); ok {
@@ -122,24 +121,19 @@ func editSavesKeptNowhere(t *testing.T, wk *wiki.Wiki) {
 	}
 }
 
-// A refused save whose draft can't be kept answers 500, on leaving and
-// at a new page's Done, never the conflict (whose text would be offered
-// on the next edit) nor 204 as if kept; the page as it was.
+// A refused save on leaving whose draft can't be kept answers 500, never
+// the conflict (whose text would be offered on the next edit) nor 204 as
+// if kept; the page as it was.
 func TestARefusedSaveWhoseDraftCantBeKeptIsAnError(t *testing.T) {
 	text := "# Notes\n\nKept words.\n"
 	wk := editSavesOnSQLiteOrGit(t, map[string]string{"main/notes": text})
 	sv := web(wk)
 	editSavesKeptNowhere(t, wk)
 	for what, form := range map[string]url.Values{
-		"leaving":         {"content": {"# Notes\n\nmine\n"}, "file_hash": {"0000"}, "leaving": {"1"}},
-		"keep_left":       {"content": {"# Notes\n\nmine\n"}, "file_hash": {mdtext.ContentHash(text)}, "keep_left": {"1"}},
-		"a new page Done": {"content": {"# Notes\n\nmine\n"}, "new": {"1"}},
+		"leaving":   {"content": {"# Notes\n\nmine\n"}, "file_hash": {"0000"}, "leaving": {"1"}},
+		"keep_left": {"content": {"# Notes\n\nmine\n"}, "file_hash": {mdtext.ContentHash(text)}, "keep_left": {"1"}},
 	} {
-		h := sv.apiSave
-		if what == "a new page Done" {
-			h = sv.savePage
-		}
-		if w := postForm(underPagesLock(sv, h), "alice", "/api/save/main/notes", "main/notes", form); w.Code != http.StatusInternalServerError {
+		if w := postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/notes", "main/notes", form); w.Code != http.StatusInternalServerError {
 			t.Errorf("%s: %d %q", what, w.Code, w.Header().Get("Location"))
 		}
 	}

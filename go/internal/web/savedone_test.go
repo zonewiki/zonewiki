@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // saveDonePost: the save form of user's to notes, its answer's status and
@@ -92,5 +93,21 @@ func TestOnSQLiteOrGitDonesSaveCommitsAndSaysSo(t *testing.T) {
 				t.Errorf("notes: %q, a draft %v, last version %q's; want %q, %v, %q", got, draft, author, c.text, c.draft, c.author)
 			}
 		})
+	}
+}
+
+// The editor's address takes no text: a POST to it is refused, nothing written.
+func TestNothingIsSavedAtTheEditorsAddress(t *testing.T) {
+	t.Parallel()
+	text := "# Notes\n\nKept words.\n"
+	wk := wikitest.New(t, map[string]string{"main/notes": text})
+	wikitest.WithUsers(t, wk, "alice")
+	header := http.Header{"Cookie": {gateSession(t, wk, "alice").String()}}
+	w := gatesDo(t, web(wk).NewHandler(), "POST", "localhost", "/edit/main/notes", header, url.Values{"content": {"# Notes\n\nOthers.\n"}})
+	if w.Code != http.StatusMethodNotAllowed {
+		t.Errorf("a POST to the editor: %d %.200s", w.Code, w.Body.String())
+	}
+	if got, err := wk.Pages.PageText(nil, "main/notes"); err != nil || got != text {
+		t.Errorf("notes after it: %q, %v", got, err)
 	}
 }

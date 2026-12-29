@@ -42,7 +42,7 @@ VISITOR = {
 }
 # And besides, where visitors edit.
 EDITS = {
-    "GET /edit/{slug...}", "POST /edit/{slug...}", "POST /api/save/{slug...}", "POST /api/page-hash/{slug...}",
+    "GET /edit/{slug...}", "POST /api/save/{slug...}", "POST /api/page-hash/{slug...}",
     "GET /new", "POST /new", "POST /api/preview", "POST /api/toggle-checkbox/{slug...}",
 }
 # What needs no login in any wiki (authExempt): the login's own pages, the
@@ -287,8 +287,8 @@ def test_a_visitor_edits_and_makes_pages_as_anonymous(client, wiki, edit):
     # The editor's question whether the page changed: the page as it is now.
     assert client.post("/api/page-hash/main/garden", query_string={"hash": held}, headers=HOST).json["content"] == "# Garden\n\nNew beds.\n"
     assert (wiki / "main/garden.md").read_text() == "# Garden\n\nNew beds.\n"
-    resp = client.post("/edit/main/garden", data={"content": "# Garden\n\nNew beds, new paths.\n"}, headers=HOST)
-    assert resp.status_code == 302 and resp.headers["Location"] == "/page/main/garden"
+    resp = client.post("/api/save/main/garden", data={"done": "1", "content": "# Garden\n\nNew beds, new paths.\n"}, headers=HOST)
+    assert resp.status_code == 200 and resp.get_json()["done"]
     assert git(wiki / layout.MAIN, "log", "-1", "--format=%an <%ae> %s") == "anonymous <anonymous@zone> Update main/garden"
     assert git(wiki / layout.MAIN, "status", "--porcelain", "--", "garden.md") == ""
     # A new page.
@@ -346,7 +346,7 @@ def test_a_visitor_learns_no_users_name(client, wiki, edit):
     """Who changed a page is a user's name: its history shows a visitor
     when and what, a merge names no one."""
     client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
-    client.post("/edit/main/garden", data={"content": "# Garden\n\nBob's beds.\n"}, headers=HOST)
+    client.post("/api/save/main/garden", data={"done": "1", "content": "# Garden\n\nBob's beds.\n"}, headers=HOST)
     assert git(wiki / layout.MAIN, "log", "-1", "--format=%an") == "bob"
     client.post("/logout", headers=HOST)
     history = text(client.get("/history/main/garden", headers=HOST))
@@ -357,7 +357,7 @@ def test_a_visitor_learns_no_users_name(client, wiki, edit):
                                                  "file_hash": content_hash("# Garden\n\nOld.\n")}, headers=HOST)
     assert "bob" not in text(resp)
     # Their own change says anonymous.
-    client.post("/edit/main/garden", data={"content": "# Garden\n\nA visitor's beds.\n"}, headers=HOST)
+    client.post("/api/save/main/garden", data={"done": "1", "content": "# Garden\n\nA visitor's beds.\n"}, headers=HOST)
     assert "anonymous" in text(client.get("/history/main/garden", headers=HOST))
 
 
@@ -368,7 +368,7 @@ def test_a_visitors_search_names_no_user_either(client, wiki, edit):
     def meta(slug):
         return {r["slug"]: r["meta"] for r in client.get("/api/search?q=wormery", headers=HOST).get_json()}[slug]
     client.post("/login", data={"username": "bob", "password": "bob-pw"}, headers=HOST)
-    client.post("/edit/main/compost", data={"content": "# Compost\n\nThe wormery.\n"}, headers=HOST)
+    client.post("/api/save/main/compost", data={"done": "1", "content": "# Compost\n\nThe wormery.\n"}, headers=HOST)
     assert meta("main/compost").endswith(" by bob")
     client.post("/logout", headers=HOST)
     assert re.fullmatch(r"main · edited \d{4}-\d\d-\d\d", meta("main/compost"))
@@ -379,7 +379,7 @@ def test_a_visitors_search_names_no_user_either(client, wiki, edit):
     refused = write_pond()["content"][0]["text"]       # the wiki's guide first
     assert not write_pond(guides=re.findall(r"main/wiki-guide:[0-9a-f]{8}", refused)[:1])["isError"]
     assert meta("main/pond").endswith(" by an assistant")
-    client.post("/edit/main/compost", data={"content": "# Compost\n\nThe wormery, turned.\n"}, headers=HOST)
+    client.post("/api/save/main/compost", data={"done": "1", "content": "# Compost\n\nThe wormery, turned.\n"}, headers=HOST)
     assert meta("main/compost").endswith(" by anonymous")
 
 

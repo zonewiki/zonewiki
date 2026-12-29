@@ -40,8 +40,8 @@ def ended(client, wiki):
     """The garden with a page, beds, in two versions, then closed by alice."""
     garden(client, wiki)
     for text in ("# Beds\n\ntomatoes\n", "# Beds\n\ntomatoes, beans\n"):
-        resp = client.post(f"/edit/{BEDS}", data={"content": text}, headers=HOST)
-        assert resp.status_code in (302, 303), body(resp)[:300]
+        resp = client.post(f"/api/save/{BEDS}", data={"done": "1", "content": text}, headers=HOST)
+        assert resp.status_code == 200, body(resp)[:300]
     end(client)
     assert until(lambda: "ended = yes" in space_file(wiki, "garden"))
     return git(wiki, "log", "-1", "--format=%H", space=GARDEN)
@@ -108,7 +108,7 @@ def test_a_page_deleted_before_is_restored_only_once_it_is_reopened(client, wiki
     works once it is reopened. Of a space without pages, as an
     older version left one it ended, Reopen says where they are."""
     garden(client, wiki)
-    assert client.post(f"/edit/{BEDS}", data={"content": "# Beds\n"}, headers=HOST).status_code in (302, 303)
+    assert client.post(f"/api/save/{BEDS}", data={"done": "1", "content": "# Beds\n"}, headers=HOST).status_code == 200
     assert client.post(f"/delete/{BEDS}", headers=HOST).status_code in (302, 303)
     gone = git(wiki, "log", "-1", "--format=%H", space=GARDEN)
     end(client)
@@ -132,8 +132,8 @@ def test_its_files_are_served_to_no_one_until_it_is_reopened(client, wiki):
     own that links it lists no file; Reopen serves it again."""
     ended(client, wiki)
     notes = layout.own("alice", "notes")
-    resp = client.post(f"/edit/{notes}", data={"content": f"# Notes\n\n[a]({layout.upload_url('garden', 'a.png')})\n"}, headers=HOST)
-    assert resp.status_code in (302, 303), body(resp)[:300]
+    resp = client.post(f"/api/save/{notes}", data={"done": "1", "content": f"# Notes\n\n[a]({layout.upload_url('garden', 'a.png')})\n"}, headers=HOST)
+    assert resp.status_code == 200, body(resp)[:300]
     (wiki / layout.uploads(layout.space("garden"), "a.png")).parent.mkdir(parents=True, exist_ok=True)
     (wiki / layout.uploads(layout.space("garden"), "a.png")).write_bytes(b"png")
 
@@ -182,7 +182,7 @@ def test_no_one_changes_its_member_list_or_title(client, wiki):
             resp = client.post(path, data=data, headers=HOST)
             told = who in ("alice", "dana")
             assert resp.status_code == (403 if told else 404) and (say.space_ended("The garden") in body(resp)) == told, (who, path)
-        assert client.post(f"/edit/{BEDS}", data={"content": "# X\n"}, headers=HOST).status_code == 404, who       # its page: not there, to all
+        assert client.post(f"/api/save/{BEDS}", data={"done": "1", "content": "# X\n"}, headers=HOST).status_code == 404, who       # its page: not there, to all
     assert space_file(wiki, "garden") == before and (wiki / f"{BEDS}.md").read_text() == "# Beds\n\ntomatoes, beans\n"
 
 
@@ -229,7 +229,7 @@ def test_its_owner_reopens_it_asked_first(client, wiki):
     assert "Reopened The garden: its members see it again." in page(client, resp.headers["Location"])
     assert until(lambda: ended_row(page(client)) == "" and 'action="/spaces/garden/members"' in page(client))
     sign_in(client, "bob")
-    assert client.post(f"/edit/{BEDS}", data={"content": "# Beds\n\npeas\n"}, headers=HOST).status_code in (302, 303)
+    assert client.post(f"/api/save/{BEDS}", data={"done": "1", "content": "# Beds\n\npeas\n"}, headers=HOST).status_code == 200
     assert (wiki / f"{BEDS}.md").read_text() == "# Beds\n\npeas\n"
 
 
@@ -291,8 +291,8 @@ def test_to_who_may_not_reopen_it_it_is_no_space(client, wiki):
     answered of the garden as of nothere, by every route and tool that reads
     or changes it or its past; making a space of its name is "taken"."""
     garden(client, wiki)
-    resp = client.post(f"/edit/{BEDS}", data={"content": "# Beds\n\ntomatoes\n"}, headers=HOST)
-    assert resp.status_code in (302, 303)
+    resp = client.post(f"/api/save/{BEDS}", data={"done": "1", "content": "# Beds\n\ntomatoes\n"}, headers=HOST)
+    assert resp.status_code == 200
     sha = git(wiki, "log", "-1", "--format=%H", "--", "beds.md", space=GARDEN)
     end(client)
     assert until(lambda: "ended = yes" in space_file(wiki, "garden"))
@@ -342,7 +342,7 @@ def test_its_lists_close_with_it_and_come_back_with_reopen(client, wiki):
     resp = client.post("/api/tasks", json={"title": "Rake the zebrawombat #leafy", "list": "garden/chores", "assignee": "bob"}, headers=HOST)
     assert resp.status_code == 201, body(resp)[:300]
     tid = resp.get_json()["id"]
-    assert client.post("/edit/main/plans", data={"content": "# Plans\n\n[[tasks: tag=leafy]]\n"}, headers=HOST).status_code in (302, 303)
+    assert client.post("/api/save/main/plans", data={"done": "1", "content": "# Plans\n\n[[tasks: tag=leafy]]\n"}, headers=HOST).status_code == 200
     folder = layout.tasks(layout.space("garden"))
     files = {p: p.read_bytes() for p in (wiki / folder).rglob("*") if p.is_file()}
 
@@ -490,7 +490,7 @@ def moved(client, slug, new):
 
 # Each a write that changes the garden while it is open, as who is in it.
 DOORS = {
-    "edit": lambda c, w, who: c.post(f"/edit/{BEDS}", data={"content": "# X\n"}, headers=HOST),
+    "edit": lambda c, w, who: c.post(f"/api/save/{BEDS}", data={"done": "1", "content": "# X\n"}, headers=HOST),
     "save": lambda c, w, who: c.post(f"/api/save/{BEDS}", data={"content": "# X\n"}, headers=HOST),
     "checkbox": lambda c, w, who: c.post(f"/api/toggle-checkbox/{BEDS}", data=tick_fields("- [ ] weed"), headers=HOST),
     "delete": lambda c, w, who: c.post(f"/delete/{BEDS}", headers=HOST),

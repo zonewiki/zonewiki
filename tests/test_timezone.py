@@ -51,7 +51,7 @@ class TestGit:
 
     def test_commits_and_history_are_in_the_wikis_time(self, monkeypatch, client, git_wiki_dir):
         monkeypatch.setattr(settings, "CONFIG_FILE", f"timezone = {EAST}\n")
-        resp = client.post("/edit/main/clock", data={"content": "# Clock\n\nTick.\n"}, headers=HOST)
+        resp = client.post("/api/save/main/clock", data={"done": "1", "content": "# Clock\n\nTick.\n"}, headers=HOST)
         assert resp.status_code in (200, 302, 303), resp.get_data(as_text=True)
         git = lambda *a: subprocess.run(["git", *a], cwd=git_wiki_dir / "main", capture_output=True, text=True,  # noqa: E731
                                         env=settings.GIT_ENV).stdout.strip()

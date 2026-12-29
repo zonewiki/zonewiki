@@ -24,12 +24,12 @@ func TestASaveWithoutContentIsRefusedMultipartAndPastTheLimit(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"main/plain": text})
 	wikitest.WithUsers(t, wk, "alice")
 	sv := web(wk)
-	save := underPagesLock(sv, sv.savePage)
+	save := underPagesLock(sv, sv.apiSave)
 	var body strings.Builder
 	mw := multipart.NewWriter(&body)
 	_ = mw.WriteField("merge", "1")
 	_ = mw.Close()
-	r := withUser(httptest.NewRequest("POST", "/edit/main/plain", strings.NewReader(body.String())), "alice")
+	r := withUser(httptest.NewRequest("POST", "/api/save/main/plain", strings.NewReader(body.String())), "alice")
 	r.Header.Set("Content-Type", mw.FormDataContentType())
 	r.SetPathValue("slug", "main/plain")
 	w := httptest.NewRecorder()
@@ -37,7 +37,7 @@ func TestASaveWithoutContentIsRefusedMultipartAndPastTheLimit(t *testing.T) {
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "nothing was saved") {
 		t.Errorf("multipart without content: %d %q", w.Code, w.Body.String())
 	}
-	r = withUser(httptest.NewRequest("POST", "/edit/main/plain", strings.NewReader(url.Values{"content": {"x"}}.Encode())), "alice")
+	r = withUser(httptest.NewRequest("POST", "/api/save/main/plain", strings.NewReader(url.Values{"content": {"x"}}.Encode())), "alice")
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.SetPathValue("slug", "main/plain")
 	w = httptest.NewRecorder()
@@ -54,29 +54,22 @@ func TestASaveWithoutContentIsRefusedMultipartAndPastTheLimit(t *testing.T) {
 func TestASaveWithoutContentIsRefusedAndAnEmptyOneEmpties(t *testing.T) {
 	t.Parallel()
 	const text = "# Plain\n\nKept words.\n"
-	for _, route := range []struct {
-		target string
-		save   func(*Server) http.HandlerFunc
-	}{
-		{"/edit/main/plain", func(sv *Server) http.HandlerFunc { return underPagesLock(sv, sv.savePage) }},
-		{"/api/save/main/plain", func(sv *Server) http.HandlerFunc { return underPagesLock(sv, sv.apiSave) }},
-	} {
-		wk := wikitest.New(t, map[string]string{"main/plain": text})
-		wikitest.WithUsers(t, wk, "alice")
-		sv := web(wk)
-		w := postForm(route.save(sv), "alice", route.target, "main/plain", url.Values{"merge": {"1"}})
-		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "nothing was saved") {
-			t.Errorf("%s without content: %d %q", route.target, w.Code, w.Body.String())
-		}
-		if got, err := wk.Pages.PageText(nil, "main/plain"); err != nil || got != text {
-			t.Errorf("%s without content: the page is %q (%v)", route.target, got, err)
-		}
-		w = postForm(route.save(sv), "alice", route.target, "main/plain", url.Values{"content": {""}})
-		if w.Code >= 400 {
-			t.Errorf("%s with empty content: %d %q", route.target, w.Code, w.Body.String())
-		}
-		if got, err := wk.Pages.PageText(nil, "main/plain"); err != nil || got != "" {
-			t.Errorf("%s with empty content: the page is %q (%v)", route.target, got, err)
-		}
+	wk := wikitest.New(t, map[string]string{"main/plain": text})
+	wikitest.WithUsers(t, wk, "alice")
+	sv := web(wk)
+	save := func(form url.Values) *httptest.ResponseRecorder {
+		return postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/plain", "main/plain", form)
+	}
+	if w := save(url.Values{"merge": {"1"}}); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "nothing was saved") {
+		t.Errorf("without content: %d %q", w.Code, w.Body.String())
+	}
+	if got, err := wk.Pages.PageText(nil, "main/plain"); err != nil || got != text {
+		t.Errorf("without content: the page is %q (%v)", got, err)
+	}
+	if w := save(url.Values{"content": {""}}); w.Code >= 400 {
+		t.Errorf("with empty content: %d %q", w.Code, w.Body.String())
+	}
+	if got, err := wk.Pages.PageText(nil, "main/plain"); err != nil || got != "" {
+		t.Errorf("with empty content: the page is %q (%v)", got, err)
 	}
 }

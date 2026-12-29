@@ -196,15 +196,15 @@ func TestCrossSiteDecides(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "")
 	h := web(wk).NewHandler()
 	form := url.Values{"text": {"x"}}
-	w := gatesDo(t, h, "POST", host, "/edit/gates", http.Header{"Origin": {"http://evil.example"}}, form)
+	w := gatesDo(t, h, "POST", host, "/api/save/gates", http.Header{"Origin": {"http://evil.example"}}, form)
 	if w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), "Cross-site request refused") {
 		t.Errorf("a cross-site write: %d %s", w.Code, w.Body)
 	}
-	w = gatesDo(t, h, "POST", host, "/edit/gates", http.Header{"Origin": {"null"}}, form)
+	w = gatesDo(t, h, "POST", host, "/api/save/gates", http.Header{"Origin": {"null"}}, form)
 	if w.Code != http.StatusForbidden {
 		t.Errorf("a write from Origin null: %d %s", w.Code, w.Body)
 	}
-	w = gatesDo(t, h, "POST", host, "/edit/gates", http.Header{"Origin": {"http://" + host}}, form)
+	w = gatesDo(t, h, "POST", host, "/api/save/gates", http.Header{"Origin": {"http://" + host}}, form)
 	if strings.Contains(w.Body.String(), "Cross-site") {
 		t.Errorf("a same-origin write refused: %d %s", w.Code, w.Body)
 	}

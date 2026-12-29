@@ -75,7 +75,7 @@ def history_labels(client, slug: str) -> list[str]:
 
 
 def save(client, slug: str, content: str):
-    return client.post(f"/edit/{slug}", data={"content": content}, headers=HOST)
+    return client.post(f"/api/save/{slug}", data={"done": "1", "content": content}, headers=HOST)
 
 
 # ===========================================================================

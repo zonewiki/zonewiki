@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/render"
-	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -39,38 +38,28 @@ func saveChangedWiki(t *testing.T) (*wiki.Wiki, string) {
 // A save whose page is edited by hand between its read and its write
 // (here: while another's draft is committed first, before a save that
 // names no hash) writes nothing and answers as for a page changed since
-// the editor loaded it: Done goes to the conflict, an auto-save and Keep
-// mine answer 409 file_changed (before B6.1b1 each wrote over the hand
+// the editor loaded it: an auto-save, Done and Keep mine answer 409
+// file_changed (before B6.1b1 each wrote over the hand
 // edit). A tick joins the draft (Pages.TickRead), so nothing is committed
 // between its read and its write; its write rests on the same stamp
 // (TestATickOverAHandEditMadeMeanwhileIsPageChanged).
 func TestASaveOverAHandEditMadeMeanwhileIsAConflict(t *testing.T) {
 	t.Parallel()
 	hand := "# P\n\n- [ ] one\n\nbob's line\n\nby hand\n"
-	for name, c := range map[string]struct {
-		target string
-		form   url.Values
-		h      func(sv *Server) func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request)
-		code   int
-		answer string
-	}{
-		"Done":      {"/edit/main/p", url.Values{"content": {"# P\n\nalice's\n"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) { return sv.savePage }, 302, "?conflict=1"},
-		"auto-save": {"/api/save/main/p", url.Values{"content": {"# P\n\nalice's\n"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) { return sv.apiSave }, 409, "file_changed"},
-		"Keep mine": {"/api/save/main/p", url.Values{"content": {"# P\n\nalice's\n"}, "overwrite": {"1"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) { return sv.apiSave }, 409, "file_changed"},
+	for name, form := range map[string]url.Values{
+		"Done":      {"content": {"# P\n\nalice's\n"}, "done": {"1"}},
+		"auto-save": {"content": {"# P\n\nalice's\n"}},
+		"Keep mine": {"content": {"# P\n\nalice's\n"}, "overwrite": {"1"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			wk, path := saveChangedWiki(t)
 			sv := web(wk)
-			w := postForm(underPagesLock(sv, c.h(sv)), "alice", c.target, "main/p", c.form)
-			said := w.Header().Get("Location")
-			if c.code == 409 {
-				var answer map[string]any
-				_ = json.Unmarshal(w.Body.Bytes(), &answer)
-				said, _ = answer["error"].(string)
-			}
-			if w.Code != c.code || !strings.HasSuffix(said, c.answer) {
-				t.Errorf("answered %d %q (%s), want %d %q", w.Code, said, w.Body, c.code, c.answer)
+			w := postForm(underPagesLock(sv, sv.apiSave), "alice", "/api/save/main/p", "main/p", form)
+			var answer map[string]any
+			_ = json.Unmarshal(w.Body.Bytes(), &answer)
+			if w.Code != http.StatusConflict || answer["error"] != "file_changed" {
+				t.Errorf("answered %d %s, want 409 file_changed", w.Code, w.Body)
 			}
 			if b := suiteStoreText(t, wk, path); b != hand {
 				t.Errorf("p holds %q; want the hand edit", b)

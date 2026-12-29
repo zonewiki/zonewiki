@@ -294,7 +294,7 @@ func stallPost(t *testing.T, addr, kind string, cookie *http.Cookie, length int)
 	}
 	t.Cleanup(func() { conn.Close() })
 	_ = conn.SetReadDeadline(time.Now().Add(20 * time.Second))
-	fmt.Fprintf(conn, "POST /edit/main/notes HTTP/1.1\r\nHost: localhost\r\nContent-Type: %s\r\nContent-Length: %d\r\n", kind, length)
+	fmt.Fprintf(conn, "POST /api/save/main/notes HTTP/1.1\r\nHost: localhost\r\nContent-Type: %s\r\nContent-Length: %d\r\n", kind, length)
 	if cookie != nil {
 		fmt.Fprintf(conn, "Cookie: %s=%s\r\n", cookie.Name, cookie.Value)
 	}

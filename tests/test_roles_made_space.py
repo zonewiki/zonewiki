@@ -81,8 +81,8 @@ def make_wiki(client, git_wiki_dir, monkeypatch, members, carol):
 
 R = HAND  # short for the paths below
 WRITES = [
-    ("POST", f"/edit/{R}/rules", {"data": {"content": "# Carol\n"}}),
-    ("POST", f"/edit/{R}/fresh", {"data": {"content": "# Carol\n"}}),
+    ("POST", f"/api/save/{R}/rules", {"data": {"done": "1", "content": "# Carol\n"}}),
+    ("POST", f"/api/save/{R}/fresh", {"data": {"done": "1", "content": "# Carol\n"}}),
     ("POST", f"/api/save/{R}/rules", {"data": {"content": "# Carol\n"}}),
     ("POST", "/new", {"data": {"slug": "fresh", "in": R}}),
     ("POST", "/relink", {"data": {"slug": "main/gone", "on": f"{R}/rules", "target": "main/folder/gone"}}),

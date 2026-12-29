@@ -67,7 +67,6 @@ _NO_NOTE = "the branch's file is torn, and no line of a saved note can be read"
 _NOT_THE_SAVES = ("the branch wasn't written by the last save", "the branch was written after the last save, which made no commit")
 NOTHING_CHANGED = ("Nothing was changed: what this would change couldn't all be read or saved first. "      # MsgNothingChanged in go/internal/wiki/messages.go
                    "Try again, or ask whoever runs this wiki to look at Zonewiki's log.")
-_ASKS = {"save": "/edit/", "move page": "/rename/"}     # the operations met so refused: where each asks
 NOTE = "zonewiki-saved"
 NOTES = (NOTE + ".old", NOTE)       # the older lines first
 
@@ -409,23 +408,32 @@ def _ran(ledger: Ledger, i: int, at: int) -> bool:
     return ledger.sent[i] <= at and (ledger.answered[i] is None or at < ledger.answered[i])
 
 
+def _asked(mark: dict, path: str) -> bool:
+    """Whether path is where mark's operation asks, one of the two met refused
+    so: a save of its page, a page's move."""
+    if mark["name"] == "save":
+        return any(thing[0] == "page" and path == f"/api/save/{thing[1].removesuffix('.md')}" for thing in mark.get("meant") or [])
+    return mark["name"] == "move page" and path.startswith("/rename/")
+
+
 def git_held(mark: dict, group: list[dict], top: str, outs: list[HeldOut]) -> HeldOut | None:
     """The refusal in outs (trace.held_out) that was mark's, one of group's
     several writers. It was answered 500 in these words alone and changed
     nothing, as far as what lies there shows; the server's log said while it
     ran that this kind of request met a space's index lock, one a person's git
     had made and held for longer than a save waits; and that git's commit in the
-    space, which it made, ran then."""
+    space, which it made, ran then. An auto-save asks at the same address: as many
+    of the log's words as auto-saves of the page were refused so are theirs."""
     if mark.get("wrong", "").rstrip("\n") != f"{mark['name']} by {mark.get('user')} was answered 500: {NOTHING_CHANGED}" or mark["ended"] is None:
         return None
     if not mark.get("refused") or mark["did"] or any(" leaves what is there: " in its.get("wrong", "") for its in group):
         return None
-    for out in outs:
-        if (out.held > LOCK_BOUND and mark["name"] in _ASKS and out.path.startswith(_ASKS[mark["name"]]) and mark["begun"] <= out.met and out.at < mark["ended"]
-                and any(its["how"] == PERSONS and its.get("sha") and its["begun"] <= out.met and (its["ended"] is None or out.met < its["ended"])
-                        and out.lock == f"{top}/{its['space']}/.git/index.lock" for its in group)):
-            return out
-    return None
+    told = [out for out in outs
+            if out.held > LOCK_BOUND and _asked(mark, out.path) and mark["begun"] <= out.met and out.at < mark["ended"]
+            and any(its["how"] == PERSONS and its.get("sha") and its["begun"] <= out.met and (its["ended"] is None or out.met < its["ended"])
+                    and out.lock == f"{top}/{its['space']}/.git/index.lock" for its in group)]
+    drafts = sum(its["name"] == "autosave" and NOTHING_CHANGED in its.get("wrong", "") and any(_asked({**its, "name": "save"}, out.path) for out in told) for its in group)
+    return told[0] if len(told) > drafts else None
 
 
 def due_sync(kept: Kept, ledger: Ledger, space: str = "main") -> bool:

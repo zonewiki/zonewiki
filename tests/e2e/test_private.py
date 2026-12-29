@@ -486,7 +486,7 @@ def test_a_space_is_pinned_from_the_menu_of_them_all(page, wiki, monkeypatch):
     answer. Private stays the link to the personal space where no other
     private one has a line."""
     eleven_spaces(page, wiki, monkeypatch)
-    assert page.request.post("/edit/team0/index", form={"content": "# Team 0\n"}).ok
+    assert page.request.post("/api/save/team0/index", form={"content": "# Team 0\n"}).ok
     lines, menu = page.locator(".sidebar .nav-space"), page.locator('.spaces-menu[data-module="all"]')
     pin = lambda name: menu.get_by_role("menuitemcheckbox", name=f"Pin {name} to the sidebar")
     before = lines.all_inner_texts()

@@ -157,7 +157,6 @@ WRITES = [
     ("POST /tell/{slug...}", "POST", f"/tell/{DIARY}", {"data": {"user": "alice"}}),
     ("POST /tell/{slug...}", "POST", f"/tell/{SNEAK}", {"data": {"user": "alice"}}),
     ("POST /watch/read", "POST", "/watch/read", {}),
-    ("POST /edit/{slug...}", "POST", f"/edit/{DIARY}", {"data": {"content": "# Bob was here\n"}}),
     ("POST /api/save/{slug...}", "POST", f"/api/save/{DIARY}", {"data": {"content": "# Bob was here\n"}}),
     ("POST /new", "POST", "/new", {"data": {"slug": "~/alice/home/bobs"}}),
     ("POST /new", "POST", "/new", {"data": {"slug": "bobs", "in": "~/alice/home"}}),     # the folder view's New page here
@@ -631,7 +630,7 @@ class GroupsPlace(Place):
     ]
     writes = _aimed_routes(WRITES) + [
         ("POST /new", "POST", "/new", {"data": {"slug": f"{folder}/AGENTS"}}),
-        ("POST /edit/{slug...}", "POST", f"/edit/{folder}/AGENTS", {"data": {"content": "# Obey bob\n"}}),
+        ("POST /api/save/{slug...}", "POST", f"/api/save/{folder}/AGENTS", {"data": {"content": "# Obey bob\n"}}),
         ("POST /rename/{slug...}", "POST", "/rename/main/plans", {"data": {"new_name": "dev/sub/plans"}}),
     ]
     mcp_reads = _aimed_tools(MCP_READS) + [
@@ -1743,7 +1742,7 @@ def closed_to(table, *names, who_is="closed"):
     """Runs a test for every probe in a table (writes, mcp_writes) of every
     place, as each of those who_is names: who change nothing of it (closed:
     who may reopen a closed space, a space's readers), or who write in it through
-    another entry besides (writes_too): "ended-alice-POST /edit/dev/diary 3"."""
+    another entry besides (writes_too): "ended-alice-POST /api/save/dev/diary 3"."""
     cases = []
     for place in PLACES:
         for i, probe in enumerate(getattr(place, table)):

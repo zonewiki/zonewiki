@@ -391,9 +391,9 @@ def test_each_kind_of_wrong_before_any_cut_is_a_key_of_its_own():
               "save was refused (403), though nobody was beside it: no": "refused 403",
               "no order of save by tester (answered), save by bob (answered) leaves what is there: page main/p.md held 'a' and holds 'b'": "no order of several writers",
               "the kill left the move wrong: [('page in neither space', 'main/a.md and dev/a.md')]": "a killed move: page in neither space",
-              "save was answered 302, and page main/p.md held 'a' and holds 'b', not 'c'": "left something else",
-              "save was answered 302, and page main/q.md held 'a' and holds 'b', which it had no part in": "changed what it had no part in",
-              "save was answered 302, and page main/p.md doesn't hold 'c'": "answered, not done",
+              "save was answered 200, and page main/p.md held 'a' and holds 'b', not 'c'": "left something else",
+              "save was answered 200, and page main/q.md held 'a' and holds 'b', which it had no part in": "changed what it had no part in",
+              "save was answered 200, and page main/p.md doesn't hold 'c'": "answered, not done",
               "the server exited with -11 when stopped": "exited with -11", "after save: git status in main ended with 128: x": "git can't read what it left",
               "the server didn't start": "no start", "something new": "else",
               "save by bob was answered 500: x; save by carol was refused (403), though nobody else": "answered 500 and refused 403"}
@@ -901,10 +901,10 @@ def refused_beside(name="save", **more):
     group = lambda at: {"group": {"at": at, "size": 2}, "run": 1}
     return [{"name": "commit by hand", "how": PERSONS, "user": "hand", "begun": 12, "ended": 30, "did": [], "sha": SHA, "space": "main", **group(0)},
             {"name": name, "how": VERSION, "user": "bob", "begun": 10, "ended": 25, "did": [], "status": 500, "refused": True,
-             "wrong": f"{name} by bob was answered 500: {limits.NOTHING_CHANGED}\n", **group(1), **more}]
+             "meant": [["page", "main/p6.md", "x"]], "wrong": f"{name} by bob was answered 500: {limits.NOTHING_CHANGED}\n", **group(1), **more}]
 
 
-HELD = HeldOut(22, "/edit/main/p6", "/w/main/.git/index.lock", 20, 1.2)
+HELD = HeldOut(22, "/api/save/main/p6", "/w/main/.git/index.lock", 20, 1.2)
 
 
 def test_design_persons_git_held():
@@ -920,9 +920,18 @@ def test_design_persons_git_held():
     assert not met(refused=False) and not met(did=[["page", P, "x"]]) and not met(ended=None)
     assert not met(persons={"wrong": "no order of a, b leaves what is there: page main/p.md held x and holds y"})
     assert not met(outs=()) and not met(outs=[replace(HELD, path="/rename/main/p6")]) and not met(name="delete")        # another request's
+    assert not met(outs=[replace(HELD, path="/api/save/main/p61")]) and not met(meant=[])
     assert not met(begun=21) and not met(ended=22)                                                                      # before it, or after its answer
     assert not met(persons={"how": SAFE}) and not met(persons={"sha": None}) and not met(persons={"space": "dev"})
     assert not met(persons={"begun": 21}) and not met(persons={"ended": 20})
+
+
+def test_an_auto_saves_refusal_is_not_taken_for_a_saves():
+    hand, save = refused_beside()
+    draft = {**save, "name": "autosave", "how": DRAFT, "user": "alice", "wrong": save["wrong"].replace("save by bob", "autosave by alice")}
+    held = lambda its, outs: limits.git_held(save, [hand, save, its], "/w", outs) is not None
+    assert not held(draft, [HELD]) and held(draft, [HELD, replace(HELD, met=21)])
+    assert held({**draft, "wrong": ""}, [HELD]) and held({**draft, "meant": [["page", "main/p7.md", "x"]]}, [HELD])     # answered well; another page's
 
 
 def test_a_refusal_beside_a_persons_git_is_counted_once_for_each_word_of_the_trace(tmp_path, monkeypatch):
@@ -1934,7 +1943,7 @@ def test_refusals_are_told_from_answers():
 
     assert Counter(refused(a) for a in (Answer(302, "/page/main/p"), Answer(200, said={"url": "x"}), Answer(200, said=[1]),
                                         Answer(200, said={"result": {"isError": False}}))) == {False: 4}
-    assert Counter(refused(a) for a in (Answer(302, "/edit/main/p?conflict=1"), Answer(404), Answer(200, said={"error": "no"}),
+    assert Counter(refused(a) for a in (Answer(409, said={"error": "file_changed"}), Answer(404), Answer(200, said={"error": "no"}),
                                         Answer(200, said={"result": {"isError": True}}))) == {True: 4}
 
 
