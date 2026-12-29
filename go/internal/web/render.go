@@ -534,17 +534,17 @@ func (sv *Server) sectionTaskChips(rq *shared.Req, tasks []wiki.TaskLink) map[st
 	if len(order) == 0 {
 		return chips
 	}
-	lists := sv.wk.Tasks.TaskListsFor(rq)
+	lists, names := sv.wk.Tasks.TaskListsFor(rq), sv.wk.Tasks.TaskNames(rq.Who())
 	for _, anchor := range order {
 		ts := byAnchor[anchor]
 		var items strings.Builder
 		for _, t := range ts {
-			here := ""
+			task, here := tasksyntax.TaskLinkObj(t), ""
 			if sv.opensTaskHere(rq, t) {
-				here = ` data-task="` + html.EscapeString(t.ID) + `"`
+				here = ` data-task="` + html.EscapeString(names.Of(task)) + `"`
 			}
 			fmt.Fprintf(&items, `<li><a href="%s"%s>%s</a>%s</li>`,
-				html.EscapeString(tasksyntax.TaskHref(t.ID, "open", tasksyntax.TaskListRef(tasksyntax.TaskLinkObj(t), lists), "")), here,
+				html.EscapeString(sv.wk.Tasks.TaskLinkNamed(names, task, tasksyntax.TaskListRef(task, lists))), here,
 				html.EscapeString(mdtext.PlainTaskTitle(t.Title)), commentsNote(t.Comments))
 		}
 		s := ""

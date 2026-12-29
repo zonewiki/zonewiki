@@ -5,9 +5,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/render"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
@@ -22,7 +25,7 @@ func taskCopies(t *testing.T) *wiki.Wiki {
 	wk := gardenWiki(t)
 	storetest.GitOn(t, wk.Store, "garden")
 	for _, o := range taskCopyOwners {
-		suiteByHand(t, wk, wk.Access.TaskFiles.OpenPath(o), `[{"id":"`+taskCopyID+`","title":"T","created_by":"alice","created_at":"2026-01-01T00:00:00Z",
+		suiteByHand(t, wk, wk.Access.TaskFiles.OpenPath(o), `[{"id":"`+taskCopyID+`","title":"T","created_by":"alice","created_at":"2026-01-01T00:00:00Z","description":"- [ ] one\n",
 			"comments":[{"id":"c1","at":"2026-01-01T10:00","by":"alice","text":"Hi"}]}]`)
 	}
 	return wk
@@ -68,6 +71,7 @@ func TestEachTaskRouteTakesTheCopyNamed(t *testing.T) {
 		"edit comment":   {"PUT", "/ID/comments/c1", `{"text":"More"}`},
 		"delete comment": {"DELETE", "/ID/comments/c1", ""},
 		"delete":         {"DELETE", "/ID", ""},
+		"toggle check":   {"POST", "/ID/toggle-check", `{"key":"` + render.TaskLineKeys("- [ ] one\n", false, t.Logf)[0] + `","on":true}`},
 		"batch delete":   {"POST", "/batch-delete", `{"ids":["ID"]}`},
 		"batch complete": {"POST", "/batch-complete", `{"ids":["ID"]}`},
 		"batch tag":      {"POST", "/batch-tag", `{"ids":["ID"],"add":["new"]}`},
@@ -107,11 +111,13 @@ func TestEachTaskRouteTakesTheCopyNamed(t *testing.T) {
 	}
 }
 
-// The lists give both copies by their names, also when one is closed, and the
-// reads by a name give that copy.
+// The lists give both copies by their names, My tasks' order too, also when one
+// is closed, and the reads by a name give that copy. A delete by the bare id is
+// refused with both names.
 func TestTheTaskListsNameTheCopies(t *testing.T) {
 	t.Parallel()
 	wk := taskCopies(t)
+	order := ""
 	ids := func(target string) string {
 		t.Helper()
 		w := taskCopyAsk(wk, "GET", target, "")
@@ -122,6 +128,7 @@ func TestTheTaskListsNameTheCopies(t *testing.T) {
 		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
 			t.Fatalf("%s: %d %s", target, w.Code, w.Body)
 		}
+		order = strings.Join(got.Order, " ")
 		said := map[string]bool{}
 		for _, x := range got.Tasks {
 			said[x.ID] = true
@@ -140,6 +147,14 @@ func TestTheTaskListsNameTheCopies(t *testing.T) {
 	if got := ids("/api/tasks?with=order"); got != "garden ~/alice/home " {
 		t.Errorf("open: %q", got)
 	}
+	if order != taskCopyID+"@~/alice/home" && order != taskCopyID+"@garden "+taskCopyID+"@~/alice/home" && order != taskCopyID+"@~/alice/home "+taskCopyID+"@garden" {
+		t.Errorf("the order of My tasks: %q", order)
+	}
+	for _, w := range []*httptest.ResponseRecorder{taskCopyAsk(wk, "DELETE", "/api/tasks/"+taskCopyID, ""), taskCopyAsk(wk, "POST", "/api/tasks/batch-delete", `{"ids":["`+taskCopyID+`"]}`)} {
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), taskCopyID+"@garden") || !strings.Contains(w.Body.String(), taskCopyID+"@~/alice/home") {
+			t.Errorf("a delete by the bare id: %d %s", w.Code, w.Body)
+		}
+	}
 	if w := taskCopyAsk(wk, "PUT", "/api/tasks/"+url.PathEscape(taskCopyID+"@~/alice/home"), `{"completed":true}`); w.Code != http.StatusOK {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
@@ -149,10 +164,78 @@ func TestTheTaskListsNameTheCopies(t *testing.T) {
 	if got := ids("/api/tasks/closed?limit=1&task=" + url.QueryEscape(taskCopyID+"@~/alice/home")); got != "~/alice/home " {
 		t.Errorf("closed: %q", got)
 	}
+	if w := taskCopyAsk(wk, "PUT", "/api/tasks/"+taskCopyID+"@garden", `{"completed":true}`); w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	for _, space := range []string{"garden", "~/alice/home"} {
+		if got := ids("/api/tasks/closed?limit=1&task=" + url.QueryEscape(taskCopyID+"@"+space)); !strings.Contains(got, space) {
+			t.Errorf("%s's, both closed: %q", space, got)
+		}
+	}
 	if w := taskCopyAsk(wk, "GET", "/api/tasks/"+url.PathEscape(taskCopyID+"@~/alice/home")+"/card", ""); w.Code != http.StatusOK {
 		t.Errorf("the card: %d %s", w.Code, w.Body)
 	}
 	if w := taskCopyAsk(wk, "GET", "/api/tasks/"+taskCopyID+"@nowhere/card", ""); w.Code != http.StatusNotFound {
 		t.Errorf("no card: %d %s", w.Code, w.Body)
+	}
+}
+
+// While a file of a space of alice's can't be read, her tasks in the others are
+// listed, made, changed and deleted as ever, each called by its space too, as
+// that file may have another of its id; a copy named in that space isn't gone.
+func TestTheTasksGoOnBesideAnUnreadArchive(t *testing.T) {
+	t.Parallel()
+	wk := gardenWiki(t)
+	storetest.GitOn(t, wk.Store, "garden")
+	task := func(id string) string {
+		return `{"id":"` + id + `","title":"T","created_by":"alice","created_at":"2026-01-01T00:00:00Z"}`
+	}
+	const second = "0a1b2c3d-0000-4000-8000-0000000000f2"
+	suiteByHand(t, wk, wk.Access.TaskFiles.OpenPath(taskCopyOwners["~/alice/home"]), "["+task(taskCopyID)+","+task(second)+"]")
+	suiteByHand(t, wk, filepath.Join(filepath.Dir(wk.Access.TaskFiles.OpenPath(taskCopyOwners["garden"])), "closed-2020-01.json"), "not json")
+	for _, c := range []struct {
+		method, path, body string
+		code               int
+		says               string
+	}{
+		{"GET", "?with=order", "", http.StatusOK, `"id":"` + taskCopyID + `@~/alice/home"`},
+		{"GET", "?with=order", "", http.StatusOK, `"order":["`},
+		{"GET", "/closed?limit=5", "", http.StatusOK, `"total":0`},
+		{"PUT", "/" + taskCopyID, `{"title":"New"}`, http.StatusOK, `"id":"` + taskCopyID + `@~/alice/home"`},
+		{"PUT", "/" + url.PathEscape(taskCopyID+"@~/alice/home"), `{"title":"Newer"}`, http.StatusOK, `"title":"Newer"`},
+		{"PUT", "/" + taskCopyID + "@garden", `{"title":"New"}`, http.StatusServiceUnavailable, ""},
+		{"POST", "", `{"title":"Made"}`, http.StatusCreated, `@~/alice/home"`},
+		{"DELETE", "/" + taskCopyID, "", http.StatusNoContent, ""},
+		{"DELETE", "/" + url.PathEscape(second+"@~/alice/home"), "", http.StatusNoContent, ""},
+	} {
+		if w := taskCopyAsk(wk, c.method, "/api/tasks"+c.path, c.body); w.Code != c.code || !strings.Contains(w.Body.String(), c.says) {
+			t.Errorf("%s %s: %d %s", c.method, c.path, w.Code, w.Body)
+		}
+	}
+	if left := taskCopyText(t, wk, "~/alice/home"); strings.Contains(left, `"T"`) || !strings.Contains(left, "Made") {
+		t.Errorf("left: %s", left)
+	}
+}
+
+// A page's linked tasks, at its end and at a heading, name the copy they show,
+// where they lead and which dialog they open.
+func TestAPagesLinkedTasksNameTheCopy(t *testing.T) {
+	t.Parallel()
+	wk := taskCopies(t)
+	rq := &shared.Req{User: access.AsUser("alice")}
+	var tasks []wiki.TaskLink
+	for _, space := range []string{"garden", "~/alice/home"} {
+		tasks = append(tasks, wiki.TaskLink{ID: taskCopyID, Title: "T", Owner: taskCopyOwners[space], Section: "A", Anchor: "a"})
+	}
+	links := web(wk).linkSections(rq, nil, tasks)[0].Links
+	chip := web(wk).sectionTaskChips(rq, tasks)["a"]
+	for i, space := range []string{"garden", "~/alice/home"} {
+		name := taskCopyID + "@" + space
+		if l := links[i]; l.Task != name || !strings.Contains(l.Href, "task="+url.QueryEscape(name)+"&") {
+			t.Errorf("%s at the end: %+v", space, l)
+		}
+		if !strings.Contains(chip, `data-task="`+name+`"`) || !strings.Contains(chip, "task="+url.QueryEscape(name)+"&amp;") {
+			t.Errorf("%s at the heading: %s", space, chip)
+		}
 	}
 }

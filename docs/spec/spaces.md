@@ -457,7 +457,7 @@ What an admin does:
 | a part that waits, as a file can't be read (the new copy, or the new space's file) or the new space's file or user is gone | make it readable or put it back, and restart; or remove the record's folder: the old copy stays. Until then no page moves out of the old space, and a write of moved tasks' old file may be refused (`docs/spec/tasks.md`) |
 
 A copied task has the id of the one at the old place, and the two are two tasks: one changed, closed or deleted leaves the other as it is.
-Who sees both sees each with its space in its id (`<id>@<space>`, Two tasks of one id in `docs/spec/tasks.md`), and so says which is meant; by the id alone it is the first.
+Who sees both sees each with its space in its id (`<id>@<space>`, Two tasks of one id in `docs/spec/tasks.md`), and so says which is meant; by the id alone it is the first, but a delete is refused.
 To be rid of one copy, take its files away on the host (the list's folder in `_tasks/lists/`, and only its entry out of `lists.json`, which holds the space's other lists).
 Whether the first commit was made is looked for in the repository's commits since the move began, others' after it or not; where its history no longer has the version before it, nothing is put again (`placedVersions`).
 Where git fails on that version, as a power cut took a commit before it, the history itself is walked (`inLine` in `go/internal/gitstore/historylog.go`): one that is whole and doesn't list it no longer has it; one that can't be walked either tells nothing, and the change waits for the next start.

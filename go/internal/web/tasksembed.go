@@ -939,12 +939,7 @@ func (sv *Server) tasksInitial(rq *shared.Req, scopes ...string) string {
 	if len(tasks) > lazyTextsFrom {
 		return taskData(block)
 	}
-	// Nor where what they are called can't be told (TaskNames): the list's own
-	// request says so.
-	names, err := sv.wk.Tasks.TaskNames(rq.Who())
-	if err != nil {
-		return taskData(block)
-	}
+	names := sv.wk.Tasks.TaskNames(rq.Who())
 	block["word"], block["order"] = word, sv.wk.Tasks.MineOrderNamed(rq.Who(), names)
 	block["tasks"] = namedTasks(names, sv.wk.Tasks.APITasks(newsReader(rq.Who(), rq != nil && rq.Sharing), tasks))
 	notes := taskTexts(tasks, false)

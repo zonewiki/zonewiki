@@ -214,11 +214,7 @@ func (tl *Tools) uploadTaskRef(user asker.Asker, page string) (id string, isTask
 	if err != nil {
 		return "", false, err
 	}
-	names, err := tl.wk.Tasks.TaskNames(user)
-	if err != nil {
-		return "", false, err
-	}
-	if names.Of(t) != t.ID && strings.ContainsAny(ref, "@%") {
+	if len(tl.wk.Tasks.TaskNames(user).Copies(t.ID)) > 1 && strings.ContainsAny(ref, "@%") {
 		return "", false, ToolErr("Another task has the same id in another space, and the file might go to that one: nothing was uploaded. Delete one of the two first")
 	}
 	return t.ID, true, nil

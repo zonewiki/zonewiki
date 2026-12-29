@@ -130,6 +130,20 @@ func TestAChangeByIdInAPlaceLeftOutIsntDone(t *testing.T) {
 					t.Errorf("%s: %v, want ErrCorrupt", how, err)
 				}
 			}
+			// A copy in a space that isn't hers is answered alike, whether
+			// that space has the task or not.
+			for _, has := range []bool{false, true} {
+				if has {
+					storeTasksByHand(t, cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob")), &access.Task{ID: untoldInJournal, Title: "Bob's", CreatedAt: "2026-01-01T10:00:00", CreatedBy: "bob"})
+				}
+				for how, write := range changes {
+					for _, space := range []string{"nowhere", "~/bob/home"} {
+						if err := write(cn, untoldInJournal+"@"+space); !errors.Is(err, taskfiles.ErrCorrupt) {
+							t.Errorf("%s of the copy in %s, bob has one: %v: %v, want ErrCorrupt", how, space, has, err)
+						}
+					}
+				}
+			}
 			if untoldPlacesText(t, cn) != before {
 				t.Error("a refused change wrote a task file")
 			}

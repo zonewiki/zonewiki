@@ -93,6 +93,11 @@ const (
 	msgTaskCommentNotYours message = "Only its author changes a comment, and only they or its space's owners remove it"
 )
 
+// Deleting by an id that is there twice (whichTask).
+const (
+	msgTaskDeleteWhich message = "There is more than one task of this id, each in a space of its own: %s. Nothing was deleted. Reload the page, or name the one to delete."
+)
+
 // Importing tasks (notExport, importAsked, the import's list).
 const (
 	msgTaskNotExport     message = "Not a file of tasks exported from Zonewiki"

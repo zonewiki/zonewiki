@@ -412,26 +412,31 @@ func notAmong(refs []taskmodel.TaskRef, tasks []*Task) []taskmodel.TaskRef {
 // has it, or the ids can't all be told. The two are one answer, so it doesn't
 // say which. nil where no task has it, which is gone for certain, and where
 // one of r's own owners has it (closed, for a read of the open ones): that is
-// no place left out. A reference to a copy in one of r's own places is gone
-// for certain too; one to any other is asked by its id alone, so the answer
-// doesn't tell a space that is there from one that isn't.
+// no place left out. A reference to a copy goes by r's own places alone: in
+// one of those it is gone for certain, in any other it is ErrCorrupt, whether
+// a task has it or not, as the answer would tell a copy the user doesn't see.
 func (s *Store) hiddenElsewhere(r *writeRead, refs []taskmodel.TaskRef, found []*Task) error {
 	if !r.untold {
 		return nil
 	}
-	missing := slices.DeleteFunc(notAmong(refs, found), func(ref taskmodel.TaskRef) bool {
-		return ref.Copy && slices.Contains(r.owners, ref.Owner)
-	})
-	if len(missing) == 0 {
+	var ids []string
+	for _, ref := range notAmong(refs, found) {
+		if ref.Copy && !slices.Contains(r.owners, ref.Owner) {
+			return ErrCorrupt
+		} else if !ref.Copy {
+			ids = append(ids, ref.ID)
+		}
+	}
+	if len(ids) == 0 {
 		return nil
 	}
 	tasks, err := s.everyIDsTasks()
-	for _, ref := range missing {
+	for _, id := range ids {
 		own, other := false, false
 		for _, t := range tasks {
-			if strings.EqualFold(t.ID, ref.ID) {
+			if strings.EqualFold(t.ID, id) {
 				theirs := slices.Contains(r.owners, t.Owner)
-				own, other = own || theirs && !ref.Copy, other || !theirs
+				own, other = own || theirs, other || !theirs
 			}
 		}
 		if !own && (other || err != nil) {

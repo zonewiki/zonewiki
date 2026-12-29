@@ -612,7 +612,7 @@ func pageLinks(pages []wiki.PageRef) []pageLink {
 
 // pageLink: a link in a page's link sections: to a page, or (Linked tasks)
 // to a task, with the section of the page it links to (Section as written,
-// Anchor its heading's id), how many comments it has, and its id where the
+// Anchor its heading's id), how many comments it has, and its name (tasks.TaskNames) where the
 // reader opens its dialog on the page (Task: js/discuss.js; "" for who
 // changes no task, whose link leads to the tasks).
 type pageLink struct {
@@ -636,13 +636,14 @@ func (sv *Server) linkSections(rq *shared.Req, backlinks []wiki.PageRef, tasks [
 		sections = append(sections, linkSection{ID: "backlinks", Heading: "Backlinks", Links: pageLinks(backlinks)})
 	}
 	if len(tasks) > 0 {
-		lists := sv.wk.Tasks.TaskListsFor(rq)
+		lists, names := sv.wk.Tasks.TaskListsFor(rq), sv.wk.Tasks.TaskNames(rq.Who())
 		var links []pageLink
 		for _, t := range tasks {
-			l := pageLink{Href: tasksyntax.TaskHref(t.ID, "open", tasksyntax.TaskListRef(tasksyntax.TaskLinkObj(t), lists), ""),
+			task := tasksyntax.TaskLinkObj(t)
+			l := pageLink{Href: sv.wk.Tasks.TaskLinkNamed(names, task, tasksyntax.TaskListRef(task, lists)),
 				Title: mdtext.PlainTaskTitle(t.Title), Section: t.Section, Anchor: t.Anchor, Comments: t.Comments}
 			if sv.opensTaskHere(rq, t) {
-				l.Task = t.ID
+				l.Task = names.Of(task)
 			}
 			links = append(links, l)
 		}

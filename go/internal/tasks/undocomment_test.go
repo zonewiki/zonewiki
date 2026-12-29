@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -21,7 +22,7 @@ func deletedComment(t *testing.T, cn *Tasks, who access.Asker, id, cid string) j
 	if _, err := cn.DeleteComment(who, id, cid, nil, undos); err != nil {
 		t.Fatal(err)
 	}
-	return undoFieldsOf(t, undos, id, "")
+	return undoFieldsOf(t, undos, place.ParseTaskRef(id).ID, "")
 }
 
 // undeleteComment deletes the comment cid of the task id and undoes that.
@@ -111,6 +112,26 @@ func TestTheUndoOfACommentsDeleteSentAgain(t *testing.T) {
 	}
 	if now := commentsHeld(t, cn, sameIDWritten); now != "c1 alice: Hers|c2 bob: His, more|c3 : No one's" {
 		t.Error(now)
+	}
+}
+
+// A comment deleted from each of two owners' tasks of one id comes back to
+// each: the second delete doesn't forget the first.
+func TestACommentDeletedFromBothCopiesComesBack(t *testing.T) {
+	alice, main, inbox := access.AsUser("alice"), taskmodel.SharedOwner(), taskmodel.UserOwner("alice")
+	comment := func(text string) string { // changed in one since the copy was made
+		return `,"comments":[{"id":"c1","at":"2026-01-02T10:00","by":"alice","text":"` + text + `"}]`
+	}
+	cn := sameIDWiki(t, []sameIDPut{{main, "tasks", sameIDWritten, comment("Hers")}, {inbox, "tasks", sameIDWritten, comment("Hers, more")}})
+	undos := map[string]jsonobj.Obj{}
+	for _, o := range []access.Owner{main, inbox} {
+		name := place.TaskRefText(sameIDWritten, o)
+		undos[name] = deletedComment(t, cn, alice, name, "c1")
+	}
+	for name, undo := range undos {
+		if back, err := cn.UpdateTask(alice, name, undo, ""); err != nil || len(back.Comments) != 1 {
+			t.Errorf("%s: %v, %+v", name, err, back)
+		}
 	}
 }
 

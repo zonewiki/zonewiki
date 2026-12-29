@@ -85,6 +85,14 @@ func TestToReopenTakesTheClosingItNames(t *testing.T) {
 	if moving, _ = ToReopen([]*taskmodel.Task{twin, mine}, ids, jsonobj.Obj{}, "alice", all); len(moving) != 1 || moving[0] != twin {
 		t.Errorf("no closing named: reopened %v", moving)
 	}
+	// Both copies named, each with its own closing.
+	twin.Owner, mine.Owner = taskmodel.SpaceOwner("dev"), taskmodel.SharedOwner()
+	copies := RefSet([]string{"t@dev", "t@main"})
+	data = tlObj(t, `{"takes_back": {"t@main": {"closed_at": "2026-01-05T10:00:07", "at": "2026-01-05T10:00", "event": "done", "by": "alice", "times": 1},
+		"t@dev": {"closed_at": "2024-01-01T08:00:00", "at": "2024-01-01T08:00", "event": "done", "by": "alice", "times": 1}}}`)
+	if moving, left = ToReopen([]*taskmodel.Task{twin, mine}, copies, data, "alice", all); len(moving) != 1 || moving[0] != mine || len(left) != 1 || left[0] != twin {
+		t.Errorf("both named: reopened %v, left %v", moving, left)
+	}
 	if moving, left = ToReopen([]*taskmodel.Task{mine}, ids, tlObj(t, `{"takes_back": null}`), "alice", all); len(moving) != 0 || len(left) != 1 {
 		t.Errorf("no closings in it: reopened %v, left %v", moving, left)
 	}

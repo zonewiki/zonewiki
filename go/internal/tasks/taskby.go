@@ -45,25 +45,27 @@ func (tk *Tasks) MayChangeComment(user access.Asker, t *access.Task, c Comment, 
 // errNotYourComment: what a change to someone else's comment answers (403).
 var errNotYourComment = refusal.RefuseAs(refusal.RefusedReadOnly, msgTaskCommentNotYours)
 
-// deletedKey: user took the comment c, whole and in its place, off the task id.
-// It begins with deletedKeys(id, c.ID).
-func deletedKey(user access.Asker, id string, c tasklogic.DeletedComment) string {
-	return deletedKeys(id, c.ID) + quotedKey(user.Name, c.At, c.By, c.After, c.Text)
+// deletedKey: user took the comment c, whole and in its place, off the task t.
+// It begins with deletedKeys(t, c.ID).
+func deletedKey(user access.Asker, t *access.Task, c tasklogic.DeletedComment) string {
+	return deletedKeys(t, c.ID) + quotedKey(user.Name, c.At, c.By, c.After, c.Text)
 }
 
-// deletedKeys: how the key of every delete of the comment cid of the task id
-// begins.
-func deletedKeys(id, cid string) string { return quotedKey("d", id, cid) }
+// deletedKeys: how the key of every delete of the comment cid of the task t
+// begins; another owner's task of its id has its own.
+func deletedKeys(t *access.Task, cid string) string {
+	return quotedKey("d", t.ID, cid, t.Owner.String())
+}
 
-// rememberDeleted: user is about to take the comment c off the task id, which
+// rememberDeleted: user is about to take the comment c off the task t, which
 // they may put back (takenBack). An earlier delete of it, undone since, is
 // forgotten: whoever made that one doesn't bring back what user takes away.
-func (tk *Tasks) rememberDeleted(user access.Asker, id string, c tasklogic.DeletedComment) {
+func (tk *Tasks) rememberDeleted(user access.Asker, t *access.Task, c tasklogic.DeletedComment) {
 	tk.seenBy.Lock()
 	defer tk.seenBy.Unlock()
-	begins := deletedKeys(id, c.ID)
+	begins := deletedKeys(t, c.ID)
 	tk.forgetLocked(func(key string) bool { return strings.HasPrefix(key, begins) })
-	tk.rememberLocked(deletedKey(user, id, c))
+	tk.rememberLocked(deletedKey(user, t, c))
 }
 
 // forgetTasks: tasks came in under ids (an import's): all noted of the ones
@@ -109,7 +111,7 @@ func (tk *Tasks) takenBack(user access.Asker, t *access.Task, data jsonobj.Obj) 
 		return tasklogic.TakenBack(t, data)
 	}
 	tk.seenBy.Lock()
-	known := tk.seenBy.set[deletedKey(user, t.ID, *c)]
+	known := tk.seenBy.set[deletedKey(user, t, *c)]
 	tk.seenBy.Unlock()
 	if !known {
 		return nil, nil, refusal.Refuse(msgTaskCommentNotBack)

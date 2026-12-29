@@ -4,16 +4,17 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
-	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -71,16 +72,11 @@ func sameIDWriteKeepsTheOther(t *testing.T) {
 		file, more, after string
 		do                func(cn *Tasks) error
 	}{
-		"done":       {"tasks", "", " closed", update("completed")},
-		"won't do":   {"tasks", "", " closed", update("wont_do")},
-		"skip":       {"tasks", repeats, " closed", update("skip")},
-		"reopen":     {"closed", `,"closed_at":"2099-01-01T00:00:00Z"`, " open", func(cn *Tasks) error { return sameIDUpdate(cn, "completed", false) }},
-		"not won't":  {"closed", `,"closed_at":"2099-01-01T00:00:00Z","wont_do":true`, " open", func(cn *Tasks) error { return sameIDUpdate(cn, "wont_do", false) }},
-		"delete":     {"tasks", "", "", func(cn *Tasks) error { return cn.DeleteTask(access.AsUser("alice"), sameIDWritten, "Delete task") }},
-		"delete old": {"closed", `,"closed_at":"2099-01-01T00:00:00Z"`, "", func(cn *Tasks) error { return cn.DeleteTask(access.AsUser("alice"), sameIDWritten, "Delete task") }},
-		"delete several": {"tasks", "", "", func(cn *Tasks) error {
-			return cn.DeleteTasks(access.AsUser("alice"), []string{sameIDWritten}, "Delete tasks")
-		}},
+		"done":      {"tasks", "", " closed", update("completed")},
+		"won't do":  {"tasks", "", " closed", update("wont_do")},
+		"skip":      {"tasks", repeats, " closed", update("skip")},
+		"reopen":    {"closed", `,"closed_at":"2099-01-01T00:00:00Z"`, " open", func(cn *Tasks) error { return sameIDUpdate(cn, "completed", false) }},
+		"not won't": {"closed", `,"closed_at":"2099-01-01T00:00:00Z","wont_do":true`, " open", func(cn *Tasks) error { return sameIDUpdate(cn, "wont_do", false) }},
 	} {
 		for pair, owners := range map[string][2]access.Owner{"main and garden": {main, garden}, "main and Inbox": {main, inbox}, "Inbox and a private space": {inbox, journal}} {
 			t.Run(op+", "+pair, func(t *testing.T) {
@@ -104,12 +100,63 @@ func sameIDWriteKeepsTheOther(t *testing.T) {
 				if got := sameIDHeld(t, cn, other); got != before || got == "" {
 					t.Errorf("%s's is %q, was %q", other, got, before)
 				}
-				want := ""
-				if c.after != "" {
-					want = "of " + first.Owner.String() + c.after
-				}
-				if got := sameIDHeld(t, cn, first.Owner); got != want {
+				if got, want := sameIDHeld(t, cn, first.Owner), "of "+first.Owner.String()+c.after; got != want {
 					t.Errorf("%s's is %q, want %q", first.Owner, got, want)
+				}
+			})
+		}
+	}
+}
+
+// A delete by an id alone that alice sees in two places is refused, wherever
+// the two are kept, with both names, and deletes nothing, not what else it
+// names either. One beside a copy she doesn't see, or a file that can't be read,
+// deletes the one she sees, and tells nothing of another.
+func TestADeleteByAnIDThereTwiceIsRefused(t *testing.T) {
+	alice, inbox, garden := access.AsUser("alice"), taskmodel.UserOwner("alice"), taskmodel.SpaceOwner("garden")
+	attic, bobs := taskmodel.SpaceOwner("attic"), taskmodel.UserOwner("bob")
+	const old = `,"closed_at":"2020-01-05T10:00:00"`
+	deletes := map[string]func(cn *Tasks, ids ...string) error{
+		"one":     func(cn *Tasks, ids ...string) error { return cn.DeleteTask(alice, ids[0], "Delete task") },
+		"several": func(cn *Tasks, ids ...string) error { return cn.DeleteTasks(alice, ids, "Delete tasks") },
+	}
+	for name, c := range map[string]struct {
+		other  sameIDPut
+		unread bool
+		named  string // the other's space, where the delete is refused
+	}{
+		"both open":                         {sameIDPut{garden, "tasks", sameIDWritten, ""}, false, "garden"},
+		"one in an archive":                 {sameIDPut{garden, "closed-2020-01", sameIDWritten, old}, false, "garden"},
+		"one where she only reads":          {sameIDPut{attic, "tasks", sameIDWritten, ""}, false, "attic"},
+		"both open beside an unread file":   {sameIDPut{garden, "tasks", sameIDWritten, ""}, true, "garden"},
+		"one she doesn't see":               {sameIDPut{bobs, "tasks", sameIDWritten, ""}, false, ""},
+		"another id":                        {sameIDPut{garden, "tasks", "0a1b2c3d-0000-4000-8000-0000000000e6", ""}, false, ""},
+		"another id beside an unread file":  {sameIDPut{garden, "tasks", "0a1b2c3d-0000-4000-8000-0000000000e6", ""}, true, ""},
+		"one she doesn't see, unread files": {sameIDPut{bobs, "tasks", sameIDWritten, ""}, true, ""},
+	} {
+		for how, del := range deletes {
+			t.Run(name+", "+how, func(t *testing.T) {
+				cn := sameIDWiki(t, []sameIDPut{{inbox, "tasks", sameIDWritten, ""}, c.other})
+				also := newTestTaskID(t, cn, "alice")
+				if c.unread {
+					accesstest.ByHandAt(t, cn.Access, filepath.Join(filepath.Dir(cn.TaskFiles.OpenPath(garden)), "closed-2019-01.json"), "not json")
+				}
+				before := copyText(t, cn, inbox)
+				theirs := cn.TaskFiles.OpenPath(c.other.owner)
+				others := plaintest.FileText(t, theirs)
+				err := del(cn, sameIDWritten, also)
+				if c.named == "" {
+					if err != nil || copyText(t, cn, inbox) != "" {
+						t.Errorf("answered %v, hers is %q", err, copyText(t, cn, inbox))
+					}
+				} else if rf, refused := refusal.RefusalOf(err); !refused || rf.Kind != refusal.RefusedConflict ||
+					!strings.Contains(rf.Text(), sameIDWritten+"@"+c.named) || !strings.Contains(rf.Text(), sameIDWritten+"@~/alice/home") {
+					t.Errorf("answered %v", err)
+				} else if copyText(t, cn, inbox) != before || cn.TaskFiles.Find(also) == nil {
+					t.Error("refused, but one of hers is changed")
+				}
+				if plaintest.FileText(t, theirs) != others {
+					t.Error("the other's file changed")
 				}
 			})
 		}
@@ -185,6 +232,7 @@ func copyWrites(open bool) map[string]func(cn *Tasks, ref string) error {
 	writes["place"] = func(cn *Tasks, ref string) error {
 		return cn.PlaceTasks(alice, []tasksyntax.TaskMove{{ID: ref}})
 	}
+	writes["position"] = change(`{"title": "New", "position": "top"}`)
 	return writes
 }
 
@@ -256,6 +304,22 @@ func TestABatchTakesEachCopyNamed(t *testing.T) {
 	if got, changed, err := cn.TagTasks(alice, both, []string{"new"}, nil, "Tag", nil); err != nil || len(got) != 2 || changed != 2 {
 		t.Errorf("tagged %d, changed %d: %v", len(got), changed, err)
 	}
+	var titles []jsonobj.Obj
+	for _, ref := range both {
+		data := changeTaskData(`{"title": "Both"}`)
+		data.Set("id", ref)
+		titles = append(titles, data)
+	}
+	undos := tasklogic.Undos{}
+	got, _, err := cn.ChangeTasks(alice, titles, undos)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("changed %d: %v", len(got), err)
+	}
+	for _, x := range got {
+		if u := undos.Of(x).Undo; u == nil || string(u.Fields["title"].Back) != strconv.Quote("of "+x.Owner.String()) {
+			t.Errorf("the undo of %s's is %+v", x.Owner, u)
+		}
+	}
 	if got, _, err := cn.TagTasks(alice, []string{sameIDWritten}, []string{"one"}, nil, "Tag", nil); err != nil || len(got) != 1 || !got[0].Owner.Shared() {
 		t.Errorf("by the id alone: %v, %v", got, err)
 	}
@@ -302,8 +366,9 @@ func newTestTaskID(t *testing.T, cn *Tasks, user string) string {
 }
 
 // Who sees an id in two places is told each copy's space with it, open or
-// closed; who sees one of the two, never; and while a file of theirs that was
-// never read can't be, it isn't told that there is one alone.
+// closed; who sees one of the two, never. While a file of theirs that was
+// never read can't be, each of their tasks is named so, in the order of My tasks
+// too, as another may be there; for who doesn't see that file nothing changes.
 func TestATaskSeenInTwoPlacesIsNamedWithItsSpace(t *testing.T) {
 	garden, inbox := taskmodel.SpaceOwner("garden"), taskmodel.UserOwner("alice")
 	for file, more := range map[string]string{"tasks": "", "closed": `,"closed_at":"2099-01-01T00:00:00Z"`, "closed-2020-01": `,"closed_at":"2020-01-05T10:00:00"`} {
@@ -315,22 +380,29 @@ func TestATaskSeenInTwoPlacesIsNamedWithItsSpace(t *testing.T) {
 		}{
 			{"alice", garden, sameIDWritten + "@garden"}, {"alice", inbox, sameIDWritten + "@~/alice/home"}, {"bob", garden, sameIDWritten},
 		} {
-			names, err := cn.TaskNames(access.AsUser(c.who))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := names.Of(&access.Task{ID: sameIDWritten, Owner: c.of}); got != c.want {
+			if got := cn.TaskNames(access.AsUser(c.who)).Of(&access.Task{ID: sameIDWritten, Owner: c.of}); got != c.want {
 				t.Errorf("%s, the other in %s: %q, want %q", c.who, file, got, c.want)
 			}
 		}
 	}
 	cn := sameIDWiki(t, []sameIDPut{{garden, "tasks", sameIDWritten, ""}})
+	alice, own := access.AsUser("alice"), newTestTaskID(t, cn, "alice")
 	accesstest.ByHandAt(t, cn.Access, filepath.Join(filepath.Dir(cn.TaskFiles.OpenPath(inbox)), "closed-2020-01.json"), "not json")
-	if _, err := cn.TaskNames(access.AsUser("alice")); !errors.Is(err, taskfiles.ErrCorrupt) {
-		t.Errorf("a file of alice's can't be read: %v", err)
+	hers, shared := cn.TaskNames(alice), &access.Task{ID: sameIDWritten, Owner: garden}
+	if got := hers.Of(shared); got != sameIDWritten+"@garden" {
+		t.Errorf("a file of alice's can't be read: %q", got)
 	}
-	if _, err := cn.TaskNames(access.AsUser("bob")); err != nil {
-		t.Errorf("bob, who doesn't see it: %v", err)
+	if got := hers.Of(&access.Task{ID: "made since", Owner: inbox}); got != "made since@~/alice/home" {
+		t.Errorf("a task made since: %q", got)
+	}
+	if got := cn.MineOrderNamed(alice, hers); !slices.Equal(got, []string{own + "@~/alice/home"}) {
+		t.Errorf("the order of My tasks: %q", got)
+	}
+	if len(hers.Copies(sameIDWritten)) != 1 {
+		t.Errorf("told of two: %q", hers.Copies(sameIDWritten))
+	}
+	if got := cn.TaskNames(access.AsUser("bob")).Of(shared); got != sameIDWritten {
+		t.Errorf("bob, who doesn't see that file: %q", got)
 	}
 }
 

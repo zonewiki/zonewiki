@@ -90,7 +90,7 @@ func TestUpdateTaskKeepsWhatChangedSinceItsRead(t *testing.T) {
 			if got := underLockRepeat(now); got != c.repeat {
 				t.Errorf("repeats %q, want %q", got, c.repeat)
 			}
-			if said := tl.taskUpdateText(wiki.TaskNames{}, u, written, "", alice); !strings.Contains(said, c.says) {
+			if said := tl.taskUpdateText(u, written, "", alice); !strings.Contains(said, c.says) {
 				t.Errorf("the answer lacks %q: %s", c.says, said)
 			}
 		})
@@ -233,14 +233,14 @@ func TestTagBatchCountsItsOwnChanges(t *testing.T) {
 	if _, err := wk.Tasks.UpdateTask(alice, task.ID, underLockObj(t, `{"add_tags": ["theirs"]}`), ""); err != nil {
 		t.Fatal(err)
 	}
-	said, err := tl.tagBatch(wiki.TaskNames{}, args, b, found, alice)
+	said, err := tl.tagBatch(args, b, found, alice)
 	if err != nil || !strings.HasPrefix(said, "Tags changed on 1 of 2 tasks (the others had them so already).") {
 		t.Errorf("%v: %s", err, said)
 	}
 	if err := wk.Tasks.DeleteTask(alice, other.ID, "Delete"); err != nil {
 		t.Fatal(err)
 	}
-	said, err = tl.tagBatch(wiki.TaskNames{}, args, b, found, alice)
+	said, err = tl.tagBatch(args, b, found, alice)
 	if err != nil || !strings.HasPrefix(said, "Tags changed on 0 of 2 tasks (1 had them so already, 1 no longer there).") {
 		t.Errorf("with one gone: %v: %s", err, said)
 	}

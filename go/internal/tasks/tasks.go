@@ -595,7 +595,7 @@ func (tk *Tasks) changeComment(user access.Asker, id, cid string, was *Comment, 
 	if text == nil {
 		var off tasklogic.DeletedComment
 		t.Comments, off = tasklogic.TakeOff(t.Comments, i)
-		tk.rememberDeleted(user, t.ID, off)
+		tk.rememberDeleted(user, t, off)
 		undos.NoteDeleted(t, off)
 		return t, tk.TaskFiles.WriteBothLocked(user, active, closed, commitwords.TaskCommentDeleted.Say())
 	}
@@ -621,22 +621,9 @@ func (tk *Tasks) MayDeleteTask(user access.Asker, t *access.Task) bool {
 }
 
 // DeleteTask deletes the task id for good, as user, in a commit with
-// message, or does nothing where they see none; it takes TaskFiles' lock.
-// Of two owners' tasks of one id it is the first or the copy named, as for
-// every write by an id (findForWriteLocked), and the rights are asked for that one.
+// message, or does nothing where they see none (DeleteTasks).
 func (tk *Tasks) DeleteTask(user access.Asker, id string, message commitwords.Subject) error {
-	tk.TaskFiles.Lock()
-	defer tk.TaskFiles.Unlock()
-	ref := place.ParseTaskRef(id)
-	active, closed, err := tk.TaskFiles.ReadTaskForWriteLocked(user, ref)
-	if err != nil {
-		return err
-	}
-	first := tasklogic.FirstOfIDs(slices.Concat(active, closed), taskmodel.TaskRefs{ref: true}, func(*access.Task) bool { return true })
-	if err := tk.mayDeleteEach(user, first); err != nil {
-		return err
-	}
-	return tk.TaskFiles.WriteBothLocked(user, tasklogic.Without(active, first...), tasklogic.Without(closed, first...), message)
+	return tk.DeleteTasks(user, []string{id}, message)
 }
 
 // mayChangeTask: user may write in the space the task t is in (one of two
@@ -646,25 +633,44 @@ func (tk *Tasks) mayChangeTask(user access.Asker, t *access.Task) bool {
 }
 
 // DeleteTasks deletes the tasks ids for good, open or closed, in one
-// commit with message; it takes TaskFiles' lock. Of two owners' tasks of
-// one id only the first that user may delete goes, or each copy named. If one of them is one
-// user may not delete (MayDeleteTask: a task someone else made is closed
-// instead), nothing is deleted.
+// commit with message: every delete by ids; it takes TaskFiles' lock. An id
+// alone that user sees in two places is refused (whichTask). If one of
+// the tasks is one user may not delete (MayDeleteTask: a task someone else
+// made is closed instead), nothing is deleted.
 func (tk *Tasks) DeleteTasks(user access.Asker, ids []string, message commitwords.Subject) error {
-	set := tasklogic.RefSet(ids)
+	refs := tasklogic.RefSet(ids)
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	active, closed, err := tk.TaskFiles.ReadTasksForWriteLocked(user, set)
+	active, closed, err := tk.TaskFiles.ReadTasksForWriteLocked(user, refs)
 	if err != nil {
 		return err
 	}
-	gone := tasklogic.FirstOfIDs(slices.Concat(active, closed), set, func(t *access.Task) bool {
+	if err := tk.whichTask(user, ids); err != nil {
+		return err
+	}
+	gone := tasklogic.FirstOfIDs(slices.Concat(active, closed), refs, func(t *access.Task) bool {
 		return tk.MayDeleteTask(user, t) && tk.mayChangeTask(user, t)
 	})
 	if err := tk.mayDeleteEach(user, gone); err != nil {
 		return err
 	}
 	return tk.TaskFiles.WriteBothLocked(user, tasklogic.Without(active, gone...), tasklogic.Without(closed, gone...), message)
+}
+
+// whichTask refuses a delete where one of ids is an id alone and user sees two
+// tasks of it (TaskNames), with the names of both: a page read before there
+// were two would delete the other one. Only tasks they see count, so it tells
+// of no other; where some of theirs can't be read, only those that can.
+func (tk *Tasks) whichTask(user access.Asker, ids []string) error {
+	names := tk.TaskNames(user)
+	for _, id := range ids {
+		if ref := place.ParseTaskRef(id); ref.Copy {
+			continue
+		} else if copies := names.Copies(ref.ID); len(copies) > 1 {
+			return refusal.RefuseAs(refusal.RefusedConflict, msgTaskDeleteWhich, strings.Join(copies, ", "))
+		}
+	}
+	return nil
 }
 
 // mayDeleteEach: ErrNotYours where user may not delete one of the tasks gone.

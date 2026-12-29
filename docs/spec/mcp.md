@@ -292,6 +292,7 @@ A tool that writes is refused to a viewer and to a connection that only reads.
 - **Pages** are named as in read_page: a slug, `/page/<slug>`, a full URL, `<slug>.md` or the page name (`mcpPageSlug`).
 - **A task** as the tools show it (`mcpTaskText`) includes `id:`, its 8-character short id (`shortID`), which the task tools take and a page can use as `[[task:…]]`.
   Where the user sees that id in two spaces it is `<short id>@<space>` on both copies (`shortName`; Two tasks of one id in `docs/spec/tasks.md`), which the task tools take for that copy, a link with it too; `[[task:…]]` keeps the bare id.
+  So is every task's while a file of a place the user sees can't be read.
   A task `id` is its id or a prefix of it (`FindTasks`: open, closed and archived tasks; an exact id wins; several matches are an error), and a `[[task:…]]` reference or a `/tasks?task=…` link work too (`findTask`).
   `mcpTaskText` shows a task's title, a line of facts (status, private, tags, `assigned to: <name>` (marked when it is the user, or someone who can no longer be given tasks), importance when it isn't normal, start, due, repeat, keep, list), the `/tasks?task=…` link (`TaskHref`), its description and its comments.
   The tools call a task's text `description`, as the task's file and the edit dialog do.
@@ -366,7 +367,7 @@ A page's header, then its raw markdown, frontmatter included:
 - its hash (`hash:`, the whole file's, also when reading a section; kept as a base for merges, `KeepBase`, for write_page's `base_hash`);
 - after the text, a list of the tasks its `[[task:…]]` references stand for;
 - then the open tasks that link to the page or to one of its sections (`mcpLinkedTasks`: the page view's Linked tasks, those the asker sees, without the ones referenced inline),
-  under `Open tasks that link to this page (points raised on it, not settled yet):`, each with its `[[task:<id>]]`, its title, the section it is on, how many comments it has and its URL:
+  under `Open tasks that link to this page (points raised on it, not settled yet):`, each with its `[[task:<id>]]`, its title, the section it is on, how many comments it has, its `id:` where that has its space, and its URL:
   what people raised on the page (Discussing a page in `tasks.md`), so the model knows a section is in question before it relies on it or rewrites it;
   the whole page's, also when one section is read;
 - then its place in the link graph (`pageLinks`):
@@ -823,7 +824,7 @@ Where it goes, by `page`:
 - one for a page in a place that isn't the user's (another user's private folder, a group's they aren't in, one the connection wasn't given) is refused with which folders are theirs (`UploadPlace`), rather than left with everyone's: judged by the place alone, so it says nothing of whether the page is there.
 
 The task's id may be the 8-character short id the tools show (or more of it), a `[[task:…]]` reference or a `/tasks?task=…` link, when no page goes by that name (`uploadTaskRef`): it is found among the tasks the user sees, and an id that names none, or several, is refused rather than taken for a page's name, which would leave the task's file with everyone's.
-One of two tasks of one id, named with its space, is refused: a task's files are found by its id alone, so the file could go to the other's space.
+One of two tasks of one id the user sees, named with its space, is refused: a task's files are found by its id alone, so the file could go to the other's space.
 A page of that name that can't be looked at (a folder in its place, an unreadable folder) refuses the upload too: the file never goes with a task whose readers may not be the page's.
 
 The answer is the markdown that links it (`![name](url)` for an image, `[name](url)` otherwise, the URL percent-encoded), since an upload shows nowhere until a page or task links it: for a page's file, relative from that page's file (`_assets/name` at its space's top, `../_assets/name` one folder down: `UploadMarkdown`, Relative links to uploads in `docs/spec/rendering.md`), which is right only on that page; a task's file by its address.

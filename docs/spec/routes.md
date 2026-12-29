@@ -383,8 +383,10 @@ Comments, Keep tasks and Sections, which the rows and sections here name, are in
 
 ### A task's id
 
-Wherever a route takes a task's id (`<id>` in the path, `ids`, a batch's `id`, `moves` and `position`, `closed?task=`, `/tasks?task=`), it takes `<id>@<space>` too, the task of that id in that space alone; the space is its key (`dev`, `main`, `~/alice/journal`), its slashes escaped in a path.
-A task whose id who asks sees in two places is answered with that form as its `id`, on both; every other with its bare id.
+Wherever a route takes a task's id (`<id>` in the path, `ids`, a batch's `id`, `moves` and `position`, `closed?task=`, `/tasks?task=`), it takes `<id>@<space>` too, the task of that id in that space alone; the space is its key (`dev`, `main`, `~/alice/journal`), its slashes escaped in a path (`%2F`).
+A proxy in front that decodes or refuses `%2F` breaks these routes for the private spaces, whose keys have slashes: it is to pass the path on as it came.
+A task whose id who asks sees in two places is answered with that form as its `id`, on both; every other with its bare id, but while a file of a place they see can't be read, when each has that form.
+A delete by a bare id they see in two places is refused (409) with both names.
 A space there is none of, or one they don't see, is answered as an id no task has.
 The upload's `task` takes the bare id alone.
 How it is told: Two tasks of one id in `docs/spec/tasks.md`.
@@ -544,7 +546,7 @@ A task linking to a section (`[[Page#Section]]`, or `/page/<slug>#anchor`; `Find
 and that heading gets a chip with the tasks sign and their number (`RenderOpts.SectionTasks`, a `<details>` after the heading, no JS) listing the section's tasks.
 
 A task with comments says how many, in the section and in a heading's chip (the comments sign and "2", `.task-bl-comments`, `commentsNote`): what was said on a point raised on the page (Discussing a page in `docs/spec/tasks.md`).
-For who may change the tasks kept where the task is, an entry carries the task's id (`data-task`, `opensTaskHere`), and a click opens the task's dialog on the page (`openTaskHere` in `js/actions.js`):
+For who may change the tasks kept where the task is, an entry carries the task's id as the API names it (`data-task`, `opensTaskHere`; the link has it too), and a click opens the task's dialog on the page (`openTaskHere` in `js/actions.js`):
 in the page's task app when it holds the task, else in the hidden one once it has its tasks; on a page whose lists hold other tasks the link is followed.
 A click with a modifier key, a viewer's and one in sharing mode follow the link.
 

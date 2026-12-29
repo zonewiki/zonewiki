@@ -1023,10 +1023,7 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 	for i, d := range hits {
 		if d.IsTask() {
 			if lists == nil {
-				lists = tl.wk.Tasks.TaskLists(user)
-				if names, err = tl.wk.Tasks.TaskNames(user); err != nil {
-					return "", err
-				}
+				lists, names = tl.wk.Tasks.TaskLists(user), tl.wk.Tasks.TaskNames(user)
 			}
 			out = append(out, fmt.Sprintf("[%d] ", i+1)+tl.mcpTaskText(names, d.WholeTask(), base, user, lists))
 			continue
