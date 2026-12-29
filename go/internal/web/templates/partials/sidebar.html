@@ -35,18 +35,18 @@
 {{template "nav_heading" (dict "title" "Spaces" "folded" $sidebar.Folded.Spaces)}}
 {{- with $sidebar.Private}}
 {{template "private_line" .}}
-{{- if .Lines}}
+{{- if or .Lines $sidebar.Pins}}
 {{template "nav_spaces" (dict "of" "private" "lines" .Lines)}}
 {{- end}}
 {{- if or $sidebar.Wiki $sidebar.Spaces}}
-<span class="nav-sep" aria-hidden="true"></span>
+{{template "nav_sep" $sidebar}}
 {{- end}}
 {{- end}}
 {{- with $sidebar.Wiki}}
 {{template "wiki_line" (dict "line" . "app" $app)}}
 {{- end}}
 {{- with $sidebar.Spaces}}
-{{- if .Lines}}
+{{- if or .Lines $sidebar.Pins}}
 {{template "nav_spaces" (dict "of" "spaces" "lines" .Lines)}}
 {{- end}}
 {{template "spaces_line" .}}

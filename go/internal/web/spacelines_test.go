@@ -104,7 +104,7 @@ func spaceLinesOf(t *testing.T, pages, files map[string]string, users ...string)
 		nav, _, _ := strings.Cut(after, "</nav>")
 		var lines []string
 		for _, m := range spaceLineRE.FindAllStringSubmatch(nav, -1) {
-			if otherLineRE.MatchString(m[0]) || m[1] == "/spaces" && m[2] == "module-link" { // the strip's icon
+			if otherLineRE.MatchString(m[0]) || (m[1] == "/spaces" || strings.Contains(m[0], " data-strip ")) && m[2] == "module-link" { // the strip's icon
 				continue
 			}
 			lines = append(lines, m[4]+map[string]string{"page": "*", "true": "+"}[m[3]])
@@ -191,6 +191,8 @@ func TestUpToTenSpacesEachHaveALine(t *testing.T) {
 		{8, 2, "/page/main/index", "Private · o0 · o1 · o2 · o3 · o4 · o5 · o6 · o7 · m0 · m1 · All your spaces", "all spaces private", ""},
 		{2, 9, "/page/MADE/index", "Private · o0 · o1 · m0 · m1 · m2 · m3 · m8* · All your spaces", "all+ spaces private", "true"},
 		{9, 2, "/page/OWN/index", "Private+ · o0 · o1 · o2 · o3 · o8* · m0 · m1 · All your spaces", "all+ spaces private", ""},
+		{10, 1, "/page/main/index", "Private · o0 · o1 · o2 · o3 · o4 · m0 · All your spaces", "all+ private+", ""},
+		{10, 1, "/page/MADE/index", "Private · o0 · o1 · o2 · o3 · o4 · m0* · All your spaces", "all+ private+", "true"},
 	}
 	named := func(before string, n int) (names []string) {
 		for i := range n {
@@ -481,7 +483,7 @@ func TestTheSpaceLinesAskNothingOfTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
-		"addSpaceLines": "namePrivate nameSpaces spaceLabels",
+		"addSpaceLines": "Shared.PinsOf namePrivate nameSpaces spaceLabels",
 		"nameSpaces":    "Access.PlaceAt Access.PlaceCrumb Access.SpaceTip",
 		"spaceLabels":   "Access.PlaceAt Access.SpaceLabelTo",
 		"namePrivate":   "Access.HomeURL Access.MarkLabel",

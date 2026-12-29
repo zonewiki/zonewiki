@@ -173,7 +173,7 @@ var (
 // bytes: the watches that could be one, what was seen of those, and the
 // kinds of mail Zonewiki knows, in its order, and the mentions unread, each
 // of what could be a page, by what could be a user, and the editor chosen
-// if it is one. "" for nothing to keep.
+// if it is one, and the pins of what could be a space. "" for nothing to keep.
 // (Which kinds a user may have is asked when a mail goes out: mails.)
 //
 //zone:complex 26
@@ -182,7 +182,8 @@ func importedWatch(raw []byte) string {
 	if json.Unmarshal(raw, &in) != nil {
 		return ""
 	}
-	out := shared.Watched{Watch: map[string]int64{}, Seen: map[string]shared.SeenAt{}, Editor: people.EditorChoice(in.Editor)}
+	out := shared.Watched{Watch: map[string]int64{}, Seen: map[string]shared.SeenAt{}, Editor: people.EditorChoice(in.Editor),
+		Pins: importedPins(in.Pins)}
 	for _, key := range slices.Sorted(maps.Keys(in.Watch)) {
 		if at := in.Watch[key]; watchKeyOK(key) && at > 0 && len(out.Watch) < importedWatches {
 			out.Watch[key] = at
@@ -221,6 +222,19 @@ func importedWatch(raw []byte) string {
 		return ""
 	}
 	return string(text) + "\n"
+}
+
+// importedPins: the pins of an archive's watch file that could be a space's
+// folder, once each. Not whether there is such a space: a pin of none shows
+// nowhere.
+func importedPins(pins []string) []string {
+	var out []string
+	for _, pin := range pins {
+		if watchKeyOK(pin) && !strings.HasSuffix(pin, "/") && !slices.Contains(out, pin) && len(out) < importedWatches {
+			out = append(out, pin)
+		}
+	}
+	return out
 }
 
 // importedSeen: a seen file as an import writes it, from an archive's

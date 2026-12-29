@@ -597,9 +597,9 @@ main {
   .sidebar :is(.sidebar-label, .module-label) { position: static; width: auto; min-width: 0; height: auto; clip-path: none; text-overflow: ellipsis; }
   .sidebar .top-search-key { display: block; margin-left: auto; padding: 0; border: 0; background: none; font: inherit; font-size: var(--text-xs); }
   .nav-lists { display: block; flex: none; }
-  .nav-spaces { display: flex; flex-direction: column; gap: 2px; }
+  .nav-spaces:not([hidden]) { display: flex; flex-direction: column; gap: 2px; }
   /* Between the private spaces and the shared ones: their icons' and names' width. */
-  .nav-section:not(.folded) > .nav-sep { display: block; flex: none; height: 1px; margin: .25rem .625rem; background: var(--border); }
+  .nav-section:not(.folded) > .nav-sep:not([hidden]) { display: block; flex: none; height: 1px; margin: .25rem .625rem; background: var(--border); }
   /* A section's heading folds it: of its lines the view's alone stays, and
      Tasks' heading has the count its lines had. The strip has no headings and
      shows every icon. */
@@ -614,8 +614,9 @@ main {
   .nav-section:not(.folded) > .sidebar-heading .module-counts, .sidebar-heading .module-focus { display: none; }
   .sidebar .nav-section.folded :is(.module-link, .nav-space, .lists-rail-item, .lists-rail-more, .lists-rail-filter, .lists-rail-head):not([aria-current="page"]) { display: none; }
   /* The strip's icons: here their lines stand (nav_tasks, lists_rail; the made
-     spaces' and All your spaces, where the link isn't one space's). */
-  .sidebar .nav-section > .module-link:is([data-module="tasks"], [data-module="spaces"][href="/spaces"]) { display: none; }
+     spaces' and All your spaces, where the link isn't one space's, or that one
+     has its line as a pinned one does). */
+  .sidebar .nav-section > .module-link:is([data-module="tasks"], [data-module="spaces"][href="/spaces"], [data-strip]) { display: none; }
   .sidebar .module-label ~ :is(.module-lock, .module-counts) { position: static; background: none; box-shadow: none; }
   .sidebar .module-label ~ .module-lock { padding: 0; }
   .sidebar .module-counts { margin-left: auto; }
@@ -1995,6 +1996,17 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 .spaces-menu { max-height: calc(100vh - 5rem); overflow-y: auto; }
 .spaces-menu .spaces-menu-filter { position: sticky; top: 0; margin: .1rem .1rem .3rem; padding: .3rem .5rem; font: inherit; font-size: var(--text-s); }
 .spaces-menu .spaces-menu-all { margin-top: .2rem; padding-top: .5rem; border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-s) var(--radius-s); color: var(--muted); }
+/* Over ten: a space and the button that pins it. */
+.spaces-menu-row { display: flex; align-items: stretch; gap: .1rem; }
+.spaces-menu-row > a { flex: 1; min-width: 0; }
+.spaces-menu-pin {
+  display: inline-flex; align-items: center; padding: 0 .5rem; border: 0; border-radius: var(--radius-s);
+  background: none; color: var(--muted); cursor: pointer;
+}
+.spaces-menu-pin:hover { background: var(--btn-bg); color: var(--fg); }
+.spaces-menu-pin:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.spaces-menu-pin[aria-checked="true"] { color: var(--accent); }
+.spaces-menu-pin[aria-checked="true"] svg { fill: currentColor; }
 /* Who is signed in, over a rule; the groups below with a line between
    them (.task-menu-sep), Sign out last. */
 .module-menu .menu-who { padding: .35rem .8rem .45rem; font-size: var(--text-xs); color: var(--muted); border-bottom: 1px solid var(--border); margin-bottom: .2rem; }

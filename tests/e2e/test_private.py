@@ -421,12 +421,9 @@ def test_the_private_pill_opens_a_menu_of_the_private_spaces(page, wiki, monkeyp
     expect(menu.get_by_role("menuitem")).to_have_text(["Private", "Journal", "Papers"])
 
 
-def test_all_your_spaces_opens_the_private_and_the_made_ones(page, wiki, monkeypatch):
-    """Over ten spaces five of each half have a line at most; All your spaces
-    under them opens the menu of all, the private ones first, a line between
-    the halves, and the keyboard with it. Its find field narrows both, and the
-    line goes with a half that has nothing left. On the strip Spaces' menu has
-    the made ones alone."""
+def eleven_spaces(page, wiki, monkeypatch):
+    """Alice at the home page, in six private spaces besides her own and in
+    five made ones."""
     with_private_spaces(wiki)
     for i in range(4):
         (wiki.root / layout.private_space_file("alice", f"s{i}")).write_text(f"title = Shelf {i}\n")
@@ -436,6 +433,15 @@ def test_all_your_spaces_opens_the_private_and_the_made_ones(page, wiki, monkeyp
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     page.goto("/page/main/index")
+
+
+def test_all_your_spaces_opens_the_private_and_the_made_ones(page, wiki, monkeypatch):
+    """Over ten spaces five of each half have a line at most; All your spaces
+    under them opens the menu of all, the private ones first, a line between
+    the halves, and the keyboard with it. Its find field narrows both, and the
+    line goes with a half that has nothing left. On the strip Spaces' menu has
+    the made ones alone."""
+    eleven_spaces(page, wiki, monkeypatch)
     lines, menu = page.locator(".sidebar .nav-space"), page.locator('.spaces-menu[data-module="all"]')
     items, between, find = menu.get_by_role("menuitem"), menu.locator("hr"), menu.get_by_role("searchbox")
     teams = [f"Team {i} (team{i})" for i in range(5)]
@@ -465,6 +471,52 @@ def test_all_your_spaces_opens_the_private_and_the_made_ones(page, wiki, monkeyp
     made = page.locator('.spaces-menu[data-module="spaces"]')
     expect(made.get_by_role("menuitem")).to_have_text([*teams, "All your spaces"])
     expect(made.get_by_role("searchbox")).to_have_count(0)
+
+
+def test_a_space_is_pinned_from_the_menu_of_them_all(page, wiki, monkeypatch):
+    """Over ten spaces each in All your spaces' menu has a button that pins it:
+    the menu stays open, and the lines are the pinned ones at once, and on the
+    next page. With the keyboard → goes from a space to its button. A pin that
+    can't be saved says so and changes nothing. Private stays the link to the
+    personal space where no other private one has a line."""
+    eleven_spaces(page, wiki, monkeypatch)
+    lines, menu = page.locator(".sidebar .nav-space"), page.locator('.spaces-menu[data-module="all"]')
+    pin = lambda name: menu.get_by_role("menuitemcheckbox", name=f"Pin {name} to the sidebar")
+    before = lines.all_inner_texts()
+    lines.last.click()
+    pin("Team 4 (team4)").click()
+    expect(pin("Team 4 (team4)")).to_have_attribute("aria-checked", "true")
+    expect(lines).to_have_text(["Team 4", "All your spaces"])
+    expect(menu).to_be_visible()
+    private = page.locator('.sidebar .module-link[data-module="private"]')
+    expect(private).not_to_have_attribute("aria-haspopup", "menu")
+    # The keyboard: ↓ from the find field to the first space, → to its button.
+    menu.get_by_role("searchbox").focus()
+    page.keyboard.press("ArrowDown")
+    expect(menu.get_by_role("menuitem", name="Journal")).to_be_focused()
+    page.keyboard.press("ArrowRight")
+    expect(pin("Journal")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(lines).to_have_text(["Journal", "Team 4", "All your spaces"])
+    expect(pin("Journal")).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(menu.get_by_role("menuitem", name="Papers")).to_be_focused()
+    # Found by typing, a row goes with its button.
+    menu.get_by_role("searchbox").fill("shelf 1")
+    expect(menu.get_by_role("menuitemcheckbox")).to_have_count(1)
+    page.route("**/api/pin-space", lambda r: r.fulfill(status=500, json={"error": "The pin wasn't saved: no room."}))
+    pin("Shelf 1").click()
+    expect(page.get_by_text("The pin wasn't saved: no room.")).to_be_visible()
+    expect(pin("Shelf 1")).to_have_attribute("aria-checked", "false")
+    expect(lines).to_have_text(["Journal", "Team 4", "All your spaces"])
+    page.unroute("**/api/pin-space")
+    page.reload()
+    expect(lines).to_have_text(["Journal", "Team 4", "All your spaces"])
+    lines.last.click()
+    for name in ("Journal", "Team 4 (team4)"):
+        pin(name).click()
+        expect(pin(name)).to_have_attribute("aria-checked", "false")
+    expect(lines).to_have_text(before)
 
 
 def test_the_phones_private_tab_opens_the_menu(new_page, wiki, monkeypatch):

@@ -9,12 +9,15 @@ import (
 	"zonewiki/internal/store"
 )
 
-// A watch file holding only the editor chosen is kept, not deleted as
-// empty; a copy of the watches keeps the choice.
+// A watch file holding only the editor chosen, or only pins, is kept, not
+// deleted as empty; a copy of the watches keeps the choice.
 func TestTheEditorChoiceAloneKeepsTheWatchFile(t *testing.T) {
 	t.Parallel()
 	if (Watched{Editor: people.EditorVisual}).Empty() {
 		t.Error("a file with only the editor reads as empty")
+	}
+	if (Watched{Pins: []string{"dev"}}).Empty() {
+		t.Error("a file with only pins reads as empty")
 	}
 	if got := (Watched{Editor: people.EditorVisual}).clone(); got.Editor != people.EditorVisual {
 		t.Errorf("clone: %+v", got)

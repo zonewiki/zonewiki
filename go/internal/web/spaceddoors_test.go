@@ -277,6 +277,7 @@ var spacedDoorsExempt = map[string]string{
 	"POST /email/resend":                        "the caller's own mail address",
 	"GET /email/confirm/{token}":                "the caller's own mail address",
 	"POST /email/confirm/{token}":               "the caller's own mail address",
+	"POST /api/pin-space":                       "the caller's own pins; the space the form names is checked against their own menu (sidebar.offers): TestAPinOfNoSpaceOfTheirsIsOneAnswer",
 	"POST /updates/read":                        "the caller's own news, marked read",
 	"POST /updates/unread":                      "the caller's own news, marked unread",
 	"POST /api/notes":                           "makes the caller's own note",

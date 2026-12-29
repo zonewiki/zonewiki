@@ -90,7 +90,7 @@ func TestAChangeOfWatchesNotWrittenDoesNotCount(t *testing.T) {
 func TestACopyOfWatchesHasEveryField(t *testing.T) {
 	const text = `{"watch": {"main/a": 1}, "seen": {"main/a": {"at": 1, "sha": "x"}}, "mail": ["digest"], "mentions": {"main/b": {"at": 1, "by": "bob"}},
 		"read": {"at": 1, "mentions": {"main/c": {"at": 1}}, "seen": {"main/a": {"at": 1}}}, "lists": {"#team": "2026-01-01T10:00"},
-		"unfollowed": ["t1"], "asks": {"garden/bob": {"at": 1}}, "editor": "visual", "later": 1}`
+		"unfollowed": ["t1"], "asks": {"garden/bob": {"at": 1}}, "editor": "visual", "pins": ["dev"], "later": 1}`
 	path := filepath.Join(t.TempDir(), "alice.json")
 	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 		t.Fatal(err)

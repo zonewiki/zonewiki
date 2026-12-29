@@ -275,6 +275,13 @@ def last_pin_first(page):
     pins.last.drag_to(pins.first, target_position={"x": 2, "y": 10})
 
 
+def many_spaces(page):
+    for i in range(11):
+        assert page.request.post("/spaces", form={"for": "me", "name": f"shelf{i}", "title": f"Shelf {i}"}).ok
+    page.goto("/")
+    page.locator(".sidebar .nav-spaces-all").click()
+
+
 def mentioned(page):
     sign_in(page, "bob")
     assert page.request.post("/edit/main/monday", form={"content": "# Monday\n\nAsk @alice.\n"}).ok
@@ -338,5 +345,7 @@ WRITES = [
           "Not committed: no answer from Zonewiki", page="# Shopping\n", alert=True, other=note_typed,
           taken="The files are committed: reload the page to see it."),
     Write("the pins' order", "js/listsrow.js", "/tasks/pin-order", two_pins, last_pin_first, "Order not saved: no answer from Zonewiki"),
+    Write("a space pinned", "js/chrome.js", "/api/pin-space", many_spaces, lambda page: page.locator(".spaces-menu-pin").last.click(),
+          "Pin not saved: no answer from Zonewiki"),
     Write("a mention read", "js/updates.js", "path", mentioned, click(".updates-mention .updates-row-read"), NO_ANSWER, to="/updates/*"),
 ]

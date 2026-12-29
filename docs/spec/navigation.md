@@ -219,7 +219,15 @@ Tasks is in neither a shared nor a private group: it shows the shared tasks and 
 **With one made space the line is called by its title** ("Recipes", with its name where another space you are in, the main one or a private one, has that title, `MarkLabel`; under the wiki's line in the section Spaces, the people icon before it; a long title is cut with an ellipsis) and goes to that space's home (`/groups/<name>`, tooltip "Recipes: anna, bo and carol see its pages").
 **With several each has a line** (`.nav-space`, `nav_spaces` in `templates/partials/modules.html`), called by its title, with its name only where another space you are in has that title, the main space's counting only if you are in it (`MarkLabel`, as its breadcrumb), and going to its home, in the order of their names, so a line keeps its place from one page to the next.
 **Up to ten spaces besides the personal and the main one, private and made together, each have a line; over ten (`spacesFew`) at most five private and five made ones** (`linesMost`): of the made ones the space on screen always, then the ones this browser opened last, the rest by name (`shownOf`).
+**Over ten you can pin the ones you want**: with a pin on any space you are in, the lines are exactly the pinned ones and the one on screen (`pinnedOf`), private and made ones each in their half and in the same order; without one, as above.
 Which have a line is said in one place, `otherSpaces.lines` in `go/internal/web/sidebar.go`.
+**Each row of All your spaces' menu has a pin button, over ten spaces only** (`.spaces-menu-pin`, "Pin Recipes to the sidebar", a `menuitemcheckbox` whose `aria-checked` says whether it is; → goes to it from the space, ← back): it doesn't close the menu, and the section's lines follow at once.
+It sends `POST /api/pin-space` (`pinSpaceRoute` in `go/internal/web/spacepins.go`), whose answer is those lines from the server's own template (`pinned_lines`), which `js/chrome.js` puts in place of the ones there; a pin that isn't saved says so and stays as it was.
+The pins are yours alone, a viewer's too, and are kept in your watch file (`pins`; How watching works, below) by the space's folder, so your private `journal` (`~/anna/journal`) and a made space `journal` are two.
+What can be pinned is what that menu lists, so an archived space can't be; every other name is answered alike, whether there is such a space or not.
+A pin of a space you left, or that is closed or archived, shows nowhere and doesn't count as one; it is kept, and works again when you are back. A space deleted for good takes its pins along.
+With one made space among more than ten its line can go too (the strip keeps its icon, `data-strip`), and the thin line hides where nothing shared stands under the private ones (`Parted`).
+The strip's menus and the phone's have no pins.
 **From two such spaces on, All your spaces ends the section and opens all of them as a menu** (`allSpacesLine`; `.spaces-menu` with `data-module="all"`, `popoverMenu` in `js/chrome.js`, the user menu's code: under the line, ↑/↓ move, Esc closes and returns the focus): the private ones A–Z by title, a line, the made ones, each leading to its home, then **All your spaces**, which goes to Spaces, `/spaces`, as the line does without JavaScript; tooltip "Your spaces".
 Private and the wiki are not in it: they always have a line.
 A made space is called there by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), a private one as on its line.
@@ -238,7 +246,7 @@ A page in a space's folder, and Spaces, make it the current module (Groups, whic
 
 ### The Private line
 
-**Private heads the section Spaces and goes to `/private`; your other private spaces have a line each under it, A–Z by title** (`namePrivate` beside `nameSpaces` in `go/internal/web/sidebar.go`; Private spaces in `docs/spec/spaces.md`): all of them up to ten spaces, over ten the first five, and always the one on screen (The Spaces line).
+**Private heads the section Spaces and goes to `/private`; your other private spaces have a line each under it, A–Z by title** (`namePrivate` beside `nameSpaces` in `go/internal/web/sidebar.go`; Private spaces in `docs/spec/spaces.md`): all of them up to ten spaces, over ten the first five, or the pinned ones, and always the one on screen (The Spaces line).
 **All your spaces** at the section's end has them all.
 On the strip, which has no such lines, Private itself opens a menu of them: the Spaces line's menu, markup, script and styles (`.spaces-menu` with `data-module="private"`), **Private** (the personal space's home) first, then the private spaces A–Z by title, each a lock and its label (`MarkLabel`: its title, with its name where it is also another space's title or Private), leading to its home (`HomeURL`), with the find field over ten; no list at the end and no order by last opened (no second cookie).
 The phone's Private tab opens the same menu; without JavaScript both go to `/private`.
@@ -724,7 +732,7 @@ What an assistant reads for you is no look of yours.
 
 ### How watching works
 
-What you watch is yours, not the page's (`go/internal/shared/watchfile.go`): `.zone/watch/<user>.json` (with the kinds of mail you turned on, Notifications in `docs/spec/users.md`, the pages that mention you, Mentions on pages above, and the task lists you follow, Following a list in `docs/spec/tasks.md`, and the editor you last switched to, Choosing the editor in `docs/spec/editor.md`), out of git, written owner-only, gone with the last watch.
+What you watch is yours, not the page's (`go/internal/shared/watchfile.go`): `.zone/watch/<user>.json` (with the kinds of mail you turned on, Notifications in `docs/spec/users.md`, the pages that mention you, Mentions on pages above, and the task lists you follow, Following a list in `docs/spec/tasks.md`, the editor you last switched to, Choosing the editor in `docs/spec/editor.md`, and the spaces you pinned to the sidebar, The Spaces line above), out of git, written owner-only, gone with the last watch.
 A file that can't be read is no watches and is never written over until it reads; an empty one (0 bytes, a write a crash of the host cut off: watch files aren't synced to disk) is none, and the next change writes it again.
 The folder of these files, where it can't be listed, is said in the log and tried again until it can be: nobody's watches are known meanwhile.
 

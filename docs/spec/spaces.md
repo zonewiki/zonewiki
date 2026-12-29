@@ -280,7 +280,7 @@ The search modal's page list carries a made space's title with each of its pages
 How it works: `PageMark`, `PlaceMark` and `PlaceCrumb` in `go/internal/access/placewords.go`.
 The main space and your private spaces are lines of their own in the sidebar, **Wiki** and **Private**; the Wiki line is called by the main space's title (Wiki where its file sets none; a long one cut as a space's is), the phone's tab keeping the word Wiki, and is there only for who is in the main space; the made spaces you are in have theirs under the wiki's, in the section **Spaces**; Private is the section's first (The order in `docs/spec/navigation.md`).
 **Private** goes to `/private`, and your other private spaces have lines under it (Where private spaces appear, below).
-A made space's line is called by its title and goes to its home; private and made ones each have one up to ten together, over ten at most five of each, and from two on **All your spaces** opens a menu of them all, with a find field once there are more than ten; archived spaces are on **Spaces** only (The Spaces line in `docs/spec/navigation.md`).
+A made space's line is called by its title and goes to its home; private and made ones each have one up to ten together, over ten at most five of each, or the ones you pinned, and from two on **All your spaces** opens a menu of them all, with a find field once there are more than ten; archived spaces are on **Spaces** only (The Spaces line in `docs/spec/navigation.md`).
 In sharing mode the lines are the same; only the ⋯ menu has no **Move to space…** (Sharing mode in `navigation.md`).
 **The spaces this browser opened last come first** in that menu, the latest at the top, then the others by name.
 Opening a page, the home or a folder of a made space remembers it in the cookie `zone-recent-spaces` (`__Host-zone-recent-spaces` over HTTPS), the last eight spaces' names, kept a year; it only orders spaces you are in and chooses which of them have a line, and a name of any other changes nothing and is never said back.
@@ -368,7 +368,7 @@ A request already running when the space closes writes its tasks no more either 
 
 ### Where private spaces appear
 
-**Private spaces besides the personal one have lines in the sidebar under Private**, at the top of the section **Spaces**, by title: each of them while you have up to ten spaces, private and made together, over ten at most five, and always the one on screen; Private itself goes to `/private`.
+**Private spaces besides the personal one have lines in the sidebar under Private**, at the top of the section **Spaces**, by title: each of them while you have up to ten spaces, private and made together, over ten at most five, or the ones you pinned, and always the one on screen; Private itself goes to `/private`.
 **All your spaces** has them all, before the made ones; the strip's and the phone's Private opens a menu of them alone, **Private** (the personal space's home) first, then the others by title, with a find field once there are more than ten (The Private line in `docs/spec/navigation.md`).
 **Spaces** lists them under **Only you**, each with its title, its name where the two differ, and Manage…; **Listed spaces** never shows one.
 **An admin sees as little of a private space as of a personal space**: none that is open on an admin's Spaces, Users or anywhere else, and no setting forbids them; a closed one by its name and user alone, to reopen it (A private space closed, above).
@@ -616,7 +616,7 @@ It goes by the space's address alone, as spelled: `dev` takes nothing of `dev2`,
 
 | In `.zone/` | What is done |
 |---|---|
-| `watch/<user>.json` | the space's pages and folders watched, what was seen of them, the mentions there (those marked read too), the lists of it followed and the asks to join it go; every other line stays |
+| `watch/<user>.json` | the space's pages and folders watched, what was seen of them, the mentions there (those marked read too), the lists of it followed, the asks to join it and its pin in the sidebar go; every other line stays |
 | `drafts/<user>/` | texts left in a conflict on its pages are deleted, those of `_` (an asker of no name) too |
 | `index/spaces/<name>/`, `index/tasks/` | its search index and its task archives' search docs are deleted |
 | `index/embeddings.json` | its pages, and the tasks that are no more, go with the vectors only they used; nothing is embedded for it, with semantic search off too |

@@ -15,6 +15,7 @@ func watchDropWatched(at int64, keys ...string) *Watched {
 	w := &Watched{Watch: map[string]int64{}, Seen: map[string]SeenAt{}, Mentions: map[string]PageMention{}, Lists: map[string]string{}, Asks: map[string]SpaceAsk{},
 		Read: &MarkReadUndo{At: at, Mentions: map[string]PageMention{}, Seen: map[string]SeenAt{}}, Mail: []string{"tasks"}}
 	for _, key := range keys {
+		w.Pins = append(w.Pins, key)
 		w.Watch[key+"/"], w.Watch[key+"/plan"], w.Seen[key+"/plan"] = 1, 2, SeenAt{At: 3}
 		w.Mentions[key+"/plan"] = PageMention{At: 4, By: "bob"}
 		w.Read.Mentions[key+"/old"], w.Read.Seen[key+"/plan"] = PageMention{At: 4, By: "bob"}, SeenAt{At: 1}

@@ -23,6 +23,11 @@ A space's line goes to its home page.
 Besides **Private** and **Wiki**, up to ten spaces each have one.
 With more, up to five private and five shared ones do: always the one you're in, and of the shared ones those you opened last.
 **All your spaces** under them opens a menu of every one, the private ones first.
+
+With more than ten spaces you can choose the lines yourself: click the pin beside a space in **All your spaces**.
+Then only your pinned spaces and the one you're in have a line; click the pin again to take it off.
+Only you see your pins.
+
 A menu with more than ten spaces starts with **Find a space…**: type part of a name, then `Enter`.
 [Teams](teams.md) explains private pages and spaces.
 

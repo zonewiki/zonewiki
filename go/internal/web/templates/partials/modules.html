@@ -15,7 +15,7 @@
     goes on to the page. */}}
 {{define "module_menus" -}}
 {{- with .All}}
-{{template "space_menu" (dict "of" "all" "menu" .Menu "all" true)}}
+{{template "space_menu" (dict "of" "all" "menu" .Menu "all" true "pins" .Menu.Find)}}
 {{- end}}
 {{- with .Spaces}}{{if .Menu.Made}}
 {{template "space_menu" (dict "of" "spaces" "menu" .Menu "all" true)}}
@@ -26,15 +26,20 @@
 {{- end}}
 
 {{- /* One such menu, of a line (of), a line between its two halves; all: it
-    ends with the list of them all. */}}
+    ends with the list of them all; pins: each has a button that pins it to the
+    sidebar, beside its link (js/chrome.js). */}}
 {{define "space_menu" -}}
 <div class="spaces-menu-backdrop module-menu-backdrop" data-module="{{.of}}" hidden></div><div class="spaces-menu module-menu page-menu" data-module="{{.of}}" role="menu" aria-label="{{.menu.Label}}" hidden>
 {{- if .menu.Find}}<input type="search" class="spaces-menu-filter" placeholder="Find a space…" aria-label="Find a space" autocomplete="off" spellcheck="false">{{end -}}
-{{- range .menu.Private}}<a href="{{.Value}}" role="menuitem">{{template "sign_private"}} {{.Label}}</a>{{end -}}
+{{- range .menu.Private}}{{if $.pins}}<span class="spaces-menu-row" role="none">{{end}}<a href="{{.Value}}" role="menuitem">{{template "sign_private"}} {{.Label}}</a>{{if $.pins}}{{template "space_pin" .}}</span>{{end}}{{end -}}
 {{- if and .menu.Private .menu.Made}}<hr class="task-menu-sep">{{end -}}
-{{- range .menu.Made}}<a href="{{.Value}}" role="menuitem">{{template "sign_people"}} {{.Label}}</a>{{end -}}
+{{- range .menu.Made}}{{if $.pins}}<span class="spaces-menu-row" role="none">{{end}}<a href="{{.Value}}" role="menuitem">{{template "sign_people"}} {{.Label}}</a>{{if $.pins}}{{template "space_pin" .}}</span>{{end}}{{end -}}
 {{- if .all}}<a href="/spaces" role="menuitem" class="spaces-menu-all">All your spaces</a>{{end -}}
 </div>
+{{- end}}
+
+{{define "space_pin" -}}
+<button type="button" class="spaces-menu-pin" role="menuitemcheckbox" aria-checked="{{.Pinned}}" data-space="{{.Key}}" aria-label="Pin {{.Label}} to the sidebar" title="Pin to the sidebar">{{template "icon_pin"}}</button>
 {{- end}}
 
 {{- /* The user menu, in every wiki. In groups, as a task's ⋯
@@ -78,7 +83,7 @@
 <a href="/" class="module-link" data-module="wiki" title="{{.line.Title}}"{{if .line.Current}} aria-current="page"{{end}} aria-label="{{.line.Title}} ({{.app}} home)">{{template "icon_module" "wiki"}}<span class="module-label">{{.line.Title}}</span></a>
 {{- end}}
 {{define "spaces_line" -}}
-<a href="{{.Href}}" class="module-link" data-module="spaces" title="{{or .Tip "Spaces"}}"{{with .LineCurrent}} aria-current="{{.}}"{{end}}>
+<a href="{{.Href}}" class="module-link" data-module="spaces"{{if and .Strip .Name}} data-strip{{end}} title="{{or .Tip "Spaces"}}"{{with .LineCurrent}} aria-current="{{.}}"{{end}}>
 {{- if .Name}}{{template "sign_people" "Shared"}}{{else}}{{template "icon_module" "spaces"}}{{end -}}
 <span class="module-label">{{or .Name "All your spaces"}}</span></a>
 {{- end}}
@@ -97,14 +102,24 @@
     private ones (of): plain links, without the data-module by which the scripts
     find the link itself (js/chrome.js, js/shortcuts.js). Only where the
     sidebar shows its names (style.css), as All your spaces, which opens the
-    menu of them all. */}}
+    menu of them all. Over ten spaces they are drawn without a line too, hidden:
+    pinning one (js/chrome.js) puts what pinned_lines gives in their place. */}}
 {{define "nav_spaces" -}}
 {{- $private := eq .of "private" -}}
-<div class="nav-spaces" data-of="{{.of}}">
+<div class="nav-spaces" data-of="{{.of}}"{{if not .lines}} hidden{{end}}>
 {{- range .lines}}
 <a href="{{.Value}}" class="nav-space" title="{{.Label}}"{{if .Current}} aria-current="page"{{end}}>{{if $private}}{{template "sign_private" "Private"}}{{else}}{{template "sign_people" "Shared"}}{{end}}<span class="module-label">{{.Label}}</span></a>
 {{- end}}
 </div>
+{{- end}}
+{{define "nav_sep" -}}
+<span class="nav-sep" aria-hidden="true"{{if not .Parted}} hidden{{end}}></span>
+{{- end}}
+{{- /* What a pin changes of the section Spaces (spacepins.go). */}}
+{{define "pinned_lines" -}}
+{{- with .Private}}{{template "nav_spaces" (dict "of" "private" "lines" .Lines)}}{{end}}
+{{template "nav_sep" .}}
+{{with .Spaces}}{{template "nav_spaces" (dict "of" "spaces" "lines" .Lines)}}{{end}}
 {{- end}}
 {{define "all_spaces_line" -}}
 <div class="nav-spaces" data-of="all">

@@ -66,6 +66,11 @@ type Watched struct {
 	// (EditorOf); "": none chosen. Another value is kept as it is and read
 	// as none.
 	Editor string `json:"editor,omitempty"`
+	// Pins: the spaces the user pinned to the sidebar (PinsOf), each by its
+	// folder, which tells a made space ("journal") from a private one
+	// ("~/alice/journal"). One they are no longer in stays, and shows
+	// nowhere: whoever reads them takes only those of a space they are in.
+	Pins []string `json:"pins,omitempty"`
 	// extra: keys this version doesn't know (a newer one wrote them), as
 	// the file had them, written back as they were.
 	extra map[string]json.RawMessage `json:"-"`
@@ -233,7 +238,7 @@ func (sh *Shared) rereadWatched(user, path string) (w *Watched, ok bool) {
 // Empty: the file holds nothing: no watch, no mail turned on, no mention.
 func (w Watched) Empty() bool {
 	return len(w.Watch) == 0 && len(w.Mail) == 0 && len(w.Mentions) == 0 && w.Read == nil && len(w.Lists) == 0 && len(w.Unfollowed) == 0 &&
-		len(w.Asks) == 0 && len(w.extra) == 0 && w.Editor == ""
+		len(w.Asks) == 0 && len(w.extra) == 0 && w.Editor == "" && len(w.Pins) == 0
 }
 
 // clone: a copy that shares no map with w, Watch and Seen made where w has
@@ -241,7 +246,7 @@ func (w Watched) Empty() bool {
 func (w Watched) clone() Watched {
 	out := Watched{Watch: make(map[string]int64, len(w.Watch)), Seen: make(map[string]SeenAt, len(w.Seen)), Mail: slices.Clone(w.Mail),
 		Mentions: maps.Clone(w.Mentions), Asks: maps.Clone(w.Asks), Lists: maps.Clone(w.Lists), Unfollowed: slices.Clone(w.Unfollowed),
-		extra: maps.Clone(w.extra), Editor: w.Editor}
+		extra: maps.Clone(w.extra), Editor: w.Editor, Pins: slices.Clone(w.Pins)}
 	for k, v := range w.Watch {
 		out.Watch[k] = v
 	}
@@ -464,6 +469,16 @@ func (sh *Shared) EditorOf(user access.Asker, s *people.Settings) string {
 		return people.EditorMarkdown
 	}
 	return chosen
+}
+
+// PinsOf: the spaces user pinned to the sidebar, by their folders (Pins),
+// those they have left since too: the sidebar takes the ones it has. None for
+// who may not watch, as EditorOf.
+func (sh *Shared) PinsOf(user access.Asker) []string {
+	if !sh.MayWatch(user) {
+		return nil
+	}
+	return sh.WatchesOf(user.Name).Pins
 }
 
 // OwnChange: a commit by this author (name and email as git has them),

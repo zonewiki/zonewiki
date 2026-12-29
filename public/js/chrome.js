@@ -1,4 +1,5 @@
-import { buttonMenu, whileUsed } from './util.js';
+import { sendWrite, whyNot } from './pagewrite.js';
+import { buttonMenu, showToast, whileUsed } from './util.js';
 
 // A line said once after a move (templates/folder.html, view.html, edit.html):
 // the parameters that brought it (data-said, parted by spaces) leave the
@@ -439,7 +440,8 @@ if (tasksLinks.length) {
 // field (many spaces) opens on it, empty: typing hides the items without
 // what is typed (All your spaces stays), and the line between the halves once
 // one has none left; ↓ goes to the first left, Enter
-// opens it. opens(button): whether it opens the menu now; else it is the link
+// opens it. A space's pin (over ten spaces) is no choice of the menu: it stays
+// open. opens(button): whether it opens the menu now; else it is the link
 // it says (Private, where the private spaces have their own lines).
 function popoverMenu(menu, backdrop, buttons, opens = () => true) {
   if (!menu || !backdrop || !buttons.length) return;
@@ -447,18 +449,19 @@ function popoverMenu(menu, backdrop, buttons, opens = () => true) {
   const find = menu.querySelector('input[type="search"]');
   const all = [...menu.querySelectorAll('[role="menuitem"]')];
   const spaces = all.filter(a => !a.matches('.spaces-menu-all'));
+  const rowOf = a => a.closest('.spaces-menu-row') || a;
   const line = menu.querySelector('.spaces-menu > .task-menu-sep');
   const filter = () => {
     const q = find.value.trim().toLowerCase();
-    spaces.forEach(a => { a.hidden = !a.textContent.toLowerCase().includes(q); });
+    spaces.forEach(a => { rowOf(a).hidden = !a.textContent.toLowerCase().includes(q); });
     if (!line) return;
-    const left = spaces.filter(a => !a.hidden).map(a => !!(line.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING));
+    const left = spaces.filter(a => !rowOf(a).hidden).map(a => !!(line.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING));
     line.hidden = !left.includes(true) || !left.includes(false);
   };
   const emptyFind = () => { if (find) { find.value = ''; filter(); } };
   find?.addEventListener('input', filter);
   find?.addEventListener('keydown', e => {
-    const items = all.filter(a => !a.hidden);
+    const items = all.filter(a => !rowOf(a).hidden);
     if (e.key === 'Enter' && find.value.trim() !== '' && items.length > 1) { e.preventDefault(); items[0].click(); }
   });
   buttons.forEach(btn => {
@@ -477,7 +480,7 @@ function popoverMenu(menu, backdrop, buttons, opens = () => true) {
       if (e.key === 'ArrowDown' && menu.hidden && opens(btn)) { e.preventDefault(); emptyFind(); open(btn); }
     });
   });
-  menu.addEventListener('click', e => { if (e.target !== find) close(false); });
+  menu.addEventListener('click', e => { if (e.target !== find && !e.target.closest('.spaces-menu-pin')) close(false); });
 }
 popoverMenu(document.querySelector('.module-menu:not(.spaces-menu)'),
   document.querySelector('.module-menu-backdrop:not(.spaces-menu-backdrop)'), document.querySelectorAll('.module-menu-btn'));
@@ -487,14 +490,46 @@ document.querySelectorAll('.spaces-menu').forEach(menu => {
     spaces: '.module-switch .module-link[data-module="spaces"]' }[key])];
   // Beside the private spaces' own lines Private is the link to the personal
   // one; on the strip, which hides them, it opens the menu, as a phone's tab.
-  const own = key === 'private' && document.querySelector('.nav-spaces[data-of="private"]');
-  const opens = line => !(own && own.getClientRects().length && line.matches('.sidebar .module-link'));
+  // Pins can leave none of theirs a line: All your spaces is there then.
+  const own = key === 'private' ? [...document.querySelectorAll('.nav-spaces:is([data-of="private"], [data-of="all"])')] : [];
+  const opens = line => !(own.some(el => el.getClientRects().length) && line.matches('.sidebar .module-link'));
   const mark = () => lines.forEach(line => {
     if (!opens(line)) { line.removeAttribute('aria-haspopup'); line.removeAttribute('aria-expanded'); return; }
     line.setAttribute('aria-haspopup', 'menu');
     if (!line.hasAttribute('aria-expanded')) line.setAttribute('aria-expanded', 'false');
   });
   mark();
-  if (own) new ResizeObserver(mark).observe(own);
+  const seen = new ResizeObserver(mark);
+  own.forEach(el => seen.observe(el));
   popoverMenu(menu, document.querySelector(`.spaces-menu-backdrop[data-module="${key}"]`), lines, opens);
+});
+
+// ── Pinned spaces ────────────────────────────────────────────────────────────
+// Over ten spaces each in All your spaces' menu has a button that pins it to
+// the sidebar (POST /api/pin-space). The answer is the section's lines as the
+// server draws them, which take the place of those there. The presses go one
+// after another, so the last answer has them all, and each turns what the
+// button says once the ones before it are answered.
+let pinning = Promise.resolve();
+async function pinSpace(btn) {
+  const pin = btn.getAttribute('aria-checked') !== 'true';
+  const body = new URLSearchParams({ space: btn.dataset.space, pin: pin ? '1' : '0', at: location.pathname });
+  let why = '';
+  try {
+    const res = await sendWrite('/api/pin-space', { body });
+    if (res.ok) {
+      const drawn = new DOMParser().parseFromString(await res.text(), 'text/html');
+      btn.setAttribute('aria-checked', String(pin));
+      for (const part of ['.nav-spaces[data-of="private"]', '.nav-sep', '.nav-spaces[data-of="spaces"]']) {
+        const was = document.querySelector(`.nav-section[data-section="spaces"] > ${part}`), now = drawn.querySelector(part);
+        if (!was || !now) continue;
+        was.replaceChildren(...now.childNodes);
+        was.hidden = now.hidden;
+      }
+    } else why = await whyNot(res, 'Pin not saved');
+  } catch (_) { why = 'Pin not saved: no answer from Zonewiki'; }
+  if (why) showToast(why);
+}
+document.querySelectorAll('.spaces-menu-pin').forEach(btn => {
+  btn.addEventListener('click', () => { pinning = pinning.then(() => pinSpace(btn)); });
 });

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
@@ -57,6 +59,17 @@ func TestImportedWatchKeepsTheEditorChosen(t *testing.T) {
 	}
 	if got := importedWatch([]byte(`{"watch": {"a": 1}, "editor": "<b>"}`)); got == "" || strings.Contains(got, "editor") {
 		t.Errorf("not an editor: %q", got)
+	}
+}
+
+// An import keeps the pins that could be a space's folder, once each, a file
+// of pins alone too.
+func TestImportedWatchKeepsThePins(t *testing.T) {
+	t.Parallel()
+	got := importedWatch([]byte(`{"watch": {}, "pins": ["dev", "~/alice/journal", "dev", "../x", "a/", "", "a\\b"]}`))
+	var w shared.Watched
+	if err := json.Unmarshal([]byte(got), &w); err != nil || !slices.Equal(w.Pins, []string{"dev", "~/alice/journal"}) {
+		t.Errorf("%q: %v", got, err)
 	}
 }
 

@@ -241,7 +241,7 @@ func TestTheSidebarsSections(t *testing.T) {
 	t.Parallel()
 	one, several := &privateLine{}, &privateLine{Lines: []placeLine{{}}}
 	first := &tasksLine{First: TaskPlace{Href: "/tasks"}}
-	drawn := regexp.MustCompile(`class="(nav-sep)" aria-hidden="true"|class="module-link" data-module="(\w+)"|<div class="nav-section( folded)?" data-section="(\w+)"`)
+	drawn := regexp.MustCompile(`class="(nav-sep)" aria-hidden="true">|class="module-link" data-module="(\w+)"|<div class="nav-section( folded)?" data-section="(\w+)"`)
 	for _, c := range []struct {
 		sb   sidebar
 		want string
@@ -250,6 +250,7 @@ func TestTheSidebarsSections(t *testing.T) {
 		{sidebar{Wiki: &wikiLine{}, Spaces: &spacesLine{}, Private: several, Tasks: first, Notes: &notesLine{}, Account: true, Folded: foldedSections{Tasks: true}},
 			"notes | spaces: private / wiki spaces | tasks-: tasks"},
 		{sidebar{Spaces: &spacesLine{}, Private: one, Tasks: first, Account: true}, "| spaces: private / spaces | tasks: tasks"},
+		{sidebar{Spaces: &spacesLine{Strip: true}, Private: several, Tasks: first, Account: true}, "| spaces: private spaces | tasks: tasks"}, // no shared one pinned
 		{sidebar{Private: one, Tasks: first, Notes: &notesLine{}, Account: true, Folded: foldedSections{Spaces: true}}, "notes | spaces-: private | tasks: tasks"},
 		{sidebar{Wiki: &wikiLine{}, Tasks: first, Account: true}, "| spaces: wiki | tasks: tasks"},
 		{sidebar{Wiki: &wikiLine{}}, "wiki"},

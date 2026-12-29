@@ -201,6 +201,8 @@ TRUSTED_TODAY = {
 # html/template escaped it, but a new one is another door for HTML.
 PARSED = re.compile(r"\.parseFromString\s*\(")
 PARSED_TODAY = {
+    # The sidebar's lines after a pin (pinned_lines), which only the server's template draws.
+    "js/chrome.js": 1,
     "js/discuss.js": 1,
     "js/listsrow.js": 1,
     "js/notifications.js": 1,

@@ -33,6 +33,7 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/save/{slug...}", sv.writesPages(sv.apiSave))
 	mux.HandleFunc("POST /api/page-hash/{slug...}", sv.apiPageHash) // a POST: it notes who edits, behind the Origin check
 	mux.HandleFunc("POST /api/editor-choice", sv.editorChoiceRoute)
+	mux.HandleFunc("POST /api/pin-space", sv.pinSpaceRoute)
 	mux.HandleFunc("GET /new", func(w http.ResponseWriter, r *http.Request) {
 		// The spaces the page can go into: those the user writes in (a
 		// viewer makes no page).

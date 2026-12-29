@@ -18,8 +18,8 @@ import (
 
 // DropSpaceWatches: every user's watches of the space key and of what is in
 // it, what they saw of its pages, their mentions there (those marked read
-// too), the lists of it they follow and the asks to join it taken out of
-// their files, whoever the settings still have; the rest of each file as
+// too), the lists of it they follow, the asks to join it and its pin taken
+// out of their files, whoever the settings still have; the rest of each file as
 // it is. A folder that can't be listed is an error, and so is each file
 // that can't be read or written, which stays; the others are changed all
 // the same. Each file under the watches' lock, as its other writers take
@@ -91,9 +91,10 @@ func dropSpaceKeys(key storage.StoreKey) func(w *Watched) bool {
 		lists = ListFollowKey(taskmodel.SpaceOwner(string(key)), "")
 	}
 	return func(w *Watched) bool {
-		had := len(w.Lists) + len(w.Asks)
+		had := len(w.Lists) + len(w.Asks) + len(w.Pins)
 		maps.DeleteFunc(w.Lists, func(list, _ string) bool { return lists != "" && strings.HasPrefix(list, lists) })
 		maps.DeleteFunc(w.Asks, func(ask string, _ SpaceAsk) bool { return strings.HasPrefix(ask, below) })
-		return gone(w) || len(w.Lists)+len(w.Asks) != had
+		w.Pins = slices.DeleteFunc(w.Pins, func(pin string) bool { return pin == string(key) })
+		return gone(w) || len(w.Lists)+len(w.Asks)+len(w.Pins) != had
 	}
 }

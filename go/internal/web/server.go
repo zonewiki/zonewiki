@@ -700,6 +700,7 @@ var viewerWrites = map[string]bool{
 	"POST /email":    true, "POST /email/resend": true, "POST /email/confirm/{token}": true, // their own mail address
 	"POST /appearance": true,                           // light or dark, a cookie of their browser
 	"POST /watch":      true, "POST /watch/read": true, // what they watch and have seen of it: theirs, nothing of the wiki
+	"POST /api/pin-space":      true, // the spaces pinned to their sidebar: kept with their watches
 	"POST /notifications":      true, // which mail they want: kept with their watches
 	"POST /updates/read":       true, // the mentions of them read: kept with their watches
 	"POST /updates/unread":     true, // and unread again
