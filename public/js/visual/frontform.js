@@ -231,6 +231,11 @@ export function frontForm(src, { write, type, editable }) {
   const form = el('div', { class: 'zv-front-form' });
   const off = !editable();
   const put = (next, refocus) => { if (next !== src) write(next, refocus); };
+  // field left (not with its whole window): commit(the field gone to, if any),
+  // for the focus in the form made again.
+  const onLeave = (field, commit) => field.addEventListener('blur', e => {
+    if (document.activeElement !== field) commit(['.zv-front-tag-add', '.zv-front-tldr'].find(f => e.relatedTarget?.matches(f)));
+  });
 
   // Tags: chips, each with its ×, and an input that adds one on Enter or a comma.
   const tags = front.tags?.values || [];
@@ -251,14 +256,14 @@ export function frontForm(src, { write, type, editable }) {
       .filter(v => !tags.some(t => t.toLowerCase() === v.toLowerCase()));
     return fresh.length ? writeTags(src, [...tags, ...fresh]) : src;
   };
-  const commitTag = () => { put(withTyped(), '.zv-front-tag-add'); add.value = ''; };
+  const commitTag = refocus => { put(withTyped(), refocus); add.value = ''; };
   add.addEventListener('input', () => type(withTyped()));
   add.addEventListener('keydown', e => {
     if (composing(e)) return;
-    if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); commitTag(); }
+    if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); commitTag('.zv-front-tag-add'); }
     else if (e.key === 'Backspace' && !add.value && tags.length) { e.preventDefault(); put(writeTags(src, tags.slice(0, -1)), '.zv-front-tag-add'); }
   });
-  add.addEventListener('blur', () => { if (add.value.trim()) commitTag(); });
+  onLeave(add, to => { if (add.value.trim()) commitTag(to); });
   chips.append(el('li', { class: 'zv-front-tag-new' }, add));
   form.append(el('div', { class: 'zv-front-row' }, el('span', { class: 'zv-front-label', 'aria-hidden': 'true', text: 'Tags' }), chips));
 
@@ -290,9 +295,9 @@ export function frontForm(src, { write, type, editable }) {
     resized.observe(line);
   } else requestAnimationFrame(fit);
   const withTldr = () => (line.value.replace(/\s+/g, ' ').trim() === tldr ? src : writeTldr(src, line.value));
-  const commitTldr = () => put(withTldr(), '.zv-front-tldr');
+  const commitTldr = refocus => put(withTldr(), refocus);
   line.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { e.preventDefault(); commitTldr(); }
+    if (e.key === 'Enter') { e.preventDefault(); commitTldr('.zv-front-tldr'); }
     else if (e.key === 'Escape' && editable()) { line.value = tldr; type(src); fit(); }
   });
   line.addEventListener('input', () => {
@@ -304,7 +309,7 @@ export function frontForm(src, { write, type, editable }) {
     type(withTldr());
     fit();
   });
-  line.addEventListener('change', commitTldr);
+  onLeave(line, commitTldr);
   form.append(el('label', { class: 'zv-front-row' }, el('span', { class: 'zv-front-label', text: 'TL;DR' }), line));
   return { form, other: front.other || tagsFixed || tldrFixed };
 }

@@ -615,8 +615,18 @@ def test_the_frontmatter_form_writes_only_its_lines(page, wiki):
     # The input is made again, focused: a second tag goes on.
     page.keyboard.type("delta,")
     expect(box.locator(".zv-front-tag")).to_have_count(4)
-    box.get_by_role("button", name="Remove tag alpha").click()
+    # A field left for the other: the focus goes there, in the form made again.
     tldr = box.get_by_role("textbox", name="TL;DR")
+    page.keyboard.type("epsilon")
+    tldr.click()
+    expect(box.locator(".zv-front-tag")).to_have_count(5)
+    expect(tldr).to_be_focused()
+    page.keyboard.type(" Newer")
+    add.click()
+    expect(add).to_be_focused()
+    expect(tldr).to_have_value("Old summary. Newer")
+    box.get_by_role("button", name="Remove tag epsilon").click()
+    box.get_by_role("button", name="Remove tag alpha").click()
     tldr.fill("New summary")
     # The keys that end a composition neither put it back nor write it (the
     # form would be made again).
