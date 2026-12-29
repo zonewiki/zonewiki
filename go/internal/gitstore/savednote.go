@@ -116,7 +116,8 @@ func mendNote(path string, unsure *atomic.Bool) error {
 // line before it is open (lastLineOpen) the repository is synced whole first
 // (syncKept): only the last open line's commit can be told after a power cut
 // (gitrepo's ownCommit), so that one is to be on disk before it is the last
-// no more. Where that fails there is no line, and no commit.
+// no more. Where that fails there is no line, and no commit. The line is made
+// after all that, which may take long: the start goes by its time and head.
 func noteSaved(o *Options, root string, rels []string) (*savedNote, error) {
 	if !o.Sync || o.Git == nil || len(rels) == 0 {
 		return nil, nil
@@ -130,10 +131,6 @@ func noteSaved(o *Options, root string, rels []string) (*savedNote, error) {
 			return nil, err
 		}
 	}
-	line, err := json.Marshal(SavedLine{At: time.Now().Unix(), Head: headID(gitDir), Files: filesAsTheyLie(root, rels)})
-	if err != nil {
-		return nil, err
-	}
 	n := &savedNote{path: filepath.Join(gitDir, savedNoteName), unsure: o.NoteUnsure}
 	if lastLineOpen(n.path) {
 		if err := o.syncKept(); err != nil {
@@ -143,7 +140,13 @@ func noteSaved(o *Options, root string, rels []string) (*savedNote, error) {
 	if err := mendNote(n.path, n.unsure); err != nil {
 		return nil, err
 	}
-	if n.was, err = savedNoteSize(n.path, n.unsure); err != nil {
+	was, err := savedNoteSize(n.path, n.unsure)
+	if err != nil {
+		return nil, err
+	}
+	n.was = was
+	line, err := json.Marshal(SavedLine{At: time.Now().Unix(), Head: headID(gitDir), Files: filesAsTheyLie(root, rels)})
+	if err != nil {
 		return nil, err
 	}
 	n.wrote, err = n.add(line)

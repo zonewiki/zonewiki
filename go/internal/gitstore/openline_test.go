@@ -112,6 +112,26 @@ func TestOpenLineCommitOutlivesACut(t *testing.T) {
 	}
 }
 
+// The landing's line is made once that sync is done, which may take long: a
+// person's commit made meanwhile is the one it says the branch was at.
+func TestOpenLineSyncBesideAPersonsCommit(t *testing.T) {
+	t.Parallel()
+	st, _, open := openLineStore(t)
+	st.opts.SyncWhole = func() error {
+		syncNamesGit(t, st, "commit", "--allow-empty", "-m", "By hand")
+		return nil
+	}
+	d, err := syncNamesLand(st, "# Next\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// As written: SavedLines has the parent git named for it.
+	line, _, _ := strings.Cut(strings.TrimPrefix(savedNoteBytes(t, savedNotePath(st)), open), "\n")
+	if by := syncNamesGit(t, st, "log", "-1", "--format=%s", string(d.Parent)); by != "By hand" || !strings.Contains(line, `"head":"`+string(d.Parent)+`"`) {
+		t.Errorf("made on %s (%s), the line %s", d.Parent, by, line)
+	}
+}
+
 // The repository is synced before a landing's line where the note doesn't end
 // with a closing line, and only there, once: the landing after it finds its
 // line closed. Not where no line is written: without ZONE_SYNC or a history.

@@ -400,6 +400,8 @@ func TestSavedNoteThatCantBeWrittenFailsTheSave(t *testing.T) {
 
 // Over its size the note becomes .old, but never over one whose last line
 // is younger than ten minutes, or of a time to come: it grows till then.
+// Its last line is open here, so the repository is synced, before the rename
+// that hides it (noteSaved).
 func TestSavedNoteIsRenamedAtItsSize(t *testing.T) {
 	t.Parallel()
 	id := strings.Repeat("a", 40)
@@ -427,9 +429,11 @@ func TestSavedNoteIsRenamedAtItsSize(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+		syncs := 0
+		st.opts.SyncWhole = func() error { syncs++; return nil }
 		d, err := syncNamesLand(st, "# B\n")
-		if err != nil {
-			t.Fatalf("%s: %v", c.name, err)
+		if err != nil || syncs != 1 {
+			t.Fatalf("%s: %v, synced %d times, want once", c.name, err, syncs)
 		}
 		note, old := savedNoteBytes(t, path), savedNoteBytes(t, path+".old")
 		if renamed := old == c.note && !strings.HasPrefix(note, c.note); renamed != c.renamed || !renamed && !strings.HasPrefix(note, c.note) {

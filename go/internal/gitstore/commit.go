@@ -214,7 +214,7 @@ func (o *Options) syncKept() error {
 		*o.KeptUnsynced = err != nil
 	}
 	if err != nil {
-		return fmt.Errorf("the commit that keeps a text isn't known to be on disk: %w", err)
+		return fmt.Errorf("the repository isn't known to be on disk: %w", err)
 	}
 	return nil
 }
