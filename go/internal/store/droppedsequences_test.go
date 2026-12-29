@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/storage"
 )
 
@@ -36,7 +37,8 @@ func droppedWrite(t *testing.T, st *Store, files map[string]string) {
 	}
 }
 
-// droppedFilesOf: the files of the folder dir by name; none where it isn't there.
+// droppedFilesOf: the files of the folder dir by name, a folder in it as
+// "a folder"; none where it isn't there.
 func droppedFilesOf(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	files := map[string]string{}
@@ -45,6 +47,10 @@ func droppedFilesOf(t *testing.T, dir string) map[string]string {
 		t.Fatal(err)
 	}
 	for _, e := range es {
+		if e.IsDir() {
+			files[e.Name()] = "a folder"
+			continue
+		}
 		files[e.Name()] = string(must(os.ReadFile(filepath.Join(dir, e.Name()))))
 	}
 	return files
@@ -61,6 +67,7 @@ func TestDropSequencesSetsAside(t *testing.T) {
 		placed []string // of dev's two files
 		commit bool
 		spoil  func(files map[string]string)
+		linked bool // .zone/sequences has a link to its folder
 		says   string
 	}{
 		"nothing in place":          {states: [2]string{"pending", "pending"}, says: `in "dev" dev/two.md, dev/three.md; in "main" main/index.md`},
@@ -69,6 +76,8 @@ func TestDropSequencesSetsAside(t *testing.T) {
 		"the first part, no commit": {states: [2]string{"written", "pending"}, placed: first, says: `made: in "main" main/index.md`},
 		"the first part committed":  {states: [2]string{"landed", "pending"}, placed: first, commit: true, says: `made: in "main" main/index.md`},
 		"the last part left":        {states: [2]string{"landed", "left"}, placed: first, commit: true, says: `made: in "main" main/index.md`},
+		"every part noted as made":  {states: [2]string{"landed", "written"}, placed: first, commit: true, says: "by alice, every file noted as made."},
+		"behind a link":             {states: [2]string{"landed", "pending"}, placed: first, commit: true, linked: true, says: `made: in "main" main/index.md`},
 		"a part file gone":          {states: [2]string{"landed", "pending"}, placed: first, commit: true, spoil: func(f map[string]string) { delete(f, "part-2.json") }, says: `in "main" files that can't be told`},
 		"a part file cut":           {states: [2]string{"pending", "pending"}, spoil: func(f map[string]string) { f["part-1.json"] = f["part-1.json"][:40] }, says: `in "dev" files that can't be told`},
 		"a field not known": {states: [2]string{"landed", "pending"}, placed: first, commit: true,
@@ -92,6 +101,10 @@ func TestDropSequencesSetsAside(t *testing.T) {
 					c.spoil(record)
 				}
 				droppedWrite(t, st, record)
+				if c.linked {
+					at, to := st.StatePath(sequencesFolder, droppedID), filepath.Join(t.TempDir(), "record")
+					must(0, errors.Join(os.Rename(at, to), os.Symlink(to, at)))
+				}
 				if err := spaceIntentLand(t, st, "main/held.md"); !errors.Is(err, storage.ErrSequenceUnread) {
 					t.Errorf("before it is set aside a write answers %v, want refused", err)
 				}
@@ -110,7 +123,7 @@ func TestDropSequencesSetsAside(t *testing.T) {
 					if strings.Count(said, "\n") != 1 {
 						t.Errorf("logged %q, want one line", said)
 					}
-					for _, want := range []string{"a " + kind + " of 2026-12-20T10:00:00.000Z by alice", c.says, "may be in both places", ".zone/sequences-dropped/" + droppedID} {
+					for _, want := range []string{"a " + kind + " of 2026-12-20T10:00:00.000Z by alice", c.says, "may be in both places", "a text in neither place is in its record", ".zone/sequences-dropped/" + droppedID} {
 						if !strings.Contains(said, want) {
 							t.Errorf("logged %q, want %q in it", said, want)
 						}
@@ -142,20 +155,29 @@ func TestDropSequencesSetsAside(t *testing.T) {
 func TestDropSequencesKeeps(t *testing.T) {
 	move := droppedRecord(SequenceMove, "landed", "pending")
 	for name, c := range map[string]struct {
-		intent string
-		taken  bool // something is at its name in .zone/sequences-dropped
+		intent string // "": intent.json is a folder, which root can't read either
+		taken  bool   // something is at its name in .zone/sequences-dropped
 		says   string
 	}{
 		"not json":         {intent: move["intent.json"][:60], says: "is kept"},
 		"no kind":          {intent: `{}`, says: "is kept"},
 		"a kind not known": {intent: `{"kind": "share"}`, says: "is kept"},
+		"can't be read":    {says: "is kept"},
 		"a deletion":       {intent: `{"format": 2, "id": "` + droppedID + `", "kind": "space", "user": "alice", "at": "", "key": "dev", "direction": "erase", "erase": {"owner": ""}, "stage": ""}`},
 		"its name taken":   {intent: move["intent.json"], taken: true, says: "is there already"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, _, _, _ := routedStore(t)
 			files := map[string]string{"intent.json": c.intent, "part-1.json": move["part-1.json"], "part-2.json": move["part-2.json"]}
+			if c.intent == "" {
+				delete(files, "intent.json")
+			}
 			droppedWrite(t, st, files)
+			dir := st.StatePath(sequencesFolder, droppedID)
+			if c.intent == "" {
+				must(0, os.MkdirAll(filepath.Join(dir, "intent.json", "x"), 0o700))
+				files["intent.json"] = "a folder"
+			}
 			if c.taken {
 				must(0, os.MkdirAll(st.StatePath(droppedFolder, droppedID), 0o700))
 			}
@@ -165,7 +187,12 @@ func TestDropSequencesKeeps(t *testing.T) {
 					t.Errorf("logged %q, want one line with %q", said, c.says)
 				}
 			}
-			if got := droppedFilesOf(t, st.StatePath(sequencesFolder, droppedID)); !maps.Equal(got, files) {
+			if c.intent == "" { // remove takes intent.json first, and nothing where that can't go
+				if err := (&sequenceIntent{dir: dir}).remove(); err == nil {
+					t.Error("removed, though its intent.json can't be")
+				}
+			}
+			if got := droppedFilesOf(t, dir); !maps.Equal(got, files) {
 				t.Errorf("it is %v, want %v", slices.Sorted(maps.Keys(got)), slices.Sorted(maps.Keys(files)))
 			}
 			if err := spaceIntentLand(t, st, "dev/p.md"); err == nil {
@@ -175,12 +202,30 @@ func TestDropSequencesKeeps(t *testing.T) {
 	}
 	st, _, _, _ := routedStore(t)
 	droppedWrite(t, st, map[string]string{"part-1.json": move["part-1.json"]})
+	if open, err := st.OpenSequences(); err != nil || len(open) != 0 {
+		t.Errorf("a folder without a record is listed: %+v, %v", open, err)
+	}
+	if err := spaceIntentLand(t, st, "main/beside.md"); err != nil {
+		t.Errorf("a write beside a folder without a record: %v", err)
+	}
 	if err := st.DropSequences(); err != nil || len(sequenceIntentDirs(t, st)) != 0 {
 		t.Errorf("a folder without a record: %v, %v", err, sequenceIntentDirs(t, st))
+	}
+	if modetest.FolderModeHolds(t) { // the line is logged before the record goes: a kill between them leaves a word of it
+		droppedWrite(t, st, move)
+		must(0, os.Chmod(st.StatePath(sequencesFolder), 0o500))
+		said := finishStderr(t, func() { must(0, st.DropSequences()) })
+		must(0, os.Chmod(st.StatePath(sequencesFolder), 0o700))
+		if strings.Count(said, "\n") != 2 || !strings.Contains(said, "isn't finished") || !strings.Contains(said, "is kept") {
+			t.Errorf("a record that can't be moved: logged %q, want what it is, then that it is kept", said)
+		}
 	}
 	must(0, os.RemoveAll(st.StatePath(sequencesFolder)))
 	must(0, os.WriteFile(st.StatePath(sequencesFolder), nil, 0o600))
 	if err := st.DropSequences(); err == nil {
 		t.Error("a folder that can't be listed is read as empty")
+	}
+	if open, err := st.OpenSequences(); !errors.Is(err, storage.ErrSequenceUnread) {
+		t.Errorf("a folder that can't be listed: %+v, %v, want unread", open, err)
 	}
 }

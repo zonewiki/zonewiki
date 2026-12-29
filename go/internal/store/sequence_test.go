@@ -324,7 +324,7 @@ func TestSequenceRefusesFromAcrossStores(t *testing.T) {
 // Refused whole, nothing written: a kind that is none of the four, no
 // Say, a part Say says nothing for, a draft across stores, a rel in no
 // store, an Expect in none, a path or an Also of a store it writes
-// nothing in.
+// nothing in, an upload whose bytes can't be read.
 func TestSequenceRefusedWholeNothingWritten(t *testing.T) {
 	t.Parallel()
 	st, main, dev, heard := routedStore(t)
@@ -348,9 +348,10 @@ func TestSequenceRefusedWholeNothingWritten(t *testing.T) {
 		"a write in no store":                    {Landing{Writes: []storage.Write{routedText("main/a.md", "a\n"), routedText("dev/b.md", "b\n"), routedText("nowhere/x.md", "x\n")}}, sequenceSays(SequenceMove)},
 		"an Expect in no store":                  {Landing{Writes: l.Writes, Expect: []storage.Expect{{Rel: "nowhere/x.md"}}}, sequenceSays(SequenceMove)},
 		"a path of a store it writes nothing in": {Landing{Writes: l.Writes[:1], Paths: []string{filepath.Join(dev.dir(), "index.md")}}, sequenceSays(SequenceMove)},
-		"an Also of a store it writes nothing in": {Landing{Writes: l.Writes[:1], Also: []string{filepath.Join(dev.dir(), "index.md")}}, sequenceSays(SequenceMove)},
-		"a rel removed, then written again":       {Landing{Writes: []storage.Write{{Rel: "main/index.md"}, routedText("main/index.md", "x\n"), routedText("dev/b.md", "b\n")}}, sequenceSays(SequenceMove)},
-		"a rel removed, then moved from":          {Landing{Writes: []storage.Write{{Rel: "main/index.md"}, {Rel: "main/m.md", From: "main/index.md"}, routedText("dev/b.md", "b\n")}}, sequenceSays(SequenceMove)},
+		"an Also of a store it writes nothing in":      {Landing{Writes: l.Writes[:1], Also: []string{filepath.Join(dev.dir(), "index.md")}}, sequenceSays(SequenceMove)},
+		"a rel removed, then written again":            {Landing{Writes: []storage.Write{{Rel: "main/index.md"}, routedText("main/index.md", "x\n"), routedText("dev/b.md", "b\n")}}, sequenceSays(SequenceMove)},
+		"an upload of a later part that can't be read": {Landing{Writes: []storage.Write{routedText("main/a.md", "a\n"), {Rel: "dev/p.png", Size: 3, Body: func(io.Writer) error { return errors.New("the disk refuses") }}}}, sequenceSays(SequenceMove)},
+		"a rel removed, then moved from":               {Landing{Writes: []storage.Write{{Rel: "main/index.md"}, {Rel: "main/m.md", From: "main/index.md"}, routedText("dev/b.md", "b\n")}}, sequenceSays(SequenceMove)},
 	} {
 		if s, err := st.LandSequence(t.Context(), c.l, c.seq); err == nil || len(s.Parts) > 0 {
 			t.Errorf("%s: %+v, %v, want refused", name, s, err)

@@ -148,8 +148,8 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, []st
 // None MayFail: a copy that fails fails its part whole, the task's
 // gain with it, so the move is refused before anything is written (the
 // first part: store.LandSequence) and no task lands without its files;
-// a removal that fails leaves its part pending, the intent open, for the
-// start to land again (or left, for an admin, where the file changed).
+// a removal that fails, or whose file changed, stops the change there for
+// good: the old file stays beside its copy.
 // A file at to lies in the task's own folder, so it is the task's (an
 // open move's old upload, moved back: taskfiles.Store.OldCopyAt, or one
 // left there by hand): while an open move's start may still take it

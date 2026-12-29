@@ -57,14 +57,6 @@ func (n *NoteSync) syncTillNoneDue() {
 	}
 }
 
-// Runs: whether a sync runs or is due, so that a failure may not be
-// remembered yet.
-func (n *NoteSync) Runs() bool {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.running
-}
-
 // due: whether a line was closed since the last sync began; if not, none
 // runs from now on.
 func (n *NoteSync) due() bool {

@@ -79,8 +79,9 @@ func (st *Store) dropUnread(e sequenceEntry) error {
 }
 
 // dropSequence: the record in of a change across spaces, its intent.json b,
-// moved to .zone/sequences-dropped, durably, and one line logged: what it was
-// and the files it doesn't note as made.
+// moved to .zone/sequences-dropped, durably, and one line logged before that,
+// so a kill between them leaves a word of it: what it was and the files it
+// doesn't note as made.
 func (st *Store) dropSequence(in *sequenceIntent, b []byte) error {
 	id := filepath.Base(in.dir)
 	var f droppedIntent
@@ -98,12 +99,17 @@ func (st *Store) dropSequence(in *sequenceIntent, b []byte) error {
 	if _, err := os.Lstat(to); !errors.Is(err, os.ErrNotExist) { // a rename would go over an empty folder there
 		return fmt.Errorf("something is at %s already (%v)", to, err)
 	}
+	made := "every file noted as made"
+	if len(open) > 0 {
+		made = "not noted as made: " + strings.Join(open, "; ")
+	}
+	oplog.Logf("A change across spaces that Zonewiki 0.10 left unfinished isn't finished: a %s of %s by %s, %s. "+
+		"What it moved may be in both places: delete the copy you don't want; a text in neither place is in its record, which goes to %s/%s/%s: "+
+		"nothing removes that folder, so delete it by hand once you looked at both places and miss no text.",
+		f.Kind, f.At, f.User, made, people.StateDirName, droppedFolder, id)
 	if err := os.Rename(in.dir, to); err != nil {
 		return err
 	}
-	oplog.Logf("A change across spaces that Zonewiki 0.10 left unfinished isn't finished: a %s of %s by %s, not noted as made: %s. "+
-		"What it moved may be in both places: delete the copy you don't want. Its record, with the texts, is now %s/%s/%s: nothing removes that folder, so delete it by hand once you looked at both places.",
-		f.Kind, f.At, f.User, strings.Join(open, "; "), people.StateDirName, droppedFolder, id)
 	if err := atomicfile.SyncDirs(st.Cfg.Data, to, in.dir); err != nil {
 		oplog.Logf("%s isn't synced, so a power cut may bring the record back: %v", to, err)
 	}

@@ -1,10 +1,12 @@
 package access
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -26,6 +28,9 @@ func TestOpenSequencesSeenByAdminsAlone(t *testing.T) {
 	unread := store.OpenSequence{ID: id, Unreadable: true}
 	if i := slices.IndexFunc(open, func(o store.OpenSequence) bool { return o.ID == si.ID }); len(open) != 2 || i < 0 || open[i].Erase != "dev" || open[1-i] != unread {
 		t.Errorf("dana is shown %+v, want the deletion of dev and %+v", open, unread)
+	}
+	if _, err := ac.openTaskMoves(); !errors.Is(err, storage.ErrSequenceUnread) {
+		t.Errorf("the task files are told %v beside one that can't be read, want it refused", err)
 	}
 	if open, err := ac.OpenSequencesSeen(AsUser("alice")); err == nil || open != nil {
 		t.Errorf("%+v, %v: a user who isn't an admin shown the open sequences", open, err)

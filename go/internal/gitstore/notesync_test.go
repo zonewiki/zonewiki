@@ -45,10 +45,17 @@ func noteSyncFolder(t *testing.T) string {
 	return root
 }
 
+// noteSyncRuns: whether a sync of n runs or is due.
+func noteSyncRuns(n *NoteSync) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.running
+}
+
 // noteSyncEnds waits till no sync of n runs or is due.
 func noteSyncEnds(t *testing.T, n *NoteSync) {
 	t.Helper()
-	for end := time.Now().Add(time.Minute); n.Runs(); time.Sleep(time.Millisecond) {
+	for end := time.Now().Add(time.Minute); noteSyncRuns(n); time.Sleep(time.Millisecond) {
 		if time.Now().After(end) {
 			t.Fatal("the note's sync goes on for a minute")
 		}
@@ -56,11 +63,11 @@ func noteSyncEnds(t *testing.T, n *NoteSync) {
 }
 
 // Soon waits for no sync, and the lines closed while one runs cost one more,
-// after it; Runs says so from the first Soon to the last sync's end.
+// after it; one runs from the first Soon to the last sync's end.
 func TestNoteSyncSoonWaitsForNone(t *testing.T) {
 	began, release := make(chan bool, 100), make(chan bool)
 	n, _ := noteSyncOf(t, func(string) error { began <- true; <-release; return nil })
-	if n.Runs() {
+	if noteSyncRuns(n) {
 		t.Error("a sync runs before a line was closed")
 	}
 	asked := make(chan bool)
@@ -73,7 +80,7 @@ func TestNoteSyncSoonWaitsForNone(t *testing.T) {
 			t.Error("no sync began")
 			return
 		}
-		if !n.Runs() {
+		if !noteSyncRuns(n) {
 			t.Error("no sync runs while one does")
 		}
 		for range 10 {

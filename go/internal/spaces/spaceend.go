@@ -133,7 +133,9 @@ func (sps *Spaces) planClose(user access.Asker, c closing) (spaceEnd, error) {
 // called title, while its deletion for good is open (OpenSequences), at any
 // stage, which is certain and said so, as its
 // first answer was (msgSpaceDeleteWaits); while a change across spaces that
-// touches it runs (SequenceRunning); or while a record can't be read, an older
+// touches it runs (SequenceRunning), though one that begins after this asked
+// isn't held back by a closing: what it puts is committed in the closed space,
+// and Reopen shows it; or while a record can't be read, an older
 // version's move of a space too, which
 // may name any space, so it refuses as every write is refused then
 // (pagefiles.SequenceUnread). Asked under the file's lock, which no

@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -34,16 +35,17 @@ func noteSyncStore(t *testing.T, closed func() error) *Store {
 		}
 		return closed()
 	})
-	t.Cleanup(func() { noteSyncIdle(t, st) }) // before SyncFile is put back
+	t.Cleanup(func() { noteSyncIdle(t) }) // before SyncFile is put back
 	return st
 }
 
-// noteSyncIdle waits till no sync of dev's note runs or is due.
-func noteSyncIdle(t *testing.T, st *Store) {
+// noteSyncIdle waits till no sync of a note runs or is due: no goroutine of
+// one is left, as the goroutines' stacks say.
+func noteSyncIdle(t *testing.T) {
 	t.Helper()
-	n := &st.repoOf("dev").noteSync
+	buf := make([]byte, 4<<20)
 	for end := time.Now().Add(time.Minute); ; time.Sleep(time.Millisecond) {
-		if !n.Runs() {
+		if !bytes.Contains(buf[:runtime.Stack(buf, true)], []byte("gitstore.(*NoteSync).")) {
 			return
 		}
 		if time.Now().After(end) {
@@ -90,7 +92,7 @@ func TestNoteSyncDelaysNoSave(t *testing.T) {
 	}
 	close(release)
 	<-saved
-	noteSyncIdle(t, st)
+	noteSyncIdle(t)
 	if n := len(began); n != 1 {
 		t.Errorf("ten saves during a sync cost %d more, want 1", n)
 	}
@@ -114,7 +116,7 @@ func TestNoteSyncFailureIsLoggedOnce(t *testing.T) {
 		broken.Store(c.broken)
 		log := finishStderr(t, func() {
 			noteSyncSave(t, st, fmt.Sprintf("%d\n", i))
-			noteSyncIdle(t, st)
+			noteSyncIdle(t)
 		})
 		if n := strings.Count(log, "the disk refuses"); n != c.logged || c.logged == 1 && !strings.Contains(log, `"dev"`) {
 			t.Errorf("save %d, broken %v: logged %d times, want %d: %s", i, c.broken, n, c.logged, log)
@@ -129,12 +131,12 @@ func TestNoteSyncOfAMissingNoteIsSilent(t *testing.T) {
 	st.KeepNotesSynced()
 	log := finishStderr(t, func() {
 		noteSyncSave(t, st, "gone while looked at\n")
-		noteSyncIdle(t, st)
+		noteSyncIdle(t)
 		if err := os.Remove(filepath.Join(st.repoOf("dev").dir(), ".git", "zonewiki-saved")); err != nil {
 			t.Error(err)
 		}
 		st.repoOf("dev").syncNoteSoon()
-		noteSyncIdle(t, st)
+		noteSyncIdle(t)
 	})
 	if log != "" {
 		t.Errorf("logged: %s", log)
@@ -152,7 +154,7 @@ func TestNoteSyncIsOffTillTurnedOn(t *testing.T) {
 	}{{func() {}, 0}, {st.KeepNotesSynced, 1}, {func() { st.Cfg.Sync = false }, 0}} {
 		c.do()
 		noteSyncSave(t, st, fmt.Sprintf("%d\n", i))
-		noteSyncIdle(t, st)
+		noteSyncIdle(t)
 		if n := synced.Swap(0); n != c.want {
 			t.Errorf("save %d: %d syncs, want %d", i, n, c.want)
 		}
@@ -176,12 +178,12 @@ func TestNoteSyncThatMayHaveFailedIsMadeGood(t *testing.T) {
 	}
 	good, broken := func() error { return nil }, func() error { return errors.New("the disk refuses") }
 	closed.Store(&broken)
-	finishStderr(t, func() { noteSyncSave(t, st, "failed\n"); noteSyncIdle(t, st) })
+	finishStderr(t, func() { noteSyncSave(t, st, "failed\n"); noteSyncIdle(t) })
 	closed.Store(&good)
 	was := file()
 	noteSyncSave(t, st, "after\n")
 	if os.SameFile(was, file()) {
 		t.Error("after a failed sync a save trusts the note")
 	}
-	noteSyncIdle(t, st)
+	noteSyncIdle(t)
 }

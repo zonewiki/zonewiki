@@ -158,7 +158,10 @@ func appendNew(to, rels []string) []string {
 // landParts. Nothing of it is kept on disk: a kill between two parts leaves
 // the original beside the new copy, and no start goes on with it. While it
 // runs, the stores it touches are known (sequenceLanding), noted before
-// anything is asked, so no space of theirs is closed or deleted meanwhile.
+// anything is asked, so no space of theirs is deleted meanwhile, nor closed,
+// but where Close asked (SequenceRunning) before this was noted and closes the
+// space after: what it puts is then committed in the closed space, and Reopen
+// shows it.
 // One held back by an open space's
 // deletion is refused before all that (spaceWaits: across stores, naming
 // its key at any stage), and one with a file in a store that isn't there,

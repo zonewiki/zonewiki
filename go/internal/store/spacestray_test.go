@@ -22,25 +22,28 @@ func spaceStrayFile(t *testing.T, st *Store, name string) {
 	}
 }
 
-// A file in .zone/sequences is no sequence to every reader of the
+// A file in .zone/sequences, or a link that leads nowhere, is no sequence to every reader of the
 // folder, as to the space intents': the admin's list shows none, the start touches
 // none (it stays on disk), said once.
 func TestSpaceStraySkippedByEveryReader(t *testing.T) {
 	st, _, _, _ := routedStore(t)
 	spaceStrayFile(t, st, ".DS_Store")
+	must(0, os.Symlink("nowhere", st.StatePath(sequencesFolder, "0123456789abcdef")))
 	out := finishStderr(t, func() {
 		if err := st.DropSequences(); err != nil {
 			t.Error(err)
 		}
 	})
-	if strings.Contains(out, "is kept") || !strings.Contains(out, "no sequence: skipped") {
+	if strings.Contains(out, "is kept") || strings.Count(out, "no sequence: skipped") != 2 {
 		t.Errorf("the start's log:\n%s", out)
 	}
 	if open, err := st.OpenSequences(); err != nil || len(open) != 0 {
 		t.Errorf("OpenSequences beside a stray file: %+v, %v", open, err)
 	}
-	if _, err := os.Stat(st.StatePath(sequencesFolder, ".DS_Store")); err != nil {
-		t.Errorf("the stray file: %v", err)
+	for _, name := range []string{".DS_Store", "0123456789abcdef"} {
+		if _, err := os.Lstat(st.StatePath(sequencesFolder, name)); err != nil {
+			t.Errorf("the stray entry: %v", err)
+		}
 	}
 }
 

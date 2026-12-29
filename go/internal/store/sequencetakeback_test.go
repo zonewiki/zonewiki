@@ -77,7 +77,7 @@ func TestSequenceFirstPartTakenBackInPartTakesNothingAway(t *testing.T) {
 
 // inPlace says of each answer of a part's landing whether all of it is
 // in place, so that what loses may land after it: never of one taken back in
-// part, though that is an ErrNotCommitted too.
+// part or put back by another's git, though each is an ErrNotCommitted too.
 func TestInPlace(t *testing.T) {
 	t.Parallel()
 	notCommitted := pagefiles.NotCommitted(fmt.Errorf("%w: %w", storage.ErrNotCommitted, errors.New("hook")))
@@ -90,6 +90,7 @@ func TestInPlace(t *testing.T) {
 		{"landed", nil, true},
 		{"not committed", notCommitted, true},
 		{"taken back in part", takeBack, false},
+		{"put back", pagefiles.NotCommitted(fmt.Errorf("%w: %w", storage.ErrNotCommitted, storage.ErrPutBack)), false},
 		{"not to be looked at", fmt.Errorf("%w: %w", notCommitted, storage.ErrUnsure), true},
 		{"refused as changed", storage.ErrChanged, false},
 		{"failed", errors.New("disk full"), false},

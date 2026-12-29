@@ -11,7 +11,7 @@ import (
 )
 
 // What CommitSaved (commitsaved_test.go) takes for lost in a power cut,
-// what it holds back by itself, and the moves a cut left half placed.
+// and what it holds back by itself.
 
 // commitSavedBackup: the file rel as it lies; the func puts it back, its
 // time too, as a backup does.
