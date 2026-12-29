@@ -64,6 +64,10 @@ def edited(tmp_path: Path, body: str):
     source = (PUBLIC / "js" / "taskedit.js").read_text(encoding="utf-8")
     (tmp_path / "taskedit.mjs").write_text(source.replace("./taskutil.js", "./taskutil.mjs").replace("../tasks-core.js", "./tasks-core.mjs"),
                                            encoding="utf-8")
+    for name in ("mdtext", "layout"):
+        shutil.copy(PUBLIC / "js" / f"{name}.js", tmp_path)
+    (tmp_path / "package.json").write_text('{"type": "module"}', encoding="utf-8")
+    shutil.copy(PUBLIC / "js" / "tasknames.js", tmp_path)
     (tmp_path / "html.mjs").write_text((PUBLIC / "js" / "html.js").read_text(encoding="utf-8"), encoding="utf-8")
     merge = (PUBLIC / "js" / "taskmerge.js").read_text(encoding="utf-8")
     for name, copy in (("./taskutil.js", "./taskutil.mjs"), ("./html.js", "./html.mjs"), ("../tasks-core.js", "./tasks-core.mjs")):

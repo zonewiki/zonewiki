@@ -39,7 +39,8 @@ def run_rules(tmp_path: Path, body: str):
     """What body puts in `out`, with rules() at hand."""
     (tmp_path / "js").mkdir()
     shutil.copy(PUBLIC / "tasks-core.js", tmp_path)
-    shutil.copy(PUBLIC / "js" / "tasklistrules.js", tmp_path / "js")
+    for name in ("tasklistrules.js", "mdtext.js", "layout.js"):
+        shutil.copy(PUBLIC / "js" / name, tmp_path / "js")
     (tmp_path / "package.json").write_text('{"type": "module"}', encoding="utf-8")
     script = tmp_path / "run.js"
     script.write_text(f"import {{ listRules }} from './js/tasklistrules.js';\n{LISTS}\nlet out;\n{body}\n"
@@ -162,3 +163,12 @@ def test_a_list_made_meanwhile(tmp_path):
     assert label == ["Private / plans", "Recipes / cakes"]
     assert private == [[True, True], [False, False], [False, False]]
     assert (members, known) == (["alice"], "recipes/cakes")
+
+
+def test_a_task_is_followed_with_its_list_but_one_unfollowed(tmp_path):
+    """Unfollowed are bare ids, which a task's name may say with its space."""
+    assert run_rules(tmp_path, """
+        const { listSince } = rules({ choices: [{ ref: 'recipes/todo', following: '2026-01-01' }, { ref: 'todo' }],
+          people: { ...people, unfollowed: new Set(['a']) } });
+        out = [['b', 'recipes/todo'], ['b@recipes', 'recipes/todo'], ['a', 'recipes/todo'], ['a@recipes', 'recipes/todo'], ['b', 'todo']]
+          .map(([id, list]) => listSince({ id, list }));""") == ["2026-01-01", "2026-01-01", "", "", ""]

@@ -9,6 +9,7 @@
 import TasksCore from '../tasks-core.js';
 import { html, putHtml } from './html.js';
 import { formatDate, showNotice } from './taskutil.js';
+import { idElsewhere, sameTask } from './tasknames.js';
 
 // Repeat's fields and Keep after done are one field of a merge.
 const REPEAT = ['rec_type', 'rec_interval', 'rec_from', 'keep'];
@@ -20,6 +21,7 @@ const upper = word => word[0].toUpperCase() + word.slice(1);
 const GONE = {
   gone: 'This task is no longer in this list. What you typed isn’t saved yet.',
   changed: 'This task was changed and is no longer in this list. Copy what you typed.',
+  'not sure': 'This task isn’t under its name any more, and another space has one of the same id. Which is yours can’t be told: copy what you typed.',
 };
 const READS = 'You can only read this task now. What you typed isn’t saved: copy what you need.';
 
@@ -64,8 +66,9 @@ function mergeOpening(answer = null, sent = []) {
     mine.answer = null;
     if (!answer) mergeOpening(...late);   // first, as it would have been
   }
-  const task = answer || st.tasks.find(t => t.id === mine.task.id);
+  const task = answer || st.tasks[sameTask(st.tasks, mine.task)];
   if (!task) {
+    if (idElsewhere(st.tasks, mine.task.id)) mine.gone = 'not sure';
     mine.gone ||= 'gone';
     delete mine.outside.comment;
     if (!mine.reads) Object.assign(mine.outside, app.mergeComment());

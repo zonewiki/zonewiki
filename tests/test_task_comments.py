@@ -41,7 +41,8 @@ globalThis.document = { getElementById: el, body: { dataset: {} }, activeElement
 let opening = { host: { mayFocus: () => true }, editingCid: null, commentWas: '', commentSent: null };
 const nothing = () => {};
 const app = { sfx: '', st: { tasks: [{ id: 'a', comments: [] }] }, opening: () => opening, lastOpening: () => opening, own: t => t,
-  htmlOf: () => '', ownsSpaceOf: () => false, saveEnded: nothing, syncPanel: nothing, render: nothing, refreshOtherInstances: nothing, holdKeys: nothing };
+  htmlOf: () => '', ownsSpaceOf: () => false, saveEnded: nothing, syncPanel: nothing, render: nothing, cantTell: () => false, wentElsewhere: async () => false, nameNow: t => t.id,
+  takeAnswer: id => app.st.tasks.findIndex(t => t.id === id), refreshOtherInstances: nothing, holdKeys: nothing };
 """
 
 
@@ -54,6 +55,9 @@ def commented(tmp_path: Path, body: str):
         copy = "./" + Path(name).stem + ".mjs"
         source = source.replace(f"'{name}'", f"'{copy}'")
         (tmp_path / copy).write_text(text, encoding="utf-8")
+    for name in ("mdtext.js", "layout.js"):
+        shutil.copy(PUBLIC / "js" / name, tmp_path)
+    (tmp_path / "package.json").write_text('{"type": "module"}', encoding="utf-8")
     (tmp_path / "taskcomments.mjs").write_text(source, encoding="utf-8")
     at = {name: json.dumps((tmp_path / f"{name}.mjs").as_uri()) for name in ("taskcomments", "surface-markdown", "util", "taskutil")}
     script = (APP + f"const {{ initTaskComments }} = await import({at['taskcomments']});"

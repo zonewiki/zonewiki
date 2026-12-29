@@ -10,6 +10,7 @@
 // refuses what isn't allowed.
 
 import TasksCore from '../tasks-core.js';
+import { bareTaskId } from './mdtext.js';
 
 // A list as the page has it (data-lists: listChoice in
 // go/internal/web/tasksembed.go).
@@ -24,6 +25,7 @@ import TasksCore from '../tasks-core.js';
  * @property {string[]} [members]
  * @property {boolean} [owns]
  * @property {boolean} [reads]
+ * @property {string} [following]  since when the user follows it
  */
 
 // The rules over the lists `choices` (kept, and added to: add), with who is
@@ -96,6 +98,13 @@ function ownsSpaceOf(task) { return !!listChoices.find(l => l.ref === taskList(t
 // refuses those anyway). A view of one such list offers no New either
 // (data-reads, tasks.css).
 function writesTask(task) { return !!task && !listChoices.find(l => l.ref === taskList(task))?.reads; }
+// Since when the user follows the task with its list ('': not so): not one of
+// it they unfollowed (people.unfollowed: bare ids).
+function listSince(t) {
+  if (!t || t.private || people.unfollowed.has(bareTaskId(t.id))) return '';
+  const ref = taskList(t);
+  return (ref && listChoices.find(l => l.ref === ref)?.following) || '';
+}
 // Who a task in the list ref can be given to.
 function assignableIn(ref) {
   const all = listMembers(ref) || people.users || new Set();
@@ -135,7 +144,7 @@ function listTooltip(ref) {
 return {
   listChoices, listSet, privateLists, add,
   taskList, isPrivateList, listMembers, listGroup, spaceTitleOf,
-  widens, narrows, ownsSpaceOf, writesTask, assignableIn,
+  widens, narrows, ownsSpaceOf, writesTask, listSince, assignableIn,
   listLabel, byListLabel, listTooltip,
 };
 }

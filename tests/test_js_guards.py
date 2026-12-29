@@ -131,7 +131,7 @@ def test_the_task_files_ask_for_the_type_check():
     # tsc reads a file of its list without this first line but says nothing
     # of it, and passes.
     files = [(TSCONFIG.parent / name).resolve() for name in json.loads(TSCONFIG.read_text(encoding="utf-8"))["files"]]
-    assert set(files) >= {PUBLIC / "tasks-core.js", PUBLIC / "js" / "taskdata.js", PUBLIC / "js" / "tasklistrules.js",
+    assert set(files) >= {PUBLIC / "tasks-core.js", PUBLIC / "js" / "taskdata.js", PUBLIC / "js" / "tasklistrules.js", PUBLIC / "js" / "tasknames.js",
                           PUBLIC / "js" / "taskutil.js", PUBLIC / "js" / "html.js"}
     for path in files:
         text = path.read_text(encoding="utf-8")

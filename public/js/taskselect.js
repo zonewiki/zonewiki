@@ -4,6 +4,8 @@
 // undo), and the Tags dialog for several tasks. What it uses of the app
 // comes in app (its state in app.st).
 import TasksCore from '../tasks-core.js';
+import { bareTaskId } from './mdtext.js';
+import { sameTask, takeNames } from './tasknames.js';
 import { notUndone, putTask, sendJson, undoOfClosing } from './util.js';
 import { attrs, html, putHtml } from './html.js';
 import { ICONS, named } from './icons.js';
@@ -318,7 +320,8 @@ async function moveTasks(chosen, target, targetPrivate, made) {
   const msg = target ? `${what} moved to ${made ? 'the new list' : 'list'} “${app.listLabel(target)}”` : `${what} moved to the Inbox`;
   // Back where they were, but those that were private and are shared now.
   // (A list just made stays: it is a list from now on, empty or not.)
-  const shared = new Set(moving.filter(shares).map(t => t.id)), back = written.filter(t => !shared.has(t.id));
+  // Told by the bare id: a move changes the name, and one space has an id once.
+  const shared = new Set(moving.filter(shares).map(t => bareTaskId(t.id))), back = written.filter(t => !shared.has(bareTaskId(t.id)));
   if (back.length) app.showUndo(msg, () => undoMany(back));
   else showNotice(msg);
   return true;
@@ -339,7 +342,7 @@ async function giveTasks(own, also, name, target, made) {
   const where = `${made ? 'the new list' : 'list'} “${app.listLabel(target)}”`;
   const msg = changing.length ? `${n} tasks assigned to ${name}, ${own.length} of them shared in ${where}`
     : `${n} task${n > 1 ? 's' : ''} shared in ${where} and assigned to ${name}`;
-  if (changing.length) app.showUndo(msg, () => undoMany(written.filter(t => changing.some(c => c.id === t.id))));
+  if (changing.length) app.showUndo(msg, () => undoMany(written.filter(t => sameTask(changing, t) !== -1)));
   else showNotice(msg);
   return true;
 }
@@ -458,8 +461,9 @@ async function bulkTag(ids, add, remove, taken) {
   const changed = updated.filter(u => u.undo);
   const gone = [];
   for (const u of updated) {
-    const idx = st.tasks.findIndex(t => t.id === u.id);
+    const idx = sameTask(st.tasks, u);
     if (idx === -1) continue;
+    takeNames(app, new Map([[st.tasks[idx].id, u.id]]));
     const msg = app.leftViewMessage(st.tasks[idx], u);
     if (app.inScope(u)) st.tasks[idx] = app.own(u);
     else st.tasks.splice(idx, 1);
@@ -710,24 +714,26 @@ async function completeMany(ids) {
   // Those the undo writes one by one, with their fields; the others in one batch.
   let apart = completing ? open.filter(t => t.keep).map(t => [t.id, {}])
     : ids.map(id => [id, app.closedAs(id)]).filter(([, fields]) => !fields.completed);
-  const apartIds = new Set(apart.map(([id]) => id));
   app.dismissUndo();
   const stay = app.initUpdates ? [] : open;
   const held = stay.map(t => ({ ...t }));
   for (const t of held) st.ticked.set(t.id, t);
-  const unstay = () => { for (const t of stay) st.ticked.delete(t.id); app.holdTicked(); };
+  const unstay = () => { for (const t of held) st.ticked.delete(t.id); app.holdTicked(); };
   if (!completing) for (const id of ids) st.ticked.delete(id);   // ticked here, reopened: as any open task
   app.holdTicked();
   const written = await app.tickSaved(held, app.completeTasks(ids, completing));
   if (!written) { unstay(); app.render(); return; }
   // Not those closed before, which the undo doesn't open; but one the list had
   // as closed, open on the server by then, was closed too.
-  const undone = completing ? [...new Set([...open, ...written].map(t => t.id))] : ids;
+  const nameOf = t => written[sameTask(written, t)]?.id ?? t.id;
+  const undone = completing ? [...new Set([...open, ...written].map(nameOf))] : ids;
+  if (completing) apart = open.filter(t => t.keep).map(t => [nameOf(t), {}]);
+  const apartIds = new Set(apart.map(([id]) => id));
   const others = undone.filter(id => !apartIds.has(id));
   const closings = new Map(completing ? written.map(t => [t.id, undoOfClosing(t)]) : []);
   // They stay, ticked, but are done with: no longer the selection.
   if (stay.some(t => st.selectedIds.has(t.id))) { clearSelection(); syncSelBar(); }
-  await app.holdClosed(stay.filter(t => !t.keep).map(t => t.id));
+  await app.holdClosed(held.filter(t => !t.keep).map(t => t.id));
   const label = completing ? `${ids.length} tasks completed` : `${ids.length} tasks reopened`;
   app.showUndo(label, async () => {
     unstay();
@@ -769,12 +775,12 @@ function setSelected(id) {
 // The task the user chose, then what goes with that. What isn't saved in the
 // panel beside the list is asked about first (leaveFor in js/taskedit.js); a
 // row gone by the time it is answered is left alone.
-function chooseTask(id, then) {
-  app.leaveFor(() => {
+function chooseTask(chosen, then) {
+  app.leaveFor(id => {
     if (!app.listEl.querySelector(`.task-item[data-id="${CSS.escape(id)}"]`)) return;
     setSelected(id);
     then?.();
-  }, id);
+  }, chosen);
 }
 
 function extendSelection(id) {

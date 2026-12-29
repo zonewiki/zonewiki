@@ -15,6 +15,7 @@
     "../../public/tasks-core.js",
     "../../public/js/taskdata.js",
     "../../public/js/tasklistrules.js",
+    "../../public/js/tasknames.js",
     "../../public/js/taskutil.js",
     "../../public/js/html.js"
   ],

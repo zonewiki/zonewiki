@@ -9,7 +9,8 @@ import TasksCore from '../tasks-core.js';
 import { pageScopes, refreshDueBadge } from './chrome.js';
 import { askedWrite, formatDate, loadPeople, noticeFromResponse, people, placeToast, plainTitle, setPeople, showNotice, signedOut, startsAfterDeadline, todayStr } from './taskutil.js';
 import { keepRendered, renderTexts, textsOf } from './tasktexts.js';
-import { bareTaskId, taskIndex } from './mdtext.js';
+import { bareTaskId } from './mdtext.js';
+import { idElsewhere, newNames, sameTask, takeNames } from './tasknames.js';
 import { closingOf, notUndone, putTask, sendJson, toast, undoOfClosing } from './util.js';
 
 /** @typedef {import('../tasks-core.js').Task} Task */
@@ -62,6 +63,8 @@ import { closingOf, notUndone, putTask, sendJson, toast, undoOfClosing } from '.
  * @property {() => void} syncClosedLink
  * @property {(exceptId: string) => void} refreshOtherInstances
  * @property {() => boolean} busy
+ * @property {() => {task: Task|null}} lastOpening
+ * @property {(now: (id: string) => string) => void} renameForm
  * @property {(t: Task) => Task} own
  * @property {(ids: string[]) => void} setOwnOrder
  * @property {(t: Task) => boolean} inScope
@@ -211,11 +214,15 @@ async function fetchTasks({ forForm = false } = {}) {
   // would put the task back as it was: asked again.
   /** @type {Task[]} */
   let fetched;
+  /** @type {Map<string, string>} */
+  let names;
+  const named = t => names.has(t.id) ? { ...t, id: names.get(t.id) } : t;
   let at, first = true;
   do {
     at = wrote;
     const [all] = await Promise.all([(first && initial) || load(), loadPeople()]);
     first = false;
+    names = newNames(held(), all);
     if (app.initUpdates) {
       // Updates: the tasks with news, open or closed, each with the news it
       // came with (st.news); and those shown before that have none anymore
@@ -224,16 +231,17 @@ async function fetchTasks({ forForm = false } = {}) {
       fetched = all.filter(t => t.news);
       for (const t of fetched) st.news.set(t.id, t.news);
       const have = new Set(fetched.map(t => t.id));
-      fetched.push(...st.tasks.filter(t => st.news.has(t.id) && !have.has(t.id)));
+      fetched.push(...st.tasks.filter(t => st.news.has(t.id)).map(named).filter(t => !have.has(t.id)));
     } else {
       fetched = all.filter(t => app.inScope(t) && !t.closed_at).map(app.own);
     }
     await lazyTexts(fetched);
   } while (at !== wrote);
+  takeNames(app, names);
   // A ticked task that is open again (reopened somewhere else) is as the
   // server says. (A keep task stays open when ticked.)
   for (const [id, was] of st.ticked) {
-    if (!was.keep && !tickSaves.has(id) && fetched.some(t => t.id === id)) st.ticked.delete(id);
+    if (!was.keep && !tickSaves.has(was) && fetched.some(t => t.id === id)) st.ticked.delete(id);
   }
   // The ticked tasks are closed, which the server didn't answer: they stay
   // held as they are, for what acts on their cards (the menu, Space, the
@@ -242,7 +250,7 @@ async function fetchTasks({ forForm = false } = {}) {
   // On Closed all closed ones do, until loadClosed puts the new page in their
   // place: the list doesn't blink, and the selection stays.
   const holds = t => st.activeView === 'closed' || st.ticked.has(t.id);
-  fetched.push(...st.tasks.filter(t => t.closed_at && holds(t) && !have.has(t.id)));
+  fetched.push(...st.tasks.map(named).filter(t => t.closed_at && holds(t) && !have.has(t.id)));
   st.tasks = fetched;
   st.loadedAt = Date.now();
   tasksGen++;
@@ -276,32 +284,41 @@ async function refresh() {
   if (st.activeView === 'closed') await fetchClosed();
 }
 // The same for a form that goes on by it, with its task id as the server has it
-// now: null where neither the list nor the closed tasks have it. why: nothing
-// was loaded; that the user is signed out has been said.
-/** @param {string} id @returns {Promise<{task: Task|null, why?: 'signed out'|'no answer'}>} */
+// now (its name may be another): null where neither the list nor the closed
+// tasks have it. why: another task has its id, so it can't be told (not sure);
+// or nothing was loaded; that the user is signed out has been said.
+/** @param {string} id @returns {Promise<{task: Task|null, why?: 'signed out'|'no answer'|'not sure'}>} */
 async function loadFor(id) {
+  const was = heldTask(id) || { id };
   let at, task;
   try {
     do {
       await fetchTasks({ forForm: true });
       if (st.activeView === 'closed') await closedNeeded();
       at = wrote;
-      task = st.tasks.find(t => t.id === id && !t.closed_at) || await closedNow(id);
+      const open = st.tasks.filter(t => !t.closed_at);
+      task = open[sameTask(open, was)] || await closedNow(was);
     } while (at !== wrote);
   } catch (e) { return { task: null, why: e === SIGNED_OUT ? 'signed out' : 'no answer' }; }
-  return { task };
+  return task || !idElsewhere(st.tasks, id) ? { task } : { task, why: 'not sure' };
 }
-// The task id among the closed ones. A list may hold a closed task as it was
+// The task `was` among the closed ones. A list may hold a closed task as it was
 // (one ticked, one beyond Closed's page): this one goes in its place.
-/** @param {string} id @returns {Promise<Task|null>} */
-async function closedNow(id) {
-  const year = st.tasks.find(t => t.id === id)?.closed_at?.slice(0, 4);
-  const res = await fetch('/api/tasks/closed?' + new URLSearchParams({ limit: '1', task: id, ...(year ? { year } : {}) }));
-  if (signedOut(res)) throw SIGNED_OUT;
-  const found = (await closedPage(res)).tasks;
-  const task = found[taskIndex(found, id)] || null;
+/** @param {{id: string, space?: string, closed_at?: string|null}} was @returns {Promise<Task|null>} */
+async function closedNow(was) {
+  const year = was.closed_at?.slice(0, 4);
+  const ask = async id => {
+    const res = await fetch('/api/tasks/closed?' + new URLSearchParams({ limit: '1', task: id, ...(year ? { year } : {}) }));
+    if (signedOut(res)) throw SIGNED_OUT;
+    return (await closedPage(res)).tasks;
+  };
+  let found = await ask(was.id);
+  // A bare id two have by now is answered with the first: ours by its space.
+  if (was.space && sameTask(found, was) === -1 && idElsewhere(found, was.id)) found = await ask(`${bareTaskId(was.id)}@${was.space}`);
+  const task = found[sameTask(found, was)] || null;
   await renderTexts(textsOf([task]));
-  const idx = st.tasks.findIndex(t => t.id === id && t.closed_at);
+  if (task) takeNames(app, newNames(held(), [task]));
+  const closed = st.tasks.map(t => t.closed_at ? t : { id: '' }), idx = sameTask(closed, was);
   if (idx !== -1) {
     if (task && app.inScope(task)) st.tasks[idx] = app.own(task); else st.tasks.splice(idx, 1);
     app.render();
@@ -359,6 +376,7 @@ async function loadClosed() {
     await lazyTexts(closed);
   } while (gen !== tasksGen || asked !== closedQuery());
   // The page in the place of the closed tasks held.
+  takeNames(app, newNames(held(), closed));
   st.tasks = st.tasks.filter(t => !t.closed_at);
   const existingIds = new Set(st.tasks.map(t => t.id));
   for (const t of closed) {
@@ -415,7 +433,7 @@ function setClosedYear(year) {
 const NO_ANSWER = 'Not saved: no answer from Zonewiki';
 const unanswered = new Set();
 const madeMeanwhile = id => fetch('/api/tasks').then(r => r.ok ? r.json() : [])
-  .then(ts => ts.find(t => t.id === id) || null).catch(() => null);
+  .then(ts => ts.find(t => bareTaskId(t.id) === id) || null).catch(() => null);
 /** @param {Record<string, unknown>} data @returns {Promise<Task|null>} */
 async function createTask(data) {
   let res;
@@ -488,14 +506,54 @@ async function setSeen(ids, on) {
   else if (answers.includes(null)) showNotice(NO_ANSWER);
   const seen = await Promise.all(answers.map(res => res?.ok ? res.json().catch(() => null) : null));
   for (const t of seen) {
-    const i = t ? st.tasks.findIndex(o => o.id === t.id) : -1;
-    if (i !== -1) st.tasks[i] = app.own(t);
+    const i = t ? sameTask(st.tasks, t) : -1;
+    if (i !== -1) { takeNames(app, new Map([[st.tasks[i].id, t.id]])); st.tasks[i] = app.own(t); }
   }
   await renderTexts(textsOf(seen.filter(Boolean)));
   app.render();
   refreshDueBadge();
   app.refreshOtherInstances(app.instanceId);
   return seen.filter(Boolean).map(t => t.id);
+}
+
+// ── Names ─────────────────────────────────────────────────────────────────
+// (What a task is called can change under the page: js/tasknames.js.)
+
+// Every task held: the list's, the ticked ones, the form's.
+const held = () => [...st.tasks, ...st.ticked.values(), app.lastOpening().task];
+/** @param {string} id @returns {Task|null} */
+const heldTask = id => held().find(t => t?.id === id) || null;
+// What the task is called now, for an undo armed under an older name.
+/** @param {Task} task */
+const nameNow = task => st.tasks[sameTask(st.tasks, task)]?.id ?? task.id;
+// Where the bare id is no task's here any more but part of another's name, the
+// server would take the first of that id: nothing is sent, and it is said.
+/** @param {string} id */
+function cantTell(id) {
+  if (id !== bareTaskId(id) || st.tasks.some(t => t.id === id) || !idElsewhere(st.tasks, id)) return false;
+  showNotice('Not saved: another space has a task of this id now, and which one was meant can’t be told.');
+  return true;
+}
+// A bare id was sent, and another space's copy of it answers under its full
+// name: the page didn't know yet that there are two. The one held is as it
+// was, so the answer isn't taken for it; the list is read anew, with the names.
+// moves: the write may have moved it there; then it is no longer where it was.
+/** @param {Task|null} was @param {Task} updated @param {boolean} [moves] */
+async function wentElsewhere(was, updated, moves = false) {
+  if (!was?.space || was.id !== bareTaskId(was.id) || updated.id === was.id || updated.space === was.space) return false;
+  await fetchTasks().catch(() => {});
+  if (moves && sameTask(st.tasks, was) === -1) return false;
+  app.render();
+  showNotice(`Two spaces have a task of this id now, and the change went to the one in “${updated.space}”, not to this one. Look at both.`);
+  return true;
+}
+// The answer to a write of the task id: what is held of it takes its name.
+// Its row's place, -1 where it has none.
+/** @param {string} id @param {Task} updated */
+function takeAnswer(id, updated) {
+  const at = st.tasks.findIndex(t => t.id === id);
+  takeNames(app, new Map([[id, updated.id]]));
+  return at !== -1 ? at : sameTask(st.tasks, updated);
 }
 
 // The fields data of the task id; a move to another space asked first
@@ -512,6 +570,8 @@ const updateTask = async (id, data) => (await writeTask(id, data)).task;
 /** @param {string} id @param {Record<string, unknown>} data @param {{quiet?: boolean}} [opts]
  *  @returns {Promise<{task: Task|null, why?: 'conflict'|'refused'|'unanswered'|'no'}>} */
 async function writeTask(id, data, { quiet = false } = {}) {
+  if (cantTell(id)) return { task: null, why: 'refused' };
+  const was = heldTask(id);
   let res;
   try {
     res = await askedWrite(yes => putTask(id, yes[''] ? { ...data, confirm: yes[''] } : data), app.confirmMove);
@@ -524,7 +584,8 @@ async function writeTask(id, data, { quiet = false } = {}) {
   if (updated) {
     await renderTexts(textsOf([updated]));
     wrote++;
-    const idx = st.tasks.findIndex(t => t.id === id);
+    if (await wentElsewhere(was, updated, 'list' in data || 'undo' in data)) return { task: null, why: 'refused' };
+    const idx = takeAnswer(id, updated);
     if (idx !== -1) {
       const before = st.tasks[idx];
       const msg = leftViewMessage(before, updated);
@@ -564,7 +625,7 @@ async function setFollow(id, follow) {
   const updated = await writeFollow(id, follow);
   if (updated) {
     showUndo(follow ? `You follow “${plainTitle(updated.title)}”: its news is under Updates` : `You no longer follow “${plainTitle(updated.title)}”`,
-      () => writeFollow(id, !follow));
+      () => writeFollow(nameNow(updated), !follow));
   }
   return updated;
 }
@@ -576,8 +637,8 @@ async function setFollow(id, follow) {
 async function writeFollow(id, follow) {
   const before = st.tasks.find(t => t.id === id);
   const byList = !!before && !!app.listChoices.find(l => l.ref === app.taskList(before))?.following;
-  const had = people.unfollowed.has(id);
-  const mark = on => { if (on) people.unfollowed.add(id); else people.unfollowed.delete(id); };
+  const bare = bareTaskId(id), had = people.unfollowed.has(bare);   // (kept by the bare id)
+  const mark = on => { if (on) people.unfollowed.add(bare); else people.unfollowed.delete(bare); };
   if (byList) mark(!follow);
   const updated = await updateTask(id, { follow });
   if (!updated && byList) mark(had);
@@ -632,7 +693,7 @@ const TICKED_FOR = 10 * 60 * 1000;
 /** @type {number|null} */
 let tickedTimer = null;
 let tickedIn = '';
-const tickSaves = new Map();   // id → the tick's write, while it is on its way
+const tickSaves = new Map();   // the task as ticked (st.ticked) → the tick's write, while it is on its way
 
 function shownTasks() {
   if (!st.ticked.size) return st.tasks;
@@ -670,6 +731,7 @@ function tickedHere() {
 async function holdClosed(ids) {
   ids = ids.filter(id => st.ticked.has(id) && !st.tasks.some(t => t.id === id));
   if (!ids.length) return;
+  const were = new Set(ids.map(id => st.ticked.get(id)));
   const q = new URLSearchParams(app.scopeQuery().slice(1));
   q.set('limit', String(ids.length + 50));
   /** @type {Task[]} */
@@ -678,10 +740,11 @@ async function holdClosed(ids) {
     const res = await fetch('/api/tasks/closed?' + q);
     if (res.ok) closed = (await res.json()).tasks || [];
   } catch (_) {}
-  const byId = new Map(closed.map(t => [t.id, t]));
-  for (const id of ids) {
-    if (!st.ticked.has(id) || st.tasks.some(t => t.id === id)) continue;
-    if (byId.has(id)) st.tasks.push(app.own(/** @type {Task} */ (byId.get(id))));
+  takeNames(app, newNames(ids.map(id => st.ticked.get(id)), closed));
+  for (const [id, was] of [...st.ticked]) {
+    if (!were.has(was) || st.tasks.some(t => t.id === id)) continue;
+    const t = closed.find(c => c.id === id);
+    if (t) st.tasks.push(app.own(t));
     else st.ticked.delete(id);
   }
   app.render();
@@ -706,7 +769,7 @@ async function tickTask(id) {
     if (li) li.classList.add('task-completing');
   }
   const done = await tickSaved([held], updateTask(id, { completed: true }).then(t => t && [t]));
-  if (!done && st.ticked.delete(id)) { holdTicked(); app.render(); }
+  if (!done && st.ticked.delete(held.id)) { holdTicked(); app.render(); }
   return !!done;
 }
 
@@ -715,12 +778,18 @@ async function tickTask(id) {
 /** @param {Task[]} held @param {Promise<Task[]|null|false>} write */
 async function tickSaved(held, write) {
   const save = write.then(done => {
-    for (const t of held) t.undoing = undoOfClosing((done || []).find(d => d.id === t.id));
+    for (const t of held) {
+      const now = (done || [])[sameTask(done || [], t)];
+      t.undoing = undoOfClosing(now);
+      if (!now) continue;
+      takeNames(app, new Map([[t.id, now.id]]));
+      t.id = now.id;   // unticked meanwhile: no longer among the ticked
+    }
     return done;
   });
-  for (const t of held) tickSaves.set(t.id, save);
+  for (const t of held) tickSaves.set(t, save);
   const done = await save;
-  for (const t of held) tickSaves.delete(t.id);
+  for (const t of held) tickSaves.delete(t);
   return done;
 }
 
@@ -733,8 +802,8 @@ async function untickTask(id) {
   if (!before) return;
   st.ticked.delete(id);
   holdTicked();
-  await tickSaves.get(id);
-  if (!await takeBack(id, before.keep ? {} : { completed: false }, before.undoing)) { st.ticked.set(id, before); holdTicked(); app.render(); }
+  await tickSaves.get(before);
+  if (!await takeBack(before.id, before.keep ? {} : { completed: false }, before.undoing)) { st.ticked.set(before.id, before); holdTicked(); app.render(); }
   else if (before.recurrence) await fetchTasks();
 }
 
@@ -791,11 +860,11 @@ async function afterBatchWrite() {
 // back as the server said it (Undo takes back its own change in
 // docs/spec/tasks.md), never a field as the page knew it.
 /** @param {Task} done */
-const undoWrite = done => updateTask(done.id, { undo: done.undo ?? null });
+const undoWrite = done => updateTask(nameNow(done), { undo: done.undo ?? null });
 
 /** @param {string} id */
 function markWontDo(id) {
-  return withUndo("Marked won't do", () => updateTask(id, { wont_do: true }), done => takeBack(id, { wont_do: false }, undoOfClosing(done)));
+  return withUndo("Marked won't do", () => updateTask(id, { wont_do: true }), done => takeBack(nameNow(done), { wont_do: false }, undoOfClosing(done)));
 }
 
 // How the closed task id was closed, as PUT fields: what the undo of its
@@ -814,12 +883,12 @@ function closedAs(id) {
 /** @param {string} id */
 function reopenTask(id) {
   const fields = closedAs(id);
-  return withUndo('Task reopened', () => updateTask(id, { completed: false }), () => updateTask(id, fields));
+  return withUndo('Task reopened', () => updateTask(id, { completed: false }), done => updateTask(nameNow(done), fields));
 }
 
 /** @param {string} id */
 function skipOccurrence(id) {
-  return withUndo('Occurrence skipped', () => updateTask(id, { skip: true }), done => takeBack(id, { wont_do: false }, undoOfClosing(done)));
+  return withUndo('Occurrence skipped', () => updateTask(id, { skip: true }), done => takeBack(nameNow(done), { wont_do: false }, undoOfClosing(done)));
 }
 
 // One task's start date (null: none), with an undo; a day past its deadline
@@ -847,5 +916,5 @@ async function wontDoMany(ids) {
   });
 }
 
-return { dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, completeTasks, takeBackMany, sayLeft, tickSaved, afterBatchWrite, undoWrite, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
+return { cantTell, wentElsewhere, takeAnswer, nameNow, dismissUndo, showUndo, withUndo, triggerUndo, fetchTasks, refresh, loadFor, fetchClosed, setClosedYear, createTask, updateTask, writeTask, setFollow, markSeen, markUnseen, updatesNow, markAllSeen, closedStale, leftViewMessage, tickTask, untickTask, shownTasks, tickedHere, holdTicked, holdClosed, completeTasks, takeBackMany, sayLeft, tickSaved, afterBatchWrite, undoWrite, markWontDo, closedAs, reopenTask, wontDoMany, skipOccurrence, setStart };
 }

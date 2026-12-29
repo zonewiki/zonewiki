@@ -15,6 +15,7 @@
 
 import TasksCore from './tasks-core.js';
 import { cleanList, taskIndex } from './js/mdtext.js';
+import { placeIn } from './js/tasknames.js';
 import { linkAutocomplete } from './js/completion.js';
 import { whyNot } from './js/pagewrite.js';
 import { pasteUrlAsLink, sendJson } from './js/util.js';
@@ -521,7 +522,7 @@ function openOrder(a, b) {
 }
 function setOwnOrder(ids) { ownOrder = new Map(ids.map((id, i) => [id, i])); }
 function own(t) {
-  if (initMine && ownOrder && t) t.sort_order = ownOrder.has(t.id) ? ownOrder.get(t.id) : null;
+  if (initMine && ownOrder && t) t.sort_order = placeIn(ownOrder, t);
   return t;
 }
 // A task in no list is in its user's Inbox: private.
@@ -541,11 +542,7 @@ people.members = { ...people.members, ...Object.fromEntries(listChoices.filter(l
 // with its list (people.listSince: is:following, Unfollow in its menu and
 // dialog). The page's lists are every task app's.
 for (const id of (appEl?.dataset.unfollowed || '').split(',')) if (id) people.unfollowed.add(id);
-people.listSince = t => {
-  if (!t || t.private || people.unfollowed.has(t.id)) return '';
-  const ref = taskList(t);
-  return (ref && listChoices.find(l => l.ref === ref)?.following) || '';
-};
+people.listSince = lists.listSince;
 // A list made while the page is open (New list… in the dialog that moves
 // tasks to a list, js/taskselect.js, which says so to every task app of the
 // page): one more list the user sees, in the List field and the dialogs.

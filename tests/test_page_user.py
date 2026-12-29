@@ -79,7 +79,8 @@ const { initTaskData } = await js('taskdata.js');
 const { initTaskMenu } = await js('taskmenu.js');
 let refreshed = 0;
 const app = { sfx: '', instanceId: 1, headless: false, el: element(), listEl: element(), appEl: element(), ownsOrder: false,
-  st: { tasks: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }], ticked: new Map(), selectedIds: new Set(), activeView: 'open' },
+  st: { tasks: [{ id: 'a', title: 'A' }, { id: 'b', title: 'B' }], ticked: new Map(), news: new Map(), selectedIds: new Set(), mustDraw: new Set(), activeView: 'open' },
+  lastOpening: () => ({ task: null }), renameForm() {},
   scopeQuery: () => '', filterQuery: () => '', listHome: '', inScope: () => true, own: t => t, render() {}, taskList: () => '',
   refreshOtherInstances() {}, setOwnOrder() {}, syncClosedLink() {}, confirmMove: async () => true };
 Object.assign(app, initTaskData(app), initTaskMenu(app));

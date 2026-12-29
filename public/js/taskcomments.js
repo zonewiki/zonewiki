@@ -229,7 +229,8 @@ commentSurface.onInput(syncCommentAdd);
 // ("not deleted" for a DELETE). was: what an edit began from (editStart).
 // quiet: undefined, without a notice, where it is refused as changed since.
 async function commentWrite(taskId, method, text, cid, was = commentAsRead(cid), quiet = false) {
-  const failed = method === 'DELETE' ? 'Comment not deleted' : 'Comment not saved', mine = app.opening();
+  if (app.cantTell(taskId)) return null;
+  const failed = method === 'DELETE' ? 'Comment not deleted' : 'Comment not saved', mine = app.opening(), held = taskOf(taskId);
   // An edit that got no answer may be written all the same.
   const lost = () => { if (method === 'PUT' && mine) mine.commentSent = text; };
   let res;
@@ -244,9 +245,10 @@ async function commentWrite(taskId, method, text, cid, was = commentAsRead(cid),
   const updated = await res.json().catch(() => null);
   if (!updated?.id || bareTaskId(updated.id) !== bareTaskId(taskId)) { lost(); showNotice(`${failed}: no answer from Zonewiki`); return null; }
   await renderTexts(textsOf([updated]));
-  const idx = st.tasks.findIndex(t => t.id === taskId);
+  if (await app.wentElsewhere(held, updated)) return null;
+  const idx = app.takeAnswer(taskId, updated);
   if (idx !== -1) st.tasks[idx] = app.own(updated); else if (mine) keepComments(updated);
-  if (mine && app.opening() === mine && st.commentsTaskId === taskId) renderComments(updated);
+  if (mine && app.opening() === mine && st.commentsTaskId === updated.id) renderComments(updated);
   app.render();
   app.refreshOtherInstances(app.instanceId);
   return updated;
@@ -267,6 +269,7 @@ async function commentWrite(taskId, method, text, cid, was = commentAsRead(cid),
 // One too long is refused here, before it waits: the server's refusal could
 // come once the dialog is closed, and the text be nowhere.
 let commentWait = null;
+const NOT_SURE = 'another space has a task of this id now, and which one is meant can’t be told';
 async function saveComment(pressed = true) {
   const taskId = st.commentsTaskId;
   if (commentBox.hidden || !taskId) return true;
@@ -286,13 +289,13 @@ async function saveComment(pressed = true) {
     if (opening?.host.mayFocus()) commentSurface.focus();
     return false;
   }
-  const wait = { opening, done: null, dropped: false };
+  const wait = { opening, done: null, dropped: false }, held = taskOf(taskId);
   commentWait = wait;
   const keeps = !!opening?.host.keeps;
   wait.done = commentSurface.linksFor(typed, { claim: !keeps }).then(texts => {
     if (wait.dropped) return 'dropped';
-    if (app.opening() !== opening) return keeps ? false : writeClosed(taskId, texts, { cid: editingCid, known: [commentWas, commentSent] });
-    return writeComment(taskId, opening);
+    if (app.opening() !== opening) return keeps ? false : writeClosed(held ? app.nameNow(held) : taskId, texts, { cid: editingCid, known: [commentWas, commentSent] });
+    return writeComment(st.commentsTaskId || taskId, opening);   // (by the name it has now)
   }).finally(() => { if (commentWait === wait) commentWait = null; });
   return wait.done;
 }
@@ -356,10 +359,11 @@ async function writeClosed(taskId, { linked, bare }, { cid, known }) {
     const comment = findComment(task, cid) ?? commentSince(task, cid);
     if (comment) cid = commentKey(comment);
     now = comment?.text.trim();
+    if (task) taskId = task.id;
     if (now === text) sayUnlinked();
     if (now === text || why === 'signed out') return false;
     if (!task || now !== undefined && !known.includes(now)) {
-      showNotice(`Comment not saved: ${why ? 'no answer from Zonewiki' : task ? 'it was changed meanwhile' : 'its task is no longer in this list'}.`);
+      showNotice(`Comment not saved: ${why === 'not sure' ? NOT_SURE : why ? 'no answer from Zonewiki' : task ? 'it was changed meanwhile' : 'its task is no longer in this list'}.`);
       return false;
     }
   }
@@ -413,9 +417,10 @@ async function sendComment(taskId, opening, text, again = false) {
     task = loaded.task;
     if (app.opening() !== opening) return null;
     if (!task) {
-      if (why !== 'signed out') showNotice(`Comment not saved: ${why ? 'no answer from Zonewiki' : 'this task is no longer in this list. Copy what you typed.'}`);
+      if (why !== 'signed out') showNotice(`Comment not saved: ${why === 'not sure' ? `${NOT_SURE}. Copy what you typed.` : why ? 'no answer from Zonewiki' : 'this task is no longer in this list. Copy what you typed.'}`);
       return null;
     }
+    taskId = task.id;
     if (!st.tasks.some(t => t.id === taskId)) keepComments(task);
     const now = findComment(task, cid)?.text.trim();
     if (now === opening.commentSent || now === text) was = now;
@@ -443,10 +448,10 @@ commentList.addEventListener('click', async e => {
   const btn = e.target.closest('[data-comment-action]');
   const li = btn?.closest('[data-comment]');
   if (!li || !st.commentsTaskId) return;
-  const taskId = st.commentsTaskId;
+  const at = app.opening();
   // What the field holds is saved before it is used for another comment.
-  const ok = await addComment();
-  if (!ok || st.commentsTaskId !== taskId) return;
+  const ok = await addComment(), taskId = st.commentsTaskId;
+  if (!ok || app.opening() !== at) return;
   // Cancelled while it waited: another one may be begun by now.
   if (ok === 'dropped' && btn.dataset.commentAction === 'edit') return;
   const task = st.tasks.find(t => t.id === taskId);
@@ -460,7 +465,7 @@ commentList.addEventListener('click', async e => {
       if (ok) app.showUndo('Comment deleted', () => {
         const mine = app.opening();
         return app.undoWrite(ok).then(t => {
-          if (t && mine && app.opening() === mine && st.commentsTaskId === taskId) renderComments(t);
+          if (t && mine && app.opening() === mine && st.commentsTaskId === t.id) renderComments(t);
           return t;
         });
       });

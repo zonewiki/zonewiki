@@ -34,6 +34,7 @@
 // app.hostClosed(host) each time it has closed.
 import TasksCore from '../tasks-core.js';
 import { people, showNotice } from './taskutil.js';
+import { sameTask } from './tasknames.js';
 
 export function initTaskEdit(app) {
 const { st } = app;
@@ -59,7 +60,7 @@ const newOpening = host => ({
   sent: null,         // the fields a save without an answer had sent: they may arrive yet
   // The task changed from outside meanwhile (js/taskmerge.js):
   outside: {},        // the fields typed in and changed there too, with their value there
-  gone: '',           // the list no longer has it: 'gone', or 'changed' as well
+  gone: '',           // the list no longer has it: 'gone', or 'changed' as well; 'not sure': another task has its id
   left: false,        // only read by now, with something typed left to copy
   drawn: '',          // the task as last merged
   answer: null,       // a save's answer that came during a composition, and what was sent
@@ -85,11 +86,23 @@ let opened = newOpening(null);   // a blank one before the first
 const opening = () => opened.host?.shown() ? opened : null;
 // The last opening, its host closed or not.
 const lastOpening = () => opened;
-// The task as it is now, at an opening and after a save.
+// The task as it is now, at an opening and after a save, by the name it has.
 function adopt(task) {
+  if (task && opened.key && opened.key === opened.task?.id) opened.key = task.id;
+  document.getElementById('task-edit-id' + app.sfx).value = task ? task.id : '';
   Object.assign(opened, {
     task: task || null, reads: !!task && !app.writesTask(task), privateWas: !!task?.private, listAtOpen: task?.list || '',
   });
+}
+
+// What tasks are called has changed (js/tasknames.js): the form goes on under
+// its task's new name. (A draft is found by its space: draftsOf.)
+function renameForm(now) {
+  const { task, next } = opened;
+  if (next) Object.assign(next, { id: next.id && now(next.id), selected: next.selected.map(now) });
+  if (!task || now(task.id) === task.id) return;
+  adopt({ ...task, id: now(task.id) });
+  if (st.commentsTaskId === task.id) st.commentsTaskId = opened.task.id;
 }
 
 // ── What isn't saved ───────────────────────────────────────────────────────
@@ -118,11 +131,12 @@ function saveState() {
 // The one way to another task, id (null: a new one), which act goes to: at
 // once where nothing would be lost, or for the task shown; while a save is
 // under way at its end, a later act in its place; else it is asked
-// (askToLeave in js/taskpanel.js: save, discard or stay).
+// (askToLeave in js/taskpanel.js: save, discard or stay). act is given the name
+// the task has by then.
 function leaveFor(act, id) {
   if (!unsaved() || opened.task.id === id) {
     if (opened.next) { opened.next = null; app.syncPanel(); }
-    act();
+    act(id);
     return;
   }
   opened.next = { act, id, selected: [...st.selectedIds], selecting: st.selectMode };
@@ -170,7 +184,7 @@ app.addBtn.addEventListener('click', () => openEditModal(null));
 // A task whose row is beside the panel opens there, `byKey` with the focus in
 // its title, else by a finger without (no keyboard comes up); any other, and a
 // new one, in the dialog.
-const openEditModal = (taskId, opts) => leaveFor(() => openForm(taskId, opts), taskId);
+const openEditModal = (taskId, opts) => leaveFor(id => openForm(id, opts), taskId);
 function openForm(taskId, opts) {
   if (taskId && !st.tasks.some(t => t.id === taskId)) return;   // gone while it waited
   if (!(taskId && app.showInPanel(taskId)) && !openIn(app.dialogHost, taskId, opts)) return;
@@ -192,7 +206,6 @@ function openIn(host, taskId, opts) {
   opened.about = !task && opts?.about || null;
   opened.onCreated = !task && opts?.onCreated || null;
   app.startTitle(!task && opts?.titles);
-  document.getElementById('task-edit-id' + app.sfx).value = task ? task.id : '';
   app.startComments(task);
   app.fillFields(task, opts);
   // A new task's draft comes back where it was typed: a plain Add task's in
@@ -200,7 +213,7 @@ function openIn(host, taskId, opts) {
   // the same page (never several titles').
   opened.key = opened.reads ? null : task ? task.id : opts?.titles ? null
     : 'new ' + JSON.stringify([opts?.about || null, opts?.title || '', opts?.description || '']);
-  const draft = drafts.get(opened.key)?.[0];
+  const draft = drafts.get(task && opened.key ? draftsOf(task) : opened.key)?.[0];
   if (draft) fillForm(task, draft);
   drawAround(task, true);
   opened.data = draft ? draft.base : task ? app.readFields() : null;
@@ -275,6 +288,11 @@ function bindKeys(el) {
 // opened with (base), so the server's check that nobody changed the text
 // meanwhile still holds. A save of the task drops it.
 const drafts = new Map();
+// The key of the task's drafts, whose name may have been another then.
+function draftsOf(task) {
+  const kept = [...drafts].map(([id, [{ space }]]) => ({ id, space }));
+  return kept[sameTask(kept, task)]?.id;
+}
 function fillForm(task, draft) {
   const queue = drafts.get(draft.key);
   queue.shift();
@@ -391,8 +409,8 @@ async function upToDate(mine) {
 async function changedMeanwhile(mine, again) {
   const why = await reloaded(mine);
   if (opening() !== mine || why === 'signed out') return false;
-  if (!why && !st.tasks.some(t => t.id === mine.task.id)) {
-    mine.gone = 'changed';
+  if (why === 'not sure' || !why && sameTask(st.tasks, mine.task) === -1) {
+    mine.gone = why || 'changed';
     app.syncPanel();
     return false;
   }
@@ -432,13 +450,13 @@ async function sendOpening(mine, again = false) {
   // still in it. Once another dialog opened meanwhile, that one is left
   // alone: what was typed is kept for the task's next opening (drafts), and a
   // notice says so.
-  const draft = { key: mine.key, typed: app.readFields(), base: mine.data, seen: mine.seen, sent: mine.sent, autoInbox: mine.autoInbox, sharedByEdit: mine.sharedByEdit };
+  const draft = { key: mine.key, space: mine.task?.space, typed: app.readFields(), base: mine.data, seen: mine.seen, sent: mine.sent, autoInbox: mine.autoInbox, sharedByEdit: mine.sharedByEdit };
   const refused = () => {
     if (opened === mine) return broughtBack(mine, created);
     if (mine.key === null) return false;   // nowhere to bring it back (not reached: sendTitles makes several)
     drafts.set(draft.key, [...drafts.get(draft.key) || [], draft]);
     // The panel shows the task by now: it is brought back at once.
-    if (id && opened.host.keeps && opened.task?.id === id && openIn(opened.host, id)) return false;
+    if (id && opened.host.keeps && opened.task && sameTask([opened.task], mine.task) !== -1 && openIn(opened.host, opened.task.id)) return false;
     showNotice(`“${draft.typed.title}” wasn’t saved: what you typed comes back when you open it again.`);
     return false;
   };
@@ -468,7 +486,7 @@ async function sendOpening(mine, again = false) {
   if (!task && keeps && why === 'conflict' && opened === mine) return changedMeanwhile(mine, again);
   if (!task) return refused();
   if (id) {
-    drafts.delete(id);
+    drafts.delete(draftsOf(task));
     if (opened === mine && keeps) takeIn(mine, task, draft.typed, Object.keys(sent));
     return tookIt(mine, task);
   }
@@ -526,5 +544,5 @@ app.wontDoBtn.addEventListener('click', async () => {
   try { await app.markWontDo(id); } finally { app.wontDoBtn.disabled = false; }
 });
 
-return { openEditModal, openIn, adopt, drawAround, seeOpened, opening, lastOpening, holdsText, unsaved, saveState, leaveFor, saveEnded, whyEnded, hostClosed, bindKeys };
+return { openEditModal, openIn, adopt, renameForm, drawAround, seeOpened, opening, lastOpening, holdsText, unsaved, saveState, leaveFor, saveEnded, whyEnded, hostClosed, bindKeys };
 }

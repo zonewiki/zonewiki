@@ -168,7 +168,7 @@ leaveEl.addEventListener('click', e => {
   if (answer === 'stay' || saves || !next) return;
   holdKeys();
   if (answer === 'discard') discard();
-  next.act();
+  next.act(next.id);
 });
 // The rest of a double click on an answer isn't for the row under it: until
 // the next press of its own.
