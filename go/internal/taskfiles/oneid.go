@@ -17,8 +17,8 @@ var ErrIDTaken = refusal.RefuseAs(refusal.RefusedConflict, msgIDTaken)
 // oneOfEachID: ErrIDTaken where files, planned, put a task of another
 // owner's into the files of an owner who has another task of its id, in
 // files or in one the write didn't read (an archive), or in the place of
-// that one (planned's replaced). So is a stopped move's copy moved onto the
-// other: they are two tasks. Asked after mayWritePlanned, so of who writes
+// that one (planned's replaced). A stopped move's copy moved onto the
+// other is refused too: they are two tasks. Asked after mayWritePlanned, so of who writes
 // there alone.
 func (s *Store) oneOfEachID(files []planned) error {
 	came, err := s.cameIn(files)

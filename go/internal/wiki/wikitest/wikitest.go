@@ -409,8 +409,7 @@ func AtNextCommit(wk *wiki.Wiki, do func()) {
 }
 
 // AfterSequenceGain: do, once, as a sequence (a move across stores)
-// reaches its first part's landing step, after its intent is written
-// and before its loss: what goes wrong between the two, for the tests
+// has landed its first part, before its loss: what goes wrong between the two, for the tests
 // of the doors that do not import the store.
 func AfterSequenceGain(wk *wiki.Wiki, do func() error) {
 	wk.Store.Steps = func(step store.Step, _ store.Landing) error {
@@ -422,8 +421,8 @@ func AfterSequenceGain(wk *wiki.Wiki, do func() error) {
 	}
 }
 
-// AtSequenceIntent: do, once, when the next sequence's intent is written,
-// before its first part lands (store.StepIntent): a hand edit between a
+// AtSequenceIntent: do, once, when the next sequence's parts are all checked,
+// before its first lands (store.StepIntent): a hand edit between a
 // move's reads and its landing across stores, for the tests of what the
 // move then answers.
 func AtSequenceIntent(wk *wiki.Wiki, do func()) {

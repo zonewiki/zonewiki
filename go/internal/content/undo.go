@@ -279,7 +279,7 @@ func (cn *Content) planUndoTasks(user access.Asker, w *undoTasks) (tasks taskfil
 		return tasks, err
 	}
 	if err = cn.CatchUpTaskFiles(tasks); err != nil {
-		tasks.Settle(storage.Landed{}, err) // what the plan noted of tasks put back, no longer
+		tasks.Settle(storage.Landed{}, err) // the read is spent
 	}
 	return tasks, err
 }

@@ -2,6 +2,7 @@ package taskfiles
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/taskmodel"
@@ -15,24 +16,31 @@ func TestAnArchivedTaskTakesThePlaceOfItsOwnCopyAlone(t *testing.T) {
 	text := func(title string) string {
 		return `[{"id":"x","title":"` + title + `","closed_at":"2026-02-03T09:00:00"}]`
 	}
+	hers := func(x *Task) { x.Owner = taskmodel.UserOwner("alice") }
 	for name, c := range map[string]struct {
 		into string
 		to   func(*Task)
+		has  string // hers already, in a file the write reads
 		want error
 	}{
-		"another owner's": {"~/alice/home/_tasks/closed-2026-02.json", func(x *Task) { x.Owner = taskmodel.UserOwner("alice") }, ErrIDTaken},
-		"its own older":   {"main/_tasks/lists/later/closed-2026-02.json", func(x *Task) { x.List = "later" }, nil},
+		"another owner's":                   {"~/alice/home/_tasks/closed-2026-02.json", hers, "", ErrIDTaken},
+		"its own older":                     {"main/_tasks/lists/later/closed-2026-02.json", func(x *Task) { x.List = "later" }, "", nil},
+		"another owner's, who has one more": {"~/alice/home/_tasks/closed-2026-02.json", hers, "~/alice/home/_tasks/tasks.json", ErrIDTaken},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, alice := newStore(t, "alice"), asker.User("alice")
 			f.put(t, from, text("Moved"))
 			f.put(t, c.into, text("There"))
+			if c.has != "" {
+				f.put(t, c.has, `[{"id":"x","title":"Open"}]`)
+			}
 			f.Lock()
-			active, closed, err := f.ReadTaskForWriteLocked(alice, taskmodel.TaskRef{ID: "x"})
-			if err != nil || len(closed) != 1 || closed[0].Title != "Moved" {
+			active, closed, err := f.ReadTaskForWriteLocked(alice, taskmodel.TaskRef{ID: "x", Owner: taskmodel.SharedOwner(), Copy: true})
+			moved := slices.IndexFunc(closed, func(x *Task) bool { return x.Title == "Moved" })
+			if err != nil || moved < 0 {
 				t.Fatalf("read %d closed tasks, %v", len(closed), err)
 			}
-			c.to(closed[0])
+			c.to(closed[moved])
 			err = f.WriteBothLocked(alice, active, closed, "Move")
 			f.Unlock()
 			if !errors.Is(err, c.want) {

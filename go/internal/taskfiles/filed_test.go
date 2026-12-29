@@ -6,7 +6,9 @@ import (
 	"maps"
 	"slices"
 	"testing"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/taskmodel"
 )
 
 // Filed is told the tasks a landing saved: all where it was made, committed
@@ -53,5 +55,24 @@ func TestFiledIsToldTheTasksOfTheFilesPlaced(t *testing.T) {
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: told %q, want %q", c.name, got, c.want)
 		}
+	}
+	// So by a landing another plans and makes, which settles it (PlanBothLocked).
+	f, alice := newStore(t, "alice"), asker.User("alice")
+	f.put(t, a, `[{"id":"x","title":"X"}]`)
+	var got []string
+	f.Filed = func(ids map[string]bool) { got = slices.Sorted(maps.Keys(ids)) }
+	f.Lock()
+	defer f.Unlock()
+	active, closed, err := f.ReadTaskForWriteLocked(alice, taskmodel.TaskRef{ID: "x"})
+	if err != nil || len(active) != 1 {
+		t.Fatalf("read %d open tasks, %v", len(active), err)
+	}
+	active[0].Title = "Later"
+	planned, err := f.PlanBothLocked(alice, active, closed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if planned.Settle(storage.Landed{Written: []string{a}}, nil); !slices.Equal(got, []string{"x"}) {
+		t.Errorf("a landing planned: told %q, want x", got)
 	}
 }

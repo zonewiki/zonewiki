@@ -393,8 +393,8 @@ type tagRename struct {
 // settings), in one landing of user's over the places they write in
 // (tagPlan's owners and pages): one commit per store, as the rename is one change of a name
 // every one of those places shares, all or none in each store and, across
-// stores, finished forward at the start where a stop came between them
-// (landTagRename). Not a list, which is no tag
+// stores, left half made where a stop came between them: run again, it
+// takes what is left (landTagRename). Not a list, which is no tag
 // (RenameListOp). merge: go on when the new name is in use. Every tasks
 // file and page is read before anything is written, so one that can't be
 // read changes nothing; each write expects the stamp of the read its text
