@@ -4,49 +4,54 @@
 // and not sent. Without JavaScript the boxes are a plain form with a button.
 
 import { sendWrite, whyNot } from './pagewrite.js';
-import { showToast } from './util.js';
 
 const page = document.querySelector('.email-page');
 if (page) {
   const form = page.querySelector('.notify-form');   // null: no mail to choose
   const boxes = [...form?.querySelectorAll('[name=mail]') ?? []];
+  const said = form?.querySelector('[role=status]');
 
-  // Saves all the boxes as they are: why that failed, '' where it didn't.
-  async function post() {
+  // Saves the one box, on or off: why that failed, '' where it didn't. The
+  // page that comes back shows what is kept of every box (defaultChecked).
+  async function post(box, on) {
+    const unknown = 'Zonewiki didn’t answer, so it isn’t known whether this was saved. Reload the page to see.';
     try {
-      const res = await sendWrite(form.action, { body: new URLSearchParams(new FormData(form)), signal: AbortSignal.timeout(20000) });
-      const text = await res.clone().text();   // left unread, the page that comes back keeps its connection
-      if (res.ok && new URL(res.url).searchParams.get('done') === 'saved') return '';
-      // Why, where the page that came back says it: its last error, after the address it may ask for.
-      const errors = new DOMParser().parseFromString(text, 'text/html').querySelectorAll('.email-page > .users-error');
-      return [...errors].at(-1)?.textContent || await whyNot(res, `Not saved (${res.status}). Try again.`);
+      const res = await sendWrite(form.action, { body: new URLSearchParams({ [on ? 'on' : 'off']: box.value }),
+        keepalive: true, signal: AbortSignal.timeout(20000) });
+      const back = new DOMParser().parseFromString(await res.clone().text(), 'text/html');
+      const kept = [...back.querySelectorAll('.notify-form [name=mail]')];
+      for (const b of boxes) b.defaultChecked = kept.find(k => k.value === b.value)?.defaultChecked ?? b.defaultChecked;
+      if (res.ok && kept.length) return '';
+      // Its last error, after the address it may ask for.
+      return [...back.querySelectorAll('.email-page > .users-error')].at(-1)?.textContent
+        || await whyNot(res, res.status < 500 ? `Not saved (${res.status}). Try again.` : unknown);
     } catch {
-      return 'Not saved: Zonewiki couldn’t be reached. Try again.';
+      return unknown;
     }
   }
 
-  // One save at a time, and one more for all that is ticked meanwhile. After
-  // the last the boxes are as last saved (defaultChecked, at first what the
-  // server sent).
-  let waiting = 0, unsaved = false, saving = Promise.resolve();
-  form?.addEventListener('change', () => {
-    waiting += 1;
-    unsaved = true;
+  // One save at a time, in order. After each, the boxes with none of their
+  // own to come show what is kept; after the last the line under them says
+  // "Saved.", or why one wasn't.
+  const waiting = [];
+  let saving = Promise.resolve(), failed = '';
+  form?.addEventListener('change', ({ target: box }) => {
+    const on = box.checked;
+    waiting.push(box);
+    said.textContent = said.className = '';
     saving = saving.then(async () => {
-      waiting -= 1;
-      if (waiting) return;
-      const sent = boxes.map(box => box.checked);
-      const failed = await post();
-      if (!failed) boxes.forEach((box, i) => { box.defaultChecked = sent[i]; });
-      if (waiting) return;
-      unsaved = false;
-      for (const box of boxes) box.checked = box.defaultChecked;
-      showToast(failed || 'Saved.');
+      failed = await post(box, on) || failed;
+      waiting.shift();
+      for (const b of boxes) if (!waiting.includes(b)) b.checked = b.defaultChecked;
+      if (waiting.length) return;
+      said.className = failed ? 'users-error' : 'users-done';
+      said.textContent = failed || 'Saved.';
+      failed = '';
     });
   });
   // Left before that, for a submit too, a tick could be lost: the browser asks.
   window.addEventListener('beforeunload', e => {
-    if (!unsaved) return;
+    if (!waiting.length) return;
     e.preventDefault();
     e.returnValue = '';
   });

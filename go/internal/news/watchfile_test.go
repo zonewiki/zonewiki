@@ -64,14 +64,45 @@ func TestTellNamesWhoItCouldntTell(t *testing.T) {
 	}
 }
 
-// SetMails says when it turned nothing on: the user's watch file can't be
-// read, and isn't written over.
+// SetMail changes the one kind and keeps the others as the file has them, a
+// kind the user can't have now too; an unknown one changes nothing.
+func TestSetMailKeepsTheOtherKinds(t *testing.T) {
+	t.Parallel()
+	wk, _ := newsConfig(t, "[user alice]\npassword = "+people.HashPassword("p")+"\n[user vera]\nrole = viewer\npassword = "+people.HashPassword("p")+"\n")
+	for _, c := range []struct {
+		user, had, kind string
+		on, known       bool
+		want            string
+	}{
+		{"alice", "mentioned digest", "assigned", true, true, "assigned mentioned digest"},
+		{"alice", "assigned mentioned digest", "mentioned", false, true, "assigned digest"},
+		{"alice", "assigned", "assigned", true, true, "assigned"},
+		{"alice", "assigned", "digest", false, true, "assigned"},
+		{"alice", "assigned", "assigned", false, true, ""},
+		{"alice", "assigned", "all", false, false, "assigned"},
+		{"alice", "assigned", "", true, false, "assigned"},
+		{"vera", "assigned digest", "digest", false, true, "assigned"},
+		{"vera", "digest", "assigned", true, false, "digest"},
+	} {
+		wk.ChangeWatches(c.user, func(w *shared.Watched) bool { w.Mail = strings.Fields(c.had); return true })
+		ok, known := wk.SetMail(wk.Settings(), c.user, c.kind, c.on)
+		if got := strings.Join(wk.WatchesOf(c.user).Mail, " "); got != c.want || known != c.known || ok != c.known {
+			t.Errorf("%s had %q, %q on %v: %q, ok %v, known %v", c.user, c.had, c.kind, c.on, got, ok, known)
+		}
+	}
+}
+
+// SetMails and SetMail say when they changed nothing: the user's watch file
+// can't be read, and isn't written over.
 func TestSetMailsSaysAWatchFileIsUnread(t *testing.T) {
 	t.Parallel()
 	wk, _ := newsConfig(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nemail = alice@example.org\n")
 	path := brokenWatchFile(t, wk.Content, "alice")
 	if wk.SetMails(wk.Settings(), "alice", []string{"mentioned"}) {
 		t.Error("saved, with the file unread")
+	}
+	if ok, known := wk.SetMail(wk.Settings(), "alice", "mentioned", false); ok || !known {
+		t.Errorf("one kind, with the file unread: ok %v, known %v", ok, known)
 	}
 	if b, _ := os.ReadFile(path); string(b) != "{not json" {
 		t.Errorf("written over: %q", b)

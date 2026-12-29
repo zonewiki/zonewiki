@@ -37,9 +37,7 @@ func (nw *News) Mails(s *people.Settings, user, kind string) bool {
 }
 
 // SetMails turns on the kinds of mail in on for user, of those they can
-// have, and the others off; it writes their watch file, beside the wiki,
-// and makes no commit. Who wants the morning's mail may have changed, and
-// with it when Zonewiki asks to be started (.zone/wake).
+// have, and the others off.
 // ok false: their file can't be read, and nothing is changed.
 func (nw *News) SetMails(s *people.Settings, user string, on []string) (ok bool) {
 	var kinds []string
@@ -48,7 +46,33 @@ func (nw *News) SetMails(s *people.Settings, user string, on []string) (ok bool)
 			kinds = append(kinds, k)
 		}
 	}
+	return nw.changeMails(user, func([]string) []string { return kinds })
+}
+
+// SetMail turns one kind of mail on or off for user and leaves the others as
+// they are kept. known false: it is no kind they can have, and nothing is
+// changed; ok as SetMails'.
+func (nw *News) SetMail(s *people.Settings, user, kind string, on bool) (ok, known bool) {
+	if !slices.Contains(s.MailChoices(user), kind) {
+		return false, false
+	}
+	return nw.changeMails(user, func(had []string) (kinds []string) {
+		for _, k := range people.MailKinds {
+			if k == kind && on || k != kind && slices.Contains(had, k) {
+				kinds = append(kinds, k)
+			}
+		}
+		return kinds
+	}), true
+}
+
+// changeMails writes the kinds of mail user has on, change's of those they
+// had, to their watch file, beside the wiki, and makes no commit. Who wants
+// the morning's mail may have changed, and with it when Zonewiki asks to be
+// started (.zone/wake).
+func (nw *News) changeMails(user string, change func(had []string) []string) (ok bool) {
 	if !nw.ChangeWatches(user, func(w *shared.Watched) bool {
+		kinds := change(w.Mail)
 		if slices.Equal(w.Mail, kinds) {
 			return false
 		}

@@ -164,9 +164,12 @@ var emailDone = map[string]string{
 	"saved":     "Saved.",
 }
 
-// mailChoicesRoute: POST /notifications, a user says which mail they want:
-// mail names each kind turned on (a ticked box), the others of theirs are
-// off. As watching a page, it is their own and changes nothing of the wiki:
+// mailChoicesRoute: POST /notifications, a user says which mail they want.
+// The page's script sends the one box ticked or unticked, on=KIND or
+// off=KIND, and gets the page as it is after. The form without a script sends
+// all (its button) and mail for each box ticked: the others are off. Any
+// other request changes nothing (400): one that lost its fields, or came from
+// a page of before these, isn't taken as every mail off. As watching a page, it is their own and changes nothing of the wiki:
 // no password again, no commit. A 404 for who has no kind to choose.
 func (sv *Server) mailChoicesRoute(w http.ResponseWriter, r *http.Request) {
 	s, u, ok := sv.emailOwner(r)
@@ -177,11 +180,25 @@ func (sv *Server) mailChoicesRoute(w http.ResponseWriter, r *http.Request) {
 	if !formRead(w, r) {
 		return
 	}
-	if !sv.wk.News.SetMails(s, u.Name, r.PostForm["mail"]) {
-		sv.showEmail(w, r, http.StatusInternalServerError, u, "", mailChoicesUnread)
-		return
+	f := r.PostForm
+	one, all := slices.Concat(f["on"], f["off"]), f.Has("all")
+	kept, known := false, false
+	switch {
+	case all && len(one) == 0:
+		kept, known = sv.wk.News.SetMails(s, u.Name, f["mail"]), true
+	case !all && !f.Has("mail") && len(one) == 1:
+		kept, known = sv.wk.News.SetMail(s, u.Name, one[0], f.Has("on"))
 	}
-	http.Redirect(w, r, notificationsHref+"?done=saved", http.StatusSeeOther)
+	switch {
+	case !known:
+		http.Error(w, "Not saved: this page is out of date. Reload it, then try again.", http.StatusBadRequest)
+	case !kept:
+		sv.showEmail(w, r, http.StatusInternalServerError, u, "", mailChoicesUnread)
+	case all:
+		http.Redirect(w, r, notificationsHref+"?done=saved", http.StatusSeeOther)
+	default:
+		sv.showEmail(w, r, http.StatusOK, u, emailDone["saved"], "")
+	}
 }
 
 // mailChoicesUnread: why a user's choices weren't kept.

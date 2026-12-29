@@ -37,7 +37,7 @@ def mailing(client, wiki, monkeypatch, smtp):
                                           "ZONE_SMTP_TLS": "none", "ZONE_MAIL_FROM": "wiki@example.org"})
     write_space(wiki, "garden", GARDEN)
     sign_in(client, "alice")
-    assert client.post("/notifications", data={"mail": ["mentioned"]}, headers=HOST).status_code == 303
+    assert client.post("/notifications", data={"all": "1", "mail": ["mentioned"]}, headers=HOST).status_code == 303
     sign_in(client, "carol")
     return client
 

@@ -81,7 +81,7 @@ def set_address(client, email, password="bob-pw", **more):
 
 def mail_on(client, kinds="assigned"):
     """Whoever is signed in ticks these kinds of mail under Settings, Notifications."""
-    resp = client.post("/notifications", headers=HOST, data={"mail": kinds.split(",")})
+    resp = client.post("/notifications", headers=HOST, data={"all": "1", "mail": kinds.split(",")})
     assert resp.status_code == 303, resp.get_data(as_text=True)
 
 
@@ -401,36 +401,36 @@ class TestAViewersMorningsMail:
         assert re.findall(r'name="mail" value="(\w+)"', body) == ["mentioned", "digest"] and "<legend>Tasks</legend>" not in body
         assert "someone mentions me (@name) on a page</span>" in body
         heads = git_in_each(git_wiki_dir, "rev-parse", "HEAD")
-        resp = client.post("/notifications", data={"mail": ["digest", "assigned"]}, headers=HOST)
+        resp = client.post("/notifications", data={"all": "1", "mail": ["digest", "assigned"]}, headers=HOST)
         assert resp.status_code == 303 and resp.headers["Location"] == "/notifications?done=saved"
         assert json.loads((wiki / ".zone" / "watch" / "carol.json").read_text())["mail"] == ["digest"]
         body = client.get("/notifications?done=saved", headers=HOST).get_data(as_text=True)
         assert 'role="status">Saved.</p>' in body and 'name="mail" value="digest" checked>' in body
         assert "Nothing is sent until you have a confirmed mail address." in body
         assert git_in_each(git_wiki_dir, "rev-parse", "HEAD") == heads
-        assert client.post("/notifications", data={}, headers=HOST).status_code == 303
+        assert client.post("/notifications", data={"all": "1"}, headers=HOST).status_code == 303
         assert not (wiki / ".zone" / "watch" / "carol.json").exists()
 
     def test_with_a_confirmed_address_it_asks_to_be_started(self, client, wiki, monkeypatch):
         monkeypatch.setattr(settings, "USER_SETTINGS", {**USER_SETTINGS, "carol": {"role": "viewer", "email": "carol@example.org"}})
         login(client, "carol")
         assert not (wiki / ".zone" / "wake").exists()
-        client.post("/notifications", data={"mail": "digest"}, headers=HOST)
+        client.post("/notifications", data={"all": "1", "mail": "digest"}, headers=HOST)
         assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:00:00Z\n", (wiki / ".zone" / "wake").read_text())
 
     def test_not_for_a_shared_account_or_signed_out(self, client, wiki, monkeypatch):
         monkeypatch.setattr(settings, "USER_SETTINGS", {**USER_SETTINGS, "dan": {**USER_SETTINGS["dan"], "role": "viewer"}})
         login(client, "dan")                                     # several people's, and a viewer: no kind to choose
         assert "Mail me when" not in client.get("/notifications", headers=HOST).get_data(as_text=True)
-        assert client.post("/notifications", data={"mail": "digest"}, headers=HOST).status_code == 404
+        assert client.post("/notifications", data={"all": "1", "mail": "digest"}, headers=HOST).status_code == 404
         assert not (wiki / ".zone" / "watch" / "dan.json").exists()
         client.cookies.clear()
-        assert client.post("/notifications", data={"mail": "digest"}, headers=HOST).status_code in (302, 303, 401, 404)
+        assert client.post("/notifications", data={"all": "1", "mail": "digest"}, headers=HOST).status_code in (302, 303, 401, 404)
         assert not (wiki / ".zone" / "watch").exists() or not list((wiki / ".zone" / "watch").iterdir())
 
     def test_not_from_another_site(self, client, wiki):
         login(client, "carol")
-        resp = client.post("/notifications", data={"mail": "digest"}, headers={**HOST, "Origin": "https://evil.example"})
+        resp = client.post("/notifications", data={"all": "1", "mail": "digest"}, headers={**HOST, "Origin": "https://evil.example"})
         assert resp.status_code == 403 and not (wiki / ".zone" / "watch" / "carol.json").exists()
 
 

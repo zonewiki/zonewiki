@@ -49,7 +49,7 @@ def mail_on(client, name, kinds):
     """name turns the kinds of mail on under Settings, Notifications, and the others off ("": none);
     alice is signed in afterwards."""
     login(client, name)
-    resp = client.post("/notifications", headers=HOST, data={"mail": [k for k in kinds.split(",") if k]})
+    resp = client.post("/notifications", headers=HOST, data={"all": "1", "mail": [k for k in kinds.split(",") if k]})
     assert resp.status_code == 303 and resp.headers["Location"] == "/notifications?done=saved", resp.get_data(as_text=True)
     login(client, "alice")
 

@@ -221,7 +221,7 @@ func TestAScriptsFormIsReadWhole(t *testing.T) {
 	if g, ok := wk.Access.UserGrant("alice", id); !ok || !g.Less.ReadOnly {
 		t.Errorf("the connection still writes: %+v %v", g, ok)
 	}
-	post("/notifications", "mail", "assigned")
+	post("/notifications", "all", "1", "mail", "assigned")
 	if !wk.News.Mails(wk.Store.Settings(), "alice", "assigned") {
 		t.Error("the mail chosen is off")
 	}

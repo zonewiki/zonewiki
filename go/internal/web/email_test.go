@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -182,8 +183,8 @@ func TestARefusedAddressStaysTyped(t *testing.T) {
 }
 
 // Mail choices that can't be kept, the user's watch file being unreadable,
-// are refused with why, the boxes as they were sent, and the file is left
-// as it is.
+// are refused with why, the form's boxes as they were sent, and the file is
+// left as it is.
 func TestMailChoicesNotKeptAreRefused(t *testing.T) {
 	t.Parallel()
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("p")+"\nemail = alice@example.org\n")
@@ -203,13 +204,13 @@ func TestMailChoicesNotKeptAreRefused(t *testing.T) {
 		sv.mailChoicesRoute(w, withUser(r, "alice"))
 		return w
 	}
-	for _, kinds := range []string{"mail=assigned&mail=digest", "mail=comments", ""} {
+	for _, kinds := range []string{"all=1&mail=assigned&mail=digest", "all=1&mail=comments", "all=1", "on=assigned", "off=assigned"} {
 		w := post(kinds)
 		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), html.EscapeString(mailChoicesUnread)) {
 			t.Errorf("%q: %d %q", kinds, w.Code, w.Header().Get("Location"))
 		}
 		for _, kind := range people.MailKinds {
-			if on := strings.Contains(w.Body.String(), `value="`+kind+`" checked`); on != strings.Contains(kinds, kind) {
+			if on := strings.Contains(w.Body.String(), `value="`+kind+`" checked`); on != strings.Contains(kinds, "mail="+kind) {
 				t.Errorf("%q: the box %s is ticked: %v", kinds, kind, on)
 			}
 		}
@@ -220,8 +221,49 @@ func TestMailChoicesNotKeptAreRefused(t *testing.T) {
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if w := post("mail=assigned"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != notificationsHref+"?done=saved" {
+	if w := post("all=1&mail=assigned"); w.Code != http.StatusSeeOther || w.Header().Get("Location") != notificationsHref+"?done=saved" {
 		t.Errorf("without the file: %d %q", w.Code, w.Header().Get("Location"))
+	}
+}
+
+// The script's one box and the form's whole choice aren't mistaken for each
+// other: a request that is neither changes nothing, and never turns all off.
+func TestMailChoicesTakeOneBoxOrTheWholeForm(t *testing.T) {
+	t.Parallel()
+	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("p")+"\nemail = alice@example.org\n")
+	wikitest.Set(t, &wk.Store.Cfg.Mail.Spool, true)
+	sv := web(wk)
+	for _, c := range []struct {
+		body   string
+		status int
+		want   []string // of mentioned and digest, on before
+	}{
+		{"on=assigned", 200, []string{"assigned", "mentioned", "digest"}},
+		{"off=mentioned", 200, []string{"digest"}},
+		{"all=1&mail=comments", 303, []string{"comments"}},
+		{"all=1", 303, nil},
+		{"", 400, []string{"mentioned", "digest"}},
+		{"mail=assigned", 400, []string{"mentioned", "digest"}},
+		{"on=", 400, []string{"mentioned", "digest"}},
+		{"off=everything", 400, []string{"mentioned", "digest"}},
+		{"off=mentioned&off=digest", 400, []string{"mentioned", "digest"}},
+		{"on=assigned&off=digest", 400, []string{"mentioned", "digest"}},
+		{"off=digest&mail=assigned", 400, []string{"mentioned", "digest"}},
+		{"all=1&off=digest", 400, []string{"mentioned", "digest"}},
+	} {
+		wk.News.SetMails(wk.Store.Settings(), "alice", []string{"mentioned", "digest"})
+		r := httptest.NewRequest("POST", "/notifications", strings.NewReader(c.body))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		sv.mailChoicesRoute(w, withUser(r, "alice"))
+		if got := wk.Shared.WatchesOf("alice").Mail; w.Code != c.status || !slices.Equal(got, c.want) {
+			t.Errorf("%q: %d, kept %v", c.body, w.Code, got)
+		}
+		for _, kind := range people.MailKinds { // the script's answer shows what is kept
+			if on := strings.Contains(w.Body.String(), `value="`+kind+`" checked`); c.status == 200 && on != slices.Contains(c.want, kind) {
+				t.Errorf("%q: the box %s is ticked: %v", c.body, kind, on)
+			}
+		}
 	}
 }
 
@@ -232,7 +274,7 @@ func TestMailChoicesNotWrittenSayNotSaved(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("p")+"\nemail = alice@example.org\n")
 	wikitest.Set(t, &wk.Store.Cfg.Mail.Spool, true)
 	editorChoiceUnwritable(t, wk, "alice")
-	r := httptest.NewRequest("POST", "/notifications", strings.NewReader("mail=assigned"))
+	r := httptest.NewRequest("POST", "/notifications", strings.NewReader("all=1&mail=assigned"))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 	web(wk).mailChoicesRoute(w, withUser(r, "alice"))

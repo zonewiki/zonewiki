@@ -1404,8 +1404,10 @@ The page has your mail address at the top (Mail addresses, below; with an addres
 | | someone comments on a task I have, gave or follow | there |
 | **Each morning** | the day starts: what is new on my tasks, which pages mention me, which pages I watch changed, and what is due today | The morning's mail in `docs/spec/tasks.md`: one mail, and only on a morning that has something |
 
-A box is saved as you tick or untick it, and the page says "Saved."; the page stays, with an address or password you are typing.
-A box that couldn't be saved (no connection, signed out) goes back, and the page says why.
+A box is saved as you tick or untick it, and a line under the boxes says "Saved."; the page stays, with an address or password you are typing.
+Only that box is saved: a mail you turned off elsewhere stays off, whatever a page left open still shows, and the other boxes then show what is kept.
+A box that couldn't be saved (signed out, say) goes back, and the line says why.
+Where no answer came (no connection), it goes back too, and the line says that it isn't known whether it was saved, and to reload the page to see.
 
 The address has its own button, **Save and send the link**.
 What you typed there and didn't send:
@@ -1430,13 +1432,16 @@ Not built: choosing per page or per list what is mailed.
 
 #### How the page keeps what you entered
 
-`js/notifications.js` posts all the boxes to `/notifications` with `fetch` as one changes, one save at a time: what is ticked during a save goes in one more after it.
-It counts as saved only where the answer ends at the page's `done=saved`; the login page, another answer (with the reason its page gives) or none in 20 seconds is said as an error, and the boxes go back to what was saved last.
-While a save is under way the browser asks before the page is left (`beforeunload`).
-Without JavaScript the boxes have a **Save** button (in a `<noscript>`); each form then posts and loads the page anew, and the other's unsaved entries go.
+`js/notifications.js` posts the one box changed to `/notifications` with `fetch` (`on=KIND` or `off=KIND`), one save at a time, in order.
+The answer is the page as it is after, and the boxes with no save of their own to come take their state from it.
+It counts as saved only where that page comes back with its boxes; the login page or another answer is said as an error, with the reason it gives, and none in 20 seconds, or a server error without a reason, as not known.
+The line is a `role="status"` in the template, empty until the last save under way is answered; it then says "Saved.", or why one of them wasn't.
+While a save is under way the browser asks before the page is left (`beforeunload`), and one left all the same goes on (`keepalive`).
+The form has `autocomplete="off"`: back in the browser shows what is kept, not what was ticked then.
+Without JavaScript the boxes have a **Save** button (in a `<noscript>`), which saves all of them as the page shows them; each form then posts and loads the page anew, and the other's unsaved entries go.
 A refused `POST /email` shows the address it came with again (`emailView.Typed`), never the password.
 
-Tests: `tests/e2e/test_settings.py`, `TestARefusedAddressStaysTyped` in `go/internal/web/email_test.go`.
+Tests: `tests/e2e/test_settings.py`, `TestMailChoicesTakeOneBoxOrTheWholeForm` and `TestARefusedAddressStaysTyped` in `go/internal/web/email_test.go`.
 
 #### How the choices are kept
 
@@ -1444,11 +1449,13 @@ Tests: `tests/e2e/test_settings.py`, `TestARefusedAddressStaysTyped` in `go/inte
 The kinds turned on are `"mail": ["assigned", "digest"]` in the user's watch file, `.zone/watch/<user>.json`, beside what they watch (Watching pages in `docs/spec/navigation.md`): theirs alone, out of git, the same for a viewer as for an editor (`SetMails`; a file with no watch and no mail is removed).
 `mails` is the one question every mail asks before it goes out: the deployment sends mail, the user has a confirmed address, the kind is one of theirs to have, and they turned it on.
 So a viewer made an editor keeps the morning's mail and can tick the others, and an editor made a viewer keeps the morning's mail alone, whatever their file still names.
-`POST /notifications` (`mailChoicesRoute` in `go/internal/web/email.go`) takes `mail` once for each box ticked and passes over what is no kind of the user's; it is among the writes a viewer may make (`viewerWrites`), and 404 for who has no kind to choose.
-Where the user's watch file can't be read nothing is changed or written over (`SetMails` says so), and the answer is the page with the reason, the boxes as they were sent (500).
+`POST /notifications` (`mailChoicesRoute` in `go/internal/web/email.go`) takes one of two requests: `on=KIND` or `off=KIND`, one kind changed and the others left as they are kept (`SetMail`, under the watch file's lock), or `all` with `mail` once for each box ticked, the whole choice, which passes over what is no kind of the user's (`SetMails`).
+Any other request is refused (400) and changes nothing: neither field, both, two kinds or one the user can't have; none is ever taken as every mail off.
+It is among the writes a viewer may make (`viewerWrites`), and 404 for who has no kind to choose.
+Where the user's watch file can't be read nothing is changed or written over (`SetMails` and `SetMail` say so), and the answer is the page with the reason (500), after the whole form with the boxes as they were sent.
 The file moves with the wiki: an export takes it along, and an import reads it as anyone's making and keeps the kinds Zonewiki knows (What each user keeps in `docs/spec/deployment.md`).
 
-Tests: `test_the_mail_is_turned_on_and_off_under_notifications` in `tests/test_task_notify.py`, `TestAViewersMorningsMail` in `tests/test_email.py`, `TestAViewersMorningsMail` in `go/internal/news/digest_test.go`, `test_notifications_turn_the_mails_on` in `tests/e2e/test_task_assignee.py`.
+Tests: `test_the_mail_is_turned_on_and_off_under_notifications` in `tests/test_task_notify.py`, `TestAViewersMorningsMail` in `tests/test_email.py`, `TestAViewersMorningsMail` in `go/internal/news/digest_test.go`, `TestSetMailKeepsTheOtherKinds` in `go/internal/news/watchfile_test.go`, `test_notifications_turn_the_mails_on` in `tests/e2e/test_task_assignee.py`.
 
 ### Mail addresses
 
