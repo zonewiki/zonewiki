@@ -139,6 +139,10 @@ def test_a_link_for_a_text_in_any_space_names_its_space():
         == ["main/notes", "~/alice/home/idea"]
 
 
+# What Discuss… and the task's notes take of html.js: one stub, as they share the folder.
+HTML = "export const html = () => ''; export const putHtml = () => {}; export const trusted = x => x;\n"
+
+
 def test_discuss_links_the_page_from_a_task_in_any_space():
     """Discuss…'s link stands in a task's description, whose list's space it
     is read from: a bare main/garden there would be main/main/garden."""
@@ -148,7 +152,7 @@ def test_discuss_links_the_page_from_a_task_in_any_space():
     src = src.replace("./html.js", "./html.mjs").replace("./icons.js", "./icons.mjs")
     (work / "discuss.mjs").write_text(src, encoding="utf-8")
     (work / "actions.mjs").write_text("export const openNewTask = null, openTaskHere = null;\n", encoding="utf-8")
-    (work / "html.mjs").write_text("export const putHtml = null;\n", encoding="utf-8")
+    (work / "html.mjs").write_text(HTML, encoding="utf-8")
     (work / "icons.mjs").write_text("export const ICONS = {};\n", encoding="utf-8")
 
     got = run_js(
@@ -346,7 +350,7 @@ def _tasknotes() -> Path:
         "export const markdownSurface = (el, opts) => (globalThis.surfaceOpts = opts, { getText: () => 'see [[x]]', focus() {}, fit() {},"
         " element: { hidden: false, offsetHeight: 10, addEventListener() {} } });\n", encoding="utf-8")
     (work / "figures.mjs").write_text("export const renderFigures = () => {};\n", encoding="utf-8")
-    (work / "html.mjs").write_text("export const html = () => ''; export const putHtml = () => {}; export const trusted = x => x;\n", encoding="utf-8")
+    (work / "html.mjs").write_text(HTML, encoding="utf-8")
     (work / "tasktexts.mjs").write_text("".join(
         f"export const {name} = () => {{}};\n" for name in ("highlightIn", "plainHtml", "renderedHtml", "renderTexts", "textKey", "textOf")),
         encoding="utf-8")
