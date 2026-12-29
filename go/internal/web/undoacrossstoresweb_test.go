@@ -8,49 +8,36 @@ import (
 	"testing"
 )
 
-// undoAcrossWebSaid: alice's undo of the changes shas through Changes'
-// Undo, and what Changes says when it comes back (its Location).
-func undoAcrossWebSaid(d *twoRootsDoors, shas ...string) (string, string) {
-	d.t.Helper()
-	w := d.do("alice", "POST", "/changes/undo", url.Values{"sha": shas})
-	loc := w.Header().Get("Location")
-	if w.Code != http.StatusSeeOther || !strings.Contains(loc, "undone=") {
-		d.t.Fatalf("undo of %v: %d %q", shas, w.Code, loc)
-	}
-	return loc, html.UnescapeString(d.do("alice", "GET", loc, nil).Body.String())
-}
-
-// Changes says what an undo in two stores did as a whole, both parts
-// named whichever of their commits is on top, and what became of its
-// parts not made (undo_rest, as the undo's route sets it) in fixed
-// words: never an address's own.
-func TestUndoAcrossStoresWebSaysEveryPartAndTheRest(t *testing.T) {
+// Changes' Undo of changes in two spaces goes back to Changes, which says
+// that each space's are undone by themselves; neither page is written.
+// Each by itself is undone.
+func TestUndoOfTwoSpacesChangesIsRefusedOnChanges(t *testing.T) {
 	t.Parallel()
 	d := twoRootsDoorsWiki(t)
 	d.edit("alice", "dev/b", "# B\n\nalice in dev\n")
 	d.edit("alice", "main/a", "# A\n\nalice in main\n")
-	devEdit, mainEdit := d.git("dev", "rev-parse", "HEAD")+"@dev", d.git("main", "rev-parse", "HEAD")+"@main"
-	loc, said := undoAcrossWebSaid(d, devEdit, mainEdit)
-	if strings.Contains(loc, "undo_rest") || !strings.Contains(said, "dev/b") || !strings.Contains(said, "main/a as before") && !strings.Contains(said, "main/a, dev/b as before") {
-		t.Errorf("an undo in two stores comes back to %q saying %.200q; want both parts said", loc, undoAcrossWebSentence(said))
+	heads := func() (dev, main string) {
+		return d.git("dev", "rev-parse", "HEAD") + "@dev", d.git("main", "rev-parse", "HEAD") + "@main"
 	}
-	for rest, want := range map[string]string{
-		"left":       "A change in another space was left as it was, as a file there changed meanwhile.",
-		"unfinished": "Its part in another space isn't finished yet: Zonewiki finishes it at its next start.",
-		"<b>x</b>":   "",
-	} {
-		said := html.UnescapeString(d.do("alice", "GET", loc+"&undo_rest="+url.QueryEscape(rest), nil).Body.String())
-		if got := undoAcrossWebSentence(said); want != "" && !strings.Contains(got, "as before. "+want) || want == "" && (strings.Contains(got, "another space") || strings.Contains(said, "<b>x")) {
-			t.Errorf("Changes with undo_rest=%s says %.200q; want %q", rest, got, want)
+	undo := func(shas ...string) (loc, said string) {
+		t.Helper()
+		w := d.do("alice", "POST", "/changes/undo", url.Values{"sha": shas})
+		if w.Code != http.StatusSeeOther {
+			t.Fatalf("undo of %v: %d %.200q", shas, w.Code, w.Body.String())
+		}
+		loc = w.Header().Get("Location")
+		return loc, html.UnescapeString(d.do("alice", "GET", loc, nil).Body.String())
+	}
+	dev, main := heads()
+	if _, said := undo(dev, main); !strings.Contains(said, "Not undone. These changes are in more than one space: undo the changes of each space by themselves.") {
+		t.Error("Changes doesn't say why the changes of two spaces weren't undone")
+	}
+	if nowDev, nowMain := heads(); nowDev != dev || nowMain != main {
+		t.Errorf("the heads after the refused undo: %s, %s; want %s, %s", nowDev, nowMain, dev, main)
+	}
+	for sha, page := range map[string][2]string{dev: {"dev/b", "# B\n"}, main: {"main/a", "# A\n"}} {
+		if loc, _ := undo(sha); !strings.Contains(loc, "undone=") || d.text(page[0]) != page[1] {
+			t.Errorf("the undo of %s alone: %s, %s holds %q", sha, loc, page[0], d.text(page[0]))
 		}
 	}
-}
-
-// undoAcrossWebSentence: Changes' page from its "Undone:" on, for a
-// failure's message.
-func undoAcrossWebSentence(page string) string {
-	if i := strings.Index(page, "Undone:"); i >= 0 {
-		return page[i:]
-	}
-	return "(no Undone)"
 }

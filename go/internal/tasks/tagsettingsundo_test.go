@@ -67,7 +67,7 @@ func TestTagSettingsUndoAsksEachSetting(t *testing.T) {
 		undo, err := cn.TagSettingsUndoLocked(bob, c.undo)
 		cn.TaskFiles.Unlock()
 		if c.n > 0 {
-			if err != nil || undo.Changed != c.n || undo.ChangedOf(c.undo[0].Owner) != c.n || undo.ChangedOf(taskmodel.UserOwner("alice")) != 0 {
+			if err != nil || undo.Changed != c.n {
 				t.Errorf("%s: %+v, %v", name, undo, err)
 			} else if n := strings.Count(undo.regs[0].reg.Encode(), "#before"); n != c.n {
 				t.Errorf("%s: %d put back:\n%s", name, n, undo.regs[0].reg.Encode())
@@ -165,7 +165,7 @@ func TestTagSettingsUndoPlanOfSeveralChanges(t *testing.T) {
 	t.Parallel()
 	tk := taskMoveWiki(t)
 	storetest.GitOn(t, tk.Store)
-	files, main, garden := map[storage.VersionAt][]history.FileChange{}, taskmodel.SharedOwner(), taskmodel.SpaceOwner("garden")
+	files, main := map[storage.VersionAt][]history.FileChange{}, taskmodel.SharedOwner()
 	land := func(owner access.Owner, text string) storage.VersionAt {
 		t.Helper()
 		return tagSettingsLand(t, tk, files, owner, text)
@@ -174,9 +174,8 @@ func TestTagSettingsUndoPlanOfSeveralChanges(t *testing.T) {
 		return `{"lists": [{"name": "board", "owners": ["alice"], "new": "` + tags + `", "tabs": [{"name": "T", "filter": "#` + tab + `"}]}]}`
 	}
 	land(main, reg("a", "a"))
-	land(garden, reg("a", "a"))
 	tabB, tabC, tagsB := land(main, reg("b", "a")), land(main, reg("c", "a")), land(main, reg("c", "b"))
-	tabD, gardenB := land(main, reg("d", "b")), land(garden, reg("b", "a"))
+	tabD := land(main, reg("d", "b"))
 	more := land(main, strings.Replace(reg("e", "b"), `["alice"]`, `["bob"]`, 1))
 	broken, mended := land(main, `{"lists": [`), land(main, reg("e", "b"))
 	removed := land(main, "")
@@ -194,7 +193,6 @@ func TestTagSettingsUndoPlanOfSeveralChanges(t *testing.T) {
 		"oldest first":           {[]storage.VersionAt{tabB, tabC}, map[access.Owner]back{main: {tab: {To: "#a", Left: "#c"}}}, ""},
 		"newest first":           {[]storage.VersionAt{tabC, tabB}, map[access.Owner]back{main: {tab: {To: "#a", Left: "#c"}}}, ""},
 		"two settings":           {[]storage.VersionAt{tagsB, tabC}, map[access.Owner]back{main: {tab: {To: "#b", Left: "#c"}, tags: {To: "a", Left: "b"}}}, ""},
-		"two registries":         {[]storage.VersionAt{gardenB, tabB}, map[access.Owner]back{main: {tab: {To: "#a", Left: "#b"}}, garden: {tab: {To: "#a", Left: "#b"}}}, ""},
 		"one between left out":   {[]storage.VersionAt{tabB, tabD}, nil, msgUndoSettingsBetween.With().String()},
 		"one gave a list away":   {[]storage.VersionAt{tabD, more}, nil, msgUndoListsMore.With(more.Short()).String()},
 		"unreadable after it":    {[]storage.VersionAt{broken}, nil, unreadable(broken)},

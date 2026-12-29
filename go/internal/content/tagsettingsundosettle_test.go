@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/history"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -66,7 +65,7 @@ func TestUndoneSaysNothingOfMoreThanATagsNameInAList(t *testing.T) {
 			Writes: []storage.Write{{Rel: "main/a.md", Text: &page}, {Rel: reg, Text: &lists}}}); err != nil {
 			t.Fatal(err)
 		}
-		if said := cn.UndoneSaid(access.AsUser("alice"), history.UndoRest(""), tagSettingsUndoAt(t, cn, reg).String()); (said != "") != (owner == "alice") {
+		if said := cn.UndoneSaid(access.AsUser("alice"), tagSettingsUndoAt(t, cn, reg).String()); (said != "") != (owner == "alice") {
 			t.Errorf("%s the owner: %q", owner, said)
 		}
 	}

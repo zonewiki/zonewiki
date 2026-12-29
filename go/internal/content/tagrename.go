@@ -546,6 +546,25 @@ func partsCommitted(s store.SequenceLanded) (n int) {
 	return n
 }
 
+// partUncommitted: err, the answer of a sequence s made in part (a tag's
+// rename's), where a part of it, whichever, is in place and not committed,
+// which is said beside what isn't made; nil where every part made has its
+// version, and where every part is in place.
+func partUncommitted(s store.SequenceLanded, err error) error {
+	if s.InPart(err) && errors.Is(err, storage.ErrNotCommitted) {
+		return err
+	}
+	return nil
+}
+
+// leftUnsure: err ended the sequence s (a tag's rename's) at a later part
+// that gains, written but not known to be there for good
+// (storage.ErrUnsure): its files hold the change, uncommitted, and none is
+// known to be changed. Not where a loss alone is so, which is in place.
+func leftUnsure(s store.SequenceLanded, err error) bool {
+	return len(s.Left) == 0 && errors.Is(err, storage.ErrChanged) && errors.Is(err, storage.ErrUnsure)
+}
+
 // tagInPart: what a tag rename landed as s answered with err left
 // undone (tagRename's InPart): "" where it landed as one, or made whole
 // (err nil, or in place uncommitted: SequenceLanded.InPart), or made

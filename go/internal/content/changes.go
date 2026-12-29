@@ -236,7 +236,7 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 		entries[i] = cn.wholeEntry(e, user)
 	}
 	latest := cn.RecentCommits(storesOf(listed))
-	runs := map[string][]history.LogEntry{} // who (name and address), through what and in which store → their run of work being read
+	runs := map[string][]history.LogEntry{} // who (name and address), through what and in which space → their run of work being read
 	finish := func(key string) {
 		if run := runs[key]; len(run) > 1 && cn.UndoneTogether(run, latest) && cn.putsTasksBack(user, run, ct) {
 			o := offers[run[0].Sha]
@@ -260,12 +260,10 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 		if cn.UndoneTogether([]history.LogEntry{e}, latest) && cn.putsTasksBack(user, []history.LogEntry{e}, ct) {
 			offers[e.Sha] = history.UndoOffer{Undo: e.Sha}
 		}
-		if !e.ByAssistant() {
+		key, inRun := cn.runOf(e)
+		if !inRun {
 			continue
 		}
-		// A run is one store's: an undo takes back the versions of one store
-		// only (UndoChangesOp refuses two).
-		key := e.Author + "\x00" + e.Email + "\x00" + e.Assistant + "\x00" + string(e.Sha.Store)
 		if run := runs[key]; len(run) > 0 && history.CommitTime(run[len(run)-1]).Sub(history.CommitTime(e)) > history.SessionGap {
 			finish(key)
 		}
@@ -275,6 +273,18 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 		finish(key)
 	}
 	return offers
+}
+
+// runOf: the run of work the commit e may be one of: who made it, through
+// which assistant, in which space; false for one no assistant made, and for
+// one of several spaces (a tag's rename on SQLite). A run is one space's, as
+// an undo of several changes takes those of one alone (UndoAsked).
+func (cn *Content) runOf(e history.LogEntry) (string, bool) {
+	spaces := cn.ChangedSpaces(allChanges(e))
+	if !e.ByAssistant() || len(spaces) != 1 {
+		return "", false
+	}
+	return strings.Join([]string{e.Author, e.Email, e.Assistant, spaces[0]}, "\x00"), true
 }
 
 // storesOf: the stores the entries' versions are of, each once, in the
@@ -458,22 +468,16 @@ func (cn *Content) commitNamed(sha string) (storage.VersionAt, string, bool) {
 	return full, what, ok && found
 }
 
-// UndoneSaid: what Changes says of the undo the commits shas made (its
-// parts, of an undo in several stores), UndoneSays of what they put back
-// and took away, read again from each commit, which user sees all of and
-// may undo in turn (undoAsked), and of what became of its other parts
-// (rest, fixed words). A part user doesn't see all of or may not undo
-// (one Changes only tells them of, which keeps its Step and so is among
-// the shas undoneOnTop groups) is left out, the rest said all the same;
-// "" where one of them is no undo, or nothing is left to say. An undo
-// goes back to Changes with its shas alone, so no words of a link are
-// said there.
-func (cn *Content) UndoneSaid(user access.Asker, rest history.UndoRest, shas ...string) string {
-	u := &history.Undone{Rest: rest}
-	for _, sha := range shas {
-		if !cn.undoneIn(user, sha, u) {
-			return ""
-		}
+// UndoneSaid: what Changes says of the undo the commit sha made,
+// UndoneSays of what it put back and took away, read again from the
+// commit, which user sees all of and may undo in turn (undoAsked); "" for
+// one they don't or may not, for a commit that is no undo, and where
+// nothing is left to say. An undo goes back to Changes with its sha alone,
+// so no words of a link are said there.
+func (cn *Content) UndoneSaid(user access.Asker, sha string) string {
+	u := &history.Undone{}
+	if !cn.undoneIn(user, sha, u) {
+		return ""
 	}
 	if len(u.Pages())+len(u.FilesBack)+len(u.FilesGone)+len(u.TasksBack)+len(u.TasksGone)+len(u.TasksReturned)+u.Settings == 0 {
 		return ""

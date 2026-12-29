@@ -263,7 +263,7 @@ const (
 	//
 	//zone:door content
 	MsgUndoAlreadyPages message = "The pages already are as they were before."
-	msgUndoUploadsApart message = "These changes put back uploads in more than one space: undo these one space at a time."
+	msgUndoSpacesApart  message = "These changes are in more than one space: undo the changes of each space by themselves."
 )
 
 // Putting a file back (UndoPlan.File).

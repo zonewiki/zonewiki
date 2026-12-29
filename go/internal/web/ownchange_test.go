@@ -34,16 +34,16 @@ func TestUndoneOnTopIsOnlyZonewikisCommitForTheReader(t *testing.T) {
 	}
 	p := "# P\n"
 	wikitest.LandTexts(t, wk, "alice", "Add p", map[string]*string{"main/p.md": &p})
-	if e, sha := top(); len(sv.undoneOnTop(rq, e, sha)) == 0 {
+	if e, sha := top(); !sv.undoneOnTop(rq, e, sha) {
 		t.Errorf("alice's own commit through Zonewiki isn't hers: %+v", e)
 	}
 	ownChangeByHand(t, wk, "main/p.md", "# P\n\nby hand\n")
-	if e, sha := top(); len(sv.undoneOnTop(rq, e, sha)) > 0 {
+	if e, sha := top(); sv.undoneOnTop(rq, e, sha) {
 		t.Errorf("a commit by hand as alice <other@x> is alice's own: %+v", e)
 	}
 	q := "# P\n\nwith bob\n"
 	wikitest.LandTexts(t, wk, "alice", "Update p\n\n"+storage.CoWriterTrailer("bob"), map[string]*string{"main/p.md": &q})
-	if e, sha := top(); len(sv.undoneOnTop(rq, e, sha)) > 0 {
+	if e, sha := top(); sv.undoneOnTop(rq, e, sha) {
 		t.Errorf("a version bob co-wrote is alice's own: %+v", e)
 	}
 }

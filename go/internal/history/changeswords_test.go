@@ -139,16 +139,6 @@ func TestUndoneSays(t *testing.T) {
 			`Undone: the task "t1" as before; the tasks "t2", "t3" deleted again; the task "t4" back.`},
 		{Undone{TasksBack: []string{`"t1"`}, Settings: 1}, `Undone: the task "t1" as before; 1 filter tab or setting for new tasks as before.`},
 		{Undone{Settings: 3}, "Undone: 3 filter tabs or settings for new tasks as before."},
-		{Undone{Back: []string{"dev/b"}, Rest: UndoRestLeft, Left: []string{"main/a", `the task "t1"`}},
-			`Undone: dev/b as before. Not undone, as a file in another space changed meanwhile: main/a, the task "t1".`},
-		{Undone{Back: []string{"dev/b"}, Rest: UndoRestLeft},
-			"Undone: dev/b as before. A change in another space was left as it was, as a file there changed meanwhile."},
-		{Undone{Back: []string{"dev/b", "main/a"}, Rest: UndoRestUnsure},
-			"Undone: dev/b, main/a as before. What it wrote in another space isn't committed and may not be safely on the disk: check it there."},
-		{Undone{Back: []string{"dev/b", "main/a"}, Rest: UndoRestUnsure, Left: []string{"main/c"}},
-			"Undone: dev/b, main/a as before. What it wrote in another space isn't committed and may not be safely on the disk: check it there. Not undone: main/c."},
-		{Undone{Back: []string{"dev/b"}, Rest: UndoRestUnfinished},
-			"Undone: dev/b as before. Its part in another space isn't finished yet: Zonewiki finishes it at its next start."},
 	} {
 		if got := UndoneSays(&c.u); got != c.want {
 			t.Errorf("UndoneSays(%+v) = %q, want %q", c.u, got, c.want)
@@ -243,15 +233,5 @@ func TestWriteGraph(t *testing.T) {
 	WriteGraph(none)
 	if none.HasGraph() {
 		t.Error("a graph where there is no repository")
-	}
-}
-
-// An address's undo_rest is taken only as one of the known rests.
-func TestUndoRestNamed(t *testing.T) {
-	t.Parallel()
-	for in, want := range map[string]UndoRest{"left": UndoRestLeft, "unsure": UndoRestUnsure, "unfinished": UndoRestUnfinished, "": "", "Left": "", "<b>": ""} {
-		if got := UndoRestNamed(in); got != want {
-			t.Errorf("UndoRestNamed(%q) = %q, want %q", in, got, want)
-		}
 	}
 }

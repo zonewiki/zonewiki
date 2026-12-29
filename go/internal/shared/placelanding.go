@@ -157,7 +157,7 @@ var ErrTasksMadeInPart = fmt.Errorf("%w: made in part", taskfiles.ErrChanged)
 // (before.Tasks.Touched.In, unless the Sequence says its own), its parts
 // merged (SequenceLanded.Merged) and handed back. A move (SequenceMove,
 // SequenceTasks) made in part (SequenceLanded.InPart) with task files among its writes
-// answers ErrTasksMadeInPart; a rewrite (a tag's rename, an undo: each
+// answers ErrTasksMadeInPart; a rewrite (a tag's rename: each
 // part whole, no task left in two places) answers as the store did, its
 // caller saying what was made; the store's error logged; stored: the store's own
 // answer, what a TaskLanding's Settle is given.

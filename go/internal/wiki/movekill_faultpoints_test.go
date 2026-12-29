@@ -713,24 +713,16 @@ func moveKillTagged(t *testing.T, wk *Wiki, alice access.Asker) {
 	}
 }
 
-// A tag's rename in two stores, and its undo, killed at each write, durable
-// write and commit in turn: after the next start the pages and the tabs of
-// both stores have the one name or the other, all alike, and the list its
-// owner.
-func TestMoveKilledRenamingATagOrUndoingItIsBeforeOrAfter(t *testing.T) {
+// A tag's rename in two stores killed at each write, durable write and
+// commit in turn: after the next start the pages and the tabs of both
+// stores have the one name or the other, all alike, and the list its owner.
+func TestMoveKilledRenamingATagIsBeforeOrAfter(t *testing.T) {
 	t.Parallel()
 	seeded := moveKillSeeded(t)
-	for _, c := range [][3]string{{"tag", "rename tag", "new"}, {"rename tag", "undo tag", "old"}} {
-		if out, err := moveKillProcess(seeded, c[0], ""); err != nil {
-			t.Fatalf("%s: %v\n%s", c[0], err, out)
-		}
-		moveKillTagSweep(t, seeded, c[1], c[2])
+	if out, err := moveKillProcess(seeded, "tag", ""); err != nil {
+		t.Fatalf("tag: %v\n%s", err, out)
 	}
-}
-
-// moveKillTagSweep: do killed at each step in turn on a copy of seeded,
-// then started: moveKillTagFiles all have the tag name do gives, or none.
-func moveKillTagSweep(t *testing.T, seeded, do, name string) {
+	const do = "rename tag"
 	for _, step := range []string{"write", "durable", "commit"} {
 		for n := 1; ; n++ {
 			if n > 60 {
@@ -749,7 +741,7 @@ func moveKillTagSweep(t *testing.T, seeded, do, name string) {
 			made := 0
 			for _, rel := range moveKillTagFiles {
 				text := plaintest.FileText(t, filepath.Join(dir, filepath.FromSlash(rel)))
-				if strings.Contains(text, name) {
+				if strings.Contains(text, "new") {
 					made++
 				}
 				if strings.Contains(text, "old") == strings.Contains(text, "new") || strings.Contains(text, "board") && !strings.Contains(text, `"owners": ["alice"]`) {
@@ -757,7 +749,7 @@ func moveKillTagSweep(t *testing.T, seeded, do, name string) {
 				}
 			}
 			if made != len(moveKillTagFiles) && (made != 0 || !reached) {
-				t.Errorf("%s killed at %s %d (%v): %d of %d files at #%s", do, step, n, reached, made, len(moveKillTagFiles), name)
+				t.Errorf("%s killed at %s %d (%v): %d of %d files at #new", do, step, n, reached, made, len(moveKillTagFiles))
 			}
 			if !reached {
 				if n == 1 {
@@ -921,7 +913,7 @@ func moveKillProcess(dir, do, fault string) (string, error) {
 
 // moveKillRun: Zonewiki started on the wiki in ZONE_DATA, then what do
 // names: the seed, a move, an edit or deletion of what one moves, a list's
-// rename or delete, a tag written, its rename or that one's undo (targets: the lists its tasks go to made), the old pages of a move deleted (clear), a space closed, the
+// rename or delete, a tag written, its rename (targets: the lists its tasks go to made), the old pages of a move deleted (clear), a space closed, the
 // space ops reopened and dev's list deleted (settle), dev's lists said, or
 // with them the record and who sees what (look), or nothing more (start).
 // Its clock stands still: the states compared are of several runs, and a
@@ -948,14 +940,6 @@ func moveKillRun(t *testing.T, do string) {
 			moveKillTagged(t, wk, alice)
 		case "rename tag":
 			_, err = wk.Content.RenameTagOp(ph, alice, "old", "new", false, "")
-		case "undo tag":
-			var renames []storage.VersionAt
-			for _, key := range []storage.StoreKey{"dev", "~/alice/home"} {
-				h, _ := wk.Shared.HistoryIn(key)
-				v, _ := h.Head(t.Context())
-				renames = append(renames, storage.VersionAt{Store: key, ID: v})
-			}
-			_, err = wk.Content.UndoChangesOp(ph, alice, renames, "", nil)
 		case "targets":
 			for name, space := range map[string]string{"plans": "ops", "next": "dev"} {
 				if _, err := wk.Tasks.CreateListOp(ph, alice, name, false, false, space, ""); err != nil {

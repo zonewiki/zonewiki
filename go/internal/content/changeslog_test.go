@@ -348,7 +348,7 @@ func TestChangesLogFailIsAnError(t *testing.T) {
 	}
 	head := accesstest.HeadSHA(t, cn.Access)
 	undo := head + "@main"
-	if cn.UndoneSaid(alice, "", undo) == "" {
+	if cn.UndoneSaid(alice, undo) == "" {
 		t.Fatal("nothing said of the undo")
 	}
 	listed = plaintest.Must(cn.WikiChanges(alice, history.ChangesOf{}, 10))
@@ -367,13 +367,13 @@ func TestChangesLogFailIsAnError(t *testing.T) {
 	// resolved first: a failure of either is nothing said, never a change.
 	t.Run("git can't read the undo", func(t *testing.T) {
 		plaintest.FailingGit(t, "log")
-		if said := cn.UndoneSaid(alice, "", undo); said != "" {
+		if said := cn.UndoneSaid(alice, undo); said != "" {
 			t.Errorf("said of the undo: %q", said)
 		}
 	})
 	t.Run("git can't resolve", func(t *testing.T) {
 		plaintest.FailingGit(t, "rev-parse")
-		if said := cn.UndoneSaid(alice, "", head[:7]+"@main"); said != "" {
+		if said := cn.UndoneSaid(alice, head[:7]+"@main"); said != "" {
 			t.Errorf("said of the undo: %q", said)
 		}
 	})

@@ -105,7 +105,7 @@ func TestAnUndosFilesArePlannedAsTheyWere(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			pg, a := undoFilesAsk(t, n)
 			p := &UndoPlan{Commits: a.Commits, Done: &history.Undone{}}
-			if err := p.Files(pg, a, "main"); err != nil {
+			if err := p.Files(pg, a); err != nil {
 				t.Fatal(err)
 			}
 			got := map[string]string{}
@@ -171,7 +171,7 @@ func TestAnUndoOfWhatCantBeReadIsRefused(t *testing.T) {
 			pg, a := undoFilesAsk(t, UndoBatch)
 			undoFilesGit(t, "cat-file --batch", c.words)
 			p := &UndoPlan{Commits: a.Commits, Done: &history.Undone{}}
-			if err := p.Files(pg, a, "main"); !undoFilesRefused(err, msgUndoTextUnreadable, c.slug) {
+			if err := p.Files(pg, a); !undoFilesRefused(err, msgUndoTextUnreadable, c.slug) {
 				t.Errorf("%v, want refused by %s", err, c.slug)
 			}
 		})
@@ -180,12 +180,12 @@ func TestAnUndoOfWhatCantBeReadIsRefused(t *testing.T) {
 		t.Run("the status, of "+name, func(t *testing.T) {
 			pg, a := undoFilesAsk(t, n)
 			planned := &UndoPlan{Commits: a.Commits, Done: &history.Undone{}}
-			if err := planned.Files(pg, a, "main"); err != nil {
+			if err := planned.Files(pg, a); err != nil {
 				t.Fatal(err)
 			}
 			undoFilesGit(t, "status", "exit 1")
 			p := &UndoPlan{Commits: a.Commits, Done: &history.Undone{}}
-			if err := p.Files(pg, a, "main"); err == nil || !strings.Contains(err.Error(), "not in git yet couldn't be read") || len(p.Steps) != 0 {
+			if err := p.Files(pg, a); err == nil || !strings.Contains(err.Error(), "not in git yet couldn't be read") || len(p.Steps) != 0 {
 				t.Errorf("the plan: %v, %d steps; want refused", err, len(p.Steps))
 			}
 			if err := pg.UploadsAsLeft(planned); err == nil || !strings.Contains(err.Error(), "not in git yet couldn't be read") {
@@ -230,7 +230,7 @@ func TestAnUndosFileNotAsSeenIsRefused(t *testing.T) {
 			func(err error) bool { return errors.Is(err, unseen) }},
 	} {
 		p := &UndoPlan{Commits: a.Commits, Done: &history.Undone{}}
-		if err := p.file(pg, a, "main", c.rel, c.look, nil, nil); !c.refused(err) || len(p.Steps) != 0 {
+		if err := p.file(pg, a, c.rel, c.look, nil, nil); !c.refused(err) || len(p.Steps) != 0 {
 			t.Errorf("%s: %v, %d steps; want refused", c.name, err, len(p.Steps))
 		}
 	}

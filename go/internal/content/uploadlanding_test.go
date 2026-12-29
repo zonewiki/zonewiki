@@ -123,7 +123,7 @@ func TestUndoLandingHoldsNoCopy(t *testing.T) {
 func TestUndoLandingWithATaskWritesTheUploadBack(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	upload := layouttest.Uploads(layouttest.Own("alice"), "x.bin")
+	upload := layouttest.Uploads(layouttest.Main, "x.bin")
 	undoHistoryCommit(t, cn, "Upload", map[string]string{upload: "one"})
 	changed := undoHistoryCommit(t, cn, "Upload again", map[string]string{upload: "two"})
 	ph := sharedtest.HoldPages(t, cn)
@@ -159,7 +159,7 @@ func TestUndoLandingWriteFailureIsNoUnreadFile(t *testing.T) {
 	}
 	unread := pages.MsgUndoFileUnreadable.With(layouttest.Uploads(layouttest.Own("alice"), "x.bin")).String()
 	ph := sharedtest.HoldPages(t, cn)
-	if _, _, _, err := cn.landUndo(ph, alice, plan, nil, ""); err == nil || err.Error() == unread || !errors.Is(err, storage.ErrBodySize) {
+	if _, err := cn.landUndo(ph, alice, plan, nil, ""); err == nil || err.Error() == unread || !errors.Is(err, storage.ErrBodySize) {
 		t.Errorf("a write failure answered %v", err)
 	}
 	if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Own("alice"), "x.bin")); got != "dos" {

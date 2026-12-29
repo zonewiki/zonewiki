@@ -871,9 +871,6 @@ func (tl *Tools) undoChangesTool(ph shared.PagesHeld, args jsonobj.Obj, base str
 	}
 	done, err := tl.wk.Content.UndoChangesOp(ph, user, asked, suffix, func(slugs []string) error { return tl.checkGuides(args, slugs, user) })
 	if err != nil {
-		if done != nil && done.Rest != "" { // a part of it not committed, another not made: both said
-			return history.UndoneSays(done), err
-		}
 		return "", err
 	}
 	var lines []string

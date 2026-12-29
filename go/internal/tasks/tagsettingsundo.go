@@ -91,30 +91,23 @@ func (tk *Tasks) TagSettingsUndoPlan(versions []storage.VersionAt, files map[sto
 	return plan, nil
 }
 
-// undoOldestFirst: versions, those of each store in the order it made
-// them; refused where one is past its undo window (undoOrder).
+// undoOldestFirst: versions, all of one store, in the order it made them;
+// refused where one of several is past its undo window (undoOrder).
 func (tk *Tasks) undoOldestFirst(versions []storage.VersionAt) ([]storage.VersionAt, error) {
-	out := slices.Clone(versions)
-	slices.SortStableFunc(out, func(a, b storage.VersionAt) int { return cmp.Compare(a.Store, b.Store) })
-	for start := 0; start < len(out); {
-		end := start + 1
-		for end < len(out) && out[end].Store == out[start].Store {
-			end++
-		}
-		if of := out[start:end]; len(of) > 1 { // one alone needs no history read
-			at, err := tk.undoOrder(of[0].Store)
-			if err != nil {
-				return nil, err
-			}
-			for _, v := range of {
-				if _, ok := at[v]; !ok {
-					return nil, refusal.Refuse(msgUndoTaskTooFarBack, v.Short())
-				}
-			}
-			slices.SortFunc(of, func(a, b storage.VersionAt) int { return cmp.Compare(at[b], at[a]) })
-		}
-		start = end
+	if len(versions) < 2 { // one alone needs no history read
+		return versions, nil
 	}
+	at, err := tk.undoOrder(versions[0].Store)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range versions {
+		if _, ok := at[v]; !ok {
+			return nil, refusal.Refuse(msgUndoTaskTooFarBack, v.Short())
+		}
+	}
+	out := slices.Clone(versions)
+	slices.SortFunc(out, func(a, b storage.VersionAt) int { return cmp.Compare(at[b], at[a]) })
 	return out, nil
 }
 

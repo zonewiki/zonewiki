@@ -474,7 +474,8 @@ The other way round, a `[[wikilink]]` in a task's title or description lists the
 ## Renaming a tag
 
 Open the tag's view, such as `/tasks?tag=garden`, and choose **Rename tag…** in the ⋯ menu.
-Zonewiki renames it on every task and in the pages' `tag=` boxes and links of the spaces you write in, in one change you can undo; a space you aren't in keeps the old tag.
+Zonewiki renames it on every task and in the pages' `tag=` boxes and links of the spaces you write in; a space you aren't in keeps the old tag.
+It's one change in each space, and you can **Undo** each of them in [Changes](history.md#undoing-a-change).
 Filter tabs and **Tags of a new task** follow too, where you can change them.
 What you can read but not change keeps the old tag, and Zonewiki says so; a tag used only there can't be renamed by you.
 Other people's own tabs keep the old name: they change those themselves.

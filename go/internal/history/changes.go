@@ -639,8 +639,8 @@ func fewOf(names []string) string {
 	return strings.Join(names[:undoneNames], ", ") + " and " + strconv.Itoa(len(names)-undoneNames) + " more"
 }
 
-// SettingsCount: n settings that name a tag, in words that name none.
-func SettingsCount(n int) string {
+// settingsCount: n settings that name a tag, in words that name none.
+func settingsCount(n int) string {
 	return strconv.Itoa(n) + " " + Plural(n, "filter tab") + " or " + Plural(n, "setting") + " for new tasks"
 }
 
@@ -664,61 +664,9 @@ func UndoneSays(u *Undone) string {
 	named("task", u.TasksGone, "deleted again")
 	named("task", u.TasksReturned, "back")
 	if u.Settings > 0 {
-		parts = append(parts, SettingsCount(u.Settings)+" as before")
+		parts = append(parts, settingsCount(u.Settings)+" as before")
 	}
-	said := "Undone: " + strings.Join(parts, "; ") + "."
-	if u.Rest == UndoRestLeft && len(u.Left) > 0 {
-		return said + " Not undone, as a file in another space changed meanwhile: " + fewOf(u.Left) + "."
-	}
-	said = strings.TrimSpace(said + " " + UndoRestSays(u.Rest))
-	if u.Rest == UndoRestUnsure && len(u.Left) > 0 {
-		said += " Not undone: " + fewOf(u.Left) + "."
-	}
-	return said
-}
-
-// UndoRestSays: what became of an undo's parts not made, in a sentence that
-// names nothing; "" for none.
-func UndoRestSays(rest UndoRest) string {
-	switch rest {
-	case UndoRestLeft:
-		return "A change in another space was left as it was, as a file there changed meanwhile."
-	case UndoRestUnsure:
-		return "What it wrote in another space isn't committed and may not be safely on the disk: check it there."
-	case UndoRestUnfinished:
-		return "Its part in another space isn't finished yet: Zonewiki finishes it at its next start."
-	}
-	return ""
-}
-
-// UndoRest: what became of an undo's parts in other stores that weren't
-// made (Undone's Rest): left as a file there changed meanwhile, or as what
-// it wrote there isn't known to be there for good, or still
-// to be finished at the next start (pending, or written and not
-// committed); "" where every part was made. Its value is what Changes'
-// address carries (undo_rest), so the web says it in fixed words.
-type UndoRest string
-
-// UndoRestLeft: a part was left as a file there changed meanwhile; the
-// start won't finish it, so its changes are still to be undone.
-const UndoRestLeft UndoRest = "left"
-
-// UndoRestUnsure: a part was written, but isn't known to be there for good
-// (storage.ErrUnsure), nor committed: the start won't finish it, and what
-// was to be taken away after it is left.
-const UndoRestUnsure UndoRest = "unsure"
-
-// UndoRestUnfinished: a part is pending, or written and not committed;
-// the next start finishes it.
-const UndoRestUnfinished UndoRest = "unfinished"
-
-// UndoRestNamed: rest as an address names it (undo_rest); "" for
-// anything but a known one.
-func UndoRestNamed(rest string) UndoRest {
-	if r := UndoRest(rest); r == UndoRestLeft || r == UndoRestUnsure || r == UndoRestUnfinished {
-		return r
-	}
-	return ""
+	return "Undone: " + strings.Join(parts, "; ") + "."
 }
 
 // ChangeItem: something a commit changed: a page (Href: what the commit
@@ -774,18 +722,12 @@ const NoClientName = "An MCP client"
 // the wiki; and the tasks put back as they were, taken away and brought
 // back, each by its title in quotes (tasklogic.TaskUndo.Title); and how
 // many filter tabs and settings for new tasks have a tag's name back. Sha: the undo's
-// commit (Land's sha) in its store, zero where none was made; of an undo
-// in several stores, its first part's. Rest: where its parts in other
-// stores weren't all made, what becomes of them (UndoRest); Left: the
-// pages, uploads and tasks of the parts left, which the lists before
-// leave out, by name ("the task" and its title for a task). Written: the
+// commit (Land's sha) in its store, zero where none was made. Written: the
 // files it wrote that its user sees, from the wiki's folder; none where a
 // commit is read back as an undo (Changes).
 type Undone struct {
 	Sha                                 storage.VersionAt
 	Written                             []string
-	Rest                                UndoRest
-	Left                                []string
 	Back, Gone                          []string
 	FilesBack, FilesGone                []string
 	TasksBack, TasksGone, TasksReturned []string

@@ -114,60 +114,58 @@ func tagSettingsUndoSince(filter string) string {
 
 // An undo puts back what the rename wrote in a registry and nothing else:
 // a list's owners, its place and sharing, pins, lists and tabs of since
-// stay byte for byte, by an undo of each store's part alone, of all
-// together, and by the undo of the undo. The old registry is never back.
+// stay byte for byte, by an undo of each space's commit of the rename by
+// itself (of all together it is refused), and by the undo of the undo. The
+// old registry is never back.
 func TestATagRenamesUndoKeepsWhatElseARegistryHolds(t *testing.T) {
 	alice := access.AsUser("alice")
-	for _, together := range []bool{true, false} {
-		cn := tagSettingsUndoWiki(t)
-		ph := sharedtest.HoldPages(t, cn)
-		renamed := tagSettingsUndoRename(t, ph, cn, "old", "new")
-		tagSettingsUndoLand(t, cn, tagRenameSettingsRegs[0], tagSettingsUndoSince("#new"), "Change the list l")
-		undo := func(versions []storage.VersionAt, filter string) {
-			t.Helper()
-			asks := [][]storage.VersionAt{versions}
-			if !together {
-				asks = [][]storage.VersionAt{versions[:1], versions[1:2], versions[2:]}
-			}
-			settings := 0
-			for _, vs := range asks {
-				if err := cn.CheckUndo(alice, vs); err != nil {
-					t.Fatalf("the check: %v", err)
-				}
-				done, err := cn.UndoChangesOp(ph, alice, vs, "", nil)
-				if err != nil {
-					t.Fatal(err)
-				}
-				settings += done.Settings
-				if said := history.UndoneSays(done); !strings.Contains(said, "for new tasks as before") {
-					t.Errorf("it says %q", said)
-				}
-			}
-			if settings != 3 {
-				t.Errorf("%d settings back, not 3", settings)
-			}
-			if got := tagRenameSettingsText(t, cn, tagRenameSettingsRegs[0]); got != tagSettingsUndoSince(filter) {
-				t.Errorf("together %v: main's registry is now:\n%s", together, got)
-			}
-			for _, rel := range tagRenameSettingsRegs[1:] {
-				if text := tagRenameSettingsText(t, cn, rel); !strings.Contains(text, `"filter": "`+filter+`"`) {
-					t.Errorf("together %v: %s:\n%s", together, rel, text)
-				}
-			}
-			for key, page := range map[string]string{"main": "a", "dev": "b"} {
-				if tagSettingsUndoRenamed(t, cn, key, page) != (filter == "#new") {
-					t.Errorf("together %v: %s's page and task are not at %s", together, key, filter)
-				}
-			}
-		}
-		undo(renamed, "#old")
-		undone := tagSettingsUndoHeads(t, cn)
-		if said := cn.UndoneSaid(alice, "", undone[2].String()); !strings.Contains(said, "1 filter tab or setting") {
-			t.Errorf("Changes says of an undo of settings alone: %q", said)
-		}
-		undo(undone, "#new")
-		undo(tagSettingsUndoHeads(t, cn), "#old") // an undo of an undo undone
+	cn := tagSettingsUndoWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
+	renamed := tagSettingsUndoRename(t, ph, cn, "old", "new")
+	if err := cn.CheckUndo(alice, renamed); err == nil || !strings.Contains(err.Error(), "more than one space") {
+		t.Errorf("the rename's three commits undone together: %v; want refused", err)
 	}
+	tagSettingsUndoLand(t, cn, tagRenameSettingsRegs[0], tagSettingsUndoSince("#new"), "Change the list l")
+	undo := func(versions []storage.VersionAt, filter string) {
+		t.Helper()
+		settings := 0
+		for _, vs := range [][]storage.VersionAt{versions[:1], versions[1:2], versions[2:]} {
+			if err := cn.CheckUndo(alice, vs); err != nil {
+				t.Fatalf("the check: %v", err)
+			}
+			done, err := cn.UndoChangesOp(ph, alice, vs, "", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			settings += done.Settings
+			if said := history.UndoneSays(done); !strings.Contains(said, "for new tasks as before") {
+				t.Errorf("it says %q", said)
+			}
+		}
+		if settings != 3 {
+			t.Errorf("%d settings back, not 3", settings)
+		}
+		if got := tagRenameSettingsText(t, cn, tagRenameSettingsRegs[0]); got != tagSettingsUndoSince(filter) {
+			t.Errorf("main's registry is now:\n%s", got)
+		}
+		for _, rel := range tagRenameSettingsRegs[1:] {
+			if text := tagRenameSettingsText(t, cn, rel); !strings.Contains(text, `"filter": "`+filter+`"`) {
+				t.Errorf("%s:\n%s", rel, text)
+			}
+		}
+		for key, page := range map[string]string{"main": "a", "dev": "b"} {
+			if tagSettingsUndoRenamed(t, cn, key, page) != (filter == "#new") {
+				t.Errorf("%s's page and task are not at %s", key, filter)
+			}
+		}
+	}
+	undo(renamed, "#old")
+	undone := tagSettingsUndoHeads(t, cn)
+	if said := cn.UndoneSaid(alice, undone[2].String()); !strings.Contains(said, "1 filter tab or setting") {
+		t.Errorf("Changes says of an undo of settings alone: %q", said)
+	}
+	undo(undone, "#new")
+	undo(tagSettingsUndoHeads(t, cn), "#old") // an undo of an undo undone
 }
 
 // Two renames undone together go back to before the first; where another
@@ -315,55 +313,6 @@ func TestATagRenamesUndoIsOfferedAfterAPin(t *testing.T) {
 	_, err := cn.UndoChangesOp(ph, alice, []storage.VersionAt{version}, "", nil)
 	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedUnchanged || pe.Text() != pages.MsgUndoAlreadyPagesAndTasks.With().String() {
 		t.Errorf("undone twice: %v", err)
-	}
-}
-
-// An undo in several stores stopped by a registry changed by hand between
-// two of them leaves that store's part, and says so with its settings,
-// counted out of what was undone; one stopped by nothing but the process
-// is finished at the start, its settings with it.
-func TestATagRenamesUndoStoppedBetweenStores(t *testing.T) {
-	alice := access.AsUser("alice")
-	for _, hand := range []bool{true, false} {
-		cn := tagSettingsUndoWiki(t)
-		ph := sharedtest.HoldPages(t, cn)
-		versions := tagSettingsUndoRename(t, ph, cn, "old", "new")[:2]
-		edit, stopped, left := `{"lists": [{"name": "by hand"}]}`, false, ""
-		cn.Steps = func(step store.Step, _ store.Landing) error {
-			if step != store.StepPart || stopped {
-				return nil
-			}
-			stopped = true
-			for _, rel := range tagRenameSettingsRegs[:2] {
-				if strings.Contains(tagRenameSettingsText(t, cn, rel), "#new") {
-					left = rel
-				}
-			}
-			if !hand {
-				return os.ErrDeadlineExceeded
-			}
-			accesstest.WriteOnDisk(t, cn.Access, left, edit)
-			return nil
-		}
-		done, err := cn.UndoChangesOp(ph, alice, versions, "", nil)
-		cn.Steps = nil
-		if (err == nil) != hand || !stopped || left == "" {
-			t.Fatalf("hand %v: %+v, %v, left %q", hand, done, err, left)
-		}
-		if hand {
-			if done.Rest != history.UndoRestLeft || done.Settings != 1 || !strings.Contains(strings.Join(done.Left, ", "), "1 filter tab or setting") || tagRenameSettingsText(t, cn, left) != edit {
-				t.Errorf("%+v\n%s", done, tagRenameSettingsText(t, cn, left))
-			}
-			continue
-		}
-		if err := cn.FinishSequences(context.Background()); err != nil {
-			t.Fatal(err)
-		}
-		for _, rel := range tagRenameSettingsRegs[:2] {
-			if text := tagRenameSettingsText(t, cn, rel); !strings.Contains(text, "#old") {
-				t.Errorf("%s after the start:\n%s", rel, text)
-			}
-		}
 	}
 }
 

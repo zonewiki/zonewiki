@@ -148,45 +148,25 @@ func TestMoveToolsUncommittedSayTheOldCopyToo(t *testing.T) {
 	}
 }
 
-// undo_changes and rename_task_tag, their first part not committed and their
-// second waiting for the next start, hand on the failed commit and say what
-// waits; no commit is said to be made.
-func TestToolsUncommittedAndInPartSayBoth(t *testing.T) {
+// rename_task_tag, its first part not committed and its second waiting for
+// the next start, hands on the failed commit and says what waits; no commit
+// is said to be made.
+func TestRenameTaskTagUncommittedAndInPartSaysBoth(t *testing.T) {
 	const embed = "# E\n\n[[tasks: tag=old]]\n"
-	alice := access.AsUser("alice")
-	for name, c := range map[string]struct {
-		run  func(*Tools, shared.PagesHeld, jsonobj.Obj, string, asker.Asker) (string, error)
-		args func(wk *wiki.Wiki) jsonobj.Obj
-		last string // the page its second part writes
-		want string
-	}{
-		"an undo": {(*Tools).undoChangesTool, func(wk *wiki.Wiki) jsonobj.Obj {
-			var versions []string
-			for _, key := range []string{"main", "dev"} {
-				versions = append(versions, wikitest.HeadSHA(t, wk, key)+"@"+key)
-			}
-			return storeReadsArgs("versions", strings.Join(versions, " "))
-		}, "main/e.md", "Its part in another space isn't finished yet"},
-		"a tag's rename": {(*Tools).renameTaskTag, func(*wiki.Wiki) jsonobj.Obj { return storeReadsArgs("tag", "old", "new_tag", "new") }, layouttest.Space("dev", "e.md"), "Renamed tag #old to #new: "},
-	} {
-		t.Run(name, func(t *testing.T) {
-			wk, _, _ := fileNoteAcrossWiki(t)
-			for _, rel := range []string{"main/e.md", layouttest.Space("dev", "e.md")} {
-				text := embed
-				wikitest.LandTexts(t, wk, "alice", "Add e", map[string]*string{rel: &text})
-			}
-			args := c.args(wk)
-			for _, key := range []string{"main", "dev"} {
-				branchlocktest.Lock(t, filepath.Join(wk.Store.Cfg.Data, key))
-			}
-			wikitest.FailSequencePart(wk, c.last)
-			got, err := writeHeld(toolsFor(wk), c.run, args, "", alice)
-			if !errors.Is(err, storage.ErrNotCommitted) {
-				t.Errorf("answers %v, want not committed", err)
-			}
-			if !strings.Contains(got, c.want) || !strings.Contains(got, "next start") || strings.Contains(got, "commit") {
-				t.Errorf("says %q, want %q, what waits, and no commit", got, c.want)
-			}
-		})
+	wk, _, _ := fileNoteAcrossWiki(t)
+	for _, rel := range []string{"main/e.md", layouttest.Space("dev", "e.md")} {
+		text := embed
+		wikitest.LandTexts(t, wk, "alice", "Add e", map[string]*string{rel: &text})
+	}
+	for _, key := range []string{"main", "dev"} {
+		branchlocktest.Lock(t, filepath.Join(wk.Store.Cfg.Data, key))
+	}
+	wikitest.FailSequencePart(wk, layouttest.Space("dev", "e.md"))
+	got, err := writeHeld(toolsFor(wk), (*Tools).renameTaskTag, storeReadsArgs("tag", "old", "new_tag", "new"), "", access.AsUser("alice"))
+	if !errors.Is(err, storage.ErrNotCommitted) {
+		t.Errorf("answers %v, want not committed", err)
+	}
+	if !strings.Contains(got, "Renamed tag #old to #new: ") || !strings.Contains(got, "next start") || strings.Contains(got, "commit") {
+		t.Errorf("says %q, want what is renamed, what waits, and no commit", got)
 	}
 }

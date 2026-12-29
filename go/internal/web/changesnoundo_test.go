@@ -7,7 +7,6 @@ package web
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"os/exec"
 	"path/filepath"
@@ -15,9 +14,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/branchlocktest"
-	"zonewiki/internal/history"
 	"zonewiki/internal/pages"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -55,42 +52,6 @@ func TestChangesNoUndoOnMoveRow(t *testing.T) {
 	for _, v := range parts {
 		if strings.Contains(body, `name="sha" value="`+v+`"`) {
 			t.Errorf("Changes offers an Undo of %s, a part of the move", v)
-		}
-	}
-}
-
-// An undo whose first part isn't committed and whose second waits for the
-// next start is answered as neither whole nor in the history, in the fixed
-// words of both; in sharing mode without the names of what was undone.
-func TestChangesUndoUncommittedAndInPartSaysBoth(t *testing.T) {
-	t.Parallel()
-	d := linksDoorsWiki(t, map[string]string{"dev/c": "# C\n", "ops/o": "# O\n"})
-	storetest.GitOn(t, d.wk.Store)
-	form := url.Values{}
-	for _, at := range []string{"dev/c", "ops/o"} {
-		key, inner, _ := strings.Cut(at, "/")
-		if w := d.do("alice", "POST", "/edit/"+d.rel(key, inner), url.Values{"content": {"# By alice\n"}}); w.Code != http.StatusFound {
-			t.Fatalf("alice's edit of %s: %d %.300s", at, w.Code, w.Body.String())
-		}
-		form.Add("sha", changesNoUndoHead(t, d, key))
-	}
-	branchlocktest.Lock(t, filepath.Join(d.wk.Store.Cfg.Data, "dev"))
-	wikitest.FailSequencePart(d.wk, "ops/o.md")
-	w := d.do("alice", "POST", "/changes/undo", form)
-	got := w.Body.String()
-	if w.Code != http.StatusInternalServerError || !strings.HasPrefix(got, savedInPart+" Undone: ") || !strings.Contains(got, "isn't finished yet") {
-		t.Errorf("answers %d %q %q, want 500, not committed and unfinished", w.Code, w.Header().Get("Location"), got)
-	}
-	r, shown := httptest.NewRequest("POST", "/changes/undo", nil), httptest.NewRecorder()
-	r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
-	for rest, want := range map[history.UndoRest]string{
-		history.UndoRestUnfinished: "Its part in another space isn't finished yet: Zonewiki finishes it at its next start.",
-		history.UndoRestLeft:       "A change in another space was left as it was, as a file there changed meanwhile.",
-	} {
-		shown.Body.Reset()
-		undoFailed(shown, r, &history.Undone{Back: []string{"dev/c"}, Left: []string{"ops/o"}, Rest: rest}, storage.ErrNotCommitted)
-		if got := strings.TrimSpace(shown.Body.String()); got != savedNotCommitted+" "+want {
-			t.Errorf("on a shared screen: %q, want %q and no name", got, want)
 		}
 	}
 }

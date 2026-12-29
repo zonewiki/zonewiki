@@ -37,16 +37,6 @@ type tagRegistry struct {
 	changed int
 }
 
-// ChangedOf: how many settings of owner's registry are changed.
-func (p *TagSettings) ChangedOf(owner access.Owner) int {
-	for _, r := range p.regs {
-		if r.owner == owner {
-			return r.changed
-		}
-	}
-	return 0
-}
-
 // readTagRegistry: owner's registry, to change its settings under the task
 // files' lock, which the caller holds; one that can't be read is an error.
 func (tk *Tasks) readTagRegistry(owner access.Owner) (r tagRegistry, err error) {

@@ -179,8 +179,7 @@ func brokenPastVersion(t *testing.T, wk *wiki.Wiki, folder string) string {
 }
 
 // Back from an undo with dev's history broken: bob, whose Changes can't be
-// shown, reads that his undo was made, the same of one space's and of two
-// spaces' and without what it did; that it wasn't, where it was refused;
+// shown, reads that his undo was made, without what it did; that it wasn't, where it was refused;
 // and neither of alice's undo, nor of his own in sharing mode, nor of a
 // change that is no undo or could be undone. Alice's Changes are as ever.
 func TestAnUndoPastABrokenSpaceIsSaid(t *testing.T) {
@@ -203,12 +202,12 @@ func TestAnUndoPastABrokenSpaceIsSaid(t *testing.T) {
 			t.Errorf("%s at %s: %d %.400s\nwant %s", who, back, w.Code, w.Body, want)
 		}
 	}
-	zeta, main := brokenPastVersion(t, wk, "zeta"), brokenPastVersion(t, wk, "main")
+	zeta := brokenPastVersion(t, wk, "zeta")
 	reads("bob", "/changes?undone="+zeta, unread)
 	reads("bob", "/changes?undo_refused="+zeta, unread)
-	both := undo("bob", zeta, main)
-	reads("bob", both, "Your undo was made. "+unread)
-	reads("bob, sharing", both, unread)
+	made := undo("bob", zeta)
+	reads("bob", made, "Your undo was made. "+unread)
+	reads("bob, sharing", made, unread)
 	refused := undo("bob", zeta)
 	if !strings.Contains(refused, "undo_refused=") {
 		t.Fatalf("a second undo went to %s", refused)

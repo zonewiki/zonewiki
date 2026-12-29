@@ -98,9 +98,11 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	recent := history.RecentCommits{Tasks: map[storage.VersionAt]history.TaskMark{across[0]: {}, across[1]: {}}}
 	// alice in dev and main: since R7b a space the settings lack is no one's.
 	accesstest.Groups(t, pg.Access, nil, "alice:dev,main")
-	if a, err := pg.undoAskedOf(access.AsUser("alice"), across, func(storage.StoreKey) history.RecentCommits { return recent }); err != nil ||
-		!slices.Equal(a.Stores(), []storage.StoreKey{"dev", "main"}) || !slices.Equal(a.FilesIn("main"), []string{"main/a.md"}) || !slices.Equal(a.ShasIn("dev"), []string{devHead}) {
-		t.Errorf("UndoAsked of a version in each store: %+v, %v; want both, each store's file and change", a, err)
+	for i, file := range []string{"dev/b.md", "main/a.md"} {
+		if a, err := pg.undoAskedOf(access.AsUser("alice"), across[i:i+1], func(storage.StoreKey) history.RecentCommits { return recent }); err != nil ||
+			!slices.Equal(a.Files, []string{file}) || len(a.Commits) != 1 || a.Commits[0].Sha != across[i] {
+			t.Errorf("UndoAsked of %v: %+v, %v; want it, and its file %s", across[i], a, err, file)
+		}
 	}
 	if _, _, err := pg.UndoLookups("ops", []string{devHead}, slices.Repeat([]string{"dev/b.md"}, UndoBatch+1)); err == nil {
 		t.Error("UndoLookups in a store none of the wiki's: no error")
@@ -111,8 +113,11 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 	if _, _, err := pg.UndoLookups("", nil, slices.Repeat([]string{"dev/b.md"}, UndoBatch+1)); err != nil {
 		t.Errorf("UndoLookups of no change: %v; want file by file, no error", err)
 	}
-	plan := &UndoPlan{}
-	if h, parent, err := plan.parentIn(pg, "dev", devHead); err != nil || parent != log[1].Sha.ID {
+	planIn := func(key storage.StoreKey) *UndoPlan {
+		return &UndoPlan{Commits: []undoCommit{{Sha: storage.VersionAt{Store: key, ID: storage.Version(devHead)}}}}
+	}
+	plan := planIn("dev")
+	if h, parent, err := plan.parentIn(pg, devHead); err != nil || parent != log[1].Sha.ID {
 		t.Errorf("parentIn(dev's head): %q, %v; want %s", parent, err, log[1].Sha)
 	} else if text, err := h.TextAt(ctx, parent, "dev/b.md"); text != "- [ ] b\n" || err != nil {
 		t.Errorf("dev/b.md before dev's head: %q, %v", text, err)
@@ -126,24 +131,24 @@ func TestHistoryByRelAsksTheRelsStore(t *testing.T) {
 		sha  string
 		read int
 	}{{"dev", devHead, 1}, {"dev", first, 0}, {"ops", devHead, 0}} {
-		plan := &UndoPlan{}
-		plan.readTexts(pg, &UndoAsk{How: map[string]map[string]byte{"dev/b.md": {c.sha: 'M'}}}, c.key, []string{"dev/b.md"}, history.FileHistory{"dev/b.md": {c.sha}})
-		text, err := plan.before(pg, c.key, c.sha, "dev/b.md")
+		plan := planIn(c.key)
+		plan.readTexts(pg, &UndoAsk{Files: []string{"dev/b.md"}, How: map[string]map[string]byte{"dev/b.md": {c.sha: 'M'}}}, history.FileHistory{"dev/b.md": {c.sha}})
+		text, err := plan.before(pg, c.sha, "dev/b.md")
 		if len(plan.texts) != c.read || (err == nil) != (c.read == 1) || err == nil && text != "- [ ] b\n" {
 			t.Errorf("the text before %s of %q: %q %v, %d read together; want %d", c.sha, c.key, text, err, len(plan.texts), c.read)
 		}
 	}
 	// An upload is not among the texts read, nor a page the history has fewer
 	// changes of than the undo (file refuses it).
-	upload := &UndoAsk{How: map[string]map[string]byte{"dev/b.md": {devHead: 'M'}}, Uploads: map[string]place.Place{"dev/b.md": {}}}
-	lost := &UndoAsk{How: map[string]map[string]byte{"dev/b.md": {devHead: 'M', first: 'M'}}}
+	upload := &UndoAsk{Files: []string{"dev/b.md"}, How: map[string]map[string]byte{"dev/b.md": {devHead: 'M'}}, Uploads: map[string]place.Place{"dev/b.md": {}}}
+	lost := &UndoAsk{Files: []string{"dev/b.md"}, How: map[string]map[string]byte{"dev/b.md": {devHead: 'M', first: 'M'}}}
 	for name, a := range map[string]*UndoAsk{"an upload": upload, "a page with a change lost": lost} {
 		for _, since := range [][]string{nil, {devHead}} {
 			if name == "an upload" && since == nil {
 				continue
 			}
-			plan := &UndoPlan{}
-			if plan.readTexts(pg, a, "dev", []string{"dev/b.md"}, history.FileHistory{"dev/b.md": since}); len(plan.texts) != 0 {
+			plan := planIn("dev")
+			if plan.readTexts(pg, a, history.FileHistory{"dev/b.md": since}); len(plan.texts) != 0 {
 				t.Errorf("%s: %d texts read", name, len(plan.texts))
 			}
 		}

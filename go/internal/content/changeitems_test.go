@@ -11,11 +11,9 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/mdtext"
-	"zonewiki/internal/pages"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
-	"zonewiki/internal/tasklogic"
 )
 
 // The row's link to the other side of a page's move across stores: none
@@ -161,51 +159,5 @@ func TestChangeItemsTasksChangedMeanwhile(t *testing.T) {
 	}
 	if got := tasksChangedMeanwhile(nil); got != nil {
 		t.Errorf("%v, want none", got)
-	}
-}
-
-// What an undo's parts that were left would have undone of its tasks:
-// the tasks of the task files neither written nor in a store pending
-// (the start finishes those), each named "the task" and its title and
-// taken out of what Done says was undone; none asked without the
-// sequence's task parts.
-func TestChangeItemsUndoLeftOutTasks(t *testing.T) {
-	t.Parallel()
-	cn := testContent(t, nil)
-	a := &tasklogic.TaskUndo{ID: "a", To: &access.Task{ID: "a", Title: "Sow"}}
-	b := &tasklogic.TaskUndo{ID: "b", Left: &access.Task{ID: "b", Title: "Reap"}}
-	fileA, fileB := layouttest.TasksFile(layouttest.Main), layouttest.TasksFile(layouttest.Main, "board")
-	writes := taskfiles.TaskLanding{Writes: []storage.Write{{Rel: fileA}, {Rel: fileB}}}
-	owners := map[string][]string{fileA: {"a"}, fileB: {"b"}}
-	partTasks := func(rels []string) []string {
-		var ids []string
-		for _, rel := range rels {
-			ids = append(ids, owners[rel]...)
-		}
-		return ids
-	}
-	plan := func() *pages.UndoPlan {
-		return &pages.UndoPlan{Tasks: []*tasklogic.TaskUndo{a, b}, Done: &history.Undone{
-			TasksBack: []string{a.Title().String()}, TasksGone: []string{b.Title().String()}, TasksReturned: []string{"other"}}}
-	}
-	p := plan()
-	names := cn.undoLeftOut(p, writes, partTasks, []string{fileB}, nil)
-	if want := []string{"the task " + a.Title().String()}; !slices.Equal(names, want) {
-		t.Errorf("%q, want %q", names, want)
-	}
-	if len(p.Done.TasksBack) != 0 || !slices.Equal(p.Done.TasksGone, []string{b.Title().String()}) || !slices.Equal(p.Done.TasksReturned, []string{"other"}) {
-		t.Errorf("%+v, want a's title out of what was undone, b's and the other kept", p.Done)
-	}
-	p = plan()
-	key, _, err := cn.HistoryOfRel(fileA) // the task files' store, as undoLeftOut reads it
-	if err != nil {
-		t.Fatal(err)
-	}
-	if names := cn.undoLeftOut(p, writes, partTasks, nil, []storage.StoreKey{key}); names != nil || len(p.Done.TasksBack) != 1 {
-		t.Errorf("its store pending: %q, %+v, want none left out", names, p.Done)
-	}
-	p = plan()
-	if names := cn.undoLeftOut(p, writes, nil, nil, nil); names != nil || len(p.Done.TasksBack) != 1 {
-		t.Errorf("no task parts: %q, %+v, want none asked", names, p.Done)
 	}
 }

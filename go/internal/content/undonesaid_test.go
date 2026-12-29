@@ -40,19 +40,19 @@ func TestUndoneSaidTellsWhoSeesTheUndoAlone(t *testing.T) {
 	}
 	head := versionAtHead(t, cn, diary)
 	undo := versionAtText(t, cn, diary, head)
-	said := cn.UndoneSaid(alice, "", undo)
+	said := cn.UndoneSaid(alice, undo)
 	if said == "" || !strings.Contains(said, "diary") {
 		t.Fatalf("alice reads %q", said)
 	}
-	if got := cn.UndoneSaid(alice, "", " "+versionAtText(t, cn, diary, strings.ToUpper(head))+"\n"); got != said {
+	if got := cn.UndoneSaid(alice, " "+versionAtText(t, cn, diary, strings.ToUpper(head))+"\n"); got != said {
 		t.Errorf("by its sha in capitals: %q", got)
 	}
 	for what, got := range map[string]string{
-		"bob, of alice's diary":   cn.UndoneSaid(access.AsUser("bob"), "", undo),
-		"a visitor":               cn.UndoneSaid(access.Asker{}, "", undo),
-		"alice, of no undo":       cn.UndoneSaid(alice, "", versionAtText(t, cn, diary, edit)),
-		"alice, of no commit":     cn.UndoneSaid(alice, "", versionAtText(t, cn, diary, strings.Repeat("0", 40))),
-		"alice, of no sha at all": cn.UndoneSaid(alice, "", "--all"),
+		"bob, of alice's diary":   cn.UndoneSaid(access.AsUser("bob"), undo),
+		"a visitor":               cn.UndoneSaid(access.Asker{}, undo),
+		"alice, of no undo":       cn.UndoneSaid(alice, versionAtText(t, cn, diary, edit)),
+		"alice, of no commit":     cn.UndoneSaid(alice, versionAtText(t, cn, diary, strings.Repeat("0", 40))),
+		"alice, of no sha at all": cn.UndoneSaid(alice, "--all"),
 	} {
 		if got != "" {
 			t.Errorf("%s: %q", what, got)
@@ -129,7 +129,7 @@ func undoneSaidUndo(t *testing.T, ph shared.PagesHeld, cn *Content, sha string) 
 	if _, err := cn.UndoChangesOp(ph, alice, versionAtMain(t, cn, sha), "", nil); err != nil {
 		t.Fatalf("the undo of %s: %v", sha, err)
 	}
-	return cn.UndoneSaid(alice, "", versionAtText(t, cn, place.MainSpaceName+"/x.md", accesstest.Head(t, cn.Access)))
+	return cn.UndoneSaid(alice, versionAtText(t, cn, place.MainSpaceName+"/x.md", accesstest.Head(t, cn.Access)))
 }
 
 // undoneSaidTask: whether said names the task title (quoted) as did.

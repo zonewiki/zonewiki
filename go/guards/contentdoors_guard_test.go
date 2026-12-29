@@ -84,7 +84,7 @@ var contentDoors = map[string]string{
 	"Tasks.TasksOfCommit": acrossTheSplit, "Tasks.TasksOfIDs": acrossTheSplit,
 	"Tasks.TaskUndoPlan": acrossTheSplit, "TheirPlace": acrossTheSplit, "TheirPlace.Pages": acrossTheSplit,
 	"TheirPlace.Regs": acrossTheSplit, "TheirPlace.Tasks": acrossTheSplit, "UndoAsk": acrossTheSplit,
-	"UndoAsk.FilesIn": acrossTheSplit, "UndoAsk.ShasIn": acrossTheSplit, "UndoAsk.Stores": acrossTheSplit, "UndoAsk.Uploads": acrossTheSplit, "undoCommit.Sha": acrossTheSplit,
+	"UndoAsk.Uploads": acrossTheSplit, "undoCommit.Sha": acrossTheSplit,
 	"UndoPlan": acrossTheSplit, "UndoPlan.Commits": acrossTheSplit, "UndoPlan.Files": acrossTheSplit,
 	"UndoPlan.Unread": acrossTheSplit, "undoStep.At": acrossTheSplit, "undoStep.Body": acrossTheSplit,
 	"undoStep.Size": acrossTheSplit, "UnlistedTaskFiles": acrossTheSplit, "UploadSeen.At": acrossTheSplit,

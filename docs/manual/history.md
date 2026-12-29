@@ -143,6 +143,9 @@ There's no question first: the undo is itself a new change, and undoing it bring
 
 If a page changed again, restore the version you want from that page's history instead.
 When an undo is refused, Changes says why.
+
+One undo covers one space.
+A tag renamed in several spaces is a change in each of them, so click **Undo** on each of its rows.
 The full rules: [Undo](../spec/rendering.md#undo).
 
 ### Bringing back a moved folder
@@ -156,6 +159,7 @@ The moved pages stay where they went, so you then have two copies that go on sep
 When an AI assistant makes several changes for you in one go, the latest offers **Undo all 3** (with the number of changes).
 It asks first, then takes them all back in one commit.
 It's offered as long as nobody else changed those pages and tasks in between.
+Changes in two spaces have an **Undo all** each.
 More in [AI assistants](assistants.md).
 
 ## Deleted pages

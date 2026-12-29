@@ -28,7 +28,7 @@ func TestATagRenamesUndoTellsNothingOfAListNoLongerSeen(t *testing.T) {
 	undone := tagSettingsUndoAt(t, cn, own).String()
 	says := func(when, want string) {
 		t.Helper()
-		if said := cn.UndoneSaid(alice, "", undone); !strings.Contains(said, want) {
+		if said := cn.UndoneSaid(alice, undone); !strings.Contains(said, want) {
 			t.Errorf("%s Changes says %q, not %q", when, said, want)
 		}
 	}

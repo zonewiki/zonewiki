@@ -68,20 +68,3 @@ func TestTagRenameInOneStoreKeepsItsSummary(t *testing.T) {
 		t.Errorf("the rename's message %q, want it to start %q", c.Message, want)
 	}
 }
-
-// An assistant's undo of a change in dev and one in main, with a
-// summary and a source: each store's part says the change undone there
-// alone.
-func TestUndoAcrossStoresPartsSayNoSummary(t *testing.T) {
-	cn, devHead := versionsPrintedSplit(t)
-	accesstest.Groups(t, cn.Access, nil, "alice:dev,main")
-	devEdit := storage.VersionAt{Store: "dev", ID: devHead}
-	mainEdit := undoAcrossLand(t, cn, "main/a.md", "# A\n\nmore\n", "Edit a")
-	if _, err := cn.UndoChangesOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), []storage.VersionAt{mainEdit, devEdit}, sequencePlainSuffix, nil); err != nil {
-		t.Fatal(err)
-	}
-	for key, c := range map[storage.StoreKey]storage.VersionAt{"dev": devEdit, "main": mainEdit} {
-		subject := map[storage.StoreKey]string{"dev": "Edit b", "main": "Edit a"}[key]
-		sequencePlainPart(t, key, undoAcrossLog(t, cn, key), commitwords.ChangeUndone.Words(c.ID.Short(), subject))
-	}
-}

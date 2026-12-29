@@ -162,12 +162,10 @@ func (r *taskUndoTexts) read(before bool, rel string, into *undoTasks) bool {
 	return true
 }
 
-// TaskUndoPlan: what undoing the commits versions, of one store or
-// several, each store's ordered by its own history (files: each one's
-// task files, by its id), does to tasks: each task they changed as it
-// was before the first of them that changed it, and as the last of them
-// left it; a task changed in two stores is refused, to be undone one
-// space at a time. Refused where
+// TaskUndoPlan: what undoing the commits versions, all of one store
+// (files: each one's task files, by its id), does to tasks: each task they
+// changed as it was before the first of them that changed it, and as the
+// last of them left it. Refused where
 // a commit that isn't among them changed one of the tasks in between:
 // what a later one found isn't what an earlier one left, and the undo
 // would take that along.
@@ -191,22 +189,16 @@ func (tk *Tasks) TaskUndoPlan(versions []storage.VersionAt, files map[storage.Ve
 		}
 	}
 	slices.Sort(ids)
-	orders := map[storage.StoreKey]map[storage.VersionAt]int{} // each store's, newest first, read when a task was changed by several of its versions
+	var at map[storage.VersionAt]int // the store's order, newest first, read when a task was changed by several of the versions
 	var plan []*tasklogic.TaskUndo
 	for _, id := range ids {
 		steps := byTask[id]
 		if len(steps) > 1 {
-			key := steps[0].sha.Store
-			if slices.ContainsFunc(steps, func(s step) bool { return s.sha.Store != key }) {
-				return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskTwoSpaces, steps[0].u.Title())
-			}
-			at, ok := orders[key]
-			if !ok {
+			if at == nil {
 				var err error
-				if at, err = tk.undoOrder(key); err != nil {
+				if at, err = tk.undoOrder(steps[0].sha.Store); err != nil {
 					return nil, err
 				}
-				orders[key] = at
 			}
 			for _, s := range steps {
 				if _, ok := at[s.sha]; !ok {

@@ -153,8 +153,9 @@ var (
 	ChangesUndone = commitWords("Undo %s changes: %s", aCount, aText).labelled(func(m []string, _ string, _ func(string) (string, bool)) string {
 		return "Undid " + m[0] + " changes"
 	})
-	// OthersUndone: an undo's part in a store none of whose changes it
-	// undoes (its task files alone): naming none of them, nor how many.
+	// OthersUndone: the part of an undo of several spaces' changes, as 0.10
+	// made one, in a store none of whose changes it undid: read in the
+	// histories, no longer said.
 	OthersUndone = commitWords("Undo changes made in other spaces").labelled(says("Undid changes"))
 	// PageMovedAway, PageMovedHere: the two parts of a page's move to
 	// another space whose store isn't the one it left (a landing across
