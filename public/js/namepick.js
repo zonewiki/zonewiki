@@ -112,11 +112,12 @@ function setup(field) {
 
   // Offers the name typed whole (chosen already too: it adds nobody), then
   // those not chosen that start with what is typed, then those that hold it;
-  // all of them for nothing typed. What no name holds is said at once.
+  // all of them for nothing typed. What no name holds is said at once. For
+  // one of data-pick-not's typed whole nothing: no longer one in its place.
   function offer() {
     const typed = typedName(), rank = n => n === typed ? 0 : n.startsWith(typed) ? 1 : 2;
     if (typed && !all.some(n => n.includes(typed))) mark(true);
-    const shown = document.activeElement !== input ? []
+    const shown = document.activeElement !== input || not.includes(typed) ? []
       : all.filter(n => n === typed || n.includes(typed) && !chosen.includes(n)).sort((a, b) => rank(a) - rank(b)).slice(0, 8);
     list.show(shown.map(name => ({ value: name, label: htmlNodes(shownName(name)) })), typed, () => under(box));
   }

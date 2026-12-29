@@ -283,7 +283,7 @@ The completion (`linkAutocomplete` in `js/completion.js`) is also used by the ta
 | `:` and two letters | emoji (see Emoji, below) |
 | `@` (signed in by name) | who can be named there (see Mentions in the editor, below) |
 
-Arrow keys navigate, Enter or Tab inserts `[[slug]]` (it prevents the key's default, so the editor's own Enter/Tab handling skips it), Escape closes the list and nothing else (not the task dialog around it).
+Arrow keys navigate, Enter or Tab inserts `[[slug]]` (it prevents the key's default, so the editor's own Enter/Tab handling skips it), Escape closes the list and nothing else (not the task dialog around it); Shift+Tab is never the list's: it does what it does without one (in the page's markdown it types spaces, in a field it goes back).
 A key an input method composes with is its own, never the list's.
 Each change of what is typed selects the first match again; what the arrows chose stays only while the text is the same (the list drawn again as an answer comes).
 Every list of suggestions is this one (`completionListbox` in `js/completion.js`), the visual editor's, its link dialog's, the tags' and people's of the task app and the name fields' too: a listbox, the field naming the option selected (`aria-activedescendant`), so a screen reader says it.

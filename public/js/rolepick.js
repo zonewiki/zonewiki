@@ -236,7 +236,7 @@ function complete(input, names, take) {
       // A name typed out in full offers nothing more: Enter takes it, and
       // no list covers the button beside the box.
       suggest: w => {
-        const found = TasksCore.rankTags(w.partial, Object.fromEntries(offered.map(n => [n, 1])), 8);
+        const found = TasksCore.rankTags(w.partial, Object.fromEntries(offered.map(n => [n, 1])));
         return found.length === 1 && found[0] === w.partial ? [] : found;
       },
       accept: name => take(prefix + name),

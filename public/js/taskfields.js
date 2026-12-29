@@ -43,13 +43,7 @@ function editTags() {
 }
 const editTagAc = editTagsInput && attachTagAc(editTagsInput, {
   word: () => tagWordOf(editTagsInput),
-  suggest: w => {
-    // Not one there already, but typed whole it comes first, and adds nothing.
-    const committed = editChips.words().map(t => t.toLowerCase()).filter(t => t !== w.partial.toLowerCase());
-    const counts = tagCounts(st.tasks);
-    for (const tag of Object.keys(counts)) if (committed.includes(tag.toLowerCase())) delete counts[tag];
-    return rankTags(w.partial, counts);
-  },
+  suggest: w => rankTags(w.partial, tagCounts(st.tasks), { used: editChips.words().map(t => t.toLowerCase()) }),
   accept: tag => {
     editChips.add(tag);
     editTagsInput.value = '';
@@ -78,6 +72,16 @@ function userNamed(typed) {
 // list's members, else whoever can be given tasks. In the Inbox or a private
 // list anyone: naming them asks for a shared list, of whatever space.
 const assignableHere = () => app.editPrivate() ? people.users || new Set() : app.assignableIn(app.listSelect?.value || '');
+// The names to offer for what is typed, yourself first. Nothing for `me` and
+// `none`: they are words the field takes, not the start of mel's name.
+function rankAssignable(partial, used) {
+  if (/^(me|none)$/i.test(partial)) return [];
+  const counts = {};
+  for (const name of assignableHere()) counts[name] = 1;
+  for (const t of st.tasks) if (t.assignee in counts) counts[t.assignee]++;
+  if (people.me in counts) counts[people.me] += st.tasks.length + 1;
+  return rankTags(partial, counts, { used });
+}
 const assigneeChip = assigneeInput && app.chipField(assigneeInput, {
   onChange: () => { app.byHand('assignee'); drawYours(); app.syncTarget(); },   // the chip taken off
   label: n => '@' + n,
@@ -157,14 +161,7 @@ const assigneeAc = assigneeInput && attachTagAc(assigneeInput, {
   // Something typed, if only "@" (which lists everyone): a click into the
   // empty field offers nothing, so Tab moves on without assigning anyone.
   word: () => assigneeInput.value.trim() ? { partial: cleanName(assigneeInput.value) } : null,
-  suggest: w => {
-    const counts = {};
-    for (const name of assignableHere()) counts[name] = 1;
-    for (const t of st.tasks) if (t.assignee in counts) counts[t.assignee]++;
-    if (people.me in counts) counts[people.me] += st.tasks.length + 1;   // yourself first
-    delete counts[assigneeChip.words()[0]];
-    return rankTags(w.partial, counts);
-  },
+  suggest: w => rankAssignable(w.partial, assigneeChip.words()),
   accept: name => { setAssignee(name); assigneeInput.focus(); },
 });
 if (assigneeInput) {
@@ -315,5 +312,5 @@ function setReads(reads) {
 const focusFields = () => (app.batch() ? editTagsInput : app.titleInput).focus();
 const hideSuggestions = () => { editTagAc?.hide(); assigneeAc?.hide(); };
 
-return { fillFields, fillTyped, takeFields, readFields, checkAssignee, setReads, focusFields, hideSuggestions, assigneeNow, namedNow, assignableHere, setAssignee, titleAssigns, syncAssigneeField };
+return { fillFields, fillTyped, takeFields, readFields, checkAssignee, setReads, focusFields, hideSuggestions, assigneeNow, namedNow, assignableHere, rankAssignable, setAssignee, titleAssigns, syncAssigneeField };
 }

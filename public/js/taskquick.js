@@ -20,7 +20,7 @@ const assigneeInput = document.getElementById('task-edit-assignee' + app.sfx);
 // list is chosen in the List field.
 if (app.titleInput) attachTagAc(app.titleInput, {
   word: () => document.getElementById('task-edit-id' + app.sfx).value ? null : hashWordAtCaret(app.titleInput),
-  suggest: w => rankTags(w.partial, tagCounts(st.tasks), w.partial ? 8 : 12),
+  suggest: w => rankTags(w.partial, tagCounts(st.tasks), { limit: w.partial ? 8 : 12 }),
   accept: (tag, w) => { insertHashTag(app.titleInput, tag, w); titleChanged(); },
 });
 // And the @name shorthand, from the users who can be assigned.
@@ -28,13 +28,7 @@ if (app.titleInput && assigneeInput) attachTagAc(app.titleInput, {
   prefix: '@',
   word: () => document.getElementById('task-edit-id' + app.sfx).value || !app.titleAssigns() || !people.users
     ? null : hashWordAtCaret(app.titleInput, '@'),
-  suggest: w => {
-    const counts = {};
-    for (const name of app.assignableHere()) counts[name] = 1;
-    for (const t of st.tasks) if (t.assignee in counts) counts[t.assignee]++;
-    if (people.me in counts) counts[people.me] += st.tasks.length + 1;
-    return rankTags(w.partial, counts);
-  },
+  suggest: w => app.rankAssignable(w.partial),
   // (A name taken from the suggestions is no input event: the fields and
   // the line under the title follow here.)
   accept: (name, w) => { insertHashTag(app.titleInput, name, w); titleChanged(); },

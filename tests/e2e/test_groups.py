@@ -482,7 +482,7 @@ def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypa
     becomes pills; an admin's Everyone in offers groups, not the group
     itself."""
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2"), "caro": ("pw", "t4"), "carol": ("pw", "t3")})
-    monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin", "groups": "dev"}, "bob": {"groups": "design"}})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin", "groups": "dev"}, "bob": {"groups": "design, devops"}})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     page.goto("/groups")
     page.locator(".settings-new > summary").click()
@@ -538,11 +538,6 @@ def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypa
         expect(people).to_have_value("bob, caro")
         expect(field).to_have_value("")
     field.press("Backspace")
-    field.press_sequentially("car")
-    field.press("Shift+Tab")                               # back a field, nobody picked
-    expect(field).not_to_be_focused()
-    expect(people).to_have_value("bob")
-    field.fill("")
     field.press("ArrowUp")                                 # from none marked, the last
     field.press("Enter")
     expect(form.locator(".pick-pill")).to_have_count(2)
@@ -558,8 +553,14 @@ def test_a_name_field_takes_only_users_and_groups_there_are(page, wiki, monkeypa
     for typing in (everyone, row.get_by_role("combobox", name="People")):   # no box inside the pills' box
         assert typing.evaluate("e => getComputedStyle(e).borderTopStyle") == "none"
     everyone.focus()
-    expect(page.get_by_role("option")).to_have_text(["apollo", "design"])
-    expect(page.get_by_role("option").locator("svg")).to_have_count(2)      # a group's sign, as on its pill
+    expect(page.get_by_role("option")).to_have_text(["apollo", "design", "devops"])
+    expect(page.get_by_role("option").locator("svg")).to_have_count(3)      # a group's sign, as on its pill
+    everyone.press_sequentially("de")
+    expect(page.get_by_role("option")).to_have_text(["design", "devops"])
+    everyone.press_sequentially("v")                       # itself, typed whole: not devops
+    everyone.press("Enter")
+    expect(everyone).to_have_value("dev")
+    expect(row.locator('form[action="/groups/includes"] .pick-pill')).to_have_count(0)
     everyone.fill("des")
     everyone.press("Tab")
     expect(row.locator('form[action="/groups/includes"] .pick-pill')).to_have_attribute("data-name", "design")

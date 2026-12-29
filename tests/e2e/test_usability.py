@@ -515,6 +515,18 @@ def test_filter_tab_completes_to_best_match(page, wiki):
     expect(filter_chips(page)).to_have_text(["#work"])
     expect(field).to_have_value("")
     expect(field).to_be_focused()
+    # The chip's own word again: #workshop while it is typed, whole nothing,
+    # so Enter doesn't take #workshop and Esc closes the field.
+    field.press_sequentially("#wor")
+    expect(items).to_have_text(["#workshop"])
+    field.press_sequentially("k")
+    expect(items).to_have_count(0)
+    field.press("Enter")
+    expect(filter_chips(page)).to_have_text(["#work"])
+    field.fill("")
+    field.press_sequentially("#work")
+    field.press("Escape")
+    expect(field).to_be_hidden()
 
 
 def test_exact_match_comes_first(page, wiki):
@@ -630,6 +642,14 @@ def test_bulk_remove_suggests_only_tags_of_selected_tasks(page, wiki):
     expect(card.locator(".task-tag")).to_have_count(0)
     t = next(t for t in page.request.get("/api/tasks").json() if t["title"] == "D")
     assert t["tags"] == []
+    # One turned off already, typed whole again, stays the one: not #workshop.
+    page.locator(".task-item").filter(has=page.get_by_text("C", exact=True)).locator(".task-title").click()
+    page.keyboard.press("Shift+T")
+    for _ in range(2):
+        inp.press_sequentially("work")
+        inp.press("Tab")
+        expect(inp).to_have_value("")
+        expect(page.locator(".bulk-tag-row[aria-checked=false]")).to_have_text(["#work"])
 
 
 def test_tag_with_space_is_findable_in_filter(page, wiki):

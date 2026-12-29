@@ -769,12 +769,14 @@ function tagsChange(before, after) {
 // Tag suggestions, best first — every tag field completes to the first one
 // on Tab/Enter. Exact match, then prefix, substring and in-order letters
 // (tagMatchScore); within a level the most-used tag wins, then A–Z. An empty
-// partial lists the most-used tags.
-function rankTags(partial, counts, limit = 8) {
+// partial lists the most-used tags. used (lower case): what is chosen
+// already is left out, but typed whole it comes first, so that no longer
+// one is taken in its place.
+function rankTags(partial, counts, { used = [], limit = 8 } = {}) {
   const q = (partial || '').toLowerCase();
   return Object.keys(counts)
     .map(tag => ({ tag, score: !q ? 0 : tag.toLowerCase() === q ? 3 : tagMatchScore(q, tag) }))
-    .filter(x => x.score >= 0)
+    .filter(x => x.score === 3 || x.score >= 0 && !used.includes(x.tag.toLowerCase()))
     .sort((a, b) => b.score - a.score || counts[b.tag] - counts[a.tag] || a.tag.localeCompare(b.tag))
     .slice(0, limit)
     .map(x => x.tag);

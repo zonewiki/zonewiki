@@ -106,6 +106,12 @@ function chipsOnSeparators(input, chips) {
 
 // ── Tag autocomplete ───────────────────────────────────────────────────────
 
+// What the filter offers for the word typed. One used already narrows
+// nothing: typed whole, no list opens, so Enter takes no longer one and Esc
+// closes the field.
+const rankUnused = (w, counts, used) => used.includes(w.partial.toLowerCase()) ? []
+  : rankTags(w.partial, counts, { used, limit: w.partial ? 8 : 12 });
+
 // Filter field: tags of the tasks the *other* tag words leave visible in
 // this tab, minus those already used. Free text is ignored: it is usually
 // still being typed ("some text #ta…") and would otherwise hide every tag.
@@ -117,9 +123,7 @@ if (app.filterSearch) attachTagAc(app.filterSearch, {
     const otherTags = rest.split(/\s+/).filter(word => /^-?[#@]/.test(word)).join(' ');
     const restFilter = parseFilter(rest);
     const used = [...restFilter.tagGroups.flat(), ...restFilter.excludeTags];
-    const counts = tagCounts(app.filterTasks(otherTags));
-    for (const tag of Object.keys(counts)) if (used.includes(tag.toLowerCase())) delete counts[tag];
-    return rankTags(w.partial, counts, w.partial ? 8 : 12);
+    return rankUnused(w, tagCounts(app.filterTasks(otherTags)), used);
   },
   accept: acceptFilterWord,
 });
@@ -157,8 +161,7 @@ if (app.filterSearch) attachTagAc(app.filterSearch, {
     // me and none first while nothing is typed: more than any name's count.
     const counts = { me: tasks.length + 2, none: tasks.length + 1 };
     for (const t of tasks) if (t.assignee) counts[t.assignee] = (counts[t.assignee] || 0) + 1;
-    for (const name of Object.keys(counts)) if (used.includes(name)) delete counts[name];
-    return rankTags(w.partial, counts, w.partial ? 8 : 12);
+    return rankUnused(w, counts, used);
   },
   accept: acceptFilterWord,
 });

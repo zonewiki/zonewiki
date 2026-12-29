@@ -397,8 +397,8 @@ class TestQuickAdd:
 class TestTagRanking:
     COUNTS = {"work": 5, "workout": 1, "wood": 9, "at-work": 2, "web": 3}
 
-    def rank(self, partial, counts=None, limit=8):
-        return run_core(f"TasksCore.rankTags({json.dumps(partial)}, {json.dumps(counts or self.COUNTS)}, {limit})")
+    def rank(self, partial, counts=None, limit=8, used=()):
+        return run_core(f"TasksCore.rankTags({json.dumps(partial)}, {json.dumps(counts or self.COUNTS)}, {{ used: {json.dumps(used)}, limit: {limit} }})")
 
     def test_prefix_before_substring_most_used_first(self):
         assert self.rank("wo") == ["wood", "work", "workout", "at-work"]
@@ -411,6 +411,10 @@ class TestTagRanking:
 
     def test_empty_partial_lists_most_used(self):
         assert self.rank("", limit=3) == ["wood", "work", "web"]
+
+    def test_a_used_one_is_left_out_unless_typed_whole(self):
+        for partial, offered in (("wor", ["workshop"]), ("WORK", ["Work", "workshop"]), ("", ["workshop"])):
+            assert self.rank(partial, {"Work": 5, "workshop": 1}, used=["work"]) == offered, partial
 
     def test_no_match(self):
         assert self.rank("xyz") == []

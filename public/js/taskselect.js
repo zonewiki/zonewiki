@@ -92,15 +92,12 @@ function openBulkTagModal(ids, removing = false) {
     word: () => tagWordOf(input),
     suggest: w => {
       if (removing) {
-        return rankTags(w.partial, Object.fromEntries(
-          rows.filter(r => states[r.tag] !== 'none').map(r => [r.tag, r.count])));
+        return rankTags(w.partial, Object.fromEntries(rows.map(r => [r.tag, r.count])),
+          { used: rows.filter(r => states[r.tag] === 'none').map(r => r.tag.toLowerCase()) });
       }
       // Adding: any tag in use, but not one every selected task has already.
-      const have = new Set([...chips.words(), ...rows.filter(r => states[r.tag] === 'all').map(r => r.tag)]
-        .map(t => t.toLowerCase()).filter(t => t !== w.partial.toLowerCase()));
-      const counts = tagCounts(st.tasks);
-      for (const tag of Object.keys(counts)) if (have.has(tag.toLowerCase())) delete counts[tag];
-      return rankTags(w.partial, counts);
+      const have = [...chips.words(), ...rows.filter(r => states[r.tag] === 'all').map(r => r.tag)];
+      return rankTags(w.partial, tagCounts(st.tasks), { used: have.map(t => t.toLowerCase()) });
     },
     accept: tag => {
       if (removing) removeTag(tag); else chips.add(tag);

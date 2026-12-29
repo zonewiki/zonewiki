@@ -1030,6 +1030,7 @@ The list hangs under the whole box.
 #### Tag completion
 
 Tag completion (`attachTagAc`: filter, Tags field, title `#tag` shorthand, bulk tag dialog `t`/`T`) ranks by `TasksCore.rankTags` (exact, prefix, substring, in-order letters; then usage count, then A–Z).
+A tag there already is offered only when typed whole: it comes first and adds nothing, so no longer one is taken in its place (with `T`, one turned off already stays off); in the filter such a word offers nothing, so Esc closes the field.
 The best match is pre-highlighted so Tab/Enter completes it, ↑/↓ pick another; Esc closes only the list, and Shift+Tab goes back a field without completing.
 In the Tags field and the bulk tag dialog a tag may be typed with or without its `#` (`tagWordOf`): `#wo` and `wo` suggest the same tags, a lone `#` lists the most used, and the chip is the tag without it.
 Keys are handled in the capture phase.
@@ -1449,7 +1450,7 @@ each a three-state box (`role="checkbox"`, `aria-checked`): on every task ✓,
 on some – ("2 of 3", left as it is),
 on none (struck through, the tag goes).
 A click or tap cycles all → none → some, back to some only where the tag started so.
-The field below adds tags as chips (`chipField`; completion from every tag in use, minus those every selected task has; a comma makes a chip).
+The field below adds tags as chips (`chipField`; completion from every tag in use, one every selected task has only when typed whole; a comma makes a chip).
 Opened with T, the field has no chips: it completes to the selection's own tags and turns the completed one off.
 Enter or Apply sends only the changed rows plus the typed tags (`TasksCore.bulkTagChange`) in one `batch-tag` request, a half-typed tag included; nothing changed sends nothing.
 The dialog closes once the server took them: refused, or without an answer, it stays with what was typed, the reason in a notice.

@@ -77,7 +77,8 @@ def test_the_card_names_who_has_it(alice):
 
 
 @pytest.mark.task_dialog
-def test_the_modal_assigns_with_completion(alice):
+def test_the_modal_assigns_with_completion(alice, monkeypatch):
+    monkeypatch.setattr(settings, "USERS", {**settings.USERS, "bobby": ("pw", ""), "mel": ("pw", "")})
     new(alice, "Call Sam")
     alice.goto("/tasks?view=open&group=none")
     modal = open_edit(alice, "Call Sam")
@@ -89,9 +90,9 @@ def test_the_modal_assigns_with_completion(alice):
     field.click()
     expect(modal.locator(".wikilink-ac-item")).to_have_count(0)     # nothing offered until something is typed
     field.type("@")
-    expect(modal.locator(".wikilink-ac-item")).to_have_text(["@alice", "@bob"])   # yourself first; no viewer, no one disabled
+    expect(modal.locator(".wikilink-ac-item")).to_have_text(["@alice", "@bob", "@bobby", "@mel"])   # yourself first; no viewer, no one disabled
     field.type("b")
-    expect(modal.locator(".wikilink-ac-item")).to_have_text(["@bob"])
+    expect(modal.locator(".wikilink-ac-item")).to_have_text(["@bob", "@bobby"])
     alice.keyboard.press("Tab")
     expect(modal.locator(".task-field-assignee .tag-chip-label")).to_have_text(["@bob"])
     expect(field).to_have_value("")
@@ -99,10 +100,19 @@ def test_the_modal_assigns_with_completion(alice):
     modal.get_by_role("button", name="Save").click()
     wait_for_assignee(alice, "Call Sam", "bob")
     expect(card(alice, "Call Sam").locator(".task-assignee")).to_have_text("@bob")
-    # Another name replaces it; the × takes it off.
+    # Another name replaces it, me too (not mel); the one there already, typed
+    # whole, stays (not bobby); the × takes it off.
     modal = open_edit(alice, "Call Sam")
     expect(modal.locator(".task-field-assignee .tag-chip-label")).to_have_text(["@bob"])
-    modal.locator("#task-edit-assignee").fill("me")
+    field = modal.locator("#task-edit-assignee")
+    field.type("b")
+    expect(modal.locator(".wikilink-ac-item")).to_have_text(["@bobby"])
+    field.type("ob")
+    expect(modal.locator(".wikilink-ac-item.selected")).to_have_text("@bob")
+    alice.keyboard.press("Enter")
+    expect(field).to_have_value("")
+    expect(modal.locator(".task-field-assignee .tag-chip-label")).to_have_text(["@bob"])
+    field.fill("me")
     alice.keyboard.press("Enter")
     expect(modal.locator(".task-field-assignee .tag-chip-label")).to_have_text(["@alice"])
     modal.locator(".task-field-assignee .tag-chip-x").click()
@@ -135,17 +145,24 @@ def test_a_name_that_is_no_user_keeps_the_modal_open(alice):
     wait_for_assignee(alice, "Call Sam", "bob")
 
 
-def test_a_new_task_s_title_assigns(alice):
+def test_a_new_task_s_title_assigns(alice, monkeypatch):
     """@name in a new task's title: the task is for that user, and the
     Assignee field shows it. A new task starts in the Inbox, which is alice's
     alone, so the dialog asks for a shared list and offers them; in a list of
     her own the task is hers, the field says so, and @name is text."""
+    monkeypatch.setattr(settings, "USERS", {**settings.USERS, "mel": ("pw", "")})
     make_list(alice, "own", private=True)
     alice.goto("/tasks?view=open&group=none")
     alice.locator("#task-add-btn").click()
     modal = alice.locator("#task-edit-modal")
     title, lists = modal.locator("#task-edit-title"), modal.locator("#task-edit-list")
     expect(lists).to_have_value("")
+    title.type("Call Sam @m")
+    expect(modal.locator(".wikilink-ac-item")).to_have_text(["@mel"])
+    title.type("e")                                # yourself, not mel
+    alice.keyboard.press("Tab")
+    expect(title).to_have_value("Call Sam @me")
+    title.fill("")
     title.type("Call Sam @b")
     expect(modal.locator(".wikilink-ac-item")).to_have_text(["@bob"])
     alice.keyboard.press("Tab")
