@@ -122,7 +122,7 @@ def test_a_write_that_fails_says_so_and_can_be_made_again(alice, wiki, write, fa
     again = pressed(alice, write, held)
     for route in again:
         route.continue_()
-    assert all(route.request.response().ok for route in again)
+    assert all(route.request.response().status < 400 for route in again)   # a form's route answers with a redirect
 
 
 @runs(["refused late", "taken late"], [w for w in WRITES if w.other])
@@ -145,7 +145,7 @@ def test_a_late_answer_leaves_the_next_dialog_alone(alice, wiki, write, fault): 
     else:
         for route in sent:
             route.continue_()
-        assert all(route.request.response().ok for route in sent)
+        assert all(route.request.response().status < 400 for route in sent)
         if write.taken:
             expect(alice.get_by_text(write.taken)).to_be_visible(timeout=patience(write, fault))
     settle(alice)

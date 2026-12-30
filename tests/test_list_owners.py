@@ -57,10 +57,10 @@ def test_a_member_changes_its_tasks_and_leaves_the_list(client, wiki):
     made = client.post("/api/tasks", json={"title": "Rotate the keys", "list": "ops"}, headers=HOST)
     assert made.status_code == 201
     assert client.put(f"/api/tasks/{made.get_json()['id']}", json={"title": "Rotate keys"}, headers=HOST).status_code == 200
-    # The list itself is not: no Rename… or Delete… in its menu, and the routes refuse.
+    # The list itself is not: no Rename… or Delete… in its settings, and the routes refuse.
     html = page(client, "ops")
-    assert 'id="list-rename-btn"' not in html and 'id="list-delete-btn"' not in html and 'id="list-pin-btn"' in html
-    assert "data-settings-list=" not in html                     # no List settings… for the list
+    assert 'id="list-rename-btn"' not in html and 'id="list-delete-btn"' not in html and 'id="list-follow"' in html
+    assert "data-settings-list=" not in html and 'id="task-settings-view"' not in html     # only his own choices
     before = (wiki / layout.lists_file()).read_text()
     resp = client.post("/tasks/rename-list", data={"list": "ops", "new_name": "daves"}, headers=HOST)
     assert resp.status_code == 403 and "bob's list" in resp.get_data(as_text=True)

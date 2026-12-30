@@ -30,7 +30,7 @@ func TestTeam15bDiscussIsATeams(t *testing.T) {
 	}
 }
 
-// A shared list's page: Follow list, the Assignee field and the count of
+// A shared list's page: Follow this list, the Assignee field and the count of
 // what no one has are a team's; alice alone has none of them, beside bob
 // all three.
 func TestTeam15bListPageDoors(t *testing.T) {
@@ -40,7 +40,7 @@ func TestTeam15bListPageDoors(t *testing.T) {
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		wikitest.NewTask(ph, t, wk, "alice", "Sweep", false)
 	})
-	doors := []string{`id="list-follow-btn"`, `id="task-edit-assignee"`, `class="tasks-unassigned"`}
+	doors := []string{`id="list-follow"`, `id="task-edit-assignee"`, `class="tasks-unassigned"`}
 	alone := team15aGet(t, wk, "alice", "/tasks?list=team").Body.String()
 	for _, d := range doors {
 		if strings.Contains(alone, d) {

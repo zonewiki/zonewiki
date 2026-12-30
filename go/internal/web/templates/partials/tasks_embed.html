@@ -33,7 +33,7 @@
       {{- /* Opens the filter field on a line of its own, below (js/tasktabs.js showFilter): without it the header is one line. */}}
       <button type="button" class="btn tasks-filter-btn" aria-label="Filter" aria-expanded="false" aria-controls="task-filter{{.Sfx}}" title="Filter (/)">{{template "icon_filter"}}</button>
       <select class="tasks-sort" id="task-sort{{.Sfx}}" aria-label="Order" title="Order (o): {{if .Mine}}My order (yours alone: ranking here moves nothing in a list){{else}}Manual{{end}}, Due date or Created" hidden><option value="manual">{{if .Mine}}My order{{else}}Manual{{end}}</option><option value="due">Due date</option><option value="created">Created</option></select>
-      {{- /* The list's ⋯ menu (js/tasksettings.js): List settings… (the dialog where this app's params can be changed), the tabs' Add a tab… and Save as tab… (js/taskeditabs.js), and its tasks as a file, Export (whoever sees them) and Import… (who may write them). */}}
+      {{- /* The list's ⋯ menu (js/tasksettings.js): List settings… (the dialog where this app's params can be changed), Use everyone’s tabs (js/taskeditabs.js), and its tasks as a file, Export (whoever sees them) and Import… (who may write them). */}}
       {{if .Menu}}<button type="button" class="btn tasks-more-btn" id="task-more-btn{{.Sfx}}" aria-haspopup="menu" aria-label="More" title="More: list settings, export, import">{{template "sign_dots"}}</button>{{end}}
       <button class="btn btn-primary" id="task-add-btn{{.Sfx}}" aria-label="New task" title="New task (n)">{{template "sign_plus"}}<span class="task-add-label">New task</span></button>
     </div>
@@ -263,7 +263,8 @@
     <button type="button" class="btn" id="task-share-cancel{{.Sfx}}">Cancel</button>
   </div>
 </dialog>
-{{if .Settings}}
+{{- /* (On a list's own page the page has it, with the list's name and more: tasks_page.html.) */}}
+{{if and .Settings (not .OnListPage)}}
 {{template "task_settings_dialog" (dict "Sfx" .Sfx "CanAssign" .CanAssign)}}
 {{- end}}
 {{if .Tabs.Whose}}
@@ -338,13 +339,77 @@
     shows it (js/tasksettings.js: a list's own settings go to its registry,
     how a page looks at it into the page's [[tasks: …]]), and the editor's
     Task list button (Editor: with which list it shows; js/tasklist.js
-    writes the line into the text). */}}
+    writes the line into the text). List: the page of a list (tasksPageView),
+    whose dialog has the list's name and who sees it too, and what of it is
+    the user's own. */}}
 {{define "task_settings_dialog" -}}
 <dialog id="task-settings-modal{{.Sfx}}" class="task-edit-modal task-settings-modal">
   <form id="task-settings-form{{.Sfx}}" class="task-edit-form">
     <div class="task-settings-head">
       <div class="modal-label" id="task-settings-title{{.Sfx}}">List settings</div>
     </div>
+    {{- if not .List}}
+    {{- template "task_settings_fields" .}}
+    {{- else}}
+    {{- if .List.Manage}}
+    <section class="task-settings-part" aria-labelledby="list-settings-list">
+      <h3 id="list-settings-list">The list</h3>
+      <p class="field-hint task-settings-where" id="task-settings-where{{.Sfx}}"></p>
+      {{- template "list_settings_rows" .List}}
+      {{- template "task_settings_fields" .}}
+    </section>
+    {{- end}}
+    {{- if .List.OwnSettings}}
+    <section class="task-settings-part" aria-labelledby="list-settings-own">
+      <h3 id="list-settings-own">Only for you</h3>
+      {{- template "list_settings_own" .List}}
+    </section>
+    {{- end}}
+    {{- end}}
+    <p class="task-settings-error" id="task-settings-error{{.Sfx}}" role="alert" hidden></p>
+    {{- if not .List}}
+    <p class="field-hint task-settings-where" id="task-settings-where{{.Sfx}}"></p>
+    {{- end}}
+    <div class="task-edit-actions">
+      {{- if and .List .List.Manage}}
+      <button type="button" class="btn btn-danger task-settings-delete" data-dialog="list-delete-dialog" id="list-delete-btn">Delete…</button>
+      {{- end}}
+      <button type="submit" class="btn btn-primary" id="task-settings-save{{.Sfx}}">Save</button>
+      <button type="button" class="btn" id="task-settings-cancel{{.Sfx}}">Cancel</button>
+    </div>
+  </form>
+</dialog>
+{{- end}}
+
+{{- /* The list's name and who sees it, each with the button that opens its
+    dialog on top (tasks_page.html; js/pagemenu.js). A wiki without users has
+    no one to say it of. */}}
+{{define "list_settings_rows"}}
+    <div class="task-settings-line"><span class="task-settings-what">Name</span> <span class="task-settings-now">{{.List.Name}}</span>
+      <button type="button" class="btn" data-dialog="list-rename-dialog" id="list-rename-btn">Rename…</button></div>
+    {{- if .Users}}
+    <div class="task-settings-line"><span class="task-settings-what">Who sees it</span> <span class="task-settings-now" id="list-settings-who">{{if .List.Private}}Only you{{else if .List.Group}}{{index .Shell.SpaceLabels .List.Group}}{{else}}{{.Shell.MainLabel}}{{end}}</span>
+      {{- if .List.Private}}
+      <button type="button" class="btn" data-dialog="list-share-dialog" id="list-share-btn">Make shared…</button>
+      {{- else if or .Groups .List.Group}}
+      <button type="button" class="btn" data-dialog="list-for-dialog" id="list-for-btn">Change…</button>
+      {{- end}}</div>
+    {{- end}}
+{{- end}}
+
+{{- /* The user's own choices about a shared list: each box is kept by the
+    route it names (data-own, its name the field; js/tasksettings.js). */}}
+{{define "list_settings_own"}}
+    {{- if .Follow}}
+    <label class="task-settings-check"><input type="checkbox" id="list-follow" name="follow" data-own="/tasks/follow-list"{{if gt .Follow 0}} checked{{end}}><span><span class="task-settings-label">Follow this list</span><span class="field-hint">You get the news of every task in it.</span></span></label>
+    {{- end}}
+    {{- if .MineUnassigned}}
+    <label class="task-settings-check"><input type="checkbox" id="list-unassigned" name="show" data-own="/tasks/mine-unassigned"{{if gt .MineUnassigned 0}} checked{{end}}><span class="task-settings-label">Show its unassigned tasks in My tasks</span></label>
+    {{- end}}
+{{- end}}
+
+{{- /* The settings themselves, in every such dialog. */}}
+{{define "task_settings_fields"}}
     {{- if .Editor}}
     <div class="task-field">
       <label for="task-settings-list{{.Sfx}}">List</label>
@@ -398,14 +463,6 @@
       <button type="button" class="task-add-field task-settings-list" data-more="home" title="Its tasks don't show in My tasks nor count on the Tasks link: a catalogue, a someday list">Leave out of My tasks</button>
       {{- end}}
     </div>
-    <p class="task-settings-error" id="task-settings-error{{.Sfx}}" role="alert" hidden></p>
-    <p class="field-hint task-settings-where" id="task-settings-where{{.Sfx}}"></p>
-    <div class="task-edit-actions">
-      <button type="submit" class="btn btn-primary" id="task-settings-save{{.Sfx}}">Save</button>
-      <button type="button" class="btn" id="task-settings-cancel{{.Sfx}}">Cancel</button>
-    </div>
-  </form>
-</dialog>
 {{- end}}
 
 {{- /* In the place of an embed whose list=<ref> no list has (tasksembed.go

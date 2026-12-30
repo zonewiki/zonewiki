@@ -1478,11 +1478,10 @@ def test_a_list_called_private_is_an_ordinary_list(bob, wiki):
     stayed pinned while nothing else was. It is a list like any other now:
     it pins and unpins, and a new task doesn't go into it."""
     assert bob.post("/tasks/new-list", data={"name": "private", "private": "1"}, headers=HOST).status_code == 302
-    assert "list-unpin-btn" in bob.get("/tasks?list=private/private", headers=HOST).get_data(as_text=True)
+    pills = lambda: bob.get("/tasks?list=private/private", headers=HOST).get_data(as_text=True).split('<nav class="tasks-places"', 1)[1].split('class="lists-more"', 1)[0]  # noqa: E731
+    assert 'data-place="list:private/private"' in pills()
     assert bob.post("/tasks/pin-list", data={"list": "private/private", "pin": "0"}, headers=HOST).status_code == 302
-    page = bob.get("/tasks?list=private/private", headers=HOST).get_data(as_text=True)
-    assert "list-unpin-btn" not in page and "list-pin-btn" in page
-    assert 'data-place="list:private/private"' not in page.split('<nav class="tasks-places"', 1)[1].split('class="lists-more"', 1)[0]
+    assert 'data-place="list:private/private"' not in pills()
     made = bob.post("/api/tasks", json={"title": "Call the bank"}, headers=HOST).get_json()
     assert made["private"] is True and "list" not in made
     # Unpinned, its tasks are in his My tasks all the same: a pin is a pill.

@@ -7,6 +7,7 @@ theirs to do. Kept in the task (followers); only oneself; only who sees it.
 The rule's cases are in go/testdata/news_cases.json."""
 
 import json
+import re
 import time
 
 from tests import layout
@@ -264,6 +265,37 @@ def test_a_changed_date_or_description_is_news_and_several_saves_are_one(alice, 
     assert count(alice) == 1
 
 
+# The box of a list's settings, not ticked.
+FOLLOW = '<input type="checkbox" id="list-follow" name="follow" data-own="/tasks/follow-list">'
+
+
+def list_settings(client, ref):
+    """What the settings of the list ref hold for who is signed in: the ids of
+    its buttons and boxes and its headings, None without the dialog."""
+    page = client.get(f"/tasks?list={ref}", headers=HOST).get_data(as_text=True)
+    if '<dialog id="task-settings-modal"' not in page:
+        return None
+    dialog = page.split('<dialog id="task-settings-modal"', 1)[1].split("</dialog>", 1)[0]
+    return re.findall(r"<h3[^>]*>([^<]*)", dialog), re.findall(r'id="(list-(?:rename|for|share|delete)-btn|list-follow|list-unassigned|task-settings-(?:view|where))"', dialog)
+
+
+def test_a_lists_settings_hold_what_each_may_set(alice):
+    """Who manages a shared list has its settings and their own choices, a
+    member who doesn't only those, a viewer no settings; a private list has
+    its user's, with nothing of its own beside it."""
+    own = ["list-follow", "list-unassigned"]
+    parts, ids = list_settings(alice, "team")
+    assert parts == ["The list", "Only for you"]
+    assert ids == ["task-settings-where", "list-rename-btn", "task-settings-view", *own, "list-delete-btn"]
+    assert alice.post("/tasks/new-list", data={"name": "errands", "private": "1", "pin": "0"}, headers=HOST).status_code == 302
+    assert list_settings(alice, "private/errands") == (
+        ["The list"], ["task-settings-where", "list-rename-btn", "list-share-btn", "task-settings-view", "list-delete-btn"])
+    login(alice, "dan")
+    assert list_settings(alice, "team") == (["Only for you"], own)
+    login(alice, "carol")                                                            # a viewer
+    assert list_settings(alice, "team") is None
+
+
 def follow_list(client, ref, on=True):
     return client.post("/tasks/follow-list", data={"list": ref, "follow": "1" if on else "0"}, headers=HOST)
 
@@ -285,10 +317,10 @@ def test_who_follows_a_list_is_told_of_every_task_in_it(alice, wiki_dir, smtp):
     comment(alice, before, "Said before dan followed")
     login(alice, "dan")
     head = alice.get("/tasks?list=team", headers=HOST).get_data(as_text=True)
-    assert 'id="list-follow-btn"' in head and 'id="list-unfollow-btn"' not in head
+    assert FOLLOW in head
     assert follow_list(alice, "team").status_code == 302
     assert "#team" in watch_file(wiki_dir, "dan")["lists"]
-    assert 'id="list-unfollow-btn"' in alice.get("/tasks?list=team", headers=HOST).get_data(as_text=True)
+    assert FOLLOW[:-1] + " checked>" in alice.get("/tasks?list=team", headers=HOST).get_data(as_text=True)
     assert count(alice) == 0                                                         # what was before is no news
     # bob adds a task, and comments on the old one: both are news to dan.
     login(alice, "bob")
@@ -329,11 +361,11 @@ def test_only_a_shared_list_by_who_may_change_tasks(alice, wiki_dir, smtp):
     assert alice.post("/tasks/new-list", data={"name": "errands", "private": "1", "pin": "0"}, headers=HOST).status_code == 302
     follow_list(alice, "errands")
     assert "lists" not in watch_file(wiki_dir, "alice")
-    assert 'id="list-follow-btn"' not in alice.get("/tasks?list=private/errands", headers=HOST).get_data(as_text=True)
+    assert 'id="list-follow"' not in alice.get("/tasks?list=private/errands", headers=HOST).get_data(as_text=True)
     login(alice, "carol")                                                            # a viewer
     follow_list(alice, "team")
     assert "lists" not in watch_file(wiki_dir, "carol")
-    assert 'id="list-follow-btn"' not in alice.get("/tasks?list=team", headers=HOST).get_data(as_text=True)
+    assert 'id="list-follow"' not in alice.get("/tasks?list=team", headers=HOST).get_data(as_text=True)
 
 
 def test_an_assistant_follows_a_list_for_its_user(alice, wiki_dir, smtp):

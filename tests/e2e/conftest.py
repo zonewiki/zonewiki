@@ -456,9 +456,18 @@ def more_menu(page):
         page.locator("#task-more-btn").click()
 
 
-def add_tab_menu(page):
-    """Add a tab… of the ⋯ menu: the menu of presets it opens."""
+def open_list_settings(page):
+    """List settings…, first in the ⋯ menu: its dialog, open."""
     more_menu(page)
+    page.get_by_role("menuitem", name="List settings…").click()
+    dialog = page.locator("#task-settings-modal")
+    dialog.wait_for()
+    return dialog
+
+
+def add_tab_menu(page):
+    """Add a tab… of the menu of the tab shown (its ▾): the menu of presets it opens."""
+    page.locator("#tasks-tabs .active").click()
     page.get_by_role("menuitem", name="Add a tab…").click()
     return page.locator(".task-menu")
 

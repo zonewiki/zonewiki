@@ -307,7 +307,7 @@ A change users see updates its manual page in the same commit, as it updates the
 | POST   | `/tasks/rename-list`  | Rename a list (fields `list`, `new_name`; its Rename… dialog): its tasks, the pins and the pages' embeds and links follow; see below |
 | POST   | `/tasks/delete-list`  | Delete a list (fields `list`, `to`, `close`, `confirm`; its Delete… dialog); see below |
 | POST   | `/tasks/share-list`   | Make a private list shared, its tasks with it (fields `list`, `for`: empty for everyone, `group:<g>` for a group of theirs, `confirm`: the yes to its question; its Make shared… dialog); a refusal or the question back to the dialog (`&share_for=…`) |
-| POST   | `/tasks/list-for`     | Move a shared list to everyone or to a group (fields `list`, `for`; its Who sees it… dialog, its owners'; A group's lists in `docs/spec/tasks.md`); see below |
+| POST   | `/tasks/list-for`     | Move a shared list to everyone or to a group (fields `list`, `for`; its Change… dialog, beside Who sees it, its owners'; A group's lists in `docs/spec/tasks.md`); see below |
 | POST   | `/tasks/pin-list`     | Pin a list for the user (last), put its pill first, or unpin it (fields `list`, `pin`: `1`, `first`, `0`); see below |
 | POST   | `/tasks/mine-unassigned` | Show a shared list's unassigned tasks in the user's My tasks, or no longer (fields `list`, `show`: `1`, `0`); see below |
 | POST   | `/tasks/follow-list`  | Follow a shared or group's list, or no longer (fields `list`, `follow`: `1`, `0`; Following a list in `docs/spec/tasks.md`); redirects to the list |

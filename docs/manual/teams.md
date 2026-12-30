@@ -194,7 +194,7 @@ To share something from a private space, move it into a space with others:
 
 - **Pages:** click the space in the breadcrumb of one of its pages, then **Move folder…** ([Moving a page into a folder](pages.md#moving-a-page-into-a-folder)).
   For a single page, use **Move to space…** in its ⋯ menu.
-- **A task list:** choose **Make shared…** in its ⋯ menu ([Lists](tasks.md#lists)).
+- **A task list:** choose **List settings…** in its ⋯ menu, then **Make shared…** ([Lists](tasks.md#lists)).
 
 Zonewiki says who will see it before anything moves.
 

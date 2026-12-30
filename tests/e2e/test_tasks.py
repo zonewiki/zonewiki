@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TABLET, TOUCH_PHONE, _new_page, add_tab_menu, box_of, card, filter_field, has_icon, list_page, make_list, more_menu, open_edit, open_tab, pick_date, rank, say_yes, settle, sign_in, still, today_tabs, wait_until
+from conftest import TABLET, TOUCH_PHONE, _new_page, add_tab_menu, box_of, card, edit_lines, filter_field, has_icon, line_tick, list_page, make_list, more_menu, open_edit, open_list_settings, open_tab, pick_date, rank, say_yes, settle, sign_in, still, today_tabs, wait_until
 from editor_driver import END, task_comment, task_notes
 from test_format_bar import hint_scrolls
 from test_layout import large_text_browser  # noqa: F401 (a fixture)
@@ -362,12 +362,12 @@ def test_the_first_filter_tab_offers_delete_and_open_none(page, wiki):
     tabs_edit_mine(page)
     page.locator("#tasks-tabs [data-tab='0']").focus()
     page.keyboard.press("Shift+F10")
-    expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move left", "Move right", "Delete"])
+    expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move left", "Move right", "Delete", "Add a tab…"])
     page.keyboard.press("Escape")
     page.goto("/tasks?list=mine&view=open")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
     page.locator("#tasks-tabs [data-view=open]").click()
-    expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move right"])
+    expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move right", "Add a tab…"])
 
 
 def test_the_last_filter_tab_is_deleted(page, wiki):
@@ -617,8 +617,7 @@ def test_a_lists_manager_edits_its_tabs_for_everyone(page, wiki):
     page.goto("/tasks?list=shop")
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own shared")
     filter_field(page).fill("#food")
-    more_menu(page)
-    page.get_by_role("menuitem", name="Save as tab…").click()
+    page.locator(".chip-input-save").click()
     page.locator("#task-tab-modal").get_by_label("Everyone").check()
     expect(page.locator("#task-tab-where")).to_contain_text("a tab of this list, for everyone")
     tabs_edit_save(page, name="Food")
@@ -626,7 +625,7 @@ def test_a_lists_manager_edits_its_tabs_for_everyone(page, wiki):
     expect(page.locator("#tasks-tabs [data-tab-own]")).to_have_count(0)
     assert [t["name"] for t in list_tabs_e_shared(page)] == ["Open", "Today", "Food"]
     menu = tabs_edit_menu(page, "Food")
-    expect(menu.locator("[role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move left", "Delete"])
+    expect(menu.locator("[role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move left", "Delete", "Add a tab…"])
     menu.get_by_role("menuitem", name="Rename…").click()
     tabs_edit_save(page, name="Groceries")
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Groceries"])
@@ -641,14 +640,13 @@ def save_and_edit_own_tabs(page, address, where):
     page.goto(address)
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own")
     filter_field(page).fill("#mine")
-    more_menu(page)
-    page.get_by_role("menuitem", name="Save as tab…").click()
+    page.locator(".chip-input-save").click()
     expect(page.locator("#task-tab-where")).to_contain_text(where)
     tabs_edit_save(page, name="Mine")
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Mine"])
     expect(page.locator("#tasks-tabs [data-tab-own='1']")).to_have_text(["Mine"])
     menu = tabs_edit_menu(page, "Today")
-    expect(menu.locator("[role=menuitem]")).to_have_text(["Edit…"])
+    expect(menu.locator("[role=menuitem]")).to_have_text(["Edit…", "Add a tab…"])
     menu.get_by_role("menuitem", name="Edit…").click()
     expect(page.locator("#task-tab-modal [name=name]")).to_have_attribute("readonly", "")
     tabs_edit_save(page, filter="by:+1")
@@ -671,23 +669,23 @@ def test_a_member_edits_only_their_own_tabs_of_a_list(team15b_mate, page, wiki):
     kept = (wiki.root / layout.tasks(layout.own("pat"), "lists.json")).read_text()
     assert '"shop"' in kept and '"Mine"' in kept, kept
     assert list_tabs_e_shared(page) == shared
-    page.locator("#tasks-tabs [data-view=open]").click(button="right")
-    expect(page.locator(".task-undo-toast")).to_contain_text("who manages the list changes it")
+    # The list's Open is everyone's: nothing of it is pat's to change, but a tab can be added.
+    expect(tabs_edit_menu(page, "Open").locator("[role=menuitem]")).to_have_text(["Add a tab…"])
+    page.keyboard.press("Escape")
     # pat's own tabs of the list aren't on All tasks.
     page.goto("/tasks?view=open")
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
     page.goto("/tasks?list=shop")
     expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(1)
-    # The list's Open, shown, offers pat nothing: no ▾, and a click on it
-    # neither opens a menu nor says so; Today, which has Edit…, has one.
+    # Shown, it has the ▾ as Today has, and a click on it that menu.
     shown = page.locator("#tasks-tabs [data-view=open]")
     expect(shown).to_have_class(re.compile(r"\bactive\b"))
-    expect(page.locator("#tasks-tabs [data-view=open][data-menu]")).to_have_count(0)
+    expect(page.locator("#tasks-tabs [data-view=open][data-menu]")).to_have_count(1)
     expect(page.locator("#tasks-tabs [data-tab='0'][data-menu]")).to_have_count(1)
-    assert shown.evaluate("b => getComputedStyle(b, '::after').content") == "none"
+    assert shown.evaluate("b => getComputedStyle(b, '::after').content") != "none"
     shown.click()
-    expect(page.locator(".task-menu-backdrop")).to_have_count(0)
-    expect(page.locator(".task-undo-toast")).to_have_count(0)
+    expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Add a tab…"])
+    page.keyboard.press("Escape")
     more_menu(page)
     page.get_by_role("menuitem", name="Use everyone’s tabs").click()
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
@@ -711,7 +709,9 @@ def test_a_viewer_is_offered_no_edit_of_a_lists_tabs(page, wiki, monkeypatch):
     expect(page.locator(".chip-input-save")).to_have_count(0)
     more_menu(page)
     expect(page.get_by_role("menuitem", name="Export tasks")).to_be_visible()
-    expect(page.get_by_role("menuitem", name="Add a tab…")).to_be_hidden()
+    page.keyboard.press("Escape")
+    page.locator("#tasks-tabs .active").click()
+    expect(page.locator(".task-menu")).to_have_count(0)
 
 
 def test_a_list_box_saves_the_lists_tabs_and_a_tag_box_all_tasks(page, wiki):
@@ -871,7 +871,7 @@ def test_a_member_has_tabs_of_their_own_on_all_tasks(team15b_mate, page, wiki):
     # It is offered while there are some.
     expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(1)
     more_menu(page)
-    expect(page.get_by_role("menuitem", name="Save as tab…")).to_be_visible()
+    expect(page.get_by_role("menuitem", name="New list…")).to_be_visible()
     expect(page.locator("#page-menu [data-tasks-action=everyones]")).to_be_hidden()
 
 
@@ -890,7 +890,7 @@ def test_tabs_changed_elsewhere_are_not_overwritten(page, wiki, place, changed):
     expect(tabs_edit_names(page)).to_have_text([t["name"] for t in renamed])
 
 
-@pytest.mark.parametrize("changed, then", [(False, "Save as tab…"), (False, "Rename…"), (True, "Save as tab…")],
+@pytest.mark.parametrize("changed, then", [(False, "Save as tab"), (False, "Rename…"), (True, "Save as tab")],
                          ids=["saved, then a new one", "saved, then a rename", "changed elsewhere"])
 def test_a_tab_answered_late_leaves_the_next_one_to_be_saved(page, wiki, changed, then):
     """Closed while its save is out, the dialog open for another tab by the
@@ -905,10 +905,10 @@ def test_a_tab_answered_late_leaves_the_next_one_to_be_saved(page, wiki, changed
     dialog = page.locator("#task-tab-modal")
     dialog.get_by_role("button", name="Cancel").click()
     if then == "Rename…":
-        tabs_edit_menu(page, "Work")
+        tabs_edit_menu(page, "Work").get_by_role("menuitem", name=then).click()
     else:
-        more_menu(page)
-    page.get_by_role("menuitem", name=then).click()
+        filter_field(page).fill("#mine")
+        page.locator(".chip-input-save").click()
     dialog.locator("[name=name]").fill("Mine")
     if changed:
         held.pop().fulfill(status=409, json={"error": "Changed", "tabs_changed": True})
@@ -964,15 +964,14 @@ def test_the_owner_saves_a_tab_for_everyone(page, wiki):
     page.goto("/tasks?view=open")
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own shared")
     filter_field(page).fill("#team")
-    more_menu(page)
-    page.get_by_role("menuitem", name="Save as tab…").click()
+    page.locator(".chip-input-save").click()
     page.locator("#task-tab-modal").get_by_label("Everyone").check()
     expect(page.locator("#task-tab-where")).to_contain_text("for everyone")
     tabs_edit_save(page, name="Team")
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Team"])
     expect(page.locator("#tasks-tabs [data-tab-own]")).to_have_count(0)
     assert '"Team"' in (wiki.root / layout.lists_file()).read_text()
-    expect(tabs_edit_menu(page, "Team").locator("[role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move left", "Delete"])
+    expect(tabs_edit_menu(page, "Team").locator("[role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move left", "Delete", "Add a tab…"])
 
 
 def test_a_new_tab_is_just_mine_unless_i_say_everyone(page, wiki):
@@ -983,8 +982,7 @@ def test_a_new_tab_is_just_mine_unless_i_say_everyone(page, wiki):
     make_list(page, "shop")
     shared = list_tabs_e_shared(page)
     filter_field(page).fill("#food")
-    more_menu(page)
-    page.get_by_role("menuitem", name="Save as tab…").click()
+    page.locator(".chip-input-save").click()
     dialog = page.locator("#task-tab-modal")
     expect(dialog.locator("[data-tab-whom]")).to_be_visible()
     expect(dialog.get_by_label("Just me")).to_be_checked()
@@ -1012,20 +1010,16 @@ def test_a_new_tab_is_just_mine_unless_i_say_everyone(page, wiki):
 
 
 def test_add_a_tab_adds_one_from_presets(page, wiki):
-    """Add a tab… in the ⋯ menu, and no + beside the tabs (the page's one +
+    """Add a tab… in a tab's menu, and no + beside the tabs (the page's one +
     is New): Just me / Everyone at its top (Just me pressed), then Today,
     Tomorrow, Next 7 days. A preset is added at once, last, to the set
     chosen, and the page opens on it; a name the set has is refused in a
-    notice. The filter's way in is Save as tab, beside it."""
+    notice. The filter's way in is Save as tab, in its field."""
     make_list(page, "shop")
     shared = list_tabs_e_shared(page)
     expect(page.locator("#tasks-tabs")).to_be_visible()
     expect(page.locator(".tasks-header button", has_text=re.compile(r"^\+$"))).to_have_count(0)
-    more_menu(page)
-    expect(page.locator("#page-menu [role=menuitem]:visible").nth(1)).to_have_text("Add a tab…")
-    expect(page.locator("#page-menu [role=menuitem]:visible").nth(2)).to_have_text("Save as tab…")
-    page.get_by_role("menuitem", name="Add a tab…").click()
-    menu = page.locator(".task-menu")
+    menu = add_tab_menu(page)
     expect(menu.locator(".task-menu-row button")).to_have_text(["Just me", "Everyone"])
     expect(menu.get_by_role("menuitem", name="Just me")).to_have_attribute("aria-pressed", "true")
     expect(menu.locator(":scope > [role=menuitem]")).to_have_text(["Today", "Tomorrow", "Next 7 days"])
@@ -1056,15 +1050,16 @@ def test_add_a_tab_adds_one_from_presets(page, wiki):
 def test_add_a_tab_is_not_in_sharing_mode(page, wiki):
     make_list(page, "shop")
     page.goto("/tasks?list=shop")
-    more_menu(page)
-    expect(page.get_by_role("menuitem", name="Add a tab…")).to_be_visible()
+    expect(add_tab_menu(page)).to_be_visible()
     page.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": page.url}])
     page.goto("/tasks?list=shop")
     expect(page.locator("html.sharing")).to_have_count(1)
     expect(page.locator("#tasks-tabs")).to_be_visible()
     # Sharing mode has no ⋯ menu at all, so nothing offers it.
     expect(page.locator(".page-menu-btn:visible, .tasks-more-btn:visible")).to_have_count(0)
-    expect(page.locator("[data-tasks-action=addtab]:visible")).to_have_count(0)
+    page.locator("#tasks-tabs .active").click()
+    expect(page.get_by_role("menuitem", name="Rename…")).to_be_visible()
+    expect(page.get_by_role("menuitem", name="Add a tab…")).to_have_count(0)
 
 
 def test_add_a_tab_adds_the_first_tab_for_everyone(page, wiki):
@@ -1104,8 +1099,7 @@ def test_just_me_over_a_name_of_everyones_says_so(page, wiki):
     expect(page.locator("#tasks-tabs .active")).to_have_attribute("data-tab-own", "1")
     # Save as tab: the words follow the name typed, and Everyone takes them away.
     filter_field(page).fill("#team")
-    more_menu(page)
-    page.get_by_role("menuitem", name="Save as tab…").click()
+    page.locator(".chip-input-save").click()
     page.locator("#task-tab-modal [name=name]").fill("today")
     expect(where).to_contain_text("Everyone’s tab “today” is then hidden for you")
     page.locator("#task-tab-modal").get_by_label("Everyone").check()
@@ -1167,8 +1161,7 @@ def test_no_choice_of_whom_saves_nothing(page, wiki):
     the dialog sends nothing, never a tab for everyone."""
     page.goto("/tasks?view=open")
     filter_field(page).fill("#team")
-    more_menu(page)
-    page.get_by_role("menuitem", name="Save as tab…").click()
+    page.locator(".chip-input-save").click()
     page.evaluate("document.querySelectorAll('#task-tab-modal [name=whom]').forEach(r => { r.checked = false; })")
     sent = []
     page.on("request", lambda r: sent.append(r.url) if "/api/tasks/settings" in r.url else None)
@@ -1215,10 +1208,10 @@ def test_an_own_tab_in_everyones_place_is_not_moved(team15b_mate, page, wiki):
     assert page.request.post("/api/tasks/settings", data={"all": True, "own": True, "tabs": own, "was_tabs": was}).ok
     page.goto("/tasks?view=open")
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Mine", "Later"])
-    expect(tabs_edit_menu(page, "Today").locator("[role=menuitem]")).to_have_text(["Rename…", "Edit…", "Delete"])
+    expect(tabs_edit_menu(page, "Today").locator("[role=menuitem]")).to_have_text(["Rename…", "Edit…", "Delete", "Add a tab…"])
     page.keyboard.press("Escape")
     menu = tabs_edit_menu(page, "Mine")
-    expect(menu.locator("[role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move right", "Delete"])
+    expect(menu.locator("[role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move right", "Delete", "Add a tab…"])
     menu.get_by_role("menuitem", name="Move right").click()
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Later", "Mine"])
 
@@ -2840,12 +2833,6 @@ def test_a_reload_keeps_the_tab(page, wiki):
     # Opening the link again follows it.
     page.goto(f"/tasks?task={task['id']}&view=open&group=none")
     expect(active).to_have_text(["Open"])
-
-
-def open_list_settings(page):
-    """List settings…, the first item of the toolbar's ⋯ menu."""
-    more_menu(page)
-    page.get_by_role("menuitem", name="List settings…").click()
 
 
 def put_task_confirmed(page, title: str, fields: dict):
@@ -7615,8 +7602,8 @@ def test_new_list_from_the_tasks_pages_menu(team15b_mate, page, wiki):
     page.goto("/tasks?view=open&group=none")
     page.locator(".page-header .page-menu-btn").click()
     menu = page.locator("#page-menu")
-    # The page's one ⋯ menu: the view's settings and tabs, export and import, and New list…; a list's own actions aren't All tasks'.
-    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Add a tab…", "Save as tab…", "New list…", "Export tasks", "Import tasks…"])
+    # The page's one ⋯ menu: the view's settings, New list…, export and import.
+    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "New list…", "Export tasks", "Import tasks…"])
     menu.get_by_role("menuitem", name="New list…").click()
     dialog = page.locator("#list-new-dialog")
     expect(dialog).to_be_visible()
@@ -7642,9 +7629,9 @@ def test_new_list_from_the_tasks_pages_menu(team15b_mate, page, wiki):
     expect(page.locator(".task-item")).to_have_count(0)                # a tag of that name is a tag: the list starts empty
     assert '{"name": "shop", "owners": ["tester"], "tabs": [' in (wiki.root / layout.lists_file()).read_text()   # its set, Open alone
     assert not (wiki.root / "main/lists").exists()                          # a list is no page
-    # On a list the menu has its actions too; the same name again is refused in the dialog.
+    # On a list the menu is the same (its own actions are in its settings); the same name again is refused in the dialog.
     page.locator(".page-header .page-menu-btn").click()
-    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Add a tab…", "Save as tab…", "New list…", "Rename…", "Unpin", "Show unassigned in My tasks", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "New list…", "Export tasks", "Import tasks…"])
     menu.get_by_role("menuitem", name="New list…").click()
     name.fill("shop")
     page.locator("#list-new-submit").click()
@@ -7666,8 +7653,7 @@ def test_rename_and_delete_list_dialogs(page, wiki):
     page.goto("/tasks?list=shop")
     dialog = page.locator("#list-rename-dialog")
     expect(dialog).to_be_hidden()
-    page.locator(".page-header .page-menu-btn").click()             # the page's ⋯ menu
-    page.locator("#list-rename-btn").click()
+    open_list_settings(page).locator("#list-rename-btn").click()
     expect(dialog).to_be_visible()
     expect(page.locator("#list-rename-input")).to_have_value("shop")
     expect(page.locator("#list-rename-input")).to_be_focused()
@@ -7688,8 +7674,7 @@ def test_rename_and_delete_list_dialogs(page, wiki):
     assert task_by_title(page, "Milk")["tags"] == ["shop"]            # the tag of the old name is a tag
 
     # Delete…: the list goes, its tasks into the list chosen.
-    page.locator(".page-header .page-menu-btn").click()
-    page.locator("#list-delete-btn").click()
+    open_list_settings(page).locator("#list-delete-btn").click()
     delete = page.locator("#list-delete-dialog")
     expect(delete).to_be_visible()
     # A shared list's tasks stay shared: #general first, no Inbox (Deleting
@@ -7715,38 +7700,36 @@ def test_rename_and_delete_list_dialogs(page, wiki):
     expect(page.locator(".tasks-app")).to_have_count(1)
 
 
-def test_pin_and_move_first_from_a_lists_menu(team15b_mate, page, wiki):
-    """A list's ⋯ menu pins it for you, moves its pill first, unpins it. A
-    pin is a pill and no more: it says nothing about where a new task goes. The
+def test_a_pin_is_a_pill_and_no_more(team15b_mate, page, wiki):
+    """Pinned in the sidebar's edit mode, a list has its pill; unpinned there
+    it has none. A pin is a pill and no more: it says nothing about where a new task goes. The
     first one keeps the other list's line, so that is pinned too."""
     for name in ("shop", "work"):
         make_list(page, name)
     page.goto("/tasks?list=shop")
-    menu = page.locator("#page-menu")
+
+    def tick(name):
+        box = edit_lines(page, "tasks")
+        line_tick(box, name).click()
+        box.get_by_role("button", name="Done").click()
+
     tasks = page.locator(".sidebar .module-link[data-module=tasks]")
     expect(tasks).to_have_attribute("href", "/tasks?list=shop")   # the view shown, pinned or not
-    page.locator(".page-header .page-menu-btn").click()
-    menu.get_by_role("menuitem", name="Pin").click()
-    page.wait_for_url("**/tasks?list=shop")
+    # The first change keeps both lines: work unticked, then ticked again, is last.
+    tick("work")
+    expect(page.locator('.tasks-place-pinned[data-place="list:work"]')).to_have_count(0)
+    tick("work")
     expect(page.locator('.tasks-place-pinned[data-place="list:shop"]')).to_have_count(1)
     expect(tasks).to_have_attribute("href", "/tasks?list=shop")
     page.goto("/tasks?list=work")
-    for item, pinned in (("Unpin", 0), ("Pin", 1)):
-        page.locator(".page-header .page-menu-btn").click()
-        menu.get_by_role("menuitem", name=item, exact=True).click()
-        expect(page.locator('.tasks-place-pinned[data-place="list:work"]')).to_have_count(pinned)
-    page.wait_for_url("**/tasks?list=work")
+    expect(page.locator('.tasks-place-pinned[data-place="list:work"]')).to_have_count(1)
     labels = page.locator(".tasks-place .tasks-place-label")
     expect(labels).to_have_text(["My tasks", "Inbox", "shop", "work", "More"])
     expect(page.locator(".tasks-place-first")).to_have_count(0)                    # no pill is marked as the first
     expect(page.locator('.tasks-place[data-place="list:shop"]')).to_have_attribute("title", "Pinned list shop")
     for attr in ("data-tasks-list", "data-tasks-tags"):
         assert page.locator("body").get_attribute(attr) is None
-    # The menu has no Move first: the pills are put in order by dragging them
-    # (the list switcher), which the route does here.
-    page.locator(".page-header .page-menu-btn").click()
-    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Add a tab…", "Save as tab…", "New list…", "Rename…", "Unpin", "Show unassigned in My tasks", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
-    page.keyboard.press("Escape")
+    # The pills are put in order by dragging them (the list switcher), which the route does here.
     assert page.request.post("/tasks/pin-list", form={"list": "work", "pin": "first"}).ok
     page.goto("/tasks?list=work")
     expect(labels).to_have_text(["My tasks", "Inbox", "work", "shop", "More"])
@@ -7755,15 +7738,11 @@ def test_pin_and_move_first_from_a_lists_menu(team15b_mate, page, wiki):
     page.keyboard.press("t")
     expect(page.locator(".task-edit-modal[open] select[id^=task-edit-list]")).to_have_value("")
     page.keyboard.press("Escape")
-    page.locator(".page-header .page-menu-btn").click()
-    menu.get_by_role("menuitem", name="Unpin").click()
-    page.wait_for_url("**/tasks?list=work")
+    tick("work")
     expect(labels).to_have_text(["My tasks", "Inbox", "shop", "work"])   # work is under More, which names it
     # The last pin goes as any other.
     page.goto("/tasks?list=shop")
-    page.locator(".page-header .page-menu-btn").click()
-    menu.get_by_role("menuitem", name="Unpin").click()
-    page.wait_for_url("**/tasks?list=shop")
+    tick("shop")
     expect(page.locator(".tasks-place-pinned")).to_have_count(0)
     expect(labels).to_have_text(["My tasks", "Inbox", "shop"])
 
@@ -7998,7 +7977,7 @@ def test_settings_are_in_the_more_menu_on_a_phone(new_page, wiki):
     phone.goto("/page/main/shopping")
     expect(phone.locator("#task-settings-btn")).to_have_count(0)
     more_menu(phone)
-    expect(phone.get_by_role("menuitem")).to_have_text(["List settings…", "Add a tab…", "Save as tab…", "Export tasks", "Import tasks…"])
+    expect(phone.get_by_role("menuitem")).to_have_text(["List settings…", "Export tasks", "Import tasks…"])
     phone.get_by_role("menuitem", name="List settings…").click()
     dialog = phone.locator("#task-settings-modal")
     expect(dialog).to_be_visible()
@@ -8029,7 +8008,7 @@ def test_export_and_import_a_lists_tasks(page, wiki, tmp_path):
         chooser.value.set_files(file)
 
     more.click()
-    expect(page.get_by_role("menuitem")).to_have_text(["List settings…", "Add a tab…", "Save as tab…", "Export tasks", "Import tasks…"])
+    expect(page.get_by_role("menuitem")).to_have_text(["List settings…", "Export tasks", "Import tasks…"])
     with page.expect_download() as got:
         page.get_by_role("menuitem", name="Export tasks").click()
     assert re.fullmatch(r"zone-tasks-shop-\d{4}-\d\d-\d\d\.json", got.value.suggested_filename)

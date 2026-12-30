@@ -787,7 +787,7 @@ What the assistant then writes on a watched page is news to its user, and its re
 A page the user doesn't see, or one that isn't there, is refused alike ("No page …").
 A folder is watched whatever is in it, and whoever's it is: its watch tells nothing of pages the user doesn't see.
 A connection given less to see than its user (Connections given less to see, above) watches and unwatches only a folder it reaches: any other is refused as a folder that can be none ("No page …"), her space that it wasn't given as a space that isn't, so the tool neither changes the user's watch of a place it wasn't let into nor tells of one.
-`slug` `#team` follows the task list, as **Follow list** in its menu does (Following a list in `docs/spec/tasks.md`; `followListTool`): a shared or group's list the user sees, not a private one.
+`slug` `#team` follows the task list, as **Follow this list** in its settings does (Following a list in `docs/spec/tasks.md`; `followListTool`): a shared or group's list the user sees, not a private one.
 
 #### `tell`
 

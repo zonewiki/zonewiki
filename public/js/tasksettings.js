@@ -3,14 +3,18 @@
 // are kept: a list's own (Plan, new tasks' tags, keep) in the lists' registry, wherever the
 // list is shown; how a page looks at what it shows (the tab it opens on, the
 // grouping, a filter) in that page's [[tasks: …]], and nothing else there;
-// those of All tasks and My tasks in the registry too. The pin is the user's own. The
+// those of All tasks and My tasks in the registry too. The
 // server names the places in data-settings-* (tasksembed.go
-// buildTasksEmbed) and writes them (POST /api/tasks/settings, POST
-// /tasks/pin-list); without them the ⋯ menu has no List settings….
+// buildTasksEmbed) and writes them (POST /api/tasks/settings, saveEach's
+// routes); without them the ⋯ menu has no List settings….
 // Only what was changed is sent, so the other settings stay as written.
+// On a list's own page (/tasks?list=) the dialog also says the list's name and
+// who sees it, with buttons to their dialogs and to Delete…, for who manages
+// it, and has the user's own choices about it (data-own: the route that keeps
+// each), for whoever has some.
 // The menu's other items: the list's tasks as a file, Export (for whoever
 // sees them) and Import… (for who may write them: data-writes).
-import { whyNot } from './pagewrite.js';
+import { sendWrite, whyNot } from './pagewrite.js';
 import { closeOnBackdropClick, sendJson } from './util.js';
 import { cleanList as listName } from './mdtext.js';
 import { moveOn, showNotice } from './taskutil.js';
@@ -29,6 +33,8 @@ export function parseParams(raw) {
   }
   return params;
 }
+
+const SAVED = 'The settings are saved: reload the page to see them.';
 
 // What the Open tab shows, as group= names it (tasksGroups in go/internal/wiki/tasksyntax.go).
 const GROUPS = ['none', 'day', 'person', 'list'];
@@ -89,8 +95,7 @@ export function changedParams(was, now, p) {
 // form says which list the embed shows. It shows what is changed most
 // (Opens on, Plan); the other fields ([data-field]) only when set, or once
 // asked for in the line of words under them ([data-more]), as the task
-// dialog's rarer fields are. (A list is pinned in its ⋯ menu, where this
-// dialog is opened too, not here.)
+// dialog's rarer fields are. (A list is pinned in the sidebar, not here.)
 // fill(params, mode): the fields as the params have them; mode says what
 // the dialog is for: all (All tasks: no filter, no pin), mine (My tasks:
 // as All tasks, less the tags of a new task, which are its list's), list
@@ -224,6 +229,19 @@ export async function saveParts(post, list, page) {
   return pageWhy && list ? `The list’s settings are saved, this page’s are not: ${pageWhy}` : pageWhy;
 }
 
+// The writes of one Save on a list's own page, each { what, send, kept }: all
+// are sent, one refused or not. kept() follows one that went through, so a
+// second Save doesn't send it again. '' when all did, else which didn't, why.
+export async function saveEach(writes) {
+  const refused = [];
+  for (const { what, send, kept } of writes) {
+    const why = await send();
+    if (why) refused.push(writes.length > 1 ? `Not saved: ${what}. ${why}` : why);
+    else kept();
+  }
+  return [...refused, ...(refused.length && refused.length < writes.length ? ['The rest is saved.'] : [])].join(' ');
+}
+
 export function initTaskSettings(app) {
   const { appEl, sfx } = app;
   const moreBtn = document.getElementById('task-more-btn' + sfx);
@@ -248,7 +266,14 @@ export function initTaskSettings(app) {
   const mine = own && appEl.dataset.settingsMine === '1';
   const inbox = own && !mine && appEl.dataset.settingsInbox === '1';
   const all = own && !mine && !inbox && appEl.dataset.settingsAll === '1';
-  const hasSettings = !!(dialog && form) && appEl.dataset.settingsIndex !== undefined && (!!list || embed || mine || inbox || all);
+  const sets = !!(dialog && form) && appEl.dataset.settingsIndex !== undefined && (!!list || embed || mine || inbox || all);
+  // The user's own choices about the list whose page this is: boxes, whose
+  // default is what is kept. And the buttons to the list's other dialogs, which
+  // load the page again.
+  const choices = [...(form?.querySelectorAll('[data-own]') || [])];
+  const leaving = [...(form?.querySelectorAll('button[data-dialog]') || [])];
+  const listPage = !embed && (!!list || choices.length > 0);
+  const hasSettings = sets || choices.length > 0;
   let listSet = {};
   try { listSet = JSON.parse(appEl.dataset.settingsListSet || '{}'); } catch (_) {}
   // What of an embed is the page's own: the tab, the grouping and the filter.
@@ -278,10 +303,32 @@ export function initTaskSettings(app) {
   }));
   const errorEl = document.getElementById('task-settings-error' + sfx);
   const whereEl = document.getElementById('task-settings-where' + sfx);
-  const { read, fill } = hasSettings ? settingsForm(form, offered) : {};
+  const { read, fill } = sets ? settingsForm(form, offered) : {};
   let was = null;
+  let stale = false;   // part of a Save went through: the page shows it once loaded again
+
+  const listChanged = () => {
+    const now = sets ? read() : {};
+    return Object.keys(now).some(k => now[k] !== was[k]);
+  };
+  const changedChoices = () => choices.filter(box => box.checked !== box.defaultChecked);
+  function syncLeaving() {
+    const unsaved = listChanged() || changedChoices().length > 0;
+    for (const btn of leaving) {
+      btn.disabled = unsaved;
+      btn.title = unsaved ? 'Save your changes first' : '';
+    }
+  }
 
   function open() {
+    was = {};
+    if (sets) openFields();
+    for (const box of choices) box.checked = box.defaultChecked;
+    syncLeaving();
+    errorEl.hidden = true;
+    dialog.showModal();
+  }
+  function openFields() {
     // The Inbox's fields are My tasks' (MineSettingKeys: no new task's tags).
     was = fill(params, { all, mine: mine || inbox, list: !!list, embed, ownList: !!list && app.privateLists.has(list), home: appEl.dataset.settingsHome === '1' });
     const who = app.privateLists.has(list) ? 'which only you see' : 'for everyone';
@@ -291,8 +338,6 @@ export function initTaskSettings(app) {
       : list && embed ? `The list’s settings hold wherever it shows, ${who}; the tab, the grouping and the filter are this page’s.`
       : list ? `For this list, ${who}.`
       : 'Written in this [[tasks: …]] on this page.';
-    errorEl.hidden = true;
-    dialog.showModal();
   }
 
   // One write: the settings of a place ({list, set}, {page, index, was, set},
@@ -302,6 +347,49 @@ export function initTaskSettings(app) {
     const failed = 'The settings couldn’t be saved.';
     const res = await sendJson('/api/tasks/settings', body).catch(() => null);
     return !res ? failed : res.ok ? '' : whyNot(res, failed);
+  }
+
+  // What a Save on the list's own page sends (saveEach): the list's settings
+  // when one was changed, and each choice of the user's own that was.
+  function listPageWrites() {
+    const asked = was, writes = [];
+    if (listChanged()) {
+      const now = read(), set = changedParams(asked, now, params);
+      if (Object.keys(set).length) writes.push({ what: 'the list’s settings', send: () => post({ list, set }), kept() {
+        for (const [k, v] of Object.entries(set)) if (v) params[k] = v; else delete params[k];
+        Object.assign(asked, now);
+      } });
+    }
+    for (const box of changedChoices()) {
+      const on = box.checked;
+      writes.push({ what: `“${box.closest('label').querySelector('.task-settings-label').textContent}”`,
+        send: () => postChoice(box, on), kept() { box.defaultChecked = on; } });
+    }
+    return writes;
+  }
+  // One of them, by the route its box names, which answers with the list's page.
+  async function postChoice(box, on) {
+    const failed = 'It couldn’t be saved.';
+    const res = await sendWrite(box.dataset.own, { body: new URLSearchParams({ list: appEl.dataset.initList, [box.name]: on ? '1' : '0' }) }).catch(() => null);
+    if (res?.ok || res?.redirected) {
+      res.text().catch(() => {});   // left unread, the page would hold its connection
+      return '';
+    }
+    return !res || res.status === 404 ? failed : whyNot(res, failed);
+  }
+  async function saveListPage() {
+    const asked = was, writes = listPageWrites();
+    if (!writes.length) { dialog.close(); return; }
+    const message = await saveEach(writes.map(w => ({ ...w, kept() { w.kept(); stale = true; } })));
+    if (!message) {
+      stale = false;
+      moveOn(was === asked ? dialog : null, SAVED, () => app.openAnew());
+    } else if (!dialog.open || was !== asked) showNotice(message);
+    else {
+      syncLeaving();
+      errorEl.textContent = message;
+      errorEl.hidden = false;
+    }
   }
 
   async function save() {
@@ -315,17 +403,17 @@ export function initTaskSettings(app) {
           : inbox ? { inbox: true, was: raw, set }
           : all ? { all: true, was: raw, set } : { page, index, was: raw, set });   // embed (hasSettings)
       } else {
-        // A list: its own settings to the registry, the page's to its embed
-        // (on the list's own page, /tasks?list=, all of them the list's).
+        // A list on a page: its own settings to the registry, the page's to
+        // its embed.
         const ofPage = {}, ofList = {};
-        for (const [k, v] of Object.entries(set)) (embed && PAGE_KEYS.includes(k) ? ofPage : ofList)[k] = v;
+        for (const [k, v] of Object.entries(set)) (PAGE_KEYS.includes(k) ? ofPage : ofList)[k] = v;
         const some = o => Object.keys(o).length > 0;
         message = await saveParts(post, some(ofList) ? { list, set: ofList } : null,
           some(ofPage) ? { page, index, was: raw, set: ofPage } : null);
       }
       if (!message) {
         // The new defaults count from now, not what was chosen on the page.
-        moveOn(was === asked ? dialog : null, 'The settings are saved: reload the page to see them.',
+        moveOn(was === asked ? dialog : null, SAVED,
           () => app.openAnew());
         return;
       }
@@ -461,7 +549,9 @@ export function initTaskSettings(app) {
   closeOnBackdropClick(importDialog);
 
   if (!hasSettings) return {};
-  form.addEventListener('submit', e => { e.preventDefault(); save(); });
+  form.addEventListener('submit', e => { e.preventDefault(); if (listPage) saveListPage(); else save(); });
+  form.addEventListener('input', syncLeaving);
+  dialog.addEventListener('close', () => { if (stale) moveOn(null, SAVED, () => app.openAnew()); });
   document.getElementById('task-settings-cancel' + sfx).addEventListener('click', () => dialog.close());
   closeOnBackdropClick(dialog);
   return {};

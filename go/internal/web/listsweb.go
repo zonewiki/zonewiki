@@ -101,8 +101,8 @@ func (sv *Server) listReadsWhy(user asker.Asker, l wiki.ListInfo) string {
 	return ""
 }
 
-// listMenuOf: the part of v that a list's view has: the list, what its ⋯
-// menu offers the user and its dialogs (q: one back from a refusal or a
+// listMenuOf: the part of v that a list's view has: the list, what its
+// settings offer the user and its dialogs (q: one back from a refusal or a
 // question, with the names it was of alone: what they are refused for or
 // ask is said again here, so no words of a request are shown, and a yes is
 // to the question shown, shared.ConfirmValue). A dialog opens on a place or
@@ -114,7 +114,7 @@ func (sv *Server) listMenuOf(rq *shared.Req, q url.Values, v *tasksPageView, lis
 	v.WritesList, v.ReadsAlone = sv.wk.Access.CanWriteList(rq.Who(), *list), sv.listReadsWhy(rq.Who(), *list)
 	v.Members = sv.wk.Access.ListMembersTo(*list, rq.Who())
 	sv.listPlaceDialogs(rq, q, v, list)
-	sv.listFollowAndPin(rq, v, list)
+	sv.listOwnChoices(rq, v, list)
 	if q.Has("unpinned") && sv.leftUnpinned(rq, list.Ref) {
 		v.Unpinned = listUnpinned
 	}
@@ -126,7 +126,7 @@ func (sv *Server) listMenuOf(rq *shared.Req, q url.Values, v *tasksPageView, lis
 	}
 }
 
-// listPlaceDialogs: Who sees…, Rename… and Make shared… of a list's menu, back
+// listPlaceDialogs: Who sees…, Rename… and Make shared… of a list's settings, back
 // from a refusal or a question as q says.
 func (sv *Server) listPlaceDialogs(rq *shared.Req, q url.Values, v *tasksPageView, list *wiki.ListInfo) {
 	v.ForValue = "group:" + list.Group()
@@ -150,10 +150,9 @@ func (sv *Server) listPlaceDialogs(rq *shared.Req, q url.Values, v *tasksPageVie
 	}
 }
 
-// listFollowAndPin: whether the user follows the list (in a team, of a
-// list not private), where it is pinned, and whether its unassigned tasks
-// are in their My tasks.
-func (sv *Server) listFollowAndPin(rq *shared.Req, v *tasksPageView, list *wiki.ListInfo) {
+// listOwnChoices: whether the user follows the list (in a team, of a list
+// not private), and whether its unassigned tasks are in their My tasks.
+func (sv *Server) listOwnChoices(rq *shared.Req, v *tasksPageView, list *wiki.ListInfo) {
 	if !list.Private() && sv.team(sv.wk.Store.Settings(), rq.Who().Name) {
 		v.Follow = -1
 		if sv.wk.Shared.WatchesOf(rq.Who().Name).Lists[shared.ListFollowKey(list.Owner, list.Name)] != "" {
@@ -162,11 +161,6 @@ func (sv *Server) listFollowAndPin(rq *shared.Req, v *tasksPageView, list *wiki.
 	}
 	if sv.wk.Tasks.HasMine(rq.Who()) && sv.wk.Tasks.OffersMineUnassigned(*list) {
 		v.MineUnassigned = map[bool]int{true: 1, false: -1}[list.MineUnassigned]
-	}
-	for i, p := range sv.wk.Tasks.PinnedListsFor(rq) {
-		if p.Ref == list.Ref {
-			v.Pin = map[bool]string{true: "first", false: "1"}[i == 0]
-		}
 	}
 }
 
@@ -721,7 +715,7 @@ func (sv *Server) followListRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // pinListRoute: a list's Pin and Unpin: pin is 1, first (its pill first) or 0.
-// From its ⋯ menu back to the list; from the sidebar's edit mode (drawn=1) what
+// A form's goes back to the list; the sidebar's edit mode (drawn=1) gets what
 // the pin changes of the page it is on (pinnedLists). shown: the lists ticked
 // there, each a ref, which the first change pins with it (PinListOp); without
 // them it is those with a line (linedLists).
@@ -780,10 +774,6 @@ func (sv *Server) pinnedLists(w http.ResponseWriter, r *http.Request) {
 		if more, places := sv.taskSwitcher(rq, rq.TasksPlace); more != nil {
 			drawn["Row"] = M{"More": more, "Places": places, "Reorder": mayPin}
 		}
-		if ref, ok := strings.CutPrefix(rq.TasksPlace, "list:"); ok && mayPin {
-			pinned := slices.ContainsFunc(sv.wk.Tasks.PinnedListsFor(rq), func(l wiki.ListInfo) bool { return l.Ref == ref })
-			drawn["Shown"] = M{"Ref": ref, "Pinned": pinned}
-		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -797,7 +787,7 @@ const pinNoList = "There is no such list among yours."
 const pinListsUnread = "Not saved: some of your lists, or the file with your pins, can't be read now. The wiki's log says why."
 
 // mineUnassignedRoute: POST /tasks/mine-unassigned, a shared list's Show
-// unassigned in My tasks (show=1) and Hide (0) in its ⋯ menu, for who asks
+// unassigned in My tasks (show=1) or no longer (0), in its settings, for who asks
 // alone (SetMineUnassignedOp). Back to the list.
 func (sv *Server) mineUnassignedRoute(w http.ResponseWriter, r *http.Request) {
 	if !formRead(w, r) {

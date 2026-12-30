@@ -27,7 +27,7 @@ If you plan a task to start after its deadline, Zonewiki asks **Move the deadlin
 ### Keep tasks
 
 A **keep task** isn't archived when you tick it off: it goes back to Open, ready for next time.
-That suits a shopping list: Open is the catalogue of staples, Today is what to buy now (add a **Today** tab to the list with **Add a tab…** in its ⋯ menu), and ticking an item off puts it back in the catalogue.
+That suits a shopping list: Open is the catalogue of staples, Today is what to buy now (add a **Today** tab to the list with **Add a tab…** in a tab's menu), and ticking an item off puts it back in the catalogue.
 Its card shows an arrow turning back and, after a check mark, when it was last done ("Sep 21").
 Turn it on with **+ Keep after done** in the task's details, and use **Won't do** to retire a staple for good.
 
@@ -114,7 +114,7 @@ On a phone the row of tabs scrolls sideways instead, and fades at the edge where
 
 ### Saving tabs
 
-**Add a tab…** in the ⋯ menu adds a tab from a short menu:
+Click the **▾** of the tab you are on, or right-click any tab, and choose **Add a tab…** to add one from a short menu:
 
 | Pick | Adds a tab that shows |
 |------|-----------------------|
@@ -122,15 +122,15 @@ On a phone the row of tabs scrolls sideways instead, and fades at the edge where
 | **Tomorrow** | the same up to tomorrow |
 | **Next 7 days** | the same for the coming week |
 
-So a Today tab you deleted is back with ⋯ › **Add a tab…** › **Today**.
+So a Today tab you deleted is back with **▾** › **Add a tab…** › **Today**.
 To save a filter of your own:
 
 1. Click the funnel and type a filter, such as `#work by:+1`.
-2. Click the disk at the end of the filter field (**Save as tab**), or **Save as tab…** in the ⋯ menu.
+2. Click the disk at the end of the filter field (**Save as tab**).
 3. Give it a name.
 
 The tab keeps the filter, and the grouping and order you see.
-A click on the tab you are on (where it has a **▾**), or a right-click on any tab, has **Rename…**, **Edit…**, **Move left**, **Move right** and **Delete**.
+The same menu of a tab has **Rename…**, **Edit…**, **Move left**, **Move right** and **Delete**.
 **Edit…** changes the name, the filter, how the tab shows its tasks, its order and its WIP limit; on **Open**, the name and the WIP limit.
 Any tab but **Open** can be deleted, Today too; **Open** can be renamed, moved and given a WIP limit.
 
@@ -316,8 +316,8 @@ It starts on the space you are looking at; for a private task it starts on **Onl
 
 Whoever sees a list sees and changes its tasks.
 A task is as private as its list: moving a private task to a shared list asks first, because it can't be made private again.
-**Make shared…** in a private list's ⋯ menu shares the list and its tasks with everyone or one of your spaces; there is no way back.
-**Who sees it…** moves a shared list, with its tasks, to everyone or to one of your spaces.
+**Make shared…** in a private list's **List settings…** (in the ⋯ menu) shares the list and its tasks with everyone or one of your spaces; there is no way back.
+**Change…** beside **Who sees it**, in the same place, moves a shared list, with its tasks, to everyone or to one of your spaces.
 
 Moving a task or a list to another space asks first, saying who will see it and who will no longer see it.
 Anyone who writes in both spaces can move a task; a list's owners and its space's owners can move the list.
@@ -340,10 +340,10 @@ It can't be renamed, deleted or shared.
 It comes with the first task list: until there is one, the link opens **All tasks**.
 It holds what is yours to do: the tasks in your own lists (your Inbox, your private lists) and the shared tasks assigned to you.
 An unassigned task in a shared list belongs to that list's backlog, not to everyone's My tasks; the list's heading shows "N unassigned", a link to all of them.
-To have them in your My tasks all the same, choose **Show unassigned in My tasks** in the list's ⋯ menu.
+To have them in your My tasks all the same, choose **List settings…** in the list's ⋯ menu and tick **Show its unassigned tasks in My tasks**.
 It is for you alone, list by list: you then see what no one has taken yet, and a task leaves your My tasks when someone else takes it.
 Each says **Unassigned**, and they are below your own tasks until you drag them into place; one you take goes on top.
-**Hide unassigned from My tasks**, in the same place, takes them out again.
+Untick it, and they are out again.
 A viewer, who is given no tasks, has no My tasks: their Tasks link opens **All tasks**.
 What you rank in My tasks is your own order, **My order** in the **Order** menu, and changes nothing in the lists.
 A task that is new to you (one just given to you, one you just made) is on top there until you drag it into place.
@@ -353,12 +353,12 @@ A task that is new to you (one just given to you, one you just made) is on top t
 
 A pin only makes a list a pill, or a line in the sidebar; drag the pills to reorder them.
 On a wide screen, click the **⋯** at the right of **Lists** in the sidebar and choose **Edit** to tick the lists you want and drag them into order ([The sidebar](navigation.md#the-sidebar)).
-**Pin** and **Unpin** are in a list's ⋯ menu too, also on a phone.
 Your first pin keeps the lists that have a line in the sidebar: they are pinned with it.
 With the last one unpinned no list has a line.
 Pins are your own: a list you make is pinned for you (one an assistant makes, while you have any pinned), and a list someone else made is under **More**, or behind the last line in the sidebar, until you pin it.
 
-**List settings…**, first in the ⋯ menu, sets how a list behaves for everyone who looks at it:
+**List settings…**, first in the ⋯ menu, has what belongs to the list and, under **Only for you**, what is your own choice about it.
+Under **The list**, for the list's owners (who made it) and the owners of its space (in the main space at first the admins), are its name (**Rename…**), who sees it (**Change…**), and how it behaves for everyone who looks at it:
 
 | Setting | What it does |
 |---------|--------------|
@@ -373,7 +373,9 @@ A tab's name and WIP limit are set on the tab itself: **Rename…** or **Edit…
 At its WIP limit a tab warns, and on Plan the days with that many tasks get a warning sign.
 On a wiki page that shows the list, **Opens on**, **The Open tab shows** and the filters belong to that page; the rest is the list's wherever it shows.
 
-The same menu has **Rename…**, **Who sees it…** and **Delete…**, for the list's owners (who made it) and the owners of its space (in the main space at first the admins).
+**Delete…** is at the foot, for them too.
+**Only for you**, in a shared list, has **Follow this list** and **Show its unassigned tasks in My tasks**.
+While something is changed, **Rename…**, **Change…** and **Delete…** wait until you save.
 Pages, tasks and pins that name a renamed or moved list follow it.
 A page that people outside the list's space read keeps the old name, which then names no list.
 Deleting a list keeps its tasks: the dialog asks which list they go to, or offers to close the open ones as won't do.
@@ -416,9 +418,9 @@ Tags, the title and the order are not news.
 - **Reading**: open the task, or click **Mark read** on its card in Updates; **Mark all read** clears them all.
   **Mark unread** makes one news again, and **Undo** beside the heading takes **Mark all read** back.
 - **Follow** in a shared task's ⋯ menu or details gives you its news without making it yours to do.
-- **Follow list** in a shared list's ⋯ menu gives you the news of every task in it, also those added later.
+- **Follow this list**, in a shared list's **List settings…** (in its ⋯ menu), gives you the news of every task in it, also those added later.
   You hear of each task someone else adds: a new one, or one they move there from another list or their Inbox.
-  **Unfollow** on one task stops that task's news; **Unfollow list** stops the rest.
+  **Unfollow** on one task stops that task's news; unticking **Follow this list** stops the rest.
 - **Mentions**: `@name` in a comment or description tells that person, even on a task they have nothing else to do with.
   A name you add when you edit a comment or description tells them too; a name that was already there doesn't tell them again.
 - **Mail**: Zonewiki can mail you about your tasks, and send one mail each morning with your news and what is due.

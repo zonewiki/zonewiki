@@ -36,7 +36,7 @@ You can choose the lines yourself, and their order:
 
 Each change is saved at once.
 From then on only what you ticked has a line, and the space or list you're in.
-A list you make, or pin in its **⋯** menu, gets its line the same way, beside those that have one.
+A list you make gets its line the same way, beside those that have one.
 Untick everything and only the fixed lines stay, such as **Private** and **My tasks**; the rest is behind the last line, **⋯ 5 more**.
 **Private**, **Wiki**, **My tasks**, **Inbox** and **All tasks** always keep theirs.
 Only you see what you chose.

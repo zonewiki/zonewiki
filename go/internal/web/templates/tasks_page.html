@@ -3,14 +3,13 @@
     (?updates=1 goes to /updates, a page of its own: no place here); with ?tag= every task filtered by that tag. The list switcher first, above the
     heading: the places (taskPlaces), each with its counts (js/chrome.js
     refreshes them), pinned lists with a pin, the current one aria-current.
-    Beside the heading the ⋯ menu: List settings…, New list…; on a list
-    Rename…, its pin (the user's own), Make shared… (a private one), Who
-    sees it… (a shared one: everyone's or a group's) and Delete…; on a tag Rename tag…; then
-    Export tasks and Import tasks…. An item ending in … opens a dialog
-    with a form (js/pagemenu.js opens the one a menu item names with
-    data-dialog; a refusal comes back with data-open). A list's Backlinks
+    Beside the heading the ⋯ menu: List settings…, Use everyone's tabs,
+    New list…, on a tag Rename tag…; then Export tasks and
+    Import tasks…. A list's Rename…, who sees it (Make shared…, Change…) and
+    Delete… are in its settings. An item or button ending in … opens a dialog
+    with a form (js/pagemenu.js opens the one it names with data-dialog; a refusal comes back with data-open). A list's Backlinks
     (the pages that embed it; My tasks: its lists') stand under the list. Where
-    the sidebar has its names beside the page the lists are there, under Tasks
+    the sidebar has its names beside the page the lists are there, under Lists
     (lists_rail), and the row of pills hides. */ -}}
 {{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
@@ -49,7 +48,7 @@
 {{- if .More}}{{template "tasks_places" (dict "More" .More "Places" .Places "Reorder" (and .Menu .Write))}}{{end}}
 <header class="page-header"><h1>{{.Heading}}{{with .List}}{{if .Private}} <span class="lock" title="A private list: only you see it and its tasks">{{template "sign_private" "Private"}}</span>{{end}}{{with .Group}} <span class="lock list-for" title="The group {{.}}'s list: only its members see it and its tasks ({{range $i, $m := $.Members}}{{if $i}}, {{end}}{{$m}}{{end}})">{{template "sign_people" "Shared"}}</span>{{end}}{{end}}{{if .InboxPrivate}} <span class="lock" title="Your Inbox: only you see its tasks">{{template "sign_private" "Private"}}</span>{{end}}</h1>
 {{- if .Menu}}<div class="page-header-actions">
-{{- if .Menu}}<button type="button" class="btn page-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="page-menu" title="More: settings, new list{{if .List}}, rename, pin, delete{{end}}{{if .Tag}}, rename the tag{{end}}, export, import" aria-label="More actions">{{template "sign_dots"}}</button>{{end}}</div>{{end}}</header>
+{{- if .Menu}}<button type="button" class="btn page-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="page-menu" title="More: settings, new list{{if .Tag}}, rename the tag{{end}}, export, import" aria-label="More actions">{{template "sign_dots"}}</button>{{end}}</div>{{end}}</header>
 {{- /* A list the user only reads: why, as a page of its place says it (ReadsAlone), but to a viewer, whose account changes nothing anywhere. */}}
 {{- if not .Shell.Viewer}}{{with .ReadsAlone}}<p class="page-reads">{{.}}</p>{{end}}{{end}}
 {{- /* A tag's rename that left some with the old tag (renameTagRoute's renamed=, kept= and kept_tabs=, RenamedInPart). */}}
@@ -59,28 +58,12 @@
 {{- if .Menu}}
 <div class="page-menu-backdrop" hidden></div><div class="page-menu" id="page-menu" role="menu" aria-label="Task list actions" hidden>
 {{- /* The view's own actions (js/tasksettings.js shows those it has, and runs
-    them): on this page they are here, not in a ⋯ of the toolbar's. */}}
+    them): on this page they are here, not in a ⋯ of the toolbar's. What
+    changes the list itself is in its settings. */}}
 <button type="button" role="menuitem" data-tasks-action="settings" hidden>List settings…</button>
-{{- /* The view's tabs (js/taskeditabs.js): the filter saved as one, and your own of All tasks taken out. */}}
-<button type="button" role="menuitem" data-tasks-action="addtab" hidden>Add a tab…</button>
-<button type="button" role="menuitem" data-tasks-action="savetab" hidden>Save as tab…</button>
+{{- /* The viewer's own tabs taken out (js/taskeditabs.js); the rest of what is done with tabs is in a tab's menu. */}}
 <button type="button" role="menuitem" data-tasks-action="everyones" hidden>Use everyone’s tabs</button>
-{{if $.Write}}<button type="button" role="menuitem" data-dialog="list-new-dialog" id="list-new-btn">New list…</button>{{end}}
-{{- with .List}}
-{{if $.Manage}}<button type="button" role="menuitem" data-dialog="list-rename-dialog" id="list-rename-btn">Rename…</button>{{end}}
-{{if $.Write}}{{template "list_pin_form" (dict "Ref" .Ref "Pinned" $.Pin)}}{{end}}
-{{- /* A shared list's unassigned tasks in the user's own My tasks: theirs too. */}}
-{{- if and $.Write $.MineUnassigned}}<form method="post" action="/tasks/mine-unassigned" class="page-menu-form"><input type="hidden" name="list" value="{{.Ref}}">
-{{- if lt $.MineUnassigned 0}}<button type="submit" role="menuitem" name="show" value="1" id="list-unassigned-show-btn" title="Its tasks that no one has are in your My tasks too, for you alone">Show unassigned in My tasks</button>{{end}}
-{{- if gt $.MineUnassigned 0}}<button type="submit" role="menuitem" name="show" value="0" id="list-unassigned-hide-btn">Hide unassigned from My tasks</button>{{end}}</form>{{end}}
-{{- /* Following is the user's own too: every task's news in the list (listfollow.go). */}}
-{{- if and $.Write $.Follow}}<form method="post" action="/tasks/follow-list" class="page-menu-form"><input type="hidden" name="list" value="{{.Ref}}">
-{{- if lt $.Follow 0}}<button type="submit" role="menuitem" name="follow" value="1" id="list-follow-btn" title="Be told what happens on every task in it, and of each new one">Follow list</button>{{end}}
-{{- if gt $.Follow 0}}<button type="submit" role="menuitem" name="follow" value="0" id="list-unfollow-btn">Unfollow list</button>{{end}}</form>{{end}}
-{{- if and $.Write .Private}}<button type="button" role="menuitem" data-dialog="list-share-dialog" id="list-share-btn">Make shared…</button>{{end}}
-{{- if and $.Manage $.Users (not .Private) (or $.Groups .Group)}}<button type="button" role="menuitem" data-dialog="list-for-dialog" id="list-for-btn">Who sees it…</button>{{end}}
-{{if $.Manage}}<button type="button" role="menuitem" data-dialog="list-delete-dialog" id="list-delete-btn">Delete…</button>{{end}}
-{{- end}}
+{{if .Write}}<button type="button" role="menuitem" data-dialog="list-new-dialog" id="list-new-btn">New list…</button>{{end}}
 {{- if and .Write .Tag}}<button type="button" role="menuitem" data-dialog="tag-rename-dialog" id="tag-rename-btn">Rename tag…</button>{{end -}}
 <button type="button" role="menuitem" data-tasks-action="export" hidden>Export tasks</button>
 <button type="button" role="menuitem" data-tasks-action="import" hidden>Import tasks…</button>
@@ -90,6 +73,10 @@
 {{- if .Users}}<label class="list-for-field" for="list-new-for">For <select name="for" id="list-new-for" title="Who sees the list and its tasks: the space it is kept in, as for a page">
 {{- range .NewListPlaces}}<option value="{{.For}}"{{if and $.NewListFor (eq $.NewListFor .For)}} selected{{end}}>{{.Label}}</option>{{end}}</select></label>{{end}}
 {{- template "error" (dict "message" .NewListError)}}<div class="modal-actions"><button type="submit" class="btn btn-primary" id="list-new-submit">Create</button><button type="button" class="btn" data-close id="list-new-cancel">Cancel</button></div></form></dialog>
+{{- if and .List (or .Manage .OwnSettings)}}
+{{- /* List settings…: the list's, for who manages it, and the user's own. */}}
+{{template "task_settings_dialog" (dict "Sfx" "" "CanAssign" .Shell.CanAssign "List" .)}}
+{{- end}}
 {{- with .List}}
 {{- /* Rename…: the list's name, on its tasks, in the pins and where pages name it. */}}
 <dialog id="list-rename-dialog" class="modal" data-params="rename_name refused"{{if $.ListRenameError}} data-open{{end}}><p class="modal-label">Rename list #{{.Name}}</p><p class="modal-desc">Its tasks stay in it, and the pages that show it (<code>[[tasks: list={{.Name}}]]</code>) and links to it follow.</p><form method="post" action="/tasks/rename-list"><input type="hidden" name="list" value="{{.Ref}}"><input type="text" name="new_name" id="list-rename-input" value="{{$.ListRenameName}}" aria-label="New name for #{{.Name}}" autocomplete="off" spellcheck="false" required>{{template "error" (dict "message" $.ListRenameError)}}<div class="modal-actions"><button type="submit" class="btn btn-primary" id="list-rename-submit">Rename</button><button type="button" class="btn" data-close id="list-rename-cancel">Cancel</button></div></form></dialog>

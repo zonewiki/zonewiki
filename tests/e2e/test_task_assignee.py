@@ -12,7 +12,7 @@ from urllib.parse import quote
 import pytest
 from playwright.sync_api import expect
 
-from conftest import box_of, card, filter_field, make_list, more_menu, open_edit, say_yes, sign_in, today_tabs, wait_until
+from conftest import box_of, card, filter_field, make_list, more_menu, open_edit, open_list_settings, say_yes, sign_in, today_tabs, wait_until
 from editor_driver import composed_key, page_editor, task_comment
 from tests import layout
 from tests import said as say
@@ -381,13 +381,13 @@ def test_the_settings_dialog_sets_whose_tasks_a_list_shows(alice, wiki):
 
 def test_whoever_sees_a_list_exports_it(alice, wiki):
     # Export tasks is no list setting: a member who doesn't manage the list
-    # has it, and Import… (and Save as tab… for their own tabs of the list);
+    # has it, Import…, and List settings… for what is their own of it;
     # a viewer has Export alone.
     new(alice, "Ship it")
     sign_in(alice, "bob")
     alice.goto("/tasks?list=team")
     more_menu(alice)
-    expect(alice.locator("#page-menu [role=menuitem]:visible")).to_have_text(["Add a tab…", "Save as tab…", "New list…", "Pin", "Show unassigned in My tasks", "Follow list", "Export tasks", "Import tasks…"])
+    expect(alice.locator("#page-menu [role=menuitem]:visible")).to_have_text(["List settings…", "New list…", "Export tasks", "Import tasks…"])
     alice.keyboard.press("Escape")
     sign_in(alice, "carol")
     alice.goto("/tasks?list=team")
@@ -979,8 +979,8 @@ def test_a_reader_of_a_space_is_offered_its_tasks_to_read(alice, bob, wiki):
     All tasks offer him its task to read, nothing to change (no New, no
     tick, no menu but Open… and Copy link, a dialog with nothing to save,
     no keys); his own Inbox task beside it in All tasks is his as ever.
-    The list's backlog pill doesn't offer to take one; he still pins and
-    follows the list."""
+    The list's backlog pill doesn't offer to take one; he still follows
+    the list, in its settings."""
     members(wiki, "garden", "members = alice:owns, bob:reads\n")
     assert alice.request.post("/tasks/new-list", form={"name": "seeds", "for": "group:garden"}).ok
     sow = new(alice, "Sow", list="garden/seeds")
@@ -993,8 +993,9 @@ def test_a_reader_of_a_space_is_offered_its_tasks_to_read(alice, bob, wiki):
     bob.keyboard.press("n")
     expect(bob.locator("#task-edit-modal")).to_be_hidden()
     expect(bob.locator(".tasks-unassigned")).to_have_attribute("title", "The tasks of this list that no one has")
-    expect(bob.locator('form[action="/tasks/pin-list"]')).to_have_count(1)
-    expect(bob.locator('form[action="/tasks/follow-list"]')).to_have_count(1)
+    expect(open_list_settings(bob).locator("h3")).to_have_text(["Only for you"])
+    expect(bob.locator("#list-follow")).to_be_visible()
+    bob.keyboard.press("Escape")
     offers_to_read_only(bob, "Sow")
     bob.goto("/page/main/beds")
     expect(card(bob, "Sow")).to_be_visible()
@@ -1484,9 +1485,8 @@ def test_a_groups_list_is_made_and_its_tasks_go_to_its_members(page, wiki, monke
     rows.first.click()
     wait_for_assignee(page, "Call Zed", "alice")
 
-    # Who sees it…: everyone.
-    page.locator(".page-menu-btn").click()
-    page.locator("#list-for-btn").click()
+    # Who sees it: everyone.
+    open_list_settings(page).locator("#list-for-btn").click()
     who = page.locator("#list-for-dialog")
     expect(who.locator("#list-for-input")).to_have_value("group:hiring")
     who.locator("#list-for-input").select_option("")
@@ -1962,17 +1962,71 @@ def test_the_editor_completes_a_name_and_the_page_shows_it_as_a_chip(alice, wiki
     expect(items).to_have_text(["@bob", "@carol"])
 
 
+def test_a_lists_settings_open_its_dialogs_over_them(alice):
+    """Rename… and the others open over the settings, and Cancel comes back to
+    them. With a change not saved they are off, and say so: they load the page
+    again. Taken back, or saved, they are on."""
+    alice.goto("/tasks?list=team")
+    dialog = open_list_settings(alice)
+    expect(dialog.locator("h3")).to_have_text(["The list", "Only for you"])
+    buttons = [dialog.locator(b) for b in ("#list-rename-btn", "#list-delete-btn")]
+    for button, over in zip(buttons, ("#list-rename-dialog", "#list-delete-dialog")):
+        button.click()
+        alice.locator(over).get_by_role("button", name="Cancel").click()
+        expect(alice.locator(over)).to_be_hidden()
+        expect(dialog).to_be_visible()
+    for change, back in ((lambda: dialog.get_by_label("Follow this list").check(), lambda: dialog.get_by_label("Follow this list").uncheck()),
+                         (lambda: dialog.locator("[name=group]").select_option("none"), lambda: dialog.locator("[name=group]").select_option("day"))):
+        change()
+        for button in buttons:
+            expect(button).to_be_disabled()
+            expect(button).to_have_attribute("title", "Save your changes first")
+        back()
+        for button in buttons:
+            expect(button).to_be_enabled()
+
+
+def test_a_save_of_a_lists_settings_refused_in_part(alice, wiki):
+    """Each part goes to where it is kept, one refused or not. The dialog stays
+    and says which wasn't saved; a second Save sends that one alone, and the
+    page loads again."""
+    alice.goto("/tasks?list=team")
+    dialog = open_list_settings(alice)
+    sent = []
+    alice.on("request", lambda r: sent.append(r.url.rsplit("/", 1)[1]) if r.method == "POST" else None)
+    alice.route("**/tasks/follow-list", lambda r: r.fulfill(status=507, content_type="text/plain", body="The wiki is full."), times=1)
+    dialog.locator("[name=group]").select_option("none")
+    dialog.get_by_label("Follow this list").check()
+    dialog.get_by_label("Show its unassigned tasks in My tasks").check()
+    dialog.get_by_role("button", name="Save").click()
+    expect(dialog.locator(".task-settings-error")).to_have_text("Not saved: “Follow this list”. The wiki is full. The rest is saved.")
+    assert sent == ["settings", "follow-list", "mine-unassigned"]
+    expect(dialog.locator("#list-rename-btn")).to_be_disabled()
+    with alice.expect_navigation():
+        dialog.get_by_role("button", name="Save").click()
+    assert sent == ["settings", "follow-list", "mine-unassigned", "follow-list"]
+    dialog = open_list_settings(alice)
+    expect(dialog.get_by_label("Follow this list")).to_be_checked()
+    expect(dialog.get_by_label("Show its unassigned tasks in My tasks")).to_be_checked()
+    expect(dialog.locator("[name=group]")).to_have_value("none")
+    # The user's own choice alone writes nothing of the list's.
+    dialog.get_by_label("Follow this list").uncheck()
+    with alice.expect_navigation():
+        dialog.get_by_role("button", name="Save").click()
+    assert sent[4:] == ["follow-list"]
+
+
 @pytest.mark.task_dialog
 def test_follow_list_tells_of_every_task_and_one_can_be_unfollowed(alice):
-    # bob follows #team from its menu: a task alice adds is news to him, its
+    # bob follows #team in its settings: a task alice adds is news to him, its
     # card says so; he unfollows that task alone from its own menu.
     sign_in(alice, "bob")
     alice.goto("/tasks?list=team")
-    more_menu(alice)
+    settings_of = open_list_settings(alice)
+    settings_of.get_by_label("Follow this list").check()
     with alice.expect_navigation():
-        alice.get_by_role("menuitem", name="Follow list").click()
-    more_menu(alice)
-    expect(alice.get_by_role("menuitem", name="Unfollow list")).to_be_visible()
+        settings_of.get_by_role("button", name="Save").click()
+    expect(open_list_settings(alice).get_by_label("Follow this list")).to_be_checked()
     alice.keyboard.press("Escape")
     sign_in(alice, "alice")
     new(alice, "Added by alice")

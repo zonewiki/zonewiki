@@ -56,9 +56,8 @@ function wireFilter(filter, items, box, headSel) {
 }
 
 // What a change of the pins draws again: the lines, what the section has beyond
-// them, and on the Tasks page the row of pills and the Pin in the list's ⋯ menu.
-const PIN_FORM = 'form[action="/tasks/pin-list"]';
-const parts = () => ['.lists-rail', '.tasks-places', PIN_FORM, ...sectionParts('tasks')];
+// them, and on the Tasks page the row of pills.
+const parts = () => ['.lists-rail', '.tasks-places', ...sectionParts('tasks')];
 const pins = changes(parts, putLists);
 function putLists(drawn) {
   const left = document.querySelector('.tasks-places-group')?.scrollLeft;

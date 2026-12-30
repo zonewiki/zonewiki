@@ -16,7 +16,7 @@ from datetime import date, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import card, make_list, more_menu, open_edit, pick_date, say_yes, settle, today_tabs, wait_until
+from conftest import card, make_list, more_menu, open_edit, open_list_settings, pick_date, say_yes, settle, today_tabs, wait_until
 from editor_driver import task_comment, task_notes
 from tests.conftest import bare
 from tests import layout
@@ -50,14 +50,6 @@ def wait_for(page, title, **fields):
         found = [t for t in page.request.get("/api/tasks").json() if t["title"] == title]
         return bool(found) and all(found[0].get(k) == v for k, v in fields.items())
     wait_until(page, there)
-
-
-def open_list_settings(page):
-    more_menu(page)
-    page.get_by_role("menuitem", name="List settings…").click()
-    dialog = page.locator("#task-settings-modal")
-    expect(dialog).to_be_visible()
-    return dialog
 
 
 SHARES = "Who is in the main space will see and change this task. It can’t be made private again."
@@ -213,7 +205,7 @@ def test_a_shared_list_says_how_many_of_its_tasks_no_one_has(alice):
 
 
 def test_a_shared_lists_unassigned_tasks_can_be_in_my_tasks(alice):
-    """The list's ⋯ menu puts its unassigned tasks in her My tasks: they show
+    """The list's settings put its unassigned tasks in her My tasks: they show
     there and count, until someone else has them; one she takes stays.
     They say that no one has them, and are under what she ranked; one she
     takes is hers, on top, and says so no more."""
@@ -229,9 +221,10 @@ def test_a_shared_lists_unassigned_tasks_can_be_in_my_tasks(alice):
     expect(card(alice, "Free one")).to_have_count(0)
     expect(badge).to_be_hidden()
     alice.goto("/tasks?list=team")
-    more_menu(alice)
+    dialog = open_list_settings(alice)
+    dialog.get_by_label("Show its unassigned tasks in My tasks").check()
     with alice.expect_navigation():
-        alice.get_by_role("menuitem", name="Show unassigned in My tasks").click()
+        dialog.get_by_role("button", name="Save").click()
     expect(badge).to_have_text("2")
     alice.goto("/tasks?list=mine&view=open&group=none")
     expect(alice.locator(".tasks-mine-line")).to_have_text("Your own tasks, what is assigned to you, and what is unassigned in team.")
@@ -272,9 +265,10 @@ def test_a_shared_lists_unassigned_tasks_can_be_in_my_tasks(alice):
     expect(alice.get_by_text("1 task assigned to bob")).to_be_visible()
     # Hidden again, no line of it.
     alice.goto("/tasks?list=team")
-    more_menu(alice)
+    dialog = open_list_settings(alice)
+    dialog.get_by_label("Show its unassigned tasks in My tasks").uncheck()
     with alice.expect_navigation():
-        alice.get_by_role("menuitem", name="Hide unassigned from My tasks").click()
+        dialog.get_by_role("button", name="Save").click()
     alice.goto("/tasks?list=mine")
     expect(alice.locator(".tasks-mine-line")).to_have_text("Your own tasks and what is assigned to you. Given to others: 2")
 
@@ -348,8 +342,7 @@ def test_leave_out_of_my_tasks_is_a_setting_of_your_own_lists(alice, wiki):
 
 
 def delete_dialog(page):
-    page.locator(".page-header-actions .page-menu-btn").click()
-    page.locator("#list-delete-btn").click()
+    open_list_settings(page).locator("#list-delete-btn").click()
     dialog = page.locator("#list-delete-dialog")
     expect(dialog).to_be_visible()
     return dialog
@@ -429,8 +422,7 @@ def test_delete_sends_a_shared_lists_tasks_to_general(alice, monkeypatch):
     # general is a name as any other: renamed away, its tasks go along, and a
     # list made general takes the next tasks that lose theirs.
     alice.keyboard.press("Escape")
-    alice.locator(".page-header-actions .page-menu-btn").click()
-    alice.locator("#list-rename-btn").click()
+    open_list_settings(alice).locator("#list-rename-btn").click()
     alice.locator("#list-rename-input").fill("minutes")
     alice.locator("#list-rename-submit").click()
     alice.wait_for_url("**/tasks?list=minutes")

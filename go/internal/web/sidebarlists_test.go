@@ -259,7 +259,7 @@ func TestPinningAListAnswersWithItsLines(t *testing.T) {
 		}{
 			{`<div class="lists-rail"`, "\n</div>", true}, {`data-module="more-lists" role="menu"`, "</div></div>", true},
 			{`class="nav-more" data-of="more-lists"`, "\n</div>", true}, {`data-module="edit-lists" role="menu"`, "</div>", true},
-			{`<nav class="tasks-places"`, "</nav>", onTasks}, {`action="/tasks/pin-list"`, "</form>", onTasks && c.place != "all"},
+			{`<nav class="tasks-places"`, "</nav>", onTasks},
 		} {
 			drawn, there := part(w.Body.String(), p.from, p.to), part(page, p.from, p.to)
 			if drawn != there || (drawn != "") != p.there {

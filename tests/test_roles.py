@@ -687,7 +687,7 @@ class TestTheInterface:
         # Import… or the pills' order, which write.
         html = client.get("/tasks?list=team", headers=HOST).data.decode()
         assert 'class="btn page-menu-btn"' in html and 'data-tasks-action="export"' in html and 'id="task-more-btn"' in html
-        for writes in ('id="list-new-btn"', 'id="list-pin-btn"', 'id="list-unpin-btn"', "data-reorder", 'data-writes="1"',
+        for writes in ('id="list-new-btn"', 'id="task-settings-modal"', "data-reorder", 'data-writes="1"',
                        'id="task-import-modal"', "data-settings-"):
             assert writes not in html, writes
         write_page(wiki, "main/team-page", "# Team\n\n[[tasks: list=team]]\n")

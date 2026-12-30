@@ -288,7 +288,7 @@ While it is open the task keys do nothing, wherever the focus is (`js/taskkeys.j
 **Before the first change the lines you have are ticked, and the first change pins them with it**, so no line goes that you didn't untick.
 The page sends the ticked ones along (`shown`), and the server takes them only while you never chose (`PinsBegun` in `go/internal/shared/pins.go`), in the one write that makes the change: of two tabs the second changes what the first saved.
 With the last one unticked none is pinned, and it stays so: no line is left but the fixed ones.
-**Pin** in a list's ⋯ menu and a list made in the browser keep the lines the same way (Pins in `docs/spec/tasks.md`); a space is pinned in edit mode alone.
+A list made in the browser keeps the lines the same way (Pins in `docs/spec/tasks.md`); else lists and spaces are pinned in edit mode alone.
 
 **Each change is saved at once and shows on the page without a reload**: its answer is the lines, the number, the menu and the rows as the server draws them for the view the page is on, so an open editor and the view of the tasks last shown stay as they are.
 What was pinned, made or deleted elsewhere shows with the next answer.
@@ -440,7 +440,7 @@ Tests: `tests/test_settings_pages.py`, in a browser `tests/e2e/test_settings.py`
 
 What is for working with others shows only to someone who isn't alone in the wiki: `team` in `go/internal/web/views.go`, true when another user is in the settings, not disabled and not a pending sign-up (a viewer counts: they read and are told); false for a visitor and for no name.
 The page shell carries it (`pageShell.Team`, `<body data-team="1">`), and so do the routes that draw a door themselves.
-Behind it: the **@** chip of the task filter, **Follow** and **Tell…** on a task, **Follow list**, **Discuss…** (Page menu in `docs/spec/rendering.md`), the **By person** tab, the Unassigned line, and the **By** filter of Changes.
+Behind it: the **@** chip of the task filter, **Follow** and **Tell…** on a task, **Follow this list**, **Discuss…** (Page menu in `docs/spec/rendering.md`), the **By person** tab, the Unassigned line, and the **By** filter of Changes.
 The assigning doors need someone assignable besides who asks too (`CanAssign`: not a viewer, disabled or pending): the Assignee field, **Assign…** in a task's menu, **a**, and the editor's task settings' Assign.
 What the data holds shows all the same: a task's assignee and followers, an `@name` or `from:` typed into a filter.
 Kept for one alone: **Invite people** for an admin (the way out of being alone), the Groups and Spaces tabs, the search's Where menu.

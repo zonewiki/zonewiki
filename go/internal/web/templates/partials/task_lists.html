@@ -65,16 +65,9 @@
 {{- if .Private}}<span class="lists-rail-mark" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}{{if .Group}}<span class="lists-rail-mark" aria-hidden="true">{{template "icon_people"}}</span>{{end}}
 {{- end}}
 
-{{- /* The pin in a list's ⋯ menu (Ref; Pinned: it is one), the user's own: a
-    pinned list is a pill of their switcher and a line of their sidebar. */}}
-{{define "list_pin_form"}}<form method="post" action="/tasks/pin-list" class="page-menu-form"><input type="hidden" name="list" value="{{.Ref}}">
-{{- if .Pinned}}<button type="submit" role="menuitem" name="pin" value="0" id="list-unpin-btn">Unpin</button>
-{{- else}}<button type="submit" role="menuitem" name="pin" value="1" id="list-pin-btn">Pin</button>{{end}}</form>
-{{- end}}
-
 {{- /* What a change of the pinned lists draws again (listsweb.go pinnedLists): the
-    lines, what is beyond them, its menus, and on the Tasks page the row of pills (Row) and the Pin in the
-    ⋯ menu of the list it shows (Shown). data-sharing: drawn in sharing mode. */}}
+    lines, what is beyond them, its menus, and on the Tasks page the row of pills
+    (Row). data-sharing: drawn in sharing mode. */}}
 {{define "lists_drawn" -}}
 <div class="nav-section" data-section="tasks" data-drawn{{if .Sharing}} data-sharing{{end}}>
 {{template "nav_dots" .Tasks.More}}
@@ -83,9 +76,6 @@
 {{template "more_menus" .Tasks.More}}
 {{- with .Row}}
 {{template "tasks_places" .}}
-{{- end}}
-{{- with .Shown}}
-{{template "list_pin_form" .}}
 {{- end}}
 </div>
 {{- end}}

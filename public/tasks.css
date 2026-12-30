@@ -116,7 +116,7 @@
   .tasks-places { --places-radius: calc(1.125rem + 3px); }
 }
 
-/* The lists as lines in the sidebar, under Tasks (task_lists.html
+/* The lists as lines in the sidebar, under Lists (task_lists.html
    .lists-rail; style.css shows it where the sidebar has its names, and hides
    the row of pills where that is beside the page): the views (My tasks, the
    Inbox, All tasks), the pins, the others that have a line. Lines are the
@@ -1252,6 +1252,18 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-settings-head .modal-label { margin: 0; }
 .task-settings-modal .task-add-fields { margin-top: 0; }
 .task-settings-where { margin: 0; }
+/* A list's own page: what is the list's and what is only yours, each with its
+   heading; the list's name and who sees it as lines with a button. */
+.task-settings-part { display: flex; flex-direction: column; gap: .75rem; }
+.task-settings-part + .task-settings-part { margin-top: .5rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+.task-settings-part h3 { margin: 0; font-size: var(--text-s); font-weight: 600; }
+.task-settings-part h3 + .task-settings-where { margin-top: -.6rem; }
+.task-settings-line { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: .75rem; }
+.task-settings-what { grid-column: 1; font-size: var(--text-xs); font-weight: 500; color: var(--muted); }
+.task-settings-now { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
+.task-settings-line .btn { grid-column: 2; grid-row: 1 / span 2; }
+.task-settings-check .field-hint { display: block; }
+.task-settings-delete { margin-right: auto; }
 .task-settings-error { margin: 0; font-size: var(--text-s); color: var(--error-text); }
 .task-field { display: flex; flex-direction: column; gap: .25rem; }
 /* Notes: one line above the field, as tall as the bar so nothing moves when

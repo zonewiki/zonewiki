@@ -813,7 +813,7 @@ def test_the_tasks_page_has_the_menu_with_new_list(client, shop):
 
 def test_a_lists_actions_are_a_lists_alone(client, shop):
     page = client.get("/tasks?list=shop", headers=HOST).get_data(as_text=True)
-    for item in ("list-rename-btn", "list-pin-btn", "list-delete-btn"):
+    for item in ("list-rename-btn", "list-delete-btn"):
         assert item in page, item
     assert "list-share-btn" not in page and "tag-rename-btn" not in page    # a shared list; no tag here
     for url in ("/tasks", "/tasks?list=nolist"):

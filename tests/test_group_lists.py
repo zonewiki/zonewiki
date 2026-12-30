@@ -32,6 +32,8 @@ LIST = "hiring"
 REF = f"hiring/{LIST}"         # its address: the space's list is named with its space
 LABEL = f"hiring / {LIST}"     # as the Tasks page shows it: with its space's title (its name)
 FOLDER = layout.list_dir(layout.space("hiring"), LIST)     # the list's folder, in the group's
+# The box of a list's settings, not ticked.
+UNASSIGNED = '<input type="checkbox" id="list-unassigned" name="show" data-own="/tasks/mine-unassigned">'
 
 
 def mcp(client, who, tool, **args):
@@ -848,17 +850,16 @@ def test_a_list_you_are_one_of_is_under_your_lists_until_you_pin_it(client, wiki
     pills, more = places(client)
     assert pills == ["mine", "inbox"] and more == ["Your lists", LABEL, "Other lists", "team"]
     page = client.get(f"/tasks?list={REF}", headers=HOST).get_data(as_text=True)
-    assert 'id="list-pin-btn"' in page and 'id="list-unpin-btn"' not in page
     assert client.post("/tasks/pin-list", data={"list": REF, "pin": "1", "shown": REF}, headers=HOST).status_code == 302
     own = json.loads((wiki / layout.lists_file(layout.own("carol"))).read_text())
     assert own["pinned"] == [REF]
     assert places(client)[0] == ["mine", "inbox", f"list:{REF}"]
-    # Its unassigned tasks in her My tasks are her own choice too: the menu
-    # offers the other way then, and My tasks' line names the list.
-    assert 'id="list-unassigned-show-btn"' in page and "what is unassigned in" not in client.get("/tasks?list=mine", headers=HOST).get_data(as_text=True)
+    # Its unassigned tasks in her My tasks are her own choice too: the box
+    # in its settings is ticked then, and My tasks' line names the list.
+    assert UNASSIGNED in page and "what is unassigned in" not in client.get("/tasks?list=mine", headers=HOST).get_data(as_text=True)
     assert client.post("/tasks/mine-unassigned", data={"list": REF, "show": "1"}, headers=HOST).status_code == 302
     page = client.get(f"/tasks?list={REF}", headers=HOST).get_data(as_text=True)
-    assert 'id="list-unassigned-hide-btn"' in page and 'id="list-unassigned-show-btn"' not in page
+    assert UNASSIGNED not in page and UNASSIGNED[:-1] + " checked>" in page
     mine = client.get("/tasks?list=mine", headers=HOST).get_data(as_text=True)
     assert f'Your own tasks, what is assigned to you, and what is unassigned in <a href="/tasks?list={REF}">{LABEL}</a>.' in mine
     assert f'data-init-unassigned="{REF}"' in mine
@@ -900,7 +901,7 @@ def test_a_pin_is_only_the_users_own(client, wiki):
     sign_in(client, "alice")
     assert client.post("/tasks/pin-list", data={"list": "team", "pin": "0"}, headers=HOST).status_code == 302
     page = client.get("/tasks?list=team", headers=HOST).get_data(as_text=True)
-    assert 'name="everyone"' not in page and 'id="list-pin-btn"' in page
+    assert 'name="everyone"' not in page
     before = (wiki / layout.lists_file()).read_text()
     assert client.post("/tasks/pin-list", data={"list": "team", "pin": "1", "everyone": "1"}, headers=HOST).status_code == 302
     assert (wiki / layout.lists_file()).read_text() == before

@@ -1,15 +1,15 @@
 // The tabs of My tasks, the Inbox, All tasks and a list as the viewer changes them (tasks.js
-// initTasksInstance): Save as tab… (the ⋯ menu, and the filter field while
-// it holds the viewer's words), and a tab's own menu (a click on the tab
+// initTasksInstance): Save as tab (the filter field, while it holds the
+// viewer's words), and a tab's own menu (a click on the tab
 // shown, its ▾, or a right-click or the menu key on any tab):
-// Rename…, Edit…, Move left, Move right, Delete; on All tasks and a list,
-// Use everyone's tabs. The server says which sets the viewer may save
+// Rename…, Edit…, Move left, Move right, Delete, Add a tab…; on All tasks and
+// a list, Use everyone's tabs in the ⋯ menu. The server says which sets the viewer may save
 // (data-tabs-whose on the tab control: mine, inbox, own, shared) and each
 // set as a save's was_tabs wants it (data-tabs-mine, -inbox, -shared, -own). A change sends
 // the whole set (TasksCore.tabsAfter) to POST
 // /api/tasks/settings, which checks it: offering is no check. After a save
 // the page loads again without what was chosen on it (openAnew in js/taskview.js).
-// Add a tab… in the ⋯ menu adds one from presets (Today, Tomorrow, Next 7
+// Add a tab… adds one from presets (Today, Tomorrow, Next 7
 // days); a new tab asks who it is for (Just me /
 // Everyone) where both sets may be saved, Just me at first.
 // All tasks shows everyone's tabs, then the viewer's own (data-tab-own), one
@@ -179,27 +179,23 @@ function saveAsTab(whom = 'own') {
   if (choice) { f.whom.value = whom; sayWhere(''); }
 }
 
-// ── Add a tab… (the ⋯ menu's, below): a preset ──
+// ── Add a tab… (last in every tab's menu, below): a preset ──
 // Where the page offers a save (whose), not in sharing mode (nor on
 // Updates, which has none). Just me / Everyone at the menu's top, where
 // there is a choice: picking one opens the menu again with it chosen.
-// The filter's own way in is Save as tab, beside it in the ⋯ menu and in
-// the filter field.
+// The filter's own way in is Save as tab, in the filter field. The menu opens
+// at the tab it was asked from (anchor), or where a right-click was (at).
 const adds = !sharingOn() && !app.initUpdates;
-// The ⋯ the menu opens under: the page's on the Tasks page, else the
-// toolbar's; the tabs should neither be drawn (a menu needs an anchor).
-const moreAnchor = () => [app.appEl?.querySelector('.tasks-more-btn'), document.querySelector('.page-menu-btn')]
-  .find(el => el?.getClientRects().length) ?? tabsEl;
-function addMenu(whom = 'own') {
+function addMenu(anchor, at, whom = 'own') {
   const items = [
     ...(choice ? [{ row: 'For', items: [['whom:own', 'Just me', 'Just me', '', whom === 'own'], ['whom:shared', 'Everyone', 'Everyone', '', whom === 'shared']] }, '-'] : []),
     ...PRESETS.map(([name], i) => [`preset:${i}`, name]),
   ];
   app.showMenu('Add a tab', items, action => {
-    if (action.startsWith('whom:')) { addMenu(action.slice(5)); return; }
+    if (action.startsWith('whom:')) { addMenu(anchor, at, action.slice(5)); return; }
     const [name, filter] = PRESETS[Number(action.slice(7))];
     addPreset(whom, { name, filter });
-  }, moreAnchor());
+  }, anchor, at);
 }
 
 // ── A tab's menu ──
@@ -242,6 +238,11 @@ function editTab(t) {
   ask('Edit tab', tab, { more: !t.open, limit: true, fixedName: asOwn, where }, v => save(which,
     asOwn ? tabsAfter('add', sets.own, { tab: v }) : tabsAfter('edit', sets[which], { name: t.name, tab: v }), t.open ? 'open' : v.name));
 }
+// What the menu of tab t has: its own items, then Add a tab….
+const menuItems = t => {
+  const own = tabItems(t);
+  return [...own, ...(adds ? [...(own.length ? ['-'] : []), ['addtab', 'Add a tab…']] : [])];
+};
 function runTab(t, action) {
   const set = () => sets[t.set] || [];   // as it is when saved: another save may be answered meanwhile
   if (action === 'rename') {
@@ -257,12 +258,12 @@ function runTab(t, action) {
 }
 function tabMenu(btn, anchor, at) {
   const t = tabOf(btn);
-  const items = tabItems(t);
+  const items = menuItems(t);
   if (!items.length) {
     showNotice(list ? 'This tab is everyone’s: who manages the list changes it.' : 'This tab is everyone’s: the owners of the main space change it.');
     return;
   }
-  app.showMenu(`Tab: ${t.name}`, items, action => runTab(t, action), anchor, at);
+  app.showMenu(`Tab: ${t.name}`, items, action => (action === 'addtab' ? addMenu(anchor, at) : runTab(t, action)), anchor, at);
 }
 // A click on the tab shown, where it has a menu (data-menu, its ▾ in
 // tasks.css): the menu, not a switch to it (js/tasktabs.js's click skips a
@@ -271,7 +272,7 @@ function tabMenu(btn, anchor, at) {
 tabsEl.dataset.tabMenu = '1';
 function markMenus() {
   for (const b of tabsEl.querySelectorAll('[data-view], [data-tab]')) {
-    b.toggleAttribute('data-menu', tabItems(tabOf(b)).length > 0);
+    b.toggleAttribute('data-menu', menuItems(tabOf(b)).length > 0);
   }
 }
 markMenus();
@@ -303,12 +304,10 @@ if (app.filterSearch) {
 
 // ── The ⋯ menu's (js/tasksettings.js) ──
 const ownSet = !selfSet && whose.has('own') && sets.own.length > 0;
-const tabActions = () => [...(adds ? [['addtab', 'Add a tab…']] : []), ['savetab', 'Save as tab…'], ...(ownSet ? [['everyones', 'Use everyone’s tabs']] : [])];
+const tabActions = () => [...(ownSet ? [['everyones', 'Use everyone’s tabs']] : [])];
 function runTabAction(action) {
-  if (action === 'addtab') addMenu();
-  else if (action === 'savetab') saveAsTab();
-  else if (action === 'everyones') notify(save('own', { tabs: [] }, ''));
-  else return false;
+  if (action !== 'everyones') return false;
+  notify(save('own', { tabs: [] }, ''));
   return true;
 }
 return { tabActions, runTabAction };

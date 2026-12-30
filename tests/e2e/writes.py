@@ -197,6 +197,12 @@ def list_settings(page, new_tags="#garden"):
     page.locator("#task-settings-new").fill(new_tags)
 
 
+def follow_in_settings(page):
+    more_menu(page)
+    page.get_by_role("menuitem", name="List settings…").click()
+    page.get_by_label("Follow this list").check()
+
+
 def rename_tab(page, name="Plants"):
     page.locator("#tasks-tabs [role=tab]", has_text="Today").click(button="right")
     page.locator(".task-menu").get_by_role("menuitem", name="Rename…").click()
@@ -333,6 +339,9 @@ WRITES = [
           "The settings couldn’t be saved.", typed="#garden", field=lambda page: page.locator("#task-settings-new"),
           other=lambda page: list_settings(page, "#another"),
           taken="The settings are saved: reload the page to see them."),
+    Write("following a list", "js/tasksettings.js", "box.dataset.own", on_team(follow_in_settings), button("Save"),
+          "It couldn’t be saved.", other=lambda page: list_settings(page, "#another"),
+          taken="The settings are saved: reload the page to see them.", to="/tasks/follow-list"),
     Write("an import", "js/tasksettings.js", "/api/tasks/import", on_team(pick_import), button("Import"),
           "The tasks couldn’t be imported.", typed="garden", field=lambda page: page.locator("#task-import-tag"),
           other=lambda page: pick_import(page, "Bread", "another")),

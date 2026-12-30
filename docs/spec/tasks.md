@@ -362,7 +362,7 @@ A tab is undated without a `start:` or `by:` word (a `due:`-only one too), with 
 
 ### The tabs and the Open tab's control
 
-A segmented control (`.view-tabs`, one button per tab in the set's order: Open `data-view="open"`, each filter tab `data-tab="<i>"` with `data-tab-filter`, `-group`, `-sort`, `-limit`, `data-tab-own` for one of your own on All tasks or a list and `data-tab-over` for one of those in the place of everyone's); by default **Open** alone; **Add a tab…** in the ⋯ menu adds one (Adding a tab).
+A segmented control (`.view-tabs`, one button per tab in the set's order: Open `data-view="open"`, each filter tab `data-tab="<i>"` with `data-tab-filter`, `-group`, `-sort`, `-limit`, `data-tab-own` for one of your own on All tasks or a list and `data-tab-over` for one of those in the place of everyone's); by default **Open** alone; **Add a tab…** in a tab's menu adds one (Adding a tab).
 The control carries each set the view has as a save's `was_tabs` wants it (`data-tabs-mine`, `data-tabs-inbox`, `data-tabs-shared`, `data-tabs-own`) and which you may save (`data-tabs-whose`: `mine`; `inbox`; `own`, `shared`; each exactly where its save would pass, `TabsRefused`).
 Where the tab shown has a menu (`data-menu` on it), it carries a **▾** (`data-tab-menu` on the control): a click on it opens the menu instead of switching to it again; a tab with no menu for the viewer (everyone's Open, to a member) has no ▾, and a click on it does nothing (Saving and editing tabs). The click still reaches the page, so its popups close as for any other.
 On phones the tabs' control spans the full width.
@@ -442,8 +442,8 @@ A tag's rename changes it in the filters of the sets you may save, too (Renaming
 One named as one of everyone's filter tabs (in any case) takes its place, for you: later changes to everyone's don't reach you.
 One named as everyone's Open entry is left out, though it is saved: no save checks it (on All tasks that would read the shared registry).
 
-**Save as tab…** in the list's ⋯ menu, and **Save as tab** at the end of the filter field while it holds words of yours, asks a name in the **Save as tab** dialog.
-In the field it is a disk (`.chip-input-save`, named "Save as tab"), and its hover says what it does ("Save this filter as a tab"): the words would take the room the filter is typed in.
+**Save as tab**, at the end of the filter field while it holds words of yours, asks a name in the **Save as tab** dialog.
+It is a disk (`.chip-input-save`, named "Save as tab"), and its hover says what it does ("Save this filter as a tab"): the words would take the room the filter is typed in.
 The tab gets the filter field's words (not the page's own, locked ones), the grouping shown (`none` for one list) and the sort shown (none for the manual order), and goes last, into the set it is for (Who a new tab is for).
 The dialog says what it saves ("The filter “#work”, grouped and in the order shown, as a tab of My tasks."; on a list "as a tab of this list, for everyone" or "as a tab of yours on this list", as Just me / Everyone stands).
 
@@ -460,7 +460,7 @@ Where there is no choice the tab goes where it can and the dialog says where: yo
 
 #### Adding a tab
 
-**Add a tab…** in the list's ⋯ menu, before **Save as tab…**, opens a menu that adds a tab from presets:
+**Add a tab…**, last in the menu of every tab, opens a menu at that tab that adds one from presets:
 
 | Item | Adds |
 |------|------|
@@ -470,12 +470,12 @@ Where there is no choice the tab goes where it can and the dialog says where: yo
 
 It is not a button beside the tabs: the header's one main button is **New task**.
 The filter field's words are saved by **Save as tab** (Saving and editing tabs), not from this menu.
-It is offered wherever a tab can be saved (`data-tabs-whose`) and the app has a ⋯ menu: not to a viewer, not in sharing mode, not on Updates, and not in a page's preview or an old version.
+It is offered wherever a tab can be saved (`data-tabs-whose`), on a page's embed too: not to a viewer, not in sharing mode, not on Updates, and not in a page's preview or an old version.
 
 A preset is added at once (but for Just me over a name of everyone's: the dialog first, Who a new tab is for), last, under its name, with no grouping, sort or limit of its own, to the set Just me / Everyone at the top of the menu picks where there is a choice (Who a new tab is for); the page loads again on it, as after any save.
 On All tasks with no set of everyone's saved yet, the page draws the default (Open alone) as everyone's set (`data-tabs-shared`), so Everyone adds the first tab after Open.
 A preset whose name the set has already (in any case) is refused as any save of a name taken, in a notice.
-So Today, deleted, is two clicks away again.
+So Today, deleted, is three clicks away again.
 
 A tab's menu is a click on the tab shown (its **▾**), or a right-click, the menu key or Shift+F10 on any tab (`Tab: <name>`):
 
@@ -485,12 +485,13 @@ A tab's menu is a click on the tab shown (its **▾**), or a right-click, the me
 | **Edit…** | The **Edit tab** dialog: Name, Filter (empty: every open task), Shows (As the view does, Flat, Plan, By person, By list), Order (As the view does, Manual, Due date, Created), WIP limit (1–99, empty none) | on a filter tab; on Open, Name and WIP limit alone |
 | **Move left**, **Move right** | Swaps it with its neighbour in its set | where it has one there; not on, nor toward, a tab of your own in the place of everyone's, where the move would show nothing |
 | **Delete** | Takes it out | on every filter tab of a set you save |
+| **Add a tab…** | Adds a tab from a preset (above) | last, after a line, on every tab where a tab can be saved |
 
 Open is an entry of its set like the filter tabs: it is renamed, moved and given a WIP limit (**Edit…** with Name and WIP limit alone), never given a filter, a grouping or a sort, and never deleted.
 Any filter tab can be deleted: a set with Open alone is a set (Today, deleted, stays deleted).
-On All tasks, to who may not change everyone's tabs, a filter tab of everyone's offers **Edit…** alone, with its name fixed: it is saved as a tab of your own of that name ("Saved as a tab of yours of this name: it takes the place of everyone’s, for you.").
-Everyone's Open offers nothing there ("This tab is everyone’s: the owners of the main space change it.").
-A list does the same with its own set, to who doesn't manage it ("This tab is everyone’s: who manages the list changes it.").
+On All tasks, to who may not change everyone's tabs, a filter tab of everyone's offers of these **Edit…** alone, with its name fixed: it is saved as a tab of your own of that name ("Saved as a tab of yours of this name: it takes the place of everyone’s, for you.").
+Everyone's Open has **Add a tab…** alone there.
+A list does the same with its own set, to who doesn't manage it.
 **Use everyone's tabs**, in the ⋯ menu while you have tabs of your own on All tasks or on a list, takes them all out.
 Edit starts from the tab as its set has it, or as its button shows it where no set the page has holds it (the default tabs one who isn't in the main space sees).
 
@@ -724,9 +725,20 @@ Dates decide where a task appears, never whether.
 
 ## Settings
 
-**List settings…**, the first item of the list's **⋯ menu** (on a wiki page the ⋯ of the embed's toolbar, `#task-more-btn`; on the Tasks page the page's own ⋯ beside the heading, which holds the list's actions too: The Tasks page's ⋯ menu), opens **List settings** (`#task-settings-modal`, `js/tasksettings.js`): what the list is and how it opens.
+**List settings…**, the first item of the list's **⋯ menu** (on a wiki page the ⋯ of the embed's toolbar, `#task-more-btn`; on the Tasks page the page's own ⋯ beside the heading, The Tasks page's ⋯ menu), opens **List settings** (`#task-settings-modal`, `js/tasksettings.js`): what the list is and how it opens.
 A setting is kept where it belongs: what the tasks shown are with them (a list's own with the list, My tasks' and the Inbox's with you, All tasks' for everyone), how a page looks at them in that page's `[[tasks: …]]`.
 Tabs are no field of it, their names and WIP limits neither: they are saved and edited on the tabs themselves (Saving and editing tabs).
+
+**On a list's own page (`/tasks?list=<name>`) the dialog has two parts**, each shown only with something in it (drawn by `templates/tasks_page.html`; the other dialogs have the fields alone):
+
+| Part | What it has | For whom |
+|------|-------------|----------|
+| **The list** | the line that says whose these settings are; **Name**, with **Rename…**; **Who sees it** (the space's name, "Only you" for a private list; not in a wiki without users), with **Change…**, on a private list **Make shared…**; then the fields below | who manages the list |
+| **Only for you** | two boxes, each where it can be chosen: **Follow this list** (Following a list) and **Show its unassigned tasks in My tasks** (Show unassigned in My tasks) | who may write tasks, of a shared list |
+| the foot | **Delete…**, at the left, apart from Save and Cancel | who manages the list |
+
+**Rename…**, **Change…**, **Make shared…** and **Delete…** open their dialogs over this one; Cancel there comes back to it.
+They load the page again, so while something here is changed and not saved they are off, with "Save your changes first" as their hover.
 
 | Field | Setting | Whose | |
 |-------|---------|-------|---|
@@ -770,8 +782,8 @@ No view offers a WIP limit or tab names: they are each tab's (The WIP limit, Tab
 The dialog shows what is changed most: Opens on and The Open tab shows.
 The other fields show only when set as the dialog opens (`[data-field]`, `showField` in `settingsForm`);
 for the rest a line of quiet words under the fields offers each the view has, "+ Tags of a new task", "+ Filter by tag", "+ Filter by person", "+ Keep tasks", "+ Leave out of My tasks" (`.task-add-fields`, as in the task dialog): a click shows the field and puts the cursor in it, and ticks a box (Keep tasks, Leave out of My tasks), since asking for it is asking for that.
-A list is pinned and unpinned in the Tasks page's ⋯ menu, where this dialog is opened too, not here (The Tasks page's ⋯ menu).
-The line above Save says whose the settings are: the list's, for everyone (or "which only you see" for a private list), or the page's.
+A list is pinned and unpinned in the sidebar's edit mode, not here (Pins).
+The line above Save says whose the settings are: the list's, for everyone (or "which only you see" for a private list), or the page's; on a list's own page it stands under the heading **The list**, so the choices only for you aren't read as everyone's.
 
 ### The WIP limit
 
@@ -790,11 +802,11 @@ A list's, My tasks' or All tasks' settings hold no `labels` nor `limit` (the tab
 ### Not which list it shows
 
 `list=` isn't in this dialog (it is in the editor's, where the dialog writes the embed: `.Editor` in `task_settings_dialog`).
-Another name there would show another list, which reads like a rename and isn't one; a list is renamed by **Rename…** in the ⋯ menu of `/tasks?list=<name>` and made by **New list…** there.
+Another name there would show another list, which reads like a rename and isn't one; a list is renamed by **Rename…** in its settings on `/tasks?list=<name>` and made by **New list…** in the ⋯ menu there.
 
 ### Where there are no settings
 
-No List settings…: the editor's preview, an old version, a page from the uncommitted list (only a page view renders its own file: `RenderOpts.EditSlug`) unless it shows a list you may change, a name no list has, the headless app, a viewer, sharing mode.
+No List settings…: the editor's preview, an old version, a page from the uncommitted list (only a page view renders its own file: `RenderOpts.EditSlug`) unless it shows a list you may change, a name no list has, the headless app, a viewer, sharing mode; nor a list's own page for who neither manages it nor has a choice of their own about it.
 Of those, a viewer's list on `/tasks` or on a page view keeps its ⋯ menu, with Export tasks (Export and import); the preview, an old version, the headless app and sharing mode have none.
 
 ### Where settings are kept
@@ -819,6 +831,9 @@ My tasks' dialog says "For My tasks: yours alone.", the Inbox's "For your Inbox:
 What Zonewiki mails you about your tasks is not a setting of My tasks or of any list: it is on the **Notifications** tab of your Settings (Mail, under News on your tasks).
 
 ### Saving settings
+
+**On a list's own page Save sends each part that was changed to where it is kept** (`saveEach` in `js/tasksettings.js`): the list's settings as below, **Follow this list** to `POST /tasks/follow-list`, the unassigned to `POST /tasks/mine-unassigned`.
+All are sent, one refused or not. With one refused the dialog stays open and says which wasn't saved and why; what was saved counts as kept, so a second Save doesn't send it again, and the page loads again once the dialog closes.
 
 The dialog sends only what was changed (`changedParams`) to `POST /api/tasks/settings` (`tasksSettingsRoute`), and the tabs send a set of tabs (`js/taskeditabs.js`), each to its place:
 
@@ -1929,7 +1944,7 @@ Who follows is kept in the task (`"followers": ["dan", "alice"]`, in the order t
 
 ### Following a list
 
-**Follow list** in a shared or group's list's ⋯ menu on the Tasks page (**Unfollow list** the other way) makes you follow every task in it, those added later too: you are told what who follows a task is told (a comment, closed, reopened, its due date or description changed, given to someone else or taken), and also that someone else **added** a task to it ("bob added it").
+**Follow this list** in a shared or group's list's settings (**List settings…** on the Tasks page, Only for you) makes you follow every task in it, those added later too: you are told what who follows a task is told (a comment, closed, reopened, its due date or description changed, given to someone else or taken), and also that someone else **added** a task to it ("bob added it").
 Every way in counts, once: a task made there, filed from an Inbox or a private list, moved from another list or space, put there as its list was deleted, or imported.
 It is told that it was added, never from where, and only to who sees the task now, as all news.
 A task filed and given to you in one go is only given to you, and one its filer took by filing it is only added; a series' next occurrence isn't added again, and a task that was closed before it came isn't told.
@@ -1949,11 +1964,11 @@ A comment's mail goes to who follows the list as to who follows the task (`tellC
 
 | Rule | |
 |------|---|
-| Only a shared or group's list, by a user | A private list has nobody else's news: refused, and its menu has no Follow list; an asker with no name, or a visitor, follows none |
+| Only a shared or group's list, by a user | A private list has nobody else's news: refused, and its settings have no Follow this list; an asker with no name, or a visitor, follows none |
 | By who may change tasks | As a task is followed: a viewer (to whom no task is given) doesn't (`MayWrite`), and their menu has none |
 | Only who sees it | A list you don't see is no list to follow ("No list #…", as one that isn't there); one moved to a group you aren't in tells you nothing, the rule asks the task |
 | The list renamed or moved | Who followed it follows it by its new name and place (`listFollowsMoved`), moved to another space only who sees it there: anyone else lets go of it, as of a page moved where they don't see it; deleted, nobody follows it. Where the change failed and could be taken back only in part, and the list is still there by its old name, they stay with it (`listStands`), as with one whose move or delete stopped with it in both places |
-| Not kept is said | Where your watch file can't be read or written, Follow list and Unfollow list answer an error (500, or the tool's) that nothing was changed (`KeepWatches`) |
+| Not kept is said | Where your watch file can't be read or written, following a list and unfollowing it answer an error (500, or the tool's) that nothing was changed (`KeepWatches`) |
 | Following again | Keeps nothing of before: it starts anew, and forgets the tasks unfollowed in it (those found gone too); one whose task can't be found because a task file can't be read stays unfollowed (`Store.FindEachStrict`: the task files read once for all of them) |
 
 ### Updates
@@ -2126,7 +2141,7 @@ A recurring task's next occurrence keeps it; so does an export.
 ## Keep tasks
 
 A task with `keep: true` is never archived: ticking it off means "done for now, back to the pool".
-It suits a shopping list used with the task app's views: Open is the catalogue of staples, starting items today puts them on a Today tab (the actual shopping list; **Add a tab…** in the list's ⋯ menu adds one: Adding a tab), and ticking one off sends it back to Open.
+It suits a shopping list used with the task app's views: Open is the catalogue of staples, starting items today puts them on a Today tab (the actual shopping list; **Add a tab…** in a tab's menu adds one: Adding a tab), and ticking one off sends it back to Open.
 Cards mark keep tasks with ⟲ (`.task-keep`).
 A list's setting Keep tasks (`keep`, List settings…) makes new tasks there keep tasks.
 
@@ -2246,10 +2261,10 @@ A wiki not named yet has no group: a group's folder is no one's then, and nobody
 
 #### Making a group's list
 
-You make one with **New list…** (For: a group you are in; an assistant's `create_task_list` with `space`), and its owners move it with **Who sees it…** in its ⋯ menu (`#list-for-dialog`, `POST /tasks/list-for` with `for`: `group:<g>` or empty for everyone; `SetListPlaceOp`): to everyone, or to another group of theirs, its entry to that place's registry and its tasks' files to that place's folder, in one commit ("Move list #hiring to the group hiring", "… to everyone").
+You make one with **New list…** (For: a group you are in; an assistant's `create_task_list` with `space`), and its owners move it with **Change…** beside Who sees it in its settings (`#list-for-dialog`, `POST /tasks/list-for` with `for`: `group:<g>` or empty for everyone; `SetListPlaceOp`): to everyone, or to another group of theirs, its entry to that place's registry and its tasks' files to that place's folder, in one commit ("Move list #hiring to the group hiring", "… to everyone").
 A group is offered only to who is in it (`cleanGroup`): a list they moved elsewhere they wouldn't see.
 A private list goes to a group with **Make shared…**, whose For offers your groups beside everyone (`ShareListOp`), never through everyone on the way.
-Who sees it… and Make shared… offer only the spaces you write in (`SpacesWritten`): neither a space you read alone nor the main space when you only read it; nor does Delete… offer a list you only read to take the tasks.
+Change… and Make shared… offer only the spaces you write in (`SpacesWritten`): neither a space you read alone nor the main space when you only read it; nor does Delete… offer a list you only read to take the tasks.
 **What names a moved list follows it as a rename does** (Renaming a list; `MoveListTo`, the same plan, `newListPlan`): the `list=` of embeds and the `?list=` of links on pages and in tasks' text, and the pins, become its address there (`dev/todo` becomes `ops/todo`, a plain `todo` on a page of ops), only where every reader sees it there, and in the mover's personal space; elsewhere the old address stays and names no list. The list's own tasks go with it, so their text is read where it goes and names it there, in the move's own write (`ownTextMoved`), never before it: the history of the space it leaves holds it as it was there, and no file of the space it leaves names its new place.
 Nothing is written before the landings, as for a rename: the move itself lands first, by the mover (both registries, its tasks moved, the pages and tasks re-pointed in the space it goes to that the mover writes: `landListPlace`), a commit in the space it goes to, then one in the space it leaves (How a move between two spaces is made in `docs/spec/spaces.md`); then each other space lands in one landing of Zonewiki's (`Re-point links and pins to a moved list`, `LandApart`), the mover's personal space and the re-pointed text of the space it leaves too, each file expecting the read it was planned from.
 Refused before its own landing (a hand edit since, a file that can't be read or written), the move leaves nothing anywhere: the list stays where it was and no space names its address there (`TestAMoveRefusedAtItsOwnLandingLandsNoOtherPlace`, `TestAMoveWhoseRePointingFailsMovesNothing`); a store's failure is said as the lists not saved, never in the store's words.
@@ -2339,7 +2354,7 @@ The tasks' word leaves it out for anyone else (`Store.Word(who, …)`): a write 
 **Its owners and its space's owners manage the list**: rename it, delete it, set its settings (`CanManageList` in `go/internal/access/taskaccess.go`, its space's owners `OwnsTasksAt`; `listForManage` in the operations).
 A space's owners are those its member list makes owners (`OwnedBy`: a user named, through a group, or `admins`), as a connection's limits let them; the main space's first list says `everyone:writes, admins:owns`, so there the admins own it.
 An admin is no owner of a space by being an admin: a list of a space an admin isn't in is no list to them, and a space whose owning entries take in no one is an admin's to hand on (Making and managing a space in `docs/spec/users.md`), not everyone's to manage.
-**Everyone else who may write tasks changes its tasks and leaves the list as it is** (`CanWriteList`): its ⋯ menu has no Rename…, Delete… or List settings… for them, and the routes and tools answer 403, "#ops is bob's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and its space's owners'."
+**Everyone else who may write tasks changes its tasks and leaves the list as it is** (`CanWriteList`): its List settings… have no Rename…, Delete… or settings of the list for them, only what is their own (Settings), and the routes and tools answer 403, "#ops is bob's list: its tasks are yours to change, the list itself (its name, its settings, deleting it) is theirs and its space's owners'."
 Among a hundred people a list isn't everyone's to rename or delete.
 A list from before owners has none: it is its space's owners' ("#old is changed by the owners of its space …"), and so is every list called `general`, however it was made or came by its name (The list general, below).
 A private list is its user's.
@@ -2347,14 +2362,14 @@ A private list is its user's.
 | Action | Who may | In the browser | Route | MCP tool |
 |--------|---------|----------------|-------|----------|
 | Make a list | whoever may write tasks | New list… (the Tasks page's ⋯ menu, the List field, the move dialog), Create the list #<name> | `POST /tasks/new-list`; `POST /api/tasks/lists` (the List field and the move dialog) | `create_task_list` (with `space`) |
-| Rename it | its owners and its space's owners (a private list: its user) | Rename… | `POST /tasks/rename-list` | `rename_task_list` |
-| Delete it | its owners and its space's owners (a private list: its user) | Delete… | `POST /tasks/delete-list` | — |
+| Rename it | its owners and its space's owners (a private list: its user) | List settings…, Rename… | `POST /tasks/rename-list` | `rename_task_list` |
+| Delete it | its owners and its space's owners (a private list: its user) | List settings…, Delete… | `POST /tasks/delete-list` | — |
 | Change its settings | its owners and its space's owners (a private list: its user) | List settings… | `POST /api/tasks/settings` (`{list, set}`) | — |
-| Move it to everyone or a group | who manages a shared list and writes in that group's space | Who sees it… | `POST /tasks/list-for` | `rename_task_list` with a `new_name` that names the space (`recipes/todo`) |
-| Make it shared | a private list's user | Make shared… (everyone, or a group of theirs) | `POST /tasks/share-list` | `rename_task_list` with a `new_name` that names the space (`recipes/todo`) |
-| Pin or unpin it, for yourself | whoever sees it and may write tasks | Pin, Unpin | `POST /tasks/pin-list` (`pin`: `1`, `first`, `0`) | — (`create_task_list` pins the list it makes) |
-| Show its unassigned tasks in your My tasks (a shared or group's list) | whoever sees it and has My tasks | Show unassigned in My tasks, Hide unassigned from My tasks | `POST /tasks/mine-unassigned` (`show`: `1`, `0`) | — |
-| Follow it, for yourself (a shared or group's list) | whoever sees it and may write tasks | Follow list, Unfollow list | `POST /tasks/follow-list` (`follow`: `1`, `0`) | `watch_page` with `#name` |
+| Move it to everyone or a group | who manages a shared list and writes in that group's space | List settings…, Change… beside Who sees it | `POST /tasks/list-for` | `rename_task_list` with a `new_name` that names the space (`recipes/todo`) |
+| Make it shared | a private list's user | List settings…, Make shared… (everyone, or a group of theirs) | `POST /tasks/share-list` | `rename_task_list` with a `new_name` that names the space (`recipes/todo`) |
+| Pin or unpin it, for yourself | whoever sees it and may write tasks | the sidebar's edit mode (Pins) | `POST /tasks/pin-list` (`pin`: `1`, `first`, `0`) | — (`create_task_list` pins the list it makes) |
+| Show its unassigned tasks in your My tasks (a shared or group's list) | whoever sees it and has My tasks | List settings…, Show its unassigned tasks in My tasks | `POST /tasks/mine-unassigned` (`show`: `1`, `0`) | — |
+| Follow it, for yourself (a shared or group's list) | whoever sees it and may write tasks | List settings…, Follow this list | `POST /tasks/follow-list` (`follow`: `1`, `0`) | `watch_page` with `#name` |
 | Reorder the pins | whoever may write tasks | dragging the pills, or the rows of the sidebar's edit mode | `POST /tasks/pin-order` | — |
 | Change its tasks | whoever sees it and may write tasks (`CanWriteList`) | the task app | `/api/tasks…` | `create_task`, `update_task` |
 
@@ -2366,21 +2381,16 @@ The ⋯ beside the heading of `/tasks` (`.page-menu-btn`, on every view of it; t
 
 | Item | Where |
 |------|-------|
-| **List settings…** | first, where the view has settings (Settings) |
+| **List settings…** | first, where the view has settings (Settings); a list's name, who sees it, following it and Delete… are in there |
+| **Use everyone's tabs** | while you have tabs of your own on All tasks or a list (Saving and editing tabs) |
 | **New list…** | every view, for who may write tasks |
-| **Rename…** | a list, for who manages it |
-| **Pin** / **Unpin** | a list, for who may write tasks |
-| **Show unassigned in My tasks** / **Hide unassigned from My tasks** | a shared list, for who has My tasks |
-| **Make shared…** | a private list, for who may write tasks |
-| **Who sees it…** | a shared list, for who manages it, where they are in a group (or it is a group's) |
-| **Delete…** | a list, for who manages it |
 | **Rename tag…** | a tag's view, `/tasks?tag=<tag>` (Renaming a tag), for who may write tasks |
 | **Export tasks**, **Import tasks…** | last: Export for whoever sees the tasks, Import for who may write them (Export and import) |
 
 The view's own actions (`[data-tasks-action]`) are shown and run by `js/tasksettings.js` where the view has them.
-Each but the pins is a dialog with a form the server answers (`data-dialog` on the menu item; a refusal comes back with the message in the dialog).
+New list… and Rename tag…, as the buttons in a list's settings, open a dialog with a form the server answers (`data-dialog`; a refusal comes back with the message in the dialog).
 Not in sharing mode; a viewer's has Export tasks alone (`Menu`, `Write` in `tasksPageView`; none for a name no list has), and the pills don't reorder for them.
-The ⋯ of an embed on a wiki page offers the view's own actions only: List settings…, Export tasks and Import tasks….
+The ⋯ of an embed on a wiki page offers the view's own actions only: List settings…, Use everyone's tabs, Export tasks and Import tasks….
 The Updates page has **Mark all read** beside its heading (Updates).
 
 #### Renaming a list
@@ -2428,7 +2438,7 @@ Pins of it go; pages keep their embeds of it, which then say that there is no su
 
 **Make shared…** (a private list; `#list-share-dialog`; `POST /tasks/share-list`; `ShareListOp`) moves the list to the shared registry and its tasks to the shared files, in one commit (`Share list #gifts`), each with `shared` in its History, asked first as any list's move to another space (a hidden `confirm`, the place and the question's digest).
 Refused while a list of the space it goes to has that name ("There is a list #gifts in the main space already: rename yours first, or delete it and move its tasks there"), and for a name with a lock sign (List names).
-Who sees it… asks the same of where a list goes (`listMoveAsked`), and a taken name is the same refusal at both.
+Change… asks the same of where a list goes (`listMoveAsked`), and a taken name is the same refusal at both.
 Where the lists of the space it goes to, or the tasks that go along, can't be read, both refuse before the question, "task storage temporarily unavailable, please retry", nothing written.
 There is no way back.
 
@@ -2509,7 +2519,7 @@ It counts for a list that is yours (a private one); a shared list's tasks are in
 
 #### Show unassigned in My tasks
 
-**A shared list's unassigned tasks can be in your My tasks**: "Show unassigned in My tasks" in the list's ⋯ menu, "Hide unassigned from My tasks" where they are (`SetMineUnassignedOp`; `POST /tasks/mine-unassigned` with `list` and `show`: `1` or `0`).
+**A shared list's unassigned tasks can be in your My tasks**: the box "Show its unassigned tasks in My tasks" in the list's settings, under Only for you (`SetMineUnassignedOp`; `POST /tasks/mine-unassigned` with `list` and `show`: `1` or `0`).
 It is yours alone, a choice per list, and off until you make it: the list's settings and everyone else's My tasks stay as they are.
 It adds the tasks no one has, those the list's "N unassigned" counts (a former assignee's too: `AssigneeGone`), never one that is someone else's: a task somebody takes leaves your My tasks, one you take stays.
 They are in it as your own are: in its counts and on the Tasks links, in My order, in the export, `list=mine` of the API and the morning's mail.
@@ -2632,7 +2642,7 @@ Where your registry can't be read it is refused.
 The row and the sidebar's lines keep one order: a drag of a pill or in edit mode moves both, and a refused save puts both back.
 Let go outside the row, it goes back.
 My tasks, the Inbox and More stay where they are.
-With a finger there is no dragging (it scrolls and taps): **Unpin** and **Pin** again puts a list last.
+With a finger there is no dragging (it scrolls and taps).
 
 #### The lists in the sidebar
 
@@ -2660,8 +2670,8 @@ A sidebar longer than the window scrolls, the current line brought into view, th
 
 **A pin is a shortcut**: the list is a pill of your list switcher and a line of your sidebar, and nothing else (`PinnedLists`, `PinListOp`; `POST /tasks/pin-list` with `list` and `pin`: `1`, `first` or `0`, anything else refused).
 It doesn't say what is in My tasks (that is whose a task is), nor where a new task goes (the Inbox, or the list in view).
-You pin and unpin in the sidebar's edit mode (below), and in a list's ⋯ menu on `/tasks?list=`: **Pin** puts it last (the first change with the lists that have a line, as a first tick does), **Unpin** takes it out; the pills can be dragged (Dragging the pills); `pin=first` puts it first ("Pin list #shop first"), which no menu sends.
-**Edit, from the ⋯ at the right of the heading Lists, has every list you see, to pin and to put in order**, on every page (More, and choosing the lines, in `docs/spec/navigation.md`), for who has Pin in the ⋯ menu (not a viewer, nor in sharing mode); the last line, "⋯ 5 more", opens those without a line.
+You pin and unpin in the sidebar's edit mode (below): a tick puts the list last (the first with the lists that have a line), an unticked one goes; the pills can be dragged (Dragging the pills); `pin=first` puts it first ("Pin list #shop first"), which no menu sends.
+**Edit, from the ⋯ at the right of the heading Lists, has every list you see, to pin and to put in order**, on every page (More, and choosing the lines, in `docs/spec/navigation.md`), for who may pin (not a viewer, nor in sharing mode); the last line, "⋯ 5 more", opens those without a line.
 The lists are called as on their lines ("Recipes / todo"), with their lock or people, the main space's first, then the others by space and name (`listPlaces`, which More takes the unpinned ones from), in edit mode after the pinned ones.
 A tick sends the ⋯ menu's `POST /tasks/pin-list`, a new order `POST /tasks/pin-order`, with `drawn=1`, the path it is on (`at`) and the view of the tasks shown there (`place`), so a new pin goes last; the answer (`pinnedLists`, `lists_drawn`) is the lines, the menu and edit mode's rows, and on `/tasks` the row of pills and the ⋯ menu's Pin, which `js/listsrow.js` puts in the old ones' places.
 It doesn't make a list the view last shown.

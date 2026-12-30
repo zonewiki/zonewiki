@@ -64,6 +64,7 @@ type tasksEmbedView struct {
 	NewList       string           // the list a new task starts in, by its ref (data-new-list; embedNewList): its page's space's general; "" as the view says
 	NewListMade   bool             // NewList is there; false: the server makes it with the first task (data-new-list-pending)
 	Settings      *embedSettingsAt // where the settings dialog writes; nil: no dialog (List settings… in the ⋯ menu)
+	OnListPage    bool             // the list's own page, which has the settings dialog itself (tasks_page.html)
 	Menu          bool             // the ⋯ menu: Export tasks for whoever sees them, the rest as Writes and Settings say
 	Writes        bool             // the user may write tasks here (data-writes): the menu's Import tasks…, Updates' Mark all read
 	Data          template.HTML    // the page's data block of tasks (tasksInitial), as the first list's first child; "" none
@@ -252,7 +253,7 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, shown appView, data string) st
 		v.Mine, v.Out = "1", refsOf(wiki.ListInfo.LeftOut)
 		v.Unassigned = refsOf(func(l wiki.ListInfo) bool { return l.MineUnassigned })
 	case viewList:
-		v.List = shown.list.Ref
+		v.List, v.OnListPage = shown.list.Ref, !shown.embedded()
 	case viewInbox:
 		v.List = tasksyntax.InboxRef // the Inbox: the tasks in no list; a new one there is in none
 	}

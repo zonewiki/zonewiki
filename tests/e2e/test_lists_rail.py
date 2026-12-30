@@ -407,14 +407,14 @@ def test_the_first_lists_made_on_a_page_bring_edit(new_page, wiki):
 
 
 def test_a_tick_is_drawn_by_its_answer(new_page, wiki):
-    """The lines, the row and the list's own ⋯ menu follow a tick, the view last
+    """The lines and the row follow a tick, the view last
     shown stays. One that isn't kept says so and changes nothing; a list made or
     deleted elsewhere comes and goes with the next."""
     page = new_page(viewport={"width": 1280, "height": 800})
     for name, private in (("shed", False), ("shop", False), ("work", False), ("shop", True)):
         make_list(page, name, private=private)
     page.goto("/tasks?list=work")
-    views, own = ["My tasks", "Inbox", "All tasks"], page.locator('form[action="/tasks/pin-list"] button')
+    views = ["My tasks", "Inbox", "All tasks"]
     expect(rail_names(page)).to_have_text([*views, "shed", "shop", "work", "Private / shop"])
     box = edit_lines(page, "tasks")
     row = lambda name: line_tick(box, name)  # noqa: E731
@@ -423,12 +423,10 @@ def test_a_tick_is_drawn_by_its_answer(new_page, wiki):
     row("shed").click()
     expect(page.get_by_text("No room.", exact=True)).to_be_visible()
     expect(row("shed")).to_be_checked()
-    expect(own).to_have_text(["Pin"])
     row("work").click()
     expect(rail_names(page)).to_have_text([*views, "shed", "shop", "Private / shop", "work"])      # the one on screen
-    expect(own).to_have_text(["Pin"])
     row("work").click()
-    expect(own).to_have_text(["Unpin"])
+    expect(row("work")).to_be_checked()
     for answer, said in ((lambda r: r.fulfill(status=507, json={"error": "The wiki is full."}), "The wiki is full."),
                          (lambda r: r.fulfill(status=200, content_type="text/html", body="<h1>Sign in</h1>"), "Can't tell whether that was saved"),
                          (lambda r: r.abort(), "Can't tell whether that was saved: no answer from Zonewiki")):

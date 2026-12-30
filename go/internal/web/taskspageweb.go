@@ -179,6 +179,13 @@ func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *ta
 	return v
 }
 
+// OwnSettings: whether List settings… has something of the list that is the
+// user's own to set (Only for you): following it, its unassigned tasks in My
+// tasks. Whoever changes tasks somewhere, as those routes ask.
+func (v *tasksPageView) OwnSettings() bool {
+	return v.List != nil && v.Write && (v.Follow != 0 || v.MineUnassigned != 0)
+}
+
 // ownHalfMoves: the rows of the moves between spaces a crash cut off that the
 // reader made (content.HalfMovesOf); none, logged, where they can't be listed.
 func (sv *Server) ownHalfMoves(rq *shared.Req) (rows []halfMoveRow) {
@@ -218,9 +225,9 @@ func (sv *Server) taskSwitcher(rq *shared.Req, place string) (*TasksMore, []Task
 // deleted shared list's tasks go to the #general of its place when no list
 // is named, DeleteGeneral (its ref: a space's is named with its space);
 // LinkSections: a list's Backlinks. Menu: the ⋯ menu (Export tasks; with Write, for who may change
-// tasks, New list…, a list's pin, Make shared…, a tag's Rename tag…, the
-// pills' order; with Manage a list's Rename…, Delete…); Users: the user has a private folder (not a viewer), so New list… has its For. Pin: how the
-// user pinned List ("", "1", "first": their first pinned list); Follow: whether they follow it; MoveTo: where its tasks can go
+// tasks, New list…, a tag's Rename tag…, the pills' order; a
+// list's List settings…: its name, who sees it, its settings and Delete…
+// with Manage, the user's own with OwnSettings); Users: the user has a private folder (not a viewer), so New list… has its For. Follow: whether they follow it; MoveTo: where its tasks can go
 // when it is deleted. The …Name and …Error fields: a dialog back from a
 // refusal.
 type tasksPageView struct {
@@ -229,10 +236,9 @@ type tasksPageView struct {
 	LinksUnread                     bool          // a list's Backlinks may lack some (pageFrame.LinksUnread)
 	Heading, Missing, Tag           string
 	List                            *wiki.ListInfo
-	Pin                             string
 	Unpinned                        string // the list was made without its pin, said (unpinned=1: listUnpinned)
-	Follow                          int    // in a team, a shared or group's list: 1 the user follows it, -1 not; 0 no Follow in the menu
-	MineUnassigned                  int    // a shared list, to who has My tasks: 1 its unassigned tasks are in it, -1 not; 0 not offered in the menu
+	Follow                          int    // in a team, a shared or group's list: 1 the user follows it, -1 not; 0 no Follow in its settings
+	MineUnassigned                  int    // a shared list, to who has My tasks: 1 its unassigned tasks are in it, -1 not; 0 not offered in its settings
 	MoveTo                          []wiki.ListInfo
 	OpenInList                      int // the list's open tasks (Delete…'s "Close its open tasks")
 	RenameName, RenameError         string
