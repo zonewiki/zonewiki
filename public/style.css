@@ -493,7 +493,7 @@ main {
 @media screen and (min-width: 1024px) {
   :root:has(> body > .sidebar) { --nav-fits: yes; }
   :root:not(.nav-collapsed):has(> body > .sidebar) { --nav-w: var(--nav-full); }
-  /* The Tasks page's lists stand in it, under Tasks: no row of pills. */
+  /* The Tasks page's lists stand in it, under Lists: no row of pills. */
   :root:not(.nav-collapsed) .tasks-places { display: none; }
 }
 /* Without scripts its ⋯ goes to the Tasks page, whose row then has every list. */
@@ -589,7 +589,7 @@ main {
   .sidebar .nav-edit .nav-edit-handle, .sidebar .nav-head > .nav-dots { width: 2.5rem; }
 }
 @media (hover: none), (pointer: coarse) { .sidebar .nav-fold-caret { visibility: visible; } }
-/* Tasks' only opens its menu. */
+/* Lists' only opens its menu. */
 @media (scripting: none) { button.nav-dots { visibility: hidden; } }
 /* The bell is in the row with the logo; on the strip it stands under Search,
    and Tab goes as one sees (reading-flow: where the browser has it, else the
@@ -618,7 +618,7 @@ main {
      border: both are as thick on every screen. */
   .nav-section:not(.folded) > .nav-sep:not([hidden]) { display: block; flex: none; width: 5rem; margin: .375rem 0 .375rem 2.25rem; border-top: 1px solid var(--border); }
   /* A section's heading folds it: of its lines the view's alone stays, and
-     Tasks' heading has the count its lines had. The strip has no headings and
+     Lists' heading has the count its lines had. The strip has no headings and
      shows every icon. */
   .nav-head { display: flex; align-items: stretch; flex: none; }
   .sidebar .sidebar-heading {
@@ -627,10 +627,10 @@ main {
   }
   .sidebar .sidebar-heading:hover { color: var(--fg); }
   .nav-section.folded .sidebar-heading { flex: 1; min-width: 0; }
-  /* The ⋯ beside it: with a mouse shown on the heading's line, as a section's
-     pencil on a page. */
+  /* The ⋯ at the line's end, over the right end of the lines below: with a
+     mouse shown on the heading's line, as a section's pencil on a page. */
   .nav-section:not(.folded) .nav-dots:not([hidden]) {
-    display: flex; align-items: center; justify-content: center; width: 1.75rem; padding: 0; border: 0; border-radius: var(--radius-m);
+    display: flex; align-items: center; justify-content: center; width: 1.75rem; margin-inline-start: auto; padding: 0; border: 0; border-radius: var(--radius-m);
     background: none; cursor: pointer;
   }
   .nav-dots, .nav-section.folded :is(.nav-unread, .nav-edit) { display: none; }

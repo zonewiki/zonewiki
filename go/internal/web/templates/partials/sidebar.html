@@ -3,7 +3,7 @@
     how many things are new, the button that collapses and opens it
     (js/sidebar.js shows it), all in a row, Search, Notes; then the sections, each with a heading
     that folds it and a ⋯ that opens its menu (nav_dots): Spaces (Private and the other private spaces, a line between,
-    the wiki, the made spaces), Tasks (task_lists.html lists_rail), each ending
+    the wiki, the made spaces), Lists (the tasks': task_lists.html lists_rail), each ending
     in the line that opens the menu of those without one, and edit mode (nav_more); at its foot the button that opens the user menu (modules.html module_menu), or a public
     wiki's visitor's Sign in, and the build. As a strip it shows their icons,
     the bell's under Search (style.css), each named by its hidden label and its tooltip. A page before a login has
@@ -54,8 +54,8 @@
 </div>
 {{- end}}
 {{- with $sidebar.Tasks}}
-<div class="nav-section{{if $sidebar.Folded.Tasks}} folded{{end}}" data-section="tasks" role="group" aria-label="Tasks">
-{{template "nav_heading" (dict "title" "Tasks" "folded" $sidebar.Folded.Tasks "counts" .Counts "more" .More)}}
+<div class="nav-section{{if $sidebar.Folded.Tasks}} folded{{end}}" data-section="tasks" role="group" aria-label="Lists">
+{{template "nav_heading" (dict "title" "Lists" "folded" $sidebar.Folded.Tasks "counts" .Counts "more" .More)}}
 {{template "tasks_line" .}}
 <div class="nav-lists">{{template "lists_rail" .}}</div>
 {{template "nav_more" .More}}
@@ -78,7 +78,7 @@
 {{- template "module_menus" $sidebar}}
 {{- end}}
 
-{{- /* A section's heading, which folds it (js/sidebar.js). Folded, Tasks' says
+{{- /* A section's heading, which folds it (js/sidebar.js). Folded, Lists' says
     what its lines count. */}}
 {{define "nav_heading" -}}
 <div class="nav-head"><button type="button" class="sidebar-heading" aria-expanded="{{not .folded}}"{{with .counts}} title="{{.Title}}"{{end}}><span>{{.title}}</span><span class="nav-fold-caret" aria-hidden="true">{{template "sign_caret"}}</span>

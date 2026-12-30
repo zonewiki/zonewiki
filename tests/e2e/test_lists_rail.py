@@ -102,7 +102,7 @@ def test_the_lines_show_with_the_sidebars_names(new_page, wiki):
         expect(page.locator(".page-foot #backlinks a")).to_have_text(["Shop"])
         expect(page.locator(".breadcrumb-right")).to_be_visible()
         expect(page.locator(".rail")).to_have_count(0)
-    tasks, first = box_of(page.get_by_role("button", name="Tasks", exact=True)), box_of(rail)
+    tasks, first = box_of(page.get_by_role("button", name="Lists", exact=True)), box_of(rail)
     wiki_line = box_of(page.locator(".sidebar .module-link[data-module=wiki]"))
     assert wiki_line["y"] + wiki_line["height"] < tasks["y"] and tasks["y"] + tasks["height"] <= first["y"]
     page.set_viewport_size({"width": 800, "height": 800})
@@ -271,10 +271,10 @@ def test_edit_mode_chooses_the_lines_and_their_order(new_page, wiki):
     expect(more).to_have_text("1 more")
     # Folded, neither ⋯ is there, and edit mode is over.
     box = edit_lines(page, "tasks")
-    page.get_by_role("button", name="Tasks", exact=True).click()
+    page.get_by_role("button", name="Lists", exact=True).click()
     for gone in (box, dots, more):
         expect(gone).to_be_hidden()
-    page.get_by_role("button", name="Tasks", exact=True).click()
+    page.get_by_role("button", name="Lists", exact=True).click()
     expect(rail_names(page).last).to_be_visible()
     expect(box).to_be_hidden()
     edit_lines(page, "tasks").get_by_role("button", name="Done").click()

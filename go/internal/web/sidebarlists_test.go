@@ -24,7 +24,7 @@ var sidebarListRE = regexp.MustCompile(`(?s)<a href="([^"]*)" class="(lists-rail
 
 // sidebarLists: the names of the lists body's sidebar has, one's own with
 // its lock (*), a space's marked (+), the current one in brackets; ok: they
-// stand in the sidebar, right under Tasks.
+// stand in the sidebar, right under Lists.
 func sidebarLists(body string) (lists string, ok bool) {
 	_, nav, _ := strings.Cut(body, `id="the.sidebar">`)
 	nav, _, _ = strings.Cut(nav, `<main`)
@@ -76,7 +76,7 @@ func listRows(body string) string {
 // taskPlaceCookie: the cookie of the view of the tasks shown last.
 func taskPlaceCookie(key string) string { return "zone-tasks-place=" + url.QueryEscape(key) }
 
-// Every view has the lists the Tasks page has, in the sidebar under Tasks:
+// Every view has the lists the Tasks page has, in the sidebar under Lists:
 // those the reader sees (alice reads and writes nothing, dana is in no space),
 // no other's private one, the same while sharing but for the Inbox, an
 // archived space's too. Once chosen, be it none, the pinned ones, with their

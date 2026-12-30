@@ -331,7 +331,7 @@ Every link to "the tasks" goes here (the Tasks module links without a task list 
 - `?view=`, `?task=`, `?tag=`, `?search=`, `?new=1` work as for any embed.
 
 The list switcher sits above the heading: My tasks, Updates (which leads to `/updates`), the Inbox and the pinned lists as pills, the others and All tasks under More; this view's is the current one.
-Where the sidebar's names stand beside the page the lists are lines there instead, under Tasks (The lists in the sidebar in `docs/spec/tasks.md`).
+Where the sidebar's names stand beside the page the lists are lines there instead, under Lists (The lists in the sidebar in `docs/spec/tasks.md`).
 The heading reads "All tasks", "My tasks" or "List: <name>".
 
 #### The list forms
@@ -348,7 +348,7 @@ A question's yes is `<name>#<digest of the question's text>` (`shared.ConfirmVal
 - `/tasks/delete-list`: the list's tasks go to the list `to` names or to none, its open ones closed as won't do with `close`; it redirects there, a refusal back to the dialog (`&delete_to=<list>`, with `&delete_close=1` for the box), a question too (open tasks there would be with someone who doesn't see it; `confirm=<list>#<digest>` goes on).
 - `/tasks/list-for`: `for` is `group:<g>` (a group of theirs) or empty for everyone; the list's entry and its tasks' files go to that place.
   A refusal goes back to the dialog (`&for_to=<for>`), and so does a move that would take open tasks out of their assignees' sight, which goes through with `confirm=group:<g>#<digest>` (`everyone#<digest>` for everyone); who is no owner gets 403.
-- `/tasks/pin-list` pins or unpins a list for whoever asks (`pin`: `1`, `first`, `0`), in their own registry; it redirects to the list, or with `drawn=1` answers the sidebar's section Tasks as HTML, on `/tasks` (`at`) the row of pills too, for the view `place` (a refusal as `{error}`; Pins in `docs/spec/tasks.md`).
+- `/tasks/pin-list` pins or unpins a list for whoever asks (`pin`: `1`, `first`, `0`), in their own registry; it redirects to the list, or with `drawn=1` answers the sidebar's section Lists as HTML, on `/tasks` (`at`) the row of pills too, for the view `place` (a refusal as `{error}`; Pins in `docs/spec/tasks.md`).
   `shown`, repeated, names the lists ticked on the page, which are pinned with it while the user never chose; a change without it has those with a line.
   Where that first pin can't be told, or the user's registry can't be read, it says so: a 503 in plain text, with `drawn` a 500.
 - `/tasks/mine-unassigned` is whoever asks' own choice, kept in their own registry as a pin is (Show unassigned in My tasks in `docs/spec/tasks.md`); it redirects to the list, and a private list or another `show` is a 400.

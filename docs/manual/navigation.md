@@ -12,12 +12,12 @@ On a computer, the sidebar at the left of every page has:
 - **Search**, as `Ctrl+P` (`⌘P` on a Mac) opens it (see [Search](search.md));
 - **Notes**: the small lock says that only you see them (a viewer has none);
 - **Spaces**: **Private** (or the title you gave it), your default private space, with a filled lock, and your other private spaces under it (a viewer has none of these), then **Wiki** (or your wiki's title) and the spaces you're in;
-- **Tasks**: **My tasks**, **Inbox**, **All tasks** and your lists ([The Tasks counts](#the-tasks-counts));
+- **Lists**: **My tasks**, **Inbox**, **All tasks** and your lists ([The Tasks counts](#the-tasks-counts));
 - at its foot your initial and your name, which open [the user menu](#the-user-menu).
 
 The line you're in is shaded.
-Click a heading, such as **Spaces** or **Tasks**, to fold what is under it, and again to open it.
-Folded, only the line you're in stays, and **Tasks** shows how many are due.
+Click a heading, such as **Spaces** or **Lists**, to fold what is under it, and again to open it.
+Folded, only the line you're in stays, and **Lists** shows how many are due.
 
 A space's line goes to its home page.
 Besides **Private** and **Wiki**, up to ten spaces each have one.
@@ -29,7 +29,7 @@ Click a name to go there, or type part of it and press `Enter` to open the first
 
 You can choose the lines yourself, and their order:
 
-1. Point at the heading **Spaces** or **Tasks**, click the **⋯** beside it and choose **Edit**.
+1. Point at the heading **Spaces** or **Lists**, click the **⋯** at its right and choose **Edit**.
 2. Tick what should have a line. What has one now is ticked already.
 3. Drag a ticked name by its handle to move it, or press `↑` and `↓` on the handle.
 4. Click **Done**, or press `Esc`.
@@ -41,7 +41,7 @@ Untick everything and only the fixed lines stay, such as **Private** and **My ta
 **Private**, **Wiki**, **My tasks**, **Inbox** and **All tasks** always keep theirs.
 Only you see what you chose.
 
-**Manage spaces…**, in the **⋯** beside **Spaces**, shows your spaces with their settings.
+**Manage spaces…**, in the **⋯** at the right of **Spaces**, shows your spaces with their settings.
 
 [Teams](teams.md) explains private pages and spaces.
 
@@ -122,7 +122,7 @@ The bar hides while you type, since the keyboard needs the room.
 
 The number beside **My tasks** is how many of your tasks are due today or overdue.
 On the collapsed sidebar it is on the **Tasks** icon, on a phone on the Tasks tab.
-Point at the heading **Tasks**, or at the icon, for the details, such as "Tasks: 5 for today · 1 overdue · 1 due today".
+Point at the heading **Lists**, or at the icon, for the details, such as "Tasks: 5 for today · 1 overdue · 1 due today".
 
 **My tasks** has your own tasks, the shared ones assigned to you, and the unassigned ones of [lists you choose](tasks.md#my-tasks).
 Until there is a task list, and for a viewer, **All tasks** stands in its place, with the count.

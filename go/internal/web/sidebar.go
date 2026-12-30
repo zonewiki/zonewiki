@@ -220,7 +220,7 @@ func (sv *Server) newTasksLine(rq *shared.Req, current bool) *tasksLine {
 	counts := sv.taskCountsOnce(rq)
 	counts.New = 0 // the news is Updates', on the bell
 	line := &tasksLine{Current: current, Href: "/tasks", Counts: counts,
-		More: moreMenu{Of: "lists", What: "list", Title: "Tasks", Href: "/tasks", MayPin: sv.mayPinLists(rq), Chosen: sv.wk.Tasks.PinsChosen(rq.Who()),
+		More: moreMenu{Of: "lists", What: "list", Title: "Lists", Href: "/tasks", MayPin: sv.mayPinLists(rq), Chosen: sv.wk.Tasks.PinsChosen(rq.Who()),
 			Unread: sv.wk.Tasks.ListsUnread(rq.Who()) != nil || sv.wk.Access.SpacesUntold(rq.Who())}}
 	lists := sv.listPlaces(rq)
 	last, back := sv.lastTasksPlace(rq)

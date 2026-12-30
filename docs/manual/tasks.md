@@ -284,7 +284,7 @@ A task is in one list and can have any number of tags.
 
 The row of pills at the top of the Tasks page has **My tasks**, **Inbox**, your pinned lists, and **More ▾** with every other list and **All tasks**.
 Each pill counts what is due today or overdue there. What is new for you is behind the **bell** in the sidebar ([News about your tasks](#news-about-your-tasks)).
-On a wide screen the lists stand in the sidebar instead, under **Tasks**, on every page: your pinned lists, or all of them while you haven't chosen any and they are few.
+On a wide screen the lists stand in the sidebar instead, under **Lists**, on every page: your pinned lists, or all of them while you haven't chosen any and they are few.
 The last line under them, such as **⋯ 5 more**, opens the others, with a field to find one.
 Zonewiki remembers the list you picked: the **Tasks** icon or tab leads back to it.
 
@@ -352,7 +352,7 @@ A task that is new to you (one just given to you, one you just made) is on top t
 ### Pins and list settings
 
 A pin only makes a list a pill, or a line in the sidebar; drag the pills to reorder them.
-On a wide screen, click the **⋯** beside **Tasks** in the sidebar and choose **Edit** to tick the lists you want and drag them into order ([The sidebar](navigation.md#the-sidebar)).
+On a wide screen, click the **⋯** at the right of **Lists** in the sidebar and choose **Edit** to tick the lists you want and drag them into order ([The sidebar](navigation.md#the-sidebar)).
 **Pin** and **Unpin** are in a list's ⋯ menu too, also on a phone.
 Your first pin keeps the lists that have a line in the sidebar: they are pinned with it.
 With the last one unpinned no list has a line.

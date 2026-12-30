@@ -209,9 +209,9 @@ The sidebar has, from the top (`sidebar` in `templates/partials/sidebar.html`):
 
 1. **Notes**, alone;
 2. the section **Spaces**: Private and your other private spaces (The Private line), a thin line, the wiki by the main space's title and the made spaces' lines (The Spaces line), last "⋯ 5 more", which opens those without a line (More, and choosing the lines);
-3. the section **Tasks**, last, as its lines are the ones that change: what stands above it is in the same place on every view (The Tasks section); it ends as Spaces does.
+3. the section **Lists**, last, as its lines are the ones that change: what stands above it is in the same place on every view (The Lists section); it ends as Spaces does.
 
-The headings of both have a ⋯ beside them, to choose the lines (More, and choosing the lines).
+The headings of both have a ⋯ at the column's right edge, over the right end of the lines, to choose the lines (More, and choosing the lines).
 
 The thin line (`.nav-sep`), short and from where the names start, so it isn't taken for a section's, is there only with lines on both sides of it: not for a viewer, who has no private spaces, nor for who sees no Wiki and is in no made space.
 The folded section and the strip don't show it, and a screen reader doesn't read it.
@@ -228,7 +228,7 @@ Tasks is in neither a shared nor a private group: it shows the shared tasks and 
 **You can pin the ones you want, however few they are, or none**: from your first choice on the lines are exactly the pinned ones, in the order you gave them, and after them the one on screen, private and made ones each in their half.
 With none pinned there is no line but the fixed ones and the last, "⋯ 5 more".
 Which have a line is said in one place, for spaces and lists alike: `withLines` in `go/internal/web/sidebar.go`, given each half of a section (`named`); it says too which are ticked in edit mode.
-**Those without a line are behind the section's last line, and which have one you choose from the ⋯ beside the heading** (More, and choosing the lines, below), the private ones first, a thin line, the made ones; from its menu **Manage spaces…** goes to Spaces.
+**Those without a line are behind the section's last line, and which have one you choose from the ⋯ at the right of the heading** (More, and choosing the lines, below), the private ones first, a thin line, the made ones; from its menu **Manage spaces…** goes to Spaces.
 Neither the wiki nor the default private space is in either: their lines always show.
 A made space is called in both by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), a private one as on its line; its lock is read out as Private.
 A tick sends `POST /api/pin-space`, a new order `POST /api/pin-space-order` (`go/internal/web/spacepins.go`), whose answer is the section from the server's own templates (`pinned_lines`).
@@ -271,9 +271,9 @@ It opens a menu of just those (`.spaces-menu` with `data-module="more-spaces"` o
 The menu opens beside the sidebar where there is room (`beside` in `openMenu`, `js/util.js`), else under or over the line, and never past the window's edge.
 ↓ and Space open it as Enter does; ↑/↓ go from name to name; Enter in the find field opens the first left; Esc closes and returns the focus.
 
-**To choose the lines, click the ⋯ beside the heading, then Edit** (`.nav-dots`; with a mouse it shows on the heading's line, with the focus and while its menu is open, on a touch screen always, lighter).
+**To choose the lines, click the ⋯ at the right of the heading, then Edit** (`.nav-dots`; with a mouse it shows on the heading's line, with the focus and while its menu is open, on a touch screen always, lighter).
 The menu of Spaces has **Manage spaces…** too.
-Edit is there from two spaces or lists on, and once you have chosen also with one, so that its line can come back; for who may pin: lists not for a viewer, nor for anyone in sharing mode, where Tasks has no ⋯.
+Edit is there from two spaces or lists on, and once you have chosen also with one, so that its line can come back; for who may pin: lists not for a viewer, nor for anyone in sharing mode, where Lists has no ⋯.
 
 **In edit mode the section's lines give way to a row for each space or list** (`.nav-edit`, `.is-editing` on the section): a find field, **Done**, then the rows, none a link, a tick on those with a line of their own.
 The ticked ones come first, in their order, the others after them by name; of spaces the private ones stand above the thin line, each half in an order of its own.
@@ -300,7 +300,7 @@ A first change is refused meanwhile: a line that can't be shown would be lost by
 Once you have chosen a change is made: a pin of what can't be read stays.
 Where your watch file can't be read, Spaces says "Your pinned spaces can't be read now" (`PinsUnread` in `go/internal/shared/watchfile.go`), has the lines from before a choice, and no Edit until it can.
 
-**Without JavaScript the last line is a link**, that of spaces to `/spaces` (as the heading's ⋯ of Spaces is; Tasks has none), that of lists to `/tasks`, where the row of pills then shows at every width (`@media (scripting: none)`), as its More has every list.
+**Without JavaScript the last line is a link**, that of spaces to `/spaces` (as the heading's ⋯ of Spaces is; Lists has none), that of lists to `/tasks`, where the row of pills then shows at every width (`@media (scripting: none)`), as its More has every list.
 
 ### The Tasks link
 
@@ -323,9 +323,9 @@ The lists you pinned are pills of the list switcher, and nothing else (Pins in `
 Your other lists and all tasks are one click from there, in the task app's **list switcher** (Lists in `docs/spec/tasks.md`).
 `/tasks` stays the view of every task that search results, task links and `g a` open.
 
-### The Tasks section
+### The Lists section
 
-**The section Tasks has the same lines on every view**: My tasks, the Inbox and All tasks, then the lists that have a line, and last the ⋯ with them all (`tasksLine` in `go/internal/web/sidebar.go`, `lists_rail` in `templates/partials/task_lists.html`; The lists in the sidebar in `docs/spec/tasks.md`), in sharing mode too, but for the Inbox.
+**The section Lists has the same lines on every view**: My tasks, the Inbox and All tasks, then the lists that have a line, and last the ⋯ with them all (`tasksLine` in `go/internal/web/sidebar.go`, `lists_rail` in `templates/partials/task_lists.html`; The lists in the sidebar in `docs/spec/tasks.md`), in sharing mode too, but for the Inbox.
 A viewer has no My tasks and no Inbox, and All tasks has the count there; a wiki without lists has All tasks alone, with the count, and no ⋯.
 **Which lists have a line goes by the rule for spaces** (`withLines`): once you have chosen, be it none, the pinned ones and the one on screen; before, all up to ten, over ten five, the one on screen always, then the one this browser showed last, then the first.
 The Tasks link itself (`.module-link[data-module="tasks"]`) is the strip's icon, and what **g t** follows; where the sidebar shows its names these lines stand for it.
@@ -455,7 +455,7 @@ The server marks the matching `.module-link`s `aria-current="page"` (`sidebarOf`
 Among the lines of spaces it is the line of the space on screen (`currentPlace`), and the strip's **Spaces** or **Private** is `aria-current="true"`, which only the strip shades, as it hides the line (`LineCurrent`).
 With several, no space's line is on `/spaces` and on a page of an archived space, only the strip's **Spaces**; the line called by your one made space is current on its pages and, where you are in no other space, on `/spaces`, never on a page of an archived one.
 The phone's tab, which only says Spaces, is current for all of these.
-In the section Tasks it is the line of the view `/tasks` shows, none for an address that names no list.
+In the section Lists it is the line of the view `/tasks` shows, none for an address that names no list.
 So one line of the sidebar is shaded, never two; none on a view of no module (Search's results, the settings pages).
 
 ### The sidebar
@@ -465,7 +465,7 @@ From the top: the logo with the word Zonewiki, leading to `/`, and 🌐 beside i
 At its foot: the **user button** (`.top-user`; The user menu), or a public wiki's visitor's **Sign in** (`.top-signin`).
 Wiki is called by the main space's title (its whole title the tooltip); who isn't in the main space has no such line.
 Its modules and places are what `sidebarOf` gives and nothing else: once per view, in `page`.
-On `/tasks`, and nowhere else, all the task lists stand under Tasks (The lists in the sidebar in `docs/spec/tasks.md`).
+On `/tasks`, and nowhere else, all the task lists stand under Lists (The lists in the sidebar in `docs/spec/tasks.md`).
 
 | Window | Navigation |
 |---|---|
@@ -486,7 +486,7 @@ The menus of spaces and lists (`module_menus`, `.spaces-menu`) stand right after
 
 A thin line sets each section (`.nav-section`: Spaces, Tasks) apart, on the strip too.
 **Its heading is a button that folds it**, and unfolds it again: a click, or **Enter** or **Space** with the focus on it (`aria-expanded`).
-Folded, a section keeps the line of the view on screen alone, or none, and Tasks' heading shows the due count its lines had.
+Folded, a section keeps the line of the view on screen alone, or none, and Lists' heading shows the due count its lines had.
 The arrow after the name shows under the pointer, with the focus, while the section is folded, and always on a touch screen.
 The strip has no headings and shows every icon, whatever is folded.
 

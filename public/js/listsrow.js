@@ -1,7 +1,7 @@
 // The task lists around the page (task_lists.html):
 // the Tasks page's row (.tasks-places): My tasks, the Inbox and the
 // pinned lists as pills, then More, a details holding the other lists and
-// All tasks; and on every page the sidebar's lines under Tasks (.lists-rail),
+// All tasks; and on every page the sidebar's lines under Lists (.lists-rail),
 // the menu of the lists without one, and the section's edit mode. Where the sidebar shows its
 // names beside the page the row hides.
 // Here: More closes as a menu does and can be filtered by name; a list

@@ -2636,14 +2636,14 @@ With a finger there is no dragging (it scrolls and taps): **Unpin** and **Pin** 
 
 #### The lists in the sidebar
 
-**The lists stand in the sidebar, under Tasks, the same on every page** (`tasksLine` in `go/internal/web/sidebar.go`, `lists_rail` in `templates/partials/task_lists.html`; `.nav-lists`, `.lists-rail`), wherever the sidebar shows its names, so also where it is opened over the page.
+**The lists stand in the sidebar, under Lists, the same on every page** (`tasksLine` in `go/internal/web/sidebar.go`, `lists_rail` in `templates/partials/task_lists.html`; `.nav-lists`, `.lists-rail`), wherever the sidebar shows its names, so also where it is opened over the page.
 A wiki without lists has All tasks alone.
 **The row of pills isn't shown where the names stand beside the page** (from 1024px, not collapsed); on a phone, beside the strip and with the sidebar collapsed it is, and without scripts at every width, as the menu of the lists without a line doesn't open then.
 The page is its sheet alone, at most 48rem wide, where a page's is, with no right column at any width: a list's Backlinks, which a page has there, are the breadcrumb's `← N` chip and stand under the list.
 From the top:
 **the views**, My tasks, the Inbox and All tasks (no list of their own);
 **the pinned lists** in their order;
-**the list on screen**, where it isn't pinned; and until you have chosen every list, over ten five of them (The Tasks section in `docs/spec/navigation.md`), the main space's first;
+**the list on screen**, where it isn't pinned; and until you have chosen every list, over ten five of them (The Lists section in `docs/spec/navigation.md`), the main space's first;
 **⋯ 5 more**, the menu of the lists without a line (Pins, below).
 The current view's line is shaded, and it alone.
 Lines are the sidebar's own;
@@ -2661,7 +2661,7 @@ A sidebar longer than the window scrolls, the current line brought into view, th
 **A pin is a shortcut**: the list is a pill of your list switcher and a line of your sidebar, and nothing else (`PinnedLists`, `PinListOp`; `POST /tasks/pin-list` with `list` and `pin`: `1`, `first` or `0`, anything else refused).
 It doesn't say what is in My tasks (that is whose a task is), nor where a new task goes (the Inbox, or the list in view).
 You pin and unpin in the sidebar's edit mode (below), and in a list's ⋯ menu on `/tasks?list=`: **Pin** puts it last (the first change with the lists that have a line, as a first tick does), **Unpin** takes it out; the pills can be dragged (Dragging the pills); `pin=first` puts it first ("Pin list #shop first"), which no menu sends.
-**Edit, from the ⋯ beside the heading Tasks, has every list you see, to pin and to put in order**, on every page (More, and choosing the lines, in `docs/spec/navigation.md`), for who has Pin in the ⋯ menu (not a viewer, nor in sharing mode); the last line, "⋯ 5 more", opens those without a line.
+**Edit, from the ⋯ at the right of the heading Lists, has every list you see, to pin and to put in order**, on every page (More, and choosing the lines, in `docs/spec/navigation.md`), for who has Pin in the ⋯ menu (not a viewer, nor in sharing mode); the last line, "⋯ 5 more", opens those without a line.
 The lists are called as on their lines ("Recipes / todo"), with their lock or people, the main space's first, then the others by space and name (`listPlaces`, which More takes the unpinned ones from), in edit mode after the pinned ones.
 A tick sends the ⋯ menu's `POST /tasks/pin-list`, a new order `POST /tasks/pin-order`, with `drawn=1`, the path it is on (`at`) and the view of the tasks shown there (`place`), so a new pin goes last; the answer (`pinnedLists`, `lists_drawn`) is the lines, the menu and edit mode's rows, and on `/tasks` the row of pills and the ⋯ menu's Pin, which `js/listsrow.js` puts in the old ones' places.
 It doesn't make a list the view last shown.

@@ -1,5 +1,5 @@
 {{- /* The task lists around the page: the Tasks page's row of pills, and the
-    lines under Tasks in the sidebar (sidebar.go tasksLine), which a pin made
+    lines under Lists in the sidebar (sidebar.go tasksLine), which a pin made
     anywhere draws again (lists_drawn). */ -}}
 
 {{- /* The list switcher: My tasks, the Inbox and the pinned lists as pills, then More: the
@@ -37,7 +37,7 @@
 {{define "lists_more_item"}}<a href="{{.Href}}" class="lists-more-item" data-list="{{.Label}}" data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}{{with .Space}} (the space {{.}}'s: only its members see it){{end}}"{{if .Current}} aria-current="page"{{end}}>
 {{- if .Private}}<span class="tasks-place-lock" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}{{if .Group}}<span class="tasks-place-lock tasks-place-for" aria-hidden="true">{{template "icon_people"}}</span>{{end}}<span class="lists-more-name">{{.Label}}</span></a>{{end}}
 
-{{- /* The lines under Tasks, on every view: the views (My tasks, the Inbox, All
+{{- /* The lines under Lists, on every view: the views (My tasks, the Inbox, All
     tasks), the pinned lists in their order, then the lists that have a line
     without a pin (sidebar.go named). The views and the pins carry the pills'
     counts, which js/chrome.js refreshes by data-place, the others none; All
