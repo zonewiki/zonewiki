@@ -438,6 +438,17 @@ func TestPins(t *testing.T) {
 	if got := pins("alice"); len(got) != 0 {
 		t.Errorf("she unpinned everything, and has %v", got)
 	}
+	// That is a choice, her own: not bob's, nor one a connection without her private place is told of, nor is
+	// what the shared registry has from before anyone's.
+	accesstest.ByHandAt(t, cn.Access, cn.TaskFiles.ListsPath(taskmodel.SharedOwner()), `{"lists": [{"name": "shop"}, {"name": "work"}], "pinned": ["shop"]}`)
+	for _, c := range []struct {
+		who  access.Asker
+		want bool
+	}{{access.AsUser("alice"), true}, {access.AsUser("bob"), false}, {narrow, false}, {access.Asker{}, false}} {
+		if got := cn.PinsChosen(c.who); got != c.want {
+			t.Errorf("%+v has chosen: %v, want %v", c.who, got, c.want)
+		}
+	}
 	if err := cn.PinListOp(access.AsUser("bob"), "private/gifts", "1"); !listsContentRefusedWith(err, refusal.RefusedNotFound) {
 		t.Errorf("bob pinned alice's list: %v", err)
 	}

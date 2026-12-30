@@ -94,7 +94,7 @@ func (l privateLine) LineCurrent() string { return lineCurrent(l.Current, l.Line
 type moreMenu struct {
 	Of, What, Title, Href string
 	MayPin, Unread        bool
-	Chosen                bool // they chose which have a line, be it none
+	Chosen                bool // they chose which have a line, be it none (lists: but who may not pin and has no pin)
 	PinsUnread            bool // which spaces they pinned can't be read: nothing to choose until it can
 	moreHalves
 }
@@ -248,6 +248,9 @@ func (sv *Server) newTasksLine(rq *shared.Req, current bool) *tasksLine {
 	names, rows := named{here: rq.TasksPlace, recent: []string{last}}, map[string]moreRow{}
 	for _, p := range line.Pins {
 		names.pins = append(names.pins, p.Key)
+	}
+	if !line.More.MayPin && len(names.pins) == 0 { // no Edit to get a line back with: as if they never chose
+		line.More.Chosen = false
 	}
 	for i := range lists {
 		p := &lists[i]

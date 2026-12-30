@@ -41,7 +41,7 @@ func (sv *Server) pinSpaceRoute(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) pinSpaceOrderRoute(w http.ResponseWriter, r *http.Request) {
 	sv.changeSpacePins(w, r, func(more *moreMenu) (func([]string) []string, int, string) {
 		return func(pins []string) []string {
-			pins, _ = shared.PinsReordered(pins, r.PostForm["space"], more.known)
+			pins, _ = shared.PinsReordered(pins, r.PostForm["space"], more.known) // nil for none: an order of nothing chooses nothing
 			return pins
 		}, 0, ""
 	})
@@ -86,7 +86,7 @@ func (sv *Server) changeSpacePins(w http.ResponseWriter, r *http.Request, change
 			return false
 		}
 		now := pinned(shared.PinsBegun(wt.Pins, chosen, r.PostForm["shown"], more.known))
-		if slices.Equal(now, wt.Pins) && (chosen || now == nil) { // nil: an order of nothing chooses nothing
+		if chosen && slices.Equal(now, wt.Pins) {
 			return false
 		}
 		wt.Pins = now

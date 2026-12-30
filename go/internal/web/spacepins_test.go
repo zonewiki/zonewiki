@@ -161,15 +161,22 @@ func TestPinningASpaceAnswersWithItsLines(t *testing.T) {
 			}
 		}
 	}
-	spacePinsSet(t, wk, "alice", "beech", "~/alice/p1")
-	for _, c := range []struct{ shown, spaces, pins string }{{"", "~/alice/p1 gum nope beech elm", "~/alice/p1 beech"}, {"elm", "beech", "beech ~/alice/p1"}} {
-		if w := spaceOrderPost(t, wk, h, "alice", strings.Fields(c.shown), strings.Fields(c.spaces)...); w.Code != 200 || strings.Join(wk.Shared.WatchesOf("alice").Pins, " ") != c.pins {
-			t.Errorf("the order %s: %d, %v", c.spaces, w.Code, wk.Shared.WatchesOf("alice").Pins)
+	for _, c := range []struct {
+		kept          []string // nil: never chosen
+		shown, spaces string
+		pins          []string
+	}{
+		{[]string{"beech", "~/alice/p1"}, "", "~/alice/p1 gum nope beech elm", []string{"~/alice/p1", "beech"}},
+		{[]string{"~/alice/p1", "beech"}, "elm", "beech", []string{"beech", "~/alice/p1"}},
+		{nil, "elm beech", "beech elm", []string{"beech", "elm"}},
+		{nil, "", "beech elm", nil}, // nothing ticked: no choice of none
+		{[]string{}, "elm beech", "beech elm", []string{}},
+	} {
+		spacePinsSet(t, wk, "alice", c.kept...)
+		w := spaceOrderPost(t, wk, h, "alice", strings.Fields(c.shown), strings.Fields(c.spaces)...)
+		if pins := wk.Shared.WatchesOf("alice").Pins; w.Code != 200 || !slices.Equal(pins, c.pins) || (pins == nil) != (c.pins == nil) {
+			t.Errorf("%+v: %d, %#v", c, w.Code, pins)
 		}
-	}
-	spacePinsSet(t, wk, "alice")
-	if spaceOrderPost(t, wk, h, "alice", []string{"elm", "beech"}, "beech", "elm"); strings.Join(wk.Shared.WatchesOf("alice").Pins, " ") != "beech elm" {
-		t.Errorf("the first order: %v", wk.Shared.WatchesOf("alice").Pins)
 	}
 	if len(wk.Shared.WatchesOf("bob").Pins) > 0 {
 		t.Error("the form's user has a pin")

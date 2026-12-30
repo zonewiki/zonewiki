@@ -79,9 +79,10 @@ func taskPlaceCookie(key string) string { return "zone-tasks-place=" + url.Query
 // Every view has the lists the Tasks page has, in the sidebar under Tasks:
 // those the reader sees (alice reads and writes nothing, dana is in no space),
 // no other's private one, the same while sharing but for the Inbox, an
-// archived space's too. With a pin the pinned ones, with their counts, and the
-// one on screen; without, all. The last line has the others, edit mode every
-// list, for who may pin. The Tasks link goes back to the view last shown.
+// archived space's too. Once chosen, be it none, the pinned ones, with their
+// counts, and the one on screen; before, all, and so for who has no pin and may
+// not pin (a viewer, anyone sharing). The last line has the others, edit mode
+// every list, for who may pin. The Tasks link goes back to the view last shown.
 func TestTheSidebarHasTheTaskListsOnEveryView(t *testing.T) {
 	t.Parallel()
 	wk, _ := brokenPastWeb(t)
@@ -143,6 +144,19 @@ func TestTheSidebarHasTheTaskListsOnEveryView(t *testing.T) {
 		"list:private/diary": "/tasks?list=private/diary", "list:dev/plum": "/tasks?list=dev/plum"} {
 		check("bob", "/page/main/p", taskPlaceCookie(key), pinned, edit+left, back)
 	}
+	// None chosen, or a pin of a list that is gone alone.
+	for _, pins := range []string{`[]`, `["gone"]`} {
+		own := `{"lists": [], "pinned": ` + pins + `}`
+		wikitest.ByHand(t, wk, "~/dana/home/_tasks/lists.json", &own)
+		wikitest.ByHand(t, wk, "~/alice/home/_tasks/lists.json", &own)
+		check("dana", "/notes", "", "My tasks · Inbox* · All tasks", "hush · team | hush · team", "/tasks?list=mine")
+		check("dana", "/tasks?list=hush", "", "My tasks · Inbox* · All tasks · [hush]", "hush · team | team", "/tasks?list=hush")
+		check("dana, sharing", "/notes", "", "My tasks · All tasks · hush · team", " | ", "/tasks?list=mine")
+		check("alice", "/notes", "", "All tasks · hush · team · zeta / seeds+", " | ", "/tasks")
+	}
+	own := `{"lists": [], "pinned": ["team"]}`
+	wikitest.ByHand(t, wk, "~/alice/home/_tasks/lists.json", &own)
+	check("alice", "/notes", "", "All tasks · team", " | hush · zeta / seeds", "/tasks")
 	gitDoorSpaceFile(t, wk, "dev", "title = Moonlit quince\narchived = yes\nmembers = bob:owns\n")
 	check("bob", "/tasks?list=dev/plum", "", pinned+" · [Moonlit quince / plum+]", "team^ · zeta / seeds^ · hush · Moonlit quince / plum · Private / diary | hush · Private / diary", "/tasks?list=dev/plum")
 	if body := gatesDo(t, h, "GET", "localhost:5000", "/tasks", nil, nil).Body.String(); strings.Contains(body, "lists-rail") || strings.Contains(body, "team") {
@@ -150,10 +164,10 @@ func TestTheSidebarHasTheTaskListsOnEveryView(t *testing.T) {
 	}
 }
 
-// Which spaces and lists have a line is one rule: with a pin in either half the
-// pinned ones in their order and the one on screen; without, all of ten, above
-// that five of each half, the one on screen among them, then the ones opened
-// last. Edit mode has the pinned ones ticked, or those lines.
+// Which spaces and lists have a line is one rule: once the user has chosen, be
+// it none, the pinned ones in their order and the one on screen; before, all of
+// ten, above that five of each half, the one on screen among them, then the ones
+// opened last. Edit mode has the pinned ones ticked, or those lines.
 func TestASectionsLinesFollowOneRule(t *testing.T) {
 	t.Parallel()
 	ten := strings.Fields("a b c d e f g h i j")

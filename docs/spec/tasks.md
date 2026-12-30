@@ -2675,6 +2675,7 @@ A list an assistant makes for you (`create_task_list`) is pinned, last, once you
 While you never chose it isn't, as the assistant doesn't know your sidebar: up to ten lists it has a line anyway; nor where you chose none, so an assistant gives you no line.
 
 **Never chosen and none chosen are two**: a registry without `pinned` is of who never chose, whose sidebar has the lines above; `"pinned": []` of who unpinned the last one, or whose last pinned list was deleted: no list has a line then but the one on screen, and all are under More and behind "⋯ 5 more" (`PinsChosen`).
+Who may not pin, a viewer or anyone in sharing mode, has no Edit to get a line back with: while none of their pins gives a line, their sidebar has the lines of who never chose, whatever the registry says, and nothing is written (`newTasksLine` in `go/internal/web/sidebar.go`).
 
 **Pins are the user's own**: in their registry (`pinned`, in order); one with no private folder has none, and pins nothing (400).
 Nobody pins for anyone else: a user who has pinned nothing has no pins, and finds their lists under More (Your lists first) or in the sidebar.
