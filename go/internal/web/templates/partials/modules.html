@@ -7,14 +7,17 @@
 <span class="module-counts"><span class="module-due"{{if not .Count}} hidden{{end}}>{{if .Count}}{{.Count}}{{end}}</span><span class="module-focus"{{if not .Focus}} hidden{{end}}>{{if .Focus}}{{.Focus}}{{end}}</span><span class="module-new"{{if not .New}} hidden{{end}}>{{if .New}}{{.New}}{{end}}</span></span>
 {{- end}}
 
-{{- /* The menus of spaces (js/chrome.js): Pin spaces, opened by the pin at the
-    heading Spaces, and on the strip, which has no heading, the made ones by
-    Spaces and the private ones by Private, as by the tab bar's tab. Beside the
+{{- /* The menus of spaces and lists (js/chrome.js): each section's of all it
+    has, opened by its ⋯, and on the strip, which has none, the made spaces' by
+    Spaces and the private ones' by Private, as by the tab bar's tab. Beside the
     sidebar's nav, not in it (a fixed box in a size container is placed by it),
     and right after it: Tab from an open menu goes on to the page. */}}
 {{define "module_menus" -}}
-{{- with .Pins}}
-{{template "pin_menu" (dict "of" "pins" "what" "space" "spaces" .)}}
+{{- with .More}}
+{{template "more_menu" .}}
+{{- end}}
+{{- with .Tasks}}
+{{template "more_menu" .More}}
 {{- end}}
 {{- with .Spaces}}{{if .Menu.Items}}
 {{template "space_menu" (dict "of" "spaces" "menu" .Menu)}}
@@ -35,22 +38,30 @@
 </div>
 {{- end}}
 
-{{- /* The list a pin at a heading opens (of; what: "space" or "list"): a row
-    pins its space or list to the sidebar or unpins it. Pin spaces (spaces:
-    sidebar.go pinList) has two halves, a private one's row saying so, as a made
-    space can have its name and title; Pin lists (lists: TaskPlaces) calls each
-    as its line does, whose name says its space. */}}
-{{define "pin_menu" -}}
-<div class="spaces-menu-backdrop module-menu-backdrop" data-module="{{.of}}" hidden></div><div class="spaces-menu module-menu page-menu" data-module="{{.of}}" role="menu" aria-label="Pin {{.what}}s to the sidebar" hidden>
-{{- template "spaces_find" .what}}
-{{- with .spaces}}
-{{- range .Private}}<button type="button" class="spaces-menu-pin" role="menuitemcheckbox" aria-checked="{{.Pinned}}" data-pin="{{.Value}}">{{template "sign_private" "Private"}} <span>{{.Label}}</span>{{template "icon_pin"}}</button>{{end -}}
-{{- if and .Private .Made}}<hr class="task-menu-sep">{{end -}}
-{{- range .Made}}<button type="button" class="spaces-menu-pin" role="menuitemcheckbox" aria-checked="{{.Pinned}}" data-pin="{{.Value}}">{{template "sign_people"}} <span>{{.Label}}</span>{{template "icon_pin"}}</button>{{end -}}
-{{- template "spaces_manage" -}}
+{{- /* The ⋯ a section of the sidebar ends in (sidebar.go moreMenu), and the menu
+    it opens: a row for each of its spaces or lists, whose name is a link there
+    and whose pin (for who may pin) pins it to the sidebar or unpins it. A
+    private space's row says so, as a made space can have its name and title; a
+    list's name says its space. Without scripts the ⋯ is the link it is. Without
+    a row there is no ⋯; its menu is drawn all the same, for the first list,
+    made while the page is open (js/listsrow.js). */}}
+{{define "nav_more" -}}
+<a href="{{.Href}}" class="nav-more" data-of="{{.Of}}" aria-label="{{.Label}}" title="{{.Label}}"{{if not .Any}} hidden{{end}}>{{template "sign_dots"}}</a>
 {{- end}}
-{{- range .lists}}<button type="button" class="spaces-menu-pin" role="menuitemcheckbox" aria-checked="{{.Pinned}}" data-pin="{{.Key}}">{{template "lists_rail_name" .}}{{template "icon_pin"}}</button>{{end -}}
+{{define "more_menu" -}}
+{{- $menu := . -}}
+<div class="spaces-menu-backdrop module-menu-backdrop" data-module="{{.Of}}" hidden></div><div class="spaces-menu module-menu page-menu" data-module="{{.Of}}" role="menu" aria-label="{{.Label}}" hidden>
+{{- template "spaces_find" .What}}
+{{- range .Private}}{{template "more_row" (dict "row" . "menu" $menu)}}{{end -}}
+{{- if and .Private .Rows}}<hr class="task-menu-sep">{{end -}}
+{{- range .Rows}}{{template "more_row" (dict "row" . "menu" $menu)}}{{end -}}
+{{- if eq .What "space"}}{{template "spaces_manage"}}{{end -}}
 </div>
+{{- end}}
+{{define "more_row" -}}
+{{- with .row}}<span class="spaces-menu-row" role="none" data-row="{{.Key}}"><a href="{{.Href}}" role="menuitem"{{if .Current}} aria-current="page"{{end}}>
+{{- if eq $.menu.What "list"}}<span>{{.Label}}</span>{{template "list_mark" .}}{{else}}{{if .Private}}{{template "sign_private" "Private"}}{{else}}{{template "sign_people"}}{{end}} <span>{{.Label}}</span>{{end}}</a>
+{{- if $.menu.MayPin}}<button type="button" class="spaces-menu-pin" role="menuitemcheckbox" aria-checked="{{.Pinned}}" aria-label="Pin {{.Label}}{{if and .Private (eq $.menu.What "space")}} (private){{end}} to the sidebar" title="Pin to the sidebar">{{template "icon_pin"}}</button>{{end}}</span>{{end}}
 {{- end}}
 
 {{define "spaces_find" -}}
@@ -111,7 +122,7 @@
 <a href="/private" class="module-link" data-module="private" title="{{template "default_space_tip"}}"{{with .LineCurrent}} aria-current="{{.}}"{{end}}><span class="module-lock default-space">{{template "icon_module" "private"}}</span><span class="module-label">{{.Title}}</span></a>
 {{- end}}
 {{define "tasks_line" -}}
-<a href="{{.Href}}" class="module-link" data-module="tasks" title="{{.First.Counts.Title}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon_module" "tasks"}}<span class="module-label">Tasks</span>{{template "module_counts" .First.Counts}}</a>
+<a href="{{.Href}}" class="module-link" data-module="tasks" title="{{.Counts.Title}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon_module" "tasks"}}<span class="module-label">Tasks</span>{{template "module_counts" .Counts}}</a>
 {{- end}}
 {{define "notes_line" -}}
 <a href="/notes" class="module-link" data-module="notes" title="Notes{{if .Own}}: only you see it{{end}}"{{if .Current}} aria-current="page"{{end}}>{{template "icon_module" "notes"}}<span class="module-label">Notes</span>
@@ -136,12 +147,12 @@
 <span class="nav-sep" aria-hidden="true"{{if not .Parted}} hidden{{end}}></span>
 {{- end}}
 {{- /* What a pin changes (spacepins.go): the lines of the section Spaces, and
-    the list Pin spaces, whose rows say what is pinned. */}}
+    its menu, whose rows say what is pinned. */}}
 {{define "pinned_lines" -}}
 {{- with .Private}}{{template "nav_spaces" (dict "of" "private" "lines" .Lines)}}{{end}}
 {{template "nav_sep" .}}
 {{with .Spaces}}{{template "nav_spaces" (dict "of" "spaces" "lines" .Lines)}}{{end}}
-{{with .Pins}}{{template "pin_menu" (dict "of" "pins" "what" "space" "spaces" .)}}{{end}}
+{{with .More}}{{template "more_menu" .}}{{end}}
 {{- end}}
 
 {{- /* The tabs of the phone's bar, one of each kind of line it has, each under
@@ -158,7 +169,7 @@
 {{- end}}
 {{- if and .Apart .Tasks}}<span class="action-sep" aria-hidden="true"></span>{{end}}
 {{- with .Tasks}}
-{{- template "module_tab" (dict "module" "tasks" "href" .Href "label" "Tasks" "tip" .First.Counts.Title "current" .Current "counts" .First.Counts)}}
+{{- template "module_tab" (dict "module" "tasks" "href" .Href "label" "Tasks" "tip" .Counts.Title "current" .Current "counts" .Counts)}}
 {{- end}}
 {{- with .Notes}}
 {{- template "module_tab" (dict "module" "notes" "href" "/notes" "label" "Notes" "current" .Current "lock" .Own)}}

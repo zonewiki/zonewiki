@@ -826,7 +826,7 @@ def test_the_place_is_named_not_the_path(client, wiki):
     assert 'data-module="spaces"' in plans and 'data-module="spaces" title="dev: alice, carol and vera see its pages" aria-current' not in plans
     # One space: the line is called by it, under the heading Spaces, and there is no menu.
     switch = plans.split('class="sidebar', 1)[1].split("</nav>", 1)[0]
-    assert '<span class="module-label">dev</span>' in switch and 'data-section="spaces" role="group" aria-label="Spaces"' in switch and "spaces-menu" not in plans
+    assert '<span class="module-label">dev</span>' in switch and 'data-section="spaces" role="group" aria-label="Spaces"' in switch and _menu_in(plans) == "" and "more-spaces" not in plans
     assert '<span class="action-label">Spaces</span>' in plans              # the phone's tab keeps the word
     # In several spaces, Spaces goes to the list of them.
     _set_config(wiki, lambda t: t.replace("groups = dev\n", "groups = dev, ops\n", 1) + "\n[group product]\nincludes = dev\n")
@@ -834,9 +834,9 @@ def test_the_place_is_named_not_the_path(client, wiki):
         "/page/main/plans", headers=HOST).get_data(as_text=True))
     body = client.get("/groups", headers=HOST).get_data(as_text=True)
     switch = body.split('class="sidebar', 1)[1].split("</nav>", 1)[0]
-    # Several: a line each under the heading, none the scripts take for the link to Spaces, which has them as a menu, and the pin beside the heading, a link without a script.
+    # Several: a line each under the heading, none the scripts take for the link to Spaces, which has them as a menu, and the ⋯ under them, a link without a script.
     assert '<span class="module-label">Spaces</span>' in switch and 'data-section="spaces" role="group" aria-label="Spaces"' in switch
-    assert switch.count('</button>\n<a href="/spaces" class="nav-pin" aria-label="Pin spaces to the sidebar"') == 1
+    assert switch.count('</a>\n<a href="/spaces" class="nav-more" data-of="more-spaces" aria-label="More spaces"') == 1
     assert re.findall(r'<a href="([^"]*)" class="nav-space" title="([^"]*)">', switch) == [("/groups/dev", "dev"), ("/groups/ops", "ops"), ("/groups/product", "product")]
     assert "menuitem" not in switch                                          # beside the sidebar's nav, not in it
     assert re.findall(r'<a href="(/(?:groups|spaces)[^"]*)" role="menuitem"', _menu_in(body)) == ["/groups/dev", "/groups/ops", "/groups/product", "/spaces"]

@@ -31,7 +31,7 @@ def test_settings_leads_an_admin_to_usage(page, counted):
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     page.goto("/page/main/index")
     page.locator(".sidebar .top-user").click()
-    page.locator(".module-menu").get_by_role("menuitem", name="Settings").click()
+    page.locator(".module-menu[aria-label=Account]").get_by_role("menuitem", name="Settings").click()
     page.locator(".settings-tabs").get_by_role("link", name="Usage").click()
     page.wait_for_url("**/usage")
     expect(page.get_by_role("heading", name="Usage", level=1)).to_be_visible()

@@ -75,7 +75,6 @@ OPACITIES = {
     (":is(.page-header, .page-content) :is(.heading-link, .heading-discuss)", "0"): HOVER,
     (":is(h1, h2, h3):hover > :is(.heading-link, .heading-discuss)", ".7"): HOVER,
     (".page-content .section-edit-btn", "0"): HOVER,
-    (".nav-pin", "0"): HOVER,
     (".page-content .section-fold", "0"): HOVER,
     (":is(h2, h3):hover > .section-fold, .section-folded .section-fold", ".7"): SIGN,
     (".import-page .btn:disabled", ".6"): DISABLED,
@@ -251,7 +250,7 @@ def test_a_controls_frame_is_the_controls_own(look_rules):
     """--control-border around a button and what one types into or picks from,
     --border around everything else."""
     control = re.compile(r"(^|[\s:(,>])(input|select|textarea|button)\b|-textarea\b|#modal-(filter|sort|where)\b"
-                         r"|\.(chip-input|lists-rail-filter|pick|task-prop|date-trigger|task-comment-open|zv-box-raw)$"
+                         r"|\.(chip-input|pick|task-prop|date-trigger|task-comment-open|zv-box-raw)$"
                          r"|\.(btn(-primary|:disabled)?|dp-nav|dp-quick-btn|search-chip|task-read-btn|help-tip|top-search|top-user > span"
                          r"|view-tabs|tasks-cut)$|summary$")
     wrong = [(selector, value) for _, selector, decls in look_rules for prop, value in decls
@@ -338,7 +337,7 @@ NOTICES = (("--error-text", "--error-bg"), ("--conflict-text", "--conflict-bg"),
 def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
     names = look_colours(look_rules, dark)
     [pencil] = [dict(decls)["color"] for around, selector, decls in look_rules if not around and selector == ".page-content .section-edit-btn"]
-    [pin] = [dict(decls)["color"] for _, selector, decls in look_rules if selector == ".nav-pin" and "color-mix" in dict(decls).get("color", "")]
+    [dots] = [dict(decls)["color"] for _, selector, decls in look_rules if ".nav-more" in selector and "color-mix" in dict(decls).get("color", "")]
     faint = []
 
     def pair(what, text, ground, least=4.5):
@@ -361,7 +360,7 @@ def test_the_listed_pairs_of_colours_have_their_contrast(look_rules, dark):
         pair(f"a diagram's word on {turn}", colour("--btn-primary-fg"), colour(turn))
     pair("#111 on the hit jumped to", colour("#111"), colour("--hit-current"))
     pair("the dot of a search by meaning on its dialog", colour("--working"), colour("--surface"), 3)
-    pair("the pin at the heading Spaces on a touch screen", colour(pin), colour("--nav-bg"), 3)
+    pair("the ⋯ under a section of the sidebar", colour(dots), colour("--nav-bg"), 3)
     for under in UNDER:
         base = colour(under)
         assert base[3] == 1, f"{under} lies under everything"

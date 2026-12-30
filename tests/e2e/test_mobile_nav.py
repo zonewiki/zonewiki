@@ -787,7 +787,7 @@ def test_sign_out_is_in_the_menu_on_a_phone(new_page, wiki, monkeypatch):
     expect(phone.locator('form[action="/logout"]')).to_have_count(1)
     expect(phone.get_by_role("button", name="Sign out")).to_be_hidden()
     phone.locator(".top-user").tap()
-    menu = phone.locator(".module-menu")
+    menu = phone.locator(".module-menu[aria-label=Account]")
     expect(menu.locator('[role="menuitem"]:visible')).to_have_text(["Changes", "Watched pages", "Settings", "Help", "Sign out"])
     menu.get_by_role("menuitem", name="Sign out").tap()
     phone.wait_for_url("**/login**")

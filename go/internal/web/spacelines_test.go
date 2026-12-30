@@ -167,7 +167,7 @@ func TestASpaceHasALineInTheSidebar(t *testing.T) {
 }
 
 // Private and made spaces count together: up to ten each have a line, over ten
-// five of each half at most; from two on each has a row in Pin spaces, the
+// five of each half at most; from two on each has a row in More spaces, the
 // private ones first, with a find field at any number, but the default private
 // one. The strip's menus have a half each, a find field over ten.
 func TestUpToTenSpacesEachHaveALine(t *testing.T) {
@@ -182,19 +182,19 @@ func TestUpToTenSpacesEachHaveALine(t *testing.T) {
 		{0, 1, "/page/main/index", "Private · m0", "", ""},
 		{1, 0, "/page/main/index", "Private · o0", "private", "-"},
 		{1, 0, "/page/OWN/index", "Private+ · o0*", "private", "-"},
-		{2, 0, "/page/main/index", "Private · o0 · o1", "pins+ private", "-"},
-		{2, 0, "/spaces", "Private · o0 · o1", "pins+ private", "-"},
-		{0, 2, "/page/main/index", "Private · m0 · m1", "pins+ spaces", ""},
-		{1, 1, "/page/main/index", "Private · o0 · m0", "pins+ private", ""},
-		{1, 1, "/page/MADE/index", "Private · o0 · m0*", "pins+ private", "true"},
-		{1, 1, "/spaces", "Private · o0 · m0", "pins+ private", "page"},
-		{2, 8, "/page/main/index", "Private · o0 · o1 · m0 · m1 · m2 · m3 · m4 · m5 · m6 · m7", "pins+ spaces private", ""},
-		{8, 2, "/page/main/index", "Private · o0 · o1 · o2 · o3 · o4 · o5 · o6 · o7 · m0 · m1", "pins+ spaces private", ""},
-		{2, 9, "/page/MADE/index", "Private · o0 · o1 · m0 · m1 · m2 · m3 · m8*", "pins+ spaces private", "true"},
-		{9, 2, "/page/OWN/index", "Private+ · o0 · o1 · o2 · o3 · o8* · m0 · m1", "pins+ spaces private", ""},
-		{10, 1, "/page/main/index", "Private · o0 · o1 · o2 · o3 · o4 · m0", "pins+ private+", ""},
-		{10, 1, "/page/MADE/index", "Private · o0 · o1 · o2 · o3 · o4 · m0*", "pins+ private+", "true"},
-		{0, 11, "/page/main/index", "Private · m0 · m1 · m10 · m2 · m3", "pins+ spaces+", ""},
+		{2, 0, "/page/main/index", "Private · o0 · o1", "more-spaces+ private", "-"},
+		{2, 0, "/spaces", "Private · o0 · o1", "more-spaces+ private", "-"},
+		{0, 2, "/page/main/index", "Private · m0 · m1", "more-spaces+ spaces", ""},
+		{1, 1, "/page/main/index", "Private · o0 · m0", "more-spaces+ private", ""},
+		{1, 1, "/page/MADE/index", "Private · o0 · m0*", "more-spaces+ private", "true"},
+		{1, 1, "/spaces", "Private · o0 · m0", "more-spaces+ private", "page"},
+		{2, 8, "/page/main/index", "Private · o0 · o1 · m0 · m1 · m2 · m3 · m4 · m5 · m6 · m7", "more-spaces+ spaces private", ""},
+		{8, 2, "/page/main/index", "Private · o0 · o1 · o2 · o3 · o4 · o5 · o6 · o7 · m0 · m1", "more-spaces+ spaces private", ""},
+		{2, 9, "/page/MADE/index", "Private · o0 · o1 · m0 · m1 · m2 · m3 · m8*", "more-spaces+ spaces private", "true"},
+		{9, 2, "/page/OWN/index", "Private+ · o0 · o1 · o2 · o3 · o8* · m0 · m1", "more-spaces+ spaces private", ""},
+		{10, 1, "/page/main/index", "Private · o0 · o1 · o2 · o3 · o4 · m0", "more-spaces+ private+", ""},
+		{10, 1, "/page/MADE/index", "Private · o0 · o1 · o2 · o3 · o4 · m0*", "more-spaces+ private+", "true"},
+		{0, 11, "/page/main/index", "Private · m0 · m1 · m10 · m2 · m3", "more-spaces+ spaces+", ""},
 	}
 	named := func(before string, n int) (names []string) {
 		for i := range n {
@@ -241,9 +241,9 @@ func TestUpToTenSpacesEachHaveALine(t *testing.T) {
 			t.Errorf("%d and %d at %s: the strip's Spaces is %q, want %q", c.private, c.made, c.at, strip, c.strip)
 		}
 		var menus []string
-		for _, m := range regexp.MustCompile(`(?s)<div class="spaces-menu [^>]*data-module="(\w+)".*?</div>`).FindAllStringSubmatch(page, -1) {
+		for _, m := range regexp.MustCompile(`(?s)<div class="spaces-menu [^>]*data-module="(more-spaces|spaces|private)".*?</div>`).FindAllStringSubmatch(page, -1) {
 			menus = append(menus, m[1]+map[bool]string{true: "+"}[strings.Contains(m[0], `type="search"`)])
-			want := map[string][]string{"pins": {"/spaces"}, "spaces": append(slices.Clone(made), "/spaces"), "private": private}[m[1]]
+			want := map[string][]string{"more-spaces": append(append(slices.Clone(private[1:]), made...), "/spaces"), "spaces": append(slices.Clone(made), "/spaces"), "private": private}[m[1]]
 			var items []string
 			for _, item := range sidebarMenuRE.FindAllStringSubmatch(m[0], -1) {
 				items = append(items, item[1])
@@ -252,10 +252,10 @@ func TestUpToTenSpacesEachHaveALine(t *testing.T) {
 				t.Errorf("%d and %d: the menu %s has %v, want %v", c.private, c.made, m[1], items, want)
 			}
 			var rows, wantRows []string // / the line between the halves
-			for _, row := range regexp.MustCompile(`<hr|data-pin="([^"]*)"`).FindAllStringSubmatch(m[0], -1) {
+			for _, row := range regexp.MustCompile(`<hr|data-row="([^"]*)"`).FindAllStringSubmatch(m[0], -1) {
 				rows = append(rows, cmp.Or(row[1], "/"))
 			}
-			if m[1] == "pins" {
+			if m[1] == "more-spaces" {
 				for _, name := range named("o", c.private) {
 					wantRows = append(wantRows, "~/"+who+"/"+name)
 				}
@@ -546,7 +546,7 @@ func TestTheSpaceLinesAskNothingOfTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
-		"addSpaceLines": "Shared.PinsOf namePrivate nameSpaces spaceLabels",
+		"addSpaceLines": "Shared.MayWatch Shared.PinsOf namePrivate nameSpaces spaceLabels",
 		"nameSpaces":    "Access.PlaceAt Access.PlaceCrumb Access.SpaceTip",
 		"spaceLabels":   "Access.PlaceAt Access.SpaceLabelTo",
 		"namePrivate":   "Access.HomeURL Access.MarkLabel",

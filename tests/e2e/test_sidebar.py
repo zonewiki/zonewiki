@@ -761,7 +761,7 @@ def test_a_section_folds_to_the_views_line_on_every_page_after(page, wiki):
     # The count is on My tasks; folded, on the heading.
     count = tasks.locator(".sidebar-heading .module-due")
     expect(count).to_be_hidden()
-    expect(tasks.locator(".lists-rail .module-due")).to_have_text("1")
+    expect(tasks.locator(".lists-rail [data-place=mine] .module-due")).to_have_text("1")
     tasks.locator(".sidebar-heading").click()
     expect(tasks.locator("a:visible")).to_have_count(0)
     expect(count).to_have_text("1")
@@ -779,13 +779,6 @@ def test_a_section_folds_to_the_views_line_on_every_page_after(page, wiki):
     page.goto("/notes")
     assert _lines(spaces) == _lines(tasks) == []
     page.goto("/tasks?list=work")
-    assert _lines(tasks) == ["work"]
-    # It stays too where More lists, which has it, was shut by hand.
-    fold = tasks.locator(".sidebar-heading")
-    fold.click()
-    tasks.locator(".lists-rail-more").click()
-    expect(tasks.locator("a", has_text="work")).to_be_hidden()
-    fold.click()
     assert _lines(tasks) == ["work"]
     page.set_viewport_size({"width": 800, "height": 700})           # the strip shows every icon
     expect(page.locator(".sidebar .module-link:visible")).to_have_count(4)

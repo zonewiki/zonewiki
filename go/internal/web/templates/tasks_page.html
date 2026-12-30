@@ -11,7 +11,7 @@
     data-dialog; a refusal comes back with data-open). A list's Backlinks
     (the pages that embed it; My tasks: its lists') stand under the list. Where
     the sidebar has its names beside the page the lists are there, under Tasks
-    (nav_lists), and the row of pills hides. */ -}}
+    (lists_rail), and the row of pills hides. */ -}}
 {{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
 <div class="tasks-beside">
@@ -25,50 +25,6 @@
 <aside class="task-panel task-panel-empty" aria-label="Task details"><p class="task-panel-words">Select a task to see it here.</p><button type="button" class="btn task-panel-menu" aria-label="Task actions" aria-haspopup="menu" title="Task actions">{{template "sign_dots"}}</button></aside>
 </div>
 {{end}}
-
-{{- /* The lists in the sidebar, under Tasks (sidebar.html): without a list its
-    lines of every view, in whose place the first one made while the page is
-    open brings these (js/listsrow.js). */}}
-{{define "nav_lists"}}{{if .More}}{{template "lists_rail" .}}{{else}}{{template "nav_tasks" .}}{{end}}{{end}}
-
-{{- /* At the heading Tasks, the pin that opens Pin lists, and that list: every
-    list the user sees, those of the main space first, pinned or not, called as
-    on its line. Hidden without a list, and without scripts: no page but this
-    one lists them (js/listsrow.js shows it). */}}
-{{define "lists_pin"}}{{if .MayPin}}
-<button type="button" class="nav-pin" aria-haspopup="menu" aria-expanded="false" aria-label="Pin lists to the sidebar" title="Pin lists to the sidebar" hidden>{{template "icon_pin"}}</button>{{end}}{{end}}
-{{define "lists_pin_menu"}}{{if .MayPin}}
-{{template "pin_menu" (dict "of" "pin-lists" "what" "list" "lists" .Lists)}}{{end}}{{end}}
-
-{{- /* The lists as lines: the views (My tasks, the Inbox, All tasks), the
-    pins in their order, then under More lists every list More holds (Lists;
-    Your lists and Other lists when there are both): open when the page shows
-    one of them, and where nothing is pinned and they are few. My tasks,
-    the Inbox and the pins carry the pills' counts, which js/chrome.js
-    refreshes by data-place; the others none. Names start in one line:
-    the only marks, a lock or people for whose a list is, come after the
-    name (the Inbox, always yours, has none here). The pins can be dragged
-    up and down by who may pin (data-reorder), and among many lists a
-    field finds one (js/listsrow.js). */}}
-{{define "lists_rail"}}
-{{- with .More}}<nav class="lists-rail" aria-label="Task lists"{{if $.MayPin}} data-reorder{{end}}>
-<div class="lists-rail-group lists-rail-places">
-{{- range $.Places}}{{if not .Pinned}}<a href="{{.Href}}" class="lists-rail-item lists-rail-place" data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}"{{if .Current}} aria-current="page"{{end}}><span class="lists-rail-name">{{.Label}}</span>{{template "module_counts" .Counts}}</a>{{end}}{{end}}
-<a href="/tasks" class="lists-rail-item lists-rail-all" title="Every task you see, in whatever list"{{if .All}} aria-current="page"{{end}}><span class="lists-rail-name">All tasks</span></a></div>
-{{- if $.HasPins}}<div class="lists-rail-group lists-rail-pins">
-{{- range $.Places}}{{if .Pinned}}{{template "lists_rail_item" .}}{{end}}{{end}}</div>{{end}}
-{{- if or .Lists .Others}}<details class="lists-rail-group lists-rail-rest"{{if or (and .Current (not .All)) (not (or $.HasPins .Filter))}} open{{end}}><summary class="lists-rail-more">More lists<span class="lists-more-caret" aria-hidden="true">{{template "sign_caret"}}</span></summary>
-{{- if .Filter}}<input type="search" class="lists-rail-filter" placeholder="Find a list…" aria-label="Find a list" autocomplete="off" spellcheck="false">{{end}}
-{{- if and .Lists .Others}}<p class="lists-rail-head">Your lists</p>{{end}}
-{{- range .Lists}}{{template "lists_rail_item" .}}{{end}}
-{{- if and .Lists .Others}}<p class="lists-rail-head">Other lists</p>{{end}}
-{{- range .Others}}{{template "lists_rail_item" .}}{{end}}</details>{{end}}
-</nav>{{end}}
-{{- end}}
-{{- /* A list's line: a pin's has data-place's counts (lists-rail-place); any other has data-list, for the find field. */}}
-{{define "lists_rail_item"}}<a href="{{.Href}}" class="lists-rail-item{{if .Pinned}} lists-rail-place{{end}}"{{if not .Pinned}} data-list="{{.Label}}"{{end}} data-place="{{.Key}}" title="{{.Title}}{{template "lists_rail_whose" .}}"{{if .Current}} aria-current="page"{{end}}>{{template "lists_rail_name" .}}
-{{- if .Pinned}}{{template "module_counts" .Counts}}{{end}}</a>
-{{- end}}
 
 {{- /* The reader's own moves between spaces a crash cut off (ownHalfMoves), above
     the list in every view; outside the task app, whose script redraws itself. */}}
@@ -90,36 +46,7 @@
     data-shown-list: the list the page shows, which its heading names too, for
     js/listsrow.js: in sharing mode the switcher may not name it. */}}
 <div class="sheet"{{with .List}} data-shown-list="list:{{.Ref}}"{{end}}>
-{{- /* The list switcher: My tasks, the Inbox and the pinned lists as pills, then More: the
-    other lists and All tasks, as links
-    in a details (it is there for a viewer and in sharing mode too, where the
-    ⋯ menu isn't). More carries the name of the view the page shows when that
-    is one of its own, and no number. The pills
-    can be dragged into another order by who may pin (data-reorder;
-    js/listsrow.js, which also closes More, filters it and marks lists new
-    to this browser). */}}
-{{- if .More}}<nav class="tasks-places" aria-label="Task lists"{{if and .Menu .Write}} data-reorder{{end}}><div class="tasks-places-group">
-{{- /* The views first (My tasks, the Inbox: each with its icon, drawn
-    by tasks.css from data-place, as in the sidebar), a rule, then the lists:
-    the pins and More. */}}
-{{- $rule := false}}
-{{- range .Places}}{{if and .Pinned (not $rule)}}{{$rule = true}}<span class="tasks-places-rule" aria-hidden="true"></span>{{end -}}
-<a href="{{.Href}}" class="tasks-place{{if .Pinned}} tasks-place-pinned{{else}} tasks-place-view{{end}}" data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}{{with .Space}} (the space {{.}}'s: only its members see it){{end}}"{{if .Current}} aria-current="page"{{end}}>
-{{- /* Whose a list is, as on a page: a lock for what is yours alone, people for what is some's (the Inbox, always yours, has its tray). */}}
-{{- if and .Private .Pinned}}<span class="tasks-place-lock" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}{{if .Group}}<span class="tasks-place-lock tasks-place-for" aria-hidden="true">{{template "icon_people"}}</span>{{end}}<span class="tasks-place-label">{{.Label}}</span>{{template "module_counts" .Counts}}</a>
-{{- end}}
-{{- if not $rule}}<span class="tasks-places-rule" aria-hidden="true"></span>{{end}}
-{{- with .More}}<details class="lists-more"><summary class="tasks-place lists-more-btn" title="{{if .Current}}{{.Label}}: one of the lists you haven't pinned and all tasks{{else}}The lists you haven't pinned, and all tasks{{end}}"{{if .Current}} aria-current="page"{{end}}><span class="tasks-place-label">{{.Label}}</span><span class="lists-more-caret" aria-hidden="true">{{template "sign_caret"}}</span></summary>
-<div class="lists-more-panel">
-{{- if .Filter}}<input type="search" class="lists-more-filter" placeholder="Find a list…" aria-label="Find a list" autocomplete="off" spellcheck="false">{{end}}
-{{- /* Yours first (More's Others: the lists for everyone you have nothing in), each group under its word when there are both. */}}
-{{- if and .Lists .Others}}<p class="lists-more-head">Your lists</p>{{end}}
-{{- range .Lists}}{{template "lists_more_item" .}}{{end}}
-{{- if and .Lists .Others}}<p class="lists-more-head">Other lists</p>{{end}}
-{{- range .Others}}{{template "lists_more_item" .}}{{end}}
-{{- if or .Lists .Others}}<hr class="lists-more-rule">{{end}}
-<a href="/tasks" class="lists-more-item lists-more-all" title="Every task you see, in whatever list"{{if .All}} aria-current="page"{{end}}><span class="lists-more-name">All tasks</span></a>
-</div></details>{{end}}</div></nav>{{end}}
+{{- if .More}}{{template "tasks_places" (dict "More" .More "Places" .Places "Reorder" (and .Menu .Write))}}{{end}}
 <header class="page-header"><h1>{{.Heading}}{{with .List}}{{if .Private}} <span class="lock" title="A private list: only you see it and its tasks">{{template "sign_private" "Private"}}</span>{{end}}{{with .Group}} <span class="lock list-for" title="The group {{.}}'s list: only its members see it and its tasks ({{range $i, $m := $.Members}}{{if $i}}, {{end}}{{$m}}{{end}})">{{template "sign_people" "Shared"}}</span>{{end}}{{end}}{{if .InboxPrivate}} <span class="lock" title="Your Inbox: only you see its tasks">{{template "sign_private" "Private"}}</span>{{end}}</h1>
 {{- if .Menu}}<div class="page-header-actions">
 {{- if .Menu}}<button type="button" class="btn page-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="page-menu" title="More: settings, new list{{if .List}}, rename, pin, delete{{end}}{{if .Tag}}, rename the tag{{end}}, export, import" aria-label="More actions">{{template "sign_dots"}}</button>{{end}}</div>{{end}}</header>
@@ -139,10 +66,7 @@
 {{if $.Write}}<button type="button" role="menuitem" data-dialog="list-new-dialog" id="list-new-btn">New list…</button>{{end}}
 {{- with .List}}
 {{if $.Manage}}<button type="button" role="menuitem" data-dialog="list-rename-dialog" id="list-rename-btn">Rename…</button>{{end}}
-{{- /* The pin is the user's own: a pinned list is a pill of their switcher. */}}
-{{if $.Write}}<form method="post" action="/tasks/pin-list" class="page-menu-form"><input type="hidden" name="list" value="{{.Ref}}">
-{{- if not $.Pin}}<button type="submit" role="menuitem" name="pin" value="1" id="list-pin-btn">Pin</button>{{end}}
-{{- if $.Pin}}<button type="submit" role="menuitem" name="pin" value="0" id="list-unpin-btn">Unpin</button>{{end}}</form>{{end}}
+{{if $.Write}}{{template "list_pin_form" (dict "Ref" .Ref "Pinned" $.Pin)}}{{end}}
 {{- /* A shared list's unassigned tasks in the user's own My tasks: theirs too. */}}
 {{- if and $.Write $.MineUnassigned}}<form method="post" action="/tasks/mine-unassigned" class="page-menu-form"><input type="hidden" name="list" value="{{.Ref}}">
 {{- if lt $.MineUnassigned 0}}<button type="submit" role="menuitem" name="show" value="1" id="list-unassigned-show-btn" title="Its tasks that no one has are in your My tasks too, for you alone">Show unassigned in My tasks</button>{{end}}
@@ -202,5 +126,3 @@
 {{- range .Groups}}<option value="group:{{.}}"{{if eq $.Value (print "group:" .)}} selected{{end}}>{{index $.Labels .}}: its members see it</option>{{end}}
 {{- if .Private}}<option value="private"{{if eq .Value "private"}} selected{{end}}>Only you</option>{{end}}
 </select>{{end}}
-{{define "lists_more_item"}}<a href="{{.Href}}" class="lists-more-item" data-list="{{.Label}}" data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}{{with .Space}} (the space {{.}}'s: only its members see it){{end}}"{{if .Current}} aria-current="page"{{end}}>
-{{- if .Private}}<span class="tasks-place-lock" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}{{if .Group}}<span class="tasks-place-lock tasks-place-for" aria-hidden="true">{{template "icon_people"}}</span>{{end}}<span class="lists-more-name">{{.Label}}</span></a>{{end}}

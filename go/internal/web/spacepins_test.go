@@ -127,16 +127,19 @@ func TestPinningASpaceAnswersWithItsLines(t *testing.T) {
 		if len(answer) != 3 || !slices.Equal(answer, drawn) {
 			t.Errorf("%+v: the answer has\n%s\nthe page\n%s", c, answer, drawn)
 		}
-		rows := regexp.MustCompile(`aria-checked="(\w+)" data-pin="([^"]*)"><svg class="ic" data-ic="(\w+)"[^>]*?(?: aria-label="Private")?>`)
+		rows := regexp.MustCompile(`data-row="([^"]*)"><a href="[^"]*" role="menuitem"(?: aria-current="page")?><svg class="ic" data-ic="(\w+)"[^>]*?(?: aria-label="Private")?>.*?aria-checked="(\w+)"`)
 		if told := rows.FindAllString(html.UnescapeString(w.Body.String()), -1); len(told) == 0 || !slices.Equal(slices.Sorted(slices.Values(told)), slices.Sorted(slices.Values(rows.FindAllString(page, -1)))) {
 			t.Errorf("%+v: the answer's rows are\n%q\nnot the page's", c, told)
 		}
 		for _, row := range rows.FindAllStringSubmatch(page, -1) {
-			if want := slices.Contains(strings.Fields(c.pins), row[2]); (row[1] == "true") != want {
-				t.Errorf("%+v: %s says %s", c, row[2], row[1])
+			if want := slices.Contains(strings.Fields(c.pins), row[1]); (row[3] == "true") != want {
+				t.Errorf("%+v: %s says %s", c, row[1], row[3])
 			}
-			if private := strings.HasPrefix(row[2], "~/"); (row[3] == "private") != private || strings.HasSuffix(row[0], ` aria-label="Private">`) != private {
-				t.Errorf("%s has the row %q", row[2], row[0])
+			if private := strings.HasPrefix(row[1], "~/"); (row[2] == "private") != private || strings.Contains(row[0], ` aria-label="Private">`) != private {
+				t.Errorf("%s has the row %q", row[1], row[0])
+			}
+			if here := strings.HasPrefix(c.at, "/page/"+row[1]+"/"); strings.Contains(row[0], `aria-current="page"`) != here {
+				t.Errorf("%+v: %s is the view's: %v", c, row[1], !here)
 			}
 		}
 	}

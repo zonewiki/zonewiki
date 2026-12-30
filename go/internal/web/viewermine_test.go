@@ -39,7 +39,7 @@ func TestAViewerHasNoMyTasks(t *testing.T) {
 		if (scope == tasksyntax.MineScope) != c.mine || !c.mine && scope != "" {
 			t.Errorf("%s: list=mine's scope %q", c.name, scope)
 		}
-		href, place := sv.sidebarOf(rq, "", wiki.Place{}).Tasks.Href(), sv.wk.Tasks.PlaceHrefFor(rq, "mine")
+		href, place := sv.sidebarOf(rq, "", wiki.Place{}).Tasks.Href, sv.wk.Tasks.PlaceHrefFor(rq, "mine")
 		if c.mine && (href != tasklogic.MineHref || place != tasklogic.MineHref) || !c.mine && (href != "/tasks" || place != "") {
 			t.Errorf("%s: the Tasks links %q, mine's place %q", c.name, href, place)
 		}
@@ -59,7 +59,7 @@ func TestAViewerHasNoMyTasks(t *testing.T) {
 	// too; else to All tasks.
 	for name, want := range map[string]string{"carol": "/tasks?list=team", "alice": "/tasks?list=team"} {
 		rq := &shared.Req{User: access.AsUser(name), TasksPlace: "list:team"}
-		if got := sv.sidebarOf(rq, "", wiki.Place{}).Tasks.Href(); got != want {
+		if got := sv.sidebarOf(rq, "", wiki.Place{}).Tasks.Href; got != want {
 			t.Errorf("%s's Tasks links from team: %q", name, got)
 		}
 	}

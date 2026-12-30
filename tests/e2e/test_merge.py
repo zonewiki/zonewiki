@@ -1468,7 +1468,7 @@ def test_signing_out_removes_the_copies(editors):
     alice.reload()
     assert copy_keys(alice) == keys
     alice.locator(".top-user").click()
-    alice.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
+    alice.locator(".module-menu[aria-label=Account]").get_by_role("menuitem", name="Sign out").click()
     alice.wait_for_url(re.compile(r"/login"))
     assert copy_keys(alice) == []
 
@@ -1488,7 +1488,7 @@ def test_signing_out_from_the_editor_leaves_no_copy(editors):
 
 def signout_press(pg):
     pg.locator(".top-user").click()
-    pg.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
+    pg.locator(".module-menu[aria-label=Account]").get_by_role("menuitem", name="Sign out").click()
 
 
 @pytest.mark.parametrize("where", ["the editor", "the Tasks page"])
@@ -1622,7 +1622,7 @@ def test_signing_in_again_keeps_copies_again(editors):
     failing, keeps a copy again."""
     alice, _ = editors
     alice.locator(".top-user").click()
-    alice.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
+    alice.locator(".module-menu[aria-label=Account]").get_by_role("menuitem", name="Sign out").click()
     alice.wait_for_url(re.compile(r"/login"))
     assert alice.evaluate("localStorage.getItem('zone-copy-signedout|alice')") == "1"
     alice.request.post("/login", form={"username": "alice", "password": "pw"})
@@ -1740,7 +1740,7 @@ def test_signing_out_posts_the_copies_first(editors, wiki):
     alice, _ = editors
     copy_left(alice, wiki, " By Alice.", "First.")
     alice.locator(".top-user").click()
-    alice.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
+    alice.locator(".module-menu[aria-label=Account]").get_by_role("menuitem", name="Sign out").click()
     alice.wait_for_url(re.compile(r"/login"))
     assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Alice.")
     assert copy_keys(alice) == []
@@ -1767,7 +1767,7 @@ def test_another_user_after_sign_out_finds_no_copy(editors, wiki):
     copy_left(alice, wiki, " By Alice.", "First.")
     alice.context.route("**/api/save/**", lambda route: route.abort())   # her copy unsent at Sign out
     alice.locator(".top-user").click()
-    alice.locator(".module-menu").get_by_role("menuitem", name="Sign out").click()
+    alice.locator(".module-menu[aria-label=Account]").get_by_role("menuitem", name="Sign out").click()
     alice.wait_for_url(re.compile(r"/login"))
     alice.context.unroute("**/api/save/**")
     copy_bob_signs_in_here(alice, wiki)

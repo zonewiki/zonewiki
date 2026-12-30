@@ -201,10 +201,9 @@ TRUSTED_TODAY = {
 # html/template escaped it, but a new one is another door for HTML.
 PARSED = re.compile(r"\.parseFromString\s*\(")
 PARSED_TODAY = {
-    # The sidebar's lines after a pin (pinned_lines), which only the server's template draws.
+    # The sidebar's lines after a pin (pinned_lines, lists_drawn), which only the server's template draws.
     "js/chrome.js": 1,
     "js/discuss.js": 1,
-    "js/listsrow.js": 1,
     "js/notifications.js": 1,
     "js/page.js": 1,
     "js/updates.js": 1,
@@ -495,8 +494,6 @@ WRITES_WITHOUT_A_ROW = {
         ("js/page.js", "/api/preview"), ("js/tasknotes.js", "/api/render-notes"), ("js/tasktexts.js", "/api/render-notes")],
     "its 409 asks for another name; refused and unanswered in test_visual_editor.py and test_visual_paste.py": [
         ("js/uploads.js", "/api/upload")],
-    "it sends on to the list, which its script doesn't follow, so a test has no answer to look at; refused and unanswered in test_lists_rail.py": [
-        ("js/listsrow.js", "/tasks/pin-list")],
     "its own tests refuse it and leave it unanswered, with a user's mail set up (test_settings.py, test_report.py)": [
         ("js/notifications.js", "form.action"), ("js/report.js", "/api/report")],
     "sent once, as its dialog closes, with no press to try again: made and unanswered in test_task_refs.py": [

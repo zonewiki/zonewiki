@@ -3,10 +3,8 @@
     how many things are new, the button that collapses and opens it
     (js/sidebar.js shows it), all in a row, Search, Notes; then the sections, each with a heading
     that folds it: Spaces (Private and the other private spaces, a line between,
-    the wiki, the made spaces; at its heading the pin that opens Pin spaces), Tasks with My tasks and
-    the view last shown (nav_tasks), on /tasks its lists (nav_lists, and
-    lists_pin, the pin at its heading that opens Pin lists, which
-    tasks_page.html defines); at its foot the button that opens the user menu (modules.html module_menu), or a public
+    the wiki, the made spaces), Tasks (task_lists.html lists_rail), each ending
+    in the ⋯ that opens the menu of all its spaces or lists (nav_more); at its foot the button that opens the user menu (modules.html module_menu), or a public
     wiki's visitor's Sign in, and the build. As a strip it shows their icons,
     the bell's under Search (style.css), each named by its hidden label and its tooltip. A page before a login has
     no module links, so none of this. Phones have the action bar, and the
@@ -14,7 +12,7 @@
     user button, or Sign in, at the right end of the breadcrumb's row
     (style.css). Before it a link past it, for
     the keyboard; after it what covers the page while it is open over it, and
-    the menus of spaces. */ -}}
+    the menus of spaces and lists. */ -}}
 {{define "sidebar" -}}
 {{- $shell := .Shell -}}
 {{- $sidebar := $shell.Sidebar -}}
@@ -36,12 +34,9 @@
 {{- if or $sidebar.Private $sidebar.Wiki $sidebar.Spaces}}
 <div class="nav-section{{if $sidebar.Folded.Spaces}} folded{{end}}" data-section="spaces" role="group" aria-label="Spaces">
 {{template "nav_heading" (dict "title" "Spaces" "folded" $sidebar.Folded.Spaces)}}
-{{- if $sidebar.Pins}}
-<a href="/spaces" class="nav-pin" aria-label="Pin spaces to the sidebar" title="Pin spaces to the sidebar">{{template "icon_pin"}}</a>
-{{- end}}
 {{- with $sidebar.Private}}
 {{template "private_line" .}}
-{{- if or .Lines $sidebar.Pins}}
+{{- if or .Lines $sidebar.More}}
 {{template "nav_spaces" (dict "of" "private" "lines" .Lines)}}
 {{- end}}
 {{- if or $sidebar.Wiki $sidebar.Spaces}}
@@ -52,19 +47,22 @@
 {{template "wiki_line" (dict "line" . "app" $app)}}
 {{- end}}
 {{- with $sidebar.Spaces}}
-{{- if or .Lines $sidebar.Pins}}
+{{- if or .Lines $sidebar.More}}
 {{template "nav_spaces" (dict "of" "spaces" "lines" .Lines)}}
 {{- end}}
 {{template "spaces_line" .}}
+{{- end}}
+{{- with $sidebar.More}}
+{{template "nav_more" .}}
 {{- end}}
 </div>
 {{- end}}
 {{- with $sidebar.Tasks}}
 <div class="nav-section{{if $sidebar.Folded.Tasks}} folded{{end}}" data-section="tasks" role="group" aria-label="Tasks">
-{{template "nav_heading" (dict "title" "Tasks" "folded" $sidebar.Folded.Tasks "counts" .First.Counts)}}
-{{- block "lists_pin" $}}{{end}}
+{{template "nav_heading" (dict "title" "Tasks" "folded" $sidebar.Folded.Tasks "counts" .Counts)}}
 {{template "tasks_line" .}}
-<div class="nav-lists">{{block "nav_lists" $}}{{template "nav_tasks" .}}{{end}}</div>
+<div class="nav-lists">{{template "lists_rail" .}}</div>
+{{template "nav_more" .More}}
 </div>
 {{- end}}
 {{- else}}
@@ -82,7 +80,6 @@
 </nav>
 <div class="sidebar-backdrop" hidden></div>
 {{- template "module_menus" $sidebar}}
-{{- block "lists_pin_menu" $}}{{end}}
 {{- end}}
 
 {{- /* A section's heading, which folds it (js/sidebar.js). Folded, Tasks' says
@@ -90,21 +87,6 @@
 {{define "nav_heading" -}}
 <button type="button" class="sidebar-heading" aria-expanded="{{not .folded}}"{{with .counts}} title="{{.Title}}"{{end}}><span>{{.title}}</span><span class="nav-fold-caret" aria-hidden="true">{{template "sign_caret"}}</span>
 {{- with .counts}}{{template "module_counts" .}}{{end}}</button>
-{{- end}}
-
-{{- /* The lines under Tasks on every view but /tasks (sidebar.go tasksLine),
-    as lists_rail draws its own. js/chrome.js keeps the first's counts. */}}
-{{define "nav_tasks" -}}
-<div class="lists-rail">
-{{- range .Shell.Sidebar.Tasks.Places}}<a href="{{.Href}}" class="lists-rail-item{{if eq .Key "all"}} lists-rail-all{{end}}" data-place="{{.Key}}" title="{{.Title}}{{template "lists_rail_whose" .}}"{{if .Current}} aria-current="page"{{end}}>{{template "lists_rail_name" .}}
-{{- if .Counts.Title}}{{template "module_counts" .Counts}}{{end}}</a>{{end -}}
-</div>
-{{- end}}
-
-{{- /* Whose a list is, in its line's tooltip and after its name. */}}
-{{define "lists_rail_whose"}}{{if .Private}} (only you see it){{end}}{{with .Space}} (the space {{.}}'s: only its members see it){{end}}{{end}}
-{{define "lists_rail_name"}}<span class="lists-rail-name">{{.Label}}</span>
-{{- if .Private}}<span class="lists-rail-mark" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}{{if .Group}}<span class="lists-rail-mark" aria-hidden="true">{{template "icon_people"}}</span>{{end}}
 {{- end}}
 
 {{- /* 🌐, where the wiki is reached from outside: in the sidebar, and on the

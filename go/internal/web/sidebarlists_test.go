@@ -1,9 +1,12 @@
 package web
 
 import (
+	"html"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -37,162 +40,199 @@ func sidebarLists(body string) (lists string, ok bool) {
 		}
 		names = append(names, name)
 	}
-	return strings.Join(names, " · "), ok && strings.Count(line, "</a>") == 1 && strings.Count(body, `class="lists-rail"`) == strings.Count(under, `class="lists-rail"`)
+	return strings.Join(names, " · "), ok && strings.Count(line, "</a>") == 1 && strings.Count(body, `class="lists-rail"`) == 1 && strings.Count(under, `class="lists-rail"`) == 1
 }
 
-var listPinRE = regexp.MustCompile(`aria-checked="(true|false)" data-pin="list:[^"]*"><span class="lists-rail-name">([^<]*)</span>`)
+var listRowRE = regexp.MustCompile(`data-row="list:[^"]*"><a href="[^"]*" role="menuitem"( aria-current="page")?><span>([^<]*)</span>.*?</a>(?:<button [^>]*aria-checked="(true|false)")?`)
 
-// listPins: the rows of Pin lists on body, a pinned one's with a ^; "" where
-// the heading Tasks has no pin.
-func listPins(body string) string {
-	if !strings.Contains(body, "</button>\n"+`<button type="button" class="nav-pin" aria-haspopup="menu" aria-expanded="false" aria-label="Pin lists to the sidebar"`) {
-		return strings.Repeat("rows without a pin", strings.Count(body, `data-module="pin-lists"`))
+// listRows: the rows of More lists on body, a pinned one's with a ^, one
+// without a pin to press with a -, the view's in brackets; "" where there is
+// no ⋯ for it under Tasks.
+func listRows(body string) string {
+	if !strings.Contains(body, `<a href="/tasks" class="nav-more" data-of="more-lists" aria-label="More lists" title="More lists"><svg`) {
+		return strings.Repeat("rows without a ⋯", strings.Count(body, `data-row="list:`))
 	}
 	var rows []string
-	for _, m := range listPinRE.FindAllStringSubmatch(body, -1) {
-		rows = append(rows, m[2]+map[string]string{"true": "^", "false": ""}[m[1]])
+	for _, m := range listRowRE.FindAllStringSubmatch(body, -1) {
+		name := m[2] + map[string]string{"true": "^", "": "-"}[m[3]]
+		if m[1] != "" {
+			name = "[" + name + "]"
+		}
+		rows = append(rows, name)
 	}
 	return strings.Join(rows, " · ")
 }
 
-// On /tasks the lists stand in the sidebar, under Tasks: those the reader
-// sees (alice reads and writes nothing, dana is in no space), no other's
-// private one, the same while sharing but for the Inbox, an
-// archived space's too; the pins to drag, and Pin lists with every list, for who
-// may pin. Every other view has My tasks, or All tasks, and
-// the view last shown.
-func TestTheSidebarHasTheTaskListsOnTheTasksPageAlone(t *testing.T) {
+// taskPlaceCookie: the cookie of the view of the tasks shown last.
+func taskPlaceCookie(key string) string { return "zone-tasks-place=" + url.QueryEscape(key) }
+
+// Every view has the lists the Tasks page has, in the sidebar under Tasks:
+// those the reader sees (alice reads and writes nothing, dana is in no space),
+// no other's private one, the same while sharing but for the Inbox, an
+// archived space's too. With a pin the pinned ones, with their counts, and the
+// one on screen; without, all. The menu has every list, pins to press and
+// lines to drag for who may pin. The Tasks link goes back to the view last shown.
+func TestTheSidebarHasTheTaskListsOnEveryView(t *testing.T) {
 	t.Parallel()
-	wk, do := brokenPastWeb(t)
-	bob := access.AsUser("bob")
+	wk, _ := brokenPastWeb(t)
+	h := web(wk).NewHandler()
+	link := regexp.MustCompile(`<a href="([^"]*)" class="module-link" data-module="tasks"`)
+	check := func(who, target, cookies, want, rows, back string) {
+		t.Helper()
+		who, sharing := strings.CutSuffix(who, ", sharing")
+		if sharing {
+			cookies += "; zone-sharing=1"
+		}
+		body := html.UnescapeString(gatesDo(t, h, "GET", "localhost:5000", target, http.Header{"Cookie": {gateSession(t, wk, who).String() + "; " + cookies}}, nil).Body.String())
+		if got, ok := sidebarLists(body); got != want || !ok {
+			t.Errorf("%q, %s: %v %s\nwant %s", who, target, ok, got, want)
+		}
+		if got := listRows(body); got != rows {
+			t.Errorf("%q, %s: More lists has %s\nwant %s", who, target, got, rows)
+		}
+		if got := strings.Contains(body, `<div class="lists-rail" data-reorder>`); got != (who != "alice" && !sharing) {
+			t.Errorf("%q, %s: pins to drag: %v", who, target, got)
+		}
+		if m := link.FindStringSubmatch(body); m == nil || m[1] != back {
+			t.Errorf("%q, %s, %q: the Tasks link is %q, want %s", who, target, cookies, m, back)
+		}
+		_, rail, _ := strings.Cut(body, `<div class="lists-rail"`)
+		rail, _, _ = strings.Cut(rail, `class="nav-more"`)
+		for _, line := range strings.SplitAfter(rail, "</a>") {
+			place := strings.Contains(line, "lists-rail-place")
+			first := strings.Contains(line, "lists-rail-all") && !strings.Contains(rail, `data-place="mine"`)
+			if strings.Contains(line, `class="module-counts"`) != (place || first) {
+				t.Errorf("%q, %s: the counts of %s", who, target, line)
+			}
+		}
+	}
+	check("bob", "/tasks", "", "[All tasks]", "", "/tasks")
+	check("bob", "/notes", "", "All tasks", "", "/tasks")
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		for _, l := range []struct {
 			name, group  string
 			private, pin bool
 		}{{"team", "", false, true}, {"hush", "", false, false}, {"diary", "", true, false}, {"plum", "dev", false, false}, {"seeds", "zeta", false, true}} {
-			if _, err := wk.Tasks.CreateListOp(ph, bob, l.name, l.private, l.pin, l.group, ""); err != nil {
+			if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("bob"), l.name, l.private, l.pin, l.group, ""); err != nil {
 				t.Fatal(l.name, err)
 			}
 		}
 	})
 	wk.Store.Settings().Users["alice"].Role = people.RoleViewer
 	wikitest.Set(t, &wk.Store.Cfg.Public, store.PublicView)
-	check := func(who, target, want, pins string) {
-		t.Helper()
-		body := do(who, "GET", target, nil).Body.String()
-		if got, ok := sidebarLists(body); got != want || !ok {
-			t.Errorf("%q, %s: %v %s\nwant %s", who, target, ok, got, want)
-		}
-		if got := strings.Contains(body, `<nav class="lists-rail" aria-label="Task lists" data-reorder>`); got != (pins != "") {
-			t.Errorf("%q, %s: pins to drag: %v", who, target, got)
-		}
-		if got := listPins(body); got != pins {
-			t.Errorf("%q, %s: Pin lists has %s\nwant %s", who, target, got, pins)
-		}
+	const pinned = "My tasks · Inbox* · All tasks · team · zeta / seeds+"
+	check("bob", "/tasks?list=team", "", "My tasks · Inbox* · All tasks · [team] · zeta / seeds+", "hush · [team^] · dev / plum · Private / diary · zeta / seeds^", "/tasks?list=team")
+	check("bob", "/tasks?list=hush", "", pinned+" · [hush]", "[hush] · team^ · dev / plum · Private / diary · zeta / seeds^", "/tasks?list=hush")
+	check("bob, sharing", "/tasks", "", "My tasks · [All tasks] · team · zeta / seeds+", "hush- · team- · dev / plum- · Private / diary- · zeta / seeds-", "/tasks")
+	check("alice", "/tasks", "", "[All tasks] · hush · team · zeta / seeds+", "hush- · team- · zeta / seeds-", "/tasks")
+	check("dana", "/tasks?list=mine", "", "[My tasks] · Inbox* · All tasks · hush · team", "hush · team", "/tasks?list=mine")
+	for _, target := range []string{"/page/main/p", "/edit/main/p", "/changes", "/updates", "/notes", "/spaces", "/search"} {
+		check("bob", target, "", pinned, "hush · team^ · dev / plum · Private / diary · zeta / seeds^", "/tasks?list=mine")
 	}
-	check("bob", "/tasks?list=team", "My tasks · Inbox* · All tasks · [team] · zeta / seeds+ · dev / plum+ · Private / diary* · hush", "hush · team^ · dev / plum · Private / diary · zeta / seeds^")
-	check("bob, sharing", "/tasks", "My tasks · [All tasks] · team · zeta / seeds+ · dev / plum+ · Private / diary* · hush", "")
-	check("alice", "/tasks", "[All tasks] · zeta / seeds+ · hush · team", "")
-	check("dana", "/tasks?list=mine", "[My tasks] · Inbox* · All tasks · hush · team", "hush · team")
+	check("alice", "/page/main/p", taskPlaceCookie("list:hush"), "All tasks · hush · team · zeta / seeds+", "hush- · team- · zeta / seeds-", "/tasks?list=hush")
+	check("dana", "/page/main/p", taskPlaceCookie("list:dev/plum"), "My tasks · Inbox* · All tasks · hush · team", "hush · team", "/tasks?list=mine")
+	for key, back := range map[string]string{"mine": "/tasks?list=mine", "all": "/tasks", "inbox": "/tasks?list=inbox", "list:team": "/tasks?list=team", "list:nope": "/tasks?list=mine",
+		"list:private/diary": "/tasks?list=private/diary", "list:dev/plum": "/tasks?list=dev/plum"} {
+		check("bob", "/page/main/p", taskPlaceCookie(key), pinned, "hush · team^ · dev / plum · Private / diary · zeta / seeds^", back)
+	}
 	gitDoorSpaceFile(t, wk, "dev", "title = Moonlit quince\narchived = yes\nmembers = bob:owns\n")
-	check("bob", "/tasks", "My tasks · Inbox* · [All tasks] · team · zeta / seeds+ · Moonlit quince / plum+ · Private / diary* · hush", "hush · team^ · Moonlit quince / plum · Private / diary · zeta / seeds^")
-	for _, who := range []string{"bob", "alice", "dana", ""} {
-		for _, target := range []string{"/page/main/p", "/changes", "/updates", "/notes", "/spaces", "/search"} {
-			body := do(who, "GET", target, nil).Body.String()
-			want := map[string]string{"bob": "My tasks", "alice": "All tasks", "dana": "My tasks"}[who]
-			if got, _ := sidebarLists(body); got != want || strings.Contains(body, "lists-rail-place") || listPins(body) != "" {
-				t.Errorf("%q: %s has the task lists %q, want %q", who, target, got, want)
-			}
-		}
-	}
-	if body := do("", "GET", "/tasks", nil).Body.String(); strings.Contains(body, "lists-rail") || strings.Contains(body, "team") {
+	check("bob", "/tasks?list=dev/plum", "", pinned+" · [Moonlit quince / plum+]", "hush · team^ · [Moonlit quince / plum] · Private / diary · zeta / seeds^", "/tasks?list=dev/plum")
+	if body := gatesDo(t, h, "GET", "localhost:5000", "/tasks", nil, nil).Body.String(); strings.Contains(body, "lists-rail") || strings.Contains(body, "team") {
 		t.Error("a visitor reads the lists")
 	}
 }
 
-// The unpinned lists are folded under More lists, from eight on with the
-// find field: open when the page shows one of them, shut for a pin, a view
-// or all tasks; fewer are open too where nothing is pinned.
-func TestManyTaskListsAreFoldedInTheSidebar(t *testing.T) {
+// Which spaces and lists have a line is one rule: with a pin in either half the
+// pinned ones and the one on screen; without, all of ten, above that five of
+// each half, the one on screen among them, then the ones opened last.
+func TestASectionsLinesFollowOneRule(t *testing.T) {
 	t.Parallel()
-	places := make([]TaskPlace, moreFilterFrom)
+	ten := strings.Fields("a b c d e f g h i j")
+	eleven := append(slices.Clone(ten), "k")
 	for _, c := range []struct {
-		more       TasksMore
-		has, hasnt string
+		halves []named
+		want   string
 	}{
-		{TasksMore{Lists: places, Filter: true}, `<details class="lists-rail-group lists-rail-rest"><summary class="lists-rail-more">More lists<`, `lists-rail-head`},
-		{TasksMore{Lists: places, Filter: true, Current: true}, `lists-rail-rest" open><summary`, `lists-rail-head`},
-		{TasksMore{Lists: places, Filter: true, Current: true, All: true}, `lists-rail-rest"><summary`, ` open>`},
-		{TasksMore{Lists: places, Others: places, Filter: true}, `<p class="lists-rail-head">Your lists</p>`, ` open>`},
-		{TasksMore{Lists: places[:3], Current: true}, `lists-rail-rest" open><summary`, `lists-rail-head`},
-		{TasksMore{Lists: places[:3]}, `lists-rail-rest" open><summary`, `lists-rail-head`},
+		{[]named{{names: ten, here: "j"}}, "a b c d e f g h i j"},
+		{[]named{{names: eleven}}, "a b c d e"},
+		{[]named{{names: eleven, here: "k", recent: []string{"j", "nope"}}}, "a b c j k"},
+		{[]named{{names: eleven, here: "k", pins: []string{"c", "b"}, recent: []string{"j"}}}, "b c k"},
+		{[]named{{names: ten[:2]}, {names: ten, here: "j"}}, "a b | a b c d j"},
+		{[]named{{names: ten[:2], here: "b"}, {names: ten, pins: []string{"d"}}}, "b | d"},
+		{[]named{{}}, ""},
 	} {
-		var b strings.Builder
-		if err := views["tasks_page.html"].ExecuteTemplate(&b, "nav_lists", &tasksPageView{More: &c.more}); err != nil {
-			t.Fatal(err)
+		var got []string
+		for _, half := range withLines(c.halves...) {
+			got = append(got, strings.Join(half, " "))
 		}
-		got := b.String()
-		if !strings.Contains(got, c.has) || strings.Contains(got, c.hasnt) || strings.Contains(got, "lists-rail-filter") != c.more.Filter {
-			t.Errorf("%+v: no %s, or %s, in\n%s", c.more, c.has, c.hasnt, got)
+		if got := strings.Join(got, " | "); got != c.want {
+			t.Errorf("%+v: %s, want %s", c.halves, got, c.want)
 		}
 	}
 }
 
-// Away from /tasks the sidebar has My tasks with the Tasks link's counts, and
-// the view the link goes back to where that is another, without a number:
-// one its reader sees now, called as on the Tasks page, and the same while
-// sharing. On /tasks without a list the first line is the view's.
-func TestTheSidebarHasTheLastTaskViewEverywhere(t *testing.T) {
+// A pin made in the menu answers with the lines, the menu and, on the Tasks
+// page, the row and the ⋯ menu's Pin as that view has them from then on, and
+// leaves the view last shown; one made already changes nothing. A list that
+// isn't there or not theirs is one answer. While some lists can't be read the
+// pin is kept and that is said, not lines without them.
+func TestPinningAListAnswersWithItsLines(t *testing.T) {
 	t.Parallel()
-	wk, _ := brokenPastWeb(t)
-	h := web(wk).NewHandler()
-	at := func(who, path, cookies string) (string, string) {
-		w := gatesDo(t, h, "GET", "localhost:5000", path, http.Header{"Cookie": {gateSession(t, wk, who).String() + "; " + cookies}}, nil)
-		lists, _ := sidebarLists(w.Body.String())
-		return lists, w.Body.String()
-	}
-	if got, _ := at("bob", "/tasks", ""); got != "[All tasks]" {
-		t.Errorf("without a list /tasks has %q", got)
-	}
+	wk, do := brokenPastWeb(t)
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		for _, l := range []struct {
-			name, group string
-			private     bool
-		}{{"team", "", false}, {"herbs", "", false}, {"diary", "", true}, {"plum", "dev", false}} {
-			if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("bob"), l.name, l.private, false, l.group, ""); err != nil {
-				t.Fatal(l.name, err)
+		for _, l := range [][2]string{{"team", ""}, {"hush", ""}, {"plum", "dev"}} {
+			if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("bob"), l[0], false, false, l[1], ""); err != nil {
+				t.Fatal(err)
 			}
 		}
 	})
-	link := regexp.MustCompile(`<a href="([^"]*)"[^>]*data-module="tasks"|data-module="tasks"[^>]* href="([^"]*)"`)
-	for _, c := range []struct{ who, cookies, want string }{
-		{"bob", "", "My tasks"},
-		{"bob", "zone-tasks-place=mine", "My tasks"},
-		{"bob", "zone-tasks-place=all", "My tasks · All tasks"},
-		{"bob", "zone-tasks-place=inbox", "My tasks · Inbox*"},
-		{"bob", "zone-tasks-place=list%3Ateam", "My tasks · team"},
-		{"bob", "zone-tasks-place=list%3Anope", "My tasks"},
-		{"bob", "zone-tasks-place=list%3Aherbs; zone-sharing=1", "My tasks · herbs"},
-		{"bob", "zone-tasks-place=list%3Aprivate%2Fdiary", "My tasks · Private / diary*"},
-		{"bob", "zone-tasks-place=list%3Aprivate%2Fdiary; zone-sharing=1", "My tasks · Private / diary*"},
-		{"bob", "zone-tasks-place=list%3Adev%2Fplum", "My tasks · dev / plum+"},
-		{"bob", "zone-tasks-place=list%3Adev%2Fplum; zone-sharing=1", "My tasks · dev / plum+"},
+	pin := func(who, list, pin, at, place string) *httptest.ResponseRecorder {
+		return do(who, "POST", "/tasks/pin-list", url.Values{"list": {list}, "pin": {pin}, "drawn": {"1"}, "at": {at}, "place": {place}})
+	}
+	part := func(body, from, to string) string {
+		_, after, ok := strings.Cut(body, from)
+		inside, _, end := strings.Cut(after, to)
+		return map[bool]string{true: inside}[ok && end]
+	}
+	for _, c := range []struct{ list, pin, page, at, place, pins string }{
+		{"hush", "1", "/page/main/p", "/page/main/p", "", "hush"},
+		{"dev/plum", "1", "/tasks?list=team", "/tasks", "list:team", "hush dev/plum"},
+		{"dev/plum", "1", "/tasks?list=dev/plum", "/tasks", "list:dev/plum", "hush dev/plum"},
+		{"hush", "0", "/tasks", "/tasks", "all", "dev/plum"},
+		{"dev/plum", "0", "/notes", "/notes", "list:nope", ""},
 	} {
-		got, body := at(c.who, "/page/main/p", c.cookies)
-		if got != c.want {
-			t.Errorf("%s, %q: %s, want %s", c.who, c.cookies, got, c.want)
+		w := pin("bob", c.list, c.pin, c.at, c.place)
+		if w.Code != 200 || len(w.Result().Cookies()) > 0 {
+			t.Fatalf("%+v: %d, %v", c, w.Code, w.Result().Cookies())
 		}
-		_, under, _ := strings.Cut(body, `<div class="nav-lists">`)
-		under, _, _ = strings.Cut(under, `</nav>`)
-		if strings.Count(under, `class="module-counts"`) != 1 || strings.Contains(under, "aria-current") {
-			t.Errorf("%q: not one line with counts, or a current one, in\n%s", c.cookies, under)
+		var pins []string
+		for _, l := range wk.Tasks.PinnedLists(access.AsUser("bob"), wk.Tasks.TaskLists(access.AsUser("bob"))) {
+			pins = append(pins, l.Ref)
 		}
-		// The Tasks links go to the line's view.
-		if place, sharing := strings.CutSuffix(c.cookies, "; zone-sharing=1"); sharing {
-			ref, _ := url.QueryUnescape(strings.TrimPrefix(place, "zone-tasks-place=list%3A"))
-			if m := link.FindStringSubmatch(body); m == nil || m[1]+m[2] != "/tasks?list="+ref {
-				t.Errorf("%q: the Tasks link is %q, want the list %s", c.cookies, m, ref)
+		if got := strings.Join(pins, " "); got != c.pins {
+			t.Errorf("%+v: the pins are %s", c, got)
+		}
+		page, onTasks := do("bob", "GET", c.page, nil).Body.String(), c.at == "/tasks"
+		for _, p := range []struct {
+			from, to string
+			there    bool
+		}{
+			{`<div class="lists-rail"`, "\n</div>", true}, {`data-module="more-lists" role="menu"`, "</div>", true},
+			{`<nav class="tasks-places"`, "</nav>", onTasks}, {`action="/tasks/pin-list"`, "</form>", onTasks && c.place != "all"},
+		} {
+			drawn, there := part(w.Body.String(), p.from, p.to), part(page, p.from, p.to)
+			if drawn != there || (drawn != "") != p.there {
+				t.Errorf("%+v: %s is drawn\n%s\non the page\n%s", c, p.from, drawn, there)
 			}
 		}
+	}
+	for _, list := range []string{"nope", "dev/plum", "dev/nope"} {
+		if w := pin("dana", list, "1", "/notes", ""); w.Code != http.StatusNotFound || !strings.Contains(w.Body.String(), pinNoList) {
+			t.Errorf("dana's pin of %s: %d %s", list, w.Code, w.Body)
+		}
+	}
+	wikitest.TasksUnread(t, wk, "dev", "lists.json")
+	if w := pin("bob", "team", "1", "/notes", ""); w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), pinUndrawn) {
+		t.Errorf("with lists unread: %d %s", w.Code, w.Body)
 	}
 }

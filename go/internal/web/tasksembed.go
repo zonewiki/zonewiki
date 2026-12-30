@@ -1195,7 +1195,7 @@ const moreFilterFrom = 8
 // listPlaces: every list the user sees as a place of the switcher, without
 // counts, Pinned as they pinned it: the main space's first, then the others by
 // space and name, as their labels read (listLabel). More has those that aren't
-// pinned, Pin lists them all.
+// pinned, the sidebar's menu them all.
 func (sv *Server) listPlaces(rq *shared.Req) []TaskPlace {
 	isPinned := map[string]bool{}
 	for _, l := range sv.wk.Tasks.PinnedListsFor(rq) {

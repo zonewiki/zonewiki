@@ -693,19 +693,66 @@ func (sv *Server) followListRoute(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, tasksyntax.ListHref(ref), http.StatusFound)
 }
 
-// pinListRoute: a list's Pin and Unpin, in its ⋯ menu: pin is 1, first
-// (its pill first) or 0. Back to the list.
+// pinListRoute: a list's Pin and Unpin: pin is 1, first (its pill first) or 0.
+// From its ⋯ menu back to the list; from the sidebar's menu More lists (drawn=1)
+// what the pin changes of the page it is on (pinnedLists).
 func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
 	if !formRead(w, r) {
 		return
 	}
 	ref := tasksyntax.CleanList(r.PostFormValue("list"))
+	drawn := r.PostFormValue("drawn") != ""
 	if err := sv.wk.Tasks.PinListOp(userOf(r), ref, r.PostFormValue("pin")); err != nil {
+		if pe, ok := refusal.RefusalOf(err); drawn && ok && pe.Kind == refusal.RefusedNotFound {
+			pinRefused(w, http.StatusNotFound, pinNoList)
+			return
+		}
 		pageFailed(w, r, err)
+		return
+	}
+	if drawn {
+		sv.pinnedLists(w, r)
 		return
 	}
 	http.Redirect(w, r, tasksyntax.ListHref(ref), http.StatusFound)
 }
+
+// pinnedLists answers a list's pin with what it changes of the page it was made
+// on (at, its path; place, the view of the tasks it shows): the template
+// lists_drawn. It isn't the view last shown for it. While a space's lists can't
+// be read it says so instead: the lines would lack them, as if they were gone.
+func (sv *Server) pinnedLists(w http.ResponseWriter, r *http.Request) {
+	if err := sv.listsUnread(userOf(r), ""); err != nil {
+		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+		pinRefused(w, http.StatusInternalServerError, pinUndrawn)
+		return
+	}
+	rq := sv.newReq(r)
+	if place := r.PostFormValue("place"); sv.wk.Tasks.PlaceHrefFor(rq, place) != "" {
+		rq.TasksPlace = place
+	}
+	onTasks := r.PostFormValue("at") == "/tasks"
+	drawn := M{"Sharing": rq.Sharing, "Tasks": sv.newTasksLine(rq, onTasks)}
+	if onTasks {
+		mayPin := sv.mayPinLists(rq)
+		if more, places := sv.taskSwitcher(rq, rq.TasksPlace); more != nil {
+			drawn["Row"] = M{"More": more, "Places": places, "Reorder": mayPin}
+		}
+		if ref, ok := strings.CutPrefix(rq.TasksPlace, "list:"); ok && mayPin {
+			pinned := slices.ContainsFunc(sv.wk.Tasks.PinnedListsFor(rq), func(l wiki.ListInfo) bool { return l.Ref == ref })
+			drawn["Shown"] = M{"Ref": ref, "Pinned": pinned}
+		}
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write([]byte(macro("lists_drawn", drawn)))
+}
+
+// pinNoList: the one answer for a list that isn't there or isn't theirs to see.
+const pinNoList = "There is no such list among yours."
+
+// pinUndrawn: a pin was kept, but what it changes can't be drawn.
+const pinUndrawn = "The pin is saved, but some of your lists can't be read now, so the sidebar stays as it was. The wiki's log says why."
 
 // mineUnassignedRoute: POST /tasks/mine-unassigned, a shared list's Show
 // unassigned in My tasks (show=1) and Hide (0) in its ⋯ menu, for who asks

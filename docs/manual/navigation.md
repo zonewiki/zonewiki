@@ -12,7 +12,7 @@ On a computer, the sidebar at the left of every page has:
 - **Search**, as `Ctrl+P` (`⌘P` on a Mac) opens it (see [Search](search.md));
 - **Notes**: the small lock says that only you see them (a viewer has none);
 - **Spaces**: **Private** (or the title you gave it), your default private space, with a filled lock, and your other private spaces under it (a viewer has none of these), then **Wiki** (or your wiki's title) and the spaces you're in;
-- **Tasks**: **My tasks** and the list you had open last ([The Tasks counts](#the-tasks-counts)); on the Tasks page, all your lists;
+- **Tasks**: **My tasks**, **Inbox**, **All tasks** and your lists ([The Tasks counts](#the-tasks-counts));
 - at its foot your initial and your name, which open [the user menu](#the-user-menu).
 
 The line you're in is shaded.
@@ -22,16 +22,18 @@ Folded, only the line you're in stays, and **Tasks** shows how many are due.
 A space's line goes to its home page.
 Besides **Private** and **Wiki**, up to ten spaces each have one.
 With more, up to five private and five shared ones do: always the one you're in, and of the shared ones those you opened last.
+Up to ten lists each have one too, of more only five.
 
-You can choose the lines yourself, once you're in two or more spaces besides **Private** and **Wiki**.
-Point at the heading **Spaces** and click the pin at its right end (on a touch screen it is always there).
-It opens a list of your spaces: click one to pin it, click it again to take the pin off.
-With a pin, only your pinned spaces and the one you're in have a line.
-In a long list, type part of a name in **Find a space…** to find it.
-**Private** and **Wiki** always keep theirs.
+The small **⋯** under the spaces opens **More spaces**, a menu of all of them; the one under the lists opens **More lists**.
+Click a name to go there.
+In a long menu, type part of a name to find it, and press `Enter` to open the first.
+**Manage spaces…**, at the end of **More spaces**, shows your spaces with their settings.
+The ⋯ of the spaces is there once you're in two or more besides **Private** and **Wiki**.
+
+You can choose the lines yourself: click the pin beside a name in the menu, and again to take it off.
+With a pin on a space, only your pinned spaces and the one you're in have a line; with a pin on a list, only your pinned lists and the one you're looking at.
+**Private**, **Wiki**, **My tasks**, **Inbox** and **All tasks** always keep theirs.
 Only you see your pins.
-
-To open a space without a line, [search](search.md) for one of its pages, or click **Manage spaces…** at the end of that list: it shows all your spaces.
 
 [Teams](teams.md) explains private pages and spaces.
 

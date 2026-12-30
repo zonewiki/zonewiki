@@ -17,7 +17,6 @@ import (
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
-	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
 
@@ -32,7 +31,7 @@ type sidebar struct {
 	Wiki    *wikiLine // nil for who isn't in the main space too: the logo alone, still leading to /, which takes them to their personal space's home (Server.home)
 	Spaces  *spacesLine
 	Private *privateLine
-	Pins    *pinList // the sidebar's alone, not the bar's
+	More    *moreMenu // the spaces'; the sidebar's alone, not the bar's
 	Tasks   *tasksLine
 	Notes   *notesLine
 	Account bool // the user menu, everyone's but a public wiki's visitor's, whose line stands in no section
@@ -58,7 +57,7 @@ type wikiLine struct {
 type spacesLine struct {
 	Current   bool
 	Elsewhere bool // the view is of a space the sidebar doesn't name (an archived one): the line called by another isn't current, the tab is
-	Strip     bool // the strip's icon alone: where the names show, the spaces have Lines, or none (pins)
+	Strip     bool // the strip's icon alone: where the names show, the spaces have Lines, or none (pins of others)
 	Href      string
 	Name      string
 	Tip       string // the tooltip: the one space and who sees it, or "Your spaces"
@@ -84,44 +83,45 @@ type privateLine struct {
 // LineCurrent: the aria-current of the line in the sidebar (lineCurrent).
 func (l privateLine) LineCurrent() string { return lineCurrent(l.Current, l.Lines) }
 
-// pinList: the list the pin at the heading Spaces opens, a row for each space
-// whose line can come and go, in the order of the lines: not for the default
-// private space, whose line always shows. For who has several besides the
-// personal and the main one.
-type pinList struct{ Private, Made []pinRow }
-
-// pinRow: a space in it. Value: its folder, by which a pin of it is kept
-// (Watched.Pins); Pinned: the user pinned it.
-type pinRow struct {
-	access.Choice
-	Pinned bool
+// moreMenu: what the ⋯ under a section's lines opens: all its spaces or lists
+// (What: "space", "list"), each a link and, for who may pin (MayPin), a pin. Of:
+// its key in the page; Href: where the ⋯ goes without scripts. Private: the
+// private spaces, which stand first and apart, without the default one, whose
+// line always shows; the lists are all in Rows.
+type moreMenu struct {
+	Of, What, Label, Href string
+	MayPin                bool
+	Private, Rows         []moreRow
 }
 
-// tasksLine: the tasks'. First: My tasks (All tasks for who has none, and in a
-// wiki without lists) with the counts, which are the line's too; Last: the
-// view it goes back to where that is another (lastTasksPlace), without a
-// number. Both stand under the line on every view but /tasks, which has the
-// lists there.
+// moreRow: a space or a list in it. Key: what a pin of it names (a space's
+// folder, as Watched.Pins keeps it; a list's place, TaskPlace.Key).
+type moreRow struct {
+	Key, Label, Href string
+	Private          bool
+	Group            string // a list's space, for its mark (TaskPlace.Group)
+	Pinned, Current  bool
+}
+
+// Any: there is something in it, so its ⋯ shows.
+func (m moreMenu) Any() bool { return len(m.Private)+len(m.Rows) > 0 }
+
+// offers: it has a row for key.
+func (m *moreMenu) offers(key string) bool {
+	is := func(row moreRow) bool { return row.Key == key }
+	return m != nil && (slices.ContainsFunc(m.Private, is) || slices.ContainsFunc(m.Rows, is))
+}
+
+// tasksLine: the tasks'. Href: the Tasks links', back to the view last shown;
+// Counts: theirs. Under it, the same on every view: Views (My tasks, the Inbox,
+// All tasks; without a list All tasks alone), the pinned lists (Pins) with
+// their counts, and those with a line without a pin (Lists).
 type tasksLine struct {
-	Current bool
-	First   TaskPlace
-	Last    *TaskPlace
-}
-
-// Href: where the Tasks links go: back to the view last shown, else to First.
-func (l tasksLine) Href() string {
-	if l.Last != nil {
-		return l.Last.Href
-	}
-	return l.First.Href
-}
-
-// Places: the lines under Tasks.
-func (l tasksLine) Places() []TaskPlace {
-	if l.Last != nil {
-		return []TaskPlace{l.First, *l.Last}
-	}
-	return []TaskPlace{l.First}
+	Current            bool
+	Href               string
+	Counts             wiki.TaskCounts
+	Views, Pins, Lists []TaskPlace
+	More               moreMenu
 }
 
 // notesLine: the quick notes'. Own: only the user sees them, so it has a lock.
@@ -148,12 +148,6 @@ func (m spaceMenu) Many() bool { return len(m.Items) > spacesFew }
 // ones, so a thin line does between them.
 func (sb sidebar) Parted() bool {
 	return sb.Wiki != nil || sb.Spaces != nil && (len(sb.Spaces.Lines) > 0 || !sb.Spaces.Strip)
-}
-
-// offers: Pin spaces has a row for the space of this folder.
-func (sb sidebar) offers(folder string) bool {
-	is := func(row pinRow) bool { return row.Value == folder }
-	return sb.Pins != nil && (slices.ContainsFunc(sb.Pins.Private, is) || slices.ContainsFunc(sb.Pins.Made, is))
 }
 
 // taskCountsTitle: the Tasks links' tooltip, "Tasks: 5 for today · 1
@@ -186,49 +180,70 @@ func (sv *Server) taskCountsOnce(rq *shared.Req) wiki.TaskCounts {
 	return *rq.Counts
 }
 
-// newTasksLine: the Tasks line, without the view it goes back to.
+// newTasksLine: the Tasks line, the lines under it and the menu of all lists.
+// All tasks has the counts where it is the first line (a viewer has no My
+// tasks).
 func (sv *Server) newTasksLine(rq *shared.Req, current bool) *tasksLine {
-	first := allTasksPlace()
-	if len(sv.wk.Tasks.TaskListsFor(rq)) > 0 && sv.wk.Tasks.HasMine(rq.Who()) {
-		first = TaskPlace{Key: "mine", Label: "My tasks", Title: "Your tasks, and the unassigned ones of lists you choose", Href: tasklogic.MineHref}
+	counts := sv.taskCountsOnce(rq)
+	counts.New = 0 // the news is Updates', on the bell
+	line := &tasksLine{Current: current, Href: "/tasks", Counts: counts,
+		More: moreMenu{Of: "more-lists", What: "list", Label: "More lists", Href: "/tasks", MayPin: sv.mayPinLists(rq)}}
+	lists := sv.listPlaces(rq)
+	last, back := sv.lastTasksPlace(rq)
+	if len(lists) > 0 {
+		for _, p := range sv.taskPlaces(rq) {
+			p.Current = p.Key == rq.TasksPlace
+			if p.Pinned {
+				line.Pins = append(line.Pins, p)
+			} else {
+				line.Views = append(line.Views, p)
+			}
+		}
+		if sv.wk.Tasks.HasMine(rq.Who()) {
+			line.Href = tasklogic.MineHref
+		}
+		if back != "" {
+			line.Href = back
+		}
 	}
-	first.Counts = sv.taskCountsOnce(rq)
-	first.Counts.New = 0 // the news is Updates', on the bell
-	first.Current = rq.TasksPlace == first.Key
-	return &tasksLine{Current: current, First: first}
+	all := TaskPlace{Key: "all", Label: "All tasks", Title: "Every task you see, in whatever list", Href: "/tasks", Current: rq.TasksPlace == "all"}
+	if len(line.Views) == 0 || line.Views[0].Key != "mine" {
+		all.Counts = counts
+	}
+	line.Views = append(line.Views, all)
+	names := named{here: rq.TasksPlace, recent: []string{last}}
+	for i := range lists {
+		p := &lists[i]
+		p.Current = p.Key == rq.TasksPlace
+		names.names = append(names.names, p.Key)
+		if p.Pinned {
+			names.pins = append(names.pins, p.Key)
+		}
+		line.More.Rows = append(line.More.Rows, moreRow{Key: p.Key, Label: p.Label, Href: p.Href, Private: p.Private, Group: p.Group, Pinned: p.Pinned, Current: p.Current})
+	}
+	shown := withLines(names)[0]
+	line.Lists = slices.DeleteFunc(lists, func(p TaskPlace) bool { return p.Pinned || !slices.Contains(shown, p.Key) })
+	return line
 }
 
-// allTasksPlace: All tasks as a line under Tasks.
-func allTasksPlace() TaskPlace {
-	return TaskPlace{Key: "all", Label: "All tasks", Title: "Every task you see, in whatever list", Href: "/tasks"}
+// mayPinLists: the user may pin lists here: who may write their own registry,
+// which holds the pins (as Pin in a list's ⋯ menu), and not while sharing.
+func (sv *Server) mayPinLists(rq *shared.Req) bool {
+	who := rq.Who()
+	return !rq.Sharing && sv.wk.Access.MayWriteTasksAt(who, sv.wk.Access.OwnerPlace(sv.wk.Tasks.InboxOwner(who))) == nil
 }
 
-// lastTasksPlace: the view of the list switcher /tasks showed last in this
-// browser (tasksPlaceCookie), while the user still sees it there; nil without
-// one, in a wiki without lists, and where it is first, the line's own.
-func (sv *Server) lastTasksPlace(rq *shared.Req, first string) *TaskPlace {
-	lists := sv.wk.Tasks.TaskListsFor(rq)
-	key := rq.TasksPlace // on /tasks the view it shows, else the cookie's
+// lastTasksPlace: the view of the list switcher /tasks shows, elsewhere the
+// one it showed last in this browser (tasksPlaceCookie), and where that is: ""
+// where the user doesn't see it (any more).
+func (sv *Server) lastTasksPlace(rq *shared.Req) (key, href string) {
+	key = rq.TasksPlace
 	if key == "" && rq.Asked != nil {
 		if value, ok := rq.Asked.Cookie(tasksPlaceCookie); ok {
 			key, _ = url.QueryUnescape(value)
 		}
 	}
-	if len(lists) == 0 || key == first || sv.wk.Tasks.PlaceHrefFor(rq, key) == "" {
-		return nil
-	}
-	at := allTasksPlace()
-	if ref, isList := strings.CutPrefix(key, "list:"); isList {
-		l, ok := tasksyntax.ResolveList(ref, lists)
-		if !ok {
-			return nil
-		}
-		at = sv.listPlace(rq.Who(), l)
-	} else if key == tasksyntax.InboxRef {
-		at = sv.inboxPlace(rq.Who())
-	}
-	at.Current = rq.TasksPlace == at.Key
-	return &at
+	return key, sv.wk.Tasks.PlaceHrefFor(rq, key)
 }
 
 // tasksPlaceCookie: the view /tasks showed last (a key of the list
@@ -336,41 +351,46 @@ type placeLine struct {
 	Current bool
 }
 
-// spacesFew: up to so many spaces besides the personal and the main one each
-// have a line in the sidebar while none is pinned, and a menu of the strip's
-// or the phone's lists so many without a field to find one by typing, as More
-// on the Tasks page does with lists.
+// spacesFew: up to so many spaces besides the personal and the main one, and up
+// to so many lists, each have a line in the sidebar while none is pinned, and a
+// menu of the strip's or the phone's lists so many without a field to find one
+// by typing, as More on the Tasks page does with lists.
 const spacesFew = 10
 
-// linesMost: the most made spaces, and the most private ones, with a line
-// where they are more than spacesFew together and none is pinned.
+// linesMost: the most made spaces, the most private ones and the most lists
+// with a line where the section has more than spacesFew and none is pinned.
 const linesMost = 5
 
-// otherSpaces: the names of the spaces the user is in besides the personal
-// and the main one, each half in the order of its lines; of each the one on
-// screen, "" for none; those of each that the user pinned; and the made ones
+// named: names that can have a line in a section of the sidebar, in the order of
+// their lines: its private spaces, its made ones or its lists. pins: those of
+// them the user pinned; here: the one on screen, "" for none; recent: those
 // this browser opened last.
-type otherSpaces struct {
-	private, made         []string
-	privatePins, madePins []string
-	privateHere, madeHere string
-	recent                []string
+type named struct {
+	names, pins, recent []string
+	here                string
 }
 
-// count: how many they are.
-func (o otherSpaces) count() int { return len(o.private) + len(o.made) }
-
-// lines: those with a line in the sidebar: with a pin the pinned ones and the
-// one on screen; without, all of a few, else some of each half (shownOf).
-// Which have one is said here alone.
-func (o otherSpaces) lines() (private, made []string) {
-	switch {
-	case len(o.privatePins)+len(o.madePins) > 0:
-		return pinnedOf(o.private, o.privatePins, o.privateHere), pinnedOf(o.made, o.madePins, o.madeHere)
-	case o.count() <= spacesFew:
-		return o.private, o.made
+// withLines: of each of a section's halves those with a line: with a pin in the
+// section the pinned ones and the one on screen; without, all of a few, else
+// some of each half (shownOf). Which have one is said here alone, for spaces
+// and lists.
+func withLines(halves ...named) [][]string {
+	count, pinned, out := 0, false, make([][]string, len(halves))
+	for _, h := range halves {
+		count += len(h.names)
+		pinned = pinned || len(h.pins) > 0
 	}
-	return shownOf(o.private, nil, o.privateHere), shownOf(o.made, o.recent, o.madeHere)
+	for i, h := range halves {
+		switch {
+		case pinned:
+			out[i] = pinnedOf(h.names, h.pins, h.here)
+		case count <= spacesFew:
+			out[i] = h.names
+		default:
+			out[i] = shownOf(h.names, h.recent, h.here)
+		}
+	}
+	return out
 }
 
 // pinnedOf: those of names that are among pins, and the one on screen
@@ -434,7 +454,6 @@ func (sv *Server) sidebarOf(rq *shared.Req, current string, at wiki.Place) *side
 			sb.Notes = &notesLine{Current: current == "notes", Own: sb.Apart}
 		}
 		sb.Tasks = sv.newTasksLine(rq, current == "tasks")
-		sb.Tasks.Last = sv.lastTasksPlace(rq, sb.Tasks.First.Key)
 	}
 	return sb
 }
@@ -466,50 +485,49 @@ func (sv *Server) makesNothing(user access.Asker) bool {
 
 // addSpaceLines: the lines of the user's private spaces, private (the personal
 // one first), of made, the made ones they are in but the archived ones
-// (MenuSpaces), and Pin spaces, in sb; at the place of the view. A space
-// the user was taken off since is left out (spaceLabels), and a pin of one
-// they aren't in counts for nothing.
+// (MenuSpaces), and the menu of them all, in sb; at the place of the view. A
+// space the user was taken off since is left out (spaceLabels), and a pin of
+// one they aren't in counts for nothing.
 func (sv *Server) addSpaceLines(rq *shared.Req, sb *sidebar, private []wiki.Place, made []string, current string, at wiki.Place) {
 	labels := sv.spaceLabels(rq.Who(), made)
-	others := otherSpaces{made: labelled(made, labels), madeHere: access.SpaceKey(at), recent: recentSpacesOf(rq)}
+	mine, others := named{}, named{names: labelled(made, labels), here: access.SpaceKey(at), recent: recentSpacesOf(rq)}
 	pins := sv.wk.Shared.PinsOf(rq.Who())
-	for _, name := range others.made {
+	for _, name := range others.names {
 		if slices.Contains(pins, place.SpaceFolder(name)) {
-			others.madePins = append(others.madePins, name)
+			others.pins = append(others.pins, name)
 		}
 	}
 	for _, p := range private {
 		if p.Space != "" {
-			others.private = append(others.private, p.Space)
+			mine.names = append(mine.names, p.Space)
 			if slices.Contains(pins, p.LinkedFolder()) {
-				others.privatePins = append(others.privatePins, p.Space)
+				mine.pins = append(mine.pins, p.Space)
 			}
 		}
 		if p == at {
-			others.privateHere = p.Space
+			mine.here = p.Space
 		}
 	}
-	privateLines, madeLines := others.lines()
+	lines, alone := withLines(mine, others), len(mine.names) == 0
 	if len(private) > 0 {
 		sb.Private = &privateLine{Current: current == "private", Title: "Private"}
-		sv.namePrivate(rq, sb.Private, private, privateLines, at)
+		sv.namePrivate(rq, sb.Private, private, lines[0], at)
 	}
-	if len(others.made) > 0 {
+	if len(others.names) > 0 {
 		sb.Spaces = &spacesLine{Current: current == "spaces", Href: "/spaces", Tip: "Your spaces"}
-		sv.nameSpaces(rq, sb.Spaces, others, madeLines, labels)
+		sv.nameSpaces(rq, sb.Spaces, others, alone, lines[1], labels)
 	}
-	if others.count() > 1 {
-		sb.Pins = &pinList{}
-		row := func(folder, label string) pinRow {
-			return pinRow{access.Choice{Value: folder, Label: label}, slices.Contains(pins, folder)}
-		}
+	if len(mine.names)+len(others.names) > 1 {
+		sb.More = &moreMenu{Of: "more-spaces", What: "space", Label: "More spaces", Href: "/spaces", MayPin: sv.wk.Shared.MayWatch(rq.Who())}
 		for i, p := range private {
 			if p.Space != "" { // its menu has them all then, in this order
-				sb.Pins.Private = append(sb.Pins.Private, row(p.LinkedFolder(), sb.Private.Menu.Items[i].Label))
+				item, folder := sb.Private.Menu.Items[i], p.LinkedFolder()
+				sb.More.Private = append(sb.More.Private, moreRow{Key: folder, Label: item.Label, Href: item.Value, Private: true, Pinned: slices.Contains(pins, folder), Current: p == at})
 			}
 		}
-		for _, name := range others.made {
-			sb.Pins.Made = append(sb.Pins.Made, row(place.SpaceFolder(name), labels[name]))
+		for _, name := range others.names {
+			folder := place.SpaceFolder(name)
+			sb.More.Rows = append(sb.More.Rows, moreRow{Key: folder, Label: labels[name], Href: access.GroupHomeURL(name), Pinned: slices.Contains(pins, folder), Current: name == others.here})
 		}
 	}
 }
@@ -524,27 +542,27 @@ func recentSpacesOf(rq *shared.Req) []string {
 	return recentSpaces(value)
 }
 
-// nameSpaces: the Spaces line names the made spaces among others, called by
-// labels. One: its home, under its title. Several: a menu of them, the ones
-// opened last first, and a line for each of shown. One beside private ones
-// has its line as those of several do, as pins of others take it away, and
-// the line called by it is the strip's alone.
-func (sv *Server) nameSpaces(rq *shared.Req, line *spacesLine, others otherSpaces, shown []string, labels map[string]string) {
-	if len(others.made) == 1 {
-		only := others.made[0]
+// nameSpaces: the Spaces line names the made spaces, called by labels (alone:
+// the user has no private one but the default). One: its home, under its title.
+// Several: a menu of them, the ones opened last first, and a line for each of
+// shown. One beside private ones has its line as those of several do, as pins
+// of others take it away, and the line called by it is the strip's alone.
+func (sv *Server) nameSpaces(rq *shared.Req, line *spacesLine, others named, alone bool, shown []string, labels map[string]string) {
+	if len(others.names) == 1 {
+		only := others.names[0]
 		line.Href, line.Tip = access.GroupHomeURL(only), ""
 		if p, ok := sv.wk.Access.PlaceAt(place.SpaceFolder(only)); ok {
 			line.Tip = sv.wk.Access.SpaceTip(p, rq.Who())
 			crumb, _ := sv.wk.Access.PlaceCrumb(p, rq.Who())
 			line.Name = crumb.Label // the name too where titles meet, as on the lines below
 		}
-		line.Elsewhere = others.madeHere != "" && others.madeHere != only
-		if others.count() == 1 {
+		line.Elsewhere = others.here != "" && others.here != only
+		if alone {
 			return
 		}
 	} else {
 		line.Menu.Label = "Your spaces"
-		for _, name := range byRecent(others.made, others.recent) {
+		for _, name := range byRecent(others.names, others.recent) {
 			line.Menu.Items = append(line.Menu.Items, menuSpace{Choice: access.Choice{Value: access.GroupHomeURL(name), Label: labels[name]}})
 		}
 	}
@@ -556,7 +574,7 @@ func (sv *Server) nameSpaces(rq *shared.Req, line *spacesLine, others otherSpace
 				one.Label = crumb.Label // the name too only where titles meet
 			}
 		}
-		line.Lines = append(line.Lines, placeLine{one, name == others.madeHere})
+		line.Lines = append(line.Lines, placeLine{one, name == others.here})
 	}
 }
 

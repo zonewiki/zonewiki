@@ -2573,7 +2573,7 @@ then **More ▾**.
 **The row says which pills are views and which are lists**: My tasks and the Inbox each start with their icon, the sidebar's (a person, a tray; `.tasks-place-view`, drawn by `tasks.css` from `data-place`),
 a hairline follows them (`.tasks-places-rule`),
 and the lists come after it: the pins (`.tasks-place-pinned`, tooltip "Pinned list <name>"), each its name, with its space but the main space's (A list's address), and More.
-A pinned list has no pin on its pill (what stands after the rule and before More is pinned, as what stands before More lists in the sidebar); a private one has a lock (tooltip "… (only you see it)"), a group's the people icon.
+A pinned list has no pin on its pill (what stands after the rule and before More is pinned); a private one has a lock (tooltip "… (only you see it)"), a group's the people icon.
 The Inbox, always yours, has its tray and no lock, as in the sidebar.
 
 The heading names what is shown: **List: <name>** (with its space, "List: Recipes / todo", and a lock for a private one), **My tasks**, **Updates**, **Inbox** or **All tasks** (the window's title likewise).
@@ -2636,39 +2636,37 @@ With a finger there is no dragging (it scrolls and taps): **Unpin** and **Pin** 
 
 #### The lists in the sidebar
 
-**On `/tasks` the lists stand in the sidebar, under Tasks**: the same entries as the row's, a line each (`nav_lists` and `lists_rail` in `templates/tasks_page.html`, in the sidebar's block of that name; `.nav-lists`, `.lists-rail`).
-They are there wherever the sidebar shows its names, so also where it is opened over the page, and on no other view: they count every pinned list.
-Elsewhere Tasks has My tasks and the view last shown (The Tasks section in `docs/spec/navigation.md`), and so it has here in a wiki without lists: All tasks alone.
-**The row of pills isn't shown where the names stand beside the page** (from 1024px, not collapsed); on a phone, beside the strip and with the sidebar collapsed it is.
+**The lists stand in the sidebar, under Tasks, the same on every page** (`tasksLine` in `go/internal/web/sidebar.go`, `lists_rail` in `templates/partials/task_lists.html`; `.nav-lists`, `.lists-rail`), wherever the sidebar shows its names, so also where it is opened over the page.
+A wiki without lists has All tasks alone.
+**The row of pills isn't shown where the names stand beside the page** (from 1024px, not collapsed); on a phone, beside the strip and with the sidebar collapsed it is, and without scripts at every width, as the menu More lists doesn't open then.
 The page is its sheet alone, at most 48rem wide, where a page's is, with no right column at any width: a list's Backlinks, which a page has there, are the breadcrumb's `← N` chip and stand under the list.
 From the top:
 **the views**, My tasks, the Inbox and All tasks (no list of their own);
 **the pinned lists** in their order;
-**More lists**, a fold (`details.lists-rail-rest`) with every other list A–Z (under **Your lists** and **Other lists** where there are both, as in More).
-It is open when the page shows one of its lists, and when nothing is pinned and it has fewer than 8; from 8 on (`moreFilterFrom`) it has a find field (Esc empties it; the next Esc closes a sidebar open over the page).
+**the list on screen**, where it isn't pinned; and where nothing is pinned every list, over ten five of them (The Tasks section in `docs/spec/navigation.md`), the main space's first;
+**⋯**, the menu **More lists** (Pins, below).
 The current view's line is shaded, and it alone.
 Lines are the sidebar's own;
 the names start in one line with the other lines', with no pin (their place says it), and a list's lock or people after its name (the Inbox, always yours, has none there).
 **Every line starts with a small icon**, so they read as places at a glance: a person for My tasks, a tray for the Inbox, a stack for All tasks, and for every list the list icon its chip has (A list on screen);
 in the text's colour, as the sidebar's other icons (masks in CSS, `.lists-rail-item::before`, `--rail-icon`; nothing in the HTML).
 The row of pills has the views' icons alone (a list's pill is its name): The list switcher, above.
-My tasks, the Inbox and the pins carry the pills' counts, kept current with them (`js/chrome.js` refreshes `.lists-rail-place` by `data-place` too); the other lists none, as under More.
+My tasks, the Inbox and the pins carry the pills' counts, kept current with them (`js/chrome.js` refreshes `.lists-rail-place` by `data-place` too), from the counts the wiki keeps (`KeptCountsFor`), so a page reads no task for them while none changed; the other lists none, as under More.
 The pins can be dragged up and down with the mouse, for who may pin, as the pills can (Dragging the pills).
-A list new to this browser has "new" beside its name there as under More, and counts as seen once More lists was open with it; shut, More lists has the dot too.
+A list new to this browser has "new" beside its name there and in More lists as under More, and counts as seen once its line, More or More lists has shown it; until then the ⋯ has the dot too.
 A sidebar longer than the window scrolls, the current line brought into view, the user button at its end.
 
 ### Pins
 
-**A pin is a shortcut**: the list is a pill of your list switcher, and nothing else (`PinnedLists`, `PinListOp`; `POST /tasks/pin-list` with `list` and `pin`: `1`, `first` or `0`, anything else refused).
+**A pin is a shortcut**: the list is a pill of your list switcher and a line of your sidebar, and nothing else (`PinnedLists`, `PinListOp`; `POST /tasks/pin-list` with `list` and `pin`: `1`, `first` or `0`, anything else refused).
 It doesn't say what is in My tasks (that is whose a task is), nor where a new task goes (the Inbox, or the list in view).
-You pin and unpin in **Pin lists** (below), and in a list's ⋯ menu on `/tasks?list=`: **Pin** puts it last, **Unpin** takes it out; the pills can be dragged too (Dragging the pills); `pin=first` puts it first ("Pin list #shop first"), which no menu sends.
-**Pin lists: a pin at the right end of the sidebar's heading Tasks opens every list you see, to pin and unpin** (`lists_pin` and `lists_pin_menu` in `templates/tasks_page.html`; `.nav-pin`, "Pin lists to the sidebar"; `data-module="pin-lists"`).
-It is there on `/tasks` alone, where the sidebar has the lists, for who has Pin in the ⋯ menu (not a viewer, nor in sharing mode), once there is a list; it shows, opens and has its find field as the pin at Spaces (The Spaces line in `docs/spec/navigation.md`): the same template (`pin_menu`), menu code (`popoverMenu`) and rows (`rowsPin` in `js/chrome.js`).
+You pin and unpin in **More lists** (below), and in a list's ⋯ menu on `/tasks?list=`: **Pin** puts it last, **Unpin** takes it out; the pills can be dragged too (Dragging the pills); `pin=first` puts it first ("Pin list #shop first"), which no menu sends.
+**More lists, the ⋯ under the lists in the sidebar, has every list you see, to open and to pin**, on every page (More spaces and More lists in `docs/spec/navigation.md`): pins for who has Pin in the ⋯ menu (not a viewer, nor in sharing mode).
 The lists are called as on their lines ("Recipes / todo"), with their lock or people, the main space's first, then the others by space and name (`listPlaces`, which More takes the unpinned ones from): a row keeps its place when it is pinned.
-A row sends the ⋯ menu's `POST /tasks/pin-list`, so a new pin goes last; its redirect to the list isn't followed, which would make that list the view last shown.
-`js/listsrow.js` then asks for the page on screen again and puts its row of pills, its lines, More lists (open or shut as it was) and the ⋯ menu's Pin in the old ones' places, with what is typed in their find field; the rows become that page's, so a list made or deleted elsewhere follows with the next pin.
-A pin that isn't saved, or without an answer, says so; where the page can't be read after the pin was sent, the person is told to reload it.
-It has no last entry as Manage spaces… and isn't there without scripts, as no page but this one lists the lists: the ⋯ menu's Pin works without them.
+Its pin sends the ⋯ menu's `POST /tasks/pin-list` with `drawn=1`, the path it is on (`at`) and the view of the tasks shown there (`place`), so a new pin goes last; the answer (`pinnedLists`, `lists_drawn`) is the lines and the menu, and on `/tasks` the row of pills and the ⋯ menu's Pin, which `js/listsrow.js` puts in the old ones' places.
+It doesn't make a list the view last shown.
+While some of the lists can't be read the pin is kept and that is said, and the lines stay as they were: drawn again they would lack those lists as if they were gone.
+A list made on the page (`zone:list-made`) comes into the lines the same way: it is pinned already, so asking for its pin once more changes nothing.
 
 **A list you make starts pinned**, last, wherever it is made: New list…, the List field, the move dialog, an assistant's `create_task_list`.
 

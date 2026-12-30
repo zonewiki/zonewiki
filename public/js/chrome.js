@@ -351,12 +351,12 @@ export function sheetWidth(col, needed) {
 // switcher's places (.tasks-place, and their lines in the sidebar,
 // .lists-rail-place) carry counts too, refreshed with them.
 const tasksLinks = document.querySelectorAll('.module-link[data-module="tasks"]');
-// Where else their counts stand: the heading of the sidebar's Tasks, and
-// away from /tasks its first line (sidebar.html nav_tasks).
+// Where else their counts stand: the heading of the sidebar's Tasks, and its
+// first line where that is All tasks (task_lists.html lists_rail).
 const tasksHeading = document.querySelector('.nav-section[data-section="tasks"] > .sidebar-heading');
-const tasksLine = document.querySelector('.nav-lists .lists-rail-item:not(.lists-rail-place):has(.module-counts)');
-// (Asked for at each refresh: the row is drawn again when a list is made on
-// the page, js/listsrow.js.)
+const allTasksLine = () => document.querySelector('.lists-rail-all:has(.module-counts)');
+// (Both asked for at each refresh: a pin or a list made on the page draws the
+// lines and the row again, js/listsrow.js.)
 const placesNow = () => document.querySelectorAll('.tasks-place[data-place], .lists-rail-place[data-place]');
 
 function showCount(el, n) {
@@ -403,11 +403,12 @@ export async function refreshDueBadge(poll = false) {
     // the lists' load, so a list that was busy is told again next minute.
     if (word && had && poll !== true) document.body.dataset.tasksWord = word;
     if (changed) document.dispatchEvent(new CustomEvent('zone:tasks-changed'));
-    [...tasksLinks, tasksHeading, tasksLine].forEach(a => {
+    const line = allTasksLine();
+    [...tasksLinks, tasksHeading, line].forEach(a => {
       if (!a) return;
       showCount(a.querySelector('.module-due'), c.count);
       showCount(a.querySelector('.module-focus'), c.focus);
-      if (a !== tasksLine) a.title = c.title;
+      if (a !== line) a.title = c.title;
     });
     // What is new for the user, of every kind: the bell (Updates).
     document.querySelectorAll('.top-updates-count').forEach(el => showCount(el, c.updates || 0));
@@ -434,39 +435,37 @@ if (tasksLinks.length) {
 // A menu rendered hidden, opened under the button that was pressed
 // (buttonMenu in js/util.js). The user button
 // (the sidebar's foot, a phone's top right) opens one for whoever is signed in (.module-menu: Settings, Help,
-// who is signed in, Sign out). The others are of spaces (.spaces-menu), opened
-// by a link that without JavaScript goes to their page: the pin at the heading
-// Spaces opens the list that pins them (/spaces), the one at Tasks, a button,
-// the task lists' (js/listsrow.js); on the strip, which has no
-// heading, Spaces opens the made ones (/spaces too, where a phone's tab goes)
-// and Private, as the tab does, the private ones (/private), each space a link
-// to its home. A menu with a find field (the pins', the others' with many)
-// opens on it, empty: typing hides the spaces without what is typed (Manage
-// spaces… stays), and the line between the halves once one has none left; ↓
-// goes to the first left, Enter opens it, or goes to it where it is a row that
-// pins: whether it is pinned is read out before it is changed. Such a row
-// leaves the menu open. opens(button): whether it opens the menu now; else it
+// who is signed in, Sign out). The others are of spaces and lists (.spaces-menu),
+// opened by a link that without JavaScript goes to their page: the ⋯ under a
+// section's lines opens the one of all its spaces (/spaces) or lists (/tasks);
+// on the strip, which has no lines, Spaces opens the made ones (/spaces too,
+// where a phone's tab goes) and Private, as the tab does, the private ones
+// (/private), each space a link to its home. A menu with a find field (the ⋯'s,
+// the others' with many) opens on it, empty: typing hides the rows without what
+// is typed (Manage spaces… stays), and the line between the halves once one has
+// none left; ↓ goes to the first left, Enter opens it. A row's pin leaves the
+// menu open (rowsPin). opens(button): whether it opens the menu now; else it
 // is the link it says (Private, beside the names).
 function popoverMenu(menu, backdrop, buttons, opens = () => true) {
   if (!menu || !backdrop || !buttons.length) return;
   const { open, close, toggle } = buttonMenu(menu, backdrop, { left: true });
   const find = menu.querySelector('input[type="search"]');
-  const choices = () => [...menu.querySelectorAll('[role^="menuitem"]:not(.spaces-menu-manage)')];   // a list made meanwhile is one
-  const line = menu.querySelector('.spaces-menu > .task-menu-sep');
+  const choices = () => [...menu.querySelectorAll('.spaces-menu-row, [role="menuitem"]:not(.spaces-menu-manage, .spaces-menu-row *)')];   // a list made meanwhile is one
   const filter = () => {
-    const q = find.value.trim().toLowerCase().replace(/^#/, ''), spaces = choices();
-    spaces.forEach(a => { a.hidden = !a.textContent.toLowerCase().includes(q); });
+    const q = find.value.trim().toLowerCase().replace(/^#/, ''), rows = choices();
+    rows.forEach(row => { row.hidden = !row.textContent.toLowerCase().includes(q); });
+    const line = menu.querySelector('.spaces-menu > .task-menu-sep');
     if (!line) return;
-    const left = spaces.filter(a => !a.hidden).map(a => !!(line.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING));
+    const left = rows.filter(row => !row.hidden).map(row => !!(line.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING));
     line.hidden = !left.includes(true) || !left.includes(false);
   };
   const emptyFind = () => { if (find) { find.value = ''; filter(); } };
   find?.addEventListener('input', filter);
   find?.addEventListener('keydown', e => {
-    const first = choices().find(a => !a.hidden);
+    const first = choices().find(row => !row.hidden);
     if (e.key !== 'Enter' || find.value.trim() === '' || !first) return;
     e.preventDefault();
-    if (first.matches('.spaces-menu-pin')) first.focus(); else first.click();
+    (first.querySelector('a') ?? first).click();
   });
   buttons.forEach(btn => {
     btn.addEventListener('click', e => {
@@ -490,9 +489,8 @@ popoverMenu(document.querySelector('.module-menu:not(.spaces-menu)'),
   document.querySelector('.module-menu-backdrop:not(.spaces-menu-backdrop)'), document.querySelectorAll('.module-menu-btn'));
 document.querySelectorAll('.spaces-menu').forEach(menu => {
   const key = menu.dataset.module;
-  const lines = [...document.querySelectorAll({ pins: '.nav-section[data-section="spaces"] > .nav-pin', 'pin-lists': '.nav-section[data-section="tasks"] > .nav-pin',
-    private: '.module-link[data-module="private"]',
-    spaces: '.module-switch .module-link[data-module="spaces"]' }[key])];
+  const lines = [...document.querySelectorAll({ private: '.module-link[data-module="private"]',
+    spaces: '.module-switch .module-link[data-module="spaces"]' }[key] ?? `.nav-more[data-of="${key}"]`)];
   // Beside the private spaces' own lines Private is the link to the personal
   // one; on the strip, which hides them, it opens the menu, as a phone's tab.
   // Pins can leave none of theirs a line: the heading says which it is.
@@ -509,56 +507,81 @@ document.querySelectorAll('.spaces-menu').forEach(menu => {
 });
 
 // ── Pinned spaces and lists ──────────────────────────────────────────────────
-// A row of Pin spaces, or of Pin lists on the Tasks page (js/listsrow.js), pins
-// what it names to the sidebar, or unpins it: write(key, pin, signal) does it
-// (key: the row's data-pin; pin: '1' or '0') and gives what the server draws
-// after it, or its answer where that is none (not saved), or what to say.
-// By what is drawn every row says whether it is pinned: also one pinned in another tab, or by a
+// A row's pin in the menu of all spaces, or of all lists (js/listsrow.js), pins
+// what it names to the sidebar, or unpins it: send(key, pin, signal) sends it
+// (key: the row's; pin: '1' or '0') and gives the server's answer, the lines and
+// the menu as they are after it, which put(drawn) puts on the page. One without
+// the menu isn't the route's (a proxy's sign-in page): not saved. By the answer
+// every row says whether it is pinned: also one pinned in another tab, or by a
 // press whose answer was lost. The presses go one after another, so the last
 // answer has them all, and each turns what the row says once the ones before it
 // are answered; one without an answer in 20 seconds holds up no more.
 /** @param {HTMLElement|null} menu
- *  @param {(key: string, pin: string, signal: AbortSignal) => Promise<ParentNode|Response|string>} write */
-export function rowsPin(menu, write) {
+ *  @param {(key: string, pin: string, signal: AbortSignal) => Promise<Response>} send
+ *  @param {(drawn: Document) => void} put */
+export function rowsPin(menu, send, put) {
   if (!menu) return;
   let pinning = Promise.resolve();
-  const press = async row => {
-    const pin = row.getAttribute('aria-checked') !== 'true';
+  const press = async btn => {
+    const pin = btn.getAttribute('aria-checked') !== 'true';
     let why = '';
     try {
-      const drawn = await write(row.dataset.pin, pin ? '1' : '0', AbortSignal.timeout(20000));
-      if (typeof drawn === 'string') why = drawn;
-      else if (drawn instanceof Response) why = await whyNot(drawn, 'Pin not saved');
-      else {
-        for (const now of drawn.querySelectorAll(`.spaces-menu[data-module="${menu.dataset.module}"] .spaces-menu-pin`)) {
-          menu.querySelector(`.spaces-menu-pin[data-pin="${CSS.escape(now.dataset.pin)}"]`)?.setAttribute('aria-checked', now.getAttribute('aria-checked'));
-        }
-        if (row.getAttribute('aria-checked') !== String(pin)) why = 'Pin not saved';
-      }
+      const res = await send(btn.parentElement.dataset.row, pin ? '1' : '0', AbortSignal.timeout(20000));
+      const drawn = await drawnMenu(menu, res);
+      if (drawn) {
+        put(drawn);
+        putRows(menu, drawn);
+        if (btn.getAttribute('aria-checked') !== String(pin)) why = 'Pin not saved';
+      } else why = await whyNot(res, 'Pin not saved');
     } catch (_) { why = 'Pin not saved: no answer from Zonewiki'; }
     if (why) showToast(why);
   };
-  const rowOf = e => e.target.closest('.spaces-menu-pin');
+  const pinOf = e => e.target.closest('.spaces-menu-pin');
   menu.addEventListener('click', e => {
-    const row = rowOf(e);
-    if (row) pinning = pinning.then(() => press(row));
+    const btn = pinOf(e);
+    if (btn) pinning = pinning.then(() => press(btn));
   });
-  // Enter held, in the find field too, which hands on the focus, pins once at most.
-  menu.addEventListener('keydown', e => { if (e.key === 'Enter' && e.repeat && rowOf(e)) e.preventDefault(); });
+  // Enter held pins once at most.
+  menu.addEventListener('keydown', e => { if (e.key === 'Enter' && e.repeat && pinOf(e)) e.preventDefault(); });
 }
 
-// A space's pin (POST /api/pin-space): the answer is the section's lines as the
-// server draws them, which take the place of those there, and the list. One
-// without the lines isn't the route's (a proxy's sign-in page): not saved.
-rowsPin(document.querySelector('.spaces-menu[data-module="pins"]'), async (space, pin, signal) => {
-  const res = await sendWrite('/api/pin-space', { body: new URLSearchParams({ space, pin, at: location.pathname }), signal });
-  const drawn = res.ok && new DOMParser().parseFromString(await res.clone().text(), 'text/html');
-  if (!drawn || !drawn.querySelector('.nav-spaces')) return res;
-  for (const part of ['.nav-spaces[data-of="private"]', '.nav-sep', '.nav-spaces[data-of="spaces"]']) {
-    const was = document.querySelector(`.nav-section[data-section="spaces"] > ${part}`), now = drawn.querySelector(part);
-    if (!was || !now) continue;
-    was.replaceChildren(...now.childNodes);
-    was.hidden = now.hidden;
+const menuSel = menu => `.spaces-menu[data-module="${menu.dataset.module}"]`;
+
+// What the server drew after a pin, null where res isn't that.
+/** @param {HTMLElement} menu @param {Response} res @returns {Promise<Document|null>} */
+export async function drawnMenu(menu, res) {
+  if (!res.ok) return null;
+  const drawn = new DOMParser().parseFromString(await res.clone().text(), 'text/html');
+  return drawn.querySelector(menuSel(menu)) ? drawn : null;
+}
+
+// The menu's rows as drawn has them, one made or deleted elsewhere too; a row
+// that stays is the same element, so it keeps the focus.
+/** @param {HTMLElement} menu @param {Document} drawn */
+export function putRows(menu, drawn) {
+  const parts = box => [...box.querySelectorAll('.spaces-menu-row, .task-menu-sep')];
+  const had = new Map(parts(menu).map(row => [row.dataset.row, row]));
+  let next = menu.querySelector('.spaces-menu-manage');
+  for (const now of parts(drawn.querySelector(menuSel(menu))).reverse()) {
+    let row = had.get(now.dataset.row);
+    had.delete(now.dataset.row);
+    const pin = now.querySelector('.spaces-menu-pin');
+    if (row) row.querySelector('.spaces-menu-pin')?.setAttribute('aria-checked', String(pin?.getAttribute('aria-checked') === 'true'));
+    else menu.insertBefore(row = document.importNode(now, true), next);
+    next = row;
   }
-  return drawn;
-});
+  had.forEach(row => row.remove());
+  menu.querySelector('.spaces-menu-filter').dispatchEvent(new Event('input'));
+}
+
+// A space's pin: the section's lines take the place of those there.
+rowsPin(document.querySelector('.spaces-menu[data-module="more-spaces"]'),
+  (space, pin, signal) => sendWrite('/api/pin-space', { body: new URLSearchParams({ space, pin, at: location.pathname }), signal }),
+  drawn => {
+    for (const part of ['.nav-spaces[data-of="private"]', '.nav-sep', '.nav-spaces[data-of="spaces"]']) {
+      const was = document.querySelector(`.nav-section[data-section="spaces"] > ${part}`), now = drawn.querySelector(part);
+      if (!was || !now) continue;
+      was.replaceChildren(...now.childNodes);
+      was.hidden = now.hidden;
+    }
+  });

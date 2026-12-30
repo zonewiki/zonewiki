@@ -542,9 +542,10 @@ func (tk *Tasks) PinListOp(user access.Asker, ref, pin string) error {
 		case "0":
 			reg.Pinned = slices.DeleteFunc(reg.Pinned, is)
 		case "1":
-			if !slices.ContainsFunc(reg.Pinned, is) {
-				reg.Pinned = append(reg.Pinned, l.Ref)
+			if slices.ContainsFunc(reg.Pinned, is) {
+				return errRegistryUnchanged
 			}
+			reg.Pinned = append(reg.Pinned, l.Ref)
 		case "first":
 			reg.Pinned = append([]string{l.Ref}, slices.DeleteFunc(reg.Pinned, is)...)
 		default:

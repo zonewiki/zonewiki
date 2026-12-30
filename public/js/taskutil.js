@@ -468,7 +468,7 @@ export function newListForm(appEl, { preset, shared, create, leave, left, asks, 
 // Makes the list a New list… form asks for: its name, its For (listForField's,
 // null where there is nothing to choose). The list as the server answers it
 // ({ref, name, private, …}), told to every task app of the page (tasks.js)
-// and the Tasks page's row of lists (js/listsrow.js) whatever became of the
+// and the lists around the page (js/listsrow.js) whatever became of the
 // dialog meanwhile; or null, and `error` says why, the name focused (a notice,
 // once the dialog is closed).
 export async function makeList(nameInput, forField, error) {

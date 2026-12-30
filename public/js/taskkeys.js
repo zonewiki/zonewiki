@@ -44,9 +44,9 @@ document.addEventListener('keydown', async e => {
   if (st.taskMenu) return;
   // So do the sidebar while it lies over the page (js/sidebar.js) and the
   // page's contents opened as a menu (js/chrome.js); beside the page, Enter,
-  // Space and Tab on one of the sidebar's lines, buttons or More lists are theirs.
+  // Space and Tab on one of the sidebar's lines or buttons are theirs.
   if (document.querySelector('.sidebar.over, .rail.open')) return;
-  if (['Enter', ' ', 'Tab'].includes(e.key) && document.activeElement?.closest('.sidebar :is(a, button, summary)')) return;
+  if (['Enter', ' ', 'Tab'].includes(e.key) && document.activeElement?.closest('.sidebar :is(a, button)')) return;
 
   // Likewise the filter button and the filter in words under the header.
   if (['Enter', ' ', 'Tab'].includes(e.key) && document.activeElement?.closest('.tasks-filter-btn, .tasks-filter-line')) return;

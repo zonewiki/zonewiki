@@ -496,6 +496,8 @@ main {
   /* The Tasks page's lists stand in it, under Tasks: no row of pills. */
   :root:not(.nav-collapsed) .tasks-places { display: none; }
 }
+/* Without scripts its ⋯ goes to the Tasks page, whose row then has every list. */
+@media (scripting: none) { :root:not(.nav-collapsed) .tasks-places { display: flex; } }
 @media screen and (min-width: 1000px) and (max-width: 1599px) {
   :root:has(> body > .sidebar):has(> body.editing .preview-pane.visible) { --nav-w: 3.5rem; --nav-fits: no; }
 }
@@ -524,7 +526,7 @@ main {
   }
   /* A thin line sets each section apart, on the strip too. */
   .nav-section { display: flex; flex-direction: column; flex: none; gap: 2px; margin-top: .375rem; padding-top: .5rem; border-top: 1px solid var(--border); }
-  :is(.sidebar-heading, .nav-pin, .nav-spaces, .nav-sep) { display: none; }
+  :is(.sidebar-heading, .nav-more, .nav-spaces, .nav-sep) { display: none; }
   .sidebar :is(.sidebar-home, .sidebar-toggle, .top-search, .top-updates, .module-link, .nav-space, .top-signin, .top-user) {
     display: flex; align-items: center; justify-content: center; flex: none;
     position: relative; box-sizing: border-box; min-height: 2.125rem;
@@ -584,7 +586,7 @@ main {
 @media screen and (min-width: 641px) and (pointer: coarse) {
   .sidebar :is(.sidebar-home, .sidebar-toggle, .top-search, .top-updates, .module-link, .nav-space, .top-signin, .top-user) { min-height: 2.5rem; }
   .sidebar .nav-section > .sidebar-heading { min-height: 2.5rem; }
-  .nav-section > .nav-pin { min-height: 2.5rem; }
+  .nav-section > .nav-more { min-height: 2.5rem; }
 }
 @media (hover: none), (pointer: coarse) { .sidebar .nav-fold-caret { visibility: visible; } }
 /* The bell is in the row with the logo; on the strip it stands under Search,
@@ -621,22 +623,21 @@ main {
     border: 0; border-radius: var(--radius-m); background: none; font: inherit; font-size: var(--text-xs); font-weight: 600; color: var(--muted); text-align: start; cursor: pointer;
   }
   .sidebar .sidebar-heading:hover { color: var(--fg); }
-  /* The pin at Spaces' and at Tasks' heading, over its line's right end: it shows as a
-     section's pencil does (.section-edit-btn), and while its list is open. */
-  .nav-section { position: relative; }
-  .nav-section:not(.folded) > .nav-pin {
-    display: flex; align-items: center; justify-content: center; position: absolute; top: .5rem; right: 0; width: 2.125rem; height: 1.75rem;
-    border-radius: var(--radius-m); transition: opacity .15s, background .15s, color .15s;
+  /* A section's last line, the ⋯ with all its spaces or lists: lower and
+     lighter than the others, its dots where the names start; as high as they are
+     for a finger. */
+  .nav-section:not(.folded) > .nav-more:not([hidden]) {
+    display: flex; align-items: center; gap: .35rem; flex: none; padding-inline-start: 2.125rem;
+    border-radius: var(--radius-m); text-decoration: none; color: color-mix(in srgb, var(--muted) 75%, var(--nav-bg));
   }
-  .nav-pin { padding: 0; border: 0; background: none; cursor: pointer; color: color-mix(in srgb, var(--muted) 75%, var(--nav-bg)); }
-  .nav-pin svg { width: .875rem; height: .875rem; }
-  .nav-section > .nav-pin:is(:hover, [aria-expanded="true"]) { background: var(--btn-bg); color: var(--fg); }
+  .nav-more { min-height: 1.5rem; }
+  .nav-section > .nav-more:is(:hover, :focus-visible, [aria-expanded="true"]) { background: var(--btn-bg); color: var(--fg); }
   .nav-fold-caret { display: inline-flex; visibility: hidden; }
   .nav-section.folded .nav-fold-caret { rotate: -90deg; }
   :is(.sidebar-heading:is(:hover, :focus-visible), .folded > .sidebar-heading) .nav-fold-caret { visibility: visible; }
   .nav-section:not(.folded) > .sidebar-heading .module-counts, .sidebar-heading .module-focus { display: none; }
-  .sidebar .nav-section.folded :is(.module-link, .nav-space, .lists-rail-item, .lists-rail-more, .lists-rail-filter, .lists-rail-head):not([aria-current="page"]) { display: none; }
-  /* The strip's icons: here their lines stand (nav_tasks, lists_rail; the made
+  .sidebar .nav-section.folded :is(.module-link, .nav-space, .lists-rail-item):not([aria-current="page"]) { display: none; }
+  /* The strip's icons: here their lines stand (lists_rail; the made
      spaces', where the link isn't one space's, or that one has its line as a
      pinned one does). */
   .sidebar .nav-section > .module-link:is([data-module="tasks"], [data-module="spaces"][href="/spaces"], [data-strip]) { display: none; }
@@ -648,10 +649,6 @@ main {
   .sidebar .remote-badge { margin: 0; padding-inline: .25rem; }
   /* The name, which the button's label says already. */
   .sidebar .top-user::after { content: attr(title) / ""; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-}
-@media (hover: hover) and (pointer: fine) {
-  .nav-pin { opacity: 0; color: var(--muted); }
-  .sidebar-heading:hover + .nav-pin, .nav-pin:is(:hover, :focus-visible, [aria-expanded="true"]) { opacity: 1; }
 }
 
 /* ── Side columns ──────────────────────────────────────────────────────────── */
@@ -1628,7 +1625,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
    box (.chip-input, .pick, .task-prop) has no frame and no height of its own.
    The find fields of the lists' and the spaces' menus are the browser's, with
    the letters of the others. */
-:where(main, dialog, .lists-rail) :where(input:not([type=checkbox], [type=radio], [type=file], .lists-more-filter), select, textarea,
+:where(main, dialog) :where(input:not([type=checkbox], [type=radio], [type=file], .lists-more-filter), select, textarea,
   .pick, .chip-input, .date-trigger, .task-prop, .task-comment-open) {
   min-height: var(--control-h); padding: .4rem .6rem;
   border: 1px solid var(--control-border); border-radius: var(--radius-m);
@@ -2004,15 +2001,15 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 .spaces-menu { max-height: calc(100vh - 5rem); overflow-y: auto; }
 .spaces-menu .spaces-menu-filter { position: sticky; top: 0; margin: .1rem .1rem .3rem; padding: .3rem .5rem; font: inherit; font-size: var(--text-input); }
 .spaces-menu .spaces-menu-manage { margin-top: .2rem; padding-top: .5rem; border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-s) var(--radius-s); color: var(--muted); }
-.spaces-menu :is(a, .spaces-menu-pin) { overflow-wrap: anywhere; }
-/* A row of Pin spaces or Pin lists: the pin at its end is filled where it is pinned. */
-.page-menu .spaces-menu-pin { display: flex; align-items: center; gap: .3rem; }
-.spaces-menu-pin > span { min-width: 0; }
-.spaces-menu-pin > :nth-last-child(2) { margin-right: .5rem; }
-.spaces-menu-pin > :is(svg, .lists-rail-mark) { flex: none; }
-.spaces-menu-pin > .lists-rail-name { white-space: normal; }
-.spaces-menu-pin > svg:last-child { margin-left: auto; color: var(--muted); }
-.spaces-menu-pin[aria-checked="true"] > svg:last-child { fill: currentColor; color: var(--accent); }
+.spaces-menu a { overflow-wrap: anywhere; }
+/* A row of the ⋯'s menu: the link, and the pin at its end, filled where it is pinned. */
+.spaces-menu-row:not([hidden]) { display: flex; align-items: stretch; gap: .1rem; }
+.page-menu .spaces-menu-row > a { flex: 1; min-width: 0; display: flex; align-items: center; gap: .3rem; }
+.spaces-menu-row > a > span { min-width: 0; }
+.spaces-menu-row > a > :is(svg, .lists-rail-mark, .lists-more-new) { flex: none; }
+.page-menu .spaces-menu-pin { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 2.25rem; padding: 0; color: var(--muted); }
+.page-menu .spaces-menu-pin[aria-checked="true"] { color: var(--accent); }
+.spaces-menu-pin[aria-checked="true"] svg { fill: currentColor; }
 /* Who is signed in, over a rule; the groups below with a line between
    them (.task-menu-sep), Sign out last. */
 .module-menu .menu-who { padding: .35rem .8rem .45rem; font-size: var(--text-xs); color: var(--muted); border-bottom: 1px solid var(--border); margin-bottom: .2rem; }

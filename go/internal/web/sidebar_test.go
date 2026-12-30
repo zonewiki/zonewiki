@@ -35,16 +35,16 @@ func TestTheSidebarHasItsReadersLines(t *testing.T) {
 	for _, c := range []struct {
 		who   string
 		lines string // each line's label and where it goes
-		menu  string // where the menus' links go: Pin spaces', and the strip's Spaces'
+		menu  string // where the menus' links go: More spaces', the strip's Spaces', and More lists'
 		has   string // in the sidebar, and
 		not   string // nowhere on the page (|: between two)
 	}{
 		{who: "bob", lines: "Notes /notes · Private /private · Wiki / · Spaces /spaces · Tasks /tasks",
-			menu: "/spaces /groups/dev /groups/zeta /spaces", has: "</button>\n" + `<a href="/spaces" class="nav-pin" aria-label="Pin spaces to the sidebar" title="Pin spaces to the sidebar">`, not: "nav-section\" data-section=\"private"},
-		{who: "alice", lines: "Wiki / · zeta /groups/zeta · Tasks /tasks", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "quince|/groups/dev|spaces-menu|nav-sep|nav-pin"},
-		{who: "dana", lines: "Notes /notes · Private /private · Wiki / · Tasks /tasks", not: "quince|/groups/|data-section=\"private\"|spaces-menu"},
+			menu: "/groups/dev /groups/zeta /spaces /groups/dev /groups/zeta /spaces", has: "</a>\n" + `<a href="/spaces" class="nav-more" data-of="more-spaces" aria-label="More spaces" title="More spaces"><svg`, not: "nav-section\" data-section=\"private"},
+		{who: "alice", lines: "Wiki / · zeta /groups/zeta · Tasks /tasks", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "quince|/groups/dev|more-spaces|nav-sep"},
+		{who: "dana", lines: "Notes /notes · Private /private · Wiki / · Tasks /tasks", not: "quince|/groups/|data-section=\"private\"|more-spaces"},
 		{who: "bob, sharing", lines: "Notes /notes · Private /private · Wiki / · Spaces /spaces · Tasks /tasks",
-			menu: "/spaces /groups/dev /groups/zeta /spaces", has: `>Moonlit quince<`, not: "nav-section\" data-section=\"private"},
+			menu: "/groups/dev /groups/zeta /spaces /groups/dev /groups/zeta /spaces", has: `>Moonlit quince<`, not: "nav-section\" data-section=\"private"},
 		{who: "", lines: "Wiki /", not: `quince|/groups/|sidebar-heading|spaces-menu|nav-section|module-counts`},
 	} {
 		body := do(c.who, "GET", "/page/main/p", nil).Body.String()
@@ -120,7 +120,7 @@ func TestASidebarsLineSaysWhatItIs(t *testing.T) {
 		{"space_menu", M{"of": "private", "menu": spaceMenu{Items: []menuSpace{{Choice: access.Choice{Label: "<Diary>"}, Default: true}}}}, []string{`&lt;Diary&gt;</a>`}, "<Diary>"},
 		{"notes_line", notesLine{}, []string{`title="Notes"`}, "module-lock|aria-current"},
 		{"notes_line", notesLine{Own: true}, []string{`title="Notes: only you see it"`, `<span class="module-lock">` + iconSign("private", "Private")}, "aria-current"},
-		{"tasks_line", tasksLine{Current: true, First: TaskPlace{Href: "/a", Counts: wiki.TaskCounts{Title: "Tasks: 5"}}, Last: &TaskPlace{Href: "/b"}}, []string{`href="/b"`, `title="Tasks: 5"`, `aria-current="page"`}, "module-lock"},
+		{"tasks_line", tasksLine{Current: true, Href: "/b", Counts: wiki.TaskCounts{Title: "Tasks: 5"}}, []string{`href="/b"`, `title="Tasks: 5"`, `aria-current="page"`}, "module-lock"},
 	} {
 		got := signsDrawn(t, c.line, c.data)
 		for _, want := range c.want {
@@ -239,7 +239,7 @@ func TestACollapsedSidebarIsDrawnFromItsCookie(t *testing.T) {
 func TestTheSidebarsSections(t *testing.T) {
 	t.Parallel()
 	one, several := &privateLine{}, &privateLine{Lines: []placeLine{{}}}
-	first := &tasksLine{First: TaskPlace{Href: "/tasks"}}
+	first := &tasksLine{Href: "/tasks"}
 	drawn := regexp.MustCompile(`class="(nav-sep)" aria-hidden="true">|class="module-link" data-module="(\w+)"|<div class="nav-section( folded)?" data-section="(\w+)"`)
 	for _, c := range []struct {
 		sb   sidebar
@@ -323,7 +323,7 @@ func TestSharingModeNamesTheSameInEachLine(t *testing.T) {
 		{"alice", "/page/main/index", "", ">Shed<"},
 		{"carol", "/page/main/index", "", ">Walnut<|/groups/fir"},
 		{"alice", "/page/fir/index", "zone-recent-spaces=fir.elm", ">Walnut<|/groups/fir|/groups/elm|Apple tree|Manage spaces…</a>"},
-		{"alice", "/page/~/alice/p6/index", "", "Journal p6|Journal p1|nav-space|spaces-menu|Pin spaces to the sidebar"},
+		{"alice", "/page/~/alice/p6/index", "", "Journal p6|Journal p1|nav-space|spaces-menu|More spaces"},
 		{"alice", "/page/main/index", "zone-tasks-place=list%3Afir%2Fplum", "plum|list=fir"},
 	} {
 		_, lines := get(c.who, c.path, c.cookies)

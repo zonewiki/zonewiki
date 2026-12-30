@@ -280,8 +280,19 @@ def many_spaces(page):
     for i in range(11):
         assert page.request.post("/spaces", form={"for": "me", "name": f"shelf{i}", "title": f"Shelf {i}"}).ok
     page.goto("/")
-    page.locator(".sidebar .nav-pin").click()
+    page.get_by_role("link", name="More spaces").click()
 
+
+def many_lists(page):
+    page.set_viewport_size({"width": 1280, "height": 700})
+    for name in ("shed", "shop"):
+        assert page.request.post("/api/tasks/lists", data={"name": name}).ok
+    page.goto("/")
+    page.get_by_role("link", name="More lists").click()
+
+
+def last_pin(page):
+    page.locator(".spaces-menu:visible .spaces-menu-pin").last.click()
 
 def mentioned(page):
     sign_in(page, "bob")
@@ -346,7 +357,8 @@ WRITES = [
           "Not committed: no answer from Zonewiki", page="# Shopping\n", alert=True, other=note_typed,
           taken="The files are committed: reload the page to see it."),
     Write("the pins' order", "js/listsrow.js", "/tasks/pin-order", two_pins, last_pin_first, "Order not saved: no answer from Zonewiki"),
-    Write("a space pinned", "js/chrome.js", "/api/pin-space", many_spaces, lambda page: page.locator(".spaces-menu-pin").last.click(),
+    Write("a space pinned", "js/chrome.js", "/api/pin-space", many_spaces, last_pin,
           "Pin not saved: no answer from Zonewiki"),
+    Write("a list pinned", "js/listsrow.js", "/tasks/pin-list", many_lists, last_pin, "Pin not saved: no answer from Zonewiki"),
     Write("a mention read", "js/updates.js", "path", mentioned, click(".updates-mention .updates-row-read"), NO_ANSWER, to="/updates/*"),
 ]

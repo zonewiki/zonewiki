@@ -30,7 +30,6 @@ function setOver(on) {
 // In the capture phase, so the Esc that closes it does nothing in the page.
 function onKey(e) {
   if (e.key !== 'Escape' || covered()) return;
-  if (e.target.matches('.sidebar input') && e.target.value !== '') return;   // the field's first: it empties it
   e.preventDefault();
   e.stopPropagation();
   setOver(false);
@@ -77,15 +76,6 @@ document.querySelectorAll('.nav-section > .sidebar-heading').forEach(heading => 
     const section = heading.parentElement, name = root.dataset.foldCookie;
     const on = section.classList.toggle('folded');
     heading.setAttribute('aria-expanded', String(!on));
-    // The view's line may be in More lists, shut by hand.
-    const holds = section.querySelector('details:has([aria-current="page"])');
-    if (on && holds) holds.open = true;
-    // Or hidden by what is typed in the lists' find field, which goes as well.
-    const find = section.querySelector('.lists-rail-filter');
-    if (on && find?.value) {
-      find.value = '';
-      find.dispatchEvent(new Event('input'));   // js/listsrow.js shows every list again
-    }
     const had = document.cookie.split('; ').find(c => c.startsWith(name + '='))?.slice(name.length + 1).split('.') || [];
     const folded = had.filter(key => key && key !== section.dataset.section);
     if (on) folded.push(section.dataset.section);

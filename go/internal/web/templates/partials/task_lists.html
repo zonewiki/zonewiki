@@ -1,0 +1,90 @@
+{{- /* The task lists around the page: the Tasks page's row of pills, and the
+    lines under Tasks in the sidebar (sidebar.go tasksLine), which a pin made
+    anywhere draws again (lists_drawn). */ -}}
+
+{{- /* The list switcher: My tasks, the Inbox and the pinned lists as pills, then More: the
+    other lists and All tasks, as links
+    in a details (it is there for a viewer and in sharing mode too, where the
+    ⋯ menu isn't). More carries the name of the view the page shows when that
+    is one of its own, and no number. The pills
+    can be dragged into another order by who may pin (Reorder: data-reorder;
+    js/listsrow.js, which also closes More, filters it and marks lists new
+    to this browser). */}}
+{{define "tasks_places" -}}
+<nav class="tasks-places" aria-label="Task lists"{{if .Reorder}} data-reorder{{end}}><div class="tasks-places-group">
+{{- /* The views first (My tasks, the Inbox: each with its icon, drawn
+    by tasks.css from data-place, as in the sidebar), a rule, then the lists:
+    the pins and More. */}}
+{{- $rule := false}}
+{{- range .Places}}{{if and .Pinned (not $rule)}}{{$rule = true}}<span class="tasks-places-rule" aria-hidden="true"></span>{{end -}}
+<a href="{{.Href}}" class="tasks-place{{if .Pinned}} tasks-place-pinned{{else}} tasks-place-view{{end}}" data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}{{with .Space}} (the space {{.}}'s: only its members see it){{end}}"{{if .Current}} aria-current="page"{{end}}>
+{{- /* Whose a list is, as on a page: a lock for what is yours alone, people for what is some's (the Inbox, always yours, has its tray). */}}
+{{- if and .Private .Pinned}}<span class="tasks-place-lock" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}{{if .Group}}<span class="tasks-place-lock tasks-place-for" aria-hidden="true">{{template "icon_people"}}</span>{{end}}<span class="tasks-place-label">{{.Label}}</span>{{template "module_counts" .Counts}}</a>
+{{- end}}
+{{- if not $rule}}<span class="tasks-places-rule" aria-hidden="true"></span>{{end}}
+{{- with .More}}<details class="lists-more"><summary class="tasks-place lists-more-btn" title="{{if .Current}}{{.Label}}: one of the lists you haven't pinned and all tasks{{else}}The lists you haven't pinned, and all tasks{{end}}"{{if .Current}} aria-current="page"{{end}}><span class="tasks-place-label">{{.Label}}</span><span class="lists-more-caret" aria-hidden="true">{{template "sign_caret"}}</span></summary>
+<div class="lists-more-panel">
+{{- if .Filter}}<input type="search" class="lists-more-filter" placeholder="Find a list…" aria-label="Find a list" autocomplete="off" spellcheck="false">{{end}}
+{{- /* Yours first (More's Others: the lists for everyone you have nothing in), each group under its word when there are both. */}}
+{{- if and .Lists .Others}}<p class="lists-more-head">Your lists</p>{{end}}
+{{- range .Lists}}{{template "lists_more_item" .}}{{end}}
+{{- if and .Lists .Others}}<p class="lists-more-head">Other lists</p>{{end}}
+{{- range .Others}}{{template "lists_more_item" .}}{{end}}
+{{- if or .Lists .Others}}<hr class="lists-more-rule">{{end}}
+<a href="/tasks" class="lists-more-item lists-more-all" title="Every task you see, in whatever list"{{if .All}} aria-current="page"{{end}}><span class="lists-more-name">All tasks</span></a>
+</div></details>{{end}}</div></nav>
+{{- end}}
+{{define "lists_more_item"}}<a href="{{.Href}}" class="lists-more-item" data-list="{{.Label}}" data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}{{with .Space}} (the space {{.}}'s: only its members see it){{end}}"{{if .Current}} aria-current="page"{{end}}>
+{{- if .Private}}<span class="tasks-place-lock" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}{{if .Group}}<span class="tasks-place-lock tasks-place-for" aria-hidden="true">{{template "icon_people"}}</span>{{end}}<span class="lists-more-name">{{.Label}}</span></a>{{end}}
+
+{{- /* The lines under Tasks, on every view: the views (My tasks, the Inbox, All
+    tasks), the pinned lists in their order, then the lists that have a line
+    without a pin (sidebar.go named). The views and the pins carry the pills'
+    counts, which js/chrome.js refreshes by data-place, the others none; All
+    tasks has the Tasks link's where it is the first line. Names start in one
+    line: the only marks, a lock or people for whose a list is, come after the
+    name (the Inbox, always yours, has none here). The pins can be dragged up
+    and down by who may pin (data-reorder, js/listsrow.js). */}}
+{{define "lists_rail" -}}
+<div class="lists-rail"{{if .More.MayPin}} data-reorder{{end}}>
+{{- range .Views}}{{$all := eq .Key "all"}}
+<a href="{{.Href}}" class="lists-rail-item {{if $all}}lists-rail-all{{else}}lists-rail-place{{end}}" data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}"{{if .Current}} aria-current="page"{{end}}><span class="lists-rail-name">{{.Label}}</span>
+{{- if or (not $all) .Counts.Title}}{{template "module_counts" .Counts}}{{end}}</a>
+{{- end}}
+{{- with .Pins}}
+<div class="lists-rail-pins">{{range .}}{{template "lists_rail_item" .}}{{end}}</div>
+{{- end}}
+{{- range .Lists}}
+{{template "lists_rail_item" .}}
+{{- end}}
+</div>
+{{- end}}
+{{define "lists_rail_item"}}<a href="{{.Href}}" class="lists-rail-item{{if .Pinned}} lists-rail-place{{end}}" data-place="{{.Key}}" title="{{.Title}}{{if .Private}} (only you see it){{end}}{{with .Space}} (the space {{.}}'s: only its members see it){{end}}"{{if .Current}} aria-current="page"{{end}}><span class="lists-rail-name">{{.Label}}</span>{{template "list_mark" .}}
+{{- if .Pinned}}{{template "module_counts" .Counts}}{{end}}</a>
+{{- end}}
+{{define "list_mark"}}
+{{- if .Private}}<span class="lists-rail-mark" aria-hidden="true">{{template "icon_lock"}}</span>{{end}}{{if .Group}}<span class="lists-rail-mark" aria-hidden="true">{{template "icon_people"}}</span>{{end}}
+{{- end}}
+
+{{- /* The pin in a list's ⋯ menu (Ref; Pinned: it is one), the user's own: a
+    pinned list is a pill of their switcher and a line of their sidebar. */}}
+{{define "list_pin_form"}}<form method="post" action="/tasks/pin-list" class="page-menu-form"><input type="hidden" name="list" value="{{.Ref}}">
+{{- if .Pinned}}<button type="submit" role="menuitem" name="pin" value="0" id="list-unpin-btn">Unpin</button>
+{{- else}}<button type="submit" role="menuitem" name="pin" value="1" id="list-pin-btn">Pin</button>{{end}}</form>
+{{- end}}
+
+{{- /* What a pin of a list changes (listsweb.go pinnedLists): the lines, their
+    menu, and on the Tasks page the row of pills (Row) and the Pin in the
+    ⋯ menu of the list it shows (Shown). data-sharing: drawn in sharing mode. */}}
+{{define "lists_drawn" -}}
+<div class="lists-drawn"{{if .Sharing}} data-sharing{{end}}>
+{{template "lists_rail" .Tasks}}
+{{template "more_menu" .Tasks.More}}
+{{- with .Row}}
+{{template "tasks_places" .}}
+{{- end}}
+{{- with .Shown}}
+{{template "list_pin_form" .}}
+{{- end}}
+</div>
+{{- end}}
