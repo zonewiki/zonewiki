@@ -594,6 +594,46 @@ func TestATextThatFailedOnceIsToldAndFoundAgainOnSQLite(t *testing.T) { // no t.
 	}
 }
 
+// A task whose file fails to be read again as its text is to be embedded is
+// left for the next sync, with no vector until then: one of no text, kept
+// under the task's hash, would stay when the file can be read again.
+func TestATaskUnreadAsItIsEmbeddedIsLeftForTheNextSyncOnSQLite(t *testing.T) {
+	if !storetest.KeptWhole() {
+		t.Skip("a read that fails is a double's of the SQLite store")
+	}
+	sqlite := storetest.OpenerInUse().Open
+	fail, wrap := storetest.Failing(t)
+	storetest.WrapStores(t, func(testing.TB) func(string, storage.NameRules, bool) (storage.Store, error) { return sqlite }, "", wrap)
+	wk := partUnreadWiki(t)
+	const spec = `{"name":"fake:concepts","model_name":"fake","concepts":{"ferry":0,"paint":1,"sink":2,"kumquat":3},"dim":4,"task_min_score":0.5}`
+	x, err := wk.SemanticForTest(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.Sync()
+	searchNewTask(t, wk, "bob", "Eat a kumquat", false, "list", "dev/general")
+	wk.TaskSearchDocs() // its record is there, its text isn't kept
+	wk.TaskFiles.ForgetParsed()
+	*fail = "Open dev/_tasks/lists/general/tasks.json"
+	for range 2 {
+		if x.Sync() {
+			t.Error("unread: the index changed")
+		}
+	}
+	*fail = ""
+	for _, when := range []string{"read again", "after a start"} {
+		if when == "after a start" {
+			if x, err = wk.SemanticForTest(spec); err != nil {
+				t.Fatal(err)
+			}
+		}
+		x.Sync()
+		if got := x.SearchTasks("kumquat", nil, 10); len(got) != 1 {
+			t.Errorf("%s: found %v, want the task", when, got)
+		}
+	}
+}
+
 // A page gone since it was listed is not one left out, neither where its doc
 // is made nor where a kept doc's text is read again.
 func TestAPageGoneSinceItWasListedIsNotLeftOut(t *testing.T) {

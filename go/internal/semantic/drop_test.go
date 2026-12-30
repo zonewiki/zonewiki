@@ -252,7 +252,7 @@ func TestAnEndedSyncDoesntSayWhatIsIndexed(t *testing.T) {
 func TestDropWritesItsFile(t *testing.T) {
 	wk := newTestWiki(t, map[string]string{"p1": "# P1\n\nbackup\n", "p10": "# P10\n\ncar\n"})
 	x := testIndex(wk, newRecorder(), func() []Task {
-		return []Task{{ID: "t1", Hash: "h1", Text: func() string { return "sleep" }}, {ID: "t2", Hash: "h2", Text: func() string { return "money" }}}
+		return []Task{semTaskOf("t1", "sleep"), semTaskOf("t2", "money")}
 	})
 	x.Sync()
 	folder := filepath.Dir(x.CachePath)
@@ -264,7 +264,7 @@ func TestDropWritesItsFile(t *testing.T) {
 	if err := x.Drop(dropDev, there); err == nil {
 		t.Error("a file that can't be written is no error")
 	}
-	if _, ok := x.tasks["t2"]; ok || x.vecs["h2"] != nil || x.vecs["h1"] == nil || len(x.taskOrder) != 1 {
+	if _, ok := x.tasks["t2"]; ok || x.vecs[SHA1Hex("money")] != nil || x.vecs[SHA1Hex("sleep")] == nil || len(x.taskOrder) != 1 {
 		t.Errorf("the tasks: %v", x.taskOrder)
 	}
 	if err := os.WriteFile(x.CachePath, []byte(`{"pages":{"p1`), 0o600); err != nil {
@@ -280,7 +280,7 @@ func TestDropWritesItsFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	again := testIndex(wk, newRecorder(), nil)
-	if again.pages["p1"] != nil || again.pages["p10"] == nil || again.vecs["h1"] == nil || again.vecs["h2"] != nil {
+	if again.pages["p1"] != nil || again.pages["p10"] == nil || again.vecs[SHA1Hex("sleep")] == nil || again.vecs[SHA1Hex("money")] != nil {
 		t.Error("the damaged file isn't the index's")
 	}
 }

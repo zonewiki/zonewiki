@@ -453,7 +453,8 @@ type Source struct {
 
 // Task: a task for the semantic index: its id among all it is given (the
 // search's: owner and id), the hash of its text (what its vector is known
-// by), and its text, read when it has no vector yet.
+// by: SHA1Hex), and its text, read when it has no vector yet, "" where it
+// can't be.
 type Task struct {
 	ID, Hash string
 	Text     func() string
@@ -778,7 +779,9 @@ func (x *Index) readChangedPages(ctx context.Context, current map[string]File, o
 // wantTasks: the tasks as the task store has them now, the hash of each
 // one's text by id and the ids in its order, wanting the texts that have
 // no vector. A task is known by the hash of its text (its doc has it): a
-// changed task has a new hash and only that one is read and embedded. Where
+// changed task has a new hash and only that one is read and embedded. One
+// whose text read isn't its hash's is left out, for the next sync: a vector
+// kept under that hash would stay the wrong text's. Where
 // not all could be read, the index's others follow, as it has them. Called with syncMu held.
 func (x *Index) wantTasks(todo *embedTodo) (map[string]string, []string) {
 	tasks := map[string]string{}
@@ -791,17 +794,20 @@ func (x *Index) wantTasks(todo *embedTodo) (map[string]string, []string) {
 			if t.Hash == emptyTextHash {
 				continue
 			}
+			// Its text only when it has no vector yet: a task that didn't
+			// change is not read for this.
+			_, had := todo.have[t.Hash]
+			if _, wanted := todo.texts[t.Hash]; !had && !wanted {
+				text := t.Text()
+				if SHA1Hex(text) != t.Hash {
+					continue // couldn't be read, or changed since
+				}
+				todo.want(t.Hash, text)
+			}
 			if _, ok := tasks[t.ID]; !ok {
 				taskOrder = append(taskOrder, t.ID)
 			}
 			tasks[t.ID] = t.Hash
-			// Its text only when it has no vector yet: a task that didn't
-			// change is not read for this.
-			if _, ok := todo.have[t.Hash]; !ok {
-				if _, ok := todo.texts[t.Hash]; !ok {
-					todo.want(t.Hash, t.Text())
-				}
-			}
 		}
 		for _, id := range slices.Sorted(maps.Keys(x.tasks)) {
 			if !all && !listed[id] {

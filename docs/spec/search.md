@@ -552,6 +552,7 @@ the anchor stays the section's own heading's.
 
 **Tasks** are embedded too, one vector each, from their search text (title, description, comments, `#tags` and list; `semanticTasks`, the index's tasks function, started in `main` once the task files are set up),
 keyed by a hash of it in the same cache (`"tasks"`: owner and id → hash, so neither of two owners' tasks of one id is ranked by the other's text: `semTaskKey`), so only new or edited tasks are embedded.
+A task whose text, read for its vector, isn't the hash's (its file couldn't be read, or changed meanwhile) has none until the next sync (`wantTasks`).
 
 ### The vector cache
 

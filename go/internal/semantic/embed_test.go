@@ -486,6 +486,23 @@ func TestSemanticTasks(t *testing.T) {
 	if !x.Sync() || !reflect.DeepEqual(r.calls, []string{"Buy oat milk"}) || len(x.tasks) != 2 {
 		t.Errorf("embedded %q, tasks %v", r.calls, x.tasks)
 	}
+	// One whose text can't be read is left for the next sync, nothing kept under its hash.
+	late, read := semTaskOf("t4", "Repair the car"), false
+	tasks = append(tasks, Task{late.ID, late.Hash, func() string {
+		if !read {
+			return ""
+		}
+		return late.Text()
+	}})
+	if x.Sync() || x.vecs[late.Hash] != nil || len(x.taskOrder) != 2 {
+		t.Errorf("unread: tasks %v", x.tasks)
+	}
+	read = true
+	if got := ids(x.SearchTasks("golf", nil, 30)); !x.Sync() || len(got) != 1 || len(x.SearchTasks("golf", nil, 30)) != 2 {
+		t.Errorf("read again: tasks %v, before it golf found %v", x.tasks, got)
+	}
+	tasks = tasks[:2]
+	x.Sync()
 	r2 := newRecorder()
 	fresh := testIndex(wk, r2, func() []Task { return tasks })
 	if fresh.Sync() || r2.calls != nil || ids(fresh.SearchTasks("car repair", nil, 30))[0] != "t1" {
@@ -728,7 +745,7 @@ func TestSemanticSyncKeepsTheIndexWhereThePagesCantBeListed(t *testing.T) {
 // was whole goes.
 func TestASyncKeepsWhatCantBeToldGone(t *testing.T) {
 	wk := newTestWiki(t, semanticPages)
-	tasks := []Task{{ID: "a", Hash: "ha", Text: func() string { return "alpha" }}, {ID: "b", Hash: "hb", Text: func() string { return "beta" }}}
+	tasks := []Task{semTaskOf("a", "alpha"), semTaskOf("b", "beta")}
 	src := wk.source(nil)
 	files := src.Files
 	away, told := "", true
@@ -750,11 +767,11 @@ func TestASyncKeepsWhatCantBeToldGone(t *testing.T) {
 	pages, calls := len(x.pages), len(r.calls)
 	away = slices.Sorted(maps.Keys(x.pages))[0]
 	told = false
-	if x.Sync() || len(x.pages) != pages || x.tasks["a"] != "ha" {
+	if x.Sync() || len(x.pages) != pages || x.tasks["a"] != SHA1Hex("alpha") {
 		t.Errorf("unread: %d pages of %d, tasks %v", len(x.pages), pages, x.tasks)
 	}
-	tasks[1].Hash = "hb2" // a task that changed meanwhile is taken, the other stays beside it
-	if !x.Sync() || x.tasks["a"] != "ha" || x.tasks["b"] != "hb2" || !slices.Equal(x.taskOrder, []string{"b", "a"}) || len(r.calls) != calls+1 {
+	tasks[1] = semTaskOf("b", "gamma") // a task that changed meanwhile is taken, the other stays beside it
+	if !x.Sync() || x.tasks["a"] != SHA1Hex("alpha") || x.tasks["b"] != SHA1Hex("gamma") || !slices.Equal(x.taskOrder, []string{"b", "a"}) || len(r.calls) != calls+1 {
 		t.Errorf("a change beside it: tasks %v in the order %v, %d calls", x.tasks, x.taskOrder, len(r.calls)-calls)
 	}
 	was := away
