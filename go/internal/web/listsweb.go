@@ -151,7 +151,8 @@ func (sv *Server) listPlaceDialogs(rq *shared.Req, q url.Values, v *tasksPageVie
 }
 
 // listOwnChoices: whether the user follows the list (in a team, of a list
-// not private), and whether its unassigned tasks are in their My tasks.
+// not private), whether its unassigned tasks are in their My tasks, and
+// whether they pinned it.
 func (sv *Server) listOwnChoices(rq *shared.Req, v *tasksPageView, list *wiki.ListInfo) {
 	if !list.Private() && sv.team(sv.wk.Store.Settings(), rq.Who().Name) {
 		v.Follow = -1
@@ -161,6 +162,10 @@ func (sv *Server) listOwnChoices(rq *shared.Req, v *tasksPageView, list *wiki.Li
 	}
 	if sv.wk.Tasks.HasMine(rq.Who()) && sv.wk.Tasks.OffersMineUnassigned(*list) {
 		v.MineUnassigned = map[bool]int{true: 1, false: -1}[list.MineUnassigned]
+	}
+	if sv.mayPinLists(rq) {
+		pinned := slices.ContainsFunc(sv.wk.Tasks.PinnedListsFor(rq), func(l wiki.ListInfo) bool { return l.Ref == list.Ref })
+		v.Pin = map[bool]int{true: 1, false: -1}[pinned]
 	}
 }
 

@@ -35,6 +35,10 @@ export function parseParams(raw) {
 }
 
 const SAVED = 'The settings are saved: reload the page to see them.';
+// How the server's words for a write that is saved, but not in the history,
+// begin (savedNotCommitted in go/internal/web/tasksapi.go).
+const UNCOMMITTED = 'Saved, but not committed';
+const CANT_TELL = "Can't tell whether that was saved";   // as js/navedit.js says it
 
 // What the Open tab shows, as group= names it (tasksGroups in go/internal/wiki/tasksyntax.go).
 const GROUPS = ['none', 'day', 'person', 'list'];
@@ -230,16 +234,19 @@ export async function saveParts(post, list, page) {
 }
 
 // The writes of one Save on a list's own page, each { what, send, kept }: all
-// are sent, one refused or not. kept() follows one that went through, so a
-// second Save doesn't send it again. '' when all did, else which didn't, why.
+// are sent, one refused or not. kept() follows one that was saved, committed
+// or not, so a second Save doesn't send it again. '' when there is nothing to
+// say, else what the server says of which.
 export async function saveEach(writes) {
-  const refused = [];
+  const said = [];
+  let refused = 0;
   for (const { what, send, kept } of writes) {
     const why = await send();
-    if (why) refused.push(writes.length > 1 ? `Not saved: ${what}. ${why}` : why);
-    else kept();
+    if (!why || why.startsWith(UNCOMMITTED)) kept(); else refused++;
+    if (why) said.push(writes.length > 1 ? `${what}: ${why.replace(/[^.!?]$/, '$&.')}` : why);
   }
-  return [...refused, ...(refused.length && refused.length < writes.length ? ['The rest is saved.'] : [])].join(' ');
+  if (refused && refused < writes.length) said.push('The rest is saved.');
+  return said.join(' ');
 }
 
 export function initTaskSettings(app) {
@@ -304,14 +311,18 @@ export function initTaskSettings(app) {
   const errorEl = document.getElementById('task-settings-error' + sfx);
   const whereEl = document.getElementById('task-settings-where' + sfx);
   const { read, fill } = sets ? settingsForm(form, offered) : {};
+  // What the dialog started from as it was opened: fields, the params they came
+  // from, and the user's own choices (box → ticked). Each opening has its own,
+  // so an answer to a Save of the one before changes nothing in this one.
+  /** @type {{fields: any, params: any, own: Map<any, boolean>}|null} */
   let was = null;
   let stale = false;   // part of a Save went through: the page shows it once loaded again
 
   const listChanged = () => {
     const now = sets ? read() : {};
-    return Object.keys(now).some(k => now[k] !== was[k]);
+    return Object.keys(now).some(k => now[k] !== was.fields[k]);
   };
-  const changedChoices = () => choices.filter(box => box.checked !== box.defaultChecked);
+  const changedChoices = () => choices.filter(box => box.checked !== was.own.get(box));
   function syncLeaving() {
     const unsaved = listChanged() || changedChoices().length > 0;
     for (const btn of leaving) {
@@ -321,8 +332,7 @@ export function initTaskSettings(app) {
   }
 
   function open() {
-    was = {};
-    if (sets) openFields();
+    was = { fields: sets ? openFields() : {}, params: { ...params }, own: new Map(choices.map(box => [box, box.defaultChecked])) };
     for (const box of choices) box.checked = box.defaultChecked;
     syncLeaving();
     errorEl.hidden = true;
@@ -330,7 +340,7 @@ export function initTaskSettings(app) {
   }
   function openFields() {
     // The Inbox's fields are My tasks' (MineSettingKeys: no new task's tags).
-    was = fill(params, { all, mine: mine || inbox, list: !!list, embed, ownList: !!list && app.privateLists.has(list), home: appEl.dataset.settingsHome === '1' });
+    const fields = fill(params, { all, mine: mine || inbox, list: !!list, embed, ownList: !!list && app.privateLists.has(list), home: appEl.dataset.settingsHome === '1' });
     const who = app.privateLists.has(list) ? 'which only you see' : 'for everyone';
     whereEl.textContent = mine ? 'For My tasks: yours alone.'
       : inbox ? 'For your Inbox: yours alone.'
@@ -338,6 +348,7 @@ export function initTaskSettings(app) {
       : list && embed ? `The list’s settings hold wherever it shows, ${who}; the tab, the grouping and the filter are this page’s.`
       : list ? `For this list, ${who}.`
       : 'Written in this [[tasks: …]] on this page.';
+    return fields;
   }
 
   // One write: the settings of a place ({list, set}, {page, index, was, set},
@@ -354,33 +365,38 @@ export function initTaskSettings(app) {
   function listPageWrites() {
     const asked = was, writes = [];
     if (listChanged()) {
-      const now = read(), set = changedParams(asked, now, params);
-      if (Object.keys(set).length) writes.push({ what: 'the list’s settings', send: () => post({ list, set }), kept() {
-        for (const [k, v] of Object.entries(set)) if (v) params[k] = v; else delete params[k];
-        Object.assign(asked, now);
+      const now = read(), set = changedParams(asked.fields, now, asked.params);
+      if (Object.keys(set).length) writes.push({ what: 'The list’s settings', send: () => post({ list, set }), kept() {
+        for (const p of [params, asked.params]) for (const [k, v] of Object.entries(set)) if (v) p[k] = v; else delete p[k];
+        asked.fields = now;
       } });
     }
     for (const box of changedChoices()) {
       const on = box.checked;
       writes.push({ what: `“${box.closest('label').querySelector('.task-settings-label').textContent}”`,
-        send: () => postChoice(box, on), kept() { box.defaultChecked = on; } });
+        send: () => postChoice(box, on), kept() { box.defaultChecked = on; asked.own.set(box, on); } });
     }
     return writes;
   }
-  // One of them, by the route its box names, which answers with the list's page.
+  // One of them, by the route its box names, which answers with the list's
+  // page: any other answer (a proxy's page) doesn't say that it was saved.
   async function postChoice(box, on) {
-    const failed = 'It couldn’t be saved.';
-    const res = await sendWrite(box.dataset.own, { body: new URLSearchParams({ list: appEl.dataset.initList, [box.name]: on ? '1' : '0' }) }).catch(() => null);
-    if (res?.ok || res?.redirected) {
+    const of = appEl.dataset.initList;
+    const res = await sendWrite(box.dataset.own, { body: new URLSearchParams({ list: of, [box.name]: on ? '1' : '0' }) }).catch(() => null);
+    if (!res) return `${CANT_TELL}: no answer from Zonewiki`;
+    const at = new URL(res.url || location.href);
+    if (res.redirected && at.origin === location.origin && at.pathname === '/tasks' && at.searchParams.get('list') === of) {
       res.text().catch(() => {});   // left unread, the page would hold its connection
       return '';
     }
-    return !res || res.status === 404 ? failed : whyNot(res, failed);
+    return whyNot(res, res.status >= 400 && res.status < 500 ? 'It couldn’t be saved.' : CANT_TELL);
   }
   async function saveListPage() {
     const asked = was, writes = listPageWrites();
     if (!writes.length) { dialog.close(); return; }
-    const message = await saveEach(writes.map(w => ({ ...w, kept() { w.kept(); stale = true; } })));
+    let part = false;
+    const message = await saveEach(writes.map(w => ({ ...w, kept() { w.kept(); part = true; } })));
+    stale ||= part;   // not before all are sent: loading the page again would drop the rest
     if (!message) {
       stale = false;
       moveOn(was === asked ? dialog : null, SAVED, () => app.openAnew());
@@ -394,7 +410,7 @@ export function initTaskSettings(app) {
 
   async function save() {
     const now = read();
-    const set = changedParams(was, now, params), asked = was;
+    const set = changedParams(was.fields, now, params), asked = was;
     if (!Object.keys(set).length) { dialog.close(); return; }
     let message = '';
     try {

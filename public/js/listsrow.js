@@ -69,6 +69,9 @@ function putLists(drawn) {
   if (group && left) group.scrollLeft = left;
   initRow();
   editDrawn();
+  // The box of the shown list's settings (js/tasksettings.js) follows.
+  const box = /** @type {HTMLInputElement|null} */ (document.getElementById('list-pinned')), here = document.querySelector('.lists-rail [aria-current]');
+  if (box && here) box.defaultChecked = here.classList.contains('lists-rail-place');
 }
 
 const refOf = key => key.slice('list:'.length);

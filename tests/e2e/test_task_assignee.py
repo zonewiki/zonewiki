@@ -1999,7 +1999,7 @@ def test_a_save_of_a_lists_settings_refused_in_part(alice, wiki):
     dialog.get_by_label("Follow this list").check()
     dialog.get_by_label("Show its unassigned tasks in My tasks").check()
     dialog.get_by_role("button", name="Save").click()
-    expect(dialog.locator(".task-settings-error")).to_have_text("Not saved: “Follow this list”. The wiki is full. The rest is saved.")
+    expect(dialog.locator(".task-settings-error")).to_have_text("“Follow this list”: The wiki is full. The rest is saved.")
     assert sent == ["settings", "follow-list", "mine-unassigned"]
     expect(dialog.locator("#list-rename-btn")).to_be_disabled()
     with alice.expect_navigation():
@@ -2014,6 +2014,45 @@ def test_a_save_of_a_lists_settings_refused_in_part(alice, wiki):
     with alice.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
     assert sent[4:] == ["follow-list"]
+    # Left with Cancel, the page loads again, to show the part that was saved.
+    dialog = open_list_settings(alice)
+    alice.route("**/tasks/follow-list", lambda r: r.fulfill(status=507, content_type="text/plain", body="The wiki is full."), times=1)
+    dialog.get_by_label("Follow this list").check()
+    dialog.get_by_label("Show its unassigned tasks in My tasks").uncheck()
+    dialog.get_by_role("button", name="Save").click()
+    expect(dialog.locator(".task-settings-error")).to_contain_text("The rest is saved.")
+    with alice.expect_navigation():
+        dialog.get_by_role("button", name="Cancel").click()
+    expect(open_list_settings(alice).get_by_label("Show its unassigned tasks in My tasks")).not_to_be_checked()
+
+
+def test_a_choice_about_a_list_is_saved_by_its_routes_answer_alone(alice, wiki):
+    """Another page's 200 isn't its answer: the dialog stays, and says that it
+    can't tell. One saved and not committed is said so and counts as saved:
+    the next Save sends nothing and loads the page."""
+    alice.goto("/tasks?list=team")
+    dialog = open_list_settings(alice)
+    box, save, error = dialog.get_by_label("Show its unassigned tasks in My tasks"), dialog.get_by_role("button", name="Save"), dialog.locator(".task-settings-error")
+    box.check()
+    for answer, said in ((lambda r: r.fulfill(status=200, content_type="text/html", body="<h1>Sign in</h1>"), "Can't tell whether that was saved"),
+                         (lambda r: r.fulfill(status=302, headers={"Location": "/page/main/index"}), "Can't tell whether that was saved"),
+                         (lambda r: r.fulfill(status=400, content_type="text/plain", body="Bad Request"), "It couldn’t be saved.")):
+        alice.route("**/tasks/mine-unassigned", answer, times=1)
+        save.click()
+        expect(error).to_have_text(said)
+        expect(box).to_be_checked()
+        expect(dialog.locator("#list-rename-btn")).to_be_disabled()
+    lock = wiki.branch_lock(layout.own("alice"))
+    save.click()
+    expect(error).to_have_text("Saved, but not committed to the history (Zonewiki's log says why).")
+    expect(dialog.locator("#list-rename-btn")).to_be_enabled()
+    lock.unlink()
+    sent = []
+    alice.on("request", lambda r: sent.append(r.url) if r.method == "POST" else None)
+    with alice.expect_navigation():
+        save.click()
+    assert not sent
+    expect(open_list_settings(alice).get_by_label("Show its unassigned tasks in My tasks")).to_be_checked()
 
 
 @pytest.mark.task_dialog

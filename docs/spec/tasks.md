@@ -443,6 +443,7 @@ One named as one of everyone's filter tabs (in any case) takes its place, for yo
 One named as everyone's Open entry is left out, though it is saved: no save checks it (on All tasks that would read the shared registry).
 
 **Save as tab**, at the end of the filter field while it holds words of yours, asks a name in the **Save as tab** dialog.
+For a tab without a filter there is no disk: add any preset with **Add a tab…** (Adding a tab), then take its filter out and choose its grouping and order with **Edit…** in its menu.
 It is a disk (`.chip-input-save`, named "Save as tab"), and its hover says what it does ("Save this filter as a tab"): the words would take the room the filter is typed in.
 The tab gets the filter field's words (not the page's own, locked ones), the grouping shown (`none` for one list) and the sort shown (none for the manual order), and goes last, into the set it is for (Who a new tab is for).
 The dialog says what it saves ("The filter “#work”, grouped and in the order shown, as a tab of My tasks."; on a list "as a tab of this list, for everyone" or "as a tab of yours on this list", as Just me / Everyone stands).
@@ -734,7 +735,7 @@ Tabs are no field of it, their names and WIP limits neither: they are saved and 
 | Part | What it has | For whom |
 |------|-------------|----------|
 | **The list** | the line that says whose these settings are; **Name**, with **Rename…**; **Who sees it** (the space's name, "Only you" for a private list; not in a wiki without users), with **Change…**, on a private list **Make shared…**; then the fields below | who manages the list |
-| **Only for you** | two boxes, each where it can be chosen: **Follow this list** (Following a list) and **Show its unassigned tasks in My tasks** (Show unassigned in My tasks) | who may write tasks, of a shared list |
+| **Only for you** | three boxes, each where it can be chosen: of a shared list **Follow this list** (Following a list) and **Show its unassigned tasks in My tasks** (Show unassigned in My tasks), of any **Pinned** (Pins) | who may write tasks |
 | the foot | **Delete…**, at the left, apart from Save and Cancel | who manages the list |
 
 **Rename…**, **Change…**, **Make shared…** and **Delete…** open their dialogs over this one; Cancel there comes back to it.
@@ -782,7 +783,7 @@ No view offers a WIP limit or tab names: they are each tab's (The WIP limit, Tab
 The dialog shows what is changed most: Opens on and The Open tab shows.
 The other fields show only when set as the dialog opens (`[data-field]`, `showField` in `settingsForm`);
 for the rest a line of quiet words under the fields offers each the view has, "+ Tags of a new task", "+ Filter by tag", "+ Filter by person", "+ Keep tasks", "+ Leave out of My tasks" (`.task-add-fields`, as in the task dialog): a click shows the field and puts the cursor in it, and ticks a box (Keep tasks, Leave out of My tasks), since asking for it is asking for that.
-A list is pinned and unpinned in the sidebar's edit mode, not here (Pins).
+**Pinned** is on the list's own page alone, under **Only for you** (Pins).
 The line above Save says whose the settings are: the list's, for everyone (or "which only you see" for a private list), or the page's; on a list's own page it stands under the heading **The list**, so the choices only for you aren't read as everyone's.
 
 ### The WIP limit
@@ -832,8 +833,11 @@ What Zonewiki mails you about your tasks is not a setting of My tasks or of any 
 
 ### Saving settings
 
-**On a list's own page Save sends each part that was changed to where it is kept** (`saveEach` in `js/tasksettings.js`): the list's settings as below, **Follow this list** to `POST /tasks/follow-list`, the unassigned to `POST /tasks/mine-unassigned`.
+**On a list's own page Save sends each part that was changed to where it is kept** (`saveEach` in `js/tasksettings.js`): the list's settings as below, **Follow this list** to `POST /tasks/follow-list`, the unassigned to `POST /tasks/mine-unassigned`, **Pinned** to `POST /tasks/pin-list`.
 All are sent, one refused or not. With one refused the dialog stays open and says which wasn't saved and why; what was saved counts as kept, so a second Save doesn't send it again, and the page loads again once the dialog closes.
+Each of your own choices counts as saved only by its route's own answer, the redirect to the list: at anything else (a proxy's page, no answer) the dialog says "Can't tell whether that was saved" and stays open.
+One saved but not committed is said so ("Saved, but not committed to the history …") and counts as saved: the next Save, or Cancel, loads the page again.
+An answer that comes once the dialog was closed and opened again changes nothing in the open one, which sends only what was changed in it.
 
 The dialog sends only what was changed (`changedParams`) to `POST /api/tasks/settings` (`tasksSettingsRoute`), and the tabs send a set of tabs (`js/taskeditabs.js`), each to its place:
 
@@ -2367,7 +2371,7 @@ A private list is its user's.
 | Change its settings | its owners and its space's owners (a private list: its user) | List settings… | `POST /api/tasks/settings` (`{list, set}`) | — |
 | Move it to everyone or a group | who manages a shared list and writes in that group's space | List settings…, Change… beside Who sees it | `POST /tasks/list-for` | `rename_task_list` with a `new_name` that names the space (`recipes/todo`) |
 | Make it shared | a private list's user | List settings…, Make shared… (everyone, or a group of theirs) | `POST /tasks/share-list` | `rename_task_list` with a `new_name` that names the space (`recipes/todo`) |
-| Pin or unpin it, for yourself | whoever sees it and may write tasks | the sidebar's edit mode (Pins) | `POST /tasks/pin-list` (`pin`: `1`, `first`, `0`) | — (`create_task_list` pins the list it makes) |
+| Pin or unpin it, for yourself | whoever sees it and may write tasks | List settings…, Pinned, or the sidebar's edit mode (Pins) | `POST /tasks/pin-list` (`pin`: `1`, `first`, `0`) | — (`create_task_list` pins the list it makes) |
 | Show its unassigned tasks in your My tasks (a shared or group's list) | whoever sees it and has My tasks | List settings…, Show its unassigned tasks in My tasks | `POST /tasks/mine-unassigned` (`show`: `1`, `0`) | — |
 | Follow it, for yourself (a shared or group's list) | whoever sees it and may write tasks | List settings…, Follow this list | `POST /tasks/follow-list` (`follow`: `1`, `0`) | `watch_page` with `#name` |
 | Reorder the pins | whoever may write tasks | dragging the pills, or the rows of the sidebar's edit mode | `POST /tasks/pin-order` | — |
@@ -2670,13 +2674,14 @@ A sidebar longer than the window scrolls, the current line brought into view, th
 
 **A pin is a shortcut**: the list is a pill of your list switcher and a line of your sidebar, and nothing else (`PinnedLists`, `PinListOp`; `POST /tasks/pin-list` with `list` and `pin`: `1`, `first` or `0`, anything else refused).
 It doesn't say what is in My tasks (that is whose a task is), nor where a new task goes (the Inbox, or the list in view).
-You pin and unpin in the sidebar's edit mode (below): a tick puts the list last (the first with the lists that have a line), an unticked one goes; the pills can be dragged (Dragging the pills); `pin=first` puts it first ("Pin list #shop first"), which no menu sends.
+You pin and unpin in the sidebar's edit mode (below) or with **Pinned** in the list's **List settings…** (Settings), also on a phone, which has no sidebar: a tick puts the list last (the first with the lists that have a line), an unticked one goes;
+**Pinned** is ticked only for a list you pinned, so until you have chosen it isn't, though the list may have a line; the pills can be dragged (Dragging the pills); `pin=first` puts it first ("Pin list #shop first"), which no menu sends.
 **Edit, from the ⋯ at the right of the heading Lists, has every list you see, to pin and to put in order**, on every page (More, and choosing the lines, in `docs/spec/navigation.md`), for who may pin (not a viewer, nor in sharing mode); the last line, "⋯ 5 more", opens those without a line.
 The lists are called as on their lines ("Recipes / todo"), with their lock or people, the main space's first, then the others by space and name (`listPlaces`, which More takes the unpinned ones from), in edit mode after the pinned ones.
-A tick sends the ⋯ menu's `POST /tasks/pin-list`, a new order `POST /tasks/pin-order`, with `drawn=1`, the path it is on (`at`) and the view of the tasks shown there (`place`), so a new pin goes last; the answer (`pinnedLists`, `lists_drawn`) is the lines, the menu and edit mode's rows, and on `/tasks` the row of pills and the ⋯ menu's Pin, which `js/listsrow.js` puts in the old ones' places.
+A tick sends `POST /tasks/pin-list`, a new order `POST /tasks/pin-order`, with `drawn=1`, the path it is on (`at`) and the view of the tasks shown there (`place`), so a new pin goes last; the answer (`pinnedLists`, `lists_drawn`) is the lines, the menu and edit mode's rows, and on `/tasks` the row of pills, which `js/listsrow.js` puts in the old ones' places; **Pinned** in the shown list's settings follows.
 It doesn't make a list the view last shown.
 While some of the lists can't be read the section says so ("Some lists can't be read now"), and the lines are drawn without them.
-A change is kept then once you have chosen; a first one is refused, in the ⋯ menu too, as which lists have a line can't be told (`pinsBegun` in `go/internal/tasks/listviews.go`).
+A change is kept then once you have chosen; a first one is refused, in List settings too, as which lists have a line can't be told (`pinsBegun` in `go/internal/tasks/listviews.go`).
 A list made on the page (`zone:list-made`) comes into the lines the same way: it is pinned already, so asking for its pin once more changes nothing.
 
 **A list you make in the browser starts pinned**, last: with New list…, the List field, the move dialog.

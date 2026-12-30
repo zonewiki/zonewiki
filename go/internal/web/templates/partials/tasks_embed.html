@@ -397,7 +397,7 @@
     {{- end}}
 {{- end}}
 
-{{- /* The user's own choices about a shared list: each box is kept by the
+{{- /* The user's own choices about the list: each box is kept by the
     route it names (data-own, its name the field; js/tasksettings.js). */}}
 {{define "list_settings_own"}}
     {{- if .Follow}}
@@ -405,6 +405,9 @@
     {{- end}}
     {{- if .MineUnassigned}}
     <label class="task-settings-check"><input type="checkbox" id="list-unassigned" name="show" data-own="/tasks/mine-unassigned"{{if gt .MineUnassigned 0}} checked{{end}}><span class="task-settings-label">Show its unassigned tasks in My tasks</span></label>
+    {{- end}}
+    {{- if .Pin}}
+    <label class="task-settings-check"><input type="checkbox" id="list-pinned" name="pin" data-own="/tasks/pin-list"{{if gt .Pin 0}} checked{{end}}><span><span class="task-settings-label">Pinned</span><span class="field-hint">It has a line in the sidebar, on a phone a pill above the list.</span></span></label>
     {{- end}}
 {{- end}}
 

@@ -43,7 +43,7 @@ list-delete-cancel list-delete-close list-delete-dialog
 list-delete-submit list-delete-to list-for-btn
 list-for-cancel list-for-dialog list-for-input list-for-submit
 list-new-btn list-new-cancel list-new-dialog list-new-for list-new-input
-list-follow list-new-submit list-rename-btn list-rename-cancel
+list-follow list-new-submit list-pinned list-rename-btn list-rename-cancel
 list-rename-dialog list-rename-input list-rename-submit list-share-btn
 list-share-cancel list-share-dialog list-share-for list-share-submit
 link-card list-settings-list list-settings-own list-settings-who list-unassigned merge-note mermaid mobile-preview-btn modal

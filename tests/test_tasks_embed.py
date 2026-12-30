@@ -515,9 +515,9 @@ class TestListSwitcher:
             assert 'data-home="1"' in html, url      # the phone's Task tab clicks its New task
         line = html.split('class="tasks-list-home tasks-inbox-line">', 1)[1].split("</p>", 1)[0]
         assert line == "New tasks land here, and only you see them. Move one to a list to file it; in a shared list who is in its space sees it."
-        # It is no list: no Rename…, pin, Delete… in the menu, no Backlinks.
+        # It is no list: no Rename…, Delete… nor pin in its settings, no Backlinks.
         menu = html.split('id="page-menu"', 1)[1].split("</div>", 1)[0]
-        assert "list-new-btn" in menu and "list-rename-btn" not in menu and "list-delete-btn" not in menu and "list-pin-btn" not in menu
+        assert "list-new-btn" in menu and not [b for b in ("list-rename-btn", "list-delete-btn", "list-pinned") if f'id="{b}"' in html]
         assert 'id="backlinks"' not in html
         for op, data in (("rename-list", {"list": "inbox", "new_name": "x"}), ("delete-list", {"list": "inbox", "to": "task"}),
                          ("pin-list", {"list": "inbox", "pin": "1"}), ("share-list", {"list": "inbox"})):

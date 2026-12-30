@@ -181,9 +181,9 @@ func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *ta
 
 // OwnSettings: whether List settings… has something of the list that is the
 // user's own to set (Only for you): following it, its unassigned tasks in My
-// tasks. Whoever changes tasks somewhere, as those routes ask.
+// tasks, its pin. Whoever changes tasks somewhere, as those routes ask.
 func (v *tasksPageView) OwnSettings() bool {
-	return v.List != nil && v.Write && (v.Follow != 0 || v.MineUnassigned != 0)
+	return v.List != nil && v.Write && (v.Follow != 0 || v.MineUnassigned != 0 || v.Pin != 0)
 }
 
 // ownHalfMoves: the rows of the moves between spaces a crash cut off that the
@@ -239,6 +239,7 @@ type tasksPageView struct {
 	Unpinned                        string // the list was made without its pin, said (unpinned=1: listUnpinned)
 	Follow                          int    // in a team, a shared or group's list: 1 the user follows it, -1 not; 0 no Follow in its settings
 	MineUnassigned                  int    // a shared list, to who has My tasks: 1 its unassigned tasks are in it, -1 not; 0 not offered in its settings
+	Pin                             int    // to who may pin: 1 the user pinned List, -1 not; 0 not offered in its settings
 	MoveTo                          []wiki.ListInfo
 	OpenInList                      int // the list's open tasks (Delete…'s "Close its open tasks")
 	RenameName, RenameError         string

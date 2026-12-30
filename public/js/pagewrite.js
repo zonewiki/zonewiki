@@ -44,9 +44,10 @@ export async function sendWrite(path, { method = 'POST', headers = {}, ...opts }
 }
 
 // Why a write was refused, in the server's words ({"error": …}, or a short
-// plain text), else fallback: a page of HTML says nothing here, nor does an
-// error of the server's in plain text ("Internal Server Error"), but that the
-// wiki is full (507).
+// plain text), else fallback: a page of HTML says nothing here, nor does a
+// refusal without words ("Bad Request"), nor an error of the server's in plain
+// text ("Internal Server Error"), but that the wiki is full (507) or what
+// was saved (landingSaid in go/internal/web/tasksapi.go).
 /** @param {Response} res @param {string} fallback */
 export async function whyNot(res, fallback) {
   const said = (await res.text().catch(() => '')).trim();
@@ -54,6 +55,7 @@ export async function whyNot(res, fallback) {
     const { error } = JSON.parse(said);
     if (error && typeof error === 'string') return error;
   } catch (_) { /* not JSON */ }
-  const plain = (res.headers.get('Content-Type') || '').startsWith('text/plain') && (res.status < 500 || res.status === 507);
+  const plain = (res.headers.get('Content-Type') || '').startsWith('text/plain') && (res.status < 500 || res.status === 507 || /^(Saved|Not saved|Nothing was changed)\b/.test(said))
+    && !['Bad Request', '404 page not found'].includes(said);
   return plain && said && said.length < 300 ? said : fallback;
 }

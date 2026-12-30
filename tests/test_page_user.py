@@ -121,6 +121,11 @@ def test_a_write_names_the_pages_user_as_it_is_made(tmp_path):
     (403, "text/plain", "", "Not done"),
     (403, "text/plain", "x" * 300, "Not done"),
     (500, "text/plain", "Internal Server Error", "Not done"),
+    (500, "text/plain; charset=utf-8", "Saved, but not committed\n", "Saved, but not committed"),
+    (503, "text/plain", "Not saved: some lists can't be read now.", "Not saved: some lists can't be read now."),
+    (503, "text/plain", "upstream connect error", "Not done"),
+    (400, "text/plain", "Bad Request", "Not done"),
+    (404, "text/plain", "404 page not found", "Not done"),
 ])
 def test_why_a_write_was_refused_in_the_servers_words(tmp_path, status, kind, body, said):
     assert page_user_run(tmp_path, f"""

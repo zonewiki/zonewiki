@@ -1,5 +1,5 @@
 """The task lists in the sidebar (docs/spec/tasks.md, The lists in the
-sidebar): their lines under Tasks on every page, the row of pills hidden there;
+sidebar): their lines under Lists on every page, the row of pills hidden there;
 their counts, edit mode, the menu of those without a line and
 the lists new to this browser; and elsewhere the row as one line that
 scrolls and fades. What the row does otherwise is in test_tasks.py."""
@@ -11,7 +11,7 @@ from datetime import date
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, TABLET, box_of, drag_line, edit_lines, line_tick, lines_ticked, list_page, make_list, settle, still
+from conftest import PHONE, TABLET, box_of, drag_line, edit_lines, line_tick, lines_ticked, list_page, make_list, open_list_settings, settle, still
 from editor_driver import page_editor
 from tests.conftest import own_tasks_file
 
@@ -295,6 +295,39 @@ ROW, LINES = ".tasks-places a.tasks-place-pinned", '.lists-rail .lists-rail-plac
 
 def _pins(page, copy):
     return page.locator(copy).evaluate_all("all => all.map(a => a.dataset.place.slice('list:'.length))")
+
+
+@pytest.mark.parametrize("size, copy", [(BIG, LINES), (PHONE, ROW)], ids=["desktop", "phone"])
+def test_a_list_is_pinned_in_its_settings(new_page, wiki, size, copy):
+    """Pinned, in List settings: a phone has no sidebar to pin in. The first pin
+    keeps the lines there are, the private list's too; the lines and the pills
+    are right after the save, and the box after a tick in edit mode."""
+    page = new_page(viewport=size)
+    for name, private in (("shed", False), ("shop", False), ("shop", True)):
+        make_list(page, name, private=private)
+
+    def save(ref, on):
+        page.goto(f"/tasks?list={ref}")
+        dialog = open_list_settings(page)
+        box = dialog.get_by_label("Pinned")
+        expect(box).to_be_checked(checked=not on)
+        box.set_checked(on)
+        with page.expect_request("**/tasks/pin-list"), page.expect_navigation():
+            dialog.get_by_role("button", name="Save").click()
+        expect(open_list_settings(page).get_by_label("Pinned")).to_be_checked(checked=on)
+        page.keyboard.press("Escape")
+
+    save("private/shop", True)
+    assert _pins(page, copy) == ["shed", "shop", "private/shop"]
+    save("shop", False)
+    assert _pins(page, copy) == ["shed", "private/shop"]
+    if size == BIG:
+        box = edit_lines(page, "tasks")
+        with page.expect_response("**/tasks/pin-list"):
+            line_tick(box, "shop").click()
+        settle(page)
+        box.get_by_role("button", name="Done").click()
+        expect(open_list_settings(page).get_by_label("Pinned")).to_be_checked()
 
 
 def _drag_first(page, copy, name):

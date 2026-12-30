@@ -289,7 +289,7 @@ While it is open the task keys do nothing, wherever the focus is (`js/taskkeys.j
 **Before the first change the lines you have are ticked, and the first change pins them with it**, so no line goes that you didn't untick.
 The page sends the ticked ones along (`shown`), and the server takes them only while you never chose (`PinsBegun` in `go/internal/shared/pins.go`), in the one write that makes the change: of two tabs the second changes what the first saved.
 With the last one unticked none is pinned, and it stays so: no line is left but the fixed ones.
-A list made in the browser keeps the lines the same way (Pins in `docs/spec/tasks.md`); else lists and spaces are pinned in edit mode alone.
+A list made in the browser keeps the lines the same way (Pins in `docs/spec/tasks.md`); else a space is pinned in edit mode alone, a list there or with **Pinned** in its **List settings…**, a phone's only place for it.
 
 **Each change is saved at once and shows on the page without a reload**: its answer is the lines, the number, the menu and the rows as the server draws them for the view the page is on, so an open editor and the view of the tasks last shown stay as they are.
 What was pinned, made or deleted elsewhere shows with the next answer.

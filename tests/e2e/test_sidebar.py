@@ -57,7 +57,7 @@ def test_the_page_fits_beside_the_sidebar_at_every_width(page, wiki, url):
             assert page.locator(".task-panel").is_visible() == bool(details), width
             left -= details and details + 24
         assert abs(box_of(page.locator(".page-col, .sheet").last)["width"] - min(768, left)) < 1, width
-        if url.startswith("/tasks"):       # the lists: under Tasks with the names, or the row of pills
+        if url.startswith("/tasks"):       # the lists: under Lists with the names, or the row of pills
             assert page.locator(".lists-rail").is_visible() == (width >= 1024) != page.locator(".tasks-places").is_visible(), width
             row, sheet = box_of(page.locator(".top-bar")), box_of(page.locator(".sheet"))
             assert abs(row["x"] - sheet["x"]) < 1 and abs(row["width"] - sheet["width"] - (details and details + 24)) < 1, (width, row, sheet)

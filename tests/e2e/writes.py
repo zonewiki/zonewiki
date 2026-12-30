@@ -33,7 +33,8 @@ class Write:
     page says of the write taken late, where it can't show it. alert: a failure
     is said in the browser's own box. to: where the write goes, for a route
     that is an expression. page: the text of a page main/shopping, there
-    before and not committed. bugs: what is
+    before and not committed. then: all that Save in the other dialog sends,
+    each write's path and body. bugs: what is
     known to go wrong, by fault ("refused",
     "no answer", "refused late", "taken late")."""
     name: str
@@ -51,6 +52,7 @@ class Write:
     alert: bool = False
     to: str = ""
     page: str = ""
+    then: tuple = ()
     bugs: dict[str, str] = with_default(default_factory=dict)
 
 
@@ -197,6 +199,11 @@ def list_settings(page, new_tags="#garden"):
     page.locator("#task-settings-new").fill(new_tags)
 
 
+def plan_and_tags(page):
+    list_settings(page)
+    page.locator("#task-settings-group").select_option("none")
+
+
 def follow_in_settings(page):
     more_menu(page)
     page.get_by_role("menuitem", name="List settings…").click()
@@ -313,7 +320,8 @@ def mentioned(page):
 
 
 NO_ANSWER = "Not saved: no answer from Zonewiki"
-LOST = "Can't tell whether that was saved: no answer from Zonewiki"   # a pin or their order
+LOST = "Can't tell whether that was saved: no answer from Zonewiki"   # a pin, their order, a user's own choice about a list
+ANOTHER_TAG = (("/api/tasks/settings", '{"list":"team","set":{"new":"#another"}}'),)
 
 WRITES = [
     Write("a new task", "js/taskdata.js", "/api/tasks", new_task, button("Save"), NO_ANSWER,
@@ -335,13 +343,13 @@ WRITES = [
     Write("a task's delete", "js/taskmenu.js", "/api/tasks/*", closed_task, delete_first, "Could not delete the task"),
     Write("a task's place", "js/taskmenu.js", "/api/tasks/reorder", two_tasks, first_lower,
           "Order not saved: no answer from Zonewiki"),
-    Write("a list's settings", "js/tasksettings.js", "/api/tasks/settings", on_team(list_settings), button("Save"),
+    Write("a list's settings", "js/tasksettings.js", "/api/tasks/settings", on_team(plan_and_tags), button("Save"),
           "The settings couldn’t be saved.", typed="#garden", field=lambda page: page.locator("#task-settings-new"),
           other=lambda page: list_settings(page, "#another"),
-          taken="The settings are saved: reload the page to see them."),
+          taken="The settings are saved: reload the page to see them.", then=ANOTHER_TAG),
     Write("following a list", "js/tasksettings.js", "box.dataset.own", on_team(follow_in_settings), button("Save"),
-          "It couldn’t be saved.", other=lambda page: list_settings(page, "#another"),
-          taken="The settings are saved: reload the page to see them.", to="/tasks/follow-list"),
+          LOST, other=lambda page: list_settings(page, "#another"),
+          taken="The settings are saved: reload the page to see them.", to="/tasks/follow-list", then=ANOTHER_TAG),
     Write("an import", "js/tasksettings.js", "/api/tasks/import", on_team(pick_import), button("Import"),
           "The tasks couldn’t be imported.", typed="garden", field=lambda page: page.locator("#task-import-tag"),
           other=lambda page: pick_import(page, "Bread", "another")),

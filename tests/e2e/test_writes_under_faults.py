@@ -4,6 +4,7 @@ do the write again. Refused, or taken, once its dialog is closed and another
 is open: that one stays as it is."""
 
 import re
+from urllib.parse import urlsplit
 
 import pytest
 from playwright.sync_api import expect
@@ -150,6 +151,13 @@ def test_a_late_answer_leaves_the_next_dialog_alone(alice, wiki, write, fault): 
             expect(alice.get_by_text(write.taken)).to_be_visible(timeout=patience(write, fault))
     settle(alice)
     assert alice.evaluate(HOLDS_JS) == before
+    if write.then:
+        alice.unroute_all()   # no longer held back
+        sends = []
+        alice.on("request", lambda r: sends.append((urlsplit(r.url).path, r.post_data)) if r.method == "POST" else None)
+        with alice.expect_navigation():
+            button("Save")(alice)
+        assert tuple(sends) == write.then
 
 
 @pytest.mark.parametrize("leave", ["Cancel", "Back"])

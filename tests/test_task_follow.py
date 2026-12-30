@@ -276,23 +276,26 @@ def list_settings(client, ref):
     if '<dialog id="task-settings-modal"' not in page:
         return None
     dialog = page.split('<dialog id="task-settings-modal"', 1)[1].split("</dialog>", 1)[0]
-    return re.findall(r"<h3[^>]*>([^<]*)", dialog), re.findall(r'id="(list-(?:rename|for|share|delete)-btn|list-follow|list-unassigned|task-settings-(?:view|where))"', dialog)
+    return re.findall(r"<h3[^>]*>([^<]*)", dialog), re.findall(r'id="(list-(?:rename|for|share|delete)-btn|list-follow|list-unassigned|list-pinned|task-settings-(?:view|where))"', dialog)
 
 
 def test_a_lists_settings_hold_what_each_may_set(alice):
     """Who manages a shared list has its settings and their own choices, a
-    member who doesn't only those, a viewer no settings; a private list has
-    its user's, with nothing of its own beside it."""
-    own = ["list-follow", "list-unassigned"]
+    member who doesn't only those, a viewer no settings; of a private list
+    there is only the pin beside its own."""
+    own = ["list-follow", "list-unassigned", "list-pinned"]
     parts, ids = list_settings(alice, "team")
     assert parts == ["The list", "Only for you"]
     assert ids == ["task-settings-where", "list-rename-btn", "task-settings-view", *own, "list-delete-btn"]
     assert alice.post("/tasks/new-list", data={"name": "errands", "private": "1", "pin": "0"}, headers=HOST).status_code == 302
     assert list_settings(alice, "private/errands") == (
-        ["The list"], ["task-settings-where", "list-rename-btn", "list-share-btn", "task-settings-view", "list-delete-btn"])
+        ["The list", "Only for you"], ["task-settings-where", "list-rename-btn", "list-share-btn", "task-settings-view", "list-pinned", "list-delete-btn"])
     login(alice, "dan")
     assert list_settings(alice, "team") == (["Only for you"], own)
     login(alice, "carol")                                                            # a viewer
+    assert list_settings(alice, "team") is None
+    login(alice, "alice")
+    alice.set_cookie("zone-sharing", "1")
     assert list_settings(alice, "team") is None
 
 
@@ -369,7 +372,7 @@ def test_only_a_shared_list_by_who_may_change_tasks(alice, wiki_dir, smtp):
 
 
 def test_an_assistant_follows_a_list_for_its_user(alice, wiki_dir, smtp):
-    """watch_page with '#name' is Follow list, at the MCP door."""
+    """watch_page with '#name' is Follow this list, at the MCP door."""
     def call(**args):
         resp = alice.post("/mcp", headers={**HOST, "Authorization": "Bearer dan-token"}, json={
             "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "watch_page", "arguments": args}}).get_json()

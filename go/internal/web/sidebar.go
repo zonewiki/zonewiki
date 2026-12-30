@@ -278,7 +278,7 @@ func (sv *Server) linedLists(r *http.Request) []string {
 }
 
 // mayPinLists: the user may pin lists here: who may write their own registry,
-// which holds the pins (as Pin in a list's ⋯ menu), and not while sharing.
+// which holds the pins (as Pinned in a list's settings), and not while sharing.
 func (sv *Server) mayPinLists(rq *shared.Req) bool {
 	who := rq.Who()
 	return !rq.Sharing && sv.wk.Access.MayWriteTasksAt(who, sv.wk.Access.OwnerPlace(sv.wk.Tasks.InboxOwner(who))) == nil

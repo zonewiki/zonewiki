@@ -353,6 +353,7 @@ A task that is new to you (one just given to you, one you just made) is on top t
 
 A pin only makes a list a pill, or a line in the sidebar; drag the pills to reorder them.
 On a wide screen, click the **⋯** at the right of **Lists** in the sidebar and choose **Edit** to tick the lists you want and drag them into order ([The sidebar](navigation.md#the-sidebar)).
+Or open the list, choose **List settings…** in its ⋯ menu and tick **Pinned**: on a phone, which has no sidebar, that is the place.
 Your first pin keeps the lists that have a line in the sidebar: they are pinned with it.
 With the last one unpinned no list has a line.
 Pins are your own: a list you make is pinned for you (one an assistant makes, while you have any pinned), and a list someone else made is under **More**, or behind the last line in the sidebar, until you pin it.
@@ -374,7 +375,7 @@ At its WIP limit a tab warns, and on Plan the days with that many tasks get a wa
 On a wiki page that shows the list, **Opens on**, **The Open tab shows** and the filters belong to that page; the rest is the list's wherever it shows.
 
 **Delete…** is at the foot, for them too.
-**Only for you**, in a shared list, has **Follow this list** and **Show its unassigned tasks in My tasks**.
+**Only for you** has **Pinned**, and in a shared list also **Follow this list** and **Show its unassigned tasks in My tasks**.
 While something is changed, **Rename…**, **Change…** and **Delete…** wait until you save.
 Pages, tasks and pins that name a renamed or moved list follow it.
 A page that people outside the list's space read keeps the old name, which then names no list.
