@@ -835,7 +835,7 @@ What Zonewiki mails you about your tasks is not a setting of My tasks or of any 
 
 **On a list's own page Save sends each part that was changed to where it is kept** (`saveEach` in `js/tasksettings.js`): the list's settings as below, **Follow this list** to `POST /tasks/follow-list`, the unassigned to `POST /tasks/mine-unassigned`, **Pinned** to `POST /tasks/pin-list`.
 All are sent, one refused or not. With one refused the dialog stays open and says which wasn't saved and why; what was saved counts as kept, so a second Save doesn't send it again, and the page loads again once the dialog closes.
-Each of your own choices counts as saved only by its route's own answer, the redirect to the list: at anything else (a proxy's page, no answer) the dialog says "Can't tell whether that was saved" and stays open.
+Each part counts as saved only by its route's own answer (the settings' `{"ok": true}`, a choice's redirect to the list): at anything else (a proxy's page, no answer) the dialog says "Can't tell whether that was saved" and stays open.
 One saved but not committed is said so ("Saved, but not committed to the history …") and counts as saved: the next Save, or Cancel, loads the page again.
 An answer that comes once the dialog was closed and opened again changes nothing in the open one, which sends only what was changed in it.
 

@@ -2027,21 +2027,29 @@ def test_a_save_of_a_lists_settings_refused_in_part(alice, wiki):
 
 
 def test_a_choice_about_a_list_is_saved_by_its_routes_answer_alone(alice, wiki):
-    """Another page's 200 isn't its answer: the dialog stays, and says that it
-    can't tell. One saved and not committed is said so and counts as saved:
+    """Another page's 200 isn't its answer, nor that of the list's settings: the
+    dialog stays, and says that it can't tell. One saved and not committed is said so and counts as saved:
     the next Save sends nothing and loads the page."""
     alice.goto("/tasks?list=team")
     dialog = open_list_settings(alice)
     box, save, error = dialog.get_by_label("Show its unassigned tasks in My tasks"), dialog.get_by_role("button", name="Save"), dialog.locator(".task-settings-error")
-    box.check()
-    for answer, said in ((lambda r: r.fulfill(status=200, content_type="text/html", body="<h1>Sign in</h1>"), "Can't tell whether that was saved"),
-                         (lambda r: r.fulfill(status=302, headers={"Location": "/page/main/index"}), "Can't tell whether that was saved"),
-                         (lambda r: r.fulfill(status=400, content_type="text/plain", body="Bad Request"), "It couldn’t be saved.")):
-        alice.route("**/tasks/mine-unassigned", answer, times=1)
-        save.click()
-        expect(error).to_have_text(said)
-        expect(box).to_be_checked()
-        expect(dialog.locator("#list-rename-btn")).to_be_disabled()
+    group = dialog.locator("[name=group]")
+    answers = ((lambda r: r.fulfill(status=200, content_type="text/html", body="<h1>Sign in</h1>"), "Can't tell whether that was saved"),
+               (lambda r: r.fulfill(status=302, headers={"Location": "/page/main/index"}), "Can't tell whether that was saved"),
+               (lambda r: r.fulfill(status=502, content_type="text/html", body="<h1>Bad gateway</h1>"), "Can't tell whether that was saved"),
+               (lambda r: r.abort(), "Can't tell whether that was saved: no answer from Zonewiki"),
+               (lambda r: r.fulfill(status=400, content_type="text/plain", body="Bad Request"), None))
+    for path, change, back, refused in (
+            ("**/api/tasks/settings", lambda: group.select_option("none"), lambda: group.select_option("day"), "The settings couldn’t be saved."),
+            ("**/tasks/mine-unassigned", box.check, lambda: None, "It couldn’t be saved.")):
+        change()
+        for answer, said in answers:
+            alice.route(path, answer, times=1)
+            save.click()
+            expect(error).to_have_text(said or refused)
+            expect(dialog.locator("#list-rename-btn")).to_be_disabled()
+        back()
+    expect(box).to_be_checked()
     lock = wiki.branch_lock(layout.own("alice"))
     save.click()
     expect(error).to_have_text("Saved, but not committed to the history (Zonewiki's log says why).")

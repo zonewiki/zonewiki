@@ -428,9 +428,13 @@ def test_settings_of_a_list_and_its_page_say_which_were_saved(tmp_path):
         const parts = [], save = (list, page, why) => saveParts(async part => { parts.push(part); return why[part] || ''; }, list, page);
         out = [await save('list', 'page', {}), await save('list', 'page', { list: 'Saved, not committed.' }),
           await save('list', 'page', { page: 'Changed.' }), await save('list', null, { list: 'No.' }),
-          await save(null, 'page', { page: 'No.' }), parts.length];""", TASK_STUBS) == [
+          await save(null, 'page', { page: 'No.' }),
+          await save('list', 'page', { page: "Can't tell whether that was saved" }),
+          await save('list', 'page', { list: "Can't tell whether that was saved" }), parts.length];""", TASK_STUBS) == [
             "", "Saved, not committed. This page’s settings were not saved.",
-            "The list’s settings are saved, this page’s are not: Changed.", "No.", "No.", 7]
+            "The list’s settings are saved, this page’s are not: Changed.", "No.", "No.",
+            "The list’s settings are saved. This page’s: Can't tell whether that was saved",
+            "Can't tell whether that was saved. This page’s settings were not saved.", 10]
 
 
 def test_an_upload_refused_to_no_one_signed_in_says_why(tmp_path):

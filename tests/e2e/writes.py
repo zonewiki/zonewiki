@@ -321,7 +321,7 @@ def mentioned(page):
 
 
 NO_ANSWER = "Not saved: no answer from Zonewiki"
-LOST = "Can't tell whether that was saved: no answer from Zonewiki"   # a pin, their order, a user's own choice about a list
+LOST = "Can't tell whether that was saved: no answer from Zonewiki"   # a pin, their order, a list's settings, a user's own choice about it
 ANOTHER_TAG = (("/api/tasks/settings", '{"list":"team","set":{"new":"#another"}}'),)
 
 WRITES = [
@@ -345,7 +345,7 @@ WRITES = [
     Write("a task's place", "js/taskmenu.js", "/api/tasks/reorder", two_tasks, first_lower,
           "Order not saved: no answer from Zonewiki"),
     Write("a list's settings", "js/tasksettings.js", "/api/tasks/settings", on_team(plan_and_tags), button("Save"),
-          "The settings couldn’t be saved.", typed="#garden", field=lambda page: page.locator("#task-settings-new"),
+          LOST, typed="#garden", field=lambda page: page.locator("#task-settings-new"),
           other=lambda page: list_settings(page, "#another"),
           taken="The settings are saved: reload the page to see them.", then=ANOTHER_TAG),
     Write("following a list", "js/tasksettings.js", "box.dataset.own", on_team(follow_in_settings), button("Save"),

@@ -223,14 +223,21 @@ export function settingsForm(form, tabsOffered = () => [['open', 'Open']]) {
   return { read, fill };
 }
 
+const sentence = said => said.replace(/[^.!?]$/, '$&.');
+
+// Why an answer that isn't the route's own yes says that nothing was saved
+// (refused, where the server gives no reason), or that it can't be told.
+const notSaved = (res, refused) => whyNot(res, res.status >= 400 && res.status < 500 ? refused : CANT_TELL);
+
 // The writes of one Save, a list's own settings (list) and the page's
 // (page), either null: '' when all went through, else why not (post's
 // message), and which of two was not saved.
 export async function saveParts(post, list, page) {
   const why = list ? await post(list) : '';
-  if (why) return page ? `${why} This page’s settings were not saved.` : why;
+  if (why) return page ? `${sentence(why)} This page’s settings were not saved.` : why;
   const pageWhy = page ? await post(page) : '';
-  return pageWhy && list ? `The list’s settings are saved, this page’s are not: ${pageWhy}` : pageWhy;
+  if (!pageWhy || !list) return pageWhy;
+  return pageWhy.startsWith(CANT_TELL) ? `The list’s settings are saved. This page’s: ${pageWhy}` : `The list’s settings are saved, this page’s are not: ${pageWhy}`;
 }
 
 // The writes of one Save on a list's own page, each { what, send, kept }: all
@@ -243,7 +250,7 @@ export async function saveEach(writes) {
   for (const { what, send, kept } of writes) {
     const why = await send();
     if (!why || why.startsWith(UNCOMMITTED)) kept(); else refused++;
-    if (why) said.push(writes.length > 1 ? `${what}: ${why.replace(/[^.!?]$/, '$&.')}` : why);
+    if (why) said.push(writes.length > 1 ? `${what}: ${sentence(why)}` : why);
   }
   if (refused && refused < writes.length) said.push('The rest is saved.');
   return said.join(' ');
@@ -353,11 +360,12 @@ export function initTaskSettings(app) {
 
   // One write: the settings of a place ({list, set}, {page, index, was, set},
   // {all, was, set}, {mine, was, set} or {inbox, was, set}); its error's message, '' when it
-  // went through.
+  // went through: any other answer than the route's own (a proxy's page) doesn't say so.
   async function post(body) {
-    const failed = 'The settings couldn’t be saved.';
     const res = await sendJson('/api/tasks/settings', body).catch(() => null);
-    return !res ? failed : res.ok ? '' : whyNot(res, failed);
+    if (!res) return `${CANT_TELL}: no answer from Zonewiki`;
+    if (res.ok && (await res.clone().json().catch(() => null))?.ok === true) return '';
+    return notSaved(res, 'The settings couldn’t be saved.');
   }
 
   // What a Save on the list's own page sends (saveEach): the list's settings
@@ -389,7 +397,7 @@ export function initTaskSettings(app) {
       res.text().catch(() => {});   // left unread, the page would hold its connection
       return '';
     }
-    return whyNot(res, res.status >= 400 && res.status < 500 ? 'It couldn’t be saved.' : CANT_TELL);
+    return notSaved(res, 'It couldn’t be saved.');
   }
   async function saveListPage() {
     const asked = was, writes = listPageWrites();
