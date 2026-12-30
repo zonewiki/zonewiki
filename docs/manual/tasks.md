@@ -282,18 +282,19 @@ A **list** is a place a task is in: `shop`, `team`, `garden`.
 A tag sorts tasks; a list holds them.
 A task is in one list and can have any number of tags.
 
-The row of pills at the top of the Tasks page has **My tasks**, **Inbox**, your pinned lists, and **More ▾** with every other list and **All tasks**.
-Each pill counts what is due today or overdue there. What is new for you is behind the **bell** in the sidebar ([News about your tasks](#news-about-your-tasks)).
-On a wide screen the lists stand in the sidebar instead, under **Lists**, on every page: your pinned lists, or all of them while you haven't chosen any and they are few.
+On a computer the lists stand in the sidebar, under **Lists**, on every page: **My tasks**, **Inbox**, **All tasks** and your pinned lists, or all of them while you haven't chosen any and they are few.
 The last line under them, such as **⋯ 5 more**, opens the others, with a field to find one.
-Zonewiki remembers the list you picked: the **Tasks** icon or tab leads back to it.
+Where the sidebar is a strip of icons, click its **Tasks** icon: a menu has them all.
+On a phone, the row of pills at the top of the Tasks page has **My tasks**, **Inbox**, your pinned lists, and **More ▾** with every other list and **All tasks**.
+The number beside a list is what is due today or overdue there. What is new for you is behind the **bell** in the sidebar ([News about your tasks](#news-about-your-tasks)).
+Zonewiki remembers the list you picked: the phone's **Tasks** tab, or `g` then `t`, leads back to it.
 
 Where tasks of several lists show, a card names its list; click the name to open it (on a phone, tap the task first).
 A list of a space is named with the space's title, such as **Recipes / todo**, and your own as **Private / todo** (or your title for that space), so two lists of one name never look alike.
 
 ### Making a list
 
-Choose **New list…** in the ⋯ menu beside the Tasks page's heading, give it a name, and it opens, pinned as a pill.
+Choose **New list…** in the ⋯ menu beside the Tasks page's heading, give it a name, and it opens, pinned.
 You can also make one from a task's **List** field or from **Move to list…**.
 A name is one lowercase word; spaces become `-`.
 It has to be new only in its space: the main space, each space and your own lists can each have a `todo`.
@@ -312,7 +313,7 @@ It starts on the space you are looking at; for a private task it starts on **Onl
 | **The main space: its members see it** (or its title) | the main space's members, everyone unless it was narrowed |
 | **dev: its members see it** (one of your spaces, by its title) | the space's members; the list is kept in the space's folder |
 | **Only you** | you alone |
-| **🔒 Journal: only you** (one of your private spaces, by its title) | you alone; the list is kept in the space's folder, and its pill reads **Journal / todo** with the lock |
+| **🔒 Journal: only you** (one of your private spaces, by its title) | you alone; the list is kept in the space's folder, and it reads **Journal / todo** with a lock |
 
 Whoever sees a list sees and changes its tasks.
 A task is as private as its list: moving a private task to a shared list asks first, because it can't be made private again.
@@ -351,7 +352,7 @@ A task that is new to you (one just given to you, one you just made) is on top t
 
 ### Pins and list settings
 
-A pin only makes a list a pill, or a line in the sidebar; drag the pills to reorder them.
+A pin only gives a list a line in the sidebar, or on a phone a pill.
 On a wide screen, click the **⋯** at the right of **Lists** in the sidebar and choose **Edit** to tick the lists you want and drag them into order ([The sidebar](navigation.md#the-sidebar)).
 Or open the list, choose **List settings…** in its ⋯ menu and tick **Pinned**: on a phone, which has no sidebar, that is the place.
 Your first pin keeps the lists that have a line in the sidebar: they are pinned with it.

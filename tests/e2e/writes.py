@@ -278,6 +278,7 @@ def ticked_on_a_page(page):
 
 
 def two_pins(page):
+    page.set_viewport_size({"width": 640, "height": 700})   # the row of pills
     for name in ("shed", "shop"):
         make_list(page, name, pin=True)
     page.goto("/tasks")

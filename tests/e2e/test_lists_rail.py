@@ -1,8 +1,8 @@
 """The task lists in the sidebar (docs/spec/tasks.md, The lists in the
 sidebar): their lines under Lists on every page, the row of pills hidden there;
 their counts, edit mode, the menu of those without a line and
-the lists new to this browser; and elsewhere the row as one line that
-scrolls and fades. What the row does otherwise is in test_tasks.py."""
+the lists new to this browser; on the strip the menu of them all; and on a
+phone the row as one line that scrolls and fades. What the row does otherwise is in test_tasks.py."""
 
 import json
 import re
@@ -78,8 +78,8 @@ def test_the_lists_stand_in_the_sidebar_on_a_big_screen(new_page, wiki):
     page.locator(".lists-rail-all").click()
     page.wait_for_url(re.compile(r"/tasks$"))
     expect(page.locator(".lists-rail-all")).to_have_attribute("aria-current", "page")
-    # Narrower: the row of pills again, no lines.
-    page.set_viewport_size(TABLET)
+    # A phone: the row of pills, no lines.
+    page.set_viewport_size(PHONE)
     expect(rail).to_be_hidden()
     expect(page.locator(".tasks-places")).to_be_visible()
 
@@ -87,7 +87,7 @@ def test_the_lists_stand_in_the_sidebar_on_a_big_screen(new_page, wiki):
 def test_the_lines_show_with_the_sidebars_names(new_page, wiki):
     # Beside the page from 1024px, with no right column at any width (a
     # list's Backlinks at the end and in the breadcrumb's chip); the row of
-    # pills below, collapsed, and beside a page the sidebar is open over.
+    # pills at a phone's width alone, not beside a page the sidebar is open over.
     page = new_page(viewport={"width": 1440, "height": 800})
     page.goto("/tasks")                                  # no list: the one line
     expect(rail_names(page)).to_have_text(["All tasks"])
@@ -95,10 +95,10 @@ def test_the_lines_show_with_the_sidebars_names(new_page, wiki):
     make_list(page, "work")
     page.goto("/tasks?list=shop")
     rail, row = page.locator(".lists-rail"), page.locator(".tasks-places")
-    for width in (1023, 1024, 1259, 1260, 1600):
+    for width in (640, 641, 1023, 1024, 1259, 1260, 1600):
         page.set_viewport_size({"width": width, "height": 800})
         expect(rail).to_be_visible(visible=width >= 1024)
-        expect(row).to_be_visible(visible=width < 1024)
+        expect(row).to_be_visible(visible=width <= 640)
         expect(page.locator(".page-foot #backlinks a")).to_have_text(["Shop"])
         expect(page.locator(".breadcrumb-right")).to_be_visible()
         expect(page.locator(".rail")).to_have_count(0)
@@ -108,11 +108,113 @@ def test_the_lines_show_with_the_sidebars_names(new_page, wiki):
     page.set_viewport_size({"width": 800, "height": 800})
     page.locator(".sidebar-toggle").click()
     expect(rail).to_be_visible()
-    expect(row).to_be_visible()
-    # Elsewhere the strip's Tasks goes back to the view last shown.
+    expect(row).to_be_hidden()
+
+
+def new_here(page, name):
+    """A list made on the page, which draws the lists again."""
+    made = page.request.post("/api/tasks/lists", data={"name": name}).json()
+    page.evaluate("list => document.dispatchEvent(new CustomEvent('zone:list-made', { detail: list }))", made)
+
+
+@pytest.mark.parametrize("width", [900, 1280])
+def test_the_strips_tasks_icon_opens_the_lists(new_page, wiki, width):
+    """From every page, as Spaces does: what the row has, in its order, with its
+    counts. Without a list the icon is the link; with Ctrl and g t it always is."""
+    page = new_page(viewport={"width": width, "height": 800})
     page.goto("/notes")
-    page.locator('.sidebar .module-link[data-module="tasks"]').click()
-    page.wait_for_url(re.compile(r"/tasks\?list=shop$"))
+    if width == 1280:
+        page.keyboard.press("b")
+    icon, menu = page.locator('.sidebar .module-link[data-module="tasks"]'), page.locator(MORE)
+    rows, names = menu.locator('[role="menuitem"]:visible'), menu.locator('[role="menuitem"] > span:first-child:visible')
+    shop_due = menu.locator('[data-place="list:shop"] .module-due')
+    expect(icon).not_to_have_attribute("aria-haspopup", "menu")
+    icon.click()
+    page.wait_for_url(re.compile(r"/tasks$"))
+    new_here(page, "shop")
+    expect(icon).to_have_attribute("aria-haspopup", "menu")
+    make_list(page, "work")
+    make_list(page, "attic", private=True)
+    page.request.post("/api/tasks", data={"title": "Milk", "list": "shop", "due_date": date.today().isoformat()})
+    page.goto("/notes")
+    icon.click()
+    expect(menu).to_have_accessible_name("Lists")
+    expect(names).to_have_text(["My tasks", "Inbox", "shop", "work", "Private / attic", "All tasks"])
+    expect(menu.locator(".module-due:visible")).to_have_text(["1"])    # shop's: no one's, so not in My tasks
+    expect(menu.locator(".module-focus:visible")).to_have_count(0)
+    expect(menu.get_by_role("searchbox")).to_be_hidden()
+    expect(menu.locator("[aria-current]")).to_have_count(0)
+    expect(menu.locator('[role="menuitem"] svg')).to_have_count(1)          # the lock of the private one
+    expect(rows.first).to_be_focused()
+    b, m = box_of(icon), box_of(menu)
+    assert abs(m["x"] - b["x"]) < 4 and (m["y"] >= b["y"] + b["height"] or m["y"] + m["height"] <= b["y"]), (b, m)
+    page.request.post("/api/tasks", data={"title": "Bread", "list": "shop", "due_date": date.today().isoformat()})
+    page.evaluate("import('/public/js/chrome.js').then(m => m.refreshDueBadge())")
+    expect(shop_due).to_have_text("2")
+    page.keyboard.press("ArrowUp")
+    expect(rows.last).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+    expect(icon).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    rows.filter(has_text="work").click()
+    page.wait_for_url(re.compile(r"/tasks\?list=work$"))
+    expect(page.locator(".tasks-places")).to_be_hidden()
+    icon.click()
+    expect(menu.locator("[aria-current]")).to_have_attribute("data-place", "list:work")
+    page.keyboard.press("Escape")
+    # A list pinned while the menu is there.
+    new_here(page, "shed")
+    expect(menu.locator("[data-place^='list:'] > span:first-child")).to_have_text(["shop", "shed", "work", "Private / attic"])
+    expect(shop_due).to_have_text("2")
+    # With Ctrl it is a link like any, to the view last shown.
+    page.evaluate("addEventListener('click', e => { window.left = !e.defaultPrevented && e.target.closest('a').search; e.preventDefault(); }, { once: true })")
+    icon.click(modifiers=["ControlOrMeta"])
+    assert page.evaluate("window.left") == "?list=work"
+    page.goto("/notes")
+    page.keyboard.press("g")
+    page.keyboard.press("t")
+    page.wait_for_url(re.compile(r"/tasks\?list=work$"))
+    page.set_viewport_size(PHONE)
+    page.locator(".action-buttons .module-link[data-module=tasks]").click()      # the phone's tab opens no menu
+    expect(page.locator(".tasks-places")).to_be_visible()
+    expect(menu).to_be_hidden()
+
+
+def test_the_strips_many_lists_have_a_find_field_and_marks(new_page, wiki):
+    """Over ten rows; by name, not by a count; the same menu beside the names has
+    those without a line alone."""
+    page = new_page(viewport={"width": 1280, "height": 800})
+    for i in range(8):
+        make_list(page, f"list{i}", pin=i == 0)
+    page.request.post("/api/tasks", data={"title": "Milk", "due_date": date.today().isoformat()})
+    page.goto("/notes")
+    page.keyboard.press("b")
+    icon, menu = page.locator('.sidebar .module-link[data-module="tasks"]'), page.locator(MORE)
+    rows, find = menu.locator('[role="menuitem"]:visible'), menu.get_by_role("searchbox")
+    icon.click()
+    expect(find).to_be_focused()
+    expect(rows).to_have_count(11)
+    find.fill("1")
+    expect(rows).to_have_text(["list1"])
+    find.press("Enter")
+    page.wait_for_url(re.compile(r"/tasks\?list=list1$"))
+    make_list(page, "fresh")
+    page.goto("/notes")
+    icon.click()
+    expect(menu.locator('[role="menuitem"]:has(.lists-more-new)')).to_have_text("freshnew")
+    still(page)
+    page.keyboard.press("Escape")
+    page.reload()
+    expect(menu.locator(".lists-more-new")).to_have_count(0)
+    page.keyboard.press("b")
+    more_lists(page).click()
+    expect(menu).to_have_accessible_name("More lists")
+    expect(rows).to_have_text(["fresh", *(f"list{i}" for i in range(1, 8))])
+    find.fill("list0")                                     # has a line
+    find.press("Enter")
+    page.wait_for_timeout(300)
+    assert page.url.endswith("/notes")
 
 
 def test_the_rows_views_have_their_icons_and_a_rule_after_them(new_page, wiki):
@@ -152,7 +254,7 @@ def test_the_row_is_one_line_that_fades_where_it_goes_on(new_page, wiki):
     # The row never wraps: it scrolls sideways, an end with
     # pills out of sight fades, and More's panel hangs under More, inside
     # the row, even with More scrolled out of sight.
-    page = new_page(viewport=TABLET)
+    page = new_page(viewport=PHONE)
     make_list(page, "shop", pin=True)
     page.goto("/tasks?list=shop")
     nav, group = page.locator(".tasks-places"), page.locator(".tasks-places-group")
@@ -344,14 +446,16 @@ def _drag_first(page, copy, name):
 
 @pytest.mark.parametrize("over, copies", [(False, (LINES, ROW)), (True, (ROW, LINES))])
 def test_the_row_and_the_lines_keep_one_order_of_the_pins(new_page, wiki, over, copies):
-    page = new_page(viewport=TABLET if over else {"width": 1280, "height": 900})
+    window = TABLET if over else {"width": 1280, "height": 900}
+    page = new_page(viewport=window)
     for name in ("a", "b", "c"):
         make_list(page, name, pin=True)
     page.goto("/tasks")
 
     def show(copy):
-        """By b: the lines beside or over the page, or the row."""
-        if (page.locator(".sidebar-toggle").get_attribute("aria-expanded") == "true") != (copy == LINES):
+        """The lines beside the page, or by b over it; the row at a phone's width."""
+        page.set_viewport_size({"width": 640, "height": 800} if copy == ROW else window)
+        if copy == LINES and page.locator(".sidebar-toggle").get_attribute("aria-expanded") != "true":
             page.keyboard.press("b")
         expect(page.locator(copy).first).to_be_visible()
 
@@ -434,8 +538,7 @@ def test_the_first_lists_made_on_a_page_bring_edit(new_page, wiki):
         page.goto(path)
         expect(dots).to_be_visible(visible=name == "attic")
         expect(more_lists(page)).to_be_hidden()
-        made = page.request.post("/api/tasks/lists", data={"name": name}).json()
-        page.evaluate("list => document.dispatchEvent(new CustomEvent('zone:list-made', { detail: list }))", made)
+        new_here(page, name)
         expect(rail_names(page)).to_have_text(["My tasks", "Inbox", "All tasks", *names])
         expect(page.locator(".tasks-places-group > a.tasks-place-pinned")).to_have_count(len(names) if path == "/tasks" else 0)
     box = edit_lines(page, "tasks")

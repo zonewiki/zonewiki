@@ -9,7 +9,7 @@
 
 {{- /* The menus of spaces and lists (js/chrome.js): each section's two, opened by
     the ⋯ at its heading and by its last line, and on the strip, which has neither, the made spaces' by
-    Spaces and the private ones' by Private, as by the tab bar's tab. Beside the
+    Spaces, the private ones' by Private, as by the tab bar's tab, and the lists' by Tasks. Beside the
     sidebar's nav, not in it (a fixed box in a size container is placed by it),
     and right after it: Tab from an open menu goes on to the page. */}}
 {{define "module_menus" -}}
@@ -64,7 +64,10 @@
 
 {{- /* The ⋯ beside a section's heading, and the two menus: its own (Edit, and for
     spaces Manage spaces…, where it goes without scripts, Tasks' being a button
-    then not there: style.css), and the switcher, a link to each without a line. */}}
+    then not there: style.css), and the switcher, a link to each without a line.
+    The lists' has those with one too (.has-line), in the order of the Tasks page's
+    row and with its counts: the strip's Tasks icon opens it with them (data-all),
+    with the find field where there are many (data-many). */}}
 {{define "nav_dots" -}}
 {{- if eq .What "space"}}<a href="{{.Href}}" class="nav-dots" data-of="edit-{{.Of}}" aria-label="{{.Title}}: more" title="Edit or manage">{{template "sign_dots"}}</a>
 {{- else}}<button type="button" class="nav-dots" data-of="edit-{{.Of}}" aria-label="{{.Title}}: more" title="Edit"{{if not .Edits}} hidden{{end}}>{{template "sign_dots"}}</button>{{end}}
@@ -75,11 +78,15 @@
 {{- if eq .What "space"}}<a href="/spaces" role="menuitem">Manage spaces…</a>{{end}}</div>
 <div class="spaces-menu-backdrop module-menu-backdrop" data-module="more-{{.Of}}" hidden></div><div class="spaces-menu module-menu page-menu" data-module="more-{{.Of}}" role="menu" aria-label="More {{.What}}s" hidden>
 {{- template "spaces_find" .What}}
-{{- with .Left}}<div class="spaces-menu-rows" role="none">
+{{- if eq $what "list"}}<div class="spaces-menu-rows" role="none"{{if .Many}} data-many{{end}}>
+{{- if and .Switch .Unread}}<p class="has-line">Some lists can't be read now</p>{{end -}}
+{{- range .Switch}}<a href="{{.Href}}" role="menuitem" data-place="{{.Key}}"{{if .Line}} class="has-line"{{end}}{{if .Current}} aria-current="page"{{end}}><span>{{.Label}}</span>{{template "list_mark" .}}{{if .Counted}}{{template "module_counts" .Counts}}{{end}}</a>{{end -}}
+</div>
+{{- else}}{{with .Left}}<div class="spaces-menu-rows" role="none">
 {{- range .Private}}<a href="{{.Href}}" role="menuitem">{{template "sign_private" "Private"}} <span>{{.Label}}</span></a>{{end -}}
 {{- if and .Private .Rows}}<hr class="task-menu-sep">{{end -}}
-{{- range .Rows}}<a href="{{.Href}}" role="menuitem" data-place="{{.Key}}">{{if eq $what "list"}}<span>{{.Label}}</span>{{template "list_mark" .}}{{else}}{{template "sign_people"}} <span>{{.Label}}</span>{{end}}</a>{{end -}}
-</div>{{end}}</div>
+{{- range .Rows}}<a href="{{.Href}}" role="menuitem" data-place="{{.Key}}">{{template "sign_people"}} <span>{{.Label}}</span></a>{{end -}}
+</div>{{end}}{{end}}</div>
 {{- end}}
 
 {{define "spaces_find" -}}

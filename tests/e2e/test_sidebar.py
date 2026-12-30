@@ -57,8 +57,10 @@ def test_the_page_fits_beside_the_sidebar_at_every_width(page, wiki, url):
             assert page.locator(".task-panel").is_visible() == bool(details), width
             left -= details and details + 24
         assert abs(box_of(page.locator(".page-col, .sheet").last)["width"] - min(768, left)) < 1, width
-        if url.startswith("/tasks"):       # the lists: under Lists with the names, or the row of pills
-            assert page.locator(".lists-rail").is_visible() == (width >= 1024) != page.locator(".tasks-places").is_visible(), width
+        if url.startswith("/tasks"):       # the lists: under Lists with the names, or behind the strip's Tasks; no pills
+            icon = page.locator(".sidebar .module-link[data-module=tasks]")
+            assert page.locator(".lists-rail").is_visible() == (width >= 1024) != icon.is_visible(), width
+            expect(page.locator(".tasks-places")).to_be_hidden()
             row, sheet = box_of(page.locator(".top-bar")), box_of(page.locator(".sheet"))
             assert abs(row["x"] - sheet["x"]) < 1 and abs(row["width"] - sheet["width"] - (details and details + 24)) < 1, (width, row, sheet)
 
@@ -610,9 +612,9 @@ def test_a_date_picker_has_the_keys_while_it_is_open(page, wiki):
     expect(_button(page)).to_have_attribute("aria-expanded", "true")
 
 
-def test_collapsing_it_measures_the_row_of_lists_again(page, wiki):
-    """Collapsed, the lists go from it and the row of pills comes: the
-    current one in view, and the end with more that way faded."""
+def test_a_phones_width_measures_the_row_of_lists_again(page, wiki):
+    """At a phone's width the lists go from it and the row of pills comes: the
+    current one in view, and the end with more that way faded. Collapsed, it doesn't."""
     for i in range(12):
         make_list(page, f"a-long-list-name-{i}", pin=True)
     page.set_viewport_size({"width": 1024, "height": 700})
@@ -623,9 +625,13 @@ def test_collapsing_it_measures_the_row_of_lists_again(page, wiki):
     page.keyboard.press("b")
     expect(page.locator("html.nav-collapsed")).to_have_count(1)
     expect(rail).to_be_hidden()
+    expect(row).to_be_hidden()
+    page.set_viewport_size({"width": 640, "height": 700})
+    expect(row).to_be_visible()
     expect(row).to_have_class(re.compile(r"\bmore-before\b"))
     pill, group = box_of(row.locator("[aria-current]")), box_of(page.locator(".tasks-places-group"))
     assert group["x"] <= pill["x"] and pill["x"] + pill["width"] <= group["x"] + group["width"], (pill, group)
+    page.set_viewport_size({"width": 1024, "height": 700})
     page.keyboard.press("b")
     expect(rail).to_be_visible()
     expect(row).to_be_hidden()

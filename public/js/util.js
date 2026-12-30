@@ -327,13 +327,14 @@ export function openMenu(menu, backdrop, anchor, { at, left = false, beside = nu
 
 // A menu the page brings along hidden, and the buttons that open it: open(btn),
 // toggle(btn), and close(refocus), which returns the button it was open at.
+// beside(btn): what it opens beside (openMenu), from that button.
 // A click on the backdrop closes it.
 export function buttonMenu(menu, backdrop, { left = false, beside = null } = {}) {
   let opener = null, shut = null;
   function open(btn) {
     opener = btn;
     btn.setAttribute('aria-expanded', 'true');
-    shut = openMenu(menu, backdrop, btn, { left, beside, tabLeaves: true, gone: () => {
+    shut = openMenu(menu, backdrop, btn, { left, beside: beside?.(btn), tabLeaves: true, gone: () => {
       btn.setAttribute('aria-expanded', 'false');
       opener = shut = null;
     } });

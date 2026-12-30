@@ -2577,7 +2577,7 @@ The page gets the lists left out (`data-init-out`), those whose unassigned tasks
 
 ### The list switcher
 
-`/tasks` opens with a row of pills above its heading (where the sidebar's names stand beside the page its lines instead: The lists in the sidebar, below) (`.tasks-places` in `templates/tasks_page.html`, `taskPlaces` and `taskMore` in `go/internal/web/tasksembed.go`, `js/listsrow.js`),
+On a phone `/tasks` opens with a row of pills above its heading (in a wider window the lists are in the sidebar: its lines, or the menu of its Tasks icon; The lists in the sidebar, below) (`.tasks-places` in `templates/tasks_page.html`, `taskPlaces` and `taskMore` in `go/internal/web/tasksembed.go`, `js/listsrow.js`),
 on the page's white sheet with it (`.tasks-places-group`: one white capsule with a border, the pills inside it without one, the current one shaded).
 **My tasks is the first pill, then the Inbox; a pinned list is a pill; a list that isn't pinned is under More.**
 In order: **My tasks** (above), whenever there is a row;
@@ -2627,15 +2627,14 @@ No counts on the lists in it, and **no number on the pill**: what is yours to do
 Escape and a click elsewhere close it.
 It names the view the page shows when that is one of its own: on an unpinned list the pill reads that list's name, on `/tasks` (and a tag's view, which is All tasks with a filter) "All tasks", and it is the shaded one; else it reads "More".
 It is there for a viewer and in sharing mode too (the page's ⋯ menu isn't), so it is no menu of the page's but links.
-The panel hangs under More, kept inside the row; More is scrolled into view as it opens (the row, not More, places the panel, since the pills' line scrolls and would clip it).
-On a phone the panel is as wide as the row.
+The panel hangs under the row, as wide as it; More is scrolled into view as it opens (the row, not More, places the panel, since the pills' line scrolls and would clip it).
 
 With 8 lists or more under More (`moreFilterFrom`) a field at the panel's top finds a list (`.lists-more-filter`), focused when it opens; what is typed leaves the lists whose name has it (All tasks stays), and Enter opens the first.
 
 #### A list new to you
 
 A list under More that this browser hasn't shown before, so one someone else made, or an assistant (a list you make in the browser is pinned), has "new" beside its name (`.lists-more-new`; `zone_lists_seen` in the browser's `localStorage`), and More a dot (`.has-new`) until it is opened.
-The first visit knows every list; a list is known once it was a pill, was under More when More was opened, had its line in the sidebar on the screen, or was the page's view (`data-shown-list` on the sheet).
+The first visit knows every list; a list is known once it was a pill, was under More when More was opened, or in the strip's menu when that was, had its line in the sidebar on the screen, or was the page's view (`data-shown-list` on the sheet).
 It is the browser's memory, not the wiki's: another browser marks it again.
 
 #### Dragging the pills
@@ -2652,7 +2651,8 @@ With a finger there is no dragging (it scrolls and taps).
 
 **The lists stand in the sidebar, under Lists, the same on every page** (`tasksLine` in `go/internal/web/sidebar.go`, `lists_rail` in `templates/partials/task_lists.html`; `.nav-lists`, `.lists-rail`), wherever the sidebar shows its names, so also where it is opened over the page.
 A wiki without lists has All tasks alone.
-**The row of pills isn't shown where the names stand beside the page** (from 1024px, not collapsed); on a phone, beside the strip and with the sidebar collapsed it is, and without scripts at every width, as the menu of the lists without a line doesn't open then.
+**The row of pills shows only where the phone's tab bar does** (up to 640px), and without scripts at every width, as no menu of lists opens then.
+Where the sidebar is the strip (collapsed, in a window of 641 to 1023px, beside the editor's preview) its Tasks icon opens the menu of all of them (The Lists section in `docs/spec/navigation.md`).
 The page is its sheet alone, at most 48rem wide, where a page's is, with no right column at any width: a list's Backlinks, which a page has there, are the breadcrumb's `← N` chip and stand under the list.
 From the top:
 **the views**, My tasks, the Inbox and All tasks (no list of their own);
@@ -2672,13 +2672,13 @@ A sidebar longer than the window scrolls, the current line brought into view, th
 
 ### Pins
 
-**A pin is a shortcut**: the list is a pill of your list switcher and a line of your sidebar, and nothing else (`PinnedLists`, `PinListOp`; `POST /tasks/pin-list` with `list` and `pin`: `1`, `first` or `0`, anything else refused).
+**A pin is a shortcut**: the list is a pill of your list switcher, a line of your sidebar and among the first in the strip's menu, and nothing else (`PinnedLists`, `PinListOp`; `POST /tasks/pin-list` with `list` and `pin`: `1`, `first` or `0`, anything else refused).
 It doesn't say what is in My tasks (that is whose a task is), nor where a new task goes (the Inbox, or the list in view).
 You pin and unpin in the sidebar's edit mode (below) or with **Pinned** in the list's **List settings…** (Settings), also on a phone, which has no sidebar: a tick puts the list last (the first with the lists that have a line), an unticked one goes;
 **Pinned** is ticked only for a list you pinned, so until you have chosen it isn't, though the list may have a line; the pills can be dragged (Dragging the pills); `pin=first` puts it first ("Pin list #shop first"), which no menu sends.
 **Edit, from the ⋯ at the right of the heading Lists, has every list you see, to pin and to put in order**, on every page (More, and choosing the lines, in `docs/spec/navigation.md`), for who may pin (not a viewer, nor in sharing mode); the last line, "⋯ 5 more", opens those without a line.
 The lists are called as on their lines ("Recipes / todo"), with their lock or people, the main space's first, then the others by space and name (`listPlaces`, which More takes the unpinned ones from), in edit mode after the pinned ones.
-A tick sends `POST /tasks/pin-list`, a new order `POST /tasks/pin-order`, with `drawn=1`, the path it is on (`at`) and the view of the tasks shown there (`place`), so a new pin goes last; the answer (`pinnedLists`, `lists_drawn`) is the lines, the menu and edit mode's rows, and on `/tasks` the row of pills, which `js/listsrow.js` puts in the old ones' places; **Pinned** in the shown list's settings follows.
+A tick sends `POST /tasks/pin-list`, a new order `POST /tasks/pin-order`, with `drawn=1`, the path it is on (`at`) and the view of the tasks shown there (`place`), so a new pin goes last; the answer (`pinnedLists`, `lists_drawn`) is the lines, the menu (the strip's too) and edit mode's rows, and on `/tasks` the row of pills, which `js/listsrow.js` puts in the old ones' places; **Pinned** in the shown list's settings follows.
 It doesn't make a list the view last shown.
 While some of the lists can't be read the section says so ("Some lists can't be read now"), and the lines are drawn without them.
 A change is kept then once you have chosen; a first one is refused, in List settings too, as which lists have a line can't be told (`pinsBegun` in `go/internal/tasks/listviews.go`).

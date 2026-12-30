@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TABLET, TOUCH_PHONE, _new_page, add_tab_menu, box_of, card, edit_lines, filter_field, has_icon, line_tick, list_page, make_list, more_menu, open_edit, open_list_settings, open_tab, pick_date, rank, say_yes, settle, sign_in, still, today_tabs, wait_until
+from conftest import PHONE, TABLET, TOUCH_PHONE, _new_page, add_tab_menu, box_of, card, edit_lines, filter_field, has_icon, line_tick, list_page, make_list, more_menu, open_edit, open_list_settings, open_tab, pick_date, rank, say_yes, settle, sign_in, still, today_tabs, wait_until
 from editor_driver import END, task_comment, task_notes
 from test_format_bar import hint_scrolls
 from test_layout import large_text_browser  # noqa: F401 (a fixture)
@@ -1416,7 +1416,7 @@ def test_tasks_link_counts_the_due_tasks_and_opens_focus(page, wiki):
 def test_list_switcher_is_a_capsule_of_pills(page, wiki):
     # One capsule with a border holding pills without one, the current pill
     # shaded. More, the last pill, is one of them.
-    page.set_viewport_size(TABLET)   # the row of pills: the sidebar has no names there
+    page.set_viewport_size(PHONE)   # the row of pills
     make_list(page, "shop", pin=True)
     make_list(page, "work")
     page.goto("/tasks?list=shop")
@@ -1437,7 +1437,7 @@ def test_list_switcher_goes_between_the_lists_and_keeps_its_counts(page, wiki):
     # /tasks opens with the switcher above the heading: the lists by name
     # pinned lists as pills, then More with the others and All tasks; its
     # counts follow the task app's writes.
-    page.set_viewport_size(TABLET)   # the row of pills: the sidebar has no names there
+    page.set_viewport_size(PHONE)   # the row of pills
     list_page(page, wiki, "main/tasks", "# My tasks\n\n[[tasks: list=task view=today pin=1]]\n")
     list_page(page, wiki, "main/shop", "# Shop\n\n[[tasks: list=shop view=today pin=1]]\n")
     today_tabs(page, "task")
@@ -1475,7 +1475,7 @@ def test_list_switcher_goes_between_the_lists_and_keeps_its_counts(page, wiki):
     expect(panel).to_be_hidden()
     expect(more.locator("summary")).to_be_focused()
     more.locator("summary").click()
-    page.locator("h1").click()
+    page.mouse.click(4, 600)                               # beside the sheet
     expect(panel).to_be_hidden()
     more.locator("summary").click()
     panel.get_by_role("link", name="All tasks").click()
@@ -1544,7 +1544,8 @@ def test_tasks_link_shows_my_tasks(page, wiki):
     page.goto("/page/main/garden")
     tasks = page.locator(".sidebar .module-link[data-module=tasks]")
     expect(tasks.locator(".module-due")).to_have_text("4")
-    tasks.click()
+    page.keyboard.press("g")
+    page.keyboard.press("t")
     page.wait_for_url(re.compile(r"/tasks\?list=mine$"))
     expect(tasks).to_have_attribute("aria-current", "page")
     expect(page.locator("h1")).to_have_text("My tasks")
@@ -2591,7 +2592,7 @@ def test_the_inbox_has_a_pill_and_a_view_of_its_own(page, wiki):
     # /tasks?list=inbox: the tasks in no list, the second pill of the
     # switcher (they are in My tasks too, which counts them). A task added
     # there is in no list, and one filed into a list leaves.
-    page.set_viewport_size(TABLET)   # the row of pills: the sidebar has no names there
+    page.set_viewport_size(PHONE)   # the row of pills
     make_list(page, "groceries", pin=True)
     page.request.post("/api/tasks", data={"title": "Loose end", "due_date": date.today().isoformat()})
     page.request.post("/api/tasks", data={"title": "Oat milk", "list": "groceries"})
@@ -4448,7 +4449,7 @@ def test_c_t_makes_a_private_task_in_the_users_inbox(page, wiki, monkeypatch):
     # With users, c t starts in the user's Inbox, whatever she pinned: a task
     # nobody chose a place for is not everyone's, and the dialog says who
     # sees it. It is in her My tasks and on her Inbox's pill; bob sees nothing of it.
-    page.set_viewport_size(TABLET)   # the row of pills: the sidebar has no names there
+    page.set_viewport_size(TABLET)   # the strip
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token"), "bob": ("pw", "t2")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "team", pin=True)
@@ -4479,13 +4480,15 @@ def test_c_t_makes_a_private_task_in_the_users_inbox(page, wiki, monkeypatch):
     link = page.locator(".sidebar .module-link[data-module=tasks]")
     expect(link.locator(".module-focus")).to_have_text("1")
     link.click()
+    page.get_by_role("menuitem", name="My tasks").click()
     page.wait_for_url(re.compile(r"/tasks\?list=mine$"))
     expect(card(page, "Call the bank").locator(".task-private")).to_be_visible()
     inbox = page.locator('.tasks-place[data-place="inbox"]')
     expect(inbox.locator(".module-focus")).to_have_text("1")
     expect(inbox.locator(".tasks-place-lock")).to_have_count(0)         # its tray says what it is, its tooltip whose
     expect(inbox).to_have_attribute("title", f"Inbox: new tasks land here ({say.ONLY_YOU})")
-    inbox.click()
+    link.click()
+    page.get_by_role("menuitem", name="Inbox").click()
     page.wait_for_url(re.compile(r"/tasks\?list=inbox$"))
     expect(page.locator("h1")).to_have_text("Inbox")
     expect(page.locator(".tasks-inbox-line")).to_have_text(
@@ -7751,7 +7754,7 @@ def test_dragging_a_pill_reorders_the_pinned_lists(page, wiki):
     """A pinned list's pill dragged to another place in the row: the pins in
     that order, kept without the page loading again (the order is all a pin
     has)."""
-    page.set_viewport_size(TABLET)   # the row of pills: the sidebar has no names there
+    page.set_viewport_size(PHONE)   # the row of pills
     for name in ("a", "b", "c"):
         make_list(page, name, pin=True)
     make_list(page, "quiet")
@@ -7786,7 +7789,7 @@ def test_dragging_a_pill_reorders_the_pinned_lists(page, wiki):
 def test_more_finds_a_list_by_name_and_marks_new_ones(page, wiki):
     """With many lists More has a field that filters them by name; a list
     this browser hasn't shown before is marked new until More is opened."""
-    page.set_viewport_size(TABLET)   # the row of pills: the sidebar has no names there
+    page.set_viewport_size(PHONE)   # the row of pills
     for i in range(8):
         make_list(page, f"list{i}")
     make_list(page, "garden")

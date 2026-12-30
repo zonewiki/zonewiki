@@ -347,16 +347,18 @@ export function sheetWidth(col, needed) {
 // The server renders the counts into the page (no change of width after it
 // has painted); refreshDueBadge keeps them current: every minute, when the
 // tab comes back, and after tasks writes (tasks.js). The task list
-// switcher's places (.tasks-place, and their lines in the sidebar,
-// .lists-rail-place) carry counts too, refreshed with them.
+// switcher's places (.tasks-place, their lines in the sidebar,
+// .lists-rail-place, and their rows in the strip's menu) carry counts too,
+// refreshed with them.
 const tasksLinks = document.querySelectorAll('.module-link[data-module="tasks"]');
-// Where else their counts stand: the heading of the sidebar's Tasks, and its
-// first line where that is All tasks (task_lists.html lists_rail).
+// Where else their counts stand: the heading of the sidebar's Tasks, and All
+// tasks where that is its first line (task_lists.html lists_rail), there and in
+// the strip's menu.
 const tasksHeading = document.querySelector('.nav-section[data-section="tasks"] > .nav-head > .sidebar-heading');
-const allTasksLine = () => document.querySelector('.lists-rail-all:has(.module-counts)');
+const allTasksLines = () => [...document.querySelectorAll(':is(.lists-rail-all, .spaces-menu-rows > [data-place="all"]):has(.module-counts)')];
 // (Both asked for at each refresh: a pin or a list made on the page draws the
 // lines and the row again, js/listsrow.js.)
-const placesNow = () => document.querySelectorAll('.tasks-place[data-place], .lists-rail-place[data-place]');
+const placesNow = () => document.querySelectorAll('.tasks-place[data-place], .lists-rail-place[data-place], .spaces-menu-rows > [data-place]:not([data-place="all"]):has(.module-counts)');
 
 function showCount(el, n) {
   const text = n > 0 ? String(n) : '';
@@ -402,12 +404,12 @@ export async function refreshDueBadge(poll = false) {
     // the lists' load, so a list that was busy is told again next minute.
     if (word && had && poll !== true) document.body.dataset.tasksWord = word;
     if (changed) document.dispatchEvent(new CustomEvent('zone:tasks-changed'));
-    const line = allTasksLine();
-    [...tasksLinks, tasksHeading, line].forEach(a => {
+    const lines = allTasksLines();
+    [...tasksLinks, tasksHeading, ...lines].forEach(a => {
       if (!a) return;
       showCount(a.querySelector('.module-due'), c.count);
       showCount(a.querySelector('.module-focus'), c.focus);
-      if (a !== line) a.title = c.title;
+      if (!lines.includes(a)) a.title = c.title;
     });
     // What is new for the user, of every kind: the bell (Updates).
     document.querySelectorAll('.top-updates-count').forEach(el => showCount(el, c.updates || 0));
@@ -441,20 +443,22 @@ if (tasksLinks.length) {
 // last line, "⋯ 5 more", the one of those without a line (/spaces, /tasks),
 // beside the sidebar;
 // on the strip, which has no lines, Spaces opens the made ones (/spaces too,
-// where a phone's tab goes) and Private, as the tab does, the private ones
-// (/private), each space a link to its home. A menu with a find field (the last
+// where a phone's tab goes), Private, as the tab does, the private ones
+// (/private), each space a link to its home, and Tasks the views of the tasks
+// (the last one shown): the lists' last line's menu, with those that have a line. A menu with a find field (the last
 // line's, the others' with many) opens on it, empty: typing hides the rows without what
 // is typed (Manage spaces… stays), and the line between the halves once one has
 // none left; ↓ goes to the first left, Enter opens it. opens(button): whether it opens the menu now; else it
-// is the link it says (Private, beside the names).
-function popoverMenu(menu, backdrop, buttons, opens = () => true) {
+// is the link it says (Private, beside the names); ready(button): called before.
+function popoverMenu(menu, backdrop, buttons, opens = () => true, ready = _button => {}) {
   if (!menu || !backdrop || !buttons.length) return;
-  const { open, close, toggle } = buttonMenu(menu, backdrop, { left: !menu.matches('[data-module^="edit-"]'), beside: menu.matches('[data-module^="more-"]') ? document.querySelector('.sidebar') : null });
+  const { open, close, toggle } = buttonMenu(menu, backdrop, { left: !menu.matches('[data-module^="edit-"]'), beside: btn => btn.matches('.nav-more') ? document.querySelector('.sidebar') : null });
   const find = menu.querySelector('input[type="search"]');
   const choices = () => [...menu.querySelectorAll('[role="menuitem"]:not(.spaces-menu-manage)')];   // a list made meanwhile is one
+  const nameOf = row => [...row.childNodes].filter(el => !(/** @type {Element} */ (el)).matches?.('.module-counts, .lists-more-new')).map(el => el.textContent).join('');
   const filter = () => {
     const q = find.value.trim().toLowerCase().replace(/^#/, ''), rows = choices();
-    rows.forEach(row => { row.hidden = !row.textContent.toLowerCase().includes(q); });
+    rows.forEach(row => { row.hidden = !nameOf(row).toLowerCase().includes(q); });
     const line = menu.querySelector('.task-menu-sep');
     if (!line) return;
     const left = rows.filter(row => !row.hidden).map(row => !!(line.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING));
@@ -463,7 +467,7 @@ function popoverMenu(menu, backdrop, buttons, opens = () => true) {
   const emptyFind = () => { if (find) { find.value = ''; filter(); } };
   find?.addEventListener('input', filter);
   find?.addEventListener('keydown', e => {
-    const first = choices().find(row => !row.hidden);
+    const first = choices().find(row => row.getClientRects().length);
     if (e.key !== 'Enter' || find.value.trim() === '' || !first) return;
     e.preventDefault();
     first.click();
@@ -477,11 +481,12 @@ function popoverMenu(menu, backdrop, buttons, opens = () => true) {
         e.preventDefault();
       }
       emptyFind();
+      ready(btn);
       toggle(btn);
     });
     // ↓ on the button opens it too, and Space on a link, as on a button.
     btn.addEventListener('keydown', e => {
-      if ((e.key === 'ArrowDown' || (e.key === ' ' && btn.tagName === 'A')) && menu.hidden && opens(btn)) { e.preventDefault(); emptyFind(); open(btn); }
+      if ((e.key === 'ArrowDown' || (e.key === ' ' && btn.tagName === 'A')) && menu.hidden && opens(btn)) { e.preventDefault(); emptyFind(); ready(btn); open(btn); }
     });
   });
   menu.addEventListener('click', e => { if (e.target !== find) close(false); });
@@ -491,12 +496,22 @@ popoverMenu(document.querySelector('.module-menu:not(.spaces-menu)'),
 document.querySelectorAll('.spaces-menu').forEach(menu => {
   const key = menu.dataset.module;
   const lines = [...document.querySelectorAll({ private: '.module-link[data-module="private"]',
-    spaces: '.module-switch .module-link[data-module="spaces"]' }[key] ?? `:is(.nav-dots, .nav-more)[data-of="${key}"]`)];
+    spaces: '.module-switch .module-link[data-module="spaces"]',
+    'more-lists': '.nav-more[data-of="more-lists"], .module-switch .module-link[data-module="tasks"]' }[key] ?? `:is(.nav-dots, .nav-more)[data-of="${key}"]`)];
   // Beside the private spaces' own lines Private is the link to the personal
   // one; on the strip, which hides them, it opens the menu, as a phone's tab.
   // Pins can leave none of theirs a line: the heading says which it is.
   const names = key === 'private' && document.querySelector('.nav-section[data-section="spaces"] > .nav-head > .sidebar-heading');
-  const opens = line => !(names && names.getClientRects().length && line.matches('.sidebar .module-link'));
+  // Without a list Tasks is a link: there is nothing to switch to.
+  const lists = key === 'more-lists';
+  const opens = line => !(names && names.getClientRects().length && line.matches('.sidebar .module-link'))
+    && !(lists && !menu.querySelector('.spaces-menu-rows > a'));
+  const ready = line => {
+    if (!lists) return;
+    const all = line.matches('.module-link');
+    menu.toggleAttribute('data-all', all);
+    menu.setAttribute('aria-label', all ? 'Lists' : 'More lists');
+  };
   const mark = () => lines.forEach(line => {
     if (!opens(line)) { line.removeAttribute('aria-haspopup'); line.removeAttribute('aria-expanded'); return; }
     line.setAttribute('aria-haspopup', 'menu');
@@ -504,5 +519,6 @@ document.querySelectorAll('.spaces-menu').forEach(menu => {
   });
   mark();
   if (names) new ResizeObserver(mark).observe(names);
-  popoverMenu(menu, document.querySelector(`.spaces-menu-backdrop[data-module="${key}"]`), lines, opens);
+  if (lists) new MutationObserver(mark).observe(menu, { childList: true });   // drawn again (js/listsrow.js)
+  popoverMenu(menu, document.querySelector(`.spaces-menu-backdrop[data-module="${key}"]`), lines, opens, ready);
 });

@@ -47,6 +47,7 @@ Only you see what you chose.
 
 The button beside the logo, or `b`, collapses the sidebar to a strip of icons, and opens it again.
 Point at an icon to see its name; **Spaces** and **Private** stand for all your spaces there, as on a phone.
+**Tasks** opens a menu of your lists: **My tasks**, **Inbox**, the pinned ones, the others and **All tasks**; `Ctrl`+click goes to the one you were on last.
 Zonewiki remembers in this browser what you folded or collapsed.
 
 Where there is no room for the names, as in a narrow window, the sidebar is always the strip.

@@ -627,19 +627,21 @@ def test_my_tasks_is_the_tasks_module(page, wiki):
 def test_tasks_comes_back_to_the_list_chosen(page, wiki):
     # Tasks, a list from the switcher, the wiki, Tasks again: the list, not
     # My tasks; on the phone's tab bar and with g t as well.
-    page.set_viewport_size(TABLET)   # the row of pills: the sidebar has no names there
+    page.set_viewport_size(TABLET)   # the strip, whose Tasks opens the lists
     make_list(page, "shop", pin=True)
     make_list(page, "work")
     wiki.write("main/garden", "# Garden\n")
     page.goto("/page/main/garden")
     tasks = page.locator(".sidebar .module-link[data-module=tasks]")
+    expect(tasks).to_have_attribute("href", "/tasks?list=mine")
     tasks.click()
-    page.wait_for_url(re.compile(r"/tasks\?list=mine$"))
-    page.locator('.tasks-place[data-place="list:shop"]').click()
+    page.get_by_role("menuitem", name="shop").click()
     page.wait_for_url(re.compile(r"/tasks\?list=shop$"))
     page.locator(".sidebar .module-link[data-module=wiki]").click()
     page.wait_for_url(re.compile(r"/$|/page/main/index$"))
-    tasks.click()
+    expect(tasks).to_have_attribute("href", "/tasks?list=shop")
+    page.keyboard.press("g")
+    page.keyboard.press("t")
     page.wait_for_url(re.compile(r"/tasks\?list=shop$"))
     expect(page.locator(".page-header h1")).to_have_text("List: shop")
     page.goto("/page/main/garden")

@@ -73,6 +73,74 @@ func listRows(body string) string {
 	return strings.Join(rows, " · ") + " | " + strings.Join(left, " · ")
 }
 
+var (
+	switchRowRE = regexp.MustCompile(`(?s)<a href="([^"]*)" role="menuitem" data-place="([^"]*)"( class="has-line")?( aria-current="page")?><span>([^<]*)</span>(.*?)</a>`)
+	switcherRE  = regexp.MustCompile(`(?s)<a href="([^"]*)" class="(?:tasks-place |lists-more-item)[^"]*"([^>]*)>(.*?)</a>`)
+)
+
+// switcher: what of a link of the Tasks page's row (a pill, More's) or of the
+// strip's menu both have: where to, whether it is the current one, whose it is, its counts.
+func switcher(href, attrs, inside string) string {
+	marks := strings.Count(inside, "<svg")
+	_, counts, _ := strings.Cut(inside, `<span class="module-counts">`)
+	return strings.Join([]string{href, strconv.FormatBool(strings.Contains(attrs, "aria-current")), strconv.Itoa(marks), counts}, " ")
+}
+
+// checkSwitch: the menu of the strip's Tasks icon on body, a view: with the
+// views, the pins, the other lists and All tasks, those of the sidebar's lines
+// marked as such; on the Tasks page exactly what the row and More have, the
+// pills in their order.
+func checkSwitch(t *testing.T, what, body string) {
+	t.Helper()
+	_, menu, _ := strings.Cut(body, `data-module="more-lists" role="menu"`)
+	menu, _, _ = strings.Cut(menu, "</div></div>")
+	var rows, lined, row []string
+	for _, m := range switchRowRE.FindAllStringSubmatch(menu, -1) {
+		rows = append(rows, switcher(m[1], m[4], m[6]))
+		if m[3] != "" {
+			lined = append(lined, m[5])
+		}
+	}
+	_, rail, _ := strings.Cut(body, `<div class="lists-rail">`)
+	rail, _, _ = strings.Cut(rail, "\n</div>")
+	var lines []string
+	for _, m := range sidebarListRE.FindAllStringSubmatch(rail, -1) {
+		lines = append(lines, m[5])
+	}
+	if slices.Sort(lines); len(rows) > 0 {
+		if slices.Sort(lined); !slices.Equal(lines, lined) {
+			t.Errorf("%s: the strip's menu marks as lines %q, the sidebar has %q", what, lined, lines)
+		}
+	}
+	_, nav, onTasks := strings.Cut(body, `<nav class="tasks-places"`)
+	if !onTasks {
+		return
+	}
+	nav, _, _ = strings.Cut(nav, "</nav>")
+	pills := 0
+	for _, m := range switcherRE.FindAllStringSubmatch(nav, -1) {
+		row = append(row, switcher(m[1], m[2], m[3]))
+		if strings.Contains(m[0], `class="tasks-place `) {
+			pills++
+		}
+	}
+	ends := func(all []string) (string, string) { return strings.Join(all[:pills], "\n"), all[len(all)-1] }
+	if len(rows) != len(row) {
+		t.Fatalf("%s: the strip's menu has\n%s\nthe row\n%s", what, strings.Join(rows, "\n"), strings.Join(row, "\n"))
+	}
+	first, last := ends(rows)
+	rowFirst, rowLast := ends(row)
+	// All tasks has the counts where it is first of the lines; the row's has none.
+	if last, _, _ = strings.Cut(last, "<span"); first != rowFirst || strings.TrimSpace(last) != strings.TrimSpace(rowLast) {
+		t.Errorf("%s: the strip's menu has\n%s\n%s\nthe row\n%s\n%s", what, first, last, rowFirst, rowLast)
+	}
+	slices.Sort(rows[pills : len(rows)-1])
+	slices.Sort(row[pills : len(row)-1])
+	if !slices.Equal(rows[pills:len(rows)-1], row[pills:len(row)-1]) {
+		t.Errorf("%s: of the lists not pinned the strip's menu has\n%q\nMore\n%q", what, rows[pills:], row[pills:])
+	}
+}
+
 // taskPlaceCookie: the cookie of the view of the tasks shown last.
 func taskPlaceCookie(key string) string { return "zone-tasks-place=" + url.QueryEscape(key) }
 
@@ -82,7 +150,8 @@ func taskPlaceCookie(key string) string { return "zone-tasks-place=" + url.Query
 // archived space's too. Once chosen, be it none, the pinned ones, with their
 // counts, and the one on screen; before, all, and so for who has no pin and may
 // not pin (a viewer, anyone sharing). The last line has the others, edit mode
-// every list, for who may pin. The Tasks link goes back to the view last shown.
+// every list, for who may pin. The strip's menu has what the Tasks page's row has
+// (checkSwitch), none without a list. The Tasks link goes back to the view last shown.
 func TestTheSidebarHasTheTaskListsOnEveryView(t *testing.T) {
 	t.Parallel()
 	wk, _ := brokenPastWeb(t)
@@ -100,6 +169,10 @@ func TestTheSidebarHasTheTaskListsOnEveryView(t *testing.T) {
 		}
 		if got := listRows(body); got != rows {
 			t.Errorf("%q, %s: the rows are %s\nwant %s", who, target, got, rows)
+		}
+		checkSwitch(t, who+", "+target, body)
+		if none := !strings.Contains(body, `role="menuitem" data-place="all"`); none != (strings.Trim(want, "[]") == "All tasks") {
+			t.Errorf("%q, %s: the strip's menu has nothing: %v", who, target, none)
 		}
 		if m := link.FindStringSubmatch(body); m == nil || m[1] != back {
 			t.Errorf("%q, %s, %q: the Tasks link is %q, want %s", who, target, cookies, m, back)
@@ -298,6 +371,8 @@ func TestPinningAListAnswersWithItsLines(t *testing.T) {
 	wikitest.TasksUnread(t, wk, "dev", "lists.json")
 	if page := do("bob", "GET", "/notes", nil).Body.String(); !strings.Contains(html.UnescapeString(page), unread) {
 		t.Error("the page doesn't say that lists are unread")
+	} else if !strings.Contains(html.UnescapeString(page), `<p class="has-line">Some lists can't be read now</p><a href="/tasks?list=mine" role="menuitem"`) {
+		t.Error("the strip's menu doesn't say that lists are unread")
 	}
 	// First dev's lists can't be read, then dev's own file, with a pin of its list and with none.
 	for _, broken := range []string{"lists", "space"} {

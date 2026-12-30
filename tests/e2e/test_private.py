@@ -523,6 +523,8 @@ def test_a_line_with_the_dots_ends_each_section(page, new_page, wiki, monkeypatc
     if key == "tasks":
         plain.locator(".lists-more summary").click()
         expect(plain.locator(".tasks-places a:visible")).to_have_count(6)   # My tasks, the Inbox, the lists, All tasks
+        plain.set_viewport_size({"width": 900, "height": 800})              # the strip's icon opens no menu then
+        expect(plain.locator(".tasks-places")).to_be_visible()
 
 
 def test_the_spaces_lines_are_chosen_in_edit_mode(page, wiki, monkeypatch):

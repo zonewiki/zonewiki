@@ -259,7 +259,7 @@ body {
   :is(.view-tabs button.active, .tasks-cut button[aria-pressed="true"], .tasks-toolbar select.tasks-sort--on,
     .tasks-filter-btn:is([aria-expanded="true"], .tasks-filter-on), .task-menu .task-menu-row button[aria-pressed="true"], .task-notes-mode .btn[aria-pressed="true"],
     .tasks-datepicker :is(.dp-day, .dp-quick-btn).dp-selected,
-    .tasks-place[aria-current], .lists-more-item[aria-current], .lists-rail-item[aria-current],
+    .tasks-place[aria-current], .lists-more-item[aria-current], .lists-rail-item[aria-current], .spaces-menu-rows > [aria-current],
     .sidebar :is(.module-link, .nav-space, .top-updates)[aria-current="page"], .rail-toc a.active, .search-chip[aria-pressed="true"], .admin-tabs [aria-current], .theme-form [aria-pressed="true"],
     .task-item.task-selected, .zv-toolbar .fmt-btn[aria-pressed="true"], .changes-filter-box[open] .changes-filter-btn) {
     outline: var(--frame, 2px solid Highlight); outline-offset: var(--frame-in, -2px);
@@ -493,11 +493,12 @@ main {
 @media screen and (min-width: 1024px) {
   :root:has(> body > .sidebar) { --nav-fits: yes; }
   :root:not(.nav-collapsed):has(> body > .sidebar) { --nav-w: var(--nav-full); }
-  /* The Tasks page's lists stand in it, under Lists: no row of pills. */
-  :root:not(.nav-collapsed) .tasks-places { display: none; }
 }
-/* Without scripts its ⋯ goes to the Tasks page, whose row then has every list. */
-@media (scripting: none) { :root:not(.nav-collapsed) .tasks-places { display: flex; } }
+/* The Tasks page's row of pills is the phone's: beside the sidebar the lists
+   stand in it, under Lists, or in the menu its Tasks icon opens on the strip.
+   Without scripts no menu opens, so the row shows at every width. */
+@media screen and (min-width: 641px) { :root:has(> body > .sidebar) .tasks-places { display: none; } }
+@media (scripting: none) { :root:has(> body > .sidebar) .tasks-places { display: flex; } }
 @media screen and (min-width: 1000px) and (max-width: 1599px) {
   :root:has(> body > .sidebar):has(> body.editing .preview-pane.visible) { --nav-w: 3.5rem; --nav-fits: no; }
 }
@@ -2040,10 +2041,18 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 .spaces-menu .spaces-menu-filter { position: sticky; top: 0; margin: .1rem .1rem .3rem; padding: .3rem .5rem; font: inherit; font-size: var(--text-input); }
 .spaces-menu .spaces-menu-manage { margin-top: .2rem; padding-top: .5rem; border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-s) var(--radius-s); color: var(--muted); }
 .spaces-menu a { overflow-wrap: anywhere; }
-/* The menu of those without a line: the name, then a list's marks. */
+/* The menu of those without a line: the name, then a list's marks. Opened on
+   the strip the lists' has them all (data-all), the current one shaded, with the
+   counts of the Tasks page's row. */
 .page-menu .spaces-menu-rows > a:not([hidden]) { display: flex; align-items: center; gap: .3rem; }
 .spaces-menu-rows > a > span { min-width: 0; }
-.spaces-menu-rows > a > :is(svg, .lists-rail-mark, .lists-more-new) { flex: none; }
+.spaces-menu-rows > a > :is(svg, .lists-rail-mark, .lists-more-new, .module-counts) { flex: none; }
+.spaces-menu:not([data-all]) > .spaces-menu-rows > .has-line,
+.spaces-menu[data-all]:not(:has(> [data-many])) > .spaces-menu-filter { display: none; }
+.spaces-menu-rows > p { margin: 0; padding: .35rem .8rem; font-size: var(--text-xs); color: var(--warning-text); }
+.spaces-menu-rows > a[aria-current] { background: var(--picked); }
+.spaces-menu-rows .module-counts { margin-left: auto; }
+.spaces-menu-rows .module-focus { display: none; }
 /* Who is signed in, over a rule; the groups below with a line between
    them (.task-menu-sep), Sign out last. */
 .module-menu .menu-who { padding: .35rem .8rem .45rem; font-size: var(--text-xs); color: var(--muted); border-bottom: 1px solid var(--border); margin-bottom: .2rem; }

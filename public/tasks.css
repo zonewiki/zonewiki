@@ -10,8 +10,8 @@
    the heading, a row of pills, one per list (My tasks, the Inbox and the pinned lists
    first, then More: the others A–Z and All tasks, in a panel), the current one shaded;
    the views (My tasks, Updates, the Inbox) each with its icon, a rule after them,
-   then the pinned lists, private ones with a lock. Shown where the
-   sidebar's names aren't beside the page (style.css: there the lists stand in it). */
+   then the pinned lists, private ones with a lock. Shown where the phone's tab
+   bar is, and without scripts (style.css: else the lists are in the sidebar). */
 /* One white capsule with a border holding the pills, which
    have no border of their own, in its type (.8125rem) and height (1.5rem);
    the current one shaded. It is one line: with more lists than fit, it
@@ -66,8 +66,7 @@
 /* More: a details whose summary is the row's last pill and whose panel hangs
    under it: links, a line each; a filter field over them when there are many
    (js/listsrow.js). The row, not More, places the panel (the pills' line
-   scrolls and would clip it): js/listsrow.js sets its left under More, kept
-   inside the row. On a phone the panel is as wide as the row. */
+   scrolls and would clip it): on a phone it is as wide as the row. */
 .tasks-places { position: relative; }
 .lists-more { display: inline-flex; flex: none; }
 .lists-more > summary { list-style: none; cursor: pointer; user-select: none; }
@@ -117,8 +116,7 @@
 }
 
 /* The lists as lines in the sidebar, under Lists (task_lists.html
-   .lists-rail; style.css shows it where the sidebar has its names, and hides
-   the row of pills where that is beside the page): the views (My tasks, the
+   .lists-rail; style.css shows it where the sidebar has its names): the views (My tasks, the
    Inbox, All tasks), the pins, the others that have a line. Lines are the
    sidebar's own. A lock or people after the name, the counts at the line's
    end. */

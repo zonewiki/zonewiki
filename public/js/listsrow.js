@@ -2,8 +2,8 @@
 // the Tasks page's row (.tasks-places): My tasks, the Inbox and the
 // pinned lists as pills, then More, a details holding the other lists and
 // All tasks; and on every page the sidebar's lines under Lists (.lists-rail),
-// the menu of the lists without one, and the section's edit mode. Where the sidebar shows its
-// names beside the page the row hides.
+// the menu of the lists, and the section's edit mode. The row shows where the
+// phone's tab bar does, and without scripts.
 // Here: More closes as a menu does and can be filtered by name; a list
 // this browser hasn't shown before is marked new; the pinned pills can be
 // dragged into another order; and what the edit mode (js/navedit.js) sends.
@@ -153,21 +153,10 @@ const items = more ? [...more.querySelectorAll('.lists-more-item[data-list]')] :
 if (more) {
   const button = more.querySelector('summary');
   const filter = more.querySelector('.lists-more-filter');
-  const panel = more.querySelector('.lists-more-panel');
 
-  // The panel hangs under More, kept inside the row (on a phone it is the
-  // row's width: tasks.css). The row places it, since the pills' line
-  // scrolls; More is brought into view first.
-  const phone = matchMedia('(max-width: 640px)');
-  more.addEventListener('toggle', () => {
-    if (!more.open || !panel) return;
-    button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    panel.style.left = '';
-    if (phone.matches) return;
-    const row = nav.getBoundingClientRect();
-    const x = button.getBoundingClientRect().left - row.left;
-    panel.style.left = Math.max(0, Math.min(x, row.width - panel.offsetWidth)) + 'px';
-  });
+  // The panel hangs under the row, as wide as it (tasks.css); More is brought
+  // into view.
+  more.addEventListener('toggle', () => { if (more.open) button.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
 
   // Escape closes it.
   more.addEventListener('keydown', e => {

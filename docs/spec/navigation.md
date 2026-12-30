@@ -301,7 +301,7 @@ A first change is refused meanwhile: a line that can't be shown would be lost by
 Once you have chosen a change is made: a pin of what can't be read stays.
 Where your watch file can't be read, Spaces says "Your pinned spaces can't be read now" (`PinsUnread` in `go/internal/shared/watchfile.go`), has the lines from before a choice, and no Edit until it can.
 
-**Without JavaScript the last line is a link**, that of spaces to `/spaces` (as the heading's ⋯ of Spaces is; Lists has none), that of lists to `/tasks`, where the row of pills then shows at every width (`@media (scripting: none)`), as its More has every list.
+**Without JavaScript the last line is a link**, that of spaces to `/spaces` (as the heading's ⋯ of Spaces is; Lists has none), that of lists to `/tasks`, where the row of pills then shows at every width (`@media (scripting: none)`), as its More has every list; the strip's Tasks icon is its link then too.
 
 ### The Tasks link
 
@@ -311,7 +311,8 @@ A link or bookmark to `/tasks?mine=1`, the address of before, is redirected to `
 Its counts are of My tasks (Counts, below).
 
 **Once you switched lists it comes back to the one you were on.**
-Open a list from the list switcher, go to the wiki, click Tasks (the strip's icon, the phone's tab, **g t**): you are on that list again.
+Open a list, go to the wiki, press **g t** or tap the phone's tab: you are on that list again.
+The strip's icon has the same link, which Ctrl+click follows; a click opens the menu of the lists (The Lists section).
 The link goes to the view of the list switcher `/tasks` showed last in this browser — My tasks, the Inbox, a list or All tasks, without the tab or filter it had; never Updates, which is a page of its own — on every page, the phone's tab bar and **g t** too; the `/tasks` page's own link already names the view it shows.
 It goes to My tasks (a viewer's to All tasks) again in a new browser session, and whenever you no longer see that view there: a list deleted or no longer shared with you.
 A list's address that names no list (`/tasks?list=nosuch`) changes nothing.
@@ -330,6 +331,17 @@ Your other lists and all tasks are one click from there, in the task app's **lis
 A viewer has no My tasks and no Inbox, and All tasks has the count there; a wiki without lists has All tasks alone, with the count, and no ⋯.
 **Which lists have a line goes by the rule for spaces** (`withLines`): once you have chosen, be it none, the pinned ones and the one on screen; before, all up to ten, over ten five, the one on screen always, then the one this browser showed last, then the first.
 The Tasks link itself (`.module-link[data-module="tasks"]`) is the strip's icon, and what **g t** follows; where the sidebar shows its names these lines stand for it.
+
+**On the strip, which has no lines, the Tasks icon opens a menu of the lists**, from every page, as Spaces does (the same markup, script, keys and find field, over ten rows): My tasks, the Inbox, the pinned lists in their order, the other lists you see, the main space's first, then by space and name, and All tasks.
+Each is a link, with its lock or people; the views and the pins have the counts of the Tasks page's row, kept current with them; the current one is shaded, a list new to this browser has "new" beside its name, and opening the menu makes it seen.
+It has exactly what that row and its More have, for a viewer and in sharing mode too, and nothing to manage: choosing the lines is the open sidebar's.
+With Ctrl or the middle button, and without JavaScript, the icon is the link to the view shown last; so it is in a wiki without lists, which has nothing to switch to.
+The phone's tab opens no menu: its Tasks page has the row of pills.
+
+How it works: it is the menu of the last line ("⋯ 5 more", `data-module="more-lists"`), which has a row for the lists with a line too (`switchRows`; `.has-line`, hidden there), so a page carries each list's link once more only where it has a line.
+Opened by the icon (`data-all`) it shows them all.
+A pin or a list made on the page draws it again with the lines.
+Where some lists can't be read, its first line says so, as the section does.
 
 ### The user menu
 

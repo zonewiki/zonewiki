@@ -330,7 +330,7 @@ Every link to "the tasks" goes here (the Tasks module links without a task list 
 - `?updates=1` redirects to `/updates`: Updates was a view here until it became a page of its own.
 - `?view=`, `?task=`, `?tag=`, `?search=`, `?new=1` work as for any embed.
 
-The list switcher sits above the heading: My tasks, Updates (which leads to `/updates`), the Inbox and the pinned lists as pills, the others and All tasks under More; this view's is the current one.
+On a phone the list switcher sits above the heading: My tasks, the Inbox and the pinned lists as pills, the others and All tasks under More; this view's is the current one.
 Where the sidebar's names stand beside the page the lists are lines there instead, under Lists (The lists in the sidebar in `docs/spec/tasks.md`).
 The heading reads "All tasks", "My tasks" or "List: <name>".
 
