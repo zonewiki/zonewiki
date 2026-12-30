@@ -1870,7 +1870,7 @@ def test_a_409_whose_body_never_comes_is_a_failed_save():
 def test_a_save_passes_a_poll_out_and_its_late_answer_is_dropped():
     """A poll's question out (hanging) when a save is due: the question is
     dropped and the save goes at once; the question's answer, coming after
-    the save, takes nothing."""
+    the save, takes nothing: it is asked again, with the save's hash."""
     got = editsync_run("""
       const e = editsyncEditor();
       const d = later();
@@ -1879,15 +1879,82 @@ def test_a_save_passes_a_poll_out_and_its_late_answer_is_dropped():
       await settle();
       e.surf.type('alice\\n');
       e.s.cancelTimer();
-      e.answers.push(answer(200, { file_hash: 'h2' }));
+      e.answers.push(answer(200, { file_hash: 'h2' }), answer(200, { file_hash: 'h2' }));
       await e.s.autoSave();
       await p;
       d.resolve(answer(200, { file_hash: 'h9', content: 'bob\\n', by: 'bob' }));
       await settle(); await settle();
-      return { sent: e.sent.map(x => Object.keys(x)[0]), hash: e.ui.hash, text: e.surf.text, notes: e.ui.notes,
-               timers: e.clock.pending() };
+      return { sent: e.sent.map(x => Object.keys(x)[0]), again: e.sent.at(-1).hash, hash: e.ui.hash,
+               text: e.surf.text, notes: e.ui.notes, timers: e.clock.pending() };
     """)
-    assert got == {"sent": ["hash", "save"], "hash": "h2", "text": "alice\n", "notes": [], "timers": []}
+    assert got == {"sent": ["hash", "save", "hash"], "again": {"hash": "h2"}, "hash": "h2", "text": "alice\n", "notes": [], "timers": []}
+
+
+def test_a_question_an_auto_save_dropped_is_asked_again_after_it():
+    """A poll's question out when the auto-save's timer fires, which drops
+    it: asked again once that save is over, as no later one may come (the
+    poll asks only after a key or the pointer). box: alice's save merged
+    with bob's change under an open box, the box then applied, and the
+    save has nothing to send: bob's change comes in; the dropped answer,
+    coming last, takes nothing. failed: the save fails: none, as its
+    retries would each ask; left: the editor has gone; hangs: the question
+    asked again hangs too, and past its limit there is no third;
+    recovered: a kept copy's save that failed at opening goes this time;
+    renamed: the page is left (Rename's submit) before the answer, which
+    takes nothing."""
+    got = editsync_run("""
+      const out = {};
+      const theirs = () => answer(200, { file_hash: 'h3', content: 'alice more\\n\\nbob\\n', by: 'bob' });
+      const run = async (name, { before = () => {}, answers, after = () => {} }) => {
+        const e = editsyncEditor({ text: 'alice\\n' });
+        e.surf.comp = true;
+        e.surf.type('alice more\\n');
+        e.answers.push(answer(200, { file_hash: 'h3', sent_hash: 'hs', content: 'alice more\\n\\nbob\\n',
+                                     merged: true, by: 'bob' }));
+        e.clock.fire(SAVE_AFTER);
+        await settle(); await settle();
+        // Applied: a new revision of the same text, and the input.
+        e.surf.comp = false;
+        e.surf.type('alice more\\n');
+        const first = later();
+        e.answers.push(first.promise);
+        e.s.poll();
+        await settle();
+        before(e);
+        e.answers.push(...answers);
+        e.clock.fire(SAVE_AFTER);
+        await settle(); await settle();
+        after(e);
+        first.resolve(answer(200, { file_hash: 'h9', content: 'late\\n', by: 'carol' }));
+        await settle(); await settle();
+        out[name] = { sent: e.sent.map(x => Object.keys(x)[0]).slice(1), text: e.surf.text, hash: e.ui.hash };
+      };
+      await run('box', { answers: [theirs()] });
+      await run('failed', { before: e => e.surf.type('alice most\\n'), answers: ['throw', theirs()] });
+      await run('left', { before: e => e.s.leave(), answers: [theirs()] });
+      await run('hangs', { answers: [], after: e => e.clock.fire(10000) });
+      const slow = later();
+      await run('renamed', { answers: [slow.promise], after: e => { e.s.leaving(true); slow.resolve(theirs()); } });
+      const r = copyEditor({ text: 'a\\n' }, { left: [{ id: 'c1', text: 'a x\\n', base: 'a\\n', fields: [['file_hash', 'h1'], ['leaving', '1']] }] });
+      r.answers.push('throw');
+      await settle(); await settle();
+      r.s.poll();
+      await settle();
+      r.answers.push(answer(200, { file_hash: 'h1' }), answer(200, { file_hash: 'h2', content: 'a\\n\\nbob\\n', by: 'bob' }));
+      r.clock.fire(2000);
+      await settle(); await settle(); await settle();
+      out.recovered = { sent: r.sent.map(x => Object.keys(x)[0]), text: r.surf.text, hash: r.ui.hash };
+      return out;
+    """)
+    still = {"text": "alice more\n", "hash": "hs"}
+    assert got == {
+        "box": {"sent": ["hash", "hash"], "text": "alice more\n\nbob\n", "hash": "h3"},
+        "failed": {"sent": ["hash", "save"], "text": "alice most\n", "hash": "hs"},
+        "left": {"sent": ["hash", "leaving"], **still},
+        "hangs": {"sent": ["hash", "hash"], **still},
+        "renamed": {"sent": ["hash", "hash"], **still},
+        "recovered": {"sent": ["save", "hash", "save", "hash"], "text": "a\n\nbob\n", "hash": "h2"},
+    }
 
 
 def test_no_retry_is_sent_once_done_has_saved():

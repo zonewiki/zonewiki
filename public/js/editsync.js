@@ -601,50 +601,57 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     return true;
   }
 
+  // A poll's question out, which this save drops, is asked again once the
+  // save is over (after it in the queue, so its answer has seen it): the
+  // page may not be used again, and then no other would come. Not after a
+  // save that failed and is tried again: with a server that hangs each try
+  // would ask.
   function autoSave() {
-    return queueSave(async () => {
-      // Done (or a link) under way: its save carries the text, a retry set
-      // meanwhile sends nothing. Copies left by earlier editors first.
-      if (!page.canSave || formSubmitting || !(await replay())) return;
-      if (sectionConflict || formSubmitting || unresolved()) return;
-      handMerge = false;
-      if (holds(lastSaved)) return;
-      // A failed save that may have been written: the page asked first
-      // (askLost); unanswered, tried again by the backoff; under a
-      // composition, by the timer. Taken, it may be all there was to save.
-      const asked = await askLost();
-      // Unanswered (offline): the copy follows the text the retries are
-      // for, the field's now, so it stays at most one try behind.
-      if (asked === 'failed') { keep(sending()); failed(null, null); return; }
-      // Waiting (a composition, a box typed in, which may stay open): so too.
-      // The server answers by now, so the notice says what the save waits for.
-      if (asked === 'later') {
-        keep(sending());
-        if (told !== 'waiting') ui.saveFailed(null, told = 'waiting');
-        restartTimer();
-        return;
-      }
-      if (holds(lastSaved)) return;
-      const sent = sending();
-      if (sent === null) return;
-      if (sent.content === lastSaved.content) {
-        lastSaved = sent;
-        settle(sent);
-        ui.dot(false);
-        confirmed();
-        return;
-      }
-      let got;
-      try {
-        got = await postSave([['content', sent.content], ...saveFields()], { keepalive: false });
-      } catch (e) {
-        failed(sent, e.res);
-        return;
-      }
-      if (got.ok) saved(got.body, sent);
-      else if (got.status === 409) conflict(null, await clashOf(got.res), sent);
-      else failed(sent, got.res);
-    });
+    const dropped = polling, before = failures;
+    return queueSave(saveNow).then(() => { if (dropped && failures <= before) takeLive(); });
+  }
+  async function saveNow() {
+    // Done (or a link) under way: its save carries the text, a retry set
+    // meanwhile sends nothing. Copies left by earlier editors first.
+    if (!page.canSave || formSubmitting || !(await replay())) return;
+    if (sectionConflict || formSubmitting || unresolved()) return;
+    handMerge = false;
+    if (holds(lastSaved)) return;
+    // A failed save that may have been written: the page asked first
+    // (askLost); unanswered, tried again by the backoff; under a
+    // composition, by the timer. Taken, it may be all there was to save.
+    const asked = await askLost();
+    // Unanswered (offline): the copy follows the text the retries are
+    // for, the field's now, so it stays at most one try behind.
+    if (asked === 'failed') { keep(sending()); failed(null, null); return; }
+    // Waiting (a composition, a box typed in, which may stay open): so too.
+    // The server answers by now, so the notice says what the save waits for.
+    if (asked === 'later') {
+      keep(sending());
+      if (told !== 'waiting') ui.saveFailed(null, told = 'waiting');
+      restartTimer();
+      return;
+    }
+    if (holds(lastSaved)) return;
+    const sent = sending();
+    if (sent === null) return;
+    if (sent.content === lastSaved.content) {
+      lastSaved = sent;
+      settle(sent);
+      ui.dot(false);
+      confirmed();
+      return;
+    }
+    let got;
+    try {
+      got = await postSave([['content', sent.content], ...saveFields()], { keepalive: false });
+    } catch (e) {
+      failed(sent, e.res);
+      return;
+    }
+    if (got.ok) saved(got.body, sent);
+    else if (got.status === 409) conflict(null, await clashOf(got.res), sent);
+    else failed(sent, got.res);
   }
 
   // Live changes: asked every POLL_EVERY while the tab is in front and used
@@ -661,7 +668,8 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
   // save, with a time limit (POLL_LIMIT), so a question that hangs holds
   // the polls after it back that long at most, and a save queued aborts
   // it (queueSave): its answer is dropped, whenever it comes, so none is
-  // taken after a save it didn't see. One waiting in the queue is the next
+  // taken after a save it didn't see (an auto-save asks again after
+  // itself: autoSave). One waiting in the queue is the next
   // one too, so questions don't pile up. Nothing is written. The
   // same question notes this editor as open, on its section (h), and its
   // answer names who else is editing: asked also while there is a
@@ -711,7 +719,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
   // The poll's answer (json) to a question with the hash held: the page's
   // text taken, as takeLive says.
   function takeAnswer(json, held) {
-    if (sectionConflict || handMerge || typeof json.content !== 'string' || json.file_hash === liveRefused) return;
+    if (formSubmitting || sectionConflict || handMerge || typeof json.content !== 'string' || json.file_hash === liveRefused) return;
     if (fields.hash !== held || tookLost(json)) return;
     if (!holds(lastSaved)) {
       if (json.content === lastSaved.content) setHash(json.file_hash, json.start_char, json.end_char);

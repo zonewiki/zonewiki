@@ -167,7 +167,7 @@ A refused Make task or Undo says so in the toast and leaves the text as it is, t
 Tests: `TestAnotherUsersEditorMakesAndDeletesNoTask`, `TestAnotherUsersEditorAsksNothingOfThePage`, `TestAnotherUsersEditorUploadsNothing` and `TestAVisitorsEditorAsksAsBefore` in `go/internal/web/othereditor_test.go`; `TestEditorChoiceOfAnotherUsersEditorIsRefused`; `test_the_calls_that_post_no_form_name_the_user_too`, `test_a_save_after_a_lost_one_is_refused_as_another_users_not_retried` and `test_a_refused_question_takes_nothing_and_leaves_the_text` in `tests/test_editsync.py`; `test_make_task_in_an_editor_left_open_makes_no_task_of_the_next_users`, `test_make_tasks_of_several_lines_refused_brings_the_dialog_back`, `test_an_undo_of_make_task_refused_keeps_the_reference` and `test_a_file_put_into_an_editor_left_open_is_refused_with_why` in `tests/e2e/test_merge.py`.
 
 Every request has a time limit, set through the editor's timers: a save, Done's and a link's too, 30 seconds, Live changes' question 10 seconds; past it the request is aborted and failed, and an answer that comes later is dropped; the limit covers reading the answer's body too (a 409's clash, a refusal's words), so a body that never comes is a failed save, told and tried again.
-The question waits in the save queue (Saves run one at a time) behind a save, but a save never waits for a question: one out when a save is queued is aborted, and its answer dropped whenever it comes, so no answer is taken after a save it didn't see; while one waits in the queue another isn't added, so questions don't pile up.
+The question waits in the save queue (Saves run one at a time) behind a save, but a save never waits for a question: one out when a save is queued is aborted, and its answer dropped whenever it comes, so no answer is taken after a save it didn't see; one that an auto-save aborted is asked again once that save is over (`autoSave`; not after one that failed and is tried again), as the page may not be used again and no other would come; while one waits in the queue another isn't added, so questions don't pile up.
 
 A save whose answer is lost (the server wrote it, the editor saw a failure) would make the next save a clash with the editor's own text, or, where it added lines, a clean merge that adds them again.
 So the texts of failed saves that may have been written (all but a refusal and the login page's) are kept in the editor, the last ten, with the text each was sent from, until a save succeeds; while any is kept, nothing is sent again (an auto-save and its retries, Done, Done's conflict question) before the editor has asked Live changes' question, and where the page's text is one of them, it takes its hash as saved and sends from it; where none is in the page, it sends from the hash it had.
@@ -1033,7 +1033,7 @@ The visual editor tints the blocks that came in instead (A merged save in the ed
 ### Live changes
 
 An open editor takes others' changes while its user pauses or types, not only at its own save.
-Every 2 seconds (`POLL_EVERY` in `js/editsync.js`), while its tab is in front and someone used it since the last time (a key, the pointer, a scroll: `whileUsed` in `js/util.js`, so a tab left alone asks nothing), and when the tab comes to the front, it asks `POST /api/page-hash/<slug>?hash=<the hash it holds>` (`h=<its heading line>` for a section) whether the page changed (`takeLive` in `js/editsync.js`, in the save queue, so never across a save).
+Every 2 seconds (`POLL_EVERY` in `js/editsync.js`), while its tab is in front and someone used it since the last time (a key, the pointer, a scroll: `whileUsed` in `js/util.js`, so a tab left alone asks nothing, but for one an auto-save aborted), and when the tab comes to the front, it asks `POST /api/page-hash/<slug>?hash=<the hash it holds>` (`h=<its heading line>` for a section) whether the page changed (`takeLive` in `js/editsync.js`, in the save queue, so never across a save).
 
 | The editor | What it does |
 |---|---|
@@ -1254,7 +1254,7 @@ Known to fail, each a test marked to fail until it is fixed:
 
 ### Saves run one at a time
 
-`queueSave` in `js/editsync.js` queues every save (auto-save, Done/Ctrl+S, Enter on a wikilink, the banner's buttons) and Live changes' question (aborted by a save queued after it): each sends the file hash the previous save returned.
+`queueSave` in `js/editsync.js` queues every save (auto-save, Done/Ctrl+S, Enter on a wikilink, the banner's buttons) and Live changes' question (aborted by a save queued after it, and asked again after an auto-save): each sends the file hash the previous save returned.
 Each has a time limit (`timed`, When a save fails), so none that hangs holds the others back for good.
 That module holds the editor's saves, live changes and merges, their state and decisions, without the DOM: `js/editor.js` hands it the live surface, the timers, the requests (as `[name, value]` pairs of fields) and the effects on the page (the dot, the notes, the banner), so Node runs it with fakes (`tests/test_editsync.py`).
 The conflict banner's three choices (what each sends and does with the answer), Done and a followed wikilink are the module's too (`reloadTheirs`, `mergeByHand`, `keepMine`, `finish`); `js/editor.js` builds the banner, its words and its buttons, and does what the module asks of the page (reload, go to a page).

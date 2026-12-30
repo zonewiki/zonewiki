@@ -111,7 +111,7 @@ EDITSIM_PLANTS = {
     # The other's lines taken while the banner is up (a left draft's,
     # on coming back: the polls take the page's changes then).
     "takes-under-the-banner": ([("const taking = !sectionConflict && !handMerge;", "const taking = !handMerge;"),
-                                ("if (sectionConflict || handMerge ||", "if (handMerge ||")], "take",
+                                ("if (formSubmitting || sectionConflict || handMerge ||", "if (formSubmitting || handMerge ||")], "take",
                                "nothing-is-taken-under-a-left-drafts-banner"),
     # A draft's answer taken for Done's: the editor goes, nothing committed.
     "draft-taken-for-done": ([("body => isSaved(body) && body.done === true", "isSaved"), ("['done', '1']", "['done', '0']")], "done",
