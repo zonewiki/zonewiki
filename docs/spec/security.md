@@ -448,7 +448,7 @@ What decides on the whole of a folder takes a skipped entry as an error.
 | Any write of a page whose folder is a file | "a file is where a folder on its way would be" to who may write there; to anyone else the answer of any place they can't write |
 | The whole listing failed: the search, `/api/pages-list`, a page's view, a list's Backlinks, `list_pages` | An error, never a wiki without pages |
 | A space that can't be listed: the search, `list_pages`, the search modal's list, backlinks, the editor's page names, Deleted Pages | An error to who sees it |
-| An export of tasks | No file but an error to who sees the space whose lists or tasks can't be read, never one that lacks them; to anyone else the export of a whole wiki |
+| An export of tasks | No file but an error to who sees the space whose lists or tasks can't be read, never one that lacks them; to anyone else the export of a whole wiki. Where a space's own file can't be read, who is in it isn't known: the error to everyone, but for lists that were found (a private space's: to its user alone) |
 | The tools that check links | No link into a space that can't be listed is called dead; who sees the space is told that a part couldn't be read |
 | The folders with guides, the pages counted on Spaces, a new space's import link | Of that part no guides, and who sees it is told that one couldn't be read; no count, never 0; no link. What writes or judges names never asks these |
 | `grep_wiki`, a tag's rename (they read only the spaces the asker sees) | Refused over a folder that can't be listed, at any depth; an entry that is no page is logged and passed over. Over a page whose text can't be read the rename is refused; the grep says so beside its other hits |

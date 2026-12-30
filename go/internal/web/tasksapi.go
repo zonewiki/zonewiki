@@ -676,36 +676,20 @@ func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 // none: every task the user sees), open and closed of every year,
 // as a file to save: {zone_tasks: 1, list, tag, exported_at, tasks}, each
 // task as the API shows it (with the list it is in). apiImport reads it back.
-// No file where some of it couldn't be read (partUnread): it is a backup, and
-// would look whole.
+// No file where some of it couldn't be read, or a place of the user's may be
+// missing (partUnread): it is a backup, and would look whole.
 func (sv *Server) apiExport(w http.ResponseWriter, r *http.Request) error {
 	if !formRead(w, r) {
 		return nil
 	}
-	rq := sv.newReq(r)
-	lists := sv.wk.Tasks.TaskListsFor(rq)
-	who, list := sv.queryScope(r, lists)
-	tag, assignee := strings.TrimSpace(r.URL.Query().Get("tag")), r.URL.Query().Get("assignee")
-	// As a reader: what the user sees (a task of a list for some lying in
-	// another folder too), without the write lock, so an export of a
-	// team's years holds up no write while it reads.
-	active, closed, err := sv.wk.Access.TaskFiles.ReadAllStrict(rq.User)
-	if err == nil && rq.TasksPart && slices.ContainsFunc(strings.Split(list, "|"), func(ref string) bool {
-		_, found := tasksyntax.ResolveList(ref, lists)
-		return !found
-	}) { // some lists unread: only lists that were found are whole
-		err = taskfiles.ErrCorrupt
-	}
+	tag := strings.TrimSpace(r.URL.Query().Get("tag"))
+	var tasks []*access.Task
+	var list string
+	var err error
+	sv.wk.Access.UnderOneSet(userOf(r), func(*wiki.Settings) { tasks, list, err = sv.exported(r, tag) })
 	if err != nil {
 		partUnread(w, r, err, "")
 		return nil
-	}
-	tasks := []*access.Task{}
-	in := sv.wk.Tasks.ScopeFilter(who, list, lists)
-	for _, t := range slices.Concat(active, closed) {
-		if in(t) && tasksyntax.TagParamMatches(t, tag) && sv.wk.Tasks.AssigneeParamMatches(t, assignee, userOf(r)) {
-			tasks = append(tasks, t)
-		}
 	}
 	name := strings.NewReplacer("/", "-", "|", "-").Replace(tasklogic.FirstNonEmpty(list, "all"))
 	if list == tasksyntax.MineScope {
@@ -718,6 +702,43 @@ func (sv *Server) apiExport(w http.ResponseWriter, r *http.Request) error {
 	writeJSON(w, http.StatusOK, map[string]any{"zone_tasks": 1, "list": list, "tag": tag, "exported_at": sv.wk.Tasks.Timestamp(),
 		"tasks": sv.wk.Tasks.APITasks(asker.Asker{}, tasks)}) // a file, for whoever gets it: nobody's news
 	return nil
+}
+
+// exported: the tasks of tag ("": any) apiExport writes, and the scope they are of; the error
+// where some may be missing. A space whose own file can't be read is refused
+// to everyone, as who is in it can't be told (PlacesTold). Unread lists or
+// such a space leave an export of lists that were found: those are whole.
+func (sv *Server) exported(r *http.Request, tag string) ([]*access.Task, string, error) {
+	rq := sv.newReq(r)
+	lists := sv.wk.Tasks.TaskListsFor(rq)
+	who, list := sv.queryScope(r, lists)
+	assignee := r.URL.Query().Get("assignee")
+	// As a reader: what the user sees (a task of a list for some lying in
+	// another folder too), without the write lock, so an export of a
+	// team's years holds up no write while it reads.
+	active, closed, err := sv.wk.Access.TaskFiles.ReadAllStrict(rq.User)
+	if err != nil {
+		return nil, "", err
+	}
+	if slices.ContainsFunc(strings.Split(list, "|"), func(ref string) bool {
+		_, found := tasksyntax.ResolveList(ref, lists)
+		return !found
+	}) {
+		if rq.TasksPart {
+			return nil, "", taskfiles.ErrCorrupt
+		}
+		if err := sv.wk.Access.PlacesTold(rq.User); err != nil {
+			return nil, "", err
+		}
+	}
+	tasks := []*access.Task{}
+	in := sv.wk.Tasks.ScopeFilter(who, list, lists)
+	for _, t := range slices.Concat(active, closed) {
+		if in(t) && tasksyntax.TagParamMatches(t, tag) && sv.wk.Tasks.AssigneeParamMatches(t, assignee, userOf(r)) {
+			tasks = append(tasks, t)
+		}
+	}
+	return tasks, list, nil
 }
 
 // apiImport adds an export's tasks: {file, list, tag, new, also}, as

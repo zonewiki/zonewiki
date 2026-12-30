@@ -897,7 +897,8 @@ recurrence,
 comments and history: `{"zone_tasks": 1, "list": "shop", "tag": "", "exported_at": "…", "tasks": […]}`; each task says the list it is in (`list`).
 It holds the shared tasks and your own private ones, marked `"private": true`: what you see, read as any view reads them (`Store.ReadAllStrict`, which holds up no task write while it reads).
 Where a task file or the lists of a space you see can't be read there is no file but "A part of the wiki you see couldn't be read" (500, `MsgPartUnread`): an export is a backup, and one that lacks tasks would look whole.
-While only some lists can't be read, an export of lists that were found is still given.
+Nor is there one while a space's own file, or the folder of them, can't be read (`PlacesTold`): who is in that space can't be told, so everyone reads the same words, which name no space; of a private space, its user alone.
+While only some lists or spaces can't be read, an export of lists that were found is still given (`TestAnExportIsRefusedWhereASpaceMayBeMissing`).
 Who doesn't see that space gets the export of a whole wiki (`TestTaskViewsSayThatTheyLackTasks`).
 
 ### Import tasks

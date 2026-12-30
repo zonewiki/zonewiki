@@ -199,7 +199,12 @@ func (ac *Access) SpacesUntold(user Asker) bool { return ac.leavesOut(user, notM
 // PlacesTold: the error where a place of user's may be missing from those
 // they see (leavesOut): the spaces' files couldn't be listed, or the file
 // of a space that may be theirs couldn't be read. For what must reach every
-// place of theirs or none (Commit all); a list shows what is left.
+// place of theirs or none (Commit all, an export of tasks); a list shows
+// what is left.
+// Open to the doors: the error names no space, and is the same for who is in
+// it and who isn't.
+//
+//zone:door
 func (ac *Access) PlacesTold(user Asker) error {
 	if ac.leavesOut(user, anyPlace) {
 		return errPlaceLeftOut
