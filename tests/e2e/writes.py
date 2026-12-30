@@ -358,7 +358,7 @@ WRITES = [
           taken="The files are committed: reload the page to see it."),
     Write("the pins' order", "js/listsrow.js", "/tasks/pin-order", two_pins, last_pin_first, "Order not saved: no answer from Zonewiki"),
     Write("a space pinned", "js/chrome.js", "/api/pin-space", many_spaces, last_pin,
-          "Pin not saved: no answer from Zonewiki"),
-    Write("a list pinned", "js/listsrow.js", "/tasks/pin-list", many_lists, last_pin, "Pin not saved: no answer from Zonewiki"),
+          "Can't tell whether the pin was saved: no answer from Zonewiki"),
+    Write("a list pinned", "js/listsrow.js", "/tasks/pin-list", many_lists, last_pin, "Can't tell whether the pin was saved: no answer from Zonewiki"),
     Write("a mention read", "js/updates.js", "path", mentioned, click(".updates-mention .updates-row-read"), NO_ANSWER, to="/updates/*"),
 ]

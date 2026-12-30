@@ -39,7 +39,7 @@ def test_the_lists_stand_in_the_sidebar_on_a_big_screen(new_page, wiki):
     assert page.locator('.sidebar [aria-current="page"]:visible').count() == 1
     shop = rail.locator('[data-place="list:shop"]')
     expect(rail.locator("[aria-current]")).to_have_attribute("data-place", "list:work")
-    expect(shop.locator("svg")).to_have_count(0)                  # no pin: the heading says it
+    expect(shop.locator("svg")).to_have_count(0)                  # no pin glyph: its place among the lines says it
     expect(shop.locator(".module-due")).to_have_text("1")
     expect(rail.locator('[data-place="list:work"] .module-counts')).to_have_count(0)   # no counts on the others
     # One rhythm: the names start in one line, that of the sidebar's others, every line as high.
@@ -269,7 +269,8 @@ def test_the_row_and_the_lines_keep_one_order_of_the_pins(new_page, wiki, over, 
 
 def test_pin_orders_are_saved_one_at_a_time(new_page, wiki):
     """A second drag before the first is saved waits for it, so the last drag
-    is the order kept; refused, the pins are as last saved."""
+    is the order kept; refused, the pins are as last saved. A pin in the menu
+    and a list made on the page wait too: no older answer undoes what shows."""
     page = new_page(viewport={"width": 1280, "height": 900})
     for name in ("a", "b", "c"):
         make_list(page, name, pin=True)
@@ -289,6 +290,37 @@ def test_pin_orders_are_saved_one_at_a_time(new_page, wiki):
     page.wait_for_timeout(300)
     assert [r.request.post_data for r in held] == ["list=c&list=a&list=b", "list=b&list=c&list=a"]
     assert _pins(page, ROW) == _pins(page, LINES) == ["c", "a", "b"]
+
+    # A pin while an order is on its way.
+    page.unroute("**/tasks/pin-order")
+    make_list(page, "d")
+    page.goto("/tasks")
+    pin = page.locator(MORE).get_by_role("menuitemcheckbox", name="Pin d to the sidebar")
+    page.route("**/tasks/pin-order", lambda route: held.append(route), times=1)
+    _drag_first(page, LINES, "c")
+    more_lists(page).click()
+    pin.click()
+    page.wait_for_timeout(300)
+    held[-1].continue_()
+    expect(pin).to_have_attribute("aria-checked", "true")
+    assert _pins(page, ROW) == _pins(page, LINES) == ["c", "a", "b", "d"]
+    # An order, and a list made, while a pin is.
+    page.route("**/tasks/pin-list", lambda route: held.append((route, route.fetch())), times=1)
+    pin.click()
+    page.keyboard.press("Escape")
+    _drag_first(page, LINES, "b")
+    made = page.request.post("/api/tasks/lists", data={"name": "e"}).json()
+    page.evaluate("list => document.dispatchEvent(new CustomEvent('zone:list-made', { detail: list }))", made)
+    page.wait_for_timeout(300)
+    route, answered = held[-1]
+    page.route("**/tasks/pin-order", lambda route: held.append(route), times=1)
+    route.fulfill(response=answered)
+    page.wait_for_timeout(300)
+    assert _pins(page, LINES) == ["b", "c", "a"]
+    held[-1].continue_()
+    expect(page.locator(LINES)).to_have_text(["b", "c", "a", "e"])
+    page.reload()
+    assert _pins(page, ROW) == _pins(page, LINES) == ["b", "c", "a", "e"]
 
 
 MORE = '.spaces-menu[data-module="more-lists"]'
@@ -350,8 +382,8 @@ def test_a_list_is_pinned_from_the_menu(new_page, wiki):
     pins = [*views, "Private / shop", "work"]
     expect(rail_names(page)).to_have_text(pins)
     for answer, said in ((lambda r: r.fulfill(status=507, json={"error": "The wiki is full."}), "The wiki is full."),
-                         (lambda r: r.fulfill(status=200, content_type="text/html", body="<h1>Sign in</h1>"), "Pin not saved"),
-                         (lambda r: r.abort(), "Pin not saved: no answer from Zonewiki")):
+                         (lambda r: r.fulfill(status=200, content_type="text/html", body="<h1>Sign in</h1>"), "Can't tell whether the pin was saved"),
+                         (lambda r: r.abort(), "Can't tell whether the pin was saved: no answer from Zonewiki")):
         page.route("**/tasks/pin-list", answer, times=1)
         row("shed").click()
         expect(page.get_by_text(said, exact=True)).to_be_visible()
@@ -367,6 +399,25 @@ def test_a_list_is_pinned_from_the_menu(new_page, wiki):
     expect(page.get_by_text("There is no such list among yours.", exact=True)).to_be_visible()
     row("shop").click()
     expect(row("attic")).to_have_count(0)
+    # A space renamed elsewhere: the rows that stay have its new name, their pins too.
+    def renamed(route):
+        got = route.fetch()
+        route.fulfill(response=got, body=got.text().replace("Private / shop", "Den / shop"))
+    page.route("**/tasks/pin-list", renamed, times=1)
+    row("shop").click()
+    expect(menu.get_by_role("menuitem")).to_have_text(["shed", "shop", "work", "Den / shop"])
+    expect(row("Den / shop")).to_have_attribute("aria-checked", "true")
+    # Sharing mode turned on elsewhere: the answer has no pins, and this one is saved.
+    page.get_by_text("There is no such list among yours.").wait_for(state="detached")
+    page.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": page.url}])
+    with page.expect_response("**/tasks/pin-list"):
+        row("shed").click()
+    expect(row("shed")).to_have_attribute("aria-checked", "true")
+    still(page)
+    assert page.locator(".raw-toast").all_inner_texts() == []
+    page.context.clear_cookies(name="zone-sharing")
+    page.reload()
+    expect(rail_names(page)).to_have_text([*views, "Private / shop", "shop", "shed", "work"])
     # The view last shown is still this one, not the list pinned last.
     page.goto("/notes")
     expect(page.locator('.sidebar .module-link[data-module="tasks"]')).to_have_attribute("href", "/tasks?list=work")
@@ -450,6 +501,20 @@ def test_more_lists_has_its_keys_with_a_task_selected(new_page, wiki, over):
     more_lists(page).focus()
     page.keyboard.press("Enter")
     expect(menu.get_by_role("searchbox")).to_be_focused()
+    page.keyboard.press("ArrowDown")                        # a name: the task's keys do nothing
+    expect(menu.get_by_role("menuitem", name="list0")).to_be_focused()
+    page.keyboard.press("i")
+    page.keyboard.press("Space")
+    page.keyboard.press("ArrowRight")                       # its pin: Space and Enter press it
+    pin = menu.get_by_role("menuitemcheckbox").first
+    expect(pin).to_be_focused()
+    page.keyboard.press("i")
+    for key, now in (("Space", "true"), ("Enter", "false")):
+        page.keyboard.press(key)
+        expect(pin).to_have_attribute("aria-checked", now)
+    assert [url.split("/tasks/")[1] for url in writes] == ["pin-list"] * 2, writes
+    writes.clear()
+    menu.get_by_role("searchbox").focus()
     page.keyboard.type("list2")
     expect(menu.locator('[role="menuitem"]:visible')).to_have_text(["list2"])
     page.keyboard.press("Escape")                           # the menu's first
@@ -457,9 +522,24 @@ def test_more_lists_has_its_keys_with_a_task_selected(new_page, wiki, over):
     expect(page.locator(".sidebar.over")).to_have_count(int(over))
     if over:
         page.keyboard.press("Escape")
+    else:
+        expect(more_lists(page)).to_be_focused()
+        page.keyboard.press("i")                            # nor on a line of the sidebar
+        settle(page)
     expect(page.locator(".sidebar.over")).to_have_count(0)
     expect(page.locator(".task-item.task-selected")).to_have_count(1)
     assert writes == []
+    # The focus on the page again, so are the task's keys; and Enter on a name goes there.
+    page.evaluate("document.activeElement.blur()")
+    with page.expect_response(lambda r: r.request.method == "PUT" and "/api/tasks/" in r.url):
+        page.keyboard.press("i")
+    if over:
+        page.locator(".sidebar-toggle").click()
+    more_lists(page).focus()
+    page.keyboard.press("Enter")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    page.wait_for_url(re.compile(r"/tasks\?list=list0$"))
 
 
 def test_a_long_sidebar_scrolls_to_the_current_list_and_the_account(new_page, wiki, monkeypatch):

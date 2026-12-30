@@ -4,7 +4,7 @@
 // What it uses of the app comes in app (its state in app.st).
 
 import { dateOffset, showNotice } from './taskutil.js';
-import { dialogOver, keyPrefix } from './util.js';
+import { covered, keyPrefix } from './util.js';
 
 export function initTaskKeys(app) {
 const { st } = app;
@@ -40,18 +40,17 @@ document.addEventListener('keydown', async e => {
   if (app.headless) return;
   // The second key of g … / c … is the page's (the t of c t, g t)
   if (keyPrefix.key) return;
-  // The ⋯ menu owns the keyboard while open (its buttons take Enter/Space)
-  if (st.taskMenu) return;
-  // So do the sidebar while it lies over the page (js/sidebar.js) and the
-  // page's contents opened as a menu (js/chrome.js); beside the page, Enter,
-  // Space and Tab on one of the sidebar's lines or buttons are theirs.
-  if (document.querySelector('.sidebar.over, .rail.open')) return;
-  if (['Enter', ' ', 'Tab'].includes(e.key) && document.activeElement?.closest('.sidebar :is(a, button)')) return;
+  // What lies over the page has the keys: a dialog, a menu (a task's, the
+  // sidebar's, whose rows take Enter and Space), and the sidebar itself
+  // (js/sidebar.js). Beside the page its lines and buttons have them while one
+  // has the focus; its own button, which has it once the sidebar closed, only
+  // those that work it.
+  if (covered() || document.querySelector('.sidebar.over')) return;
+  const line = document.activeElement?.closest('.sidebar :is(a, button)');
+  if (line && (!line.matches('.sidebar-toggle') || ['Enter', ' ', 'Tab'].includes(e.key))) return;
 
   // Likewise the filter button and the filter in words under the header.
   if (['Enter', ' ', 'Tab'].includes(e.key) && document.activeElement?.closest('.tasks-filter-btn, .tasks-filter-line')) return;
-
-  if (dialogOver()) return;
 
   // Ctrl+Z undo — works everywhere except under a dialog and where
   // text is typed (the filter field undoes its own text)

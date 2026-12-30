@@ -2960,6 +2960,9 @@ Under `(pointer: coarse)` cards have `touch-action: pan-y`; `.tasks-list` has `o
 
 The shortcuts dialog (`?`, The shortcuts dialog in `docs/spec/navigation.md`) lists these keys in four groups (select, act on the selected, plan the selected, view) and the edit modal's in a fifth; a key added here goes there too.
 
+While a menu, a dialog or the sidebar lies over the page (`covered`), these keys do nothing to the tasks, nor while one of the sidebar's links or buttons has the focus: Enter and Space there do what it does.
+The sidebar's own button, which has the focus once the sidebar closed, keeps Enter, Space and Tab alone.
+
 The tasks' keydown runs before the page's shortcuts, so while a `g`/`c` prefix waits for its second key (`keyPrefix` in `js/util.js`) the tasks leaves that key alone: the t of **c t** or **g t** never opens the bulk tag dialog on a selected task.
 
 ## How it works

@@ -510,18 +510,20 @@ document.querySelectorAll('.spaces-menu').forEach(menu => {
 // A row's pin in the menu of all spaces, or of all lists (js/listsrow.js), pins
 // what it names to the sidebar, or unpins it: send(key, pin, signal) sends it
 // (key: the row's; pin: '1' or '0') and gives the server's answer, the lines and
-// the menu as they are after it, which put(drawn) puts on the page. One without
-// the menu isn't the route's (a proxy's sign-in page): not saved. By the answer
-// every row says whether it is pinned: also one pinned in another tab, or by a
-// press whose answer was lost. The presses go one after another, so the last
-// answer has them all, and each turns what the row says once the ones before it
-// are answered; one without an answer in 20 seconds holds up no more.
+// the menu as they are after it, which put(drawn) puts on the page: the pin is
+// saved then. One without the menu isn't the route's (a proxy's page), and may
+// have come instead of it, as no answer may: whether it is saved isn't known. By
+// the answer every row says whether it is pinned: also one pinned in another
+// tab, or by a press whose answer was lost. The presses go one after another
+// (turn), so the last answer has them all, and each turns what the row says once
+// the ones before it are answered; one without an answer in 20 seconds holds up
+// no more.
 /** @param {HTMLElement|null} menu
  *  @param {(key: string, pin: string, signal: AbortSignal) => Promise<Response>} send
- *  @param {(drawn: Document) => void} put */
-export function rowsPin(menu, send, put) {
+ *  @param {(drawn: Document) => void} put
+ *  @param {(job: () => Promise<void>) => Promise<void>} [turn] */
+export function rowsPin(menu, send, put, turn = inTurn()) {
   if (!menu) return;
-  let pinning = Promise.resolve();
   const press = async btn => {
     const pin = btn.getAttribute('aria-checked') !== 'true';
     let why = '';
@@ -529,20 +531,26 @@ export function rowsPin(menu, send, put) {
       const res = await send(btn.parentElement.dataset.row, pin ? '1' : '0', AbortSignal.timeout(20000));
       const drawn = await drawnMenu(menu, res);
       if (drawn) {
+        btn.setAttribute('aria-checked', String(pin));   // an answer in sharing mode has no pins
         put(drawn);
-        putRows(menu, drawn);
-        if (btn.getAttribute('aria-checked') !== String(pin)) why = 'Pin not saved';
-      } else why = await whyNot(res, 'Pin not saved');
-    } catch (_) { why = 'Pin not saved: no answer from Zonewiki'; }
+      } else why = await whyNot(res, "Can't tell whether the pin was saved");
+    } catch (_) { why = "Can't tell whether the pin was saved: no answer from Zonewiki"; }
     if (why) showToast(why);
   };
   const pinOf = e => e.target.closest('.spaces-menu-pin');
   menu.addEventListener('click', e => {
     const btn = pinOf(e);
-    if (btn) pinning = pinning.then(() => press(btn));
+    if (btn) turn(() => press(btn));
   });
   // Enter held pins once at most.
   menu.addEventListener('keydown', e => { if (e.key === 'Enter' && e.repeat && pinOf(e)) e.preventDefault(); });
+}
+
+// Runs the jobs it is given one after another. A job sees to its own failures.
+/** @returns {(job: () => Promise<void>) => Promise<void>} */
+export function inTurn() {
+  let last = Promise.resolve();
+  return job => (last = last.then(job));
 }
 
 const menuSel = menu => `.spaces-menu[data-module="${menu.dataset.module}"]`;
@@ -556,7 +564,7 @@ export async function drawnMenu(menu, res) {
 }
 
 // The menu's rows as drawn has them, one made or deleted elsewhere too; a row
-// that stays is the same element, so it keeps the focus.
+// that stays is the same element, so it keeps the focus, with the name it has now.
 /** @param {HTMLElement} menu @param {Document} drawn */
 export function putRows(menu, drawn) {
   const parts = box => [...box.querySelectorAll('.spaces-menu-row, .task-menu-sep')];
@@ -565,9 +573,11 @@ export function putRows(menu, drawn) {
   for (const now of parts(drawn.querySelector(menuSel(menu))).reverse()) {
     let row = had.get(now.dataset.row);
     had.delete(now.dataset.row);
-    const pin = now.querySelector('.spaces-menu-pin');
-    if (row) row.querySelector('.spaces-menu-pin')?.setAttribute('aria-checked', String(pin?.getAttribute('aria-checked') === 'true'));
-    else menu.insertBefore(row = document.importNode(now, true), next);
+    if (row) {
+      row.querySelector('a')?.replaceChildren(...document.importNode(now, true).querySelector('a').childNodes);
+      const pin = now.querySelector('.spaces-menu-pin');
+      for (const name of pin ? ['aria-checked', 'aria-label'] : []) row.querySelector('.spaces-menu-pin')?.setAttribute(name, pin.getAttribute(name));
+    } else menu.insertBefore(row = document.importNode(now, true), next);
     next = row;
   }
   had.forEach(row => row.remove());
@@ -575,7 +585,8 @@ export function putRows(menu, drawn) {
 }
 
 // A space's pin: the section's lines take the place of those there.
-rowsPin(document.querySelector('.spaces-menu[data-module="more-spaces"]'),
+const moreSpaces = document.querySelector('.spaces-menu[data-module="more-spaces"]');
+rowsPin(moreSpaces,
   (space, pin, signal) => sendWrite('/api/pin-space', { body: new URLSearchParams({ space, pin, at: location.pathname }), signal }),
   drawn => {
     for (const part of ['.nav-spaces[data-of="private"]', '.nav-sep', '.nav-spaces[data-of="spaces"]']) {
@@ -584,4 +595,5 @@ rowsPin(document.querySelector('.spaces-menu[data-module="more-spaces"]'),
       was.replaceChildren(...now.childNodes);
       was.hidden = now.hidden;
     }
+    putRows(moreSpaces, drawn);
   });

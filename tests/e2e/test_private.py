@@ -588,7 +588,7 @@ def test_a_space_is_pinned_from_the_menu(page, wiki, monkeypatch):
     expect(shelf).to_have_attribute("aria-checked", "false")
     expect(lines).to_have_text(pinned)
     for answer, said in (({"status": 500, "json": {"error": "The pin wasn't saved: no room."}}, "The pin wasn't saved: no room."),
-                         ({"status": 200, "content_type": "text/html", "body": "<h1>Sign in</h1>"}, "Pin not saved")):
+                         ({"status": 200, "content_type": "text/html", "body": "<h1>Sign in</h1>"}, "Can't tell whether the pin was saved")):
         page.route("**/api/pin-space", lambda r, _, answer=answer: r.fulfill(**answer), times=1)
         shelf.click()
         expect(page.get_by_text(said, exact=True)).to_be_visible()
@@ -611,7 +611,7 @@ def test_a_space_is_pinned_from_the_menu(page, wiki, monkeypatch):
         route.abort()
     page.route("**/api/pin-space", answer_lost, times=1)
     shelf.click()
-    expect(page.get_by_text("Pin not saved: no answer from Zonewiki", exact=True)).to_be_visible()
+    expect(page.get_by_text("Can't tell whether the pin was saved: no answer from Zonewiki", exact=True)).to_be_visible()
     expect(shelf).to_have_attribute("aria-checked", "false")
     menu.get_by_role("searchbox").fill("")
     pin("Papers (private)").click()

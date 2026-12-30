@@ -373,6 +373,7 @@ func TestPins(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	accesstest.Users(t, cn.Access, "alice", "bob")
+	storetest.GitOn(t, cn.Store, "~/alice/home")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
 	mustList(t, ph, cn, "alice", "work", false)
@@ -418,6 +419,10 @@ func TestPins(t *testing.T) {
 	}
 	if got := pins("alice"); !slices.Equal(got, []string{"work", "private/gifts", "shop"}) {
 		t.Errorf("alice's pins %v", got)
+	}
+	head := headSHA(t, cn, "~/alice/home")
+	if err := cn.PinListOp(access.AsUser("alice"), "work", "1"); err != nil || headSHA(t, cn, "~/alice/home") != head {
+		t.Errorf("a list pinned already, pinned again: %v, wrote %v", err, headSHA(t, cn, "~/alice/home") != head)
 	}
 	if err := cn.PinListOp(access.AsUser("alice"), "shop", "0"); err != nil {
 		t.Fatal(err)

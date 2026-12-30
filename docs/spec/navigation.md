@@ -269,7 +269,10 @@ Who may not pin has the rows without pins: lists, a viewer and everyone in shari
 Enter held on a pin pins once.
 **A pin changes the lines at once, on every page, without a reload** (`rowsPin`): the write says where it was made, and its answer is the lines and the menu as the server draws them for that view, which take the place of those there, so an open editor and the view of the tasks last shown stay as they are.
 Every row then says what the answer's does: a pin made in another tab, or kept though its answer was lost, shows with the next one, and so does a space or list made or gone elsewhere (`putRows`).
-A pin that isn't saved says so and stays as it was, and so does one without an answer for 20 seconds or with one that isn't those lines (a proxy's sign-in page).
+A pin that is refused says why and stays as it was.
+Without an answer for 20 seconds, or with one that isn't those lines (a proxy's sign-in page), it says that it can't tell whether the pin was saved, and the row stays as it was until the next answer.
+What the menu of lists asks for goes one after another, a new order of the pins and a list made on the page with it (`inTurn`), so no older answer is drawn over a newer one, and an order dropped meanwhile stays.
+A row that stays has the name the answer gives it.
 **Without JavaScript the ⋯ is a link**: that of spaces to `/spaces`, that of lists to `/tasks`, where the row of pills then shows at every width (`@media (scripting: none)`), as its More has every list.
 
 ### The Tasks link

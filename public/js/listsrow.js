@@ -13,7 +13,7 @@
 // tasks to a list, js/taskselect.js) is in the row, the sidebar and the menu at
 // once: they are drawn again and wired again (initRow).
 
-import { drawnMenu, putRows, rowsPin } from './chrome.js';
+import { drawnMenu, inTurn, putRows, rowsPin } from './chrome.js';
 import { sharingOn } from './sharing.js';
 import { sendWrite, whyNot } from './pagewrite.js';
 import { showToast } from './util.js';
@@ -71,16 +71,24 @@ function orderPins(refs) {
   }
 }
 
+// What changes the pins or draws them again (an order, a pin in the menu, a list
+// made here) goes one after another, so no answer is older than what is drawn;
+// an order dropped while one of the others is on its way is put over its answer
+// (putLists).
+const turn = inTurn();
+
 // Saves the pins' order refs, was being the one before. One save at a time,
 // as two on the way could arrive the other way round: an order dropped
 // meanwhile waits, the newest alone. A refused one goes back to the last
 // saved, and says why.
 let saving = false, waiting = null;
-async function savePinOrder(refs, was) {
+function savePinOrder(refs, was) {
   waiting = refs;
   if (saving) return;
   saving = true;
-  let saved = was;
+  turn(() => sendPinOrders(was));
+}
+async function sendPinOrders(saved) {
   while (waiting) {
     const sent = waiting;
     waiting = null;
@@ -88,7 +96,7 @@ async function savePinOrder(refs, was) {
     for (const ref of sent) body.append('list', ref);
     let why = '';
     try {
-      const res = await sendWrite('/tasks/pin-order', { body });
+      const res = await sendWrite('/tasks/pin-order', { body, signal: AbortSignal.timeout(20000) });
       if (!res.ok) why = await whyNot(res, 'Order not saved');
     } catch (_) { why = 'Order not saved: no answer from Zonewiki'; }
     if (!why) saved = sent;
@@ -288,6 +296,7 @@ function putLists(drawn) {
     if (old) old.replaceWith(now);
     else if (sel === '.tasks-places') document.querySelector('.sheet')?.prepend(now);
   }
+  if (waiting) orderPins(waiting);
   putRows(menu, drawn);
   if (dots) dots.hidden = !menu.querySelector('.spaces-menu-row');
   initRow();
@@ -299,19 +308,21 @@ function putLists(drawn) {
 // changes here, by the view of the tasks the page shows.
 const pinList = (ref, pin, signal) => sendWrite('/tasks/pin-list', { signal, body: new URLSearchParams({ list: ref, pin, drawn: '1',
   at: location.pathname, place: document.querySelector('.lists-rail [aria-current]')?.dataset.place ?? '' }) });
-rowsPin(menu, (key, pin, signal) => pinList(key.slice('list:'.length), pin, signal), putLists);
+rowsPin(menu, (key, pin, signal) => pinList(key.slice('list:'.length), pin, signal), putLists, turn);
 
 // A list made on this page is one this browser has shown, so it isn't marked
 // new. It is pinned: asked for once more, that changes nothing and gives the
 // lists with it. This page in sharing mode still, the answer no longer (another
 // tab turned it off): the Inbox doesn't come onto the shared screen.
-document.addEventListener('zone:list-made', async e => {
+document.addEventListener('zone:list-made', e => {
   const ref = e.detail?.ref;
   if (!menu || !ref) return;
   const seen = readSeen();
   if (seen) { seen.add('list:' + ref); writeSeen(seen); }
-  try {
-    const drawn = await drawnMenu(menu, await pinList(ref, '1'));
-    if (drawn && (!sharingOn() || drawn.querySelector('.lists-drawn[data-sharing]'))) putLists(drawn);
-  } catch (_) {}
+  turn(async () => {
+    try {
+      const drawn = await drawnMenu(menu, await pinList(ref, '1', AbortSignal.timeout(20000)));
+      if (drawn && (!sharingOn() || drawn.querySelector('.lists-drawn[data-sharing]'))) putLists(drawn);
+    } catch (_) {}
+  });
 });
