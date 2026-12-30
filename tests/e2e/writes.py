@@ -321,7 +321,7 @@ def mentioned(page):
 
 
 NO_ANSWER = "Not saved: no answer from Zonewiki"
-LOST = "Can't tell whether that was saved: no answer from Zonewiki"   # a pin, their order, a list's settings, a user's own choice about it
+LOST = "Can't tell whether that was saved: no answer from Zonewiki"   # a pin, their order, a list's settings and tabs, a user's own choice about it
 ANOTHER_TAG = (("/api/tasks/settings", '{"list":"team","set":{"new":"#another"}}'),)
 
 WRITES = [
@@ -357,7 +357,7 @@ WRITES = [
     Write("Undo of an import", "js/tasksettings.js", "/api/tasks/batch-delete", imported, undo,
           "The import couldn’t be undone: no answer from Zonewiki", undo=True),
     Write("a tab's name", "js/taskeditabs.js", "/api/tasks/settings", with_today_tab, button("Save"),
-          "The tabs couldn’t be saved.", typed="Plants", field=lambda page: page.locator("#task-tab-modal [name=name]"),
+          LOST, typed="Plants", field=lambda page: page.locator("#task-tab-modal [name=name]"),
           other=lambda page: rename_tab(page, "Another"),
           taken="The tabs are saved: reload the page to see them."),
     Write("a new list", "js/taskutil.js", "/api/tasks/lists", new_list, button("Create and move"),

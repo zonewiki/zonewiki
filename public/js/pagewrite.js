@@ -59,3 +59,15 @@ export async function whyNot(res, fallback) {
     && !['Bad Request', '404 page not found'].includes(said);
   return plain && said && said.length < 300 ? said : fallback;
 }
+
+export const CANT_TELL = "Can't tell whether that was saved";   // as js/navedit.js says it
+
+// Why an answer that isn't the route's own yes says that nothing was saved
+// (refused, where the server gives no reason), or that it can't be told.
+/** @param {Response} res @param {string} refused */
+export const notSaved = (res, refused) => whyNot(res, res.status >= 400 && res.status < 500 ? refused : CANT_TELL);
+
+// Whether an answer is /api/tasks/settings' own yes, {"ok": true}: a proxy's
+// page is a 200 too.
+/** @param {Response} res */
+export const saidOk = async res => res.ok && (await res.clone().json().catch(() => null))?.ok === true;

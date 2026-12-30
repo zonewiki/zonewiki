@@ -19,7 +19,7 @@
 // with its sets: shared the list's, changed by who manages it, own the
 // viewer's of it; its saves name the list ({list}), never All tasks'.
 import TasksCore from '../tasks-core.js';
-import { whyNot } from './pagewrite.js';
+import { CANT_TELL, notSaved, saidOk } from './pagewrite.js';
 import { closeOnBackdropClick, sendJson } from './util.js';
 import { moveOn, showNotice } from './taskutil.js';
 import { sharingOn } from './sharing.js';
@@ -133,7 +133,8 @@ function reload(view, asker, words) {
   return goes;
 }
 // Sends `after` (tabsAfter's) as set `which`, opening the tab named view;
-// '' when it went (the page loads again), else why not, in the route's words.
+// '' when it went (the page loads again), else why not, in the route's words,
+// or that it can't be told.
 async function save(which, after, view) {
   if (!['mine', 'inbox', 'shared', 'own'].includes(which)) return NOT_SAVED;
   if (after.error) return after.error;
@@ -143,8 +144,8 @@ async function save(which, after, view) {
   let res;
   try {
     res = await sendJson('/api/tasks/settings', body);
-  } catch (_) { return NOT_SAVED; }
-  if (res.ok) {
+  } catch (_) { return `${CANT_TELL}: no answer from Zonewiki`; }
+  if (await saidOk(res)) {
     if (!reload(view, asker, 'The tabs are saved: reload the page to see them.')) sets[which] = after.tabs.map(asKept);
     return '';
   }
@@ -155,7 +156,7 @@ async function save(which, after, view) {
     setTimeout(() => reload('', asker, 'The tabs were changed elsewhere: reload the page to see them.'), 1500);
     return '';
   }
-  return whyNot(res, NOT_SAVED);
+  return notSaved(res, NOT_SAVED);
 }
 // A tab as the server keeps it (checkTab in go/internal/tasksyntax/tasktabs.go).
 const asKept = tab => Object.fromEntries(Object.entries(tab).map(([k, v]) => [k, typeof v === 'string' ? v.trim() : v]));

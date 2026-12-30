@@ -314,7 +314,8 @@ def test_a_tab_is_renamed(page, wiki):
 def test_a_refused_tab_keeps_what_was_typed(page, wiki, width):
     """The server checks a tab: the dialog stays open with its reason in
     view, what was typed and the focus where it was (Save pressed by
-    keyboard), and the next save goes: the tab has its new words."""
+    keyboard), so too where the answer isn't the route's own, a proxy's page
+    with a 200 or none; and the next save goes: the tab has its new words."""
     tabs_edit_mine(page)
     page.request.post("/api/tasks", data={"title": "Home task", "tags": ["home"]})
     page.set_viewport_size({"width": width, "height": 800})
@@ -333,9 +334,20 @@ def test_a_refused_tab_keeps_what_was_typed(page, wiki, width):
     expect(error).to_have_text(answer.value.json()["error"])
     expect(error).to_contain_text("A tab's filter has at most 300 characters")
     expect(error).to_be_in_viewport()
-    for name, value in typed.items():
-        expect(dialog.locator(f"[name={name}]")).to_have_value(value)
-    expect(save).to_be_focused()
+    # Neighbours differ in words: the words are new only once the save is over,
+    # and an Enter before that is no second save.
+    for answer, said in ((None, None),
+                         (lambda r: r.fulfill(status=200, content_type="text/html", body="<h1>Sign in</h1>"), "Can't tell whether that was saved"),
+                         (lambda r: r.abort(), "Can't tell whether that was saved: no answer from Zonewiki"),
+                         (lambda r: r.fulfill(status=502, content_type="text/html", body="<h1>Bad gateway</h1>"), "Can't tell whether that was saved"),
+                         (lambda r: r.fulfill(status=400, content_type="text/plain", body="Bad Request"), "The tabs couldn’t be saved.")):
+        if answer:
+            page.route("**/api/tasks/settings", answer, times=1)
+            page.keyboard.press("Enter")
+            expect(error).to_have_text(said)
+        for name, value in typed.items():
+            expect(dialog.locator(f"[name={name}]")).to_have_value(value)
+        expect(save).to_be_focused()
     dialog.locator("[name=filter]").fill("#home")
     dialog.locator("[name=filter]").press("Enter")
     jobs = page.locator("#tasks-tabs [role=tab]", has_text="Jobs")

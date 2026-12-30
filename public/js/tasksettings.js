@@ -14,7 +14,7 @@
 // each), for whoever has some.
 // The menu's other items: the list's tasks as a file, Export (for whoever
 // sees them) and Import… (for who may write them: data-writes).
-import { sendWrite, whyNot } from './pagewrite.js';
+import { CANT_TELL, notSaved, saidOk, sendWrite, whyNot } from './pagewrite.js';
 import { closeOnBackdropClick, sendJson } from './util.js';
 import { cleanList as listName } from './mdtext.js';
 import { moveOn, showNotice } from './taskutil.js';
@@ -38,7 +38,6 @@ const SAVED = 'The settings are saved: reload the page to see them.';
 // How the server's words for a write that is saved, but not in the history,
 // begin (savedNotCommitted in go/internal/web/tasksapi.go).
 const UNCOMMITTED = 'Saved, but not committed';
-const CANT_TELL = "Can't tell whether that was saved";   // as js/navedit.js says it
 
 // What the Open tab shows, as group= names it (tasksGroups in go/internal/wiki/tasksyntax.go).
 const GROUPS = ['none', 'day', 'person', 'list'];
@@ -225,10 +224,6 @@ export function settingsForm(form, tabsOffered = () => [['open', 'Open']]) {
 
 const sentence = said => said.replace(/[^.!?]$/, '$&.');
 
-// Why an answer that isn't the route's own yes says that nothing was saved
-// (refused, where the server gives no reason), or that it can't be told.
-const notSaved = (res, refused) => whyNot(res, res.status >= 400 && res.status < 500 ? refused : CANT_TELL);
-
 // The writes of one Save, a list's own settings (list) and the page's
 // (page), either null: '' when all went through, else why not (post's
 // message), and which of two was not saved.
@@ -364,8 +359,7 @@ export function initTaskSettings(app) {
   async function post(body) {
     const res = await sendJson('/api/tasks/settings', body).catch(() => null);
     if (!res) return `${CANT_TELL}: no answer from Zonewiki`;
-    if (res.ok && (await res.clone().json().catch(() => null))?.ok === true) return '';
-    return notSaved(res, 'The settings couldn’t be saved.');
+    return await saidOk(res) ? '' : notSaved(res, 'The settings couldn’t be saved.');
   }
 
   // What a Save on the list's own page sends (saveEach): the list's settings
