@@ -223,6 +223,15 @@ def test_edit_mode_chooses_the_lines_and_their_order(new_page, wiki):
     clear = "el => getComputedStyle(el).color === 'rgba(0, 0, 0, 0)'"
     page.mouse.move(800, 400)
     assert dots.evaluate(clear)
+    # Each heading's ⋯ ends where the lines do, and so does its menu.
+    line = box_of(rail_names(page).first.locator("xpath=ancestor::a"))
+    for of in ("spaces", "lists"):
+        there = page.locator(f".nav-dots[data-of=edit-{of}]")
+        there.click()
+        for what in (there, page.locator(f".spaces-menu[data-module=edit-{of}]")):
+            at = box_of(what)
+            assert at["x"] >= line["x"] and abs(at["x"] + at["width"] - line["x"] - line["width"]) <= 1, (of, at, line)
+        page.keyboard.press("Escape")
     box = edit_lines(page, "tasks")
     find = box.get_by_role("searchbox")
     expect(find).to_be_focused()

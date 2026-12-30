@@ -272,6 +272,7 @@ The menu opens beside the sidebar where there is room (`beside` in `openMenu`, `
 ↓ and Space open it as Enter does; ↑/↓ go from name to name; Enter in the find field opens the first left; Esc closes and returns the focus.
 
 **To choose the lines, click the ⋯ at the right of the heading, then Edit** (`.nav-dots`; with a mouse it shows on the heading's line, with the focus and while its menu is open, on a touch screen always, lighter).
+The menu opens under the ⋯, right-aligned with it, so it stays within the column.
 The menu of Spaces has **Manage spaces…** too.
 Edit is there from two spaces or lists on, and once you have chosen also with one, so that its line can come back; for who may pin: lists not for a viewer, nor for anyone in sharing mode, where Lists has no ⋯.
 

@@ -436,7 +436,8 @@ if (tasksLinks.length) {
 // (the sidebar's foot, a phone's top right) opens one for whoever is signed in (.module-menu: Settings, Help,
 // who is signed in, Sign out). The others are of spaces and lists (.spaces-menu),
 // opened by a link that without JavaScript goes to their page: the ⋯ beside a
-// section's heading opens the section's own (js/navedit.js has its Edit), and its
+// section's heading opens the section's own (js/navedit.js has its Edit), within
+// the column, and its
 // last line, "⋯ 5 more", the one of those without a line (/spaces, /tasks),
 // beside the sidebar;
 // on the strip, which has no lines, Spaces opens the made ones (/spaces too,
@@ -448,7 +449,7 @@ if (tasksLinks.length) {
 // is the link it says (Private, beside the names).
 function popoverMenu(menu, backdrop, buttons, opens = () => true) {
   if (!menu || !backdrop || !buttons.length) return;
-  const { open, close, toggle } = buttonMenu(menu, backdrop, { left: true, beside: menu.matches('[data-module^="more-"]') ? document.querySelector('.sidebar') : null });
+  const { open, close, toggle } = buttonMenu(menu, backdrop, { left: !menu.matches('[data-module^="edit-"]'), beside: menu.matches('[data-module^="more-"]') ? document.querySelector('.sidebar') : null });
   const find = menu.querySelector('input[type="search"]');
   const choices = () => [...menu.querySelectorAll('[role="menuitem"]:not(.spaces-menu-manage)')];   // a list made meanwhile is one
   const filter = () => {
