@@ -41,11 +41,11 @@ document.addEventListener('keydown', async e => {
   // The second key of g … / c … is the page's (the t of c t, g t)
   if (keyPrefix.key) return;
   // What lies over the page has the keys: a dialog, a menu (a task's, the
-  // sidebar's, whose rows take Enter and Space), and the sidebar itself
-  // (js/sidebar.js). Beside the page its lines and buttons have them while one
+  // sidebar's, whose rows take Enter and Space), the sidebar itself
+  // (js/sidebar.js) and its edit mode (js/navedit.js). Beside the page its lines and buttons have them while one
   // has the focus; its own button, which has it once the sidebar closed, only
   // those that work it.
-  if (covered() || document.querySelector('.sidebar.over')) return;
+  if (covered() || document.querySelector('.sidebar.over, .nav-section.is-editing')) return;
   const line = document.activeElement?.closest('.sidebar :is(a, button)');
   if (line && (!line.matches('.sidebar-toggle') || ['Enter', ' ', 'Tab'].includes(e.key))) return;
 

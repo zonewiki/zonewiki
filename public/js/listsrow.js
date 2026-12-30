@@ -1,22 +1,20 @@
 // The task lists around the page (task_lists.html):
 // the Tasks page's row (.tasks-places): My tasks, the Inbox and the
 // pinned lists as pills, then More, a details holding the other lists and
-// All tasks; and on every page the sidebar's lines under Tasks (.lists-rail) and
-// the menu of all lists that the ⋯ under them opens. Where the sidebar shows its
+// All tasks; and on every page the sidebar's lines under Tasks (.lists-rail),
+// the menu of the lists without one, and the section's edit mode. Where the sidebar shows its
 // names beside the page the row hides.
 // Here: More closes as a menu does and can be filtered by name; a list
-// this browser hasn't shown before is marked new; the pins can be
-// dragged into another order (across in the row, up and down in the sidebar);
-// and the menu's pins.
+// this browser hasn't shown before is marked new; the pinned pills can be
+// dragged into another order; and what the edit mode (js/navedit.js) sends.
 
 // A list made while the page is open (New list… in the dialog that moves
 // tasks to a list, js/taskselect.js) is in the row, the sidebar and the menu at
 // once: they are drawn again and wired again (initRow).
 
-import { drawnMenu, inTurn, putRows, rowsPin } from './chrome.js';
+import { changes, editMode, pinForm, putParts, sectionParts } from './navedit.js';
 import { sharingOn } from './sharing.js';
-import { sendWrite, whyNot } from './pagewrite.js';
-import { showToast } from './util.js';
+import { sendWrite } from './pagewrite.js';
 
 const KEY = 'zone_lists_seen';
 const readSeen = () => {
@@ -57,67 +55,46 @@ function wireFilter(filter, items, box, headSel) {
   return apply;
 }
 
-// The pins' entries, in the row and in the sidebar's lines.
-const PINS = ['.tasks-places-group a.tasks-place[data-place^="list:"]', '.lists-rail-pins a.lists-rail-item[data-place^="list:"]'];
-const pinRef = a => a.dataset.place.slice('list:'.length);
-
-// The pins in the order of refs, in both; one refs doesn't name stays last.
-function orderPins(refs) {
-  const at = a => { const i = refs.indexOf(pinRef(a)); return i < 0 ? refs.length : i; };
-  for (const sel of PINS) {
-    const pins = [...document.querySelectorAll(sel)];
-    const anchor = pins.at(-1)?.nextSibling ?? null;
-    for (const a of pins.sort((x, y) => at(x) - at(y))) a.parentElement.insertBefore(a, anchor);
-  }
+// What a change of the pins draws again: the lines, what the section has beyond
+// them, and on the Tasks page the row of pills and the Pin in the list's ⋯ menu.
+const PIN_FORM = 'form[action="/tasks/pin-list"]';
+const parts = () => ['.lists-rail', '.tasks-places', PIN_FORM, ...sectionParts('tasks')];
+const pins = changes(parts, putLists);
+function putLists(drawn) {
+  const left = document.querySelector('.tasks-places-group')?.scrollLeft;
+  // The row a first list brings goes at the sheet's top.
+  const row = drawn.querySelector('.tasks-places');
+  if (row && !document.querySelector('.tasks-places')) document.querySelector('.sheet')?.prepend(document.importNode(row, true));
+  putParts(drawn, parts());
+  const group = document.querySelector('.tasks-places-group');
+  if (group && left) group.scrollLeft = left;
+  initRow();
+  editDrawn();
 }
 
-// What changes the pins or draws them again (an order, a pin in the menu, a list
-// made here) goes one after another, so no answer is older than what is drawn;
-// an order dropped while one of the others is on its way is put over its answer
-// (putLists).
-const turn = inTurn();
+const refOf = key => key.slice('list:'.length);
+// What each change of the pins sends with it, for the answer to be what it changes
+// here, by the view of the tasks the page shows.
+const atView = fields => pinForm({ drawn: '1', at: location.pathname,
+  place: document.querySelector('.lists-rail [aria-current]')?.dataset.place ?? '', ...fields });
+const pinList = (list, pin, shown = []) => sendWrite('/tasks/pin-list', atView({ list, pin, shown }));
+const orderLists = (list, shown = []) => sendWrite('/tasks/pin-order', atView({ list, shown }));
+const editDrawn = editMode('tasks', pins, {
+  tick: (key, pin, shown) => pinList(refOf(key), pin, shown.map(refOf)),
+  order: (keys, shown) => orderLists(keys.map(refOf), shown.map(refOf)),
+});
 
-// Saves the pins' order refs, was being the one before. One save at a time,
-// as two on the way could arrive the other way round: an order dropped
-// meanwhile waits, the newest alone. A refused one goes back to the last
-// saved, and says why.
-let saving = false, waiting = null;
-function savePinOrder(refs, was) {
-  waiting = refs;
-  if (saving) return;
-  saving = true;
-  turn(() => sendPinOrders(was));
-}
-async function sendPinOrders(saved) {
-  while (waiting) {
-    const sent = waiting;
-    waiting = null;
-    const body = new URLSearchParams();
-    for (const ref of sent) body.append('list', ref);
-    let why = '';
-    try {
-      const res = await sendWrite('/tasks/pin-order', { body, signal: AbortSignal.timeout(20000) });
-      if (!res.ok) why = await whyNot(res, 'Order not saved');
-    } catch (_) { why = 'Order not saved: no answer from Zonewiki'; }
-    if (!why) saved = sent;
-    else if (!waiting) { orderPins(saved); showToast(why); }
-  }
-  saving = false;
-}
-
-// Dragging a pinned list's entry puts the pins in the new order
-// (POST /tasks/pin-order), for who may pin (data-reorder on nav). With the
-// mouse only: a finger scrolls and taps here. The other copy follows.
-// vertical: the sidebar's lines, else the row's pills.
-function wireDrag(nav, group, sel, vertical) {
-  if (!nav?.hasAttribute('data-reorder') || !group) return;
-  const pins = () => [...group.querySelectorAll(sel)];
-  const order = () => pins().map(pinRef);
-  let dragged = null, before = null, dropped = false;
-  if (pins().length < 2) return;
-  for (const a of pins()) {
+// Dragging a pinned list's pill puts the pins in the new order, for who may pin
+// (data-reorder on nav). With the mouse only: a finger scrolls and taps here.
+function wireDrag(nav, group) {
+  const pills = () => [...group.querySelectorAll('a.tasks-place[data-place^="list:"]')];
+  if (!nav?.hasAttribute('data-reorder') || !group || pills().length < 2) return;
+  const order = () => pills().map(a => refOf(a.dataset.place));
+  let dragged = null, before = null, release = null, dropped = false;
+  for (const a of pills()) {
     a.draggable = true;
     a.addEventListener('dragstart', e => {
+      release = pins.hold();
       dragged = a; before = order(); dropped = false;
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', a.dataset.place);
@@ -128,17 +105,14 @@ function wireDrag(nav, group, sel, vertical) {
       e.preventDefault();
       if (dragged === a) return;
       const r = a.getBoundingClientRect();
-      const first = vertical ? e.clientY < r.top + r.height / 2 : e.clientX < r.left + r.width / 2;
-      group.insertBefore(dragged, first ? a : a.nextSibling);
+      group.insertBefore(dragged, e.clientX < r.left + r.width / 2 ? a : a.nextSibling);
     });
     a.addEventListener('dragend', () => {
       a.classList.remove('is-dragging');
-      const now = order(), was = before;
       dragged = null;
-      if (!dropped) { orderPins(was); return; }          // let go outside: as it was
-      if (now.join('\n') === was.join('\n')) return;
-      orderPins(now);
-      savePinOrder(now, was);
+      const now = order(), moved = now.join('\n') !== before.join('\n');
+      if (dropped && moved) pins.change(() => orderLists(now));
+      release(!dropped && moved);          // let go outside: as it was
     });
   }
   group.addEventListener('dragover', e => { if (dragged) e.preventDefault(); });
@@ -162,6 +136,7 @@ let sizes = null;   // sees the row, the lines and the menu come and go: the win
 let noteSeen = () => {};   // what shows now is seen (initRow)
 
 const menu = document.querySelector('.spaces-menu[data-module="more-lists"]');
+const line = 'a[data-place^="list:"]';
 const dots = document.querySelector('.nav-more[data-of="more-lists"]');
 
 function initRow() {
@@ -216,28 +191,28 @@ if (more) {
 // Lists new to this browser. What it has shown is remembered by key
 // (localStorage, zone_lists_seen); a list the user hasn't pinned that isn't among
 // them was made since, by someone else or an assistant (one made here is
-// pinned): "new" beside its name, in More, on its line and in the menu, and a dot
-// on More and on the ⋯. Opening More, the menu or the list, or its line on
+// pinned): "new" beside its name, in More, on its line or in the menu, and a dot
+// on More and on the sidebar's last line. Opening More, the menu or the list, or its line on
 // the screen, makes it seen (the marks stay while the page does). The first
 // visit knows them all.
-const lists = menu ? [...menu.querySelectorAll('.spaces-menu-row')] : [];
+const lists = [...(rail?.querySelectorAll(line) ?? []), ...(menu?.querySelectorAll(line) ?? [])];
 if (lists.length) {
   const dotted = [more?.querySelector('summary'), dots].filter(Boolean);
-  const pinned = new Set([...document.querySelectorAll(PINS.join())].map(a => a.dataset.place));
-  const under = lists.map(row => row.dataset.row).filter(key => !pinned.has(key));
+  const pinned = new Set(lists.filter(a => a.matches('.lists-rail-place')).map(a => a.dataset.place));
+  const under = lists.map(a => a.dataset.place).filter(key => !pinned.has(key));
   const seen = readSeen() ?? new Set(under);
   for (const key of pinned) seen.add(key);
   // The list the page shows.
   const shown = document.querySelector('.sheet')?.dataset.shownList;
   if (shown) seen.add(shown);
   const fresh = new Set(under.filter(key => !seen.has(key)));
-  for (const el of [...items, ...(rail?.querySelectorAll('.lists-rail-item') ?? []), ...lists]) {
+  for (const el of [...items, ...lists]) {
     el.querySelector('.lists-more-new')?.remove();
-    if (!fresh.has(el.dataset.place ?? el.dataset.row)) continue;
+    if (!fresh.has(el.dataset.place)) continue;
     const mark = document.createElement('span');
     mark.className = 'lists-more-new';
     mark.textContent = 'new';
-    (el.querySelector('a') ?? el).append(mark);
+    el.append(mark);
   }
   writeSeen(seen);
   const unseen = new Set(fresh);
@@ -276,39 +251,9 @@ sizes?.disconnect();
 sizes = new ResizeObserver(look);
 for (const el of [group, rail, menu]) if (el) sizes.observe(el);
 
-wireDrag(nav, nav?.querySelector('.tasks-places-group'), PINS[0], false);
-wireDrag(rail, rail?.querySelector('.lists-rail-pins'), PINS[1], true);
+wireDrag(nav, group);
 }
 initRow();
-
-// What the server drew after a pin (lists_drawn): the lines, the ⋯, the row of
-// pills (or at the sheet's top, where a first list's goes) and the Pin in the
-// list's ⋯ menu, each in the old one's place. The sidebar stays where it was
-// scrolled to, the focus on the line it was on.
-const PIN_FORM = 'form[action="/tasks/pin-list"]';
-function putLists(drawn) {
-  const box = document.querySelector('.sidebar'), top = box?.scrollTop;
-  const line = document.activeElement?.closest('.lists-rail-item')?.dataset.place;
-  for (const sel of ['.lists-rail', '.tasks-places', PIN_FORM]) {
-    const fresh = drawn.querySelector(sel);
-    if (!fresh) continue;
-    const now = document.importNode(fresh, true), old = document.querySelector(sel);
-    if (old) old.replaceWith(now);
-    else if (sel === '.tasks-places') document.querySelector('.sheet')?.prepend(now);
-  }
-  if (waiting) orderPins(waiting);
-  putRows(menu, drawn);
-  if (dots) dots.hidden = !menu.querySelector('.spaces-menu-row');
-  initRow();
-  if (box) box.scrollTop = top;
-  if (line) document.querySelector(`.lists-rail-item[data-place="${CSS.escape(line)}"]`)?.focus({ preventScroll: true });
-}
-
-// Pins the list ref (pin '1') or unpins it ('0'); the answer is what that
-// changes here, by the view of the tasks the page shows.
-const pinList = (ref, pin, signal) => sendWrite('/tasks/pin-list', { signal, body: new URLSearchParams({ list: ref, pin, drawn: '1',
-  at: location.pathname, place: document.querySelector('.lists-rail [aria-current]')?.dataset.place ?? '' }) });
-rowsPin(menu, (key, pin, signal) => pinList(key.slice('list:'.length), pin, signal), putLists, turn);
 
 // A list made on this page is one this browser has shown, so it isn't marked
 // new. It is pinned: asked for once more, that changes nothing and gives the
@@ -319,10 +264,6 @@ document.addEventListener('zone:list-made', e => {
   if (!menu || !ref) return;
   const seen = readSeen();
   if (seen) { seen.add('list:' + ref); writeSeen(seen); }
-  turn(async () => {
-    try {
-      const drawn = await drawnMenu(menu, await pinList(ref, '1', AbortSignal.timeout(20000)));
-      if (drawn && (!sharingOn() || drawn.querySelector('.lists-drawn[data-sharing]'))) putLists(drawn);
-    } catch (_) {}
-  });
+  pins.change(() => pinList(ref, '1'),
+    { quiet: true, wanted: drawn => !sharingOn() || !!drawn.querySelector('[data-drawn][data-sharing]') });
 });

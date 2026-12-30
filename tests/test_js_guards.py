@@ -202,7 +202,7 @@ TRUSTED_TODAY = {
 PARSED = re.compile(r"\.parseFromString\s*\(")
 PARSED_TODAY = {
     # The sidebar's lines after a pin (pinned_lines, lists_drawn), which only the server's template draws.
-    "js/chrome.js": 1,
+    "js/navedit.js": 1,
     "js/discuss.js": 1,
     "js/notifications.js": 1,
     "js/page.js": 1,

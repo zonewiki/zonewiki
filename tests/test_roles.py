@@ -274,7 +274,7 @@ EXEMPT = {
     "POST /appearance",                                 # light or dark, a cookie of their browser (go/internal/web/appearance_test.go)
     "POST /api/report",                                 # a mail to who runs the wiki, a viewer's too: nothing of the wiki (test_report.py)
     "POST /notifications",                              # which mail they want, beside their watches: nothing of the wiki (test_email.py)
-    "POST /api/pin-space",                              # the spaces pinned to their sidebar, beside their watches: nothing of the wiki (go/internal/web/spacepins_test.go)
+    "POST /api/pin-space", "POST /api/pin-space-order",                              # the spaces pinned to their sidebar, beside their watches: nothing of the wiki (go/internal/web/spacepins_test.go)
     "POST /updates/read", "POST /updates/unread",       # the mentions of them read, and unread again, beside their watches: nothing of the wiki (test_page_mentions.py)
     "POST /watch", "POST /watch/read",                  # what they watch and have seen of it: theirs, nothing of the wiki (test_watch.py)
     "POST /tell/{slug...}",                             # telling others who read a page: their watch files, nothing of the wiki (test_tell.py)

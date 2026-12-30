@@ -6,6 +6,7 @@ package tasks
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
@@ -528,8 +529,10 @@ func movesToPlace(order, ids []string, pos tasklogic.OrderPos) ([]tasksyntax.Tas
 
 // PinListOp pins the list user names ref ("1": last), makes it their first
 // pinned list ("first"), or unpins it ("0"). The pins are the user's own
-// (their registry); one with no private folder has none (inboxRefused).
-func (tk *Tasks) PinListOp(user access.Asker, ref, pin string) error {
+// (their registry); one with no private folder has none (inboxRefused). shown:
+// the lists the sidebar's edit mode has ticked, pinned with this first change
+// (pinsBegun).
+func (tk *Tasks) PinListOp(user access.Asker, ref, pin string, shown ...string) error {
 	words := commitwords.ListPinned
 	switch pin {
 	case "0":
@@ -538,16 +541,23 @@ func (tk *Tasks) PinListOp(user access.Asker, ref, pin string) error {
 		words = commitwords.ListPinnedFirst
 	}
 	return tk.changeListRefs(user, ref, words, func(reg *taskfiles.Registry, l tasksyntax.ListInfo, is func(string) bool) error {
+		pins, _, err := tk.pinsBegun(user, reg, shown)
+		if err != nil {
+			return err
+		}
 		switch pin {
 		case "0":
-			reg.Pinned = slices.DeleteFunc(reg.Pinned, is)
+			reg.Pinned = slices.DeleteFunc(pins, is)
 		case "1":
-			if slices.ContainsFunc(reg.Pinned, is) {
+			if !slices.ContainsFunc(pins, is) {
+				pins = append(pins, l.Ref)
+			}
+			if slices.Equal(pins, reg.Pinned) {
 				return errRegistryUnchanged
 			}
-			reg.Pinned = append(reg.Pinned, l.Ref)
+			reg.Pinned = pins
 		case "first":
-			reg.Pinned = append([]string{l.Ref}, slices.DeleteFunc(reg.Pinned, is)...)
+			reg.Pinned = append([]string{l.Ref}, slices.DeleteFunc(pins, is)...)
 		default:
 			return refusal.Refuse(msgListPinInvalid)
 		}
@@ -606,18 +616,22 @@ func (tk *Tasks) SetMineUnassignedOp(user access.Asker, ref, show string) error 
 }
 
 // PinOrderOp puts user's pinned lists in the order refs names them (the
-// row's pills, dragged): the pinned lists among refs first, as named, then
+// row's pills or edit mode's rows, dragged): the pinned lists among refs first, as named, then
 // the pinned ones it leaves out, as they were. Nothing is pinned or unpinned by it: a pin
 // whose list user doesn't see now (its space closed or unreadable, a
-// connection not given it) stays at its place among them (pinsReordered).
-// An order that is the one they have writes nothing.
-func (tk *Tasks) PinOrderOp(user access.Asker, refs []string) error {
+// connection not given it) stays at its place among them (PinsReordered).
+// An order that is the one they have writes nothing. shown: as PinListOp's.
+func (tk *Tasks) PinOrderOp(user access.Asker, refs []string, shown ...string) error {
 	if err := tk.OwnRegistryRefused(user); err != nil {
 		return err
 	}
 	return tk.changeRegistry(user, tk.InboxOwner(user), commitwords.PinsReordered.Say(), func(reg *taskfiles.Registry) error {
-		pins, changed := pinsReordered(reg.Pinned, refs, tk.TaskLists(user))
-		if !changed {
+		begun, known, err := tk.pinsBegun(user, reg, shown)
+		if err != nil {
+			return err
+		}
+		pins, changed := shared.PinsReordered(begun, refs, known)
+		if !changed && slices.Equal(begun, reg.Pinned) {
 			return errRegistryUnchanged
 		}
 		reg.Pinned, reg.PinsSet = pins, true
@@ -625,37 +639,24 @@ func (tk *Tasks) PinOrderOp(user access.Asker, refs []string) error {
 	})
 }
 
-// pinsReordered: the saved pins with those of lists (what the user sees) in
-// the order refs names them, those it leaves out after them; a pin of no
-// list there stays where it is in the row. changed: those of lists are in
-// another order than before.
-func pinsReordered(pins, refs []string, lists map[string]tasksyntax.ListInfo) (out []string, changed bool) {
-	seen := func(ref string) string { l, _ := tasksyntax.ResolveList(ref, lists); return l.Ref }
-	var was, now []string
-	for _, pin := range pins {
-		if ref := seen(pin); ref != "" && !slices.Contains(was, ref) {
-			was = append(was, ref)
+// pinsBegun: reg's pins as a change of them finds them (shared.PinsBegun, of
+// shown) and what tells which list of user's a ref is. Refused where none of
+// the pins counts and some lists, or a space's own file (PlacesTold), can't be
+// read, as one of those may be pinned.
+func (tk *Tasks) pinsBegun(user access.Asker, reg *taskfiles.Registry, shown []string) ([]string, func(string) string, error) {
+	lists := tk.TaskLists(user)
+	known := func(ref string) string {
+		l, _ := tasksyntax.ResolveList(tasksyntax.CleanList(ref), lists)
+		return l.Ref
+	}
+	if len(shown) > 0 && len(reg.Pinned) > 0 && shared.NonePinned(reg.Pinned, known) {
+		if err := tk.ListsUnread(user); err != nil {
+			return nil, nil, err
+		} else if err := tk.PlacesTold(user); err != nil {
+			return nil, nil, errors.Join(taskfiles.ErrCorrupt, err)
 		}
 	}
-	for _, ref := range refs {
-		if ref = seen(tasksyntax.CleanList(ref)); slices.Contains(was, ref) && !slices.Contains(now, ref) {
-			now = append(now, ref)
-		}
-	}
-	for _, ref := range was {
-		if !slices.Contains(now, ref) {
-			now = append(now, ref)
-		}
-	}
-	changed = !slices.Equal(was, now)
-	for _, pin := range pins {
-		if seen(pin) == "" {
-			out = append(out, pin)
-		} else if len(now) > 0 { // none left: a list pinned twice (a hand edit) is so once
-			out, now = append(out, now[0]), now[1:]
-		}
-	}
-	return out, changed
+	return shared.PinsBegun(reg.Pinned, shown, known), known, nil
 }
 
 // SetListTabs writes the shared set of tabs of the list user names ref

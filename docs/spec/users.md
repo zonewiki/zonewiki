@@ -617,7 +617,7 @@ Listed are only those that change nothing of the wiki:
 | Their own password and mail address | `POST /password`, `POST /email`, `POST /email/resend`, `POST /email/confirm/{token}` |
 | Light or dark, for their browser | `POST /appearance` |
 | Their own MCP token and their assistants' connections (OAuth's routes; End and Change… on Connect an assistant), whose writing tools are refused all the same | `POST /assistant/token`, `POST /assistant/revoke`, `POST /oauth/authorize`, `POST /oauth/token`, `POST /oauth/register`, `POST /oauth/revoke`, `POST /assistant/connections/{id}/revoke`, `POST /assistant/connections/{id}/change` |
-| What they watch, which mail they want, which of their news is read, and the spaces pinned to their sidebar | `POST /watch`, `POST /watch/read`, `POST /notifications`, `POST /updates/read`, `POST /updates/unread`, `POST /api/pin-space` |
+| What they watch, which mail they want, which of their news is read, and the spaces pinned to their sidebar | `POST /watch`, `POST /watch/read`, `POST /notifications`, `POST /updates/read`, `POST /updates/unread`, `POST /api/pin-space`, `POST /api/pin-space-order` |
 | A word to others: of a page they read (Tell… in `docs/spec/navigation.md`), to a listed space's owners to ask to join (`docs/spec/spaces.md`), a problem to whoever runs Zonewiki (Reporting a problem in `docs/spec/navigation.md`) | `POST /tell/{slug...}`, `POST /spaces/{space}/ask`, `POST /api/report` |
 
 A new write route is so closed to viewers until it is listed, in the code and here (`TestTheSpecListsWhatAViewerMaySend`).

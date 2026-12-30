@@ -13,7 +13,7 @@ from typing import Any
 
 from playwright.sync_api import expect
 
-from conftest import card, make_list, more_menu, open_edit, settle, sign_in
+from conftest import card, edit_lines, make_list, more_menu, open_edit, settle, sign_in
 from editor_driver import task_comment
 from test_task_inbox import new
 
@@ -280,7 +280,7 @@ def many_spaces(page):
     for i in range(11):
         assert page.request.post("/spaces", form={"for": "me", "name": f"shelf{i}", "title": f"Shelf {i}"}).ok
     page.goto("/")
-    page.get_by_role("link", name="More spaces").click()
+    edit_lines(page, "spaces")
 
 
 def many_lists(page):
@@ -288,11 +288,16 @@ def many_lists(page):
     for name in ("shed", "shop"):
         assert page.request.post("/api/tasks/lists", data={"name": name}).ok
     page.goto("/")
-    page.get_by_role("link", name="More lists").click()
+    edit_lines(page, "tasks")
 
 
 def last_pin(page):
-    page.locator(".spaces-menu:visible .spaces-menu-pin").last.click()
+    page.locator(".nav-edit-row:visible input").last.click()
+
+
+def first_row_down(page):
+    page.locator(".nav-edit-handle:visible").first.press("ArrowDown")
+
 
 def mentioned(page):
     sign_in(page, "bob")
@@ -302,6 +307,7 @@ def mentioned(page):
 
 
 NO_ANSWER = "Not saved: no answer from Zonewiki"
+LOST = "Can't tell whether that was saved: no answer from Zonewiki"   # a pin or their order
 
 WRITES = [
     Write("a new task", "js/taskdata.js", "/api/tasks", new_task, button("Save"), NO_ANSWER,
@@ -356,9 +362,9 @@ WRITES = [
     Write("Commit All", "js/git.js", "/api/commit-all", at("/uncommitted"), click("#commit-all-btn"),
           "Not committed: no answer from Zonewiki", page="# Shopping\n", alert=True, other=note_typed,
           taken="The files are committed: reload the page to see it."),
-    Write("the pins' order", "js/listsrow.js", "/tasks/pin-order", two_pins, last_pin_first, "Order not saved: no answer from Zonewiki"),
-    Write("a space pinned", "js/chrome.js", "/api/pin-space", many_spaces, last_pin,
-          "Can't tell whether the pin was saved: no answer from Zonewiki"),
-    Write("a list pinned", "js/listsrow.js", "/tasks/pin-list", many_lists, last_pin, "Can't tell whether the pin was saved: no answer from Zonewiki"),
+    Write("the pins' order", "js/listsrow.js", "/tasks/pin-order", two_pins, last_pin_first, LOST),
+    Write("a space pinned", "js/navedit.js", "/api/pin-space", many_spaces, last_pin, LOST),
+    Write("the pinned spaces' order", "js/navedit.js", "/api/pin-space-order", many_spaces, first_row_down, LOST),
+    Write("a list pinned", "js/listsrow.js", "/tasks/pin-list", many_lists, last_pin, LOST),
     Write("a mention read", "js/updates.js", "path", mentioned, click(".updates-mention .updates-row-read"), NO_ANSWER, to="/updates/*"),
 ]

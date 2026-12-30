@@ -324,6 +324,40 @@ def _wait_when_there(page):
 _TURN_JS = "() => new Promise(r => requestAnimationFrame(() => setTimeout(r)))"
 
 
+def edit_lines(page, key: str):
+    """The sidebar's edit mode of the section key ("spaces", "tasks"), opened
+    from the ⋯ beside its heading."""
+    section = page.locator(f'.nav-section[data-section="{key}"]')
+    section.locator(".nav-head").hover()
+    section.locator(".nav-dots").click()
+    page.get_by_role("menuitem", name="Edit", exact=True).click()
+    return section.locator(".nav-edit")
+
+
+def line_tick(box, name: str):
+    """The tick of the space or list name in edit mode (edit_lines)."""
+    return box.get_by_role("checkbox", name=f"Pin {name} to the sidebar", exact=True)
+
+
+def lines_ticked(box) -> list[str]:
+    """The names ticked in edit mode, in their order."""
+    return box.locator(".nav-edit-row").evaluate_all("rows => rows.filter(r => r.querySelector('input').checked).map(r => r.innerText.trim())")
+
+
+def drag_line(box, name: str, to: str, drop: bool = True, held: bool = False):
+    """Drags the ticked row name onto the upper half of the row to (held: while
+    the test holds a request back)."""
+    page = box.page
+    at = lambda name: box.locator(".nav-edit-row").filter(has=page.get_by_text(name, exact=True))  # noqa: E731
+    a, b = box_of(at(name).locator(".nav-edit-handle"), held), box_of(at(to), held)
+    page.mouse.move(a["x"] + a["width"] / 2, a["y"] + a["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(a["x"] + a["width"] / 2, b["y"] + 4, steps=4)
+    page.wait_for_timeout(400)   # a place a frame
+    if drop:
+        page.mouse.up()
+
+
 def settle(page, timeout_ms: int = WAIT_MS):
     """Wait until the page's own requests (fetch, XHR) have their answers
     and the page has handled them. The server writes before it answers, so

@@ -38,7 +38,10 @@ func TestAViewNamesNoSpaceItsReaderWasTakenOff(t *testing.T) {
 	} {
 		sb := &sidebar{}
 		sv.addSpaceLines(rq, sb, nil, c.listed, "", wiki.Place{})
-		if !reflect.DeepEqual(sb, &sidebar{Spaces: c.want}) {
+		if sb.More.Count() != btoi(c.want != nil) {
+			t.Errorf("listed %v: the rows %+v", c.listed, sb.More)
+		}
+		if sb.More = nil; !reflect.DeepEqual(sb, &sidebar{Spaces: c.want}) {
 			t.Errorf("listed %v: %+v, %+v", c.listed, sb, sb.Spaces)
 		}
 	}

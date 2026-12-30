@@ -285,7 +285,7 @@ A task is in one list and can have any number of tags.
 The row of pills at the top of the Tasks page has **My tasks**, **Inbox**, your pinned lists, and **More ▾** with every other list and **All tasks**.
 Each pill counts what is due today or overdue there. What is new for you is behind the **bell** in the sidebar ([News about your tasks](#news-about-your-tasks)).
 On a wide screen the lists stand in the sidebar instead, under **Tasks**, on every page: your pinned lists, or all of them while you have pinned none and they are few.
-The **⋯** under them opens **More lists**, a menu of every list with a field to find one.
+The last line under them, such as **⋯ 5 more**, opens the others, with a field to find one.
 Zonewiki remembers the list you picked: the **Tasks** icon or tab leads back to it.
 
 Where tasks of several lists show, a card names its list; click the name to open it (on a phone, tap the task first).
@@ -351,10 +351,10 @@ A task that is new to you (one just given to you, one you just made) is on top t
 
 ### Pins and list settings
 
-A pin only makes a list a pill, or a line in the sidebar; drag them to reorder them.
-To pin lists on a wide screen, click the **⋯** under your lists in the sidebar, then the pin beside a list's name, and again to take it off.
+A pin only makes a list a pill, or a line in the sidebar; drag the pills to reorder them.
+On a wide screen, click the **⋯** beside **Tasks** in the sidebar and choose **Edit** to tick the lists you want and drag them into order ([The sidebar](navigation.md#the-sidebar)).
 **Pin** and **Unpin** are in a list's ⋯ menu too, also on a phone.
-Pins are your own: a list you make is pinned for you, and a list someone else made is under **More** and in **More lists** until you pin it.
+Pins are your own: a list you make is pinned for you, and a list someone else made is under **More**, or behind the last line in the sidebar, until you pin it.
 
 **List settings…**, first in the ⋯ menu, sets how a list behaves for everyone who looks at it:
 

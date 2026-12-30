@@ -167,9 +167,8 @@ func TestASpaceHasALineInTheSidebar(t *testing.T) {
 }
 
 // Private and made spaces count together: up to ten each have a line, over ten
-// five of each half at most; from two on each has a row in More spaces, the
-// private ones first, with a find field at any number, but the default private
-// one. The strip's menus have a half each, a find field over ten.
+// five of each half at most, the others in the last line; from two on each has a
+// row in edit mode, the private ones first, but the default private one. The strip's menus have a half each, a find field over ten.
 func TestUpToTenSpacesEachHaveALine(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -182,19 +181,19 @@ func TestUpToTenSpacesEachHaveALine(t *testing.T) {
 		{0, 1, "/page/main/index", "Private · m0", "", ""},
 		{1, 0, "/page/main/index", "Private · o0", "private", "-"},
 		{1, 0, "/page/OWN/index", "Private+ · o0*", "private", "-"},
-		{2, 0, "/page/main/index", "Private · o0 · o1", "more-spaces+ private", "-"},
-		{2, 0, "/spaces", "Private · o0 · o1", "more-spaces+ private", "-"},
-		{0, 2, "/page/main/index", "Private · m0 · m1", "more-spaces+ spaces", ""},
-		{1, 1, "/page/main/index", "Private · o0 · m0", "more-spaces+ private", ""},
-		{1, 1, "/page/MADE/index", "Private · o0 · m0*", "more-spaces+ private", "true"},
-		{1, 1, "/spaces", "Private · o0 · m0", "more-spaces+ private", "page"},
-		{2, 8, "/page/main/index", "Private · o0 · o1 · m0 · m1 · m2 · m3 · m4 · m5 · m6 · m7", "more-spaces+ spaces private", ""},
-		{8, 2, "/page/main/index", "Private · o0 · o1 · o2 · o3 · o4 · o5 · o6 · o7 · m0 · m1", "more-spaces+ spaces private", ""},
-		{2, 9, "/page/MADE/index", "Private · o0 · o1 · m0 · m1 · m2 · m3 · m8*", "more-spaces+ spaces private", "true"},
-		{9, 2, "/page/OWN/index", "Private+ · o0 · o1 · o2 · o3 · o8* · m0 · m1", "more-spaces+ spaces private", ""},
-		{10, 1, "/page/main/index", "Private · o0 · o1 · o2 · o3 · o4 · m0", "more-spaces+ private+", ""},
-		{10, 1, "/page/MADE/index", "Private · o0 · o1 · o2 · o3 · o4 · m0*", "more-spaces+ private+", "true"},
-		{0, 11, "/page/main/index", "Private · m0 · m1 · m10 · m2 · m3", "more-spaces+ spaces+", ""},
+		{2, 0, "/page/main/index", "Private · o0 · o1", "private", "-"},
+		{2, 0, "/spaces", "Private · o0 · o1", "private", "-"},
+		{0, 2, "/page/main/index", "Private · m0 · m1", "spaces", ""},
+		{1, 1, "/page/main/index", "Private · o0 · m0", "private", ""},
+		{1, 1, "/page/MADE/index", "Private · o0 · m0*", "private", "true"},
+		{1, 1, "/spaces", "Private · o0 · m0", "private", "page"},
+		{2, 8, "/page/main/index", "Private · o0 · o1 · m0 · m1 · m2 · m3 · m4 · m5 · m6 · m7", "spaces private", ""},
+		{8, 2, "/page/main/index", "Private · o0 · o1 · o2 · o3 · o4 · o5 · o6 · o7 · m0 · m1", "spaces private", ""},
+		{2, 9, "/page/MADE/index", "Private · o0 · o1 · m0 · m1 · m2 · m3 · m8*", "spaces private", "true"},
+		{9, 2, "/page/OWN/index", "Private+ · o0 · o1 · o2 · o3 · o8* · m0 · m1", "spaces private", ""},
+		{10, 1, "/page/main/index", "Private · o0 · o1 · o2 · o3 · o4 · m0", "private+", ""},
+		{10, 1, "/page/MADE/index", "Private · o0 · o1 · o2 · o3 · o4 · m0*", "private+", "true"},
+		{0, 11, "/page/main/index", "Private · m0 · m1 · m10 · m2 · m3", "spaces+", ""},
 	}
 	named := func(before string, n int) (names []string) {
 		for i := range n {
@@ -241,9 +240,9 @@ func TestUpToTenSpacesEachHaveALine(t *testing.T) {
 			t.Errorf("%d and %d at %s: the strip's Spaces is %q, want %q", c.private, c.made, c.at, strip, c.strip)
 		}
 		var menus []string
-		for _, m := range regexp.MustCompile(`(?s)<div class="spaces-menu [^>]*data-module="(more-spaces|spaces|private)".*?</div>`).FindAllStringSubmatch(page, -1) {
+		for _, m := range regexp.MustCompile(`(?s)<div class="spaces-menu [^>]*data-module="(spaces|private)".*?</div>`).FindAllStringSubmatch(page, -1) {
 			menus = append(menus, m[1]+map[bool]string{true: "+"}[strings.Contains(m[0], `type="search"`)])
-			want := map[string][]string{"more-spaces": append(append(slices.Clone(private[1:]), made...), "/spaces"), "spaces": append(slices.Clone(made), "/spaces"), "private": private}[m[1]]
+			want := map[string][]string{"spaces": append(slices.Clone(made), "/spaces"), "private": private}[m[1]]
 			var items []string
 			for _, item := range sidebarMenuRE.FindAllStringSubmatch(m[0], -1) {
 				items = append(items, item[1])
@@ -251,22 +250,28 @@ func TestUpToTenSpacesEachHaveALine(t *testing.T) {
 			if !slices.Equal(items, want) {
 				t.Errorf("%d and %d: the menu %s has %v, want %v", c.private, c.made, m[1], items, want)
 			}
-			var rows, wantRows []string // / the line between the halves
-			for _, row := range regexp.MustCompile(`<hr|data-row="([^"]*)"`).FindAllStringSubmatch(m[0], -1) {
-				rows = append(rows, cmp.Or(row[1], "/"))
+		}
+		// Edit mode: a row for each from two on, the private ones first. The last
+		// line: how many have no line.
+		var rows, wantRows []string // / the line between the halves
+		for _, row := range regexp.MustCompile(`<hr class="nav-edit-sep"|data-row="([^"]*)"`).FindAllStringSubmatch(nav, -1) {
+			rows = append(rows, cmp.Or(row[1], "/"))
+		}
+		if c.private+c.made > 1 {
+			for _, name := range named("o", c.private) {
+				wantRows = append(wantRows, "~/"+who+"/"+name)
 			}
-			if m[1] == "more-spaces" {
-				for _, name := range named("o", c.private) {
-					wantRows = append(wantRows, "~/"+who+"/"+name)
-				}
-				if c.private > 0 && c.made > 0 {
-					wantRows = append(wantRows, "/")
-				}
-				wantRows = append(wantRows, slices.Sorted(slices.Values(named(who+"-m", c.made)))...)
+			if c.private > 0 && c.made > 0 {
+				wantRows = append(wantRows, "/")
 			}
-			if !slices.Equal(rows, wantRows) {
-				t.Errorf("%d and %d: the menu %s has the rows %v, want %v", c.private, c.made, m[1], rows, wantRows)
-			}
+			wantRows = append(wantRows, named(who+"-m", c.made)...)
+		}
+		private0 := func(rows []string) int { return max(slices.Index(rows, "/"), 0) }
+		if private0(rows) != private0(wantRows) || !slices.Equal(slices.Sorted(slices.Values(rows)), slices.Sorted(slices.Values(wantRows))) {
+			t.Errorf("%d and %d: the rows are %v, want %v", c.private, c.made, rows, wantRows)
+		}
+		if left := strconv.Itoa(c.private + c.made - strings.Count(got, " · ")); !strings.Contains(nav, "<span>"+left+" more</span>") || strings.Contains(nav, "more spaces\" hidden>") != (left == "0") {
+			t.Errorf("%d and %d at %s: the last line isn't %s more", c.private, c.made, c.at, left)
 		}
 		if got := strings.Join(menus, " "); got != c.menus {
 			t.Errorf("%d and %d: menus %s, want %s", c.private, c.made, got, c.menus)
@@ -546,7 +551,7 @@ func TestTheSpaceLinesAskNothingOfTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
-		"addSpaceLines": "Shared.MayWatch Shared.PinsOf namePrivate nameSpaces spaceLabels",
+		"addSpaceLines": "Access.SpacesUntold Shared.MayWatch Shared.PinsOf namePrivate nameSpaces spaceLabels",
 		"nameSpaces":    "Access.PlaceAt Access.PlaceCrumb Access.SpaceTip",
 		"spaceLabels":   "Access.PlaceAt Access.SpaceLabelTo",
 		"namePrivate":   "Access.HomeURL Access.MarkLabel",

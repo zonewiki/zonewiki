@@ -177,6 +177,7 @@ WRITES = [
     ("POST /tasks/mine-unassigned", "POST", "/tasks/mine-unassigned", {"data": {"list": "secretlist", "show": "1"}}),
     ("POST /tasks/pin-order", "POST", "/tasks/pin-order", {"data": {"list": "secretlist"}}),
     ("POST /api/pin-space", "POST", "/api/pin-space", {"data": {"space": "~/alice/journal", "pin": "1", "at": "/page/~/alice/journal/index"}}),
+    ("POST /api/pin-space-order", "POST", "/api/pin-space-order", {"data": {"space": "~/alice/journal", "shown": "~/alice/journal", "at": "/page/~/alice/journal/index"}}),
     ("POST /tasks/follow-list", "POST", "/tasks/follow-list", {"data": {"list": "secretlist", "follow": "1"}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "set": {"keep": "1"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "secretlist", "was_tabs": DEFAULT_TABS, "tabs": TABS}}),

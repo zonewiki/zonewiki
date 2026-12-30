@@ -145,12 +145,12 @@ def test_tab_goes_through_the_sidebar_or_past_it(page, wiki):
     box = box_of(skip)
     assert box["x"] >= 0 and box["y"] >= 0 and skip.evaluate("el => getComputedStyle(el).clipPath") == "none"
     seen = []
-    for _ in range(12):
+    for _ in range(13):
         page.keyboard.press("Tab")
         seen.append(focused())
     assert [name for _, name in seen[:4]] == ["Zonewiki home", "Updates", "Sidebar", "Search"]
-    assert [cls for cls, _ in seen[4:10]] == ["module-link", "sidebar-heading", "module-link", "module-link", "sidebar-heading", "lists-rail-item lists-rail-all"], seen
-    assert seen[10][1] == f"{settings.TEST_USER}: account menu", seen
+    assert [cls for cls, _ in seen[4:11]] == ["module-link", "sidebar-heading", "nav-dots", "module-link", "module-link", "sidebar-heading", "lists-rail-item lists-rail-all"], seen
+    assert seen[11][1] == f"{settings.TEST_USER}: account menu", seen
     assert page.evaluate("document.querySelector('main').contains(document.activeElement)"), seen    # then the page
     # The link past it: the next Tab is in the page.
     skip.focus()
@@ -743,7 +743,7 @@ def _section(page, name):
 
 
 def _lines(section):
-    return section.locator("a:visible").all_inner_texts()
+    return section.locator("a:visible:not(.nav-dots)").all_inner_texts()
 
 
 def _fold_cookie(page):

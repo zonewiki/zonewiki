@@ -5,7 +5,7 @@ there is refused and says why, what she typed stays, and nothing is bob's."""
 from datetime import date
 
 import pytest
-from conftest import box_of, make_list, settle, wait_until
+from conftest import box_of, drag_line, edit_lines, lines_ticked, make_list, settle, wait_until
 from editor_driver import is_done, page_editor, task_comment
 from playwright.sync_api import expect
 from test_spaces import members_are, open_new
@@ -250,12 +250,11 @@ def test_a_refused_order_of_the_pins_goes_back_and_says_why(page, wiki):
     for name in ("a", "b"):
         make_list(page, name, pin=True)
     page.goto("/tasks")
-    pins = page.locator(".lists-rail-pins .lists-rail-item")
-    expect(pins).to_have_text(["a", "b"])
+    box = edit_lines(page, "tasks")
     refuse(page, "**/tasks/pin-order")
-    pins.nth(1).drag_to(pins.nth(0), target_position={"x": 20, "y": 2})
+    drag_line(box, "b", "a")
     expect(page.locator(".raw-toast", has_text=WHY)).to_be_visible()
-    expect(pins).to_have_text(["a", "b"])
+    assert lines_ticked(box) == ["a", "b"]
 
 
 def test_a_refused_preview_is_never_shown_as_the_page(page, wiki):

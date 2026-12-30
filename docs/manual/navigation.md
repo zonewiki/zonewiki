@@ -24,16 +24,23 @@ Besides **Private** and **Wiki**, up to ten spaces each have one.
 With more, up to five private and five shared ones do: always the one you're in, and of the shared ones those you opened last.
 Up to ten lists each have one too, of more only five.
 
-The small **⋯** under the spaces opens **More spaces**, a menu of all of them; the one under the lists opens **More lists**.
-Click a name to go there.
-In a long menu, type part of a name to find it, and press `Enter` to open the first.
-**Manage spaces…**, at the end of **More spaces**, shows your spaces with their settings.
-The ⋯ of the spaces is there once you're in two or more besides **Private** and **Wiki**.
+The last line under the spaces, such as **⋯ 5 more**, opens the ones without a line, and so does the one under your lists.
+Click a name to go there, or type part of it and press `Enter` to open the first.
 
-You can choose the lines yourself: click the pin beside a name in the menu, and again to take it off.
-With a pin on a space, only your pinned spaces and the one you're in have a line; with a pin on a list, only your pinned lists and the one you're looking at.
+You can choose the lines yourself, and their order:
+
+1. Point at the heading **Spaces** or **Tasks**, click the **⋯** beside it and choose **Edit**.
+2. Tick what should have a line. What has one now is ticked already.
+3. Drag a ticked name by its handle to move it, or press `↑` and `↓` on the handle.
+4. Click **Done**, or press `Esc`.
+
+Each change is saved at once.
+From then on only what you ticked has a line, and the space or list you're in.
+Untick everything to go back to the lines Zonewiki chooses.
 **Private**, **Wiki**, **My tasks**, **Inbox** and **All tasks** always keep theirs.
-Only you see your pins.
+Only you see what you chose.
+
+**Manage spaces…**, in the **⋯** beside **Spaces**, shows your spaces with their settings.
 
 [Teams](teams.md) explains private pages and spaces.
 

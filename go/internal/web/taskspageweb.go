@@ -107,20 +107,14 @@ func (sv *Server) mineTasksCase(rq *shared.Req) tasksCase {
 }
 
 // listsUnread: the error of a space whose lists user sees and that can't be
-// read, nil where all can: ref, which no list has, may be one of its. A ref
+// read (Tasks.ListsUnread), nil where all can: ref, which no list has, may be one of its. A ref
 // with its space asks that space alone (Tasks.ListUnread), one user doesn't
 // see as one that isn't there: nil.
 func (sv *Server) listsUnread(user asker.Asker, ref string) error {
 	if tasksyntax.ParseListAddress(ref).Space != "" {
 		return sv.wk.Tasks.ListUnread(user, ref)
 	}
-	files := sv.wk.Access.TaskFiles
-	for _, o := range files.Owners(user) {
-		if _, err := files.ReadListsStrict(o); err != nil {
-			return err
-		}
-	}
-	return nil
+	return sv.wk.Tasks.ListsUnread(user)
 }
 
 // listTasksCase: ?list=<ref>: the list of that ref, the Inbox (?list=inbox,

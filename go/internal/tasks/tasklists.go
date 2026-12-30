@@ -252,6 +252,17 @@ func (tk *Tasks) ListUnread(user access.Asker, ref string) error {
 	return err
 }
 
+// ListsUnread: why some lists of user's are missing from those they see: a
+// registry of a place of theirs that can't be read; nil where all can.
+func (tk *Tasks) ListsUnread(user access.Asker) error {
+	for _, o := range tk.TaskFiles.Owners(user) {
+		if _, err := tk.TaskFiles.ReadListsStrict(o); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // noList: what a write to the list ref, which user sees none of, is
 // refused with: that there is no such list, or ErrCorrupt where it can't be
 // told (ListUnread).

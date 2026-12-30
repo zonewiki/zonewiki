@@ -240,7 +240,7 @@ class TestListSwitcher:
     def test_the_lists_in_the_sidebar(self, client, wiki_dir):
         # Under Tasks the sidebar has the views (My tasks and the Inbox with
         # their counts, All tasks), the pins (with counts) and the list on
-        # screen (none); every list in the menu More lists. No pin on a line.
+        # screen (none); every list in edit mode, the pinned first. No pin on a line.
         self.wiki(client, wiki_dir)
         create_task(client, title="Report", list="task", due_date=date.today().isoformat())
         html = self.get(client, "/tasks?list=shop")
@@ -252,15 +252,13 @@ class TestListSwitcher:
             ("/tasks?list=inbox", "inbox", "Inbox", False),
             ("/tasks", "all", "All tasks", False),
             ("/tasks?list=task", "list:task", "task", False), ("/tasks?list=shop", "list:shop", "shop", True)]
-        pins, rest = rail.split('<div class="lists-rail-pins">', 1)[1].split("</div>", 1)
+        pins, rest = (next(line for line in rail.split("</a>") if f'data-place="list:{name}"' in line) for name in ("task", "shop"))
         assert re.search(r'class="module-due"[^>]*>1<', pins) and "<svg" not in pins   # no pin: the place says it
         assert "module-counts" not in rest
-        assert "data-reorder" in rail.split(">", 1)[0]
-        assert re.findall(r'data-row="(list:[^"]+)"', html) == ["list:gifts", "list:shop", "list:task"]
+        assert re.findall(r'data-row="(list:[^"]+)"', html) == ["list:task", "list:gifts", "list:shop"]
         # Without a pin every list has its line; All tasks is the current one on /tasks.
         client.post("/tasks/pin-list", data={"list": "task", "pin": "0"}, headers=HOST)
         rail = self.get(client, "/tasks").split('<div class="lists-rail"', 1)[1].split('class="nav-more"', 1)[0]
-        assert "lists-rail-pins" not in rail
         assert re.findall(r'data-place="(list:[^"]+)"', rail) == ["list:gifts", "list:shop", "list:task"]
         assert re.search(r'class="lists-rail-item lists-rail-all"[^>]*aria-current="page"', rail)
 

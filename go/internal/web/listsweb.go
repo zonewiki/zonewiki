@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -535,14 +536,20 @@ func (sv *Server) newListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 	http.Redirect(w, r, tasksyntax.ListHref(ref), http.StatusFound)
 }
 
-// pinOrderRoute: the pinned lists in a new order (the row's pills, dragged:
-// js/listsrow.js): every list field a ref, in the order wanted.
+// pinOrderRoute: the pinned lists in a new order (the row's pills or the rows
+// of the sidebar's edit mode, dragged: js/listsrow.js): every list field a ref,
+// in the order wanted; shown and drawn as pinListRoute's.
 func (sv *Server) pinOrderRoute(w http.ResponseWriter, r *http.Request) {
 	if !formRead(w, r) {
 		return
 	}
-	if err := sv.wk.Tasks.PinOrderOp(userOf(r), r.PostForm["list"]); err != nil {
-		pageFailed(w, r, err)
+	drawn := r.PostFormValue("drawn") != ""
+	if err := sv.wk.Tasks.PinOrderOp(userOf(r), r.PostForm["list"], r.PostForm["shown"]...); err != nil {
+		listPinFailed(w, r, err, drawn)
+		return
+	}
+	if drawn {
+		sv.pinnedLists(w, r)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -694,20 +701,17 @@ func (sv *Server) followListRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // pinListRoute: a list's Pin and Unpin: pin is 1, first (its pill first) or 0.
-// From its ⋯ menu back to the list; from the sidebar's menu More lists (drawn=1)
-// what the pin changes of the page it is on (pinnedLists).
+// From its ⋯ menu back to the list; from the sidebar's edit mode (drawn=1) what
+// the pin changes of the page it is on (pinnedLists). shown: the lists ticked
+// there, each a ref, which the first change pins with it (PinListOp).
 func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
 	if !formRead(w, r) {
 		return
 	}
 	ref := tasksyntax.CleanList(r.PostFormValue("list"))
 	drawn := r.PostFormValue("drawn") != ""
-	if err := sv.wk.Tasks.PinListOp(userOf(r), ref, r.PostFormValue("pin")); err != nil {
-		if pe, ok := refusal.RefusalOf(err); drawn && ok && pe.Kind == refusal.RefusedNotFound {
-			pinRefused(w, http.StatusNotFound, pinNoList)
-			return
-		}
-		pageFailed(w, r, err)
+	if err := sv.wk.Tasks.PinListOp(userOf(r), ref, r.PostFormValue("pin"), r.PostForm["shown"]...); err != nil {
+		listPinFailed(w, r, err, drawn)
 		return
 	}
 	if drawn {
@@ -717,16 +721,25 @@ func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, tasksyntax.ListHref(ref), http.StatusFound)
 }
 
-// pinnedLists answers a list's pin with what it changes of the page it was made
-// on (at, its path; place, the view of the tasks it shows): the template
-// lists_drawn. It isn't the view last shown for it. While a space's lists can't
-// be read it says so instead: the lines would lack them, as if they were gone.
-func (sv *Server) pinnedLists(w http.ResponseWriter, r *http.Request) {
-	if err := sv.listsUnread(userOf(r), ""); err != nil {
+// listPinFailed answers a change of the pinned lists that wasn't made: to the
+// sidebar (drawn) in words it can say.
+func listPinFailed(w http.ResponseWriter, r *http.Request, err error, drawn bool) {
+	pe, refused := refusal.RefusalOf(err)
+	switch {
+	case drawn && refused && pe.Kind == refusal.RefusedNotFound:
+		pinRefused(w, http.StatusNotFound, pinNoList)
+	case drawn && errors.Is(err, taskfiles.ErrCorrupt):
 		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
-		pinRefused(w, http.StatusInternalServerError, pinUndrawn)
-		return
+		pinRefused(w, http.StatusInternalServerError, pinListsUnread)
+	default:
+		pageFailed(w, r, err)
 	}
+}
+
+// pinnedLists answers a change of the pinned lists with what it changes of the
+// page it was made on (at, its path; place, the view of the tasks it shows): the
+// template lists_drawn. It isn't the view last shown for it.
+func (sv *Server) pinnedLists(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	if place := r.PostFormValue("place"); sv.wk.Tasks.PlaceHrefFor(rq, place) != "" {
 		rq.TasksPlace = place
@@ -751,8 +764,8 @@ func (sv *Server) pinnedLists(w http.ResponseWriter, r *http.Request) {
 // pinNoList: the one answer for a list that isn't there or isn't theirs to see.
 const pinNoList = "There is no such list among yours."
 
-// pinUndrawn: a pin was kept, but what it changes can't be drawn.
-const pinUndrawn = "The pin is saved, but some of your lists can't be read now, so the sidebar stays as it was. The wiki's log says why."
+// pinListsUnread: why a change of the pinned lists wasn't kept.
+const pinListsUnread = "Not saved: some of your lists, or the file with your pins, can't be read now. The wiki's log says why."
 
 // mineUnassignedRoute: POST /tasks/mine-unassigned, a shared list's Show
 // unassigned in My tasks (show=1) and Hide (0) in its ⋯ menu, for who asks

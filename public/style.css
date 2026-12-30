@@ -526,7 +526,7 @@ main {
   }
   /* A thin line sets each section apart, on the strip too. */
   .nav-section { display: flex; flex-direction: column; flex: none; gap: 2px; margin-top: .375rem; padding-top: .5rem; border-top: 1px solid var(--border); }
-  :is(.sidebar-heading, .nav-more, .nav-spaces, .nav-sep) { display: none; }
+  :is(.nav-head, .nav-more, .nav-spaces, .nav-sep, .nav-unread, .nav-edit) { display: none; }
   .sidebar :is(.sidebar-home, .sidebar-toggle, .top-search, .top-updates, .module-link, .nav-space, .top-signin, .top-user) {
     display: flex; align-items: center; justify-content: center; flex: none;
     position: relative; box-sizing: border-box; min-height: 2.125rem;
@@ -585,10 +585,12 @@ main {
 }
 @media screen and (min-width: 641px) and (pointer: coarse) {
   .sidebar :is(.sidebar-home, .sidebar-toggle, .top-search, .top-updates, .module-link, .nav-space, .top-signin, .top-user) { min-height: 2.5rem; }
-  .sidebar .nav-section > .sidebar-heading { min-height: 2.5rem; }
-  .nav-section > .nav-more { min-height: 2.5rem; }
+  .sidebar .nav-head > .sidebar-heading, .nav-section > .nav-more, .nav-edit .nav-edit-row { min-height: 2.5rem; }
+  .sidebar .nav-edit .nav-edit-handle, .sidebar .nav-head > .nav-dots { width: 2.5rem; }
 }
 @media (hover: none), (pointer: coarse) { .sidebar .nav-fold-caret { visibility: visible; } }
+/* Tasks' only opens its menu. */
+@media (scripting: none) { button.nav-dots { visibility: hidden; } }
 /* The bell is in the row with the logo; on the strip it stands under Search,
    and Tab goes as one sees (reading-flow: where the browser has it, else the
    bell comes before the sidebar's button). Spaces and Private stand for the
@@ -618,24 +620,60 @@ main {
   /* A section's heading folds it: of its lines the view's alone stays, and
      Tasks' heading has the count its lines had. The strip has no headings and
      shows every icon. */
+  .nav-head { display: flex; align-items: stretch; flex: none; }
   .sidebar .sidebar-heading {
     display: flex; align-items: center; gap: .25rem; min-height: 1.75rem; padding: 0 .625rem;
     border: 0; border-radius: var(--radius-m); background: none; font: inherit; font-size: var(--text-xs); font-weight: 600; color: var(--muted); text-align: start; cursor: pointer;
   }
   .sidebar .sidebar-heading:hover { color: var(--fg); }
-  /* A section's last line, the ⋯ with all its spaces or lists: lower and
-     lighter than the others, its dots where the names start; as high as they are
+  .nav-section.folded .sidebar-heading { flex: 1; min-width: 0; }
+  /* The ⋯ beside it: with a mouse shown on the heading's line, as a section's
+     pencil on a page. */
+  .nav-section:not(.folded) .nav-dots:not([hidden]) {
+    display: flex; align-items: center; justify-content: center; width: 1.75rem; padding: 0; border: 0; border-radius: var(--radius-m);
+    background: none; cursor: pointer;
+  }
+  .nav-dots, .nav-section.folded :is(.nav-unread, .nav-edit) { display: none; }
+  @media (hover: hover) and (pointer: fine) {
+    .sidebar .nav-head:not(:hover) > .nav-dots:not(:focus-visible, [aria-expanded="true"]) { color: transparent; }
+  }
+  .sidebar .nav-dots:is(:hover, [aria-expanded="true"]) { background: var(--btn-bg); color: var(--fg); }
+  .nav-section:not(.folded) > .nav-unread:not([hidden]) { display: block; margin: 0; padding: .25rem .625rem; font-size: var(--text-xs); color: var(--warning-text); }
+  /* A section's last line, "5 more", those without a line: lower, smaller and
+     lighter than the others, its dots where their icons are; as high as they are
      for a finger. */
   .nav-section:not(.folded) > .nav-more:not([hidden]) {
-    display: flex; align-items: center; gap: .35rem; flex: none; padding-inline-start: 2.125rem;
-    border-radius: var(--radius-m); text-decoration: none; color: color-mix(in srgb, var(--muted) 75%, var(--nav-bg));
+    display: flex; align-items: center; gap: .625rem; flex: none; padding-inline: .625rem;
+    border-radius: var(--radius-m); text-decoration: none; font-size: var(--text-xs);
   }
+  .nav-more, .nav-dots { color: color-mix(in srgb, var(--muted) 75%, var(--nav-bg)); }
   .nav-more { min-height: 1.5rem; }
   .nav-section > .nav-more:is(:hover, :focus-visible, [aria-expanded="true"]) { background: var(--btn-bg); color: var(--fg); }
+  /* Edit mode, in the place of the section's lines: the find field and Done
+     stay in sight while the sidebar scrolls. */
+  .sidebar .nav-section.is-editing > :not(.nav-head, .nav-edit, .nav-unread), .is-editing .nav-dots:not([hidden]) { display: none; }
+  .is-editing > .nav-edit { display: block; }
+  .nav-edit-top { position: sticky; z-index: 1; top: -.75rem; display: flex; gap: .375rem; padding: .375rem 0; background: var(--nav-bg); }
+  .nav-edit .spaces-menu-filter { flex: 1; min-width: 0; padding: .25rem .5rem; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--fg); font: inherit; font-size: var(--text-input); }
+  .nav-edit .nav-edit-done { flex: none; }
+  .nav-edit-row:not([hidden]) { display: flex; align-items: stretch; min-height: 2rem; border-radius: var(--radius-m); color: var(--fg); user-select: none; }
+  .nav-edit-row:hover { background: var(--btn-bg); }
+  .nav-edit-row.is-dragging { background: var(--picked); }
+  .nav-edit-row label { flex: 1; min-width: 0; display: flex; align-items: center; gap: .625rem; padding-inline: .625rem .25rem; cursor: pointer; }
+  .nav-edit-row input { flex: none; width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); }
+  .nav-edit-row input:focus-visible { outline: var(--frame, 2px solid var(--accent)); outline-offset: 1px; }
+  .nav-edit-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nav-edit-handle {
+    display: flex; align-items: center; justify-content: center; flex: none; width: 1.75rem; padding: 0;
+    border: 0; border-radius: var(--radius-m); background: none; color: var(--muted); cursor: grab; touch-action: none;
+  }
+  .is-dragging .nav-edit-handle { cursor: grabbing; }
+  .nav-edit.is-found .nav-edit-handle { visibility: hidden; }
+  .nav-edit-sep:not([hidden]) { width: 5rem; margin: .375rem 0 .375rem 2.25rem; border: 0; border-top: 1px solid var(--border); }
   .nav-fold-caret { display: inline-flex; visibility: hidden; }
   .nav-section.folded .nav-fold-caret { rotate: -90deg; }
-  :is(.sidebar-heading:is(:hover, :focus-visible), .folded > .sidebar-heading) .nav-fold-caret { visibility: visible; }
-  .nav-section:not(.folded) > .sidebar-heading .module-counts, .sidebar-heading .module-focus { display: none; }
+  :is(.sidebar-heading:is(:hover, :focus-visible), .folded > .nav-head > .sidebar-heading) .nav-fold-caret { visibility: visible; }
+  .nav-section:not(.folded) .sidebar-heading .module-counts, .sidebar-heading .module-focus { display: none; }
   .sidebar .nav-section.folded :is(.module-link, .nav-space, .lists-rail-item):not([aria-current="page"]) { display: none; }
   /* The strip's icons: here their lines stand (lists_rail; the made
      spaces', where the link isn't one space's, or that one has its line as a
@@ -2002,14 +2040,10 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 .spaces-menu .spaces-menu-filter { position: sticky; top: 0; margin: .1rem .1rem .3rem; padding: .3rem .5rem; font: inherit; font-size: var(--text-input); }
 .spaces-menu .spaces-menu-manage { margin-top: .2rem; padding-top: .5rem; border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-s) var(--radius-s); color: var(--muted); }
 .spaces-menu a { overflow-wrap: anywhere; }
-/* A row of the ⋯'s menu: the link, and the pin at its end, filled where it is pinned. */
-.spaces-menu-row:not([hidden]) { display: flex; align-items: stretch; gap: .1rem; }
-.page-menu .spaces-menu-row > a { flex: 1; min-width: 0; display: flex; align-items: center; gap: .3rem; }
-.spaces-menu-row > a > span { min-width: 0; }
-.spaces-menu-row > a > :is(svg, .lists-rail-mark, .lists-more-new) { flex: none; }
-.page-menu .spaces-menu-pin { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 2.25rem; padding: 0; color: var(--muted); }
-.page-menu .spaces-menu-pin[aria-checked="true"] { color: var(--accent); }
-.spaces-menu-pin[aria-checked="true"] svg { fill: currentColor; }
+/* The menu of those without a line: the name, then a list's marks. */
+.page-menu .spaces-menu-rows > a:not([hidden]) { display: flex; align-items: center; gap: .3rem; }
+.spaces-menu-rows > a > span { min-width: 0; }
+.spaces-menu-rows > a > :is(svg, .lists-rail-mark, .lists-more-new) { flex: none; }
 /* Who is signed in, over a rule; the groups below with a line between
    them (.task-menu-sep), Sign out last. */
 .module-menu .menu-who { padding: .35rem .8rem .45rem; font-size: var(--text-xs); color: var(--muted); border-bottom: 1px solid var(--border); margin-bottom: .2rem; }

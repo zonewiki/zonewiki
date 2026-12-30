@@ -35,16 +35,16 @@ func TestTheSidebarHasItsReadersLines(t *testing.T) {
 	for _, c := range []struct {
 		who   string
 		lines string // each line's label and where it goes
-		menu  string // where the menus' links go: More spaces', the strip's Spaces', and More lists'
+		menu  string // where the menus' links go: Spaces', the strip's, and the last lines'
 		has   string // in the sidebar, and
 		not   string // nowhere on the page (|: between two)
 	}{
 		{who: "bob", lines: "Notes /notes · Private /private · Wiki / · Spaces /spaces · Tasks /tasks",
-			menu: "/groups/dev /groups/zeta /spaces /groups/dev /groups/zeta /spaces", has: "</a>\n" + `<a href="/spaces" class="nav-more" data-of="more-spaces" aria-label="More spaces" title="More spaces"><svg`, not: "nav-section\" data-section=\"private"},
-		{who: "alice", lines: "Wiki / · zeta /groups/zeta · Tasks /tasks", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "quince|/groups/dev|more-spaces|nav-sep"},
-		{who: "dana", lines: "Notes /notes · Private /private · Wiki / · Tasks /tasks", not: "quince|/groups/|data-section=\"private\"|more-spaces"},
+			menu: "/spaces /groups/dev /groups/zeta /spaces", has: `</button><a href="/spaces" class="nav-dots" data-of="edit-spaces" aria-label="Spaces: more"`, not: "nav-section\" data-section=\"private"},
+		{who: "alice", lines: "Wiki / · zeta /groups/zeta · Tasks /tasks", menu: "/spaces", has: `data-section="spaces" role="group" aria-label="Spaces"`, not: "quince|/groups/dev|nav-sep|nav-edit-half"},
+		{who: "dana", lines: "Notes /notes · Private /private · Wiki / · Tasks /tasks", menu: "/spaces", not: "quince|/groups/|data-section=\"private\"|nav-edit-half"},
 		{who: "bob, sharing", lines: "Notes /notes · Private /private · Wiki / · Spaces /spaces · Tasks /tasks",
-			menu: "/groups/dev /groups/zeta /spaces /groups/dev /groups/zeta /spaces", has: `>Moonlit quince<`, not: "nav-section\" data-section=\"private"},
+			menu: "/spaces /groups/dev /groups/zeta /spaces", has: `>Moonlit quince<`, not: "nav-section\" data-section=\"private"},
 		{who: "", lines: "Wiki /", not: `quince|/groups/|sidebar-heading|spaces-menu|nav-section|module-counts`},
 	} {
 		body := do(c.who, "GET", "/page/main/p", nil).Body.String()
@@ -289,7 +289,7 @@ func TestAFoldedSectionIsDrawnFromItsCookie(t *testing.T) {
 	} {
 		w := gatesDo(t, h, "GET", "localhost:5000", "/page/main/p", http.Header{"Cookie": {bob.String() + "; " + c.cookies}}, nil)
 		var got []string
-		for _, m := range regexp.MustCompile(`<div class="nav-section( folded)?" data-section="(\w+)"[^>]*>\s*<button [^>]*aria-expanded="(\w+)"`).FindAllStringSubmatch(w.Body.String(), -1) {
+		for _, m := range regexp.MustCompile(`<div class="nav-section( folded)?" data-section="(\w+)"[^>]*>\s*<div class="nav-head"><button [^>]*aria-expanded="(\w+)"`).FindAllStringSubmatch(w.Body.String(), -1) {
 			got = append(got, m[2]+map[bool]string{true: "-"}[m[1] != ""]+" "+m[3])
 		}
 		if strings.Join(got, " ") != c.want || strings.Contains(w.Body.String(), "planted") {

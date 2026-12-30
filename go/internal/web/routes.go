@@ -31,6 +31,7 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/page-hash/{slug...}", sv.apiPageHash) // a POST: it notes who edits, behind the Origin check
 	mux.HandleFunc("POST /api/editor-choice", sv.editorChoiceRoute)
 	mux.HandleFunc("POST /api/pin-space", sv.pinSpaceRoute)
+	mux.HandleFunc("POST /api/pin-space-order", sv.pinSpaceOrderRoute)
 	mux.HandleFunc("GET /new", sv.newPageForm)
 	mux.HandleFunc("POST /new", sv.writesPages(sv.createPage))
 	mux.HandleFunc("POST /relink", sv.writesPages(sv.relink))

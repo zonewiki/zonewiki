@@ -15,7 +15,7 @@ func TestAPinRouteAnswersABodyTooLarge413(t *testing.T) {
 	t.Parallel()
 	sv := web(wikitest.New(t, nil))
 	for name, h := range map[string]http.HandlerFunc{"pin-list": sv.pinListRoute, "pin-order": sv.pinOrderRoute, "mine-unassigned": sv.mineUnassignedRoute,
-		"follow-list": sv.followListRoute, "editor-choice": sv.editorChoiceRoute, "pin-space": sv.pinSpaceRoute} {
+		"follow-list": sv.followListRoute, "editor-choice": sv.editorChoiceRoute, "pin-space": sv.pinSpaceRoute, "pin-space-order": sv.pinSpaceOrderRoute} {
 		w := httptest.NewRecorder()
 		r := withUser(httptest.NewRequest("POST", "/tasks/"+name, strings.NewReader("pin=1&list="+strings.Repeat("x", 100))), "alice")
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")

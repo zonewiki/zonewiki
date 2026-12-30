@@ -91,7 +91,7 @@
 .lists-more-head { margin: .35rem .6rem .1rem; font-size: var(--text-xs); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .lists-more-filter { margin: .1rem .1rem .3rem; padding: .3rem .5rem; font: inherit; font-size: var(--text-input); }
 /* A list this browser hasn't shown before (someone else made it): "new"
-   beside its name, and a dot on More and the sidebar's ⋯ until it has been seen. */
+   beside its name, and a dot on More and the sidebar's last line until it has been seen. */
 .lists-more-new {
   margin-left: auto; padding: 0 .4rem; border-radius: var(--radius-round); font-size: var(--text-xs); font-weight: 600;
   color: var(--accent);
@@ -122,7 +122,7 @@
    Inbox, All tasks), the pins, the others that have a line. Lines are the
    sidebar's own. A lock or people after the name, the counts at the line's
    end. */
-.lists-rail, .lists-rail-pins { display: flex; flex-direction: column; gap: 2px; }
+.lists-rail { display: flex; flex-direction: column; gap: 2px; }
 .lists-rail { --rail-line: 2.125rem; }
 .lists-rail-item {
   display: flex; align-items: center; gap: .35rem; box-sizing: border-box; min-width: 0; min-height: var(--rail-line);
@@ -152,8 +152,6 @@
 .lists-rail-item .module-counts { margin-left: auto; flex: none; }
 .lists-rail-item .module-focus { display: none; }
 .lists-rail-item .lists-more-new { flex: none; margin-right: -.4rem; }
-.lists-rail[data-reorder] .lists-rail-pins .lists-rail-item[draggable="true"] { cursor: grab; }
-.lists-rail .lists-rail-item.is-dragging { opacity: .45; }
 
 /* The header: tabs on the left, filter button, sort and New task on the right,
    one line; under it the filter's, while there is one. */

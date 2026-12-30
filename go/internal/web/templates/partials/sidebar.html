@@ -2,9 +2,9 @@
     logo, with 🌐 beside it where remote access is on, Updates' bell with
     how many things are new, the button that collapses and opens it
     (js/sidebar.js shows it), all in a row, Search, Notes; then the sections, each with a heading
-    that folds it: Spaces (Private and the other private spaces, a line between,
+    that folds it and a ⋯ that opens its menu (nav_dots): Spaces (Private and the other private spaces, a line between,
     the wiki, the made spaces), Tasks (task_lists.html lists_rail), each ending
-    in the ⋯ that opens the menu of all its spaces or lists (nav_more); at its foot the button that opens the user menu (modules.html module_menu), or a public
+    in the line that opens the menu of those without one, and edit mode (nav_more); at its foot the button that opens the user menu (modules.html module_menu), or a public
     wiki's visitor's Sign in, and the build. As a strip it shows their icons,
     the bell's under Search (style.css), each named by its hidden label and its tooltip. A page before a login has
     no module links, so none of this. Phones have the action bar, and the
@@ -33,12 +33,10 @@
 {{- end}}
 {{- if or $sidebar.Private $sidebar.Wiki $sidebar.Spaces}}
 <div class="nav-section{{if $sidebar.Folded.Spaces}} folded{{end}}" data-section="spaces" role="group" aria-label="Spaces">
-{{template "nav_heading" (dict "title" "Spaces" "folded" $sidebar.Folded.Spaces)}}
+{{template "nav_heading" (dict "title" "Spaces" "folded" $sidebar.Folded.Spaces "more" $sidebar.More)}}
 {{- with $sidebar.Private}}
 {{template "private_line" .}}
-{{- if or .Lines $sidebar.More}}
 {{template "nav_spaces" (dict "of" "private" "lines" .Lines)}}
-{{- end}}
 {{- if or $sidebar.Wiki $sidebar.Spaces}}
 {{template "nav_sep" $sidebar}}
 {{- end}}
@@ -47,9 +45,7 @@
 {{template "wiki_line" (dict "line" . "app" $app)}}
 {{- end}}
 {{- with $sidebar.Spaces}}
-{{- if or .Lines $sidebar.More}}
 {{template "nav_spaces" (dict "of" "spaces" "lines" .Lines)}}
-{{- end}}
 {{template "spaces_line" .}}
 {{- end}}
 {{- with $sidebar.More}}
@@ -59,7 +55,7 @@
 {{- end}}
 {{- with $sidebar.Tasks}}
 <div class="nav-section{{if $sidebar.Folded.Tasks}} folded{{end}}" data-section="tasks" role="group" aria-label="Tasks">
-{{template "nav_heading" (dict "title" "Tasks" "folded" $sidebar.Folded.Tasks "counts" .Counts)}}
+{{template "nav_heading" (dict "title" "Tasks" "folded" $sidebar.Folded.Tasks "counts" .Counts "more" .More)}}
 {{template "tasks_line" .}}
 <div class="nav-lists">{{template "lists_rail" .}}</div>
 {{template "nav_more" .More}}
@@ -85,8 +81,8 @@
 {{- /* A section's heading, which folds it (js/sidebar.js). Folded, Tasks' says
     what its lines count. */}}
 {{define "nav_heading" -}}
-<button type="button" class="sidebar-heading" aria-expanded="{{not .folded}}"{{with .counts}} title="{{.Title}}"{{end}}><span>{{.title}}</span><span class="nav-fold-caret" aria-hidden="true">{{template "sign_caret"}}</span>
-{{- with .counts}}{{template "module_counts" .}}{{end}}</button>
+<div class="nav-head"><button type="button" class="sidebar-heading" aria-expanded="{{not .folded}}"{{with .counts}} title="{{.Title}}"{{end}}><span>{{.title}}</span><span class="nav-fold-caret" aria-hidden="true">{{template "sign_caret"}}</span>
+{{- with .counts}}{{template "module_counts" .}}{{end}}</button>{{with .more}}{{template "nav_dots" .}}{{end}}</div>
 {{- end}}
 
 {{- /* 🌐, where the wiki is reached from outside: in the sidebar, and on the

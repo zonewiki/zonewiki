@@ -122,7 +122,7 @@ func TestAFormNotReadEmptiesNothing(t *testing.T) {
 	for _, target := range []string{
 		"/admin/users/bob/groups", "/admin/users/bob/email", "/admin/wiki/timezone", "/admin/wiki/listed-spaces", "/groups/includes",
 		"/groups/dev/people", "/spaces/team/members", "/spaces/team/title", "/spaces/team/listed", "/spaces/team/archive",
-		"/spaces/private/diary/title", "/assistant/revoke", "/appearance", "/tasks/follow-list", "/api/editor-choice", "/api/pin-space",
+		"/spaces/private/diary/title", "/assistant/revoke", "/appearance", "/tasks/follow-list", "/api/editor-choice", "/api/pin-space", "/api/pin-space-order",
 	} {
 		for what, body := range map[string]io.Reader{
 			"broken off": io.MultiReader(strings.NewReader("group=dev&x="), iotest.ErrReader(io.ErrUnexpectedEOF)),

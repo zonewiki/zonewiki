@@ -8,7 +8,7 @@ import time
 import pytest
 from playwright.sync_api import expect
 
-from conftest import box_of, page_fits, sign_in
+from conftest import box_of, edit_lines, page_fits, sign_in
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -585,10 +585,9 @@ def test_the_personal_spaces_title_is_what_it_is_called(bob, wiki):
     filled = lambda at: at.locator("svg rect").evaluate("e => getComputedStyle(e).fill !== 'none'")  # noqa: E731
     lines = bob.locator(".sidebar .nav-space")
     expect(lines).to_have_text(["Journal", "Garden"])
-    bob.get_by_role("link", name="More spaces").click()
-    more = bob.get_by_role("menu", name="More spaces")
-    expect(more.get_by_role("menuitem")).to_have_text(["Journal", "Garden (garden)", "Manage spaces…"])
-    more.get_by_role("menuitemcheckbox").first.click()
+    box = edit_lines(bob, "spaces")
+    expect(box.locator(".nav-edit-row")).to_have_text(["Journal", "Garden (garden)"])
+    box.get_by_role("checkbox").last.click()
     expect(lines).to_have_text(["Journal"])
     bob.keyboard.press("Escape")
     mine.get_by_role("link", name="Quillwort and other days", exact=True).click()

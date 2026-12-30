@@ -71,9 +71,9 @@ export function toggleSidebar() {
 // A heading folds its section to the view's own line, and unfolds it. The
 // browser remembers which are folded (a cookie, as above): their keys, those of
 // a section this view doesn't have too.
-document.querySelectorAll('.nav-section > .sidebar-heading').forEach(heading => {
+document.querySelectorAll('.nav-head > .sidebar-heading').forEach(heading => {
   heading.addEventListener('click', () => {
-    const section = heading.parentElement, name = root.dataset.foldCookie;
+    const section = heading.closest('.nav-section'), name = root.dataset.foldCookie;
     const on = section.classList.toggle('folded');
     heading.setAttribute('aria-expanded', String(!on));
     const had = document.cookie.split('; ').find(c => c.startsWith(name + '='))?.slice(name.length + 1).split('.') || [];
