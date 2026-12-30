@@ -101,6 +101,9 @@
         <input type="checkbox" id="modal-unlinked"> Unlinked only
       </label>
     </div>
+    {{- /* Says that results may be missing (js/search.js): empty, not hidden,
+        until then, so that a screen reader reads it out as it comes. */}}
+    <p id="modal-part" class="search-part" role="status"></p>
     <div class="modal-results">
       <ul id="modal-page-list" class="page-list"></ul>
       <div id="modal-content-matches" class="content-matches hidden"></div>

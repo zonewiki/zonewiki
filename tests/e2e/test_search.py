@@ -5,7 +5,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TOUCH_PHONE, box_of, wait_until
+from conftest import TOUCH_PHONE, box_of, settle, wait_until
 from tests.conftest import bare
 from tests import layout
 from tests import settings
@@ -460,9 +460,35 @@ def test_quicknote_filter_uses_the_search(page, wiki):
     expect(items).to_have_count(0)
     expect(page.locator(".notes-filter-empty")).to_be_visible()
 
+    line = page.locator("article").get_by_role("status")
+    expect(line).to_have_text("")
+    # An answer that lacks a note that couldn't be read: "No note matches." has the line beside it.
+    page.route("**/api/search*", lambda route: route.fulfill(headers={"Zone-Search-Part": "1"}, json=[]))
+    box.fill("milk")
+    expect(line).to_have_text(MISSING)
+    expect(items).to_have_count(0)
+    page.unroute("**/api/search*")
+    box.fill("eggs")
+    expect(items.locator("a")).to_have_text(["Groceries"])
+    expect(line).to_have_text("")
+    page.route("**/api/search*", lambda route: route.fulfill(headers={"Zone-Search-Part": "1"}, json=[]))
+    box.fill("milk")
+    expect(line).to_have_text(MISSING)
+    page.unroute("**/api/search*")
+    box.fill("eggs")
+    expect(items.locator("a")).to_have_text(["Groceries"])
+    # A search that failed says nothing of the notes: those shown stay.
+    page.route("**/api/search*", lambda route: route.fulfill(status=500, json={"error": "it broke"}))
+    with page.expect_response("**/api/search*"):
+        box.fill("roof")
+    settle(page)
+    expect(items.locator("a")).to_have_text(["Groceries"])
+    page.unroute("**/api/search*")
+
     box.press("Escape")   # clears: the full list, newest first, again
     expect(items.locator("a")).to_have_text(["Garden", "Groceries", "Bob call"])
     expect(page.locator(".note-excerpt")).to_have_count(0)
+    expect(line).to_have_text("")
     expect(page).to_have_url(re.compile(r"/notes$"))
 
     # Enter opens the best match at the section that matched, highlighted.
@@ -641,24 +667,115 @@ def test_escape_closes_the_dots_explanation_before_the_dialog(page, wiki):
     expect(modal).to_be_hidden()
 
 
-@pytest.mark.parametrize("fails", ["500", "dropped"])
-def test_a_failed_search_leaves_no_dot(page, wiki, fails):
-    """How search works is then not known; the next answer says it again."""
+MISSING = "A part of the wiki couldn't be read just now, so some results may be missing."
+
+
+def test_the_dialog_says_while_results_may_be_missing(page, wiki):
+    """The line stands above the results, and with none, as a status a screen
+    reader reads out; it goes with the next search that lacks nothing, and
+    with the words. A search refused shows it too, not the results of the one
+    before (A search that leaves something out in docs/spec/search.md)."""
     seed(wiki)
     page.goto("/page/main/index")
+    page.request.post("/api/tasks", data={"title": "Water the tomatoes"})
+    tasks = next(f for f in wiki.root.rglob("tasks.json") if "Water the tomatoes" in f.read_text())
+    whole = tasks.read_text()
     page.keyboard.press("Control+p")
-    field, dot = page.locator("#modal-filter"), meaning_dot(page)
-    meaning(page, "on")
+    field, cards = page.locator("#modal-filter"), page.locator("#modal-content-matches .search-result-card")
+    line = page.locator("#search-modal").get_by_role("status")
     field.fill("tomatoes")
+    expect(cards).to_have_count(3)
+    expect(line).to_have_text("")
+    assert box_of(line)["height"] == 0
+
+    tasks.write_text("{nonsense")
+    field.fill("tomato")
+    expect(line).to_have_text(MISSING)
+    expect(cards).to_have_count(2)
+    assert box_of(line)["y"] + box_of(line)["height"] <= box_of(page.locator(".modal-results"))["y"]
+    line.evaluate("el => { el.firstChild.kept = true; }")
+    field.fill("zzzqqq")
+    expect(cards).to_have_count(0)
+    expect(line).to_have_text(MISSING)
+    assert line.evaluate("el => el.firstChild.kept"), "written again, so read out again"
+    field.fill("")
+    expect(line).to_have_text("")
+    field.fill("tomato")
+    expect(line).to_have_text(MISSING)
+    tasks.write_text(whole)
+    field.fill("tomatoes")
+    expect(cards).to_have_count(3)
+    expect(line).to_have_text("")
+
+    page.route("**/api/search*", lambda route: route.fulfill(
+        status=500, headers={"Zone-Search-Part": "1"}, content_type="text/plain", body="Refused"))
+    field.fill("tomato")
+    expect(line).to_have_text(MISSING)
+    expect(cards).to_have_count(0)
+
+
+@pytest.mark.parametrize("fails", ["text", "json", "login", "dropped"])
+def test_a_failed_search_leaves_nothing_of_the_one_before(page, wiki, fails):
+    """Neither its results nor the line that some may be missing, whichever
+    way the answer fails; results may not stand there without their line. The
+    dot goes too, as how search works is then not known; the next answer says
+    it again."""
+    seed(wiki)
+    page.goto("/page/main/index")
+    page.route("**/api/search*", lambda route: route.fulfill(
+        response=(resp := route.fetch()),
+        headers={**resp.headers, "zone-search-part": "1", "x-zone-semantic": "on"}))
+    page.keyboard.press("Control+p")
+    field, cards = page.locator("#modal-filter"), page.locator("#modal-content-matches .search-result-card")
+    line, dot = page.locator("#search-modal").get_by_role("status"), meaning_dot(page)
+    field.fill("tomatoes")
+    expect(cards).to_have_count(2)
+    expect(line).to_have_text(MISSING)
     expect(dot).to_be_visible()
     page.unroute("**/api/search*")
-    page.route("**/api/search*", lambda route: route.abort() if fails == "dropped"
-               else route.fulfill(status=500, json={"error": "it broke"}))
+    answer = {"text": {"status": 500, "content_type": "text/plain", "body": "Internal Server Error"},
+              "json": {"status": 500, "json": {"error": "it broke"}},
+              "login": {"content_type": "text/html", "body": "<!doctype html><title>Sign in</title>"}}.get(fails)
+    page.route("**/api/search*", lambda route: route.fulfill(**answer) if answer else route.abort())
     field.fill("tomato")
+    expect(cards).to_have_count(0)
+    expect(line).to_have_text("")
     expect(dot).to_have_count(0)
+    page.unroute("**/api/search*")
     meaning(page, "on")
     field.fill("tomatoes")
     expect(dot).to_be_visible()
+
+
+def test_an_older_answers_late_body_is_dropped(page, wiki):
+    """An answer whose body comes after a newer answer shows neither its
+    results nor its line."""
+    seed(wiki)
+    page.goto("/page/main/index")
+    # Playwright answers whole: the page's own fetch holds the first body back.
+    page.evaluate("""() => {
+      const real = window.fetch;
+      window.fetch = async (url, ...more) => {
+        const res = await real(url, ...more);
+        if (!String(url).includes('/api/search?q=tomatoes')) return res;
+        const body = await res.json();
+        const late = new Response('[]', { headers: { 'Zone-Search-Part': '1' } });
+        late.json = () => new Promise(done => {
+          window.lateBody = () => { done(body); return new Promise(r => setTimeout(r, 50)); };
+        });
+        return late;
+      };
+    }""")
+    page.keyboard.press("Control+p")
+    field, cards = page.locator("#modal-filter"), page.locator("#modal-content-matches .search-result-card")
+    line = page.locator("#search-modal").get_by_role("status")
+    field.fill("tomatoes")
+    wait_until(page, lambda: page.evaluate("!!window.lateBody"), settled=False)
+    field.fill("bikes")
+    expect(cards.locator(".result-title")).to_have_text(["Garage"])
+    page.evaluate("window.lateBody()")
+    expect(cards.locator(".result-title")).to_have_text(["Garage"])
+    expect(line).to_have_text("")
 
 
 @pytest.mark.parametrize("touch", [False, True], ids=["click", "tap"])

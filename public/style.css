@@ -1823,10 +1823,11 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
   .search-modal { width: min(1180px, 94vw); height: 76vh; max-height: none; }
   .search-modal[open] {
     display: grid; gap: 0 1.25rem;
-    /* The controls, the filters (each across), then the results and the preview. */
-    grid-template: auto auto minmax(0, 1fr) / minmax(0, 32rem) minmax(0, 1fr);
+    /* The controls, the filters, the line that results may be missing (each
+       across), then the results and the preview. */
+    grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 32rem) minmax(0, 1fr);
   }
-  .search-modal-controls, .search-filters { grid-column: 1 / -1; }
+  .search-modal-controls, .search-filters, .search-modal .search-part { grid-column: 1 / -1; }
   .search-preview {
     display: block; overflow-y: auto; min-width: 0;
     border-left: 1px solid var(--border); padding: .25rem 0 1rem 1.25rem;
@@ -1886,6 +1887,11 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
   .search-chip { padding: .35rem .8rem; }
   #modal-where { padding: .35rem .5rem; }
 }
+
+/* Results may be missing, as a part of the wiki couldn't be read: on
+   /search, in the dialog and under the Notes filter; empty, it takes no room. */
+.search-part { margin: 0; font-size: var(--text-s); color: var(--muted); }
+.search-part:not(:empty) { margin-bottom: .75rem; }
 
 .modal-results {
   overflow-y: auto;

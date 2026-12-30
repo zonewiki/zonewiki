@@ -42,6 +42,9 @@ With several words, each must match a word of the title.
 
 A moment later, **Content matches** appear below: pages, notes and tasks whose text matches, each with a short excerpt and the matching words marked.
 
+If you see **A part of the wiki couldn't be read just now, so some results may be missing**, what you look for may still be there although it isn't listed.
+Try again in a moment; if the line stays, tell whoever runs the wiki.
+
 | Key | Does |
 |-----|------|
 | `↑` `↓` | Move through the titles and the content matches |

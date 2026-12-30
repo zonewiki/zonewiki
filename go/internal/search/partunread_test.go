@@ -533,7 +533,7 @@ func partUnreadAsk(t *testing.T, wk *searchWiki, way, who, raw string) (found st
 		t.Fatal(err)
 	}
 	found = partUnreadWays[way](wk, rq, raw, "", false)
-	return found, wk.LeftOut(rq, raw, "", false)
+	return found, wk.LeftOut(rq, textsearch.ParseQuery(raw), "", false)
 }
 
 // A text that fails to be read again for a doc made before, a task's as its
@@ -613,8 +613,8 @@ func TestAPageGoneSinceItWasListedIsNotLeftOut(t *testing.T) {
 					t.Fatal(err)
 				}
 				searchByHand(t, wk, "dev/a.md", nil)
-				if found := find(wk, rq, raw, "", false); found != "" || wk.LeftOut(rq, raw, "", false) {
-					t.Errorf("found %q, told %v; want neither", found, wk.LeftOut(rq, raw, "", false))
+				if found := find(wk, rq, raw, "", false); found != "" || wk.LeftOut(rq, textsearch.ParseQuery(raw), "", false) {
+					t.Errorf("found %q, told %v; want neither", found, wk.LeftOut(rq, textsearch.ParseQuery(raw), "", false))
 				}
 			})
 		}
@@ -632,7 +632,7 @@ func TestListsLeftOutAreToldWhereTasksAreSearched(t *testing.T) {
 		{raw: "ferry", told: true}, {raw: "ferry is:task", told: true}, {raw: "ferry is:done", told: true}, {raw: "ferry in:main", told: true},
 		{raw: "ferry is:page"}, {raw: "ferry -is:task"}, {raw: "ferry", under: "main"}, {raw: "ferry", notes: true},
 	} {
-		if got := wk.LeftOut(&shared.Req{User: access.AsUser("bob"), TasksPart: true}, c.raw, c.under, c.notes); got != c.told {
+		if got := wk.LeftOut(&shared.Req{User: access.AsUser("bob"), TasksPart: true}, textsearch.ParseQuery(c.raw), c.under, c.notes); got != c.told {
 			t.Errorf("%+v: told %v", c, got)
 		}
 	}
@@ -670,7 +670,7 @@ func TestASearchSaysWhatItLeftOutOfWhatWasAsked(t *testing.T) {
 							t.Fatal(err)
 						}
 						wk.Retrieve(rq, c.q, 20, c.under, c.notes)
-						if got := wk.LeftOut(rq, c.q, c.under, c.notes); got != (sees && c.told) {
+						if got := wk.LeftOut(rq, textsearch.ParseQuery(c.q), c.under, c.notes); got != (sees && c.told) {
 							t.Errorf("%s, %+v: told %v", who, c, got)
 						}
 					}

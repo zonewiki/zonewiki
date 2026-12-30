@@ -17,6 +17,7 @@ const modalUnlinked  = document.getElementById('modal-unlinked');
 const modalCM        = document.getElementById('modal-content-matches');
 const modalChips     = [...document.querySelectorAll('#search-modal .search-chip')];
 const modalWhere     = document.getElementById('modal-where');
+const modalPart      = document.getElementById('modal-part');
 
 let modalPages = null;
 let modalActiveIdx = -1;
@@ -47,6 +48,24 @@ function showSearchMode(state) {
   searchModeHelp.textContent = words || '';
 }
 showSearchMode(searchMode?.dataset.state);
+
+// Whether an answer of /api/search may lack results, as a part of the wiki
+// couldn't be read (saySearchPart in go/internal/web/retrievalweb.go), a
+// refused one too, which then has none. Any other failed answer throws.
+const lacksResults = res => res.headers.has('Zone-Search-Part');
+async function resultsOf(res) {
+  if (res.ok) return res.json();
+  if (lacksResults(res)) return [];
+  throw new Error(`the search answered ${res.status}`);
+}
+
+// saySearchPart: the line el says so, or nothing. A line that stays isn't
+// written again, or a screen reader would read it out at each search.
+function saySearchPart(el, part) {
+  const words = part ? "A part of the wiki couldn't be read just now, so some results may be missing." : '';
+  if (el.textContent !== words) el.textContent = words;
+}
+
 // A press on the dot or its explanation leaves the typing in the field.
 searchMode?.addEventListener('mousedown', e => e.preventDefault());
 
@@ -422,6 +441,7 @@ function applyModalControls() {
     // Drop a request still in flight, or its results would come back
     // under the now (nearly) empty filter.
     modalCMSeq++;
+    saySearchPart(modalPart, false);
     modalCM.innerHTML = '';
     modalCM.classList.add('hidden');
   }
@@ -431,30 +451,33 @@ const MODAL_RESULTS = 15;  // searchLimit in go/internal/wiki/retrieval.go
 
 async function fetchModalContentMatches(q) {
   const seq = ++modalCMSeq;
+  // "Unlinked only" applies to content matches too: the server filters
+  // before it cuts the list, so the 15 results are all unlinked pages.
+  const unlinked = modalUnlinked.checked ? '&unlinked=1' : '';
+  let mode = null, part = false, results = [];   // what a failed answer shows
   try {
-    // "Unlinked only" applies to content matches too: the server filters
-    // before it cuts the list, so the 15 results are all unlinked pages.
-    const unlinked = modalUnlinked.checked ? '&unlinked=1' : '';
     // One more than shown: if it comes back, there are more for /search.
     const res = await fetch(`/api/search?q=${encodeURIComponent(q)}${unlinked}&limit=${MODAL_RESULTS + 1}`);
-    if (seq !== modalCMSeq) return;  // stale response — discard
-    showSearchMode(res.headers.get('X-Zone-Semantic'));
-    const results = await res.json();
-    if (!results.length) { modalCM.innerHTML = ''; modalCM.classList.add('hidden'); return; }
-    const more = results.length > MODAL_RESULTS
-      && html`<a class="search-more" href="/search?q=${encodeURIComponent(q)}${unlinked}">All results →</a>`;
-    putHtml(modalCM, html`<p class="section-label">Content matches</p>${
-      results.slice(0, MODAL_RESULTS).map(r => html`\
+    results = await resultsOf(res);
+    mode = res.headers.get('X-Zone-Semantic');
+    part = lacksResults(res);
+  } catch (_) {}
+  // Asked once the body is read, as a newer answer may have come meanwhile;
+  // then all of this one at once, so that no results stand without their line.
+  if (seq !== modalCMSeq) return;  // stale response — discard
+  showSearchMode(mode);
+  saySearchPart(modalPart, part);
+  const more = results.length > MODAL_RESULTS
+    && html`<a class="search-more" href="/search?q=${encodeURIComponent(q)}${unlinked}">All results →</a>`;
+  putHtml(modalCM, results.length ? html`<p class="section-label">Content matches</p>${
+    results.slice(0, MODAL_RESULTS).map(r => html`\
 <a class="search-result-card" href="${r.href}"><span class="result-title">${r.title}</span>\
 <span class="result-meta">${placeLabel(r.sign, r.meta)}</span><p>${trusted(r.excerpt)}</p></a>`)  // textsearch.Excerpt escapes, <mark> around matches
-    }${more}`);
-    modalCM.classList.remove('hidden');
-    // Re-clamp active index now that content cards are in the pool; with no
-    // title match the first content match is highlighted (Enter opens it).
-    if (modalActiveIdx >= 0 || modalFilter.value.trim()) setModalActive(Math.max(0, modalActiveIdx));
-  } catch (_) {
-    if (seq === modalCMSeq) showSearchMode(null);
-  }
+  }${more}` : html``);
+  modalCM.classList.toggle('hidden', !results.length);
+  // Re-clamp active index now that content cards are in the pool, or gone;
+  // with no title match the first content match is highlighted (Enter opens it).
+  if (modalActiveIdx >= 0 || modalFilter.value.trim()) setModalActive(Math.max(0, modalActiveIdx));
 }
 
 // ── Notes filter ────────────────────────────────────────────────────────────
@@ -476,6 +499,10 @@ async function fetchModalContentMatches(q) {
   empty.className = 'notes-filter-empty';
   empty.textContent = 'No note matches.';
   empty.hidden = true;
+  const part = document.createElement('p');
+  part.className = 'search-part';
+  part.setAttribute('role', 'status');
+  list.before(part);
   list.after(empty);
   let seq = 0, timer = null;
 
@@ -499,14 +526,17 @@ async function fetchModalContentMatches(q) {
       items.forEach(li => { reset(li); list.appendChild(li); });
       empty.hidden = true;
       countEl.textContent = '';
+      saySearchPart(part, false);
       return;
     }
-    let results;
+    let results, lacks;
     try {
       const res = await fetch(`/api/search?notes=1&limit=1000&q=${encodeURIComponent(q)}`);
-      results = await res.json();
+      lacks = lacksResults(res);
+      results = await resultsOf(res);
     } catch (_) { return; }
     if (mine !== seq) return;   // a newer query is on its way
+    saySearchPart(part, lacks);
     items.forEach(li => { reset(li); li.hidden = true; });
     let shown = 0;
     for (const r of results) {

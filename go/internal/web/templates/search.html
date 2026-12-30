@@ -3,6 +3,9 @@
 {{define "body"}}
 <div class="search-results">
   <h1>Search: {{.Q}}</h1>
+  {{- if .Part}}
+  <p class="search-part">A part of the wiki couldn't be read just now, so some results may be missing.</p>
+  {{- end}}
   {{- if .Results}}
   <p class="search-count">{{if eq (len .Results) .Limit}}The first {{len .Results}} results{{else}}{{len .Results}} result{{if ne (len .Results) 1}}s{{end}}{{end}}{{if .Unlinked}} · unlinked pages only{{end}}</p>
   {{- range .Results}}

@@ -36,6 +36,7 @@ The first entry is highlighted (with no title match, the first content match onc
 The filter input instantly narrows the list by title/slug (`titleMatch`: the better `fuzzyScore` of the title and the **file name**, the slug's last part scored on its own, so a file name starting with the query counts as a match at the start;
 a match reaching into folder names only scores `FOLDER_PENALTY` less, since ".../2026-05-26_alex-1on1/prep" is not the page "alex" names).
 After 150ms debounce it fetches `/api/search` for full-text **Content matches** with excerpts shown below the page list.
+A line above the results says when some may be missing, as a part of the wiki couldn't be read (A search that leaves something out in `docs/spec/search.md`).
 
 #### Several words
 

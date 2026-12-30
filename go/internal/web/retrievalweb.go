@@ -143,24 +143,42 @@ func (sv *Server) relatedSection(rq *shared.Req, slug string, backlinks []wiki.P
 	return &linkSection{ID: "related", Heading: "Related", Links: pageLinks(related)}
 }
 
+// saySearchPart: the header Zone-Search-Part on an answer that may lack
+// results its user would find, as they couldn't be read (part): the dialog
+// and the Notes filter say so (js/search.js).
+func saySearchPart(w http.ResponseWriter, part bool) {
+	if part {
+		w.Header().Set("Zone-Search-Part", "1")
+	}
+}
+
 // searchRefused answers a search that can't be made (Search.PagesListed).
 func searchRefused(w http.ResponseWriter, r *http.Request, err error) {
 	if !errors.Is(err, search.ErrPartUnread) {
 		serverError(w, r, err)
 		return
 	}
+	saySearchPart(w, true)
 	http.Error(w, wiki.MsgPartUnread.With().String(), http.StatusInternalServerError) // the log has why, once per cause
 }
 
-// searched: doSearch, or why it can't be answered (Search.PagesListed),
-// never "no results": asked before it, and after it for a part that failed
-// since.
-func (sv *Server) searched(rq *shared.Req, q string, unlinked bool, limit int, quicknote bool) ([]M, error) {
+// searched: doSearch, and whether it may lack something its user would find
+// (part, Search.LeftOut: asked once every text shown was read), or why it
+// can't be answered (Search.PagesListed), never "no results": asked before
+// it, and after it for a part that failed since.
+func (sv *Server) searched(rq *shared.Req, q string, unlinked bool, limit int, quicknote bool) (results []M, part bool, err error) {
 	if err := sv.wk.Search.PagesListed(rq); err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	results := sv.doSearch(rq, q, unlinked, limit, quicknote)
-	return results, sv.wk.Search.PagesListed(rq)
+	results = sv.doSearch(rq, q, unlinked, limit, quicknote)
+	if err := sv.wk.Search.PagesListed(rq); err != nil {
+		return nil, false, err
+	}
+	asked := textsearch.ParseQuery(q)
+	if unlinked { // no tasks were searched
+		asked.ExcludeKinds = append(asked.ExcludeKinds, textsearch.KindTask)
+	}
+	return results, sv.wk.Search.LeftOut(rq, asked, "", quicknote), nil
 }
 
 // apiSearch: the search modal's results (?limit=, ?unlinked=1; ?notes=1:
@@ -185,13 +203,14 @@ func (sv *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 		most = search.NotesFilterLimit
 	}
 	rq := sv.newReq(r)
-	results, err := sv.searched(rq, q, args.Get("unlinked") == "1", max(1, min(limit, most)), quicknote)
+	results, part, err := sv.searched(rq, q, args.Get("unlinked") == "1", max(1, min(limit, most)), quicknote)
 	if err != nil {
 		searchRefused(w, r, err)
 		return
 	}
 	// The search dialog's indicator (js/search.js) follows it: indexing → on.
 	w.Header().Set("X-Zone-Semantic", sv.wk.Search.SemanticStatus())
+	saySearchPart(w, part)
 	writeJSON(w, http.StatusOK, results)
 }
 
@@ -205,22 +224,25 @@ func (sv *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	unlinked := r.URL.Query().Get("unlinked") == "1"
 	var results []M
+	var part bool
 	if q != "" {
 		var err error
-		if results, err = sv.searched(rq, q, unlinked, search.SearchPageLimit, false); err != nil {
+		if results, part, err = sv.searched(rq, q, unlinked, search.SearchPageLimit, false); err != nil {
 			searchRefused(w, r, err)
 			return
 		}
 	}
 	sv.page(w, rq, http.StatusOK, "search.html", "Search: "+q, shell{}, &searchView{Q: q, Results: results,
-		Unlinked: unlinked, Limit: search.SearchPageLimit})
+		Part: part, Unlinked: unlinked, Limit: search.SearchPageLimit})
 }
 
-// searchView: /search (search.html); Results as /api/search answers them.
+// searchView: /search (search.html); Results as /api/search answers them,
+// Part: they may lack some (searched).
 type searchView struct {
 	view
 	Q        string
 	Results  []M
+	Part     bool
 	Unlinked bool
 	Limit    int
 }

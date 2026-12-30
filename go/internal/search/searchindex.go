@@ -881,7 +881,7 @@ func unreadOf(rq *shared.Req) (pages []string, tasks []access.Owner) {
 	return pages, tasks
 }
 
-// LeftOut: whether rq's search for q (raw), by whichever index and with its
+// LeftOut: whether rq's search for q, by whichever index and with its
 // results' texts read, may lack
 // something its user would find: a page they find (HiddenPage) that is there
 // and couldn't be read or listed, in the folder under, a note where only
@@ -890,8 +890,7 @@ func unreadOf(rq *shared.Req) (pages []string, tasks []access.Owner) {
 // the door to say, in words that name nothing: who doesn't see
 // that part is answered as in a healthy wiki, and not told. The request says
 // what couldn't be read, by the reads that made the answer.
-func (sr *Search) LeftOut(rq *shared.Req, raw, under string, quicknote bool) bool {
-	q := textsearch.ParseQuery(raw)
+func (sr *Search) LeftOut(rq *shared.Req, q *textsearch.Query, under string, quicknote bool) bool {
 	lacks := func(slug string) bool {
 		kind := textsearch.KindPage
 		if sr.IsQuicknote(slug) {

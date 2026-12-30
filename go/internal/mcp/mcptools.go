@@ -1018,7 +1018,7 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 	}
 	tl.wk.Search.LogQuery(query, under, hits)
 	out := tl.foundText(rq, hits, base)
-	unread := partNote(tl.wk.Search.LeftOut(rq, query, under, quicknote))
+	unread := partNote(tl.wk.Search.LeftOut(rq, textsearch.ParseQuery(query), under, quicknote))
 	if len(out) == 0 && unread != "" {
 		return "No matching sections or tasks in what could be read." + unread, nil
 	} else if len(out) == 0 {
