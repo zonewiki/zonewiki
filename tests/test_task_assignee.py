@@ -543,7 +543,7 @@ class TestMyTasks:
         assert '"mine": true' in path.read_text()
         assert self.titles(team) == ["A1", "A2", "I1", "P1"]
         assert team.post("/tasks/pin-list", data={"list": "mine"}, headers=HOST).status_code in (400, 404)
-        self.pin(team, "side")
+        self.pin(team, "side", "0")  # a change: the same pins again write nothing
         assert '"mine"' not in path.read_text()
 
     def test_its_settings_are_each_users_own(self, team, wiki_dir):

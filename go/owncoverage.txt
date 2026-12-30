@@ -49,14 +49,14 @@ internal/store/storetest 173/428 40.4%
 internal/taskfiles 1933/2047 94.4%
 internal/tasklogic 854/909 93.9%
 internal/taskmodel 220/227 96.9%
-internal/tasks 3510/3804 92.3%
+internal/tasks 3524/3815 92.4%
 internal/tasksyntax 719/797 90.2%
 internal/testlogtrim 50/60 83.3%
 internal/textdiff 322/324 99.4%
 internal/textmerge 163/163 100.0%
 internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
-internal/web 7467/8309 89.9%
+internal/web 7527/8369 89.9%
 internal/wiki 345/446 77.4%
 internal/wiki/wikitest 226/558 40.5%
 internal/wikiarchive 322/336 95.8%

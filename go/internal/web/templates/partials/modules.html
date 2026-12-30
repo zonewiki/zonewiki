@@ -59,7 +59,7 @@
 </div>
 {{- end}}
 {{define "nav_edit_row" -}}
-{{- with .row}}<div class="nav-edit-row" data-row="{{.Key}}"><label title="{{.Label}}"><input type="checkbox"{{if .Ticked}} checked{{end}} aria-label="Pin {{.Label}}{{if $.apart}} (private){{end}} to the sidebar"><span class="nav-edit-name">{{.Label}}</span>{{template "list_mark" .}}</label>{{if .Ticked}}<button type="button" class="nav-edit-handle" aria-label="Move {{.Label}}: arrow up or down" title="Drag to reorder, or ↑ ↓">{{template "icon_grip"}}</button>{{end}}</div>{{end}}
+{{- with .row}}<div class="nav-edit-row" data-row="{{.Key}}"><label title="{{.Label}}"><input type="checkbox"{{if .Ticked}} checked{{end}} aria-label="Pin {{.Label}}{{if $.apart}} (private){{end}} to the sidebar"><span class="nav-edit-name">{{.Label}}</span>{{template "list_mark" .}}</label>{{if .Ticked}}<button type="button" class="nav-edit-handle" aria-label="Move {{.Label}}: arrow up or down" title="Drag to reorder, or use the arrow keys">{{template "icon_grip"}}</button>{{end}}</div>{{end}}
 {{- end}}
 
 {{- /* The ⋯ beside a section's heading, and the two menus: its own (Edit, and for
