@@ -33,7 +33,7 @@ var keptOrderNarrow = access.Asker{Name: "alice", OnlySpaces: true, Spaces: []st
 func keptOrderLists(t *testing.T, ph shared.PagesHeld, cn *Tasks) {
 	t.Helper()
 	for _, l := range [][2]string{{"a", ""}, {"devwork", "dev"}, {"b", ""}} {
-		if _, err := cn.CreateListOp(ph, keptOrderAlice, l[0], false, true, l[1], ""); err != nil {
+		if _, err := cn.CreateListOp(ph, keptOrderAlice, l[0], false, true, l[1], "", nil); err != nil {
 			t.Fatal(err)
 		}
 	}

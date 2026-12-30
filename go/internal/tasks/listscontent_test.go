@@ -455,14 +455,14 @@ func TestANewListIsPinnedForWhoMadeIt(t *testing.T) {
 		return listsContentRefsOf(cn.PinnedLists(access.AsUser(u), cn.TaskLists(access.AsUser(u))))
 	}
 	ph := sharedtest.HoldPages(t, cn)
-	make := func(user, name string, private bool) {
+	make := func(user, name string, private bool, shown ...[]string) {
 		t.Helper()
-		if _, err := cn.CreateListOp(ph, access.AsUser(user), name, private, true, "", ""); err != nil {
+		if _, err := cn.CreateListOp(ph, access.AsUser(user), name, private, true, "", "", shown...); err != nil {
 			t.Fatal(err)
 		}
 	}
 	accesstest.Users(t, cn.Access, "alice", "bob")
-	make("alice", "team", false)
+	make("alice", "team", false, nil)
 	make("alice", "gifts", true)
 	mustList(t, ph, cn, "alice", "quiet", false)
 	if got := pins("alice"); !slices.Equal(got, []string{"team", "private/gifts"}) {
@@ -470,6 +470,18 @@ func TestANewListIsPinnedForWhoMadeIt(t *testing.T) {
 	}
 	if got := pins("bob"); len(got) != 0 {
 		t.Errorf("bob has pins he didn't set: %v", got)
+	}
+	// While bob has no pin, a list made where his sidebar isn't known (an assistant) isn't pinned, as the
+	// others would lose their lines; made in the web it is, with those that have one.
+	make("bob", "seeds", false)
+	make("bob", "own", true)
+	if got := pins("bob"); len(got) != 0 {
+		t.Errorf("bob's lists made elsewhere: %v", got)
+	}
+	make("bob", "shed", true, []string{"team", "private/own", "nope", "private/gifts"})
+	make("bob", "fern", false)
+	if got := pins("bob"); !slices.Equal(got, []string{"team", "private/own", "private/shed", "fern"}) {
+		t.Errorf("bob's, with those that have a line: %v", got)
 	}
 }
 
@@ -481,7 +493,7 @@ func TestPinOrder(t *testing.T) {
 	accesstest.Users(t, cn.Access, "alice", "bob", "vera")
 	ph := sharedtest.HoldPages(t, cn)
 	for _, n := range []string{"a", "b", "c", "d"} {
-		if _, err := cn.CreateListOp(ph, access.AsUser("alice"), n, false, n != "d", "", ""); err != nil {
+		if _, err := cn.CreateListOp(ph, access.AsUser("alice"), n, false, n != "d", "", "", nil); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -849,7 +849,7 @@ def test_a_list_you_are_one_of_is_under_your_lists_until_you_pin_it(client, wiki
     assert pills == ["mine", "inbox"] and more == ["Your lists", LABEL, "Other lists", "team"]
     page = client.get(f"/tasks?list={REF}", headers=HOST).get_data(as_text=True)
     assert 'id="list-pin-btn"' in page and 'id="list-unpin-btn"' not in page
-    assert client.post("/tasks/pin-list", data={"list": REF, "pin": "1"}, headers=HOST).status_code == 302
+    assert client.post("/tasks/pin-list", data={"list": REF, "pin": "1", "shown": REF}, headers=HOST).status_code == 302
     own = json.loads((wiki / layout.lists_file(layout.own("carol"))).read_text())
     assert own["pinned"] == [REF]
     assert places(client)[0] == ["mine", "inbox", f"list:{REF}"]

@@ -120,7 +120,7 @@ func TestTheSidebarHasTheTaskListsOnEveryView(t *testing.T) {
 			name, group  string
 			private, pin bool
 		}{{"team", "", false, true}, {"hush", "", false, false}, {"diary", "", true, false}, {"plum", "dev", false, false}, {"seeds", "zeta", false, true}} {
-			if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("bob"), l.name, l.private, l.pin, l.group, ""); err != nil {
+			if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("bob"), l.name, l.private, l.pin, l.group, "", nil); err != nil {
 				t.Fatal(l.name, err)
 			}
 		}
@@ -223,7 +223,9 @@ func TestPinningAListAnswersWithItsLines(t *testing.T) {
 		{"hush", "0", "/page/main/p", "/page/main/p", "", "team dev/plum", "team hush nope dev/plum"},
 		{"dev/plum", "0", "/notes", "/notes", "", "team", "hush dev/plum"},
 		{"team", "0", "/notes", "/notes", "", "", ""},
-		{"hush", "1", "/page/main/p", "/page/main/p", "", "hush", ""},
+		{"hush", "1", "/page/main/p", "/page/main/p", "", "hush team dev/plum", ""}, // as Pin in the ⋯ menu: the lines stay
+		{"team", "0", "/notes", "/notes", "", "hush dev/plum", ""},
+		{"dev/plum", "0", "/notes", "/notes", "", "hush", ""},
 		{"dev/plum", "1", "/tasks?list=team", "/tasks", "list:team", "hush dev/plum", ""},
 		{"dev/plum", "1", "/tasks?list=dev/plum", "/tasks", "list:dev/plum", "hush dev/plum", ""},
 		{"hush", "0", "/tasks", "/tasks", "all", "dev/plum", ""},
@@ -265,16 +267,63 @@ func TestPinningAListAnswersWithItsLines(t *testing.T) {
 		pin("bob", list, "0", "/notes", "")
 	}
 	const unread = `<p class="nav-unread">Some lists can't be read now</p>`
-	if w := pin("bob", "dev/plum", "1", "/notes", ""); w.Code != 200 || kept() != "dev/plum" || strings.Contains(w.Body.String(), unread) {
+	if w := pin("bob", "dev/plum", "1", "/notes", "", "dev/plum"); w.Code != 200 || kept() != "dev/plum" || strings.Contains(w.Body.String(), unread) {
 		t.Fatalf("dev/plum's pin: %d %s", w.Code, w.Body)
 	}
 	wikitest.TasksUnread(t, wk, "dev", "lists.json")
-	for _, w := range []*httptest.ResponseRecorder{pin("bob", "team", "1", "/notes", "", "hush"), order([]string{"hush", "team"}, "team", "hush")} {
-		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), pinListsUnread) || kept() != "dev/plum" {
-			t.Errorf("with lists unread: %d %s, %s", w.Code, w.Body, kept())
+	if page := do("bob", "GET", "/notes", nil).Body.String(); !strings.Contains(html.UnescapeString(page), unread) {
+		t.Error("the page doesn't say that lists are unread")
+	}
+	// First dev's lists can't be read, then dev's own file, with a pin of its list and with none.
+	for _, broken := range []string{"lists", "space"} {
+		if broken == "space" {
+			gitDoorSpaceFile(t, wk, "dev", spacesUntoldBad)
+		}
+		for pins, own := range map[string]string{"dev/plum": `{"lists": [], "pinned": ["dev/plum"]}`, "": `{"lists": []}`} {
+			wikitest.ByHand(t, wk, "~/bob/home/_tasks/lists.json", &own)
+			for what, w := range map[string]*httptest.ResponseRecorder{"a tick": pin("bob", "team", "1", "/notes", "", "hush"), "Pin": pin("bob", "team", "1", "/notes", ""),
+				"an order": order([]string{"hush", "team"}, "team", "hush")} {
+				if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), pinListsUnread) || kept() != pins {
+					t.Errorf("%s, dev's %s unread, pinned %q: %d %s, %s", what, broken, pins, w.Code, w.Body, kept())
+				}
+			}
 		}
 	}
-	if w := pin("bob", "team", "1", "/notes", ""); w.Code != 200 || kept() != "dev/plum team" || !strings.Contains(html.UnescapeString(w.Body.String()), unread) {
-		t.Errorf("a pin with lists unread: %d %s, %s", w.Code, w.Body, kept())
+}
+
+// A list made in the web starts pinned, and with it, while nothing is, the
+// lists that have a line; where those can't be told it is made, not pinned.
+func TestAListMadeInTheWebKeepsTheOthersLines(t *testing.T) {
+	t.Parallel()
+	wk, do := brokenPastWeb(t)
+	form := func(name, pin string) { do("bob", "POST", "/tasks/new-list", url.Values{"name": {name}, "pin": {pin}}) }
+	kept := func(what, want string) {
+		t.Helper()
+		if got := strings.Join(wk.Access.TaskFiles.ReadLists(taskmodel.UserOwner("bob")).Pinned, " "); got != want {
+			t.Errorf("%s: the pins are %q, want %q", what, got, want)
+		}
 	}
+	made := func(name, pinned string) {
+		t.Helper()
+		if w := brokenPastJSON(t, wk, "bob", "/api/tasks/lists", `{"name": "`+name+`"}`); w.Code != http.StatusCreated || !strings.Contains(w.Body.String(), `"pinned":`+pinned) {
+			t.Errorf("%s: %d %s", name, w.Code, w.Body)
+		}
+	}
+	form("team", "0")
+	form("hush", "0")
+	kept("pin=0", "")
+	form("shed", "1")
+	kept("the dialog", "hush team shed")
+	for _, list := range []string{"hush", "team", "shed"} {
+		do("bob", "POST", "/tasks/pin-list", url.Values{"list": {list}, "pin": {"0"}})
+	}
+	made("fern", "true")
+	kept("the first", "hush shed team fern")
+	made("attic", "true")
+	kept("the second", "hush shed team fern attic")
+	none := `{"lists": []}`
+	wikitest.ByHand(t, wk, "~/bob/home/_tasks/lists.json", &none)
+	gitDoorSpaceFile(t, wk, "dev", spacesUntoldBad)
+	made("plum", "false")
+	kept("a space unread", "")
 }

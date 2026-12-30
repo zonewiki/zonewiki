@@ -481,6 +481,20 @@ func (sh *Shared) PinsOf(user access.Asker) []string {
 	return sh.WatchesOf(user.Name).Pins
 }
 
+// PinsUnread: the file with user's pins couldn't be read when it was last
+// tried, so PinsOf gives none and none can be changed (ChangeWatches).
+func (sh *Shared) PinsUnread(user access.Asker) bool {
+	if !sh.MayWatch(user) {
+		return false
+	}
+	sh.WatchStore.Lock()
+	defer sh.WatchStore.Unlock()
+	sh.loadWatches()
+	_, unread := sh.WatchStore.unread[user.Name]
+	_, unlisted := sh.WatchStore.unread[""]
+	return unread || unlisted && sh.WatchStore.By[user.Name] == nil
+}
+
 // OwnChange: a commit by this author (name and email as git has them),
 // marked m (its assistant, "" for none, and its co-writers), is user's
 // own doing: Zonewiki wrote it for them (history.WrittenFor), not an

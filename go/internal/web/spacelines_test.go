@@ -551,7 +551,7 @@ func TestTheSpaceLinesAskNothingOfTheStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{
-		"addSpaceLines": "Access.SpacesUntold Shared.MayWatch Shared.PinsOf namePrivate nameSpaces spaceLabels",
+		"addSpaceLines": "Access.SpacesUntold Shared.MayWatch Shared.PinsOf Shared.PinsUnread namePrivate nameSpaces spaceLabels",
 		"nameSpaces":    "Access.PlaceAt Access.PlaceCrumb Access.SpaceTip",
 		"spaceLabels":   "Access.PlaceAt Access.SpaceLabelTo",
 		"namePrivate":   "Access.HomeURL Access.MarkLabel",

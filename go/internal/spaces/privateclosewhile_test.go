@@ -205,7 +205,7 @@ func TestAPinAndADueDateComeBackWithReopen(t *testing.T) {
 	if slices.Contains(pins(), "private/journal/errands") || due() != nil {
 		t.Errorf("closed: %v, %v", pins(), due())
 	}
-	if _, err := wk.CreateListOp(ph, alice, "plums", true, true, "", ""); err != nil {
+	if _, err := wk.CreateListOp(ph, alice, "plums", true, true, "", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := pins(); len(got) == 0 {

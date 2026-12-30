@@ -3101,8 +3101,8 @@ def test_a_list_made_where_the_list_shown_is_gone_is_a_pill(page, wiki):
     expect(page.locator(".list-new-modal")).to_have_count(0)
     expect(panel.locator("#task-edit-list")).to_have_value("garden")
     pills = page.locator("a.tasks-place[data-place^='list:']")
-    expect(pills).to_have_count(1)
-    expect(pills).to_have_attribute("data-place", "list:garden")
+    expect(pills).to_have_count(2)                          # with no pin left, general, where Rake went, keeps its line
+    assert pills.evaluate_all("all => all.map(a => a.dataset.place)") == ["list:general", "list:garden"]
 
 
 def test_moving_tasks_out_of_the_list_shown(page, wiki):
@@ -7699,7 +7699,8 @@ def test_rename_and_delete_list_dialogs(page, wiki):
 
 def test_pin_and_move_first_from_a_lists_menu(team15b_mate, page, wiki):
     """A list's ⋯ menu pins it for you, moves its pill first, unpins it. A
-    pin is a pill and no more: it says nothing about where a new task goes."""
+    pin is a pill and no more: it says nothing about where a new task goes. The
+    first one keeps the other list's line, so that is pinned too."""
     for name in ("shop", "work"):
         make_list(page, name)
     page.goto("/tasks?list=shop")
@@ -7712,8 +7713,10 @@ def test_pin_and_move_first_from_a_lists_menu(team15b_mate, page, wiki):
     expect(page.locator('.tasks-place-pinned[data-place="list:shop"]')).to_have_count(1)
     expect(tasks).to_have_attribute("href", "/tasks?list=shop")
     page.goto("/tasks?list=work")
-    page.locator(".page-header .page-menu-btn").click()
-    menu.get_by_role("menuitem", name="Pin").click()
+    for item, pinned in (("Unpin", 0), ("Pin", 1)):
+        page.locator(".page-header .page-menu-btn").click()
+        menu.get_by_role("menuitem", name=item, exact=True).click()
+        expect(page.locator('.tasks-place-pinned[data-place="list:work"]')).to_have_count(pinned)
     page.wait_for_url("**/tasks?list=work")
     labels = page.locator(".tasks-place .tasks-place-label")
     expect(labels).to_have_text(["My tasks", "Inbox", "shop", "work", "More"])

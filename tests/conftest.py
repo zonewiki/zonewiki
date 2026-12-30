@@ -444,7 +444,7 @@ def list_page(client, wiki_dir: Path, slug: str, content: str, **kwargs) -> Path
                                **kwargs).status_code == 200
         if p.get("pin"):
             pin = "first" if p["pin"].lower() == "default" else "1"
-            assert client.post("/tasks/pin-list", data={"list": ref, "pin": pin}, **kwargs).status_code == 302
+            assert client.post("/tasks/pin-list", data={"list": ref, "pin": pin, "shown": ref}, **kwargs).status_code == 302   # it alone
     return path
 
 

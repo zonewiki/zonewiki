@@ -1485,7 +1485,7 @@ class TestLists:
         create_task(client, due_date=today, list="private/pantry")
         create_task(client, due_date=today, list="groceries")
         assert client.get("/api/tasks/due-count").get_json()["count"] == 2
-        assert client.post("/tasks/pin-list", data={"list": "private/pantry", "pin": "1"}).status_code == 302
+        assert client.post("/tasks/pin-list", data={"list": "private/pantry", "pin": "1", "shown": "private/pantry"}).status_code == 302
         assert client.get("/api/tasks/due-count").get_json()["count"] == 2
         assert client.post("/api/tasks/settings", json={"list": "private/pantry", "set": {"home": "off"}}).status_code == 200
         assert client.get("/api/tasks/due-count").get_json()["count"] == 1

@@ -140,28 +140,27 @@ func worstSaid(left pagefiles.LandingLeft) (said string, ok bool) {
 // other is refused as a space one isn't in, newListPlace) as
 // the New list… dialog of /tasks does (CreateListOp) and answers the list
 // as the task app knows its lists (listChoice: its address, name and
-// space), and that it is pinned. It is pinned as every new list is, last
-// (a pin is a pill of the switcher and nothing else).
+// space), and whether it is pinned: last, as every list made in the web
+// (CreateListOp), but where the pins can't be told.
 func (sv *Server) apiNewList(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) error {
 	user := userOf(r)
 	name, place, err := newListFields(r)
 	if err != nil {
 		return err
 	}
-	const pin = true
 	private, group, _ := newListPlace(place)
-	ref, err := sv.wk.Tasks.CreateListOp(ph, user, name, private, pin, group, "")
+	ref, err := sv.wk.Tasks.CreateListOp(ph, user, name, private, true, group, "", sv.linedLists(r))
 	if err != nil {
 		return err
 	}
-	made := listChoice{Ref: ref, Private: private}
-	if l, ok := sv.wk.Tasks.TaskLists(user)[ref]; ok {
-		made = sv.listChoiceOf(sv.newReq(r), l, "")
+	made, rq := listChoice{Ref: ref, Private: private}, sv.newReq(r)
+	if l, ok := sv.wk.Tasks.TaskListsFor(rq)[ref]; ok {
+		made = sv.listChoiceOf(rq, l, "")
 	}
 	writeJSON(w, http.StatusCreated, struct {
 		listChoice
 		Pinned bool `json:"pinned"`
-	}{made, pin})
+	}{made, slices.ContainsFunc(sv.wk.Tasks.PinnedListsFor(rq), func(l wiki.ListInfo) bool { return l.Ref == ref })})
 	return nil
 }
 

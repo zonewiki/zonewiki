@@ -235,7 +235,7 @@ func TestAPinOfNoSpaceOfTheirsIsOneAnswer(t *testing.T) {
 func TestAPinThatCantBeKeptSaysSo(t *testing.T) {
 	t.Parallel()
 	for _, unread := range []bool{true, false} {
-		wk, _ := spaceLines(t)
+		wk, get := spaceLines(t)
 		const broken = `{"pins": ["elm"`
 		path := ""
 		if unread {
@@ -249,19 +249,25 @@ func TestAPinThatCantBeKeptSaysSo(t *testing.T) {
 		}
 		if unread {
 			editorChoiceSame(t, path, broken)
+			page, _ := get("alice", "/page/main/index", "")
+			if !strings.Contains(html.UnescapeString(page), ">Your pinned spaces can't be read now<") || strings.Contains(page, `class="nav-edit-row"`) || !strings.Contains(page, `data-of="spaces" role="menuitem" hidden>Edit<`) {
+				t.Error("the section doesn't say that the pins are unread, or offers to choose")
+			}
 		}
 		if pins := wk.Shared.WatchesOf("alice").Pins; len(pins) > 0 {
 			t.Errorf("unread %v: pinned %v", unread, pins)
 		}
 	}
-	// Nor is the first change made where a pin may be of a space that can't be read.
+	// Nor is the first change made where a space can't be read, which may be pinned or have a line.
 	wk, _ := spaceLines(t)
-	spacePinsSet(t, wk, "alice", "fir")
 	gitDoorSpaceFile(t, wk, "fir", spacesUntoldBad)
 	h := web(wk).NewHandler()
-	for _, w := range []*httptest.ResponseRecorder{spacePinsPost(t, wk, h, "alice", "elm", "0", "/page/main/index", "elm", "beech"), spaceOrderPost(t, wk, h, "alice", []string{"elm", "beech"}, "beech", "elm")} {
-		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), pinSpacesUnread) || !slices.Equal(wk.Shared.WatchesOf("alice").Pins, []string{"fir"}) {
-			t.Errorf("a pinned space unread: %d %s, %v", w.Code, w.Body, wk.Shared.WatchesOf("alice").Pins)
+	for _, kept := range [][]string{{"fir"}, nil} {
+		spacePinsSet(t, wk, "alice", kept...)
+		for _, w := range []*httptest.ResponseRecorder{spacePinsPost(t, wk, h, "alice", "elm", "0", "/page/main/index", "elm", "beech"), spaceOrderPost(t, wk, h, "alice", []string{"elm", "beech"}, "beech", "elm")} {
+			if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), pinSpacesUnread) || !slices.Equal(wk.Shared.WatchesOf("alice").Pins, kept) {
+				t.Errorf("a space unread, %v pinned: %d %s, %v", kept, w.Code, w.Body, wk.Shared.WatchesOf("alice").Pins)
+			}
 		}
 	}
 }

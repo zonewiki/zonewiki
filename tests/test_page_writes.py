@@ -940,7 +940,7 @@ def test_a_corrupt_tasks_file_stops_a_list_rename_with_nothing_written(client, s
 def test_delete_list_moves_its_tasks_and_keeps_the_pages(client, shop):
     client.post("/tasks/new-list", data={"name": "market", "pin": "0"}, headers=HOST)
     client.post("/api/tasks", json={"title": "Bread", "list": "shop"}, headers=HOST)
-    list_op(client, "pin", list="shop", pin="first")
+    list_op(client, "pin", list="shop", pin="first", shown="shop")
     before, own_before = head(shop), head(shop, OWN)
     assert list_op(client, "delete", list="shop", to="shop") == "/tasks?list=shop&delete_to=shop"
     assert list_op(client, "delete", list="shop", to="market") == "/tasks?list=market"

@@ -255,7 +255,7 @@ def list_page(page, wiki: "Wiki", slug: str, content: str) -> Path:
             assert page.request.post("/api/tasks/settings", data={"list": ref, "set": own}).ok
         if p.get("pin"):
             pin = "first" if p["pin"].lower() == "default" else "1"
-            assert page.request.post("/tasks/pin-list", form={"list": ref, "pin": pin}, max_redirects=0).status == 302
+            assert page.request.post("/tasks/pin-list", form={"list": ref, "pin": pin, "shown": ref}, max_redirects=0).status == 302   # it alone
     return path
 
 
@@ -353,7 +353,11 @@ def drag_line(box, name: str, to: str, drop: bool = True, held: bool = False):
     page.mouse.move(a["x"] + a["width"] / 2, a["y"] + a["height"] / 2)
     page.mouse.down()
     page.mouse.move(a["x"] + a["width"] / 2, b["y"] + 4, steps=4)
-    page.wait_for_timeout(400)   # a place a frame
+    # It goes a place a frame: until it stands before to, or first in its half where to is in the other.
+    page.wait_for_function("""([box, name, to]) => {
+      const at = name => [...box.querySelectorAll('.nav-edit-row')].find(row => row.innerText.trim() === name), row = at(name), other = at(to);
+      return other.previousElementSibling === row || other.parentElement !== row.parentElement && !row.previousElementSibling;
+    }""", arg=[box.element_handle(), name, to])
     if drop:
         page.mouse.up()
 

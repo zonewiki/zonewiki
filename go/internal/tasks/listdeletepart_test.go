@@ -325,7 +325,7 @@ func TestADeleteNotCommittedKeepsFollowersAndPins(t *testing.T) {
 	const said = "The list isn't deleted: its tasks may be in both lists, as the new copy couldn't be committed. First commit it (Commit All in Uncommitted Changes) or change each task moved once more; only then delete the old one, or the text may be lost."
 	cn, alice := listMove4g2Tasks(t), access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
-	ref, err := cn.CreateListOp(ph, alice, "devplans", false, true, "dev", "")
+	ref, err := cn.CreateListOp(ph, alice, "devplans", false, true, "dev", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

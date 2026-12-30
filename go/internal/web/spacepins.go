@@ -53,9 +53,9 @@ func (sv *Server) pinSpaceOrderRoute(w http.ResponseWriter, r *http.Request) {
 // ticked there, pinned in the same write while none is (shared.PinsBegun). The
 // answer is what the pins change of the sidebar at the view it is on (at, its
 // path): the template pinned_lines. Who may not watch (no one, a visitor) gets a
-// 404; 500 when their file can't be read or written, or none of the pins in it
-// counts while some spaces can't be read, as one of those may be pinned: it is
-// left as it is.
+// 404; 500 when their file can't be read or written, or no pin counts or is
+// kept while some spaces can't be read, as one of those may be pinned, or have a
+// line that shown lacks: it is left as it is.
 func (sv *Server) changeSpacePins(w http.ResponseWriter, r *http.Request, change func(*moreMenu) (func([]string) []string, int, string)) {
 	user := userOf(r)
 	if !sv.wk.Shared.MayWatch(user) {
@@ -81,7 +81,7 @@ func (sv *Server) changeSpacePins(w http.ResponseWriter, r *http.Request, change
 	}
 	unsure, untold := false, sv.wk.Access.PlacesTold(user) != nil
 	if !sv.wk.Shared.ChangeWatches(user.Name, func(wt *shared.Watched) bool {
-		if unsure = untold && len(wt.Pins) > 0 && shared.NonePinned(wt.Pins, more.known); unsure {
+		if unsure = untold && shared.NonePinned(wt.Pins, more.known); unsure {
 			return false
 		}
 		now := pinned(shared.PinsBegun(wt.Pins, r.PostForm["shown"], more.known))

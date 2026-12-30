@@ -657,7 +657,7 @@ A folder (`slug="recipes/"`, its `/` saying so) is a tool error, not taken for a
 
 #### `create_task_list`
 
-A new task list (`CreateListOp`, as New list… on the Tasks page: pinned for the user, last, so it is a pill of their list switcher):
+A new task list (`CreateListOp`, as New list… on the Tasks page: once the user has a pin it is pinned for them, last, so it is a pill of their list switcher; Pins in `docs/spec/tasks.md`):
 
 - `space` says whose: `main` the main space's, `private` the user's own, whose tasks only they see, `private/<name>` one of their private spaces, kept in its folder and seen by them alone as their own (Private spaces in `docs/spec/spaces.md`), or a made space's name, kept in its folder, which only its members see (A group's lists in `docs/spec/tasks.md`);
 - without `space`, the main space's, where the user writes lists there through this connection; where not (a connection not given the main space, a user outside it or who only reads there), it is a tool error that asks for `space` and names the spaces reached ("Give space: the main space isn't one the user writes lists in here; the spaces reached are private, crew").

@@ -124,7 +124,7 @@ func TestANewListOfATakenNameIsRefusedInJSON(t *testing.T) {
 }
 
 // A list made whose pin the user's own home refused, not made yet, is
-// saved in part, in the task API's words and an assistant's: never the
+// saved in part, in the task API's words and the form's: never the
 // refusal of the pin alone, that nothing was written.
 func TestANewListWhosePinIsRefusedIsSavedInPart(t *testing.T) {
 	t.Parallel()
@@ -140,7 +140,7 @@ func TestANewListWhosePinIsRefusedIsSavedInPart(t *testing.T) {
 	}
 	_, err := web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "carol"), "create_task_list",
 		jsonobj.Obj{"name": json.RawMessage(`"shed"`), "space": json.RawMessage(`"main"`)})
-	if err == nil || err.Error() != savedInPart {
+	if err != nil { // no pin to refuse: an assistant's list isn't pinned while none is
 		t.Errorf("the tool: %v", err)
 	}
 	// New list…'s form says it too, never back to the dialog.

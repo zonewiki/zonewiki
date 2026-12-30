@@ -76,7 +76,7 @@ func TestListsLandedNotCommittedKeepsTheCreatorsPin(t *testing.T) {
 	storetest.GitOn(t, cn.Store, "garden", "~/alice/home") // each a repository before its commits are refused
 	refuseCommits(t, cn)
 	ph := sharedtest.HoldPages(t, cn)
-	ref, err := cn.CreateListOp(ph, access.AsUser("alice"), "board", false, true, "garden", "")
+	ref, err := cn.CreateListOp(ph, access.AsUser("alice"), "board", false, true, "garden", "", nil)
 	if err == nil || !pagefiles.WrittenAnyway(err) {
 		t.Fatalf("the write: %v", err)
 	}

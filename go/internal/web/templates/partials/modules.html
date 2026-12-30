@@ -46,7 +46,7 @@
     made space can have its name and title; a list's name says its space. */}}
 {{define "nav_more" -}}
 {{- $n := .Left.Count -}}
-<p class="nav-unread"{{if not .Unread}} hidden{{end}}>Some {{.What}}s can't be read now</p>
+<p class="nav-unread"{{if not (or .Unread .PinsUnread)}} hidden{{end}}>{{if .PinsUnread}}Your pinned {{.What}}s can't be read now{{else}}Some {{.What}}s can't be read now{{end}}</p>
 <a href="{{.Href}}" class="nav-more" data-of="more-{{.Of}}" aria-label="{{$n}} more {{.What}}{{if ne $n 1}}s{{end}}"{{if not $n}} hidden{{end}}>{{template "sign_dots"}}<span>{{$n}} more</span></a>
 <div class="nav-edit" role="group" aria-label="{{.Title}} in the sidebar" hidden>
 <div class="nav-edit-top">{{template "spaces_find" .What}}<button type="button" class="btn nav-edit-done">Done</button></div>

@@ -2166,11 +2166,11 @@ Every door that makes a list has it, the same choices and the same start: the Ta
 Then the list opens (`/tasks?list=<name>`).
 Nothing else changes by it: new tasks still go to the Inbox, and the tasks there stay.
 
-**The new list is pinned for you**, last, so it is a pill at once and not out of sight under More: in the list's commit where the pin is in the list's own registry; for a list of a space, the pin is in your own registry, committed right after the list's as Zonewiki's (`Pin a new list`), as no commit holds files of a space only some of its readers see (`listFilesApart` in `go/internal/tasks/tasklists.go`, `LandApart` in `placelanding.go`).
+**The new list is pinned for you**, last (while you have no pin, with the lists that have a line: Pins), so it is a pill at once and not out of sight under More: in the list's commit where the pin is in the list's own registry; for a list of a space, the pin is in your own registry, committed right after the list's as Zonewiki's (`Pin a new list`), as no commit holds files of a space only some of its readers see (`listFilesApart` in `go/internal/tasks/tasklists.go`, `LandApart` in `placelanding.go`).
 A stop between the two leaves the pin written but not committed, in effect as it is read; the next commit of your registry takes it along.
 Undo takes neither commit: a registry is no change it undoes.
 (`pin=0` in the form leaves the list unpinned; no dialog sends it.)
-An assistant makes a list with `create_task_list`, the same operation: the list is pinned for its user, last (not for a connection that isn't given its user's private place: the pin is kept with their own lists).
+An assistant makes a list with `create_task_list`, the same operation: once its user has a pin, the list is pinned for them, last (not for a connection that isn't given its user's private place: the pin is kept with their own lists).
 
 Refused, back in the dialog with the reason: no name, a name with a character lists don't take (List names), a list you already see ("There is a list #shop already"), `general` or a name that looks the same in a space you don't own (The list general; `POST /api/tasks/lists` and `create_task_list` answer it as a 400).
 A tag of that name is a tag: making a list takes no task into it.
@@ -2660,15 +2660,18 @@ A sidebar longer than the window scrolls, the current line brought into view, th
 
 **A pin is a shortcut**: the list is a pill of your list switcher and a line of your sidebar, and nothing else (`PinnedLists`, `PinListOp`; `POST /tasks/pin-list` with `list` and `pin`: `1`, `first` or `0`, anything else refused).
 It doesn't say what is in My tasks (that is whose a task is), nor where a new task goes (the Inbox, or the list in view).
-You pin and unpin in the sidebar's edit mode (below), and in a list's ⋯ menu on `/tasks?list=`: **Pin** puts it last, **Unpin** takes it out; the pills can be dragged (Dragging the pills); `pin=first` puts it first ("Pin list #shop first"), which no menu sends.
+You pin and unpin in the sidebar's edit mode (below), and in a list's ⋯ menu on `/tasks?list=`: **Pin** puts it last (the first pin with the lists that have a line, as a first tick does), **Unpin** takes it out; the pills can be dragged (Dragging the pills); `pin=first` puts it first ("Pin list #shop first"), which no menu sends.
 **Edit, from the ⋯ beside the heading Tasks, has every list you see, to pin and to put in order**, on every page (More, and choosing the lines, in `docs/spec/navigation.md`), for who has Pin in the ⋯ menu (not a viewer, nor in sharing mode); the last line, "⋯ 5 more", opens those without a line.
 The lists are called as on their lines ("Recipes / todo"), with their lock or people, the main space's first, then the others by space and name (`listPlaces`, which More takes the unpinned ones from), in edit mode after the pinned ones.
 A tick sends the ⋯ menu's `POST /tasks/pin-list`, a new order `POST /tasks/pin-order`, with `drawn=1`, the path it is on (`at`) and the view of the tasks shown there (`place`), so a new pin goes last; the answer (`pinnedLists`, `lists_drawn`) is the lines, the menu and edit mode's rows, and on `/tasks` the row of pills and the ⋯ menu's Pin, which `js/listsrow.js` puts in the old ones' places.
 It doesn't make a list the view last shown.
-While some of the lists can't be read the pin is kept and that is said, and the lines stay as they were: drawn again they would lack those lists as if they were gone.
+While some of the lists can't be read the section says so ("Some lists can't be read now"), and the lines are drawn without them.
+A pin is kept then if another one counts; a first one is refused, in the ⋯ menu too, as which lists have a line or a pin can't be told (`pinsBegun` in `go/internal/tasks/listviews.go`).
 A list made on the page (`zone:list-made`) comes into the lines the same way: it is pinned already, so asking for its pin once more changes nothing.
 
-**A list you make starts pinned**, last, wherever it is made: New list…, the List field, the move dialog, an assistant's `create_task_list`.
+**A list you make in the browser starts pinned**, last: with New list…, the List field, the move dialog.
+While no pin of yours counts, the lists that have a line in your sidebar are pinned with it, in the same write, so that none goes (`linedLists` in `go/internal/web/sidebar.go`); while lists or spaces can't be read it is made without a pin.
+A list an assistant makes for you (`create_task_list`) is pinned, last, once you have a pin; while you have none it isn't, as the assistant doesn't know your sidebar: up to ten lists it has a line anyway.
 
 **Pins are the user's own**: in their registry (`pinned`, in order); one with no private folder has none, and pins nothing (400).
 Nobody pins for anyone else: a user who has pinned nothing has no pins, and finds their lists under More (Your lists first) or in the sidebar.

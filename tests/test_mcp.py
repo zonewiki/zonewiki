@@ -2070,9 +2070,10 @@ class TestCreateTask:
         assert not err and "Created the list shop-runs, seen with its tasks by the space Wiki, the main space " in text
         assert "/tasks?list=shop-runs" in text
         assert f'{{"name": "shop-runs", "owners": ["{settings.TEST_USER}"], "tabs": [' in (wiki_dir / layout.lists_file()).read_text()
-        # An assistant's list is pinned as one made in the browser is: last, a pill of the switcher, the user's pin.
+        # An assistant's list is pinned once its user has a pin, last, as the user's own; while none is, the others would lose their lines.
         own = wiki_dir / layout.lists_file(layout.own(settings.TEST_USER))
-        assert '"pinned": ["shop-runs"]' in own.read_text() and "pinned" not in (wiki_dir / layout.lists_file()).read_text()
+        assert not own.exists() and "pinned" not in (wiki_dir / layout.lists_file()).read_text()
+        assert client.post("/tasks/pin-list", data={"list": "shop-runs", "pin": "1"}, headers=HOST).status_code == 302
         assert "Created the list later" in call(client, "create_task_list", name="later")[0]
         assert '"pinned": ["shop-runs", "later"]' in own.read_text()
         # inbox and none name the Inbox: no list is called so.

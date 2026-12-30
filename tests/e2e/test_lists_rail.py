@@ -228,6 +228,7 @@ def test_edit_mode_chooses_the_lines_and_their_order(new_page, wiki):
     expect(find).to_be_focused()
     expect(page.locator(".lists-rail")).to_be_hidden()
     expect(more).to_be_hidden()
+    expect(dots).to_be_hidden()
     expect(box.get_by_role("link")).to_have_count(0)
     assert lines_ticked(box) == ["a", "b", "c", "d"] and pinned() == []
     with page.expect_response("**/tasks/pin-list"):
@@ -410,14 +411,19 @@ def test_a_tick_is_drawn_by_its_answer(new_page, wiki):
     shown stays. One that isn't kept says so and changes nothing; a list made or
     deleted elsewhere comes and goes with the next."""
     page = new_page(viewport={"width": 1280, "height": 800})
-    for name, for_ in (("shed", ""), ("shop", ""), ("work", ""), ("shop", "private")):
-        assert page.request.post("/api/tasks/lists", data={"name": name, "for": for_}).ok
-        assert page.request.post("/tasks/pin-list", form={"list": f"private/{name}" if for_ else name, "pin": "0"}, max_redirects=0).status == 302
+    for name, private in (("shed", False), ("shop", False), ("work", False), ("shop", True)):
+        make_list(page, name, private=private)
     page.goto("/tasks?list=work")
     views, own = ["My tasks", "Inbox", "All tasks"], page.locator('form[action="/tasks/pin-list"] button')
     expect(rail_names(page)).to_have_text([*views, "shed", "shop", "work", "Private / shop"])
     box = edit_lines(page, "tasks")
     row = lambda name: line_tick(box, name)  # noqa: E731
+    # The page's first change refused: the ticks are the lines again, nothing is pinned.
+    page.route("**/tasks/pin-list", lambda r: r.fulfill(status=507, json={"error": "No room."}), times=1)
+    row("shed").click()
+    expect(page.get_by_text("No room.", exact=True)).to_be_visible()
+    expect(row("shed")).to_be_checked()
+    expect(own).to_have_text(["Pin"])
     row("work").click()
     expect(rail_names(page)).to_have_text([*views, "shed", "shop", "Private / shop", "work"])      # the one on screen
     expect(own).to_have_text(["Pin"])
@@ -477,9 +483,10 @@ def test_the_last_line_opens_the_others(new_page, wiki):
     page.keyboard.press("Enter")
     menu.get_by_role("searchbox").fill("#shop")
     expect(menu.locator('[role="menuitem"]:visible')).to_have_text(["workshop"])
-    with page.context.expect_page() as opened:
-        menu.get_by_role("menuitem", name="workshop").click(modifiers=["ControlOrMeta"])
-    opened.value.close()
+    # With Ctrl it is a link like any: the browser's to open (headless, it now and then opens no tab, for no link).
+    page.evaluate("addEventListener('click', e => { window.left = !e.defaultPrevented && e.target.closest('a').search; e.preventDefault(); }, { once: true })")
+    menu.get_by_role("menuitem", name="workshop").click(modifiers=["ControlOrMeta"])
+    assert page.evaluate("window.left") == "?list=workshop"
     if menu.is_hidden():
         more.click()
     menu.get_by_role("searchbox").fill("work")
@@ -519,7 +526,7 @@ def test_a_new_list_is_marked_until_its_line_has_shown(new_page, wiki):
     page.reload()
     expect(mark).to_have_count(0)
     # Without a line it hasn't shown: a dot on the ⋯, until its menu is open.
-    page.request.post("/tasks/pin-list", form={"list": "list0", "pin": "1"}, max_redirects=0)
+    page.request.post("/tasks/pin-list", form={"list": "list0", "pin": "1", "shown": "list0"}, max_redirects=0)
     make_list(page, "attic")
     for path in ("/tasks", "/notes"):
         page.goto(path)
@@ -542,7 +549,7 @@ def test_a_new_list_is_marked_until_its_line_has_shown(new_page, wiki):
 @pytest.mark.parametrize("over", [True, False])
 def test_the_sidebar_has_its_keys_with_a_task_selected(new_page, wiki, over):
     page = new_page(viewport=TABLET if over else BIG)
-    for i in range(3):
+    for i in (1, 0, 2):
         make_list(page, f"list{i}", pin=i == 1)
     page.request.post("/api/tasks", data={"title": "Dig", "list": "list0"})
     writes = []

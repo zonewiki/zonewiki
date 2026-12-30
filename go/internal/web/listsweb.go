@@ -518,7 +518,7 @@ func (sv *Server) newListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 		place = "private"
 	}
 	private, group, known := newListPlace(place)
-	ref, err := sv.wk.Tasks.CreateListOp(ph, user, name, private, r.PostFormValue("pin") != "0", group, "")
+	ref, err := sv.wk.Tasks.CreateListOp(ph, user, name, private, r.PostFormValue("pin") != "0", group, "", sv.linedLists(r))
 	if saidSaved(w, r, err) {
 		return
 	}
@@ -703,14 +703,19 @@ func (sv *Server) followListRoute(w http.ResponseWriter, r *http.Request) {
 // pinListRoute: a list's Pin and Unpin: pin is 1, first (its pill first) or 0.
 // From its ⋯ menu back to the list; from the sidebar's edit mode (drawn=1) what
 // the pin changes of the page it is on (pinnedLists). shown: the lists ticked
-// there, each a ref, which the first change pins with it (PinListOp).
+// there, each a ref, which the first change pins with it (PinListOp); a Pin
+// without them has those with a line (linedLists).
 func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
 	if !formRead(w, r) {
 		return
 	}
 	ref := tasksyntax.CleanList(r.PostFormValue("list"))
 	drawn := r.PostFormValue("drawn") != ""
-	if err := sv.wk.Tasks.PinListOp(userOf(r), ref, r.PostFormValue("pin"), r.PostForm["shown"]...); err != nil {
+	pin, shown := r.PostFormValue("pin"), r.PostForm["shown"]
+	if len(shown) == 0 && pin != "0" {
+		shown = sv.linedLists(r)
+	}
+	if err := sv.wk.Tasks.PinListOp(userOf(r), ref, pin, shown...); err != nil {
 		listPinFailed(w, r, err, drawn)
 		return
 	}

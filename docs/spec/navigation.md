@@ -278,12 +278,14 @@ Private, Wiki, My tasks, the Inbox and All tasks aren't in it: they always have 
 A ticked row is moved by its handle: dragged with the mouse or a finger, or with ↑ and ↓ on it. While something is typed in the find field the handles are gone.
 A row stays in its half, and the sidebar scrolls along at its ends.
 Done stays in sight in a long list.
-**Done** and Esc leave edit mode (Esc first lets go of a row being dragged), and so do folding the section and a window in which the names no longer show.
+**Done** and Esc leave edit mode (Esc first lets go of a row being dragged), and so do folding the section, a window in which the names no longer show, and Edit in the other section: one is open at a time.
+The heading's ⋯ isn't there meanwhile.
 While it is open the task keys do nothing, wherever the focus is (`js/taskkeys.js`).
 
 **Before the first change the lines that show without a pin are ticked, and the first change pins them with it**, so no line goes that you didn't untick.
 The page sends the ticked ones along (`shown`), and the server takes them only while no pin it knows counts (`PinsBegun` in `go/internal/shared/pins.go`), in the one write that makes the change: of two tabs the second changes what the first saved.
 With the last one unticked nothing is pinned, and the lines are again those that show without a pin.
+**Pin** in a list's ⋯ menu and a list made in the browser keep the lines the same way (Pins in `docs/spec/tasks.md`); a space is pinned in edit mode alone.
 
 **Each change is saved at once and shows on the page without a reload**: its answer is the lines, the number, the menu and the rows as the server draws them for the view the page is on, so an open editor and the view of the tasks last shown stay as they are.
 What was pinned, made or deleted elsewhere shows with the next answer.
@@ -291,7 +293,8 @@ The changes go one after another (`changes` in `js/navedit.js`), a list made on 
 A change that is refused says why, and the rows are again as last answered; without an answer for 20 seconds, or with one that isn't those lines (a proxy's sign-in page), it says "Can't tell whether that was saved".
 
 **Where some spaces or lists can't be read, the section says so** (`.nav-unread`), as the number and the rows may then lack some.
-A first change is refused meanwhile, as pins that can't be told apart from none would be lost by it.
+A first change is refused meanwhile: a pin that can't be told apart from none would be lost by it, or a line that can't be shown.
+Where your watch file can't be read, Spaces says "Your pinned spaces can't be read now" (`PinsUnread` in `go/internal/shared/watchfile.go`), has the lines of no pin, and no Edit until it can.
 
 **Without JavaScript the last line is a link**, that of spaces to `/spaces` (as the heading's ⋯ of Spaces is; Tasks has none), that of lists to `/tasks`, where the row of pills then shows at every width (`@media (scripting: none)`), as its More has every list.
 

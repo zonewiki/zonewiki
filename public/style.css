@@ -651,7 +651,7 @@ main {
   .nav-section > .nav-more:is(:hover, :focus-visible, [aria-expanded="true"]) { background: var(--btn-bg); color: var(--fg); }
   /* Edit mode, in the place of the section's lines: the find field and Done
      stay in sight while the sidebar scrolls. */
-  .sidebar .nav-section.is-editing > :not(.nav-head, .nav-edit, .nav-unread), .is-editing .nav-dots:not([hidden]) { display: none; }
+  .sidebar .nav-section.is-editing > :not(.nav-head, .nav-edit, .nav-unread), .sidebar .nav-section.is-editing .nav-dots:not([hidden]) { display: none; }
   .is-editing > .nav-edit { display: block; }
   .nav-edit-top { position: sticky; z-index: 1; top: -.75rem; display: flex; gap: .375rem; padding: .375rem 0; background: var(--nav-bg); }
   .nav-edit .spaces-menu-filter { flex: 1; min-width: 0; padding: .25rem .5rem; border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--bg); color: var(--fg); font: inherit; font-size: var(--text-input); }

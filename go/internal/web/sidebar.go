@@ -94,6 +94,7 @@ func (l privateLine) LineCurrent() string { return lineCurrent(l.Current, l.Line
 type moreMenu struct {
 	Of, What, Title, Href string
 	MayPin, Unread        bool
+	PinsUnread            bool // which spaces they pinned can't be read: nothing to choose until it can
 	moreHalves
 }
 
@@ -256,6 +257,19 @@ func (sv *Server) newTasksLine(rq *shared.Req, current bool) *tasksLine {
 	line.More.Rows = moreRows(names.names, ticked[0], lines[0], func(key string) moreRow { return rows[key] })
 	line.Lists = slices.DeleteFunc(lists, func(p TaskPlace) bool { return p.Pinned || !slices.Contains(lines[0], p.Key) })
 	return line
+}
+
+// linedLists: the lists with a line in the sidebar of r's browser, or those
+// pinned, each a ref: what a first pin made outside edit mode keeps, as a tick
+// there does (PinListOp, CreateListOp).
+func (sv *Server) linedLists(r *http.Request) []string {
+	refs := []string{}
+	for _, row := range sv.newTasksLine(sv.newReq(r), false).More.Rows {
+		if row.Ticked {
+			refs = append(refs, strings.TrimPrefix(row.Key, "list:"))
+		}
+	}
+	return refs
 }
 
 // mayPinLists: the user may pin lists here: who may write their own registry,
@@ -522,7 +536,7 @@ func (sv *Server) makesNothing(user access.Asker) bool {
 func (sv *Server) addSpaceLines(rq *shared.Req, sb *sidebar, private []wiki.Place, names []string, current string, at wiki.Place) {
 	labels := sv.spaceLabels(rq.Who(), names)
 	mine, others := named{}, named{names: labelled(names, labels), here: access.SpaceKey(at), recent: recentSpacesOf(rq)}
-	pins := sv.wk.Shared.PinsOf(rq.Who())
+	pins, unread := sv.wk.Shared.PinsOf(rq.Who()), sv.wk.Shared.PinsUnread(rq.Who())
 	made, own := map[string]string{}, map[string]string{} // their names by their folders
 	for _, name := range others.names {
 		made[place.SpaceFolder(name)] = name
@@ -553,8 +567,8 @@ func (sv *Server) addSpaceLines(rq *shared.Req, sb *sidebar, private []wiki.Plac
 		sb.Spaces = &spacesLine{Current: current == "spaces", Href: "/spaces", Tip: "Your spaces"}
 		sv.nameSpaces(rq, sb.Spaces, others, alone, lines[1], labels)
 	}
-	sb.More = &moreMenu{Of: "spaces", What: "space", Title: "Spaces", Href: "/spaces", MayPin: sv.wk.Shared.MayWatch(rq.Who()),
-		Unread: sv.wk.Access.SpacesUntold(rq.Who())}
+	sb.More = &moreMenu{Of: "spaces", What: "space", Title: "Spaces", Href: "/spaces", MayPin: sv.wk.Shared.MayWatch(rq.Who()) && !unread,
+		Unread: sv.wk.Access.SpacesUntold(rq.Who()), PinsUnread: unread}
 	rows := map[string]moreRow{}
 	for i, p := range private {
 		if p.Space != "" { // the menu has them all then, in this order

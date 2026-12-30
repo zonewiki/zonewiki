@@ -496,9 +496,12 @@ func (tk *Tasks) NewListPrivateSpaces(user access.Asker) []access.Choice {
 // returns its address (ListRef). A name of a list they see is refused. pin:
 // the new list is pinned for user, last (it would else be out of sight
 // under More): in the same commit where the pin is in the list's own
-// registry, else in Zonewiki's commit right after (listFilesApart). group: a group user is in whose list it
+// registry, else in Zonewiki's commit right after (listFilesApart). shown:
+// the lists with a line in user's sidebar, maybe none, which only the web
+// knows: pinned with it while no pin counts; without it the new list isn't
+// pinned then, as the others' lines would go (newListPinned). group: a group user is in whose list it
 // is (cleanGroup; "": a shared list, for everyone), kept in its folder.
-func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name string, private, pin bool, group string, suffix commitwords.Subject) (string, error) {
+func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name string, private, pin bool, group string, suffix commitwords.Subject, shown ...[]string) (string, error) {
 	if err := tk.CheckHeld(ph, "CreateListOp"); err != nil {
 		return "", err
 	}
@@ -522,7 +525,7 @@ func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name strin
 		made.SetOwners([]string{user.Name})
 	}
 	reg.Lists = append(reg.Lists, made)
-	pins, err := tk.newListPinned(user, owner, list, reg, pin)
+	pins, err := tk.newListPinned(user, owner, list, reg, pin, shown)
 	if err != nil {
 		return "", err
 	}
@@ -552,8 +555,10 @@ func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name strin
 
 // newListPinned: CreateListOp's registry that holds user's pins, with the
 // new list list of owner pinned where pin: the user's registry, which is
-// reg, the list's own, unless the list is shared. Under TaskFiles' lock.
-func (tk *Tasks) newListPinned(user access.Asker, owner access.Owner, list string, reg *taskfiles.Registry, pin bool) (*taskfiles.Registry, error) {
+// reg, the list's own, unless the list is shared. While no pin counts the lists
+// of shown are pinned with it (pinsBegun); without shown, or where that can't
+// be told, the list is made and not pinned. Under TaskFiles' lock.
+func (tk *Tasks) newListPinned(user access.Asker, owner access.Owner, list string, reg *taskfiles.Registry, pin bool, shown [][]string) (*taskfiles.Registry, error) {
 	if !pin {
 		return reg, nil
 	}
@@ -564,7 +569,11 @@ func (tk *Tasks) newListPinned(user access.Asker, owner access.Owner, list strin
 			return nil, err
 		}
 	}
-	pins.Pinned = append(pins.Pinned, tasksyntax.ListRef(owner, list))
+	begun, known, err := tk.pinsBegun(user, pins, slices.Concat(shown...))
+	if err != nil || len(shown) == 0 && shared.NonePinned(begun, known) {
+		return reg, nil
+	}
+	pins.Pinned = append(begun, tasksyntax.ListRef(owner, list))
 	return pins, nil
 }
 

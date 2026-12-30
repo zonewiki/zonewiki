@@ -353,7 +353,7 @@ func TestAPrivateSpacesListOnTheTasksPage(t *testing.T) {
 		if _, err := wk.Spaces.MakePrivateSpaceOp(ph, alice, "journal", "Journal"); err != nil {
 			t.Fatal(err)
 		}
-		ref, err = wk.Tasks.CreateListOp(ph, alice, "todo", true, true, "journal", "")
+		ref, err = wk.Tasks.CreateListOp(ph, alice, "todo", true, true, "journal", "", nil)
 	})
 	if err != nil || ref != "private/journal/todo" {
 		t.Fatalf("made %q: %v", ref, err)

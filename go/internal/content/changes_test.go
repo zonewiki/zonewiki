@@ -284,7 +284,7 @@ func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
 			}
 		}
 	}
-	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "board", false, true, "", ""); err != nil {
+	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "board", false, true, "", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	apart("Create list #board", "Pin a new list")

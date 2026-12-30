@@ -26,6 +26,8 @@ export function changes(parts, put) {
         const el = document.querySelector(sel);
         if (el) boxFor(drawn, el).append(drawn.importNode(el, true));
       }
+      // The ticks as the server drew them: a copy has the one just clicked.
+      drawn.querySelectorAll('input').forEach(input => { input.checked = input.defaultChecked; });
     }
     open++;
     return (undo = false) => {
@@ -111,6 +113,10 @@ export function putParts(drawn, parts) {
   document.querySelector(to)?.focus({ preventScroll: true });
 }
 
+// Ends the edit mode that is open: one at a time, so that Esc has one to end.
+/** @type {(() => void)|null} */
+let leave = null;
+
 // The edit mode of the section key: tick(row's key, '1' or '0', the keys ticked
 // before) and order(the ticked keys in their new order, those before) send a
 // change and give its answer. Gives settle, to be called once an answer is drawn.
@@ -144,7 +150,11 @@ export function editMode(key, pins, send) {
     if (dragging) dragging(false);
     else done(true);
   };
+  const leaveThis = () => done(false);
+  const gone = () => { if (editing() && !box.getClientRects().length) done(false); };
   function start() {
+    leave?.();
+    leave = leaveThis;
     section.classList.add('is-editing');
     box.hidden = false;
     find.value = '';
@@ -152,9 +162,11 @@ export function editMode(key, pins, send) {
     window.addEventListener('keydown', onKey, true);
     find.focus({ preventScroll: true });
     section.scrollIntoView({ block: 'nearest' });
+    requestAnimationFrame(gone);   // out of sight before it was ever drawn: no change of size tells
   }
   function done(refocus) {
     dragging?.(false);
+    if (leave === leaveThis) leave = null;
     section.classList.remove('is-editing');
     box.hidden = true;
     window.removeEventListener('keydown', onKey, true);
@@ -163,7 +175,7 @@ export function editMode(key, pins, send) {
   button.addEventListener('click', start);
   box.querySelector('.nav-edit-done').addEventListener('click', () => done(true));
   // The section folded, the sidebar collapsed or closed: edit mode is over.
-  new ResizeObserver(() => { if (editing() && !box.getClientRects().length) done(false); }).observe(box);
+  new ResizeObserver(gone).observe(box);
 
   box.addEventListener('change', e => {
     const row = e.target.closest('.nav-edit-row');

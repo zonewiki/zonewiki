@@ -535,7 +535,13 @@ def test_the_spaces_lines_are_chosen_in_edit_mode(page, wiki, monkeypatch):
     lines, before = page.locator(".sidebar .nav-space"), ["Journal", "Papers", *[f"Shelf {i}" for i in range(3)]]
     teams = [f"Team {i} (team{i})" for i in range(5)]
     expect(lines).to_have_text([*before, *[f"Team {i}" for i in range(5)]])
+    for name in ("shop", "work"):
+        make_list(page, name)
+    page.reload()
+    lists = edit_lines(page, "tasks")
     box = edit_lines(page, "spaces")
+    expect(lists).to_be_hidden()                                            # one at a time
+    expect(box.get_by_role("searchbox")).to_be_focused()
     expect(page.locator('.sidebar .module-link[data-module="wiki"]')).to_be_hidden()
     expect(box.locator(".nav-edit-row")).to_have_text([*before, "Shelf 3", *teams])
     expect(line_tick(box, "Journal (private)")).to_be_checked()

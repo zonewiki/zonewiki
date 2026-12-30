@@ -530,7 +530,7 @@ func movesToPlace(order, ids []string, pos tasklogic.OrderPos) ([]tasksyntax.Tas
 // PinListOp pins the list user names ref ("1": last), makes it their first
 // pinned list ("first"), or unpins it ("0"). The pins are the user's own
 // (their registry); one with no private folder has none (inboxRefused). shown:
-// the lists the sidebar's edit mode has ticked, pinned with this first change
+// the lists with a line in their sidebar, pinned with this first change
 // (pinsBegun).
 func (tk *Tasks) PinListOp(user access.Asker, ref, pin string, shown ...string) error {
 	words := commitwords.ListPinned
@@ -640,16 +640,16 @@ func (tk *Tasks) PinOrderOp(user access.Asker, refs []string, shown ...string) e
 }
 
 // pinsBegun: reg's pins as a change of them finds them (shared.PinsBegun, of
-// shown) and what tells which list of user's a ref is. Refused where none of
-// the pins counts and some lists, or a space's own file (PlacesTold), can't be
-// read, as one of those may be pinned.
+// shown) and what tells which list of user's a ref is. Refused where no pin
+// counts, or none is kept, while some lists, or a space's own file (PlacesTold),
+// can't be read: one of those may be pinned, or have a line that shown lacks.
 func (tk *Tasks) pinsBegun(user access.Asker, reg *taskfiles.Registry, shown []string) ([]string, func(string) string, error) {
 	lists := tk.TaskLists(user)
 	known := func(ref string) string {
 		l, _ := tasksyntax.ResolveList(tasksyntax.CleanList(ref), lists)
 		return l.Ref
 	}
-	if len(shown) > 0 && len(reg.Pinned) > 0 && shared.NonePinned(reg.Pinned, known) {
+	if shared.NonePinned(reg.Pinned, known) {
 		if err := tk.ListsUnread(user); err != nil {
 			return nil, nil, err
 		} else if err := tk.PlacesTold(user); err != nil {
