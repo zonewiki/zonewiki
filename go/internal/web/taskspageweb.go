@@ -230,8 +230,9 @@ type tasksPageView struct {
 	Heading, Missing, Tag           string
 	List                            *wiki.ListInfo
 	Pin                             string
-	Follow                          int // in a team, a shared or group's list: 1 the user follows it, -1 not; 0 no Follow in the menu
-	MineUnassigned                  int // a shared list, to who has My tasks: 1 its unassigned tasks are in it, -1 not; 0 not offered in the menu
+	Unpinned                        string // the list was made without its pin, said (unpinned=1: listUnpinned)
+	Follow                          int    // in a team, a shared or group's list: 1 the user follows it, -1 not; 0 no Follow in the menu
+	MineUnassigned                  int    // a shared list, to who has My tasks: 1 its unassigned tasks are in it, -1 not; 0 not offered in the menu
 	MoveTo                          []wiki.ListInfo
 	OpenInList                      int // the list's open tasks (Delete…'s "Close its open tasks")
 	RenameName, RenameError         string

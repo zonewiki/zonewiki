@@ -54,6 +54,8 @@
 {{- if not .Shell.Viewer}}{{with .ReadsAlone}}<p class="page-reads">{{.}}</p>{{end}}{{end}}
 {{- /* A tag's rename that left some with the old tag (renameTagRoute's renamed=, kept= and kept_tabs=, RenamedInPart). */}}
 {{- with .RenamedInPart}}<p class="page-reads" id="tag-renamed-in-part">{{.}}</p>{{end}}
+{{- /* A list made without its pin (newListRoute's unpinned=1). */}}
+{{- with .Unpinned}}<p class="page-reads" role="status">{{.}}</p>{{end}}
 {{- if .Menu}}
 <div class="page-menu-backdrop" hidden></div><div class="page-menu" id="page-menu" role="menu" aria-label="Task list actions" hidden>
 {{- /* The view's own actions (js/tasksettings.js shows those it has, and runs

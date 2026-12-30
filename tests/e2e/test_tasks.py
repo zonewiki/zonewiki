@@ -3105,6 +3105,24 @@ def test_a_list_made_where_the_list_shown_is_gone_is_a_pill(page, wiki):
     assert pills.evaluate_all("all => all.map(a => a.dataset.place)") == ["list:general", "list:garden"]
 
 
+def test_a_list_made_without_its_pin_is_said(page, wiki):
+    """Her pins can't be read: the list is made and takes the task, and a notice stands with the move's."""
+    make_list(page, "work")
+    page.request.post("/api/tasks", data={"title": "Bolts", "list": "work"})
+    page.goto("/tasks?list=work&view=open&group=none")
+    own_tasks_file(wiki.root, "lists.json").write_text("{nonsense")
+    card(page, "Bolts").locator(".task-title").click()
+    page.keyboard.press("m")
+    dlg = page.locator(".bulk-list-modal")
+    dlg.locator(".bulk-list-new").click()
+    page.locator("#new-list-name").fill("home")
+    page.locator("#new-list-for").select_option("")
+    page.locator("#new-list-create").click()
+    toasts = page.locator(".task-undo-toast")
+    expect(toasts.filter(has_text="The list is made, but not pinned")).to_be_visible()
+    expect(toasts.filter(has_text="1 task moved to the new list")).to_be_visible()
+
+
 def test_moving_tasks_out_of_the_list_shown(page, wiki):
     for name in ("shop", "work"):
         make_list(page, name)

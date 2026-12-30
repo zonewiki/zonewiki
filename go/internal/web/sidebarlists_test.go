@@ -282,8 +282,8 @@ func TestPinningAListAnswersWithItsLines(t *testing.T) {
 		for pins, own := range map[string]string{"dev/plum": `{"lists": [], "pinned": ["dev/plum"]}`, "": `{"lists": []}`} {
 			wikitest.ByHand(t, wk, "~/bob/home/_tasks/lists.json", &own)
 			for what, w := range map[string]*httptest.ResponseRecorder{"a tick": pin("bob", "team", "1", "/notes", "", "hush"), "Pin": pin("bob", "team", "1", "/notes", ""),
-				"an order": order([]string{"hush", "team"}, "team", "hush")} {
-				if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), pinListsUnread) || kept() != pins {
+				"an order": order([]string{"hush", "team"}, "team", "hush"), "Pin in the menu": do("bob", "POST", "/tasks/pin-list", url.Values{"list": {"team"}, "pin": {"1"}})} {
+				if w.Code != map[bool]int{true: http.StatusServiceUnavailable, false: http.StatusInternalServerError}[what == "Pin in the menu"] || !strings.Contains(w.Body.String(), pinListsUnread) || kept() != pins {
 					t.Errorf("%s, dev's %s unread, pinned %q: %d %s, %s", what, broken, pins, w.Code, w.Body, kept())
 				}
 			}
@@ -326,4 +326,30 @@ func TestAListMadeInTheWebKeepsTheOthersLines(t *testing.T) {
 	gitDoorSpaceFile(t, wk, "dev", spacesUntoldBad)
 	made("plum", "false")
 	kept("a space unread", "")
+	broken := "{nonsense"
+	wikitest.ByHand(t, wk, "~/bob/home/_tasks/lists.json", &broken)
+	// Said where the page stays, and on the list's view where it opens; not of a list that is pinned.
+	if w := brokenPastJSON(t, wk, "bob", "/api/tasks/lists", `{"name": "moss"}`); w.Code != http.StatusCreated || !strings.Contains(w.Body.String(), `"unpinned":"`+listUnpinned) {
+		t.Errorf("moss: %d %s", w.Code, w.Body)
+	}
+	opened := func(name, pin string, said bool) string {
+		t.Helper()
+		w := do("bob", "POST", "/tasks/new-list", url.Values{"name": {name}, "pin": {pin}})
+		at := w.Header().Get("Location")
+		if w.Code != http.StatusFound || strings.Contains(at, "unpinned") != said {
+			t.Errorf("%s: %d %s", name, w.Code, at)
+		}
+		if body := html.UnescapeString(do("bob", "GET", at, nil).Body.String()); strings.Contains(body, listUnpinned) != said || !strings.Contains(body, "List: "+name) {
+			t.Errorf("%s, at %s: says so %v, want %v", name, at, !said, said)
+		}
+		return at
+	}
+	opened("nopin", "0", false)
+	at := opened("reed", "1", true)
+	pinned := `{"lists": [], "pinned": ["reed"]}`
+	wikitest.ByHand(t, wk, "~/bob/home/_tasks/lists.json", &pinned)
+	if strings.Contains(html.UnescapeString(do("bob", "GET", at, nil).Body.String()), listUnpinned) {
+		t.Error("said of a list pinned since")
+	}
+	opened("sedge", "1", false)
 }

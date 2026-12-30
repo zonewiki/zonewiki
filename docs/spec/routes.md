@@ -341,15 +341,16 @@ A question's yes is `<name>#<digest of the question's text>` (`shared.ConfirmVal
 
 - `/tasks/rename` redirects to the new tag's view (`kept=1`: tasks or pages the user only reads keep the old tag; `kept_tabs=<how many>`: so many filter tabs and tags of new tasks do; both said there); a refusal back to the dialog (`?tag=…&rename_name=…`); a name in use offers the merge, `merge=<name>#<digest>` (`tagRenameAsk`).
 - `/tasks/new-list` comes from the New list… dialog of `/tasks`, and from Create under an embed of a list that isn't there (Lists in `docs/spec/tasks.md`).
-  It makes an entry in the lists' registry, then redirects to `/tasks?list=<name>`; a name that won't do goes back to the dialog (`/tasks?newlist_name=…&newlist_for=…`).
+  It makes an entry in the lists' registry, then redirects to `/tasks?list=<name>` (with `unpinned=1` where it was made without its pin, which the list's view then says, while it has none); a name that won't do goes back to the dialog (`/tasks?newlist_name=…&newlist_for=…`).
 - `/tasks/rename-list` redirects to the list by its new name, a refusal back to the dialog (`?list=…&rename_name=…`).
   A rename, a delete, a share or a move that was saved in part or not committed is a 500 in the task API's words (`landingSaid`), never sent back to a dialog of a list that may be no more.
   A move or a delete left in both places, or refused for a file git ignores, is a 409 that says so (A move that stopped or was cut off in `docs/spec/spaces.md`), not sent back either.
 - `/tasks/delete-list`: the list's tasks go to the list `to` names or to none, its open ones closed as won't do with `close`; it redirects there, a refusal back to the dialog (`&delete_to=<list>`, with `&delete_close=1` for the box), a question too (open tasks there would be with someone who doesn't see it; `confirm=<list>#<digest>` goes on).
 - `/tasks/list-for`: `for` is `group:<g>` (a group of theirs) or empty for everyone; the list's entry and its tasks' files go to that place.
   A refusal goes back to the dialog (`&for_to=<for>`), and so does a move that would take open tasks out of their assignees' sight, which goes through with `confirm=group:<g>#<digest>` (`everyone#<digest>` for everyone); who is no owner gets 403.
-- `/tasks/pin-list` pins or unpins a list for whoever asks (`pin`: `1`, `first`, `0`), in their own registry; it redirects to the list, or with `drawn=1` answers the sidebar's section Tasks as HTML, on `/tasks` (`at`) the row of pills too, for the view `place` (a refusal as `{error}`; Pins in `docs/spec/tasks.md`); `shown`, one field a list, are those a first pin keeps with it, without it those with a line.
-  `shown`, repeated, names the lists ticked on the page: they are pinned with it where no pin counts yet.
+- `/tasks/pin-list` pins or unpins a list for whoever asks (`pin`: `1`, `first`, `0`), in their own registry; it redirects to the list, or with `drawn=1` answers the sidebar's section Tasks as HTML, on `/tasks` (`at`) the row of pills too, for the view `place` (a refusal as `{error}`; Pins in `docs/spec/tasks.md`).
+  `shown`, repeated, names the lists ticked on the page, which are pinned with it where no pin counts yet; a Pin without it has those with a line.
+  Where that first pin can't be told, or the user's registry can't be read, it says so: a 503 in plain text, with `drawn` a 500.
 - `/tasks/mine-unassigned` is whoever asks' own choice, kept in their own registry as a pin is (Show unassigned in My tasks in `docs/spec/tasks.md`); it redirects to the list, and a private list or another `show` is a 400.
 - `/tasks/pin-order` takes every field `list` a ref, in the order wanted; the pinned ones among them come first, then the rest as they were, nothing is pinned or unpinned; a pin whose list the user doesn't see just now stays at its place in the row (Dragging the pills in `docs/spec/tasks.md`); `shown`, `drawn`, `at` and `place` are as for `/tasks/pin-list`.
 
@@ -475,7 +476,7 @@ The `Zone-Tasks` header is a word that changes with every write of tasks or list
 
 `POST /api/tasks/lists` is New list… in the dialog that moves tasks to a list (A new list for the tasks in `docs/spec/tasks.md`).
 `for` is New list…'s For (`""` or `main` the main space, `group:<space>`, `private`, `private:<space>` one of the asker's private spaces); any other word is refused as a space one isn't in is, and `private: true` (for `"private"`) beside a `for` naming another space is refused.
-It answers 201 `{ref, name, private, space, space_title, pinned}` (pinned beside the user's other pins, never as their first; on a wiki with a store per space also `store`, the space its tasks' texts link from), or a refusal.
+It answers 201 `{ref, name, private, space, space_title, pinned}` (pinned beside the user's other pins, never as their first; on a wiki with a store per space also `store`, the space its tasks' texts link from; `unpinned`, why, in words for the page, where it was made without its pin), or a refusal.
 
 Both answer an error as every task route does (`tasksRoute`): a refusal `{error}` (400, 403, 409; a 409 of tabs changed meanwhile with `tabs_changed`), a 404, 413 or 507 in plain text, 503 `{error}` where a lists' file can't be read, and 500 `{error}` for a change saved but not committed (The task files in `docs/spec/tasks.md`).
 

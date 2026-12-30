@@ -525,10 +525,7 @@ func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name strin
 		made.SetOwners([]string{user.Name})
 	}
 	reg.Lists = append(reg.Lists, made)
-	pins, err := tk.newListPinned(user, owner, list, reg, pin, shown)
-	if err != nil {
-		return "", err
-	}
+	pins := tk.newListPinned(user, owner, list, reg, pin, shown)
 	path, err := tk.TaskFiles.WriteListsLocked(user, owner, reg)
 	if err != nil {
 		return "", err
@@ -557,24 +554,39 @@ func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name strin
 // new list list of owner pinned where pin: the user's registry, which is
 // reg, the list's own, unless the list is shared. While no pin counts the lists
 // of shown are pinned with it (pinsBegun); without shown, or where that can't
-// be told, the list is made and not pinned. Under TaskFiles' lock.
-func (tk *Tasks) newListPinned(user access.Asker, owner access.Owner, list string, reg *taskfiles.Registry, pin bool, shown [][]string) (*taskfiles.Registry, error) {
+// be told, the user's registry unreadable too, the list is made and not pinned.
+// Under TaskFiles' lock.
+func (tk *Tasks) newListPinned(user access.Asker, owner access.Owner, list string, reg *taskfiles.Registry, pin bool, shown [][]string) *taskfiles.Registry {
 	if !pin {
-		return reg, nil
+		return reg
 	}
 	pins := reg
 	if tk.InboxOwner(user) != owner {
 		var err error
 		if pins, err = tk.TaskFiles.ReadListsStrict(tk.InboxOwner(user)); err != nil {
-			return nil, err
+			return reg
 		}
 	}
-	begun, known, err := tk.pinsBegun(user, pins, slices.Concat(shown...))
-	if err != nil || len(shown) == 0 && shared.NonePinned(begun, known) {
-		return reg, nil
+	begun := pins.Pinned
+	if len(shown) > 0 {
+		var err error
+		if begun, _, err = tk.pinsBegun(user, pins, slices.Concat(shown...)); err != nil {
+			return reg
+		}
+	} else if !slices.ContainsFunc(begun, func(ref string) bool { return tk.pinCounts(user.Name, ref) }) {
+		return reg
 	}
 	pins.Pinned = append(begun, tasksyntax.ListRef(owner, list))
-	return pins, nil
+	return pins
+}
+
+// pinCounts: the pin ref in the registry of the user of that name is of a list
+// that is there, in a place they are in: asked of the user, whatever a
+// connection of theirs was given, and to know that alone, as no answer says it.
+func (tk *Tasks) pinCounts(name, ref string) bool {
+	owner, list, ok := tasksyntax.AddressedList(ref, taskmodel.SharedOwner(), taskmodel.UserOwner(name))
+	members, listed := tk.Members(tk.OwnerPlace(owner))
+	return ok && listed && members.UserIn(tk.Settings(), name) && tk.TaskFiles.ReadLists(owner).Find(list) != nil
 }
 
 // GeneralFor: the list "general" of the place owner (the main space's, a

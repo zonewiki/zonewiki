@@ -141,7 +141,8 @@ func worstSaid(left pagefiles.LandingLeft) (said string, ok bool) {
 // the New list… dialog of /tasks does (CreateListOp) and answers the list
 // as the task app knows its lists (listChoice: its address, name and
 // space), and whether it is pinned: last, as every list made in the web
-// (CreateListOp), but where the pins can't be told.
+// (CreateListOp), but where the pins can't be told, which unpinned says in
+// words for the page (leftUnpinned).
 func (sv *Server) apiNewList(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) error {
 	user := userOf(r)
 	name, place, err := newListFields(r)
@@ -157,10 +158,15 @@ func (sv *Server) apiNewList(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	if l, ok := sv.wk.Tasks.TaskListsFor(rq)[ref]; ok {
 		made = sv.listChoiceOf(rq, l, "")
 	}
+	unpinned := ""
+	if sv.leftUnpinned(rq, ref) {
+		unpinned = listUnpinned
+	}
 	writeJSON(w, http.StatusCreated, struct {
 		listChoice
-		Pinned bool `json:"pinned"`
-	}{made, slices.ContainsFunc(sv.wk.Tasks.PinnedListsFor(rq), func(l wiki.ListInfo) bool { return l.Ref == ref })})
+		Pinned   bool   `json:"pinned"`
+		Unpinned string `json:"unpinned,omitempty"`
+	}{made, slices.ContainsFunc(sv.wk.Tasks.PinnedListsFor(rq), func(l wiki.ListInfo) bool { return l.Ref == ref }), unpinned})
 	return nil
 }
 

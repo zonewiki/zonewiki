@@ -115,6 +115,9 @@ func (sv *Server) listMenuOf(rq *shared.Req, q url.Values, v *tasksPageView, lis
 	v.Members = sv.wk.Access.ListMembersTo(*list, rq.Who())
 	sv.listPlaceDialogs(rq, q, v, list)
 	sv.listFollowAndPin(rq, v, list)
+	if q.Has("unpinned") && sv.leftUnpinned(rq, list.Ref) {
+		v.Unpinned = listUnpinned
+	}
 	sv.listOpenCounts(rq, v, list)
 	v.LeftOut = list.LeftOut() && list.Private() && sv.wk.Tasks.HasMine(rq.Who())
 	sv.listDeleteChoices(rq, v, list)
@@ -509,7 +512,8 @@ func listRefused(w http.ResponseWriter, r *http.Request, err error, ref string, 
 // that another name would mend goes back to the dialog with the name and
 // the place alone, which the page says the refusal again from. A list made
 // whose pin failed is said as the task API says it (landingSaid, a 500),
-// before why the pin did.
+// before why the pin did; one made without its pin, by the list's view
+// (unpinned=1, listUnpinned).
 func (sv *Server) newListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	user := userOf(r)
@@ -518,7 +522,8 @@ func (sv *Server) newListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 		place = "private"
 	}
 	private, group, known := newListPlace(place)
-	ref, err := sv.wk.Tasks.CreateListOp(ph, user, name, private, r.PostFormValue("pin") != "0", group, "", sv.linedLists(r))
+	pin := r.PostFormValue("pin") != "0"
+	ref, err := sv.wk.Tasks.CreateListOp(ph, user, name, private, pin, group, "", sv.linedLists(r))
 	if saidSaved(w, r, err) {
 		return
 	}
@@ -533,8 +538,23 @@ func (sv *Server) newListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 		pageFailed(w, r, err)
 		return
 	}
-	http.Redirect(w, r, tasksyntax.ListHref(ref), http.StatusFound)
+	to := tasksyntax.ListHref(ref)
+	if pin && sv.leftUnpinned(sv.newReq(r), ref) {
+		to += "&unpinned=1"
+	}
+	http.Redirect(w, r, to, http.StatusFound)
 }
+
+// leftUnpinned: the list ref, just made to be pinned, isn't, though its user
+// has pins (one without a private folder has none): their pins, or what has a
+// line, couldn't be read (CreateListOp).
+func (sv *Server) leftUnpinned(rq *shared.Req, ref string) bool {
+	return sv.wk.Tasks.OwnRegistryRefused(rq.Who()) == nil &&
+		!slices.ContainsFunc(sv.wk.Tasks.PinnedListsFor(rq), func(l wiki.ListInfo) bool { return l.Ref == ref })
+}
+
+// listUnpinned: what is said of a list leftUnpinned.
+const listUnpinned = "The list is made, but not pinned: some of your lists, or the file with your pins, couldn't be read."
 
 // pinOrderRoute: the pinned lists in a new order (the row's pills or the rows
 // of the sidebar's edit mode, dragged: js/listsrow.js): every list field a ref,
@@ -727,14 +747,18 @@ func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // listPinFailed answers a change of the pinned lists that wasn't made: to the
-// sidebar (drawn) in words it can say.
+// sidebar (drawn) in words it can say, and in the same where lists can't be read.
 func listPinFailed(w http.ResponseWriter, r *http.Request, err error, drawn bool) {
 	pe, refused := refusal.RefusalOf(err)
 	switch {
 	case drawn && refused && pe.Kind == refusal.RefusedNotFound:
 		pinRefused(w, http.StatusNotFound, pinNoList)
-	case drawn && errors.Is(err, taskfiles.ErrCorrupt):
+	case errors.Is(err, taskfiles.ErrCorrupt):
 		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+		if !drawn {
+			http.Error(w, pinListsUnread, http.StatusServiceUnavailable)
+			return
+		}
 		pinRefused(w, http.StatusInternalServerError, pinListsUnread)
 	default:
 		pageFailed(w, r, err)

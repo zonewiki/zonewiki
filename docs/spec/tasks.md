@@ -2670,8 +2670,8 @@ A pin is kept then if another one counts; a first one is refused, in the ⋯ men
 A list made on the page (`zone:list-made`) comes into the lines the same way: it is pinned already, so asking for its pin once more changes nothing.
 
 **A list you make in the browser starts pinned**, last: with New list…, the List field, the move dialog.
-While no pin of yours counts, the lists that have a line in your sidebar are pinned with it, in the same write, so that none goes (`linedLists` in `go/internal/web/sidebar.go`); while lists or spaces can't be read it is made without a pin.
-A list an assistant makes for you (`create_task_list`) is pinned, last, once you have a pin; while you have none it isn't, as the assistant doesn't know your sidebar: up to ten lists it has a line anyway.
+While no pin of yours counts, the lists that have a line in your sidebar are pinned with it, in the same write, so that none goes (`linedLists` in `go/internal/web/sidebar.go`); while lists, spaces or your own registry can't be read it is made without a pin (a private list, which that registry holds, is refused then), and you are told: on the list's view after New list… on the Tasks page, else in a notice (`leftUnpinned` in `go/internal/web/listsweb.go`).
+A list an assistant makes for you (`create_task_list`) is pinned, last, once you have a pin, also of a list its connection doesn't see; while you have none it isn't, as the assistant doesn't know your sidebar: up to ten lists it has a line anyway.
 
 **Pins are the user's own**: in their registry (`pinned`, in order); one with no private folder has none, and pins nothing (400).
 Nobody pins for anyone else: a user who has pinned nothing has no pins, and finds their lists under More (Your lists first) or in the sidebar.

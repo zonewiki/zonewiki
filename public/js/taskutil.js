@@ -469,7 +469,8 @@ export function newListForm(appEl, { preset, shared, create, leave, left, asks, 
 // null where there is nothing to choose). The list as the server answers it
 // ({ref, name, private, …}), told to every task app of the page (tasks.js)
 // and the lists around the page (js/listsrow.js) whatever became of the
-// dialog meanwhile; or null, and `error` says why, the name focused (a notice,
+// dialog meanwhile, a notice where it was made without its pin (`unpinned`, the
+// server's words); or null, and `error` says why, the name focused (a notice,
 // once the dialog is closed).
 export async function makeList(nameInput, forField, error) {
   let why = 'The list couldn’t be made';
@@ -478,6 +479,7 @@ export async function makeList(nameInput, forField, error) {
     const data = res.ok ? await res.json().catch(() => ({})) : {};
     if (data.ref) {
       document.dispatchEvent(new CustomEvent('zone:list-made', { detail: data }));
+      if (data.unpinned) showNotice(data.unpinned);
       return data;
     }
     if (!res.ok) why = await whyNot(res, why);
