@@ -371,7 +371,7 @@ func TestPinningAListAnswersWithItsLines(t *testing.T) {
 	wikitest.TasksUnread(t, wk, "dev", "lists.json")
 	if page := do("bob", "GET", "/notes", nil).Body.String(); !strings.Contains(html.UnescapeString(page), unread) {
 		t.Error("the page doesn't say that lists are unread")
-	} else if !strings.Contains(html.UnescapeString(page), `<p class="has-line">Some lists can't be read now</p><a href="/tasks?list=mine" role="menuitem"`) {
+	} else if !strings.Contains(html.UnescapeString(page), `<p id="lists.unread" class="has-line">Some lists can't be read now</p><a href="/tasks?list=mine" role="menuitem"`) {
 		t.Error("the strip's menu doesn't say that lists are unread")
 	}
 	// First dev's lists can't be read, then dev's own file, with a pin of its list and with none.

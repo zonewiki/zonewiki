@@ -341,7 +341,8 @@ The phone's tab opens no menu: its Tasks page has the row of pills.
 How it works: it is the menu of the last line ("⋯ 5 more", `data-module="more-lists"`), which has a row for the lists with a line too (`switchRows`; `.has-line`, hidden there), so a page carries each list's link once more only where it has a line.
 Opened by the icon (`data-all`) it shows them all.
 A pin or a list made on the page draws it again with the lines.
-Where some lists can't be read, its first line says so, as the section does.
+Opened by the icon it scrolls to the current row (`toCurrent` in `js/chrome.js`), the focus staying on the find field or the first row.
+Where some lists can't be read, its first line says so, as the section does; a screen reader reads it as the menu's description (`aria-describedby`).
 
 ### The user menu
 

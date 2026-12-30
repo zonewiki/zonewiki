@@ -11,8 +11,9 @@ from datetime import date
 import pytest
 from playwright.sync_api import expect
 
-from conftest import PHONE, TABLET, box_of, drag_line, edit_lines, line_tick, lines_ticked, list_page, make_list, open_list_settings, settle, still
+from conftest import PHONE, TABLET, box_of, drag_line, edit_lines, line_tick, lines_ticked, list_page, make_list, open_list_settings, settle, sign_in, still
 from editor_driver import page_editor
+from tests import layout, settings
 from tests.conftest import own_tasks_file
 
 BIG = {"width": 1600, "height": 900}
@@ -181,9 +182,10 @@ def test_the_strips_tasks_icon_opens_the_lists(new_page, wiki, width):
     expect(menu).to_be_hidden()
 
 
-def test_the_strips_many_lists_have_a_find_field_and_marks(new_page, wiki):
-    """Over ten rows; by name, not by a count; the same menu beside the names has
-    those without a line alone."""
+def test_the_strips_many_lists_have_a_find_field_and_marks(new_page, wiki, monkeypatch):
+    """Over ten rows; by name, not by a count; the current one in sight; that some
+    can't be read is its description; the same menu beside the names has those
+    without a line alone. A viewer's All tasks has the count, kept current."""
     page = new_page(viewport={"width": 1280, "height": 800})
     for i in range(8):
         make_list(page, f"list{i}", pin=i == 0)
@@ -199,6 +201,12 @@ def test_the_strips_many_lists_have_a_find_field_and_marks(new_page, wiki):
     expect(rows).to_have_text(["list1"])
     find.press("Enter")
     page.wait_for_url(re.compile(r"/tasks\?list=list1$"))
+    page.set_viewport_size({"width": 1280, "height": 400})
+    page.goto("/tasks?list=list7")
+    icon.click()
+    expect(menu.locator("[aria-current]")).to_be_in_viewport(ratio=1)
+    expect(find).to_be_focused()
+    page.set_viewport_size({"width": 1280, "height": 800})
     make_list(page, "fresh")
     page.goto("/notes")
     icon.click()
@@ -215,6 +223,29 @@ def test_the_strips_many_lists_have_a_find_field_and_marks(new_page, wiki):
     find.press("Enter")
     page.wait_for_timeout(300)
     assert page.url.endswith("/notes")
+    assert page.request.post("/spaces", form={"for": "me", "name": "shelf", "title": "Shelf"}).ok
+    unread = wiki.root / layout.lists_file(f"~/{settings.TEST_USER}/shelf")
+    unread.parent.mkdir(parents=True, exist_ok=True)
+    unread.write_text("{")
+    page.reload()
+    more_lists(page).click()
+    expect(menu).to_have_accessible_description("")
+    page.keyboard.press("Escape")
+    page.keyboard.press("b")
+    icon.click()
+    expect(menu).to_have_accessible_description("Some lists can't be read now")
+    # A viewer.
+    monkeypatch.setattr(settings, "USERS", {**settings.USERS, "vera": ("pw", "")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"vera": {"role": "viewer"}})
+    vera = new_page(viewport=TABLET)
+    sign_in(vera, "vera")
+    vera.goto("/page/main/index")
+    vera.locator('.sidebar .module-link[data-module="tasks"]').click()
+    count = vera.locator(MORE).locator('[data-place="all"] .module-due')
+    expect(count).to_be_hidden()
+    page.request.post("/api/tasks", data={"title": "Bread", "list": "list0", "due_date": date.today().isoformat()})
+    vera.evaluate("import('/public/js/chrome.js').then(m => m.refreshDueBadge())")
+    expect(count).to_have_text("1")
 
 
 def test_the_rows_views_have_their_icons_and_a_rule_after_them(new_page, wiki):
@@ -252,8 +283,8 @@ def test_the_rows_views_have_their_icons_and_a_rule_after_them(new_page, wiki):
 
 def test_the_row_is_one_line_that_fades_where_it_goes_on(new_page, wiki):
     # The row never wraps: it scrolls sideways, an end with
-    # pills out of sight fades, and More's panel hangs under More, inside
-    # the row, even with More scrolled out of sight.
+    # pills out of sight fades, and More's panel hangs under the row, as wide
+    # as it, even with More scrolled out of sight.
     page = new_page(viewport=PHONE)
     make_list(page, "shop", pin=True)
     page.goto("/tasks?list=shop")
@@ -295,7 +326,6 @@ def test_the_row_is_one_line_that_fades_where_it_goes_on(new_page, wiki):
 
 
 def test_a_lists_lock_stands_after_its_name(new_page, wiki, monkeypatch):
-    from tests import settings
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", ""), "bob": ("pw", "")})
     page = new_page(viewport=BIG)
     page.request.post("/login", form={"username": "alice", "password": "pw"})
@@ -758,7 +788,6 @@ def test_the_sidebar_has_its_keys_with_a_task_selected(new_page, wiki, over):
 
 
 def test_a_long_sidebar_scrolls_to_the_current_list_and_the_account(new_page, wiki, monkeypatch):
-    from tests import settings
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "")})
     page = new_page(viewport={"width": 1280, "height": 500}, has_touch=True)
     page.request.post("/login", form={"username": "alice", "password": "pw"})

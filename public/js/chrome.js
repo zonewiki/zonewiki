@@ -450,6 +450,7 @@ if (tasksLinks.length) {
 // is typed (Manage spaces… stays), and the line between the halves once one has
 // none left; ↓ goes to the first left, Enter opens it. opens(button): whether it opens the menu now; else it
 // is the link it says (Private, beside the names); ready(button): called before.
+// It opens with the view's own row in sight, the focus where it is without.
 function popoverMenu(menu, backdrop, buttons, opens = () => true, ready = _button => {}) {
   if (!menu || !backdrop || !buttons.length) return;
   const { open, close, toggle } = buttonMenu(menu, backdrop, { left: !menu.matches('[data-module^="edit-"]'), beside: btn => btn.matches('.nav-more') ? document.querySelector('.sidebar') : null });
@@ -463,6 +464,12 @@ function popoverMenu(menu, backdrop, buttons, opens = () => true, ready = _butto
     if (!line) return;
     const left = rows.filter(row => !row.hidden).map(row => !!(line.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING));
     line.hidden = !left.includes(true) || !left.includes(false);
+  };
+  const toCurrent = () => {
+    const row = menu.querySelector('.spaces-menu-rows > [aria-current]');
+    if (!row?.getClientRects().length) { menu.scrollTop = 0; return; }
+    const r = row.getBoundingClientRect(), m = menu.getBoundingClientRect();
+    menu.scrollTop += r.top - m.top - (m.height - r.height) / 2;
   };
   const emptyFind = () => { if (find) { find.value = ''; filter(); } };
   find?.addEventListener('input', filter);
@@ -483,10 +490,11 @@ function popoverMenu(menu, backdrop, buttons, opens = () => true, ready = _butto
       emptyFind();
       ready(btn);
       toggle(btn);
+      toCurrent();
     });
     // ↓ on the button opens it too, and Space on a link, as on a button.
     btn.addEventListener('keydown', e => {
-      if ((e.key === 'ArrowDown' || (e.key === ' ' && btn.tagName === 'A')) && menu.hidden && opens(btn)) { e.preventDefault(); emptyFind(); ready(btn); open(btn); }
+      if ((e.key === 'ArrowDown' || (e.key === ' ' && btn.tagName === 'A')) && menu.hidden && opens(btn)) { e.preventDefault(); emptyFind(); ready(btn); open(btn); toCurrent(); }
     });
   });
   menu.addEventListener('click', e => { if (e.target !== find) close(false); });
@@ -511,6 +519,9 @@ document.querySelectorAll('.spaces-menu').forEach(menu => {
     const all = line.matches('.module-link');
     menu.toggleAttribute('data-all', all);
     menu.setAttribute('aria-label', all ? 'Lists' : 'More lists');
+    // That some can't be read is no row: the arrows pass it by.
+    const unread = all && menu.querySelector('[id="lists.unread"]');
+    if (unread) menu.setAttribute('aria-describedby', unread.id); else menu.removeAttribute('aria-describedby');
   };
   const mark = () => lines.forEach(line => {
     if (!opens(line)) { line.removeAttribute('aria-haspopup'); line.removeAttribute('aria-expanded'); return; }

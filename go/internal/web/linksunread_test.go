@@ -335,7 +335,7 @@ func TestAPageNotForSharingStaysHiddenWhereItCantBeRead(t *testing.T) {
 		t.Fatalf("dev whole: %.300s", before["/page/dev/p"])
 	}
 	wikitest.Unlisted(t, wk, "dev", "dev/p")
-	lists := regexp.MustCompile(`(role="none">)<p class="has-line">Some lists.*?</p><a href="/tasks" role="menuitem" data-place="all".*?</a>(</div>)`)
+	lists := regexp.MustCompile(`(role="none">)<p id="lists.unread" class="has-line">Some lists.*?</p><a href="/tasks" role="menuitem" data-place="all".*?</a>(</div>)`)
 	for _, a := range asks {
 		got := nameUnreadAnswer(do(user, a.method, a.target, url.Values{}))
 		got = strings.Replace(got, `<p class="nav-unread">Some lists`, `<p class="nav-unread" hidden>Some lists`, 1) // dev's lists aren't read either, which the sidebar says
