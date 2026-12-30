@@ -498,8 +498,8 @@ func (tk *Tasks) NewListPrivateSpaces(user access.Asker) []access.Choice {
 // under More): in the same commit where the pin is in the list's own
 // registry, else in Zonewiki's commit right after (listFilesApart). shown:
 // the lists with a line in user's sidebar, maybe none, which only the web
-// knows: pinned with it while no pin counts; without it the new list isn't
-// pinned then, as the others' lines would go (newListPinned). group: a group user is in whose list it
+// knows: pinned with it while user never chose; without it the new list is
+// pinned only beside another pin (newListPinned). group: a group user is in whose list it
 // is (cleanGroup; "": a shared list, for everyone), kept in its folder.
 func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name string, private, pin bool, group string, suffix commitwords.Subject, shown ...[]string) (string, error) {
 	if err := tk.CheckHeld(ph, "CreateListOp"); err != nil {
@@ -552,9 +552,11 @@ func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name strin
 
 // newListPinned: CreateListOp's registry that holds user's pins, with the
 // new list list of owner pinned where pin: the user's registry, which is
-// reg, the list's own, unless the list is shared. While no pin counts the lists
-// of shown are pinned with it (pinsBegun); without shown, or where that can't
-// be told, the user's registry unreadable too, the list is made and not pinned.
+// reg, the list's own, unless the list is shared. While they never chose the
+// lists of shown are pinned with it (pinsBegun); where those can't be told, the
+// user's registry unreadable too, the list is made and not pinned. Without
+// shown it is pinned only beside another pin: the first would take the others'
+// lines, and who chose none gets none by an assistant.
 // Under TaskFiles' lock.
 func (tk *Tasks) newListPinned(user access.Asker, owner access.Owner, list string, reg *taskfiles.Registry, pin bool, shown [][]string) *taskfiles.Registry {
 	if !pin {
@@ -567,26 +569,15 @@ func (tk *Tasks) newListPinned(user access.Asker, owner access.Owner, list strin
 			return reg
 		}
 	}
-	begun := pins.Pinned
-	if len(shown) > 0 {
-		var err error
-		if begun, _, err = tk.pinsBegun(user, pins, slices.Concat(shown...)); err != nil {
-			return reg
-		}
-	} else if !slices.ContainsFunc(begun, func(ref string) bool { return tk.pinCounts(user.Name, ref) }) {
+	if len(shown) == 0 && len(pins.Pinned) == 0 {
 		return reg
 	}
-	pins.Pinned = append(begun, tasksyntax.ListRef(owner, list))
+	begun, _, err := tk.pinsBegun(user, pins, slices.Concat(shown...))
+	if err != nil {
+		return reg
+	}
+	pins.Pinned, pins.PinsSet = append(begun, tasksyntax.ListRef(owner, list)), true
 	return pins
-}
-
-// pinCounts: the pin ref in the registry of the user of that name is of a list
-// that is there, in a place they are in: asked of the user, whatever a
-// connection of theirs was given, and to know that alone, as no answer says it.
-func (tk *Tasks) pinCounts(name, ref string) bool {
-	owner, list, ok := tasksyntax.AddressedList(ref, taskmodel.SharedOwner(), taskmodel.UserOwner(name))
-	members, listed := tk.Members(tk.OwnerPlace(owner))
-	return ok && listed && members.UserIn(tk.Settings(), name) && tk.TaskFiles.ReadLists(owner).Find(list) != nil
 }
 
 // GeneralFor: the list "general" of the place owner (the main space's, a

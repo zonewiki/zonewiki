@@ -5,27 +5,18 @@ package shared
 
 import "slices"
 
-// NonePinned: no pin counts: known, which gives a key's own form, or "" for
-// what the user has no such space or list for, knows none of them.
-// Open to the doors as a pure function: nothing read.
-//
-//zone:door
-func NonePinned(pins []string, known func(string) string) bool {
-	return !slices.ContainsFunc(pins, func(pin string) bool { return known(pin) != "" })
-}
-
 // PinsBegun: pins as a change of them made in the sidebar's edit mode finds
-// them: while none counts (NonePinned), those it has ticked, shown, are
-// pinned with it, so that no line goes. The others stay, as they work again
-// once their space or list is back.
+// them: until the user has chosen (chosen), be it none, those it has ticked,
+// shown, are pinned with the change, so that no line goes. known gives a key's
+// own form, or "" for what the user has no such space or list for.
 // Open to the doors as a pure function: nothing read.
 //
 //zone:door
-func PinsBegun(pins, shown []string, known func(string) string) []string {
-	out := slices.Clone(pins)
-	if !NonePinned(pins, known) {
-		return out
+func PinsBegun(pins []string, chosen bool, shown []string, known func(string) string) []string {
+	if chosen {
+		return slices.Clone(pins)
 	}
+	out := []string{}
 	for _, key := range shown {
 		if key = known(key); key != "" && !slices.Contains(out, key) {
 			out = append(out, key)

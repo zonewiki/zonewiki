@@ -159,17 +159,19 @@ func TestASectionsLinesFollowOneRule(t *testing.T) {
 	ten := strings.Fields("a b c d e f g h i j")
 	eleven := append(slices.Clone(ten), "k")
 	for _, c := range []struct {
+		chosen bool
 		halves []named
 		want   string
 		ticked string // "": the lines
 	}{
-		{[]named{{names: ten, here: "j"}}, "a b c d e f g h i j", ""},
-		{[]named{{names: eleven}}, "a b c d e", ""},
-		{[]named{{names: eleven, here: "k", recent: []string{"j", "nope"}}}, "a b c j k", ""},
-		{[]named{{names: eleven, here: "k", pins: []string{"c", "b"}, recent: []string{"j"}}}, "c b k", "c b"},
-		{[]named{{names: ten[:2]}, {names: ten, here: "j"}}, "a b | a b c d j", ""},
-		{[]named{{names: ten[:2], here: "b"}, {names: ten, pins: []string{"d"}}}, "b | d", " | d"},
-		{[]named{{}}, "", ""},
+		{false, []named{{names: ten, here: "j"}}, "a b c d e f g h i j", ""},
+		{false, []named{{names: eleven}}, "a b c d e", ""},
+		{false, []named{{names: eleven, here: "k", recent: []string{"j", "nope"}}}, "a b c j k", ""},
+		{true, []named{{names: eleven, here: "k", pins: []string{"c", "b"}, recent: []string{"j"}}}, "c b k", "c b"},
+		{false, []named{{names: ten[:2]}, {names: ten, here: "j"}}, "a b | a b c d j", ""},
+		{true, []named{{names: ten[:2], here: "b"}, {names: ten, pins: []string{"d"}}}, "b | d", " | d"},
+		{true, []named{{names: ten[:2], here: "b"}, {names: ten}}, "b | ", " | "},
+		{false, []named{{}}, "", ""},
 	} {
 		said := func(halves [][]string) string {
 			var got []string
@@ -178,7 +180,7 @@ func TestASectionsLinesFollowOneRule(t *testing.T) {
 			}
 			return strings.Join(got, " | ")
 		}
-		lines, ticked := withLines(c.halves...)
+		lines, ticked := withLines(c.chosen, c.halves...)
 		if got := said(lines); got != c.want {
 			t.Errorf("%+v: %s, want %s", c.halves, got, c.want)
 		}
@@ -191,10 +193,10 @@ func TestASectionsLinesFollowOneRule(t *testing.T) {
 // A tick answers with the lines, the last one, edit mode and, on the Tasks
 // page, the row and the ⋯ menu's Pin as that view has them from then on, and
 // leaves the view last shown; one made already changes nothing. The first
-// change keeps what is ticked, one after it doesn't; so an order. A list that
-// isn't there or not theirs is one answer. While some lists can't be read the
-// sidebar says so, and the first change is refused where one of those may be
-// pinned.
+// change keeps what is ticked, or else what has a line; one after it doesn't,
+// nor one after the last was unticked; so an order. A list that isn't there or
+// not theirs is one answer. While some lists can't be read the sidebar says so,
+// and the first change is refused, as one of those may have a line.
 func TestPinningAListAnswersWithItsLines(t *testing.T) {
 	t.Parallel()
 	wk, do := brokenPastWeb(t)
@@ -223,9 +225,7 @@ func TestPinningAListAnswersWithItsLines(t *testing.T) {
 		{"hush", "0", "/page/main/p", "/page/main/p", "", "team dev/plum", "team hush nope dev/plum"},
 		{"dev/plum", "0", "/notes", "/notes", "", "team", "hush dev/plum"},
 		{"team", "0", "/notes", "/notes", "", "", ""},
-		{"hush", "1", "/page/main/p", "/page/main/p", "", "hush team dev/plum", ""}, // as Pin in the ⋯ menu: the lines stay
-		{"team", "0", "/notes", "/notes", "", "hush dev/plum", ""},
-		{"dev/plum", "0", "/notes", "/notes", "", "hush", ""},
+		{"hush", "1", "/page/main/p", "/page/main/p", "", "hush", "team dev/plum"},
 		{"dev/plum", "1", "/tasks?list=team", "/tasks", "list:team", "hush dev/plum", ""},
 		{"dev/plum", "1", "/tasks?list=dev/plum", "/tasks", "list:dev/plum", "hush dev/plum", ""},
 		{"hush", "0", "/tasks", "/tasks", "all", "dev/plum", ""},
@@ -258,6 +258,17 @@ func TestPinningAListAnswersWithItsLines(t *testing.T) {
 			t.Errorf("dana's pin of %s: %d %s", list, w.Code, w.Body)
 		}
 	}
+	neverChose := func() {
+		none := `{"lists": []}`
+		wikitest.ByHand(t, wk, "~/bob/home/_tasks/lists.json", &none)
+	}
+	for tick, want := range map[string]string{"1": "hush team dev/plum", "0": "team dev/plum"} { // as Pin in the ⋯ menu, which sends no ticks
+		neverChose()
+		if pin("bob", "hush", tick, "/notes", ""); kept() != want {
+			t.Errorf("a first change (%s) without the ticks: %s, want %s", tick, kept(), want)
+		}
+	}
+	neverChose()
 	for _, c := range []struct{ shown, lists, pins string }{{"team hush", "hush nope team", "hush team"}, {"", "team", "team hush"}, {"dev/plum", "team hush", "team hush"}} {
 		if w := order(strings.Fields(c.shown), strings.Fields(c.lists)...); w.Code != 200 || kept() != c.pins || !strings.Contains(w.Body.String(), `class="nav-edit-row"`) {
 			t.Errorf("the order %+v: %d, %s", c, w.Code, kept())
@@ -279,20 +290,24 @@ func TestPinningAListAnswersWithItsLines(t *testing.T) {
 		if broken == "space" {
 			gitDoorSpaceFile(t, wk, "dev", spacesUntoldBad)
 		}
-		for pins, own := range map[string]string{"dev/plum": `{"lists": [], "pinned": ["dev/plum"]}`, "": `{"lists": []}`} {
-			wikitest.ByHand(t, wk, "~/bob/home/_tasks/lists.json", &own)
-			for what, w := range map[string]*httptest.ResponseRecorder{"a tick": pin("bob", "team", "1", "/notes", "", "hush"), "Pin": pin("bob", "team", "1", "/notes", ""),
-				"an order": order([]string{"hush", "team"}, "team", "hush"), "Pin in the menu": do("bob", "POST", "/tasks/pin-list", url.Values{"list": {"team"}, "pin": {"1"}})} {
-				if w.Code != map[bool]int{true: http.StatusServiceUnavailable, false: http.StatusInternalServerError}[what == "Pin in the menu"] || !strings.Contains(w.Body.String(), pinListsUnread) || kept() != pins {
-					t.Errorf("%s, dev's %s unread, pinned %q: %d %s, %s", what, broken, pins, w.Code, w.Body, kept())
-				}
+		neverChose()
+		for what, w := range map[string]*httptest.ResponseRecorder{"a tick": pin("bob", "team", "1", "/notes", "", "hush"), "Pin": pin("bob", "team", "1", "/notes", ""),
+			"an order": order([]string{"hush", "team"}, "team", "hush"), "Pin in the menu": do("bob", "POST", "/tasks/pin-list", url.Values{"list": {"team"}, "pin": {"1"}})} {
+			if w.Code != map[bool]int{true: http.StatusServiceUnavailable, false: http.StatusInternalServerError}[what == "Pin in the menu"] || !strings.Contains(w.Body.String(), pinListsUnread) || kept() != "" {
+				t.Errorf("%s, dev's %s unread: %d %s, %s", what, broken, w.Code, w.Body, kept())
 			}
+		}
+		// Once chosen, a change loses nothing: the pin of the one unread stays.
+		own := `{"lists": [], "pinned": ["dev/plum"]}`
+		wikitest.ByHand(t, wk, "~/bob/home/_tasks/lists.json", &own)
+		if w := pin("bob", "team", "1", "/notes", "", "hush"); w.Code != 200 || kept() != "dev/plum team" {
+			t.Errorf("dev's %s unread, its list pinned: %d %s, %s", broken, w.Code, w.Body, kept())
 		}
 	}
 }
 
-// A list made in the web starts pinned, and with it, while nothing is, the
-// lists that have a line; where those can't be told it is made, not pinned.
+// A list made in the web starts pinned, and with it, until its user has chosen,
+// the lists that have a line; where those can't be told it is made, not pinned.
 func TestAListMadeInTheWebKeepsTheOthersLines(t *testing.T) {
 	t.Parallel()
 	wk, do := brokenPastWeb(t)
@@ -318,9 +333,9 @@ func TestAListMadeInTheWebKeepsTheOthersLines(t *testing.T) {
 		do("bob", "POST", "/tasks/pin-list", url.Values{"list": {list}, "pin": {"0"}})
 	}
 	made("fern", "true")
-	kept("the first", "hush shed team fern")
+	kept("the first after none", "fern")
 	made("attic", "true")
-	kept("the second", "hush shed team fern attic")
+	kept("the second", "fern attic")
 	none := `{"lists": []}`
 	wikitest.ByHand(t, wk, "~/bob/home/_tasks/lists.json", &none)
 	gitDoorSpaceFile(t, wk, "dev", spacesUntoldBad)

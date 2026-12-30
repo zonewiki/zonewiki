@@ -384,13 +384,13 @@ def more_lists(page):
 
 
 def test_the_first_lists_made_on_a_page_bring_edit(new_page, wiki):
-    """On a page and on the Tasks page, whose row comes too: from two on there is something to choose."""
+    """On a page and on the Tasks page, whose row comes too: the first is pinned, so there is something to choose."""
     page = new_page(viewport={"width": 1280, "height": 800})
     page.goto("/notes")
     dots = page.locator(".nav-dots[data-of=edit-lists]")
     for path, name, names in (("/notes", "shop", ["shop"]), ("/tasks", "attic", ["shop", "attic"])):
         page.goto(path)
-        expect(dots).to_be_hidden()
+        expect(dots).to_be_visible(visible=name == "attic")
         expect(more_lists(page)).to_be_hidden()
         made = page.request.post("/api/tasks/lists", data={"name": name}).json()
         page.evaluate("list => document.dispatchEvent(new CustomEvent('zone:list-made', { detail: list }))", made)
@@ -525,6 +525,14 @@ def test_a_new_list_is_marked_until_its_line_has_shown(new_page, wiki):
     expect(dots).to_have_count(0)
     page.reload()
     expect(mark).to_have_count(0)
+    # A line beside the strip hasn't shown it, until the sidebar opens over the page.
+    page.set_viewport_size(TABLET)
+    make_list(page, "cellar")
+    page.goto("/tasks")
+    expect(page.locator(".lists-more-btn")).to_have_class(re.compile("has-new"))
+    page.locator(".sidebar-toggle").click()
+    expect(dots).to_have_count(0)
+    page.set_viewport_size(BIG)
     # Without a line it hasn't shown: a dot on the ⋯, until its menu is open.
     page.request.post("/tasks/pin-list", form={"list": "list0", "pin": "1", "shown": "list0"}, max_redirects=0)
     make_list(page, "attic")
@@ -536,14 +544,6 @@ def test_a_new_list_is_marked_until_its_line_has_shown(new_page, wiki):
     expect(dots).to_have_count(0)
     page.goto("/tasks")
     expect(page.locator(".lists-more-new")).to_have_count(0)
-    # Nor has a line beside the strip, until the sidebar opens over the page.
-    page.set_viewport_size(TABLET)
-    page.request.post("/tasks/pin-list", form={"list": "list0", "pin": "0"}, max_redirects=0)
-    make_list(page, "cellar")
-    page.goto("/tasks")
-    expect(page.locator(".lists-more-btn")).to_have_class(re.compile("has-new"))
-    page.locator(".sidebar-toggle").click()
-    expect(dots).to_have_count(0)
 
 
 @pytest.mark.parametrize("over", [True, False])

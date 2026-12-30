@@ -94,6 +94,7 @@ func (l privateLine) LineCurrent() string { return lineCurrent(l.Current, l.Line
 type moreMenu struct {
 	Of, What, Title, Href string
 	MayPin, Unread        bool
+	Chosen                bool // they chose which have a line, be it none
 	PinsUnread            bool // which spaces they pinned can't be read: nothing to choose until it can
 	moreHalves
 }
@@ -102,7 +103,7 @@ type moreHalves struct{ Private, Rows []moreRow }
 
 // moreRow: a space or a list in it. Key: what a pin of it names (a space's
 // folder, as Watched.Pins keeps it; a list's place, TaskPlace.Key). Ticked: it
-// is pinned or, while none is, has a line (withLines).
+// is pinned or, while they never chose, has a line (withLines).
 type moreRow struct {
 	Key, Label, Href string
 	Private          bool
@@ -119,8 +120,9 @@ func (m moreMenu) Left() moreHalves {
 	return moreHalves{slices.DeleteFunc(slices.Clone(m.Private), lined), slices.DeleteFunc(slices.Clone(m.Rows), lined)}
 }
 
-// Edits: there is something to choose, for who may.
-func (m moreMenu) Edits() bool { return m.MayPin && m.Count() > 1 }
+// Edits: there is something to choose, for who may: between two, or whether the
+// only one has its line, for who has chosen: else one unticked had none for good.
+func (m moreMenu) Edits() bool { return m.MayPin && (m.Count() > 1 || m.Chosen && m.Count() == 1) }
 
 // known: key where it has a row for it, else "".
 func (m *moreMenu) known(key string) string {
@@ -218,7 +220,7 @@ func (sv *Server) newTasksLine(rq *shared.Req, current bool) *tasksLine {
 	counts := sv.taskCountsOnce(rq)
 	counts.New = 0 // the news is Updates', on the bell
 	line := &tasksLine{Current: current, Href: "/tasks", Counts: counts,
-		More: moreMenu{Of: "lists", What: "list", Title: "Tasks", Href: "/tasks", MayPin: sv.mayPinLists(rq),
+		More: moreMenu{Of: "lists", What: "list", Title: "Tasks", Href: "/tasks", MayPin: sv.mayPinLists(rq), Chosen: sv.wk.Tasks.PinsChosen(rq.Who()),
 			Unread: sv.wk.Tasks.ListsUnread(rq.Who()) != nil || sv.wk.Access.SpacesUntold(rq.Who())}}
 	lists := sv.listPlaces(rq)
 	last, back := sv.lastTasksPlace(rq)
@@ -253,7 +255,7 @@ func (sv *Server) newTasksLine(rq *shared.Req, current bool) *tasksLine {
 		names.names = append(names.names, p.Key)
 		rows[p.Key] = moreRow{Key: p.Key, Label: p.Label, Href: p.Href, Private: p.Private, Group: p.Group}
 	}
-	lines, ticked := withLines(names)
+	lines, ticked := withLines(line.More.Chosen, names)
 	line.More.Rows = moreRows(names.names, ticked[0], lines[0], func(key string) moreRow { return rows[key] })
 	line.Lists = slices.DeleteFunc(lists, func(p TaskPlace) bool { return p.Pinned || !slices.Contains(lines[0], p.Key) })
 	return line
@@ -398,13 +400,13 @@ type placeLine struct {
 }
 
 // spacesFew: up to so many spaces besides the personal and the main one, and up
-// to so many lists, each have a line in the sidebar while none is pinned, and a
+// to so many lists, each have a line in the sidebar until the user chooses, and a
 // menu of the strip's or the phone's lists so many without a field to find one
 // by typing, as More on the Tasks page does with lists.
 const spacesFew = 10
 
 // linesMost: the most made spaces, the most private ones and the most lists
-// with a line where the section has more than spacesFew and none is pinned.
+// with a line where the section has more than spacesFew and the user never chose.
 const linesMost = 5
 
 // named: names that can have a line in a section of the sidebar, in the order of
@@ -416,27 +418,26 @@ type named struct {
 	here                string
 }
 
-// withLines: of each of a section's halves those with a line: with a pin in the
-// section the pinned ones and the one on screen; without, all of a few, else
-// some of each half (shownOf). Which have one is said here alone, for spaces
-// and lists. ticked: those edit mode has ticked: the pinned ones, or those with
-// a line while none is.
-func withLines(halves ...named) (lines, ticked [][]string) {
-	count, pinned := 0, false
+// withLines: of each of a section's halves those with a line: once the user has
+// chosen, be it none, the pinned ones and the one on screen; before, all of a
+// few, else some of each half (shownOf). Which have one is said here alone, for
+// spaces and lists. ticked: those edit mode has ticked: the pinned ones, or
+// before a choice those with a line.
+func withLines(chosen bool, halves ...named) (lines, ticked [][]string) {
+	count := 0
 	for _, h := range halves {
 		count += len(h.names)
-		pinned = pinned || len(h.pins) > 0
 	}
 	for _, h := range halves {
 		shown := h.names
 		switch {
-		case pinned:
+		case chosen:
 			shown = recentOf(append(slices.Clone(h.pins), h.here), h.names)
 		case count > spacesFew:
 			shown = shownOf(h.names, h.recent, h.here)
 		}
 		lines = append(lines, shown)
-		if pinned {
+		if chosen {
 			shown = h.pins
 		}
 		ticked = append(ticked, shown)
@@ -532,7 +533,7 @@ func (sv *Server) makesNothing(user access.Asker) bool {
 // one first), of names, the made ones they are in but the archived ones
 // (MenuSpaces), and what else there is, in sb; at the place of the view. A
 // space the user was taken off since is left out (spaceLabels), and a pin of
-// one they aren't in counts for nothing.
+// one they aren't in has no line.
 func (sv *Server) addSpaceLines(rq *shared.Req, sb *sidebar, private []wiki.Place, names []string, current string, at wiki.Place) {
 	labels := sv.spaceLabels(rq.Who(), names)
 	mine, others := named{}, named{names: labelled(names, labels), here: access.SpaceKey(at), recent: recentSpacesOf(rq)}
@@ -557,8 +558,8 @@ func (sv *Server) addSpaceLines(rq *shared.Req, sb *sidebar, private []wiki.Plac
 			mine.pins = append(mine.pins, name)
 		}
 	}
-	lines, ticked := withLines(mine, others)
-	alone := len(mine.names) == 0
+	lines, ticked := withLines(pins != nil, mine, others)
+	alone := len(mine.names) == 0 && pins == nil
 	if len(private) > 0 {
 		sb.Private = &privateLine{Current: current == "private", Title: "Private"}
 		sv.namePrivate(rq, sb.Private, private, lines[0], at)
@@ -567,7 +568,7 @@ func (sv *Server) addSpaceLines(rq *shared.Req, sb *sidebar, private []wiki.Plac
 		sb.Spaces = &spacesLine{Current: current == "spaces", Href: "/spaces", Tip: "Your spaces"}
 		sv.nameSpaces(rq, sb.Spaces, others, alone, lines[1], labels)
 	}
-	sb.More = &moreMenu{Of: "spaces", What: "space", Title: "Spaces", Href: "/spaces", MayPin: sv.wk.Shared.MayWatch(rq.Who()) && !unread,
+	sb.More = &moreMenu{Of: "spaces", What: "space", Title: "Spaces", Href: "/spaces", MayPin: sv.wk.Shared.MayWatch(rq.Who()) && !unread, Chosen: pins != nil,
 		Unread: sv.wk.Access.SpacesUntold(rq.Who()), PinsUnread: unread}
 	rows := map[string]moreRow{}
 	for i, p := range private {
@@ -593,10 +594,11 @@ func recentSpacesOf(rq *shared.Req) []string {
 }
 
 // nameSpaces: the Spaces line names the made spaces, called by labels (alone:
-// the user has no private one but the default). One: its home, under its title.
-// Several: a menu of them, the ones opened last first, and a line for each of
-// shown. One beside private ones has its line as those of several do, as pins
-// of others take it away, and the line called by it is the strip's alone.
+// the user has no private one but the default, and never chose). One: its home,
+// under its title. Several: a menu of them, the ones opened last first, and a
+// line for each of shown. One not alone has its line as those of several do, as
+// what is pinned can take it away, and the line called by it is the strip's
+// alone.
 func (sv *Server) nameSpaces(rq *shared.Req, line *spacesLine, others named, alone bool, shown []string, labels map[string]string) {
 	if len(others.names) == 1 {
 		only := others.names[0]

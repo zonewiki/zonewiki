@@ -38,6 +38,15 @@ func (tk *Tasks) PinnedLists(user access.Asker, lists map[string]tasksyntax.List
 	return out
 }
 
+// PinsChosen: user has chosen which lists are pinned, be it none, as their
+// registry says ("pinned"): only the pinned ones have a line in the sidebar
+// then. false for who has no registry of their own to choose in, or whose
+// connection isn't given it, as PinnedLists has no pins for them.
+func (tk *Tasks) PinsChosen(user access.Asker) bool {
+	owner := tk.InboxOwner(user)
+	return !owner.Shared() && !tk.LacksPrivate(user) && tk.TaskFiles.ReadLists(owner).PinsSet
+}
+
 // ---- My tasks ----
 
 // HasMine: user has My tasks (access.HasMyTasks, by the settings now): an
@@ -640,23 +649,23 @@ func (tk *Tasks) PinOrderOp(user access.Asker, refs []string, shown ...string) e
 }
 
 // pinsBegun: reg's pins as a change of them finds them (shared.PinsBegun, of
-// shown) and what tells which list of user's a ref is. Refused where no pin
-// counts, or none is kept, while some lists, or a space's own file (PlacesTold),
-// can't be read: one of those may be pinned, or have a line that shown lacks.
+// shown) and what tells which list of user's a ref is. Refused while they never
+// chose and some lists, or a space's own file (PlacesTold), can't be read: one
+// of those may have a line that shown lacks.
 func (tk *Tasks) pinsBegun(user access.Asker, reg *taskfiles.Registry, shown []string) ([]string, func(string) string, error) {
 	lists := tk.TaskLists(user)
 	known := func(ref string) string {
 		l, _ := tasksyntax.ResolveList(tasksyntax.CleanList(ref), lists)
 		return l.Ref
 	}
-	if shared.NonePinned(reg.Pinned, known) {
+	if !reg.PinsSet {
 		if err := tk.ListsUnread(user); err != nil {
 			return nil, nil, err
 		} else if err := tk.PlacesTold(user); err != nil {
 			return nil, nil, errors.Join(taskfiles.ErrCorrupt, err)
 		}
 	}
-	return shared.PinsBegun(reg.Pinned, shown, known), known, nil
+	return shared.PinsBegun(reg.Pinned, reg.PinsSet, shown, known), known, nil
 }
 
 // SetListTabs writes the shared set of tabs of the list user names ref

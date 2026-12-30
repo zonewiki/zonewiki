@@ -723,8 +723,8 @@ func (sv *Server) followListRoute(w http.ResponseWriter, r *http.Request) {
 // pinListRoute: a list's Pin and Unpin: pin is 1, first (its pill first) or 0.
 // From its ⋯ menu back to the list; from the sidebar's edit mode (drawn=1) what
 // the pin changes of the page it is on (pinnedLists). shown: the lists ticked
-// there, each a ref, which the first change pins with it (PinListOp); a Pin
-// without them has those with a line (linedLists).
+// there, each a ref, which the first change pins with it (PinListOp); without
+// them it is those with a line (linedLists).
 func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
 	if !formRead(w, r) {
 		return
@@ -732,7 +732,7 @@ func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
 	ref := tasksyntax.CleanList(r.PostFormValue("list"))
 	drawn := r.PostFormValue("drawn") != ""
 	pin, shown := r.PostFormValue("pin"), r.PostForm["shown"]
-	if len(shown) == 0 && pin != "0" {
+	if len(shown) == 0 {
 		shown = sv.linedLists(r)
 	}
 	if err := sv.wk.Tasks.PinListOp(userOf(r), ref, pin, shown...); err != nil {

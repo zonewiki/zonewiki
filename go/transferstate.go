@@ -225,10 +225,13 @@ func importedWatch(raw []byte) string {
 }
 
 // importedPins: the pins of an archive's watch file that could be a space's
-// folder, once each. Not whether there is such a space: a pin of none shows
-// nowhere.
+// folder, once each; nil, never chosen, stays nil. Not whether there is such a
+// space: a pin of none shows nowhere.
 func importedPins(pins []string) []string {
-	var out []string
+	if pins == nil {
+		return nil
+	}
+	out := []string{}
 	for _, pin := range pins {
 		if place.IsStoreKey(pin) && !slices.Contains(out, pin) && len(out) < importedWatches {
 			out = append(out, pin)

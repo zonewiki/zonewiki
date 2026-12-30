@@ -3101,8 +3101,8 @@ def test_a_list_made_where_the_list_shown_is_gone_is_a_pill(page, wiki):
     expect(page.locator(".list-new-modal")).to_have_count(0)
     expect(panel.locator("#task-edit-list")).to_have_value("garden")
     pills = page.locator("a.tasks-place[data-place^='list:']")
-    expect(pills).to_have_count(2)                          # with no pin left, general, where Rake went, keeps its line
-    assert pills.evaluate_all("all => all.map(a => a.dataset.place)") == ["list:general", "list:garden"]
+    expect(pills).to_have_count(1)                          # general, where Rake went, isn't pinned
+    expect(pills).to_have_attribute("data-place", "list:garden")
 
 
 def test_a_list_made_without_its_pin_is_said(page, wiki):

@@ -50,12 +50,12 @@ func (sv *Server) pinSpaceOrderRoute(w http.ResponseWriter, r *http.Request) {
 // changeSpacePins: a change of the pinned spaces of the session's user, never of
 // a name the form gives, in their watch file: made by what change gives for what
 // edit mode offers them, or refused with its status and why. shown: the spaces
-// ticked there, pinned in the same write while none is (shared.PinsBegun). The
+// ticked there, pinned in the same write while they never chose (shared.PinsBegun). The
 // answer is what the pins change of the sidebar at the view it is on (at, its
 // path): the template pinned_lines. Who may not watch (no one, a visitor) gets a
-// 404; 500 when their file can't be read or written, or no pin counts or is
-// kept while some spaces can't be read, as one of those may be pinned, or have a
-// line that shown lacks: it is left as it is.
+// 404; 500 when their file can't be read or written, or they never chose and
+// some spaces can't be read, as one of those may have a line that shown lacks:
+// it is left as it is.
 func (sv *Server) changeSpacePins(w http.ResponseWriter, r *http.Request, change func(*moreMenu) (func([]string) []string, int, string)) {
 	user := userOf(r)
 	if !sv.wk.Shared.MayWatch(user) {
@@ -81,11 +81,12 @@ func (sv *Server) changeSpacePins(w http.ResponseWriter, r *http.Request, change
 	}
 	unsure, untold := false, sv.wk.Access.PlacesTold(user) != nil
 	if !sv.wk.Shared.ChangeWatches(user.Name, func(wt *shared.Watched) bool {
-		if unsure = untold && shared.NonePinned(wt.Pins, more.known); unsure {
+		chosen := wt.Pins != nil
+		if unsure = untold && !chosen; unsure {
 			return false
 		}
-		now := pinned(shared.PinsBegun(wt.Pins, r.PostForm["shown"], more.known))
-		if slices.Equal(now, wt.Pins) {
+		now := pinned(shared.PinsBegun(wt.Pins, chosen, r.PostForm["shown"], more.known))
+		if slices.Equal(now, wt.Pins) && (chosen || now == nil) { // nil: an order of nothing chooses nothing
 			return false
 		}
 		wt.Pins = now
@@ -112,6 +113,6 @@ const pinNoSpace = "There is no such space in your list."
 const (
 	pinUnwritten = "Not saved: the file this wiki keeps your pins in couldn't be read, or couldn't be saved. " +
 		"Tell whoever runs this wiki: its log says why."
-	pinSpacesUnread = "Not saved: some spaces can't be read now, so which of yours are pinned isn't known. " +
+	pinSpacesUnread = "Not saved: some spaces can't be read now, so which of yours have a line isn't known. " +
 		"Tell whoever runs this wiki."
 )

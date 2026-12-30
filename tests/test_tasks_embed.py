@@ -256,10 +256,10 @@ class TestListSwitcher:
         assert re.search(r'class="module-due"[^>]*>1<', pins) and "<svg" not in pins   # no pin: the place says it
         assert "module-counts" not in rest
         assert re.findall(r'data-row="(list:[^"]+)"', html) == ["list:task", "list:gifts", "list:shop"]
-        # Without a pin every list has its line; All tasks is the current one on /tasks.
+        # The last one unpinned, no list has a line; All tasks is the current one on /tasks.
         client.post("/tasks/pin-list", data={"list": "task", "pin": "0"}, headers=HOST)
         rail = self.get(client, "/tasks").split('<div class="lists-rail"', 1)[1].split('class="nav-more"', 1)[0]
-        assert re.findall(r'data-place="(list:[^"]+)"', rail) == ["list:gifts", "list:shop", "list:task"]
+        assert re.findall(r'data-place="(list:[^"]+)"', rail) == []
         assert re.search(r'class="lists-rail-item lists-rail-all"[^>]*aria-current="page"', rail)
 
     def test_the_lists_and_all_above_the_heading(self, client, wiki_dir):

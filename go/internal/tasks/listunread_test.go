@@ -90,7 +90,7 @@ func TestAnUndoIntoAListThatCantBeReadIsntToldItsGone(t *testing.T) {
 }
 
 // While a file that may hold a pin or a line can't be read, a change of the
-// pins with none that counts is refused and writes nothing; a list is made all
+// pins by who never chose is refused and writes nothing; a list is made all
 // the same, without its pin, but for a private one where the user's own
 // registry, which would hold it, is the file.
 func TestPinsWhileListsAreUnread(t *testing.T) {
@@ -137,22 +137,20 @@ func TestPinsWhileListsAreUnread(t *testing.T) {
 	}
 }
 
-// Whether a pin counts is the user's own: a connection not given the space of
-// their one pinned list has its new list pinned after it; pins of no list, or
-// of a space they aren't in, count for none, and the new list has no pin.
-func TestAPinOutOfAConnectionsSightCounts(t *testing.T) {
+// A list an assistant makes is pinned after its user's pins, whatever the
+// connection sees of them or is there still; who chose none is given none.
+func TestAnAssistantsListIsPinnedAfterAnotherPin(t *testing.T) {
 	t.Parallel()
 	cn := membersWiki(t)
 	ph, alice := sharedtest.HoldPages(t, cn), access.AsUser("alice")
-	for user, at := range map[string]string{"alice": "dev", "bob": "design"} {
-		if _, err := cn.CreateListOp(ph, access.AsUser(user), "work", false, false, at, ""); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := cn.CreateListOp(ph, alice, "work", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
 	}
 	path := cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))
 	for name, c := range map[string]struct{ pinned, want string }{
 		"seen":   {`["dev/work"]`, `["dev/work", "seen"]`},
-		"unseen": {`["dev/nosuch", "design/work", ""]`, `["dev/nosuch", "design/work", ""]`},
+		"gone":   {`["dev/nosuch"]`, `["dev/nosuch", "gone"]`},
+		"chosen": {`[]`, `[]`},
 	} {
 		accesstest.ByHandAt(t, cn.Access, path, `{"lists": [], "pinned": `+c.pinned+`}`)
 		if _, err := cn.CreateListOp(ph, alice.WithSpaces([]string{"main"}), name, false, true, "", ""); err != nil {

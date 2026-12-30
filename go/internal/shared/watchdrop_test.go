@@ -37,7 +37,8 @@ func watchDropText(t *testing.T, sh *Shared, user string) string {
 }
 
 // Every user's file loses what is of the space, whoever they are, and keeps
-// the neighbours' and their own settings.
+// the neighbours' and their own settings; who had pinned it alone has then
+// chosen no pin, which the file says.
 func TestDropSpaceWatchesTakesTheKeysAlone(t *testing.T) {
 	keys := []string{"dev", "dev2", "dev-x", "Dev", "~/alice/dev", "~/alicia/dev"}
 	for _, key := range []string{"dev", "~/alice/dev"} {
@@ -53,6 +54,7 @@ func TestDropSpaceWatchesTakesTheKeysAlone(t *testing.T) {
 			sh.ChangeWatches(user, func(w *Watched) bool { *w = *watchDropWatched(at, keys...); return true })
 		}
 		sh.ChangeWatches("only", func(w *Watched) bool { *w = Watched{Watch: map[string]int64{key + "/": 1}}; return true })
+		sh.ChangeWatches("pinned", func(w *Watched) bool { w.Pins = []string{key}; return true })
 		sh.ChangeWatches("want", func(w *Watched) bool { *w = *watchDropWatched(at, others...); return true })
 		want := watchDropText(t, sh, "want")
 		for range 2 {
@@ -66,6 +68,9 @@ func TestDropSpaceWatchesTakesTheKeysAlone(t *testing.T) {
 			}
 			if got := watchDropText(t, sh, "only"); got != "" {
 				t.Errorf("a file with nothing left: %s", got)
+			}
+			if w, err := ReadWatched(sh.WatchPath("pinned")); err != nil || w.Pins == nil || len(w.Pins) > 0 {
+				t.Errorf("the only pin gone: %#v, %v, want none, chosen", w.Pins, err)
 			}
 		}
 	}

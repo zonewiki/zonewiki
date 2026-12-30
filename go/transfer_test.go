@@ -63,13 +63,18 @@ func TestImportedWatchKeepsTheEditorChosen(t *testing.T) {
 }
 
 // An import keeps the pins that could be a space's folder, once each, a file
-// of pins alone too.
+// of pins alone too, and one that says that none is chosen.
 func TestImportedWatchKeepsThePins(t *testing.T) {
 	t.Parallel()
 	got := importedWatch([]byte(`{"watch": {}, "pins": ["dev", "~/alice/journal", "dev", "../x", "a/", "a/b/c", "", "a\\b"]}`))
 	var w shared.Watched
 	if err := json.Unmarshal([]byte(got), &w); err != nil || !slices.Equal(w.Pins, []string{"dev", "~/alice/journal"}) {
 		t.Errorf("%q: %v", got, err)
+	}
+	for in, none := range map[string]bool{`{"watch": {"a": 1}, "pins": []}`: true, `{"watch": {"a": 1}}`: false} {
+		if got := importedWatch([]byte(in)); strings.Contains(got, `"pins": []`) != none || got == "" {
+			t.Errorf("%s: %q", in, got)
+		}
 	}
 }
 

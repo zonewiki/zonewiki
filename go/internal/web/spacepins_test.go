@@ -8,6 +8,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -17,7 +18,7 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// spacePinsSet: user's pins as they are kept.
+// spacePinsSet: user's pins as they are kept; without any they never chose.
 func spacePinsSet(t *testing.T, wk *wiki.Wiki, user string, pins ...string) {
 	t.Helper()
 	if !wk.Shared.ChangeWatches(user, func(w *shared.Watched) bool { w.Pins = pins; return true }) {
@@ -37,15 +38,22 @@ func spaceOrderPost(t *testing.T, wk *wiki.Wiki, h http.Handler, user string, sh
 	return editorChoiceDo(t, wk, h, user, "POST", "/api/pin-space-order", url.Values{"space": spaces, "at": {"/page/main/index"}, "user": {"bob"}, "shown": shown}, nil)
 }
 
-// With a pin, however few the spaces, the lines are the pinned ones and the
-// one on screen, each half in the pins' order; a pin of a space its user isn't in
-// (never was, archived, another's, none at all), of the personal one or the
-// main one is no pin and on no page.
+// Once the user has chosen, however few the spaces, the lines are the pinned
+// ones and the one on screen, each half in the pins' order, none where they
+// chose none; a pin of a space its user isn't in (never was, archived,
+// another's, none at all), of the personal one or the main one has no line and
+// is on no page. The only space can be chosen from then on too.
 func TestPinnedSpacesHaveTheLines(t *testing.T) {
 	t.Parallel()
 	wk, get := spaceLines(t)
+	for want, pins := range map[string][]string{"Private · fir | 0": nil, "Private | 1": {}} {
+		spacePinsSet(t, wk, "carol", pins...)
+		page, got := get("carol", "/page/main/index", "")
+		if got += " | " + strconv.Itoa(strings.Count(page, `class="nav-edit-row"`)); got != want {
+			t.Errorf("carol's only space, pins %#v: %s, want %s", pins, got, want)
+		}
+	}
 	gitDoorSpaceFile(t, wk, "~carol/logbook", "title = Logbook\n")
-	_, plain := get("alice", "/page/main/index", "")
 	for _, c := range []struct{ who, pins, path, want string }{
 		{"alice", "fir ~/alice/p6 apple", "/page/main/index", "Private · Journal p6 · fir · Apple tree"},
 		{"alice", "fir ~/alice/p6", "/page/~/alice/p1/index", "Private+ · Journal p6 · Journal p1* · fir"},
@@ -53,11 +61,12 @@ func TestPinnedSpacesHaveTheLines(t *testing.T) {
 		{"alice", "~/alice/p2", "/page/old/index", "Private · Journal p2"},
 		{"alice", "elm", "/page/main/index", "Private · elm"},
 		{"alice", "gum elm nope", "/page/main/index", "Private · elm"},
-		{"alice", "gum old nope ~/bob/p1 ~/alice/nope ~/alice/home main p1", "/page/main/index", plain},
+		{"alice", "gum old nope ~/bob/p1 ~/alice/nope ~/alice/home main p1", "/page/main/index", "Private"},
 		{"bob", "apple", "/page/main/index", "Private · Apple tree"},
 		{"bob", "apple", "/page/gum/index", "Private · Apple tree · Moonlit quince*"},
-		{"bob", "old ~/bob/home", "/page/main/index", "Private · Apple tree · Moonlit quince"},
-		{"carol", "", "/page/main/index", "Private · Logbook · fir"},
+		{"bob", "old ~/bob/home", "/page/main/index", "Private"},
+		{"carol", "", "/page/main/index", "Private"},
+		{"carol", "", "/page/fir/index", "Private · fir*"},
 		{"carol", "~/carol/logbook", "/page/main/index", "Private · Logbook"}, // her one made space's too
 		{"carol", "~/carol/logbook", "/page/fir/index", "Private · Logbook · fir*"},
 		{"dana", "fir", "/page/main/index", "Private"},
@@ -107,7 +116,8 @@ var spacePinsPartRE = regexp.MustCompile(`(?s)<div class="nav-spaces" data-of="(
 // The route pins and unpins, and answers with the lines as the page at that
 // view has them from then on; a private space and a made one of one name are
 // two, and their rows say which is the private one. The first change keeps what
-// is ticked, of theirs alone, one after it doesn't; an order is kept.
+// is ticked, of theirs alone, one after it doesn't, nor one after the last was
+// unticked; an order is kept.
 func TestPinningASpaceAnswersWithItsLines(t *testing.T) {
 	t.Parallel()
 	wk, get := spaceLines(t)
@@ -115,13 +125,14 @@ func TestPinningASpaceAnswersWithItsLines(t *testing.T) {
 	gitDoorSpaceFile(t, wk, "~alice/journal", "title = My diary\n")
 	h := web(wk).NewHandler()
 	for _, c := range []struct{ space, pin, at, pins, want, shown string }{
-		{"journal", "1", "/page/main/index", "journal", "Private · Logbook", ""},
+		{"elm", "0", "/page/main/index", "beech apple ~/alice/p1", "Private · Journal p1 · beech · Apple tree", "beech apple gum nope elm ~/alice/p1 ~/bob/p1"},
+		{"apple", "0", "/page/main/index", "beech ~/alice/p1", "Private · Journal p1 · beech", "elm apple"},
+		{"beech", "0", "/page/main/index", "~/alice/p1", "Private · Journal p1", ""},
+		{"~/alice/p1", "0", "/page/main/index", "", "Private", ""},
+		{"journal", "1", "/page/main/index", "journal", "Private · Logbook", "elm beech"},
 		{"~/alice/journal", "1", "/page/fir/index", "journal ~/alice/journal", "Private · My diary · Logbook · fir*", ""},
 		{"journal", "1", "/page/main/index", "journal ~/alice/journal", "Private · My diary · Logbook", ""},
 		{"journal", "0", "/page/~/alice/p1/index", "~/alice/journal", "Private+ · My diary · Journal p1*", ""},
-		{"~/alice/journal", "0", "/page/main/index", "", spaceLinesPrivate + "Apple tree · beech · cedar · douglas · elm", ""},
-		{"elm", "0", "/page/main/index", "beech apple ~/alice/p1", "Private · Journal p1 · beech · Apple tree", "beech apple gum nope elm ~/alice/p1 ~/bob/p1"},
-		{"apple", "0", "/page/main/index", "beech ~/alice/p1", "Private · Journal p1 · beech", "elm apple"},
 	} {
 		w := spacePinsPost(t, wk, h, "alice", c.space, c.pin, c.at, strings.Fields(c.shown)...)
 		page, got := get("alice", c.at, "")
@@ -142,7 +153,7 @@ func TestPinningASpaceAnswersWithItsLines(t *testing.T) {
 			t.Errorf("%+v: the answer's rows are\n%q\nnot the page's", c, told)
 		}
 		for _, row := range rows.FindAllStringSubmatch(page, -1) {
-			if want := slices.Contains(strings.Fields(c.pins), row[1]); (row[2] != "") != want && c.pins != "" {
+			if want := slices.Contains(strings.Fields(c.pins), row[1]); (row[2] != "") != want {
 				t.Errorf("%+v: %s is ticked: %v", c, row[1], !want)
 			}
 			if strings.HasPrefix(row[1], "~/") != strings.HasSuffix(row[3], " (private) to the sidebar") {
@@ -150,13 +161,14 @@ func TestPinningASpaceAnswersWithItsLines(t *testing.T) {
 			}
 		}
 	}
+	spacePinsSet(t, wk, "alice", "beech", "~/alice/p1")
 	for _, c := range []struct{ shown, spaces, pins string }{{"", "~/alice/p1 gum nope beech elm", "~/alice/p1 beech"}, {"elm", "beech", "beech ~/alice/p1"}} {
 		if w := spaceOrderPost(t, wk, h, "alice", strings.Fields(c.shown), strings.Fields(c.spaces)...); w.Code != 200 || strings.Join(wk.Shared.WatchesOf("alice").Pins, " ") != c.pins {
 			t.Errorf("the order %s: %d, %v", c.spaces, w.Code, wk.Shared.WatchesOf("alice").Pins)
 		}
 	}
-	spacePinsSet(t, wk, "alice", "nope")
-	if spaceOrderPost(t, wk, h, "alice", []string{"elm", "beech"}, "beech", "elm"); strings.Join(wk.Shared.WatchesOf("alice").Pins, " ") != "nope beech elm" {
+	spacePinsSet(t, wk, "alice")
+	if spaceOrderPost(t, wk, h, "alice", []string{"elm", "beech"}, "beech", "elm"); strings.Join(wk.Shared.WatchesOf("alice").Pins, " ") != "beech elm" {
 		t.Errorf("the first order: %v", wk.Shared.WatchesOf("alice").Pins)
 	}
 	if len(wk.Shared.WatchesOf("bob").Pins) > 0 {
@@ -258,16 +270,18 @@ func TestAPinThatCantBeKeptSaysSo(t *testing.T) {
 			t.Errorf("unread %v: pinned %v", unread, pins)
 		}
 	}
-	// Nor is the first change made where a space can't be read, which may be pinned or have a line.
+	// Nor is the first change made where a space can't be read, which may have a line.
 	wk, _ := spaceLines(t)
 	gitDoorSpaceFile(t, wk, "fir", spacesUntoldBad)
 	h := web(wk).NewHandler()
-	for _, kept := range [][]string{{"fir"}, nil} {
-		spacePinsSet(t, wk, "alice", kept...)
-		for _, w := range []*httptest.ResponseRecorder{spacePinsPost(t, wk, h, "alice", "elm", "0", "/page/main/index", "elm", "beech"), spaceOrderPost(t, wk, h, "alice", []string{"elm", "beech"}, "beech", "elm")} {
-			if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), pinSpacesUnread) || !slices.Equal(wk.Shared.WatchesOf("alice").Pins, kept) {
-				t.Errorf("a space unread, %v pinned: %d %s, %v", kept, w.Code, w.Body, wk.Shared.WatchesOf("alice").Pins)
-			}
+	for _, w := range []*httptest.ResponseRecorder{spacePinsPost(t, wk, h, "alice", "elm", "0", "/page/main/index", "elm", "beech"), spaceOrderPost(t, wk, h, "alice", []string{"elm", "beech"}, "beech", "elm")} {
+		if w.Code != http.StatusInternalServerError || !strings.Contains(w.Body.String(), pinSpacesUnread) || wk.Shared.WatchesOf("alice").Pins != nil {
+			t.Errorf("a space unread, never chosen: %d %s, %v", w.Code, w.Body, wk.Shared.WatchesOf("alice").Pins)
 		}
+	}
+	// Once chosen, a change loses nothing: the pin of the one unread stays.
+	spacePinsSet(t, wk, "alice", "fir")
+	if w := spacePinsPost(t, wk, h, "alice", "elm", "1", "/page/main/index", "beech"); w.Code != 200 || !slices.Equal(wk.Shared.WatchesOf("alice").Pins, []string{"fir", "elm"}) {
+		t.Errorf("a space unread, chosen: %d %s, %v", w.Code, w.Body, wk.Shared.WatchesOf("alice").Pins)
 	}
 }

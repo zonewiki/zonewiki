@@ -70,7 +70,8 @@ type Watched struct {
 	// folder, which tells a made space ("journal") from a private one
 	// ("~/alice/journal"). One they are no longer in stays, and shows
 	// nowhere: whoever reads them takes only those of a space they are in.
-	Pins []string `json:"pins,omitempty"`
+	// nil: they never chose; empty ("pins": []): they chose none.
+	Pins []string `json:"pins,omitzero"`
 	// extra: keys this version doesn't know (a newer one wrote them), as
 	// the file had them, written back as they were.
 	extra map[string]json.RawMessage `json:"-"`
@@ -235,10 +236,11 @@ func (sh *Shared) rereadWatched(user, path string) (w *Watched, ok bool) {
 	return w, true
 }
 
-// Empty: the file holds nothing: no watch, no mail turned on, no mention.
+// Empty: the file holds nothing: no watch, no mail turned on, no mention, no
+// choice of pins (none chosen is one).
 func (w Watched) Empty() bool {
 	return len(w.Watch) == 0 && len(w.Mail) == 0 && len(w.Mentions) == 0 && w.Read == nil && len(w.Lists) == 0 && len(w.Unfollowed) == 0 &&
-		len(w.Asks) == 0 && len(w.extra) == 0 && w.Editor == "" && len(w.Pins) == 0
+		len(w.Asks) == 0 && len(w.extra) == 0 && w.Editor == "" && w.Pins == nil
 }
 
 // clone: a copy that shares no map with w, Watch and Seen made where w has
@@ -472,8 +474,9 @@ func (sh *Shared) EditorOf(user access.Asker, s *people.Settings) string {
 }
 
 // PinsOf: the spaces user pinned to the sidebar, by their folders (Pins),
-// those they have left since too: the sidebar takes the ones it has. None for
-// who may not watch, as EditorOf.
+// those they have left since too: the sidebar takes the ones it has; nil while
+// they never chose, empty where they chose none. nil for who may not watch, as
+// EditorOf.
 func (sh *Shared) PinsOf(user access.Asker) []string {
 	if !sh.MayWatch(user) {
 		return nil
@@ -482,7 +485,7 @@ func (sh *Shared) PinsOf(user access.Asker) []string {
 }
 
 // PinsUnread: the file with user's pins couldn't be read when it was last
-// tried, so PinsOf gives none and none can be changed (ChangeWatches).
+// tried, so PinsOf gives nil and none can be changed (ChangeWatches).
 func (sh *Shared) PinsUnread(user access.Asker) bool {
 	if !sh.MayWatch(user) {
 		return false

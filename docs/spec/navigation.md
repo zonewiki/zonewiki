@@ -224,18 +224,21 @@ Tasks is in neither a shared nor a private group: it shows the shared tasks and 
 
 **With one made space the line is called by its title** ("Recipes", with its name where another space you are in, the main one or a private one, has that title, `MarkLabel`; under the wiki's line in the section Spaces, the people icon before it; a long title is cut with an ellipsis) and goes to that space's home (`/groups/<name>`, tooltip "Recipes: anna, bo and carol see its pages").
 **With several, or one beside private ones, each has a line** (`.nav-space`, `nav_spaces` in `templates/partials/modules.html`), called by its title, with its name only where another space you are in has that title, the main space's counting only if you are in it (`MarkLabel`, as its breadcrumb), and going to its home, in the order of their names, so a line keeps its place from one page to the next.
-**While you have pinned none, up to ten spaces besides the personal and the main one, private and made together, each have a line, over ten (`spacesFew`) at most five private and five made ones** (`linesMost`): of the made ones the space on screen always, then the ones this browser opened last, the rest by name (`shownOf`).
-**You can pin the ones you want, however few they are**: with a pin on any space you are in, the lines are exactly the pinned ones, in the order you gave them, and after them the one on screen, private and made ones each in their half.
+**Until you choose, up to ten spaces besides the personal and the main one, private and made together, each have a line, over ten (`spacesFew`) at most five private and five made ones** (`linesMost`): of the made ones the space on screen always, then the ones this browser opened last, the rest by name (`shownOf`).
+**You can pin the ones you want, however few they are, or none**: from your first choice on the lines are exactly the pinned ones, in the order you gave them, and after them the one on screen, private and made ones each in their half.
+With none pinned there is no line but the fixed ones and the last, "⋯ 5 more".
 Which have a line is said in one place, for spaces and lists alike: `withLines` in `go/internal/web/sidebar.go`, given each half of a section (`named`); it says too which are ticked in edit mode.
 **Those without a line are behind the section's last line, and which have one you choose from the ⋯ beside the heading** (More, and choosing the lines, below), the private ones first, a thin line, the made ones; from its menu **Manage spaces…** goes to Spaces.
 Neither the wiki nor the default private space is in either: their lines always show.
 A made space is called in both by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), a private one as on its line; its lock is read out as Private.
 A tick sends `POST /api/pin-space`, a new order `POST /api/pin-space-order` (`go/internal/web/spacepins.go`), whose answer is the section from the server's own templates (`pinned_lines`).
-The pins are yours alone, a viewer's too, and are kept in your watch file (`pins`, in their order; How watching works, below) by the space's folder, so your private `journal` (`~/anna/journal`) and a made space `journal` are two.
+The pins are yours alone, a viewer's too, and are kept in your watch file (`pins`, in their order; without it you never chose, `[]` is none chosen; How watching works, below) by the space's folder, so your private `journal` (`~/anna/journal`) and a made space `journal` are two.
 What can be pinned is what edit mode has a row for, so an archived space can't be; every other name is answered alike, whether there is such a space or not.
-A pin of a space you left, or that is closed or archived, shows nowhere and doesn't count as one; it is kept, and works again when you are back. A space deleted for good takes its pins along.
+A pin of a space you left, or that is closed or archived, shows nowhere; it is kept, and works again when you are back.
+A space deleted for good takes its pins along.
+Where none of your pins is of a space you are in any more, no space has a line: the lines from before your choice don't come back.
 With one made space beside private ones its line can go too (the strip keeps its icon, `data-strip`), and the thin line hides where nothing shared stands under the private ones (`Parted`).
-With one such space there is its line alone, and nothing to choose: the heading's ⋯ has Manage spaces… only.
+With one such space, until you choose, there is its line alone, and nothing to choose: the heading's ⋯ has Manage spaces… only.
 The strip has one icon for the made ones, Spaces (`.module-link[data-module="spaces"]`): with one the line itself, with several an icon the strip alone shows, which opens a menu of the made ones, each leading to its home, called as in edit mode, and last **Manage spaces…** (`.spaces-menu` with `data-module="spaces"`, in the same code; without JavaScript the link goes to `/spaces`; tooltip "Your spaces").
 The menus list exactly the made spaces you are in, but the archived ones (`MenuSpaces`): those you only read too, never a closed space (Closed on Spaces lists it to who may reopen it), nor one of others' for an admin outside it (Spaces shows those); a made space's line is always one of theirs.
 An archived space is named by the breadcrumb of its pages alone, on those too.
@@ -270,7 +273,7 @@ The menu opens beside the sidebar where there is room (`beside` in `openMenu`, `
 
 **To choose the lines, click the ⋯ beside the heading, then Edit** (`.nav-dots`; with a mouse it shows on the heading's line, with the focus and while its menu is open, on a touch screen always, lighter).
 The menu of Spaces has **Manage spaces…** too.
-Edit is there from two spaces or lists on, for who may pin: lists not for a viewer, nor for anyone in sharing mode, where Tasks has no ⋯.
+Edit is there from two spaces or lists on, and once you have chosen also with one, so that its line can come back; for who may pin: lists not for a viewer, nor for anyone in sharing mode, where Tasks has no ⋯.
 
 **In edit mode the section's lines give way to a row for each space or list** (`.nav-edit`, `.is-editing` on the section): a find field, **Done**, then the rows, none a link, a tick on those with a line of their own.
 The ticked ones come first, in their order, the others after them by name; of spaces the private ones stand above the thin line, each half in an order of its own.
@@ -282,9 +285,9 @@ Done stays in sight in a long list.
 The heading's ⋯ isn't there meanwhile.
 While it is open the task keys do nothing, wherever the focus is (`js/taskkeys.js`).
 
-**Before the first change the lines that show without a pin are ticked, and the first change pins them with it**, so no line goes that you didn't untick.
-The page sends the ticked ones along (`shown`), and the server takes them only while no pin it knows counts (`PinsBegun` in `go/internal/shared/pins.go`), in the one write that makes the change: of two tabs the second changes what the first saved.
-With the last one unticked nothing is pinned, and the lines are again those that show without a pin.
+**Before the first change the lines you have are ticked, and the first change pins them with it**, so no line goes that you didn't untick.
+The page sends the ticked ones along (`shown`), and the server takes them only while you never chose (`PinsBegun` in `go/internal/shared/pins.go`), in the one write that makes the change: of two tabs the second changes what the first saved.
+With the last one unticked none is pinned, and it stays so: no line is left but the fixed ones.
 **Pin** in a list's ⋯ menu and a list made in the browser keep the lines the same way (Pins in `docs/spec/tasks.md`); a space is pinned in edit mode alone.
 
 **Each change is saved at once and shows on the page without a reload**: its answer is the lines, the number, the menu and the rows as the server draws them for the view the page is on, so an open editor and the view of the tasks last shown stay as they are.
@@ -293,8 +296,9 @@ The changes go one after another (`changes` in `js/navedit.js`), a list made on 
 A change that is refused says why, and the rows are again as last answered; without an answer for 20 seconds, or with one that isn't those lines (a proxy's sign-in page), it says "Can't tell whether that was saved".
 
 **Where some spaces or lists can't be read, the section says so** (`.nav-unread`), as the number and the rows may then lack some.
-A first change is refused meanwhile: a pin that can't be told apart from none would be lost by it, or a line that can't be shown.
-Where your watch file can't be read, Spaces says "Your pinned spaces can't be read now" (`PinsUnread` in `go/internal/shared/watchfile.go`), has the lines of no pin, and no Edit until it can.
+A first change is refused meanwhile: a line that can't be shown would be lost by it.
+Once you have chosen a change is made: a pin of what can't be read stays.
+Where your watch file can't be read, Spaces says "Your pinned spaces can't be read now" (`PinsUnread` in `go/internal/shared/watchfile.go`), has the lines from before a choice, and no Edit until it can.
 
 **Without JavaScript the last line is a link**, that of spaces to `/spaces` (as the heading's ⋯ of Spaces is; Tasks has none), that of lists to `/tasks`, where the row of pills then shows at every width (`@media (scripting: none)`), as its More has every list.
 
@@ -323,7 +327,7 @@ Your other lists and all tasks are one click from there, in the task app's **lis
 
 **The section Tasks has the same lines on every view**: My tasks, the Inbox and All tasks, then the lists that have a line, and last the ⋯ with them all (`tasksLine` in `go/internal/web/sidebar.go`, `lists_rail` in `templates/partials/task_lists.html`; The lists in the sidebar in `docs/spec/tasks.md`), in sharing mode too, but for the Inbox.
 A viewer has no My tasks and no Inbox, and All tasks has the count there; a wiki without lists has All tasks alone, with the count, and no ⋯.
-**Which lists have a line goes by the rule for spaces** (`withLines`): with a pin the pinned ones and the one on screen; without, all up to ten, over ten five, the one on screen always, then the one this browser showed last, then the first.
+**Which lists have a line goes by the rule for spaces** (`withLines`): once you have chosen, be it none, the pinned ones and the one on screen; before, all up to ten, over ten five, the one on screen always, then the one this browser showed last, then the first.
 The Tasks link itself (`.module-link[data-module="tasks"]`) is the strip's icon, and what **g t** follows; where the sidebar shows its names these lines stand for it.
 
 ### The user menu
@@ -779,7 +783,7 @@ What an assistant reads for you is no look of yours.
 
 ### How watching works
 
-What you watch is yours, not the page's (`go/internal/shared/watchfile.go`): `.zone/watch/<user>.json` (with the kinds of mail you turned on, Notifications in `docs/spec/users.md`, the pages that mention you, Mentions on pages above, and the task lists you follow, Following a list in `docs/spec/tasks.md`, the editor you last switched to, Choosing the editor in `docs/spec/editor.md`, and the spaces you pinned to the sidebar, The Spaces line above), out of git, written owner-only, gone with the last watch.
+What you watch is yours, not the page's (`go/internal/shared/watchfile.go`): `.zone/watch/<user>.json` (with the kinds of mail you turned on, Notifications in `docs/spec/users.md`, the pages that mention you, Mentions on pages above, and the task lists you follow, Following a list in `docs/spec/tasks.md`, the editor you last switched to, Choosing the editor in `docs/spec/editor.md`, and the spaces you pinned to the sidebar, The Spaces line above), out of git, written owner-only, gone with the last of them (a choice of no space is one).
 A file that can't be read is no watches and is never written over until it reads; an empty one (0 bytes, a write a crash of the host cut off: watch files aren't synced to disk) is none, and the next change writes it again.
 The folder of these files, where it can't be listed, is said in the log and tried again until it can be: nobody's watches are known meanwhile.
 
