@@ -18,6 +18,7 @@ import (
 	"strings"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 
 	"zonewiki/internal/access"
@@ -38,6 +39,7 @@ func (sv *Server) importRoutes(mux *http.ServeMux) {
 type importView struct {
 	view
 	formSpaces            // the form's Space
+	Unchosen       bool   // the Space picked before can't be offered or isn't known: none is chosen (choose_space)
 	Folder         string // the folder typed
 	Error          string
 	MaxUpload      string // upload-max, for the form's hint
@@ -73,7 +75,8 @@ func (sv *Server) showImport(w http.ResponseWriter, rq *shared.Req, status int, 
 }
 
 // importFailed: the form again, with what refused the upload or the
-// import; to the form's script (uploadAsks), {"error": why}.
+// import, and the Space picked chosen, or none: never another; to the form's
+// script (uploadAsks), {"error": why}.
 func (sv *Server) importFailed(w http.ResponseWriter, r *http.Request, v *importView, err error) {
 	pe, ok := refusal.RefusalOf(err)
 	if !ok {
@@ -85,7 +88,8 @@ func (sv *Server) importFailed(w http.ResponseWriter, r *http.Request, v *import
 		return
 	}
 	v.Error = pe.Text()
-	v.formSpaces, _ = sv.formSpacesAt(r, v.For)
+	spaces, offered := sv.formSpacesAt(r, v.For)
+	v.formSpaces, v.Unchosen = spaces, v.Unchosen || !offered
 	sv.showImport(w, sv.newReq(r), refusalStatus(pe.Kind), v)
 }
 
@@ -141,7 +145,7 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, sv.wk.Access.WriteRefused(user, wiki.Place{}).String(), http.StatusForbidden)
 		return
 	}
-	v := &importView{}
+	v := &importView{Unchosen: true} // until its Space is read (importChosen)
 	if big, _ := r.Context().Value(importTooBigKey{}).(bool); big {
 		// Its length said so before it was read (the server's handler).
 		sv.importFailed(w, r, v, zipTooLarge(sv.wk.Store.Settings().UploadLimit()))
@@ -260,11 +264,22 @@ func (sv *Server) importOptions(user access.Asker, v *importView, wi *wiki.Waiti
 }
 
 // importChosen: the upload's Space and folder into v, and its refusal: a
-// Space the user can't choose (ImportSpace), or no zip.
+// Space the user can't choose (ImportSpace), none chosen, or no zip. The form
+// names the main space by its folder: a Space sent empty is choose_space's, by
+// what heeds no required, and none sent (a client's, the form's without the
+// Space) the main space.
 func (sv *Server) importChosen(user access.Asker, v *importView, fields map[string]string, zipName string, size int64) error {
-	var err error
-	v.For, err = sv.wk.ImportSpace(user, fields["for"], fields["private"])
 	v.Folder = fields["folder"]
+	who, sent := fields["for"]
+	if sent && who == "" && fields["private"] != "1" {
+		return refusal.Refuse(wiki.MsgImportChooseSpace) // v still Unchosen
+	}
+	if who == place.MainFolder() {
+		who = ""
+	}
+	var err error
+	v.For, err = sv.wk.ImportSpace(user, who, fields["private"])
+	v.Unchosen = err != nil
 	if err == nil && (zipName == "" || size == 0) {
 		err = refusal.Refuse(wiki.MsgImportChooseZip)
 	}
@@ -392,7 +407,7 @@ func (sv *Server) importApply(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 		delete(sv.wk.ImportsMu.Busy, id)
 		sv.wk.ImportsMu.Unlock()
 	}()
-	v := &importView{Folder: wi.Folder}
+	v := &importView{Unchosen: true, Folder: wi.Folder}
 	opts, err := sv.wk.Pages.ImportOptions(user, wi.Folder)
 	if err != nil {
 		sv.importFailed(w, r, v, err)

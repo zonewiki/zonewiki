@@ -135,7 +135,7 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 	}),
 	"GET /import": spacedDoorsGet(func(a spacedDoorsAim) string { return "/import?for=" + url.QueryEscape(spacedDoorsFor(a)) }),
 	"POST /import": func(a spacedDoorsAim) spacedDoorsReq {
-		return spacedDoorsReq{path: "/import", form: url.Values{"folder": {a.Folder + "/vault"}, "for": {spacedDoorsFor(a)}}, upload: [2]string{"vault.zip", spacedDoorsZip}}
+		return spacedDoorsReq{path: "/import", form: url.Values{"folder": {a.Folder + "/vault"}, "for": {cmp.Or(spacedDoorsFor(a), "main")}}, upload: [2]string{"vault.zip", spacedDoorsZip}}
 	},
 	"POST /api/upload": func(a spacedDoorsAim) spacedDoorsReq {
 		return spacedDoorsReq{path: "/api/upload", form: url.Values{"page": {a.Rel}}, upload: [2]string{"s.png", "sneaked"}}

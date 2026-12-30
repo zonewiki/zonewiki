@@ -108,6 +108,26 @@ def test_a_refused_upload_is_said_in_the_form_with_what_was_typed(page, wiki):
     assert page.url.endswith("/import")
 
 
+def test_a_form_come_back_with_no_space_chosen_asks_for_one(page, wiki):
+    """Sent without the form's script, for a space that is gone: the browser
+    sends the form again only once a Space is chosen, the main space as any
+    other."""
+    page.goto("/import")
+    page.evaluate("""() => {
+        const form = document.querySelector('.import-form');
+        form.querySelector('[name=private]')?.remove();
+        const gone = Object.assign(document.createElement('input'), {type: 'hidden', name: 'for', value: 'group:gone'});
+        form.querySelector('[name=for]')?.remove();
+        form.append(gone);
+        form.submit();   // past the script, as a browser without it
+    }""")
+    space = page.get_by_label("Space", exact=True)
+    expect(page.locator("#import-error")).to_contain_text("choose another Space")
+    assert space.evaluate("el => [el.selectedIndex, el.checkValidity()]") == [0, False]
+    space.select_option(index=1)
+    assert space.evaluate("el => [el.value, el.checkValidity()]") == [layout.MAIN, True]
+
+
 def test_a_new_spaces_home_leads_to_the_form_with_it_chosen(page, wiki, new_page):
     made = page.request.post("/spaces", form={"name": "garden", "title": "The garden", "members": ""}, max_redirects=0)
     assert made.status == 303

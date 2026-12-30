@@ -206,7 +206,7 @@ def test_the_form_says_what_to_zip_and_asks_for_the_space(client, wiki):
     form = client.get("/import", headers=HOST, query_string={"for": "group:dev"}).get_data(as_text=True)
     assert '<label for="import-for">Space</label>' in form
     select = form.split('id="import-for"', 1)[1].split("</select>", 1)[0]
-    assert re.findall(r'<option value="([^"]*)"', select) == ["", "group:dev", "private"]
+    assert re.findall(r'<option value="([^"]*)"', select) == [layout.MAIN, "group:dev", "private"]
     assert '<option value="group:dev" selected>' in select   # for= still starts it there
     assert form.index('id="import-for"') < form.index('id="import-folder"')
     assert "DokuWiki" in form and "<code>data/</code>" in form and 'name="format"' not in form

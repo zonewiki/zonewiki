@@ -49,6 +49,7 @@ type folderView struct {
 type folderMove struct {
 	Targets     []access.FolderTarget
 	Space, Path string
+	Unchosen    bool // Space isn't among them: none is chosen (choose_space)
 	comeback
 }
 
@@ -169,7 +170,8 @@ func (sv *Server) folderCrumbs(rq *shared.Req, dir string) []access.Crumb {
 // given: the operation's refusal). Without to, or with one in no space
 // offered (said, where no refusal of it is), the folder's own space and
 // path; of a private space's own folder, which can't move into itself, the
-// space's name in the personal space, which no one new sees.
+// space's name in the personal space, which no one new sees. Where the space
+// to choose isn't offered (its file broke since the view was asked for), none.
 func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string, refused string) *folderMove {
 	own, kept := sv.wk.Access.PlaceIn(folder).Folder()
 	if !kept {
@@ -184,14 +186,16 @@ func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string, 
 		m.Targets = slices.DeleteFunc(targets, func(t access.FolderTarget) bool { return t.Folder == own })
 		m.Space, m.Path = sv.wk.Access.PrivateFolder(user), path.Base(folder)
 	}
+	m.Unchosen = !slices.ContainsFunc(m.Targets, func(t access.FolderTarget) bool { return t.Folder == m.Space })
 	if len(tos) == 0 || tos[0] == folder {
 		return m
 	}
 	to := tos[0]
-	offered := false              // else the dialog keeps what it opens with, never no space chosen (a browser sends the first)
+	offered := false              // else the dialog keeps what it opens with
 	for _, t := range m.Targets { // the longest folder it lies in, or a space's top (no path)
 		if rest, in := strings.CutPrefix(to+"/", t.Folder+"/"); in && t.Folder != "" {
 			m.Space, m.Path, offered = t.Folder, strings.TrimSuffix(rest, "/"), true
+			m.Unchosen = false
 		}
 	}
 	_, err := sv.wk.Pages.CheckFolderMove(user, folder, to, "")

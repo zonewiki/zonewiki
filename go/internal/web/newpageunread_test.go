@@ -1,6 +1,10 @@
 package web
 
 import (
+	"archive/zip"
+	"bytes"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -9,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -28,13 +33,15 @@ func newPageUnreadSpaces(t *testing.T, broken ...string) (*wiki.Wiki, func(user,
 }
 
 var (
-	newPageUnreadIn     = regexp.MustCompile(`name="in" value="([^"]*)"`)
-	newPageUnreadChoice = regexp.MustCompile(`<option value="([^"]*)"( selected)?>`)
+	newPageUnreadIn       = regexp.MustCompile(`name="in" value="([^"]*)"`)
+	newPageUnreadChoice   = regexp.MustCompile(`<option value="([^"]*)"( selected)?>`)
+	newPageUnreadRequired = regexp.MustCompile(`<select [^>]* required>`)
 )
 
 // newPageUnreadChosen: the place the form in body sends as it is left: its
 // folder, or For's choice as a browser takes it, the first where none is
-// selected ("main" for the main space's); "" where there is no form of it.
+// selected ("main" for the main space's, "nothing" where the browser asks for
+// a choice first); "" where there is no form of it.
 func newPageUnreadChosen(body string) string {
 	if in := newPageUnreadIn.FindStringSubmatch(body); in != nil {
 		return in[1]
@@ -46,6 +53,9 @@ func newPageUnreadChosen(body string) string {
 	}
 	at := max(0, slices.IndexFunc(all, func(m []string) bool { return m[2] != "" }))
 	if all[at][1] == "" {
+		if at == 0 && newPageUnreadRequired.MatchString(body) {
+			return "nothing"
+		}
 		return "main"
 	}
 	return all[at][1]
@@ -92,7 +102,8 @@ func TestAFormOpensWithThePlaceItsAddressNamesOrNotAtAll(t *testing.T) {
 }
 
 // A space's file that breaks as a form is made for it, wherever that falls:
-// the form has the place asked for chosen, or a part couldn't be read.
+// the form has the place asked for chosen, or a part couldn't be read; one
+// shown again has it chosen or nothing.
 func TestAFormWhoseSpaceBreaksAsItIsMadeOpensWithNoOther(t *testing.T) {
 	t.Parallel()
 	wk, _ := newPageUnreadSpaces(t)
@@ -103,6 +114,9 @@ func TestAFormWhoseSpaceBreaksAsItIsMadeOpensWithNoOther(t *testing.T) {
 	}{
 		{"/new?for=group:dev", "dev", "group:dev", sv.newPageForm}, {"/new?for=private:journal", "~bob/journal", "private:journal", sv.newPageForm},
 		{"/import?for=group:dev", "dev", "group:dev", sv.importForm}, {"/import?for=private:journal", "~bob/journal", "private:journal", sv.importForm},
+		{"/import", "dev", "group:dev", func(w http.ResponseWriter, r *http.Request) { // refused for its missing zip
+			sv.importUpload(w, importPostOf(t, nil, "for", "group:dev").WithContext(r.Context()))
+		}},
 	} {
 		file := wk.Store.StatePath(people.SpaceFilesDir, c.space)
 		whole, err := os.ReadFile(file)
@@ -117,9 +131,9 @@ func TestAFormWhoseSpaceBreaksAsItIsMadeOpensWithNoOther(t *testing.T) {
 				wikitest.Rewrite(t, file, "title = \"broken\n[\n")
 				oneSetTakes(wk)
 			}}))
-			if w.Code == http.StatusInternalServerError {
+			if chosen := newPageUnreadChosen(w.Body.String()); w.Code == http.StatusInternalServerError || chosen == "nothing" {
 				unread++
-			} else if chosen := newPageUnreadChosen(w.Body.String()); w.Code != http.StatusOK || chosen != c.chosen {
+			} else if chosen != c.chosen {
 				t.Errorf("%s, broken at %d: %d, %q chosen", c.target, at, w.Code, chosen)
 			}
 			wikitest.Rewrite(t, file, string(whole))
@@ -127,6 +141,117 @@ func TestAFormWhoseSpaceBreaksAsItIsMadeOpensWithNoOther(t *testing.T) {
 		}
 		if unread == 0 {
 			t.Errorf("%s: never broken before its choices were read, the test sees nothing", c.target)
+		}
+	}
+}
+
+// importPostOf: POST /import with the zip (nil: none) and then the fields,
+// each a name and its value, as the form sends them.
+func importPostOf(t *testing.T, zip []byte, fields ...string) *http.Request {
+	t.Helper()
+	var b bytes.Buffer
+	m := multipart.NewWriter(&b)
+	if zip != nil {
+		f, err := m.CreateFormFile("file", "vault.zip")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = f.Write(zip)
+	}
+	for i := 0; i < len(fields); i += 2 {
+		_ = m.WriteField(fields[i], fields[i+1])
+	}
+	_ = m.Close()
+	r := httptest.NewRequest("POST", "/import", &b)
+	r.Header.Set("Content-Type", m.FormDataContentType())
+	return r
+}
+
+// Import's form shown again with why it was refused has the space picked
+// chosen; where that can't be offered, or isn't known, nothing is, so that
+// the browser asks for one: never another space, the main one least.
+func TestAnImportRefusedComesBackWithTheSpacePickedOrNone(t *testing.T) {
+	t.Parallel()
+	wk, do := newPageUnreadSpaces(t)
+	h := web(wk).NewHandler()
+	post := func(user string, r *http.Request) *httptest.ResponseRecorder {
+		t.Helper()
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sessionDo(h, gateSession(t, wk, user), "POST", "/import", r.Header.Get("Content-Type"), bytes.NewReader(body)) // with its length
+	}
+	var notes bytes.Buffer
+	z := zip.NewWriter(&notes)
+	f, err := z.Create("a.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.Write([]byte("# A\n"))
+	_ = z.Close()
+
+	report := post("bob", importPostOf(t, notes.Bytes(), "for", "group:dev")).Header().Get("Location")
+	_, id, ok := strings.Cut(report, "?id=")
+	if !ok {
+		t.Fatalf("the upload leads to %q", report)
+	}
+	text := "# There\n"
+	wikitest.LandTexts(t, wk, "bob", "Create", map[string]*string{"dev/vault/x.md": &text})
+	if w := do("bob", "POST", "/import/apply", url.Values{"id": {id}}); w.Code < 400 || newPageUnreadChosen(w.Body.String()) != "nothing" {
+		t.Errorf("Import, its folder made meanwhile: %d, %q chosen, want nothing", w.Code, newPageUnreadChosen(w.Body.String()))
+	}
+
+	if to := post("bob", importPostOf(t, notes.Bytes(), "for", "main")).Header().Get("Location"); to == "" || !strings.Contains(do("bob", "GET", to, nil).Body.String(), "<code>main/vault/</code>") {
+		t.Errorf("the main space chosen: the report %q isn't of main/vault/", to)
+	}
+
+	wk.Store.Settings().UploadMax = 2 << 10
+	big := make([]byte, 5<<10)
+	for _, c := range []struct {
+		what, user string
+		r          *http.Request
+		want       string
+	}{
+		{"no zip, no Space named", "bob", importPostOf(t, nil), "main"},
+		{"no zip", "bob", importPostOf(t, nil, "for", "main"), "main"},
+		{"none chosen, sent all the same", "bob", importPostOf(t, notes.Bytes(), "for", ""), "nothing"},
+		{"no zip", "bob", importPostOf(t, nil, "for", "group:dev"), "group:dev"},
+		{"no zip", "bob", importPostOf(t, nil, "for", "private:journal"), "private:journal"},
+		{"a space there isn't", "bob", importPostOf(t, notes.Bytes(), "for", "group:nosuch"), "nothing"},
+		{"a space not hers", "alice", importPostOf(t, notes.Bytes(), "for", "group:dev"), "nothing"},
+		{"a space not hers, who has the box Private alone", "dana", importPostOf(t, notes.Bytes(), "for", "group:dev"), "nothing"},
+		{"too big, as it is read", "bob", importPostOf(t, big, "for", "group:dev"), "nothing"},
+		{"too big, by its length", "bob", importPostOf(t, make([]byte, 100<<10), "for", "group:dev"), "nothing"},
+	} {
+		w := post(c.user, c.r)
+		if chosen := newPageUnreadChosen(w.Body.String()); w.Code < 400 || w.Code >= 500 || chosen != c.want {
+			t.Errorf("%s, %s: %d, %q chosen, want %q", c.user, c.what, w.Code, chosen, c.want)
+		}
+	}
+}
+
+// Move folder… of a folder whose space isn't among those offered (its file
+// broke since the view asked who may write there) has none chosen; sent so all
+// the same, it moves nothing.
+func TestMoveFolderWithItsSpaceNotOfferedChoosesNone(t *testing.T) {
+	t.Parallel()
+	wk, do := newPageUnreadSpaces(t)
+	text := "# There\n"
+	wikitest.LandTexts(t, wk, "bob", "Create", map[string]*string{"main/f/x.md": &text})
+	if w := do("bob", "POST", "/move-folder/main/f", url.Values{"space": {""}, "path": {"moved"}}); w.Header().Get("Location") != "/folder/main/f?move_to=moved" {
+		t.Errorf("sent with none chosen: %d to %q", w.Code, w.Header().Get("Location"))
+	}
+	sv := web(wk)
+	for user, want := range map[string]string{"bob": "dev", "alice": "nothing"} { // alice isn't in dev
+		var b strings.Builder
+		v := &folderView{Folder: "dev/f", Move: sv.folderMoveAsk(access.AsUser(user), "dev/f", nil, "")}
+		v.setShell(&pageShell{User: user})
+		if err := views["folder.html"].ExecuteTemplate(&b, "body", v); err != nil {
+			t.Fatal(err)
+		}
+		if chosen := newPageUnreadChosen(`class="new-page-form` + b.String()); chosen != want {
+			t.Errorf("%s: %q chosen, want %q", user, chosen, want)
 		}
 	}
 }

@@ -109,7 +109,7 @@ def test_an_import_into_a_private_space_goes_into_it_and_links_from_its_home(cli
     made_journal(client)
     form = body(client.get("/import?for=private%3Ajournal", headers=HOST))
     select = form.split('id="import-for"', 1)[1].split("</select>", 1)[0]
-    assert re.findall(r'<option value="([^"]*)"', select) == ["", "private", "private:journal"]
+    assert re.findall(r'<option value="([^"]*)"', select) == ["main", "private", "private:journal"]
     assert '<option value="private:journal" selected>' in select
     resp = upload(client, notes_zip({"vault/a.md": "# A\n"}), **{"for": "private:journal"})
     assert "~/alice/journal/my-vault/" in body(resp)

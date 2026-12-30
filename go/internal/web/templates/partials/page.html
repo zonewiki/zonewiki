@@ -91,6 +91,13 @@
 <button type="button" class="btn page-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="page-menu" title="More actions" aria-label="More actions">{{template "sign_dots"}}</button>
 {{- end}}
 
+{{- /* choose_space: the first option of a required select of spaces where the
+    one to choose can't be offered (. true): empty, so that the browser asks
+    for a choice, and never sends the first space, the main one. */}}
+{{define "choose_space" -}}
+{{if .}}<option value="">Choose a space…</option>{{end}}
+{{- end}}
+
 {{define "error" -}}
 {{if and .message (eq .tag "span")}}<span class="rename-error">{{.message}}</span>{{else if .message}}<p class="rename-error">{{.message}}</p>{{end}}
 {{- end}}

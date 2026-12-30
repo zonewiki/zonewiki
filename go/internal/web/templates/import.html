@@ -56,12 +56,13 @@
     data-max-bytes="{{.MaxUploadBytes}}" data-too-large="{{.TooLarge}}" aria-describedby="import-file-error">
   <p class="users-error" role="alert" id="import-file-error" hidden></p>
   <p class="import-hint">At most {{.MaxUpload}}.</p>
-  {{- if and .Shell.User (or .Groups .PrivateSpaces (not .Main))}}
+  {{- if and .Shell.User (or .Unchosen .Groups .PrivateSpaces (not .Main))}}
   {{- /* Among the spaces the user writes in. */}}
   <label for="import-for">Space</label>
-  <select id="import-for" name="for">
+  <select id="import-for" name="for"{{if .Unchosen}} required{{end}}>
+    {{- template "choose_space" .Unchosen}}
     {{- if .Main}}
-    <option value="">{{.Shell.MainLabel}}: its members see the pages</option>
+    <option value="main">{{.Shell.MainLabel}}: its members see the pages</option>
     {{- end}}
     {{- range .Groups}}
     <option value="group:{{.}}"{{if eq $.For (print "group:" .)}} selected{{end}}>{{index $.Shell.SpaceLabels .}}: its members see the pages ({{$.Folders.Space .}}/)</option>

@@ -156,7 +156,8 @@ It is how a space's pages are found without a search or a link: its table of con
   The code is signed for the mover and the folder (`moveSaidCode`): to anyone else the view says nothing, as to anyone in sharing mode, and the code tells them neither whose space it was nor which.
   That the parameter is there does tell something: that the folder's pages came from somebody's private space, all of them at once.
   So the script takes it out of the address once the line is said; without JavaScript it stays until the next click, and a link copied before that has it.
-  Where the target is in no space offered (one they no longer write in, no folder in the main space), the dialog says the refusal and holds what it opens with, never no space chosen.
+  Where the target is in no space offered (one they no longer write in, no folder in the main space), the dialog says the refusal and holds what it opens with.
+  Where the space it would open with isn't offered (the space's file broke since the view was asked for), none is chosen and the browser asks for one (`choose_space`): left so, it would send the first, the main space.
   A page of the folder the asker sees but doesn't find in it (in sharing mode one not for sharing) moves with it, as it does for the assistant, and the question may name it as it names it to the assistant.
 
 Who sees what is the page list's rule, read from the same list the search modal reads (`ListFolder` over `PageFiles`, no store of its own):
