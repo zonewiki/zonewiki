@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -270,7 +271,9 @@ func TestARefusedUploadClaimsNoId(t *testing.T) {
 // the user sees, and a page's own tasks beside them ("part"): each by the
 // files it reads, so a file of closed tasks isn't told with the open ones;
 // only to bob, who is in dev, and no longer once the file can be read again,
-// though it is the same file as before.
+// though it is the same file as before. An export, a backup, is refused
+// instead, but one of a list whose lists and every task could be read;
+// alice's and carol's is the one of a whole wiki.
 func TestTaskViewsSayThatTheyLackTasks(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "a file of a space's tasks that can't be read")
@@ -278,6 +281,8 @@ func TestTaskViewsSayThatTheyLackTasks(t *testing.T) {
 	news := []string{"/api/tasks?updates=1"}
 	closed := []string{"/api/tasks/closed", "/api/tasks/closed?limit=5", "/api/tasks/closed?limit=5&list=team", "/api/tasks/closed-years", "/api/tasks/closed-count?list=team"}
 	scoped := closed[1:] // read by their list, so by the lists too
+	exports := []string{"", "?list=dev/general", "?list=dev/nosuch", "?list=nosuch", "?lists=team|dev/general", "?list=mine", "?tag=x", "?assignee=none", "?list=team"}
+	exportedAt := regexp.MustCompile(`"exported_at": ?"[^"]*"`)
 	for file, told := range map[string][]string{
 		"lists/general/tasks.json":  slices.Concat(open, news),
 		"lists/general/closed.json": slices.Concat(news, closed),
@@ -295,6 +300,18 @@ func TestTaskViewsSayThatTheyLackTasks(t *testing.T) {
 				}
 			}
 			path := filepath.Join(wk.Access.TaskFiles.Dir(taskmodel.SpaceOwner("dev")), filepath.FromSlash(file))
+			export := func(who, query string) *httptest.ResponseRecorder {
+				return team15aGet(t, wk, who, "/api/tasks/export"+query)
+			}
+			whole := map[string]string{}
+			for _, who := range []string{"alice", "bob", "carol"} {
+				for _, query := range exports {
+					whole[who+query] = exportedAt.ReplaceAllString(export(who, query).Body.String(), "")
+				}
+			}
+			if !strings.Contains(whole["bob?list=dev/general"], ids.dev) || strings.Contains(whole["alice"], ids.dev) {
+				t.Fatalf("exports of a whole wiki: %s, %s", whole["bob?list=dev/general"], whole["alice"])
+			}
 			check := func(when string, unread bool) {
 				t.Helper()
 				for _, who := range []string{"alice", "bob", "carol"} {
@@ -302,6 +319,17 @@ func TestTaskViewsSayThatTheyLackTasks(t *testing.T) {
 						want := unread && who == "bob" && slices.Contains(told, target)
 						if w := team15aGet(t, wk, who, target); w.Code != http.StatusOK || (w.Header().Get("Zone-Tasks-Part") == "1") != want {
 							t.Errorf("%s, %s, %s: %d, told %q, want %v", when, who, target, w.Code, w.Header().Get("Zone-Tasks-Part"), want)
+						}
+					}
+					for _, query := range exports {
+						w := export(who, query)
+						if unread && who == "bob" && (file != "lists.json" || query != "?list=team") {
+							brokenPastRefused(t, w)
+							if w.Header().Get("Content-Disposition") != "" {
+								t.Errorf("%s, export%s: a refusal as a file", when, query)
+							}
+						} else if got := exportedAt.ReplaceAllString(w.Body.String(), ""); w.Code != http.StatusOK || got != whole[who+query] {
+							t.Errorf("%s, %s, export%s: %d %.300s", when, who, query, w.Code, got)
 						}
 					}
 					for page, as := range map[string]string{"/tasks": open[0], "/tasks?list=team": open[2], "/updates": news[0]} {

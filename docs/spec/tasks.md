@@ -895,7 +895,10 @@ with its description,
 dates,
 recurrence,
 comments and history: `{"zone_tasks": 1, "list": "shop", "tag": "", "exported_at": "…", "tasks": […]}`; each task says the list it is in (`list`).
-It holds the shared tasks and your own private ones, marked `"private": true`: what you see, read as any view reads them (`Store.ReadAllStrict`, which holds up no task write while it reads; a file that can't be read is a 503, never an export without its tasks).
+It holds the shared tasks and your own private ones, marked `"private": true`: what you see, read as any view reads them (`Store.ReadAllStrict`, which holds up no task write while it reads).
+Where a task file or the lists of a space you see can't be read there is no file but "A part of the wiki you see couldn't be read" (500, `MsgPartUnread`): an export is a backup, and one that lacks tasks would look whole.
+While only some lists can't be read, an export of lists that were found is still given.
+Who doesn't see that space gets the export of a whole wiki (`TestTaskViewsSayThatTheyLackTasks`).
 
 ### Import tasks
 
@@ -3246,7 +3249,7 @@ Write paths use a strict reader that fails with `taskfiles.ErrCorrupt` (503) on 
 The task API's 503 says `ErrCorrupt`'s own words ("task storage temporarily unavailable, please retry"), as MCP's "try again" does: what wraps it, a file's path among it, goes to the log alone (`tasksRoute`, `TestTasksRouteSaysCorruptStorageWithoutThePath`).
 A place's `lists/` folder that can't be listed (`taskFoldersOf`) is the same 503, and the MCP tools' "try again", for every write that reads all of that place's tasks (`readOwnerStrict`): a list's deletion, its move or share to another space, an undo of a delete, an import, whether a space or user still holds tasks, and a start's filing; a task put into or moved into one of its lists is refused too where that list has a file (it wasn't read, so it is never written with only the new task: `notRead`); a task already in one isn't seen, so it can't be changed, deleted or placed until the folder can be listed, and the write that names it is told to retry.
 A link in the place of a list's folder is refused for the same writes of all tasks, and nothing is written through it, but it keeps no other list from being written and hides no task: what it leads to is none of Zonewiki's (`TestAWriteBesideALinkGoesThrough`).
-What goes over every task file (`Files`) stops the same way, before it writes, where a lists folder or a list's own folder (its archives) can't be listed: a list's or a tag's rename; an export (`ReadAllStrict`) is the 503 too, never a file without that folder's tasks; a page's rename, done before its tasks' links, re-points those it can read and says links were left (`LinksLeft`); the search and a page's task chips go without that folder's tasks, as the views do (`TaskRecords`, logged once per change of the files).
+What goes over every task file (`Files`) stops the same way, before it writes, where a lists folder or a list's own folder (its archives) can't be listed: a list's or a tag's rename; an export (`ReadAllStrict`) is refused too (Export tasks), never a file without that folder's tasks; a page's rename, done before its tasks' links, re-points those it can read and says links were left (`LinksLeft`); the search and a page's task chips go without that folder's tasks, as the views do (`TaskRecords`, logged once per change of the files).
 A write of a task outside that folder (the Inbox's file, another place's) goes on, and the views show the tasks of the files they can read, its lists' not among them; the log names the folder, once while it stays so (`saidUnlisted`).
 
 **An archive nobody read for ten minutes is no longer kept parsed** (`archiveKept`, `forgetOldArchives`); the open tasks and this month's closed ones stay.

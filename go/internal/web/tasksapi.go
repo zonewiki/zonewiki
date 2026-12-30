@@ -676,19 +676,29 @@ func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 // none: every task the user sees), open and closed of every year,
 // as a file to save: {zone_tasks: 1, list, tag, exported_at, tasks}, each
 // task as the API shows it (with the list it is in). apiImport reads it back.
+// No file where some of it couldn't be read (partUnread): it is a backup, and
+// would look whole.
 func (sv *Server) apiExport(w http.ResponseWriter, r *http.Request) error {
 	if !formRead(w, r) {
 		return nil
 	}
-	lists := sv.wk.Tasks.TaskLists(userOf(r))
+	rq := sv.newReq(r)
+	lists := sv.wk.Tasks.TaskListsFor(rq)
 	who, list := sv.queryScope(r, lists)
 	tag, assignee := strings.TrimSpace(r.URL.Query().Get("tag")), r.URL.Query().Get("assignee")
 	// As a reader: what the user sees (a task of a list for some lying in
 	// another folder too), without the write lock, so an export of a
 	// team's years holds up no write while it reads.
-	active, closed, err := sv.wk.Access.TaskFiles.ReadAllStrict(userOf(r))
+	active, closed, err := sv.wk.Access.TaskFiles.ReadAllStrict(rq.User)
+	if err == nil && rq.TasksPart && slices.ContainsFunc(strings.Split(list, "|"), func(ref string) bool {
+		_, found := tasksyntax.ResolveList(ref, lists)
+		return !found
+	}) { // some lists unread: only lists that were found are whole
+		err = taskfiles.ErrCorrupt
+	}
 	if err != nil {
-		return err
+		partUnread(w, r, err, "")
+		return nil
 	}
 	tasks := []*access.Task{}
 	in := sv.wk.Tasks.ScopeFilter(who, list, lists)
