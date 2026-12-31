@@ -502,6 +502,11 @@ func TestLongDokuWikiInputsConvertInLinearTime(t *testing.T) {
 		"overlapping emphasis":    func(n int) string { return strings.Repeat("**a //b ", n) },
 	} {
 		small, large := dokuTime(t, in(5000)), dokuTime(t, in(40000))
+		// A load that came between the two is no square: the shortest of
+		// more runs of both, side by side, still is one.
+		for i := 0; i < 5 && large > 24*small; i++ {
+			small, large = min(small, dokuTime(t, in(5000))), min(large, dokuTime(t, in(40000)))
+		}
 		if large > 24*small {
 			t.Errorf("%s: 8 times the input took %.0f times as long (%v, %v)", name, float64(large)/float64(small), small, large)
 		}
