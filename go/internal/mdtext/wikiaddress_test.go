@@ -160,7 +160,8 @@ func TestWikiAddressPath(t *testing.T) {
 }
 
 // An international host, which a browser sends in punycode, is the wiki's as
-// it is typed too; what is no punycode is a host like any other.
+// it is typed too, and one set as typed is it in punycode; what is no
+// punycode, or can't be written in it, is a host like any other.
 func TestWikiAddressesOfAnInternationalHost(t *testing.T) {
 	a := AddressesOf([]string{"xn--mller-kva.example:5080", "xn--bcher-kva.xn--fiqs8s", "xn--zzzzzzzzzzzz9", "xn--", "xn---", "xn--muller-"})
 	for text, found := range map[string]bool{
@@ -174,14 +175,41 @@ func TestWikiAddressesOfAnInternationalHost(t *testing.T) {
 			t.Errorf("%s: %v, want found %v", text, got, found)
 		}
 	}
+	for host, text := range map[string]string{
+		"https://müller.example": "https://xn--mller-kva.example/page/acme",
+		"MÜLLER.example:5080":    "https://xn--mller-kva.example/page/acme",
+		"mu\u0308ller.example":   "https://xn--mller-kva.example/page/acme", // the ü as two characters
+		"müller。example":         "https://xn--mller-kva.example/page/acme",
+		"bücher.xn--fiqs8s":      "https://xn--bcher-kva.xn--fiqs8s/page/acme",
+		"xn--bcher-kva.中国":       "https://bücher.中国/page/acme",
+		"\xff.example":           "https://\xff.example/page/acme",
+		"\xff.müller.example":    "https://\xff.xn--mller-kva.example/page/acme",
+	} {
+		if got := AddressesOf([]string{host}).Find(text); len(got) != 1 || got[0] != [2]int{0, len(text)} {
+			t.Errorf("the host %q: %s is found at %v", host, text, got)
+		}
+	}
 	for _, long := range []string{"xn--" + strings.Repeat("ba", 450000), strings.Repeat("xn--"+strings.Repeat("ba", 28)+".", 14500)} { // a caller's Host may be a megabyte
 		if own := AddressesOf([]string{"wiki.example", long + ".internal"}); len(own.hosts) != 1 || !own.hosts["wiki.example"] {
 			t.Errorf("a host longer than any name is taken for the wiki's: %d hosts", len(own.hosts))
 		}
 	}
-	for code, want := range map[string]string{"egbpdaj6bu4bxfgehfvwxn": "ليهمابتكلموشعربي؟", "ihqwcrb4cv8a8dqg056pqjye": "他们为什么不说中文", "tda": "ü"} {
+	for code, want := range map[string]string{ // RFC 3492's samples, in small letters
+		"egbpdaj6bu4bxfgehfvwxn": "ليهمابتكلموشعربي؟", "ihqwcrb4cv8a8dqg056pqjye": "他们为什么不说中文", "tda": "ü",
+		"proprostnemluvesky-uyb24dma41a": "pročprostěnemluvíčesky", "4dbcagdahymbxekheh6e0a7fei0b": "למההםפשוטלאמדבריםעברית",
+		"b1abfaaepdrnnbgefbadotcwatmq2g4l": "почемужеонинеговорятпорусски", "3b-ww4c5e180e575a65lsy2b": "3年b組金八先生",
+		"-with-super-monkeys-pc58ag80a8qai00g7n9n": "安室奈美恵-with-super-monkeys", "de-jg4avhby1noc0d": "パフィーdeルンバ",
+	} {
 		if got, ok := fromPunycode(code); !ok || got != want {
 			t.Errorf("%s is %q, %v, want %q", code, got, ok, want)
+		}
+		if got, ok := toPunycode(want); !ok || got != code {
+			t.Errorf("%s is %q in punycode, %v, want %q", want, got, ok, code)
+		}
+	}
+	for _, text := range []string{"", "muller", "-> $1.00 <-", "m\xffller"} { // needs none, or is no text
+		if got, ok := toPunycode(text); ok {
+			t.Errorf("%q is written %q", text, got)
 		}
 	}
 	for _, code := range []string{"", "99", "a!", "99999999", "999999a"} { // cut off, no digit, a number and a character out of range

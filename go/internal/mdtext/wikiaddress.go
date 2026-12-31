@@ -4,6 +4,7 @@
 package mdtext
 
 import (
+	"golang.org/x/text/unicode/norm"
 	"regexp"
 	"slices"
 	"strings"
@@ -82,8 +83,9 @@ const maxHost = 1000
 // AddressesOf: the finder for a wiki that answers at hosts, each as a
 // request or a setting has it ("wiki:5080", "https://wiki/"): its port and
 // scheme don't count, so any of them is the wiki's. An empty one is left
-// out, and one longer than maxHost. An international one ("xn--…", as a browser sends it) is told as it is
-// typed too. A host nobody has to list (localHost, bareHost) is the wiki's too,
+// out, and one longer than maxHost. An international one is told in both its
+// spellings, whichever is given: as a browser sends it ("xn--…") and as it
+// is typed. A host nobody has to list (localHost, bareHost) is the wiki's too,
 // with a path of the wiki's. Where none is left, any host may be the
 // wiki's: an address on any with such a path is taken for one.
 func AddressesOf(hosts []string) *WikiAddresses {
@@ -93,9 +95,12 @@ func AddressesOf(hosts []string) *WikiAddresses {
 		if h = hostName(h); h == "" || len(h) > maxHost {
 			continue
 		}
-		for _, h := range slices.Compact([]string{h, typedHost(h)}) {
-			known[h] = true
-			names = append(names, regexp.QuoteMeta(h))
+		sent := sentHost(h)
+		for _, h := range []string{h, typedHost(h), sent, typedHost(sent)} {
+			if !known[h] {
+				known[h] = true
+				names = append(names, regexp.QuoteMeta(h))
+			}
 		}
 	}
 	if len(names) == 0 {
@@ -136,6 +141,97 @@ func typedHost(host string) string {
 	return strings.Join(parts, ".")
 }
 
+// sentHost: host with each part typed in other letters than ASCII ("müller")
+// as a browser sends it ("xn--mller-kva"), its characters in their usual
+// form; one that can't be stays.
+func sentHost(host string) string {
+	parts := strings.Split(strings.ReplaceAll(strings.ToLower(norm.NFKC.String(host)), "。", "."), ".")
+	for i, p := range parts {
+		if code, ok := toPunycode(p); ok {
+			parts[i] = "xn--" + code
+		}
+	}
+	return strings.Join(parts, ".")
+}
+
+// punycodeBias: RFC 3492's bias (its section 6.1) after a character that lay
+// delta on, now one of size; first: the text's first.
+func punycodeBias(delta, size int, first bool) (bias int) {
+	if first {
+		delta /= 700
+	} else {
+		delta /= 2
+	}
+	delta += delta / size
+	for ; delta > 455; bias += 36 {
+		delta /= 35
+	}
+	return bias + 36*delta/(delta+38)
+}
+
+// toPunycode: RFC 3492's encoding of text, fromPunycode's other way; ok false
+// for one in ASCII alone, which needs none, and for one that isn't UTF-8.
+func toPunycode(text string) (code string, ok bool) {
+	if strings.ContainsRune(text, utf8.RuneError) { // any byte that is no UTF-8 among them
+		return "", false
+	}
+	runes := []rune(text)
+	var out []byte
+	for _, r := range runes {
+		if r < utf8.RuneSelf {
+			out = append(out, byte(r))
+		}
+	}
+	plain := len(out)
+	if plain == len(runes) {
+		return "", false
+	}
+	if plain > 0 {
+		out = append(out, '-')
+	}
+	n, delta, bias := rune(utf8.RuneSelf), 0, 72
+	for done := plain; done < len(runes); n++ {
+		next := rune(unicode.MaxRune)
+		for _, r := range runes {
+			if r >= n {
+				next = min(next, r)
+			}
+		}
+		if delta += int(next-n) * (done + 1); delta > 1<<30 {
+			return "", false
+		}
+		n = next
+		for _, r := range runes {
+			if r < n {
+				delta++
+			}
+			if r == n {
+				out = appendPunycode(out, delta, bias)
+				bias = punycodeBias(delta, done+1, done == plain)
+				delta = 0
+				done++
+			}
+		}
+		delta++
+	}
+	return string(out), true
+}
+
+// punycodeDigits: RFC 3492's digits, by what each is worth.
+const punycodeDigits = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+// appendPunycode: out with delta as RFC 3492 writes a number under bias.
+func appendPunycode(out []byte, delta, bias int) []byte {
+	for k := 36; ; k += 36 {
+		t := min(max(k-bias, 1), 26)
+		if delta < t {
+			return append(out, punycodeDigits[delta])
+		}
+		out = append(out, punycodeDigits[t+(delta-t)%(36-t)])
+		delta = (delta - t) / (36 - t)
+	}
+}
+
 // fromPunycode: RFC 3492's decoding of code, in small letters, with the
 // numbers its section 5 gives; ok false where it is none.
 func fromPunycode(code string) (string, bool) {
@@ -153,7 +249,7 @@ func fromPunycode(code string) (string, bool) {
 			if code == "" {
 				return "", false
 			}
-			digit := strings.IndexByte("abcdefghijklmnopqrstuvwxyz0123456789", code[0])
+			digit := strings.IndexByte(punycodeDigits, code[0])
 			code = code[1:]
 			t := min(max(k-bias, 1), 26)
 			if i += digit * w; digit < 0 || i > 1<<30 {
@@ -166,15 +262,8 @@ func fromPunycode(code string) (string, bool) {
 				return "", false
 			}
 		}
-		delta, size := i-was, len(out)+1
-		if delta /= 2; first {
-			delta = (i - was) / 700
-		}
-		delta += delta / size
-		for bias = 0; delta > 455; bias += 36 {
-			delta /= 35
-		}
-		bias += 36 * delta / (delta + 38)
+		size := len(out) + 1
+		bias = punycodeBias(i-was, size, first)
 		if n += i / size; n > unicode.MaxRune {
 			return "", false
 		}
