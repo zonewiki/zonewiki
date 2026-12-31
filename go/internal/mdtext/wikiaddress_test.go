@@ -184,4 +184,9 @@ func TestWikiAddressesOfAnInternationalHost(t *testing.T) {
 			t.Errorf("%s is %q, %v, want %q", code, got, ok, want)
 		}
 	}
+	for _, code := range []string{"", "99", "a!", "99999999", "999999a"} { // cut off, no digit, a number and a character out of range
+		if got, ok := fromPunycode(code); ok {
+			t.Errorf("%q is taken for %q", code, got)
+		}
+	}
 }
