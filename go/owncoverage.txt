@@ -1,7 +1,7 @@
 # Each package's own coverage: statements its own tests run / its statements
 # (go test -cover). scripts/owncoverage.sh checks it; ./run.sh owncoverage raises it.
 . 2311/2624 88.1%
-internal/access 2266/2515 90.1%
+internal/access 2499/2748 90.9%
 internal/access/accesstest 40/324 12.3%
 internal/adopt 325/342 95.0%
 internal/asker 9/10 90.0%
@@ -12,12 +12,12 @@ internal/commitwords 45/54 83.3%
 internal/content 970/1023 94.8%
 internal/embeds 42/42 100.0%
 internal/encoder 600/609 98.5%
-internal/gitrepo 1456/1502 96.9%
-internal/gitstore 2670/2795 95.5%
-internal/history 475/574 82.8%
+internal/gitrepo 1479/1525 97.0%
+internal/gitstore 2784/2914 95.5%
+internal/history 519/622 83.4%
 internal/jsonobj 37/57 64.9%
 internal/layouttest 33/33 100.0%
-internal/mcp 2638/3128 84.3%
+internal/mcp 2655/3131 84.8%
 internal/mdimport 1414/1438 98.3%
 internal/mdtext 541/554 97.7%
 internal/modetest 14/20 70.0%
@@ -25,7 +25,7 @@ internal/news 612/777 78.8%
 internal/oplog 39/40 97.5%
 internal/pagedisk 24/41 58.5%
 internal/pagefiles 208/263 79.1%
-internal/pages 4684/4986 93.9%
+internal/pages 4706/5008 94.0%
 internal/people 1207/1274 94.7%
 internal/place 759/765 99.2%
 internal/plaintest 2/61 3.3%
@@ -38,18 +38,18 @@ internal/said 2/2 100.0%
 internal/search 1002/1133 88.4%
 internal/semantic 638/709 90.0%
 internal/settingsfile 151/158 95.6%
-internal/shared 1089/1534 71.0%
+internal/shared 1095/1540 71.1%
 internal/shared/sharedtest 56/72 77.8%
 internal/spacerepo 562/594 94.6%
-internal/spaces 2402/2551 94.2%
-internal/storage 385/390 98.7%
+internal/spaces 2403/2552 94.2%
+internal/storage 387/392 98.7%
 internal/storage/storagetest 0/1596 0.0%
-internal/store 4453/4825 92.3%
+internal/store 4477/4851 92.3%
 internal/store/storetest 173/428 40.4%
-internal/taskfiles 1933/2047 94.4%
+internal/taskfiles 2047/2166 94.5%
 internal/tasklogic 854/909 93.9%
 internal/taskmodel 220/227 96.9%
-internal/tasks 3544/3834 92.4%
+internal/tasks 3550/3839 92.5%
 internal/tasksyntax 719/797 90.2%
 internal/testlogtrim 50/60 83.3%
 internal/textdiff 322/324 99.4%
@@ -57,6 +57,6 @@ internal/textmerge 163/163 100.0%
 internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
 internal/web 7621/8447 90.2%
-internal/wiki 524/606 86.5%
+internal/wiki 550/627 87.7%
 internal/wiki/wikitest 226/558 40.5%
-internal/wikiarchive 341/355 96.1%
+internal/wikiarchive 354/368 96.2%
