@@ -84,3 +84,26 @@ func TestAMoveOfTasksNamesTheIgnoredFile(t *testing.T) {
 		})
 	}
 }
+
+// A list's rename takes its task file to the folder of its new name, so one
+// git was told not to look at refuses it, named, nothing written.
+func TestAListsRenameNamesTheMarkedFile(t *testing.T) {
+	storetest.OnDiskOnly(t, "a mark in git's index")
+	const rel = "_tasks/lists/board/tasks.json"
+	cn := taskMoveWiki(t)
+	storetest.GitOn(t, cn.Store)
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board")
+		if r := storetest.GitIn(t, cn.Store, "main", "update-index", "--assume-unchanged", rel); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+		_, err := cn.RenameListOp(ph, access.AsUser("alice"), "board", "plank", "")
+		if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "git was told not to look at “main/"+rel+"”") {
+			t.Errorf("answers %v, want a refusal that names main's file", err)
+		}
+	})
+	partListed(t, cn, "refused", "board")
+	if _, err := os.Stat(filepath.Join(cn.Cfg.Data, "main", filepath.FromSlash(rel))); err != nil {
+		t.Error(err)
+	}
+}
