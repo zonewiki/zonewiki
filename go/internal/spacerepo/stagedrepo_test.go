@@ -113,12 +113,15 @@ func TestZoneAuthorsIn(t *testing.T) {
 			t.Errorf("%q: %v, co-author %v, %v; want %v alone", author, got, co, err, want)
 		}
 	}
+	encodings := map[string]string{"alice+AEA-zone": "UTF-7", "Ren\xe9": "ISO-8859-1", "Rene": "utf8"}
 	for message, want := range map[string]bool{
 		"a\n\nCo-authored-by: alice <alice@zone>":                                 true,
 		"a\n\nCo-authored-by: bob <bob@leaf>":                                     true,
 		"a\n\nco-AUTHORED-by:   alice <alice@zone>  \nSigned-off-by: dan <dan@x>": true,
 		"a\n\nCo-authored-by: dan <dan@x>\nCo-authored-by: alice <alice@zone>":    true,
-		"a\n\nCo-authored-by: alice <alice+AEA-zone>":                             true, // in UTF-7, as the commit says: the history shows it converted
+		"a\n\nCo-authored-by: alice <alice+AEA-zone>":                             true,  // in UTF-7, as the commit says: the history shows it converted
+		"a\n\nCo-authored-by: Ren\xe9 <rene@x>":                                   false, // an old history's encoding, which git converts
+		"a\n\nCo-authored-by: Rene <rene@x>":                                      false, // nothing to convert
 		"a\n\nCo-authored-by: dan <dan@x>":                                        false,
 		"a\n\nCo-authored-by: carol <carol@zone.example>":                         false,
 		"a\n\nCo-authored-by: alice <alice@zone>\n\nMore of the text.":            false, // a line of the body
@@ -127,8 +130,12 @@ func TestZoneAuthorsIn(t *testing.T) {
 		dir := t.TempDir()
 		stagedRepoGit(t, dir, "init", "-q")
 		stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "-m", message)
-		if strings.Contains(message, "+AEA-") { // no "+" of a time zone, or git shows the commit as it is
-			raw := "tree " + stagedRepoGit(t, dir, "rev-parse", "HEAD^{tree}") + "\nauthor T <t@x> 1700000000 -0100\ncommitter T <t@x> 1700000000 -0100\nencoding UTF-7\n\n" + message + "\n"
+		for part, encoding := range encodings {
+			if !strings.Contains(message, part) {
+				continue
+			}
+			// No "+" of a time zone: UTF-7 has none, and git couldn't convert the commit.
+			raw := "tree " + stagedRepoGit(t, dir, "rev-parse", "HEAD^{tree}") + "\nauthor T <t@x> 1700000000 -0100\ncommitter T <t@x> 1700000000 -0100\nencoding " + encoding + "\n\n" + message + "\n"
 			file := filepath.Join(t.TempDir(), "commit")
 			if err := os.WriteFile(file, []byte(raw), 0o666); err != nil {
 				t.Fatal(err)

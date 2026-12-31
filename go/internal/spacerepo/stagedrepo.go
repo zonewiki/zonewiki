@@ -8,10 +8,12 @@
 package spacerepo
 
 import (
+	"bufio"
 	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -159,33 +161,97 @@ func (s StagedRepo) CommitAdopted(message commitwords.Subject, at int64, add ...
 
 // ZoneAuthorsIn: whether a commit of the head's history in the
 // repository at dir is authored by a user of a Zonewiki (…@zone>) or a
-// leaf (…@leaf>), searched as UserInHistory searches (HistoryGit's
-// switches: no mailmap, no replace refs, no conversion), and whether one
-// names such a user as its co-author, by the lines the wiki's history shows
-// as co-writers (history.CommitMarkOfMessage, of the message in UTF-8 as the
-// history has it), a leaf's address read as a Zonewiki's; an error where
-// git fails, never "none" (F3, F10).
+// leaf (…@leaf>), and whether one names such a user as its co-author, by
+// the lines the wiki's history shows as co-writers
+// (history.CommitMarkOfMessage), a leaf's address read as a Zonewiki's.
+// Both are judged by the text the history shows, which git converts to
+// UTF-8 from the encoding a commit's header names; no mailmap or replace
+// ref is heeded (HistoryGit). An error where git fails or can't convert a
+// commit (convertible), never "none" (F3, F10).
 func ZoneAuthorsIn(ctx context.Context, dir string) (author, coAuthor bool, err error) {
 	git, err := HistoryGit(dir)
 	if err != nil {
 		return false, false, err
 	}
 	repo := StagedRepo{Dir: dir, Ctx: ctx}
-	out, err := repo.run(nil, append(git, "log", "-1", "--author=@zone>", "--author=@leaf>", "--format=%an", "HEAD")...)
-	if err != nil {
-		return false, false, fmt.Errorf("git can't read the history, to see whether a Zonewiki's user made a commit: %w", err)
-	}
-	messages, err := repo.run(nil, append(git, "log", "-z", "--no-show-signature", "--encoding=UTF-8", "--format=%B", "HEAD")...)
-	if err != nil || messages == "" {
-		return false, false, fmt.Errorf("git can't read the history's messages, to see whether one names a Zonewiki's user as co-author: %w", cmp.Or(err, errors.New("it said none")))
-	}
-	for message := range strings.SplitSeq(messages, "\x00") {
-		if len(history.CommitMarkOfMessage(strings.ReplaceAll(message, "@leaf>", "@zone>")).With) > 0 {
-			coAuthor = true
-			break
+	var encoded []string // the commits git converts
+	read, err := repo.records("", 4, func(f []string) bool {
+		id, encoding, by, message := f[0], f[1], f[2], f[3]
+		zone := func(s string) string { return strings.ReplaceAll(s, "@leaf>", "@zone>") }
+		author = author || strings.Contains(zone(by), "@zone>")
+		coAuthor = coAuthor || len(history.CommitMarkOfMessage(zone(message)).With) > 0
+		if encoding != "" && !strings.EqualFold(encoding, "UTF-8") && !strings.EqualFold(encoding, "UTF8") {
+			encoded = append(encoded, id)
 		}
+		return author && coAuthor
+	}, append(git, "log", "-z", "--no-show-signature", "--encoding=UTF-8", "--format=%H%x00%e%x00%an <%ae>%x00%B", "HEAD")...)
+	if err != nil || read == 0 {
+		return false, false, fmt.Errorf("git can't read the history, to see whether it names a Zonewiki's user as author or co-author: %w", cmp.Or(err, errors.New("it said none")))
 	}
-	return strings.TrimSpace(out) != "", coAuthor, nil
+	if author || coAuthor || len(encoded) == 0 {
+		return author, coAuthor, nil
+	}
+	return false, false, repo.convertible(git, encoded)
+}
+
+// convertible: an error where git can't convert one of commits, whose
+// headers name an encoding, to UTF-8: it shows such a commit as it is and
+// says nothing, but leaves the header's encoding line, which it drops from
+// one it converted. One whose author line the conversion lost (under
+// UTF-16, whose bytes git commit doesn't write) is an error too.
+func (s StagedRepo) convertible(git, commits []string) error {
+	bad := ""
+	read, err := s.records(strings.Join(commits, "\n")+"\n", 1, func(f []string) bool {
+		header, _, _ := strings.Cut(f[0], "\n\n")
+		if !strings.Contains(header, "\nauthor ") || strings.Contains(header, "\nencoding ") {
+			bad, _, _ = strings.Cut(header, "\n") // commit ID
+		}
+		return bad != ""
+	}, append(git, "log", "-z", "--no-walk=unsorted", "--stdin", "--no-show-signature", "--encoding=UTF-8", "--format=raw")...)
+	switch {
+	case err != nil:
+		return fmt.Errorf("git can't read the history's commits in another encoding: %w", err)
+	case bad != "":
+		return fmt.Errorf("git can't convert the %s from the encoding its header names, so whether it names a Zonewiki's user can't be told", bad)
+	case read != len(commits):
+		return fmt.Errorf("git read %d of the history's %d commits in another encoding", read, len(commits))
+	}
+	return nil
+}
+
+// records: git's output of args (-z), input on its stdin, read as it
+// comes: each record of n fields, each ended by a NUL (--format=raw ends
+// its last by the output's end), handed to see until it answers true
+// (enough). How many were read; an error where git fails or ends within a
+// record.
+func (s StagedRepo) records(input string, n int, see func(fields []string) bool, args ...string) (read int, err error) {
+	ctx := cmp.Or(s.Ctx, context.Background())
+	res := gitrepo.Repo{Dir: s.Dir, Sync: s.Sync}.Stream(ctx, gitrepo.Call{Timeout: stagedTimeout, Input: input}, func(out io.Reader) bool {
+		br := bufio.NewReaderSize(out, 64<<10)
+		for {
+			fields := make([]string, n)
+			for i := range fields {
+				field, end := br.ReadString(0)
+				switch {
+				case end == nil:
+				case !errors.Is(end, io.EOF):
+					err = end
+					return false
+				case i == 0 && field == "":
+					return false // all read
+				case i < n-1 || field == "":
+					err = errors.New("git's output ended within a commit")
+					return false
+				}
+				fields[i] = strings.TrimSuffix(field, "\x00")
+			}
+			read++
+			if see(fields) {
+				return true
+			}
+		}
+	}, args...)
+	return read, cmp.Or(history.GitError(gitVerb(args), res), err)
 }
 
 // StagedHistory: what the staged head's history holds, which adopt's

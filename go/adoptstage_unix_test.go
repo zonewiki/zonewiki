@@ -254,6 +254,18 @@ func TestAdoptStageRefusals(t *testing.T) {
 			adoptFrameGit(t, dev, "add", "-A")
 			adoptFrameGit(t, dev, "commit", "-q", "-m", "b\n\nCo-authored-by: alice <alice@zone>")
 		}},
+		"a zone author in UTF-7": {"authors", func(t *testing.T, dev string) {
+			adoptStageCommitIn(t, dev, "UTF-7", "alice <alice+AEA-zone>", "-0100", "b")
+		}},
+		"a zone author under UTF-16, which makes no text of it": {"authors", func(t *testing.T, dev string) {
+			adoptStageCommitIn(t, dev, "UTF-16", "alice <alice@zone>", "-0100", "an even count of bytes")
+		}},
+		"an author git can't convert": {"authors", func(t *testing.T, dev string) { // +0000 is no UTF-7
+			adoptStageCommitIn(t, dev, "UTF-7", "alice <alice+AEA-zone>", "+0000", "b")
+		}},
+		"a co-author git can't convert": {"authors", func(t *testing.T, dev string) {
+			adoptStageCommitIn(t, dev, "x-no-encoding", "T <t@x>", "-0100", "b\n\nCo-authored-by: alice <alice+AEA-zone>")
+		}},
 		"a damaged object": {"git", func(t *testing.T, dev string) {
 			adoptFrameWrite(t, dev, "d.md", "damaged\n")
 			adoptFrameCommitAll(t, dev)
@@ -276,6 +288,26 @@ func TestAdoptStageRefusals(t *testing.T) {
 			adoptStageLeftNothing(t, dir)
 		})
 	}
+}
+
+// adoptStageCommitIn: a commit on dev's head of its tree, its bytes as
+// given: by author, its times in zone, its header naming encoding. A commit
+// follows it.
+func adoptStageCommitIn(t *testing.T, dev, encoding, author, zone, message string) {
+	t.Helper()
+	head, err := exec.Command("git", "-C", dev, "log", "-1", "--format=tree %T%nparent %H").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := string(head) + "author " + author + " 1700000000 " + zone + "\ncommitter T <t@x> 1700000000 " + zone + "\nencoding " + encoding + "\n\n" + message + "\n"
+	hash := exec.Command("git", "-C", dev, "hash-object", "-t", "commit", "-w", "--stdin")
+	hash.Stdin = strings.NewReader(raw)
+	id, err := hash.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	adoptFrameGit(t, dev, "reset", "-q", "--soft", strings.TrimSpace(string(id)))
+	adoptFrameGit(t, dev, "commit", "-q", "--allow-empty", "-m", "c")
 }
 
 // adoptStageCommitGone: the entry rel, made by make in the repository
