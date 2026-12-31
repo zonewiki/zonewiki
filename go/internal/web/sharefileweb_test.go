@@ -1,0 +1,208 @@
+package web
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"zonewiki/internal/plaintest"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// shareFilesWiki: shareWebWiki with files in dev's uploads, each its name as
+// its text, and dev/clients/acme's pages showing some of them.
+func shareFilesWiki(t *testing.T) (*wiki.Wiki, *Server) {
+	t.Helper()
+	wk, sv := shareWebWiki(t)
+	wk.Store.Settings().External = []string{"https://pictures.example"} // no answer of a share's names it
+	for _, name := range []string{"pic.png", "a & b's.png", "draw.svg", "page.html", "notes.txt", "code.js", "report.pdf", "film.mp4", "beside.png"} {
+		wikitest.ByHand(t, wk, "dev/_assets/"+name, &name)
+	}
+	for rel, text := range map[string]string{
+		"dev/clients/acme/index": "# Start\n\n![x](/uploads/dev/pic.png) ![x](/uploads/dev/never.png)\n\n![x](/uploads/dev/page.html)\n\n" +
+			"![x](/uploads/dev/a%20&%20b's.png) [x](/uploads/dev/draw.svg) [x](/uploads/dev/notes.txt) [x](/uploads/dev/code.js) [x](/uploads/dev/report.pdf) [x](/uploads/dev/film.mp4)\n",
+		"dev/clients/acme/next": "# Next\n\n![x](/uploads/dev/beside.png)\n",
+	} {
+		wikitest.ByHand(t, wk, rel+".md", &text)
+	}
+	return wk, sv
+}
+
+// shareFileGet asks for path below the wiki's top, and checks what each answer
+// of a share's says and leaves out, whatever it is.
+func shareFileGet(t *testing.T, sv *Server, method, path string, header http.Header) *httptest.ResponseRecorder {
+	t.Helper()
+	w := gatesDo(t, sv.NewHandler(), method, "localhost:5080", path, header, nil)
+	for name, want := range map[string]string{
+		"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow, noarchive",
+		"X-Content-Type-Options": "nosniff", "Last-Modified": "", "Set-Cookie": "", "Location": "",
+	} {
+		if got := w.Header().Get(name); got != want {
+			t.Errorf("%s %s, %d: %s is %q, want %q", method, path, w.Code, name, got, want)
+		}
+	}
+	for name, values := range w.Header() {
+		plaintest.ExpectNot(t, name+": "+strings.Join(values, " "), "dev", "alice", "clients", "acme", "/share/", "pictures.example")
+	}
+	return w
+}
+
+// A page's file comes with the type it has at its own address, sealed as
+// there, and an HTML file never with its scripts.
+func TestASharedPagesFilesAreServedAsUploads(t *testing.T) {
+	t.Parallel()
+	wk, sv := shareFilesWiki(t)
+	page, _ := wikitest.ShareLink(t, wk, "dev/clients/acme/index", false)
+	folder, _ := wikitest.ShareLink(t, wk, "dev/clients/acme", true)
+	signedIn := gateSession(t, wk, "alice").String()
+	for token, on := range map[string]string{page: "", folder: "?on=index"} {
+		at := "/share/" + token + "/file/"
+		body := shareWebGet(t, sv, token).Body.String()
+		for _, says := range []string{`<img src="` + at + `pic.png` + on + `"`, `<iframe src="` + at + `page.html` + on + `"`, at + "a%20%26%20b%27s.png" + on + `"`, "(an image)"} {
+			if !strings.Contains(body, says) {
+				t.Errorf("%q isn't in %s", says, body)
+			}
+		}
+		plaintest.ExpectNot(t, body, "never", "/uploads/", "/view/")
+		for file, name := range map[string]string{
+			"pic.png": "pic.png", "a%20&%20b's.png": "a & b's.png", "draw.svg": "draw.svg", "page.html": "page.html",
+			"notes.txt": "notes.txt", "code.js": "code.js", "report.pdf": "report.pdf", "film.mp4": "film.mp4",
+		} {
+			for _, dest := range []string{"", "iframe", "image", "document"} {
+				header := http.Header{}
+				if dest != "" {
+					header = partHeader(dest)
+				}
+				w := shareFileGet(t, sv, "GET", at+file+on, header)
+				if w.Code != http.StatusOK || w.Body.String() != name {
+					t.Fatalf("%s as %q: %d %s", file, dest, w.Code, w.Body)
+				}
+				header.Set("Cookie", signedIn)
+				own := gatesDo(t, sv.NewHandler(), "GET", "localhost:5080", "/uploads/dev/"+file, header, nil)
+				for _, h := range []string{"Content-Type", "Content-Disposition", "X-Frame-Options"} {
+					if got, want := w.Header().Get(h), own.Header().Get(h); got != want || own.Code != http.StatusOK {
+						t.Errorf("%s as %q: %s is %q, at its own address %q", file, dest, h, got, want)
+					}
+				}
+				policy := w.Header().Get("Content-Security-Policy")
+				if sealed := file == "page.html" && dest != "image" && dest != "document" || file == "draw.svg"; sealed != strings.HasPrefix(policy, "sandbox") ||
+					!sealed && policy != shareCSP+"; frame-ancestors 'self'" {
+					t.Errorf("%s as %q: its policy is %s", file, dest, policy)
+				}
+			}
+		}
+		// The Referer that lets it run them in the wiki's own view of an HTML file.
+		w := shareFileGet(t, sv, "GET", at+"page.html"+on, http.Header{"Sec-Fetch-Dest": {"iframe"}, "Referer": {"http://localhost:5080/view" + at + "page.html"}})
+		if policy := w.Header().Get("Content-Security-Policy"); !strings.HasPrefix(policy, "sandbox;") || strings.Contains(policy, "allow-scripts") {
+			t.Errorf("an HTML file runs its scripts: %s", policy)
+		}
+	}
+}
+
+// Parts of a file, its headers alone and "not changed" are answered, only
+// while the link is good.
+func TestASharedFileInParts(t *testing.T) {
+	t.Parallel()
+	wk, sv := shareFilesWiki(t)
+	token, id := wikitest.ShareLink(t, wk, "dev/clients/acme/index", false)
+	at := "/share/" + token + "/file/film.mp4"
+	whole := shareFileGet(t, sv, "GET", at, nil)
+	kept := http.Header{"If-None-Match": {whole.Header().Get("ETag")}}
+	for _, c := range []struct {
+		method string
+		header http.Header
+		status int
+		body   string
+	}{
+		{"GET", http.Header{"Range": {"bytes=0-3"}}, http.StatusPartialContent, "film"},
+		{"GET", http.Header{"Range": {"bytes=900-"}}, http.StatusRequestedRangeNotSatisfiable, "invalid range: failed to overlap\n"},
+		{"HEAD", nil, http.StatusOK, ""},
+		{"GET", kept, http.StatusNotModified, ""},
+	} {
+		if w := shareFileGet(t, sv, c.method, at, c.header); w.Code != c.status || w.Body.String() != c.body {
+			t.Errorf("%s %v: %d %q, want %d %q", c.method, c.header, w.Code, w.Body, c.status, c.body)
+		}
+	}
+	wikitest.EndShare(t, wk, id)
+	if w := shareFileGet(t, sv, "GET", at, kept); w.Code != http.StatusNotFound {
+		t.Errorf("not changed, of an ended link: %d", w.Code)
+	}
+}
+
+// Every file a link doesn't show answers as a link that shows nothing, byte
+// for byte and header for header, whatever the reason.
+func TestEveryFileNotSharedAnswersAlike(t *testing.T) {
+	t.Parallel()
+	wk, sv := shareFilesWiki(t)
+	token, _ := wikitest.ShareLink(t, wk, "dev/clients/acme/index", false)
+	folder, _ := wikitest.ShareLink(t, wk, "dev/clients/acme", true)
+	ended, id := wikitest.ShareLink(t, wk, "dev/clients/acme/index", false)
+	wikitest.EndShare(t, wk, id)
+	wikitest.ByHand(t, wk, "dev/_assets/report.pdf", nil)
+	text := "![x](/uploads/dev/pic.png)\n"
+	wikitest.ByHand(t, wk, "dev/moving.md", &text)
+	moving, _ := wikitest.ShareLink(t, wk, "dev/moving", false)
+	if w := shareFileGet(t, sv, "GET", "/share/"+moving+"/file/pic.png", nil); w.Code != http.StatusOK {
+		t.Fatalf("a file of a link about to move: %d", w.Code)
+	}
+	wikitest.LiftShare(t, wk, "dev/moving")
+	signedIn := partHeader("image")
+	signedIn.Set("Cookie", gateSession(t, wk, "alice").String())
+	if w := shareFileGet(t, sv, "GET", "/share/"+folder+"/file/beside.png?on=next", nil); w.Code != http.StatusOK || w.Body.String() != "beside.png" {
+		t.Fatalf("another page's file: %d %s", w.Code, w.Body)
+	}
+	dead := shareWebGet(t, sv, "x")
+	for _, path := range []string{
+		token + "/file/beside.png", token + "/file/never.png", token + "/file/report.pdf", token + "/file/pic.png?on=index", token + "/file/clients%2fpic.png",
+		folder + "/file/beside.png", folder + "/file/beside.png?on=index", folder + "/file/pic.png?on=next", folder + "/file/pic.png?on=never", folder + "/file/pic.png?on=../plan",
+		ended + "/file/pic.png", moving + "/file/pic.png", "x/file/pic.png", strings.Repeat("a", shareTokenMax+1) + "/file/pic.png",
+	} {
+		for _, header := range []http.Header{nil, partHeader("image"), partHeader("iframe"), signedIn} {
+			w := shareFileGet(t, sv, "GET", "/share/"+path, header)
+			if w.Code != http.StatusNotFound || w.Body.String() != dead.Body.String() || len(w.Header()) != len(dead.Header()) {
+				t.Errorf("%s: %d %v %s", path, w.Code, w.Header(), w.Body)
+			}
+			for name := range dead.Header() {
+				if got, want := w.Header().Get(name), dead.Header().Get(name); got != want {
+					t.Errorf("%s: %s is %q, want %q", path, name, got, want)
+				}
+			}
+		}
+	}
+}
+
+// shareFileReader: a reader so slow that all of a link's turns are taken by
+// others before the first byte reaches it.
+type shareFileReader struct {
+	*httptest.ResponseRecorder
+	begins func()
+}
+
+func (w shareFileReader) Write(b []byte) (int, error) {
+	w.begins()
+	return w.ResponseRecorder.Write(b)
+}
+
+func TestASharedFileOnItsWayHoldsNoTurn(t *testing.T) {
+	t.Parallel()
+	wk, sv := shareFilesWiki(t)
+	token, _ := wikitest.ShareLink(t, wk, "dev/clients/acme/index", false)
+	began := false
+	w := shareFileReader{httptest.NewRecorder(), func() {
+		began = true
+		for range shareSlotsAll / 2 {
+			free, ok := sv.shareSlots.Take(token)
+			if !ok {
+				t.Fatal("the file being sent holds a turn")
+			}
+			defer free()
+		}
+	}}
+	r := httptest.NewRequest("GET", "/share/"+token+"/file/film.mp4", nil)
+	r.Host = "localhost:5080"
+	sv.NewHandler().ServeHTTP(w, r)
+	if !began || w.Code != http.StatusOK || w.Body.String() != "film.mp4" {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}

@@ -8,20 +8,24 @@ import re
 
 import pytest
 
-from tests import settings
+from tests import layout, settings
 from tests.conftest import HOST, share_link, sign_in, write_page
 from tests.test_public import NO_LOGIN, request_for, routes, to_login
 
 SECRET = "quokkaflute"   # in the shared page alone
 
 # The routes a link's token opens. A new one is put here with its tests.
-SHARE = {"GET /share/{token}"}
+SHARE = {"GET /share/{token}", "GET /share/{token}/file/{name}"}
 
 
 @pytest.fixture()
 def wiki(git_wiki_dir, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("alice-pw", "alice-token")})
-    write_page(git_wiki_dir, "main/garden", f"# Garden {SECRET}\n\nBeds.\n")
+    write_page(git_wiki_dir, "main/garden", f"# Garden {SECRET}\n\n![beds](/uploads/main/beds.txt)\n")
+    for name in ("beds.txt", "beside.txt"):
+        path = git_wiki_dir / layout.uploads(layout.MAIN, name)
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(SECRET)
     return git_wiki_dir
 
 
@@ -36,6 +40,11 @@ def test_a_token_opens_its_own_address_alone(client, wiki, token):
     shown = client.get(f"/share/{token}", headers=HOST)
     assert shown.status_code == 200 and SECRET in shown.get_data(as_text=True)
     assert "Set-Cookie" not in shown.headers
+    # The file the page shows, too, and none that lies beside it.
+    for name, status in (("beds.txt", 200), ("beside.txt", 404)):
+        resp = client.get(f"/share/{token}/file/{name}", headers=HOST)
+        assert resp.status_code == status and (SECRET in resp.get_data(as_text=True)) == (status == 200), name
+        assert "Set-Cookie" not in resp.headers and resp.headers["Cache-Control"] == "no-store"
     for name in ("session", "share", "token"):
         client.set_cookie(name, token)
     for n, route in enumerate(sorted(routes() - SHARE)):
@@ -49,7 +58,7 @@ def test_a_token_opens_its_own_address_alone(client, wiki, token):
             assert SECRET not in resp.get_data(as_text=True), f"{method} {asked} shows the shared page"
             assert route in NO_LOGIN or to_login(resp) or resp.status_code in (400, 401, 403), f"{method} {asked}: {resp.status_code}"
     # Nor does its address with a write's method, or anything below it.
-    for method, path in (("POST", f"/share/{token}"), ("DELETE", f"/share/{token}"), ("GET", f"/share/{token}/page/garden"), ("GET", f"/share/{token}/file/x.png")):
+    for method, path in (("POST", f"/share/{token}"), ("DELETE", f"/share/{token}"), ("GET", f"/share/{token}/page/garden"), ("GET", f"/share/{token}/file"), ("POST", f"/share/{token}/file/beds.txt"), ("GET", f"/share/{token}/file/a/beds.txt")):
         resp = client.open(path, method=method, headers=HOST)
         assert to_login(resp) or resp.status_code == 404, f"{method} {path}: {resp.status_code}"
         assert SECRET not in resp.get_data(as_text=True)

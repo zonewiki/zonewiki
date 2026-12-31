@@ -22,8 +22,11 @@ var shareDoorAsks = regexp.MustCompile(`^sv\.wk\.(Pages\.OpenShare|Store\.Settin
 
 // shareDoorOwn: the server's methods that file declares, and no other does.
 // shareDoorServer: all of the server that it asks: those, the wiki (then
-// shareDoorAsks) and its slots.
-const shareDoorOwn = `byShare|shareRoutes|shareExempt|shareAnswer|sharePage|shareSays|shareDrawn`
+// shareDoorAsks) and its slots. byShare holds every route to one way, and
+// shareMade asks OpenShare in it; sharePage and shareFile make what it sends,
+// a page and an open file of OpenShare's; shareSays and shareDrawn are the
+// frame; shareRoutes and shareExempt ask the switch.
+const shareDoorOwn = `byShare|shareRoutes|shareExempt|shareMade|sharePage|shareFile|shareSays|shareDrawn`
 
 var (
 	shareDoorOwnRE  = regexp.MustCompile(`^(` + shareDoorOwn + `)$`)
@@ -160,6 +163,8 @@ func TestAShareLinksDoorElsewhereIsFound(t *testing.T) {
 		{shareDoor, `mux.HandleFunc("GET /pages", sv.byShare(sv.x))`, "no others"},
 		{shareDoor, `sv.wk.Pages.OpenShare(ctx, token, rest, host)`, ""},
 		{shareDoor, `s := sv.wk.Store.Settings() // sv.wk.Pages.X`, ""},
+		{shareDoor, `mux.HandleFunc("GET /share/{token}/file/{name}", sv.serveUpload)`, "byShare"},
+		{shareDoor, `sv.wk.Shared.OpenUpload(p, name)`, "asks the wiki"},
 		{shareDoor, `sv.wk.Pages.PageText(slug)`, "asks the wiki"},
 		{shareDoor, `sv.wk.Access.Sees(p, a)`, "asks the wiki"},
 		{shareDoor, `wk := sv.wk`, "asks the wiki"},

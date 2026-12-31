@@ -123,7 +123,8 @@ var partRoutes = map[string]bool{
 	"GET /_assets/{path...}": true, "GET /spaces/{space}/_assets/{file}": true, "GET /spaces/{space}/{sub}/_assets/{file}": true,
 	"GET /_tasks/files/{task}/_assets/{file}": true,
 	"GET /uploads/main/{file}":                true, "GET /uploads/{path...}": true,
-	"GET /help/screenshots/{file}": true,
+	"GET /help/screenshots/{file}":   true,
+	"GET /share/{token}/file/{name}": true, // to who has the link, a file its page shows
 }
 
 const partRefused = "Not something a page can load as a part of it"

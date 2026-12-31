@@ -30,6 +30,7 @@ var partGivers = map[string]string{
 	"GET /uploads/main/{file}":                 "/uploads/main/pic.png",
 	"GET /uploads/{path...}":                   "/uploads/dev/pic.png",
 	"GET /help/screenshots/{file}":             "/help/screenshots/page.png",
+	"GET /share/{token}/file/{name}":           "/share/x/file/pic.png",
 }
 
 // partWiki: a wiki with the space dev of alice and bob, and what asks it
@@ -39,6 +40,7 @@ func partWiki(t *testing.T) (*wiki.Wiki, func(user, method, path string, header 
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob:dev")
 	storetest.GitOn(t, wk.Store, "dev", "~/alice/home")
+	wk.Store.Cfg.ShareLinks = true // its routes are there
 	h := web(wk).NewHandler()
 	return wk, func(user, method, path string, header http.Header, form url.Values) (int, string) {
 		t.Helper()

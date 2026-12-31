@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"io/fs"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -169,13 +170,21 @@ func TestEveryShareThatShowsNothingAnswersAlike(t *testing.T) {
 	}
 }
 
+// shareWebClosed: an open file that knows whether it was closed.
+type shareWebClosed struct {
+	fs.File
+	closed bool
+}
+
+func (f *shareWebClosed) Close() error { f.closed = true; return nil }
+
 // A link that ends while its page is made shows nothing of it, and an answer
 // that can't be made says so without the reason.
 func TestAShareEndedDuringItsRenderShowsNothing(t *testing.T) {
 	plaintest.Alone(t)
 	wk, sv := shareWebWiki(t)
 	token, id := wikitest.ShareLink(t, wk, "dev/clients/plan", false)
-	ask := func(draw func(o *pages.OpenedShare, base string) ([]byte, error)) *httptest.ResponseRecorder {
+	ask := func(draw shareDraw) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", "/share/"+token, nil)
 		r.SetPathValue("token", token)
 		w := httptest.NewRecorder()
@@ -183,22 +192,34 @@ func TestAShareEndedDuringItsRenderShowsNothing(t *testing.T) {
 		return w
 	}
 	logged := plaintest.StderrOf(t, func() {
-		if w := ask(func(*pages.OpenedShare, string) ([]byte, error) { return []byte("Wombat"), os.ErrPermission }); w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "Wombat") {
+		if w := ask(func(*pages.OpenedShare, shareAsked) (shareAnswer, error) {
+			return shareAnswer{body: []byte("Wombat")}, os.ErrPermission
+		}); w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "Wombat") {
 			t.Errorf("not made: %d %s", w.Code, w.Body)
 		}
 	})
 	if !strings.Contains(logged, "share link "+id+" ") || strings.Contains(logged, token) {
 		t.Errorf("logged: %q", logged)
 	}
-	w := ask(func(o *pages.OpenedShare, base string) ([]byte, error) {
-		if base != "/share/"+token {
-			t.Errorf("its links are below %q", base)
+	w := ask(func(o *pages.OpenedShare, asked shareAsked) (shareAnswer, error) {
+		if asked.Base != "/share/"+token || asked.File != "" {
+			t.Errorf("asked %+v", asked)
 		}
 		wikitest.EndShare(t, wk, id)
-		return []byte("Wombat"), nil
+		return shareAnswer{body: []byte("Wombat")}, nil
 	})
-	if dead := shareWebGet(t, sv, "x"); w.Code != http.StatusNotFound || w.Body.String() != dead.Body.String() {
+	dead := shareWebGet(t, sv, "x")
+	if w.Code != http.StatusNotFound || w.Body.String() != dead.Body.String() {
 		t.Errorf("ended meanwhile: %d %s", w.Code, w.Body)
+	}
+	token, id = wikitest.ShareLink(t, wk, "dev/clients/plan", false)
+	f := &shareWebClosed{}
+	w = ask(func(*pages.OpenedShare, shareAsked) (shareAnswer, error) {
+		wikitest.EndShare(t, wk, id)
+		return shareAnswer{file: f}, nil
+	})
+	if w.Code != http.StatusNotFound || w.Body.String() != dead.Body.String() || !f.closed {
+		t.Errorf("ended while a file was opened: %d %s, closed: %v", w.Code, w.Body, f.closed)
 	}
 }
 
