@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,11 +86,13 @@ func TestAHomeThatCantBeLookedAtIsAnError(t *testing.T) {
 }
 
 // Append to page refuses a page that can't be looked at, saying so, and
-// not as a page that isn't there.
+// not as a page that isn't there, also where it can be by the time the
+// dialog is back.
 func TestAppendAsksOfAPageThatCantBeLookedAt(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "a folder in a page file's place")
-	wk := wikitest.New(t, map[string]string{"main/a": "# A\n"})
+	const note = "~/alice/home/2026-01-02_10-00-00_idea"
+	wk := wikitest.New(t, map[string]string{"~/alice/home/a": "# A\n", note: "# Idea\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "main", "b.md"), 0o777); err != nil {
 		t.Fatal(err)
@@ -100,6 +103,15 @@ func TestAppendAsksOfAPageThatCantBeLookedAt(t *testing.T) {
 	}
 	if got := sv.appendAsk(access.AsUser("alice"), "main/notes/2026-01-01-x", "main/c", "", "").Refused; got != "There is no page of that name" {
 		t.Errorf("c: %q", got)
+	}
+	w := postForm(underPagesLock(sv, sv.appendPage), "alice", "/append/"+note, note, url.Values{"page": {"main/b"}, "heading": {"Idea"}})
+	back, err := url.Parse(w.Header().Get("Location"))
+	if err != nil || w.Code != http.StatusFound {
+		t.Fatalf("the append: %d %q %s", w.Code, w.Header().Get("Location"), w.Body)
+	}
+	// Another page for main/b mended: one that can be read.
+	if got := sv.appendAsk(access.AsUser("alice"), note, "~/alice/home/a", "Idea", back.Query().Get("refused")).Refused; got != "That page couldn't be read just now" {
+		t.Errorf("back once it can be read (%s): %q", back, got)
 	}
 }
 

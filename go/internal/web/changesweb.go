@@ -141,10 +141,10 @@ func (sv *Server) undoBack(rq *shared.Req, q url.Values, entries []wiki.LogEntry
 	v.UndoError = sv.undoRefused(rq, q["undo_refused"], q.Get("refused"))
 }
 
-// undoRefused: why the changes shas name were not undone, asked again; ""
-// for none named, and where that can't be told. Where they could be undone
-// now, the refusal only the landing knew, by its code (landingRefusedSaid),
-// if one came back.
+// undoRefused: why the changes shas name were not undone, asked again
+// (comebackOf: code, the refusal only the landing knew, where they could be
+// undone now or the check fails); "" for none named, for one that isn't the
+// reader's to undo, and where nothing refuses them now.
 func (sv *Server) undoRefused(rq *shared.Req, shas []string, code string) string {
 	if len(shas) == 0 {
 		return ""
@@ -153,10 +153,10 @@ func (sv *Server) undoRefused(rq *shared.Req, shas []string, code string) string
 	if err == nil {
 		err = sv.wk.Content.CheckUndo(rq.User, versions)
 	}
-	if rf, refused := refusal.RefusalOf(err); refused && rf.Kind != refusal.RefusedNotFound && rf.Kind != refusal.RefusedReadOnly {
-		return "Not undone. " + rf.Text()
+	if rf, refused := refusal.RefusalOf(err); refused && (rf.Kind == refusal.RefusedNotFound || rf.Kind == refusal.RefusedReadOnly) {
+		return ""
 	}
-	if said := landingRefusedSaid(code); err == nil && said != "" {
+	if said := comebackOf(err, strings.Join(shas, " "), code).Refused; said != "" {
 		return "Not undone. " + said
 	}
 	return ""

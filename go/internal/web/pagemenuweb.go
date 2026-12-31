@@ -260,11 +260,15 @@ func renameFailed(w http.ResponseWriter, r *http.Request, err error, back, name 
 // alone knows (the names can't tell them again: renameAsk, folderMoveAsk,
 // listAsk), by the code the door sends back to the dialog (refused=): a
 // fixed list, said in fixed words, so a link puts no words of its own in a
-// dialog. "erasing", "unread" and "away" are the store's own, said as it says them
+// dialog. "pageunread" is of the look before an append (appendTarget), which
+// may find the page again by the time the dialog is back. "erasing", "unread" and "away" are the store's own, said as it says them
 // (landingRefusedSaid), which names no space.
 var landingRefusals = map[string]error{"changed": pages.ErrMoveChangedMeanwhile,
 	"erasing": storage.ErrSpaceErasing, "unread": storage.ErrSequenceUnread, "away": storage.ErrStoreAway,
-	"listschanged": tasks.ErrListsChanged}
+	"listschanged": tasks.ErrListsChanged, "pageunread": errAppendUnread}
+
+// errAppendUnread: the page to append to couldn't be looked at (appendTarget).
+var errAppendUnread = errors.New("That page couldn't be read just now")
 
 // landingRefusedCode: err's code in landingRefusals; "" for any other.
 func landingRefusedCode(err error) string {
@@ -428,8 +432,8 @@ func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	// no words of a request are shown in the dialog.
 	back := mdtext.PathURL("page", slug) + "?append_page=" + url.QueryEscape(raw) + "&append_heading=" + url.QueryEscape(heading)
 	target, refused := sv.appendTarget(userOf(r), raw)
-	if refused != "" {
-		http.Redirect(w, r, back, http.StatusFound)
+	if refused != nil {
+		http.Redirect(w, r, back+landingRefusedArg(refused), http.StatusFound)
 		return
 	}
 	// confirmed: the yes to the question the dialog put of that page, its
@@ -458,32 +462,32 @@ func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 // no sentence of its own: it stays in its field.
 func (sv *Server) appendAsk(user access.Asker, slug, raw, heading, code string) comeback {
 	target, refused := sv.appendTarget(user, raw)
-	if refused != "" {
-		return comeback{Refused: refused}
+	if refused != nil {
+		return comeback{Refused: refused.Error()}
 	}
 	return comebackOf(sv.wk.Pages.CheckAppend(user, slug, target, heading, ""), target, code)
 }
 
 // appendTarget: the page typed (raw) in Append to page's dialog, "" for
-// none typed, and why user can't append to it, "" where they can.
-func (sv *Server) appendTarget(user access.Asker, raw string) (target, refused string) {
+// none typed, and why user can't append to it, nil where they can.
+func (sv *Server) appendTarget(user access.Asker, raw string) (target string, refused error) {
 	target = sv.wk.Pages.PageFromInput(user, raw)
 	if target != "" && sv.wk.Access.ReadOnly(user, target) {
-		return target, sv.wk.Access.ReadOnlyWhy(user, target).String()
+		return target, errors.New(sv.wk.Access.ReadOnlyWhy(user, target).String())
 	}
 	if raw == "" {
-		return target, ""
+		return target, nil
 	}
 	if target == "" || !sv.wk.Access.CanWrite(user, target) {
-		return target, "There is no page of that name"
+		return target, errors.New("There is no page of that name")
 	}
 	if there, err := sv.wk.Pages.PageThere(nil, target); err != nil {
 		oplog.Logf("whether %s is there to append to couldn't be told: %v", target, err)
-		return target, "That page couldn't be read just now"
+		return target, errAppendUnread
 	} else if !there {
-		return target, "There is no page of that name"
+		return target, errors.New("There is no page of that name")
 	}
-	return target, ""
+	return target, nil
 }
 
 func (sv *Server) deletePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {

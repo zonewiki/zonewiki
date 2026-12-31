@@ -125,6 +125,8 @@ func TestAnUndoOverAChangedTaskFileIsRefused(t *testing.T) {
 
 // A browser's undo of a task's change while its lists can't be read answers
 // 503, as any write to them does, never that its list is gone nor a bare 500.
+// Changes, back from an undo refused before that, says the refusal only its
+// landing knew, and without one that nothing was changed, never nothing.
 func TestAnUndoWhileTheListsCantBeReadIsUnavailable(t *testing.T) {
 	t.Parallel()
 	wk := tagUndoChangedWiki(t)
@@ -138,6 +140,11 @@ func TestAnUndoWhileTheListsCantBeReadIsUnavailable(t *testing.T) {
 	w := postForm(underPagesLock(web(wk), web(wk).undoChangesRoute), "alice", "/changes/undo", "main/p", url.Values{"sha": {sha}})
 	if w.Code != http.StatusServiceUnavailable || strings.TrimSpace(w.Body.String()) != taskfiles.ErrCorrupt.Error() {
 		t.Errorf("the undo: %d %q %s", w.Code, w.Header().Get("Location"), w.Body)
+	}
+	for code, want := range map[string]string{"changed": landingRefusedSaid("changed"), "": wiki.MsgNothingChanged.With().String()} {
+		if got := web(wk).undoRefused(&shared.Req{User: access.AsUser("alice")}, []string{sha}, code); got != "Not undone. "+want {
+			t.Errorf("back with %q: %q, want %q", code, got, want)
+		}
 	}
 }
 
