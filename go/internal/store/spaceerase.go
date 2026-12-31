@@ -262,8 +262,8 @@ func (st *Store) gitLent(key storage.StoreKey) error {
 }
 
 // gitPrecious: nil where the repository in key's folder, if it has one, may
-// lose its objects (gitrepo's LeftAlone, whose other reason, a .git that is a
-// file or a link, gitInside has refused); refused where its owner set
+// lose its objects (gitrepo's LeftAlone, whose other reason, objects kept
+// elsewhere, gitInside has refused); refused where its owner set
 // extensions.preciousObjects, as one outside the wiki may borrow them, which
 // gitLent can't know, or where that can't be told. Asked again of an open
 // deletion (eraseFolder), so it doesn't say that nothing is written.

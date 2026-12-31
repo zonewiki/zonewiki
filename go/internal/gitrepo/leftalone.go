@@ -64,9 +64,9 @@ func (r Repo) gcHolds(name string) error {
 var ErrLeftAlone = errors.New("the repository is left to its owner")
 
 // LeftAlone: ErrLeftAlone, with why, where Zonewiki packs, joins, prunes and
-// removes nothing in the repository: a .git that is a file (a linked
-// worktree's, a submodule's) or a link names one that belongs to a person,
-// whose own git gc sees to it, as adopt takes none either; and where
+// removes nothing in the repository: one whose objects are kept elsewhere
+// (ownObjects) belongs to a person, whose own git gc sees to it, as adopt
+// takes none either; and where
 // extensions.preciousObjects is set its owner forbids git to remove objects,
 // as others may borrow them, which git's own prune and repack -d heed, but
 // not the repack without -d and the removals (Drop) of Zonewiki's. git goes by
@@ -74,12 +74,8 @@ var ErrLeftAlone = errors.New("the repository is left to its owner")
 // included file or config.worktree says after it. Zonewiki's commits go there
 // all the same. Another error where it can't be told; nil for any other.
 func (r Repo) LeftAlone() error {
-	git, err := os.Lstat(filepath.Join(r.Dir, ".git"))
-	if err != nil {
-		return fmt.Errorf("whether the repository is left to its owner can't be told: %w", err)
-	}
-	if !git.IsDir() {
-		return fmt.Errorf("%w: its .git is a file or a link that names it", ErrLeftAlone)
+	if err := r.ownObjects(); err != nil {
+		return err
 	}
 	// With a false of the call's own an answer always comes with code 0: no
 	// other is "not set". With a warning it is none: git passes over
@@ -90,6 +86,48 @@ func (r Repo) LeftAlone() error {
 		return fmt.Errorf("%w: it has extensions.preciousObjects, so no object may be removed", ErrLeftAlone)
 	case res.Code != 0 || len(precious) == 0:
 		return fmt.Errorf("whether objects may be removed (extensions.preciousObjects) can't be told: %s", strings.TrimSpace(res.Stderr))
+	}
+	return nil
+}
+
+// ownObjects: nil where the repository's objects lie in its own .git;
+// ErrLeftAlone, with why, where they are or may be another repository's too,
+// whose commits reach what none here does, so that a prune here would take
+// them: .git is a file (a linked worktree's, a submodule's) or a link, it
+// has a commondir (a linked worktree's git folder), or objects, or a folder in
+// it (pack, a loose one), is a link (git-new-workdir's). Alternates are no
+// such thing: git removes nothing there. Another error where it can't be told.
+func (r Repo) ownObjects() error {
+	const cantTell = "whether the repository's objects are its own can't be told: %w"
+	folder := func(dir string) error {
+		if st, err := os.Lstat(dir); err != nil {
+			return fmt.Errorf(cantTell, err)
+		} else if !st.IsDir() {
+			return fmt.Errorf("%w: %s is no folder of its own, but a file or a link", ErrLeftAlone, dir)
+		}
+		return nil
+	}
+	git := filepath.Join(r.Dir, ".git")
+	if err := folder(git); err != nil {
+		return err
+	}
+	if _, err := os.Lstat(filepath.Join(git, "commondir")); err == nil { // before objects, which it has none of
+		return fmt.Errorf("%w: %s has a commondir, which names another git folder", ErrLeftAlone, git)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf(cantTell, err)
+	}
+	objects := filepath.Join(git, "objects")
+	if err := folder(objects); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(objects)
+	if err != nil {
+		return fmt.Errorf(cantTell, err)
+	}
+	for _, e := range entries {
+		if e.Type()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("%w: %s is no folder of its own, but a link", ErrLeftAlone, filepath.Join(objects, e.Name()))
+		}
 	}
 	return nil
 }

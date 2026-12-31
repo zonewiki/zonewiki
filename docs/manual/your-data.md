@@ -48,7 +48,7 @@ The full list: [What is in .zone/](../spec/deployment.md#what-is-in-zone).
 Every change you make in Zonewiki becomes a git commit in its space's folder, in your name.
 Text you type and checkboxes you tick are saved at once and [committed a little later](history.md#uncommitted-changes).
 The commits hold every page's versions and the deleted pages: see [History and undo](history.md).
-Zonewiki packs the history to save space, but not in a repository of your own, whose `.git` is a file or a link or which has `extensions.preciousObjects` set: it grows with each save until you [pack it yourself](../spec/deployment.md#when-zonewiki-packs).
+Zonewiki packs the history to save space, but not in a repository of your own, whose `.git`, or the `objects` folder in it, is a link or a file or which has `extensions.preciousObjects` set: it grows with each save until you [pack it yourself](../spec/deployment.md#when-zonewiki-packs).
 
 Zonewiki keeps no versions of a page or file that git ignores (a `.gitignore` file in the space's folder names it).
 [What you overwrite or delete there is gone](history.md#every-change-is-a-commit).

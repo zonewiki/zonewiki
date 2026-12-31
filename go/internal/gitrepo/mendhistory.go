@@ -281,14 +281,15 @@ func (m *historyMend) check(heads ...string) Result {
 }
 
 // plainLayout: the branch HEAD names; an error unless the repository keeps
-// all it has in its own .git, on a branch, in files Go reads: no other is
-// mended after a power cut, so git syncs all of it there itself (env).
+// all it has in its own .git (ownObjects, and nothing borrowed), on a branch,
+// in files Go reads: no other is mended after a power cut, so git syncs all of it there itself (env).
 func (r Repo) plainLayout() (ref string, err error) {
 	path := func(name string) string { return filepath.Join(r.Dir, ".git", name) }
-	for _, dir := range []string{".", "objects", "objects/pack"} {
-		if st, err := os.Lstat(path(dir)); err != nil || !st.IsDir() {
-			return "", fmt.Errorf("%s is no folder of its own (%v)", path(dir), err)
-		}
+	if err := r.ownObjects(); err != nil {
+		return "", err
+	}
+	if st, err := os.Lstat(path("objects/pack")); err != nil || !st.IsDir() {
+		return "", fmt.Errorf("%s is no folder (%v)", path("objects/pack"), err)
 	}
 	ref, _ = HeadID(path(""))
 	if !strings.HasPrefix(ref, "refs/heads/") || !filepath.IsLocal(ref) {

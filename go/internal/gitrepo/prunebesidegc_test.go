@@ -130,7 +130,8 @@ func TestAPruneKeepsAnOldPackThatIsNeededAgain(t *testing.T) {
 
 // A repository left to its owner has nothing packed away, joined, pruned or
 // removed, a stopped git's old files neither, and commits still go there: one
-// whose .git is a file or a link, and one whose owner forbids git to remove
+// whose .git is a file or a link, one whose .git is a folder but whose objects
+// are another's, and one whose owner forbids git to remove
 // objects (others may borrow them), of which git repack without -d and
 // Zonewiki's own removals know nothing, also where a file git doesn't ask for it
 // says otherwise. Nor one where that can't be told.
@@ -142,8 +143,15 @@ func TestARepositoryLeftAlone(t *testing.T) {
 		git      func(t *testing.T, r Repo) string
 		want     string
 	}{
-		".git a file":                 {nil, "", pruneGitFile, ErrLeftAlone.Error()},
-		".git a link":                 {nil, "", pruneGitLink, ErrLeftAlone.Error()},
+		".git a file": {nil, "", pruneGitFile, ErrLeftAlone.Error()},
+		".git a link": {nil, "", pruneGitLink, ErrLeftAlone.Error()},
+		"commondir": {nil, "", pruneShared(func(git, of string) error {
+			return errors.Join(os.RemoveAll(filepath.Join(git, "objects")), os.RemoveAll(filepath.Join(git, "refs")),
+				os.WriteFile(filepath.Join(git, "commondir"), []byte(of+"\n"), 0o600))
+		}), ErrLeftAlone.Error()},
+		"objects a link":              {nil, "", pruneShared(pruneLinked("objects")), ErrLeftAlone.Error()},
+		"the packs' folder a link":    {nil, "", pruneShared(pruneLinked("objects/pack")), ErrLeftAlone.Error()},
+		"a loose folder a link":       {nil, "", pruneShared(pruneLinked("objects/??")), ErrLeftAlone.Error()},
 		"precious objects":            {[]string{"true"}, "", nil, ErrLeftAlone.Error()},
 		"precious, no value":          {[]string{""}, "", nil, ErrLeftAlone.Error()},
 		"precious, set again":         {[]string{"false", "yes"}, "", nil, ErrLeftAlone.Error()},
@@ -274,6 +282,37 @@ func pruneGitLink(t *testing.T, r Repo) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+// pruneShared: a new repository, its git folder bent by share to have the
+// objects of r's git folder, of.
+func pruneShared(share func(git, of string) error) func(t *testing.T, r Repo) string {
+	return func(t *testing.T, r Repo) string {
+		t.Helper()
+		space := repo(t)
+		if err := share(filepath.Join(space.Dir, ".git"), filepath.Join(r.Dir, ".git")); err != nil {
+			t.Fatal(err)
+		}
+		return space.Dir
+	}
+}
+
+// pruneLinked: pruneShared's share by a link in place of each folder of of
+// that pattern names.
+func pruneLinked(pattern string) func(git, of string) error {
+	return func(git, of string) error {
+		dirs, err := filepath.Glob(filepath.Join(of, pattern))
+		if len(dirs) == 0 {
+			return errors.Join(err, fmt.Errorf("no %s in %s", pattern, of))
+		}
+		for _, dir := range dirs {
+			at := filepath.Join(git, strings.TrimPrefix(dir, of))
+			if err := errors.Join(os.RemoveAll(at), os.Symlink(dir, at)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 }
 
 // pruneGitFile: a folder whose .git is a file that names r's repository.

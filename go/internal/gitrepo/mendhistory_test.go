@@ -502,6 +502,13 @@ func TestMendHistoryLeavesWhatItCantTell(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, "no folder"},
+		{"a loose folder a link", loose, func(h *mendHist) {
+			at, away := filepath.Dir(h.object("HEAD")), filepath.Join(t.TempDir(), "away")
+			lose(h)
+			if err := errors.Join(os.Rename(at, away), os.Symlink(away, at)); err != nil {
+				t.Fatal(err)
+			}
+		}, "but a link"},
 		{"no saved note, no log", loose, func(h *mendHist) { lose(h); h.remove(h.log()); h.landings = nil }, "isn't Zonewiki's"},
 		{"no saved note, no log, the branch torn", loose, func(h *mendHist) { h.remove(h.log()); h.tear(h.now); h.landings = nil }, "(the branch's file is torn, and no line of a saved note can be read)"},
 		{"a note in a circle", loose, func(h *mendHist) {
