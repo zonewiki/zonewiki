@@ -70,7 +70,7 @@ func TestHistoryNamesNothingUncommittedInAHiddenFolder(t *testing.T) {
 	askers["bob"] = access.AsUser("bob")
 	for who, user := range askers {
 		got, err := tl.recentChanges(wiki.ChangesOf{}, 20, user)
-		if err != nil || !strings.Contains(got, "main/seen") || !strings.Contains(got, "A folder or file couldn't be opened") {
+		if err != nil || !strings.Contains(got, "main/seen") || !strings.Contains(got, "There may be more: a folder or file couldn't be opened") {
 			t.Errorf("%s: %s, %v; want main/seen, and a folder not opened", who, got, err)
 		}
 		for _, hidden := range []string{".x", "secret", ".y", "hidden", "hush"} {

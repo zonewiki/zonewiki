@@ -288,7 +288,10 @@ func commitRels(o *Options, rules storage.NameRules, root string, l storage.Land
 		o.syncNext()
 	}
 	for len(staged) > 0 {
-		d, err := commitStaged(o, l, staged, still)
+		d, err := commitChanged(o, l, slices.Sorted(maps.Keys(staged)))
+		if err == nil {
+			err = madeWith(o.Git, d.Version, staged, still)
+		}
 		if _, refused := err.(refusedError); !refused {
 			return d, err
 		}
@@ -302,19 +305,18 @@ func commitRels(o *Options, rules storage.NameRules, root string, l storage.Land
 	return storage.Landed{}, nil
 }
 
-// commitStaged: the files of staged committed (commitChanged), and looked at
-// after it, as commitRels says.
-func commitStaged(o *Options, l storage.Landing, staged map[string]string, still func() error) (storage.Landed, error) {
-	d, err := commitChanged(o, l, slices.Sorted(maps.Keys(staged)))
-	if err == nil {
-		if back := still(); back != nil && !holds(o.Git, d.Version, staged) {
-			if !errors.Is(back, storage.ErrPutBack) { // one that can't be looked at: the commit says it was changed
-				back = fmt.Errorf("%w: %v", storage.ErrPutBack, back)
-			}
-			return d, fmt.Errorf("%w; the commit %q was %w", back, d.Version, errMadeWithout)
-		}
+// madeWith: nil where the commit version, just made, has the files of staged
+// (holds), asked only where they no longer lie as l left them (still); else a
+// storage.ErrPutBack with errMadeWithout.
+func madeWith(git Git, version storage.Version, staged map[string]string, still func() error) error {
+	back := still()
+	if back == nil || holds(git, version, staged) {
+		return nil
 	}
-	return d, err
+	if !errors.Is(back, storage.ErrPutBack) { // one that can't be looked at: the commit says it was changed
+		back = fmt.Errorf("%w: %v", storage.ErrPutBack, back)
+	}
+	return fmt.Errorf("%w; the commit %q was %w", back, version, errMadeWithout)
 }
 
 // errMadeWithout: beside storage.ErrPutBack where git made the commit all the same.

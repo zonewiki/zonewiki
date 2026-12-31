@@ -30,7 +30,6 @@ import (
 	"zonewiki/internal/search"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
@@ -650,13 +649,12 @@ func (tl *Tools) pageLog(raw string, user asker.Asker) (slug, path string, entri
 
 // pendingSaid: recentChanges' line of the files under (a folder, "": all)
 // with changes not committed yet, those user sees; none where there are
-// none; where git can't say which they are, or not of a folder or file it
-// can't open, that it can't.
+// none; where git can't say which they are, that it can't, or, beside those
+// it could, that there may be more (a folder or file it can't open).
 func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
 	files, err := tl.wk.Shared.UncommittedSeen(user)
-	if err != nil && !storage.OnlySkipped(err) {
+	if err != nil {
 		oplog.Logf("which files aren't committed: %v", err) // git's words may name any file
-		return []string{"Couldn't tell which files aren't committed yet (see Zonewiki's log)."}
 	}
 	var pending []string
 	for _, f := range files {
@@ -673,13 +671,15 @@ func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
 			pending = append(pending, label)
 		}
 	}
-	var said []string
-	if len(pending) > 0 {
-		said = append(said, "Not committed yet (edited in the browser or on disk): "+strings.Join(pending, ", "))
+	switch {
+	case len(pending) == 0 && err == nil:
+		return nil
+	case len(pending) == 0:
+		return []string{"Couldn't tell which files aren't committed yet (see Zonewiki's log)."}
 	}
+	said := []string{"Not committed yet (edited in the browser or on disk): " + strings.Join(pending, ", ")}
 	if err != nil {
-		oplog.Logf("which files aren't committed: %v", err)
-		said = append(said, "A folder or file couldn't be opened: what isn't committed there isn't known (see Zonewiki's log).")
+		said = append(said, "There may be more: a folder or file couldn't be opened (see Zonewiki's log).")
 	}
 	return said
 }
