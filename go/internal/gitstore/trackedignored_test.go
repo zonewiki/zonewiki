@@ -266,18 +266,19 @@ func TestGitstoreAFileInAnIgnoredSubmoduleIsAnError(t *testing.T) {
 // A save git add passes over and says nothing of is an error, written and not
 // committed: of a file marked assume-unchanged, and of one in a repository of
 // its own that git doesn't track. A marked file saved as it is committed is
-// none, and neither is an unmarked one.
+// none, and neither is an unmarked one. Nothing beside it is committed either.
 func TestGitstoreASaveGitPassesOverIsAnError(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
-		rel, text, mark, want string // want: in the error, "" for none
+		rel, text, mark, want, beside string // want: in the error, "" for none; beside: another file's text in the landing
 	}{
-		"marked":                 {"main/a.md", "new\n", "--assume-unchanged", "git was told not to look at main/a.md"},
-		"marked, ignored too":    {"main/drafts/kept.md", "new\n", "--assume-unchanged", "git was told not to look at main/drafts/kept.md"},
-		"marked, as committed":   {"main/a.md", "a\n", "--assume-unchanged", ""},
-		"marked skip-worktree":   {"main/a.md", "new\n", "--skip-worktree", "git add"},
-		"unmarked, as committed": {"main/a.md", "a\n", "", ""},
-		"in a repository":        {"main/own/x.md", "new\n", "", "git takes nothing of main/own/x.md"},
+		"marked":                  {"main/a.md", "new\n", "--assume-unchanged", "git was told not to look at main/a.md", "deep\n"},
+		"marked, ignored too":     {"main/drafts/kept.md", "new\n", "--assume-unchanged", "git was told not to look at main/drafts/kept.md", "deep\n"},
+		"marked, as committed":    {"main/a.md", "a\n", "--assume-unchanged", "", "deep\n"},
+		"marked skip-worktree":    {"main/a.md", "new\n", "--skip-worktree", "git add", "deep\n"},
+		"unmarked, as committed":  {"main/a.md", "a\n", "", "", "deep\n"},
+		"in a repository":         {"main/own/x.md", "new\n", "", "git takes nothing of main/own/x.md", "deep\n"},
+		"marked, another changed": {"main/a.md", "new\n", "--assume-unchanged", "git was told not to look at main/a.md", "deeper\n"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -288,7 +289,7 @@ func TestGitstoreASaveGitPassesOverIsAnError(t *testing.T) {
 					t.Fatal(r.Stderr)
 				}
 			}
-			d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: c.rel, Text: &c.text}}})
+			d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: c.rel, Text: &c.text}, {Rel: "main/drafts/sub/deep.md", Text: &c.beside}}})
 			if d.Version != "" || (err != nil) != (c.want != "") {
 				t.Fatalf("%+v %v, want no commit and an error: %v", d, err, c.want != "")
 			}
@@ -296,5 +297,48 @@ func TestGitstoreASaveGitPassesOverIsAnError(t *testing.T) {
 				t.Errorf("%v, want it not committed: %s", err, c.want)
 			}
 		})
+	}
+}
+
+// A marked file is never taken away, as no commit would say so and the text
+// saved since the mark is in no version: a landing that removes or moves it is
+// refused, nothing written. One a hand took away is an error to commit.
+func TestGitstoreAMarkedFileIsNotTakenAway(t *testing.T) {
+	t.Parallel()
+	const rel, text = "main/a.md", "in no version\n"
+	for _, mark := range []string{"--assume-unchanged", "--skip-worktree"} {
+		for name, writes := range map[string][]storage.Write{
+			"deleted":           {{Rel: rel}},
+			"moved":             {{Rel: "main/z.md", From: rel}},
+			"written elsewhere": {{Rel: rel}, {Rel: "main/z.md", Text: storagetest.Text(text)}},
+		} {
+			t.Run(name+mark, func(t *testing.T) {
+				t.Parallel()
+				st, git := trackedIgnoredWiki(t, "")
+				if r := git.RunGit("update-index", mark, rel); r.Code != 0 {
+					t.Fatal(r.Stderr)
+				}
+				at := filepath.Join(st.root, rel)
+				if err := os.WriteFile(at, []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Take", Writes: writes})
+				if err == nil || errors.Is(err, storage.ErrNotCommitted) || !strings.Contains(err.Error(), "git was told not to look at "+rel) || len(d.Written) != 0 {
+					t.Errorf("%+v %v, want it refused, nothing written", d, err)
+				}
+				if got, err := os.ReadFile(at); string(got) != text {
+					t.Errorf("it holds %q %v, want its text", got, err)
+				}
+				if _, err := os.Lstat(filepath.Join(st.root, "main/z.md")); !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("the new place: %v, want nothing there", err)
+				}
+				if err := os.Remove(at); err != nil {
+					t.Fatal(err)
+				}
+				if d, err := LandPaths(&st.opts, st.root, storage.Landing{Message: "All"}, []string{rel}); err == nil || d.Version != "" {
+					t.Errorf("taken away by hand: %+v %v, want an error", d, err)
+				}
+			})
+		}
 	}
 }

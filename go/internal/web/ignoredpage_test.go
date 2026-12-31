@@ -77,7 +77,7 @@ func TestAPageGitIgnoresSaysThatNoVersionsAreKept(t *testing.T) {
 // that is as committed as before; git failing claims neither.
 func TestCommitOfAFileGitIgnoresSaysSo(t *testing.T) {
 	t.Parallel()
-	_, sv := ignoredPageWiki(t)
+	wk, sv := ignoredPageWiki(t)
 	commit := func(rel string) (int, string) {
 		r := withUser(httptest.NewRequest("POST", "/api/commit-file", strings.NewReader(`{"filepath": "`+rel+`"}`)), "alice")
 		r.Header.Set("Content-Type", "application/json")
@@ -97,6 +97,13 @@ func TestCommitOfAFileGitIgnoresSaysSo(t *testing.T) {
 		if code, body := commit(rel); code != http.StatusBadRequest || !strings.Contains(body, want) {
 			t.Errorf("%s: %d %s, want %q", rel, code, body, want)
 		}
+	}
+	if r := storetest.GitIn(t, wk.Store, "main", "update-index", "--assume-unchanged", "kept.md"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	wikitest.WritePageNow(t, wk, "main/kept", "# Changed\n")
+	if code, body := commit("main/kept.md"); code != http.StatusInternalServerError || !strings.Contains(body, "git was told not to look at kept.md") {
+		t.Errorf("a page git was told not to look at: %d %s", code, body)
 	}
 }
 

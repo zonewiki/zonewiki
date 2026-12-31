@@ -11,11 +11,13 @@
 package gitstore
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -647,23 +649,37 @@ func (p *landPlan) overFolders() error {
 	return nil
 }
 
-// removalsTracked: nil where git can say which of the removals it
-// tracks (one git ls-files for them all); its error where it can't, before
-// anything is placed (never read as "none tracked"). commitCandidates
-// leaves the untracked ones (a hand file, a person's own repository's)
-// out of git add.
+// removalsTracked: nil where git can say which of the files taken away
+// (removed or moved) it tracks (one git ls-files for them all) and was told
+// not to look at none of them; its error where it can't, before
+// anything is placed (never read as "none tracked"). A marked one (listed)
+// stays: no commit would say that it is gone, and what was saved there since
+// the mark is in no version; a MayFail one fails alone (p.failed).
+// commitCandidates leaves the untracked ones (a hand file, a person's own
+// repository's) out of git add.
 func (p *landPlan) removalsTracked() error {
-	var rels []string
+	gone := map[string]int{} // each write by the file it takes away
 	for i, w := range p.l.Writes {
-		if w.Removes() && p.failed[i] == nil {
-			rels = append(rels, w.Rel)
+		if rel := cmp.Or(w.From, w.Rel); p.failed[i] == nil && (w.From != "" || w.Removes()) {
+			gone[rel] = i
 		}
 	}
-	if p.s.opts.Git == nil || len(rels) == 0 {
+	if p.s.opts.Git == nil {
 		return nil
 	}
-	_, _, err := named(p.s.opts.Git, p.l.Message, rels, "ls-files", "-z")
-	return err
+	_, marked, err := listed(p.s.opts.Git, p.l.Message, slices.Sorted(maps.Keys(gone)))
+	if err != nil {
+		return err
+	}
+	for _, rel := range marked {
+		i, is := gone[rel]
+		if is && p.l.Writes[i].MayFail {
+			p.failed[i] = markedError(rel)
+		} else if is {
+			return fmt.Errorf("gitstore: write %d: %w", i, markedError(rel))
+		}
+	}
+	return nil
 }
 
 // lookBefore: each rel written, removed or moved from looked at (Lstat,

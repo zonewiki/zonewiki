@@ -644,7 +644,7 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 		}
 	}
 	if !found {
-		sv.notUncommitted(w, r, fp)
+		sv.notUncommitted(ph, w, r, fp)
 		return
 	}
 	if err := sv.wk.Pages.CommitFile(ph, userOf(r), fp); err != nil {
@@ -657,9 +657,10 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 // notUncommitted answers a commit of fp, no uncommitted file the user
 // sees: that git ignores it, where it does and they see it (the check the
 // list's files pass, visibleUncommitted) and could commit it, as the page's
-// row says it: to another reader the answer would tell of any file of a
-// guessed name. Seen first: MayCommit asks the store of the name.
-func (sv *Server) notUncommitted(w http.ResponseWriter, r *http.Request, fp string) {
+// row says it, or why a commit of it fails, as of a file git was told not to
+// look at, which its status doesn't name: to another reader the answer would
+// tell of any file of a guessed name. Seen first: MayCommit asks the store of the name.
+func (sv *Server) notUncommitted(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request, fp string) {
 	asked := wiki.UncommittedFile{Filepath: fp}
 	if slug, is := strings.CutSuffix(fp, ".md"); is {
 		asked.Slug = slug
@@ -672,6 +673,9 @@ func (sv *Server) notUncommitted(w http.ResponseWriter, r *http.Request, fp stri
 			return
 		} else if len(ignored) > 0 {
 			writeJSON(w, http.StatusBadRequest, M{"error": "Not committed: git ignores this file (.gitignore), so Zonewiki keeps no versions of it"})
+			return
+		} else if err := sv.wk.Pages.CommitFile(ph, userOf(r), fp); err != nil {
+			writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(err)})
 			return
 		}
 	}

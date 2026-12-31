@@ -545,50 +545,71 @@ func stageCandidates(git Git, message string, c candidates) (map[string]string, 
 
 // passedOver: an error for a file of rels that git add left out of staged and
 // said nothing of, though no commit has it as it lies: one in a git repository
-// of its own inside this one, or one git was told not to look at (git
-// update-index --assume-unchanged) that isn't as in the index. nil, and
-// nothing asked, where staged has every file.
+// of its own inside this one, or a marked one (listed) that isn't as in the
+// index, or is gone. nil, and nothing asked, where staged has every file.
 func passedOver(git Git, root, message string, rels []string, staged map[string]string) error {
-	rels = slices.DeleteFunc(slices.Clone(rels), func(rel string) bool {
-		_, is := staged[rel]
-		return is || len(regularFiles(root, []string{rel})) == 0
-	})
-	if len(rels) == 0 {
-		return nil
-	}
-	r := git.RunGitShares(rels, "--literal-pathspecs", "ls-files", "--stage", "-v", "-z")
-	if r.Code != 0 {
-		return commitFailed(message, "ls-files", r)
-	}
-	ids, marked := map[string]string{}, []string(nil)
-	for _, entry := range strings.Split(r.Stdout, "\x00") { // "H mode id stage\tpath", the letter a small one for a marked file
-		meta, rel, _ := strings.Cut(entry, "\t")
-		if is := strings.Fields(meta); len(is) == 4 {
-			ids[rel] = is[2]
-			if is[0] != strings.ToUpper(is[0]) {
-				marked = append(marked, rel)
-			}
+	var there, left []string // left: there, and those gone
+	for _, rel := range rels {
+		if _, is := staged[rel]; is {
+			continue
+		}
+		if len(regularFiles(root, []string{rel})) > 0 {
+			there, left = append(there, rel), append(left, rel)
+		} else if _, err := os.Lstat(filepath.Join(root, filepath.FromSlash(rel))); notThere(err) {
+			left = append(left, rel)
 		}
 	}
-	for _, rel := range rels {
+	ids, marked, err := listed(git, message, left)
+	if err != nil {
+		return err
+	}
+	for _, rel := range there {
 		if ids[rel] == "" {
 			return fmt.Errorf("commit %q: git takes nothing of %s: it lies in a git repository of its own", message, rel)
 		}
 	}
-	if len(marked) == 0 {
-		return nil
-	}
-	r = git.RunGitShares(marked, "hash-object")
-	now := strings.Fields(r.Stdout)
-	if r.Code != 0 || len(now) != len(marked) {
-		return commitFailed(message, "hash-object", r)
-	}
-	for i, rel := range marked {
-		if now[i] != ids[rel] {
-			return fmt.Errorf("commit %q: git was told not to look at %s, so it takes no change of it (git update-index --no-assume-unchanged FILE takes the mark off)", message, rel)
+	for _, rel := range marked {
+		if slices.Contains(there, rel) {
+			r := git.RunGitShares([]string{rel}, "hash-object")
+			if r.Code != 0 {
+				return commitFailed(message, "hash-object", r)
+			}
+			if strings.TrimSpace(r.Stdout) == ids[rel] {
+				continue
+			}
 		}
+		return fmt.Errorf("commit %q: %w", message, markedError(rel))
 	}
 	return nil
+}
+
+// markedError: why no commit takes a change of rel, a marked file (listed).
+func markedError(rel string) error {
+	return fmt.Errorf("git was told not to look at %s, so it takes no change of it (git update-index --no-assume-unchanged FILE, or --no-skip-worktree FILE, takes the mark off)", rel)
+}
+
+// listed: the files of rels in git's index, each with its blob's id, and those
+// marked, which git was told not to look at (git update-index
+// --assume-unchanged, --skip-worktree); nothing asked for none.
+func listed(git Git, message string, rels []string) (ids map[string]string, marked []string, err error) {
+	if len(rels) == 0 {
+		return nil, nil, nil
+	}
+	r := git.RunGitShares(rels, "--literal-pathspecs", "ls-files", "--stage", "-v", "-z")
+	if r.Code != 0 {
+		return nil, nil, commitFailed(message, "ls-files", r)
+	}
+	ids = map[string]string{}
+	for _, entry := range strings.Split(r.Stdout, "\x00") { // "H mode id stage\tpath": S skip-worktree, a small letter assume-unchanged
+		meta, rel, _ := strings.Cut(entry, "\t")
+		if is := strings.Fields(meta); len(is) == 4 {
+			ids[rel] = is[2]
+			if is[0] == "S" || is[0] != strings.ToUpper(is[0]) {
+				marked = append(marked, rel)
+			}
+		}
+	}
+	return ids, marked, nil
 }
 
 // committedRE: the commit git commit says it made ("[main 3b1b793] Update
