@@ -77,7 +77,7 @@ func (n Names) err(err error) error {
 	}
 	err = n.skipped(err)
 	if marked := (*storage.MarkedError)(nil); errors.As(err, &marked) {
-		err = &storage.MarkedError{Rel: n.Rel(marked.Rel)}
+		err = &storage.MarkedError{Rel: n.Rel(marked.Rel), Untracked: marked.Untracked}
 	}
 	if n.Prefix == "" {
 		return err

@@ -29,7 +29,9 @@ func (ignoredSaid) Is(target error) bool { return target == ErrIgnored }
 // IgnoredSaid: err as user is told it where it is a change across spaces
 // refused as git ignores files it would put (store.IgnoredError), or one
 // refused as git was told not to look at a file it would take away, write
-// across spaces or restore over (store.MarkedError): one of them named, of a place user sees or a moved task's upload of theirs
+// across spaces or go over unseen, or holds nothing of one it would go over
+// unseen (store.MarkedError): one of them named, of a place user sees or a
+// moved task's upload of theirs
 // (seesUploadMoved), else that there is one they can't see; any other err as
 // it is (each refusal ErrIgnored). The task store answers its own landings so
 // (taskfiles.Store's Refused), content, pages and tasks theirs.
@@ -42,7 +44,13 @@ func (ac *Access) IgnoredSaid(user Asker, err error) error {
 		}
 		return ignoredSaid{refusal.RefuseAs(refusal.RefusedConflict, msgIgnoredUnseen)}
 	case errors.As(err, &marked):
-		if rel := ac.firstSeen(user, marked.Rel); rel != "" {
+		rel := ac.firstSeen(user, marked.Rel)
+		switch {
+		case marked.Untracked && rel != "":
+			return ignoredSaid{refusal.RefuseAs(refusal.RefusedConflict, msgUntrackedNamed, rel)}
+		case marked.Untracked:
+			return ignoredSaid{refusal.RefuseAs(refusal.RefusedConflict, msgUntrackedUnseen)}
+		case rel != "":
 			return ignoredSaid{refusal.RefuseAs(refusal.RefusedConflict, msgMarkedNamed, rel)}
 		}
 		return ignoredSaid{refusal.RefuseAs(refusal.RefusedConflict, msgMarkedUnseen)}

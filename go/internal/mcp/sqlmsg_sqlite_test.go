@@ -43,7 +43,7 @@ func TestOnSQLiteHistoryHidesWhatTheReaderDoesntSee(t *testing.T) {
 	var err error
 	tl.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		if _, _, err = tl.wk.Pages.RenamePageOp(ph, alice, "main/a", "dev/a", "", ask.Digest()); err == nil {
-			_, _, _, err = tl.wk.Pages.ChangePageOp(ph, alice, "dev/x", "Replace", ": from ~/alice/home/salary", func(string) (string, error) { return "# X\n\nTwo.\n", nil })
+			_, _, _, err = tl.wk.Pages.ChangePageOp(ph, alice, "dev/x", "Replace", ": from ~/alice/home/salary", false, func(string) (string, error) { return "# X\n\nTwo.\n", nil })
 		}
 	})
 	if err != nil {

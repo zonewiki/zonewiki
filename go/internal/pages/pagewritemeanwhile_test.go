@@ -96,7 +96,7 @@ func TestAChangeIsMadeAgainOfAPageChangedMeanwhile(t *testing.T) {
 			cn, _ := meanwhileContent(t)
 			ph := sharedtest.HoldPages(t, cn)
 			calls := 0
-			_, text, _, err := cn.ChangePageOp(ph, access.AsUser("alice"), "main/notes", "Update", commitwords.Subject(meanwhileByAssistant), func(old string) (string, error) {
+			_, text, _, err := cn.ChangePageOp(ph, access.AsUser("alice"), "main/notes", "Update", commitwords.Subject(meanwhileByAssistant), false, func(old string) (string, error) {
 				if calls++; calls <= times {
 					landFilesWrite(t, cn, "main/notes.md", meanwhileHand)
 				}
@@ -163,7 +163,7 @@ func TestAChangeEditedBeforeItsCommitIsNotMadeTwice(t *testing.T) {
 				return nil
 			}
 			calls := 0
-			_, _, _, err := cn.ChangePageOp(ph, access.AsUser("alice"), "main/notes", "Append to", commitwords.Subject(meanwhileByAssistant), func(old string) (string, error) {
+			_, _, _, err := cn.ChangePageOp(ph, access.AsUser("alice"), "main/notes", "Append to", commitwords.Subject(meanwhileByAssistant), false, func(old string) (string, error) {
 				calls++
 				return old + "Added.\n", nil
 			})

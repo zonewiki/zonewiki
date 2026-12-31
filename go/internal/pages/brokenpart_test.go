@@ -312,7 +312,7 @@ func TestAPageOfABrokenSpaceIsNotMissingToWhoSeesIt(t *testing.T) {
 		"restore":         func(user access.Asker) error { _, _, err := cn.RestorePageOp(ph, user, "dev/b", sha, ""); return err },
 		"restore deleted": func(user access.Asker) error { _, err := cn.RestoreDeletedOp(ph, user, "dev/b", sha, ""); return err },
 		"change": func(user access.Asker) error {
-			_, _, _, err := cn.ChangePageOp(ph, user, "dev/b", "Append to", "", func(old string) (string, error) { return old + "x\n", nil })
+			_, _, _, err := cn.ChangePageOp(ph, user, "dev/b", "Append to", "", false, func(old string) (string, error) { return old + "x\n", nil })
 			return err
 		},
 	} {

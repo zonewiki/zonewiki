@@ -90,14 +90,23 @@ var (
 	ErrStoreAway = errors.New("a store it writes in isn't there to write to now")
 )
 
-// MarkedError: a write refused, nothing written, as git was told not to look
-// at Rel (git update-index --assume-unchanged, --skip-worktree) and the write
-// takes it away, or puts an older text over what only the disk has there
-// (Landing.Restores): no version would hold what is lost.
-type MarkedError struct{ Rel string }
+// MarkedError: a write refused, nothing written, as git takes nothing of Rel:
+// it was told not to look at it (git update-index --assume-unchanged,
+// --skip-worktree) and the write takes it away, or goes over it unseen
+// (Landing.Restores), or it holds nothing of it (Untracked) and the write goes
+// over it unseen: no version would hold what is lost.
+type MarkedError struct {
+	Rel string
+	// Untracked: no mark: git holds nothing of Rel, which a .gitignore names or
+	// which lies in a git repository of its own.
+	Untracked bool
+}
 
 // Error: the file, and how its mark is taken off.
 func (e *MarkedError) Error() string {
+	if e.Untracked {
+		return "git keeps nothing of " + e.Rel + " (a .gitignore names it, or it lies in a git repository of its own)"
+	}
 	return "git was told not to look at " + e.Rel + ", so it takes no change of it (git update-index --no-assume-unchanged FILE, or --no-skip-worktree FILE, takes the mark off)"
 }
 
@@ -124,9 +133,12 @@ type Landing struct {
 	Also []string
 	// Restores: its texts are older ones brought back (an undo, a restore),
 	// or go over one that a conflict's answer replaces (Keep mine) or puts
-	// back after (an edit set aside), so who lands it needn't have seen
-	// what they replace: refused (MarkedError) where one goes over a file git
-	// was told not to look at that isn't as git last took it. A store without git asks nothing.
+	// back after (an edit set aside), or that a save or an assistant's
+	// overwrite without its hash replaces, so who lands it needn't have seen
+	// what they replace: refused (MarkedError) where one goes over a file that
+	// is there and git takes nothing of (told not to look at it, or holding
+	// nothing of it, so whoever lands it commits first what isn't in a
+	// version). A store without git asks nothing.
 	Restores bool
 	// Keep: it keeps a text in the history for a write after it, which
 	// writes over that text: Land answers only once the version is on disk

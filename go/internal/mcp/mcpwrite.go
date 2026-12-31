@@ -102,7 +102,7 @@ func (tl *Tools) writePage(ph shared.PagesHeld, args jsonobj.Obj, base string, u
 		}
 	} else {
 		var kept bool
-		old, content, kept, err = tl.wk.Pages.ChangePageOp(ph, user, slug, "Update", suffix, func(old string) (string, error) {
+		old, content, kept, err = tl.wk.Pages.ChangePageOp(ph, user, slug, "Update", suffix, baseHash == "", func(old string) (string, error) {
 			merged = "" // made again of a page changed meanwhile (ChangePageOp)
 			if baseHash != "" && baseHash != mdtext.ContentHash(old) {
 				merged = "\nThe page had changed since you read it; your changes were merged with the others (they touched different lines)."
@@ -111,7 +111,7 @@ func (tl *Tools) writePage(ph shared.PagesHeld, args jsonobj.Obj, base string, u
 			return content, nil
 		})
 		if err != nil {
-			return "", err
+			return "", overwriteRefused(err)
 		}
 		pending = pages.PendingNote(slug, kept)
 	}
@@ -132,6 +132,16 @@ func (tl *Tools) writePage(ph shared.PagesHeld, args jsonobj.Obj, base string, u
 		out += tl.closeInContent(slug, content, named, user)
 	}
 	return out + pending + tl.unversionedPages(slug).note() + tl.linkWarning(slug, old, content, user) + tl.guideNote(slug, user), nil
+}
+
+// overwriteRefused: err of write_page's overwrite; one refused as git takes
+// nothing of the page (access.ErrIgnored: without base_hash alone) with the
+// way on.
+func overwriteRefused(err error) error {
+	if !errors.Is(err, access.ErrIgnored) {
+		return err
+	}
+	return ToolErr(err.Error() + " Read the page with read_page and write again with its hash as base_hash: that replaces the text you read, which no version keeps.")
 }
 
 // mergeWrite: write_page's content for a page that changed since the
@@ -421,7 +431,7 @@ func (tl *Tools) editPageTool(ph shared.PagesHeld, args jsonobj.Obj, base string
 	// All or nothing: each edit applies to the text the ones before it left,
 	// and the page is written only when every one of them matched.
 	total := 0
-	content, text, kept, err := tl.wk.Pages.ChangePageOp(ph, user, slug, "Update", suffix, func(text string) (string, error) {
+	content, text, kept, err := tl.wk.Pages.ChangePageOp(ph, user, slug, "Update", suffix, false, func(text string) (string, error) {
 		total = 0 // made again of a page changed meanwhile (ChangePageOp)
 		for _, e := range edits {
 			var n int
@@ -488,7 +498,7 @@ func (tl *Tools) appendToPage(ph shared.PagesHeld, args jsonobj.Obj, base string
 		return "", err
 	}
 	where := ""
-	content, text, kept, err := tl.wk.Pages.ChangePageOp(ph, user, slug, "Append to", suffix, func(content string) (string, error) {
+	content, text, kept, err := tl.wk.Pages.ChangePageOp(ph, user, slug, "Append to", suffix, false, func(content string) (string, error) {
 		text, ok := store.TrimNewlines(content)+"\n\n"+addition+"\n", true
 		if heading != "" {
 			if text, ok = tl.appendAt(content, addition, heading); !ok {

@@ -184,3 +184,11 @@ const (
 	msgMarkedNamed  said.Message = "Nothing was changed: git was told not to look at “%s”, so no version would hold what this change writes to it or takes from it. Whoever keeps the wiki's files takes that mark off: git update-index --no-assume-unchanged FILE, or --no-skip-worktree FILE."
 	msgMarkedUnseen said.Message = "Nothing was changed: git was told not to look at a file you can't see, so no version would hold what this change writes to it or takes from it. Ask whoever keeps the wiki's files."
 )
+
+// A change refused as git holds nothing of a file it would go over unseen
+// (IgnoredSaid; store.MarkedError, Untracked): the file, or that its user
+// can't see it.
+const (
+	msgUntrackedNamed  said.Message = "Nothing was changed: git keeps nothing of “%s” (a .gitignore names it, or it lies in a git repository of its own), so no version would hold what this change writes to it or takes from it."
+	msgUntrackedUnseen said.Message = "Nothing was changed: git keeps nothing of a file you can't see (a .gitignore names it, or it lies in a git repository of its own), so no version would hold what this change writes to it or takes from it."
+)

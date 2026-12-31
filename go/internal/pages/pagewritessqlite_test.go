@@ -39,7 +39,7 @@ func TestOnSQLiteAGuideIsItsOwnersToWrite(t *testing.T) {
 	if cn.CanWrite(access.AsUser("bob"), layouttest.Space("garden", "notes/AGENTS")) || !cn.CanWrite(access.AsUser("alice"), layouttest.Space("garden", "notes/AGENTS")) {
 		t.Error("bob may write the guide's page, or alice may not")
 	}
-	_, _, _, err := cn.ChangePageOp(ph, access.AsUser("bob"), layouttest.Space("garden", "notes/AGENTS"), "Replace", "", func(string) (string, error) { return "# Notes\n\nBob's.\n", nil })
+	_, _, _, err := cn.ChangePageOp(ph, access.AsUser("bob"), layouttest.Space("garden", "notes/AGENTS"), "Replace", "", false, func(string) (string, error) { return "# Notes\n\nBob's.\n", nil })
 	if err == nil || accesstest.PageIfThere(t, cn.Access, layouttest.Space("garden", "notes/AGENTS")) != "# Notes\n\nKept.\n" {
 		t.Errorf("bob's change of the guide's page: %v, %q", err, accesstest.PageIfThere(t, cn.Access, layouttest.Space("garden", "notes/AGENTS")))
 	}
@@ -67,7 +67,7 @@ func TestOnSQLiteAPageIsChangedByItsName(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	if _, _, _, err := cn.ChangePageOp(ph, alice, "main/notes", "Replace", "", func(string) (string, error) { return "# Notes\n\nTwo.\n", nil }); err != nil || accesstest.PageIfThere(t, cn.Access, "main/notes") != "# Notes\n\nTwo.\n" {
+	if _, _, _, err := cn.ChangePageOp(ph, alice, "main/notes", "Replace", "", false, func(string) (string, error) { return "# Notes\n\nTwo.\n", nil }); err != nil || accesstest.PageIfThere(t, cn.Access, "main/notes") != "# Notes\n\nTwo.\n" {
 		t.Errorf("replace: %v, %q", err, accesstest.PageIfThere(t, cn.Access, "main/notes"))
 	}
 	if err := cn.CreatePageOp(ph, alice, "main/fresh", "# Fresh\n", ""); err != nil || accesstest.PageIfThere(t, cn.Access, "main/fresh") != "# Fresh\n" {
@@ -176,7 +176,7 @@ func TestOnSQLiteAHomeIsMadeAndAViewerToldReadOnly(t *testing.T) {
 	if err != nil || slug == "" || accesstest.PageIfThere(t, cn.Access, slug) != access.PrivateHomeText("Diary") {
 		t.Errorf("alice's home %q: %v, not made", slug, err)
 	}
-	_, _, _, err = cn.ChangePageOp(ph, access.AsUser("vera"), "main/notes", "Replace", "", func(string) (string, error) { return "x", nil })
+	_, _, _, err = cn.ChangePageOp(ph, access.AsUser("vera"), "main/notes", "Replace", "", false, func(string) (string, error) { return "x", nil })
 	if !pageWritesRefused(err, refusal.RefusedReadOnly) {
 		t.Errorf("vera's change: %v; want refused as read-only", err)
 	}

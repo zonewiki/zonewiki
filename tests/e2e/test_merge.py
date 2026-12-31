@@ -784,6 +784,38 @@ def test_keep_mine_overwrites_with_theirs_in_git(clash, wiki):
     assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Alice. Again.")
 
 
+def test_keep_mine_of_an_ignored_page_is_refused_and_merged_by_hand(editors, wiki):
+    """A page git ignores, whose text no version keeps: Keep mine is refused
+    with what can be done, theirs stays on the page and mine in the editor;
+    Merge by hand then saves."""
+    alice, bob = editors
+    wiki.git("rm", "-q", "--cached", "plans.md")
+    wiki.git("commit", "-qm", "Keep plans out")
+    (wiki.root / "main" / ".gitignore").write_text("plans.md\n")
+    type_saved(bob, " By Bob.", "First.")
+    with save_at_once(alice):
+        type_after(alice, " By Alice.", "First.")
+    banner = alice.locator(".conflict-banner:not(#save-failed)")
+    banner.get_by_role("button", name="Keep mine").click()
+    failed = alice.locator("#save-failed")
+    expect(failed).to_contain_text("git keeps nothing of “main/plans.md”")
+    expect(failed).to_contain_text("Copy your text, or press Merge by hand")
+    expect(banner).to_be_visible()
+    assert wiki.read("main/plans") == PAGE.replace("First.", "First. By Bob.")
+    page_editor(alice).expect_text(PAGE.replace("First.", "First. By Alice."))
+    banner.get_by_role("button", name="Merge by hand").click()
+    expect(banner).to_have_count(0)
+    editor = page_editor(alice)
+    editor.expect_text(re.compile("By Alice.*By Bob", re.S))
+    resolved = PAGE.replace("First.", "First. By Bob and Alice.")
+    with save_at_once(alice):
+        editor.select_all()
+        editor.insert(resolved)
+    saved(alice)
+    expect(failed).to_have_count(0)
+    assert wiki.read("main/plans") == resolved
+
+
 @pytest.mark.both_surfaces
 def test_done_on_a_clash_shows_the_banner_with_its_choices(editors):
     alice, bob = editors

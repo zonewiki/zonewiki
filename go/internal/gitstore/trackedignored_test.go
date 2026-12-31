@@ -354,10 +354,10 @@ func trackedIgnoredMarked(err error, rel string) bool {
 	return errors.As(err, &marked) && marked.Rel == rel && !errors.Is(err, storage.ErrNotCommitted)
 }
 
-// An undo or a restore (Landing.Restores) goes over no marked file whose text
-// isn't as git last took it, as nobody saw it go and no version has it:
-// refused, nothing written, as where git can't say. One that is as in git, or
-// gone, is written, and an ordinary save goes on, in place and not committed.
+// An undo or a restore (Landing.Restores) goes over no marked file that is
+// there, whatever it holds, as no commit would take what is written:
+// refused, nothing written, as where git can't say. One that is gone is
+// written, and an ordinary save goes on, in place and not committed.
 func TestGitstoreAMarkedFileIsNotRestoredOver(t *testing.T) {
 	t.Parallel()
 	const rel, unsaved = "main/a.md", "in no version\n"
@@ -369,11 +369,10 @@ func TestGitstoreAMarkedFileIsNotRestoredOver(t *testing.T) {
 		unnamed bool // the refusal is git's error
 	}{
 		"changed":                      {now: unsaved, refused: true},
-		"as in git":                    {now: "a\n"},
+		"as in git":                    {now: "a\n", refused: true},
 		"gone":                         {},
 		"changed, saved":               {now: unsaved, save: true},
 		"git can't say what is marked": {now: unsaved, fails: "ls-files", refused: true, unnamed: true},
-		"git can't read the file":      {now: "a\n", fails: "hash-object", refused: true, unnamed: true},
 	} {
 		for _, mark := range []string{"--assume-unchanged", "--skip-worktree"} {
 			t.Run(name+mark, func(t *testing.T) {
@@ -417,5 +416,67 @@ func TestGitstoreAMarkedFileIsNotRestoredOver(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// Nor over a file there that git holds nothing of, one ignored or in a git
+// repository of its own; one it tracks in an ignored folder is written and
+// committed, as is one that isn't there.
+func TestGitstoreAnUntrackedFileIsNotRestoredOver(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		rel     string
+		refused bool
+	}{
+		"ignored":                     {"main/drafts/hidden.md", true},
+		"in a repository of its own":  {"main/own/n.md", true},
+		"tracked, its folder ignored": {"main/drafts/kept.md", false},
+		"not there":                   {"main/new.md", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st, _ := trackedIgnoredWiki(t, "drafts/\n")
+			own := filepath.Join(st.root, "main/own")
+			if err := os.Mkdir(own, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if r := (gitLandGit{gitrepo.Repo{Dir: own}}).RunGit("init", "-q"); r.Code != 0 {
+				t.Fatal(r.Stderr)
+			}
+			if err := os.WriteFile(filepath.Join(own, "n.md"), []byte("own\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			was, _ := os.ReadFile(filepath.Join(st.root, c.rel))
+			d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Undo", Restores: true,
+				Writes: []storage.Write{{Rel: "main/z.md", Text: storagetest.Text("z\n")}, {Rel: c.rel, Text: storagetest.Text("older\n")}}})
+			got, _ := os.ReadFile(filepath.Join(st.root, c.rel))
+			if !c.refused {
+				if err != nil || string(got) != "older\n" || !slices.Contains(d.Changed, c.rel) {
+					t.Errorf("%+v %v, it holds %q; want it written and committed", d, err, got)
+				}
+				return
+			}
+			if marked := (*storage.MarkedError)(nil); !trackedIgnoredMarked(err, c.rel) || !errors.As(err, &marked) || !marked.Untracked || len(d.Written) != 0 || string(got) != string(was) {
+				t.Errorf("%+v %v, it holds %q; want it refused as untracked, nothing written", d, err, got)
+			}
+			if _, err := os.Lstat(filepath.Join(st.root, "main/z.md")); err == nil {
+				t.Error("the other file is written")
+			}
+		})
+	}
+}
+
+// Marked names the files asked of alone: not a marked one in a folder where a
+// file asked of would be.
+func TestGitstoreMarkedNamesOnlyTheFilesAskedOf(t *testing.T) {
+	t.Parallel()
+	_, git := trackedIgnoredWiki(t, "")
+	for _, rel := range []string{"main/a.md", "main/drafts/kept.md"} {
+		if r := git.RunGit("update-index", "--assume-unchanged", rel); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+	}
+	if got, err := Marked(git, "ask", []string{"main/a.md", "main/drafts"}); err != nil || !slices.Equal(got, []string{"main/a.md"}) {
+		t.Errorf("%q %v, want main/a.md alone", got, err)
 	}
 }

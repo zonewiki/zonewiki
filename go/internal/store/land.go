@@ -376,17 +376,22 @@ func awayRefused(err error) error {
 	return pagefiles.StoreAway(err)
 }
 
-// MarkedError: a write refused, nothing written, as git was told not to look
-// at Rel (a wiki rel), a file it takes away or restores over
-// (storage.MarkedError). Its words name none, as its user may not see where it
+// MarkedError: a write refused, nothing written, as git takes nothing of Rel (a
+// wiki rel), a file it takes away or goes over unseen (storage.MarkedError). Its words name none, as its user may not see where it
 // lies (access's IgnoredSaid names it).
-type MarkedError struct{ Rel string }
+type MarkedError struct {
+	Rel       string
+	Untracked bool // no mark: git holds nothing of it (storage.MarkedError)
+}
 
 // Error: the refusal's words.
 func (e *MarkedError) Error() string { return e.Unwrap().Error() }
 
 // Unwrap: the refusal, for refusal.RefusalOf.
 func (e *MarkedError) Unwrap() error {
+	if e.Untracked {
+		return refusal.RefuseAs(refusal.RefusedConflict, msgUntracked)
+	}
 	return refusal.RefuseAs(refusal.RefusedConflict, msgMarked)
 }
 
@@ -395,7 +400,7 @@ func (e *MarkedError) Unwrap() error {
 // pagefiles.StoreAway's. Any other as it is.
 func untouched(err error) error {
 	if marked := (*storage.MarkedError)(nil); errors.As(err, &marked) {
-		return &MarkedError{Rel: marked.Rel}
+		return &MarkedError{Rel: marked.Rel, Untracked: marked.Untracked}
 	}
 	return pagefiles.StoreAway(err)
 }

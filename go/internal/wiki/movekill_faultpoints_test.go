@@ -828,7 +828,7 @@ func moveKillRun(t *testing.T, do string) {
 			if _, err := wk.Tasks.CreateTask(alice, data, "Add a task"); err != nil {
 				t.Fatal(err)
 			}
-			_, _, _, err = wk.Pages.ChangePageOp(ph, alice, "dev/plan", "Cut", "", func(old string) (string, error) {
+			_, _, _, err = wk.Pages.ChangePageOp(ph, alice, "dev/plan", "Cut", "", false, func(old string) (string, error) {
 				return strings.Replace(old, moveKillLine, "Another text", 1), nil
 			})
 		case "undo line":

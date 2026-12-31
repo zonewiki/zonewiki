@@ -500,11 +500,10 @@ const (
 // holds: a conflict's Reload theirs), is committed as user's and the page
 // put back as it is, so what was typed is in the page's history and not
 // lost: two commits, "Set aside an edit of <slug>" and "Reload <slug>".
-// What the page held that was never in git is committed first; where git was
-// told not to look at the page nothing can commit it, so that is refused,
-// nothing written (store.Landing's Restores), and so is a page git ignores,
-// whose commit would leave the user's text out without an error. A commit that fails stops it there: putting
-// theirs back would lose the text. The first write rests on the read of
+// What the page held that was never in git is committed first; a page git
+// takes nothing of is refused, nothing written (store.Landing's Restores,
+// atBanner), as no version would hold the user's text. A commit that fails
+// stops it there: putting theirs back would lose the text. The first write rests on the read of
 // theirs (s, EditorRead; where s has no stamp, the page as WritablePage
 // found it), the second on the page as the first left it: a hand edit
 // before either is not overwritten (landPage); one before the second is
@@ -523,13 +522,6 @@ func (pg *Pages) SetAsideOp(ph shared.PagesHeld, user access.Asker, s *EditorSav
 	if err != nil {
 		return err
 	}
-	if rel, ok := pg.WikiRel(file); ok {
-		if ignored, err := pg.GitIgnored(rel); err != nil {
-			return shared.PendingUnknown(err)
-		} else if len(ignored) > 0 {
-			return refusal.RefuseAs(refusal.RefusedConflict, msgPageSetAsideIgnored, slug)
-		}
-	}
 	at := s.at
 	if at.IsZero() {
 		if at, err = pg.PageStamp(slug); err != nil {
@@ -542,7 +534,7 @@ func (pg *Pages) SetAsideOp(ph shared.PagesHeld, user access.Asker, s *EditorSav
 	}
 	aside := store.Landing{User: user.Name, Message: commitwords.PageSetAside.Say(slug), Keep: true, Restores: true} // theirs is written over it, and comes back only once it is committed
 	if at, err = pg.landPageAs(ph, user, slug, shared.FileLand{Path: file, Text: &mine, At: at}, shared.FileWrites{First: keep}, aside, doorBrowser); err != nil {
-		return err
+		return atBanner(err)
 	}
 	_, _, err = pg.LandFiles(ph, []shared.FileLand{{Path: file, Text: &theirs, At: at}}, shared.FileWrites{}, store.Landing{User: user.Name, Message: commitwords.PageReloaded.Say(slug)})
 	switch {
@@ -556,11 +548,21 @@ func (pg *Pages) SetAsideOp(ph shared.PagesHeld, user access.Asker, s *EditorSav
 	return nil
 }
 
+// atBanner: err, a clash's answer refused as git takes nothing of the page
+// (access.ErrIgnored), with what its user can do at the banner; any other as
+// it is.
+func atBanner(err error) error {
+	if !errors.Is(err, access.ErrIgnored) {
+		return err
+	}
+	return refusal.RefuseAs(refusal.RefusedConflict, msgPageAtBanner, err.Error())
+}
+
 // KeepMineOp: the editor's Keep mine after a conflict: whatever the page
 // holds is replaced, but never what was never in git, which is committed
-// first (keepPending), once the write may be made; where git was told not to
-// look at the page nothing can commit it, so that is refused, nothing written
-// (store.Landing's Restores). Then the text is the user's draft, as any save
+// first (keepPending), once the write may be made; a page git takes nothing
+// of is refused, nothing written (store.Landing's Restores, atBanner). Then
+// the text is the user's draft, as any save
 // (WriteDraft).
 func (pg *Pages) KeepMineOp(ph shared.PagesHeld, user access.Asker, s *EditorSave, text string) error {
 	if err := pg.CheckHeld(ph, "KeepMineOp"); err != nil {
@@ -570,7 +572,7 @@ func (pg *Pages) KeepMineOp(ph shared.PagesHeld, user access.Asker, s *EditorSav
 		_, err := pg.KeepPending(ph, s.Path, s.Slug)
 		return err
 	}
-	return pg.writeDraft(ph, user, s, text, false, keep)
+	return atBanner(pg.writeDraft(ph, user, s, text, false, keep))
 }
 
 // LinksInSpace: slug is a page of on's own space, where a bare link on
@@ -637,7 +639,7 @@ const MaxSameName = 5
 // page's target does (place.LinkCandidates). An embed names no page and stays
 // (Kinds.IsEmbed).
 func (pg *Pages) pointLinksOp(ph shared.PagesHeld, user access.Asker, on, slug, target string) error {
-	_, _, _, err := pg.ChangePageOp(ph, user, on, string(linkToSaid(on, target)), "", func(old string) (string, error) {
+	_, _, _, err := pg.ChangePageOp(ph, user, on, string(linkToSaid(on, target)), "", false, func(old string) (string, error) {
 		text := pg.pointedText(old, on, slug, target, maskedTop)
 		switch {
 		case text != old:
@@ -699,7 +701,8 @@ func linkToSaid(on, target string) commitwords.Subject {
 // A save that rests on the text read joins the draft there, another
 // user's too: one draft, its writers named by the version that takes it
 // (store.Store.LandWrites); one that may not is kept from taking text
-// not its own (keepUnlessJoined). A page's
+// not its own (keepUnlessJoined), and refused where git takes nothing of the
+// page. A page's
 // first save makes it, so it needs room (CheckRoom); an edit never does.
 // The write rests on that stamp: a page changed since (by hand, between the
 // read and the write) refuses it, nothing written (ChangedMeanwhile).
@@ -710,9 +713,10 @@ func (pg *Pages) WriteDraft(ph shared.PagesHeld, user access.Asker, s *EditorSav
 	return pg.writeDraft(ph, user, s, text, commit, nil)
 }
 
-// writeDraft: WriteDraft, first done (where not nil) once the write may be
-// made, in place of keepUnlessJoined (Keep mine's keepPending, whose text goes
-// over no other in no version: store.Landing's Restores).
+// writeDraft: WriteDraft, first done (where not nil: Keep mine's keepPending)
+// once the write may be made, whatever draft is there. It and a save that
+// doesn't join the draft there (keepUnlessJoined) may go over a text their writer
+// hasn't seen, so over none that is in no version (store.Landing's Restores).
 func (pg *Pages) writeDraft(ph shared.PagesHeld, user access.Asker, s *EditorSave, text string, commit bool, first func() error) error {
 	slug, path, current := s.Slug, s.Path, s.Current
 	if !pg.CanWrite(user, slug) || !pg.savesItsPage(s) {
@@ -725,9 +729,12 @@ func (pg *Pages) writeDraft(ph shared.PagesHeld, user access.Asker, s *EditorSav
 	}
 	others := first
 	if others == nil {
-		others = func() error { return pg.keepUnlessJoined(ph, user, s) }
+		var err error
+		if others, err = pg.keepUnlessJoined(ph, user, s); err != nil {
+			return err
+		}
 	}
-	l := store.Landing{User: user.Name, Message: commitwords.PageUpdated.Say(slug), Draft: !commit, Restores: first != nil}
+	l := store.Landing{User: user.Name, Message: commitwords.PageUpdated.Say(slug), Draft: !commit, Restores: others != nil}
 	if current != nil && *current == text {
 		return pg.sameTextDraft(ph, slug, path, l, others)
 	}
@@ -744,8 +751,9 @@ func (pg *Pages) writeDraft(ph shared.PagesHeld, user access.Asker, s *EditorSav
 	return pg.IgnoredSaid(user, err)
 }
 
-// keepUnlessJoined: before the save s writes, what its page holds not in
-// a version is committed first (keepPending), unless the save joins the
+// keepUnlessJoined: what is to be done before the save s writes: what its
+// page holds not in a version committed first (keepPending), or nothing (nil)
+// where the save joins the
 // draft there: it rests on the text read (EditorSave.rests: the editor's
 // hash was the page's, merged onto it, a tick, the user's own new page
 // holding its text), there is no page yet, or the draft is user's alone.
@@ -754,30 +762,34 @@ func (pg *Pages) writeDraft(ph shared.PagesHeld, user access.Asker, s *EditorSav
 // never takes text of another writer, or of none known (a restart, a
 // hand edit), into its own draft or version. Writers that can't be read
 // stop the write (PendingUnknown), nothing written.
-func (pg *Pages) keepUnlessJoined(ph shared.PagesHeld, user access.Asker, s *EditorSave) error {
+func (pg *Pages) keepUnlessJoined(ph shared.PagesHeld, user access.Asker, s *EditorSave) (keep func() error, err error) {
 	if s.rests || s.Current == nil {
-		return nil
+		return nil, nil
 	}
 	if rel, ok := pg.WikiRel(s.Path); ok {
 		d, err := pg.DraftHeld(ph, rel)
 		if err != nil {
-			return shared.PendingUnknown(err)
+			return nil, shared.PendingUnknown(err)
 		}
 		if len(d.Writers) == 1 && d.Writers[0] == user.Name {
-			return nil
+			return nil, nil
 		}
 	}
-	_, err := pg.KeepPending(ph, s.Path, s.Slug)
-	return err
+	return func() error {
+		_, err := pg.KeepPending(ph, s.Path, s.Slug)
+		return err
+	}, nil
 }
 
 // sameTextDraft: writeDraft l of the text path holds, nothing written:
-// others first; a draft notes its writer where nobody is noted (forgotten
+// others (where not nil) first; a draft notes its writer where nobody is noted (forgotten
 // by a crash; never another's taken over), Done commits the draft (doneAuthor):
 // as Save slug where its author isn't user, who then changed nothing of it.
 func (pg *Pages) sameTextDraft(ph shared.PagesHeld, slug, path string, l store.Landing, others func() error) error {
-	if err := others(); err != nil {
-		return err
+	if others != nil {
+		if err := others(); err != nil {
+			return err
+		}
 	}
 	if l.Draft {
 		writer, err := pg.PathWriterHeld(ph, path)
@@ -832,8 +844,11 @@ func (pg *Pages) doneAuthor(ph shared.PagesHeld, path, user string) (string, err
 // read decides both), else its user is told to check it (heldByHand), a page
 // gone or unreadable too. What change makes
 // is written as it is, so an editor open on the page meets no change it
-// didn't make. Returns the text before and after.
-func (pg *Pages) ChangePageOp(ph shared.PagesHeld, user access.Asker, slug, action string, suffix commitwords.Subject, change func(old string) (string, error)) (old, text string, kept bool, err error) {
+// didn't make. unseen: change takes nothing from the text there, which its
+// user may not have seen (an overwrite with no hash): refused, nothing
+// written, where git takes nothing of the page (store.Landing's Restores).
+// Returns the text before and after.
+func (pg *Pages) ChangePageOp(ph shared.PagesHeld, user access.Asker, slug, action string, suffix commitwords.Subject, unseen bool, change func(old string) (string, error)) (old, text string, kept bool, err error) {
 	if err := pg.CheckHeld(ph, "ChangePageOp"); err != nil {
 		return "", "", false, err
 	}
@@ -861,9 +876,9 @@ func (pg *Pages) ChangePageOp(ph shared.PagesHeld, user access.Asker, slug, acti
 		if text, err = change(old); err != nil {
 			return old, "", kept, err
 		}
-		_, _, err = pg.LandFiles(ph, []shared.FileLand{page}, shared.FileWrites{First: keep}, store.Landing{User: user.Name, Message: commitwords.Subject(action+" "+slug) + suffix})
+		_, _, err = pg.LandFiles(ph, []shared.FileLand{page}, shared.FileWrites{First: keep}, store.Landing{User: user.Name, Message: commitwords.Subject(action+" "+slug) + suffix, Restores: unseen})
 		if !pg.ChangedMeanwhile(err) {
-			return old, text, kept, err
+			return old, text, kept, pg.IgnoredSaid(user, err)
 		}
 		putBack = heldByHand(err)
 	}

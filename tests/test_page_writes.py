@@ -467,7 +467,12 @@ class TestCommits:
         assert (wiki / "main/journal" / "day.md").exists()
         assert git(wiki, "rev-parse", "HEAD") == head
         if door == "browser":
-            resp = client.post("/api/save/main/journal/day", data={"content": "# Day\n\nMore.\n"}, headers=HOST)
+            # Without the hash of the text it goes over, which no version keeps: refused.
+            data = {"content": "# Day\n\nMore.\n"}
+            assert client.post("/api/save/main/journal/day", data=data, headers=HOST).status_code == 409
+            assert "More." not in (wiki / "main/journal" / "day.md").read_text()
+            data["file_hash"] = client.post("/api/page-hash/main/journal/day", headers=HOST).get_json()["file_hash"]
+            resp = client.post("/api/save/main/journal/day", data=data, headers=HOST)
             assert resp.status_code == 200, resp.get_data(as_text=True)
         else:
             text, err = mcp(client, "append_to_page", slug="main/journal/day", content="More.")

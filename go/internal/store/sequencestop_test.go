@@ -275,17 +275,22 @@ func TestSequenceMarkedFileRefused(t *testing.T) {
 	for name, c := range map[string]struct {
 		marks   [2]string // the mark, and main's file
 		in      string    // set: the mark is on dev's file, which holds this before the move
+		within  bool      // main/two.md is moved inside main too, in place of its removal
 		fails   bool
 		refused bool
 	}{
 		"assume-unchanged": {marks: [2]string{"--assume-unchanged", "two.md"}, refused: true},
 		"skip-worktree":    {marks: [2]string{"--skip-worktree", "two.md"}, refused: true},
+		"moved within":     {marks: [2]string{"--assume-unchanged", "two.md"}, within: true, refused: true},
 		"written over":     {marks: [2]string{"--assume-unchanged", "two.md"}, in: "dev's own\n", refused: true},
 		"git can't say":    {fails: true, refused: true},
 		"another file":     {marks: [2]string{"--assume-unchanged", "kept.md"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			st, main, dev, l := takenBackMove(t, c.in, false)
+			if c.within {
+				l.Writes[len(l.Writes)-1] = storage.Write{Rel: "main/three.md", From: "main/two.md"}
+			}
 			at, rel := main, "main/two.md"
 			if c.in != "" {
 				at, rel = dev, "dev/two.md"

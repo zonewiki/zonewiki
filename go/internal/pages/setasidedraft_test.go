@@ -71,7 +71,7 @@ func TestASetAsideOnAnIgnoredPageKeepsTheText(t *testing.T) {
 			plaintest.FailingGit(t, "status")
 		}
 		err := cn.SetAsideOp(ph, access.AsUser("alice"), draftSaveRead(cn, "main/notes"), mine, meanwhileHand)
-		if re, ok := refusal.RefusalOf(err); err == nil || !untold && (!ok || re.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "git ignores “main/notes”")) {
+		if re, ok := refusal.RefusalOf(err); err == nil || !untold && (!ok || re.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "git keeps nothing of “main/notes.md”")) {
 			t.Errorf("git failing %v: answers %v, want it refused", untold, err)
 		}
 		if got, _ := accesstest.DataFile(t, cn.Access, "main/notes.md"); got != meanwhileHand {

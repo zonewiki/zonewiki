@@ -645,7 +645,7 @@ func TestRouterRelsOfAStore(t *testing.T) {
 		t.Errorf("RelsOf(dev).Out: %+v", out)
 	}
 	marked := (*storage.MarkedError)(nil)
-	if _, err := dev.Store(routerMarking{}).Land(context.Background(), storage.Landing{}); !errors.As(err, &marked) || marked.Rel != "dev/a.md" {
+	if _, err := dev.Store(routerMarking{}).Land(context.Background(), storage.Landing{}); !errors.As(err, &marked) || marked.Rel != "dev/a.md" || !marked.Untracked {
 		t.Errorf("a landing refused for a marked file: %v, want dev/a.md named", err)
 	}
 	dev.Hooks(h).Landed(storage.Landing{Also: []string{"b.md"}}, storage.Landed{Changed: []string{"a.md"}})
@@ -661,7 +661,7 @@ func TestRouterRelsOfAStore(t *testing.T) {
 type routerMarking struct{ storage.Store }
 
 func (routerMarking) Land(context.Context, storage.Landing) (storage.Landed, error) {
-	return storage.Landed{}, fmt.Errorf("a write: %w", &storage.MarkedError{Rel: "a.md"})
+	return storage.Landed{}, fmt.Errorf("a write: %w", &storage.MarkedError{Rel: "a.md", Untracked: true})
 }
 
 // routerClosing: a store that counts its Close.

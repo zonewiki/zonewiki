@@ -39,7 +39,7 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 		}
 	})
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		if _, _, _, err := wk.Pages.ChangePageOp(ph, reading, "main/plans", "Update", "", func(string) (string, error) { return "# Changed\n", nil }); err == nil {
+		if _, _, _, err := wk.Pages.ChangePageOp(ph, reading, "main/plans", "Update", "", false, func(string) (string, error) { return "# Changed\n", nil }); err == nil {
 			t.Error("a page changed by an asker that only reads")
 		}
 	})

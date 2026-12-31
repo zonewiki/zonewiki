@@ -176,8 +176,8 @@ If you both changed the same lines, a banner says "Ben changed the same lines wh
 The text can't be changed, and **Done** saves nothing, until you pick one of its buttons:
 
 - **Reload theirs** loads the page as it is now; your text is first saved into the page's history, so it isn't lost.
-  On a page [git ignores](history.md#every-change-is-a-commit) it is refused, as no version could keep your text, and **Keep mine** there leaves no version of theirs.
 - **Keep mine** saves your text over theirs; their version stays in the page's history.
+  On a page Zonewiki keeps no versions of (one [git ignores](history.md#every-change-is-a-commit), say) both are refused, as one of the two texts would be lost: copy yours, or merge by hand.
 - **Merge by hand** (whole pages only) puts both into the text, between `<<<<<<<`, `=======` and `>>>>>>>` lines, for you to sort out.
   Zonewiki then saves only once those lines are gone, and asks before **Done** if any are left.
 

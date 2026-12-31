@@ -1137,7 +1137,7 @@ without git nothing to commit),
 then reloads,
 so what you typed, up to the click, is in the page's history,
 not lost.
-On a page git ignores, whose history can't keep it, or where git can't say, it is refused, nothing written: the banner says so, and the text stays to copy or to merge by hand (`TestASetAsideOnAnIgnoredPageKeepsTheText`).
+On a page git takes nothing of (ignored, marked, or in a git repository of its own: Version history in `docs/spec/rendering.md`), whose history can't keep it, or where git can't say, it is refused, nothing written: the banner says so and what can be done, copy the text or, for a whole page, merge by hand (`TestASetAsideOnAnIgnoredPageKeepsTheText`).
 Refused, or answered by anything but the save API's `{set_aside}` (a lost session's login page), it doesn't reload: the banner stays and says the refusal's words, or "Zonewiki couldn’t set your text aside (its log says why). Your text is still here."
 
 #### Keep mine
@@ -1147,7 +1147,8 @@ A section goes where its heading is now, the line the editor keeps in `section_h
 if that can't be told, the heading gone or several like it, nothing is written, a 409 `section_gone` the banner explains.
 Whatever the page held that was never in git is committed first (only for `overwrite=1` or `force_section`, so a new page's saves, which have no hash yet, commit nothing),
 by its author or Zonewiki (`KeepPending`, as before a delete, restore or rename: Commits in `docs/spec/users.md`).
-Over the text of a page git was told not to look at, which nothing commits, it is refused, nothing written (a 409 in words; Version history in `docs/spec/rendering.md`): the text stays in the editor, to copy or to merge by hand.
+Over the text of a page git takes nothing of, which nothing commits, it is refused in the same way, nothing written (a 409 in words): the text stays in the editor.
+A page changed by hand as Keep mine writes (409 `file_changed`) is told at the banner, to choose again.
 Refused otherwise, or answered by anything but the save API's JSON, the banner stays and the "Not saved" banner says so.
 
 #### Merge by hand
@@ -1214,7 +1215,8 @@ One draft per page, shared: an editor's save onto a page someone else auto-saved
 It rests on the text where pages' own checks mark it so (`EditorSave`'s mark, never read from `file_hash` alone): its hash is the page's (`ChangedSince`, a section's `SpliceSent`), it was merged cleanly onto the page (`MergeSave`; a save replayed from the browser's copy is checked against its `base` so), it is a tick (the text toggled is the one read under the lock, `TickRead`), it is the user's own new page holding the save's very text (`OwnNewPage`), or there is no page yet.
 The version that later takes the draft (Done, Commit, the idle save, the exit's, or a write that commits it first) has its last writer as author, or the one who pressed Done where they are one of its writers (Done that changes nothing, by one who wrote none of the draft, names its last writer with `Save <slug>`, never the presser: `doneAuthor`, `TestJoinsDoneThatChangesNothingNamesADraftsWriter`), and every other writer as a `Co-authored-by: name <name@zone>` trailer (`store.Store.LandWrites`; Commits in `docs/spec/users.md`): alice and bob saving in turns, then alice's Done, make one version, alice's, naming bob.
 A save that doesn't rest on the text (a script's save or Done with no `file_hash`) commits whatever the page holds not in a version first (`KeepPending`: `Save <slug>`, in its writers' names, or Zonewiki's where none is known: a hand edit, a draft whose writer a restart forgot), unless the draft is the user's alone; where the writers can't be read, nothing is written.
-Keep mine and `force_section` commit it first always, or are refused where git was told not to look at the page.
+Keep mine and `force_section` commit it first always.
+Where git takes nothing of the page, so that nothing can commit it, each of these is refused, nothing written (409 in words): a script sends the `file_hash` of the text it read, and its save goes on.
 Every write that isn't an editor's save (delete, restore, rename, move, MCP writes, appends) commits a draft another wrote in first, as the draft's (`KeepPending`, `CommitOthersDrafts`), so their text is never in another's commit as theirs alone, and Keep mine can't lose it for good; a write to many pages commits one version per author and co-writers (`KeepPendingPages`; the same writers in another order, the same one last, make one), so no version names a co-writer of a page they didn't write.
 What is uncommitted is asked only of the spaces of the files the write writes, so a space that can't be read stops no write elsewhere (`KeepPendingPages`); where the files' own space can't say, the write is refused with nothing changed.
 A draft records its writers, the last writer last, and since when: the time of the last write that left its text out of a version (an auto-save, a tick, a write whose commit failed; a commit of the draft that failed keeps its time), in memory on git, so a restart forgets both, and in the entry's row on SQLite, the names a line each in its writer column (`storage.Unversioned`'s `Writers` and `Since`, `store.Drafts`).

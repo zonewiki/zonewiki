@@ -650,12 +650,19 @@ func (p *landPlan) overFolders() error {
 }
 
 // marksKept: nil where p neither takes a marked file away (removalsTracked)
-// nor restores over what only one holds (restoresOver).
+// nor goes unseen over a file git takes nothing of (restoresOver); one not as
+// p expects it is told as changed: made by hand meanwhile, git has it not yet.
 func (p *landPlan) marksKept() error {
 	if err := p.removalsTracked(); err != nil {
 		return err
 	}
-	return p.restoresOver()
+	if err := p.restoresOver(); err != nil {
+		if changed := p.s.expect(p.l.Expect); changed != nil {
+			return changed
+		}
+		return err
+	}
+	return nil
 }
 
 // removalsTracked: nil where git can say which of the files taken away
@@ -691,36 +698,37 @@ func (p *landPlan) removalsTracked() error {
 	return nil
 }
 
-// restoresOver: nil where p restores nothing (Landing.Restores), or every
-// marked file (listed) its writes go over is gone or as in the index; else a
-// storage.MarkedError, or git's or the disk's error where that can't be told,
-// before anything is placed: what the file holds is in no version, and git
-// status, which an undo and a restore ask first, doesn't name it.
+// restoresOver: nil where p restores nothing (Landing.Restores), or git takes
+// every file its writes go over, or it isn't there; else a
+// storage.MarkedError of one that git holds nothing of (ignored, or in a git
+// repository of its own) or is marked (listed), or git's or the disk's error
+// where that can't be told, before anything is placed: what the file holds
+// may be in no version, and no commit would take it or what goes over it. A
+// caller commits first what a page holds uncommitted, so one git doesn't
+// have by now is one it takes nothing of.
 func (p *landPlan) restoresOver() error {
 	git := p.s.opts.Git
 	if git == nil || !p.l.Restores {
 		return nil
 	}
-	var rels []string
+	var there []string
 	for _, w := range p.l.Writes {
-		if !w.Removes() { // a removal is removalsTracked's
-			rels = append(rels, w.Rel)
+		if w.Removes() { // removalsTracked's
+			continue
+		}
+		if _, err := os.Lstat(filepath.Join(p.s.root, filepath.FromSlash(w.Rel))); err == nil {
+			there = append(there, w.Rel)
+		} else if !notThere(err) {
+			return err
 		}
 	}
-	ids, marked, err := listed(git, p.l.Message, rels)
+	ids, marked, err := listed(git, p.l.Message, there)
 	if err != nil {
 		return err
 	}
-	for _, rel := range marked {
-		if _, err := os.Lstat(filepath.Join(p.s.root, filepath.FromSlash(rel))); notThere(err) {
-			continue
-		} else if err != nil {
-			return err
-		}
-		if same, err := lies(git, p.l.Message, rel, ids[rel]); err != nil {
-			return err
-		} else if !same {
-			return &storage.MarkedError{Rel: rel}
+	for _, rel := range there {
+		if untracked := ids[rel] == ""; untracked || slices.Contains(marked, rel) {
+			return &storage.MarkedError{Rel: rel, Untracked: untracked}
 		}
 	}
 	return nil

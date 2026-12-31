@@ -40,7 +40,7 @@ func TestLinksStayAsTypedOnEveryWrite(t *testing.T) {
 	if got := spaceLinksFile(t, cn, layouttest.Own("alice", "plan")); got != "[[todo|To do]]\n" {
 		t.Errorf("a new page: %q", got)
 	}
-	_, text, _, err := cn.ChangePageOp(ph, alice, layouttest.Space("dev", "x"), "Update", "", func(old string) (string, error) {
+	_, text, _, err := cn.ChangePageOp(ph, alice, layouttest.Space("dev", "x"), "Update", "", false, func(old string) (string, error) {
 		return old + "\n[[idea#Top]]\n", nil
 	})
 	if err != nil || !strings.HasSuffix(text, "\n[[idea#Top]]\n") || spaceLinksFile(t, cn, layouttest.Space("dev", "x")) != text {
@@ -48,7 +48,7 @@ func TestLinksStayAsTypedOnEveryWrite(t *testing.T) {
 	}
 
 	// A shared page's links stay as written.
-	if _, text, _, err := cn.ChangePageOp(ph, alice, "main/x", "Update", "", func(string) (string, error) { return links, nil }); err != nil || text != links {
+	if _, text, _, err := cn.ChangePageOp(ph, alice, "main/x", "Update", "", false, func(string) (string, error) { return links, nil }); err != nil || text != links {
 		t.Errorf("a shared page: %q, %v", text, err)
 	}
 }
@@ -86,7 +86,7 @@ func TestNoteLinksWhereANoteIsFiled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := cn.ChangePageOp(ph, alice, note, "Update", "", func(old string) (string, error) { return old + "\nAnd [[more]].\n", nil }); err != nil {
+	if _, _, _, err := cn.ChangePageOp(ph, alice, note, "Update", "", false, func(old string) (string, error) { return old + "\nAnd [[more]].\n", nil }); err != nil {
 		t.Fatal(err)
 	}
 	if got := spaceLinksFile(t, cn, note); !strings.Contains(got, "See [[idea]].") || !strings.Contains(got, "And [[more]].") {

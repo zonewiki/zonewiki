@@ -528,6 +528,7 @@ Content gets one trailing newline.
   A hash Zonewiki no longer keeps (a restart), or texts that won't merge (a binary one): nothing written, read it again.
   The merge is Zonewiki's own, as git's but for lines both only added at one place, which it keeps both (`textmerge`; Merge on save in `docs/spec/editor.md`), with git or without.
 - Without `base_hash`, an overwrite replaces whatever the page holds (what it held uncommitted committed first: Pages open in the editor).
+  Where git takes nothing of the page (ignored, say), it is refused, nothing written, as no version would hold a text the model may not have read: the error says to read the page and pass its hash, and with it the write goes on (Version history in `rendering.md`).
 
 **A new page's result** names up to five pages whose title or file name is close (`similarPages`: `difflib` ratio ≥ 0.8 on normalised titles and last slug parts), so the model notices when it should extend one instead.
 With semantic search it also names the three pages closest to it in content (`closeInContent`, `semantic.Index.RelatedToText`: the new text's sections embedded at once, since the worker indexes the page later; pages it links to and those already named for a similar name left out), which a different name doesn't hide, with the advice to merge into one that covers the topic, else link them.

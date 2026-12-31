@@ -44,6 +44,16 @@ func unversionedCall(t *testing.T, wk *wiki.Wiki, tool string, args map[string]a
 	return text
 }
 
+// unversionedHash: the hash read_page's answer gives.
+func unversionedHash(t *testing.T, read string) string {
+	t.Helper()
+	_, hash, ok := strings.Cut(read, "hash: ")
+	if !ok {
+		t.Fatalf("no hash in %s", read)
+	}
+	return strings.Fields(hash)[0]
+}
+
 const unversionedPromise = "It can be restored from Deleted Pages"
 
 // delete_page promises a way back only where there is one: not for a page
@@ -78,12 +88,21 @@ func TestAWriteOfAPageGitIgnoresSaysSo(t *testing.T) {
 	t.Parallel()
 	wk := unversionedWiki(t, "drafts/\n*.bin\n")
 	const says = "Zonewiki keeps no version of what is written there"
+	over := map[string]any{"slug": "main/drafts/a", "content": "# A\n\nother words\n", "overwrite": true}
+	read := unversionedCall(t, wk, "read_page", map[string]any{"slug": "main/drafts/a"})
+	if got, failed := spacedToolsCall(t, wk, "write_page", over, access.AsUser("alice")); !failed || !strings.Contains(got, "Nothing was changed: git keeps nothing of “main/drafts/a.md”") || !strings.Contains(got, "base_hash") {
+		t.Errorf("an overwrite of a text not read: %s", got)
+	}
+	if again := unversionedCall(t, wk, "read_page", map[string]any{"slug": "main/drafts/a"}); again != read {
+		t.Errorf("refused, the page is\n%s\nwas\n%s", again, read)
+	}
+	over["base_hash"] = unversionedHash(t, read)
 	for _, c := range []struct {
 		tool string
 		args map[string]any
 	}{
 		{"write_page", map[string]any{"slug": "main/drafts/new", "content": "# New\n"}},
-		{"write_page", map[string]any{"slug": "main/drafts/a", "content": "# A\n\nother words\n", "overwrite": true}},
+		{"write_page", over},
 		{"edit_page", map[string]any{"slug": "main/drafts/a", "old_string": "other", "new_string": "more"}},
 		{"append_to_page", map[string]any{"slug": "main/drafts/a", "content": "last"}},
 		{"replace_in_pages", map[string]any{"find": "more words", "replace": "few words", "dry_run": false}},
@@ -261,7 +280,7 @@ func TestATagRenameNamesTheIgnoredFilesItChangedAlone(t *testing.T) {
 		unversionedCall(t, wk, "create_task", map[string]any{"title": "Go", "list": "main/" + list, "tags": []string{list}})
 	}
 	unversionedCall(t, wk, "create_task", map[string]any{"title": "Rest", "tags": []string{"own"}})
-	unversionedCall(t, wk, "write_page", map[string]any{"slug": "main/drafts/a", "content": "# A\n\n[[tasks: tag=chores]]\n", "overwrite": true})
+	unversionedCall(t, wk, "append_to_page", map[string]any{"slug": "main/drafts/a", "content": "[[tasks: tag=chores]]"})
 	got := unversionedCall(t, wk, "rename_task_tag", map[string]any{"tag": "chores", "new_tag": "jobs"})
 	tasks := func(list string) string { return layouttest.Tasks(layouttest.Main, "lists", list, "tasks.json") }
 	for file, named := range map[string]bool{tasks("chores"): true, "main/drafts/a.md": true, tasks("errands"): false} {

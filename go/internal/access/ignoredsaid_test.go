@@ -53,6 +53,10 @@ func TestIgnoredSaidNamesOnlyAFileSeen(t *testing.T) {
 		}
 	}
 	for user, named := range map[string]bool{"alice": true, "carol": false} { // of a file git was told not to look at
+		untracked := ac.IgnoredSaid(AsUser(user), &store.MarkedError{Rel: dev, Untracked: true})
+		if !errors.Is(untracked, ErrIgnored) || strings.Contains(untracked.Error(), dev) != named || !strings.Contains(untracked.Error(), "git keeps nothing of") {
+			t.Errorf("%s, a file git holds nothing of: %v; want it named: %v", user, untracked, named)
+		}
 		err := ac.IgnoredSaid(AsUser(user), fmt.Errorf("a landing: %w", &store.MarkedError{Rel: dev}))
 		if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || !errors.Is(err, ErrIgnored) ||
 			strings.Contains(err.Error(), dev) != named || strings.Contains(err.Error(), "you can't see") == named {

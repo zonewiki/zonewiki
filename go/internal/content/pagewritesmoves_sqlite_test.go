@@ -26,7 +26,7 @@ func TestOnSQLiteAPagesChangeIsUndone(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
 	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
-	if _, _, _, err := cn.ChangePageOp(ph, alice, "main/notes", "Replace", "", func(string) (string, error) { return "# Notes\n\nTwo.\n", nil }); err != nil {
+	if _, _, _, err := cn.ChangePageOp(ph, alice, "main/notes", "Replace", "", false, func(string) (string, error) { return "# Notes\n\nTwo.\n", nil }); err != nil {
 		t.Fatal(err)
 	}
 	log, err := cn.GitLog(filepath.Join(cn.Cfg.Data, "main/notes.md"), 1)

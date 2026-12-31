@@ -69,6 +69,7 @@ With `done=1` the save is committed too and the answer adds `done: true`; never 
 A clean merge with another's change (`merge=1`) adds `merged`, `by` and the merged `content`.
 A conflict is 409 `{ error: "file_changed", file_hash, by, conflict }` (Merge on save in `docs/spec/editor.md`).
 A page changed on disk between the save's read and its write (by hand) is a conflict too, nothing written: 409 `{ error: "file_changed", file_hash }`, the hash of the text it holds now.
+A save without `file_hash`, Keep mine and Reload theirs on a page git takes nothing of are refused in words, a 409 in plain text, nothing written (Version history in `rendering.md`).
 A save on leaving (`leaving=1`) refused and kept as its user's left draft adds `left: true` to its 409; `keep_left=1` answers 204 once kept (Leaving the page in conflict in `docs/spec/editor.md`).
 A whole page's save on leaving (`leaving=1`, `keep_left=1`) of a signed-in user may carry `base`, the text of its `file_hash`, kept to merge from where the server forgot it (The texts merged from).
 `replay=1` (the browser's copy of a save on leaving, posted again) that is the user's last save on leaving taken (its `content`, `file_hash` and section range alike) returns 200 `{ taken: true, file_hash }`, the page's hash now, nothing written; any other is saved as any save on leaving (The note of a save on leaving taken).

@@ -52,9 +52,10 @@ const (
 	// msgPageSetAsideNotReloaded: Set aside's text committed, the page
 	// changed before it was put back (SetAsideOp's second write).
 	msgPageSetAsideNotReloaded message = "Your text is set aside in the history of “%s”, but the page was changed meanwhile and was not reloaded. Open it again."
-	// msgPageSetAsideIgnored: Set aside refused, as no version would keep
-	// the text (git ignores the page).
-	msgPageSetAsideIgnored message = "Nothing was changed: git ignores “%s” (.gitignore), so its history can't keep your text, which is still here. Copy it, or merge the two by hand."
+	// msgPageAtBanner: why a clash's Reload theirs or Keep mine was refused
+	// (atBanner), and what its user can do there: a section's banner has no
+	// Merge by hand.
+	msgPageAtBanner message = "%s Copy your text, or press Merge by hand where the banner offers it."
 )
 
 // A page that isn't there, or not one the user sees.

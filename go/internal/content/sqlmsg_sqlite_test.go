@@ -30,7 +30,7 @@ func sqlMsgWiki(t *testing.T) (*Content, []string) {
 			t.Fatalf("rename %s: %v", r[0], err)
 		}
 	}
-	if _, _, _, err := cn.ChangePageOp(ph, alice, "dev/x", "Replace", ": from ~/alice/home/salary", func(string) (string, error) { return "# X\n\nTwo.\n", nil }); err != nil {
+	if _, _, _, err := cn.ChangePageOp(ph, alice, "dev/x", "Replace", ": from ~/alice/home/salary", false, func(string) (string, error) { return "# X\n\nTwo.\n", nil }); err != nil {
 		t.Fatal(err)
 	}
 	return cn, []string{"Rename main/a to dev/a", "Rename main/b to main/c", "Replace dev/x: from ~/alice/home/salary"}
