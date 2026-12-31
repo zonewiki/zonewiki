@@ -153,35 +153,15 @@ func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki
 	if !ok {
 		return
 	}
-	mimeType := pagefiles.MediaType(filename)
-	csp, inline := "", inlineTypes[mimeType]
+	disposition := uploadHead(w.Header(), r, filename)
 	// Its time (Last-Modified) would let a browser keep it and show it
 	// again without asking: to who signs in next on that browser, or after
 	// its user left the space. Asked for again each time, who sees it is
 	// asked again too (a 304 only to them).
 	cache := "private, no-cache"
-	switch {
-	case mdtext.IsHTMLFile(filename):
-		mimeType = "text/html; charset=utf-8"
-		csp, inline = htmlPolicy(r)
+	if mdtext.IsHTMLFile(filename) {
 		cache = "no-store" // one address, two answers: the download kept is never the frame's
-	case mimeType == "image/svg+xml":
-		csp = svgCSP
-	case mimeType == "text/plain":
-		mimeType += "; charset=utf-8"
 	}
-	disposition := ""
-	if !inline {
-		// A download keeps its name but not its type: an uploaded .js served
-		// as text/javascript would run from <script src=…> (a download
-		// doesn't stop that), and script-src 'self' trusts Zonewiki's own origin.
-		mimeType, disposition = "application/octet-stream", "attachment"
-	}
-	w.Header().Set("Content-Type", mimeType)
-	if csp != "" {
-		w.Header().Set("Content-Security-Policy", csp)
-	}
-	frameableBySelf(w.Header()) // a page may show it in an <iframe>
 	w.Header().Set("Cache-Control", cache)
 	keptAt := ""
 	if p.ATasks() {
@@ -189,6 +169,35 @@ func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki
 		keptAt = "/" + rel // never "": the address by the task's id is another file to another reader
 	}
 	serveOpened(w, r, f, filename, disposition, keptAt)
+}
+
+// uploadHead: how the upload filename is served to r, in h: its type, its
+// policy where it has one of its own, and that a page may frame it; whether
+// it is kept is the caller's to say. disposition: serveOpened's.
+func uploadHead(h http.Header, r *http.Request, filename string) (disposition string) {
+	mimeType := pagefiles.MediaType(filename)
+	csp, inline := "", inlineTypes[mimeType]
+	switch {
+	case mdtext.IsHTMLFile(filename):
+		mimeType = "text/html; charset=utf-8"
+		csp, inline = htmlPolicy(r)
+	case mimeType == "image/svg+xml":
+		csp = svgCSP
+	case mimeType == "text/plain":
+		mimeType += "; charset=utf-8"
+	}
+	if !inline {
+		// A download keeps its name but not its type: an uploaded .js served
+		// as text/javascript would run from <script src=…> (a download
+		// doesn't stop that), and script-src 'self' trusts Zonewiki's own origin.
+		mimeType, disposition = "application/octet-stream", "attachment"
+	}
+	h.Set("Content-Type", mimeType)
+	if csp != "" {
+		h.Set("Content-Security-Policy", csp)
+	}
+	frameableBySelf(h) // a page may show it in an <iframe>
+	return disposition
 }
 
 // uploadForm: r with its form read (ParseMultipartForm). A bearer token or
