@@ -1117,6 +1117,7 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 	today := map[string]int{
 		"internal/access/membership.go limitReaches":   2, // the one place they decide (for Member and AdminAt): HasPrivate for a user's place, HasSpace for the main space's and a made one's
+		"internal/access/membership.go Nobody":         2, // makes an asker of no place at all: NoPrivate set, WithSpaces(nil)
 		"internal/access/membership.go EveryReaderAsk": 1, // WithSpaces(nil): makes an asker of no space but the personal one to ask as, for what every reader sees
 		"internal/news/watch.go UnwatchKey":            1, // Narrowed: that there is a limit at all, then WatchKey (NameFor) for what it reaches; for ending a watch alone
 		"internal/access/grants.go Less.Asker":         2, // makes a connection's asker from its grant: NoPrivate set, WithSpaces

@@ -54,7 +54,10 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 		"ticketAsker",    // the user of an upload ticket handed out under their MCP token, while it is still theirs: of no connection, as mcpAuthorized
 	}
 	// Where an asker is written out as a literal with a name.
-	askerMakers := []string{"Asker"} // Less.Asker: a connection's, from what its user gave it less
+	askerMakers := []string{
+		"Asker",  // Less.Asker: a connection's, from what its user gave it less
+		"Nobody", // no name of a user's: who a share link's request is asked as, in no place
+	}
 
 	fset := token.NewFileSet()
 	files := packagePaths(t)

@@ -56,6 +56,15 @@ type Asker = askerpkg.Asker
 //zone:door
 func AsUser(name string) Asker { return askerpkg.User(name) }
 
+// Nobody: an asker who is in no place and changes nothing: who a request is
+// asked as that comes with a share link's address alone, so that whatever it
+// asks beside the link (OpenShare, in pages) answers nothing. Not a visitor,
+// whom the main space may take in, though named as one: never "", which is
+// Zonewiki itself.
+func Nobody() Asker {
+	return Asker{Name: store.Visitor, ReadOnly: true, NoPrivate: true}.WithSpaces(nil)
+}
+
 // SeesTaskFiles: user sees files of the task id: who sees a task of it
 // (TaskCopies), in whichever space, or whose files wait for one
 // (waitsForTask). Which files those are is each place's own question
