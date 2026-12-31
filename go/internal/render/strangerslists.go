@@ -22,11 +22,13 @@ func strangerWordSet(lists ...string) map[string]bool {
 }
 
 // strangerVoid: the tags that have no end. strangerInline: those a word
-// may go on over. strangerLabelTags: those a heading keeps in the page's
+// may go on over; strangerLineTags: what a link's target may, besides.
+// strangerLabelTags: those a heading keeps in the page's
 // contents, as tocLabel's.
 var (
 	strangerVoid      = strangerWordSet(`area br col hr img input source track wbr`)
 	strangerInline    = strangerWordSet(`a abbr b bdi bdo cite del em font i ins mark q s small span strike strong sub sup u wbr`)
+	strangerLineTags  = strangerWordSet(`br code img`)
 	strangerLabelTags = strangerWordSet(`code del em span strong`)
 )
 

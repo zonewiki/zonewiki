@@ -15,6 +15,7 @@ package render
 import (
 	"bytes"
 	gohtml "html"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -22,8 +23,7 @@ import (
 )
 
 // AnotherPage: what Env.Wikilink gives for a link its reader may not
-// follow, words and all. A heading that holds it keeps no id, which was
-// made from the link as written.
+// follow, words and all.
 const AnotherPage = `<span class="another-page">` + mdtext.AnotherPage + `</span>`
 
 // anImage: the words where a picture isn't the stranger's to see. Never its
@@ -45,20 +45,55 @@ type Strangers struct {
 }
 
 // Clean: rendered, a whole render, fit for strangers, and its ## and ###
-// headings, whose labels are cleaned with it (Env.TOC's are not).
+// headings, whose labels are cleaned with it (Env.TOC's are not). rendered
+// is all of the page that its links' "#part" may lead to: a link to a part
+// that isn't in it opens nothing, and a wikilink to one is AnotherPage, as
+// it may be named after what a heading no longer says. Leaving one out can
+// change a heading and so its id, so it is read again until none is new.
 func (s Strangers) Clean(rendered string) (string, []TOCEntry) {
-	w := &strangerWalk{Strangers: s}
+	dead := map[string]bool{}
+	for round := 0; ; round++ {
+		w := &strangerWalk{Strangers: s, dead: dead, noParts: round == maxPartRounds, ids: map[string]bool{}, parts: map[string]bool{}}
+		w.walk(rendered)
+		found := false
+		for part := range w.parts {
+			if !w.has(part) {
+				found, dead[part] = true, true
+			}
+		}
+		if !found {
+			return string(w.out), w.toc
+		}
+	}
+}
+
+// maxPartRounds: how often a render is read for links to parts it hasn't.
+// After that none of them opens anything.
+const maxPartRounds = 10
+
+// has: whether what was written has the part a "#part" names, as a browser
+// or the page's own script finds it (hashTarget in js/util.js).
+func (w *strangerWalk) has(part string) bool {
+	if plain, err := url.PathUnescape(part); err == nil {
+		part = plain
+	}
+	return part == "" || part == "top" || w.ids[part] || w.ids["user-content-"+part]
+}
+
+// walk: rendered, written anew into out.
+func (w *strangerWalk) walk(rendered string) {
 	raw := []byte(rendered)
 	for at := 0; at >= 0 && at < len(raw); {
 		n := bytes.IndexByte(raw[at:], '<')
 		if n < 0 {
+			w.ahead = nil
 			w.text(string(raw[at:]))
 			break
 		}
+		w.ahead = raw[at+n:]
 		w.text(string(raw[at : at+n]))
 		at = w.markup(raw, at+n)
 	}
-	return string(w.out), w.toc
 }
 
 // strangerWalk: a render on its way through Clean.
@@ -71,6 +106,18 @@ type strangerWalk struct {
 	// follow an inline tag (a link ends at a "ü", emphasis at a "*").
 	cut  bool
 	head *strangerHeading // the heading it is in; nil: none
+	// target: the "(…)" of a link that was shown as text, which it is in.
+	target openTarget
+	// link: it is in a "[[…" left as text, which a tag cut, up to its "]]".
+	link bool
+	// ahead: what follows the text that is read.
+	ahead []byte
+	// gone: it is in a wikilink that was left out, up to its end.
+	gone bool
+	// ids: of what was written. parts: the "#part"s links were given; dead:
+	// those known to lead nowhere; noParts: none is given any more.
+	ids, parts, dead map[string]bool
+	noParts          bool
 }
 
 // codeKind: what a text between tags is.
@@ -91,7 +138,8 @@ type strangerHeading struct {
 	end     int // past it
 	level   int
 	label   []byte
-	changed bool // it named what it may not: its id does too
+	words   []byte // its text, as its id is made of it (headingTitle)
+	unnamed bool   // in a part that its id leaves out: a footnote's number
 }
 
 // markup: past what the "<" at p begins; -1 where that has no end, as a
@@ -115,11 +163,18 @@ func (w *strangerWalk) markup(raw []byte, p int) int {
 	}
 	w.code = noCode
 	w.cut = w.cut && strangerInline[tag.name]
+	if !strangerInline[tag.name] && !strangerLineTags[tag.name] {
+		w.target, w.gone, w.link = openTarget{}, false, false
+	}
+	if w.gone {
+		w.gone = tag.name != "a"
+		return end
+	}
 	switch {
 	case tag.closing:
 		w.endTag(tag)
 	case tag.name == "style":
-		return w.style(raw, end)
+		return w.style(raw, end, tag.selfClosing)
 	default:
 		w.startTag(tag)
 	}
@@ -128,29 +183,64 @@ func (w *strangerWalk) markup(raw []byte, p int) int {
 
 // text: a text between tags, its references read and written anew.
 func (w *strangerWalk) text(raw string) {
-	if raw == "" {
+	if raw == "" || w.gone || w.code != noCode && w.target.open() {
 		return
 	}
 	text := gohtml.UnescapeString(raw)
+	if w.link {
+		_, after, ends := strings.Cut(text, "]]")
+		if w.link, text = !ends, strings.TrimLeft(after, "]"); text == "" {
+			return
+		}
+	}
 	switch w.code {
 	case noCode:
-		if w.cut {
-			if text = afterName(text); text == "" {
-				return // it may go on past the next tag too
-			}
-		}
-		seen := w.Words(text)
-		w.cut = seen != text && strings.HasSuffix(seen, mdtext.AnotherPage)
-		if seen != text {
-			w.changed()
-		}
-		text = seen
+		text = w.words(text)
 	case mathCode:
 		text = w.Drawn(texCommentRE.ReplaceAllString(text, "$1"))
 	case diagramCode:
 		text = w.Drawn(diagramUnseenRE.ReplaceAllString(text, ""))
 	}
+	if w.head != nil && !w.head.unnamed {
+		w.head.words = append(w.head.words, text...)
+	}
 	w.write(gohtml.EscapeString(text), true)
+}
+
+// words: text, words of the page, without what they may not say: the rest
+// of an address or a target the text before it started, a target or a
+// wikilink that tags cut, and what Words takes out.
+func (w *strangerWalk) words(text string) string {
+	link := ""
+	if i := strings.LastIndex(text, "[["); i >= 0 && !strings.Contains(text[i:], "]]") && linkEnds(w.ahead) {
+		text, link, w.link = text[:i], mdtext.AnotherPage, true
+	}
+	if w.cut {
+		if text = afterName(text); text+link == "" {
+			return "" // it may go on past the next tag too
+		}
+	}
+	text = definedTargetRE.ReplaceAllString(w.target.cut(text), "$1") + link
+	seen := w.Words(text)
+	w.cut = seen != text && strings.HasSuffix(seen, mdtext.AnotherPage)
+	return seen
+}
+
+// linkEnds: a "[[" before ahead, which starts with a tag, has its "]]" in it,
+// in the same paragraph; not looked for further than a name goes.
+func linkEnds(ahead []byte) bool {
+	const far = 4096
+	before, _, found := bytes.Cut(ahead[:min(len(ahead), far)], []byte("]]"))
+	for found {
+		n := bytes.IndexByte(before, '<')
+		if n < 0 {
+			return true
+		}
+		before = bytes.TrimPrefix(before[n+1:], []byte("/"))
+		name := asciiLower(before[:tagNameEnd(before, 0)])
+		found = strangerInline[name] || strangerLineTags[name]
+	}
+	return false
 }
 
 // afterName: text without the rest of an address it starts with, where it
@@ -187,11 +277,18 @@ func (w *strangerWalk) startTag(tag htmlTag) {
 	clean := w.attrs(tag)
 	if tag.name == "img" && !clean.has("src") {
 		w.write(anImage, true)
-		w.changed()
 		return
 	}
-	if tag.name == "span" && slices.Contains(classes, "another-page") {
-		w.changed()
+	if tag.name == "a" && slices.Contains(classes, "wikilink") && !clean.has("href") {
+		w.write(AnotherPage, true)
+		w.gone = true
+		return
+	}
+	if id := clean.attr("id"); id != "" && headingLevel(tag.name) == 0 {
+		w.ids[id] = true
+	}
+	if w.head != nil && tag.name == "a" {
+		w.head.unnamed = slices.Contains(classes, "footnote-ref") || slices.Contains(classes, "external-image")
 	}
 	level := headingLevel(tag.name)
 	start := len(w.out)
@@ -224,13 +321,6 @@ func (w *strangerWalk) checkbox(tag htmlTag) {
 	w.write(box.String(), false)
 }
 
-// changed: the heading it is in names what it may not.
-func (w *strangerWalk) changed() {
-	if w.head != nil {
-		w.head.changed = true
-	}
-}
-
 // headingLevel: 1 to 6 for h1 to h6, else 0.
 func headingLevel(name string) int {
 	if len(name) == 2 && name[0] == 'h' && name[1] >= '1' && name[1] <= '6' {
@@ -248,15 +338,30 @@ func (w *strangerWalk) endTag(tag htmlTag) {
 	level := headingLevel(tag.name)
 	if h := w.head; h != nil && level > 0 {
 		w.head = nil
-		id := h.tag.attr("id")
-		if h.changed {
+		if id := h.tag.attr("id"); !h.saysID(id) {
 			body := string(w.out[h.end:])
 			w.out = append(append(w.out[:h.start], h.tag.without("id").String()...), body...)
-		} else if h.level > 1 && h.level < 4 && id != "" {
-			w.toc = append(w.toc, TOCEntry{h.level, id, strings.TrimSpace(string(h.label))})
+		} else if id != "" {
+			w.ids[id] = true
+			if h.level == 2 || h.level == 3 {
+				w.toc = append(w.toc, TOCEntry{h.level, id, strings.TrimSpace(string(h.label))})
+			}
 		}
 	}
+	if w.head != nil && tag.name == "a" {
+		w.head.unnamed = false
+	}
 	w.write("</"+tag.name+">", strangerLabelTags[tag.name])
+}
+
+// saysID: id says no more than the heading does: it is what its words make
+// (mdtext.HeadingID), maybe with a number (uniqueSlug); one made of what
+// they no longer say isn't. One with "user-content-" in front is a word of
+// Zonewiki's own list (HeadingID) or the page's writer's.
+func (h *strangerHeading) saysID(id string) bool {
+	letters := func(id string) string { return strings.ReplaceAll(id, "-", "") }
+	number, ok := strings.CutPrefix(letters(id), letters(mdtext.HeadingID(string(h.words))))
+	return ok && strings.Trim(number, "0123456789") == "" || strings.HasPrefix(id, "user-content-")
 }
 
 // frame writes a frame of a file that may be loaded, sealed as htmlFrame
@@ -271,13 +376,19 @@ func (w *strangerWalk) frame(tag htmlTag) {
 }
 
 // style writes the <style> whose text starts at p, if all of it may be,
-// and gives where it ends; -1 where it doesn't.
-func (w *strangerWalk) style(raw []byte, p int) int {
+// and gives where it ends; -1 where it doesn't. A browser reads its text as
+// it stands, but in an <svg> as markup, references decoded: only one that
+// is the same either way, without "&" and "<", may be. One that ends itself
+// ("<style/>") does so in an <svg> alone: what follows is read as markup.
+func (w *strangerWalk) style(raw []byte, p int, selfClosing bool) int {
+	if selfClosing {
+		return p
+	}
 	end := rawTextEnd(raw, p, "style")
 	if end >= len(raw) {
 		return -1
 	}
-	if css, ok := w.css(string(raw[p:end])); ok && !strings.Contains(css, "<") {
+	if css, ok := w.css(string(raw[p:end])); ok && !strings.ContainsAny(css, "<&") {
 		w.write("<style>"+css+"</style>", false)
 	}
 	_, past := readTag(raw, end)
@@ -338,7 +449,13 @@ func (w *strangerWalk) address(name string, a htmlAttr) (string, bool) {
 	value := strings.TrimFunc(a.value, func(r rune) bool { return r <= ' ' })
 	switch {
 	case a.name == "href" && (name == "a" || name == "area"):
-		return w.Link(value)
+		addr, ok := w.Link(value)
+		if part, own := strings.CutPrefix(addr, "#"); own && ok {
+			if ok = !w.dead[part] && !w.noParts; ok {
+				w.parts[part] = true
+			}
+		}
+		return addr, ok
 	case a.name == "srcset":
 		return w.srcset(a.value)
 	case a.name == "src" || a.name == "poster" || name == "image":

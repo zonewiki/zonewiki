@@ -1,6 +1,7 @@
 package render
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -8,11 +9,14 @@ import (
 )
 
 // cleaned: html for strangers who may open and load what starts with
-// "/ok", and read any words but "acme".
+// "/ok", follow a "#part", and read any words but "acme".
 func cleaned(html string) (string, []TOCEntry) {
 	ok := func(target string) (string, bool) { return target, strings.HasPrefix(target, "/ok") }
+	link := func(target string) (string, bool) {
+		return target, strings.HasPrefix(target, "/ok") || strings.HasPrefix(target, "#")
+	}
 	words := func(s string) string { return strings.ReplaceAll(s, "acme", mdtext.AnotherPage) }
-	return Strangers{Link: ok, Load: ok, Words: words, Drawn: words}.Clean(html)
+	return Strangers{Link: link, Load: ok, Words: words, Drawn: words}.Clean(html)
 }
 
 // What a browser would read in it is written anew from the lists, with one
@@ -71,7 +75,28 @@ func TestStrangersClean(t *testing.T) {
 		`<style>p::after{content:"acme"}</style>a`:                                               `a`,
 		`<style>p{}</styles><b></STYLE >a`:                                                       `a`,
 		`a<style>p{}`:                                                                            `a`,
-		`<path fill="url(/no#a)" stroke="url(#b)"/>`:                                             `<path fill="none" stroke="url(&#34;#b&#34;)" />`,
+		"<svg>\n<style>&#64;import '//no';</style></svg>a":                                       "<svg>\n</svg>a",
+		`<svg><style>p{b:ur&#108;(//no)}</style></svg>a`:                                         `<svg></svg>a`,
+		`<svg><style/><g/></svg>a`:                                                               `<svg><g /></svg>a`,
+		// Targets the render left as text.
+		`<p>[a](../b.md) c [d](e "f :) g") h</p>`:                `<p>[a] c [d] h</p>`,
+		`[a](&lt;../b (x).md&gt; 't') c ![d](e(f)g) h`:           `[a] c ![d] h`,
+		`[a](../b <em>c</em> <code>d</code>.md) e`:               `[a]<em></em><code></code> e`,
+		`<p>[a](../b</p>c`:                                       `<p>[a]</p>c`,
+		"[a](../b\n\nc":                                          "[a]\n\nc",
+		"[a]: ../b.md 'c'\n[d]: e\n[f]: &lt;g h&gt;\n[i]: j/k l": "[a]:\n[d]: e\n[f]:\n[i]: j/k l",
+		`<code>[a](b)</code> f(x)[1] (y)`:                        `<code>[a](b)</code> f(x)[1] (y)`,
+		`[a](&lt;../b).md&gt; 't') c`:                            `[a] c`,
+		// A wikilink left as text, with tags in it.
+		`a [[b/<em>c</em> <code>d</code> [e]]] f`: `a ` + x + `<em></em><code></code> f`,
+		`<a href="/no">x [[b</a>|c]] d`:           `<a>x ` + x + `</a> d`,
+		`<p>[[a</p>b]] [[<b>c</b>`:                `<p>[[a</p>b]] [[<b>c</b>`,
+		// Links to a part that isn't there, a wikilink's words with them.
+		`<a href="#a">x</a><a href="#b" title="t">y</a><p id="a"></p>`:                         `<a href="#a">x</a><a>y</a><p id="a"></p>`,
+		`<a href="#b" class="wikilink">b <em>c</em></a>d <a class="wikilink" href="#">e</a>`:   AnotherPage + `d <a class="wikilink" href="#">e</a>`,
+		`<a href="#m%C3%BC">x</a><a href="#n">y</a><p id="mü"></p><p id="user-content-n"></p>`: `<a href="#m%C3%BC">x</a><a href="#n">y</a><p id="mü"></p><p id="user-content-n"></p>`,
+		`<a href="#b" class="wikilink">b<p>c</p>`:                                              AnotherPage + `<p>c</p>`,
+		`<path fill="url(/no#a)" stroke="url(#b)"/>`:                                           `<path fill="none" stroke="url(&#34;#b&#34;)" />`,
 	} {
 		got, _ := cleaned(in)
 		if got != want {
@@ -87,14 +112,35 @@ func TestStrangersClean(t *testing.T) {
 // isn't in the contents; any other is, with its own label, one whose id is
 // Zonewiki's own too (elementids.go).
 func TestStrangersHeadings(t *testing.T) {
-	got, toc := cleaned(`<h2 id="a">A <a href="/ok">b</a> <code>c</code></h2><h2 id="x-acme-y">acme</h2><h3 id="on-acme" class="k">On ` + AnotherPage +
+	got, toc := cleaned(`<h2 id="a-b-c-1">A <a href="/ok">b</a> <code>c</code></h2><h2 id="x-acme-y">acme</h2><h3 id="on-acme" class="k">On ` + AnotherPage +
 		`</h3><h2 id="acme-png"><img src="/no" alt="acme.png"></h2><h1 id="t">T</h1><h2 id="user-content-z">Z</h2>`)
-	want := `<h2 id="a">A <a href="/ok">b</a> <code>c</code></h2><h2>(another page)</h2><h3 class="k">On ` + AnotherPage +
+	want := `<h2 id="a-b-c-1">A <a href="/ok">b</a> <code>c</code></h2><h2>(another page)</h2><h3 class="k">On ` + AnotherPage +
 		`</h3><h2>(an image)</h2><h1 id="t">T</h1><h2 id="user-content-z">Z</h2>`
 	if got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
-	if len(toc) != 2 || toc[0] != (TOCEntry{2, "a", "A b <code>c</code>"}) || toc[1].ID != "user-content-z" {
+	if len(toc) != 2 || toc[0] != (TOCEntry{2, "a-b-c-1", "A b <code>c</code>"}) || toc[1].ID != "user-content-z" {
 		t.Errorf("contents: %+v", toc)
+	}
+	// Its id is made of its text but a footnote's number and a picture that
+	// is a link; and one that says a name a link in it said goes, and with
+	// it what led there.
+	got, _ = cleaned(`<h2 id="costs">Costs<sup id="fnref:1"><a href="#fn:1" class="footnote-ref">1</a></sup> <a href="/ok" class="external-image">p</a></h2>` +
+		`<h2 id="on-secret">On <a href="#secret" class="wikilink">secret</a></h2><a href="#on-secret">x</a><a href="#costs">y</a><p id="fn:1"></p>`)
+	want = `<h2 id="costs">Costs<sup id="fnref:1"><a href="#fn:1" class="footnote-ref">1</a></sup> <a href="/ok" class="external-image">p</a></h2>` +
+		`<h2>On ` + AnotherPage + `</h2><a>x</a><a href="#costs">y</a><p id="fn:1"></p>`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	// A long chain of such headings ends.
+	var chain strings.Builder
+	for i := range 40 {
+		fmt.Fprintf(&chain, `<h2 id="to-s%d">to <a href="#to-s%d" class="wikilink">s%d</a></h2>`, i, i+1, i)
+	}
+	asked := 0
+	same := func(s string) string { return s }
+	got, _ = Strangers{Link: func(target string) (string, bool) { asked++; return target, true }, Words: same, Drawn: same}.Clean(chain.String())
+	if strings.Contains(got, `class="wikilink"`) || asked > 40*(maxPartRounds+1) {
+		t.Errorf("a chain of links to parts that aren't there: %d links asked for, %.300s", asked, got)
 	}
 }
