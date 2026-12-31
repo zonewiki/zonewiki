@@ -117,12 +117,16 @@ type commit struct {
 
 // MendHistory takes the branch HEAD names back to its newest whole commit
 // where a power cut broke its history, by the saved note's landings (the
-// oldest first; none: only by the commits' own parents), and says what it
-// did, or why it left it ("" where all is whole). Of a whole one it names what
-// the branch's log leads to and the branch hasn't got (offBranchsLog). done:
-// nothing is left to look at again, as it is where the state can't be told, or
-// where the index couldn't be built anew, the commit-graph removed, the branch
-// synced or its log mended.
+// oldest first; none: only by the commits' own parents), takes the lines of
+// lost commits out of the logs of HEAD and the branch (mendLogs), and says
+// what it did, or why it left it ("" where there is nothing to say). It names,
+// and never brings back, what the log of a branch it didn't take back leads to
+// and the branch hasn't got (offBranchsLog), and what HEAD's log leads to and
+// no ref has (offHeadsLog). done: nothing is left to look at again. Not done
+// where the state can't be told, and where a part is left, as its words say:
+// the index not built anew, the commit-graph not removed, the branch or the
+// index set aside not known to be on disk, a log not mended, or a lock beside
+// commits that the branch's log leads to.
 // Each git runs for timeout at most. For a start, before anything reads the
 // history or writes there; no file of the working tree is changed.
 func (r Repo) MendHistory(ctx context.Context, timeout time.Duration, landings []SavedLanding) (state HistoryState, done bool, said string) {
