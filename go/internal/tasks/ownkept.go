@@ -30,17 +30,30 @@ func (own Own) Keep() error {
 	return first
 }
 
-// KeepAfter: err, the error of the tasks' write: where they are written all
-// the same and only their commit failed, own is kept too (Keep), and what
-// wasn't is joined to err; else nothing is.
+// saved: err, the error of the tasks' write, leaves them in their files,
+// whole: none, or their commit alone failed. What follows a write (Own, the
+// hook told of it) follows it then too; one refused, taken back or made in
+// part has none.
+func saved(err error) bool {
+	left := pagefiles.LandingLeftBy(err)
+	return err == nil || left.NotCommitted && !left.InPart && !left.NotMade && !left.PutBack
+}
+
+// KeepAfter: err, the error of the tasks' write (nil: none): where they are
+// saved, own is kept too (Keep), and what wasn't is the error, joined to err
+// where there is one (never to nil: OwnNotKept compares it); else nothing is.
 func (own Own) KeepAfter(err error) error {
-	if left := pagefiles.LandingLeftBy(err); !left.NotCommitted || left.InPart || left.NotMade || left.PutBack {
+	if !saved(err) {
 		return err
 	}
-	if notKept := own.Keep(); notKept != nil {
-		return errors.Join(err, notKept)
+	notKept := own.Keep()
+	switch {
+	case err == nil:
+		return notKept
+	case notKept == nil:
+		return err
 	}
-	return err
+	return errors.Join(err, notKept)
 }
 
 // A task written, but not what its write says of its user alone: a change

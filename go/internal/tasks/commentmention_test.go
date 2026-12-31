@@ -6,9 +6,12 @@ import (
 	"reflect"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskfiles"
 )
 
 // mentionedIn: whom the task's history in its file says was mentioned, the
@@ -115,16 +118,19 @@ func TestACommentsEditTellsNoOneItMayNot(t *testing.T) {
 	}
 }
 
-// An edit whose write fails tells no one.
+// An edit whose write fails tells no one (one only not committed does:
+// TestATaskWriteTellsWhereOnlyItsCommitFailed).
 func TestACommentsEditNotWrittenTellsNoOne(t *testing.T) {
 	cn := undoCommentWiki(t)
 	told := 0
 	cn.hooks.TaskWritten = func(...TaskWrite) { told++ }
-	refuseCommits(t, cn)
-	if _, err := cn.EditComment(access.AsUser("bob"), sameIDWritten, "c2", nil, "@alice"); err == nil {
-		t.Fatal("the commit went through")
+	cn.TaskFiles.Land = func(string, commitwords.Subject, taskfiles.PartWords, taskfiles.Touches, storage.Landing) (storage.Landed, error) {
+		return storage.Landed{}, errors.New("no space left on device")
 	}
-	if told != 0 {
-		t.Error("not committed, and told")
+	if _, err := cn.EditComment(access.AsUser("bob"), sameIDWritten, "c2", nil, "@alice"); err == nil {
+		t.Fatal("the write went through")
+	}
+	if told != 0 || mentionedIn(cn, sameIDWritten) != nil {
+		t.Errorf("not written, and told %d times, or in the file", told)
 	}
 }

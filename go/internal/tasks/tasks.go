@@ -76,12 +76,13 @@ func (tk *Tasks) CreateTask(user access.Asker, data jsonobj.Obj, message commitw
 			return nil, err
 		}
 	}
-	if err := tk.writeNewTaskLocked(user, t, active, message); err != nil {
-		return t, own.KeepAfter(err)
+	err = tk.writeNewTaskLocked(user, t, active, message)
+	if !saved(err) {
+		return t, err
 	}
-	notKept := own.Keep()
+	err = own.KeepAfter(err)
 	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Named: named})
-	return t, notKept
+	return t, err
 }
 
 // dialogIDLocked: the id a new task of user's gets that was sent with the
@@ -245,9 +246,9 @@ type TaskWrite struct {
 //
 //zone:door search_test news_test spaces_test
 type Hooks struct {
-	// TaskWritten: told of every task write that went through (CreateTask,
-	// updateTaskLocked, AddComment, EditComment), after its commit, under
-	// TaskFiles' lock still, and of a comment beside fields as of a second write; of
+	// TaskWritten: told of every task write that is in its files (CreateTask,
+	// updateTaskLocked, AddComment, EditComment), after its commit, or where
+	// that alone failed (saved), under TaskFiles' lock still, and of a comment beside fields as of a second write; of
 	// several tasks one user changed in one commit (ChangeTasks) at once, as
 	// who is given several gets one mail; news's TaskWritten (package news),
 	// which NewWiki hands in through the wiki's own taskWritten.
@@ -323,15 +324,16 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 		msg = tasklogic.MovedMessage(msg, false)
 	}
 	own = append(look, own...)
-	if err := tk.TaskFiles.WriteBothLocked(user, active, closed, msg+c.Suffix); err != nil {
-		return t, own.KeepAfter(err)
+	err = tk.TaskFiles.WriteBothLocked(user, active, closed, msg+c.Suffix)
+	if !saved(err) {
+		return t, err
 	}
-	notKept := own.Keep()
+	err = own.KeepAfter(err)
 	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Before: before, Named: named})
 	if commented.Commented {
 		tk.tellTaskWritten(commented)
 	}
-	return t, notKept
+	return t, err
 }
 
 // placeChanged puts the task t, changed by a write, in the manual order of
@@ -535,11 +537,11 @@ func (tk *Tasks) AddComment(user access.Asker, id string, text string, message c
 		return nil, err
 	}
 	commented := tk.addComment(user, t, s)
-	if err := tk.TaskFiles.WriteBothLocked(user, active, closed, message); err != nil {
-		return t, err
+	err = tk.TaskFiles.WriteBothLocked(user, active, closed, message)
+	if saved(err) {
+		tk.tellTaskWritten(commented)
 	}
-	tk.tellTaskWritten(commented)
-	return t, nil
+	return t, err
 }
 
 // addComment puts user's comment text (CommentText's) on the task t, which
@@ -600,11 +602,11 @@ func (tk *Tasks) changeComment(user access.Asker, id, cid string, was, text *str
 	}
 	named := tk.logMentions(t, user, t.Comments[i].Text, *text)
 	t.Comments[i].Text = *text
-	if err := tk.TaskFiles.WriteBothLocked(user, active, closed, commitwords.TaskCommentEdited.Say()); err != nil {
-		return t, err
+	err = tk.TaskFiles.WriteBothLocked(user, active, closed, commitwords.TaskCommentEdited.Say())
+	if saved(err) {
+		tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Named: named, Comment: *text, Commented: true, Edited: true})
 	}
-	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Named: named, Comment: *text, Commented: true, Edited: true})
-	return t, nil
+	return t, err
 }
 
 // MayDeleteTask: user may delete the task t for good: a task of their own

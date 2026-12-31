@@ -126,7 +126,7 @@ func TestChangeTasksPutsWhatArrivesOnTop(t *testing.T) {
 
 // A batch over two spaces' tasks that stops between them says it is saved in
 // part and to be made again, not that a task is in two places, and made again
-// changes them all.
+// changes them all. The hook is told of the batch made whole alone.
 func TestChangeTasksStoppedBetweenSpacesIsMadeAgain(t *testing.T) {
 	storetest.OnDiskOnly(t, "a landing in two repositories")
 	cn := taskMoveWiki(t)
@@ -144,17 +144,19 @@ func TestChangeTasksStoppedBetweenSpacesIsMadeAgain(t *testing.T) {
 		}
 		return n
 	}
+	told := 0
+	cn.hooks.TaskWritten = func(...TaskWrite) { told++ }
 	cn.Steps = func(step store.Step, _ store.Landing) error {
 		if step == store.StepLand {
 			return errors.New("no space left on device")
 		}
 		return nil
 	}
-	if err := change(); err == nil || !strings.HasPrefix(err.Error(), "Saved only in part: ") || errors.Is(err, taskfiles.ErrInBoth) || changed() != 1 {
-		t.Fatalf("stopped before its second space: %v, %d changed", err, changed())
+	if err := change(); err == nil || !strings.HasPrefix(err.Error(), "Saved only in part: ") || errors.Is(err, taskfiles.ErrInBoth) || changed() != 1 || told != 0 {
+		t.Fatalf("stopped before its second space: %v, %d changed, %d told", err, changed(), told)
 	}
 	cn.Steps = nil
-	if err := change(); err != nil || changed() != 2 {
-		t.Errorf("made again: %v, %d changed", err, changed())
+	if err := change(); err != nil || changed() != 2 || told != 1 {
+		t.Errorf("made again: %v, %d changed, %d told", err, changed(), told)
 	}
 }

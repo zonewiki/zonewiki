@@ -2058,6 +2058,7 @@ The tab is there where Zonewiki sends mail (the deployment's mail server, `ZONE_
 | the day starts: what is new on my tasks, which pages I watch changed, and what is due today | The morning's mail, below | once a morning, and only one that has something |
 
 The first three come with the task's link, by its name (`/tasks?task=<id>@<space>`, `taskPath`: its reader may see another copy, and sees the task, so its space), where Zonewiki knows its address (`base-url`), sent in the background (a write doesn't wait for the mail server; a failure is in Zonewiki's log), never for what you did yourself.
+They go out once the task is saved, also where only its commit failed ("Saved, but not committed", `saved` in `go/internal/tasks/ownkept.go`); a write refused, taken back or made in part mails no one.
 Each mail's last line says why it was sent and where to turn it off: the Notifications tab, by its link where Zonewiki knows its address (`MailFooter`).
 A viewer, to whom no task is given, has the mention's alone of these three, for a page that names them.
 
