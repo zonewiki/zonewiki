@@ -86,16 +86,18 @@ func (r Repo) LooseObjects() int {
 // (Repo.TimeToJoin) they are made one, JoinPacks. A repository left alone
 // (Repo.LeftAlone) is passed over, its commit-graph too.
 func (r Repo) PackNow(atLeast int, commits sync.Locker) {
+	idle := atLeast > 0 && r.LooseObjects() < atLeast && !r.TimeToJoin()
+	if idle && r.HasGraph() { // most, at a start: LeftAlone, a git more for each, isn't asked
+		return
+	}
 	if err := r.LeftAlone(); errors.Is(err, gitrepo.ErrLeftAlone) {
 		return
 	} else if err != nil {
 		oplog.Logf("git: not packed: %v", err)
 		return
 	}
-	if atLeast > 0 && r.LooseObjects() < atLeast && !r.TimeToJoin() {
-		if !r.HasGraph() { // a wiki from before Zonewiki wrote it
-			history.WriteGraph(r.Repo)
-		}
+	if idle { // a wiki from before Zonewiki wrote its commit-graph
+		history.WriteGraph(r.Repo)
 		return
 	}
 	res := r.Pack(context.Background(), history.PackTimeout)
