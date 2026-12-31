@@ -723,16 +723,16 @@ const tempsStale = 24 * time.Hour
 // Join out of time, a Zonewiki that ended): git leaves them where they are, as
 // large as they got, and nothing else of Zonewiki's would take them away.
 func (r Repo) removeStaleTemps() {
-	r.removeTemps(func(changed time.Time) bool { return time.Since(changed) > tempsStale })
+	r.removeTemps(func(_ string, changed time.Time) bool { return time.Since(changed) > tempsStale })
 }
 
 // removeTemps removes the temp files in the packs' folder (tmp_*, .tmp-*)
-// that drop takes by when they last changed; never a .tmp- one whose
+// that drop takes by name and when they last changed; never a .tmp- one whose
 // index is there (repack's pack before its rename, which git reads as a
 // pack: its objects may be in no other place now), nor one whose index
 // can't be told absent, which the next Join or prune takes into its pack
 // and away.
-func (r Repo) removeTemps(drop func(changed time.Time) bool) {
+func (r Repo) removeTemps(drop func(name string, changed time.Time) bool) {
 	entries, _ := os.ReadDir(r.packDir())
 	for _, e := range entries {
 		name := e.Name()
@@ -742,7 +742,7 @@ func (r Repo) removeTemps(drop func(changed time.Time) bool) {
 		if _, err := os.Lstat(filepath.Join(r.packDir(), strings.TrimSuffix(name, filepath.Ext(name))+".idx")); !errors.Is(err, fs.ErrNotExist) && strings.HasPrefix(name, ".tmp-") {
 			continue
 		}
-		if info, err := e.Info(); err == nil && !info.IsDir() && drop(info.ModTime()) {
+		if info, err := e.Info(); err == nil && !info.IsDir() && drop(name, info.ModTime()) {
 			_ = os.Remove(filepath.Join(r.packDir(), name))
 		}
 	}
@@ -777,8 +777,7 @@ type Pruned struct {
 // then the commit-graph rewritten whole (--split=replace: it may name a
 // pruned commit). A step that fails, writes to stderr or runs past timeout
 // (all of it) stops it before the next: no prune after a repack that said
-// anything; a repack that failed takes its temp files along, but not while
-// another git's gc runs (they may be that one's). Where
+// anything; a repack that failed takes its temp files along (repackOnce). Where
 // nothing unreachable is old enough to go (pruneHasOld) it stops after
 // the checks, removing nothing: not even the loose objects' empty folders,
 // which a git of the user's writing beside it may have just made (prune
@@ -816,17 +815,20 @@ func (r Repo) PruneUnreachable(ctx context.Context, timeout time.Duration, now t
 	return p, res
 }
 
-// repackOnce: a git repack or pack-objects of repackCruft's; one that fails
-// takes the temp files along that came since it began, but not while another
-// git's gc runs.
-// Nor does a prune refused for another reason: they are another git's then.
+// repackOnce: a git repack or pack-objects of repackCruft's; one that git
+// itself fails or that is stopped takes the temp files along that weren't
+// there before it, as large as they got: a full disk would stay full. Not
+// while another git's gc runs, and not where git went through and only its
+// words refuse the prune (quiet): it left none then, and they are another
+// git's. One that another git (a fetch) began beside a repack that failed
+// can't be told from its own, and goes: that git fails, and loses nothing.
 func (r Repo) repackOnce(ctx context.Context, call Call, args []string) Result {
-	began := time.Now().Add(-time.Second) // a file system's coarse times
-	res := quiet(r.Run(ctx, call, args...))
-	if res.Code != 0 && r.gcRuns() == nil {
-		r.removeTemps(func(changed time.Time) bool { return !changed.Before(began) })
+	there, err := r.packFiles()
+	res := r.Run(ctx, call, args...)
+	if res.Code != 0 && err == nil && r.gcRuns() == nil {
+		r.removeTemps(func(name string, _ time.Time) bool { return !slices.Contains(there, name) })
 	}
-	return res
+	return quiet(res)
 }
 
 // repackCruft: PruneUnreachable's git repack --cruft, what is older than

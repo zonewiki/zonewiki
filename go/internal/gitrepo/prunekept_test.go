@@ -151,15 +151,34 @@ func TestAPruneReadsByItsListNotByALaterKeep(t *testing.T) {
 	besideGCWhole(t, r)
 }
 
-// A prune refused over another git, no repack of its own failed, leaves the
-// files that git is writing (a fetch has no gc.pid): without them it fails.
+// A prune refused, no repack of its own failed, leaves the files another git
+// is writing (a fetch has no gc.pid): without them that one fails. So too
+// where a repack went through and only said something, and where one failed,
+// those that were there before it, though written to since.
 func TestAPruneRefusedLeavesAnotherGitsTemps(t *testing.T) {
-	r, old, _, _ := pruneBesideRepo(t)
-	writing := filepath.Join(r.packDir(), "tmp_pack_fetch")
-	pruneAfterLastRepack(t, `: > "`+writing+`"; touch "`+old+`"`)
-	pruneBesideRefused(t, r, old, "came or changed meanwhile")
-	if _, err := os.Lstat(writing); err != nil {
-		t.Errorf("the other git's file: %v", err)
+	for name, c := range map[string]struct{ before, during, want string }{
+		"an old pack touched": {"", "", "came or changed meanwhile"},
+		"a repack that warns": {"", `[ "$1" = pack-objects ] && { : > "$p/tmp_pack_fetch"; echo warned >&2; }`, "warned"},
+		"a repack that fails": {"tmp_pack_fetch", `[ "$1" = pack-objects ] && { echo more >> "$p/tmp_pack_fetch"; : > "$p/tmp_pack_own"; echo cut >&2; exit 1; }`, "cut"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, old, _, _ := pruneBesideRepo(t)
+			pruned, writing := r, filepath.Join(r.packDir(), "tmp_pack_fetch")
+			if c.before != "" {
+				if err := os.WriteFile(filepath.Join(r.packDir(), c.before), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if c.during != "" {
+				pruned, _ = pruneWrapped(t, r, c.during)
+			} else {
+				pruneAfterLastRepack(t, `: > "`+writing+`"; touch "`+old+`"`)
+			}
+			pruneBesideRefused(t, pruned, old, c.want)
+			if names := pruneNames(r); !slices.Contains(names, "tmp_pack_fetch") || slices.Contains(names, "tmp_pack_own") {
+				t.Errorf("want the other git's file there and the repack's own gone: %q", names)
+			}
+		})
 	}
 }
 
