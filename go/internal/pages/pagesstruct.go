@@ -102,6 +102,9 @@ type Pages struct {
 
 		moves sync.Mutex // one look at the repository's moves at a time
 	}
+	// sharesMade: the share links each user made in the last hour, at most
+	// ShareLinksPerHour.
+	sharesMade *shared.HourlyCap
 	// editing: who has which page's editor open, on which section and in
 	// which line (SeenEditing, editingNow, EditingAt; editing.go), in
 	// memory only: after a
@@ -128,6 +131,8 @@ func New(sh *shared.Shared, kinds *embeds.Kinds) *Pages {
 
 		GivenBases:   &baseList{Texts: map[string]string{}},
 		WrittenBases: &baseList{Texts: map[string]string{}},
+
+		sharesMade: shared.NewHourlyCap(ShareLinksPerHour),
 
 		NoshareCache: map[string]pagefiles.NoshareEntry{},
 		MetaCache:    map[string]pagefiles.PageMetaEntry{},

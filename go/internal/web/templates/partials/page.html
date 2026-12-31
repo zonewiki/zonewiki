@@ -167,8 +167,11 @@
 {{- if .Quicknote}}<button type="button" role="menuitem" data-action="promote">Move to wiki…</button><button type="button" role="menuitem" data-action="append">Append to page…</button>{{end}}
 {{- if .SharedTarget}}<button type="button" role="menuitem" data-action="privacy">Make shared…</button>{{end -}}
 {{- if .ShareTargets}}<button type="button" role="menuitem" data-action="privacy">Move to space…</button>{{end -}}
+{{- if .ShareLink}}<button type="button" role="menuitem" data-dialog="share-link-dialog">Share link…</button>{{end -}}
 {{- if .Renamable}}<button type="button" role="menuitem" data-action="rename">Rename…</button><button type="button" role="menuitem" data-action="delete" class="danger">Delete…{{if not .Editing}}<kbd class="menu-key">Ctrl+Del</kbd>{{end}}</button>{{end -}}
 </div>
+{{- with .ShareLink}}
+{{template "share_dialog" .}}{{end}}
 {{- if .Quicknote}}
 <datalist id="wiki-pages">{{range .WikiPages}}<option value="{{.Slug}}">{{.Title}}</option>{{end}}</datalist>
 {{- template "promote_dialog" .}}

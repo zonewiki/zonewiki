@@ -189,6 +189,7 @@ TRUSTED_TODAY = {
     "js/actions.js": 1,
     "js/editor.js": 1,
     "js/figures.js": 1,
+    "js/pagemenu.js": 1,   # a share link made: its address and the links, as the server's template draws them
     "js/search.js": 3,
     "js/taskcomments.js": 1,
     "js/tasknotes.js": 1,
@@ -496,6 +497,8 @@ WRITES_WITHOUT_A_ROW = {
         ("js/uploads.js", "/api/upload")],
     "its own tests refuse it and leave it unanswered, with a user's mail set up (test_settings.py, test_report.py)": [
         ("js/notifications.js", "form.action"), ("js/report.js", "/api/report")],
+    "its own test refuses it and leaves it unanswered, with share links switched on (e2e/test_share_links.py)": [
+        ("js/pagemenu.js", "form.getAttribute('action')"), ("js/pagemenu.js", "button.dataset.revoke")],
     "sent once, as its dialog closes, with no press to try again: made and unanswered in test_task_refs.py": [
         ("js/taskdata.js", "/api/tasks/batch-delete")],
 }

@@ -21,6 +21,7 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /private/{space}", sv.privateRoute) // a private space's home, made as /private's
 	sv.groupsRoutes(mux)
 	sv.spacesRoutes(mux)
+	sv.shareMakeRoutes(mux)
 	mux.HandleFunc("GET /groups/{group}", sv.groupRoute) // the page lock only to make the home (groupRoute)
 	mux.HandleFunc("GET /notes", sv.notesPage)
 	mux.HandleFunc("GET /page/{slug...}", sv.viewPage)

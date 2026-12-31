@@ -972,6 +972,7 @@ main {
    lone ⋯ (the task app's) always fits. */
 @media screen and (max-width: 640px) {
   .page-header:has(> .page-header-actions):not(:has(> .page-header-actions > .page-menu-btn)) { flex-wrap: wrap; }
+  .folder-view .page-header-actions { flex-wrap: wrap; max-width: 100%; }   /* three buttons: Share link… beside the other two */
 }
 
 /* The page frame's header (page_frame). A page's Edit and ⋯ come first in
@@ -2285,6 +2286,14 @@ main > .sheet > h2 { font-family: var(--serif); font-size: var(--text-xl); font-
 
 .modal input[type="text"], .modal select { width: 100%; }
 
+.share-link-modal { width: min(480px, 92vw); }
+.share-link-modal a { color: var(--link); }
+.share-link-said, .share-link-made { display: flex; flex-direction: column; gap: .75rem; }
+.share-link-said:not(:has(*)) { display: none; }
+.share-link-list ul { list-style: none; margin: .4rem 0 0; padding: 0; }
+.share-link-list li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .35rem 0; border-top: 1px solid var(--border); font-size: var(--text-s); }
+.share-link-list li span { min-width: 0; overflow-wrap: anywhere; }
+.share-link-list .btn { flex: none; }
 .modal-actions { display: flex; gap: .5rem; justify-content: flex-end; }
 .modal-desc { font-size: var(--text-s); color: var(--muted); margin: 0; }
 

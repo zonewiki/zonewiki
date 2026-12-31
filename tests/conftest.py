@@ -273,7 +273,7 @@ INBOX = layout.tasks_file(layout.own(settings.TEST_USER))
 
 def share_link(wiki: Path, target: str, by: str, folder: bool = False) -> str:
     """A share link to a page or a folder put into .zone/share-links as access
-    keeps it (go/internal/access/sharelinks.go), as no route makes one: its
+    keeps it (go/internal/access/sharelinks.go), without its maker signed in: its
     address's token. Only a server started with ZONE_SHARE_LINKS on keeps it."""
     token, kept = secrets.token_hex(32), wiki / ".zone" / "share-links"
     links = json.loads(kept.read_text()) if kept.exists() else []

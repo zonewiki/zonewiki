@@ -4,6 +4,8 @@ import { MAIN_SPACE } from './layout.js';
 import { diagramsForPaper } from './figures.js';
 import { editorSurface } from './editor.js';
 import { openToc } from './chrome.js';
+import { putHtml, trusted } from './html.js';
+import { saidOk, sendWrite, whyNot } from './pagewrite.js';
 
 // ── Page delete dialog ────────────────────────────────────────────────────────
 
@@ -255,4 +257,73 @@ for (const dialog of document.querySelectorAll('dialog[data-params]')) {
     for (const name of dialog.dataset.params.split(' ')) url.searchParams.delete(name);
     history.replaceState(null, '', url);
   }
+}
+
+// Share link… (templates/partials/share_dialog.html): makes a link and shows its
+// address, which the answer alone has, until the dialog closes; Revoke asks
+// first. The page then loads again, as the line above it says who shares it.
+{
+  const dialog = /** @type {HTMLDialogElement | null} */ (document.getElementById('share-link-dialog'));
+  const said = dialog?.querySelector('.share-link-said');
+  const error = /** @type {HTMLElement | null} */ (dialog?.querySelector('.share-link-error'));
+  let changed = false;
+  /** @param {string} why */
+  const fail = why => {
+    error.textContent = why;
+    error.hidden = !why;
+  };
+  dialog?.querySelector('.share-link-form')?.addEventListener('submit', async e => {
+    e.preventDefault();
+    const form = /** @type {HTMLFormElement} */ (e.target);
+    const button = /** @type {HTMLButtonElement} */ (form.querySelector('button[type="submit"]'));
+    if (button.disabled) return;
+    button.disabled = true;
+    fail('');
+    try {
+      const fields = new URLSearchParams([...new FormData(form)].map(([name, value]) => [name, String(value)]));
+      const res = await sendWrite(form.getAttribute('action'), { body: fields });
+      const text = res.ok ? await res.clone().text() : '';
+      if (!text.includes('share-link-made')) return fail(await whyNot(res, "Can't tell whether the link was made. Reload the page to see."));
+      changed = true;
+      putHtml(said, trusted(text));   // the server's own template (share_said)
+      /** @type {HTMLElement} */ (said.querySelector('.copy-btn')).focus();
+    } catch (_) {
+      fail("Can't tell whether the link was made: Zonewiki didn't answer. Reload the page to see.");
+    } finally {
+      button.disabled = false;
+    }
+  });
+  said?.addEventListener('click', async e => {
+    const button = /** @type {HTMLButtonElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('button'));
+    if (!button) return;
+    if (button.matches('.copy-btn')) {
+      button.textContent = await copyText(said.querySelector('.copy-line code').textContent) ? 'Copied ✓' : 'Copy failed';
+      return;
+    }
+    if (!button.dataset.revoke || !confirm('Revoke this link? Whoever has it can no longer open it.')) return;
+    const unknown = 'Not known to be revoked. Reload the page to see whether the link is still there.';
+    button.disabled = true;
+    fail('');
+    try {
+      const res = await sendWrite(button.dataset.revoke);
+      if (!await saidOk(res)) {
+        button.disabled = false;
+        return fail(await whyNot(res, unknown));
+      }
+      changed = true;
+      const made = /** @type {HTMLElement | null} */ (said.querySelector('.share-link-made'));
+      if (made && button.dataset.revoke.includes(`/links/${made.dataset.id}/`)) made.remove();   // its address opens nothing now
+      const list = button.closest('.share-link-list');
+      button.closest('li').remove();
+      if (!list.querySelector('li')) list.remove();
+      /** @type {HTMLElement} */ (dialog.querySelector('[data-close]')).focus();
+    } catch (_) {
+      button.disabled = false;
+      fail(unknown);
+    }
+  });
+  dialog?.addEventListener('close', () => {
+    said?.querySelector('.share-link-made')?.remove();
+    if (changed) location.reload();
+  });
 }

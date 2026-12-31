@@ -355,3 +355,15 @@ const (
 // pages to strangers where they go, can't be told (sharesGained): their file
 // unreadable, or a sweep of it not written.
 const msgSharesUnread message = "It can't be told whether strangers would read it there, as the share links in .zone/share-links can't be read or brought up to date: nothing was moved. Ask an admin of this wiki: Zonewiki's log says why, and what mends it."
+
+// Making a share link (MakeShareOp).
+const (
+	msgShareNotWriter  message = "Only who writes in this space makes a share link in it."
+	msgShareGuide      message = "A guide is for who writes here, so no share link shows it."
+	msgShareWholeSpace message = "No share link shows a whole space. Share a page or a folder in it."
+	msgShareHidden     message = "This page isn't for sharing (its tags or the settings say so), so no share link shows it."
+	msgShareNoPage     message = "There is no page in %s that a share link could show."
+	msgShareNotThere   message = "No share link shows this: it isn't a page or a folder of a space."
+	msgShareDays       message = "A share link holds for 7, 30 or 90 days."
+	msgShareFull       message = "This space has 50 open share links, the most it may have. Revoke one first."
+)

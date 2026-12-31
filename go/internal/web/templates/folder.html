@@ -9,9 +9,12 @@
   {{- /* A folder's actions, beside New page here. */}}
   {{- with .NewHref}}<a class="btn" href="{{.}}">New page here</a>{{end}}
   {{- if .Move}}<button type="button" class="btn" data-dialog="folder-move-dialog">Move folder…</button>{{end}}
+  {{- if .ShareLink}}<button type="button" class="btn" data-dialog="share-link-dialog">Share link…</button>{{end}}
   </div>
 </header>
 {{- with .Emptied}}<p class="page-reads" role="status" data-said="said">{{.}}</p>{{end}}
+{{- with .ShareLink}}
+{{template "share_dialog" .}}{{end}}
 {{- with .Move}}
 {{- /* Move folder…: its pages to a path in a space the asker writes in
     (POST /move-folder/<path>), links to them following, as the assistant's

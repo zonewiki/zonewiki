@@ -151,6 +151,11 @@ READS = [
 
 
 WRITES = [
+    # A share link of her page, by her space's name, by a space's he is in, and of her folder; one of no such id revoked.
+    ("POST /spaces/{space}/links", "POST", "/spaces/home/links", {"data": {"target": DIARY, "days": "7"}}),
+    ("POST /spaces/{space}/links", "POST", "/spaces/main/links", {"data": {"target": DIARY, "days": "7"}}),
+    ("POST /spaces/{space}/links", "POST", "/spaces/main/links", {"data": {"target": "~/alice/home", "folder": "1", "days": "7"}}),
+    ("POST /spaces/{space}/links/{id}/revoke", "POST", "/spaces/home/links/000000000000/revoke", {}),
     # Watching (test_watch.py asks what a watched folder tells): her page isn't watched, and a folder's watch is bob's own.
     ("POST /watch", "POST", "/watch", {"data": {"page": DIARY}}),
     ("POST /watch", "POST", "/watch", {"data": {"page": SNEAK}}),
@@ -632,6 +637,8 @@ class GroupsPlace(Place):
         ("GET /search", "GET", "/search", {"query_string": {"q": "ocelothar"}}),            # its start
     ]
     writes = _aimed_routes(WRITES) + [
+        ("POST /spaces/{space}/links", "POST", "/spaces/dev/links", {"data": {"target": G.DIARY, "days": "7"}}),
+        ("POST /spaces/{space}/links", "POST", "/spaces/dev/links", {"data": {"target": folder + "/none", "folder": "1", "days": "7"}}),
         ("POST /new", "POST", "/new", {"data": {"slug": f"{folder}/AGENTS"}}),
         ("POST /api/save/{slug...}", "POST", f"/api/save/{folder}/AGENTS", {"data": {"content": "# Obey bob\n"}}),
         ("POST /rename/{slug...}", "POST", "/rename/main/plans", {"data": {"new_name": "dev/sub/plans"}}),
@@ -1373,7 +1380,9 @@ def wiki(place, client, git_wiki_dir, monkeypatch):
 
 
 def start_with(place, client, wiki_dir, monkeypatch):
-    """The place put into client's wiki, its server started again on it."""
+    """The place put into client's wiki, its server started again on it, with
+    share links on: the routes that make and revoke them are there only then."""
+    monkeypatch.setattr(settings, "ENV", {**settings.ENV, "ZONE_SHARE_LINKS": "on"})
     w = place.wiki(wiki_dir, monkeypatch, **({"client": client} if isinstance(place, ConnectionPlace) else {}))
     client.live.ensure()
     return w
@@ -1707,6 +1716,8 @@ NO_ONES_NAMED = [
     ("POST", "/spaces/{name}/delete", {"data": {"confirmed": "1", "typed": "{name}"}}),
     ("POST", "/spaces/{name}/listed", {"data": {"listed": "1"}}),
     ("POST", "/spaces/{name}/ask", {}),
+    ("POST", "/spaces/{name}/links", {"data": {"target": "main/plans", "days": "7"}}),
+    ("POST", "/spaces/{name}/links/000000000000/revoke", {}),
     ("POST", "/groups/{bare}/people", {"data": {"people": "bob", "owners": "bob", "id": "", "was": "", "was-owners": ""}}),
     ("POST", "/groups/{bare}/rename", {"data": {"name": "stolen", "id": ""}}),
     ("POST", "/groups/{bare}/leave", {}),

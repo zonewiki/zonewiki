@@ -34,11 +34,12 @@ type folderView struct {
 	Folders        []folderRow
 	Pages          []folderPageRow
 	ByEdit         bool
-	Sort           string      // the query the links to subfolders keep: "" or "?sort=edited"
-	NewHref        string      // New page here, where the asker writes; "" elsewhere
-	Label, Sign    string      // what it is called, its last crumb's; Sign a place's own folder's (PlaceCrumb), "" else
-	Move           *folderMove // Move folder…, where the asker writes; nil elsewhere
-	Emptied        string      // after a move of all of a private space: what is said of it to its mover (moveSaid); "" else
+	Sort           string           // the query the links to subfolders keep: "" or "?sort=edited"
+	NewHref        string           // New page here, where the asker writes; "" elsewhere
+	Label, Sign    string           // what it is called, its last crumb's; Sign a place's own folder's (PlaceCrumb), "" else
+	ShareLink      *shareDialogView // Share link… (shareDialog); nil: not offered
+	Move           *folderMove      // Move folder…, where the asker writes; nil elsewhere
+	Emptied        string           // after a move of all of a private space: what is said of it to its mover (moveSaid); "" else
 }
 
 // folderMove: the Move folder… dialog (folderMoveAsk): the spaces it
@@ -100,6 +101,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 			v.Move = sv.folderMoveAsk(rq.Who(), folder, r.URL.Query()["move_to"], r.URL.Query().Get("refused"))
 		}
 	}
+	v.ShareLink = sv.shareDialog(rq, pages.ShareTarget{Slug: folder, Folder: true})
 	crumbs := sv.folderCrumbs(rq, folder)
 	if len(crumbs) == 0 { // the top, for one outside the main space who finds a page there
 		crumbs = []access.Crumb{{Label: sv.wk.Access.MainLabel(rq.User)}}

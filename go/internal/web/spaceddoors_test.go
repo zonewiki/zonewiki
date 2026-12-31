@@ -110,15 +110,19 @@ var spacedDoorsRows = map[string]spacedDoorsProbe{
 	"POST /spaces/{space}/end":                    spacedDoorsSpace("/spaces/", "/end", url.Values{"confirmed": {"1"}}),
 	"POST /spaces/{space}/leave":                  spacedDoorsSpace("/spaces/", "/leave", url.Values{}),
 	"POST /spaces/{space}/listed":                 spacedDoorsSpace("/spaces/", "/listed", url.Values{"listed": {"1"}}),
-	"POST /spaces/{space}/members":                spacedDoorsSpace("/spaces/", "/members", url.Values{"members": {"bob:owns"}, "was": {""}, "confirmed": {"bob:owns"}}),
-	"POST /spaces/{space}/restore":                spacedDoorsSpace("/spaces/", "/restore", url.Values{}),
-	"POST /spaces/{space}/title":                  spacedDoorsSpace("/spaces/", "/title", url.Values{"title": {"Sneaked"}}),
-	"POST /tell/{slug...}":                        spacedDoorsAt("/tell/", url.Values{"note": {"look"}}),
-	"GET /groups/{group}":                         spacedDoorsSpace("/groups/", "", nil),
-	"POST /groups/{group}/people":                 spacedDoorsSpace("/groups/", "/people", url.Values{"people": {"bob"}, "owners": {"bob"}, "id": {""}, "was": {""}, "was-owners": {""}}),
-	"POST /groups/{group}/rename":                 spacedDoorsSpace("/groups/", "/rename", url.Values{"name": {"stolen"}, "id": {""}}),
-	"POST /groups/{group}/leave":                  spacedDoorsSpace("/groups/", "/leave", url.Values{}),
-	"POST /groups/{group}/remove":                 spacedDoorsSpace("/groups/", "/remove", url.Values{"id": {""}}),
+	"POST /spaces/{space}/links": func(a spacedDoorsAim) spacedDoorsReq {
+		return spacedDoorsSpace("/spaces/", "/links", url.Values{"target": {a.Rel}, "days": {"7"}})(a)
+	},
+	"POST /spaces/{space}/links/{id}/revoke": spacedDoorsSpace("/spaces/", "/links/000000000000/revoke", url.Values{}),
+	"POST /spaces/{space}/members":           spacedDoorsSpace("/spaces/", "/members", url.Values{"members": {"bob:owns"}, "was": {""}, "confirmed": {"bob:owns"}}),
+	"POST /spaces/{space}/restore":           spacedDoorsSpace("/spaces/", "/restore", url.Values{}),
+	"POST /spaces/{space}/title":             spacedDoorsSpace("/spaces/", "/title", url.Values{"title": {"Sneaked"}}),
+	"POST /tell/{slug...}":                   spacedDoorsAt("/tell/", url.Values{"note": {"look"}}),
+	"GET /groups/{group}":                    spacedDoorsSpace("/groups/", "", nil),
+	"POST /groups/{group}/people":            spacedDoorsSpace("/groups/", "/people", url.Values{"people": {"bob"}, "owners": {"bob"}, "id": {""}, "was": {""}, "was-owners": {""}}),
+	"POST /groups/{group}/rename":            spacedDoorsSpace("/groups/", "/rename", url.Values{"name": {"stolen"}, "id": {""}}),
+	"POST /groups/{group}/leave":             spacedDoorsSpace("/groups/", "/leave", url.Values{}),
+	"POST /groups/{group}/remove":            spacedDoorsSpace("/groups/", "/remove", url.Values{"id": {""}}),
 
 	// The doors that take a page, a folder, an upload or a version in
 	// their query or form.
@@ -529,6 +533,7 @@ type spacedDoorsSide struct {
 
 func spacedDoorsSideOf(t *testing.T, wk *wiki.Wiki) *spacedDoorsSide {
 	t.Helper()
+	wk.Store.Cfg.ShareLinks = true // or the routes that make and revoke them aren't there
 	only := []string{"dev"}
 	tokens, _, err := wk.Access.NewGrant("alice", "Claude", "", "claude.ai", access.Less{NoPrivate: true, Spaces: &only}, func(string) bool { return true })
 	if err != nil {

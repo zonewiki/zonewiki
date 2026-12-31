@@ -68,6 +68,7 @@ def make_wiki(client, git_wiki_dir, monkeypatch, carol, main=None):
     the main space's file main from the start where it is given."""
     monkeypatch.setattr(settings, "USERS", dict(USERS))
     monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
+    monkeypatch.setattr(settings, "ENV", {**settings.ENV, "ZONE_SHARE_LINKS": "on"})   # or the routes that make and revoke them aren't there
     wiki = git_wiki_dir
     if main:
         (wiki / layout.member_list("main")).parent.mkdir(parents=True, exist_ok=True)
@@ -85,6 +86,8 @@ def make_wiki(client, git_wiki_dir, monkeypatch, carol, main=None):
     client.put(f"/api/tasks/{done['id']}", json={"completed": True}, headers=HOST)
     comment = client.get("/api/tasks", headers=HOST).get_json()
     comment = next(t for t in comment if t["id"] == task["id"])["comments"][0]["id"]
+    assert client.post("/spaces/main/links", data={"target": "main/plans", "days": "7"}, headers=HOST).status_code == 200
+    [share] = json.loads((wiki / ".zone/share-links").read_text())
     sign_in(client, "carol")
     note = client.post("/api/notes", data={"title": "Carols"}, headers=HOST).get_json()["slug"]
     client.post("/tasks/new-list", data={"name": "carols-own", "private": "1"}, headers=HOST)
@@ -96,14 +99,15 @@ def make_wiki(client, git_wiki_dir, monkeypatch, carol, main=None):
     write_page(wiki, "main/plans", "# Plans\n\n- [ ] one\n\nshared words, uncommitted\n")
     IDS.clear()
     IDS.update({"task": bare(task["id"]), "done": bare(done["id"]), "comment": comment, "note": note, "mine": bare(mine["id"]),
-                "inbox": bare(inbox["id"])})
+                "inbox": bare(inbox["id"]), "share": share["id"]})
     return wiki
 
 
 def shared_state(wiki):
-    """Every file of the wiki, hers too, but Zonewiki's state and git's."""
+    """Every file of the wiki, hers too, but git's and Zonewiki's state, of
+    which the share links alone: they open pages to anyone."""
     return {p.relative_to(wiki).as_posix(): p.read_bytes() for p in wiki.rglob("*")
-            if p.is_file() and ".git" not in p.relative_to(wiki).parts and not p.relative_to(wiki).as_posix().startswith(".zone/")}
+            if p.is_file() and ".git" not in p.relative_to(wiki).parts and (p.relative_to(wiki).as_posix() == ".zone/share-links" or not p.relative_to(wiki).as_posix().startswith(".zone/"))}
 
 
 def fill(value, wiki):
@@ -245,6 +249,10 @@ WRITES = [
     ("POST /spaces/{space}/title", "POST", "/spaces/carols/title", {"data": {"title": "Carol's"}}),
     ("POST /spaces/{space}/listed", "POST", "/spaces/carols/listed", {"data": {"listed": "yes"}}),
     ("POST /spaces/{space}/archive", "POST", "/spaces/carols/archive", {"data": {"archived": "yes"}}),
+    # A share link shows a page to anyone: who writes there alone makes one, and she revokes none she didn't make.
+    ("POST /spaces/{space}/links", "POST", "/spaces/main/links", {"data": {"target": "main/plans", "days": "7"}}),
+    ("POST /spaces/{space}/links", "POST", "/spaces/main/links", {"data": {"target": "main/folder", "folder": "1", "days": "7"}}),
+    ("POST /spaces/{space}/links/{id}/revoke", "POST", "/spaces/main/links/{share}/revoke", {}),
     ("POST /spaces/{space}/leave", "POST", "/spaces/carols/leave", {}),
     ("POST /spaces/{space}/end", "POST", "/spaces/carols/end", {"data": {"confirmed": "x"}}),
     ("POST /spaces/{space}/restore", "POST", "/spaces/carols/restore", {}),

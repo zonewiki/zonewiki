@@ -905,7 +905,8 @@ type pageMenuView struct {
 	Append        comeback // Append to page refused, or into another space asked first, said again from AppendPage and AppendHeading (appendAsk)
 	AppendPage    string   // the page typed the dialog came back with
 	AppendHeading string
-	WikiPages     []wiki.PageRef // the pages a note can be linked from or appended to: those the user writes
+	ShareLink     *shareDialogView // Share link… (shareDialog); nil: not offered
+	WikiPages     []wiki.PageRef   // the pages a note can be linked from or appended to: those the user writes
 }
 
 // toldOf: who Tell… told, as the page says it back (js/pagemenu.js): the
@@ -957,6 +958,7 @@ func (sv *Server) pageMenu(rq *shared.Req, slug, title string, q url.Values) *pa
 		m.Told = toldOf(q.Get("told"), m.TellNames)
 	}
 	m.SharedTarget, m.ShareTargets = sv.shareOffer(rq, slug, at)
+	m.ShareLink = sv.shareDialog(rq, pages.ShareTarget{Slug: slug})
 	if m.Quicknote {
 		sv.quicknoteMenu(rq, slug, title, q, m)
 	}
