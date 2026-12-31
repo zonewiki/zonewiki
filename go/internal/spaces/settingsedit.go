@@ -124,7 +124,7 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 // settingsMade: the settings before the change f (settingsBefore) and those
 // f makes as a write leaves it (tidySettings), refused where those have an
 // error, where the ones before aren't known, and where the wiki had an admin
-// by them and has none now.
+// or a user by them and has none now: no reload takes such a file.
 func (sps *Spaces) settingsMade(f *settingsfile.File) (before, made *people.Settings, err error) {
 	tidySettings(f)
 	parsed, err := people.ParseConfig(f.Text())
@@ -144,6 +144,9 @@ func (sps *Spaces) settingsMade(f *settingsfile.File) (before, made *people.Sett
 	}
 	if err := people.KeepsAdmin(before, made); err != nil {
 		return nil, nil, fmt.Errorf("not changed: %w", err)
+	}
+	if before.Users != nil && made.Users == nil {
+		return nil, nil, errors.New("not changed: that leaves the wiki without a user.")
 	}
 	return before, made, nil
 }

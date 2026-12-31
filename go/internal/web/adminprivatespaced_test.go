@@ -197,11 +197,13 @@ func TestAdminRemovalFailedSaysWhatHasEnded(t *testing.T) {
 func TestAdminRemovalRefusedByTheFileEndsNothing(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
+		from   string   // the file by hand starts at this line
 		byHand []string // old, new, …
 		want   string
 	}{
-		"an error elsewhere":           {[]string{"[user bob]\n", "[user bob]\nrole = boss\n"}, "boss"},
-		"her own error, no admin left": {[]string{"[user carol]\n", "[user carol]\nrole = boss\n", "role = admin\n", ""}, "without an admin"},
+		"an error elsewhere":           {"", []string{"[user bob]\n", "[user bob]\nrole = boss\n"}, "boss"},
+		"her own error, no admin left": {"", []string{"[user carol]\n", "[user carol]\nrole = boss\n", "role = admin\n", ""}, "without an admin"},
+		"her own error, no user left":  {"[user carol]\n", []string{"[user carol]\n", "[user carol]\nrole = boss\n"}, "without a user"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			sv := removalWiki(t)
@@ -214,7 +216,7 @@ func TestAdminRemovalRefusedByTheFileEndsNothing(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			byHand := strings.NewReplacer(c.byHand...).Replace(string(text))
+			byHand := strings.NewReplacer(c.byHand...).Replace(string(text[strings.Index(string(text), c.from):]))
 			if err := settingsfile.Write(path, byHand); err != nil {
 				t.Fatal(err)
 			}

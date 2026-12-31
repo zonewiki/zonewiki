@@ -384,8 +384,9 @@ a change that would leave it without one is refused,
 whether it removes,
 demotes or disables the last ("that leaves the wiki without an admin. Make another user admin first": `KeepsAdmin`, in `SaveConfig`, so every command keeps to it).
 Whether it had one is asked of the file, or of the settings in effect where the file has an error (`settingsBefore`); where neither can tell, the change is refused.
+A change that would leave a wiki that had users without any is refused too (`settingsMade`), as no reload takes such a file.
 `user remove` and the Users tab's Remove ask it, and whether the file has an error left elsewhere, first (`RemoveUserInFile`), so a removal refused for either ends nothing of the user's: their open link and their assistants' connections stay, and their name isn't noted as a removed user's.
-What only the save asks still ends the link and the connections first, and the answer says so: the file changed or can't be locked or written, or, beside a hand edit not yet in effect, a user or group new in it whose name none may have, or whose entries can't be taken out of the spaces' lists.
+What only the save asks still ends the link and the connections first, and the answer says so: the file changed, can't be locked or written, or is written but can't be read again, or, where the file had an error that goes with the user's section, a user or group new in it whose name none may have, or whose entries can't be taken out of the spaces' lists.
 One that goes on ends the link and the connections before the file is written, so that none outlives the user, and one that can't end them is refused (`BeginRemoval`): where the write then fails (the file changed meanwhile: "Run it again"), they are ended, which the answer says ("already ended: their open link"; an admin can make them a reset link), and the name stays noted as a removed user's, which means nothing while the user is still there.
 An edit by hand isn't checked: it stays the way out.
 
