@@ -2,10 +2,12 @@ package gitrepo
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -79,6 +81,7 @@ func TestAPruneWhereEveryPackIsKept(t *testing.T) {
 // A partial clone's promisor packs are written anew by each repack, under
 // other names, which looks like another git's: such a repository is refused
 // before anything is written, not after, which left more packs at each start.
+// Nor are its packs joined, however many: that read the history and failed.
 func TestAPruneRefusesAPartialCloneBeforeItWrites(t *testing.T) {
 	r, old, _, _ := pruneBesideRepo(t)
 	prunePacked(t, r, "promised\n")
@@ -95,6 +98,14 @@ func TestAPruneRefusesAPartialCloneBeforeItWrites(t *testing.T) {
 	pruneBesideRefused(t, r, old, "partial clone")
 	if left := packsOf(t, r); !slices.Equal(left, packs) {
 		t.Errorf("packs %q, before %q", left, packs)
+	}
+	for i := range packsMost {
+		prunePacked(t, r, fmt.Sprintf("promised, %d\n", i))
+	}
+	packs = packsOf(t, r)
+	joined, res := r.Join(context.Background(), time.Minute, &sync.Mutex{})
+	if left := packsOf(t, r); r.TimeToJoin() || res.Code == 0 || !strings.Contains(res.Stderr, "partial clone") || len(joined.Old) != 0 || !slices.Equal(left, packs) {
+		t.Errorf("time to join %v; the join %+v, to drop %q; packs %q, before %q", r.TimeToJoin(), res, joined.Old, left, packs)
 	}
 }
 

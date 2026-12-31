@@ -2052,7 +2052,7 @@ Stopped at any step, nothing reached is lost: git writes a new pack whole before
 | before the mark | no mark | the next start prunes again |
 
 Not covered: a person's own git writing in the folder during a prune that removes something (git's own documented race, as beside `git gc`: `prune` removes an emptied object folder that git may have just made, and that `git add` fails; a start where nothing unreachable is old enough removes nothing), a backup copying `.git` file by file during it (stop Zonewiki, or use `zonewiki export`, Backups), and a repository that another uses as its alternate (`objects/info/alternates` elsewhere naming this one): that one loses what it borrowed and only this repository reached.
-A partial clone isn't pruned (git warns of its promisor remote as it lists the objects, and each repack writes its promisor packs anew): the prune stops before its repack.
+A partial clone isn't pruned (git warns of its promisor remote as it lists the objects, and each repack writes its promisor packs anew): the prune stops before its repack. Nor are its packs joined: git fails on the objects it lacks.
 
 ### Uploads
 

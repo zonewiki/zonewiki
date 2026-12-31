@@ -338,6 +338,12 @@ func (r Repo) packFiles() ([]string, error) {
 	return names, nil
 }
 
+// promisor: whether a file of names, the packs' folder's, marks a pack of a
+// partial clone, which may lack objects that git would fetch.
+func promisor(names []string) bool {
+	return slices.ContainsFunc(names, func(n string) bool { return strings.HasSuffix(n, ".promisor") })
+}
+
 // packs: the repository's packs (their .pack files).
 func (r Repo) packs() (packs []string, err error) {
 	names, err := r.packFiles()
@@ -361,9 +367,13 @@ func (r Repo) packs() (packs []string, err error) {
 // doesn't read it (another git is putting it there, its name first), so the
 // joined pack doesn't stand for it. A cruft pack that hasn't its name yet
 // (packNamed) is joined: left out, what only it and an old pack hold was
-// lost once that git failed and took it away.
+// lost once that git failed and took it away. An error in a partial clone
+// (promisor): git can't read the objects it lacks, and each join failed.
 func (r Repo) joinable() (packs, out []string, err error) {
 	names, err := r.packFiles()
+	if err == nil && promisor(names) {
+		err = errors.New("a partial clone (a .promisor pack) isn't joined")
+	}
 	if err != nil {
 		return nil, nil, err
 	}
@@ -392,7 +402,8 @@ func (r Repo) joinable() (packs, out []string, err error) {
 // mostly uploads, which no number of changes outweighs.
 //
 // Only the packs a join would make one count (joinable): not one kept by
-// hand, nor a cruft pack. Never while they can't be listed.
+// hand, nor a cruft pack. Never while they can't be listed, nor in a partial
+// clone.
 func (r Repo) TimeToJoin() bool {
 	packs, _, err := r.joinable()
 	if err != nil || len(packs) <= packsMany {
@@ -875,7 +886,7 @@ func (r Repo) repackCruft(ctx context.Context, call Call, expiry string) Result 
 		"--cruft-expiration=" + expiry, "--no-write-bitmap-index"}
 	// Each repack writes a partial clone's promisor packs anew, --keep-pack or
 	// not: they looked like another git's, and each start left more packs.
-	if names, err := r.packFiles(); err != nil || slices.ContainsFunc(names, func(n string) bool { return strings.HasSuffix(n, ".promisor") }) {
+	if names, err := r.packFiles(); err != nil || promisor(names) {
 		return Result{1, "", fmt.Sprintf("a partial clone (a .promisor pack), or that can't be told (%v), isn't pruned", err)}
 	}
 	before, err := r.packInfos()
