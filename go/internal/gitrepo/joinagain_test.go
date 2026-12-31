@@ -154,22 +154,13 @@ func TestAPackUnseenAfterTheRepackRemovesNothing(t *testing.T) {
 	}
 }
 
-// Where the packs' folder isn't there (none was made yet, or .git is a file
-// that names the repository elsewhere) there are no packs, and no error.
+// Where the packs' folder isn't there (none was made yet) there are no
+// packs, and no error.
 func TestNoPacksFolderIsNoPacks(t *testing.T) {
-	r := joinAgainRepo(t)
-	if packs, _, err := r.joinable(); len(packs) != 2 || err != nil {
-		t.Fatalf("the packs: %v %v, want two", packs, err)
-	}
-	elsewhere := Repo{Dir: t.TempDir()}
-	if err := os.WriteFile(filepath.Join(elsewhere.Dir, ".git"), []byte("gitdir: "+filepath.Join(r.Dir, ".git")+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for name, r := range map[string]Repo{"no folder": {Dir: t.TempDir()}, "a .git file": elsewhere} {
-		packs, err := r.packs()
-		join, out, joinErr := r.joinable()
-		if len(packs)+len(join)+len(out) != 0 || err != nil || joinErr != nil {
-			t.Errorf("%s: %v %v; to join %v, left out %v, %v", name, packs, err, join, out, joinErr)
-		}
+	r := Repo{Dir: t.TempDir()}
+	packs, err := r.packs()
+	join, out, joinErr := r.joinable()
+	if len(packs)+len(join)+len(out) != 0 || err != nil || joinErr != nil {
+		t.Errorf("%v %v; to join %v, left out %v, %v", packs, err, join, out, joinErr)
 	}
 }

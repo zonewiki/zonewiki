@@ -57,30 +57,23 @@ func TestAPruneKeepsAPackWithoutItsIndex(t *testing.T) {
 
 // Where every pack is kept by hand and only what is too old lies beside them,
 // git has no pack to write: that is no failure, which each start would repeat.
-// So too where .git is a file.
 func TestAPruneWhereEveryPackIsKept(t *testing.T) {
-	for _, gitFile := range []bool{false, true} {
-		r, old, _, _ := pruneBesideRepo(t)
-		must(t, r, Call{}, "repack", "-q")
-		must(t, r, Call{}, "prune-packed")
-		loose := pruneLoose(t, r, "old loose\n")
-		pruneAgeAll(t, r)
-		packs := packsOf(t, r)
-		for _, p := range packs {
-			if err := os.WriteFile(strings.TrimSuffix(p, ".pack")+".keep", nil, 0o600); err != nil {
-				t.Fatal(err)
-			}
+	r, old, _, _ := pruneBesideRepo(t)
+	must(t, r, Call{}, "repack", "-q")
+	must(t, r, Call{}, "prune-packed")
+	loose := pruneLoose(t, r, "old loose\n")
+	pruneAgeAll(t, r)
+	packs := packsOf(t, r)
+	for _, p := range packs {
+		if err := os.WriteFile(strings.TrimSuffix(p, ".pack")+".keep", nil, 0o600); err != nil {
+			t.Fatal(err)
 		}
-		pruned := r
-		if gitFile {
-			pruned.Dir = pruneGitFile(t, r)
-		}
-		_, res := pruned.PruneUnreachable(context.Background(), time.Minute, time.Now())
-		if left := packsOf(t, r); res.Code != 0 || pruneHas(r, loose) || !slices.Equal(left, packs) || !slices.Contains(left, old) {
-			t.Errorf(".git a file %v: prune %+v, the old loose blob there: %v, packs %q of %q", gitFile, res, pruneHas(r, loose), left, packs)
-		}
-		besideGCWhole(t, r)
 	}
+	_, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now())
+	if left := packsOf(t, r); res.Code != 0 || pruneHas(r, loose) || !slices.Equal(left, packs) || !slices.Contains(left, old) {
+		t.Errorf("prune %+v, the old loose blob there: %v, packs %q of %q", res, pruneHas(r, loose), left, packs)
+	}
+	besideGCWhole(t, r)
 }
 
 // A partial clone's promisor packs are written anew by each repack, under

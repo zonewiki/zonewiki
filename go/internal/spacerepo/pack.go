@@ -7,6 +7,7 @@ package spacerepo
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -82,8 +83,15 @@ func (r Repo) LooseObjects() int {
 // then fails. The pack's name is synced before (Repo.SyncPacks), else
 // nothing is removed, nor beside another git's packing (Repo.Prune): a
 // later pack removes them. When the packs have become many or heavy
-// (Repo.TimeToJoin) they are made one, JoinPacks.
+// (Repo.TimeToJoin) they are made one, JoinPacks. A repository left alone
+// (Repo.LeftAlone) is passed over, its commit-graph too.
 func (r Repo) PackNow(atLeast int, commits sync.Locker) {
+	if err := r.LeftAlone(); errors.Is(err, gitrepo.ErrLeftAlone) {
+		return
+	} else if err != nil {
+		oplog.Logf("git: not packed: %v", err)
+		return
+	}
 	if atLeast > 0 && r.LooseObjects() < atLeast && !r.TimeToJoin() {
 		if !r.HasGraph() { // a wiki from before Zonewiki wrote it
 			history.WriteGraph(r.Repo)
@@ -112,7 +120,7 @@ func (r Repo) PackNow(atLeast int, commits sync.Locker) {
 // before now, under commits, the commit lock, from its first git to its
 // last (not called under it); true where it was pruned and its
 // commit-graph written anew, or has no .git (nothing to prune: a store
-// that can't be opened); false where its .git can't be looked at, or a
+// that can't be opened) or is left alone (Repo.LeftAlone); false where its .git can't be looked at, or a
 // step failed (logged).
 func (r Repo) PruneNow(now time.Time, commits sync.Locker) bool {
 	if has, err := history.HasGitDir(r.Dir); err != nil {
@@ -120,6 +128,12 @@ func (r Repo) PruneNow(now time.Time, commits sync.Locker) bool {
 		return false
 	} else if !has {
 		return true
+	}
+	if err := r.LeftAlone(); errors.Is(err, gitrepo.ErrLeftAlone) {
+		return true
+	} else if err != nil {
+		oplog.Logf("git: what no commit reaches isn't pruned (the next start tries again): %v", err)
+		return false
 	}
 	commits.Lock()
 	defer commits.Unlock()

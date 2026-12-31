@@ -339,3 +339,29 @@ func TestPruneNowSteps(t *testing.T) {
 		})
 	}
 }
+
+// A repository whose .git is a file, a person's worktree, is neither packed
+// nor pruned, nor given a commit-graph, nothing is said of it, and it holds
+// up no mark of the start's prune. Where it can't be told, that is said, and
+// it does. Not in parallel: it reads the log.
+func TestAWorktreeIsLeftToItsOwner(t *testing.T) {
+	whole := packRepo(t, 6)
+	side := filepath.Join(t.TempDir(), "side")
+	makeRepoGit(t, whole.Dir, "worktree", "add", "-q", side)
+	r := Repo{Repo: gitrepo.Repo{Dir: side, Sync: true}}
+	packs, loose := packPaths(t, whole.Dir), whole.LooseObjects()
+	said := plaintest.StderrOf(t, func() {
+		r.PackNow(0, &sync.Mutex{})
+		r.PackNow(1, &sync.Mutex{})
+		if !r.PruneNow(time.Now().Add(2*gitrepo.PruneAfter), &sync.Mutex{}) {
+			t.Error("it holds up the prune's mark")
+		}
+	})
+	if after := packPaths(t, whole.Dir); said != "" || !slices.Equal(after, packs) || whole.LooseObjects() != loose || whole.HasGraph() {
+		t.Errorf("said %q; packs %q, before %q; %d loose, before %d; a graph: %v", said, after, packs, whole.LooseObjects(), loose, whole.HasGraph())
+	}
+	gone := Repo{Repo: gitrepo.Repo{Dir: t.TempDir()}}
+	if said := plaintest.StderrOf(t, func() { gone.PackNow(0, &sync.Mutex{}) }); !strings.Contains(said, "can't be told") {
+		t.Errorf("no .git: said %q", said)
+	}
+}

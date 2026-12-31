@@ -168,30 +168,21 @@ func TestADropNeedsTheJoinedPacksIndex(t *testing.T) {
 
 // By gc.pid a gc runs as git gc has it: one there not older than 12 hours,
 // or of a time to come, which the error says; by maintenance.lock a
-// maintenance alike. Where .git is a file it is the repository's own.
+// maintenance alike.
 func TestAGCRunsByItsPidFile(t *testing.T) {
 	r := repo(t)
 	if err := r.gcRuns(); err != nil {
 		t.Errorf("no gc: %v", err)
 	}
-	elsewhere := Repo{Dir: t.TempDir()}
-	if err := os.WriteFile(filepath.Join(elsewhere.Dir, ".git"), []byte("gitdir: "+filepath.Join(r.Dir, ".git")+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := elsewhere.gcRuns(); err != nil {
-		t.Errorf("no gc, .git a file: %v", err)
-	}
 	for _, file := range []string{"gc.pid", "objects/maintenance.lock"} {
 		for age, runs := range map[time.Duration]bool{0: true, 11 * time.Hour: true, 13 * time.Hour: false, -13 * time.Hour: true} {
 			path := besideGCFile(t, r, file, age)
-			for name, r := range map[string]Repo{"its folder": r, "a .git file": elsewhere} {
-				err := r.gcRuns()
-				if (err != nil) != runs || runs && !strings.Contains(err.Error(), file) {
-					t.Errorf("%s, a %s %v old: %v, want one that runs: %v", name, file, age, err, runs)
-				}
-				if err != nil && strings.Contains(err.Error(), "in the future") != (age < 0) {
-					t.Errorf("%s, a %s %v old: %v", name, file, age, err)
-				}
+			err := r.gcRuns()
+			if (err != nil) != runs || runs && !strings.Contains(err.Error(), file) {
+				t.Errorf("a %s %v old: %v, want one that runs: %v", file, age, err, runs)
+			}
+			if err != nil && strings.Contains(err.Error(), "in the future") != (age < 0) {
+				t.Errorf("a %s %v old: %v", file, age, err)
 			}
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
@@ -274,34 +265,25 @@ func TestAPruneBesideAnotherGitsPackKeepsTheLooseObjects(t *testing.T) {
 			return func() { _ = os.Remove(r.packDir()); _ = os.Rename(aside, r.packDir()) }
 		}},
 	} {
-		for _, gitFile := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s, .git a file %v", c.name, gitFile), func(t *testing.T) {
-				r := repo(t)
-				commitFiles(t, r, Call{}, 0, 5)
-				must(t, r, Call{}, "repack", "-q")
-				pruner := r
-				if gitFile {
-					pruner.Dir = t.TempDir()
-					if err := os.WriteFile(filepath.Join(pruner.Dir, ".git"), []byte("gitdir: "+filepath.Join(r.Dir, ".git")+"\n"), 0o600); err != nil {
-						t.Fatal(err)
-					}
-				}
-				before := pruneLooseFiles(r)
-				end := c.begin(t, r)
-				res := pruner.Prune(context.Background(), time.Minute)
-				if refused := res.Code != 0; refused != (c.want != "") || !strings.Contains(res.Stderr, c.want) {
-					t.Errorf("the prune: %+v, want one refused over %q (none: not refused)", res, c.want)
-				}
-				if after := pruneLooseFiles(r); before == 0 || c.want != "" && after != before || c.want == "" && after != 0 {
-					t.Errorf("%d loose objects, before %d", after, before)
-				}
-				end()
-				must(t, r, Call{}, "fsck", "--full")
-				if res := pruner.Prune(context.Background(), time.Minute); res.Code != 0 {
-					t.Errorf("a prune once the other git is through: %+v", res)
-				}
-			})
-		}
+		t.Run(c.name, func(t *testing.T) {
+			r := repo(t)
+			commitFiles(t, r, Call{}, 0, 5)
+			must(t, r, Call{}, "repack", "-q")
+			before := pruneLooseFiles(r)
+			end := c.begin(t, r)
+			res := r.Prune(context.Background(), time.Minute)
+			if refused := res.Code != 0; refused != (c.want != "") || !strings.Contains(res.Stderr, c.want) {
+				t.Errorf("the prune: %+v, want one refused over %q (none: not refused)", res, c.want)
+			}
+			if after := pruneLooseFiles(r); before == 0 || c.want != "" && after != before || c.want == "" && after != 0 {
+				t.Errorf("%d loose objects, before %d", after, before)
+			}
+			end()
+			must(t, r, Call{}, "fsck", "--full")
+			if res := r.Prune(context.Background(), time.Minute); res.Code != 0 {
+				t.Errorf("a prune once the other git is through: %+v", res)
+			}
+		})
 	}
 }
 

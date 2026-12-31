@@ -1928,6 +1928,8 @@ Each start mends it, space by space, after the stale lock and before its first g
   (`git prune-packed`: beside a commit it would take away the folder a `git add` is writing into).
   Not beside another git that packs (Beside another git's gc nothing is dropped, below): they stay loose then, the log says why, and a later pack removes them.
 - After each pack Zonewiki adds the new commits to the commit-graph (below), and at the start it writes one for a wiki that has none.
+- **A repository whose `.git` is a file** (a linked worktree's, a submodule's) belongs to a person, and Zonewiki leaves it alone (`Repo.LeftAlone`): it commits there, synced as above, but packs, joins, prunes and removes nothing, and writes no commit-graph. Its owner's `git gc` does that.
+  Until then every object stays loose: a save is no slower for it (a few ms at 300,000 loose objects), a log of one path is (2 s there).
 
 ### The commit-graph
 
@@ -2049,8 +2051,6 @@ Stopped at any step, nothing reached is lost: git writes a new pack whole before
 
 Not covered: a person's own git writing in the folder during a prune that removes something (git's own documented race, as beside `git gc`: `prune` removes an emptied object folder that git may have just made, and that `git add` fails; a start where nothing unreachable is old enough removes nothing), a backup copying `.git` file by file during it (stop Zonewiki, or use `zonewiki export`, Backups), and a repository that another uses as its alternate (`objects/info/alternates` elsewhere naming this one): that one loses what it borrowed and only this repository reached.
 A partial clone isn't pruned (git warns of its promisor remote as it lists the objects, and each repack writes its promisor packs anew): the prune stops before its repack.
-A `.git` that is a file naming the repository elsewhere is pruned like any other; but there git removes the old packs itself (`git repack -d`), and Zonewiki looks for a gc only before and after it packs what is reached, not once that repack runs.
-Its packs are never joined by Zonewiki, so there a prune that fails at every start leaves one more pack of the whole history each time, until a prune goes through or a `git gc` by hand.
 
 ### Uploads
 
