@@ -225,8 +225,8 @@ func applyRules(text string, rules []rule) string {
 	return text
 }
 
-// stripLinks: wikilinks and markdown links as their label text.
-func stripLinks(text string) string { return applyRules(text, stripLinkRules) }
+// StripLinks: wikilinks and markdown links as their label text.
+func StripLinks(text string) string { return applyRules(text, stripLinkRules) }
 
 // PlainHeading: a heading's text without inline markdown and links, for
 // its anchor. Code and math stay their text, as the render's heading id
@@ -242,7 +242,7 @@ func PlainHeading(text string) string {
 		at = s.end
 	}
 	masked.WriteString(text[at:])
-	plain := applyRules(stripLinks(masked.String()), plainHeadingRules)
+	plain := applyRules(StripLinks(masked.String()), plainHeadingRules)
 	if len(kept) > 0 {
 		plain = keptTokenRE.ReplaceAllStringFunc(plain, func(m string) string {
 			i, err := strconv.Atoi(m[3 : len(m)-3])

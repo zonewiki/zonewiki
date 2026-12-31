@@ -31,6 +31,21 @@ func (l Wikilink) String() string {
 	return s + "]]"
 }
 
+// OwnName: l with a label where it has none and names folders or a space:
+// the page's own name, the last of them, so that its words say nothing of
+// where the page is.
+func (l Wikilink) OwnName() Wikilink {
+	page := strings.TrimSpace(l.Page)
+	if l.HasLabel || !strings.Contains(page, "/") {
+		return l
+	}
+	l.Label, l.HasLabel = page[strings.LastIndex(page, "/")+1:], true
+	if section := strings.TrimSpace(l.Section); section != "" {
+		l.Label += " › " + section
+	}
+	return l
+}
+
 // TaskEmbed: a wikilink's page part (trimmed) is a task's embed, not a
 // page's name: [[task:…]], [[tasks: …]], in any case. A walk that
 // re-points page links leaves it (a move's).
