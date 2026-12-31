@@ -451,6 +451,23 @@ func TestAShareThatCannotBeToldIsNoMissingOne(t *testing.T) {
 			t.Errorf("%.20s: logged %q", rest, logged)
 		}
 	}
+	// Said once while it lasts, cut short, without the link's address.
+	logged := func(rest string) string {
+		return plaintest.StderrOf(t, func() { _, _ = cn.OpenShare(context.Background(), token, rest, "wiki") })
+	}
+	long := "sub/" + token + "/" + strings.Repeat("a/", 100_000) + "a"
+	if says := logged(long); !strings.Contains(says, "main/plans/sub/") || !strings.Contains(says, "permission denied") || strings.Contains(says, token[:16]) || len(says) > 600 {
+		t.Errorf("a long name with the link's token logs %d bytes: %.700q", len(says), says)
+	}
+	if again := logged(long); again != "" {
+		t.Errorf("asked again, it logs again: %.700q", again)
+	}
+	accesstest.LockFolder(t, cn.Access, "main/plans/sub", 0o777)
+	logged("") // the whole folder is read
+	accesstest.LockFolder(t, cn.Access, "main/plans/sub", 0)
+	if says := logged(long); says == "" {
+		t.Error("locked again after it could be read, nothing is logged")
+	}
 	folder := filepath.Join(cn.Cfg.Data, "main/plans")
 	for _, name := range []string{"loop", "loop.md"} { // links to themselves
 		if err := os.Symlink(name, filepath.Join(folder, name)); err != nil {

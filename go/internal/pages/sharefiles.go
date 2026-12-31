@@ -12,12 +12,13 @@ package pages
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
-	"zonewiki/internal/oplog"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/place"
 )
 
@@ -36,19 +37,22 @@ func (o *OpenedShare) OpenFile(name string, shows ShareShows) (fs.File, error) {
 	}
 	f, err := o.open(name)
 	if err != nil {
-		logUnopened(name, err)
 		return nil, access.ErrNoShare
 	}
 	o.opened, o.shows = name, shows
 	return f, nil
 }
 
-// logUnopened: a file a share's page names can't be looked at or opened: err,
-// which a stranger isn't told; one that isn't there is no matter.
-func logUnopened(name string, err error) {
-	if !errors.Is(err, fs.ErrNotExist) {
-		oplog.Logf("the file %s of a shared page can't be served: %v", name, err)
+// fileServed: what came of a look at the file name that the shared page page
+// names, or of its opening (did): err, which a stranger isn't told, is
+// logged, cut short, once while it lasts; one that isn't there is no matter.
+func (pg *Pages) fileServed(page, did, name string, err error) {
+	of := fmt.Sprintf("%s %.200s", did, name)
+	if err == nil || errors.Is(err, fs.ErrNotExist) {
+		pg.shareSaid.Answered(page, of)
+		return
 	}
+	pg.shareSaid.Failed(page, of, fmt.Sprintf("the file %.200s of the shared page %s can't be served: %.200v", name, page, atomicfile.WithoutPath(err)))
 }
 
 // giveFiles puts into o the files its page links to; hold: whether they still
@@ -56,7 +60,11 @@ func logUnopened(name string, err error) {
 // words a stranger reads are asked again only where they changed.
 func (pg *Pages) giveFiles(o *OpenedShare, view shareView) (hold func(text string) bool) {
 	page, at, hosts, was := o.Rel, o.Place, o.Hosts, sharedWords{Text: o.Text, Sources: o.Sources}
-	o.open = func(name string) (fs.File, error) { return pg.OpenUpload(at, name) }
+	o.open = func(name string) (fs.File, error) {
+		f, err := pg.OpenUpload(at, name)
+		pg.fileServed(page, "open", name, err)
+		return f, err
+	}
 	o.Files = pg.shareFiles(at, page, hosts, was)
 	linked := maps.Clone(o.Files)
 	view.reaches = o.reached.has // names nothing: this text isn't sent
@@ -128,8 +136,6 @@ func (pg *Pages) shareShowsFile(at place.Place, page, name string) bool {
 		return false
 	}
 	_, err := pg.StatUpload(at, name)
-	if err != nil {
-		logUnopened(name, err)
-	}
+	pg.fileServed(page, "look", name, err)
 	return err == nil
 }

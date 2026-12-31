@@ -13,6 +13,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"slices"
@@ -20,6 +21,7 @@ import (
 	"syscall"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -168,7 +170,7 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 	if !ok || !l.Folder && rest != "" {
 		return nil, access.ErrNoShare
 	}
-	reached, err := pg.shareReach(ctx, l, at, rest)
+	reached, err := pg.shareReach(ctx, token, l, at, rest)
 	if err != nil {
 		return nil, err
 	}
@@ -228,9 +230,9 @@ func (pg *Pages) shareEntries(ctx context.Context, s *people.Settings, o *Opened
 // One the listing couldn't read is out; a folder that can't be read
 // (shareUnread), or whose listing failed, is an error. For one page of a
 // folder, rest, no other is looked at before it is asked for (shareReachOne).
-func (pg *Pages) shareReach(ctx context.Context, l access.ShareLink, at place.Place, rest string) (*shareReached, error) {
+func (pg *Pages) shareReach(ctx context.Context, token string, l access.ShareLink, at place.Place, rest string) (*shareReached, error) {
 	if l.Folder && rest != "" {
-		return pg.shareReachOne(ctx, l, at, l.Target+"/"+rest), nil
+		return pg.shareReachOne(ctx, token, l, at, l.Target+"/"+rest), nil
 	}
 	slugs := []string{l.Target}
 	if l.Folder {
@@ -255,11 +257,15 @@ func (pg *Pages) shareReach(ctx context.Context, l access.ShareLink, at place.Pl
 }
 
 // shareListed: the pages the store lists below the folder of the link l, and
-// the error of shareReach.
+// the error of shareReach. With nothing left out, the log is told again of the
+// next page of it that can't be looked at.
 func (pg *Pages) shareListed(ctx context.Context, l access.ShareLink) (slugs []string, err error) {
 	files, err := pg.folderPages(ctx, l.Target)
 	if skipped, only := storage.SkippedOf(err); err != nil && (!only || slices.Contains(skipped.Folders, l.Target)) {
 		return nil, err
+	}
+	if err == nil {
+		pg.shareSaid.Answered(l.Target, "page")
 	}
 	for _, f := range files {
 		slugs = append(slugs, f.Slug)
@@ -284,14 +290,17 @@ func (pg *Pages) shareUnread(ctx context.Context, l access.ShareLink) error {
 // reach, asked, or can't be looked at, the folder is asked whether it can be
 // read (shareUnread): where not, none could be told (failed), as at the link's
 // start; else that page alone is out, which only the log says: another answer
-// for it would tell a stranger that something is there.
-func (pg *Pages) shareReachOne(ctx context.Context, l access.ShareLink, at place.Place, asked string) *shareReached {
+// for it would tell a stranger that something is there. The log has the name
+// as a stranger typed it: cut short, without the link's token, and one asked
+// for again isn't said again (shareSaid, by the folder: names are endless).
+func (pg *Pages) shareReachOne(ctx context.Context, token string, l access.ShareLink, at place.Place, asked string) *shareReached {
 	reached, folderAsked := &shareReached{in: map[string]bool{}}, false
 	askFolder := func() { folderAsked, reached.failed = true, pg.shareUnread(ctx, l) }
 	reached.look = func(slug string) bool {
 		has, err := pg.shareHas(ctx, l, at, slug)
 		if err != nil && ctx.Err() == nil && !folderAsked {
-			oplog.Logf("the page %s of a shared folder can't be looked at: %v", slug, err)
+			safe := func(s string) string { return strings.ReplaceAll(s, token, "…") }
+			pg.shareSaid.Failed(l.Target, "page", fmt.Sprintf("the page %.200s of a shared folder can't be looked at: %.200s", safe(slug), safe(atomicfile.WithoutPath(err).Error())))
 			askFolder()
 		}
 		return has
@@ -554,7 +563,7 @@ func (pg *Pages) shareHolds(token string, l access.ShareLink, at place.Place, pa
 		reached := &shareReached{in: map[string]bool{page: page != "" && pg.shareShows(at, page)}}
 		if len(listed) > 0 {
 			var err error
-			if reached, err = pg.shareReach(context.Background(), l, at, ""); err != nil {
+			if reached, err = pg.shareReach(context.Background(), token, l, at, ""); err != nil {
 				return
 			}
 		}

@@ -196,4 +196,13 @@ func TestASharedFileThatCannotBeOpened(t *testing.T) {
 			t.Errorf("%s: logged %q", name, logged)
 		}
 	}
+	// Said once while it lasts, a.png above already, and cut short.
+	token := shareOpenLink(t, cn, "main/plans/next", false)
+	shareOpenSay(t, cn, "![x](/_assets/a.png) ![x](/_assets/"+strings.Repeat("b", 3000)+".png)\n")
+	for _, says := range []bool{true, false} {
+		logged := plaintest.StderrOf(t, func() { shareFilesOpen(t, cn, token, "") })
+		if strings.Contains(logged, "a.png") || strings.Contains(logged, "bbb") != says || len(logged) > 600 {
+			t.Errorf("a look that is to be logged %v logs %d bytes: %.700q", says, len(logged), logged)
+		}
+	}
 }
