@@ -80,7 +80,7 @@ export function openSearchModal() {
   searchModal.showModal();
   modalFilter.focus();
   modalFilter.select();
-  if (!modalPages) loadModalPages();
+  if (!modalPages || modalLinksPart) loadModalPages();
 }
 
 // Sharing mode turned on in another tab, this page kept (js/followsharing.js):

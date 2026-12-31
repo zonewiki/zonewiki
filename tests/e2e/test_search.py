@@ -736,7 +736,16 @@ def test_the_dialog_says_while_links_may_be_missing(page, wiki):
     field.fill("bikes")
     expect(page.locator("#modal-content-matches .search-result-card")).to_have_count(1)
     expect(line).to_have_text(MISSING)
+    sort.select_option("links-desc")  # which sorts only the list without a query
     unlinked.uncheck()
+    expect(line).to_have_text("")
+
+    # Opened again, the dialog asks for the links again: all are read now.
+    field.fill("")
+    expect(line).to_have_text(MISSING)
+    page.keyboard.press("Escape")
+    page.unroute("**/api/pages-list")
+    page.keyboard.press("Control+p")
     expect(line).to_have_text("")
 
 

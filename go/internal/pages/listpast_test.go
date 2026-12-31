@@ -49,6 +49,9 @@ func listPastWant(t *testing.T, cn *Pages, bobs []string) {
 	if got, _, err := (&shared.Req{User: access.AsUser("alice")}).ShownStats(cn.Shared); err == nil {
 		t.Errorf("alice's ShownStats past her own unlisted place: %d pages, no error", len(got))
 	}
+	if counts, unread := cn.AllBacklinkCounts(&shared.Req{User: access.AsUser("alice")}); unread == nil {
+		t.Errorf("alice's AllBacklinkCounts past her own unlisted place: %v, no error", counts)
+	}
 	rq := &shared.Req{User: access.AsUser("bob")}
 	rq.PageFiles(cn.Shared)
 	if stats, whole, err := rq.ShownStats(cn.Shared); err != nil || whole || len(stats) != len(bobs) {
