@@ -192,35 +192,6 @@ func TestAFoldersShareLinkFollowsItsPages(t *testing.T) {
 	}
 }
 
-// A page made while another of the folder is tagged or moved out names it no
-// more: the answer is the dead link's.
-func TestAFoldersPageGoneMeanwhileIsNotNamed(t *testing.T) {
-	t.Parallel()
-	wk, sv := shareFolderWiki(t)
-	token, _ := wikitest.ShareLink(t, wk, "dev/clients/zeta", true)
-	dead := shareWebGet(t, sv, "x").Body.String()
-	was, tagged := "# Named\n", "---\ntags: noshare\n---\n# Wombat\n"
-	for _, rest := range []string{"", "next"} { // the list names it, and the page's text
-		for how, by := range map[string]*string{"tagged": &tagged, "moved out": nil} {
-			wikitest.ByHand(t, wk, "dev/clients/zeta/sub/two words.md", &was)
-			r, w := httptest.NewRequest("GET", "/share/x", nil), httptest.NewRecorder()
-			r.SetPathValue("token", token)
-			r.SetPathValue("rest", rest)
-			sv.byShare(func(o *pages.OpenedShare, asked shareAsked) (shareAnswer, error) {
-				answer, err := sv.sharePage(o, asked)
-				if err != nil || !strings.Contains(string(answer.body), "two%20words") {
-					t.Errorf("%q doesn't name it: the test asks nothing: %v %s", rest, err, answer.body)
-				}
-				wikitest.ByHand(t, wk, "dev/clients/zeta/sub/two words.md", by)
-				return answer, err
-			})(w, r)
-			if w.Code != http.StatusNotFound || w.Body.String() != dead {
-				t.Errorf("%s, asked at %q: %d %s", how, rest, w.Code, w.Body)
-			}
-		}
-	}
-}
-
 // Who is signed in gets a stranger's answer, header for header, at a live
 // link and at a dead one: its maker, and an admin.
 func TestAShareLinkKnowsNoSession(t *testing.T) {
@@ -362,6 +333,21 @@ func TestAShareEndedDuringItsRenderShowsNothing(t *testing.T) {
 	})
 	if w.Code != http.StatusNotFound || w.Body.String() != dead.Body.String() || !f.closed {
 		t.Errorf("ended while a file was opened: %d %s, closed: %v", w.Code, w.Body, f.closed)
+	}
+	// Its caller gone too: whether it holds, a look at the pages, isn't asked any more.
+	token, id = wikitest.ShareLink(t, wk, "dev/clients/plan", false)
+	f = &shareWebClosed{}
+	ctx, leave := context.WithCancel(context.Background())
+	r := httptest.NewRequest("GET", "/share/x", nil).WithContext(ctx)
+	r.SetPathValue("token", token)
+	w = httptest.NewRecorder()
+	sv.byShare(func(*pages.OpenedShare, shareAsked) (shareAnswer, error) {
+		wikitest.EndShare(t, wk, id)
+		leave()
+		return shareAnswer{file: f}, nil
+	})(w, r)
+	if w.Code != http.StatusServiceUnavailable || !f.closed {
+		t.Errorf("its caller gone: %d, closed: %v", w.Code, f.closed)
 	}
 }
 

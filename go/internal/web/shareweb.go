@@ -169,13 +169,17 @@ func (sv *Server) shareMade(r *http.Request, draw shareDraw) (shareAnswer, error
 		}
 		return shareAnswer{}, err
 	}
-	if !o.Holds() {
-		if answer.file != nil {
-			_ = answer.file.Close()
-		}
-		return shareAnswer{}, access.ErrNoShare
+	gone := r.Context().Err()
+	if gone == nil && o.Holds() { // no look at the pages for a caller who has gone
+		return answer, nil
 	}
-	return answer, nil
+	if answer.file != nil {
+		_ = answer.file.Close()
+	}
+	if gone != nil {
+		return shareAnswer{}, gone
+	}
+	return shareAnswer{}, access.ErrNoShare
 }
 
 // shareFile: a file the page shows, opened: one whose address the page's own
