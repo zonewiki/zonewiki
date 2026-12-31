@@ -10,6 +10,7 @@
 package pages
 
 import (
+	"cmp"
 	"context"
 	"io/fs"
 	"maps"
@@ -92,9 +93,12 @@ func (o *OpenedShare) Reaches(rel string) bool {
 // shareReached: the pages a link reaches in one answer. in: what is known of a
 // page, by slug; look: asked once of any other, nil where all there are are
 // known. What was said of a page stays said, but for one that goes out.
+// failed: why the shared folder itself can't be looked at, so that no page of
+// it could be told.
 type shareReached struct {
-	in   map[string]bool
-	look func(slug string) bool
+	in     map[string]bool
+	look   func(slug string) bool
+	failed error
 }
 
 func (r *shareReached) has(slug string) bool {
@@ -184,7 +188,7 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 		o.Rel, o.Title, o.Tldr, o.Text, o.Sources = asked, w.Title, w.Tldr, w.Text, w.Sources
 	}
 	files := pg.giveFiles(o, view)
-	if err := ctx.Err(); err != nil { // what wasn't read for it isn't hidden
+	if err := cmp.Or(ctx.Err(), reached.failed); err != nil { // what wasn't read for it isn't hidden
 		return nil, err
 	}
 	if o.Rel == "" && len(o.Entries) == 0 {
@@ -221,24 +225,23 @@ func (pg *Pages) shareEntries(ctx context.Context, s *people.Settings, o *Opened
 // its page, or those the store lists below its folder, each that shareShows.
 // One the listing couldn't read is out; a listing that failed, or couldn't
 // go into the folder itself, is an error. For one page of a folder, rest, no
-// other is looked at before it is asked for (shareHas).
+// other is looked at before it is asked for (shareReachOne).
 func (pg *Pages) shareReach(ctx context.Context, l access.ShareLink, at place.Place, rest string) (*shareReached, error) {
 	if l.Folder && rest != "" {
-		return &shareReached{in: map[string]bool{}, look: func(slug string) bool { return pg.shareHas(ctx, l, at, slug) }}, nil
+		return pg.shareReachOne(ctx, l, at, l.Target+"/"+rest), nil
 	}
 	slugs := []string{l.Target}
 	if l.Folder {
-		files, err := pg.folderPages(ctx, l.Target)
-		if skipped, only := storage.SkippedOf(err); err != nil && (!only || slices.Contains(skipped.Folders, l.Target)) {
+		var err error
+		if slugs, err = pg.shareListed(ctx, l); err != nil {
 			return nil, err
-		}
-		slugs = nil
-		for _, f := range files {
-			slugs = append(slugs, f.Slug)
 		}
 	}
 	reached := &shareReached{in: map[string]bool{}}
 	for _, slug := range slugs {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if pg.shareShows(at, slug) {
 			reached.in[slug] = true
 		}
@@ -246,19 +249,59 @@ func (pg *Pages) shareReach(ctx context.Context, l access.ShareLink, at place.Pl
 	return reached, nil
 }
 
+// shareListed: the pages the store lists below the folder of the link l, and
+// the error of shareReach.
+func (pg *Pages) shareListed(ctx context.Context, l access.ShareLink) (slugs []string, err error) {
+	files, err := pg.folderPages(ctx, l.Target)
+	if skipped, only := storage.SkippedOf(err); err != nil && (!only || slices.Contains(skipped.Folders, l.Target)) {
+		return nil, err
+	}
+	for _, f := range files {
+		slugs = append(slugs, f.Slug)
+	}
+	return slugs, nil
+}
+
+// shareReachOne: shareReach where one page of the folder is asked for, each
+// page looked at as it is asked of (shareHas). Where the first look that
+// fails is one at the folder too, none could be told (failed), as at the
+// link's start; else that page alone is out, which only the log says: another
+// answer for it would tell a stranger that something is there. asked out of
+// reach has the index looked at too, so that a name no page can have, which
+// is never looked at, fails with the folder as any other does.
+func (pg *Pages) shareReachOne(ctx context.Context, l access.ShareLink, at place.Place, asked string) *shareReached {
+	reached, looked := &shareReached{in: map[string]bool{}}, false
+	reached.look = func(slug string) bool {
+		has, err := pg.shareHas(ctx, l, at, slug)
+		if err != nil && ctx.Err() == nil && !looked {
+			looked = true
+			oplog.Logf("the page %s of a shared folder can't be looked at: %v", slug, err)
+			_, reached.failed = pg.shareListed(ctx, l)
+		}
+		return has
+	}
+	if !reached.has(asked) {
+		reached.has(l.Target + "/index")
+	}
+	return reached
+}
+
 // shareHas: whether the page slug is one of shareReach's, asked of that page
 // alone, so that a folder's page, and each file of it, doesn't cost a look at
 // the whole folder. In this very spelling, as a listing has it: no name that
 // the rules would clean. Both questions are asked of any name, so that a page
 // that isn't there takes the time of one that is hidden; one that can't be
-// looked at is out, as in a listing.
-func (pg *Pages) shareHas(ctx context.Context, l access.ShareLink, at place.Place, slug string) bool {
+// looked at, the error, is out, as in a listing.
+func (pg *Pages) shareHas(ctx context.Context, l access.ShareLink, at place.Place, slug string) (bool, error) {
 	if clean, ok := pg.SafeSlug(slug); !ok || clean != slug || !shareNames(l.Target, l.Folder, slug) {
-		return false
+		return false, nil
 	}
 	there, err := storage.Exists(ctx, pg.PageStore(), slug)
 	shows := pg.shareShows(at, slug)
-	return err == nil && there && shows
+	if storage.NoPageFile(err) {
+		err = nil
+	}
+	return there && shows, err
 }
 
 // shareShows: a link that leads into the place at may show the page slug: it
@@ -503,7 +546,7 @@ func (pg *Pages) shareHolds(token string, l access.ShareLink, at place.Place, pa
 			return
 		}
 		for rel := range named {
-			if !pg.shareHas(context.Background(), l, at, rel) {
+			if has, _ := pg.shareHas(context.Background(), l, at, rel); !has {
 				return
 			}
 		}

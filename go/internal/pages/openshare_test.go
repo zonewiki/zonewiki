@@ -432,15 +432,38 @@ func shareOpenSay(t *testing.T, cn *Pages, text string) {
 	accesstest.ByHand(t, cn.Access, "main/plans/next.md", &text)
 }
 
-// Links that can't be read are no "no such link": it couldn't be told, for
-// any token.
+// Links, or a shared folder, that can't be read are no "no such link": it
+// couldn't be told, for any token, and for any name below the folder, in reach
+// or not. A folder in it that can't be is out of reach, and the log says why.
 func TestAShareThatCannotBeToldIsNoMissingOne(t *testing.T) {
-	t.Parallel()
+	plaintest.Alone(t)
 	cn := shareOpenWiki(t)
 	token := shareOpenLink(t, cn, "main/plans", true)
+	accesstest.LockFolder(t, cn.Access, "main/plans/sub", 0)
+	for rest, says := range map[string]string{"sub/deep": "main/plans/sub/deep", "sub/never": "main/plans/sub/never", "never": "", "tagged": "", strings.Repeat("a", 300): ""} {
+		logged := plaintest.StderrOf(t, func() {
+			if o, err := cn.OpenShare(context.Background(), token, rest, "wiki"); !errors.Is(err, access.ErrNoShare) {
+				t.Errorf("%.20s, a folder in the shared one unreadable: %+v, %v", rest, o, err)
+			}
+		})
+		if (logged != "") != (says != "") || !strings.Contains(logged, says) {
+			t.Errorf("%.20s: logged %q", rest, logged)
+		}
+	}
 	accesstest.LockFolder(t, cn.Access, "main/plans", 0)
-	if o, err := cn.OpenShare(context.Background(), token, "", "wiki"); o != nil || err == nil || errors.Is(err, access.ErrNoShare) {
-		t.Errorf("the shared folder unreadable: %+v, %v", o, err)
+	gone, leave := context.WithCancel(context.Background())
+	leave()
+	for _, rest := range []string{"", "next", "index", "tagged", "never", "hidden/secret", "sub/deep", "agents", "Next", "next.md", "../plans-b/other", "/", strings.Repeat("a", 300), strings.Repeat("a/", 100_000) + "a"} {
+		if o, err := cn.OpenShare(context.Background(), token, rest, "wiki"); o != nil || err == nil || errors.Is(err, access.ErrNoShare) {
+			t.Errorf("%.20s, the shared folder unreadable: %+v, %v", rest, o, err)
+		}
+		if logged := plaintest.StderrOf(t, func() {
+			if o, err := cn.OpenShare(gone, token, rest, "wiki"); o != nil || !errors.Is(err, context.Canceled) {
+				t.Errorf("%.20s, its caller gone: %+v, %v", rest, o, err)
+			}
+		}); logged != "" && rest != "" { // the store logs its own listing at the start
+			t.Errorf("%.20s, its caller gone: logged %q", rest, logged)
+		}
 	}
 	if err := os.WriteFile(cn.StatePath("share-links"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
@@ -609,6 +632,15 @@ func TestAShareWhoseRequestEndsWhileItIsReadOnSQLite(t *testing.T) {
 		if o, err := cn.OpenShare(ctx, token, "", "wiki"); o != nil || !errors.Is(err, context.Canceled) {
 			t.Errorf("%+v, %v; want the request's end", o, err)
 		}
+	}
+	// While the folder's tags are read, of which there are more.
+	token, text := shareOpenLink(t, cn, "main/plans", true), "# Changed\n"
+	shareOpenPut(t, cn, map[string]string{"main/plans/index": text, "main/plans/next": text, "main/plans/sub/deep": text})
+	ctx, end := context.WithCancel(context.Background())
+	more := false
+	*during = func() { end(); *during = func() { more = true } }
+	if o, err := cn.OpenShare(ctx, token, "", "wiki"); o != nil || !errors.Is(err, context.Canceled) || more || *during == nil {
+		t.Errorf("%+v, %v, read on: %v; want the request's end", o, err, more)
 	}
 }
 
