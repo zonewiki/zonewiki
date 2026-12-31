@@ -177,7 +177,8 @@ func TestADamagedShareFileIsAnError(t *testing.T) {
 		_, revoke := ac.RevokeShare("x", func(ShareLink) bool { return true })
 		_, lift := ac.LiftShares([]string{"dev/plan"}, "")
 		_, sweep := ac.SweepShares(ac.Settings())
-		return map[string]error{"find": find, "list": list, "revoke": revoke, "lift": lift, "sweep": sweep}
+		_, user := ac.EndSharesOf("bob")
+		return map[string]error{"end bob's": user, "find": find, "list": list, "revoke": revoke, "lift": lift, "sweep": sweep}
 	}
 	for what, err := range asks() {
 		if want := map[string]error{"find": ErrNoShare, "revoke": ErrNoShare}[what]; !errors.Is(err, want) {
@@ -621,6 +622,42 @@ func TestAShareLinkIsRevoked(t *testing.T) {
 	}
 	if got := ac.unsweptShares(); !slices.Equal(got, []*people.Settings{late}) {
 		t.Errorf("%d sets unswept, want the one that came as the file was changed", len(got))
+	}
+}
+
+// A user's links end before they are removed, those moving and those that
+// ended too, and no one else's: a new account of the name gets none back.
+// Where that can't be written it is an error, for the removal to be refused.
+func TestAUsersShareLinksEnd(t *testing.T) {
+	t.Parallel()
+	ac, now := shareWiki(t)
+	if _, _, err := ac.MakeShare(AsUser("bob"), "main/old", false, 7); err != nil {
+		t.Fatal(err)
+	}
+	bobs, _ := shareMade(t, ac, "bob", "main/a", false)
+	shareMade(t, ac, "bob", "dev/b", false)
+	alices, _ := shareMade(t, ac, "alice", "dev/c", false)
+	if _, err := ac.LiftShares([]string{"dev/b"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	*now = shareNoon.AddDate(0, 0, 8) // main/old has ended
+	lock := ac.StatePath("share-links.lock")
+	if err := errors.Join(os.Remove(lock), os.Mkdir(lock, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := ac.EndSharesOf("bob"); n != 0 || err == nil {
+		t.Errorf("not written: %d, %v", n, err)
+	}
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := ac.EndSharesOf("bob"); n != 2 || err != nil {
+		t.Errorf("%d ended, %v; want 2", n, err)
+	}
+	shareUser(ac, "bob", &people.User{Name: "bob"})
+	*now = shareNoon
+	if got := shareTargets(t, ac); !slices.Equal(got, []string{"dev/c"}) || shareOpens(t, ac, bobs) || !shareOpens(t, ac, alices) {
+		t.Errorf("left: %q, want alice's alone", got)
 	}
 }
 

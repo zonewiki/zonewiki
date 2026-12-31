@@ -333,6 +333,26 @@ func (ac *Access) RevokeShare(id string, may func(l ShareLink) bool) (was ShareL
 	return was, nil
 }
 
+// EndSharesOf ends every link user made, those moving too, and says how
+// many: asked before user is removed, whose removal an error refuses, or the
+// links opened again for whoever is given the name later. Written whenever
+// the file is there, so that none of user's that ended stays in it either.
+func (ac *Access) EndSharesOf(user string) (n int, err error) {
+	if ac.noShares() {
+		return 0, nil
+	}
+	_, err = ac.changeShares(func(links []ShareLink) ([]ShareLink, error) {
+		had := len(links)
+		links = slices.DeleteFunc(links, func(l ShareLink) bool { return l.By == user })
+		n = had - len(links)
+		return links, nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
 // liftNames: an error where one of pages or folder (LiftShares) is spelled as
 // no page or folder in a space is: a page by its file's name, or one no
 // space keeps.
