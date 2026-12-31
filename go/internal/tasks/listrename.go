@@ -384,7 +384,7 @@ func (tk *Tasks) ApplyListRename(ph shared.PagesHeld, user access.Asker, plan *l
 	filed := func([]taskfiles.File) (taskfiles.TaskLanding, error) {
 		return tk.TaskFiles.PlanFiledLocked([]access.Owner{l.Owner}, func(t *taskfiles.Task) { plan.renameTask(l.Owner, follows, t) })
 	}
-	err = listsLanded(tk.landListPlace(ph, user, plan, own, theirs, commitwords.ListRenamed.Say(l.Name, name), suffix, filed))
+	err = listsLanded(tk.IgnoredSaid(user, tk.landListPlace(ph, user, plan, own, theirs, commitwords.ListRenamed.Say(l.Name, name), suffix, filed)))
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}

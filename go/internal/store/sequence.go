@@ -289,7 +289,7 @@ func (st *Store) landNext(ctx context.Context, s *SequenceLanded, parts []seqPar
 	case len(d.Written) > 0: // a part of its new files lies there, as of one store's landing
 		_ = s.stop(parts, notLanded(parts[i], err), err)
 	}
-	return d, false, pagefiles.StoreAway(err)
+	return d, false, untouched(err)
 }
 
 // landPart: p, part i, landed, each file of put that it writes over or

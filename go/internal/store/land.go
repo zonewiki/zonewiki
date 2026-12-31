@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
 )
@@ -146,13 +147,13 @@ func (st *Store) LandWrites(ctx context.Context, l Landing) (storage.Landed, err
 		return storage.Landed{}, err
 	}
 	d, err := st.landWrites(ctx, l)
-	return d, pagefiles.StoreAway(err)
+	return d, untouched(err)
 }
 
 // landWrites: LandWrites, but for spaceWaits; one in a store that isn't there
 // to write to now fails with the store's own error (storage.ErrStoreAway),
-// no refusal: a sequence's later part mustn't say that
-// nothing was written.
+// no refusal, and so one refused for a marked file (storage.MarkedError): a
+// sequence's later part mustn't say that nothing was written.
 func (st *Store) landWrites(ctx context.Context, l Landing) (d storage.Landed, err error) {
 	message := l.Message
 	defer func() {
@@ -370,6 +371,30 @@ func awayNow(err error) error {
 func awayRefused(err error) error {
 	if errors.Is(err, storage.ErrStoreAway) {
 		oplog.Logf("a write refused: %v", err)
+	}
+	return pagefiles.StoreAway(err)
+}
+
+// MarkedError: a write refused, nothing written, as git was told not to look
+// at Rel (a wiki rel), a file it takes away
+// (storage.MarkedError). Its words name none, as its user may not see where it
+// lies (access's IgnoredSaid names it).
+type MarkedError struct{ Rel string }
+
+// Error: the refusal's words.
+func (e *MarkedError) Error() string { return e.Unwrap().Error() }
+
+// Unwrap: the refusal, for refusal.RefusalOf.
+func (e *MarkedError) Unwrap() error {
+	return refusal.RefuseAs(refusal.RefusedConflict, msgMarked)
+}
+
+// untouched: err, a landing's that wrote nothing where it is one of these, as
+// its writer is told it: a MarkedError of a storage.MarkedError, and
+// pagefiles.StoreAway's. Any other as it is.
+func untouched(err error) error {
+	if marked := (*storage.MarkedError)(nil); errors.As(err, &marked) {
+		return &MarkedError{Rel: marked.Rel}
 	}
 	return pagefiles.StoreAway(err)
 }

@@ -25,6 +25,10 @@ const msgSequenceNoHistory said.Message = "This change reaches two spaces kept a
 // nothing was written.
 const msgSequenceIgnored said.Message = "This change reaches two spaces kept apart, and a .gitignore in one of them names a file it would write there, so no version of that file would be kept: nothing was written."
 
+// msgMarked: a change that would take away, or restore over, a file git was
+// told not to look at (MarkedError): nothing was written.
+const msgMarked said.Message = "Nothing was changed: git was told not to look at a file this change would take away or restore over, so no version would hold what is lost."
+
 // MsgSequenceNoStore: a change across stores reaching a place that is in
 // none of the wiki's stores (SequenceHistoryRefused, and a move's own
 // checks: pages' historyAcrossRefused): nothing was written.

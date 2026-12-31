@@ -70,12 +70,15 @@ func (n Names) Hooks(h storage.Hooks) storage.Hooks {
 }
 
 // err: err of a call to the store, a Skipped's lists (alone or joined)
-// seen with n's names, Prefix before it.
+// and a MarkedError's file seen with n's names, Prefix before it.
 func (n Names) err(err error) error {
 	if err == nil {
 		return nil
 	}
 	err = n.skipped(err)
+	if marked := (*storage.MarkedError)(nil); errors.As(err, &marked) {
+		err = &storage.MarkedError{Rel: n.Rel(marked.Rel)}
+	}
 	if n.Prefix == "" {
 		return err
 	}

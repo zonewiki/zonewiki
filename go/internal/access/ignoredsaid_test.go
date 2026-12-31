@@ -11,6 +11,7 @@ import (
 
 // A change refused as git ignores files names the first of them its user sees;
 // one who sees none is told there is one, and no name; any other error stays.
+// So is one refused for a file git was told not to look at.
 // A moved task's upload is seen by who sees the task where it is, and the
 // space it goes to.
 func TestIgnoredSaidNamesOnlyAFileSeen(t *testing.T) {
@@ -49,6 +50,13 @@ func TestIgnoredSaidNamesOnlyAFileSeen(t *testing.T) {
 			if rel != c.name && strings.Contains(err.Error(), rel) {
 				t.Errorf("%s, %q: %q names %s", c.user, c.rels, err, rel)
 			}
+		}
+	}
+	for user, named := range map[string]bool{"alice": true, "carol": false} { // of a file git was told not to look at
+		err := ac.IgnoredSaid(AsUser(user), fmt.Errorf("a landing: %w", &store.MarkedError{Rel: dev}))
+		if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || !errors.Is(err, ErrIgnored) ||
+			strings.Contains(err.Error(), dev) != named || strings.Contains(err.Error(), "you can't see") == named {
+			t.Errorf("%s, a marked file: %v; want it named: %v", user, err, named)
 		}
 	}
 	putTestFile(t, ac, "dev/_tasks/tasks.json", "{")

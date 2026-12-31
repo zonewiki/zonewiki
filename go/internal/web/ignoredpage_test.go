@@ -4,6 +4,7 @@ import (
 	"html"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -200,6 +201,27 @@ func TestDeleteOfTheGuideOutsideMainPromisesNoRestoreOfOnesOwn(t *testing.T) {
 			if dialog, _, _ = strings.Cut(dialog, "</dialog>"); !strings.Contains(dialog, want) {
 				t.Errorf("%s at %s, %d: %q; want %q", who, at, w.Code, dialog, want)
 			}
+		}
+	}
+}
+
+// A rename and a delete refused for a page git was told not to look at answer that themselves, a conflict, with the page and that nothing was
+// changed: a dialog couldn't tell it again from the names typed.
+func TestAMarkedPagesRefusalSaysSo(t *testing.T) {
+	t.Parallel()
+	wk, sv := ignoredPageWiki(t)
+	wikitest.WritePageNow(t, wk, "main/kept", "# Changed\n")
+	storetest.Commit(t, wk.Store, "alice", "Change it", filepath.Join(wk.Store.Cfg.Data, "main/kept.md"))
+	if r := storetest.GitIn(t, wk.Store, "main", "update-index", "--assume-unchanged", "kept.md"); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	wikitest.WritePageNow(t, wk, "main/kept", "# In no version\n")
+	for name, w := range map[string]*httptest.ResponseRecorder{
+		"rename": postForm(underPagesLock(sv, sv.renamePage), "alice", "/rename/main/kept", "main/kept", url.Values{"new_name": {"main/other"}}),
+		"delete": postForm(underPagesLock(sv, sv.deletePage), "alice", "/delete/main/kept", "main/kept", url.Values{}),
+	} {
+		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Nothing was changed: git was told not to look at “main/kept.md”") {
+			t.Errorf("%s: %d %s %s", name, w.Code, w.Header().Get("Location"), w.Body)
 		}
 	}
 }

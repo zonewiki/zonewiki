@@ -570,22 +570,52 @@ func passedOver(git Git, root, message string, rels []string, staged map[string]
 	}
 	for _, rel := range marked {
 		if slices.Contains(there, rel) {
-			r := git.RunGitShares([]string{rel}, "hash-object")
-			if r.Code != 0 {
-				return commitFailed(message, "hash-object", r)
-			}
-			if strings.TrimSpace(r.Stdout) == ids[rel] {
+			if same, err := lies(git, message, rel, ids[rel]); err != nil {
+				return err
+			} else if same {
 				continue
 			}
 		}
-		return fmt.Errorf("commit %q: %w", message, markedError(rel))
+		return fmt.Errorf("commit %q: %v", message, &storage.MarkedError{Rel: rel}) // its words alone: the file is written
 	}
 	return nil
 }
 
-// markedError: why no commit takes a change of rel, a marked file (listed).
-func markedError(rel string) error {
-	return fmt.Errorf("git was told not to look at %s, so it takes no change of it (git update-index --no-assume-unchanged FILE, or --no-skip-worktree FILE, takes the mark off)", rel)
+// lies: whether the file rel, there, holds the blob id; an error where git
+// can't read it.
+func lies(git Git, message, rel, id string) (bool, error) {
+	r := git.RunGitShares([]string{rel}, "hash-object")
+	if r.Code != 0 {
+		return false, commitFailed(message, "hash-object", r)
+	}
+	return strings.TrimSpace(r.Stdout) == id, nil
+}
+
+// MarkedAway: those of writes, by their index, that take away (remove or
+// move) a marked file (listed): no version would say that it is gone, and what
+// was saved there since the mark is in none. One git ls-files for them all; an
+// error where git can't say, never read as "none". what: whose question it is,
+// for that error.
+func MarkedAway(git Git, what string, writes []storage.Write) ([]int, error) {
+	gone := map[string]int{} // each write by the file it takes away
+	for i, w := range writes {
+		if w.From != "" {
+			gone[w.From] = i
+		} else if w.Removes() {
+			gone[w.Rel] = i
+		}
+	}
+	_, marked, err := listed(git, what, slices.Sorted(maps.Keys(gone)))
+	if err != nil {
+		return nil, err
+	}
+	var at []int
+	for _, rel := range marked {
+		if i, is := gone[rel]; is {
+			at = append(at, i)
+		}
+	}
+	return at, nil
 }
 
 // listed: the files of rels in git's index, each with its blob's id, and those

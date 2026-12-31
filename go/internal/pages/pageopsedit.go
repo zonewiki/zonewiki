@@ -71,7 +71,7 @@ func (pg *Pages) landPageAs(ph shared.PagesHeld, user access.Asker, slug string,
 	if pg.ChangedMeanwhile(err) {
 		return placed, pg.changedRefusal([]PageWrite{{Slug: slug, IsNew: page.At.IsZero()}}, []shared.FileLand{page}, door)
 	}
-	return landed.At[page.Path], err
+	return landed.At[page.Path], pg.IgnoredSaid(user, err)
 }
 
 // doorOf: who asked for a write whose commit message ends in suffix: an

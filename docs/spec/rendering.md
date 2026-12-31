@@ -635,6 +635,7 @@ The text is on disk, the answer is that of any commit that fails (below), and th
 One marked `--skip-worktree` git add refuses itself, with the same answer.
 Of a change of several files, one of them marked, none is committed: the others are in the Uncommitted list, and each can be committed there.
 **A marked file is never taken away**: a delete, a rename or a move of it, with either mark, is refused before anything is written (`removalsTracked` in `go/internal/gitstore/land.go`), as no commit would say that it is gone and what was saved since the mark is in no version, so Deleted Pages couldn't bring it back.
+Each refusal says that nothing was changed and names the file to who sees it, else that there is one they can't see (`IgnoredSaid` in `go/internal/access`); the browser's doors answer it themselves (409), as a dialog couldn't tell it from the names typed.
 `POST /api/commit-file` answers with why the commit fails.
 Zonewiki takes no mark off, and git status, so the Uncommitted list too, doesn't show a marked file.
 

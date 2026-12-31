@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -614,7 +615,7 @@ func TestRouterRoutesFilesAndCloses(t *testing.T) {
 // RelsOf: the store ""'s Rels change nothing (its store and hooks handed
 // out as they are, every rel its own); a store's below its folder take
 // the folder off a wiki rel (none of another's), put it back on what its
-// store landed, and hand its hooks the wiki's rels.
+// store landed and on the marked file it refused one for, and hand its hooks the wiki's rels.
 func TestRouterRelsOfAStore(t *testing.T) {
 	t.Parallel()
 	st := &routerListing{key: "x"}
@@ -643,6 +644,10 @@ func TestRouterRelsOfAStore(t *testing.T) {
 	if !slices.Equal(out.Changed, []string{"dev/a.md"}) || !slices.Equal(out.Written, []string{"dev/n/b.md"}) || len(out.At) != 1 || out.At["dev/a.md"] != (storage.Stamp{}) {
 		t.Errorf("RelsOf(dev).Out: %+v", out)
 	}
+	marked := (*storage.MarkedError)(nil)
+	if _, err := dev.Store(routerMarking{}).Land(context.Background(), storage.Landing{}); !errors.As(err, &marked) || marked.Rel != "dev/a.md" {
+		t.Errorf("a landing refused for a marked file: %v, want dev/a.md named", err)
+	}
 	dev.Hooks(h).Landed(storage.Landing{Also: []string{"b.md"}}, storage.Landed{Changed: []string{"a.md"}})
 	if want := []string{"a.md", "b.md", "dev/a.md", "dev/b.md"}; !slices.Equal(heard, want) {
 		t.Errorf("the hooks heard %q, want %q", heard, want)
@@ -650,6 +655,13 @@ func TestRouterRelsOfAStore(t *testing.T) {
 	if got := dev.Store(st); got == storage.Store(st) {
 		t.Error("RelsOf(dev).Store: the store itself, not seen with the wiki's names")
 	}
+}
+
+// routerMarking: a store whose landings are refused as its a.md is marked.
+type routerMarking struct{ storage.Store }
+
+func (routerMarking) Land(context.Context, storage.Landing) (storage.Landed, error) {
+	return storage.Landed{}, fmt.Errorf("a write: %w", &storage.MarkedError{Rel: "a.md"})
 }
 
 // routerClosing: a store that counts its Close.

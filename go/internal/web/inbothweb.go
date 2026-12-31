@@ -1,4 +1,4 @@
-// What a web change across spaces answers itself, not by its dialog.
+// What a web change answers itself, not by its dialog.
 
 package web
 
@@ -11,8 +11,8 @@ import (
 )
 
 // saidItself: err is of a change across spaces that stopped with what it
-// moves in both places (taskfiles.InBoth), or refused as git ignores a file
-// of it (access.ErrIgnored), which its dialog can't tell from the names
+// moves in both places (taskfiles.InBoth), or of one refused as git takes
+// nothing of a file of it (access.ErrIgnored), which its dialog can't tell from the names
 // typed: answered here in its own words, never by an address that says it,
 // which would say it again later, to anyone. False, nothing answered, for
 // any other.

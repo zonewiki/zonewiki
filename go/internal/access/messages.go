@@ -176,3 +176,10 @@ const (
 	msgIgnoredNamed  said.Message = "Nothing was written: this change reaches two spaces kept apart, and a .gitignore names “%s”, a file it would write, so no version of it would be kept."
 	msgIgnoredUnseen said.Message = "Nothing was written: this change reaches two spaces kept apart, and a .gitignore names a file it would write that you can't see, so no version of it would be kept."
 )
+
+// A change refused as git was told not to look at a file it would take away,
+// or restore over (IgnoredSaid): the file, or that its user can't see it.
+const (
+	msgMarkedNamed  said.Message = "Nothing was changed: git was told not to look at “%s”, so no version would hold what this change takes from it. Whoever keeps the wiki's files takes that mark off: git update-index --no-assume-unchanged FILE, or --no-skip-worktree FILE."
+	msgMarkedUnseen said.Message = "Nothing was changed: git was told not to look at a file you can't see, so no version would hold what this change takes from it. Ask whoever keeps the wiki's files."
+)

@@ -17,7 +17,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -650,34 +649,26 @@ func (p *landPlan) overFolders() error {
 }
 
 // removalsTracked: nil where git can say which of the files taken away
-// (removed or moved) it tracks (one git ls-files for them all) and was told
-// not to look at none of them; its error where it can't, before
-// anything is placed (never read as "none tracked"). A marked one (listed)
-// stays: no commit would say that it is gone, and what was saved there since
-// the mark is in no version; a MayFail one fails alone (p.failed).
-// commitCandidates leaves the untracked ones (a hand file, a person's own
-// repository's) out of git add.
+// (removed or moved) it tracks, and none is marked (MarkedAway); its error
+// where it can't, before anything is placed (never read as "none tracked").
+// A marked one stays (storage.MarkedError); a MayFail one fails alone
+// (p.failed). commitCandidates leaves the untracked ones (a hand file, a
+// person's own repository's) out of git add.
 func (p *landPlan) removalsTracked() error {
-	gone := map[string]int{} // each write by the file it takes away
-	for i, w := range p.l.Writes {
-		if rel := cmp.Or(w.From, w.Rel); p.failed[i] == nil && (w.From != "" || w.Removes()) {
-			gone[rel] = i
-		}
-	}
 	if p.s.opts.Git == nil {
 		return nil
 	}
-	_, marked, err := listed(p.s.opts.Git, p.l.Message, slices.Sorted(maps.Keys(gone)))
+	marked, err := MarkedAway(p.s.opts.Git, p.l.Message, p.l.Writes)
 	if err != nil {
 		return err
 	}
-	for _, rel := range marked {
-		i, is := gone[rel]
-		if is && p.l.Writes[i].MayFail {
-			p.failed[i] = markedError(rel)
-		} else if is {
-			return fmt.Errorf("gitstore: write %d: %w", i, markedError(rel))
+	for _, i := range marked {
+		w := p.l.Writes[i]
+		err := &storage.MarkedError{Rel: cmp.Or(w.From, w.Rel)}
+		if !w.MayFail {
+			return err
 		}
+		p.failed[i] = cmp.Or(p.failed[i], error(err))
 	}
 	return nil
 }

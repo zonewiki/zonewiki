@@ -302,15 +302,16 @@ func TestGitstoreASaveGitPassesOverIsAnError(t *testing.T) {
 
 // A marked file is never taken away, as no commit would say so and the text
 // saved since the mark is in no version: a landing that removes or moves it is
-// refused, nothing written. One a hand took away is an error to commit.
+// refused, nothing written; a write that may fail does so alone. One a hand
+// took away is an error to commit.
 func TestGitstoreAMarkedFileIsNotTakenAway(t *testing.T) {
 	t.Parallel()
 	const rel, text = "main/a.md", "in no version\n"
 	for _, mark := range []string{"--assume-unchanged", "--skip-worktree"} {
 		for name, writes := range map[string][]storage.Write{
-			"deleted":           {{Rel: rel}},
-			"moved":             {{Rel: "main/z.md", From: rel}},
-			"written elsewhere": {{Rel: rel}, {Rel: "main/z.md", Text: storagetest.Text(text)}},
+			"deleted":  {{Rel: rel}},
+			"moved":    {{Rel: "main/z.md", From: rel}},
+			"may fail": {{Rel: "main/z.md", From: rel, MayFail: true}, {Rel: "main/drafts/kept.md", Text: storagetest.Text("more\n")}},
 		} {
 			t.Run(name+mark, func(t *testing.T) {
 				t.Parallel()
@@ -323,7 +324,11 @@ func TestGitstoreAMarkedFileIsNotTakenAway(t *testing.T) {
 					t.Fatal(err)
 				}
 				d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Take", Writes: writes})
-				if err == nil || errors.Is(err, storage.ErrNotCommitted) || !strings.Contains(err.Error(), "git was told not to look at "+rel) || len(d.Written) != 0 {
+				if name == "may fail" {
+					if err != nil || len(d.Failed) != 1 || !trackedIgnoredMarked(d.Failed[0].Err, rel) || d.Version == "" || !slices.Equal(d.Changed, []string{"main/drafts/kept.md"}) {
+						t.Errorf("%+v %v, want the move failed alone", d, err)
+					}
+				} else if !trackedIgnoredMarked(err, rel) || len(d.Written) != 0 {
 					t.Errorf("%+v %v, want it refused, nothing written", d, err)
 				}
 				if got, err := os.ReadFile(at); string(got) != text {
@@ -341,4 +346,10 @@ func TestGitstoreAMarkedFileIsNotTakenAway(t *testing.T) {
 			})
 		}
 	}
+}
+
+// trackedIgnoredMarked: err is the refusal of a write as rel is marked.
+func trackedIgnoredMarked(err error, rel string) bool {
+	marked := (*storage.MarkedError)(nil)
+	return errors.As(err, &marked) && marked.Rel == rel && !errors.Is(err, storage.ErrNotCommitted)
 }

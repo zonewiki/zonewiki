@@ -90,6 +90,16 @@ var (
 	ErrStoreAway = errors.New("a store it writes in isn't there to write to now")
 )
 
+// MarkedError: a write refused, nothing written, as git was told not to look
+// at Rel (git update-index --assume-unchanged, --skip-worktree) and the write
+// takes it away: no version would hold what is lost.
+type MarkedError struct{ Rel string }
+
+// Error: the file, and how its mark is taken off.
+func (e *MarkedError) Error() string {
+	return "git was told not to look at " + e.Rel + ", so it takes no change of it (git update-index --no-assume-unchanged FILE, or --no-skip-worktree FILE, takes the mark off)"
+}
+
 // Landing: what one Land puts in place: its writes in the order given,
 // the stamps they rest on, and as a version of who with what message, or
 // as a draft.
