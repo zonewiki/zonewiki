@@ -239,7 +239,10 @@ def test_her_archives_by_month_are_hers(client, wiki, tmp_path_factory):
     hers_dir = wiki / layout.list_dir(layout.own("alice"), "secretlist")
     assert (hers_dir / "closed-1997-03.json").exists() and "1997" not in (wiki / layout.closed_file(layout.own("alice"))).read_text()
     assert "Long ago, edited" in (hers_dir / "closed-1999-03.json").read_text()
-    # The shared task goes to its list's archive in the same write, so it lands in steps, a space at a time.
+    # The shared task waits for a write of its own space (TestAWriteOfOneSpaceFilesNoOther).
+    assert "Shared long ago" in (wiki / layout.closed_file(month="1998-07")).read_text()
+    shared = "5ba4ed00-0000-4000-8000-000000001998"
+    assert client.put(f"/api/tasks/{shared}", json={"description": "Read again"}, headers=HOST).status_code == 200
     assert "Shared long ago" in (wiki / layout.closed_file(layout.MAIN, "1998-07", "team")).read_text()
     assert not (wiki / layout.closed_file(month="1998-07")).exists()
     landed = git(wiki / HERS, "log", "--no-renames", "--name-only", "--format=", f"{hers_head}..HEAD").split()
