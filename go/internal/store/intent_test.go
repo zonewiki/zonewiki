@@ -286,7 +286,8 @@ func TestSequenceNoHistoryRefusedNothingWritten(t *testing.T) {
 // anything is written, whichever part it is of: else the first part would
 // land and what moves be in both stores. So where only a write that may fail
 // alone is there, but in the last part, where that stops nothing. A file to
-// take away that isn't there is asked no folder.
+// take away that isn't there is asked no folder; one that can't be looked at
+// (its folder not searchable) is refused.
 func TestSequenceFolderNotWritableRefusedNothingWritten(t *testing.T) {
 	t.Parallel()
 	if !modetest.FolderModeHolds(t) {
@@ -298,15 +299,18 @@ func TestSequenceFolderNotWritableRefusedNothingWritten(t *testing.T) {
 	for name, c := range map[string]struct {
 		writes  []storage.Write
 		dir     string
+		mode    os.FileMode
 		refused bool
 		lands   bool
 	}{
-		"a loss":                          {[]storage.Write{put, take, {Rel: "main/notes/old.md"}}, "main/notes", true, false},
-		"a rewrite":                       {[]storage.Write{put, take, routedText("main/notes/old.md", "# new\n")}, "main/notes", true, false},
-		"a gain in a folder to make":      {[]storage.Write{put, take, routedText("dev/notes/deep/new.md", "# new\n")}, "dev/notes", true, false},
-		"one that may fail, a loss after": {[]storage.Write{put, take, link}, "main/notes", true, false},
-		"one that may fail, last":         {[]storage.Write{put, link}, "main/notes", false, true},
-		"a loss not there":                {[]storage.Write{put, take, {Rel: "main/notes/none.md"}}, "main/notes", false, false},
+		"a loss":                          {[]storage.Write{put, take, {Rel: "main/notes/old.md"}}, "main/notes", 0o555, true, false},
+		"a rewrite":                       {[]storage.Write{put, take, routedText("main/notes/old.md", "# new\n")}, "main/notes", 0o555, true, false},
+		"a gain in a folder to make":      {[]storage.Write{put, take, routedText("dev/notes/deep/new.md", "# new\n")}, "dev/notes", 0o555, true, false},
+		"one that may fail, a loss after": {[]storage.Write{put, take, link}, "main/notes", 0o555, true, false},
+		"one that may fail, last":         {[]storage.Write{put, link}, "main/notes", 0o555, false, true},
+		"a loss that can't be looked at":  {[]storage.Write{put, take, {Rel: "main/notes/old.md"}}, "main/notes", 0o600, true, false},
+		"a move out of it in one store":   {[]storage.Write{put, take, {Rel: "main/moved.md", From: "main/notes/old.md"}}, "main/notes", 0o555, true, false},
+		"a loss not there":                {[]storage.Write{put, take, {Rel: "main/notes/none.md"}}, "main/notes", 0o555, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -318,11 +322,14 @@ func TestSequenceFolderNotWritableRefusedNothingWritten(t *testing.T) {
 			}
 			befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
 			dir := filepath.Join(st.Cfg.Data, filepath.FromSlash(c.dir))
-			if err := os.Chmod(dir, 0o555); err != nil {
+			if err := os.Chmod(dir, c.mode); err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 			s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: c.writes}, sequenceIntentMoveSays())
+			if err := os.Chmod(dir, 0o755); err != nil { // to look at what is in it
+				t.Fatal(err)
+			}
 			if errors.Is(err, FolderError{}) != c.refused || (err == nil) != c.lands {
 				t.Fatalf("%+v, %v, want refused for the folder %v, landed %v", s, err, c.refused, c.lands)
 			}

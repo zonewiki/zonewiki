@@ -3,11 +3,13 @@ package tasks
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
@@ -118,19 +120,28 @@ func TestACommentsEditTellsNoOneItMayNot(t *testing.T) {
 	}
 }
 
-// An edit whose write fails tells no one (one only not committed does:
+// An edit whose write fails, or is taken back or put back in part, tells no
+// one (one only not committed does:
 // TestATaskWriteTellsWhereOnlyItsCommitFailed).
 func TestACommentsEditNotWrittenTellsNoOne(t *testing.T) {
-	cn := undoCommentWiki(t)
-	told := 0
-	cn.hooks.TaskWritten = func(...TaskWrite) { told++ }
-	cn.TaskFiles.Land = func(string, commitwords.Subject, taskfiles.PartWords, taskfiles.Touches, storage.Landing) (storage.Landed, error) {
-		return storage.Landed{}, errors.New("no space left on device")
-	}
-	if _, err := cn.EditComment(access.AsUser("bob"), sameIDWritten, "c2", nil, "@alice"); err == nil {
-		t.Fatal("the write went through")
-	}
-	if told != 0 || mentionedIn(cn, sameIDWritten) != nil {
-		t.Errorf("not written, and told %d times, or in the file", told)
+	for name, failed := range map[string]error{
+		"not written":        errors.New("no space left on device"),
+		"taken back in part": pagefiles.NotCommitted(fmt.Errorf("%w: %w", storage.ErrNotCommitted, storage.ErrTakeBack)),
+		"put back in part":   pagefiles.NotCommitted(fmt.Errorf("%w: %w", storage.ErrNotCommitted, storage.ErrPutBack)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			cn := undoCommentWiki(t)
+			told := 0
+			cn.hooks.TaskWritten = func(...TaskWrite) { told++ }
+			cn.TaskFiles.Land = func(string, commitwords.Subject, taskfiles.PartWords, taskfiles.Touches, storage.Landing) (storage.Landed, error) {
+				return storage.Landed{}, failed
+			}
+			if _, err := cn.EditComment(access.AsUser("bob"), sameIDWritten, "c2", nil, "@alice"); err == nil {
+				t.Fatal("the write went through")
+			}
+			if told != 0 || mentionedIn(cn, sameIDWritten) != nil {
+				t.Errorf("not written, and told %d times, or in the file", told)
+			}
+		})
 	}
 }
