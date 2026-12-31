@@ -791,7 +791,7 @@ func refEnd(val []byte, j int, digit func(byte) bool) (int, bool) {
 // URL in a srcset.
 func attrURLs(dec string, srcset bool) [][2]int {
 	if srcset {
-		return srcsetURLs(dec)
+		return SrcsetURLs(dec)
 	}
 	a, b := 0, len(dec)
 	for a < b && dec[a] <= ' ' {
@@ -806,10 +806,10 @@ func attrURLs(dec string, srcset bool) [][2]int {
 	return [][2]int{{a, b}}
 }
 
-// srcsetURLs: the URLs of a srcset's candidates, as HTML parses them:
+// SrcsetURLs: the URLs of a srcset's candidates, as HTML parses them:
 // past spaces and commas, up to a space; trailing commas end it, else its
 // descriptors run to a "," outside parentheses.
-func srcsetURLs(s string) [][2]int {
+func SrcsetURLs(s string) [][2]int {
 	var urls [][2]int
 	p := 0
 	for {

@@ -580,7 +580,7 @@ func (w *strangerWalk) address(name string, a htmlAttr) (string, bool) {
 func (w *strangerWalk) srcset(value string) (string, bool) {
 	var b strings.Builder
 	at := 0
-	for _, u := range srcsetURLs(value) {
+	for _, u := range SrcsetURLs(value) {
 		addr, ok := w.Load(value[u[0]:u[1]])
 		if !ok {
 			return "", false

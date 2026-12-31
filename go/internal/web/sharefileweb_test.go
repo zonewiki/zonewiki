@@ -144,6 +144,7 @@ func TestASharedFileIsServedWhereThePageShowsIt(t *testing.T) {
 		{"[^1]\n\n[^1]: ![x](U)", true},
 		{"| a |\n|---|\n| ![x](U) |", true},
 		{"![x](U) ![x](U.png)", true},
+		{"<img src='/uploads/dev/film.mp4' srcset='/uploads/dev/film.mp4 2x,U 3x'>", true},
 
 		{"![x](U.png)", false},                 // its name is the start of the one shown
 		{"<embed src='U'> ![x](U.png)", false}, // … and it was given an address, left out at the end
@@ -205,6 +206,18 @@ func TestASharedFileIsServedWhereThePageShowsIt(t *testing.T) {
 		}
 		if w := shareFileGet(t, sv, "GET", at+"pic.png", nil); w.Code != http.StatusNotFound {
 			t.Errorf("%s: a file whose address is only words: %d", words, w.Code)
+		}
+	}
+	// … or as a part of another site's address, which opens that site.
+	for _, link := range []string{"https://e.example/?A", "https://e.exampleA", "https://e.example/#A", "mailto:a@e.example?body=A"} {
+		link = strings.ReplaceAll(link, "A", at+"pic.png")
+		text := "# P\n\n<a href='" + link + "'>w</a> <embed src='" + u + "'>\n"
+		wikitest.ByHand(t, wk, "dev/clients/plan.md", &text)
+		if w := shareFileGet(t, sv, "GET", at+"pic.png", nil); w.Code != http.StatusNotFound {
+			t.Errorf("%s: a file whose address is only within another: %d", link, w.Code)
+		}
+		if body := shareWebGet(t, sv, token).Body.String(); strings.HasPrefix(link, "https://e.example/?") && !strings.Contains(body, link) {
+			t.Errorf("%s isn't in the page, the test asks nothing: %s", link, body)
 		}
 	}
 	// Shown when it was opened, and only named by the time it is sent.

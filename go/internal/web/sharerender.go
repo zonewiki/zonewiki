@@ -13,12 +13,9 @@
 package web
 
 import (
-	"cmp"
 	"html"
-	"maps"
 	"net/url"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"zonewiki/internal/mdtext"
@@ -104,27 +101,26 @@ var (
 var shareLoads = map[string]bool{"href": true, "src": true, "srcset": true, "poster": true, "xlink:href": true}
 
 // shown: the files that page, the finished HTML, loads or links by their
-// address; one that stands in its words is none. Not all that were given one
-// are: the last gate leaves out some of what the render made
-// (an <embed>, a picture with a srcset alone). An address is of letters that
-// HTML and CSS write as they are (mdtext.PathURL); it may begin a longer one,
-// so the longest are looked for first and taken out.
+// address; one that stands in its words, or within another site's address, is
+// none. Not all that were given one are: the last gate leaves out some of what
+// the render made (an <embed>, a picture with a srcset alone).
 func (sr *shareRender) shown(page string) map[string]bool {
 	shown := map[string]bool{}
-	var loads strings.Builder
 	for _, tag := range shareTagRE.FindAllStringSubmatch(page, -1) {
 		for _, attr := range shareAttrRE.FindAllStringSubmatch(tag[1], -1) {
-			if shareLoads[attr[1]] {
-				loads.WriteString(attr[2] + "\n")
+			if !shareLoads[attr[1]] {
+				continue
 			}
-		}
-	}
-	page = loads.String()
-	longest := func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) }
-	for _, addr := range slices.SortedFunc(maps.Keys(sr.files), longest) {
-		if strings.Contains(page, addr) {
-			shown[sr.files[addr]] = true
-			page = strings.ReplaceAll(page, addr, " ")
+			value := html.UnescapeString(attr[2])
+			addrs := [][2]int{{0, len(value)}}
+			if attr[1] == "srcset" {
+				addrs = render.SrcsetURLs(value)
+			}
+			for _, at := range addrs {
+				if name, given := sr.files[value[at[0]:at[1]]]; given {
+					shown[name] = true
+				}
+			}
 		}
 	}
 	return shown
