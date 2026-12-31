@@ -145,7 +145,7 @@ func TestAWriteSaysWhyItIsRefusedInOneFunction(t *testing.T) {
 	}
 	s := readSource(t)
 	found := s.outside([]string{"internal/wiki/messages.go", "internal/spaces/messages_spaces.go", "internal/access/messages.go"}, func(n ast.Node) bool {
-		return s.named(n, "MsgVisitor", "MsgReadOnly", "msgAccountGone", "MsgReadOnlyConnection", "MsgSpaceEndedClosed", "MsgSpaceReadsOnly", "MsgGuide",
+		return s.named(n, "MsgVisitor", "MsgReadOnly", "msgNotThere", "msgAccountGone", "MsgReadOnlyConnection", "MsgSpaceEndedClosed", "MsgSpaceReadsOnly", "MsgGuide",
 			"msgSpaceEndedClosed") // the wiki's name for access's (messages_spaces.go)
 	})
 	delete(found, "internal/access/access.go whyNotAt") // WriteRefused's words

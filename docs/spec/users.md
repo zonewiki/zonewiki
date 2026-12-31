@@ -469,7 +469,7 @@ a tool's call answers "This connection or token was ended or replaced meanwhile,
 The call goes on as the asker given then, so a connection given less writes by what it has now, and a role raised while a batch runs, or while a call waits for the lock, counts from the next asking on.
 Once asked under the lock, a write is finished: `replace_in_pages` over several spaces isn't stopped between them by a token that goes then.
 A connection's call at `/mcp` is asked by the connection, not by its access token (`ticketAsker`), so a token refreshed or run out while the call or batch runs refuses nothing.
-A token replaced on the host or by hand is seen as the next call starts, or once an upload's file has come, when Zonewiki looks at the settings file (`ReloadSettings`, at most once a second), not while a call or an upload waits for the lock.
+A token replaced on the host or by hand is seen as the next call starts, or once an upload's file has come, when Zonewiki looks at the settings file (`ReloadSettings`, at most once a second); while a call or an upload waits for the lock, only if another request looks meanwhile.
 So an upload whose access token runs out or is refreshed while the file is sent is a 401 after the whole file, and is sent again with the new one: accepted, as an upload ticket, asked by its connection, isn't refused for that.
 What such a request can meet:
 

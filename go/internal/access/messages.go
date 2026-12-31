@@ -30,6 +30,10 @@ const (
 	//zone:door
 	MsgReadOnlyConnection said.Message = "This connection only reads: whoever connected you chose that. Nothing was changed. " +
 		"Tell them what you would have written; to let you write, they end this connection on Connect an assistant and connect you again."
+	// msgNotThere: what who writes elsewhere is told of a place they aren't
+	// in: the same for a person and for a connection that wasn't given it,
+	// so it tells nothing of the place nor of what whoever connected it has.
+	msgNotThere said.Message = "You can't write there. Nothing was changed. Ask an admin of this wiki, or whoever connected you."
 	// MsgNoPrivate: what an asker that wasn't given the private pages
 	// (LacksPrivate) is told when it would make or change something private.
 	MsgNoPrivate said.Message = "This connection wasn't given your private pages, notes and tasks, so it can make none: " +

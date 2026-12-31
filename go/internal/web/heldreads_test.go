@@ -349,6 +349,7 @@ func TestAHeldUploadOfATokenNoMoreIsRefused(t *testing.T) {
 		"a token's ticket, its user disabled":   {"token's ticket", disabled, http.StatusUnauthorized, ""},
 		"a connection":                          {"connection", nil, http.StatusOK, ""},
 		"a connection, now read-only":           {"connection", readOnly, http.StatusForbidden, ""},
+		"a connection, random name, read-only":  {"connection, unique=1", readOnly, http.StatusForbidden, ""},
 		"a connection, now without dev":         {"connection", without, http.StatusForbidden, "waiting for the lock"},
 		"a connection's ticket":                 {"connection's ticket", nil, http.StatusOK, ""},
 		"a connection's ticket, it revoked":     {"connection's ticket", revoked, http.StatusUnauthorized, ""},
@@ -372,10 +373,12 @@ func TestAHeldUploadOfATokenNoMoreIsRefused(t *testing.T) {
 					t.Fatal(err)
 				}
 				ticket := shared.UploadTicket{User: access.AsUser("bob"), Name: "a.txt", Page: "dev/p"}
-				given := "bobs"
+				given, path := "bobs", "/api/upload"
 				switch c.by {
 				case "connection":
 					given = tokens.Access
+				case "connection, unique=1":
+					given, path = tokens.Access, path+"?unique=1"
 				case "token's ticket":
 					ticket.Token = people.HashToken("bobs")
 					given = d.wk.Shared.NewUploadTicket(ticket)
@@ -384,7 +387,7 @@ func TestAHeldUploadOfATokenNoMoreIsRefused(t *testing.T) {
 					given = d.wk.Shared.NewUploadTicket(ticket)
 				}
 				form, kind := heldReadsForm(t)
-				w := do(d, heldReadsToken("/api/upload", given, kind, form), func() {
+				w := do(d, heldReadsToken(path, given, kind, form), func() {
 					if c.change != nil {
 						c.change(d, grant)
 					}

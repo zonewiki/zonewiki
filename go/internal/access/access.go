@@ -329,7 +329,7 @@ func (ac *Access) whyNotAt(p place.Place, user Asker) said.Said {
 	case p.WikiGuide():
 		return MsgGuide.With()
 	case !ac.Member(p, user).In(): // asked with no place, or not in it: no title is said
-		return MsgReadOnly.With()
+		return msgNotThere.With()
 	}
 	return MsgSpaceReadsOnly.With(spaceTitleIn(s, p))
 }

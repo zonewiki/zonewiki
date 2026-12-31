@@ -98,25 +98,25 @@ func verdictRows() map[string]struct {
 		"open": {rows: []verdictRow{
 			{frank, garden, MsgSpaceReadsOnly.With(title)}, {frank, task, MsgSpaceReadsOnly.With(title)},
 			{bob, garden, MsgSpaceReadsOnly.With(title)}, // he writes there: words all the same
-			{gus, garden, MsgReadOnly.With()}, {gus, task, MsgReadOnly.With()}, {dana, garden, MsgReadOnly.With()},
+			{gus, garden, msgNotThere.With()}, {gus, task, msgNotThere.With()}, {dana, garden, msgNotThere.With()},
 			{vera, garden, MsgReadOnly.With()}, {reads(vera), garden, MsgReadOnly.With()}, {vera, guide, MsgReadOnly.With()},
 			{reads(alice), garden, MsgReadOnlyConnection.With()}, {reads(bob), guide, MsgReadOnlyConnection.With()}, {reads(bob), place.Place{}, MsgReadOnlyConnection.With()},
-			{bob, guide, MsgGuide.With()}, {bob, place.Place{}, MsgReadOnly.With()},
-			{only(bob, "main"), garden, MsgReadOnly.With()}, {only(bob, "main"), task, MsgReadOnly.With()}, {noPrivate, place.Place{Kind: place.OfUser, Name: "bob"}, MsgReadOnly.With()}, // not told of what the connection wasn't given
-			{only(frank, "garden"), garden, MsgSpaceReadsOnly.With(title)}, {only(frank, "main"), garden, MsgReadOnly.With()},
+			{bob, guide, MsgGuide.With()}, {bob, place.Place{}, msgNotThere.With()},
+			{only(bob, "main"), garden, msgNotThere.With()}, {only(bob, "main"), task, msgNotThere.With()}, {noPrivate, place.Place{Kind: place.OfUser, Name: "bob"}, msgNotThere.With()}, // not told of what the connection wasn't given
+			{only(frank, "garden"), garden, MsgSpaceReadsOnly.With(title)}, {only(frank, "main"), garden, msgNotThere.With()},
 			{AsUser("carl"), garden, msgAccountGone.With()}, {reads(AsUser("ghost")), garden, msgAccountGone.With()},
 			{visitor, garden, MsgVisitor.With()}, {visitor, place.Everyone(), MsgVisitor.With()}, {visitor, place.Place{}, MsgVisitor.With()},
 		}},
 		"archived": {verdictWorld{state: archived}, verdictWorld{state: archived}, []verdictRow{
-			{alice, garden, msgSpaceArchived.With(title)}, {reads(bob), garden, msgSpaceArchived.With(title)}, {vera, garden, msgSpaceArchived.With(title)}, {gus, garden, MsgReadOnly.With()},
+			{alice, garden, msgSpaceArchived.With(title)}, {reads(bob), garden, msgSpaceArchived.With(title)}, {vera, garden, msgSpaceArchived.With(title)}, {gus, garden, msgNotThere.With()},
 		}},
 		"closed": {verdictWorld{state: closed}, verdictWorld{state: closed}, []verdictRow{
-			{alice, garden, MsgSpaceEndedClosed.With(title)}, {dana, garden, MsgSpaceEndedClosed.With(title)}, {bob, garden, MsgReadOnly.With()}, {reads(alice), garden, MsgReadOnlyConnection.With()},
-			{only(alice, "main"), garden, MsgReadOnly.With()}, {only(dana, "main"), garden, MsgReadOnly.With()},
+			{alice, garden, MsgSpaceEndedClosed.With(title)}, {dana, garden, MsgSpaceEndedClosed.With(title)}, {bob, garden, msgNotThere.With()}, {reads(alice), garden, MsgReadOnlyConnection.With()},
+			{only(alice, "main"), garden, msgNotThere.With()}, {only(dana, "main"), garden, msgNotThere.With()},
 		}},
 		"retitled, bob off it, gus added": {now: verdictWorld{title: retitled, in: map[string]string{"bob": "", "gus": "writes"}}, rows: []verdictRow{
-			{only(bob, "main"), garden, MsgReadOnly.With()}, {only(gus, "main"), garden, MsgReadOnly.With()},
-			{bob, garden, MsgSpaceReadsOnly.With(title)}, {gus, garden, MsgSpaceReadsOnly.With(retitled)}, {dana, garden, MsgReadOnly.With()},
+			{only(bob, "main"), garden, msgNotThere.With()}, {only(gus, "main"), garden, msgNotThere.With()},
+			{bob, garden, MsgSpaceReadsOnly.With(title)}, {gus, garden, MsgSpaceReadsOnly.With(retitled)}, {dana, garden, msgNotThere.With()},
 		}},
 		"archived and retitled": {now: verdictWorld{title: retitled, state: archived}, rows: []verdictRow{
 			{bob, garden, msgSpaceArchived.With(retitled)}, {frank, garden, MsgSpaceReadsOnly.With(title)},
@@ -143,7 +143,7 @@ func verdictRows() map[string]struct {
 	}
 }
 
-// What a refused write is told, in each of its ten answers and in their
+// What a refused write is told, in each of its eleven answers and in their
 // order: of the settings that refuse it, or, across a change, of those that
 // still take the asker in; the verdict beside it (writeAsked) is Writes'. A space's
 // title is said only to who is in it, or is told it is closed, under
