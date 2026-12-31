@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,8 +59,19 @@ func TestShareLinksAtAStart(t *testing.T) {
 		says string // in the start's output
 		stop bool
 	}{
-		"off":          {env: "off", says: "every share link ended: 3"},
-		"not set":      {says: "every share link ended: 3"},
+		"off":     {env: "off", says: "every share link ended: 3"},
+		"not set": {says: "every share link ended: 3"},
+		"off, all past their end": {env: "off", set: func(t *testing.T, path string) {
+			var links []access.ShareLink
+			err := json.Unmarshal([]byte(plaintest.FileText(t, path)), &links)
+			for i := range links {
+				links[i].Until = time.Now().Add(-time.Minute)
+			}
+			b, marshalErr := json.Marshal(links)
+			if err := errors.Join(err, marshalErr, os.WriteFile(path, b, 0o600)); err != nil {
+				t.Fatal(err)
+			}
+		}, says: "the share links' file is removed: no link in it was open any more"},
 		"off, damaged": {env: "off", set: damaged, says: "every share link ended; how many isn't known"},
 		"off, not to be removed": {env: "off", set: func(t *testing.T, path string) {
 			gone(t, path)
