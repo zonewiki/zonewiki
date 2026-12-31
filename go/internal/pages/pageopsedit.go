@@ -550,8 +550,10 @@ func (pg *Pages) SetAsideOp(ph shared.PagesHeld, user access.Asker, s *EditorSav
 
 // KeepMineOp: the editor's Keep mine after a conflict: whatever the page
 // holds is replaced, but never what was never in git, which is committed
-// first (keepPending), once the write may be made; then the text is the
-// user's draft, as any save (WriteDraft).
+// first (keepPending), once the write may be made; where git was told not to
+// look at the page nothing can commit it, so that is refused, nothing written
+// (store.Landing's Restores). Then the text is the user's draft, as any save
+// (WriteDraft).
 func (pg *Pages) KeepMineOp(ph shared.PagesHeld, user access.Asker, s *EditorSave, text string) error {
 	if err := pg.CheckHeld(ph, "KeepMineOp"); err != nil {
 		return err
@@ -701,7 +703,8 @@ func (pg *Pages) WriteDraft(ph shared.PagesHeld, user access.Asker, s *EditorSav
 }
 
 // writeDraft: WriteDraft, first done (where not nil) once the write may be
-// made, in place of keepUnlessJoined (Keep mine's keepPending).
+// made, in place of keepUnlessJoined (Keep mine's keepPending, whose text goes
+// over no other in no version: store.Landing's Restores).
 func (pg *Pages) writeDraft(ph shared.PagesHeld, user access.Asker, s *EditorSave, text string, commit bool, first func() error) error {
 	slug, path, current := s.Slug, s.Path, s.Current
 	if !pg.CanWrite(user, slug) || !pg.savesItsPage(s) {
@@ -716,7 +719,7 @@ func (pg *Pages) writeDraft(ph shared.PagesHeld, user access.Asker, s *EditorSav
 	if others == nil {
 		others = func() error { return pg.keepUnlessJoined(ph, user, s) }
 	}
-	l := store.Landing{User: user.Name, Message: commitwords.PageUpdated.Say(slug), Draft: !commit}
+	l := store.Landing{User: user.Name, Message: commitwords.PageUpdated.Say(slug), Draft: !commit, Restores: first != nil}
 	if current != nil && *current == text {
 		return pg.sameTextDraft(ph, slug, path, l, others)
 	}
@@ -730,7 +733,7 @@ func (pg *Pages) writeDraft(ph shared.PagesHeld, user access.Asker, s *EditorSav
 		oplog.Logf("the draft of %s, written: %v", slug, err)
 		return nil
 	}
-	return err
+	return pg.IgnoredSaid(user, err)
 }
 
 // keepUnlessJoined: before the save s writes, what its page holds not in

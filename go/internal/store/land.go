@@ -52,7 +52,7 @@ type Landing struct {
 	// of a deleted page), as a restore is never refused for room, and a
 	// task write (an edit: a close or a move makes a file, never refused).
 	AsksNoRoom bool
-	Restores   bool // its texts are older ones brought back, or go over one that is to stay (storage.Landing's Restores)
+	Restores   bool // its texts are older ones brought back, or go over one its user may not have seen (storage.Landing's Restores)
 	// Also: files in place already, uncommitted (a draft's text, one
 	// written by hand), committed as they are with the Writes, or alone,
 	// under CommitMu (storage.Landing's Also), as paths; never with Draft.

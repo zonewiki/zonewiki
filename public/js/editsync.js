@@ -953,7 +953,8 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
   // Keep mine: overwrite, so what the page holds and was never in git is
   // committed first; a whole page has no section fields: a plain
   // overwrite. Changes left here: hers put back first, not marked as
-  // another's.
+  // another's. A refusal in words (a page git was told not to look at) is
+  // said as any save's.
   async function keepMine() {
     const { info, to, banner } = clash;
     if (info.left) {
@@ -974,7 +975,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
         conflictGone();
         saved(got.body, sent);
         if (to) saveDone(to);
-      } else if (got.status === 409) {
+      } else if (got.status === 409 && (await clashOf(got.res)).error) {
         banner.say('sectionGone');
       } else {
         tell(got.res);

@@ -636,7 +636,7 @@ One marked `--skip-worktree` git add refuses itself, with the same answer.
 Of a change of several files, one of them marked, none is committed: the others are in the Uncommitted list, and each can be committed there.
 **A marked file is never taken away**: a delete, a rename or a move of it, with either mark, is refused before anything is written (`removalsTracked` in `go/internal/gitstore/land.go`; between spaces, or of a folder that holds one, before the first space gets anything: `markedRefused` in `go/internal/store/sequencechecks.go`), as no commit would say that it is gone and what was saved since the mark is in no version, so Deleted Pages couldn't bring it back.
 **An undo and a restore don't go over a marked file whose text isn't as git last took it** (`restoresOver`, for a landing that `Restores`): refused the same way, nothing written, as that text is in no version and who undoes may not have seen it; git status, which both ask what isn't committed, doesn't name the file. So it is where git can't say.
-Reload theirs is refused so too, as it writes the editor's text over theirs and puts theirs back only once that is committed.
+Reload theirs is refused so too, as it writes the editor's text over theirs and puts theirs back only once that is committed, and so is Keep mine, whose user knows the page was changed but may not have seen how.
 An ordinary save goes on, as whoever saves sees the text they replace.
 Each refusal says that nothing was changed and names the file to who sees it, else that there is one they can't see (`IgnoredSaid` in `go/internal/access`); the browser's doors answer it themselves (409), as a dialog couldn't tell it from the names typed.
 `POST /api/commit-file` answers with why the commit fails.

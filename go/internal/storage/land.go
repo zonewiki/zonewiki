@@ -123,10 +123,10 @@ type Landing struct {
 	// changed, no error). Never with Draft.
 	Also []string
 	// Restores: its texts are older ones brought back (an undo, a restore),
-	// so who lands it needn't have seen what they replace, or go over one
-	// to be put back after (an edit set aside): refused
-	// (MarkedError) where one goes over a file git was told not to look at
-	// that isn't as git last took it. A store without git asks nothing.
+	// or go over one that a conflict's answer replaces (Keep mine) or puts
+	// back after (an edit set aside), so who lands it needn't have seen
+	// what they replace: refused (MarkedError) where one goes over a file git
+	// was told not to look at that isn't as git last took it. A store without git asks nothing.
 	Restores bool
 	// Keep: it keeps a text in the history for a write after it, which
 	// writes over that text: Land answers only once the version is on disk

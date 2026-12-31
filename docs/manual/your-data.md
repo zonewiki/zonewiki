@@ -52,7 +52,7 @@ Zonewiki packs the history to save space, but not in a repository of your own, w
 
 Zonewiki keeps no versions of a page or file that git ignores (a `.gitignore` file in the space's folder names it).
 [What you overwrite or delete there is gone](history.md#every-change-is-a-commit).
-The same holds for a file you told git not to look at (`git update-index --assume-unchanged` or `--skip-worktree`) while the mark is on: each save says that it isn't committed, and Zonewiki doesn't delete, rename or move the file, nor undo a change of it or restore an old version over text that isn't committed.
+The same holds for a file you told git not to look at (`git update-index --assume-unchanged` or `--skip-worktree`) while the mark is on: each save says that it isn't committed, and Zonewiki doesn't delete, rename or move the file, nor undo a change of it or restore an old version over text that isn't committed, and refuses **Keep mine** and **Reload theirs** when [changes clash](writing.md#when-changes-clash) there.
 
 ## Editing the files with another editor
 

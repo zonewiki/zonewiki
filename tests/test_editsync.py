@@ -1164,7 +1164,7 @@ def test_keep_mine_overwrites_and_goes_on_with_done():
     """Keep mine: the text with overwrite and the section by heading;
     saved: the banner gone, the answer taken, and the Done or link that
     raised the banner goes on where it was going, its save committing; a 409 (the section gone): its words, the banner
-    stays; the left text put back first (refused: nothing sent); no text:
+    stays; a refusal in words (a page git was told not to look at): Not saved, the banner stays, the text in the editor; the left text put back first (refused: nothing sent); no text:
     Not saved."""
     got = editsync_run("""
       const out = {};
@@ -1184,6 +1184,11 @@ def test_keep_mine_overwrites_and_goes_on_with_done():
       g.answers.push(answer(409, { error: 'section_gone', file_hash: 'h3' }));
       await g.s.keepMine();
       out.gone = { said: g.ui.said, removed: g.ui.removed, went: g.ui.went };
+      const k = editsyncEditor({ text: 'mine\\n' });
+      k.s.leftDraft({});
+      k.answers.push(answer(409, 'Nothing was changed: git …', 'text/plain'));
+      await k.s.keepMine();
+      out.marked = { said: k.ui.said, removed: k.ui.removed, went: k.ui.went, failed: k.ui.failed, text: k.surf.text };
       const l = editsyncEditor();
       l.s.leftDraft({ left: { content: 'left\\n', at: 'then' } });
       l.answers.push(answer(200, { file_hash: 'h4' }));
@@ -1207,6 +1212,7 @@ def test_keep_mine_overwrites_and_goes_on_with_done():
                                         ["merge", "1"], ["done", "1"]],
                                "removed": 1, "went": ["/page/main/q"], "hash": "h2", "dot": False, "saved": True}
     assert got["gone"] == {"said": ["sectionGone"], "removed": 0, "went": []}
+    assert got["marked"] == {"said": [], "removed": 0, "went": [], "failed": [409], "text": "mine\n"}
     assert got["left"] == {"content": ["content", "left\n"], "text": "left\n", "removed": 1, "went": []}
     assert got["refused"] == {"sent": 0, "removed": 0}
     assert got["noText"] == {"sent": 0, "failed": [None]}
