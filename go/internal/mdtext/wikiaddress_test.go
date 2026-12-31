@@ -158,3 +158,25 @@ func TestWikiAddressPath(t *testing.T) {
 		}
 	}
 }
+
+// An international host, which a browser sends in punycode, is the wiki's as
+// it is typed too; what is no punycode is a host like any other.
+func TestWikiAddressesOfAnInternationalHost(t *testing.T) {
+	a := AddressesOf([]string{"xn--mller-kva.example:5080", "xn--bcher-kva.xn--fiqs8s", "xn--zzzzzzzzzzzz9", "xn--", "xn---", "xn--muller-"})
+	for text, found := range map[string]bool{
+		"https://müller.example/page/acme":        true,
+		"https://MÜLLER.example/page/acme":        true,
+		"https://xn--mller-kva.example/page/acme": true,
+		"https://bücher.中国/page/acme":             true,
+		"https://muller.example/page/acme":        false,
+	} {
+		if got := a.Find(text); (len(got) == 1) != found {
+			t.Errorf("%s: %v, want found %v", text, got, found)
+		}
+	}
+	for code, want := range map[string]string{"egbpdaj6bu4bxfgehfvwxn": "ليهمابتكلموشعربي؟", "ihqwcrb4cv8a8dqg056pqjye": "他们为什么不说中文", "tda": "ü"} {
+		if got, ok := fromPunycode(code); !ok || got != want {
+			t.Errorf("%s is %q, %v, want %q", code, got, ok, want)
+		}
+	}
+}

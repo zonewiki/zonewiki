@@ -77,14 +77,18 @@ var (
 // AddressesOf: the finder for a wiki that answers at hosts, each as a
 // request or a setting has it ("wiki:5080", "https://wiki/"): its port and
 // scheme don't count, so any of them is the wiki's. An empty one is left
-// out. A host nobody has to list (localHost, bareHost) is the wiki's too,
+// out. An international one ("xn--…", as a browser sends it) is told as it is
+// typed too. A host nobody has to list (localHost, bareHost) is the wiki's too,
 // with a path of the wiki's. Where none is left, any host may be the
 // wiki's: an address on any with such a path is taken for one.
 func AddressesOf(hosts []string) *WikiAddresses {
 	var names []string
 	known := map[string]bool{}
 	for _, h := range hosts {
-		if h = hostName(h); h != "" {
+		if h = hostName(h); h == "" {
+			continue
+		}
+		for _, h := range slices.Compact([]string{h, typedHost(h)}) {
 			known[h] = true
 			names = append(names, regexp.QuoteMeta(h))
 		}
@@ -111,6 +115,69 @@ func hostName(host string) string {
 	}
 	host, _, _ = strings.Cut(host, ":")
 	return strings.TrimSuffix(host, ".")
+}
+
+// typedHost: host with each part that is in punycode ("xn--mller-kva") as it
+// is typed ("müller"); one that is none stays.
+func typedHost(host string) string {
+	parts := strings.Split(host, ".")
+	for i, p := range parts {
+		if code, ok := strings.CutPrefix(p, "xn--"); ok {
+			if typed, ok := fromPunycode(code); ok {
+				parts[i] = typed
+			}
+		}
+	}
+	return strings.Join(parts, ".")
+}
+
+// fromPunycode: RFC 3492's decoding of code, in small letters, with the
+// numbers its section 5 gives; ok false where it is none.
+func fromPunycode(code string) (string, bool) {
+	var out []rune
+	if i := strings.LastIndexByte(code, '-'); i > 0 {
+		out, code = []rune(code[:i]), code[i+1:]
+	}
+	if code == "" {
+		return "", false
+	}
+	n, i, bias := 128, 0, 72
+	for first := true; code != ""; first = false {
+		was, w := i, 1
+		for k := 36; ; k += 36 {
+			if code == "" {
+				return "", false
+			}
+			digit := strings.IndexByte("abcdefghijklmnopqrstuvwxyz0123456789", code[0])
+			code = code[1:]
+			t := min(max(k-bias, 1), 26)
+			if i += digit * w; digit < 0 || i > 1<<30 {
+				return "", false
+			}
+			if digit < t {
+				break
+			}
+			if w *= 36 - t; w > 1<<24 {
+				return "", false
+			}
+		}
+		delta, size := i-was, len(out)+1
+		if delta /= 2; first {
+			delta = (i - was) / 700
+		}
+		delta += delta / size
+		for bias = 0; delta > 455; bias += 36 {
+			delta /= 35
+		}
+		bias += 36 * delta / (delta + 38)
+		if n += i / size; n > unicode.MaxRune {
+			return "", false
+		}
+		i %= size
+		out = slices.Insert(out, i, rune(n))
+		i++
+	}
+	return string(out), true
 }
 
 // Find: where the wiki's addresses are in text, in order, none overlapping
