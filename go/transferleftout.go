@@ -283,7 +283,7 @@ func notInGit(wk *wiki.Wiki, stop *transferStop, tmp string) (notHeld, error) {
 		said("status", status)
 		rules := wk.Access.SpaceStoreRules(string(repo.key))
 		for _, entry := range strings.Split(status.Stdout, "\x00") {
-			if why := unreadMarked(repo.dir, marked, entry); why != nil { // git calls it changed
+			if why := unreadChanged(repo.dir, entry); why != nil { // git calls it changed
 				line := fmt.Sprintf("%s can't be read (%v), so whether it holds changes isn't known", oneLine(folder+entry[3:]), atomicfile.WithoutPath(why))
 				failed, held.untold = append(failed, errors.New(line)), append(held.untold, line)
 				continue
@@ -298,12 +298,11 @@ func notInGit(wk *wiki.Wiki, stop *transferStop, tmp string) (notHeld, error) {
 // off stderr, where notInGit takes any word for a part git couldn't look at.
 const noSparseHint = "advice.sparseIndexExpanded=false"
 
-// unreadMarked: why the file of the repository dir that an entry of git status
-// calls changed can't be read, one git was told not to look at (marked):
-// git, which compares its text, says changed of any it can't open. nil for
-// one that can be read or isn't a file.
-func unreadMarked(dir string, marked map[string]bool, entry string) error {
-	if len(entry) <= 3 || entry[:2] != " M" || !marked[entry[3:]] {
+// unreadChanged: why the file of the repository dir that an entry of git
+// status calls changed can't be read: git, which compares its text, says
+// changed of any it can't open. nil for one that can be read or isn't a file.
+func unreadChanged(dir, entry string) error {
+	if len(entry) <= 3 || entry[:2] != " M" {
 		return nil
 	}
 	path := filepath.Join(dir, filepath.FromSlash(entry[3:]))

@@ -600,7 +600,7 @@ func TestExportOfASpaceWithASparseIndex(t *testing.T) {
 func TestExportNamesEditsGitWasToldNotToLookAt(t *testing.T) {
 	const odd = "a\n\"q.md"
 	data := transferSpacesWiki(t, map[string]map[string]string{"dev": {"assumed.md": "# A\n", "skipped.md": "# S\n", "both.md": "# T\n", odd: "# O\n",
-		"gone.md": "# G\n", "same.md": "# M\n", "sparse.md": "# P\n"}})
+		"gone.md": "# G\n", "same.md": "# M\n", "sparse.md": "# P\n", "unmarked.md": "# N\n"}})
 	dev := filepath.Join(data, "dev")
 	mark := func(args ...string) {
 		t.Helper()
@@ -640,20 +640,22 @@ func TestExportNamesEditsGitWasToldNotToLookAt(t *testing.T) {
 		t.Errorf("the repository's index was written: %v", err)
 	}
 
-	// A marked file that can't be read isn't said changed, nor passed by: it
-	// can't be told, 4.
+	// A file that can't be read, marked or not, isn't said changed, nor passed
+	// by: it can't be told, 4.
 	if modetest.FolderModeHolds(t) {
-		same := filepath.Join(dev, "same.md")
-		if err := os.Chmod(same, 0); err != nil {
-			t.Fatal(err)
-		}
-		_, unread, list, _ := leftOutExport(t, data)
-		if !strings.HasSuffix(unread, "(exit code 4).\n") || !strings.Contains(unread, "5 files hold changes that git was told not to look at") ||
-			strings.Count(list, "\n  dev/same.md can't be read (permission denied), so whether it holds changes isn't known\n") != 1 {
-			t.Errorf("a marked file unread: stderr %q, the list:\n%s", unread, list)
-		}
-		if err := os.Chmod(same, 0o644); err != nil {
-			t.Fatal(err)
+		for _, name := range []string{"same.md", "unmarked.md"} {
+			if err := os.Chmod(filepath.Join(dev, name), 0); err != nil {
+				t.Fatal(err)
+			}
+			_, unread, list, _ := leftOutExport(t, data)
+			if !strings.HasSuffix(unread, "(exit code 4).\n") || !strings.Contains(unread, "5 files hold changes that git was told not to look at") ||
+				strings.Count(list, "dev/"+name) != 1 ||
+				!strings.Contains(list, "\n  dev/"+name+" can't be read (permission denied), so whether it holds changes isn't known\n") {
+				t.Errorf("%s unread: stderr %q, the list:\n%s", name, unread, list)
+			}
+			if err := os.Chmod(filepath.Join(dev, name), 0o644); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 

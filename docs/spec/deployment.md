@@ -1510,7 +1510,7 @@ The export's exit code says whether the archive has all of the wiki, so `zonewik
 | 1 | none, or not whole: the export failed, also where something couldn't be read too (`TestExportWithoutAWholeArchiveIsAFailure`), and where the settings as they were copied had a slip an import refuses, or named none of the wiki's users any more (`TestExportWithASlipInTheSettingsCopied`) | what the message says |
 | 2 | none: the options are wrong | |
 | 3 | written, without what stderr and the list name (The list of what was left out, below) | commit or copy that, or let it go; then delete the old wiki |
-| 4 | written whole, with the list, which may not be all: a folder git can't open, a git call that failed, an unsaved text or a user's file that can't be read; also where a 3 would hold too | make it readable and export again |
+| 4 | written whole, with the list, which may not be all: a folder git can't open, a git call that failed, a file of a space, an unsaved text or a user's file that can't be read; also where a 3 would hold too | make it readable and export again |
 | any other, such as 130 | none, or not whole: the command was stopped, or `./run.sh` couldn't run it | export again |
 
 ### What an export holds
@@ -1627,11 +1627,11 @@ An export holds what is in git.
 Zonewiki commits a page's text at Done or at the page's next change, so an auto-save not followed by either, and a file edited on disk, are in no commit yet.
 The export counts such files and names the first ones on stderr (`2 files hold changes that aren't committed yet, and those changes aren't in the export: …`), and writes the archive all the same.
 Open and save what should come along, then export again.
+A file that can't be read, which git status calls changed, is neither named as such nor passed by, also one git was told not to look at (next): the export says that whether it holds changes isn't known, and ends with 4 (`unreadChanged`).
 
 **An edit git was told not to look at** (`git update-index --assume-unchanged` or `--skip-worktree` on the file) isn't in the export: git status doesn't show it, and no commit of Zonewiki's takes it (a save says so: Version history in `docs/spec/rendering.md`).
 The export names such files apart, a deleted one marked `assume-unchanged` too, with how to take the marks off.
 It asks git status with an index of its own that has the space's files without the marks (`unmarkedIndex` in `go/transferleftout.go`), so the space's own keeps them; a marked file without an edit isn't named, nor is one a sparse checkout left out of the folder, which the history holds.
-One that can't be read is neither named as changed nor passed by: the export says that whether it holds changes isn't known, and ends with 4 (`unreadMarked`).
 Git's hint that it reads a sparse index whole is turned off for these calls, as anything git says on stderr counts as a part it couldn't look at.
 
 **A file git ignores** (one a `.gitignore` names and git doesn't track; Version history in `docs/spec/rendering.md`) isn't in the export either, and committing (Done) doesn't bring it in: git's rule stays.
