@@ -82,7 +82,7 @@ const (
 
 // msgSharesNotChanged: a deletion or a move refused, as the share links to
 // what goes couldn't be taken off it first (liftShares).
-const msgSharesNotChanged message = "Nothing was changed: the share links in .zone/share-links can't be changed (Zonewiki's log says why)"
+const msgSharesNotChanged message = "Nothing was changed: the share links in .zone/share-links can't be changed. Ask an admin of this wiki: Zonewiki's log says why, and what mends it."
 
 // Moving pages to another space, asked first (MoveQuestion): what moves
 // (one page: tasklogic.MsgQuoted; several), then the question with it: who no longer
@@ -114,6 +114,9 @@ const (
 	msgMoveAskPlain     message = "Links on it to pages not everyone in %s sees become plain text or lead to no page: %s."
 	msgMoveAskPlainMany message = "Links on them to pages not everyone in %s sees become plain text or lead to no page: %s."
 	msgMoveAskPlainMore message = "%s and %d more"
+	// The pages an open share link would show where they go (gainsSaid): what
+	// it leads to, the pages, the day it ends.
+	msgMoveAskShared message = "Whoever has the share link to %s, without an account too, will read %s there, until %s."
 )
 
 // A task or a list moving to another space, asked first (spaceMoveQuestion),

@@ -20,7 +20,7 @@ func TestAMoveBetweenOnesPrivateSpacesAsksNothing(t *testing.T) {
 			t.Errorf("%s → %s asks %q", from, to, ask.Said)
 		}
 	}
-	if ask, err := cn.MoveQuestion(access.AsUser("alice"), map[string]string{layouttest.Own("alice", "journal/x"): layouttest.Own("bob", "x")}, nil, nil); ask != nil || err == nil {
+	if ask, err := cn.MoveQuestion(access.AsUser("alice"), map[string]string{layouttest.Own("alice", "journal/x"): layouttest.Own("bob", "x")}, nil, nil, nil); ask != nil || err == nil {
 		t.Errorf("into bob's folder, which alice doesn't see: %v, %v, want it refused", ask, err)
 	}
 }

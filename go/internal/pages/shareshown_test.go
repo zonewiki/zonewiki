@@ -1,13 +1,18 @@
 package pages
 
 import (
+	"errors"
+	"maps"
 	"os"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -122,6 +127,148 @@ func TestWhoIsToldOfShareLinks(t *testing.T) {
 				if (said != nil) != (want && !damaged) || (err != nil) != (want && damaged) {
 					t.Errorf("%q asks of %s (the links damaged: %v): %v, %v; want them told: %v", name, slug, damaged, said, err, want)
 				}
+			}
+		}
+	}
+}
+
+// A move to where an open link shows the page asks first, saying whose
+// address reads it; one the link shows already asks nothing for it, and is
+// asked for another link. What stays hidden there asks nothing.
+func TestAMoveToWhereALinkShowsItAsks(t *testing.T) {
+	t.Parallel()
+	alice := access.AsUser("alice")
+	until := time.Now().UTC().Add(7 * 24 * time.Hour).Format("2 January")
+	says := func(target, pages string) string {
+		return "Whoever has the share link to " + target + ", without an account too, will read " + pages + " there, until " + until + "."
+	}
+	for name, c := range map[string]struct {
+		links    []string
+		from, to string // "/" at the end: folders
+		want     string // the whole question; "": none
+	}{
+		"into the folder":          {[]string{"main/plans/"}, "main/bare/one", "main/plans/one", says("main/plans/", "“main/bare/one”")},
+		"to a page's link":         {[]string{"main/never"}, "main/bare/one", "main/never", says("main/never", "“main/bare/one”")},
+		"beside the folder":        {[]string{"main/plans/"}, "main/bare/one", "main/plans-b/one", ""},
+		"within the folder":        {[]string{"main/plans/"}, "main/plans/next", "main/plans/sub/next", ""},
+		"its own link along":       {[]string{"main/bare/one"}, "main/bare/one", "main/bare/three", ""},
+		"its own, into the folder": {[]string{"main/bare/one", "main/plans/"}, "main/bare/one", "main/plans/one", says("main/plans/", "“main/bare/one”")},
+		"into a second folder":     {[]string{"main/plans/", "main/plans/sub/"}, "main/plans/next", "main/plans/sub/next", says("main/plans/sub/", "“main/plans/next”")},
+		"into two":                 {[]string{"main/plans/", "main/plans/sub/", "main/plans/"}, "main/bare/one", "main/plans/sub/one", says("main/plans/", "“main/bare/one”") + " " + says("main/plans/sub/", "“main/bare/one”")},
+		"a noshare page":           {[]string{"main/plans/"}, "main/tagged", "main/plans/tagged2", ""},
+		"into a noshare folder":    {[]string{"main/plans/"}, "main/bare/one", "main/plans/hidden/one", ""},
+		"out of a noshare folder":  {[]string{"main/plans/"}, "main/plans/hidden/secret", "main/plans/secret", says("main/plans/", "“main/plans/hidden/secret”")},
+		"a folder":                 {[]string{"main/plans/"}, "main/bare/", "main/plans/bare/", says("main/plans/", "2 pages (main/bare/one …)")},
+		"a shared folder":          {[]string{"main/bare/"}, "main/bare/", "main/bear/", ""},
+		"a shared folder whose hidden one loses its setting": {[]string{"main/secret/"}, "main/secret/", "main/done/", says("main/done/", "“main/secret/x”")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cn := shareShownWiki(t, c.links...)
+			ask := func() error {
+				if from, ok := strings.CutSuffix(c.from, "/"); ok {
+					_, err := cn.CheckFolderMove(alice, from, strings.TrimSuffix(c.to, "/"), "")
+					return err
+				}
+				return cn.CheckTarget(alice, c.from, c.to, "")
+			}
+			got := ""
+			if asked, ok := errors.AsType[*shared.AskError](ask()); ok {
+				got = asked.Text()
+			} else if err := ask(); err != nil {
+				t.Fatal(err)
+			}
+			if got != c.want {
+				t.Errorf("the question: %q, want %q", got, c.want)
+			}
+			cn.Cfg.ShareLinks = false
+			if err := ask(); err != nil {
+				t.Errorf("with share links off: %v, want nothing asked", err)
+			}
+		})
+	}
+}
+
+// The operations put the question too, and take its yes until a link is made
+// after it: a page's rename and a folder's.
+func TestAYesFromBeforeAShareLinkIsNone(t *testing.T) {
+	t.Parallel()
+	alice := access.AsUser("alice")
+	for name, move := range map[string]func(cn *Pages, ph shared.PagesHeld, yes string) error{
+		"page": func(cn *Pages, ph shared.PagesHeld, yes string) error {
+			_, _, err := cn.RenamePageOp(ph, alice, "main/bare/one", "main/plans/one", "", yes)
+			return err
+		},
+		"folder": func(cn *Pages, ph shared.PagesHeld, yes string) error {
+			_, _, _, err := cn.MoveFolderOp(ph, alice, "main/bare", "main/plans/bare", "", yes)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cn := shareShownWiki(t, "main/plans/")
+			movesHistoryOn(t, cn)
+			ph := sharedtest.HoldPages(t, cn)
+			first := sharedtest.DigestOf(move(cn, ph, ""))
+			shareOpenLink(t, cn, "main/plans", true)
+			second := sharedtest.DigestOf(move(cn, ph, first))
+			if first == "" || second == "" || first == second {
+				t.Fatalf("asked %q, and with that yes after another link %q", first, second)
+			}
+			if err := move(cn, ph, second); err != nil || accesstest.PageIfThere(t, cn.Access, "main/bare/one") != "" {
+				t.Errorf("with the yes to both links: %v, or the page not moved", err)
+			}
+		})
+	}
+}
+
+// Where the links can't be read a move is refused, saying who mends it, and
+// nothing moves; so for one that no link shows.
+func TestAMoveIsRefusedWhereShareLinksCantBeRead(t *testing.T) {
+	t.Parallel()
+	cn := shareShownWiki(t, "main/plans/")
+	movesHistoryOn(t, cn)
+	shareShownDamaged(t, cn)
+	_, _, err := cn.RenamePageOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "main/bare/one", "main/bare/three", "", "")
+	if r, ok := refusal.RefusalOf(err); !ok || !strings.Contains(r.Text(), "whether strangers would read it there") || !strings.Contains(r.Text(), "Ask an admin of this wiki") {
+		t.Errorf("the move: %v, want it refused before its landing, naming whom to ask", err)
+	}
+	if accesstest.PageIfThere(t, cn.Access, "main/bare/one") == "" {
+		t.Error("the page is gone")
+	}
+}
+
+// A note of alice's own moved to the wiki, or appended to a page, where a
+// link shows it: the one question says who in the space sees it and that the
+// link's strangers do. A note with a noshare tag takes it to the page, which
+// hides that; where an append leaves the tag behind as text, it is asked.
+func TestANoteToASharedPageAsksOnce(t *testing.T) {
+	t.Parallel()
+	alice := access.AsUser("alice")
+	const note = "~/alice/home/2026-01-02_10-00-00_idea"
+	for text, strangers := range map[string]map[string]bool{
+		"# Idea\n\nx\n":                            {"promoted": true, "appended": true},
+		"---\ntags: noshare\n---\n# Idea\n\nx\n":   {},
+		"\n---\ntags: noshare\n---\n# Idea\n\nx\n": {"appended": true},
+	} {
+		cn := shareShownWiki(t, "main/plans/")
+		accesstest.WriteOnDisk(t, cn.Access, note+".md", text)
+		movesHistoryOn(t, cn)
+		ph := sharedtest.HoldPages(t, cn)
+		doors := map[string]func(yes string) error{
+			"promoted": func(yes string) error { return cn.CheckQuicknoteMove(alice, note, "main/plans/idea", yes) },
+			"appended": func(yes string) error {
+				_, _, _, err := cn.AppendQuicknote(ph, alice, note, "main/plans/next", "Idea", "", yes)
+				return err
+			},
+		}
+		for _, name := range slices.Backward(slices.Sorted(maps.Keys(doors))) { // the append, which takes the note, last
+			asked, ok := errors.AsType[*shared.AskError](doors[name](""))
+			if !ok || !strings.Contains(asked.Text(), "earlier versions stay with") || strings.Contains(asked.Text(), "the share link to main/plans/,") != strangers[name] {
+				t.Fatalf("%s, %q: %v; want one question, of the strangers too: %v", name, text, asked, strangers[name])
+			}
+			if err := doors[name](asked.Digest()); err != nil {
+				t.Errorf("%s with the yes: %v", name, err)
 			}
 		}
 	}

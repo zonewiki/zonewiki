@@ -350,3 +350,7 @@ const (
 	msgNameUnusable      message = "%q can't be a page's or folder's name: name one like my-notes or projects/my-notes"
 	msgNameUnusableUsers message = "%q can't be a page's or folder's name: a user's own pages are kept under ~/, as in ~/alice/home/my-notes"
 )
+
+// msgSharesUnread: a move refused, as the share links, which might show its
+// pages to strangers where they go, can't be read (sharesGained).
+const msgSharesUnread message = "It can't be told whether strangers would read it there, as the share links in .zone/share-links can't be read: nothing was moved. Ask an admin of this wiki: Zonewiki's log says why, and what mends it."

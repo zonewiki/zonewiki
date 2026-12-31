@@ -268,32 +268,35 @@ func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading, 
 	if hasSection(pageText, heading) {
 		return appendPlan{}, refusal.Refuse(msgNoteSectionExists, target, heading)
 	}
-	section, tags, noteAt, uploads, err := pg.appendSectionAsked(user, slug, target, heading, yes)
+	pageText, noteAt, uploads, err := pg.appendTextAsked(user, slug, target, heading, pageText, yes)
 	if err != nil {
 		return appendPlan{}, err
 	}
-	pageText = store.TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
 	return appendPlan{heading: heading, path: targetPath, text: pageText, at: at, noteAt: noteAt, uploads: uploads}, nil
 }
 
-// appendSectionAsked: appendSection of the uploads appendUploads plans,
-// once yes is the digest of the move's question of the section as it is
+// appendTextAsked: the text of the page target, pageText so far, with
+// appendSection of the uploads appendUploads plans at its end and the note's
+// tags, once yes is the digest of the move's question of it as it is
 // written (shared.MoveQuestion: who sees it, the copies, the links it
-// writes plain; none within one place), else that question, nothing
+// writes plain, the share links that show the page; within one place those
+// last two alone), else that question, nothing
 // written: a link put into the note since asks again. With the plan.
-func (pg *Pages) appendSectionAsked(user access.Asker, slug, target, heading, yes string) (section string, tags []string, noteAt storage.Stamp, uploads UploadPlan, err error) {
+func (pg *Pages) appendTextAsked(user access.Asker, slug, target, heading, pageText, yes string) (text string, noteAt storage.Stamp, uploads UploadPlan, err error) {
 	if uploads, err = pg.appendUploads(slug, target); err != nil {
-		return "", nil, noteAt, uploads, err
+		return "", noteAt, uploads, err
 	}
 	section, plain, tags, noteAt, err := pg.appendSection(user, slug, target, heading, uploads)
 	if err != nil {
-		return section, tags, noteAt, uploads, err
+		return "", noteAt, uploads, err
 	}
-	ask, err := pg.MoveQuestion(user, map[string]string{slug: target}, uploads.copied(), map[string][]string{slug: plain})
+	text = store.TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
+	ask, err := pg.moveQuestion(user, map[string]string{slug: target}, [2]string{}, uploads.copied(), map[string][]string{slug: plain},
+		func(string) (string, error) { return text, nil })
 	if err == nil {
 		err = pg.LeavesAsked(ask, yes)
 	}
-	return section, tags, noteAt, uploads, err
+	return text, noteAt, uploads, err
 }
 
 // appendSection: the note slug as the section heading of the page

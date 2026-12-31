@@ -510,7 +510,7 @@ A person's own git that removes the new copy in the moment between the last look
 
 **Move to wiki** moves the note as a page: the space it enters says "Move the page … in from another space", the note's own repository "Move the page … to another space", the note's name in its own repository's commit alone, and Changes says no "Promote" for it; filed within its own repository it is one commit, "Promote … to …".
 
-**Append to page** (`file_note` with a page), to a page of another space, is the note's move there: asked first in the move's words (who will see it, who no longer will, the files it copies), refused as a move is where the uploads it shows can't be copied or either repository keeps no history, the uploads it shows copied into the space's as Move to wiki copies them; within one place it asks nothing.
+**Append to page** (`file_note` with a page), to a page of another space, is the note's move there: asked first in the move's words (who will see it, who no longer will, the files it copies), refused as a move is where the uploads it shows can't be copied or either repository keeps no history, the uploads it shows copied into the space's as Move to wiki copies them; within one place it asks only of a share link that shows the page (Who may move a page to another space in `docs/spec/users.md`).
 The page's repository says "Append a note to …" (the page, never the note), then the note's "Append the note … to a page of another space" (the note, never the page); within one repository it is one commit, "Append … to …".
 Stopped or cut off between the two, the section is on the page and the note still there. Appending it again isn't refused and would add the section twice: delete the note instead.
 

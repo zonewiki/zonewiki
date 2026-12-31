@@ -4,7 +4,8 @@
 // and gets what to show, or nothing; no function answers "may be seen" and
 // leaves the reading to a caller, who could forget to ask, or read another
 // page than the one asked about. The members' side is here too, by the same
-// rule: which links show a page (ShareSaidTo).
+// rule: which links show a page (ShareSaidTo), and which a move would let
+// show it (sharesGained).
 
 package pages
 
@@ -17,8 +18,10 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
@@ -314,6 +317,105 @@ func (pg *Pages) ShareSaidTo(user access.Asker, slug string) (*ShareSaid, error)
 	}
 	said.Until = pg.ShareDay(last)
 	return said, nil
+}
+
+// sharesGained: what the moves (old → new slug) let the open links show
+// that they don't show now, for the move's question (shared.MoveQuestion):
+// each link asked by itself, so a page one shows already isn't asked of for
+// it, and is for another. folder: the folder that moves, and its new name
+// ("" for none); its links are asked under their new names, as they follow
+// within a space (Shared.liftShares), and a page a setting hid by its old
+// name may be shown there. That a folder's link ends where the new folder
+// holds pages isn't looked at: asked too much. landed: the text a page will
+// have, by its old slug, asked for its noshare tags; not the disk's, which
+// for an append is the page before it. A failure is an error, which refuses
+// the move, never "none".
+func (pg *Pages) sharesGained(moves map[string]string, folder [2]string, landed func(old string) (string, error)) (gains []shared.ShareGain, err error) {
+	if !pg.Cfg.ShareLinks {
+		return nil, nil
+	}
+	pg.UnderOneSet(access.Nobody(), func(s *people.Settings) {
+		gains = nil
+		var links []access.ShareLink
+		if links, err = pg.OpenShares(s); err != nil {
+			oplog.Logf("a move is refused, the share links can't be read (where .zone/share-links is damaged, taking it away ends every link and mends that): %v", err)
+			err = refusal.Refuse(msgSharesUnread)
+			return
+		}
+		for _, l := range links {
+			var pages []string
+			target := pg.shareTargetAfter(l, moves, folder)
+			for _, old := range slices.Sorted(maps.Keys(moves)) {
+				if target == "" || !shareNames(target, l.Folder, moves[old]) {
+					continue
+				}
+				gained := false
+				if gained, err = pg.shareGains(s, l, old, moves[old], landed); err != nil {
+					return
+				}
+				if gained {
+					pages = append(pages, old)
+				}
+			}
+			if len(pages) > 0 {
+				l.Target = target
+				gains = append(gains, shared.ShareGain{Link: l, Pages: pages})
+			}
+		}
+	})
+	return gains, err
+}
+
+// shareTargetAfter: what the link l leads to once the moves are made
+// (sharesGained): its page or folder where that stays, the new name where it
+// goes, "" where the link ends, out of its space.
+func (pg *Pages) shareTargetAfter(l access.ShareLink, moves map[string]string, folder [2]string) string {
+	to := l.Target
+	if new, ok := moves[l.Target]; ok && !l.Folder {
+		to = new
+	} else if l.Folder && folder[0] != "" && (l.Target == folder[0] || strings.HasPrefix(l.Target, folder[0]+"/")) {
+		to = folder[1] + strings.TrimPrefix(l.Target, folder[0])
+	}
+	from, _ := pg.SharePlace(l.Target, l.Folder)
+	if at, ok := pg.SharePlace(to, l.Folder); !ok || at != from {
+		return ""
+	}
+	return to
+}
+
+// shareGains: l, which will lead to the page new, will show it, and doesn't
+// show old now (sharesGained).
+func (pg *Pages) shareGains(s *people.Settings, l access.ShareLink, old, new string, landed func(old string) (string, error)) (bool, error) {
+	at, _ := pg.SharePlace(l.Target, l.Folder)
+	if shows, err := pg.shareShowsTold(at, new); !shows {
+		return false, err
+	}
+	text, err := landed(old)
+	if err != nil || noshareTagged(s.NoshareTags, text) {
+		return false, err
+	}
+	if !shareNames(l.Target, l.Folder, old) {
+		return true, nil
+	}
+	shows, err := pg.shareShowsTold(at, old)
+	return !shows, err
+}
+
+// moveQuestion: MoveQuestion of user's moves, with what they let share links
+// show (sharesGained: folder, landed): every question of a page's move is put
+// through it.
+func (pg *Pages) moveQuestion(user access.Asker, moves map[string]string, folder [2]string, copied map[place.Place]map[string]string, plain map[string][]string, landed func(old string) (string, error)) (*shared.AskError, error) {
+	gains, err := pg.sharesGained(moves, folder, landed)
+	if err != nil {
+		return nil, err
+	}
+	return pg.MoveQuestion(user, moves, copied, plain, gains)
+}
+
+// textNow: a moving page's text as the store has it, whose tags its move
+// takes along unchanged (sharesGained's landed).
+func (pg *Pages) textNow(slug string) (string, error) {
+	return pg.ReadPage(context.Background(), slug)
 }
 
 // readShared: the text of the page slug, one of reached, read once and that

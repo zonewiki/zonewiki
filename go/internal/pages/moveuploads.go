@@ -109,15 +109,15 @@ func (pg *Pages) MoveAsk(user access.Asker, moves map[string]string) (*shared.As
 	if err != nil {
 		return nil, err
 	}
-	return pg.MoveQuestion(user, moves, plan.copied(), nil)
+	return pg.moveQuestion(user, moves, [2]string{}, plan.copied(), nil, pg.textNow)
 }
 
 // moveAsk: MoveAsk of user's moves, with the links the moving pages' texts
 // make plain (movedPlain), which the question lists and its yes is to
 // (shared.MoveQuestion's plain): the question checkReaders puts, which
 // MoveWithLinks puts again of its own reads.
-func (pg *Pages) moveAsk(user access.Asker, moves map[string]string) (*shared.AskError, error) {
-	ask, _, err := pg.moveAskPlain(user, moves)
+func (pg *Pages) moveAsk(user access.Asker, moves map[string]string, folder [2]string) (*shared.AskError, error) {
+	ask, _, err := pg.moveAskPlain(user, moves, folder)
 	return ask, err
 }
 
@@ -125,7 +125,7 @@ func (pg *Pages) moveAsk(user access.Asker, moves map[string]string) (*shared.As
 // MoveWithLinks takes) and the links it makes plain, by the moving page's
 // slug, each as written, in the order of its text. err: the copies can't be planned, a page can't be read, or user doesn't see
 // a space it names.
-func (pg *Pages) moveAskPlain(user access.Asker, moves map[string]string) (*shared.AskError, map[string][]string, error) {
+func (pg *Pages) moveAskPlain(user access.Asker, moves map[string]string, folder [2]string) (*shared.AskError, map[string][]string, error) {
 	plan, err := pg.PlanUploads(moves)
 	if err != nil {
 		return nil, nil, err
@@ -134,7 +134,7 @@ func (pg *Pages) moveAskPlain(user access.Asker, moves map[string]string) (*shar
 	if err != nil {
 		return nil, nil, err
 	}
-	ask, err := pg.MoveQuestion(user, moves, plan.copied(), plain)
+	ask, err := pg.moveQuestion(user, moves, folder, plan.copied(), plain, pg.textNow)
 	return ask, plain, err
 }
 
@@ -181,7 +181,9 @@ func (plan UploadPlan) copied() map[place.Place]map[string]string {
 
 // checkReaders: the moves (old → new slug) as far as they take pages to
 // another space (docs/spec/users.md, Who may move a page to another space):
-// a move inside one space asks nothing; one between two is made only once
+// a move inside one space asks nothing but of the share links that would
+// show a page there (sharesGained; folder: the folder that moves, and its new
+// name); one that asks is made only once
 // the door has put the question (MoveAsk) and been told yes to it:
 // yes, the digest of the question it put (AskError.Digest), "" for none.
 // A question that is no longer the one asked (a member list changed, a
@@ -194,8 +196,8 @@ func (plan UploadPlan) copied() map[place.Place]map[string]string {
 // people, an admin's too. So the question names nothing the asker doesn't
 // see. One rule for a rename, a folder's move, Move to space…, a note's Move to wiki
 // and an assistant's rename_page and file_note.
-func (pg *Pages) checkReaders(user access.Asker, moves map[string]string, yes string) error {
-	ask, err := pg.moveAsk(user, moves)
+func (pg *Pages) checkReaders(user access.Asker, moves map[string]string, folder [2]string, yes string) error {
+	ask, err := pg.moveAsk(user, moves, folder)
 	if err != nil {
 		return err
 	}

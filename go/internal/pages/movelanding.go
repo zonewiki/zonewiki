@@ -80,8 +80,9 @@ func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][
 	if err != nil {
 		return nil, nil, err
 	}
-	// Asked of what these reads write: a link put since asks again.
-	ask, err := pg.MoveQuestion(user, moves, plan.copied(), m.plain)
+	// Asked of what these reads write: a link put since asks again. The tags
+	// are read after them, so a text changed between isn't landed.
+	ask, err := pg.moveQuestion(user, moves, folder, plan.copied(), m.plain, pg.textNow)
 	if err != nil {
 		return nil, nil, err
 	}

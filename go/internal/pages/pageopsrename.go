@@ -67,7 +67,7 @@ func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error
 	if err := pg.historyAcrossRefused(slug, newSlug); err != nil {
 		return err
 	}
-	return pg.checkReaders(user, map[string]string{slug: newSlug}, yes)
+	return pg.checkReaders(user, map[string]string{slug: newSlug}, [2]string{}, yes)
 }
 
 // historyAcrossRefused: the refusal of a move of old (a page's slug, a
@@ -206,7 +206,7 @@ func (pg *Pages) checkFolderPages(user access.Asker, folder, newFolder, yes stri
 	if err := pg.historyAcrossRefused(folder, newFolder); err != nil {
 		return nil, err
 	}
-	if err := pg.checkReaders(user, moved, yes); err != nil {
+	if err := pg.checkReaders(user, moved, [2]string{folder, newFolder}, yes); err != nil {
 		if pe, ok := refusal.RefusalOf(err); ok {
 			return nil, refusal.Refuse(msgFolderNothingMoved, pe)
 		}

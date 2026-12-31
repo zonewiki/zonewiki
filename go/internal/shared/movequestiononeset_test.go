@@ -17,7 +17,7 @@ import (
 // it names: never refused.
 func moveAskedOf(t *testing.T, cn *Shared, moves map[string]string, copied map[place.Place]map[string]string, plain map[string][]string) *AskError {
 	t.Helper()
-	ask, err := cn.MoveQuestion(access.AsUser("alice"), moves, copied, plain)
+	ask, err := cn.MoveQuestion(access.AsUser("alice"), moves, copied, plain, nil)
 	if err != nil {
 		t.Fatalf("alice's move %v is refused: %v", moves, err)
 	}
@@ -39,16 +39,16 @@ func TestAMovesQuestionIsRefusedToWhoIsTakenOffASpaceItNames(t *testing.T) {
 	}
 	questions := map[string]func(user access.Asker) (*AskError, error){
 		"a page out": func(user access.Asker) (*AskError, error) {
-			return cn.MoveQuestion(user, map[string]string{left: stays}, nil, nil)
+			return cn.MoveQuestion(user, map[string]string{left: stays}, nil, nil, nil)
 		},
 		"a page in": func(user access.Asker) (*AskError, error) {
-			return cn.MoveQuestion(user, map[string]string{stays: left}, nil, nil)
+			return cn.MoveQuestion(user, map[string]string{stays: left}, nil, nil, nil)
 		},
 		"a page out of alice's personal space": func(user access.Asker) (*AskError, error) {
-			return cn.MoveQuestion(user, map[string]string{layouttest.Own("alice", "x"): stays}, nil, nil)
+			return cn.MoveQuestion(user, map[string]string{layouttest.Own("alice", "x"): stays}, nil, nil, nil)
 		},
 		"links made plain within it": func(user access.Asker) (*AskError, error) {
-			return cn.MoveQuestion(user, map[string]string{left: left + "2"}, nil, map[string][]string{left: {"[[a]]"}})
+			return cn.MoveQuestion(user, map[string]string{left: left + "2"}, nil, map[string][]string{left: {"[[a]]"}}, nil)
 		},
 		"a list out": func(user access.Asker) (*AskError, error) {
 			return cn.ListMoveQuestion(user, list("left"), nil, taskmodel.SpaceOwner("stays"))

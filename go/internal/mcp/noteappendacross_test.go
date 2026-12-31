@@ -225,3 +225,26 @@ func TestRenameTaskTagStoppedSaysWhy(t *testing.T) {
 		})
 	}
 }
+
+// rename_page into a shared folder of the page's own space asks first, with
+// the confirm to send; sent, the page moves.
+func TestRenamePageIntoASharedFolderAsksFirst(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"main/f/x": "# X\n", "main/p": "# P\n"})
+	storetest.GitOn(t, wk.Store)
+	wikitest.WithGroups(t, wk, nil, "alice")
+	wk.Store.Cfg.ShareLinks = true
+	alice := access.AsUser("alice")
+	wikitest.Share(t, wk, "alice", "main/f/", 7)
+	rename := func(confirm string) (string, error) {
+		return writeHeld(toolsFor(wk), (*Tools).renamePageTool, jsonobj.Obj{"slug": json.RawMessage(`"main/p"`),
+			"new_slug": json.RawMessage(`"main/f/p"`), "confirm": json.RawMessage(strconv.Quote(confirm))}, "", alice)
+	}
+	_, err := rename("")
+	yes := fileNoteAcrossConfirm(err)
+	if yes == "" || !strings.Contains(err.Error(), "Whoever has the share link to main/f/") {
+		t.Fatalf("without confirm: %v, want the question of the link", err)
+	}
+	if got, err := rename(yes); err != nil || !strings.Contains(got, "to main/f/p") {
+		t.Errorf("with its confirm: %q, %v", got, err)
+	}
+}

@@ -241,10 +241,14 @@ func ConfirmedDigest(confirm, to string) string {
 // the links each moving page's text writes plain where it goes (by its
 // slug, as written, in the order of its text; Pages.rebaseLinks): last,
 // a sentence for each place they go to names them (plainSaid), and the
-// facts hold each (plainFacts), so a yes is to them; a move that stays
-// with the same people asks of them alone. Refused where user doesn't see
+// facts hold each (plainFacts), so a yes is to them. gains: the pages an
+// open share link would show there and doesn't now (Pages.sharesGained):
+// after all that, a sentence for each page or folder such a link leads to
+// (gainsSaid), and each link in the facts (gainsFacts), so a yes given
+// before a link was made is none. A move that stays
+// with the same people asks of these two alone. Refused where user doesn't see
 // (any more) a space the question names (questionOfOneSet).
-func (sh *Shared) MoveQuestion(user access.Asker, moves map[string]string, copied map[place.Place]map[string]string, plain map[string][]string) (*AskError, error) {
+func (sh *Shared) MoveQuestion(user access.Asker, moves map[string]string, copied map[place.Place]map[string]string, plain map[string][]string, gains []ShareGain) (*AskError, error) {
 	var named []place.Place // the spaces its words name
 	var all []*crossing
 	for _, o := range tasksyntax.SortedKeys(moves) {
@@ -263,6 +267,11 @@ func (sh *Shared) MoveQuestion(user access.Asker, moves map[string]string, copie
 		}
 		all[i].pages = append(all[i].pages, o)
 	}
+	for _, g := range gains {
+		for _, o := range g.Pages {
+			named = append(named, sh.PlaceOf(moves[o]))
+		}
+	}
 	if len(named) == 0 {
 		return nil, nil
 	}
@@ -271,9 +280,56 @@ func (sh *Shared) MoveQuestion(user access.Asker, moves map[string]string, copie
 		for _, c := range all {
 			ask = askThen(ask, sh.crossingQuestion(c.from, c.to, c.pages))
 		}
-		ask = sh.plainSaid(sh.copiedSaid(ask, all, copied), moves, plain)
-		return &AskError{Said: ask, Facts: sh.moveFacts(moves, all) + copiedFacts(copied) + plainFacts(plain)}
+		ask = sh.gainsSaid(sh.plainSaid(sh.copiedSaid(ask, all, copied), moves, plain), gains)
+		return &AskError{Said: ask, Facts: sh.moveFacts(moves, all) + copiedFacts(copied) + plainFacts(plain) + gainsFacts(gains)}
 	})
+}
+
+// ShareGain: an open share link, its Target what it leads to once a move is
+// made, and the pages of the move (their old slugs, A–Z) it would show then
+// and doesn't now (MoveQuestion).
+// Open to pages, which finds them.
+//
+//zone:door pages
+type ShareGain struct {
+	Link  access.ShareLink
+	Pages []string
+}
+
+// gainsSaid: ask with a sentence after it for each page or folder the links
+// of gains lead to, in their order: whoever has the address reads the pages,
+// until the latest end of those links. It names the page or folder the pages
+// go to or below, which who moves them there writes in, and no maker.
+func (sh *Shared) gainsSaid(ask said, gains []ShareGain) said {
+	var done []string
+	for _, g := range gains {
+		target, until := ShareTargetNamed(g.Link), g.Link.Until
+		if slices.Contains(done, target) {
+			continue
+		}
+		done = append(done, target)
+		for _, o := range gains {
+			if ShareTargetNamed(o.Link) == target && o.Link.Until.After(until) {
+				until = o.Link.Until
+			}
+		}
+		what := tasklogic.MsgQuoted.With(g.Pages[0])
+		if len(g.Pages) > 1 {
+			what = msgMovePages.With(len(g.Pages), g.Pages[0])
+		}
+		ask = askThen(ask, msgMoveAskShared.With(target, what, sh.ShareDay(until)))
+	}
+	return ask
+}
+
+// gainsFacts: the links of gains, a line each with the pages: of a move's
+// facts. By its ID, so that a link made anew is another.
+func gainsFacts(gains []ShareGain) string {
+	var b strings.Builder
+	for _, g := range gains {
+		fmt.Fprintf(&b, "shared %q %q %q\n", g.Link.ID, ShareTargetNamed(g.Link), g.Pages)
+	}
+	return b.String()
 }
 
 // ShareTargetNamed: what the link l leads to, as it is said to who may know

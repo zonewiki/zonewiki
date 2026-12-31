@@ -619,6 +619,12 @@ func AskDigest(t *testing.T, err error) string {
 	return ask.Digest()
 }
 
+// Share: accesstest.Share in wk.
+func Share(t *testing.T, wk *wiki.Wiki, user, target string, days int) (token string, until time.Time) {
+	t.Helper()
+	return accesstest.Share(t, wk.Access, user, target, days)
+}
+
 // OwnList: the address of user's private list "own", made when it isn't there.
 func OwnList(ph shared.PagesHeld, t *testing.T, wk *wiki.Wiki, user string) string {
 	t.Helper()
