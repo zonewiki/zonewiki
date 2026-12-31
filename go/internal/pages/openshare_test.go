@@ -373,6 +373,46 @@ func TestAnOpenedShareSaysNothingOfWhatItDoesNotReach(t *testing.T) {
 	}
 }
 
+// An answer that may name another page of the folder is sent only while that
+// page is in reach too, whether the text names it or the render asked of it.
+func TestAnOpenedShareHoldsNoLongerThanWhatItNames(t *testing.T) {
+	t.Parallel()
+	const tag = "---\ntags: noshare\n---\n"
+	for what, c := range map[string]struct {
+		text  string
+		ask   func(o *OpenedShare)
+		holds bool
+	}{
+		"named by the text":     {"# Next\n[[plans/sub/deep]]\n", nil, false},
+		"named by the title":    {"# On [[plans/sub/deep]]\n", nil, false},
+		"named by the tldr":     {"---\ntldr: \"[[plans/sub/deep]]\"\n---\n# Next\n", nil, false},
+		"asked of":              {"# Next\n", func(o *OpenedShare) { o.Reaches("main/plans/sub/deep") }, false},
+		"its address asked":     {"# Next\n", func(o *OpenedShare) { o.RestOf("main/plans/sub/deep") }, false},
+		"named by nothing":      {"# Next\n[[plans/index]]\n", nil, true},
+		"another one it denied": {"# Next\n[[plans/tagged]]\n", func(o *OpenedShare) { o.Reaches("main/plans/tagged") }, true},
+	} {
+		t.Run(what, func(t *testing.T) {
+			t.Parallel()
+			cn := shareOpenWiki(t)
+			shareOpenSay(t, cn, c.text)
+			o, err := cn.OpenShare(context.Background(), shareOpenLink(t, cn, "main/plans", true), "next", "wiki")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.ask != nil {
+				c.ask(o)
+			}
+			if !o.Holds() {
+				t.Fatal("holds not, and nothing changed")
+			}
+			shareOpenPut(t, cn, map[string]string{"main/plans/sub/deep": tag + "# Deep\n"})
+			if got := o.Holds(); got != c.holds {
+				t.Errorf("holds %v, want %v", got, c.holds)
+			}
+		})
+	}
+}
+
 // shareOpenSay: main/plans/next says text, by hand.
 func shareOpenSay(t *testing.T, cn *Pages, text string) {
 	t.Helper()

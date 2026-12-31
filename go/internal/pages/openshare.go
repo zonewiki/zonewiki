@@ -57,6 +57,7 @@ type OpenedShare struct {
 
 	target  string          // the page or folder the link leads to
 	reached map[string]bool // the pages in reach, by slug
+	named   map[string]bool // those Reaches said yes to: the answer may name them
 	holds   func() bool
 }
 
@@ -65,9 +66,14 @@ type OpenedShare struct {
 // Title: as OpenedShare's.
 type ShareEntry struct{ Rest, Title string }
 
-// Reaches: the link shows the page rel (a slug, in this very spelling).
+// Reaches: the link shows the page rel (a slug, in this very spelling). A
+// page it says yes to is one Holds asks about.
 func (o *OpenedShare) Reaches(rel string) bool {
-	return o.reached[rel]
+	if !o.reached[rel] {
+		return false
+	}
+	o.named[rel] = true
+	return true
 }
 
 // RestOf: where the page rel opens below the link's address: "" for the page
@@ -84,8 +90,8 @@ func (o *OpenedShare) below(rel string) string {
 	return strings.TrimPrefix(strings.TrimPrefix(rel, o.target), "/")
 }
 
-// Holds: the link is still the one opened, and the page shown and each of
-// the Entries still in its reach,
+// Holds: the link is still the one opened, and the page shown, each of the
+// Entries and each page Reaches or RestOf said yes to still in its reach,
 // asked of the settings, the links and the pages as they are now: once the
 // answer is made and before any of it is sent. False too where it can't be
 // told.
@@ -121,7 +127,7 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 	if err != nil {
 		return nil, err
 	}
-	o := &OpenedShare{ID: l.ID, Until: l.Until, Folder: l.Folder, Place: at, Hosts: shareHosts(s, host), target: l.Target, reached: reached}
+	o := &OpenedShare{ID: l.ID, Until: l.Until, Folder: l.Folder, Place: at, Hosts: shareHosts(s, host), target: l.Target, reached: reached, named: map[string]bool{}}
 	asked, start := l.Target, l.Folder && rest == ""
 	switch {
 	case start:
@@ -145,7 +151,7 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 		return nil, access.ErrNoShare
 	}
 	page, listed := o.Rel, slices.Clone(o.Entries)
-	o.holds = func() bool { return pg.shareHolds(token, l, at, page, listed) }
+	o.holds = func() bool { return pg.shareHolds(token, l, at, page, listed, o.named) }
 	return o, nil
 }
 
@@ -157,6 +163,7 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 func (pg *Pages) shareEntries(ctx context.Context, s *people.Settings, o *OpenedShare, view shareView) (entries []ShareEntry) {
 	for all := -1; all != len(o.reached); {
 		all, entries = len(o.reached), nil
+		clear(o.named)
 		for _, slug := range slices.Sorted(maps.Keys(o.reached)) {
 			if ctx.Err() != nil {
 				return nil
@@ -224,9 +231,9 @@ func (pg *Pages) readShared(ctx context.Context, s *people.Settings, reached map
 // shareHolds: Holds of the link l as it was opened by token, into the place
 // at, showing page ("" none) and the list listed: the folder is listed again
 // for it, so that a page gone from it, or a folder that can't be read, is
-// seen too. A
+// seen too. named: the pages it may name besides, each asked by itself. A
 // page that came since is no matter.
-func (pg *Pages) shareHolds(token string, l access.ShareLink, at place.Place, page string, listed []ShareEntry) (holds bool) {
+func (pg *Pages) shareHolds(token string, l access.ShareLink, at place.Place, page string, listed []ShareEntry, named map[string]bool) (holds bool) {
 	pg.UnderOneSet(access.Nobody(), func(s *people.Settings) {
 		holds = false
 		if now, err := pg.FindShare(token, s); err != nil || now != l {
@@ -241,6 +248,11 @@ func (pg *Pages) shareHolds(token string, l access.ShareLink, at place.Place, pa
 		}
 		if slices.ContainsFunc(listed, func(e ShareEntry) bool { return !reached[l.Target+"/"+e.Rest] }) {
 			return
+		}
+		for rel := range named {
+			if !pg.shareShows(at, rel) {
+				return
+			}
 		}
 		holds = true
 		if page != "" {
