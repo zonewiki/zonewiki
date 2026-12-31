@@ -18,7 +18,7 @@ internal/history 475/574 82.8%
 internal/jsonobj 37/57 64.9%
 internal/layouttest 33/33 100.0%
 internal/mcp 2634/3124 84.3%
-internal/mdimport 1391/1416 98.2%
+internal/mdimport 1414/1438 98.3%
 internal/mdtext 541/554 97.7%
 internal/modetest 14/20 70.0%
 internal/news 612/777 78.8%
@@ -57,6 +57,6 @@ internal/textmerge 163/163 100.0%
 internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
 internal/web 7542/8384 90.0%
-internal/wiki 345/446 77.4%
+internal/wiki 513/595 86.2%
 internal/wiki/wikitest 226/558 40.5%
-internal/wikiarchive 322/336 95.8%
+internal/wikiarchive 341/355 96.1%
