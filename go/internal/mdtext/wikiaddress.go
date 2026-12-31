@@ -5,6 +5,7 @@ package mdtext
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -23,14 +24,44 @@ type WikiAddresses struct {
 }
 
 // addressEnders: what ends an address: a blank, what encloses one and a
-// table's "|"; a "]" or "}" it didn't open does too (addressStop). A URL may hold less: a name in it written
-// as it is ("/page/müller") is part of it.
+// table's "|"; a "]" or "}" it didn't open does too (addressStop). A
+// URL may hold less: a name in it written as it is ("/page/müller") is
+// part of it.
 const addressEnders = " \t\r\n\f\v<>\"|"
 
-// wikiPathRE: the start of a path of the wiki's that says a name after it.
-var wikiPathRE = regexp.MustCompile(`(?i)/(?:page|pages|page-preview|edit|view|history|revision|diff|diff-uncommitted|uncommitted|` +
+// slash, colon: a "/" and a ":", as they are or percent-encoded, once or
+// more often.
+const (
+	slash = `(?:/|%(?:25)*2f)`
+	colon = `(?::|%(?:25)*3a)`
+)
+
+// wikiPath: the start of a path of the wiki's that says a name after it.
+const wikiPath = slash + `(?:page|pages|page-preview|edit|view|history|revision|diff|diff-uncommitted|uncommitted|` +
 	`folder|move-folder|append|delete|rename|new|read|watch|tell|promote|relink|restore|restore-deleted|uploads|_assets|_tasks|_deleted|` +
-	`spaces|groups|tasks|notes|private|users|search)(?:[/?#]|%2f|%3f|%23)`)
+	`spaces|groups|tasks|notes|private|users|search)(?:[/?#]|%(?:25)*(?:2f|3f|23))`
+
+// localHost: a host that may be the wiki's without its setting saying so, as
+// one reached by any address can't list them: an IP address, and a name of
+// a home's or an office's own network. bareHost: a name without a dot is
+// one only after a "//" or with its port: "src/page/x" is a path.
+const (
+	localHost = `(?:[0-9]{1,3}(?:\.[0-9]{1,3}){3}|(?:\[|%(?:25)*5b)[0-9a-f.]*` + colon + `[0-9a-z.:%]*(?:\]|%(?:25)*5d)|` +
+		`[\p{L}\p{N}_-][\p{L}\p{N}_.-]{0,100}\.(?:internal|local|lan|home\.arpa))\.?`
+	bareHost = `[\p{L}\p{N}_-]{1,63}\.?`
+	hostUser = `(?:[^\s/@<>"'()\[\]]{0,200}@)?`
+	hostPort = `(?:` + colon + `[0-9]*)?`
+	unlisted = `(?:(?:[a-z][a-z0-9+.-]{0,30}` + colon + `(?:\\|` + slash + `)+|[/\\]{2}|` + slash + `{2})` + hostUser + `(?:` + localHost + `|` + bareHost + `)` + hostPort +
+		`|` + localHost + hostPort + `|` + bareHost + colon + `[0-9]+)` + wikiPath
+)
+
+var (
+	wikiPathRE  = regexp.MustCompile(`(?i)` + wikiPath)
+	unlistedRE  = regexp.MustCompile(`(?i)` + unlisted)
+	localHostRE = regexp.MustCompile(`(?i)^(?:` + localHost + `|` + bareHost + `)$`)
+	// hostEndedRE: what a pattern matched goes on past the host.
+	hostEndedRE = regexp.MustCompile(`(?i)(?:[/\\?#]|%(?:25)*(?:2f|3f|23))$`)
+)
 
 // fileExt: a file's extension, not a version's number ("v1.2 offer.pdf").
 const fileExt = `\.(?:[A-Za-z][A-Za-z0-9]{1,7}|7z)`
@@ -39,15 +70,16 @@ const fileExt = `\.(?:[A-Za-z][A-Za-z0-9]{1,7}|7z)`
 // a space ("/_assets/Our plan.pdf"), up to its extension. fileExtRE: a name
 // that has it already.
 var (
-	spacedFileRE = regexp.MustCompile(`^ [^\n<>"|]{0,200}?` + fileExt + `\b`)
+	spacedFileRE = regexp.MustCompile(`^ [^\n<>"|]{0,200}?` + fileExt + `(?:_|\b)`)
 	fileExtRE    = regexp.MustCompile(fileExt + `(?:[?#].*)?$`)
 )
 
 // AddressesOf: the finder for a wiki that answers at hosts, each as a
 // request or a setting has it ("wiki:5080", "https://wiki/"): its port and
 // scheme don't count, so any of them is the wiki's. An empty one is left
-// out. Where none is left, any host may be the wiki's: an address on any
-// with a path of the wiki's is taken for one.
+// out. A host nobody has to list (localHost, bareHost) is the wiki's too,
+// with a path of the wiki's. Where none is left, any host may be the
+// wiki's: an address on any with such a path is taken for one.
 func AddressesOf(hosts []string) *WikiAddresses {
 	var names []string
 	known := map[string]bool{}
@@ -60,9 +92,10 @@ func AddressesOf(hosts []string) *WikiAddresses {
 	if len(names) == 0 {
 		return &WikiAddresses{}
 	}
-	host := `(?:` + strings.Join(names, "|") + `)\.?(?::[0-9]{1,5})?`
-	return &WikiAddresses{hosts: known, hosted: regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]{0,30}:[/\\]*|[/\\]{2}|%2f%2f)(?:[^\s/@<>"'()\[\]]{0,200}@)?` + host +
-		`|` + host + `(?:[/\\?#]|%2f)`)}
+	slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) }) // "nas.local" before "nas"
+	host := `(?:` + strings.Join(names, "|") + `)\.?(?::[0-9]*)?`
+	return &WikiAddresses{hosts: known, hosted: regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]{0,30}` + colon + `(?:\\|` + slash + `)*|[/\\]{2}|` + slash + `{2})` + hostUser + host +
+		`|` + host + `(?:[\\?#]|` + slash + `)`)}
 }
 
 // hostName: host without scheme, path, trailing dot and port, lowercased.
@@ -88,18 +121,20 @@ func hostName(host string) string {
 // to nowhere.
 func (a *WikiAddresses) Find(text string) [][2]int {
 	var found [][2]int
-	hosted, path := &headWalk{re: a.hosted}, &headWalk{re: wikiPathRE}
+	path := &headWalk{re: wikiPathRE}
+	hosts := []*headWalk{{re: a.hosted}, {re: unlistedRE, done: a.hosted == nil}}
 	for at := 0; ; {
-		m := path.from(text, at)
-		if h := hosted.from(text, at); h != nil && (m == nil || h[0] <= m[0]) {
-			m = h
+		m, host := path.from(text, at), false
+		for _, w := range hosts {
+			if h := w.from(text, at); h != nil && (m == nil || h[0] <= m[0]) {
+				m, host = h, true
+			}
 		}
 		if m == nil {
 			return found
 		}
 		start, end := m[0], m[1]
-		host := text[start] != '/' || strings.HasPrefix(text[start:], "//") // not a path alone
-		if host && (hostBefore(text, start) || hostAfter(text, end)) || !host && a.hosted != nil && nameEndsAt(text, start) {
+		if host && (hostBefore(text, start) || hostAfter(text, start, end)) || !host && a.hosted != nil && (nameEndsAt(text, start) || inOthersPath(text, at, start)) {
 			at = start + 1 // part of a longer name
 			continue
 		}
@@ -108,6 +143,12 @@ func (a *WikiAddresses) Find(text string) [][2]int {
 		found = append(found, [2]int{start, end})
 		at = end
 	}
+}
+
+// inOthersPath: the "/" at start goes on from a name of another site's path
+// that ends in a mark ("https://gitlab.example/x/-/edit/y").
+func inOthersPath(text string, from, start int) bool {
+	return start > from && strings.IndexByte("-_~", text[start-1]) >= 0 && urlStart(text, from, start) < start
 }
 
 // headWalk: a pattern's matches in a text, asked for from growing places;
@@ -142,10 +183,10 @@ func urlStart(text string, from, start int) int {
 	return start
 }
 
-var urlStartRE = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*(?::|%3a)(?:/|%2f){2}`)
+var urlStartRE = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*(?::|%(?:25)*3a)` + slash + `{2}`)
 
 // Path: the path, with its query and fragment, of target where that is a
-// web address on a host of the wiki's written plainly; ok false for any
+// web address of the wiki's (AddressesOf) with its host written plainly; ok false for any
 // other, a path alone among them.
 func (a *WikiAddresses) Path(target string) (path string, ok bool) {
 	scheme, rest, ok := strings.Cut(target, "//")
@@ -156,7 +197,11 @@ func (a *WikiAddresses) Path(target string) (path string, ok bool) {
 	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
 		host, path = rest[:i], rest[i:]
 	}
-	return path, a.hosts[hostName(host)]
+	name := hostName(host)
+	if at := wikiPathRE.FindStringIndex(path); !a.hosts[name] && (at == nil || at[0] > 0 || !localHostRE.MatchString(name)) {
+		return "", false
+	}
+	return path, true
 }
 
 // hostBefore: the host that starts at start is the end of another's
@@ -176,11 +221,11 @@ func hostBefore(text string, start int) bool {
 	return nameEndsAt(before, start) || before != "" && strings.IndexByte("-._", before[start-1]) >= 0
 }
 
-// hostAfter: the host that ends at end is the start of another's ("wiki"
+// hostAfter: the host at text[start:end] is the start of another's ("wiki"
 // in "wiki.example"). One a path follows has its end before it.
-func hostAfter(text string, end int) bool {
+func hostAfter(text string, start, end int) bool {
 	last := text[end-1]
-	if last != '.' && !nameEndsAt(text, end) {
+	if strings.IndexByte("]:", last) >= 0 || hostEndedRE.MatchString(text[start:end]) {
 		return false
 	}
 	rest := text[end:]
@@ -194,19 +239,26 @@ func hostAfter(text string, end int) bool {
 	return unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
-// nameEndsAt: a name's letter or digit is before at: what starts there goes
-// on from it. Quotes, dashes and blanks, ASCII or not, end a name.
+// nameEndsAt: a name's letter or digit, an ASCII one, is before at: what
+// starts there goes on from it. Any other character ends a name: Chinese and
+// Japanese put no blank between a word and an address. So does a mark's
+// percent-encoding ("next%3D").
 func nameEndsAt(text string, at int) bool {
-	r, _ := utf8.DecodeLastRuneInString(text[:at])
-	return unicode.IsLetter(r) || unicode.IsDigit(r)
+	if at == 0 || at >= 3 && markEscapeRE.MatchString(text[at-3:at]) {
+		return false
+	}
+	c := text[at-1]
+	return c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
+
+// markEscapeRE: a percent-encoded character but a letter or digit.
+var markEscapeRE = regexp.MustCompile(`(?i)^%(?:[0189a-f][0-9a-f]|2[0-9a-f]|3[a-f]|[46]0|[57][b-f])$`)
 
 // addressStop: the end of the address whose start is text[start:end]: past
 // what follows without a blank, and the rest of a file's name with spaces
 // in it, before the marks of the sentence.
 func addressStop(text string, start, end int) int {
-	end = runEnd(text, end)
-	end = min(end, start+closesAt(text[start:end], '[', ']'), start+closesAt(text[start:end], '{', '}')) // a label's, TeX's
+	end = ownEnd(text, start, end)
 	addr := text[start:end]
 	last := addr[strings.LastIndex(addr, "/")+1:]
 	if (strings.Contains(addr, "/_assets/") || strings.Contains(addr, "/uploads/")) && !fileExtRE.MatchString(last) {
@@ -235,20 +287,26 @@ func runEnd(text string, end int) int {
 	return len(text)
 }
 
-// closesAt: where s closes what it didn't open; len(s) where it doesn't.
-func closesAt(s string, open, end byte) int {
-	depth := 0
-	for i := range len(s) {
-		switch s[i] {
-		case open:
-			depth++
-		case end:
-			if depth--; depth < 0 {
-				return i
-			}
+// ownEnd: runEnd for what starts at start, or before it the "]" (a label's)
+// or "}" (TeX's) that it didn't open.
+func ownEnd(text string, start, end int) int {
+	square, curly := 0, 0
+	for i := start; i < len(text); i++ {
+		switch text[i] {
+		case '[':
+			square++
+		case ']':
+			square--
+		case '{':
+			curly++
+		case '}':
+			curly--
+		}
+		if square < 0 || curly < 0 || i >= end && strings.IndexByte(addressEnders, text[i]) >= 0 {
+			return i
 		}
 	}
-	return len(s)
+	return len(text)
 }
 
 // Neutral: text, words and no code, without a name of another page's a link

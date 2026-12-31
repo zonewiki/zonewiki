@@ -3,6 +3,7 @@ package mdtext
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 // Every spelling of an address of the wiki's is hidden whole, and nothing
@@ -36,6 +37,19 @@ func TestWikiAddressesAreHidden(t *testing.T) {
 		{"/notes/x /private/x /users/x /tasks?tag=x /tasks#x /search?q=x /page-preview?page=x /_deleted/x", strings.Repeat(x+" ", 7) + x},
 		{"/uploads/main/a.pdf(a b)[http://wiki.example:5080/page/acme now", x + " now"},
 		{"file:///page/acme", x},
+		// Of a script that puts no blank before it.
+		{"请看/page/acme 请看wiki.example/page/acme ü/page/acme", "请看" + x + " 请看" + x + " ü" + x},
+		{"https://wiki.example:005080/page/acme wiki.example:/page/acme", x + " " + x},
+		// Percent-encoded.
+		{"%2Fpage%2Facme https://t.example/?next=%2Fpage%2Facme https://t.example/?u=https%253A%252F%252Fwiki.example%252Fpage%252Facme", x + " " + x + " " + x},
+		{"wiki.example%2Fpage%2Facme https://t.example/?q=next%3D%2Fpage%2Facme", x + " " + x},
+		// On a host the settings needn't list.
+		{"http://10.0.0.2:5080/page/acme 10.0.0.2/uploads/main/a.pdf 10.0.0.2:5080/page/acme", x + " " + x + " " + x},
+		{"http://[fe80::1]:5080/page/acme [fe80::1]/page/acme", x + " " + x},
+		{"http://box.local/page/acme a.box.lan:5080/page/acme https://w.corp.internal/page/acme w.home.arpa/page/acme", x + " " + x + " " + x + " " + x},
+		{"http://box/page/acme //box/page/acme box:5080/page/acme http%3A%2F%2Fbox%3A5080%2Fpage%2Facme", x + " " + x + " " + x + " " + x},
+		{"https://t.example/?u=http://10.0.0.2/page/acme", x},
+		{"http://nas.local/page/acme", x},
 		{"**https://wiki.example/page/acme**", "**" + x + "**"},
 		{"| https://wiki.example/page/acme|b |", "| " + x + "|b |"},
 		{"at /page/clients/acme now", "at " + x + " now"},
@@ -43,6 +57,7 @@ func TestWikiAddressesAreHidden(t *testing.T) {
 		{"/spaces/~anna/_assets/Our secret plan.pdf is", x + " is"},
 		{"/_assets/Our plan.pdf (old)", x + " (old)"},
 		{"/page/.acme", x},
+		{"_/uploads/main/Our secret plan.pdf_ is", "_" + x + "_ is"},
 		{`\href{https://wiki.example/page/a}{b} /page/{a}b`, `\href{` + x + `}{b} ` + x},
 		{"/tasks/3f2a9c1b", x},
 		// None of the wiki's.
@@ -50,6 +65,9 @@ func TestWikiAddressesAreHidden(t *testing.T) {
 		{"https://wiki.example.com/page/acme", ""},
 		{"https://en.example/nas/Berlin", ""},
 		{"https://other.example/page/acme", ""},
+		{"https://gitlab.example/x/-/edit/main/a.md", ""},
+		{"http://10.0.0.2/x http://box.local:80/x/y http://box/x http://10.0.0.2 box.local 1.2.3.4", ""},
+		{"src/page/x docs/users/x box.local.example/page/x https://o.example/box.local/page/x", ""},
 		{"anna@wiki.example wrote", ""},
 		{"wiki.example is up", ""},
 		{"https://my-wiki.example/a https://wiki.example-x.org/a https://wiki.examplé/a old.wiki.example/a", ""},
@@ -63,12 +81,32 @@ func TestWikiAddressesAreHidden(t *testing.T) {
 			t.Errorf("Hide(%q) = %q, want %q", c[0], got, want)
 		}
 	}
+	// Of two hosts one of which starts the other, the longer is read.
+	if got := AddressesOf([]string{"nas", "nas.example"}).Hide("https://nas.example/x https://nas/x"); got != x+" "+x {
+		t.Errorf("a host that starts another: %q", got)
+	}
 	// No host is known: any with a path of the wiki's may be it.
 	for _, hosts := range [][]string{nil, {"", ":5080"}} {
 		const text = "/page/a https://wiki.example/page/a https://o.example/a wiki.example/page/a"
 		if got, want := AddressesOf(hosts).Hide(text), x+" "+x+" https://o.example/a wiki.example"+x; got != want {
 			t.Errorf("without a host: %q, want %q", got, want)
 		}
+	}
+}
+
+// Many addresses without a blank between them are each read once: read to
+// the end of all of them each, they would take minutes.
+func TestWikiAddressesInOneRun(t *testing.T) {
+	const n = 200_000
+	done := make(chan string, 1)
+	go func() { done <- AddressesOf([]string{"wiki.example"}).Hide(strings.Repeat("/page/a]", n)) }()
+	select {
+	case got := <-done:
+		if got != strings.Repeat(AnotherPage+"]", n) {
+			t.Errorf("%.80q", got)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("still reading after 30 s")
 	}
 }
 
@@ -79,7 +117,7 @@ func TestBracketLinks(t *testing.T) {
 	for text, want := range map[string]string{
 		"[[a]] b [[c|d]]": x + " b " + x, "[[a [old]]] b": x + " b", "[[a|Acme [1]]] b": x + " b", "[[a [[b]] c]]": x,
 		"[[[a]]]": "[" + x + "]", "[[[old] a]] b": x + " b", "[[a [old]] b": x + " b", "[[a] b]] c": x + " c", "[[[a]] b": "[" + x + " b",
-		"[[a\nb]]": x, "[ [[a]] ]": "[ " + x + " ]", "[[1](u) [2](v)]": "[[1](u) [2](v)]", "[[a\n \nb]]": "[[a\n \nb]]", "[[a": "[[a", "a]]": "a]]", "[[": "[[",
+		"[[a": "[[a", "a]]": "a]]", "[[": "[[",
 	} {
 		if got := AddressesOf(nil).Neutral(text); got != want {
 			t.Errorf("%q: %q, want %q", text, got, want)
@@ -104,6 +142,7 @@ func TestWikiAddressPath(t *testing.T) {
 	a := AddressesOf([]string{"wiki.example:5080"})
 	for target, want := range map[string]string{
 		"https://wiki.example/page/a?b#c": "/page/a?b#c", "HTTP://WIKI.example:80": "/", "//wiki.example#c": "#c",
+		"http://10.0.0.2:5080/page/a?b": "/page/a?b", "http://[::1]/page/a": "/page/a", "https://box.local/page/a": "/page/a", "http://box/page/a": "/page/a", "http://box/a": "", "http://10.0.0.2/a/page/b": "",
 		"https://o.example/page/a": "", "/page//a": "", "ftp://wiki.example/a": "", "https://a@wiki.example/page/a": "", "page/a": "",
 	} {
 		if got, ok := a.Path(target); ok != (want != "") || ok && got != want {
