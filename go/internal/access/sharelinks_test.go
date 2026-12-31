@@ -65,7 +65,8 @@ func shareMade(t *testing.T, ac *Access, user, target string, folder bool) (stri
 }
 
 // shareOpens: whether the link opens now, FindShare and OpenShares saying the
-// same of it; a failure to tell ends the test.
+// same of it, or OpenShares, with a set not swept, that it can't be told; a
+// failure to tell of FindShare's ends the test.
 func shareOpens(t *testing.T, ac *Access, token string) bool {
 	t.Helper()
 	_, err := ac.FindShare(token, ac.Settings())
@@ -73,6 +74,9 @@ func shareOpens(t *testing.T, ac *Access, token string) bool {
 		t.Fatal(err)
 	}
 	open, listErr := ac.OpenShares(ac.Settings())
+	if errors.Is(listErr, errSharesUnswept) && len(ac.unsweptShares()) > 0 {
+		return err == nil
+	}
 	if listed := slices.ContainsFunc(open, func(l ShareLink) bool { return l.Hash == people.HashToken(token) }); listErr != nil || listed != (err == nil) {
 		t.Errorf("the link is among the open ones: %v, %v; it opens: %v", listed, listErr, err == nil)
 	}
@@ -571,8 +575,9 @@ func TestAShareLinkMadeBesideASweep(t *testing.T) {
 
 // A sweep that can't be written: its settings are held against the links,
 // so that a right given back opens nothing, until a change of the file that
-// works takes those links out. A link made after that is a new one. One that
-// such a set refuses but doesn't end may open again: which are open can't be told.
+// works takes those links out. A link made after that is a new one. Which are
+// open can't be told meanwhile, whether such a set ends the link or not: a
+// restart forgets the set, and the link opens again.
 func TestAFailedSweepLetsNoShareLinkBack(t *testing.T) {
 	t.Parallel()
 	ac, _ := shareWiki(t)
@@ -593,6 +598,9 @@ func TestAFailedSweepLetsNoShareLinkBack(t *testing.T) {
 	ac.Current.Store(had)
 	if shareOpens(t, ac, bobs) || !shareOpens(t, ac, alices) {
 		t.Error("with bob back: his link opens, or alice's doesn't")
+	}
+	if open, err := ac.OpenShares(had); err == nil {
+		t.Errorf("with bob back, his link not out of the file: %v; want that it can't be told", open)
 	}
 	if err := os.Remove(lock); err != nil {
 		t.Fatal(err)
@@ -625,7 +633,7 @@ func TestAFailedSweepLetsNoShareLinkBack(t *testing.T) {
 	if _, err := ac.FindShare(alices, had); !errors.Is(err, ErrNoShare) {
 		t.Errorf("a link that a set not swept refuses: %v", err)
 	}
-	if open, err := ac.OpenShares(had); err == nil || !strings.Contains(err.Error(), "isn't damaged") {
+	if open, err := ac.OpenShares(had); err == nil || !strings.Contains(err.Error(), "isn't damaged") || !strings.Contains(err.Error(), "an earlier line says why") {
 		t.Errorf("a link that may open again: %v, %v; want that it can't be told", open, err)
 	}
 	if err := os.Remove(lock); err != nil {

@@ -132,7 +132,7 @@ var errSharesSame = errors.New("no share link changed")
 // errSharesUnswept: which links are open can't be told (OpenShares), and what
 // mends it, for the callers' log lines, which speak of a damaged file.
 var errSharesUnswept = errors.New("the file isn't damaged, leave it there: a change of the settings or of a space's file isn't carried over to it yet, " +
-	"and the next change of the share links that works, or the next start, does that")
+	"and the next change of the share links that works, or the next start, does that; where it failed, an earlier line says why")
 
 // shares: the links as the list kept in .zone/share-links, each until its
 // end.
@@ -332,7 +332,8 @@ func (ac *Access) shareOpens(s *people.Settings, unswept []*people.Settings, l S
 // the right to it. What each shows is still to be asked of each page, and
 // whom it is told to is the caller's to ask. An error: it can't be told
 // whether there is one, so too while a link is refused only by a set not
-// swept yet that doesn't end it (shareEnds): swept, it may open again.
+// swept yet: it may open again, once swept where that set doesn't end it
+// (shareEnds), after a restart, which forgets the set, where it does.
 func (ac *Access) OpenShares(s *people.Settings) ([]ShareLink, error) {
 	unswept := ac.unsweptShares() // before the file, as FindShare
 	links, err := ac.shares().read()
@@ -340,8 +341,7 @@ func (ac *Access) OpenShares(s *people.Settings) ([]ShareLink, error) {
 		return nil, err
 	}
 	if slices.ContainsFunc(links, func(l ShareLink) bool {
-		return ac.shareOpens(s, nil, l) && !ac.shareOpens(s, unswept, l) &&
-			!slices.ContainsFunc(unswept, func(s *people.Settings) bool { return ac.shareEnds(s, l) })
+		return ac.shareOpens(s, nil, l) && !ac.shareOpens(s, unswept, l)
 	}) {
 		return nil, errSharesUnswept
 	}

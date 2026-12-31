@@ -266,8 +266,9 @@ func TestAMoveIsRefusedWhereShareLinksCantBeRead(t *testing.T) {
 
 // While a sweep isn't written whose settings couldn't read main's file,
 // alice's link may open again: a move to where it shows is refused, and the
-// line can't tell; swept, the move asks. Settings without a fault refuse no
-// move meanwhile: those with alice disabled end her link for good.
+// line can't tell; swept, the move asks. So too while one isn't written that
+// ends her link, her right given back since: a restart forgets that it was
+// lost, and the link opens. While it is lost, no move is refused.
 func TestAMoveIsRefusedWhileASweepMayBringAShareLinkBack(t *testing.T) {
 	t.Parallel()
 	cn := shareShownWiki(t, "main/plans/")
@@ -308,9 +309,14 @@ func TestAMoveIsRefusedWhileASweepMayBringAShareLinkBack(t *testing.T) {
 
 	alice := *had.Users["alice"]
 	alice.Disabled = true
-	unswept(had.WithUsers(map[string]*people.User{"alice": &alice}))
-	if err := move(); err != nil {
-		t.Errorf("the move while a sweep that ends the link isn't written: %v, want it made", err)
+	lost := had.WithUsers(map[string]*people.User{"alice": &alice})
+	unswept(lost)
+	if r, ok := refusal.RefusalOf(move()); !ok || r.Text() != string(msgSharesUnread) {
+		t.Errorf("alice's right given back, the sweep of its loss not written: %v, want the move refused", move())
+	}
+	cn.Current.Store(lost)
+	if said, err := cn.ShareSaidTo(access.AsUser("bob"), "main/plans/next"); said != nil || err != nil {
+		t.Errorf("while alice is disabled the line says %+v, %v; want none", said, err)
 	}
 }
 
