@@ -613,6 +613,14 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     const dropped = polling, before = failures;
     return queueSave(saveNow).then(() => { if (dropped && failures <= before) takeLive(); });
   }
+  // askLost's 'later' (a composition, a box typed in, which may stay open):
+  // the copy follows the field's text, the save is tried by the timer. The
+  // server answers by now, so the notice says what the save waits for.
+  function waitForTyping() {
+    keep(sending());
+    if (told !== 'waiting') ui.saveFailed(null, told = 'waiting');
+    restartTimer();
+  }
   async function saveNow() {
     // Done (or a link) under way: its save carries the text, a retry set
     // meanwhile sends nothing. Copies left by earlier editors first.
@@ -627,14 +635,7 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     // Unanswered (offline): the copy follows the text the retries are
     // for, the field's now, so it stays at most one try behind.
     if (asked === 'failed') { keep(sending()); failed(null, null); return; }
-    // Waiting (a composition, a box typed in, which may stay open): so too.
-    // The server answers by now, so the notice says what the save waits for.
-    if (asked === 'later') {
-      keep(sending());
-      if (told !== 'waiting') ui.saveFailed(null, told = 'waiting');
-      restartTimer();
-      return;
-    }
+    if (asked === 'later') { waitForTyping(); return; }
     if (holds(lastSaved)) return;
     const sent = sending();
     if (sent === null) return;
@@ -1006,11 +1007,11 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     handMerge = false;
     clock.clearTimeout(timer);
     surface().setReadOnly(true);
-    let sent = null, got = null, res = null, unasked = false;
+    let sent = null, got = null, res = null, asked = null;
     try {
       got = await queueSave(async () => {
         // A failed save that may have been written: the page asked first.
-        if (!sectionConflict && !settled(await askLost())) { unasked = true; return null; }
+        if (!sectionConflict && !settled(asked = await askLost())) return null;
         // The banner up since the press (an auto-save's clash): nothing sent.
         if (sectionConflict) return { status: 409 };
         sent = sending();
@@ -1031,7 +1032,8 @@ export function editSync({ surface, clock, transport, ui, page, copies = null })
     formSubmitting = false;
     surface().setReadOnly(sectionConflict || !!info);
     if (got?.status === 409) conflict(to, info, sent);
-    else failed(sent, res, (!!sent || unasked) && !res);
+    else if (asked === 'later') waitForTyping();
+    else failed(sent, res, (!!sent || asked === 'failed') && !res);
   }
 
   if (toReplay.length) queueSave(replay);

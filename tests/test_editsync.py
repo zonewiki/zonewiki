@@ -2512,7 +2512,8 @@ def test_a_copy_follows_the_text_retried_offline():
     each time (without merge: a lost save may have been written). So too
     while the answer, merged with another's change, waits for a box typed
     in or a composition: the notice says so, once, not that the server
-    couldn't be reached."""
+    couldn't be reached; Done pressed meanwhile says the same, and the
+    editor stays."""
     got = editsync_run("""
       const e = copyEditor();
       e.surf.type('# A\\n\\nalice\\nbob\\n');
@@ -2533,8 +2534,21 @@ def test_a_copy_follows_the_text_retried_offline():
       await e.s.autoSave();
       out.waits = e.copies().map(c => c.text);
       out.told = e.ui.failed;
+      const d = copyEditor();
+      d.surf.type('# A\\n\\nalice\\nbob\\n');
+      d.s.cancelTimer();
+      d.answers.push('throw');
+      await d.s.autoSave();
+      d.surf.comp = true;
+      d.surf.type('# A\\n\\nalice\\nbob\\ndave\\n');
+      d.answers.push(editsyncUnchanged('# B\\n\\nalice\\nbob\\n'));
+      await d.s.finish();
+      out.done = { told: d.ui.failed, went: d.ui.went, ro: d.surf.ro, leaving: d.s.isLeaving(),
+                   copies: d.copies().map(c => c.text), timers: d.clock.pending() };
       return out;
     """)
+    assert got.pop("done") == {"told": [[None, "unreachable"], [None, "waiting"]], "went": [], "ro": False,
+                               "leaving": False, "copies": ["# A\n\nalice\nbob\ndave\n"], "timers": [2000]}
     assert got.pop("waits") == ["# A\n\nalice\nbob\ndave\n"]
     assert got.pop("told") == [[None, "unreachable"], [None, "waiting"]]
     assert got == {"copies": [{"text": "# A\n\nalice\nbob\ncarol\n", "base": "# A\n\nalice\n",
