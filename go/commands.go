@@ -1092,12 +1092,15 @@ func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 	}
 	sp, _ := wk.Spaces.SpaceOnHost(name)
 	fmt.Fprintf(stdout, "%s.\n", spaceLine(wk, sp))
+	if err := wk.Spaces.SharesSwept(); err != nil {
+		return fail("%v", err)
+	}
 	return 0
 }
 
 // settingsHeld: the wiki's settings read again under their lock, shared,
 // held until unlock; s, those read before, and no lock where they have no
-// user, by which no share link ends (access's sweepTaken): a command refused
+// user, by which no share link ends (access's SweepShares): a command refused
 // writes nothing in a new folder.
 func settingsHeld(wk *wiki.Wiki, s *wiki.Settings) (now *wiki.Settings, unlock func(), err error) {
 	if len(s.Users) == 0 {

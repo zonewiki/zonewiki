@@ -48,22 +48,30 @@ func TestARenameBesideAnotherChangeKeepsTheShareLinks(t *testing.T) {
 				t.Errorf("ben's links left: %+v, %v", links, err)
 			}
 			twinsLists(t, wk, "renamed", "root:owns, @build:writes", "@build:owns")
+			if sp, _ := wk.SpaceOnHost("barn"); SpaceEntriesText(sp.Entries) != "root:owns, @build:writes" {
+				t.Errorf("in effect as the renaming returns: %s", SpaceEntriesText(sp.Entries))
+			}
 			twinsPeople(t, wk, "renamed")
 		})
 	}
 }
 
 // A group made anew by the old name before a renaming took it out of the
-// lists keeps the entries its owner has given it since; one that names no
-// one is taken out.
+// lists keeps the entries its owner has given it since, also where only the
+// file has it yet (qa) or only the settings in effect still do (ops); one
+// that names no one is taken out.
 func TestARenameLeavesTheEntriesOfAGroupMadeSince(t *testing.T) {
 	t.Parallel()
 	wk := twinsWiki(t)
 	mustDo(t, twinsRename(wk))
-	mustDo(t, wk.ChangeSettings("root", func(f *settingsfile.File) error { f.Set("rob", "groups", "dev"); return nil }))
-	spacesWriteSpace(t, wk, "shed", "members = @build:owns, @dev:reads, @gone:reads\n")
-	wk.oldNamesOut(&settingsStep{by: "ann", twins: map[string]string{"@dev": "@build", "@gone": "@build"}})
-	twinsLists(t, wk, "made since", "root:owns, @build:writes", "@build:owns, @dev:reads")
+	mustDo(t, wk.ChangeSettings("root", func(f *settingsfile.File) error { f.Set("rob", "groups", "dev, ops"); return nil }))
+	followHand(t, wk, func(f *settingsfile.File) {
+		f.Set("rob", "groups", "dev, qa")
+		f.SetGroup("qa", "id", "9f2c41d07ab35e68")
+	})
+	spacesWriteSpace(t, wk, "shed", "members = @build:owns, @dev:reads, @ops:reads, @qa:reads, @gone:reads\n")
+	wk.oldNamesOut(&settingsStep{by: "ann", twins: map[string]string{"@dev": "@build", "@ops": "@build", "@qa": "@build", "@gone": "@build"}})
+	twinsLists(t, wk, "made since", "root:owns, @build:writes", "@build:owns, @dev:reads, @ops:reads, @qa:reads")
 }
 
 // A renaming the host's older text was saved over: the group is there again

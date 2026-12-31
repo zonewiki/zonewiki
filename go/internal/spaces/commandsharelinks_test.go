@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/settingsfile"
 )
 
 // A command's change of the settings ends the share links of who lost their
@@ -65,4 +66,12 @@ func TestACommandsChangeEndsTheShareLinks(t *testing.T) {
 	mustDo(t, os.Remove(lock))
 	mustDo(t, disabled(true)) // run again
 	left("mended", "root")
+
+	away := wk.ConfigPath() + ".away"
+	mustDo(t, os.Rename(wk.ConfigPath(), away))
+	unnamed := settingsfile.Empty()
+	unnamed.Set("", "base-url", "https://wiki.example.org")
+	mustDo(t, wk.SaveConfig(unnamed))
+	mustDo(t, os.Rename(away, wk.ConfigPath()))
+	left("the settings file away as a command wrote one without a user", "root")
 }

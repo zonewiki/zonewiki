@@ -56,7 +56,7 @@ func (e sharesLeftError) Error() string {
 // Unwrap: why, for errors.Is and errors.As.
 func (e sharesLeftError) Unwrap() error { return e.err }
 
-// SharesLeft: err, SaveConfig's, says that the change is made and share links
+// SharesLeft: err, SaveConfig's or SharesSwept's, says that the change is made and share links
 // are left that it should have ended.
 // Open to the doors, for the commands.
 //
@@ -74,6 +74,12 @@ func (sps *Spaces) sharesWritten(s *people.Settings) error {
 	}
 	return nil
 }
+
+// SharesSwept: for a command that changed a space, whose share links ended
+// with it as its list was taken up, or only a line in the log says why not:
+// that error (SharesLeft), the sweep tried once more, as what is left to do
+// is kept in the command's process alone.
+func (sps *Spaces) SharesSwept() error { return sps.sharesWritten(sps.Settings()) }
 
 // settingsMovedError: a command's words where the settings file changed
 // since it read it (SaveConfig, ReadyForFirstUser).

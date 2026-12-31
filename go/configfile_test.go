@@ -777,7 +777,7 @@ func TestUserRemoveRefusedEndsNothing(t *testing.T) {
 	}
 }
 
-// A user or group command whose change ends share links that can't be
+// A command whose change ends share links that can't be
 // written: the change is made and said, then what is left and what to do,
 // and the exit tells.
 func TestCommandsSayWhichShareLinksAreLeft(t *testing.T) {
@@ -789,12 +789,20 @@ func TestCommandsSayWhichShareLinksAreLeft(t *testing.T) {
 	run := func(args ...string) (code int, out, errs string) {
 		t.Helper()
 		var o, e bytes.Buffer
-		if args[0] == "group" {
+		switch args[0] {
+		case "group":
 			code = groupMain(wk, args[1:], getenv, &o, &e)
-		} else {
+		case "config":
+			code = configMain(wk, args[1:], getenv, strings.NewReader(""), &o, &e)
+		case "space":
+			code = spaceMain(wiki.NewWiki(), args[1:], getenv, &o, &e)
+		default:
 			code = userMain(wk, args[1:], getenv, strings.NewReader(""), &o, &e)
 		}
 		return code, o.String(), e.String()
+	}
+	if code, _, errs := run("space", "add", "garden", "+alice:owns", "+bob"); code != 0 {
+		t.Fatal(errs)
 	}
 	shares := wk.Store.StatePath("share-links")
 	if err := os.WriteFile(shares, []byte("[{"), 0o600); err != nil {
@@ -809,6 +817,8 @@ func TestCommandsSayWhichShareLinksAreLeft(t *testing.T) {
 		{[]string{"user", "group", "bob", "+dev"}, "dev"},
 		{[]string{"group", "owners", "dev", "+alice"}, "alice"},
 		{[]string{"group", "includes", "dev", "+ops"}, "dev includes ops"},
+		{[]string{"config", "set", "base-url", "https://wiki.example.org"}, ""},
+		{[]string{"space", "members", "garden", "-bob"}, "garden: alice:owns"},
 	} {
 		code, out, errs := run(c.args...)
 		if code != 1 || !strings.Contains(out, c.says) || !strings.Contains(errs, "the change is made, but") || !strings.Contains(errs, "mend .zone/share-links") {
