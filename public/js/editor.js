@@ -354,6 +354,8 @@ if (editorTextarea && previewPane) {
           putHtml(msg, warning(said || 'Zonewiki couldn’t set your text aside (its log says why). Your text is still here.'));
         } else if (what === 'unmerged') {
           putHtml(msg, warning('Zonewiki couldn’t merge your text with theirs just now. Your text is still here.'));
+        } else if (what === 'changedAgain') {
+          putHtml(msg, warning('The page was changed again just now, so nothing was overwritten. Your text is still here: choose again.'));
         } else {
           putHtml(msg, warning('This section isn\u2019t in the page as it was any more, so nothing was overwritten. '
             + 'Reload theirs keeps your text in the page\u2019s history.'));
