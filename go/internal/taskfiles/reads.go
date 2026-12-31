@@ -93,8 +93,8 @@ func ofWho(who asker.Asker, read func(who asker.Asker, owner Owner) ([]*Task, bo
 
 // OpenOf: owner's open tasks, read without the lock (the user commands,
 // which have no running Zonewiki), without one whose newer copy is in a
-// closed file (twice), as readOpen leaves it out; ErrCorrupt where a task file or a lists
-// folder can't be read, never "no tasks".
+// closed file (twice), as readOpen leaves it out; ErrCorrupt where an open
+// or a current closed file or a lists folder can't be read, never "no tasks".
 func (s *Store) OpenOf(owner Owner) ([]*Task, error) {
 	if err := owner.Check(); err != nil {
 		return nil, err
@@ -104,8 +104,15 @@ func (s *Store) OpenOf(owner Owner) ([]*Task, error) {
 		return nil, ErrCorrupt
 	}
 	tasks, err := s.openStrict(owner, folders.dirs)
+	if err != nil {
+		return nil, err
+	}
+	// Unread, they may hold the newer copy of one of them, which twice wouldn't say.
+	if _, err := s.readDirs(owner, folders.dirs, true, oneFile(closedIn)); err != nil {
+		return nil, err
+	}
 	two := s.twice(Everyone, owner)
-	return slices.DeleteFunc(tasks, func(t *Task) bool { return two[t.ID] }), err
+	return slices.DeleteFunc(tasks, func(t *Task) bool { return two[t.ID] }), nil
 }
 
 // readLock: the view held by a reader, so that it reads no file of a write

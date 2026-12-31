@@ -27,11 +27,14 @@ func TestHandOnNoteSaysWhatItCounts(t *testing.T) {
 			t.Errorf("%s: %q, %v, want %q", name, got, err, want)
 		}
 	}
-	accesstest.PutFile(t, cn.Access, "main/_tasks/tasks.json", []byte("{not tasks"))
-	cn.TaskFiles.ForgetParsed()
-	for _, name := range []string{"alice", "bob"} {
-		if got, err := cn.HandOnNote(name); got != "" || err == nil || !strings.Contains(err.Error(), "couldn't be counted") || !strings.Contains(err.Error(), name) {
-			t.Errorf("%s, the main space's task file unreadable: %q, %v", name, got, err)
+	// The closed ones first, which say that bob's f is closed since.
+	for _, file := range []string{"closed.json", "tasks.json"} {
+		accesstest.PutFile(t, cn.Access, "main/_tasks/"+file, []byte("{not tasks"))
+		cn.TaskFiles.ForgetParsed()
+		for _, name := range []string{"alice", "bob"} {
+			if got, err := cn.HandOnNote(name); got != "" || err == nil || !strings.Contains(err.Error(), "couldn't be counted") || !strings.Contains(err.Error(), name) {
+				t.Errorf("%s, the main space's %s unreadable: %q, %v", name, file, got, err)
+			}
 		}
 	}
 }
