@@ -54,3 +54,29 @@ func TestTheImportAnswerCountsThePrivateTasksLeftOut(t *testing.T) {
 		}
 	}
 }
+
+// The answer to an import says kept where its importer may not delete all
+// it added again (the notice has no Undo then), and nothing where they may:
+// dana, an admin, brings bob's task and her own into a space she doesn't own.
+func TestTheImportAnswerSaysItCantBeUndone(t *testing.T) {
+	t.Parallel()
+	wk, _ := wikitest.ConfigWikiSpaces(t, storetest.EntriesUser("alice", "")+storetest.EntriesUser("bob", "")+storetest.EntriesUser("dana", "role = admin\n"),
+		map[string]string{"garden": "members = alice:owns, bob:writes, dana:writes\n"})
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("alice"), "beds", false, false, "garden", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	storetest.GitOn(t, wk.Store, "garden")
+	mux := http.NewServeMux()
+	web(wk).tasksRoutes(mux)
+	for maker, want := range map[string]any{"bob": true, "dana": nil} {
+		w := httptest.NewRecorder()
+		body := `{"list": "garden/beds", "file": [{"title": "Sow", "created_by": "` + maker + `"}]}`
+		mux.ServeHTTP(w, withUser(httptest.NewRequest("POST", "/api/tasks/import", strings.NewReader(body)), "dana"))
+		var got map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || got["added"] != 1.0 || got["kept"] != want {
+			t.Errorf("%s's task: %d %s, want kept %v", maker, w.Code, w.Body, want)
+		}
+	}
+}

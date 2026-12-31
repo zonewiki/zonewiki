@@ -929,6 +929,7 @@ A task left out because files under its id are, or may be, in another space's fo
 A viewer can't import (403).
 
 The notice says what happened ("Imported 12 tasks; 3 already here.") and has **Undo** (also Ctrl+Z, for the few seconds it shows; `showUndo`): the tasks just added are deleted again (`/api/tasks/batch-delete` with the `ids` the import answered).
+It has no Undo where you may not delete every task the import added (`kept` in the answer, asked as the delete asks: `mayDeleteEach`): an admin's import keeps the file's makers, so in a space the admin writes in but doesn't own, only its owners can delete those tasks.
 Its last part says how many went to your Inbox instead of where they asked (`inbox` in the answer; the tag, below): "Imported 12 tasks; 3 already here; 2 lost their assignee; 3 went to your Inbox, tagged #imported: private, assigned to no one."
 One commit, "Import N tasks"; tasks that go into several spaces are one in each, whose N counts that space's own (`importSays`): its readers don't learn how many you brought in elsewhere.
 

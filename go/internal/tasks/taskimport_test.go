@@ -280,6 +280,39 @@ func TestAnImportIsItsSenders(t *testing.T) {
 	}
 }
 
+// An import is Kept where its importer may not delete all it added again:
+// an admin's, which keeps the file's makers, into a space they write in but
+// don't own. The delete by its ids says the same.
+func TestAnImportSaysWhetherItsImporterMayDeleteIt(t *testing.T) {
+	cn := newGeneralContent(t)
+	ph := sharedtest.HoldPages(t, cn)
+	accesstest.WriteSpace(t, cn.Access, "garden", "members = alice:owns, bob:writes, dana:writes\n")
+	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "beds", false, false, "garden", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		what, user, makers string
+		kept               bool
+	}{
+		{"an admin's, all others' tasks", "dana", "bob bob", true},
+		{"an admin's, one of them another's", "dana", "dana bob", true},
+		{"an admin's, all their own", "dana", "dana dana", false},
+		{"an owner's", "alice", "bob bob", false},
+		{"a writer's, theirs whoever the file names", "bob", "alice alice", false},
+	} {
+		first, second, _ := strings.Cut(c.makers, " ")
+		file := json.RawMessage(`[{"title": "Sow", "created_by": "` + first + `"}, {"title": "Weed", "created_by": "` + second + `"}]`)
+		got, err := cn.ImportTasksOp(ph, access.AsUser(c.user), file, "garden/beds", "", "", "")
+		if err != nil || len(got.IDs) != 2 || got.Kept != c.kept {
+			t.Errorf("%s: %+v, %v; want kept %v", c.what, got, err, c.kept)
+			continue
+		}
+		if err := cn.DeleteTasks(access.AsUser(c.user), got.IDs, "Delete"); errors.Is(err, tasklogic.ErrNotYours) != c.kept || !c.kept && err != nil {
+			t.Errorf("%s, deleted again: %v", c.what, err)
+		}
+	}
+}
+
 // A task whose id's files are in another space's folder is left out, and
 // counted apart from one that is here: it isn't.
 func TestAnImportCountsATaskWithFilesElsewhereApart(t *testing.T) {

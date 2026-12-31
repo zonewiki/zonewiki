@@ -752,8 +752,9 @@ func (sv *Server) exported(r *http.Request, tag string) ([]*access.Task, string,
 // as files of their ids are, or may be, in another space), private (when some were left out:
 // exported private, and the importer has no private folder), inbox (when
 // some went to the importer's Inbox, tagged imported, instead of where they
-// asked), unassigned (when some others lost their assignee)}: ids, the added tasks', for the
-// notice's Undo (batch-delete).
+// asked), unassigned (when some others lost their assignee), kept (true when the importer
+// may not delete them all again)}: ids, the added tasks', for the
+// notice's Undo (batch-delete), which it has unless kept.
 func (sv *Server) apiImport(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
@@ -776,6 +777,9 @@ func (sv *Server) apiImport(ph shared.PagesHeld, w http.ResponseWriter, r *http.
 	}
 	if got.Unassigned > 0 {
 		out["unassigned"] = got.Unassigned
+	}
+	if got.Kept {
+		out["kept"] = true
 	}
 	writeJSON(w, http.StatusOK, out)
 	return nil

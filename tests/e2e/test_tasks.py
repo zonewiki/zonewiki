@@ -8075,6 +8075,13 @@ def test_export_and_import_a_lists_tasks(page, wiki, tmp_path):
     dialog.get_by_role("button", name="Import").click()
     expect(page.locator("#tasks-list .task-item")).to_have_count(1)
     assert (task_by_title(page, "Milk")["list"], task_by_title(page, "Milk")["tags"]) == ("food", [])
+    # Tasks the importer may not delete again (kept in the answer): said, with no Undo.
+    page.route("**/api/tasks/import", lambda route: route.fulfill(
+        json={"added": 2, "skipped": 0, "ids": ["a", "b"], "kept": True}), times=1)
+    pick(saved)
+    dialog.get_by_role("button", name="Import").click()
+    expect(page.locator(".task-undo-toast").last).to_have_text("Imported 2 tasks.")
+    expect(page.locator(".task-undo-btn")).to_have_count(0)
 
     # A file that is no export says so, without asking for a tag.
     other = tmp_path / "notes.json"

@@ -108,6 +108,7 @@ func (tk *Tasks) ImportTasksOp(ph shared.PagesHeld, user access.Asker, file json
 			return Imported{}, err
 		}
 	}
+	plan.got.Kept = tk.mayDeleteEach(user, added) != nil
 	return plan.got, nil
 }
 
@@ -120,13 +121,16 @@ func (tk *Tasks) ImportTasksOp(ph shared.PagesHeld, user access.Asker, file json
 // folder to keep them in (an anonymous visitor's import); Inbox, how many
 // went to the importer's Inbox, tagged importedTag, though they had asked
 // for another place (placeImported); Unassigned, how many others lost their
-// assignee.
+// assignee; Kept, that the importer may not delete them all again
+// (mayDeleteEach, as DeleteTasks asks: an admin's import keeps the file's
+// makers), so no Undo is offered.
 // Open to the doors as a type they are handed.
 //
 //zone:door
 type Imported struct {
 	IDs                                            []string
 	Skipped, Elsewhere, Private, Unassigned, Inbox int
+	Kept                                           bool
 }
 
 // importSays: what each store's part of an import that adds the tasks added

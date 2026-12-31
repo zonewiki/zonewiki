@@ -541,12 +541,15 @@ export function initTaskSettings(app) {
         }
         const reload = () => { app.refresh(); app.refreshOtherInstances(app.instanceId); refreshDueBadge(); };
         reload();
-        // Undo (the toast's button, Ctrl+Z): the imported tasks go again.
         const lost = out.unassigned
           ? `; ${out.unassigned === 1 ? '1 lost its' : `${out.unassigned} lost their`} assignee` : '';
         // Last, for its colon: what follows is of these tasks alone.
         const inbox = out.inbox ? `; ${out.inbox} went to your Inbox, tagged #imported: private, assigned to no one` : '';
-        app.showUndo(`Imported ${n(out.added)}${left ? `; ${left}` : ''}${lost}${inbox}.`, async () => {
+        const said = `Imported ${n(out.added)}${left ? `; ${left}` : ''}${lost}${inbox}.`;
+        // Tasks this user may not delete again (others made them): no Undo to offer.
+        if (out.kept) { app.dismissUndo(); showNotice(said); return; }
+        // Undo (the toast's button, Ctrl+Z): the imported tasks go again.
+        app.showUndo(said, async () => {
           const gone = await sendJson('/api/tasks/batch-delete', { ids: out.ids }).catch(() => null);
           if (gone?.ok) { reload(); return true; }
           showNotice(gone ? await whyNot(gone, 'The import couldn\u2019t be undone.')
