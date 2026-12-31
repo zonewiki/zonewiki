@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/layouttest"
 )
 
@@ -76,5 +78,35 @@ func TestMoveAskPlainAsksWithinTheSamePeople(t *testing.T) {
 	ask := moveAskedOf(t, cn, map[string]string{from: to}, nil, map[string][]string{from: {"![[x]]"}})
 	if ask == nil || !strings.HasPrefix(ask.Text(), "Links on it to pages not everyone in ") || !strings.HasSuffix(ask.Text(), " sees become plain text or lead to no page: ![[x]].") {
 		t.Fatalf("plain links within the same people: %v", ask)
+	}
+}
+
+// Two links that lead to one folder once a move is made, the older showing
+// some of its pages already: the one sentence says every page either of them
+// will show, until the later end, its day the wiki's zone's.
+// A link made anew, alike in all it says, makes another digest.
+func TestAMovesShareLinksToOneFolderAreSaidTogether(t *testing.T) {
+	cn := spacesWiki(t)
+	s := *cn.Settings()
+	s.Zone = time.FixedZone("", 14*3600)
+	cn.Current.Store(&s)
+	end := time.Date(2026, 1, 28, 20, 0, 0, 0, time.UTC) // the 29th there
+	link := func(id string, until time.Time) access.ShareLink {
+		return access.ShareLink{ID: id, Target: "main/new", Folder: true, By: "alice", Until: until}
+	}
+	asked := func(second string) *AskError {
+		ask, err := cn.MoveQuestion(access.AsUser("alice"), map[string]string{"main/old/a": "main/new/a", "main/old/b": "main/new/b"}, nil, nil,
+			[]ShareGain{{Link: link("1", end), Pages: []string{"main/old/b"}}, {Link: link(second, end.Add(24*time.Hour)), Pages: []string{"main/old/a", "main/old/b"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ask
+	}
+	ask := asked("2")
+	if got, want := ask.Text(), "Whoever has the share link to main/new/, without an account too, will read 2 pages (main/old/a …) there, until 30 January."; got != want {
+		t.Errorf("the question: %q, want %q", got, want)
+	}
+	if asked("3").Digest() == ask.Digest() {
+		t.Error("another link: the same digest")
 	}
 }

@@ -297,8 +297,8 @@ type ShareGain struct {
 }
 
 // gainsSaid: ask with a sentence after it for each page or folder the links
-// of gains lead to, in their order: whoever has the address reads the pages,
-// until the latest end of those links. It names the page or folder the pages
+// of gains lead to, in their order: whoever has the address reads the pages
+// any of those links gains, until the latest end of them. It names the page or folder the pages
 // go to or below, which who moves them there writes in, and no maker.
 func (sh *Shared) gainsSaid(ask said, gains []ShareGain) said {
 	var done []string
@@ -308,14 +308,21 @@ func (sh *Shared) gainsSaid(ask said, gains []ShareGain) said {
 			continue
 		}
 		done = append(done, target)
+		var pages []string // of them all: one may show some already
 		for _, o := range gains {
-			if ShareTargetNamed(o.Link) == target && o.Link.Until.After(until) {
+			if ShareTargetNamed(o.Link) != target {
+				continue
+			}
+			pages = append(pages, o.Pages...)
+			if o.Link.Until.After(until) {
 				until = o.Link.Until
 			}
 		}
-		what := tasklogic.MsgQuoted.With(g.Pages[0])
-		if len(g.Pages) > 1 {
-			what = msgMovePages.With(len(g.Pages), g.Pages[0])
+		slices.Sort(pages)
+		pages = slices.Compact(pages)
+		what := tasklogic.MsgQuoted.With(pages[0])
+		if len(pages) > 1 {
+			what = msgMovePages.With(len(pages), pages[0])
 		}
 		ask = askThen(ask, msgMoveAskShared.With(target, what, sh.ShareDay(until)))
 	}

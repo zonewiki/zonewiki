@@ -90,7 +90,7 @@ func TestWhichShareLinksShowAPage(t *testing.T) {
 }
 
 // A page in a shared folder whose tags can't be read is not said to be
-// shown by none.
+// shown by none, nor a move of it, or to it, to ask nothing.
 func TestAnUnreadPageIsNotSaidToBeUnshared(t *testing.T) {
 	cn := shareShownWiki(t, "main/plans/")
 	path := cn.PagePathKey("main/plans/next")
@@ -102,6 +102,27 @@ func TestAnUnreadPageIsNotSaidToBeUnshared(t *testing.T) {
 	}
 	if links, err := cn.sharesShowing("main/plans/next"); err == nil {
 		t.Errorf("shown by %q and no error", shareShownTargets(links))
+	}
+	for old, new := range map[string]string{"main/bare/one": "main/plans/next", "main/plans/next": "main/plans/other"} {
+		gains, err := cn.sharesGained(map[string]string{old: new}, [2]string{}, func(string) (string, error) { return "# Next\n", nil })
+		if err == nil {
+			t.Errorf("%s to %s: gained %v and no error", old, new, gains)
+		}
+	}
+	if gains, err := cn.sharesGained(map[string]string{"main/bare/one": "main/plans/one"}, [2]string{}, func(string) (string, error) { return "", os.ErrPermission }); err == nil {
+		t.Errorf("a text that can't be read: gained %v and no error", gains)
+	}
+}
+
+// A shared folder below the one that moves takes its link along, which shows
+// there what a setting hid by the old name.
+func TestALinkBelowAMovedFolderIsAskedByItsNewName(t *testing.T) {
+	t.Parallel()
+	cn := shareShownWiki(t, "main/secret/sub/")
+	gains, err := cn.sharesGained(map[string]string{"main/secret/sub/y": "main/done/sub/y"}, [2]string{"main/secret", "main/done"},
+		func(string) (string, error) { return "# Y\n", nil })
+	if err != nil || len(gains) != 1 || shared.ShareTargetNamed(gains[0].Link) != "main/done/sub/" {
+		t.Errorf("gained: %v, %v; want y by the link to main/done/sub/", gains, err)
 	}
 }
 
@@ -116,6 +137,10 @@ func TestWhoIsToldOfShareLinks(t *testing.T) {
 		shareOpenLink(t, cn, strings.TrimSuffix(slug, "/x"), true)
 	}
 	told := map[string][]string{"dev/f/x": {"alice"}, "main/f/x": {"alice", "bob", "dana", "vera"}}
+	shareOpenLink(t, cn, "main/f", true)
+	if said, err := cn.ShareSaidTo(access.AsUser("alice"), "main/f/x"); err != nil || said == nil || said.Count != 2 || !slices.Equal(said.Folders, []string{"main/f/"}) {
+		t.Errorf("two links to one folder: %v, %v; want it named once", said, err)
+	}
 	for _, damaged := range []bool{false, true} {
 		if damaged {
 			shareShownDamaged(t, cn)
