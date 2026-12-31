@@ -267,19 +267,44 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (*savedNo
 
 // commitRels: rels committed as l.User's (o.Author), under the commit
 // lock (held: another's add between this add and its commit would go into
-// this commit); nothing to commit is no error and no version. So is a
-// commit git refused where a second look (toCommit) finds nothing left to
-// commit: a person's commit took the files in after the first, as they lie.
-// Where one is left (a hook refused) or the look fails, the refusal stands;
-// of files put back meanwhile commitWaiting says so. A commit made is one of l's
+// this commit); nothing to commit is no error and no version. Of files
+// l wrote a person's commit may have taken them in then, so it is synced next
+// (syncNext; an unchanged save too, as nothing tells the two apart), but
+// where git ignores them all. Of a commit git refused a second look (toCommit)
+// says what is left: fewer files, a person's commit took the others in after
+// the first look, as they lie, and what is left is committed (git refuses a
+// path it no longer has, as a move's old name). Where no fewer are (a hook
+// refused) or the look fails, the refusal stands; of files put back meanwhile
+// commitWaiting says so. A commit made is one of l's
 // only where it holds each file as staged (holds), asked of git where the files
 // no longer lie as l left them (still), so a landing nobody disturbed asks nothing;
 // one that isn't is handed back with errMadeWithout, for the saved note.
 func commitRels(o *Options, rules storage.NameRules, root string, l storage.Landing, rels []string, still func() error) (storage.Landed, error) {
 	staged, err := toCommit(o.Git, rules, root, l.Message, rels, still)
-	if err != nil || len(staged) == 0 {
+	if err != nil {
 		return storage.Landed{}, err
 	}
+	if len(l.Writes) > 0 && staged != nil && len(staged) == 0 {
+		o.syncNext()
+	}
+	for len(staged) > 0 {
+		d, err := commitStaged(o, l, staged, still)
+		if _, refused := err.(refusedError); !refused {
+			return d, err
+		}
+		left, unseen := toCommit(o.Git, rules, root, l.Message, rels, still)
+		if unseen != nil || len(left) >= len(staged) {
+			return d, err
+		}
+		o.syncNext()
+		staged = left
+	}
+	return storage.Landed{}, nil
+}
+
+// commitStaged: the files of staged committed (commitChanged), and looked at
+// after it, as commitRels says.
+func commitStaged(o *Options, l storage.Landing, staged map[string]string, still func() error) (storage.Landed, error) {
 	d, err := commitChanged(o, l, slices.Sorted(maps.Keys(staged)))
 	if err == nil {
 		if back := still(); back != nil && !holds(o.Git, d.Version, staged) {
@@ -289,14 +314,7 @@ func commitRels(o *Options, rules storage.NameRules, root string, l storage.Land
 			return d, fmt.Errorf("%w; the commit %q was %w", back, d.Version, errMadeWithout)
 		}
 	}
-	if _, refused := err.(refusedError); !refused {
-		return d, err
-	}
-	if left, unseen := toCommit(o.Git, rules, root, l.Message, rels, still); unseen != nil || len(left) > 0 {
-		return d, err
-	}
-	o.syncNext()
-	return d, nil
+	return d, err
 }
 
 // errMadeWithout: beside storage.ErrPutBack where git made the commit all the same.
@@ -326,7 +344,7 @@ func holds(git Git, version storage.Version, staged map[string]string) bool {
 }
 
 // toCommit: those of rels to commit, staged as they lie (stageCandidates); none
-// when the newest version has them all so. An error where git passed over one
+// when the newest version has them all so, nil where git ignores them all. An error where git passed over one
 // (passedOver). still, asked once git has read the files,
 // also where nothing is to commit: its error ends it.
 func toCommit(git Git, rules storage.NameRules, root, message string, rels []string, still func() error) (staged map[string]string, err error) {
@@ -507,7 +525,8 @@ func commitFailed(message, what string, r gitrepo.Result) error {
 // stageCandidates stages c's plain and ruled (git add -u: tracked files
 // alone, so an ignored one untracked meanwhile is an error, never taken) and
 // says which of c changed: the commit's paths, each with its mode and blob as
-// staged ("" for a removal), none when the files are as committed.
+// staged ("" for a removal), none when the files are as committed, nil where c
+// has none.
 func stageCandidates(git Git, message string, c candidates) (map[string]string, error) {
 	all := slices.Concat(c.plain, c.ruled, c.lost)
 	if len(all) == 0 {

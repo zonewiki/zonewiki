@@ -386,8 +386,8 @@ func TestGitstoreAnEditWithinADeleteIsSyncedBeforeAWriteOverIt(t *testing.T) {
 	if got := syncNamesGit(t, st, "show", "HEAD:main/a.md"); got != "# Hand!" {
 		t.Fatalf("the delete's commit holds %q", got)
 	}
-	for range 2 { // the second: nothing due any more
-		if _, err := syncNamesLand(st, "# Over it\n"); err != nil {
+	for _, text := range []string{"# Over it\n", "# Again\n"} { // the second: nothing due any more
+		if _, err := syncNamesLand(st, text); err != nil {
 			t.Fatal(err)
 		}
 	}

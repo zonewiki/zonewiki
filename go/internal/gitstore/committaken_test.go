@@ -64,6 +64,53 @@ func TestGitstoreACommitThatTookTheFilesBeforeOursIsASave(t *testing.T) {
 	}
 }
 
+// So has one that took them in before the save's git add, no lock met; a save
+// of a file git ignores finds nothing to commit either, and no sync is due.
+func TestGitstoreACommitThatTookTheFilesBeforeOurAddIsDueASync(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		rel string
+		due bool
+	}{"taken in": {"main/n.md", true}, "ignored": {"main/ignored.md", false}} {
+		w, due, text := newLockWaitWiki(t), false, "N"
+		if err := os.WriteFile(filepath.Join(w.st.root, ".git", "info", "exclude"), []byte("ignored.md\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		w.st.opts.Sync, w.st.opts.KeptUnsynced = true, &due
+		w.st.opts.Hooks.Step = func(step storage.Step, _ storage.Landing) error {
+			if step == storage.StepCommit && c.due {
+				commitTakenHand(w, "add", "main")
+				commitTakenHand(w, "commit", "-q", "-m", "by hand")
+			}
+			return nil
+		}
+		d, err := w.st.Land(context.Background(), storage.Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: c.rel, Text: &text}}})
+		if err != nil || d.Version != "" || due != c.due {
+			t.Errorf("%s: %+v, %v, due %v; want no commit of ours, due %v", name, d, err, due, c.due)
+		}
+	}
+}
+
+// Of a move whose old name's removal alone a person's commit took in, ours
+// commits the new name: git refuses a path it no longer has.
+func TestGitstoreACommitThatTookAMovesRemovalLeavesUsTheNewName(t *testing.T) {
+	t.Parallel()
+	w, due := newLockWaitWiki(t), false
+	w.st.opts.Sync, w.st.opts.KeptUnsynced = true, &due
+	git := w.st.opts.Git
+	w.st.opts.Git = disturbedAtCommit{git, func() {
+		w.st.opts.Git = git
+		commitTakenHand(w, "commit", "-q", "-m", "by hand", "--", "main/a.md")
+	}}
+	d, err := w.st.Land(context.Background(), storage.Landing{User: "alice", Message: "Move", Writes: []storage.Write{{Rel: "main/b.md", From: "main/a.md"}}})
+	if err != nil || d.Version == "" || !slices.Equal(d.Changed, []string{"main/b.md"}) || w.commits() != "3" || !due {
+		t.Errorf("%+v, %v, %s commits, due %v; want one of ours after the person's, due a sync", d, err, w.commits(), due)
+	}
+	if st := w.git.RunGit("status", "--porcelain", "--", "main"); st.Code != 0 || st.Stdout != "" {
+		t.Errorf("left uncommitted: %q %s", st.Stdout, st.Stderr)
+	}
+}
+
 // Where only one of the files was taken in, ours commits the other.
 func TestGitstoreACommitThatTookOneFileLeavesUsTheOther(t *testing.T) {
 	t.Parallel()
@@ -78,8 +125,8 @@ func TestGitstoreACommitThatTookOneFileLeavesUsTheOther(t *testing.T) {
 }
 
 // A refused commit stays an error where something is left to commit: the
-// person's commit holds one file alone, or an older text, or there is none
-// and a hook refused; so does one whose second look fails.
+// person's commit holds one file, or an older text of it, and git refuses
+// the other too, or there is none and a hook refused; so does one whose second look fails.
 func TestGitstoreARefusedCommitWithSomethingLeftIsAnError(t *testing.T) {
 	t.Parallel()
 	older := func(w *lockWaitWiki) {
@@ -92,14 +139,15 @@ func TestGitstoreARefusedCommitWithSomethingLeftIsAnError(t *testing.T) {
 		hand  func(w *lockWaitWiki)
 		fails string // the command that fails in the second look
 		code  int    // git commit's end
+		tries int
 	}{
-		"a hook refuses":         {func(*lockWaitWiki) {}, "", 1},
-		"one file taken in":      {func(w *lockWaitWiki) { commitTakenHand(w, "commit", "-q", "-m", "by hand", "--", "main/n.md") }, "", 1},
-		"an older text taken in": {older, "", 1},
-		"the diff fails":         {all, "diff", 1},
-		"the add meets a lock":   {all, "add", 1},
-		"a git that died":        {all, "", 128},
-		"a git out of time":      {all, "", gitrepo.TimedOut},
+		"a hook refuses":         {func(*lockWaitWiki) {}, "", 1, 1},
+		"one file taken in":      {func(w *lockWaitWiki) { commitTakenHand(w, "commit", "-q", "-m", "by hand", "--", "main/n.md") }, "", 1, 2},
+		"an older text taken in": {older, "", 1, 2},
+		"the diff fails":         {all, "diff", 1, 1},
+		"the add meets a lock":   {all, "add", 1, 1},
+		"a git that died":        {all, "", 128, 1},
+		"a git out of time":      {all, "", gitrepo.TimedOut, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -112,15 +160,16 @@ func TestGitstoreARefusedCommitWithSomethingLeftIsAnError(t *testing.T) {
 			})
 			git := w.st.opts.Git
 			w.st.opts.Git = commitTakenRefused{git, func() gitrepo.Result {
-				commits++
-				c.hand(w)
+				if commits++; commits == 1 {
+					c.hand(w)
+				}
 				return gitrepo.Result{Code: c.code, Stderr: "refused"}
 			}}
 			a, n := "# A\n\nSaved.\n", "N"
 			_, err := w.st.Land(context.Background(), storage.Landing{User: "alice", Message: "Save",
 				Writes: []storage.Write{{Rel: "main/a.md", Text: &a}, {Rel: "main/n.md", Text: &n}}})
-			if !errors.Is(err, storage.ErrNotCommitted) || !strings.Contains(err.Error(), "refused") || commits != 1 || len(w.pauses) > 0 {
-				t.Errorf("%v, %d commits tried, waits %v; want git's refusal, once", err, commits, w.pauses)
+			if !errors.Is(err, storage.ErrNotCommitted) || !strings.Contains(err.Error(), "refused") || commits != c.tries || len(w.pauses) > 0 {
+				t.Errorf("%v, %d commits tried, waits %v; want git's refusal, %d tried", err, commits, w.pauses, c.tries)
 			}
 			if by := gitstoreDraftWriter(w.drafts, w.st.root, "main/a.md"); by != "alice" {
 				t.Errorf("main/a.md is a draft of %q's", by)
