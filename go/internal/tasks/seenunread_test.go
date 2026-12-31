@@ -4,8 +4,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/plaintest"
 )
 
 // A user's file of tasks seen that couldn't be read as the wiki's were
@@ -33,7 +35,14 @@ func TestALookIsNotWrittenOverAFileOfLooksUnread(t *testing.T) {
 				t.Fatal(err)
 			}
 			reload()
-			tk.MarkSeen("alice", &access.Task{ID: "t2"})
+			said := plaintest.StderrOf(t, func() {
+				for range 3 {
+					tk.MarkSeen("alice", &access.Task{ID: "t2"})
+				}
+			})
+			if n := strings.Count(said, "what alice has seen can't be read"); n != 1 {
+				t.Errorf("logged %d times, want once:\n%s", n, said)
+			}
 			if _, err := os.ReadFile(tk.SeenPath("alice")); err == nil {
 				t.Error("written over while it couldn't be read")
 			}

@@ -7,11 +7,13 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
@@ -275,8 +277,15 @@ func TestALookNotWrittenDoesNotCount(t *testing.T) {
 			if err := errors.Join(os.Remove(path), os.MkdirAll(blocks, 0o755)); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := tk.UpdateTask(alice, id, data, ""); (err != nil) != (seen == "false") {
-				t.Errorf("answered %v", err)
+			said := plaintest.StderrOf(t, func() {
+				for range 3 {
+					if _, err := tk.UpdateTask(alice, id, data, ""); (err != nil) != (seen == "false") {
+						t.Errorf("answered %v", err)
+					}
+				}
+			})
+			if n := strings.Count(said, "what alice has seen could not be written"); n != 1 {
+				t.Errorf("logged %d times, want once:\n%s", n, said)
 			}
 			if got := looks(); got != before {
 				t.Errorf("it counts:\n%s, was\n%s", got, before)

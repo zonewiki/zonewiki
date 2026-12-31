@@ -184,7 +184,7 @@ func (tk *Tasks) unseeTask(user, id string) error {
 // (keep false: none). A copy of their looks is changed and written, and
 // only then taken into memory. Where none of theirs were loaded the file is
 // read first, and one that can't be read is left as it is, the look not
-// kept: kept false, as where it can't be written (both logged).
+// kept: kept false, as where it can't be written (both logged, once a cause).
 func (tk *Tasks) setLook(user, id string, change func(had Look, ok bool) (at Look, keep bool)) (kept bool) {
 	path := tk.SeenPath(user)
 	if path == "" {
@@ -197,9 +197,10 @@ func (tk *Tasks) setLook(user, id string, change func(had Look, ok bool) (at Loo
 	if tk.seenStore.by[user] == nil {
 		if err := tk.readSeen(user, path); err != nil {
 			tk.seenStore.Unlock()
-			oplog.Logf("tasks: what %s has seen can't be read, and isn't written over: %v", user, err)
+			tk.seenStore.said.Failed(user, "read", fmt.Sprintf("tasks: what %s has seen can't be read, and isn't written over: %v", user, err))
 			return false
 		}
+		tk.seenStore.said.Answered(user, "read")
 		tk.seenStore.version[user]++ // looks just read count, whether or not the change is kept
 	}
 	looks := maps.Clone(tk.seenStore.by[user])
@@ -222,9 +223,11 @@ func (tk *Tasks) setLook(user, id string, change func(had Look, ok bool) (at Loo
 		err = atomicfile.WriteOwnerOnly(path, string(text)+"\n")
 	}
 	if err != nil {
-		oplog.Logf("tasks: what %s has seen could not be written: %v", user, err)
+		// The cause alone: err names a temporary file, another each time.
+		tk.seenStore.said.Failed(user, "write", fmt.Sprintf("tasks: what %s has seen could not be written to %s: %v", user, path, atomicfile.WithoutPath(err)))
 		return false
 	}
+	tk.seenStore.said.Answered(user, "write")
 	tk.seenStore.Lock()
 	defer tk.seenStore.Unlock()
 	for id := range tk.seenStore.by[user] {
