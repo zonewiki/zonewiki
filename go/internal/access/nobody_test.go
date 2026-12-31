@@ -34,10 +34,6 @@ var nobodyNotAsked = map[string]string{
 var nobodyHears = map[string]string{
 	"ChangesNothing": "yes: changes nothing",
 	"GuideRefused":   "yes: refused",
-	"ReadOnly":       "yes: no writing",
-	"LacksPrivate":   "yes: no private place is there",
-	"ReachesLess":    "yes: fewer places than its name's",
-	"SpacesUntold":   "whether a space is left out of what is told, none named",
 	"PlacesTold":     "nil: no place of theirs is unread",
 	"TaskFileTold":   "nil: no record of theirs is unread",
 	"GroupKept":      "nil: no group includes it; who may remove one is ManagesGroup's",
@@ -167,6 +163,11 @@ func TestNobodyIsAnsweredNothing(t *testing.T) {
 		}
 		asked++
 		if _, ok := nobodyHears[name]; ok {
+			hears := false
+			nobodyCalls(m, args, func(_, out []reflect.Value) { hears = hears || nobodyGiven("", out) != "" })
+			if !hears {
+				t.Errorf("%s answers nobody nothing: take it off nobodyHears", name)
+			}
 			continue
 		}
 		told := map[string]bool{}
