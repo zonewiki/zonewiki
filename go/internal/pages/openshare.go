@@ -12,10 +12,12 @@ package pages
 import (
 	"cmp"
 	"context"
+	"errors"
 	"io/fs"
 	"maps"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
@@ -223,16 +225,19 @@ func (pg *Pages) shareEntries(ctx context.Context, s *people.Settings, o *Opened
 
 // shareReach: the pages the link l, which leads into the place at, shows:
 // its page, or those the store lists below its folder, each that shareShows.
-// One the listing couldn't read is out; a listing that failed, or couldn't
-// go into the folder itself, is an error. For one page of a folder, rest, no
-// other is looked at before it is asked for (shareReachOne).
+// One the listing couldn't read is out; a folder that can't be read
+// (shareUnread), or whose listing failed, is an error. For one page of a
+// folder, rest, no other is looked at before it is asked for (shareReachOne).
 func (pg *Pages) shareReach(ctx context.Context, l access.ShareLink, at place.Place, rest string) (*shareReached, error) {
 	if l.Folder && rest != "" {
 		return pg.shareReachOne(ctx, l, at, l.Target+"/"+rest), nil
 	}
 	slugs := []string{l.Target}
 	if l.Folder {
-		var err error
+		err := pg.shareUnread(ctx, l)
+		if err != nil {
+			return nil, err
+		}
 		if slugs, err = pg.shareListed(ctx, l); err != nil {
 			return nil, err
 		}
@@ -262,26 +267,37 @@ func (pg *Pages) shareListed(ctx context.Context, l access.ShareLink) (slugs []s
 	return slugs, nil
 }
 
+// shareUnread: why the folder of the link l can't be read, nil where it can:
+// asked at its index, there or not, whichever page a stranger asks for, so
+// that no name is told from another by it. An index that is itself a link that
+// can't be followed (ELOOP) says nothing of the folder it is in.
+func (pg *Pages) shareUnread(ctx context.Context, l access.ShareLink) error {
+	_, err := storage.Exists(ctx, pg.PageStore(), l.Target+"/index")
+	if storage.NoPageFile(err) || errors.Is(err, syscall.ELOOP) {
+		return nil
+	}
+	return err
+}
+
 // shareReachOne: shareReach where one page of the folder is asked for, each
-// page looked at as it is asked of (shareHas). Where the first look that
-// fails is one at the folder too, none could be told (failed), as at the
-// link's start; else that page alone is out, which only the log says: another
-// answer for it would tell a stranger that something is there. asked out of
-// reach has the index looked at too, so that a name no page can have, which
-// is never looked at, fails with the folder as any other does.
+// page looked at as it is asked of (shareHas). With the first that is out of
+// reach, asked, or can't be looked at, the folder is asked whether it can be
+// read (shareUnread): where not, none could be told (failed), as at the link's
+// start; else that page alone is out, which only the log says: another answer
+// for it would tell a stranger that something is there.
 func (pg *Pages) shareReachOne(ctx context.Context, l access.ShareLink, at place.Place, asked string) *shareReached {
-	reached, looked := &shareReached{in: map[string]bool{}}, false
+	reached, folderAsked := &shareReached{in: map[string]bool{}}, false
+	askFolder := func() { folderAsked, reached.failed = true, pg.shareUnread(ctx, l) }
 	reached.look = func(slug string) bool {
 		has, err := pg.shareHas(ctx, l, at, slug)
-		if err != nil && ctx.Err() == nil && !looked {
-			looked = true
+		if err != nil && ctx.Err() == nil && !folderAsked {
 			oplog.Logf("the page %s of a shared folder can't be looked at: %v", slug, err)
-			_, reached.failed = pg.shareListed(ctx, l)
+			askFolder()
 		}
 		return has
 	}
-	if !reached.has(asked) {
-		reached.has(l.Target + "/index")
+	if !reached.has(asked) && !folderAsked {
+		askFolder()
 	}
 	return reached
 }

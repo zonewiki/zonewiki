@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -450,10 +451,55 @@ func TestAShareThatCannotBeToldIsNoMissingOne(t *testing.T) {
 			t.Errorf("%.20s: logged %q", rest, logged)
 		}
 	}
+	folder := filepath.Join(cn.Cfg.Data, "main/plans")
+	for _, name := range []string{"loop", "loop.md"} { // links to themselves
+		if err := os.Symlink(name, filepath.Join(folder, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := []string{"", "next", "index", "tagged", "never", "hidden/secret", "sub/deep", "sub/never", "loop", "loop/x", "agents", "Next", "next.md", "../plans-b/other", "/", strings.Repeat("a", 300), strings.Repeat("a/", 100_000) + "a"}
+	const missing, untold = "missing", "can't be told"
+	answers := func(state string, want func(rest string) string) {
+		t.Helper()
+		plaintest.StderrOf(t, func() {
+			for _, rest := range names {
+				o, err := cn.OpenShare(context.Background(), token, rest, "wiki")
+				got := untold
+				if errors.Is(err, access.ErrNoShare) {
+					got = missing
+				} else if err == nil {
+					got = o.Rel
+				}
+				if got != want(rest) {
+					t.Errorf("%s, %.20q: %q, want %q (%.200v)", state, rest, got, want(rest), err)
+				}
+			}
+		})
+	}
+	// but: what want says of all names other than the start and the two in reach.
+	but := func(start, index, next, others string) func(string) string {
+		return func(rest string) string {
+			if says, ok := map[string]string{"": start, "index": index, "next": next}[rest]; ok {
+				return says
+			}
+			return others
+		}
+	}
+	answers("a folder in it locked", but("main/plans/index", "main/plans/index", "main/plans/next", missing))
+	accesstest.LockFolder(t, cn.Access, "main/plans", 0o311)
+	answers("entered, not listed", but(untold, "main/plans/index", "main/plans/next", missing))
+	accesstest.LockFolder(t, cn.Access, "main/plans", 0o444)
+	answers("listed, not entered", but(untold, untold, untold, untold))
+	accesstest.LockFolder(t, cn.Access, "main/plans", 0o777)
+	index := filepath.Join(folder, "index.md")
+	if err := errors.Join(os.Remove(index), os.Symlink("index.md", index)); err != nil {
+		t.Fatal(err)
+	}
+	answers("its index a link to itself", but("", missing, "main/plans/next", missing))
 	accesstest.LockFolder(t, cn.Access, "main/plans", 0)
 	gone, leave := context.WithCancel(context.Background())
 	leave()
-	for _, rest := range []string{"", "next", "index", "tagged", "never", "hidden/secret", "sub/deep", "agents", "Next", "next.md", "../plans-b/other", "/", strings.Repeat("a", 300), strings.Repeat("a/", 100_000) + "a"} {
+	for _, rest := range names {
 		if o, err := cn.OpenShare(context.Background(), token, rest, "wiki"); o != nil || err == nil || errors.Is(err, access.ErrNoShare) {
 			t.Errorf("%.20s, the shared folder unreadable: %+v, %v", rest, o, err)
 		}
