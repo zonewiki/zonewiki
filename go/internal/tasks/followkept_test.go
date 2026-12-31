@@ -259,11 +259,15 @@ func TestALookNotWrittenDoesNotCount(t *testing.T) {
 			if _, err := tk.UpdateTask(alice, id, followKeptData(t, `{"seen": true}`), ""); err != nil {
 				t.Fatal(err)
 			}
-			if seen == "true" { // news again, to look at
+			news := func() { // again, to look at
+				if seen == "false" {
+					return
+				}
 				if _, err := tk.AddComment(access.AsUser("bob"), id, "And the peas?", "Comment"); err != nil {
 					t.Fatal(err)
 				}
 			}
+			news()
 			data := followKeptData(t, `{"seen": `+seen+`}`)
 			looks := func() string {
 				b, err := json.Marshal([]any{tk.seenStore.by["alice"], tk.seenStore.byTask[id], tk.seenVersion("alice")})
@@ -272,21 +276,26 @@ func TestALookNotWrittenDoesNotCount(t *testing.T) {
 				}
 				return string(b)
 			}
-			before, path := looks(), tk.SeenPath("alice")
+			path := tk.SeenPath("alice")
 			blocks := filepath.Join(path, "x") // a folder in the file's place
-			if err := errors.Join(os.Remove(path), os.MkdirAll(blocks, 0o755)); err != nil {
-				t.Fatal(err)
-			}
-			said := plaintest.StderrOf(t, func() {
-				for range 3 {
-					if _, err := tk.UpdateTask(alice, id, data, ""); (err != nil) != (seen == "false") {
-						t.Errorf("answered %v", err)
-					}
+			failsOnce := func(when string) {
+				t.Helper()
+				if err := errors.Join(os.Remove(path), os.MkdirAll(blocks, 0o755)); err != nil {
+					t.Fatal(err)
 				}
-			})
-			if n := strings.Count(said, "what alice has seen could not be written"); n != 1 {
-				t.Errorf("logged %d times, want once:\n%s", n, said)
+				said := plaintest.StderrOf(t, func() {
+					for range 3 {
+						if _, err := tk.UpdateTask(alice, id, data, ""); (err != nil) != (seen == "false") {
+							t.Errorf("%s: answered %v", when, err)
+						}
+					}
+				})
+				if n := strings.Count(said, "what alice has seen could not be written"); n != 1 {
+					t.Errorf("%s: logged %d times, want once:\n%s", when, n, said)
+				}
 			}
+			before := looks()
+			failsOnce("broken")
 			if got := looks(); got != before {
 				t.Errorf("it counts:\n%s, was\n%s", got, before)
 			}
@@ -296,6 +305,8 @@ func TestALookNotWrittenDoesNotCount(t *testing.T) {
 			if _, err := tk.UpdateTask(alice, id, data, ""); err != nil || looks() == before {
 				t.Errorf("tried again: %v, %s", err, looks())
 			}
+			news()
+			failsOnce("broken again once written") // the same fault, said again
 		})
 	}
 }
