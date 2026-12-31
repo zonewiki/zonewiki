@@ -402,7 +402,7 @@ Any machine with Docker and Compose (your own computer, a server, a NAS, a Raspb
 `run.sh` fills in the rest, as in a checkout (run.sh, above), and gives the same commands (`./run.sh user add alice`, `./run.sh config set hosts …`, `./run.sh update`).
 Without `run.sh`, `docker compose up -d` in that folder, with the `.env` below.
 The image is `ghcr.io/zonewiki/zonewiki`, for amd64 and arm64 (Docker picks the right one):
-`latest` follows `main`, a version tag (`1.2.0`, `1.2`) stays put, a short commit hash names one build.
+`latest` is the newest release, a version tag (`1.2.0`) stays put, `1.2` follows its patch releases, `main` follows the branch `main` between releases, a short commit hash names one build.
 To update: `./run.sh update` (without it, `docker compose pull`, then `up -d` again).
 The wiki is untouched by an update; it lives in the folder `ZONE_DATA` names.
 
@@ -609,9 +609,10 @@ each natively on its own runner (`ubuntu-26.04` for amd64, `ubuntu-26.04-arm` fo
 no emulation, so the arm64 build is as fast as the other),
 and pushes it to `ghcr.io/<owner>/zonewiki` by digest only (cached between runs in GitHub's cache, a scope per architecture).
 **manifest** joins the two digests under the tags:
-`latest` (main),
+`main` (a push to main),
 the short commit hash,
-and on a tag `v1.2.0` also `1.2.0` and `1.2`.
+and on a tag `v1.2.0` also `latest`, `1.2.0` and `1.2`.
+`latest` so moves with a release alone: what `compose.yaml` runs is what a release's notes describe.
 
 It logs in with the workflow's own `GITHUB_TOKEN` (`packages: write`), so the repo needs no secrets.
 The image carries `org.opencontainers.image.source`, which links the package to the repo.
