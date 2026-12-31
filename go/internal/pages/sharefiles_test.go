@@ -34,6 +34,9 @@ func shareFilesOpen(t *testing.T, cn *Pages, token, rest string) *OpenedShare {
 	return o
 }
 
+// shareFilesAll: the render's part here: a page shows all it links to.
+func shareFilesAll(string, []string, map[string]place.Place) bool { return true }
+
 // A shared page shows the files that its text and sources, as strangers read
 // them, link to in its own space's uploads, where they are there and for
 // sharing; OpenFile opens these and no other.
@@ -82,7 +85,7 @@ func TestASharedPageShowsItsOwnFilesAlone(t *testing.T) {
 				t.Errorf("%s shows %q, want %q", c.text, got, c.shows)
 			}
 			for _, name := range []string{"a.png", "two words.png", "plain.md", "unlinked.png", "tagged.md", "link.png", "dev.png", "mine.png", "../secret.txt", ""} {
-				f, err := o.OpenFile(name)
+				f, err := o.OpenFile(name, shareFilesAll)
 				if _, shown := o.Files[name]; !shown {
 					if !errors.Is(err, access.ErrNoShare) {
 						t.Errorf("%s: %q opens: %v", c.text, name, err)
@@ -129,6 +132,7 @@ func TestASharedFileHoldsNoLongerThanItsPageShowsIt(t *testing.T) {
 		"nothing":                       {func(*testing.T, *Pages) {}, true, true},
 		"the page edited around it":     {say("# New\n![x](/uploads/main/a.md)\n"), true, true},
 		"the page no longer shows it":   {say("# Next\n![x](/_assets/b.png)\n"), false, true},
+		"the page only names it":        {say("# Only named\n[x](/_assets/a.md)\n"), false, true}, // the render's word
 		"it is in a comment":            {say("# Next\n<!-- [x](/_assets/a.md) -->\n"), false, true},
 		"the page tagged":               {say(tagged + "[x](/_assets/a.md)\n"), false, false},
 		"the file tagged":               {hand("main/_assets/a.md", &tagged), false, false},
@@ -146,7 +150,15 @@ func TestASharedFileHoldsNoLongerThanItsPageShowsIt(t *testing.T) {
 			shareOpenSay(t, cn, "# Next\n[x](/_assets/a.md) ![x](/_assets/b.png)\n")
 			token := shareOpenLink(t, cn, "main/plans", true)
 			page, file := shareFilesOpen(t, cn, token, "next"), shareFilesOpen(t, cn, token, "next")
-			f, err := file.OpenFile("a.md")
+			asked := 0
+			shows := func(text string, _ []string, files map[string]place.Place) bool {
+				asked++
+				return files["a.md"] == place.Everyone() && !strings.Contains(text, "Only named")
+			}
+			if f, err := file.OpenFile("b.png", func(string, []string, map[string]place.Place) bool { return false }); !errors.Is(err, access.ErrNoShare) {
+				t.Fatalf("a file the page doesn't show opens: %v, %v", f, err)
+			}
+			f, err := file.OpenFile("a.md", shows)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -154,6 +166,9 @@ func TestASharedFileHoldsNoLongerThanItsPageShowsIt(t *testing.T) {
 			c.change(t, cn)
 			if file.Holds() != c.file || page.Holds() != c.page {
 				t.Errorf("the file holds: %v, the page: %v", !c.file, page.Holds())
+			}
+			if what == "nothing" && asked != 1 {
+				t.Errorf("a page unchanged is asked again: %d", asked)
 			}
 		})
 	}
@@ -173,7 +188,7 @@ func TestASharedFileThatCannotBeOpened(t *testing.T) {
 	}
 	for name, logs := range map[string]bool{"a.png": true, "b.png": false} {
 		logged := plaintest.StderrOf(t, func() {
-			if f, err := o.OpenFile(name); !errors.Is(err, access.ErrNoShare) {
+			if f, err := o.OpenFile(name, shareFilesAll); !errors.Is(err, access.ErrNoShare) {
 				t.Errorf("%s: %v, %v", name, f, err)
 			}
 		})

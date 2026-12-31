@@ -5,8 +5,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -98,6 +100,113 @@ func TestASharedPagesFilesAreServedAsUploads(t *testing.T) {
 		w := shareFileGet(t, sv, "GET", at+"page.html"+on, http.Header{"Sec-Fetch-Dest": {"iframe"}, "Referer": {"http://localhost:5080/view" + at + "page.html"}})
 		if policy := w.Header().Get("Content-Security-Policy"); !strings.HasPrefix(policy, "sandbox;") || strings.Contains(policy, "allow-scripts") {
 			t.Errorf("an HTML file runs its scripts: %s", policy)
+		}
+	}
+}
+
+// A file is served exactly where the page a stranger gets has its address: not
+// one that the text names and the page doesn't show, and each one it shows, by
+// that very address.
+func TestASharedFileIsServedWhereThePageShowsIt(t *testing.T) {
+	t.Parallel()
+	wk, sv := shareFilesWiki(t)
+	longer := "pic.png.png"
+	wikitest.ByHand(t, wk, "dev/_assets/"+longer, &longer)
+	token, _ := wikitest.ShareLink(t, wk, "dev/clients/plan", false)
+	at := "/share/" + token + "/file/"
+	given := regexp.MustCompile(regexp.QuoteMeta(at) + `[A-Za-z0-9_.~%-]+`)
+	const u = "/uploads/dev/pic.png"
+	for _, c := range []struct {
+		text  string
+		shown bool
+	}{
+		{"![x](U)", true},
+		{"[x](U)", true},
+		{"![x](<U> 'a title')", true},
+		{"![x](../_assets/pic.png)", true},
+		{"![x](http://localhost:5080U)", true},
+		{"![x](U?v=1#p)", true},
+		{"[![x](U)](https://e.example)", true},
+		{"# On ![x](U)", true},
+		{"- [ ] ![x](U)", true},
+		{"<img src='U'>", true},
+		{"<a href=U>k</a>", true},
+		{"<video poster='U' src='/uploads/dev/film.mp4'></video>", true},
+		{"<audio src='U'></audio>", true},
+		{"<pre><img src='U'></pre>", true},
+		{"<code>![x](U)</code>", true}, // drawn: a tag makes no code of Markdown
+		{"<img src='/uploads/dev/film.mp4' srcset='U 2x, /uploads/dev/film.mp4 3x'>", true},
+		{"<svg><image href='U'/></svg>", true},
+		{"![x](U) and `![x](U)`", true},
+		{"![x][r]\n\n[r]: U", true},
+		{"[^1]\n\n[^1]: ![x](U)", true},
+		{"| a |\n|---|\n| ![x](U) |", true},
+		{"![x](U) ![x](U.png)", true},
+
+		{"![x](U.png)", false}, // its name is the start of the one shown
+		{"T\n\n    ![x](U)", false},
+		{"[r]: U", false},
+		{"[^1]: ![x](U)", false},
+		{"| a |\n|---|\n| b | ![x](U) |", false},
+		{"<?php ![x](U) ?>", false},
+		{"<![CDATA[ ![x](U) ]]>", false},
+		{"<!X ![x](U)>", false},
+		{"<!DOCTYPE <img src='U'>>", false},
+		{`\[x](U)`, false},
+		{"<pre>\n![x](U)\n</pre>", false},
+		{"<div style='background:url(U)'>z</div>", false}, // a style's files are no links
+		{"<style>a{background:url(U)}</style>", false},
+		{"<img src='/x' src='U'>", false},
+		{"<img srcset='U 2x'>", false},
+		{"<img src='/uploads/dev/film.mp4' srcset='U 2x, https://e.example/x.png 3x'>", false},
+		{"<embed src='U'>", false},
+		{"<object data='U'></object>", false},
+		{"<svg><use xlink:href='U'/></svg>", false},
+		{"<svg><use href='U'/></svg>", false},
+		{"<math href='U'>1</math>", false},
+		{"<div title='U'>z</div>", false},
+		{"[x](https://e.example 'U')", false},
+	} {
+		named := strings.ReplaceAll(c.text, "U", u)
+		texts := map[string]string{"text": "# P\n\n" + named + "\n"}
+		if !strings.Contains(named, "\n") {
+			texts["sources"] = "---\nsources:\n  - '" + strings.ReplaceAll(named, "'", "''") + "'\n---\n# P\n"
+		}
+		for where, text := range texts {
+			wikitest.ByHand(t, wk, "dev/clients/plan.md", &text)
+			body, shown := shareWebGet(t, sv, token).Body.String(), false
+			for _, addr := range given.FindAllString(body, -1) {
+				name := strings.TrimPrefix(addr, at)
+				shown = shown || name == "pic.png"
+				if w := shareFileGet(t, sv, "GET", addr, nil); w.Code != http.StatusOK || w.Body.String() != name {
+					t.Errorf("%s in %s: the page shows %s: %d", named, where, name, w.Code)
+				}
+			}
+			if shown != c.shown {
+				t.Errorf("%s in %s: shown %v: %s", named, where, shown, body)
+			}
+			if w := shareFileGet(t, sv, "GET", at+"pic.png", nil); (w.Code == http.StatusOK) != c.shown {
+				t.Errorf("%s in %s: %d, shown %v", named, where, w.Code, c.shown)
+			}
+		}
+	}
+	// Shown when it was opened, and only named by the time it is sent.
+	for named, status := range map[string]int{"![x](U)\n\nMore.": http.StatusOK, "T\n\n    ![x](U)": http.StatusNotFound} {
+		before, after := "![x]("+u+")\n", strings.ReplaceAll(named, "U", u)+"\n"
+		wikitest.ByHand(t, wk, "dev/clients/plan.md", &before)
+		r, w := httptest.NewRequest("GET", at+"pic.png", nil), httptest.NewRecorder()
+		r.SetPathValue("token", token)
+		r.SetPathValue("name", "pic.png")
+		sv.byShare(func(o *pages.OpenedShare, asked shareAsked) (shareAnswer, error) {
+			answer, err := sv.shareFile(o, asked)
+			if err != nil {
+				t.Errorf("not opened: %v", err)
+			}
+			wikitest.ByHand(t, wk, "dev/clients/plan.md", &after)
+			return answer, err
+		})(w, r)
+		if w.Code != status {
+			t.Errorf("the page by then %q: %d, want %d", after, w.Code, status)
 		}
 	}
 }

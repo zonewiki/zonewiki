@@ -86,7 +86,7 @@ func TestSharedRenderPlantedNames(t *testing.T) {
 		if strings.Contains(src, "\n") { // a source is one line
 			sources = nil
 		}
-		html, toc := renderShared(src, sources, shareTestSite())
+		html, toc, _ := renderShared(src, sources, shareTestSite())
 		if strings.Contains(strings.ToLower(html), "acme") {
 			t.Errorf("%s\n%s", src, html)
 		}
@@ -97,7 +97,7 @@ func TestSharedRenderPlantedNames(t *testing.T) {
 		}
 		// Whatever it is called: a page hidden and one never written, a file
 		// kept back and one never uploaded.
-		if other, _ := renderShared(strings.ReplaceAll(strings.ReplaceAll(src, "acme", "nosuchthing"), "Acme", "Nosuchthing"), nil, shareTestSite()); other != firstRender(src) {
+		if other, _, _ := renderShared(strings.ReplaceAll(strings.ReplaceAll(src, "acme", "nosuchthing"), "Acme", "Nosuchthing"), nil, shareTestSite()); other != firstRender(src) {
 			t.Errorf("%s\nanother name reads otherwise:\n%s\n%s", src, other, firstRender(src))
 		}
 	}
@@ -105,7 +105,7 @@ func TestSharedRenderPlantedNames(t *testing.T) {
 
 // firstRender: src rendered for the test's site, without sources.
 func firstRender(src string) string {
-	html, _ := renderShared(src, nil, shareTestSite())
+	html, _, _ := renderShared(src, nil, shareTestSite())
 	return html
 }
 
@@ -148,10 +148,10 @@ func TestSharedRenderKeeps(t *testing.T) {
 
 // The contents have each heading as it is shown, and the sources theirs.
 func TestSharedRenderContents(t *testing.T) {
-	if html, _ := renderShared("## Costs", []string{"[[#Costs]] [[#acme]]"}, shareTestSite()); !strings.Contains(html, `<li><a href="#costs" class="wikilink">Costs</a> <span class="another-page">(another page)</span></li>`) {
+	if html, _, _ := renderShared("## Costs", []string{"[[#Costs]] [[#acme]]"}, shareTestSite()); !strings.Contains(html, `<li><a href="#costs" class="wikilink">Costs</a> <span class="another-page">(another page)</span></li>`) {
 		t.Errorf("a source's links to sections: %s", html)
 	}
-	html, toc := renderShared("# T\n\n## On [[acme]]\n\n### A `b` [w](/page/acme)\n\n## Sources\n", []string{"[w](/page/acme) [[plans/next]]"}, shareTestSite())
+	html, toc, _ := renderShared("# T\n\n## On [[acme]]\n\n### A `b` [w](/page/acme)\n\n## Sources\n", []string{"[w](/page/acme) [[plans/next]]"}, shareTestSite())
 	expectParts(t, html, `<h2>On <span class="another-page">(another page)</span></h2>`, `<h2 id="sources-1">Sources</h2><ul><li><a>w</a> <a href="/share/tok/page/next" class="wikilink">next</a></li></ul></section>`)
 	var got []string
 	for _, e := range toc {

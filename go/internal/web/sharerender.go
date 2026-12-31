@@ -13,9 +13,12 @@
 package web
 
 import (
+	"cmp"
 	"html"
+	"maps"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"zonewiki/internal/mdtext"
@@ -50,14 +53,15 @@ type shareRender struct {
 	from  place.From
 	paths map[string]string // a file's address in the wiki, decoded → its name
 	pages map[string]bool   // the addresses given to pages, as the render writes them
-	files map[string]bool   // … and to files
+	files map[string]string // … and to files → the file's name
 }
 
 // renderShared: text and sources (pages' sharedWords) as the HTML a
-// stranger gets, the sources under a heading of their own at its end, and
-// the ## and ### headings for its contents.
-func renderShared(text string, sources []string, site shareSite) (string, []render.TOCEntry) {
-	sr := &shareRender{shareSite: site, paths: map[string]string{}, pages: map[string]bool{}, files: map[string]bool{}}
+// stranger gets, the sources under a heading of their own at its end, the ##
+// and ### headings for its contents, and by name the files it shows: those
+// whose address is in that HTML.
+func renderShared(text string, sources []string, site shareSite) (page string, toc []render.TOCEntry, shown map[string]bool) {
+	sr := &shareRender{shareSite: site, paths: map[string]string{}, pages: map[string]bool{}, files: map[string]string{}}
 	sr.from, _ = place.FromPage(site.Rel) // the zero From resolves nothing
 	for name, p := range site.Files {
 		for _, addr := range []string{pagefiles.UploadURL(p, name), pagefiles.UploadAddressURL(p, name)} {
@@ -66,7 +70,7 @@ func renderShared(text string, sources []string, site shareSite) (string, []rend
 			}
 		}
 	}
-	page := sr.markdown(text, false)
+	page = sr.markdown(text, false)
 	if len(sources) > 0 {
 		taken := map[string]bool{}
 		for _, m := range sourcesIDRE.FindAllStringSubmatch(page, -1) {
@@ -83,7 +87,25 @@ func renderShared(text string, sources []string, site shareSite) (string, []rend
 		page += `<section class="page-sources"><h2 id="` + id + `">Sources</h2><ul>` + items.String() + `</ul></section>`
 	}
 	// In one: a source may link to a section of the text.
-	return render.Strangers{Link: sr.link, Load: sr.load, Words: sr.Own.Neutral, Drawn: sr.Own.Hide}.Clean(page)
+	page, toc = render.Strangers{Link: sr.link, Load: sr.load, Words: sr.Own.Neutral, Drawn: sr.Own.Hide}.Clean(page)
+	return page, toc, sr.shown(page)
+}
+
+// shown: the files whose address is in page, the finished HTML. Not all that
+// were given one are: the last gate leaves out some of what the render made
+// (an <embed>, a picture with a srcset alone). An address is of letters that
+// HTML and CSS write as they are (mdtext.PathURL); it may begin a longer one,
+// so the longest are looked for first and taken out.
+func (sr *shareRender) shown(page string) map[string]bool {
+	shown := map[string]bool{}
+	longest := func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) }
+	for _, addr := range slices.SortedFunc(maps.Keys(sr.files), longest) {
+		if strings.Contains(page, addr) {
+			shown[sr.files[addr]] = true
+			page = strings.ReplaceAll(page, addr, " ")
+		}
+	}
+	return shown
 }
 
 // sourcesIDRE: the id of a heading called Sources in a render.
@@ -100,7 +122,7 @@ func (sr *shareRender) markdown(src string, inline bool) string {
 	env := &render.Env{
 		Wikilink: sr.wikilink,
 		Uploads:  sr.target,
-		FileView: func(href string) (string, bool) { return "", sr.files[href] }, // its frame, without Open
+		FileView: func(href string) (string, bool) { return "", sr.files[href] != "" }, // its frame, without Open
 		NoDates:  true,
 		Logf:     oplog.Logf,
 	}
@@ -120,7 +142,7 @@ func (sr *shareRender) wikilink(inner string) (open, label, close string) {
 			return render.AnotherPage, "", ""
 		}
 		if rel != sr.Rel || !l.HasSection {
-			addr = sr.give(sr.pages, sr.PageAddr(rel))
+			addr = sr.givePage(rel)
 			l.Section, l.HasSection = "", false
 		}
 	}
@@ -129,9 +151,17 @@ func (sr *shareRender) wikilink(inner string) (open, label, close string) {
 	return `<a href="` + html.EscapeString(addr) + `" class="wikilink">`, label, `</a>`
 }
 
-// give: addr, noted in given as an address the render may hold.
-func (sr *shareRender) give(given map[string]bool, addr string) string {
-	given[addr] = true
+// givePage, giveFile: the address of a page, or of the file name, noted as one
+// the render may hold.
+func (sr *shareRender) givePage(rel string) string {
+	addr := sr.PageAddr(rel)
+	sr.pages[addr] = true
+	return addr
+}
+
+func (sr *shareRender) giveFile(name string) string {
+	addr := sr.FileAddr(name)
+	sr.files[addr] = name
 	return addr
 }
 
@@ -154,11 +184,11 @@ func (sr *shareRender) link(target string) (string, bool) {
 	if strings.HasPrefix(target, "#") {
 		return target, true // the page has that part, or it is dropped (render.Strangers)
 	}
-	if sr.pages[target] || sr.files[target] {
+	if sr.pages[target] || sr.files[target] != "" {
 		return target, true
 	}
 	if name, ok := sr.file(target); ok {
-		return sr.give(sr.files, sr.FileAddr(name)), true
+		return sr.giveFile(name), true
 	}
 	if addr, ok := sr.page(target); ok {
 		return addr, true
@@ -173,11 +203,11 @@ var shareImageRE = regexp.MustCompile(`^data:image/(?:gif|png|jpeg|webp);base64,
 // load: the address of target for what the page loads by itself: a file it
 // shows, or a picture in the text itself; ok false: none.
 func (sr *shareRender) load(target string) (string, bool) {
-	if sr.files[target] || shareImageRE.MatchString(target) {
+	if sr.files[target] != "" || shareImageRE.MatchString(target) {
 		return target, true
 	}
 	if name, ok := sr.file(target); ok {
-		return sr.give(sr.files, sr.FileAddr(name)), true
+		return sr.giveFile(name), true
 	}
 	return "", false
 }
@@ -226,7 +256,7 @@ func (sr *shareRender) page(target string) (string, bool) {
 	if rel == sr.Rel && fragment != "" {
 		return fragment, true
 	}
-	return sr.give(sr.pages, sr.PageAddr(rel)), true // without its section: see wikilink
+	return sr.givePage(rel), true // without its section: see wikilink
 }
 
 // shareOutsideRE: an address on another site, written so that every

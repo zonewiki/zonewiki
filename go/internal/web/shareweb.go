@@ -25,6 +25,8 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/place"
+	"zonewiki/internal/render"
 )
 
 const (
@@ -164,9 +166,13 @@ func (sv *Server) shareMade(r *http.Request, draw shareDraw) (shareAnswer, error
 	return answer, nil
 }
 
-// shareFile: a file the page shows, opened.
+// shareFile: a file the page shows, opened: one whose address the page's own
+// render has, now and once it is about to be sent.
 func (sv *Server) shareFile(o *pages.OpenedShare, asked shareAsked) (shareAnswer, error) {
-	f, err := o.OpenFile(asked.File)
+	f, err := o.OpenFile(asked.File, func(text string, sources []string, files map[string]place.Place) bool {
+		_, _, shown := shareRendered(o, asked.Base, text, sources, files)
+		return shown[asked.File]
+	})
 	return shareAnswer{file: f}, err
 }
 
@@ -213,16 +219,24 @@ func (sv *Server) sharePage(o *pages.OpenedShare, asked shareAsked) (shareAnswer
 		body, err := sv.shareDrawn(shareView{Title: "Shared folder", Said: "This folder has no page to start with."})
 		return shareAnswer{body: body}, err
 	}
-	rest, _ := o.RestOf(o.Rel)
-	article, contents := renderShared(mdtext.StripH1(o.Text), o.Sources, shareSite{
-		Rel: o.Rel, Place: o.Place, Files: o.Files,
-		Reaches:  func(rel string) bool { return rel == o.Rel },
-		PageAddr: func(string) string { return asked.Base },
-		FileAddr: func(name string) string { return shareFileAddr(asked.Base, rest, name) },
-		Own:      mdtext.AddressesOf(o.Hosts),
-	})
+	article, contents, _ := shareRendered(o, asked.Base, o.Text, o.Sources, o.Files)
 	body, err := sv.shareDrawn(shareView{Title: o.Title, Tldr: o.Tldr, Contents: railToc(contents), Article: htmlOf(article)})
 	return shareAnswer{body: body}, err
+}
+
+// shareRendered: renderShared of o's page as it is below base, text, sources
+// and files being o's own or what they have become since. The page's route and
+// its files' both ask here, so that no file is served that the page as it is
+// drawn doesn't show.
+func shareRendered(o *pages.OpenedShare, base, text string, sources []string, files map[string]place.Place) (string, []render.TOCEntry, map[string]bool) {
+	rest, _ := o.RestOf(o.Rel)
+	return renderShared(mdtext.StripH1(text), sources, shareSite{
+		Rel: o.Rel, Place: o.Place, Files: files,
+		Reaches:  func(rel string) bool { return rel == o.Rel },
+		PageAddr: func(string) string { return base },
+		FileAddr: func(name string) string { return shareFileAddr(base, rest, name) },
+		Own:      mdtext.AddressesOf(o.Hosts),
+	})
 }
 
 // shareSays: a page of a few words, for a link that shows nothing.

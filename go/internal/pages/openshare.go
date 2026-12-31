@@ -52,8 +52,9 @@ type OpenedShare struct {
 	// never in an answer as it is.
 	Text    string
 	Sources []string
-	// Files: the files Text and Sources show, each name with its place: what
-	// may be served beside the page, and nothing else (sharefiles.go).
+	// Files: the files Text and Sources link to and may show, each name with
+	// its place: what the render may give an address. One is served only where
+	// it did (OpenFile).
 	Files map[string]place.Place
 	// Entries: at a folder's start each page in reach, A–Z, its index too;
 	// else none.
@@ -65,6 +66,7 @@ type OpenedShare struct {
 	holds   func() bool
 	open    func(name string) (fs.File, error) // OpenFile's, for one of Files
 	opened  string                             // the file OpenFile opened, which Holds asks about
+	shows   ShareShows                         // whether the page shows it, as OpenFile was given it
 }
 
 // ShareEntry: a page of a shared folder in its list. Rest: its address
