@@ -91,11 +91,17 @@ func renderShared(text string, sources []string, site shareSite) (page string, t
 	return page, toc, sr.shown(page)
 }
 
-// shareLoadsRE: what of a cleaned render loads or links a file: the attributes
-// that hold an address. Its words, an alt or a title too, have every quote
-// escaped (render.Strangers), so none reads as one; a style keeps no file's
-// address (render.Markdown).
-var shareLoadsRE = regexp.MustCompile(` (?:href|src|srcset|poster)="[^"]*"`)
+// shareTagRE, shareAttrRE: a start tag of a cleaned render with its
+// attributes, and one of these, read from the first on, so that no value's
+// words pass for the next. render.Strangers writes every value in quotes and
+// every quote and "<" of the page's words escaped, and no "<" in a style.
+var (
+	shareTagRE  = regexp.MustCompile(`<[a-z][a-z0-9]*((?: [^\s=/>]+="[^"]*")+)`)
+	shareAttrRE = regexp.MustCompile(` ([^\s=/>]+)="([^"]*)"`)
+)
+
+// shareLoads: the attributes that load or link a file.
+var shareLoads = map[string]bool{"href": true, "src": true, "srcset": true, "poster": true}
 
 // shown: the files that page, the finished HTML, loads or links by their
 // address; one that stands in its words is none. Not all that were given one
@@ -105,7 +111,15 @@ var shareLoadsRE = regexp.MustCompile(` (?:href|src|srcset|poster)="[^"]*"`)
 // so the longest are looked for first and taken out.
 func (sr *shareRender) shown(page string) map[string]bool {
 	shown := map[string]bool{}
-	page = strings.Join(shareLoadsRE.FindAllString(page, -1), "")
+	var loads strings.Builder
+	for _, tag := range shareTagRE.FindAllStringSubmatch(page, -1) {
+		for _, attr := range shareAttrRE.FindAllStringSubmatch(tag[1], -1) {
+			if shareLoads[attr[1]] {
+				loads.WriteString(attr[2] + "\n")
+			}
+		}
+	}
+	page = loads.String()
 	longest := func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) }
 	for _, addr := range slices.SortedFunc(maps.Keys(sr.files), longest) {
 		if strings.Contains(page, addr) {

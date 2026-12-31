@@ -133,6 +133,7 @@ func TestASharedFileIsServedWhereThePageShowsIt(t *testing.T) {
 		{"<a href=U>k</a>", true},
 		{"<video poster='U' src='/uploads/dev/film.mp4'></video>", true},
 		{"<audio src='U'></audio>", true},
+		{`<img alt=" src=" src="U">`, true}, // a value that reads as the start of another attribute
 		{"<pre><img src='U'></pre>", true},
 		{"<code>![x](U)</code>", true}, // drawn: a tag makes no code of Markdown
 		{"<img src='/uploads/dev/film.mp4' srcset='U 2x, /uploads/dev/film.mp4 3x'>", true},
@@ -195,7 +196,7 @@ func TestASharedFileIsServedWhereThePageShowsIt(t *testing.T) {
 	}
 	// Given an address that the last gate drops, and that address as words: who
 	// wrote the page knows it.
-	for _, words := range []string{"A", "`A`", "## A", "![A](/uploads/dev/film.mp4)", "<b title='A'>b</b>", "```\n<img src=\"A\">\n```", " src=\"A\""} {
+	for _, words := range []string{"A", "`A`", "## A", "![A](/uploads/dev/film.mp4)", "<b title='A'>b</b>", "```\n<img src=\"A\">\n```", " src=\"A\"", `<b title=" src=">A</b> <b title="z">q</b>`} {
 		text := "# P\n\n<embed src='" + u + "'>\n\n" + strings.ReplaceAll(words, "A", at+"pic.png") + "\n"
 		wikitest.ByHand(t, wk, "dev/clients/plan.md", &text)
 		if body := shareWebGet(t, sv, token).Body.String(); !strings.Contains(body, at+"pic.png") && words == "A" {
