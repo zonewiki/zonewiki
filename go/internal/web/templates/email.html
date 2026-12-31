@@ -7,8 +7,8 @@
     link doesn't work. js/notifications.js saves a box as it is ticked
     and fills the form's last line; without a script the form has its Save,
     whose name says that it sends all the boxes. */ -}}
-{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
-{{define "body"}}
+{{define "email.html/crumbs"}}{{.BreadcrumbHTML}}{{end}}
+{{define "email.html/body"}}
 <div class="sheet settings email-page">
 {{- if or .Confirm .Dead}}
 <h1>Confirm your mail address</h1>

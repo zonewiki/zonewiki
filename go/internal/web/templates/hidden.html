@@ -1,7 +1,7 @@
 {{- /* A page or an uploaded file (.What) not for sharing, in sharing mode:
     neither its title or name nor what is in it, and no stop in the navigation trail. */ -}}
-{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
-{{define "body"}}
+{{define "hidden.html/crumbs"}}{{.BreadcrumbHTML}}{{end}}
+{{define "hidden.html/body"}}
 <header class="page-header"><h1>Hidden {{.What}}</h1></header>
 <article class="page-content"><p class="hidden-page-note">This {{.What}} is not shown in sharing mode. Turn sharing mode off (the eye at the top, or <kbd>S</kbd>) to see it.</p></article>
 {{end}}

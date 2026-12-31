@@ -259,7 +259,7 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, shown appView, data string) st
 	}
 	v.ListPlaces, v.ListFor = sv.embedListPlaces(user, shown)
 	var b bytes.Buffer
-	if err := partials.ExecuteTemplate(&b, "tasks_embed", v); err != nil {
+	if err := templates.ExecuteTemplate(&b, "tasks_embed", v); err != nil {
 		oplog.Logf("task list embed: %v", err)
 	}
 	return b.String()
@@ -471,7 +471,7 @@ func (sv *Server) noListHTML(rq *shared.Req, ref, page string, instance int) str
 		}
 	}
 	var b bytes.Buffer
-	if err := partials.ExecuteTemplate(&b, "tasks_no_list", data); err != nil {
+	if err := templates.ExecuteTemplate(&b, "tasks_no_list", data); err != nil {
 		oplog.Logf("task list embed: %v", err)
 	}
 	return b.String()

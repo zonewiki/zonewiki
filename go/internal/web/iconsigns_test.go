@@ -13,7 +13,7 @@ import (
 func signsDrawn(t *testing.T, name string, data any) string {
 	t.Helper()
 	var b bytes.Buffer
-	if err := partials.ExecuteTemplate(&b, name, data); err != nil {
+	if err := templates.ExecuteTemplate(&b, name, data); err != nil {
 		t.Fatal(err)
 	}
 	return b.String()

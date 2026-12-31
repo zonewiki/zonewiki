@@ -1,7 +1,7 @@
 {{- /* Every view's page: head, the dialogs the client code opens (search, new
     note, shortcuts, paste link, upload conflict), the status
     badges, the sidebar (desktop), the top actions and the action bar (phones). Views
-    define the body block (views.go, page); what every page shows is
+    define its parts body and crumbs (views.go, Part); what every page shows is
     .Shell (pageShell). */ -}}
 {{define "layout" -}}
 <!DOCTYPE html>
@@ -149,7 +149,7 @@
   {{- end}}
   <main{{if .Shell.Wide}} class="wide"{{end}}>
   {{- /* The site's top bar, one row (style.css, Top bar): the view's
-      breadcrumb (the block crumbs, which a view defines), the badges and
+      breadcrumb (the part crumbs, which a view defines), the badges and
       the top actions. The breadcrumb comes last, so Tab reaches the badge
       and the Sharing chip first; the row shows it first. While the editor is
       open the row sticks to the window's top. "Skip to the page" leads to
@@ -178,9 +178,9 @@
     {{- end}}
   </div>
   {{- if .Shell.ShowActions}}{{template "top_actions" .Shell}}{{end}}
-  {{- block "crumbs" .}}{{end}}
+  {{- .Shell.Part "crumbs" .}}
   </div>
-  {{- block "body" .}}{{end}}
+  {{- .Shell.Part "body" .}}
   </main>
   {{- /* The imprint and privacy settings (docs/spec/users.md): who runs this
       wiki, for whoever isn't signed in. */}}

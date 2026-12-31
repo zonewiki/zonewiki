@@ -165,7 +165,7 @@ func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 	v.Unread = len(v.Mentions)+len(v.Asks)+len(v.Watched) > 0
 	if r.URL.Query().Get("rows") != "" {
 		var b bytes.Buffer
-		if err := views["updates.html"].ExecuteTemplate(&b, "updates_rows", v); err != nil {
+		if err := templates.ExecuteTemplate(&b, "updates_rows", v); err != nil {
 			oplog.Logf("rendering the rows of Updates: %v", err)
 			http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 			return

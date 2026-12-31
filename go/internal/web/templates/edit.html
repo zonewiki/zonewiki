@@ -6,8 +6,8 @@
     Done, and the page's ⋯ with the switch, Rename… and Delete…); the live
     preview after the card; the task list dialog and a hidden task app for
     Make task after the frame. */ -}}
-{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
-{{define "body"}}
+{{define "edit.html/crumbs"}}{{.BreadcrumbHTML}}{{end}}
+{{define "edit.html/body"}}
 {{template "page_frame" .}}
 {{- /* The formatting bar's Task list: the list settings dialog, as a list's
     ⋯ menu shows it, with the fields that make a list. It writes the
@@ -22,13 +22,13 @@
 {{- /* The frame's h1, but where the title is the text's first line
     (TitleInText): then the visual editor's first H1 is set as the view's,
     in its place, and markdown's is the textarea's first line. */}}
-{{define "frame_title"}}{{if not .TitleInText}}{{template "page_h1" .}}{{end}}{{end}}
+{{define "edit.html/frame_title"}}{{if not .TitleInText}}{{template "page_h1" .}}{{end}}{{end}}
 
 {{- /* The view's Edit and ⋯ at their size, in the editor's bar: Done with
     the dot of unsaved text, and ⋯. Done is disabled until the editor's
     script has set it up (js/editor.js), as only that saves. On a phone they are placed in the top
     bar's row, Done a check mark and Preview an eye (style.css Editor layout). */}}
-{{define "frame_actions"}}
+{{define "edit.html/frame_actions"}}
   <span id="save-dot" class="save-dot">●</span>
   <span id="merge-note" class="merge-note" role="status" hidden></span>
   <button type="button" class="btn mobile-only" id="mobile-preview-btn" aria-label="Preview">{{template "icon_eye"}}</button>
@@ -44,7 +44,7 @@
     page's banners (whose it will be: one from a link on a private page, or a
     group's, that names a shared page says so, and which to link to instead;
     js/editor.js dismisses the note), the hints, and the text. */}}
-{{define "frame_main"}}
+{{define "edit.html/frame_main"}}
   {{- /* A new page from a link, with pages of its name elsewhere: one click
       points the link at one of them (POST /relink) and opens it. */}}
   {{- if .SameName}}
@@ -108,7 +108,7 @@
 
 {{- /* The live preview (js/editor.js): beside the card from 1000px wide,
     in the right column's place; below it on a narrower screen. */}}
-{{define "frame_after"}}
+{{define "edit.html/frame_after"}}
 <div class="preview-pane">
   <p class="pane-label">Preview</p>
   <div id="editor-preview" class="page-content" data-rendered></div>

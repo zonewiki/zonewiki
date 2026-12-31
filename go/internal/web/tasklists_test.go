@@ -329,7 +329,7 @@ func TestANewListsForNamesAPrivateSpace(t *testing.T) {
 	}
 	var b strings.Builder
 	data := map[string]any{"Create": true, "Ref": "private/journal/todo", "Name": "todo", "Private": true, "Group": "journal"}
-	if err := partials.ExecuteTemplate(&b, "tasks_no_list", data); err != nil {
+	if err := templates.ExecuteTemplate(&b, "tasks_no_list", data); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(b.String(), `<input type="hidden" name="for" value="private:journal">`) || strings.Contains(b.String(), `name="private"`) {

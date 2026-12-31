@@ -489,7 +489,7 @@ var processOwn = map[string]string{
 	"internal/web/tasksembed.go updatesParams":           "a fixed value",
 	"internal/people/users.go keySlots":                  "how many password hashes the machine works out at once, whoever asks",
 	"internal/people/users.go KeysDerived":               "a count for the tests (a login checks one password)",
-	"internal/web/views.go partials":                     "the parsed templates, fixed from the start",
+	"internal/web/views.go templates":                    "the parsed templates, fixed from the start",
 }
 
 // processState: what the process still keeps that is one listener's, not

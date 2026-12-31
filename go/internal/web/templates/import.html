@@ -4,8 +4,8 @@
     be imported (/import?id=), and Import and Cancel; until it is there, that address
     shows how far the work on the zip is. js/importform.js sends
     the upload with its progress, and shows Import and Cancel busy. */ -}}
-{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
-{{define "body"}}
+{{define "import.html/crumbs"}}{{.BreadcrumbHTML}}{{end}}
+{{define "import.html/body"}}
 <div class="sheet settings import-page">
 {{- with .Report}}
 <h1>Import “{{.Name}}”</h1>

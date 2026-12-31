@@ -397,8 +397,7 @@ var storageReadsIn = map[string]string{
 	"internal/web/signout.go":                          zoneOwnFile,
 	"internal/web/static.go":                           builtIntoZonewiki,
 	"internal/web/usageweb.go":                         usageCounted,
-	"internal/web/views.go partials":                   builtIntoZonewiki,
-	"internal/web/views.go views":                      builtIntoZonewiki,
+	"internal/web/views.go parseTemplates":             builtIntoZonewiki,
 
 	"internal/wiki/gettingstarted.go examplePages": builtIntoZonewiki,
 	"internal/wiki/importjobs.go workImport":       importWaiting,

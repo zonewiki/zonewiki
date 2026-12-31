@@ -1,7 +1,7 @@
 {{- /* The notes, newest first. The filter runs the search over them
     (js/search.js initNotesFilter, /api/search?notes=1); ?q= keeps it. */ -}}
-{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
-{{define "body"}}
+{{define "notes.html/crumbs"}}{{.BreadcrumbHTML}}{{end}}
+{{define "notes.html/body"}}
 <div class="sheet">
 <header class="page-header"><h1>Notes{{if .Private}} <span class="lock" title="Private: only you see your notes">{{template "sign_private" "Private"}}</span>{{end}}</h1>
 {{- /* New note, as the tasks' New task (js/actions.js openNewNote; not for a viewer, style.css). */}}

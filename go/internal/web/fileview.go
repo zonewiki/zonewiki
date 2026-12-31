@@ -71,7 +71,7 @@ func (sv *Server) viewFile(w http.ResponseWriter, r *http.Request) {
 	v := fileView{Name: file, Src: (&url.URL{Path: at}).EscapedPath(), AppName: store.AppName, Theme: chosenTheme(sv.newReq(r))}
 	v.LightMedia, v.DarkMedia = themeMedia(v.Theme)
 	var out bytes.Buffer
-	if err := partials.ExecuteTemplate(&out, "file_view", v); err != nil {
+	if err := templates.ExecuteTemplate(&out, "file_view", v); err != nil {
 		oplog.Logf("the view of %s: %v", file, err)
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 		return

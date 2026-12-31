@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"html"
 	"html/template"
+	"io"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -96,29 +97,37 @@ var funcs = template.FuncMap{
 	},
 }
 
-// partials: the layout and partials, whose named templates Go code renders
-// too (the breadcrumb, the task list embed, macros); views: each view's
-// template with them.
-var partials = template.Must(template.New("").Funcs(funcs).ParseFS(templateFS,
-	"templates/layout.html", "templates/partials/*.html"))
+// templates: the layout, the partials and every view's parts in one set, so
+// each partial is in memory once, not once per view. A view's own parts are
+// named after its file ("view.html/body"), which Shell.Part finds. Go code
+// renders partials too (macro).
+var templates = parseTemplates(templateFS)
 
-var views = func() map[string]*template.Template {
-	views := map[string]*template.Template{}
-	for _, name := range []string{"login.html", "view.html", "edit.html", "new.html", "folder.html", "notes.html",
-		"hidden.html", "nosuchpage.html", "deleted_page.html", "tasks_page.html", "updates.html", "search.html", "history/changes.html", "history/deleted.html",
-		"history/diff.html", "history/diff_uncommitted.html", "history/history.html",
-		"history/revision.html", "history/uncommitted.html", "users.html", "admin_wiki.html", "groups.html", "spaces.html", "welcome.html", "signup.html", "forgot.html", "assistant.html",
-		"password.html", "appearance.html", "email.html", "usage.html", "oauth.html", "help.html",
-		"setup.html", "import.html"} {
-		views[name] = template.Must(template.Must(partials.Clone()).ParseFS(templateFS, "templates/"+name))
+// parseTemplates parses files and escapes every template in one go, so an
+// error in any stops the start. One go is needed for the escaping too:
+// html/template makes the copy of a template called in another context (an
+// attribute, a script) from its tree as it is then, which after an earlier
+// go already holds the text's escapers.
+func parseTemplates(files fs.FS) *template.Template {
+	set := template.Must(template.New("").Funcs(funcs).ParseFS(files,
+		"templates/*.html", "templates/*/*.html"))
+	var calls strings.Builder
+	for _, t := range set.Templates() {
+		if t.Tree != nil {
+			fmt.Fprintf(&calls, "{{template %q}}", t.Name())
+		}
 	}
-	return views
-}()
+	template.Must(set.New("every template").Parse("{{if false}}" + calls.String() + "{{end}}"))
+	if err := set.ExecuteTemplate(io.Discard, "every template", nil); err != nil {
+		panic(err)
+	}
+	return set
+}
 
-// macro renders a named template of the partials to HTML.
+// macro renders a partial to HTML.
 func macro(name string, data any) template.HTML {
 	var b bytes.Buffer
-	if err := partials.ExecuteTemplate(&b, name, data); err != nil {
+	if err := templates.ExecuteTemplate(&b, name, data); err != nil {
 		oplog.Logf("rendering %s: %v", name, err)
 	}
 	return template.HTML(b.String())
@@ -256,6 +265,7 @@ func (sv *Server) builtInBreadcrumb(rq *shared.Req, key, title, href string, rig
 // partials it calls with it: shortcuts, top_actions, action_bar), the same
 // for every view. Templates reach it as .Shell.
 type pageShell struct {
+	view               string   // the view's file in templates/, whose parts Part renders
 	Title              string   // the window's title, and a view's heading
 	Editing, Wide      bool     // the editor's page (body.editing), in its page's frame; a page view's side columns
 	ShowActions        bool     // new note, new task, search (not on the login page)
@@ -333,6 +343,15 @@ type pageShell struct {
 // sets its Shell (.Shell in the templates).
 type view struct{ Shell *pageShell }
 
+// Part: the part name of the view shown ("body", "crumbs", "frame_main" …)
+// drawn with data, for the layout and the page's frame: a template can't
+// call another by a name worked out.
+func (sh *pageShell) Part(name string, data any) (template.HTML, error) {
+	var b strings.Builder
+	err := templates.ExecuteTemplate(&b, sh.view+"/"+name, data)
+	return template.HTML(b.String()), err
+}
+
 func (v *view) setShell(s *pageShell) { v.Shell = s }
 
 // viewData: a view's data, a struct embedding view (nil: a view that
@@ -362,7 +381,7 @@ func (sv *Server) shellSpaces(rq *shared.Req, sh *pageShell, spaces []string) {
 func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, title string, o shell, data viewData) {
 	s := sv.wk.Store.Settings()
 	sh := &pageShell{
-		Title: title, Editing: o.editing, Wide: o.wide, ShowActions: !o.noActions,
+		view: name, Title: title, Editing: o.editing, Wide: o.wide, ShowActions: !o.noActions,
 		BadgeInForm: o.badgeInForm, Sharing: rq.Sharing, Semantic: sv.wk.Search.SemanticStatus(),
 		AppName: store.AppName, Version: store.Version, Build: sv.wk.Store.Cfg.Build, SourceURL: store.SourceURL, AllowRemote: sv.wk.Store.Cfg.AllowRemote,
 		Locale: s.Locale, DateFormat: s.DateFormat,
@@ -417,7 +436,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 // Where the template fails undrawn answers, a 500 where it is nil.
 func drawView(w http.ResponseWriter, status int, name string, data viewData, undrawn func()) {
 	var buf bytes.Buffer
-	if err := views[name].ExecuteTemplate(&buf, "layout", data); err != nil {
+	if err := templates.ExecuteTemplate(&buf, "layout", data); err != nil {
 		oplog.Logf("rendering %s: %v", name, err)
 		if undrawn != nil {
 			undrawn()

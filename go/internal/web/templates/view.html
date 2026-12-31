@@ -2,14 +2,14 @@
     editor (page_frame in partials/page.html): its title, its actions
     (Edit and ⋯, or Commit from the uncommitted list) and the page; nothing
     after the page's column. */ -}}
-{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
-{{define "body"}}
+{{define "view.html/crumbs"}}{{.BreadcrumbHTML}}{{end}}
+{{define "view.html/body"}}
 {{template "page_frame" .}}
 {{end}}
 
-{{define "frame_title"}}{{template "page_h1" .}}{{end}}
+{{define "view.html/frame_title"}}{{template "page_h1" .}}{{end}}
 
-{{define "frame_actions"}}
+{{define "view.html/frame_actions"}}
   {{- if .FromUncommitted}}
     {{- if .Commits}}{{template "commit_form" (dict "filepath" (print .Slug ".md") "title" .Title "then" "/uncommitted")}}{{end}}
     <a href="/uncommitted" class="btn">← Uncommitted</a>
@@ -22,7 +22,7 @@
 {{- end}}
 
 {{- /* Why they only read it, the meta row (tags, tldr), the page, its end. */}}
-{{define "frame_main"}}
+{{define "view.html/frame_main"}}
 {{- if not (or .Shell.Viewer .Shell.Visitor)}}{{with .ReadsAlone}}<p class="page-reads">{{.}}</p>{{end}}{{end}}
 {{.MetaRowHTML}}
 {{- /* A key per checkbox line: a tick from this view finds its item even
@@ -40,7 +40,7 @@
 <div class="page-foot">{{if .LinksUnread}}{{template "links_unread"}}{{end}}{{template "link_sections" (dict "sections" .LinkSections)}}{{template "files_section" (dict "files" .Files)}}</div>
 {{- end}}
 
-{{define "frame_after"}}{{end}}
+{{define "view.html/frame_after"}}{{end}}
 
 {{- /* Getting started: an empty home page's ways in (gettingstarted.go),
     shown, never written into the page; gone once the page says anything. */ -}}

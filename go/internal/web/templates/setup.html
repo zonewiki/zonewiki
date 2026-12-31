@@ -1,7 +1,8 @@
 {{- /* /setup (setup.go): the first-run page, where a wiki without users
     asks for its first, the admin, before it shows anything. Refused: why it
     can't be named here, in place of the form. */ -}}
-{{define "body"}}
+{{define "setup.html/crumbs"}}{{end}}
+{{define "setup.html/body"}}
 <div class="login-wrap">
   <form class="login-form" method="post" action="/setup">
     <h2>Set a login for {{.Shell.AppName}}</h2>

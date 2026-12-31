@@ -40,7 +40,7 @@ func TestTemplateFolderHintsNameTheFolders(t *testing.T) {
 	} {
 		c.data.setShell(sh)
 		var b bytes.Buffer
-		if err := views[c.name].ExecuteTemplate(&b, "body", c.data); err != nil {
+		if err := templates.ExecuteTemplate(&b, c.name+"/body", c.data); err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
 		for _, want := range c.want {

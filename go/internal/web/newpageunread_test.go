@@ -247,7 +247,7 @@ func TestMoveFolderWithItsSpaceNotOfferedChoosesNone(t *testing.T) {
 		var b strings.Builder
 		v := &folderView{Folder: "dev/f", Move: sv.folderMoveAsk(access.AsUser(user), "dev/f", nil, "")}
 		v.setShell(&pageShell{User: user})
-		if err := views["folder.html"].ExecuteTemplate(&b, "body", v); err != nil {
+		if err := templates.ExecuteTemplate(&b, "folder.html/body", v); err != nil {
 			t.Fatal(err)
 		}
 		if chosen := newPageUnreadChosen(`class="new-page-form` + b.String()); chosen != want {

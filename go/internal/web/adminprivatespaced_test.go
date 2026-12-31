@@ -39,7 +39,7 @@ func TestAdminPrivateSpacedMarksUsersByTheirStores(t *testing.T) {
 	v.Stray = []string{"~/gone"}
 	v.setShell(&pageShell{User: "dana"})
 	var page strings.Builder
-	if err := views["users.html"].ExecuteTemplate(&page, "body", v); err != nil {
+	if err := templates.ExecuteTemplate(&page, "users.html/body", v); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"in <code>~/alice/</code>, seen by no one", "in <code>~/bob/</code>, seen by no one", "Add the user of that name, or delete the folder under <strong>Closed</strong>"} {

@@ -210,7 +210,7 @@ func TestAMoveCutOffIsCutShortWithItsCount(t *testing.T) {
 	}
 	untold := wiki.HalfMoveSeen{ID: "bb", At: "odd", Untold: 2, In: "both dev and ops"}
 	var b strings.Builder
-	if err := views["users.html"].ExecuteTemplate(&b, "admin_sequences", sequenceNotice{Moves: []halfMoveRow{halfMoveRowOf(m, time.UTC), halfMoveRowOf(untold, time.UTC)}}); err != nil {
+	if err := templates.ExecuteTemplate(&b, "admin_sequences", sequenceNotice{Moves: []halfMoveRow{halfMoveRowOf(m, time.UTC), halfMoveRowOf(untold, time.UTC)}}); err != nil {
 		t.Fatal(err)
 	}
 	const told = " in both dev and ops Zonewiki can't tell, as something there can't be read."
@@ -297,7 +297,7 @@ func TestTheMoversRowOfWhatCantBeNamedOrTold(t *testing.T) {
 		">p</a>; 2 more not listed here. Compare the two copies and save the one you keep again (a task: change something in it). Only then delete the other, or ask an owner of its space to.</div>": {Pages: halfMoveListed + 2, Copies: slices.Repeat([][]wiki.HalfCopy{{{Name: "p"}}}, halfMoveListed+2)},
 	} {
 		var b strings.Builder
-		if err := views["tasks_page.html"].ExecuteTemplate(&b, "own_half_moves", []halfMoveRow{halfMoveRowOf(m, time.UTC)}); err != nil || !strings.HasSuffix(strings.TrimSpace(b.String()), want) {
+		if err := templates.ExecuteTemplate(&b, "own_half_moves", []halfMoveRow{halfMoveRowOf(m, time.UTC)}); err != nil || !strings.HasSuffix(strings.TrimSpace(b.String()), want) {
 			t.Errorf("%v: %s, want %q", err, b.String(), want)
 		}
 	}

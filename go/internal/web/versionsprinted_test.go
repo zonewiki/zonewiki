@@ -71,7 +71,7 @@ func TestVersionsPrintedChangesUndoFieldsCarryTheStore(t *testing.T) {
 		view := changesPageView{Back: "/changes", Days: []changeDay{{Label: "Today", Rows: []changeRow{
 			{Time: "10:00", What: "Edit b", UndoOffer: wiki.UndoOffer{Undo: v, Session: []wiki.VersionAt{v, v}, SessionSays: "two"}}}}}}
 		var b strings.Builder
-		if err := views["history/changes.html"].ExecuteTemplate(&b, "body", view); err != nil {
+		if err := templates.ExecuteTemplate(&b, "history/changes.html/body", view); err != nil {
 			t.Fatal(err)
 		}
 		field := `<input type="hidden" name="sha" value="` + c.want + `">`

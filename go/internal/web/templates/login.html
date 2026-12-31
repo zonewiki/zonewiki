@@ -1,5 +1,6 @@
 {{- /* The login gate (a user name or confirmed mail address, and its password). */ -}}
-{{define "body"}}
+{{define "login.html/crumbs"}}{{end}}
+{{define "login.html/body"}}
 <div class="login-wrap">
   <form class="login-form" method="post" action="/login{{with .NextURL}}?next={{.}}{{end}}">
     <h2>Sign in to {{.Shell.AppName}}{{if .Shell.AllowRemote}}<span class="remote-badge" title="Remote access enabled">{{template "sign_everyone" "Remote access enabled"}}</span>{{end}}</h2>

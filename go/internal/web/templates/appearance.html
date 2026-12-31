@@ -1,8 +1,8 @@
 {{- /* /appearance: Settings, Appearance (appearance.go; Light and dark in
     docs/spec/rendering.md): three buttons of one form, each a choice that
     applies at once, without a script. */ -}}
-{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
-{{define "body"}}
+{{define "appearance.html/crumbs"}}{{.BreadcrumbHTML}}{{end}}
+{{define "appearance.html/body"}}
 <div class="sheet settings">
 {{- template "settings_tabs" .Shell}}
 <h1>Appearance</h1>

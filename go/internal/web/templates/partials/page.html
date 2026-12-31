@@ -7,7 +7,7 @@
     Side columns), whose links copy the sections smaller screens show at the
     page's end. Above the title the file row
     (file_row), at the sheet's top edge, in the editor under its bar. Go's templates have no slots:
-    each file that calls it defines what goes in, frame_title (the h1),
+    each file that calls it defines what goes in (Shell.Part), frame_title (the h1),
     frame_actions (the page's buttons: first in .page-top, before the file
     row, so Tab goes from the breadcrumb to them; from 641px they lie in
     the top row, on a phone at the title's end: style.css, Page header; the
@@ -23,21 +23,21 @@
 {{- /* The editor's bar: its buttons and the formatting bar; the visual
     editor's toolbar joins it (js/editor.js, style.css Editor layout). */}}
 <div class="edit-bar">
-  <div class="page-header-actions">{{template "toc_button"}}{{template "frame_actions" .}}
+  <div class="page-header-actions">{{template "toc_button"}}{{.Shell.Part "frame_actions" .}}
   </div>
 {{template "format_bar" (dict)}}
 </div>
 {{- end}}
 {{- if and .Menu (not .Editing)}}
 <div class="page-top">
-  <div class="page-header-actions">{{if .RailTocHTML}}{{template "toc_button"}}{{end}}{{template "frame_actions" .}}
+  <div class="page-header-actions">{{if .RailTocHTML}}{{template "toc_button"}}{{end}}{{.Shell.Part "frame_actions" .}}
   </div>
 {{template "frame_head" .}}
 </div>
 {{- else}}
 {{template "frame_head" .}}
-{{- end}}{{template "frame_main" .}}
-</div>{{template "frame_after" .}}
+{{- end}}{{.Shell.Part "frame_main" .}}
+</div>{{.Shell.Part "frame_after" .}}
 <aside class="rail" id="page-rail" aria-label="About this page">
 {{- template "rail_toc" (dict "toc" .RailTocHTML "live" .Editing)}}
 <div class="rail-links">
@@ -56,9 +56,9 @@
 {{define "frame_head" -}}
 {{.FileRowHTML}}
 <header class="page-header frame-header">
-  {{template "frame_title" .}}
+  {{.Shell.Part "frame_title" .}}
   {{- if not (or .Editing .Menu)}}
-  <div class="page-header-actions">{{if .RailTocHTML}}{{template "toc_button"}}{{end}}{{template "frame_actions" .}}
+  <div class="page-header-actions">{{if .RailTocHTML}}{{template "toc_button"}}{{end}}{{.Shell.Part "frame_actions" .}}
   </div>
   {{- end}}
 </header>
