@@ -335,7 +335,7 @@ Its guide is `~/<you>/<name>/AGENTS.md`, yours, for your assistant. Its pages ar
 A guide belongs to its space as a made space's does (Guides in a space).
 Its title is changed under **Manage…** on **Spaces**, beside **Close…**, which the personal space hasn't; there is no member list to manage, no Archive and no Listed.
 **It is private for good, as a made space has a member list for good: neither turns into the other.**
-What is in it is shared by moving it: Manage… says so and leads to its folder, where **Move folder…** takes its pages into a space with others (Moving all of a private space's pages, above), and a task list goes with **Make shared…** in its ⋯ menu.
+What is in it is shared by moving it: Manage… says so and leads to its folder, where **Move folder…** takes its pages into a space with others (Moving all of a private space's pages, above), and a task list goes with **Make shared…** in its **List settings…**.
 Its history is your personal space's: Changes and a page's history show it to you as they show the rest of your folder.
 
 ### A private space closed

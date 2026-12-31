@@ -2259,7 +2259,7 @@ Without its yes such a move is a 409 with the question; a shared task into a pri
 **A task you share is yours to do, unless the write says otherwise** (`sharedBy` in `go/internal/tasks/taskfields.go`): shared without a word of who has it, it is assigned to who shares it, so it stays in their My tasks; a write that names someone, or no one (`assignee: null`), decides for itself.
 One rule for every door: the dialog (which shows your name, to be taken off), a move, a drop, a private list made shared or deleted into a shared one, an assistant's `update_task`.
 
-Making a private list shared (**Make shared…** in its ⋯ menu) shares its tasks with it, and deleting it into a shared list does when the dialog's box says so (into your Inbox its tasks stay private).
+Making a private list shared (**Make shared…** in its **List settings…**) shares its tasks with it, and deleting it into a shared list does when the dialog's box says so (into your Inbox its tasks stay private).
 The tasks' undo of an edit doesn't put a task that was private back in its list, so it never tries to take a shared task back.
 
 ### Another user's private tasks and lists
