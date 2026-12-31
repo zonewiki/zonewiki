@@ -1,0 +1,158 @@
+package pages
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+	"zonewiki/internal/embeds"
+	"zonewiki/internal/mdtext"
+	"zonewiki/internal/place"
+	"zonewiki/internal/tasksyntax"
+)
+
+// shareKind: a kind of embed a later version might add.
+type shareKind struct{ re *regexp.Regexp }
+
+func (k shareKind) Name() string                         { return k.re.String() }
+func (k shareKind) Pattern() *regexp.Regexp              { return k.re }
+func (shareKind) Refs(string) []embeds.Ref               { return nil }
+func (shareKind) Rewrite(t string, _ embeds.Move) string { return t }
+func (shareKind) Words(_ embeds.Site, t string) string   { return t }
+func (shareKind) ForReaders() bool                       { return true }
+func (shareKind) Inline() bool                           { return true }
+
+// shareTestView: a link to the folder dev/plans, read by two hosts of the
+// wiki's.
+func shareTestView(t *testing.T) shareView {
+	t.Helper()
+	from, ok := place.FromPage("dev/plans/roadmap")
+	if !ok {
+		t.Fatal("no From")
+	}
+	reached := map[string]bool{"dev/plans/roadmap": true, "dev/plans/next": true, "dev/plans/Big Plan": true}
+	return shareView{
+		from:    from,
+		reaches: func(rel string) bool { return reached[rel] },
+		kinds:   embeds.Of(shareKind{tasksyntax.TasksRE}, shareKind{tasksyntax.TaskRefRE}, shareKind{regexp.MustCompile(`\[\[chat:([^\]]*)\]\]`)}),
+		own:     mdtext.AddressesOf([]string{"wiki.example:5080", "notes.example"}),
+	}
+}
+
+// A page's text says nothing of what its link doesn't reach, and keeps its
+// own words, its code among them.
+func TestShareTextNeutral(t *testing.T) {
+	v := shareTestView(t)
+	const x = "(another page)"
+	for _, c := range []struct{ name, text, want string }{
+		{"wikilink", "a [[secret]] b", "a " + x + " b"},
+		{"with a label", "[[secret|Acme is sold]]", x},
+		{"with a section", "[[secret#Prices]] [[secret#Prices|p]]", x + " " + x},
+		{"from the top", "[[/~/anna/home/diary]] [[/ops/x|y]] [[/nospace]]", x + " " + x + " " + x},
+		{"of no page's name", "[[..]] [[|x]]", x + " [[|x]]"},
+		{"holding code", "[[the `secret` one]]", x},
+		{"over two lines", "[[secret\nplan]]", x},
+		{"in a link's text", "[a [[secret]] b](https://o.example/)", "[a " + x + " b](https://o.example/)"},
+		{"in brackets", "[[a [[secret]] b]]", x},
+		{"embedded", "![[secret]]", "!" + x},
+		{"in a heading", "## On [[secret]]", "## On " + x},
+		{"in a table", "| a | b |\n|---|---|\n| [[secret|l]] | c |", "| a | b |\n|---|---|\n| " + x + " | c |"},
+		{"in raw HTML", `<p title="[[secret]]">[[secret]]</p>`, `<p title="` + x + `">` + x + `</p>`},
+		{"its own section", "[[#Costs]] [[#Costs|c]]", "[[#Costs]] [[#Costs|c]]"},
+		{"reached", "[[plans/next|the next]]", "[[plans/next|the next]]"},
+		{"reached, its folders not said", "[[plans/next]] [[/dev/plans/next#A]] [[plans/Big Plan]]",
+			"[[plans/next|next]] [[/dev/plans/next#A|next › A]] [[plans/Big Plan|Big Plan]]"},
+		{"every kind of embed", "[[tasks: list=acme]] [[chat:acme]] [[task:3f2a9c1b]] [[task:nonsense|Acme]]", aTask + " " + aTask + " " + aTask + " " + x},
+
+		{"bare address", "see https://wiki.example:5080/page/secret, and", "see " + x + ", and"},
+		{"of another host of it", "http://NOTES.example/page/secret", x},
+		{"without a host", "see /page/secret and /uploads/ops/acme.pdf", "see " + x + " and " + x},
+		{"in angle brackets", "<https://wiki.example/page/secret>.", x + "."},
+		{"as a link's words", "[https://wiki.example/page/secret](https://wiki.example/page/secret)", "[" + x + "](https://wiki.example/page/secret)"},
+		{"behind words", "[words](https://wiki.example/page/secret) [w](/page/secret \"t\")", "[words](https://wiki.example/page/secret) [w](/page/secret \"t\")"},
+		{"a reference's", "[w][r]\n\n[r]: https://wiki.example/page/secret", "[w][r]\n\n[r]: https://wiki.example/page/secret"},
+		{"raw HTML's", `<a href="/page/secret" title="/page/secret">/page/secret</a>`, `<a href="/page/secret" title="` + x + `">` + x + `</a>`},
+		{"another site's", "https://o.example/page/x", "https://o.example/page/x"},
+
+		{"comments", "a <!-- secret --> b<!--t:2026-01-02T03:04:05 d:2026-01-02T03:04:05 by:anna-->", "a  b"},
+		{"over lines", "a\n<!--\n[[secret]]\n-->\nb", "a\n\nb"},
+		{"without its end", "a <!-- secret\n\nmore", "a "},
+		{"one made by taking one out", "a <!<!-- x -->-- secret --> b", "a  b"},
+		{"holding a fence", "<!--\n```\n-->\n[[secret]]\n```\n[[code]]\n```", "\n" + x + "\n```\n[[code]]\n```"},
+		{"holding code", "a <!-- `x` secret --> [[secret]]", "a  " + x},
+		{"ended in code, before another end", "a <!-- `-->` b --> c", "a ` b --> c"},
+		{"ended in code", "a <!-- `-->` [[secret]]", "a ` " + x},
+
+		{"code", "`[[secret]] <!-- c -->` and\n```\nhttps://wiki.example/page/x [[y]]\n<!-- c -->\n```", "`[[secret]] <!-- c -->` and\n```\nhttps://wiki.example/page/x [[y]]\n<!-- c -->\n```"},
+		{"no more than it was", "@anna, 3 < 4 -- a_b [x] (y)", "@anna, 3 < 4 -- a_b [x] (y)"},
+	} {
+		if got := v.shareText(c.text, "dev/plans/roadmap").Text; got != c.want {
+			t.Errorf("%s: %q\n got %q\nwant %q", c.name, c.text, got, c.want)
+		}
+	}
+}
+
+// The title, the tldr and the sources are read as the text is, and the
+// first two hold no target, as they are shown as they are.
+func TestShareTextTitleTldrSources(t *testing.T) {
+	v := shareTestView(t)
+	for form, want := range map[string]string{
+		"[[secret|Acme]]":                                  "(another page)",
+		"[[plans/next]]":                                   "next",
+		"[[tasks: list=acme]]":                             "(a task)",
+		"https://wiki.example/page/acme":                   "(another page)",
+		"[w](https://wiki.example/page/acme)":              "w",
+		"[w](../acme.md)":                                  "w",
+		"[w [1]](../acme.md)":                              "[w [1]]",
+		"![w](/_assets/acme.png)":                          "w",
+		`<a href="../acme.md">w</a>`:                       "w",
+		`<img src="/_assets/acme.png">w`:                   "w",
+		"w<!-- acme -->":                                   "w",
+		"w <!-- acme":                                      "w",
+		"w /page/acme":                                     "w (another page)",
+		"w `/page/x`":                                      "w `/page/x`",
+		"[https://wiki.example/page/acme](/page/acme) end": "(another page) end",
+	} {
+		got := v.shareText("---\ntags: [acme]\ntldr: "+form+"\nsources:\n  - "+form+"\n---\n# "+form+"\n\ntext\n", "dev/plans/acme")
+		if got.Tldr != want {
+			t.Errorf("tldr %q: %q, want %q", form, got.Tldr, want)
+		}
+		if got.Title != want {
+			t.Errorf("title %q: %q, want %q", form, got.Title, want)
+		}
+		if strings.Contains(got.Text, "tags") {
+			t.Errorf("%q: the frontmatter is in the text: %q", form, got.Text)
+		}
+		if len(got.Sources) != 1 || got.Sources[0] != v.markdown(form) {
+			t.Errorf("sources %q: %q", form, got.Sources)
+		}
+	}
+	// A comment's heading is no title; a page without one has its own name.
+	if got := v.shareText("<!--\n# Acme\n-->\ntext", "dev/plans/road-map").Title; got != "Road Map" {
+		t.Errorf("title of a page without a heading: %q", got)
+	}
+}
+
+// A page that is hidden and one that was never written leave the same
+// bytes, and only their names are asked for.
+func TestShareTextTellsNothingOfWhatIsThere(t *testing.T) {
+	v := shareTestView(t)
+	text := func(name string) string {
+		return strings.ReplaceAll("# [[NAME]]\n[[NAME|a]] https://wiki.example/page/dev/NAME /page/dev/NAME [[/dev/NAME#s]]\n", "NAME", name)
+	}
+	if a, b := v.shareText(text("secret"), "dev/plans/x"), v.shareText(text("never-written-at-all"), "dev/plans/x"); a.Text != b.Text || a.Title != b.Title {
+		t.Errorf("they differ:\n%q\n%q", a, b)
+	}
+}
+
+// Text made to be read again and again is cut, not read forever, and
+// shows no comment and no link.
+func TestShareTextRounds(t *testing.T) {
+	v := shareTestView(t)
+	if got := v.markdown(strings.Repeat("<!--\n```\n-->\n", 200)); strings.Contains(got, "<!--") {
+		t.Errorf("comments left: %.80q", got)
+	}
+	deep := strings.Repeat("[[a ", 200) + "secret" + strings.Repeat(" b]]", 200)
+	if got := v.markdown(deep); strings.Contains(got, "[[") || strings.Contains(got, "secret") {
+		t.Errorf("links left: %.80q", got)
+	}
+}
