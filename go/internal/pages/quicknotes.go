@@ -99,11 +99,15 @@ func (pg *Pages) CreateQuicknote(ph shared.PagesHeld, user access.Asker, title s
 // answered (err): a note made at its name meanwhile (storage.ErrChanged)
 // is tried again on the first, at the next free second's name (retry),
 // and refused as the name taken on the second (MsgPageExists), nothing
-// written: not the store's error.
+// written: not the store's error. One placed and then changed or taken away
+// by hand before its commit is never tried again: said to be checked
+// (heldByHand).
 func noteLanded(slug string, err error, tries int) (retry bool, _ error) {
 	switch {
 	case pagefiles.WrittenAnyway(err) || !errors.Is(err, storage.ErrChanged): // written all the same: never tried again
 		return false, err
+	case heldByHand(err) != nil:
+		return false, heldByHand(err)
 	case tries == 1:
 		return true, nil
 	}

@@ -187,6 +187,37 @@ func TestAChangeEditedBeforeItsCommitIsNotMadeTwice(t *testing.T) {
 	}
 }
 
+// A note edited by hand once it was placed, before its commit, or taken away
+// then (an editor may be making it anew), isn't made a second time under
+// another name: the answer says to check it.
+func TestANoteEditedBeforeItsCommitIsNotMadeTwice(t *testing.T) {
+	storeOnDiskOnly(t, "a note's file placed before its commit")
+	t.Parallel()
+	for name, hand := range map[string]string{"edited": "Buy milk\nBy hand.\n", "gone": ""} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cn, _ := meanwhileContent(t)
+			ph, text, made := sharedtest.HoldPages(t, cn), "Buy milk", []string(nil)
+			cn.Steps = func(step store.Step, l store.Landing) error {
+				if step != store.StepCommit || len(l.Writes) != 1 {
+					return nil
+				}
+				if made = append(made, l.Writes[0].Rel); len(made) == 1 {
+					file := filepath.Join(cn.Cfg.Data, filepath.FromSlash(made[0]))
+					if landFilesWrite(t, cn, made[0], hand); hand == "" {
+						return os.Remove(file)
+					}
+				}
+				return nil
+			}
+			slug, err := cn.CreateQuicknote(ph, access.AsUser("alice"), "milk", &text, "")
+			if left := pagefiles.LandingLeftBy(err); len(made) != 1 || !left.PutBack || !left.InPart {
+				t.Errorf("made %q, last %q, %v; want one note, said to be checked", made, slug, err)
+			}
+		})
+	}
+}
+
 // Setting an edit aside writes twice: the second (theirs put back) rests
 // on the page as the first left it, so a hand edit between the two (made
 // once the first is committed) is not overwritten, and the refusal says the
