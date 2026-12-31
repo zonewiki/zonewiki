@@ -815,7 +815,9 @@ func (pg *Pages) doneAuthor(ph shared.PagesHeld, path, user string) (string, err
 // refusal from change leaves everything as it was. The write rests on the
 // read: a page changed by hand between the two is read again and change
 // made once more of what it holds (so change may run twice); changed
-// again, it is refused (landPage), nothing written. What change makes
+// again, it is refused (landPage), nothing written. One changed by hand once
+// the change was placed, before its commit, may hold it, so it is never made
+// a second time there (heldByHand). What change makes
 // is written as it is, so an editor open on the page meets no change it
 // didn't make. Returns the text before and after.
 func (pg *Pages) ChangePageOp(ph shared.PagesHeld, user access.Asker, slug, action string, suffix commitwords.Subject, change func(old string) (string, error)) (old, text string, kept bool, err error) {
@@ -841,11 +843,27 @@ func (pg *Pages) ChangePageOp(ph shared.PagesHeld, user access.Asker, slug, acti
 		}
 		page := shared.FileLand{Path: file, Text: &text, At: at}
 		_, _, err = pg.LandFiles(ph, []shared.FileLand{page}, shared.FileWrites{First: keep}, store.Landing{User: user.Name, Message: commitwords.Subject(action+" "+slug) + suffix})
-		switch {
-		case !pg.ChangedMeanwhile(err):
+		if err = pg.heldByHand(slug, old, err); !pg.ChangedMeanwhile(err) {
 			return old, text, kept, err
-		case try == 2:
+		}
+		if try == 2 {
 			return old, text, kept, pg.changedRefusal([]PageWrite{{Slug: slug}}, []shared.FileLand{page}, doorOf(suffix))
 		}
 	}
+}
+
+// heldByHand: err, of a change of the page slug that held old, as one made
+// in part (pagefiles.MadeInPart: its user is told to check the page) where
+// the change was placed and then edited by hand before its commit
+// (storage.ErrPutBack): the hand's text, or one that can't be read, may hold
+// the change. As it is where the page holds old again or is gone, and any
+// other err.
+func (pg *Pages) heldByHand(slug, old string, err error) error {
+	if !pg.ChangedMeanwhile(err) || !pagefiles.LandingLeftBy(err).PutBack { // not by the text kept first, whose failure places no change
+		return err
+	}
+	if now, _, unread := pg.PageStore().Read(context.Background(), path.Clean(slug)); unread == nil && now == old || errors.Is(unread, storage.ErrNotExist) {
+		return err
+	}
+	return pagefiles.MadeInPart("the page was changed by hand as it was saved, and may hold the change: check it before making it again", err)
 }

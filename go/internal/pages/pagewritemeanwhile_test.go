@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -110,6 +111,59 @@ func TestAChangeIsMadeAgainOfAPageChangedMeanwhile(t *testing.T) {
 			}
 			if got, _ := accesstest.DataFile(t, cn.Access, "main/notes.md"); got != meanwhileHand+"Added.\n" {
 				t.Errorf("notes.md holds %q", got)
+			}
+		})
+	}
+}
+
+// A page changed by hand once a change of it was placed, before its commit:
+// put back as it was, the change is made again; edited, the hand's text may
+// hold the change, so it isn't made a second time, and the answer says to
+// check the page, never that nothing was written.
+func TestAChangeEditedBeforeItsCommitIsNotMadeTwice(t *testing.T) {
+	storeOnDiskOnly(t, "a page's file placed before its commit")
+	t.Parallel()
+	const three = "# Notes\n\nThree.\n"
+	for name, c := range map[string]struct {
+		hands []string // what the page is changed to, at each landing of the change
+		want  string   // what it holds then
+		calls int
+		check bool // said to be checked
+		first bool // changed at the commit of what the page held uncommitted, the change not placed yet
+	}{
+		"edited":                  {[]string{three + "Added.\nBy hand.\n"}, three + "Added.\nBy hand.\n", 1, true, false},
+		"put back":                {[]string{three}, three + "Added.\n", 2, false, false},
+		"put back, then edited":   {[]string{three, three + "Added.\nBy hand.\n"}, three + "Added.\nBy hand.\n", 2, true, false},
+		"put back, and once more": {[]string{three, three}, three, 2, false, false},
+		"edited before it":        {[]string{meanwhileHand}, meanwhileHand + "Added.\n", 2, false, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cn, _ := meanwhileContent(t)
+			ph := sharedtest.HoldPages(t, cn)
+			hands := c.hands
+			cn.Steps = func(step store.Step, l store.Landing) error {
+				if step == store.StepCommit && (len(l.Writes) == 0) == c.first && len(hands) > 0 {
+					landFilesWrite(t, cn, "main/notes.md", hands[0])
+					hands = hands[1:]
+				}
+				return nil
+			}
+			calls := 0
+			_, _, _, err := cn.ChangePageOp(ph, access.AsUser("alice"), "main/notes", "Append to", commitwords.Subject(meanwhileByAssistant), func(old string) (string, error) {
+				calls++
+				return old + "Added.\n", nil
+			})
+			if got, _ := accesstest.DataFile(t, cn.Access, "main/notes.md"); got != c.want || calls != c.calls {
+				t.Errorf("notes.md holds %q after %d calls, want %q after %d", got, calls, c.want, c.calls)
+			}
+			if left := pagefiles.LandingLeftBy(err); (left.PutBack && left.InPart) != c.check || pagefiles.WrittenAnyway(err) != c.check {
+				t.Errorf("%v: left %+v; said to be checked: want %v", err, left, c.check)
+			}
+			if name == "put back, and once more" {
+				meanwhileRefused(t, cn, err, c.want, msgPageChangedCallAgain)
+			} else if (err != nil) != c.check {
+				t.Errorf("%v; want an error: %v", err, c.check)
 			}
 		})
 	}
