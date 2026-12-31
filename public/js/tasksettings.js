@@ -528,14 +528,14 @@ export function initTaskSettings(app) {
         const out = await res.json();
         if (picked === asked) importDialog.close();   // else it asks for another file by now
         // Private tasks are left out for one with no private folder to keep them in.
-        const kept = out.private
+        const notPrivate = out.private
           ? `${out.private === 1 ? '1 private task was' : `${out.private} private tasks were`} left out: sign in to keep private tasks` : '';
         // Files under a task's id are in another space's folder, or that can't be told: never which space.
         const elsewhere = out.elsewhere
           ? `${out.elsewhere === 1 ? '1 was left out: files under its id' : `${out.elsewhere} were left out: files under their ids`} may be elsewhere in the wiki` : '';
-        const left = [out.skipped ? `${out.skipped} already here` : '', elsewhere, kept].filter(Boolean).join('; ');
+        const left = [out.skipped ? `${out.skipped} already here` : '', elsewhere, notPrivate].filter(Boolean).join('; ');
         if (!out.added) {
-          showNotice(elsewhere || kept ? `Nothing imported: ${left}.`
+          showNotice(elsewhere || notPrivate ? `Nothing imported: ${left}.`
             : out.skipped ? 'Nothing imported: the tasks are already here.' : 'Nothing imported: the file has no tasks.');
           return;
         }

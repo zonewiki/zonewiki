@@ -2513,7 +2513,7 @@ def test_a_copy_follows_the_text_retried_offline():
     while the answer, merged with another's change, waits for a box typed
     in or a composition: the notice says so, once, not that the server
     couldn't be reached; Done pressed meanwhile says the same, and the
-    editor stays."""
+    editor stays. Done whose question gets no answer says that."""
     got = editsync_run("""
       const e = copyEditor();
       e.surf.type('# A\\n\\nalice\\nbob\\n');
@@ -2545,8 +2545,17 @@ def test_a_copy_follows_the_text_retried_offline():
       await d.s.finish();
       out.done = { told: d.ui.failed, went: d.ui.went, ro: d.surf.ro, leaving: d.s.isLeaving(),
                    copies: d.copies().map(c => c.text), timers: d.clock.pending() };
+      const u = copyEditor();
+      u.surf.type('# A\\n\\nalice\\nbob\\n');
+      u.s.cancelTimer();
+      u.answers.push('throw');
+      await u.s.autoSave();
+      u.answers.push('throw');
+      await u.s.finish();
+      out.unasked = { told: u.ui.failed, went: u.ui.went, ro: u.surf.ro };
       return out;
     """)
+    assert got.pop("unasked") == {"told": [[None, "unreachable"]], "went": [], "ro": False}
     assert got.pop("done") == {"told": [[None, "unreachable"], [None, "waiting"]], "went": [], "ro": False,
                                "leaving": False, "copies": ["# A\n\nalice\nbob\ndave\n"], "timers": [2000]}
     assert got.pop("waits") == ["# A\n\nalice\nbob\ndave\n"]
