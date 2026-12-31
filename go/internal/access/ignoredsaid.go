@@ -1,6 +1,6 @@
 // What a user is told of a file git takes nothing of: one it ignores that a
 // change across spaces would put, one it was told not to look at that a change
-// would take away or restore over.
+// would take away or restore over, or one across spaces write.
 
 package access
 
@@ -28,8 +28,8 @@ func (ignoredSaid) Is(target error) bool { return target == ErrIgnored }
 
 // IgnoredSaid: err as user is told it where it is a change across spaces
 // refused as git ignores files it would put (store.IgnoredError), or one
-// refused as git was told not to look at a file it would take away or restore
-// over (store.MarkedError): one of them named, of a place user sees or a moved task's upload of theirs
+// refused as git was told not to look at a file it would take away, write
+// across spaces or restore over (store.MarkedError): one of them named, of a place user sees or a moved task's upload of theirs
 // (seesUploadMoved), else that there is one they can't see; any other err as
 // it is (each refusal ErrIgnored). The task store answers its own landings so
 // (taskfiles.Store's Refused), content, pages and tasks theirs.

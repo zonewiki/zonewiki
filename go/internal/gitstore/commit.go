@@ -614,31 +614,13 @@ func lies(git Git, message, rel, id string) (bool, error) {
 	return strings.TrimSpace(r.Stdout) == id, nil
 }
 
-// MarkedAway: those of writes, by their index, that take away (remove or
-// move) a marked file (listed): no version would say that it is gone, and what
-// was saved there since the mark is in none. One git ls-files for them all; an
-// error where git can't say, never read as "none". what: whose question it is,
-// for that error.
-func MarkedAway(git Git, what string, writes []storage.Write) ([]int, error) {
-	gone := map[string]int{} // each write by the file it takes away
-	for i, w := range writes {
-		if w.From != "" {
-			gone[w.From] = i
-		} else if w.Removes() {
-			gone[w.Rel] = i
-		}
-	}
-	_, marked, err := listed(git, what, slices.Sorted(maps.Keys(gone)))
-	if err != nil {
-		return nil, err
-	}
-	var at []int
-	for _, rel := range marked {
-		if i, is := gone[rel]; is {
-			at = append(at, i)
-		}
-	}
-	return at, nil
+// Marked: those of rels (files of git's repository, there or not) that are
+// marked (listed): their commit fails, and no version would say that one is
+// gone. One git ls-files for them all; an error where git can't say, never
+// read as "none". what: whose question it is, for that error.
+func Marked(git Git, what string, rels []string) ([]string, error) {
+	_, marked, err := listed(git, what, rels)
+	return slices.DeleteFunc(marked, func(rel string) bool { return !slices.Contains(rels, rel) }), err // not those in a folder of a rel's name
 }
 
 // listed: the files of rels in git's index, each with its blob's id, and those

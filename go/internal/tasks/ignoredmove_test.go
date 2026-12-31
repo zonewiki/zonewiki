@@ -85,6 +85,32 @@ func TestAMoveOfTasksNamesTheIgnoredFile(t *testing.T) {
 	}
 }
 
+// A task bound for a list of garden's whose task file git was told not to look
+// at is refused, the file named, and stays where it was.
+func TestAMoveOfATaskNamesTheMarkedFile(t *testing.T) {
+	storetest.OnDiskOnly(t, "a mark in git's index")
+	const rel = "_tasks/lists/beds/tasks.json"
+	alice, cn, id := access.AsUser("alice"), taskMoveWiki(t), ""
+	storetest.GitOn(t, cn.Store)
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		newTestTask(t, ph, cn, "alice", "Dig", false, "list", "garden/beds")
+		id = newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board").ID
+	})
+	if r := storetest.GitIn(t, cn.Store, "garden", "update-index", "--assume-unchanged", rel); r.Code != 0 {
+		t.Fatal(r.Stderr)
+	}
+	_, err := cn.UpdateTask(alice, id, changeTaskData(`{"list": "garden/beds"}`), "")
+	if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
+		_, err = cn.UpdateTask(alice, id, changeTaskData(`{"list": "garden/beds", "confirm": "`+ask.Yes()+`"}`), "")
+	}
+	if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "git was told not to look at “garden/"+rel+"”") {
+		t.Errorf("answers %v, want a refusal that names garden's file", err)
+	}
+	if x := openByID(cn, "alice")[id]; x == nil || x.Owner != taskmodel.SharedOwner() || x.List != "board" {
+		t.Errorf("it is no longer on board: %+v", x)
+	}
+}
+
 // A list's rename takes its task file to the folder of its new name, so one
 // git was told not to look at refuses it, named, nothing written.
 func TestAListsRenameNamesTheMarkedFile(t *testing.T) {

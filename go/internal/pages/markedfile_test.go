@@ -91,3 +91,24 @@ func TestAMarkedPageStaysInItsSpace(t *testing.T) {
 		})
 	}
 }
+
+// So is one that would write a page of the other space git was told not to look
+// at, whose links to what moves it re-points or that a note is appended to:
+// what moves stays, and that page is as it was.
+func TestAMarkedPageRefusesAMoveThatWritesIt(t *testing.T) {
+	storeOnDiskOnly(t, "a mark in git's index")
+	for name, c := range movedAcrossDoors() {
+		t.Run(name, func(t *testing.T) {
+			const links = "# X\n[n](/page/~/alice/home/notes/n) [idea](/page/" + noteAcrossNote + ")\n"
+			pg := movedAcrossWiki(t, map[string]string{movedAcrossOld: "# N\n", noteAcrossNote: "# Idea\n", "dev/x": links})
+			markedFile(t, pg, "dev", "dev/x.md")
+			markedFileRefused(t, c.move(pg), "dev/x.md")
+			if there, err := filepath.Glob(filepath.Join(pg.Cfg.Data, "dev", "[^.]*")); err != nil || len(there) != 1 || accesstest.Text(pg.Access, "dev/x.md") != links {
+				t.Errorf("dev holds %q %v, want its page x alone, as it was", there, err)
+			}
+			if accesstest.Text(pg.Access, movedAcrossOld+".md") == "" || accesstest.Text(pg.Access, noteAcrossNote+".md") == "" {
+				t.Error("what was to move is gone")
+			}
+		})
+	}
+}

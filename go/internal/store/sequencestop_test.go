@@ -268,27 +268,33 @@ func TestSequenceIgnoredFileRefused(t *testing.T) {
 	}
 }
 
-// A file git was told not to look at that the move takes away, or a git that
-// can't say, refuses the move before its first part lands: the new space gets
+// A file git was told not to look at that the move takes away or writes over,
+// or a git that can't say, refuses the move before its first part lands: the new space gets
 // no copy. One of a file the old space only keeps doesn't.
 func TestSequenceMarkedFileRefused(t *testing.T) {
 	for name, c := range map[string]struct {
 		marks   [2]string // the mark, and main's file
+		in      string    // set: the mark is on dev's file, which holds this before the move
 		fails   bool
 		refused bool
 	}{
 		"assume-unchanged": {marks: [2]string{"--assume-unchanged", "two.md"}, refused: true},
 		"skip-worktree":    {marks: [2]string{"--skip-worktree", "two.md"}, refused: true},
+		"written over":     {marks: [2]string{"--assume-unchanged", "two.md"}, in: "dev's own\n", refused: true},
 		"git can't say":    {fails: true, refused: true},
 		"another file":     {marks: [2]string{"--assume-unchanged", "kept.md"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			st, main, dev, l := takenBackMove(t, "", false)
+			st, main, dev, l := takenBackMove(t, c.in, false)
+			at, rel := main, "main/two.md"
+			if c.in != "" {
+				at, rel = dev, "dev/two.md"
+			}
 			if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Add", Writes: []storage.Write{routedText("main/kept.md", "kept\n")}}); err != nil {
 				t.Fatal(err)
 			}
 			if c.marks[0] != "" {
-				if r := main.RunGit("update-index", c.marks[0], c.marks[1]); r.Code != 0 {
+				if r := at.RunGit("update-index", c.marks[0], c.marks[1]); r.Code != 0 {
 					t.Fatal(r.Stderr)
 				}
 			}
@@ -309,8 +315,8 @@ func TestSequenceMarkedFileRefused(t *testing.T) {
 			if got := sequenceStopFiles(t, main) + sequenceStopFiles(t, dev); got != before {
 				t.Errorf("the files changed:\n%s\nwere\n%s", got, before)
 			}
-			if marked := (*MarkedError)(nil); errors.As(err, &marked) == c.fails || marked != nil && marked.Rel != "main/two.md" {
-				t.Errorf("%v; want the wiki's refusal, main/two.md in it", err)
+			if marked := (*MarkedError)(nil); errors.As(err, &marked) == c.fails || marked != nil && marked.Rel != rel {
+				t.Errorf("%v; want the wiki's refusal, %s in it", err, rel)
 			}
 		})
 	}

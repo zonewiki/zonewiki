@@ -1,12 +1,11 @@
 // What a change across stores (LandSequence) is asked before its first part
 // lands: that each file is as it was read, each store keeps a history, git
-// ignores none of the files put and looks at each one taken away, and each of
-// their folders can be written in.
+// ignores none of the files put and looks at each one put or taken away, and
+// each of their folders can be written in.
 
 package store
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -103,36 +102,26 @@ func (st *Store) ignoredRefused(p *seqPart) error {
 	return &IgnoredError{Rels: ignored}
 }
 
-// markedRefused: a MarkedError, nothing written, where p takes away a file
-// git was told not to look at (gitstore.MarkedAway): p's store would refuse
-// it, after the parts before p gave the file its new place. An error too where
-// git can't say.
+// markedRefused: a MarkedError, nothing written, where p writes or takes away
+// a file git was told not to look at (gitstore.Marked): p's store would refuse
+// to take it away, and would write it and not commit it, so the sequence would
+// stop there, what it moves in both places. An error too where git can't say.
 func (st *Store) markedRefused(p *seqPart) error {
-	inner := slices.Clone(p.l.Writes)
-	for i := range inner {
-		w := &inner[i]
-		for _, rel := range []*string{&w.Rel, &w.From} {
-			if *rel == "" {
-				continue
-			}
-			in, err := innerOf(p.Key, *rel)
-			if err != nil {
-				return err
-			}
-			*rel = in
+	rels := partRels(p.l.Writes)
+	for _, w := range p.l.Writes {
+		if w.From != "" {
+			rels = append(rels, w.From)
 		}
 	}
-	marked, err := gitstore.MarkedAway(st.repoOf(p.Key), "a change across stores", inner)
+	marked, err := st.askedOf(p.Key, rels, gitstore.Marked)
 	switch {
 	case err != nil:
 		return fmt.Errorf("a sequence's store %q, what git was told not to look at there: %w: refused, nothing written", p.Key, err)
 	case len(marked) == 0:
 		return nil
 	}
-	w := p.l.Writes[marked[0]]
-	rel := cmp.Or(w.From, w.Rel)
-	oplog.Logf("a sequence refused: %v", &storage.MarkedError{Rel: rel})
-	return &MarkedError{Rel: rel}
+	oplog.Logf("a sequence refused: %v", &storage.MarkedError{Rel: marked[0]})
+	return &MarkedError{Rel: marked[0]}
 }
 
 // innerOf: the store key's name for the wiki's rel; an error where rel isn't
@@ -149,6 +138,12 @@ func innerOf(key storage.StoreKey, rel string) (string, error) {
 // git takes into no version (gitstore.Ignored); an error where git
 // can't say.
 func (st *Store) ignoredOf(key storage.StoreKey, rels []string) ([]string, error) {
+	return st.askedOf(key, rels, gitstore.Ignored)
+}
+
+// askedOf: those of rels, files of the store key, that ask (gitstore.Ignored,
+// Marked) names of its git; an error where git can't say.
+func (st *Store) askedOf(key storage.StoreKey, rels []string, ask func(git gitstore.Git, what string, rels []string) ([]string, error)) ([]string, error) {
 	inner := make([]string, len(rels))
 	for i, rel := range rels {
 		in, err := innerOf(key, rel)
@@ -157,10 +152,10 @@ func (st *Store) ignoredOf(key storage.StoreKey, rels []string) ([]string, error
 		}
 		inner[i] = in
 	}
-	ignored, err := gitstore.Ignored(st.repoOf(key), "a change across stores", inner)
+	named, err := ask(st.repoOf(key), "a change across stores", inner)
 	return slices.DeleteFunc(slices.Clone(rels), func(rel string) bool {
 		in, _ := router.RelsOf(key).Inner(rel)
-		return !slices.Contains(ignored, in)
+		return !slices.Contains(named, in)
 	}), err
 }
 
@@ -242,7 +237,7 @@ func (st *Store) openPagesNow() (Pages, error) {
 // partChecked: nil where p, the last part or not, can land as far as can be told now: each of its
 // Expects holds (sequenceStamp), each upload's bytes can be read, its store
 // keeps a history (SequenceHistoryRefused) whose head can be read, git ignores no file it puts
-// (ignoredRefused) and looks at each it takes away (markedRefused), and its
+// (ignoredRefused) and looks at each it writes or takes away (markedRefused), and its
 // folders can be written in (foldersRefused). Else a refusal or an error, nothing written.
 func (st *Store) partChecked(ctx context.Context, pages Pages, p *seqPart, last bool) error {
 	for _, e := range p.l.Expect {

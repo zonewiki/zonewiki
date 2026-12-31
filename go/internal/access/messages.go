@@ -178,8 +178,9 @@ const (
 )
 
 // A change refused as git was told not to look at a file it would take away,
-// or restore over (IgnoredSaid): the file, or that its user can't see it.
+// write between spaces, or restore over (IgnoredSaid): the file, or that its
+// user can't see it.
 const (
-	msgMarkedNamed  said.Message = "Nothing was changed: git was told not to look at “%s”, so no version would hold what this change takes from it. Whoever keeps the wiki's files takes that mark off: git update-index --no-assume-unchanged FILE, or --no-skip-worktree FILE."
-	msgMarkedUnseen said.Message = "Nothing was changed: git was told not to look at a file you can't see, so no version would hold what this change takes from it. Ask whoever keeps the wiki's files."
+	msgMarkedNamed  said.Message = "Nothing was changed: git was told not to look at “%s”, so no version would hold what this change writes to it or takes from it. Whoever keeps the wiki's files takes that mark off: git update-index --no-assume-unchanged FILE, or --no-skip-worktree FILE."
+	msgMarkedUnseen said.Message = "Nothing was changed: git was told not to look at a file you can't see, so no version would hold what this change writes to it or takes from it. Ask whoever keeps the wiki's files."
 )

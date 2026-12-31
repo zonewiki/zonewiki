@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -658,7 +659,8 @@ func (p *landPlan) marksKept() error {
 }
 
 // removalsTracked: nil where git can say which of the files taken away
-// (removed or moved) it tracks, and none is marked (MarkedAway); its error
+// (removed or moved) it tracks, and none is marked (Marked), as what was
+// saved there since the mark is in no version; its error
 // where it can't, before anything is placed (never read as "none tracked").
 // A marked one stays (storage.MarkedError); a MayFail one fails alone
 // (p.failed). commitCandidates leaves the untracked ones (a hand file, a
@@ -667,14 +669,21 @@ func (p *landPlan) removalsTracked() error {
 	if p.s.opts.Git == nil {
 		return nil
 	}
-	marked, err := MarkedAway(p.s.opts.Git, p.l.Message, p.l.Writes)
+	gone := map[string]int{} // each write by the file it takes away
+	for i, w := range p.l.Writes {
+		if w.From != "" {
+			gone[w.From] = i
+		} else if w.Removes() {
+			gone[w.Rel] = i
+		}
+	}
+	marked, err := Marked(p.s.opts.Git, p.l.Message, slices.Sorted(maps.Keys(gone)))
 	if err != nil {
 		return err
 	}
-	for _, i := range marked {
-		w := p.l.Writes[i]
-		err := &storage.MarkedError{Rel: cmp.Or(w.From, w.Rel)}
-		if !w.MayFail {
+	for _, rel := range marked {
+		i, err := gone[rel], &storage.MarkedError{Rel: rel}
+		if !p.l.Writes[i].MayFail {
 			return err
 		}
 		p.failed[i] = cmp.Or(p.failed[i], error(err))
