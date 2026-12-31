@@ -118,9 +118,11 @@ func (l *linkText) picture() {
 	}
 }
 
-// aimed: the last link leads to target: neutral words if its own say no more.
+// aimed: the last link leads to target: neutral words if its own say no
+// more. Longer ones than a target are no name, and links in links would each
+// read all that is in them.
 func (l *linkText) aimed(target string, says func(words, target string) bool) {
-	if l.link >= 0 && says(string(l.out[l.link+1:len(l.out)-1]), target) {
+	if l.link >= 0 && len(l.out)-l.link <= maxTargetRead && says(string(l.out[l.link+1:len(l.out)-1]), target) {
 		l.out = append(append(l.out[:l.link+1], mdtext.AnotherPage...), ']')
 	}
 	l.link = -1

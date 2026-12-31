@@ -233,8 +233,20 @@ func (w *strangerWalk) namesUnopened(words, target string) bool {
 	if !mdtext.SaysTarget(words, target) {
 		return false
 	}
-	_, opens := w.Link(target)
+	_, opens := w.opens(target)
 	return !opens
+}
+
+// opens: Link, but for a "#part" the page is known not to have; any other is
+// noted, to be looked for.
+func (w *strangerWalk) opens(target string) (string, bool) {
+	addr, ok := w.Link(target)
+	if part, own := strings.CutPrefix(addr, "#"); own && ok {
+		if ok = !w.dead[part] && !w.noParts; ok {
+			w.parts[part] = true
+		}
+	}
+	return addr, ok
 }
 
 // linkWords: the text of the link whose start tag ends at p, and where that
@@ -553,13 +565,7 @@ func (w *strangerWalk) address(name string, a htmlAttr) (string, bool) {
 	case strings.HasPrefix(value, unopened):
 		return "", false
 	case a.name == "href" && (name == "a" || name == "area"):
-		addr, ok := w.Link(value)
-		if part, own := strings.CutPrefix(addr, "#"); own && ok {
-			if ok = !w.dead[part] && !w.noParts; ok {
-				w.parts[part] = true
-			}
-		}
-		return addr, ok
+		return w.opens(value)
 	case a.name == "srcset":
 		return w.srcset(a.value)
 	case a.name == "src" || a.name == "poster" || name == "image":

@@ -25,9 +25,19 @@ func TestSaysTarget(t *testing.T) {
 		{"wiki.example", "https://wiki.example", false},
 		{"the plan", "plan.md", false},
 		{"lan", "plan.md", false},
-		{"plan", "plan.pdf", false},
+		{"plan", "plan.pdf", true},
+		{"Our plan", "../_assets/our-plan_.pdf", true},
+		{"Our Big Plan", "/page/plans/our_big-plan", true},
+		{"plans", "../plans/index.md", true},
+		{"index", "../plans/index.md", true},
+		{"📄 Our plan.pdf:", "Our%20plan.pdf", true},
+		{"(plan.pdf ↗)", "plan.pdf", true},
+		{"🎄", "🎄.md", true},
+		{"C++", "c%2B%2B.md", true},
+		{"→", "plan.md", false},
+		{"plan 2", "plan.md", false},
 		{"", "plan.md", false},
-		{"Costs", "#costs", false},
+		{"Big costs", "#big-costs", true},
 	} {
 		if got := SaysTarget(c.words, c.target); got != c.want {
 			t.Errorf("SaysTarget(%q, %q) = %v", c.words, c.target, got)

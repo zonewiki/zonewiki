@@ -94,7 +94,7 @@ func TestStrangersClean(t *testing.T) {
 		`<a href="` + "unopened:../_assets/b%20c.pdf?d" + `">b c.pdf</a> <a href="` + "unopened:b.pdf" + `">c</a>`: AnotherPage + ` <a>c</a>`,
 		`[b \[1\].pdf](../b%20[1].pdf) [B](&lt;../b.md&gt; "t") [c](b.md) [b](/ok/b) [b](b`:                        `[` + x + `] [` + x + `] [c] [b] [` + x + `]`,
 		`[b c.pdf](<../b c.pdf>) [b c.md](<b c.md>) [d](<b c.md>)`:                                                 `[` + x + `] [` + x + `]<b> [d]<b>`,
-		`<a href="b">b<</a> <a href="b">b</a>`:                                                                     `<a>b&lt;</a> ` + AnotherPage,
+		`<a href="b">b<1</a> <a href="b">b</a>`:                                                                    `<a>b&lt;1</a> ` + AnotherPage,
 		"[b.pdf]: ../b.pdf 't'\n[b.pdf]: /ok/b.pdf":                                                                "[" + x + "]:\n[b.pdf]:",
 		`[a](../b <em>c</em> <code>d</code>.md) e`:                                                                 `[a]<em></em><code></code> e`,
 		`<p>[a](../b</p>c`: `<p>[a]</p>c`,
@@ -131,6 +131,15 @@ func TestStrangersUnopenedTarget(t *testing.T) {
 	if got, _ := (Strangers{Link: all, Load: all, Words: words, Drawn: words}).Clean(in); got != "<a>c</a>"+anImage {
 		t.Errorf("%s", got)
 	}
+	// Links in links left as text are asked for a name's length, not each
+	// for all that is in it.
+	var target openTarget
+	target.cut(strings.Repeat("[", 3000)+strings.Repeat("](a)", 3000), nil, func(words, _ string) bool {
+		if len(words) > maxTargetRead {
+			t.Fatalf("asked for words of %d bytes", len(words))
+		}
+		return false
+	})
 }
 
 // A heading that named something keeps no id, made from that name, and

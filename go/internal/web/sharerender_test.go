@@ -43,7 +43,7 @@ func TestSharedRenderPlantedNames(t *testing.T) {
 		"https://t.example/?u=https%3A%2F%2Fwiki.example%2Fpage%2Facme", "https://wiki.example/page/[[acme]]", "<https://notes.example/page/acme>https://wiki.example/page/x[[clients/x#s|Acme]]", "https://wiki.example/page/x[[clients/acme#s|Acme]]", "[[clients/*acme* [old]]]",
 		// Sections the page hasn't, named after another page.
 		"## [[clients/acme]]\n\n[[#clients/acme]] [[plans/roadmap#clients/acme]] [[plans/next#clients/acme]]", "## A [[acme]] b\n\n[to it](#a-acme-b) [x](next.md#acme) [x](roadmap.md#acme)",
-		"## See [[#acme]]\n\n[x](#see-acme)",
+		"## See [[#acme]]\n\n[x](#see-acme)", "- [Acme](#acme)\n\n## [[clients/acme|Acme]]\n\n<div>\n[Acme](#acme)\n</div>",
 		// Targets that stay text.
 		"<details>\n<summary>More</summary>\n[Offer](../clients/acme.md) [Offer](/page/acme \"Acme deal\")\n![](../_assets/acme.png)\n[r]: ../acme.md 'Acme'\n</details>",
 		"[x](../clients/acme plan.md)", "[x](../clients/the *acme* plan.md)", "[x](the `acme` plan.md)",
@@ -61,7 +61,7 @@ func TestSharedRenderPlantedNames(t *testing.T) {
 		"[![acme](/_assets/acme.png)](/page/acme)", "## ![acme](/_assets/acme.png)",
 		// Words that are only the name of what isn't shown.
 		"[acme.pdf](../_assets/acme.pdf) [Our acme.pdf](../_assets/Our acme.pdf) [Acme](../acme.md) [clients/acme.md](../clients/acme.md) [`acme.md`](acme.md)", "[acme.pdf]\n\n[acme.pdf]: ../_assets/acme.pdf",
-		"[acme \\[1\\].pdf](/_assets/acme%20%5B1%5D.pdf) [Bob's acme.pdf](../_assets/Bob's%20acme.pdf)", "<a href=\"/page/acme\">acme</a>", "## [acme.pdf](../_assets/acme.pdf)",
+		"[acme \\[1\\].pdf](/_assets/acme%20%5B1%5D.pdf) [Bob's acme.pdf](../_assets/Bob's%20acme.pdf)", "[Our acme](../clients/our-acme.md) [Our acme](../_assets/Our%20acme.pdf)", "<a href=\"/page/acme\">acme</a>", "## [acme.pdf](../_assets/acme.pdf)",
 		"[acme](https://wiki.example/page/clients/acme) [acme](http://10.0.0.2/page/acme) [acme](https://t.example/acme?u=/page/acme)",
 		"<details>\n<summary>More</summary>\n[Our acme.pdf](<../_assets/Our acme.pdf>) [Our acme](<Our acme.md>)\n[acme.pdf](../_assets/acme.pdf) ![acme.png](../_assets/acme.png)\n[acme.pdf]: ../_assets/acme.pdf\n[r]:\n../acme.md\n'Acme'\n</details>",
 		// Raw HTML.
