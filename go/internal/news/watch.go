@@ -305,7 +305,8 @@ const watchUnreadSaid = "Some pages you watch couldn't be read just now. What ch
 // and see couldn't be read (LastCommitsUnread), so its news may be missing;
 // "" where all could. It counts as nothing new, nothing of it is marked
 // seen, and the news come once it can be read. Asked after the news
-// themselves, which look again (WatchNewsFor).
+// themselves, which look again (WatchNewsFor); the mail asks before too, for
+// a look that ends in between.
 func (nw *News) WatchUnread(user access.Asker) string {
 	if !nw.MayWatch(user) || !nw.Cfg.Caps.History {
 		return ""

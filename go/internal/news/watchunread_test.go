@@ -138,6 +138,9 @@ func TestWatchUnreadTellsWhoSeesTheSpaceAlone(t *testing.T) {
 			mend := watchUnreadBreak(t, wk)
 			if when == "from the start" {
 				watchUnreadRestart(wk)
+				if wk.digestFor("bob", time.Unix(2, 0), wk.Store.Now()).pagesUnread == "" {
+					t.Error("bob's mail, the first look after the start: no line")
+				}
 			}
 			for who, user := range outside {
 				if who == "bob in main" {
