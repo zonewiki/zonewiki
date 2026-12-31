@@ -144,12 +144,12 @@ func (ac *Access) noShares() bool {
 	return errors.Is(err, os.ErrNotExist)
 }
 
-// sharePlace: the place target is in, where a link may lead to it: the main
+// SharePlace: the place target is in, where a link may lead to it: the main
 // space or a made one, not a space's own top folder, and no guide. A page
 // is named by its slug: a file's name (dev/agents.md) is refused, as it
 // would pass for no guide, and with it the rare page kept as x.md.md. The
 // settings say nothing in it: such a folder is its space's whoever is in it.
-func (ac *Access) sharePlace(target string, folder bool) (p place.Place, ok bool) {
+func (ac *Access) SharePlace(target string, folder bool) (p place.Place, ok bool) {
 	if ac.KeptNowhere(target) || !folder && (strings.HasSuffix(target, ".md") || ac.GuidePage(target)) {
 		return place.Place{}, false
 	}
@@ -166,7 +166,7 @@ func (ac *Access) sharePlace(target string, folder bool) (p place.Place, ok bool
 // closed or unreadable one. The account is asked apart, as the main space's
 // everyone takes in any name. A folder is asked as MayMakePageIn does.
 func (ac *Access) makerWrites(s *people.Settings, l ShareLink) bool {
-	p, ok := ac.sharePlace(l.Target, l.Folder)
+	p, ok := ac.SharePlace(l.Target, l.Folder)
 	if !ok || s == nil || AccountGone(s, l.By) {
 		return false
 	}
@@ -185,7 +185,7 @@ func (ac *Access) shareEnds(s *people.Settings, l ShareLink) bool {
 	if ac.makerWrites(s, l) {
 		return false
 	}
-	p, ok := ac.sharePlace(l.Target, l.Folder)
+	p, ok := ac.SharePlace(l.Target, l.Folder)
 	if !ok || AccountGone(s, l.By) || ac.IsViewer(s, l.By) {
 		return true
 	}
@@ -257,13 +257,13 @@ func (ac *Access) MakeShare(user Asker, target string, folder bool, days int) (t
 		if folder {
 			may = ac.MayMakePageIn
 		}
-		p, ok := ac.sharePlace(target, folder)
+		p, ok := ac.SharePlace(target, folder)
 		if !ok || !may(user, target) || !ac.makerWrites(ac.Settings(), l) {
 			return nil, ErrShareRefused
 		}
 		open := 0
 		for _, o := range links {
-			if at, _ := ac.sharePlace(o.Target, o.Folder); at == p {
+			if at, _ := ac.SharePlace(o.Target, o.Folder); at == p {
 				open++
 			}
 		}
@@ -429,9 +429,9 @@ func (ac *Access) PlaceShares(lifted []ShareLink, names map[string]string) error
 				continue
 			}
 			found = true
-			from, _ := ac.sharePlace(l.Target, l.Folder)
+			from, _ := ac.SharePlace(l.Target, l.Folder)
 			l.Target, l.Moving = names[l.ID], false
-			if to, ok := ac.sharePlace(l.Target, l.Folder); ok && to == from && ac.makerWrites(ac.Settings(), l) {
+			if to, ok := ac.SharePlace(l.Target, l.Folder); ok && to == from && ac.makerWrites(ac.Settings(), l) {
 				kept = append(kept, l)
 			}
 		}

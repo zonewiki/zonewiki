@@ -1,0 +1,234 @@
+// What a share link reaches (access/sharelinks.go keeps the links): the one
+// place that says which pages whoever has a link's address reads, and that
+// reads them. The door hands in the address's token and the name asked for
+// and gets what to show, or nothing; no function answers "may be seen" and
+// leaves the reading to a caller, who could forget to ask, or read another
+// page than the one asked about.
+
+package pages
+
+import (
+	"context"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
+)
+
+// OpenedShare: what a share link shows for one address of its own
+// (OpenShare), all a door may answer with. Rel and Place name what lies
+// above the shared folder: for the render alone, never in an answer.
+type OpenedShare struct {
+	// ID: the link's, for the log; it opens nothing.
+	ID string
+	// Until: when the link ends.
+	Until time.Time
+	// Folder: the link shows a folder's pages, not one page alone.
+	Folder bool
+	// Rel: the page shown, as Reaches spells it; "" at the start of a folder
+	// that has no index in reach, where the Entries are all there is.
+	Rel string
+	// Place: the space the link leads into, where Rel's links resolve from
+	// and whose files alone may be shown.
+	Place place.Place
+	// Hosts: every name the wiki is known to answer at, for its own
+	// addresses to be told in a text (shareHosts).
+	Hosts []string
+	// Title, Tldr: the page's, as plain words fit for strangers. Not filled
+	// yet, as Text, Sources, Files and an entry's Title.
+	Title, Tldr string
+	// Text, Sources: markdown fit for strangers, whose links the render
+	// still has to ask Reaches of.
+	Text    string
+	Sources []string
+	// Files: the files Text and Sources show, each name with its place: what
+	// may be served beside the page, and nothing else.
+	Files map[string]place.Place
+	// Entries: at a folder's start each page in reach, A–Z, its index too;
+	// else none.
+	Entries []ShareEntry
+
+	target  string          // the page or folder the link leads to
+	reached map[string]bool // the pages in reach, by slug
+	holds   func() bool
+}
+
+// ShareEntry: a page of a shared folder in its list. Rest: its address
+// below the link's (OpenShare's rest), so its name from the folder on.
+type ShareEntry struct{ Rest, Title string }
+
+// Reaches: the link shows the page rel (a slug, in this very spelling).
+func (o *OpenedShare) Reaches(rel string) bool { return o.reached[rel] }
+
+// RestOf: where the page rel opens below the link's address: "" for the page
+// of a page's link; ok false for a page the link doesn't reach.
+func (o *OpenedShare) RestOf(rel string) (rest string, ok bool) {
+	if !o.reached[rel] {
+		return "", false
+	}
+	return strings.TrimPrefix(strings.TrimPrefix(rel, o.target), "/"), true
+}
+
+// Holds: the link is still the one opened, and the page shown still in its
+// reach, asked of the settings, the links and the page as they are now: once
+// the answer is made and before any of it is sent. False too where it can't
+// be told.
+func (o *OpenedShare) Holds() bool { return o.holds() }
+
+// OpenShare: what the link of token shows at rest, the name after the token
+// in its address ("" the link's start: its page, or its folder's index and
+// list). rest is looked up among the pages in reach as it is spelled, never
+// made a path of. host: the request's own (Hosts).
+//
+// access.ErrNoShare: nothing to show, for whatever reason: a wrong or ended
+// link, and a page hidden, gone, unreadable or never written alike. Any
+// other error: it couldn't be told (the links or the folder can't be read);
+// it may name a path or a page, so it is for the log alone.
+func (pg *Pages) OpenShare(ctx context.Context, token, rest, host string) (o *OpenedShare, err error) {
+	pg.UnderOneSet(access.Nobody(), func(s *people.Settings) {
+		o, err = pg.openShareUnder(ctx, s, token, rest, host)
+	})
+	return o, err
+}
+
+// openShareUnder: OpenShare under the one set of settings s.
+func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, rest, host string) (*OpenedShare, error) {
+	l, err := pg.FindShare(token, s)
+	if err != nil {
+		return nil, err
+	}
+	at, ok := pg.SharePlace(l.Target, l.Folder)
+	if !ok || !l.Folder && rest != "" {
+		return nil, access.ErrNoShare
+	}
+	reached, err := pg.shareReach(ctx, l, at)
+	if err != nil {
+		return nil, err
+	}
+	o := &OpenedShare{ID: l.ID, Until: l.Until, Folder: l.Folder, Place: at, Hosts: shareHosts(s, host), target: l.Target, reached: reached}
+	page, start := l.Target, l.Folder && rest == ""
+	switch {
+	case start:
+		page += "/index"
+	case l.Folder:
+		page += "/" + rest
+	}
+	if _, ok := pg.readShared(ctx, s, reached, page); ok {
+		o.Rel = page
+	}
+	if start {
+		o.Entries = pg.shareEntries(ctx, s, o)
+	}
+	if err := ctx.Err(); err != nil { // what wasn't read for it isn't hidden
+		return nil, err
+	}
+	if o.Rel == "" && len(o.Entries) == 0 {
+		return nil, access.ErrNoShare
+	}
+	o.holds = func() bool { return pg.shareHolds(token, l, at, o.Rel) }
+	return o, nil
+}
+
+// shareEntries: o's Entries, each page in reach read for its title as the
+// page shown is: one hidden or gone by now is out of the list and of reach.
+func (pg *Pages) shareEntries(ctx context.Context, s *people.Settings, o *OpenedShare) (entries []ShareEntry) {
+	for _, slug := range slices.Sorted(maps.Keys(o.reached)) {
+		if _, ok := pg.readShared(ctx, s, o.reached, slug); ok {
+			rest, _ := o.RestOf(slug)
+			entries = append(entries, ShareEntry{Rest: rest})
+		}
+	}
+	return entries
+}
+
+// shareReach: the pages the link l, which leads into the place at, shows:
+// its page, or those the store lists below its folder, each that shareShows.
+// One the listing couldn't read is out; a listing that failed is an error.
+func (pg *Pages) shareReach(ctx context.Context, l access.ShareLink, at place.Place) (map[string]bool, error) {
+	slugs := []string{l.Target}
+	if l.Folder {
+		files, err := pg.folderPages(ctx, l.Target)
+		if err != nil && !storage.OnlySkipped(err) {
+			return nil, err
+		}
+		slugs = nil
+		for _, f := range files {
+			slugs = append(slugs, f.Slug)
+		}
+	}
+	reached := map[string]bool{}
+	for _, slug := range slugs {
+		if pg.shareShows(at, slug) {
+			reached[slug] = true
+		}
+	}
+	return reached, nil
+}
+
+// shareShows: a link that leads into the place at may show the page slug: it
+// is of that place and no guide (SharePlace), and is for sharing. The link's
+// own reach is the "who sees it" here: who asks, nobody, sees no page.
+func (pg *Pages) shareShows(at place.Place, slug string) bool {
+	seen, hidden := pg.ShownTo(access.Nobody(), true, slug, func() bool {
+		p, ok := pg.SharePlace(slug, false)
+		return ok && p == at
+	})
+	return seen && !hidden
+}
+
+// readShared: the text of the page slug, one of reached, read once and that
+// very text asked for its noshare tags: since it was found in reach, a
+// secret may have been saved together with its tag. ok false, and out of
+// reached: not in reach, hidden by now, gone or unreadable.
+func (pg *Pages) readShared(ctx context.Context, s *people.Settings, reached map[string]bool, slug string) (text string, ok bool) {
+	if !reached[slug] {
+		return "", false
+	}
+	text, _, err := pg.PageStore().Read(ctx, slug)
+	if err != nil || shareTagged(s, text) {
+		delete(reached, slug)
+		return "", false
+	}
+	return text, true
+}
+
+// shareTagged: text has a noshare tag of s, in a frontmatter after a byte
+// order mark or an empty line too: a file made elsewhere may start with one,
+// and is all text then to every reader, but its writer meant the tag.
+func shareTagged(s *people.Settings, text string) bool {
+	return noshareTagged(s.NoshareTags, strings.TrimLeft(text, "\ufeff \t\n"))
+}
+
+// shareHolds: Holds of the link l as it was opened by token, into the place
+// at, showing page ("" none).
+func (pg *Pages) shareHolds(token string, l access.ShareLink, at place.Place, page string) (holds bool) {
+	pg.UnderOneSet(access.Nobody(), func(s *people.Settings) {
+		now, err := pg.FindShare(token, s)
+		holds = err == nil && now == l
+		if holds && page != "" {
+			_, holds = pg.readShared(context.Background(), s, map[string]bool{page: pg.shareShows(at, page)}, page)
+		}
+	})
+	return holds
+}
+
+// shareHosts: every name the wiki is known to answer at, each once, as
+// written, with its port where it has one: the request's host, base-url's,
+// the hosts setting's and its own machine's (people.LocalHosts). Not known:
+// the other addresses of a wiki that answers at any IP address, its hosts
+// not set (hostAllowed in web).
+func shareHosts(s *people.Settings, host string) []string {
+	_, base, ok := strings.Cut(s.BaseURL, "://")
+	if !ok {
+		base = s.BaseURL
+	}
+	base, _, _ = strings.Cut(base, "/")
+	all := append(slices.Collect(maps.Keys(s.Hosts)), people.LocalHosts()...)
+	all = append(all, strings.ToLower(host), strings.ToLower(base))
+	slices.Sort(all)
+	return slices.DeleteFunc(slices.Compact(all), func(h string) bool { return h == "" })
+}

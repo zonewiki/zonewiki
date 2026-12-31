@@ -83,7 +83,8 @@ web. Each imports of Zonewiki only what is below it
 - **internal/pages**: pages, notes, history: Pages (pagesstruct.go, New,
   pg), in Content: pages.go, pageops*.go (the doors' writes),
   repointlinks.go, merge.go, folders.go, moveuploads.go, quicknotes.go,
-  lastchange.go, deletedpages.go, versions.go; texts: messages*.go.
+  openshare.go (what a share link reaches), lastchange.go,
+  deletedpages.go, versions.go; texts: messages*.go.
 - **internal/tasks**: tasks and lists: Tasks (tasksstruct.go, New, tk),
   in Content: tasks.go (writes), taskfields.go, taskbatch.go, taskundo.go,
   tasklogic.go, tasklists.go, listviews.go, listmove.go, taskrecords.go,

@@ -195,6 +195,9 @@ var accessVarReads = map[string][]string{
 	// An entry read (not written) of the guides' names: pages' guide
 	// names, spaces' share of a folder's guides.
 	"GuideFiles[]": {"internal/pages", "internal/spaces"},
+	// The refusal returned: OpenShare's one answer for all a share link
+	// doesn't show, the same FindShare gives (pages' openshare.go).
+	"ErrNoShare return": {"internal/pages"},
 }
 
 // accessVarUses: adds to found, under "access.X", each place where a file of
