@@ -98,7 +98,7 @@ func TestWikiAddressesAreHidden(t *testing.T) {
 // numbers in many brackets: read to the end of all of them each, they would
 // take minutes.
 func TestWikiAddressesInOneRun(t *testing.T) {
-	const n = 200_000
+	const n = 400_000 // quadratic: 200 s and more on an idle machine; as it is: 3 s, on a busy one under -race a minute
 	numbers := strings.Repeat("[[1] ", n) + "]]"
 	for text, want := range map[string]string{
 		strings.Repeat("/page/a]", n): strings.Repeat(AnotherPage+"]", n),
@@ -111,8 +111,8 @@ func TestWikiAddressesInOneRun(t *testing.T) {
 			if got != want {
 				t.Errorf("%.80q", got)
 			}
-		case <-time.After(30 * time.Second):
-			t.Fatalf("still reading %.20q after 30 s", text)
+		case <-time.After(3 * time.Minute):
+			t.Fatalf("still reading %.20q after 3 minutes", text)
 		}
 	}
 }
