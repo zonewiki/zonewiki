@@ -1,10 +1,11 @@
 // What a change across stores (LandSequence) is asked before its first part
-// lands: that each file is as it was read, each store keeps a history and git
-// ignores none of its files.
+// lands: that each file is as it was read, each store keeps a history, and git
+// ignores none of the files put and looks at each one taken away.
 
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -96,15 +97,57 @@ func (st *Store) ignoredRefused(p *seqPart) error {
 	return &IgnoredError{Rels: ignored}
 }
 
+// markedRefused: a MarkedError, nothing written, where p takes away a file
+// git was told not to look at (gitstore.MarkedAway): p's store would refuse
+// it, after the parts before p gave the file its new place. An error too where
+// git can't say.
+func (st *Store) markedRefused(p *seqPart) error {
+	inner := slices.Clone(p.l.Writes)
+	for i := range inner {
+		w := &inner[i]
+		for _, rel := range []*string{&w.Rel, &w.From} {
+			if *rel == "" {
+				continue
+			}
+			in, err := innerOf(p.Key, *rel)
+			if err != nil {
+				return err
+			}
+			*rel = in
+		}
+	}
+	marked, err := gitstore.MarkedAway(st.repoOf(p.Key), "a change across stores", inner)
+	switch {
+	case err != nil:
+		return fmt.Errorf("a sequence's store %q, what git was told not to look at there: %w: refused, nothing written", p.Key, err)
+	case len(marked) == 0:
+		return nil
+	}
+	w := p.l.Writes[marked[0]]
+	rel := cmp.Or(w.From, w.Rel)
+	oplog.Logf("a sequence refused: %v", &storage.MarkedError{Rel: rel})
+	return &MarkedError{Rel: rel}
+}
+
+// innerOf: the store key's name for the wiki's rel; an error where rel isn't
+// of that store.
+func innerOf(key storage.StoreKey, rel string) (string, error) {
+	in, ok := router.RelsOf(key).Inner(rel)
+	if !ok {
+		return "", fmt.Errorf("%q isn't of the store %q", rel, key)
+	}
+	return in, nil
+}
+
 // ignoredOf: those of rels, files of the store key there or not, that its
 // git takes into no version (gitstore.Ignored); an error where git
 // can't say.
 func (st *Store) ignoredOf(key storage.StoreKey, rels []string) ([]string, error) {
 	inner := make([]string, len(rels))
 	for i, rel := range rels {
-		in, ok := router.RelsOf(key).Inner(rel)
-		if !ok {
-			return nil, fmt.Errorf("%q isn't of the store %q", rel, key)
+		in, err := innerOf(key, rel)
+		if err != nil {
+			return nil, err
 		}
 		inner[i] = in
 	}
@@ -128,8 +171,8 @@ func (st *Store) openPagesNow() (Pages, error) {
 
 // partChecked: nil where p can land as far as can be told now: each of its
 // Expects holds (sequenceStamp), each upload's bytes can be read, its store
-// keeps a history (SequenceHistoryRefused) whose head can be read, and git ignores no file it puts
-// (ignoredRefused). Else a refusal or an error, nothing written.
+// keeps a history (SequenceHistoryRefused) whose head can be read, git ignores no file it puts
+// (ignoredRefused) and looks at each it takes away (markedRefused). Else a refusal or an error, nothing written.
 func (st *Store) partChecked(ctx context.Context, pages Pages, p *seqPart) error {
 	for _, e := range p.l.Expect {
 		switch at, err := sequenceStamp(ctx, pages, e.Rel); {
@@ -157,7 +200,10 @@ func (st *Store) partChecked(ctx context.Context, pages Pages, p *seqPart) error
 	if err != nil {
 		return fmt.Errorf("a sequence's store %q, its head: %w: refused, nothing written", p.Key, err)
 	}
-	return st.ignoredRefused(p)
+	if err := st.ignoredRefused(p); err != nil {
+		return err
+	}
+	return st.markedRefused(p)
 }
 
 // sequenceStamp: the stamp of the wiki's rel as pages hold it now: a page's

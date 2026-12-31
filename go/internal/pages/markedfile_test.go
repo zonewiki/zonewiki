@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -59,6 +60,25 @@ func TestAMarkedPageIsRefusedByItsName(t *testing.T) {
 			markedFileRefused(t, op(sharedtest.HoldPages(t, cn), cn, first), "main/d/notes.md")
 			if got, _ := accesstest.DataFile(t, cn.Access, "main/d/notes.md"); got != meanwhileHand {
 				t.Errorf("it holds %q, want what no version has", got)
+			}
+		})
+	}
+}
+
+// So is a move of it to another space, and nothing is written there.
+func TestAMarkedPageStaysInItsSpace(t *testing.T) {
+	storeOnDiskOnly(t, "a mark in git's index")
+	for name, c := range movedAcrossDoors() {
+		t.Run(name, func(t *testing.T) {
+			pg := movedAcrossWiki(t, map[string]string{movedAcrossOld: "# N\n", noteAcrossNote: "# Idea\n"})
+			marked := c.at + ".md"
+			if name == "a folder" {
+				marked = movedAcrossOld + ".md"
+			}
+			markedFile(t, pg, "~/alice/home", marked)
+			markedFileRefused(t, c.move(pg), marked)
+			if there, err := filepath.Glob(filepath.Join(pg.Cfg.Data, "dev", "[^.]*")); err != nil || len(there) != 1 || accesstest.Text(pg.Access, "dev/x.md") != "# X\n" {
+				t.Errorf("dev holds %q %v, want its page x alone, as it was", there, err)
 			}
 		})
 	}

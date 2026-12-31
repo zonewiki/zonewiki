@@ -268,6 +268,54 @@ func TestSequenceIgnoredFileRefused(t *testing.T) {
 	}
 }
 
+// A file git was told not to look at that the move takes away, or a git that
+// can't say, refuses the move before its first part lands: the new space gets
+// no copy. One of a file the old space only keeps doesn't.
+func TestSequenceMarkedFileRefused(t *testing.T) {
+	for name, c := range map[string]struct {
+		marks   [2]string // the mark, and main's file
+		fails   bool
+		refused bool
+	}{
+		"assume-unchanged": {marks: [2]string{"--assume-unchanged", "two.md"}, refused: true},
+		"skip-worktree":    {marks: [2]string{"--skip-worktree", "two.md"}, refused: true},
+		"git can't say":    {fails: true, refused: true},
+		"another file":     {marks: [2]string{"--assume-unchanged", "kept.md"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			st, main, dev, l := takenBackMove(t, "", false)
+			if _, err := st.LandWrites(t.Context(), Landing{User: "alice", Message: "Add", Writes: []storage.Write{routedText("main/kept.md", "kept\n")}}); err != nil {
+				t.Fatal(err)
+			}
+			if c.marks[0] != "" {
+				if r := main.RunGit("update-index", c.marks[0], c.marks[1]); r.Code != 0 {
+					t.Fatal(r.Stderr)
+				}
+			}
+			if c.fails {
+				gitFailsAt(t, "ls-files")
+			}
+			before := sequenceStopFiles(t, main) + sequenceStopFiles(t, dev)
+			s, err := st.LandSequence(t.Context(), l, sequenceSays(SequenceMove))
+			if !c.refused {
+				if err != nil {
+					t.Error(err)
+				}
+				return
+			}
+			if err == nil || len(s.Parts) != 0 || s.Stopped {
+				t.Errorf("%+v, %v; want refused, nothing written", s, err)
+			}
+			if got := sequenceStopFiles(t, main) + sequenceStopFiles(t, dev); got != before {
+				t.Errorf("the files changed:\n%s\nwere\n%s", got, before)
+			}
+			if marked := (*MarkedError)(nil); errors.As(err, &marked) == c.fails || marked != nil && marked.Rel != "main/two.md" {
+				t.Errorf("%v; want the wiki's refusal, main/two.md in it", err)
+			}
+		})
+	}
+}
+
 // A store's removals and its other writes of a round are one part where no
 // other store puts in that round, its puts first, and two where one does.
 func TestSequenceRemovalsJoinTheirRoundsPuts(t *testing.T) {
