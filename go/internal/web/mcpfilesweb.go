@@ -50,7 +50,8 @@ func (sv *Server) takeUploadTicket(r *http.Request) (shared.UploadTicket, bool) 
 // since, while it is there and OAuth on (a list of connections that can't be read gives
 // none), or its user's MCP token while it is still the same one. The
 // upload then asks what that asker may (apiUpload), as any call does.
-// Asked as the ticket is taken and again once its file came (uploadForm).
+// Asked as the ticket is taken and again while the upload runs (askedAgain),
+// as a connection is while its call at /mcp runs.
 func (sv *Server) ticketAsker(s *wiki.Settings, t shared.UploadTicket) (asker.Asker, bool) {
 	name := t.User.Name
 	if !validGrantUser(s, name) {
@@ -107,10 +108,38 @@ func tokenForFiles(r *http.Request) bool {
 	return false
 }
 
+// askedAgain: r with the asker its way in gives now, asked while the request
+// runs: a token replaced, a connection ended or a user disabled since is let
+// in no more (false), nor is one that can't be asked about; a connection
+// given less has less. A connection at /mcp is asked by its id (ticketAsker):
+// its access token may run out or be refreshed while the connection stands.
+// A session's request goes on as it is.
+func (sv *Server) askedAgain(r *http.Request) (*http.Request, bool) {
+	if !byToken(r) {
+		return r, true
+	}
+	ticket, byID := ticketOf(r)
+	via := ticket.Via
+	if by, _ := r.Context().Value(handedKey{}).(shared.Handed); !byID && by.Grant != "" {
+		ticket, via, byID = shared.UploadTicket{User: userOf(r), Handed: by}, viaOf(r), true
+	}
+	var user asker.Asker
+	var ok bool
+	if byID {
+		user, ok = sv.ticketAsker(sv.wk.Store.Settings(), ticket)
+	} else {
+		user, via, _, ok = sv.mcpAuthorized(r)
+	}
+	if !ok {
+		return r, false
+	}
+	return withAsker(r, user, via), true
+}
+
 type byTokenKey struct{}
 
-// byToken: the request came with an MCP token or an upload ticket, not a
-// session.
+// byToken: the request came with an MCP token, a connection's or an upload
+// ticket, not a session.
 func byToken(r *http.Request) bool {
 	ok, _ := r.Context().Value(byTokenKey{}).(bool)
 	return ok

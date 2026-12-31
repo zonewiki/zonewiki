@@ -365,6 +365,8 @@ The settings file `.zone/config` holds password hashes and MCP tokens, the token
   Every question a write asks of the settings asks so (`Writes`, and so `CanWrite`, `MayWriteTasksAt` and the task store's `MayWrite`; `ChangesNothing`, `CapRefused`, the guides' `GuideRefused`, `ManagesSpace` and whether the space has ended, owning a space's tasks and lists (`OwnsTasksAt`: managing a list, deleting another's task or comment for good), reopening a space, making a space or a group, managing or leaving a group, asking to join a space, the admin's routes: `AdminWrites`); `TestAWriteIsAskedUnderBothSettings` holds each to it, and where the two are one set, the usual case, it is asked once.
   A refusal says why in the words of the set that refuses (`WriteRefused`), but where the change takes them off the place, in those of the set they were let in under (that they read it alone, not that a space they were taken off has ended); where it disables or removes their account, only that the account is gone, naming no space.
   So a role raised or a member added writes from their next request on, not in one that began before.
+  A token or connection is asked again while its call or upload runs, as each call of a batch starts and under the page lock (`askedAgain` in `go/internal/web/mcpfilesweb.go`), and what it writes must be allowed by the set it was last asked under and by the one in effect:
+  replaced, ended or given less meanwhile, it writes nothing it couldn't write now, and a role raised counts from the next asking on (How reloading works in `docs/spec/users.md`; what stays open is in its table).
   An admin is asked for twice: as the request comes in (`adminOnly`), and again as its change is made (`ChangeAsAdmin`, and `WhileAdmin` for invite and reset links), after the request's body, which may come slowly, is read.
   The second time the settings file itself is asked too, which may hold a change not yet in effect; who was disabled, removed or demoted meanwhile changes nothing and gets the same 404 (`TestAnAdminNoMoreChangesNothing`), also for a form that is refused or changes nothing, whose answer could tell what there is (`TestAnAdminNoMoreIsToldNothing`), and in place of the admin pages, which ask again as they are shown.
   Who was removed or disabled meanwhile reads nothing more in it, the main space and their own place neither (`accountLost`).
@@ -613,7 +615,7 @@ A `MayWrite` that isn't set, or fails, refuses.
 `TestAWriteIsAskedWithWhatItWrites` lists those, each with its reason, and `TestAWriteIsAskedWithItsOwnPlace` holds the place asked with to the one written: not `Everyone()` made up on the spot.
 The doors an assistant comes in by ask first, for the message (`WriteRefused`: `callMCPTool`, the upload with a token).
 
-**A token** becomes an asker in one place (`mcpAuthorized`); a new door for a token takes it from there with `withAsker`.
+**A token** becomes an asker in one place (`mcpAuthorized`); a new door for a token takes it from there with `withAsker`, marks the request as a token's (`byTokenKey`) and asks again under the lock it writes under (`askedAgain`, which lets a request without the mark pass).
 A connection is only ever made narrower without the password.
 
 ### Guides are their owners' to write

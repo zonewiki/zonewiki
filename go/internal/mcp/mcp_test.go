@@ -42,7 +42,7 @@ func writeHeld(tl *Tools, write func(*Tools, shared.PagesHeld, jsonobj.Obj, stri
 func replaceNow(tl *Tools, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	text, write, err := tl.replaceInPages(args, base, user)
 	if err == nil && write != nil {
-		tl.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { text, err = write(ph) })
+		tl.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { text, err = write(ph, user) })
 	}
 	return text, err
 }

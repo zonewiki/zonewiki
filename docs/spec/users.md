@@ -412,7 +412,7 @@ Zonewiki looks at the file at most once a second and takes a change without a re
 A new user signs in at once;
 a removed or disabled user is signed out with their next request (the session must name a current user, not disabled);
 a new role applies from the user's next request, a lowered one to their writes at once (How reloading works, below);
-a changed MCP token takes effect at once, the old one refused, also in a call or an upload whose body is still on its way (How reloading works, below).
+a changed MCP token takes effect at once, the old one refused, also in a call or an upload that is still on its way or running (How reloading works, below).
 A changed password ends the sessions signed in with the old one (`passwordStamp`, Sessions and passwords below), the user's own included.
 A new `git-remote` is said in the log to be ignored (`sayRemoteIgnored`); a new `noshare` clears its cache; the change is logged (How the file is written, below).
 Throttles, caches and the search index stay.
@@ -460,9 +460,16 @@ The settings are held behind an atomic pointer (`Settings()`, `Settings`); what 
 **A change takes effect at once**: whoever takes it up puts it in effect there and then, whatever requests run (`PutInEffect`), under `ReloadMu`, which keeps two changes apart; the stores are read again with it, so a space made has its store before the answer.
 Where they can't all be read, or keep changing while they are (`rescanStores`, five tries), only the log says so and the change is answered as made: a new space's store may be missing until the stores are read again, with the next change or at a start.
 The change made in Zonewiki takes itself up (`ChangeSettings`, `TakeSpacesNow`), or finds that another request's look did, and answers after.
-A request running across a change may be given both sets: each question it asks reads one, and what it writes must hold under the one it was let in under and the one in effect (`UnderBoth`, A change takes effect at once in `docs/spec/security.md`).
+A request running across a change may be given both sets: each question it asks reads one, and what it writes must hold under the one it was let in under, or last asked again under (below), and the one in effect (`UnderBoth`, A change takes effect at once in `docs/spec/security.md`).
 Whoever had an account when their request was let in and can't sign in any more (removed, disabled) is in no place for the rest of it, their own neither (`accountLost`, asked by `Member` and `UnderBoth`): it reads and writes nothing more, in the main space too, whose list may take in everyone.
 At `/mcp` and for an upload with a bearer token the token is asked again once the body is read (`mcpAuthorized`), for one with an upload ticket the token or connection the ticket is of (`ticketAsker`), and the call goes on as the asker it gives then: a token replaced or a connection revoked meanwhile is a 401, a connection given less has less.
+It is asked again while the request runs (`askedAgain`): as each tool call starts, a batch's later ones too, and under the page lock, for a tool that writes pages and for an upload, which may have waited for it.
+A token replaced, a connection ended or a user disabled by then writes nothing, nor does one that can't be asked about (the list of connections can't be read):
+a tool's call answers "This connection or token was ended or replaced meanwhile, so this call did nothing. Connect again." (an error of the tool, not a 401, so a batch keeps the answers of the calls already done; the next request gets the 401), an upload is a 401 and nothing of it is kept.
+The call goes on as the asker given then, so a connection given less writes by what it has now, and a role raised while a batch runs, or while a call waits for the lock, counts from the next asking on.
+Once asked under the lock, a write is finished: `replace_in_pages` over several spaces isn't stopped between them by a token that goes then.
+A connection's call at `/mcp` is asked by the connection, not by its access token (`ticketAsker`), so a token refreshed or run out while the call or batch runs refuses nothing.
+A token replaced on the host or by hand is seen as the next call starts, once Zonewiki looks at the settings file (`ReloadSettings`, at most once a second), not while a call waits for the lock.
 So an upload whose access token runs out or is refreshed while the file is sent is a 401 after the whole file, and is sent again with the new one: accepted, as an upload ticket, asked by its connection, isn't refused for that.
 What such a request can meet:
 
@@ -471,6 +478,8 @@ What such a request can meet:
 | a page being shown | a menu may name a space whose page is refused; a reload mends it |
 | a search or another question over several spaces while a space's store leaves the wiki (a user removed, a space deleted) | it may fail once, for anyone (`ErrGone` in `go/internal/router/router.go`), never showing a part as the whole; asked again it answers (the pages' listing asks again itself, `Req.ShownStats`) |
 | its own user removed and added again under the name, or given a new password | users are told apart by their name: the request goes on as the user now there, and may write where both sets let that name |
+| its token replaced or its connection ended while a tool that writes tasks waits for the tasks' lock (`TaskFiles.Lock`) | the write goes through: the token was asked as the call started, and the wait is for other task writes, normally short; the user and their membership are asked under that lock |
+| its session signed out while a click's write waits | the write goes through: it is the person's own click, made before; the user, their role and membership are asked as it is written |
 | a user removed on the Admin page while a page moves out of their space, or into it | the removal waits for the page lock, so the move ends first |
 | a user removed by a command or by hand while a page moves, or on the Admin page while a task does | what gains in the other space lands; the old copy's removal is refused, as the user's store left the wiki with them: the old copy stays in their folder, seen by no one, and no start takes it away, also once the user is added again |
 

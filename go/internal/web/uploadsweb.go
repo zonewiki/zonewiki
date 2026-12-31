@@ -191,10 +191,9 @@ func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki
 	serveOpened(w, r, f, filename, disposition, keptAt)
 }
 
-// uploadForm: r with its form read (ParseMultipartForm). A bearer token,
-// or what an upload ticket was handed out under (ticketAsker), is asked again
-// then, as the file may have come slowly (mcpEndpoint): one replaced or a
-// connection revoked meanwhile is refused. ok false: answered.
+// uploadForm: r with its form read (ParseMultipartForm). A bearer token or
+// an upload ticket is asked again then (askedAgain), as the file may have
+// come slowly (mcpEndpoint). ok false: answered.
 func (sv *Server) uploadForm(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		if tooLarge(err) {
@@ -204,19 +203,11 @@ func (sv *Server) uploadForm(w http.ResponseWriter, r *http.Request) (*http.Requ
 		http.Error(w, "Bad Request", http.StatusBadRequest)
 		return r, false
 	}
-	if !byToken(r) {
-		return r, true
-	}
-	user, via, _, ok := sv.mcpAuthorized(r)
-	if ticket, ticketed := ticketOf(r); ticketed {
-		via = ticket.Via
-		user, ok = sv.ticketAsker(sv.wk.Store.Settings(), ticket)
-	}
+	r, ok := sv.askedAgain(r)
 	if !ok {
 		tokenRefused(w, r)
-		return r, false
 	}
-	return withAsker(r, user, via), true
+	return r, ok
 }
 
 // apiUpload answers POST /api/upload: a file kept for a page or a task, its
@@ -264,7 +255,7 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	// unique=1: a random file name (clipboard screenshots).
 	if unique {
 		filename = randomUploadName(originalName, fileType)
-		if !sv.saveUpload(w, r, filename, func(ph shared.PagesHeld, via commitwords.Subject) error {
+		if !sv.saveUpload(w, r, filename, func(ph shared.PagesHeld, r *http.Request, via commitwords.Subject) error {
 			return sv.wk.Pages.StoreUpload(ph, userOf(r), owner, filename, f, via, shared.UploadSeen{})
 		}) {
 			return
@@ -335,9 +326,9 @@ func randomUploadName(originalName, fileType string) string {
 // outside the page lock) asks "replace?" again (saveUpload). The overwrite=1
 // request after the dialog looks again; it carries nothing the dialog saw. ok false:
 // answered (the question, or why it can't be asked).
-func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipart.File, owner wiki.Place, filename *string) (save func(ph shared.PagesHeld, via commitwords.Subject) error, ok bool) {
+func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipart.File, owner wiki.Place, filename *string) (save func(ph shared.PagesHeld, r *http.Request, via commitwords.Subject) error, ok bool) {
 	if byToken(r) {
-		return func(ph shared.PagesHeld, via commitwords.Subject) (err error) {
+		return func(ph shared.PagesHeld, r *http.Request, via commitwords.Subject) (err error) {
 			*filename, err = sv.wk.Pages.StoreFreeUpload(ph, userOf(r), owner, *filename, f, via)
 			return err
 		}, true
@@ -360,27 +351,38 @@ func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipar
 		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "filename": *filename})
 		return nil, false
 	}
-	return func(ph shared.PagesHeld, via commitwords.Subject) error {
+	return func(ph shared.PagesHeld, r *http.Request, via commitwords.Subject) error {
 		return sv.wk.Pages.StoreUpload(ph, userOf(r), owner, *filename, f, via, seen)
 	}, true
 }
 
-// saveUpload: store (StoreUpload or StoreFreeUpload, handed the page
-// lock's value and via) for the route, which answers what went wrong: a
-// file put at filename since the "replace?" question was asked
-// (UploadedMeanwhile) as the question again (409, the conflict the page's
-// dialog answers). An assistant's upload with its token is marked as an
-// assistant's, as upload_file's is (mcpMark). Under the page lock, as
-// upload_file is and as the end of a space is (spaceEndRoute): an upload
-// into a space being ended lands before the end, or is refused after it
-// (StoreUpload asks Writes).
-func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, filename string, store func(ph shared.PagesHeld, via commitwords.Subject) error) bool {
+// saveUpload: store (StoreUpload or StoreFreeUpload, handed the page lock's
+// value, r as asked again under the lock (askedAgain) and via) for the route,
+// which answers what went wrong: a file put at filename since the "replace?"
+// question was asked (UploadedMeanwhile) as the question again (409, the
+// conflict the page's dialog answers). An assistant's upload with its token
+// is marked as an assistant's, as upload_file's is (mcpMark). Under the page
+// lock, as upload_file is and as the end of a space is (spaceEndRoute): an
+// upload into a space being ended lands before the end, or is refused after
+// it (StoreUpload asks Writes). One whose token or connection went while it
+// waited stores nothing.
+func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, filename string, store func(ph shared.PagesHeld, r *http.Request, via commitwords.Subject) error) bool {
 	var via commitwords.Subject
 	if byToken(r) {
 		via = history.AssistantSuffix(viaOf(r), "")
 	}
 	var err error
-	sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { err = store(ph, via) })
+	stillIn := false
+	sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		var now *http.Request
+		if now, stillIn = sv.askedAgain(r); stillIn {
+			err = store(ph, now, via)
+		}
+	})
+	if !stillIn { // answered with the lock let go: the client may read slowly
+		tokenRefused(w, r)
+		return false
+	}
 	if pages.UploadedMeanwhile(err) {
 		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "filename": filename})
 		return false

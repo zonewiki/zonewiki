@@ -183,7 +183,7 @@ func TestAToolWhoseWriteAndWritesDisagreeIsRefused(t *testing.T) {
 		t.Errorf("a tool that writes pages without Write ran: %v, %v", ran, err)
 	}
 	// A Look, which goes with the lock for its write alone: the same.
-	look := func(*mcp.Tools, jsonobj.Obj, string, asker.Asker) (string, func(shared.PagesHeld) (string, error), error) {
+	look := func(*mcp.Tools, jsonobj.Obj, string, asker.Asker) (string, func(shared.PagesHeld, asker.Asker) (string, error), error) {
 		ran = true
 		return "", nil, nil
 	}

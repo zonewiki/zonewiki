@@ -130,7 +130,7 @@ func TestReplaceRefusesAWikiGoneUnderTheLock(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Rename(data+"-away", data) })
 	var got string
-	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { got, err = write(ph) })
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { got, err = write(ph, access.AsUser("")) })
 	if err == nil {
 		t.Errorf("%q; want an error", got)
 	}

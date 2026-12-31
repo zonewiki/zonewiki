@@ -96,11 +96,12 @@ func (ac *Access) writesUnder(p place.Place, u Asker) bool {
 }
 
 // UnderBoth: the write question asks holds for user under the settings
-// their request was let in under (Asker.Since) and under those in effect:
+// their request was let in under (Asker.Since), or as a token's was last
+// asked again (askedAgain in web), and under those in effect:
 // someone whose role was lowered, who left a space or whose account went
 // writes nothing from the change on, in a request running across it
-// neither; a role raised writes in the requests let in after the change,
-// not in one running across it; who had an account when let in and can't
+// neither; a role raised writes in the requests let in, or asked again,
+// after the change; who had an account when let in and can't
 // sign in now (AccountGone) writes nowhere. Both, so it fails closed.
 // Asked once where they are one set, the usual case; asked as it is for an asker
 // already under a set (SettingsUnder).

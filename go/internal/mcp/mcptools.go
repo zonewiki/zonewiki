@@ -1126,9 +1126,10 @@ type mcpTool struct {
 	Write func(tl *Tools, ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error)
 	// In place of Write, for a tool that searches long before it writes: run
 	// without the lock. Its answer where nothing is to be written (write
-	// nil), else what the door runs under the lock for the answer, which
-	// looks again at whatever it writes: anything may have changed since.
-	Look   func(tl *Tools, args jsonobj.Obj, base string, user asker.Asker) (answer string, write func(ph shared.PagesHeld) (string, error), err error)
+	// nil), else what the door runs under the lock for the answer, for the
+	// user as asked again there, which looks again at whatever it writes:
+	// anything may have changed since.
+	Look   func(tl *Tools, args jsonobj.Obj, base string, user asker.Asker) (answer string, write func(ph shared.PagesHeld, user asker.Asker) (string, error), err error)
 	Writes toolWrites
 	// In place of run, for a tool whose answer isn't text alone (read_file: an image).
 	Content func(tl *Tools, args jsonobj.Obj, base string, user asker.Asker) ([]ToolContent, error)

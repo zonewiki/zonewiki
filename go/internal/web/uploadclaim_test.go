@@ -105,7 +105,7 @@ func TestAWaitingUploadsRefusalNamesTheSpace(t *testing.T) {
 			r.AddCookie(&http.Cookie{Name: sharingCookie, Value: "1"})
 		}
 		w := httptest.NewRecorder()
-		stored := web(wk).saveUpload(w, r, "late.txt", func(ph shared.PagesHeld, via commitwords.Subject) error {
+		stored := web(wk).saveUpload(w, r, "late.txt", func(ph shared.PagesHeld, _ *http.Request, via commitwords.Subject) error {
 			return wk.Pages.StoreUpload(ph, alice, place.PlaceOfTask(id, taskmodel.SpaceOwner("secretlab")), "late.txt", strings.NewReader("late"), via, shared.UploadSeen{})
 		})
 		if said := w.Body.String(); stored || w.Code != http.StatusForbidden || !strings.HasPrefix(said, want) {

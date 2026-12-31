@@ -202,7 +202,7 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r = withAsker(r, user, via)
-	r = r.WithContext(context.WithValue(r.Context(), handedKey{}, by))
+	r = r.WithContext(context.WithValue(context.WithValue(r.Context(), handedKey{}, by), byTokenKey{}, true))
 	if !json.Valid(body) {
 		writeJSON(w, http.StatusBadRequest, mcp.RPCError(nil, -32700, "Parse error"))
 		return
@@ -250,7 +250,17 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 // callMCPTool runs a tool for the request r, as its token's user: links in
 // its answer use base-url (the settings file), else the address the client reached Zonewiki at,
 // https behind a proxy that says so (siteURL, as every other address Zonewiki hands out).
+// The token or connection is asked again as the call starts, since those
+// before it in a batch may have taken long, and under the page lock, which
+// the call may have waited for (stillAsked).
 func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([]mcp.ToolContent, error) {
+	// A token replaced on the host is in the settings file alone until a
+	// request looks. Here, where no lock is held.
+	sv.wk.Spaces.ReloadSettings()
+	r, err := sv.stillAsked(r)
+	if err != nil {
+		return nil, err
+	}
 	base := siteURL(sv.wk.Store.Settings().BaseURL, r, "")
 	tool, ok := mcp.ToolTable[name]
 	if !ok {
@@ -263,14 +273,16 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 		return nil, errors.New("MCP " + name + ": the tool table's functions and Writes disagree")
 	}
 	if tool.Look != nil {
-		return sv.runMCPTool(r, name, true, nil, sv.lookThenWrite(tool.Look), args, base)
+		return sv.runMCPTool(r, name, true, nil, sv.lookThenWrite(r, tool.Look), args, base)
 	}
 	if tool.Write == nil {
 		return sv.runMCPTool(r, name, tool.Writes != mcp.ToolWritesNothing, tool.Content, tool.Run, args, base)
 	}
 	var out []mcp.ToolContent
-	var err error
 	sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if r, err = sv.stillAsked(r); err != nil {
+			return
+		}
 		var run mcpRun = func(tl *mcp.Tools, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 			return tool.Write(tl, ph, args, base, user)
 		}
@@ -279,21 +291,51 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 	return out, err
 }
 
+// stillAsked: askedAgain for a tool's call, its refusal one the assistant is
+// told. Never a 401: in a batch it would lose the answers of the calls
+// already done; the client's next request gets it.
+func (sv *Server) stillAsked(r *http.Request) (*http.Request, error) {
+	r, ok := sv.askedAgain(r)
+	if !ok {
+		return r, mcp.ToolErr("This connection or token was ended or replaced meanwhile, so this call did nothing. Connect again.")
+	}
+	return r, nil
+}
+
 // mcpRun: a tool's function as callMCPTool runs it (ToolTable's Run, its
 // Write with the lock's value bound, or its Look: lookThenWrite).
 type mcpRun = func(tl *mcp.Tools, args jsonobj.Obj, base string, user asker.Asker) (string, error)
 
 // lookThenWrite: a tool's Look run without the page lock, then what it is
-// to write, where there is something, under it.
-func (sv *Server) lookThenWrite(look func(*mcp.Tools, jsonobj.Obj, string, asker.Asker) (string, func(shared.PagesHeld) (string, error), error)) mcpRun {
+// to write, where there is something, under it, as whom r's way in gives
+// then: they may have less than whom the look was for.
+func (sv *Server) lookThenWrite(r *http.Request, look func(*mcp.Tools, jsonobj.Obj, string, asker.Asker) (string, func(shared.PagesHeld, asker.Asker) (string, error), error)) mcpRun {
 	return func(tl *mcp.Tools, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 		answer, write, err := look(tl, args, base, user)
 		if err != nil || write == nil {
 			return answer, err
 		}
-		sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { answer, err = write(ph) })
+		sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+			var now *http.Request
+			if now, err = sv.stillAsked(r); err != nil {
+				return
+			}
+			if err = sv.toolMayWrite(userOf(now)); err != nil {
+				return
+			}
+			answer, err = write(ph, userOf(now))
+		})
 		return answer, err
 	}
+}
+
+// toolMayWrite: why user, who changes nothing (a viewer, a connection that
+// only reads), is refused a tool that writes; nil for anyone else.
+func (sv *Server) toolMayWrite(user asker.Asker) error {
+	if sv.wk.Access.ChangesNothing(user) {
+		return mcp.ToolErr(sv.wk.Access.WriteRefused(user, wiki.Place{}).String())
+	}
+	return nil
 }
 
 // runMCPTool: the rest of callMCPTool, for the tool of that name, which
@@ -304,8 +346,10 @@ func (sv *Server) runMCPTool(r *http.Request, name string, writes bool, content 
 	// Asked here first, for an answer that says why before the tool looks
 	// at anything; the operations refuse the same on their own (CanWrite,
 	// MayWriteTasks).
-	if writes && sv.wk.Access.ChangesNothing(userOf(r)) {
-		return nil, mcp.ToolErr(sv.wk.Access.WriteRefused(userOf(r), wiki.Place{}).String())
+	if writes {
+		if err := sv.toolMayWrite(userOf(r)); err != nil {
+			return nil, err
+		}
 	}
 	// Which connection the call came through goes with the arguments, for
 	// the commit's message (mcpMark); whatever a client sent under that

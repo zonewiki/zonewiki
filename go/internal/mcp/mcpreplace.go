@@ -446,7 +446,7 @@ func (tl *Tools) nothingMatches(spec *replaceSpec, user asker.Asker) string {
 // replaceInPages is replace_in_pages' Look: it searches without the page
 // lock, which a dry run never takes, and hands on what writes the pages
 // found, as they are under the lock (searchAgain).
-func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker) (string, func(ph shared.PagesHeld) (string, error), error) {
+func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker) (string, func(ph shared.PagesHeld, user asker.Asker) (string, error), error) {
 	spec, err := tl.replaceArgs(args, user)
 	if err != nil {
 		return "", nil, err
@@ -465,7 +465,7 @@ func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker)
 		return "", nil, ToolErr(fmt.Sprintf("%s would change %d pages, more than max_pages (%d); nothing was "+
 			"written. Check with dry_run, then raise max_pages, or narrow find or under.", strconv.Quote(spec.find), len(hits), spec.maxPages))
 	}
-	return "", func(ph shared.PagesHeld) (string, error) {
+	return "", func(ph shared.PagesHeld, user asker.Asker) (string, error) {
 		hits, err := spec.searchAgain(tl.Ctx, tl.wk, user, hits)
 		if err != nil {
 			return "", err

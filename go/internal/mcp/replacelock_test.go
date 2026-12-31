@@ -34,7 +34,7 @@ func replacelockBetween(t *testing.T, wk *wiki.Wiki, user asker.Asker, between f
 		t.Fatalf("the search: %v; want something to write", err)
 	}
 	between()
-	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { text, err = write(ph) })
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { text, err = write(ph, user) })
 	return text, err
 }
 
