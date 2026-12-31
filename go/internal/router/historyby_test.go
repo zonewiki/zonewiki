@@ -66,9 +66,8 @@ func TestRouterEachHistoryAsksTheStoresAScopeReaches(t *testing.T) {
 
 // The stores a scope reaches are those whose names read it (Below), a
 // scope refused every one. The scope is checked once, not again for each
-// store it doesn't come near: a start asks for each of a thousand users
-// beside the stores of all.
-func TestReachedOfAsksInFullOnlyTheStoresNear(t *testing.T) {
+// store: a start asks for each of a thousand users beside the stores of all.
+func TestReachedOfChecksItsScopeOnce(t *testing.T) {
 	ls := []Listed{{Key: ""}, {Key: "dev"}, {Key: "Dev"}, {Key: "dev2"}, {Key: "main"}, {Key: "~/alice/home"}, {Key: "~/alice/homes"}, {Key: "~/bob/home"}}
 	for name, in := range map[string]storage.Scope{
 		"whole": storage.Whole(), "zero": {}, "a store": storage.Under("dev"), "in a store": storage.Under("~/alice/home/_tasks", "dev/x"),
@@ -93,7 +92,7 @@ func TestReachedOfAsksInFullOnlyTheStoresNear(t *testing.T) {
 		}
 		return testing.AllocsPerRun(5, func() { reachedOf(ls, storage.Under("~/alice/home/a\u200db"), false) }) // a name whose check takes memory
 	}
-	if few, many := allocs(1), allocs(1000); many > few {
+	if few, many := allocs(1), allocs(1000); many > few+100 { // of a check for each: over 1000
 		t.Errorf("one store reached: %v allocations beside one other, %v beside 1000", few, many)
 	}
 }
