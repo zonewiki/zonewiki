@@ -52,14 +52,10 @@ type Access struct {
 		ByHash map[string]AuthCode
 	}
 
-	// grantsCache: the connections as the file at path had them when it was
-	// last read (stamp: storage.FileStamp's), so a call of /mcp doesn't parse
-	// it. A command on the host writes the file too (zonewiki user remove).
-	grantsCache struct {
-		sync.Mutex
-		path, stamp string
-		all         []Grant
-	}
+	// grantsCache: the connections as last read, so a call of /mcp doesn't
+	// parse their file. A command on the host writes it too (zonewiki user
+	// remove).
+	grantsCache keptCache[Grant]
 
 	// grantsMu with the file lock: one change of the connections at a time,
 	// the server's and a command's.

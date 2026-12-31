@@ -16,15 +16,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
-	"zonewiki/internal/settingsfile"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -413,6 +410,13 @@ func (ac *Access) RegroupGrants(names []string, to string) error {
 // folder (grants).
 func (ac *Access) GrantsPath() string { return ac.StatePath("grants") }
 
+// grants: the connections as the list kept at GrantsPath, each until its
+// refresh token expires.
+func (ac *Access) grants() keptList[Grant] {
+	return keptList[Grant]{path: ac.GrantsPath(), mu: &ac.grantsMu, cache: &ac.grantsCache,
+		live: func(g Grant) bool { return ac.Now().Before(g.RefreshExpires) }}
+}
+
 // ReadGrants: the connections whose refresh token hasn't expired, oldest
 // first; none without the file, but a link that leads nowhere is one that
 // can't be read. The slice is the cache's: not to be changed.
@@ -420,69 +424,12 @@ func (ac *Access) GrantsPath() string { return ac.StatePath("grants") }
 // by the door.
 //
 //zone:door
-func (ac *Access) ReadGrants() ([]Grant, error) {
-	path := ac.GrantsPath()
-	st, err := os.Stat(path)
-	if errors.Is(err, os.ErrNotExist) {
-		if l, lerr := os.Lstat(path); lerr != nil || l.Mode()&os.ModeSymlink == 0 { // a file: just made
-			return nil, nil
-		}
-	}
-	if err != nil {
-		return nil, err
-	}
-	stamp := storage.FileStamp(st).String() // change time, size, inode: a rewrite that sets the mtime back too
-	ac.grantsCache.Lock()
-	defer ac.grantsCache.Unlock()
-	if ac.grantsCache.path != path || ac.grantsCache.stamp != stamp {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			return nil, err
-		}
-		var all []Grant
-		if err := json.Unmarshal(b, &all); err != nil {
-			return nil, fmt.Errorf("%s: %w", filepath.Base(store.StateDirIn(ac.Cfg.Data))+"/grants", err)
-		}
-		ac.grantsCache.path, ac.grantsCache.stamp, ac.grantsCache.all = path, stamp, all
-	}
-	live := make([]Grant, 0, len(ac.grantsCache.all))
-	for _, g := range ac.grantsCache.all {
-		if ac.Now().Before(g.RefreshExpires) {
-			live = append(live, g)
-		}
-	}
-	return live, nil
-}
+func (ac *Access) ReadGrants() ([]Grant, error) { return ac.grants().read() }
 
 // ChangeGrants reads the connections, lets change edit them, and writes
 // them back whole (expired ones gone), owner-only.
 func (ac *Access) ChangeGrants(change func(grants []Grant) ([]Grant, error)) error {
-	ac.grantsMu.Lock()
-	defer ac.grantsMu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(ac.GrantsPath()), 0o777); err != nil {
-		return err
-	}
-	unlock, err := store.LockFile(ac.GrantsPath() + ".lock")
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	grants, err := ac.ReadGrants()
-	if err != nil {
-		return err
-	}
-	if grants, err = change(slices.Clone(grants)); err != nil {
-		return err
-	}
-	if grants == nil {
-		grants = []Grant{}
-	}
-	b, _ := json.MarshalIndent(grants, "", "  ")
-	err = settingsfile.Write(ac.GrantsPath(), string(b)+"\n")
-	ac.grantsCache.Lock()
-	ac.grantsCache.stamp = "" // read again: the file is new
-	ac.grantsCache.Unlock()
-	return err
+	return ac.grants().change(change)
 }
 
 // ErrNoGrant: the token belongs to no connection (wrong, expired, revoked:

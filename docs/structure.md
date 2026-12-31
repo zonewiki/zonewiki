@@ -120,7 +120,8 @@ web. Each imports of Zonewiki only what is below it
   placewords.go (how a place is shown), pagepaths.go,
   guidepages.go, spacefile.go (a space's file written), groups.go,
   placefolders.go, private.go, users.go (viewers), grants.go (assistants'
-  connections); access_guard_test.go says what each alone may say.
+  connections), keptlist.go (how their file is read and written);
+  access_guard_test.go says what each alone may say.
 - **Test packages and helpers**: internal/wiki/wikitest: a wiki for each
   test of main, the tools, the web and the wiki's external tests (New,
   NewWikiIn, Settle); access/accesstest (the layers' tests' setup);
