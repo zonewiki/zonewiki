@@ -11,6 +11,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"html/template"
 	"net/http"
@@ -160,8 +161,11 @@ func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 		Asks:     sv.wk.Spaces.AsksFor(rq.Who()),
 		Watches:  sv.wk.Shared.MayWatch(rq.Who()) && sv.wk.Store.Cfg.Caps.History,
 	}
-	v.Watched, v.WatchedMore = sv.wk.News.WatchedShown(rq)
+	// Asked before the rows as well as after them: a look that ends in between
+	// has the place read, too late for these rows.
 	v.WatchUnread = sv.wk.News.WatchUnread(rq.Who())
+	v.Watched, v.WatchedMore = sv.wk.News.WatchedShown(rq)
+	v.WatchUnread = cmp.Or(v.WatchUnread, sv.wk.News.WatchUnread(rq.Who()))
 	v.Unread = len(v.Mentions)+len(v.Asks)+len(v.Watched) > 0
 	if r.URL.Query().Get("rows") != "" {
 		var b bytes.Buffer
