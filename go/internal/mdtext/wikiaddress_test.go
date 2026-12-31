@@ -1,6 +1,9 @@
 package mdtext
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Every spelling of an address of the wiki's is hidden whole, and nothing
 // that only looks like one.
@@ -20,8 +23,19 @@ func TestWikiAddressesAreHidden(t *testing.T) {
 		{"wiki.example/page/müller and", x + " and"},
 		{"nas/page/a", x},
 		{"http://[::1]:5080/page/a", x},
-		{"https://t.example/?u=https%3A%2F%2Fwiki.example%2Fpage%2Facme", "https://t.example/?u=https%3A" + x},
-		{"https://t.example/?u=https://wiki.example/page/acme", "https://t.example/?u=" + x},
+		{"https://t.example/?u=https%3A%2F%2Fwiki.example%2Fpage%2Facme", x},
+		{"https://t.example/?u=https://wiki.example/page/acme", x},
+		// After what is no name: quotes, dashes, arrows, blanks of any kind.
+		{"„/page/clients/acme“ „wiki.example/page/clients/acme“ „https://wiki.example/page/x“", "„" + x + "“ „" + x + "“ „" + x + "“"},
+		{"see “/uploads/main/acme.pdf” «/page/acme» ‘/page/acme’", "see “" + x + "” «" + x + "» ‘" + x + "’"},
+		{"→/page/acme —/page/acme …/page/acme \u00a0/page/acme -/page/acme ../page/acme", "→" + x + " —" + x + " …" + x + " \u00a0" + x + " -" + x + " .." + x},
+		{"https://wiki.example— https://wiki.example“", x + "— " + x + "“"},
+		// Its rests.
+		{"/uploads/main/Acme v1.2 offer final.pdf now", x + " now"},
+		{"https://wiki.example/page/x[1]-acme] /page/a[1", x + "] " + x},
+		{"/notes/x /private/x /users/x /tasks?tag=x /tasks#x /search?q=x /page-preview?page=x /_deleted/x", strings.Repeat(x+" ", 7) + x},
+		{"/uploads/main/a.pdf(a b)[http://wiki.example:5080/page/acme now", x + " now"},
+		{"file:///page/acme", x},
 		{"**https://wiki.example/page/acme**", "**" + x + "**"},
 		{"| https://wiki.example/page/acme|b |", "| " + x + "|b |"},
 		{"at /page/clients/acme now", "at " + x + " now"},
@@ -38,7 +52,8 @@ func TestWikiAddressesAreHidden(t *testing.T) {
 		{"https://other.example/page/acme", ""},
 		{"anna@wiki.example wrote", ""},
 		{"wiki.example is up", ""},
-		{"a homepage/x, ../page/x", ""},
+		{"https://my-wiki.example/a https://wiki.example-x.org/a https://wiki.examplé/a old.wiki.example/a", ""},
+		{"a homepage/x, müller/page/x", ""},
 	} {
 		want := c[1]
 		if want == "" {
@@ -48,8 +63,39 @@ func TestWikiAddressesAreHidden(t *testing.T) {
 			t.Errorf("Hide(%q) = %q, want %q", c[0], got, want)
 		}
 	}
-	if got := AddressesOf(nil).Hide("/page/a https://wiki.example/page/a"); got != x+" https://wiki.example/page/a" {
-		t.Errorf("without a host: %q", got)
+	// No host is known: any with a path of the wiki's may be it.
+	for _, hosts := range [][]string{nil, {"", ":5080"}} {
+		const text = "/page/a https://wiki.example/page/a https://o.example/a wiki.example/page/a"
+		if got, want := AddressesOf(hosts).Hide(text), x+" "+x+" https://o.example/a wiki.example"+x; got != want {
+			t.Errorf("without a host: %q, want %q", got, want)
+		}
+	}
+}
+
+// What is written as a wikilink is found with brackets in it too, and what
+// is none stays.
+func TestBracketLinks(t *testing.T) {
+	const x = AnotherPage
+	for text, want := range map[string]string{
+		"[[a]] b [[c|d]]": x + " b " + x, "[[a [old]]] b": x + " b", "[[a|Acme [1]]] b": x + " b", "[[a [[b]] c]]": x,
+		"[[[a]]]": "[" + x + "]", "[[[old] a]] b": x + " b", "[[a [old]] b": x + " b", "[[a] b]] c": x + " c", "[[[a]] b": "[" + x + " b",
+		"[[a\nb]]": x, "[ [[a]] ]": "[ " + x + " ]", "[[1](u) [2](v)]": "[[1](u) [2](v)]", "[[a\n \nb]]": "[[a\n \nb]]", "[[a": "[[a", "a]]": "a]]", "[[": "[[",
+	} {
+		if got := AddressesOf(nil).Neutral(text); got != want {
+			t.Errorf("%q: %q, want %q", text, got, want)
+		}
+	}
+}
+
+// OwnName says no folder, and never nothing.
+func TestWikilinkOwnName(t *testing.T) {
+	for in, want := range map[string]string{
+		"[[a]]": "[[a]]", "[[a|b]]": "[[a|b]]", "[[x/a]]": "[[x/a|a]]", "[[x/a/]]": "[[x/a/|a]]", "[[a|]]": "[[a|a]]", "[[x/a| ]]": "[[x/a|a]]",
+		"[[x/a#s]]": "[[x/a#s|a › s]]", "[[#s|]]": "[[#s|s]]", "[[#s]]": "[[#s]]",
+	} {
+		if got := ParseWikilink(in).OwnName().String(); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
 	}
 }
 

@@ -3,6 +3,7 @@
 package mdtext
 
 import (
+	"regexp"
 	"strings"
 )
 
@@ -31,19 +32,93 @@ func (l Wikilink) String() string {
 	return s + "]]"
 }
 
-// OwnName: l with a label where it has none and names folders or a space:
-// the page's own name, the last of them, so that its words say nothing of
-// where the page is.
+// OwnName: l with a label where its own says nothing and its page's name is
+// written with folders or a space: the last of its names, so that its words
+// say nothing of where the page is.
 func (l Wikilink) OwnName() Wikilink {
-	page := strings.TrimSpace(l.Page)
-	if l.HasLabel || !strings.Contains(page, "/") {
+	if l.HasLabel && strings.TrimSpace(l.Label) != "" {
 		return l
 	}
-	l.Label, l.HasLabel = page[strings.LastIndex(page, "/")+1:], true
+	page := strings.Trim(l.Page, "/ \t")
+	name := strings.TrimSpace(page[strings.LastIndex(page, "/")+1:])
+	if !l.HasLabel && name == strings.TrimSpace(l.Page) {
+		return l
+	}
+	l.Label, l.HasLabel = name, true
 	if section := strings.TrimSpace(l.Section); section != "" {
-		l.Label += " › " + section
+		l.Label = strings.TrimPrefix(name+" › "+section, " › ")
 	}
 	return l
+}
+
+// BracketLinks: where text (its code masked) has what is written as a
+// wikilink, each from its "[[" to its "]]", brackets in it or not
+// ("[[plan [old]]]", which is no link and still says its page), the
+// outermost of nested ones; none over a blank line.
+func BracketLinks(text string) [][2]int {
+	pair := bracketPairs(text)
+	var found [][2]int
+	shut := -1 // the first "]]" at or after i; len(text): none
+	for i := 0; i+1 < len(text); i++ {
+		inner, ok := pair[i+1]
+		if text[i] != '[' || text[i+1] != '[' {
+			continue
+		}
+		if in, deeper := pair[i+2]; ok && deeper && in == inner-1 {
+			continue // "[[[x]]]": the link starts at the next
+		}
+		end := inner + 2
+		if outer, both := pair[i]; !ok || !both || outer != inner+1 {
+			if shut < i {
+				if shut = strings.Index(text[i:], "]]"); shut < 0 {
+					return found
+				}
+				shut += i
+			}
+			if blankLineRE.MatchString(text[i:min(shut, i+maxLinkRead)]) {
+				continue
+			}
+			end = shut + 2
+		}
+		found = append(found, [2]int{i, end})
+		i = end - 1
+	}
+	return found
+}
+
+// maxLinkRead: the most bytes a "[[" is followed for the blank line that
+// ends its paragraph, so that many of them cost no more; past it, it is
+// taken for a link.
+const maxLinkRead = 4096
+
+var blankLineRE = regexp.MustCompile(`\n[ \t\r]*\n`)
+
+// bracketPairs: for each "[" of text the "]" that closes it, within its
+// paragraph.
+func bracketPairs(text string) map[int]int {
+	pair := map[int]int{}
+	var open []int
+	blank := false // only blanks since the last line's end
+	for i := range len(text) {
+		switch c := text[i]; c {
+		case '\n':
+			if blank {
+				open = open[:0]
+			}
+			blank = true
+			continue
+		case ' ', '\t', '\r':
+			continue
+		case '[':
+			open = append(open, i)
+		case ']':
+			if n := len(open); n > 0 {
+				pair[open[n-1]], open = i, open[:n-1]
+			}
+		}
+		blank = false
+	}
+	return pair
 }
 
 // TaskEmbed: a wikilink's page part (trimmed) is a task's embed, not a

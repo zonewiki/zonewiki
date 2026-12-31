@@ -6,6 +6,8 @@ package mdtext
 import (
 	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // AnotherPage: the words a stranger reads where a page names one they
@@ -17,25 +19,35 @@ const AnotherPage = "(another page)"
 // space or a task (AddressesOf).
 type WikiAddresses struct {
 	hosts  map[string]bool // as hostName gives them
-	hosted *regexp.Regexp  // up to the host; nil: no host is known
+	hosted *regexp.Regexp  // up to the host; nil: no host is known, and any may be the wiki's
 }
 
-// addressEnders: what ends an address: a blank, what encloses one, a
-// label's "]" and a table's "|". A URL may hold less: a name in it written
+// addressEnders: what ends an address: a blank, what encloses one and a
+// table's "|"; a "]" or "}" it didn't open does too (addressStop). A URL may hold less: a name in it written
 // as it is ("/page/müller") is part of it.
-const addressEnders = " \t\r\n\f\v<>\"]|"
+const addressEnders = " \t\r\n\f\v<>\"|"
 
 // wikiPathRE: the start of a path of the wiki's that says a name after it.
-var wikiPathRE = regexp.MustCompile(`(?i)/(?:page|edit|view|history|revision|diff|folder|uploads|_assets|_tasks|spaces|groups|tasks)(?:/|%2f)`)
+var wikiPathRE = regexp.MustCompile(`(?i)/(?:page|pages|page-preview|edit|view|history|revision|diff|diff-uncommitted|uncommitted|` +
+	`folder|move-folder|append|delete|rename|new|read|watch|tell|promote|relink|restore|restore-deleted|uploads|_assets|_tasks|_deleted|` +
+	`spaces|groups|tasks|notes|private|users|search)(?:[/?#]|%2f|%3f|%23)`)
+
+// fileExt: a file's extension, not a version's number ("v1.2 offer.pdf").
+const fileExt = `\.(?:[A-Za-z][A-Za-z0-9]{1,7}|7z)`
 
 // spacedFileRE: what follows an address of a file whose name goes on after
-// a space ("/_assets/Our plan.pdf"), up to its extension.
-var spacedFileRE = regexp.MustCompile(`^ [^\n<>"\]|]{0,200}?\.[A-Za-z0-9]{1,8}\b`)
+// a space ("/_assets/Our plan.pdf"), up to its extension. fileExtRE: a name
+// that has it already.
+var (
+	spacedFileRE = regexp.MustCompile(`^ [^\n<>"|]{0,200}?` + fileExt + `\b`)
+	fileExtRE    = regexp.MustCompile(fileExt + `(?:[?#].*)?$`)
+)
 
 // AddressesOf: the finder for a wiki that answers at hosts, each as a
 // request or a setting has it ("wiki:5080", "https://wiki/"): its port and
 // scheme don't count, so any of them is the wiki's. An empty one is left
-// out.
+// out. Where none is left, any host may be the wiki's: an address on any
+// with a path of the wiki's is taken for one.
 func AddressesOf(hosts []string) *WikiAddresses {
 	var names []string
 	known := map[string]bool{}
@@ -71,7 +83,9 @@ func hostName(host string) string {
 // Find: where the wiki's addresses are in text, in order, none overlapping
 // another; a sentence's marks after one, and a ")" it didn't open, aren't
 // its own. What is part of a longer name ("mywiki.example" for the host
-// "wiki.example", another site's "/page/x") is none.
+// "wiki.example", another site's "/page/x") is none. One inside a URL (a
+// translator's "?u=https://…") is all of that URL: the rest would be a link
+// to nowhere.
 func (a *WikiAddresses) Find(text string) [][2]int {
 	var found [][2]int
 	hosted, path := &headWalk{re: a.hosted}, &headWalk{re: wikiPathRE}
@@ -84,11 +98,13 @@ func (a *WikiAddresses) Find(text string) [][2]int {
 			return found
 		}
 		start, end := m[0], m[1]
-		if joinedBefore(text, start) || end < len(text) && nameByte(text[end]) && nameByte(text[end-1]) || goesOn(text, end) {
+		host := text[start] != '/' || strings.HasPrefix(text[start:], "//") // not a path alone
+		if host && (hostBefore(text, start) || hostAfter(text, end)) || !host && a.hosted != nil && nameEndsAt(text, start) {
 			at = start + 1 // part of a longer name
 			continue
 		}
 		end = addressStop(text, start, end)
+		start = urlStart(text, at, start)
 		found = append(found, [2]int{start, end})
 		at = end
 	}
@@ -116,17 +132,17 @@ func (w *headWalk) from(text string, at int) []int {
 	return w.last
 }
 
-// goesOn: the host that ends at end is the start of another's name
-// ("wiki" in "wiki.example"): a "." and more of a name around end.
-func goesOn(text string, end int) bool {
-	if end >= len(text) {
-		return false
+// urlStart: where the URL that goes on without a blank to start begins, not
+// before from; start where there is none.
+func urlStart(text string, from, start int) int {
+	run := from + strings.LastIndexAny(text[from:start], addressEnders) + 1
+	if m := urlStartRE.FindStringIndex(text[run:start]); m != nil {
+		return run + m[0]
 	}
-	if text[end-1] == '.' {
-		return nameByte(text[end])
-	}
-	return text[end] == '.' && nameByte(text[end-1]) && end+1 < len(text) && nameByte(text[end+1])
+	return start
 }
+
+var urlStartRE = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*(?::|%3a)(?:/|%2f){2}`)
 
 // Path: the path, with its query and fragment, of target where that is a
 // web address on a host of the wiki's written plainly; ok false for any
@@ -143,54 +159,108 @@ func (a *WikiAddresses) Path(target string) (path string, ok bool) {
 	return path, a.hosts[hostName(host)]
 }
 
-// joinedBefore: what starts at start goes on from a name before it. A
-// scheme's or a "//"'s start does so harmlessly: its host decides.
-func joinedBefore(text string, start int) bool {
-	if start == 0 || strings.HasPrefix(text[start:], "//") || strings.HasPrefix(text[start:], `\\`) || text[start] == '%' {
+// hostBefore: the host that starts at start is the end of another's
+// ("mywiki.example"), or a name in another site's path. A scheme's or a
+// "//"'s start is none: its host decides.
+func hostBefore(text string, start int) bool {
+	if strings.HasPrefix(text[start:], "//") || strings.HasPrefix(text[start:], `\\`) || text[start] == '%' {
 		return false
 	}
-	before := strings.ToLower(text[max(0, start-3):start])
-	if before == "%2f" || before == "%40" {
+	before := text[:start]
+	if escaped := strings.ToLower(before[max(0, start-3):]); escaped == "%2f" || escaped == "%40" {
 		return false
 	}
-	c := text[start-1]
-	return nameByte(c) || c == '.' || c == '@' || c == '/' || c == '~'
+	if path, ok := strings.CutSuffix(before, "/"); ok {
+		return nameEndsAt(path, len(path))
+	}
+	return nameEndsAt(before, start) || before != "" && strings.IndexByte("-._", before[start-1]) >= 0
 }
 
-// nameByte: a byte a host's or a path's name goes on with.
-func nameByte(c byte) bool {
-	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c >= 0x80
+// hostAfter: the host that ends at end is the start of another's ("wiki"
+// in "wiki.example"). One a path follows has its end before it.
+func hostAfter(text string, end int) bool {
+	last := text[end-1]
+	if last != '.' && !nameEndsAt(text, end) {
+		return false
+	}
+	rest := text[end:]
+	if last != '.' {
+		if strings.HasPrefix(rest, "-") {
+			return true
+		}
+		rest = strings.TrimPrefix(rest, ".")
+	}
+	r, _ := utf8.DecodeRuneInString(rest)
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
+}
+
+// nameEndsAt: a name's letter or digit is before at: what starts there goes
+// on from it. Quotes, dashes and blanks, ASCII or not, end a name.
+func nameEndsAt(text string, at int) bool {
+	r, _ := utf8.DecodeLastRuneInString(text[:at])
+	return unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
 // addressStop: the end of the address whose start is text[start:end]: past
 // what follows without a blank, and the rest of a file's name with spaces
 // in it, before the marks of the sentence.
 func addressStop(text string, start, end int) int {
-	if n := strings.IndexAny(text[end:], addressEnders); n >= 0 {
-		end += n
-	} else {
-		end = len(text)
-	}
-	if n := strings.IndexByte(text[start:end], '}'); n >= 0 && !strings.Contains(text[start:start+n], "{") {
-		end = start + n // TeX's: \href{address}{words}
-	}
+	end = runEnd(text, end)
+	end = min(end, start+closesAt(text[start:end], '[', ']'), start+closesAt(text[start:end], '{', '}')) // a label's, TeX's
 	addr := text[start:end]
 	last := addr[strings.LastIndex(addr, "/")+1:]
-	if (strings.Contains(addr, "/_assets/") || strings.Contains(addr, "/uploads/")) && !strings.Contains(last, ".") {
+	if (strings.Contains(addr, "/_assets/") || strings.Contains(addr, "/uploads/")) && !fileExtRE.MatchString(last) {
 		if m := spacedFileRE.FindStringIndex(text[end:]); m != nil {
-			end += m[1]
+			end = runEnd(text, end+m[1])
 		}
 	}
 	unopened := strings.Count(text[start:end], ")") - strings.Count(text[start:end], "(")
-	for ; end > start+1; end-- {
-		c := text[end-1]
-		if c == ')' && unopened > 0 {
+	for end > start+1 {
+		r, n := utf8.DecodeLastRuneInString(text[start:end])
+		if r == ')' && unopened > 0 {
 			unopened--
-		} else if !strings.ContainsRune(".,;:!?*_~'`", rune(c)) {
+		} else if !strings.ContainsRune(".,;:!?*_~'`“”‘’«»‹›…–—", r) {
 			break
 		}
+		end -= n
 	}
 	return end
+}
+
+// runEnd: where what goes on without a blank from end stops.
+func runEnd(text string, end int) int {
+	if n := strings.IndexAny(text[end:], addressEnders); n >= 0 {
+		return end + n
+	}
+	return len(text)
+}
+
+// closesAt: where s closes what it didn't open; len(s) where it doesn't.
+func closesAt(s string, open, end byte) int {
+	depth := 0
+	for i := range len(s) {
+		switch s[i] {
+		case open:
+			depth++
+		case end:
+			if depth--; depth < 0 {
+				return i
+			}
+		}
+	}
+	return len(s)
+}
+
+// Neutral: text, words and no code, without a name of another page's a link
+// says: each [[…]] and each of the wiki's addresses as AnotherPage.
+func (a *WikiAddresses) Neutral(text string) string {
+	var b strings.Builder
+	at := 0
+	for _, s := range BracketLinks(text) {
+		b.WriteString(text[at:s[0]] + AnotherPage)
+		at = s[1]
+	}
+	return a.Hide(b.String() + text[at:])
 }
 
 // Hide: text with each of the wiki's addresses as AnotherPage.
