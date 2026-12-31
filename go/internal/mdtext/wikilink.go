@@ -54,7 +54,8 @@ func (l Wikilink) OwnName() Wikilink {
 // BracketLinks: where text (its code masked) has what is written as a
 // wikilink, each from its "[[" to its "]]", brackets in it or not
 // ("[[plan [old]]]", which is no link and still says its page), the
-// outermost of nested ones; none over a blank line.
+// outermost of nested ones; none over a blank line. Lists of numbers
+// ("[[1, 2], [3, 4]]") are none.
 func BracketLinks(text string) [][2]int {
 	pair := bracketPairs(text)
 	var found [][2]int
@@ -79,6 +80,9 @@ func BracketLinks(text string) [][2]int {
 				continue
 			}
 			end = shut + 2
+		}
+		if inside := text[i+2 : end-2]; strings.ContainsAny(inside, "[]") && strings.Trim(inside, "0123456789 \t\r\n,.()[]") == "" {
+			continue
 		}
 		found = append(found, [2]int{i, end})
 		i = end - 1

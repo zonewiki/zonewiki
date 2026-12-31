@@ -117,6 +117,7 @@ func TestBracketLinks(t *testing.T) {
 	for text, want := range map[string]string{
 		"[[a]] b [[c|d]]": x + " b " + x, "[[a [old]]] b": x + " b", "[[a|Acme [1]]] b": x + " b", "[[a [[b]] c]]": x,
 		"[[[a]]]": "[" + x + "]", "[[[old] a]] b": x + " b", "[[a [old]] b": x + " b", "[[a] b]] c": x + " c", "[[[a]] b": "[" + x + " b",
+		"[[a\nb]]": x, "[ [[a]] ]": "[ " + x + " ]", "[[1](u) [2](v)]": "[[1](u) [2](v)]", "[[a\n \nb]]": "[[a\n \nb]]", "[[1, 2], [3, 4]] [[1.5,\n(2)], [3]]": "[[1, 2], [3, 4]] [[1.5,\n(2)], [3]]", "[[2026]] [[1, 2]]": x + " " + x, "[[1, 2], [[2026]]]": "[[1, 2], " + x + "]", "[[1, a], [2]]": x,
 		"[[a": "[[a", "a]]": "a]]", "[[": "[[",
 	} {
 		if got := AddressesOf(nil).Neutral(text); got != want {
