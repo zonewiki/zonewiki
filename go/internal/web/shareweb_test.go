@@ -231,6 +231,38 @@ func TestSharePagesTakeTurns(t *testing.T) {
 	wk, sv := shareWebWiki(t)
 	busy, _ := wikitest.ShareLink(t, wk, "dev/clients/plan", false)
 	other, _ := wikitest.ShareLink(t, wk, "dev/clients/plan", false)
+	made := time.Now()
+	synctest.Test(t, func(t *testing.T) { // a link's files at work, all it has turns for and one that waits
+		time.Sleep(time.Until(made)) // the bubble's clock starts before the link was made
+		pagesTurns, filesTurns := sv.shareSlots, sv.shareFileSlots
+		defer func() { sv.shareSlots, sv.shareFileSlots = pagesTurns, filesTurns }()
+		sv.shareSlots, sv.shareFileSlots = slots.New(shareSlotsAll), slots.New(shareSlotsAll) // the bubble's own, to wait on
+		ask, sent := make(chan struct{}), make(chan int)
+		file := sv.byShare(func(*pages.OpenedShare, shareAsked) (shareAnswer, error) {
+			<-ask
+			return shareAnswer{body: []byte("x")}, nil
+		})
+		for range shareSlotsAll/2 + 1 {
+			go func() {
+				r, w := httptest.NewRequest("GET", "/share/x/file/a.png", nil), httptest.NewRecorder()
+				r.SetPathValue("token", busy)
+				r.SetPathValue("name", "a.png")
+				file(w, r)
+				sent <- w.Code
+			}()
+		}
+		synctest.Wait()
+		began := time.Now()
+		if w := shareWebGet(t, sv, busy); w.Code != http.StatusOK || time.Since(began) != 0 {
+			t.Errorf("a page beside its own files: %d after %v", w.Code, time.Since(began))
+		}
+		close(ask)
+		for range shareSlotsAll/2 + 1 {
+			if code := <-sent; code != http.StatusOK {
+				t.Errorf("a file: %d", code)
+			}
+		}
+	})
 	var frees []func()
 	for range shareSlotsAll / 2 {
 		free, ok := sv.shareSlots.Take(busy)
@@ -269,10 +301,12 @@ func TestSharePagesTakeTurns(t *testing.T) {
 		}
 	}
 	synctest.Test(t, func(t *testing.T) { // every slot taken, and none given back
-		sv.shareSlots = slots.New(shareSlotsAll)
-		for _, user := range []string{"a", "a", "b", "b"} {
-			if _, ok := sv.shareSlots.Take(user); !ok {
-				t.Fatal("no slot")
+		sv.shareSlots, sv.shareFileSlots = slots.New(shareSlotsAll), slots.New(shareSlotsAll)
+		for _, turns := range []*slots.Slots{sv.shareSlots, sv.shareFileSlots} {
+			for _, user := range []string{"a", "a", "b", "b"} {
+				if _, ok := turns.Take(user); !ok {
+					t.Fatal("no slot")
+				}
 			}
 		}
 		for _, c := range []struct {

@@ -117,11 +117,14 @@ type Server struct {
 	// shareSlots: the pages worked out for share links now, by link
 	// (shareweb.go); its own lock.
 	shareSlots *slots.Slots
+	// shareFileSlots: their files on the way to being sent, apart from the
+	// pages, which so never wait behind them.
+	shareFileSlots *slots.Slots
 }
 
 // newServer: a server of wk, with what it keeps made.
 func newServer(wk *wiki.Wiki) *Server {
-	sv := &Server{wk: wk, gitSlots: slots.New(gitSlotsAll), shareSlots: slots.New(shareSlotsAll)}
+	sv := &Server{wk: wk, gitSlots: slots.New(gitSlotsAll), shareSlots: slots.New(shareSlotsAll), shareFileSlots: slots.New(shareSlotsAll)}
 	sv.views = sv.viewsOf(wk.Pages.Kinds)
 	sv.pageChanges.pages = map[string]wiki.ChangeFacts{}
 	sv.forwarders.seen = map[netip.Addr]bool{}

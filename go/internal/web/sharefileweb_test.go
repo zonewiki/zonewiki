@@ -322,7 +322,7 @@ func TestASharedFileOnItsWayHoldsNoTurn(t *testing.T) {
 	w := shareFileReader{httptest.NewRecorder(), func() {
 		began = true
 		for range shareSlotsAll / 2 {
-			free, ok := sv.shareSlots.Take(token)
+			free, ok := sv.shareFileSlots.Take(token)
 			if !ok {
 				t.Fatal("the file being sent holds a turn")
 			}
