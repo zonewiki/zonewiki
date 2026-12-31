@@ -57,35 +57,75 @@ func (s *tarSource) Next() (Entry, error) {
 	}
 }
 
-// Zip: the entries of the zip in r, size bytes long; a zip is read from its
-// end, so it needs a file to seek in, not a stream. A zip's links are in
-// its mode bits, which make them Other; a name that isn't UTF-8 refuses the
-// archive (a zip may hold names in an old code page, which no one could
-// read back). A size its headers state is never trusted: Unpack counts what
-// it writes, and a file longer than its header says is an error of its
-// reader.
-func Zip(r io.ReaderAt, size int64) Source { return &zipSource{r: r, size: size} }
+// ErrListTooLong: the list of a zip's entries is longer than Zip was told
+// to read.
+var ErrListTooLong = errors.New("the zip's list of files is too long")
 
-type zipSource struct {
-	r     io.ReaderAt
-	size  int64
-	files []*zip.File
-	open  bool
+// Zip: the entries of the zip in r, size bytes long; a zip is read from its
+// end, so it needs a file to seek in, not a stream. Its list of entries is
+// read whole, into memory, at the first Next: at most maxList bytes of it (0:
+// any number), else ErrListTooLong, whatever number of entries it states. A
+// zip's links are in its mode bits, which make them Other; a name that isn't
+// UTF-8 refuses the archive (a zip may hold names in an old code page, which
+// no one could read back). A size its headers state is never trusted: Unpack
+// counts what it writes, and a file longer than its header says is an error
+// of its reader.
+func Zip(r io.ReaderAt, size, maxList int64) *ZipSource {
+	return &ZipSource{r: r, size: size, maxList: maxList}
 }
 
-func (s *zipSource) Next() (Entry, error) {
+// ZipSource: Zip's Source, which can be gone through again (Rewind).
+type ZipSource struct {
+	r       io.ReaderAt
+	size    int64
+	maxList int64
+	files   []*zip.File
+	next    int
+	open    bool
+}
+
+// Rewind: the next entry is the first again, the list not read again.
+func (s *ZipSource) Rewind() { s.next = 0 }
+
+// listReader reads r, at most left bytes while a zip's list is read (list).
+type listReader struct {
+	r    io.ReaderAt
+	list bool
+	left int64
+}
+
+func (l *listReader) ReadAt(p []byte, off int64) (int, error) {
+	if l.list {
+		if l.left < int64(len(p)) {
+			return 0, ErrListTooLong
+		}
+		l.left -= int64(len(p))
+	}
+	return l.r.ReadAt(p, off)
+}
+
+// listSlack: what finding a zip's list reads besides it (its end record
+// looked for in the last 65 KB, buffers).
+const listSlack = 128 << 10
+
+func (s *ZipSource) Next() (Entry, error) {
 	if !s.open {
-		zr, err := zip.NewReader(s.r, s.size)
+		r := &listReader{r: s.r, list: s.maxList > 0, left: s.maxList + listSlack}
+		zr, err := zip.NewReader(r, s.size)
+		r.list = false // from here on it reads the files
+		if errors.Is(err, ErrListTooLong) {
+			return Entry{}, ErrListTooLong
+		}
 		if err != nil && !errors.Is(err, zip.ErrInsecurePath) { // a name leading out: nameParts says which
 			return Entry{}, errFormat{"a zip", err.Error()}
 		}
 		s.files, s.open = zr.File, true
 	}
-	if len(s.files) == 0 {
+	if s.next >= len(s.files) {
 		return Entry{}, io.EOF
 	}
-	f := s.files[0]
-	s.files = s.files[1:]
+	f := s.files[s.next]
+	s.next++
 	if !utf8.ValidString(f.Name) {
 		return Entry{}, errRefused(fmt.Sprintf("the name %q in it isn't UTF-8", f.Name))
 	}

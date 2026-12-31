@@ -2,12 +2,12 @@
 // the form (GET /import), the zip uploaded with it (POST /import) and its
 // report, Import (POST /import/apply, ImportOp) and Cancel (POST
 // /import/cancel). What waits in .zone/imports/<id>/ and how it is
-// unpacked and converted is imports.go's.
+// unpacked and converted is imports.go's, the work after an upload
+// importjobs.go's, whose progress GET /import/progress says.
 
 package web
 
 import (
-	"encoding/json"
 	"errors"
 	"html/template"
 	"io"
@@ -29,13 +29,15 @@ import (
 )
 
 func (sv *Server) importRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /import", sv.importForm)    // and ?id=, an upload's report
+	mux.HandleFunc("GET /import", sv.importForm) // and ?id=, an upload's report, or its progress
+	mux.HandleFunc("GET /import/progress", sv.importProgress)
 	mux.HandleFunc("POST /import", sv.importUpload) // writes no page: only into .zone/imports/
 	mux.HandleFunc("POST /import/apply", sv.writesPages(sv.importApply))
 	mux.HandleFunc("POST /import/cancel", sv.importCancel)
 }
 
-// importView: /import (import.html): the form, or an upload's report.
+// importView: /import (import.html): the form, an upload's report, or how
+// far the work on it is.
 type importView struct {
 	view
 	formSpaces            // the form's Space
@@ -46,6 +48,7 @@ type importView struct {
 	MaxUploadBytes int64  // upload-max, for the check in the browser (js/importform.js)
 	TooLarge       string // what that check says
 	Report         *importReport
+	Working        string // the id of an upload being unpacked and checked, in place of the form
 	BreadcrumbHTML template.HTML
 }
 
@@ -95,7 +98,7 @@ func (sv *Server) importFailed(w http.ResponseWriter, r *http.Request, v *import
 
 // importForm: GET /import, the form (Import pages in the search list);
 // with id, the report of the user's waiting import, where the upload
-// leads (another's, or one gone, 404 as Import's). A Space the address names
+// leads, or while it is worked on how far that is (another's, or one gone, 404 as Import's). A Space the address names
 // that the form can't offer is refused, never the form with another.
 func (sv *Server) importForm(w http.ResponseWriter, r *http.Request) {
 	sv.wk.SweepImports()
@@ -106,6 +109,15 @@ func (sv *Server) importForm(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	if q.Has("id") {
+		// The work first: ended meanwhile, its import waits.
+		if work, ok := sv.wk.ImportWork(user, q.Get("id")); ok {
+			if work.Err != nil {
+				sv.importFailed(w, r, &importView{Unchosen: true}, work.Err)
+				return
+			}
+			sv.showImport(w, sv.newReq(r), http.StatusOK, &importView{Working: q.Get("id")})
+			return
+		}
 		wi, ok := sv.wk.UserImport(user, q.Get("id"))
 		if !ok {
 			// Another's says the same: nothing of it.
@@ -128,16 +140,16 @@ func (sv *Server) importForm(w http.ResponseWriter, r *http.Request) {
 	sv.showImport(w, sv.newReq(r), http.StatusOK, &importView{formSpaces: spaces})
 }
 
-// importUpload: POST /import, the zip and where its pages go: unpacked
-// into a waiting folder of its own, converted, and answered with a 303
-// to its report (GET /import?id=), which import.json keeps, so a reload
-// sends nothing again and converts nothing again; to the form's script
-// (uploadAsks), {"report": that address}. Whatever refuses it (a folder that is
+// importUpload: POST /import, the zip and where its pages go: taken into a
+// waiting folder of its own, then unpacked and converted in the background
+// (StartImport). The form's script (uploadAsks) is answered at once,
+// {"progress": the address that says how far it is (importProgress)}; a form
+// posted without it is answered when that is done, with a 303 to the report
+// (GET /import?id=), which import.json keeps, so a reload sends nothing
+// again and converts nothing again. Whatever refuses it (a folder that is
 // there or not the user's, a zip too big or not a zip of notes, a wiki
-// without room) answers the form again with why, its folder removed
-// first; the zip is deleted as soon as it is unpacked, before the report.
-//
-//zone:complex 18
+// without room) answers the form again with why, its folder removed first;
+// the zip is deleted as soon as it is unpacked, before the report.
 func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 	sv.wk.SweepImports()
 	user := userOf(r)
@@ -191,49 +203,50 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 		sv.importFailed(w, r, v, err)
 		return
 	}
-	sv.wk.DropImportsOf(user, id) // the new one takes its place
-	err = sv.wk.UnpackImport(&wi, zip, size, strings.TrimSuffix(pagefiles.BaseName(zipName), filepath.Ext(zipName)))
-	if rmErr := os.Remove(zip); rmErr != nil && !errors.Is(rmErr, os.ErrNotExist) && err == nil {
-		err = rmErr
+	kept = true // the job's from here on
+	job := sv.wk.StartImport(user, wiki.ImportUpload{Waiting: wi, Options: opts, Zip: zip, Size: size,
+		Name: strings.TrimSuffix(pagefiles.BaseName(zipName), filepath.Ext(zipName))})
+	if uploadAsks(r) {
+		writeJSON(w, http.StatusOK, map[string]string{"progress": "/import/progress?id=" + id})
+		return
 	}
-	if err != nil {
+	if err := job.Wait(); err != nil {
 		sv.importFailed(w, r, v, err)
 		return
 	}
-	plan, err := sv.wk.ConvertImport(wi, opts)
-	if err != nil {
-		sv.importFailed(w, r, v, err)
-		return
-	}
-	if err := sv.wk.Store.CheckRoom(wiki.PlanSize(plan, os.DirFS(wi.Notes(sv.wk)))); err != nil {
-		sv.importFailed(w, r, v, err)
-		return
-	}
-	wi.At = sv.wk.Store.Now()
-	keepReport(&wi, plan)
-	b, _ := json.Marshal(wi)
-	if err := os.WriteFile(filepath.Join(wi.Dir(sv.wk), "import.json"), b, 0o600); err != nil {
-		serverError(w, r, err)
-		return
-	}
-	kept = true
-	sv.wk.DropImportsOf(user, id) // one uploaded meanwhile
-	uploadTaken(w, r, "/import?id="+id)
+	http.Redirect(w, r, "/import?id="+id, http.StatusSeeOther)
 }
 
-// uploadTaken answers an upload taken in with its report's address: a
-// 303 to it, or {"report": it} to the form's script (uploadAsks).
-func uploadTaken(w http.ResponseWriter, r *http.Request, report string) {
-	if uploadAsks(r) {
-		writeJSON(w, http.StatusOK, map[string]string{"report": report})
+// importProgress: GET /import/progress?id=, how far the work on the user's
+// upload is, for js/importform.js: {"step", "done", "total", "unit"} while it
+// runs, {"report": its address} once it waits for Import, {"error": why} with
+// the refusal's status where it was refused; 404 for one that is neither
+// (another's, cancelled, past its hour).
+func (sv *Server) importProgress(w http.ResponseWriter, r *http.Request) {
+	user, id := userOf(r), r.URL.Query().Get("id")
+	said := func(status int, why string) { writeJSON(w, status, map[string]string{"error": why}) }
+	if work, ok := sv.wk.ImportWork(user, id); ok {
+		pe, refused := refusal.RefusalOf(work.Err)
+		switch {
+		case refused:
+			said(refusalStatus(pe.Kind), pe.Text())
+		case work.Err != nil: // logged as it ended
+			said(http.StatusInternalServerError, wiki.MsgImportWorkFailed.With().String())
+		default:
+			writeJSON(w, http.StatusOK, map[string]any{"step": work.Step, "done": work.Done, "total": work.Total, "unit": work.Unit})
+		}
 		return
 	}
-	http.Redirect(w, r, report, http.StatusSeeOther)
+	if _, ok := sv.wk.UserImport(user, id); ok {
+		writeJSON(w, http.StatusOK, map[string]string{"report": "/import?id=" + id})
+		return
+	}
+	said(http.StatusNotFound, wiki.MsgImportGone.With().String())
 }
 
 // uploadAsks: POST /import sent by the form's script (js/importform.js,
-// Accept: application/json), which shows the answer itself: the report's
-// address to go to, or the refusal in the form, the Space and folder kept.
+// Accept: application/json), which shows the answer itself: the progress to
+// ask for, or the refusal in the form, the Space and folder kept.
 func uploadAsks(r *http.Request) bool {
 	return r.Method == http.MethodPost && r.URL.Path == "/import" && r.Header.Get("Accept") == "application/json"
 }
@@ -340,13 +353,8 @@ func (sv *Server) readImportForm(mr *multipart.Reader, zip string) (name string,
 	}
 }
 
-// keepReport: what the report of wi shows, from its plan.
-func keepReport(wi *wiki.WaitingImport, plan *mdimport.Plan) {
-	wi.Pages, wi.Files, wi.Report = len(plan.Pages), len(plan.Files), plan.Report
-}
-
 // reportOf: the report of what wi imports, as its conversion kept it
-// (keepReport).
+// (KeepReport).
 func (sv *Server) reportOf(rq *shared.Req, wi wiki.WaitingImport) *importReport {
 	rep := &importReport{ID: wi.ID, Folder: wi.Folder, Name: wi.Name, Pages: wi.Pages, Files: wi.Files}
 	if wi.Report.Source != mdimport.Markdown {
@@ -420,7 +428,7 @@ func (sv *Server) importApply(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 	}
 	if _, err := sv.wk.Pages.ImportOp(ph, user, wi.Folder, plan, os.DirFS(wi.Notes(sv.wk)), wi.Name, ""); err != nil {
 		if pe, ok := refusal.RefusalOf(err); ok {
-			keepReport(&wi, plan)
+			wi.KeepReport(plan)
 			v.Report, v.Error = sv.reportOf(sv.newReq(r), wi), pe.Text()
 			sv.showImport(w, sv.newReq(r), refusalStatus(pe.Kind), v)
 			return
@@ -433,10 +441,15 @@ func (sv *Server) importApply(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 }
 
 // importCancel: POST /import/cancel, Cancel on the report: the user's
-// waiting import removed at once; back to the form.
+// waiting import removed at once, or the work on it stopped; back to the
+// form.
 func (sv *Server) importCancel(w http.ResponseWriter, r *http.Request) {
 	id := r.PostFormValue("id")
 	sv.wk.SweepImports()
+	if sv.wk.CancelImportWork(userOf(r), id) {
+		http.Redirect(w, r, "/import", http.StatusSeeOther)
+		return
+	}
 	sv.wk.ImportsMu.Lock()
 	wi, ok := sv.wk.UserImport(userOf(r), id)
 	if ok && !sv.wk.ImportsMu.Busy[id] {

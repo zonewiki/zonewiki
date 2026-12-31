@@ -1,7 +1,7 @@
 // Importing pages in the browser (Importing pages in docs/spec/editor.md):
 // a zip of a folder of markdown notes (an Obsidian vault for one) or of a
 // DokuWiki is uploaded (importsweb.go), unpacked into .zone/imports/<id>/ and
-// converted to a plan, which the report shows; Import writes it
+// converted to a plan (importjobs.go), which the report shows; Import writes it
 // (ImportOp), Cancel drops it. The zip itself is deleted as soon as it is
 // unpacked; what was unpacked waits for its uploader alone, an hour at
 // most, and nothing of it is in git or shown by any route.
@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/access"
@@ -41,16 +42,19 @@ const importsDirName = "imports"
 // importWait: how long an import waits for Import or Cancel.
 var importWait = time.Hour
 
-// What an upload may unpack to: entries, kept or not, and bytes, as so
-// many times upload-max. Measured (tests/bench_import.py): an import of
-// 20,000 entries takes some 30 s and 350 MB on a desktop, several times
-// longer on a NAS, which a proxy's timeout may cut short (the import
-// goes on); fewer would split big vaults, whose links between the parts
-// an import can't keep. Pictures unpack to 1.2 times the zip, a vault of
-// text alone to 3 or 4: four times holds that and stops a zip bomb.
+// What an upload may unpack to: files and folders, those left out of the
+// zip not counted, and bytes, as so many times upload-max. Measured
+// (tests/bench_import.py): an import of 20,000 entries takes some 30 s and
+// 350 MB on a desktop, several times longer on a NAS; fewer would split big
+// vaults, whose links between the parts an import can't keep. Pictures
+// unpack to 1.2 times the zip, a vault of text alone to 3 or 4: four times
+// holds that and stops a zip bomb. importMaxList: the bytes of the zip's own
+// list of all it holds, left out or not, which is read into memory: over
+// 200,000 files of a DokuWiki's cache.
 const (
 	importMaxEntries = 20000
 	importUnpackRate = 4
+	importMaxList    = 32 << 20
 )
 
 // ImportFormMax: the most the form's fields take besides the zip, in
@@ -70,6 +74,7 @@ type WaitingImport struct {
 	Name     string    `json:"name"`     // what was imported (the zip's one folder, else the zip): the index's title
 	Root     string    `json:"root"`     // the notes' folder in notes/: "" or the zip's one folder
 	Obsidian bool      `json:"obsidian"` // .obsidian/ was there, and left out
+	Attic    bool      `json:"attic"`    // a DokuWiki's old versions were there, and left out
 	At       time.Time `json:"at"`       // when it was uploaded
 	ID       string    `json:"-"`        // its folder's name, which import.json doesn't hold
 
@@ -128,7 +133,7 @@ func (wk *Wiki) readWaiting(id string) (WaitingImport, bool, error) {
 
 // SweepImports removes the imports past their hour, and folders without
 // an import.json (an upload under way) older than that, but not those
-// being imported. A folder whose import.json is there but can't be read
+// being imported or worked on (importjobs.go). A folder whose import.json is there but can't be read
 // (readWaiting's error, or a look at it that failed) goes by the folder's
 // own age too, as an upload under way: kept within the hour, said in the
 // log, never taken for one past it. Every import route runs it first:
@@ -136,11 +141,12 @@ func (wk *Wiki) readWaiting(id string) (WaitingImport, bool, error) {
 func (wk *Wiki) SweepImports() {
 	wk.ImportsMu.Lock()
 	defer wk.ImportsMu.Unlock()
+	wk.sweepImportWork()
 	entries, _ := os.ReadDir(wk.importsDir())
 	var unread []string
 	for _, e := range entries {
 		id := e.Name()
-		if wk.ImportsMu.Busy[id] {
+		if wk.ImportsMu.Busy[id] || wk.ImportsMu.jobs[id].running() {
 			continue
 		}
 		_, ok, rerr := wk.readWaiting(id)
@@ -345,14 +351,15 @@ func NewImportID() (string, error) {
 }
 
 // UnpackImport unpacks the zip into wi's notes/ (wikiarchive.Unpack,
-// every name checked): the notes and files, not the folders a vault
-// keeps for itself (importLeftOut, though whether .obsidian/ was there is
-// noted) nor links; at most importMaxEntries entries and importUnpackRate
-// times upload-max, or what the wiki has room for when that is less (what
-// waits isn't counted in storage-max, so it is held to it here). A zip
-// holding one folder (a vault zipped as its folder) is that folder's
-// notes, named after it (importName); else named zipName.
-func (wk *Wiki) UnpackImport(wi *WaitingImport, zip string, size int64, zipName string) error {
+// every name checked): what an import reads of it (importLook), at most
+// importMaxEntries files and folders, counted before anything is written, and
+// importUnpackRate times upload-max, or what the wiki has room for when that
+// is less (what waits isn't counted in storage-max, so it is held to it
+// here). A zip holding one folder (a vault zipped as its folder) is that
+// folder's notes, named after it (importName); else named zipName. progress
+// is told before each file how many of how many are written; its error ends
+// the unpacking with it.
+func (wk *Wiki) UnpackImport(wi *WaitingImport, zip string, size int64, zipName string, progress func(done, total int) error) error {
 	f, err := os.Open(zip)
 	if err != nil {
 		return err
@@ -362,23 +369,37 @@ func (wk *Wiki) UnpackImport(wi *WaitingImport, zip string, size int64, zipName 
 	if err := noImportRoom(max, wk.Store.CheckRoom); err != nil {
 		return err
 	}
-	obsidian, dokuData := map[string]bool{}, map[string]bool{}
+	src := wikiarchive.Zip(f, size, importMaxList)
+	look, err := lookIntoImport(src)
+	if err != nil {
+		return err
+	}
 	notes := filepath.Join(wi.Dir(wk), "notes")
 	if err := os.Mkdir(notes, 0o700); err != nil {
 		return err
 	}
-	_, err = wikiarchive.Unpack(wikiarchive.Zip(f, size), notes, wikiarchive.Rules{
-		Not:        "not a zip of notes",
-		Keep:       importKeep(obsidian, dokuData),
-		MaxBytes:   max,
-		MaxEntries: importMaxEntries,
+	src.Rewind()
+	done := 0
+	var stopped error
+	_, err = wikiarchive.Unpack(src, notes, wikiarchive.Rules{
+		Not: importNot,
+		Keep: func(name []string, kind wikiarchive.Kind) (wikiarchive.Take, error) {
+			if !look.takes(name, kind) {
+				return wikiarchive.Take{}, nil
+			}
+			if kind == wikiarchive.File {
+				if stopped = progress(done, look.files); stopped != nil {
+					return wikiarchive.Take{}, stopped
+				}
+				done++
+			}
+			return wikiarchive.Take{Keep: true, Private: true}, nil
+		},
+		MaxBytes: max,
 	})
-	var tooMany *wikiarchive.TooManyError
 	switch {
-	case errors.As(err, &tooMany):
-		// Said so it can be done: an import in parts loses the links
-		// between them (each part's notes are all an import resolves).
-		return refusal.RefuseAs(refusal.RefusedTooLarge, msgImportTooManyFiles, tooMany.Max)
+	case stopped != nil:
+		return stopped
 	case errors.Is(err, wikiarchive.ErrTooBig) && full:
 		return refusal.RefuseAs(refusal.RefusedFull, msgImportNoRoom, store.FormatSize(max))
 	case errors.Is(err, wikiarchive.ErrTooBig):
@@ -388,42 +409,115 @@ func (wk *Wiki) UnpackImport(wi *WaitingImport, zip string, size int64, zipName 
 		// link, not a zip at all, cut off).
 		return refusal.Refuse(msgImportZipBroken, err.Error())
 	}
-	wi.Name = zipName
-	if entries, err := os.ReadDir(notes); err == nil && len(entries) == 1 && entries[0].IsDir() {
-		wi.Root = entries[0].Name()
-		wi.Name = importName(wi.Root, zipName, dokuData[wi.Root])
+	wi.Root, wi.Name = look.root, zipName
+	if look.root != "" {
+		wi.Name = importName(look.root, zipName, look.of.DokuWiki)
 	}
-	wi.Obsidian = obsidian[wi.Root]
+	wi.Obsidian, wi.Attic = look.obsidian, look.of.Attic
 	return nil
 }
 
-// importKeep: what an import unpacks of a zip: the notes and files, not
-// the folders a vault keeps for itself (importLeftOut) nor links. It
-// notes the folders a .obsidian/ is in (obsidian) and those holding a
-// DokuWiki's pages/ with a .txt page (dokuData).
-func importKeep(obsidian, dokuData map[string]bool) func([]string, wikiarchive.Kind) (wikiarchive.Take, error) {
-	return func(name []string, kind wikiarchive.Kind) (wikiarchive.Take, error) {
-		if name[0] == "__MACOSX" || kind == wikiarchive.Other {
-			return wikiarchive.Take{}, nil
+// importNot: what a zip that is refused isn't, in wikiarchive's refusals.
+const importNot = "not a zip of notes"
+
+// importLook: what a zip holds, by its names alone.
+type importLook struct {
+	root     string        // its one folder (oneFolder)
+	obsidian bool          // a .obsidian/ is in the notes' folder
+	of       mdimport.Look // what an import reads of the notes' folder
+	files    int           // how many files are unpacked
+}
+
+// importEntry: an entry of a zip, by its name's parts.
+type importEntry struct {
+	name []string
+	kind wikiarchive.Kind
+}
+
+// lookIntoImport goes through the zip's names, none of its files opened;
+// refused where one is wrong, and where an import would unpack more than
+// importMaxEntries of them.
+func lookIntoImport(src wikiarchive.Source) (importLook, error) {
+	var l importLook
+	var kept []importEntry
+	obsidian := map[string]bool{} // the folders a .obsidian/ is in
+	err := wikiarchive.Look(src, importNot, func(name []string, kind wikiarchive.Kind) {
+		if i := slices.Index(name, ".obsidian"); i >= 0 && !leftOut(name[:i], kind) {
+			obsidian[strings.Join(name[:i], "/")] = true
 		}
-		if len(name) > 2 && name[1] == "pages" && strings.HasSuffix(name[len(name)-1], ".txt") {
-			dokuData[name[0]] = true
+		if !leftOut(name, kind) {
+			kept = append(kept, importEntry{name, kind})
 		}
-		for i, part := range name {
-			if importLeftOut[part] {
-				if part == ".obsidian" {
-					obsidian[strings.Join(name[:i], "/")] = true
-				}
-				return wikiarchive.Take{}, nil
+	})
+	switch {
+	case errors.Is(err, wikiarchive.ErrListTooLong):
+		return l, refusal.RefuseAs(refusal.RefusedTooLarge, msgImportListTooLong)
+	case err != nil:
+		return l, refusal.Refuse(msgImportZipBroken, err.Error())
+	}
+	l.root = oneFolder(kept)
+	l.obsidian = obsidian[l.root]
+	l.of = mdimport.LookAt(func(yield func(string) bool) {
+		for _, e := range kept {
+			if e.kind == wikiarchive.File && !yield(l.inRoot(e.name)) {
+				return
 			}
 		}
-		return wikiarchive.Take{Keep: true, Private: true}, nil
+	})
+	entries := 0
+	for _, e := range kept {
+		if l.takes(e.name, e.kind) {
+			entries++
+			if e.kind == wikiarchive.File {
+				l.files++
+			}
+		}
 	}
+	if entries > importMaxEntries {
+		// Said so it can be done: an import in parts loses the links
+		// between them (each part's notes are all an import resolves).
+		return l, refusal.RefuseAs(refusal.RefusedTooLarge, msgImportTooManyFiles, importMaxEntries)
+	}
+	return l, nil
+}
+
+// oneFolder: the one folder all entries are in, "" where there is more than
+// one, or a file beside it.
+func oneFolder(entries []importEntry) string {
+	for _, e := range entries {
+		if len(e.name) == 1 && e.kind == wikiarchive.File || e.name[0] != entries[0].name[0] {
+			return ""
+		}
+	}
+	if len(entries) == 0 {
+		return ""
+	}
+	return entries[0].name[0]
+}
+
+// inRoot: a name's path in the notes' folder.
+func (l importLook) inRoot(name []string) string {
+	if l.root != "" {
+		name = name[1:]
+	}
+	return strings.Join(name, "/")
+}
+
+// takes: whether an import unpacks the entry: not what is left out of any
+// zip, nor what of a DokuWiki isn't read.
+func (l importLook) takes(name []string, kind wikiarchive.Kind) bool {
+	return !leftOut(name, kind) && l.of.Reads(l.inRoot(name))
+}
+
+// leftOut: whether the entry is one no import unpacks: a link, a Mac's
+// __MACOSX, what is in a folder a vault keeps for itself (importLeftOut).
+func leftOut(name []string, kind wikiarchive.Kind) bool {
+	return kind == wikiarchive.Other || len(name) > 0 && name[0] == "__MACOSX" ||
+		slices.ContainsFunc(name, func(part string) bool { return importLeftOut[part] })
 }
 
 // importName: the name of an import whose zip holds the one folder root:
-// root's, but a DokuWiki's data/ folder (dokuData: a .txt page in its
-// pages/) is named after the zip, "DokuWiki" when the zip is called data
+// root's, but a DokuWiki's data/ folder (dokuData) is named after the zip, "DokuWiki" when the zip is called data
 // too: "data" says nothing of the wiki.
 func importName(root, zipName string, dokuData bool) string {
 	switch {
@@ -439,7 +533,7 @@ func importName(root, zipName string, dokuData bool) string {
 // refused where they are none or a link to one can't be written where
 // they are imported (mdimport.NoLinkError).
 func (wk *Wiki) ConvertImport(wi WaitingImport, opts mdimport.Options) (*mdimport.Plan, error) {
-	opts.Name, opts.Obsidian = wi.Name, wi.Obsidian
+	opts.Name, opts.Obsidian, opts.Attic = wi.Name, wi.Obsidian, wi.Attic
 	plan, err := mdimport.Convert(os.DirFS(wi.Notes(wk)), opts)
 	if errors.Is(err, mdimport.ErrNoNotes) {
 		return nil, refusal.Refuse(msgImportNoNotes)
@@ -448,6 +542,11 @@ func (wk *Wiki) ConvertImport(wi WaitingImport, opts mdimport.Options) (*mdimpor
 		return nil, refusal.Refuse(msgImportNoLink, nl.Slug)
 	}
 	return plan, err
+}
+
+// KeepReport: what the report of wi shows, from its plan.
+func (wi *WaitingImport) KeepReport(plan *mdimport.Plan) {
+	wi.Pages, wi.Files, wi.Report = len(plan.Pages), len(plan.Files), plan.Report
 }
 
 // noImportRoom: why an import with room for max bytes is refused: nil

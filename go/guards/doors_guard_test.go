@@ -480,8 +480,8 @@ func doorsDeclares(pkg *types.Package, name string) bool {
 
 // checkDoorsRulesCoverTheWiki: each package of go/internal/ whose named
 // type a field of Wiki holds, by value or through pointers, slices, arrays,
-// maps, channels, unnamed structs or type arguments (wk.Pages …), has a
-// row of doorsRules, and each row is such a package's; without it a row
+// maps, channels, unnamed structs or type arguments (wk.Pages …), the
+// wiki's own aside, has a row of doorsRules, and each row is such a package's; without it a row
 // dropped, or a layer added without one, would leave its names open to the
 // doors unseen.
 func checkDoorsRulesCoverTheWiki(t *testing.T) {
@@ -502,6 +502,7 @@ func checkDoorsRulesCoverTheWiki(t *testing.T) {
 			}
 		}
 	}
+	delete(held, "internal/wiki") // its own types: no layer below it, and what the doors may name
 	for _, dir := range slices.Sorted(maps.Keys(held)) {
 		if !slices.ContainsFunc(doorsRules, func(r doorsRule) bool { return r.dir == dir }) {
 			t.Errorf("Wiki's field %s holds a type of %s, which has no row in doorsRules (doors_guard_test.go): add one, so the "+

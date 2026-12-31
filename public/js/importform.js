@@ -8,13 +8,15 @@
 // (importsweb.go): this saves the wait, it guards nothing.
 //
 // Upload sends the form with XMLHttpRequest (fetch has no upload progress):
-// a bar with what was sent, then "Unpacking and checking …" until the
-// server answers, in JSON (Accept): the report's address to go to
-// (/import?id=), or a refusal, shown in the form's error line, the Space
-// and folder chosen kept. Without JavaScript the form posts as it is, and
+// a bar with what was sent, then what the server does with it, asked for
+// (follow) at the address its JSON answer (Accept) gives: "Unpacking: 8,200
+// of 14,000 files", until its report is there to go to (/import?id=), or a
+// refusal, shown in the form's error line, the Space and folder chosen
+// kept. The page's address is the upload's meanwhile, so a reload goes on
+// showing it (import.html's Working). Without JavaScript the form posts as it is, and
 // is answered with a 303 to the report or the form again.
 
-import { pageUserHeader } from './pagewrite.js';
+import { pageUserHeader, sendWrite, whyNot } from './pagewrite.js';
 import { moveOn } from './taskutil.js';
 
 const field = document.querySelector('#import-file[data-max-bytes]');
@@ -41,39 +43,110 @@ if (field) {
   check(); // a file the browser kept, coming Back to the form
 }
 
+// The bar and its line: the phase, which is read out as it changes, and the
+// amount, which changes often (the bar's value carries it to a screen
+// reader).
+const box = document.getElementById('import-progress');
+const bar = document.getElementById('import-progress-bar');
+const [phase, amount] = document.getElementById('import-progress-text')?.children ?? [];
+const failed = document.getElementById('import-error');
+
+function show(said, detail, pct) {
+  if (phase.textContent !== said) phase.textContent = said; // said once
+  amount.textContent = detail;
+  if (pct === undefined) bar.removeAttribute('value'); // no count yet
+  else bar.value = pct;
+}
+
+const EVERY = 700; // ms between two questions how far the server is
+
+// follow asks path how far the server's work is, and shows it, until its
+// report is there (report(address)) or it failed (refused(why)). A question
+// that gets no answer (the connection, a proxy's error, a restart) is asked
+// again. The function it returns ends the asking.
+function follow(path, { report, refused }) {
+  let timer, over = false;
+  const ask = async () => {
+    let answer = null, away = false;
+    try {
+      const res = await fetch(path, { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      away = res.redirected; // a sign-in page it was sent to
+      if ((res.headers.get('Content-Type') || '').startsWith('application/json')) answer = await res.json();
+    } catch {
+      // asked again below
+    }
+    if (over) return;
+    if (away) return refused('You are signed out, so the page can’t follow the import. Sign in in another tab, then reload this page.');
+    if (answer?.report) return report(answer.report);
+    if (answer?.error) return refused(answer.error);
+    if (!answer?.step) show('Waiting for the wiki’s answer …', '');
+    else if (!answer.total) show(`${answer.step} …`, '');
+    else {
+      const n = v => v.toLocaleString('en-US');
+      show(`${answer.step}:`, `${n(answer.done)} of ${n(answer.total)} ${answer.unit}`, Math.floor(answer.done / answer.total * 100));
+    }
+    timer = setTimeout(ask, EVERY);
+  };
+  ask();
+  return () => { over = true; clearTimeout(timer); };
+}
+
+// An upload's own page, its work still going on (reloaded, or come back to).
+const working = document.getElementById('import-working');
+if (working) {
+  box.hidden = false;
+  show('Unpacking and checking …', '');
+  follow(working.dataset.progress, {
+    report: to => location.replace(to),
+    refused: why => {
+      box.hidden = true;
+      failed.textContent = why;
+      failed.hidden = false;
+      const again = document.createElement('a');
+      again.href = '/import';
+      again.textContent = 'Back to Import pages';
+      working.replaceChildren(again);
+    },
+  });
+}
+
 // upload sends form with its progress (see above).
 function upload(form) {
-  const box = document.getElementById('import-progress');
-  const bar = document.getElementById('import-progress-bar');
-  const [phase, amount] = document.getElementById('import-progress-text').children;
-  const failed = document.getElementById('import-error');
   const submit = form.querySelector('button[type=submit]');
   const cancel = document.getElementById('import-upload-cancel');
   const xhr = new window.XMLHttpRequest();
+  const at = location.href;
   const done = msg => {
     box.hidden = cancel.hidden = true;
     submit.disabled = false;
     cancel.onclick = null;
     failed.textContent = msg;
     failed.hidden = !msg;
+    history.replaceState(history.state, '', at);
   };
   const progress = (sent, whole) => {
     const pct = Math.floor(sent / whole * 100);
-    bar.value = pct;
-    // Only the phase is live; the amount changes on every event (the bar's
-    // value carries it to a screen reader).
-    if (phase.textContent !== 'Uploading:') phase.textContent = 'Uploading:'; // said once
-    amount.textContent = `${pct}% (${formatSize(sent)} of ${formatSize(whole)})`;
+    show('Uploading:', `${pct}% (${formatSize(sent)} of ${formatSize(whole)})`, pct);
   };
   xhr.upload.addEventListener('progress', e => {
     if (e.lengthComputable) progress(e.loaded, e.total);
   });
   xhr.upload.addEventListener('load', () => {
-    bar.removeAttribute('value'); // indeterminate: the server's work
-    phase.textContent = 'Unpacking and checking …';
-    amount.textContent = '';
-    cancel.hidden = true;
+    show('Unpacking and checking …', '');
+    cancel.hidden = true; // until the server's work has an id to cancel
   });
+  // The report is there: gone to, or linked where a dialog is open.
+  const report = to => {
+    // One a newer upload in another tab dropped meanwhile says so there (404).
+    if (moveOn(null, 'The zip is taken in: the form links to its report.', () => location.assign(to))) return;
+    done('');
+    const link = document.createElement('a');
+    link.href = to;
+    link.textContent = 'Open its report';
+    box.hidden = false;
+    show('The zip is taken in.', '', 100);
+    amount.replaceChildren(link);
+  };
   xhr.addEventListener('load', () => {
     let answer = {};
     if ((xhr.getResponseHeader('Content-Type') || '').startsWith('application/json')) {
@@ -83,18 +156,29 @@ function upload(form) {
         // a broken answer: said below as what it is, not a stuck bar
       }
     }
-    if (answer.report) {
-      // Its report; one a newer upload in another tab dropped meanwhile
-      // says so there (404).
-      if (moveOn(null, 'The zip is taken in: the form links to its report.', () => location.assign(answer.report))) return;
-      done('');
-      const link = document.createElement('a');
-      link.href = answer.report;
-      link.textContent = 'Open its report';
-      box.hidden = false;
-      bar.value = 100;
-      phase.textContent = 'The zip is taken in.';
-      amount.replaceChildren(link);
+    if (answer.progress) {
+      const id = new URL(answer.progress, location.href).searchParams.get('id') || '';
+      history.replaceState(history.state, '', `/import?id=${id}`);
+      const go = () => follow(answer.progress, { report, refused: done });
+      let stop = go();
+      cancel.hidden = false;
+      cancel.onclick = async () => {
+        stop(); // or it would say the cancelled import is gone
+        cancel.disabled = true;
+        const words = 'The import couldn’t be cancelled. Nothing is written until you choose Import.';
+        let why = words;
+        try {
+          const res = await sendWrite('/import/cancel', { body: new URLSearchParams({ id }) });
+          why = res.ok ? '' : await whyNot(res, words);
+        } catch {
+          // no answer: said, and Cancel can be pressed again
+        }
+        cancel.disabled = false;
+        if (!why) return done('');
+        failed.textContent = why;
+        failed.hidden = false;
+        stop = go();
+      };
     } else if (answer.error) {
       done(answer.error);
     } else if (xhr.status < 400 && new URL(xhr.responseURL).pathname !== new URL(form.action).pathname) {

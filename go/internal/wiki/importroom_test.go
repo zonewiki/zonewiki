@@ -28,7 +28,7 @@ func TestUnpackImportRefusesWhereTheSizeCantBeTold(t *testing.T) {
 		t.Fatal(err)
 	}
 	wi := &WaitingImport{User: "alice", Folder: "v"}
-	err := wk.UnpackImport(wi, zip, 0, "v")
+	err := wk.UnpackImport(wi, zip, 0, "v", nil)
 	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedFull || !strings.Contains(pe.Text(), "can't be told") {
 		t.Errorf("%v; want refused as full, the size untold", err)
 	}

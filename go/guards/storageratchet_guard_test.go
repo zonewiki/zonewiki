@@ -387,7 +387,6 @@ var storageReadsIn = map[string]string{
 	"internal/web/report.go":                           mailSent,
 	"internal/web/help.go":                             builtIntoZonewiki,
 	"internal/web/importsweb.go Server.importApply":    importWaiting,
-	"internal/web/importsweb.go Server.importUpload":   importWaiting,
 	"internal/web/importsweb.go Server.readImportForm": importWaiting,
 	"internal/web/security.go Server.setSessionHash":   usageCounted,
 	"internal/web/server.go Listen":                    "the socket's file, whether one is left there",
@@ -401,6 +400,7 @@ var storageReadsIn = map[string]string{
 	"internal/web/views.go views":                      builtIntoZonewiki,
 
 	"internal/wiki/gettingstarted.go examplePages": builtIntoZonewiki,
+	"internal/wiki/importjobs.go workImport":       importWaiting,
 	"internal/wiki/imports.go":                     importWaiting,
 	"internal/wiki/idlesaves.go idleLook":          "the git locks a start left, looked at once more in each .git",
 	"internal/wiki/startup.go MakeReady":           startOfStore,

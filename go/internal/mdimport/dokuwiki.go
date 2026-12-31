@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"iter"
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -44,48 +46,93 @@ var installCode = map[string]bool{"lib": true, "inc": true, "vendor": true, "bin
 // files are no notes: media uploaded, and old versions of pages and media.
 var dokuData = map[string]bool{"media": true, "media_attic": true, "attic": true}
 
-// dokuRoot: where fsys holds a DokuWiki's pages/ ("." for its data/
-// folder zipped, "data" for a whole install), false when it holds none
-// with a .txt page, or when it holds a markdown note (.md) anywhere but in
-// an install's own code or the DokuWiki's media and old versions: such a
-// folder is notes, its .txt files files.
-// The error is fsys's, never taken for "no DokuWiki".
-func dokuRoot(fsys fs.FS) (string, bool, error) {
-	for _, base := range []string{".", "data"} {
-		pages, err := holds(fsys, path.Join(base, "pages"), ".txt", nil)
-		if err != nil || !pages {
-			if err != nil {
-				return "", false, err
-			}
-			continue
-		}
-		notes, err := holds(fsys, ".", ".md", func(p string) bool {
-			return (base == "data" && installCode[p]) || dokuData[strings.TrimPrefix(p, "data/")] && path.Dir(p) == base
-		})
-		return base, !notes, err
-	}
-	return "", false, nil
+// Look: what an import reads of a folder, told by its files' paths alone,
+// so that an unpacking can leave the rest of a zip where it is.
+type Look struct {
+	// DokuWiki: the folder is a DokuWiki, of which only pages/ and media/
+	// are read (Reads).
+	DokuWiki bool
+	// Attic: it holds the pages' older versions, which aren't read but
+	// reported (Options.Attic).
+	Attic bool
+	base  string // a DokuWiki's folder holding pages/: "." or "data"
 }
 
-// holds: whether the folder dir of fsys (false when it isn't there) holds
-// a file ending in suffix, the folders skip names left out.
-func holds(fsys fs.FS, dir, suffix string, skip func(p string) bool) (bool, error) {
-	found := false
-	err := fs.WalkDir(fsys, dir, func(p string, e fs.DirEntry, err error) error {
-		switch {
-		case err != nil && p == dir && errors.Is(err, fs.ErrNotExist):
-			return fs.SkipAll
-		case err != nil:
-			return err
-		case e.IsDir() && skip != nil && skip(p):
-			return fs.SkipDir
-		case !e.IsDir() && strings.HasSuffix(strings.ToLower(p), suffix):
-			found = true
-			return fs.SkipAll
+// LookAt: the Look of the folder holding files (slash-separated paths). It
+// is a DokuWiki when it holds one's pages/ ("." its data/ folder zipped,
+// "data" a whole install) with a .txt page, and no markdown note (.md)
+// anywhere but in an install's own code or the DokuWiki's media and old
+// versions: with one it is notes, its .txt files files.
+func LookAt(files iter.Seq[string]) Look {
+	data, install := dokuSeen{base: "."}, dokuSeen{base: "data"}
+	for p := range files {
+		data.see(p)
+		install.see(p)
+	}
+	for _, s := range []dokuSeen{data, install} {
+		if s.pages {
+			return Look{DokuWiki: !s.notes, Attic: !s.notes && s.attic, base: s.base}
 		}
-		return nil
+	}
+	return Look{}
+}
+
+// dokuSeen: what a folder's files say of a DokuWiki whose pages/ is in base.
+type dokuSeen struct {
+	base  string
+	pages bool // a .txt page in pages/
+	notes bool // a markdown note that is none of the DokuWiki's files
+	attic bool // old versions in attic/
+}
+
+func (s *dokuSeen) see(p string) {
+	top := topFolder(p)
+	own := false // of an install's own code
+	if s.base == "data" {
+		own = installCode[top]
+		in, ok := strings.CutPrefix(p, "data/")
+		if top = ""; ok {
+			top = topFolder(in)
+		}
+	}
+	lower := strings.ToLower(p)
+	s.pages = s.pages || top == "pages" && strings.HasSuffix(lower, ".txt")
+	s.attic = s.attic || top == "attic"
+	s.notes = s.notes || strings.HasSuffix(lower, ".md") && !own && !dokuData[top]
+}
+
+// topFolder: the first folder of a file's path, "" for one in none.
+func topFolder(p string) string {
+	top, _, in := strings.Cut(p, "/")
+	if !in {
+		return ""
+	}
+	return top
+}
+
+// Reads: whether an import reads what is at the path p of the folder: all
+// of notes, a DokuWiki's pages/ and media/.
+func (l Look) Reads(p string) bool {
+	return !l.DokuWiki || within(p, path.Join(l.base, "pages")) || within(p, path.Join(l.base, "media"))
+}
+
+func within(p, dir string) bool { return p == dir || strings.HasPrefix(p, dir+"/") }
+
+// dokuRoot: where fsys holds a DokuWiki's pages/, false when it is none
+// (LookAt). The error is fsys's, never taken for "no DokuWiki".
+func dokuRoot(fsys fs.FS) (string, bool, error) {
+	var files []string
+	err := fs.WalkDir(fsys, ".", func(p string, e fs.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			files = append(files, p)
+		}
+		return err
 	})
-	return found, err
+	if err != nil {
+		return "", false, err
+	}
+	l := LookAt(slices.Values(files))
+	return l.base, l.DokuWiki, nil
 }
 
 func newDokuWiki(fsys fs.FS, base string, p *planner) *dokuwiki {
@@ -106,7 +153,7 @@ func (d *dokuwiki) read() ([]*note, []string, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if _, err := fs.Stat(d.fsys, path.Join(d.base, "attic")); err == nil {
+	if _, err := fs.Stat(d.fsys, path.Join(d.base, "attic")); err == nil || d.o.Attic {
 		d.add(&d.rep.LeftOut, code(path.Join(d.base, "attic")+"/")+": the pages' older versions, their history in the DokuWiki")
 	}
 	return d.notes, files, nil

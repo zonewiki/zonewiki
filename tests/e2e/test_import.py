@@ -108,6 +108,27 @@ def test_a_refused_upload_is_said_in_the_form_with_what_was_typed(page, wiki):
     assert page.url.endswith("/import")
 
 
+def test_the_servers_work_shows_how_far_it_is_and_cancels(page, wiki):
+    """What the server says of its work shows as a count, the page's
+    address the upload's; Cancel leaves the form as it was, nothing waiting."""
+    page.goto("/import")
+    page.get_by_label("Zip file").set_input_files({"name": "Vault.zip", "mimeType": "application/zip", "buffer": notes_zip(NOTES)})
+    page.get_by_label("Folder").fill("from/home")
+    said = {"step": "Unpacking", "done": 8200, "total": 14000, "unit": "files"}
+    page.route("**/import/progress?*", lambda route: route.fulfill(json=said))
+    page.get_by_role("button", name="Upload").click()
+    text = page.locator("#import-progress-text")
+    expect(text).to_have_text("Unpacking: 8,200 of 14,000 files")
+    expect(page.get_by_role("progressbar")).to_have_attribute("value", "58")
+    expect(page).to_have_url(re.compile(r"/import\?id=[0-9a-f]{32}$"))
+    page.get_by_role("button", name="Cancel").click()
+    expect(page.locator("#import-progress")).to_be_hidden()
+    expect(page.get_by_role("button", name="Upload")).to_be_enabled()
+    expect(page.get_by_label("Folder")).to_have_value("from/home")
+    expect(page).to_have_url(re.compile(r"/import$"))
+    wait_until(page, lambda: not list((wiki.root / ".zone/imports").glob("*")))
+
+
 def test_a_form_come_back_with_no_space_chosen_asks_for_one(page, wiki):
     """Sent without the form's script, for a space that is gone: the browser
     sends the form again only once a Space is chosen, the main space as any

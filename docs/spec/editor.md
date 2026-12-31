@@ -614,15 +614,17 @@ The server's own rules come to it as callbacks (`Options`): which part a page's 
    **2. Upload it**: the zip; the **Space** the pages go into (the main space, a group of yours, only you, each private space of yours: the spaces the user writes in; `for=` and `private=1` set where it starts, `for=private:<space>` a private space, as New list… names it); to a user in no group and with no private space who writes in the main space it is a **Private** box instead, and to one who writes in neither a select of only "Only you" and their private spaces; then the folder in it.
    It asks for no format: what the zip holds is seen from it (What an import converts, below): markdown notes, an Obsidian vault or a DokuWiki.
 2. **Upload** sends the zip.
-   The browser sends it with its progress (`js/importform.js`, by `XMLHttpRequest`: fetch has none): a bar (`<progress>`) under the form and "Uploading: 35% (230 MB of 640 MB)", Upload disabled and a **Cancel** beside it that stops the upload; once all is sent, "Unpacking and checking …", the bar without a value, until the server answers.
+   The browser sends it with its progress (`js/importform.js`, by `XMLHttpRequest`: fetch has none): a bar (`<progress>`) under the form and "Uploading: 35% (230 MB of 640 MB)", Upload disabled and a **Cancel** beside it that stops the upload; once all is sent, what the server does with it and how far it is.
+   The server answers as soon as it has the zip (`{"progress": "/import/progress?id=<id>"}`) and works on in the background (`importjobs.go`), so no proxy's timeout cuts a long import off; the script asks that address until the report is there: "Waiting for another import …" (one zip is worked on at a time in the wiki, as an import holds all its pages' texts in memory), "Unpacking: 8,200 of 14,000 files", "Checking the pages: 3,100 of 9,000 pages", with **Cancel**, which stops the work.
+   The page's address is the upload's meanwhile (`/import?id=<id>`), so a reload goes on showing how far it is, and the upload goes on with the page closed; a restart of Zonewiki ends it, and it is uploaded again.
    With a dialog open by the time the zip is taken in (a new note's), the page stays, and the form links to the report.
-   Without JavaScript the form posts as it is, and the browser shows what it shows.
+   Without JavaScript the form posts as it is, is answered when the work is done, and the browser shows what it shows.
    The folder is the one typed, or one named after the zip (`My Vault.zip` → `my-vault`), in the place chosen (`~/<you>/home/my-vault`, `~/<you>/<space>/my-vault`, `<group>/my-vault`).
    A Space the uploader can't choose (a private space removed in another tab since the form, a group left, another's) is refused, 400 "choose another Space": never read as the main space (`importUpload`; `ImportFolder` too gives such a private space no folder).
    A folder that is there already, or not one you may write into, is refused before the zip is unpacked, so nothing clashes; a folder holding only empty folders (what an undone import leaves) counts as not there.
 3. The answer is a 303 to the report, `/import?id=<id>`, with **Import** and **Cancel**: nothing is in the wiki yet.
    Reloading it sends no zip again and converts nothing again: what the report shows is what the upload's conversion found, kept in the waiting import's `import.json` (`keepReport`); only its uploader sees it, anyone else, or an id gone (imported, cancelled, past its hour, or dropped by a newer upload in another tab), gets 404 with "This import isn't waiting any more: …", the same words for all.
-   The script asks for JSON instead (`Accept: application/json`, `uploadAsks`): `{"report": "/import?id=<id>"}`, the address it then goes to, or a refusal's `{"error": "…"}` with the refusal's status; a check's refusal before the route (a viewer's 403, a body too big to read) stays plain text.
+   The script asks for JSON instead (`Accept: application/json`, `uploadAsks`), and gets from the progress' address `{"report": "/import?id=<id>"}`, the address it then goes to, and from either a refusal's `{"error": "…"}` with the refusal's status; a check's refusal before the route (a viewer's 403, a body too big to read) stays plain text.
    It says how many pages and files will go into which folder, whether it is an Obsidian vault or a DokuWiki (`Report.Source`), and the report's lines under the headings of the index page (The import's index page, below): names changed and clashes, links with several targets and the one chosen, links to nothing, what was lost, files left out.
 4. **Import** writes the pages, in one commit (`ImportOp`: "Import 214 pages and 87 files from My Vault"), and opens the folder's index page; the home page of the place gets a line linking it.
    **Undo** on Changes takes the whole import back.
@@ -632,8 +634,10 @@ The server's own rules come to it as callbacks (`Options`): which part a page's 
 Who may import: anyone who may write, into where they may write (the shared wiki, their private folder, a group's they are in); not a viewer, not a visitor of a public wiki.
 
 A zip holding one folder (a vault zipped as its folder, `My Vault/…`) is that folder's notes, and the index page is named after it; any other zip is named after the zip.
-A DokuWiki's `data/` folder zipped as its folder (`data/pages/` with a `.txt` page, noted while unpacking) is named after the zip, `DokuWiki` when the zip is called `data` too: "data" says nothing of the wiki (`importName`).
-A vault's `.obsidian/`, `.trash/` and `.git/` are never unpacked, nor a Mac's `__MACOSX/` or a link; that `.obsidian/` was there makes the folder an Obsidian vault all the same (`Options.Obsidian`).
+A DokuWiki's `data/` folder zipped as its folder (`mdimport.LookAt`) is named after the zip, `DokuWiki` when the zip is called `data` too: "data" says nothing of the wiki (`importName`).
+A vault's `.obsidian/`, `.trash/` and `.git/` are never unpacked, nor a Mac's `__MACOSX/` or a link; of a DokuWiki only `pages/` and `media/` are.
+What is left out is told from the zip's list of names, before anything is written (`lookIntoImport`).
+That `.obsidian/` was there makes the folder an Obsidian vault all the same (`Options.Obsidian`).
 
 A note that would become a folder's guide (`AGENTS.md`, `CLAUDE.md`: a guide is an admin's, written on purpose; Guides in `docs/spec/mcp.md`) is imported as `agents-`, `claude-`, and the report's Renamed says why: a page of that name would be a guide for assistants.
 
@@ -643,7 +647,8 @@ A note that would become a folder's guide (`AGENTS.md`, `CLAUDE.md`: a guide is 
 |---|---|
 | The zip at most upload-max (100 MB unless set; Request bodies in `docs/spec/security.md`) | "The zip is too large: an upload may be at most 100 MB" (413) |
 | What it unpacks to at most four times upload-max, and at most what the wiki has room for under storage-max | "The zip holds too much" (413), "The wiki has no room for what the zip holds" (507); where the room is found none and then some (room made meanwhile), "The wiki's room changed as the import began: try again." (409) |
-| At most 20,000 entries, kept or not (`importMaxEntries`) | "The zip holds more than 20000 files and folders, more than one import takes. Import its folders in parts, each into a folder of its own; links between the parts then lead nowhere until you point them again." (413) |
+| Its list of all it holds, unpacked or not, at most 32 MB, some 200,000 files (`importMaxList`): it is read into memory | "The zip holds too many files to look through" (413) |
+| At most 20,000 files and folders that are unpacked (`importMaxEntries`), counted before anything is written: what is left out (above; a DokuWiki's `cache/`, `attic/`) doesn't count | "The zip holds more than 20000 files and folders to import, more than one import takes. Import its folders in parts, each into a folder of its own; links between the parts then lead nowhere until you point them again." (413) |
 | Every name inside the folder unpacked into (no `..`, no `/` first, no backslash or control character, UTF-8), only files and folders, no file twice | "not a zip of notes: the name … in it" (400) |
 | Not a zip at all, or cut off | "not a zip of notes (a zip): …" (400) |
 | No `.md` file in it, and no DokuWiki's page | "The zip holds no markdown notes" (400) |
@@ -668,7 +673,7 @@ Import converts it again, so a file's name in the uploads is the one free then.
 |---|---|
 | Import, the commit made | Removed |
 | Import, refused or its commit failed | Kept, so Import can be tried again (the report shows why) |
-| Cancel | Removed at once |
+| Cancel | Removed at once; while the zip is still worked on, as that stops |
 | The same user uploads again | Removed: one waits per user, the new one in its place |
 | An upload refused or cut off half way | Removed before the answer |
 | Neither clicked for an hour | Removed: looked for at every request to an import route |

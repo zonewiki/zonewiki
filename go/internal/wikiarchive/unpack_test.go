@@ -5,6 +5,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"errors"
+	"fmt"
 	"hash/crc32"
 	"io"
 	"io/fs"
@@ -79,11 +80,6 @@ func badName(name string) hostile {
 }
 
 func hostiles() map[string]hostile {
-	many := hostile{want: "more than 10 entries"}
-	for i := range 11 {
-		te, ze := file(string(rune('a' + i)))
-		many.tar, many.zip = append(many.tar, te), append(many.zip, ze)
-	}
 	big := strings.Repeat("x", 4096)
 	return map[string]hostile{
 		"a name that leads out":       badName("../x"),
@@ -128,7 +124,6 @@ func hostiles() map[string]hostile {
 			tar:  []entry{{name: "a", body: "x"}, {name: "a/b", body: "x"}},
 			zip:  []zipEntry{{name: "a", body: "x"}, {name: "a/b", body: "x"}},
 			want: "both a file and a folder"},
-		"too many entries": many,
 		"past the budget": {
 			tar:  []entry{{name: "a", body: big}},
 			zip:  []zipEntry{{name: "a", body: big}},
@@ -157,13 +152,13 @@ func TestUnpackRefuses(t *testing.T) {
 				src = Tar(bytes.NewReader(archive(t, h.tar...)))
 			case source == "zip" && h.zip != nil:
 				b := zipArchive(t, h.zip...)
-				src = Zip(bytes.NewReader(b), int64(len(b)))
+				src = Zip(bytes.NewReader(b), int64(len(b)), 0)
 			default:
 				continue
 			}
 			parent := t.TempDir()
 			dir := filepath.Join(parent, "in")
-			n, err := Unpack(src, dir, Rules{Not: "not an archive of notes", Keep: everything, MaxBytes: 1024, MaxEntries: 10})
+			n, err := Unpack(src, dir, Rules{Not: "not an archive of notes", Keep: everything, MaxBytes: 1024})
 			if err == nil || !strings.Contains(err.Error(), h.want) {
 				t.Errorf("%s, %s: err = %v, want one with %q", name, source, err, h.want)
 				continue
@@ -210,7 +205,7 @@ func TestUnpackZipKeepsWhatItIsTold(t *testing.T) {
 		}
 		return Take{Keep: true}, nil
 	}
-	n, err := Unpack(Zip(bytes.NewReader(b), int64(len(b))), dir, Rules{Not: "not a zip of notes", Keep: keep, MaxBytes: 1 << 20, MaxEntries: 20})
+	n, err := Unpack(Zip(bytes.NewReader(b), int64(len(b)), 0), dir, Rules{Not: "not a zip of notes", Keep: keep, MaxBytes: 1 << 20})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +230,7 @@ func TestUnpackZipKeepsWhatItIsTold(t *testing.T) {
 
 func TestUnpackSaysWhatIsNoZip(t *testing.T) {
 	b := []byte("# Home\n\nJust some notes.\n")
-	_, err := Unpack(Zip(bytes.NewReader(b), int64(len(b))), t.TempDir(), Rules{Not: "not a zip of notes", Keep: everything})
+	_, err := Unpack(Zip(bytes.NewReader(b), int64(len(b)), 0), t.TempDir(), Rules{Not: "not a zip of notes", Keep: everything})
 	if err == nil || !strings.HasPrefix(err.Error(), "not a zip of notes (a zip): ") {
 		t.Errorf("err = %v", err)
 	}
@@ -260,5 +255,28 @@ func TestReadKeepsTheSizeAfterTheSettingsFile(t *testing.T) {
 	)
 	if _, err := Read(bytes.NewReader(archive(t, entries...)), t.TempDir(), 1024); !errors.Is(err, ErrTooBig) {
 		t.Errorf("err = %v, want ErrTooBig", err)
+	}
+}
+
+// A zip's list is read into memory: no more of it than Zip is told, however
+// many entries it holds; one within that is read, and again after Rewind.
+func TestZipReadsNoMoreOfItsListThanItIsTold(t *testing.T) {
+	var entries []zipEntry
+	for i := range 5000 {
+		entries = append(entries, zipEntry{name: fmt.Sprintf("cache/%0100d", i)})
+	}
+	b := zipArchive(t, entries...)
+	see := func(n *int) func([]string, Kind) { return func([]string, Kind) { *n++ } }
+	var n int
+	if err := Look(Zip(bytes.NewReader(b), int64(len(b)), 1000), "no zip", see(&n)); !errors.Is(err, ErrListTooLong) || n != 0 {
+		t.Errorf("a list too long: %v, %d entries; want ErrListTooLong, none", err, n)
+	}
+	src := Zip(bytes.NewReader(b), int64(len(b)), 1<<20)
+	for range 2 {
+		n = 0
+		if err := Look(src, "no zip", see(&n)); err != nil || n != len(entries) {
+			t.Errorf("%v, %d entries; want %d", err, n, len(entries))
+		}
+		src.Rewind()
 	}
 }

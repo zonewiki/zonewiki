@@ -1,0 +1,160 @@
+package wiki
+
+import (
+	"archive/zip"
+	"bytes"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/mdimport"
+	"zonewiki/internal/refusal"
+)
+
+func importZip(t *testing.T, names ...string) (file string, size int64) {
+	t.Helper()
+	var b bytes.Buffer
+	zw := zip.NewWriter(&b)
+	for _, name := range names {
+		w, err := zw.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasSuffix(name, "/") {
+			fmt.Fprint(w, "x")
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	file = filepath.Join(t.TempDir(), "v.zip")
+	if err := os.WriteFile(file, b.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return file, int64(b.Len())
+}
+
+func many(n int, format string) (names []string) {
+	for i := range n {
+		names = append(names, fmt.Sprintf(format, i))
+	}
+	return names
+}
+
+// What an import unpacks of a zip: a DokuWiki's pages and media alone, and
+// only what it unpacks counts toward importMaxEntries, before a file is
+// written.
+func TestUnpackImportTakesAndCountsWhatIsImported(t *testing.T) {
+	cache := many(importMaxEntries+1, "data/cache/%d.i")
+	for name, c := range map[string]struct {
+		names      []string
+		want       []string // unpacked; nil: refused as too many
+		root, name string
+		attic      bool
+	}{
+		"a DokuWiki's data folder": {append([]string{"data/", "data/pages/a.txt", "data/media/p.png", "data/attic/a.1.txt.gz", "data/meta/a.meta"}, cache...),
+			[]string{"data/media/p.png", "data/pages/a.txt"}, "data", "v", true},
+		"a whole install": {append([]string{"lib/plugins/x/README.md", "doku.php", "data/pages/a.txt"}, cache...),
+			[]string{"data/pages/a.txt"}, "", "v", false},
+		"an install in its folder": {[]string{"wiki/inc/a.php", "wiki/data/pages/a.txt", "wiki/data/attic/a.1.txt.gz"},
+			[]string{"wiki/data/pages/a.txt"}, "wiki", "wiki", true},
+		"notes with a pages folder": {[]string{"n/pages/a.txt", "n/cache/b.txt", "n/b.md"},
+			[]string{"n/b.md", "n/cache/b.txt", "n/pages/a.txt"}, "n", "n", false},
+		"a vault with a big trash": {append([]string{"n/a.md"}, many(importMaxEntries+1, "n/.trash/%d.md")...), []string{"n/a.md"}, "n", "n", false},
+		"too many notes":           {many(importMaxEntries+1, "n/%d.md"), nil, "", "", false},
+	} {
+		wk := testWiki(t, nil)
+		wi := WaitingImport{ID: "look", User: "alice"}
+		if err := os.MkdirAll(wi.Dir(wk), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		file, size := importZip(t, c.names...)
+		var told []int
+		err := wk.UnpackImport(&wi, file, size, "v", func(done, total int) error { told = append(told, done, total); return nil })
+		var got []string
+		filepath.WalkDir(filepath.Join(wi.Dir(wk), "notes"), func(p string, e fs.DirEntry, err error) error {
+			if err == nil && !e.IsDir() {
+				rel, _ := filepath.Rel(filepath.Join(wi.Dir(wk), "notes"), p)
+				got = append(got, filepath.ToSlash(rel))
+			}
+			return nil
+		})
+		if c.want == nil {
+			if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedTooLarge || got != nil {
+				t.Errorf("%s: %v, %d files written; want refused as too large, none written", name, err, len(got))
+			}
+			continue
+		}
+		if err != nil || !slices.Equal(got, c.want) || wi.Root != c.root || wi.Name != c.name || wi.Attic != c.attic {
+			t.Errorf("%s: %v, %v, root %q, name %q, attic %v; want %+v", name, err, got, wi.Root, wi.Name, wi.Attic, c.want)
+		}
+		if n := len(c.want); len(told) != 2*n || told[len(told)-2] != n-1 || told[len(told)-1] != n {
+			t.Errorf("%s: progress %v, want %d files counted", name, told, n)
+		}
+	}
+}
+
+// An import's work, one at a time: the second waits its turn, says so to its
+// uploader alone, and Cancel ends it with its folder gone; Settle ends the
+// rest. A converter's panic is the import's failure, not the server's.
+func TestImportWork(t *testing.T) {
+	wk := testWiki(t, nil)
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	start := func(user access.Asker, id string, link func(string) (string, bool)) (*ImportJob, WaitingImport) {
+		wi := WaitingImport{ID: strings.Repeat(id, 32), User: user.Name, Folder: "v"}
+		if err := os.MkdirAll(wi.Dir(wk), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		file, size := importZip(t, "n/a.md")
+		return wk.StartImport(user, ImportUpload{Waiting: wi, Options: mdimport.Options{Folder: "v", Link: link}, Zip: file, Size: size, Name: "v"}), wi
+	}
+	link := func(slug string) (string, bool) { return slug, true }
+	gone := func(wi WaitingImport) bool { _, err := os.Stat(wi.Dir(wk)); return errors.Is(err, os.ErrNotExist) }
+
+	wk.importTurn <- struct{}{} // another's import under way
+	job, wi := start(alice, "a", link)
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		if s, ok := wk.ImportWork(alice, wi.ID); ok && s.Step == "Waiting for another import" {
+			break
+		} else if !ok || time.Now().After(end) {
+			t.Fatalf("%+v, %v; want waiting its turn", s, ok)
+		}
+	}
+	if _, ok := wk.ImportWork(bob, wi.ID); ok || wk.CancelImportWork(bob, wi.ID) {
+		t.Error("bob sees or cancels alice's import")
+	}
+	if !wk.CancelImportWork(alice, wi.ID) || job.Wait() == nil || !gone(wi) {
+		t.Error("alice's Cancel didn't end the work with its folder gone")
+	}
+	replaced, first := start(alice, "b", link)
+	next, second := start(alice, "c", link)
+	if replaced.Wait() == nil || !gone(first) {
+		t.Error("a newer upload didn't end the work on the older one")
+	}
+	<-wk.importTurn
+	if err := next.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := wk.UserImport(alice, second.ID); !ok || got.Pages != 1 {
+		t.Errorf("%+v, %v; want the import waiting, one page", got, ok)
+	}
+	bobs, failed := start(bob, "d", func(string) (string, bool) { panic("a bug") })
+	if err := bobs.Wait(); err == nil || !gone(failed) {
+		t.Errorf("a panic in the converter: %v; want an error, the folder gone", err)
+	}
+	if s, ok := wk.ImportWork(bob, failed.ID); !ok || s.Err == nil {
+		t.Error("why it failed isn't said")
+	}
+	wk.importTurn <- struct{}{}
+	left, _ := start(bob, "e", link)
+	wk.Settle()
+	if left.running() {
+		t.Error("Settle left an import's work running")
+	}
+}

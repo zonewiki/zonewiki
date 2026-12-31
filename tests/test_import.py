@@ -9,6 +9,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 
@@ -101,21 +102,49 @@ def test_the_upload_leads_to_its_report_which_only_its_uploader_sees(client, wik
     assert client.get(f"/import?id={id}", headers=HOST).status_code == 404   # gone
 
 
+def followed(client, resp):
+    """What the form's script ends with: the progress its upload's answer
+    names, asked until it says a report or why there is none."""
+    assert resp.status_code == 200, resp.get_data(as_text=True)[:500]
+    path = resp.get_json()["progress"]
+    end = time.monotonic() + 30
+    while time.monotonic() < end:
+        resp = client.get(path, headers=HOST)
+        if "step" not in resp.get_json():
+            return path, resp
+        time.sleep(0.02)
+    raise AssertionError("the work on the zip didn't end")
+
+
 def test_the_forms_script_is_answered_in_json(client, wiki):
-    """Sent by js/importform.js (Accept: application/json): the report's
-    address, or the refusal with its status, as JSON, not a 303 or the form."""
+    """Sent by js/importform.js (Accept: application/json): where to ask how
+    far the work on the zip is, which its uploader alone may, and which ends
+    with the report's address or the refusal with its status; what refuses the
+    upload before that work is answered at once. All as JSON, no 303 or form."""
     sign_in(client, "alice")
     ask = {"Accept": "application/json", **HOST}
-    data = lambda: {"file": (BytesIO(notes_zip()), "My Vault.zip")}
-    resp = client.post("/import", data=data(), headers=ask)
+    data = lambda zipped=None: {"file": (BytesIO(zipped or notes_zip()), "My Vault.zip")}
+    path, resp = followed(client, client.post("/import", data=data(), headers=ask))
     [id] = waiting(wiki)
+    assert path == f"/import/progress?id={id}"
     assert resp.status_code == 200 and resp.get_json() == {"report": f"/import?id={id}"}
     assert client.get(f"/import?id={id}", headers=HOST).status_code == 200
+    sign_in(client, "bob")
+    assert client.get(path, headers=HOST).status_code == 404
+    sign_in(client, "alice")
+    path, resp = followed(client, client.post("/import", data=data(b"just some text, no zip"), headers=ask))
+    assert resp.status_code == 400 and "not a zip of notes" in resp.get_json()["error"]
+    resp = client.get(path.replace("/progress", ""), headers=HOST)   # the page reloaded: the form with why
+    assert resp.status_code == 400 and "not a zip of notes" in resp.get_data(as_text=True)
+    assert waiting(wiki) == {}
+    path, resp = followed(client, client.post("/import", data=data(), headers=ask))
+    [id] = waiting(wiki)
     client.post("/import/apply", data={"id": id}, headers=HOST)
     resp = client.post("/import", data=data(), headers=ask)   # my-vault is there now
     assert resp.status_code in (400, 409) and "is there already" in resp.get_json()["error"]
-    resp = client.get(f"/import?id={id}", headers=HOST)   # imported: gone
-    assert resp.status_code == 404 and "isn't waiting any more" in resp.get_data(as_text=True)
+    for gone in (path, f"/import?id={id}"):   # imported
+        resp = client.get(gone, headers=HOST)
+        assert resp.status_code == 404 and "isn't waiting any more" in resp.get_data(as_text=True)
 
 
 def test_the_report_is_the_uploads_not_converted_again(client, wiki):

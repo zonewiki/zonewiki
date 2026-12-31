@@ -37,7 +37,7 @@ help-sign-in help-signup help-timezone help-token
 hljs imermaid img-lightbox
 import-error import-file import-file-error import-folder import-for
 import-progress import-progress-bar import-progress-text
-import-upload-cancel katex left-draft
+import-upload-cancel import-working katex left-draft
 left-draft-base left-draft-conflict left-draft-content list-delete-btn
 list-delete-cancel list-delete-close list-delete-dialog
 list-delete-submit list-delete-to list-for-btn

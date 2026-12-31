@@ -303,6 +303,7 @@ var spacedDoorsExempt = map[string]string{
 	"POST /oauth/authorize":                         "OAuth: the caller's own consent; the spaces the form names (see=space:<name>) are checked by name against the caller's own (chooseReach, seesOffered); TestAConnectionsReach",
 	"POST /oauth/token":                             "OAuth: the caller's own tokens",
 	"POST /oauth/revoke":                            "OAuth: the caller's own tokens",
+	"GET /import/progress":                          "a staged import's id, its stager's alone (ImportWork, UserImport: another's is 404); says a count, no page",
 	"POST /import/apply":                            "a staged import's id, its stager's alone (UserImport: another's is 404); its folder was the stager's at POST /import, that row's, and ImportOp checks it again",
 	"POST /import/cancel":                           "a staged import's id, its stager's alone (UserImport: another's is 404); removes that staged import, no place's files",
 	"GET /admin":                                    "admins only: names and roles, no page",

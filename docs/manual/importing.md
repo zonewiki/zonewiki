@@ -61,7 +61,8 @@ An app that exports notes as Markdown files (an "Export as Markdown" or similar)
    **Folder** is the new folder in that space: leave it empty for one named after the zip (`My Vault.zip` becomes `my-vault`).
 3. Click **Upload**.
    A bar shows how much of the zip is sent; **Cancel** beside it stops the upload.
-   Once it is all sent, Zonewiki unpacks and checks it ("Unpacking and checking …") and then shows the report.
+   Once it is all sent, Zonewiki unpacks and checks it, says how far it is ("Unpacking: 8,200 of 14,000 files"), and then shows the report.
+   You can reload the page meanwhile; **Cancel** still stops it.
    If it is refused, the reason shows above the form, with what you chose still there.
 
 The folder must be a new one, so an import never clashes with pages you have.
@@ -75,9 +76,9 @@ A plugin's syntax (`<wrap>`, `{{tag>…}}`, `~~NOTOC~~` …) stays as text, and 
 A zip of the `data/` folder is named after the zip, not "data".
 The pages' history (`attic/`) isn't imported, nor DokuWiki's settings, users or plugins.
 
-The zip may be as large as an upload (100 MB unless whoever runs the wiki set another limit) and hold up to 20,000 files and folders.
-A vault of 5,000 notes takes seconds; a very big one can take a minute after the upload, so wait for the report.
-A zip of a whole DokuWiki counts all its files toward these limits, its cache and `lib/` too: for a large wiki, zip only its `data/pages` and `data/media` folders.
+The zip may be as large as an upload (100 MB unless whoever runs the wiki set another limit) and hold up to 20,000 files and folders to import.
+A vault of 5,000 notes takes seconds; a very big one can take a minute after the upload.
+Of a DokuWiki only the pages and media count toward the 20,000, not its cache, old versions or `lib/`; they still make the zip larger, so for a large wiki zip only its `data/pages` and `data/media` folders.
 
 ## The report
 

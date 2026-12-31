@@ -108,8 +108,19 @@ func (p *planner) plan(s source) (*Plan, error) {
 	}
 	sort.Slice(notes, func(i, j int) bool { return notes[i].src < notes[j].src })
 	sort.Strings(files)
+	// Each page is converted twice, which counts as one: half of it in
+	// each run.
+	step := func(half int) error {
+		if p.o.Progress == nil {
+			return nil
+		}
+		return p.o.Progress(half/2, len(notes))
+	}
 	p.collect = true
-	for _, n := range notes {
+	for i, n := range notes {
+		if err := step(i); err != nil {
+			return nil, err
+		}
 		s.text(n)
 	}
 	head := ""
@@ -121,7 +132,10 @@ func (p *planner) plan(s source) (*Plan, error) {
 	if err := p.nameFiles(files, s.kind(), plan); err != nil {
 		return nil, err
 	}
-	for _, n := range notes {
+	for i, n := range notes {
+		if err := step(len(notes) + i); err != nil {
+			return nil, err
+		}
 		plan.Pages = append(plan.Pages, Page{Slug: n.slug, Text: s.text(n)})
 	}
 	if top != nil {

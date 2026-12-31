@@ -88,6 +88,7 @@ READS = [
     ("GET /new", "GET", "/new", {"query_string": {"in": "~/alice/home"}}),
     ("GET /import", "GET", "/import", {}),
     ("GET /import", "GET", "/import", {"query_string": {"for": "private"}}),
+    ("GET /import/progress", "GET", "/import/progress", {"query_string": {"id": "0" * 32}}),
     ("GET /_assets/{path...}", "GET", "/_assets/../../~/alice/home/_assets/photo.png", {}),
     ("GET /spaces/{space}/_assets/{file}", "GET", "/spaces/~alice/_assets/photo.png", {}),
     ("GET /spaces/{space}/_assets/{file}", "GET", "/spaces/%7Ealice/_assets/photo.png", {}),   # her folder's "~" percent-encoded

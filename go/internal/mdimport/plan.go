@@ -20,6 +20,12 @@ type Options struct {
 	// isn't in fsys (an unpacking that left it out says so). A folder
 	// with .obsidian/ is one anyway.
 	Obsidian bool
+	// Attic: the folder is a DokuWiki that has its pages' older versions,
+	// though they aren't in fsys (Look.Attic).
+	Attic bool
+	// Progress, if any, is told as the pages are converted how many of how
+	// many are done; an error ends Convert with it (a cancelled import's).
+	Progress func(done, total int) error
 	// PagePart: whether a slug's part is one a page's path may have (the
 	// server's pagePart); a part it refuses gets a "-" suffix.
 	PagePart func(part string) bool

@@ -16,6 +16,7 @@ from playwright.sync_api import expect
 from conftest import card, edit_lines, make_list, more_menu, open_edit, settle, sign_in
 from editor_driver import task_comment
 from test_task_inbox import new
+from tests.conftest import notes_zip
 
 TASKS = "/tasks?list=team&view=open&group=none"
 
@@ -324,6 +325,15 @@ NO_ANSWER = "Not saved: no answer from Zonewiki"
 LOST = "Can't tell whether that was saved: no answer from Zonewiki"   # a pin, their order, a list's settings and tabs, a user's own choice about it
 ANOTHER_TAG = (("/api/tasks/settings", '{"list":"team","set":{"new":"#another"}}'),)
 
+def zip_worked_on(page):
+    page.goto("/import")
+    page.get_by_label("Zip file").set_input_files({"name": "Vault.zip", "mimeType": "application/zip", "buffer": notes_zip({"a.md": "# A\n"})})
+    page.get_by_label("Folder").fill("vault")
+    page.route("**/import/progress?*", lambda route: route.fulfill(json={"step": "Unpacking", "done": 1, "total": 2, "unit": "files"}))
+    page.get_by_role("button", name="Upload").click()
+    expect(page.locator("#import-progress-text")).to_contain_text("1 of 2 files")
+
+
 WRITES = [
     Write("a new task", "js/taskdata.js", "/api/tasks", new_task, button("Save"), NO_ANSWER,
           typed="Paint the door", field=edit_title, other=another_task),
@@ -385,4 +395,6 @@ WRITES = [
     Write("the pinned spaces' order", "js/navedit.js", "/api/pin-space-order", many_spaces, first_row_down, LOST),
     Write("a list pinned", "js/listsrow.js", "/tasks/pin-list", many_lists, last_pin, LOST),
     Write("a mention read", "js/updates.js", "path", mentioned, click(".updates-mention .updates-row-read"), NO_ANSWER, to="/updates/*"),
+    Write("an upload's work cancelled", "js/importform.js", "/import/cancel", zip_worked_on, click("#import-upload-cancel"),
+          "The import couldn’t be cancelled.", typed="vault", field=lambda page: page.get_by_label("Folder")),
 ]

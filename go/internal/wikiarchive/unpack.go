@@ -57,9 +57,6 @@ type Rules struct {
 	// they are written, whatever an entry says of its size. Past it Unpack
 	// stops with ErrTooBig.
 	MaxBytes int64
-	// MaxEntries: how many entries the archive may hold, kept or not (0: any
-	// number).
-	MaxEntries int
 }
 
 // errFormat: a source's file isn't of its format at all.
@@ -73,36 +70,60 @@ type errRefused string
 
 func (e errRefused) Error() string { return string(e) }
 
+// nextOf: src's next entry and its name's parts (none for "./"), checked
+// (nameParts); io.EOF after the last. What is wrong with the archive is said
+// in the caller's words (not: Rules.Not), ErrListTooLong as it is.
+func nextOf(src Source, not string) (Entry, []string, error) {
+	e, err := src.Next()
+	if errors.Is(err, io.EOF) || errors.Is(err, ErrListTooLong) {
+		return e, nil, err
+	}
+	var format errFormat
+	if errors.As(err, &format) {
+		return e, nil, fmt.Errorf("%s (%s): %s", not, format.format, format.detail)
+	}
+	var refused errRefused
+	if errors.As(err, &refused) {
+		return e, nil, fmt.Errorf("%s: %s", not, refused)
+	}
+	if err != nil {
+		return e, nil, fmt.Errorf("the archive is cut off or damaged: %v", err)
+	}
+	parts, err := nameParts(e.Name, not)
+	return e, parts, err
+}
+
+// Look goes through src's entries without opening one, each name checked and
+// refused as Unpack does (not: Rules.Not), and gives each to see: for a
+// caller who decides by all the names what to keep of them.
+func Look(src Source, not string, see func(name []string, kind Kind)) error {
+	for {
+		e, parts, err := nextOf(src, not)
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if len(parts) > 0 {
+			see(parts, e.Kind)
+		}
+	}
+}
+
 // Unpack writes what rules keep of the archive src into dir, which must be
 // the caller's own and empty, and returns how many bytes it wrote. Every
 // name is checked (nameParts), kept or not; among what is kept there are
 // files and folders only, no file twice, and no name both a file and a
 // folder. Whatever is wrong refuses the whole archive, in rules' words; what
 // was written by then is left for the caller to remove with dir.
-//
-//zone:complex 19
 func Unpack(src Source, dir string, rules Rules) (int64, error) {
 	var written int64
-	for entries := 1; ; entries++ {
-		e, err := src.Next()
+	for {
+		e, parts, err := nextOf(src, rules.Not)
 		if errors.Is(err, io.EOF) {
 			return written, nil
 		}
-		var format errFormat
-		if errors.As(err, &format) {
-			return written, fmt.Errorf("%s (%s): %s", rules.Not, format.format, format.detail)
-		}
-		var refused errRefused
-		if errors.As(err, &refused) {
-			return written, fmt.Errorf("%s: %s", rules.Not, refused)
-		}
-		if err != nil {
-			return written, fmt.Errorf("the archive is cut off or damaged: %v", err)
-		}
-		if rules.MaxEntries > 0 && entries > rules.MaxEntries {
-			return written, &TooManyError{rules.Not, rules.MaxEntries}
-		}
-		parts, err := nameParts(e.Name, rules.Not)
 		if err != nil {
 			return written, err
 		}

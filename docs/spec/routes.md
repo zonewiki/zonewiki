@@ -183,10 +183,11 @@ Every address of an upload, the `/uploads/` ones and the older ones, is read by 
 | Method | Path                  | Description                                     |
 |--------|-----------------------|-------------------------------------------------|
 | GET    | `/import`             | The form: what to zip per source, the Space the pages go into, of the spaces you write in, as for `/new` (`for=private`, `for=group:<name>` or `private=1`: where Space starts, as for `/new`, and refused as there), the folder in it, and a zip |
-| GET    | `/import?id=<id>`     | The report of the user's waiting import, with Import and Cancel, as its upload's conversion made it (no second one); another's, or one gone, 404 |
+| GET    | `/import?id=<id>`     | The report of the user's waiting import, with Import and Cancel, as its upload's conversion made it (no second one); while the work on the zip goes on, how far it is; another's, or one gone, 404 |
+| GET    | `/import/progress?id=<id>` | How far the work on the user's upload is, as JSON: `{step, done, total, unit}`, then `{report}`, its address, or `{error}` with the refusal's status; another's, or one gone, 404 |
 | POST   | `/import`             | The upload (multipart: `file`, `folder`, `for`, the main space's `main`, or `private`; neither is the main space, an empty `for` alone no Space chosen, a 400): unpacked to wait, and answered with a 303 to `/import?id=<id>`; a refusal answers the form again with why and the Space picked chosen, or none, so that the browser asks for one, where that can't be offered or isn't known (a zip too big before its Space is read, an Import refused): never another. Sent with `Accept: application/json` (the form's script), `{"report": "/import?id=<id>"}`, or `{"error": why}` with the refusal's status |
 | POST   | `/import/apply`       | Import (`id`): the waiting import written, in one commit; 303 to the folder's index page |
-| POST   | `/import/cancel`      | Cancel (`id`): the waiting import removed; 303 to `/import` |
+| POST   | `/import/cancel`      | Cancel (`id`): the waiting import removed, or the work on its zip stopped; 303 to `/import` |
 
 Only who may write reaches them (403 for a viewer, the login page for a visitor), and a waiting import answers only its uploader: another user's `id`, or one past its hour, is 404.
 `POST /import`'s body may be upload-max and 64 KB for the form's fields; Import runs under the page lock (`writesPages`).

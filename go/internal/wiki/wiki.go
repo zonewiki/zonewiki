@@ -194,11 +194,17 @@ type Wiki struct {
 
 	// ImportsMu: the imports' folder lock, held to find, add and remove
 	// one, never while unpacking or writing; busy: those being imported
-	// now, which no sweep or Cancel removes meanwhile.
+	// now, which no sweep or Cancel removes meanwhile; jobs: the uploads
+	// being unpacked and converted, or that failed, by id (importjobs.go);
+	// working: the goroutines at it.
 	ImportsMu struct {
 		sync.Mutex
-		Busy map[string]bool
+		Busy    map[string]bool
+		jobs    map[string]*ImportJob
+		working sync.WaitGroup
 	}
+	// importTurn is held by the one upload unpacked and converted now.
+	importTurn chan struct{}
 
 	// idleSaves: the loop that saves drafts left idle (StartIdleSaves,
 	// idlesaves.go): its stop (closed to end it) and done (closed once it
@@ -227,6 +233,7 @@ func NewWiki() *Wiki {
 // (TestEveryLayerHoldsTheOneStore); NewWiki's and NewWikiIn's.
 func (wk *Wiki) assemble(st *store.Store) {
 	wk.Store = st
+	wk.importTurn = make(chan struct{}, 1)
 	wk.Content = content.New(st, tasks.Hooks{TaskWritten: wk.taskWritten})
 	wk.Shared = wk.Content.Shared
 	wk.Access = wk.Shared.Access
@@ -257,11 +264,13 @@ func NewWikiIn(dir string, pages map[string]string, settings string) (*Wiki, err
 }
 
 // Settle: what the wiki still has running ended, so that its folder can
-// go: the idle saves' loop stopped (one saving finishes first), a pack a commit started in any repository (packSoon, PackingNow), waited for up to ten seconds; and a
+// go: the idle saves' loop stopped (one saving finishes first), the work on
+// uploads to import cancelled (stopImports), a pack a commit started in any repository (packSoon, PackingNow), waited for up to ten seconds; and a
 // store that holds its database open (the SQLite store's) closed
 // (ClosePages: the next use opens it again).
 func (wk *Wiki) Settle() {
 	wk.stopIdleSaves()
+	wk.stopImports()
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		if !wk.Store.PackingNow() || time.Now().After(end) {
 			break
