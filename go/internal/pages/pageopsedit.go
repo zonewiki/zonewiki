@@ -500,7 +500,9 @@ const (
 // holds: a conflict's Reload theirs), is committed as user's and the page
 // put back as it is, so what was typed is in the page's history and not
 // lost: two commits, "Set aside an edit of <slug>" and "Reload <slug>".
-// What the page held that was never in git is committed first. A commit that fails stops it there: putting
+// What the page held that was never in git is committed first; where git was
+// told not to look at the page nothing can commit it, so that is refused,
+// nothing written (store.Landing's Restores). A commit that fails stops it there: putting
 // theirs back would lose the text. The first write rests on the read of
 // theirs (s, EditorRead; where s has no stamp, the page as WritablePage
 // found it), the second on the page as the first left it: a hand edit
@@ -530,7 +532,7 @@ func (pg *Pages) SetAsideOp(ph shared.PagesHeld, user access.Asker, s *EditorSav
 		_, err := pg.KeepPending(ph, file, slug)
 		return err
 	}
-	aside := store.Landing{User: user.Name, Message: commitwords.PageSetAside.Say(slug), Keep: true} // theirs is written over it
+	aside := store.Landing{User: user.Name, Message: commitwords.PageSetAside.Say(slug), Keep: true, Restores: true} // theirs is written over it, and comes back only once it is committed
 	if at, err = pg.landPageAs(ph, user, slug, shared.FileLand{Path: file, Text: &mine, At: at}, shared.FileWrites{First: keep}, aside, doorBrowser); err != nil {
 		return err
 	}

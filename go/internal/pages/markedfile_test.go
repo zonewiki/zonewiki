@@ -30,7 +30,8 @@ func markedFileRefused(t *testing.T, err error, rel string) {
 }
 
 // What would take a page git was told not to look at away, or restore it over
-// text in no version, is refused by each of its doors, naming that page.
+// text in no version, is refused by each of its doors, naming that page. So is
+// Reload theirs, which writes over theirs before it puts it back.
 func TestAMarkedPageIsRefusedByItsName(t *testing.T) {
 	t.Parallel()
 	storeOnDiskOnly(t, "a mark in git's index")
@@ -47,6 +48,9 @@ func TestAMarkedPageIsRefusedByItsName(t *testing.T) {
 		},
 		"restore": func(ph shared.PagesHeld, cn *Pages, first string) error {
 			return pageWritesErr(cn.RestorePageOp(ph, alice, "main/d/notes", first, ""))
+		},
+		"set aside": func(ph shared.PagesHeld, cn *Pages, _ string) error {
+			return cn.SetAsideOp(ph, alice, draftSaveRead(cn, "main/d/notes"), "# Notes\n\nMine.\n", meanwhileHand)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
