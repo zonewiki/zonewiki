@@ -437,7 +437,8 @@ if (editorTextarea && previewPane) {
         dialog.removeEventListener('close', abort);
         pending = false;
       }
-      if (aborted || !dialog.open) return;
+      // Done pressed meanwhile (Ctrl+S) goes first: its save is to the old name.
+      if (aborted || !dialog.open || sync.isLeaving()) return;
       if (!sync.saved()) {
         dialog.close();
         note(`The text isn’t saved, so the page wasn’t ${id === 'page-rename-dialog' ? 'renamed' : 'deleted'}.`);

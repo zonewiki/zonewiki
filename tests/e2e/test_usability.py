@@ -8,7 +8,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import TOUCH_PHONE, box_of, card, filter_field, make_list, quick_touch, settle, still, today_tabs, wait_until
-from editor_driver import composed_key, page_editor
+from editor_driver import composed_key, is_done, page_editor
 from test_visual_editor import visual_editor_default, visual_editor_open
 from tests import layout, settings
 
@@ -168,6 +168,33 @@ def test_a_rename_from_the_editor_takes_the_unsaved_text_and_stays_in_it(page, w
     page.wait_for_url("**/edit/main/jottings")
     page_editor(page).expect_text("# Notes\n\nOld. Typed.\n")
     assert wiki.read("main/jottings") == "# Notes\n\nOld. Typed.\n"
+
+
+def test_done_pressed_while_a_renames_save_is_out_goes_first(page, wiki):
+    """Ctrl+S under the dialog: Done's save is on its way to the old name, so
+    the rename isn't posted beside it."""
+    wiki.write("main/notes", "# Notes\n\nOld.\n")
+    page.goto("/edit/main/notes")
+    editor = page_editor(page)
+    editor.caret_after("Old.")
+    editor.type(" Typed.")
+    saves, renames = [], []
+    page.route("**/api/save/main/notes", lambda route: saves.append(route))
+    page.route("**/rename/main/notes", lambda route: (renames.append(route), route.fulfill(status=204)))
+    editor_menu_item(page, "Rename…")
+    page.locator("#page-rename-input").fill("main/jottings")
+    page.locator("#page-rename-dialog").get_by_role("button", name="Rename").click()
+    wait_until(page, lambda: len(saves) == 1, settled=False)
+    page.keyboard.press("Control+s")
+    expect(page.locator("#editor-textarea")).to_have_js_property("readOnly", True)
+    saves[0].continue_()
+    wait_until(page, lambda: len(saves) == 2, settled=False)
+    assert is_done(saves[1].request)
+    page.wait_for_timeout(200)   # the dialog's turn after its save
+    assert not renames
+    saves[1].continue_()
+    page.wait_for_url("**/page/main/notes")
+    assert wiki.read("main/notes") == "# Notes\n\nOld. Typed.\n"
 
 
 @pytest.mark.parametrize("answered", [True, False], ids=["answered", "failed"])
