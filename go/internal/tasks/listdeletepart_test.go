@@ -115,11 +115,11 @@ func partListed(t *testing.T, cn *Tasks, when string, refs ...string) {
 
 var errPartFull = errors.New("no space left on device")
 
-// A delete that makes general for its tasks writes the registry in two
-// parts of its change. Its last part failed, a list made before the next
+// A delete whose tasks go to another space takes the list away in the last
+// part of its change. That part failed, a list made before the next
 // start stays, with its task: the start doesn't write its registry over it.
 func TestAListMadeAfterAFailedDeleteStays(t *testing.T) {
-	cn, _, err := partDelete(t, "garden/beds", "", "garden/_tasks/lists.json", func(*Tasks) error { return errPartFull })
+	cn, _, err := partDelete(t, "garden/beds", "board", "garden/_tasks/lists.json", func(*Tasks) error { return errPartFull })
 	if err == nil {
 		t.Error("answered as made")
 	}
@@ -131,7 +131,7 @@ func TestAListMadeAfterAFailedDeleteStays(t *testing.T) {
 		newTestTask(t, ph, cn, "alice", "Basil", false, "list", ref)
 	})
 	partStart(t, cn)
-	partListed(t, cn, "after the start", "garden/herbs", "garden/beds", "garden/general")
+	partListed(t, cn, "after the start", "garden/herbs", "garden/beds", "board")
 }
 
 // Two tasks that swap spaces in one write: each file is written twice, in

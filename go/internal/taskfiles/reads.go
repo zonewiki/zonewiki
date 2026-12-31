@@ -708,23 +708,29 @@ func (s *Store) ReadTasksForWriteLocked(user asker.Asker, refs taskmodel.TaskRef
 
 // readTasksFor: ReadTasksForWriteLocked's read of r's owners.
 func (s *Store) readTasksFor(r *writeRead, refs taskmodel.TaskRefs) (active, closed []*Task, err error) {
-	// Closed tasks that wait to be filed (a month has ended): this write
-	// reads everything and files them,
-	// as every write did; the next one reads its own files again. Where not
-	// everything can be told or read they wait on, and the write reads its
-	// own: a damaged archive stops no write that doesn't need it.
-	if s.filesNow(r) {
-		if active, closed, err = s.readEveryFor(r); err == nil {
-			err = s.asLooked(r, refs, closed)
-		}
-		if err == nil {
-			return active, closed, nil
-		}
-		if !errors.Is(err, ErrCorrupt) {
-			return nil, nil, err
-		}
-		r.every = false
+	active, closed, err = s.readTheirFiles(r, refs)
+	if err != nil || !s.filesNow(r, refs, active, closed) {
+		return active, closed, err
 	}
+	// Closed tasks that wait to be filed (a month has ended) beside those
+	// asked for: this write reads everything and files them; the next one
+	// reads its own files again. Where not everything can be told or read
+	// they wait on, and the write goes by its own: a damaged archive stops no
+	// write that doesn't need it.
+	open, every, err := s.readEveryFor(r)
+	if err == nil {
+		err = s.asLooked(r, refs, every)
+	}
+	if errors.Is(err, ErrCorrupt) {
+		r.every = false
+		return active, closed, nil
+	}
+	return open, every, err
+}
+
+// readTheirFiles: readTasksFor's read of the open tasks and of the closed
+// files that hold one of refs.
+func (s *Store) readTheirFiles(r *writeRead, refs taskmodel.TaskRefs) (active, closed []*Task, err error) {
 	if active, err = s.readOpenFor(r); err != nil {
 		return nil, nil, err
 	}
@@ -755,11 +761,26 @@ func (s *Store) readTasksFor(r *writeRead, refs taskmodel.TaskRefs) (active, clo
 	return active, closed, nil
 }
 
-// filesNow: a closed task of r's owners waits to be filed (unfiledIn), and
-// all of their files can be told.
-func (s *Store) filesNow(r *writeRead) bool {
-	return !slices.ContainsFunc(r.owners, func(o Owner) bool { return r.folders[o].untold() != nil }) &&
-		slices.ContainsFunc(r.owners, func(o Owner) bool { return s.unfiledIn(o, r.folders[o].dirs) })
+// filesNow: a closed task waits to be filed (unfiledIn) in a store that has
+// one of refs, of the tasks read for them, and all files of r's owners can be
+// told. One in another store waits for a write there, or a start: filed here
+// it would make this a write of two stores, which can stop between them.
+func (s *Store) filesNow(r *writeRead, refs taskmodel.TaskRefs, read ...[]*Task) bool {
+	if slices.ContainsFunc(r.owners, func(o Owner) bool { return r.folders[o].untold() != nil }) {
+		return false
+	}
+	theirs := map[storage.StoreKey]bool{}
+	for _, t := range slices.Concat(read...) {
+		if refs.Has(t.ID, t.Owner) {
+			if key, err := s.OwnerStore(t.Owner); err == nil {
+				theirs[key] = true
+			}
+		}
+	}
+	return slices.ContainsFunc(r.owners, func(o Owner) bool {
+		key, err := s.OwnerStore(o)
+		return err == nil && theirs[key] && s.unfiledIn(o, r.folders[o].dirs)
+	})
 }
 
 // readAgain: owner's tasks as the read of the write in progress gave them,

@@ -8,11 +8,13 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // changeTasksOf: a batch's changes, each from its JSON.
@@ -123,6 +125,73 @@ func TestChangeTasksPutsWhatArrivesOnTop(t *testing.T) {
 	}
 	if !reflect.DeepEqual(*commits, []string{"Move tasks to another space"}) {
 		t.Errorf("commits %q", *commits)
+	}
+}
+
+// A comment on a task of one space, while a closed task of an earlier month
+// waits to be filed in another: the write is the one space's, so a write that
+// fails in the other's can't stop it halfway, to be made again as a second
+// comment. The other's waits for a write of its own, which files it.
+func TestAWriteOfOneSpaceFilesNoOther(t *testing.T) {
+	storetest.OnDiskOnly(t, "a landing in two repositories")
+	cn := taskMoveWiki(t)
+	storetest.GitOn(t, cn.Store, "garden")
+	alice, garden := access.AsUser("alice"), taskmodel.SpaceOwner("garden")
+	here, there := seriesTask(t, cn, `{"title": "Here", "list": "board"}`).ID, seriesTask(t, cn, `{"title": "There", "list": "garden/beds"}`).ID
+	for _, owner := range []access.Owner{taskmodel.SharedOwner(), garden} {
+		storeTasksByHand(t, cn, cn.TaskFiles.ClosedPath(owner), &access.Task{ID: "0a1b2c3d-0000-4000-8000-00000000aaaa", Title: "Old", CreatedAt: "2025-01-01T10:00:00", ClosedAt: "2025-01-10T10:00:00"})
+	}
+	cn.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepLand {
+			return errors.New("no space left on device")
+		}
+		return nil
+	}
+	if _, err := cn.AddComment(alice, here, "Hello", "Comment"); err != nil || cn.TaskFiles.Unfiled(taskmodel.SharedOwner()) || !cn.TaskFiles.Unfiled(garden) {
+		t.Errorf("a comment in main: %v; main's waits %v, garden's %v", err, cn.TaskFiles.Unfiled(taskmodel.SharedOwner()), cn.TaskFiles.Unfiled(garden))
+	}
+	if _, err := cn.AddComment(alice, there, "Hello", "Comment"); err != nil || cn.TaskFiles.Unfiled(garden) {
+		t.Errorf("a comment in garden: %v; its own waits %v", err, cn.TaskFiles.Unfiled(garden))
+	}
+}
+
+// A move of one task to another space that stops with the task in both tells
+// of the new copy, whose assignee nobody could tell again. Where the files
+// can't be read after a write that failed nobody is told.
+func TestAStoppedMoveTellsOfTheCopyThere(t *testing.T) {
+	storetest.OnDiskOnly(t, "a landing in two repositories")
+	for _, unread := range []bool{false, true} {
+		cn := taskMoveWiki(t)
+		storetest.GitOn(t, cn.Store, "garden")
+		id := seriesTask(t, cn, `{"title": "Here", "list": "board"}`).ID
+		var told []TaskWrite
+		cn.hooks.TaskWritten = func(writes ...TaskWrite) { told = append(told, writes...) }
+		cn.Steps = func(step store.Step, _ store.Landing) error {
+			if step != store.StepLand {
+				return nil
+			}
+			if unread {
+				accesstest.ByHandAt(t, cn.Access, cn.TaskFiles.OpenPath(taskmodel.SharedOwner()), "not json")
+			}
+			return errors.New("no space left on device")
+		}
+		move := func(yes string) error {
+			_, err := cn.UpdateTask(access.AsUser("alice"), id, changeTaskData(`{"list": "garden/beds", "assignee": "bob", "confirm": "`+yes+`"}`), "")
+			return err
+		}
+		err := move("")
+		if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
+			err = move(ask.Yes())
+		}
+		if !errors.Is(err, taskfiles.ErrInBoth) {
+			t.Fatalf("the move: %v, want it stopped", err)
+		}
+		if unread && len(told) != 0 {
+			t.Errorf("a file unread, and told %+v", told)
+		}
+		if !unread && (len(told) != 1 || told[0].Task.Owner != taskmodel.SpaceOwner("garden") || told[0].Task.Assignee != "bob") {
+			t.Errorf("told %+v, want garden's copy, given to bob", told)
+		}
 	}
 }
 

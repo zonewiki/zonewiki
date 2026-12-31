@@ -253,8 +253,9 @@ type Hooks struct {
 
 // tellTaskWritten: the hook TaskWritten told of user's writes (Hooks), made in one
 // write of the task files that answered err: of all where they are saved, else
-// of those whose task is in its files all the same, as that write made again
-// changes nothing of them, so has nobody to tell.
+// of those whose task is in its files all the same: a change of fields made
+// again finds them as asked, so has nobody to tell of them. (A comment made
+// again is a second one, told of as such.)
 func (tk *Tasks) tellTaskWritten(user access.Asker, err error, writes ...TaskWrite) {
 	if !saved(err) {
 		writes = tk.inTheirFiles(user, writes)

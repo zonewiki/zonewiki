@@ -22,8 +22,8 @@ import (
 // which the history has).
 type twinWiki struct {
 	*Tasks
-	kept, beside, hers *access.Task
-	open, closed       string // the list's files
+	kept, beside *access.Task
+	open, closed string // the list's files
 }
 
 const twinText = "Copied by hand"
@@ -32,8 +32,7 @@ func newTwinWiki(t *testing.T, closed bool) *twinWiki {
 	t.Helper()
 	tk := importOpContent(t)
 	ph := sharedtest.HoldPages(t, tk)
-	w := &twinWiki{Tasks: tk, kept: newTestTask(t, ph, tk, "alice", "kept", false), beside: newTestTask(t, ph, tk, "alice", "beside", false),
-		hers: newTestTask(t, ph, tk, "alice", "hers", true)}
+	w := &twinWiki{Tasks: tk, kept: newTestTask(t, ph, tk, "alice", "kept", false), beside: newTestTask(t, ph, tk, "alice", "beside", false)}
 	w.open, w.closed = tk.TaskFiles.PathIn(w.kept.Owner, w.kept.List, "tasks.json"), tk.TaskFiles.PathIn(w.kept.Owner, w.kept.List, "closed.json")
 	if err := w.set(newTestTask(t, ph, tk, "alice", "shut", false).ID, "completed", true); err != nil || !accesstest.Has(tk.Access, w.closed) {
 		t.Fatalf("a closed task: %v, its file there: %v", err, accesstest.Has(tk.Access, w.closed))
@@ -107,7 +106,7 @@ func (w *twinWiki) inFiles(t *testing.T, text string) bool {
 }
 
 // Of two different tasks a hand left with one id, in no version, every write
-// that drops one has it in the history first and tells the log, once, on
+// in their space that drops one has it in the history first and tells the log, once, on
 // either store.
 func TestADroppedTwinIsInTheHistory(t *testing.T) {
 	for _, c := range []struct {
@@ -117,7 +116,6 @@ func TestADroppedTwinIsInTheHistory(t *testing.T) {
 	}{
 		{"an edit of it", false, func(t *testing.T, w *twinWiki) error { return w.set(w.kept.ID, "description", "x") }},
 		{"an edit of another", false, func(t *testing.T, w *twinWiki) error { return w.set(w.beside.ID, "description", "x") }},
-		{"an edit of a private one", false, func(t *testing.T, w *twinWiki) error { return w.set(w.hers.ID, "description", "x") }},
 		{"a create", false, func(t *testing.T, w *twinWiki) error {
 			d := jsonobj.Obj{}
 			d.Set("title", "new")

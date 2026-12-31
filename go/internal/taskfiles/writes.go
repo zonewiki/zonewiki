@@ -569,7 +569,8 @@ func plannedIDs(tasks []*Task) map[string]bool {
 // in the order its tasks were made, or in which it would keep one of two tasks
 // of an id (refiledOnly: a closed task of a month that ended, a file edited by
 // hand, a task moved into it) are left as they are, out of the files returned
-// to be written; the owners whose files are, those asked; writes: the paths of their
+// to be written; so are those of another store than the one whose tasks
+// the write changes (refiled). The owners whose files are, those asked; writes: the paths of their
 // files the write changes, which it is to write.
 func (s *Store) mayWritePlanned(user asker.Asker, r *writeRead, files []planned, withClosed bool) ([]planned, []Owner, []string, error) {
 	var owners []Owner
@@ -591,9 +592,13 @@ func (s *Store) mayWritePlanned(user asker.Asker, r *writeRead, files []planned,
 			}
 		}
 	}
+	refiled, err := s.refiled(user, r, owners, files, withClosed)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	asked := owners[:0]
 	for _, o := range owners {
-		if s.mayWrite(user, o) != nil && s.refiledOnly(user, r, o, files, withClosed) {
+		if refiled[o] || s.mayWrite(user, o) != nil && s.refiledOnly(user, r, o, files, withClosed) {
 			files = slices.DeleteFunc(files, func(f planned) bool { return f.owner == o })
 		} else {
 			asked = append(asked, o)
@@ -606,6 +611,41 @@ func (s *Store) mayWritePlanned(user asker.Asker, r *writeRead, files []planned,
 		}
 	}
 	return files, asked, writes, s.mayWriteRead(user, r, asked)
+}
+
+// refiled: where the write changes tasks of one store alone, or of none
+// (refiledOnly), those of owners, whose files it changes, that lie in another:
+// it lands in that one store, so it can't stop between two for what another's
+// files wait for. One that changes tasks of several stores (a move) is a
+// landing across stores anyway: none. An error where an owner's store can't be
+// told.
+func (s *Store) refiled(user asker.Asker, r *writeRead, owners []Owner, files []planned, withClosed bool) (map[Owner]bool, error) {
+	in, changed := map[storage.StoreKey][]Owner{}, map[storage.StoreKey]bool{}
+	for _, o := range owners {
+		key, err := s.OwnerStore(o)
+		if err != nil {
+			return nil, err
+		}
+		in[key] = append(in[key], o)
+	}
+	if len(in) < 2 {
+		return nil, nil
+	}
+	for key, there := range in {
+		if slices.ContainsFunc(there, func(o Owner) bool { return !s.refiledOnly(user, r, o, files, withClosed) }) {
+			changed[key] = true
+		}
+	}
+	if len(changed) > 1 {
+		return nil, nil
+	}
+	out := map[Owner]bool{}
+	for key, there := range in {
+		for _, o := range there {
+			out[o] = !changed[key]
+		}
+	}
+	return out, nil
 }
 
 // mayWriteRead: mayWrite of owners, whose files the write changes; ErrChanged
