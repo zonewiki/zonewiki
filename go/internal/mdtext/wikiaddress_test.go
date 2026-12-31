@@ -174,6 +174,9 @@ func TestWikiAddressesOfAnInternationalHost(t *testing.T) {
 			t.Errorf("%s: %v, want found %v", text, got, found)
 		}
 	}
+	if long := "xn--" + strings.Repeat("ba", 40); typedHost(long) != long { // a caller's Host may be a megabyte of it
+		t.Error("a part longer than a name's may be is decoded")
+	}
 	for code, want := range map[string]string{"egbpdaj6bu4bxfgehfvwxn": "ليهمابتكلموشعربي؟", "ihqwcrb4cv8a8dqg056pqjye": "他们为什么不说中文", "tda": "ü"} {
 		if got, ok := fromPunycode(code); !ok || got != want {
 			t.Errorf("%s is %q, %v, want %q", code, got, ok, want)

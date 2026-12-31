@@ -122,7 +122,7 @@ func hostName(host string) string {
 func typedHost(host string) string {
 	parts := strings.Split(host, ".")
 	for i, p := range parts {
-		if code, ok := strings.CutPrefix(p, "xn--"); ok {
+		if code, ok := strings.CutPrefix(p, "xn--"); ok && len(p) <= 63 { // longer is no name's part, and slow to decode
 			if typed, ok := fromPunycode(code); ok {
 				parts[i] = typed
 			}
