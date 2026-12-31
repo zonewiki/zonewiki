@@ -263,7 +263,7 @@ func (wk *Wiki) MakeReady(kind store.StartKind) {
 	wk.Tasks.FileEndedMonths() // the closed tasks of a month that ended filed (tasksetup.go)
 	wk.logHalfMoves()          // last, as it only looks
 	if up != nil {
-		up.Soon() // the git store's loose objects, packed in the background (gitstore.go)
+		up.Soon() // the git store's loose objects, packed in the background (packs.go)
 	}
 }
 

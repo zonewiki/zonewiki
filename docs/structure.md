@@ -107,7 +107,8 @@ web. Each imports of Zonewiki only what is below it
   naming.go; texts: messages_spaces.go.
 - **internal/storage**, **gitstore**, **router**: the storage interface,
   the git store (pages, Land, grep), the router (a store per space).
-- **internal/store**: land.go, openstore.go, gitstore.go, repos.go,
+- **internal/store**: land.go, openstore.go, gitstore.go, gitsetup.go,
+  packs.go, repos.go,
   notesync.go, pagehistory.go, versionreads.go, commits.go,
   configfile.go, config.go, mail.go, spool.go,
   usage.go, storage.go, throttle.go, secret.go, wikiformat.go.

@@ -1806,7 +1806,7 @@ A power cut can leave the newest commits, their files or the branch's own file e
 What is lost for good is at most the entries of about the last half minute (on XFS and btrfs, the last minute or so), and a text saved and then saved over or deleted within it; never the text a page had last, nor one kept in a commit before a write over it.
 The first start after the machine was booted checks each space's history before it reads any (`mendHistories` in `go/internal/store/mendhistories.go`, asked by `StartKind`), eight spaces at once, each for a minute at most (`GitTimeout`; a git still running then is stopped), and serves nothing until all are through:
 
-- **A pack without its index** is indexed again before that, at every start (`mendPackIndex` in `go/internal/store/gitstore.go`, for each repository `MendPackIndex` in `go/internal/spacerepo/packindex.go`), from the pack alone: git syncs a pack, not the loose objects it was made from, so a cut can leave empty copies of them beside it, and the pack is what makes up for them.
+- **A pack without its index** is indexed again before that, at every start (`mendPackIndex` in `go/internal/store/packs.go`, for each repository `MendPackIndex` in `go/internal/spacerepo/packindex.go`), from the pack alone: git syncs a pack, not the loose objects it was made from, so a cut can leave empty copies of them beside it, and the pack is what makes up for them.
   One that can't be read or that git can't index refuses the start, as it may hold the only whole copy of something. The refusal says to restore a backup only where the pack is cut short or damaged, that is, doesn't end in its own checksum (`packCut`); else it gives git's reason (a full disk), to be mended before the next start.
   Only a pack that is cut short and that a repack hadn't renamed yet (`.tmp-*`) is passed over, and named in the log: nothing can be had from it, and that repack had taken nothing away. The next join of the packs, or a day later the sweep of temp files, takes it away.
 - The old locks go first (above), then `Repo.MendHistory` (`go/internal/gitrepo/mendhistory.go`) looks: a whole history stays as it is, a broken one goes back to its newest whole commit by the saved note, and one that can't be told is left as it is. The log says which, and what helps.
@@ -1918,7 +1918,7 @@ Each start mends it, space by space, after the stale lock and before its first g
 
 ### When Zonewiki packs
 
-`packSoon`, `packNow` in `go/internal/store/gitstore.go` say when; `PackNow` and `JoinPacks` in `go/internal/spacerepo/pack.go` do it in one repository; `Repo.Pack` in package `gitrepo`.
+`packSoon`, `packNow` in `go/internal/store/packs.go` say when; `PackNow` and `JoinPacks` in `go/internal/spacerepo/pack.go` do it in one repository; `Repo.Pack` in package `gitrepo`.
 
 - Every 50 commits (`PackEvery`), and once after the start, Zonewiki packs the loose objects in the background,
   one run at a time, beside whatever commits meanwhile.
@@ -2005,7 +2005,7 @@ The task files' format makes no difference worth having (indented or a task a li
 
 ### Pruning what nothing reaches
 
-**What nothing has reached for two weeks is taken away, at a start, at most once in two weeks** (`pruneAtStart` in `go/internal/store/gitstore.go`, for each repository `PruneNow` in `go/internal/spacerepo/pack.go`; `Repo.PruneUnreachable` in package `gitrepo`).
+**What nothing has reached for two weeks is taken away, at a start, at most once in two weeks** (`pruneAtStart` in `go/internal/store/packs.go`, for each repository `PruneNow` in `go/internal/spacerepo/pack.go`; `Repo.PruneUnreachable` in package `gitrepo`).
 Reached means named by a branch or other ref, a reflog entry, `HEAD` or the index, as git walks it (`--all --reflog --indexed-objects`).
 Zonewiki writes no ref but the branch, and expires no reflog: a commit left by a reset or a rewrite by hand stays as long as its reflog entry (`git reflog expire` by hand makes such old history prunable).
 The search for a lost settings file's users in commits no ref reaches (`userInObjects`, StartKind) finds what the reflogs keep, and less of what nothing does.
