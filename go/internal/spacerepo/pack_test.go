@@ -274,7 +274,8 @@ func TestJoinPacksSteps(t *testing.T) {
 
 // A prune has the commit lock from before its first git to after its last,
 // the commit-graph's; a step that fails is no prune, and lets the lock go.
-// No .git is nothing to prune; one that can't be looked at is a failure.
+// No .git is nothing to prune; one that can't be looked at is a failure, and
+// so is one that doesn't say whether it is left to its owner.
 // What nothing reached for less than gitrepo.PruneAfter stays.
 func TestPruneNowSteps(t *testing.T) {
 	for _, c := range []struct {
@@ -287,6 +288,7 @@ func TestPruneNowSteps(t *testing.T) {
 		{"no commit-graph", "commit-graph", "", false, true, "rewriting the commit-graph after the prune failed"},
 		{"no .git", "", "gone", true, false, ""},
 		{"an unreadable .git", "", "unreadable", false, false, "isn't pruned (the next start tries again)"},
+		{"not told whether it is left alone", "", "config", false, false, "(extensions.preciousObjects) can't be told"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := packRepo(t, 1)
@@ -300,15 +302,20 @@ func TestPruneNowSteps(t *testing.T) {
 				t.Fatal(err)
 			}
 			s := packStepsOf(t, r, c.fails, packSynced)
-			if c.git != "" {
-				if err := os.Rename(git, git+"-away"); err != nil {
-					t.Fatal(err)
-				}
+			at := git // where its objects are
+			var err error
+			switch c.git {
+			case "config":
+				err = os.WriteFile(filepath.Join(git, "config"), []byte("[extensions\n"), 0o666)
+			case "gone", "unreadable":
+				at = git + "-away"
+				err = os.Rename(git, at)
 			}
 			if c.git == "unreadable" {
-				if err := os.Symlink(filepath.Join(r.Dir, "nowhere"), git); err != nil {
-					t.Fatal(err)
-				}
+				err = errors.Join(err, os.Symlink(filepath.Join(r.Dir, "nowhere"), git))
+			}
+			if err != nil {
+				t.Fatal(err)
 			}
 			var ok bool
 			log := plaintest.StderrOf(t, func() { ok = r.PruneNow(time.Now(), s) })
@@ -319,6 +326,9 @@ func TestPruneNowSteps(t *testing.T) {
 			if c.git != "" {
 				if steps != "" {
 					t.Errorf("the steps: %s, want none", steps)
+				}
+				if _, err := os.Stat(filepath.Join(at, "objects", old[:2], old[2:])); err != nil {
+					t.Errorf("the old object: %v", err)
 				}
 				return
 			}

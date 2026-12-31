@@ -179,20 +179,26 @@ func TestUserInHistoryRefusesWhatItCantRead(t *testing.T) {
 }
 
 // A whole pack without its index is indexed again from itself, under its
-// own name or a repack's, beside a loose copy a power cut emptied; the
-// commit is read from it then.
+// own name or a repack's, beside a loose copy a power cut emptied, also
+// where git is asked for the packs' folder (a commondir); the commit is read
+// from it then.
 func TestMendPackIndexIndexesAWholePack(t *testing.T) {
 	t.Parallel()
-	for _, temp := range []bool{false, true} {
+	for _, c := range []struct{ temp, asked bool }{{false, false}, {true, false}, {false, true}} {
 		dir := usersRepo(t, "maria <maria@zone>")
 		head := makeRepoGit(t, dir, "rev-parse", "HEAD")
-		stem := usersLonePack(t, dir, temp)
+		stem := usersLonePack(t, dir, c.temp)
+		if c.asked {
+			if err := os.WriteFile(filepath.Join(dir, ".git", "commondir"), []byte(".\n"), 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}
 		loose := filepath.Join(dir, ".git", "objects", head[:2], head[2:])
 		if err := errors.Join(os.MkdirAll(filepath.Dir(loose), 0o777), os.WriteFile(loose, nil, 0o444)); err != nil {
 			t.Fatal(err)
 		}
 		if err := usersIn(dir).MendPackIndex(); err != nil || !pagedisk.Exists(stem+".idx") {
-			t.Fatalf("a repack's %v: %v, or no index", temp, err)
+			t.Fatalf("%+v: %v, or no index", c, err)
 		}
 		makeRepoGit(t, dir, "cat-file", "commit", head)
 	}

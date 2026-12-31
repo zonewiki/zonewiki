@@ -182,6 +182,52 @@ func TestZoneAuthorsIn(t *testing.T) {
 	if by, co, err := ZoneAuthorsIn(context.Background(), dir); err == nil {
 		t.Errorf("a lost commit: %v, co-author %v, no error", by, co)
 	}
+	// One that shows both before it is enough: the rest isn't read.
+	stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "--author", "alice <alice@zone>", "-m", "d", "-m", "Co-authored-by: bob <bob@zone>")
+	if by, co, err := ZoneAuthorsIn(context.Background(), dir); !by || !co || err != nil {
+		t.Errorf("both before a lost commit: %v, co-author %v, %v", by, co, err)
+	}
+}
+
+// TestStagedHistoryNotWhollySaid: where git fails, says less than was asked or
+// stops within a commit, whether a user is named and what the history holds
+// are errors, never "none" nor less than there is. Not in parallel: usersGit.
+func TestStagedHistoryNotWhollySaid(t *testing.T) {
+	const authors = "--format=%H%x00%e%x00%an <%ae>%x00%B"
+	for name, c := range map[string]struct {
+		word, then string // usersGit's
+		facts      bool   // History is asked, else ZoneAuthorsIn
+		says       string
+	}{
+		"no commit":                    {authors, "exit 0", false, "it said none"},
+		"half a commit":                {authors, "printf 'abc\\0\\0T <t@x>'; exit 0", false, "ended within a commit"},
+		"the encoded not read":         {"--no-walk=unsorted", usersGitFails, false, "in another encoding: git log: fatal: failing on purpose"},
+		"an encoded one left out":      {"--no-walk=unsorted", "exit 0", false, "read 0 of the history's 1 commits"},
+		"no commit to report":          {"--format=%an <%ae>%x00%cn <%ce>", "exit 0", true, "said no commit"},
+		"an author, but no committer":  {"--format=%an <%ae>%x00%cn <%ce>", "printf 'T <t@x>\\0'; exit 0", true, "without a committer"},
+		"the paths to report not read": {"--name-only", usersGitFails, true, "can't read the paths"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			stagedRepoGit(t, dir, "init", "-q")
+			stagedRepoGit(t, dir, "-c", "i18n.commitEncoding=ISO-8859-1", "commit", "-q", "--allow-empty", "-m", "a")
+			ask := func() (none bool, err error) {
+				if c.facts {
+					h, err := StagedRepo{Dir: dir}.History()
+					return h.Commits == 0 && h.People == 0 && h.Paths == nil, err
+				}
+				by, co, err := ZoneAuthorsIn(context.Background(), dir)
+				return !by && !co, err
+			}
+			if _, err := ask(); err != nil {
+				t.Fatalf("with a whole git: %v", err)
+			}
+			usersGit(t, c.word, c.then)
+			if none, err := ask(); !none || err == nil || !strings.Contains(err.Error(), c.says) {
+				t.Errorf("%v; want %q", err, c.says)
+			}
+		})
+	}
 }
 
 // TestStagedRepoHistoryPinsDiffMerges: the host's log.diffMerges=off
