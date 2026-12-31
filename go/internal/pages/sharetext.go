@@ -45,6 +45,13 @@ type sharedWords struct {
 // aTask: the words an embed of any kind is for a stranger.
 const aTask = "(a task)"
 
+// of: shareText for the page slug, whose links resolve from there. One that
+// is no page's name has the zero From, from which no link leads anywhere.
+func (v shareView) of(content, slug string) sharedWords {
+	v.from, _ = place.FromPage(slug)
+	return v.shareText(content, slug)
+}
+
 // shareText: the page slug's content as strangers read it. Its title is
 // the one its text has without its comments: a "# " line in one is none.
 func (v shareView) shareText(content, slug string) sharedWords {

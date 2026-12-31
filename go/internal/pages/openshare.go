@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/mdtext"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
@@ -21,7 +22,8 @@ import (
 
 // OpenedShare: what a share link shows for one address of its own
 // (OpenShare), all a door may answer with. Rel and Place name what lies
-// above the shared folder: for the render alone, never in an answer.
+// above the shared folder: for the render alone, never in an answer. One
+// request's own, asked by one goroutine at a time.
 type OpenedShare struct {
 	// ID: the link's, for the log; it opens nothing.
 	ID string
@@ -38,15 +40,16 @@ type OpenedShare struct {
 	// Hosts: every name the wiki is known to answer at, for its own
 	// addresses to be told in a text (shareHosts).
 	Hosts []string
-	// Title, Tldr: the page's, as plain words fit for strangers. Not filled
-	// yet, as Text, Sources, Files and an entry's Title.
+	// Title, Tldr: the page's, as plain words fit for strangers (not
+	// escaped); "" where Rel is.
 	Title, Tldr string
-	// Text, Sources: markdown fit for strangers, whose links the render
-	// still has to ask Reaches of.
+	// Text, Sources: markdown fit for strangers that still holds its links'
+	// targets: for the share's own render, which asks Reaches of them, and
+	// never in an answer as it is.
 	Text    string
 	Sources []string
 	// Files: the files Text and Sources show, each name with its place: what
-	// may be served beside the page, and nothing else.
+	// may be served beside the page, and nothing else. Not filled yet.
 	Files map[string]place.Place
 	// Entries: at a folder's start each page in reach, A–Z, its index too;
 	// else none.
@@ -59,25 +62,33 @@ type OpenedShare struct {
 
 // ShareEntry: a page of a shared folder in its list. Rest: its address
 // below the link's (OpenShare's rest), so its name from the folder on.
+// Title: as OpenedShare's.
 type ShareEntry struct{ Rest, Title string }
 
 // Reaches: the link shows the page rel (a slug, in this very spelling).
-func (o *OpenedShare) Reaches(rel string) bool { return o.reached[rel] }
+func (o *OpenedShare) Reaches(rel string) bool {
+	return o.reached[rel]
+}
 
 // RestOf: where the page rel opens below the link's address: "" for the page
-// of a page's link; ok false for a page the link doesn't reach.
+// of a page's link; ok false for a page the link doesn't reach (Reaches).
 func (o *OpenedShare) RestOf(rel string) (rest string, ok bool) {
-	if !o.reached[rel] {
+	if !o.Reaches(rel) {
 		return "", false
 	}
-	return strings.TrimPrefix(strings.TrimPrefix(rel, o.target), "/"), true
+	return o.below(rel), true
+}
+
+// below: the name of rel, a page in reach, from the link's page or folder on.
+func (o *OpenedShare) below(rel string) string {
+	return strings.TrimPrefix(strings.TrimPrefix(rel, o.target), "/")
 }
 
 // Holds: the link is still the one opened, and the page shown and each of
-// the Entries still in its reach, asked of the settings, the links and the
-// pages as they are now: once
-// the answer is made and before any of it is sent. False too where it can't
-// be told.
+// the Entries still in its reach,
+// asked of the settings, the links and the pages as they are now: once the
+// answer is made and before any of it is sent. False too where it can't be
+// told.
 func (o *OpenedShare) Holds() bool { return o.holds() }
 
 // OpenShare: what the link of token shows at rest, the name after the token
@@ -118,11 +129,14 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 	case l.Folder:
 		asked += "/" + rest
 	}
-	if _, ok := pg.readShared(ctx, s, reached, asked); ok {
-		o.Rel = asked
-	}
+	view := shareView{reaches: o.Reaches, kinds: pg.Kinds, own: mdtext.AddressesOf(o.Hosts)}
+	text, _ := pg.readShared(ctx, s, reached, asked)
 	if start {
-		o.Entries = pg.shareEntries(ctx, s, o)
+		o.Entries = pg.shareEntries(ctx, s, o, view)
+	}
+	if reached[asked] { // still, the entries read
+		w := view.of(text, asked)
+		o.Rel, o.Title, o.Tldr, o.Text, o.Sources = asked, w.Title, w.Tldr, w.Text, w.Sources
 	}
 	if err := ctx.Err(); err != nil { // what wasn't read for it isn't hidden
 		return nil, err
@@ -137,11 +151,19 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 
 // shareEntries: o's Entries, each page in reach read for its title as the
 // page shown is: one hidden or gone by now is out of the list and of reach.
-func (pg *Pages) shareEntries(ctx context.Context, s *people.Settings, o *OpenedShare) (entries []ShareEntry) {
-	for _, slug := range slices.Sorted(maps.Keys(o.reached)) {
-		if _, ok := pg.readShared(ctx, s, o.reached, slug); ok {
-			rest, _ := o.RestOf(slug)
-			entries = append(entries, ShareEntry{Rest: rest})
+// A title may name another page of the folder, so where one went out, all
+// are read again: none names a page that isn't in reach at the end. One text
+// at a time is held.
+func (pg *Pages) shareEntries(ctx context.Context, s *people.Settings, o *OpenedShare, view shareView) (entries []ShareEntry) {
+	for all := -1; all != len(o.reached); {
+		all, entries = len(o.reached), nil
+		for _, slug := range slices.Sorted(maps.Keys(o.reached)) {
+			if ctx.Err() != nil {
+				return nil
+			}
+			if text, ok := pg.readShared(ctx, s, o.reached, slug); ok {
+				entries = append(entries, ShareEntry{Rest: o.below(slug), Title: view.of(text, slug).Title})
+			}
 		}
 	}
 	return entries
@@ -202,7 +224,8 @@ func (pg *Pages) readShared(ctx context.Context, s *people.Settings, reached map
 // shareHolds: Holds of the link l as it was opened by token, into the place
 // at, showing page ("" none) and the list listed: the folder is listed again
 // for it, so that a page gone from it, or a folder that can't be read, is
-// seen too. A page that came since is no matter.
+// seen too. A
+// page that came since is no matter.
 func (pg *Pages) shareHolds(token string, l access.ShareLink, at place.Place, page string, listed []ShareEntry) (holds bool) {
 	pg.UnderOneSet(access.Nobody(), func(s *people.Settings) {
 		holds = false

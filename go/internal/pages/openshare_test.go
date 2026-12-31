@@ -4,15 +4,18 @@ import (
 	"context"
 	"errors"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
+	"zonewiki/internal/embeds"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/tasksyntax"
 )
 
 // shareOpenPages: alice's shared folder main/plans, with pages hidden each
@@ -313,6 +316,63 @@ func TestAnOpenedFolderHoldsNoLongerThanItsList(t *testing.T) {
 	}
 }
 
+// shareOpenPut: the wiki's pages, by slug, with these texts, by hand.
+func shareOpenPut(t *testing.T, cn *Pages, texts map[string]string) {
+	t.Helper()
+	for slug, text := range texts {
+		accesstest.ByHand(t, cn.Access, slug+".md", &text)
+	}
+}
+
+// What a link shows is each page's own words, made fit for strangers from
+// where that page is: a page the link doesn't reach isn't named, whether it
+// is there or not, and one it reaches is.
+func TestAnOpenedShareSaysNothingOfWhatItDoesNotReach(t *testing.T) {
+	t.Parallel()
+	cn := shareOpenWiki(t)
+	cn.Kinds = embeds.Of(shareKind{tasksyntax.TasksRE})
+	accesstest.WriteSpace(t, cn.Access, "dev", "members = alice:owns\n")
+	const x = "(another page)"
+	names := "[[plans/next]] [[plans/tagged]] [[plans/never]] [[/dev/plans/next]] http://wiki.example/page/main/plans/tagged [[tasks: list=acme]]"
+	said := "next " + x + " " + x + " " + x + " " + x + " (a task)"
+	text := "---\ntags: [acme]\ntldr: T " + names + "\nsources:\n  - S " + names + "\n---\n# H " + names + "\n\nB " + names + " <!-- acme -->\n"
+	marked := strings.Replace(said, "next", "[[plans/next|next]]", 1)
+	alone := strings.Replace(said, "next", x, 1)
+	shareOpenPut(t, cn, map[string]string{"main/plans/index": text, "main/plans/sub/deep": text, "dev/plans/index": text, "dev/plans/next": "no heading\n", "main/bare/one": "# O [[bare/two]]\n"})
+	shown := func(plain, marked string) OpenedShare {
+		return OpenedShare{Title: "H " + plain, Tldr: "T " + plain, Text: "# H " + marked + "\n\nB " + marked + " \n", Sources: []string{"S " + marked}}
+	}
+	// In the space dev every bare link leads into dev, and so does [[/dev/plans/next]].
+	inDev := "next " + x + " " + x + " next " + x + " (a task)"
+	markedInDev := "[[plans/next|next]] " + x + " " + x + " [[/dev/plans/next|next]] " + x + " (a task)"
+	for _, c := range []struct {
+		target, rest string
+		folder       bool
+		want         OpenedShare
+	}{
+		{"main/plans", "", true, func() OpenedShare {
+			o := shown(said, marked)
+			o.Entries = []ShareEntry{{"index", "H " + said}, {"next", "Next"}, {"sub/deep", "H " + said}}
+			return o
+		}()},
+		{"main/plans", "sub/deep", true, shown(said, marked)},
+		{"main/plans/sub/deep", "", false, shown(alone, alone)}, // its folder's other pages aren't the link's
+		{"dev/plans", "index", true, shown(inDev, markedInDev)},
+		{"dev/plans", "next", true, OpenedShare{Title: "Next", Text: "no heading\n"}},
+		{"main/bare", "", true, OpenedShare{Entries: []ShareEntry{{"one", "O two"}, {"two", "Two"}}}}, // no page shown, only the list
+	} {
+		o, err := cn.OpenShare(context.Background(), shareOpenLink(t, cn, c.target, c.folder), c.rest, "Wiki.Example")
+		if err != nil {
+			t.Errorf("%s at %q: %v", c.target, c.rest, err)
+			continue
+		}
+		got := OpenedShare{Title: o.Title, Tldr: o.Tldr, Text: o.Text, Sources: o.Sources, Entries: o.Entries}
+		if !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s at %q:\n got %+v\nwant %+v", c.target, c.rest, got, c.want)
+		}
+	}
+}
+
 // shareOpenSay: main/plans/next says text, by hand.
 func shareOpenSay(t *testing.T, cn *Pages, text string) {
 	t.Helper()
@@ -428,6 +488,50 @@ func TestAShareIsJudgedAsItIsReadOnSQLite(t *testing.T) {
 			if o.Holds() || *during != nil {
 				t.Errorf("%s while Holds asks at %q: holds still, or no page was read", what, rest)
 			}
+		}
+	}
+}
+
+// A page of the folder tagged while the folder's texts are read: no title and
+// no text read before it names it, and the index isn't shown from a text read
+// before its own tag.
+func TestAShareNamesNoPageTaggedWhileItIsReadOnSQLite(t *testing.T) {
+	during := new(func())
+	cn := writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return shareOpenDuring{Store: s, during: during} })
+	shareOpenSettled(t, cn)
+	token := shareOpenLink(t, cn, "main/plans", true)
+	const tag = "---\ntags: noshare\n---\n"
+	index, first := ShareEntry{"index", "Plans"}, ShareEntry{"first", "On (another page)"}
+	for _, c := range []struct {
+		tagged  string
+		reads   int // done before the change: the index's text is the first
+		text    string
+		entries []ShareEntry
+	}{
+		{"main/plans/next", 0, "# Plans\n(another page)\n", []ShareEntry{first, index}},
+		{"main/plans/next", 2, "# Plans\n(another page)\n", []ShareEntry{first, index}},
+		{"main/plans/index", 1, "", []ShareEntry{{"first", "On next"}, {"next", "Next"}}},
+	} {
+		shareOpenPut(t, cn, map[string]string{"main/plans/index": "# Plans\n[[plans/next]]\n", "main/plans/first": "# On [[plans/next]]\n", "main/plans/next": "# Next\n"})
+		if _, err := cn.OpenShare(context.Background(), token, "", "wiki"); err != nil { // the tags are kept: each Read from here on is a text's
+			t.Fatal(err)
+		}
+		left := c.reads
+		var step func()
+		step = func() {
+			if left--; left >= 0 {
+				*during = step
+				return
+			}
+			shareOpenPut(t, cn, map[string]string{c.tagged: tag + "# Secret\n"})
+		}
+		*during = step
+		o, err := cn.OpenShare(context.Background(), token, "", "wiki")
+		if err != nil || *during != nil {
+			t.Fatalf("%s tagged after %d reads: %v, or too few reads", c.tagged, c.reads, err)
+		}
+		if o.Text != c.text || (o.Rel == "") != (c.text == "") || (o.Title == "") != (c.text == "") || !slices.Equal(o.Entries, c.entries) || !o.Holds() {
+			t.Errorf("%s tagged after %d reads: %+v, holds %v; want the text %q and %+v", c.tagged, c.reads, o, o.Holds(), c.text, c.entries)
 		}
 	}
 }
