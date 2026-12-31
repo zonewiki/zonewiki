@@ -41,6 +41,7 @@ func GuideAtTop(name string) bool {
 // read a prompt injection, could have them copy what they read into the
 // open.
 func (ac *Access) GuideRefused(user Asker, slug string) bool {
+	ac.GuideAsks.Add(1)
 	return !ac.UnderBoth(user, func(u Asker) bool { return !ac.GuidePage(slug) || ac.writesGuide(ac.PlaceOf(slug), u) })
 }
 

@@ -662,25 +662,30 @@ func repointedSaid(rel, to string) commitwords.Subject {
 // embeds as the move leaves them (Kinds.Rewrite: the tasks' lists kept,
 // listsKept) and its links to the uploads it shows re-pointed for where
 // it goes, at the copies it takes along (plan, TakenText); a moved page
-// is read always (its stamp, which its move expects). ok false: it stays
-// as it is. plain: the links its text makes plain (rebaseLinks).
+// is read always (its stamp, which its move expects). GuideRefused is
+// asked only of a page that stays and whose text would change, or that
+// can't be read. ok false: it stays as it is. plain: the links its text
+// makes plain (rebaseLinks).
 func (pg *Pages) movedText(user access.Asker, p pagefiles.PageFile, moves, paths map[string]string, into func(place.Place) bool, plan UploadPlan) (_ pagefiles.FileWrite, _ storage.Stamp, _ bool, plain []string, _ error) {
 	newSlug, path := p.Slug, p.Path
 	n, moving := moves[p.Slug]
 	if moving {
 		newSlug, path = n, paths[n]
 	}
-	rebase := into(pg.PlaceOf(newSlug)) && (moving || !pg.GuideRefused(user, p.Slug))
+	rebase := into(pg.PlaceOf(newSlug))
 	if !rebase && !moving {
 		return pagefiles.FileWrite{}, storage.Stamp{}, false, nil, nil
 	}
 	content, at, err := pg.PageStore().Read(context.Background(), p.Slug)
+	text := content
+	if err == nil && rebase {
+		text, plain = pg.rebaseLinks(pg.SettingsUnder(user), content, p.Slug, newSlug, moves)
+	}
+	if !moving && (err != nil || text != content) && pg.GuideRefused(user, p.Slug) {
+		return pagefiles.FileWrite{}, storage.Stamp{}, false, nil, nil
+	}
 	if err != nil {
 		return pagefiles.FileWrite{}, at, false, nil, &pagefiles.FileErr{Path: p.Path, Err: err}
-	}
-	text := content
-	if rebase {
-		text, plain = pg.rebaseLinks(pg.SettingsUnder(user), content, p.Slug, newSlug, moves)
 	}
 	if moving {
 		from, to := pg.PlaceOf(p.Slug), pg.PlaceOf(newSlug)

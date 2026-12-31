@@ -221,31 +221,31 @@ func (pg *Pages) taskLinksFrom(owner access.Owner) place.From {
 // landings; the stamp each page read was read at (at, by path), which
 // its write expects; and the pages that couldn't be read. Only the pages of the places into
 // says yes to are rewritten (LinksInto), and of those no guide user
-// doesn't write (GuideRefused): its link stays. The tasks' links follow
-// by taskReferences.
+// doesn't write (GuideRefused, asked only where the text would change or
+// can't be read): its link stays. The tasks' links follow by
+// taskReferences.
 func (pg *Pages) referenceWrites(user access.Asker, into func(place.Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, map[string]storage.Stamp, []error) {
 	var files []pagefiles.FileWrite
 	at := map[string]storage.Stamp{}
 	pages, errs := pg.relinkPages(into, nil)
 	for _, p := range pages {
 		given, ok := over[p.Path]
-		if !into(pg.PlaceOf(p.Slug)) || !ok && pg.GuideRefused(user, p.Slug) {
+		if !into(pg.PlaceOf(p.Slug)) || ok && given == nil {
 			continue
 		}
 		var content string
-		switch {
-		case ok && given == nil:
-			continue
-		case ok:
+		var err error
+		if ok {
 			content = *given
-		default:
-			var err error
-			if content, at[p.Path], err = pg.PageStore().Read(context.Background(), p.Slug); err != nil {
-				errs = append(errs, &pagefiles.FileErr{Path: p.Path, Err: err})
-				continue
-			}
+		} else {
+			content, at[p.Path], err = pg.PageStore().Read(context.Background(), p.Slug)
 		}
-		if n := pg.RewritePageLinks(content, oldSlug, newSlug, p.Slug, section); n != content {
+		n := pg.RewritePageLinks(content, oldSlug, newSlug, p.Slug, section)
+		switch {
+		case err == nil && n == content, !ok && pg.GuideRefused(user, p.Slug):
+		case err != nil:
+			errs = append(errs, &pagefiles.FileErr{Path: p.Path, Err: err})
+		default:
 			files = append(files, pagefiles.FileWrite{Path: p.Path, Text: &n, MayFail: true})
 		}
 	}

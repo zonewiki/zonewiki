@@ -94,6 +94,10 @@ type Access struct {
 	//zone:door
 	PageWalks atomic.Int64
 
+	// GuideAsks counts the calls of GuideRefused (a test's measure: a move
+	// asks it only of the pages whose text it changes).
+	GuideAsks atomic.Int64
+
 	// UnsavedFiles: the task folders that got their first file before any
 	// task had their id (a new task's dialog pastes a file for the id it
 	// made up, before its first Save), by id: who put it there, and when.

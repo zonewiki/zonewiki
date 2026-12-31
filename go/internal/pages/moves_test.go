@@ -2,8 +2,10 @@ package pages
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -12,6 +14,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
@@ -862,6 +865,81 @@ func TestARenameRepointsAGuideOnlyForWhoWritesIt(t *testing.T) {
 	}
 	if got := accesstest.Text(cn.Access, "main/plain.md"); !strings.Contains(got, "x3#Obey me") {
 		t.Errorf("bob's append left a page's link to the note: %q", got)
+	}
+}
+
+// A rename and a note's append ask who writes a guide (GuideRefused) of
+// the pages whose text they change and of those that can't be read, and of
+// no other: bob's leave out the guides that link to the page, one that
+// can't be read unsaid; dana, an admin, writes them and hears of it. A page
+// that is no guide and can't be read is said to both.
+func TestAGuidesWriterIsAskedOnlyWhereItsTextChanges(t *testing.T) {
+	t.Parallel()
+	storeOnDiskOnly(t, "pages their mode makes unreadable")
+	cn := movesWiki(t)
+	for rel, text := range map[string]string{
+		"main/wiki-guide.md": "See [[/main/x]].\n", "main/notes/AGENTS.md": "No link.\n", "main/shut/CLAUDE.md": "See [[/main/x]].\n",
+		"main/plain.md": "See [[/main/x]].\n", "main/none.md": "No link.\n", "main/shut/page.md": "See [[/main/x]].\n"} {
+		accesstest.ByHand(t, cn.Access, rel, &text)
+	}
+	for _, rel := range []string{"main/shut/CLAUDE.md", "main/shut/page.md"} {
+		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+		if err := os.Chmod(path, 0); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
+	}
+	old, moved := filepath.Join(cn.Cfg.Data, "main", "x.md"), filepath.Join(cn.Cfg.Data, "main", "x2.md")
+	moves := map[string]string{"main/x": "main/x2"}
+	for _, c := range []struct{ user, writes, unread string }{
+		{"bob", "main/plain.md", "main/shut/page.md"},
+		{"dana", "main/plain.md main/wiki-guide.md", "main/shut/CLAUDE.md main/shut/page.md"},
+	} {
+		user := access.AsUser(c.user)
+		into := cn.linksInto(user, moves)
+		for door, plan := range map[string]func() ([]pagefiles.FileWrite, []error){
+			"a rename": func() ([]pagefiles.FileWrite, []error) {
+				m, errs, err := cn.movedFiles(user, [][2]string{{old, moved}}, moves, map[string]string{"main/x2": moved}, into, cn.placesOf("main/x2"), UploadPlan{})
+				if err != nil {
+					t.Errorf("%s: a rename: %v", c.user, err)
+				}
+				return append(m.texts, m.theirs...), errs
+			},
+			"an append": func() ([]pagefiles.FileWrite, []error) {
+				files, _, errs := cn.referenceWrites(user, into, "main/x", "main/x2", "", nil)
+				return files, errs
+			},
+		} {
+			before := cn.GuideAsks.Load()
+			files, errs := plan()
+			asks := cn.GuideAsks.Load() - before
+			var writes, unread []string
+			for _, f := range files {
+				writes = append(writes, accesstest.Rel(cn.Access, f.Path))
+			}
+			for _, err := range errs {
+				var f *pagefiles.FileErr
+				if !errors.As(err, &f) {
+					t.Fatalf("%s: %s: %v", c.user, door, err)
+				}
+				unread = append(unread, accesstest.Rel(cn.Access, f.Path))
+			}
+			slices.Sort(writes)
+			slices.Sort(unread)
+			if got := strings.Join(writes, " "); got != c.writes {
+				t.Errorf("%s: %s writes %q, want %q", c.user, door, got, c.writes)
+			}
+			if got := strings.Join(unread, " "); got != c.unread {
+				t.Errorf("%s: %s says %q unread, want %q", c.user, door, got, c.unread)
+			}
+			want := int64(4) // the two whose text changes, the two unreadable
+			if door == "a rename" {
+				want += int64(len(files)) // whose commit each written page is in (RepointedApart)
+			}
+			if asks != want {
+				t.Errorf("%s: %s asked who writes a guide %d times, want %d", c.user, door, asks, want)
+			}
+		}
 	}
 }
 

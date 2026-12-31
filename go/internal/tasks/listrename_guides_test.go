@@ -1,6 +1,7 @@
 package tasks
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 )
 
 // listRenameGuidesWiki: alice's main-space list #board, the space dev
@@ -74,5 +76,35 @@ func TestAListRenameAsNoUserSkipsGuides(t *testing.T) {
 		if b := accesstest.File(t, cn.Access, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); strings.Contains(b, "-list") {
 			t.Errorf("%s, a guide no user wrote, re-pointed: %q", rel, b)
 		}
+	}
+}
+
+// A list's rename asks who writes a guide (GuideRefused) of the pages
+// whose text it changes and of those that can't be read, and of no other:
+// a guide the asker doesn't write refuses no rename by being unreadable.
+func TestAListRenameAsksOfAGuideOnlyWhereItsTextChanges(t *testing.T) {
+	t.Parallel()
+	storetest.OnDiskOnly(t, "a page its mode makes unreadable")
+	named, none := "# P\n\n[[tasks: list=board]]\n", "# P\n"
+	cn := listRenameGuidesWiki(t, "main/plans.md", named, "main/none.md", none,
+		"main/wiki-guide.md", named, "main/notes/AGENTS.md", none, "main/shut/CLAUDE.md", named)
+	shut := filepath.Join(cn.Cfg.Data, "main", "shut", "CLAUDE.md")
+	if err := os.Chmod(shut, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(shut, 0o644) })
+	info := cn.TaskLists(access.AsUser("alice"))["board"]
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
+	before := cn.GuideAsks.Load()
+	plan, err := cn.PlanListRename(access.Asker{}, info, "board-list")
+	if err != nil {
+		t.Fatalf("the rename refused: %v", err)
+	}
+	if len(plan.Pages) != 1 || plan.Pages[0].Slug != "main/plans" {
+		t.Errorf("the pages to write: %+v, want main/plans alone", plan.Pages)
+	}
+	if asks := cn.GuideAsks.Load() - before; asks != 3 { // the two whose text changes, the unreadable one
+		t.Errorf("asked who writes a guide %d times, want 3", asks)
 	}
 }

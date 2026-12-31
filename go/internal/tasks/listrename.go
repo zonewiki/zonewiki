@@ -322,7 +322,8 @@ func (p *listRenamePlan) ownTextMoved(tasks []*access.Task) {
 
 // scanPages: the pages in the plan: those of the places whose text names
 // the list anew (into), but a guide user doesn't write (GuideRefused, as a
-// moved page's links), each with its new text and its read's stamp;
+// moved page's links: asked only where the text would change or can't be
+// read), each with its new text and its read's stamp;
 // those user sees are what the rename will say it changed. Only the spaces into takes are listed
 // (PartPages): one of them whose listing fails, or skips a folder,
 // refuses it, as a page that can't be read does: never a rename that
@@ -338,19 +339,21 @@ func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
 	}
 	for _, page := range pages {
 		o := tk.ListsOwnerAt(page.Slug)
-		if !p.into(tk.PlaceOf(page.Slug)) || tk.GuideRefused(user, page.Slug) {
+		if !p.into(tk.PlaceOf(page.Slug)) {
 			continue
 		}
 		text, at, err := tk.PageStore().Read(context.Background(), page.Slug)
+		n := tasksyntax.RenameListInText(text, o, p.renameFor(o))
+		if err == nil && n == text || tk.GuideRefused(user, page.Slug) {
+			continue
+		}
 		if err != nil {
 			oplog.Logf("rename of list #%s: %v", p.l.Name, err)
 			return refusal.Refuse(shared.MsgRenamePageUnreadable)
 		}
-		if n := tasksyntax.RenameListInText(text, o, p.renameFor(o)); n != text {
-			p.Pages = append(p.Pages, listRenamePage{page, n, at})
-			if tk.CanSee(user, page.Slug) {
-				p.Done.Pages = append(p.Done.Pages, page.Slug)
-			}
+		p.Pages = append(p.Pages, listRenamePage{page, n, at})
+		if tk.CanSee(user, page.Slug) {
+			p.Done.Pages = append(p.Done.Pages, page.Slug)
 		}
 	}
 	return nil
