@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -250,6 +251,29 @@ func TestGitstoreDraftOfHeldKeepsTheNoteOnAReadError(t *testing.T) {
 	}
 	if w, _, _ := d.DraftOfHeld(root, "main/a.md"); !slices.Equal(w, []string{"alice"}) {
 		t.Errorf("held, the file read again: %q; want alice's (a read error is no hand edit)", w)
+	}
+}
+
+// A note of a file as large as an upload may be, left by a commit that
+// failed, reads it in parts, never whole. Not parallel: TotalAlloc is the
+// process's.
+func TestGitstoreDraftNoteOfABigFileInLittleMemory(t *testing.T) {
+	root := gitstoreMainRoot(t)
+	path := filepath.Join(root, "main/big.bin")
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, 32<<20); err != nil {
+		t.Fatal(err)
+	}
+	var d DraftMap
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	d.NoteDraft(root, "main/big.bin", "alice", nil)
+	w, _, err := d.DraftOfHeld(root, "main/big.bin")
+	runtime.ReadMemStats(&after)
+	if got := after.TotalAlloc - before.TotalAlloc; err != nil || !slices.Equal(w, []string{"alice"}) || got > 4<<20 {
+		t.Errorf("noted as %q, %v, with %d MiB allocated; want alice's, less than 4", w, err, got>>20)
 	}
 }
 

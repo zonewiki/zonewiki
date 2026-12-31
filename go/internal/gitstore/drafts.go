@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -52,17 +53,22 @@ const draftUnread = "unread"
 // draftHash: the hash of the file rel under root as it is now, "" where
 // none is there (a draft's removal is noted so, and holds while no file
 // is there); draftUnread and the error where it can't be read (a folder,
-// no permission): never "the file noted", so a note fails closed.
+// no permission): never "the file noted", so a note fails closed. Read in
+// parts, as an upload whose commit failed is noted too.
 func draftHash(root, rel string) (string, error) {
-	b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+	f, err := os.Open(filepath.Join(root, filepath.FromSlash(rel)))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return "", nil
 	case err != nil:
 		return draftUnread, err
 	}
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:]), nil
+	defer f.Close()
+	sum := sha256.New()
+	if _, err := io.Copy(sum, f); err != nil {
+		return draftUnread, err
+	}
+	return hex.EncodeToString(sum.Sum(nil)), nil
 }
 
 // bears: whether the file rel under root still holds what n's write
