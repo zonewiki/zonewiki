@@ -1165,8 +1165,9 @@ type mcpTool struct {
 	Content func(tl *Tools, args jsonobj.Obj, base string, user asker.Asker) ([]ToolContent, error)
 }
 
-// ToolTable: every tool mcp_tools.json defines, by name.
-var ToolTable = map[string]mcpTool{
+// ToolTable: every tool mcp_tools.json defines, by name; the answer of each
+// that writes pages says where strangers read them (sayingShown).
+var ToolTable = sayingShown(map[string]mcpTool{
 	"search_wiki":      {Run: (*Tools).searchWiki},
 	"search_tasks":     {Run: (*Tools).searchTasks},
 	"grep_wiki":        {Run: (*Tools).grepWiki},
@@ -1195,7 +1196,7 @@ var ToolTable = map[string]mcpTool{
 	"update_task":      {Run: (*Tools).updateTaskTool, Writes: toolWritesTasks},
 	"watch_page":       {Run: (*Tools).watchPageTool, Writes: toolWritesOwn},
 	"tell":             {Run: (*Tools).tellTool, Writes: toolWritesOwn}, // what others are told: their watch files, no page
-}
+})
 
 // writeTool: the tool changes the wiki (pages, notes, tasks).
 func writeTool(name string) bool { return ToolTable[name].Writes != ToolWritesNothing }

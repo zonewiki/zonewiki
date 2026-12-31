@@ -691,7 +691,7 @@
  {
   "name": "rename_page",
   "title": "Rename or move a page",
-  "description": "Rename a page or move it to another folder. Links to it, on pages and in tasks, follow. A folder ('main/projects/', with the slash) moves with all its pages and subfolders, in one commit. To another space it asks first: confirm.",
+  "description": "Rename a page or move it to another folder. Links to it, on pages and in tasks, follow. A folder ('main/projects/', with the slash) moves with all pages below it, in one commit. To another space or more readers it asks first: confirm.",
   "inputSchema": {
    "type": "object",
    "properties": {

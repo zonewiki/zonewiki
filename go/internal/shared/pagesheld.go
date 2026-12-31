@@ -6,6 +6,8 @@ package shared
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/storage"
 )
@@ -15,7 +17,8 @@ import (
 // under that lock. The zero value holds nothing. The value is only good
 // inside the callback it was handed to: kept past it, or carried into a
 // goroutine, it says nothing. It keeps what the landings made with it put in
-// a version (InVersion), so that no answer asks git for it again.
+// a version (InVersion), so that no answer asks git for it again, and which
+// pages they put in place (PagesPut).
 // Open to the doors as the type of a parameter, which hands the lock they
 // took on to what writes pages.
 //
@@ -23,6 +26,7 @@ import (
 type PagesHeld struct {
 	of        *Shared
 	inVersion map[string]bool
+	put       map[string]bool // the files in place that a landing wrote or moved there
 }
 
 // WithPagesLocked takes the page writes' lock (pagesMu: one write to pages
@@ -31,7 +35,7 @@ type PagesHeld struct {
 func (sh *Shared) WithPagesLocked(do func(ph PagesHeld)) {
 	sh.pagesMu.Lock()
 	defer sh.pagesMu.Unlock()
-	do(PagesHeld{of: sh, inVersion: map[string]bool{}})
+	do(PagesHeld{of: sh, inVersion: map[string]bool{}, put: map[string]bool{}})
 }
 
 // InVersion: the last landing under ph that wrote the file rel (from the
@@ -41,11 +45,40 @@ func (sh *Shared) WithPagesLocked(do func(ph PagesHeld)) {
 // where nothing was to commit, and for a file no landing of ph wrote.
 func (ph PagesHeld) InVersion(rel string) bool { return ph.inVersion[rel] }
 
-// landed notes for InVersion what became of writes, landed as d.
+// PagesPut: the pages (slugs, A–Z) that the landings under ph wrote or moved
+// to where they are, also where no version was made of them; none that a
+// later one took away. For an answer that says something of every page a
+// write reached. A markdown file among the uploads is one too.
+func (ph PagesHeld) PagesPut() []string {
+	var slugs []string
+	for rel := range ph.put {
+		if slug, ok := strings.CutSuffix(rel, ".md"); ok {
+			slugs = append(slugs, slug)
+		}
+	}
+	slices.Sort(slugs)
+	return slugs
+}
+
+// landed notes for InVersion and PagesPut what became of writes, landed as
+// d.
 func (ph PagesHeld) landed(writes []storage.Write, d storage.Landed) {
+	placed := map[string]bool{}
+	for _, rel := range d.Written {
+		placed[rel] = true
+	}
 	for _, w := range writes {
 		delete(ph.inVersion, w.Rel)
 		delete(ph.inVersion, w.From)
+		if !placed[w.Rel] {
+			continue // as it was
+		}
+		delete(ph.put, w.From)
+		if w.Text != nil || w.Body != nil || w.From != "" {
+			ph.put[w.Rel] = true
+		} else {
+			delete(ph.put, w.Rel)
+		}
 	}
 	for _, rel := range d.Changed {
 		ph.inVersion[rel] = true

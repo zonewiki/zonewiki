@@ -225,7 +225,8 @@ func TestARenameTaskListOnAFullDiskSaysNoPath(t *testing.T) {
 }
 
 // A page write by an assistant whose commit fails says the same words as
-// a task write's, not git's or the store's text.
+// a task write's, not git's or the store's text; and that strangers read the
+// page, where a share link shows it.
 func TestAPageWriteNotCommittedSaysTheTaskWritesWords(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git's commit failing")
 	wk := wikitest.ImportOpWiki(t)
@@ -237,6 +238,12 @@ func TestAPageWriteNotCommittedSaysTheTaskWritesWords(t *testing.T) {
 	err := call("append_to_page", jsonobj.Obj{"slug": json.RawMessage(`"main/index"`), "content": json.RawMessage(`"More."`)})
 	if err == nil || err.Error() != savedNotCommitted {
 		t.Errorf("the tool: %v", err)
+	}
+	wk.Store.Cfg.ShareLinks = true
+	wikitest.Share(t, wk, "alice", "main/new", 7)
+	err = call("write_page", jsonobj.Obj{"slug": json.RawMessage(`"main/new"`), "content": json.RawMessage(`"# New"`)})
+	if err == nil || err.Error() != savedNotCommitted+"\nStrangers with a link read this page." {
+		t.Errorf("the tool, of a page open by link: %v", err)
 	}
 }
 

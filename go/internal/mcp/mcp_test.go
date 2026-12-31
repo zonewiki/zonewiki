@@ -40,7 +40,7 @@ func writeHeld(tl *Tools, write func(*Tools, shared.PagesHeld, jsonobj.Obj, stri
 // replaceNow: replace_in_pages called by a test as the door calls it: its
 // Look without the page lock, then what it writes under it.
 func replaceNow(tl *Tools, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	text, write, err := tl.replaceInPages(args, base, user)
+	text, write, err := ToolTable["replace_in_pages"].Look(tl, args, base, user)
 	if err == nil && write != nil {
 		tl.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { text, err = write(ph, user) })
 	}

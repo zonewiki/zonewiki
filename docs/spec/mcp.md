@@ -620,6 +620,7 @@ The home page can't be renamed, and an existing target is an error.
 
 **To another space**: a move of a page (or a folder of them) to another space is made by whoever writes in both, and asked first, whichever way it goes (Who may move a page to another space in `docs/spec/users.md`): it answers "Not moved: bob, erin will no longer see … call again with confirm="dev/plans#3fa1c2d4e5f6" (that exact value: it answers this question only)." until `confirm` is that value: the new name (a folder's with its slash or without) and a digest of the question's text (`shared.ConfirmValue`).
 A yes to one name is none to another, and one to a question that changed since (a member list, a page put into the folder) is none either: the move asks again (`confirmArg`, `confirmHint`).
+A move after which a share link shows a page it doesn't show now is asked the same way, within a space too.
 The tool's definition says only "confirm"; the format is in the refusal, which has the bytes.
 To whoever doesn't write in both it is refused as a move to a place that isn't there, or of a page that isn't.
 One that stopped with the page in both spaces is a tool error that says so, why, and what to do (A move that stopped or was cut off in `docs/spec/spaces.md`).
@@ -910,6 +911,15 @@ so its next save after the model's write is merged with it (the user's textarea 
 or,
 where both changed the same lines,
 refused with the banner (Reload theirs, Keep mine, Merge by hand) instead of overwriting (Merge on save in `docs/spec/editor.md`).
+
+### Pages strangers read
+
+Where an open share link shows a page a tool wrote, moved, restored or put back, the answer ends with "Strangers with a link read this page."; where the write reached several pages, it names those strangers read, ten at most.
+It is asked after the write (`ShareSaidTo`, as the page's own line: The file row in `docs/spec/rendering.md`), so a page whose `noshare` tag just went is one of them, and one that just got it isn't.
+Where it can't be told, the answer says that and that the write stands; a write saved but not committed says it beside the error.
+Whoever isn't told of links (not in the page's space) hears nothing, and with share links off nobody does; no answer has a link's address, its ID or who made it.
+`upload_file` says it of the page its file is for, with a ticket too.
+The table of the tools puts it into every tool that writes pages (`sayingShown` in `go/internal/mcp/shown.go`), from the pages its landings put in place (`PagesHeld.PagesPut`), so a new tool has it without a line of its own.
 
 ### Wikilink check
 

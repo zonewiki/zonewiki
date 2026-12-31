@@ -102,6 +102,31 @@ func TestInVersionIsOfTheLastLanding(t *testing.T) {
 	})
 }
 
+// PagesPut names the pages that lie where a landing under ph put them: one
+// that failed changes nothing, one without a version counts.
+func TestPagesPutAreThoseInPlace(t *testing.T) {
+	testShared(t, nil).WithPagesLocked(func(ph PagesHeld) {
+		text := func(rel string) storage.Write { return storage.Write{Rel: rel, Text: plaintest.TextPtr("x")} }
+		for i, c := range []struct {
+			writes  []storage.Write
+			written []string
+			want    []string
+		}{
+			{nil, nil, nil},
+			{[]storage.Write{text("b.md"), text("a.md"), text("t.json")}, []string{"b.md", "a.md", "t.json"}, []string{"a", "b"}},
+			{[]storage.Write{text("c.md"), {Rel: "a.md"}}, nil, []string{"a", "b"}},                                     // nothing in place
+			{[]storage.Write{text("c.md"), {Rel: "a.md"}}, []string{"c.md"}, []string{"a", "b", "c"}},                   // one of them failed
+			{[]storage.Write{{Rel: "d.md", From: "b.md"}, {Rel: "a.md"}}, []string{"d.md", "a.md"}, []string{"c", "d"}}, // moved, taken away
+			{[]storage.Write{{Rel: "d.md"}, {Rel: "d.md", From: "c.md"}}, []string{"d.md"}, []string{"d"}},              // named twice, in their order
+		} {
+			ph.landed(c.writes, storage.Landed{Written: c.written})
+			if got := ph.PagesPut(); !slices.Equal(got, c.want) {
+				t.Errorf("after landing %d: %q, want %q", i, got, c.want)
+			}
+		}
+	})
+}
+
 // pagesHeldRefusals: run with each value a Shared's LandFiles and
 // CommitThere must refuse: another Shared's, under that one's lock, and
 // the zero value.

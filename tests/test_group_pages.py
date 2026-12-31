@@ -1101,7 +1101,7 @@ def test_an_assistant_is_told_who_sees_a_page(client, wiki):
     tools = client.post("/mcp", headers={**HOST, "Authorization": "Bearer alice-token"}, json={
         "jsonrpc": "2.0", "id": 1, "method": "tools/list"}).get_json()["result"]["tools"]
     described = {t["name"]: json.dumps(t) for t in tools}
-    assert "To another space it asks first: confirm." in described["rename_page"]
+    assert "To another space or more readers it asks first: confirm." in described["rename_page"]
 
 
 def test_a_groups_space_has_no_new_page_button(client, wiki):

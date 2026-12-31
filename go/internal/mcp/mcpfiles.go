@@ -99,14 +99,14 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 			"curl -H 'Authorization: Bearer " + ticket + "' -F file=@PATH " + base + "/api/upload\n" +
 			"This works once, for this file alone (at most " + store.FormatSize(tl.wk.Store.Settings().UploadLimit()) + "): it is saved as " + name +
 			" (a taken name gets a number; " + tl.wk.Access.WhoOpens(owner, user) + "), and the answer has the markdown that links it. " +
-			"Without a shell, call again with the file as text or content_base64 (at most " + store.FormatSize(toolUploadMax) + ").", nil
+			"Without a shell, call again with the file as text or content_base64 (at most " + store.FormatSize(toolUploadMax) + ")." + tl.uploadShown(page, isTask, user), nil
 	}
 	name, err = tl.wk.Pages.StoreFreeUpload(ph, user, owner, name, bytes.NewReader(data), mark)
 	if err != nil {
 		return "", err
 	}
 	return "Uploaded " + name + " (" + store.FormatSize(int64(len(data))) + "; " + tl.wk.Access.WhoOpens(owner, user) + "). " +
-		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(owner, page, name) + tl.unversionedWritten(ph, pagefiles.UploadRel(owner, name)).note(), nil
+		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(owner, page, name) + tl.unversionedWritten(ph, pagefiles.UploadRel(owner, name)).note() + tl.uploadShown(page, isTask, user), nil
 }
 
 // uploadToolErr: err, TaskUploadNamed's, as upload_file answers it: its

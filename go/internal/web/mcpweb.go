@@ -375,6 +375,7 @@ func (sv *Server) runMCPTool(r *http.Request, name string, writes bool, content 
 		text, err = run(tl, args, base, userOf(r))
 		out = mcp.TextContent(text)
 	}
+	err, shown := mcp.ShownOf(err)
 	// What was saved is said first: a refusal or an unreadable file among
 	// what failed of it (a new list's pin) alone says that nothing was.
 	if said, ok := landingSaid(err); ok {
@@ -382,7 +383,7 @@ func (sv *Server) runMCPTool(r *http.Request, name string, writes bool, content 
 		if text != "" { // what it made (create_task's task), found by a retry rather than made twice
 			said += " What it made, to check rather than make again:\n\n" + text
 		}
-		err = mcp.ToolErr(said)
+		err = mcp.ToolErr(said + shown)
 	} else if rf, ok := refusal.RefusalOf(err); ok {
 		// What an operation refused (a bad date, a page that isn't there, a
 		// viewer's change to something shared), from wherever in the tool, is
@@ -394,7 +395,7 @@ func (sv *Server) runMCPTool(r *http.Request, name string, writes bool, content 
 		// A write refused part way: what it left, never git's or the
 		// store's text, which may name a path on the server.
 		oplog.Logf("MCP %s: %v", name, err)
-		err = mcp.ToolErr(we.Said() + " (Zonewiki's log says why).")
+		err = mcp.ToolErr(we.Said() + " (Zonewiki's log says why)." + shown)
 	}
 	return out, err
 }
