@@ -302,8 +302,8 @@ func TestMendHistoryNamesTheNewestOfMany(t *testing.T) {
 }
 
 // What only HEAD's log still leads to, the branch's own log damaged or its
-// last line lost, is named once, and the branch stays: but for a save's, and
-// for what a ref has.
+// last line lost, is named once, and the branch stays: but for a save's, for
+// what a ref has, and for what the branch's log shows it was taken back from.
 func TestMendHistoryNamesWhatOnlyHeadsLogKnows(t *testing.T) {
 	whole := mendHistRepo(t, 0, 1)
 	lineLost := func(h *mendHist) string { own := h.typedBehind(); h.logCut(1); return own }
@@ -381,6 +381,22 @@ func TestMendHistoryNamesWhatOnlyHeadsLogKnows(t *testing.T) {
 			h.logCut(2)
 			return ""
 		}, ""},
+		{"reset by hand, its line taken out of HEAD's log", func(h *mendHist) string {
+			h.typed("a")
+			h.person("reset", "-q", "--hard", "HEAD~1")
+			h.git("reflog", "delete", "HEAD@{0}")
+			return ""
+		}, ""},
+		{"reset by hand and back to it, that line lost", func(h *mendHist) string {
+			at, was := h.now, h.last().Made
+			h.now += 100
+			own := h.typed("a")
+			h.person("reset", "-q", "--hard", was)
+			h.person("reset", "-q", "--hard", own)
+			h.logCut(1)
+			h.cutBehind(was, at)
+			return own
+		}, "brings them in"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := whole.copied(t)

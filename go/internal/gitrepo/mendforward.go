@@ -55,7 +55,8 @@ func (m *historyMend) toUnlost(lines []logLine) []logLine {
 // offHeadsLog names what HEAD's log leads to, by the last commit in it that
 // isn't lost, and no ref has, but for a landing's and those said names: the
 // branch's own log may have lost the line. The stash doesn't count: a pop or a
-// drop takes it away. "": there is nothing. Asks git
+// drop takes it away. "": there is nothing, or the branch's own log shows that
+// it was taken back from there (leftByHand). Asks git
 // only where that log doesn't end at HEAD's commit; a repair's own line in it
 // is passed over.
 func (m *historyMend) offHeadsLog(said string) string {
@@ -67,7 +68,7 @@ func (m *historyMend) offHeadsLog(said string) string {
 	}
 	_, m.id = HeadID(m.path())
 	lines := m.toUnlost(slices.DeleteFunc(logLines(string(b)), func(l logLine) bool { return l.words == wentBack }))
-	if len(lines) == 0 || lines[len(lines)-1].to == m.id {
+	if len(lines) == 0 || lines[len(lines)-1].to == m.id || m.leftByHand(lines) {
 		return ""
 	}
 	off, all := m.aheadOf(lines, "--not", "--exclude=refs/stash", "--all")
@@ -84,6 +85,31 @@ func (m *historyMend) offHeadsLog(said string) string {
 	}
 	return fmt.Sprintf("HEAD's log in %s leads to commits that %s on no branch or other ref, but maybe the stash: %s%s%s",
 		m.Dir, are, newest(off), more, m.bringsIn(lines[len(lines)-1].to))
+}
+
+// leftByHand: whether the branch's log, which ends at its commit, says that the
+// branch left the last commit of lines, HEAD's log, as often as those came to
+// it: a reset whose line somebody took out of HEAD's log (git reflog delete). A
+// repair's own line isn't one, and a log that can't be read says nothing.
+func (m *historyMend) leftByHand(lines []logLine) bool {
+	ref, id := HeadID(m.path())
+	b, err := os.ReadFile(m.path("logs", ref))
+	branch := logLines(string(b))
+	if ref == "" || err != nil || len(branch) == 0 || branch[len(branch)-1].to != id {
+		return false
+	}
+	end, came, left := lines[len(lines)-1].to, 0, 0
+	for _, l := range lines {
+		if l.to == end && l.from != end {
+			came++
+		}
+	}
+	for _, l := range branch {
+		if l.from == end && l.to != end && l.words != wentBack {
+			left++
+		}
+	}
+	return left > 0 && left >= came
 }
 
 // bringsIn: what helps with commits named up to end: its merge, but not where
