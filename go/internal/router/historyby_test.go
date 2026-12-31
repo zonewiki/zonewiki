@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -60,6 +61,40 @@ func TestRouterEachHistoryAsksTheStoresAScopeReaches(t *testing.T) {
 	delete(broken, "~/alice/journal")
 	if asked, err := historyByAsked(r, storage.Whole(), false, &files); err != nil || !slices.Equal(asked, routerKeys) {
 		t.Errorf("EachHistory of the whole wiki: %q, %v; want every store", asked, err)
+	}
+}
+
+// The stores a scope reaches are those whose names read it (Below), a
+// scope refused every one. The scope is checked once, not again for each
+// store it doesn't come near: a start asks for each of a thousand users
+// beside the stores of all.
+func TestReachedOfAsksInFullOnlyTheStoresNear(t *testing.T) {
+	ls := []Listed{{Key: ""}, {Key: "dev"}, {Key: "Dev"}, {Key: "dev2"}, {Key: "main"}, {Key: "~/alice/home"}, {Key: "~/alice/homes"}, {Key: "~/bob/home"}}
+	for name, in := range map[string]storage.Scope{
+		"whole": storage.Whole(), "zero": {}, "a store": storage.Under("dev"), "in a store": storage.Under("~/alice/home/_tasks", "dev/x"),
+		"above stores": storage.Under("~/alice"), "the top's own": storage.In(""), "a store's own": storage.In("dev"), "beside": storage.In("~"),
+		"another case": storage.Under("DEV/X"), "whole but one": storage.Whole().But("main"), "a store less a folder": storage.Under("dev").But("dev/x"),
+		"refused": storage.Under("dev/"), "refused above": storage.Under("../dev"), "refused left out": storage.Under("dev").But(".."),
+	} {
+		for _, fold := range []bool{false, true} {
+			want := slices.DeleteFunc(slices.Clone(ls), func(l Listed) bool {
+				_, reached := Below(folderOf(l.Key)).Scope(in, fold)
+				return l.Key != "" && !reached
+			})
+			if got := reachedOf(ls, in, fold); !slices.Equal(got, want) {
+				t.Errorf("%s, folded %v: %v; want %v", name, fold, got, want)
+			}
+		}
+	}
+	allocs := func(others int) float64 {
+		ls := []Listed{{Key: "~/alice/home"}}
+		for i := range others {
+			ls = append(ls, Listed{Key: Key(fmt.Sprintf("~/u%04d/home", i))})
+		}
+		return testing.AllocsPerRun(5, func() { reachedOf(ls, storage.Under("~/alice/home/a\u200db"), false) }) // a name whose check takes memory
+	}
+	if few, many := allocs(1), allocs(1000); many > few {
+		t.Errorf("one store reached: %v allocations beside one other, %v beside 1000", few, many)
 	}
 }
 

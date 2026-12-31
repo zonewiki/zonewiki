@@ -354,11 +354,27 @@ func listedAs(ls []Listed, key Key) (Listed, bool) {
 
 // reachedOf: the stores of ls that hold names in reaches (compared in
 // any case where fold), in ls' order; the store "" always: it holds what
-// no other does.
+// no other does. Which one is asked in full (Below, which checks the scope
+// again for each) only where in's folders are near it: each user's own part
+// of a question asked of all of them looks through every store.
 func reachedOf(ls []Listed, in storage.Scope, fold bool) []Listed {
+	if fold {
+		in = in.Folded()
+	}
+	pres := in.Prefixes()
+	if in.Valid(storage.NameRules{}, storage.AnyFile) != nil {
+		pres = []string{""} // refused: every store's to say
+	}
 	var out []Listed
 	for _, l := range ls {
 		if l.Key != "" {
+			at := folderOf(l.Key) + "/"
+			if fold {
+				at = storage.FoldRel(at)
+			}
+			if !slices.ContainsFunc(pres, func(pre string) bool { return strings.HasPrefix(at, pre) || strings.HasPrefix(pre, at) }) {
+				continue
+			}
 			if _, reached := Below(folderOf(l.Key)).Scope(in, fold); !reached {
 				continue
 			}
