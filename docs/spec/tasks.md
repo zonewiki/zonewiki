@@ -1291,7 +1291,7 @@ A press outside only closes it: `pointerdown` in the capture phase, then `swallo
 
 ### A task's link
 
-**Copy link** in a task's ⋯ menu puts the task's full URL in the clipboard (`TaskHref`, as `TaskLink` builds it: `/tasks?task=<id>&view=open`, `view=closed` (with `&year=` from an earlier year's archive) for a done task, `&list=` for a task in a list, `&list=inbox` for one of your own Inbox; the bare id, which tells nothing of a space, or the task's name where the list has two of the id).
+**Copy link** in a task's ⋯ menu puts the task's full URL in the clipboard (`TaskHref`, as `TaskLink` builds it: `/tasks?task=<id>&view=open`, `view=closed` (with `&year=` from an earlier year's archive) for a done task, `&list=` for a task in a list, `&list=inbox` for one of your own Inbox; the bare id, which tells nothing of a space, or the task's name where the link's own list, or All tasks for a link without one, has two of the id).
 A copy of the id in another space isn't in the link's list, nor in the Inbox, so the link opens the one it was copied from; to anyone else `list=inbox` is their own Inbox.
 Paste it anywhere: chat, mail, a page.
 `?task=<id>` selects, scrolls to and flashes (`.task-flash`) that task; a missing task, or one the tab doesn't show, gets a notice and nothing is selected.

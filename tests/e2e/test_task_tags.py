@@ -226,6 +226,12 @@ def test_the_copied_link_of_an_inbox_task_opens_that_copy(alice, wiki):  # noqa:
     alice.goto(link)
     expect(alice.locator(".task-selected")).to_have_attribute("data-id", f"{TWICE}@~/alice/home")
     assert link.endswith(f"/tasks?task={TWICE}&view=open&list=inbox")
+    # Copied where both are shown, too.
+    alice.goto("/tasks?view=open&group=none")
+    alice.locator(f'.task-item[data-id="{TWICE}@~/alice/home"] .task-menu-btn').click()
+    alice.locator(".task-menu").get_by_role("menuitem", name="Copy link").click()
+    expect(alice.get_by_text("Link copied")).to_be_visible()
+    assert alice.evaluate("navigator.clipboard.readText()") == link
 
 
 @pytest.mark.parametrize("on", ["a card's notes", "a page's chip"])

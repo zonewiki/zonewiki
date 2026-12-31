@@ -211,11 +211,11 @@ function runTaskAction(task, action, anchor) {
 // in its list when it has one.
 function taskHref(task) {
   // By the bare id, which says nothing of a space to who gets the link; by the
-  // name where the list has two of it. The link's list, or the Inbox, keeps out
-  // a copy in another space that isn't shown here.
-  const bare = bareTaskId(task.id), two = st.tasks.some(t => t.id !== task.id && bareTaskId(t.id) === bare);
+  // name only where the link's own list (All tasks without one) has two of it.
+  const listOf = t => app.taskList(t) || (t.private && !t.list && !app.listSet.has('inbox') ? 'inbox' : '');
+  const bare = bareTaskId(task.id), list = listOf(task);
+  const two = st.tasks.some(t => t.id !== task.id && bareTaskId(t.id) === bare && (!list || listOf(t) === list));
   const params = new URLSearchParams({ task: two ? task.id : bare, view: task.closed_at ? 'closed' : 'open' });
-  const list = app.taskList(task) || (task.private && !task.list && !app.listSet.has('inbox') ? 'inbox' : '');
   if (list) params.set('list', list);
   if (task.closed_at && st.closedYear) params.set('year', st.closedYear);
   return `/tasks?${params}`;
