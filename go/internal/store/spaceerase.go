@@ -67,7 +67,7 @@ const ErrEraseBackUnsynced storeError = "nothing of the space changed, but its d
 
 // ErrSpacePacking: a pack or a join ran in the space's repository as long
 // as ClaimSpacePack waited: nothing was taken.
-const ErrSpacePacking storeError = "a pack or a join of the space's repository still runs: its space isn't deleted, nothing written"
+const ErrSpacePacking storeError = "a pack or a join of the space's repository still runs: its space isn't deleted"
 
 // SpaceErased: what a deletion for good notes beside the space's key: its
 // owner (a private space's user, "" for a made one).
@@ -123,7 +123,7 @@ func (st *Store) spaceErasable(key storage.StoreKey) error {
 		return err
 	case there && !listed: // asked whether git keeps a history or not
 		return fmt.Errorf("the space's folder %s isn't on the list of the repositories made (%s/%s), so Zonewiki can't tell it is the space's: "+
-			"not deleted, nothing written; take the list back from a backup where it is, else move the folder out of the wiki's",
+			"not deleted; take the list back from a backup where it is, else move the folder out of the wiki's",
 			keyDir(st.Cfg.Data, key), people.StateDirName, ReposListName)
 	case there:
 		return st.eraseFolderWhole(key)
@@ -137,7 +137,7 @@ func (st *Store) spaceErasable(key storage.StoreKey) error {
 // may be away, where its pages would stay.
 func (st *Store) eraseListWhole(key storage.StoreKey) error {
 	if err := st.listLost(key); err != nil {
-		return fmt.Errorf("%w; not deleted, nothing written", err)
+		return fmt.Errorf("%w; not deleted", err)
 	}
 	return nil
 }
@@ -204,11 +204,11 @@ func mountAbove(data string, at ...string) error {
 			}
 			same, err := SameMount(dir, filepath.Dir(dir))
 			if err != nil {
-				return fmt.Errorf("whether another disk or folder is mounted at %s can't be told (%w): the space isn't deleted, nothing written", dir, err)
+				return fmt.Errorf("whether another disk or folder is mounted at %s can't be told (%w): the space isn't deleted", dir, err)
 			}
 			if !same {
 				return fmt.Errorf("another disk or folder is mounted at %s, so the space's folder can't be renamed into Zonewiki's: "+
-					"the space isn't deleted, nothing written; unmount it, or keep the whole wiki on one", dir)
+					"the space isn't deleted; unmount it, or keep the whole wiki on one", dir)
 			}
 		}
 	}
@@ -223,10 +223,10 @@ func mountAbove(data string, at ...string) error {
 func gitInside(data, dir string) error {
 	at, err := history.GitElsewhere(dir)
 	if err != nil {
-		return fmt.Errorf("where the history of the space's folder %s is can't be told (%w): the space isn't deleted, nothing written", dir, err)
+		return fmt.Errorf("where the history of the space's folder %s is can't be told (%w): the space isn't deleted", dir, err)
 	}
 	if at != "" {
-		return fmt.Errorf("the history of the space's folder %s is kept at %s, where it would stay: the space isn't deleted, nothing written; "+
+		return fmt.Errorf("the history of the space's folder %s is kept at %s, where it would stay: the space isn't deleted; "+
 			"move it back into the space's folder first", dir, at)
 	}
 	if err := spacerepo.OwnObjects(data, dir); err != nil && !errors.Is(err, ErrCloneNotThere) {
@@ -552,7 +552,7 @@ func (st *Store) repoGoesAlong(old storage.StoreKey, listed bool) error {
 		err = errors.New("it has none")
 	}
 	if err != nil {
-		return fmt.Errorf("the repository of the space's folder %s can't be told (%w): the space isn't deleted, nothing written; "+
+		return fmt.Errorf("the repository of the space's folder %s can't be told (%w): the space isn't deleted; "+
 			"start Zonewiki again, which takes up a folder put there by hand", old, err)
 	}
 	return nil
