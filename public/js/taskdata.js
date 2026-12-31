@@ -94,7 +94,7 @@ const { matchesFilter, parseFilter } = TasksCore;
 // first list's own element: never looked up by an id, which a page's raw HTML
 // could give one of its elements first (with "rendered" notes of its own,
 // which would go into the cards as HTML), and raw HTML makes no <script>
-// (go/markdown.go defuseHTML).
+// (go/internal/render/rawhtml.go defuseHTML).
 const INITIAL = '.tasks-app > script.tasks-initial[type="application/json"]';
 /** @type {string|undefined} */
 let initialJSON;   // undefined: not looked for yet; '': none

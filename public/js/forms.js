@@ -1,7 +1,7 @@
 // ── Forms only where Zonewiki puts them ──────────────────────────────────────────
 // A form posts to Zonewiki as the reader (same-origin, so the Origin check lets
 // it through): one in a page's raw HTML would delete or change what the
-// reader may with one click. The server defuses those (go/markdown.go
+// reader may with one click. The server defuses those (go/internal/render/rawhtml.go
 // defuseHTML), the diagrams theirs (js/figures.js); and this is the line
 // behind: a submit is cancelled, before any of Zonewiki's own handlers see it,
 //

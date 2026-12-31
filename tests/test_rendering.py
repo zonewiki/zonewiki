@@ -263,6 +263,6 @@ class TestExternalLinks:
 
 def test_a_diagram_keeps_no_attribute_a_page_may_not_have():
     """What the renderer defuses in a page's raw HTML (defuseHTML in
-    go/internal/render/markdown.go) is taken out of a diagram too."""
+    go/internal/render/rawhtml.go) is taken out of a diagram too."""
     [attrs] = re.findall(r"^const DIAGRAM_ATTRS = \[(.*)\];$", (REPO / "public" / "js" / "figures.js").read_text(encoding="utf-8"), re.M)
     assert {"srcdoc", "ping", "attributionsrc"} <= set(re.findall(r"'(\w+)'", attrs)), attrs

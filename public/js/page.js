@@ -92,7 +92,7 @@ function backFromEditor() {
 // ── Anchors of a page's raw HTML ──────────────────────────────────────────────
 
 // An id or name a page's raw HTML gives has "user-content-" in front
-// (go/markdown.go defuseHTML: so it can't stand in for one of Zonewiki's
+// (go/internal/render/rawhtml.go defuseHTML: so it can't stand in for one of Zonewiki's
 // elements), and so has a heading named as one of Zonewiki's ids (headingID),
 // so for #note the browser finds no element and stays where it is, and for
 // #modal it goes to the new note's dialog: this goes where hashTarget says

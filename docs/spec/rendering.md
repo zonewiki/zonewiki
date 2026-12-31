@@ -195,7 +195,7 @@ The text stays `@name`: the look is only how it is shown, nothing is written int
 | Who isn't signed in | none is marked |
 | In a heading, in a link's text | marked too; the heading's id and its label in the side column are of the text as written |
 
-How: `@name` is an inline of its own (`mentionParser` in `go/internal/render/markdown.go`, triggered by `@` after a space, a bracket or a line's start, as `mentionRE` reads a mention), whose node holds the text as its child, so every reading of a heading's or a link's text reads the name as written.
+How: `@name` is an inline of its own (`mentionParser` in `go/internal/render/mentions.go`, triggered by `@` after a space, a bracket or a line's start, as `mentionRE` reads a mention), whose node holds the text as its child, so every reading of a heading's or a link's text reads the name as written.
 The renderer puts the `<span>` around it where `Env.Mention` says so (`MentionChips` in `go/internal/news/mentions.go`), and nothing where it doesn't: without it a render is what it was.
 Tests: `test_a_name_that_tells_is_a_chip` in `tests/test_page_mentions.py`.
 
@@ -1065,7 +1065,7 @@ A `#modal` written by hand still finds the heading (`hashTarget` in `js/util.js`
 ### Section headings and HTML post-processing
 
 Zonewiki's additions to goldmark's output work on the parsed document,
-not by regexes over the HTML (`go/internal/render/markdown.go`):
+not by regexes over the HTML (`go/internal/render`):
 
 - the `heading` render function wraps each `##`/`###` directly in the page (not one in a quote, a list or a footnote: `sectionHeading`) in `.section-header` with its ✎ link when `renderMd` gets `EditSlug` (the page view;
   numbered as `PageSections` in `go/internal/render/sections.go` cuts sections, from the same parser),

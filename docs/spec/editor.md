@@ -392,14 +392,14 @@ The formatting bar's Task list shows **List settings**, the dialog a list's ⋯ 
 
 ### Task list checkboxes
 
-`- [ ] task` and `- [x] task` render as interactive checkboxes in page view (Zonewiki's `checkbox` node in `go/internal/render/markdown.go`, rendered without `disabled`).
+`- [ ] task` and `- [x] task` render as interactive checkboxes in page view (Zonewiki's `checkbox` node in `go/internal/render/blocks.go`, rendered without `disabled`).
 
 - Clicking a checkbox in page view sets the `[ ]`/`[x]` in the `.md` file and shows an **undo toast** ("Checked “…” · Undo") once it is saved.
   The box changes at once; a tick refused or not answered puts it back, as it was last saved, and says why.
   An undo that is refused or gets no answer is offered again: each tick says the state wanted, so making it twice does no harm (`tickOnPage` in `js/page.js`).
 - Ticking also records when and by whom: it appends `<!--d:YYYY-MM-DDTHH:MM:SS by:<name>-->` (or adds ` d:… by:…` to an existing `<!--t:<created>-->`), unticking takes it out again;
   the name is the signed-in user's, and a tick no one is named for writes no `by:`.
-  The page shows these comments as small date chips (`taskDates` in `go/internal/render/markdown.go`);
+  The page shows these comments as small date chips (`taskDates` in `go/internal/render/blocks.go`);
   a chip names who ticked the box (`2026-12-18 · anna`, `.task-date-by`) unless that is the reader, so on a page only you tick nothing changes, and on a shared one you see who ticked what.
   The name is the page's text like the date, as anyone who edits the page can write it; who really changed the page is its history's.
 - In the editor, clicking a checkbox in the live preview edits the textarea via `execCommand('insertText')` (undoable, triggers preview/auto-save), and records when as the page view does (the same stamp, taken out when unticked); so does `Ctrl+Shift+X` in the markdown, for the item on the caret's line.

@@ -4162,7 +4162,7 @@ a.external-image::before { --sign: var(--sign-image); content: "" / "Image"; mar
 .updates-page .updates-row.updates-read :is(.updates-row-page, .updates-row-what, .updates-row-said) { color: var(--muted); font-weight: 400; }
 .updates-page .updates-more { margin-top: .5rem; }
 
-/* A mention (@name of a user who is told by it; go/markdown.go mention):
+/* A mention (@name of a user who is told by it; go/internal/render/mentions.go mention):
    in a link's colour, the reader's own name on a ground. */
 .mention { white-space: nowrap; color: var(--link); }
 .mention-me { padding: .05em .3em; border-radius: var(--radius-s); background: var(--row-picked); font-weight: 600; }

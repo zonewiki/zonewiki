@@ -344,7 +344,7 @@ export function dateOffset(days) {
 
 // ── Links in a task's title ────────────────────────────────────────────────
 
-// A link to another site opens in a new tab (as go/markdown.go's
+// A link to another site opens in a new tab (as go/internal/render/links.go's
 // external marks them in pages); a full URL to Zonewiki itself stays.
 const extAttrs = (/** @type {string} */ href) => {
   try {

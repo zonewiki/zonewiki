@@ -136,7 +136,7 @@ function inTurn(draw) {
 // What a diagram's text may not make: Mermaid's labels are HTML, which strict
 // cleans with DOMPurify's defaults, and those keep form controls (a form in a
 // label posts to Zonewiki as the reader, as one in a page would: defuseHTML in
-// go/markdown.go), refreshes and frames. So its labels go through DOMPurify
+// go/internal/render/rawhtml.go), refreshes and frames. So its labels go through DOMPurify
 // without them (dompurifyConfig, which a diagram's own %%{init}%% can't
 // change: secure), ids and names too (a label's element must not stand in for
 // one of Zonewiki's, getElementById); and whatever of them is in the drawn SVG
