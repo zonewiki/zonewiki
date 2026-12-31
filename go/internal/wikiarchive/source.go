@@ -27,7 +27,7 @@ func (s *tarSource) Next() (Entry, error) {
 	if s.tr == nil {
 		zr, err := gzip.NewReader(s.r)
 		if err != nil {
-			return Entry{}, errFormat{"a gzipped tar", pathless(err).Error()}
+			return Entry{}, errFormat{"a gzipped tar", err.Error()}
 		}
 		s.tr = tar.NewReader(zr)
 	}
@@ -117,7 +117,10 @@ func (s *ZipSource) Next() (Entry, error) {
 			return Entry{}, ErrListTooLong
 		}
 		if err != nil && !errors.Is(err, zip.ErrInsecurePath) { // a name leading out: nameParts says which
-			return Entry{}, errFormat{"a zip", pathless(err).Error()}
+			if fault := (*fs.PathError)(nil); errors.As(err, &fault) {
+				return Entry{}, err // the disk's, no word on the format
+			}
+			return Entry{}, errFormat{"a zip", err.Error()}
 		}
 		s.files, s.open = zr.File, true
 	}

@@ -408,9 +408,7 @@ func (wk *Wiki) UnpackImport(wi *WaitingImport, zip string, size int64, zipName 
 	case errors.Is(err, wikiarchive.ErrTooBig):
 		return refusal.RefuseAs(refusal.RefusedTooLarge, msgImportUnpacksTooMuch, store.FormatSize(max))
 	case err != nil:
-		// Unpack's words: what is wrong with the archive (a name, a
-		// link, not a zip at all, cut off).
-		return refusal.Refuse(msgImportZipBroken, err.Error())
+		return zipBroken(err)
 	}
 	wi.Root, wi.Name = look.root, zipName
 	if look.root != "" {
@@ -458,7 +456,8 @@ func lookIntoImport(src *wikiarchive.ZipSource) (l importLook, err error) {
 }
 
 // eachName gives see each of the zip's names from the first on, until see's
-// error, which it returns; what is wrong with the zip is a refusal.
+// error, which it returns; what is wrong with the zip is a refusal
+// (zipBroken).
 func eachName(src *wikiarchive.ZipSource, see func(name []string, kind wikiarchive.Kind) error) error {
 	src.Rewind()
 	var stopped error
@@ -472,9 +471,19 @@ func eachName(src *wikiarchive.ZipSource, see func(name []string, kind wikiarchi
 	case errors.Is(err, wikiarchive.ErrListTooLong):
 		return refusal.RefuseAs(refusal.RefusedTooLarge, msgImportListTooLong)
 	case err != nil:
-		return refusal.Refuse(msgImportZipBroken, err.Error())
+		return zipBroken(err)
 	}
 	return nil
+}
+
+// zipBroken: the refusal in wikiarchive's words of what is wrong with a zip
+// (a name, a link, not a zip at all, cut off); err itself, with its path for
+// the log, where it is the disk's fault and not the zip's.
+func zipBroken(err error) error {
+	if fault := (*fs.PathError)(nil); errors.As(err, &fault) {
+		return err
+	}
+	return refusal.Refuse(msgImportZipBroken, err.Error())
 }
 
 // count: how many files an import unpacks of the zip; refused where it

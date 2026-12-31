@@ -89,7 +89,7 @@ func nextOf(src Source, not string) (Entry, []string, error) {
 		return e, nil, fmt.Errorf("%s: %s", not, refused)
 	}
 	if err != nil {
-		return e, nil, fmt.Errorf("the archive is cut off or damaged: %v", pathless(err))
+		return e, nil, fmt.Errorf("the archive is cut off or damaged: %w", err)
 	}
 	parts, err := nameParts(e.Name, not)
 	return e, parts, err
@@ -120,7 +120,9 @@ func Look(src Source, not string, see func(name []string, kind Kind) error) erro
 // name is checked (nameParts), kept or not; among what is kept there are
 // files and folders only, no file twice, and no name both a file and a
 // folder. Whatever is wrong refuses the whole archive, in rules' words; what
-// was written by then is left for the caller to remove with dir.
+// was written by then is left for the caller to remove with dir. A fault of the
+// disk, in reading src or writing, is no refusal but the system's
+// *fs.PathError, with its path.
 func Unpack(src Source, dir string, rules Rules) (int64, error) {
 	var written int64
 	for {
@@ -163,7 +165,7 @@ func Unpack(src Source, dir string, rules Rules) (int64, error) {
 		}
 		r, err := e.Open()
 		if err != nil {
-			return written, fmt.Errorf("the archive can't be unpacked (cut off or damaged): %v", pathless(err))
+			return written, fmt.Errorf("the archive can't be unpacked (cut off or damaged): %w", err)
 		}
 		n, err := writeFile(path, r, limit, take.Private, rules.Not)
 		r.Close()
@@ -174,26 +176,20 @@ func Unpack(src Source, dir string, rules Rules) (int64, error) {
 	}
 }
 
-// notWritten: why the entry name wasn't written: err, or where the system
-// refused its path, a refusal that names the entry, never the path here (the
-// data folder's, told to who uploads): a name that is a file and a folder in
-// the archive (a file where a folder was, a folder where a file was, a path
-// through a file), or one that can't be made (too long, no room).
+// notWritten: why the entry name wasn't written: err, the system's with its
+// path here where the disk is at fault; or where the name is, a refusal that
+// names the entry, never the path: a name that is a file and a folder in the
+// archive (a file where a folder was, a folder where a file was, a path
+// through a file), or one the disk's files can't have (too long, a
+// character).
 func notWritten(err error, name, not string) error {
 	if errors.Is(err, syscall.ENOTDIR) || errors.Is(err, fs.ErrExist) {
 		return fmt.Errorf("%s: %s is both a file and a folder in it", not, shown(name))
 	}
-	if pe := (*fs.PathError)(nil); errors.As(err, &pe) {
-		return fmt.Errorf("%s in it can't be written here: %w", shown(name), pe.Err)
-	}
-	return err
-}
-
-// pathless: what the system said in err, without the path it said it of;
-// err itself where it is no such error.
-func pathless(err error) error {
-	if pe := (*fs.PathError)(nil); errors.As(err, &pe) {
-		return pe.Err
+	for _, cause := range []error{syscall.ENAMETOOLONG, syscall.EILSEQ, syscall.EINVAL} {
+		if errors.Is(err, cause) {
+			return fmt.Errorf("%s in it can't be written here: %w", shown(name), cause)
+		}
 	}
 	return err
 }
@@ -270,7 +266,7 @@ func writeFile(path string, r io.Reader, limit int64, ownerOnly bool, not string
 		err = ErrTooBig
 	}
 	if err != nil && !errors.Is(err, ErrTooBig) {
-		err = fmt.Errorf("the archive can't be unpacked (cut off, damaged, or no room for it): %w", pathless(err))
+		err = fmt.Errorf("the archive can't be unpacked (cut off, damaged, or no room for it): %w", err)
 	}
 	return n, err
 }

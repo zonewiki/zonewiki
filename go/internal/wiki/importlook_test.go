@@ -131,27 +131,31 @@ func TestUnpackImportTakesAndCountsWhatIsImported(t *testing.T) {
 		want       []string // unpacked; nil: refused as too many, or as too deep
 		root, name string
 		attic      bool
+		obsidian   bool
 	}{
 		"a DokuWiki's data folder": {append([]string{"data/", "data/pages/a.txt", "data/media/p.png", "data/attic/a.1.txt.gz", "data/meta/a.meta"}, cache...),
-			[]string{"data/media/p.png", "data/pages/a.txt"}, "data", "v", true},
+			[]string{"data/media/p.png", "data/pages/a.txt"}, "data", "v", true, false},
 		"a whole install": {append([]string{"lib/plugins/x/README.md", "doku.php", "data/pages/a.txt"}, cache...),
-			[]string{"data/pages/a.txt"}, "", "v", false},
+			[]string{"data/pages/a.txt"}, "", "v", false, false},
 		"an install in its folder": {[]string{"wiki/inc/a.php", "wiki/data/pages/a.txt", "wiki/data/attic/a.1.txt.gz"},
-			[]string{"wiki/data/pages/a.txt"}, "wiki", "wiki", true},
+			[]string{"wiki/data/pages/a.txt"}, "wiki", "wiki", true, false},
 		"notes with a pages folder": {[]string{"n/pages/a.txt", "n/cache/b.txt", "n/b.md"},
-			[]string{"n/b.md", "n/cache/b.txt", "n/pages/a.txt"}, "n", "n", false},
-		"a vault with a big trash": {append([]string{"n/a.md"}, many(importMaxEntries+1, "n/.trash/%d.md")...), []string{"n/a.md"}, "n", "n", false},
-		"too many notes":           {many(importMaxEntries+1, "n/%d.md"), nil, "", "", false},
+			[]string{"n/b.md", "n/cache/b.txt", "n/pages/a.txt"}, "n", "n", false, false},
+		"a vault with a big trash":       {append([]string{"n/a.md"}, many(importMaxEntries+1, "n/.trash/%d.md")...), []string{"n/a.md"}, "n", "n", false, false},
+		"a vault beside what a Mac adds": {names: []string{"n/a.md", "__MACOSX/n/._a.md", "__MACOSX/._n"}, want: []string{"n/a.md"}, root: "n", name: "n"},
+		"a vault's settings":             {names: []string{"n/a.md", "n/.obsidian/app.json"}, want: []string{"n/a.md"}, root: "n", name: "n", obsidian: true},
+		"settings of no vault":           {names: []string{"n/a.md", "n/sub/.obsidian/app.json", ".obsidian/app.json"}, want: []string{"n/a.md"}, root: "n", name: "n"},
+		"too many notes":                 {many(importMaxEntries+1, "n/%d.md"), nil, "", "", false, false},
 		// Folders no entry of the zip is, only its files' names have.
-		"too many folders":                          {many(importMaxEntries/importMaxDepth+1, "n%d/"+strings.Repeat("a/", importMaxDepth-1)+"b.md"), nil, "", "", false},
-		"a note too deep":                           {[]string{strings.Repeat("a/", importMaxDepth+1) + "b.md"}, nil, "", "", false},
-		"a note too deep whose name turns the text": {[]string{strings.Repeat("a\u202e/", importMaxDepth+1) + "b.md"}, nil, "", "", false},
-		"a folder too deep":                         {[]string{strings.TrimSuffix(tooDeep, "b.md")}, nil, "", "", false},
+		"too many folders":                          {many(importMaxEntries/importMaxDepth+1, "n%d/"+strings.Repeat("a/", importMaxDepth-1)+"b.md"), nil, "", "", false, false},
+		"a note too deep":                           {[]string{strings.Repeat("a/", importMaxDepth+1) + "b.md"}, nil, "", "", false, false},
+		"a note too deep whose name turns the text": {[]string{strings.Repeat("a\u202e/", importMaxDepth+1) + "b.md"}, nil, "", "", false, false},
+		"a folder too deep":                         {[]string{strings.TrimSuffix(tooDeep, "b.md")}, nil, "", "", false, false},
 		// A .md file makes it notes, however deep it lies: not left out unsaid.
-		"a note too deep beside a pages folder": {[]string{"pages/a.txt", tooDeep}, nil, "", "", false},
-		"a DokuWiki with a deep cache":          {[]string{"pages/a.txt", "cache/" + strings.Repeat("a/", importMaxDepth) + "b.i"}, []string{"pages/a.txt"}, "", "v", false},
+		"a note too deep beside a pages folder": {[]string{"pages/a.txt", tooDeep}, nil, "", "", false, false},
+		"a DokuWiki with a deep cache":          {[]string{"pages/a.txt", "cache/" + strings.Repeat("a/", importMaxDepth) + "b.i"}, []string{"pages/a.txt"}, "", "v", false, false},
 		"a note as deep as may be, beside a deeper one left out": {[]string{strings.Repeat("a/", importMaxDepth) + "b.md", "a/.trash/" + strings.Repeat("a/", importMaxDepth) + "b.md"},
-			[]string{strings.Repeat("a/", importMaxDepth) + "b.md"}, "a", "a", false},
+			[]string{strings.Repeat("a/", importMaxDepth) + "b.md"}, "a", "a", false, false},
 	} {
 		wk := testWiki(t, nil)
 		wi := WaitingImport{ID: "look", User: "alice"}
@@ -184,11 +188,43 @@ func TestUnpackImportTakesAndCountsWhatIsImported(t *testing.T) {
 			}
 			continue
 		}
-		if err != nil || !slices.Equal(got, c.want) || wi.Root != c.root || wi.Name != c.name || wi.Attic != c.attic {
-			t.Errorf("%s: %v, %v, root %q, name %q, attic %v; want %+v", name, err, got, wi.Root, wi.Name, wi.Attic, c.want)
+		if err != nil || !slices.Equal(got, c.want) || wi.Root != c.root || wi.Name != c.name || wi.Attic != c.attic || wi.Obsidian != c.obsidian {
+			t.Errorf("%s: %v, %v, root %q, name %q, attic %v, obsidian %v; want %+v", name, err, got, wi.Root, wi.Name, wi.Attic, wi.Obsidian, c.want)
 		}
 		if n := len(c.want); len(told) != 2*n || told[len(told)-2] != n-1 || told[len(told)-1] != n {
 			t.Errorf("%s: progress %v, want %d files counted", name, told, n)
+		}
+	}
+}
+
+// A fault of the server's disk is no fault of the zip's: an error with the
+// path, for the log, not a refusal.
+func TestUnpackImportRefusesNoZipForTheDisksFault(t *testing.T) {
+	for what, broken := range map[string]func(wi WaitingImport, wk *Wiki, zip string) error{
+		"the zip can't be read": func(_ WaitingImport, _ *Wiki, zip string) error {
+			return errors.Join(os.Remove(zip), os.Mkdir(zip, 0o700))
+		},
+		"a note can't be written": func(wi WaitingImport, wk *Wiki, _ string) error { // to a folder that takes no file
+			notes := filepath.Join(wi.Dir(wk), "notes")
+			return errors.Join(os.Remove(notes), os.Symlink("/proc/self", notes))
+		},
+	} {
+		wk := testWiki(t, nil)
+		wi := WaitingImport{ID: "look", User: "alice"}
+		if err := os.MkdirAll(wi.Dir(wk), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		file, size := importZip(t, "a.md")
+		progress := func(int, int) error { return broken(wi, wk, file) }
+		if strings.Contains(what, "read") {
+			if err := broken(wi, wk, file); err != nil {
+				t.Fatal(err)
+			}
+		}
+		err := wk.UnpackImport(&wi, file, size, "v", progress)
+		var fault *fs.PathError
+		if _, refused := refusal.RefusalOf(err); refused || !errors.As(err, &fault) || !strings.Contains(err.Error(), fault.Path) {
+			t.Errorf("%s: %v; want the error with its path, no refusal", what, err)
 		}
 	}
 }

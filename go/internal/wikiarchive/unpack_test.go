@@ -182,6 +182,9 @@ func TestUnpackRefuses(t *testing.T) {
 			if strings.Contains(err.Error(), parent) {
 				t.Errorf("%s, %s: the refusal %q tells where it is unpacked", name, source, err)
 			}
+			if fault := (*fs.PathError)(nil); errors.As(err, &fault) {
+				t.Errorf("%s, %s: the refusal %q is the disk's fault", name, source, err)
+			}
 			if !errors.Is(err, ErrTooBig) && !strings.Contains(err.Error(), "can't be unpacked") && !strings.Contains(err.Error(), "can't be written") && !strings.HasPrefix(err.Error(), "not an archive of notes: ") {
 				t.Errorf("%s, %s: the refusal %q isn't in the caller's words", name, source, err)
 			}
@@ -314,9 +317,10 @@ func (f *failingFile) ReadAt(p []byte, off int64) (int, error) {
 	return f.Reader.ReadAt(p, off)
 }
 
-// A zip that can't be read is refused with why, not with where on the server
-// it lies.
-func TestUnpackTellsNoPathOfAZipItCantRead(t *testing.T) {
+// A zip that can't be read, or a file that can't be written, for the disk's
+// fault is the system's error, its path in it, never a word on the archive's
+// names alone.
+func TestUnpackGivesTheDisksErrorWhole(t *testing.T) {
 	b := zipArchive(t, zipEntry{name: "a.md", body: strings.Repeat("x", 4096)})
 	for what, c := range map[string]struct {
 		listed bool // its list is read before
@@ -332,8 +336,14 @@ func TestUnpackTellsNoPathOfAZipItCantRead(t *testing.T) {
 		}
 		f.from = c.from
 		_, err := Unpack(src, t.TempDir(), Rules{Not: "no zip", Keep: everything})
-		if err == nil || !strings.Contains(err.Error(), "input/output error") || strings.Contains(err.Error(), "/data") {
-			t.Errorf("%s: %v; want the system's words, without the path", what, err)
+		var fault *fs.PathError
+		if !errors.As(err, &fault) || !strings.Contains(err.Error(), "read /data/v.zip: input/output error") {
+			t.Errorf("%s: %v; want the system's error with the path", what, err)
 		}
+	}
+	_, err := Unpack(Zip(bytes.NewReader(b), int64(len(b)), 0), "/proc/nowhere", Rules{Not: "no zip", Keep: everything})
+	var fault *fs.PathError
+	if !errors.As(err, &fault) || !strings.Contains(err.Error(), "/proc/nowhere") {
+		t.Errorf("no folder to write to: %v; want the system's error with the path", err)
 	}
 }
