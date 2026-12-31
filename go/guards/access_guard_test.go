@@ -1342,7 +1342,7 @@ var peopleForAnyone = []string{
 	// The settings file itself. LoadSettings makes settings not yet in effect: the
 	// wiki puts them there. peopleChange.MovesAny's value comes from
 	// NewPeopleChange alone, which is wiki-only.
-	"LoadSettings", "ParseConfig", "ReadConfigFile", "ConfigName", "StateDirName", "ConfigKeys", "KnownKey", "SettingsKeys", "HostKeys", "HostName",
+	"LoadSettings", "ParseConfig", "ReadConfigFile", "ConfigName", "StateDirName", "ConfigKeys", "KnownKey", "SettingsKeys", "HostKeys", "HostName", "LocalHosts",
 	"UsersOnlyKeys", "WikisOwnKeys", "Truthy", "ParseSize", "LoadZone", "ReloadEvery", "WarnReadable", "SettingsChange", "peopleChange.MovesAny",
 }
 

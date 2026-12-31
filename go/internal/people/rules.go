@@ -46,6 +46,10 @@ func HostName(host string) string {
 	return before
 }
 
+// LocalHosts: the names Zonewiki answers at on its own machine, whatever the
+// hosts setting has, each as HostName gives it.
+func LocalHosts() []string { return []string{"localhost", "127.0.0.1", "[::1]"} }
+
 // parseNoshare reads noshare (the settings file): "#tag" entries are tags, "folder/"
 // entries folders (everything below them); a bare word counts as a tag.
 func parseNoshare(spec string) (map[string]bool, []string) {

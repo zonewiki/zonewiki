@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,12 +36,10 @@ import (
 // name in .internal, which is never handed out (an assistant in a
 // container reaches Zonewiki as host.containers.internal). Any other name
 // (nas.local, the machine's) then goes in hosts; the refusal says so.
-var allowedHosts = map[string]bool{"localhost": true, "127.0.0.1": true, "[::1]": true}
-
 func (sv *Server) hostAllowed(host string) bool {
 	hosts := sv.wk.Store.Settings().Hosts
 	name := people.HostName(host)
-	if allowedHosts[name] || hosts[name] {
+	if slices.Contains(people.LocalHosts(), name) || hosts[name] {
 		return true
 	}
 	if sv.wk.Store.Cfg.AllowRemote && len(hosts) == 0 {
