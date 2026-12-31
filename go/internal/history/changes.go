@@ -725,7 +725,7 @@ const NoClientName = "An MCP client"
 // commit (Land's sha) in its store, zero where none was made. Written: the
 // files it wrote that its user sees, from the wiki's folder; none where a
 // commit is read back as an undo (Changes). Lost: those of Written it took
-// away without a version saying so, as git ignored them.
+// away without a version saying so, as git didn't track them.
 type Undone struct {
 	Sha                                 storage.VersionAt
 	Written, Lost                       []string

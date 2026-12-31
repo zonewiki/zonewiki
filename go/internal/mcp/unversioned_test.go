@@ -206,7 +206,12 @@ func TestAnUndoOfAnUploadOrATaskGitIgnoresSaysSo(t *testing.T) {
 			if there() != c.back {
 				t.Fatalf("%s there after the undo: %v", file, !c.back)
 			}
-			_, note, _ := strings.Cut(got, "Note: git ignores ")
+			said := "Note: git ignores "
+			if !c.back {
+				said = "Note: git doesn't track "
+			}
+			_, note, _ := strings.Cut(got, said)
+			note, _, _ = strings.Cut(note, "\n")
 			if strings.Contains(got, "can be undone") == ignored || strings.Contains(note, file) != ignored {
 				t.Errorf("%s, .gitignore %q: %s", file, ignore, got)
 			}

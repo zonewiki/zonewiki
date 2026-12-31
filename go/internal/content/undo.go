@@ -294,7 +294,7 @@ func (cn *Content) seenWritten(user access.Asker, d storage.Landed) []string {
 }
 
 // lostOf: those of written, files d's landing wrote, that it took away though
-// its version doesn't name them: git didn't track them, as it ignores them.
+// its version doesn't name them: git didn't track them, ignored or not.
 // Read off the landing, as git status can't tell of a file that is gone
 // (Shared.GitIgnored). None without a history, whose landings name every file.
 func lostOf(d storage.Landed, written []string) (lost []string) {
