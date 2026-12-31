@@ -11,11 +11,14 @@
 package pages
 
 import (
+	"html"
 	"regexp"
 	"strings"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/render"
 )
 
 // shareView: what a page's text is made fit for strangers with: where its
@@ -24,6 +27,7 @@ import (
 // addresses (the request's host, base-url's and each of the hosts setting).
 type shareView struct {
 	from    place.From
+	page    string // the page's own rel: its sections are its own (shareText sets it)
 	reaches func(rel string) bool
 	kinds   *embeds.Kinds
 	own     *mdtext.WikiAddresses
@@ -43,6 +47,7 @@ const aTask = "(a task)"
 // shareText: the page slug's content as strangers read it. Its title is
 // the one its text has without its comments: a "# " line in one is none.
 func (v shareView) shareText(content, slug string) sharedWords {
+	v.page = slug
 	meta, body := mdtext.ParseFrontmatter(content)
 	out := sharedWords{Tldr: v.plain(meta.Tldr), Text: v.markdown(body)}
 	out.Title = v.plain(mdtext.PageTitle(out.Text, slug))
@@ -64,9 +69,8 @@ func (v shareView) markdown(text string) string {
 	return mdtext.UnmaskCode(v.hideAddresses(masked), stash)
 }
 
-// maxShareRounds: how often a text is read again for what taking something
-// out of it made (a comment ended in code, a link in a link's brackets).
-// Past it the rest goes too.
+// maxShareRounds: how often a text is read again for what taking a comment
+// out of it made of its code. Past it the rest goes too.
 const maxShareRounds = 50
 
 // withoutComments: text without its HTML comments, one without its end up
@@ -101,31 +105,39 @@ func withoutComments(text string) string {
 }
 
 // wikilinks: masked with each wikilink the link doesn't reach as
-// mdtext.AnotherPage, read again until nothing changes: what stood in
-// another's brackets makes that one a link.
+// mdtext.AnotherPage, and so what is written as one with brackets in it.
 func (v shareView) wikilinks(masked string, stash []string) string {
-	for range maxShareRounds {
-		next := mdtext.WikilinkRE.ReplaceAllStringFunc(masked, func(m string) string { return v.wikilink(m, stash) })
-		if next == masked {
-			return masked
+	var b strings.Builder
+	at := 0
+	for _, s := range mdtext.BracketLinks(masked) {
+		m, words := masked[s[0]:s[1]], mdtext.AnotherPage
+		if mdtext.WikilinkRE.FindString(m) == m {
+			words = v.wikilink(m, stash)
 		}
-		masked = next
+		b.WriteString(masked[at:s[0]] + words)
+		at = s[1]
 	}
-	return strings.ReplaceAll(masked, "[[", mdtext.AnotherPage)
+	return b.String() + masked[at:]
 }
 
 // wikilink: the wikilink m, as it is where it names a section of its own
 // page or a page the link reaches. One there without a label gets the
 // page's own name for it: its folders and its space, which it is written
-// with, are no stranger's to know.
+// with, are no stranger's to know. Another page's section goes: whether that
+// page still has it, and shows it, isn't known here, and it may be named
+// after a page the link doesn't reach.
 func (v shareView) wikilink(m string, stash []string) string {
 	l := mdtext.ParseWikilink(m)
 	page := strings.TrimSpace(mdtext.UnmaskCode(l.Page, stash))
 	if page == "" {
 		return m
 	}
-	if rel, ok := place.ResolveLink(v.from, page, v.reaches); !ok || !v.reaches(rel) {
+	rel, ok := place.ResolveLink(v.from, page, v.reaches)
+	if !ok || !v.reaches(rel) {
 		return mdtext.AnotherPage
+	}
+	if rel != v.page {
+		l.Section, l.HasSection = "", false
 	}
 	return l.OwnName().String()
 }
@@ -160,18 +172,26 @@ func (v shareView) hideAddresses(masked string) string {
 	return b.String() + masked[at:]
 }
 
-// shareTagRE: a raw HTML tag, one without its end up to the text's.
-var shareTagRE = regexp.MustCompile(`</?[A-Za-z](?:[^>"']|"[^"]*"|'[^']*')*(?:>|$)`)
-
-// shareTargetRE: a target still there once the links are their words: one
-// whose label held brackets.
-var shareTargetRE = regexp.MustCompile(`\]\((?:[^()]|\([^()]*\))*\)`)
+// cleanTagRE: a tag of a cleaned render, whose values hold no ">", and a
+// style with its text.
+var cleanTagRE = regexp.MustCompile(`<style>[^<]*</style>|<[^>]*>`)
 
 // plain: text, a title or a tldr, as strangers read it, in plain words:
-// its links as their words and its tags gone, as a target would show.
+// what the render shows of it, cleaned as the page's own is, without its
+// tags. So a target is none of them however it is written. A link to a
+// section is neutral words here: which ones the page has, the render of its
+// text alone tells.
 func (v shareView) plain(text string) string {
-	masked, stash := mdtext.MaskCode(v.markdown(text))
-	masked = shareTagRE.ReplaceAllString(masked, "")
-	masked = v.own.Hide(shareTargetRE.ReplaceAllString(mdtext.StripLinks(masked), "]"))
-	return strings.TrimSpace(mdtext.UnmaskCode(masked, stash))
+	env := &render.Env{NoDates: true, Uploads: func(string) (string, bool) { return "", true }, Wikilink: func(inner string) (string, string, string) {
+		m := v.wikilink("[["+inner+"]]", nil)
+		if m == mdtext.AnotherPage || mdtext.ParseWikilink(m).HasSection {
+			return render.AnotherPage, "", ""
+		}
+		_, _, label := mdtext.SplitWikilink(strings.TrimSuffix(strings.TrimPrefix(m, "[["), "]]"))
+		return "", label, ""
+	}}
+	none := func(string) (string, bool) { return "", false }
+	src := pagefiles.EncodeUploadLinks(v.markdown(text), nil)
+	out, _ := render.Strangers{Link: none, Load: none, Words: v.own.Neutral, Drawn: v.own.Hide}.Clean(render.Markdown(src, env, true))
+	return strings.TrimSpace(html.UnescapeString(cleanTagRE.ReplaceAllString(out, "")))
 }
