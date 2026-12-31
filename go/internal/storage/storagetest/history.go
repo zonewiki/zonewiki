@@ -451,13 +451,13 @@ func historyCoWroteSteps() []HistoryStep {
 		{User: "alice", Message: "a page\n\nCo-authored-by: carol <carol@zone>", At: at(0), Put: map[string]string{"main/notes/a.md": "# A\n"}},
 		{User: "bob", Message: "other\n\nCo-authored-by: carol <carol@leaf>\nCo-authored-by: dave <carol@zone>", At: at(1),
 			Put: map[string]string{"main/notes/b.md": "# B\n"}},
-		{User: "carol", Message: "own\n\nco-authored-by:   erin <erin@zone>\nCo-authored-by :\n frank <frank@zone>", At: at(2), Put: map[string]string{"main/x.md": "# X\n"}},
+		{User: "carol", Message: "own\n\nco-authored-by:   Erin <Erin@zone>\nCo-authored-by :\n frank <frank@zone>", At: at(2), Put: map[string]string{"main/x.md": "# X\n"}},
 	}
 }
 
 // LogAuthorCoWrote: Author picks the versions a user wrote or co-wrote
 // (their name and the address Zonewiki writes for it in the message, as a
-// Co-authored-by trailer has them, however it is spaced), with every other pick too (Max counts only theirs,
+// Co-authored-by trailer has them, however it is spaced, in any case), with every other pick too (Max counts only theirs,
 // Since and Lines hold as without Author); another address, or another
 // name at theirs, is no co-writer's.
 func historyLogAuthorCoWrote(t *testing.T, h storage.History, v []storage.Version) {

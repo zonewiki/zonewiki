@@ -95,21 +95,20 @@ func TestHistoryHasAVersionByAuthorOrFolder(t *testing.T) {
 			t.Errorf("FolderHasHistory(%q) = %v", c.folders, got)
 		}
 	}
-	for _, author := range []string{"carol <carol@leaf>", "dave <dave@example.org>"} {
+	for _, author := range []string{"x <carol@leaf>", "x <fay@zone>", "dave <dave@example.org>"} {
 		historyHasGit(t, ac, "dev", "commit", "-q", "--allow-empty", "-m", "Save y", "--author="+author)
 	}
-	if !historyHasAuthor(ac, "carol") {
-		t.Error("carol@leaf's commit: none")
-	}
-	if historyHasAuthor(ac, "dave") {
-		t.Error("dave's commit by hand: one")
+	for user, want := range map[string]bool{"carol": true, "fay": true, "dave": false} { // by the address alone
+		if got := historyHasAuthor(ac, user); got != want {
+			t.Errorf("by %s's address: %v", user, got)
+		}
 	}
 }
 
 // A version landed by its author through the wiki's store, whichever
 // keeps it, is found by author and by folder in any case, the folder's
 // name literal (TestHistoryHasAVersionByAuthorOrFolder, on git's commits
-// by hand); so is one its co-writer's trailer names, however spaced, but
+// by hand); so is one its co-writer's trailer names, however spaced and in any case, but
 // not a name a message only quotes, signs off with or tells of.
 func TestHistoryHasAVersionLandedByAuthorOrFolder(t *testing.T) {
 	t.Parallel()
@@ -120,6 +119,7 @@ func TestHistoryHasAVersionLandedByAuthorOrFolder(t *testing.T) {
 	for i, message := range []string{ // the older of carol's names her, the newer only quotes her
 		"Save y\n\nco-authored-by:   carol <carol@zone>",
 		"Save y\n\nCo-authored-by : dan\nCo-authored-by:\n erin <erin@zone>",
+		"Save y\n\nCo-authored-by: Gina <Gina@zone>",
 		"Import bob <bob@zone>.zip",
 		"Save y\n\nCo-authored-by: bob <bob@zone>\n\nMore of the text of carol <carol@zone>.",
 		"Save y\n\n> Co-authored-by: bob <bob@zone>",
@@ -127,7 +127,7 @@ func TestHistoryHasAVersionLandedByAuthorOrFolder(t *testing.T) {
 	} {
 		accessLandTexts(t, ac, "alice", message, map[string]*string{"dev/y.md": ptr(fmt.Sprintf("# Y%d\n", i))})
 	}
-	for user, want := range map[string]bool{"alice": true, "carol": true, "erin": true, "bob": false, "dan": false} {
+	for user, want := range map[string]bool{"alice": true, "carol": true, "erin": true, "gina": true, "bob": false, "dan": false} {
 		if got := historyHasAuthor(ac, user); got != want {
 			t.Errorf("by %s: %v", user, got)
 		}
