@@ -85,7 +85,7 @@ func (tk *Tasks) ChangeTasks(user access.Asker, changes []jsonobj.Obj, undos tas
 			return nil, "", refusal.Refuse(msgTaskBatchTwice)
 		}
 		space[t] = t.Owner
-		before, old := AssignedBefore{id: t.Assignee}, t.Clone()
+		before, old := AssignedBefore{t.ID: t.Assignee}, t.Clone()
 		change, kept, err := tk.takenBack(user, t, change)
 		if err != nil {
 			return nil, id, err

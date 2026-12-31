@@ -21,14 +21,15 @@ func changeTasksOf(changes ...string) []jsonobj.Obj {
 
 // Fields of several tasks are one commit, which the hook is told of once,
 // with every task; one no longer there is skipped, and where none is there
-// nothing is written or told.
+// nothing is written or told. Who had a task is told by its bare id, also of
+// one the browser names <id>@<space>.
 func TestChangeTasksIsOneWriteToldOnce(t *testing.T) {
 	alice := access.AsUser("alice")
 	cn, ids, _, commits := completeTasksWiki(t, map[string]string{"One": "", "Two": `, "assignee": "carol"`})
 	var told [][]TaskWrite
 	cn.hooks.TaskWritten = func(w ...TaskWrite) { told = append(told, w) }
 	got, refused, err := cn.ChangeTasks(alice, changeTasksOf(`{"id": "`+ids["One"]+`", "assignee": "bob", "description": "Ask @carol"}`,
-		`{"id": "gone", "title": "x"}`, `{"id": "`+ids["Two"]+`", "assignee": "bob"}`), nil)
+		`{"id": "gone", "title": "x"}`, `{"id": "`+ids["Two"]+`@main", "assignee": "bob"}`), nil)
 	if err != nil || refused != "" || len(got) != 2 {
 		t.Fatalf("answered %d tasks, %q, %v", len(got), refused, err)
 	}
