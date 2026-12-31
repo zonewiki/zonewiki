@@ -75,8 +75,8 @@ func (st *settingsStep) namedInBrowser() bool { return len(st.before.Users) == 0
 // have (GroupNameKept); a group renamed (renamed: old → new name, by its
 // operation) has its new name written beside the old in every list before
 // the file is (writeWithEntries). After the write the entries of a user or
-// group it ends are taken out, a renamed group's old name too
-// (entriesAfter), and who came into a space and left it is logged
+// group it ends are taken out (entriesAfter), a renamed group's old name
+// only once the settings are in effect (oldNamesOut), and who came into a space and left it is logged
 // (logPeopleMoved), but by /setup (namedInBrowser). by is who a line of
 // .zone/spaces.log names ("" for Zonewiki or the host).
 //
@@ -114,7 +114,7 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 	if err := sps.writeWithEntries(h, f, st, come); err != nil {
 		return nil, err
 	}
-	sps.entriesAfter(h, by, slices.Concat(st.gone, slices.Sorted(maps.Keys(st.twins))))
+	sps.entriesAfter(h, by, st.gone)
 	if !st.namedInBrowser() {
 		sps.logPeopleMoved(st)
 	}
@@ -551,14 +551,15 @@ func (sps *Spaces) changeSettings(user string, renamed map[string]string, edit f
 		if len(st.before.Users) == 0 {
 			return sps.namingRefused(f, existed, err)
 		}
-		// Any other isn't taken back, as the spaces' lists have followed it (a
-		// group renamed would be in no space by its old name). A later look
-		// takes it once the file can be read (TakeSettings).
+		// Any other isn't taken back, as the spaces' lists have followed it. A
+		// later look takes it once the file can be read (TakeSettings); a
+		// renamed group's old name stays beside the new one, as after a stop.
 		return takeBackFailed{fmt.Errorf("%s couldn't be taken up (%v); it may hold the change: look at it", people.ConfigName(), err)}
 	}
 	if st.namedInBrowser() {
 		sps.logPeopleMoved(st)
 	}
+	sps.oldNamesOut(st)
 	sps.makeHomesOfNew(f.Read)
 	return nil
 }

@@ -25,14 +25,15 @@ func followHand(t *testing.T, wk *spacesTestWiki, edit func(f *settingsfile.File
 }
 
 // followStep: the change edit makes, by the user by ("": a command), written
-// with all it does in the lists and not looked at yet.
-func followStep(t *testing.T, wk *spacesTestWiki, by string, renamed map[string]string, edit func(f *settingsfile.File)) {
+// with all it does in the lists before a look at it.
+func followStep(t *testing.T, wk *spacesTestWiki, by string, renamed map[string]string, edit func(f *settingsfile.File)) *settingsStep {
 	t.Helper()
 	f, err := people.ReadConfigFile(wk.ConfigPath())
 	mustDo(t, err)
 	edit(f)
-	_, err = wk.saveConfig(f, by, renamed)
+	st, err := wk.saveConfig(f, by, renamed)
 	mustDo(t, err)
+	return st
 }
 
 // followRename: dev renamed to build in the settings file f, and what
@@ -175,7 +176,11 @@ func TestAStopAtAnyStepMovesNoOne(t *testing.T) {
 					spacesWriteSpace(t, wk, "barn", "members = "+c.barn+"\n")
 					was, err := os.ReadFile(wk.ConfigPath())
 					mustDo(t, err)
-					if !followStopped(wk, n, func() { followStep(t, wk, by, c.renamed, c.edit) }) {
+					if !followStopped(wk, n, func() {
+						st := followStep(t, wk, by, c.renamed, c.edit)
+						followLook(wk)
+						wk.oldNamesOut(st)
+					}) {
 						if n != c.stops+1 {
 							t.Errorf("%d stops, want %d", n-1, c.stops)
 						}
@@ -234,7 +239,7 @@ func TestAnOldMembersFormDuringARenamingIsRefused(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), "@dev") {
 				t.Errorf("the old form: %v, want a refusal naming @dev", err)
 			}
-			twinsLists(t, wk, "ended", "root:owns, @build:writes", "@build:owns")
+			twinsLists(t, wk, "ended", "root:owns, @dev:writes, @build:writes", "@dev:owns, @build:owns")
 			followIn(t, wk, "ended", "ann ben", "ann ben")
 		})
 	}

@@ -198,7 +198,7 @@ func TestAGroupsChangeSavedOverIsSaidNotChanged(t *testing.T) {
 			f.Unset("ann", "groups")
 			return f.Text()
 		}, ""},
-		"renamed, the old name made by hand since": {twinsRename, func(_, now string) string { return put(now, "dev", "rob") }, ""},
+		"renamed, the old name made by hand since": {twinsRename, func(_, now string) string { return put(now, "dev", "rob") }, ""}, // rob gets nothing of the old one's
 		"ended": {func(wk *spacesTestWiki) error { return wk.RemoveGroupOp(access.AsUser("ann"), "dev", "") }, older, over},
 		"the last one out": {func(wk *spacesTestWiki) error {
 			return wk.changeGroupsAsAdmin(access.AsUser("root"), func(f *settingsfile.File) error {
@@ -214,6 +214,9 @@ func TestAGroupsChangeSavedOverIsSaidNotChanged(t *testing.T) {
 			err := groupsHoldOver(t, wk, c.host, func() error { return c.change(wk) })
 			if c.said == "" && err != nil || c.said != "" && (err == nil || err.Error() != c.said) {
 				t.Errorf("said %v, want %q", err, c.said)
+			}
+			if name == "renamed, the old name made by hand since" {
+				twinsPeople(t, wk, name) // build's people and not rob
 			}
 		})
 	}
@@ -235,7 +238,7 @@ func TestAChangeTheLookCantReadIsTakenByALaterOne(t *testing.T) {
 		change         func(wk *spacesTestWiki) error
 		barn, shed, in string // the lists after it, and whom both take in once it is taken
 	}{
-		"renamed":        {twinsRename, "root:owns, @build:writes", "@build:owns", "ann ben"},
+		"renamed":        {twinsRename, "root:owns, @dev:writes, @build:writes", "@dev:owns, @build:owns", "ann ben"}, // the old name left, for no one
 		"a user removed": {byRoot(func(f *settingsfile.File) { f.RemoveUser("ben") }), "root:owns, @dev:writes", "@dev:owns", "ann"},
 		"a user disabled": {byRoot(func(f *settingsfile.File) { SetUserDisabled(f, "ben", true) }),
 			"root:owns, @dev:writes", "@dev:owns", "ann"},
@@ -252,6 +255,9 @@ func TestAChangeTheLookCantReadIsTakenByALaterOne(t *testing.T) {
 			}
 			if s := wk.Settings(); len(s.Users) != 4 || !s.MemberOf("ben", "dev") || wk.SettingsError() == "" {
 				t.Errorf("not read: the settings from before don't go on: %d users, %q", len(s.Users), wk.SettingsError())
+			}
+			if name == "renamed" {
+				twinsPeople(t, wk, "not read") // by the old name still
 			}
 			mustDo(t, os.Chmod(wk.ConfigPath(), 0o600))
 			followIn(t, wk, "readable again", c.in, c.in)

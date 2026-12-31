@@ -12,7 +12,8 @@
 // name has its entries taken out before the file is written
 // (takeOutEntries), what ends one after (entriesAfter). A group renamed is
 // in every list by both names while it is written: @new beside @old before
-// (writeWithEntries), @old taken out after, so its people keep their spaces
+// (writeWithEntries), @old taken out once the settings are in effect
+// (oldNamesOut), so its people keep their spaces
 // wherever that stops. No order ever lets an entry
 // name the wrong people: an entry that names no user or group counts for
 // no one (access/membership.go), so a list still saying @old after the group is
@@ -32,6 +33,7 @@ package spaces
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -398,6 +400,39 @@ func (sps *Spaces) entriesAfter(h *store.SettingsLock, by string, names []string
 		oplog.Logf("%s can't be changed (%v), nor perhaps others: what is left of %s in them counts for no one while no user or group has that name; "+
 			"making it is refused until it can be taken out", file, err, strings.Join(names, ", "))
 	}
+}
+
+// oldNamesOut: the old names of the groups the change of st renamed taken out
+// of the spaces' lists, once its settings are in effect: until then a look
+// at the lists alone goes by the settings before it, by which the group's
+// people are in its spaces by the old name only. Not a name that a group
+// with an id has, in the file or in effect: it is the same group, the file
+// saved over by its older text, or one Zonewiki made since, which took the
+// entries left out first; a group without one was made by hand and is to
+// get none of them. A stop before it leaves the old name in the lists, which
+// names no one, until a group is made by it (takeOutEntries).
+func (sps *Spaces) oldNamesOut(st *settingsStep) {
+	if len(st.twins) == 0 {
+		return
+	}
+	defer sps.TakeSpacesNow() // once the lock is let go
+	h, err := sps.LockSettings()
+	if err != nil {
+		oplog.Logf("a renamed group's old name stays in the spaces' lists (%v), where it counts for no one", err)
+		return
+	}
+	defer h.Unlock()
+	text, _, err := h.Text()
+	now, known := sps.settingsBefore(text)
+	if err != nil || !known {
+		oplog.Logf("a renamed group's old name stays in the spaces' lists, where it counts for no one: the settings can't be read (%v)", err)
+		return
+	}
+	inEffect := sps.Settings()
+	sps.entriesAfter(h, st.by, slices.DeleteFunc(slices.Sorted(maps.Keys(st.twins)), func(n string) bool {
+		g := strings.TrimPrefix(n, "@")
+		return now.GroupIDs[g] != "" || inEffect.GroupIDs[g] != ""
+	}))
 }
 
 // logPeopleMoved: a line of .zone/spaces.log by who made the change of st

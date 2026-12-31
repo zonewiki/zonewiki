@@ -75,8 +75,10 @@ func TestAChangeLeavesTheSameByTheBrowserAndACommand(t *testing.T) {
 					mustDo(t, wk.changeSettings(by, c.renamed, func(f *settingsfile.File) error { c.edit(f); return nil }))
 				} else {
 					was := wk.Current.Swap(nil)
-					followStep(t, wk, by, c.renamed, c.edit)
+					st := followStep(t, wk, by, c.renamed, c.edit)
 					wk.Current.Store(was)
+					followLook(wk)
+					wk.oldNamesOut(st) // a renaming is the browser's alone
 				}
 				twinsLists(t, wk, "by "+by, c.barn, c.shed)
 				if got := strings.ReplaceAll(movedLines(t, wk), by+": ", ""); got != c.moved {
