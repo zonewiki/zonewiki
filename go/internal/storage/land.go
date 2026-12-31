@@ -134,9 +134,9 @@ type Landing struct {
 	// Restores: its texts are older ones brought back (an undo, a restore),
 	// or go over one that a conflict's answer replaces (Keep mine) or puts
 	// back after (an edit set aside), or that a save or an assistant's
-	// overwrite without its hash replaces, so who lands it needn't have seen
-	// what they replace: refused (MarkedError) where one goes over a file that
-	// is there and git takes nothing of (told not to look at it, or holding
+	// overwrite without its hash replaces, or is an upload over a file, so
+	// who lands it needn't have seen what they replace: refused (MarkedError)
+	// where one goes over a file that is there and git takes nothing of (told not to look at it, or holding
 	// nothing of it, so whoever lands it commits first what isn't in a
 	// version). A store without git asks nothing.
 	Restores bool
