@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -712,7 +713,8 @@ func sameTasks(raw []byte, text string) bool {
 // store is never left there uncommitted; a registry still pending was
 // not written, and is made by no refused write (written). A landing across
 // stores that stopped (inPart) answers ErrInBoth, ErrListPartly or
-// ErrListGone (stoppedAnswer).
+// ErrListGone, or that it is saved in part where nothing moved
+// (stoppedAnswer).
 // sha: the commit (Landed.Version), "" for none.
 func (s *Store) landTasks(user asker.Asker, message commitwords.Subject, tl *taskLanding, also []string) (sha string, err error) {
 	moved, touched := s.moved(), s.touches()
@@ -740,7 +742,7 @@ func (s *Store) landTasks(user asker.Asker, message commitwords.Subject, tl *tas
 	s.landedRegistries(regs, d, err)
 	switch {
 	case inPart(err):
-		return "", s.stoppedAnswer(message, tl, regs, err)
+		return "", s.stoppedAnswer(message, tl, moved, regs, err)
 	case err != nil && !errors.Is(err, storage.ErrNotCommitted) && len(tl.writes) > 0:
 		s.landAlso(user, message, tl.in, s.written(also)) // refused, or taken back whole: also alone, as landOrAlso
 	}
@@ -786,15 +788,20 @@ func (s *Store) withRegistries(regs, writes []storage.Write) []storage.Write {
 // for good (inPart): never saved, nor a list said to be gone whose old one
 // stays, as what it moves is in both places for all to see and no start goes
 // on with it. A delete of lists is ErrListPartly, the lists still there, or
-// ErrListGone where a part after their registry's is what didn't land; any
-// other ErrInBoth. A registry that didn't land is written no more.
-func (s *Store) stoppedAnswer(message commitwords.Subject, tl *taskLanding, regs []string, err error) error {
+// ErrListGone where a part after their registry's is what didn't land; one
+// that moved a task (moved: not one first filed) ErrInBoth. Any other put
+// nothing in two places: it says to make the change again, whatever stopped
+// it, as the next write commits first what this one left (CatchUp). A
+// registry that didn't land is written no more.
+func (s *Store) stoppedAnswer(message commitwords.Subject, tl *taskLanding, moved []Moved, regs []string, err error) error {
 	oplog.Logf("%s: made in part, answered not saved: %v", message, err)
 	stop, why := (*storage.StoppedError)(nil), storage.LeftFailed
 	if errors.As(err, &stop) {
 		why = stop.Why
 	}
 	switch {
+	case len(tl.takes) == 0 && !slices.ContainsFunc(moved, func(m Moved) bool { return !m.New }):
+		return refusal.RefuseAs(refusal.RefusedConflict, msgTasksChangedInPart)
 	case len(tl.takes) == 0:
 		return TasksInBoth(why)
 	case len(s.takingLists(regs)) > 0:

@@ -1,6 +1,5 @@
 // Messages of the task files: a task moved to where another has its id, a
-// move or a list's delete made in part: a part of the
-// catalog
+// change, a move or a list's delete made in part: a part of the catalog
 // (go/guards/messages_guard_test.go).
 
 package taskfiles
@@ -11,6 +10,11 @@ import "zonewiki/internal/said"
 // who has another task of its id (ErrIDTaken): said to who writes there, so
 // sees that owner's tasks; nothing was written.
 const msgIDTaken said.Message = "Nothing was written: there is another task with the same id where this one would go, and only one of the two could be kept there. Delete one of them, or leave them apart."
+
+// msgTasksChangedInPart: a change of several spaces' tasks that stopped after
+// the first space's, with no task moved: each has one copy still
+// (stoppedAnswer).
+const msgTasksChangedInPart said.Message = "Saved only in part: the tasks of one space are changed, those of another may not be, as a write failed. Make the change again."
 
 // The answer to a change across spaces that stopped with what it moves in both
 // places (InBoth), by why it stopped: %s is what is in both, in its door's words.

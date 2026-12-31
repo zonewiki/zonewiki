@@ -3,11 +3,14 @@ package tasks
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
+	"zonewiki/internal/taskfiles"
 )
 
 // changeTasksOf: a batch's changes, each from its JSON.
@@ -118,5 +121,40 @@ func TestChangeTasksPutsWhatArrivesOnTop(t *testing.T) {
 	}
 	if !reflect.DeepEqual(*commits, []string{"Move tasks to another space"}) {
 		t.Errorf("commits %q", *commits)
+	}
+}
+
+// A batch over two spaces' tasks that stops between them says it is saved in
+// part and to be made again, not that a task is in two places, and made again
+// changes them all.
+func TestChangeTasksStoppedBetweenSpacesIsMadeAgain(t *testing.T) {
+	storetest.OnDiskOnly(t, "a landing in two repositories")
+	cn := taskMoveWiki(t)
+	storetest.GitOn(t, cn.Store, "garden")
+	ids := []string{seriesTask(t, cn, `{"title": "Here", "list": "board"}`).ID, seriesTask(t, cn, `{"title": "There", "list": "garden/beds"}`).ID}
+	change := func() error {
+		_, _, err := cn.ChangeTasks(access.AsUser("alice"), changeTasksOf(`{"id": "`+ids[0]+`", "importance": "high"}`, `{"id": "`+ids[1]+`", "importance": "high"}`), nil)
+		return err
+	}
+	changed := func() (n int) {
+		for _, id := range ids {
+			if cn.TaskFiles.Find(id).Importance == "high" {
+				n++
+			}
+		}
+		return n
+	}
+	cn.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepLand {
+			return errors.New("no space left on device")
+		}
+		return nil
+	}
+	if err := change(); err == nil || !strings.HasPrefix(err.Error(), "Saved only in part: ") || errors.Is(err, taskfiles.ErrInBoth) || changed() != 1 {
+		t.Fatalf("stopped before its second space: %v, %d changed", err, changed())
+	}
+	cn.Steps = nil
+	if err := change(); err != nil || changed() != 2 {
+		t.Errorf("made again: %v, %d changed", err, changed())
 	}
 }

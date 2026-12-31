@@ -448,6 +448,7 @@ With `completed: false`, `takes_back` (`{id: closing}`, each as in `PUT`) leaves
 `POST /api/tasks/batch-update` gives each task its own fields, `add_tags` and `remove_tags` among them (a selection's Start today, the undo of a bulk tag or start).
 Status keys (`completed`, `wont_do`, `skip`), `position` and `seen` are refused (400, nothing written; they go in the task's own `PUT`), and so is a task named twice: a second entry would ride beside a move to another space, checked against the space entered, and a move is a write of its own; ids no longer in the tasks are skipped.
 It returns the updated tasks.
+Where it changed one space's tasks and stopped before another's, it is a 409 that says to make the change again, or, where a task moved too, that it may be in both places (What the answer to a stopped move says in `docs/spec/spaces.md`).
 Each change is one task's update (`changeTaskFields`): `was` makes a text changed meanwhile a conflict (409, nothing written), and who a description names now is logged and told.
 A change that moves a task to another space without its yes (`confirm`, Moving a task or a list to another space in `docs/spec/tasks.md`) is 409 `{error: the question, confirm: the yes, id: the task}`, nothing written; `PUT /api/tasks/<id>` answers the same without `id`.
 

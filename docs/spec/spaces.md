@@ -467,6 +467,7 @@ A changed task commits its file (`tasks.json`, or `closed.json` for a closed one
 - **Names**: a page's, a folder's and a note's answer names both places, each only to who sees it when it is said, else "its old place" or "its new place" (`nameSeen`, `TestLinksDoorsStoppedMoveKeepsAHiddenName`), in sharing mode too; a task's and a list's names none.
 - **The browser's doors answer it themselves** (`saidItself` in `go/internal/web/inbothweb.go`), never by an address, which would say it again later, to anyone (`TestLinksDoorsStoppedMoveSaysBothPlaces`, `TestAListLeftInBothPlacesIsAnsweredItself`, `TestMoveToolsStoppedSayBothPlaces`).
 - **A list's delete** that stopped says whether the list is still there (Deleting a list in `docs/spec/tasks.md`).
+- **A batch** that changed tasks of several spaces and moved none has nothing in two places either: "Saved only in part: the tasks of one space are changed, those of another may not be, as a write failed. Make the change again.", whatever stopped it (`stoppedAnswer` in `go/internal/taskfiles`, `TestMadeInPartWithNoTaskMovedSaysMakeItAgain`); one that also moved a task answers as a move.
 - **A tag's rename** in several spaces puts nothing in two places: stopped, some spaces keep the old tag, and it is made again (Renaming a tag in `docs/spec/tasks.md`).
 
 ### How a move between two spaces is made
