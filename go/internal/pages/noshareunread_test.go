@@ -238,8 +238,9 @@ func TestSharingModeHidesAFileItCantRead(t *testing.T) {
 }
 
 // A noshare tag hides its page, and a .md file that is none, however it is
-// written: as the setting writes it, with its "#", and in a frontmatter that
-// a byte order mark or empty lines stand before.
+// written: as the setting writes it, with its "#", as one word of a longer
+// tag, and in a frontmatter that a byte order mark or empty lines stand
+// before.
 func TestSharingModeHidesATagHoweverItIsWritten(t *testing.T) {
 	t.Parallel()
 	texts := map[string]struct {
@@ -254,11 +255,26 @@ func TestSharingModeHidesATagHoweverItIsWritten(t *testing.T) {
 		"marked":   {"\ufeff---\ntags: noshare\n---\n# P\n", true},
 		"lined":    {"\n \n---\ntags: noshare\n---\n# P\n", true},
 		"both":     {"\ufeff\r\n---\r\ntags: '#noshare'\r\n---\r\n# P\r\n", true},
+		"remarked": {"---\ntags: [noshare] # why\n---\n# P\n", true},
+		"noted":    {"---\ntags: noshare # why\n---\n# P\n", true},
+		"twosigns": {"---\ntags: #x #noshare\n---\n# P\n", true},
+		"open":     {"---\ntags: [noshare\n---\n# P\n", true},
+		"round":    {"---\ntags: (x, noshare)\n---\n# P\n", true},
+		"curly":    {"---\ntags: {noshare}\n---\n# P\n", true},
+		"semi":     {"---\ntags: x;noshare\n---\n# P\n", true},
+		"twice":    {"---\ntags: [\"'noshare'\", '\"x\"']\n---\n# P\n", true},
+		"doubled":  {"---\ntags: ['\"noshare\"']\n---\n# P\n", true},
+		"worded":   {"---\ntags: noshare policy\n---\n# P\n", true},
+		"spaced":   {"---\ntags: [x, Top Secret]\n---\n# P\n", true},
+		"half":     {"---\ntags: [top, secret]\n---\n# P\n", false},
+		"hyphened": {"---\ntags: [noshare-policy, x_noshare, noshare/x, noshare.x]\n---\n# P\n", false},
+		"longer":   {"---\ntags: nosharing\n---\n# P\n", false},
 		"other":    {"---\ntags: [\"#noshared\", share]\n---\n# P\n", false},
 		"unclosed": {"---\ntags: noshare\n# P\n", false},
 		"below":    {"# P\n\n---\ntags: noshare\n---\n", false},
 	}
 	cn := testPages(t, nil)
+	cn.Settings().NoshareTags = map[string]bool{"noshare": true, "top secret": true}
 	rq := &shared.Req{User: access.AsUser("alice"), Sharing: true}
 	accesstest.Users(t, cn.Access, "alice")
 	for name, c := range texts {

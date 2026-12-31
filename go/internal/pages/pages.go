@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -216,12 +217,27 @@ var errUnjudged = errors.New("whether it is a page couldn't be told")
 
 // noshareTagged: text's frontmatter has one of tags, in any case, with the
 // "#" the setting writes it with or without, and blanks a quoted one has
-// around it (parseNoshare reads the setting so too). A frontmatter after a byte
+// around it (parseNoshare reads the setting so too), or a tag with one of
+// them as a word (tagWords): what isn't read as a list ("#x #noshare",
+// "[noshare" never closed, "noshare # why") is one tag to the app, but its
+// writer meant the word. "noshare policy" hides too, the safe side; a tag of
+// the setting with a blank in it is only found whole. A frontmatter after a byte
 // order mark or empty lines counts too: a file made elsewhere may start with
 // them, and is all text to every reader, but its writer meant the tag.
 func noshareTagged(tags map[string]bool, text string) bool {
 	meta, _ := mdtext.ParseFrontmatter(strings.TrimLeft(text, "\ufeff \t\n"))
-	return slices.ContainsFunc(meta.Tags, func(t string) bool { return tags[strings.ToLower(strings.TrimLeft(strings.TrimSpace(t), "#"))] })
+	named := func(t string) bool { return tags[strings.ToLower(strings.TrimLeft(t, "#"))] }
+	return slices.ContainsFunc(meta.Tags, func(t string) bool {
+		return named(strings.TrimSpace(t)) || slices.ContainsFunc(tagWords(t), named)
+	})
+}
+
+// tagWords: the words of a page's tag, split at blanks and at the signs a
+// list is written with; "noshare-policy" is one word.
+func tagWords(tag string) []string {
+	return strings.FieldsFunc(tag, func(r rune) bool {
+		return unicode.IsSpace(r) || strings.ContainsRune(`,;[](){}"'`, r)
+	})
 }
 
 // fileNoshare: noshareIn by its tags, for the .md file at rel, whose name is no
