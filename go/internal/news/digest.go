@@ -336,14 +336,14 @@ func (nw *News) digestFor(name string, since, t time.Time) digest {
 	// A viewer's is of the pages they watch alone: nothing is given to
 	// them, and they have no My tasks (MineFilter).
 	tasks := nw.Current.Load().Assignable(name)
-	open := nw.TaskFiles.Open(user)
+	open, openWhole := nw.TaskFiles.OpenWhole(user)
 	// Updates: by when their latest news came, the latest first.
 	type update struct {
 		digestTask
 		at string
 	}
 	var updates []update
-	recent, _ := nw.RecentUpdates(user)
+	recent, recentWhole := nw.RecentUpdates(user)
 	for _, task := range nw.UpdatesFor(user, open, recent) {
 		if !tasks {
 			break
@@ -383,7 +383,8 @@ func (nw *News) digestFor(name string, since, t time.Time) digest {
 	sort.Slice(d.Pages, func(i, j int) bool { return d.Pages[i].Slug < d.Pages[j].Slug })
 	if tasks {
 		nw.addDue(&d, user, open, day)
-		if nw.SeesUnreadTasks(user) { // asked after the tasks themselves
+		// As they were read above, a file mended since too; or as it is now.
+		if !openWhole || !recentWhole || nw.SeesUnreadTasks(user) {
 			d.tasksUnread = tasksUnreadSaid
 		}
 	}

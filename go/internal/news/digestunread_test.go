@@ -43,6 +43,17 @@ func TestTheMorningsMailSaysTasksCouldntBeRead(t *testing.T) {
 			t.Errorf("%s's: %s", user, got)
 		}
 	}
+	// The file mended once her open tasks were read: the mail lacks them still.
+	now := wk.TaskFiles.Now
+	wk.TaskFiles.Now = func() time.Time { // asked by the read of the closed ones
+		if err := os.WriteFile(path, []byte("[]"), 0o600); err != nil {
+			t.Error(err)
+		}
+		return now()
+	}
+	if got := body("alice"); !strings.Contains(got, tasksUnreadSaid) || wk.SeesUnreadTasks(access.AsUser("alice")) {
+		t.Errorf("alice's, the file mended meanwhile: %s", got)
+	}
 }
 
 // The line sends no mail of its own; along with one it stands first in the
