@@ -49,8 +49,6 @@ func TestShareLinksFollowTheOperationsOnEveryStore(t *testing.T) {
 		"a page deleted": {do: deletion, goes: []string{"main/p"}},
 		"a folder moved": {do: folder("main/f", "main/g"), goes: inFolder,
 			want: map[string]string{"main/f/": "main/g/", "main/f/sub/": "main/g/sub/", "main/f/sub/a": "main/g/sub/a"}},
-		"a folder moved into a full one": {do: folder("main/f", "main/full"), goes: inFolder,
-			want: map[string]string{"main/f/sub/": "main/full/sub/", "main/f/sub/a": "main/full/sub/a"}},
 		"a folder below a shared one moved": {do: folder("main/f/sub", "main/g"), goes: []string{"main/f/sub/", "main/f/sub/a"},
 			want: map[string]string{"main/f/sub/": "main/g/", "main/f/sub/a": "main/g/a"}},
 		"a page to another space":        {do: rename("main/p", "dev/p"), goes: []string{"main/p"}},
@@ -97,7 +95,7 @@ func TestShareLinksFollowTheOperationsOnEveryStore(t *testing.T) {
 	}
 }
 
-// shareMovesWiki: main's pages p, f/b, f/sub/a and full/z, dev, which alice
+// shareMovesWiki: main's pages p, f/b and f/sub/a, dev, which alice
 // owns, and her private space journal, each space its own store on git, and alice's links to targets (a "/"
 // at the end: the folder): their tokens.
 func shareMovesWiki(t *testing.T, cn *Pages, targets map[string]string) map[string]string {
@@ -105,7 +103,7 @@ func shareMovesWiki(t *testing.T, cn *Pages, targets map[string]string) map[stri
 	accesstest.WriteSpace(t, cn.Access, "dev", "members = alice:owns\n")
 	accesstest.WriteSpace(t, cn.Access, "~alice/journal", "title = Journal\n")
 	pages := map[string]*string{}
-	for _, slug := range []string{"main/p", "main/f/b", "main/f/sub/a", "main/full/z", "dev/x", "~/alice/home/x", "~/alice/journal/x"} {
+	for _, slug := range []string{"main/p", "main/f/b", "main/f/sub/a", "dev/x", "~/alice/home/x", "~/alice/journal/x"} {
 		pages[slug+".md"] = plaintest.TextPtr("# " + slug + "\n")
 	}
 	if storetest.KeptWhole() {

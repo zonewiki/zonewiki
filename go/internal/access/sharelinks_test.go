@@ -175,7 +175,7 @@ func TestADamagedShareFileIsAnError(t *testing.T) {
 		_, find := ac.FindShare(store.NewToken(), ac.Settings())
 		_, list := ac.Shares()
 		_, revoke := ac.RevokeShare("x", func(ShareLink) bool { return true })
-		_, lift := ac.LiftShares([]string{"dev/plan"}, "")
+		_, lift := ac.LiftShares([]string{"dev/plan"}, "", nil)
 		_, sweep := ac.SweepShares(ac.Settings())
 		_, user := ac.EndSharesOf("bob")
 		return map[string]error{"end bob's": user, "find": find, "list": list, "revoke": revoke, "lift": lift, "sweep": sweep}
@@ -365,7 +365,7 @@ func TestASpaceHasFiftyShareLinks(t *testing.T) {
 	for i := range sharesInSpace {
 		shareMade(t, ac, "bob", fmt.Sprintf("dev/p%d", i), i%2 == 0)
 	}
-	if lifted, err := ac.LiftShares([]string{"dev/p1"}, ""); len(lifted) != 1 || err != nil {
+	if lifted, err := ac.LiftShares([]string{"dev/p1"}, "", nil); len(lifted) != 1 || err != nil {
 		t.Fatal(lifted, err)
 	}
 	if token, _, err := ac.MakeShare(AsUser("alice"), "dev/more", false, 7); !errors.Is(err, ErrSharesFull) || token != "" {
@@ -638,7 +638,7 @@ func TestAUsersShareLinksEnd(t *testing.T) {
 	bobs, _ := shareMade(t, ac, "bob", "main/a", false)
 	shareMade(t, ac, "bob", "dev/b", false)
 	alices, _ := shareMade(t, ac, "alice", "dev/c", false)
-	if _, err := ac.LiftShares([]string{"dev/b"}, ""); err != nil {
+	if _, err := ac.LiftShares([]string{"dev/b"}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	*now = shareNoon.AddDate(0, 0, 8) // main/old, erin's only one, has ended
@@ -676,16 +676,18 @@ func TestShareLinksAreLifted(t *testing.T) {
 	for name, c := range map[string]struct {
 		pages  []string
 		folder string
+		left   []string
 		marked []string
 	}{
-		"a page":                {[]string{"main/other", "main/plans"}, "", []string{"main/plans page"}},
-		"a page in a folder":    {[]string{"main/plans/a"}, "", []string{"main/plans/a page"}},
-		"a page by its file":    {[]string{"main/plans.md"}, "", []string{"main/plans page"}},
-		"a page named x.md":     {[]string{"main/other.md", "main/plans.md.md"}, "", nil}, // its file x.md.md
-		"a folder":              {[]string{"main/plans/a"}, "main/plans", []string{"main/plans folder", "main/plans/a page", "main/plans/deep folder"}},
-		"no page of any link":   {[]string{"main/other", "dev/plans"}, "", nil},
-		"no folder of any link": {nil, "main/plan", nil},
-		"nothing":               {nil, "", nil},
+		"a page":                      {[]string{"main/other", "main/plans"}, "", nil, []string{"main/plans page"}},
+		"a page in a folder":          {[]string{"main/plans/a"}, "", nil, []string{"main/plans/a page"}},
+		"a page by its file":          {[]string{"main/plans.md"}, "", nil, []string{"main/plans page"}},
+		"a page named x.md":           {[]string{"main/other.md", "main/plans.md.md"}, "", nil, nil}, // its file x.md.md
+		"a folder":                    {[]string{"main/plans/a"}, "main/plans", nil, []string{"main/plans folder", "main/plans/a page", "main/plans/deep folder"}},
+		"no page of any link":         {[]string{"main/other", "dev/plans"}, "", nil, nil},
+		"no folder of any link":       {nil, "main/plan", nil, nil},
+		"a folder left without pages": {[]string{"main/plans/b"}, "", []string{"main/plans"}, []string{"main/plans folder"}},
+		"nothing":                     {nil, "", nil, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -699,7 +701,7 @@ func TestShareLinksAreLifted(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			lifted, err := ac.LiftShares(c.pages, c.folder)
+			lifted, err := ac.LiftShares(c.pages, c.folder, c.left)
 			if err != nil || len(lifted) != len(c.marked) {
 				t.Errorf("lifted %+v, %v; want %q", lifted, err, c.marked)
 			}
@@ -730,7 +732,7 @@ func TestShareLinksAreNotLiftedByOtherNames(t *testing.T) {
 		pages  []string
 		folder string
 	}{{[]string{"dev/b", "Dev/a"}, ""}, {[]string{"dev//a"}, ""}, {[]string{""}, ""}, {nil, "dev/f/"}, {nil, "dev//f"}, {[]string{"dev/a"}, "dev"}} {
-		if lifted, err := ac.LiftShares(c.pages, c.folder); err == nil || len(lifted) != 0 {
+		if lifted, err := ac.LiftShares(c.pages, c.folder, nil); err == nil || len(lifted) != 0 {
 			t.Errorf("%q, folder %q: %d lifted, %v; want it refused", c.pages, c.folder, len(lifted), err)
 		}
 	}
@@ -789,7 +791,7 @@ func TestShareLinksArePlaced(t *testing.T) {
 			if !c.folder {
 				pages, folder = []string{"dev/a"}, ""
 			}
-			lifted, err := ac.LiftShares(pages, folder)
+			lifted, err := ac.LiftShares(pages, folder, nil)
 			if err != nil || len(lifted) != 1 || lifted[0] != l {
 				t.Fatalf("lifted %+v, %v", lifted, err)
 			}
@@ -831,7 +833,7 @@ func TestShareLinksLeftMovingStayDead(t *testing.T) {
 	}
 	lift := func(page string) []ShareLink {
 		t.Helper()
-		lifted, err := ac.LiftShares([]string{page}, "")
+		lifted, err := ac.LiftShares([]string{page}, "", nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -232,12 +232,12 @@ func TestAnOpenedShareHoldsNoLongerThanItsLink(t *testing.T) {
 			}
 		},
 		"on its way elsewhere": func(t *testing.T, cn *Pages, _ string) {
-			if lifted, err := cn.LiftShares(nil, "main/plans"); err != nil || len(lifted) != 1 {
+			if lifted, err := cn.LiftShares(nil, "main/plans", nil); err != nil || len(lifted) != 1 {
 				t.Fatal(lifted, err)
 			}
 		},
 		"to another folder": func(t *testing.T, cn *Pages, id string) {
-			lifted, err := cn.LiftShares(nil, "main/plans")
+			lifted, err := cn.LiftShares(nil, "main/plans", nil)
 			if err == nil {
 				err = cn.PlaceShares(lifted, map[string]string{id: "main/bare"})
 			}

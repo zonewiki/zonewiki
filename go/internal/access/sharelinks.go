@@ -354,25 +354,40 @@ func (ac *Access) EndSharesOf(user string) (n int, err error) {
 	return n, nil
 }
 
-// liftNames: an error where one of pages or folder (LiftShares) is spelled as
-// no page or folder in a space is.
-func (ac *Access) liftNames(pages []string, folder string) error {
+// liftNames: an error where one of pages, folder or left (LiftShares) is
+// spelled as no page or folder in a space is.
+func (ac *Access) liftNames(pages []string, folder string, left []string) error {
 	for _, page := range pages {
 		if ac.KeptNowhere(page) {
 			return fmt.Errorf("the share links to the page %q can't be looked for: no page is named so", page)
 		}
 	}
-	if folder != "" && ac.KeptNowhere(folder) {
-		return fmt.Errorf("the share links to the folder %q can't be looked for: no folder in a space is named so", folder)
+	for _, f := range append([]string{folder}, left...) {
+		if f != "" && ac.KeptNowhere(f) {
+			return fmt.Errorf("the share links to the folder %q can't be looked for: no folder in a space is named so", f)
+		}
 	}
 	return nil
+}
+
+// shareGoes: l is one LiftShares lifts for pages, folder and left.
+func shareGoes(l ShareLink, pages []string, folder string, left []string) bool {
+	if folder != "" && (l.Folder && l.Target == folder || strings.HasPrefix(l.Target, folder+"/")) {
+		return true
+	}
+	if l.Folder {
+		return slices.Contains(left, l.Target)
+	}
+	return slices.Contains(pages, l.Target) || slices.Contains(pages, l.Target+".md")
 }
 
 // LiftShares marks the links that a landing is about to take the page or
 // folder from as moving, before anything of it is written, and gives them
 // as they were, for PlaceShares: those to a page of pages (slugs, without
 // .md: each deleted, or moved away), and where the folder folder moves ("":
-// none does) those to it and to every page and folder below it. A name x.md
+// none does) those to it and to every page and folder below it, and those to
+// each folder of left itself: one the landing may leave without a page, whose
+// link would open what is put there later. A name x.md
 // in pages is the page kept as x.md.md, or x by its file's name: which can't
 // be told, so x's links are lifted too. A stop from here on leaves a
 // link that opens nothing. Nothing is written where no link is meant; where
@@ -380,20 +395,18 @@ func (ac *Access) liftNames(pages []string, folder string) error {
 // landing is to be refused; so for a name spelled as no page or folder is,
 // which would miss its link. The caller holds the pages' lock until
 // PlaceShares.
-func (ac *Access) LiftShares(pages []string, folder string) ([]ShareLink, error) {
-	if len(pages) == 0 && folder == "" || ac.noShares() {
+func (ac *Access) LiftShares(pages []string, folder string, left []string) ([]ShareLink, error) {
+	if len(pages) == 0 && folder == "" && len(left) == 0 || ac.noShares() {
 		return nil, nil
 	}
-	if err := ac.liftNames(pages, folder); err != nil {
+	if err := ac.liftNames(pages, folder, left); err != nil {
 		return nil, err
 	}
 	var lifted []ShareLink
 	_, err := ac.changeShares(func(links []ShareLink) ([]ShareLink, error) {
 		links = slices.DeleteFunc(links, func(l ShareLink) bool { return l.Moving })
 		for i, l := range links {
-			goes := !l.Folder && (slices.Contains(pages, l.Target) || slices.Contains(pages, l.Target+".md"))
-			below := folder != "" && (l.Folder && l.Target == folder || strings.HasPrefix(l.Target, folder+"/"))
-			if goes || below {
+			if shareGoes(l, pages, folder, left) {
 				lifted = append(lifted, l)
 				links[i].Moving = true
 			}

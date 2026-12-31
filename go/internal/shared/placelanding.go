@@ -50,8 +50,8 @@ type FileWrites struct {
 	FilesFirst bool
 	// Folder: the folder the landing moves, with its pages, and its new name
 	// ("": none), for the share links to it and to what is below (liftShares):
-	// a landing that moves a folder and leaves this out leaves the link to it
-	// open on the old name, for whatever page is made there next.
+	// a landing that moves a folder and leaves this out ends the link to it, as
+	// to any folder it takes the last page from (foldersLeft).
 	Folder [2]string
 }
 
@@ -92,7 +92,8 @@ type FileLand struct {
 // (Touches.In), unless the Sequence says its own. landed: each file written's
 // stamp as placed, what a write after it rests on (SetAsideOp), and the
 // version made. The share links to a page it takes away or moves, and to
-// before.Folder, are lifted before it and placed after (liftShares): where
+// before.Folder, and to a folder it leaves without a page, are lifted before
+// it and placed after (liftShares): where
 // that can't be written it is refused, nothing written.
 func (sh *Shared) LandFiles(ph PagesHeld, files []FileLand, before FileWrites, l store.Landing) (written []string, landed filesLanded, err error) {
 	if err := sh.CheckHeld(ph, "LandFiles"); err != nil {

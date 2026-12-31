@@ -31,7 +31,7 @@ func shareLandingWiki(t *testing.T, sh *Shared, ph PagesHeld, pages ...string) m
 	t.Helper()
 	storetest.GitOn(t, sh.Store)
 	var files []FileLand
-	for _, slug := range append([]string{"main/p", "main/q", "main/x", "main/x.md", "main/f/b", "main/f/sub/a", "main/fx/c"}, pages...) {
+	for _, slug := range append([]string{"main/p", "main/q", "main/x", "main/x.md", "main/f/b", "main/f/sub/a", "main/fx/e/c"}, pages...) {
 		files = append(files, FileLand{Path: shareLandingFile(sh, slug), Text: plaintest.TextPtr("# " + slug + "\n")})
 	}
 	if _, _, err := sh.LandFiles(ph, files, FileWrites{}, store.Landing{User: "alice", Message: "Add the pages"}); err != nil {
@@ -126,13 +126,23 @@ func TestShareLinksFollowALandingOnEveryStore(t *testing.T) {
 		want   map[string]string // the links that change, and to what
 		lifted []string          // the links closed meanwhile, where not want's
 	}{
-		"a page renamed":            {moves: map[string]string{"main/p": "main/r"}, want: map[string]string{"main/p": "main/r"}},
-		"a page into a folder":      {moves: map[string]string{"main/p": "main/fx/p"}, want: map[string]string{"main/p": "main/fx/p"}},
-		"a page to a guide's name":  {moves: map[string]string{"main/p": "main/k/AGENTS"}, want: map[string]string{"main/p": ""}},
-		"a page to a file's name":   {moves: map[string]string{"main/p": "main/r.md"}, want: map[string]string{"main/p": ""}},
-		"a page to a file no page":  {moves: map[string]string{"main/p": "main/r.txt"}, want: map[string]string{"main/p": ""}},
-		"a page taken away":         {moves: map[string]string{"main/p": ""}, want: map[string]string{"main/p": ""}},
-		"a page of a shared folder": {moves: map[string]string{"main/f/sub/a": ""}, want: map[string]string{"main/f/sub/a": ""}},
+		"a page renamed":                          {moves: map[string]string{"main/p": "main/r"}, want: map[string]string{"main/p": "main/r"}},
+		"a page to a guide's name":                {moves: map[string]string{"main/p": "main/k/AGENTS"}, want: map[string]string{"main/p": ""}},
+		"a page to a file's name":                 {moves: map[string]string{"main/p": "main/r.md"}, want: map[string]string{"main/p": ""}},
+		"a page to a file no page":                {moves: map[string]string{"main/p": "main/r.txt"}, want: map[string]string{"main/p": ""}},
+		"the last page of a folder in a full one": {moves: map[string]string{"main/f/sub/a": ""}, want: map[string]string{"main/f/sub/a": "", "main/f/sub/": ""}},
+		"one of a folder's pages":                 {moves: map[string]string{"main/f/b": ""}},
+		"the last page of a folder":               {moves: map[string]string{"main/fx/e/c": ""}, want: map[string]string{"main/fx/": ""}},
+		"the last page of a folder moved out":     {moves: map[string]string{"main/fx/e/c": "main/c"}, want: map[string]string{"main/fx/": ""}},
+		"the only page renamed in its folder":     {moves: map[string]string{"main/fx/e/c": "main/fx/d"}, lifted: []string{"main/fx/"}},
+		"a page of a folder not listed whole": {locked: "main/f/locked", moves: map[string]string{"main/f/b": ""},
+			want: map[string]string{"main/f/": ""}},
+		"the only page renamed in a folder not listed whole": {locked: "main/fx/locked", moves: map[string]string{"main/fx/e/c": "main/fx/d"},
+			want: map[string]string{"main/fx/": ""}},
+		"a folder's pages, the folder not named": {moves: inFolder,
+			want: map[string]string{"main/f/": "", "main/f/sub/": "", "main/f/sub/a": "main/g/sub/a"}},
+		"a folder that leaves a shared one empty": {moves: map[string]string{"main/f/b": "", "main/f/sub/a": "main/g/a"}, folder: [2]string{"main/f/sub", "main/g"},
+			want: map[string]string{"main/f/": "", "main/f/sub/": "main/g/", "main/f/sub/a": "main/g/a"}},
 		"two pages, one taken away": {moves: map[string]string{"main/p": "", "main/q": "main/r"}, want: map[string]string{"main/p": "", "main/q": "main/r"}},
 		"the page x.md":             {moves: map[string]string{"main/x.md": ""}, lifted: []string{"main/x"}},
 		"a folder": {moves: inFolder, folder: [2]string{"main/f", "main/g"},
@@ -208,7 +218,7 @@ func TestShareLinksFollowALandingOnEveryStore(t *testing.T) {
 func TestShareLinksAfterALandingGoneWrongOnEveryStore(t *testing.T) {
 	failed := errors.New("a test's stop")
 	kept := map[string]string{}
-	ended := map[string]string{"main/p": ""}
+	ended := map[string]string{"main/p": "", "main/fx/": ""}
 	for name, c := range map[string]struct {
 		stale bool // the page was changed since it was read
 		// commit: at the step before the version is made.
@@ -250,7 +260,7 @@ func TestShareLinksAfterALandingGoneWrongOnEveryStore(t *testing.T) {
 				sh.WithPagesLocked(func(ph PagesHeld) {
 					tokens := shareLandingWiki(t, sh, ph)
 					was := sh.Settings()
-					files := shareLandingMoves(t, sh, map[string]string{"main/p": "main/r"})
+					files := shareLandingMoves(t, sh, map[string]string{"main/p": "main/r", "main/fx/e/c": ""})
 					if c.stale {
 						accesstest.LandEdit(t, sh.Access, "alice", "main/p.md", "# Changed\n", false)
 					}
@@ -371,7 +381,7 @@ func TestALandingIsRefusedWhereShareLinksCantBeLiftedOnEveryStore(t *testing.T) 
 func TestALandingBesideShareLinksWritesNoneOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, sh *Shared) {
 		sh.WithPagesLocked(func(ph PagesHeld) {
-			shareLandingWiki(t, sh, ph, "main/y", "main/z", "main/h/a")
+			shareLandingWiki(t, sh, ph, "main/y", "main/z", "main/h/a", "main/f/y")
 			was, err := os.Stat(sh.StatePath("share-links"))
 			if err != nil {
 				t.Fatal(err)
@@ -381,7 +391,7 @@ func TestALandingBesideShareLinksWritesNoneOnEveryStore(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			land(map[string]string{"main/y": "main/y2", "main/z": ""}, [2]string{})
+			land(map[string]string{"main/y": "main/y2", "main/z": "", "main/f/y": ""}, [2]string{}) // f, shared, keeps others
 			land(map[string]string{"main/h/a": "main/h2/a"}, [2]string{"main/h", "main/h2"})
 			if now, err := os.Stat(sh.StatePath("share-links")); err != nil || !os.SameFile(was, now) || !now.ModTime().Equal(was.ModTime()) {
 				t.Errorf("the links' file is written: %v", err)
