@@ -643,7 +643,7 @@ Refused the same way, nothing written, and so where git can't say, as that text 
 A task file an undo writes is refused only where it is marked: its new text is made from the one there, under the task files' lock (`storage.Write`'s `Seen`), so one git holds nothing of is written (`TestAnUndoOfAnUploadOrATaskGitIgnoresSaysSo`).
 Such writes are an undo, a restore, Keep mine, Reload theirs (it writes the editor's text over theirs, and puts theirs back only once that is committed), a save that doesn't rest on the text (Another user's draft, in `docs/spec/editor.md`) and an assistant's overwrite without `base_hash`.
 An ordinary save goes on, as whoever saves has seen the text they replace, and so do an assistant's edit and append, which keep it.
-Each refusal says that nothing was changed and names the file to who sees it, else that there is one they can't see (`IgnoredSaid` in `go/internal/access`); the browser's doors answer it themselves (409), as a dialog couldn't tell it from the names typed.
+Each refusal says that nothing was changed and names the file to who sees it, else that there is one they can't see (`IgnoredSaid` in `go/internal/access`); a restore's adds that the old version's text can be copied from History into the editor; the browser's doors answer it themselves (409), as a dialog couldn't tell it from the names typed.
 `POST /api/commit-file` answers with why the commit fails.
 Zonewiki takes no mark off, and git status, so the Uncommitted list too, doesn't show a marked file.
 

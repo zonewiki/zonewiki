@@ -56,6 +56,12 @@ const (
 	// (atBanner), and what its user can do there: a section's banner has no
 	// Merge by hand.
 	msgPageAtBanner message = "%s Copy your text, or press Merge by hand where the banner offers it."
+	// msgPageSendHash: why a save that doesn't rest on the page's text (a
+	// script's, with no hash) was refused (WriteDraft), and how it goes on.
+	msgPageSendHash message = "%s To save over the text you read, send its hash as file_hash."
+	// msgPageCopyVersion: why a restore was refused (restoreText), and how the old
+	// text comes back all the same: a save rests on the text it replaces.
+	msgPageCopyVersion message = "%s To bring it back all the same, copy the old version's text from History into the editor."
 )
 
 // A page that isn't there, or not one the user sees.

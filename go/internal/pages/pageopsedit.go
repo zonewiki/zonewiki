@@ -294,6 +294,9 @@ func (pg *Pages) restoreText(ph shared.PagesHeld, user access.Asker, file, slug,
 		return err
 	}
 	_, err = pg.landPage(ph, user, slug, shared.FileLand{Path: file, Text: &content, At: at}, shared.FileWrites{First: keep}, commitwords.PageRestored.Say(slug, short)+suffix, doorOf(suffix), true)
+	if errors.Is(err, access.ErrIgnored) {
+		err = refusal.RefuseAs(refusal.RefusedConflict, msgPageCopyVersion, err.Error())
+	}
 	return old, kept, err
 }
 
@@ -710,7 +713,11 @@ func (pg *Pages) WriteDraft(ph shared.PagesHeld, user access.Asker, s *EditorSav
 	if err := pg.CheckHeld(ph, "WriteDraft"); err != nil {
 		return err
 	}
-	return pg.writeDraft(ph, user, s, text, commit, nil)
+	err := pg.writeDraft(ph, user, s, text, commit, nil)
+	if errors.Is(err, access.ErrIgnored) { // only a save that doesn't rest on the text
+		return refusal.RefuseAs(refusal.RefusedConflict, msgPageSendHash, err.Error())
+	}
+	return err
 }
 
 // writeDraft: WriteDraft, first done (where not nil: Keep mine's keepPending)

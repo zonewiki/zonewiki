@@ -57,7 +57,11 @@ func TestAMarkedPageIsRefusedByItsName(t *testing.T) {
 			moveCommitText(t, cn, "alice", "main/d/notes.md", "# Notes\n\nTwo.\n", "Update notes")
 			markedFile(t, cn, "main", "main/d/notes.md")
 			accesstest.ByHand(t, cn.Access, "main/d/notes.md", storeText(meanwhileHand))
-			markedFileRefused(t, op(sharedtest.HoldPages(t, cn), cn, first), "main/d/notes.md")
+			err := op(sharedtest.HoldPages(t, cn), cn, first)
+			markedFileRefused(t, err, "main/d/notes.md")
+			if err != nil && strings.Contains(err.Error(), "copy the old version's text from History into the editor") != (name == "restore") {
+				t.Errorf("answers %v; want the way on said of a restore alone", err)
+			}
 			if got, _ := accesstest.DataFile(t, cn.Access, "main/d/notes.md"); got != meanwhileHand {
 				t.Errorf("it holds %q, want what no version has", got)
 			}

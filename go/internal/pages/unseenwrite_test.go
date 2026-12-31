@@ -79,6 +79,7 @@ func TestAWriteOverAnUnseenTextNeverLosesIt(t *testing.T) {
 	t.Parallel()
 	storeOnDiskOnly(t, "what git takes nothing of")
 	alice := access.AsUser("alice")
+	ways := map[string]string{"keep mine": "Copy your text", "set aside": "Copy your text", "a save with no hash": "as file_hash"} // an assistant's is mcp's to say
 	for door, write := range map[string]func(ph shared.PagesHeld, cn *Pages) error{
 		"keep mine": func(ph shared.PagesHeld, cn *Pages) error {
 			return cn.KeepMineOp(ph, alice, draftSaveRead(cn, "main/d/notes"), unseenWriteMine)
@@ -106,8 +107,10 @@ func TestAWriteOverAnUnseenTextNeverLosesIt(t *testing.T) {
 					if !ok || re.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "Nothing was changed: "+state.says) || got != meanwhileHand {
 						t.Errorf("answers %v, the page holds %q; want it refused by name, the page as it was", err, got)
 					}
-					if banner := door == "keep mine" || door == "set aside"; ok && strings.Contains(err.Error(), "Copy your text") != banner {
-						t.Errorf("answers %v; want what the banner's user can do: %v", err, banner)
+					for _, way := range []string{"Copy your text", "as file_hash", "from History into the editor"} {
+						if strings.Contains(err.Error(), way) != (way == ways[door]) {
+							t.Errorf("answers %v; want the way on of its door alone: %q", err, ways[door])
+						}
 					}
 					return
 				}
