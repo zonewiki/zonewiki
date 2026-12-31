@@ -454,14 +454,21 @@ func (sh *Shared) CatchUpTaskFiles(tasks taskfiles.TaskLanding) error {
 // commit that fails stops the write, and so does a git that can't say
 // which are pending or who wrote them: the write's own commit would take
 // their text as its author's. Only the spaces paths lie in are asked
-// (partsOf): another that can't be read stops nothing. A commit lands in its store alone, so one
+// (partsOf): another that can't be read stops nothing, nor does a folder
+// that can't be opened and holds none of paths (unversionedAmong). A commit lands in its store alone, so one
 // that fails leaves another store's drafts as they were, or committed
 // whole.
 func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (int, error) {
 	if err := sh.CheckHeld(ph, "KeepPendingPages"); err != nil {
 		return 0, err
 	}
-	files, err := sh.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: sh.partsOf(paths)})
+	rels := make([]string, 0, len(paths))
+	for _, p := range paths {
+		if rel, ok := sh.WikiRel(p); ok {
+			rels = append(rels, rel)
+		}
+	}
+	files, err := sh.unversionedAmong(rels, storage.UnversionedAsk{In: sh.partsOf(paths)})
 	if err != nil {
 		return 0, PendingUnknown(err)
 	}

@@ -72,6 +72,36 @@ func (sh *Shared) unversionedIn(ctx context.Context, ask storage.UnversionedAsk)
 	return all, errors.Join(err, skipped)
 }
 
+// unversionedAmong: UnversionedFiles of ask, for a caller that asks of the
+// files rels alone, all in ask: one the history passed over, as in a folder
+// it can't open, is asked by itself, and an error where that can't tell
+// either; a folder that holds none of them stops nothing.
+func (sh *Shared) unversionedAmong(rels []string, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
+	ask.Strict = true
+	us, err := sh.UnversionedFiles(context.Background(), ask)
+	sk, skipped := storage.SkippedOf(err)
+	if !skipped {
+		return us, err
+	}
+	told := map[string]bool{}
+	for _, u := range us {
+		told[u.Rel] = true
+	}
+	for _, rel := range rels {
+		// An entry that is no folder's names its file in the store's words, not the wiki's: any may be it.
+		passed := len(sk.Entries) > len(sk.Folders) || slices.ContainsFunc(sk.Folders, func(dir string) bool { return strings.HasPrefix(rel, dir+"/") })
+		if told[rel] || !passed {
+			continue
+		}
+		more, err := sh.UnversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel, Ignored: ask.Ignored})
+		if err != nil {
+			return nil, err
+		}
+		us = append(us, more...)
+	}
+	return us, nil
+}
+
 // IsUncommitted: the file at path (in the wiki's folder) isn't as
 // committed: an auto-save left, an edit on disk, never committed. False
 // without git or outside the wiki; an error where the history couldn't
@@ -92,7 +122,8 @@ func (sh *Shared) IsUncommitted(path string) (bool, error) {
 // folder too. Of the disk as it is: a file to be deleted is asked before.
 // None without git, where nothing is said of versions. An error where the
 // history couldn't say: never "none", its caller says or claims nothing of
-// versions. One question for one file; for several, one of their folders.
+// versions. One question for one file; for several, one of their folders
+// (unversionedAmong).
 func (sh *Shared) GitIgnored(rels ...string) ([]string, error) {
 	if len(rels) == 0 {
 		return nil, nil
@@ -107,7 +138,7 @@ func (sh *Shared) GitIgnored(rels ...string) ([]string, error) {
 		slices.Sort(folders)
 		ask = storage.UnversionedAsk{In: storage.In(slices.Compact(folders)...), Ignored: true}
 	}
-	us, err := sh.UnversionedFiles(context.Background(), ask)
+	us, err := sh.unversionedAmong(rels, ask)
 	if err != nil {
 		return nil, err
 	}
