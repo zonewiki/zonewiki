@@ -4,6 +4,7 @@
 package gitrepo
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -80,15 +81,17 @@ func (r Repo) LeftAlone() error {
 	}
 	// --local fails where git doesn't take .git for a repository (an empty HEAD
 	// after a power cut, an extension it doesn't know) and so passes over its
-	// config. "Not set" is code 1 without a word.
-	res := quiet(r.Run(context.Background(), Call{Timeout: time.Minute}, "config", "--local", "--includes", "--type=bool", "--get-all", "extensions.preciousObjects"))
-	precious := strings.Fields(res.Stdout)
-	unset := res.Code == 1 && res.Stdout+res.Stderr == ""
+	// config. The version, which git init writes, is asked along: without it
+	// the config is lost or emptied, and what it forbade isn't known.
+	res := quiet(r.Run(context.Background(), Call{Timeout: time.Minute}, "config", "--local", "--includes", "--type=bool", "--get-regexp", `^(core\.repositoryformatversion|extensions\.preciousobjects)$`))
+	set := strings.Split(strings.TrimSpace(res.Stdout), "\n")
+	version := slices.ContainsFunc(set, func(line string) bool { return strings.HasPrefix(line, "core.repositoryformatversion ") })
 	switch {
-	case res.Code == 0 && slices.Contains(precious, "true"):
+	case res.Code == 0 && slices.Contains(set, "extensions.preciousobjects true"):
 		return fmt.Errorf("%w: it has extensions.preciousObjects, so no object may be removed", ErrLeftAlone)
-	case !unset && (res.Code != 0 || len(precious) == 0):
-		return fmt.Errorf("whether objects may be removed (extensions.preciousObjects) can't be told: %s", strings.TrimSpace(res.Stderr))
+	case res.Code != 0 || !version:
+		return fmt.Errorf("whether objects may be removed (extensions.preciousObjects) can't be told: %s",
+			cmp.Or(strings.TrimSpace(res.Stderr), ".git/config is lost or cut, it has no core.repositoryformatversion"))
 	}
 	return nil
 }

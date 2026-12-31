@@ -161,6 +161,25 @@ func TestARepositoryLeftAlone(t *testing.T) {
 			mendIndexWrite(t, filepath.Join(r.Dir, ".git", "HEAD"), nil)
 			return r.Dir
 		}, cantTell},
+		"config emptied": {nil, "", func(t *testing.T, r Repo) string {
+			mendIndexWrite(t, filepath.Join(r.Dir, ".git", "config"), nil)
+			return r.Dir
+		}, cantTell},
+		"objects unreadable": {nil, "", func(t *testing.T, r Repo) string {
+			objects := filepath.Join(r.Dir, ".git", "objects")
+			if err := os.Chmod(objects, 0o300); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(objects, 0o700) })
+			if _, err := os.ReadDir(objects); err == nil {
+				t.Skip("this user reads any folder")
+			}
+			return r.Dir
+		}, cantTell},
+		"precious, included": {nil, "[include]\n\tpath = yes\n", func(t *testing.T, r Repo) string {
+			mendIndexWrite(t, filepath.Join(r.Dir, ".git", "yes"), []byte("[extensions]\n\tpreciousObjects = true\n"))
+			return r.Dir
+		}, ErrLeftAlone.Error()},
 		"precious or not":      {[]string{"maybe"}, "", nil, cantTell},
 		"an unknown extension": {[]string{"true"}, "[core]\n\trepositoryFormatVersion = 1\n[extensions]\n\tstrange\n", nil, cantTell},
 	} {
@@ -177,10 +196,10 @@ func TestARepositoryLeftAlone(t *testing.T) {
 				t.Fatal(err)
 			}
 			left := Repo{Dir: r.Dir, Env: r.Env, Sync: true}
+			pruneBesidePrecious(t, r, c.precious, c.config)
 			if c.git != nil {
 				left.Dir = c.git(t, r)
 			}
-			pruneBesidePrecious(t, r, c.precious, c.config)
 			names, loose := pruneNames(r), pruneLooseFiles(r)
 			for step, run := range map[string]func() Result{
 				"the start's prune": func() Result {
