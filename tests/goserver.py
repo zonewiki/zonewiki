@@ -248,7 +248,8 @@ class GoServer:
         line = self.proc.stdout.readline().decode()
         if " listening on " not in line:
             self.stop()
-            raise RuntimeError(f"Go server didn't start: {line!r} (log: {log})")
+            said = Path(log).read_text(encoding="utf-8", errors="replace")[-2000:]   # the log goes with the container
+            raise RuntimeError(f"Go server didn't start (code {self.proc.returncode}): {line!r}, log {log}:\n{said}")
         where = line.rsplit(" ", 1)[1].strip()
         if where.startswith("unix:"):   # a socket: no port
             self.host, self.port = where, 0
