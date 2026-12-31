@@ -90,6 +90,48 @@ func TestAUserRemovedFromAFileOwnsNothing(t *testing.T) {
 	}
 }
 
+// A command's change that no reload would take, as it leaves the wiki without
+// an admin or a user or has an error, or whose file changed since it was read,
+// isn't written, and says why; a removal says so before it, as what is theirs
+// is ended first.
+func TestACommandsChangeNotTakenIsNotWritten(t *testing.T) {
+	t.Parallel()
+	root, ann := userSection("root", "role = admin\n"), userSection("ann", "")
+	for name, c := range map[string]struct {
+		was    string
+		remove string                     // the user taken out
+		change func(f *settingsfile.File) // else
+		since  string                     // another's lines, written since
+		says   string
+	}{
+		"the last admin":     {was: root + ann, remove: "root", says: "without an admin"},
+		"the only user":      {was: root, remove: "root", says: "without a user"},
+		"an error":           {was: root, change: func(f *settingsfile.File) { SetIncludes(f, "all", []string{"no_name"}) }, says: "no_name"},
+		"changed since read": {was: root + ann, remove: "ann", since: "# a note\n", says: "changed while this command ran"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			wk, _ := spacesConfig(t, c.was)
+			f := groupIDsFile(t, wk)
+			want := f.Read + c.since
+			if c.since != "" {
+				mustDo(t, settingsfile.Write(wk.ConfigPath(), want))
+			}
+			if c.remove == "" {
+				c.change(f)
+			} else if err := wk.RemoveUserInFile(f, c.remove); c.since == "" && (err == nil || !strings.Contains(err.Error(), c.says)) {
+				t.Errorf("the removal says %v before it, want %q", err, c.says)
+			}
+			if err := wk.SaveConfig(f); err == nil || !strings.HasPrefix(err.Error(), "not changed: ") || !strings.Contains(err.Error(), c.says) {
+				t.Errorf("said %v, want %q", err, c.says)
+			}
+			if now := groupIDsFile(t, wk).Read; now != want {
+				t.Errorf("the file was changed:\n%s\nwant\n%s", now, want)
+			}
+		})
+	}
+}
+
 // groupsHoldOver makes change while the host's text, made by host of the
 // settings file's before the change (old) and with it (now), is written over
 // it before Zonewiki takes it up.
