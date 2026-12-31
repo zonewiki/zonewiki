@@ -130,21 +130,26 @@ func TestAPruneKeepsAnOldPackThatIsNeededAgain(t *testing.T) {
 
 // A repository left to its owner has nothing packed away, joined, pruned or
 // removed, a stopped git's old files neither, and commits still go there: one
-// whose .git is a file, and one whose owner forbids git to remove objects
-// (others may borrow them), of which git repack without -d and Zonewiki's own
-// removals know nothing. Nor one where that can't be told.
+// whose .git is a file, and one whose owner forbids git to remove
+// objects (others may borrow them), of which git repack without -d and
+// Zonewiki's own removals know nothing, also where a file git doesn't ask for it
+// says otherwise. Nor one where that can't be told.
 func TestARepositoryLeftAlone(t *testing.T) {
 	const cantTell = "can't be told"
 	for name, c := range map[string]struct {
 		precious []string // extensions.preciousObjects, "": without a value
-		gitFile  bool
+		config   string   // more of .git/config; .git/no and .git/config.worktree say it is false
+		git      func(t *testing.T, r Repo) string
 		want     string
 	}{
-		".git a file":         {nil, true, ErrLeftAlone.Error()},
-		"precious objects":    {[]string{"true"}, false, ErrLeftAlone.Error()},
-		"precious, no value":  {[]string{""}, false, ErrLeftAlone.Error()},
-		"precious, set again": {[]string{"false", "yes"}, false, ErrLeftAlone.Error()},
-		"precious or not":     {[]string{"maybe"}, false, cantTell},
+		".git a file":                 {nil, "", pruneGitFile, ErrLeftAlone.Error()},
+		"precious objects":            {[]string{"true"}, "", nil, ErrLeftAlone.Error()},
+		"precious, no value":          {[]string{""}, "", nil, ErrLeftAlone.Error()},
+		"precious, set again":         {[]string{"false", "yes"}, "", nil, ErrLeftAlone.Error()},
+		"precious, not by an include": {[]string{"true"}, "[include]\n\tpath = no\n", nil, ErrLeftAlone.Error()},
+		"precious, not by a worktree": {[]string{"true"}, "[extensions]\n\tworktreeConfig\n", nil, ErrLeftAlone.Error()},
+		"precious or not":             {[]string{"maybe"}, "", nil, cantTell},
+		"an unknown extension":        {[]string{"true"}, "[core]\n\trepositoryFormatVersion = 1\n[extensions]\n\tstrange\n", nil, cantTell},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, _, _, _ := pruneBesideRepo(t)
@@ -159,10 +164,10 @@ func TestARepositoryLeftAlone(t *testing.T) {
 				t.Fatal(err)
 			}
 			left := Repo{Dir: r.Dir, Env: r.Env, Sync: true}
-			if c.gitFile {
-				left.Dir = pruneGitFile(t, r)
+			if c.git != nil {
+				left.Dir = c.git(t, r)
 			}
-			pruneBesidePrecious(t, r, c.precious)
+			pruneBesidePrecious(t, r, c.precious, c.config)
 			names, loose := pruneNames(r), pruneLooseFiles(r)
 			for step, run := range map[string]func() Result{
 				"the start's prune": func() Result {
@@ -191,20 +196,26 @@ func TestARepositoryLeftAlone(t *testing.T) {
 		})
 	}
 	r, old, _, _ := pruneBesideRepo(t)
-	pruneBesidePrecious(t, r, []string{"false"})
+	pruneBesidePrecious(t, r, []string{"false"}, "")
 	if _, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now()); res.Code != 0 || slices.Contains(packsOf(t, r), old) {
 		t.Errorf("not precious: prune %+v, packs %q", res, packsOf(t, r))
 	}
 }
 
 // pruneBesidePrecious: extensions.preciousObjects written into r's config, a
-// line for each of values.
-func pruneBesidePrecious(t *testing.T, r Repo, values []string) {
+// line for each of values, then more; "false" in .git/no and
+// .git/config.worktree, which git reads only where more names them.
+func pruneBesidePrecious(t *testing.T, r Repo, values []string, more string) {
 	t.Helper()
 	config := filepath.Join(r.Dir, ".git", "config")
 	text, err := os.ReadFile(config)
 	if err != nil {
 		t.Fatal(err)
+	}
+	for _, name := range []string{"no", "config.worktree"} {
+		if err := os.WriteFile(filepath.Join(r.Dir, ".git", name), []byte("[extensions]\n\tpreciousObjects = false\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, v := range values {
 		text = append(text, "[extensions]\n\tpreciousObjects"...)
@@ -213,7 +224,7 @@ func pruneBesidePrecious(t *testing.T, r Repo, values []string) {
 		}
 		text = append(text, '\n')
 	}
-	if err := os.WriteFile(config, text, 0o600); err != nil {
+	if err := os.WriteFile(config, append(text, more...), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }

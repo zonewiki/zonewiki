@@ -1932,7 +1932,7 @@ Each start mends it, space by space, after the stale lock and before its first g
 - After each pack Zonewiki adds the new commits to the commit-graph (below), and at the start it writes one for a wiki that has none.
 - **A repository whose `.git` is a file** (a linked worktree's, a submodule's) belongs to a person, and Zonewiki leaves it alone (`Repo.LeftAlone`): it commits there, synced as above, but packs, joins, prunes and removes nothing, and writes no commit-graph. Its owner's `git gc` does that.
   Until then every object stays loose: a save is no slower for it (a few ms at 300,000 loose objects), a log of one path is (2 s there).
-- **So is a repository with `extensions.preciousObjects`**, whose owner forbids git to remove objects (others may borrow them): git's own `prune` and `repack -d` refuse there, but not a repack without `-d`, after which Zonewiki removed the old packs itself. Where the setting can't be read nothing is packed or removed either, and the log says so.
+- **So is a repository with `extensions.preciousObjects`**, whose owner forbids git to remove objects (others may borrow them): git's own `prune` and `repack -d` refuse there, but not a repack without `-d`, after which Zonewiki removed the old packs itself. git goes by `.git/config` alone here, so a `true` counts wherever git finds one, whatever an included file or `config.worktree` says after it. Where the setting can't be read, or git warns as it reads it (an extension it doesn't know), nothing is packed or removed either, and the log says so.
 
 ### The commit-graph
 
