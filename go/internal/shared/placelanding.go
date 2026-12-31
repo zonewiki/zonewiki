@@ -182,12 +182,19 @@ func (sh *Shared) landFileWrites(l store.Landing, before FileWrites) (d storage.
 // lists), then files' writes (files); files' first where before says so
 // (FilesFirst), and with before.Sequence,
 // as a sequence lands its parts in their writes' order, gains before
-// losses: the task writes end with their losses.
+// losses: the task writes end with their losses. A task file's or registry's
+// new text is marked as made from the file (storage.Write.Seen): each is
+// planned from its read under the task files' lock; an upload that goes along
+// with a task (a move, or a copy's Body) isn't.
 func tasksAndFiles(before FileWrites, files []storage.Write) []storage.Write {
-	if before.FilesFirst || before.Sequence != nil {
-		return slices.Concat(files, before.Tasks.Writes)
+	tasks := slices.Clone(before.Tasks.Writes)
+	for i, w := range tasks {
+		tasks[i].Seen = w.Text != nil && w.From == ""
 	}
-	return slices.Concat(before.Tasks.Writes, files)
+	if before.FilesFirst || before.Sequence != nil {
+		return slices.Concat(files, tasks)
+	}
+	return slices.Concat(tasks, files)
 }
 
 // fileWrite: f as the store's write (storage.Write), its rel's path

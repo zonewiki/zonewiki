@@ -704,18 +704,22 @@ func (p *landPlan) removalsTracked() error {
 // repository of its own) or is marked (listed), or git's or the disk's error
 // where that can't be told, before anything is placed: what the file holds
 // may be in no version, and no commit would take it or what goes over it. A
-// caller commits first what a page holds uncommitted, so one git doesn't
-// have by now is one it takes nothing of.
+// caller commits first what a page holds uncommitted, so a page git doesn't
+// have by now is one it takes nothing of. Nobody does so for a task file,
+// which may be untracked alone; its text is made from the one there
+// (storage.Write.Seen), so only a mark refuses it.
 func (p *landPlan) restoresOver() error {
 	git := p.s.opts.Git
 	if git == nil || !p.l.Restores {
 		return nil
 	}
 	var there []string
+	seen := map[string]bool{}
 	for _, w := range p.l.Writes {
 		if w.Removes() { // removalsTracked's
 			continue
 		}
+		seen[w.Rel] = w.Seen
 		if _, err := os.Lstat(filepath.Join(p.s.root, filepath.FromSlash(w.Rel))); err == nil {
 			there = append(there, w.Rel)
 		} else if !notThere(err) {
@@ -727,7 +731,7 @@ func (p *landPlan) restoresOver() error {
 		return err
 	}
 	for _, rel := range there {
-		if untracked := ids[rel] == ""; untracked || slices.Contains(marked, rel) {
+		if untracked := ids[rel] == "" && !seen[rel]; untracked || slices.Contains(marked, rel) {
 			return &storage.MarkedError{Rel: rel, Untracked: untracked}
 		}
 	}

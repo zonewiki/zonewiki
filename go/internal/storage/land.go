@@ -179,6 +179,11 @@ type Write struct {
 	Size    int64 // Body's bytes: other than Size refuses the Landing
 	From    string
 	MayFail bool // its failure is reported in Landed.Failed, the rest goes on
+	// Seen: Text was made from the file at Rel as its Expect has it, and keeps
+	// what it held but for the change (a task file's): a Landing that Restores
+	// puts it also over a file git holds nothing of, though not over a marked
+	// one, which no commit takes.
+	Seen bool
 	// Durable: a barrier: this write and every write before it are on
 	// disk, bytes and folder entries, before any write after it is
 	// placed (a task in its new file before it leaves its old one).

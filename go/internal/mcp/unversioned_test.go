@@ -3,6 +3,7 @@ package mcp
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -236,6 +237,52 @@ func TestAnUndoOfAnUploadOrATaskGitIgnoresSaysSo(t *testing.T) {
 			}
 		}
 	}
+	// The file of open ones there for another task: git holding nothing of it,
+	// ignored or not, refuses no undo, as its text is made from it.
+	untrack := [][]string{{"rm", "-q", "--cached", strings.TrimPrefix(open, "main/")}, {"commit", "-q", "-m", "Untrack"}}
+	for name, c := range map[string]struct {
+		ignore string
+		git    [][]string
+		said   string
+		holds  []string
+	}{
+		"ignored":   {"tasks.json\n", untrack, "Note: git ignores " + open, []string{"Dust", "Sweep"}},
+		"untracked": {"", untrack, "can be undone", []string{"Dust", "Sweep"}},
+		"marked":    {"", [][]string{{"update-index", "--assume-unchanged", strings.TrimPrefix(open, "main/")}}, "git was told not to look at “" + open, []string{"Dust"}},
+	} {
+		if got, holds := unversionedUndoOverTasks(t, c.ignore, c.git); !strings.Contains(got, c.said) || !slices.Equal(holds, c.holds) {
+			t.Errorf("%s, another task open: %s\nopen: %q, want %q and %q", name, got, holds, c.said, c.holds)
+		}
+	}
+}
+
+// unversionedUndoOverTasks: the answer to the undo of Sweep's close, Dust open
+// in the same list, after the main space got the .gitignore ignore and git
+// ran in it; and the titles then open, sorted.
+func unversionedUndoOverTasks(t *testing.T, ignore string, git [][]string) (answer string, open []string) {
+	t.Helper()
+	wk := unversionedWiki(t, "")
+	alice := access.AsUser("alice")
+	unversionedCall(t, wk, "create_task_list", map[string]any{"name": "chores", "space": "main"})
+	unversionedCall(t, wk, "create_task", map[string]any{"title": "Sweep", "list": "main/chores"})
+	sweep := wk.Access.TaskFiles.Open(alice)[0].ID
+	unversionedCall(t, wk, "create_task", map[string]any{"title": "Dust", "list": "main/chores"})
+	unversionedCall(t, wk, "update_task", map[string]any{"id": sweep, "status": "done"})
+	sha := storetest.HeadSHA(t, wk.Store, "main")
+	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "main", ".gitignore"), []byte(ignore), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range git {
+		if r := storetest.GitIn(t, wk.Store, "main", args...); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+	}
+	answer, _ = spacedToolsCall(t, wk, "undo_changes", map[string]any{"versions": []string{sha + "@main"}}, alice)
+	for _, task := range wk.Access.TaskFiles.Open(alice) {
+		open = append(open, task.Title)
+	}
+	slices.Sort(open)
+	return answer, open
 }
 
 // The task tools say it of the files tasks and lists are kept in.
