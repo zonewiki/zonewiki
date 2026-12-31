@@ -17,13 +17,13 @@ import (
 func sharesPath(wk *Wiki) string { return wk.Store.StatePath("share-links") }
 
 // sharesLeft: a share link to a page of the main space by each of makers in
-// wk's folder, as an earlier run left them.
+// wk's folder, as an earlier run left them; carol's cut off in a move.
 func sharesLeft(t *testing.T, wk *Wiki, makers ...string) {
 	t.Helper()
 	var links []access.ShareLink
 	for _, by := range makers {
 		links = append(links, access.ShareLink{ID: "of-" + by, Hash: people.HashToken(by), Target: "main/p", By: by,
-			Made: time.Now().Add(-time.Hour), Until: time.Now().Add(time.Hour)})
+			Made: time.Now().Add(-time.Hour), Until: time.Now().Add(time.Hour), Moving: by == "carol"})
 	}
 	b, err := json.Marshal(links)
 	if err != nil {
@@ -36,8 +36,9 @@ func sharesLeft(t *testing.T, wk *Wiki, makers ...string) {
 
 // What Zonewiki's own start (startKindChildRun) does with the share links an
 // earlier run left, alice having been taken out while it was down: off, their
-// file goes, or the start stops; on, those of who lost the right go, and a
-// file that can't be read is said in the log, left as it is, and stops nothing.
+// file goes, or the start stops; on, those of who lost the right go and
+// those a stop left moving, and a file that can't be read is said in the
+// log, left as it is, and stops nothing.
 func TestShareLinksAtAStart(t *testing.T) {
 	t.Parallel()
 	damaged := func(t *testing.T, path string) {
@@ -57,8 +58,8 @@ func TestShareLinksAtAStart(t *testing.T) {
 		says string // in the start's output
 		stop bool
 	}{
-		"off":          {env: "off", says: "every share link ended: 2"},
-		"not set":      {says: "every share link ended: 2"},
+		"off":          {env: "off", says: "every share link ended: 3"},
+		"not set":      {says: "every share link ended: 3"},
 		"off, damaged": {env: "off", set: damaged, says: "every share link ended; how many isn't known"},
 		"off, not to be removed": {env: "off", set: func(t *testing.T, path string) {
 			gone(t, path)
@@ -66,7 +67,7 @@ func TestShareLinksAtAStart(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, says: ".zone/share-links can't be removed", stop: true},
-		"on":           {env: "on", left: "of-bob", says: "lost the right to them or a stop cut off their move: 1"},
+		"on":           {env: "on", left: "of-bob", says: "lost the right to them or a stop cut off their move: 2"},
 		"on, damaged":  {env: "on", set: damaged, left: "[{", says: "ending the share links whose makers lost the right to them: "},
 		"off, no file": {env: "off", set: gone},
 		"on, no file":  {env: "on", set: gone},
@@ -74,9 +75,9 @@ func TestShareLinksAtAStart(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			wk, _ := configWiki(t, "[user bob]\npassword = "+people.HashPassword("bob-pw")+"\nrole = admin\n")
+			wk, _ := configWiki(t, "[user bob]\npassword = "+people.HashPassword("bob-pw")+"\nrole = admin\n[user carol]\npassword = "+people.HashPassword("carol-pw")+"\n")
 			grantsNamed(t, wk)
-			sharesLeft(t, wk, "alice", "bob")
+			sharesLeft(t, wk, "alice", "bob", "carol")
 			if c.set != nil {
 				c.set(t, sharesPath(wk))
 			}
@@ -98,7 +99,7 @@ func TestShareLinksAtAStart(t *testing.T) {
 				return
 			}
 			text := plaintest.FileText(t, sharesPath(wk))
-			if !strings.Contains(text, c.left) || !c.stop && strings.Contains(text, "of-alice") {
+			if !strings.Contains(text, c.left) || !c.stop && (strings.Contains(text, "of-alice") || strings.Contains(text, "of-carol")) {
 				t.Errorf("the share links after the start: %s; want %s", text, c.left)
 			}
 		})
