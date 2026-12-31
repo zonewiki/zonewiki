@@ -77,10 +77,11 @@ searchMode?.addEventListener('mousedown', e => e.preventDefault());
 
 export function openSearchModal() {
   if (!searchModal) return;
+  const opens = !searchModal.open;
   searchModal.showModal();
   modalFilter.focus();
   modalFilter.select();
-  if (!modalPages || modalLinksPart) loadModalPages();
+  if (!modalPages || opens && modalLinksPart) loadModalPages();
 }
 
 // Sharing mode turned on in another tab, this page kept (js/followsharing.js):
@@ -104,11 +105,14 @@ async function loadModalPages() {
     const mine = modalAsked;
     const res = await fetch('/api/pages-list');
     const pages = await res.json();
-    if (mine !== modalAsked) return;
+    if (mine !== modalAsked || !res.ok) return;
     modalPages = pages;
     modalLinksPart = lacksResults(res);
+    const marked = modalVisibleItems()[modalActiveIdx];   // stays so in a list loaded again
     renderModalList(modalPages);
     applyModalControls();
+    const at = modalVisibleItems().findIndex(i => i === marked || marked?.dataset.slug && i.dataset.slug === marked.dataset.slug);
+    if (at >= 0) setModalActive(at);
   } catch (_) {}
 }
 

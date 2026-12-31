@@ -740,13 +740,31 @@ def test_the_dialog_says_while_links_may_be_missing(page, wiki):
     unlinked.uncheck()
     expect(line).to_have_text("")
 
-    # Opened again, the dialog asks for the links again: all are read now.
+    # Opened again, the dialog asks for the links again: once, however often
+    # its keys are pressed, and an answer that failed changes nothing.
     field.fill("")
     expect(line).to_have_text(MISSING)
-    page.keyboard.press("Escape")
+    asked = []
     page.unroute("**/api/pages-list")
+    page.route("**/api/pages-list", lambda route: asked.append(route))
+    page.keyboard.press("Escape")
+    with page.expect_request("**/api/pages-list"):
+        page.keyboard.press("Control+p")
+    with page.expect_response("**/api/pages-list"):
+        asked[0].fulfill(status=500, json={"error": "it broke"})
+    page.keyboard.press("Escape")
+    with page.expect_request("**/api/pages-list"):
+        page.keyboard.press("Control+p")
     page.keyboard.press("Control+p")
+    expect(line).to_have_text(MISSING)
+    # All are read now, and the page marked meanwhile stays marked.
+    for _ in range(2):
+        page.keyboard.press("ArrowDown")
+    marked = page.locator("#modal-page-list .active").get_attribute("data-slug")
+    asked[1].continue_()
     expect(line).to_have_text("")
+    expect(page.locator("#modal-page-list .active")).to_have_attribute("data-slug", marked)
+    assert len(asked) == 2
 
 
 @pytest.mark.parametrize("fails", ["text", "json", "login", "dropped"])
