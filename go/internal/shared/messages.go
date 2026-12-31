@@ -80,6 +80,10 @@ const (
 	MsgRenamePagesUnlisted message = "Nothing was renamed: the pages can't be listed (Zonewiki's log says why)"
 )
 
+// msgSharesNotChanged: a deletion or a move refused, as the share links to
+// what goes couldn't be taken off it first (liftShares).
+const msgSharesNotChanged message = "Nothing was changed: the share links in .zone/share-links can't be changed (Zonewiki's log says why)"
+
 // Moving pages to another space, asked first (MoveQuestion): what moves
 // (one page: tasklogic.MsgQuoted; several), then the question with it: who no longer
 // sees it and the space it leaves, who sees it for the first time, the space it goes to by its

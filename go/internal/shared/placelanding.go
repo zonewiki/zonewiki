@@ -48,6 +48,9 @@ type FileWrites struct {
 	Sequence *store.Sequence
 	// FilesFirst: the files are written before the task files (tasksAndFiles).
 	FilesFirst bool
+	// Folder: the folder the landing moves, with its pages, and its new name
+	// ("": none), for the share links to it and to what is below (liftShares).
+	Folder [2]string
 }
 
 // FileLand: a file LandFiles writes: its path, the text it is to hold
@@ -86,7 +89,9 @@ type FileLand struct {
 // With before.Sequence, each part names the tasks of its own files
 // (Touches.In), unless the Sequence says its own. landed: each file written's
 // stamp as placed, what a write after it rests on (SetAsideOp), and the
-// version made.
+// version made. The share links to a page it takes away or moves, and to
+// before.Folder, are lifted before it and placed after (liftShares): where
+// that can't be written it is refused, nothing written.
 func (sh *Shared) LandFiles(ph PagesHeld, files []FileLand, before FileWrites, l store.Landing) (written []string, landed filesLanded, err error) {
 	if err := sh.CheckHeld(ph, "LandFiles"); err != nil {
 		return nil, landed, err
@@ -118,8 +123,13 @@ func (sh *Shared) LandFiles(ph PagesHeld, files []FileLand, before FileWrites, l
 		l.Placing = before.Tasks.Placing
 	}
 	sh.PageStore() // opened, as a write may be the first thing cn does
+	shares, err := sh.liftShares(writes, before.Folder)
+	if err != nil {
+		return nil, landed, err
+	}
 	d, seq, err, stored := sh.landFileWrites(l, before)
 	ph.landed(writes, d)
+	sh.placeShares(shares, d, stored)
 	path := func(rel string) string { // a rel of l's own Writes (a task file's) by the wiki's folder
 		if p, ok := paths[rel]; ok {
 			return p

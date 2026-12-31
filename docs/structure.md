@@ -91,9 +91,9 @@ web. Each imports of Zonewiki only what is below it
   listrename.go, taskkinds.go, tasksyntax.go
   (on internal/tasksyntax, tasklogic).
 - **internal/shared**: what pages and tasks rest on: Shared
-  (sharedstruct.go, sh), in Content: placelanding.go, movequestions.go,
-  request.go (Req), uploads.go, watchfile.go, manual.go (zone_help's
-  docs).
+  (sharedstruct.go, sh), in Content: placelanding.go, sharelanding.go
+  (what a landing does to share links), movequestions.go, request.go
+  (Req), uploads.go, watchfile.go, manual.go (zone_help's docs).
 - **internal/search**: Search (searchstruct.go, sr), in Wiki:
   retrieval.go (what a search calls), searchdocs.go, searchindex.go,
   searchrank.go, semantic.go.
