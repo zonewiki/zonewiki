@@ -301,9 +301,9 @@ func perRepoHas(r *repo, id string) bool { return r.RunGit("cat-file", "-e", id)
 // again. A repository whose objects another one needs is left as it is, said
 // once, and holds up nothing: but for a worktree of it, whose HEAD git reads
 // itself. Where what one reads can't be told, a .git that leads nowhere
-// too, none is pruned.
+// too, or the wiki's list can't be read, none is pruned.
 func TestPerRepoPrunePassOneMark(t *testing.T) { // not in parallel: it reads the log
-	for _, cut := range []string{"", "gone", "unreadable", "not whole", "linked objects", "alternates", "worktree", "untold"} {
+	for _, cut := range []string{"", "gone", "unreadable", "not whole", "linked objects", "alternates", "worktree", "untold", "list unread"} {
 		t.Run(cut, func(t *testing.T) {
 			st, main, dev := perRepoStore(t, true)
 			if err := st.TakeFolderLock(); err != nil {
@@ -344,13 +344,23 @@ func TestPerRepoPrunePassOneMark(t *testing.T) { // not in parallel: it reads th
 			if err != nil {
 				t.Fatal(err)
 			}
-			said := finishStderr(t, func() { st.pruneAtStart(takeFolderAllRepos(t, st), cut != "not whole") })
+			repos := takeFolderAllRepos(t, st)
+			if cut == "list unread" {
+				if err := os.WriteFile(reposListPath(st.Cfg.Data), []byte("no line of it\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			said := finishStderr(t, func() { st.pruneAtStart(repos, cut != "not whole") })
 			_, markErr := os.Stat(filepath.Join(st.Cfg.Data, people.StateDirName, prunedFileName))
 			lent := cut == "linked objects" || cut == "alternates"
-			if kept := lent || cut == "untold" || cut == "unreadable"; perRepoHas(main, oldMain) != kept || kept != (strings.Count(said, `the space "dev"`) == 1) {
+			why := `the space "dev"`
+			if cut == "list unread" {
+				why = ReposListName + ", line 1,"
+			}
+			if kept := lent || cut == "untold" || cut == "unreadable" || cut == "list unread"; perRepoHas(main, oldMain) != kept || kept != (strings.Count(said, why) == 1) {
 				t.Errorf("main's old blob there %v, want %v; said %s", !kept, kept, said)
 			}
-			if cut == "untold" && !perRepoHas(dev, oldDev) {
+			if (cut == "untold" || cut == "list unread") && !perRepoHas(dev, oldDev) {
 				t.Error("dev's old blob pruned")
 			}
 			if cut == "" || cut == "not whole" {

@@ -86,12 +86,17 @@ func TestStoppedErrorIsWhatStoppedIt(t *testing.T) {
 	}
 }
 
-// A MarkedError names the file and both ways its mark is taken off.
+// A MarkedError names the file and both ways its mark is taken off; of a file
+// git holds nothing of it names no mark, as there is none to take off.
 func TestMarkedErrorSaysHowTheMarkIsTakenOff(t *testing.T) {
 	said := (&MarkedError{Rel: "main/a.md"}).Error()
 	for _, want := range []string{"main/a.md", "--no-assume-unchanged", "--no-skip-worktree"} {
 		if !strings.Contains(said, want) {
 			t.Errorf("%q, want %q in it", said, want)
 		}
+	}
+	said = (&MarkedError{Rel: "main/a.md", Untracked: true}).Error()
+	if !strings.Contains(said, "main/a.md") || !strings.Contains(said, ".gitignore") || strings.Contains(said, "update-index") {
+		t.Errorf("%q, want the file and why git keeps nothing of it, no mark", said)
 	}
 }

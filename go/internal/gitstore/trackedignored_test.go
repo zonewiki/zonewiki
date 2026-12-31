@@ -475,6 +475,16 @@ func TestGitstoreAnUntrackedFileIsNotRestoredOver(t *testing.T) {
 	if err := p.restoresOver(); !errors.Is(err, syscall.ELOOP) {
 		t.Errorf("a file that can't be looked at: %v, want the disk's error", err)
 	}
+	// One made by hand since the restore was read is told as changed, to be
+	// read again, not as one git keeps nothing of.
+	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Undo", Restores: true, Expect: []storage.Expect{{Rel: "main/drafts/hidden.md"}},
+		Writes: []storage.Write{{Rel: "main/drafts/hidden.md", Text: storagetest.Text("older\n")}}})
+	if marked := (*storage.MarkedError)(nil); !errors.Is(err, storage.ErrChanged) || errors.As(err, &marked) || len(d.Written) != 0 {
+		t.Errorf("a file made meanwhile: %+v %v, want it told as changed, nothing written", d, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(st.root, "main/drafts/hidden.md")); string(got) != "hidden\n" {
+		t.Errorf("a file made meanwhile holds %q %v", got, err)
+	}
 }
 
 // Marked names the files asked of alone: not a marked one in a folder where a

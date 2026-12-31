@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -136,4 +137,76 @@ func TestArchiveStoresOwnerStoreWithoutDoor(t *testing.T) {
 			t.Errorf("%s: %q, %v", o, key, err)
 		}
 	}
+}
+
+// A write files old closed tasks only in the one store whose tasks it
+// changes, and leaves another's files as they lie; one that changes both
+// stores' tasks (a move) files in both, one that changes none in neither. A
+// write of an owner of no store is refused, nothing written. So by either
+// read, of everything or of the one task.
+func TestArchiveStoresAWriteFilesItsOwn(t *testing.T) {
+	const main, alices = "main/_tasks/closed-2026-02.json", "~/alice/home/_tasks/closed-2026-02.json"
+	for _, c := range []struct {
+		name, user, id string
+		change         func(t *Task)
+		files          []string // the archives written
+		refused        bool
+	}{
+		{"an edit in main", "alice", "s-open", func(t *Task) { t.Title = "New" }, []string{main}, false},
+		{"an edit in alice's", "alice", "a-open", func(t *Task) { t.Title = "New" }, []string{alices}, false},
+		{"a move", "alice", "a-open", func(t *Task) { t.Owner = taskmodel.SharedOwner() }, []string{main, alices}, false},
+		{"no change", "alice", "a-open", func(*Task) {}, nil, false},
+		{"an owner of no store", "bob", "b-open", func(t *Task) { t.Title = "New" }, nil, true},
+	} {
+		for _, whole := range []bool{true, false} {
+			f := archiveStoresFixture(t)
+			for id, owner := range map[string]Owner{"s-open": taskmodel.SharedOwner(), "a-open": taskmodel.UserOwner("alice"), "b-open": taskmodel.UserOwner("bob")} {
+				f.putTasks(t, f.OpenPath(owner), []*Task{task(id, owner, "")})
+			}
+			before := map[string]string{}
+			for _, rel := range f.names(t) {
+				before[rel] = f.text(t, rel)
+			}
+			err := archiveStoresWrite(f, asker.User(c.user), c.id, whole, c.change)
+			if c.refused != (err != nil && strings.Contains(err.Error(), "no store")) || !c.refused && err != nil {
+				t.Errorf("%s (whole %v): %v, want it refused %v", c.name, whole, err, c.refused)
+			}
+			for _, archive := range []string{main, alices} {
+				folder := strings.TrimSuffix(archive, "closed-2026-02.json")
+				if slices.Contains(c.files, archive) {
+					if !slices.Contains(f.names(t), archive) || strings.Contains(f.text(t, folder+"closed.json"), "-spring") {
+						t.Errorf("%s (whole %v): %s not filed", c.name, whole, archive)
+					}
+					continue
+				}
+				for _, rel := range f.names(t) {
+					if strings.HasPrefix(rel, folder) && f.text(t, rel) != before[rel] {
+						t.Errorf("%s (whole %v): %s written", c.name, whole, rel)
+					}
+				}
+			}
+			if c.refused && (len(f.commits) != 0 || f.text(t, "~/bob/home/_tasks/tasks.json") != before["~/bob/home/_tasks/tasks.json"]) {
+				t.Errorf("%s (whole %v): written: %q", c.name, whole, f.commits)
+			}
+		}
+	}
+}
+
+// archiveStoresWrite: a write of user's that changes the open task id, after
+// a read of everything (whole) or of what that task needs; its error.
+func archiveStoresWrite(f *fixture, user asker.Asker, id string, whole bool, change func(*Task)) error {
+	f.Lock()
+	defer f.Unlock()
+	read := f.ReadForWriteLocked
+	if !whole {
+		read = func(user asker.Asker) ([]*Task, []*Task, error) {
+			return f.ReadTaskForWriteLocked(user, taskmodel.TaskRef{ID: id})
+		}
+	}
+	active, closed, err := read(user)
+	if err != nil {
+		return err
+	}
+	change(pick(active, closed, id))
+	return f.WriteBothLocked(user, active, closed, "Write")
 }
