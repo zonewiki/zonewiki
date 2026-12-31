@@ -43,6 +43,8 @@ func TestASharedPageShowsItsOwnFilesAlone(t *testing.T) {
 	accesstest.WriteSpace(t, cn.Access, "dev", "members = alice:owns\n")
 	shareFilesPut(t, cn, "main/_assets/a.png", "main/_assets/two words.png", "main/_assets/plain.md", "main/_assets/unlinked.png",
 		"dev/_assets/a.png", "dev/_assets/dev.png", "~/alice/home/_assets/mine.png", "main/_tasks/files/f4ee/_assets/task.png", "main/_assets/folder.png/x", "main/secret.txt")
+	ignored := "_assets/plain.md\n" // is a file like any other, as at its own address
+	accesstest.ByHand(t, cn.Access, "main/.gitignore", &ignored)
 	tagged := "---\ntags: noshare\n---\n# T\n"
 	accesstest.ByHand(t, cn.Access, "main/_assets/tagged.md", &tagged)
 	accesstest.ByHand(t, cn.Access, "main/_assets/tagged.MD", &tagged)
