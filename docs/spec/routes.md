@@ -618,7 +618,7 @@ The window's width alone decides.
 ### The column: On this page
 
 The column starts with "On this page" (`.rail-toc`, `railToc`): the page's `##`/`###` headings (`###` a step in; frontmatter sources' "Sources" heading too, at the end) when there are at least `railTocMinHeadings` (3).
-An entry is made from the heading as the render parsed it (`Env.TOC`, `tocLabel` in `go/internal/render/headings.go`), never cut out of the rendered HTML:
+An entry is made from the heading as the render parsed it into `Env.TOC` (`tocLabel` in `go/internal/render/headings.go`), never cut out of the rendered HTML:
 its text, its code, math, emphasis and strikethrough, a link as its text, a `[[task:…]]` as the task's title, images and raw HTML left out;
 a heading written as raw HTML (`<h2>` in an HTML block) is none.
 (Cut out of the article, with its links taken out by a pattern, a heading's raw HTML came out joined anew, past the defusing: `<<a>form` a form, No form in a page posts to Zonewiki in `docs/spec/security.md`.)
