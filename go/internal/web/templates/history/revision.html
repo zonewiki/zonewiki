@@ -17,6 +17,7 @@
   {{- else if and (not .PageExists) (ne .RestoreSha .Sha)}}The last version before the page was deleted ({{.When}})
   {{- else}}The version of {{.When}}{{if and .PageExists .Back}} · {{.Back}} {{if eq .Back 1}}version{{else}}versions{{end}} back{{end}}
   {{- end}}</p>
+  {{- with .Shares}}{{if not $.NoRestore}}<p class="version-shared">{{template "share_restored" .}}</p>{{end}}{{end}}
   <div class="version-actions">
   {{- if .HasI}}<a href="{{url "diff" .Slug}}/{{.Sha}}" class="version-link">What this save changed</a>{{end -}}
   {{- if not (or .NoRestore (and .Current (eq .I 0) .HasI))}}<form method="post" action="{{if .Gone}}{{url "restore-deleted" .Slug}}/{{.Sha}}{{else}}{{url "restore" .Slug}}/{{.RestoreSha}}{{end}}" class="version-restore" data-confirm="Make this version the page again? {{with .Unkept}}{{.}}{{else}}The page as it is now stays in its history.{{end}}"><button type="submit" class="btn">Restore this version</button></form>{{end -}}

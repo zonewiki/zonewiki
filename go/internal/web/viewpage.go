@@ -61,7 +61,7 @@ func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *share
 	if sha, parent, date, ok := sv.wk.Pages.LastDeletion(rq.User, slug); ok {
 		title := sv.wk.Pages.DeletedTitle(rq.User, parent, slug)
 		sv.page(w, rq, http.StatusOK, "deleted_page.html", title, shell{}, &deletedPageView{Slug: slug, Sha: sha,
-			Date: date, NoRestore: sv.wk.Pages.NoRestoreWhy(rq.User, slug), BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, title, "", "")})
+			Date: date, NoRestore: sv.wk.Pages.NoRestoreWhy(rq.User, slug), Shares: sv.sharesOf(rq, slug), BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, title, "", "")})
 		return
 	}
 	// The page the link was on (wikilinker): its editor offers pages of the
@@ -354,15 +354,29 @@ func (sv *Server) frameOf(rq *shared.Req, slug, content string) pageFrame {
 // would once it is made (Pages.ShareSaidTo, which asks who is told); nil for
 // none. Where it can't be told, the line says that, and the log why.
 func (sv *Server) sharesOf(rq *shared.Req, slug string) *sharesView {
+	shares, err := sv.sharesTold(rq, slug)
+	if err != nil {
+		logSharesUntold(slug, err)
+	}
+	return shares
+}
+
+// sharesTold: sharesOf, why it can't be told beside it and not logged, for a
+// list that asks it of many pages.
+func (sv *Server) sharesTold(rq *shared.Req, slug string) (*sharesView, error) {
 	said, err := sv.wk.Pages.ShareSaidTo(rq.User, slug)
 	if err != nil {
-		oplog.Logf("whether a share link shows %s to strangers can't be told (where .zone/share-links is damaged, taking it away ends every link and mends that): %v", slug, err)
-		return &sharesView{Unread: true}
+		return &sharesView{Unread: true}, err
 	}
 	if said == nil {
-		return nil
+		return nil, nil
 	}
-	return &sharesView{ShareSaid: *said}
+	return &sharesView{ShareSaid: *said}, nil
+}
+
+// logSharesUntold: the log's line where sharesTold can't tell of slug.
+func logSharesUntold(slug string, err error) {
+	oplog.Logf("whether a share link shows %s to strangers can't be told (where .zone/share-links is damaged, taking it away ends every link and mends that): %v", slug, err)
 }
 
 // pageView: a page's view (view.html), in its frame.
@@ -384,6 +398,7 @@ type pageView struct {
 type deletedPageView struct {
 	view
 	Slug, Sha, Date, NoRestore string
+	Shares                     *sharesView // the open share links that will show it once restored; nil for none
 	BreadcrumbHTML             template.HTML
 }
 

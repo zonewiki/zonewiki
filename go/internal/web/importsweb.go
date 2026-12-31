@@ -58,6 +58,7 @@ type importReport struct {
 	Kind             string // what kind of folder it is ("an Obsidian vault"), "" for markdown notes
 	Pages, Files     int
 	Sections         []importSection
+	Shares           *sharesView // the open share links that will show what lands in Folder; nil for none
 }
 
 // importSection: one kind of the report's lines, rendered (they are
@@ -356,7 +357,8 @@ func (sv *Server) readImportForm(mr *multipart.Reader, zip string) (name string,
 // reportOf: the report of what wi imports, as its conversion kept it
 // (KeepReport).
 func (sv *Server) reportOf(rq *shared.Req, wi wiki.WaitingImport) *importReport {
-	rep := &importReport{ID: wi.ID, Folder: wi.Folder, Name: wi.Name, Pages: wi.Pages, Files: wi.Files}
+	rep := &importReport{ID: wi.ID, Folder: wi.Folder, Name: wi.Name, Pages: wi.Pages, Files: wi.Files,
+		Shares: sv.sharesOf(rq, wi.Folder+"/index")} // the page Import always makes there
 	if wi.Report.Source != mdimport.Markdown {
 		rep.Kind = wi.Report.Source.Phrase()
 	}

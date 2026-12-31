@@ -1,0 +1,5 @@
+{{- /* Beside a deleted page's Restore, where a share link will show the page
+    then (sharesView), for who is in its space. */}}
+{{define "share_restored" -}}
+{{if .Unread}}Whether strangers will read it by a share link can't be told now. Ask an admin of this wiki.{{else}}Strangers with a link read it once it is restored.{{end}}
+{{- end}}

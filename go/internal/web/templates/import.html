@@ -16,6 +16,9 @@
   <strong>{{.Pages}} {{if eq .Pages 1}}page{{else}}pages{{end}}</strong>{{if .Files}} and <strong>{{.Files}} {{if eq .Files 1}}file{{else}}files{{end}}</strong>{{end}}
   will go into the new folder <code>{{.Folder}}/</code>, whose index page lists them and keeps this report.
   {{- with .Kind}} It is {{.}}: its own syntax is converted.{{end}}</p>
+{{- with .Shares}}
+<p class="import-shared">{{if .Unread}}Whether strangers read this folder by a share link can't be told now. Ask an admin of this wiki.{{else}}Strangers with a link read what lands there.{{end}}</p>
+{{- end}}
 {{- range .Sections}}
 <h2>{{.Title}}</h2>
 <div class="page-content import-lines">{{.HTML}}</div>

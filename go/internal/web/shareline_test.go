@@ -1,14 +1,17 @@
 package web
 
 import (
+	"encoding/json"
 	"html"
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 	"zonewiki/internal/store"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -87,6 +90,65 @@ func TestTheShareLineIsForThePagesMembers(t *testing.T) {
 			t.Errorf("with share links off %s has a word of them", at)
 		}
 	}
+}
+
+// Before Import and beside every Restore of a deleted page, whoever is told of
+// share links reads that strangers will read what lands in a shared folder,
+// or that it can't be told; elsewhere and with share links off there is no
+// word of it. Whom it is told is the share line's to ask (ShareSaidTo).
+func TestImportAndRestoreSayWhoReadsByLink(t *testing.T) {
+	t.Parallel()
+	wk, do := brokenPastWeb(t)
+	wk.Store.Cfg.ShareLinks = true
+	one := "# Gone\n"
+	for _, rel := range []string{"zeta/f/gone.md", "main/f/gone.md"} {
+		wikitest.LandTexts(t, wk, "bob", "Create", map[string]*string{rel: &one})
+		wikitest.LandTexts(t, wk, "bob", "Delete", map[string]*string{rel: nil})
+	}
+	wikitest.Share(t, wk, "bob", "zeta/f/", 7)
+	waiting := func(folder, id string) string {
+		wi := wiki.WaitingImport{ID: strings.Repeat(id, 32), User: "alice", Folder: folder, Name: "v", Pages: 1, At: wk.Store.Now()}
+		if err := os.MkdirAll(wi.Dir(wk), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		b, err := json.Marshal(wi)
+		if err == nil {
+			err = os.WriteFile(filepath.Join(wi.Dir(wk), "import.json"), b, 0o600)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return "/import?id=" + wi.ID
+	}
+	inF, beside := waiting("zeta/f/v", "a"), waiting("zeta/v", "b")
+	said := func(at string) string {
+		rec := do("alice", "GET", at, nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("alice at %s: %d", at, rec.Code)
+		}
+		return strings.Join(regexp.MustCompile(`(Strangers with a link|Whether strangers)[^<]*`).FindAllString(html.UnescapeString(rec.Body.String()), -1), "|")
+	}
+	row := regexp.MustCompile(`href="(/revision/zeta/f/gone/[0-9a-f]+)"`).FindStringSubmatch(do("alice", "GET", "/page/_deleted", nil).Body.String())
+	if row == nil {
+		t.Fatal("zeta/f/gone isn't in Deleted Pages")
+	}
+	const lands, back = "Strangers with a link read what lands there.", "Strangers with a link read it once it is restored."
+	const landsUntold, backUntold = "Whether strangers read this folder by a share link can't be told now. Ask an admin of this wiki.", "Whether strangers will read it by a share link can't be told now. Ask an admin of this wiki."
+	check := func(when string, want map[string]string) {
+		t.Helper()
+		for at, want := range want {
+			if got := said(at); got != want {
+				t.Errorf("%s: alice at %s reads %q, want %q", when, at, got, want)
+			}
+		}
+	}
+	check("shared", map[string]string{inF: lands, beside: "", "/page/_deleted": back, "/page/zeta/f/gone": back, row[1]: back, "/page/zeta/gone": "", "/page/main/f/gone": ""})
+	if err := os.WriteFile(wk.Store.StatePath("share-links"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	check("damaged", map[string]string{inF: landsUntold, "/page/zeta/f/gone": backUntold, row[1]: backUntold})
+	wk.Store.Cfg.ShareLinks = false
+	check("off", map[string]string{inF: "", "/page/_deleted": "", "/page/zeta/f/gone": "", row[1]: ""})
 }
 
 // Renamed into a shared folder of its own space, a page comes back with the
