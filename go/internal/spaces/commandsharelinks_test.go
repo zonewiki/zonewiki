@@ -1,8 +1,11 @@
 package spaces
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
@@ -57,7 +60,9 @@ func TestACommandsChangeEndsTheShareLinks(t *testing.T) {
 	lock := wk.StatePath("share-links.lock")
 	mustDo(t, os.Remove(lock))
 	mustDo(t, os.Mkdir(lock, 0o700))
-	if err := disabled(true); !SharesLeft(err) {
+	err := disabled(true)
+	var why *fs.PathError
+	if !SharesLeft(err) || !errors.As(err, &why) || !strings.Contains(err.Error(), ".zone/share-links") {
 		t.Errorf("links that can't be ended: %v", err)
 	}
 	if s := SettingsOf(spacesFileText(t, wk, wk.ConfigPath())); !s.Users["ben"].Disabled {
