@@ -1,0 +1,123 @@
+package wiki
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/plaintest"
+	"zonewiki/internal/store"
+)
+
+// sharesPath: the file of wk's share links.
+func sharesPath(wk *Wiki) string { return wk.Store.StatePath("share-links") }
+
+// sharesLeft: a share link to a page of the main space by each of makers in
+// wk's folder, as an earlier run left them.
+func sharesLeft(t *testing.T, wk *Wiki, makers ...string) {
+	t.Helper()
+	var links []access.ShareLink
+	for _, by := range makers {
+		links = append(links, access.ShareLink{ID: "of-" + by, Hash: people.HashToken(by), Target: "main/p", By: by,
+			Made: time.Now().Add(-time.Hour), Until: time.Now().Add(time.Hour)})
+	}
+	b, err := json.Marshal(links)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sharesPath(wk), b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// What Zonewiki's own start (startKindChildRun) does with the share links an
+// earlier run left, alice having been taken out while it was down: off, their
+// file goes, or the start stops; on, those of who lost the right go, and a
+// file that can't be read is said in the log, left as it is, and stops nothing.
+func TestShareLinksAtAStart(t *testing.T) {
+	t.Parallel()
+	damaged := func(t *testing.T, path string) {
+		if err := os.WriteFile(path, []byte("[{"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gone := func(t *testing.T, path string) {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, c := range map[string]struct {
+		env  string
+		set  func(t *testing.T, path string)
+		left string // in the file after the start; "": no file
+		says string // in the start's output
+		stop bool
+	}{
+		"off":          {env: "off", says: "every share link ended: 2"},
+		"not set":      {says: "every share link ended: 2"},
+		"off, damaged": {env: "off", set: damaged, says: "every share link ended; how many isn't known"},
+		"off, not to be removed": {env: "off", set: func(t *testing.T, path string) {
+			gone(t, path)
+			if err := os.MkdirAll(filepath.Join(path, "in it"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}, says: ".zone/share-links can't be removed", stop: true},
+		"on":           {env: "on", left: "of-bob", says: "lost the right to them or a stop cut off their move: 1"},
+		"on, damaged":  {env: "on", set: damaged, left: "[{", says: "ending the share links whose makers lost the right to them: "},
+		"off, no file": {env: "off", set: gone},
+		"on, no file":  {env: "on", set: gone},
+		"another word": {env: "onn", left: "of-alice", says: "ZONE_SHARE_LINKS is", stop: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			wk, _ := configWiki(t, "[user bob]\npassword = "+people.HashPassword("bob-pw")+"\nrole = admin\n")
+			grantsNamed(t, wk)
+			sharesLeft(t, wk, "alice", "bob")
+			if c.set != nil {
+				c.set(t, sharesPath(wk))
+			}
+			wk.Settle()
+			out, err := startKindChildRun(wk.Store.Cfg.Data, "ZONE_SHARE_LINKS="+c.env)
+			if (err != nil) != c.stop || !strings.Contains(out, c.says) {
+				t.Errorf("the start: %v, want it stopped: %v, saying %q\n%s", err, c.stop, c.says, out)
+			}
+			if c.says == "" && (strings.Contains(out, "share link") || namingThere(sharesPath(wk)+".lock")) {
+				t.Errorf("a start without share links says or writes something of them:\n%s", out)
+			}
+			if c.stop && c.left == "" {
+				return // what can't be removed is there
+			}
+			if c.left == "" {
+				if namingThere(sharesPath(wk)) {
+					t.Error("the share links' file is there")
+				}
+				return
+			}
+			text := plaintest.FileText(t, sharesPath(wk))
+			if !strings.Contains(text, c.left) || !c.stop && strings.Contains(text, "of-alice") {
+				t.Errorf("the share links after the start: %s; want %s", text, c.left)
+			}
+		})
+	}
+}
+
+// A start of a wiki without users, which isn't named, ends the share links
+// from a time it had some too, on or off.
+func TestShareLinksAtAStartWithoutUsers(t *testing.T) {
+	t.Parallel()
+	for _, on := range []bool{true, false} {
+		wk := namingWiki(t, false)
+		wk.Store.Cfg.ShareLinks = on
+		sharesLeft(t, wk, "alice")
+		if kind := wk.StartFromSettings(wk.Store.Settings()); kind != store.NotNamed {
+			t.Fatalf("on %v: the start: %v", on, kind)
+		}
+		if namingThere(sharesPath(wk)) && strings.Contains(plaintest.FileText(t, sharesPath(wk)), "of-alice") {
+			t.Errorf("on %v: the share link is left", on)
+		}
+	}
+}

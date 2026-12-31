@@ -292,8 +292,9 @@ func TestNamingThatFailsLeavesNoUsersSpace(t *testing.T) {
 	}
 }
 
-// namingOldAccess: a connection of alice's and an admin link in wk's
-// folder, left from a time the wiki had users.
+// namingOldAccess: a connection of alice's, an admin link and a share link
+// in wk's folder, left from a time the wiki had users; share links are on in
+// wk, as off ends them at any start.
 func namingOldAccess(t *testing.T, wk *Wiki) {
 	t.Helper()
 	if _, _, err := wk.Access.NewGrant("alice", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
@@ -302,6 +303,8 @@ func namingOldAccess(t *testing.T, wk *Wiki) {
 	if _, err := wk.Spaces.MakeLink(wk.Store.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
 		t.Fatal(err)
 	}
+	wk.Store.Cfg.ShareLinks = true
+	sharesLeft(t, wk, "alice")
 }
 
 // namingNoOldAccess: none of namingOldAccess's is left in wk's folder.
@@ -312,6 +315,9 @@ func namingNoOldAccess(t *testing.T, wk *Wiki) {
 	}
 	if links, err := wk.Spaces.ReadLinks(); len(links) != 0 || err != nil {
 		t.Errorf("links left: %+v, %v", links, err)
+	}
+	if namingThere(sharesPath(wk)) {
+		t.Error("the share links' file is left")
 	}
 }
 
@@ -330,24 +336,29 @@ func TestNamingAtStartEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 }
 
 // namingSweepStopped: a new wiki's first start stopped in a child process
-// as its sweep of file ("connections" or "links") fails, a folder in the
-// file's place, and the file then back as it was, namingOldAccess in it.
+// as its sweep of file ("connections", "links" or "share links") fails, a
+// folder with something in it in the file's place, and the file then back as
+// it was, namingOldAccess in it; share links on.
 func namingSweepStopped(t *testing.T, file string) *Wiki {
 	t.Helper()
 	wk := namingWiki(t, true)
 	namingOldAccess(t, wk)
-	path := map[string]string{"connections": wk.Access.GrantsPath(), "links": wk.Store.StatePath("links")}[file]
+	path := map[string]string{"connections": wk.Access.GrantsPath(), "links": wk.Store.StatePath("links"), "share links": sharesPath(wk)}[file]
+	says := "the wiki is named at this start, which first ends every connection"
+	if file == "share links" {
+		says = ".zone/share-links can't be removed"
+	}
 	if err := os.Rename(path, path+"-aside"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(path, 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Join(path, "in it"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	wk.Settle()
-	if out, err := startKindChildRun(wk.Store.Cfg.Data); err == nil || !strings.Contains(out, "the wiki is named at this start, which first ends every connection") {
+	if out, err := startKindChildRun(wk.Store.Cfg.Data, "ZONE_SHARE_LINKS=on"); err == nil || !strings.Contains(out, says) {
 		t.Fatalf("the start isn't stopped: %v\n%s", err, out)
 	}
-	if err := os.Remove(path); err != nil || os.Rename(path+"-aside", path) != nil {
+	if err := os.RemoveAll(path); err != nil || os.Rename(path+"-aside", path) != nil {
 		t.Fatal("the file isn't back")
 	}
 	return wk
@@ -359,7 +370,7 @@ func namingSweepStopped(t *testing.T, file string) *Wiki {
 // opened for a new alice.
 func TestNamingAtStartStopsWhereItsSweepFails(t *testing.T) {
 	t.Parallel()
-	for _, file := range []string{"connections", "links"} {
+	for _, file := range []string{"connections", "links", "share links"} {
 		t.Run(file, func(t *testing.T) {
 			if wk := namingSweepStopped(t, file); namingThere(namingMain(wk)) {
 				t.Error("the stopped start named the wiki")
@@ -373,9 +384,10 @@ func TestNamingAtStartStopsWhereItsSweepFails(t *testing.T) {
 // wiki's start, it sweeps only who went while it was down.
 func TestNamingStoppedAtItsSweepIsDoneByTheNextStart(t *testing.T) {
 	t.Parallel()
-	for _, file := range []string{"connections", "links"} {
+	for _, file := range []string{"connections", "links", "share links"} {
 		t.Run(file, func(t *testing.T) {
 			wk := namingNext(t, namingSweepStopped(t, file))
+			wk.Store.Cfg.ShareLinks = true
 			wk.StartFromSettings(wk.Store.Settings())
 			namingNoOldAccess(t, wk)
 		})

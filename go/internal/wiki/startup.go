@@ -107,9 +107,9 @@ func (wk *Wiki) storesCheck() error {
 // finished (EndResetConnections), and the links of admins demoted
 // and the connections of users removed while Zonewiki was down ended
 // where it has users (where it is named now, every user's, and a sweep
-// that fails stops the start). It returns what MakeReady does with its
-// users. OpenFolder took the folder's lock
-// and checked it before.
+// that fails stops the start); the share links ended or swept first
+// (startShares), in a wiki not named too. It returns what MakeReady does
+// with its users. OpenFolder took the folder's lock and checked it before.
 func (wk *Wiki) StartFromSettings(s *Settings) store.StartKind {
 	if err := wk.Store.DropSequences(); err != nil {
 		Fatal(fmt.Errorf("%v: mend that and start again", err))
@@ -125,6 +125,9 @@ func (wk *Wiki) StartFromSettings(s *Settings) store.StartKind {
 	}
 	kind, err := wk.startKind()
 	if err != nil {
+		Fatal(err)
+	}
+	if err := wk.startShares(kind); err != nil {
 		Fatal(err)
 	}
 	// No set before here (nil): a name gone and back while Zonewiki was
@@ -155,6 +158,31 @@ func (wk *Wiki) StartFromSettings(s *Settings) store.StartKind {
 			"and that failed (%v): mend that (the file, its folder, its owner, the disk) and start again", err))
 	}
 	return kind
+}
+
+// startShares: what a start does with the share links, before anything
+// listens. With them off (Config.ShareLinks), or where the wiki is named now,
+// whose users are others than those who made them, every one ends, and one
+// that may be left is an error, which stops the start: it would open once
+// they are on again, or for a user named the same. With them on, those whose
+// maker lost the right while Zonewiki was down end (SweepSharesAtStart), by the
+// settings in effect, which have the spaces' lists; a sweep that fails is
+// logged and the start goes on, as each request asks the maker's right.
+func (wk *Wiki) startShares(kind store.StartKind) error {
+	if !wk.Store.Cfg.ShareLinks || kind == store.NameNow {
+		if _, err := wk.Access.EndAllShares(); err != nil {
+			return fmt.Errorf("every share link ends at a start with them off (ZONE_SHARE_LINKS) and at one that names the wiki, "+
+				"and that failed (%v): mend that (the file, its folder, its owner, the disk) and start again", err)
+		}
+		return nil
+	}
+	n, err := wk.Access.SweepSharesAtStart(wk.Store.Settings())
+	if err != nil {
+		oplog.Logf("ending the share links whose makers lost the right to them: %v", err)
+	} else if n > 0 {
+		oplog.Logf("share links ended, as their makers lost the right to them or a stop cut off their move: %d", n)
+	}
+	return nil
 }
 
 // settingsTaken: what changes with the settings beyond reading them and

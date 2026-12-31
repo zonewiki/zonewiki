@@ -112,10 +112,10 @@ const startKindChild = "ZONE_TEST_START_CHILD"
 
 // startKindChildRun: Zonewiki's start of the wiki in dir as main makes it
 // (OpenFolder, StartFromSettings, MakeReady), in a child process; its output and
-// error (a refused start: exit status 1).
-func startKindChildRun(dir string) (string, error) {
+// error (a refused start: exit status 1). env: more of its environment.
+func startKindChildRun(dir string, env ...string) (string, error) {
 	cmd := exec.Command(os.Args[0], "-test.run=^TestStartKindChild$", "-test.count=1", "-test.v")
-	cmd.Env = append(os.Environ(), startKindChild+"=1", "ZONE_DATA="+dir)
+	cmd.Env = append(append(os.Environ(), startKindChild+"=1", "ZONE_DATA="+dir), env...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
