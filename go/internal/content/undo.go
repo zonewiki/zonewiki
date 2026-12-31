@@ -254,6 +254,9 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 		cn.ForgetUsage()
 	}
 	plan.Done.Written = cn.seenWritten(user, landed.D)
+	if err == nil {
+		plan.Done.Lost = lostOf(landed.D, plan.Done.Written)
+	}
 	if cn.ChangedMeanwhile(err) {
 		return "", cn.undoChangedRefusal(plan, tw)
 	}
@@ -288,6 +291,19 @@ func (cn *Content) planUndoTasks(user access.Asker, w *undoTasks) (tasks taskfil
 // folder: what a door may name to them and ask git of (Shared.GitIgnored).
 func (cn *Content) seenWritten(user access.Asker, d storage.Landed) []string {
 	return slices.DeleteFunc(slices.Clone(d.Written), func(rel string) bool { return !cn.CanSeePath(user, rel) })
+}
+
+// lostOf: those of written, files d's landing wrote, that it took away though
+// its version doesn't name them: git didn't track them, as it ignores them.
+// Read off the landing, as git status can't tell of a file that is gone
+// (Shared.GitIgnored). None without a history, whose landings name every file.
+func lostOf(d storage.Landed, written []string) (lost []string) {
+	for _, rel := range written {
+		if _, there := d.At[rel]; !there && !slices.Contains(d.Changed, rel) {
+			lost = append(lost, rel)
+		}
+	}
+	return lost
 }
 
 // undoChangedRefusal: an undo the store found a file of not as the plan

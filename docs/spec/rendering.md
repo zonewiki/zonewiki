@@ -619,6 +619,7 @@ Of an ignored file Zonewiki says so instead of promising a version (`Shared.GitI
 | The page, beside "Changed …", to who could commit it | that git ignores it and Zonewiki keeps no new versions of it; the page view asks git nothing more for it (`Shared.PageChange`), and the answer is kept as long as the page's file and its repository's history stay as they are, so a `.gitignore` edited since shows with the next change of either |
 | Its History | the same line, above the versions from before, if any |
 | An assistant's write | a note that no version is kept (Every write is a version, in `docs/spec/mcp.md`) |
+| An assistant's undo (`undo_changes`) that takes a task file away | the same note, read off the undo's landing: a file taken away that its commit doesn't name (`lostOf` in `go/internal/content/undo.go`), as git tells nothing of one that is gone |
 | An undo that would write over it | refused with that, as committing it first is no way out |
 | `POST /api/commit-file` | 400, that git ignores the file, to who could commit it; to another reader "File is not uncommitted", as of any file |
 | `zonewiki export` | that the file isn't in the export and committing won't change that (Text that is not committed, in `docs/spec/deployment.md`) |

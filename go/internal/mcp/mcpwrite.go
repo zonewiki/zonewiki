@@ -882,7 +882,7 @@ func (tl *Tools) undoChangesTool(ph shared.PagesHeld, args jsonobj.Obj, base str
 	if more := len(done.Back) - undoPageLines; more > 0 {
 		lines = append(lines, "… and "+strconv.Itoa(more)+" more pages (history lists them)")
 	}
-	unversioned := unversionedOf(tl.wk.Shared.GitIgnored(done.Written...))
+	unversioned := unversionedOf(tl.wk.Shared.GitIgnored(done.Written...)).and(unversioned{files: done.Lost})
 	out := history.UndoneSays(done) + unversioned.commits(" The undo is a change itself (history), and can be undone.") + unversioned.note()
 	if len(lines) > 0 {
 		out += "\n" + strings.Join(lines, "\n")

@@ -724,10 +724,11 @@ const NoClientName = "An MCP client"
 // many filter tabs and settings for new tasks have a tag's name back. Sha: the undo's
 // commit (Land's sha) in its store, zero where none was made. Written: the
 // files it wrote that its user sees, from the wiki's folder; none where a
-// commit is read back as an undo (Changes).
+// commit is read back as an undo (Changes). Lost: those of Written it took
+// away without a version saying so, as git ignored them.
 type Undone struct {
 	Sha                                 storage.VersionAt
-	Written                             []string
+	Written, Lost                       []string
 	Back, Gone                          []string
 	FilesBack, FilesGone                []string
 	TasksBack, TasksGone, TasksReturned []string

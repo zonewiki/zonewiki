@@ -159,33 +159,55 @@ func TestAnUndoWhereGitIgnoresPromisesNoUndo(t *testing.T) {
 	}
 }
 
-// So is an upload an undo brings back, and what it writes in a task file.
+// So is an upload an undo brings back, what it writes in a task file, and a
+// task file it takes away that a person took out of git.
 func TestAnUndoOfAnUploadOrATaskGitIgnoresSaysSo(t *testing.T) {
 	t.Parallel()
 	upload, open := layouttest.Uploads(layouttest.Main, "x.bin"), layouttest.Tasks(layouttest.Main, "lists", "chores", "tasks.json")
-	for file, change := range map[string]func(wk *wiki.Wiki){
-		upload: func(wk *wiki.Wiki) {
+	closed := layouttest.ClosedFile(layouttest.Main, layouttest.Latest, "chores")
+	closeTask := func(t *testing.T, wk *wiki.Wiki) { // the list's one task closed, so its file of open ones is gone
+		unversionedCall(t, wk, "create_task_list", map[string]any{"name": "chores", "space": "main"})
+		unversionedCall(t, wk, "create_task", map[string]any{"title": "Sweep", "list": "main/chores"})
+		unversionedCall(t, wk, "update_task", map[string]any{"id": wk.Access.TaskFiles.Open(access.AsUser("alice"))[0].ID, "status": "done"})
+	}
+	for file, c := range map[string]struct {
+		change func(t *testing.T, wk *wiki.Wiki)
+		back   bool // the undo brings the file back, else it takes it away
+	}{
+		upload: {func(t *testing.T, wk *wiki.Wiki) {
 			wikitest.LandTexts(t, wk, "alice", "Add", map[string]*string{upload: plaintest.TextPtr("bytes")})
 			wikitest.LandTexts(t, wk, "alice", "Delete", map[string]*string{upload: nil})
-		},
-		open: func(wk *wiki.Wiki) { // the list's one task closed, so its file of open ones is gone
-			unversionedCall(t, wk, "create_task_list", map[string]any{"name": "chores", "space": "main"})
-			unversionedCall(t, wk, "create_task", map[string]any{"title": "Sweep", "list": "main/chores"})
-			unversionedCall(t, wk, "update_task", map[string]any{"id": wk.Access.TaskFiles.Open(access.AsUser("alice"))[0].ID, "status": "done"})
-		},
+		}, true},
+		open:   {closeTask, true},
+		closed: {closeTask, false},
 	} {
-		for ignore, ignored := range map[string]bool{"*.bin\ntasks.json\n": true, "": false} {
+		for ignore, ignored := range map[string]bool{"*.bin\ntasks.json\nclosed.json\n": true, "": false} {
 			wk := unversionedWiki(t, "")
-			change(wk)
-			if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, file)); !os.IsNotExist(err) {
-				t.Fatalf("%s before the undo: %v, want none", file, err)
+			c.change(t, wk)
+			there := func() bool {
+				_, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, file))
+				return err == nil
+			}
+			if there() == c.back {
+				t.Fatalf("%s there before the undo: %v", file, !c.back)
 			}
 			sha := storetest.HeadSHA(t, wk.Store, "main")
 			if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "main", ".gitignore"), []byte(ignore), 0o666); err != nil {
 				t.Fatal(err)
 			}
+			if ignored && !c.back {
+				for _, args := range [][]string{{"rm", "-q", "--cached", strings.TrimPrefix(file, "main/")}, {"commit", "-q", "-m", "Untrack"}} {
+					if r := storetest.GitIn(t, wk.Store, "main", args...); r.Code != 0 {
+						t.Fatal(r.Stderr)
+					}
+				}
+			}
 			got := unversionedCall(t, wk, "undo_changes", map[string]any{"versions": []string{sha + "@main"}})
-			if strings.Contains(got, "can be undone") == ignored || strings.Contains(got, "git ignores "+file+" (.gitignore)") != ignored {
+			if there() != c.back {
+				t.Fatalf("%s there after the undo: %v", file, !c.back)
+			}
+			_, note, _ := strings.Cut(got, "Note: git ignores ")
+			if strings.Contains(got, "can be undone") == ignored || strings.Contains(note, file) != ignored {
 				t.Errorf("%s, .gitignore %q: %s", file, ignore, got)
 			}
 		}
