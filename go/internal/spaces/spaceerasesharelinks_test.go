@@ -13,18 +13,20 @@ import (
 // A space deleted for good leaves no share link, also where its deletion
 // stops; and as a deletion reads every space's file again, each set of
 // settings it puts in effect ends the links of who was taken off another
-// space by hand just then, given back since or not.
+// space by hand just then, given back since or not, with ReloadMu let go.
 func TestADeletionEndsTheShareLinksOnEveryStore(t *testing.T) {
 	const folderGone store.Step = "erase-folder"
 	onDeleteStores(t, func(t *testing.T, sqlite bool) {
 		for name, c := range map[string]struct {
 			off, back store.Step // yard's file by hand, without bob and as it was
 			stop      bool       // at off
+			unread    bool       // from off on the list of the repositories, which fails the deletion on git
 		}{
 			"before it, back at its intent":  {off: "", back: stepEraseIntent},
 			"at its intent, back at its end": {off: stepEraseIntent, back: stepEraseClean},
 			"as its folder's step fails":     {off: folderGone, stop: true},
 			"at its end":                     {off: stepEraseClean},
+			"as the stores can't be read":    {off: stepEraseFile, unread: true},
 		} {
 			t.Run(name, func(t *testing.T) {
 				wk, _ := deleteWiki(t, sqlite, "shed")
@@ -40,6 +42,15 @@ func TestADeletionEndsTheShareLinksOnEveryStore(t *testing.T) {
 				if c.off == "" {
 					yard("alice:owns")
 				}
+				taken := wk.ListsTaken
+				wk.ListsTaken = func(s *people.Settings) {
+					if !wk.ReloadMu.TryLock() {
+						t.Error("the links end with ReloadMu held")
+					} else {
+						wk.ReloadMu.Unlock()
+					}
+					taken(s)
+				}
 				seen := map[store.Step]bool{}
 				wk.Steps = func(at store.Step, _ store.Landing) error {
 					switch seen[at] = true; at {
@@ -47,12 +58,15 @@ func TestADeletionEndsTheShareLinksOnEveryStore(t *testing.T) {
 						if yard("alice:owns"); c.stop {
 							return errDeleteStop
 						}
+						if c.unread {
+							mustDo(t, os.WriteFile(wk.StatePath(store.ReposListName), []byte("dev\n"), 0o600))
+						}
 					case c.back:
 						yard("alice:owns, bob:writes")
 					}
 					return nil
 				}
-				if _, err := deleteYes(t, wk, "alice", "shed", "shed"); (err != nil) != c.stop || c.off != "" && !seen[c.off] || c.back != "" && !seen[c.back] {
+				if _, err := deleteYes(t, wk, "alice", "shed", "shed"); (err != nil) != (c.stop || c.unread && !sqlite) || c.off != "" && !seen[c.off] || c.back != "" && !seen[c.back] {
 					t.Fatalf("the deletion: %v, by %v", err, seen)
 				}
 				links, err := wk.Shares()
