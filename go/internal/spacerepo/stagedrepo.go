@@ -197,22 +197,27 @@ func ZoneAuthorsIn(ctx context.Context, dir string) (author, coAuthor bool, err 
 // convertible: an error where git can't convert one of commits, whose
 // headers name an encoding, to UTF-8: it shows such a commit as it is and
 // says nothing, but leaves the header's encoding line, which it drops from
-// one it converted. One whose author line the conversion lost (under
-// UTF-16, whose bytes git commit doesn't write) is an error too.
+// one it converted. One whose author line isn't one name and address then is
+// an error too: lost (under UTF-16, whose bytes git commit doesn't write), or
+// with a second address, by which the history's search finds the commit.
 func (s StagedRepo) convertible(git, commits []string) error {
-	bad := ""
+	bad, first := 0, ""
 	read, err := s.records(strings.Join(commits, "\n")+"\n", 1, func(f []string) bool {
 		header, _, _ := strings.Cut(f[0], "\n\n")
-		if !strings.Contains(header, "\nauthor ") || strings.Contains(header, "\nencoding ") {
-			bad, _, _ = strings.Cut(header, "\n") // commit ID
+		_, author, _ := strings.Cut(header, "\nauthor ")
+		author, _, _ = strings.Cut(author, "\n")
+		if strings.Count(author, "<") != 1 || strings.Contains(header, "\nencoding ") {
+			if bad++; bad == 1 {
+				first, _, _ = strings.Cut(header, "\n") // commit ID
+			}
 		}
-		return bad != ""
-	}, append(git, "log", "-z", "--no-walk=unsorted", "--stdin", "--no-show-signature", "--encoding=UTF-8", "--format=raw")...)
+		return false
+	}, append(git, "log", "-z", "--no-walk=unsorted", "--stdin", "--no-show-signature", "--no-color", "--encoding=UTF-8", "--format=raw")...)
 	switch {
 	case err != nil:
 		return fmt.Errorf("git can't read the history's commits in another encoding: %w", err)
-	case bad != "":
-		return fmt.Errorf("git can't convert the %s from the encoding its header names, so whether it names a Zonewiki's user can't be told", bad)
+	case bad > 0:
+		return fmt.Errorf("git can't convert %d of the history's commits from the encoding their headers name (the first: %s), so whether they name a Zonewiki's user can't be told: adopt a history whose commits name the encoding they are in", bad, first)
 	case read != len(commits):
 		return fmt.Errorf("git read %d of the history's %d commits in another encoding", read, len(commits))
 	}

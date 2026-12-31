@@ -1,6 +1,7 @@
 package spacerepo
 
 import (
+	"cmp"
 	"context"
 	"os"
 	"os/exec"
@@ -113,15 +114,11 @@ func TestZoneAuthorsIn(t *testing.T) {
 			t.Errorf("%q: %v, co-author %v, %v; want %v alone", author, got, co, err, want)
 		}
 	}
-	encodings := map[string]string{"alice+AEA-zone": "UTF-7", "Ren\xe9": "ISO-8859-1", "Rene": "utf8"}
 	for message, want := range map[string]bool{
 		"a\n\nCo-authored-by: alice <alice@zone>":                                 true,
 		"a\n\nCo-authored-by: bob <bob@leaf>":                                     true,
 		"a\n\nco-AUTHORED-by:   alice <alice@zone>  \nSigned-off-by: dan <dan@x>": true,
 		"a\n\nCo-authored-by: dan <dan@x>\nCo-authored-by: alice <alice@zone>":    true,
-		"a\n\nCo-authored-by: alice <alice+AEA-zone>":                             true,  // in UTF-7, as the commit says: the history shows it converted
-		"a\n\nCo-authored-by: Ren\xe9 <rene@x>":                                   false, // an old history's encoding, which git converts
-		"a\n\nCo-authored-by: Rene <rene@x>":                                      false, // nothing to convert
 		"a\n\nCo-authored-by: dan <dan@x>":                                        false,
 		"a\n\nCo-authored-by: carol <carol@zone.example>":                         false,
 		"a\n\nCo-authored-by: alice <alice@zone>\n\nMore of the text.":            false, // a line of the body
@@ -130,25 +127,60 @@ func TestZoneAuthorsIn(t *testing.T) {
 		dir := t.TempDir()
 		stagedRepoGit(t, dir, "init", "-q")
 		stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "-m", message)
-		for part, encoding := range encodings {
-			if !strings.Contains(message, part) {
-				continue
-			}
-			// No "+" of a time zone: UTF-7 has none, and git couldn't convert the commit.
-			raw := "tree " + stagedRepoGit(t, dir, "rev-parse", "HEAD^{tree}") + "\nauthor T <t@x> 1700000000 -0100\ncommitter T <t@x> 1700000000 -0100\nencoding " + encoding + "\n\n" + message + "\n"
-			file := filepath.Join(t.TempDir(), "commit")
-			if err := os.WriteFile(file, []byte(raw), 0o666); err != nil {
-				t.Fatal(err)
-			}
-			stagedRepoGit(t, dir, "reset", "-q", "--soft", stagedRepoGit(t, dir, "hash-object", "-t", "commit", "-w", file))
-		}
 		stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "-m", "b")
 		if got, co, err := ZoneAuthorsIn(context.Background(), dir); got || co != want || err != nil {
 			t.Errorf("%q: %v, co-author %v, %v; want a co-author: %v", message, got, co, err, want)
 		}
 	}
+	// A commit whose header names an encoding is judged as git converts it; one
+	// it can't convert is an error. UTF-7 has no "+" of a time zone.
+	for name, c := range map[string]struct {
+		encoding, author, zone, with string
+		by, co, fails                bool
+	}{
+		"an author in UTF-7":                {encoding: "UTF-7", author: "alice <alice+AEA-zone>", by: true},
+		"a co-author in UTF-7":              {encoding: "UTF-7", with: "alice <alice+AEA-zone>", co: true},
+		"an old history's encoding":         {encoding: "ISO-8859-1", author: "Ren\xe9 <rene@x>", with: "Ren\xe9 <rene@x>"},
+		"nothing to convert":                {encoding: "utf8", author: "Rene <rene@x>", zone: "+0000"},
+		"an author git can't convert":       {encoding: "UTF-7", author: "alice <alice+AEA-zone>", zone: "+0000", fails: true},
+		"a co-author git can't convert":     {encoding: "x-no-encoding", with: "alice <alice+AEA-zone>", fails: true},
+		"UTF-16, which makes no text of it": {encoding: "UTF-16", author: "alice <alice@zone>", fails: true},
+		"a second address once it is UTF-8": {encoding: "UTF-7", author: "alice +ADw-foo+AEA-x+AD4- <alice@zone>", fails: true},
+	} {
+		dir := t.TempDir()
+		stagedRepoGit(t, dir, "init", "-q")
+		stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "-m", "a")
+		zone := cmp.Or(c.zone, "-0100")
+		raw := "tree " + stagedRepoGit(t, dir, "rev-parse", "HEAD^{tree}") + "\nauthor " + cmp.Or(c.author, "T <t@x>") + " 1700000000 " + zone +
+			"\ncommitter T <t@x> 1700000000 " + zone + "\nencoding " + c.encoding + "\n\na\n\nCo-authored-by: " + cmp.Or(c.with, "dan <dan@x>") + "\n"
+		if c.encoding == "UTF-16" && len(raw)%2 == 1 { // an even count of bytes, which git converts, into no text
+			raw += "\n"
+		}
+		file := filepath.Join(t.TempDir(), "commit")
+		if err := os.WriteFile(file, []byte(raw), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		stagedRepoGit(t, dir, "reset", "-q", "--soft", stagedRepoGit(t, dir, "hash-object", "-t", "commit", "-w", file))
+		stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "-m", "b")
+		if by, co, err := ZoneAuthorsIn(context.Background(), dir); by != c.by || co != c.co || (err != nil) != c.fails {
+			t.Errorf("%s: %v, co-author %v, %v; want %v, %v, an error: %v", name, by, co, err, c.by, c.co, c.fails)
+		}
+	}
 	if _, _, err := ZoneAuthorsIn(context.Background(), t.TempDir()); err == nil {
 		t.Error("no repository: no error")
+	}
+	// A history that breaks off behind its head could hide one.
+	dir := t.TempDir()
+	stagedRepoGit(t, dir, "init", "-q")
+	stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "-m", "a")
+	lost := stagedRepoGit(t, dir, "rev-parse", "HEAD")
+	stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "-m", "b")
+	stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "-m", "c") // git says this one, then fails
+	if err := os.Remove(filepath.Join(dir, ".git", "objects", lost[:2], lost[2:])); err != nil {
+		t.Fatal(err)
+	}
+	if by, co, err := ZoneAuthorsIn(context.Background(), dir); err == nil {
+		t.Errorf("a lost commit: %v, co-author %v, no error", by, co)
 	}
 }
 
