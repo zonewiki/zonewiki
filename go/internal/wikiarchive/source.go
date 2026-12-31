@@ -27,7 +27,7 @@ func (s *tarSource) Next() (Entry, error) {
 	if s.tr == nil {
 		zr, err := gzip.NewReader(s.r)
 		if err != nil {
-			return Entry{}, errFormat{"a gzipped tar", err.Error()}
+			return Entry{}, errFormat{"a gzipped tar", pathless(err).Error()}
 		}
 		s.tr = tar.NewReader(zr)
 	}
@@ -117,7 +117,7 @@ func (s *ZipSource) Next() (Entry, error) {
 			return Entry{}, ErrListTooLong
 		}
 		if err != nil && !errors.Is(err, zip.ErrInsecurePath) { // a name leading out: nameParts says which
-			return Entry{}, errFormat{"a zip", err.Error()}
+			return Entry{}, errFormat{"a zip", pathless(err).Error()}
 		}
 		s.files, s.open = zr.File, true
 	}
@@ -127,7 +127,7 @@ func (s *ZipSource) Next() (Entry, error) {
 	f := s.files[s.next]
 	s.next++
 	if !utf8.ValidString(f.Name) {
-		return Entry{}, errRefused(fmt.Sprintf("the name %q in it isn't UTF-8", f.Name))
+		return Entry{}, errRefused(fmt.Sprintf("the name %s in it isn't UTF-8", shown(f.Name)))
 	}
 	e := Entry{Name: f.Name, Kind: Other, Open: f.Open}
 	switch f.Mode().Type() {

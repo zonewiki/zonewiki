@@ -124,6 +124,22 @@ func hostiles() map[string]hostile {
 			tar:  []entry{{name: "a", body: "x"}, {name: "a/b", body: "x"}},
 			zip:  []zipEntry{{name: "a", body: "x"}, {name: "a/b", body: "x"}},
 			want: "both a file and a folder"},
+		"a name longer than a file's may be": {
+			tar:  []entry{{name: "n/" + big[:300], body: "x"}},
+			zip:  []zipEntry{{name: "n/" + big[:300], body: "x"}},
+			want: `"n/` + big[:198] + `…" in it can't be written here: `},
+		"a folder with a name too long": {
+			tar:  []entry{{name: big[:300] + "/", kind: tar.TypeDir}},
+			zip:  []zipEntry{{name: big[:300] + "/"}},
+			want: `"` + big[:200] + `…" in it can't be written here: `},
+		"a name that turns the text, twice": {
+			tar:  []entry{{name: "a\u202eb", body: "x"}, {name: "a\u202eb", body: "y"}},
+			zip:  []zipEntry{{name: "a\u202eb", body: "x"}, {name: "a\u202eb", body: "y"}},
+			want: `it holds "a\u202eb" twice`},
+		"a link whose name turns the text": {
+			tar:  []entry{{name: "a\u202eb", kind: tar.TypeSymlink, link: "/etc"}},
+			zip:  []zipEntry{{name: "a\u202eb", body: "/etc", mode: fs.ModeSymlink | 0o777}},
+			want: `"a\u202eb" is a link or a device`},
 		"past the budget": {
 			tar:  []entry{{name: "a", body: big}},
 			zip:  []zipEntry{{name: "a", body: big}},
@@ -163,7 +179,10 @@ func TestUnpackRefuses(t *testing.T) {
 				t.Errorf("%s, %s: err = %v, want one with %q", name, source, err, h.want)
 				continue
 			}
-			if !errors.Is(err, ErrTooBig) && !strings.Contains(err.Error(), "can't be unpacked") && !strings.HasPrefix(err.Error(), "not an archive of notes: ") {
+			if strings.Contains(err.Error(), parent) {
+				t.Errorf("%s, %s: the refusal %q tells where it is unpacked", name, source, err)
+			}
+			if !errors.Is(err, ErrTooBig) && !strings.Contains(err.Error(), "can't be unpacked") && !strings.Contains(err.Error(), "can't be written") && !strings.HasPrefix(err.Error(), "not an archive of notes: ") {
 				t.Errorf("%s, %s: the refusal %q isn't in the caller's words", name, source, err)
 			}
 			if n > 1025 {
@@ -278,5 +297,43 @@ func TestZipReadsNoMoreOfItsListThanItIsTold(t *testing.T) {
 			t.Errorf("%v, %d entries; want %d", err, n, len(entries))
 		}
 		src.Rewind()
+	}
+}
+
+// failingFile: a zip's file of which nothing from the byte from on can be
+// read, said as the system says it, with the file's path.
+type failingFile struct {
+	*bytes.Reader
+	from int64
+}
+
+func (f *failingFile) ReadAt(p []byte, off int64) (int, error) {
+	if off+int64(len(p)) > f.from {
+		return 0, &fs.PathError{Op: "read", Path: "/data/v.zip", Err: errors.New("input/output error")}
+	}
+	return f.Reader.ReadAt(p, off)
+}
+
+// A zip that can't be read is refused with why, not with where on the server
+// it lies.
+func TestUnpackTellsNoPathOfAZipItCantRead(t *testing.T) {
+	b := zipArchive(t, zipEntry{name: "a.md", body: strings.Repeat("x", 4096)})
+	for what, c := range map[string]struct {
+		listed bool // its list is read before
+		from   int64
+	}{"its list": {false, 0}, "a file's header": {true, 0}, "a file's bytes": {true, 34}} {
+		f := &failingFile{bytes.NewReader(b), int64(len(b))}
+		src := Zip(f, int64(len(b)), 0)
+		if c.listed {
+			if err := Look(src, "no zip", func([]string, Kind) error { return nil }); err != nil {
+				t.Fatal(err)
+			}
+			src.Rewind()
+		}
+		f.from = c.from
+		_, err := Unpack(src, t.TempDir(), Rules{Not: "no zip", Keep: everything})
+		if err == nil || !strings.Contains(err.Error(), "input/output error") || strings.Contains(err.Error(), "/data") {
+			t.Errorf("%s: %v; want the system's words, without the path", what, err)
+		}
 	}
 }

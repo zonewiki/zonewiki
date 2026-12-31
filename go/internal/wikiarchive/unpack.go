@@ -9,8 +9,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
+	"unicode/utf8"
 )
 
 // Kind: what an entry of an archive is.
@@ -87,7 +89,7 @@ func nextOf(src Source, not string) (Entry, []string, error) {
 		return e, nil, fmt.Errorf("%s: %s", not, refused)
 	}
 	if err != nil {
-		return e, nil, fmt.Errorf("the archive is cut off or damaged: %v", err)
+		return e, nil, fmt.Errorf("the archive is cut off or damaged: %v", pathless(err))
 	}
 	parts, err := nameParts(e.Name, not)
 	return e, parts, err
@@ -143,12 +145,12 @@ func Unpack(src Source, dir string, rules Rules) (int64, error) {
 		switch e.Kind {
 		case Folder:
 			if err := os.MkdirAll(path, 0o777); err != nil {
-				return written, both(err, e.Name, rules.Not)
+				return written, notWritten(err, e.Name, rules.Not)
 			}
 			continue
 		case File:
 		default:
-			return written, fmt.Errorf("%s: %s is a link or a device in it, where only files and folders may be", rules.Not, e.Name)
+			return written, fmt.Errorf("%s: %s is a link or a device in it, where only files and folders may be", rules.Not, shown(e.Name))
 		}
 		limit := int64(-1)
 		switch {
@@ -161,25 +163,51 @@ func Unpack(src Source, dir string, rules Rules) (int64, error) {
 		}
 		r, err := e.Open()
 		if err != nil {
-			return written, fmt.Errorf("the archive can't be unpacked (cut off or damaged): %v", err)
+			return written, fmt.Errorf("the archive can't be unpacked (cut off or damaged): %v", pathless(err))
 		}
 		n, err := writeFile(path, r, limit, take.Private, rules.Not)
 		r.Close()
 		written += n
 		if err != nil {
-			return written, both(err, e.Name, rules.Not)
+			return written, notWritten(err, e.Name, rules.Not)
 		}
 	}
 }
 
-// both: err, or a refusal when it is that a name is a file and a folder in
+// notWritten: why the entry name wasn't written: err, or where the system
+// refused its path, a refusal that names the entry, never the path here (the
+// data folder's, told to who uploads): a name that is a file and a folder in
 // the archive (a file where a folder was, a folder where a file was, a path
-// through a file).
-func both(err error, name, not string) error {
+// through a file), or one that can't be made (too long, no room).
+func notWritten(err error, name, not string) error {
 	if errors.Is(err, syscall.ENOTDIR) || errors.Is(err, fs.ErrExist) {
-		return fmt.Errorf("%s: %q is both a file and a folder in it", not, name)
+		return fmt.Errorf("%s: %s is both a file and a folder in it", not, shown(name))
+	}
+	if pe := (*fs.PathError)(nil); errors.As(err, &pe) {
+		return fmt.Errorf("%s in it can't be written here: %w", shown(name), pe.Err)
 	}
 	return err
+}
+
+// pathless: what the system said in err, without the path it said it of;
+// err itself where it is no such error.
+func pathless(err error) error {
+	if pe := (*fs.PathError)(nil); errors.As(err, &pe) {
+		return pe.Err
+	}
+	return err
+}
+
+// shown: an entry's name as a refusal quotes it: what could turn the text
+// around it escaped, and only the start of a very long one.
+func shown(name string) string {
+	if cut := 200; len(name) > cut {
+		for !utf8.RuneStart(name[cut]) && cut > 0 {
+			cut--
+		}
+		name = name[:cut] + "…"
+	}
+	return strconv.Quote(name)
 }
 
 // nameParts: an entry's name as its folders and its own name; an error for
@@ -187,7 +215,7 @@ func both(err error, name, not string) error {
 // file Zonewiki or git writes has.
 func nameParts(name, not string) ([]string, error) {
 	bad := func() ([]string, error) {
-		return nil, fmt.Errorf("%s: the name %q in it", not, name)
+		return nil, fmt.Errorf("%s: the name %s in it", not, shown(name))
 	}
 	if strings.HasPrefix(name, "/") || strings.ContainsRune(name, '\\') {
 		return bad()
@@ -227,7 +255,7 @@ func writeFile(path string, r io.Reader, limit int64, ownerOnly bool, not string
 			if st, serr := os.Lstat(path); serr == nil && st.IsDir() {
 				return 0, err // a folder there: both a file and a folder
 			}
-			return 0, fmt.Errorf("%s: it holds %s twice", not, filepath.Base(path))
+			return 0, fmt.Errorf("%s: it holds %s twice", not, shown(filepath.Base(path)))
 		}
 		return 0, err
 	}
@@ -242,7 +270,7 @@ func writeFile(path string, r io.Reader, limit int64, ownerOnly bool, not string
 		err = ErrTooBig
 	}
 	if err != nil && !errors.Is(err, ErrTooBig) {
-		err = fmt.Errorf("the archive can't be unpacked (cut off, damaged, or no room for it): %w", err)
+		err = fmt.Errorf("the archive can't be unpacked (cut off, damaged, or no room for it): %w", pathless(err))
 	}
 	return n, err
 }
