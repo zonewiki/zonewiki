@@ -65,8 +65,7 @@ func TestChangeItemsOfACommit(t *testing.T) {
 	sha := storage.VersionAt{ID: "c1"}
 	tasks := layouttest.TasksFile(layouttest.Main)
 	up := layouttest.Uploads(layouttest.Main, "u.png")
-	seen := &access.Task{ID: "t1", Title: "Sow beans"}
-	ct := history.ChangedTasks{Seen: map[string]*access.Task{"t1": seen}, Gone: map[string]bool{"t9": true}, Links: map[string]string{"t1": "/tasks?task=t1&view=open"}}
+	ct := history.ChangedTasks{Items: map[string]history.ChangeItem{"t1": {Label: "Sow beans", Href: "/tasks?task=t1&view=open", Task: "t1"}}, Gone: map[string]bool{"t9": true}}
 	entry := func(files []string, named []string, more int) history.LogEntry {
 		e := history.LogEntry{Sha: sha, Files: files}
 		e.Tasks, e.MoreTasks = named, more
@@ -123,8 +122,9 @@ func TestChangeItemsLinkTheCopyTheyName(t *testing.T) {
 	entry := history.LogEntry{Files: []string{layouttest.TasksFile(layouttest.Main)}, Tasks: []string{id}}
 	for who, named := range map[string]map[string]string{"alice": {"Main's": id + "@main", "Alice's": id + "@~/alice/home"}, "bob": {"Main's": id}} {
 		items := cn.ChangeItems(entry, cn.TasksOfChanges(access.AsUser(who), []history.LogEntry{entry}, false))
-		if len(items) != 1 || named[items[0].Label] == "" || !strings.Contains(items[0].Href, "task="+url.QueryEscape(named[items[0].Label])+"&") {
-			t.Errorf("%s: %+v, want the link of the copy named of %v", who, items, named)
+		if len(items) != 1 || named[items[0].Label] == "" || !strings.Contains(items[0].Href, "task="+url.QueryEscape(named[items[0].Label])+"&") ||
+			items[0].Task != id[:8]+strings.TrimPrefix(named[items[0].Label], id) {
+			t.Errorf("%s: %+v, want the link and the short name of the copy of %v", who, items, named)
 		}
 	}
 }

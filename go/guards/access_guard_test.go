@@ -1485,7 +1485,7 @@ var historyWikiOnly = map[string]string{
 	"LogEntry.Outside":       "the files of a commit outside the asked paths, which its reader may not see",
 	"ChangedTasks.Seen":      "the tasks UndoOffers takes as seen: one a door made would offer undos past what the reader sees",
 	"ChangedTasks.Gone":      "the tasks a door would name as deleted: only the wiki's TasksOfChanges fills it",
-	"ChangedTasks.Links":     "the links by the names its reader has for their tasks: only the wiki's TasksOfChanges fills it",
+	"ChangedTasks.Items":     "the rows' tasks, by the names its reader has for their tasks: only the wiki's TasksOfChanges fills it",
 	"ChangedTasks.Lists":     "the lists UndoOffers takes as the reader's: only the wiki's TasksOfChanges fills it",
 }
 

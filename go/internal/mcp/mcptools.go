@@ -776,13 +776,14 @@ func (tl *Tools) changeRows(entries []history.LogEntry, fresh func(history.LogEn
 }
 
 // changeLabels: what one change changed (items), as its row names it: a
-// page by its name, a task by its title and id.
+// page by its name, a task by its title and what its reader
+// calls it, which the task tools take.
 func changeLabels(items []history.ChangeItem) string {
 	var labels []string
 	for _, item := range items {
 		switch {
 		case item.Task != "":
-			labels = append(labels, strconv.Quote(item.Label)+" (task "+shortID(item.Task)+")")
+			labels = append(labels, strconv.Quote(item.Label)+" (task "+item.Task+")")
 		case item.Href == "/tasks":
 			labels = append(labels, strings.ToLower(item.Label))
 		default:

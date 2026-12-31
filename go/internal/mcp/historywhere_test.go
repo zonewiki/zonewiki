@@ -71,11 +71,11 @@ func TestHistoryOfAPageUnreadAfterItsVersions(t *testing.T) {
 	}
 }
 
-// A change's row names a page as it is, a task by its id, the tasks of a
+// A change's row names a page as it is, a task by its name, the tasks of a
 // list in small letters.
 func TestAChangesRowNamesWhatItChanged(t *testing.T) {
-	items := []history.ChangeItem{{Label: "Stand Up", Href: "/page/main/standup"}, {Label: "Call", Task: "0123456789abcdef"}, {Label: "Tasks", Href: "/tasks"}}
-	if got, want := changeLabels(items), `Stand Up, "Call" (task `+shortID("0123456789abcdef")+"), tasks"; got != want {
+	items := []history.ChangeItem{{Label: "Stand Up", Href: "/page/main/standup"}, {Label: "Call", Task: "01234567@main"}, {Label: "Tasks", Href: "/tasks"}}
+	if got, want := changeLabels(items), `Stand Up, "Call" (task 01234567@main), tasks`; got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
 }

@@ -2112,10 +2112,16 @@ def test_a_series_occurrence_links_to_the_one_before(page, wiki):
     lines = modal.locator("#task-edit-history li")
     expect(lines).to_have_text([re.compile("Repeats: next"), re.compile("Done"), re.compile("Created"), "The occurrence before →"])
     link = lines.last.locator(".task-history-before")
-    # (In the Inbox, as a copy in another space can have its id.)
-    assert link.get_attribute("href") == f"/tasks?task={bare(first['id'])}&view=closed&list=inbox"
+    # By its copy's name, as another space can hold its id, and in no list: the next one may be put into another.
+    make_list(page, "board", private=True)
+    again = next(t for t in page.request.get("/api/tasks").json() if t["title"] == "Water the plants")
+    assert page.request.put(f"/api/tasks/{again['id']}", data={"list": "private/board"}).ok
+    page.goto("/tasks?view=open&group=none")
+    card(page, "Water the plants").locator(".task-title").dblclick()
+    modal.locator("#task-edit-history summary").click()
     link.click()
-    expect(card(page, "Water the plants")).to_have_class(re.compile(r"\btask-selected\b"))
+    expect(page.locator(f".task-item[data-id='{first['id']}']")).to_have_class(re.compile(r"\btask-selected\b"))
+    assert "list=" not in page.url
 
 
 def test_tab_is_the_browsers_on_a_page_that_embeds_a_list(page, wiki):

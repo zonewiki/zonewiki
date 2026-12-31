@@ -670,7 +670,8 @@ func UndoneSays(u *Undone) string {
 }
 
 // ChangeItem: something a commit changed: a page (Href: what the commit
-// changed on it), a task (Task: its id; Href: the task in its list), the
+// changed on it), a task (Task: what its reader calls it, its
+// short id, with its space where they see two; Href: the task in its list), the
 // tasks without a name, or another file by its path (no Href).
 type ChangeItem struct{ Label, Href, Task string }
 
@@ -678,14 +679,14 @@ type ChangeItem struct{ Label, Href, Task string }
 // their reader sees them now: seen, those they see, as they are now (the
 // search's records, TasksOfIDs: no task file read for them); gone, the ids
 // no task has any more (deleted for good); and the lists they see, for a
-// task's link; links, by id, the link to each of seen, by what its reader
-// calls it (TaskNames). A task someone else sees is in neither: it isn't named,
+// task's link; items, by id, the row's item of each of seen, by what its
+// reader calls it (TaskNames). A task someone else sees is in neither: it isn't named,
 // nor counted.
 type ChangedTasks struct {
 	Seen  map[string]*taskmodel.Task
 	Gone  map[string]bool
 	Lists map[string]tasksyntax.ListInfo
-	Links map[string]string
+	Items map[string]ChangeItem
 }
 
 // TaskLabel: a task as Changes names it: its title, plain and short.

@@ -45,9 +45,10 @@ function renderHistory(task, { anew = false } = {}) {
   drawnHistory = drawing;
   // A series' occurrence names the one before it, where that one's
   // comments are: they stay on the occurrence they were written on.
-  const list = task && app.linkList(task);
+  // By its copy's name, in this one's space, as another space can hold its id;
+  // in no list, as this one may have been put into another since.
   const before = task?.spawned_from ? html`<li><a class="task-history-before" href="/tasks?${String(new URLSearchParams({
-    task: task.spawned_from, view: 'closed', ...(list ? { list } : {}) }))}">The occurrence before →</a></li>` : '';
+    task: task.id.replace(bareTaskId(task.id), task.spawned_from), view: 'closed' }))}">The occurrence before →</a></li>` : '';
   document.getElementById('task-edit-history-count' + app.sfx).textContent = entries.length || '';
   putHtml(document.getElementById('task-edit-history-list' + app.sfx), html`${entries.slice().reverse().map(e =>
     html`<li><span class="task-history-at">${commentStamp(e)}</span> ${HISTORY_TEXT[e.event](e)}</li>`)}${before}`);
