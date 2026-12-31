@@ -15,6 +15,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdimport"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wikiarchive"
 )
@@ -198,7 +199,7 @@ func TestUnpackImportTakesAndCountsWhatIsImported(t *testing.T) {
 }
 
 // A fault of the server's disk is no fault of the zip's: an error with the
-// path, for the log, not a refusal.
+// path, not a refusal; the import's work tells it in the log.
 func TestUnpackImportRefusesNoZipForTheDisksFault(t *testing.T) {
 	for what, broken := range map[string]func(wi WaitingImport, wk *Wiki, zip string) error{
 		"the zip can't be read": func(_ WaitingImport, _ *Wiki, zip string) error {
@@ -225,6 +226,12 @@ func TestUnpackImportRefusesNoZipForTheDisksFault(t *testing.T) {
 		var fault *fs.PathError
 		if _, refused := refusal.RefusalOf(err); refused || !errors.As(err, &fault) || !strings.Contains(err.Error(), fault.Path) {
 			t.Errorf("%s: %v; want the error with its path, no refusal", what, err)
+		}
+		said := plaintest.StderrOf(t, func() {
+			err = wk.StartImport(access.AsUser("alice"), ImportUpload{Waiting: wi, Zip: file, Size: size, Name: "v"}).Wait()
+		})
+		if !errors.As(err, &fault) || !strings.Contains(said, "an import's zip couldn't be unpacked and checked: "+err.Error()) {
+			t.Errorf("%s: the import's work ended with %v, the log says %q; want the disk's error in both", what, err, said)
 		}
 	}
 }
