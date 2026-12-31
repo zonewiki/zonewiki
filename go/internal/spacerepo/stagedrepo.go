@@ -159,53 +159,43 @@ func (s StagedRepo) CommitAdopted(message commitwords.Subject, at int64, add ...
 	return strings.TrimSpace(out), err
 }
 
-// ZoneAuthorsIn: whether a commit of the head's history in the
-// repository at dir is authored by a user of a Zonewiki (…@zone>) or a
-// leaf (…@leaf>), and whether the message of one names such a user as its
-// co-author (namesZoneUser).
+// ZoneAuthorsIn: the first commit met of the head's history in the
+// repository at dir that is authored by a user of a Zonewiki (…@zone>) or a
+// leaf (…@leaf>), and the first that names such a user as its co-author, as
+// the history reads its co-writers (history.CommitMarkOfMessage), a leaf's
+// address read as a Zonewiki's; "" for none.
 // Both are judged by the text the history shows, which git converts to
 // UTF-8 from the encoding a commit's header names; no mailmap or replace
 // ref is heeded (HistoryGit). An error where git fails or can't convert a
 // commit (convertible), never "none" (F3, F10).
-func ZoneAuthorsIn(ctx context.Context, dir string) (author, coAuthor bool, err error) {
+func ZoneAuthorsIn(ctx context.Context, dir string) (author, coAuthor string, err error) {
 	git, err := HistoryGit(dir)
 	if err != nil {
-		return false, false, err
+		return "", "", err
 	}
 	repo := StagedRepo{Dir: dir, Ctx: ctx}
 	var encoded []string // the commits git converts
 	read, err := repo.records("", 4, func(f []string) bool {
 		id, encoding, by, message := f[0], f[1], f[2], f[3]
-		author = author || strings.Contains(by, "@zone>") || strings.Contains(by, "@leaf>")
-		coAuthor = coAuthor || namesZoneUser(message)
+		zone := func(s string) string { return strings.ReplaceAll(s, "@leaf>", "@zone>") }
+		if author == "" && strings.Contains(zone(by), "@zone>") {
+			author = id
+		}
+		if coAuthor == "" && len(history.CommitMarkOfMessage(zone(message)).With) > 0 {
+			coAuthor = id
+		}
 		if encoding != "" && !strings.EqualFold(encoding, "UTF-8") && !strings.EqualFold(encoding, "UTF8") {
 			encoded = append(encoded, id)
 		}
-		return author && coAuthor
+		return author != "" && coAuthor != ""
 	}, append(git, "log", "-z", "--no-show-signature", "--encoding=UTF-8", "--format=%H%x00%e%x00%an <%ae>%x00%B", "HEAD")...)
 	if err != nil || read == 0 {
-		return false, false, fmt.Errorf("git can't read the history, to see whether it names a Zonewiki's user as author or co-author: %w", cmp.Or(err, errors.New("it said none")))
+		return "", "", fmt.Errorf("git can't read the history, to see whether it names a Zonewiki's user as author or co-author: %w", cmp.Or(err, errors.New("it said none")))
 	}
-	if author || coAuthor || len(encoded) == 0 {
+	if author != "" || coAuthor != "" || len(encoded) == 0 {
 		return author, coAuthor, nil
 	}
-	return false, false, repo.convertible(git, encoded)
-}
-
-// namesZoneUser: message holds "name <name@zone>" for some name, in any
-// case, or the same of a leaf: anywhere, not in its trailers alone, as
-// sign-up's search of the history (storage.LogAsk.Author) takes such a name
-// for one with a past here. Every co-writer the history shows
-// (history.CommitMarkOfMessage) is written so.
-func namesZoneUser(message string) bool {
-	parts := strings.Split(strings.ReplaceAll(strings.ToLower(message), "@leaf>", "@zone>"), "@zone>")
-	for _, before := range parts[:len(parts)-1] {
-		i := strings.LastIndex(before, " <")
-		if i >= 0 && before[i+2:] != "" && strings.HasSuffix(before[:i], before[i+2:]) {
-			return true
-		}
-	}
-	return false
+	return "", "", repo.convertible(git, encoded)
 }
 
 // convertible: an error where git can't convert one of commits, whose

@@ -6,6 +6,7 @@ package access
 // version at all, or no repository where none was set up, is none.
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -108,14 +109,25 @@ func TestHistoryHasAVersionByAuthorOrFolder(t *testing.T) {
 // A version landed by its author through the wiki's store, whichever
 // keeps it, is found by author and by folder in any case, the folder's
 // name literal (TestHistoryHasAVersionByAuthorOrFolder, on git's commits
-// by hand).
+// by hand); so is one its co-writer's trailer names, however spaced, but
+// not a name a message only quotes, signs off with or tells of.
 func TestHistoryHasAVersionLandedByAuthorOrFolder(t *testing.T) {
 	t.Parallel()
 	ac := historyHasAccess(t)
 	writeSpace(t, ac, "dev", "members = alice:owns\n")
 	storetest.StartStores(t, ac.Store, ac.Settings())
 	accessLandTexts(t, ac, "alice", "Save x", map[string]*string{"dev/x.md": ptr("# X\n")})
-	for user, want := range map[string]bool{"alice": true, "bob": false} {
+	for i, message := range []string{ // the older of carol's names her, the newer only quotes her
+		"Save y\n\nco-authored-by:   carol <carol@zone>",
+		"Save y\n\nCo-authored-by : dan\nCo-authored-by:\n erin <erin@zone>",
+		"Import bob <bob@zone>.zip",
+		"Save y\n\nCo-authored-by: bob <bob@zone>\n\nMore of the text of carol <carol@zone>.",
+		"Save y\n\n> Co-authored-by: bob <bob@zone>",
+		"Save y\n\nSigned-off-by: bob <bob@zone>",
+	} {
+		accessLandTexts(t, ac, "alice", message, map[string]*string{"dev/y.md": ptr(fmt.Sprintf("# Y%d\n", i))})
+	}
+	for user, want := range map[string]bool{"alice": true, "carol": true, "erin": true, "bob": false, "dan": false} {
 		if got := historyHasAuthor(ac, user); got != want {
 			t.Errorf("by %s: %v", user, got)
 		}

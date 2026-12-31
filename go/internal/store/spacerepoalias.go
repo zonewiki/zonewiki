@@ -61,7 +61,7 @@ type StagedHistory = spacerepo.StagedHistory
 // in .zone/tmp, never of the folder adopted.
 //
 //zone:door
-func ZoneAuthorsIn(ctx context.Context, dir string) (author, coAuthor bool, err error) {
+func ZoneAuthorsIn(ctx context.Context, dir string) (author, coAuthor string, err error) {
 	return spacerepo.ZoneAuthorsIn(ctx, dir)
 }
 

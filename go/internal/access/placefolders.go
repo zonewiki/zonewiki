@@ -16,6 +16,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -31,8 +32,8 @@ func (ac *Access) FolderHasHistory(folders ...string) bool {
 	return ac.HistoryHas(storage.LogAsk{In: historyFolders(folders), Fold: len(folders) > 0})
 }
 
-// HistoryHas: the history has a version ask picks (one is asked for: Max
-// 1), or it couldn't say: a log the history couldn't give (a timeout, a
+// HistoryHas: the history has a version ask picks (with an Author, one that
+// is theirs: writtenBy), or it couldn't say: a log the history couldn't give (a timeout, a
 // broken object, a repository gone from under the running server, a
 // store whose pages couldn't be opened: each an error), or an ask that reads nothing (the zero In and no Rel) is no
 // proof of no past. false where the store keeps no history (git not on
@@ -47,11 +48,13 @@ func (ac *Access) HistoryHas(ask storage.LogAsk) bool {
 	if ask.Rel == "" && ask.In.Empty() {
 		return true
 	}
-	ask.Max = 1
+	if ask.Author == "" {
+		ask.Max = 1
+	}
 	found := false
-	seen := func(storage.Change) bool {
-		found = true
-		return false
+	seen := func(c storage.Change) bool {
+		found = ask.Author == "" || writtenBy(c, ask.Author)
+		return !found
 	}
 	if ask.Rel != "" {
 		_, h, err := ac.HistoryOfRel(ask.Rel)
@@ -69,6 +72,17 @@ func (ac *Access) HistoryHas(ask storage.LogAsk) bool {
 		return h.Log(context.Background(), ask, seen)
 	})
 	return found || err != nil
+}
+
+// writtenBy: the user name wrote c, or co-wrote it as the history shows its
+// co-writers (history.CommitMarkOfMessage; the name in any case): of what a
+// store picks by LogAsk.Author, not the versions whose message only quotes
+// the name. An author by the name alone is one too (the SQLite store picks
+// it so).
+func writtenBy(c storage.Change, name string) bool {
+	by := c.Author + " <" + c.Email + ">"
+	return c.Author == name || strings.Contains(by, "<"+name+"@zone>") || strings.Contains(by, "<"+name+"@leaf>") ||
+		slices.ContainsFunc(history.CommitMarkOfMessage(c.Message).With, func(with string) bool { return strings.EqualFold(with, name) })
 }
 
 // historyFolders: the folders (relative to the wiki) as a scope of the

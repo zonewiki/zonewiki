@@ -93,10 +93,9 @@ func TestStagedRepoFetchListCommit(t *testing.T) {
 }
 
 // TestZoneAuthorsIn: a history with a commit by an @zone or an @leaf
-// address says so, and one with a commit whose message names such a
-// user as "name <name@zone>" anywhere, whatever stands before it, as
-// sign-up's search of the history finds one (storage.LogAsk.Author); one
-// without doesn't; a folder git can't read is an error, never "none".
+// address says so with the commit, and so does one with a commit whose
+// message names such a co-author, as the history reads one
+// (history.TestCoWritersOfAMessage); one without doesn't; a folder git can't read is an error, never "none".
 func TestZoneAuthorsIn(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -110,9 +109,10 @@ func TestZoneAuthorsIn(t *testing.T) {
 			args = append(args, "--author", author)
 		}
 		stagedRepoGit(t, dir, args...)
+		id := map[bool]string{true: stagedRepoGit(t, dir, "rev-parse", "HEAD")}[want]
 		stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "-m", "b")
-		if got, co, err := ZoneAuthorsIn(context.Background(), dir); got != want || co || err != nil {
-			t.Errorf("%q: %v, co-author %v, %v; want %v alone", author, got, co, err, want)
+		if got, co, err := ZoneAuthorsIn(context.Background(), dir); got != id || co != "" || err != nil {
+			t.Errorf("%q: %q, co-author %q, %v; want %q alone", author, got, co, err, id)
 		}
 	}
 	for message, want := range map[string]bool{
@@ -122,22 +122,28 @@ func TestZoneAuthorsIn(t *testing.T) {
 		"a\n\nCo-authored-by: dan <dan@x>\nCo-authored-by: alice <alice@zone>":    true,
 		"a\n\nCo-authored-by: dan <dan@x>":                                        false,
 		"a\n\nCo-authored-by: carol <carol@zone.example>":                         false,
-		"a\n\nCo-authored-by: alice <alice@zone>\n\nMore of the text.":            true, // a line of the body
 		"a\n\nCo-authored-by : alice <alice@zone>":                                true,
 		"a\n\nCo-authored-by:\n alice <alice@zone>":                               true,
-		"a\n\n> Co-Authored-By: Alice <ALICE@Zone>\n\nquoted":                     true,
-		"By bob <bob@leaf>":                     true,
-		"a <b@zone> alice <alice@zone>":         true,
-		"a\n\nCo-authored-by: <@zone>":          false,
-		"a\n\nWrite to alice@zone or <x@zone>":  false,
-		"a\n\nCo-authored-by: alice <bob@zone>": false, // no user's name and address
+		// A name that holds an address itself.
+		"a\n\nCo-authored-by: alice@zone> <alice@zone>@zone>":                 true,
+		"a\n\nCo-authored-by: alice@leaf> <alice@leaf>@zone>":                 true,
+		"a\n\nCo-authored-by: admin (alice@zone>) <admin (alice@zone>)@zone>": true,
+		// No co-writer the history shows: a line of the body, a quoted one,
+		// another trailer, prose.
+		"a\n\nCo-authored-by: alice <alice@zone>\n\nMore of the text.": false,
+		"a\n\n> Co-authored-by: alice <alice@zone>":                    false,
+		"a\n\nSigned-off-by: alice <alice@zone>":                       false,
+		"The tests commit as bob <bob@zone> now, or bob <bob@leaf>.":   false,
+		"a\n\nCo-authored-by: <@zone>":                                 false,
+		"a\n\nCo-authored-by: alice <bob@zone>":                        false,
 	} {
 		dir := t.TempDir()
 		stagedRepoGit(t, dir, "init", "-q")
 		stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "-m", message)
+		id := map[bool]string{true: stagedRepoGit(t, dir, "rev-parse", "HEAD")}[want]
 		stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "-m", "b")
-		if got, co, err := ZoneAuthorsIn(context.Background(), dir); got || co != want || err != nil {
-			t.Errorf("%q: %v, co-author %v, %v; want a co-author: %v", message, got, co, err, want)
+		if got, co, err := ZoneAuthorsIn(context.Background(), dir); got != "" || co != id || err != nil {
+			t.Errorf("%q: %q, co-author %q, %v; want a co-author by %q", message, got, co, err, id)
 		}
 	}
 	// A commit whose header names an encoding is judged as git converts it; one
@@ -170,8 +176,8 @@ func TestZoneAuthorsIn(t *testing.T) {
 		}
 		stagedRepoGit(t, dir, "reset", "-q", "--soft", stagedRepoGit(t, dir, "hash-object", "-t", "commit", "-w", file))
 		stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "-m", "b")
-		if by, co, err := ZoneAuthorsIn(context.Background(), dir); by != c.by || co != c.co || (err != nil) != c.fails {
-			t.Errorf("%s: %v, co-author %v, %v; want %v, %v, an error: %v", name, by, co, err, c.by, c.co, c.fails)
+		if by, co, err := ZoneAuthorsIn(context.Background(), dir); (by != "") != c.by || (co != "") != c.co || (err != nil) != c.fails {
+			t.Errorf("%s: %q, co-author %q, %v; want one: %v, %v, an error: %v", name, by, co, err, c.by, c.co, c.fails)
 		}
 	}
 	if _, _, err := ZoneAuthorsIn(context.Background(), t.TempDir()); err == nil {
@@ -188,12 +194,12 @@ func TestZoneAuthorsIn(t *testing.T) {
 		t.Fatal(err)
 	}
 	if by, co, err := ZoneAuthorsIn(context.Background(), dir); err == nil {
-		t.Errorf("a lost commit: %v, co-author %v, no error", by, co)
+		t.Errorf("a lost commit: %q, co-author %q, no error", by, co)
 	}
 	// One that shows both before it is enough: the rest isn't read.
 	stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "--author", "alice <alice@zone>", "-m", "d", "-m", "Co-authored-by: bob <bob@zone>")
-	if by, co, err := ZoneAuthorsIn(context.Background(), dir); !by || !co || err != nil {
-		t.Errorf("both before a lost commit: %v, co-author %v, %v", by, co, err)
+	if by, co, err := ZoneAuthorsIn(context.Background(), dir); by == "" || co == "" || err != nil {
+		t.Errorf("both before a lost commit: %q, co-author %q, %v", by, co, err)
 	}
 }
 
@@ -225,7 +231,7 @@ func TestStagedHistoryNotWhollySaid(t *testing.T) {
 					return h.Commits == 0 && h.People == 0 && h.Paths == nil, err
 				}
 				by, co, err := ZoneAuthorsIn(context.Background(), dir)
-				return !by && !co, err
+				return by == "" && co == "", err
 			}
 			if _, err := ask(); err != nil {
 				t.Fatalf("with a whole git: %v", err)

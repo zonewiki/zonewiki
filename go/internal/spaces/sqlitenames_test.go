@@ -49,9 +49,9 @@ func spacesSQLiteLand(t *testing.T, wk *spacesTestWiki, user, rel string, text *
 
 // On a SQLite wiki, a removed user's name and an ended space's are taken
 // by what its history holds, as on git: carol's version (her page kept
-// elsewhere), dave's private page, finn's private space's page and garden's page, all removed since.
+// elsewhere), gina's she co-wrote, dave's private page, finn's private space's page and garden's page, all removed since.
 // A stranger who signed up as carol or dave would read their past, and a
-// new garden its old members'.
+// new garden its old members'. erin, whom a message only tells of, is free.
 func TestASQLiteWikiKeepsANameWithAPastTaken(t *testing.T) {
 	wk := spacesOnSQLite(t)
 	if wk.userNameHasHistory("carol") || wk.userNameHasHistory("dave") || wk.userNameHasHistory("finn") || wk.SpaceNameTaken("garden") {
@@ -65,6 +65,15 @@ func TestASQLiteWikiKeepsANameWithAPastTaken(t *testing.T) {
 	spacesSQLiteLand(t, wk, "", layouttest.Private("finn", "journal", "plan.md"), nil)
 	spacesSQLiteLand(t, wk, "", layouttest.Space("garden", "plan.md"), &text)
 	spacesSQLiteLand(t, wk, "", layouttest.Space("garden", "plan.md"), nil)
+	for _, message := range []string{"Save a\n\nCo-authored-by:   gina <gina@zone>", "Import erin <erin@zone>.zip\n\nSigned-off-by: erin <erin@zone>"} {
+		l := store.Landing{User: "carol", Message: commitwords.Subject(message), Writes: []storage.Write{{Rel: "main/ideas.md", Text: &message}}}
+		if _, err := wk.LandWrites(context.Background(), l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !wk.userNameHasHistory("gina") {
+		t.Error("gina co-wrote a version: her name is free to sign up with")
+	}
 	if !wk.userNameHasHistory("carol") {
 		t.Error("carol's version: her name is free to sign up with")
 	}

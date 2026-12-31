@@ -548,7 +548,7 @@ func globEscape(name string) string {
 // one it wrote from 2026-10-27 to 10-31), and those whose message holds
 // the user's name and address, in any case, as each co-writer's trailer
 // git reads does, however it is spaced or folded (one that only quotes
-// them is taken too: a name is taken rather than found free). An error,
+// them too: LogAsk.Author). An error,
 // errNoneRead in it, where either failed (logFailed tells a repository
 // without a commit from a failure).
 func (s *Store) authorsIDs(ctx context.Context, ask storage.LogAsk, revs []string) (map[string]bool, error) {
