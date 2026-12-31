@@ -25,7 +25,7 @@ internal/news 612/777 78.8%
 internal/oplog 39/40 97.5%
 internal/pagedisk 24/41 58.5%
 internal/pagefiles 208/263 79.1%
-internal/pages 5062/5370 94.3%
+internal/pages 5097/5403 94.3%
 internal/people 1213/1281 94.7%
 internal/place 759/765 99.2%
 internal/plaintest 2/81 2.5%
@@ -47,7 +47,7 @@ internal/storage 387/392 98.7%
 internal/storage/storagetest 0/1596 0.0%
 internal/store 4479/4853 92.3%
 internal/store/storetest 173/428 40.4%
-internal/taskfiles 2047/2166 94.5%
+internal/taskfiles 2048/2167 94.5%
 internal/tasklogic 852/907 93.9%
 internal/taskmodel 220/227 96.9%
 internal/tasks 3556/3846 92.5%
@@ -57,7 +57,7 @@ internal/textdiff 322/324 99.4%
 internal/textmerge 163/163 100.0%
 internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
-internal/web 7804/8636 90.4%
+internal/web 7829/8660 90.4%
 internal/wiki 566/643 88.0%
 internal/wiki/wikitest 226/567 39.9%
 internal/wikiarchive 354/368 96.2%
