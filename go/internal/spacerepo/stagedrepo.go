@@ -8,7 +8,9 @@
 package spacerepo
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -158,18 +160,32 @@ func (s StagedRepo) CommitAdopted(message commitwords.Subject, at int64, add ...
 // ZoneAuthorsIn: whether a commit of the head's history in the
 // repository at dir is authored by a user of a Zonewiki (…@zone>) or a
 // leaf (…@leaf>), searched as UserInHistory searches (HistoryGit's
-// switches: no mailmap, no replace refs, no conversion); an error where
+// switches: no mailmap, no replace refs, no conversion), and whether one
+// names such a user as its co-author, by the lines the wiki's history shows
+// as co-writers (history.CommitMarkOfMessage, of the message in UTF-8 as the
+// history has it), a leaf's address read as a Zonewiki's; an error where
 // git fails, never "none" (F3, F10).
-func ZoneAuthorsIn(ctx context.Context, dir string) (bool, error) {
+func ZoneAuthorsIn(ctx context.Context, dir string) (author, coAuthor bool, err error) {
 	git, err := HistoryGit(dir)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
-	out, err := StagedRepo{Dir: dir, Ctx: ctx}.run(nil, append(git, "log", "-1", "--author=@zone>", "--author=@leaf>", "--format=%an", "HEAD")...)
+	repo := StagedRepo{Dir: dir, Ctx: ctx}
+	out, err := repo.run(nil, append(git, "log", "-1", "--author=@zone>", "--author=@leaf>", "--format=%an", "HEAD")...)
 	if err != nil {
-		return false, fmt.Errorf("git can't read the history, to see whether a Zonewiki's user made a commit: %w", err)
+		return false, false, fmt.Errorf("git can't read the history, to see whether a Zonewiki's user made a commit: %w", err)
 	}
-	return strings.TrimSpace(out) != "", nil
+	messages, err := repo.run(nil, append(git, "log", "-z", "--no-show-signature", "--encoding=UTF-8", "--format=%B", "HEAD")...)
+	if err != nil || messages == "" {
+		return false, false, fmt.Errorf("git can't read the history's messages, to see whether one names a Zonewiki's user as co-author: %w", cmp.Or(err, errors.New("it said none")))
+	}
+	for message := range strings.SplitSeq(messages, "\x00") {
+		if len(history.CommitMarkOfMessage(strings.ReplaceAll(message, "@leaf>", "@zone>")).With) > 0 {
+			coAuthor = true
+			break
+		}
+	}
+	return strings.TrimSpace(out) != "", coAuthor, nil
 }
 
 // StagedHistory: what the staged head's history holds, which adopt's

@@ -249,6 +249,11 @@ func TestAdoptStageRefusals(t *testing.T) {
 			adoptFrameWrite(t, dev, "c.md", "c\n")
 			adoptFrameCommitAll(t, dev)
 		}},
+		"a zone co-author": {"authors", func(t *testing.T, dev string) {
+			adoptFrameWrite(t, dev, "b.md", "b\n")
+			adoptFrameGit(t, dev, "add", "-A")
+			adoptFrameGit(t, dev, "commit", "-q", "-m", "b\n\nCo-authored-by: alice <alice@zone>")
+		}},
 		"a damaged object": {"git", func(t *testing.T, dev string) {
 			adoptFrameWrite(t, dev, "d.md", "damaged\n")
 			adoptFrameCommitAll(t, dev)

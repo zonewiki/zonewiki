@@ -92,8 +92,9 @@ func TestStagedRepoFetchListCommit(t *testing.T) {
 }
 
 // TestZoneAuthorsIn: a history with a commit by an @zone or an @leaf
-// address says so; one without doesn't; a folder git can't read is an
-// error, never "none".
+// address says so, and one with a commit whose message names such a
+// co-author, as the history reads one (history.TestCoWritersOfAMessage);
+// one without doesn't; a folder git can't read is an error, never "none".
 func TestZoneAuthorsIn(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -108,11 +109,38 @@ func TestZoneAuthorsIn(t *testing.T) {
 		}
 		stagedRepoGit(t, dir, args...)
 		stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "-m", "b")
-		if got, err := ZoneAuthorsIn(context.Background(), dir); got != want || err != nil {
-			t.Errorf("%q: %v %v, want %v", author, got, err, want)
+		if got, co, err := ZoneAuthorsIn(context.Background(), dir); got != want || co || err != nil {
+			t.Errorf("%q: %v, co-author %v, %v; want %v alone", author, got, co, err, want)
 		}
 	}
-	if _, err := ZoneAuthorsIn(context.Background(), t.TempDir()); err == nil {
+	for message, want := range map[string]bool{
+		"a\n\nCo-authored-by: alice <alice@zone>":                                 true,
+		"a\n\nCo-authored-by: bob <bob@leaf>":                                     true,
+		"a\n\nco-AUTHORED-by:   alice <alice@zone>  \nSigned-off-by: dan <dan@x>": true,
+		"a\n\nCo-authored-by: dan <dan@x>\nCo-authored-by: alice <alice@zone>":    true,
+		"a\n\nCo-authored-by: alice <alice+AEA-zone>":                             true, // in UTF-7, as the commit says: the history shows it converted
+		"a\n\nCo-authored-by: dan <dan@x>":                                        false,
+		"a\n\nCo-authored-by: carol <carol@zone.example>":                         false,
+		"a\n\nCo-authored-by: alice <alice@zone>\n\nMore of the text.":            false, // a line of the body
+		"a\n\nCo-authored-by: alice <bob@zone>":                                   false, // no line Zonewiki writes, nor shows as a co-writer
+	} {
+		dir := t.TempDir()
+		stagedRepoGit(t, dir, "init", "-q")
+		stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "-m", message)
+		if strings.Contains(message, "+AEA-") { // no "+" of a time zone, or git shows the commit as it is
+			raw := "tree " + stagedRepoGit(t, dir, "rev-parse", "HEAD^{tree}") + "\nauthor T <t@x> 1700000000 -0100\ncommitter T <t@x> 1700000000 -0100\nencoding UTF-7\n\n" + message + "\n"
+			file := filepath.Join(t.TempDir(), "commit")
+			if err := os.WriteFile(file, []byte(raw), 0o666); err != nil {
+				t.Fatal(err)
+			}
+			stagedRepoGit(t, dir, "reset", "-q", "--soft", stagedRepoGit(t, dir, "hash-object", "-t", "commit", "-w", file))
+		}
+		stagedRepoGit(t, dir, "commit", "-q", "--allow-empty", "-m", "b")
+		if got, co, err := ZoneAuthorsIn(context.Background(), dir); got || co != want || err != nil {
+			t.Errorf("%q: %v, co-author %v, %v; want a co-author: %v", message, got, co, err, want)
+		}
+	}
+	if _, _, err := ZoneAuthorsIn(context.Background(), t.TempDir()); err == nil {
 		t.Error("no repository: no error")
 	}
 }

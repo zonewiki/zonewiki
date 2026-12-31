@@ -153,7 +153,7 @@ func adoptGitRefused(err error) error {
 
 // checkStaged: the rows asked of the staged repository: the head's
 // listing (submodules, special, tree, collision), its .gitattributes
-// (filters) and its authors; every reason collected. A git that fails
+// (filters), its authors and co-authors; every reason collected. A git that fails
 // refuses, never reads as nothing found (F3). The head's listing too,
 // which the report counts.
 func (r *adoptRun) checkStaged(repo store.StagedRepo) ([]store.TreeEntry, error) {
@@ -169,11 +169,15 @@ func (r *adoptRun) checkStaged(repo store.StagedRepo) ([]store.TreeEntry, error)
 		}
 	}
 	refused = append(refused, adopt.AttributesRefuse(texts)...)
-	switch zone, err := store.ZoneAuthorsIn(repo.Ctx, repo.Dir); {
-	case err != nil:
+	author, coAuthor, err := store.ZoneAuthorsIn(repo.Ctx, repo.Dir)
+	if err != nil {
 		refused = append(refused, adopt.Refusal{Word: "authors", Text: err.Error()})
-	case zone:
+	}
+	if author {
 		refused = append(refused, adopt.Refusal{Word: "authors", Text: "a commit of the history is by a user of a Zonewiki (…@zone>, …@leaf>), whom this wiki's users aren't known to be: such a history can't be adopted yet"})
+	}
+	if coAuthor {
+		refused = append(refused, adopt.Refusal{Word: "authors", Text: "a commit of the history names a user of a Zonewiki as its co-author (a line Co-authored-by: … <…@zone>, <…@leaf>), whom this wiki's users aren't known to be: such a history can't be adopted yet"})
 	}
 	if len(refused) > 0 {
 		return nil, refused
