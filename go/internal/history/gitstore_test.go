@@ -128,7 +128,8 @@ func TestBorrowsFrom(t *testing.T) {
 // lender or a link to its .git keeps the whole history there, an objects
 // folder linked elsewhere says its relative path from there, a link among
 // the objects leads there, and an
-// alternate has alternates of its own, which may lead round in a ring.
+// alternate has alternates of its own, which may lead round in a ring. A
+// single file linked there is borrowed too.
 func TestBorrowsFromByAnotherWay(t *testing.T) {
 	for name, c := range map[string]struct {
 		links, files map[string]string
@@ -151,14 +152,25 @@ func TestBorrowsFromByAnotherWay(t *testing.T) {
 			"away/objects/info/alternates": "TOP/dev/.git/objects\n"}, true, true},
 		"linked packs":        {map[string]string{"main/.git/objects/pack": "TOP/dev/.git/objects/pack"}, nil, true, true},
 		"linked loose folder": {map[string]string{"main/.git/objects/ab": "TOP/dev/.git/objects/pack"}, nil, true, true},
+		"linked pack file": {map[string]string{"main/.git/objects/pack/a.pack": "TOP/dev/.git/objects/pack/a.pack"},
+			map[string]string{"dev/.git/objects/pack/a.pack": ""}, true, true},
+		"linked loose file": {map[string]string{"main/.git/objects/ab/x": "TOP/dev/.git/objects/ab/x"},
+			map[string]string{"dev/.git/objects/ab/x": ""}, true, true},
+		"linked file in linked packs": {map[string]string{"main/.git/objects/pack": "TOP/away/pack", "away/pack/a.pack": "TOP/dev/.git/objects/pack/a.pack"},
+			map[string]string{"dev/.git/objects/pack/a.pack": ""}, true, true},
 		"ring": {nil, map[string]string{"main/.git/objects/info/alternates": "TOP/away/objects\n",
 			"away/objects/info/alternates": "TOP/main/.git/objects\n"}, false, false},
+		"lender a worktree": {nil, map[string]string{"main/.git/objects/info/alternates": "TOP/away/objects\n", "away/objects/ab/x": "",
+			"dev/.git": "gitdir: TOP/away/.git/worktrees/dev\n"}, false, false},
 		"kept elsewhere": {nil, map[string]string{"main/.git": "gitdir: TOP/away/.git\n", "away/.git/HEAD": "x"}, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			top := t.TempDir()
-			err := errors.Join(os.MkdirAll(filepath.Join(top, "dev", ".git", "worktrees", "main"), 0o700),
-				os.MkdirAll(filepath.Join(top, "dev", ".git", "objects", "pack"), 0o700))
+			var err error
+			if c.files["dev/.git"] == "" {
+				err = errors.Join(os.MkdirAll(filepath.Join(top, "dev", ".git", "worktrees", "main"), 0o700),
+					os.MkdirAll(filepath.Join(top, "dev", ".git", "objects", "pack"), 0o700))
+			}
 			for at, text := range c.files {
 				at = filepath.Join(top, at)
 				err = errors.Join(err, os.MkdirAll(filepath.Dir(at), 0o700),
@@ -180,6 +192,46 @@ func TestBorrowsFromByAnotherWay(t *testing.T) {
 			}
 			if loses, err := r.LosesBy(filepath.Join(top, "dev")); loses != c.loses || err != nil {
 				t.Errorf("a prune of it: %v, %v; want %v", loses, err, c.loses)
+			}
+		})
+	}
+}
+
+// Where a repository reads from can't be told, and is an error, never
+// "nowhere": a folder of its objects, or one on the way to an
+// alternate, can't be read. No .git reads nothing.
+func TestReadsOfCantTell(t *testing.T) {
+	shut := func(at string) func(t *testing.T, git string) error {
+		return func(t *testing.T, git string) error {
+			dir := filepath.Join(git, at)
+			err := errors.Join(os.MkdirAll(filepath.Join(dir, "in"), 0o700), os.Chmod(dir, 0))
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+			if _, err := os.ReadDir(dir); err == nil {
+				t.Skip("this user reads any folder")
+			}
+			return err
+		}
+	}
+	for name, c := range map[string]struct {
+		make func(t *testing.T, git string) error
+		bad  bool
+	}{
+		"no .git":             {func(*testing.T, string) error { return nil }, false},
+		"a loose folder shut": {shut("objects/ab"), true},
+		"git folder shut":     {shut(""), true},
+		"way to an alternate shut": {func(t *testing.T, git string) error {
+			info := filepath.Join(git, "objects", "info")
+			return errors.Join(shut("../away")(t, git), os.MkdirAll(info, 0o700),
+				os.WriteFile(filepath.Join(info, "alternates"), []byte("../../away/in\n"), 0o600))
+		}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := c.make(t, filepath.Join(dir, ".git")); err != nil {
+				t.Fatal(err)
+			}
+			if r, err := ReadsOf(dir); (err != nil) != c.bad {
+				t.Errorf("%+v, %v; want an error %v", r, err, c.bad)
 			}
 		})
 	}

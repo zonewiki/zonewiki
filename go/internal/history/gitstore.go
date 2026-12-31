@@ -111,22 +111,18 @@ func GitElsewhere(dir string) (string, error) {
 // Reads: where a repository's git reads its history from (ReadsOf), in real
 // paths; "" for a folder that isn't there.
 type Reads struct {
-	own     string   // the .git in its folder
-	git     string   // its git folder: own, or the one that names (GitElsewhere)
+	git     string   // its git folder: its .git, or the one that names (GitElsewhere)
 	common  string   // the one that has its refs and objects: git, or its commondir's
-	objects []string // its objects' folder, the alternates in turn, and the links in each
+	objects []string // its objects' folder, and in turn the alternates and links of each
 }
 
 // ReadsOf: where the repository in dir reads its history from, as git finds
 // it: its git folder (GitElsewhere, a worktree's too), its objects, and its
 // alternates and theirs in turn, with what a link in one of them leads to
-// (pack, a loose folder). What isn't there, or leads nowhere, is left out. An
-// error where that can't be told.
+// (pack, a loose folder, a single file). What isn't there, or leads
+// nowhere, is left out. An error where that can't be told.
 func ReadsOf(dir string) (r Reads, err error) {
 	git := filepath.Join(dir, ".git")
-	if r.own, err = realOrNone(git); err != nil {
-		return r, err
-	}
 	at, err := GitElsewhere(dir)
 	if err != nil {
 		return r, err
@@ -145,25 +141,32 @@ func ReadsOf(dir string) (r Reads, err error) {
 	if r.common, err = realOrNone(git); err != nil {
 		return r, err
 	}
-	for ask := []string{filepath.Join(git, "objects")}; len(ask) > 0; ask = ask[1:] {
+	r.objects, err = objectsFrom(filepath.Join(git, "objects"))
+	return r, err
+}
+
+// objectsFrom: the folder objects, and in turn the alternates and links of
+// each, in real paths (ReadsOf).
+func objectsFrom(objects string) (all []string, err error) {
+	for ask := []string{objects}; len(ask) > 0; ask = ask[1:] {
 		at, err := realOrNone(ask[0])
 		if err != nil {
-			return r, err
-		} else if at == "" || slices.Contains(r.objects, at) {
+			return nil, err
+		} else if at == "" || slices.Contains(all, at) {
 			continue
 		}
-		r.objects = append(r.objects, at)
+		all = append(all, at)
 		more, err := alternatesOf(at)
 		if err != nil {
-			return r, err
+			return nil, err
 		}
 		links, err := linksIn(at)
 		if err != nil {
-			return r, err
+			return nil, err
 		}
-		r.objects, ask = append(r.objects, links...), append(ask, more...)
+		ask = append(append(ask, more...), links...)
 	}
-	return r, nil
+	return all, nil
 }
 
 // BorrowsFrom: whether the repository in dir keeps its history in the
@@ -190,10 +193,6 @@ func BorrowsFrom(dir, lender string) (bool, error) {
 // lender's git doesn't know of it. It does of a worktree linked there, whose
 // HEAD and index it reads itself. An error where that can't be told.
 func (r Reads) LosesBy(lender string) (bool, error) {
-	away := slices.DeleteFunc(slices.Clone(r.objects), func(at string) bool { return at == filepath.Join(r.own, "objects") })
-	if len(away) == 0 { // most: no file is asked for each two repositories
-		return false, nil
-	}
 	git, err := realOrNone(filepath.Join(lender, ".git"))
 	if err != nil || git == "" {
 		return false, err
@@ -213,7 +212,7 @@ func (r Reads) LosesBy(lender string) (bool, error) {
 	} else if err != nil {
 		return false, err
 	}
-	for _, at := range away {
+	for _, at := range r.objects {
 		if in, err := folderIn(at, objects); in || err != nil {
 			return in, err
 		}
@@ -230,20 +229,22 @@ func realOrNone(at string) (string, error) {
 	return real, err
 }
 
-// linksIn: where the links in the folder objects lead, in real paths.
+// linksIn: where the links in the folder objects lead, and those in the
+// folders in it, in real paths. What goes meanwhile (a pack beside it removes
+// loose files) is passed over.
 func linksIn(objects string) (at []string, err error) {
-	entries, err := os.ReadDir(objects)
-	for _, e := range entries {
-		if e.Type()&os.ModeSymlink == 0 {
-			continue
+	err = filepath.WalkDir(objects, func(path string, e os.DirEntry, err error) error {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		} else if err != nil || e.Type()&os.ModeSymlink == 0 {
+			return err
 		}
-		to, err := realOrNone(filepath.Join(objects, e.Name()))
-		if err != nil {
-			return nil, err
-		} else if to != "" {
+		to, err := realOrNone(path)
+		if to != "" {
 			at = append(at, to)
 		}
-	}
+		return err
+	})
 	return at, err
 }
 

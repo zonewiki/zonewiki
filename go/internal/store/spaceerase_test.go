@@ -740,9 +740,11 @@ func TestSpaceEraseRefusesAWorktreesHistory(t *testing.T) {
 	at := filepath.Join(st.Cfg.Data, "dev", ".git", "worktrees", "main")
 	must(0, os.MkdirAll(filepath.Dir(at), 0o700))
 	must(0, os.Rename(git, at))
-	must(0, os.WriteFile(git, []byte("gitdir: "+at+"\n"), 0o600))
-	if si, err := st.WriteSpaceIntent(spaceEraseOf("dev")); err == nil || !strings.Contains(err.Error(), `"main"`) {
-		t.Errorf("answers %+v, %v; want refused, naming main", si, err)
+	for _, to := range []string{at} {
+		must(0, os.WriteFile(git, []byte("gitdir: "+to+"\n"), 0o600))
+		if si, err := st.WriteSpaceIntent(spaceEraseOf("dev")); err == nil || !strings.Contains(err.Error(), `"main"`) {
+			t.Errorf(".git at %s: answers %+v, %v; want refused, naming main", to, si, err)
+		}
 	}
 	if es, _ := os.ReadDir(st.StatePath(sequencesFolder)); len(es) != 0 {
 		t.Errorf("the sequences hold %v", es)
