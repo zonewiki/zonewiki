@@ -39,7 +39,16 @@ func TestSharedRenderPlantedNames(t *testing.T) {
 		// Addresses that are words.
 		"https://wiki.example:5080/page/acme", "<https://notes.example/page/acme>", "see /page/acme, /uploads/acme/x.pdf", "https&#58;//wiki.example/page/acme",
 		"https\\://wiki.example/page/acme", "https://wiki.example/page/ü-acme", "https://wiki.example/page/a*acme*", "## https://wiki.example/page/acme",
-		"[https://wiki.example/page/acme](https://wiki.example/page/acme)", "[^1]\n\n[^1]: https://wiki.example/page/acme", "~~//wiki.example/page/acme~~",
+		"[https://wiki.example/page/acme](https://wiki.example/page/acme)", "„/page/acme“ '/page/acme' —/page/acme", "[[clients/acme [old]]] [[x|Acme [1]]]", "<div title=\"[[acme [1]]]\">\n[[acme [1]]]\n</div>",
+		"https://t.example/?u=https%3A%2F%2Fwiki.example%2Fpage%2Facme", "https://wiki.example/page/[[acme]]", "<https://notes.example/page/acme>https://wiki.example/page/x[[clients/x#s|Acme]]", "https://wiki.example/page/x[[clients/acme#s|Acme]]", "[[clients/*acme* [old]]]",
+		// Sections the page hasn't, named after another page.
+		"## [[clients/acme]]\n\n[[#clients/acme]] [[plans/roadmap#clients/acme]] [[plans/next#clients/acme]]", "## A [[acme]] b\n\n[to it](#a-acme-b) [x](next.md#acme) [x](roadmap.md#acme)",
+		"## See [[#acme]]\n\n[x](#see-acme)",
+		// Targets that stay text.
+		"<details>\n<summary>More</summary>\n[Offer](../clients/acme.md) [Offer](/page/acme \"Acme deal\")\n![](../_assets/acme.png)\n[r]: ../acme.md 'Acme'\n</details>",
+		"[x](../clients/acme plan.md)", "[x](../clients/the *acme* plan.md)", "[x](the `acme` plan.md)",
+		"<svg>\n<style>ur&#108;(&#47;page/acme)</style>\n</svg>",
+		"[^1]\n\n[^1]: https://wiki.example/page/acme", "~~//wiki.example/page/acme~~",
 		"[[plans/next|https://wiki.example/page/acme]]", "https://wiki.example/_assets/Our%20acme.pdf /_assets/Our acme.pdf",
 		// Addresses that are targets.
 		"[w](https://wiki.example/page/acme) [w](/page/acme) [w](../acme.md) [w](acme) [w](//wiki.example/acme)", "[w](/page/acme \"Acme\")", "[w][r]\n\n[r]: /page/acme 'Acme'",
@@ -100,23 +109,24 @@ func firstRender(src string) string {
 func TestSharedRenderKeeps(t *testing.T) {
 	const on = "?on=plans%2Froadmap"
 	for src, want := range map[string]string{
-		"[[plans/next|the next]] [[plans/next#A b|n]]":                        `<a href="/share/tok/page/next" class="wikilink">the next</a> <a href="/share/tok/page/next#a-b" class="wikilink">n</a>`,
-		"[[#Costs]]\n\n## Costs":                                              `<a href="#costs" class="wikilink">Costs</a></p>` + "\n" + `<h2 id="costs">Costs</h2>`,
-		"[n](next.md) [n](/page/main/plans/next#a \"t\")":                     `<a href="/share/tok/page/next">n</a> <a href="/share/tok/page/next#a" title="t">n</a>`,
-		"[n](https://notes.example/page/main/plans/next)":                     `<a href="/share/tok/page/next">n</a>`,
-		"[o](https://o.example/a?b=1&c=2#d) <me@o.example>":                   `<a href="https://o.example/a?b=1&amp;c=2#d" target="_blank" rel="noopener noreferrer">o</a> <a href="mailto:me@o.example">me@o.example</a>`,
-		"![a](../_assets/a.png)":                                              `<img src="/share/tok/file/a.png` + on + `" alt="a" />`,
-		"![a|300](/_assets/a.png)":                                            `<img src="/share/tok/file/a.png` + on + `" alt="a" style="max-width:100%;width:300px" />`,
-		"[p](../_assets/Our plan.pdf) [p](/uploads/main/Our%20plan.pdf)":      `<a href="/share/tok/file/Our%20plan.pdf` + on + `">p</a> <a href="/share/tok/file/Our%20plan.pdf` + on + `">p</a>`,
-		"![s](../_assets/Scan [2] copy.png)":                                  `<img src="/share/tok/file/Scan%20%5B2%5D%20copy.png` + on + `" alt="s" />`,
-		"![b](<../_assets/Bob's (1).png>)":                                    `alt="b" />`,
-		"![R](../_assets/r.html)":                                             `<iframe src="/share/tok/file/r.html` + on + `" title="R" sandbox="" referrerpolicy="no-referrer"></iframe></div><figcaption><span class="html-file-name">R</span><a href="/share/tok/file/r.html` + on + `" download="">Download</a></figcaption></figure>`,
-		"![o](https://o.example/a.png)":                                       `<a href="https://o.example/a.png" title="An image on another site: not loaded (the external-content setting)" class="external-image" target="_blank" rel="noopener noreferrer">o</a>`,
-		"`[[x]] /page/x` and\n\n```sh\ncurl https://wiki.example/page/x\n```": "<code>[[x]] /page/x</code> and</p>\n<pre><code class=\"language-sh\">curl https://wiki.example/page/x\n</code></pre>",
-		"$[[1]]$ and *a* < b & \"c\"":                                         `<span class="math math-inline">[[1]]</span> and <em>a</em> &lt; b &amp; “c”`,
-		"- [x] done":                                                          `<li class="task-list-item"><input class="task-list-item-checkbox" type="checkbox" disabled="" checked=""> done</li>`,
-		"@anna":                                                               "<p>@anna</p>",
-		`<p style="color:rgb(1,2,3);background:url(/_assets/a.png)">w</p>`:    `<p style="color:rgb(1,2,3);background:url(&#34;/share/tok/file/a.png` + on + `&#34;)">w</p>`,
+		"[[plans/next|the next]] [[plans/next#A b|n]] [[plans/next/]] [[plans/next| ]]": `<a href="/share/tok/page/next" class="wikilink">the next</a> <a href="/share/tok/page/next" class="wikilink">n</a> <a href="/share/tok/page/next" class="wikilink">next</a> <a href="/share/tok/page/next" class="wikilink">next</a>`,
+		"[[#Costs]]\n\n## Costs":                          `<a href="#costs" class="wikilink">Costs</a></p>` + "\n" + `<h2 id="costs">Costs</h2>`,
+		"[n](next.md) [n](/page/main/plans/next#a \"t\")": `<a href="/share/tok/page/next">n</a> <a href="/share/tok/page/next" title="t">n</a>`,
+		"[c](#costs) [c](roadmap.md#costs) [[roadmap]] [[plans/roadmap#Costs|c]]\n\n## Costs": `<a href="#costs">c</a> <a href="#costs">c</a> `,
+		"[n](https://notes.example/page/main/plans/next)":                                     `<a href="/share/tok/page/next">n</a>`,
+		"[o](https://o.example/a?b=1&c=2#d) <me@o.example>":                                   `<a href="https://o.example/a?b=1&amp;c=2#d" target="_blank" rel="noopener noreferrer">o</a> <a href="mailto:me@o.example">me@o.example</a>`,
+		"![a](../_assets/a.png)":                                                              `<img src="/share/tok/file/a.png` + on + `" alt="a" />`,
+		"![a|300](/_assets/a.png)":                                                            `<img src="/share/tok/file/a.png` + on + `" alt="a" style="max-width:100%;width:300px" />`,
+		"[p](../_assets/Our plan.pdf) [p](/uploads/main/Our%20plan.pdf)":                      `<a href="/share/tok/file/Our%20plan.pdf` + on + `">p</a> <a href="/share/tok/file/Our%20plan.pdf` + on + `">p</a>`,
+		"![s](../_assets/Scan [2] copy.png)":                                                  `<img src="/share/tok/file/Scan%20%5B2%5D%20copy.png` + on + `" alt="s" />`,
+		"![b](<../_assets/Bob's (1).png>)":                                                    `alt="b" />`,
+		"![R](../_assets/r.html)":                                                             `<iframe src="/share/tok/file/r.html` + on + `" title="R" sandbox="" referrerpolicy="no-referrer"></iframe></div><figcaption><span class="html-file-name">R</span><a href="/share/tok/file/r.html` + on + `" download="">Download</a></figcaption></figure>`,
+		"![o](https://o.example/a.png)":                                                       `<a href="https://o.example/a.png" title="An image on another site: not loaded (the external-content setting)" class="external-image" target="_blank" rel="noopener noreferrer">o</a>`,
+		"`[[x]] /page/x` and\n\n```sh\ncurl https://wiki.example/page/x\n```":                 "<code>[[x]] /page/x</code> and</p>\n<pre><code class=\"language-sh\">curl https://wiki.example/page/x\n</code></pre>",
+		"$[[1]]$ and *a* < b & \"c\"":                                                         `<span class="math math-inline">[[1]]</span> and <em>a</em> &lt; b &amp; “c”`,
+		"- [x] done":                                                                          `<li class="task-list-item"><input class="task-list-item-checkbox" type="checkbox" disabled="" checked=""> done</li>`,
+		"@anna":                                                                               "<p>@anna</p>",
+		`<p style="color:rgb(1,2,3);background:url(/_assets/a.png)">w</p>`:                    `<p style="color:rgb(1,2,3);background:url(&#34;/share/tok/file/a.png` + on + `&#34;)">w</p>`,
 	} {
 		if got := firstRender(src); !strings.Contains(got, want) {
 			t.Errorf("%s\n got %s\nwant %s", src, got, want)
@@ -132,6 +142,9 @@ func TestSharedRenderKeeps(t *testing.T) {
 
 // The contents have each heading as it is shown, and the sources theirs.
 func TestSharedRenderContents(t *testing.T) {
+	if html, _ := renderShared("## Costs", []string{"[[#Costs]] [[#acme]]"}, shareTestSite()); !strings.Contains(html, `<li><a href="#costs" class="wikilink">Costs</a> <span class="another-page">(another page)</span></li>`) {
+		t.Errorf("a source's links to sections: %s", html)
+	}
 	html, toc := renderShared("# T\n\n## On [[acme]]\n\n### A `b` [w](/page/acme)\n\n## Sources\n", []string{"[w](/page/acme) [[plans/next]]"}, shareTestSite())
 	expectParts(t, html, `<h2>On <span class="another-page">(another page)</span></h2>`, `<h2 id="sources-1">Sources</h2><ul><li><a>w</a> <a href="/share/tok/page/next" class="wikilink">next</a></li></ul></section>`)
 	var got []string

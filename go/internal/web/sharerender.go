@@ -66,27 +66,33 @@ func renderShared(text string, sources []string, site shareSite) (string, []rend
 			}
 		}
 	}
-	article, toc := sr.markdown(text, false)
-	if len(sources) == 0 {
-		return article, toc
+	page := sr.markdown(text, false)
+	if len(sources) > 0 {
+		taken := map[string]bool{}
+		for _, m := range sourcesIDRE.FindAllStringSubmatch(page, -1) {
+			taken[m[1]] = true
+		}
+		id := "sources"
+		for n := 1; taken[id]; n++ {
+			id = "sources-" + strconv.Itoa(n)
+		}
+		var items strings.Builder
+		for _, s := range sources {
+			items.WriteString("<li>" + sr.markdown(s, true) + "</li>")
+		}
+		page += `<section class="page-sources"><h2 id="` + id + `">Sources</h2><ul>` + items.String() + `</ul></section>`
 	}
-	id := "sources"
-	for n := 1; strings.Contains(article, `id="`+id+`"`); n++ {
-		id = "sources-" + strconv.Itoa(n)
-	}
-	var items strings.Builder
-	for _, s := range sources {
-		item, _ := sr.markdown(s, true)
-		items.WriteString("<li>" + item + "</li>")
-	}
-	return article + `<section class="page-sources"><h2 id="` + id + `">Sources</h2><ul>` + items.String() + `</ul></section>`,
-		append(toc, render.TOCEntry{Level: 2, ID: id, Label: "Sources"})
+	// In one: a source may link to a section of the text.
+	return render.Strangers{Link: sr.link, Load: sr.load, Words: sr.Own.Neutral, Drawn: sr.Own.Hide}.Clean(page)
 }
 
-// markdown: src rendered and cleaned. A link to a file with spaces in its
+// sourcesIDRE: the id of a heading called Sources in a render.
+var sourcesIDRE = regexp.MustCompile(`id="(sources(?:-[0-9]+)?)"`)
+
+// markdown: src rendered, not cleaned yet. A link to a file with spaces in its
 // name is encoded whether the file is shown or not: left as it is, its name
 // would be words.
-func (sr *shareRender) markdown(src string, inline bool) (string, []render.TOCEntry) {
+func (sr *shareRender) markdown(src string, inline bool) string {
 	masked, stash := mdtext.MaskCode(src)
 	src = mdtext.UnmaskCode(render.EscapeWikilinkPipes(masked), stash)
 	src = pagefiles.EncodeUploadLinks(src, func(target string) bool { _, ok := sr.file(target); return ok })
@@ -98,33 +104,28 @@ func (sr *shareRender) markdown(src string, inline bool) (string, []render.TOCEn
 		NoDates:  true,
 		Logf:     oplog.Logf,
 	}
-	return render.Strangers{Link: sr.link, Load: sr.load, Words: sr.words, Drawn: sr.Own.Hide}.Clean(render.Markdown(src, env, inline))
-}
-
-// words: text without the names it may not say.
-func (sr *shareRender) words(text string) string {
-	return sr.Own.Hide(mdtext.WikilinkRE.ReplaceAllLiteralString(text, mdtext.AnotherPage))
+	return render.Markdown(src, env, inline)
 }
 
 // wikilink: render.Env.Wikilink: a section of the page itself, a page the
-// link reaches by the share's address, else the words for any other.
+// link reaches by the share's address, else the words for any other. A
+// section of another page is left out, address and words: that page may not
+// have it, and its name may be one the link doesn't reach.
 func (sr *shareRender) wikilink(inner string) (open, label, close string) {
-	page, section, label := mdtext.SplitWikilink(inner)
-	anchor := ""
-	if section != "" || page == "" {
-		anchor = "#" + render.SectionAnchor(section)
-	}
-	addr := anchor
-	if page != "" {
+	l := mdtext.ParseWikilink("[[" + inner + "]]")
+	addr := "#" + render.SectionAnchor(strings.TrimSpace(l.Section))
+	if page := strings.TrimSpace(l.Page); page != "" {
 		rel, ok := place.ResolveLink(sr.from, page, sr.Reaches)
 		if !ok || !sr.Reaches(rel) {
 			return render.AnotherPage, "", ""
 		}
-		addr = sr.give(sr.pages, sr.PageAddr(rel)) + anchor
-		if l := mdtext.ParseWikilink("[[" + inner + "]]").OwnName(); l.HasLabel {
-			label = strings.TrimSpace(l.Label)
+		if rel != sr.Rel || !l.HasSection {
+			addr = sr.give(sr.pages, sr.PageAddr(rel))
+			l.Section, l.HasSection = "", false
 		}
 	}
+	l = l.OwnName()
+	_, _, label = mdtext.SplitWikilink(strings.TrimSuffix(strings.TrimPrefix(l.String(), "[["), "]]"))
 	return `<a href="` + html.EscapeString(addr) + `" class="wikilink">`, label, `</a>`
 }
 
@@ -149,10 +150,9 @@ func (sr *shareRender) target(href string) (string, bool) {
 // page, a page or a file the link reaches, another site; ok false: none.
 func (sr *shareRender) link(target string) (string, bool) {
 	if strings.HasPrefix(target, "#") {
-		return target, sr.words(target) == target
+		return target, true // the page has that part, or it is dropped (render.Strangers)
 	}
-	bare, _, _ := strings.Cut(target, "#")
-	if sr.pages[bare] || sr.files[target] {
+	if sr.pages[target] || sr.files[target] {
 		return target, true
 	}
 	if name, ok := sr.file(target); ok {
@@ -214,14 +214,17 @@ func (sr *shareRender) file(target string) (string, bool) {
 func (sr *shareRender) page(target string) (string, bool) {
 	path, fragment := sr.path(target)
 	plain, err := url.PathUnescape(path)
-	if err != nil || sr.words(fragment) != fragment {
+	if err != nil {
 		return "", false
 	}
 	rel, _, ok := place.ResolveHref(sr.from, plain)
 	if !ok || !sr.Reaches(rel) {
 		return "", false
 	}
-	return sr.give(sr.pages, sr.PageAddr(rel)) + fragment, true
+	if rel == sr.Rel && fragment != "" {
+		return fragment, true
+	}
+	return sr.give(sr.pages, sr.PageAddr(rel)), true // without its section: see wikilink
 }
 
 // shareOutsideRE: an address on another site, written so that every
@@ -235,5 +238,5 @@ func (sr *shareRender) outside(target string) bool {
 	if err != nil {
 		plain = target
 	}
-	return shareOutsideRE.MatchString(target) && sr.words(target) == target && sr.words(plain) == plain
+	return shareOutsideRE.MatchString(target) && sr.Own.Neutral(target) == target && sr.Own.Neutral(plain) == plain
 }
