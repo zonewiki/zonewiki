@@ -17,22 +17,28 @@ import (
 // gone, its .git gone or not, is left out of what the wiki's stores answer
 // together: with tasks in its folder, their files alone among them, which
 // ids are free can't be told, nor whether a folder of a task's files is
-// there; without any they can, as with a folder made by hand.
+// there; without any they can, as with a folder made by hand, and once its
+// folder is moved away with no reading of the stores since; not where a link
+// is left in its place, as what it leads to may hold them.
 func TestAClosedSpaceOffTheListOfRepositoriesKeepsItsTaskIDs(t *testing.T) {
 	accessOnDiskOnly(t, "a repository per space, and the list of them")
 	for _, c := range []struct {
 		what, file string // the one file below _tasks; "": none
 		git, told  bool
 		shut       string // the folder below the space's that can't be read
+		moved      string // the folder moved away once the stores are read: "away", or "link", one to it left
 	}{
-		{"tasks, no .git", "tasks.json", false, false, ""},
-		{"a task's files alone, no .git", "files/t1/a.txt", false, false, ""},
-		{"tasks that can't be listed", "tasks.json", false, false, "_tasks"},
-		{"a task's files that can't be listed", "files/t1/a.txt", false, false, "_tasks/files"},
-		{"a folder that can't be searched", "", false, false, "."},
-		{"tasks, a .git", "tasks.json", true, false, ""},
-		{"no tasks, no .git", "", false, true, ""},
-		{"no tasks, a .git", "", true, true, ""},
+		{"tasks, no .git", "tasks.json", false, false, "", ""},
+		{"a task's files alone, no .git", "files/t1/a.txt", false, false, "", ""},
+		{"tasks that can't be listed", "tasks.json", false, false, "_tasks", ""},
+		{"a task's files that can't be listed", "files/t1/a.txt", false, false, "_tasks/files", ""},
+		{"a folder that can't be searched", "", false, false, ".", ""},
+		{"tasks, a .git", "tasks.json", true, false, "", ""},
+		{"no tasks, no .git", "", false, true, "", ""},
+		{"no tasks, a .git", "", true, true, "", ""},
+		{"tasks, moved away", "tasks.json", false, true, "", "away"},
+		{"tasks, a .git, moved away", "tasks.json", true, true, "", "away"},
+		{"tasks, moved, a link to them", "tasks.json", false, false, "", "link"},
 	} {
 		t.Run(c.what, func(t *testing.T) {
 			ac := closedPrivateAccess(t, "")
@@ -61,6 +67,13 @@ func TestAClosedSpaceOffTheListOfRepositoriesKeepsItsTaskIDs(t *testing.T) {
 			}
 			if folders, err := ac.PageStore().Folders(t.Context(), "~/alice"); err != nil || len(folders) != 1 {
 				t.Fatalf("alice's folders: %q, %v; want her home alone", folders, err)
+			}
+			if c.moved != "" {
+				away := filepath.Join(t.TempDir(), "journal")
+				mustDo(t, os.Rename(dir, away))
+				if c.moved == "link" {
+					mustDo(t, os.Symlink(away, dir))
+				}
 			}
 			ac.TaskFiles.Lock()
 			defer ac.TaskFiles.Unlock()

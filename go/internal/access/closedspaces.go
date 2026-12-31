@@ -63,7 +63,9 @@ func (ac *Access) closedTaskSpaces(every []Owner) ([]Owner, error) {
 // every hasn't either whose store answers by now. An error where one
 // doesn't and its folder holds something of tasks, or can't be looked into:
 // by the list of the repositories it was never the wiki's, but the list may
-// be older than the space. One without any (made by hand) is no matter.
+// be older than the space. One without any (made by hand) is no matter, nor
+// one whose folder isn't there any more, moved away since the stores were read
+// (one Zonewiki made a repository for is ReposAway's).
 func (ac *Access) leftOutTasks(every, closed []Owner) ([]Owner, error) {
 	if ac.KeptWhole() {
 		return closed, nil // Folders told them all
@@ -82,6 +84,9 @@ func (ac *Access) leftOutTasks(every, closed []Owner) ([]Owner, error) {
 			continue
 		}
 		files, holds, err := ac.unlistedFiles(o) // holds: main's, never looked into so
+		if errors.Is(err, storage.ErrNotExist) { // the folder's own: never of one that can't be looked at
+			continue
+		}
 		if err == nil && !holds {
 			err = files.Entries(context.Background(), storage.Under(taskfiles.DirName), func(storage.Entry) bool {
 				holds = true
