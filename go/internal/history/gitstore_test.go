@@ -198,7 +198,8 @@ func TestBorrowsFromByAnotherWay(t *testing.T) {
 }
 
 // Where a repository reads from can't be told, and is an error, never
-// "nowhere": a folder of its objects, or one on the way to an
+// "nowhere": its .git, or its commondir, leads to what isn't there, as on a
+// disk not mounted, or a folder of its objects, or one on the way to an
 // alternate, can't be read. No .git reads nothing.
 func TestReadsOfCantTell(t *testing.T) {
 	shut := func(at string) func(t *testing.T, git string) error {
@@ -216,7 +217,12 @@ func TestReadsOfCantTell(t *testing.T) {
 		make func(t *testing.T, git string) error
 		bad  bool
 	}{
-		"no .git":             {func(*testing.T, string) error { return nil }, false},
+		"no .git":            {func(*testing.T, string) error { return nil }, false},
+		"a link to nowhere":  {func(_ *testing.T, git string) error { return os.Symlink("nowhere", git) }, true},
+		"a file for nowhere": {func(_ *testing.T, git string) error { return os.WriteFile(git, []byte("gitdir: nowhere\n"), 0o600) }, true},
+		"commondir to nowhere": {func(_ *testing.T, git string) error {
+			return errors.Join(os.Mkdir(git, 0o700), os.WriteFile(filepath.Join(git, "commondir"), []byte("nowhere\n"), 0o600))
+		}, true},
 		"a loose folder shut": {shut("objects/ab"), true},
 		"git folder shut":     {shut(""), true},
 		"way to an alternate shut": {func(t *testing.T, git string) error {

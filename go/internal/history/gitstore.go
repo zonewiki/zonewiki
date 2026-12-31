@@ -119,8 +119,10 @@ type Reads struct {
 // ReadsOf: where the repository in dir reads its history from, as git finds
 // it: its git folder (GitElsewhere, a worktree's too), its objects, and its
 // alternates and theirs in turn, with what a link in one of them leads to
-// (pack, a loose folder, a single file). What isn't there, or leads
-// nowhere, is left out. An error where that can't be told.
+// (pack, a loose folder, a single file). No .git reads nothing; one that
+// leads nowhere (a disk not mounted) is an error, as what it reads can't be
+// told. An alternate or a link among the objects that leads nowhere is left
+// out. An error where anything else can't be told.
 func ReadsOf(dir string) (r Reads, err error) {
 	git := filepath.Join(dir, ".git")
 	at, err := GitElsewhere(dir)
@@ -140,6 +142,9 @@ func ReadsOf(dir string) (r Reads, err error) {
 	}
 	if r.common, err = realOrNone(git); err != nil {
 		return r, err
+	} else if r.common == "" && (at != "" || common != "") {
+		return r, fmt.Errorf("%s leads to %s, which isn't there (a disk not mounted?): bring it back, "+
+			"or remove that .git if its history is lost for good", filepath.Join(dir, ".git"), git)
 	}
 	r.objects, err = objectsFrom(filepath.Join(git, "objects"))
 	return r, err

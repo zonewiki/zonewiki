@@ -732,7 +732,8 @@ func TestSpaceEraseRefusesWhatAnotherSpaceBorrows(t *testing.T) {
 }
 
 // Another space that is a worktree of this one's repository has its whole
-// history in this one's folder: refused, naming it, nothing written.
+// history in this one's folder: refused, naming it, nothing written; so where
+// its .git leads nowhere (a disk not mounted), as that could be in here too.
 func TestSpaceEraseRefusesAWorktreesHistory(t *testing.T) {
 	t.Parallel()
 	st, _ := spaceEraseWiki(t)
@@ -740,7 +741,7 @@ func TestSpaceEraseRefusesAWorktreesHistory(t *testing.T) {
 	at := filepath.Join(st.Cfg.Data, "dev", ".git", "worktrees", "main")
 	must(0, os.MkdirAll(filepath.Dir(at), 0o700))
 	must(0, os.Rename(git, at))
-	for _, to := range []string{at} {
+	for _, to := range []string{at, filepath.Join(t.TempDir(), "unmounted")} {
 		must(0, os.WriteFile(git, []byte("gitdir: "+to+"\n"), 0o600))
 		if si, err := st.WriteSpaceIntent(spaceEraseOf("dev")); err == nil || !strings.Contains(err.Error(), `"main"`) {
 			t.Errorf(".git at %s: answers %+v, %v; want refused, naming main", to, si, err)

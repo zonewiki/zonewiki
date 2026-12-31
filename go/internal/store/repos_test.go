@@ -300,7 +300,8 @@ func perRepoHas(r *repo, id string) bool { return r.RunGit("cat-file", "-e", id)
 // pass not over all of them) writes none, so the next start prunes all
 // again. A repository whose objects another one needs is left as it is, said
 // once, and holds up nothing: but for a worktree of it, whose HEAD git reads
-// itself. Where what one reads can't be told, none is pruned.
+// itself. Where what one reads can't be told, a .git that leads nowhere
+// too, none is pruned.
 func TestPerRepoPrunePassOneMark(t *testing.T) { // not in parallel: it reads the log
 	for _, cut := range []string{"", "gone", "unreadable", "not whole", "linked objects", "alternates", "worktree", "untold"} {
 		t.Run(cut, func(t *testing.T) {
@@ -346,7 +347,7 @@ func TestPerRepoPrunePassOneMark(t *testing.T) { // not in parallel: it reads th
 			said := finishStderr(t, func() { st.pruneAtStart(takeFolderAllRepos(t, st), cut != "not whole") })
 			_, markErr := os.Stat(filepath.Join(st.Cfg.Data, people.StateDirName, prunedFileName))
 			lent := cut == "linked objects" || cut == "alternates"
-			if kept := lent || cut == "untold"; perRepoHas(main, oldMain) != kept || kept != (strings.Count(said, `the space "dev"`) == 1) {
+			if kept := lent || cut == "untold" || cut == "unreadable"; perRepoHas(main, oldMain) != kept || kept != (strings.Count(said, `the space "dev"`) == 1) {
 				t.Errorf("main's old blob there %v, want %v; said %s", !kept, kept, said)
 			}
 			if cut == "untold" && !perRepoHas(dev, oldDev) {
