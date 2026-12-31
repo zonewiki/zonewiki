@@ -13,6 +13,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"html/template"
 	"io/fs"
@@ -179,6 +180,11 @@ func shareFileAddr(base, rest, name string) string {
 	return addr
 }
 
+// shareFileSalt: in the ETag of each file sent, new with every start. Without
+// it, who has the link and the file could try times until one gives the ETag,
+// and so learn when the file was put there.
+var shareFileSalt = rand.Text()
+
 // shareFileSent sends f, a page's file, and closes it, with the type an upload
 // has at its own address (uploadHead) and nothing of when it was put there.
 // What has no policy of its own keeps the share's: the wiki's page's would
@@ -188,7 +194,7 @@ func shareFileSent(w http.ResponseWriter, r *http.Request, f fs.File) {
 	r = r.Clone(r.Context())
 	r.Header.Del("Referer")
 	name := r.PathValue("name")
-	serveOpened(w, r, f, name, uploadHead(w.Header(), r, name), r.URL.Path)
+	serveOpened(w, r, f, name, uploadHead(w.Header(), r, name), shareFileSalt+r.URL.Path)
 }
 
 // shareView: what share.html shows: a page (Article), or a few words (Said).

@@ -3,6 +3,8 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/plaintest"
@@ -109,6 +111,17 @@ func TestASharedFileInParts(t *testing.T) {
 	at := "/share/" + token + "/file/film.mp4"
 	whole := shareFileGet(t, sv, "GET", at, nil)
 	kept := http.Header{"If-None-Match": {whole.Header().Get("ETag")}}
+	// Who has the link and the file can't work its ETag out from a guessed time,
+	// which would say when the file was put there.
+	own, err := os.Open(filepath.Join(wk.Store.Cfg.Data, "dev/_assets/film.mp4"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	guessed := httptest.NewRecorder()
+	serveOpened(guessed, httptest.NewRequest("GET", at, nil), own, "film.mp4", "", at)
+	if got := whole.Header().Get("ETag"); got == "" || got == guessed.Header().Get("ETag") {
+		t.Errorf("its ETag %q tells its time", got)
+	}
 	for _, c := range []struct {
 		method string
 		header http.Header
