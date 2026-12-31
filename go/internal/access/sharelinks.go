@@ -464,10 +464,15 @@ func (ac *Access) PlaceShares(lifted []ShareLink, names map[string]string) error
 
 // sweepTaken: the sweep of the settings s just taken (the store's
 // ListsTaken, ReloadMu let go), logged. One that fails is finished by the
-// next change of the links that works, or by the next start.
+// next change of the links that works, or by the next start. Settings
+// without a user end nothing: a wiki that has users keeps one, so they are a
+// command's that found no settings file, or of a wiki whose naming ends
+// every link (EndAllShares).
 func (ac *Access) sweepTaken(s *people.Settings) {
-	n, err := ac.sweepShares(s, false)
-	if err != nil {
+	if len(s.Users) == 0 {
+		return
+	}
+	if n, err := ac.SweepShares(s); err != nil {
 		oplog.Logf("ending the share links whose makers lost the right to them: %v "+
 			"(they open nothing; the next change of the share links, or the next start, ends them)", err)
 	} else if n > 0 {
@@ -480,6 +485,11 @@ func (ac *Access) sweepTaken(s *people.Settings) {
 // again: written whenever the file is there. Only before anything is
 // served: a landing under way has its own moving.
 func (ac *Access) SweepSharesAtStart(s *people.Settings) (int, error) { return ac.sweepShares(s, true) }
+
+// SweepShares ends the share links that the settings s, read with the spaces'
+// lists, refuse for good (sweepShares), for the settings just taken and those
+// a command wrote, which are in effect nowhere yet; no file of links is made.
+func (ac *Access) SweepShares(s *people.Settings) (int, error) { return ac.sweepShares(s, false) }
 
 // sweepShares ends every link whose maker doesn't write there under s, the
 // settings just taken (not those in effect by now: who was taken off a

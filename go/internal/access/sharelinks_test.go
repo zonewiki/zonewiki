@@ -915,6 +915,13 @@ func TestEachSetTakenEndsTheShareLinksItRefuses(t *testing.T) {
 		if back := c.text != out; shareOpens(t, ac, bobs) != back || !shareOpens(t, ac, alices) {
 			t.Errorf("%s, then as it was: bob's opens %v, want %v; alice's %v", c.what, !back, back, shareOpens(t, ac, alices))
 		}
+		if c.what == "broken" { // as a command finds a wiki whose settings file is away
+			ac.PutInEffect(ac.Settings().WithUsers(nil))()
+			if got := shareTargets(t, ac); len(got) != 2 {
+				t.Errorf("settings without a user: left %q", got)
+			}
+			withUsers(t, ac, "alice", "bob")
+		}
 		if c.stuck {
 			if err := os.Remove(lock); err != nil {
 				t.Fatal(err)

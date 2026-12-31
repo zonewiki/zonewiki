@@ -28,13 +28,53 @@ import (
 
 // SaveConfig writes f, if the settings it makes are good, and carries what
 // it does to the users' and groups' names into the spaces' lists
-// (saveConfig).
+// (saveConfig). A command's: the share links of who lost their right by it
+// end with it (sharesWritten); where they couldn't, SharesLeft of the error,
+// and the change stands.
 func (sps *Spaces) SaveConfig(f *settingsfile.File) error {
-	_, err := sps.saveConfig(f, "", nil)
+	st, err := sps.saveConfig(f, "", nil)
 	if errors.Is(err, errSettingsMoved) {
 		return settingsMovedError()
 	}
+	if err == nil {
+		err = st.sharesErr
+	}
 	return err
+}
+
+// sharesLeftError: SaveConfig's where the change is made and the share links
+// it ends are left.
+type sharesLeftError struct{ err error }
+
+// Error: what is left, and what to do.
+func (e sharesLeftError) Error() string {
+	return fmt.Sprintf("the change is made, but the share links whose makers lost the right to them couldn't be ended: %v. "+
+		"They open nothing while the right is gone, and would again once it is given back: mend %s/share-links "+
+		"(the file, its folder, its owner, the disk), then run this again or restart Zonewiki first", e.err, people.StateDirName)
+}
+
+// Unwrap: why, for errors.Is and errors.As.
+func (e sharesLeftError) Unwrap() error { return e.err }
+
+// SharesLeft: err, SaveConfig's, says that the change is made and share links
+// are left that it should have ended.
+// Open to the doors, for the commands.
+//
+//zone:door
+func SharesLeft(err error) bool { return errors.As(err, new(sharesLeftError)) }
+
+// sharesWritten: the share links the settings s, which a command has just
+// written, refuse with the spaces' lists as they are, ended, the settings'
+// lock held: no Zonewiki may be running, or none look before the right is
+// given back. With share links off nothing: the start ends them all.
+func (sps *Spaces) sharesWritten(s *people.Settings) error {
+	if !sps.Cfg.ShareLinks {
+		return nil
+	}
+	if _, err := sps.SweepShares(sps.WithSpaceFiles(s)); err != nil {
+		return sharesLeftError{err}
+	}
+	return nil
 }
 
 // settingsMovedError: a command's words where the settings file changed
@@ -56,6 +96,7 @@ type settingsStep struct {
 	renamed       map[string]string // as saveConfig was told: old → new name
 	gone          []string          // the names it ended, a renamed group's old one not among them
 	twins         map[string]string // the entries of a renamed group: "@old" → "@new" (twinsOf)
+	sharesErr     error             // the share links a command's change ends are left (sharesWritten)
 }
 
 // namedInBrowser: the change makes a wiki's first users at /setup. The look
@@ -117,6 +158,9 @@ func (sps *Spaces) saveConfig(f *settingsfile.File, by string, renamed map[strin
 	sps.entriesAfter(h, by, st.gone)
 	if !st.namedInBrowser() {
 		sps.logPeopleMoved(st)
+	}
+	if by == "" { // the browser's is in effect at once, and swept then
+		st.sharesErr = sps.sharesWritten(s)
 	}
 	return st, nil
 }

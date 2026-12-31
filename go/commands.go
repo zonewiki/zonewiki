@@ -151,7 +151,11 @@ func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io
 	if err := c.nameRefused(wk); err != nil {
 		return c.fail("%v", err)
 	}
-	return c.change(wk)
+	code := c.change(wk)
+	if c.sharesLeft != nil {
+		return c.fail("%v", c.sharesLeft)
+	}
+	return code
 }
 
 // nameRefused: why the command can't be done for its name: add's is taken
@@ -228,6 +232,7 @@ type userCommand struct {
 	readFlag   bool // --read (token): the token that only reads
 	removeFlag bool // --remove (email)
 	f          *settingsfile.File
+	sharesLeft error // the save's, the change made (written)
 	stdin      io.Reader
 	stdout     io.Writer
 	stderr     io.Writer
@@ -295,11 +300,21 @@ func (c *userCommand) parse(cmd string, args []string) bool {
 
 // save writes the settings file; false (said) when it can't.
 func (c *userCommand) save(wk *wiki.Wiki) bool {
-	if err := wk.Spaces.SaveConfig(c.f); err != nil {
+	if err := c.written(wk); err != nil {
 		c.fail("%v", err)
 		return false
 	}
 	return true
+}
+
+// written: SaveConfig's error, but where the change is made and share links
+// are left (SharesLeft): the command goes on, and change says so at its end.
+func (c *userCommand) written(wk *wiki.Wiki) error {
+	err := wk.Spaces.SaveConfig(c.f)
+	if spaces.SharesLeft(err) {
+		c.sharesLeft, err = err, nil
+	}
+	return err
 }
 
 func (c *userCommand) list() int {
@@ -670,8 +685,9 @@ func groupList(f *settingsfile.File, stdout io.Writer) int {
 }
 
 // groupOwners: zonewiki group owners name with its words args: the owners
-// changed, where there are any words, and said; or why they weren't.
-func groupOwners(wk *wiki.Wiki, f *settingsfile.File, name string, args []string, stdout io.Writer) error {
+// changed, where there are any words, and said; or why they weren't, or the
+// share links left though they were (SharesLeft).
+func groupOwners(wk *wiki.Wiki, f *settingsfile.File, name string, args []string, stdout io.Writer) (left error) {
 	before := spaces.SettingsOf(f.Read)
 	now, err := ownersChanged(before.Owners[name], args, before.Users)
 	if err != nil {
@@ -679,8 +695,8 @@ func groupOwners(wk *wiki.Wiki, f *settingsfile.File, name string, args []string
 	}
 	if len(args) > 0 {
 		spaces.SetOwners(f, name, now)
-		if err := wk.Spaces.SaveConfig(f); err != nil {
-			return err
+		if left = wk.Spaces.SaveConfig(f); left != nil && !spaces.SharesLeft(left) {
+			return left
 		}
 	}
 	if len(now) == 0 {
@@ -688,13 +704,13 @@ func groupOwners(wk *wiki.Wiki, f *settingsfile.File, name string, args []string
 	} else {
 		fmt.Fprintf(stdout, "%s's owners: %s. They say who is in it, in the browser (Groups).\n", name, strings.Join(now, ", "))
 	}
-	return nil
+	return left
 }
 
 // groupIncludes: zonewiki group includes name with its words args: what it
 // includes changed, where there are any words, and said, with who is no
-// longer in it; or why it wasn't.
-func groupIncludes(wk *wiki.Wiki, f *settingsfile.File, name string, args []string, stdout io.Writer) error {
+// longer in it; or why it wasn't, or the share links left though it was.
+func groupIncludes(wk *wiki.Wiki, f *settingsfile.File, name string, args []string, stdout io.Writer) (left error) {
 	before := spaces.SettingsOf(f.Read)
 	now, err := groupsChanged(before.Includes[name], args)
 	if err != nil {
@@ -703,16 +719,16 @@ func groupIncludes(wk *wiki.Wiki, f *settingsfile.File, name string, args []stri
 	s := before
 	if len(args) > 0 {
 		spaces.SetIncludes(f, name, now)
-		if err := wk.Spaces.SaveConfig(f); err != nil {
-			return err
+		if left = wk.Spaces.SaveConfig(f); left != nil && !spaces.SharesLeft(left) {
+			return left
 		}
 		s = spaces.SettingsOf(f.Text())
 	}
 	fmt.Fprintln(stdout, spaces.GroupLine(s, name)+".")
-	if left := spaces.LeftGroup(before, s, name); len(left) > 0 {
-		fmt.Fprintf(stdout, "No longer in %s: %s. What is for @%s they no longer see.\n", name, strings.Join(left, ", "), name)
+	if gone := spaces.LeftGroup(before, s, name); len(gone) > 0 {
+		fmt.Fprintf(stdout, "No longer in %s: %s. What is for @%s they no longer see.\n", name, strings.Join(gone, ", "), name)
 	}
-	return nil
+	return left
 }
 
 // setShared: shared NAME makes a user an account several people sign in
@@ -789,7 +805,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	ended, err := wk.BeginRemoval(c.name)
 	unlock()
 	if err == nil {
-		err = wk.Spaces.SaveConfig(c.f)
+		err = c.written(wk)
 	}
 	if err != nil {
 		return c.fail("%v%s", err, ended)

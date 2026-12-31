@@ -777,6 +777,55 @@ func TestUserRemoveRefusedEndsNothing(t *testing.T) {
 	}
 }
 
+// A user or group command whose change ends share links that can't be
+// written: the change is made and said, then what is left and what to do,
+// and the exit tells.
+func TestCommandsSayWhichShareLinksAreLeft(t *testing.T) {
+	wk, _ := userRemoveWiki(t)
+	startWikiFolder(t, wk)
+	getenv := func(k string) string {
+		return map[string]string{"ZONE_DATA": wk.Store.Cfg.Data, "ZONE_SHARE_LINKS": "on"}[k]
+	}
+	run := func(args ...string) (code int, out, errs string) {
+		t.Helper()
+		var o, e bytes.Buffer
+		if args[0] == "group" {
+			code = groupMain(wk, args[1:], getenv, &o, &e)
+		} else {
+			code = userMain(wk, args[1:], getenv, strings.NewReader(""), &o, &e)
+		}
+		return code, o.String(), e.String()
+	}
+	shares := wk.Store.StatePath("share-links")
+	if err := os.WriteFile(shares, []byte("[{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		args []string
+		says string // on standard output
+	}{
+		{[]string{"user", "disable", "bob"}, "Disabled bob"},
+		{[]string{"user", "token", "bob"}, "token"},
+		{[]string{"user", "group", "bob", "+dev"}, "dev"},
+		{[]string{"group", "owners", "dev", "+alice"}, "alice"},
+		{[]string{"group", "includes", "dev", "+ops"}, "dev includes ops"},
+	} {
+		code, out, errs := run(c.args...)
+		if code != 1 || !strings.Contains(out, c.says) || !strings.Contains(errs, "the change is made, but") || !strings.Contains(errs, "mend .zone/share-links") {
+			t.Errorf("%v: %d %q %q", c.args, code, out, errs)
+		}
+	}
+	if text := readFile(t, wk.Store.ConfigPath()); !strings.Contains(text, "disabled = yes") || !strings.Contains(text, "owners = alice") {
+		t.Errorf("the changes don't stand: %s", text)
+	}
+	if err := os.Remove(shares); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := run("user", "enable", "bob"); code != 0 || errs != "" {
+		t.Errorf("without a link: %d %q", code, errs)
+	}
+}
+
 // A removal that goes on ends the user's open link and connections before
 // the settings are saved, so one that stops in between leaves none of them
 // open. Seen here by a save refused as the file changed meanwhile.
