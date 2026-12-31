@@ -342,7 +342,8 @@ func TestPruneNowSteps(t *testing.T) {
 
 // A repository whose .git is a file, a person's worktree, is neither packed
 // nor pruned, nor given a commit-graph, nothing is said of it, and it holds
-// up no mark of the start's prune. Where it can't be told, that is said, and
+// up no mark of the start's prune; nor does one whose owner forbids git to
+// remove objects. Where it can't be told, that is said, and
 // it does. Not in parallel: it reads the log.
 func TestAWorktreeIsLeftToItsOwner(t *testing.T) {
 	whole := packRepo(t, 6)
@@ -359,6 +360,16 @@ func TestAWorktreeIsLeftToItsOwner(t *testing.T) {
 	})
 	if after := packPaths(t, whole.Dir); said != "" || !slices.Equal(after, packs) || whole.LooseObjects() != loose || whole.HasGraph() {
 		t.Errorf("said %q; packs %q, before %q; %d loose, before %d; a graph: %v", said, after, packs, whole.LooseObjects(), loose, whole.HasGraph())
+	}
+	makeRepoGit(t, whole.Dir, "config", "extensions.preciousObjects", "true")
+	said = plaintest.StderrOf(t, func() {
+		whole.PackNow(0, &sync.Mutex{})
+		if !whole.PruneNow(time.Now().Add(2*gitrepo.PruneAfter), &sync.Mutex{}) {
+			t.Error("precious objects hold up the prune's mark")
+		}
+	})
+	if after := packPaths(t, whole.Dir); said != "" || !slices.Equal(after, packs) || whole.LooseObjects() != loose {
+		t.Errorf("precious objects: said %q; packs %q, before %q", said, after, packs)
 	}
 	gone := Repo{Repo: gitrepo.Repo{Dir: t.TempDir()}}
 	if said := plaintest.StderrOf(t, func() { gone.PackNow(0, &sync.Mutex{}) }); !strings.Contains(said, "can't be told") {

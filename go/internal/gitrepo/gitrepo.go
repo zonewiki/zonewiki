@@ -606,8 +606,12 @@ var ErrLeftAlone = errors.New("the repository is left to its owner")
 // LeftAlone: ErrLeftAlone, with why, where Zonewiki packs, joins, prunes and
 // removes nothing in the repository: a .git that is a file (a linked
 // worktree's, a submodule's) names one that belongs to a person, whose own
-// git gc sees to it, as adopt takes none either. Zonewiki's commits go there
-// all the same. Another error where it can't be told; nil for any other.
+// git gc sees to it, as adopt takes none either; and where
+// extensions.preciousObjects is set its owner forbids git to remove objects,
+// as others may borrow them, which git's own prune and repack -d heed, but
+// not the repack without -d and the removals (Drop) of Zonewiki's. Zonewiki's
+// commits go there all the same. Another error where it can't be told; nil
+// for any other.
 func (r Repo) LeftAlone() error {
 	git, err := os.Stat(filepath.Join(r.Dir, ".git"))
 	if err != nil {
@@ -615,6 +619,14 @@ func (r Repo) LeftAlone() error {
 	}
 	if !git.IsDir() {
 		return fmt.Errorf("%w: its .git is a file that names it", ErrLeftAlone)
+	}
+	// With --default an answer always comes with code 0: no other is "not set".
+	res := r.Run(context.Background(), Call{Timeout: time.Minute}, "config", "--type=bool", "--default=false", "--get", "extensions.preciousObjects")
+	switch precious := strings.TrimSpace(res.Stdout); {
+	case res.Code == 0 && precious == "true":
+		return fmt.Errorf("%w: it has extensions.preciousObjects, so no object may be removed", ErrLeftAlone)
+	case res.Code != 0 || precious != "false":
+		return fmt.Errorf("whether objects may be removed (extensions.preciousObjects) can't be told: %s", strings.TrimSpace(res.Stderr))
 	}
 	return nil
 }

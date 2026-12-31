@@ -128,44 +128,94 @@ func TestAPruneKeepsAnOldPackThatIsNeededAgain(t *testing.T) {
 	}
 }
 
-// A repository whose .git is a file is its owner's: nothing in it is packed
-// away, joined, pruned or removed, a stopped git's old files neither, and
-// commits still go there.
-func TestARepositoryWhoseGitIsAFileIsLeftAlone(t *testing.T) {
-	r, _, _, _ := pruneBesideRepo(t)
-	must(t, r, Call{}, "repack", "-q")
-	pruneAgeAll(t, r)
-	joined, res := r.Join(context.Background(), time.Minute, &sync.Mutex{})
-	if res.Code != 0 || len(joined.Old) != 2 {
-		t.Fatalf("the join: %+v, to drop %q", res, joined.Old)
+// A repository left to its owner has nothing packed away, joined, pruned or
+// removed, a stopped git's old files neither, and commits still go there: one
+// whose .git is a file, and one whose owner forbids git to remove objects
+// (others may borrow them), of which git repack without -d and Zonewiki's own
+// removals know nothing. Nor one where that can't be told.
+func TestARepositoryLeftAlone(t *testing.T) {
+	const cantTell = "can't be told"
+	for name, c := range map[string]struct {
+		precious []string // extensions.preciousObjects, "": without a value
+		gitFile  bool
+		want     string
+	}{
+		".git a file":         {nil, true, ErrLeftAlone.Error()},
+		"precious objects":    {[]string{"true"}, false, ErrLeftAlone.Error()},
+		"precious, no value":  {[]string{""}, false, ErrLeftAlone.Error()},
+		"precious, set again": {[]string{"false", "yes"}, false, ErrLeftAlone.Error()},
+		"precious or not":     {[]string{"maybe"}, false, cantTell},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, _, _, _ := pruneBesideRepo(t)
+			must(t, r, Call{}, "repack", "-q")
+			pruneAgeAll(t, r)
+			joined, res := r.Join(context.Background(), time.Minute, &sync.Mutex{})
+			if res.Code != 0 || len(joined.Old) != 2 {
+				t.Fatalf("the join: %+v, to drop %q", res, joined.Old)
+			}
+			temp, old := filepath.Join(r.packDir(), "tmp_pack_old"), time.Now().Add(-2*tempsStale)
+			if err := errors.Join(os.WriteFile(temp, nil, 0o600), os.Chtimes(temp, old, old)); err != nil {
+				t.Fatal(err)
+			}
+			left := Repo{Dir: r.Dir, Env: r.Env, Sync: true}
+			if c.gitFile {
+				left.Dir = pruneGitFile(t, r)
+			}
+			pruneBesidePrecious(t, r, c.precious)
+			names, loose := pruneNames(r), pruneLooseFiles(r)
+			for step, run := range map[string]func() Result{
+				"the start's prune": func() Result {
+					_, res := left.PruneUnreachable(context.Background(), time.Minute, time.Now())
+					return res
+				},
+				"a join": func() Result {
+					_, res := left.Join(context.Background(), time.Minute, &sync.Mutex{})
+					return res
+				},
+				"a drop":                   func() Result { return left.Drop(joined) },
+				"the packed loose objects": func() Result { return left.Prune(context.Background(), time.Minute) },
+			} {
+				if res := run(); res.Code == 0 || !strings.Contains(res.Stderr, c.want) {
+					t.Errorf("%s: %+v, want it refused with %q", step, res, c.want)
+				}
+				if after := pruneNames(r); !slices.Equal(after, names) || pruneLooseFiles(r) != loose {
+					t.Errorf("%s: the packs' folder %q, before %q; %d loose objects, before %d", step, after, names, pruneLooseFiles(r), loose)
+				}
+			}
+			if c.want == cantTell { // git itself fails there
+				return
+			}
+			commitFiles(t, left, Call{}, 200, 1)
+			must(t, r, Call{}, "fsck", "--full")
+		})
 	}
-	temp, old := filepath.Join(r.packDir(), "tmp_pack_old"), time.Now().Add(-2*tempsStale)
-	if err := errors.Join(os.WriteFile(temp, nil, 0o600), os.Chtimes(temp, old, old)); err != nil {
+	r, old, _, _ := pruneBesideRepo(t)
+	pruneBesidePrecious(t, r, []string{"false"})
+	if _, res := r.PruneUnreachable(context.Background(), time.Minute, time.Now()); res.Code != 0 || slices.Contains(packsOf(t, r), old) {
+		t.Errorf("not precious: prune %+v, packs %q", res, packsOf(t, r))
+	}
+}
+
+// pruneBesidePrecious: extensions.preciousObjects written into r's config, a
+// line for each of values.
+func pruneBesidePrecious(t *testing.T, r Repo, values []string) {
+	t.Helper()
+	config := filepath.Join(r.Dir, ".git", "config")
+	text, err := os.ReadFile(config)
+	if err != nil {
 		t.Fatal(err)
 	}
-	elsewhere := Repo{Dir: pruneGitFile(t, r), Env: r.Env, Sync: true}
-	names, loose := pruneNames(r), pruneLooseFiles(r)
-	for step, run := range map[string]func() Result{
-		"the start's prune": func() Result {
-			_, res := elsewhere.PruneUnreachable(context.Background(), time.Minute, time.Now())
-			return res
-		},
-		"a join": func() Result {
-			_, res := elsewhere.Join(context.Background(), time.Minute, &sync.Mutex{})
-			return res
-		},
-		"a drop":                   func() Result { return elsewhere.Drop(joined) },
-		"the packed loose objects": func() Result { return elsewhere.Prune(context.Background(), time.Minute) },
-	} {
-		if res := run(); res.Code == 0 || !strings.Contains(res.Stderr, ErrLeftAlone.Error()) {
-			t.Errorf("%s: %+v, want it refused", step, res)
+	for _, v := range values {
+		text = append(text, "[extensions]\n\tpreciousObjects"...)
+		if v != "" {
+			text = append(text, " = "+v...)
 		}
-		if after := pruneNames(r); !slices.Equal(after, names) || pruneLooseFiles(r) != loose {
-			t.Errorf("%s: the packs' folder %q, before %q; %d loose objects, before %d", step, after, names, pruneLooseFiles(r), loose)
-		}
+		text = append(text, '\n')
 	}
-	commitFiles(t, elsewhere, Call{}, 200, 1)
-	must(t, r, Call{}, "fsck", "--full")
+	if err := os.WriteFile(config, text, 0o600); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // Regression: the prune's repack had its first pack under a temporary name
