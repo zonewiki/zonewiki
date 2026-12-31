@@ -130,7 +130,7 @@ func TestAPruneKeepsAnOldPackThatIsNeededAgain(t *testing.T) {
 
 // A repository left to its owner has nothing packed away, joined, pruned or
 // removed, a stopped git's old files neither, and commits still go there: one
-// whose .git is a file, and one whose owner forbids git to remove
+// whose .git is a file or a link, and one whose owner forbids git to remove
 // objects (others may borrow them), of which git repack without -d and
 // Zonewiki's own removals know nothing, also where a file git doesn't ask for it
 // says otherwise. Nor one where that can't be told.
@@ -143,6 +143,7 @@ func TestARepositoryLeftAlone(t *testing.T) {
 		want     string
 	}{
 		".git a file":                 {nil, "", pruneGitFile, ErrLeftAlone.Error()},
+		".git a link":                 {nil, "", pruneGitLink, ErrLeftAlone.Error()},
 		"precious objects":            {[]string{"true"}, "", nil, ErrLeftAlone.Error()},
 		"precious, no value":          {[]string{""}, "", nil, ErrLeftAlone.Error()},
 		"precious, set again":         {[]string{"false", "yes"}, "", nil, ErrLeftAlone.Error()},
@@ -263,6 +264,16 @@ esac`)
 			must(t, whole, Call{}, "fsck", "--full")
 		})
 	}
+}
+
+// pruneGitLink: a folder whose .git is a link to r's.
+func pruneGitLink(t *testing.T, r Repo) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.Symlink(filepath.Join(r.Dir, ".git"), filepath.Join(dir, ".git")); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 // pruneGitFile: a folder whose .git is a file that names r's repository.

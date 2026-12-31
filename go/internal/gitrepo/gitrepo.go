@@ -616,8 +616,8 @@ var ErrLeftAlone = errors.New("the repository is left to its owner")
 
 // LeftAlone: ErrLeftAlone, with why, where Zonewiki packs, joins, prunes and
 // removes nothing in the repository: a .git that is a file (a linked
-// worktree's, a submodule's) names one that belongs to a person, whose own
-// git gc sees to it, as adopt takes none either; and where
+// worktree's, a submodule's) or a link names one that belongs to a person,
+// whose own git gc sees to it, as adopt takes none either; and where
 // extensions.preciousObjects is set its owner forbids git to remove objects,
 // as others may borrow them, which git's own prune and repack -d heed, but
 // not the repack without -d and the removals (Drop) of Zonewiki's. git goes by
@@ -625,12 +625,12 @@ var ErrLeftAlone = errors.New("the repository is left to its owner")
 // included file or config.worktree says after it. Zonewiki's commits go there
 // all the same. Another error where it can't be told; nil for any other.
 func (r Repo) LeftAlone() error {
-	git, err := os.Stat(filepath.Join(r.Dir, ".git"))
+	git, err := os.Lstat(filepath.Join(r.Dir, ".git"))
 	if err != nil {
 		return fmt.Errorf("whether the repository is left to its owner can't be told: %w", err)
 	}
 	if !git.IsDir() {
-		return fmt.Errorf("%w: its .git is a file that names it", ErrLeftAlone)
+		return fmt.Errorf("%w: its .git is a file or a link that names it", ErrLeftAlone)
 	}
 	// With a false of the call's own an answer always comes with code 0: no
 	// other is "not set". With a warning it is none: git passes over
