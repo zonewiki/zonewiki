@@ -445,6 +445,9 @@ if (editorTextarea && previewPane) {
       }
       sync.leaving(true);
       form.submit();
+      // Closed before the answer: the post may go through yet, so the
+      // editor stays closed; a failed one's text is saved.
+      dialog.addEventListener('close', () => note('The page is being renamed or deleted. If nothing happens, reload the page to edit on.'), { once: true });
     });
   }
 

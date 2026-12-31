@@ -760,30 +760,28 @@ def test_back_from_the_cache_a_swap_and_merge_by_hands_hash():
                    "merged": {"text": "# B\n\nalice\nmore\n", "asked": "hm", "went": ["/page/main/p"]}}
 
 
-def test_back_from_the_cache_after_a_dialogs_post_text_is_saved_again():
-    """Rename or Delete from the page's dialog, then Back: what is typed then
-    is saved, asked about on closing and kept as a copy when the save fails.
+def test_after_a_dialogs_post_nothing_is_saved_and_back_reloads():
+    """Rename or Delete from the page's dialog, sent: the field is read-only
+    (after a swap too) and nothing is saved, on leaving neither; back from the
+    cache the page is loaded again, as its old name may be gone or another's.
     Not while Done's save is still out: its answer goes on to the page."""
     got = editsync_run("""
-      const e = copyEditor({ text: 'a\\n' });
+      const e = editsyncEditor({ text: 'a\\n' });
       e.s.leaving(true);
+      const w = editsyncEditor();
+      w.s.leaving(true);
+      const out = { ro: [e.surf.ro, w.swap().ro] };
+      e.answers.push(...Array(4).fill(answer(200, { file_hash: 'h1' })));
       e.s.leave();
       e.s.shown(false);
-      const out = { gone: e.s.isLeaving() };
-      e.answers.push(answer(200, { file_hash: 'h1' }));
+      out.gone = [...e.ui.went];
       e.s.shown(true);
-      await settle();
       e.surf.type('a b\\n');
-      out.back = { ro: e.surf.ro, unconfirmed: e.s.unconfirmed() };
-      e.answers.push(answer(200, { file_hash: 'h2' }));
       e.clock.fire(SAVE_AFTER);
-      await settle(); await settle();
-      out.saved = Object.fromEntries(e.sent.at(-1)?.save || []).content ?? null;
-      e.surf.type('a b c\\n');
-      e.answers.push('throw');
+      await e.s.autoSave();
       e.s.leave();
       await settle(); await settle();
-      out.kept = e.copies().map(c => c.text);
+      out.back = { ro: e.surf.ro, went: e.ui.went, sent: e.sent.length };
       const d = editsyncEditor();
       const slow = later();
       d.surf.type('done\\n');
@@ -797,7 +795,7 @@ def test_back_from_the_cache_after_a_dialogs_post_text_is_saved_again():
       out.went = d.ui.went;
       return out;
     """)
-    assert got == {"gone": True, "back": {"ro": False, "unconfirmed": True}, "saved": "a b\n", "kept": ["a b c\n"],
+    assert got == {"ro": [True, True], "gone": [], "back": {"ro": True, "went": ["reload"], "sent": 0},
                    "doneOut": [True, True], "went": ["/page/main/p"]}
 
 

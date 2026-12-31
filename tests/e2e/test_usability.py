@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TOUCH_PHONE, box_of, card, filter_field, make_list, quick_touch, still, today_tabs, wait_until
+from conftest import TOUCH_PHONE, box_of, card, filter_field, make_list, quick_touch, settle, still, today_tabs, wait_until
 from editor_driver import composed_key, page_editor
 from test_visual_editor import visual_editor_default, visual_editor_open
 from tests import layout, settings
@@ -168,6 +168,46 @@ def test_a_rename_from_the_editor_takes_the_unsaved_text_and_stays_in_it(page, w
     page.wait_for_url("**/edit/main/jottings")
     page_editor(page).expect_text("# Notes\n\nOld. Typed.\n")
     assert wiki.read("main/jottings") == "# Notes\n\nOld. Typed.\n"
+
+
+@pytest.mark.parametrize("answered", [True, False], ids=["answered", "failed"])
+@pytest.mark.parametrize("name", ["Rename", "Delete"])
+def test_back_to_the_editor_after_a_rename_or_delete_loads_what_is_there(page, wiki, name, answered):
+    """The post out, the editor takes no text; back in it out of the
+    back/forward cache it is loaded again: usable, with what was typed, where
+    the post failed, else never making the page again under its old name."""
+    wiki.write("main/notes", "# Notes\n\nOld.\n")
+    page.goto("/edit/main/notes")
+    editor = page_editor(page)
+    editor.caret_after("Old.")
+    editor.type(" Typed.")
+    editor_menu_item(page, f"{name}…")
+    if name == "Rename":
+        page.locator("#page-rename-input").fill("main/jottings")
+
+    def post(route):
+        if answered:
+            assert route.fetch(max_redirects=0).status in (302, 303)
+        route.fulfill(status=204)      # the page stays, as one in the cache does
+    page.route(f"**/{name.lower()}/main/notes", post)
+    dialog = page.locator(f"#page-{name.lower()}-dialog")
+    with page.expect_response(f"**/{name.lower()}/main/notes"):
+        dialog.get_by_role("button", name=name).click()
+    expect(page.locator("#editor-textarea")).to_have_js_property("readOnly", True)
+    dialog.get_by_role("button", name="Cancel").click()
+    expect(page.locator("#editor-note")).to_contain_text("reload the page")
+    with page.expect_event("load"):
+        page.evaluate("dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }))")
+    settle(page)
+    if answered:
+        assert not (wiki.root / "main/notes.md").exists()
+        expect(page.locator("body")).not_to_contain_text("Typed.")
+    else:
+        editor = page_editor(page)
+        editor.expect_text("# Notes\n\nOld. Typed.\n")
+        editor.caret_after("Typed.")
+        editor.type(" More.")
+        wait_until(page, lambda: "Typed. More." in wiki.read("main/notes"))
 
 
 def test_a_refused_rename_comes_back_to_the_editor_with_its_dialog(page, wiki):
