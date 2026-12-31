@@ -79,7 +79,8 @@ func (l keptList[T]) read() ([]T, error) {
 
 // change reads the list, lets edit change it, and writes it back whole
 // (entries no longer live gone), owner-only and synced. edit is asked under
-// the list's locks; its error is handed on, and nothing is written.
+// the list's locks; its error is handed on, and nothing is written. What an
+// entry points to is the cache's here too: edit replaces it, never writes to it.
 func (l keptList[T]) change(edit func(list []T) ([]T, error)) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()

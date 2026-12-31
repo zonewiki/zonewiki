@@ -419,7 +419,7 @@ func (ac *Access) grants() keptList[Grant] {
 
 // ReadGrants: the connections whose refresh token hasn't expired, oldest
 // first; none without the file, but a link that leads nowhere is one that
-// can't be read. The slice is the cache's: not to be changed.
+// can't be read. What an entry points to is the cache's: not to be changed.
 // Open to the doors: a user is shown their connections, picked out of these
 // by the door.
 //
