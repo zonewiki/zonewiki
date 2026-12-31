@@ -337,6 +337,9 @@ const (
 	msgUploadBadName     message = "%q can't be an upload's name there"
 	msgUploadUnwritable  message = "%q can't be written now (see Zonewiki's log)"
 	msgUploadedMeanwhile message = "a file named %q was uploaded there meanwhile: nothing was written"
+	// msgUploadOverIgnored: why an upload doesn't replace a file git takes
+	// nothing of (replaceRefused), and the way on.
+	msgUploadOverIgnored message = "%s Upload the file under another name: both are kept then."
 	msgUploadTaskGone    message = "The task was moved or deleted meanwhile, so the file wasn't uploaded. Add it again."
 )
 

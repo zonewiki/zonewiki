@@ -1831,7 +1831,7 @@ The first start after the machine was booted checks each space's history before 
   | the history is whole, but the branch's log ends at a newer commit | stays as it is, and saves go on (below) |
 
   **While a space waits**, its pages open, and a save writes the page's file, but nothing gets a version, and the space's changes, deleted pages and versions can't be shown.
-  What first commits the text a page held is refused, with nothing changed, as git can't say what is uncommitted (`KeepPending`): a rename, a delete, a restore, **Keep mine**, an assistant's overwrite.
+  What first commits the text a page held is refused, with nothing changed, as git can't say what is uncommitted (`KeepPending`): a rename, a delete, a restore, **Keep mine**, an assistant's overwrite, an upload over a file.
   (If only a text of a person's commit is lost, git may still commit on top of it.)
   Each start looks again, and Zonewiki's log says why the space waits, the commit it is about or the last one the branch's log names, and what helps.
   With Zonewiki and any git there stopped, the admin puts a torn branch file out of `.git` (the `mv` in the log's line) and asks `git -C FOLDER fsck --no-reflogs` what is lost and which commits are dangling, those that nothing stands on; `git -C FOLDER log COMMIT` shows each one's time and what it stands on, not what stands on it.

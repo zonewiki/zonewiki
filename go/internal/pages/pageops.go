@@ -106,6 +106,14 @@ func (pg *Pages) KeepPending(ph shared.PagesHeld, path, slug string) (bool, erro
 	if there, err := pg.PageInStore(context.Background(), strings.TrimSuffix(rel, ".md")); err != nil || !there {
 		return false, err
 	}
+	return pg.keepHeld(ph, rel, path, slug)
+}
+
+// keepHeld: KeepPending of any file there, a page or an upload: what rel (at
+// path) holds uncommitted committed as "Save <name>". False too where git
+// tells nothing of it, as of a file it takes nothing of: the write after it
+// is a Landing that Restores where its user may not have seen what is there.
+func (pg *Pages) keepHeld(ph shared.PagesHeld, rel, path, name string) (bool, error) {
 	if files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
 		return false, shared.PendingUnknown(err)
 	}
@@ -113,8 +121,8 @@ func (pg *Pages) KeepPending(ph shared.PagesHeld, path, slug string) (bool, erro
 	if err != nil {
 		return false, shared.PendingUnknown(err)
 	}
-	if err := pg.CommitThere(ph, author, commitwords.PageSaved.Say(slug), true, path); err != nil {
-		return false, pagefiles.NotCommittedFirst(slug+" has text not in git yet, which", err)
+	if err := pg.CommitThere(ph, author, commitwords.PageSaved.Say(name), true, path); err != nil {
+		return false, pagefiles.NotCommittedFirst(name+" has text not in git yet, which", err)
 	}
 	return true, nil
 }

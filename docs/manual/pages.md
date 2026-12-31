@@ -246,7 +246,7 @@ Zonewiki uploads it and writes the link for you:
 - Files are kept in an `_assets/` folder next to the pages: the wiki's own, or your private folder's or a space's for a page there, so they're seen by the same people as the page.
 - A link such as `_assets/a.png` means the file of the page's own space: copied into a page of another space, it doesn't bring its file along, and shows that space's file of the same name if there is one.
 - A pasted screenshot gets a unique name.
-  A file whose name is taken opens a dialog for a new name, or **Overwrite** to replace the file already there.
+  A file whose name is taken opens a dialog for a new name, or **Overwrite** to replace the file already there, which stays in the wiki's history.
 - Your admin may set a size limit for uploads.
 
 Click an image on a page to see it large.

@@ -704,8 +704,8 @@ func (p *landPlan) removalsTracked() error {
 // repository of its own) or is marked (listed), or git's or the disk's error
 // where that can't be told, before anything is placed: what the file holds
 // may be in no version, and no commit would take it or what goes over it. A
-// caller commits first what a page holds uncommitted, so a page git doesn't
-// have by now is one it takes nothing of. Nobody does so for a task file,
+// caller commits first what a page or an upload holds uncommitted, so one git
+// doesn't have by now is one it takes nothing of. Nobody does so for a task file,
 // which may be untracked alone; its text is made from the one there
 // (storage.Write.Seen), so only a mark refuses it.
 func (p *landPlan) restoresOver() error {

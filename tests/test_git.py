@@ -194,6 +194,15 @@ class TestWritesCommit:
                     content_type="multipart/form-data", headers=HOST)
         assert commit_messages(wiki_dir)[0] == "Upload a.txt"
         assert in_space(layout.uploads(name="a.txt")) in git(wiki_dir, "ls-files").splitlines()
+        # Over a file git ignores: said in plain text, as the page's alert shows
+        # it, never as the "replace?" question again, the file kept.
+        kept = wiki_dir / layout.uploads(name="b.txt")
+        kept.write_text("by hand")
+        (wiki_dir / layout.MAIN / ".gitignore").write_text("b.txt\n")
+        said = client.post("/api/upload", data={"file": (io.BytesIO(b"x"), "b.txt"), "page": "main/index", "overwrite": "1"},
+                           content_type="multipart/form-data", headers=HOST)
+        assert said.status_code == 409 and said.headers["Content-Type"].startswith("text/plain")
+        assert "under another name" in said.get_data(as_text=True) and kept.read_text() == "by hand"
 
     def test_toggle_checkbox_leaves_change_uncommitted(self, client, wiki_dir):
         save(client, "main/todo", "# Todo\n\n- [ ] one\n")

@@ -581,6 +581,7 @@ The upload route uses the original filename when available (falling back to MIME
 A pasted image (a screenshot) gets a random name (`unique=1`), so it never clashes.
 If a file with that name already exists in the place's `_assets/`, the route answers 409 `{ conflict, filename }` and the editor asks (`askConflict` in `js/uploads.js`):
 keep the name to overwrite the file (`overwrite=1`), type another (`filename`), or cancel.
+What the overwritten file held stays in the history; one git takes nothing of (a `.gitignore` names it, say) is refused instead, and an alert says so and to take another name (How a page write is made in `rendering.md`).
 Only an assistant's upload with its token, which nobody can ask, gets a numeric suffix instead (`freeUploadName`: `file-2.pdf`, `file-3.pdf`, …); it never replaces a file.
 
 ### Where the file goes

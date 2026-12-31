@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -17,46 +18,72 @@ import (
 
 // An upload rests on what its "replace?" question saw: a file put at the
 // name since (where none was seen, as for unique=1 and an assistant's free
-// name too), or changed since it was seen, refuses it as uploaded
-// meanwhile, the file there kept; over the file seen it is written.
-func TestUploadLandingRestsOnWhatWasSeen(t *testing.T) {
-	t.Parallel()
-	cn := importOpContent(t)
-	ph := sharedtest.HoldPages(t, cn)
-	alice, main := access.AsUser("alice"), cn.PlaceOf("main/index")
-	seen, there, err := cn.SeeUpload(main, "a.png")
-	if err != nil || there {
-		t.Fatalf("nothing there yet: %v %v", there, err)
-	}
-	accesstest.ByHand(t, cn.Access, layouttest.Uploads(layouttest.Main, "a.png"), storeText("theirs"))
-	if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", seen); !UploadedMeanwhile(err) {
-		t.Errorf("an upload over a file put there since: %v", err)
-	}
-	if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png")); got != "theirs" {
-		t.Errorf("the file put there since holds %q", got)
-	}
-	if seen, _, err = cn.SeeUpload(main, "a.png"); err != nil {
-		t.Fatal(err)
-	}
-	accesstest.ByHand(t, cn.Access, layouttest.Uploads(layouttest.Main, "a.png"), storeText("changed again"))
-	if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", seen); !UploadedMeanwhile(err) {
-		t.Errorf("an upload over a file changed since it was seen: %v", err)
-	}
-	if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png")); got != "changed again" {
-		t.Errorf("the file changed since holds %q", got)
-	}
-	if seen, _, err = cn.SeeUpload(main, "a.png"); err != nil {
-		t.Fatal(err)
-	}
-	if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", seen); err != nil {
-		t.Fatal(err)
-	}
-	if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png")); got != "mine" {
-		t.Errorf("over the file seen: %q", got)
-	}
-	if name, err := cn.StoreFreeUpload(ph, alice, main, "a.png", strings.NewReader("free"), ""); err != nil || name != "a-2.png" {
-		t.Errorf("a free name: %q %v", name, err)
-	}
+// name too), or changed since it was seen or since what it held was
+// committed, refuses it as uploaded meanwhile, the file there kept; over the
+// file seen it is written, what a hand left there a version before.
+func TestUploadLandingRestsOnWhatWasSeenOnEveryStore(t *testing.T) {
+	foldersOnStores(t, func(t *testing.T, _ *Pages) {
+		cn := importOpContent(t)
+		ph := sharedtest.HoldPages(t, cn)
+		alice, main := access.AsUser("alice"), cn.PlaceOf("main/index")
+		seen, there, err := cn.SeeUpload(main, "a.png")
+		if err != nil || there {
+			t.Fatalf("nothing there yet: %v %v", there, err)
+		}
+		accesstest.ByHand(t, cn.Access, layouttest.Uploads(layouttest.Main, "a.png"), storeText("theirs"))
+		if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", seen); !UploadedMeanwhile(err) {
+			t.Errorf("an upload over a file put there since: %v", err)
+		}
+		if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png")); got != "theirs" {
+			t.Errorf("the file put there since holds %q", got)
+		}
+		if seen, _, err = cn.SeeUpload(main, "a.png"); err != nil {
+			t.Fatal(err)
+		}
+		accesstest.LandDraft(t, cn.Access, "bob", layouttest.Uploads(layouttest.Main, "a.png"), "changed again") // in no version, on SQLite too
+		if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", seen); !UploadedMeanwhile(err) {
+			t.Errorf("an upload over a file changed since it was seen: %v", err)
+		}
+		if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png")); got != "changed again" {
+			t.Errorf("the file changed since holds %q", got)
+		}
+		if kept := accesstest.VersionsSaying(t, cn.Access, "Save a.png"); len(kept) != 0 {
+			t.Errorf("refused, but what the file held was committed: %v", kept)
+		}
+		if seen, _, err = cn.SeeUpload(main, "a.png"); err != nil {
+			t.Fatal(err)
+		}
+		accesstest.EditOnNextCommit(t, cn.Access, filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main, "a.png")), "changed while kept")
+		if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", seen); !UploadedMeanwhile(err) {
+			t.Errorf("an upload over a file changed since what it held was committed: %v", err)
+		}
+		if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png")); got != "changed while kept" {
+			t.Errorf("the file changed while it was committed holds %q", got)
+		}
+		if seen, _, err = cn.SeeUpload(main, "a.png"); err != nil {
+			t.Fatal(err)
+		}
+		if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", seen); err != nil {
+			t.Fatal(err)
+		}
+		if kept := accesstest.VersionsSaying(t, cn.Access, "Save a.png"); len(kept) == 0 || kept[len(kept)-1].Author != "bob" {
+			t.Errorf("what bob left there was committed as %v, want as his", kept)
+		}
+		past := map[string]bool{}
+		for _, v := range accesstest.VersionsSaying(t, cn.Access, "") {
+			text, _ := accesstest.MainHistory(t, cn.Access).TextAt(t.Context(), v.ID, layouttest.Uploads(layouttest.Main, "a.png"))
+			past[text] = true
+		}
+		if !past["changed again"] || !past["changed while kept"] || !past["mine"] {
+			t.Errorf("the history holds %v, want each text the file held when it was committed or written over", past)
+		}
+		if got := uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png")); got != "mine" {
+			t.Errorf("over the file seen: %q", got)
+		}
+		if name, err := cn.StoreFreeUpload(ph, alice, main, "a.png", strings.NewReader("free"), ""); err != nil || name != "a-2.png" {
+			t.Errorf("a free name: %q %v", name, err)
+		}
+	})
 }
 
 // An upload whose place's folder can't be looked at (EACCES) is refused
@@ -87,6 +114,33 @@ func TestUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	_ = os.Chmod(filepath.Join(cn.Cfg.Data, layouttest.Uploads(layouttest.Main)), 0o777)
 	if names := moveAssetNames(t, cn); len(names) != 1 || uploadLandingFile(t, cn, layouttest.Uploads(layouttest.Main, "a.png")) != "kept" {
 		t.Errorf("the folder holds %q", names)
+	}
+}
+
+// An upload over a file is refused, the file kept, where git can't say
+// whether it holds what no version has, can't commit that, or can't say
+// whether it takes the file: never read as nothing to keep.
+func TestUploadLandingRefusesWhatItCantKeep(t *testing.T) {
+	storeOnDiskOnly(t, "git failing: only git has it")
+	for _, fails := range []string{"status", "commit", "ls-files"} {
+		t.Run(fails, func(t *testing.T) {
+			cn := importOpContent(t)
+			ph := sharedtest.HoldPages(t, cn)
+			main, rel := cn.PlaceOf("main/index"), layouttest.Uploads(layouttest.Main, "a.png")
+			accesstest.ByHand(t, cn.Access, rel, storeText("theirs"))
+			seen, _, err := cn.SeeUpload(main, "a.png")
+			if err != nil {
+				t.Fatal(err)
+			}
+			plaintest.FailingGit(t, fails)
+			err = cn.StoreUpload(ph, access.AsUser("alice"), main, "a.png", strings.NewReader("mine"), "", seen)
+			if got := uploadLandingFile(t, cn, rel); err == nil || UploadedMeanwhile(err) || got != "theirs" {
+				t.Errorf("answers %v, the file holds %q; want it refused, the file kept", err, got)
+			}
+			if want := msgUploadUnwritable.With("a.png").String(); fails != "ls-files" && err != nil && err.Error() != want {
+				t.Errorf("answers %q, want %q", err, want)
+			}
+		})
 	}
 }
 

@@ -32,6 +32,10 @@ import (
 // (CheckRoom). It rests on seen: a file at the name that isn't the one
 // seen (one put there since, or any where seen is UploadSeen{}) refuses
 // it as uploaded meanwhile (UploadedMeanwhile), nothing written. What the
+// file seen holds uncommitted (put there or changed by hand, or left by a
+// commit that failed) is committed first, so its bytes stay in the history;
+// one git takes nothing of is refused (replaceRefused), nothing written, and
+// so where the look or that commit fails. What the
 // store can't look at at its name refuses it too (MsgUploadUnwritable),
 // never read as nothing there. An upload to a task waits for a move or a
 // delete of the task and is asked again after it (holdTaskUploads).
@@ -83,21 +87,31 @@ func (pg *Pages) landUpload(ph shared.PagesHeld, user access.Asker, owner place.
 	if err != nil {
 		return fmt.Errorf("an upload's size can't be told: %w", err)
 	}
+	name := filename
+	if !owner.Shared() {
+		name = pg.KeptRel(owner, filename)
+	}
+	path := filepath.Join(pg.WikiRoot(), filepath.FromSlash(rel))
 	// What it adds: its size, less the file's it replaces.
 	added := size
+	var before shared.FileWrites
 	switch info, err := pg.FileStore().Stat(context.Background(), rel); {
 	case errors.Is(err, storage.ErrNotExist):
 	case err != nil:
 		return uploadRefusal(rel, filename, err)
 	default:
 		added -= info.Size
+		if info.At == seen.At { // else the landing refuses: not the file seen
+			before.First = func() error {
+				if _, err := pg.keepHeld(ph, rel, path, name); err != nil {
+					return uploadRefusal(rel, filename, err)
+				}
+				return nil
+			}
+		}
 	}
 	if err := pg.CheckRoom(added); err != nil {
 		return err
-	}
-	name := filename
-	if !owner.Shared() {
-		name = pg.KeptRel(owner, filename)
 	}
 	body := func(w io.Writer) error { // once a try: from its start each time
 		if _, err := src.Seek(0, io.SeekStart); err != nil {
@@ -106,15 +120,24 @@ func (pg *Pages) landUpload(ph shared.PagesHeld, user access.Asker, owner place.
 		_, err := io.Copy(w, src)
 		return err
 	}
-	file := shared.FileLand{Path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(rel)), Body: body, Size: size, At: seen.At}
-	written, _, err := pg.LandFiles(ph, []shared.FileLand{file}, shared.FileWrites{}, store.Landing{User: user.Name, Message: commitwords.FileUploaded.Say(name) + via})
+	file := shared.FileLand{Path: path, Body: body, Size: size, At: seen.At}
+	written, _, err := pg.LandFiles(ph, []shared.FileLand{file}, before, store.Landing{User: user.Name, Message: commitwords.FileUploaded.Say(name) + via, Restores: !seen.At.IsZero()})
 	if len(written) > 0 {
 		pg.Added(added)
 	}
 	if pg.ChangedMeanwhile(err) {
 		return refusal.RefuseAs(refusal.RefusedExists, msgUploadedMeanwhile, filename)
 	}
-	return err
+	return replaceRefused(pg.IgnoredSaid(user, err))
+}
+
+// replaceRefused: err, of an upload over a file git takes nothing of
+// (IgnoredSaid's), with what its user can do; any other as it is.
+func replaceRefused(err error) error {
+	if !errors.Is(err, access.ErrIgnored) {
+		return err
+	}
+	return refusal.RefuseAs(refusal.RefusedConflict, msgUploadOverIgnored, err.Error())
 }
 
 // SeeUpload: whether a file has the name filename in the uploads of p, as
