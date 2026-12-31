@@ -157,8 +157,12 @@ func TestARepositoryLeftAlone(t *testing.T) {
 		"precious, set again":         {[]string{"false", "yes"}, "", nil, ErrLeftAlone.Error()},
 		"precious, not by an include": {[]string{"true"}, "[include]\n\tpath = no\n", nil, ErrLeftAlone.Error()},
 		"precious, not by a worktree": {[]string{"true"}, "[extensions]\n\tworktreeConfig\n", nil, ErrLeftAlone.Error()},
-		"precious or not":             {[]string{"maybe"}, "", nil, cantTell},
-		"an unknown extension":        {[]string{"true"}, "[core]\n\trepositoryFormatVersion = 1\n[extensions]\n\tstrange\n", nil, cantTell},
+		"precious, HEAD emptied": {[]string{"true"}, "", func(t *testing.T, r Repo) string {
+			mendIndexWrite(t, filepath.Join(r.Dir, ".git", "HEAD"), nil)
+			return r.Dir
+		}, cantTell},
+		"precious or not":      {[]string{"maybe"}, "", nil, cantTell},
+		"an unknown extension": {[]string{"true"}, "[core]\n\trepositoryFormatVersion = 1\n[extensions]\n\tstrange\n", nil, cantTell},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, _, _, _ := pruneBesideRepo(t)

@@ -70,21 +70,24 @@ var ErrLeftAlone = errors.New("the repository is left to its owner")
 // extensions.preciousObjects is set its owner forbids git to remove objects,
 // as others may borrow them, which git's own prune and repack -d heed, but
 // not the repack without -d and the removals (Drop) of Zonewiki's. git goes by
-// .git/config alone for it, so a true counts wherever it stands, whatever an
-// included file or config.worktree says after it. Zonewiki's commits go there
-// all the same. Another error where it can't be told; nil for any other.
+// .git/config alone for it, so a true counts wherever it stands there or in a
+// file it includes, whatever that or config.worktree says after it.
+// Zonewiki's commits go there all the same. Another error where it can't be
+// told; nil for any other.
 func (r Repo) LeftAlone() error {
 	if err := r.ownObjects(); err != nil {
 		return err
 	}
-	// With a false of the call's own an answer always comes with code 0: no
-	// other is "not set". With a warning it is none: git passes over
-	// .git/config where that names an extension it doesn't know.
-	res := quiet(r.Run(context.Background(), Call{Timeout: time.Minute}, "-c", "extensions.preciousObjects=false", "config", "--type=bool", "--get-all", "extensions.preciousObjects"))
-	switch precious := strings.Fields(res.Stdout); {
+	// --local fails where git doesn't take .git for a repository (an empty HEAD
+	// after a power cut, an extension it doesn't know) and so passes over its
+	// config. "Not set" is code 1 without a word.
+	res := quiet(r.Run(context.Background(), Call{Timeout: time.Minute}, "config", "--local", "--includes", "--type=bool", "--get-all", "extensions.preciousObjects"))
+	precious := strings.Fields(res.Stdout)
+	unset := res.Code == 1 && res.Stdout+res.Stderr == ""
+	switch {
 	case res.Code == 0 && slices.Contains(precious, "true"):
 		return fmt.Errorf("%w: it has extensions.preciousObjects, so no object may be removed", ErrLeftAlone)
-	case res.Code != 0 || len(precious) == 0:
+	case !unset && (res.Code != 0 || len(precious) == 0):
 		return fmt.Errorf("whether objects may be removed (extensions.preciousObjects) can't be told: %s", strings.TrimSpace(res.Stderr))
 	}
 	return nil
