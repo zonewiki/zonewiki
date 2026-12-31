@@ -94,8 +94,9 @@ func TestStagedRepoFetchListCommit(t *testing.T) {
 
 // TestZoneAuthorsIn: a history with a commit by an @zone or an @leaf
 // address says so, and one with a commit whose message names such a
-// co-author, as the history reads one (history.TestCoWritersOfAMessage);
-// one without doesn't; a folder git can't read is an error, never "none".
+// user as "name <name@zone>" anywhere, whatever stands before it, as
+// sign-up's search of the history finds one (storage.LogAsk.Author); one
+// without doesn't; a folder git can't read is an error, never "none".
 func TestZoneAuthorsIn(t *testing.T) {
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
@@ -121,8 +122,15 @@ func TestZoneAuthorsIn(t *testing.T) {
 		"a\n\nCo-authored-by: dan <dan@x>\nCo-authored-by: alice <alice@zone>":    true,
 		"a\n\nCo-authored-by: dan <dan@x>":                                        false,
 		"a\n\nCo-authored-by: carol <carol@zone.example>":                         false,
-		"a\n\nCo-authored-by: alice <alice@zone>\n\nMore of the text.":            false, // a line of the body
-		"a\n\nCo-authored-by: alice <bob@zone>":                                   false, // no line Zonewiki writes, nor shows as a co-writer
+		"a\n\nCo-authored-by: alice <alice@zone>\n\nMore of the text.":            true, // a line of the body
+		"a\n\nCo-authored-by : alice <alice@zone>":                                true,
+		"a\n\nCo-authored-by:\n alice <alice@zone>":                               true,
+		"a\n\n> Co-Authored-By: Alice <ALICE@Zone>\n\nquoted":                     true,
+		"By bob <bob@leaf>":                     true,
+		"a <b@zone> alice <alice@zone>":         true,
+		"a\n\nCo-authored-by: <@zone>":          false,
+		"a\n\nWrite to alice@zone or <x@zone>":  false,
+		"a\n\nCo-authored-by: alice <bob@zone>": false, // no user's name and address
 	} {
 		dir := t.TempDir()
 		stagedRepoGit(t, dir, "init", "-q")

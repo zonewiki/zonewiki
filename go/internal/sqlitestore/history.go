@@ -350,9 +350,9 @@ func logQuery(ctx context.Context, q querier, ask storage.LogAsk) (*logRun, erro
 	if !ask.Since.IsZero() {
 		l.where, l.args = append(l.where, "v.at >= ?"), append(l.args, ask.Since.UnixNano())
 	}
-	if ask.Author != "" { // wrote or co-wrote: a message that only quotes the trailer counts too, in any case (ASCII), as on git
+	if ask.Author != "" { // wrote or co-wrote: a message that only quotes their name and address counts too, in any case (ASCII), as on git
 		l.where = append(l.where, "(v.author = ? OR instr(lower(v.message), lower(?)) > 0)")
-		l.args = append(l.args, ask.Author, storage.CoWriterTrailer(ask.Author))
+		l.args = append(l.args, ask.Author, ask.Author+" <"+ask.Author+"@zone>")
 	}
 	switch {
 	case ask.Rel != "":

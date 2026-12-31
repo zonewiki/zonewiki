@@ -443,20 +443,21 @@ func historyLogPicks(t *testing.T, h storage.History, v []storage.Version) {
 
 // historyCoWroteSteps: v0 alice's page carol co-wrote, v1 bob's whose
 // trailers name carol at another address and another name at carol's,
-// v2 carol's own.
+// v2 carol's own, whose message names erin and frank, whose trailers git
+// reads though Zonewiki writes none so.
 func historyCoWroteSteps() []HistoryStep {
 	at := func(h int) time.Time { return historyAt.Add(time.Duration(h) * time.Hour) }
 	return []HistoryStep{
 		{User: "alice", Message: "a page\n\nCo-authored-by: carol <carol@zone>", At: at(0), Put: map[string]string{"main/notes/a.md": "# A\n"}},
 		{User: "bob", Message: "other\n\nCo-authored-by: carol <carol@leaf>\nCo-authored-by: dave <carol@zone>", At: at(1),
 			Put: map[string]string{"main/notes/b.md": "# B\n"}},
-		{User: "carol", Message: "own", At: at(2), Put: map[string]string{"main/x.md": "# X\n"}},
+		{User: "carol", Message: "own\n\nco-authored-by:   erin <erin@zone>\nCo-authored-by :\n frank <frank@zone>", At: at(2), Put: map[string]string{"main/x.md": "# X\n"}},
 	}
 }
 
 // LogAuthorCoWrote: Author picks the versions a user wrote or co-wrote
-// (a Co-authored-by trailer with their name and the address Zonewiki
-// writes for it), with every other pick too (Max counts only theirs,
+// (their name and the address Zonewiki writes for it in the message, as a
+// Co-authored-by trailer has them, however it is spaced), with every other pick too (Max counts only theirs,
 // Since and Lines hold as without Author); another address, or another
 // name at theirs, is no co-writer's.
 func historyLogAuthorCoWrote(t *testing.T, h storage.History, v []storage.Version) {
@@ -474,6 +475,8 @@ func historyLogAuthorCoWrote(t *testing.T, h storage.History, v []storage.Versio
 		{storage.LogAsk{In: storage.Whole(), Author: "bob"}, []int{1}},
 		{storage.LogAsk{In: storage.Whole(), Author: "dave"}, nil},
 		{storage.LogAsk{In: storage.Whole(), Author: "car"}, nil},
+		{storage.LogAsk{In: storage.Whole(), Author: "erin"}, []int{2}},
+		{storage.LogAsk{In: storage.Whole(), Author: "frank"}, []int{2}},
 		{storage.LogAsk{In: storage.Whole(), Author: "alice", Max: 1}, []int{0}},
 		{storage.LogAsk{In: storage.Whole(), Author: "carol", Since: historyAt.Add(time.Hour)}, []int{2}},
 		{storage.LogAsk{In: storage.Whole(), Author: "alice", Since: historyAt.Add(time.Hour)}, nil},

@@ -177,7 +177,7 @@ func (r *adoptRun) checkStaged(repo store.StagedRepo) ([]store.TreeEntry, error)
 		refused = append(refused, adopt.Refusal{Word: "authors", Text: "a commit of the history is by a user of a Zonewiki (…@zone>, …@leaf>), whom this wiki's users aren't known to be: such a history can't be adopted yet"})
 	}
 	if coAuthor {
-		refused = append(refused, adopt.Refusal{Word: "authors", Text: "a commit of the history names a user of a Zonewiki as its co-author (a line Co-authored-by: … <…@zone>, <…@leaf>), whom this wiki's users aren't known to be: such a history can't be adopted yet"})
+		refused = append(refused, adopt.Refusal{Word: "authors", Text: "a commit of the history names a user of a Zonewiki in its message, as a line Co-authored-by does (anna <anna@zone>, or …@leaf>), whom this wiki's users aren't known to be: such a history can't be adopted yet"})
 	}
 	if len(refused) > 0 {
 		return nil, refused

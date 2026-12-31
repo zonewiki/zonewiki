@@ -161,9 +161,8 @@ func (s StagedRepo) CommitAdopted(message commitwords.Subject, at int64, add ...
 
 // ZoneAuthorsIn: whether a commit of the head's history in the
 // repository at dir is authored by a user of a Zonewiki (…@zone>) or a
-// leaf (…@leaf>), and whether one names such a user as its co-author, by
-// the lines the wiki's history shows as co-writers
-// (history.CommitMarkOfMessage), a leaf's address read as a Zonewiki's.
+// leaf (…@leaf>), and whether the message of one names such a user as its
+// co-author (namesZoneUser).
 // Both are judged by the text the history shows, which git converts to
 // UTF-8 from the encoding a commit's header names; no mailmap or replace
 // ref is heeded (HistoryGit). An error where git fails or can't convert a
@@ -177,9 +176,8 @@ func ZoneAuthorsIn(ctx context.Context, dir string) (author, coAuthor bool, err 
 	var encoded []string // the commits git converts
 	read, err := repo.records("", 4, func(f []string) bool {
 		id, encoding, by, message := f[0], f[1], f[2], f[3]
-		zone := func(s string) string { return strings.ReplaceAll(s, "@leaf>", "@zone>") }
-		author = author || strings.Contains(zone(by), "@zone>")
-		coAuthor = coAuthor || len(history.CommitMarkOfMessage(zone(message)).With) > 0
+		author = author || strings.Contains(by, "@zone>") || strings.Contains(by, "@leaf>")
+		coAuthor = coAuthor || namesZoneUser(message)
 		if encoding != "" && !strings.EqualFold(encoding, "UTF-8") && !strings.EqualFold(encoding, "UTF8") {
 			encoded = append(encoded, id)
 		}
@@ -192,6 +190,22 @@ func ZoneAuthorsIn(ctx context.Context, dir string) (author, coAuthor bool, err 
 		return author, coAuthor, nil
 	}
 	return false, false, repo.convertible(git, encoded)
+}
+
+// namesZoneUser: message holds "name <name@zone>" for some name, in any
+// case, or the same of a leaf: anywhere, not in its trailers alone, as
+// sign-up's search of the history (storage.LogAsk.Author) takes such a name
+// for one with a past here. Every co-writer the history shows
+// (history.CommitMarkOfMessage) is written so.
+func namesZoneUser(message string) bool {
+	parts := strings.Split(strings.ReplaceAll(strings.ToLower(message), "@leaf>", "@zone>"), "@zone>")
+	for _, before := range parts[:len(parts)-1] {
+		i := strings.LastIndex(before, " <")
+		if i >= 0 && before[i+2:] != "" && strings.HasSuffix(before[:i], before[i+2:]) {
+			return true
+		}
+	}
+	return false
 }
 
 // convertible: an error where git can't convert one of commits, whose

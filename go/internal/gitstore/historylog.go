@@ -546,15 +546,16 @@ func globEscape(name string) string {
 // wrote or co-wrote, by two git rev-lists, as git ands an --author with a
 // --grep: those whose author's address is the user's (Zonewiki's, or the
 // one it wrote from 2026-10-27 to 10-31), and those whose message holds
-// the user's storage.CoWriterTrailer, in any case (one that only quotes
-// it is taken too: a name is taken rather than found free). An error,
+// the user's name and address, in any case, as each co-writer's trailer
+// git reads does, however it is spaced or folded (one that only quotes
+// them is taken too: a name is taken rather than found free). An error,
 // errNoneRead in it, where either failed (logFailed tells a repository
 // without a commit from a failure).
 func (s *Store) authorsIDs(ctx context.Context, ask storage.LogAsk, revs []string) (map[string]bool, error) {
 	ids := map[string]bool{}
 	for _, picks := range [][]string{
 		{"--author=<" + ask.Author + "@zone>", "--author=<" + ask.Author + "@leaf>"},
-		{"--regexp-ignore-case", "--grep=" + storage.CoWriterTrailer(ask.Author)},
+		{"--regexp-ignore-case", "--grep=" + ask.Author + " <" + ask.Author + "@zone>"},
 	} {
 		args := append(append(append(append([]string{}, logConfig...), "rev-list", "--fixed-strings"), picks...), logPicks(ask)...)
 		r, err := s.historyGit(ctx, "", nil, append(append(args, "--end-of-options"), revs...)...)
