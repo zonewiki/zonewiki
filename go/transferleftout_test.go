@@ -576,6 +576,23 @@ func TestExportsListMissesNoDraftSavedMeanwhile(t *testing.T) {
 	}
 }
 
+// A sparse index, about which git has a hint to say each time it reads it
+// whole, is no reason to doubt what git answered: nothing is left out, and a
+// new file outside the sparse folders is named (3).
+func TestExportOfASpaceWithASparseIndex(t *testing.T) {
+	data := transferSpacesWiki(t, map[string]map[string]string{"dev": {"in/a.md": "# A\n", "out/b.md": "# B\n"}})
+	dev := filepath.Join(data, "dev")
+	transferSpacesGit(t, dev, "sparse-checkout", "init", "--cone", "--sparse-index")
+	transferSpacesGit(t, dev, "sparse-checkout", "set", "in")
+	if _, stderr, list, told := leftOutExport(t, data); told {
+		t.Errorf("stderr %q, the list %q", stderr, list)
+	}
+	transferSpacesWrite(t, data, map[string]string{"dev/out/new.md": "# New\n"})
+	if _, stderr, list, _ := leftOutExport(t, data); !strings.HasSuffix(stderr, "(exit code 3).\n") || !strings.Contains(list, "\n  dev/out/new.md\n") {
+		t.Errorf("a new file: stderr %q, the list %q", stderr, list)
+	}
+}
+
 // Edits git was told not to look at (assume-unchanged, skip-worktree), which
 // git status passes by, are named apart, a marked file deleted too; a
 // marked file that is as the history has it isn't, nor one a sparse checkout
@@ -621,6 +638,23 @@ func TestExportNamesEditsGitWasToldNotToLookAt(t *testing.T) {
 	}
 	if after, err := os.ReadFile(index); err != nil || !bytes.Equal(before, after) {
 		t.Errorf("the repository's index was written: %v", err)
+	}
+
+	// A marked file that can't be read isn't said changed, nor passed by: it
+	// can't be told, 4.
+	if modetest.FolderModeHolds(t) {
+		same := filepath.Join(dev, "same.md")
+		if err := os.Chmod(same, 0); err != nil {
+			t.Fatal(err)
+		}
+		_, unread, list, _ := leftOutExport(t, data)
+		if !strings.HasSuffix(unread, "(exit code 4).\n") || !strings.Contains(unread, "5 files hold changes that git was told not to look at") ||
+			strings.Count(list, "\n  dev/same.md can't be read (permission denied), so whether it holds changes isn't known\n") != 1 {
+			t.Errorf("a marked file unread: stderr %q, the list:\n%s", unread, list)
+		}
+		if err := os.Chmod(same, 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	// The same of a git store kept apart, which the space's .git names.

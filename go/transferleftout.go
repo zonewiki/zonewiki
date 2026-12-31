@@ -264,7 +264,7 @@ func notInGit(wk *wiki.Wiki, stop *transferStop, tmp string) (notHeld, error) {
 			folder = repo.folder + "/"
 		}
 		// -z: each name as it is, never git's quoted text ("K\303\274ndigung.md").
-		listed := transferGit(stop, gitrepo.Repo{Dir: repo.dir}, "ls-files", "--stage", "-v", "-z")
+		listed := transferGit(stop, gitrepo.Repo{Dir: repo.dir}, "-c", noSparseHint, "ls-files", "--stage", "-v", "-z")
 		said("ls-files", listed)
 		marked := held.addListed(folder, repo.dir, listed.Stdout)
 		asked := gitrepo.Repo{Dir: repo.dir}
@@ -279,14 +279,42 @@ func notInGit(wk *wiki.Wiki, stop *transferStop, tmp string) (notHeld, error) {
 			}
 		}
 		// No renames, so each entry is one name; each ignored file, not its folder.
-		status := transferGit(stop, asked, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignored=traditional")
+		status := transferGit(stop, asked, "-c", noSparseHint, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignored=traditional")
 		said("status", status)
 		rules := wk.Access.SpaceStoreRules(string(repo.key))
 		for _, entry := range strings.Split(status.Stdout, "\x00") {
+			if why := unreadMarked(repo.dir, marked, entry); why != nil { // git calls it changed
+				line := fmt.Sprintf("%s can't be read (%v), so whether it holds changes isn't known", oneLine(folder+entry[3:]), atomicfile.WithoutPath(why))
+				failed, held.untold = append(failed, errors.New(line)), append(held.untold, line)
+				continue
+			}
 			held.addStatus(folder, rules, marked, entry)
 		}
 	}
 	return held, errors.Join(failed...)
+}
+
+// noSparseHint: git's setting that keeps its hint on a sparse index read whole
+// off stderr, where notInGit takes any word for a part git couldn't look at.
+const noSparseHint = "advice.sparseIndexExpanded=false"
+
+// unreadMarked: why the file of the repository dir that an entry of git status
+// calls changed can't be read, one git was told not to look at (marked):
+// git, which compares its text, says changed of any it can't open. nil for
+// one that can be read or isn't a file.
+func unreadMarked(dir string, marked map[string]bool, entry string) error {
+	if len(entry) <= 3 || entry[:2] != " M" || !marked[entry[3:]] {
+		return nil
+	}
+	path := filepath.Join(dir, filepath.FromSlash(entry[3:]))
+	if at, err := os.Lstat(path); err == nil && !at.Mode().IsRegular() {
+		return nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	return f.Close()
 }
 
 // addListed adds the repositories that git ls-files --stage -v names in the

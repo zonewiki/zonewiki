@@ -1631,6 +1631,8 @@ Open and save what should come along, then export again.
 **An edit git was told not to look at** (`git update-index --assume-unchanged` or `--skip-worktree` on the file) isn't in the export: git status doesn't show it, and no commit of Zonewiki's takes it (a save says so: Version history in `docs/spec/rendering.md`).
 The export names such files apart, a deleted one marked `assume-unchanged` too, with how to take the marks off.
 It asks git status with an index of its own that has the space's files without the marks (`unmarkedIndex` in `go/transferleftout.go`), so the space's own keeps them; a marked file without an edit isn't named, nor is one a sparse checkout left out of the folder, which the history holds.
+One that can't be read is neither named as changed nor passed by: the export says that whether it holds changes isn't known, and ends with 4 (`unreadMarked`).
+Git's hint that it reads a sparse index whole is turned off for these calls, as anything git says on stderr counts as a part it couldn't look at.
 
 **A file git ignores** (one a `.gitignore` names and git doesn't track; Version history in `docs/spec/rendering.md`) isn't in the export either, and committing (Done) doesn't bring it in: git's rule stays.
 The export says so apart, of the pages, uploads and task files among them (`2 files that git ignores (.gitignore) aren't in the export, and committing (Done) won't change that: …`), and how to take one along: take the line that names it out of `.gitignore` (`git check-ignore -v` says which it is, also in `.git/info/exclude` or git's own excludes file), commit the file and export again, or copy it by hand.
