@@ -17,3 +17,9 @@ func EndShare(t *testing.T, wk *wiki.Wiki, id string) {
 	t.Helper()
 	accesstest.EndShare(t, wk.Access, id)
 }
+
+// LiftShare: accesstest's, for wk.
+func LiftShare(t *testing.T, wk *wiki.Wiki, target string) {
+	t.Helper()
+	accesstest.LiftShare(t, wk.Access, target)
+}

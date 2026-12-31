@@ -23,3 +23,12 @@ func EndShare(t *testing.T, ac *access.Access, id string) {
 		t.Fatal(err)
 	}
 }
+
+// LiftShare: the one share link to the page target left moving, as a landing
+// under way has it.
+func LiftShare(t *testing.T, ac *access.Access, target string) {
+	t.Helper()
+	if lifted, err := ac.LiftShares([]string{target}, "", nil); err != nil || len(lifted) != 1 {
+		t.Fatalf("the share link to %s: %v, %v", target, lifted, err)
+	}
+}

@@ -2,14 +2,17 @@ package web
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/people"
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/slots"
 	"zonewiki/internal/wiki"
@@ -29,6 +32,7 @@ func shareWebWiki(t *testing.T) (*wiki.Wiki, *Server) {
 		"dev/clients/acme/index":  "# Start\n\n[[clients/acme/next]] [[acme/next|Wombat]]\n",
 		"dev/clients/acme/next":   "# Wombat\n",
 		"dev/clients/bare/wombat": "# Wombat\n",
+		"dev/moving":              "# Wombat\n",
 	} {
 		wikitest.ByHand(t, wk, rel+".md", &text)
 	}
@@ -85,6 +89,30 @@ func TestAShareLinkShowsItsPageAlone(t *testing.T) {
 	}
 }
 
+// Who is signed in gets a stranger's answer, header for header, at a live
+// link and at a dead one: its maker, and an admin.
+func TestAShareLinkKnowsNoSession(t *testing.T) {
+	t.Parallel()
+	wk, sv := shareWebWiki(t)
+	wk.Store.Settings().Users["bob"].Role = people.RoleAdmin
+	live, _ := wikitest.ShareLink(t, wk, "dev/clients/plan", false)
+	dead, id := wikitest.ShareLink(t, wk, "dev/clients/plan", false)
+	wikitest.EndShare(t, wk, id)
+	h := sv.NewHandler()
+	for _, user := range []string{"alice", "bob"} {
+		session := http.Header{"Cookie": {gateSession(t, wk, user).String()}}
+		if w := gatesDo(t, h, "GET", "localhost:5080", "/page/dev/clients/plan", session, nil); w.Code != http.StatusOK {
+			t.Fatalf("%s isn't signed in: %d", user, w.Code)
+		}
+		for token, status := range map[string]int{live: http.StatusOK, dead: http.StatusNotFound} {
+			stranger, w := shareWebGet(t, sv, token), gatesDo(t, h, "GET", "localhost:5080", "/share/"+token, session, nil)
+			if w.Code != status || stranger.Code != status || w.Body.String() != stranger.Body.String() || !maps.EqualFunc(w.Header(), stranger.Header(), slices.Equal) {
+				t.Errorf("%s: %d %v %s\na stranger: %d %v %s", user, w.Code, w.Header(), w.Body, stranger.Code, stranger.Header(), stranger.Body)
+			}
+		}
+	}
+}
+
 // Every "no" is one answer, whatever the reason; what can't be told is
 // another, the same for a right token and a wrong one. The log names the
 // link by its id alone.
@@ -97,6 +125,8 @@ func TestEveryShareThatShowsNothingAnswersAlike(t *testing.T) {
 	gone, _ := wikitest.ShareLink(t, wk, "dev/clients/acme/next", false)
 	empty, _ := wikitest.ShareLink(t, wk, "dev/clients/bare", true)
 	wikitest.EndShare(t, wk, id)
+	moving, _ := wikitest.ShareLink(t, wk, "dev/moving", false)
+	wikitest.LiftShare(t, wk, "dev/moving")
 	tagged := "---\ntags: noshare\n---\n# Wombat\n"
 	wikitest.ByHand(t, wk, "dev/clients/other.md", &tagged)
 	wikitest.ByHand(t, wk, "dev/clients/acme/next.md", nil)
@@ -105,7 +135,7 @@ func TestEveryShareThatShowsNothingAnswersAlike(t *testing.T) {
 	logged := plaintest.StderrOf(t, func() {
 		for what, token := range map[string]string{
 			"wrong": strings.Repeat("0", 64), "short": "x", "long": strings.Repeat("a", 5000), "ended": revoked,
-			"hidden": hidden, "gone": gone, "empty": empty, "a right one in capitals": strings.ToUpper(good),
+			"hidden": hidden, "gone": gone, "empty": empty, "moving": moving, "a right one in capitals": strings.ToUpper(good),
 		} {
 			w := shareWebGet(t, sv, token)
 			if said == "" {
@@ -115,6 +145,12 @@ func TestEveryShareThatShowsNothingAnswersAlike(t *testing.T) {
 				t.Errorf("%s: %d %v %s", what, w.Code, w.Header(), w.Body)
 			}
 		}
+		maker := wk.Store.Settings().Users["alice"]
+		maker.Role = people.RoleViewer
+		if w := shareWebGet(t, sv, good); w.Code != http.StatusNotFound || w.Body.String() != said {
+			t.Errorf("its maker a viewer now: %d %s", w.Code, w.Body)
+		}
+		maker.Role = people.RoleEditor
 	})
 	if logged != "" {
 		t.Errorf("logged for links that show nothing: %s", logged)
