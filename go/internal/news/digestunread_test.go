@@ -43,16 +43,57 @@ func TestTheMorningsMailSaysTasksCouldntBeRead(t *testing.T) {
 			t.Errorf("%s's: %s", user, got)
 		}
 	}
-	// The file mended once her open tasks were read: the mail lacks them still.
-	now := wk.TaskFiles.Now
-	wk.TaskFiles.Now = func() time.Time { // asked by the read of the closed ones
-		if err := os.WriteFile(path, []byte("[]"), 0o600); err != nil {
+	// A file mended once it was read: the mail lacks its tasks still. One
+	// broken since is said too: what is asked after the tasks may lack them.
+	put := func(path, text string) {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 			t.Error(err)
 		}
-		return now()
 	}
-	if got := body("alice"); !strings.Contains(got, tasksUnreadSaid) || wk.SeesUnreadTasks(access.AsUser("alice")) {
-		t.Errorf("alice's, the file mended meanwhile: %s", got)
+	// Her watch file, which can't be read, has each look at it ask the time:
+	// for her mentions, once her tasks were read.
+	if err := os.WriteFile(wk.WatchPath("alice"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wk.WatchStore.By = nil
+	wk.WatchesOf("alice")
+	closed := wk.TaskFiles.ClosedPath(taskmodel.UserOwner("alice"))
+	for name, c := range map[string]struct {
+		path, before, then string
+		sinceClosed        bool // changed once the closed ones were read too, else before
+	}{
+		"the open ones mended":   {path, "[{", "[]", false},
+		"the closed ones mended": {closed, "[{", "[]", true},
+		"the open ones broken":   {path, "[]", "[{", true},
+	} {
+		put(path, "[]")
+		put(closed, "[]")
+		put(c.path, c.before)
+		wk.TaskFiles.ForgetParsed()
+		readClosed, changed := false, false
+		change := func() {
+			if !changed {
+				changed = true
+				put(c.path, c.then)
+			}
+		}
+		wk.TaskFiles.Now = func() time.Time { // asked by the read of the closed ones
+			readClosed = true
+			if !c.sinceClosed {
+				change()
+			}
+			return morning
+		}
+		newsSet(t, &wk.Clock, func() time.Time {
+			if readClosed {
+				change()
+			}
+			return morning
+		})
+		got := body("alice")
+		if unread := wk.SeesUnreadTasks(access.AsUser("alice")); !changed || !strings.Contains(got, tasksUnreadSaid) || unread != (c.then == "[{") {
+			t.Errorf("alice's, %s meanwhile (%v), unread now %v: %s", name, changed, unread, got)
+		}
 	}
 }
 
