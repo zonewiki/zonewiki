@@ -167,6 +167,8 @@ func TestASharedFileIsServedWhereThePageShowsIt(t *testing.T) {
 		{"<math href='U'>1</math>", false},
 		{"<div title='U'>z</div>", false},
 		{"[x](https://e.example 'U')", false},
+		{"<embed src='U'> <div style='background:url(U)'>z</div>", false}, // nor where the embed made it one of the page's files
+		{"<embed src='U'> <style>a{background:url(U)}</style>", false},
 	} {
 		named := strings.ReplaceAll(c.text, "U", u)
 		texts := map[string]string{"text": "# P\n\n" + named + "\n"}
@@ -189,6 +191,18 @@ func TestASharedFileIsServedWhereThePageShowsIt(t *testing.T) {
 			if w := shareFileGet(t, sv, "GET", at+"pic.png", nil); (w.Code == http.StatusOK) != c.shown {
 				t.Errorf("%s in %s: %d, shown %v", named, where, w.Code, c.shown)
 			}
+		}
+	}
+	// Given an address that the last gate drops, and that address as words: who
+	// wrote the page knows it.
+	for _, words := range []string{"A", "`A`", "## A", "![A](/uploads/dev/film.mp4)", "<b title='A'>b</b>", "```\n<img src=\"A\">\n```", " src=\"A\""} {
+		text := "# P\n\n<embed src='" + u + "'>\n\n" + strings.ReplaceAll(words, "A", at+"pic.png") + "\n"
+		wikitest.ByHand(t, wk, "dev/clients/plan.md", &text)
+		if body := shareWebGet(t, sv, token).Body.String(); !strings.Contains(body, at+"pic.png") && words == "A" {
+			t.Errorf("%s: its address isn't in the page, the test asks nothing: %s", words, body)
+		}
+		if w := shareFileGet(t, sv, "GET", at+"pic.png", nil); w.Code != http.StatusNotFound {
+			t.Errorf("%s: a file whose address is only words: %d", words, w.Code)
 		}
 	}
 	// Shown when it was opened, and only named by the time it is sent.

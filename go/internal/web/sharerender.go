@@ -91,13 +91,21 @@ func renderShared(text string, sources []string, site shareSite) (page string, t
 	return page, toc, sr.shown(page)
 }
 
-// shown: the files whose address is in page, the finished HTML. Not all that
-// were given one are: the last gate leaves out some of what the render made
+// shareLoadsRE: what of a cleaned render loads or links a file: the attributes
+// that hold an address. Its words, an alt or a title too, have every quote
+// escaped (render.Strangers), so none reads as one; a style keeps no file's
+// address (render.Markdown).
+var shareLoadsRE = regexp.MustCompile(` (?:href|src|srcset|poster)="[^"]*"`)
+
+// shown: the files that page, the finished HTML, loads or links by their
+// address; one that stands in its words is none. Not all that were given one
+// are: the last gate leaves out some of what the render made
 // (an <embed>, a picture with a srcset alone). An address is of letters that
 // HTML and CSS write as they are (mdtext.PathURL); it may begin a longer one,
 // so the longest are looked for first and taken out.
 func (sr *shareRender) shown(page string) map[string]bool {
 	shown := map[string]bool{}
+	page = strings.Join(shareLoadsRE.FindAllString(page, -1), "")
 	longest := func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) }
 	for _, addr := range slices.SortedFunc(maps.Keys(sr.files), longest) {
 		if strings.Contains(page, addr) {
