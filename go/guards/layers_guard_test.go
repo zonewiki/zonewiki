@@ -76,8 +76,6 @@ var layers = []layerRow{
 	{dir: "internal/textdiff", level: 1},
 	{dir: "internal/textsearch", level: 1},
 	{dir: "internal/tokenizer", level: 1},
-	// A whole wiki as one file, whoever may see what in it.
-	{dir: "internal/wikiarchive", level: 1, by: []string{".", "internal/wiki"}},
 
 	{dir: "internal/embeds", level: 2},
 	// Git run in a repository, past the store that says what a reader sees.
@@ -90,6 +88,8 @@ var layers = []layerRow{
 	{dir: "internal/settingsfile", level: 2},
 	{dir: "internal/taskmodel", level: 2},
 	{dir: "internal/textmerge", level: 2},
+	// A whole wiki as one file, whoever may see what in it.
+	{dir: "internal/wikiarchive", level: 2, by: []string{".", "internal/wiki"}},
 
 	{dir: "internal/mdimport", level: 3},
 	{dir: "internal/router/routertest", level: 3, testsOnly: true},

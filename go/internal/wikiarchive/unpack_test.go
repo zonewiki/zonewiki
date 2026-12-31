@@ -133,9 +133,13 @@ func hostiles() map[string]hostile {
 			zip:  []zipEntry{{name: big[:300] + "/"}},
 			want: `"` + big[:200] + `…" in it can't be written here: `},
 		"a name that turns the text, twice": {
-			tar:  []entry{{name: "a\u202eb", body: "x"}, {name: "a\u202eb", body: "y"}},
-			zip:  []zipEntry{{name: "a\u202eb", body: "x"}, {name: "a\u202eb", body: "y"}},
-			want: `it holds "a\u202eb" twice`},
+			tar:  []entry{{name: "a\u202e\u0645\u06cc\u200c", body: "x"}, {name: "a\u202e\u0645\u06cc\u200c", body: "y"}},
+			zip:  []zipEntry{{name: "a\u202e\u0645\u06cc\u200c", body: "x"}, {name: "a\u202e\u0645\u06cc\u200c", body: "y"}},
+			want: `it holds "a\u202e` + "\u0645\u06cc\u200c\" twice"}, // Persian and its joiner stay
+		"a name that breaks the line": {
+			tar:  []entry{{name: "a\n\tb", body: "x"}},
+			zip:  []zipEntry{{name: "a\n\tb", body: "x"}},
+			want: `the name "a\n\tb" in it`},
 		"a link whose name turns the text": {
 			tar:  []entry{{name: "a\u202eb", kind: tar.TypeSymlink, link: "/etc"}},
 			zip:  []zipEntry{{name: "a\u202eb", body: "/etc", mode: fs.ModeSymlink | 0o777}},

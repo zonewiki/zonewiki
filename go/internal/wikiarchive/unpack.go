@@ -9,10 +9,10 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"unicode/utf8"
+	"zonewiki/internal/oplog"
 )
 
 // Kind: what an entry of an archive is.
@@ -195,7 +195,9 @@ func notWritten(err error, name, not string) error {
 }
 
 // shown: an entry's name as a refusal quotes it: what could turn the text
-// around it escaped, and only the start of a very long one.
+// around it or break the line escaped (oplog.Printable), letters of every
+// script and an emoji's joiner as they are, and only the start of a very
+// long one.
 func shown(name string) string {
 	if cut := 200; len(name) > cut {
 		for !utf8.RuneStart(name[cut]) && cut > 0 {
@@ -203,7 +205,7 @@ func shown(name string) string {
 		}
 		name = name[:cut] + "…"
 	}
-	return strconv.Quote(name)
+	return `"` + strings.NewReplacer("\n", `\n`, "\t", `\t`).Replace(oplog.Printable(name)) + `"`
 }
 
 // nameParts: an entry's name as its folders and its own name; an error for
