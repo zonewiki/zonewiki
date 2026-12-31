@@ -215,12 +215,13 @@ func unjudged(pages storage.Pages, slug string) error {
 var errUnjudged = errors.New("whether it is a page couldn't be told")
 
 // noshareTagged: text's frontmatter has one of tags, in any case, with the
-// "#" the setting writes it with or without. A frontmatter after a byte
+// "#" the setting writes it with or without, and blanks a quoted one has
+// around it (parseNoshare reads the setting so too). A frontmatter after a byte
 // order mark or empty lines counts too: a file made elsewhere may start with
 // them, and is all text to every reader, but its writer meant the tag.
 func noshareTagged(tags map[string]bool, text string) bool {
 	meta, _ := mdtext.ParseFrontmatter(strings.TrimLeft(text, "\ufeff \t\n"))
-	return slices.ContainsFunc(meta.Tags, func(t string) bool { return tags[strings.ToLower(strings.TrimLeft(t, "#"))] })
+	return slices.ContainsFunc(meta.Tags, func(t string) bool { return tags[strings.ToLower(strings.TrimLeft(strings.TrimSpace(t), "#"))] })
 }
 
 // fileNoshare: noshareIn by its tags, for the .md file at rel, whose name is no

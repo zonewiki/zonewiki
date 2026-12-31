@@ -250,6 +250,7 @@ func TestSharingModeHidesATagHoweverItIsWritten(t *testing.T) {
 		"signed":   {"---\ntags: #noshare\n---\n# P\n", true},
 		"quoted":   {"---\ntags: [x, \"#NoShare\"]\n---\n# P\n", true},
 		"listed":   {"---\ntags:\n  - x\n  - '#noshare'\n---\n# P\n", true},
+		"blanks":   {"---\ntags: [x, ' #noshare ']\n---\n# P\n", true},
 		"marked":   {"\ufeff---\ntags: noshare\n---\n# P\n", true},
 		"lined":    {"\n \n---\ntags: noshare\n---\n# P\n", true},
 		"both":     {"\ufeff\r\n---\r\ntags: '#noshare'\r\n---\r\n# P\r\n", true},
