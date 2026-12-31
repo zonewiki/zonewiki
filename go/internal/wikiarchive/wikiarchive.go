@@ -172,7 +172,7 @@ var ErrTooBig = errors.New("the archive holds more than fits")
 // dir (a link, a device) is an error, since a reader refuses it, and so is
 // a list a reader would refuse (checkList). Whether each folder listed
 // holds a clone isn't checked here: the export clones each before it writes
-// (cloneWiki in go/transfer.go), and a mismatch is caught by Read, which
+// (cloneWiki in go/transferexport.go), and a mismatch is caught by Read, which
 // refuses a listed folder without a history, so an import of such an
 // archive writes nothing; tests/test_transfer.py's export-then-import
 // round trips catch it before a release.

@@ -284,14 +284,14 @@ func gitArgsStringLists(s *source, fd *ast.FuncDecl) map[types.Object]bool {
 // and stty.
 var gitArgsToday = map[string]int{
 	"internal/people/users.go EchoOff":          1, // stty, not git: a password typed at the terminal isn't echoed
-	"transfer.go checkedOutSize":                1, // import and export: another repository than the wiki's (transferGit)
-	"transfer.go exportRun.cloneWiki":           3, // the copy's files checked out apart from the clone, once its attributes are written
+	"transferarchive.go checkedOutSize":         1, // import: another repository than the wiki's (transferGit)
+	"transferexport.go exportRun.cloneWiki":     3, // the copy's files checked out apart from the clone, once its attributes are written
 	"transfercut.go exportRun.catchUp":          3, // export: its copies of the repositories, not the wiki's (the new commits fetched into them)
 	"transfercut.go exportRun.changedAfterCopy": 1, // export: a repository's commits since its copy was made
 	"transfercut.go lastCommit":                 1, // export: HEAD of a repository and of its copy, held against each other
-	"transfer.go importRun.fetchHistory":        1,
-	"transfer.go importRun.fetchRepo":           1,
-	"transfer.go notInGit":                      2,
-	"transfer.go unmarkedIndex":                 1, // export: an index of its own, which no repository reads
+	"transferarchive.go importRun.fetchHistory": 1,
+	"transferarchive.go importRun.fetchRepo":    1,
+	"transferleftout.go notInGit":               2,
+	"transferleftout.go unmarkedIndex":          1, // export: an index of its own, which no repository reads
 	"transfer.go transferGit":                   1,
 }

@@ -2375,7 +2375,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/store/initfolder.go initMoveOne":              1, // --init before the start, under the folder's lock: a folder at the top moved into main/, never over an entry there (P3 b)
 		"internal/store/renamenew_linux.go renameNew":           1, // a folder moved to a name nothing holds (RENAME_NOREPLACE); its callers are counted as renameNew's
 		"transfermove.go importRun.moveSteps":                   3, // zonewiki import on the host: a whole wiki put in place, .zone entry by entry beside the settings lock's file; the stage taken out of its place, and put back where that can't be synced
-		"transfer.go exportRun.writeArchiveFile":                1, // zonewiki export on the host: the archive, outside the wiki
+		"transferexport.go exportRun.writeArchiveFile":          1, // zonewiki export on the host: the archive, outside the wiki
 	}
 	s := readSource(t)
 	// atomicfile's Rename and Remove, which move and take away a file,

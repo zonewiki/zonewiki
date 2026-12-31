@@ -285,7 +285,8 @@ func storageReadFunc(pkg *types.Package, name string) *types.Func {
 var storageReadsIn = map[string]string{
 	// Package main's commands, by file: none is a door of the wiki served.
 	"adopt.go": readByAdopt, "adoptreport.go": readByAdopt, "adoptstage.go": readByAdopt, "adoptplace.go": readByAdopt,
-	"transfer.go": zoneTransfer, "transfercut.go": zoneTransfer, "transfermove.go": zoneTransfer, "transferstate.go": zoneTransfer,
+	"transfer.go": zoneTransfer, "transferarchive.go": zoneTransfer, "transferexport.go": zoneTransfer,
+	"transferimport.go": zoneTransfer, "transferleftout.go": zoneTransfer, "transfercut.go": zoneTransfer, "transfermove.go": zoneTransfer, "transferstate.go": zoneTransfer,
 	"commands.go":                 "the user, space and config commands: the settings file, the folder taken and refused as the start does",
 	"eval.go":                     "the eval command: its questions, floors and query log, and the sample wiki it copies for itself",
 	"main.go":                     "the licenses built into the binary",

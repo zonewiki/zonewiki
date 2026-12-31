@@ -23,7 +23,7 @@ var gitDirFolders = []string{"internal/gitstore/", "internal/gitrepo/", "interna
 // area moves into the store. A new one (the web's own stat of .git, say) is
 // a read of git past the store: ask the store's History.
 var gitDirToday = map[string]int{
-	"transfer.go":                               2, // export and import: the archive is a repository by nature
+	"transferarchive.go":                        2, // import: the archive is a repository by nature
 	"internal/pages/cuttemps.go":                1, // the start's sweep stops at a folder that is a person's repository (not a store's), and takes away the packs a stopped git left in each store's .git (cutPacks)
 	"internal/mdimport/convert.go":              1, // an import leaves a repository's folder out
 	"internal/wiki/imports.go":                  1, // an import leaves a repository's folder out

@@ -1502,7 +1502,7 @@ The hosted Zonewiki writes the same file (its account page's export) and takes o
 
 An import's options come before the file.
 
-The export's exit code says whether the archive has all of the wiki, so `zonewiki export --output FILE && …` goes on only where nothing was left out (`leftOutCode` in `go/transfer.go`; `./run.sh export` passes it on):
+The export's exit code says whether the archive has all of the wiki, so `zonewiki export --output FILE && …` goes on only where nothing was left out (`leftOutCode` in `go/transferexport.go`; `./run.sh export` passes it on):
 
 | Exit | The archive | What to do |
 |------|-------------|------------|
@@ -1630,12 +1630,12 @@ Open and save what should come along, then export again.
 
 **An edit git was told not to look at** (`git update-index --assume-unchanged` or `--skip-worktree` on the file) isn't in the export, and neither git status nor Zonewiki's commit at Done sees it.
 The export names such files apart, a deleted one marked `assume-unchanged` too, with how to take the marks off.
-It asks git status with an index of its own that has the space's files without the marks (`unmarkedIndex` in `go/transfer.go`), so the space's own keeps them; a marked file without an edit isn't named, nor is one a sparse checkout left out of the folder, which the history holds.
+It asks git status with an index of its own that has the space's files without the marks (`unmarkedIndex` in `go/transferleftout.go`), so the space's own keeps them; a marked file without an edit isn't named, nor is one a sparse checkout left out of the folder, which the history holds.
 
 **A file git ignores** (one a `.gitignore` names and git doesn't track; Version history in `docs/spec/rendering.md`) isn't in the export either, and committing (Done) doesn't bring it in: git's rule stays.
 The export says so apart, of the pages, uploads and task files among them (`2 files that git ignores (.gitignore) aren't in the export, and committing (Done) won't change that: …`), and how to take one along: take the line that names it out of `.gitignore` (`git check-ignore -v` says which it is, also in `.git/info/exclude` or git's own excludes file), commit the file and export again, or copy it by hand.
 **A git repository inside a space's folder** is told apart too, by its folder, ignored or not, also where no page can lie (`.tool/`), and one committed as a gitlink: a commit takes none of its files, also not once its `.git` is taken away, so they are copied by hand or moved to a folder that is no repository.
-So is an ignored markdown file whose name the wiki refuses as a page's (in a folder `_old`, `README.MD`): the wiki shows it nowhere, but it is a text (`ignoredTold` in `go/transfer.go`).
+So is an ignored markdown file whose name the wiki refuses as a page's (in a folder `_old`, `README.MD`): the wiki shows it nowhere, but it is a text (`ignoredTold` in `go/transferleftout.go`).
 Other ignored files the wiki shows nowhere, such as an editor's backup or an image in no `_assets/`, aren't told and don't count for the exit code.
 Where git can't say which files it doesn't hold, or can't open a folder, the export says that, beside what it found.
 The exit code is 3 where any such file is named, 4 where they can't all be told (the table above), so a script that deletes the wiki after an export needs only that.
@@ -1643,7 +1643,7 @@ The exit code is 3 where any such file is named, 4 where they can't all be told 
 ### The list of what was left out
 
 Whatever the export says on stderr about what it left out or couldn't take whole is also in the archive, as `wiki/NOT-IN-THIS-EXPORT.txt`, for whoever gets only the file (a download from the hosted Zonewiki): texts left in the editor, texts not committed, edits git was told not to look at, files committed while the export was made, files git ignores, repositories inside a space, folders git can't open, a space's or a user's file left out.
-A sentence saying what the file is comes first, then for each kind of thing left out what stderr says of it, and under that every one of them, a line each (`addLeftOut` in `go/transfer.go`).
+A sentence saying what the file is comes first, then for each kind of thing left out what stderr says of it, and under that every one of them, a line each (`addLeftOut` in `go/transferleftout.go`).
 stderr names the first three of a kind and counts the rest; the list is never cut (`TestExportsListNamesEveryFile`).
 A repository inside a space is named by its folder, not file by file.
 Where nothing was left out there is no such file, and the exit code is 0 exactly then (`TestExportsExitCodeSaysWhatWasLeftOut`); where it can't be written the export fails.
@@ -1652,7 +1652,7 @@ Every kind on it counts for the exit code, also what is in the archive but an im
 - It lies in `wiki/`, the archive's one folder, as an import refuses anything beside that; no space's folder can have its name.
 - A line break or a control character in a name is written as an escape, so a name can't begin a line of its own.
 - Paths are given from the wiki's folder: where that is on its computer the archive doesn't say, and of a path elsewhere that git names (a git store kept apart) the list has the last name alone.
-- A text a user left in a conflict (`.zone/drafts/`; Leaving the page in conflict in `docs/spec/editor.md`) is named by its file, its user and its page, never with a word of it (`draftKinds` in `go/transfer.go`, `WaitingDrafts` in `go/internal/pages/waitingdrafts.go`).
+- A text a user left in a conflict (`.zone/drafts/`; Leaving the page in conflict in `docs/spec/editor.md`) is named by its file, its user and its page, never with a word of it (`draftKinds` in `go/transferleftout.go`, `WaitingDrafts` in `go/internal/pages/waitingdrafts.go`).
   Its user opens the page's editor, which offers it, and the wiki is exported again; or the file is copied by hand.
   One that can't be read is named with why, and so is a folder of them that can't be looked into or is a link (`TestExportsListNamesTheDraftsLeft`).
   One older than its 30 days isn't named: the editor offers it no more, and it only waits for its removal.
@@ -1682,9 +1682,9 @@ Nothing is committed by an import: the history is the archive's, to the commit.
 
 ### How an export is made
 
-`exportMain` in `go/transfer.go`.
+`exportMain` in `go/transferexport.go`.
 It clones the repository as a git client fetches it (`git clone --no-local`), not by copying its files, which Zonewiki packs and prunes while it runs (Packing the repository, below): so each repository is copied whole whatever the server does meanwhile, and the export takes none of its locks.
-The repositories are the store's (`Store.Repositories`), each space's in its folder (`exportRepos`); a store whose `.git` isn't there stops the export before anything is written, and the text left uncommitted, and the files git ignores, are told in each, named from the wiki's folder (`notInGit` in `go/transfer.go`).
+The repositories are the store's (`Store.Repositories`), each space's in its folder (`exportRepos`); a store whose `.git` isn't there stops the export before anything is written, and the text left uncommitted, and the files git ignores, are told in each, named from the wiki's folder (`notInGit` in `go/transferleftout.go`).
 **All the repositories are copied as they stood at one moment** (`wholeCut` in `go/transfercut.go`), so that a page moved from one space to another meanwhile, a commit in each repository, is in the archive at its old place or its new one, never at neither (`TestExportHoldsAPageMovedMeanwhileOnce`).
 Once all are cloned, a round holds the last commit of each repository against its copy's. All as copied: so they stood when the comparing began. As a move commits its new copy before the old one goes, one caught between its two commits, or left so by a stop, is in the archive at both places.
 Where a repository has gone on, its new commits are fetched into the copy and another round begins; after ten the export refuses: "The wiki kept changing while the copy was made: export again, best when fewer people write in it."
@@ -1701,7 +1701,7 @@ Stopped (^C, a kill), an export or an import first stops the git it runs, with e
 
 ### How an import is made
 
-`importMain` in `go/transfer.go`.
+`importMain` in `go/transferimport.go`.
 First it takes the folder's lock (One Zonewiki per folder, above) and holds it to the end: beside a running Zonewiki the import is refused before it touches anything, and a Zonewiki started during it is.
 An archive is untrusted input: the hosted Zonewiki imports what its customers upload (An imported archive in `docs/spec/security.md`).
 So nothing of it is used as it is:

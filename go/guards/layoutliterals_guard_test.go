@@ -23,7 +23,7 @@ var layoutLiteralExceptions = map[layoutLiteral]string{
 	{"internal/web/views.go", "spaces"}:               "the settings' tab named spaces, no path",
 	{"internal/web/spacesweb.go", "spaces"}:           "the Spaces page's template shell setting, no path",
 	{"internal/web/spacesweb.go", "/spaces/"}:         "a URL route of the Spaces page's actions, no wiki path",
-	{"transfer.go", "spaces"}:                         "the plural word \"spaces\" in a message, no path",
+	{"transferimport.go", "spaces"}:                   "the plural word \"spaces\" in a message, no path",
 }
 
 // layoutLiteral: a string literal's file, relative to go/, and its value.
