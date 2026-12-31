@@ -2,7 +2,7 @@
 // check_links, list_tags, history, zone_help), and the table of all the
 // tools (ToolTable), which callMCPTool (mcpweb.go) runs them by. The
 // tools that write pages are in mcpwrite.go and mcpreplace.go, the task
-// tools in mcptasks.go, read_guides in mcpguides.go, what they share in
+// tools in mcptask*.go, read_guides in mcpguides.go, what they share in
 // mcpargs.go; the protocol is in mcp.go.
 
 package mcp

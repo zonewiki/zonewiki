@@ -293,7 +293,7 @@ LIST_SPACE_OWN = "private: only the user sees it"  # ListSpaceSaid
 
 
 def created_list(ref=None, seen_by=None):
-    """The first sentence of create_task_list's answer (mcptasks.go):
+    """The first sentence of create_task_list's answer (mcptasklists.go):
     "Created the list x, seen with its tasks by …"."""
     return _upto("Created the list", _part(f" {ref}", ref), _part(f", seen with its tasks by {seen_by}.", seen_by))
 

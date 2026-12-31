@@ -543,15 +543,15 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 	// use outside the package that makes them is listed, with how its
 	// answer is kept to what its user sees before it reaches them.
 	everyRecord := map[string]int{
-		"internal/search/searchdocs.go taskDocs":      1, // every record as a doc; search's own readers of them (its indexes, semantic.go) keep a task its user sees (DocHider: CanSeeTask), the rest are held here
-		"internal/search/searchdocs.go tasksKeyFor":   4, // the key, and whose tasks can't be read, kept with the request for PagesListed (SeesTasksOfOne) alone
-		"internal/search/searchdocs.go taskDocsFor":   4, // the same names, of the walk the index's tasks are of, and those of a broken file (TasksBroken)
-		"internal/search/searchindex.go TaskDocsFor":  2, // the owners of a broken file, kept with the request for TasksLeftOut alone
-		"internal/search/searchindex.go searchedOver": 2, // the owners of the tasks whose texts couldn't be read, kept with the request likewise
-		"internal/search/searchindex.go unreadOf":     2, // both, for LeftOut, which takes the pages alone, and TasksLeftOut: no name, whether one is of a place whose tasks its user sees (SeesTasksOfOne)
-		"internal/content/halfmoves.go movedCopies":   1, // the copies of the tasks a cut-off move names, counted; a copy's id reaches an admin or the mover only where CanSeeTask(user, r.Task()) (taskCopies)
-		"internal/mcp/mcptasks.go Tools.searchTasks":  1, // each doc kept only where CanSeeTask(user, d.Task()), before anything of it is read
-		"internal/mcp/mcptasks.go Tools.newTagsHint":  1, // only the tags of docs that pass other (CanSeeTask(user, d.Task())), as words used
+		"internal/search/searchdocs.go taskDocs":          1, // every record as a doc; search's own readers of them (its indexes, semantic.go) keep a task its user sees (DocHider: CanSeeTask), the rest are held here
+		"internal/search/searchdocs.go tasksKeyFor":       4, // the key, and whose tasks can't be read, kept with the request for PagesListed (SeesTasksOfOne) alone
+		"internal/search/searchdocs.go taskDocsFor":       4, // the same names, of the walk the index's tasks are of, and those of a broken file (TasksBroken)
+		"internal/search/searchindex.go TaskDocsFor":      2, // the owners of a broken file, kept with the request for TasksLeftOut alone
+		"internal/search/searchindex.go searchedOver":     2, // the owners of the tasks whose texts couldn't be read, kept with the request likewise
+		"internal/search/searchindex.go unreadOf":         2, // both, for LeftOut, which takes the pages alone, and TasksLeftOut: no name, whether one is of a place whose tasks its user sees (SeesTasksOfOne)
+		"internal/content/halfmoves.go movedCopies":       1, // the copies of the tasks a cut-off move names, counted; a copy's id reaches an admin or the mover only where CanSeeTask(user, r.Task()) (taskCopies)
+		"internal/mcp/mcptasksearch.go Tools.searchTasks": 1, // each doc kept only where CanSeeTask(user, d.Task()), before anything of it is read
+		"internal/mcp/mcptaskfields.go Tools.newTagsHint": 1, // only the tags of docs that pass other (CanSeeTask(user, d.Task())), as words used
 	}
 	found = s.outside(nil, s.readsEveryRecord())
 	holdTo(t, nil, found, everyRecord, "every owner's task records or search docs ("+strings.Join(everyRecordNames(), ", ")+")",

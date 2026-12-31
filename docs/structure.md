@@ -68,7 +68,7 @@ web. Each imports of Zonewiki only what is below it
   as mcp.X and makes them for a call (For): the MCP protocol and the type
   Tools (mcp.go), the table of all tools (ToolTable in mcptools.go) and
   their definitions as clients see them (mcp_tools.json); a file a kind of
-  tool (mcpwrite.go, mcpreplace.go, mcptasks.go, mcpguides.go, mcpfiles.go
+  tool (mcpwrite.go, mcpreplace.go, mcptask*.go, mcpguides.go, mcpfiles.go
   …, mcpargs.go what they share).
 - **internal/wiki**: the wiki made of its parts and started: Wiki
   (wiki.go: NewWiki, by methods of *Wiki, wk), its start (startup.go,

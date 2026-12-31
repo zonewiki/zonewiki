@@ -59,6 +59,21 @@ func UnknownArgs(tool string, args jsonobj.Obj) error {
 	return nil
 }
 
+// otherArgs: the arguments the client sent besides those named, A–Z (not
+// the connection's name callMCPTool adds, ViaArg: no client sent it).
+func otherArgs(args jsonobj.Obj, allowed ...string) []string {
+	var other []string
+	for k := range args {
+		if k != ViaArg && !slices.Contains(allowed, k) {
+			other = append(other, k)
+		}
+	}
+	sort.Strings(other)
+	return other
+}
+
+func splitComma(s string) []string { return strings.Split(s, ",") }
+
 // askedOfEveryWrite: the arguments the server's own instructions
 // (mcp.go) ask for with every write. A tool that has none of the name
 // passes over it: refused, a client that does as it is told would have

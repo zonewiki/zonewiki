@@ -1,6 +1,6 @@
 // Task writes: creating, changing, commenting on and deleting tasks, as
 // functions the /api/tasks routes (tasksapi.go) and the MCP tools
-// (mcptasks.go) share. What a write's fields do to a task is
+// (mcptask*.go) share. What a write's fields do to a task is
 // taskfields.go's, many tasks changed in one write are taskbatch.go's, the
 // undo from Changes is taskundo.go's.
 

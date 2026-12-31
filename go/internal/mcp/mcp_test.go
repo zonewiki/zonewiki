@@ -22,7 +22,7 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// The MCP server (mcp.go, mcptools.go, mcpwrite.go, mcptasks.go): the
+// The MCP server (mcp.go, mcptools.go, mcpwrite.go, mcptask*.go): the
 // protocol's handling, the limits long answers are cut at and the task
 // tools' parts, which the API tests (tests/test_mcp.py) can't reach.
 
