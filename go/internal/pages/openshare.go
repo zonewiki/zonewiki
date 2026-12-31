@@ -9,6 +9,7 @@ package pages
 
 import (
 	"context"
+	"io/fs"
 	"maps"
 	"slices"
 	"strings"
@@ -52,7 +53,7 @@ type OpenedShare struct {
 	Text    string
 	Sources []string
 	// Files: the files Text and Sources show, each name with its place: what
-	// may be served beside the page, and nothing else. Not filled yet.
+	// may be served beside the page, and nothing else (sharefiles.go).
 	Files map[string]place.Place
 	// Entries: at a folder's start each page in reach, A–Z, its index too;
 	// else none.
@@ -62,6 +63,8 @@ type OpenedShare struct {
 	reached map[string]bool // the pages in reach, by slug
 	named   map[string]bool // those Reaches said yes to: the answer may name them
 	holds   func() bool
+	open    func(name string) (fs.File, error) // OpenFile's, for one of Files
+	opened  string                             // the file OpenFile opened, which Holds asks about
 }
 
 // ShareEntry: a page of a shared folder in its list. Rest: its address
@@ -96,8 +99,9 @@ func (o *OpenedShare) below(rel string) string {
 // Holds: the link is still the one opened, and the page shown, each of the
 // Entries and each page Reaches or RestOf said yes to still in its reach,
 // asked of the settings, the links and the pages as they are now: once the
-// answer is made and before any of it is sent. False too where it can't be
-// told.
+// answer is made and before any of it is sent. So are the Files, or, where
+// OpenFile opened one, that file alone, and that the page as it is now still
+// shows it. False too where it can't be told.
 func (o *OpenedShare) Holds() bool { return o.holds() }
 
 // OpenShare: what the link of token shows at rest, the name after the token
@@ -147,6 +151,7 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 		w := view.of(text, asked)
 		o.Rel, o.Title, o.Tldr, o.Text, o.Sources = asked, w.Title, w.Tldr, w.Text, w.Sources
 	}
+	files := pg.giveFiles(o, view)
 	if err := ctx.Err(); err != nil { // what wasn't read for it isn't hidden
 		return nil, err
 	}
@@ -154,7 +159,7 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 		return nil, access.ErrNoShare
 	}
 	page, listed := o.Rel, slices.Clone(o.Entries)
-	o.holds = func() bool { return pg.shareHolds(token, l, at, page, listed, o.named) }
+	o.holds = func() bool { return pg.shareHolds(token, l, at, page, listed, o.named, files) }
 	return o, nil
 }
 
@@ -234,9 +239,10 @@ func (pg *Pages) readShared(ctx context.Context, s *people.Settings, reached map
 // shareHolds: Holds of the link l as it was opened by token, into the place
 // at, showing page ("" none) and the list listed: the folder is listed again
 // for it, so that a page gone from it, or a folder that can't be read, is
-// seen too. named: the pages it may name besides, each asked by itself. A
-// page that came since is no matter.
-func (pg *Pages) shareHolds(token string, l access.ShareLink, at place.Place, page string, listed []ShareEntry, named map[string]bool) (holds bool) {
+// seen too. named: the pages it may name besides, each asked by itself;
+// files: whether its files still hold, the page's text being this one. A page
+// that came since is no matter.
+func (pg *Pages) shareHolds(token string, l access.ShareLink, at place.Place, page string, listed []ShareEntry, named map[string]bool, files func(text string) bool) (holds bool) {
 	pg.UnderOneSet(access.Nobody(), func(s *people.Settings) {
 		holds = false
 		if now, err := pg.FindShare(token, s); err != nil || now != l {
@@ -259,7 +265,8 @@ func (pg *Pages) shareHolds(token string, l access.ShareLink, at place.Place, pa
 		}
 		holds = true
 		if page != "" {
-			_, holds = pg.readShared(context.Background(), s, reached, page)
+			text, ok := pg.readShared(context.Background(), s, reached, page)
+			holds = ok && files(text)
 		}
 	})
 	return holds

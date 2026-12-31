@@ -354,7 +354,7 @@ func (l uploadLooks) names(p place.Place) uploadNames {
 		})
 		names = newUploadNames(there)
 		if err != nil {
-			oplog.Logf("a move can't list %s, so it looks each name up: %v", folder, err)
+			oplog.Logf("%s can't be listed, so each name linked to there is looked up: %v", folder, err)
 			names = nil
 		}
 	}
