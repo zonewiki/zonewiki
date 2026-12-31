@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/layouttest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -247,6 +248,40 @@ func TestARenameWithAnotherPlaceRefusedFollowsTheNewName(t *testing.T) {
 		t.Errorf("bob's pins %v", pins)
 	}
 	listRenameLandingOnePlace(t, cn)
+}
+
+// Who follows a list whose watch file couldn't be read when the files were
+// loaded goes along with its rename once it can be; while it can't, the log
+// says whose follow stays at the old name.
+func TestARenameTakesAFollowerWhoseFileWasUnreadAlong(t *testing.T) {
+	for name, mended := range map[string]bool{"mended": true, "unread still": false} {
+		t.Run(name, func(t *testing.T) {
+			cn := listRenameLandingWiki(t)
+			mend := followKeptUnread(t, cn.WatchPath("bob"))
+			cn.WatchStore.By = nil // as at a start
+			if len(cn.WatchesOf("bob").Lists) != 0 {
+				t.Fatal("bob's file reads")
+			}
+			if mended {
+				mend()
+			}
+			said := plaintest.StderrOf(t, func() {
+				if _, err := cn.RenameListOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "board", "plank", ""); err != nil {
+					t.Fatal(err)
+				}
+			})
+			const line = "who follows the list #board goes along to #plank, but for bob"
+			if n := strings.Count(said, line); (n == 0) != mended || n > 1 {
+				t.Errorf("logged %d times:\n%s", n, said)
+			}
+			if !mended {
+				return
+			}
+			if got := cn.WatchesOf("bob").Lists; got[shared.ListFollowKey(taskmodel.SharedOwner(), "plank")] == "" || len(got) != 1 {
+				t.Errorf("bob follows %v, not the new name", got)
+			}
+		})
+	}
 }
 
 // A task file of a place alice doesn't see (bob's own) that can't be

@@ -76,8 +76,8 @@ func TestAChangeOfWatchesNotWrittenDoesNotCount(t *testing.T) {
 			}
 			got, err := ReadWatched(path)
 			if name == "emptied" {
-				if !errors.Is(err, os.ErrNotExist) || len(sh.Watchers()) != 0 {
-					t.Errorf("%+v, %v; watchers %v", got, err, sh.Watchers())
+				if names, _ := sh.Watchers(); !errors.Is(err, os.ErrNotExist) || len(names) != 0 {
+					t.Errorf("%+v, %v; watchers %v", got, err, names)
 				}
 			} else if err != nil || !maps.Equal(got.Watch, want.Watch) || !maps.Equal(got.Lists, want.Lists) {
 				t.Errorf("the file has %+v, %v", got, err)

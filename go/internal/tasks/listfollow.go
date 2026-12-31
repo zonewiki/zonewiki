@@ -11,7 +11,9 @@ import (
 	"errors"
 	"slices"
 	"sort"
+	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -187,25 +189,47 @@ func (tk *Tasks) listStands(owner access.Owner, name string, err error) bool {
 // is followed there only by who sees it there; anyone else lets go of it,
 // as of a page moved where they don't see it: under the old key it would
 // be a list made there later, under the new one of a place they aren't in.
-// Who still follows an earlier list of the new name lets go of it.
+// Who still follows an earlier list of the new name lets go of it. Of a list
+// that has a new name the log says, once a move, whose follow couldn't be
+// taken along (their file unread or not written).
 func (tk *Tasks) listFollowsMoved(owner access.Owner, name string, newOwner access.Owner, newName string) {
 	from, to := shared.ListFollowKey(owner, name), shared.ListFollowKey(newOwner, newName)
+	if from == to {
+		return
+	}
+	if newName == "" {
+		to = ""
+	}
 	seers := tk.PlaceSeers(tk.OwnerPlace(newOwner))
-	for _, user := range tk.Watchers() {
-		tk.ChangeWatches(user, func(w *shared.Watched) bool {
-			since, ok := w.Lists[from]
-			_, stale := w.Lists[to]
-			if from == to || !ok && (newName == "" || !stale) {
-				return false
-			}
-			delete(w.Lists, from)
-			if newName != "" {
-				delete(w.Lists, to) // of an earlier list of that name
-			}
-			if ok && newName != "" && (newOwner == owner || slices.Contains(seers, user)) {
-				w.Lists[to] = since
-			}
-			return true
-		})
+	users, listed := tk.Watchers()
+	var left []string
+	if !listed {
+		left = []string{"anyone whose file can't be listed"}
+	}
+	for _, user := range users {
+		if !tk.ChangeWatches(user, listFollowMoved(from, to, newOwner == owner || slices.Contains(seers, user))) {
+			left = append(left, user)
+		}
+	}
+	if len(left) > 0 && to != "" && !owner.Personal() { // a private list has no followers
+		oplog.Logf("who follows the list %s goes along to %s, but for %s: what they watch can't be read or written; if they followed it, they have to follow it again", from, to, strings.Join(left, ", "))
+	}
+}
+
+// listFollowMoved: the change of a user's watches where the list from is now
+// to ("": gone), for one who sees it there or not: listFollowsMoved's.
+func listFollowMoved(from, to string, sees bool) func(w *shared.Watched) bool {
+	return func(w *shared.Watched) bool {
+		since, ok := w.Lists[from]
+		_, stale := w.Lists[to]
+		if !ok && !stale {
+			return false
+		}
+		delete(w.Lists, from)
+		delete(w.Lists, to) // of an earlier list of that name
+		if ok && to != "" && sees {
+			w.Lists[to] = since
+		}
+		return true
 	}
 }

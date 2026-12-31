@@ -162,7 +162,7 @@ func (sh *Shared) WatchPath(user string) string {
 // (watchStore locked). A file that can't be read is no watches until it
 // can (ChangeWatches reads it again), and is never written over
 // (watchStore.unread). A folder that can't be listed is unread under the
-// name "", which is no user's (movingWatchers says so to a move), and is
+// name "", which is no user's (Watchers says so to a move), and is
 // tried again each time until it can be.
 func (sh *Shared) loadWatches() {
 	dir := sh.WatchDir()
@@ -275,19 +275,6 @@ func (sh *Shared) WatchesOf(user string) Watched {
 		return w.clone()
 	}
 	return Watched{}
-}
-
-// Watchers: the users who watch something, A–Z.
-func (sh *Shared) Watchers() []string {
-	sh.WatchStore.Lock()
-	defer sh.WatchStore.Unlock()
-	sh.loadWatches()
-	names := make([]string, 0, len(sh.WatchStore.By))
-	for name := range sh.WatchStore.By {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
 }
 
 // ChangeWatches changes user's watches under the store's lock and writes
@@ -545,7 +532,7 @@ func (w Watched) Newer(user access.Asker, slug string, at int64, sha, author, em
 // space they aren't in: under the old name it would lead nowhere, or to a
 // page made there later, and under the new it would name a space they
 // aren't in). ok false: a user's watches couldn't be read or written
-// (ChangeWatches; a file unread is tried again: movingWatchers), theirs
+// (ChangeWatches; a file unread is tried again: Watchers), theirs
 // left as they were.
 func (sh *Shared) WatchesMoved(mover access.Asker, moves map[string]string, folder, newFolder string, all bool) (ok bool) {
 	to := sh.watchMoveTo(mover, moves, folder, newFolder, all)
@@ -560,7 +547,7 @@ func (sh *Shared) WatchesMoved(mover access.Asker, moves map[string]string, fold
 	// new facts about the users.
 	s := sh.Settings()
 	lists := map[place.Place]watchPlaceList{} // each place's member list, read once a move
-	users, listed := sh.movingWatchers()
+	users, listed := sh.Watchers()
 	ok = listed
 	for _, user := range users {
 		if !sh.ChangeWatches(user, moveWatchKeys(sh.watcherMoveTo(s, user, lists, to))) {
@@ -570,20 +557,21 @@ func (sh *Shared) WatchesMoved(mover access.Asker, moves map[string]string, fold
 	return ok
 }
 
-// movingWatchers: whose watches WatchesMoved changes: every watcher's,
-// and each user's whose file couldn't be read (ChangeWatches reads it
-// again, ok false while it can't), A–Z. listed false: their folder can't be
-// listed, so there may be more.
-func (sh *Shared) movingWatchers() (names []string, listed bool) {
-	names = sh.Watchers()
+// Watchers: whose watches a move of what they name changes: every user's
+// who watches something, and each one's whose file couldn't be read
+// (ChangeWatches reads it again, ok false while it can't), A–Z. listed
+// false: their folder can't be listed, so there may be more.
+func (sh *Shared) Watchers() (names []string, listed bool) {
 	sh.WatchStore.Lock()
+	defer sh.WatchStore.Unlock()
+	sh.loadWatches()
+	names = slices.Collect(maps.Keys(sh.WatchStore.By))
 	for user := range sh.WatchStore.unread {
-		if user != "" && !slices.Contains(names, user) {
+		if user != "" && sh.WatchStore.By[user] == nil {
 			names = append(names, user)
 		}
 	}
 	_, unlisted := sh.WatchStore.unread[""]
-	sh.WatchStore.Unlock()
 	slices.Sort(names)
 	return names, !unlisted
 }
