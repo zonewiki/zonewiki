@@ -59,7 +59,10 @@ func (v shareView) titleOf(content, slug string) string {
 	v.page = slug
 	_, body := mdtext.ParseFrontmatter(content)
 	if head, ok := mdtext.ToTitle(body); ok && endsByItself(head) {
-		body = head
+		head = v.markdown(head)
+		if _, ok := mdtext.ToTitle(head); ok { // no address before the title took it along
+			return v.title(head, slug)
+		}
 	}
 	return v.title(v.markdown(body), slug)
 }

@@ -180,6 +180,7 @@ func TestShareTitleIsThePagesOwn(t *testing.T) {
 		"# See https://wiki.example/page/a\u2028 and on\n": "See (another page) and on",
 		"# See [x](\nhttps://wiki.example/page/acme)\n":    "See [x]",
 		"no heading /page/acme\n":                          "Road Map",
+		"/page/acme\u2028# Plan\n# Two\n":                  "Two", // the address goes on over that end of a line
 		"# Last":                                           "Last",
 		"# With\r\nend":                                    "With",
 	} {
