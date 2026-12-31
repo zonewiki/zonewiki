@@ -1628,7 +1628,7 @@ Zonewiki commits a page's text at Done or at the page's next change, so an auto-
 The export counts such files and names the first ones on stderr (`2 files hold changes that aren't committed yet, and those changes aren't in the export: …`), and writes the archive all the same.
 Open and save what should come along, then export again.
 
-**An edit git was told not to look at** (`git update-index --assume-unchanged` or `--skip-worktree` on the file) isn't in the export, and neither git status nor Zonewiki's commit at Done sees it.
+**An edit git was told not to look at** (`git update-index --assume-unchanged` or `--skip-worktree` on the file) isn't in the export: git status doesn't show it, and no commit of Zonewiki's takes it (a save says so: Version history in `docs/spec/rendering.md`).
 The export names such files apart, a deleted one marked `assume-unchanged` too, with how to take the marks off.
 It asks git status with an index of its own that has the space's files without the marks (`unmarkedIndex` in `go/transferleftout.go`), so the space's own keeps them; a marked file without an edit isn't named, nor is one a sparse checkout left out of the folder, which the history holds.
 

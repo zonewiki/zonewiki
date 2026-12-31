@@ -226,22 +226,32 @@ func TestGitstoreARuleIsAskedOfAMagicNameAsItself(t *testing.T) {
 	}
 }
 
+// trackedIgnoredOwn: a repository of its own, with one commit, in st's folder
+// main/name.
+func trackedIgnoredOwn(t *testing.T, st *Store, name string) {
+	t.Helper()
+	dir := filepath.Join(st.root, "main", name)
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	own := gitLandGit{gitrepo.Repo{Dir: dir}}
+	for _, r := range []gitrepo.Result{
+		own.RunGit("init", "-q"),
+		own.RunGit("-c", "user.name=z", "-c", "user.email=z@localhost", "commit", "-q", "--allow-empty", "-m", "first"),
+	} {
+		if r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+	}
+}
+
 // A file in a submodule is git's error, also where a rule names its folder:
 // no commit here takes it, and git status doesn't call it ignored.
 func TestGitstoreAFileInAnIgnoredSubmoduleIsAnError(t *testing.T) {
 	t.Parallel()
 	st, git := trackedIgnoredWiki(t, "sub/\n")
-	dir := filepath.Join(st.root, "main", "sub")
-	if err := os.Mkdir(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	sub := gitLandGit{gitrepo.Repo{Dir: dir}}
-	for _, r := range []gitrepo.Result{
-		sub.RunGit("init", "-q"),
-		sub.RunGit("-c", "user.name=z", "-c", "user.email=z@localhost", "commit", "-q", "--allow-empty", "-m", "first"),
-		git.RunGit("add", "-f", "main/sub"),
-		git.RunGit("commit", "-q", "-m", "sub"),
-	} {
+	trackedIgnoredOwn(t, st, "sub")
+	for _, r := range []gitrepo.Result{git.RunGit("add", "-f", "main/sub"), git.RunGit("commit", "-q", "-m", "sub")} {
 		if r.Code != 0 {
 			t.Fatal(r.Stderr)
 		}
@@ -250,5 +260,41 @@ func TestGitstoreAFileInAnIgnoredSubmoduleIsAnError(t *testing.T) {
 	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: "main/sub/x.md", Text: &text}}})
 	if err == nil || !strings.Contains(err.Error(), "in submodule") {
 		t.Errorf("%+v %v, want git's error", d, err)
+	}
+}
+
+// A save git add passes over and says nothing of is an error, written and not
+// committed: of a file marked assume-unchanged, and of one in a repository of
+// its own that git doesn't track. A marked file saved as it is committed is
+// none, and neither is an unmarked one.
+func TestGitstoreASaveGitPassesOverIsAnError(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		rel, text, mark, want string // want: in the error, "" for none
+	}{
+		"marked":                 {"main/a.md", "new\n", "--assume-unchanged", "git was told not to look at main/a.md"},
+		"marked, ignored too":    {"main/drafts/kept.md", "new\n", "--assume-unchanged", "git was told not to look at main/drafts/kept.md"},
+		"marked, as committed":   {"main/a.md", "a\n", "--assume-unchanged", ""},
+		"marked skip-worktree":   {"main/a.md", "new\n", "--skip-worktree", "git add"},
+		"unmarked, as committed": {"main/a.md", "a\n", "", ""},
+		"in a repository":        {"main/own/x.md", "new\n", "", "git takes nothing of main/own/x.md"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st, git := trackedIgnoredWiki(t, "drafts/\n")
+			trackedIgnoredOwn(t, st, "own")
+			if c.mark != "" {
+				if r := git.RunGit("update-index", c.mark, c.rel); r.Code != 0 {
+					t.Fatal(r.Stderr)
+				}
+			}
+			d, err := st.Land(context.Background(), storage.Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: c.rel, Text: &c.text}}})
+			if d.Version != "" || (err != nil) != (c.want != "") {
+				t.Fatalf("%+v %v, want no commit and an error: %v", d, err, c.want != "")
+			}
+			if err != nil && (!errors.Is(err, storage.ErrNotCommitted) || !strings.Contains(err.Error(), c.want)) {
+				t.Errorf("%v, want it not committed: %s", err, c.want)
+			}
+		})
 	}
 }

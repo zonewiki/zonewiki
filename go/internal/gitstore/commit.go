@@ -326,12 +326,16 @@ func holds(git Git, version storage.Version, staged map[string]string) bool {
 }
 
 // toCommit: those of rels to commit, staged as they lie (stageCandidates); none
-// when the newest version has them all so. still, asked once git has read the files,
+// when the newest version has them all so. An error where git passed over one
+// (passedOver). still, asked once git has read the files,
 // also where nothing is to commit: its error ends it.
 func toCommit(git Git, rules storage.NameRules, root, message string, rels []string, still func() error) (staged map[string]string, err error) {
 	c, err := commitCandidates(git, rules, root, message, rels)
 	if err == nil {
 		staged, err = stageCandidates(git, message, c)
+	}
+	if err == nil {
+		err = passedOver(git, root, message, slices.Concat(c.plain, c.ruled), staged)
 	}
 	if err == nil {
 		err = still()
@@ -537,6 +541,54 @@ func stageCandidates(git Git, message string, c candidates) (map[string]string, 
 		}
 	}
 	return staged, nil
+}
+
+// passedOver: an error for a file of rels that git add left out of staged and
+// said nothing of, though no commit has it as it lies: one in a git repository
+// of its own inside this one, or one git was told not to look at (git
+// update-index --assume-unchanged) that isn't as in the index. nil, and
+// nothing asked, where staged has every file.
+func passedOver(git Git, root, message string, rels []string, staged map[string]string) error {
+	rels = slices.DeleteFunc(slices.Clone(rels), func(rel string) bool {
+		_, is := staged[rel]
+		return is || len(regularFiles(root, []string{rel})) == 0
+	})
+	if len(rels) == 0 {
+		return nil
+	}
+	r := git.RunGitShares(rels, "--literal-pathspecs", "ls-files", "--stage", "-v", "-z")
+	if r.Code != 0 {
+		return commitFailed(message, "ls-files", r)
+	}
+	ids, marked := map[string]string{}, []string(nil)
+	for _, entry := range strings.Split(r.Stdout, "\x00") { // "H mode id stage\tpath", the letter a small one for a marked file
+		meta, rel, _ := strings.Cut(entry, "\t")
+		if is := strings.Fields(meta); len(is) == 4 {
+			ids[rel] = is[2]
+			if is[0] != strings.ToUpper(is[0]) {
+				marked = append(marked, rel)
+			}
+		}
+	}
+	for _, rel := range rels {
+		if ids[rel] == "" {
+			return fmt.Errorf("commit %q: git takes nothing of %s: it lies in a git repository of its own", message, rel)
+		}
+	}
+	if len(marked) == 0 {
+		return nil
+	}
+	r = git.RunGitShares(marked, "hash-object")
+	now := strings.Fields(r.Stdout)
+	if r.Code != 0 || len(now) != len(marked) {
+		return commitFailed(message, "hash-object", r)
+	}
+	for i, rel := range marked {
+		if now[i] != ids[rel] {
+			return fmt.Errorf("commit %q: git was told not to look at %s, so it takes no change of it (git update-index --no-assume-unchanged FILE takes the mark off)", message, rel)
+		}
+	}
+	return nil
 }
 
 // committedRE: the commit git commit says it made ("[main 3b1b793] Update

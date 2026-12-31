@@ -628,6 +628,12 @@ Of the wiki's guide, an admin outside the main space, who doesn't see its histor
 `history` (MCP) of such a page says why it has no versions, or no new ones; to who reads the page but not its history (the wiki's guide, outside the main space) it says that there is none, as of a page that isn't there.
 The editor's row says nothing: the page it is opened from does.
 
+**A save git passes over without a word is told as one not committed** (`passedOver` in `go/internal/gitstore/commit.go`): of a tracked file git was told not to look at (`git update-index --assume-unchanged`), unless it is as committed, and of a file in a git repository of its own inside the space's folder that git doesn't track.
+`git add` takes nothing of either and ends well, so where it staged nothing of a file that is there, git is asked about that file; an ordinary save asks nothing more.
+The text is on disk, the answer is that of any commit that fails (below), and the log names the file and, for a mark, the command that takes it off.
+One marked `--skip-worktree` git add refuses itself, with the same answer.
+Zonewiki takes no mark off, and git status, so the Uncommitted list too, doesn't show a marked file.
+
 ### Setup and commits
 
 - Git is installed in the container image.
