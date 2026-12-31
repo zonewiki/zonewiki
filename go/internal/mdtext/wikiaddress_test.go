@@ -165,11 +165,27 @@ func TestWikiAddressPath(t *testing.T) {
 func TestWikiAddressesOfAnInternationalHost(t *testing.T) {
 	a := AddressesOf([]string{"xn--mller-kva.example:5080", "xn--bcher-kva.xn--fiqs8s", "xn--zzzzzzzzzzzz9", "xn--", "xn---", "xn--muller-"})
 	for text, found := range map[string]bool{
-		"https://müller.example/page/acme":        true,
-		"https://MÜLLER.example/page/acme":        true,
-		"https://xn--mller-kva.example/page/acme": true,
-		"https://bücher.中国/page/acme":             true,
-		"https://muller.example/page/acme":        false,
+		"https://müller.example/page/acme":                                         true,
+		"https://MÜLLER.example/page/acme":                                         true,
+		"https://xn--mller-kva.example/page/acme":                                  true,
+		"https://bücher.中国/page/acme":                                              true,
+		"https://muller.example/page/acme":                                         false,
+		"https://mu\u0308ller.example/page/acme":                                   true, // the ü as two characters
+		"https://MU\u0308LLER.example/page/acme":                                   true,
+		"https://müller。example/page/acme":                                         true,
+		"https://xn--mller-kva．example/page/acme":                                  true,
+		"https://müller｡example/page/acme":                                         true,
+		"https://m%C3%BCller.example/page/acme":                                    true,
+		"https://M%c3%9cLLER%2Eexample/page/acme":                                  true,
+		"mu%CC%88ller%E3%80%82example/page/acme":                                   true,
+		"https://t.example/?u=https%3A%2F%2Fm%25C3%25BCller.example%2Fpage%2Facme": true,
+		"https://%78n--mller-kva.example/page/acme":                                true,
+		"https://bu\u0308cher。中国/page/acme":                                        true,
+		"https://mu\u0308ller。other/page/acme":                                     false, // another's
+		"https://m%C3%BCller%2Eother/page/acme":                                    false,
+		"https://m%C3%B6ller.example/page/acme":                                    false,
+		"https://mym%C3%BCller.example/page/acme":                                  false,
+		"https://m%C3ller.example/page/acme":                                       false, // no text
 	} {
 		if got := a.Find(text); (len(got) == 1) != found {
 			t.Errorf("%s: %v, want found %v", text, got, found)

@@ -4,6 +4,7 @@
 package mdtext
 
 import (
+	"fmt"
 	"golang.org/x/text/unicode/norm"
 	"regexp"
 	"slices"
@@ -85,7 +86,7 @@ const maxHost = 1000
 // scheme don't count, so any of them is the wiki's. An empty one is left
 // out, and one longer than maxHost. An international one is told in both its
 // spellings, whichever is given: as a browser sends it ("xn--…") and as it
-// is typed. A host nobody has to list (localHost, bareHost) is the wiki's too,
+// is typed; each is found however a text writes it (hostSpelled). A host nobody has to list (localHost, bareHost) is the wiki's too,
 // with a path of the wiki's. Where none is left, any host may be the
 // wiki's: an address on any with such a path is taken for one.
 func AddressesOf(hosts []string) *WikiAddresses {
@@ -99,7 +100,7 @@ func AddressesOf(hosts []string) *WikiAddresses {
 		for _, h := range []string{h, typedHost(h), sent, typedHost(sent)} {
 			if !known[h] {
 				known[h] = true
-				names = append(names, regexp.QuoteMeta(h))
+				names = append(names, h)
 			}
 		}
 	}
@@ -107,9 +108,57 @@ func AddressesOf(hosts []string) *WikiAddresses {
 		return &WikiAddresses{}
 	}
 	slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) }) // "nas.local" before "nas"
+	for i, name := range names {
+		names[i] = hostSpelled(name)
+	}
 	host := `(?:` + strings.Join(names, "|") + `)\.?(?::[0-9]*)?`
 	return &WikiAddresses{hosts: known, hosted: regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]{0,30}` + colon + `(?:\\|` + slash + `)*|[/\\]{2}|` + slash + `{2})` + hostUser + host +
 		`|` + host + `(?:[\\?#]|` + slash + `)`)}
+}
+
+// hostDots: what a browser takes for a host's "." (IDNA, RFC 3490 3.1).
+const hostDots = ".。．｡"
+
+// hostSpelled: a pattern for the host name as any text may write it that a
+// browser reads as name: a character of it percent-encoded, a letter's mark
+// as a character of its own ("u\u0308" for "ü"), a dot one of hostDots. For
+// use with (?i).
+func hostSpelled(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		if r == '.' {
+			b.WriteString(anyOf(hostDots))
+			continue
+		}
+		b.WriteString(`(?:` + anyOf(string(r)))
+		if apart := norm.NFD.String(string(r)); apart != string(r) {
+			b.WriteString(`|`)
+			for _, r := range apart {
+				b.WriteString(anyOf(string(r)))
+			}
+		}
+		b.WriteString(`)`)
+	}
+	return b.String()
+}
+
+// anyOf: a pattern for one of chars, as it is or percent-encoded, once or
+// more often, a small letter or a capital one.
+func anyOf(chars string) string {
+	var ways []string
+	for _, r := range chars {
+		ways = append(ways, regexp.QuoteMeta(string(r)))
+	}
+	for _, r := range chars {
+		for _, r := range slices.Compact([]rune{r, unicode.ToUpper(r)}) {
+			code := ""
+			for _, c := range []byte(string(r)) {
+				code += fmt.Sprintf("%%(?:25)*%02x", c)
+			}
+			ways = append(ways, code)
+		}
+	}
+	return `(?:` + strings.Join(ways, "|") + `)`
 }
 
 // hostName: host without scheme, path, trailing dot and port, lowercased.
