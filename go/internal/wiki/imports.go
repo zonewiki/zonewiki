@@ -431,69 +431,69 @@ type importLook struct {
 	files    int           // how many files are unpacked
 }
 
-// importEntry: an entry of a zip, by its name's parts; of one far too deep
-// only the first and the last (lookIntoImport).
-type importEntry struct {
-	name []string
-	kind wikiarchive.Kind
-}
-
 // lookIntoImport goes through the zip's names, none of its files opened;
 // refused where one is wrong, and where an import would unpack too much
-// (count).
-func lookIntoImport(src wikiarchive.Source) (importLook, error) {
-	var l importLook
-	var kept []importEntry
-	obsidian := map[string]bool{} // the folders a .obsidian/ is in
-	err := wikiarchive.Look(src, importNot, func(name []string, kind wikiarchive.Kind) {
-		if i := slices.Index(name, ".obsidian"); i >= 0 && !leftOut(name[:i], kind) {
-			obsidian[strings.Join(name[:i], "/")] = true
-		}
-		if !leftOut(name, kind) {
-			// Too deep already by its first parts, which say too whether it
-			// is imported at all (count); its last says whether it is a note.
-			if len(name) > importMaxDepth+2 {
-				name = append(slices.Clone(name[:importMaxDepth+1]), name[len(name)-1])
-			}
-			kept = append(kept, importEntry{name, kind})
-		}
-	})
-	switch {
-	case errors.Is(err, wikiarchive.ErrListTooLong):
-		return l, refusal.RefuseAs(refusal.RefusedTooLarge, msgImportListTooLong)
-	case err != nil:
-		return l, refusal.Refuse(msgImportZipBroken, err.Error())
+// (count). Once for each thing asked of all of them, as what one asks rests
+// on the one before, and no name is kept: a zip may hold a great many that
+// aren't imported.
+func lookIntoImport(src *wikiarchive.ZipSource) (l importLook, err error) {
+	if l.root, err = oneFolder(src); err != nil {
+		return l, err
 	}
-	l.root = oneFolder(kept)
-	l.obsidian = obsidian[l.root]
 	l.of = mdimport.LookAt(func(yield func(string) bool) {
-		for _, e := range kept {
-			if e.kind == wikiarchive.File && !yield(l.inRoot(e.name)) {
-				return
+		err = eachName(src, func(name []string, kind wikiarchive.Kind) error {
+			i := slices.Index(name, ".obsidian")
+			l.obsidian = l.obsidian || i >= 0 && !leftOut(name[:i], kind) && strings.Join(name[:i], "/") == l.root
+			if kind == wikiarchive.File && !leftOut(name, kind) && !yield(l.inRoot(name)) {
+				return errors.New("the look at a zip's names ended early")
 			}
-		}
+			return nil
+		})
 	})
-	l.files, err = l.count(kept)
+	if err != nil {
+		return l, err
+	}
+	l.files, err = l.count(src)
 	return l, err
 }
 
-// count: how many files an import unpacks of the entries; refused where it
+// eachName gives see each of the zip's names from the first on, until see's
+// error, which it returns; what is wrong with the zip is a refusal.
+func eachName(src *wikiarchive.ZipSource, see func(name []string, kind wikiarchive.Kind) error) error {
+	src.Rewind()
+	var stopped error
+	err := wikiarchive.Look(src, importNot, func(name []string, kind wikiarchive.Kind) error {
+		stopped = see(name, kind)
+		return stopped
+	})
+	switch {
+	case stopped != nil:
+		return stopped
+	case errors.Is(err, wikiarchive.ErrListTooLong):
+		return refusal.RefuseAs(refusal.RefusedTooLarge, msgImportListTooLong)
+	case err != nil:
+		return refusal.Refuse(msgImportZipBroken, err.Error())
+	}
+	return nil
+}
+
+// count: how many files an import unpacks of the zip; refused where it
 // would unpack more than importMaxEntries of them, or make more folders than
 // that, those only a file's name has too, or one past importMaxDepth.
-func (l importLook) count(entries []importEntry) (files int, err error) {
+func (l importLook) count(src *wikiarchive.ZipSource) (files int, err error) {
 	taken, folders := 0, map[string]bool{}
-	for _, e := range entries {
-		if !l.takes(e.name, e.kind) {
-			continue
+	err = eachName(src, func(name []string, kind wikiarchive.Kind) error {
+		if !l.takes(name, kind) {
+			return nil
 		}
 		taken++
-		in := e.name
-		if e.kind == wikiarchive.File {
+		in := name
+		if kind == wikiarchive.File {
 			files++
 			in = in[:len(in)-1]
 		}
 		if len(in) > importMaxDepth {
-			return 0, refusal.RefuseAs(refusal.RefusedTooLarge, msgImportTooDeep, tasksyntax.CutRunes(strings.Join(e.name, "/"), 60, "…"), importMaxDepth)
+			return refusal.RefuseAs(refusal.RefusedTooLarge, msgImportTooDeep, tasksyntax.CutRunes(strings.Join(name, "/"), 60, "…"), importMaxDepth)
 		}
 		// Up to the first folder known, so a folder is met once. The names
 		// share in's text: the list's bytes bound them (importMaxList).
@@ -503,24 +503,28 @@ func (l importLook) count(entries []importEntry) (files int, err error) {
 		if taken > importMaxEntries || len(folders) > importMaxEntries {
 			// Said so it can be done: an import in parts loses the links
 			// between them (each part's notes are all an import resolves).
-			return 0, refusal.RefuseAs(refusal.RefusedTooLarge, msgImportTooManyFiles, importMaxEntries)
+			return refusal.RefuseAs(refusal.RefusedTooLarge, msgImportTooManyFiles, importMaxEntries)
 		}
-	}
-	return files, nil
+		return nil
+	})
+	return files, err
 }
 
-// oneFolder: the one folder all entries are in, "" where there is more than
-// one, or a file beside it.
-func oneFolder(entries []importEntry) string {
-	for _, e := range entries {
-		if len(e.name) == 1 && e.kind == wikiarchive.File || e.name[0] != entries[0].name[0] {
-			return ""
+// oneFolder: the one folder all of the zip is in, what is left out aside;
+// "" where there is more than one, or a file beside it.
+func oneFolder(src *wikiarchive.ZipSource) (root string, err error) {
+	more := false
+	err = eachName(src, func(name []string, kind wikiarchive.Kind) error {
+		if !leftOut(name, kind) {
+			more = more || len(name) == 1 && kind == wikiarchive.File || root != "" && name[0] != root
+			root = name[0]
 		}
+		return nil
+	})
+	if more {
+		root = ""
 	}
-	if len(entries) == 0 {
-		return ""
-	}
-	return entries[0].name[0]
+	return root, err
 }
 
 // inRoot: a name's path in the notes' folder.

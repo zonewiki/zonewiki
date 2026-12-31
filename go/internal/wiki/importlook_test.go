@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -64,6 +65,58 @@ func TestAnImportsListOfNamesIsBounded(t *testing.T) {
 	_, err := lookIntoImport(wikiarchive.Zip(bytes.NewReader(b.Bytes()), int64(b.Len()), importMaxList))
 	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedTooLarge || !strings.Contains(pe.Text(), "too many files to look through") {
 		t.Errorf("%v; want refused as too many files to look through", err)
+	}
+}
+
+// A zip's names are gone through, not kept: looking through many of them,
+// each deep in folders, holds hardly more than the zip's own list does.
+func TestLookingThroughAZipKeepsNoNames(t *testing.T) {
+	const files = 60000
+	var b bytes.Buffer
+	zw := zip.NewWriter(&b)
+	names := append([]string{"pages/a.txt"}, many(files, "cache/"+strings.Repeat("a/", importMaxDepth-1)+"%d.i")...)
+	for _, name := range names {
+		if _, err := zw.CreateHeader(&zip.FileHeader{Name: name}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	src := wikiarchive.Zip(bytes.NewReader(b.Bytes()), int64(b.Len()), importMaxList)
+	if err := wikiarchive.Look(src, importNot, func([]string, wikiarchive.Kind) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	src.Rewind()
+	inUse := func() int64 { // what is held, garbage aside
+		var m runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&m)
+		return int64(m.HeapAlloc)
+	}
+	list, done, most := inUse(), make(chan error), int64(0)
+	go func() {
+		look, err := lookIntoImport(src)
+		if err == nil && look.files != 1 {
+			err = fmt.Errorf("%d files to unpack, want the one page", look.files)
+		}
+		done <- err
+	}()
+	for {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The names' parts alone, kept, take 16 bytes each and more; what
+			// is made as it is measured (some 25 MB) counts too.
+			if held, kept := most-list, int64(files*importMaxDepth*16); held > kept {
+				t.Errorf("%d MB held besides the zip's list; want its names not kept (%d MB)", held>>20, kept>>20)
+			}
+			return
+		default:
+			most = max(most, inUse())
+		}
 	}
 }
 

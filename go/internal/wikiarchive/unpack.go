@@ -94,9 +94,9 @@ func nextOf(src Source, not string) (Entry, []string, error) {
 }
 
 // Look goes through src's entries without opening one, each name checked and
-// refused as Unpack does (not: Rules.Not), and gives each to see: for a
-// caller who decides by all the names what to keep of them.
-func Look(src Source, not string, see func(name []string, kind Kind)) error {
+// refused as Unpack does (not: Rules.Not), and gives each to see, whose error
+// ends it: for a caller who decides by all the names what to keep of them.
+func Look(src Source, not string, see func(name []string, kind Kind) error) error {
 	for {
 		e, parts, err := nextOf(src, not)
 		if errors.Is(err, io.EOF) {
@@ -106,7 +106,9 @@ func Look(src Source, not string, see func(name []string, kind Kind)) error {
 			return err
 		}
 		if len(parts) > 0 {
-			see(parts, e.Kind)
+			if err := see(parts, e.Kind); err != nil {
+				return err
+			}
 		}
 	}
 }

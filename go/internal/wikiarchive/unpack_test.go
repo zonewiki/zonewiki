@@ -266,7 +266,7 @@ func TestZipReadsNoMoreOfItsListThanItIsTold(t *testing.T) {
 		entries = append(entries, zipEntry{name: fmt.Sprintf("cache/%0100d", i)})
 	}
 	b := zipArchive(t, entries...)
-	see := func(n *int) func([]string, Kind) { return func([]string, Kind) { *n++ } }
+	see := func(n *int) func([]string, Kind) error { return func([]string, Kind) error { *n++; return nil } }
 	var n int
 	if err := Look(Zip(bytes.NewReader(b), int64(len(b)), 1000), "no zip", see(&n)); !errors.Is(err, ErrListTooLong) || n != 0 {
 		t.Errorf("a list too long: %v, %d entries; want ErrListTooLong, none", err, n)
