@@ -5,6 +5,7 @@ import base64
 
 from playwright.sync_api import expect
 
+from conftest import PHONE, TOUCH_PHONE
 from tests import layout, settings
 from tests.conftest import share_link
 
@@ -73,3 +74,69 @@ def test_a_shared_folder_is_read_from_its_start(page, wiki, monkeypatch):
     expect(page.locator("h1")).to_have_text("The trip")
     pages.get_by_role("link", name="Day one").click()
     expect(page.locator("h1")).to_have_text("Day one")
+
+
+def refused_and_unanswered(page, route, press, lost):
+    """press's write refused, then without an answer: the dialog says so each
+    time and stays; then it is let through."""
+    for fault, words in ((lambda r: r.fulfill(status=409, content_type="text/plain", body="Not now"), "Not now"), (lambda r: r.abort(), lost)):
+        page.route(route, fault)
+        press()
+        expect(page.locator("dialog[open]").get_by_role("alert")).to_contain_text(words)
+        page.unroute(route)
+
+
+def test_a_share_link_is_made_opened_and_revoked(page, new_page, wiki, monkeypatch):
+    monkeypatch.setattr(settings, "ENV", {"ZONE_SHARE_LINKS": "on"})
+    wiki.write("main/trip", "# The trip\n\nPack the quokka.\n")
+    page.goto("/page/main/trip")
+    page.locator(".page-menu-btn").first.click()
+    page.get_by_role("menuitem", name="Share link…").click()
+    dialog = page.get_by_role("dialog", name="Share link")
+    expect(dialog.get_by_label("The link works for").locator("option:checked")).to_contain_text("30 days")
+    make = dialog.get_by_role("button", name="Make the link")
+    refused_and_unanswered(page, "**/spaces/main/links", make.click, "Can't tell whether the link was made")
+    make.click()
+    copy = dialog.get_by_role("button", name="Copy")
+    expect(copy).to_be_focused()
+    address = dialog.locator(".copy-line code").inner_text()
+
+    stranger = new_page()
+    assert stranger.request.post("/logout").ok
+    stranger.goto(address)
+    expect(stranger.locator("article")).to_contain_text("Pack the quokka.")
+
+    # Closed, the page says who shares it, and the address is nowhere on it.
+    with page.expect_navigation():
+        page.keyboard.press("Escape")
+    expect(page.locator(".page-shared")).to_be_visible()
+    assert address.rsplit("/", 1)[1] not in page.content()
+
+    page.on("dialog", lambda box: box.accept())
+    page.locator(".page-menu-btn").first.click()
+    page.get_by_role("menuitem", name="Share link…").click()
+    revoke = dialog.get_by_role("button", name="Revoke the link until")
+    refused_and_unanswered(page, "**/revoke", revoke.click, "Not known to be revoked")
+    revoke.click()
+    expect(revoke).to_have_count(0)
+    assert stranger.request.get(address).status == 404
+    # One revoked where it was just made: its address goes with it.
+    make.click()
+    expect(copy).to_be_visible()
+    revoke.click()
+    expect(copy).to_have_count(0)
+
+
+def test_a_folder_offers_its_share_link_on_a_phone(new_page, wiki, monkeypatch):
+    monkeypatch.setattr(settings, "ENV", {"ZONE_SHARE_LINKS": "on"})
+    wiki.write("main/trip/one", "# Day one\n")
+    phone = new_page(**TOUCH_PHONE)
+    phone.goto("/folder/main/trip")
+    share = phone.get_by_role("button", name="Share link…")
+    box = share.bounding_box()
+    assert box["x"] + box["width"] <= PHONE["width"]
+    share.click()
+    dialog = phone.get_by_role("dialog", name="Share link")
+    expect(dialog).to_contain_text("every page in main/trip/, also those added later")
+    dialog.get_by_role("button", name="Make the link").click()
+    expect(dialog.locator(".share-link-list li")).to_contain_text("The folder main/trip/, until")
