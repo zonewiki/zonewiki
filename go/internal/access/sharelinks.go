@@ -308,12 +308,39 @@ func (ac *Access) FindShare(token string, s *people.Settings) (ShareLink, error)
 	if token == "" || at < 0 {
 		return ShareLink{}, ErrNoShare
 	}
-	l := links[at]
-	if l.Moving || ac.Now().Before(l.Made) || !ac.makerWrites(s, l) ||
-		slices.ContainsFunc(unswept, func(s *people.Settings) bool { return !ac.makerWrites(s, l) }) {
-		return ShareLink{}, ErrNoShare
+	if l := links[at]; ac.shareOpens(s, unswept, l) {
+		return l, nil
 	}
-	return l, nil
+	return ShareLink{}, ErrNoShare
+}
+
+// shareOpens: l, one of the links that haven't ended, opens under the
+// settings s and under every set of unswept (unsweptShares, taken before the
+// file was read).
+func (ac *Access) shareOpens(s *people.Settings, unswept []*people.Settings, l ShareLink) bool {
+	return !l.Moving && !ac.Now().Before(l.Made) && ac.makerWrites(s, l) &&
+		!slices.ContainsFunc(unswept, func(s *people.Settings) bool { return !ac.makerWrites(s, l) })
+}
+
+// OpenShares: the links whose address opens under the settings s, as
+// FindShare answers it, oldest first: none ended, moving, or whose maker lost
+// the right to it. What each shows is still to be asked of each page, and
+// whom it is told to is the caller's to ask. An error: it can't be told
+// whether there is one.
+func (ac *Access) OpenShares(s *people.Settings) ([]ShareLink, error) {
+	unswept := ac.unsweptShares() // before the file, as FindShare
+	links, err := ac.shares().read()
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(links, func(l ShareLink) bool { return !ac.shareOpens(s, unswept, l) }), nil
+}
+
+// ToldOfShares: user may be told which share links show the page slug: they
+// have an account and are in the page's space, by its list. Not a visitor,
+// whom the main space's everyone takes in too, nor an admin who isn't in it.
+func (ac *Access) ToldOfShares(user Asker, slug string) bool {
+	return ac.hasAccount(user) && ac.Member(ac.PlaceOf(slug), user).In()
 }
 
 // Shares: every link that hasn't ended, oldest first, those moving and those

@@ -3,7 +3,8 @@
 // reads them. The door hands in the address's token and the name asked for
 // and gets what to show, or nothing; no function answers "may be seen" and
 // leaves the reading to a caller, who could forget to ask, or read another
-// page than the one asked about.
+// page than the one asked about. The members' side is here too, by the same
+// rule: which links show a page (ShareSaidTo).
 
 package pages
 
@@ -18,6 +19,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
 
@@ -215,11 +217,103 @@ func (pg *Pages) shareReach(ctx context.Context, l access.ShareLink, at place.Pl
 // is of that place and no guide (SharePlace), and is for sharing. The link's
 // own reach is the "who sees it" here: who asks, nobody, sees no page.
 func (pg *Pages) shareShows(at place.Place, slug string) bool {
-	seen, hidden := pg.ShownTo(access.Nobody(), true, slug, func() bool {
+	shows, _ := pg.shareShowsTold(at, slug)
+	return shows
+}
+
+// shareShowsTold: shareShows, and where the page isn't shown only because it
+// couldn't be read, why (unread). One that isn't there is asked by its name.
+func (pg *Pages) shareShowsTold(at place.Place, slug string) (shows bool, unread error) {
+	seen, hidden, unread := pg.shownTold(access.Nobody(), true, slug, func() bool {
 		p, ok := pg.SharePlace(slug, false)
 		return ok && p == at
 	})
-	return seen && !hidden
+	return seen && !hidden, unread
+}
+
+// shareNames: a link to target (a folder's or a page's) is one to the page
+// slug, by the names alone.
+func shareNames(target string, folder bool, slug string) bool {
+	return !folder && target == slug || folder && strings.HasPrefix(slug, target+"/")
+}
+
+// sharesShowing: the open links that show the page slug to strangers now,
+// its own and those of the folders above it, oldest first; for a page not
+// made yet, those that would. None, nothing read, with share links off. An
+// error: it can't be told whether strangers read it, which is never "none".
+// Whom a link is told to is the caller's to ask (ShareSaidTo asks it).
+func (pg *Pages) sharesShowing(slug string) (links []access.ShareLink, err error) {
+	at, ok := pg.SharePlace(slug, false)
+	if !pg.Cfg.ShareLinks || !ok {
+		return nil, nil
+	}
+	pg.UnderOneSet(access.Nobody(), func(s *people.Settings) {
+		if links, err = pg.OpenShares(s); err != nil {
+			return
+		}
+		links = slices.DeleteFunc(links, func(l access.ShareLink) bool { return !shareNames(l.Target, l.Folder, slug) })
+		if len(links) == 0 {
+			return
+		}
+		shows, unread := pg.shareShowsTold(at, slug)
+		if !shows {
+			links, err = nil, unread
+		}
+	})
+	return links, err
+}
+
+// ShareSaid: the open share links that show a page to strangers, as its
+// members are told of them. Never an ID, a hash or an address.
+// Open to the doors, which draw the line above the page from it.
+//
+//zone:door
+type ShareSaid struct {
+	// Count: how many; at least one.
+	Count int
+	// Folders: the shared folders above the page, each once, with its slash;
+	// none: the links are the page's own alone.
+	Folders []string
+	// Until: the day the last of them ends ("30 January").
+	Until string
+	// By: who made it, where it is one; else "".
+	By string
+}
+
+// ShareSaidTo: the links that show the page slug (sharesShowing) as user may
+// be told of them, nil for none: whoever has an account and is in the page's
+// space, and sees the page. Anyone else (a visitor, an admin outside) is told
+// of no link, nor that it can't be told, the error. The folders are above
+// the page, their names in the page's own.
+func (pg *Pages) ShareSaidTo(user access.Asker, slug string) (*ShareSaid, error) {
+	if !pg.Cfg.ShareLinks {
+		return nil, nil
+	}
+	var links []access.ShareLink
+	var err error
+	pg.UnderOneSet(user, func(*people.Settings) {
+		links, err = nil, nil
+		if pg.ToldOfShares(user, slug) && pg.CanSee(user, slug) {
+			links, err = pg.sharesShowing(slug)
+		}
+	})
+	if err != nil || len(links) == 0 {
+		return nil, err
+	}
+	said, last := &ShareSaid{Count: len(links)}, links[0].Until
+	if len(links) == 1 {
+		said.By = links[0].By
+	}
+	for _, l := range links {
+		if l.Until.After(last) {
+			last = l.Until
+		}
+		if name := shared.ShareTargetNamed(l); l.Folder && !slices.Contains(said.Folders, name) {
+			said.Folders = append(said.Folders, name)
+		}
+	}
+	said.Until = pg.ShareDay(last)
+	return said, nil
 }
 
 // readShared: the text of the page slug, one of reached, read once and that

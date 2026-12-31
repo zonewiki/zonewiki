@@ -495,3 +495,15 @@ func TakeConfig(t testing.TB, ac *access.Access, text string) string {
 	storetest.StartStores(t, ac.Store, s) // puts s in effect, and its stores read by it
 	return path
 }
+
+// Share: a share link of user's for days to target, a page or, with a "/" at
+// its end, a folder: its token, and when it ends.
+func Share(t testing.TB, ac *access.Access, user, target string, days int) (token string, until time.Time) {
+	t.Helper()
+	name, folder := strings.CutSuffix(target, "/")
+	token, l, err := ac.MakeShare(access.AsUser(user), name, folder, days)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return token, l.Until
+}

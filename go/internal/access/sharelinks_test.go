@@ -64,12 +64,17 @@ func shareMade(t *testing.T, ac *Access, user, target string, folder bool) (stri
 	return token, l
 }
 
-// shareOpens: whether the link opens now; a failure to tell ends the test.
+// shareOpens: whether the link opens now, FindShare and OpenShares saying the
+// same of it; a failure to tell ends the test.
 func shareOpens(t *testing.T, ac *Access, token string) bool {
 	t.Helper()
 	_, err := ac.FindShare(token, ac.Settings())
 	if err != nil && !errors.Is(err, ErrNoShare) {
 		t.Fatal(err)
+	}
+	open, listErr := ac.OpenShares(ac.Settings())
+	if listed := slices.ContainsFunc(open, func(l ShareLink) bool { return l.Hash == people.HashToken(token) }); listErr != nil || listed != (err == nil) {
+		t.Errorf("the link is among the open ones: %v, %v; it opens: %v", listed, listErr, err == nil)
 	}
 	return err == nil
 }
@@ -175,6 +180,9 @@ func TestADamagedShareFileIsAnError(t *testing.T) {
 	path := ac.StatePath("share-links")
 	asks := func() map[string]error {
 		_, find := ac.FindShare(store.NewToken(), ac.Settings())
+		if open, err := ac.OpenShares(ac.Settings()); (err == nil) != errors.Is(find, ErrNoShare) || len(open) > 0 {
+			t.Errorf("the open links: %v, %v, where a link is answered %v", open, err, find)
+		}
 		_, list := ac.Shares()
 		_, revoke := ac.RevokeShare("x", func(ShareLink) bool { return true })
 		_, lift := ac.LiftShares([]string{"dev/plan"}, "", nil)
@@ -931,6 +939,20 @@ func TestEachSetTakenEndsTheShareLinksItRefuses(t *testing.T) {
 				t.Errorf("%s, then mended: left %q", c.what, got)
 			}
 			writeSpaceFile(t, ac, "dev", in)
+		}
+	}
+}
+
+// Who has an account and is in the page's space by its list is told of its
+// share links, however little they may do there; no one else.
+func TestWhoIsToldOfShareLinksIsInTheSpace(t *testing.T) {
+	t.Parallel()
+	ac, _ := shareWiki(t)
+	for slug, want := range map[string][]string{"dev/plan": {"alice", "bob", "rita", "vera"}, "main/plan": {"alice", "bob", "rita", "vera", "erin"}} {
+		for _, name := range []string{"alice", "bob", "rita", "vera", "erin", "dora", "nobody", store.Visitor, ""} {
+			if got := ac.ToldOfShares(AsUser(name), slug); got != slices.Contains(want, name) {
+				t.Errorf("%q is told of %s: %v", name, slug, got)
+			}
 		}
 	}
 }

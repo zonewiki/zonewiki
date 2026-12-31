@@ -18,6 +18,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
@@ -274,6 +275,22 @@ func (sh *Shared) MoveQuestion(user access.Asker, moves map[string]string, copie
 		return &AskError{Said: ask, Facts: sh.moveFacts(moves, all) + copiedFacts(copied) + plainFacts(plain)}
 	})
 }
+
+// ShareTargetNamed: what the link l leads to, as it is said to who may know
+// it: the page's name, or the folder's with its slash.
+// Open to pages, whose line above a page names a folder so.
+//
+//zone:door pages
+func ShareTargetNamed(l access.ShareLink) string {
+	if l.Folder {
+		return l.Target + "/"
+	}
+	return l.Target
+}
+
+// ShareDay: the day a share link ends, as it is said ("30 January"): none is
+// more than 90 days off, so the year goes without saying. In the wiki's time zone.
+func (sh *Shared) ShareDay(until time.Time) string { return until.In(sh.Zone()).Format("2 January") }
 
 // askThen: next after ask, a sentence of a question, or next alone where
 // ask is none yet (the zero said, which says nothing).
