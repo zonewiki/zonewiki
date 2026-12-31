@@ -386,7 +386,7 @@ func (d shareOpenDuring) Read(ctx context.Context, slug string) (string, storage
 
 // What changes between the look at a page and the reading of its text: the
 // very text read is asked for its tags, and settings put in effect meanwhile
-// have all asked again.
+// have all asked again, by Holds too.
 func TestAShareIsJudgedAsItIsReadOnSQLite(t *testing.T) {
 	during := new(func())
 	cn := writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return shareOpenDuring{Store: s, during: during} })
@@ -399,8 +399,13 @@ func TestAShareIsJudgedAsItIsReadOnSQLite(t *testing.T) {
 		"its folder no longer for sharing": func() {
 			cn.Current.Store(noshareSwapTo(cn, []string{"main/plans/"}, "noshare"))
 		},
+		"its maker gone": func() {
+			s := noshareSwapTo(cn, nil, "noshare")
+			s.Users = nil
+			cn.Current.Store(s)
+		},
 	} {
-		for _, token := range []string{page, folder} {
+		for token, rest := range map[string]string{page: "", folder: "next"} {
 			cn.Current.Store(settings)
 			shareOpenSay(t, cn, "# Next\n")
 			if _, err := cn.OpenShare(context.Background(), token, "", "wiki"); err != nil { // its tags are kept from here on: the next Read is the text's
@@ -413,6 +418,15 @@ func TestAShareIsJudgedAsItIsReadOnSQLite(t *testing.T) {
 			}
 			if !errors.Is(err, access.ErrNoShare) {
 				t.Errorf("%s: %+v, %v", what, o, err)
+			}
+			cn.Current.Store(settings)
+			shareOpenSay(t, cn, "# Next\n")
+			if o, err = cn.OpenShare(context.Background(), token, rest, "wiki"); err != nil {
+				t.Fatal(err)
+			}
+			*during = change
+			if o.Holds() || *during != nil {
+				t.Errorf("%s while Holds asks at %q: holds still, or no page was read", what, rest)
 			}
 		}
 	}
