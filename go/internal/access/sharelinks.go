@@ -145,8 +145,8 @@ func (ac *Access) noShares() bool {
 
 // sharePlace: the place target is in, where a link may lead to it: the main
 // space or a made one, not a space's own top folder, and no guide. A page
-// is named by its slug: a file's name (dev/a.md) is refused, as it would
-// pass for no guide and be met by no lift. The
+// is named by its slug: a file's name (dev/agents.md) is refused, as it
+// would pass for no guide, and with it the rare page kept as x.md.md. The
 // settings say nothing in it: such a folder is its space's whoever is in it.
 func (ac *Access) sharePlace(target string, folder bool) (p place.Place, ok bool) {
 	if ac.KeptNowhere(target) || !folder && (strings.HasSuffix(target, ".md") || ac.GuidePage(target)) {
@@ -354,11 +354,10 @@ func (ac *Access) EndSharesOf(user string) (n int, err error) {
 }
 
 // liftNames: an error where one of pages or folder (LiftShares) is spelled as
-// no page or folder in a space is: a page by its file's name, or one no
-// space keeps.
+// no page or folder in a space is.
 func (ac *Access) liftNames(pages []string, folder string) error {
 	for _, page := range pages {
-		if strings.HasSuffix(page, ".md") || ac.KeptNowhere(page) {
+		if ac.KeptNowhere(page) {
 			return fmt.Errorf("the share links to the page %q can't be looked for: no page is named so", page)
 		}
 	}
@@ -371,8 +370,10 @@ func (ac *Access) liftNames(pages []string, folder string) error {
 // LiftShares marks the links that a landing is about to take the page or
 // folder from as moving, before anything of it is written, and gives them
 // as they were, for PlaceShares: those to a page of pages (slugs, without
-// .md: each deleted, or moved away), and where the folder folder moves ("": none does) those to
-// it and to every page and folder below it. A stop from here on leaves a
+// .md: each deleted, or moved away), and where the folder folder moves ("":
+// none does) those to it and to every page and folder below it. A name x.md
+// in pages is the page kept as x.md.md, or x by its file's name: which can't
+// be told, so x's links are lifted too. A stop from here on leaves a
 // link that opens nothing. Nothing is written where no link is meant; where
 // one is, the links an earlier stop left moving go with it. An error: the
 // landing is to be refused; so for a name spelled as no page or folder is,
@@ -389,7 +390,7 @@ func (ac *Access) LiftShares(pages []string, folder string) ([]ShareLink, error)
 	_, err := ac.changeShares(func(links []ShareLink) ([]ShareLink, error) {
 		links = slices.DeleteFunc(links, func(l ShareLink) bool { return l.Moving })
 		for i, l := range links {
-			goes := !l.Folder && slices.Contains(pages, l.Target)
+			goes := !l.Folder && (slices.Contains(pages, l.Target) || slices.Contains(pages, l.Target+".md"))
 			below := folder != "" && (l.Folder && l.Target == folder || strings.HasPrefix(l.Target, folder+"/"))
 			if goes || below {
 				lifted = append(lifted, l)

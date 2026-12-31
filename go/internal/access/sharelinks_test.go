@@ -673,6 +673,8 @@ func TestShareLinksAreLifted(t *testing.T) {
 	}{
 		"a page":                {[]string{"main/other", "main/plans"}, "", []string{"main/plans page"}},
 		"a page in a folder":    {[]string{"main/plans/a"}, "", []string{"main/plans/a page"}},
+		"a page by its file":    {[]string{"main/plans.md"}, "", []string{"main/plans page"}},
+		"a page named x.md":     {[]string{"main/other.md", "main/plans.md.md"}, "", nil}, // its file x.md.md
 		"a folder":              {[]string{"main/plans/a"}, "main/plans", []string{"main/plans folder", "main/plans/a page", "main/plans/deep folder"}},
 		"no page of any link":   {[]string{"main/other", "dev/plans"}, "", nil},
 		"no folder of any link": {nil, "main/plan", nil},
@@ -710,9 +712,8 @@ func TestShareLinksAreLifted(t *testing.T) {
 	}
 }
 
-// What goes is named as links name it. A file's name, or one no page or
-// folder has, meets no link: the landing is refused, not told that none is
-// meant.
+// What goes is named as links name it. A name no page or folder has meets
+// no link: the landing is refused, not told that none is meant.
 func TestShareLinksAreNotLiftedByOtherNames(t *testing.T) {
 	t.Parallel()
 	ac, _ := shareWiki(t)
@@ -721,7 +722,7 @@ func TestShareLinksAreNotLiftedByOtherNames(t *testing.T) {
 	for _, c := range []struct {
 		pages  []string
 		folder string
-	}{{[]string{"dev/b", "dev/a.md"}, ""}, {[]string{"Dev/a"}, ""}, {[]string{"dev//a"}, ""}, {[]string{""}, ""}, {nil, "dev/f/"}, {nil, "dev//f"}, {[]string{"dev/a"}, "dev"}} {
+	}{{[]string{"dev/b", "Dev/a"}, ""}, {[]string{"dev//a"}, ""}, {[]string{""}, ""}, {nil, "dev/f/"}, {nil, "dev//f"}, {[]string{"dev/a"}, "dev"}} {
 		if lifted, err := ac.LiftShares(c.pages, c.folder); err == nil || len(lifted) != 0 {
 			t.Errorf("%q, folder %q: %d lifted, %v; want it refused", c.pages, c.folder, len(lifted), err)
 		}
