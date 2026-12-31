@@ -302,10 +302,11 @@ func (wk *Wiki) Settle() {
 
 // BeginRemoval: what comes before a user is taken out of the settings, on
 // the Users tab and by zonewiki user remove: their name noted (NoteRemoved),
-// and their assistants' connections and their open link (an invite not
-// taken, a reset) ended. An error, for who removes them, where any of it
-// can't be done, and they aren't removed: a connection or an invite left
-// would let someone in as whoever gets the name later. What can't be read
+// and the share links they made, their assistants' connections and their
+// open link (an invite not taken, a reset) ended. An error, for who removes
+// them, where any of it can't be done, and they aren't removed: a
+// connection or an invite left would let someone in as whoever gets the
+// name later, and a share link open again on that one's right. What can't be read
 // is found first, before anything is changed; the link goes last, as a
 // reset's may be the record of connections still to end (staleReset).
 // ended says what has ended, "" for nothing: for the answer where the
@@ -321,24 +322,43 @@ func (wk *Wiki) BeginRemoval(name string) (ended string, err error) {
 	if _, err := wk.Spaces.ReadLinks(); err != nil {
 		return "", errors.New(msgRemovalLinkLeft.With(name, people.StateDirName, why(err)).String())
 	}
+	if _, err := wk.Access.Shares(); err != nil {
+		return "", errors.New(msgRemovalSharesLeft.With(name, people.StateDirName, why(err)).String())
+	}
 	if err := wk.Spaces.NoteRemoved(name); err != nil {
 		return "", errors.New(msgRemovalNotNoted.With(name, people.StateDirName, why(err)).String())
 	}
+	shares, err := wk.Access.EndSharesOf(name)
+	if err != nil {
+		return "", errors.New(msgRemovalSharesLeft.With(name, people.StateDirName, why(err)).String())
+	}
 	connections, err := wk.Access.RevokeGrantsOf(name)
 	if err != nil {
-		return "", errors.New(msgRemovalGrantsLeft.With(name, people.StateDirName, why(err)).String())
+		return removalEnded(false, false, shares > 0), errors.New(msgRemovalGrantsLeft.With(name, people.StateDirName, why(err)).String())
 	}
 	link, err := wk.Spaces.RevokeLink(name)
-	switch {
-	case connections > 0 && link:
-		ended = msgRemovalEndedBoth.With().String()
-	case connections > 0:
-		ended = msgRemovalEndedGrants.With().String()
-	case link:
-		ended = msgRemovalEndedLink.With().String()
-	}
+	ended = removalEnded(link, connections > 0, shares > 0)
 	if err != nil {
 		return ended, errors.New(msgRemovalLinkLeft.With(name, people.StateDirName, why(err)).String())
 	}
 	return ended, nil
+}
+
+// removalEnded: BeginRemoval's word on what of a user's has ended, "" for
+// nothing.
+func removalEnded(link, connections, shares bool) string {
+	var gone []string
+	if link {
+		gone = append(gone, msgRemovalEndedLink.With().String())
+	}
+	if connections {
+		gone = append(gone, msgRemovalEndedGrants.With().String())
+	}
+	if shares {
+		gone = append(gone, msgRemovalEndedShares.With().String())
+	}
+	if len(gone) == 0 {
+		return ""
+	}
+	return msgRemovalEnded.With(access.NamesAnd(gone)).String()
 }
