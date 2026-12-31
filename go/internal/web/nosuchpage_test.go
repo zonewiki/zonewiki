@@ -166,7 +166,8 @@ func TestNoSuchPageUndrawnIsBare(t *testing.T) {
 	wk, ask := noSuchPageAsk(t)
 	kept := templates
 	t.Cleanup(func() { templates = kept })
-	templates = template.Must(template.New("").Parse(`{{define "layout"}}half{{.NoSuchField}}{{end}}`))
+	templates = template.Must(template.New("").Parse(
+		`{{define "layout"}}top{{.Shell.Part "body" .}}{{end}}{{define "nosuchpage.html/body"}}half{{.NoSuchField}}{{end}}`))
 	for _, address := range []string{"/page/orchard/beds/quince", "/page/orcharx/beds/quince", "/folder/orchard", "/groups/orcharx"} {
 		if w := ask("bob", "GET", address); w.Code != http.StatusNotFound || w.Body.String() != bareNotFound {
 			t.Errorf("%s undrawn: %d %q", address, w.Code, w.Body)

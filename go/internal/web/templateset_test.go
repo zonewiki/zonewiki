@@ -54,15 +54,18 @@ func TestATemplatesErrorStopsTheStart(t *testing.T) {
 		"no such partial":    `{{define "x"}}{{template "none"}}{{end}}`,
 		"an open attribute":  `{{define "x"}}<a href="{{.}}{{end}}`,
 		"an unclear context": `{{define "x"}}<a{{if .}} href="{{end}}>{{end}}`,
+		"closed by another":  `{{define "x"}}<textarea>{{end}}`,
 	} {
-		func() {
-			defer func() {
-				if recover() == nil {
-					t.Errorf("%s: no error", what)
-				}
+		for range 10 { // the set gives its templates in random order
+			func() {
+				defer func() {
+					if recover() == nil {
+						t.Errorf("%s: no error", what)
+					}
+				}()
+				parseTemplates(templateFiles(map[string]string{"x.html": text, "partials/p.html": `{{define "p"}}</textarea>{{end}}`}))
 			}()
-			parseTemplates(templateFiles(map[string]string{"x.html": text, "partials/p.html": `{{define "p"}}{{end}}`}))
-		}()
+		}
 	}
 }
 

@@ -107,17 +107,18 @@ var templates = parseTemplates(templateFS)
 // error in any stops the start. One go is needed for the escaping too:
 // html/template makes the copy of a template called in another context (an
 // attribute, a script) from its tree as it is then, which after an earlier
-// go already holds the text's escapers.
+// go already holds the text's escapers. Each call has an if of its own, so
+// what one template leaves open isn't closed by the next.
 func parseTemplates(files fs.FS) *template.Template {
 	set := template.Must(template.New("").Funcs(funcs).ParseFS(files,
 		"templates/*.html", "templates/*/*.html"))
 	var calls strings.Builder
 	for _, t := range set.Templates() {
 		if t.Tree != nil {
-			fmt.Fprintf(&calls, "{{template %q}}", t.Name())
+			fmt.Fprintf(&calls, "{{if false}}{{template %q}}{{end}}", t.Name())
 		}
 	}
-	template.Must(set.New("every template").Parse("{{if false}}" + calls.String() + "{{end}}"))
+	template.Must(set.New("every template").Parse(calls.String()))
 	if err := set.ExecuteTemplate(io.Discard, "every template", nil); err != nil {
 		panic(err)
 	}
