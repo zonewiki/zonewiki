@@ -60,6 +60,7 @@ func BracketLinks(text string) [][2]int {
 	pair := bracketPairs(text)
 	var found [][2]int
 	shut := -1 // the first "]]" at or after i; len(text): none
+	numbers := numberLists{text: text}
 	for i := 0; i+1 < len(text); i++ {
 		inner, ok := pair[i+1]
 		if text[i] != '[' || text[i+1] != '[' {
@@ -81,13 +82,29 @@ func BracketLinks(text string) [][2]int {
 			}
 			end = shut + 2
 		}
-		if inside := text[i+2 : end-2]; strings.ContainsAny(inside, "[]") && strings.Trim(inside, "0123456789 \t\r\n,.()[]") == "" {
+		if numbers.has(i+2, end-2) {
 			continue
 		}
 		found = append(found, [2]int{i, end})
 		i = end - 1
 	}
 	return found
+}
+
+// numberLists tells lists of numbers in a text, asked for from growing
+// places: word is the first character there that none of them has, kept so
+// that the text is read once.
+type numberLists struct {
+	text string
+	word int
+}
+
+// has: text[from:to] is a list of numbers, brackets in it.
+func (l *numberLists) has(from, to int) bool {
+	if l.word < from {
+		l.word = len(l.text) - len(strings.TrimLeft(l.text[from:], "0123456789 \t\r\n,.()[]"))
+	}
+	return l.word >= to && strings.ContainsAny(l.text[from:to], "[]")
 }
 
 // maxLinkRead: the most bytes a "[[" is followed for the blank line that

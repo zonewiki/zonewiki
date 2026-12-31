@@ -65,7 +65,7 @@ func TestWikiAddressesAreHidden(t *testing.T) {
 		{"https://wiki.example.com/page/acme", ""},
 		{"https://en.example/nas/Berlin", ""},
 		{"https://other.example/page/acme", ""},
-		{"https://gitlab.example/x/-/edit/main/a.md", ""},
+		{"https://gitlab.example/x/-/edit/main/a.md https://gitlab.example/notes/x/-/edit/main/-/new/a.md", ""},
 		{"http://10.0.0.2/x http://box.local:80/x/y http://box/x http://10.0.0.2 box.local 1.2.3.4", ""},
 		{"src/page/x docs/users/x box.local.example/page/x https://o.example/box.local/page/x", ""},
 		{"anna@wiki.example wrote", ""},
@@ -94,19 +94,26 @@ func TestWikiAddressesAreHidden(t *testing.T) {
 	}
 }
 
-// Many addresses without a blank between them are each read once: read to
-// the end of all of them each, they would take minutes.
+// Many addresses without a blank between them are each read once, and so are
+// numbers in many brackets: read to the end of all of them each, they would
+// take minutes.
 func TestWikiAddressesInOneRun(t *testing.T) {
 	const n = 200_000
-	done := make(chan string, 1)
-	go func() { done <- AddressesOf([]string{"wiki.example"}).Hide(strings.Repeat("/page/a]", n)) }()
-	select {
-	case got := <-done:
-		if got != strings.Repeat(AnotherPage+"]", n) {
-			t.Errorf("%.80q", got)
+	numbers := strings.Repeat("[[1] ", n) + "]]"
+	for text, want := range map[string]string{
+		strings.Repeat("/page/a]", n): strings.Repeat(AnotherPage+"]", n),
+		numbers:                       numbers,
+	} {
+		done := make(chan string, 1)
+		go func() { done <- AddressesOf([]string{"wiki.example"}).Neutral(text) }()
+		select {
+		case got := <-done:
+			if got != want {
+				t.Errorf("%.80q", got)
+			}
+		case <-time.After(30 * time.Second):
+			t.Fatalf("still reading %.20q after 30 s", text)
 		}
-	case <-time.After(30 * time.Second):
-		t.Fatal("still reading after 30 s")
 	}
 }
 

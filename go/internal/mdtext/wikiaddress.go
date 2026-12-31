@@ -123,7 +123,7 @@ func (a *WikiAddresses) Find(text string) [][2]int {
 	var found [][2]int
 	path := &headWalk{re: wikiPathRE}
 	hosts := []*headWalk{{re: a.hosted}, {re: unlistedRE, done: a.hosted == nil}}
-	for at := 0; ; {
+	for at, past := 0, 0; ; { // past: the end of the last one found
 		m, host := path.from(text, at), false
 		for _, w := range hosts {
 			if h := w.from(text, at); h != nil && (m == nil || h[0] <= m[0]) {
@@ -134,16 +134,20 @@ func (a *WikiAddresses) Find(text string) [][2]int {
 			return found
 		}
 		start, end := m[0], m[1]
-		if host && (hostBefore(text, start) || hostAfter(text, start, end)) || !host && a.hosted != nil && (nameEndsAt(text, start) || inOthersPath(text, at, start)) {
+		if host && (hostBefore(text, start) || hostAfter(text, start, end)) || !host && a.hosted != nil && (nameEndsAt(text, start) || inOthersPath(text, max(past, start-maxOthersPath), start)) {
 			at = start + 1 // part of a longer name
 			continue
 		}
 		end = addressStop(text, start, end)
 		start = urlStart(text, at, start)
 		found = append(found, [2]int{start, end})
-		at = end
+		at, past = end, end
 	}
 }
+
+// maxOthersPath: how far back another site's URL is looked for: many paths in
+// one run would each read all of it.
+const maxOthersPath = 300
 
 // inOthersPath: the "/" at start goes on from a name of another site's path
 // that ends in a mark ("https://gitlab.example/x/-/edit/y").
