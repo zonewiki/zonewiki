@@ -2,10 +2,14 @@ package main
 
 import (
 	"bytes"
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 )
 
@@ -109,5 +113,66 @@ func TestSpaceCommand(t *testing.T) {
 	}
 	if code, _, _ := run("archive", "garden"); code != 2 {
 		t.Error("archive is no command yet")
+	}
+}
+
+// A change of a space goes by the settings as they are once it has their
+// lock, not as they were when the command started: the share links of who
+// was given their right back while it waited stay.
+func TestASpaceCommandGoesByTheSettingsItHolds(t *testing.T) {
+	wk, run := userRemoveWiki(t)
+	startWikiFolder(t, wk)
+	dir := wk.Store.Cfg.Data
+	started := make(chan bool, 1)
+	getenv := func(k string) string {
+		select {
+		case started <- true:
+		default:
+		}
+		return map[string]string{"ZONE_DATA": dir}[k]
+	}
+	space := func(args ...string) (int, string) {
+		var errs bytes.Buffer
+		code := spaceMain(wiki.NewWiki(), args, getenv, io.Discard, &errs)
+		return code, errs.String()
+	}
+	if code, errs := space("add", "garden", "+alice:owns", "+bob"); code != 0 {
+		t.Fatal(errs)
+	}
+	enabled := readFile(t, wk.Store.ConfigPath())
+	if code, errs := run("", "disable", "bob"); code != 0 {
+		t.Fatal(errs)
+	}
+	made := time.Now().UTC()
+	link := fmt.Sprintf(`[{"id": "bobs", "hash": %q, "target": "garden/p", "folder": false, "by": "bob", "made": %q, "until": %q, "moving": false}]`,
+		people.HashToken("t"), made.Format(time.RFC3339), made.Add(time.Hour).Format(time.RFC3339))
+	shares := wk.Store.StatePath("share-links")
+	if err := os.WriteFile(shares, []byte(link), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h, err := wk.Store.LockSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	<-started // emptied: the next is the command's
+	done := make(chan string)
+	go func() {
+		_, errs := space("title", "garden", "Greens")
+		done <- errs
+	}()
+	<-started
+	time.Sleep(300 * time.Millisecond) // it has read the settings, and waits
+	if err := h.Write(enabled); err != nil {
+		t.Error(err)
+	}
+	h.Unlock()
+	if errs := <-done; errs != "" {
+		t.Errorf("the command: %s", errs)
+	}
+	if text := readFile(t, shares); !strings.Contains(text, "bobs") {
+		t.Errorf("bob's link ended: %s", text)
+	}
+	if text := readFile(t, wk.Store.StatePath("spaces", "garden")); !strings.Contains(text, "title = Greens") {
+		t.Errorf("the title isn't set: %s", text)
 	}
 }

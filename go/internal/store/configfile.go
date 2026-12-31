@@ -72,8 +72,9 @@ func (st *Store) LockSettings() (*SettingsLock, error) {
 // ReloadMu, by the reload's naming (nameAtReload, only while the settings in
 // effect have no users) and by a space's deletion for good on any wiki
 // (eraseLocked), so ReloadMu is never taken under LockSettings: the two
-// would wait on each other. Only adopt does, in a command's own process,
-// which runs neither.
+// would wait on each other. Only adopt does, and the other changes of
+// zonewiki space under a shared hold, in a command's own process, which runs
+// neither.
 // Open to main for the user commands, to storetest for a test's start.
 //
 //zone:door main storetest

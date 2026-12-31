@@ -1065,6 +1065,17 @@ func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 	if err := takeFolder(wk, c); err != nil { // as the start: the other store's wiki is no one's to change here
 		return fail("%v", err)
 	}
+	if args[0] != "list" {
+		// Read again once no one changes the settings, and none until the
+		// change is made: it takes the lists up with these settings, and
+		// older ones would find people out of their spaces, or not users yet,
+		// and end their share links. The locks of the change nest in this one.
+		var unlock func()
+		if s, unlock, err = settingsHeld(wk, s); err != nil {
+			return fail("%v", err)
+		}
+		defer unlock()
+	}
 	if _, err := wk.Store.StartStores(s); err != nil {
 		return fail("%v", err)
 	}
@@ -1082,6 +1093,24 @@ func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 	sp, _ := wk.Spaces.SpaceOnHost(name)
 	fmt.Fprintf(stdout, "%s.\n", spaceLine(wk, sp))
 	return 0
+}
+
+// settingsHeld: the wiki's settings read again under their lock, shared,
+// held until unlock; s, those read before, and no lock where they have no
+// user, by which no share link ends (access's sweepTaken): a command refused
+// writes nothing in a new folder.
+func settingsHeld(wk *wiki.Wiki, s *wiki.Settings) (now *wiki.Settings, unlock func(), err error) {
+	if len(s.Users) == 0 {
+		return s, func() {}, nil
+	}
+	if unlock, err = wk.Store.ShareSettings(); err != nil {
+		return nil, nil, err
+	}
+	if now, err = store.SettingsIn(wk.Store.Cfg.Data); err != nil {
+		unlock()
+		return nil, nil, err
+	}
+	return now, unlock, nil
 }
 
 // spaceArgsOK: args are a command of zonewiki space with what it needs.
