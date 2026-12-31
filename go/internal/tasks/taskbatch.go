@@ -108,11 +108,8 @@ func (tk *Tasks) ChangeTasks(user access.Asker, changes []jsonobj.Obj, undos tas
 		msg = tasklogic.MovedMessage(msg, true)
 	}
 	writeErr := tk.TaskFiles.WriteBothLocked(user, active, closed, msg)
-	if !saved(writeErr) {
-		return nil, "", writeErr
-	}
 	err = own.KeepAfter(writeErr) // the tasks are written, and told, all the same
-	tk.tellTaskWritten(writes...)
+	tk.tellTaskWritten(user, writeErr, writes...)
 	if writeErr != nil {
 		return nil, "", err
 	}

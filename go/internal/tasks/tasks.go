@@ -24,8 +24,6 @@ import (
 
 // CreateTask: a new open task from the fields in data (as the API takes
 // them); the MCP tools share it.
-//
-//zone:complex 20
 func (tk *Tasks) CreateTask(user access.Asker, data jsonobj.Obj, message commitwords.Subject) (*access.Task, error) {
 	title := ""
 	if data.Has("title") {
@@ -76,12 +74,9 @@ func (tk *Tasks) CreateTask(user access.Asker, data jsonobj.Obj, message commitw
 			return nil, err
 		}
 	}
-	err = tk.writeNewTaskLocked(user, t, active, message)
-	if !saved(err) {
-		return t, err
-	}
-	err = own.KeepAfter(err)
-	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Named: named})
+	writeErr := tk.writeNewTaskLocked(user, t, active, message)
+	err = own.KeepAfter(writeErr)
+	tk.tellTaskWritten(user, writeErr, TaskWrite{By: user.Name, Task: t, Named: named})
 	return t, err
 }
 
@@ -248,16 +243,44 @@ type TaskWrite struct {
 type Hooks struct {
 	// TaskWritten: told of every task write that is in its files (CreateTask,
 	// updateTaskLocked, AddComment, EditComment), after its commit, or where
-	// that alone failed (saved), under TaskFiles' lock still, and of a comment beside fields as of a second write; of
+	// that alone failed (saved), and of those of a write made in part that are
+	// (inTheirFiles), under TaskFiles' lock still, and of a comment beside fields as of a second write; of
 	// several tasks one user changed in one commit (ChangeTasks) at once, as
 	// who is given several gets one mail; news's TaskWritten (package news),
 	// which NewWiki hands in through the wiki's own taskWritten.
 	TaskWritten func(...TaskWrite)
 }
 
-// tellTaskWritten: the hook TaskWritten told of writes (Hooks).
-func (tk *Tasks) tellTaskWritten(writes ...TaskWrite) {
-	tk.hooks.TaskWritten(writes...)
+// tellTaskWritten: the hook TaskWritten told of user's writes (Hooks), made in one
+// write of the task files that answered err: of all where they are saved, else
+// of those whose task is in its files all the same, as that write made again
+// changes nothing of them, so has nobody to tell.
+func (tk *Tasks) tellTaskWritten(user access.Asker, err error, writes ...TaskWrite) {
+	if !saved(err) {
+		writes = tk.inTheirFiles(user, writes)
+	}
+	if len(writes) > 0 {
+		tk.hooks.TaskWritten(writes...)
+	}
+}
+
+// inTheirFiles: those of user's writes whose task its owner's files hold as
+// written, whatever became of the others, read as the write read them. None
+// where they can't be read: nobody is told of what may not be there.
+func (tk *Tasks) inTheirFiles(user access.Asker, writes []TaskWrite) []TaskWrite {
+	refs := taskmodel.TaskRefs{}
+	for _, w := range writes {
+		refs[place.ParseTaskRef(place.TaskRefText(w.Task.ID, w.Task.Owner))] = true
+	}
+	open, closed, err := tk.TaskFiles.ReadTasksForWriteLocked(user, refs)
+	if err != nil {
+		oplog.Logf("a task write failed, and whether some of its tasks are in their files can't be read, so nobody is mailed about them: %v", err)
+		return nil
+	}
+	held := slices.Concat(open, closed)
+	return slices.DeleteFunc(writes, func(w TaskWrite) bool {
+		return !slices.ContainsFunc(held, func(t *access.Task) bool { return t.Owner == w.Task.Owner && t.Same(w.Task) })
+	})
 }
 
 // updateTaskLocked: ChangeTask under the task files' lock, which the caller
@@ -324,14 +347,11 @@ func (tk *Tasks) updateTaskLocked(user access.Asker, id string, c tasklogic.Task
 		msg = tasklogic.MovedMessage(msg, false)
 	}
 	own = append(look, own...)
-	err = tk.TaskFiles.WriteBothLocked(user, active, closed, msg+c.Suffix)
-	if !saved(err) {
-		return t, err
-	}
-	err = own.KeepAfter(err)
-	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Before: before, Named: named})
+	writeErr := tk.TaskFiles.WriteBothLocked(user, active, closed, msg+c.Suffix)
+	err = own.KeepAfter(writeErr)
+	tk.tellTaskWritten(user, writeErr, TaskWrite{By: user.Name, Task: t, Before: before, Named: named})
 	if commented.Commented {
-		tk.tellTaskWritten(commented)
+		tk.tellTaskWritten(user, writeErr, commented)
 	}
 	return t, err
 }
@@ -538,9 +558,7 @@ func (tk *Tasks) AddComment(user access.Asker, id string, text string, message c
 	}
 	commented := tk.addComment(user, t, s)
 	err = tk.TaskFiles.WriteBothLocked(user, active, closed, message)
-	if saved(err) {
-		tk.tellTaskWritten(commented)
-	}
+	tk.tellTaskWritten(user, err, commented)
 	return t, err
 }
 
@@ -603,9 +621,7 @@ func (tk *Tasks) changeComment(user access.Asker, id, cid string, was, text *str
 	named := tk.logMentions(t, user, t.Comments[i].Text, *text)
 	t.Comments[i].Text = *text
 	err = tk.TaskFiles.WriteBothLocked(user, active, closed, commitwords.TaskCommentEdited.Say())
-	if saved(err) {
-		tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Named: named, Comment: *text, Commented: true, Edited: true})
-	}
+	tk.tellTaskWritten(user, err, TaskWrite{By: user.Name, Task: t, Named: named, Comment: *text, Commented: true, Edited: true})
 	return t, err
 }
 

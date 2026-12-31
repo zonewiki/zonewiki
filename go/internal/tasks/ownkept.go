@@ -33,7 +33,7 @@ func (own Own) Keep() error {
 // saved: err, the error of the tasks' write, leaves them in their files,
 // whole: none, or their commit alone failed. What follows a write (Own, the
 // hook told of it) follows it then too; one refused, taken back or made in
-// part has none.
+// part keeps no Own, and the hook is told of what is there (tellTaskWritten).
 func saved(err error) bool {
 	left := pagefiles.LandingLeftBy(err)
 	return err == nil || left.NotCommitted && !left.InPart && !left.NotMade && !left.PutBack

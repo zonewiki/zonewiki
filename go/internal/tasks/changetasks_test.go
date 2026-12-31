@@ -1,8 +1,10 @@
 package tasks
 
 import (
+	"cmp"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -126,14 +128,16 @@ func TestChangeTasksPutsWhatArrivesOnTop(t *testing.T) {
 
 // A batch over two spaces' tasks that stops between them says it is saved in
 // part and to be made again, not that a task is in two places, and made again
-// changes them all. The hook is told of the batch made whole alone.
+// changes them all. The hook is told of the first space's task as it lands,
+// given to bob, and by the change made again of the other as given to him
+// alone: bob had the first by then.
 func TestChangeTasksStoppedBetweenSpacesIsMadeAgain(t *testing.T) {
 	storetest.OnDiskOnly(t, "a landing in two repositories")
 	cn := taskMoveWiki(t)
 	storetest.GitOn(t, cn.Store, "garden")
 	ids := []string{seriesTask(t, cn, `{"title": "Here", "list": "board"}`).ID, seriesTask(t, cn, `{"title": "There", "list": "garden/beds"}`).ID}
 	change := func() error {
-		_, _, err := cn.ChangeTasks(access.AsUser("alice"), changeTasksOf(`{"id": "`+ids[0]+`", "importance": "high"}`, `{"id": "`+ids[1]+`", "importance": "high"}`), nil)
+		_, _, err := cn.ChangeTasks(access.AsUser("alice"), changeTasksOf(`{"id": "`+ids[0]+`", "importance": "high", "assignee": "bob"}`, `{"id": "`+ids[1]+`", "importance": "high", "assignee": "bob"}`), nil)
 		return err
 	}
 	changed := func() (n int) {
@@ -144,19 +148,23 @@ func TestChangeTasksStoppedBetweenSpacesIsMadeAgain(t *testing.T) {
 		}
 		return n
 	}
-	told := 0
-	cn.hooks.TaskWritten = func(...TaskWrite) { told++ }
+	var told []string // each task told of, and who had it
+	cn.hooks.TaskWritten = func(writes ...TaskWrite) {
+		for _, w := range writes {
+			told = append(told, w.Task.Title+" had by "+cmp.Or(w.Before[w.Task.ID], "no one"))
+		}
+	}
 	cn.Steps = func(step store.Step, _ store.Landing) error {
 		if step == store.StepLand {
 			return errors.New("no space left on device")
 		}
 		return nil
 	}
-	if err := change(); err == nil || !strings.HasPrefix(err.Error(), "Saved only in part: ") || errors.Is(err, taskfiles.ErrInBoth) || changed() != 1 || told != 0 {
-		t.Fatalf("stopped before its second space: %v, %d changed, %d told", err, changed(), told)
+	if err := change(); err == nil || !strings.HasPrefix(err.Error(), "Saved only in part: ") || errors.Is(err, taskfiles.ErrInBoth) || changed() != 1 || !slices.Equal(told, []string{"Here had by no one"}) {
+		t.Fatalf("stopped before its second space: %v, %d changed, told %q", err, changed(), told)
 	}
-	cn.Steps = nil
-	if err := change(); err != nil || changed() != 2 || told != 1 {
-		t.Errorf("made again: %v, %d changed, %d told", err, changed(), told)
+	cn.Steps, told = nil, nil
+	if err := change(); err != nil || changed() != 2 || !slices.Equal(told, []string{"Here had by bob", "There had by no one"}) {
+		t.Errorf("made again: %v, %d changed, told %q", err, changed(), told)
 	}
 }
