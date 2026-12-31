@@ -388,6 +388,14 @@ func TestSpaceEraseRefusesWhatItCantTell(t *testing.T) {
 			}
 		})
 	}
+	t.Run("precious objects after the intent", func(t *testing.T) { // open by then: what is said mustn't deny it
+		st, _ := spaceEraseWiki(t)
+		si := spaceEraseWritten(t, st, "dev")
+		config("[extensions]\n\tpreciousObjects = true\n")(t, st)
+		if err := st.EraseSpaceStore(si.ID); err == nil || !strings.Contains(err.Error(), "take that out first") || strings.Contains(err.Error(), "nothing written") {
+			t.Errorf("answers %v; want refused, saying what to take out and not that nothing is written", err)
+		}
+	})
 	t.Run("folder away after the intent", func(t *testing.T) {
 		st, _ := spaceEraseWiki(t)
 		si := spaceEraseWritten(t, st, "dev")

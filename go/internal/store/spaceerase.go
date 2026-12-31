@@ -265,7 +265,8 @@ func (st *Store) gitLent(key storage.StoreKey) error {
 // lose its objects (gitrepo's LeftAlone, whose other reason, a .git that is a
 // file or a link, gitInside has refused); refused where its owner set
 // extensions.preciousObjects, as one outside the wiki may borrow them, which
-// gitLent can't know, or where that can't be told.
+// gitLent can't know, or where that can't be told. Asked again of an open
+// deletion (eraseFolder), so it doesn't say that nothing is written.
 func (st *Store) gitPrecious(key storage.StoreKey) error {
 	r := st.repoOf(key).gitRepo()
 	git, err := history.HasGitDir(r.Dir)
@@ -273,7 +274,7 @@ func (st *Store) gitPrecious(key storage.StoreKey) error {
 		err = r.LeftAlone()
 	}
 	if err != nil {
-		return fmt.Errorf("the history of the space's folder %s can't be deleted (%w): the space isn't deleted, nothing written; "+
+		return fmt.Errorf("the history of the space's folder %s can't be deleted (%w): the space isn't deleted; "+
 			"where its config has extensions.preciousObjects and no other repository borrows from it, take that out first", r.Dir, err)
 	}
 	return nil
