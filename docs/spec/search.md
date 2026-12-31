@@ -194,7 +194,7 @@ A multi-word query found as a phrase (case and accents ignored) is marked as one
 
 ### Highlights on the opened page
 
-A page result's `href` carries the words that matched as `?hl=…` (before the `#anchor`) (`MatchedWords` in `go/internal/textsearch/search.go`, `initSearchHighlights` in `js/search.js`),
+A page result's `href` carries the words that matched as `?hl=…` (before the `#anchor`) (`MatchedWords` in `go/internal/textsearch/excerpt.go`, `initSearchHighlights` in `js/search.js`),
 as written in that page,
 so stems,
 typos and phrases are already resolved ("running" → `hl=runs`, a phrase as one `hl`);
