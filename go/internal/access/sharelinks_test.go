@@ -616,6 +616,7 @@ func TestAShareLinkIsRevoked(t *testing.T) {
 	if _, err := ac.RevokeShare(l.ID, func(got ShareLink) bool { return got != l }); !errors.Is(err, ErrNoShare) || !shareOpens(t, ac, token) {
 		t.Errorf("refused: %v", err)
 	}
+	shareUnswept(ac) // swept by the revoking
 	var late *people.Settings
 	if was, err := ac.RevokeShare(l.ID, func(ShareLink) bool { late = shareUnswept(ac); return true }); was != l || err != nil || shareOpens(t, ac, token) || !shareOpens(t, ac, other) {
 		t.Errorf("revoked %+v, %v", was, err)
@@ -631,7 +632,7 @@ func TestAShareLinkIsRevoked(t *testing.T) {
 func TestAUsersShareLinksEnd(t *testing.T) {
 	t.Parallel()
 	ac, now := shareWiki(t)
-	if _, _, err := ac.MakeShare(AsUser("bob"), "main/old", false, 7); err != nil {
+	if _, _, err := ac.MakeShare(AsUser("erin"), "main/old", false, 7); err != nil {
 		t.Fatal(err)
 	}
 	bobs, _ := shareMade(t, ac, "bob", "main/a", false)
@@ -640,7 +641,7 @@ func TestAUsersShareLinksEnd(t *testing.T) {
 	if _, err := ac.LiftShares([]string{"dev/b"}, ""); err != nil {
 		t.Fatal(err)
 	}
-	*now = shareNoon.AddDate(0, 0, 8) // main/old has ended
+	*now = shareNoon.AddDate(0, 0, 8) // main/old, erin's only one, has ended
 	lock := ac.StatePath("share-links.lock")
 	if err := errors.Join(os.Remove(lock), os.Mkdir(lock, 0o700)); err != nil {
 		t.Fatal(err)
@@ -651,11 +652,17 @@ func TestAUsersShareLinksEnd(t *testing.T) {
 	if err := os.Remove(lock); err != nil {
 		t.Fatal(err)
 	}
+	if n, err := ac.EndSharesOf("erin"); n != 0 || err != nil {
+		t.Errorf("%d of erin's ended, %v; want none", n, err)
+	}
+	*now = shareNoon // set back, the clock opens none that ended before
+	if got := shareTargets(t, ac); !slices.Equal(got, []string{"main/a", "~dev/b", "dev/c"}) {
+		t.Errorf("after erin's: %q", got)
+	}
 	if n, err := ac.EndSharesOf("bob"); n != 2 || err != nil {
 		t.Errorf("%d ended, %v; want 2", n, err)
 	}
 	shareUser(ac, "bob", &people.User{Name: "bob"})
-	*now = shareNoon
 	if got := shareTargets(t, ac); !slices.Equal(got, []string{"dev/c"}) || shareOpens(t, ac, bobs) || !shareOpens(t, ac, alices) {
 		t.Errorf("left: %q, want alice's alone", got)
 	}
