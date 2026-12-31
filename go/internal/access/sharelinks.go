@@ -71,17 +71,39 @@ var shareHashRE = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 // file: what was damaged may have been what ended a link.
 func (l *ShareLink) UnmarshalJSON(b []byte) error {
 	type kept ShareLink // without this method
-	var k kept
+	var k struct {
+		kept
+		Folder *bool `json:"folder"`
+		Moving *bool `json:"moving"` // left out, it would be a link that opens
+	}
 	if err := json.Unmarshal(b, &k); err != nil {
 		return err
 	}
-	if k.ID == "" || !shareHashRE.MatchString(k.Hash) || k.Target == "" || k.By == "" || k.Made.IsZero() || k.Until.IsZero() {
+	if k.ID == "" || !shareHashRE.MatchString(k.Hash) || k.Target == "" || k.By == "" || k.Made.IsZero() || k.Until.IsZero() ||
+		k.Folder == nil || k.Moving == nil {
 		return errors.New("an entry that is no share link")
 	}
 	if last := k.Made.Add(shareLongest); k.Until.After(last) {
 		k.Until = last
 	}
-	*l = ShareLink(k)
+	*l = ShareLink(k.kept)
+	l.Folder, l.Moving = *k.Folder, *k.Moving
+	return nil
+}
+
+// sharesDamaged: why all isn't a list changeShares wrote: null, or two
+// entries of one ID or one Hash, of which a revoking would end only one.
+func sharesDamaged(all []ShareLink) error {
+	if all == nil {
+		return errors.New("null, not a list")
+	}
+	seen := map[string]bool{}
+	for _, l := range all {
+		if seen[l.ID] || seen[l.Hash] {
+			return errors.New("a share link that is there twice")
+		}
+		seen[l.ID], seen[l.Hash] = true, true
+	}
 	return nil
 }
 
@@ -104,9 +126,9 @@ var (
 var errSharesSame = errors.New("no share link changed")
 
 // shares: the links as the list kept in .zone/share-links, each until its
-// end. A file that holds null is damaged, not empty.
+// end.
 func (ac *Access) shares() keptList[ShareLink] {
-	return keptList[ShareLink]{path: ac.StatePath("share-links"), mu: &ac.sharesMu, cache: &ac.sharesCache, nullIsDamage: true,
+	return keptList[ShareLink]{path: ac.StatePath("share-links"), mu: &ac.sharesMu, cache: &ac.sharesCache, damaged: sharesDamaged,
 		live: func(l ShareLink) bool { return ac.Now().Before(l.Until) }}
 }
 
@@ -122,10 +144,12 @@ func (ac *Access) noShares() bool {
 }
 
 // sharePlace: the place target is in, where a link may lead to it: the main
-// space or a made one, not a space's own top folder, and no guide. The
+// space or a made one, not a space's own top folder, and no guide. A page
+// is named by its slug: a file's name (dev/a.md) is refused, as it would
+// pass for no guide and be met by no lift. The
 // settings say nothing in it: such a folder is its space's whoever is in it.
 func (ac *Access) sharePlace(target string, folder bool) (p place.Place, ok bool) {
-	if ac.KeptNowhere(target) || !folder && ac.GuidePage(target) {
+	if ac.KeptNowhere(target) || !folder && (strings.HasSuffix(target, ".md") || ac.GuidePage(target)) {
 		return place.Place{}, false
 	}
 	p = ac.PlaceOf(target)
@@ -309,18 +333,37 @@ func (ac *Access) RevokeShare(id string, may func(l ShareLink) bool) (was ShareL
 	return was, nil
 }
 
+// liftNames: an error where one of pages or folder (LiftShares) is spelled as
+// no page or folder in a space is: a page by its file's name, or one no
+// space keeps.
+func (ac *Access) liftNames(pages []string, folder string) error {
+	for _, page := range pages {
+		if strings.HasSuffix(page, ".md") || ac.KeptNowhere(page) {
+			return fmt.Errorf("the share links to the page %q can't be looked for: no page is named so", page)
+		}
+	}
+	if folder != "" && ac.KeptNowhere(folder) {
+		return fmt.Errorf("the share links to the folder %q can't be looked for: no folder in a space is named so", folder)
+	}
+	return nil
+}
+
 // LiftShares marks the links that a landing is about to take the page or
 // folder from as moving, before anything of it is written, and gives them
-// as they were, for PlaceShares: those to a page of pages (each deleted, or
-// moved away), and where the folder folder moves ("": none does) those to
+// as they were, for PlaceShares: those to a page of pages (slugs, without
+// .md: each deleted, or moved away), and where the folder folder moves ("": none does) those to
 // it and to every page and folder below it. A stop from here on leaves a
 // link that opens nothing. Nothing is written where no link is meant; where
 // one is, the links an earlier stop left moving go with it. An error: the
-// landing is to be refused. The caller holds the pages' lock until
+// landing is to be refused; so for a name spelled as no page or folder is,
+// which would miss its link. The caller holds the pages' lock until
 // PlaceShares.
 func (ac *Access) LiftShares(pages []string, folder string) ([]ShareLink, error) {
 	if len(pages) == 0 && folder == "" || ac.noShares() {
 		return nil, nil
+	}
+	if err := ac.liftNames(pages, folder); err != nil {
+		return nil, err
 	}
 	var lifted []ShareLink
 	_, err := ac.changeShares(func(links []ShareLink) ([]ShareLink, error) {
@@ -388,7 +431,9 @@ func (ac *Access) PlaceShares(lifted []ShareLink, names map[string]string) error
 // the error.
 func (ac *Access) SweepShares(s *people.Settings) (int, error) { return ac.sweepShares(s, false) }
 
-// SweepSharesAtStart: SweepShares, and the links a stop left moving go too.
+// SweepSharesAtStart: SweepShares, and the links a stop left moving go too,
+// and those that ended, which a clock set back would open again: written
+// whenever the file is there.
 // Only before anything is served: a landing under way has its own moving.
 func (ac *Access) SweepSharesAtStart(s *people.Settings) (int, error) { return ac.sweepShares(s, true) }
 
@@ -409,7 +454,7 @@ func (ac *Access) sweepShares(s *people.Settings, start bool) (int, error) {
 		if start {
 			links = slices.DeleteFunc(links, func(l ShareLink) bool { return l.Moving })
 		}
-		if left = had - len(links); left == 0 {
+		if left = had - len(links); !start {
 			return links, errSharesSame
 		}
 		return links, nil
@@ -433,9 +478,10 @@ func (ac *Access) EndAllShares() (int, error) {
 	if err != nil {
 		n = -1
 	}
+	unswept := ac.unsweptShares() // before the removal: one that comes after it is swept by itself
 	if err := ac.shares().remove(); err != nil {
 		return 0, fmt.Errorf("%s/share-links can't be removed: %w", people.StateDirName, atomicfile.WithoutPath(err))
 	}
-	ac.sharesSwept(ac.unsweptShares()...)
+	ac.sharesSwept(unswept...)
 	return n, nil
 }

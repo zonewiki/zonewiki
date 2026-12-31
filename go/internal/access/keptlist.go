@@ -31,9 +31,10 @@ type keptList[T any] struct {
 	// live: the entry still counts; one that doesn't is never read, and goes
 	// from the file at the next change.
 	live func(e T) bool
-	// nullIsDamage: a file that holds null, which JSON reads as no list, can't
-	// be read; else it is an empty one.
-	nullIsDamage bool
+	// damaged: why the list as the file has it, ended entries too, can't be
+	// one that was written; nil: whatever JSON reads as a list is one, null an
+	// empty one.
+	damaged func(all []T) error
 }
 
 // keptCache: a list as the file at path had it when it was last read
@@ -71,8 +72,10 @@ func (l keptList[T]) read() ([]T, error) {
 		if err := json.Unmarshal(b, &all); err != nil {
 			return nil, fmt.Errorf("%s: %w", filepath.Base(filepath.Dir(l.path))+"/"+filepath.Base(l.path), err)
 		}
-		if all == nil && l.nullIsDamage {
-			return nil, fmt.Errorf("%s holds null, not a list", filepath.Base(filepath.Dir(l.path))+"/"+filepath.Base(l.path))
+		if l.damaged != nil {
+			if err := l.damaged(all); err != nil {
+				return nil, fmt.Errorf("%s: %w", filepath.Base(filepath.Dir(l.path))+"/"+filepath.Base(l.path), err)
+			}
 		}
 		l.cache.path, l.cache.stamp, l.cache.all = l.path, stamp, all
 	}
