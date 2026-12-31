@@ -92,7 +92,8 @@ var (
 
 // MarkedError: a write refused, nothing written, as git was told not to look
 // at Rel (git update-index --assume-unchanged, --skip-worktree) and the write
-// takes it away: no version would hold what is lost.
+// takes it away, or puts an older text over what only the disk has there
+// (Landing.Restores): no version would hold what is lost.
 type MarkedError struct{ Rel string }
 
 // Error: the file, and how its mark is taken off.
@@ -121,6 +122,11 @@ type Landing struct {
 	// nothing unversioned adds nothing (no version where nothing else
 	// changed, no error). Never with Draft.
 	Also []string
+	// Restores: its texts are older ones brought back (an undo, a restore),
+	// so who lands it needn't have seen what they replace: refused
+	// (MarkedError) where one goes over a file git was told not to look at
+	// that isn't as git last took it. A store without git asks nothing.
+	Restores bool
 	// Keep: it keeps a text in the history for a write after it, which
 	// writes over that text: Land answers only once the version is on disk
 	// with all before it, and an error says that isn't known: the caller

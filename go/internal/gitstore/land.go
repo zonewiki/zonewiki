@@ -238,7 +238,7 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 		err = s.opts.keptSynced(l)
 	}
 	if err == nil {
-		err = p.removalsTracked()
+		err = p.marksKept()
 	}
 	if err == nil { // after what may take long: an edit by hand made meanwhile refuses l
 		err = s.expect(l.Expect)
@@ -648,6 +648,15 @@ func (p *landPlan) overFolders() error {
 	return nil
 }
 
+// marksKept: nil where p neither takes a marked file away (removalsTracked)
+// nor restores over what only one holds (restoresOver).
+func (p *landPlan) marksKept() error {
+	if err := p.removalsTracked(); err != nil {
+		return err
+	}
+	return p.restoresOver()
+}
+
 // removalsTracked: nil where git can say which of the files taken away
 // (removed or moved) it tracks, and none is marked (MarkedAway); its error
 // where it can't, before anything is placed (never read as "none tracked").
@@ -669,6 +678,41 @@ func (p *landPlan) removalsTracked() error {
 			return err
 		}
 		p.failed[i] = cmp.Or(p.failed[i], error(err))
+	}
+	return nil
+}
+
+// restoresOver: nil where p restores nothing (Landing.Restores), or every
+// marked file (listed) its writes go over is gone or as in the index; else a
+// storage.MarkedError, or git's or the disk's error where that can't be told,
+// before anything is placed: what the file holds is in no version, and git
+// status, which an undo and a restore ask first, doesn't name it.
+func (p *landPlan) restoresOver() error {
+	git := p.s.opts.Git
+	if git == nil || !p.l.Restores {
+		return nil
+	}
+	var rels []string
+	for _, w := range p.l.Writes {
+		if !w.Removes() { // a removal is removalsTracked's
+			rels = append(rels, w.Rel)
+		}
+	}
+	ids, marked, err := listed(git, p.l.Message, rels)
+	if err != nil {
+		return err
+	}
+	for _, rel := range marked {
+		if _, err := os.Lstat(filepath.Join(p.s.root, filepath.FromSlash(rel))); notThere(err) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		if same, err := lies(git, p.l.Message, rel, ids[rel]); err != nil {
+			return err
+		} else if !same {
+			return &storage.MarkedError{Rel: rel}
+		}
 	}
 	return nil
 }

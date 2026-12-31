@@ -205,7 +205,8 @@ func TestDeleteOfTheGuideOutsideMainPromisesNoRestoreOfOnesOwn(t *testing.T) {
 	}
 }
 
-// A rename and a delete refused for a page git was told not to look at answer that themselves, a conflict, with the page and that nothing was
+// A rename, a delete and an undo refused for a page git was told not to look
+// at answer that themselves, a conflict, with the page and that nothing was
 // changed: a dialog couldn't tell it again from the names typed.
 func TestAMarkedPagesRefusalSaysSo(t *testing.T) {
 	t.Parallel()
@@ -219,6 +220,7 @@ func TestAMarkedPagesRefusalSaysSo(t *testing.T) {
 	for name, w := range map[string]*httptest.ResponseRecorder{
 		"rename": postForm(underPagesLock(sv, sv.renamePage), "alice", "/rename/main/kept", "main/kept", url.Values{"new_name": {"main/other"}}),
 		"delete": postForm(underPagesLock(sv, sv.deletePage), "alice", "/delete/main/kept", "main/kept", url.Values{}),
+		"undo":   postForm(underPagesLock(sv, sv.undoChangesRoute), "alice", "/changes/undo", "main/kept", url.Values{"sha": {storetest.HeadSHA(t, wk.Store, "main") + "@main"}}),
 	} {
 		if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Nothing was changed: git was told not to look at “main/kept.md”") {
 			t.Errorf("%s: %d %s %s", name, w.Code, w.Header().Get("Location"), w.Body)

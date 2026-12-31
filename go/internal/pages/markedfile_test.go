@@ -28,13 +28,13 @@ func markedFileRefused(t *testing.T, err error, rel string) {
 	}
 }
 
-// What would take a page git was told not to look at away is refused by each
-// of its doors, naming that page.
+// What would take a page git was told not to look at away, or restore it over
+// text in no version, is refused by each of its doors, naming that page.
 func TestAMarkedPageIsRefusedByItsName(t *testing.T) {
 	t.Parallel()
 	storeOnDiskOnly(t, "a mark in git's index")
 	alice := access.AsUser("alice")
-	for name, op := range map[string]func(ph shared.PagesHeld, cn *Pages, _ string) error{
+	for name, op := range map[string]func(ph shared.PagesHeld, cn *Pages, first string) error{
 		"rename": func(ph shared.PagesHeld, cn *Pages, _ string) error {
 			return pageWritesErr(cn.RenamePageOp(ph, alice, "main/d/notes", "main/other", "", ""))
 		},
@@ -43,6 +43,9 @@ func TestAMarkedPageIsRefusedByItsName(t *testing.T) {
 		},
 		"delete": func(ph shared.PagesHeld, cn *Pages, _ string) error {
 			return pageWritesErr(cn.DeletePageOp(ph, alice, "main/d/notes", ""))
+		},
+		"restore": func(ph shared.PagesHeld, cn *Pages, first string) error {
+			return pageWritesErr(cn.RestorePageOp(ph, alice, "main/d/notes", first, ""))
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

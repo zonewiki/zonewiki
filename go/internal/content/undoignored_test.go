@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/plaintest"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/store/storetest"
 )
 
 // undoIgnoredDeleted: a wiki whose main space had rels, each holding
@@ -135,5 +136,28 @@ func TestUndoOfADeleteRefusesWhatItCantLookAt(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// An undo over a page git was told not to look at, which git status names
+// nowhere, is refused where it holds text no version has, naming the page to
+// who sees it; the undo's other page stays too.
+func TestUndoKeepsWhatAMarkedPageHolds(t *testing.T) {
+	t.Parallel()
+	storeOnDiskOnly(t, "a mark in git's index")
+	for _, mark := range []string{"--assume-unchanged", "--skip-worktree"} {
+		cn := importOpContent(t)
+		undoHistoryCommit(t, cn, "Create", map[string]string{"main/o.md": "before\n", "main/p.md": "before\n"})
+		sha := undoHistoryCommit(t, cn, "Change", map[string]string{"main/o.md": "after\n", "main/p.md": "after\n"})
+		if r := storetest.GitIn(t, cn.Store, "main", "update-index", mark, "p.md"); r.Code != 0 {
+			t.Fatal(r.Stderr)
+		}
+		accesstest.ByHand(t, cn.Access, "main/p.md", plaintest.TextPtr("in no version\n"))
+		_, err := cn.UndoChangesOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), versionAtMain(t, cn, sha), "", nil)
+		if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "git was told not to look at “main/p.md”") {
+			t.Errorf("%s: %v, want a refusal that names the page", mark, err)
+		}
+		undoLandHolds(t, cn, "in no version\n", "main/p.md")
+		undoLandHolds(t, cn, "after\n", "main/o.md")
 	}
 }

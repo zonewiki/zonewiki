@@ -60,9 +60,10 @@ func (pg *Pages) DeletePageOp(ph shared.PagesHeld, user access.Asker, slug strin
 // LandFiles. A page not as it was read refuses it, nothing written
 // (changedRefusal, in door's words). placed: the page's stamp as
 // written, what a write after it rests on. restores: it brings back a
-// version (store.Landing's AsksNoRoom: no room asked, as no restore is).
+// version (store.Landing's Restores and AsksNoRoom: no room asked, as no
+// restore is).
 func (pg *Pages) landPage(ph shared.PagesHeld, user access.Asker, slug string, page shared.FileLand, before shared.FileWrites, message commitwords.Subject, door writeDoor, restores bool) (placed storage.Stamp, err error) {
-	return pg.landPageAs(ph, user, slug, page, before, store.Landing{User: user.Name, Message: message, AsksNoRoom: restores}, door)
+	return pg.landPageAs(ph, user, slug, page, before, store.Landing{User: user.Name, Message: message, AsksNoRoom: restores, Restores: restores}, door)
 }
 
 // landPageAs: landPage as the landing l.

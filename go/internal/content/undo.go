@@ -246,7 +246,7 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 			return "", nil
 		}
 	}
-	written, landed, err := cn.LandFiles(ph, files, shared.FileWrites{Tasks: tasks, FilesFirst: true}, store.Landing{User: user.Name, Message: plan.Message() + suffix, AsksNoRoom: true})
+	written, landed, err := cn.LandFiles(ph, files, shared.FileWrites{Tasks: tasks, FilesFirst: true}, store.Landing{User: user.Name, Message: plan.Message() + suffix, AsksNoRoom: true, Restores: true})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}
@@ -263,7 +263,7 @@ func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.
 	if err != nil && plan.Unread != "" && !pagefiles.WrittenAnyway(err) {
 		return "", refusal.RefuseAs(refusal.RefusedConflict, pages.MsgUndoFileUnreadable, plan.Unread) // logged by the landing
 	}
-	return landed.Version, err
+	return landed.Version, cn.IgnoredSaid(user, err)
 }
 
 // planUndoTasks: the landing of w's tasks and settings, the registries

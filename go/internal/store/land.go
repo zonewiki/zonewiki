@@ -52,6 +52,7 @@ type Landing struct {
 	// of a deleted page), as a restore is never refused for room, and a
 	// task write (an edit: a close or a move makes a file, never refused).
 	AsksNoRoom bool
+	Restores   bool // its texts are older ones brought back (storage.Landing's Restores)
 	// Also: files in place already, uncommitted (a draft's text, one
 	// written by hand), committed as they are with the Writes, or alone,
 	// under CommitMu (storage.Landing's Also), as paths; never with Draft.
@@ -304,7 +305,7 @@ func addedBytes(l Landing) int64 {
 // (versionAuthor).
 func (l Landing) storage() storage.Landing {
 	_, email := versionAuthor(l.User)
-	return storage.Landing{User: l.User, Email: email, Message: string(l.Message), Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Draft: l.Draft, Also: l.also, Keep: l.Keep, Placing: l.Placing}
+	return storage.Landing{User: l.User, Email: email, Message: string(l.Message), Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Draft: l.Draft, Also: l.also, Keep: l.Keep, Restores: l.Restores, Placing: l.Placing}
 }
 
 // lander: the store key of the wiki's pages (OpenPages' router),
@@ -376,7 +377,7 @@ func awayRefused(err error) error {
 }
 
 // MarkedError: a write refused, nothing written, as git was told not to look
-// at Rel (a wiki rel), a file it takes away
+// at Rel (a wiki rel), a file it takes away or restores over
 // (storage.MarkedError). Its words name none, as its user may not see where it
 // lies (access's IgnoredSaid names it).
 type MarkedError struct{ Rel string }

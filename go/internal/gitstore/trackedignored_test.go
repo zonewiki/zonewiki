@@ -353,3 +353,69 @@ func trackedIgnoredMarked(err error, rel string) bool {
 	marked := (*storage.MarkedError)(nil)
 	return errors.As(err, &marked) && marked.Rel == rel && !errors.Is(err, storage.ErrNotCommitted)
 }
+
+// An undo or a restore (Landing.Restores) goes over no marked file whose text
+// isn't as git last took it, as nobody saw it go and no version has it:
+// refused, nothing written, as where git can't say. One that is as in git, or
+// gone, is written, and an ordinary save goes on, in place and not committed.
+func TestGitstoreAMarkedFileIsNotRestoredOver(t *testing.T) {
+	t.Parallel()
+	const rel, unsaved = "main/a.md", "in no version\n"
+	for name, c := range map[string]struct {
+		now     string // what the file holds; "": gone
+		save    bool   // an ordinary save
+		fails   string // the git command that fails
+		refused bool
+		unnamed bool // the refusal is git's error
+	}{
+		"changed":                      {now: unsaved, refused: true},
+		"as in git":                    {now: "a\n"},
+		"gone":                         {},
+		"changed, saved":               {now: unsaved, save: true},
+		"git can't say what is marked": {now: unsaved, fails: "ls-files", refused: true, unnamed: true},
+		"git can't read the file":      {now: "a\n", fails: "hash-object", refused: true, unnamed: true},
+	} {
+		for _, mark := range []string{"--assume-unchanged", "--skip-worktree"} {
+			t.Run(name+mark, func(t *testing.T) {
+				t.Parallel()
+				st, git := trackedIgnoredWiki(t, "")
+				if r := git.RunGit("update-index", mark, rel); r.Code != 0 {
+					t.Fatal(r.Stderr)
+				}
+				at := filepath.Join(st.root, rel)
+				if err := os.Remove(at); err != nil {
+					t.Fatal(err)
+				}
+				if c.now != "" {
+					if err := os.WriteFile(at, []byte(c.now), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+				opts := st.opts
+				opts.Git = gitLandAltered{git, func(args []string, r gitrepo.Result) gitrepo.Result {
+					if c.fails != "" && slices.Contains(args, c.fails) {
+						r.Code = 128
+					}
+					return r
+				}}
+				d, err := st.With(opts).Land(context.Background(), storage.Landing{User: "alice", Message: "Undo", Restores: !c.save,
+					Writes: []storage.Write{{Rel: "main/z.md", Text: storagetest.Text("z\n")}, {Rel: rel, Text: storagetest.Text("older\n")}}})
+				want := "older\n"
+				if c.refused {
+					want = c.now
+					if err == nil || errors.Is(err, storage.ErrNotCommitted) || trackedIgnoredMarked(err, rel) == c.unnamed || len(d.Written) != 0 {
+						t.Errorf("%+v %v, want it refused, nothing written", d, err)
+					}
+				} else if !errors.Is(err, storage.ErrNotCommitted) || len(d.Written) != 2 {
+					t.Errorf("%+v %v, want it written, not committed", d, err)
+				}
+				if got, err := os.ReadFile(at); string(got) != want {
+					t.Errorf("it holds %q %v, want %q", got, err, want)
+				}
+				if _, err := os.Lstat(filepath.Join(st.root, "main/z.md")); (err != nil) != c.refused {
+					t.Errorf("the other file: %v", err)
+				}
+			})
+		}
+	}
+}
