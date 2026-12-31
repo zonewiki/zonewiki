@@ -251,30 +251,55 @@ func TestARenameWithAnotherPlaceRefusedFollowsTheNewName(t *testing.T) {
 }
 
 // Who follows a list whose watch file couldn't be read when the files were
-// loaded goes along with its rename once it can be; while it can't, the log
-// says whose follow stays at the old name.
+// loaded goes along with its rename once it can be; while it can't, or no
+// file can be listed, the log says whose follow stays at the old name. It
+// says nothing of a list that is gone or a private one, which nobody
+// follows anywhere.
 func TestARenameTakesAFollowerWhoseFileWasUnreadAlong(t *testing.T) {
-	for name, mended := range map[string]bool{"mended": true, "unread still": false} {
+	rename := func(user, ref string) func(ph shared.PagesHeld, cn *Tasks) error {
+		return func(ph shared.PagesHeld, cn *Tasks) error {
+			_, err := cn.RenameListOp(ph, access.AsUser(user), ref, "plank", "")
+			return err
+		}
+	}
+	const line = "who follows the list #board goes along to #plank, but for "
+	for name, c := range map[string]struct {
+		folder, mended bool // what can't be read: the files' folder, else bob's; until the change
+		run            func(ph shared.PagesHeld, cn *Tasks) error
+		want           string // what the log says, "" nothing
+	}{
+		"mended":             {false, true, rename("alice", "board"), ""},
+		"unread still":       {false, false, rename("alice", "board"), line + "bob: "},
+		"no file listed":     {true, false, rename("alice", "board"), line + "anyone whose file can't be listed: "},
+		"bob's private list": {false, false, rename("bob", "private/own"), ""},
+		"deleted, for no one": {false, false, func(ph shared.PagesHeld, cn *Tasks) error {
+			_, err := cn.DeleteListOp(ph, access.AsUser("alice"), "board", "", false, "", "")
+			return err
+		}, ""},
+	} {
 		t.Run(name, func(t *testing.T) {
 			cn := listRenameLandingWiki(t)
-			mend := followKeptUnread(t, cn.WatchPath("bob"))
+			path := cn.WatchPath("bob")
+			if c.folder {
+				path = cn.WatchDir()
+			}
+			mend := followKeptUnread(t, path)
 			cn.WatchStore.By = nil // as at a start
 			if len(cn.WatchesOf("bob").Lists) != 0 {
 				t.Fatal("bob's file reads")
 			}
-			if mended {
+			if c.mended {
 				mend()
 			}
 			said := plaintest.StderrOf(t, func() {
-				if _, err := cn.RenameListOp(sharedtest.HoldPages(t, cn), access.AsUser("alice"), "board", "plank", ""); err != nil {
+				if err := c.run(sharedtest.HoldPages(t, cn), cn); err != nil {
 					t.Fatal(err)
 				}
 			})
-			const line = "who follows the list #board goes along to #plank, but for bob"
-			if n := strings.Count(said, line); (n == 0) != mended || n > 1 {
-				t.Errorf("logged %d times:\n%s", n, said)
+			if n := strings.Count(said, "goes along to"); n > 1 || (n == 1) != (c.want != "") || !strings.Contains(said, c.want) {
+				t.Errorf("logged %d times, want %q:\n%s", n, c.want, said)
 			}
-			if !mended {
+			if !c.mended {
 				return
 			}
 			if got := cn.WatchesOf("bob").Lists; got[shared.ListFollowKey(taskmodel.SharedOwner(), "plank")] == "" || len(got) != 1 {
