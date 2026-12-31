@@ -24,6 +24,7 @@ var shareOpenPages = map[string]string{
 	"main/plans/tagged":        "---\ntags: [x, NoShare]\n---\n# Tagged\n",
 	"main/plans/marked":        "\ufeff---\ntags: noshare\n---\n# Marked\n",
 	"main/plans/lined":         "\n---\ntags: noshare\n---\n# Lined\n",
+	"main/plans/signed":        "---\ntags: \"#noshare\"\n---\n# Signed\n",
 	"main/plans/hidden/secret": "# Secret\n",
 	"main/plans/agents":        "# Guide\n",
 	"main/plans/sub/claude":    "# Guide\n",
@@ -98,7 +99,7 @@ func TestWhatAShareLinkReaches(t *testing.T) {
 		{"main/never", false, nil, nil, []string{""}},
 		{"main/plans", true, map[string]string{"": "main/plans/index", "index": "main/plans/index", "next": "main/plans/next", "sub/deep": "main/plans/sub/deep"},
 			[]string{"index", "next", "sub/deep"},
-			[]string{"tagged", "marked", "lined", "hidden/secret", "hidden", "agents", "AGENTS", "sub/claude", "never", "sub", "sub/", "Next", "NEXT", "next.md", "next/",
+			[]string{"tagged", "marked", "lined", "signed", "hidden/secret", "hidden", "agents", "AGENTS", "sub/claude", "never", "sub", "sub/", "Next", "NEXT", "next.md", "next/",
 				"/next", "./next", "sub/../next", "../plans/next", "../plans-b/other", "..", "../wiki-guide", "sub//deep", "sub%2Fdeep", "next\x00",
 				"main/plans/next", "../../~/alice/home/mine"}},
 		{"main/bare", true, map[string]string{"": "", "one": "main/bare/one"}, []string{"one", "two"}, []string{"index"}},
@@ -160,6 +161,16 @@ func TestAnOpenedShareTellsItsPages(t *testing.T) {
 			if rest, ok := o.RestOf(rel); ok || rest != "" || o.Reaches(rel) {
 				t.Errorf("%s reaches %q, at %q", c.target, rel, rest)
 			}
+		}
+	}
+	// On another page of the folder too, whose own text alone is read.
+	next, err := cn.OpenShare(context.Background(), shareOpenLink(t, cn, "main/plans", true), "next", "wiki")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, slug := range []string{"main/plans/tagged", "main/plans/marked", "main/plans/lined", "main/plans/signed"} {
+		if next.Reaches(slug) {
+			t.Errorf("a link on another page to %s, not for sharing, stays", slug)
 		}
 	}
 	// A folder in it that can't be read takes its own pages out, no others.

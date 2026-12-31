@@ -991,7 +991,7 @@ func TestNoshareIsAskedWithWhoSees(t *testing.T) {
 		"internal/pages/pages.go noshareIn":                 1, // noshareTold without why, for IsNoshare and the tests
 		"internal/pages/pages.go noshareTold":               2, // its folders and its tags
 		"internal/pages/pages.go inNoshareFolder":           1, // its folders
-		"internal/pages/openshare.go shareTagged":           1, // the text a share link shows, asked once more after ShownTo, as read
+		"internal/pages/openshare.go readShared":            1, // the text a share link shows, asked once more after ShownTo, as read
 		"internal/people/configfile.go parseNoshareSetting": 2, // the setting read
 		"internal/people/configfile.go SettingsChange":      4, // the log's line of what changed
 	}

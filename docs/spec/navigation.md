@@ -916,6 +916,7 @@ Which pages are not for sharing is the setting `noshare` in the settings file (`
 | unset | `#noshare` |
 | set but empty (`noshare =`) | nothing |
 
+A page's tag counts in any case, with its `#` or without (`tags: noshare`, `tags: "#noshare"`), also in a frontmatter that a byte order mark or empty lines stand before: such a page shows its frontmatter as text, but is not for sharing (`noshareTagged`).
 `IsNoshare(slug)` (folders by slug, tags from the frontmatter read through the store, cached by the stamp of the text read), `HiddenPage(rq, slug)` = a page the user doesn't find, or sharing mode on and noshare; every door asks the two as one question (`ShownTo`).
 When the setting names a tag, a page whose file can't be read (a folder or file without permission, a folder where the file should be, an I/O error: anything but the file's not being there) is not known to be for sharing and counts as noshare, everywhere below; that answer is not cached, so the page is shown again once its file reads. One exception, with no extra look at the file: a page already read and cached as not noshare keeps that answer while the store gives the same stamp, even if its file can't be read now (the text read had no such tag, so nothing is shown that sharing mode would hide); where the stamp can't be read either, the page counts as noshare.
 A page with no file (a deleted one in Changes) has no tags to read: only a noshare folder hides it.

@@ -236,3 +236,40 @@ func TestSharingModeHidesAFileItCantRead(t *testing.T) {
 		t.Error("an unreadable file is shown")
 	}
 }
+
+// A noshare tag hides its page, and a .md file that is none, however it is
+// written: as the setting writes it, with its "#", and in a frontmatter that
+// a byte order mark or empty lines stand before.
+func TestSharingModeHidesATagHoweverItIsWritten(t *testing.T) {
+	t.Parallel()
+	texts := map[string]struct {
+		text   string
+		hidden bool
+	}{
+		"plain":    {"---\ntags: noshare\n---\n# P\n", true},
+		"signed":   {"---\ntags: #noshare\n---\n# P\n", true},
+		"quoted":   {"---\ntags: [x, \"#NoShare\"]\n---\n# P\n", true},
+		"listed":   {"---\ntags:\n  - x\n  - '#noshare'\n---\n# P\n", true},
+		"marked":   {"\ufeff---\ntags: noshare\n---\n# P\n", true},
+		"lined":    {"\n \n---\ntags: noshare\n---\n# P\n", true},
+		"both":     {"\ufeff\r\n---\r\ntags: '#noshare'\r\n---\r\n# P\r\n", true},
+		"other":    {"---\ntags: [\"#noshared\", share]\n---\n# P\n", false},
+		"unclosed": {"---\ntags: noshare\n# P\n", false},
+		"below":    {"# P\n\n---\ntags: noshare\n---\n", false},
+	}
+	cn := testPages(t, nil)
+	rq := &shared.Req{User: access.AsUser("alice"), Sharing: true}
+	accesstest.Users(t, cn.Access, "alice")
+	for name, c := range texts {
+		accesstest.WriteOnDisk(t, cn.Access, "main/"+name+".md", c.text)
+		accesstest.WriteOnDisk(t, cn.Access, "main/_assets/"+name+".md", c.text)
+		for _, slug := range []string{"main/" + name, "main/_assets/" + name} {
+			if got := cn.IsNoshare(slug); got != c.hidden {
+				t.Errorf("%s: noshare %v, want %v", slug, got, c.hidden)
+			}
+		}
+		if got := cn.HiddenPage(rq, "main/"+name); got != c.hidden {
+			t.Errorf("%s: hidden in sharing mode %v, want %v", name, got, c.hidden)
+		}
+	}
+}

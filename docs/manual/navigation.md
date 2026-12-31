@@ -303,6 +303,7 @@ Phones have no switch for it.
 ### Pages not for sharing
 
 Some pages are hidden entirely in Sharing mode: by default, pages tagged `#noshare`.
+In a page's tags you can write it with the `#` or without.
 They're left out of search, Notes and every list, a link to one is plain text, and opening one shows only "Hidden page".
 Whoever runs your wiki can choose other tags or whole folders (see [Running Zonewiki yourself](self-hosting.md)).
 

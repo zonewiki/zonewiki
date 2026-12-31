@@ -189,18 +189,11 @@ func (pg *Pages) readShared(ctx context.Context, s *people.Settings, reached map
 		return "", false
 	}
 	text, _, err := pg.PageStore().Read(ctx, slug)
-	if err != nil || shareTagged(s, text) {
+	if err != nil || noshareTagged(s.NoshareTags, text) {
 		delete(reached, slug)
 		return "", false
 	}
 	return text, true
-}
-
-// shareTagged: text has a noshare tag of s, in a frontmatter after a byte
-// order mark or an empty line too: a file made elsewhere may start with one,
-// and is all text then to every reader, but its writer meant the tag.
-func shareTagged(s *people.Settings, text string) bool {
-	return noshareTagged(s.NoshareTags, strings.TrimLeft(text, "\ufeff \t\n"))
 }
 
 // shareHolds: Holds of the link l as it was opened by token, into the place
