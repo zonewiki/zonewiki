@@ -686,8 +686,12 @@ func packNamed(name string) bool {
 // history was gone. So a look first, and a failed Result with nothing
 // removed where a pack the join made isn't there whole (that gc is through)
 // or nothing may be removed (mayRemove: a gc has yet to), the gc looked for first: one
-// that ends between the looks has removed the pack. The caller holds the commit
-// lock.
+// that ends between the looks has removed the pack. An index over several packs that can't be
+// removed fails it before any pack goes. A pack whose index can't be stays
+// whole; any other file that can't be is passed over, and so is that pack, for
+// the packs after it: one stuck for good had each later join leave a pack of
+// the whole history more. What is left is said in a failed Result. The caller
+// holds the commit lock.
 func (r Repo) Drop(j Joined) Result {
 	if err := r.mayRemove(); err != nil {
 		return Result{1, "", "the packs the new ones stand for aren't removed: " + err.Error()}
@@ -699,6 +703,7 @@ func (r Repo) Drop(j Joined) Result {
 			}
 		}
 	}
+	var left []error
 	for _, p := range j.Old {
 		stem := strings.TrimSuffix(p, ".pack")
 		if _, err := os.Lstat(stem + ".keep"); !errors.Is(err, fs.ErrNotExist) {
@@ -706,11 +711,20 @@ func (r Repo) Drop(j Joined) Result {
 		}
 		// The one file, or the layers (multi-pack-index.d, its chain first).
 		for _, f := range []string{"multi-pack-index", "multi-pack-index.d/multi-pack-index-chain", "multi-pack-index.d"} {
-			_ = os.RemoveAll(filepath.Join(r.packDir(), f))
+			if err := os.RemoveAll(filepath.Join(r.packDir(), f)); err != nil {
+				return Result{1, "", fmt.Sprintf("the packs the new ones stand for aren't removed, as an index names them: %v", err)}
+			}
 		}
 		for _, ext := range []string{".idx", ".rev", ".bitmap", ".mtimes", ".promisor", ".pack"} {
-			_ = os.Remove(stem + ext)
+			if err := os.Remove(stem + ext); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				if left = append(left, err); ext == ".idx" {
+					break
+				}
+			}
 		}
+	}
+	if len(left) > 0 {
+		return Result{1, "", fmt.Sprintf("old packs can't be removed whole: %v", errors.Join(left...))}
 	}
 	return Result{}
 }

@@ -1986,6 +1986,7 @@ The lock is the one of `git maintenance run`, which git starts by itself after a
 It shows a detached maintenance only where that git holds it for as long as it runs; some gits may let go of it as they detach.
 Without it a loose object is still kept by the look for an unfinished pack (below), while the drop has only its look at the joined pack.
 Where either fails or can't be told, nothing is removed and the log says why; the packs left twice are made one by a later join.
+An old pack's file that can't be removed is named in the log, and the other old packs go all the same; a pack whose index stays, stays whole.
 Neither a join nor the start's prune's repack is begun while a gc runs, and the prune removes its old packs by the same drop, with the same look right before.
 A `gc.pid` or `maintenance.lock` that a killed git left holds the removing of packed loose objects, joins and the prune up for 12 hours from its time; the log names the file.
 So does one dated in the future, however far (git goes by it too: a gc under a wrong clock may be running); the log says the date and to remove the file if no gc runs.
