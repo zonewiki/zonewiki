@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -108,6 +109,32 @@ func TestUncommittedFilesNotForSharingAreANumber(t *testing.T) {
 	}
 	if _, left := ask("GET", "/api/uncommitted", "0"); !strings.Contains(left, "quincepage") || strings.Contains(left, "quince.pdf") || strings.Contains(left, "quincenotes") {
 		t.Errorf("left uncommitted: %s; want the page not for sharing alone", left)
+	}
+}
+
+// A folder git can't open is said under the list, never read as "no
+// uncommitted changes": to who sees its space alone, and by no name.
+func TestTheUncommittedListSaysAFolderItCantOpen(t *testing.T) {
+	t.Parallel()
+	wikitest.OnDiskOnly(t, "a folder of the disk")
+	wk, do := brokenPastWeb(t)
+	shut := filepath.Join(wk.Store.Cfg.Data, "dev", "shutfolder")
+	if err := os.Mkdir(shut, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(shut, "new.md"), []byte("# New\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	modetest.Unreadable(t, shut)
+	for user, told := range map[string]bool{"bob": true, "alice": false} {
+		w := do(user, "GET", "/uncommitted", nil)
+		body := w.Body.String()
+		if w.Code != 200 || strings.Contains(body, "couldn’t be opened") != told || strings.Contains(body, "No uncommitted changes") == told || strings.Contains(body, "shutfolder") {
+			t.Errorf("%s: %d, want it told %v: %s", user, w.Code, told, body)
+		}
+		if w := brokenPastJSON(t, wk, user, "/api/commit-file", `{"filepath":"dev/shutfolder/new.md"}`); (w.Code == 500) != told || w.Code == 200 {
+			t.Errorf("%s's commit of a file in it: %d %s", user, w.Code, w.Body)
+		}
 	}
 }
 

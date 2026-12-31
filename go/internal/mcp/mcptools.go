@@ -30,6 +30,7 @@ import (
 	"zonewiki/internal/search"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
@@ -649,10 +650,11 @@ func (tl *Tools) pageLog(raw string, user asker.Asker) (slug, path string, entri
 
 // pendingSaid: recentChanges' line of the files under (a folder, "": all)
 // with changes not committed yet, those user sees; none where there are
-// none; where git can't say which they are, that it can't.
+// none; where git can't say which they are, or not of a folder or file it
+// can't open, that it can't.
 func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
-	files, err := tl.wk.Shared.UncommittedSeen(user, false)
-	if err != nil {
+	files, err := tl.wk.Shared.UncommittedSeen(user)
+	if err != nil && !storage.OnlySkipped(err) {
 		oplog.Logf("which files aren't committed: %v", err) // git's words may name any file
 		return []string{"Couldn't tell which files aren't committed yet (see Zonewiki's log)."}
 	}
@@ -671,10 +673,15 @@ func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
 			pending = append(pending, label)
 		}
 	}
-	if len(pending) == 0 {
-		return nil
+	var said []string
+	if len(pending) > 0 {
+		said = append(said, "Not committed yet (edited in the browser or on disk): "+strings.Join(pending, ", "))
 	}
-	return []string{"Not committed yet (edited in the browser or on disk): " + strings.Join(pending, ", ")}
+	if err != nil {
+		oplog.Logf("which files aren't committed: %v", err)
+		said = append(said, "A folder or file couldn't be opened: what isn't committed there isn't known (see Zonewiki's log).")
+	}
+	return said
 }
 
 // mentionsSaid: recentChanges' line of the pages that mention the user and

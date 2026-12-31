@@ -482,7 +482,8 @@ func (s *Store) removedTexts(ctx context.Context, rs []storage.Removal) error {
 
 // Unversioned: storage.History's Unversioned, as git status says it,
 // each file's Writers from the drafts (Options.Drafts). Git goes past a
-// folder it can't open with a warning alone (ask.Strict: unopened).
+// folder it can't open with a warning alone (ask.Strict: unopened; of one
+// file always an error: fileUntold).
 func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
 	if ask.Rel == "" && ask.In.Empty() {
 		return nil, ctx.Err()
@@ -512,10 +513,38 @@ func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]
 			out = append(out, u)
 		}
 	}
+	if ask.Rel != "" {
+		return out, s.fileUntold(ctx, ask.Rel, r.Stderr, len(out) > 0)
+	}
 	if ask.Strict {
 		return out, unopened(r.Stderr, ask.In)
 	}
 	return out, nil
+}
+
+// fileUntold: an error where git status, asked of the file rel alone, listed
+// it (listed) or nothing and by its words on stderr couldn't look at it, or
+// for it: in a folder it can't open it looks for no new file, but still at
+// each its index has.
+func (s *Store) fileUntold(ctx context.Context, rel, stderr string, listed bool) error {
+	for _, line := range strings.Split(stderr, "\n") {
+		_, warned := grepWarned(line)
+		if listed || !warned && !strings.HasPrefix(line, rel+": ") {
+			continue
+		}
+		if warned {
+			r, err := s.historyGit(ctx, "", nil, "ls-files", "-z", "--", rel)
+			if err != nil {
+				return err
+			} else if r.Code != 0 {
+				return gitFailed("ls-files", r)
+			} else if r.Stdout == rel+"\x00" {
+				continue
+			}
+		}
+		return fmt.Errorf("gitstore: whether %s is as committed can't be told: %s", rel, line)
+	}
+	return nil
 }
 
 // gitWordRE: a line of git's that starts with its own word, not with a path.

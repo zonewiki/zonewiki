@@ -128,6 +128,7 @@ type uncommittedListView struct {
 	NotShared      int  // files left out in sharing mode, told by their number alone
 	CommitAll      bool // one of Files or NotShared is the user's to commit (Pages.MayCommit): Commit All
 	AlsoCommits    int  // how many of NotShared Commit All commits
+	Unopened       bool // a folder or file couldn't be opened: what isn't committed there isn't in the list
 	BreadcrumbHTML template.HTML
 }
 
@@ -474,14 +475,17 @@ func (sv *Server) uncommittedView(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	entries, err := sv.wk.Content.UncommittedEntries(rq.User, false)
-	if err != nil {
+	entries, err := sv.wk.Content.UncommittedEntries(rq.User)
+	if err != nil && !storage.OnlySkipped(err) {
 		partUnread(w, r, err, "")
 		return
 	}
+	if err != nil { // the list says it by no name
+		oplog.Logf("%s %s: %v", r.Method, r.URL.Path, err)
+	}
 	files, notShared := sv.visibleUncommitted(rq, entries)
 	also := len(sv.committable(rq, notShared))
-	sv.page(w, rq, http.StatusOK, "history/uncommitted.html", "Uncommitted Changes", shell{}, &uncommittedListView{Files: files, NotShared: len(notShared),
+	sv.page(w, rq, http.StatusOK, "history/uncommitted.html", "Uncommitted Changes", shell{}, &uncommittedListView{Files: files, NotShared: len(notShared), Unopened: err != nil,
 		CommitAll: also > 0 || len(sv.committable(rq, files)) > 0, AlsoCommits: also,
 		BreadcrumbHTML: sv.builtInBreadcrumb(rq, "/uncommitted", "Uncommitted Changes", "/uncommitted", "")})
 }
@@ -532,8 +536,8 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 
 func (sv *Server) apiUncommitted(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	entries, err := sv.wk.Content.UncommittedEntries(rq.User, false)
-	if err != nil {
+	entries, err := sv.wk.Content.UncommittedEntries(rq.User)
+	if err != nil && !storage.OnlySkipped(err) { // the badge counts what is known
 		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err)})
 		return
 	}
@@ -626,8 +630,8 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 		writeJSON(w, http.StatusBadRequest, M{"error": "No filepath provided"})
 		return
 	}
-	entries, err := sv.wk.Shared.UncommittedSeen(userOf(r), false)
-	if err != nil {
+	entries, err := sv.wk.Shared.UncommittedSeen(userOf(r))
+	if err != nil && !storage.OnlySkipped(err) {
 		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err)})
 		return
 	}
@@ -642,6 +646,10 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 			}
 			found = true
 		}
+	}
+	if !found && err != nil { // it may lie where git couldn't look
+		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err)})
+		return
 	}
 	if !found {
 		sv.notUncommitted(ph, w, r, fp)

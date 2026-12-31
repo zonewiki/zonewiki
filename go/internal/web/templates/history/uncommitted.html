@@ -15,11 +15,14 @@
 {{- if .Slug}}<a href="{{url "diff-uncommitted" .Slug}}" class="btn">Diff</a> <a href="{{url "page" .Slug}}?from=uncommitted" class="btn">View</a> {{end -}}
 </td></tr>{{end -}}
 </tbody></table>
-{{- else if not .NotShared}}
+{{- else if not (or .NotShared .Unopened)}}
 <p class="hist-empty">No uncommitted changes</p>
 {{- end}}
 {{- with .NotShared}}
 <p class="hist-empty">{{.}} {{if eq . 1}}file{{else}}files{{end}} not for sharing</p>
+{{- end}}
+{{- if .Unopened}}
+<p class="hist-empty">A folder or file here couldn’t be opened, so what isn’t committed there isn’t listed. The server log says which.</p>
 {{- end}}
 </div>
 {{end}}

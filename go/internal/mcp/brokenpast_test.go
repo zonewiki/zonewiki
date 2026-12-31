@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
@@ -51,11 +52,11 @@ func TestHistoryPastABrokenSpace(t *testing.T) {
 
 // Files put by hand into hidden folders, of the main space and of a shared
 // one, are named to nobody in history's line of the files not committed;
-// one beside them is.
+// one beside them is, and that a folder couldn't be opened is said by no name.
 func TestHistoryNamesNothingUncommittedInAHiddenFolder(t *testing.T) {
 	wikitest.OnDiskOnly(t, "files put by hand on the disk")
 	wk, tl := guidesApartWiki(t)
-	for _, rel := range []string{"main/seen.md", "main/.x/secret.md", "main/.x/secret.txt", "zeta/.y/hidden.md"} {
+	for _, rel := range []string{"main/seen.md", "main/.x/secret.md", "main/.x/secret.txt", "zeta/.y/hidden.md", "main/hiddenshut/p.md"} {
 		path := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -64,12 +65,13 @@ func TestHistoryNamesNothingUncommittedInAHiddenFolder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	modetest.Unreadable(t, filepath.Join(wk.Store.Cfg.Data, "main", "hiddenshut"))
 	askers := guidesApartAskers()
 	askers["bob"] = access.AsUser("bob")
 	for who, user := range askers {
 		got, err := tl.recentChanges(wiki.ChangesOf{}, 20, user)
-		if err != nil || !strings.Contains(got, "main/seen") {
-			t.Errorf("%s: %s, %v; want main/seen", who, got, err)
+		if err != nil || !strings.Contains(got, "main/seen") || !strings.Contains(got, "A folder or file couldn't be opened") {
+			t.Errorf("%s: %s, %v; want main/seen, and a folder not opened", who, got, err)
 		}
 		for _, hidden := range []string{".x", "secret", ".y", "hidden", "hush"} {
 			if strings.Contains(strings.ToLower(got), hidden) {

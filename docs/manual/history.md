@@ -185,6 +185,7 @@ It comes from:
 
 When there are some, a badge with their number appears at the top right.
 Click it for **Uncommitted Changes**, the list of those files, with **Diff** to see the change and **View** to open the page.
+If a folder can't be opened on the server, the list says so, as files in it may be missing from it.
 **Commit All** commits each file on its own.
 A page with an uncommitted change also says "— uncommitted" after **Changed …** above its title, with a **Commit** link.
 When the change is auto-saved text, the page says whose instead, naming everyone who wrote some of it:

@@ -65,7 +65,7 @@ func (cn *Content) commitAllOnce(rq *shared.Req) (shown, notShared []history.Unc
 	if err := cn.PlacesTold(rq.User); err != nil {
 		return nil, nil, err
 	}
-	entries, err := cn.UncommittedEntries(rq.User, true)
+	entries, err := cn.UncommittedEntries(rq.User)
 	if err != nil {
 		return nil, nil, err
 	}

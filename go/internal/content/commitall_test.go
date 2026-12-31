@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
 
@@ -93,9 +94,9 @@ func TestCommitAllIsToldEverySpaceOrNone(t *testing.T) {
 		{"a folder of bob's private space can't be opened", func(t *testing.T, cn *Content, put func(rel, text string)) {
 			put("~/bob/plans/sub/new.md", "# By hand\n")
 			modetest.Unreadable(t, filepath.Join(cn.Cfg.Data, "~", "bob", "plans", "sub"))
-			for _, user := range []string{"bob", "carol"} { // the list goes on
-				if _, err := cn.UncommittedEntries(access.AsUser(user), false); err != nil {
-					t.Errorf("%s's list: %v", user, err)
+			for user, told := range map[string]bool{"bob": true, "carol": false} { // the list goes on, and says it
+				if files, err := cn.UncommittedEntries(access.AsUser(user)); len(files) == 0 || storage.OnlySkipped(err) != told || (err != nil) != told {
+					t.Errorf("%s's list: %d files, %v; want told %v", user, len(files), err, told)
 				}
 			}
 		}, false, false, true},

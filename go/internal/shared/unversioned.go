@@ -26,13 +26,14 @@ import (
 // the order the history gives them; none without git (as there is
 // nothing to commit). A folder of its own (a repository inside the
 // wiki, "sub/") is left out, as the list never had it. An error where the
-// history couldn't say: never "none".
+// history couldn't say: never "none"; with ask.Strict a storage.Skipped
+// (OnlySkipped) comes with the files.
 func (sh *Shared) UnversionedFiles(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
 	if !sh.Cfg.Caps.History {
 		return nil, nil
 	}
 	us, err := sh.unversionedIn(ctx, ask)
-	if err != nil {
+	if err != nil && !storage.OnlySkipped(err) {
 		return nil, err
 	}
 	out := us[:0]
@@ -41,12 +42,13 @@ func (sh *Shared) UnversionedFiles(ctx context.Context, ask storage.UnversionedA
 			out = append(out, u)
 		}
 	}
-	return out, nil
+	return out, err
 }
 
 // unversionedIn: the files ask picks that aren't as committed, asked of
 // the store its Rel is kept in (none for a rel in no store), or of each
-// store its In reaches, in the stores' order.
+// store its In reaches, in the stores' order, past what one skipped
+// (ask.Strict: storage.Skipped, joined).
 func (sh *Shared) unversionedIn(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
 	if ask.Rel != "" {
 		_, h, err := sh.HistoryOfRel(ask.Rel)
@@ -58,12 +60,16 @@ func (sh *Shared) unversionedIn(ctx context.Context, ask storage.UnversionedAsk)
 		return h.Unversioned(ctx, ask)
 	}
 	var all []storage.Unversioned
+	var skipped error
 	err := sh.HistoriesIn(storage.LogAsk{In: ask.In}, func(h storage.History) error {
 		us, err := h.Unversioned(ctx, ask)
 		all = append(all, us...)
+		if storage.OnlySkipped(err) {
+			skipped, err = errors.Join(skipped, err), nil
+		}
 		return err
 	})
-	return all, err
+	return all, errors.Join(err, skipped)
 }
 
 // IsUncommitted: the file at path (in the wiki's folder) isn't as
@@ -128,22 +134,23 @@ func (sh *Shared) GitIgnored(rels ...string) ([]string, error) {
 // the files user sees is judged by the caller, each by itself. A file a
 // hand "git mv" moved is two: its old name (removed) and its new one. An
 // error where the history of one of those parts couldn't say which they
-// are, never an empty list in its place; strict: also where a folder in one
-// couldn't be opened, which a list leaves out.
-func (sh *Shared) UncommittedSeen(user access.Asker, strict bool) ([]history.UncommittedFile, error) {
+// are, never an empty list in its place; where only a folder in one couldn't
+// be opened, or a file looked at, a storage.Skipped (OnlySkipped) with the
+// others: a list says so beside them.
+func (sh *Shared) UncommittedSeen(user access.Asker) ([]history.UncommittedFile, error) {
 	in, err := sh.SeenPartsScope(user)
 	if err != nil {
 		return nil, err
 	}
-	us, err := sh.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: in, Strict: strict})
-	if err != nil {
+	us, err := sh.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: in, Strict: true})
+	if err != nil && !storage.OnlySkipped(err) {
 		return nil, err
 	}
 	var files []history.UncommittedFile
 	for _, u := range us {
 		files = append(files, sh.UncommittedFileOf(u))
 	}
-	return files, nil
+	return files, err
 }
 
 // UncommittedDiff: what is changed in the file at path since its last
