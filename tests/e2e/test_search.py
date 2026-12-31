@@ -714,6 +714,32 @@ def test_the_dialog_says_while_results_may_be_missing(page, wiki):
     expect(cards).to_have_count(0)
 
 
+def test_the_dialog_says_while_links_may_be_missing(page, wiki):
+    """A page's links couldn't be read: the line stands wherever the page list
+    goes by the counts, Unlinked only and Most linked, before anything is
+    typed and beside a search that lacks nothing itself; nowhere else."""
+    seed(wiki)
+    page.goto("/page/main/index")
+    page.route("**/api/pages-list", lambda route: route.fulfill(
+        response=(resp := route.fetch()), headers={**resp.headers, "zone-search-part": "1"}))
+    page.keyboard.press("Control+p")
+    field, line = page.locator("#modal-filter"), page.locator("#search-modal").get_by_role("status")
+    unlinked, sort = page.locator("#modal-unlinked"), page.locator("#modal-sort")
+    expect(page.locator("#modal-page-list .page-list-item").first).to_be_visible()
+    expect(line).to_have_text("")
+    sort.select_option("links-desc")
+    expect(line).to_have_text(MISSING)
+    sort.select_option("title-asc")
+    expect(line).to_have_text("")
+    unlinked.check()
+    expect(line).to_have_text(MISSING)
+    field.fill("bikes")
+    expect(page.locator("#modal-content-matches .search-result-card")).to_have_count(1)
+    expect(line).to_have_text(MISSING)
+    unlinked.uncheck()
+    expect(line).to_have_text("")
+
+
 @pytest.mark.parametrize("fails", ["text", "json", "login", "dropped"])
 def test_a_failed_search_leaves_nothing_of_the_one_before(page, wiki, fails):
     """Neither its results nor the line that some may be missing, whichever

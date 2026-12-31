@@ -55,15 +55,18 @@ func TestSearchPastAnUnreadSpaceOnSQLiteToo(t *testing.T) {
 // too, to who sees that place, in sharing mode only where it is surely for
 // sharing, which a page unread isn't where a tag could say no; anyone else, a
 // visitor among them, is answered as in the healthy wiki, to the byte, and so
-// is everyone once it can be read again.
+// is everyone once it can be read again. The search dialog's page list says it
+// too, of the pages alone, as their links are counted there.
 func TestTheWebsSearchSaysWhatItLeftOutToWhoSeesIt(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "a file and a folder with a mode")
 	const line = "A part of the wiki couldn't be read just now, so some results may be missing."
 	words, none, unlinked, notes := "q=ferry", "q=zeppelin", "q=ferry&unlinked=1", "q=ferry&notes=1"
-	long := "q=" + strings.Repeat("ferry+", 100) + "&unlinked=1"      // longer than what is read of a query
-	inMain := "q=" + strings.Repeat("x", 492) + "+in:main&unlinked=1" // its filter the last that is read
-	asks := []string{words, none, unlinked, notes, long, inMain}
+	long := "q=" + strings.Repeat("ferry+", 100) + "&unlinked=1" // longer than what is read of a query
+	inMain := "q=" + strings.Repeat("x", 492) + "+in:main"       // its filter the last that is read
+	unlinkedIn := "q=ferry+in:main&unlinked=1"                   // a page elsewhere may link to one there
+	list := "/api/pages-list"                                    // its link counts lack those of a page unread
+	asks := []string{words, none, unlinked, notes, long, inMain, unlinkedIn, list}
 	bob, everyone := []string{"bob", "bob, sharing"}, []string{"alice", "bob", "bob, sharing", ""}
 	for name, c := range map[string]struct {
 		rel   string // what is broken
@@ -72,14 +75,14 @@ func TestTheWebsSearchSaysWhatItLeftOutToWhoSeesIt(t *testing.T) {
 		tells []string
 		tags  map[string]bool // that say a page isn't for sharing
 	}{
-		"a page":                 {"dev/b.md", true, bob, []string{words, none, unlinked, long}, nil},
-		"a page, tags unread":    {"dev/b.md", true, []string{"bob"}, []string{words, none, unlinked, long}, map[string]bool{"secret": true}},
-		"a page not for sharing": {"dev/hid/c.md", true, []string{"bob"}, []string{words, none, unlinked, long}, nil},
-		"a page of everyone's":   {"main/a.md", true, everyone, []string{words, none, unlinked, long, inMain}, nil},
-		"a folder":               {"dev/sub", true, bob, []string{words, none, unlinked, long}, nil},
-		"a note":                 {"~/bob/home/2026-10-28_09-00-00_n.md", true, bob, []string{words, none, unlinked, notes, long}, nil},
+		"a page":                 {"dev/b.md", true, bob, []string{words, none, unlinked, long, unlinkedIn, list}, nil},
+		"a page, tags unread":    {"dev/b.md", true, []string{"bob"}, []string{words, none, unlinked, long, unlinkedIn, list}, map[string]bool{"secret": true}},
+		"a page not for sharing": {"dev/hid/c.md", true, []string{"bob"}, []string{words, none, unlinked, long, unlinkedIn, list}, nil},
+		"a page of everyone's":   {"main/a.md", true, everyone, []string{words, none, unlinked, long, inMain, unlinkedIn, list}, nil},
+		"a folder":               {"dev/sub", true, bob, []string{words, none, unlinked, long, unlinkedIn, list}, nil},
+		"a note":                 {"~/bob/home/2026-10-28_09-00-00_n.md", true, bob, []string{words, none, unlinked, notes, long, unlinkedIn, list}, nil},
 		"tasks":                  {"dev/_tasks/lists/general/tasks.json", false, bob, []string{words, none}, nil},
-		"lists":                  {"dev/_tasks/lists.json", false, bob, []string{words, none}, nil},
+		"lists":                  {"dev/_tasks/lists.json", false, bob, []string{words, none, inMain}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -103,22 +106,26 @@ func TestTheWebsSearchSaysWhatItLeftOutToWhoSeesIt(t *testing.T) {
 				t.Helper()
 				for _, who := range everyone {
 					for _, ask := range asks {
-						for _, door := range []string{"/api/search?", "/search?"} {
-							if door == "/search?" && ask == notes {
-								continue // it has no such filter
-							}
+						targets := []string{"/api/search?" + ask, "/search?" + ask}
+						switch ask {
+						case notes:
+							targets = targets[:1] // /search has no such filter
+						case list:
+							targets = []string{list}
+						}
+						for _, target := range targets {
 							header := http.Header{}
 							if cookies[who] != "" {
 								header.Set("Cookie", cookies[who])
 							}
-							w := gatesDo(t, h, "GET", "localhost:5000", door+ask, header, nil)
-							at, body := fmt.Sprintf("%s, %q, %s…%s", when, who, door, ask[max(0, len(ask)-30):]), w.Body.String()
+							w := gatesDo(t, h, "GET", "localhost:5000", target, header, nil)
+							at, body := fmt.Sprintf("%s, %q, %s…%s", when, who, target[:min(len(target), 12)], ask[max(0, len(ask)-30):]), w.Body.String()
 							told := w.Header().Get("Zone-Search-Part") == "1"
-							if door == "/search?" {
+							if strings.HasPrefix(target, "/search?") {
 								told = strings.Contains(body, line)
 							}
 							want := broken && slices.Contains(c.sees, who) && slices.Contains(c.tells, ask)
-							switch key := who + door + ask; {
+							switch key := who + target; {
 							case w.Code != http.StatusOK || told != want:
 								t.Errorf("%s: %d, told %v, want %v", at, w.Code, told, want)
 							case healthy[key] == "":

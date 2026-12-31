@@ -43,6 +43,7 @@ With several words, each must match a word of the title.
 A moment later, **Content matches** appear below: pages, notes and tasks whose text matches, each with a short excerpt and the matching words marked.
 
 If you see **A part of the wiki couldn't be read just now, so some results may be missing**, what you look for may still be there although it isn't listed.
+With **Unlinked only** or **Most linked**, a page may also have links that weren't counted.
 Try again in a moment; if the line stays, tell whoever runs the wiki.
 
 | Key | Does |

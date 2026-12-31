@@ -35,7 +35,7 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 	}
 	backlinks := func(slug string) []string {
 		var out []string
-		refs, _ := cn.FindBacklinks(nil, slug, cn.MetaPages(nil))
+		refs, _, _ := cn.Backlinks(nil, slug)
 		for _, b := range refs {
 			out = append(out, b.Slug)
 		}
@@ -44,8 +44,9 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 	if got := backlinks("main/ivo-petrenko"); !reflect.DeepEqual(got, []string{"main/state"}) {
 		t.Errorf("backlinks of ivo-petrenko %q", got)
 	}
-	if got := backlinks("main/people/ivo"); !reflect.DeepEqual(got, []string{"main/state"}) || cn.AllBacklinkCounts(nil)["main/people/ivo"] != 1 {
-		t.Errorf("backlinks of people/ivo %q", got)
+	counts, unread := cn.AllBacklinkCounts(nil)
+	if got := backlinks("main/people/ivo"); !reflect.DeepEqual(got, []string{"main/state"}) || counts["main/people/ivo"] != 1 || unread != nil {
+		t.Errorf("backlinks of people/ivo %q, counted %d, unread %v", got, counts["main/people/ivo"], unread)
 	}
 	if got := backlinks("main/golf"); !reflect.DeepEqual(got, []string{"main/a", "main/b"}) {
 		t.Errorf("backlinks of golf %q", got)

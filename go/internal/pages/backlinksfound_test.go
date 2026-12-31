@@ -73,6 +73,10 @@ func TestBacklinksSayAPageThatCouldntBeReadOnSQLite(t *testing.T) {
 		if len(got) != 1 || got[0].Slug != "main/b" || (unread != nil) != told || err != nil {
 			t.Errorf("%s, Backlinks: %v, unread %v, %v; want main/b, and unread %v", who, got, unread, err, told)
 		}
+		counts, unread := cn.AllBacklinkCounts(&shared.Req{User: user})
+		if len(counts) != 1 || counts["main/a"] != 1 || (unread != nil) != told {
+			t.Errorf("%s, AllBacklinkCounts: %v, unread %v; want main/b's link, and unread %v", who, counts, unread, told)
+		}
 	}
 }
 
@@ -110,6 +114,9 @@ func TestBacklinksSayAFileOrFolderThatCantBeRead(t *testing.T) {
 				got, unread, err := cn.Backlinks(rq, "main/a")
 				if err != nil || len(got) != want || (unread != nil) != (told && who == "bob") {
 					t.Errorf("%q shut, %s, listed before %v: %v, unread %v, %v; want %d links", shut, who, listed, got, unread, err, want)
+				}
+				if counts, unread := cn.AllBacklinkCounts(rq); counts["main/a"] != want || (unread != nil) != (told && who == "bob") {
+					t.Errorf("%q shut, %s, listed before %v: counts %v, unread %v; want %d links", shut, who, listed, counts, unread, want)
 				}
 			}
 		}

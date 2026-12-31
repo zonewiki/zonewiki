@@ -410,7 +410,7 @@ Filtering the hits afterwards wasn't enough: a pattern that gives up only on a l
 
 #### `list_pages`
 
-`slug | title | edited date | pages linking to it` (`AllBacklinkCounts`, the Backlinks rule), most recently edited first.
+`slug | title | edited date | pages linking to it` (`AllBacklinkCounts`, the Backlinks rule), most recently edited first; it ends with the note that a part couldn't be read where a page's links couldn't be counted.
 
 - `under` lists one folder.
 - `notes` lists only notes ("Notes, …"; none: "No notes.").

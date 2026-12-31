@@ -121,7 +121,7 @@ func folderShowsTheSummaryAsEdited(t *testing.T) {
 		}
 		return out
 	}
-	cn.FindBacklinks(nil, "main/notes/b", cn.MetaPages(nil)) // the page meta, without summaries
+	_, _, _ = cn.Backlinks(nil, "main/notes/b") // the page meta, without summaries
 	if got := summaries(); !reflect.DeepEqual(got, []string{"First.", "Bee."}) {
 		t.Fatalf("summaries: %q", got)
 	}

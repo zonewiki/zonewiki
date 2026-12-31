@@ -486,21 +486,6 @@ func (pg *Pages) PageMeta(p, slug string) (string, map[string]bool) {
 	return e.Title, e.Targets
 }
 
-// MetaPages: every page the request lists, each with its stamp
-// (ShownStats: where the listing failed as a whole those of the places
-// its user sees, none where one of them can't be listed), for a
-// caller about to ask their meta entries by those stamps (MetaAt), so no
-// page is asked again for its own; the cache filled first where it is
-// empty (FillPageMeta).
-func (pg *Pages) MetaPages(rq *shared.Req) []pagefiles.PageStat {
-	stats, _, err := rq.ShownStats(pg.Shared)
-	if err != nil {
-		return nil
-	}
-	pg.fillPageMeta(rq.Context())
-	return stats
-}
-
 // ListedTitle: the title of p, a page of rq's listing (Req.ShownStats) its
 // caller found not hidden from rq's user (HiddenPage, CanFind), by the
 // stamp of that listing, so that its space isn't asked again for each page.
@@ -519,20 +504,46 @@ func (pg *Pages) ListedTitle(rq *shared.Req, p pagefiles.PageStat) string {
 // AllBacklinkCounts: how many pages link to each slug, of those the
 // request may see (rq nil: all). Accepted: a page whose noshare tag and
 // links one save took away after the listing counts in sharing mode by the
-// links it had when listed, a number that names no page.
-func (pg *Pages) AllBacklinkCounts(rq *shared.Req) map[string]int {
-	counts := map[string]int{}
-	for _, p := range pg.MetaPages(rq) {
+// links it had when listed, a number that names no page. unread where a page
+// they may see couldn't be read, or listed (leftOut): its links aren't
+// counted, so a page may have more, and one with none may have some.
+func (pg *Pages) AllBacklinkCounts(rq *shared.Req) (counts map[string]int, unread error) {
+	counts = map[string]int{}
+	stats, _, err := rq.ShownStats(pg.Shared)
+	if err != nil {
+		return counts, err
+	}
+	pg.fillPageMeta(rq.Context())
+	for _, p := range stats {
 		if pg.HiddenPage(rq, p.Slug) {
 			continue
 		}
-		for t := range pg.MetaAt(rq.Context(), p.Slug, p.At).Targets {
+		e, _, err := pg.metaSaid(rq, p)
+		if err != nil {
+			unread = fmt.Errorf("the links of %s: %w", p.Slug, err)
+			continue
+		}
+		for t := range e.Targets {
 			if t != p.Slug {
 				counts[t]++
 			}
 		}
 	}
-	return counts
+	return counts, cmp.Or(unread, pg.leftOut(rq, ""))
+}
+
+// metaSaid: the meta entry of p, a page of rq's listing, by the stamp of
+// that listing, ok where it was read. The error, which the log is told once,
+// where it couldn't be; none of a page gone meanwhile.
+func (pg *Pages) metaSaid(rq *shared.Req, p pagefiles.PageStat) (e pagefiles.PageMetaEntry, ok bool, err error) {
+	e, err = pg.metaRead(rq.Context(), p.Slug, p.At)
+	if err == nil || IsNoPage(err) {
+		return e, err == nil, nil
+	}
+	if p.At != (storage.Stamp{}) && rq.Context().Err() == nil { // one without a stamp its listing logged
+		pg.SaidUnread(p.Slug, err)
+	}
+	return e, false, err
 }
 
 // FindBacklinks: those of listed with a link to slug that rq shows
@@ -562,13 +573,9 @@ func (pg *Pages) pagesWith(rq *shared.Req, but string, listed []pagefiles.PageSt
 		if p.Slug == but {
 			continue
 		}
-		e, err := pg.metaRead(rq.Context(), p.Slug, p.At)
-		if err != nil && !IsNoPage(err) {
+		if e, ok, err := pg.metaSaid(rq, p); err != nil {
 			failed[p.Slug] = err
-			if p.At != (storage.Stamp{}) && rq.Context().Err() == nil { // one without a stamp its listing logged
-				pg.SaidUnread(p.Slug, err)
-			}
-		} else if err == nil && has(p.Slug, e) {
+		} else if ok && has(p.Slug, e) {
 			out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: e.Title})
 		}
 	}

@@ -518,6 +518,7 @@ func leadsToPage(next, slug string) bool {
 // apiPagesList: every page for the search modal's list, and the built-in
 // ones: Tasks and Notes are modules (typing finds them); Changes and
 // Deleted Pages are pinned to the top of the empty query's list (special).
+// Where a page's links couldn't be counted the header says so (saySearchPart).
 func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	listed, _, err := rq.ShownStats(sv.wk.Shared)
@@ -525,7 +526,8 @@ func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err) // not a wiki without pages
 		return
 	}
-	counts := sv.wk.Pages.AllBacklinkCounts(rq)
+	counts, unread := sv.wk.Pages.AllBacklinkCounts(rq)
+	saySearchPart(w, unread != nil)
 	pages := []M{}
 	for _, p := range listed {
 		if sv.wk.Pages.HiddenPage(rq, p.Slug) {

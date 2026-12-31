@@ -133,7 +133,7 @@ func TestPageMetaLeavesSummariesToFolders(t *testing.T) {
 		}
 		return n, some
 	}
-	cn.FindBacklinks(nil, "main/b", cn.MetaPages(nil))
+	_, _, _ = cn.Backlinks(nil, "main/b")
 	cn.PageMeta(filepath.Join(cn.Cfg.Data, "main", "b.md"), "main/b")
 	if n, some := summarized(); n+some != 0 {
 		t.Fatalf("%d summaries worked out for backlinks and titles, %d kept", n, some)

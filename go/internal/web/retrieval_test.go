@@ -44,7 +44,7 @@ func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
 	x.Sync()
 	wk.Search.Semantic = x
 	found := func(who string) (pages, sections []string) {
-		for _, r := range web(wk).doSearch(&shared.Req{User: access.AsUser(who)}, "car repair", false, 10, false) {
+		for _, r := range web(wk).doSearch(&shared.Req{User: access.AsUser(who)}, "car repair", nil, 10, false) {
 			pages = append(pages, r["slug"].(string))
 		}
 		for _, d := range wk.Search.Retrieve(&shared.Req{User: access.AsUser(who)}, "car repair", 8, "", false) {
@@ -138,14 +138,14 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 		rq := &shared.Req{User: user} // of the indexes alone: each search below is a request of its own, as a browser's is
 		for _, q := range queries {
 			fmt.Fprintf(&b, "%q: %v\n  %v\n  unlinked %v\n  notes %v\n  pages %s\n  sections %s\n", q, sections(user, q),
-				web(wk).doSearch(&shared.Req{User: user}, q, false, 50, false), web(wk).doSearch(&shared.Req{User: user}, q, true, 50, false), web(wk).doSearch(&shared.Req{User: user}, q, false, search.NotesFilterLimit, true),
+				web(wk).doSearch(&shared.Req{User: user}, q, nil, 50, false), web(wk).doSearch(&shared.Req{User: user}, q, retrievalLinks(t, wk, user), 50, false), web(wk).doSearch(&shared.Req{User: user}, q, nil, search.NotesFilterLimit, true),
 				scored(wk, wk.Search.SearchIndex(rq), q), scored(wk, wk.Search.ChunkIndex(rq), q))
 		}
 		return b.String()
 	}
 	slugs := func(user asker.Asker, q string) []string {
 		var out []string
-		for _, r := range web(wk).doSearch(&shared.Req{User: user}, q, false, 10, false) {
+		for _, r := range web(wk).doSearch(&shared.Req{User: user}, q, nil, 10, false) {
 			if r["type"] != "task" {
 				out = append(out, r["slug"].(string))
 			}
@@ -191,10 +191,10 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	if got := slugs(guest, "beta gamma"); !slices.Equal(got, []string{"main/a", "main/b"}) {
 		t.Fatalf("beta gamma without tasks: %v", got)
 	}
-	if got := web(wk).doSearch(&shared.Req{User: guest}, "omega", true, 50, false); len(got) != 2 {
+	if got := web(wk).doSearch(&shared.Req{User: guest}, "omega", retrievalLinks(t, wk, guest), 50, false); len(got) != 2 {
 		t.Fatalf("omega, where no page links to: %v, want d and the dated page", got)
 	}
-	if got := web(wk).doSearch(&shared.Req{User: guest}, "omega", false, search.NotesFilterLimit, true); len(got) != 0 {
+	if got := web(wk).doSearch(&shared.Req{User: guest}, "omega", nil, search.NotesFilterLimit, true); len(got) != 0 {
 		t.Fatalf("omega among the notes: %v, want none: a visitor has no notes, a top-level dated page is none", got)
 	}
 	alone := answers(guest)
@@ -466,7 +466,7 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 	}
 	// Through both doors, with the page as it is at the end.
 	for _, q := range []string{"plan", "more", "elk", "plain"} {
-		if got := web(wk).doSearch(guest(), q, false, 10, false); len(got) != 0 {
+		if got := web(wk).doSearch(guest(), q, nil, 10, false); len(got) != 0 {
 			t.Errorf("a visitor's search for %q: %v", q, got)
 		}
 		if got := wk.Search.Retrieve(guest(), q, 10, "", false); len(got) != 0 {
@@ -500,7 +500,7 @@ func TestASearchsTaskResultOpensItsTask(t *testing.T) {
 		}
 		ref := tasksyntax.ListRef(task.Owner, task.List)
 		results := map[any]M{}
-		for _, r := range web(wk).doSearch(&shared.Req{User: alice}, "quokkalawn", false, 10, false) {
+		for _, r := range web(wk).doSearch(&shared.Req{User: alice}, "quokkalawn", nil, 10, false) {
 			results[r["type"]] = r
 		}
 		r := results["task"]
@@ -538,7 +538,7 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 		return out
 	}
 	opens := func(q string) string { // what the page's result opens, in the browser
-		for _, r := range web(wk).doSearch(alice(), q, false, 10, false) {
+		for _, r := range web(wk).doSearch(alice(), q, nil, 10, false) {
 			if r["slug"] == "main/plan" {
 				return r["href"].(string)
 			}
@@ -646,7 +646,7 @@ func TestASearchHidesOnceTheUsersAreGone(t *testing.T) {
 			if q == "quokkashared" && !rq().Sharing {
 				continue
 			}
-			if got := web(wk).doSearch(rq(), q, false, 10, false); len(got) != 0 {
+			if got := web(wk).doSearch(rq(), q, nil, 10, false); len(got) != 0 {
 				t.Errorf("a nameless search for %q (sharing %v): %v", q, rq().Sharing, got)
 			}
 			if got := wk.Search.Retrieve(rq(), q, 10, "", false); len(got) != 0 {
@@ -657,4 +657,14 @@ func TestASearchHidesOnceTheUsersAreGone(t *testing.T) {
 	if got := wk.Search.Retrieve(nil, "quokkashared", 10, "", false); len(got) == 0 {
 		t.Error("Zonewiki itself finds not the page: the test asks nothing")
 	}
+}
+
+// retrievalLinks: the link counts user's search for unlinked pages goes by.
+func retrievalLinks(t *testing.T, wk *wiki.Wiki, user asker.Asker) map[string]int {
+	t.Helper()
+	counts, unread := wk.Pages.AllBacklinkCounts(&shared.Req{User: user})
+	if unread != nil {
+		t.Fatal(unread)
+	}
+	return counts
 }

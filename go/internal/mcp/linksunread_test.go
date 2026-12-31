@@ -137,7 +137,7 @@ func linksUnreadSay(t *testing.T, tl *Tools, who string) string {
 }
 
 // A page that is listed but can't be read may link to the one asked for:
-// read_page and delete_page say so to who finds it, and to no one else;
+// read_page, list_pages and delete_page say so to who finds it, and to no one else;
 // the log names the page once.
 func TestLinkToolsSayAPageTheyCouldntReadOnSQLite(t *testing.T) {
 	fail, wrap := storetest.Failing(t)
@@ -156,6 +156,10 @@ func TestLinkToolsSayAPageTheyCouldntReadOnSQLite(t *testing.T) {
 			read, err := tl.readPage(storeReadsArgs("slug", "main/m"), "", user)
 			if err != nil || !strings.Contains(read, "main/n") || strings.HasSuffix(read, partUnread) != told {
 				t.Errorf("read_page, %s: %q, %v; want a page unread said %v", who, read, err, told)
+			}
+			listed, err := tl.listPages(storeReadsArgs("under", "main"), "", user)
+			if err != nil || !strings.Contains(listed, "main/m | M | ") || strings.HasSuffix(listed, partUnread) != told {
+				t.Errorf("list_pages, %s: %q, %v; want a page unread said %v, as its links aren't counted", who, listed, err, told)
 			}
 			x := "# X\n"
 			wikitest.LandTexts(t, wk, "", "Add x", map[string]*string{"main/x.md": &x})

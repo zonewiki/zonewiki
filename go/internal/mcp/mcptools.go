@@ -148,7 +148,7 @@ func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (str
 		_, err = listedWhole(nil, err) // in the tool's words
 		return "", err
 	}
-	counts := tl.wk.Pages.AllBacklinkCounts(rq)
+	counts, uncounted := tl.wk.Pages.AllBacklinkCounts(rq)
 	type row struct {
 		mtime       int64
 		slug, title string
@@ -202,7 +202,7 @@ func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (str
 		what = "Pages no other page links to (the home page, the Tasks home and notes aside)"
 	}
 	return what + where + ", most recently edited first (" + shown + "); " +
-		"slug | title | last edit | pages linking to it:\n" + strings.Join(lines, "\n") + unlistedNote(unlisted), nil
+		"slug | title | last edit | pages linking to it:\n" + strings.Join(lines, "\n") + unlistedNote(cmp.Or(unlisted, uncounted)), nil
 }
 
 func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (string, error) {

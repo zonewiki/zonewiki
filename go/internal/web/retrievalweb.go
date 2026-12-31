@@ -19,10 +19,11 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// doSearch: search results for the browser, at most limit. unlinked keeps
-// only pages no other page links to (the search modal's "Unlinked only"),
-// no tasks; quicknote only notes (Notes page's filter).
-func (sv *Server) doSearch(rq *shared.Req, raw string, unlinked bool, limit int, quicknote bool) []M {
+// doSearch: search results for the browser, at most limit. links, the counts
+// of the links to each page (AllBacklinkCounts), keeps only pages no other
+// page links to (the search modal's "Unlinked only"), no tasks; nil: any.
+// quicknote keeps only notes (Notes page's filter).
+func (sv *Server) doSearch(rq *shared.Req, raw string, links map[string]int, limit int, quicknote bool) []M {
 	results := []M{}
 	if strings.TrimSpace(raw) == "" {
 		return results
@@ -30,7 +31,7 @@ func (sv *Server) doSearch(rq *shared.Req, raw string, unlinked bool, limit int,
 	q := textsearch.ParseQuery(raw)
 	text := q.RankingText()         // what excerpts mark: the words, without operators
 	sv.wk.Pages.LastCommitsSoon(rq) // who changed the pages last, while the search ranks (WhoChanged)
-	keep := sv.docsToFind(rq, unlinked, quicknote)
+	keep := sv.docsToFind(rq, links, quicknote)
 	docs := sv.wk.Search.RankedDocs(q, sv.wk.Search.SearchIndex(rq), keep, limit)
 	slugs := map[string]bool{}
 	for _, d := range docs {
@@ -63,18 +64,12 @@ func (sv *Server) doSearch(rq *shared.Req, raw string, unlinked bool, limit int,
 }
 
 // docsToFind: which docs a search of rq's user finds: none hidden from
-// them (DocHider), and of the rest what doSearch's unlinked and quicknote
+// them (DocHider), and of the rest what doSearch's links and quicknote
 // say.
-func (sv *Server) docsToFind(rq *shared.Req, unlinked, quicknote bool) func(*search.SearchDoc) bool {
-	linked := map[string]bool{}
-	if unlinked {
-		for slug, n := range sv.wk.Pages.AllBacklinkCounts(rq) {
-			linked[slug] = n > 0
-		}
-	}
+func (sv *Server) docsToFind(rq *shared.Req, links map[string]int, quicknote bool) func(*search.SearchDoc) bool {
 	hidden := sv.wk.Search.DocHider(rq)
 	return func(d *search.SearchDoc) bool {
-		if unlinked && (d.IsTask() || linked[d.Slug]) {
+		if links != nil && (d.IsTask() || links[d.Slug] > 0) {
 			return false
 		}
 		if quicknote && (d.IsTask() || !sv.wk.Access.InQuicknote(rq.User, d.Slug)) {
@@ -144,7 +139,8 @@ func (sv *Server) relatedSection(rq *shared.Req, slug string, backlinks []wiki.P
 }
 
 // saySearchPart: the header Zone-Search-Part on an answer that may lack
-// results its user would find, as they couldn't be read (part): the dialog
+// results its user would find, or links to them, as they couldn't be read
+// (part): the dialog
 // and the Notes filter say so (js/search.js).
 func saySearchPart(w http.ResponseWriter, part bool) {
 	if part {
@@ -163,14 +159,20 @@ func searchRefused(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 // searched: doSearch, and whether it may lack something its user would find
-// (part, Search.LeftOut: asked once every text shown was read), or why it
+// (part, Search.LeftOut: asked once every text shown was read), or, with
+// unlinked, find a page that one unread links to (AllBacklinkCounts), or why it
 // can't be answered (Search.PagesListed), never "no results": asked before
 // it, and after it for a part that failed since.
 func (sv *Server) searched(rq *shared.Req, q string, unlinked bool, limit int, quicknote bool) (results []M, part bool, err error) {
 	if err := sv.wk.Search.PagesListed(rq); err != nil {
 		return nil, false, err
 	}
-	results = sv.doSearch(rq, q, unlinked, limit, quicknote)
+	var links map[string]int
+	var linksUnread error
+	if unlinked {
+		links, linksUnread = sv.wk.Pages.AllBacklinkCounts(rq)
+	}
+	results = sv.doSearch(rq, q, links, limit, quicknote)
 	if err := sv.wk.Search.PagesListed(rq); err != nil {
 		return nil, false, err
 	}
@@ -178,7 +180,7 @@ func (sv *Server) searched(rq *shared.Req, q string, unlinked bool, limit int, q
 	if unlinked { // no tasks were searched
 		asked.ExcludeKinds = append(asked.ExcludeKinds, textsearch.KindTask)
 	}
-	return results, sv.wk.Search.LeftOut(rq, asked, "", quicknote), nil
+	return results, linksUnread != nil || sv.wk.Search.LeftOut(rq, asked, "", quicknote), nil
 }
 
 // apiSearch: the search modal's results (?limit=, ?unlinked=1; ?notes=1:

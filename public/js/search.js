@@ -20,6 +20,7 @@ const modalWhere     = document.getElementById('modal-where');
 const modalPart      = document.getElementById('modal-part');
 
 let modalPages = null;
+let modalLinksPart = false;   // its link counts lack those of a page that couldn't be read
 let modalActiveIdx = -1;
 let modalCMTimer = null;
 let modalCMSeq = 0;
@@ -49,9 +50,10 @@ function showSearchMode(state) {
 }
 showSearchMode(searchMode?.dataset.state);
 
-// Whether an answer of /api/search may lack results, as a part of the wiki
-// couldn't be read (saySearchPart in go/internal/web/retrievalweb.go), a
-// refused one too, which then has none. Any other failed answer throws.
+// Whether an answer of /api/search may lack results, or the page list links
+// in its counts, as a part of the wiki couldn't be read (saySearchPart in
+// go/internal/web/retrievalweb.go), a refused search too, which then has no
+// results. Any other failed answer throws.
 const lacksResults = res => res.headers.has('Zone-Search-Part');
 async function resultsOf(res) {
   if (res.ok) return res.json();
@@ -65,6 +67,10 @@ function saySearchPart(el, part) {
   const words = part ? "A part of the wiki couldn't be read just now, so some results may be missing." : '';
   if (el.textContent !== words) el.textContent = words;
 }
+
+// Whether the title list goes by link counts that lack some: as Unlinked only
+// has it, or sorted by them (which only the list without a query is).
+const listLacksLinks = () => modalLinksPart && (modalUnlinked.checked || !modalFilter.value.trim() && modalSort.value === 'links-desc');
 
 // A press on the dot or its explanation leaves the typing in the field.
 searchMode?.addEventListener('mousedown', e => e.preventDefault());
@@ -100,6 +106,7 @@ async function loadModalPages() {
     const pages = await res.json();
     if (mine !== modalAsked) return;
     modalPages = pages;
+    modalLinksPart = lacksResults(res);
     renderModalList(modalPages);
     applyModalControls();
   } catch (_) {}
@@ -441,7 +448,7 @@ function applyModalControls() {
     // Drop a request still in flight, or its results would come back
     // under the now (nearly) empty filter.
     modalCMSeq++;
-    saySearchPart(modalPart, false);
+    saySearchPart(modalPart, listLacksLinks());
     modalCM.innerHTML = '';
     modalCM.classList.add('hidden');
   }
@@ -466,7 +473,7 @@ async function fetchModalContentMatches(q) {
   // then all of this one at once, so that no results stand without their line.
   if (seq !== modalCMSeq) return;  // stale response — discard
   showSearchMode(mode);
-  saySearchPart(modalPart, part);
+  saySearchPart(modalPart, part || listLacksLinks());
   const more = results.length > MODAL_RESULTS
     && html`<a class="search-more" href="/search?q=${encodeURIComponent(q)}${unlinked}">All results →</a>`;
   putHtml(modalCM, results.length ? html`<p class="section-label">Content matches</p>${

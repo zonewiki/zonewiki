@@ -64,6 +64,7 @@ The **Unlinked only** checkbox keeps pages with zero incoming wikilinks,
 in the title list and in the Content matches: the modal sends `/api/search?…&unlinked=1`,
 and the server keeps only such pages,
 no tasks (`doSearch(…, unlinked=true, …)`, same counts as the list's, `AllBacklinkCounts`) before it cuts the results to 15.
+Where a page's links couldn't be counted, so that a page shown may be linked after all, the dialog says that a part of the wiki couldn't be read (A search that leaves something out in `docs/spec/search.md`).
 Toggling it re-runs the content search.
 
 ### Filters

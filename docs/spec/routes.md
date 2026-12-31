@@ -114,7 +114,7 @@ A refusal comes back with `rename_name` too, the refusal said again from the nam
 `/api/search` takes `&unlinked=1`: only pages nothing links to, no tasks;
 `&notes=1`: only notes (Notes page's filter; then `limit` goes up to 1000);
 `&limit=N` (default 15, max 100).
-The header `Zone-Search-Part: 1`: a part of the wiki the asker sees couldn't be read, so results may be missing; no header where all could (A search that leaves something out in `docs/spec/search.md`).
+The header `Zone-Search-Part: 1`: a part of the wiki the asker sees couldn't be read, so results may be missing, or in `/api/pages-list` links in its counts; no header where all could (A search that leaves something out in `docs/spec/search.md`).
 
 `/api/page-preview/<slug>?card=1` renders nothing and answers plain text (`pageCard`, `go/internal/web/linkcards.go`), refused wherever the page's preview is, and in sharing mode for every page, with the 404 of a page that isn't there:
 

@@ -431,7 +431,8 @@ The log names each page once in a run of Zonewiki (`Shared.SaidUnread`), each ta
 
 - `/search` under its heading, the search dialog above its results (`#modal-part`, a `role="status"`, so a screen reader reads it out) and the Notes page's filter above the notes.
 - The dialog and the filter learn it from `/api/search`'s header `Zone-Search-Part: 1` (`saySearchPart`); its JSON stays as it is, and no header comes where nothing is missing. The line goes with the next search that lacks nothing. In the dialog results and line change together, once the whole answer is read, and an answer that failed shows neither. A refused search (`ErrPartUnread`) has the header too: the dialog then shows the line and no results.
-- It is asked once every text shown was read (`Server.searched`). **Unlinked only** finds no tasks, so it isn't told of tasks.
+- It is asked once every text shown was read (`Server.searched`). **Unlinked only** finds no tasks, so it isn't told of tasks; a page that can't be read may link to any other, so there it is told whatever `is:` and `in:` keep (`AllBacklinkCounts`' error).
+- `/api/pages-list` has the header too where the links of a page the asker sees couldn't be counted: the dialog shows the line while its page list goes by those counts, with Unlinked only or sorted by Most linked, until the list is loaded anew with the next page view.
 - In sharing mode a page that can't be read isn't told of where a tag could say that it isn't for sharing (`noshare`, `HiddenPage`), as its tags are unread too.
 - `TestTheWebsSearchSaysWhatItLeftOutToWhoSeesIt`.
 

@@ -124,7 +124,7 @@ func TestATasksListIsNamedWhileSharing(t *testing.T) {
 		links := []wiki.TaskLink{{ID: task.ID, Title: task.Title, List: task.List, Owner: task.Owner, Anchor: "plan"}}
 		for _, sharing := range []bool{false, true} {
 			rq := &shared.Req{User: bob, Sharing: sharing}
-			found, err := json.Marshal(sv.doSearch(rq, "letter", false, 5, false))
+			found, err := json.Marshal(sv.doSearch(rq, "letter", nil, 5, false))
 			if err != nil {
 				t.Fatal(err)
 			}
