@@ -6,6 +6,7 @@ package news
 // alone fails its test when its answer is ignored.
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -89,7 +90,7 @@ func TestATaskGivenIsMailedToWhoSeesItAndNotPrivate(t *testing.T) {
 	toCarol, toBob := tellWhoTask("t3"), tellWhoTask("t4")
 	toCarol.Assignee, toBob.Assignee = "carol", "bob"
 	private := &access.Task{ID: "t5", Title: "Bob's own", Owner: taskmodel.UserOwner("bob"), Assignee: "bob"}
-	wk.tellAssigned("alice", nil, toBob, private, toCarol)
+	wk.tellAssigned(tasks.TaskWrite{By: "alice", Task: toBob}, tasks.TaskWrite{By: "alice", Task: private}, tasks.TaskWrite{By: "alice", Task: toCarol})
 	if to := tellWhoTo(t, smtp, 1); len(to) != 1 || to[0] != "carol@example.org" {
 		t.Errorf("mailed %v, want carol alone", to)
 	}
@@ -112,6 +113,36 @@ func TestTasksGivenInOneWriteAreOneMail(t *testing.T) {
 	wk.TaskWritten(writes...)
 	if to := tellWhoTo(t, smtp, 2); len(to) != 2 || to[0] != "carol@example.org" || to[1] != "carol@example.org" {
 		t.Errorf("mailed %v, want carol twice: what she was given, and the mention", to)
+	}
+}
+
+// Two copies of one task (one id, two spaces) changed in one write are told
+// each by who had that copy, in either order: the one carol is given, not the
+// one she had, and nothing to bob of the copy he is given but doesn't see.
+func TestCopiesOfATaskAreToldEachByWhoHadIt(t *testing.T) {
+	t.Parallel()
+	for _, hadFirst := range []bool{true, false} {
+		wk, smtp := tellWhoWiki(t)
+		copies := func(id, name string) []tasks.TaskWrite {
+			devs, mains := tellWhoTask(id), &access.Task{ID: id, Title: "Main's " + id, Owner: taskmodel.SharedOwner(), List: "board"}
+			devs.Assignee, mains.Assignee = name, name
+			had, given := devs, mains
+			if name == "bob" { // who sees main's alone
+				had, given = mains, devs
+			}
+			writes := []tasks.TaskWrite{{By: "alice", Task: had, Before: tasks.AssignedBefore{id: name}}, {By: "alice", Task: given, Before: tasks.AssignedBefore{id: ""}}}
+			if !hadFirst {
+				slices.Reverse(writes)
+			}
+			return writes
+		}
+		wk.TaskWritten(append(copies("t10", "carol"), copies("t11", "bob")...)...)
+		to := tellWhoTo(t, smtp, 1)
+		smtp.mu.Lock()
+		if len(to) != 1 || to[0] != "carol@example.org" || !strings.Contains(smtp.data, "gave you a task: Main's t10") {
+			t.Errorf("the one had first %v: mailed %v, want carol alone, of main's: %s", hadFirst, to, smtp.data)
+		}
+		smtp.mu.Unlock()
 	}
 }
 

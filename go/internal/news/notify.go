@@ -11,7 +11,6 @@ package news
 
 import (
 	"fmt"
-	"maps"
 	"net/url"
 	"slices"
 	"sort"
@@ -134,15 +133,7 @@ func (nw *News) taskMail(s *people.Settings, name, subject, intro string, t *acc
 // text names (tellMentioned); a comment is told as one (tellComment), an
 // edited one only to who it names now.
 func (nw *News) taskWritten(writes ...taskspkg.TaskWrite) {
-	by, before := "", taskspkg.AssignedBefore{}
-	var written []*access.Task
-	for _, w := range writes {
-		if !w.Commented {
-			by, written = w.By, append(written, w.Task)
-			maps.Copy(before, w.Before)
-		}
-	}
-	nw.tellAssigned(by, before, written...)
+	nw.tellAssigned(writes...)
 	for _, w := range writes {
 		if w.Commented && !w.Edited {
 			nw.tellComment(w.By, w.Task, w.Comment, w.Named)
@@ -192,19 +183,31 @@ func (nw *News) tellComment(by string, t *access.Task, text string, named []stri
 	}
 }
 
-// tellAssigned mails each user the open tasks among tasks that by gave them
-// with this write: one mail a user, sent in the background, since a task
-// write doesn't wait for a mail server; a failure is logged. Nothing for a
-// task one takes oneself, or given by no one (by "").
-func (nw *News) tellAssigned(by string, before taskspkg.AssignedBefore, tasks ...*access.Task) {
+// givenTo: whom the write w gave its open, shared task, "" for no one: not who
+// had it before, asked of this write alone, as two copies of one task, in two
+// spaces, have one id; nor who takes it oneself; nor for a comment.
+func givenTo(w taskspkg.TaskWrite) string {
+	t := w.Task
+	if w.Commented || t.Assignee == w.By || t.Assignee == w.Before[t.ID] || !t.IsOpen() || t.Private() {
+		return ""
+	}
+	return t.Assignee
+}
+
+// tellAssigned mails each user the open tasks that writes, one user's in one
+// commit, gave them: one mail a user, sent in the background, since a task
+// write doesn't wait for a mail server; a failure is logged. Nothing for
+// one who doesn't see the task, nor for one given by no one (By "").
+func (nw *News) tellAssigned(writes ...taskspkg.TaskWrite) {
 	s := nw.Settings()
-	if by == "" || !nw.Cfg.Mail.On() {
+	if len(writes) == 0 || writes[0].By == "" || !nw.Cfg.Mail.On() {
 		return
 	}
+	by := writes[0].By
 	given := map[string][]*access.Task{}
-	for _, t := range tasks {
-		if to := t.Assignee; to != "" && to != by && to != before[t.ID] && t.IsOpen() && !t.Private() && nw.CanSeeTask(access.AsUser(to), t) {
-			given[to] = append(given[to], t)
+	for _, w := range writes {
+		if to := givenTo(w); to != "" && nw.CanSeeTask(access.AsUser(to), w.Task) {
+			given[to] = append(given[to], w.Task)
 		}
 	}
 	names := make([]string, 0, len(given))
