@@ -9,6 +9,7 @@
 package news
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -370,7 +371,9 @@ func (nw *News) digestFor(name string, since, t time.Time) digest {
 			d.OlderMentions++
 		}
 	}
-	// Watched pages, A–Z.
+	// Watched pages, A–Z. What of them couldn't be read is asked before too: a
+	// look that ends in between has it read, too late for this mail.
+	d.pagesUnread = nw.WatchUnread(user)
 	news := nw.WatchNewsFor(user, nil)
 	for slug, c := range news {
 		if c.At <= since.Unix() {
@@ -379,7 +382,7 @@ func (nw *News) digestFor(name string, since, t time.Time) digest {
 		}
 		d.Pages = append(d.Pages, digestPage{slug, nw.commitChangedBy(c, name)})
 	}
-	d.pagesUnread = nw.WatchUnread(user)
+	d.pagesUnread = cmp.Or(d.pagesUnread, nw.WatchUnread(user))
 	sort.Slice(d.Pages, func(i, j int) bool { return d.Pages[i].Slug < d.Pages[j].Slug })
 	if tasks {
 		nw.addDue(&d, user, open, day)
