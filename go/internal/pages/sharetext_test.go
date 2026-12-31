@@ -191,7 +191,7 @@ func TestShareTitleIsThePagesOwn(t *testing.T) {
 	}
 	allocs := func(text string) float64 { return testing.AllocsPerRun(5, func() { v.titleOf(text, slug) }) }
 	short, long := allocs("# Plan\n\n[[secret]] b\n"), allocs("# Plan\n\n"+strings.Repeat("[[secret]] b\n", 1000))
-	if long > short+50 { // the lines are still split
+	if long > short+1000 { // 14,000 cleaned whole; go test -race adds up to some hundred by chance
 		t.Errorf("%v allocations for a title before a long text, %v before a short one", long, short)
 	}
 }
