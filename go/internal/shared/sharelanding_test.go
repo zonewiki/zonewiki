@@ -135,7 +135,7 @@ func TestShareLinksFollowALandingOnEveryStore(t *testing.T) {
 		"the last page of a folder":               {moves: map[string]string{"main/fx/e/c": ""}, want: map[string]string{"main/fx/": ""}},
 		"the last page of a folder moved out":     {moves: map[string]string{"main/fx/e/c": "main/c"}, want: map[string]string{"main/fx/": ""}},
 		"the only page renamed in its folder":     {moves: map[string]string{"main/fx/e/c": "main/fx/d"}, lifted: []string{"main/fx/"}},
-		"a page of a folder not listed whole": {locked: "main/f/locked", moves: map[string]string{"main/f/b": ""},
+		"a page of a folder not listed whole": {locked: "main/f/unlisted", moves: map[string]string{"main/f/b": ""}, // after the page that stays
 			want: map[string]string{"main/f/": ""}},
 		"the only page renamed in a folder not listed whole": {locked: "main/fx/locked", moves: map[string]string{"main/fx/e/c": "main/fx/d"},
 			want: map[string]string{"main/fx/": ""}},
@@ -210,6 +210,25 @@ func TestShareLinksFollowALandingOnEveryStore(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A listing that fails whole ends the folder's link as one that skips an
+// entry does, though its only page is renamed in it.
+func TestAShareLinkEndsWhereItsFolderCantBeListedOnSQLite(t *testing.T) {
+	fail, wrap := storetest.Failing(t)
+	storetest.WrapStores(t, writersSQLiteOpen, "the SQLite store is in the build with the tag sqlitestore alone", wrap)
+	sh := testShared(t, map[string]string{"main/index": "# Home\n"})
+	accesstest.Users(t, sh.Access, "alice")
+	sh.WithPagesLocked(func(ph PagesHeld) {
+		tokens := shareLandingWiki(t, sh, ph)
+		files := shareLandingMoves(t, sh, map[string]string{"main/fx/e/c": "main/fx/d"})
+		*fail = "Names"
+		_, _, err := sh.LandFiles(ph, files, FileWrites{}, store.Landing{User: "alice", Message: "Move"})
+		*fail = ""
+		if got, want := shareLandingOpen(t, sh, tokens), shareLandingWant(map[string]string{"main/fx/": ""}); err != nil || !maps.Equal(got, want) {
+			t.Errorf("the landing: %v; the links open %q, want %q", err, got, want)
+		}
+	})
 }
 
 // A landing that wrote nothing gives a link back; one that went wrong after

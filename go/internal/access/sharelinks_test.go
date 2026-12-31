@@ -731,9 +731,11 @@ func TestShareLinksAreNotLiftedByOtherNames(t *testing.T) {
 	for _, c := range []struct {
 		pages  []string
 		folder string
-	}{{[]string{"dev/b", "Dev/a"}, ""}, {[]string{"dev//a"}, ""}, {[]string{""}, ""}, {nil, "dev/f/"}, {nil, "dev//f"}, {[]string{"dev/a"}, "dev"}} {
-		if lifted, err := ac.LiftShares(c.pages, c.folder, nil); err == nil || len(lifted) != 0 {
-			t.Errorf("%q, folder %q: %d lifted, %v; want it refused", c.pages, c.folder, len(lifted), err)
+		left   []string
+	}{{[]string{"dev/b", "Dev/a"}, "", nil}, {[]string{"dev//a"}, "", nil}, {[]string{""}, "", nil}, {nil, "dev/f/", nil}, {nil, "dev//f", nil},
+		{[]string{"dev/a"}, "dev", nil}, {[]string{"dev/a"}, "", []string{"dev//f"}}} {
+		if lifted, err := ac.LiftShares(c.pages, c.folder, c.left); err == nil || len(lifted) != 0 {
+			t.Errorf("%q, folder %q, left %q: %d lifted, %v; want it refused", c.pages, c.folder, c.left, len(lifted), err)
 		}
 	}
 	if got := shareTargets(t, ac); !slices.Equal(got, []string{"dev/a", "dev/f"}) {
