@@ -793,10 +793,15 @@ func moveKillProcess(dir, do, fault string) (string, error) {
 // undone, the space ops reopened and dev's list deleted (settle), dev's lists
 // said, or who sees what (look), or nothing more (start).
 // Its clock stands still: the states compared are of several runs, and a
-// task's history says the minute each thing was done in.
+// task's history says the minute each thing was done in. For a list's delete
+// it was set back an hour: a copy's times don't tell which is the later.
 func moveKillRun(t *testing.T, do string) {
 	wk := NewWiki()
-	plaintest.Set(t, &wk.Store.Clock, func() time.Time { return time.Date(2026, 1, 5, 9, 30, 0, 0, time.UTC) })
+	at := time.Date(2026, 1, 5, 9, 30, 0, 0, time.UTC)
+	if strings.HasPrefix(do, "delete list ") {
+		at = at.Add(-time.Hour)
+	}
+	plaintest.Set(t, &wk.Store.Clock, func() time.Time { return at })
 	wk.MakeReady(wk.StartFromSettings(wk.OpenFolder(false)))
 	defer wk.Settle()
 	alice := access.AsUser("alice")

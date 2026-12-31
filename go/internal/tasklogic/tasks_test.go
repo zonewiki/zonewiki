@@ -527,7 +527,10 @@ func TestCleanHistory(t *testing.T) {
 }
 
 // Moves between lists push no other entry out of a full history: the last
-// way into a list stays beside the cap, and those before it go first.
+// two ways into a list stay beside the cap, and those before them go first.
+// So a write that moves the task drops no last entry of the history it
+// found, by which the later of two copies is told (taskfiles, goesOn),
+// whatever else the write logs.
 func TestAWayIntoAListTakesNoEntrysPlaceInTheHistory(t *testing.T) {
 	t.Parallel()
 	entry := func(day, event string) taskmodel.HistoryEntry {
@@ -541,8 +544,17 @@ func TestAWayIntoAListTakesNoEntrysPlaceInTheHistory(t *testing.T) {
 	for _, day := range []string{"03", "04", "05"} {
 		h = CapHistory(append(slices.Clone(h), entry(day, "listed")))
 	}
-	if want := append(slices.Clone(full), entry("05", "listed")); !slices.Equal(h, want) {
+	if want := append(slices.Clone(full), entry("04", "listed"), entry("05", "listed")); !slices.Equal(h, want) {
 		t.Errorf("%d entries after three moves, want %d: %+v", len(h), len(want), h)
+	}
+	for _, writes := range [][]string{{"listed"}, {"due", "listed"}, {"listed", "described"}, {"moved", "listed", "assigned"}, {"done"}} {
+		now := h
+		for _, event := range writes {
+			now = CapHistory(append(slices.Clone(now), entry("01", event))) // the clock set back
+		}
+		if last := h[len(h)-1]; !slices.Contains(now, last) {
+			t.Errorf("a write of %v dropped the last entry before it, %+v: %+v", writes, last, now)
+		}
 	}
 	roomy := append(slices.Clone(full[:10]), entry("03", "listed"), entry("04", "listed"))
 	if got := CapHistory(roomy); !slices.Equal(got, roomy) {

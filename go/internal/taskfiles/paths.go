@@ -441,9 +441,15 @@ func (s *Store) listedOf(owner Owner) func(*Task) bool {
 
 // newer: a is a later state of its task than b, the same task found in two
 // files (a write that stopped between them, the file that gains a task
-// written before the one that loses it): by the time of the last change
-// its history has, then by how many changes it has, then the closed one.
+// written before the one that loses it): the one whose history goes on from
+// the other's (goesOn), whatever the times say, as the clock may have been
+// set back between two changes. Where that tells nothing (histories that
+// parted, or that say the same): by the time of the last change, then by how
+// many changes it has, then the closed one.
 func newer(a, b *Task) bool {
+	if on := goesOn(a, b); on != goesOn(b, a) {
+		return on
+	}
 	la, lb := lastChange(a), lastChange(b)
 	if la != lb {
 		return la > lb
@@ -452,6 +458,19 @@ func newer(a, b *Task) bool {
 		return len(a.History) > len(b.History)
 	}
 	return !a.IsOpen() && b.IsOpen()
+}
+
+// goesOn: a's history has b's last change; both do where they end alike. The
+// last alone is looked for: a history is capped, so older ones may be gone
+// from a's (tasklogic.CapHistory keeps the last). Not found where a write
+// described the task once more and closed it (or reopened it): the entry
+// before only got a new time (logDescribed in package tasks), and the copies
+// look like two that parted, one described again and the other closed.
+func goesOn(a, b *Task) bool {
+	if len(b.History) == 0 {
+		return len(a.History) > 0
+	}
+	return slices.Contains(a.History, b.History[len(b.History)-1])
 }
 
 func lastChange(t *Task) string {

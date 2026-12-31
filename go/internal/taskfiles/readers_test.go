@@ -194,18 +194,24 @@ func TestNoMayWriteRefuses(t *testing.T) {
 // A task in its owner's open file and closed.json at once (a write that
 // stopped between them) is read once, its newer copy: the closed one
 // where nothing tells them apart, the open one where its history is
-// later; Open has it only where the open copy wins, Closed only where the
-// closed one does. All reads it once in
-// its open file and an earlier month's archive too.
+// later or, whatever the clock said, goes on from the closed one's; Open has
+// it only where the open copy wins, Closed only where the closed one does.
+// All reads it once in its open file and an earlier month's archive too.
 func TestATaskInAnOpenAndAClosedFileIsReadOnceTheNewer(t *testing.T) {
-	for _, openWins := range []bool{false, true} {
+	const done, reopenedBefore = `{"at":"2026-06-01T10:00","event":"done"}`, `{"at":"2026-06-01T09:00","event":"reopened"}`
+	for _, c := range []struct {
+		open, closed string // their histories
+		openWins     bool
+	}{
+		{"", "", false},
+		{`{"at":"2026-06-02T10:00:00Z","event":"edited"}`, "", true},
+		{done + "," + reopenedBefore, done, true},
+		{done, done + "," + reopenedBefore, false},
+	} {
+		openWins := c.openWins
 		f := newStore(t, "alice")
-		open := `[{"id":"x","title":"X"}]`
-		if openWins {
-			open = `[{"id":"x","title":"X","history":[{"at":"2026-06-02T10:00:00Z","event":"edited"}]}]`
-		}
-		f.put(t, "~/alice/home/_tasks/tasks.json", open)
-		f.put(t, "~/alice/home/_tasks/closed.json", `[{"id":"x","title":"X","closed_at":"2026-06-01T10:00:00Z"}]`)
+		f.put(t, "~/alice/home/_tasks/tasks.json", `[{"id":"x","title":"X","history":[`+c.open+`]}]`)
+		f.put(t, "~/alice/home/_tasks/closed.json", `[{"id":"x","title":"X","closed_at":"2026-06-01T10:00:00Z","history":[`+c.closed+`]}]`)
 		alice := asker.User("alice")
 		var copies []bool
 		for _, tk := range tasksRead(f.All(alice)) {
@@ -223,7 +229,7 @@ func TestATaskInAnOpenAndAClosedFileIsReadOnceTheNewer(t *testing.T) {
 			t.Errorf("open copy newer %v: the Closed view has x %d times", openWins, n)
 		}
 		f.put(t, "~/alice/home/_tasks/closed.json", `[]`)
-		f.put(t, "~/alice/home/_tasks/closed-2026-03.json", `[{"id":"x","title":"X","closed_at":"2026-03-01T10:00:00Z"}]`)
+		f.put(t, "~/alice/home/_tasks/closed-2026-03.json", `[{"id":"x","title":"X","closed_at":"2026-03-01T10:00:00Z","history":[`+c.closed+`]}]`)
 		if got := tasksRead(f.All(alice)); len(got) != 1 || got[0].IsOpen() != openWins {
 			t.Errorf("open copy newer %v, the closed one archived: All reads %v, want x once", openWins, got)
 		}

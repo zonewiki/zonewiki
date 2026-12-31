@@ -443,14 +443,19 @@ const historyLimit = 30
 // CapHistory: h with at most historyLimit entries beside those a task is
 // read by for good: who made it ("created"), who has it (the last
 // "assigned"), who shared it (the last "shared") and who put it into its
-// list (the last "listed"). The oldest of the rest go, the ways into lists it
-// left first, so a task moved about loses nothing else for it: a task's dates
-// moved forty times still says who made it, and its news is still right
-// (NewsFor).
+// list (the last "listed"); and the "listed" before that one, which was the
+// last entry of all where a write moved the task on: by it the later of two
+// copies is told (taskfiles, goesOn). The oldest of the rest go, the ways into
+// lists it left first, so a task moved about loses nothing else for it: a
+// task's dates moved forty times still says who made it, and its news is
+// still right (NewsFor).
 func CapHistory(h []taskmodel.HistoryEntry) []taskmodel.HistoryEntry {
 	kept := map[int]bool{slices.IndexFunc(h, func(e taskmodel.HistoryEntry) bool { return e.Event == "created" }): true}
 	for _, event := range []string{"assigned", "shared", "listed"} {
 		kept[lastEvent(h, event)] = true
+	}
+	if i := lastEvent(h, "listed"); i > 0 {
+		kept[lastEvent(h[:i], "listed")] = true
 	}
 	delete(kept, -1)
 	over := len(h) - len(kept) - historyLimit
