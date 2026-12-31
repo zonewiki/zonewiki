@@ -20,9 +20,15 @@ const shareDoor = "internal/web/shareweb.go"
 // shareDoorAsks: all of the wiki that file asks.
 var shareDoorAsks = regexp.MustCompile(`^sv\.wk\.(Pages\.OpenShare|Store\.Settings|Store\.Cfg\.ShareLinks)\b`)
 
-// shareDoorServer: all of the server that file asks: the wiki (then
-// shareDoorAsks), and what is its own.
-var shareDoorServer = regexp.MustCompile(`^sv(\.wk\b|\.byShare\b|\.share[A-Z]| \*Server\))`)
+// shareDoorOwn: the server's methods that file declares, and no other does.
+// shareDoorServer: all of the server that it asks: those, the wiki (then
+// shareDoorAsks) and its slots.
+const shareDoorOwn = `byShare|shareRoutes|shareExempt|shareAnswer|sharePage|shareSays|shareDrawn`
+
+var (
+	shareDoorOwnRE  = regexp.MustCompile(`^(` + shareDoorOwn + `)$`)
+	shareDoorServer = regexp.MustCompile(`^sv(\.(wk|shareSlots|` + shareDoorOwn + `)\b| \*Server\))`)
+)
 
 // shareDoorNever: what it doesn't name, and why.
 var shareDoorNever = map[string]string{
@@ -67,6 +73,10 @@ func shareFaults(t *testing.T, path, text string) (faults []string, routes int) 
 			} else if door && !byShareCall(n.Args[1]) {
 				fault(n, "a share link's route goes through byShare")
 			}
+		case *ast.FuncDecl:
+			if n.Recv != nil && !door && shareDoorOwnRE.MatchString(n.Name.Name) {
+				fault(n, n.Name.Name+" is declared in "+shareDoor+" alone")
+			}
 		case *ast.Ident:
 			if n.Name == "OpenShare" && !door && !strings.HasPrefix(filepath.ToSlash(path), "internal/pages/") {
 				fault(n, "OpenShare is asked in "+shareDoor+" alone")
@@ -86,6 +96,11 @@ func shareFaults(t *testing.T, path, text string) (faults []string, routes int) 
 			if rest := code.String()[at[0]:]; !shareDoorAsks.MatchString(rest) {
 				line, _, _ := strings.Cut(rest, "\n")
 				faults = append(faults, path+": it asks the wiki "+line)
+			}
+		}
+		for _, at := range regexp.MustCompile(`\bServer\b`).FindAllStringIndex(code.String(), -1) {
+			if !strings.HasSuffix(code.String()[:at[0]], "(sv *") {
+				faults = append(faults, path+": the server is called sv there, and by no other name")
 			}
 		}
 		for _, at := range regexp.MustCompile(`\bsv\b`).FindAllStringIndex(code.String(), -1) {
@@ -152,6 +167,11 @@ func TestAShareLinksDoorElsewhereIsFound(t *testing.T) {
 		{shareDoor, `rq := sv.newReq(r)`, "newReq"},
 		{shareDoor, `sv.pageText(w, r)`, "asks the server"},
 		{shareDoor, `s := sv`, "asks the server"},
+		{shareDoor, `sv.shareOffer(rq, slug, at)`, "asks the server"},
+		{shareDoor, `}; func (s *Server) shareX() { s.pageText()`, "is called sv"},
+		{shareDoor, `x := (*Server).pageText`, "is called sv"},
+		{shareDoor, `}; type wide = Server; func (s *wide) shareX() { s.pageText()`, "is called sv"},
+		{other, `}; func (s *Server) shareDrawn() {`, "is declared in"},
 		{shareDoor, `free, err := sv.shareSlots.Wait(ctx, token)`, ""},
 		{shareDoor, `serverError(w, r, err)`, "logs the address"},
 		{shareDoor, `x := ac.PagesAround(p)`, "PagesAround"},
