@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 )
 
 const (
@@ -61,11 +63,25 @@ func parseNoshare(spec string) (map[string]bool, []string) {
 		}
 		if strings.HasSuffix(item, "/") && !strings.HasPrefix(item, "#") {
 			folders = append(folders, strings.ToLower(strings.Trim(item, "/"))+"/")
-		} else {
-			tags[strings.ToLower(strings.TrimLeft(item, "#"))] = true
+		} else if tag := NoshareTag(item); tag != "" {
+			tags[tag] = true
 		}
 	}
 	return tags, folders
+}
+
+// NoshareTag: a tag as noshare's are kept and a page's is asked for among
+// them: lowercase, without its "#", blanks around it and what nobody sees
+// (zero-width and control characters, a soft hyphen), an accent as one
+// character with its letter. Two that look alike so far are one.
+func NoshareTag(tag string) string {
+	seen := strings.Map(func(r rune) rune {
+		if unicode.In(r, unicode.Cc, unicode.Cf, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) {
+			return -1
+		}
+		return r
+	}, tag)
+	return strings.ToLower(norm.NFC.String(strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(seen), "#"))))
 }
 
 var localeRE = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$`)

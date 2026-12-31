@@ -1,6 +1,7 @@
 package people
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -35,6 +36,12 @@ func TestLoadSettingsFromFile(t *testing.T) {
 	if s, err := load(""); err != nil || !s.NoshareTags["noshare"] || s.SemanticMinScore != nil ||
 		s.Users != nil {
 		t.Errorf("defaults: %v %+v", err, s)
+	}
+	// A tag of noshare as a page's tag is asked for: with no blank after its
+	// "#" and nothing unseen; a "#" alone names none.
+	if s, err := load("noshare = # Hush, #, no\u200bshare, #Top Secret, #c#\n"); err != nil ||
+		!maps.Equal(s.NoshareTags, map[string]bool{"hush": true, "noshare": true, "top secret": true, "c#": true}) {
+		t.Errorf("noshare's tags: %v %+v", err, s)
 	}
 	// noshare empty: nothing hidden.
 	if s, err := load("noshare =\n"); err != nil || len(s.NoshareTags)+len(s.NoshareFolder) != 0 {

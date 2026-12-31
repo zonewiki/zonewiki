@@ -266,6 +266,11 @@ func TestSharingModeHidesATagHoweverItIsWritten(t *testing.T) {
 		"doubled":  {"---\ntags: ['\"noshare\"']\n---\n# P\n", true},
 		"worded":   {"---\ntags: noshare policy\n---\n# P\n", true},
 		"spaced":   {"---\ntags: [x, Top Secret]\n---\n# P\n", true},
+		"unseen":   {"---\ntags: [x, \u200bnoshare]\n---\n# P\n", true},
+		"unseenin": {"---\ntags: x #no\u00adshare\u2060\n---\n# P\n", true},
+		"curled":   {"---\ntags: \u201c#noshare\u201d\n---\n# P\n", true},
+		"apart":    {"---\ntags: [x, '# Top Secret']\n---\n# P\n", true},
+		"accent":   {"---\ntags: prive\u0301\n---\n# P\n", true},
 		"half":     {"---\ntags: [top, secret]\n---\n# P\n", false},
 		"hyphened": {"---\ntags: [noshare-policy, x_noshare, noshare/x, noshare.x]\n---\n# P\n", false},
 		"longer":   {"---\ntags: nosharing\n---\n# P\n", false},
@@ -274,7 +279,7 @@ func TestSharingModeHidesATagHoweverItIsWritten(t *testing.T) {
 		"below":    {"# P\n\n---\ntags: noshare\n---\n", false},
 	}
 	cn := testPages(t, nil)
-	cn.Settings().NoshareTags = map[string]bool{"noshare": true, "top secret": true}
+	cn.Settings().NoshareTags = map[string]bool{"noshare": true, "top secret": true, "priv\u00e9": true}
 	rq := &shared.Req{User: access.AsUser("alice"), Sharing: true}
 	accesstest.Users(t, cn.Access, "alice")
 	for name, c := range texts {
