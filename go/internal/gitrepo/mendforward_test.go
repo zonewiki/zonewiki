@@ -397,6 +397,30 @@ func TestMendHistoryNamesWhatOnlyHeadsLogKnows(t *testing.T) {
 			h.cutBehind(was, at)
 			return own
 		}, "brings them in"},
+		{"taken back by a git without words", func(h *mendHist) string {
+			was := h.last().Made
+			own := h.typed("a")
+			h.git("update-ref", "refs/heads/m", was)
+			h.wrote(h.now)
+			h.git("reflog", "delete", "HEAD@{0}")
+			return own
+		}, "brings them in"},
+		{"taken back by a repair", func(h *mendHist) string {
+			was := h.last().Made
+			own := h.typed("a")
+			h.git("update-ref", "-m", wentBack, "refs/heads/m", was)
+			h.wrote(h.now)
+			return own
+		}, "brings them in"},
+		{"reset by hand to elsewhere, and what came after it lost", func(h *mendHist) string {
+			at, was := h.now, h.last().Made
+			h.now += 100
+			own := h.typed("a")
+			h.person("reset", "-q", "--hard", "HEAD~2")
+			h.git("reflog", "delete", "HEAD@{0}")
+			h.cutBehind(was, at)
+			return own
+		}, "brings them in"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := whole.copied(t)

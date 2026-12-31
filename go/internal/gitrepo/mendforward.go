@@ -90,7 +90,9 @@ func (m *historyMend) offHeadsLog(said string) string {
 // leftByHand: whether the branch's log, which ends at its commit, says that the
 // branch left the last commit of lines, HEAD's log, as often as those came to
 // it: a reset whose line somebody took out of HEAD's log (git reflog delete). A
-// repair's own line isn't one, and a log that can't be read says nothing.
+// repair's own line isn't one, nor one without words (git update-ref, by which
+// no person says that they gave the commit up: a reset, a rebase, a branch -f
+// have words), and a log that can't be read says nothing.
 func (m *historyMend) leftByHand(lines []logLine) bool {
 	ref, id := HeadID(m.path())
 	b, err := os.ReadFile(m.path("logs", ref))
@@ -105,7 +107,7 @@ func (m *historyMend) leftByHand(lines []logLine) bool {
 		}
 	}
 	for _, l := range branch {
-		if l.from == end && l.to != end && l.words != wentBack {
+		if l.from == end && l.to != end && l.words != wentBack && l.words != "" {
 			left++
 		}
 	}

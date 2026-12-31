@@ -1869,6 +1869,7 @@ The first start after the machine was booted checks each space's history before 
   Beside a lock of git's (one a stop left there too, younger than a minute) the next start checks the space again, in the same boot too; what was saved there without its commit waits for that.
   **Where the branch's own log is damaged or lost its last line**, `HEAD`'s log may still know such a commit (`offHeadsLog`, there too), also where the history was taken back.
   Not one that the branch's log, ending at the branch's commit, shows it was taken back from by hand as often as `HEAD` came to it: there only `HEAD`'s log lacks the reset's line, as after `git reflog delete` (`leftByHand`).
+  A line without words doesn't count as by hand: `git update-ref` writes one, while a reset, an amended commit, a rebase, a pull and `git branch -f` each say what they did. The commit is named then.
   Where that log's last commit that isn't lost isn't the one `HEAD` is at, Zonewiki's log names what it leads to and no branch, tag or other ref but the stash has, but for a save's own in the saved note and what is named already.
   The branch isn't moved by it and the start goes on.
   It says so once a boot until `HEAD`'s log has a newer line, as the next save writes.
