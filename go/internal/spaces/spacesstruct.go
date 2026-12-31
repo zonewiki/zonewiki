@@ -12,6 +12,7 @@ import (
 	"time"
 	"zonewiki/internal/content"
 	"zonewiki/internal/news"
+	"zonewiki/internal/shared"
 )
 
 // Spaces is a wiki's spaces: what the process keeps for them beside the
@@ -40,10 +41,10 @@ type Spaces struct {
 	SpacesLogReads atomic.Int64
 	// SignupsByClient, SignupsInAll: the mails sent for sign-ups in the last
 	// hour, per client and in all (signupsPerClient, signupsPerHour).
-	SignupsByClient, SignupsInAll *hourlyCap
+	SignupsByClient, SignupsInAll *shared.HourlyCap
 	// ResetsByClient: the asks for a reset link by mail in the last hour,
 	// per client (resetsPerClient; forgot.go, forgotweb.go).
-	ResetsByClient *hourlyCap
+	ResetsByClient *shared.HourlyCap
 	// removedMu with the file lock: one change of the removed users' file
 	// at a time, the server's and a command's.
 	removedMu sync.Mutex
@@ -52,7 +53,7 @@ type Spaces struct {
 	packWait time.Duration
 	// linksMade: the welcome links each admin made in the last hour, at
 	// most LinksPerHour.
-	linksMade *hourlyCap
+	linksMade *shared.HourlyCap
 }
 
 // Asks for a reset link by mail a client makes in an hour, at most,
@@ -73,10 +74,10 @@ func New(cn *content.Content, nw *news.News) *Spaces {
 	return &Spaces{
 		Content:         cn,
 		news:            nw,
-		SignupsByClient: newHourlyCap(signupsPerClient),
-		SignupsInAll:    newHourlyCap(signupsPerHour),
-		ResetsByClient:  newHourlyCap(resetsPerClient),
+		SignupsByClient: shared.NewHourlyCap(signupsPerClient),
+		SignupsInAll:    shared.NewHourlyCap(signupsPerHour),
+		ResetsByClient:  shared.NewHourlyCap(resetsPerClient),
 		packWait:        deletePackWait,
-		linksMade:       newHourlyCap(LinksPerHour),
+		linksMade:       shared.NewHourlyCap(LinksPerHour),
 	}
 }

@@ -29,10 +29,10 @@ func TestTestSpacesAreOnItsContentAndNews(t *testing.T) {
 			"on the wiki's Content":                            sps.Content != wk.Content,
 			"on the wiki's Store":                              sps.Store != wk.Content.Store,
 			"on the wiki's News":                               sps.news == nil || sps.news != wk.News,
-			"capping sign-ups per client at signupsPerClient":  sps.SignupsByClient == nil || sps.SignupsByClient.limit != signupsPerClient,
-			"capping sign-ups in all at signupsPerHour":        sps.SignupsInAll == nil || sps.SignupsInAll.limit != signupsPerHour,
-			"capping reset asks per client at resetsPerClient": sps.ResetsByClient == nil || sps.ResetsByClient.limit != resetsPerClient,
-			"capping an admin's links at LinksPerHour":         sps.linksMade == nil || sps.linksMade.limit != LinksPerHour,
+			"capping sign-ups per client at signupsPerClient":  sps.SignupsByClient == nil || sps.SignupsByClient.Limit != signupsPerClient,
+			"capping sign-ups in all at signupsPerHour":        sps.SignupsInAll == nil || sps.SignupsInAll.Limit != signupsPerHour,
+			"capping reset asks per client at resetsPerClient": sps.ResetsByClient == nil || sps.ResetsByClient.Limit != resetsPerClient,
+			"capping an admin's links at LinksPerHour":         sps.linksMade == nil || sps.linksMade.Limit != LinksPerHour,
 		} {
 			if wrong {
 				t.Errorf("%s: the wiki's spaces aren't %s", when, what)
