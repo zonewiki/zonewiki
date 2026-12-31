@@ -384,7 +384,7 @@ func TestASpaceHasFiftyShareLinks(t *testing.T) {
 // Whatever ends the maker's right ends their link: at once where it is
 // looked at, and for good with the sweep of the settings that ended it, also
 // where the right is back before that sweep runs. A space whose file can't
-// be read for a while only refuses it meanwhile.
+// be read, or isn't there, for a while only refuses it meanwhile.
 func TestAShareLinkEndsWithItsMakersRight(t *testing.T) {
 	t.Parallel()
 	user := func(name string, u *people.User) func(*testing.T, *Access) {
@@ -396,8 +396,17 @@ func TestAShareLinkEndsWithItsMakersRight(t *testing.T) {
 	both := func(a, b func(*testing.T, *Access)) func(*testing.T, *Access) {
 		return func(t *testing.T, ac *Access) { a(t, ac); b(t, ac) }
 	}
-	gone := func(t *testing.T, ac *Access) {
-		if err := os.Remove(ac.StatePath(people.SpaceFilesDir, "dev")); err != nil {
+	gone := func(space string) func(*testing.T, *Access) {
+		return func(t *testing.T, ac *Access) {
+			if err := os.Remove(ac.StatePath(people.SpaceFilesDir, space)); err != nil {
+				t.Fatal(err)
+			}
+			ac.TakeSpacesNow()
+		}
+	}
+	folderGone := func(t *testing.T, ac *Access) {
+		dir := ac.StatePath(people.SpaceFilesDir)
+		if err := os.Rename(dir, dir+".away"); err != nil {
 			t.Fatal(err)
 		}
 		ac.TakeSpacesNow()
@@ -425,7 +434,11 @@ func TestAShareLinkEndsWithItsMakersRight(t *testing.T) {
 		"only reads":                {dev, file("dev", "members = alice:owns, bob:reads\n"), 2},
 		"archived":                  {dev, file("dev", "members = alice:owns, bob:writes\narchived = yes\n"), 2},
 		"closed":                    {dev, file("dev", "members = alice:owns, bob:writes\nended = yes\n"), 2},
-		"the space's file gone":     {dev, gone, 2},
+		"deleted for good":          {dev, file("dev", "ended = erased\n"), 2},
+		"the space's file gone":     {dev, gone("dev"), 0},
+		"main's file gone":          {main, gone("main"), 0},
+		"gone, and removed":         {dev, both(gone("dev"), user("bob", nil)), 2},
+		"the spaces' folder gone":   {dev, folderGone, 0},
 		"the space's file broken":   {dev, broken, 0},
 		"main's file broken":        {main, file("main", "no line of it\n"), 0},
 		"the spaces' files away":    {dev, unlisted, 0},

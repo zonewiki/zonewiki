@@ -179,8 +179,11 @@ func (ac *Access) makerWrites(s *people.Settings, l ShareLink) bool {
 }
 
 // shareEnds: s ends l for good: its maker doesn't write there (makerWrites),
-// and that isn't only because the space's file can't be read just then. The
-// look at each request refuses such a one meanwhile.
+// and that isn't only because the space's file can't be read just then, or
+// isn't there: an editor puts it back anew, a restore the whole folder. The
+// look at each request refuses such a one meanwhile. A space deleted for good
+// has a file, its tombstone; one whose file was removed by hand keeps its
+// links, which open nothing.
 func (ac *Access) shareEnds(s *people.Settings, l ShareLink) bool {
 	if ac.makerWrites(s, l) {
 		return false
@@ -188,6 +191,9 @@ func (ac *Access) shareEnds(s *people.Settings, l ShareLink) bool {
 	p, ok := ac.SharePlace(l.Target, l.Folder)
 	if !ok || AccountGone(s, l.By) || ac.IsViewer(s, l.By) {
 		return true
+	}
+	if p.Shared() && s.Spaces().MainKept() == nil || p.ForMembers() && s.Spaces().Space(p.LimitName()) == nil {
+		return false
 	}
 	return !slices.ContainsFunc(s.Spaces().Unreadable(), func(file string) bool {
 		return file == people.SpaceFileName(p.LimitName()) || file == people.StateDirName+"/"+people.SpaceFilesDir
