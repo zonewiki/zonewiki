@@ -1,5 +1,6 @@
 {{- /* Beside a deleted page's Restore, where a share link will show the page
-    then (sharesView), for who is in its space. */}}
+    then (sharesView), for who is in its space. Where its text wasn't asked for its own noshare tag
+    (Asked), it says that this may hide it. */}}
 {{define "share_restored" -}}
-{{if .Unread}}Whether strangers will read it by a share link can't be told now. Ask an admin of this wiki.{{else}}Strangers with a link read it once it is restored.{{end}}
+{{if .Unread}}Whether strangers will read it by a share link can't be told now. Ask an admin of this wiki.{{else}}Strangers with a link read it once it is restored{{if not .Asked}}, unless its noshare tag hides it{{end}}.{{end}}
 {{- end}}

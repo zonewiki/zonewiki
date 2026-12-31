@@ -68,13 +68,18 @@ type deletedListView struct {
 	BreadcrumbHTML template.HTML
 }
 
-// sharesOnceBack: sharesOf a page that is gone, for its Restore; nil for one
-// that is there, whose own view says it.
-func (sv *Server) sharesOnceBack(rq *shared.Req, slug string, there bool) *sharesView {
-	if there {
+// sharesOnceBack: sharesOf a page that is gone, for the Restore that brings
+// it back with text; nil for one that is there, whose own view says it, and
+// where a noshare tag of text will hide it.
+func (sv *Server) sharesOnceBack(rq *shared.Req, slug, text string, there bool) *sharesView {
+	if there || sv.wk.Pages.HidesItself(text) {
 		return nil
 	}
-	return sv.sharesOf(rq, slug)
+	shares := sv.sharesOf(rq, slug)
+	if shares != nil {
+		shares.Asked = true
+	}
+	return shares
 }
 
 // deletedRow: a line of Deleted Pages, with the share links that will show
@@ -393,7 +398,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 			back = i + 1
 		}
 	}
-	sv.page(w, rq, http.StatusOK, "history/revision.html", when+" — "+title, shell{}, &revisionPageView{Shares: sv.sharesOnceBack(rq, slug, pageExists), Slug: slug, Sha: sha,
+	sv.page(w, rq, http.StatusOK, "history/revision.html", when+" — "+title, shell{}, &revisionPageView{Shares: sv.sharesOnceBack(rq, slug, content, pageExists), Slug: slug, Sha: sha,
 		RestoreSha: restoreSha, Gone: gone, PageTitle: title, PageExists: pageExists, NoRestore: sv.wk.Pages.NoRestoreWhy(rq.User, slug), Unkept: sv.unkeptSaid(slug, pageExists), Untold: untold, Entries: entries,
 		I: max(i, 0), HasI: i >= 0, Current: current, When: when, Back: back,
 		ArticleHTML: htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{Rel: rel})), BreadcrumbHTML: bc})

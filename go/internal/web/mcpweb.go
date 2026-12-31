@@ -383,7 +383,7 @@ func (sv *Server) runMCPTool(r *http.Request, name string, writes bool, content 
 		if text != "" { // what it made (create_task's task), found by a retry rather than made twice
 			said += " What it made, to check rather than make again:\n\n" + text
 		}
-		err = mcp.ToolErr(said + shown)
+		err = mcp.ToolErr(said)
 	} else if rf, ok := refusal.RefusalOf(err); ok {
 		// What an operation refused (a bad date, a page that isn't there, a
 		// viewer's change to something shared), from wherever in the tool, is
@@ -395,7 +395,9 @@ func (sv *Server) runMCPTool(r *http.Request, name string, writes bool, content 
 		// A write refused part way: what it left, never git's or the
 		// store's text, which may name a path on the server.
 		oplog.Logf("MCP %s: %v", name, err)
-		err = mcp.ToolErr(we.Said() + " (Zonewiki's log says why)." + shown)
+		err = mcp.ToolErr(we.Said() + " (Zonewiki's log says why).")
 	}
-	return out, err
+	// A refusal can come after a part has landed (replace_in_pages, space by
+	// space), so every kind of error says it.
+	return out, mcp.WithShownSaid(err, shown)
 }

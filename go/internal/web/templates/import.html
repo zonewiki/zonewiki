@@ -19,6 +19,9 @@
 {{- with .Shares}}
 <p class="import-shared">{{if .Unread}}Whether strangers read this folder by a share link can't be told now. Ask an admin of this wiki.{{else}}Strangers with a link read what lands there.{{end}}</p>
 {{- end}}
+{{- with .HomeShares}}
+<p class="import-shared">{{if .Unread}}Whether strangers read the home page, which gets a line with the import's name, by a share link can't be told now. Ask an admin of this wiki.{{else}}Strangers with a link read the home page, which gets a line with the import's name.{{end}}</p>
+{{- end}}
 {{- range .Sections}}
 <h2>{{.Title}}</h2>
 <div class="page-content import-lines">{{.HTML}}</div>

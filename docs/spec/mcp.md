@@ -916,9 +916,10 @@ refused with the banner (Reload theirs, Keep mine, Merge by hand) instead of ove
 
 Where an open share link shows a page a tool wrote, moved, restored or put back, the answer ends with "Strangers with a link read this page."; where the write reached several pages, it names those strangers read, ten at most.
 It is asked after the write (`ShareSaidTo`, as the page's own line: The file row in `docs/spec/rendering.md`), so a page whose `noshare` tag just went is one of them, and one that just got it isn't.
-Where it can't be told, the answer says that and that the write stands; a write saved but not committed says it beside the error.
+Pages the asker can't see are left out before any is counted, so no answer tells that the write reached one.
+Where it can't be told, the answer says that and that the write stands; an error of any kind that left pages in place, a refusal after one space landed too, says it after its own words (`WithShownSaid`).
 Whoever isn't told of links (not in the page's space) hears nothing, and with share links off nobody does; no answer has a link's address, its ID or who made it.
-`upload_file` says it of the page its file is for, with a ticket too.
+`upload_file` says it of the page its file is for, with a ticket too; a file uploaded is no page put in place, whatever its extension.
 The table of the tools puts it into every tool that writes pages (`sayingShown` in `go/internal/mcp/shown.go`), from the pages its landings put in place (`PagesHeld.PagesPut`), so a new tool has it without a line of its own.
 
 ### Wikilink check

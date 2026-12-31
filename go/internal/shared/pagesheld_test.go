@@ -113,7 +113,7 @@ func TestPagesPutAreThoseInPlace(t *testing.T) {
 			want    []string
 		}{
 			{nil, nil, nil},
-			{[]storage.Write{text("b.md"), text("a.md"), text("t.json")}, []string{"b.md", "a.md", "t.json"}, []string{"a", "b"}},
+			{[]storage.Write{text("b.md"), text("a.md"), text("t.json"), text("_assets/n.md")}, []string{"b.md", "a.md", "t.json", "_assets/n.md"}, []string{"a", "b"}},
 			{[]storage.Write{text("c.md"), {Rel: "a.md"}}, nil, []string{"a", "b"}},                                     // nothing in place
 			{[]storage.Write{text("c.md"), {Rel: "a.md"}}, []string{"c.md"}, []string{"a", "b", "c"}},                   // one of them failed
 			{[]storage.Write{{Rel: "d.md", From: "b.md"}, {Rel: "a.md"}}, []string{"d.md", "a.md"}, []string{"c", "d"}}, // moved, taken away

@@ -993,6 +993,7 @@ func TestNoshareIsAskedWithWhoSees(t *testing.T) {
 		"internal/pages/pages.go inNoshareFolder":           1, // its folders
 		"internal/pages/openshare.go readShared":            1, // the text a share link shows, asked once more after ShownTo, as read
 		"internal/pages/openshare.go shareGains":            1, // the text a move takes to where a link shows it, under the one set asked with shownTold
+		"internal/pages/pages.go HidesItself":               1, // a deleted page's text, whose reader is told whether strangers will read it once restored: it shows nothing
 		"internal/people/configfile.go parseNoshareSetting": 2, // the setting read
 		"internal/people/configfile.go SettingsChange":      4, // the log's line of what changed
 	}

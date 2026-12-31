@@ -1105,10 +1105,11 @@ type fileRowView struct {
 }
 
 // sharesView: the share links that show a page to strangers, in its file row
-// (share_line), or that it can't be told (Unread).
+// (share_line), or that it can't be told (Unread). Asked: beside a Restore
+// (share_restored), the text it brings back was asked and doesn't hide itself.
 type sharesView struct {
 	pages.ShareSaid
-	Unread bool
+	Unread, Asked bool
 }
 
 // watchMark: 👁 in the file row of a page its reader watches: the page

@@ -231,6 +231,14 @@ func noshareTagged(tags map[string]bool, text string) bool {
 	})
 }
 
+// HidesItself: a page whose text is text is hidden from strangers by a
+// noshare tag of its own, as IsNoshare reads one that is there. For the words
+// beside a Restore, of a version's text its asker already has: it lets
+// nobody read anything.
+func (pg *Pages) HidesItself(text string) bool {
+	return noshareTagged(pg.Settings().NoshareTags, pagefiles.Newlines(text))
+}
+
 // tagWords: the words of a page's tag, split at blanks, at the signs a list is
 // written with and at any script's brackets and quotes (a phone writes curly
 // ones); "noshare-policy" is one word.

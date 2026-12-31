@@ -48,11 +48,14 @@ func (ph PagesHeld) InVersion(rel string) bool { return ph.inVersion[rel] }
 // PagesPut: the pages (slugs, A–Z) that the landings under ph wrote or moved
 // to where they are, also where no version was made of them; none that a
 // later one took away. For an answer that says something of every page a
-// write reached. A markdown file among the uploads is one too.
+// write reached. A markdown file among the uploads is none (SafeSlug), and
+// neither is one of a task's.
 func (ph PagesHeld) PagesPut() []string {
 	var slugs []string
 	for rel := range ph.put {
-		if slug, ok := strings.CutSuffix(rel, ".md"); ok {
+		if slug, ok := strings.CutSuffix(rel, ".md"); !ok {
+			continue
+		} else if _, ok := ph.of.SafeSlug(slug); ok {
 			slugs = append(slugs, slug)
 		}
 	}

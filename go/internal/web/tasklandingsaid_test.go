@@ -247,6 +247,29 @@ func TestAPageWriteNotCommittedSaysTheTaskWritesWords(t *testing.T) {
 	}
 }
 
+// A replacement that landed in one space and was refused in the next says
+// that strangers read what landed, beside the refusal.
+func TestAReplacementRefusedInPartSaysWhoReadsWhatLanded(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a page changed by hand")
+	wk := wikitest.ImportOpWiki(t)
+	wk.Store.Cfg.ShareLinks = true
+	one := "# P\n\nfoo\n"
+	for _, rel := range []string{"dev/p.md", "main/p.md"} {
+		wikitest.LandTexts(t, wk, "alice", "Create", map[string]*string{rel: &one})
+	}
+	wikitest.Share(t, wk, "alice", "dev/p", 7)
+	wikitest.AtNextCommit(wk, func() { // as dev lands
+		if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "main", "p.md"), []byte("# P\n\nfoo by hand\n"), 0o644); err != nil {
+			t.Error(err)
+		}
+	})
+	_, err := web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "replace_in_pages",
+		jsonobj.Obj{"find": json.RawMessage(`"foo"`), "replace": json.RawMessage(`"bar"`), "dry_run": json.RawMessage(`false`)})
+	if said := fmt.Sprint(err); !strings.HasPrefix(said, "Replaced in dev and committed there") || !strings.HasSuffix(said, "\nStrangers with a link read this page.") {
+		t.Errorf("answered %s", said)
+	}
+}
+
 // A page write by an assistant refused part way, nothing changed (a text
 // not in git yet that couldn't be committed first), says what it left,
 // not the commit's error, git's text (which may name a path on the server).

@@ -59,6 +59,7 @@ type importReport struct {
 	Pages, Files     int
 	Sections         []importSection
 	Shares           *sharesView // the open share links that will show what lands in Folder; nil for none
+	HomeShares       *sharesView // those that show the place's home page, which gets the import's line; nil for none
 }
 
 // importSection: one kind of the report's lines, rendered (they are
@@ -359,6 +360,9 @@ func (sv *Server) readImportForm(mr *multipart.Reader, zip string) (name string,
 func (sv *Server) reportOf(rq *shared.Req, wi wiki.WaitingImport) *importReport {
 	rep := &importReport{ID: wi.ID, Folder: wi.Folder, Name: wi.Name, Pages: wi.Pages, Files: wi.Files,
 		Shares: sv.sharesOf(rq, wi.Folder+"/index")} // the page Import always makes there
+	if up, ok := sv.wk.Shared.UploadPlace(rq.User, wi.Folder+"/index"); ok { // as Import asks for the home page
+		rep.HomeShares = sv.sharesOf(rq, up.Home())
+	}
 	if wi.Report.Source != mdimport.Markdown {
 		rep.Kind = wi.Report.Source.Phrase()
 	}

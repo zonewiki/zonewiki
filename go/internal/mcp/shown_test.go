@@ -166,17 +166,50 @@ func TestAWriteSaysWhereItCantTellWhoReadsByLink(t *testing.T) {
 	if text := shownCall(t, wk, "append_to_page", edit(1)); !strings.HasSuffix(text, shownUnknown) || !strings.HasPrefix(text, "Appended to page") {
 		t.Errorf("damaged: %s", text)
 	}
-	if text := toolsFor(wk).shownSaid([]string{"main/f/a", "main/x"}, access.AsUser("alice")); !strings.HasSuffix(text, "read all of these pages.") {
+	if text := toolsFor(wk).shownSaid([]string{"main/f/a", "main/x"}, access.AsUser("alice"), true); !strings.HasSuffix(text, "read all of these pages.") {
 		t.Errorf("damaged, of two pages: %q", text)
 	}
-	if text := toolsFor(wk).shownSaid([]string{"main/f/a"}, asker.Asker{}); text != "" {
+	if text := toolsFor(wk).shownSaid([]string{"main/f/a"}, asker.Asker{}, true); text != "" {
 		t.Errorf("who has no account is told %q", text)
+	}
+	for _, c := range []struct {
+		args map[string]any
+		want string // the answer's end; "": no word of strangers
+	}{
+		{map[string]any{"filename": "n.md", "text": "a", "page": "main/f/a"}, "\nWhat was written stands, but " + shownUnknown},
+		{map[string]any{"filename": "n.md", "page": "main/f/a"}, "\nIt" + strings.TrimPrefix(shownUnknown, "it")}, // a ticket: nothing is written yet
+		{map[string]any{"filename": "n.md", "text": "a"}, ""},
+	} {
+		if text := shownCall(t, wk, "upload_file", c.args); !strings.HasSuffix(text, c.want) || strings.Count(text, "trangers") != min(len(c.want), 1) {
+			t.Errorf("damaged, upload_file %v ends otherwise than with %q:\n%s", c.args, c.want, text)
+		}
 	}
 	wk.Store.Cfg.ShareLinks = false
 	for tool, args := range map[string]map[string]any{"append_to_page": edit(2), "upload_file": {"filename": "a.txt", "text": "a", "page": "main/f/a"}} {
 		if text := shownCall(t, wk, tool, args); strings.Contains(text, "trangers") {
 			t.Errorf("%s with share links off: %s", tool, text)
 		}
+	}
+}
+
+// A page the asker can't see, rewritten with theirs as its link follows, is
+// none the answer tells of, by its form neither: not where strangers read
+// theirs, nor where that can't be told.
+func TestAWriteTellsNothingOfAHiddenPageItReached(t *testing.T) {
+	t.Parallel()
+	wk := shownWiki(t)
+	wikitest.WithGroups(t, wk, nil, "alice:ops", "bob:dev")
+	hidden := "# Secret\n\n[[/main/f/a]]\n"
+	wikitest.LandTexts(t, wk, "bob", "Create", map[string]*string{"dev/secret.md": &hidden})
+	if text := shownCall(t, wk, "rename_page", map[string]any{"slug": "main/f/a", "new_slug": "main/f/aa"}); !strings.HasSuffix(text, shownThis) || strings.Contains(text, "secret") {
+		t.Errorf("renamed, ends otherwise than with %q:\n%s", shownThis, text)
+	}
+	if text, err := os.ReadFile(filepath.Join(wk.Store.Cfg.Data, "dev", "secret.md")); err != nil || !strings.Contains(string(text), "main/f/aa") {
+		t.Fatalf("the hidden page's link didn't follow: %q, %v", text, err)
+	}
+	shownDamage(t, wk) // a rename is refused now, a write that lands isn't
+	if text := toolsFor(wk).shownSaid([]string{"dev/secret", "main/f/aa"}, access.AsUser("alice"), true); !strings.HasSuffix(text, shownUnknown) {
+		t.Errorf("damaged: %q", text)
 	}
 }
 
@@ -201,5 +234,17 @@ func TestAFailedWriteSaysWhoReadsWhatItLeft(t *testing.T) {
 		if without != fails || !errors.Is(err, storage.ErrNotCommitted) || (said == shownThis) != writes || !writes && said != "" {
 			t.Errorf("wrote %v: %v says %q", writes, err, said)
 		}
+	}
+	// The door's words of whatever error it was, before what is said.
+	odd := errors.New("/srv/wiki: odd")
+	if got := WithShownSaid(odd, ""); got != odd {
+		t.Errorf("nothing to say: %v", got)
+	}
+	if got := WithShownSaid(ToolErr("No."), shownThis); got.Error() != "No."+shownThis {
+		t.Errorf("a refusal: %v", got)
+	}
+	var te *toolError
+	if got := WithShownSaid(odd, shownThis); !errors.As(got, &te) || !strings.HasSuffix(te.msg, shownThis) || strings.Contains(te.msg, "/srv") {
+		t.Errorf("an error without words: %v", got)
 	}
 }

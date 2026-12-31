@@ -121,6 +121,9 @@ func TestImportAndRestoreSayWhoReadsByLink(t *testing.T) {
 		return "/import?id=" + wi.ID
 	}
 	inF, beside := waiting("zeta/f/v", "a"), waiting("zeta/v", "b")
+	tagged := "---\ntags: [noshare]\n---\n# Hid\n"
+	wikitest.LandTexts(t, wk, "bob", "Create", map[string]*string{"zeta/f/hid.md": &tagged})
+	wikitest.LandTexts(t, wk, "bob", "Delete", map[string]*string{"zeta/f/hid.md": nil})
 	said := func(at string) string {
 		rec := do("alice", "GET", at, nil)
 		if rec.Code != http.StatusOK {
@@ -128,11 +131,16 @@ func TestImportAndRestoreSayWhoReadsByLink(t *testing.T) {
 		}
 		return strings.Join(regexp.MustCompile(`(Strangers with a link|Whether strangers)[^<]*`).FindAllString(html.UnescapeString(rec.Body.String()), -1), "|")
 	}
-	row := regexp.MustCompile(`href="(/revision/zeta/f/gone/[0-9a-f]+)"`).FindStringSubmatch(do("alice", "GET", "/page/_deleted", nil).Body.String())
-	if row == nil {
-		t.Fatal("zeta/f/gone isn't in Deleted Pages")
+	last := map[string]string{} // the version Deleted Pages' line opens
+	for _, m := range regexp.MustCompile(`href="(/revision/zeta/f/(gone|hid)/[0-9a-f]+)"`).FindAllStringSubmatch(do("alice", "GET", "/page/_deleted", nil).Body.String(), -1) {
+		last[m[2]] = m[1]
+	}
+	if len(last) != 2 {
+		t.Fatalf("Deleted Pages has only %v", last)
 	}
 	const lands, back = "Strangers with a link read what lands there.", "Strangers with a link read it once it is restored."
+	const backUnless = "Strangers with a link read it once it is restored, unless its noshare tag hides it."
+	const home, homeUntold = "Strangers with a link read the home page, which gets a line with the import's name.", "Whether strangers read the home page, which gets a line with the import's name, by a share link can't be told now. Ask an admin of this wiki."
 	const landsUntold, backUntold = "Whether strangers read this folder by a share link can't be told now. Ask an admin of this wiki.", "Whether strangers will read it by a share link can't be told now. Ask an admin of this wiki."
 	check := func(when string, want map[string]string) {
 		t.Helper()
@@ -142,13 +150,15 @@ func TestImportAndRestoreSayWhoReadsByLink(t *testing.T) {
 			}
 		}
 	}
-	check("shared", map[string]string{inF: lands, beside: "", "/page/_deleted": back, "/page/zeta/f/gone": back, row[1]: back, "/page/zeta/gone": "", "/page/main/f/gone": ""})
+	check("shared", map[string]string{inF: lands, beside: "", "/page/_deleted": backUnless + "|" + backUnless, "/page/zeta/f/gone": backUnless, last["gone"]: back, last["hid"]: "", "/page/zeta/gone": "", "/page/main/f/gone": ""})
+	wikitest.Share(t, wk, "bob", "zeta/index", 7)
+	check("the home page shared", map[string]string{inF: lands + "|" + home, beside: home})
 	if err := os.WriteFile(wk.Store.StatePath("share-links"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	check("damaged", map[string]string{inF: landsUntold, "/page/zeta/f/gone": backUntold, row[1]: backUntold})
+	check("damaged", map[string]string{inF: landsUntold + "|" + homeUntold, "/page/zeta/f/gone": backUntold, last["gone"]: backUntold, last["hid"]: ""})
 	wk.Store.Cfg.ShareLinks = false
-	check("off", map[string]string{inF: "", "/page/_deleted": "", "/page/zeta/f/gone": "", row[1]: ""})
+	check("off", map[string]string{inF: "", "/page/_deleted": "", "/page/zeta/f/gone": "", last["gone"]: ""})
 }
 
 // Renamed into a shared folder of its own space, a page comes back with the

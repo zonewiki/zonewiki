@@ -632,6 +632,7 @@ The server's own rules come to it as callbacks (`Options`): which part a page's 
    The script asks for JSON instead (`Accept: application/json`, `uploadAsks`), and gets from the progress' address `{"report": "/import?id=<id>"}`, the address it then goes to, and from either a refusal's `{"error": "…"}` with the refusal's status; a check's refusal before the route (a viewer's 403, a body too big to read) stays plain text.
    It says how many pages and files will go into which folder, whether it is an Obsidian vault or a DokuWiki (`Report.Source`), and the report's lines under the headings of the index page (The import's index page, below): names changed and clashes, links with several targets and the one chosen, links to nothing, what was lost, files left out.
    Where the folder lies in one that is open by a share link, it says that strangers with the link read what lands there, or that it can't be told, to whom a page's line says it (The file row in `docs/spec/rendering.md`).
+   It says the same of the place's home page, which gets the import's line, where a share link shows that.
 4. **Import** writes the pages, in one commit (`ImportOp`: "Import 214 pages and 87 files from My Vault"), and opens the folder's index page; the home page of the place gets a line linking it.
    **Undo** on Changes takes the whole import back.
    **Cancel** drops what was uploaded and goes back to the form.
