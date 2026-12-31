@@ -76,7 +76,7 @@ A plugin's syntax (`<wrap>`, `{{tag>…}}`, `~~NOTOC~~` …) stays as text, and 
 A zip of the `data/` folder is named after the zip, not "data".
 The pages' history (`attic/`) isn't imported, nor DokuWiki's settings, users or plugins.
 
-The zip may be as large as an upload (100 MB unless whoever runs the wiki set another limit) and hold up to 20,000 files and folders to import.
+The zip may be as large as an upload (100 MB unless whoever runs the wiki set another limit) and hold up to 20,000 files and folders to import, none more than 100 folders deep.
 A vault of 5,000 notes takes seconds; a very big one can take a minute after the upload.
 Of a DokuWiki only the pages and media count toward the 20,000, not its cache, old versions or `lib/`; they still make the zip larger, so for a large wiki zip only its `data/pages` and `data/media` folders.
 

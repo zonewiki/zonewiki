@@ -72,9 +72,10 @@ func TestAnImportsListOfNamesIsBounded(t *testing.T) {
 // written.
 func TestUnpackImportTakesAndCountsWhatIsImported(t *testing.T) {
 	cache := many(importMaxEntries+1, "data/cache/%d.i")
+	tooDeep := strings.Repeat("a/", importMaxDepth+3) + "b.md"
 	for name, c := range map[string]struct {
 		names      []string
-		want       []string // unpacked; nil: refused as too many
+		want       []string // unpacked; nil: refused as too many, or as too deep
 		root, name string
 		attic      bool
 	}{
@@ -88,6 +89,15 @@ func TestUnpackImportTakesAndCountsWhatIsImported(t *testing.T) {
 			[]string{"n/b.md", "n/cache/b.txt", "n/pages/a.txt"}, "n", "n", false},
 		"a vault with a big trash": {append([]string{"n/a.md"}, many(importMaxEntries+1, "n/.trash/%d.md")...), []string{"n/a.md"}, "n", "n", false},
 		"too many notes":           {many(importMaxEntries+1, "n/%d.md"), nil, "", "", false},
+		// Folders no entry of the zip is, only its files' names have.
+		"too many folders":  {many(importMaxEntries/importMaxDepth+1, "n%d/"+strings.Repeat("a/", importMaxDepth-1)+"b.md"), nil, "", "", false},
+		"a note too deep":   {[]string{strings.Repeat("a/", importMaxDepth+1) + "b.md"}, nil, "", "", false},
+		"a folder too deep": {[]string{strings.TrimSuffix(tooDeep, "b.md")}, nil, "", "", false},
+		// A .md file makes it notes, however deep it lies: not left out unsaid.
+		"a note too deep beside a pages folder": {[]string{"pages/a.txt", tooDeep}, nil, "", "", false},
+		"a DokuWiki with a deep cache":          {[]string{"pages/a.txt", "cache/" + strings.Repeat("a/", importMaxDepth) + "b.i"}, []string{"pages/a.txt"}, "", "v", false},
+		"a note as deep as may be, beside a deeper one left out": {[]string{strings.Repeat("a/", importMaxDepth) + "b.md", "a/.trash/" + strings.Repeat("a/", importMaxDepth) + "b.md"},
+			[]string{strings.Repeat("a/", importMaxDepth) + "b.md"}, "a", "a", false},
 	} {
 		wk := testWiki(t, nil)
 		wi := WaitingImport{ID: "look", User: "alice"}
@@ -106,8 +116,14 @@ func TestUnpackImportTakesAndCountsWhatIsImported(t *testing.T) {
 			return nil
 		})
 		if c.want == nil {
-			if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedTooLarge || got != nil {
+			pe, ok := refusal.RefusalOf(err)
+			if !ok || pe.Kind != refusal.RefusedTooLarge || got != nil {
 				t.Errorf("%s: %v, %d files written; want refused as too large, none written", name, err, len(got))
+				continue
+			}
+			deep := slices.ContainsFunc(c.names, func(n string) bool { return strings.HasPrefix(n, strings.Repeat("a/", importMaxDepth+1)) })
+			if named := strings.Contains(pe.Text(), "“"+strings.Repeat("a/", 30)+"…”"); named != deep {
+				t.Errorf("%s: %q; want the one too deep named, shortened, and no other", name, pe.Text())
 			}
 			continue
 		}

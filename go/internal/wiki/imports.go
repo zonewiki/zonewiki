@@ -29,6 +29,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/tasksyntax"
 
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/mdtext"
@@ -50,9 +51,13 @@ var importWait = time.Hour
 // unpack to 1.2 times the zip, a vault of text alone to 3 or 4: four times
 // holds that and stops a zip bomb. importMaxList: the bytes of the zip's own
 // list of all it holds, left out or not, which is read into memory: over
-// 200,000 files of a DokuWiki's cache.
+// 200,000 files of a DokuWiki's cache. The folders to make are counted apart
+// (importMaxEntries too), as a file's name alone makes all it lies in, and a
+// zip needn't list them. importMaxDepth: how many folders a file may lie in,
+// one in another, far more than notes do.
 const (
 	importMaxEntries = 20000
+	importMaxDepth   = 100
 	importUnpackRate = 4
 	importMaxList    = 32 << 20
 )
@@ -350,13 +355,13 @@ func NewImportID() (string, error) {
 
 // UnpackImport unpacks the zip into wi's notes/ (wikiarchive.Unpack,
 // every name checked): what an import reads of it (importLook), at most
-// importMaxEntries files and folders, counted before anything is written, and
-// importUnpackRate times upload-max, or what the wiki has room for when that
-// is less (what waits isn't counted in storage-max, so it is held to it
-// here). A zip holding one folder (a vault zipped as its folder) is that
-// folder's notes, named after it (importName); else named zipName. progress
-// is told before each file how many of how many are written; its error ends
-// the unpacking with it.
+// importMaxEntries files and folders, none past importMaxDepth, counted
+// before anything is written (count), and importUnpackRate times
+// upload-max, or what the wiki has room for when that is less (what waits
+// isn't counted in storage-max, so it is held to it here). A zip holding one
+// folder (a vault zipped as its folder) is that folder's notes, named after
+// it (importName); else named zipName. progress is told before each file how
+// many of how many are written; its error ends the unpacking with it.
 func (wk *Wiki) UnpackImport(wi *WaitingImport, zip string, size int64, zipName string, progress func(done, total int) error) error {
 	f, err := os.Open(zip)
 	if err != nil {
@@ -426,15 +431,16 @@ type importLook struct {
 	files    int           // how many files are unpacked
 }
 
-// importEntry: an entry of a zip, by its name's parts.
+// importEntry: an entry of a zip, by its name's parts; of one far too deep
+// only the first and the last (lookIntoImport).
 type importEntry struct {
 	name []string
 	kind wikiarchive.Kind
 }
 
 // lookIntoImport goes through the zip's names, none of its files opened;
-// refused where one is wrong, and where an import would unpack more than
-// importMaxEntries of them.
+// refused where one is wrong, and where an import would unpack too much
+// (count).
 func lookIntoImport(src wikiarchive.Source) (importLook, error) {
 	var l importLook
 	var kept []importEntry
@@ -444,6 +450,11 @@ func lookIntoImport(src wikiarchive.Source) (importLook, error) {
 			obsidian[strings.Join(name[:i], "/")] = true
 		}
 		if !leftOut(name, kind) {
+			// Too deep already by its first parts, which say too whether it
+			// is imported at all (count); its last says whether it is a note.
+			if len(name) > importMaxDepth+2 {
+				name = append(slices.Clone(name[:importMaxDepth+1]), name[len(name)-1])
+			}
 			kept = append(kept, importEntry{name, kind})
 		}
 	})
@@ -462,21 +473,40 @@ func lookIntoImport(src wikiarchive.Source) (importLook, error) {
 			}
 		}
 	})
-	entries := 0
-	for _, e := range kept {
-		if l.takes(e.name, e.kind) {
-			entries++
-			if e.kind == wikiarchive.File {
-				l.files++
-			}
+	l.files, err = l.count(kept)
+	return l, err
+}
+
+// count: how many files an import unpacks of the entries; refused where it
+// would unpack more than importMaxEntries of them, or make more folders than
+// that, those only a file's name has too, or one past importMaxDepth.
+func (l importLook) count(entries []importEntry) (files int, err error) {
+	taken, folders := 0, map[string]bool{}
+	for _, e := range entries {
+		if !l.takes(e.name, e.kind) {
+			continue
+		}
+		taken++
+		in := e.name
+		if e.kind == wikiarchive.File {
+			files++
+			in = in[:len(in)-1]
+		}
+		if len(in) > importMaxDepth {
+			return 0, refusal.RefuseAs(refusal.RefusedTooLarge, msgImportTooDeep, tasksyntax.CutRunes(strings.Join(e.name, "/"), 60, "…"), importMaxDepth)
+		}
+		// Up to the first folder known, so a folder is met once. The names
+		// share in's text: the list's bytes bound them (importMaxList).
+		for p := strings.Join(in, "/"); p != "" && !folders[p]; p = p[:max(strings.LastIndexByte(p, '/'), 0)] {
+			folders[p] = true
+		}
+		if taken > importMaxEntries || len(folders) > importMaxEntries {
+			// Said so it can be done: an import in parts loses the links
+			// between them (each part's notes are all an import resolves).
+			return 0, refusal.RefuseAs(refusal.RefusedTooLarge, msgImportTooManyFiles, importMaxEntries)
 		}
 	}
-	if entries > importMaxEntries {
-		// Said so it can be done: an import in parts loses the links
-		// between them (each part's notes are all an import resolves).
-		return l, refusal.RefuseAs(refusal.RefusedTooLarge, msgImportTooManyFiles, importMaxEntries)
-	}
-	return l, nil
+	return files, nil
 }
 
 // oneFolder: the one folder all entries are in, "" where there is more than

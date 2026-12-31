@@ -16,6 +16,7 @@ const (
 // Unpacking the zip (UnpackImport).
 const (
 	msgImportTooManyFiles   message = "The zip holds more than %d files and folders to import, more than one import takes. Import its folders in parts, each into a folder of its own; links between the parts then lead nowhere until you point them again."
+	msgImportTooDeep        message = "The zip holds “%s”, which lies more than %d folders deep, one in another, deeper than an import takes. Move it up, or leave it out of the zip."
 	msgImportListTooLong    message = "The zip holds too many files to look through. Zip only what is to be imported (of a DokuWiki its data/pages and data/media folders) and upload that."
 	msgImportNoRoom         message = "The wiki has no room for what the zip holds: it has room for %s more."
 	msgImportRoomChanged    message = "The wiki's room changed as the import began: try again."
