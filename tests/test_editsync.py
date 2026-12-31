@@ -147,6 +147,8 @@ function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, 
 const editsyncUnchanged = (content = '# A\n\nalice\n') => answer(200, { file_hash: 'h1', content, by: '' });
 // Done's save (or a link's) taken and committed.
 const editsyncDone = () => answer(200, { file_hash: 'h2', done: true });
+// The hash e's last save (Done's) was sent with.
+const editsyncHashSent = e => Object.fromEntries(e.sent.at(-1).save).file_hash;
 // An editor whose unsaved text is kept (editcopy.js) in a fake storage
 // (throws: the calls that throw), as user, at the clock's ms (now): e.storage
 // the storage, e.store the store, e.copies() what is kept, each as
@@ -700,7 +702,11 @@ def test_a_poll_takes_the_page_only_while_nothing_was_typed():
 def test_back_from_the_cache_a_swap_and_merge_by_hands_hash():
     """shown: asked again only when the page comes back from the cache;
     swapped: what was saved is marked on the surface shown, so its own
-    revisions count; Merge by hand holds the hash its markers are of."""
+    revisions count; Merge by hand holds the hash its markers are of.
+    After a saved Done the cached editor is usable again: it takes the page
+    as it is by then, and its next save goes from the hash that has; merged
+    by Done's save, it holds the merged text. Not from the cache, it stays
+    closed."""
     got = editsync_run("""
       const out = {};
       const e = editsyncEditor();
@@ -723,10 +729,35 @@ def test_back_from_the_cache_a_swap_and_merge_by_hands_hash():
       m.answers.push(answer(409, { error: 'file_changed', file_hash: 'hX', conflict: '<<<<<<< a\\n' }));
       await m.s.mergeByHand();
       out.hash = m.ui.hash;
+      const d = editsyncEditor();
+      d.surf.type('# A\\n\\nalice more\\n');
+      d.answers.push(editsyncDone(), answer(200, { file_hash: 'h3', content: '# A\\n\\ncarol\\n', by: 'carol' }),
+                     answer(200, { file_hash: 'h4' }));
+      await d.s.finish();
+      d.s.leave();
+      d.s.shown(false);
+      out.closed = [d.surf.ro, d.s.isLeaving()];
+      d.s.shown(true);
+      await settle();
+      out.back = { ro: d.surf.ro, leaving: d.s.isLeaving(), asked: d.sent.at(-1).hash.hash, text: d.surf.text };
+      d.surf.type('# A\\n\\ncarol, alice\\n');
+      await d.s.autoSave();
+      out.next = Object.fromEntries(d.sent.at(-1).save || []);
+      const g = editsyncEditor();
+      g.surf.type('# A\\n\\nalice\\nmore\\n');
+      g.answers.push(answer(200, { file_hash: 'hm', done: true, merged: true, by: 'bob', sent_hash: 'hs',
+                                   content: '# B\\n\\nalice\\nmore\\n' }));
+      await g.s.finish();
+      g.s.shown(true);
+      await settle();
+      out.merged = { text: g.surf.text, asked: g.sent.at(-1).hash.hash, went: g.ui.went };
       return out;
     """)
     assert got == {"notFromCache": 0, "fromCache": 1, "afterSwap": True, "typedBack": False,
-                   "hash": "hX"}
+                   "hash": "hX", "closed": [True, True],
+                   "back": {"ro": False, "leaving": False, "asked": "h2", "text": "# A\n\ncarol\n"},
+                   "next": {"content": "# A\n\ncarol, alice\n", "file_hash": "h3", "merge": "1"},
+                   "merged": {"text": "# B\n\nalice\nmore\n", "asked": "hm", "went": ["/page/main/p"]}}
 
 
 def test_a_failed_request_changes_nothing():
@@ -1135,7 +1166,7 @@ def test_keep_mine_overwrites_and_goes_on_with_done():
                                         ["section_heading", "## S"]],
                                "then": [["content", "## S\ny\n"], ["file_hash", "h5"], ["start_char", "0"], ["end_char", "8"],
                                         ["merge", "1"], ["done", "1"]],
-                               "removed": 1, "went": ["/page/main/q"], "hash": "h5", "dot": False, "saved": True}
+                               "removed": 1, "went": ["/page/main/q"], "hash": "h2", "dot": False, "saved": True}
     assert got["gone"] == {"said": ["sectionGone"], "removed": 0, "went": []}
     assert got["left"] == {"content": ["content", "left\n"], "text": "left\n", "removed": 1, "went": []}
     assert got["refused"] == {"sent": 0, "removed": 0}
@@ -1186,7 +1217,7 @@ def test_merge_by_hand_asks_until_the_text_held_is_the_one_asked_about():
       await settle();
       await c.s.mergeByHand();
       await settle();
-      out.clean = { removed: c.ui.removed, went: c.ui.went, hash: c.ui.hash, saved: c.s.saved() };
+      out.clean = { removed: c.ui.removed, went: c.ui.went, hash: editsyncHashSent(c), saved: c.s.saved() };
       const f = editsyncEditor();
       f.s.leftDraft({ conflict: 'old' });
       f.answers.push(answer(500, 'boom', 'text/plain'));
@@ -1775,7 +1806,7 @@ def test_done_waits_for_a_banners_choice_and_never_posts_twice():
       d2.resolve(answer(200, { file_hash: 'h6' }));
       await keeping2; await pressed2;
       await settle();
-      out.leftDraft = { kinds: l.sent.map(x => Object.keys(x)[0]), went: l.ui.went, hash: l.ui.hash };
+      out.leftDraft = { kinds: l.sent.map(x => Object.keys(x)[0]), went: l.ui.went, hash: editsyncHashSent(l) };
       const w = editsyncEditor();
       w.surf.type('alice\\n');
       const auto = later();
