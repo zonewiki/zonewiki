@@ -14,15 +14,15 @@ short (TestReadFirstDocsStaySmall).
 /
 ├── AGENTS.md, README.md, CONTRIBUTING.md, SECURITY.md   # How to work on Zonewiki (the spec's index); for people who find the repo; how a change gets in; how to report a vulnerability
 ├── LICENSE, THIRD_PARTY_LICENSES  # AGPL-3.0-or-later; Go's, the Go modules' and the model's licenses (the vendored libraries' are beside them)
-├── zonefiles.go, go.mod    # Package zonefiles, a module of its own: Zonewiki's own files built into the binary (go:embed: public/, README.md, the manual, the spec, the screenshots, the licenses); go:embed reaches only below its folder, so go/go.mod takes it from ../ (replace)
+├── zonefiles.go, go.mod    # Package zonefiles, a module of its own: Zonewiki's own files built into the binary (go:embed); go/go.mod takes it from ../ (replace)
 ├── docs/manual/            # The manual, for users (Manual in AGENTS.md); /help shows it
 ├── docs/spec/              # The feature spec, one file per area (Spec in AGENTS.md)
 ├── docs/structure.md       # This file
 ├── docs/licenses/          # mermaid_notices.py: public/vendor/mermaid/THIRD_PARTY_LICENSES from the bundle's source map
 ├── docs/screenshots/       # The README's and manual's screenshots + make_screenshots.py (./run.sh screenshots)
-├── docs/logo/              # The logo (the mark with "Zonewiki" in Source Serif 4; GitHub's social preview); make_logo.py writes the SVGs, with --png the PNGs and home-screen icons
+├── docs/logo/              # The logo; make_logo.py writes its SVGs, PNGs and home-screen icons
 ├── Containerfile           # The image: a Go build stage (the big vendored bundles packed by scripts/pack-vendor.sh), the model (opt-in), an Ubuntu 26.04 LTS runtime
-├── Containerfile.tools     # Tools image: Go with gcc (race detector), Playwright + Chromium, the tests' Python packages, Node, ESLint and TypeScript, gitleaks, git, pngquant, gopls and ast-grep
+├── Containerfile.tools     # Tools image: Go, Playwright, the tests' Python packages, Node and the linters, gitleaks, gopls and ast-grep
 ├── compose.yaml            # Runs the prebuilt image; compose.volume.yaml: wiki in a volume, compose.build.yaml: builds the checkout, compose.podman.yaml: rootless podman (docs/spec/deployment.md)
 ├── run.sh                  # The helper: up/down/logs/update, user/config, build, test/e2e/bench/retrieval/binaries/leaks (CI runs these too), ask; bash 3.2-compatible (macOS)
 ├── scripts/pack-vendor.sh  # Gzips the vendored bundles over 100 KB in a copy of public/ for release builds; scripts/tiptap-bundle/ builds Tiptap's
