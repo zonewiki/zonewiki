@@ -2,6 +2,7 @@ package shared
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"testing"
@@ -76,6 +77,41 @@ func TestSeveralFilesOneOfWhichGitCantTellOf(t *testing.T) {
 	shut("main/listed", 0o444)
 	check("main/listed/kept.md", false)
 	check("main/in/kept.md", true)
+}
+
+// Files elsewhere than in a folder git can't go into are answered by the one
+// question for them all.
+func TestSeveralFilesBesideAShutFolderAreOneQuestion(t *testing.T) {
+	storetest.OnDiskOnly(t, "a folder on disk that git can't go into")
+	sh := importOpContent(t)
+	var paths []string
+	for _, rel := range []string{"main/a.md", "main/in/b.md", "main/listed/kept.md"} {
+		versionsTestWrite(t, sh, rel, "# Kept\n", "Create "+rel)
+		paths = append(paths, filepath.Join(sh.Cfg.Data, filepath.FromSlash(rel)))
+	}
+	modetest.Unreadable(t, filepath.Dir(paths[2]))
+	if err := os.Chmod(filepath.Dir(paths[2]), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	asked := filepath.Join(bin, "asked")
+	script := "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = status ] && echo >> '" + asked + "'; done\nexec " + real + " \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	sh.WithPagesLocked(func(ph PagesHeld) {
+		if n, err := sh.KeepPendingPages(ph, paths[:2], "both"); n != 0 || err != nil {
+			t.Errorf("%d kept, %v; want none", n, err)
+		}
+	})
+	if got, err := os.ReadFile(asked); err != nil || string(got) != "\n" {
+		t.Errorf("git status ran %d times (%v), want once", len(got), err)
+	}
 }
 
 // The spaces files lie in, each once; none for a file in no space or

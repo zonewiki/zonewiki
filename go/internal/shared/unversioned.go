@@ -75,7 +75,8 @@ func (sh *Shared) unversionedIn(ctx context.Context, ask storage.UnversionedAsk)
 // unversionedAmong: UnversionedFiles of ask, for a caller that asks of the
 // files rels alone, all in ask: one the history passed over, as in a folder
 // it can't open, is asked by itself, and an error where that can't tell
-// either; a folder that holds none of them stops nothing.
+// either; a folder that holds none of them stops nothing. A file the history
+// couldn't look at speaks for its whole folder, which it can't go into.
 func (sh *Shared) unversionedAmong(rels []string, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
 	ask.Strict = true
 	us, err := sh.UnversionedFiles(context.Background(), ask)
@@ -83,13 +84,16 @@ func (sh *Shared) unversionedAmong(rels []string, ask storage.UnversionedAsk) ([
 	if !skipped {
 		return us, err
 	}
+	shut, unnamed := slices.Clone(sk.Folders), len(sk.Entries) > len(sk.Folders)+len(sk.Files) // unnamed: any may be it
+	for _, rel := range sk.Files {
+		shut = append(shut, path.Dir(rel))
+	}
 	told := map[string]bool{}
 	for _, u := range us {
 		told[u.Rel] = true
 	}
 	for _, rel := range rels {
-		// An entry that is no folder's names its file in the store's words, not the wiki's: any may be it.
-		passed := len(sk.Entries) > len(sk.Folders) || slices.ContainsFunc(sk.Folders, func(dir string) bool { return strings.HasPrefix(rel, dir+"/") })
+		passed := unnamed || slices.ContainsFunc(shut, func(dir string) bool { return strings.HasPrefix(rel, dir+"/") })
 		if told[rel] || !passed {
 			continue
 		}

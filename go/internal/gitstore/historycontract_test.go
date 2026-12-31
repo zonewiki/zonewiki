@@ -433,6 +433,9 @@ func TestGitstoreUnversionedStrictNamesAFolderItCantOpen(t *testing.T) {
 		var sk *storage.Skipped
 		if errors.As(err, &sk) {
 			folders, entries = sk.Folders, len(sk.Entries)
+			if len(sk.Files) != entries-len(folders) || len(sk.Files) > 0 && sk.Files[0] != "ops/listed/kept.md" && sk.Files[0] != "main/shut/kept.md" {
+				t.Errorf("Unversioned(%+v) names the files %q of the entries %q", c.ask, sk.Files, sk.Entries)
+			}
 		}
 		if !slices.Equal(files, c.files) || !slices.Equal(folders, c.folders) || entries != c.entries || (err != nil) != (c.entries > 0) {
 			t.Errorf("Unversioned(%+v): %q, %v; want %q, past %q (%d entries)", c.ask, files, err, c.files, c.folders, c.entries)

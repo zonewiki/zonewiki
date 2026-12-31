@@ -561,7 +561,7 @@ func unopened(stderr string, in storage.Scope) error {
 		if dir, warned := grepWarned(line); warned && in.Enters(dir) {
 			sk.Entries, sk.Folders = append(sk.Entries, line), append(sk.Folders, dir)
 		} else if i := strings.LastIndex(line, ": "); i > 0 && !gitWordRE.MatchString(line) && in.Covers(line[:i]) {
-			sk.Entries = append(sk.Entries, line)
+			sk.Entries, sk.Files = append(sk.Entries, line), append(sk.Files, line[:i])
 		}
 	}
 	if sk.Entries == nil {

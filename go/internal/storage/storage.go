@@ -124,7 +124,8 @@ type Skipped struct {
 	// that is there and wasn't handed out (UnreadPages).
 	Unread []string
 	// Files: of those, a listing of entries' (Files.Entries) in a store
-	// without folders: the entries it couldn't read, by their rels.
+	// without folders, and what is unversioned (Unversioned, Strict): the
+	// entries it couldn't read or look at, by their rels.
 	Files []string
 }
 
