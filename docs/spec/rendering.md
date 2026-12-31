@@ -621,6 +621,7 @@ Of an ignored file Zonewiki says so instead of promising a version (`Shared.GitI
 | An assistant's write | a note that no version is kept (Every write is a version, in `docs/spec/mcp.md`) |
 | An assistant's undo (`undo_changes`) that takes a task file away | that git doesn't track it, so undoing the undo doesn't bring it back; read off the undo's landing, ignored or not: a file taken away that its commit doesn't name (`lostOf` in `go/internal/content/undo.go`), as git tells nothing of one that is gone |
 | An undo that would write over it | refused with that, as committing it first is no way out |
+| Reload theirs on a clash | refused with that, as the user's text would be in no version |
 | `POST /api/commit-file` | 400, that git ignores the file, to who could commit it; to another reader "File is not uncommitted", as of any file |
 | `zonewiki export` | that the file isn't in the export and committing won't change that (Text that is not committed, in `docs/spec/deployment.md`) |
 

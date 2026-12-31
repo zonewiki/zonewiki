@@ -502,7 +502,8 @@ const (
 // lost: two commits, "Set aside an edit of <slug>" and "Reload <slug>".
 // What the page held that was never in git is committed first; where git was
 // told not to look at the page nothing can commit it, so that is refused,
-// nothing written (store.Landing's Restores). A commit that fails stops it there: putting
+// nothing written (store.Landing's Restores), and so is a page git ignores,
+// whose commit would leave the user's text out without an error. A commit that fails stops it there: putting
 // theirs back would lose the text. The first write rests on the read of
 // theirs (s, EditorRead; where s has no stamp, the page as WritablePage
 // found it), the second on the page as the first left it: a hand edit
@@ -521,6 +522,13 @@ func (pg *Pages) SetAsideOp(ph shared.PagesHeld, user access.Asker, s *EditorSav
 	file, err := pg.WritablePage(user, slug)
 	if err != nil {
 		return err
+	}
+	if rel, ok := pg.WikiRel(file); ok {
+		if ignored, err := pg.GitIgnored(rel); err != nil {
+			return shared.PendingUnknown(err)
+		} else if len(ignored) > 0 {
+			return refusal.RefuseAs(refusal.RefusedConflict, msgPageSetAsideIgnored, slug)
+		}
 	}
 	at := s.at
 	if at.IsZero() {

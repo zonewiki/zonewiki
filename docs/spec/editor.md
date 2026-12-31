@@ -1137,6 +1137,7 @@ without git nothing to commit),
 then reloads,
 so what you typed, up to the click, is in the page's history,
 not lost.
+On a page git ignores, whose history can't keep it, or where git can't say, it is refused, nothing written: the banner says so, and the text stays to copy or to merge by hand (`TestASetAsideOnAnIgnoredPageKeepsTheText`).
 Refused, or answered by anything but the save API's `{set_aside}` (a lost session's login page), it doesn't reload: the banner stays and says the refusal's words, or "Zonewiki couldn’t set your text aside (its log says why). Your text is still here."
 
 #### Keep mine

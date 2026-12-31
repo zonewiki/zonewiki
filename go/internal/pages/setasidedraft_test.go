@@ -1,8 +1,12 @@
 package pages
 
 import (
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/access/accesstest"
+	"zonewiki/internal/plaintest"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -47,5 +51,34 @@ func TestASetAsideDropsTheDraftOfNoBaseItSetAside(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Reload theirs of a page git ignores, or where git can't say, is refused, as
+// no version would keep the text: the page holds theirs and the draft stays.
+func TestASetAsideOnAnIgnoredPageKeepsTheText(t *testing.T) {
+	storeOnDiskOnly(t, "a .gitignore")
+	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
+	const mine = "# Notes\n\nMine.\n"
+	accesstest.ByHand(t, cn.Access, "main/.gitignore", storeText("notes.md\n"))
+	accesstest.ByHand(t, cn.Access, "main/notes.md", storeText(meanwhileHand))
+	if err := cn.LeaveDraft(ph, "alice", "main/notes", mine, ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, untold := range []bool{false, true} {
+		if untold {
+			plaintest.FailingGit(t, "status")
+		}
+		err := cn.SetAsideOp(ph, access.AsUser("alice"), draftSaveRead(cn, "main/notes"), mine, meanwhileHand)
+		if re, ok := refusal.RefusalOf(err); err == nil || !untold && (!ok || re.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "git ignores “main/notes”")) {
+			t.Errorf("git failing %v: answers %v, want it refused", untold, err)
+		}
+		if got, _ := accesstest.DataFile(t, cn.Access, "main/notes.md"); got != meanwhileHand {
+			t.Errorf("git failing %v: the page holds %q, want theirs", untold, got)
+		}
+		if d, ok := cn.DraftLeft("alice", "main/notes"); !ok || d.Content != mine {
+			t.Errorf("git failing %v: the draft is %+v %v, want it kept", untold, d, ok)
+		}
 	}
 }
