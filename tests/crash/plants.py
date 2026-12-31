@@ -57,7 +57,7 @@ PLANTS = {
                 (("O4", "page in neither space"), ("O4", "task in neither space"), ("O4", "an original gone"), ("live", "wrong before any cut: a killed move:"))),
     # Not the sync of the packs' folder (SyncPacks): that one guards against file
     # systems that forget a synced file's name, which the model hasn't (fsmodel.py).
-    "P8": Plant("packs aren't synced before the loose objects go", "go/internal/gitrepo/gitrepo.go",
+    "P8": Plant("packs aren't synced before the loose objects go", "go/internal/gitrepo/gitsettings.go",
                 '{{"core.fsync", "pack,derived-metadata,-loose-object,-reference"}}', '{{"core.fsync", "-pack,derived-metadata,-loose-object,-reference"}}',
                 (("O5", "history broken: the pack "), ("O5", "a whole history left as broken: the pack "))),
     # Not by a removed member who clones: P6 makes that finding too.
