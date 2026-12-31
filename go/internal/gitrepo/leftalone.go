@@ -85,11 +85,10 @@ func (r Repo) LeftAlone() error {
 	// the config is lost or emptied, and what it forbade isn't known.
 	res := quiet(r.Run(context.Background(), Call{Timeout: time.Minute}, "config", "--local", "--includes", "--type=bool", "--get-regexp", `^(core\.repositoryformatversion|extensions\.preciousobjects)$`))
 	set := strings.Split(strings.TrimSpace(res.Stdout), "\n")
-	version := slices.ContainsFunc(set, func(line string) bool { return strings.HasPrefix(line, "core.repositoryformatversion ") })
 	switch {
 	case res.Code == 0 && slices.Contains(set, "extensions.preciousobjects true"):
 		return fmt.Errorf("%w: it has extensions.preciousObjects, so no object may be removed", ErrLeftAlone)
-	case res.Code != 0 || !version:
+	case res.Code != 0:
 		return fmt.Errorf("whether objects may be removed (extensions.preciousObjects) can't be told: %s",
 			cmp.Or(strings.TrimSpace(res.Stderr), ".git/config is lost or cut, it has no core.repositoryformatversion"))
 	}
