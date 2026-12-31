@@ -224,7 +224,7 @@ var zoneFileOwners = map[string]string{
 	"archive": "internal/store/", ".gitignore": "internal/store/",
 	"outbox-": "internal/store/", // outbox-<name>.tmp, a spooled mail being written
 	"booted":  "internal/store/",
-	"grants":  "internal/access/", "unsaved-files.json": "internal/access/", "spaces": "internal/access/", "spaces.log": "internal/access/",
+	"grants":  "internal/access/", "share-links": "internal/access/", "unsaved-files.json": "internal/access/", "spaces": "internal/access/", "spaces.log": "internal/access/",
 	"watch": "internal/shared/", "seen": "internal/tasks/", "drafts": "internal/pages/", "last-change": "internal/pages/",
 	"index/tasks": "internal/tasks/",
 	"index":       "internal/search/", "queries.jsonl": "internal/search/",
@@ -263,7 +263,7 @@ var zoneFileElsewhere = map[string]struct {
 	"internal/gitstore/aside.go asides.folder":           {1, "gitstore's own .zone/aside, its landings' folder (the store, below StatePath's Store)"},
 	"internal/spaces/settingsedit.go changeSettings":     {1, zoneSettingsFirstRead},
 	"internal/store/configfile.go Store.WithSpacesOf":    {1, "store, the settings' reader, loads the space book with them at load, at reload and for a deletion for good (access writes the spaces' files)"},
-	"internal/store/startkind.go Store.neverNamedShown":  {5, "whether the files only a wiki with users gets are there (the spaces' files, their log, the connections: access; the links, the removed users' names: spaces), for the words of a start refused before any of them is asked"},
+	"internal/store/startkind.go Store.neverNamedShown":  {6, "whether the files only a wiki with users gets are there (the spaces' files, their log, the connections, the share links: access; the links, the removed users' names: spaces), for the words of a start refused before any of them is asked"},
 	"internal/store/spaceerase.go Store.lastChangeTable": {1, "a space's deletion for good removes its store key's last-change table (pages reads it) with its folder, under the deletion's locks"},
 	"transfercut.go exportRun.copySettings":              {2, zoneTransfer},
 	"transfercut.go dropClonedState":                     {1, zoneTransfer},

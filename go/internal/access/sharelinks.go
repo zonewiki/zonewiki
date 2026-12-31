@@ -1,0 +1,441 @@
+// Share links: an address that shows one page, or the pages of one folder,
+// of a made space or the main one to whoever has it, without an account,
+// until a day at most 90 days on. They are kept in .zone/share-links (owner
+// only, not committed: state, like the connections in grants.go), each
+// token as its hash alone: the address is shown once. Here is the file and
+// who may still stand behind a link (makerWrites); what a link reaches is
+// the pages' to say, by what FindShare gives.
+//
+// A link never outlives its maker's right to write where it leads: that is
+// asked at each look, and what refuses it takes it out of the file
+// (SweepShares), so that a right given back brings no link back.
+//
+// Locks: the pages' lock, then the task files', then this list's
+// (sharesMu, .zone/share-links.lock), under which nothing is locked or
+// landed.
+
+package access
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/store"
+)
+
+const (
+	shareLongest  = 90 * 24 * time.Hour // no link opens longer after it was made, whatever the file says
+	sharesInSpace = 50                  // the most open links that lead into one space
+)
+
+// shareDays: how many days a link may be made for.
+var shareDays = []int{7, 30, 90}
+
+// ShareLink: a link as .zone/share-links keeps it.
+type ShareLink struct {
+	// ID: what names the link where it is listed, revoked and logged; it
+	// opens nothing.
+	ID string `json:"id"`
+	// Hash: HashToken of the address's token; the token itself is nowhere.
+	Hash string `json:"hash"`
+	// Target: the page (its slug) or the folder it shows. Its space is
+	// Target's place, kept nowhere beside it.
+	Target string `json:"target"`
+	// Folder: Target is a folder.
+	Folder bool `json:"folder"`
+	// By: the user who made it, and whose right to write it hangs on.
+	By string `json:"by"`
+	// Made: when. Before it (a clock set back) it opens nothing.
+	Made time.Time `json:"made"`
+	// Until: when it ends, never more than shareLongest after Made as read.
+	Until time.Time `json:"until"`
+	// Moving: its page or folder is on its way to another name or away
+	// (LiftShares). It opens nothing, but is listed, counted, revoked and
+	// swept as any other.
+	Moving bool `json:"moving"`
+}
+
+// shareHashRE: a hash as HashToken writes it.
+var shareHashRE = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// UnmarshalJSON: a link as the file has it, its end cut to shareLongest. An
+// entry that lacks what every link has is an error, and with it the whole
+// file: what was damaged may have been what ended a link.
+func (l *ShareLink) UnmarshalJSON(b []byte) error {
+	type kept ShareLink // without this method
+	var k kept
+	if err := json.Unmarshal(b, &k); err != nil {
+		return err
+	}
+	if k.ID == "" || !shareHashRE.MatchString(k.Hash) || k.Target == "" || k.By == "" || k.Made.IsZero() || k.Until.IsZero() {
+		return errors.New("an entry that is no share link")
+	}
+	if last := k.Made.Add(shareLongest); k.Until.After(last) {
+		k.Until = last
+	}
+	*l = ShareLink(k)
+	return nil
+}
+
+// The refusals, told from a failure by errors.Is.
+var (
+	// ErrNoShare: there is no such link, or it opens nothing: wrong, ended,
+	// revoked, moving, its maker's right lost. Which one isn't said.
+	ErrNoShare = errors.New("no such share link")
+	// ErrShareRefused: who asks may not make a link there, or nothing there
+	// can be shown by one.
+	ErrShareRefused = errors.New("no share link may be made there by who asks")
+	// ErrShareDays: a link is made for 7, 30 or 90 days, not for those asked.
+	ErrShareDays = errors.New("a share link is made for 7, 30 or 90 days")
+	// ErrSharesFull: the space has as many open links as it may have.
+	ErrSharesFull = fmt.Errorf("the space has %d open share links, the most it may have", sharesInSpace)
+)
+
+// errSharesSame: what an edit answers changeShares when it changed nothing,
+// so that nothing is written.
+var errSharesSame = errors.New("no share link changed")
+
+// shares: the links as the list kept in .zone/share-links, each until its
+// end. A file that holds null is damaged, not empty.
+func (ac *Access) shares() keptList[ShareLink] {
+	return keptList[ShareLink]{path: ac.StatePath("share-links"), mu: &ac.sharesMu, cache: &ac.sharesCache, nullIsDamage: true,
+		live: func(l ShareLink) bool { return ac.Now().Before(l.Until) }}
+}
+
+// noShares: no link was ever made, so there is nothing to read, sweep or
+// lift, and no file is made for it. A link that leads nowhere is a file.
+// Looked at under the links' lock: a first link being written (MakeShare,
+// its maker asked under the settings before) is waited for.
+func (ac *Access) noShares() bool {
+	ac.sharesMu.Lock()
+	defer ac.sharesMu.Unlock()
+	_, err := os.Lstat(ac.shares().path)
+	return errors.Is(err, os.ErrNotExist)
+}
+
+// sharePlace: the place target is in, where a link may lead to it: the main
+// space or a made one, not a space's own top folder, and no guide. The
+// settings say nothing in it: such a folder is its space's whoever is in it.
+func (ac *Access) sharePlace(target string, folder bool) (p place.Place, ok bool) {
+	if ac.KeptNowhere(target) || !folder && ac.GuidePage(target) {
+		return place.Place{}, false
+	}
+	p = ac.PlaceOf(target)
+	if folder { // by the folder, whose name is no page's: one called agents is no guide
+		p = ac.PlaceIn(target)
+	}
+	return p, p.Shared() || p.ForMembers()
+}
+
+// makerWrites: under the settings s, l's maker can sign in and writes what l
+// shows, the one question a link hangs on: no for who was removed, disabled
+// or made a viewer, left the space or only reads there, and in an archived,
+// closed or unreadable one. The account is asked apart, as the main space's
+// everyone takes in any name. A folder is asked as MayMakePageIn does.
+func (ac *Access) makerWrites(s *people.Settings, l ShareLink) bool {
+	p, ok := ac.sharePlace(l.Target, l.Folder)
+	if !ok || s == nil || AccountGone(s, l.By) {
+		return false
+	}
+	maker := AsUser(l.By)
+	maker.Under = s
+	if l.Folder {
+		return ac.Sees(p, maker) && ac.Writes(p, maker)
+	}
+	return ac.CanWrite(maker, l.Target)
+}
+
+// shareEnds: s ends l for good: its maker doesn't write there (makerWrites),
+// and that isn't only because the space's file can't be read just then. The
+// look at each request refuses such a one meanwhile.
+func (ac *Access) shareEnds(s *people.Settings, l ShareLink) bool {
+	if ac.makerWrites(s, l) {
+		return false
+	}
+	p, ok := ac.sharePlace(l.Target, l.Folder)
+	if !ok || AccountGone(s, l.By) || ac.IsViewer(s, l.By) {
+		return true
+	}
+	return !slices.ContainsFunc(s.Spaces().Unreadable(), func(file string) bool {
+		return file == people.SpaceFileName(p.LimitName()) || file == people.StateDirName+"/"+people.SpaceFilesDir
+	})
+}
+
+// unsweptShares: the settings whose sweep of the links isn't written yet,
+// under way or failed (SweepShares), oldest first.
+func (ac *Access) unsweptShares() []*people.Settings {
+	ac.sharesUnswept.Lock()
+	defer ac.sharesUnswept.Unlock()
+	return slices.Clone(ac.sharesUnswept.sets)
+}
+
+// sharesSwept: what the settings in done end is out of the file.
+func (ac *Access) sharesSwept(done ...*people.Settings) {
+	ac.sharesUnswept.Lock()
+	defer ac.sharesUnswept.Unlock()
+	ac.sharesUnswept.sets = slices.DeleteFunc(ac.sharesUnswept.sets, func(s *people.Settings) bool { return slices.Contains(done, s) })
+}
+
+// changeShares: a change of the links' file, the only way it is written:
+// first the links that a set not swept yet ends go (n of them), then edit
+// changes the rest, asked under the links' locks: it locks nothing.
+// errSharesSame from edit, with the links it was given: nothing of its own
+// to write. Written, or nothing to write: those sets are swept.
+func (ac *Access) changeShares(edit func(links []ShareLink) ([]ShareLink, error)) (n int, err error) {
+	var unswept []*people.Settings
+	err = ac.shares().change(func(links []ShareLink) ([]ShareLink, error) {
+		unswept = ac.unsweptShares()
+		had := len(links)
+		links = slices.DeleteFunc(links, func(l ShareLink) bool {
+			return slices.ContainsFunc(unswept, func(s *people.Settings) bool { return ac.shareEnds(s, l) })
+		})
+		n = had - len(links)
+		links, err := edit(links)
+		if n > 0 && errors.Is(err, errSharesSame) {
+			return links, nil
+		}
+		return links, err
+	})
+	if err != nil && !errors.Is(err, errSharesSame) {
+		return 0, err
+	}
+	ac.sharesSwept(unswept...)
+	return n, nil
+}
+
+// MakeShare: a new link of user's to the page or folder target, for days
+// (7, 30 or 90): its token, to show once, and the link. Whether user writes
+// there, as they ask and as the link's maker, is asked under the links'
+// lock: a right lost meanwhile is seen here, or the link is in the file
+// before the sweep that follows the loss reads it. The caller holds the
+// pages' lock and has seen that target is there and may be shown: that is
+// not asked here. Refused: ErrShareDays, ErrShareRefused, ErrSharesFull. No
+// token comes with an error.
+func (ac *Access) MakeShare(user Asker, target string, folder bool, days int) (token string, l ShareLink, err error) {
+	if !slices.Contains(shareDays, days) {
+		return "", ShareLink{}, ErrShareDays
+	}
+	token = store.NewToken()
+	made := ac.Now().UTC().Truncate(time.Second)
+	l = ShareLink{ID: store.NewToken()[:16], Hash: people.HashToken(token), Target: target, Folder: folder, By: user.Name,
+		Made: made, Until: made.Add(time.Duration(days) * 24 * time.Hour)}
+	_, err = ac.changeShares(func(links []ShareLink) ([]ShareLink, error) {
+		may := ac.CanWrite
+		if folder {
+			may = ac.MayMakePageIn
+		}
+		p, ok := ac.sharePlace(target, folder)
+		if !ok || !may(user, target) || !ac.makerWrites(ac.Settings(), l) {
+			return nil, ErrShareRefused
+		}
+		open := 0
+		for _, o := range links {
+			if at, _ := ac.sharePlace(o.Target, o.Folder); at == p {
+				open++
+			}
+		}
+		if open >= sharesInSpace {
+			return nil, ErrSharesFull
+		}
+		return append(links, l), nil
+	})
+	if err != nil {
+		return "", ShareLink{}, err
+	}
+	return token, l, nil
+}
+
+// FindShare: the link whose token this is, if it opens under the settings s
+// (the set the answer is worked out of, UnderOneSet) and under every set not
+// swept yet; else ErrNoShare, whatever the reason. Any other error: the
+// links can't be read, and it can't be told. Every link is compared, in
+// constant time. What it shows is still to be asked of each page
+// (noshare, guides): this says only that the link holds.
+func (ac *Access) FindShare(token string, s *people.Settings) (ShareLink, error) {
+	unswept := ac.unsweptShares() // before the file: a set swept between the two is seen in the file
+	links, err := ac.shares().read()
+	if err != nil {
+		return ShareLink{}, err
+	}
+	hash, at := people.HashToken(token), -1
+	for i := range links {
+		if SameHash(links[i].Hash, hash) {
+			at = i
+		}
+	}
+	if token == "" || at < 0 {
+		return ShareLink{}, ErrNoShare
+	}
+	l := links[at]
+	if l.Moving || ac.Now().Before(l.Made) || !ac.makerWrites(s, l) ||
+		slices.ContainsFunc(unswept, func(s *people.Settings) bool { return !ac.makerWrites(s, l) }) {
+		return ShareLink{}, ErrNoShare
+	}
+	return l, nil
+}
+
+// Shares: every link that hasn't ended, oldest first, those moving and those
+// about to be swept too; none without the file. Whom a link is shown to,
+// and whether with its Target's name, is the caller's to ask.
+func (ac *Access) Shares() ([]ShareLink, error) { return ac.shares().read() }
+
+// RevokeShare ends the link id, if may says yes of it as the file has it
+// then (asked under the links' lock: it locks nothing), and gives it back
+// as it was; else ErrNoShare, for one refused as for one not there. Any
+// other error: it isn't known to be revoked.
+func (ac *Access) RevokeShare(id string, may func(l ShareLink) bool) (was ShareLink, err error) {
+	if ac.noShares() {
+		return ShareLink{}, ErrNoShare
+	}
+	_, err = ac.changeShares(func(links []ShareLink) ([]ShareLink, error) {
+		i := slices.IndexFunc(links, func(l ShareLink) bool { return l.ID == id })
+		if i < 0 || !may(links[i]) {
+			return nil, ErrNoShare
+		}
+		was = links[i]
+		return slices.Delete(links, i, i+1), nil
+	})
+	if err != nil {
+		return ShareLink{}, err
+	}
+	return was, nil
+}
+
+// LiftShares marks the links that a landing is about to take the page or
+// folder from as moving, before anything of it is written, and gives them
+// as they were, for PlaceShares: those to a page of pages (each deleted, or
+// moved away), and where the folder folder moves ("": none does) those to
+// it and to every page and folder below it. A stop from here on leaves a
+// link that opens nothing. Nothing is written where no link is meant; where
+// one is, the links an earlier stop left moving go with it. An error: the
+// landing is to be refused. The caller holds the pages' lock until
+// PlaceShares.
+func (ac *Access) LiftShares(pages []string, folder string) ([]ShareLink, error) {
+	if len(pages) == 0 && folder == "" || ac.noShares() {
+		return nil, nil
+	}
+	var lifted []ShareLink
+	_, err := ac.changeShares(func(links []ShareLink) ([]ShareLink, error) {
+		links = slices.DeleteFunc(links, func(l ShareLink) bool { return l.Moving })
+		for i, l := range links {
+			goes := !l.Folder && slices.Contains(pages, l.Target)
+			below := folder != "" && (l.Folder && l.Target == folder || strings.HasPrefix(l.Target, folder+"/"))
+			if goes || below {
+				lifted = append(lifted, l)
+				links[i].Moving = true
+			}
+		}
+		if len(lifted) == 0 {
+			return links, errSharesSame
+		}
+		return links, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return lifted, nil
+}
+
+// PlaceShares ends what LiftShares began, once the landing is done: each
+// link of lifted gets the name names has for its ID, its old one where the
+// landing wrote nothing; one without a name there ends. A link follows only
+// within its space, and only while its maker still writes there; one
+// revoked or swept meanwhile stays gone. For a folder's link the caller
+// names one only where the new folder held no page before the landing. An
+// error: the links are left moving, and open nothing.
+func (ac *Access) PlaceShares(lifted []ShareLink, names map[string]string) error {
+	if len(lifted) == 0 {
+		return nil
+	}
+	_, err := ac.changeShares(func(links []ShareLink) ([]ShareLink, error) {
+		var kept []ShareLink
+		found := false
+		for _, l := range links {
+			if !l.Moving || !slices.ContainsFunc(lifted, func(o ShareLink) bool { return o.ID == l.ID }) {
+				kept = append(kept, l)
+				continue
+			}
+			found = true
+			from, _ := ac.sharePlace(l.Target, l.Folder)
+			l.Target, l.Moving = names[l.ID], false
+			if to, ok := ac.sharePlace(l.Target, l.Folder); ok && to == from && ac.makerWrites(ac.Settings(), l) {
+				kept = append(kept, l)
+			}
+		}
+		if !found {
+			return links, errSharesSame
+		}
+		return kept, nil
+	})
+	return err
+}
+
+// SweepShares ends every link whose maker doesn't write there under s, the
+// settings just taken (not those in effect by now: who was taken off a
+// space and put back right after is still seen), and says how many. A link
+// in a space whose file can't be read under s stays, refused meanwhile
+// (shareEnds). Until it is written, also where it fails, s is held against
+// every link (FindShare), and the next change of the file that succeeds
+// does the rest. Called with the store's ReloadMu let go; the caller logs
+// the error.
+func (ac *Access) SweepShares(s *people.Settings) (int, error) { return ac.sweepShares(s, false) }
+
+// SweepSharesAtStart: SweepShares, and the links a stop left moving go too.
+// Only before anything is served: a landing under way has its own moving.
+func (ac *Access) SweepSharesAtStart(s *people.Settings) (int, error) { return ac.sweepShares(s, true) }
+
+func (ac *Access) sweepShares(s *people.Settings, start bool) (int, error) {
+	if s == nil || s.Spaces() == nil { // else every link would end by lists nobody read
+		return 0, errors.New("the share links can't be swept by settings without the spaces' lists")
+	}
+	ac.sharesUnswept.Lock()
+	ac.sharesUnswept.sets = append(ac.sharesUnswept.sets, s)
+	ac.sharesUnswept.Unlock()
+	if ac.noShares() {
+		ac.sharesSwept(s)
+		return 0, nil
+	}
+	left := 0
+	n, err := ac.changeShares(func(links []ShareLink) ([]ShareLink, error) {
+		had := len(links)
+		if start {
+			links = slices.DeleteFunc(links, func(l ShareLink) bool { return l.Moving })
+		}
+		if left = had - len(links); left == 0 {
+			return links, errSharesSame
+		}
+		return links, nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return n + left, nil
+}
+
+// EndAllShares ends every link by taking their file away, synced, one that
+// can't be read too, and says how many there were (-1: it couldn't be read;
+// 0 without a file). An error names the file, .zone/share-links: links may
+// be left in it.
+func (ac *Access) EndAllShares() (int, error) {
+	if ac.noShares() {
+		return 0, nil
+	}
+	links, err := ac.shares().read()
+	n := len(links)
+	if err != nil {
+		n = -1
+	}
+	if err := ac.shares().remove(); err != nil {
+		return 0, fmt.Errorf("%s/share-links can't be removed: %w", people.StateDirName, atomicfile.WithoutPath(err))
+	}
+	ac.sharesSwept(ac.unsweptShares()...)
+	return n, nil
+}

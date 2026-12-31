@@ -66,6 +66,9 @@ func TestNamedWordsNeverHadAUser(t *testing.T) {
 		}, false},
 		"connections": {[]string{"main/.git"}, func(t *testing.T, st *Store) { namedWordsWrite(t, st, people.StateDirName+"/grants", "[]\n") }, false},
 		"links":       {[]string{"main/.git"}, func(t *testing.T, st *Store) { namedWordsWrite(t, st, people.StateDirName+"/links", "[]\n") }, false},
+		"share links": {[]string{"main/.git"}, func(t *testing.T, st *Store) {
+			namedWordsWrite(t, st, people.StateDirName+"/share-links", "[]\n")
+		}, false},
 		"a made space's file": {[]string{"main/.git"}, func(t *testing.T, st *Store) {
 			namedWordsWrite(t, st, people.SpaceFileName("dev"), "members = alice:owns\n")
 		}, false},

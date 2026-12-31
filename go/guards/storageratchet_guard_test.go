@@ -300,6 +300,7 @@ var storageReadsIn = map[string]string{
 	"internal/access/grants.go":                          zoneOwnFile,
 	"internal/access/keptlist.go":                        zoneOwnFile,
 	"internal/access/opensequences.go":                   zoneSequences,
+	"internal/access/sharelinks.go":                      zoneOwnFile,
 	"internal/access/pagepaths.go WikiRoot":              "the wiki's folder, its links followed: a path, no file's text",
 	"internal/access/pagepaths.go walkPages":             "the git store's walk of the start (StartWalk), for the marks and temp files a listing leaves out",
 	"internal/access/pagepaths.go wikiPages":             "the store's pages opened (Store.OpenPages)",

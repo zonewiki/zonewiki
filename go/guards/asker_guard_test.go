@@ -48,6 +48,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 		"tellMentioned",  // who was mentioned: do they see the task, before a mail
 		"tellMentions",   // who a page names: do they see the page, before a note and a mail
 		"UsersWhere",     // each user who can sign in: are they in a place without a member list, do they write there (PlacePeople: a task's files)
+		"makerWrites",    // who made a share link, by its entry in .zone/share-links: do they write there still
 		"sessionRequest", // a session's user, or a public wiki's visitor
 		"tokenUser",      // an MCP token's user (for mcpAuthorized): a token is of no connection
 		"ticketAsker",    // the user of an upload ticket handed out under their MCP token, while it is still theirs: of no connection, as mcpAuthorized

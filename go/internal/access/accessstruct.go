@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -60,6 +61,18 @@ type Access struct {
 	// grantsMu with the file lock: one change of the connections at a time,
 	// the server's and a command's.
 	grantsMu sync.Mutex
+
+	// sharesCache, sharesMu: the same of the share links (sharelinks.go).
+	sharesCache keptCache[ShareLink]
+	sharesMu    sync.Mutex
+
+	// sharesUnswept: the settings that may end share links still in their
+	// file (SweepShares), each held against every link until a change of the
+	// file has taken those out; its own lock.
+	sharesUnswept struct {
+		sync.Mutex
+		sets []*people.Settings
+	}
 
 	// partsSaid: the parts of the wiki that couldn't be listed (ByParts),
 	// as the log has them.
