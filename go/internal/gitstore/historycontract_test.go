@@ -442,12 +442,15 @@ func TestGitstoreUnversionedStrictNamesAFolderItCantOpen(t *testing.T) {
 
 // One file git can't look for (new or ignored, in a folder it can go into and
 // not list) or look at (in one it can list and not go into) is an error, never
-// "as committed"; what it tracks and can look at is answered all the same.
+// "as committed"; what it tracks and can look at is answered all the same, and
+// so is what it lists though its index lacks it (git rm --cached). Nor is one
+// "as committed" where git can't say whether it tracks it. Not parallel: it
+// sets PATH.
 func TestGitstoreUnversionedOfAFileItCantLookFor(t *testing.T) {
-	t.Parallel()
 	h, _ := historyGitMake(t, storagetest.Rules(), []storagetest.HistoryStep{
-		{User: "alice", Message: "first", At: time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC), Put: map[string]string{"main/in/same.md": "a\n", "main/in/changed.md": "a\n", "main/listed/same.md": "a\n"}},
+		{User: "alice", Message: "first", At: time.Date(2026, 3, 1, 9, 0, 0, 0, time.UTC), Put: map[string]string{"main/in/same.md": "a\n", "main/in/changed.md": "a\n", "main/in/dropped.md": "a\n", "main/listed/same.md": "a\n"}},
 	}, map[string]string{"main/in/changed.md": "b\n", "main/in/new.md": "x\n", "main/in/ignored.md": "x\n", ".gitignore": "ignored.md\n"})
+	historyGitRun(t, h.(*Store).root, "alice", time.Now(), "rm", "-q", "--cached", "main/in/dropped.md")
 	for folder, mode := range map[string]os.FileMode{"in": 0o300, "listed": 0o444} {
 		dir := filepath.Join(h.(*Store).root, "main", folder)
 		modetest.Unreadable(t, dir)
@@ -459,13 +462,17 @@ func TestGitstoreUnversionedOfAFileItCantLookFor(t *testing.T) {
 		files int
 		told  bool
 	}{
-		"main/in/same.md": {0, true}, "main/in/changed.md": {1, true},
+		"main/in/same.md": {0, true}, "main/in/changed.md": {1, true}, "main/in/dropped.md": {1, true},
 		"main/in/new.md": {0, false}, "main/in/ignored.md": {0, false}, "main/listed/same.md": {0, false},
 	} {
 		got, err := h.Unversioned(t.Context(), storage.UnversionedAsk{Rel: rel, Ignored: true})
 		if len(got) != want.files || (err == nil) != want.told {
 			t.Errorf("%s: %+v, %v; want %d, told %v", rel, got, err, want.files, want.told)
 		}
+	}
+	historyCountedGit(t, "ls-files", "exit 1")
+	if got, err := h.Unversioned(t.Context(), storage.UnversionedAsk{Rel: "main/in/new.md"}); len(got) != 0 || err == nil || !strings.Contains(err.Error(), "ls-files") {
+		t.Errorf("ls-files failing: %+v, %v; want its failure", got, err)
 	}
 }
 
