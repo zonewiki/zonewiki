@@ -493,7 +493,7 @@ func (l importLook) count(src *wikiarchive.ZipSource) (files int, err error) {
 			in = in[:len(in)-1]
 		}
 		if len(in) > importMaxDepth {
-			return refusal.RefuseAs(refusal.RefusedTooLarge, msgImportTooDeep, tasksyntax.CutRunes(strings.Join(name, "/"), 60, "…"), importMaxDepth)
+			return refusal.RefuseAs(refusal.RefusedTooLarge, msgImportTooDeep, oplog.Printable(tasksyntax.CutRunes(strings.Join(name, "/"), 60, "…")), importMaxDepth)
 		}
 		// Up to the first folder known, so a folder is met once. The names
 		// share in's text: the list's bytes bound them (importMaxList).

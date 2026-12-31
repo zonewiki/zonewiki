@@ -143,9 +143,10 @@ func TestUnpackImportTakesAndCountsWhatIsImported(t *testing.T) {
 		"a vault with a big trash": {append([]string{"n/a.md"}, many(importMaxEntries+1, "n/.trash/%d.md")...), []string{"n/a.md"}, "n", "n", false},
 		"too many notes":           {many(importMaxEntries+1, "n/%d.md"), nil, "", "", false},
 		// Folders no entry of the zip is, only its files' names have.
-		"too many folders":  {many(importMaxEntries/importMaxDepth+1, "n%d/"+strings.Repeat("a/", importMaxDepth-1)+"b.md"), nil, "", "", false},
-		"a note too deep":   {[]string{strings.Repeat("a/", importMaxDepth+1) + "b.md"}, nil, "", "", false},
-		"a folder too deep": {[]string{strings.TrimSuffix(tooDeep, "b.md")}, nil, "", "", false},
+		"too many folders":                          {many(importMaxEntries/importMaxDepth+1, "n%d/"+strings.Repeat("a/", importMaxDepth-1)+"b.md"), nil, "", "", false},
+		"a note too deep":                           {[]string{strings.Repeat("a/", importMaxDepth+1) + "b.md"}, nil, "", "", false},
+		"a note too deep whose name turns the text": {[]string{strings.Repeat("a\u202e/", importMaxDepth+1) + "b.md"}, nil, "", "", false},
+		"a folder too deep":                         {[]string{strings.TrimSuffix(tooDeep, "b.md")}, nil, "", "", false},
 		// A .md file makes it notes, however deep it lies: not left out unsaid.
 		"a note too deep beside a pages folder": {[]string{"pages/a.txt", tooDeep}, nil, "", "", false},
 		"a DokuWiki with a deep cache":          {[]string{"pages/a.txt", "cache/" + strings.Repeat("a/", importMaxDepth) + "b.i"}, []string{"pages/a.txt"}, "", "v", false},
@@ -175,6 +176,9 @@ func TestUnpackImportTakesAndCountsWhatIsImported(t *testing.T) {
 				continue
 			}
 			deep := slices.ContainsFunc(c.names, func(n string) bool { return strings.HasPrefix(n, strings.Repeat("a/", importMaxDepth+1)) })
+			if strings.Contains(pe.Text(), "\u202e") {
+				t.Errorf("%s: %q; want what turns the text escaped", name, pe.Text())
+			}
 			if named := strings.Contains(pe.Text(), "“"+strings.Repeat("a/", 30)+"…”"); named != deep {
 				t.Errorf("%s: %q; want the one too deep named, shortened, and no other", name, pe.Text())
 			}
