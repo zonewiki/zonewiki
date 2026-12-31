@@ -10,9 +10,10 @@ import (
 
 // A command's change of the settings ends the share links of who lost their
 // right by it, under the settings it wrote and with nobody running: given
-// back before anyone looks, the right opens no link again. No file of links:
-// none is made. One that can't be written: the change stands and the error
-// says what is left.
+// back before anyone looks, the right opens no link again. Whatever the
+// command's own ZONE_SHARE_LINKS (off here), as a server may have it on. No
+// file of links: none is made. One that can't be written: the change stands
+// and the error says what is left.
 func TestACommandsChangeEndsTheShareLinks(t *testing.T) {
 	t.Parallel()
 	wk := twinsWiki(t)
@@ -38,7 +39,6 @@ func TestACommandsChangeEndsTheShareLinks(t *testing.T) {
 		_, _, err := wk.MakeShare(access.AsUser(user), "barn/x", false, 7)
 		mustDo(t, err)
 	}
-	wk.Cfg.ShareLinks = true
 	mustDo(t, disabled(true))
 	mustDo(t, disabled(false))
 	for _, file := range []string{"share-links", "share-links.lock"} {
@@ -48,11 +48,6 @@ func TestACommandsChangeEndsTheShareLinks(t *testing.T) {
 	}
 	made("ben")
 	made("root")
-	wk.Cfg.ShareLinks = false
-	mustDo(t, disabled(true))
-	mustDo(t, disabled(false))
-	left("with links off", "ben", "root")
-	wk.Cfg.ShareLinks = true
 	mustDo(t, disabled(true))
 	mustDo(t, disabled(false))
 	left("disabled and enabled", "root")

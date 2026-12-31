@@ -74,9 +74,7 @@ func TestAChangeLeavesTheSameByTheBrowserAndACommand(t *testing.T) {
 				if by != "" {
 					mustDo(t, wk.changeSettings(by, c.renamed, func(f *settingsfile.File) error { c.edit(f); return nil }))
 				} else {
-					was := wk.Current.Swap(nil)
 					st := followStep(t, wk, by, c.renamed, c.edit)
-					wk.Current.Store(was)
 					followLook(wk)
 					wk.oldNamesOut(st) // a renaming is the browser's alone
 				}

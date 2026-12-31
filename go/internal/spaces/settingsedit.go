@@ -66,11 +66,9 @@ func SharesLeft(err error) bool { return errors.As(err, new(sharesLeftError)) }
 // sharesWritten: the share links the settings s, which a command has just
 // written, refuse with the spaces' lists as they are, ended, the settings'
 // lock held: no Zonewiki may be running, or none look before the right is
-// given back. With share links off nothing: the start ends them all.
+// given back. By the file alone, not the command's own ZONE_SHARE_LINKS: a
+// server beside it may have them on.
 func (sps *Spaces) sharesWritten(s *people.Settings) error {
-	if !sps.Cfg.ShareLinks {
-		return nil
-	}
 	if _, err := sps.SweepShares(sps.WithSpaceFiles(s)); err != nil {
 		return sharesLeftError{err}
 	}
