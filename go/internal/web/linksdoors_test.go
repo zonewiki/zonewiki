@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/branchlocktest"
 	"zonewiki/internal/layouttest"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
@@ -413,7 +414,8 @@ func TestLinksDoorsDidYouMeanOnlyWhatTheAskerSeesOnSQLiteToo(t *testing.T) {
 // it in both places: a 409 that says so, why and what to do, first of all to
 // commit the new copy where it isn't committed; also as here with a task's
 // link re-pointed, its file among the move's writes; and refused as git
-// ignores a file it puts, the same way, that file named. Who watches the page
+// ignores a file it puts, the same way, that file named, or as the folder it
+// leaves can't be written in, no folder named. Who watches the page
 // goes on watching the original, and links elsewhere stay.
 func TestLinksDoorsStoppedMoveSaysBothPlaces(t *testing.T) {
 	t.Parallel()
@@ -437,6 +439,7 @@ func TestLinksDoorsStoppedMoveSaysBothPlaces(t *testing.T) {
 			"new edited":  ", as the new copy was changed meanwhile or can't be read. Compare the two, then delete the one you don't want.",
 			"failed":      ", as a write failed. Compare the two, and delete the old one only once the new one is whole and committed.",
 			"ignored":     "",
+			"locked":      "",
 		} {
 			t.Run(name+", "+why, func(t *testing.T) {
 				t.Parallel()
@@ -478,6 +481,20 @@ func TestLinksDoorsStoppedMoveSaysBothPlaces(t *testing.T) {
 					aside := d.wk.Store.StatePath("aside")
 					wikitest.AfterSequenceGain(d.wk, func() error { return errors.Join(os.RemoveAll(aside), os.WriteFile(aside, nil, 0o600)) })
 				}
+				old := filepath.Join(data, filepath.FromSlash(d.rel(key, inner)))
+				if why == "locked" {
+					if !modetest.FolderModeHolds(t) {
+						t.Skip("this process writes past a folder's mode")
+					}
+					dir := old // a folder moved
+					if name != "a folder" {
+						dir = filepath.Dir(old)
+					}
+					if err := os.Chmod(dir, 0o555); err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+				}
 				far := filepath.Join(data, filepath.FromSlash(d.rel("main", "far"))+".md")
 				was, _ := os.ReadFile(far)
 				w = d.do("alice", "POST", c.post+d.rel(key, inner), form)
@@ -486,6 +503,9 @@ func TestLinksDoorsStoppedMoveSaysBothPlaces(t *testing.T) {
 				if why == "ignored" {
 					file := map[string]string{"ops/notes": "ops/notes/n"}[c.to]
 					want = "Nothing was written: this change reaches two spaces kept apart, and a .gitignore names “" + cmp.Or(file, c.to) + ".md”, a file it would write, so no version of it would be kept."
+				}
+				if why == "locked" {
+					want = "This change reaches two spaces kept apart, and Zonewiki can't write in a folder of one of them: nothing was written."
 				}
 				if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusConflict || got != want {
 					t.Errorf("answers %d %q %q, want 409 %q", w.Code, w.Header().Get("Location"), got, want)

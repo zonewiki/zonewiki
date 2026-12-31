@@ -1,6 +1,7 @@
 // What a change across stores (LandSequence) is asked before its first part
-// lands: that each file is as it was read, each store keeps a history, and git
-// ignores none of the files put and looks at each one taken away.
+// lands: that each file is as it was read, each store keeps a history, git
+// ignores none of the files put and looks at each one taken away, and each of
+// their folders can be written in.
 
 package store
 
@@ -10,7 +11,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/gitstore"
@@ -18,6 +22,8 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/router"
 	"zonewiki/internal/storage"
+
+	"golang.org/x/sys/unix"
 )
 
 // The steps of a sequence, where a test (Steps) or the fault matrix may
@@ -158,6 +164,70 @@ func (st *Store) ignoredOf(key storage.StoreKey, rels []string) ([]string, error
 	}), err
 }
 
+// FolderError: a change across stores refused, nothing written, as one of its
+// folders can't be written in (foldersRefused); for errors.Is. Its words name
+// no folder, which its user may not see; the log does. Open to the doors: a
+// dialog can't tell it from the names typed, so the web answers it itself.
+//
+//zone:door
+type FolderError struct{}
+
+// Error: the refusal's words.
+func (e FolderError) Error() string { return e.Unwrap().Error() }
+
+// Unwrap: the refusal, for refusal.RefusalOf.
+func (FolderError) Unwrap() error {
+	return refusal.RefuseAs(refusal.RefusedConflict, msgSequenceFolder)
+}
+
+// foldersRefused: a FolderError where a file p puts, or one it takes
+// away, is in a folder Zonewiki can't write in: found out as p lands, after
+// the parts before it, what moves would stay in its old place too, for all
+// who read there. A write that may fail alone (MayFail) isn't asked in the
+// last part, where it stops nothing; in one before it does (committed). A
+// folder locked after this still stops the sequence between its parts.
+func (st *Store) foldersRefused(p *seqPart, last bool) error {
+	root := st.repoOf(p.Key).dir()
+	for _, w := range p.l.Writes {
+		for _, rel := range []string{w.Rel, w.From} {
+			if w.MayFail && last || rel == "" {
+				continue
+			}
+			inner, ok := router.RelsOf(p.Key).Inner(rel)
+			if !ok {
+				return fmt.Errorf("%q isn't of the store %q: refused, nothing written", rel, p.Key)
+			}
+			if err := folderWritable(root, filepath.Join(root, filepath.FromSlash(inner)), rel == w.From || w.Removes()); err != nil {
+				oplog.Logf("a sequence refused: the folder of %q can't be written in: %v", rel, err)
+				return FolderError{}
+			}
+		}
+	}
+	return nil
+}
+
+// folderWritable: nil where the file at path, in root, can be put, or taken
+// away (takes), as far as its folder says: the nearest one there, up to
+// root, may be written in. One to take away that isn't there needs none. The
+// kernel is asked (access(2), which knows root, access lists and a
+// read-only mount), not a file made: a start sweeps no _tasks/, so a kill
+// would leave one there.
+func folderWritable(root, path string, takes bool) error {
+	if takes {
+		if _, err := os.Lstat(path); err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+	}
+	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+		if err := unix.Access(dir, unix.W_OK|unix.X_OK); !errors.Is(err, fs.ErrNotExist) || dir == root {
+			return err
+		}
+	}
+}
+
 // openPagesNow: the wiki's pages as OpenPages opened them for its
 // folder; an error where it hasn't (nothing to read a sequence's files from).
 func (st *Store) openPagesNow() (Pages, error) {
@@ -169,11 +239,12 @@ func (st *Store) openPagesNow() (Pages, error) {
 	return st.pageStore.pages, nil
 }
 
-// partChecked: nil where p can land as far as can be told now: each of its
+// partChecked: nil where p, the last part or not, can land as far as can be told now: each of its
 // Expects holds (sequenceStamp), each upload's bytes can be read, its store
 // keeps a history (SequenceHistoryRefused) whose head can be read, git ignores no file it puts
-// (ignoredRefused) and looks at each it takes away (markedRefused). Else a refusal or an error, nothing written.
-func (st *Store) partChecked(ctx context.Context, pages Pages, p *seqPart) error {
+// (ignoredRefused) and looks at each it takes away (markedRefused), and its
+// folders can be written in (foldersRefused). Else a refusal or an error, nothing written.
+func (st *Store) partChecked(ctx context.Context, pages Pages, p *seqPart, last bool) error {
 	for _, e := range p.l.Expect {
 		switch at, err := sequenceStamp(ctx, pages, e.Rel); {
 		case err != nil:
@@ -203,7 +274,10 @@ func (st *Store) partChecked(ctx context.Context, pages Pages, p *seqPart) error
 	if err := st.ignoredRefused(p); err != nil {
 		return err
 	}
-	return st.markedRefused(p)
+	if err := st.markedRefused(p); err != nil {
+		return err
+	}
+	return st.foldersRefused(p, last)
 }
 
 // sequenceStamp: the stamp of the wiki's rel as pages hold it now: a page's

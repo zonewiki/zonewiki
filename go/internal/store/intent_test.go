@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
@@ -275,6 +276,66 @@ func TestSequenceNoHistoryRefusedNothingWritten(t *testing.T) {
 				t.Errorf("intents %v, want none", dirs)
 			}
 			if routedRepoState(t, main) != befores[0] || routedRepoState(t, dev) != befores[1] || len(heard()) != 0 {
+				t.Error("a refused sequence wrote something")
+			}
+		})
+	}
+}
+
+// A sequence one of whose folders can't be written in is refused before
+// anything is written, whichever part it is of: else the first part would
+// land and what moves be in both stores. So where only a write that may fail
+// alone is there, but in the last part, where that stops nothing. A file to
+// take away that isn't there is asked no folder.
+func TestSequenceFolderNotWritableRefusedNothingWritten(t *testing.T) {
+	t.Parallel()
+	if !modetest.FolderModeHolds(t) {
+		t.Skip("this process writes past a folder's mode")
+	}
+	link := routedText("main/notes/link.md", "# linked\n")
+	link.MayFail = true
+	put, take := routedText("dev/moved.md", "# main\n"), storage.Write{Rel: "main/index.md"}
+	for name, c := range map[string]struct {
+		writes  []storage.Write
+		dir     string
+		refused bool
+		lands   bool
+	}{
+		"a loss":                          {[]storage.Write{put, take, {Rel: "main/notes/old.md"}}, "main/notes", true, false},
+		"a rewrite":                       {[]storage.Write{put, take, routedText("main/notes/old.md", "# new\n")}, "main/notes", true, false},
+		"a gain in a folder to make":      {[]storage.Write{put, take, routedText("dev/notes/deep/new.md", "# new\n")}, "dev/notes", true, false},
+		"one that may fail, a loss after": {[]storage.Write{put, take, link}, "main/notes", true, false},
+		"one that may fail, last":         {[]storage.Write{put, link}, "main/notes", false, true},
+		"a loss not there":                {[]storage.Write{put, take, {Rel: "main/notes/none.md"}}, "main/notes", false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			st, main, dev, _ := routedStore(t)
+			for _, r := range []*repo{main, dev} {
+				if err := errors.Join(os.MkdirAll(filepath.Join(r.dir(), "notes"), 0o755), os.WriteFile(filepath.Join(r.dir(), "notes", "old.md"), []byte("# old\n"), 0o644)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			befores := []string{routedRepoState(t, main), routedRepoState(t, dev)}
+			dir := filepath.Join(st.Cfg.Data, filepath.FromSlash(c.dir))
+			if err := os.Chmod(dir, 0o555); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+			s, err := st.LandSequence(t.Context(), Landing{User: "alice", Writes: c.writes}, sequenceIntentMoveSays())
+			if errors.Is(err, FolderError{}) != c.refused || (err == nil) != c.lands {
+				t.Fatalf("%+v, %v, want refused for the folder %v, landed %v", s, err, c.refused, c.lands)
+			}
+			if !c.refused {
+				return
+			}
+			if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || len(s.Parts) != 0 {
+				t.Errorf("%+v, %v, want a conflict, no part landed", s, err)
+			}
+			if open, _, err := st.OpenMoves(); err != nil || len(open) != 0 {
+				t.Errorf("notes of moves %v, %v, want none", open, err)
+			}
+			if routedRepoState(t, main) != befores[0] || routedRepoState(t, dev) != befores[1] {
 				t.Error("a refused sequence wrote something")
 			}
 		})

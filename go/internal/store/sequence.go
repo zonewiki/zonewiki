@@ -185,7 +185,7 @@ func (st *Store) LandSequence(ctx context.Context, l Landing, seq Sequence) (Seq
 		return SequenceLanded{}, err
 	}
 	for i := range parts {
-		if err := st.partChecked(ctx, pages, &parts[i]); err != nil {
+		if err := st.partChecked(ctx, pages, &parts[i], i == len(parts)-1); err != nil {
 			return SequenceLanded{}, err
 		}
 	}

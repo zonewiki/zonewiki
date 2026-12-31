@@ -207,51 +207,73 @@ func TestTaskCarryingUploadsKilledKeepsTheOldCopy(t *testing.T) {
 }
 
 // taskCarry4g3Unwritable: the folder rel of the wiki made unwritable
-// until the test ends (or restored by the func returned).
-func taskCarry4g3Unwritable(t *testing.T, sh *Shared, rel string) func() {
+// until the test ends.
+func taskCarry4g3Unwritable(t *testing.T, sh *Shared, rel string) {
 	t.Helper()
 	dir := filepath.Join(sh.Cfg.Data, filepath.FromSlash(rel))
-	restore := func() { _ = os.Chmod(dir, 0o755) }
-	t.Cleanup(restore)
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
 	if err := os.Chmod(dir, 0o555); err != nil {
 		t.Fatal(err)
 	}
-	return restore
 }
 
-// A task carrying an upload moved across stores whose copy into its new
-// folder fails (dev's folder of task files unwritable) is refused whole:
-// the copy is in the first part with the task's gain and fails it, so
-// no task lands without its files; nothing written in either store, no
-// intent left, m1 still the shared one.
-func TestTaskCarryingUploadsCopyFailsRefused(t *testing.T) {
-	sh := taskSwap4g1Shared(t)
-	before := taskSwap4g1State(t, sh)
-	restore := taskCarry4g3Unwritable(t, sh, "dev/_tasks/files")
-	err := taskSwap4g1Write(sh, taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("dev"))
-	restore()
-	if err == nil {
-		t.Error("the move answers saved, want it refused: its upload wasn't copied")
-	}
-	if now := taskSwap4g1State(t, sh); now != before {
-		t.Errorf("written:\n%s\nwas:\n%s", now, before)
-	}
-	if got := sh.TaskFiles.Find("m1"); got == nil || got.Owner != taskmodel.SharedOwner() {
-		t.Errorf("m1 is %+v after the refusal", got)
-	}
-	if es, err := os.ReadDir(sh.StatePath("sequences")); err == nil && len(es) > 0 {
-		t.Errorf("intents left after the refusal: %v", es)
+// A task carrying an upload moved across stores where a folder can't be
+// written in is refused whole, nothing written in either store, no intent
+// left, m1 still the shared one: found before anything is written, whether
+// the folder is of the space it enters or of the one it leaves, whose
+// readers would keep it; or, locked only as the move lands, where the copy
+// fails, which is in the first part with the task's gain, so no task lands
+// without its files.
+func TestTaskCarryingUploadsFolderNotWritableRefused(t *testing.T) {
+	for _, c := range []struct {
+		folder string
+		late   bool // locked once all is checked
+	}{{"dev/_tasks/files", false}, {"main/_tasks", false}, {"main/_tasks/files/m1/_assets", false}, {"dev/_tasks/files", true}} {
+		sh := taskSwap4g1Shared(t)
+		before := taskSwap4g1State(t, sh)
+		if c.late {
+			sh.Steps = func(step store.Step, _ store.Landing) error {
+				if step == store.StepIntent {
+					taskCarry4g3Unwritable(t, sh, c.folder)
+				}
+				return nil
+			}
+		} else {
+			taskCarry4g3Unwritable(t, sh, c.folder)
+		}
+		err := taskSwap4g1Write(sh, taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("dev"))
+		if err == nil || errors.Is(err, store.FolderError{}) == c.late || errors.Is(err, taskfiles.ErrInBoth) {
+			t.Errorf("%+v: the move answers %v, want it refused", c, err)
+		}
+		if now := taskSwap4g1State(t, sh); now != before {
+			t.Errorf("%+v: written:\n%s\nwas:\n%s", c, now, before)
+		}
+		if got := sh.TaskFiles.Find("m1"); got == nil || got.Owner != taskmodel.SharedOwner() {
+			t.Errorf("%+v: m1 is %+v after the refusal", c, got)
+		}
+		if es, err := os.ReadDir(sh.StatePath("sequences")); err == nil && len(es) > 0 {
+			t.Errorf("%+v: intents left after the refusal: %v", c, es)
+		}
 	}
 }
 
 // A task carrying an upload moved across stores whose old upload can't
-// be removed (main's folder of m1's files unwritable) isn't saved: the task
-// and its upload stay in main as in dev, also after a start, and no intent.
+// be removed (main's folder of m1's files unwritable once dev's part
+// landed) isn't saved: the task and its upload stay in main as in dev, also
+// after a start, and no intent.
 func TestTaskCarryingUploadsRemovalFailsKeepsBoth(t *testing.T) {
 	sh := taskSwap4g1Shared(t)
-	restore := taskCarry4g3Unwritable(t, sh, "main/_tasks/files/m1/_assets")
+	sh.Steps = func(step store.Step, _ store.Landing) error {
+		if step == store.StepPart {
+			taskCarry4g3Unwritable(t, sh, "main/_tasks/files/m1/_assets")
+		}
+		return nil
+	}
 	err := taskSwap4g1Write(sh, taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("dev"))
-	restore()
+	sh.Steps = nil
+	if err := os.Chmod(filepath.Join(sh.Cfg.Data, "main/_tasks/files/m1/_assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if !errors.Is(err, taskfiles.ErrInBoth) {
 		t.Errorf("the move answers %v, want %v", err, taskfiles.ErrInBoth)
 	}

@@ -29,6 +29,11 @@ const msgSequenceIgnored said.Message = "This change reaches two spaces kept apa
 // told not to look at (MarkedError): nothing was written.
 const msgMarked said.Message = "Nothing was changed: git was told not to look at a file this change would take away or restore over, so no version would hold what is lost."
 
+// msgSequenceFolder: a change across two spaces kept apart that would put or
+// take away a file in a folder Zonewiki can't write in (FolderError):
+// nothing was written.
+const msgSequenceFolder said.Message = "This change reaches two spaces kept apart, and Zonewiki can't write in a folder of one of them: nothing was written."
+
 // MsgSequenceNoStore: a change across stores reaching a place that is in
 // none of the wiki's stores (SequenceHistoryRefused, and a move's own
 // checks: pages' historyAcrossRefused): nothing was written.
