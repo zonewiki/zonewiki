@@ -73,8 +73,9 @@ func (o *OpenedShare) RestOf(rel string) (rest string, ok bool) {
 	return strings.TrimPrefix(strings.TrimPrefix(rel, o.target), "/"), true
 }
 
-// Holds: the link is still the one opened, and the page shown still in its
-// reach, asked of the settings, the links and the page as they are now: once
+// Holds: the link is still the one opened, and the page shown and each of
+// the Entries still in its reach, asked of the settings, the links and the
+// pages as they are now: once
 // the answer is made and before any of it is sent. False too where it can't
 // be told.
 func (o *OpenedShare) Holds() bool { return o.holds() }
@@ -110,15 +111,15 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 		return nil, err
 	}
 	o := &OpenedShare{ID: l.ID, Until: l.Until, Folder: l.Folder, Place: at, Hosts: shareHosts(s, host), target: l.Target, reached: reached}
-	page, start := l.Target, l.Folder && rest == ""
+	asked, start := l.Target, l.Folder && rest == ""
 	switch {
 	case start:
-		page += "/index"
+		asked += "/index"
 	case l.Folder:
-		page += "/" + rest
+		asked += "/" + rest
 	}
-	if _, ok := pg.readShared(ctx, s, reached, page); ok {
-		o.Rel = page
+	if _, ok := pg.readShared(ctx, s, reached, asked); ok {
+		o.Rel = asked
 	}
 	if start {
 		o.Entries = pg.shareEntries(ctx, s, o)
@@ -129,7 +130,8 @@ func (pg *Pages) openShareUnder(ctx context.Context, s *people.Settings, token, 
 	if o.Rel == "" && len(o.Entries) == 0 {
 		return nil, access.ErrNoShare
 	}
-	o.holds = func() bool { return pg.shareHolds(token, l, at, o.Rel) }
+	page, listed := o.Rel, slices.Clone(o.Entries)
+	o.holds = func() bool { return pg.shareHolds(token, l, at, page, listed) }
 	return o, nil
 }
 
@@ -147,12 +149,13 @@ func (pg *Pages) shareEntries(ctx context.Context, s *people.Settings, o *Opened
 
 // shareReach: the pages the link l, which leads into the place at, shows:
 // its page, or those the store lists below its folder, each that shareShows.
-// One the listing couldn't read is out; a listing that failed is an error.
+// One the listing couldn't read is out; a listing that failed, or couldn't
+// go into the folder itself, is an error.
 func (pg *Pages) shareReach(ctx context.Context, l access.ShareLink, at place.Place) (map[string]bool, error) {
 	slugs := []string{l.Target}
 	if l.Folder {
 		files, err := pg.folderPages(ctx, l.Target)
-		if err != nil && !storage.OnlySkipped(err) {
+		if skipped, only := storage.SkippedOf(err); err != nil && (!only || slices.Contains(skipped.Folders, l.Target)) {
 			return nil, err
 		}
 		slugs = nil
@@ -197,13 +200,28 @@ func (pg *Pages) readShared(ctx context.Context, s *people.Settings, reached map
 }
 
 // shareHolds: Holds of the link l as it was opened by token, into the place
-// at, showing page ("" none).
-func (pg *Pages) shareHolds(token string, l access.ShareLink, at place.Place, page string) (holds bool) {
+// at, showing page ("" none) and the list listed: the folder is listed again
+// for it, so that a page gone from it, or a folder that can't be read, is
+// seen too. A page that came since is no matter.
+func (pg *Pages) shareHolds(token string, l access.ShareLink, at place.Place, page string, listed []ShareEntry) (holds bool) {
 	pg.UnderOneSet(access.Nobody(), func(s *people.Settings) {
-		now, err := pg.FindShare(token, s)
-		holds = err == nil && now == l
-		if holds && page != "" {
-			_, holds = pg.readShared(context.Background(), s, map[string]bool{page: pg.shareShows(at, page)}, page)
+		holds = false
+		if now, err := pg.FindShare(token, s); err != nil || now != l {
+			return
+		}
+		reached := map[string]bool{page: page != "" && pg.shareShows(at, page)}
+		if len(listed) > 0 {
+			var err error
+			if reached, err = pg.shareReach(context.Background(), l, at); err != nil {
+				return
+			}
+		}
+		if slices.ContainsFunc(listed, func(e ShareEntry) bool { return !reached[l.Target+"/"+e.Rest] }) {
+			return
+		}
+		holds = true
+		if page != "" {
+			_, holds = pg.readShared(context.Background(), s, reached, page)
 		}
 	})
 	return holds

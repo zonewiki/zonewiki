@@ -275,6 +275,44 @@ func TestAnOpenedShareHoldsNoLongerThanItsLink(t *testing.T) {
 	}
 }
 
+// A folder's list made is sent only while each page on it is still in reach.
+func TestAnOpenedFolderHoldsNoLongerThanItsList(t *testing.T) {
+	t.Parallel()
+	hide := func(folder string) func(*testing.T, *Pages) {
+		return func(_ *testing.T, cn *Pages) { cn.Current.Store(noshareSwapTo(cn, []string{folder}, "noshare")) }
+	}
+	say := func(rel string, text *string) func(*testing.T, *Pages) {
+		return func(t *testing.T, cn *Pages) { accesstest.ByHand(t, cn.Access, rel, text) }
+	}
+	tagged, more := "---\ntags: noshare\n---\n# Secret\n", "# More\n"
+	for what, c := range map[string]struct {
+		target string
+		change func(*testing.T, *Pages)
+		holds  bool
+	}{
+		"its folder hidden, no index":  {"main/bare", hide("main/bare/"), false},
+		"a folder in it hidden":        {"main/plans", hide("main/plans/sub/"), false},
+		"a page of the list tagged":    {"main/bare", say("main/bare/two.md", &tagged), false},
+		"a page of the list gone":      {"main/bare", say("main/bare/two.md", nil), false},
+		"its folder no longer read":    {"main/bare", func(t *testing.T, cn *Pages) { accesstest.LockFolder(t, cn.Access, "main/bare", 0) }, false},
+		"a page of the list changed":   {"main/bare", say("main/bare/two.md", &more), true},
+		"a page come that isn't on it": {"main/bare", say("main/bare/three.md", &more), true},
+	} {
+		t.Run(what, func(t *testing.T) {
+			t.Parallel()
+			cn := shareOpenWiki(t)
+			o, err := cn.OpenShare(context.Background(), shareOpenLink(t, cn, c.target, true), "", "wiki")
+			if err != nil || !o.Holds() {
+				t.Fatalf("%+v, %v", o, err)
+			}
+			c.change(t, cn)
+			if got := o.Holds(); got != c.holds {
+				t.Errorf("holds %v, want %v", got, c.holds)
+			}
+		})
+	}
+}
+
 // shareOpenSay: main/plans/next says text, by hand.
 func shareOpenSay(t *testing.T, cn *Pages, text string) {
 	t.Helper()
@@ -287,6 +325,10 @@ func TestAShareThatCannotBeToldIsNoMissingOne(t *testing.T) {
 	t.Parallel()
 	cn := shareOpenWiki(t)
 	token := shareOpenLink(t, cn, "main/plans", true)
+	accesstest.LockFolder(t, cn.Access, "main/plans", 0)
+	if o, err := cn.OpenShare(context.Background(), token, "", "wiki"); o != nil || err == nil || errors.Is(err, access.ErrNoShare) {
+		t.Errorf("the shared folder unreadable: %+v, %v", o, err)
+	}
 	if err := os.WriteFile(cn.StatePath("share-links"), []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
