@@ -74,10 +74,15 @@ var (
 	fileExtRE    = regexp.MustCompile(fileExt + `(?:[?#].*)?$`)
 )
 
+// maxHost: no host's name is longer, in bytes, however it is written (DNS
+// allows 253 characters). A request's Host may be a megabyte: slow to decode,
+// and more than a pattern can hold.
+const maxHost = 1000
+
 // AddressesOf: the finder for a wiki that answers at hosts, each as a
 // request or a setting has it ("wiki:5080", "https://wiki/"): its port and
 // scheme don't count, so any of them is the wiki's. An empty one is left
-// out. An international one ("xn--…", as a browser sends it) is told as it is
+// out, and one longer than maxHost. An international one ("xn--…", as a browser sends it) is told as it is
 // typed too. A host nobody has to list (localHost, bareHost) is the wiki's too,
 // with a path of the wiki's. Where none is left, any host may be the
 // wiki's: an address on any with such a path is taken for one.
@@ -85,7 +90,7 @@ func AddressesOf(hosts []string) *WikiAddresses {
 	var names []string
 	known := map[string]bool{}
 	for _, h := range hosts {
-		if h = hostName(h); h == "" {
+		if h = hostName(h); h == "" || len(h) > maxHost {
 			continue
 		}
 		for _, h := range slices.Compact([]string{h, typedHost(h)}) {
@@ -122,7 +127,7 @@ func hostName(host string) string {
 func typedHost(host string) string {
 	parts := strings.Split(host, ".")
 	for i, p := range parts {
-		if code, ok := strings.CutPrefix(p, "xn--"); ok && len(p) <= 63 { // longer is no name's part, and slow to decode
+		if code, ok := strings.CutPrefix(p, "xn--"); ok {
 			if typed, ok := fromPunycode(code); ok {
 				parts[i] = typed
 			}
