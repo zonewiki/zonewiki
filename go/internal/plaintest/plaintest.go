@@ -60,6 +60,37 @@ func FailingGit(t *testing.T, sub string) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
+// CountingGit: from here to the test's end each git with sub among its
+// arguments is counted; runs: how many since the last call. It changes PATH:
+// no t.Parallel().
+func CountingGit(t *testing.T, sub string) (runs func() int) {
+	t.Helper()
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	bin := t.TempDir()
+	asked := filepath.Join(bin, "asked")
+	script := "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = '" + sub + "' ] && echo >> '" + asked + "'; done\nexec " + real + " \"$@\"\n"
+	for name, text := range map[string]string{"git": script, "asked": ""} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	before := 0
+	return func() int {
+		t.Helper()
+		lines, err := os.ReadFile(asked)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := len(lines) - before
+		before = len(lines)
+		return n
+	}
+}
+
 // GitsMeet: from now on each git whose arguments hold word waits until a
 // second such runs beside it; met tells, once they have run, whether one
 // did. Without one the first gives up after a while, and all go on.

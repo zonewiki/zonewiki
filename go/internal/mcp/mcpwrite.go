@@ -131,7 +131,7 @@ func (tl *Tools) writePage(ph shared.PagesHeld, args jsonobj.Obj, base string, u
 		}
 		out += tl.closeInContent(slug, content, named, user)
 	}
-	return out + pending + tl.unversionedPages(slug).note() + tl.linkWarning(slug, old, content, user) + tl.guideNote(slug, user), nil
+	return out + pending + tl.unversionedPages(ph, slug).note() + tl.linkWarning(slug, old, content, user) + tl.guideNote(slug, user), nil
 }
 
 // overwriteRefused: err of write_page's overwrite; one refused as git takes
@@ -212,7 +212,7 @@ func (tl *Tools) writeQuicknote(ph shared.PagesHeld, args jsonobj.Obj, content s
 		return "", err
 	}
 	return "Created note " + slug + " (in Notes, not yet in the wiki; file_note " +
-		"moves it there or appends it to a page).\n" + tl.pageInfo(slug, base, user) + tl.unversionedPages(slug).note() + tl.linkWarning(slug, "", content, user), nil
+		"moves it there or appends it to a page).\n" + tl.pageInfo(slug, base, user) + tl.unversionedPages(ph, slug).note() + tl.linkWarning(slug, "", content, user), nil
 }
 
 // fileNote: the note's Move to wiki (name, folder,
@@ -277,7 +277,7 @@ func (tl *Tools) fileNote(ph shared.PagesHeld, args jsonobj.Obj, base string, us
 	if err != nil {
 		return "", err
 	}
-	pending := pages.PendingNote(slug, kept) + tl.unversionedPages(moved).note() + left
+	pending := pages.PendingNote(slug, kept) + tl.unversionedPages(ph, moved).note() + left
 	return "Moved note " + slug + " into the wiki as " + moved + "; links to it were updated. " +
 		"No page links to it yet: add a link where it belongs (edit_page).\n" + tl.pageInfo(moved, base, user) + pending, nil
 }
@@ -318,7 +318,7 @@ func (tl *Tools) appendNote(ph shared.PagesHeld, args jsonobj.Obj, slug, page st
 	if err != nil {
 		return "", err
 	}
-	pending := pages.PendingNote(slug, kept) + pages.PendingNote(target, keptTarget) + tl.unversionedPages(target).note()
+	pending := pages.PendingNote(slug, kept) + pages.PendingNote(target, keptTarget) + tl.unversionedPages(ph, target).note()
 	return "Appended note " + slug + " to " + target + " as the section “" + heading + "”, and deleted " +
 		"the note; links to it now point at that section.\nurl: " + base + mdtext.PathURL("page", target) + "#" + anchor +
 		"\nfile: " + tl.hostFile(target) + pending + left, nil
@@ -455,7 +455,7 @@ func (tl *Tools) editPageTool(ph shared.PagesHeld, args jsonobj.Obj, base string
 	if several {
 		done = fmt.Sprintf("applied %d edits, %s", len(edits), what)
 	}
-	pending += tl.unversionedPages(slug).note()
+	pending += tl.unversionedPages(ph, slug).note()
 	return "Edited page " + slug + ": " + done + ".\n" + tl.pageInfo(slug, base, user) + pending +
 		tl.linkWarning(slug, content, text, user) + tl.guideNote(slug, user), nil
 }
@@ -512,7 +512,7 @@ func (tl *Tools) appendToPage(ph shared.PagesHeld, args jsonobj.Obj, base string
 	if err != nil {
 		return "", err
 	}
-	pending := pages.PendingNote(slug, kept) + tl.unversionedPages(slug).note()
+	pending := pages.PendingNote(slug, kept) + tl.unversionedPages(ph, slug).note()
 	return "Appended to page " + slug + where + ".\n" + tl.pageInfo(slug, base, user) + pending +
 		tl.linkWarning(slug, content, text, user) + tl.guideNote(slug, user), nil
 }
@@ -597,7 +597,7 @@ func (tl *Tools) renameFolder(ph shared.PagesHeld, folder string, args jsonobj.O
 	if said := pages.EmptiedSpaceSaid(tl.wk.Pages.EmptiedSpace(user, folder, moves)); said != "" {
 		out = append(out, said)
 	}
-	return strings.Join(out, "\n") + pages.PendingPagesNote(kept, folder+"/") + tl.unversionedMoves(moves).note() + left, nil
+	return strings.Join(out, "\n") + pages.PendingPagesNote(kept, folder+"/") + tl.unversionedMoves(ph, moves).note() + left, nil
 }
 
 // renameTaskTag: the Rename… of /tasks?list=<name>, a list or a plain tag.
@@ -636,7 +636,7 @@ func (tl *Tools) renameTaskTag(ph shared.PagesHeld, args jsonobj.Obj, base strin
 	if done.InPart != "" {
 		return tagRenameStopped(notAll, done.Commits, pages.TagRenamedInPartSaid(done.InPart, done.Kept, done.SettingsKept)), nil
 	}
-	return tagRenameAnswer(verb, done.Tasks, done.Pages, done.Settings, done.Commits, pages.TagRenamedInPartSaid("", done.Kept, done.SettingsKept), unversionedOf(tl.wk.Shared.GitIgnored(done.Written...))), nil
+	return tagRenameAnswer(verb, done.Tasks, done.Pages, done.Settings, done.Commits, pages.TagRenamedInPartSaid("", done.Kept, done.SettingsKept), tl.unversionedWritten(ph, done.Written...)), nil
 }
 
 // tagRenameStopped: rename_task_tag's answer to a rename that stopped: first
@@ -767,7 +767,7 @@ func (tl *Tools) renamePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if len(changed) > 0 {
 		refs = " Links to it were updated in " + history.Counted(len(changed), "file", "files") + "."
 	}
-	return "Renamed page " + slug + " to " + newS + "." + refs + "\n" + tl.pageInfo(newS, base, user) + pages.PendingNote(slug, kept) + tl.unversionedPages(newS).note() + left, nil
+	return "Renamed page " + slug + " to " + newS + "." + refs + "\n" + tl.pageInfo(newS, base, user) + pages.PendingNote(slug, kept) + tl.unversionedPages(ph, newS).note() + left, nil
 }
 
 func (tl *Tools) deletePageTool(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
@@ -787,7 +787,6 @@ func (tl *Tools) deletePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	}
 	stats, listed := tl.linkStats(user)
 	linking, unread := tl.wk.Pages.FindBacklinks(&shared.Req{User: user}, slug, stats)
-	unversioned := tl.unversionedPages(slug)
 	kept, err := tl.wk.Pages.DeletePageOp(ph, user, slug, suffix)
 	if err != nil {
 		return "", err
@@ -795,7 +794,7 @@ func (tl *Tools) deletePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	pending := pages.PendingNote(slug, kept)
 	out := "Deleted page " + slug + "."
 	if tl.wk.Store.Cfg.Caps.History {
-		out += unversioned.deleted(tl.wk.Pages.SeesPast(&shared.Req{User: user}, slug))
+		out += unversionedDelete(ph, slug).deleted(tl.wk.Pages.SeesPast(&shared.Req{User: user}, slug))
 	}
 	if len(linking) > 0 {
 		out += "\nThese pages still link to it: " + joinSlugs(linking)
@@ -852,7 +851,7 @@ func (tl *Tools) restorePage(ph shared.PagesHeld, args jsonobj.Obj, base string,
 		oplog.Logf("restore_page: the restored %s couldn't be read: %v", slug, err)
 	}
 	return what + " " + slug + " as of version " + sha.ID.Short() + " (" + entries[i].Time + ").\n" +
-		tl.pageInfo(slug, base, user) + pages.PendingNote(slug, kept) + tl.unversionedPages(slug).note() + tl.linkWarning(slug, before, content, user) + tl.guideNote(slug, user), nil
+		tl.pageInfo(slug, base, user) + pages.PendingNote(slug, kept) + tl.unversionedPages(ph, slug).note() + tl.linkWarning(slug, before, content, user) + tl.guideNote(slug, user), nil
 }
 
 // undoPageLines: how many pages put back undo_changes describes, a line
@@ -892,7 +891,7 @@ func (tl *Tools) undoChangesTool(ph shared.PagesHeld, args jsonobj.Obj, base str
 	if more := len(done.Back) - undoPageLines; more > 0 {
 		lines = append(lines, "… and "+strconv.Itoa(more)+" more pages (history lists them)")
 	}
-	unversioned := unversionedOf(tl.wk.Shared.GitIgnored(done.Written...)).and(unversioned{lost: done.Lost})
+	unversioned := tl.unversionedWritten(ph, done.Written...).and(unversioned{lost: done.Lost})
 	out := history.UndoneSays(done) + unversioned.commits(" The undo is a change itself (history), and can be undone.") + unversioned.note()
 	if len(lines) > 0 {
 		out += "\n" + strings.Join(lines, "\n")

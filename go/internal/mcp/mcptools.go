@@ -532,7 +532,7 @@ func (tl *Tools) noVersions(raw, slug string, there bool) error {
 		return noVersionsOf(raw)
 	}
 	why := "its text is not committed yet."
-	if u := tl.unversionedPages(slug); u.unknown {
+	if u := unversionedOf(tl.wk.Shared.GitIgnored(slug + ".md")); u.unknown {
 		why = "git couldn't say why (see Zonewiki's log)."
 	} else if !u.none() {
 		why = "git ignores it (.gitignore), so Zonewiki keeps none of it."

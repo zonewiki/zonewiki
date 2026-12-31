@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/shared"
 )
 
 // unversioned: the files of a write that git ignores (Shared.GitIgnored),
@@ -31,23 +32,39 @@ func unversionedOf(files []string, err error) unversioned {
 	return unversioned{files: files, unknown: err != nil}
 }
 
-// unversionedPages: which of the pages slugs git ignores, asked after a
-// write (before a delete, which leaves nothing to ask of). One git.
-func (tl *Tools) unversionedPages(slugs ...string) unversioned {
+// unversionedWritten: which of the files rels, written under ph, git
+// ignores. Its commit answers for each it took; git is asked, once, only of
+// the rest (ignored, or written as they were).
+func (tl *Tools) unversionedWritten(ph shared.PagesHeld, rels ...string) unversioned {
+	return unversionedOf(tl.wk.Shared.GitIgnored(slices.DeleteFunc(slices.Clone(rels), ph.InVersion)...))
+}
+
+// unversionedPages: unversionedWritten of the pages slugs.
+func (tl *Tools) unversionedPages(ph shared.PagesHeld, slugs ...string) unversioned {
 	rels := make([]string, len(slugs))
 	for i, slug := range slugs {
 		rels[i] = slug + ".md"
 	}
-	return unversionedOf(tl.wk.Shared.GitIgnored(rels...))
+	return tl.unversionedWritten(ph, rels...)
+}
+
+// unversionedDelete: whether git had the page slug, deleted under ph: its
+// commit names the page, but for one git ignores (any other text not in git
+// yet was committed first), of which git can tell nothing any more.
+func unversionedDelete(ph shared.PagesHeld, slug string) unversioned {
+	if rel := slug + ".md"; !ph.InVersion(rel) {
+		return unversioned{files: []string{rel}}
+	}
+	return unversioned{}
 }
 
 // unversionedMoves: unversionedPages of where a folder's pages went.
-func (tl *Tools) unversionedMoves(moves [][2]string) unversioned {
+func (tl *Tools) unversionedMoves(ph shared.PagesHeld, moves [][2]string) unversioned {
 	to := make([]string, len(moves))
 	for i, m := range moves {
 		to[i] = m[1]
 	}
-	return tl.unversionedPages(to...)
+	return tl.unversionedPages(ph, to...)
 }
 
 // and: what u or v tells.
@@ -100,8 +117,6 @@ func shownFiles(files []string) string {
 // wiki's guide) Deleted Pages doesn't show it to them.
 func (u unversioned) deleted(seen bool) string {
 	switch {
-	case u.unknown:
-		return " Whether it can be restored isn't known: git couldn't say whether it ignores the page."
 	case len(u.files) > 0:
 		return " Its text can't be restored: git ignores the page (.gitignore), so Zonewiki kept no version of that text."
 	case !seen:

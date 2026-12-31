@@ -49,7 +49,7 @@ func (tl *Tools) renameTaskListTool(ph shared.PagesHeld, args jsonobj.Obj, base 
 	if err != nil {
 		return "", err
 	}
-	unversioned := tl.unversionedPages(done.Pages...).and(unversionedOf(tl.wk.Tasks.GitIgnoredList(user, done.Ref)))
+	unversioned := tl.unversionedPages(ph, done.Pages...).and(unversionedOf(tl.wk.Tasks.GitIgnoredList(user, done.Ref)))
 	out := fmt.Sprintf("Renamed the list %s to %s%s: %d %s", tasksyntax.CleanList(ref), done.Ref, unversioned.commits(", in one commit"), done.Tasks, history.Plural(done.Tasks, "task"))
 	if len(done.Pages) > 0 {
 		out += fmt.Sprintf(", %d %s (%s)", len(done.Pages), history.Plural(len(done.Pages), "page"), strings.Join(done.Pages, ", "))

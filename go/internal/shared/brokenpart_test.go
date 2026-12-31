@@ -2,11 +2,11 @@ package shared
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"testing"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/plaintest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store/storetest"
 )
@@ -93,24 +93,14 @@ func TestSeveralFilesBesideAShutFolderAreOneQuestion(t *testing.T) {
 	if err := os.Chmod(filepath.Dir(paths[2]), 0o444); err != nil {
 		t.Fatal(err)
 	}
-	real, err := exec.LookPath("git")
-	if err != nil {
-		t.Fatal(err)
-	}
-	bin := t.TempDir()
-	asked := filepath.Join(bin, "asked")
-	script := "#!/bin/sh\nfor a in \"$@\"; do [ \"$a\" = status ] && echo >> '" + asked + "'; done\nexec " + real + " \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	asked := plaintest.CountingGit(t, "status")
 	sh.WithPagesLocked(func(ph PagesHeld) {
 		if n, err := sh.KeepPendingPages(ph, paths[:2], "both"); n != 0 || err != nil {
 			t.Errorf("%d kept, %v; want none", n, err)
 		}
 	})
-	if got, err := os.ReadFile(asked); err != nil || string(got) != "\n" {
-		t.Errorf("git status ran %d times (%v), want once", len(got), err)
+	if n := asked(); n != 1 {
+		t.Errorf("git status ran %d times, want once", n)
 	}
 }
 

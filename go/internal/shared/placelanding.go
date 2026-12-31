@@ -109,7 +109,8 @@ func (sh *Shared) LandFiles(ph PagesHeld, files []FileLand, before FileWrites, l
 		}
 		writes, expect = append(writes, w), append(expect, storage.Expect{Rel: w.Rel, At: f.At})
 	}
-	l.Writes, l.Expect = tasksAndFiles(before, writes), expect
+	writes = tasksAndFiles(before, writes)
+	l.Writes, l.Expect = writes, expect
 	if len(before.Tasks.Touched) > 0 { // the tasks it changes named in its trailers, as a task write's
 		l.Message = history.WithTrailers(l.Message, history.TaskTrailers(before.Tasks.Touched.IDs()))
 	}
@@ -118,6 +119,7 @@ func (sh *Shared) LandFiles(ph PagesHeld, files []FileLand, before FileWrites, l
 	}
 	sh.PageStore() // opened, as a write may be the first thing cn does
 	d, seq, err, stored := sh.landFileWrites(l, before)
+	ph.landed(writes, d)
 	path := func(rel string) string { // a rel of l's own Writes (a task file's) by the wiki's folder
 		if p, ok := paths[rel]; ok {
 			return p

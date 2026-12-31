@@ -7,11 +7,13 @@ package shared
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
 	"zonewiki/internal/plaintest"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -69,6 +71,35 @@ func TestWithPagesLockedLetsGoOnAPanic(t *testing.T) {
 		t.Fatal("the lock still held after a panic in the callback")
 	}
 	sh.pagesMu.Unlock()
+}
+
+// InVersion speaks of the last landing that wrote a file or took it away.
+func TestInVersionIsOfTheLastLanding(t *testing.T) {
+	testShared(t, nil).WithPagesLocked(func(ph PagesHeld) {
+		text := func(rel string) storage.Write { return storage.Write{Rel: rel, Text: plaintest.TextPtr("x")} }
+		for i, c := range []struct {
+			writes  []storage.Write
+			changed []string
+			want    []string // of a, b and c
+		}{
+			{nil, nil, nil},
+			{[]storage.Write{text("a"), text("b")}, []string{"a", "c"}, []string{"a", "c"}}, // c: a task file's, or taken along
+			{[]storage.Write{text("a")}, nil, []string{"c"}},                                // written again, in no version
+			{[]storage.Write{{Rel: "a", From: "c"}}, []string{"a"}, []string{"a"}},          // moved from where git holds nothing of it
+			{[]storage.Write{{Rel: "a"}}, []string{"a"}, []string{"a"}},                     // taken away, in a version
+		} {
+			ph.landed(c.writes, storage.Landed{Changed: c.changed})
+			var got []string
+			for _, rel := range []string{"a", "b", "c"} {
+				if ph.InVersion(rel) {
+					got = append(got, rel)
+				}
+			}
+			if !slices.Equal(got, c.want) {
+				t.Errorf("after landing %d: %q in a version, want %q", i, got, c.want)
+			}
+		}
+	})
 }
 
 // pagesHeldRefusals: run with each value a Shared's LandFiles and

@@ -7,18 +7,23 @@ package shared
 import (
 	"fmt"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/storage"
 )
 
 // PagesHeld says that the page writes' lock of one Shared (pagesMu) is
 // taken. Only WithPagesLocked makes one, so a function given one runs
 // under that lock. The zero value holds nothing. The value is only good
 // inside the callback it was handed to: kept past it, or carried into a
-// goroutine, it says nothing.
+// goroutine, it says nothing. It keeps what the landings made with it put in
+// a version (InVersion), so that no answer asks git for it again.
 // Open to the doors as the type of a parameter, which hands the lock they
 // took on to what writes pages.
 //
 //zone:door
-type PagesHeld struct{ of *Shared }
+type PagesHeld struct {
+	of        *Shared
+	inVersion map[string]bool
+}
 
 // WithPagesLocked takes the page writes' lock (pagesMu: one write to pages
 // at a time), runs do with the value that says so, and lets the lock go
@@ -26,7 +31,25 @@ type PagesHeld struct{ of *Shared }
 func (sh *Shared) WithPagesLocked(do func(ph PagesHeld)) {
 	sh.pagesMu.Lock()
 	defer sh.pagesMu.Unlock()
-	do(PagesHeld{of: sh})
+	do(PagesHeld{of: sh, inVersion: map[string]bool{}})
+}
+
+// InVersion: the last landing under ph that wrote the file rel (from the
+// wiki's folder), or took it away, did so in a version: git has what is
+// written there, or had what was taken away. As the commit found it, whatever
+// .gitignore says since. False where it is in none (git ignores the file),
+// where nothing was to commit, and for a file no landing of ph wrote.
+func (ph PagesHeld) InVersion(rel string) bool { return ph.inVersion[rel] }
+
+// landed notes for InVersion what became of writes, landed as d.
+func (ph PagesHeld) landed(writes []storage.Write, d storage.Landed) {
+	for _, w := range writes {
+		delete(ph.inVersion, w.Rel)
+		delete(ph.inVersion, w.From)
+	}
+	for _, rel := range d.Changed {
+		ph.inVersion[rel] = true
+	}
 }
 
 // holds: ph was made by WithPagesLocked of this Shared, not another's, and

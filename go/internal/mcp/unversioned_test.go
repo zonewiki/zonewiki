@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/plaintest"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/store/storetest"
 	"zonewiki/internal/wiki"
@@ -74,12 +75,37 @@ func TestDeletingAPageGitIgnoresPromisesNoRestore(t *testing.T) {
 func TestGitFailingClaimsNoVersions(t *testing.T) {
 	wk := unversionedWiki(t, "drafts/\n")
 	wikitest.FailingGit(t, "status")
-	u := toolsFor(wk).unversionedPages("main/drafts/a")
-	if got := u.deleted(true); strings.Contains(got, "can be restored from") || !strings.Contains(got, "isn't known") {
-		t.Errorf("a delete: %s", got)
-	}
+	var u unversioned
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { u = toolsFor(wk).unversionedPages(ph, "main/drafts/a") })
 	if got := u.commits(", in one commit") + u.note(); strings.Contains(got, "in one commit") || !strings.Contains(got, "isn't known whether a version") {
 		t.Errorf("a write: %s", got)
+	}
+}
+
+// A write's commit says whether the page is in a version: git status isn't
+// asked for the answer (the one run is KeepPending's, for a text not yet in
+// git), but of a page the commit didn't take, which git ignores.
+func TestAPageWriteAsksGitNoSecondStatus(t *testing.T) {
+	wk := unversionedWiki(t, "drafts/a.md\n")
+	asked := plaintest.CountingGit(t, "status")
+	for _, c := range []struct {
+		tool string
+		args map[string]any
+		want int
+	}{
+		{"write_page", map[string]any{"slug": "main/drafts/new", "content": "# New\n\nwords\n"}, 0},
+		{"edit_page", map[string]any{"slug": "main/drafts/new", "old_string": "words", "new_string": "more"}, 1},
+		{"append_to_page", map[string]any{"slug": "main/drafts/new", "content": "last"}, 1},
+		{"replace_in_pages", map[string]any{"find": "last", "replace": "end", "dry_run": false}, 1},
+		{"rename_page", map[string]any{"slug": "main/drafts/new", "new_slug": "main/drafts/b"}, 1},
+		{"upload_file", map[string]any{"filename": "x.bin", "text": "bytes"}, 0},
+		{"delete_page", map[string]any{"slug": "main/drafts/b"}, 1},
+		{"edit_page", map[string]any{"slug": "main/drafts/a", "old_string": "words", "new_string": "more"}, 2},
+	} {
+		got := unversionedCall(t, wk, c.tool, c.args)
+		if n := asked(); n != c.want || strings.Contains(got, "ignores") != (c.want == 2) {
+			t.Errorf("%s %v: %d git status, want %d; %s", c.tool, c.args, n, c.want, got)
+		}
 	}
 }
 

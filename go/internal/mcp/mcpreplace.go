@@ -504,7 +504,7 @@ func (tl *Tools) replaceHits(ph shared.PagesHeld, spec *replaceSpec, hits []repl
 	for _, h := range hits {
 		maps.Copy(added, tl.newMissing(h.Slug, h.old, h.Text, user, listed))
 	}
-	unversioned := tl.unversionedPages(slugs...)
+	unversioned := tl.unversionedPages(ph, slugs...)
 	commits := ", in one commit"
 	if replaced.Stores > 1 {
 		commits = fmt.Sprintf(", in %d commits, one per space", replaced.Stores)
