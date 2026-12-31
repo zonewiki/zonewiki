@@ -746,11 +746,21 @@ func (c *userCommand) setDisabled(wk *wiki.Wiki) int {
 	if disable {
 		fmt.Fprintf(c.stdout, "Disabled %s: they can't sign in, and their MCP token no longer works. "+
 			"Their files stay. Undo it with: zonewiki user enable %s\n", c.name, c.name)
-		fmt.Fprintln(c.stdout, wk.Tasks.HandOnNote(c.name)+".")
+		c.sayHandOn(wk)
 	} else {
 		fmt.Fprintf(c.stdout, "Enabled %s: they can sign in again.\n", c.name)
 	}
 	return 0
+}
+
+// sayHandOn says what c.name leaves to hand on (HandOnNote): on stderr where
+// it couldn't be counted.
+func (c *userCommand) sayHandOn(wk *wiki.Wiki) {
+	if note, err := wk.Tasks.HandOnNote(c.name); err != nil {
+		fmt.Fprintf(c.stderr, "%v.\n", err)
+	} else {
+		fmt.Fprintln(c.stdout, note+".")
+	}
 }
 
 func (c *userCommand) remove(wk *wiki.Wiki) int {
@@ -785,7 +795,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 		return c.fail("%v%s", err, ended)
 	}
 	fmt.Fprintf(c.stdout, "Removed %s from %s.\n", c.name, people.ConfigName())
-	fmt.Fprintln(c.stdout, wk.Tasks.HandOnNote(c.name)+".")
+	c.sayHandOn(wk)
 	var dirs []string
 	if home := place.UserFolder(c.name); pagedisk.IsDir(filepath.Join(wk.Store.Cfg.Data, home)) {
 		dirs = append(dirs, home)

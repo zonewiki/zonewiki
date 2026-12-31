@@ -114,7 +114,7 @@ func TestR7hUserRemoveNamesHerStoresFolders(t *testing.T) {
 		return ""
 	}
 	var out, errs bytes.Buffer
-	if code := userMain(wk, []string{"remove", "alice"}, getenv, strings.NewReader(""), &out, &errs); code != 0 || errs.Len() != 0 {
+	if code := userMain(wk, []string{"remove", "alice"}, getenv, strings.NewReader(""), &out, &errs); code != 0 || strings.Count(errs.String(), "\n") != 1 || !strings.Contains(errs.String(), "couldn't be counted") { // the main space isn't made
 		t.Fatalf("remove alice: %d, %q", code, errs.String())
 	}
 	if want := "Their files stay in the wiki, seen by no one: ~/alice/home/, ~/alice/journal/. An admin deletes them with Delete for good… under Closed on Spaces; added again, alice has them back.\n"; !strings.HasSuffix(out.String(), want) {

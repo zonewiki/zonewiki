@@ -489,19 +489,19 @@ func (tk *Tasks) AssignedOpen() (map[string]int, error) {
 
 // HandOnNote: what disabling or removing name says of the open tasks
 // they are assigned (AssignedOpen): how many in the main space, none
-// there too, or that they couldn't be counted.
-func (tk *Tasks) HandOnNote(name string) string {
+// there too. An error that says so where they couldn't be counted.
+func (tk *Tasks) HandOnNote(name string) (string, error) {
 	assigned, err := tk.AssignedOpen()
 	if err != nil {
-		return fmt.Sprintf("The open tasks in the main space couldn't be counted, as a task file can't be read: some may be assigned to %s", name)
+		return "", fmt.Errorf("The open tasks in the main space couldn't be counted, as a task file can't be read: some may be assigned to %s", name)
 	}
 	const elsewhere = "Tasks in other spaces aren't counted"
 	switch n := assigned[name]; n {
 	case 0:
-		return fmt.Sprintf("No open task in the main space is assigned to %s. %s", name, elsewhere)
+		return fmt.Sprintf("No open task in the main space is assigned to %s. %s", name, elsewhere), nil
 	case 1:
-		return fmt.Sprintf("1 open task in the main space is assigned to %s and now counts as no one's (the filter @none): hand it on at /tasks?assignee=%s. %s", name, name, elsewhere)
+		return fmt.Sprintf("1 open task in the main space is assigned to %s and now counts as no one's (the filter @none): hand it on at /tasks?assignee=%s. %s", name, name, elsewhere), nil
 	default:
-		return fmt.Sprintf("%d open tasks in the main space are assigned to %s and now count as no one's (the filter @none): hand them on at /tasks?assignee=%s. %s", n, name, name, elsewhere)
+		return fmt.Sprintf("%d open tasks in the main space are assigned to %s and now count as no one's (the filter @none): hand them on at /tasks?assignee=%s. %s", n, name, name, elsewhere), nil
 	}
 }

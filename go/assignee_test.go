@@ -17,9 +17,11 @@ func TestReservedUserNames(t *testing.T) {
 	dir := t.TempDir()
 	env := map[string]string{"ZONE_DATA": dir}
 	getenv := func(k string) string { return env[k] }
+	var errs bytes.Buffer
 	run := func(input string, args ...string) (int, string) {
 		t.Helper()
-		var out, errs bytes.Buffer
+		var out bytes.Buffer
+		errs.Reset()
 		code := userMain(wk, args, getenv, strings.NewReader(input), &out, &errs)
 		return code, errs.String()
 	}
@@ -57,9 +59,11 @@ func TestUserCommandsNameTheTasksToHandOn(t *testing.T) {
 	dir := t.TempDir()
 	env := map[string]string{"ZONE_DATA": dir}
 	getenv := func(k string) string { return env[k] }
+	var errs bytes.Buffer
 	run := func(input string, args ...string) (int, string) {
 		t.Helper()
-		var out, errs bytes.Buffer
+		var out bytes.Buffer
+		errs.Reset()
 		code := userMain(wk, args, getenv, strings.NewReader(input), &out, &errs)
 		return code, out.String() + errs.String()
 	}
@@ -92,7 +96,7 @@ func TestUserCommandsNameTheTasksToHandOn(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "main", "_tasks", "tasks.json"), []byte("{not tasks"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if code, out := run("", "remove", "dave"); code != 0 || !strings.Contains(out, "Removed dave") || !strings.Contains(out, "couldn't be counted") {
+	if code, out := run("", "remove", "dave"); code != 0 || !strings.Contains(out, "Removed dave") || !strings.Contains(errs.String(), "couldn't be counted") {
 		t.Errorf("remove dave, the tasks unreadable: %d %q", code, out)
 	}
 }
