@@ -396,11 +396,13 @@ var settingParsers = []settingParser{
 }
 
 // parseUsersOwn: the parser of WikisOwnKeys, which refuses the line, its
-// value empty or not. The value isn't in the message: a password or token
-// pasted there stays out of the log.
+// value empty or not, for user add too: the line goes first. The value isn't
+// in the message: a password or token pasted there stays out of the log.
 func parseUsersOwn(_ *Settings, v setting) error {
 	if v.set {
-		return fmt.Errorf("%s is no setting of the wiki any more: each user has their own. Remove this line.",
+		return fmt.Errorf("%s is no setting of the wiki any more: each user has their own. Remove this line. "+
+			"If the wiki has no users, stop Zonewiki before you remove it, and add the first before the next start (zonewiki user add NAME): "+
+			"else whoever opens the wiki first becomes its admin.",
 			strings.TrimSuffix(v.where, " = "))
 	}
 	return nil

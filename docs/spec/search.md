@@ -672,7 +672,7 @@ its first search only lists the pages (a page with `[[task:…]]` is read, once:
 A page's sections are told from the sections' file, and whether they are a page's with `[[task:…]]` from what the pages' file says of that page (`seededPages`).
 A doc whose file changed while a rebuild read it is written under no key, so a start doesn't take its tokens for the doc.
 
-A doc of a file that no doc claims, gone, changed or another place's since (a page the wiki's guide pulls in now, its link written while Zonewiki was down), is left out of every search and of what a search counts, as after an edit, until the file is written anew.
+A doc of a file that no doc claims, gone, changed or another place's since (a page edited, deleted or moved to another space while Zonewiki was down), is left out of every search and of what a search counts, as after an edit, until the file is written anew.
 
 A rebuild with its base in a file merges from it (`MergeIndex`): the docs the file has bring their postings, lengths, texts and metas along, only the others are read and tokenized,
 and the file is the very one a rebuild from scratch would write (a test compares their bytes);

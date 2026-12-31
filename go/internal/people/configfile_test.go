@@ -40,18 +40,21 @@ func TestLoadSettingsFromFile(t *testing.T) {
 	if s, err := load("noshare =\n"); err != nil || len(s.NoshareTags)+len(s.NoshareFolder) != 0 {
 		t.Errorf("empty noshare: %v %+v", err, s)
 	}
+	usersOwn := " is no setting of the wiki any more: each user has their own. Remove this line. " +
+		"If the wiki has no users, stop Zonewiki before you remove it, and add the first before the next start (zonewiki user add NAME): " +
+		"else whoever opens the wiki first becomes its admin."
 	for text, want := range map[string]string{
 		"password = " + hash + "\n[user a]\npassword = " + hash:                            "line 1: password is no setting",
 		"mcp-token = " + tok + "\n[user a]\npassword = " + hash:                            "line 1: mcp-token is no setting",
 		"[user a]\npassword = " + hash + "\nmcp-token = tok":                               "line 3: a's mcp-token isn't a token's hash",
 		"[user a]\npassword = " + hash + "\nmcp-token = sha256:" + strings.Repeat("A", 64): "line 3: a's mcp-token isn't a token's hash",
 		// Without users the same, whatever the value, and empty.
-		"password = " + hash:            ".zone/config line 1: password is no setting of the wiki any more: each user has their own. Remove this line.",
-		"password =":                    "line 1: password is no setting of the wiki any more: each user has their own. Remove this line.",
-		"mcp-token = tok":               "line 1: mcp-token is no setting of the wiki any more: each user has their own. Remove this line.",
-		"mcp-token =":                   "line 1: mcp-token is no setting of the wiki any more: each user has their own. Remove this line.",
-		"\nmcp-read-token = " + tok:     "line 2: mcp-read-token is no setting of the wiki any more: each user has their own. Remove this line.",
-		"mcp-read-token =":              "line 1: mcp-read-token is no setting of the wiki any more: each user has their own. Remove this line.",
+		"password = " + hash:            ".zone/config line 1: password" + usersOwn,
+		"password =":                    "line 1: password" + usersOwn,
+		"mcp-token = tok":               "line 1: mcp-token" + usersOwn,
+		"mcp-token =":                   "line 1: mcp-token" + usersOwn,
+		"\nmcp-read-token = " + tok:     "line 2: mcp-read-token" + usersOwn,
+		"mcp-read-token =":              "line 1: mcp-read-token" + usersOwn,
 		"locale = de_AT":                ".zone/config line 1: locale = de_AT isn't a locale",
 		"\ndate-format = us":            ".zone/config line 2: date-format = us isn't known",
 		"query-log = sometimes":         ".zone/config line 1: query-log = sometimes isn't yes or no",

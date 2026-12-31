@@ -209,7 +209,7 @@ a user's key outside a section or the wiki's inside one,
 a group that includes itself,
 a key or a section given twice,
 a line that isn't `key = value`,
-`password`, `mcp-token` or `mcp-read-token` outside a user's section, users or not, empty too (each user has their own; `parseUsersOwn`),
+`password`, `mcp-token` or `mcp-read-token` outside a user's section, users or not, empty too (each user has their own; `parseUsersOwn`; `zonewiki user add` is refused beside such a line too, so the error says to remove it first and, in a wiki without users, to stop Zonewiki before that and to add the first user before the next start: one that is started again and again would open its first-run page to anyone),
 a group called `everyone` (The names no group has, below).
 Messages never repeat a password or token.
 A running Zonewiki keeps its settings when a changed file has an error (Reloading, below).

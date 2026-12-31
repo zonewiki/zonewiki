@@ -55,7 +55,7 @@ func TestManageOffersNoSpaceTheOtherKind(t *testing.T) {
 	if !strings.Contains(page, `/spaces/dev/end"`) {
 		t.Error("Spaces has no Manage… of dev, a made space alice owns")
 	}
-	for _, want := range []string{`<a href="/folder/~/alice/journal">Journal's pages</a> and choose Move folder….`, "A task list goes with Make shared… in its ⋯ menu."} {
+	for _, want := range []string{`<a href="/folder/~/alice/journal">Journal's pages</a> and choose Move folder….`, "For a task list, choose List settings… in its ⋯ menu, then Make shared…."} {
 		if !strings.Contains(page, want) {
 			t.Errorf("Manage… of the journal doesn't say %q", want)
 		}

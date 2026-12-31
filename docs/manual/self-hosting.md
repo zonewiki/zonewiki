@@ -510,6 +510,21 @@ If you are more than one release behind, go through each in turn and start each 
 Stop the old Zonewiki before you start the new one; `./run.sh update` does that for you.
 The version is shown in the shortcuts list (press `?`).
 
+### From 0.10.0 to 0.11.0
+
+- **After a crash:** if 0.10.0 crashed or was killed, start it once more and stop it before you update.
+  It then finishes a move between spaces that was cut off; 0.11.0 doesn't, so what was moved may be in both places.
+  Its log then names a folder in `.zone/sequences-dropped/` with the moved texts.
+  Look there for a text that is in neither place, as it may hold the only copy; delete the folder by hand once both places are right.
+- **Pages named in a guide:** a page that a guide names with a line such as `@rules.md` is an ordinary page now.
+  Everyone who can write in its space can change it, and assistants no longer get its text with the guide.
+  Move what assistants must follow [into the guide itself](wiki-guide.md).
+- **A wiki without users:** 0.11.0 doesn't start while `.zone/config` has a `password`, `mcp-token` or `mcp-read-token` line outside a user's section.
+  Before you update, while 0.10.0 still runs, add the first user with `./run.sh user add NAME`: that takes these lines out too.
+  Don't take the line out by hand alone: started without it and without a user, the wiki has whoever opens it first as its admin.
+  If you have updated already, stop Zonewiki first (a container tries to start again and again), then remove the line, add the user, and only then start it.
+  On a NAS, with the container stopped: `sudo docker compose run --rm zonewiki /app/zonewiki user add NAME` in the project's folder.
+
 ### Wikis of an earlier Zonewiki
 
 Zonewiki 0.9.0 and later keep each space in a git repository of its own (the wiki's folder is no repository), and don't open a wiki of 0.8 or older.

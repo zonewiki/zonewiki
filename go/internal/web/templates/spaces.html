@@ -217,7 +217,7 @@
         <label>Title <input type="text" name="title" value="{{.Title}}" maxlength="200" autocomplete="off"></label>
         <button type="submit" class="btn">Save</button>
       </form>
-      <p class="users-help space-to-share">To share something from it, open {{if .FolderURL}}<a href="{{.FolderURL}}">{{.Title}}'s pages</a>{{else}}{{.Title}}'s pages{{end}}{{if .Default}} and move a page or a folder from there{{else}} and choose Move folder…{{end}}.{{template "help_tip" (dict "ID" (print "help-share-private-" .Name) "About" "sharing a task list" "Text" "A task list goes with Make shared… in its ⋯ menu.")}}</p>
+      <p class="users-help space-to-share">To share something from it, open {{if .FolderURL}}<a href="{{.FolderURL}}">{{.Title}}'s pages</a>{{else}}{{.Title}}'s pages{{end}}{{if .Default}} and move a page or a folder from there{{else}} and choose Move folder…{{end}}.{{template "help_tip" (dict "ID" (print "help-share-private-" .Name) "About" "sharing a task list" "Text" "For a task list, choose List settings… in its ⋯ menu, then Make shared….")}}</p>
       {{- if not .Default}}
       <div class="group-remove">
       <form method="post" action="/spaces/private/{{$.User}}/{{.Name}}/end" class="group-form space-end">

@@ -146,6 +146,8 @@ The full rules: [A history a power cut broke](../spec/deployment.md#a-history-a-
 A deleted page stays in the history, so it can be brought back.
 To erase something with its whole history, erase the space it is in: [close the space, then delete it for good](teams.md#deleting-a-space-for-good).
 If it was moved there from another space, that space's history still holds its older versions.
+If your wiki has the folders `.zone/sequences-dropped/` or `.zone/archive/adopted/`, they can hold texts of an erased space too.
+Zonewiki never deletes them: look through them and delete them by hand.
 Backups, exports and clones made before still hold it too: delete those as well if it must be gone everywhere.
 
 ## Moving to another Zonewiki

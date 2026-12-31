@@ -507,7 +507,7 @@ On My tasks or All tasks each task goes into the list it names.
 One that names no list you have here goes into your Inbox: private, assigned to no one and tagged `#imported`, so you can filter by the tag and move them together.
 Moved into a shared list, a task without an assignee becomes yours, and its readers see the tag.
 Private tasks that were in no list go into your Inbox without the tag.
-A task already in the wiki is skipped, so importing twice adds nothing, and the notice has **Undo**.
+A task already in the wiki is skipped, so importing twice adds nothing, and the notice has **Undo** where you may delete all that was imported.
 A plain JSON list such as `[{"title": "Buy seeds"}]` works too.
 See also [Your data](your-data.md).
 The full rules: [Export and import](../spec/tasks.md#export-and-import).
