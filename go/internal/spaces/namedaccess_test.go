@@ -3,7 +3,6 @@ package spaces
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -13,8 +12,8 @@ import (
 
 // What ends before a wiki's first users take effect: every connection and
 // every admin's link, though who made them is a user and an admin of the
-// settings in effect, and every share link; the host's own link stays. A file that can't be
-// read is an error, not "none there".
+// settings in effect, and every share link; the host's own link stays. One
+// that can't be ended is TestNamingAtReloadRefused's.
 func TestNamedAccessFromBeforeEndsWhole(t *testing.T) {
 	t.Parallel()
 	wk := spacesNamingWiki(t, store.ReposFormat, true)
@@ -37,31 +36,11 @@ func TestNamedAccessFromBeforeEndsWhole(t *testing.T) {
 	if _, err := os.Lstat(shares); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the share links' file is left: %v", err)
 	}
-	if err := os.MkdirAll(filepath.Join(shares, "in it"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := wk.endAccessFromBefore(); err == nil {
-		t.Error("share links that can't be ended: no error")
-	}
-	if err := os.RemoveAll(shares); err != nil {
-		t.Fatal(err)
-	}
 	if grants, err := wk.Access.ReadGrants(); len(grants) != 0 || err != nil {
 		t.Errorf("connections left: %+v, %v", grants, err)
 	}
 	if links, err := wk.ReadLinks(); err != nil || len(links) != 1 || links[0].User != "dave" {
 		t.Errorf("links left: %+v, %v; want the host's alone", links, err)
-	}
-	for what, path := range map[string]string{"connections": wk.GrantsPath(), "links": wk.linksPath()} {
-		if err := os.RemoveAll(path); err != nil || os.Mkdir(path, 0o700) != nil {
-			t.Fatal("no folder in the file's place")
-		}
-		if err := wk.endAccessFromBefore(); err == nil {
-			t.Errorf("%s that can't be read: no error", what)
-		}
-		if err := os.Remove(path); err != nil {
-			t.Fatal(err)
-		}
 	}
 }
 
