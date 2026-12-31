@@ -268,9 +268,10 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (*savedNo
 // commitRels: rels committed as l.User's (o.Author), under the commit
 // lock (held: another's add between this add and its commit would go into
 // this commit); nothing to commit is no error and no version. Of files
-// l wrote a person's commit may have taken them in then, so it is synced next
-// (syncNext; an unchanged save too, as nothing tells the two apart), but
-// where git ignores them all. Of a commit git refused a second look (toCommit)
+// l wrote, or Keeps for a write over them, a person's commit may have taken
+// them in then, so it is synced next (syncNext; an unchanged save too, as
+// nothing tells the two apart), but where git ignores them all. Not of a
+// landing of Also alone without Keep, as an unchanged Done is one. Of a commit git refused a second look (toCommit)
 // says what is left: fewer files, a person's commit took the others in after
 // the first look, as they lie, and what is left is committed (git refuses a
 // path it no longer has, as a move's old name). Where no fewer are (a hook
@@ -284,7 +285,7 @@ func commitRels(o *Options, rules storage.NameRules, root string, l storage.Land
 	if err != nil {
 		return storage.Landed{}, err
 	}
-	if len(l.Writes) > 0 && staged != nil && len(staged) == 0 {
+	if (len(l.Writes) > 0 || l.Keep) && staged != nil && len(staged) == 0 {
 		o.syncNext()
 	}
 	for len(staged) > 0 {

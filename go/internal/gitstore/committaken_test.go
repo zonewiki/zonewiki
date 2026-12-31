@@ -66,12 +66,15 @@ func TestGitstoreACommitThatTookTheFilesBeforeOursIsASave(t *testing.T) {
 
 // So has one that took them in before the save's git add, no lock met; a save
 // of a file git ignores finds nothing to commit either, and no sync is due.
+// A draft kept before a write over it (Keep) that was taken in so is due one
+// too, and the write after it asks for it while the draft still lies there.
 func TestGitstoreACommitThatTookTheFilesBeforeOurAddIsDueASync(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
-		rel string
-		due bool
-	}{"taken in": {"main/n.md", true}, "ignored": {"main/ignored.md", false}} {
+		rel  string
+		keep bool
+		due  bool
+	}{"taken in": {"main/n.md", false, true}, "ignored": {"main/ignored.md", false, false}, "a draft kept": {"main/n.md", true, true}} {
 		w, due, text := newLockWaitWiki(t), false, "N"
 		if err := os.WriteFile(filepath.Join(w.st.root, ".git", "info", "exclude"), []byte("ignored.md\n"), 0o644); err != nil {
 			t.Fatal(err)
@@ -84,9 +87,26 @@ func TestGitstoreACommitThatTookTheFilesBeforeOurAddIsDueASync(t *testing.T) {
 			}
 			return nil
 		}
-		d, err := w.st.Land(context.Background(), storage.Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: c.rel, Text: &text}}})
+		l := storage.Landing{User: "alice", Message: "Save", Writes: []storage.Write{{Rel: c.rel, Text: &text}}}
+		file := filepath.Join(w.st.root, filepath.FromSlash(c.rel))
+		if c.keep {
+			w.write(file, text, 0o644)
+			l.Keep, l.Writes, l.Also = true, nil, []string{c.rel}
+		}
+		d, err := w.st.Land(context.Background(), l)
 		if err != nil || d.Version != "" || due != c.due {
 			t.Errorf("%s: %+v, %v, due %v; want no commit of ours, due %v", name, d, err, due, c.due)
+		}
+		var held []string // what the file held at each sync of the repository
+		w.st.opts.SyncWhole = func() error {
+			b, err := os.ReadFile(file)
+			held = append(held, string(b))
+			return err
+		}
+		over := "Over it"
+		_, err = w.st.Land(context.Background(), storage.Landing{User: "bob", Message: "Over", Writes: []storage.Write{{Rel: c.rel, Text: &over}}})
+		if err != nil || c.due != slices.Equal(held, []string{text}) || !c.due && len(held) > 0 {
+			t.Errorf("%s: a write over it: %v, the file at each sync %q; want one before it: %v", name, err, held, c.due)
 		}
 	}
 }
