@@ -50,10 +50,11 @@ func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 	}
 	// Who doesn't see the space (any more) is refused, told neither its label
 	// nor who is in it.
+	const notThere = "You can't write there. Nothing was changed. Ask an admin of this wiki, or whoever connected you."
 	for _, who := range []string{"alice", "bob", "frank"} {
 		err := cn.ApplyAssignee(access.AsUser("dana"), &access.Task{Owner: owner, List: "todo"}, jsonobj.Obj{"assignee": json.RawMessage(`"` + who + `"`)})
-		if got, want := fmt.Sprint(err), access.MsgReadOnly.With().String(); got != want {
-			t.Errorf("dana, not in x, gives a task of it to %s: %q, want %q", who, got, want)
+		if got := fmt.Sprint(err); got != notThere {
+			t.Errorf("dana, not in x, gives a task of it to %s: %q, want %q", who, got, notThere)
 		}
 	}
 	l := tasksyntax.ListInfo{Name: "todo", Owner: owner}
