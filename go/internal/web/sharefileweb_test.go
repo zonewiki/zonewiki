@@ -138,6 +138,7 @@ func TestASharedFileIsServedWhereThePageShowsIt(t *testing.T) {
 		{"<code>![x](U)</code>", true}, // drawn: a tag makes no code of Markdown
 		{"<img src='/uploads/dev/film.mp4' srcset='U 2x, /uploads/dev/film.mp4 3x'>", true},
 		{"<svg><image href='U'/></svg>", true},
+		{"<svg><image xlink:href='U'/></svg>", true},
 		{"![x](U) and `![x](U)`", true},
 		{"![x][r]\n\n[r]: U", true},
 		{"[^1]\n\n[^1]: ![x](U)", true},

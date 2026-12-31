@@ -101,7 +101,7 @@ var (
 )
 
 // shareLoads: the attributes that load or link a file.
-var shareLoads = map[string]bool{"href": true, "src": true, "srcset": true, "poster": true}
+var shareLoads = map[string]bool{"href": true, "src": true, "srcset": true, "poster": true, "xlink:href": true}
 
 // shown: the files that page, the finished HTML, loads or links by their
 // address; one that stands in its words is none. Not all that were given one
