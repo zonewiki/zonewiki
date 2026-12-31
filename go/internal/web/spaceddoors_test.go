@@ -272,6 +272,7 @@ var spacedDoorsExempt = map[string]string{
 	"GET /password/forgot":                          "asks for a reset link by mail, signed out",
 	"POST /password/forgot":                         "asks for a reset link by mail, signed out",
 	"GET /share/{token}":                            "asked as nobody, it shows what the link reaches alone: shareweb_test.go here, openshare_test.go in internal/pages",
+	"GET /share/{token}/page/{rest...}":             "the same: a page of the link's folder, asked as nobody",
 	"GET /share/{token}/file/{name}":                "the same: a file the page in ?on= shows, asked as nobody",
 	"GET /welcome/{token}":                          "a link's own page: sets one password",
 	"POST /welcome/{token}":                         "a link's own page: sets one password",

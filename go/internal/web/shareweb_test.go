@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -59,34 +60,164 @@ func shareWebGet(t *testing.T, sv *Server, token string) *httptest.ResponseRecor
 	return w
 }
 
-// A link shows its page's words, or its folder's start, and says nothing of
-// what is around it: neither folder nor space, no tag, writer or other page.
+// A link shows its page's words, and says nothing of what is around it:
+// neither folder nor space, no tag, writer or other page.
 func TestAShareLinkShowsItsPageAlone(t *testing.T) {
 	t.Parallel()
 	wk, sv := shareWebWiki(t)
 	wk.Store.Settings().External = []string{"https://pictures.example"} // no policy of a share's names it
 	page, _ := wikitest.ShareLink(t, wk, "dev/clients/plan", false)
-	folder, _ := wikitest.ShareLink(t, wk, "dev/clients/acme", true)
-	bare, _ := wikitest.ShareLink(t, wk, "dev/clients/bare", true)
-	for _, c := range []struct {
-		token string
-		says  []string
-	}{
-		{page, []string{"<h1>The plan</h1>", "In short, (another page)", "Hello (another page)", `<a href="#one" class="wikilink">`, `class="math math-inline"`, ">Contents<", `<a href="#sources">`, "A (another page) book"}},
-		{folder, []string{"<h1>Start</h1>", `<span class="another-page">(another page)</span> (another page)`}},
-		{bare, []string{"<h1>Shared folder</h1>"}},
+	w := shareWebGet(t, sv, page)
+	body := w.Body.String()
+	if w.Code != http.StatusOK {
+		t.Errorf("%d: %s", w.Code, body)
+	}
+	for _, s := range []string{"<h1>The plan</h1>", "In short, (another page)", "Hello (another page)", `<a href="#one" class="wikilink">`, `class="math math-inline"`, ">Contents<", `<a href="#sources">`, "A (another page) book"} {
+		if !strings.Contains(body, s) {
+			t.Errorf("%q isn't there: %s", s, body)
+		}
+	}
+	plaintest.ExpectNot(t, strings.ToLower(body), "wombat", "clients", "acme", "quokka", "dev/", "alice", "/page/", "noshare", "shared pages", page[:8])
+}
+
+// shareFolderWiki: shareWebWiki with a folder to share, dev/clients/zeta: an
+// index, pages in it and below it, and one of each kind that isn't shown.
+func shareFolderWiki(t *testing.T) (*wiki.Wiki, *Server) {
+	t.Helper()
+	wk, sv := shareWebWiki(t)
+	for rel, text := range map[string]string{
+		"dev/clients/zeta/index": "# Start\n\n[[clients/zeta/next]] [[clients/zeta/sub/two words|Deeper]] [md](next) [abs](/page/dev/clients/zeta/next#part) " +
+			"[[clients/zeta/tagged|Wombat]] [[clients/zeta/never|Wombat]] [[clients/zeta/agents|Wombat]] [[clients/plan|Wombat]] [own](/page/dev/clients/zeta/tagged)\n",
+		"dev/clients/zeta/next":          "# next steps\n\nBack to [[clients/zeta/index|the start]], [[clients/zeta/sub/two words]] or [[clients/zeta/tagged|Wombat]]\n",
+		"dev/clients/zeta/sub/two words": "# A & <b>B</b>\n",
+		"dev/clients/zeta/sub/index":     "# next steps\n",
+		"dev/clients/zeta/tagged":        "---\ntags: noshare\n---\n# Wombat\n",
+		"dev/clients/zeta/agents":        "# Wombat\n",
 	} {
-		w := shareWebGet(t, sv, c.token)
+		wikitest.ByHand(t, wk, rel+".md", &text)
+	}
+	return wk, sv
+}
+
+// shareLinksIn: the links of body's own, as "address words", the link's
+// address left out of them.
+func shareLinksIn(body, token string) (links []string) {
+	for _, m := range regexp.MustCompile(`<a href="(/[^"]*)"[^>]*>([^<]*)</a>`).FindAllStringSubmatch(body, -1) {
+		links = append(links, strings.TrimPrefix(m[1], "/share/"+token)+" "+m[2])
+	}
+	return links
+}
+
+// A folder's link starts with its index and the list of its other pages by
+// title, or with the list alone; its pages open below its address, name each
+// other by that, and lead back. No name above the folder is anywhere, and no
+// page out of its reach.
+func TestAFoldersShareLinkShowsItsPages(t *testing.T) {
+	t.Parallel()
+	wk, sv := shareFolderWiki(t)
+	folder, _ := wikitest.ShareLink(t, wk, "dev/clients/zeta", true)
+	bare, _ := wikitest.ShareLink(t, wk, "dev/clients/bare", true)
+	sub, _ := wikitest.ShareLink(t, wk, "dev/clients/zeta/sub", true)
+	alone, _ := wikitest.ShareLink(t, wk, "dev/clients/acme", true)
+	wikitest.ByHand(t, wk, "dev/clients/acme/next.md", nil)
+	const x = "(another page)"
+	list := []string{"/page/sub/two%20words A &amp; B", "/page/next next steps", "/page/sub/index next steps"}
+	for _, c := range []struct {
+		at    string
+		title string
+		links []string
+		says  []string
+		none  []string
+	}{
+		{folder, "Start", append([]string{"/page/next next", "/page/sub/two%20words Deeper", "/page/next md", "/page/next abs"}, list...),
+			[]string{"<h2>Pages</h2>", strings.Repeat(x+" ", 4) + "<a>own</a>", `>sub/</span>`}, []string{"zeta"}},
+		{folder + "/page/next", "next steps", []string{" All shared pages", " the start", "/page/sub/two%20words two words"}, []string{x}, []string{"zeta", "<h2>"}},
+		{folder + "/page/index", "Start", []string{" All shared pages", "/page/next next", "/page/sub/two%20words Deeper", "/page/next md", "/page/next abs"}, nil, []string{"zeta", "<h2>"}},
+		{folder + "/page/sub/two%20words", "A &amp; B", []string{" All shared pages"}, nil, []string{"zeta", "sub/"}},
+		{bare, "Shared folder", []string{"/page/wombat Wombat"}, nil, []string{"bare", "<h2>", "<article"}},
+		{sub, "next steps", []string{"/page/two%20words A &amp; B"}, nil, []string{"zeta", "sub"}},
+		{alone, "Start", nil, []string{x}, []string{"acme", "<h2>", "share-pages"}}, // its index is all it has: no list
+	} {
+		w := shareWebGet(t, sv, c.at)
 		body := w.Body.String()
-		if w.Code != http.StatusOK {
-			t.Errorf("%d: %s", w.Code, body)
+		token, _, _ := strings.Cut(c.at, "/")
+		if got := shareLinksIn(body, token); w.Code != http.StatusOK || !strings.Contains(body, "<h1>"+c.title+"</h1>") || !slices.Equal(got, c.links) {
+			t.Errorf("%s: %d, links %q, want %q under %s: %s", c.at, w.Code, got, c.links, c.title, body)
 		}
 		for _, s := range c.says {
 			if !strings.Contains(body, s) {
-				t.Errorf("%q isn't there: %s", s, body)
+				t.Errorf("%s: %q isn't there: %s", c.at, s, body)
 			}
 		}
-		plaintest.ExpectNot(t, strings.ToLower(body), "wombat", "clients", "acme", "quokka", "dev/", "alice", "/page/", "noshare", c.token[:8])
+		if c.at != bare {
+			c.none = append(c.none, "wombat")
+		}
+		for name, values := range w.Header() {
+			body += "\n" + name + ": " + strings.Join(values, " ")
+		}
+		plaintest.ExpectNot(t, strings.ToLower(body), append(c.none, "clients", "dev/", "alice", "noshare", "tagged", "never", "agents")...)
+	}
+}
+
+// What a folder's link shows is asked anew at each request: a page added or
+// moved in is there at once, one tagged or moved out isn't, and an index
+// hidden leaves the list alone.
+func TestAFoldersShareLinkFollowsItsPages(t *testing.T) {
+	t.Parallel()
+	wk, sv := shareFolderWiki(t)
+	token, _ := wikitest.ShareLink(t, wk, "dev/clients/zeta", true)
+	added, tagged, now := "# Added\n", "---\ntags: noshare\n---\n# Wombat\n", "# Now shared\n"
+	for _, c := range []struct {
+		what, rel string
+		text      *string
+		rest      string
+		status    int
+		start     string // what the start says of it; "" with a 404: nothing
+	}{
+		{"added", "added", &added, "added", http.StatusOK, ">Added</a>"},
+		{"tagged", "added", &tagged, "added", http.StatusNotFound, ""},
+		{"its tag taken off", "tagged", &now, "tagged", http.StatusOK, ">Now shared</a>"},
+		{"moved out", "tagged", nil, "tagged", http.StatusNotFound, ""},
+		{"its index tagged", "index", &tagged, "index", http.StatusNotFound, "<h1>Shared folder</h1>"},
+		{"its index gone", "index", nil, "index", http.StatusNotFound, "<h1>Shared folder</h1>"},
+	} {
+		wikitest.ByHand(t, wk, "dev/clients/zeta/"+c.rel+".md", c.text)
+		start, page := shareWebGet(t, sv, token), shareWebGet(t, sv, token+"/page/"+c.rest)
+		if start.Code != http.StatusOK || page.Code != c.status || !strings.Contains(start.Body.String(), c.start) {
+			t.Errorf("%s: the start %d, the page %d, want %d and %q: %s", c.what, start.Code, page.Code, c.status, c.start, start.Body)
+		}
+		if c.status != http.StatusOK {
+			plaintest.ExpectNot(t, start.Body.String(), "/page/"+c.rest+`"`, "Wombat")
+		}
+	}
+}
+
+// A page made while another of the folder is tagged or moved out names it no
+// more: the answer is the dead link's.
+func TestAFoldersPageGoneMeanwhileIsNotNamed(t *testing.T) {
+	t.Parallel()
+	wk, sv := shareFolderWiki(t)
+	token, _ := wikitest.ShareLink(t, wk, "dev/clients/zeta", true)
+	dead := shareWebGet(t, sv, "x").Body.String()
+	was, tagged := "# Named\n", "---\ntags: noshare\n---\n# Wombat\n"
+	for _, rest := range []string{"", "next"} { // the list names it, and the page's text
+		for how, by := range map[string]*string{"tagged": &tagged, "moved out": nil} {
+			wikitest.ByHand(t, wk, "dev/clients/zeta/sub/two words.md", &was)
+			r, w := httptest.NewRequest("GET", "/share/x", nil), httptest.NewRecorder()
+			r.SetPathValue("token", token)
+			r.SetPathValue("rest", rest)
+			sv.byShare(func(o *pages.OpenedShare, asked shareAsked) (shareAnswer, error) {
+				answer, err := sv.sharePage(o, asked)
+				if err != nil || !strings.Contains(string(answer.body), "two%20words") {
+					t.Errorf("%q doesn't name it: the test asks nothing: %v %s", rest, err, answer.body)
+				}
+				wikitest.ByHand(t, wk, "dev/clients/zeta/sub/two words.md", by)
+				return answer, err
+			})(w, r)
+			if w.Code != http.StatusNotFound || w.Body.String() != dead {
+				t.Errorf("%s, asked at %q: %d %s", how, rest, w.Code, w.Body)
+			}
+		}
 	}
 }
 
@@ -125,11 +256,17 @@ func TestEveryShareThatShowsNothingAnswersAlike(t *testing.T) {
 	hidden, _ := wikitest.ShareLink(t, wk, "dev/clients/other", false)
 	gone, _ := wikitest.ShareLink(t, wk, "dev/clients/acme/next", false)
 	empty, _ := wikitest.ShareLink(t, wk, "dev/clients/bare", true)
+	folder, _ := wikitest.ShareLink(t, wk, "dev/clients", true)
+	allHidden, _ := wikitest.ShareLink(t, wk, "dev/hidden", true)
 	wikitest.EndShare(t, wk, id)
 	moving, _ := wikitest.ShareLink(t, wk, "dev/moving", false)
 	wikitest.LiftShare(t, wk, "dev/moving")
 	tagged := "---\ntags: noshare\n---\n# Wombat\n"
 	wikitest.ByHand(t, wk, "dev/clients/other.md", &tagged)
+	wikitest.ByHand(t, wk, "dev/hidden/a.md", &tagged)
+	if w := shareWebGet(t, sv, folder+"/page/plan"); w.Code != http.StatusOK {
+		t.Fatalf("a page of the folder: %d", w.Code)
+	}
 	wikitest.ByHand(t, wk, "dev/clients/acme/next.md", nil)
 	wikitest.ByHand(t, wk, "dev/clients/bare/wombat.md", nil)
 	said := ""
@@ -137,6 +274,11 @@ func TestEveryShareThatShowsNothingAnswersAlike(t *testing.T) {
 		for what, token := range map[string]string{
 			"wrong": strings.Repeat("0", 64), "short": "x", "long": strings.Repeat("a", 5000), "ended": revoked,
 			"hidden": hidden, "gone": gone, "empty": empty, "moving": moving, "a right one in capitals": strings.ToUpper(good),
+			"all of it hidden": allHidden, "a page hidden": folder + "/page/tagged", "a page never there": folder + "/page/never", "a page gone": folder + "/page/acme/next",
+			"a page outside": folder + "/page/moving", "a page by its whole name": folder + "/page/dev/clients/plan", "a folder": folder + "/page/acme", "a folder, its slash": folder + "/page/acme/",
+			"no page": folder + "/page/", "in capitals": folder + "/page/PLAN", "its file": folder + "/page/plan.md",
+			"a page of a page's link": good + "/page/plan", "its own name": good + "/page/index", "no page of a page's link": good + "/page/", "a page of a wrong link": "x/page/plan",
+			"a page of a link too long": strings.Repeat("a", 5000) + "/page/plan",
 		} {
 			w := shareWebGet(t, sv, token)
 			if said == "" {

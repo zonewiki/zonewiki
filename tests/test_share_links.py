@@ -15,7 +15,7 @@ from tests.test_public import NO_LOGIN, request_for, routes, to_login
 SECRET = "quokkaflute"   # in the shared page alone
 
 # The routes a link's token opens. A new one is put here with its tests.
-SHARE = {"GET /share/{token}", "GET /share/{token}/file/{name}"}
+SHARE = {"GET /share/{token}", "GET /share/{token}/page/{rest...}", "GET /share/{token}/file/{name}"}
 
 
 @pytest.fixture()
@@ -40,6 +40,12 @@ def test_a_token_opens_its_own_address_alone(client, wiki, token):
     shown = client.get(f"/share/{token}", headers=HOST)
     assert shown.status_code == 200 and SECRET in shown.get_data(as_text=True)
     assert "Set-Cookie" not in shown.headers
+    # A folder's link opens its pages below it; a page's has none.
+    write_page(wiki, "main/beds/one", f"# One {SECRET}\n")
+    folder = share_link(wiki, "main/beds", "alice", folder=True)
+    for at, status in ((folder, 200), (token, 404)):
+        resp = client.get(f"/share/{at}/page/one", headers=HOST)
+        assert (resp.status_code, SECRET in resp.get_data(as_text=True)) == (status, status == 200)
     # The file the page shows, too, and none that lies beside it.
     for name, status in (("beds.txt", 200), ("beside.txt", 404)):
         resp = client.get(f"/share/{token}/file/{name}", headers=HOST)

@@ -396,7 +396,7 @@ EXEMPT = {
     "GET /admin", "GET /admin/users", "POST /admin/users/{name}/role", "POST /admin/users/{name}/groups", "POST /admin/users/{name}/disable", "POST /admin/users/{name}/enable",
     "POST /admin/users/{name}/remove", "POST /admin/users/invite", "POST /admin/users/{name}/reset", "POST /admin/users/{name}/revoke",
     "GET /welcome/{token}", "POST /welcome/{token}",   # a link's own page: sets one password (test_admin.py)
-    "GET /share/{token}", "GET /share/{token}/file/{name}",   # what a share link shows, to anyone who has it (test_share_links.py)
+    "GET /share/{token}", "GET /share/{token}/page/{rest...}", "GET /share/{token}/file/{name}",   # what a share link shows, to anyone who has it (test_share_links.py)
     "GET /signup", "POST /signup",  # asks for an account by mail, signed out (test_signup.py)
     "GET /password/forgot", "POST /password/forgot",  # asks for a reset link by mail, signed out (test_forgot.py)
     # The caller's groups: making one, and who is in one they own. A rename moves a group's pages: its own

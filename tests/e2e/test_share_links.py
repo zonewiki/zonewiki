@@ -55,3 +55,21 @@ def test_a_shared_page_draws_its_figures(page, wiki, monkeypatch):
     assert failed == []
     files = [f"share/{token}/file/{name}" for name in ("dot.png", "sheet.html")]
     assert sorted(u for u in asked if not u.startswith("public/")) == [f"share/{token}", *files]
+
+
+def test_a_shared_folder_is_read_from_its_start(page, wiki, monkeypatch):
+    monkeypatch.setattr(settings, "ENV", {"ZONE_SHARE_LINKS": "on"})
+    wiki.write("main/trip/index", "# The trip\n\nFirst [[trip/packing list|what to pack]].\n")
+    wiki.write("main/trip/packing list", "# Packing\n\nA coat.\n")
+    wiki.write("main/trip/days/one", "# Day one\n")
+    token = share_link(wiki.root, "main/trip", settings.TEST_USER, folder=True)
+    assert page.request.post("/logout").ok
+    page.goto(f"/share/{token}")
+    pages = page.get_by_role("navigation", name="Pages")
+    expect(pages.get_by_role("link")).to_have_text(["Day one", "Packing"])
+    page.locator("article").get_by_role("link", name="what to pack").click()
+    expect(page.locator("h1")).to_have_text("Packing")
+    page.get_by_role("link", name="All shared pages").click()
+    expect(page.locator("h1")).to_have_text("The trip")
+    pages.get_by_role("link", name="Day one").click()
+    expect(page.locator("h1")).to_have_text("Day one")

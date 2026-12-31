@@ -1,6 +1,7 @@
 // The door of share links: GET /share/<token>, the one address of the wiki
-// that shows a page of it to someone without an account, and below it
-// /file/<name>, a file that page shows. What a link shows
+// that shows a page of it, or a folder's start, to someone without an account,
+// and below it /page/<name>, a page of the folder, named from the folder on,
+// and /file/<name>, a file that such a page shows. What a link shows
 // is Pages.OpenShare's to say; the door asks the wiki nothing else, and the
 // request is asked as nobody, so what a line here called by mistake would
 // answer nothing (go/guards/share_guard_test.go holds this file to it).
@@ -12,6 +13,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -19,6 +21,8 @@ import (
 	"io/fs"
 	"net/http"
 	"net/url"
+	"path"
+	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/access"
@@ -63,6 +67,7 @@ func (sv *Server) shareRoutes(mux *http.ServeMux) {
 		return
 	}
 	mux.HandleFunc("GET /share/{token}", sv.byShare(sv.sharePage))
+	mux.HandleFunc("GET /share/{token}/page/{rest...}", sv.byShare(sv.sharePage))
 	mux.HandleFunc("GET /share/{token}/file/{name}", sv.byShare(sv.shareFile))
 }
 
@@ -74,8 +79,9 @@ func (sv *Server) shareExempt(r *http.Request) bool {
 
 // shareAsked: what a share link's address asks for besides its page: Base,
 // the link's own address, below which its page's links are written (it holds
-// the token: never logged), and the name of a File, "" for the page itself.
-type shareAsked struct{ Base, File string }
+// the token: never logged), Rest, the page of a folder, named from the folder
+// on ("" the link's start), and the name of a File, "" for the page itself.
+type shareAsked struct{ Base, Rest, File string }
 
 // shareAnswer: what is sent for it: a page, or an open file.
 type shareAnswer struct {
@@ -133,13 +139,13 @@ func (sv *Server) byShare(draw shareDraw) http.HandlerFunc {
 // (then logged here, but for a caller who has gone). The slot is given back
 // before a byte is sent, so a slow reader holds none, of a big file either.
 func (sv *Server) shareMade(r *http.Request, draw shareDraw) (shareAnswer, error) {
-	token, rest, turns, turn := r.PathValue("token"), "", sv.shareSlots, shareWait
-	asked := shareAsked{Base: sharePath + token, File: r.PathValue("name")}
-	if len(token) > shareTokenMax {
+	token, turns, turn := r.PathValue("token"), sv.shareSlots, shareWait
+	asked := shareAsked{Base: sharePath + token, Rest: r.PathValue("rest"), File: r.PathValue("name")}
+	if len(token) > shareTokenMax || asked.Rest == "" && strings.HasSuffix(r.Pattern, "/page/{rest...}") { // /page/ is no page, nor the start
 		return shareAnswer{}, access.ErrNoShare
 	}
 	if asked.File != "" {
-		rest = r.URL.Query().Get("on") // the page that shows it (shareFileAddr)
+		asked.Rest = r.URL.Query().Get("on") // the page that shows it (shareFileAddr)
 		turns, turn = sv.shareFileSlots, shareFileWait
 	}
 	wait, stop := context.WithTimeout(r.Context(), turn)
@@ -149,7 +155,7 @@ func (sv *Server) shareMade(r *http.Request, draw shareDraw) (shareAnswer, error
 		return shareAnswer{}, err
 	}
 	defer free()
-	o, err := sv.wk.Pages.OpenShare(r.Context(), token, rest, r.Host)
+	o, err := sv.wk.Pages.OpenShare(r.Context(), token, asked.Rest, r.Host)
 	if err != nil {
 		if !errors.Is(err, access.ErrNoShare) && r.Context().Err() == nil {
 			oplog.Logf("a share link can't be looked up: %v", err)
@@ -182,6 +188,18 @@ func (sv *Server) shareFile(o *pages.OpenedShare, asked shareAsked) (shareAnswer
 	return shareAnswer{file: f}, err
 }
 
+// sharePageAddr: the address below base of the page at rest, "" a page's own
+// link. A folder's index opens at the link's start, with the list.
+func sharePageAddr(base, rest string) string {
+	if rest == "" || rest == shareIndex {
+		return base
+	}
+	return base + mdtext.PathURL("page", rest)
+}
+
+// shareIndex: the rest of the page a folder's link starts with.
+const shareIndex = "index"
+
 // shareFileAddr: the address below base of the file name that the page at
 // rest shows.
 func shareFileAddr(base, rest, name string) string {
@@ -209,37 +227,61 @@ func shareFileSent(w http.ResponseWriter, r *http.Request, f fs.File) {
 	serveOpened(w, r, f, name, uploadHead(w.Header(), r, name), shareFileSalt+r.URL.Path)
 }
 
-// shareView: what share.html shows: a page (Article), or a few words (Said).
+// shareView: what share.html shows: a page (Article), a folder's Pages, below
+// its first page or alone, or a few words (Said).
 type shareView struct {
 	Title, Tldr, Said     string
 	Contents, Article     template.HTML
+	Back                  string // the address of the folder's start, on its other pages
+	Pages                 []shareListed
 	Imprint, Privacy      string
 	LightMedia, DarkMedia string // the device's, as no cookie is read (themeMedia)
 }
 
-// sharePage: the page a link shows; for a folder's its index, or words alone
-// where it has none to show: the folder's list, and the links between its
-// pages, aren't there yet, so another page of it is "(another page)" here.
+// shareListed: a page in a folder's list: its title, its address, and the
+// folder it is in below the shared one ("sub/", "" for none), which tells two
+// of one title apart.
+type shareListed struct{ Title, Addr, In string }
+
+// sharePage: the page a link shows, a folder's list at its start, below its
+// index where that is in reach, else under words that name no folder.
 func (sv *Server) sharePage(o *pages.OpenedShare, asked shareAsked) (shareAnswer, error) {
-	if o.Rel == "" {
-		body, err := sv.shareDrawn(shareView{Title: "Shared folder", Said: "This folder has no page to start with."})
-		return shareAnswer{body: body}, err
+	v := shareView{Title: "Shared folder", Pages: shareList(o, asked.Base)}
+	if o.Rel != "" {
+		article, contents, _ := shareRendered(o, asked.Base, o.Text, o.Sources, o.Files)
+		v.Title, v.Tldr, v.Contents, v.Article = o.Title, o.Tldr, railToc(contents), htmlOf(article)
 	}
-	article, contents, _ := shareRendered(o, asked.Base, o.Text, o.Sources, o.Files)
-	body, err := sv.shareDrawn(shareView{Title: o.Title, Tldr: o.Tldr, Contents: railToc(contents), Article: htmlOf(article)})
+	if o.Folder && asked.Rest != "" {
+		v.Back = asked.Base
+	}
+	body, err := sv.shareDrawn(v)
 	return shareAnswer{body: body}, err
+}
+
+// shareList: o's Entries by title, without the page shown.
+func shareList(o *pages.OpenedShare, base string) (list []shareListed) {
+	for _, e := range o.Entries {
+		if o.Rel != "" && e.Rest == shareIndex {
+			continue
+		}
+		in, name := path.Split(e.Rest)
+		list = append(list, shareListed{Title: cmp.Or(e.Title, name), Addr: sharePageAddr(base, e.Rest), In: in})
+	}
+	slices.SortStableFunc(list, func(a, b shareListed) int { return strings.Compare(strings.ToLower(a.Title), strings.ToLower(b.Title)) })
+	return list
 }
 
 // shareRendered: renderShared of o's page as it is below base, text, sources
 // and files being o's own or what they have become since. The page's route and
 // its files' both ask here, so that no file is served that the page as it is
-// drawn doesn't show.
+// drawn doesn't show. A link to another page of the folder opens it below
+// base, each asked of o, so that Holds asks for it again.
 func shareRendered(o *pages.OpenedShare, base, text string, sources []string, files map[string]place.Place) (string, []render.TOCEntry, map[string]bool) {
 	rest, _ := o.RestOf(o.Rel)
 	return renderShared(mdtext.StripH1(text), sources, shareSite{
 		Rel: o.Rel, Place: o.Place, Files: files,
-		Reaches:  func(rel string) bool { return rel == o.Rel },
-		PageAddr: func(string) string { return base },
+		Reaches:  o.Reaches,
+		PageAddr: func(rel string) string { rest, _ := o.RestOf(rel); return sharePageAddr(base, rest) },
 		FileAddr: func(name string) string { return shareFileAddr(base, rest, name) },
 		Own:      mdtext.AddressesOf(o.Hosts),
 	})
