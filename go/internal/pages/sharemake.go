@@ -167,7 +167,7 @@ func (pg *Pages) shareRefused(ctx context.Context, t ShareTarget) error {
 		return refusal.Refuse(msgShareNotThere)
 	}
 	if t.Folder {
-		reached, err := pg.shareReach(ctx, access.ShareLink{Target: t.Slug, Folder: true}, at, "")
+		reached, err := pg.shareReach(ctx, "", access.ShareLink{Target: t.Slug, Folder: true}, at, "")
 		if err == nil && len(reached.all()) == 0 {
 			err = refusal.Refuse(msgShareNoPage, t.Slug+"/")
 		}
