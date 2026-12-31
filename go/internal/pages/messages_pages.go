@@ -352,5 +352,6 @@ const (
 )
 
 // msgSharesUnread: a move refused, as the share links, which might show its
-// pages to strangers where they go, can't be read (sharesGained).
-const msgSharesUnread message = "It can't be told whether strangers would read it there, as the share links in .zone/share-links can't be read: nothing was moved. Ask an admin of this wiki: Zonewiki's log says why, and what mends it."
+// pages to strangers where they go, can't be told (sharesGained): their file
+// unreadable, or a sweep of it not written.
+const msgSharesUnread message = "It can't be told whether strangers would read it there, as the share links in .zone/share-links can't be read or brought up to date: nothing was moved. Ask an admin of this wiki: Zonewiki's log says why, and what mends it."

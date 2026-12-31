@@ -338,7 +338,7 @@ func (pg *Pages) sharesGained(moves map[string]string, folder [2]string, landed 
 		gains = nil
 		var links []access.ShareLink
 		if links, err = pg.OpenShares(s); err != nil {
-			oplog.Logf("a move is refused, the share links can't be read (where .zone/share-links is damaged, taking it away ends every link and mends that): %v", err)
+			oplog.Logf("a move is refused, which share links are open can't be told (where .zone/share-links is damaged, taking it away ends every link and mends that): %v", err)
 			err = refusal.Refuse(msgSharesUnread)
 			return
 		}

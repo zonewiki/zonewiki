@@ -571,7 +571,8 @@ func TestAShareLinkMadeBesideASweep(t *testing.T) {
 
 // A sweep that can't be written: its settings are held against the links,
 // so that a right given back opens nothing, until a change of the file that
-// works takes those links out. A link made after that is a new one.
+// works takes those links out. A link made after that is a new one. One that
+// such a set refuses but doesn't end may open again: which are open can't be told.
 func TestAFailedSweepLetsNoShareLinkBack(t *testing.T) {
 	t.Parallel()
 	ac, _ := shareWiki(t)
@@ -617,9 +618,15 @@ func TestAFailedSweepLetsNoShareLinkBack(t *testing.T) {
 	if _, err := ac.sweepShares(broken, false); err == nil {
 		t.Error("a sweep that can't be written says nothing")
 	}
+	if open, err := ac.OpenShares(broken); err != nil || slices.ContainsFunc(open, func(l ShareLink) bool { return l.Target == "dev/b" }) {
+		t.Errorf("refused by the settings asked too: %v, %v; want alice's link left out", open, err)
+	}
 	ac.Current.Store(had)
-	if shareOpens(t, ac, alices) {
-		t.Error("a link opens that a set not swept refuses")
+	if _, err := ac.FindShare(alices, had); !errors.Is(err, ErrNoShare) {
+		t.Errorf("a link that a set not swept refuses: %v", err)
+	}
+	if open, err := ac.OpenShares(had); err == nil || !strings.Contains(err.Error(), "isn't damaged") {
+		t.Errorf("a link that may open again: %v, %v; want that it can't be told", open, err)
 	}
 	if err := os.Remove(lock); err != nil {
 		t.Fatal(err)

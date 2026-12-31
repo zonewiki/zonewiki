@@ -10,6 +10,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/access/accesstest"
+	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/shared/sharedtest"
@@ -260,6 +261,56 @@ func TestAMoveIsRefusedWhereShareLinksCantBeRead(t *testing.T) {
 	}
 	if accesstest.PageIfThere(t, cn.Access, "main/bare/one") == "" {
 		t.Error("the page is gone")
+	}
+}
+
+// While a sweep isn't written whose settings couldn't read main's file,
+// alice's link may open again: a move to where it shows is refused, and the
+// line can't tell; swept, the move asks. Settings without a fault refuse no
+// move meanwhile: those with alice disabled end her link for good.
+func TestAMoveIsRefusedWhileASweepMayBringAShareLinkBack(t *testing.T) {
+	t.Parallel()
+	cn := shareShownWiki(t, "main/plans/")
+	move := func() error {
+		return cn.CheckTarget(access.AsUser("alice"), "main/bare/one", "main/plans/one", "")
+	}
+	had := cn.Settings()
+	accesstest.WriteSpace(t, cn.Access, "main", "no line of it\n")
+	cn.TakeSpacesNow()
+	broken := cn.Settings()
+	cn.Current.Store(had)
+	lock := cn.StatePath("share-links.lock")
+	unswept := func(s *people.Settings) {
+		t.Helper()
+		if err := errors.Join(os.Remove(lock), os.Mkdir(lock, 0o700)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := cn.SweepShares(s); err == nil {
+			t.Fatal("a sweep that can't be written says nothing")
+		}
+	}
+	unswept(broken)
+	if r, ok := refusal.RefusalOf(move()); !ok || r.Text() != string(msgSharesUnread) {
+		t.Errorf("the move while the sweep isn't written: %v, want it refused", move())
+	}
+	if said, err := cn.ShareSaidTo(access.AsUser("alice"), "main/plans/next"); err == nil {
+		t.Errorf("the line says %+v, want that it can't be told", said)
+	}
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := cn.SweepShares(had); n != 0 || err != nil {
+		t.Errorf("swept later: %d, %v; want no link ended", n, err)
+	}
+	if _, ok := errors.AsType[*shared.AskError](move()); !ok {
+		t.Errorf("swept later the move: %v, want it asked", move())
+	}
+
+	alice := *had.Users["alice"]
+	alice.Disabled = true
+	unswept(had.WithUsers(map[string]*people.User{"alice": &alice}))
+	if err := move(); err != nil {
+		t.Errorf("the move while a sweep that ends the link isn't written: %v, want it made", err)
 	}
 }
 
